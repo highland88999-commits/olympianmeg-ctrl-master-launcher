@@ -592,6 +592,11 @@ function NexusHub() {
   // exactly as before. Passed to HomeScene as the beginPlanetDive prop
   // so the scene itself needs no change.
   const handlePlanetTap = (key) => {
+    // Miles' vault: the planet IS the vault — tap routes to it, never dives.
+    if (key === 'miles-vault') {
+      router.push('/miles-vault');
+      return;
+    }
     if (key === 'jupiter') {
       beginJupiterDive();
       return;

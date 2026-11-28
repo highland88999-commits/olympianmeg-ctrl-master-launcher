@@ -87,6 +87,8 @@ test('existing worlds keep their places: the rule only assigns, nothing moves', 
   const expected = {
     mercury: 1, vesta: 1, tempest: 1, venus: 1,
     jupiter: 1, saturn: 1, uranus: 2, neptune: 2,
+    // Miles' vault (Nov 28, 2026): house planet on ring 1, slot 0.
+    'miles-vault': 1,
   };
   for (const p of PLANETS) {
     const before = { ...p.center };

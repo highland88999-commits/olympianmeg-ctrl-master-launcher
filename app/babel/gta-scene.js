@@ -1,6 +1,6 @@
 // app/babel/gta-scene.js — Three.js GTA scene controller for BABEL.
 // THE TOWER district: realistic tower + plaza + vault entrance at the base.
-// Walk, drive, wanted system, missions. Vault door → /babel/vault (real vault, untouched).
+// Walk, drive, wanted system, missions. Vault door → /miles-vault (the vault lives on Miles' planet now).
 
 import * as THREE from 'three';
 import {

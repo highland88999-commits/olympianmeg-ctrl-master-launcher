@@ -18,10 +18,10 @@ function t(name, cond) {
 }
 const src = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
-// --- the owner identity (same email as the Babel Keeper seal) ---
+// --- the owner identity (same email as the Miles vault keeper gate) ---
 t('owner email is olympiannexus@gmail.com', ARES_OWNER_EMAIL === 'olympiannexus@gmail.com');
 t('keeper seal uses the same owner email',
-  src('../app/api/babel/vault/gate/route.js').includes("OWNER_EMAIL = 'olympiannexus@gmail.com'"));
+  src('../app/api/miles-vault/gate/route.js').includes("OWNER_EMAIL = 'olympiannexus@gmail.com'"));
 
 // --- isOwnerEmail: pure, case-insensitive, fail-closed ---
 t('owner email matches', isOwnerEmail({ email: 'olympiannexus@gmail.com' }) === true);

@@ -28,7 +28,8 @@ export const TOWER_SPEC = {
 };
 
 // Vault entrance: bronze door on the tower's south face (+z).
-// Player walks up and presses E → routes to /babel/vault.
+// Player walks up and presses E → routes to /miles-vault (the vault
+// lives on Miles' planet now, Nov 28, 2026).
 export const VAULT_DOOR = {
   x: 0,
   z: TOWER_SPEC.tiers[0].d / 2 + 1.5, // just outside the base south face

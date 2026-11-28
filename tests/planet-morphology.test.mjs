@@ -143,7 +143,8 @@ test('archetypes share the planet markers but express the bauplan differently', 
 // ---------- 5. Population expression ----------
 
 test('wild populations carry and obey the planet bauplan', () => {
-  for (const key of PLANETS.map((p) => p.key)) {
+  // Route planets (miles-vault) have no seed and no wild population.
+  for (const key of PLANETS.filter((p) => planetSeedFor(p.key)).map((p) => p.key)) {
     const prof = profileFor(key);
     const plan = planetMorphology(prof);
     const pop = generatePopulation(prof, getLandscape(prof));

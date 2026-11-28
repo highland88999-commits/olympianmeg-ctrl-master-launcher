@@ -34,7 +34,7 @@ export default function BabelGTAPage() {
         } else if (e.type === 'exit_vehicle') {
           setMsg('On foot.');
         } else if (e.type === 'vault_enter') {
-          router.push('/babel/vault');
+          router.push('/miles-vault');
         } else if (e.type === 'busted') {
           setMsg(`Busted! You lost $50. Money: $${e.money}`);
         } else if (e.type === 'mission_start') {

@@ -356,8 +356,9 @@ describe('mechanics still wired', () => {
     }
   });
 
-  it('gta-scene still routes the vault door to /babel/vault and disposes the CGI', () => {
-    assert.ok(sceneSrc.includes("router.push('/babel/vault')") || sceneSrc.includes("type: 'vault_enter'"));
+  it('gta-scene still routes the vault door to /miles-vault and disposes the CGI', () => {
+    assert.ok(sceneSrc.includes("type: 'vault_enter'"));
+    assert.ok(pageGtaSrc.includes("router.push('/miles-vault')"));
     assert.ok(sceneSrc.includes('cgi.dispose()'));
     assert.ok(sceneSrc.includes('cgi.update(Date.now()'));
   });

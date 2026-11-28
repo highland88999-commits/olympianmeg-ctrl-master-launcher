@@ -27,12 +27,15 @@ import { generateWorldParams, DERIVED_KEYS } from '../lib/world-engine/world-see
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(join(root, p), 'utf8');
 
-const OUTER_KEYS = PLANETS.map((p) => p.key);
+// Route planets (miles-vault) are NOT diveable worlds: they have a
+// route instead of a seed/design, so they sit outside OUTER_KEYS.
+const ROUTE_KEYS = PLANETS.filter((p) => p.route).map((p) => p.key);
+const OUTER_KEYS = PLANETS.filter((p) => !p.route).map((p) => p.key);
 const ALL_KEYS = [...OUTER_KEYS, 'mars', 'earth'];
 
 // ---------- Part 2: the seed registry ----------
 
-test('registry covers every hub planet: the 8 orbit planets + mars + earth', () => {
+test('registry covers every diveable hub planet: the 8 orbit planets + mars + earth', () => {
   assert.equal(PLANET_SEED_LIST.length, ALL_KEYS.length);
   for (const key of ALL_KEYS) {
     const entry = planetSeedFor(key);
@@ -42,6 +45,13 @@ test('registry covers every hub planet: the 8 orbit planets + mars + earth', () 
     assert.ok(entry.lifeLabel && entry.lifeLabel.length > 3, `${key} needs a lifeLabel`);
   }
   assert.equal(planetSeedFor('pluto'), null);
+});
+
+test('route planets have a route and no seed (miles-vault)', () => {
+  assert.deepEqual(ROUTE_KEYS, ['miles-vault']);
+  const vault = PLANETS.find((p) => p.key === 'miles-vault');
+  assert.equal(vault.route, '/miles-vault');
+  assert.equal(planetSeedFor('miles-vault'), null);
 });
 
 test('seeds are mint-style Word-Word-NNN and unique per planet', () => {

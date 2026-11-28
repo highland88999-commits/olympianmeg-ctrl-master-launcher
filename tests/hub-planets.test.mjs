@@ -1,5 +1,7 @@
-// Outer planets pins (Merlin, 2026-10-21): eight texture-wrapped
-// worlds expanded outward, Jupiter largest, nobody touching anybody.
+// Outer planets pins (Merlin, 2026-10-21): nine worlds expanded
+// outward, Jupiter largest, nobody touching anybody. Eight are
+// texture-wrapped; Miles' vault (Nov 28, 2026) wears three videos
+// on a loop instead of a texture.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -10,10 +12,18 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const SUN = { x: 0, y: 158.75, z: 662.5 }; // matches StaticColliders
 const OMEGA = { x: 0, y: 158.75, z: 1000 }; // lib/omega-arch OMEGA_POSITION
 
-test('eight planets, unique keys, every texture file present', () => {
-  assert.equal(PLANETS.length, 8);
-  assert.equal(new Set(PLANETS.map((p) => p.key)).size, 8);
+test('nine planets, unique keys, every texture/video surface present', () => {
+  assert.equal(PLANETS.length, 9);
+  assert.equal(new Set(PLANETS.map((p) => p.key)).size, 9);
   for (const p of PLANETS) {
+    if (p.route) {
+      // Route planet: no texture — its surface is videos, not a JPG.
+      assert.ok(p.key === 'miles-vault', 'only miles-vault is a route planet');
+      for (const f of ['surface-traffic-energy.mp4', 'surface-atlantis-seedling.mp4', 'surface-aura-genesis.mp4']) {
+        assert.ok(existsSync('public/videos/miles-vault/' + f), 'miles-vault video ' + f + ' exists');
+      }
+      continue;
+    }
     assert.ok(existsSync('public' + p.texture), p.key + ' texture exists');
     if (p.rings) assert.ok(existsSync('public' + p.rings.texture), p.key + ' ring texture exists');
   }

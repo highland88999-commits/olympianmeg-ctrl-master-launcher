@@ -32,6 +32,7 @@ import { HUB_LANDING_POS, HUB_LANDING_LOOKAT, HUB_LANDING_FOV } from '../lib/hub
 import NavBeacons from './NavBeacons';
 import EarthFlightController from './EarthFlightController';
 import { ORBIT_CENTER, EARTH_CENTER, EARTH_RADIUS, GOD_BANDS, MARS_CENTER, MARS_RADIUS, PLANETS, SYSTEM_RING_RADII, SYSTEM_RING_TILTS, BIKE_PARK_POS, RIDER_OFFSET, BIKE_LOOK_AHEAD } from '../lib/god-orbits';
+import { useMilesVaultSurfaceTexture, installMilesVaultPixelation } from '../lib/miles-vault/surface';
 import { SUN_CENTER } from '../lib/omega-arch';
 import { SUN_BASE_TRIGGER_RADIUS, pullEasedProgress, sunBaseExitSpawn, exitEasedProgress } from '../lib/sun-base';
 import { FREE_FLY_SPEED, BIKE_TUNING } from '../lib/hub-layout';
@@ -267,10 +268,18 @@ function PlanetGarland({ planet }) {
   );
 }
 
-function PlanetBody({ planet, map, ringMap, bumpMap = null, bumpScale = 0, roughness = 0.95, onSelect, garland = false }) {
+function PlanetBody({ planet, map, ringMap, bumpMap = null, bumpScale = 0, roughness = 0.95, onSelect, garland = false, materialSetup = null }) {
   const spinRef = useRef();
   const spotRef = useRef();
   const stormLightRef = useRef();
+  // Optional material hook (Miles' vault): a stable setup function
+  // the caller passes to install a shader pass on the sphere
+  // material (the vault's pixelation). Runs once the material exists.
+  const matRef = useRef();
+  useEffect(() => {
+    if (!materialSetup || !matRef.current) return;
+    return materialSetup(matRef.current);
+  }, [materialSetup]);
   const isJupiter = planet.key === 'jupiter';
   // Great Red Spot anchor (Jupiter only): UV -> point on the sphere,
   // so the storm rides the surface and turns with the planet's spin.
@@ -316,7 +325,7 @@ function PlanetBody({ planet, map, ringMap, bumpMap = null, bumpScale = 0, rough
       <group rotation={[0, 0, planet.tilt || 0]}>
         <mesh ref={spinRef}>
           <sphereGeometry args={[planet.radius, 48, 48]} />
-          <meshStandardMaterial map={map || undefined} bumpMap={bumpMap || undefined} bumpScale={bumpScale} color={map ? '#ffffff' : (planet.color || '#777777')} roughness={roughness} metalness={0.05} />
+          <meshStandardMaterial ref={matRef} map={map || undefined} bumpMap={bumpMap || undefined} bumpScale={bumpScale} color={map ? '#ffffff' : (planet.color || '#777777')} roughness={roughness} metalness={0.05} />
           {isJupiter && spotAnchor && (
             <group position={spotAnchor.position} quaternion={spotAnchor.quaternion}>
               <mesh ref={spotRef}>
@@ -346,6 +355,9 @@ function BackdropPlanets({ onPlanetSelect }) {
   // in the Earth's place, the backdrop planets wear garland rings —
   // same season window as the swap. User-forged planets stay bare.
   const showGarland = useMemo(() => treeVisible(new Date()), []);
+  // Miles' vault planet: its surface is three videos on a loop
+  // (lib/miles-vault/surface.js) — null until the video has data.
+  const milesVaultMap = useMilesVaultSurfaceTexture();
   // Jupiter is CGI now (Merlin, Nov 14, 2026): procedural gas-giant
   // maps from the shared planet-cgi module, built synchronously —
   // the /planets/jupiter.jpg on disk is left alone, just no longer
@@ -360,6 +372,7 @@ function BackdropPlanets({ onPlanetSelect }) {
     });
     PLANETS.forEach((p) => {
       if (p.key === 'jupiter') return; // CGI — no JPG load
+      if (!p.texture) return; // video surface (miles-vault) — no JPG load
       load(p.texture, p.key);
       if (p.rings) load(p.rings.texture, p.key + ':rings');
     });
@@ -371,7 +384,8 @@ function BackdropPlanets({ onPlanetSelect }) {
         <PlanetBody
           key={p.key}
           planet={p}
-          map={p.key === 'jupiter' ? jupiterMaps.map : (maps[p.key] || null)}
+          map={p.key === 'jupiter' ? jupiterMaps.map : p.key === 'miles-vault' ? milesVaultMap : (maps[p.key] || null)}
+          materialSetup={p.key === 'miles-vault' ? installMilesVaultPixelation : undefined}
           ringMap={maps[p.key + ':rings'] || null}
           bumpMap={p.key === 'jupiter' ? jupiterMaps.bumpMap : undefined}
           bumpScale={p.key === 'jupiter' ? jupiterMaps.bumpScale : undefined}
