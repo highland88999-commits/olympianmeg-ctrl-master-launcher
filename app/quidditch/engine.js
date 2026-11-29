@@ -102,7 +102,10 @@ export function createGame(seed = (Math.random() * 0xffffffff) >>> 0) {
       t: 2 + r() * 3,
     })),
     quaffleT: 8 + r() * 8,
-    score: { you: 0, rival: 0 },
+    // you/rival are the match totals; quaffleYou/quaffleRival split the
+    // ambient Quaffle goals out of them (the Snitch's +150 never lands
+    // in the quaffle counters).
+    score: { you: 0, rival: 0, quaffleYou: 0, quaffleRival: 0 },
   };
 }
 
@@ -321,8 +324,13 @@ export function stepGame(g, dt, input = {}) {
   g.quaffleT -= dt;
   if (g.quaffleT <= 0) {
     g.quaffleT = 8 + g.rng() * 8;
-    if (g.rng() < 0.5) g.score.you += QUAFFLE_POINTS;
-    else g.score.rival += QUAFFLE_POINTS;
+    if (g.rng() < 0.5) {
+      g.score.you += QUAFFLE_POINTS;
+      g.score.quaffleYou += QUAFFLE_POINTS;
+    } else {
+      g.score.rival += QUAFFLE_POINTS;
+      g.score.quaffleRival += QUAFFLE_POINTS;
+    }
   }
 
   // The Snitch decides the match.
@@ -345,4 +353,102 @@ export function resetGame(g) {
   const fresh = createGame((Math.random() * 0xffffffff) >>> 0);
   for (const k of Object.keys(fresh)) g[k] = fresh[k];
   return g;
+}
+
+// --- HUD indicators (Nov 28, 2026) ---------------------------------------
+// Pure read-outs over the state the engine already computes. No flight
+// math is re-derived here and nothing about the rules changes: these
+// only expose numbers so the HUD can show them.
+
+// Bearing from a flyer (pos + yaw + pitch) to a target point.
+// yawDiff: signed turn to face the target, radians in [-PI, PI].
+// Positive yawDiff is a turn toward screen-LEFT (same sign rule as
+// stepPlayer: a yaw INCREASE swings the nose toward +X, which the
+// chase camera shows as screen-left). pitchDiff: positive means the
+// target is above the flyer's nose.
+export function bearingTo(from, yaw, pitch, target) {
+  const dx = target.x - from.x;
+  const dy = target.y - from.y;
+  const dz = target.z - from.z;
+  const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  const wantYaw = Math.atan2(dx, dz);
+  let yawDiff = wantYaw - yaw;
+  while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+  while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+  const horiz = Math.sqrt(dx * dx + dz * dz);
+  const wantPitch = Math.atan2(dy, Math.max(0.001, horiz));
+  return { dist, yawDiff, pitchDiff: wantPitch - pitch };
+}
+
+// 8-way arrow for a bearing: which way to turn to face the target.
+// Ahead is up; behind is down (turn around); left/right follow the
+// yawDiff sign (positive = screen-left, see bearingTo).
+export function directionArrow(yawDiff, pitchDiff) {
+  const TURN = 0.35; // ~20 deg of slack before the arrow leans
+  const BEHIND = 2.79; // ~160 deg: the target is behind you
+  if (Math.abs(yawDiff) > BEHIND) return '↓';
+  const left = yawDiff > TURN;
+  const right = yawDiff < -TURN;
+  const up = pitchDiff > TURN;
+  const down = pitchDiff < -TURN;
+  if (left && up) return '↖';
+  if (left && down) return '↙';
+  if (right && up) return '↗';
+  if (right && down) return '↘';
+  if (left) return '←';
+  if (right) return '→';
+  if (up) return '↑';
+  if (down) return '↓';
+  return '↑'; // dead ahead
+}
+
+// Snitch bearing from the player's broom: distance + direction arrow.
+export function snitchBearing(g) {
+  const p = g.player;
+  const b = bearingTo(p.pos, p.yaw, p.pitch, g.snitch.pos);
+  return { ...b, arrow: directionArrow(b.yawDiff, b.pitchDiff) };
+}
+
+// Bludger warnings: one entry per Bludger — which one, how far, and,
+// while it is homing, the estimated seconds to impact (closing speed
+// along the line to the player, accounting for the player's own
+// motion; null while the bludger is not closing). Telegraphing
+// Bludgers carry stateT, the seconds until the charge starts.
+// The two Bludgers are visually identical iron spheres in 3D, so the
+// HUD identifies them by number only; the red 3D cone points at the
+// actual threat.
+export function bludgerWarnings(g) {
+  const p = g.player;
+  const pVel = forwardOf(p.yaw, p.pitch);
+  pVel.x *= p.speed;
+  pVel.y *= p.speed;
+  pVel.z *= p.speed;
+  return g.bludgers.map((b, i) => {
+    const dx = p.pos.x - b.pos.x;
+    const dy = p.pos.y - b.pos.y;
+    const dz = p.pos.z - b.pos.z;
+    const dist = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+    let tti = null;
+    if (b.state === 'homing') {
+      const closing = ((b.vel.x - pVel.x) * dx + (b.vel.y - pVel.y) * dy + (b.vel.z - pVel.z) * dz) / dist;
+      if (closing > 1) tti = dist / closing;
+    }
+    return {
+      id: i + 1,
+      state: b.state,
+      dist,
+      tti,
+      stateT: b.state === 'telegraph' ? Math.max(0, b.t) : null,
+    };
+  });
+}
+
+// DIVE readiness as a 0..1 ring fraction: 1 while the burst is live or
+// the orb is ready, draining to 0 at the start of the cooldown and
+// refilling as it elapses.
+export function diveRingFrac(g) {
+  const p = g.player;
+  if (p.diveT > 0) return 1;
+  if (p.diveCd > 0) return Math.max(0, Math.min(1, 1 - p.diveCd / DIVE_CD));
+  return 1;
 }

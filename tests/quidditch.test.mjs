@@ -5,6 +5,7 @@ import {
   createGame, stepGame, resetGame, makeRng, dist3, forwardOf,
   COUNTDOWN_MS, SEEKER_SPEED, DIVE_MULT, DIVE_CD, SNITCH_CATCH_R,
   SNITCH_POINTS, QUAFFLE_POINTS, STUN_TIME, PITCH_HALF_W, PITCH_HALF_L,
+  bearingTo, directionArrow, snitchBearing, bludgerWarnings, diveRingFrac,
 } from '../app/quidditch/engine.js';
 
 function pastCountdown(g) {
@@ -237,4 +238,127 @@ test('catch radius respected (no catch at 3m)', () => {
   stepGame(g, 1 / 60, {});
   assert.equal(g.phase, 'playing');
   assert.ok(SNITCH_CATCH_R < 3, 'sanity: catch radius is under 3m');
+});
+
+// --- Indicators (Nov 28, 2026) -------------------------------------------
+
+test('bearingTo measures distance and turn direction', () => {
+  const from = { x: 0, y: 16, z: 0 };
+  // Straight ahead (yaw 0 faces +z).
+  let b = bearingTo(from, 0, 0, { x: 0, y: 16, z: 10 });
+  assert.equal(b.dist, 10);
+  assert.ok(Math.abs(b.yawDiff) < 1e-9);
+  assert.ok(Math.abs(b.pitchDiff) < 1e-9);
+  assert.equal(directionArrow(b.yawDiff, b.pitchDiff), '↑');
+  // +X is screen-left (yaw increase swings the nose screen-left).
+  b = bearingTo(from, 0, 0, { x: 10, y: 16, z: 0 });
+  assert.ok(Math.abs(b.yawDiff - Math.PI / 2) < 1e-9);
+  assert.equal(directionArrow(b.yawDiff, b.pitchDiff), '←');
+  // -X is screen-right.
+  b = bearingTo(from, 0, 0, { x: -10, y: 16, z: 0 });
+  assert.ok(Math.abs(b.yawDiff + Math.PI / 2) < 1e-9);
+  assert.equal(directionArrow(b.yawDiff, b.pitchDiff), '→');
+  // Behind: turn around.
+  b = bearingTo(from, 0, 0, { x: 0, y: 16, z: -10 });
+  assert.ok(Math.abs(Math.abs(b.yawDiff) - Math.PI) < 1e-9);
+  assert.equal(directionArrow(b.yawDiff, b.pitchDiff), '↓');
+  // Left and above: diagonal up-left.
+  b = bearingTo(from, 0, 0, { x: 10, y: 26, z: 10 });
+  assert.equal(directionArrow(b.yawDiff, b.pitchDiff), '↖');
+  // Right and below: diagonal down-right.
+  b = bearingTo(from, 0, 0, { x: -10, y: 6, z: 10 });
+  assert.equal(directionArrow(b.yawDiff, b.pitchDiff), '↘');
+});
+
+test('directionArrow slack and behind thresholds', () => {
+  assert.equal(directionArrow(0, 0), '↑');
+  assert.equal(directionArrow(0.2, 0.1), '↑', 'small offsets stay ahead');
+  assert.equal(directionArrow(3.0, 0), '↓', 'past ~160 deg is behind');
+  assert.equal(directionArrow(-3.0, 0), '↓');
+  assert.equal(directionArrow(0, 0.8), '↑', 'straight up is still up');
+  assert.equal(directionArrow(0, -0.8), '↓', 'straight down is down');
+});
+
+test('snitchBearing matches dist3 and returns a valid arrow', () => {
+  const g = createGame(61);
+  pastCountdown(g);
+  const sb = snitchBearing(g);
+  assert.ok(Math.abs(sb.dist - dist3(g.player.pos, g.snitch.pos)) < 1e-9);
+  assert.ok(['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'].includes(sb.arrow));
+});
+
+test('bludgerWarnings estimates time to impact while homing', () => {
+  const g = createGame(63);
+  pastCountdown(g);
+  g.player.pos = { x: 0, y: 16, z: 0 };
+  g.player.speed = 0;
+  g.player.yaw = 0;
+  g.player.pitch = 0;
+  const b = g.bludgers[0];
+  b.state = 'homing';
+  b.pos = { x: 30, y: 16, z: 0 };
+  b.vel = { x: -27, y: 0, z: 0 }; // closing at 27 m/s from 30 m
+  const w = bludgerWarnings(g)[0];
+  assert.equal(w.id, 1);
+  assert.equal(w.state, 'homing');
+  assert.ok(Math.abs(w.dist - 30) < 1e-9);
+  assert.ok(w.tti != null && Math.abs(w.tti - 30 / 27) < 0.05, `tti ~1.11s, got ${w.tti}`);
+});
+
+test('bludgerWarnings reports telegraph lock-on without an impact time', () => {
+  const g = createGame(65);
+  pastCountdown(g);
+  const b = g.bludgers[1];
+  b.state = 'telegraph';
+  b.t = 0.7;
+  const w = bludgerWarnings(g)[1];
+  assert.equal(w.id, 2);
+  assert.equal(w.state, 'telegraph');
+  assert.equal(w.tti, null, 'no impact estimate before the charge');
+  assert.ok(Math.abs(w.stateT - 0.7) < 1e-9, 'seconds until the charge starts');
+  // A roaming Bludger carries neither.
+  const g2 = createGame(67);
+  g2.bludgers[0].state = 'roam';
+  const w2 = bludgerWarnings(g2)[0];
+  assert.equal(w2.tti, null);
+  assert.equal(w2.stateT, null);
+});
+
+test('quaffle goals split out from the match total', () => {
+  const g = createGame(71);
+  pastCountdown(g);
+  g.quaffleT = 0.01;
+  const q0 = g.score.quaffleYou + g.score.quaffleRival;
+  const t0 = g.score.you + g.score.rival;
+  stepGame(g, 1 / 60, {});
+  assert.equal(g.score.quaffleYou + g.score.quaffleRival, q0 + QUAFFLE_POINTS);
+  assert.equal(g.score.you + g.score.rival, t0 + QUAFFLE_POINTS);
+  // The split always adds up to the quaffle part of the totals.
+  assert.ok(g.score.you >= g.score.quaffleYou);
+  assert.ok(g.score.rival >= g.score.quaffleRival);
+});
+
+test('snitch catch never lands in the quaffle split', () => {
+  const g = createGame(73);
+  pastCountdown(g);
+  g.quaffleT = 99; // no ambient goal during this step
+  g.snitch.pos = { ...g.player.pos };
+  g.snitch.vel = { x: 0, y: 0, z: 0 };
+  stepGame(g, 1 / 60, {});
+  assert.equal(g.phase, 'won');
+  assert.equal(g.score.you, SNITCH_POINTS);
+  assert.equal(g.score.quaffleYou, 0, 'snitch points are not quaffle points');
+  assert.equal(g.score.quaffleRival, 0);
+});
+
+test('diveRingFrac drains with the cooldown and is full while bursting', () => {
+  const g = createGame(77);
+  assert.equal(diveRingFrac(g), 1, 'ready orb is a full ring');
+  g.player.diveCd = 3;
+  assert.ok(Math.abs(diveRingFrac(g) - 0.5) < 1e-9, 'halfway through the cooldown');
+  g.player.diveCd = DIVE_CD;
+  assert.equal(diveRingFrac(g), 0, 'cooldown just started: empty ring');
+  g.player.diveCd = 0.5;
+  g.player.diveT = 0.5; // bursting: ring stays full
+  assert.equal(diveRingFrac(g), 1);
 });

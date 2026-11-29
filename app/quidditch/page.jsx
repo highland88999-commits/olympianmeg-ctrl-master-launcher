@@ -14,6 +14,7 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import {
   createGame, stepGame, resetGame, dist3, COUNTDOWN_MS,
+  snitchBearing, bludgerWarnings, diveRingFrac,
 } from './engine.js';
 import { createQuidditchRenderer } from './quidditch3d.js';
 import { CHARACTERS } from '@/lib/characters/roster';
@@ -22,6 +23,9 @@ import {
 } from '@/lib/fintrac-explanation';
 
 const SNITCH_NEAR_M = 15;
+
+const DIVE_RING_R = 42;
+const DIVE_RING_C = 2 * Math.PI * DIVE_RING_R;
 
 export default function QuidditchPage() {
   const router = useRouter();
@@ -33,7 +37,8 @@ export default function QuidditchPage() {
   const [phase, setPhase] = useState('countdown'); // countdown | playing | won | lost
   const [hud, setHud] = useState({
     speed: 0, you: 0, rival: 0, time: 0,
-    snitchDist: 999, stunned: false, diveCd: 0, diveReady: true,
+    snitchDist: 999, snitchArrow: '↑', stunned: false, diveCd: 0, diveReady: true,
+    diveFrac: 1, quaffleYou: 0, quaffleRival: 0, rivalDist: 999, bludger: null,
   });
   const [countdown, setCountdown] = useState(3);
   const [characterPreview, setCharacterPreview] = useState(null);
@@ -62,15 +67,27 @@ export default function QuidditchPage() {
           setHud((h) => ({ ...h, you: g.score.you, rival: g.score.rival, time: g.time }));
           return; // loop rests until rematch restarts it
         }
+        // Indicators: every number here is exposed by the engine —
+        // the HUD only reads it out.
+        const sb = snitchBearing(g);
+        const warnings = bludgerWarnings(g);
+        const threatening = warnings.filter((w) => w.state === 'homing' || w.state === 'telegraph');
+        threatening.sort((a, b) => ((a.state === 'homing' ? 0 : 1) - (b.state === 'homing' ? 0 : 1)) || (a.dist - b.dist));
         setHud({
           speed: Math.round(g.player.speed * 3.6), // km/h for flavor
           you: g.score.you,
           rival: g.score.rival,
           time: g.time,
-          snitchDist: dist3(g.player.pos, g.snitch.pos),
+          snitchDist: sb.dist,
+          snitchArrow: sb.arrow,
           stunned: g.player.stunT > 0,
           diveCd: Math.max(0, g.player.diveCd),
           diveReady: g.player.diveCd <= 0 && g.player.diveT <= 0,
+          diveFrac: diveRingFrac(g),
+          quaffleYou: g.score.quaffleYou,
+          quaffleRival: g.score.quaffleRival,
+          rivalDist: dist3(g.player.pos, g.rival.pos),
+          bludger: threatening[0] || null,
         });
         loopRaf.current = requestAnimationFrame(loop);
       }
@@ -140,7 +157,8 @@ export default function QuidditchPage() {
     setCountdown(3);
     setHud({
       speed: 0, you: 0, rival: 0, time: 0,
-      snitchDist: 999, stunned: false, diveCd: 0, diveReady: true,
+      snitchDist: 999, snitchArrow: '↑', stunned: false, diveCd: 0, diveReady: true,
+      diveFrac: 1, quaffleYou: 0, quaffleRival: 0, rivalDist: 999, bludger: null,
     });
     startLoop();
   }, [startLoop]);
@@ -218,6 +236,9 @@ export default function QuidditchPage() {
   const snitchNear = hud.snitchDist < SNITCH_NEAR_M && phase === 'playing';
   const mm = Math.floor(hud.time / 60);
   const ss = Math.floor(hud.time % 60).toString().padStart(2, '0');
+  // DIVE ring: gold when ready, bright while bursting, grey while it
+  // refills — the arc fills as the cooldown elapses.
+  const diveRingColor = hud.diveReady ? '#ffd75e' : (hud.diveFrac >= 1 ? '#ffe9a3' : '#8a8a95');
 
   return (
     <main style={styles.page}>
@@ -229,10 +250,14 @@ export default function QuidditchPage() {
           <div>
             <div style={styles.hudLabel}>You</div>
             <div style={styles.hudBig}>{hud.you}</div>
+            <div style={styles.hudSub}>Quaffle {hud.quaffleYou}</div>
           </div>
           <div style={{ textAlign: 'center' }}>
             <div style={styles.hudLabel}>{mm}:{ss}</div>
             <div style={styles.hudMid}>{hud.speed} km/h</div>
+            <div style={styles.snitchLine} aria-label={`Snitch ${Math.round(hud.snitchDist)} metres away`}>
+              SNITCH {Math.round(hud.snitchDist)} m {hud.snitchArrow}
+            </div>
             {snitchNear && (
               <div style={styles.snitchPulse} aria-label="Snitch near">
                 ★ SNITCH NEAR ★
@@ -242,7 +267,22 @@ export default function QuidditchPage() {
           <div style={{ textAlign: 'right' }}>
             <div style={styles.hudLabel}>Rival</div>
             <div style={styles.hudBig}>{hud.rival}</div>
+            <div style={styles.hudSub}>Quaffle {hud.quaffleRival}</div>
+            <div style={styles.hudSub}>Gap {Math.round(hud.rivalDist)} m</div>
           </div>
+        </div>
+      )}
+
+      {/* Bludger warning — the most dangerous Bludger only. Hidden
+          while stunned (you are already hit; the flash owns the screen). */}
+      {phase === 'playing' && !hud.stunned && hud.bludger && (
+        <div
+          style={hud.bludger.state === 'homing' ? styles.bludgerWarn : styles.bludgerLock}
+          aria-live="assertive"
+        >
+          {hud.bludger.state === 'homing'
+            ? `⚠ BLUDGER ${hud.bludger.id} — ${Math.round(hud.bludger.dist)} m${hud.bludger.tti != null ? ` — ${hud.bludger.tti.toFixed(1)} s` : ''}`
+            : `BLUDGER ${hud.bludger.id} LOCKING ON — ${Math.round(hud.bludger.dist)} m`}
         </div>
       )}
 
@@ -259,7 +299,7 @@ export default function QuidditchPage() {
         <div style={styles.stunFlash} aria-live="assertive">STUNNED!</div>
       )}
 
-      {/* DIVE button */}
+      {/* DIVE button — the cooldown ring fills around it */}
       {phase === 'playing' && (
         <button
           type="button"
@@ -270,6 +310,18 @@ export default function QuidditchPage() {
           onPointerCancel={() => setDive(false)}
           style={{ ...styles.dive, ...(hud.diveReady ? null : styles.diveCooling) }}
         >
+          <svg
+            style={styles.diveRing}
+            viewBox="0 0 92 92"
+            aria-hidden="true"
+          >
+            <circle
+              cx="46" cy="46" r={DIVE_RING_R} fill="none"
+              stroke={diveRingColor} strokeWidth="4" strokeLinecap="round"
+              strokeDasharray={`${Math.max(0, Math.min(1, hud.diveFrac)) * DIVE_RING_C} ${DIVE_RING_C}`}
+              transform="rotate(-90 46 46)"
+            />
+          </svg>
           {hud.diveReady ? 'DIVE' : `${Math.ceil(hud.diveCd)}s`}
         </button>
       )}
@@ -328,9 +380,22 @@ const styles = {
   hudLabel: { fontSize: '10px', letterSpacing: '3px', textTransform: 'uppercase', color: '#ffd75e' },
   hudBig: { fontSize: '1.5rem', fontWeight: 800, color: '#fff' },
   hudMid: { fontSize: '0.85rem', color: '#9aa' },
+  hudSub: { fontSize: '0.7rem', color: '#9aa', marginTop: '2px' },
+  snitchLine: { fontSize: '0.8rem', fontWeight: 700, color: '#ffd75e', marginTop: '4px', letterSpacing: '1px' },
   snitchPulse: {
     marginTop: '6px', fontSize: '0.8rem', fontWeight: 900, letterSpacing: '2px',
     color: '#ffd75e', animation: 'quidditchPulse 0.7s ease-in-out infinite alternate',
+  },
+  bludgerWarn: {
+    position: 'absolute', top: 'calc(72px + env(safe-area-inset-top))', left: 0, right: 0,
+    textAlign: 'center', fontSize: '0.8rem', fontWeight: 900, letterSpacing: '1px',
+    color: '#ff4d5e', textShadow: '0 0 12px rgba(255,77,94,0.7)', pointerEvents: 'none',
+    animation: 'quidditchPulse 0.5s ease-in-out infinite alternate',
+  },
+  bludgerLock: {
+    position: 'absolute', top: 'calc(72px + env(safe-area-inset-top))', left: 0, right: 0,
+    textAlign: 'center', fontSize: '0.8rem', fontWeight: 800, letterSpacing: '1px',
+    color: '#ffb020', textShadow: '0 0 12px rgba(255,176,32,0.6)', pointerEvents: 'none',
   },
   center: {
     position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column',
@@ -358,6 +423,9 @@ const styles = {
     border: '3px solid #ffd75e', color: '#201400', fontWeight: 900, fontSize: '0.85rem',
     letterSpacing: '1px', cursor: 'pointer', touchAction: 'none',
     boxShadow: '0 0 24px rgba(255,215,94,0.45)',
+  },
+  diveRing: {
+    position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none',
   },
   diveCooling: {
     background: 'radial-gradient(circle at 35% 30%, #4a4a55, #23232b)',
