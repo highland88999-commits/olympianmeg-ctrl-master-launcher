@@ -151,8 +151,9 @@ describe('video-element discipline (from the wall-videos round, kept flat)', () 
     assert.ok(grid.includes("removeAttribute('src')"), 'unmount unloads the video');
   });
 
-  it('starts are staggered and the tab-hide pause survives', () => {
-    assert.ok(grid.includes('VIDEO_START_STAGGER_MS'), '120 ms stagger');
+  it('faces load one at a time in slot order, and the tab-hide pause survives', () => {
+    assert.ok(grid.includes('enqueuePortalFaceLoad(faceId, slotIndex, loadFace)'), 'a face joins the sequential queue in its slot');
+    assert.ok(grid.includes('PORTAL_FACE_QUEUE_STEP_TIMEOUT_MS = 5000'), '5 s step timeout so one slow face never stalls the rest');
     assert.ok(grid.includes('visibilitychange'), 'pause on tab-hide');
     assert.ok(grid.includes('document.hidden'), 'hidden-tab check before resuming');
   });

@@ -328,7 +328,7 @@ describe('the panel + grid (static)', () => {
   it('grid faces wear their own videos, gated for the phone (Merlin, 2026-11-17)', () => {
     assert.ok(grid.includes('/videos/portals/'), 'per-program portal videos');
     assert.ok(grid.includes('portalHasVideo(item.key)'), 'video presence read from the data source');
-    assert.ok(grid.includes('VIDEO_START_STAGGER_MS'), 'grid starts are staggered so 42 decodes never spin up on one frame');
+    assert.ok(grid.includes('enqueuePortalFaceLoad(faceId, slotIndex, loadFace)'), 'faces load one at a time in slot order, never 42 at once');
     assert.ok(grid.includes('visibilitychange'), 'every grid video pauses while the tab is hidden');
     assert.ok(grid.includes('muted'), 'grid videos are muted');
     assert.ok(!/<video[^>]*\bloop\b/.test(grid), 'grid face videos never loop — paused first frame, Starforge pattern');

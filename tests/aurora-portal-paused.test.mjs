@@ -83,8 +83,8 @@ describe('portal faces load paused, Starforge-style', () => {
     assert.ok(grid.includes('document.hidden'), 'hidden-tab check survives');
   });
 
-  it('the load discipline survives: stagger, unmount unload, reduced-motion marker', () => {
-    assert.ok(grid.includes('VIDEO_START_STAGGER_MS'), '120 ms stagger still gates the load');
+  it('the load discipline survives: sequential queue, unmount unload, reduced-motion marker', () => {
+    assert.ok(grid.includes('enqueuePortalFaceLoad(faceId, slotIndex, loadFace)'), 'the queue still gates the load, one face at a time');
     assert.ok(grid.includes("removeAttribute('src')"), 'unmount still unloads the video');
     assert.ok(grid.includes("matchMedia('(prefers-reduced-motion: reduce)')"), 'reduced-motion check survives');
     assert.ok(grid.includes('gridStill'), 'still-face marker survives');

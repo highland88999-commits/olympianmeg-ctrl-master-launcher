@@ -198,9 +198,9 @@ describe('gesture zones: carousel isolated, swipe flips, scroll scrolls (static)
     assert.ok(panel.includes('setPointerCapture'), 'the drag keeps its pointer while it scrolls');
   });
 
-  it('a grid face loads its own video in its stagger slot, so faces autoplay', () => {
-    assert.ok(grid.includes('video.src = `/videos/portals/${item.key}.mp4`'), 'the face video gets its src in the stagger slot');
-    assert.ok(grid.includes('VIDEO_START_STAGGER_MS'), 'loads stay staggered, one slot at a time');
+  it('a grid face loads its own video from the sequential queue, so faces light up one by one', () => {
+    assert.ok(grid.includes('video.src = `/videos/portals/${item.key}.mp4`'), 'the face video gets its src in the queue step');
+    assert.ok(grid.includes('enqueuePortalFaceLoad(faceId, slotIndex, loadFace)'), 'loads run one at a time, in slot order');
   });
 
   it('a horizontal swipe anywhere else flips panels (direction detection)', () => {

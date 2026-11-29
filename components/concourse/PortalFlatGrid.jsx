@@ -16,21 +16,138 @@
 // ignites the video in the fullscreen suck-in overlay, exactly as
 // before. A portal with no video (earth-2 — by design) or whose
 // video failed wears the shared painted swirl (lib/portal-swirl.js)
-// with a ring in its section hue. Starts are staggered 120 ms per
-// slot, exactly like the wall's; every face pauses while the tab is
-// hidden, and a face unmount pauses its video and unloads it.
+// with a ring in its section hue. Every face pauses while the tab
+// is hidden, and a face unmount pauses its video and unloads it.
 // Reduced motion keeps the first frame, unmoving — as does every
 // face now. Tapping a portal hands its face rect to the parent,
 // which sucks the user into the video.
+//
+// SEQUENTIAL LOADING (Merlin, Nov 28, 2026 — "Sequential loading
+// in concourse please... / It's struggling"): the menu on his phone
+// on LTE showed black circles — all 42 faces on a page used to
+// start fetching within ~5 s of each other (a 120 ms stagger only
+// spaces the starts; it never limits concurrency), so the first
+// row competed with 39 others and most faces stayed black. Now
+// faces are created unfetched and join a module-level queue (the
+// billboard sequential-load pattern, Merlin Nov 24, 2026): the
+// runner assigns src ONE face at a time in displayed slot order,
+// awaiting each face's first frame — or a 5 s step timeout, so one
+// slow video never stalls the rest. A timed-out face keeps loading
+// in the background and shows its first frame through its
+// permanent listeners when its data arrives. The first row loads
+// first and is usable quickly; the rest fill in one by one down
+// the page. Already-loaded faces stay loaded while mounted.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { portalHasVideo } from '@/lib/portal-videos';
 import { SECTION_HUES, DEFAULT_SECTION_HUE } from '@/lib/portal-roster';
 import { paintPortalSwirl, PORTAL_SWIRL_SIZE } from '@/lib/portal-swirl';
+import { pickNextPortalFaceLoad } from '@/lib/portal-face-load';
 
 // 3 across — Merlin's call (Nov 18, 2026: "Maybe 3").
 export const FLAT_GRID_COLS = 3;
-const VIDEO_START_STAGGER_MS = 120; // one slot at a time, like the wall
+
+// Per-face timeout of the sequential load queue (Merlin, Nov 28,
+// 2026 — same 5 s step as the billboard queue, Nov 24): a slow
+// face never blocks the queue past this; its element keeps loading
+// in the background and flips ready through its permanent
+// listeners when its data arrives.
+const PORTAL_FACE_QUEUE_STEP_TIMEOUT_MS = 5000;
+
+// ---- Sequential face-video loading (Merlin, Nov 28, 2026) ----
+// Load the faces ONE AT A TIME in displayed slot order (0, 1, 2,
+// ...), never in parallel. Before this, every face set src in its
+// own stagger slot — 42 elements fetching at menu open — which
+// stalled the menu on his phone (black circles on LTE). Now a face
+// is created unfetched (no src) and joins this queue; the runner
+// below assigns src strictly in slot order, one face at a time.
+// The queue is module-level and shared by every grid on the page
+// (the Portals panel and the Concourse tiles panel mount together)
+// — one choke point for the whole menu, exactly like the billboard
+// queue is for the whole ring. Entries are keyed by face instance,
+// not by program key, so the same program appearing in two grids
+// can never swallow the other's load.
+let portalFaceLoadQueue = [];
+let portalFaceLoadSeq = 0;
+let portalFaceLoadRunning = false;
+let portalFaceInstanceSeq = 0;
+
+function enqueuePortalFaceLoad(faceId, slotIndex, load) {
+  if (portalFaceLoadQueue.some((e) => e.faceId === faceId)) return;
+  portalFaceLoadQueue.push({
+    faceId,
+    order: slotIndex,
+    seq: portalFaceLoadSeq++,
+    load,
+  });
+  ensurePortalFaceLoadRunner();
+}
+
+function removePortalFaceLoad(faceId) {
+  portalFaceLoadQueue = portalFaceLoadQueue.filter((e) => e.faceId !== faceId);
+}
+
+function ensurePortalFaceLoadRunner() {
+  if (portalFaceLoadRunning) return;
+  portalFaceLoadRunning = true;
+  runPortalFaceLoadQueue()
+    .catch(() => {})
+    .finally(() => { portalFaceLoadRunning = false; });
+}
+
+async function runPortalFaceLoadQueue() {
+  while (portalFaceLoadQueue.length > 0) {
+    // Min slot order each iteration, so a late-mounting low slot
+    // still goes first; ties in registration order.
+    const idx = pickNextPortalFaceLoad(portalFaceLoadQueue);
+    if (idx < 0) return;
+    const [entry] = portalFaceLoadQueue.splice(idx, 1);
+    try {
+      await entry.load();
+    } catch {
+      // One face's load never breaks the queue — the next face
+      // still loads in its turn.
+    }
+  }
+}
+
+// Await one face's first frame: resolves true once its video can
+// show a frame, false on error, timeout, or unmount. Readiness is
+// event-independent: besides the canplay / loadeddata / playing
+// listeners, a readyState poll catches a face whose data arrived
+// without any event firing (HAVE_CURRENT_DATA = a frame is
+// available). A timeout never marks the face failed and never
+// throws: a slow video may still arrive later, and the face shows
+// its first frame through its permanent listeners when it does.
+function awaitPortalFaceReady(video, timeoutMs, isDisposed) {
+  if (!video) return Promise.resolve(false);
+  if (video.readyState >= 2) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (value) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      clearInterval(poll);
+      video.removeEventListener('canplay', onReady);
+      video.removeEventListener('loadeddata', onReady);
+      video.removeEventListener('playing', onReady);
+      video.removeEventListener('error', onFail);
+      resolve(value);
+    };
+    const onReady = () => finish(true);
+    const onFail = () => finish(false);
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    const poll = setInterval(() => {
+      if (typeof isDisposed === 'function' && isDisposed()) { finish(false); return; }
+      if (video.readyState >= 2) finish(true);
+    }, 250);
+    video.addEventListener('canplay', onReady);
+    video.addEventListener('loadeddata', onReady);
+    video.addEventListener('playing', onReady);
+    video.addEventListener('error', onFail);
+  });
+}
 
 // The shared swirl face, painted once per page load and cached as a
 // data URL — the same painting the 3D hall wore as a texture.
@@ -59,6 +176,12 @@ function FlatPortalFace({ item, slotIndex, registerVideo }) {
   const hasVideo = portalHasVideo(item.key) && !failed;
   const swirlUrl = useMemo(() => getSwirlDataUrl(), []);
   const hue = SECTION_HUES[item.section] || DEFAULT_SECTION_HUE;
+  // Stable per-mount identity for the load queue (one entry per
+  // face instance, never per program key).
+  const [faceId] = useState(() => ++portalFaceInstanceSeq);
+  // Already-loaded faces stay loaded while mounted: the queue
+  // assigns src at most once per mount.
+  const srcAssignedRef = useRef(false);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -68,7 +191,6 @@ function FlatPortalFace({ item, slotIndex, registerVideo }) {
         ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
         : false;
     let disposed = false;
-    let loadTimer = null;
     const onError = () => {
       if (!disposed) setFailed(true);
     };
@@ -84,22 +206,28 @@ function FlatPortalFace({ item, slotIndex, registerVideo }) {
     };
     video.addEventListener('error', onError);
     video.addEventListener('canplay', onCanPlay);
-    // Stagger the load itself so 42 fetches never burst on one
-    // frame: a face's src only starts loading in its stagger slot,
-    // while the face is mounted. (The video element carries no src
-    // in its JSX on purpose — the stagger is the load gate.)
-    // preload="metadata": the first frame only, so the paused face
-    // shows its opening frame — never a decode burst on load.
-    loadTimer = setTimeout(() => {
-      if (disposed) return;
-      video.src = `/videos/portals/${item.key}.mp4`;
-      video.preload = 'metadata';
-      video.load();
-    }, slotIndex * VIDEO_START_STAGGER_MS);
+    // Sequential loading (Merlin, Nov 28, 2026): this face's src
+    // is assigned by the module-level queue above, ONE face at a
+    // time in displayed slot order — never here at mount, never
+    // in a stagger slot. The video element carries no src in its
+    // JSX on purpose — the queue is the load gate. preload=
+    // "metadata": the first frame only, so the paused face shows
+    // its opening frame — never a decode burst on load.
+    const loadFace = async () => {
+      if (disposed) return false;
+      if (!srcAssignedRef.current) {
+        video.src = `/videos/portals/${item.key}.mp4`;
+        srcAssignedRef.current = true;
+        video.preload = 'metadata';
+        video.load();
+      }
+      return awaitPortalFaceReady(video, PORTAL_FACE_QUEUE_STEP_TIMEOUT_MS, () => disposed);
+    };
+    enqueuePortalFaceLoad(faceId, slotIndex, loadFace);
     registerVideo(item.key, video);
     return () => {
       disposed = true;
-      if (loadTimer) clearTimeout(loadTimer);
+      removePortalFaceLoad(faceId);
       video.removeEventListener('error', onError);
       video.removeEventListener('canplay', onCanPlay);
       video.pause();
@@ -109,7 +237,7 @@ function FlatPortalFace({ item, slotIndex, registerVideo }) {
       } catch {}
       registerVideo(item.key, null);
     };
-  }, [item.key, slotIndex, hasVideo, registerVideo]);
+  }, [item.key, slotIndex, hasVideo, registerVideo, faceId]);
 
   return (
     <span
