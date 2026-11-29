@@ -24,6 +24,8 @@ import {
   updateCompanions,
   removeCompanion,
   hasCompanion,
+  companionLengthAt,
+  COMPANION_ADULT_LENGTH_M,
 } from '../lib/dino-companion.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -100,6 +102,58 @@ describe('the companion spawns beside the walker (source)', () => {
     assert.ok(mod.includes('babyModelPath(species)'), 'baby model first');
     assert.ok(mod.includes('entry.file'), 'adult fallback');
     assert.ok(mod.includes('MeshoptDecoder'), 'meshopt GLBs decode');
+  });
+});
+
+describe('companion size (Merlin, 2026-11-29 — much smaller)', () => {
+  // The player's own companion grows toward a 2.5 m companion
+  // adult, never the wild size: Merlin's T. rex filled the whole
+  // screen in Middle-earth once the alias resolved its
+  // adultScaleM to 12.3 m. A newborn still hatches at the
+  // uniform 1.2 m; the growth curve still climbs with age.
+  const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ~= ${b}`);
+
+  it('the companion adult is 2.5 m', () => {
+    assert.equal(COMPANION_ADULT_LENGTH_M, 2.5);
+  });
+
+  it('a newborn hatches at the uniform 1.2 m, whatever the species', () => {
+    assert.equal(companionLengthAt(0, 12.3), 1.2); // T. rex
+    assert.equal(companionLengthAt(0, 22), 1.2); // brachiosaurus
+    assert.equal(companionLengthAt(0, 2), 1.2); // velociraptor
+  });
+
+  it('a T. rex companion grows toward 2.5 m, never 12.3 m', () => {
+    close(companionLengthAt(1 / 7, 12.3), 1.2 + 1.3 / 7); // 1 day: 1.39 m
+    close(companionLengthAt(0.5, 12.3), 1.85); // 3.5 days
+    assert.equal(companionLengthAt(1, 12.3), 2.5); // 7 days: grown
+  });
+
+  it('the cap binds big species and spares small ones', () => {
+    assert.equal(companionLengthAt(1, 22), 2.5); // brachiosaurus caps
+    assert.equal(companionLengthAt(1, 6), 2.5); // dilophosaurus caps
+    assert.equal(companionLengthAt(1, 2), 2); // velociraptor keeps its own size
+  });
+
+  it('clamped at both ends, with the wild fallback', () => {
+    assert.equal(companionLengthAt(-1, 12.3), 1.2);
+    assert.equal(companionLengthAt(2, 12.3), 2.5);
+    assert.equal(companionLengthAt(1, 0), 2.5); // no scaleM -> fallback 5 -> capped
+    assert.equal(companionLengthAt(1, -3), 2.5);
+  });
+
+  it('the companion renders, marks, and lunges at the companion length', () => {
+    const mod = read('lib/dino-companion.js');
+    assert.ok(mod.includes('companionLengthAt(t, adultScaleM) / bindLengthM'), 'root scale is the companion length');
+    assert.ok(mod.includes('companionLengthAt(t, adultScaleM) * 0.5 + 1.0'), 'marker rides the companion length');
+    assert.ok(mod.includes('companionLengthAt(growthT(bornAt, Date.now()), adultScaleM)'), 'stride + bite lunge use the companion length');
+  });
+
+  it('wild dinos and Earth 2 allies never take the companion cap', () => {
+    const e2 = read('components/earth2/Earth2World.jsx');
+    assert.ok(e2.includes('uniformScaleAt(t, adultScaleM)'), 'allies still grow to the wild size');
+    assert.ok(!e2.includes('companionLengthAt'), 'the cap never reaches Earth 2');
+    assert.ok(!e2.includes('COMPANION_ADULT_LENGTH_M'), 'the cap constant never reaches Earth 2');
   });
 });
 
