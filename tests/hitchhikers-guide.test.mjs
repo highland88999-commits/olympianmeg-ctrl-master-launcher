@@ -216,10 +216,50 @@ test('createHoleScene is exported as a factory function', () => {
   assert.equal(typeof createHoleScene, 'function');
 });
 
-test('scene is unlit by construction (mobile-friendly)', () => {
-  assert.ok(!/AmbientLight|DirectionalLight|PointLight|SpotLight/.test(sceneSrc), 'no lights: all MeshBasicMaterial');
-  assert.ok(!/MeshStandardMaterial/.test(sceneSrc), 'no lit materials');
-  assert.ok(!/shadow/.test(sceneSrc.toLowerCase()) || !/\.shadow/.test(sceneSrc), 'no shadow maps');
+// ---------- CGI upgrade pins (replaces the old "unlit by construction" test) ----------
+
+test('CGI: scene is lit — ambient, directional and a point light at the hole', () => {
+  assert.ok(/AmbientLight/.test(sceneSrc), 'ambient light present');
+  assert.ok(/DirectionalLight/.test(sceneSrc), 'key directional light present');
+  assert.ok(/PointLight/.test(sceneSrc), 'hole point light present');
+});
+
+test('CGI: no flat unlit materials anywhere in the scene', () => {
+  assert.ok(!/MeshBasicMaterial/.test(sceneSrc), 'no MeshBasicMaterial left');
+  assert.ok(/MeshStandardMaterial/.test(sceneSrc), 'lit standard materials present');
+});
+
+test('CGI: black hole has a lensing shader, photon ring and volumetric glow', () => {
+  assert.ok(/ShaderMaterial/.test(sceneSrc), 'lensing shader present');
+  assert.ok(/BackSide/.test(sceneSrc), 'lensing shell renders from behind');
+  assert.ok(/emissiveIntensity:\s*3/.test(sceneSrc), 'photon ring is fiercely emissive');
+  assert.ok(/new THREE\.Sprite/.test(sceneSrc), 'volumetric glow sprite present');
+  assert.ok(/AdditiveBlending/.test(sceneSrc), 'glow is additive');
+});
+
+test('CGI: accretion disk is a textured emissive ring that turns', () => {
+  assert.ok(/RingGeometry/.test(sceneSrc), 'disk is real ring geometry');
+  assert.ok(/makeAccretionTexture/.test(sceneSrc), 'disk map is painted');
+  assert.ok(/emissiveMap:\s*accretionTexture/.test(sceneSrc), 'disk glows from its own map');
+  assert.ok(/disk\.rotation\.z \+=/.test(sceneSrc), 'disk spins in render');
+});
+
+test('CGI: debris reuses the house planet-cgi rock maps, tinted per tier', () => {
+  assert.ok(/materialForPlanet\('rock'/.test(sceneSrc), 'planet-cgi rock maps reused');
+  assert.ok(/from '\.\.\/\.\.\/lib\/planet-cgi\/textures\.js'/.test(sceneSrc), 'planet-cgi import present');
+  // shared house materials must never be disposed by this scene
+  assert.ok(/userData\?\.shared/.test(sceneSrc), 'shared-material guard present');
+});
+
+test('CGI: starfield is textured, multi-layer and additive', () => {
+  assert.ok(/vertexColors:\s*true/.test(sceneSrc), 'stars carry per-star colours');
+  assert.ok(/map:\s*dotTexture/.test(sceneSrc), 'stars use a soft-dot texture');
+  assert.ok(/layers/.test(sceneSrc), 'starfield is layered by size');
+});
+
+test('CGI: impact flashes are emissive with their own materials', () => {
+  assert.ok(/flashMaterial/.test(sceneSrc), 'flashes have a dedicated material path');
+  assert.ok(/emissiveIntensity:\s*2\.5/.test(sceneSrc), 'flash rings are emissive');
 });
 
 test('no heavy postprocessing in the 3D view', () => {

@@ -1,13 +1,15 @@
-// hole3d.js — the Hitchhiker's Guide singularity in true 3D.
+// hole3d.js — the Hitchhiker's Guide singularity in true 3D (CGI pass).
 //
 // The 2D orbital plane (singularity.js, untouched) is laid onto a tilted
 // group so bodies visibly swing around the hole with real depth. The black
-// hole is a black sphere with a thin cyan rim; the accretion disk is a set
-// of glowing flow particles orbiting at different radii. Launched bodies
-// become colored spheres (instanced-material cache keeps it cheap); impact
-// flashes become expanding rings in the orbital plane. The starfield is a
-// 3D point shell. Everything is MeshBasicMaterial: no lights, no
-// postprocessing, no shadows — mobile-friendly by construction.
+// hole is now a real CGI object: a light-swallowing event-horizon sphere,
+// a fresnel lensing-glow shell (gravitational lensing shader), a photon
+// ring, a glowing textured accretion disk that slowly turns, and a soft
+// volumetric glow sprite. Launched bodies are lit rock-textured spheres
+// (house planet-cgi maps, tinted per tier); impact flashes are emissive
+// rings; the starfield is three textured additive point layers with
+// varied sizes and colours. Real lights throughout: ambient + key
+// directional + a cyan point light at the hole itself.
 //
 // createHoleScene(canvas, { reducedMotion }) ->
 //   { sync(world, slabImage), render(dt), resize(w,h), dispose() }
@@ -15,6 +17,7 @@
 import * as THREE from 'three';
 import { TIERS } from './singularity.js';
 import { guardCanvasContext } from '../../lib/scene-context-guard.js';
+import { materialForPlanet } from '../../lib/planet-cgi/textures.js';
 
 export const WORLD_SCALE = 0.022; // world px -> scene units
 export const PLANE_TILT = -Math.PI / 3; // orbital plane tilt about the X axis
@@ -25,6 +28,123 @@ export const FLASH_TTL = 0.6; // matches singularity.js flash aging
 export function bodyScenePos(x, y, w, h) {
   return [(x - w / 2) * WORLD_SCALE, 0, (y - h / 2) * WORLD_SCALE];
 }
+
+// Deterministic PRNG so the painted textures are identical every load.
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Soft round dot: star points and the glow sprite share this shape.
+function makeDotTexture() {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.35, 'rgba(255,255,255,0.7)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Wide soft halo for the volumetric glow sprite at the hole.
+function makeGlowTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+  g.addColorStop(0, 'rgba(255,255,255,0.9)');
+  g.addColorStop(0.25, 'rgba(160,220,255,0.45)');
+  g.addColorStop(0.6, 'rgba(60,140,255,0.15)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Accretion disk map, painted in polar terms on a square canvas: the
+// RingGeometry's planar UVs sample it as concentric heat bands, white-hot
+// at the inner edge cooling through gold and orange to deep red, with
+// turbulent streaks and hot speckles so the disk reads as churning gas
+// rather than a flat gradient.
+function makeAccretionTexture() {
+  const S = 512;
+  const c = document.createElement('canvas');
+  c.width = S;
+  c.height = S;
+  const ctx = c.getContext('2d');
+  const cx = S / 2;
+  const cy = S / 2;
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, S / 2);
+  g.addColorStop(0, 'rgba(255,255,240,1)');
+  g.addColorStop(0.18, '#fff3c4');
+  g.addColorStop(0.32, '#ffb347');
+  g.addColorStop(0.5, '#ff6a00');
+  g.addColorStop(0.68, '#b31b00');
+  g.addColorStop(0.85, 'rgba(60,0,20,0.9)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, S, S);
+  const rnd = mulberry32(0x42);
+  // turbulent flow streaks: short arcs at staggered radii
+  for (let i = 0; i < 260; i++) {
+    const r = 40 + rnd() * 205;
+    const a0 = rnd() * Math.PI * 2;
+    const a1 = a0 + 0.25 + rnd() * 0.9;
+    const hot = rnd() > 0.5;
+    ctx.strokeStyle = hot
+      ? `rgba(255,${200 + Math.floor(rnd() * 55)},150,${0.05 + rnd() * 0.09})`
+      : `rgba(20,0,0,${0.05 + rnd() * 0.08})`;
+    ctx.lineWidth = 1 + rnd() * 2.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, a0, a1);
+    ctx.stroke();
+  }
+  // hot speckles
+  for (let i = 0; i < 700; i++) {
+    const r = 30 + rnd() * 215;
+    const a = rnd() * Math.PI * 2;
+    ctx.fillStyle = `rgba(255,${180 + Math.floor(rnd() * 75)},120,${0.08 + rnd() * 0.14})`;
+    ctx.fillRect(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 1.5, 1.5);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+// Gravitational-lensing halo: a fresnel shell seen from behind, so the
+// glow hugs the black sphere's silhouette and bends brightest at the
+// limb — the light-bending look, as a cheap shader, no postprocessing.
+const LENSING_VERT = `
+varying vec3 vNormal;
+varying vec3 vViewPosition;
+void main() {
+  vNormal = normalize(normalMatrix * normal);
+  vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+  vViewPosition = -mvPosition.xyz;
+  gl_Position = projectionMatrix * mvPosition;
+}`;
+const LENSING_FRAG = `
+varying vec3 vNormal;
+varying vec3 vViewPosition;
+void main() {
+  float intensity = pow(0.72 - dot(vNormal, normalize(vViewPosition)), 2.0);
+  gl_FragColor = vec4(0.55, 0.85, 1.0, 1.0) * intensity;
+}`;
 
 export function createHoleScene(canvas, opts = {}) {
   const reducedMotion = !!opts.reducedMotion;
@@ -39,6 +159,16 @@ export function createHoleScene(canvas, opts = {}) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x010103);
 
+  // --- real lights: the scene is lit now, nothing is flat-unlit ---
+  scene.add(new THREE.AmbientLight(0x8899bb, 0.55));
+  const keyLight = new THREE.DirectionalLight(0xfff2dd, 1.4);
+  keyLight.position.set(18, 24, 12);
+  scene.add(keyLight);
+  // the hole itself lights the neighbourhood: cyan accretion glow
+  const holeLight = new THREE.PointLight(0x66e0ff, 90, 0, 2);
+  holeLight.position.set(0, 0, 0);
+  scene.add(holeLight);
+
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 500);
   const CAM_R = 27;
   const CAM_Y = 17;
@@ -49,30 +179,64 @@ export function createHoleScene(canvas, opts = {}) {
   }
   placeCamera();
 
+  // Scene-painted textures (one set per scene; disposed in dispose()).
+  const dotTexture = makeDotTexture();
+  const glowTexture = makeGlowTexture();
+  const accretionTexture = makeAccretionTexture();
+
   // The orbital plane: 2D world coords land in this group's XZ plane.
   const group = new THREE.Group();
   group.rotation.x = PLANE_TILT;
   scene.add(group);
 
-  // --- 3D starfield shell ---
+  // --- 3D starfield shell: three textured additive layers, varied sizes
+  // and colours (blue-white, warm gold, dim red) instead of one flat
+  // PointsMaterial tint ---
   {
-    const n = 520;
-    const pos = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) {
-      const r = 70 + Math.random() * 120;
-      const th = Math.random() * Math.PI * 2;
-      const ph = Math.acos(2 * Math.random() - 1);
-      pos[i * 3] = r * Math.sin(ph) * Math.cos(th);
-      pos[i * 3 + 1] = Math.abs(r * Math.cos(ph)) * 0.7 - 8;
-      pos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+    const layers = [
+      { n: 320, size: 1.4, opacity: 0.85 },
+      { n: 160, size: 2.4, opacity: 0.9 },
+      { n: 70, size: 3.8, opacity: 0.95 },
+    ];
+    const palette = [
+      new THREE.Color(0xffffff),
+      new THREE.Color(0xcfefff),
+      new THREE.Color(0xffe9c4),
+      new THREE.Color(0xffb27a),
+    ];
+    for (const layer of layers) {
+      const pos = new Float32Array(layer.n * 3);
+      const col = new Float32Array(layer.n * 3);
+      for (let i = 0; i < layer.n; i++) {
+        const r = 70 + Math.random() * 120;
+        const th = Math.random() * Math.PI * 2;
+        const ph = Math.acos(2 * Math.random() - 1);
+        pos[i * 3] = r * Math.sin(ph) * Math.cos(th);
+        pos[i * 3 + 1] = Math.abs(r * Math.cos(ph)) * 0.7 - 8;
+        pos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+        const c = palette[Math.floor(Math.random() * palette.length)];
+        const dim = 0.55 + Math.random() * 0.45;
+        col[i * 3] = c.r * dim;
+        col[i * 3 + 1] = c.g * dim;
+        col[i * 3 + 2] = c.b * dim;
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      const stars = new THREE.Points(
+        g,
+        new THREE.PointsMaterial({
+          size: layer.size,
+          map: dotTexture,
+          vertexColors: true,
+          transparent: true,
+          opacity: layer.opacity,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      scene.add(stars);
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const stars = new THREE.Points(
-      g,
-      new THREE.PointsMaterial({ color: 0xcfefff, size: 1.3, sizeAttenuation: false, transparent: true, opacity: 0.8 })
-    );
-    scene.add(stars);
   }
 
   // --- black hole (rebuilt when world dims change) ---
@@ -85,22 +249,57 @@ export function createHoleScene(canvas, opts = {}) {
     holeKey = key;
     while (holeGroup.children.length) {
       const c = holeGroup.children.pop();
-      c.geometry.dispose();
-      c.material.dispose();
+      if (c.geometry) c.geometry.dispose();
+      if (c.material) c.material.dispose();
     }
     const hr = Math.max(28, Math.min(w, h) * 0.07) * WORLD_SCALE;
+    // event horizon: a lit black sphere — it swallows the lights, so it
+    // stays truly black while everything around it glows
     const black = new THREE.Mesh(
       new THREE.SphereGeometry(hr, 28, 20),
-      new THREE.MeshBasicMaterial({ color: 0x000000 })
+      new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 1, metalness: 0 })
     );
     holeGroup.add(black);
+    // gravitational-lensing halo: fresnel shader shell, brightest at the limb
+    const lensing = new THREE.Mesh(
+      new THREE.SphereGeometry(hr * 1.45, 32, 24),
+      new THREE.ShaderMaterial({
+        vertexShader: LENSING_VERT,
+        fragmentShader: LENSING_FRAG,
+        side: THREE.BackSide,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    holeGroup.add(lensing);
+    // volumetric glow: soft additive sprite so the hole blooms into the dark
+    const glow = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: glowTexture,
+        color: 0x7fd8ff,
+        transparent: true,
+        opacity: 0.55,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    glow.scale.setScalar(hr * 11);
+    holeGroup.add(glow);
+    holeGroup.userData.glow = glow;
+    // photon ring: thin, fiercely emissive torus at the horizon's edge
     const rim = new THREE.Mesh(
       new THREE.TorusGeometry(hr * 1.03, hr * 0.045, 10, 72),
-      new THREE.MeshBasicMaterial({ color: 0x66f6ff })
+      new THREE.MeshStandardMaterial({
+        color: 0xfff6d8,
+        emissive: 0xffe9a8,
+        emissiveIntensity: 3,
+        roughness: 0.4,
+      })
     );
     rim.rotation.x = Math.PI / 2;
     holeGroup.add(rim);
-    // two soft translucent disk bands around the rim
+    // two soft translucent dust bands around the rim, emissive now
     const bands = [
       [1.55, 0.07, 0x00ffff, 0.32],
       [2.15, 0.05, 0x0088aa, 0.18],
@@ -108,15 +307,44 @@ export function createHoleScene(canvas, opts = {}) {
     for (const [rf, tube, color, op] of bands) {
       const band = new THREE.Mesh(
         new THREE.TorusGeometry(hr * rf, hr * tube, 8, 72),
-        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op })
+        new THREE.MeshStandardMaterial({
+          color,
+          emissive: color,
+          emissiveIntensity: 1.2,
+          transparent: true,
+          opacity: op,
+          roughness: 0.6,
+        })
       );
       band.rotation.x = Math.PI / 2;
       holeGroup.add(band);
     }
-    // accretion flow: glowing particles orbiting at staggered radii
+    // accretion disk: real textured ring — hot churning gas, emissive so
+    // it glows under its own light; spins slowly in render()
+    const disk = new THREE.Mesh(
+      new THREE.RingGeometry(hr * 1.25, hr * 3.2, 128, 1),
+      new THREE.MeshStandardMaterial({
+        map: accretionTexture,
+        emissiveMap: accretionTexture,
+        emissive: new THREE.Color(0xffffff),
+        emissiveIntensity: 1.6,
+        side: THREE.DoubleSide,
+        transparent: true,
+        roughness: 0.6,
+      })
+    );
+    disk.rotation.x = -Math.PI / 2;
+    holeGroup.add(disk);
+    holeGroup.userData.disk = disk;
+    // accretion flow: glowing ember particles orbiting at staggered radii
     const flow = new THREE.InstancedMesh(
       new THREE.SphereGeometry(hr * 0.09, 8, 6),
-      new THREE.MeshBasicMaterial({ color: 0x9ff6ff }),
+      new THREE.MeshStandardMaterial({
+        color: 0xffd9a0,
+        emissive: 0xff9a3c,
+        emissiveIntensity: 2.4,
+        roughness: 0.5,
+      }),
       ACCRETION_COUNT
     );
     flow.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -133,16 +361,25 @@ export function createHoleScene(canvas, opts = {}) {
     holeGroup.userData.flow = flow;
   }
 
-  // --- launched bodies: pooled spheres, materials cached by color ---
+  // --- launched bodies: pooled spheres, lit rock-textured materials ---
+  // House planet-cgi maps, tinted per tier colour: debris reads as lit
+  // rock instead of flat coloured balls. Shared materials (userData.shared)
+  // are never disposed here — the planet-cgi cache owns them.
   const bodyGeo = new THREE.SphereGeometry(1, 14, 10);
   const matCache = new Map();
   let slabTexture = null;
   function bodyMaterial(color, useSlab) {
     const key = `${color}|${useSlab ? 'slab' : 'flat'}`;
     if (!matCache.has(key)) {
-      const params = { color: new THREE.Color(color) };
-      if (useSlab && slabTexture) params.map = slabTexture;
-      matCache.set(key, new THREE.MeshBasicMaterial(params));
+      if (useSlab && slabTexture) {
+        matCache.set(key, new THREE.MeshStandardMaterial({
+          map: slabTexture,
+          roughness: 0.65,
+          metalness: 0.1,
+        }));
+      } else {
+        matCache.set(key, materialForPlanet('rock', 'hitchhikers-debris', color));
+      }
     }
     return matCache.get(key);
   }
@@ -157,12 +394,27 @@ export function createHoleScene(canvas, opts = {}) {
     return bodyPool[i];
   }
 
-  // --- impact flashes: pooled expanding rings in the orbital plane ---
+  // --- impact flashes: pooled expanding rings, own emissive materials ---
+  // (separate cache from bodies: sync animates flash opacity, which must
+  // never leak onto a shared body material)
   const flashGeo = new THREE.TorusGeometry(1, 0.045, 8, 40);
+  const flashMatCache = new Map();
+  function flashMaterial(color) {
+    if (!flashMatCache.has(color)) {
+      flashMatCache.set(color, new THREE.MeshStandardMaterial({
+        color: new THREE.Color(color),
+        emissive: new THREE.Color(color),
+        emissiveIntensity: 2.5,
+        transparent: true,
+        roughness: 0.5,
+      }));
+    }
+    return flashMatCache.get(color);
+  }
   const flashPool = [];
   function flashMesh(i) {
     if (!flashPool[i]) {
-      const m = new THREE.Mesh(flashGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true }));
+      const m = new THREE.Mesh(flashGeo, flashMaterial('#ffffff'));
       m.rotation.x = Math.PI / 2;
       m.visible = false;
       group.add(m);
@@ -205,7 +457,7 @@ export function createHoleScene(canvas, opts = {}) {
     for (let i = 0; i < world.flashes.length; i++) {
       const f = world.flashes[i];
       const m = flashMesh(i);
-      const want = bodyMaterial(f.color, false);
+      const want = flashMaterial(f.color);
       if (m.material !== want) m.material = want;
       // under reduced motion the world never ages flashes; show them popped
       const t = reducedMotion ? 0.85 : Math.min(1, f.age / FLASH_TTL);
@@ -219,9 +471,11 @@ export function createHoleScene(canvas, opts = {}) {
   }
 
   const _m4 = new THREE.Matrix4();
+  let elapsed = 0;
 
   function render(dt) {
     if (contextGuard.isLost()) return; // frozen while the context is gone
+    elapsed += dt;
     const flow = holeGroup.userData.flow;
     if (flow && !reducedMotion) {
       for (let i = 0; i < ACCRETION_COUNT; i++) {
@@ -232,6 +486,12 @@ export function createHoleScene(canvas, opts = {}) {
       }
       flow.instanceMatrix.needsUpdate = true;
     }
+    // the disk itself turns, slowly, in its own plane
+    const disk = holeGroup.userData.disk;
+    if (disk && !reducedMotion) disk.rotation.z += dt * 0.12;
+    // the glow breathes gently with the disk
+    const glow = holeGroup.userData.glow;
+    if (glow && !reducedMotion) glow.material.opacity = 0.45 + Math.sin(elapsed * 1.4) * 0.1;
     if (!reducedMotion) {
       camAngle += dt * 0.05; // slow cinematic drift
       placeCamera();
@@ -250,16 +510,24 @@ export function createHoleScene(canvas, opts = {}) {
   function dispose() {
     contextGuard.dispose();
     scene.traverse((obj) => {
-      if (obj.isMesh || obj.isPoints) {
+      if (obj.isMesh || obj.isPoints || obj.isSprite) {
         if (obj.geometry && obj.geometry !== bodyGeo && obj.geometry !== flashGeo) obj.geometry.dispose();
-        // materials live in matCache; disposed below
+        // shared planet-cgi materials belong to their cache — never dispose
+        if (obj.material && !obj.material.userData?.shared) obj.material.dispose();
       }
     });
     bodyGeo.dispose();
     flashGeo.dispose();
-    for (const m of matCache.values()) m.dispose();
+    for (const m of matCache.values()) {
+      if (!m.userData?.shared) m.dispose();
+    }
     matCache.clear();
+    for (const m of flashMatCache.values()) m.dispose();
+    flashMatCache.clear();
     if (slabTexture) slabTexture.dispose();
+    dotTexture.dispose();
+    glowTexture.dispose();
+    accretionTexture.dispose();
     renderer.dispose();
   }
 

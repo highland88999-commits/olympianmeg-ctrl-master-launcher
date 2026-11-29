@@ -8,6 +8,8 @@ import {
   exportFilename,
   normalizeTargetUrl,
 } from './vortex-engine';
+import VortexTubeRide from '../nexus-vortex/components/VortexTubeRide.jsx';
+import { pickVortexWraps } from '../../lib/vortex/wraps';
 
 const TILE = '/images/apollo-shared/apollo-panel-tile.webp';
 const BG = '/images/vortex/vortex-bg.webp';
@@ -27,139 +29,75 @@ const IconDownload = () => (<G><path d="M12 4v12M7 11l5 5 5-5" /><path d="M4 20h
 const IconRefresh = () => (<G><path d="M20 12a8 8 0 1 1-2.3-5.6" /><path d="M20 3v5h-5" /></G>);
 const IconBack = () => (<G><path d="M15 5l-7 7 7 7" /></G>);
 const IconKey = () => (<G><circle cx="8" cy="12" r="4.5" /><path d="M12.5 12H21M17 12v4M21 12v3" /></G>);
-const IconExternal = () => (<G><path d="M14 4h6v6" /><path d="M20 4 11 13" /><path d="M20 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h5" /></G>);
+const IconExternal = () => (<G><path d="M14 4h6v6" /><path d="M20 4 11 13" /><path d="M20 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1 1-1h5" /></G>);
 
 // ---------------------------------------------------------------------------
-// Canvas-2D vortex flight. Same projection math as the standalone exporter:
-// particles live in a tunnel of `depth`, the camera eases from z=50 toward
-// the far end over `duration` seconds while the tunnel swirls.
+// CGI vortex flight (CGI sweep, Nov 2026) — the 3D tube ride. Replaces the
+// legacy 2D canvas particle flight: the rider flies a lit, textured tube
+// through deep space, wearing fresh ecosystem skins every flight (no skin
+// repeats back-to-back), the archetype palette tinting the tube's
+// procedural nebula. The arrival contract is unchanged: onDone fires when
+// the ride ends, and the flight length still comes from the blueprint.
+// Reduced motion keeps its old contract: finish at once, no flight.
 // ---------------------------------------------------------------------------
 
-function VortexFlight({ blueprint, duration, onDone }) {
-  const canvasRef = useRef(null);
+let lastVortexSkins = null;
+
+function VortexCgiFlight({ blueprint, duration, destinationName, onDone }) {
+  const [skins] = useState(() => {
+    const pair = pickVortexWraps(lastVortexSkins);
+    lastVortexSkins = pair;
+    return pair;
+  });
   const doneCbRef = useRef(onDone);
   doneCbRef.current = onDone;
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const reduceMotion =
+  const [reducedMotion] = useState(
+    () =>
       typeof window !== 'undefined' &&
       window.matchMedia &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+  const finishedRef = useRef(false);
 
-    const resize = () => {
-      canvas.width = canvas.clientWidth || window.innerWidth;
-      canvas.height = canvas.clientHeight || window.innerHeight;
-    };
-    resize();
-    window.addEventListener('resize', resize);
+  useEffect(() => {
+    if (!reducedMotion || finishedRef.current) return undefined;
+    finishedRef.current = true;
+    if (doneCbRef.current) doneCbRef.current();
+    return undefined;
+  }, [reducedMotion]);
 
-    const DEPTH = blueprint.depth || 1800;
-    const pal = blueprint.colorPalette;
-    const N = Math.min(blueprint.particleCount, 16000);
-    const parts = [];
-    for (let i = 0; i < N; i++) {
-      parts.push({ z: -Math.random() * DEPTH, phase: i * 0.003, c: pal[i % pal.length] });
-    }
-    const sparse = canvas.width < 700 ? 2 : 1;
-    const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
-
-    let raf = 0;
-    let start = null;
-    let finished = false;
-
-    const finish = () => {
-      if (!finished) {
-        finished = true;
+  if (reducedMotion || !skins || !skins.outside || !skins.inside) {
+    return <div className="vortex-flight-still" aria-hidden="true" />;
+  }
+  return (
+    <VortexTubeRide
+      outsideSkin={skins.outside}
+      insideSkin={skins.inside}
+      skinPalette={blueprint.colorPalette}
+      destinationName={destinationName}
+      durationMs={duration * 1000}
+      onDone={() => {
         if (doneCbRef.current) doneCbRef.current();
-      }
-    };
-
-    const draw = (camZ, el) => {
-      const w = canvas.width;
-      const h = canvas.height;
-      ctx.fillStyle = '#020306';
-      ctx.fillRect(0, 0, w, h);
-      const f = h * 0.9;
-      const cx = w / 2;
-      const cy = h / 2;
-      const dir = blueprint.rotationSpeed < 0 ? -1 : 1;
-      const swirlRate = 1.1 + Math.min(1.5, Math.abs(blueprint.rotationSpeed) * 40);
-      for (let k = 0; k < parts.length; k += sparse) {
-        const p = parts[k];
-        const dz = p.z - camZ;
-        if (dz <= 0.5) continue;
-        const radius =
-          13 + Math.sin(el * 0.4 + p.z * blueprint.waveFrequency) * blueprint.expansionAmplitude;
-        const th = p.phase + el * swirlRate * dir;
-        const s = f / dz;
-        const sx = cx + Math.cos(th) * radius * s;
-        const sy = cy + Math.sin(th) * radius * s;
-        if (sx < -60 || sx > w + 60 || sy < -60 || sy > h + 60) continue;
-        let a = 1 - dz / DEPTH;
-        if (a < 0) a = 0;
-        if (a > 1) a = 1;
-        ctx.globalAlpha = 0.2 + 0.8 * a;
-        ctx.fillStyle = p.c;
-        let r = blueprint.particleSize * s * 0.02;
-        if (r < 0.5) r = 0.5;
-        if (r > 9) r = 9;
-        ctx.fillRect(sx - r / 2, sy - r / 2, r, r);
-      }
-      ctx.globalAlpha = 1;
-    };
-
-    const frame = (ts) => {
-      if (start === null) start = ts;
-      const el = (ts - start) / 1000;
-      let t = el / duration;
-      if (t > 1) t = 1;
-      if (t >= 1) {
-        finish();
-        return;
-      }
-      const camZ = 50 + (-(DEPTH * 0.6) - 50) * easeInOut(t);
-      draw(camZ, el);
-      raf = requestAnimationFrame(frame);
-    };
-
-    if (reduceMotion) {
-      draw(50, 1.2);
-      finish();
-    } else {
-      raf = requestAnimationFrame(frame);
-    }
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener('resize', resize);
-    };
-  }, [canvasRef, blueprint, duration]);
-
-  return <canvas ref={canvasRef} className="vortex-flight-canvas" aria-hidden="true" />;
+      }}
+    />
+  );
 }
 
-// Cinematic intro flight parameters (procedural — no assets).
+// Cinematic intro flight look (procedural — no assets): the palette tints
+// the tube's procedural nebula skin.
 const CINEMATIC_BLUEPRINT = {
-  particleCount: 9000,
-  rotationSpeed: 0.014,
-  waveFrequency: 0.006,
-  expansionAmplitude: 2.4,
   colorPalette: ['#7b2ff7', '#00e5ff', '#ffffff'],
-  particleSize: 0.09,
-  depth: 1800,
 };
 
 // ---------------------------------------------------------------------------
-// Portal intro — the cinematic wrapper, reborn as pure canvas (no CDN, no IP).
+// Portal intro — the cinematic wrapper.
 // ---------------------------------------------------------------------------
 
 function PortalIntro({ onEnter }) {
   const [arrived, setArrived] = useState(false);
   return (
     <div className="vtx-screen vtx-portal">
-      <VortexFlight blueprint={CINEMATIC_BLUEPRINT} duration={7} onDone={() => setArrived(true)} />
+      <VortexCgiFlight blueprint={CINEMATIC_BLUEPRINT} duration={7} destinationName="The Forge" onDone={() => setArrived(true)} />
       <button type="button" className="vtx-skip" onClick={onEnter}>
         <IconSkip />SKIP INTRO
       </button>
@@ -542,10 +480,11 @@ function PreviewFlight({ blueprint, onBack }) {
 
   return (
     <div className="vtx-screen vtx-portal">
-      <VortexFlight
+      <VortexCgiFlight
         key={blueprint.id + blueprint.nonce}
         blueprint={blueprint}
         duration={blueprint.flightDuration}
+        destinationName={host}
         onDone={() => setArrived(true)}
       />
       <button type="button" className="vtx-skip" onClick={onBack}>
@@ -595,7 +534,7 @@ export default function VortexPage() {
           font-family: ui-monospace, Menlo, Consolas, monospace; }
         .vtx-screen { min-height: 100dvh; position: relative; }
         .vtx-portal { overflow: hidden; background-color: #020306; }
-        .vtx-flight-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+        .vortex-flight-still { position: absolute; inset: 0; background: radial-gradient(ellipse at center, #0a1030 0%, #020306 70%); }
         .vtx-skip { position: absolute; top: 16px; right: 16px; z-index: 10;
           background: rgba(2,6,8,0.6); border: 1px solid #33414f; color: #9fb2c5;
           font: 700 0.7rem ui-monospace, Menlo, monospace; letter-spacing: 2px;

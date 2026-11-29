@@ -37,7 +37,9 @@ describe('tube ride component', () => {
   const src = readFileSync('app/nexus-vortex/components/VortexTubeRide.jsx', 'utf8');
   it('renders outside and inside skins on separate walls', () => {
     assert.match(src, /FrontSide/);
-    assert.match(src, /BackSide/);
+    // CGI sweep: the inside wall is DoubleSide so the lights inside the
+    // tube shade it correctly (BackSide left its normals facing away).
+    assert.match(src, /DoubleSide/);
     assert.match(src, /outsideSkin/);
     assert.match(src, /insideSkin/);
   });
@@ -46,9 +48,14 @@ describe('tube ride component', () => {
     assert.match(src, /tubeGroup\.rotation\.z = tubeSpinAngle/);
     assert.doesNotMatch(src, /camera\.rotation\.z/);
   });
-  it('falls back to the 2D flight when WebGL is unavailable', () => {
-    assert.match(src, /VortexFallbackRide/);
+  it('no 2D fallback remains: WebGL failure holds a still frame, then arrives', () => {
+    // CGI sweep: the 2D fallback ride is retired — no canvas, no
+    // particles; the still frame waits out the ride, then calls onDone.
+    assert.doesNotMatch(src, /VortexFallbackRide/);
     assert.match(src, /setWebglFailed\(true\)/);
+    assert.match(src, /if \(!webglFailed\) return undefined;/);
+    assert.match(src, /setTimeout\(\(\) => \{/);
+    assert.doesNotMatch(src, /<canvas/);
   });
   it('shows the destination ahead at the ride\'s end', () => {
     assert.match(src, /exitVisible/);
@@ -63,6 +70,13 @@ describe('tube ride component', () => {
     assert.match(src, /destination-in/);
     assert.match(src, /createRadialGradient/);
     assert.doesNotMatch(src, /riderSprite/);
+  });
+  it('the rider medallion is a textured 3D mesh, not a sprite', () => {
+    assert.match(src, /new THREE\.Mesh\(new THREE\.CircleGeometry\(1\.15, 48\)/);
+    assert.match(src, /new THREE\.Mesh\(new THREE\.PlaneGeometry\(4\.2, 4\.2\)/);
+    assert.doesNotMatch(src, /SpriteMaterial/);
+    assert.doesNotMatch(src, /new THREE\.Sprite\(/);
+    assert.match(src, /riderGroup\.lookAt\(camera\.position\)/);
   });
   it('the medallion never spins with the tube', () => {
     // The group is positioned ahead of the camera each frame; only
