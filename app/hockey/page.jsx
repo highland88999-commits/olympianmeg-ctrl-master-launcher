@@ -9,12 +9,16 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import WalkJoystick from '@/components/world/WalkJoystick';
+import { useRadio } from '@/components/radio/RadioProvider';
 import {
   createHockey, stepHockey, faceoff,
-  RINK_W, RINK_L, GOAL_W, BLUE_LINE_Z, GOAL_LINE_Z, CREASE_R,
+  RINK_W, RINK_L, GOAL_W, BLUE_LINE_Z, GOAL_LINE_Z, CREASE_R, CORNER_R,
   SHOT_TYPES, SHOT_TIMING, slapPower, pickPassTarget, passLeadPoint,
 } from '@/lib/sports/hockey.js';
 import { loadSportPlayer } from '@/lib/sports/player-models.js';
+import { attachSkatesToModel, makeProceduralHockeyPlayer } from '@/lib/sports/hockey-player-look.js';
+import { drawHockeyScoreboard } from '@/lib/sports/hockey-scoreboard.js';
+import { createHockeyAudio } from './audio.js';
 import { cachedMaps, iceMaps, crowdMaps, netTexture, breathScale, breathTilt, phaseFor } from '@/lib/sports/cgi.js';
 
 const TEAM_COLORS = { blue: '#3b82f6', red: '#ef4444' };
@@ -24,6 +28,9 @@ function fmtClock(totalSeconds) {
   const s = Math.max(0, Math.ceil(totalSeconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
+
+const easeOutCubic = (t) => 1 - (1 - t) ** 3;
+const easeInOutCubic = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
 function makeStick() {
   const g = new THREE.Group();
@@ -44,6 +51,25 @@ export default function HockeyPage() {
   const joyRef = useRef({ x: 0, y: 0 });
   const passRef = useRef(false);
   const checkRef = useRef(false);
+  // Sound effects (procedural WebAudio, own context — created on gesture).
+  const audioRef = useRef(null);
+  if (!audioRef.current) audioRef.current = createHockeyAudio();
+  // Stoppage music: the radio player lives in the root layout. Mirrored into
+  // a ref each render so the frame loop (plain function) can drive it.
+  const radio = useRadio();
+  const radioRef = useRef({ playAt: null, togglePlay: null, playing: false, queueLength: 0, currentIndex: 0 });
+  const stoppageMusicRef = useRef({ startedByUs: false });
+  const resumeWatchUntilRef = useRef(0);
+  const prevStatusRef = useRef('faceoff');
+  useEffect(() => {
+    radioRef.current = {
+      playAt: radio.playAt,
+      togglePlay: radio.togglePlay,
+      playing: radio.playing,
+      queueLength: radio.queue.length,
+      currentIndex: radio.index,
+    };
+  }, [radio.playAt, radio.togglePlay, radio.playing, radio.queue.length, radio.index]);
   // SHOOT fires on RELEASE (Merlin 2026-11-02): hold duration picks the shot.
   //   tap < 0.30s      → wrist shot (quick, accurate)
   //   0.30 – 0.60s     → backhand (half-second hold)
@@ -99,31 +125,57 @@ export default function HockeyPage() {
     sun.position.set(0, 30, 0);
     scene.add(sun);
 
-    // Ice — CGI skate-marked sheet: seeded scratches + scuff in the
-    // colour/bump pair, glossy finish kept.
+    // Ice — rounded-rect sheet matching the boards (CORNER_R): seeded
+    // skate marks + scuff in the colour/bump pair, glossy finish kept.
+    // ShapeGeometry UVs are raw shape coords — remapped to 0..1 so the
+    // texture repeats exactly as it did on the old rectangle.
     const iceMapsPair = cachedMaps('ice', 0x1ce5, iceMaps);
     iceMapsPair.map.repeat.set(3, 6);
     iceMapsPair.bumpMap.repeat.set(3, 6);
+    const iceShape = new THREE.Shape();
+    const iceHw = RINK_W / 2;
+    const iceHl = RINK_L / 2;
+    iceShape.moveTo(-iceHw + CORNER_R, -iceHl);
+    iceShape.lineTo(iceHw - CORNER_R, -iceHl);
+    iceShape.absarc(iceHw - CORNER_R, -iceHl + CORNER_R, CORNER_R, -Math.PI / 2, 0, false);
+    iceShape.lineTo(iceHw, iceHl - CORNER_R);
+    iceShape.absarc(iceHw - CORNER_R, iceHl - CORNER_R, CORNER_R, 0, Math.PI / 2, false);
+    iceShape.lineTo(-iceHw + CORNER_R, iceHl);
+    iceShape.absarc(-iceHw + CORNER_R, iceHl - CORNER_R, CORNER_R, Math.PI / 2, Math.PI, false);
+    iceShape.lineTo(-iceHw, -iceHl + CORNER_R);
+    iceShape.absarc(-iceHw + CORNER_R, -iceHl + CORNER_R, CORNER_R, Math.PI, Math.PI * 1.5, false);
+    const iceGeo = new THREE.ShapeGeometry(iceShape, 24);
+    iceGeo.rotateX(-Math.PI / 2);
+    {
+      const uv = iceGeo.attributes.uv;
+      const pos = iceGeo.attributes.position;
+      for (let i = 0; i < uv.count; i++) {
+        uv.setXY(i, (pos.getX(i) + iceHw) / RINK_W, (pos.getZ(i) + iceHl) / RINK_L);
+      }
+    }
     const ice = new THREE.Mesh(
-      new THREE.PlaneGeometry(RINK_W, RINK_L),
+      iceGeo,
       new THREE.MeshStandardMaterial({ map: iceMapsPair.map, bumpMap: iceMapsPair.bumpMap, bumpScale: 0.25, roughness: 0.15, metalness: 0.1 })
     );
-    ice.rotation.x = -Math.PI / 2;
     scene.add(ice);
 
-    // Lines: red center, BLUE offside lines, red goal lines
+    // Lines: red center, BLUE offside lines, red goal lines.
+    // The goal lines sit past the corner arc's start, so they are shortened
+    // to the rink's half-width at the goal line (derived from CORNER_R).
     const redLineMat = new THREE.MeshBasicMaterial({ color: '#ef4444' });
     const blueLineMat = new THREE.MeshBasicMaterial({ color: '#2563eb' });
-    const mkLine = (z, mat, w = 0.35) => {
-      const l = new THREE.Mesh(new THREE.BoxGeometry(RINK_W, 0.02, w), mat);
+    const mkLine = (z, mat, w = 0.35, len = RINK_W) => {
+      const l = new THREE.Mesh(new THREE.BoxGeometry(len, 0.02, w), mat);
       l.position.set(0, 0.01, z);
       scene.add(l);
     };
     mkLine(0, redLineMat); // center
     mkLine(BLUE_LINE_Z, blueLineMat, 0.5); // blue lines (offside)
     mkLine(-BLUE_LINE_Z, blueLineMat, 0.5);
-    mkLine(GOAL_LINE_Z, redLineMat, 0.2); // goal lines
-    mkLine(-GOAL_LINE_Z, redLineMat, 0.2);
+    const goalLineHalf = (RINK_W / 2 - CORNER_R)
+      + Math.sqrt(CORNER_R ** 2 - (GOAL_LINE_Z - (RINK_L / 2 - CORNER_R)) ** 2);
+    mkLine(GOAL_LINE_Z, redLineMat, 0.2, goalLineHalf * 2); // goal lines
+    mkLine(-GOAL_LINE_Z, redLineMat, 0.2, goalLineHalf * 2);
 
     // Center circle + faceoff dots
     const circle = new THREE.Mesh(
@@ -153,9 +205,15 @@ export default function HockeyPage() {
     }
 
     // Boards — white boards, yellow kickplate at the base, glass above.
+    // Rounded like a real rink: straight runs + quarter-circle corners
+    // (CORNER_R), matching the engine's rounded-rect clamp exactly.
     const boardMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.5 });
     const kickMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.6 });
     const glassMat = new THREE.MeshStandardMaterial({ color: '#bae6fd', transparent: true, opacity: 0.14, roughness: 0.1, metalness: 0.2, side: THREE.DoubleSide });
+    const cornerBoardMat = boardMat.clone();
+    cornerBoardMat.side = THREE.DoubleSide;
+    const cornerKickMat = kickMat.clone();
+    cornerKickMat.side = THREE.DoubleSide;
     const mkBoard = (w, d, x, z) => {
       const b = new THREE.Mesh(new THREE.BoxGeometry(w, 1.2, d), boardMat);
       b.position.set(x, 0.6, z);
@@ -168,10 +226,39 @@ export default function HockeyPage() {
       g.position.set(x, 1.75, z);
       scene.add(g);
     };
-    mkBoard(RINK_W + 1, 0.4, 0, RINK_L / 2 + 0.2);
-    mkBoard(RINK_W + 1, 0.4, 0, -RINK_L / 2 - 0.2);
-    mkBoard(0.4, RINK_L + 1, -RINK_W / 2 - 0.2, 0);
-    mkBoard(0.4, RINK_L + 1, RINK_W / 2 + 0.2, 0);
+    const sideRun = RINK_L - 2 * CORNER_R; // straight side run between the arcs
+    const endRun = RINK_W - 2 * CORNER_R; // straight end run between the arcs
+    mkBoard(0.4, sideRun + 1, -RINK_W / 2 - 0.2, 0);
+    mkBoard(0.4, sideRun + 1, RINK_W / 2 + 0.2, 0);
+    mkBoard(endRun + 1, 0.4, 0, RINK_L / 2 + 0.2);
+    mkBoard(endRun + 1, 0.4, 0, -RINK_L / 2 - 0.2);
+    // Corner arcs: quarter cylinders. The arc θ∈[0,π/2] runs from the end
+    // wall (θ=0) to the side wall (θ=π/2) around its corner center; each
+    // mesh is rotated to land on its corner.
+    const cornerCx = RINK_W / 2 - CORNER_R;
+    const cornerCz = RINK_L / 2 - CORNER_R;
+    const cornerBoardGeo = new THREE.CylinderGeometry(CORNER_R, CORNER_R, 1.2, 24, 1, true, 0, Math.PI / 2);
+    const cornerKickGeo = new THREE.CylinderGeometry(CORNER_R + 0.02, CORNER_R + 0.02, 0.18, 24, 1, true, 0, Math.PI / 2);
+    const cornerGlassGeo = new THREE.CylinderGeometry(CORNER_R, CORNER_R, 1.1, 24, 1, true, 0, Math.PI / 2);
+    for (const c of [
+      { x: cornerCx, z: cornerCz, rotY: 0 },
+      { x: -cornerCx, z: cornerCz, rotY: -Math.PI / 2 },
+      { x: -cornerCx, z: -cornerCz, rotY: Math.PI },
+      { x: cornerCx, z: -cornerCz, rotY: Math.PI / 2 },
+    ]) {
+      const b = new THREE.Mesh(cornerBoardGeo, cornerBoardMat);
+      b.position.set(c.x, 0.6, c.z);
+      b.rotation.y = c.rotY;
+      scene.add(b);
+      const k = new THREE.Mesh(cornerKickGeo, cornerKickMat);
+      k.position.set(c.x, 0.09, c.z);
+      k.rotation.y = c.rotY;
+      scene.add(k);
+      const gl = new THREE.Mesh(cornerGlassGeo, glassMat);
+      gl.position.set(c.x, 1.75, c.z);
+      gl.rotation.y = c.rotY;
+      scene.add(gl);
+    }
 
     // Nets IN the crease, on the goal line — woven netting on back, top
     // AND sides now, from the seeded net texture.
@@ -220,23 +307,53 @@ export default function HockeyPage() {
     hockeyStand(7, RINK_L + 10, RINK_W / 2 + 5, 0);
     hockeyStand(RINK_W + 10, 7, 0, -(RINK_L / 2 + 5));
     hockeyStand(RINK_W + 10, 7, 0, RINK_L / 2 + 5);
+    // Hanging scoreboard over centre ice — a real jumbotron: canvas face
+    // (score, teams, period, clock, redrawn whenever the HUD changes),
+    // readable from both ends, gold trim, cables up out of frame.
+    const sbCanvas = document.createElement('canvas');
+    sbCanvas.width = 1024;
+    sbCanvas.height = 448;
+    const sbCtx = sbCanvas.getContext('2d');
+    const sbTex = new THREE.CanvasTexture(sbCanvas);
+    sbTex.colorSpace = THREE.SRGBColorSpace;
+    const sbFaceMat = new THREE.MeshStandardMaterial({
+      map: sbTex, emissive: '#ffffff', emissiveMap: sbTex, emissiveIntensity: 0.55, roughness: 0.6,
+    });
+    const sbSideMat = new THREE.MeshStandardMaterial({ color: '#0a1020', roughness: 0.6 });
     const boardBox = new THREE.Mesh(
-      new THREE.BoxGeometry(5, 2.2, 1.2),
-      new THREE.MeshStandardMaterial({ color: '#0a1020', emissive: '#0ea5e9', emissiveIntensity: 0.5, roughness: 0.6 })
+      new THREE.BoxGeometry(7, 3, 1.2),
+      [sbSideMat, sbSideMat, sbSideMat, sbSideMat, sbFaceMat, sbFaceMat]
     );
     boardBox.position.set(0, 11, 0);
     scene.add(boardBox);
     const boardTrim = new THREE.Mesh(
-      new THREE.BoxGeometry(5.1, 0.14, 1.3),
+      new THREE.BoxGeometry(7.1, 0.14, 1.3),
       new THREE.MeshStandardMaterial({ color: '#fbbf24', emissive: '#fbbf24', emissiveIntensity: 1.2 })
     );
-    boardTrim.position.set(0, 12.15, 0);
+    boardTrim.position.set(0, 12.55, 0);
     scene.add(boardTrim);
+    const cableMat = new THREE.MeshBasicMaterial({ color: '#334155' });
+    for (const cx of [-2.5, 2.5]) {
+      const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 8, 6), cableMat);
+      cable.position.set(cx, 16.5, 0);
+      scene.add(cable);
+    }
+    const drawScoreboard = (h) => {
+      drawHockeyScoreboard(sbCtx, sbCanvas.width, sbCanvas.height, {
+        blue: h.blue, red: h.red, period: h.period, clock: h.clock || '',
+      });
+      sbTex.needsUpdate = true;
+    };
+    drawScoreboard({ blue: 0, red: 0, period: 'P1', clock: '3:00' });
 
-    // Players with sticks; goalies bigger with leg pads
-    const playerMeshes = {};
+    // Players with sticks and skates; goalies bigger with leg pads.
     // TRIPO RIGGED PLAYERS (Merlin, 2026-11-03): Batch 9 GLB models replace
     // the procedural capsule players. Sticks stay procedural (separate prop).
+    // The GLB is a single skinned mesh with no skates, so skates are
+    // attached at runtime to the foot bones (exact for both GLBs).
+    const playerMeshes = {};
+    const stickAnims = {}; // playerId -> { type, start } (strike in progress)
+    const falls = {}; // playerId -> { start } (checked player going down)
     for (const p of gameRef.current.players) {
       const g = new THREE.Group();
       const isGoalie = p.role === 'G';
@@ -251,20 +368,11 @@ export default function HockeyPage() {
       loadSportPlayer('hockey', isGoalie).then((model) => {
         model.userData.setTeamColor(TEAM_COLORS[p.team]);
         g.add(model);
+        attachSkatesToModel(model, g);
       }).catch(() => {
-        // Fallback: procedural capsule if the GLB fails to load.
-        const bodyH = isGoalie ? 0.9 : 0.7;
-        const body = new THREE.Mesh(
-          new THREE.CapsuleGeometry(isGoalie ? 0.5 : 0.35, bodyH, 4, 10),
-          new THREE.MeshStandardMaterial({ color: TEAM_COLORS[p.team], roughness: 0.5 })
-        );
-        body.position.y = isGoalie ? 1.0 : 0.9;
-        const head = new THREE.Mesh(
-          new THREE.SphereGeometry(0.25, 12, 10),
-          new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.4 })
-        );
-        head.position.y = isGoalie ? 1.85 : 1.65;
-        g.add(body, head);
+        // Fallback: full procedural player (jersey, helmet, legs, skates)
+        // if the GLB fails to load.
+        g.add(makeProceduralHockeyPlayer(TEAM_COLORS[p.team], isGoalie));
       });
     }
     const youRing = new THREE.Mesh(
@@ -330,6 +438,9 @@ export default function HockeyPage() {
     let last = performance.now();
     let cancelled = false;
     const msgRef = { current: '' };
+    const audio = audioRef.current;
+    const lastBoardsAt = { current: 0 };
+    const lastScrapeAt = { current: 0 };
 
     const frame = (now) => {
       if (cancelled) return;
@@ -412,6 +523,32 @@ export default function HockeyPage() {
           if (ev.type === 'save') msgRef.current = 'Saved!';
           if (ev.type === 'shootout') msgRef.current = 'SHOOTOUT';
           if (ev.type === 'shootoutResult') msgRef.current = ev.scored ? (ev.team === 'blue' ? 'Scores!' : 'They score.') : 'Stopped!';
+          // Sound effects + animations, keyed off the same events.
+          if (ev.type === 'shot') {
+            stickAnims[ev.playerId] = { type: ev.shotType || 'wrist', start: now };
+            audio.stickHit();
+          }
+          if (ev.type === 'pass') audio.stickHit();
+          if (ev.type === 'check') {
+            falls[ev.target] = { start: now };
+            audio.checkThud();
+          }
+          if (ev.type === 'save') audio.saveThump();
+          if (ev.type === 'boards' && now - lastBoardsAt.current > 150) {
+            lastBoardsAt.current = now;
+            audio.boardsThud();
+          }
+          if (ev.type === 'goal') audio.goalHorn();
+          if (ev.type === 'penalty' || ev.type === 'period' || ev.type === 'icing'
+            || ev.type === 'offside' || ev.type === 'creaseViolation') audio.whistle();
+          if (ev.type === 'shootoutResult') {
+            if (ev.scored) audio.goalHorn();
+            else audio.saveThump();
+          }
+          if (ev.type === 'win') {
+            if (ev.winner === 'blue') audio.win();
+            else audio.lose();
+          }
         }
       } else if (startedRef.current && state.status === 'faceoff') {
         if (!frame.foTimer) frame.foTimer = now;
@@ -422,6 +559,47 @@ export default function HockeyPage() {
           msgRef.current = '';
         }
       }
+
+      // Stoppage music (Merlin 2026-11-29): when the clock stops — goal,
+      // penalty, period end, any stoppage (status faceoff/done) — play a
+      // random song from the radio player; pause it when the clock starts
+      // again. Shootout / penalty-shot phases are live play, not stoppages.
+      const stoppedNow = state.status === 'faceoff' || state.status === 'done';
+      const stoppedBefore = prevStatusRef.current === 'faceoff' || prevStatusRef.current === 'done';
+      if (startedRef.current && stoppedNow && !stoppedBefore) {
+        const r = radioRef.current;
+        if (r.playAt && r.queueLength > 0 && !r.playing) {
+          let idx = Math.floor(Math.random() * r.queueLength);
+          if (r.queueLength > 1 && idx === r.currentIndex) idx = (idx + 1) % r.queueLength;
+          r.playAt(idx);
+          stoppageMusicRef.current = { startedByUs: true };
+        } else {
+          stoppageMusicRef.current = { startedByUs: false };
+        }
+      } else if (startedRef.current && !stoppedNow && stoppedBefore) {
+        const r = radioRef.current;
+        if (stoppageMusicRef.current.startedByUs && r.togglePlay && r.playing) {
+          r.togglePlay();
+          stoppageMusicRef.current = { startedByUs: false };
+        } else if (stoppageMusicRef.current.startedByUs) {
+          // Not playing yet (embed still loading) — watch for it for 3 s.
+          resumeWatchUntilRef.current = now + 3000;
+        }
+      }
+      if (resumeWatchUntilRef.current && state.status === 'play') {
+        if (now < resumeWatchUntilRef.current) {
+          const r = radioRef.current;
+          if (stoppageMusicRef.current.startedByUs && r.playing && r.togglePlay) {
+            r.togglePlay();
+            stoppageMusicRef.current = { startedByUs: false };
+            resumeWatchUntilRef.current = 0;
+          }
+        } else {
+          resumeWatchUntilRef.current = 0;
+          stoppageMusicRef.current = { startedByUs: false };
+        }
+      }
+      prevStatusRef.current = state.status;
 
       // Sync meshes
       for (const p of state.players) {
@@ -440,17 +618,70 @@ export default function HockeyPage() {
         m.rotation.y = Math.atan2(0 - p.x, targetZ - p.z);
         // Idle life: standing skaters breathe; moving ones stand tall.
         // (rotation.y faces the play, so the sway goes on rotation.x.)
+        // A checked player falls instead: down fast, flat, then back up.
         const prev = prevHockeyPos[p.id];
         const speed = prev && dt > 0 ? Math.hypot(p.x - prev.x, p.z - prev.z) / dt : 0;
         prevHockeyPos[p.id] = { x: p.x, z: p.z };
         const ht = now / 1000;
         const hphase = phaseFor(p.id);
-        if (speed < 0.8) {
-          m.scale.y = breathScale(ht, hphase);
-          m.rotation.x = breathTilt(ht, hphase);
-        } else {
+        const fall = falls[p.id];
+        const fallElapsed = fall ? (now - fall.start) / 1000 : Infinity;
+        if (fall && fallElapsed < 0.9) {
+          let rx;
+          if (fallElapsed < 0.25) rx = -1.35 * easeOutCubic(fallElapsed / 0.25);
+          else if (fallElapsed < 0.6) rx = -1.35;
+          else rx = -1.35 * (1 - easeInOutCubic((fallElapsed - 0.6) / 0.3));
+          m.rotation.x = rx;
           m.scale.y = 1;
-          m.rotation.x = 0;
+        } else {
+          if (fall) delete falls[p.id];
+          if (speed < 0.8) {
+            m.scale.y = breathScale(ht, hphase);
+            m.rotation.x = breathTilt(ht, hphase);
+          } else {
+            m.scale.y = 1;
+            m.rotation.x = 0;
+          }
+        }
+        // Stick motion: wind-up while the human holds SHOOT, strike on the
+        // shot event. Wrist = quick snap, backhand = sweep across, slap =
+        // big wind-up then a full swing. The stick rides the group, so it
+        // follows a fall too.
+        const stick = m.userData.stick;
+        if (stick) {
+          let sx = 0;
+          let sz = 0;
+          const sa = stickAnims[p.id];
+          if (p.id === 'you' && hold.active && carrying) {
+            const dur = (now - hold.start) / 1000;
+            if (dur < SHOT_TIMING.wristMax) sx = -0.25;
+            else if (dur <= SHOT_TIMING.backhandMax) { sx = -0.15; sz = 0.55; }
+            else sx = -0.85;
+          } else if (sa) {
+            const el = (now - sa.start) / 1000;
+            const dur = sa.type === 'slap' ? 0.55 : sa.type === 'backhand' ? 0.4 : 0.3;
+            if (el < dur) {
+              const pr = easeOutCubic(el / dur);
+              if (sa.type === 'wrist') sx = -0.25 + 0.8 * pr;
+              else if (sa.type === 'backhand') { sx = -0.15 + 0.5 * pr; sz = 0.55 - 1.0 * pr; }
+              else sx = -0.85 + 1.6 * pr;
+            } else if (el < dur + 0.25) {
+              const q = (el - dur) / 0.25;
+              const endX = sa.type === 'wrist' ? 0.55 : sa.type === 'backhand' ? 0.35 : 0.75;
+              const endZ = sa.type === 'backhand' ? -0.45 : 0;
+              sx = endX * (1 - q);
+              sz = endZ * (1 - q);
+            } else {
+              delete stickAnims[p.id];
+            }
+          }
+          stick.rotation.x = sx;
+          stick.rotation.z = sz;
+        }
+        // Skate scrape when the human bursts into motion (throttled).
+        if (p.id === 'you' && speed > 4 && now - lastScrapeAt.current > 800) {
+          lastScrapeAt.current = now;
+          audio.skateScrape();
         }
       }
       if (you && you.penalty <= 0) {
@@ -492,6 +723,7 @@ export default function HockeyPage() {
       if (key !== hudPrevRef.current) {
         hudPrevRef.current = key;
         setHud(nextHud);
+        drawScoreboard(nextHud);
       }
       renderer.render(scene, camera);
     };
@@ -549,7 +781,7 @@ export default function HockeyPage() {
             <b>SHOOT</b> tap = wrist · 0.5s hold = backhand · longer hold = slap (power meter)<br />
             <b>PASS</b> feeds the best-placed teammate · <b>CHECK</b> levels the carrier — hitting anyone else is interference
           </div>
-          <button type="button" onClick={() => { faceoff(gameRef.current); setStarted(true); }} style={{ marginTop: 8, background: '#3b82f6', color: '#fff', border: 'none', borderRadius: 999, padding: '14px 40px', fontSize: 18, fontWeight: 800, cursor: 'pointer' }}>DROP THE PUCK</button>
+          <button type="button" onClick={() => { audioRef.current.unlock(); faceoff(gameRef.current); prevStatusRef.current = 'play'; setStarted(true); }} style={{ marginTop: 8, background: '#3b82f6', color: '#fff', border: 'none', borderRadius: 999, padding: '14px 40px', fontSize: 18, fontWeight: 800, cursor: 'pointer' }}>DROP THE PUCK</button>
           </div>
         </div>
       )}
@@ -559,7 +791,7 @@ export default function HockeyPage() {
           <div aria-hidden="true" style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, rgba(0,0,0,0.72), rgba(0,0,0,0.55), rgba(0,0,0,0.88))' }} />
           <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, textAlign: 'center' }}>
           <div style={{ color: '#f8fafc', fontSize: 34, fontWeight: 800 }}>{hud.winner === 'blue' ? 'YOU WIN!' : 'They win.'}</div>
-          <button type="button" onClick={() => { gameRef.current = createHockey(); setHud({ blue: 0, red: 0, period: 'P1', clock: '3:00', message: '', winner: null, shootout: null, youPenalty: 0 }); setStarted(true); }} style={{ marginTop: 8, background: '#3b82f6', color: '#fff', border: 'none', borderRadius: 999, padding: '14px 34px', fontSize: 18, fontWeight: 800, cursor: 'pointer' }}>REMATCH</button>
+          <button type="button" onClick={() => { audioRef.current.unlock(); gameRef.current = createHockey(); prevStatusRef.current = 'faceoff'; stoppageMusicRef.current = { startedByUs: false }; resumeWatchUntilRef.current = 0; setHud({ blue: 0, red: 0, period: 'P1', clock: '3:00', message: '', winner: null, shootout: null, youPenalty: 0 }); setStarted(true); }} style={{ marginTop: 8, background: '#3b82f6', color: '#fff', border: 'none', borderRadius: 999, padding: '14px 34px', fontSize: 18, fontWeight: 800, cursor: 'pointer' }}>REMATCH</button>
           </div>
         </div>
       )}
@@ -572,14 +804,14 @@ export default function HockeyPage() {
             <div style={{ display: 'flex', gap: 10 }}>
               <button
                 type="button"
-                onPointerDown={() => { passRef.current = true; }}
+                onPointerDown={() => { audioRef.current.unlock(); passRef.current = true; }}
                 style={{ width: 72, height: 72, borderRadius: '50%', border: '2px solid #fff', cursor: 'pointer', fontSize: 13, fontWeight: 800, background: '#16a34a', color: '#fff' }}
               >
                 PASS
               </button>
               <button
                 type="button"
-                onPointerDown={() => { checkRef.current = true; }}
+                onPointerDown={() => { audioRef.current.unlock(); checkRef.current = true; }}
                 style={{ width: 72, height: 72, borderRadius: '50%', border: '2px solid #fff', cursor: 'pointer', fontSize: 13, fontWeight: 800, background: '#dc2626', color: '#fff' }}
               >
                 CHECK
@@ -587,7 +819,7 @@ export default function HockeyPage() {
             </div>
             <button
               type="button"
-              onPointerDown={() => { shootHoldRef.current = { active: true, start: performance.now() }; }}
+              onPointerDown={() => { audioRef.current.unlock(); shootHoldRef.current = { active: true, start: performance.now() }; }}
               onPointerUp={releaseShoot}
               onPointerLeave={releaseShoot}
               onPointerCancel={releaseShoot}

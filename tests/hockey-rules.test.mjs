@@ -6,6 +6,7 @@ import {
   RINK_W, RINK_L, GOAL_W, BLUE_LINE_Z, GOAL_LINE_Z, CREASE_R,
   PERIOD_SECONDS, PENALTY_SECONDS, MISCONDUCT_SECONDS, OT_SECONDS,
   SHOT_TIMING, slapPower, pickPassTarget, passLeadPoint,
+  CORNER_R, clampToRink, resolveRinkWall,
 } from '../lib/sports/hockey.js';
 
 const calm = () => 0.9; // deterministic rng: no AI steals/passes/shots, no misconduct
@@ -345,6 +346,69 @@ test('slap power scales with hold duration (Merlin 2026-11-02)', () => {
   assert(slapPower(0.9) < slapPower(1.2), 'power grows with hold');
   assert.equal(slapPower(1.2), slapPower(5), 'caps at full power');
   assert(slapPower(0.6) >= 26 && slapPower(1.2) <= 38, 'within the 26–38 band');
+});
+
+// ---- Rounded rink corners (Merlin 2026-11-29: corners rounded like real rinks) ----
+
+test('corner radius is true NHL scale (28 ft)', () => {
+  assert.equal(CORNER_R, 8.5, '28 ft on a 200x85 ft rink');
+});
+
+test('clampToRink keeps skaters inside the rounded rink', () => {
+  assert.deepEqual(clampToRink(0, 0, 1), { x: 0, z: 0 }, 'center untouched');
+  assert.deepEqual(clampToRink(20, 0, 1), { x: 14, z: 0 }, 'side wall straight section');
+  assert.deepEqual(clampToRink(0, 40, 1), { x: 0, z: 29 }, 'end wall straight section');
+  assert.deepEqual(clampToRink(12, 26, 1), { x: 12, z: 26 }, 'inside the corner arc untouched');
+  // Deep in the corner: pulled back onto the arc around (6.5, 21.5), radius 7.5
+  const c = clampToRink(14, 29, 1);
+  assert.ok(Math.abs(Math.hypot(c.x - 6.5, c.z - 21.5) - 7.5) < 0.01, 'lands on the arc');
+  assert.ok(c.x < 14 && c.z < 29, 'pulled back from the square corner');
+  const c2 = clampToRink(-14, -29, 1);
+  assert.ok(Math.abs(Math.hypot(c2.x + 6.5, c2.z + 21.5) - 7.5) < 0.01, 'opposite corner too');
+});
+
+test('resolveRinkWall reflects off the side boards exactly like the old bounce', () => {
+  const w = resolveRinkWall(14.8, 0, 10, 3, 0.5);
+  assert.equal(w.x, 14.5, 'clamped to the wall');
+  assert.equal(w.vx, -7, 'normal reflected with 0.7 restitution');
+  assert.equal(w.vz, 3, 'tangential component untouched');
+  assert.equal(w.hit, true, 'a real strike');
+});
+
+test('resolveRinkWall reflects off a corner arc about its normal', () => {
+  const w = resolveRinkWall(14, 28, 8, 8, 0.5);
+  assert.ok(Math.abs(Math.hypot(w.x - 6.5, w.z - 21.5) - 8.0) < 0.01, 'lands on the arc');
+  assert.ok(w.vx < 0 && w.vz < 0, 'heading back into play, not along the old square corner');
+  assert.equal(w.hit, true);
+});
+
+test('resolveRinkWall does not fire while the puck slides along the boards', () => {
+  const w = resolveRinkWall(14.6, 0, 0, 10, 0.5);
+  assert.equal(w.x, 14.5, 'still clamped to the wall');
+  assert.equal(w.vz, 10, 'sliding speed untouched');
+  assert.equal(w.hit, false, 'no hit event for a slide');
+  const inside = resolveRinkWall(0, 0, 5, 5, 0.5);
+  assert.equal(inside.hit, false, 'no hit mid-ice');
+  assert.deepEqual([inside.x, inside.z, inside.vx, inside.vz], [0, 0, 5, 5]);
+});
+
+test('a skater driving into the corner slides along the arc, not through the boards', () => {
+  const s = mk();
+  const you = byId(s, 'you');
+  you.x = 13; you.z = 27;
+  stepHockey(s, 0.1, { mx: 1, mz: 1 }, calm);
+  assert.ok(Math.abs(Math.hypot(you.x - 6.5, you.z - 21.5) - 7.5) < 0.05, 'on the arc');
+  assert.ok(you.x < 14 && you.z < 29, 'inside the rink');
+});
+
+test('a puck crossing the goal line in the corner still triggers icing', () => {
+  const s = mk();
+  byId(s, 'red-g').x = 6; // goalie out of the way
+  s.puck.x = 12; s.puck.z = -25.9; s.puck.vx = 0; s.puck.vz = -10; s.puck.holder = null;
+  s.lastShot = { team: 'blue', z: 5 }; // blue shot from their own half
+  stepHockey(s, 0.1, { mx: 0, mz: 0 }, calm);
+  assert(s.icing && s.icing.team === 'blue', 'icing pending against blue');
+  assert.equal(s.status, 'play', 'play continues until first touch');
 });
 
 test('pass targeting picks the best-aligned teammate, never dumps it (Merlin 2026-11-02)', () => {
