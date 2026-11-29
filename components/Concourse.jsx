@@ -102,6 +102,12 @@ export const SEASON_GUIDE_EVENT = 'olympus:season-guide';
 // and lifts clear while it lasts — see yieldLift below.
 export const BASEBALL_ORB_EVENT = 'olympus:hub-baseball-orb';
 
+// Hockey orbs (Hockey Round 2, order 1, Nov 29, 2026): the hockey page
+// announces on the house bus whenever its PASS/CHECK/SHOOT column is up,
+// { visible }. The Concourse icon listens and lifts clear while it lasts
+// — see yieldLift below.
+export const HOCKEY_ORBS_EVENT = 'olympus:hockey-orbs';
+
 // Tile order is composed in four visual movements (Merlin,
 // 2026-10-20 — "reorder the icons for best aesthetic pleasure"):
 //   Journey · Hub, Menu, Tour, Intro, Guide — the way in
@@ -280,6 +286,7 @@ export default function Concourse() {
   const [drag, setDrag] = useState(null); // {kind, id, x, y, active} px
   const [bikeOut, setBikeOut] = useState(false);
   const [baseballOut, setBaseballOut] = useState(false); // a baseball orb (SWING/QUIT) owns the bottom-right
+  const [hockeyOut, setHockeyOut] = useState(false); // the hockey PASS/CHECK/SHOOT column owns the bottom-right
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [bgPref, setBgPref] = useState({ kind: 'default' });
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -457,6 +464,15 @@ export default function Concourse() {
     const onBaseballOrb = (e) => setBaseballOut(!!e?.detail?.visible);
     window.addEventListener(BASEBALL_ORB_EVENT, onBaseballOrb);
     return () => window.removeEventListener(BASEBALL_ORB_EVENT, onBaseballOrb);
+  }, []);
+
+  // Yield rule: the hockey PASS/CHECK/SHOOT column owns the bottom-right
+  // while a game runs (app/hockey/page.jsx announces it on
+  // HOCKEY_ORBS_EVENT). Same pattern as the baseball rule.
+  useEffect(() => {
+    const onHockeyOrbs = (e) => setHockeyOut(!!e?.detail?.visible);
+    window.addEventListener(HOCKEY_ORBS_EVENT, onHockeyOrbs);
+    return () => window.removeEventListener(HOCKEY_ORBS_EVENT, onHockeyOrbs);
   }, []);
 
   const fireTile = useCallback(
@@ -728,7 +744,13 @@ export default function Concourse() {
   // the user left it, same as the bike rule. (The bike and baseball
   // lifts never sum: SWING shows only in hub_freeroam, the bike
   // lift only in on_bike.)
-  const yieldLift = (bikeOut && !orbCustom ? 270 : 0) + (baseballOut && !orbCustom ? 272 : 0);
+  // Hockey: 176 (Hockey Round 2, Nov 29, 2026 — the PASS/CHECK/SHOOT
+  // column at right 16, bottom 24: PASS/CHECK 72 + gap 10 + SHOOT 104
+  // + gap 10 + hint 12, top edge bottom 232; while SHOOT is held the
+  // power meter adds 20, top edge bottom 252. Bottom 96 + 176 =
+  // bottom 272, which clears the column's top edge by 20 px even
+  // with the meter up. Same !orbCustom rule as bike/baseball.)
+  const yieldLift = (bikeOut && !orbCustom ? 270 : 0) + (baseballOut && !orbCustom ? 272 : 0) + (hockeyOut && !orbCustom ? 176 : 0);
   // While the Orb is being dragged, drag x/y are its clamped
   // top-left px (see beginOrbDrag); otherwise it renders at its
   // remembered fractions, lifted clear of the bike controls when

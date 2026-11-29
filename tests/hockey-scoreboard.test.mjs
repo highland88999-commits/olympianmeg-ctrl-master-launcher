@@ -5,6 +5,7 @@ import { drawHockeyScoreboard } from '../lib/sports/hockey-scoreboard.js';
 
 function stubCtx() {
   const calls = [];
+  const gradient = { addColorStop() { calls.push(['addColorStop']); } };
   return {
     calls,
     fillStyle: '',
@@ -12,9 +13,25 @@ function stubCtx() {
     lineWidth: 0,
     font: '',
     textAlign: '',
+    globalAlpha: 1,
+    lineCap: '',
     fillRect(...a) { calls.push(['fillRect', ...a]); },
     strokeRect(...a) { calls.push(['strokeRect', ...a]); },
     fillText(text, x, y) { calls.push(['fillText', String(text), x, y]); },
+    beginPath() { calls.push(['beginPath']); },
+    arc(...a) { calls.push(['arc', ...a]); },
+    fill() { calls.push(['fill']); },
+    stroke() { calls.push(['stroke']); },
+    save() { calls.push(['save']); },
+    restore() { calls.push(['restore']); },
+    translate(...a) { calls.push(['translate', ...a]); },
+    scale(...a) { calls.push(['scale', ...a]); },
+    rotate(...a) { calls.push(['rotate', ...a]); },
+    moveTo(...a) { calls.push(['moveTo', ...a]); },
+    lineTo(...a) { calls.push(['lineTo', ...a]); },
+    closePath() { calls.push(['closePath']); },
+    createRadialGradient(...a) { calls.push(['createRadialGradient', ...a]); return gradient; },
+    createLinearGradient(...a) { calls.push(['createLinearGradient', ...a]); return gradient; },
   };
 }
 

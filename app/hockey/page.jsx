@@ -1,8 +1,11 @@
 // app/hockey/page.jsx — Olympus Hockey: true fundamentals (Merlin, 2026-10-31).
 //
-// 4v4 (3 skaters + goalie). Blue lines, offside, creases, goalies,
-// sticks, pass / check / steal, wrist / slap / backhand shots,
-// penalties, overtime, shootout. Rules in lib/sports/hockey.js.
+// 6v6 (5 skaters + goalie per team: LW/C/RW/LD/RD/G — Hockey Round 2,
+// 2026-11-29). Blue lines, offside, creases, goalies, sticks, pass /
+// check / steal, wrist / slap / backhand shots, penalties, overtime,
+// shootout. Rules in lib/sports/hockey.js. Jerseys come from the hoodie
+// shop (lib/sports/hockey-jerseys.js); PvP rides OASIS rooms + Supabase
+// Realtime (./pvp-sync.js, the Flying Dutchman pattern).
 
 'use client';
 
@@ -17,11 +20,23 @@ import {
 } from '@/lib/sports/hockey.js';
 import { loadSportPlayer } from '@/lib/sports/player-models.js';
 import { attachSkatesToModel, makeProceduralHockeyPlayer } from '@/lib/sports/hockey-player-look.js';
-import { drawHockeyScoreboard } from '@/lib/sports/hockey-scoreboard.js';
+import { drawHockeyScoreboard, drawHockeyGoalCinematic } from '@/lib/sports/hockey-scoreboard.js';
 import { createHockeyAudio } from './audio.js';
-import { cachedMaps, iceMaps, crowdMaps, netTexture, breathScale, breathTilt, phaseFor } from '@/lib/sports/cgi.js';
+import {
+  HOCKEY_JERSEYS, jerseyDesignById, resolveJerseyColors, canPickJersey, defaultJerseyPicks,
+} from '@/lib/sports/hockey-jerseys.js';
+import {
+  HockeySync, createHockeyRoom, joinHockeyRoom, getHockeyPlayerId,
+  setHockeyRoomStatus, watchHockeyRoom, ROOM_STATUS,
+  serializeSnapshot, applySnapshot, mergeInputs, isValidRoomCode, isStale,
+  takeover, promoteGuestToHost, GUEST_SILENCE_MS, HOST_SILENCE_MS,
+} from './pvp-sync.js';
+import { cachedMaps, iceMaps, crowdMaps, netTexture, jerseyMaps, makeCrowd, hashString, breathScale, breathTilt, phaseFor } from '@/lib/sports/cgi.js';
 
-const TEAM_COLORS = { blue: '#3b82f6', red: '#ef4444' };
+// Jerseys read at phone distance: the fabric weave + this much self-glow.
+const JERSEY_EMISSIVE = 0.3;
+// The goal cinematic (order 6) runs this long on the jumbotron.
+const GOAL_CINEMATIC_MS = 3600;
 
 // Penalty clocks are real 2:00 — display what the engine counts.
 function fmtClock(totalSeconds) {
@@ -70,6 +85,18 @@ export default function HockeyPage() {
       currentIndex: radio.index,
     };
   }, [radio.playAt, radio.togglePlay, radio.playing, radio.queue.length, radio.index]);
+  // Hockey Round 2, order 1 (NO OVERLAP): the radio dock's transport bar
+  // sits over the SHOOT orb at 320 px. Minimize the radio while on the
+  // hockey page and restore its prior state when leaving. The embed stays
+  // mounted in its 1 px slot, so music keeps playing and stoppage music
+  // is unaffected. The orbs stay where they are.
+  useEffect(() => {
+    const wasMinimized = radio.minimized;
+    if (radio.setMinimized) radio.setMinimized(true);
+    return () => { if (radio.setMinimized) radio.setMinimized(wasMinimized); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Hockey Round 2, order 1 (NO OVERLAP): the Concourse orb's default
   // SHOOT fires on RELEASE (Merlin 2026-11-02): hold duration picks the shot.
   //   tap < 0.30s      → wrist shot (quick, accurate)
   //   0.30 – 0.60s     → backhand (half-second hold)
@@ -80,6 +107,44 @@ export default function HockeyPage() {
   const [shootMeter, setShootMeter] = useState(-1); // -1 = hidden, 0..1 = charge
   const [started, setStarted] = useState(false);
   const [hud, setHud] = useState({ blue: 0, red: 0, period: 1, clock: '3:00', message: '', winner: null, shootout: null });
+  // Hockey Round 2, order 1 (NO OVERLAP): the Concourse orb's default
+  // anchor (bottom 96, right side) sits on the SHOOT orb. Tell it to lift
+  // clear while the game controls are up — the same house-bus pattern as
+  // the baseball orbs (components/Concourse.jsx listens for
+  // 'olympus:hockey-orbs', { visible }). The orb stays reachable; it just
+  // rides above the orb column while a game runs. (This effect must sit
+  // AFTER the started/hud declarations — its deps array reads them.)
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('olympus:hockey-orbs', { detail: { visible: started && !hud.winner } }));
+  }, [started, hud.winner]);
+  useEffect(() => () => {
+    window.dispatchEvent(new CustomEvent('olympus:hockey-orbs', { detail: { visible: false } }));
+  }, []);
+  // Jerseys (Hockey Round 2, order 7): the two teams' hoodie-shop designs.
+  // Same design can never be picked by both (enforced in the picker).
+  const [jerseys, setJerseys] = useState(defaultJerseyPicks());
+  const jerseysRef = useRef(jerseys);
+  useEffect(() => { jerseysRef.current = jerseys; }, [jerseys]);
+  // Mode: AI game (default) or player-vs-player over a room code.
+  const [mode, setMode] = useState('ai');
+  // PvP lobby state: idle → creating/joining → lobby → playing.
+  const [pvp, setPvp] = useState({ stage: 'idle', code: '', joinCode: '', error: '', banner: '', friendIn: false, myJerseyPicked: false });
+  const pvpRef = useRef({ role: null, sync: null, room: null, playerId: null, guestInput: null, guestInputAt: 0, lastStateAt: 0, lastStateSend: 0, lastInputSend: 0, guestGone: false, promoted: false });
+  // The local human's skater: 'you' (Blue C) solo/host, 'red-c' (Red C) guest.
+  const localPlayerIdRef = useRef('you');
+  // Goal cinematic (order 6) + crowd wave (order 10) state for the frame loop.
+  const goalAnimRef = useRef(null);
+  const waveStartRef = useRef(0); // { start, team, scorer, number, blue, red }
+  const lastSbDrawRef = useRef(0);
+  // Smoothed camera anchor (order 4: penalty-box cam follows the puck).
+  const camAnchorRef = useRef({ x: 0, z: 0 });
+  // applyJerseys lives in the scene effect (it needs the meshes); the
+  // picker calls it through this ref when the jerseys change.
+  const applyJerseysRef = useRef(null);
+  // reactToEvents lives in the scene effect too (it needs the audio +
+  // crowd); the PvP guest calls it through this ref on snapshots.
+  const reactToEventsRef = useRef(null);
+  useEffect(() => { if (applyJerseysRef.current) applyJerseysRef.current(); }, [jerseys]);
   const hudPrevRef = useRef('');
   const startedRef = useRef(false);
 
@@ -108,6 +173,146 @@ export default function HockeyPage() {
     meterRef.current = -1;
     setShootMeter(-1);
   };
+
+  // ---- PvP (order 8): room-code play over OASIS rooms + Realtime. ----
+  // Start a game with the picked jerseys. `role` is null (AI), 'host'
+  // (Blue C) or 'guest' (Red C). The roster ids never change, so the
+  // meshes built at mount keep working across games.
+  const startGame = (role) => {
+    const fresh = createHockey();
+    if (role) {
+      const redC = fresh.players.find((p) => p.id === 'red-c');
+      if (redC) redC.isHuman = true;
+    }
+    gameRef.current = fresh;
+    localPlayerIdRef.current = role === 'guest' ? 'red-c' : 'you';
+    goalAnimRef.current = null;
+    camAnchorRef.current = { x: 0, z: 0 };
+    prevStatusRef.current = 'faceoff';
+    hudPrevRef.current = '';
+    setHud({ blue: 0, red: 0, period: 'P1', clock: '3:00', message: '', winner: null, shootout: null, youPenalty: 0 });
+    faceoff(fresh, 0);
+    prevStatusRef.current = 'play';
+    setStarted(true);
+  };
+
+  const connectPvp = async (code, role, room) => {
+    const playerId = await getHockeyPlayerId();
+    const sync = new HockeySync(code, playerId);
+    pvpRef.current = {
+      role, sync, room, playerId, code,
+      guestInput: null, guestInputAt: 0, lastStateAt: Date.now(),
+      lastStateSend: 0, lastInputSend: 0, guestGone: false, promoted: false,
+      roomFinished: false,
+    };
+    return sync.connect({
+      onState: (snap) => {
+        const s = gameRef.current;
+        applySnapshot(s, snap);
+        pvpRef.current.lastStateAt = snap.at || Date.now();
+        if (reactToEventsRef.current) reactToEventsRef.current(snap.events || [], s, Date.now());
+      },
+      onInput: (input) => {
+        pvpRef.current.guestInput = input;
+        pvpRef.current.guestInputAt = input.at || Date.now();
+      },
+      onPick: (pick) => {
+        // The friend picked their team's jersey — show it in the picker.
+        if (pick.team && pick.designId) {
+          setJerseys((prev) => ({ ...prev, [pick.team]: pick.designId }));
+        }
+      },
+      onStart: (start) => {
+        if (start.blueJersey) setJerseys({ blue: start.blueJersey, red: start.redJersey });
+        startGame('guest');
+        setPvp((prev) => ({ ...prev, stage: 'playing' }));
+      },
+      onBye: () => {
+        // The friend left: AI takes over their skater; the game goes on.
+        const banner = takeover(gameRef.current, role === 'host' ? 'red-c' : 'you');
+        setPvp((prev) => ({ ...prev, banner }));
+        pvpRef.current.guestGone = true;
+        pvpRef.current.guestInput = null;
+      },
+    });
+  };
+
+  const createPvpRoom = async () => {
+    setPvp((prev) => ({ ...prev, stage: 'creating', error: '' }));
+    try {
+      const playerId = await getHockeyPlayerId();
+      const room = await createHockeyRoom(playerId);
+      if (!room || !room.room_code) throw new Error('Could not create a room.');
+      const res = await connectPvp(room.room_code, 'host', room);
+      if (!res.available) {
+        setPvp((prev) => ({ ...prev, stage: 'error', error: `Friend play is not available right now (${res.error || 'Realtime could not connect'}). The AI game still works.` }));
+        return;
+      }
+      setPvp((prev) => ({ ...prev, stage: 'lobby', code: room.room_code, friendIn: false }));
+      watchHockeyRoom(room.room_code, (r) => {
+        if (r && Array.isArray(r.player_ids) && r.player_ids.length >= 2) {
+          setPvp((prev) => ({ ...prev, friendIn: true }));
+        }
+      });
+    } catch (e) {
+      setPvp((prev) => ({ ...prev, stage: 'error', error: `Could not create a room (${String((e && e.message) || e)}). The AI game still works.` }));
+    }
+  };
+
+  const joinPvpRoom = async () => {
+    const code = pvp.joinCode.trim().toUpperCase();
+    if (!isValidRoomCode(code)) {
+      setPvp((prev) => ({ ...prev, error: 'That code does not look right — 6 letters/numbers, no 0, I or O.' }));
+      return;
+    }
+    setPvp((prev) => ({ ...prev, stage: 'joining', error: '' }));
+    try {
+      const playerId = await getHockeyPlayerId();
+      const { room, error } = await joinHockeyRoom(code, playerId);
+      if (error || !room) {
+        setPvp((prev) => ({ ...prev, stage: 'error', error: `Could not join that room (${error || 'unknown'}). Check the code with your friend.` }));
+        return;
+      }
+      const res = await connectPvp(code, 'guest', room);
+      if (!res.available) {
+        setPvp((prev) => ({ ...prev, stage: 'error', error: `Friend play is not available right now (${res.error || 'Realtime could not connect'}). The AI game still works.` }));
+        return;
+      }
+      setPvp((prev) => ({ ...prev, stage: 'lobby', code, friendIn: true }));
+    } catch (e) {
+      setPvp((prev) => ({ ...prev, stage: 'error', error: `Could not join that room (${String((e && e.message) || e)}).` }));
+    }
+  };
+
+  const startPvpGame = async () => {
+    // Enforce: the two teams never wear the same design.
+    let { blue, red } = jerseysRef.current;
+    if (blue === red) {
+      const firstFree = HOCKEY_JERSEYS.find((j) => j.productId !== blue);
+      if (firstFree) { red = firstFree.productId; setJerseys({ blue, red }); }
+    }
+    const p = pvpRef.current;
+    if (p.sync) p.sync.sendStart({ blueJersey: blue, redJersey: red });
+    try { await setHockeyRoomStatus(pvp.code, ROOM_STATUS.PLAYING); } catch { /* best-effort */ }
+    startGame('host');
+    setPvp((prev) => ({ ...prev, stage: 'playing' }));
+  };
+
+  // Pick a jersey for a team (order 7): the same design can never be worn
+  // by both teams. In PvP the pick is broadcast to the friend.
+  const pickJerseyFor = (team, designId) => {
+    const other = team === 'blue' ? jerseysRef.current.red : jerseysRef.current.blue;
+    if (!canPickJersey(designId, other)) return;
+    setJerseys((prev) => ({ ...prev, [team]: designId }));
+    const p = pvpRef.current;
+    if (p.role && p.sync) p.sync.sendPick({ team, designId });
+  };
+
+  // Say goodbye to the room when leaving the page.
+  useEffect(() => () => {
+    const p = pvpRef.current;
+    if (p.sync) { try { p.sync.sendBye(); } catch { /* ignore */ } p.sync.disconnect(); }
+  }, []);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -294,7 +499,7 @@ export default function HockeyPage() {
     }
 
     // Environment — crowd stands around the rink (seeded crowd speckle)
-    // and a hanging scoreboard over centre ice. Emissive only, no lights.
+    // and a hanging scoreboard at the far end. Emissive only, no lights.
     const hockeyCrowd = cachedMaps('crowd', 0xc0d, crowdMaps);
     hockeyCrowd.map.repeat.set(6, 1);
     const hockeyStandMat = new THREE.MeshStandardMaterial({ map: hockeyCrowd.map, bumpMap: hockeyCrowd.bumpMap, bumpScale: 0.4, roughness: 0.95 });
@@ -307,12 +512,31 @@ export default function HockeyPage() {
     hockeyStand(7, RINK_L + 10, RINK_W / 2 + 5, 0);
     hockeyStand(RINK_W + 10, 7, 0, -(RINK_L / 2 + 5));
     hockeyStand(RINK_W + 10, 7, 0, RINK_L / 2 + 5);
-    // Hanging scoreboard over centre ice — a real jumbotron: canvas face
-    // (score, teams, period, clock, redrawn whenever the HUD changes),
+    // The crowd (order 10): real 3D figures on the stand tops, so the
+    // wave after a goal reads. The stands keep their speckle texture as
+    // a backdrop; the figures jump in sequence around the arena.
+    const crowdSpots = [];
+    for (const sx of [-1, 1]) {
+      for (const rx of [18.6, 21.4]) {
+        for (let z = -32; z <= 32; z += 2.4) crowdSpots.push([sx * rx, 4.5, z]);
+      }
+    }
+    for (const sz of [-1, 1]) {
+      for (let x = -17; x <= 17; x += 2.4) crowdSpots.push([x, 4.5, sz * 35]);
+    }
+    const crowd = makeCrowd(scene, { seed: 0xc0d, spots: crowdSpots });
+    // Hanging scoreboard at the FAR end (order 1 — NO OVERLAP): the old
+    // board hung over centre ice and swung across the screen, covering
+    // the upper play area. At the far end (z = -33) it is always in the
+    // background, beyond the far net, never over the play. It hangs low
+    // enough (centre y 7, bottom edge y 5) that its bottom edge peeks
+    // into the top of the frame even at centre ice, and it sits well
+    // inside the frame when the play is at the far end — which is where
+    // goals happen. Canvas face (score + LIVE puck-cam, redrawn live),
     // readable from both ends, gold trim, cables up out of frame.
     const sbCanvas = document.createElement('canvas');
     sbCanvas.width = 1024;
-    sbCanvas.height = 448;
+    sbCanvas.height = 512;
     const sbCtx = sbCanvas.getContext('2d');
     const sbTex = new THREE.CanvasTexture(sbCanvas);
     sbTex.colorSpace = THREE.SRGBColorSpace;
@@ -321,30 +545,48 @@ export default function HockeyPage() {
     });
     const sbSideMat = new THREE.MeshStandardMaterial({ color: '#0a1020', roughness: 0.6 });
     const boardBox = new THREE.Mesh(
-      new THREE.BoxGeometry(7, 3, 1.2),
+      new THREE.BoxGeometry(8, 4, 1.2),
       [sbSideMat, sbSideMat, sbSideMat, sbSideMat, sbFaceMat, sbFaceMat]
     );
-    boardBox.position.set(0, 11, 0);
+    boardBox.position.set(0, 7, -(RINK_L / 2 + 3));
     scene.add(boardBox);
     const boardTrim = new THREE.Mesh(
-      new THREE.BoxGeometry(7.1, 0.14, 1.3),
+      new THREE.BoxGeometry(8.1, 0.14, 1.3),
       new THREE.MeshStandardMaterial({ color: '#fbbf24', emissive: '#fbbf24', emissiveIntensity: 1.2 })
     );
-    boardTrim.position.set(0, 12.55, 0);
+    boardTrim.position.set(0, 9.05, -(RINK_L / 2 + 3));
     scene.add(boardTrim);
     const cableMat = new THREE.MeshBasicMaterial({ color: '#334155' });
     for (const cx of [-2.5, 2.5]) {
-      const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 8, 6), cableMat);
-      cable.position.set(cx, 16.5, 0);
+      const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 5, 6), cableMat);
+      cable.position.set(cx, 11.5, -(RINK_L / 2 + 3));
       scene.add(cable);
     }
-    const drawScoreboard = (h) => {
-      drawHockeyScoreboard(sbCtx, sbCanvas.width, sbCanvas.height, {
-        blue: h.blue, red: h.red, period: h.period, clock: h.clock || '',
-      });
+    // Redraw the jumbotron face. While a goal cinematic is running the
+    // whole face is the cinematic; otherwise it is the score + the LIVE
+    // puck-cam feed (orders 5+6). `state` is the engine state (for the
+    // feed); `now` is the frame timestamp.
+    const drawScoreboard = (h, state, now) => {
+      const anim = goalAnimRef.current;
+      if (anim && now - anim.start < GOAL_CINEMATIC_MS) {
+        drawHockeyGoalCinematic(sbCtx, sbCanvas.width, sbCanvas.height, {
+          team: anim.team, scorer: anim.scorer, number: anim.number,
+          blue: anim.blue, red: anim.red, t: (now - anim.start) / GOAL_CINEMATIC_MS,
+        });
+        sbFaceMat.emissiveIntensity = 1.2;
+      } else {
+        if (anim) { goalAnimRef.current = null; sbFaceMat.emissiveIntensity = 0.55; }
+        drawHockeyScoreboard(sbCtx, sbCanvas.width, sbCanvas.height, {
+          blue: h.blue, red: h.red, period: h.period, clock: h.clock || '',
+          feed: state ? {
+            players: state.players.map((p) => ({ x: p.x, z: p.z, team: p.team, role: p.role, benched: p.benched })),
+            puck: { x: state.puck.x, z: state.puck.z },
+          } : null,
+        });
+      }
       sbTex.needsUpdate = true;
     };
-    drawScoreboard({ blue: 0, red: 0, period: 'P1', clock: '3:00' });
+    drawScoreboard({ blue: 0, red: 0, period: 'P1', clock: '3:00' }, gameRef.current, 0);
 
     // Players with sticks and skates; goalies bigger with leg pads.
     // TRIPO RIGGED PLAYERS (Merlin, 2026-11-03): Batch 9 GLB models replace
@@ -354,6 +596,92 @@ export default function HockeyPage() {
     const playerMeshes = {};
     const stickAnims = {}; // playerId -> { type, start } (strike in progress)
     const falls = {}; // playerId -> { start } (checked player going down)
+    // Jerseys (orders 2 + 7): the team colours come from the picked
+    // hoodie designs, the jersey fabric is the seeded weave, and every
+    // player wears the design's crest on their chest. applyJerseys()
+    // re-points everything when the picker changes the designs; it is
+    // also called when a GLB or a crest image lands.
+    const crestTexCache = new Map(); // productId -> THREE.Texture
+    function teamColorFor(team) {
+      const colors = resolveJerseyColors(
+        jerseyDesignById(jerseysRef.current.blue),
+        jerseyDesignById(jerseysRef.current.red),
+      );
+      return colors[team];
+    }
+    function jerseyFabricFor(team) {
+      const design = jerseyDesignById(jerseysRef.current[team]);
+      const color = teamColorFor(team);
+      const seed = hashString(`${design ? design.productId : team}:${color}`);
+      return cachedMaps('hockey-jersey', seed, () => jerseyMaps(seed, color)).map;
+    }
+    function monogramTexture(design, color) {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const x = c.getContext('2d');
+      x.fillStyle = color;
+      x.beginPath(); x.arc(64, 64, 62, 0, Math.PI * 2); x.fill();
+      x.fillStyle = '#f8fafc';
+      x.font = '800 44px sans-serif';
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      const initials = (design ? design.name : '?').split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+      x.fillText(initials, 64, 66);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }
+    function crestTextureFor(team) {
+      const design = jerseyDesignById(jerseysRef.current[team]);
+      if (!design) return null;
+      if (crestTexCache.has(design.productId)) return crestTexCache.get(design.productId);
+      // Start with the monogram (always available), swap in the real
+      // design image when it loads.
+      const mono = monogramTexture(design, teamColorFor(team));
+      crestTexCache.set(design.productId, mono);
+      new THREE.TextureLoader().load(design.image, (tex) => {
+        tex.colorSpace = THREE.SRGBColorSpace;
+        crestTexCache.set(design.productId, tex);
+        applyJerseys();
+      });
+      return mono;
+    }
+    function applyJerseyToGroup(p, g) {
+      const color = teamColorFor(p.team);
+      const model = g.userData.model;
+      if (model) {
+        const jerseyMat = model.userData.jerseyMat;
+        if (jerseyMat) {
+          // Procedural player: only the jersey material glows (the white
+          // helmet and dark pants stay as they are).
+          jerseyMat.color.set(color);
+          jerseyMat.emissive.set(color);
+          jerseyMat.emissiveIntensity = JERSEY_EMISSIVE;
+          const fabric = jerseyFabricFor(p.team);
+          if (fabric) { jerseyMat.map = fabric; jerseyMat.needsUpdate = true; }
+        } else {
+          // GLB: a single material IS the jersey — tint + glow it all.
+          if (model.userData.setTeamColor) model.userData.setTeamColor(color);
+          model.traverse((o) => {
+            if (o.isMesh && o.material && o.material.emissive) {
+              o.material.emissive.set(color);
+              o.material.emissiveIntensity = JERSEY_EMISSIVE;
+            }
+          });
+        }
+      }
+      const crest = g.userData.crest;
+      if (crest) {
+        const tex = crestTextureFor(p.team);
+        if (tex) { crest.material.map = tex; crest.material.needsUpdate = true; }
+      }
+    }
+    function applyJerseys() {
+      for (const p of gameRef.current.players) {
+        const g = playerMeshes[p.id];
+        if (g) applyJerseyToGroup(p, g);
+      }
+    }
+    applyJerseysRef.current = applyJerseys;
     for (const p of gameRef.current.players) {
       const g = new THREE.Group();
       const isGoalie = p.role === 'G';
@@ -363,16 +691,30 @@ export default function HockeyPage() {
       g.add(stick);
       g.userData.stick = stick;
       g.userData.isGoalie = isGoalie;
+      // Chest crest: the picked hoodie design, worn on the jersey.
+      const crest = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.55, 0.55),
+        new THREE.MeshBasicMaterial({ map: crestTextureFor(p.team), transparent: true }),
+      );
+      crest.position.set(0, 1.05, 0.32);
+      g.add(crest);
+      g.userData.crest = crest;
       scene.add(g);
       playerMeshes[p.id] = g;
       loadSportPlayer('hockey', isGoalie).then((model) => {
-        model.userData.setTeamColor(TEAM_COLORS[p.team]);
+        g.userData.model = model;
         g.add(model);
         attachSkatesToModel(model, g);
+        applyJerseyToGroup(p, g);
       }).catch(() => {
         // Fallback: full procedural player (jersey, helmet, legs, skates)
         // if the GLB fails to load.
-        g.add(makeProceduralHockeyPlayer(TEAM_COLORS[p.team], isGoalie));
+        const proc = makeProceduralHockeyPlayer(teamColorFor(p.team), isGoalie, {
+          fabric: jerseyFabricFor(p.team), emissiveIntensity: JERSEY_EMISSIVE,
+        });
+        g.userData.model = proc;
+        g.add(proc);
+        applyJerseyToGroup(p, g);
       });
     }
     const youRing = new THREE.Mesh(
@@ -442,13 +784,91 @@ export default function HockeyPage() {
     const lastBoardsAt = { current: 0 };
     const lastScrapeAt = { current: 0 };
 
+    // Event reactions (messages, SFX, goal cinematic, crowd wave). Used by
+    // the local step AND by the PvP guest (on the host's snapshot events).
+    const lastShooterRef = { current: null };
+    const reactToEvents = (events, st, now) => {
+      for (const ev of events) {
+        if (ev.type === 'goal') msgRef.current = ev.team === 'blue' ? 'GOAL!' : 'They scored.';
+        if (ev.type === 'period') msgRef.current = ev.period === 'ot' ? 'OVERTIME — sudden death' : `Period ${ev.period}`;
+        if (ev.type === 'penalty') msgRef.current = `${ev.team === 'blue' ? 'Blue' : 'Red'} penalty: ${ev.reason} (${fmtClock(ev.seconds || 120)})`;
+        if (ev.type === 'offside') msgRef.current = 'Offside!';
+        if (ev.type === 'delayedOffside') msgRef.current = 'Delayed offside — tag up!';
+        if (ev.type === 'delayedPenalty') msgRef.current = `Delayed penalty on ${ev.team === 'blue' ? 'Blue' : 'Red'}…`;
+        if (ev.type === 'penaltyWiped') msgRef.current = 'Goal wipes out the delayed penalty.';
+        if (ev.type === 'penaltyEnded') msgRef.current = 'Shorthanded goal — penalty over.';
+        if (ev.type === 'icing') msgRef.current = 'Icing! Faceoff deep in the zone.';
+        if (ev.type === 'icingWaved') msgRef.current = 'Icing waved off — play on.';
+        if (ev.type === 'penaltyShot') msgRef.current = 'PENALTY SHOT!';
+        if (ev.type === 'penaltyShotMiss') msgRef.current = 'Stopped! No goal.';
+        if (ev.type === 'creaseViolation') msgRef.current = 'No goal — crease violation!';
+        if (ev.type === 'check') msgRef.current = ev.checker === 'you' ? 'Big hit!' : 'You got leveled.';
+        if (ev.type === 'save') msgRef.current = 'Saved!';
+        if (ev.type === 'shootout') msgRef.current = 'SHOOTOUT';
+        if (ev.type === 'shootoutResult') msgRef.current = ev.scored ? (ev.team === 'blue' ? 'Scores!' : 'They score.') : 'Stopped!';
+        // Sound effects + animations, keyed off the same events.
+        if (ev.type === 'shot') {
+          lastShooterRef.current = ev.playerId;
+          stickAnims[ev.playerId] = { type: ev.shotType || 'wrist', start: now };
+          audio.stickHit();
+        }
+        if (ev.type === 'pass') audio.stickHit();
+        if (ev.type === 'check') {
+          falls[ev.target] = { start: now };
+          audio.checkThud();
+        }
+        if (ev.type === 'save') audio.saveThump();
+        if (ev.type === 'boards' && now - lastBoardsAt.current > 150) {
+          lastBoardsAt.current = now;
+          audio.boardsThud();
+        }
+        if (ev.type === 'goal') {
+          audio.goalHorn();
+          // Goal cinematic (order 6) + crowd wave (order 10).
+          const shooter = st.players.find((p) => p.id === lastShooterRef.current);
+          goalAnimRef.current = {
+            start: now, team: ev.team,
+            scorer: shooter ? `${ev.team === 'blue' ? 'BLUE' : 'RED'} #${shooter.number || ''}`.trim() : (ev.team === 'blue' ? 'BLUE' : 'RED'),
+            number: shooter ? shooter.number : null,
+            blue: ev.score ? ev.score.blue : st.score.blue,
+            red: ev.score ? ev.score.red : st.score.red,
+          };
+          crowd.startWave(now / 1000);
+          waveStartRef.current = now;
+        }
+        if (ev.type === 'penalty' || ev.type === 'period' || ev.type === 'icing'
+          || ev.type === 'offside' || ev.type === 'creaseViolation') audio.whistle();
+        if (ev.type === 'shootoutResult') {
+          if (ev.scored) {
+            audio.goalHorn();
+            const shooter = st.players.find((p) => p.id === (st.shootout && st.shootout.shooterId));
+            goalAnimRef.current = {
+              start: now, team: ev.team,
+              scorer: shooter ? `${ev.team === 'blue' ? 'BLUE' : 'RED'} #${shooter.number || ''}`.trim() : (ev.team === 'blue' ? 'BLUE' : 'RED'),
+              number: shooter ? shooter.number : null,
+              blue: st.shootout ? st.shootout.blueMade : st.score.blue,
+              red: st.shootout ? st.shootout.redMade : st.score.red,
+            };
+            crowd.startWave(now / 1000);
+            waveStartRef.current = now;
+          } else audio.saveThump();
+        }
+        if (ev.type === 'win') {
+          if (ev.winner === 'blue') audio.win();
+          else audio.lose();
+        }
+      }
+    };
+    reactToEventsRef.current = reactToEvents;
+
     const frame = (now) => {
       if (cancelled) return;
       raf = requestAnimationFrame(frame);
       const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
       const state = gameRef.current;
-      const you = state.players.find((p) => p.isHuman);
+      // The local human: 'you' (Blue C) solo/host, 'red-c' (Red C) guest.
+      const you = state.players.find((p) => p.id === localPlayerIdRef.current) || state.players.find((p) => p.isHuman);
       const carrying = you && state.puck.holder === you.id;
 
       // SHOOT charge meter + guidance (while held)
@@ -488,10 +908,13 @@ export default function HockeyPage() {
         passGuide.visible = false;
       }
 
+      const pvp = pvpRef.current;
+      const isPvpHost = pvp.role === 'host';
+      const isPvpGuest = pvp.role === 'guest';
       if (startedRef.current && (state.status === 'play' || state.status === 'shootout' || state.status === 'penaltyshot') && you) {
         const pending = pendingShotRef.current;
         pendingShotRef.current = null;
-        stepHockey(state, dt, {
+        const myInput = {
           mx: joyRef.current.x,
           mz: -joyRef.current.y,
           act: false,
@@ -502,53 +925,43 @@ export default function HockeyPage() {
           check: checkRef.current,
           aimDx: joyRef.current.x,
           aimDz: -joyRef.current.y,
-        }, Math.random);
+        };
         passRef.current = false;
         checkRef.current = false;
-        for (const ev of state.events) {
-          if (ev.type === 'goal') msgRef.current = ev.team === 'blue' ? 'GOAL!' : 'They scored.';
-          if (ev.type === 'period') msgRef.current = ev.period === 'ot' ? 'OVERTIME — sudden death' : `Period ${ev.period}`;
-          if (ev.type === 'penalty') msgRef.current = `${ev.team === 'blue' ? 'Blue' : 'Red'} penalty: ${ev.reason} (${fmtClock(ev.seconds || 120)})`;
-          if (ev.type === 'offside') msgRef.current = 'Offside!';
-          if (ev.type === 'delayedOffside') msgRef.current = 'Delayed offside — tag up!';
-          if (ev.type === 'delayedPenalty') msgRef.current = `Delayed penalty on ${ev.team === 'blue' ? 'Blue' : 'Red'}…`;
-          if (ev.type === 'penaltyWiped') msgRef.current = 'Goal wipes out the delayed penalty.';
-          if (ev.type === 'penaltyEnded') msgRef.current = 'Shorthanded goal — penalty over.';
-          if (ev.type === 'icing') msgRef.current = 'Icing! Faceoff deep in the zone.';
-          if (ev.type === 'icingWaved') msgRef.current = 'Icing waved off — play on.';
-          if (ev.type === 'penaltyShot') msgRef.current = 'PENALTY SHOT!';
-          if (ev.type === 'penaltyShotMiss') msgRef.current = 'Stopped! No goal.';
-          if (ev.type === 'creaseViolation') msgRef.current = 'No goal — crease violation!';
-          if (ev.type === 'check') msgRef.current = ev.checker === 'you' ? 'Big hit!' : 'You got leveled.';
-          if (ev.type === 'save') msgRef.current = 'Saved!';
-          if (ev.type === 'shootout') msgRef.current = 'SHOOTOUT';
-          if (ev.type === 'shootoutResult') msgRef.current = ev.scored ? (ev.team === 'blue' ? 'Scores!' : 'They score.') : 'Stopped!';
-          // Sound effects + animations, keyed off the same events.
-          if (ev.type === 'shot') {
-            stickAnims[ev.playerId] = { type: ev.shotType || 'wrist', start: now };
-            audio.stickHit();
+        if (isPvpGuest && !pvp.promoted) {
+          // The host steps the game; we send our input ~10 Hz and render
+          // from the snapshots (onState applies them + reacts to events).
+          if (now - pvp.lastInputSend > 100) {
+            pvp.lastInputSend = now;
+            if (pvp.sync) pvp.sync.sendInput(myInput);
           }
-          if (ev.type === 'pass') audio.stickHit();
-          if (ev.type === 'check') {
-            falls[ev.target] = { start: now };
-            audio.checkThud();
+          // Host gone quiet for 4 s? Promote to host from the last snapshot.
+          if (pvp.lastStateAt && isStale(pvp.lastStateAt, now, HOST_SILENCE_MS)) {
+            const banner = promoteGuestToHost(state);
+            setPvp((prev) => ({ ...prev, banner }));
+            pvp.promoted = true;
+            pvp.role = 'host';
+            state.events.length = 0; // don't re-fire the last snapshot's events
           }
-          if (ev.type === 'save') audio.saveThump();
-          if (ev.type === 'boards' && now - lastBoardsAt.current > 150) {
-            lastBoardsAt.current = now;
-            audio.boardsThud();
+        } else {
+          // Solo, or the host (or a promoted guest): step locally.
+          const inputs = (isPvpHost || pvp.promoted) ? mergeInputs(myInput, pvp.guestInput) : null;
+          stepHockey(state, dt, inputs ? null : myInput, Math.random, inputs);
+          if (isPvpHost || pvp.promoted) {
+            // Host-authoritative snapshots ~10 Hz.
+            if (now - pvp.lastStateSend > 100) {
+              pvp.lastStateSend = now;
+              if (pvp.sync) pvp.sync.sendState(serializeSnapshot(state, state.events));
+            }
+            // Guest gone quiet for 4 s? AI takes over their skater.
+            if (!pvp.guestGone && pvp.guestInputAt && isStale(pvp.guestInputAt, now, GUEST_SILENCE_MS)) {
+              const banner = takeover(state, 'red-c');
+              setPvp((prev) => ({ ...prev, banner }));
+              pvp.guestGone = true;
+              pvp.guestInput = null;
+            }
           }
-          if (ev.type === 'goal') audio.goalHorn();
-          if (ev.type === 'penalty' || ev.type === 'period' || ev.type === 'icing'
-            || ev.type === 'offside' || ev.type === 'creaseViolation') audio.whistle();
-          if (ev.type === 'shootoutResult') {
-            if (ev.scored) audio.goalHorn();
-            else audio.saveThump();
-          }
-          if (ev.type === 'win') {
-            if (ev.winner === 'blue') audio.win();
-            else audio.lose();
-          }
+          reactToEvents(state.events, state, now);
         }
       } else if (startedRef.current && state.status === 'faceoff') {
         if (!frame.foTimer) frame.foTimer = now;
@@ -600,6 +1013,12 @@ export default function HockeyPage() {
         }
       }
       prevStatusRef.current = state.status;
+
+      // PvP: when the game ends, close the room once.
+      if (state.status === 'done' && isPvpHost && !pvp.roomFinished && pvp.code) {
+        pvp.roomFinished = true;
+        setHockeyRoomStatus(pvp.code, ROOM_STATUS.FINISHED).catch(() => {});
+      }
 
       // Sync meshes
       for (const p of state.players) {
@@ -704,10 +1123,30 @@ export default function HockeyPage() {
       puckShadow.position.x = puck.position.x;
       puckShadow.position.z = puck.position.z;
 
+      // Camera (orders 2 + 4): closer and lower so bodies + jerseys read
+      // at phone distance; while anyone is in the penalty box the camera
+      // follows the puck instead of the skater. Smoothed so it never judders.
       if (you) {
-        camera.position.set(you.x * 0.6, 22, you.z * 0.6 + 18);
-        camera.lookAt(you.x * 0.6, 0, you.z * 0.6 - 5);
+        const anyPenalty = state.players.some((p) => p.penalty > 0);
+        const anchor = anyPenalty ? state.puck : you;
+        let tx = anchor.x * 0.7;
+        let tz = anchor.z * 0.7;
+        // Goal cinematic (order 6): hold the camera on the goal end for
+        // the full 3.6 s so the jumbotron + animation stay in frame
+        // instead of sliding away with the faceoff reset. Blue scores at
+        // the far goal (z -30), red at the near goal (z +30).
+        if (goalAnimRef.current) { tx = 0; tz = (goalAnimRef.current.team === 'blue' ? -24 : 24) * 0.7; }
+        const k = Math.min(1, 4 * dt);
+        camAnchorRef.current.x += (tx - camAnchorRef.current.x) * k;
+        camAnchorRef.current.z += (tz - camAnchorRef.current.z) * k;
+        const ax = camAnchorRef.current.x;
+        const az = camAnchorRef.current.z;
+        camera.position.set(ax, 16.5, az + 13.5);
+        camera.lookAt(ax, 0, az - 6);
       }
+
+      // The crowd idles every frame (bob + lean, and the wave when it runs).
+      crowd.update(now / 1000);
 
       const mins = Math.floor(Math.max(0, state.clock) / 60);
       const secs = Math.floor(Math.max(0, state.clock) % 60).toString().padStart(2, '0');
@@ -720,14 +1159,93 @@ export default function HockeyPage() {
         youPenalty: you ? Math.ceil(you.penalty) : 0,
       };
       const key = JSON.stringify(nextHud);
-      if (key !== hudPrevRef.current) {
+      const hudChanged = key !== hudPrevRef.current;
+      if (hudChanged) {
         hudPrevRef.current = key;
         setHud(nextHud);
-        drawScoreboard(nextHud);
+      }
+      // The jumbotron redraws when the HUD changes, every 200 ms for the
+      // LIVE puck-cam feed, and every frame while a goal cinematic runs.
+      const cinematicActive = goalAnimRef.current && now - goalAnimRef.current.start < GOAL_CINEMATIC_MS;
+      if (hudChanged || cinematicActive || now - lastSbDrawRef.current > 200) {
+        lastSbDrawRef.current = now;
+        drawScoreboard(nextHud, state, now);
       }
       renderer.render(scene, camera);
     };
     raf = requestAnimationFrame(frame);
+
+    // Probe support (headless + phone checks): only when ?debug=1 is in
+    // the URL. Never affects normal play. window.__hockeyAudio exposes
+    // the SFX trace (the goal-horn proof); window.__hockeyDebug drives a
+    // REAL shot through the engine and projects world → screen.
+    window.__hockeyAudio = audio;
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debug') === '1') {
+      const project = (x, y, z) => {
+        const v = new THREE.Vector3(x, y, z).project(camera);
+        return {
+          x: ((v.x + 1) / 2) * container.clientWidth,
+          y: ((1 - v.y) / 2) * container.clientHeight,
+          behind: v.z > 1,
+        };
+      };
+      window.__hockeyDebug = {
+        state: () => gameRef.current,
+        // Force a goal through the real engine path: a shot from onside,
+        // goalie out of the way, so the goal event + horn + cinematic +
+        // wave all fire for real.
+        scoreGoal: (team = 'blue') => {
+          const s = gameRef.current;
+          if (!s || s.status !== 'play') return false;
+          const shooterId = team === 'blue' ? 'you' : 'red-c';
+          const shooter = s.players.find((p) => p.id === shooterId);
+          if (shooter) { shooter.x = 0; shooter.z = team === 'blue' ? -20 : 20; }
+          const goalie = s.players.find((p) => p.role === 'G' && p.team !== team);
+          if (goalie) goalie.x = 3;
+          s.puck.holder = null;
+          s.puck.x = 0;
+          s.puck.z = team === 'blue' ? -24 : 24;
+          s.puck.vx = 0;
+          s.puck.vz = team === 'blue' ? -12 : 12;
+          s.lastShot = { team, z: team === 'blue' ? -20 : 20 };
+          return true;
+        },
+        // Debug-only: force a 120 s penalty on a team's first active skater.
+        penalty: (team) => {
+          const s = gameRef.current;
+          const p = s.players.find((q) => q.team === team && q.role !== 'G' && q.penalty <= 0);
+          if (!p) return false;
+          p.penalty = 120;
+          p.misconduct = false;
+          return true;
+        },
+        // Debug-only: teleport the puck (holder cleared so it stays put briefly).
+        movePuck: (x, z) => {
+          const s = gameRef.current;
+          s.puck.holder = null;
+          s.puck.x = x;
+          s.puck.z = z;
+          s.puck.vx = 0;
+          s.puck.vz = 0;
+        },
+        camAnchor: () => ({ x: camAnchorRef.current.x, z: camAnchorRef.current.z }),
+        goalAnim: () => (goalAnimRef.current ? { team: goalAnimRef.current.team, scorer: goalAnimRef.current.scorer } : null),
+        waveAge: () => (waveStartRef.current ? (performance.now() - waveStartRef.current) / 1000 : null),
+        project,
+        // Screen rect of the jumbotron's front face (for the overlap probe).
+        boardRect: () => {
+          const pts = [];
+          for (const cx of [-4, 4]) {
+            for (const cy of [5, 9]) {
+              pts.push(project(cx, cy, -(RINK_L / 2 + 3) + 0.6));
+            }
+          }
+          const xs = pts.map((p) => p.x);
+          const ys = pts.map((p) => p.y);
+          return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+        },
+      };
+    }
 
     return () => {
       cancelled = true;
@@ -735,8 +1253,59 @@ export default function HockeyPage() {
       window.removeEventListener('resize', onResize);
       renderer.dispose();
       if (renderer.domElement.parentNode === container) container.removeChild(renderer.domElement);
+      delete window.__hockeyAudio;
+      delete window.__hockeyDebug;
     };
   }, []);
+
+  // Jersey picker (order 7): two columns, one per team; each design is a
+  // 72 px circle orb with the hoodie design's image inside and its name
+  // below. The other team's pick is greyed out and cannot be chosen.
+  // `editableTeam` is 'both' (AI game) or the player's own team (PvP lobby).
+  const renderJerseyPicker = (editableTeam) => (
+    <div style={{ display: 'flex', gap: 12, justifyContent: 'center', width: '100%', maxWidth: 360 }}>
+      {(['blue', 'red']).map((team) => {
+        const editable = editableTeam === 'both' || editableTeam === team;
+        const picked = jerseys[team];
+        const otherPicked = jerseys[team === 'blue' ? 'red' : 'blue'];
+        return (
+          <div key={team} style={{ flex: 1 }}>
+            <div style={{ color: team === 'blue' ? '#60a5fa' : '#f87171', fontWeight: 800, fontSize: 13, marginBottom: 8 }}>
+              {team === 'blue' ? '🔵 BLUE' : '🔴 RED'}{editable ? '' : ' · friend picks'}
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 72px)', gap: 10, justifyContent: 'center' }}>
+              {HOCKEY_JERSEYS.map((j) => {
+                const taken = j.productId === otherPicked;
+                const selected = j.productId === picked;
+                const disabled = !editable || taken;
+                return (
+                  <div key={j.productId} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => pickJerseyFor(team, j.productId)}
+                      title={taken ? `${j.name} — worn by the other team` : j.name}
+                      style={{
+                        width: 72, height: 72, borderRadius: '50%', padding: 0,
+                        cursor: disabled ? 'default' : 'pointer',
+                        border: selected ? '3px solid #fbbf24' : '2px solid rgba(255,255,255,0.35)',
+                        background: '#0f172a', overflow: 'hidden', opacity: taken ? 0.3 : 1,
+                      }}
+                    >
+                      <img src={j.image} alt={j.name} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                    </button>
+                    <div style={{ color: selected ? '#fbbf24' : '#cbd5e1', fontSize: 9, lineHeight: 1.2, textAlign: 'center', maxWidth: 72, overflow: 'hidden' }}>
+                      {j.name.replace(' Hoodie', '')}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
 
   const periodColor = hud.period === 'OT' ? '#fbbf24' : hud.period === 'SO' ? '#f472b6' : '#f8fafc';
 
@@ -766,22 +1335,75 @@ export default function HockeyPage() {
           SO: 🔵 {hud.shootout.blueMade} — 🔴 {hud.shootout.redMade}
         </div>
       )}
+      {pvp.banner && started && (
+        <div style={{ position: 'absolute', top: 116, left: 0, right: 0, zIndex: 5, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
+          <div style={{ background: 'rgba(15,23,42,0.9)', color: '#fbbf24', padding: '6px 14px', borderRadius: 999, fontSize: 13, fontWeight: 700 }}>{pvp.banner}</div>
+        </div>
+      )}
       {/* Pre-game menu card — art wrap (Merlin, 2026-11-01): generated
           ice-rink backdrop + readability scrim; the card contents below
-          are untouched inside the relative wrapper. */}
+          are untouched inside the relative wrapper. Scrolls on a phone:
+          the jersey picker is tall. */}
       {!started && !hud.winner && (
-        <div style={{ position: 'absolute', inset: 0, zIndex: 10, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 20, textAlign: 'center' }}>
+        <div style={{ position: 'absolute', inset: 0, zIndex: 10, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, padding: 20, textAlign: 'center', overflowY: 'auto' }}>
           <div aria-hidden="true" style={{ position: 'absolute', inset: 0, backgroundSize: 'cover', backgroundPosition: 'center', backgroundImage: 'url(/images/hockey/hockey-menu-bg.webp)' }} />
           <div aria-hidden="true" style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, rgba(0,0,0,0.72), rgba(0,0,0,0.55), rgba(0,0,0,0.88))' }} />
-          <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, textAlign: 'center' }}>
+          <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, textAlign: 'center', width: '100%', maxWidth: 380, paddingTop: 8 }}>
           <div style={{ fontSize: 56 }}>🏒</div>
           <div style={{ color: '#f8fafc', fontSize: 28, fontWeight: 800 }}>ICE HOCKEY</div>
           <div style={{ color: '#cbd5e1', fontSize: 14, maxWidth: 340, lineHeight: 1.6 }}>
-            4v4 with goalies. Real NHL rules: icing, delayed offside, 2:00 penalties, OT, shootout.<br />
+            6v6 with goalies. Real NHL rules: icing, delayed offside, 2:00 penalties, OT 3v3, shootout.<br />
             <b>SHOOT</b> tap = wrist · 0.5s hold = backhand · longer hold = slap (power meter)<br />
             <b>PASS</b> feeds the best-placed teammate · <b>CHECK</b> levels the carrier — hitting anyone else is interference
           </div>
-          <button type="button" onClick={() => { audioRef.current.unlock(); faceoff(gameRef.current); prevStatusRef.current = 'play'; setStarted(true); }} style={{ marginTop: 8, background: '#3b82f6', color: '#fff', border: 'none', borderRadius: 999, padding: '14px 40px', fontSize: 18, fontWeight: 800, cursor: 'pointer' }}>DROP THE PUCK</button>
+          {/* Mode: AI game (default) or player-vs-player over a room code. */}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" onClick={() => setMode('ai')} style={{ background: mode === 'ai' ? '#3b82f6' : '#1e293b', color: '#fff', border: mode === 'ai' ? '2px solid #fbbf24' : '2px solid #475569', borderRadius: 999, padding: '10px 18px', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>🤖 AI GAME</button>
+            <button type="button" onClick={() => setMode('pvp')} style={{ background: mode === 'pvp' ? '#3b82f6' : '#1e293b', color: '#fff', border: mode === 'pvp' ? '2px solid #fbbf24' : '2px solid #475569', borderRadius: 999, padding: '10px 18px', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>👥 PLAY A FRIEND</button>
+          </div>
+          {mode === 'ai' && (
+            <>
+              {renderJerseyPicker('both')}
+              <button type="button" onClick={() => { audioRef.current.unlock(); startGame(null); }} style={{ marginTop: 4, background: '#3b82f6', color: '#fff', border: 'none', borderRadius: 999, padding: '14px 40px', fontSize: 18, fontWeight: 800, cursor: 'pointer' }}>DROP THE PUCK</button>
+            </>
+          )}
+          {mode === 'pvp' && (pvp.stage === 'idle' || pvp.stage === 'error') && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center', width: '100%' }}>
+              {pvp.error && <div style={{ color: '#fca5a5', fontSize: 13, maxWidth: 320 }}>{pvp.error}</div>}
+              <button type="button" onClick={createPvpRoom} style={{ background: '#16a34a', color: '#fff', border: 'none', borderRadius: 999, padding: '12px 28px', fontSize: 16, fontWeight: 800, cursor: 'pointer' }}>CREATE ROOM</button>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <input
+                  value={pvp.joinCode}
+                  onChange={(e) => setPvp((prev) => ({ ...prev, joinCode: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) }))}
+                  placeholder="ROOM CODE"
+                  maxLength={6}
+                  style={{ width: 130, padding: '10px 12px', borderRadius: 12, border: '2px solid #475569', background: '#0f172a', color: '#f8fafc', fontSize: 16, fontWeight: 800, letterSpacing: 2, textAlign: 'center', textTransform: 'uppercase' }}
+                />
+                <button type="button" onClick={joinPvpRoom} style={{ background: '#3b82f6', color: '#fff', border: 'none', borderRadius: 999, padding: '12px 22px', fontSize: 16, fontWeight: 800, cursor: 'pointer' }}>JOIN</button>
+              </div>
+              <div style={{ color: '#94a3b8', fontSize: 12, maxWidth: 320 }}>Your friend creates a room and shares the 6-letter code — or you create one and share it with them.</div>
+            </div>
+          )}
+          {mode === 'pvp' && (pvp.stage === 'creating' || pvp.stage === 'joining') && (
+            <div style={{ color: '#f8fafc', fontSize: 15, fontWeight: 700 }}>Setting up the room…</div>
+          )}
+          {mode === 'pvp' && pvp.stage === 'lobby' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'center', width: '100%' }}>
+              <div style={{ color: '#f8fafc', fontSize: 15, fontWeight: 700 }}>
+                Room <span style={{ color: '#fbbf24', letterSpacing: 3 }}>{pvp.code}</span>
+                {pvpRef.current.role === 'host' ? ' — share this code with your friend' : ' — you joined as Red'}
+              </div>
+              <div style={{ color: pvp.friendIn ? '#4ade80' : '#fbbf24', fontSize: 13, fontWeight: 700 }}>
+                {pvp.friendIn ? '✓ Your friend is in — pick your jersey and start!' : 'Waiting for your friend to join…'}
+              </div>
+              {renderJerseyPicker(pvpRef.current.role === 'host' ? 'blue' : 'red')}
+              {pvpRef.current.role === 'host' ? (
+                <button type="button" disabled={!pvp.friendIn} onClick={startPvpGame} style={{ background: pvp.friendIn ? '#16a34a' : '#475569', color: '#fff', border: 'none', borderRadius: 999, padding: '14px 36px', fontSize: 18, fontWeight: 800, cursor: pvp.friendIn ? 'pointer' : 'default' }}>START GAME</button>
+              ) : (
+                <div style={{ color: '#cbd5e1', fontSize: 14, fontWeight: 700 }}>Waiting for the host to start the game…</div>
+              )}
+            </div>
+          )}
           </div>
         </div>
       )}
@@ -791,7 +1413,18 @@ export default function HockeyPage() {
           <div aria-hidden="true" style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, rgba(0,0,0,0.72), rgba(0,0,0,0.55), rgba(0,0,0,0.88))' }} />
           <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, textAlign: 'center' }}>
           <div style={{ color: '#f8fafc', fontSize: 34, fontWeight: 800 }}>{hud.winner === 'blue' ? 'YOU WIN!' : 'They win.'}</div>
-          <button type="button" onClick={() => { audioRef.current.unlock(); gameRef.current = createHockey(); prevStatusRef.current = 'faceoff'; stoppageMusicRef.current = { startedByUs: false }; resumeWatchUntilRef.current = 0; setHud({ blue: 0, red: 0, period: 'P1', clock: '3:00', message: '', winner: null, shootout: null, youPenalty: 0 }); setStarted(true); }} style={{ marginTop: 8, background: '#3b82f6', color: '#fff', border: 'none', borderRadius: 999, padding: '14px 34px', fontSize: 18, fontWeight: 800, cursor: 'pointer' }}>REMATCH</button>
+          <button type="button" onClick={() => {
+            audioRef.current.unlock();
+            if (mode === 'pvp') {
+              // The room is done — back to the lobby to start a new one.
+              if (pvpRef.current.sync) { try { pvpRef.current.sync.sendBye(); } catch { /* ignore */ } pvpRef.current.sync.disconnect(); }
+              pvpRef.current = { role: null, sync: null, room: null, playerId: null, code: '', guestInput: null, guestInputAt: 0, lastStateAt: 0, lastStateSend: 0, lastInputSend: 0, guestGone: false, promoted: false, roomFinished: false };
+              setPvp({ stage: 'idle', code: '', joinCode: '', error: '', banner: '', friendIn: false, myJerseyPicked: false });
+              setStarted(false);
+              return;
+            }
+            gameRef.current = createHockey(); prevStatusRef.current = 'faceoff'; stoppageMusicRef.current = { startedByUs: false }; resumeWatchUntilRef.current = 0; setHud({ blue: 0, red: 0, period: 'P1', clock: '3:00', message: '', winner: null, shootout: null, youPenalty: 0 }); setStarted(true);
+          }} style={{ marginTop: 8, background: '#3b82f6', color: '#fff', border: 'none', borderRadius: 999, padding: '14px 34px', fontSize: 18, fontWeight: 800, cursor: 'pointer' }}>REMATCH</button>
           </div>
         </div>
       )}

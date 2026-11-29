@@ -12,6 +12,17 @@ export function createHockeyAudio() {
   let master = null;
   let muted = false;
   let noiseBuf = null;
+  // Call trace (Hockey Round 2, order 9): every public SFX call is
+  // recorded here { name, at, sounded } so a probe — and the goal-horn
+  // check — can prove the horn actually fired on a goal. `sounded` is
+  // true only when the AudioContext exists and the master FX switch is
+  // on; a call with sounded=false means the horn was asked for but the
+  // sound never went out (no gesture yet, or FX off). Capped at 50.
+  const trace = [];
+  function record(name, sounded = true) {
+    trace.push({ name, at: Date.now(), sounded });
+    if (trace.length > 50) trace.shift();
+  }
 
   function ensure() {
     if (ctx) {
@@ -70,53 +81,68 @@ export function createHockeyAudio() {
   }
 
   return {
-    unlock() { ensure(); },
+    // The call trace (see above). The page exposes the audio object as
+    // window.__hockeyAudio so the probe can read it.
+    trace,
+    unlock() { record('unlock'); ensure(); },
     setMuted(m) {
+      record('setMuted');
       muted = m;
       if (master) master.gain.value = m ? 0 : 0.5;
     },
     // Skate scrape: short icy swish (throttled by the caller).
     skateScrape() {
+      record('skateScrape');
       noise({ dur: 0.18, vol: 0.12, filterFreq: 5200, filterEnd: 2400 });
     },
     // Stick hitting the puck: sharp click.
     stickHit() {
+      record('stickHit');
       tone({ freq: 1300, freqEnd: 320, type: 'square', dur: 0.07, vol: 0.2 });
       noise({ dur: 0.06, vol: 0.18, filterFreq: 4200, filterEnd: 1800 });
     },
     // Puck into the boards: dull thud.
     boardsThud() {
+      record('boardsThud');
       noise({ dur: 0.16, vol: 0.32, filterFreq: 700, filterEnd: 140 });
       tone({ freq: 95, freqEnd: 55, type: 'sine', dur: 0.14, vol: 0.3 });
     },
     // Body check: heavy thud + air.
     checkThud() {
+      record('checkThud');
       noise({ dur: 0.28, vol: 0.45, filterFreq: 500, filterEnd: 90 });
       tone({ freq: 70, freqEnd: 38, type: 'sine', dur: 0.26, vol: 0.42 });
     },
     // Goalie glove save: soft catch thump.
     saveThump() {
+      record('saveThump');
       noise({ dur: 0.12, vol: 0.3, filterFreq: 900, filterEnd: 220 });
       tone({ freq: 170, freqEnd: 110, type: 'sine', dur: 0.1, vol: 0.22 });
     },
     // Referee whistle: two blasts.
     whistle() {
+      record('whistle');
       tone({ freq: 2350, type: 'square', dur: 0.26, vol: 0.16 });
       tone({ freq: 2350, type: 'square', dur: 0.34, vol: 0.16, delay: 0.38 });
     },
     // Goal horn + crowd swell.
     goalHorn() {
+      // Honest sounded flag: the horn only goes out when the context
+      // exists (created on the DROP THE PUCK gesture) and FX is on.
+      record('goalHorn', ensure() && isFxEnabled());
       [220, 277, 330].forEach((f) =>
         tone({ freq: f, type: 'sawtooth', dur: 1.1, vol: 0.16 })
       );
       noise({ dur: 1.6, vol: 0.22, filterFreq: 1100, filterEnd: 500, delay: 0.15 });
     },
     win() {
+      record('win');
       [523, 659, 784, 1047].forEach((f, i) =>
         tone({ freq: f, type: 'triangle', dur: 0.3, vol: 0.32, delay: i * 0.14 })
       );
     },
     lose() {
+      record('lose');
       [330, 262, 196, 131].forEach((f, i) =>
         tone({ freq: f, type: 'triangle', dur: 0.32, vol: 0.3, delay: i * 0.16 })
       );

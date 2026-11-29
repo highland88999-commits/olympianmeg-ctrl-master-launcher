@@ -37,7 +37,7 @@ test('icing: shot from behind center, crosses far goal line, defender touches fi
   assert(s.icing && s.icing.team === 'blue', 'icing pending against blue');
   assert.equal(s.status, 'play', 'play continues until first touch');
   // Defender touches first → icing, faceoff in the offending zone
-  byId(s, 'red-w1').x = 3; byId(s, 'red-w1').z = -28.5;
+  byId(s, 'red-lw').x = 3; byId(s, 'red-lw').z = -28.5;
   stepHockey(s, 0.05, { mx: 0, mz: 0 }, calm);
   assert(hasEvent(s, 'icing'), 'icing whistled');
   assert.equal(s.status, 'faceoff');
@@ -51,7 +51,7 @@ test('icing waved off when an attacker touches first', () => {
   s.lastShot = { team: 'blue', z: 5 };
   stepHockey(s, 0.1, { mx: 0, mz: 0 }, calm);
   assert(s.icing, 'icing pending');
-  byId(s, 'blue-w1').x = 3; byId(s, 'blue-w1').z = -28.5;
+  byId(s, 'blue-lw').x = 3; byId(s, 'blue-lw').z = -28.5;
   stepHockey(s, 0.05, { mx: 0, mz: 0 }, calm);
   assert(!s.icing, 'icing waved off');
   assert(hasEvent(s, 'icingWaved'));
@@ -61,7 +61,7 @@ test('icing waved off when an attacker touches first', () => {
 test('no icing on the penalty kill, or when shot from the neutral zone', () => {
   const s = mk();
   byId(s, 'red-g').x = 6;
-  byId(s, 'blue-w1').penalty = 120; // blue shorthanded
+  byId(s, 'blue-lw').penalty = 120; // blue shorthanded
   s.puck.x = 3; s.puck.z = -25.9; s.puck.vx = 0; s.puck.vz = -10; s.puck.holder = null;
   s.lastShot = { team: 'blue', z: 5 };
   stepHockey(s, 0.1, { mx: 0, mz: 0 }, calm);
@@ -77,7 +77,7 @@ test('no icing on the penalty kill, or when shot from the neutral zone', () => {
 
 test('delayed offside: no immediate whistle; tag-up clears it', () => {
   const s = mk();
-  byId(s, 'blue-w1').x = 0; byId(s, 'blue-w1').z = -15; // over the line early
+  byId(s, 'blue-lw').x = 0; byId(s, 'blue-lw').z = -15; // over the line early
   byId(s, 'red-c').x = 0; byId(s, 'red-c').z = 0;
   s.puck.x = 0; s.puck.z = -9.5; s.puck.vx = 0; s.puck.vz = -10; s.puck.holder = null;
   s.lastShot = { team: 'blue', z: -5 };
@@ -86,7 +86,7 @@ test('delayed offside: no immediate whistle; tag-up clears it', () => {
   assert(hasEvent(s, 'delayedOffside'));
   assert.equal(s.status, 'play', 'no immediate whistle');
   // Tag up: everyone back onside → play on, no whistle
-  byId(s, 'blue-w1').z = -5;
+  byId(s, 'blue-lw').z = -5;
   stepHockey(s, 0.05, { mx: 0, mz: 0 }, calm);
   assert(!s.delayedOffside, 'tag-up clears delayed offside');
   assert.equal(s.status, 'play');
@@ -112,13 +112,13 @@ test('delayed offside: offender playing the puck draws the whistle, neutral-zone
 test('interference: checking a non-carrier is a delayed minor (NHL 56)', () => {
   const s = mk();
   byId(s, 'you').x = 0; byId(s, 'you').z = 0;
-  byId(s, 'red-w1').x = 0; byId(s, 'red-w1').z = 1.0;
+  byId(s, 'red-lw').x = 0; byId(s, 'red-lw').z = 1.0;
   s.puck.x = 10; s.puck.z = 10; s.puck.vx = 0; s.puck.vz = 0; s.puck.holder = null;
   stepHockey(s, 0.05, { mx: 0, mz: 0, check: true }, calm);
   assert(s.delayedPenalty && s.delayedPenalty.reason === 'interference', 'delayed interference minor');
   assert.equal(s.status, 'play', 'play continues on a delayed penalty');
   // Offending team touches the puck → whistle, 2:00, draw in their zone
-  byId(s, 'blue-w1').x = s.puck.x; byId(s, 'blue-w1').z = s.puck.z;
+  byId(s, 'blue-lw').x = s.puck.x; byId(s, 'blue-lw').z = s.puck.z;
   stepHockey(s, 0.05, { mx: 0, mz: 0 }, calm);
   assert.equal(byId(s, 'you').penalty, 120, 'minor is 2:00');
   assert(hasEvent(s, 'penalty'));
@@ -131,7 +131,7 @@ test('interference: checking a non-carrier is a delayed minor (NHL 56)', () => {
 test('delayed minor wiped out when the non-offending team scores (NHL 15.1)', () => {
   const s = mk();
   byId(s, 'you').x = 0; byId(s, 'you').z = 0;
-  byId(s, 'red-w1').x = 0; byId(s, 'red-w1').z = 1.0;
+  byId(s, 'red-lw').x = 0; byId(s, 'red-lw').z = 1.0;
   s.puck.x = 10; s.puck.z = 10; s.puck.vx = 0; s.puck.vz = 0; s.puck.holder = null;
   stepHockey(s, 0.05, { mx: 0, mz: 0, check: true }, calm);
   assert(s.delayedPenalty, 'delayed penalty pending');
@@ -148,20 +148,20 @@ test('delayed minor wiped out when the non-offending team scores (NHL 15.1)', ()
 
 test('shorthanded goal ends the minor (NHL 26c); coincidental minors survive', () => {
   const s = mk();
-  byId(s, 'blue-w1').penalty = 120;
-  byId(s, 'blue-w1').penaltyType = 'minor';
+  byId(s, 'blue-lw').penalty = 120;
+  byId(s, 'blue-lw').penaltyType = 'minor';
   byId(s, 'blue-g').x = 6;
   // Red scores on shorthanded blue → blue's minor ends
   s.puck.x = 1.5; s.puck.z = 25.9; s.puck.vx = 0; s.puck.vz = 10; s.puck.holder = null;
   s.lastShot = { team: 'red', z: 20 }; // simulated shot (goals require a shot)
   stepHockey(s, 0.1, { mx: 0, mz: 0 }, calm);
   assert.equal(s.score.red, 1);
-  assert.equal(byId(s, 'blue-w1').penalty, 0, 'minor terminated by shorthanded goal');
+  assert.equal(byId(s, 'blue-lw').penalty, 0, 'minor terminated by shorthanded goal');
   assert(hasEvent(s, 'penaltyEnded'));
 
   const s2 = mk();
-  byId(s2, 'blue-w1').penalty = 120;
-  byId(s2, 'blue-w1').penaltyType = 'minor';
+  byId(s2, 'blue-lw').penalty = 120;
+  byId(s2, 'blue-lw').penaltyType = 'minor';
   byId(s2, 'red-c').penalty = 120; // coincidental — even strength
   byId(s2, 'red-c').penaltyType = 'minor';
   byId(s2, 'blue-g').x = 6;
@@ -169,15 +169,15 @@ test('shorthanded goal ends the minor (NHL 26c); coincidental minors survive', (
   s2.lastShot = { team: 'red', z: 20 }; // simulated shot (goals require a shot)
   stepHockey(s2, 0.1, { mx: 0, mz: 0 }, calm);
   assert.equal(s2.score.red, 1);
-  assert(byId(s2, 'blue-w1').penalty > 0, 'coincidental minor survives');
+  assert(byId(s2, 'blue-lw').penalty > 0, 'coincidental minor survives');
 });
 
 test('checking from behind is an automatic minor; severe → misconduct (NHL 43)', () => {
   const s = mk();
   const rc = byId(s, 'red-c'); rc.x = 0; rc.z = -5;
   const you = byId(s, 'you'); you.x = 0; you.z = -5.8; // behind the carrier
-  byId(s, 'blue-w1').x = 0; byId(s, 'blue-w1').z = 5; // a defender back — not a breakaway
-  byId(s, 'blue-w2').x = 7; byId(s, 'blue-w2').z = -18;
+  byId(s, 'blue-lw').x = 0; byId(s, 'blue-lw').z = 5; // a defender back — not a breakaway
+  byId(s, 'blue-rw').x = 7; byId(s, 'blue-rw').z = -18;
   s.puck.holder = 'red-c'; s.puck.x = 0; s.puck.z = -5;
   stepHockey(s, 0.05, { mx: 0, mz: 0, check: true }, calm);
   assert(s.delayedPenalty && s.delayedPenalty.reason === 'boarding', 'automatic boarding minor');
@@ -186,7 +186,7 @@ test('checking from behind is an automatic minor; severe → misconduct (NHL 43)
   const s2 = mk();
   const rc2 = byId(s2, 'red-c'); rc2.x = 0; rc2.z = -5;
   const you2 = byId(s2, 'you'); you2.x = 0; you2.z = -5.8;
-  byId(s2, 'blue-w1').x = 0; byId(s2, 'blue-w1').z = 5;
+  byId(s2, 'blue-lw').x = 0; byId(s2, 'blue-lw').z = 5;
   s2.puck.holder = 'red-c'; s2.puck.x = 0; s2.puck.z = -5;
   stepHockey(s2, 0.05, { mx: 0, mz: 0, check: true }, () => 0.05); // severe roll
   assert(s2.delayedPenalty && s2.delayedPenalty.type === 'misconduct', 'severe → misconduct');
@@ -196,9 +196,11 @@ test('from-behind foul on a breakaway is a penalty shot, not a minor (NHL 24)', 
   const s = mk();
   const rc = byId(s, 'red-c'); rc.x = 0; rc.z = 5; // past center, in on goal
   const you = byId(s, 'you'); you.x = 0; you.z = 4.2; // behind him
-  byId(s, 'blue-w1').x = -7; byId(s, 'blue-w1').z = -15; // nobody back
-  byId(s, 'blue-w2').x = 7; byId(s, 'blue-w2').z = -18;
-  byId(s, 'red-w1').z = -12; byId(s, 'red-w2').z = -12;
+  byId(s, 'blue-lw').x = -7; byId(s, 'blue-lw').z = -15; // nobody back
+  byId(s, 'blue-rw').x = 7; byId(s, 'blue-rw').z = -18;
+  byId(s, 'blue-ld').x = -6; byId(s, 'blue-ld').z = -15;
+  byId(s, 'blue-rd').x = 6; byId(s, 'blue-rd').z = -18;
+  byId(s, 'red-lw').z = -12; byId(s, 'red-rw').z = -12;
   s.puck.holder = 'red-c'; s.puck.x = 0; s.puck.z = 5;
   stepHockey(s, 0.05, { mx: 0, mz: 0, check: true }, calm);
   assert.equal(s.status, 'penaltyshot', 'penalty shot awarded');
@@ -234,7 +236,7 @@ test('crease: no voluntary entry; no goal with an attacker in the crease (NHL 69
   assert(you2.z < -24, 'puck carrier may skate it in');
 
   const s3 = mk();
-  byId(s3, 'blue-w1').x = 0; byId(s3, 'blue-w1').z = -25.5; // camped in the crease
+  byId(s3, 'blue-lw').x = 0; byId(s3, 'blue-lw').z = -25.5; // camped in the crease
   byId(s3, 'red-g').x = 6;
   s3.puck.x = 1.5; s3.puck.z = -25.9; s3.puck.vx = 0; s3.puck.vz = -10; s3.puck.holder = null;
   stepHockey(s3, 0.1, { mx: 0, mz: 0 }, calm);
@@ -266,14 +268,15 @@ test('shootout: no shooter repeats until all eligible have shot (NHL 84.4)', () 
   assert.equal(so.shooterId, 'you', 'human shoots first for blue');
   so.turn = 'blue'; so.phase = 'setup';
   stepHockey(s, 0.05, { mx: 0, mz: 0 }, calm);
-  assert.equal(so.shooterId, 'blue-w1', 'no repeat while skaters remain');
+  assert.equal(so.shooterId, 'blue-lw', 'no repeat while skaters remain');
   // Penalized skaters are ineligible
-  byId(s, 'blue-w2').penalty = 120;
+  byId(s, 'blue-rw').penalty = 120;
   so.turn = 'blue'; so.phase = 'setup'; so.shotBy = ['you'];
   stepHockey(s, 0.05, { mx: 0, mz: 0 }, calm);
-  assert.equal(so.shooterId, 'blue-w1', 'penalized skater skipped');
-  // Full rotation → order resets
-  so.turn = 'blue'; so.phase = 'setup'; so.shotBy = ['you', 'blue-w1'];
+  assert.equal(so.shooterId, 'blue-lw', 'penalized skater skipped');
+  // Full rotation → order resets (5 skaters: blue-rw is penalized, so the
+  // rotation is you, lw, ld, rd — all four must have shot first)
+  so.turn = 'blue'; so.phase = 'setup'; so.shotBy = ['you', 'blue-lw', 'blue-ld', 'blue-rd'];
   stepHockey(s, 0.05, { mx: 0, mz: 0 }, calm);
   assert.equal(so.shooterId, 'you', 'rotation resets after everyone shot');
   // Red (no human) rotates through its centers/wingers
@@ -282,7 +285,7 @@ test('shootout: no shooter repeats until all eligible have shot (NHL 84.4)', () 
   assert.equal(so.shooterId, 'red-c');
   so.turn = 'red'; so.phase = 'setup';
   stepHockey(s, 0.05, { mx: 0, mz: 0 }, calm);
-  assert.equal(so.shooterId, 'red-w1', 'red does not repeat either');
+  assert.equal(so.shooterId, 'red-lw', 'red does not repeat either');
 });
 
 test('skating the puck through the net is NO GOAL — whistle, faceoff (Merlin 2026-11-02)', () => {
@@ -416,11 +419,11 @@ test('pass targeting picks the best-aligned teammate, never dumps it (Merlin 202
   const you = byId(s, 'you');
   you.x = 0; you.z = 10;
   // w1 is ahead-left, w2 is behind — aiming forward should pick w1
-  byId(s, 'blue-w1').x = -5; byId(s, 'blue-w1').z = 0;
-  byId(s, 'blue-w2').x = 5; byId(s, 'blue-w2').z = 20;
+  byId(s, 'blue-lw').x = -5; byId(s, 'blue-lw').z = 0;
+  byId(s, 'blue-rw').x = 5; byId(s, 'blue-rw').z = 20;
   const pick = pickPassTarget(s, you, 0, -1); // aiming toward the red net
   assert(pick, 'a teammate is always picked');
-  assert.equal(pick.id, 'blue-w1', 'best-aligned teammate wins over nearest-behind');
+  assert.equal(pick.id, 'blue-lw', 'best-aligned teammate wins over nearest-behind');
   // No aim → defaults toward the goal, still picks someone
   const pick2 = pickPassTarget(s, you, 0, 0);
   assert(pick2, 'falls back instead of dumping');
