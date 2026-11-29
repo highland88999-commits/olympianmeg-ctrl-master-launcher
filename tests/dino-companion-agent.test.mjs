@@ -4,6 +4,16 @@
 // shared character-agent runner — and its attacks drive its
 // body parts (jaw/head, hips/spine for the tail, legs).
 //
+// THE T-REX ARMS (Merlin, 2026-11-28): the baby's Mixamo rig
+// holds its arms straight out sideways in the bind pose (the
+// hug) — trexArmTuckForBone is the corrective rest pose,
+// measured off the real head GLBs in a headless render. The
+// bite is three beats (rear, snap, settle) with the head
+// leading, and the head-pitch sign flips between the Mixamo
+// baby rigs (-1) and the Tripo rigs (+1) — measured, not
+// assumed: on the baby, positive rotation.x pitches the head
+// UP; on the adult, it pitches it DOWN.
+//
 // Run: node --test tests/dino-companion-agent.test.mjs (from repo root)
 
 import { describe, it } from 'node:test';
@@ -15,6 +25,13 @@ import { fileURLToPath } from 'node:url';
 import {
   classifyDinoBones,
   attackPoseFor,
+  isTrexSpecies,
+  trexArmTuckForBone,
+  headPitchSignForBones,
+  biteLungeAt,
+  BITE_LUNGE_FRACTION,
+  walkPoseFor,
+  walkStrideAdvance,
   isEngageable,
   pickCompanionTarget,
   decideCompanionAction,
@@ -81,6 +98,53 @@ describe('bone classification (read off the real GLB rigs)', () => {
   });
 });
 
+describe('the T. rex arm tuck (measured off the real head GLBs)', () => {
+  it('only the T. rex gets the tuck — picker id and registry slug both', () => {
+    assert.equal(isTrexSpecies('tyrannosaurus'), true);
+    assert.equal(isTrexSpecies('tyrannosaurus-rex'), true);
+    assert.equal(isTrexSpecies('velociraptor'), false);
+    assert.equal(isTrexSpecies('triceratops'), false);
+    assert.equal(isTrexSpecies(null), false);
+  });
+
+  it('the head-pitch sign flips between the Mixamo baby rigs and the Tripo rigs', () => {
+    assert.equal(headPitchSignForBones(MIXAMO_BABY), -1, 'Mixamo: +x pitches the head up');
+    assert.equal(headPitchSignForBones(ADULT_TREX), 1, 'Tripo: +x pitches the head down');
+    assert.equal(headPitchSignForBones(ADULT_TRIKE), 1, 'tripo-native defaults to Tripo');
+    assert.equal(headPitchSignForBones([]), 1, 'no bones defaults to Tripo');
+  });
+
+  it('the Mixamo baby tuck pulls the arms down-forward, close to the chest', () => {
+    // Shoulder in, upper arm down-forward, forearm flexed forward.
+    assert.deepEqual(trexArmTuckForBone('mixamorig:LeftArm'), { x: -1.35, y: 0, z: -1.05 });
+    assert.deepEqual(trexArmTuckForBone('mixamorig:RightArm'), { x: -1.35, y: 0, z: 1.05 });
+    assert.deepEqual(trexArmTuckForBone('mixamorig:LeftForeArm'), { x: 0.5, y: 0, z: 0 });
+    assert.deepEqual(trexArmTuckForBone('mixamorig:RightForeArm'), { x: 0.5, y: 0, z: 0 });
+    assert.deepEqual(trexArmTuckForBone('mixamorig:LeftShoulder'), { x: -0.15, y: 0, z: -0.10 });
+    assert.deepEqual(trexArmTuckForBone('mixamorig:RightShoulder'), { x: -0.15, y: 0, z: 0.10 });
+  });
+
+  it('the tuck works on the runtime spelling too (three.js strips the colon)', () => {
+    assert.deepEqual(trexArmTuckForBone('mixamorigLeftArm'), { x: -1.35, y: 0, z: -1.05 });
+    assert.deepEqual(trexArmTuckForBone('mixamorigRightForeArm'), { x: 0.5, y: 0, z: 0 });
+  });
+
+  it('the adult Tripo-humanoid tuck is small — its arms already hang down-forward', () => {
+    assert.deepEqual(trexArmTuckForBone('L_Upperarm'), { x: -0.25, y: 0, z: -0.35 });
+    assert.deepEqual(trexArmTuckForBone('R_Upperarm'), { x: -0.25, y: 0, z: 0.35 });
+    assert.deepEqual(trexArmTuckForBone('L_Forearm'), { x: 0.35, y: 0, z: 0 });
+    assert.equal(trexArmTuckForBone('L_Clavicle'), null, 'clavicles are left alone');
+  });
+
+  it('fingers, hands, legs and heads are never tucked', () => {
+    for (const name of ['mixamorig:LeftHand', 'mixamorig:LeftHandIndex1', 'mixamorig:LeftHandMiddle2',
+      'mixamorig:LeftHandThumb1', 'L_Hand', 'L_Index1', 'mixamorig:LeftUpLeg', 'L_Thigh',
+      'mixamorig:Head', 'mixamorig:Neck', 'Pelvis']) {
+      assert.equal(trexArmTuckForBone(name), null, `${name} is not an arm-chain bone`);
+    }
+  });
+});
+
 describe('attack poses drive the body parts', () => {
   it('at rest (phase 0) every pose is zero — the bind pose is untouched', () => {
     for (const kind of ['bite', 'tail', 'stomp', 'charge']) {
@@ -90,12 +154,51 @@ describe('attack poses drive the body parts', () => {
   });
 
   it('bite pitches the head down hard (jaw) with the neck and spine following', () => {
+    // Tripo sign (the default): head down is +x; the neck and
+    // spine pitch down on NEGATIVE x on both rigs (measured off
+    // the real GLBs — the old positive values arched the baby
+    // up instead of biting down).
     const p = attackPoseFor('bite', 0.5);
     assert.ok(p.head.x > 0.3, `head pitches down: ${p.head.x}`);
     assert.ok(p.jaw.x < 0, 'the jaw opens against the head');
-    assert.ok(p.neck.x > 0, 'the neck follows');
-    assert.ok(p.spine.x > 0, 'the spine dips');
+    assert.ok(p.neck.x < 0, 'the neck thrusts down/forward');
+    assert.ok(p.spine.x < 0, 'the spine dips');
     assert.equal(p.hips.y, 0, 'bite does not yaw the hips');
+  });
+
+  it('the bite rears, then snaps: the head leads, the jaw opens then shuts', () => {
+    // REAR (phase 0.15): the head lifts, the jaw opens, the
+    // neck rises — on BOTH rigs, each in its own sign.
+    const rearTripo = attackPoseFor('bite', 0.15, 1);
+    assert.ok(rearTripo.head.x < 0, 'Tripo: the head lifts (negative x is up)');
+    assert.ok(rearTripo.jaw.x < 0, 'Tripo: the jaw opens');
+    assert.ok(rearTripo.neck.x > 0, 'the neck rises');
+    const rearMixamo = attackPoseFor('bite', 0.15, -1);
+    assert.ok(rearMixamo.head.x > 0, 'Mixamo: the head lifts (positive x is up)');
+    assert.ok(rearMixamo.jaw.x > 0, 'Mixamo: the jaw opens (flipped with the head)');
+    assert.ok(rearMixamo.neck.x > 0, 'the neck rises on both rigs');
+    // SNAP (phase 0.5): the head drives down hard, the jaw is
+    // nearly shut, the neck and spine follow it down.
+    for (const hs of [1, -1]) {
+      const s = attackPoseFor('bite', 0.5, hs);
+      assert.ok(Math.abs(s.head.x) > 0.3, `head snaps down, sign ${hs}: ${s.head.x}`);
+      assert.equal(Math.sign(s.head.x), hs, 'the head snaps down in each rig\'s own sign');
+      assert.ok(Math.abs(s.jaw.x) < 0.1, 'the jaw is nearly shut at the snap');
+      assert.ok(s.neck.x < 0, 'the neck thrusts down');
+      assert.ok(s.spine.x < 0, 'the spine dips');
+    }
+    // DEEPEST (phase 0.55): the head is at its lowest, the jaw shut.
+    assert.equal(attackPoseFor('bite', 0.55, 1).head.x, 0.62, 'Tripo deepest bite');
+    assert.equal(attackPoseFor('bite', 0.55, -1).head.x, -0.62, 'Mixamo deepest bite');
+    assert.equal(attackPoseFor('bite', 0.55, 1).jaw.x, 0, 'the jaw is shut at the deepest bite');
+    // SETTLE (phase 1): everything is home.
+    for (const g of Object.values(attackPoseFor('bite', 1))) assert.deepEqual(g, { x: 0, y: 0, z: 0 });
+  });
+
+  it('the bite never drives the arms — they stay tucked through the whole attack', () => {
+    for (const phase of [0, 0.15, 0.5, 0.55, 1]) {
+      assert.ok(!('arms' in attackPoseFor('bite', phase)), `no arm keys at phase ${phase}`);
+    }
   });
 
   it('tail swipe yaws hips + spine — the tail hangs off those bones', () => {
@@ -110,12 +213,40 @@ describe('attack poses drive the body parts', () => {
     assert.ok(s.legs.x < 0, 'legs lift on the wind-up');
     const c = attackPoseFor('charge', 0.25);
     assert.ok(Math.abs(c.legs.x) > 0.4, 'legs cycle on a charge');
-    assert.ok(c.spine.x > 0.15, 'the spine leans into the charge');
+    assert.ok(c.spine.x < -0.15, 'the spine leans into the charge');
   });
 
   it('unknown attacks pose nothing', () => {
     const p = attackPoseFor('???', 0.5);
     for (const g of Object.values(p)) assert.deepEqual(g, { x: 0, y: 0, z: 0 });
+  });
+});
+
+describe('the walk and the bite step-in', () => {
+  it('the walk alternates the legs with the stride, head forward, tail swaying', () => {
+    assert.equal(walkPoseFor(0).legs.x, 0, 'stride 0: legs at bind');
+    assert.ok(walkPoseFor(Math.PI / 2).legs.x > 0.2, 'half stride: one leg forward');
+    assert.ok(walkPoseFor((3 * Math.PI) / 2).legs.x < -0.2, 'three-quarter stride: the other leg forward');
+    assert.equal(walkPoseFor(0).head.x, 0.06, 'the head holds forward (Tripo sign)');
+    assert.equal(walkPoseFor(0, -1).head.x, -0.06, 'the head holds forward on Mixamo too');
+    assert.ok(walkPoseFor(Math.PI / 2).hips.y > 0.03, 'the hips sway so the tail follows');
+  });
+
+  it('the bite steps in with the snap and stays stepped in', () => {
+    assert.equal(biteLungeAt(0), 0, 'still through the rear');
+    assert.equal(biteLungeAt(0.3), 0, 'still at the snap line');
+    assert.ok(biteLungeAt(0.4) > 0 && biteLungeAt(0.4) < 1, 'stepping in through the snap');
+    assert.equal(biteLungeAt(0.55), 1, 'fully stepped in at the deepest bite');
+    assert.equal(biteLungeAt(1), 1, 'stays stepped in through the settle');
+    assert.ok(biteLungeAt(0.4) < biteLungeAt(0.5), 'the step-in never goes backwards');
+    assert.equal(BITE_LUNGE_FRACTION, 0.15, 'the step is 15% of body length');
+  });
+
+  it('the stride advances with distance walked, slower on a longer body', () => {
+    assert.equal(walkStrideAdvance(0, 1.2), 0, 'standing still gains no stride');
+    assert.equal(walkStrideAdvance(1.2, 1.2), 4.2, 'one body length at 1.2 m');
+    assert.ok(walkStrideAdvance(1.2, 5) < walkStrideAdvance(1.2, 1.2), 'a longer body strides slower');
+    assert.equal(walkStrideAdvance(-1, 1.2), 0, 'backwards distance never rewinds the stride');
   });
 });
 
@@ -302,6 +433,16 @@ describe('rollout + wiring (source)', () => {
     assert.ok(mod.includes('babyModel ? 1 : adultScaleM'), 'baby GLB: 1 m, adult GLB: adultScaleM');
     assert.ok(mod.includes("companion-marker"), 'a gold marker rides above the dino');
     assert.ok(mod.includes('0xffc94d'), 'the marker is gold');
+  });
+
+  it('the T. rex arms tuck every frame and never swing in an attack', () => {
+    const mod = read('lib/dino-companion.js');
+    assert.ok(mod.includes('trexArmTuckForBone'), 'the tuck reaches the bones');
+    assert.ok(mod.includes('isTrexSpecies'), 'the tuck is T. rex only');
+    assert.ok(mod.includes('headPitchSignForBones'), 'the head-pitch sign comes from the rig');
+    assert.ok(mod.includes('walkPoseFor'), 'the walk cycle rides the stride');
+    assert.ok(mod.includes('biteLungeAt'), 'the bite steps in with the snap');
+    assert.ok(mod.includes('BITE_LUNGE_FRACTION'), 'the step-in is a share of body length');
   });
 
   it('Middle-earth feeds the agent its hunt and applies its hits', () => {

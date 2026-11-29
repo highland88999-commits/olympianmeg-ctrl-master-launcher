@@ -6,6 +6,12 @@
 // in the repo's style — Middle-earth and Hollow Earth pass the
 // summon/recall callbacks and step the companions every frame.
 //
+// THE T-REX ARMS (Merlin, 2026-11-28): the baby's arms tuck
+// forward (trexArmTuckForBone, T. rex only) and its bite rears
+// then snaps with the head leading, stepping in 15% of body
+// length — the head-pitch sign comes from the rig so the bite
+// pitches down on both the Mixamo baby rig and the Tripo rigs.
+//
 // Run: node --test tests/dino-companion.test.mjs   (from repo root)
 
 import { describe, it } from 'node:test';
@@ -94,6 +100,27 @@ describe('the companion spawns beside the walker (source)', () => {
     assert.ok(mod.includes('babyModelPath(species)'), 'baby model first');
     assert.ok(mod.includes('entry.file'), 'adult fallback');
     assert.ok(mod.includes('MeshoptDecoder'), 'meshopt GLBs decode');
+  });
+});
+
+describe('the T. rex arms and bite wiring (source)', () => {
+  const mod = read('lib/dino-companion.js');
+
+  it('the tuck reaches the bones, T. rex only, and the head sign comes from the rig', () => {
+    assert.ok(mod.includes('trexArmTuckForBone'), 'the tuck is applied');
+    assert.ok(mod.includes('isTrexSpecies'), 'the tuck is T. rex only');
+    assert.ok(mod.includes('headPitchSignForBones'), 'the head-pitch sign comes from the rig');
+  });
+
+  it('the walk cycle rides the stride and the bite steps in with the snap', () => {
+    assert.ok(mod.includes('walkPoseFor'), 'the walk cycle is applied');
+    assert.ok(mod.includes('walkStrideAdvance'), 'the stride advances with distance walked');
+    assert.ok(mod.includes('biteLungeAt'), 'the bite steps in with the snap');
+    assert.ok(mod.includes('BITE_LUNGE_FRACTION'), 'the step-in is a share of body length');
+  });
+
+  it('the attack pose keeps its name (the agent suite pins it)', () => {
+    assert.ok(mod.includes('applyAttackPose'), 'the pose reaches the bones');
   });
 });
 

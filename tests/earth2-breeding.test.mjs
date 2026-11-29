@@ -103,6 +103,7 @@ describe('nest placement', () => {
 
   it('carnivore nests are dangerous, herbivore nests are not', () => {
     assert.equal(nestIsDangerous('velociraptor'), true);
+    assert.equal(nestIsDangerous('tyrannosaurus'), true);
     assert.equal(nestIsDangerous('triceratops'), false);
     assert.equal(nestIsDangerous('stegosaurus'), false);
   });
@@ -112,6 +113,7 @@ describe('eggs', () => {
   it('egg names use the species label', () => {
     assert.equal(eggName('triceratops'), 'Triceratops Egg');
     assert.equal(eggName('tyrannosaurus-rex'), 'Tyrannosaurus rex Egg');
+    assert.equal(eggName('tyrannosaurus'), 'Tyrannosaurus rex Egg');
   });
 
   it('makeEggItem builds a backpack collectible', () => {
@@ -264,6 +266,7 @@ describe('raised dinos are backpack items', () => {
   it('display names use the registry, never the slug', () => {
     assert.equal(dinoDisplayName('triceratops'), 'Triceratops (companion)');
     assert.equal(dinoDisplayName('tyrannosaurus-rex'), 'Tyrannosaurus rex (companion)');
+    assert.equal(dinoDisplayName('tyrannosaurus'), 'Tyrannosaurus rex (companion)');
   });
 
   it('legacy items without a state read as pack; ids derive', () => {
@@ -426,6 +429,10 @@ describe('growth', () => {
     // triceratops adult is 8.5 m
     assert.ok(Math.abs(allyScaleM('triceratops', 'adult') - 8.5) < 0.01);
     assert.ok(allyScaleM('triceratops', 'baby') < allyScaleM('triceratops', 'juvenile'));
+    // the picker id resolves to the registry entry: a
+    // picker-hatched T-Rex grows to 12.3 m, not the 5 m fallback
+    assert.ok(Math.abs(allyScaleM('tyrannosaurus', 'adult') - 12.3) < 0.01);
+    assert.ok(Math.abs(allyScaleM('tyrannosaurus', 'adult') - allyScaleM('tyrannosaurus-rex', 'adult')) < 0.01);
   });
 
   it('baby model paths follow the convention', () => {

@@ -26,6 +26,7 @@ import { dirname, join } from 'node:path';
 
 import {
   EARTH2_MODELS,
+  EARTH2_MODEL_BY_SLUG,
   earth2PlacedModels,
   earth2PendingModels,
   earth2ModelUrl,
@@ -105,6 +106,22 @@ describe('the Bay manifest', () => {
     assert.equal(by('swarm'), 1);
     assert.equal(by('structure'), 2);
     assert.equal(by('vehicle'), 5); // the four field machines + the River Runner (Wave B)
+  });
+
+  it("the picker id resolves to the registry entry — a picker-hatched T-Rex is 12.3 m, not 5 m (Merlin, 2026-11-28)", () => {
+    // The egg picker calls the T-Rex 'tyrannosaurus'
+    // (DinoSelectionMenu); the registry slug is
+    // 'tyrannosaurus-rex'. The alias is the same entry object,
+    // so the adult scale, diet, posture, and adult model all
+    // resolve — and the manifest itself is untouched.
+    assert.equal(EARTH2_MODELS.length, 66);
+    const rex = EARTH2_MODEL_BY_SLUG.get('tyrannosaurus-rex');
+    const alias = EARTH2_MODEL_BY_SLUG.get('tyrannosaurus');
+    assert.equal(alias, rex);
+    assert.equal(alias.scaleM, 12.3);
+    assert.equal(alias.diet, 'carnivore');
+    assert.equal(alias.posture, 'biped');
+    assert.equal(alias.file, rex.file);
   });
 
   it('the museum mount has landed — the building and the founder, world-only (Phase 2, 2026-10-23)', () => {
