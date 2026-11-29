@@ -363,6 +363,8 @@ export default function BasketballPage() {
           showHelp={showHelp}
           setShowHelp={setShowHelp}
           onOasis={() => setOasisOpen(true)}
+          celebrateKey={celebrateKey}
+          onCelebrateDismiss={() => setCelebrateKey(null)}
         />
       )}
       {oasisOpen && (
@@ -628,7 +630,7 @@ function Popups({ popups }) {
   );
 }
 
-function MenuScreen({ onPlay, scores, scoresNote, scoresLoading, showHelp, setShowHelp, onOasis }) {
+function MenuScreen({ onPlay, scores, scoresNote, scoresLoading, showHelp, setShowHelp, onOasis, celebrateKey, onCelebrateDismiss }) {
   return (
     <div className="absolute inset-0 z-10 overflow-y-auto overflow-hidden bg-gradient-to-b from-[#04060c] via-[#071120] to-[#04060c]">
       {/* ARES interior art behind the menu */}
@@ -721,7 +723,7 @@ function MenuScreen({ onPlay, scores, scoresNote, scoresLoading, showHelp, setSh
       <AchievementBanner
         achievementKey={celebrateKey}
         show={!!celebrateKey}
-        onDismiss={() => setCelebrateKey(null)}
+        onDismiss={onCelebrateDismiss}
       />
     </div>
   );
