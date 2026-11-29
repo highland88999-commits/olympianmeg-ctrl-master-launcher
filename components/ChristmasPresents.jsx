@@ -10,12 +10,32 @@
 // dims and goes untappable. Signed-out -> a sign-in toast, no fake
 // credit. The aether credit itself is server-side only.
 //
+// AUTH (Merlin, Nov 28, 2026 — the pill bug): both seasonal routes
+// authenticate through getUserFromRequest, which reads ONLY
+// `Authorization: Bearer <supabase access_token>`. This component
+// used to send NO token, so the claim 401d for EVERY user and the
+// gold pill "Sign in to collect your present" fired on every tap,
+// signed in or not. Now both calls read the session from the same
+// supabase singleton the hub uses (supabase.auth.getSession()) and
+// send the Bearer token; a user with no session gets the sign-in
+// toast WITHOUT a server call, and the tap never shows a signed-out
+// state while the session is still settling.
+//
+// LIGHT (Merlin, Nov 28, 2026 — "it's a little dark"): each present
+// is its own light source — the wrapping glows (emissive) and a gold
+// halo sprite hangs over it — so its details read in the dark of
+// space. No real point light per present (20 point lights would cost
+// a phone its frame budget). Claimed presents stay dim.
+//
 // The tree's own decorative presents (lib/seasonal/tree.js
 // buildPresents) are untouched — these are the claimable set, and
 // they wear the same colours and gold ribbon.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { christmasPresentLayout, PRESENT_RIBBON_COLOR } from '@/lib/seasonal/hub-christmas-fx';
+import * as THREE from 'three';
+import { supabase } from '@/lib/supabase';
+import { christmasPresentLayout, PRESENT_RIBBON_COLOR, PRESENT_GLOW, presentGlowParams } from '@/lib/seasonal/hub-christmas-fx';
+import { presentAuthHeaders, presentDeniedMessage, presentSignInMessage } from '@/lib/seasonal/present-auth';
 import { EARTH_CENTER, EARTH_RADIUS } from '@/lib/god-orbits';
 import { treeSwapPlacement } from '@/lib/seasonal/tree';
 import { seasonToast } from './SeasonalDecor';
@@ -25,12 +45,40 @@ export default function ChristmasPresents({ built }) {
   const [claiming, setClaiming] = useState(null);
   const pressRef = useRef(null);
 
+  // The hub's session signal (same supabase singleton app/page.jsx
+  // reads): resolves the stored session before any auth decision, so
+  // a signed-in user never sees a signed-out state while it settles.
+  const getToken = useCallback(async () => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      return session?.access_token || null;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  // Gold halo texture for each present's glow, made once.
+  const haloTex = useMemo(() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d');
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, 'rgba(255,220,150,1)');
+    grad.addColorStop(1, 'rgba(255,180,80,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  }, []);
+
   // Which presents this user already collected (server truth).
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch('/api/seasonal/christmas-presents');
+        const { data: { session } } = await supabase.auth.getSession();
+        const headers = presentAuthHeaders(session);
+        if (!headers.Authorization || cancelled) return;
+        const res = await fetch('/api/seasonal/christmas-presents', { headers });
         if (!res.ok) return;
         const data = await res.json();
         if (!cancelled && Array.isArray(data.claimed)) setClaimed(new Set(data.claimed));
@@ -61,14 +109,25 @@ export default function ChristmasPresents({ built }) {
       if (claimed.has(id) || claiming) return;
       setClaiming(id);
       try {
+        const token = await getToken();
+        if (!token) {
+          // Signed out: the sign-in toast, no server call, no fake 401.
+          seasonToast(presentSignInMessage());
+          return;
+        }
         const res = await fetch('/api/seasonal/christmas-present/claim', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
           body: JSON.stringify({ presentId: id }),
         });
         const data = await res.json().catch(() => ({}));
         if (res.status === 401) {
-          seasonToast('Sign in to collect your present');
+          // A token was sent and rejected (expired/revoked) — say so,
+          // never the economy route's gold wording.
+          seasonToast(presentDeniedMessage(data.error));
           return;
         }
         if (res.status === 503 && data.setupRequired) {
@@ -87,7 +146,7 @@ export default function ChristmasPresents({ built }) {
         setClaiming(null);
       }
     },
-    [claimed, claiming]
+    [claimed, claiming, getToken]
   );
 
   return (
@@ -97,6 +156,7 @@ export default function ChristmasPresents({ built }) {
         const h = s * 0.8;
         const isClaimed = claimed.has(p.id);
         const isClaiming = claiming === p.id;
+        const glow = presentGlowParams(isClaimed);
         return (
           <group
             key={p.id}
@@ -104,10 +164,26 @@ export default function ChristmasPresents({ built }) {
             rotation={[0, p.rotationY, 0]}
             scale={isClaimed ? 0.85 : 1}
           >
+            {/* Each present is its own light source: emissive wrapping
+                + a gold halo sprite, so its details read in the dark.
+                No real point light per present — a phone's frame
+                budget can't carry twenty of them. */}
+            <sprite position={[0, h * 0.6, 0]} scale={[s * PRESENT_GLOW.haloScale, s * PRESENT_GLOW.haloScale, 1]}>
+              <spriteMaterial
+                map={haloTex}
+                color="#ffc873"
+                transparent
+                opacity={glow.haloOpacity}
+                depthWrite={false}
+                blending={THREE.AdditiveBlending}
+              />
+            </sprite>
             <mesh>
               <boxGeometry args={[s, h, s]} />
               <meshStandardMaterial
                 color={p.color}
+                emissive={p.color}
+                emissiveIntensity={glow.emissiveIntensity}
                 roughness={0.6}
                 transparent={isClaimed}
                 opacity={isClaimed ? 0.35 : 1}
@@ -116,15 +192,39 @@ export default function ChristmasPresents({ built }) {
             {/* Gold ribbon crossing over the top, and a bow. */}
             <mesh position={[0, 0, 0]}>
               <boxGeometry args={[s * 0.14, h * 1.02, s * 1.02]} />
-              <meshStandardMaterial color={PRESENT_RIBBON_COLOR} metalness={0.6} roughness={0.35} transparent={isClaimed} opacity={isClaimed ? 0.35 : 1} />
+              <meshStandardMaterial
+                color={PRESENT_RIBBON_COLOR}
+                emissive={PRESENT_RIBBON_COLOR}
+                emissiveIntensity={glow.ribbonEmissiveIntensity}
+                metalness={0.6}
+                roughness={0.35}
+                transparent={isClaimed}
+                opacity={isClaimed ? 0.35 : 1}
+              />
             </mesh>
             <mesh position={[0, 0, 0]}>
               <boxGeometry args={[s * 1.02, h * 1.02, s * 0.14]} />
-              <meshStandardMaterial color={PRESENT_RIBBON_COLOR} metalness={0.6} roughness={0.35} transparent={isClaimed} opacity={isClaimed ? 0.35 : 1} />
+              <meshStandardMaterial
+                color={PRESENT_RIBBON_COLOR}
+                emissive={PRESENT_RIBBON_COLOR}
+                emissiveIntensity={glow.ribbonEmissiveIntensity}
+                metalness={0.6}
+                roughness={0.35}
+                transparent={isClaimed}
+                opacity={isClaimed ? 0.35 : 1}
+              />
             </mesh>
             <mesh position={[0, h / 2 + s * 0.1, 0]}>
               <sphereGeometry args={[s * 0.16, 12, 12]} />
-              <meshStandardMaterial color={PRESENT_RIBBON_COLOR} metalness={0.7} roughness={0.3} transparent={isClaimed} opacity={isClaimed ? 0.35 : 1} />
+              <meshStandardMaterial
+                color={PRESENT_RIBBON_COLOR}
+                emissive={PRESENT_RIBBON_COLOR}
+                emissiveIntensity={glow.ribbonEmissiveIntensity}
+                metalness={0.7}
+                roughness={0.3}
+                transparent={isClaimed}
+                opacity={isClaimed ? 0.35 : 1}
+              />
             </mesh>
             {/* Fat invisible hit target (opacity 0, NOT visible=false —
                 r3f skips invisible objects in raycasts). Tap, not drag:
