@@ -1,6 +1,13 @@
 // app/hermes/page.jsx
 // HERMES — the paid link directory. Server component fetches approved listings;
 // interactive pieces are client components below.
+//
+// The directory is now entered through the 3D mall (Merlin, Nov 28
+// ~02:55): MallExperience renders the walkable infinite concourse
+// with the listings as its storefronts, and the flat directory
+// below stays the record — same listings, same checkout, same
+// OnlineMall section. Nothing about the directory's data or
+// payment flow changed; the mall is the way in.
 import nextDynamic from 'next/dynamic';
 import { supabase } from '@/lib/supabase';
 import DirectoryGrid from '@/components/hermes/DirectoryGrid';
@@ -11,6 +18,7 @@ import { HermesBackdrop } from '@/components/hermes-ui/HermesUi';
 export const dynamic = 'force-dynamic';
 
 const GalaxyCanvas = nextDynamic(() => import('@/components/hermes/GalaxyCanvas'), { ssr: false });
+const MallExperience = nextDynamic(() => import('@/components/hermes/MallExperience'), { ssr: false });
 
 async function getListings() {
   try {
@@ -51,7 +59,13 @@ export default async function HermesPage({ searchParams }) {
       />
       <GalaxyCanvas />
 
-      <div className="relative z-10 max-w-6xl mx-auto px-5 pt-14 sm:pt-20 pb-16">
+      {/* The 3D mall: the walkable infinite concourse. The listings
+          become its storefronts (nearest first); every other slot
+          is a 'Your store here' placeholder. The DIRECTORY orb in
+          the mall scrolls down to the flat directory below. */}
+      <MallExperience listings={listings} />
+
+      <div id="hermes-directory" className="relative z-10 max-w-6xl mx-auto px-5 pt-14 sm:pt-20 pb-16">
         <header className="text-center mb-10">
           <p className="text-xs tracking-[0.3em] text-amber-500/80 mb-3">Argus Observatory</p>
           <h1 className="text-3xl sm:text-4xl font-black tracking-wide">Mall</h1>

@@ -1,0 +1,657 @@
+// components/mall/MallWorld.jsx — the 3D Hermes mall scene.
+//
+// buildMallWorld(THREE, scene, { listings }) adds the mall and returns:
+//   { update(walkerPos, openDoorways), skinInterior(storefront),
+//     doorwayMeshes(), interiorFeatureMesh, dispose }
+//
+// THE MALL (Merlin, Nov 28 ~02:55-02:58): the /hermes directory
+// rebuilt as a walkable 3D space after West Edmonton Mall, only
+// INFINITE — one concourse spine along Z with storefronts on both
+// sides, streaming in a window around the walker (Mars 2 streaming
+// pattern, one-dimensional: no edge, no wall, no turn-back).
+//
+// House pieces, reused not reinvented:
+//   · floor as light source — emissive floor panels (the floor IS
+//     the light, with one hemi + one dir light for shading);
+//   · ceiling sky video — the house store-space background video
+//     (dark nebula, checked on disk) as a VideoTexture on the
+//     ceiling, with a painted nebula plane behind it as fallback;
+//   · sky dome — a painted nebula dome that rides the walker (the
+//     hub infinite-space pattern);
+//   · storefront doorways — the sanctuary-portal pattern (arch
+//     torus + glow disc + foot ring, no collider on the portal
+//     itself; the walk-through trigger lives in layout.js);
+//   · storefront signs — the billboard-face pattern (canvas
+//     texture planes).
+//
+// Magenta neon frames on every storefront frontage (his order).
+// No invented tenants: a slot is a real paid listing or a
+// 'YOUR STORE HERE' placeholder. The shared interior cell
+// (INTERIOR_CELL) is re-skinned per entry — the business's CGI
+// showroom, NOT an iframe, NOT a new tab.
+
+import {
+  MALL_MAGENTA,
+  MALL_CEILING_VIDEO,
+  STORE_FRONT_X_M,
+  STORE_DEPTH_M,
+  STORE_FRONT_W_M,
+  STORE_HEIGHT_M,
+  DOOR_W_M,
+  DOOR_H_M,
+  WINDOW_M,
+  CEILING_Y_M,
+  FLOOR_SEG_M,
+  INTERIOR_CELL,
+  INTERIOR_HALF_W_M,
+  INTERIOR_HALF_D_M,
+  INTERIOR_HEIGHT_M,
+  PLACEHOLDER_NAME,
+  slotsInWindow,
+  slotSetDiff,
+  storefrontAt,
+  assignListings,
+  floorSegmentsInWindow,
+  hasPortal,
+  mulberry32,
+} from '@/lib/mall/layout';
+import { CATEGORIES, LISTING_TERMS } from '@/lib/hermes/listings';
+
+/** Floor stream width: concourse (28 m) + both storefront rows. */
+const FLOOR_W_M = 2 * (STORE_FRONT_X_M + STORE_DEPTH_M);
+/** Ceiling planes ride the walker: this long, centred on them. */
+const CEILING_LEN_M = 2 * WINDOW_M + 80;
+/** The ceiling video tiles: the house video is portrait 9:16. */
+const CEILING_VIDEO_REPEAT = { x: 2, y: 7 };
+
+// The concourse floor: dark polished mall tiles with a faint
+// magenta grout glow — the floor is the light source, so the
+// texture doubles as the emissive map.
+function makeFloorTexture(THREE) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#14101e';
+  ctx.fillRect(0, 0, 512, 512);
+  const rand = mulberry32(7);
+  // Large tiles, alternating faint shades.
+  for (let y = 0; y < 4; y++) {
+    for (let x = 0; x < 4; x++) {
+      const v = 18 + Math.floor(rand() * 10);
+      ctx.fillStyle = `rgb(${v + 6}, ${v}, ${v + 14})`;
+      ctx.fillRect(x * 128 + 2, y * 128 + 2, 124, 124);
+    }
+  }
+  // Grout lines, magenta-dim — the glow that reads as light.
+  ctx.strokeStyle = 'rgba(255, 0, 255, 0.35)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i <= 4; i++) {
+    ctx.beginPath(); ctx.moveTo(i * 128, 0); ctx.lineTo(i * 128, 512); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i * 128); ctx.lineTo(512, i * 128); ctx.stroke();
+  }
+  // Centre runner: a soft light strip down the middle of the tile.
+  const g = ctx.createLinearGradient(0, 0, 512, 0);
+  g.addColorStop(0, 'rgba(255, 0, 255, 0)');
+  g.addColorStop(0.5, 'rgba(255, 0, 255, 0.10)');
+  g.addColorStop(1, 'rgba(255, 0, 255, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 512);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// The painted nebula: dark violet sky with magenta/blue wisps
+// and stars — the ceiling fallback and the sky dome, in the
+// same look as the house store-space video.
+function makeNebulaTexture(THREE) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 512);
+  g.addColorStop(0, '#05030f');
+  g.addColorStop(0.5, '#12082b');
+  g.addColorStop(1, '#1d0b33');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 1024, 512);
+  const rand = mulberry32(99);
+  // Nebula wisps: magenta and blue, soft and low.
+  for (const color of ['255, 0, 255', '0, 229, 255', '120, 80, 255']) {
+    for (let i = 0; i < 9; i++) {
+      const x = rand() * 1024;
+      const y = 60 + rand() * 380;
+      const r = 60 + rand() * 150;
+      const rg = ctx.createRadialGradient(x, y, 4, x, y, r);
+      rg.addColorStop(0, `rgba(${color}, 0.20)`);
+      rg.addColorStop(1, `rgba(${color}, 0)`);
+      ctx.fillStyle = rg;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  for (let i = 0; i < 420; i++) {
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.3 + rand() * 0.6})`;
+    const s = rand() < 0.1 ? 2 : 1;
+    ctx.fillRect(rand() * 1024, rand() * 512, s, s);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// A storefront sign: the business name big, its category small,
+// a magenta underline — the billboard-face pattern. Placeholders
+// read YOUR STORE HERE with the $2/year claim line.
+function drawSign(ctx, w, h, storefront) {
+  ctx.fillStyle = '#0b0714';
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = MALL_MAGENTA;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(4, 4, w - 8, h - 8);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 84px system-ui, sans-serif';
+  const name = storefront.name || PLACEHOLDER_NAME;
+  ctx.fillText(name.length > 24 ? name.slice(0, 24) : name, w / 2, h / 2 - 6, w - 80);
+  ctx.font = '600 44px system-ui, sans-serif';
+  if (storefront.placeholder) {
+    ctx.fillStyle = MALL_MAGENTA;
+    ctx.fillText(`${LISTING_TERMS.feeDisplay} / YEAR — CLAIM THIS STORE`, w / 2, h / 2 + 62, w - 80);
+  } else {
+    ctx.fillStyle = storefront.accent || '#00e5ff';
+    const label = CATEGORIES[storefront.listing.category] || storefront.listing.category || '';
+    ctx.fillText(label, w / 2, h / 2 + 62, w - 80);
+  }
+}
+
+// The interior feature wall: the business, big, in its own
+// showroom — name, category, domain, and the way out: the
+// back-wall portal (Merlin, Nov 28 ~16:04). Placeholders get
+// the claim panel instead, and no portal. Positions are
+// fractions of h and fonts scale with h, so the same draw
+// serves the 10x5 storefront glimpse (h=512) and the 12x3
+// interior wall (h=256) without stretching.
+function drawFeature(ctx, w, h, storefront) {
+  ctx.fillStyle = '#0d0918';
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = MALL_MAGENTA;
+  ctx.lineWidth = 8;
+  ctx.strokeRect(6, 6, w - 12, h - 12);
+  ctx.textAlign = 'center';
+  const s = h / 512;
+  if (storefront.placeholder) {
+    ctx.fillStyle = MALL_MAGENTA;
+    ctx.font = `800 ${Math.round(92 * s)}px system-ui, sans-serif`;
+    ctx.fillText('YOUR STORE HERE', w / 2, h * 0.24, w - 120);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `600 ${Math.round(52 * s)}px system-ui, sans-serif`;
+    ctx.fillText('Claim this storefront', w / 2, h * 0.44, w - 120);
+    ctx.fillStyle = MALL_MAGENTA;
+    ctx.font = `800 ${Math.round(52 * s)}px system-ui, sans-serif`;
+    ctx.fillText(`${LISTING_TERMS.feeDisplay} / year`, w / 2, h * 0.62, w - 120);
+    ctx.fillStyle = '#b8b0cc';
+    ctx.font = `500 ${Math.round(44 * s)}px system-ui, sans-serif`;
+    ctx.fillText('Tap this wall to list your site', w / 2, h * 0.80, w - 120);
+  } else {
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 ${Math.round(96 * s)}px system-ui, sans-serif`;
+    ctx.fillText(storefront.name || PLACEHOLDER_NAME, w / 2, h * 0.20, w - 120);
+    ctx.fillStyle = storefront.accent || '#00e5ff';
+    ctx.font = `600 ${Math.round(54 * s)}px system-ui, sans-serif`;
+    const label = CATEGORIES[storefront.listing.category] || storefront.listing.category || '';
+    ctx.fillText(label, w / 2, h * 0.38, w - 120);
+    ctx.fillStyle = '#b8b0cc';
+    ctx.font = `500 ${Math.round(46 * s)}px system-ui, sans-serif`;
+    ctx.fillText(storefront.listing.root_domain || storefront.listing.url || '', w / 2, h * 0.56, w - 120);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `600 ${Math.round(40 * s)}px system-ui, sans-serif`;
+    ctx.fillText('Walk through the portal', w / 2, h * 0.74, w - 120);
+    ctx.fillText('to visit the site', w / 2, h * 0.88, w - 120);
+  }
+}
+
+export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
+  const added = [];
+  const track = (obj) => { scene.add(obj); added.push(obj); return obj; };
+  const listingsBySlot = assignListings(listings);
+
+  scene.background = new THREE.Color(0x0a0618);
+  scene.fog = new THREE.Fog(0x0a0618, 60, 240);
+
+  // Light: the floor does the glowing; one hemi + one dir light
+  // (following the walker) do the shading. No shadow maps — the
+  // house games rounds keep the light count low on purpose.
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x331133, 0.75);
+  track(hemi);
+  const sun = new THREE.DirectionalLight(0xffffff, 1.0);
+  sun.position.set(20, 60, -10);
+  track(sun);
+  track(sun.target);
+
+  // The sky dome: painted nebula, riding the walker (the hub
+  // infinite-space pattern) so the mall never runs out of sky.
+  const nebulaTex = makeNebulaTexture(THREE);
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(380, 32, 24),
+    new THREE.MeshBasicMaterial({ map: nebulaTex, side: THREE.BackSide, fog: false }),
+  );
+  track(dome);
+
+  // The ceiling: the house store-space video playing overhead,
+  // with the painted nebula plane behind it as the fallback if
+  // the video never plays. Both planes ride the walker.
+  const ceilingNebula = new THREE.Mesh(
+    new THREE.PlaneGeometry(FLOOR_W_M, CEILING_LEN_M),
+    new THREE.MeshBasicMaterial({ map: nebulaTex, fog: false }),
+  );
+  ceilingNebula.rotation.x = Math.PI / 2; // face down
+  ceilingNebula.position.y = CEILING_Y_M;
+  track(ceilingNebula);
+
+  const video = document.createElement('video');
+  video.src = MALL_CEILING_VIDEO;
+  video.muted = true;
+  video.loop = true;
+  video.playsInline = true;
+  video.setAttribute('muted', '');
+  video.setAttribute('playsinline', '');
+  video.preload = 'auto';
+  const videoTex = new THREE.VideoTexture(video);
+  videoTex.colorSpace = THREE.SRGBColorSpace;
+  videoTex.wrapS = THREE.RepeatWrapping;
+  videoTex.wrapT = THREE.RepeatWrapping;
+  videoTex.repeat.set(CEILING_VIDEO_REPEAT.x, CEILING_VIDEO_REPEAT.y);
+  const ceilingVideo = new THREE.Mesh(
+    new THREE.PlaneGeometry(FLOOR_W_M, CEILING_LEN_M),
+    new THREE.MeshBasicMaterial({ map: videoTex, fog: false }),
+  );
+  ceilingVideo.rotation.x = Math.PI / 2; // face down
+  ceilingVideo.position.y = CEILING_Y_M - 0.1; // below the nebula plane: seen first
+  track(ceilingVideo);
+  let videoLive = false;
+  const hideVideo = () => {
+    if (videoLive) return;
+    ceilingVideo.visible = false;
+  };
+  video.addEventListener('error', hideVideo);
+  video.play().then(() => { videoLive = true; }).catch(hideVideo);
+
+  // ---- Floor stream (Mars 2 pattern, one-dimensional) ----
+  const floorTex = makeFloorTexture(THREE);
+  const floorGeo = new THREE.PlaneGeometry(FLOOR_W_M, FLOOR_SEG_M);
+  const floorMat = new THREE.MeshStandardMaterial({
+    map: floorTex, emissiveMap: floorTex, emissive: 0xffffff,
+    emissiveIntensity: 0.55, roughness: 0.35, metalness: 0.1,
+  });
+  floorTex.repeat.set(7, 6);
+  const floorSegments = new Map(); // k -> mesh
+  const syncFloor = (walkerZ) => {
+    const want = new Set(floorSegmentsInWindow(walkerZ));
+    for (const [k, mesh] of [...floorSegments]) {
+      if (!want.has(k)) {
+        scene.remove(mesh);
+        // The geometry is SHARED across segments — never dispose
+        // it here (dispose() owns it, once, at teardown).
+        floorSegments.delete(k);
+      }
+    }
+    for (const k of want) {
+      if (floorSegments.has(k)) continue;
+      const mesh = new THREE.Mesh(floorGeo, floorMat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(0, 0, k * FLOOR_SEG_M + FLOOR_SEG_M / 2);
+      scene.add(mesh);
+      floorSegments.set(k, mesh);
+    }
+  };
+
+  // ---- Shared materials (one per mall, not per storefront) ----
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x241a33, roughness: 0.85, metalness: 0.05 });
+  const wallDarkMat = new THREE.MeshStandardMaterial({ color: 0x171226, roughness: 0.9, metalness: 0.05 });
+  const frameMat = new THREE.MeshBasicMaterial({ color: 0xff00ff, fog: false });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: 0xff00ff, emissive: 0xff00ff, emissiveIntensity: 1.6, roughness: 0.4, metalness: 0.1,
+  });
+
+  // ---- One storefront (frontage + doorway + sign + glimpse) ----
+  // Local space: the front faces local +Z (toward the concourse);
+  // depth extends local -Z (away from it). The group is seated
+  // at the frontage plane and yawed to face the concourse.
+  function buildStorefront(storefront) {
+    const g = new THREE.Group();
+    const W = STORE_FRONT_W_M;
+    const H = STORE_HEIGHT_M;
+    const D = STORE_DEPTH_M;
+    const halfDoor = DOOR_W_M / 2;
+    const flankW = (W / 2 - halfDoor);
+    const flankCentre = halfDoor + flankW / 2;
+    const wallT = 0.4;
+    const add = (mesh, x, y, z) => { mesh.position.set(x, y, z); g.add(mesh); return mesh; };
+
+    // Front wall flanks + lintel above the doorway.
+    for (const s of [-1, 1]) {
+      add(new THREE.Mesh(new THREE.BoxGeometry(flankW, H, wallT), wallMat), s * flankCentre, H / 2, 0);
+    }
+    add(new THREE.Mesh(new THREE.BoxGeometry(DOOR_W_M, H - DOOR_H_M, wallT), wallMat), 0, DOOR_H_M + (H - DOOR_H_M) / 2, 0);
+    // Side walls, back wall, roof, interior floor.
+    for (const s of [-1, 1]) {
+      add(new THREE.Mesh(new THREE.BoxGeometry(wallT, H, D), wallDarkMat), s * (W / 2), H / 2, -D / 2);
+    }
+    add(new THREE.Mesh(new THREE.BoxGeometry(W + wallT, H, wallT), wallDarkMat), 0, H / 2, -D);
+    add(new THREE.Mesh(new THREE.BoxGeometry(W + wallT, 0.3, D + wallT), wallDarkMat), 0, H + 0.15, -D / 2);
+    const innerFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(W, D),
+      new THREE.MeshStandardMaterial({
+        color: 0x1c1428, roughness: 0.4, metalness: 0.1,
+        emissive: 0xffffff, emissiveIntensity: 0.18,
+      }),
+    );
+    innerFloor.rotation.x = -Math.PI / 2;
+    add(innerFloor, 0, 0.06, -D / 2);
+
+    // Magenta neon frame: top beam + side posts around the frontage.
+    add(new THREE.Mesh(new THREE.BoxGeometry(W + 0.6, 0.25, 0.3), frameMat), 0, H + 0.1, 0.25);
+    for (const s of [-1, 1]) {
+      add(new THREE.Mesh(new THREE.BoxGeometry(0.25, H + 0.2, 0.3), frameMat), s * (W / 2 + 0.2), H / 2, 0.25);
+    }
+    // Doorway arch (sanctuary-portal pattern) + glow disc + foot ring.
+    const archMat = new THREE.MeshStandardMaterial({
+      color: 0xff00ff, emissive: 0xff00ff, emissiveIntensity: 0.9, roughness: 0.4, metalness: 0.1,
+    });
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.14, 8, 40), archMat);
+    add(arch, 0, 2.2, 0.3);
+    const glowMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(storefront.accent || '#00e5ff'),
+      transparent: true, opacity: 0.4, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+    });
+    const glow = new THREE.Mesh(new THREE.CircleGeometry(2.0, 32), glowMat);
+    add(glow, 0, 2.2, 0.28);
+    const foot = new THREE.Mesh(
+      new THREE.RingGeometry(2.35, 2.6, 40),
+      new THREE.MeshBasicMaterial({
+        color: 0xff00ff, transparent: true, opacity: 0.7,
+        side: THREE.DoubleSide, depthWrite: false, fog: false,
+      }),
+    );
+    foot.rotation.x = -Math.PI / 2;
+    add(foot, 0, 0.08, 0.7);
+
+    // Sign band above the frontage — the billboard-face pattern.
+    const signCanvas = document.createElement('canvas');
+    signCanvas.width = 1024;
+    signCanvas.height = 256;
+    drawSign(signCanvas.getContext('2d'), 1024, 256, storefront);
+    const signTex = new THREE.CanvasTexture(signCanvas);
+    signTex.colorSpace = THREE.SRGBColorSpace;
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(16, 4),
+      new THREE.MeshBasicMaterial({ map: signTex, fog: false }),
+    );
+    add(sign, 0, H + 2.1, 0.35);
+    for (const s of [-1, 1]) {
+      add(new THREE.Mesh(new THREE.BoxGeometry(0.15, 1.2, 0.15), trimMat), s * 7, H + 0.7, 0.3);
+    }
+
+    // Interior glimpse: the business's feature panel on the back
+    // wall, seen through the glow disc — the shop reads as a
+    // real room, not a flat facade.
+    const featureCanvas = document.createElement('canvas');
+    featureCanvas.width = 1024;
+    featureCanvas.height = 512;
+    drawFeature(featureCanvas.getContext('2d'), 1024, 512, storefront);
+    const featureTex = new THREE.CanvasTexture(featureCanvas);
+    featureTex.colorSpace = THREE.SRGBColorSpace;
+    const feature = new THREE.Mesh(
+      new THREE.PlaneGeometry(10, 5),
+      new THREE.MeshBasicMaterial({ map: featureTex }),
+    );
+    add(feature, 0, 3, -D + 0.3);
+
+    g.position.set(storefront.x, 0, storefront.z);
+    g.rotation.y = storefront.side > 0 ? -Math.PI / 2 : Math.PI / 2;
+    g.userData.n = storefront.n;
+    g.userData.storefront = storefront;
+    g.userData.doorwayDisc = glow;
+    g.userData.glowMat = glowMat;
+    g.userData.signTex = signTex;
+    g.userData.featureTex = featureTex;
+    return g;
+  }
+
+  // ---- Streamed storefronts ----
+  const storefrontGroups = new Map(); // n -> group
+  let liveSlots = [];
+  const syncStorefronts = (walkerZ) => {
+    const want = slotsInWindow(walkerZ);
+    const { build, drop } = slotSetDiff(liveSlots, want);
+    for (const seat of drop) {
+      const group = storefrontGroups.get(seat.n);
+      if (!group) continue;
+      scene.remove(group);
+      group.traverse((obj) => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); });
+        }
+      });
+      storefrontGroups.delete(seat.n);
+    }
+    for (const seat of build) {
+      const storefront = storefrontAt(seat.n, listingsBySlot);
+      const group = buildStorefront(storefront);
+      scene.add(group);
+      storefrontGroups.set(seat.n, group);
+    }
+    liveSlots = want;
+  };
+
+  // ---- The shared interior cell (one CGI showroom, re-skinned
+  // per entry) — far off-axis at INTERIOR_CELL. ----
+  const cell = new THREE.Group();
+  {
+    const W = INTERIOR_HALF_W_M * 2;
+    const D = INTERIOR_HALF_D_M * 2;
+    const H = INTERIOR_HEIGHT_M;
+    const wallT = 0.4;
+    const add = (mesh, x, y, z) => { mesh.position.set(x, y, z); cell.add(mesh); return mesh; };
+    const cellFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(W, D),
+      new THREE.MeshStandardMaterial({
+        color: 0x1c1428, roughness: 0.35, metalness: 0.1,
+        emissive: 0xffffff, emissiveIntensity: 0.35,
+      }),
+    );
+    cellFloor.rotation.x = -Math.PI / 2;
+    add(cellFloor, 0, 0.05, 0);
+    for (const s of [-1, 1]) {
+      add(new THREE.Mesh(new THREE.BoxGeometry(wallT, H, D), wallMat), s * (W / 2), H / 2, 0);
+    }
+    add(new THREE.Mesh(new THREE.BoxGeometry(W + wallT, H, wallT), wallDarkMat), 0, H / 2, -D / 2);
+    add(new THREE.Mesh(new THREE.BoxGeometry(W + wallT, H, wallT), wallDarkMat), 0, H / 2, D / 2);
+    // Magenta frame around the room's top edge.
+    add(new THREE.Mesh(new THREE.BoxGeometry(W + 0.6, 0.2, 0.2), frameMat), 0, H + 0.05, -D / 2);
+    add(new THREE.Mesh(new THREE.BoxGeometry(W + 0.6, 0.2, 0.2), frameMat), 0, H + 0.05, D / 2);
+    // Return arch on the south wall (the way back to the mall).
+    const archMat = new THREE.MeshStandardMaterial({
+      color: 0xff00ff, emissive: 0xff00ff, emissiveIntensity: 0.9, roughness: 0.4, metalness: 0.1,
+    });
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.14, 8, 40), archMat);
+    add(arch, 0, 2.2, D / 2 - 0.6);
+    arch.rotation.y = Math.PI;
+    const returnGlowMat = new THREE.MeshBasicMaterial({
+      color: 0xff00ff, transparent: true, opacity: 0.4, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+    });
+    const returnGlow = new THREE.Mesh(new THREE.CircleGeometry(2.0, 32), returnGlowMat);
+    add(returnGlow, 0, 2.2, D / 2 - 0.62);
+    returnGlow.rotation.y = Math.PI;
+    cell.userData.returnGlowMat = returnGlowMat;
+    cell.userData.returnDisc = returnGlow;
+    // Back-wall portal (north wall, the feature wall): the way
+    // out to the business's website (Merlin, Nov 28 ~16:04).
+    // A glowing magenta ring + breathing disc + foot ring on
+    // the floor — the sanctuary-portal pattern, in the mall's
+    // neon language. Hidden until skinInterior shows it for a
+    // claimed listing with a URL; placeholders never get one.
+    const portalGroup = new THREE.Group();
+    const portalRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1.5, 0.14, 8, 40),
+      new THREE.MeshStandardMaterial({
+        color: 0xff00ff, emissive: 0xff00ff, emissiveIntensity: 1.2, roughness: 0.4, metalness: 0.1,
+      }),
+    );
+    portalRing.position.set(0, 1.5, -D / 2 + 0.45);
+    portalGroup.add(portalRing);
+    const portalGlowMat = new THREE.MeshBasicMaterial({
+      color: 0xff00ff, transparent: true, opacity: 0.4, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+    });
+    const portalGlow = new THREE.Mesh(new THREE.CircleGeometry(1.35, 32), portalGlowMat);
+    portalGlow.position.set(0, 1.5, -D / 2 + 0.43);
+    portalGroup.add(portalGlow);
+    const portalFoot = new THREE.Mesh(
+      new THREE.RingGeometry(1.65, 1.9, 40),
+      new THREE.MeshBasicMaterial({
+        color: 0xff00ff, transparent: true, opacity: 0.7,
+        side: THREE.DoubleSide, depthWrite: false, fog: false,
+      }),
+    );
+    portalFoot.rotation.x = -Math.PI / 2;
+    portalFoot.position.set(0, 0.08, -D / 2 + 0.9);
+    portalGroup.add(portalFoot);
+    portalGroup.visible = false;
+    cell.add(portalGroup);
+    cell.userData.portalGroup = portalGroup;
+    cell.userData.portalGlowMat = portalGlowMat;
+    cell.userData.portalDisc = portalGlow;
+  }
+  cell.position.set(INTERIOR_CELL.x, 0, INTERIOR_CELL.z);
+  track(cell);
+
+  // The feature wall: re-skinned per entry (the business's name,
+  // category, domain, and the portal instruction — or the claim
+  // panel for a placeholder). It rides high on the back wall
+  // (8x2 at y=4.8, spanning y 3.8..5.8): a 12 m panel's text ran
+  // wider than the entry view — a portrait phone sees ~3.9 m of
+  // wall from the door — so the 8 m panel reads whole from the
+  // entry pose. The portal ring below it tops out at y 3.14,
+  // clear of the lowest line of text.
+  const featureCanvas = document.createElement('canvas');
+  featureCanvas.width = 1024;
+  featureCanvas.height = 256;
+  const featureCtx = featureCanvas.getContext('2d');
+  const featureTex = new THREE.CanvasTexture(featureCanvas);
+  featureTex.colorSpace = THREE.SRGBColorSpace;
+  const featureWall = new THREE.Mesh(
+    new THREE.PlaneGeometry(8, 2),
+    new THREE.MeshBasicMaterial({ map: featureTex }),
+  );
+  featureWall.position.set(INTERIOR_CELL.x, 4.8, INTERIOR_CELL.z - INTERIOR_HALF_D_M + 0.3);
+  track(featureWall);
+
+  let currentInterior = null;
+  const skinInterior = (storefront) => {
+    currentInterior = storefront || null;
+    drawFeature(featureCtx, 1024, 256, storefront || { placeholder: true, name: PLACEHOLDER_NAME });
+    featureTex.needsUpdate = true;
+    if (cell.userData.portalGroup) {
+      cell.userData.portalGroup.visible = hasPortal(storefront);
+    }
+  };
+  skinInterior(null);
+
+  let timeSec = 0;
+  const update = (walkerPos, openDoorways) => {
+    timeSec += 0.016;
+    // The sky, the ceiling and the light ride the walker.
+    dome.position.set(walkerPos.x, 0, walkerPos.z);
+    ceilingNebula.position.set(walkerPos.x, CEILING_Y_M, walkerPos.z);
+    ceilingVideo.position.set(walkerPos.x, CEILING_Y_M - 0.1, walkerPos.z);
+    sun.position.set(walkerPos.x + 20, 60, walkerPos.z - 10);
+    sun.target.position.set(walkerPos.x, 0, walkerPos.z);
+    sun.target.updateMatrixWorld();
+    syncFloor(walkerPos.z);
+    syncStorefronts(walkerPos.z);
+    // The doorway discs breathe; a doorway on cooldown reads dim.
+    for (const group of storefrontGroups.values()) {
+      const open = !openDoorways || openDoorways.has(group.userData.n);
+      group.userData.glowMat.opacity = open
+        ? 0.35 + 0.15 * Math.sin(timeSec * 2 + group.userData.n)
+        : 0.12;
+    }
+    if (cell.userData.returnGlowMat) {
+      cell.userData.returnGlowMat.opacity = 0.35 + 0.15 * Math.sin(timeSec * 2);
+    }
+    if (cell.userData.portalGlowMat && cell.userData.portalGroup && cell.userData.portalGroup.visible) {
+      cell.userData.portalGlowMat.opacity = 0.35 + 0.15 * Math.sin(timeSec * 2 + 1);
+    }
+    return liveSlots.map((seat) => storefrontAt(seat.n, listingsBySlot));
+  };
+
+  const doorwayMeshes = () => {
+    const out = [];
+    for (const group of storefrontGroups.values()) {
+      if (group.userData.doorwayDisc) out.push(group.userData.doorwayDisc);
+    }
+    return out;
+  };
+
+  const dispose = () => {
+    for (const group of [...storefrontGroups.values()]) {
+      scene.remove(group);
+      group.traverse((obj) => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); });
+        }
+      });
+    }
+    storefrontGroups.clear();
+    if (cell.userData.portalGroup) {
+      cell.userData.portalGroup.traverse((obj) => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); });
+        }
+      });
+    }
+    for (const mesh of [...floorSegments.values()]) {
+      scene.remove(mesh);
+      mesh.geometry.dispose();
+    }
+    floorSegments.clear();
+    if (video) { video.pause(); video.removeAttribute('src'); video.load(); }
+    if (videoTex) videoTex.dispose();
+    for (const obj of added) {
+      scene.remove(obj);
+      if (obj.geometry) obj.geometry.dispose();
+      if (obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        mats.forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); });
+      }
+    }
+    floorGeo.dispose();
+    floorMat.dispose();
+    scene.fog = null;
+    scene.background = null;
+  };
+
+  return {
+    update,
+    skinInterior,
+    doorwayMeshes,
+    interiorFeatureMesh: featureWall,
+    interiorReturnDisc: cell.userData.returnDisc,
+    interiorPortalDisc: cell.userData.portalDisc,
+    get currentInterior() { return currentInterior; },
+    dispose,
+  };
+}
