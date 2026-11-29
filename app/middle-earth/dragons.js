@@ -51,7 +51,19 @@
 // feeds the campaign gate (30 kills open Saruman) and the hunt
 // meter, so a dragon farming orcs would corrupt both counts.
 //
-// DEATH + RESPAWN: a dead dragon refills on its pod's respawn
+// GUARDIANS (Merlin, Nov 27 — Gondor + Mordor): the ten dragons
+// that guard Mordor (guardians.js) run through this same brain
+// with a stats override (spec.stats: guardian HP) and a
+// guardianId on the record. They do NOT respawn — the zone
+// keeps them out of the respawn pipeline and the campaign
+// record keeps their kills. A guardian's soul arrives in the
+// Land of the Dead under its own name (dragon.name), not the
+// roaming dragon's.
+//
+// INVISIBILITY (the Gondor ring, rings.js): an unseen player
+// cannot be seen (canSee false), a chasing dragon loses the
+// trail (decide drops to roam), and a wind-up in progress is
+// cancelled the way stepping out of range cancels it.
 // clock (Mordor 40 s, def.orcs.respawnS) once the player is
 // > 65 m away — the orc rule (zone.js RESPAWN_MIN_DIST),
 // mirrored, so the wastes never empty permanently and a
@@ -90,11 +102,16 @@ export function isDragonKind(kind) {
 
 export function createDragon(spec) {
   const kind = spec.kind === 'fell-beast' ? 'fell-beast' : 'dragon';
-  const stats = DRAGON_KINDS[kind];
+  // A stats override (the Mordor guardians: guardian HP on the
+  // roaming dragon's attack shape). Top-level fields only —
+  // breath/bite stay the kind's own.
+  const stats = spec.stats ? { ...DRAGON_KINDS[kind], ...spec.stats } : DRAGON_KINDS[kind];
   return {
     kind,
     isDragon: true,
     id: spec.id != null ? spec.id : kind,
+    guardianId: spec.guardianId || null,
+    name: spec.name || null,
     x: spec.x, z: spec.z,
     home: { x: spec.x, z: spec.z },
     homeRadius: stats.homeRadius,
@@ -129,10 +146,15 @@ function dragonAgent(dragon) {
       const dist = Math.hypot(dx, dz);
       const los = !ctx.senses || !ctx.senses.losClear
         || ctx.senses.losClear(dragon.x, dragon.z, player.x, player.z);
+      /* Ring powers (rings.js): shadowstep halves the range at
+       * which a dragon notices the hunter. Default 1 — no ring,
+       * no change. */
+      const sightMult = player.sightMult != null && player.sightMult > 0 ? player.sightMult : 1;
       return {
-        dist, dx, dz,
+        dist, dx, dz, sightMult,
         playerAlive: !!player.alive,
-        canSee: !!player.alive && dist <= stats.sightR && los,
+        playerInvisible: !!player.invisible,
+        canSee: !!player.alive && !player.invisible && dist <= stats.sightR * sightMult && los,
         inBite: dist <= stats.bite.range,
         inBreath: dist <= stats.breath.range,
       };
@@ -140,10 +162,12 @@ function dragonAgent(dragon) {
     decide(obs) {
       if (dragon.state === 'dead') return { move: false };
       if (dragon.windupT > 0) return { move: false, attack: 'windup' };
-      if (!obs.playerAlive || obs.dist > stats.alertR * 2.2) {
+      // An unseen player is no trail at all — the chase drops
+      // and the dragon drifts home (the Gondor ring).
+      if (!obs.playerAlive || obs.playerInvisible || obs.dist > stats.alertR * obs.sightMult * 2.2) {
         return { move: 'roam' };
       }
-      if (dragon.state === 'roam' && (obs.canSee || obs.dist <= stats.alertR)) {
+      if (dragon.state === 'roam' && (obs.canSee || obs.dist <= stats.alertR * obs.sightMult)) {
         return { move: 'chase', sighted: true };
       }
       if (dragon.state === 'chase') {
@@ -162,12 +186,13 @@ function dragonAgent(dragon) {
       // A wind-up only lives while the player is still alive and
       // still in reach of the wound-up attack — step out of range
       // mid-wind-up and the breath/bite is cancelled, not banked
-      // (the orc wind-up law, stepOrc).
+      // (the orc wind-up law, stepOrc). Turning unseen cancels it
+      // the same way: a breath needs a target it can see.
       if (dragon.windupT > 0) {
         const atk = stats[dragon.windupKind] || stats.bite;
         const dx = player.x - dragon.x, dz = player.z - dragon.z;
         const dist = Math.hypot(dx, dz);
-        if (!player.alive || dist > atk.range) {
+        if (!player.alive || player.invisible || dist > atk.range) {
           dragon.windupT = 0;
           dragon.windupKind = null;
           dragon.state = 'chase';
@@ -176,7 +201,10 @@ function dragonAgent(dragon) {
         dragon.windupT -= dt;
         if (dragon.windupT <= 0) {
           dragon.windupT = 0;
-          dragon.attackT = atk.cooldown;
+          /* Ring powers (rings.js): foresight stretches the
+           * attack interval too — the next breath comes later. */
+          const foresight = player.foresight != null && player.foresight > 0 ? player.foresight : 1;
+          dragon.attackT = atk.cooldown * foresight;
           dragon.state = 'chase';
           events.push({ type: 'hitPlayer', dmg: atk.dmg, attack: dragon.windupKind });
           dragon.windupKind = null;
@@ -191,7 +219,10 @@ function dragonAgent(dragon) {
         const atk = stats[action.attack];
         dragon.state = 'windup';
         dragon.windupKind = action.attack;
-        dragon.windupT = atk.windup;
+        /* Ring powers (rings.js): foresight stretches the
+         * wind-up — the breath is seen coming a third longer. */
+        const foresight = player.foresight != null && player.foresight > 0 ? player.foresight : 1;
+        dragon.windupT = atk.windup * foresight;
         events.push({ type: 'windup', attack: action.attack });
         return events;
       }
@@ -228,7 +259,7 @@ function dragonAgent(dragon) {
 }
 
 /**
- * Advance one dragon one tick. player = { x, z, alive };
+ * Advance one dragon one tick. player = { x, z, alive, invisible };
  * senses = { losClear } (optional — the zone's terrain check).
  * Returns events: [{ type: 'hitPlayer', dmg, attack }] |
  * [{ type: 'sighted' }] | [{ type: 'windup', attack }].
@@ -256,7 +287,7 @@ export function damageDragon(dragon, dmg, rng) {
   dragon.windupKind = null;
   recordSoulArrival({
     kind: 'monster',
-    name: dragon.kind === 'fell-beast' ? 'Fell beast' : 'Dragon of the Wastes',
+    name: dragon.name || (dragon.kind === 'fell-beast' ? 'Fell beast' : 'Dragon of the Wastes'),
     origin: 'middle-earth',
     diedAt: Date.now(),
   });

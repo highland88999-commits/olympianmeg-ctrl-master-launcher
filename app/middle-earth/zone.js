@@ -33,14 +33,49 @@
  *   - THE BOSS (boss.js): in Rohan only, Saruman waits at Orthanc.
  *     opts.gateOpen decides dormant vs ready at build; his events
  *     flow through opts.onBossEvent.
+ *   - GONDOR'S INTERIORS (gondor.js, Merlin Nov 27): in Gondor
+ *     only, the Great Hall, the tunnels and the chest chamber —
+ *     far-spot rooms reached by walking through their doors
+ *     (the doors teleport, portal-style). Floors sit at
+ *     interiorFloorY and the returned groundHeight wrapper
+ *     returns the floor inside each footprint, so the walker
+ *     rides the stone, never the dunes beneath it. The user IS
+ *     the tunnel light: a warm point light rides the walker
+ *     while inside any interior.
+ *   - THE MORDOR QUEST CHAIN (guardians.js + morgoth.js +
+ *     volcano.js, Merlin Nov 27): in Mordor only, ten guardian
+ *     dragons ring Mount Doom (same dragon brain, guardian HP,
+ *     NO respawn — persistent kills in the campaign record);
+ *     the volcano door opens when all ten are dead (the Saruman
+ *     dormant-door template); inside, the duel arena holds
+ *     Morgoth (a lightsaber wakes him) and the lava lake, and
+ *     below it the cave with the One Ring's chest.
+ *   - INVISIBILITY (the Gondor ring, rings.js): opts.invisible,
+ *     flipped live by setInvisible — the zone passes it to every
+ *     sense (orcs, dragons, Saruman, Morgoth) and ghosts nothing
+ *     itself; the page owns the figure.
+ *   - RING POWERS (rings.js): opts.foresight, opts.sightMult and
+ *     opts.command, flipped live by setForesight / setSightMult /
+ *     setCommand — foresight stretches enemy wind-ups, telegraphs
+ *     and attack intervals; sightMult shrinks the ranges at which
+ *     orcs, dragons and bosses notice the hunter; command holds
+ *     the hunting parties (the meter still rises, no party is
+ *     ever dispatched). All three default to no effect.
  *
  * opts: { mission?, freeRoam?, gateOpen?, playerKey?,
- *         playerQuiet?, initialHeat?,
- *         onPlayerHit(dmg), onOrcKilled(orc, loot), onBossEvent(ev) }
+ *         playerQuiet?, initialHeat?, invisible?,
+ *         foresight?, sightMult?, command?,
+ *         guardiansDead?, morgothState?, hasLightsaber?,
+ *         onPlayerHit(dmg, source, attack), onOrcKilled(orc, loot), onBossEvent(ev),
+ *         onGuardianKilled(dragon, loot), onMorgothEvent(ev),
+ *         onDoor(doorId) }
  * Returns { group, colliders, spawn, bounds, groundHeight,
  *   checkpoints, target, characters, horses, hunt: { orcs, boss, heat,
  *   level, records, noteKill, noteLoud, markDead, setHeat,
- *   resetHunt }, setObserver, update, dispose, kind, sky, fog }.
+ *   resetHunt, guardians, guardiansDeadCount, markGuardianDead,
+ *   morgoth }, setObserver, setInvisible, setVolcanoDoorOpen,
+ *   setMorgothArmed, chests, currentInterior, update, dispose,
+ *   kind, sky, fog }.
  * bounds is null: the world is ENDLESS (Merlin, Nov 18, 2026) — the
  * ground streams in chunks around the observer and no clamp, wall
  * or turn-back contains the walker, the horse or the hunt. The
@@ -65,7 +100,24 @@ import {
 } from './hunt.js';
 import { createSaruman, stepBoss, buildSarumanFigure, BOSS_POS } from './boss.js';
 import { createDragon, stepDragon, isDragonModel } from './dragons.js';
-import { placedCreatureExtras, placedCreatureLifeFor } from './operators.js';
+import { placedCreatureExtras, placedCreatureLifeFor, guardianLifeFor, morgothLifeFor } from './operators.js';
+import { GUARDIAN_DEFS, GUARDIAN_COUNT, guardianKillCount } from './guardians.js';
+import { createMorgoth, stepMorgoth, buildMorgothFigure, MORGOTH_POS } from './morgoth.js';
+import {
+  HALL, TUNNEL, CHAMBER, HALL_DOOR_HOME,
+  interiorFloorY, buildGreatHall, buildTunnel, buildChestChamber, buildRingChest,
+} from './gondor.js';
+import {
+  ARENA, CAVE, VOLCANO_DOOR_HOME, VOLCANO_FORGE_HOME,
+  buildVolcanoArena, buildLavaCave,
+} from './volcano.js';
+import { CHEST_PLACEMENTS } from './chest-placements.js';
+import {
+  MORIA_ROOMS, MORIA_ALCOVES, MORIA_CHEST_SPOTS, MORIA_WALL_OUTLINE_M,
+  buildMoriaCauseway, buildMoriaBridge, buildMoriaCentral, buildMoriaForge,
+  buildMoriaVault, buildMoriaMine, buildMoriaEastGate, buildMoriaAlcove,
+  buildMineableWall,
+} from './moria.js';
 
 function R3(THREE) { return THREE || ThreeJS; }
 
@@ -733,6 +785,86 @@ export function buildZone(THREE, podDef, T, opts) {
 
   const heightAt = createHeightFunction(def);
 
+  /* INTERIOR FLOORS (Gondor + Mordor, Merlin Nov 27): the
+   * far-spot rooms' floors. Each entry: { name, shape, y }.
+   * groundHeight returns the floor inside a footprint, the
+   * analytic terrain everywhere else. The terrain MESH still
+   * uses heightAt — the floor slab covers it. The interiors
+   * block (after landmarks) registers the floors; nothing
+   * reads groundHeight before then. */
+  const interiorFloors = [];
+  function interiorAt(x, z) {
+    for (const f of interiorFloors) {
+      const s = f.shape;
+      if (s.kind === 'circle') {
+        if (Math.hypot(x - s.cx, z - s.cz) <= s.r) return f;
+      } else if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) return f;
+    }
+    return null;
+  }
+  function groundHeight(x, z) {
+    const f = interiorAt(x, z);
+    return f ? f.y : heightAt(x, z);
+  }
+
+  /* DOOR MOUTHS (walk-through teleports, portal-style): the
+   * walker steps into a mouth and update() reports it through
+   * opts.onDoor — the page owns the destination. A mouth is a
+   * rect (or, for the volcano door, a facing test) plus a `when`
+   * guard: the chamber/tunnel doorway is ONE mouth whose
+   * direction depends on which side the walker stands on.
+   * The volcano door reports only while open (sealed, the slab
+   * collider holds the walker out and the page shows the seal). */
+  let volcanoDoorOpen = false;
+  const doorTriggers = [
+    { id: 'hall-enter', rect: { x0: -1.5, x1: 1.5, z0: -104.5, z1: -101.5 } },
+    { id: 'hall-exit', rect: { x0: -1201.5, x1: -1198.5, z0: -1190.5, z1: -1188.5 }, when: (i) => i === 'hall' },
+    { id: 'tunnel-enter', rect: { x0: -1184.5, x1: -1182.5, z0: -1201.5, z1: -1198.5 }, when: (i) => i === 'hall' },
+    { id: 'chamber-enter', rect: { x0: -1107.5, x1: -1105.5, z0: -1201.5, z1: -1198.5 }, when: (i) => i === 'tunnel' },
+    { id: 'tunnel-back', rect: { x0: -1107.5, x1: -1105.5, z0: -1201.5, z1: -1198.5 }, when: (i) => i === 'chamber' },
+    {
+      id: 'volcano-enter',
+      when: () => volcanoDoorOpen,
+      test: (x, z) => {
+        const fx = Math.sin(-2.36), fz = Math.cos(-2.36);
+        const dx = x - VOLCANO_DOOR_HOME.x, dz = z - VOLCANO_DOOR_HOME.z;
+        const along = dx * fx + dz * fz;
+        const perp = dx * fz - dz * fx;
+        return along >= 0 && along <= 3.5 && Math.abs(perp) <= 1.6;
+      },
+    },
+    { id: 'arena-exit', rect: { x0: 1198.5, x1: 1201.5, z0: 157, z1: 159.5 }, when: (i) => i === 'arena' },
+    { id: 'shire-tunnel', rect: { x0: 1409, x1: 1411.5, z0: 138.5, z1: 141.5 }, when: (i) => i === 'cave' },
+    /* MORIA (Merlin, Nov 28 ~16:45): the West-gate in the valley,
+     * the causeway, the great hall, the forge, the vault, the mine
+     * and the East Gate — all in the Rivendell pod, so every Moria
+     * trigger is guarded to that pod. The entrance rect sits in
+     * FRONT of the door (west of it), clear of the door's jamb
+     * colliders; the room mouths are the wall gaps themselves. */
+    { id: 'moria-enter', rect: { x0: 216.5, x1: 218.5, z0: 38.5, z1: 41.5 }, when: () => def.id === 'rivendell' },
+    { id: 'moria-west-exit', rect: { x0: -1835, x1: -1833.5, z0: -1801.5, z1: -1798.5 }, when: (i) => def.id === 'rivendell' && i === 'moria-causeway' },
+    { id: 'moria-to-central', rect: { x0: -1766, x1: -1764, z0: -1801.5, z1: -1798.5 }, when: (i) => def.id === 'rivendell' && i === 'moria-causeway' },
+    { id: 'moria-to-causeway', rect: { x0: -1766, x1: -1764, z0: -1801.5, z1: -1798.5 }, when: (i) => def.id === 'rivendell' && i === 'moria-central' },
+    { id: 'moria-forge-enter', rect: { x0: -1754, x1: -1752, z0: -1814, z1: -1812 }, when: (i) => def.id === 'rivendell' && i === 'moria-central' },
+    { id: 'moria-forge-back', rect: { x0: -1754, x1: -1752, z0: -1814, z1: -1812 }, when: (i) => def.id === 'rivendell' && i === 'moria-forge' },
+    { id: 'moria-vault-enter', rect: { x0: -1730, x1: -1728, z0: -1801.5, z1: -1798.5 }, when: (i) => def.id === 'rivendell' && i === 'moria-central' },
+    { id: 'moria-vault-back', rect: { x0: -1730, x1: -1728, z0: -1801.5, z1: -1798.5 }, when: (i) => def.id === 'rivendell' && i === 'moria-vault' },
+    { id: 'moria-mine-enter', rect: { x0: -1754, x1: -1752, z0: -1788, z1: -1786 }, when: (i) => def.id === 'rivendell' && i === 'moria-central' },
+    { id: 'moria-mine-back', rect: { x0: -1754, x1: -1752, z0: -1788, z1: -1786 }, when: (i) => def.id === 'rivendell' && i === 'moria-mine' },
+    { id: 'moria-eastgate-enter', rect: { x0: -1754, x1: -1752, z0: -1832, z1: -1830 }, when: (i) => def.id === 'rivendell' && i === 'moria-forge' },
+    { id: 'moria-eastgate-back', rect: { x0: -1754, x1: -1752, z0: -1832, z1: -1830 }, when: (i) => def.id === 'rivendell' && i === 'moria-eastgate' },
+    { id: 'moria-exit', rect: { x0: -1754, x1: -1752, z0: -1844, z1: -1842 }, when: (i) => def.id === 'rivendell' && i === 'moria-eastgate' },
+  ];
+  function doorAt(x, z, interiorName) {
+    for (const d of doorTriggers) {
+      if (d.when && !d.when(interiorName)) continue;
+      if (d.test) { if (d.test(x, z)) return d.id; continue; }
+      const r = d.rect;
+      if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return d.id;
+    }
+    return null;
+  }
+
   /* atmosphere */
   const skyHex = def.sky != null ? def.sky : 0x9fd3e8;
   const fogHex = def.fog != null ? def.fog : skyHex;
@@ -903,11 +1035,18 @@ export function buildZone(THREE, podDef, T, opts) {
   for (const u of groundDressing.updaters) updaters.push(u);
   for (const t of groundDressing.textures) extraTextures.push(t);
 
-  /* landmarks — span seating, GLB registry colliders + swap */
+  /* landmarks — span seating, GLB registry colliders + swap.
+   * The volcano door's slab + slab collider are captured here
+   * (the dormant-door gate): setVolcanoDoorOpen hides the slab
+   * and zeroes the collider when the ten guardians are dead. */
+  let volcanoDoorSlab = null;
+  let volcanoDoorCollider = null;
+  let volcanoDoorSealedR = 0;
   const landmarkDefs = Array.isArray(def.landmarks) ? def.landmarks : [];
   for (const ld of landmarkDefs) {
     let built;
     try { built = buildLandmark(ld.type, R, T); } catch (e) { continue; }
+    if (ld.type === 'volcano-door' && built.doorSlab) volcanoDoorSlab = built.doorSlab;
     const s = ld.s || 1, ry = ld.ry || 0;
     const glb = ld.model ? GLB_MODELS[ld.model] : null;
     const localColliders = glb ? glb.colliders : built.colliders;
@@ -932,12 +1071,183 @@ export function buildZone(THREE, podDef, T, opts) {
     if (glb) { try { attachGlbModel(R, built.group, ld.model); } catch (e) { /* stand-in stays */ } }
     const cos = Math.cos(ry), sin = Math.sin(ry);
     for (const c of localColliders) {
-      colliders.push({
+      const pushed = {
         x: (ld.x || 0) + (c.x * cos + c.z * sin) * s,
         z: (ld.z || 0) + (-c.x * sin + c.z * cos) * s,
         r: c.r * s,
-      });
+      };
+      if (c.isDoorSlab) {
+        pushed.isDoorSlab = true;
+        volcanoDoorCollider = pushed;
+        volcanoDoorSealedR = pushed.r;
+      }
+      colliders.push(pushed);
     }
+  }
+
+  /* ---------------- INTERIORS — GONDOR + MORDOR ----------------
+   * Merlin, Nov 27: the Great Hall, the tunnels, the chest
+   * chamber (Gondor) and the volcano arena + lava cave (Mordor).
+   * Far-spot rooms in the pod's endless space, reached by
+   * walking through their doors. Each floor sits at
+   * interiorFloorY (the highest terrain over its footprint) and
+   * registers in interiorFloors, so groundHeight returns the
+   * stone inside and the dunes outside. The user IS the tunnel
+   * light: one warm point light rides the walker while inside
+   * any interior (positioned in update()). */
+  const chests = {};
+  /* THE MINEABLE WALLS (Moria): the wall objects, keyed by wall
+   * id, for the page's MINE prompt and mineWall. */
+  const walls = {};
+  /** The walker's eye point, in world coords — what the chest
+   * reveal and the wall outlines read every frame. */
+  function observerEye() {
+    return { x: observer.x, y: groundHeight(observer.x, observer.z) + 1.6, z: observer.z };
+  }
+  /**
+   * One pickaxe swing on a Moria wall. The page owns the strike
+   * count and the roll (campaign.recordMoriaWall) and hands the
+   * new state in; the zone plays the swing feedback, renders the
+   * cracks, and — on the breaking swing — bursts the wall into
+   * chunks and lifts its collider so the walker can step into
+   * the alcove. Returns { broken, strikes, needed } or null.
+   */
+  function mineWall(wallId, state) {
+    const wall = walls[wallId];
+    if (!wall) return null;
+    const wasBroken = wall.broken;
+    wall.swing();
+    const mined = wall.applyState(state);
+    if (mined && !wasBroken) {
+      wall.burst();
+      for (const c of wall.colliders) {
+        const i = colliders.indexOf(c);
+        if (i >= 0) colliders.splice(i, 1);
+      }
+    }
+    return { broken: mined, strikes: state ? state.strikes : 0, needed: state ? state.needed : 0 };
+  }
+  let walkerLight = null;
+  let currentInterior = null;
+  if (def.id === 'gondor' || def.id === 'mordor' || def.id === 'rivendell') {
+    walkerLight = new R.PointLight(0xffc98a, 25, 18, 1.5);
+    walkerLight.visible = false;
+    group.add(walkerLight);
+  }
+  function placeInterior(name, shape, built, originX, originZ) {
+    const floorY = interiorFloorY(heightAt, shape);
+    interiorFloors.push({ name, shape, y: floorY });
+    built.group.position.set(originX, floorY, originZ);
+    group.add(built.group);
+    for (const c of built.colliders) {
+      colliders.push({ x: originX + c.x, z: originZ + c.z, r: c.r });
+    }
+    return floorY;
+  }
+  if (def.id === 'gondor') {
+    placeInterior(
+      'hall',
+      { kind: 'rect', x0: HALL.cx - HALL.w / 2, x1: HALL.cx + HALL.w / 2, z0: HALL.cz - HALL.d / 2, z1: HALL.cz + HALL.d / 2 },
+      buildGreatHall(R), HALL.cx, HALL.cz,
+    );
+    placeInterior(
+      'tunnel',
+      { kind: 'rect', x0: TUNNEL.x0, x1: TUNNEL.x1, z0: TUNNEL.cz - TUNNEL.w / 2, z1: TUNNEL.cz + TUNNEL.w / 2 },
+      buildTunnel(R), TUNNEL.x0, TUNNEL.cz,
+    );
+    const chamberBuilt = buildChestChamber(R);
+    placeInterior(
+      'chamber',
+      { kind: 'circle', cx: CHAMBER.cx, cz: CHAMBER.cz, r: CHAMBER.r },
+      chamberBuilt, CHAMBER.cx, CHAMBER.cz,
+    );
+    chests['gondor-ring'] = chamberBuilt.chest;
+    updaters.push(function (t, dt) { chamberBuilt.chest.update(dt, observerEye()); });
+  }
+  if (def.id === 'mordor') {
+    placeInterior(
+      'arena',
+      { kind: 'circle', cx: ARENA.cx, cz: ARENA.cz, r: ARENA.r },
+      buildVolcanoArena(R), ARENA.cx, ARENA.cz,
+    );
+    const caveBuilt = buildLavaCave(R);
+    placeInterior(
+      'cave',
+      { kind: 'circle', cx: CAVE.cx, cz: CAVE.cz, r: CAVE.r },
+      caveBuilt, CAVE.cx, CAVE.cz,
+    );
+    chests['one-ring'] = caveBuilt.chest;
+    updaters.push(function (t, dt) { caveBuilt.chest.update(dt, observerEye()); });
+  }
+  if (def.id === 'rivendell') {
+    /* MORIA (Merlin, Nov 28 ~16:45): the Dwarven underground city.
+     * The room builders work in WORLD coords (their shells carry
+     * their own positions), so placeInterior seats each group at
+     * (0, floorY, 0) — the origin is a no-op, not a second offset.
+     * Lighting is torches + arkenstones (moria.js); the walker
+     * light rides along only as a faint fill (see update()). */
+    const moriaFloor = {};
+    function placeMoriaRoom(key, built) {
+      const r = MORIA_ROOMS[key];
+      const y = placeInterior(
+        r.name,
+        { kind: 'rect', x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1 },
+        built, 0, 0,
+      );
+      moriaFloor[key] = y;
+      for (const u of built.updaters || []) updaters.push(u);
+      return y;
+    }
+    placeMoriaRoom('causeway', buildMoriaCauseway(R));
+    const bridgeBuilt = buildMoriaBridge(R, T, buildLandmark);
+    bridgeBuilt.group.position.set(0, moriaFloor.causeway, 0);
+    group.add(bridgeBuilt.group);
+    for (const c of bridgeBuilt.colliders) colliders.push(c);
+    placeMoriaRoom('central', buildMoriaCentral(R));
+    placeMoriaRoom('forge', buildMoriaForge(R));
+    placeMoriaRoom('vault', buildMoriaVault(R));
+    placeMoriaRoom('mine', buildMoriaMine(R));
+    placeMoriaRoom('eastgate', buildMoriaEastGate(R, T, buildLandmark));
+    /* the five chest alcoves, each sealed by its mineable wall */
+    for (const key of Object.keys(MORIA_ALCOVES)) {
+      const a = MORIA_ALCOVES[key];
+      const ay = placeInterior(
+        a.name,
+        { kind: 'rect', x0: a.x0, x1: a.x1, z0: a.z0, z1: a.z1 },
+        buildMoriaAlcove(R, a), 0, 0,
+      );
+      const wallState = options.moriaWalls && options.moriaWalls[a.wallId] ? options.moriaWalls[a.wallId] : null;
+      const wall = buildMineableWall(R, { id: a.wallId, x: a.wall.x, z: a.wall.z, along: a.wall.along });
+      wall.group.position.set(a.wall.x, ay, a.wall.z);
+      group.add(wall.group);
+      wall.applyState(wallState);
+      walls[a.wallId] = wall;
+      if (!wall.broken) {
+        for (const c of wall.colliders) colliders.push(c);
+      }
+      updaters.push(function (t, dt) { wall.update(dt); });
+      const spot = MORIA_CHEST_SPOTS.find((s) => s.wallId === a.wallId);
+      const chest = buildRingChest(R, { ringId: spot.ringId });
+      chest.group.position.set(spot.x, ay, spot.z);
+      group.add(chest.group);
+      colliders.push({ x: spot.x, z: spot.z, r: 0.8 });
+      chests[spot.ringId] = chest;
+      updaters.push(function (t, dt) { chest.update(dt, observerEye()); });
+    }
+  }
+  /* THE TWELVE OUTDOOR CHESTS (Merlin, Nov 28 ~16:44): one
+   * buildRingChest call per ring, from the placements table. This
+   * runs after the interiors above, so interiorFloors is populated
+   * — the Great Hall chest seats on the hall floor. */
+  for (const spot of CHEST_PLACEMENTS) {
+    if (spot.builtIn !== 'outdoor' || spot.pod !== def.id) continue;
+    const chest = buildRingChest(R, { ringId: spot.ringId });
+    const y = groundHeight(spot.x, spot.z);
+    chest.group.position.set(spot.x, y, spot.z);
+    group.add(chest.group);
+    colliders.push({ x: spot.x, z: spot.z, r: 0.8 });
+    chests[spot.ringId] = chest;
+    updaters.push(function (t, dt) { chest.update(dt, observerEye()); });
   }
 
   /* figures — dressing in every mode; body colliders join in.
@@ -1052,6 +1362,42 @@ export function buildZone(THREE, podDef, T, opts) {
       }
       disposers.push(function () { fig.dispose(); });
     } catch (e) { /* a bad extra never kills the zone */ }
+  }
+
+  /* ---------------- THE GUARDIANS (Mordor only) ----------------
+   * Merlin, Nov 27: ten dragons guard Mordor; kill all ten,
+   * enter via the volcano tip. Same dragon brain + figure as
+   * the roaming dragons (dragons.js), guardian HP, and NO
+   * respawn — a guardian already slain (opts.guardiansDead,
+   * the campaign's persistent kill record) is never built at
+   * all. The roaming dragons' respawn branch skips guardian
+   * records (guardianId), and the page records a guardian kill
+   * through hunt.markGuardianDead, never markDragonDead. */
+  const guardianEntries = [];
+  if (def.id === 'mordor') {
+    const dead = options.guardiansDead || {};
+    for (const gd of GUARDIAN_DEFS) {
+      if (dead[gd.id]) continue;
+      try {
+        const dragon = createDragon({
+          id: gd.id, kind: gd.kind, guardianId: gd.id, name: gd.name,
+          x: gd.x, z: gd.z, faceYaw: 0, stats: { hp: gd.hp },
+        });
+        dragon.pod = def.id;
+        const figDef = {
+          id: gd.id, model: gd.kind, name: gd.name,
+          at: [dragon.home.x, dragon.home.z], height: dragon.stats.height,
+          creature: true, lifeLine: guardianLifeFor(dragon).line,
+        };
+        const fig = buildFigure(R, figDef, heightAt);
+        group.add(fig.group);
+        const col = { x: gd.x, z: gd.z, r: Math.max(0.8, dragon.stats.height * 0.3) };
+        colliders.push(col);
+        characters.push({ id: gd.id, name: gd.name, x: gd.x, z: gd.z, guardian: true });
+        guardianEntries.push({ dragon, fig, figDef, collider: col });
+        disposers.push(function () { fig.dispose(); });
+      } catch (e) { /* a bad guardian never kills the zone */ }
+    }
   }
 
   /* scatter — clear of EVERY mission's gates + spawn */
@@ -1233,13 +1579,79 @@ export function buildZone(THREE, podDef, T, opts) {
       bossRings.push({ mesh: ring, t: 0, active: false });
     }
   }
-  function showTelegraph(x, z) {
-    const slot = bossRings.find((r) => !r.active) || bossRings[0];
+  function showTelegraph(x, z, pool) {
+    const rings = pool || bossRings;
+    const slot = rings.find((r) => !r.active) || rings[0];
     if (!slot) return;
     slot.active = true;
     slot.t = 0;
-    slot.mesh.position.set(x, heightAt(x, z) + 0.35, z);
+    slot.mesh.position.set(x, groundHeight(x, z) + 0.35, z);
     slot.mesh.visible = true;
+  }
+  function stepTelegraphRings(pool, dt) {
+    for (const r of pool) {
+      if (!r.active) continue;
+      r.t += dt;
+      const k = Math.min(1, r.t / 1.1);
+      r.mesh.material.opacity = 0.25 + k * 0.55;
+      r.mesh.scale.setScalar(0.4 + k * 0.6);
+      if (r.t >= 1.35) { r.active = false; r.mesh.visible = false; }
+    }
+  }
+
+  /* ---------------- MORGOTH (Mordor only) ----------------
+   * Merlin, Nov 27: the duel at the mountain's tip. He waits in
+   * the arena, dormant until the player owns a lightsaber
+   * (opts.morgothState: 'locked' | 'open' | 'dead'; 'open' may
+   * also come from opts.hasLightsaber). A dead Morgoth stays
+   * dead across visits — his figure fades out at build and no
+   * collider is left standing. His telegraph rings are red, and
+   * his blasts land on the arena floor (groundHeight, not the
+   * dunes beneath it). */
+  let morgoth = null;
+  let morgothFigure = null;
+  let morgothRings = [];
+  if (def.id === 'mordor') {
+    const arenaFloor = interiorFloors.find((f) => f.name === 'arena');
+    const floorY = arenaFloor ? arenaFloor.y : heightAt(MORGOTH_POS.x, MORGOTH_POS.z);
+    const mstate = options.morgothState || (options.hasLightsaber ? 'open' : 'locked');
+    morgoth = createMorgoth(MORGOTH_POS.x, MORGOTH_POS.z, mstate !== 'locked');
+    if (mstate === 'dead') { morgoth.hp = 0; morgoth.state = 'dead'; morgoth.deathT = 3; }
+    try {
+      morgothFigure = buildMorgothFigure(R);
+      morgothFigure.group.position.set(morgoth.x, floorY, morgoth.z);
+      morgothFigure.group.rotation.y = morgoth.yaw;
+      group.add(morgothFigure.group);
+      if (morgoth.state !== 'dead') colliders.push({ x: morgoth.x, z: morgoth.z, r: 1.0 });
+    } catch (e) { morgothFigure = null; }
+    for (let i = 0; i < 4; i++) {
+      const ring = new R.Mesh(
+        new R.TorusGeometry(4, 0.24, 8, 40),
+        new R.MeshBasicMaterial({ color: 0xff3a1a, transparent: true, opacity: 0, fog: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.visible = false;
+      group.add(ring);
+      morgothRings.push({ mesh: ring, t: 0, active: false });
+    }
+  }
+  /** Arm the duel mid-session: forging the saber in Mordor wakes
+   *  a dormant Morgoth to ready (dead stays dead). */
+  function setMorgothArmed(hasLightsaber) {
+    if (!morgoth || morgoth.state !== 'dormant') return;
+    if (hasLightsaber) morgoth.state = 'ready';
+  }
+
+  /* The volcano door's gate state: sealed until all ten
+   * guardians are dead (the Saruman dormant-door template).
+   * Hides the slab, zeroes the slab collider when open. */
+  function setVolcanoDoorOpen(open) {
+    volcanoDoorOpen = !!open;
+    if (volcanoDoorSlab) volcanoDoorSlab.visible = !volcanoDoorOpen;
+    if (volcanoDoorCollider) volcanoDoorCollider.r = volcanoDoorOpen ? 0 : volcanoDoorSealedR;
+  }
+  if (def.id === 'mordor') {
+    setVolcanoDoorOpen(guardianKillCount(options.guardiansDead) >= GUARDIAN_COUNT);
   }
 
   /* checkpoint beams + target pillar (mission mode only)
@@ -1363,7 +1775,12 @@ export function buildZone(THREE, podDef, T, opts) {
     streamOrcs();
     const player = {
       x: observer.x, z: observer.z, alive: options.playerAlive !== false,
-      quiet: huntScale,
+      quiet: huntScale, invisible: !!options.invisible,
+      /* ring powers (rings.js): foresight stretches enemy
+       * wind-ups and attack intervals; shadowstep shrinks the
+       * ranges at which the hunt notices the walker. */
+      foresight: options.foresight != null && options.foresight > 0 ? options.foresight : 1,
+      sightMult: options.sightMult != null && options.sightMult > 0 ? options.sightMult : 1,
     };
     let seen = false;
     const deadToRemove = [];
@@ -1405,13 +1822,19 @@ export function buildZone(THREE, podDef, T, opts) {
     for (const orc of deadToRemove) despawnLive(orc);
     /* dragons: step the shared-agent hunt, move the figure with
      * it, fall + fade on death, refill on the pod clock once the
-     * player is out of the area (the orc rule, mirrored). */
-    for (const entry of dragonEntries) {
+     * player is out of the area (the orc rule, mirrored).
+     * Guardians step in the same loop — same brain, same loot —
+     * but the refill branch skips them: a guardian slain stays
+     * slain, and the page records it through markGuardianDead. */
+    for (const entry of [...dragonEntries, ...guardianEntries]) {
       const d = entry.dragon;
       const events = stepDragon(d, dt, player, huntRng, senses);
       for (const ev of events) {
         if (ev.type === 'hitPlayer' && typeof options.onPlayerHit === 'function') {
-          options.onPlayerHit(ev.dmg, d);
+          /* the attack kind rides along so the page can answer
+           * fire breath (forgefire) — bite and breath are the
+           * dragon's two attacks, and only breath is fire. */
+          options.onPlayerHit(ev.dmg, d, ev.attack);
         } else if (ev.type === 'sighted') {
           seen = true;
           noteSightHeat(huntState, player.x, player.z, huntScale);
@@ -1447,7 +1870,7 @@ export function buildZone(THREE, podDef, T, opts) {
           entry.fig = null;
         }
       }
-      if (d.state === 'dead' && d.deadAt >= 0) {
+      if (!d.guardianId && d.state === 'dead' && d.deadAt >= 0) {
         const pd = Math.hypot(player.x - d.x, player.z - d.z);
         if (clock - d.deadAt >= respawnS && pd > RESPAWN_MIN_DIST) {
           d.hp = d.maxHp; d.state = 'roam'; d.deathT = 0; d.deadAt = -1;
@@ -1461,9 +1884,11 @@ export function buildZone(THREE, podDef, T, opts) {
         }
       }
     }
-    /* the meter: decay, trail cold, party dispatch */
+    /* the meter: decay, trail cold, party dispatch — the Ring
+     * of Command holds the parties: the meter still rises, but
+     * no party is ever dispatched against its wearer. */
     for (const ev of stepHunt(huntState, dt, seen)) {
-      if (ev.type === 'dispatch') fulfilDispatch(ev.size, ev.partyId, ev.x, ev.z);
+      if (ev.type === 'dispatch' && !options.command) fulfilDispatch(ev.size, ev.partyId, ev.x, ev.z);
       if (ev.type === 'trailCold') {
         for (const o of orcs) if (o.task) o.task = null;
       }
@@ -1472,7 +1897,7 @@ export function buildZone(THREE, podDef, T, opts) {
     if (boss) {
       const events = stepBoss(boss, dt, player);
       for (const ev of events) {
-        if (ev.type === 'telegraph') showTelegraph(ev.x, ev.z);
+        if (ev.type === 'telegraph') showTelegraph(ev.x, ev.z, bossRings);
         if (typeof options.onBossEvent === 'function') options.onBossEvent(ev);
         if (ev.type === 'hitPlayer' && typeof options.onPlayerHit === 'function') {
           options.onPlayerHit(ev.dmg, boss);
@@ -1482,14 +1907,55 @@ export function buildZone(THREE, podDef, T, opts) {
         bossFigure.group.rotation.y = boss.yaw;
         bossFigure.update(t, dt, boss);
       }
-      for (const r of bossRings) {
-        if (!r.active) continue;
-        r.t += dt;
-        const k = Math.min(1, r.t / 1.1);
-        r.mesh.material.opacity = 0.25 + k * 0.55;
-        r.mesh.scale.setScalar(0.4 + k * 0.6);
-        if (r.t >= 1.35) { r.active = false; r.mesh.visible = false; }
+      stepTelegraphRings(bossRings, dt);
+    }
+    /* morgoth */
+    if (morgoth) {
+      const events = stepMorgoth(morgoth, dt, player);
+      for (const ev of events) {
+        if (ev.type === 'telegraph') showTelegraph(ev.x, ev.z, morgothRings);
+        if (typeof options.onMorgothEvent === 'function') options.onMorgothEvent(ev);
+        if (ev.type === 'hitPlayer' && typeof options.onPlayerHit === 'function') {
+          options.onPlayerHit(ev.dmg, morgoth);
+        }
       }
+      if (morgothFigure) {
+        morgothFigure.group.rotation.y = morgoth.yaw;
+        morgothFigure.update(t, dt, morgoth);
+      }
+      stepTelegraphRings(morgothRings, dt);
+    }
+    /* interiors: the walker light + the door mouths. The light
+     * rides the walker while inside any interior (the user IS
+     * the tunnel light); a door mouth reports through onDoor
+     * and the page owns the destination. */
+    const here = interiorAt(observer.x, observer.z);
+    currentInterior = here ? here.name : null;
+    if (walkerLight) {
+      if (here) {
+        walkerLight.position.set(observer.x, groundHeight(observer.x, observer.z) + 2.4, observer.z);
+        walkerLight.visible = true;
+        /* Moria is lit by torches and arkenstones — the walker's
+         * own light is only a faint fill there, never the
+         * lighting. Everywhere else it rides at full strength. */
+        walkerLight.intensity = here.name && here.name.indexOf('moria-') === 0 ? 4 : 25;
+      } else {
+        walkerLight.visible = false;
+      }
+    }
+    /* the mineable walls' proximity outlines: a wall shows its
+     * glowing mineable outline only while the walker is near. */
+    for (const id of Object.keys(walls)) {
+      const wall = walls[id];
+      if (wall && !wall.broken) {
+        const dx = observer.x - wall.group.position.x;
+        const dz = observer.z - wall.group.position.z;
+        wall.setOutlineVisible(dx * dx + dz * dz <= MORIA_WALL_OUTLINE_M * MORIA_WALL_OUTLINE_M);
+      }
+    }
+    if (options.playerAlive !== false && typeof options.onDoor === 'function') {
+      const door = doorAt(observer.x, observer.z, currentInterior);
+      if (door) options.onDoor(door);
     }
   }
 
@@ -1513,7 +1979,7 @@ export function buildZone(THREE, podDef, T, opts) {
     colliders,
     spawn,
     bounds,
-    groundHeight: heightAt,
+    groundHeight,
     checkpoints,
     target,
     characters,
@@ -1521,6 +1987,9 @@ export function buildZone(THREE, podDef, T, opts) {
     hunt: {
       get orcs() { return orcs; },
       get dragons() { return dragonEntries.map((e) => e.dragon); },
+      get guardians() { return guardianEntries.map((e) => e.dragon); },
+      get guardiansDeadCount() { return guardianKillCount(options.guardiansDead); },
+      get morgoth() { return morgoth; },
       boss,
       get heat() { return huntState.heat; },
       get level() { return heatLevel(huntState.heat); },
@@ -1550,12 +2019,36 @@ export function buildZone(THREE, podDef, T, opts) {
       markDragonDead: function (dragon) {
         if (dragon) dragon.deadAt = clock;
       },
+      /* a guardian kill NEVER starts a respawn clock: a guardian
+       * slain stays slain, and the page records it persistently
+       * (campaign.recordGuardianKill). Never call markDragonDead
+       * on a guardian — that would refill it. */
+      markGuardianDead: function (dragon) {
+        if (dragon) { dragon.guardianDead = true; dragon.deadAt = -1; }
+      },
       setHeat: function (v) { huntState.heat = Math.max(0, Math.min(100, v)); },
       resetHunt,
       figureOf: function (orc) { return orcFigures.get(orc); },
     },
     setObserver: function (x, z) { observer.x = x; observer.z = z; },
     setPlayerAlive: function (alive) { options.playerAlive = !!alive; },
+    /* the Gondor ring, flipped live — every sense in update()
+     * reads options.invisible through the player object. */
+    setInvisible: function (v) { options.invisible = !!v; },
+    /* the other ring powers, flipped live the same way —
+     * foresight, shadowstep's sight range, command's hold on
+     * the hunting parties. Defaults are no effect. */
+    setForesight: function (v) { options.foresight = v != null && v > 0 ? v : 1; },
+    setSightMult: function (v) { options.sightMult = v != null && v > 0 ? v : 1; },
+    setCommand: function (v) { options.command = !!v; },
+    setGuardiansDead: function (map) { options.guardiansDead = map || {}; },
+    setVolcanoDoorOpen,
+    setMorgothArmed,
+    chests,
+    walls,
+    mineWall,
+    get currentInterior() { return currentInterior; },
+    get volcanoDoorOpen() { return volcanoDoorOpen; },
     update,
     dispose,
     kind: 'walk',

@@ -156,8 +156,8 @@ describe('restore precedence and defaults', () => {
 });
 
 describe('component wiring (code inspection, like the Concourse tests)', () => {
-  it('preserves the BackpackHud API exactly: default export, same props plus docked, homeFractions, headerDeadSpaceMinimize, dino summon/recall, egg hatch', () => {
-    assert.match(hud, /export default function BackpackHud\(\{ realm, realmLabel, combatApplies = false, displayNote = null, docked = false, homeFractions = null, headerDeadSpaceMinimize = false, onDinoSummon = null, onDinoRecall = null, onEggHatch = null \}\)/);
+  it('preserves the BackpackHud API exactly: default export, same props plus docked, homeFractions, headerDeadSpaceMinimize, dino summon/recall, egg hatch, ring wear', () => {
+    assert.match(hud, /export default function BackpackHud\(\{ realm, realmLabel, combatApplies = false, displayNote = null, docked = false, homeFractions = null, headerDeadSpaceMinimize = false, onDinoSummon = null, onDinoRecall = null, onEggHatch = null, onRingWear = null, activeRingId = null \}\)/);
   });
 
   it('renders a 56px circle with a count badge inside it — fixed when floating, in flow when docked at home', () => {
@@ -188,6 +188,14 @@ describe('component wiring (code inspection, like the Concourse tests)', () => {
   it('a docked drag starts from the on-screen home box, never jumps to a corner', () => {
     assert.match(hud, /getBoundingClientRect\(\)/);
     assert.match(hud, /docked icon at home starts from its on-screen box/);
+  });
+
+  it('a selected ring row wears the ring — Wear button gated on onRingWear, Wearing on the active ring', () => {
+    assert.match(hud, /selected && it\.kind === 'ring' && onRingWear/);
+    assert.match(hud, /onClick=\{[^}]*onRingWear\(it\.id\)/);
+    assert.match(hud, /it\.id === activeRingId/);
+    assert.match(hud, />Wearing</);
+    assert.match(hud, />Wear</);
   });
 
   it('the icon engine documents both key pairs and the route accepting them', () => {

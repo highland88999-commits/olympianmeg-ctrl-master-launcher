@@ -144,6 +144,11 @@ export const PODS = {
       { type: 'elven-arch', x: 40, z: -52, s: 1.1, ry: 0.3 },
       { type: 'ford-stones', x: -40, z: -18, s: 1, ry: 0.1 },
       { type: 'watch-rock', x: 150, z: 90, s: 1.3, ry: 0.8 },
+      /* MORIA — the West-gate: a stone door in the valley east of
+       * Rivendell, the way into the Dwarven underground city. The
+       * passage runs east-west; the walker approaches from the
+       * valley walking east. */
+      { type: 'moria-door', x: 220, z: 40, s: 1, ry: 1.57 },
     ],
     characters: [
       { id: 'elf-archer', model: 'elf-archer', name: 'An Elf of the Valley', at: [-14, -62], faceYaw: 2.9, height: 1.9 },
@@ -290,6 +295,10 @@ export const PODS = {
     ],
     landmarks: [
       { type: 'citadel', x: 0, z: -120, s: 1, ry: 0, model: 'citadel' },
+      /* THE HALL DOOR (Merlin, Nov 27 — Gondor + Mordor): the
+       * south face of the citadel, facing the court — walk
+       * through it into the Great Hall (gondor.js). */
+      { type: 'hall-door', x: 0, z: -103, s: 1, ry: 0 },
       { type: 'gondor-tower', x: -70, z: -60, s: 1.1, ry: 0.5 },
       { type: 'gondor-tower', x: 74, z: -62, s: 1.1, ry: -0.4 },
       { type: 'white-tree', x: 0, z: -78, s: 1.2, ry: 0 },
@@ -440,6 +449,13 @@ export const PODS = {
     landmarks: [
       { type: 'black-gate', x: 30, z: -235, s: 1, ry: 0.1, model: 'black-gate' },
       { type: 'mount-doom', x: 200, z: 140, s: 1.4, ry: 0 },
+      /* THE VOLCANO DOOR + FORGE (Merlin, Nov 27 — Gondor +
+       * Mordor): the door stands at the cone's foot on the
+       * shoulder side, mouth facing the approach (ry -3π/4);
+       * the forge waits up the approach from it. The door is
+       * sealed until all ten guardians are dead (guardians.js). */
+      { type: 'volcano-door', x: 188, z: 128, s: 1, ry: -2.36 },
+      { type: 'volcano-forge', x: 170, z: 112, s: 1, ry: 0.8 },
       { type: 'dark-tower', x: -170, z: -140, s: 1.2, ry: 0.6 },
     ],
     characters: [

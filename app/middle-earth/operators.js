@@ -105,6 +105,11 @@ import {
   BOSS_MAX_HP,
   BOSS_WAKE_DIST,
 } from './boss.js';
+import {
+  morgothPhase,
+  MORGOTH_MAX_HP,
+  MORGOTH_WAKE_DIST,
+} from './morgoth.js';
 import { heatLevel } from './hunt.js';
 import { companionLifeFor } from '../../lib/earth2/operators.js';
 import { localHour, isNightAt } from '../../lib/life-clock.js';
@@ -313,6 +318,104 @@ export function dragonLifeFor(dragon, now = Date.now(), opts = {}) {
   return life;
 }
 
+// ── Guardians ──────────────────────────────────────────────
+/**
+ * Life of a Mordor guardian (guardians.js): a dragon record with
+ * a guardianId and guardian HP (dragons.js stats override). Same
+ * hunt as the roaming dragons, but NO respawn — a guardian slain
+ * stays slain, and the volcano door opens when all ten are dead.
+ * maxHp reads the record's own stats (the override), never the
+ * roaming kind's table.
+ */
+export function guardianLifeFor(dragon, now = Date.now(), opts = {}) {
+  const t = now instanceof Date ? now.getTime() : Number(now);
+  const kind = dragon && dragon.kind === 'fell-beast' ? 'fell-beast' : 'dragon';
+  const dead = !dragon || dragon.state === 'dead';
+  const hunting = !dead && (dragon.state === 'chase' || dragon.state === 'windup');
+  const life = {
+    realm: 'middle-earth',
+    kind: 'placed',
+    isDragon: true,
+    dragonKind: kind,
+    guardian: true,
+    name: (dragon && dragon.name) || 'A Guardian of Mordor',
+    model: kind,
+    pod: (dragon && dragon.pod) || 'mordor',
+    state: dead ? 'dead' : dragon.state,
+    activity: dead ? 'dead' : hunting ? 'hunt' : 'roam',
+    moving: hunting,
+    hp: dragon ? dragon.hp : 0,
+    maxHp: (dragon && dragon.stats && dragon.stats.hp) || DRAGON_KINDS[kind].hp,
+    feeding: dead ? 'none' : hunting ? 'hunt-user' : 'roam',
+    feedingNote: dead
+      ? 'Dead — does not hunt, and does not return'
+      : hunting
+        ? 'Hunting the user — fire breath at range, bite up close'
+        : 'Roaming its post around Mount Doom — sights the user and gives chase',
+    territory: 'mordor-guard',
+    territoryNote: 'One of the ten guardians of Mordor — the volcano door opens when all ten are dead',
+    duel: null,
+    water: 'none',
+    waterNote: 'No drink law in Middle-earth code',
+    breeding: false,
+    breedingNote: 'No breeding, no respawn — a guardian slain stays slain, permanently',
+    groupSize: 1,
+    deathCause: dead ? 'combat' : null,
+    respawnAt: null,
+    respawnNeedsDistanceM: null,
+    hour: Math.round(localHour(new Date(t)) * 10) / 10,
+    night: isNightAt(new Date(t)),
+  };
+  life.line = lifeLine(life);
+  return life;
+}
+
+// ── Morgoth ────────────────────────────────────────────────
+/**
+ * Life of Morgoth (morgoth.js): the duel at the mountain's tip.
+ * `opts` carries { hasLightsaber } — the duel stays dormant
+ * until the player owns one. No respawn — death opens the lava
+ * lake, permanently.
+ */
+export function morgothLifeFor(morgoth, now = Date.now(), opts = {}) {
+  const t = now instanceof Date ? now.getTime() : Number(now);
+  const state = !morgoth ? 'dormant' : morgoth.state;
+  const gateOpen = !!opts.hasLightsaber;
+  const life = {
+    realm: 'middle-earth',
+    kind: 'boss',
+    name: 'Morgoth',
+    state,
+    activity: state === 'combat' ? 'combat' : state === 'dead' ? 'dead' : 'waiting',
+    moving: false,
+    hp: morgoth ? morgoth.hp : MORGOTH_MAX_HP,
+    maxHp: MORGOTH_MAX_HP,
+    phase: morgoth ? morgothPhase(morgoth.hp) : 1,
+    gateKills: null,
+    gateOpen,
+    wakeDistM: MORGOTH_WAKE_DIST,
+    feeding: state === 'combat' ? 'hunt-user' : 'none',
+    feedingNote: state === 'combat'
+      ? 'Dueling with his red saber — telegraphed slashes, and a dark ring blast from phase 2'
+      : gateOpen
+        ? 'Waiting in the arena — approach within 18 m with your lightsaber and the duel wakes'
+        : 'Dormant — Morgoth will not duel the unarmed; forge a lightsaber at the volcano forge',
+    territory: 'boss',
+    territoryNote: 'One boss, one duel — a singleton by design',
+    duel: null,
+    water: 'none',
+    waterNote: 'No drink law in Middle-earth code',
+    breeding: false,
+    breedingNote: 'No respawn — death opens the lava lake, permanently',
+    groupSize: 1,
+    deathCause: state === 'dead' ? 'combat' : null,
+    hour: Math.round(localHour(new Date(t)) * 10) / 10,
+    night: isNightAt(new Date(t)),
+  };
+  life.line = lifeLine(life);
+  return life;
+}
+
 // ── Placed creatures ─────────────────────────────────────────
 /** The placed creature defs (data.js characters, creature: true). */
 export function placedCreatures(podId) {
@@ -426,6 +529,12 @@ export function lifeFor(creature, now = Date.now(), opts = {}) {
   }
   if (creature.kind === 'boss' || creature.isBoss === true) {
     return bossLifeFor(creature, now, opts);
+  }
+  if (creature.isMorgoth === true) {
+    return morgothLifeFor(creature, now, opts);
+  }
+  if (creature.guardianId) {
+    return guardianLifeFor(creature, now, opts);
   }
   if (creature.isDragon === true || isDragonKind(creature.kind)) {
     return dragonLifeFor(creature, now, opts);

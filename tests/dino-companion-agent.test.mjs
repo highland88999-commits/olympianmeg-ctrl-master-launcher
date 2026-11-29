@@ -307,8 +307,10 @@ describe('rollout + wiring (source)', () => {
   it('Middle-earth feeds the agent its hunt and applies its hits', () => {
     const me = read('app/middle-earth/page.jsx');
     assert.ok(me.includes('applyDinoHit'), 'the page applies dino hits');
-    assert.ok(me.includes('damageOrc(target, ev.dmg'), 'dino damage lands through damageOrc');
-    assert.ok(me.includes('damageBoss(target, ev.dmg'), 'dino damage lands through damageBoss');
+    assert.ok(me.includes('damageOrc(target, dmg'), 'dino damage lands through damageOrc');
+    assert.ok(me.includes('damageBoss(target, dmg'), 'dino damage lands through damageBoss');
+    assert.ok(me.includes('damageMorgoth(target, dmg'), 'dino damage lands through damageMorgoth');
+    assert.ok(me.includes('companionDmgMult'), 'the Anvil ring scales dino damage');
     assert.ok(me.includes('ownerTarget'), 'the owner’s fight is the dino’s target');
     assert.ok(me.includes('XP_ASSIST'), 'assists pay XP');
     assert.ok(me.includes('setDinoXp'), 'XP persists onto the backpack record');

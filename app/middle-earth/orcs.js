@@ -236,8 +236,11 @@ export function raiseAlarm(orcs, x, z, radius) {
 }
 
 /**
- * Advance one orc. player = { x, z, alive, quiet? } — quiet scales
- * the orc's alert radius (a quiet hero is harder to notice).
+ * Advance one orc. player = { x, z, alive, quiet?, invisible? } —
+ * quiet scales the orc's alert radius (a quiet hero is harder to
+ * notice); invisible (the Gondor ring) means the orc cannot sight
+ * the player at all, and a chasing orc loses the trail the moment
+ * the player turns unseen.
  * senses = { losClear(ox, oz, tx, tz) } — the zone's terrain
  * line-of-sight check (distance + terrain-clearance approximation).
  * Returns events: [{ type: 'hitPlayer', dmg }] | [{ type: 'sighted' }].
@@ -258,19 +261,26 @@ export function stepOrc(orc, dt, player, rng, senses) {
   if (orc.flashT > 0) orc.flashT -= dt;
   if (orc.swingT > 0) orc.swingT -= dt;
   // A wind-up only lives while the orc is still chasing, the player is
-  // still alive, and the player is still in reach — step out of range
-  // mid-wind-up and the blow is cancelled, not banked.
+  // still alive, still seen, and the player is still in reach — step
+  // out of range mid-wind-up and the blow is cancelled, not banked.
+  // Turning unseen (the Gondor ring) cancels it the same way.
   if (orc.windupT > 0 && !(orc.state === 'chase' && player.alive
-    && dist <= orc.stats.swingRange)) {
+    && !player.invisible && dist <= orc.stats.swingRange)) {
     orc.windupT = 0;
   }
   const quiet = player.quiet != null ? player.quiet : 1;
-  const alertR = orc.stats.alertR * quiet;
+  /* Ring powers (rings.js): foresight stretches the wind-up and
+   * the swing cooldown; shadowstep halves the range at which an
+   * orc notices the hunter. Both default to 1 — no ring, no
+   * change — so every existing caller is untouched. */
+  const foresight = player.foresight != null && player.foresight > 0 ? player.foresight : 1;
+  const sightMult = player.sightMult != null && player.sightMult > 0 ? player.sightMult : 1;
+  const alertR = orc.stats.alertR * quiet * sightMult;
 
   /* hunting-party task: march to the last-known point, search it,
    * then give up and drift home. */
   if (orc.task && orc.task.type === 'seek') {
-    if (player.alive && dist <= alertR) {
+    if (player.alive && !player.invisible && dist <= alertR) {
       orc.task = null;
       orc.state = 'chase';
     } else if (orc.task.phase === 'go') {
@@ -300,13 +310,15 @@ export function stepOrc(orc, dt, player, rng, senses) {
       orc.yaw = orc.wanderYaw;
       if (orc.task.t <= 0) orc.task = null; // trail cold — drift home
       /* a searcher that spots its quarry drops the search */
-      if (player.alive && dist <= alertR) { orc.task = null; orc.state = 'chase'; }
+      if (player.alive && !player.invisible && dist <= alertR) { orc.task = null; orc.state = 'chase'; }
       return events;
     }
   }
 
-  /* sight: range + cone + line, only from idle */
-  if (player.alive && orc.state === 'idle' && dist <= orc.stats.sightR) {
+  /* sight: range + cone + line, only from idle — and never an
+   * unseen player (the Gondor ring): invisibility is visual,
+   * not silence, so noise still draws them (hearNoise below). */
+  if (player.alive && !player.invisible && orc.state === 'idle' && dist <= orc.stats.sightR * sightMult) {
     const facing = Math.sin(orc.yaw) * dx + Math.cos(orc.yaw) * dz;
     const cone = dist > 1e-6 ? facing / dist : 1;
     const los = !senses || !senses.losClear || senses.losClear(orc.x, orc.z, player.x, player.z);
@@ -315,11 +327,11 @@ export function stepOrc(orc, dt, player, rng, senses) {
       events.push({ type: 'sighted' });
     }
   }
-  if (player.alive && orc.state === 'idle' && dist <= alertR) {
+  if (player.alive && !player.invisible && orc.state === 'idle' && dist <= alertR) {
     orc.state = 'chase';
   }
   if (orc.state === 'chase') {
-    if (!player.alive || dist > alertR * 2.6) {
+    if (!player.alive || player.invisible || dist > alertR * 2.6) {
       orc.state = 'idle'; // lost the scent — drift home
     } else if (dist > orc.stats.swingRange) {
       const step = Math.min(orc.stats.speed * dt, dist - orc.stats.swingRange * 0.7);
@@ -336,11 +348,11 @@ export function stepOrc(orc, dt, player, rng, senses) {
         orc.windupT -= dt;
         if (orc.windupT <= 0) {
           orc.windupT = 0;
-          orc.swingT = orc.stats.swingCooldown;
+          orc.swingT = orc.stats.swingCooldown * foresight;
           events.push({ type: 'hitPlayer', dmg: orc.stats.dmg });
         }
       } else if (orc.swingT <= 0) {
-        orc.windupT = ORC_WINDUP_S;
+        orc.windupT = ORC_WINDUP_S * foresight;
         events.push({ type: 'windup' });
       }
     }

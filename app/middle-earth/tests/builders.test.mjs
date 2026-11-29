@@ -53,7 +53,7 @@ const LANDMARK_TYPES = [
   'edoras-hall', 'minas-tirith', 'black-gate', 'barad-dur', 'mount-doom', 'arganath',
   'shire-mound', 'elven-arch', 'ford-stones', 'watch-rock', 'beacon-pyre',
   'gondor-tower', 'white-tree', 'city-gate', 'elf-path-arch', 'ruined-watchtower',
-  'orthanc', 'isengard-ring',
+  'orthanc', 'isengard-ring', 'hall-door', 'volcano-door', 'volcano-forge',
 ];
 
 const TEXTURE_MAKERS = [

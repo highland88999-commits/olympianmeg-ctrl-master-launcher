@@ -23,6 +23,8 @@ import {
   createCampaign, loadCampaign, saveCampaign, recordKill, gateOpen,
   gateProgress, completeSaruman, claimReward, applyLootToRecord,
   applyRewardToRecord, heatOf, setHeat, cutHeatOnDeath,
+  recordGuardianKill, recordMoriaWall, completeMorgoth, openMorgoth, claimRing,
+  setRingEnabled, selectRing, lightsaberItemInput,
 } from './campaign';
 import { heatLevel } from './hunt.js';
 import {
@@ -32,8 +34,17 @@ import {
 } from './orcs';
 import { damageBoss, bossSlowFactor, bossPhase } from './boss';
 import { damageDragon } from './dragons';
-import { orcLifeFor, bossLifeFor, dragonLifeFor } from './operators.js';
-import { RETICLE_BY_CLASS, equippedDamageForSlot, equippedReticleForSlot, equippedWeaponEntry, weaponHand } from '../../lib/backpack/backpack.js';
+import { damageMorgoth, morgothPhase } from './morgoth';
+import { orcLifeFor, bossLifeFor, dragonLifeFor, guardianLifeFor, morgothLifeFor } from './operators.js';
+import { guardianKillCount, guardiansAllDead, GUARDIAN_COUNT, guardianTasks } from './guardians.js';
+import { CHEST_PLACEMENTS, chestSpotForRing } from './chest-placements.js';
+import { chestEyeTarget } from './reveal.js';
+import { seatTrainingPortal, isInsideTrainingPortal, TRAINING_PORTAL_RANGE_M } from './training-portal.js';
+import { hasPickaxe, pickaxeTask } from '../../lib/backpack/pickaxe.js';
+import { useRouter } from 'next/navigation';
+import { ringDef, ringItemInput, invisibilityActive, activeAbilities, ringEffectsOfState, resolveIncomingHit, scaleLoot, senseReading, RING_COUNT } from './rings.js';
+import { VOLCANO_DOOR_HOME, VOLCANO_FORGE_HOME, ARENA } from './volcano.js';
+import { RETICLE_BY_CLASS, equippedDamageForSlot, equippedReticleForSlot, equippedWeaponEntry, weaponHand, lightsaberEntry, setActiveWeapon, addItem, addRingItem } from '../../lib/backpack/backpack.js';
 import {
   cgiForWeapon, rangedFiringFor, meleeFiringFor,
   spawnProjectile, stepProjectile,
@@ -145,6 +156,9 @@ export default function MiddleEarthPage() {
   const beatOverlayRef = useRef(false);
   const fallenRef = useRef(false);
   const finaleRef = useRef(false);
+  /* the sacrifice overlays pause the frame loop like the others */
+  const sacrificeOverlayRef = useRef(false);
+  const sacrificeWakeRef = useRef(false);
   /* HORSES RIDEABLE (Merlin, Nov 15 ~00:57): Rohan's horses mount.
    * rideRef is the frame loop's truth ({ horse } while mounted);
    * the blend eases the hero between the walk pose and the seat
@@ -155,6 +169,31 @@ export default function MiddleEarthPage() {
   const seatHeightRef = useRef(0); // saddle height above ground, metres
   const mountPromptRef = useRef(null); // horse id with a live prompt
   const rideApiRef = useRef(null); // { mountPrompted, dismount } for the buttons
+  /* GONDOR + MORDOR refs: the live zone (cross-effect calls),
+   * the ring's live invisibility (read by the frame loop for
+   * ghosting), the Morgoth/interior/prompt mirrors, and the
+   * zone-effect callables the overlays need (sacrifice + wake). */
+  const zoneRef = useRef(null);
+  const invisibleRef = useRef(false);
+  const ghostAppliedRef = useRef(false);
+  /* RING POWERS (Merlin, Nov 28): the stoneward's last spent
+   * blow, the second wind's once-per-visit, the mending
+   * accumulator, and the sense line's last reading — session
+   * state, never persisted; a new visit starts them fresh. */
+  const wardLastRef = useRef(null);
+  const secondWindUsedRef = useRef(false);
+  const regenAccRef = useRef(0);
+  const ringSenseRef = useRef('');
+  const morgothHudRef = useRef('');
+  const interiorHudRef = useRef(null);
+  const promptRef = useRef(null);
+  const promptActionRef = useRef(() => {});
+  const trainingPortalRef = useRef(null); // { group, seat } | null — the summoned doorway
+  const trainingPortalApiRef = useRef(null); // { summon, dismiss } — set by the zone effect
+  const [trainingPortalUp, setTrainingPortalUp] = useState(false);
+  const router = useRouter();
+  const sacrificeRef = useRef(() => {});
+  const wakeRef = useRef(() => {});
 
   const [mode, setMode] = useState('menu'); // menu | map | zone
   const [podId, setPodId] = useState(null);
@@ -197,6 +236,15 @@ export default function MiddleEarthPage() {
    * React mirrors of rideRef/mountPromptRef, for the buttons. */
   const [mountPrompt, setMountPrompt] = useState(null); // { id, name } | null
   const [mounted, setMounted] = useState(null); // { id, name } | null
+  /* GONDOR + MORDOR (Merlin, Nov 27): the duel bar, the
+   * interior chip, the one generic proximity prompt (chests /
+   * forge / lava lake share it — one orb, dynamic label), and
+   * the sacrifice overlays (confirm, then the wake below). */
+  const [morgothHud, setMorgothHud] = useState(null); // { hp, maxHp, phase, state }
+  const [interiorHud, setInteriorHud] = useState(null); // 'hall' | 'tunnel' | 'chamber' | 'arena' | 'cave' | null
+  const [ringPrompt, setRingPrompt] = useState(null); // { id, label, aria } | null
+  const [sacrificeOverlay, setSacrificeOverlay] = useState(false);
+  const [sacrificeWake, setSacrificeWake] = useState(false);
 
   const showToast = useCallback((msg) => {
     setToast(msg);
@@ -212,10 +260,36 @@ export default function MiddleEarthPage() {
   useEffect(() => {
     if (handWeaponRef.current) handWeaponRef.current.swap();
   }, [pack, weapon]);
+  /* The Gondor ring, flipped live: the zone's senses read it
+   * through setInvisible, and the frame loop ghosts the figure
+   * off invisibleRef (the zone effect owns the figure). The
+   * other ring powers ride the same effect — foresight,
+   * shadowstep's sight range, and command's hold on the
+   * hunting parties flip live in the zone, and Stoneheart's
+   * +50 max HP lands on the hunter (borrowed health: disabling
+   * the ring clamps current HP back to the true max). */
+  useEffect(() => {
+    invisibleRef.current = invisibilityActive(campaign.rings);
+    const fx = ringEffectsOfState(campaign.rings);
+    if (zoneRef.current) {
+      zoneRef.current.setInvisible(invisibleRef.current);
+      if (zoneRef.current.setForesight) zoneRef.current.setForesight(fx.foresight);
+      if (zoneRef.current.setSightMult) zoneRef.current.setSightMult(fx.sightMult);
+      if (zoneRef.current.setCommand) zoneRef.current.setCommand(fx.command);
+    }
+    const hunter = hunterRef.current;
+    const heroMax = heroRef.current ? heroRef.current.maxHp : null;
+    if (hunter && heroMax != null) {
+      hunter.maxHp = heroMax + fx.maxHpBonus;
+      if (hunter.hp > hunter.maxHp) { hunter.hp = hunter.maxHp; setHp(hunter.hp); }
+    }
+  }, [campaign]);
   useEffect(() => { elapsedMirror.current = elapsed; }, [elapsed]);
   useEffect(() => { beatOverlayRef.current = beatOverlay; }, [beatOverlay]);
   useEffect(() => { fallenRef.current = fallen; }, [fallen]);
   useEffect(() => { finaleRef.current = finaleOverlay; }, [finaleOverlay]);
+  useEffect(() => { sacrificeOverlayRef.current = sacrificeOverlay; }, [sacrificeOverlay]);
+  useEffect(() => { sacrificeWakeRef.current = sacrificeWake; }, [sacrificeWake]);
 
   const pod = podId ? DATA.PODS[podId] : null;
   const activeMission = useMemo(() => {
@@ -283,16 +357,33 @@ export default function MiddleEarthPage() {
     setBeatState(null);
     setBossHud(null);
     bossHudRef.current = '';
+    setMorgothHud(null);
+    morgothHudRef.current = '';
+    setInteriorHud(null);
+    interiorHudRef.current = null;
+    setRingPrompt(null);
+    promptRef.current = null;
+    setSacrificeOverlay(false);
+    setSacrificeWake(false);
     setFallen(false);
     setHuntHud(null);
     setSenseHud('');
     setGoalHud(null);
     goalHudRef.current = '';
     missionKillsRef.current = 0;
-    hunterRef.current = createHunter(hero.maxHp);
+    /* a new visit starts the ring session state fresh: the
+     * second wind is unspent, the stoneward is ready, the
+     * mending count restarts. */
+    secondWindUsedRef.current = false;
+    wardLastRef.current = null;
+    regenAccRef.current = 0;
+    ringSenseRef.current = '';
+    /* Stoneheart: a hunter who enters wearing it starts at the
+     * ring's max HP, not the hero's bare max. */
+    hunterRef.current = createHunter(hero.maxHp + ringEffectsOfState(campaignRef.current.rings).maxHpBonus);
     heroRef.current = hero;
     missionHudExpandRef.current = -MISSION_RETUCK_AFTER_S;
-    setHp(hero.maxHp);
+    setHp(hunterRef.current.hp);
     setIntro(ent.kind === 'mission');
     setMode('zone');
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -357,6 +448,24 @@ export default function MiddleEarthPage() {
       setBeatOverlay(true);
     };
 
+    /* RING POWERS (rings.js): the live abilities, read fresh
+     * from the campaign ref at every choke point — the ref is
+     * the truth, so a toggle mid-fight takes effect at once. */
+    const ringFx = () => ringEffectsOfState(campaignRef.current.rings);
+    /* the Wraith's ring: every kill restores health, up to max. */
+    const healOnKill = () => {
+      const fx = ringFx();
+      if (!fx.healOnKill || !hunter.alive) return;
+      hunter.hp = Math.min(hunter.maxHp, hunter.hp + fx.healOnKill);
+      setHp(hunter.hp);
+    };
+    /* the Ambition ring: companion XP doubles — one choke point
+     * for every awardXp in this effect. */
+    const awardXpScaled = (handle, n) => {
+      if (!handle) return;
+      handle.awardXp(Math.max(1, Math.round(n * ringFx().xpMult)));
+    };
+
     const onOrcKilled = (orc, loot, lifeLine) => {
       let nc = recordKill(campaignRef.current, pod.id);
       // the gate may open mid-roam — wake the vale live
@@ -367,6 +476,10 @@ export default function MiddleEarthPage() {
       campaignRef.current = nc;
       saveCampaign(nc);
       setCampaign(nc);
+      healOnKill();
+      /* the Hoard ring: loot from the kill doubles (materials
+       * only — weapons stay one of a kind). */
+      loot = scaleLoot(loot, ringFx().lootMult);
       if (Array.isArray(loot) && loot.length) {
         try { updateBackpack((rec) => applyLootToRecord(rec, loot)); } catch { /* pack unavailable */ }
         const names = loot.map((l) => (l.weapon ? l.weapon.name : `${l.name} ×${l.qty}`)).join(', ');
@@ -386,6 +499,10 @@ export default function MiddleEarthPage() {
      * campaign kill (no recordKill, no Saruman-gate progress,
      * no mission hunt count): dragons are a hunt of their own. */
     const onDragonKilled = (dragon, loot, lifeLine) => {
+      healOnKill();
+      /* the Hoard ring: loot from the kill doubles (materials
+       * only — weapons stay one of a kind). */
+      loot = scaleLoot(loot, ringFx().lootMult);
       if (Array.isArray(loot) && loot.length) {
         try { updateBackpack((rec) => applyLootToRecord(rec, loot)); } catch { /* pack unavailable */ }
         const names = loot.map((l) => (l.weapon ? l.weapon.name : `${l.name} ×${l.qty}`)).join(', ');
@@ -395,9 +512,31 @@ export default function MiddleEarthPage() {
       }
     };
 
-    const onPlayerHit = (dmg) => {
+    const onPlayerHit = (dmg, source, attack) => {
       if (!hunter.alive) return;
-      const died = hurtHunter(hunter, dmg);
+      /* RING POWERS (rings.js): dread thins every blow,
+       * forgefire halves dragon fire breath, the stoneward
+       * turns one blow aside every 20 s, and the second wind
+       * spends itself once per visit instead of a death. The
+       * sacrifice (hurtHunter 9999) never passes through here —
+       * a chosen death stays a death. */
+      const res = resolveIncomingHit({
+        hp: hunter.hp, maxHp: hunter.maxHp, dmg, attack,
+        abilities: activeAbilities(campaignRef.current.rings),
+        wardLastMs: wardLastRef.current,
+        secondWindUsed: secondWindUsedRef.current,
+        nowMs: Date.now(),
+      });
+      wardLastRef.current = res.wardLastMs;
+      if (res.blocked) { showToast('⛰ The Mountain turns the blow aside.'); return; }
+      if (res.secondWind) {
+        secondWindUsedRef.current = true;
+        hunter.hp = 1;
+        setHp(1);
+        showToast('🌑 The Long Night holds you — 1 health left.');
+        return;
+      }
+      const died = hurtHunter(hunter, res.dmg);
       setHp(hunter.hp);
       if (died) {
         if (zone) zone.setPlayerAlive(false);
@@ -419,6 +558,7 @@ export default function MiddleEarthPage() {
       if (ev.type === 'woke') showToast('Saruman the White has turned his eye on you.');
       if (ev.type === 'phase') showToast(ev.phase === 2 ? 'His voice rolls over the vale…' : 'The White Wizard rages!');
       if (ev.type === 'died') {
+        healOnKill();
         let nc = completeSaruman(campaignRef.current, Date.now());
         if (!nc.rewardClaimed) {
           try { updateBackpack((rec) => applyRewardToRecord(rec)); } catch { /* pack unavailable */ }
@@ -432,6 +572,132 @@ export default function MiddleEarthPage() {
       }
     };
 
+    /* A guardian kill: loot to the backpack + the Remains toast,
+     * through the SAME path as a dragon kill — but the kill is
+     * PERSISTENT (campaign.recordGuardianKill, localStorage, no
+     * new SQL) and the zone is told, so the door reads it live.
+     * When the tenth falls, the volcano door stands open — the
+     * door toast runs last so the loot names are never lost. */
+    const onGuardianKilled = (dragon, loot, lifeLine) => {
+      const nc = recordGuardianKill(campaignRef.current, dragon.guardianId);
+      campaignRef.current = nc;
+      saveCampaign(nc);
+      setCampaign(nc);
+      if (zone) zone.setGuardiansDead(nc.guardians);
+      healOnKill();
+      /* the Hoard ring: loot from the kill doubles (materials
+       * only — weapons stay one of a kind). */
+      loot = scaleLoot(loot, ringFx().lootMult);
+      /* the kill names its own task (Merlin, Nov 28 ~16:42): each
+       * guardian has its own kill task, and the toast ticks it off.
+       * The 10/10 toast carries the task line too — showToast
+       * replaces, so the task must be composed into the one toast. */
+      const done = guardianKillCount(nc);
+      const taskLine = `Task done — Slay ${dragon.name || 'the guardian'} (${done}/${GUARDIAN_COUNT})`;
+      if (Array.isArray(loot) && loot.length) {
+        try { updateBackpack((rec) => applyLootToRecord(rec, loot)); } catch { /* pack unavailable */ }
+        const names = loot.map((l) => (l.weapon ? l.weapon.name : `${l.name} ×${l.qty}`)).join(', ');
+        showToast(`${taskLine}. Loot: ${names}` + (lifeLine ? ` · ${lifeLine}` : ''));
+      } else if (lifeLine) {
+        showToast(`${taskLine} · ${lifeLine}`);
+      } else {
+        showToast(taskLine);
+      }
+      if (zone && guardiansAllDead(nc)) {
+        zone.setVolcanoDoorOpen(true);
+        showToast(`🐉 ${taskLine} — the ten guardians are dead, the volcano door stands open.`);
+      }
+    };
+
+    const onMorgothEvent = (ev) => {
+      if (!ev) return;
+      if (ev.type === 'woke') showToast('Morgoth rises — the duel is joined.');
+      if (ev.type === 'phase') showToast(ev.phase === 2 ? 'The dark ring burns — step clear of the circle…' : 'Morgoth rages in the firelight!');
+      if (ev.type === 'died') {
+        healOnKill();
+        const nc = completeMorgoth(campaignRef.current, Date.now());
+        campaignRef.current = nc;
+        saveCampaign(nc);
+        setCampaign(nc);
+        showToast('🏆 Morgoth has fallen. The lava lake waits — the sacrifice is yours to make.');
+      }
+    };
+
+    /* Door teleports (walk-through, portal-style): the zone
+     * reports a door mouth, the page owns the destination. The
+     * walker is settled (no jump, no stale travel speed) and
+     * the observer follows, so the ground streams under the new
+     * feet at once. Doors never fire while mounted — a horse
+     * has no business in a hall — or while dead. */
+    const teleportWalker = (x, z, yaw, toastMsg) => {
+      if (!zone) return;
+      walker.pos.x = x; walker.pos.z = z; walker.yaw = yaw;
+      walker.jumpY = 0; walker.jumpV = 0; walker.grounded = true;
+      prevPlayerRef.current = { x, z };
+      zone.setObserver(x, z);
+      if (toastMsg) showToast(toastMsg);
+    };
+    const hasLightsaber = () => {
+      try { return !!lightsaberEntry(getBackpackRecord()); } catch { return false; }
+    };
+    /* Entering the arena with a saber puts it in the hand: the
+     * duel is fought with the blade, and the hand mounts on the
+     * next pack change (the [pack, weapon] effect). */
+    const equipSaber = () => {
+      try {
+        const rec = getBackpackRecord();
+        const entry = lightsaberEntry(rec);
+        if (!entry) return;
+        setWeapon('melee');
+        updateBackpack((r) => setActiveWeapon(r, entry.uid, 'middle-earth'));
+      } catch { /* pack unavailable */ }
+    };
+    const onDoor = (doorId) => {
+      if (!zone || !hunter.alive || rideRef.current) return;
+      if (doorId === 'hall-enter') teleportWalker(-1200, -1192, 0, 'The Great Hall of Gondor — the White City within.');
+      else if (doorId === 'hall-exit') teleportWalker(0, -100, Math.PI, 'The citadel court.');
+      else if (doorId === 'tunnel-enter') teleportWalker(-1179, -1200, -Math.PI / 2, 'The tunnels beneath the White City — your light goes with you.');
+      else if (doorId === 'chamber-enter') teleportWalker(-1104, -1200, -Math.PI / 2, 'The chest chamber — something gold waits on the plinth.');
+      else if (doorId === 'tunnel-back') teleportWalker(-1109, -1200, Math.PI / 2, 'Back into the tunnels.');
+      else if (doorId === 'volcano-enter') {
+        const saber = hasLightsaber();
+        teleportWalker(1200, 154, 0, saber
+          ? 'The mountain’s tip — Morgoth waits. Your lightsaber is in your hand.'
+          : 'The mountain’s tip — Morgoth waits. He will not duel the unarmed.');
+        if (saber) equipSaber();
+      } else if (doorId === 'arena-exit') teleportWalker(188, 125, 0.78, 'The volcano’s shoulder — the ash wind again.');
+      else if (doorId === 'shire-tunnel') {
+        showToast('The tunnel winds home to the Shire.');
+        enterPod('shire', { kind: 'roam' });
+      } else if (doorId === 'moria-enter') {
+        teleportWalker(-1832, -1800, -Math.PI / 2, 'Moria — the West-gate hall. Your light goes with you.');
+      } else if (doorId === 'moria-west-exit') {
+        teleportWalker(220, 37, Math.PI / 2, 'The valley again — Rivendell behind you.');
+      } else if (doorId === 'moria-to-central') {
+        teleportWalker(-1736, -1800, -Math.PI / 2, 'The great hall of Dwarrowdelf.');
+      } else if (doorId === 'moria-to-causeway') {
+        teleportWalker(-1767, -1800, Math.PI / 2, 'Back along the causeway.');
+      } else if (doorId === 'moria-forge-enter') {
+        teleportWalker(-1753, -1820, 0, 'The forge hall — the anvils of Moria.');
+      } else if (doorId === 'moria-forge-back') {
+        teleportWalker(-1753, -1810, Math.PI, 'Back to the great hall.');
+      } else if (doorId === 'moria-vault-enter') {
+        teleportWalker(-1718, -1800, -Math.PI / 2, 'The treasure vault of Moria.');
+      } else if (doorId === 'moria-vault-back') {
+        teleportWalker(-1732, -1800, Math.PI / 2, 'Back to the great hall.');
+      } else if (doorId === 'moria-mine-enter') {
+        teleportWalker(-1753, -1776, Math.PI, 'The deep mine.');
+      } else if (doorId === 'moria-mine-back') {
+        teleportWalker(-1753, -1790, 0, 'Back to the great hall.');
+      } else if (doorId === 'moria-eastgate-enter') {
+        teleportWalker(-1753, -1840, 0, 'The East Gate — the Dimrill Gate.');
+      } else if (doorId === 'moria-eastgate-back') {
+        teleportWalker(-1753, -1824, Math.PI, 'Back to the forge hall.');
+      } else if (doorId === 'moria-exit') {
+        teleportWalker(220, 37, Math.PI / 2, 'The valley again — Rivendell behind you.');
+      }
+    };
+
     zone = buildZone(THREE, pod, T, {
       mission,
       freeRoam: entry.kind === 'roam',
@@ -439,10 +705,25 @@ export default function MiddleEarthPage() {
       playerKey: heroRef.current ? heroRef.current.key : null,
       playerQuiet: heroRef.current ? heroRef.current.quiet : 1,
       initialHeat: heatOf(campaignRef.current, pod.id),
+      invisible: invisibilityActive(campaignRef.current.rings),
+      /* ring powers (rings.js): foresight, shadowstep's sight
+       * range, and command's hold on the hunting parties — the
+       * [campaign] effect keeps them live after the build. */
+      foresight: ringEffectsOfState(campaignRef.current.rings).foresight,
+      sightMult: ringEffectsOfState(campaignRef.current.rings).sightMult,
+      command: ringEffectsOfState(campaignRef.current.rings).command,
+      guardiansDead: campaignRef.current.guardians || {},
+      moriaWalls: campaignRef.current.moriaWalls || {},
+      morgothState: campaignRef.current.morgoth,
+      hasLightsaber: hasLightsaber(),
       onPlayerHit,
       onOrcKilled,
       onBossEvent,
+      onGuardianKilled,
+      onMorgothEvent,
+      onDoor,
     });
+    zoneRef.current = zone;
     scene.add(zone.group);
     scene.background = new THREE.Color(zone.sky);
     scene.fog = new THREE.FogExp2(zone.fog.color, zone.fog.density);
@@ -663,15 +944,39 @@ export default function MiddleEarthPage() {
       const handle = companions.find((h) => h && h.dinoId === ev.dinoId);
       const target = ev.target.ref;
       const targetId = ev.target.id;
+      /* the Anvil ring: dino companions strike half again as hard. */
+      const dmg = Math.max(1, Math.round(ev.dmg * ringFx().companionDmgMult));
+      if (ev.target.isMorgoth) {
+        const events = damageMorgoth(target, dmg);
+        for (const e of events) onMorgothEvent(e);
+        const died = events.some((e) => e.type === 'died');
+        awardXpScaled(handle, died ? xpForKill('boss') : XP_PER_HIT);
+        return;
+      }
       if (ev.target.isBoss) {
-        const events = damageBoss(target, ev.dmg);
+        const events = damageBoss(target, dmg);
         for (const e of events) onBossEvent(e);
         const died = events.some((e) => e.type === 'died');
-        if (handle) handle.awardXp(died ? xpForKill('boss') : XP_PER_HIT);
+        awardXpScaled(handle, died ? xpForKill('boss') : XP_PER_HIT);
+        return;
+      }
+      if (ev.target.isGuardian) {
+        if (target.state === 'dead') return;
+        const loot = damageDragon(target, dmg, lootRngRef.current);
+        if (loot) {
+          dinoDamaged.delete(targetId);
+          zone.hunt.noteKill(walker.pos.x, walker.pos.z);
+          zone.hunt.markGuardianDead(target);
+          onGuardianKilled(target, loot, guardianLifeFor(target, Date.now(), {}).line);
+          awardXpScaled(handle, xpForKill('dragon'));
+        } else {
+          dinoDamaged.set(targetId, ev.dinoId);
+          awardXpScaled(handle, XP_PER_HIT);
+        }
         return;
       }
       if (target.state === 'dead') return;
-      const loot = damageOrc(target, ev.dmg, lootRngRef.current);
+      const loot = damageOrc(target, dmg, lootRngRef.current);
       alertBand(zone.hunt.orcs, target);
       if (loot) {
         dinoDamaged.delete(targetId);
@@ -682,10 +987,10 @@ export default function MiddleEarthPage() {
         onOrcKilled(target, loot, orcLifeFor(target, Date.now(), {
           deadAt: rec ? rec.deadAt : -1, respawnS,
         }).line);
-        if (handle) handle.awardXp(xpForKill(target.kind));
+        awardXpScaled(handle, xpForKill(target.kind));
       } else {
         dinoDamaged.set(targetId, ev.dinoId);
-        if (handle) handle.awardXp(XP_PER_HIT);
+        awardXpScaled(handle, XP_PER_HIT);
       }
     };
     const summonDino = async (dinoItem) => {
@@ -904,7 +1209,9 @@ export default function MiddleEarthPage() {
       v.mode = 'idle';
     };
     const stepDragonVisuals = (dt) => {
-      const dragons = (zone.hunt && zone.hunt.dragons) || [];
+      /* Guardians breathe the same fire: their wind-ups get the
+       * same cones and arcs as the roaming dragons. */
+      const dragons = [...((zone.hunt && zone.hunt.dragons) || []), ...((zone.hunt && zone.hunt.guardians) || [])];
       const seen = new Set();
       for (const d of dragons) {
         seen.add(d);
@@ -1006,13 +1313,15 @@ export default function MiddleEarthPage() {
      * The hero's own numbers drive the strike (characters.js
      * PLAYABLE); a ranged shot is loud — the zone hears it. */
     const onTap = () => {
-      if (introRef.current || !hunter.alive || !zone) return;
+      if (introRef.current || sacrificeOverlayRef.current || sacrificeWakeRef.current || !hunter.alive || !zone) return;
       setShowStrikeHint(false);
       const h = heroRef.current;
       const aim = aimYawFromWalker(walker.yaw);
-      const targets = [...zone.hunt.orcs, ...zone.hunt.dragons];
+      const targets = [...zone.hunt.orcs, ...zone.hunt.dragons, ...zone.hunt.guardians];
       const boss = zone.hunt.boss;
       if (boss && boss.state === 'combat') targets.push(boss);
+      const morgoth = zone.hunt.morgoth;
+      if (morgoth && morgoth.state === 'combat') targets.push(morgoth);
       const ranged = weaponRef.current === 'ranged';
       const spec = ranged
         ? { range: h.ranged.range, arcCos: Math.cos(0.21), cooldown: h.ranged.cooldown }
@@ -1052,9 +1361,12 @@ export default function MiddleEarthPage() {
       if (ranged) zone.hunt.noteLoud(walker.pos.x, walker.pos.z);
       // The equipped backpack weapon arms its hand when it fits:
       // its rating replaces the hero's native number, else native.
-      const dmg = ranged
+      const baseDmg = ranged
         ? (equippedDamageForSlot(equippedRef.current, 'ranged') ?? h.ranged.dmg)
         : (equippedDamageForSlot(equippedRef.current, 'melee') ?? h.meleeDmg);
+      /* the Tyrant's ring: the wearer's strikes hit half again
+       * as hard — blade, bow, staff, and saber alike. */
+      const dmg = Math.max(1, Math.round(baseDmg * ringFx().dmgDealtMult));
       /* Life line (operators.js) on the strike-result toast —
        * tap is still strike, the toast only reports it. Orcs
        * and Saruman have no name label to carry it (orcs wear
@@ -1065,11 +1377,28 @@ export default function MiddleEarthPage() {
        * names are never lost. A dead boss keeps the finale /
        * reward toast instead of a line. */
       const respawnS = (pod.orcs && pod.orcs.respawnS) || 45;
-      if (hit.isBoss) {
+      if (hit.isMorgoth) {
+        const events = damageMorgoth(hit, dmg);
+        for (const ev of events) onMorgothEvent(ev);
+        if (hit.state !== 'dead') {
+          showToast(morgothLifeFor(hit, Date.now(), { hasLightsaber: true }).line);
+        }
+      } else if (hit.isBoss) {
         const events = damageBoss(hit, dmg);
         for (const ev of events) onBossEvent(ev);
         if (hit.state !== 'dead') {
           showToast(bossLifeFor(hit, Date.now(), { totalKills: campaignRef.current.totalKills }).line);
+        }
+      } else if (hit.guardianId) {
+        /* A guardian: the same dragon damage + loot, but the kill
+         * is persistent — never the roaming respawn path. */
+        const loot = damageDragon(hit, dmg, lootRngRef.current);
+        if (loot) {
+          zone.hunt.noteKill(walker.pos.x, walker.pos.z);
+          zone.hunt.markGuardianDead(hit);
+          onGuardianKilled(hit, loot, guardianLifeFor(hit, Date.now(), {}).line);
+        } else {
+          showToast(guardianLifeFor(hit, Date.now(), {}).line);
         }
       } else if (hit.isDragon) {
         const loot = damageDragon(hit, dmg, lootRngRef.current);
@@ -1118,6 +1447,201 @@ export default function MiddleEarthPage() {
     };
     window.addEventListener('keydown', onKey);
     detachers.push(() => window.removeEventListener('keydown', onKey));
+
+    /* The one proximity prompt (chests / forge / lava lake share
+     * it — one orb, dynamic label): the frame loop decides which
+     * prompt is live; this owns what tapping it does. Chests
+     * open only in free roam (Merlin, Nov 27) — in mission mode
+     * the tap says so and nothing opens. The ring itself is the
+     * second tap: the chest opens, the ring rises, the prompt
+     * becomes TAKE THE RING — retired Nov 28: the reveal carries
+     * the ring to the backpack on its own, so there is no second
+     * tap. The claim below is hoisted to effect scope so the
+     * frame loop (reveal poll) and the teardown can both land it. */
+    const claimChestRing = (ringId) => {
+      const chest = zone && zone.chests && zone.chests[ringId];
+      if (!chest || !chest.opened) return;
+      /* exactly once: the ownership guard makes repeated polls and
+       * the teardown force-claim both safe — the ring lands once,
+       * never twice, never lost. */
+      if (campaignRef.current.rings.owned[ringId]) return;
+      try { updateBackpack((rec) => addRingItem(rec, ringItemInput(ringId))); } catch { /* pack unavailable */ }
+      const nc = claimRing(campaignRef.current, ringId);
+      campaignRef.current = nc;
+      saveCampaign(nc);
+      setCampaign(nc);
+      try { chest.ringMesh.visible = false; } catch { /* noop */ }
+      const def = ringDef(ringId);
+      showToast(ringId === 'one-ring'
+        ? '💍 The One Ring is yours — all abilities are yours. Find it in your backpack — open it to Wear.'
+        : `💍 ${def ? def.name : 'The ring'} is yours — ${def ? def.abilityLabel : 'its power'}. Find it in your backpack — open it to Wear.`);
+    };
+    const doPrompt = (id) => {
+      if (!zone || !hunter.alive) return;
+      const free = entry.kind === 'roam';
+      if (id.startsWith('open-chest:')) {
+        if (!free) { showToast('This chest opens only in free roam.'); return; }
+        const ringId = id.slice('open-chest:'.length);
+        const chest = zone.chests && zone.chests[ringId];
+        const spot = chestSpotForRing(ringId);
+        if (chest && spot) {
+          /* the reveal's eye target: the midpoint between the
+           * walker and the chest, at the walker's eye height. */
+          const eye = chestEyeTarget(walker.pos, { x: spot.x, z: spot.z }, zone.groundHeight(walker.pos.x, walker.pos.z) + 1.6);
+          chest.open(eye);
+          showToast('The chest opens — the ring rises to meet you.');
+        }
+        return;
+      }
+      if (id.startsWith('mine-wall:')) {
+        if (!free) { showToast('Moria’s walls open only in free roam.'); return; }
+        const wallId = id.slice('mine-wall:'.length);
+        if (!zone.walls || !zone.walls[wallId] || zone.walls[wallId].broken) return;
+        const nc = recordMoriaWall(campaignRef.current, wallId);
+        campaignRef.current = nc;
+        saveCampaign(nc);
+        setCampaign(nc);
+        const state = nc.moriaWalls[wallId];
+        const res = zone.mineWall(wallId, state);
+        if (res && res.broken) {
+          showToast('⛏️ The wall gives way — the way is open. The chest waits within.');
+        } else if (res) {
+          showToast(`⛏️ The pickaxe bites — ${res.strikes}/${res.needed} strikes. The cracks deepen.`);
+        }
+        return;
+      }
+      if (id === 'forge-saber') {
+        if (hasLightsaber()) { showToast('Your lightsaber is already forged.'); return; }
+        try { updateBackpack((rec) => addItem(rec, lightsaberItemInput(), 1)); } catch { /* pack unavailable */ }
+        const nc = openMorgoth(campaignRef.current);
+        campaignRef.current = nc;
+        saveCampaign(nc);
+        setCampaign(nc);
+        if (zone) zone.setMorgothArmed(true);
+        showToast('⚔ A lightsaber, forged in the mountain’s fire. Morgoth will duel you now.');
+        return;
+      }
+      if (id === 'lava-sacrifice') { setSacrificeOverlay(true); return; }
+      if (id === 'volcano-sealed') {
+        const n = guardianKillCount(campaignRef.current);
+        showToast(`Sealed — ${n}/${GUARDIAN_COUNT} guardians slain. The door opens when all ten are dead.`);
+        return;
+      }
+    };
+    promptActionRef.current = doPrompt;
+
+    /* THE SUMMONED TRAINING PORTAL (Merlin, Nov 28 ~17:00): the
+     * TRAINING orb calls the doorway up in front of the user,
+     * seated flush on the nearest surface ahead (training-portal.js
+     * does the seating math). It stays until walked through or
+     * dismissed. Free roam only — entering mid-mission would
+     * strand the mission's state behind. */
+    const buildTrainingPortalGroup = (seat) => {
+      const g = new THREE.Group();
+      g.name = 'training-portal';
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(1.6, 0.12, 10, 32),
+        new THREE.MeshStandardMaterial({ color: 0xc9a227, emissive: 0xc9a227, emissiveIntensity: 0.8, metalness: 0.8, roughness: 0.35 }),
+      );
+      g.add(ring);
+      const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(1.55, 32),
+        new THREE.MeshBasicMaterial({ color: 0x7fd8d0, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
+      );
+      g.add(disc);
+      g.position.set(seat.position.x, seat.position.y, seat.position.z);
+      g.rotation.set(seat.rotX || 0, seat.rotY || 0, 0);
+      return g;
+    };
+    const summonTrainingPortal = () => {
+      if (!zone || !hunter.alive) return;
+      if (entry.kind !== 'roam') { showToast('The training ground opens in free roam.'); return; }
+      if (trainingPortalRef.current) return;
+      const here = { x: walker.pos.x, z: walker.pos.z, yaw: walker.yaw, groundY: zone.groundHeight(walker.pos.x, walker.pos.z) };
+      const dir = new THREE.Vector3();
+      camera.getWorldDirection(dir);
+      /* Sprite.raycast in three 0.164 logs the missing camera and
+       * then reads raycaster.camera.matrixWorld anyway — a null
+       * camera throws mid-traversal ("Cannot read properties of
+       * null (reading 'matrixWorld')"). The zone group holds
+       * sprites (hunt/sense markers), so the camera rides along. */
+      const ray = new THREE.Raycaster(camera.position, dir, 0.1, TRAINING_PORTAL_RANGE_M);
+      ray.camera = camera;
+      const hits = ray.intersectObject(zone.group, true);
+      let seat = null;
+      if (hits.length) {
+        const h = hits[0];
+        const n = h.face && h.face.normal ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
+        seat = seatTrainingPortal({ point: { x: h.point.x, y: h.point.y, z: h.point.z }, normal: { x: n.x, y: n.y, z: n.z } }, here);
+      } else {
+        /* no wall ahead: cast down from a point ahead of the
+         * walker to find the ground plane to lie on. */
+        const fx = -Math.sin(walker.yaw), fz = -Math.cos(walker.yaw);
+        const down = new THREE.Raycaster(new THREE.Vector3(walker.pos.x + fx * 5, here.groundY + 10, walker.pos.z + fz * 5), new THREE.Vector3(0, -1, 0), 0.1, 25);
+        down.camera = camera; /* sprites in the group — see above */
+        const dh = down.intersectObject(zone.group, true);
+        if (dh.length) {
+          seat = seatTrainingPortal({ point: { x: dh[0].point.x, y: dh[0].point.y, z: dh[0].point.z }, normal: { x: 0, y: 1, z: 0 } }, here);
+        } else {
+          seat = seatTrainingPortal(null, here);
+        }
+      }
+      /* a standing portal stands ON the ground at the wall (or the
+       * fallback spot) — its base at the ground, never floating at
+       * the ray's height. */
+      if (seat.mode !== 'ground') {
+        seat.position.y = zone.groundHeight(seat.position.x, seat.position.z) + 1.6;
+      }
+      const g = buildTrainingPortalGroup(seat);
+      scene.add(g);
+      trainingPortalRef.current = { group: g, seat };
+      setTrainingPortalUp(true);
+      showToast(seat.mode === 'ground' ? 'A training portal lies on the ground ahead — walk through it.' : 'A training portal stands ahead — walk through it.');
+    };
+    const dismissTrainingPortal = () => {
+      if (!trainingPortalRef.current) return;
+      try { scene.remove(trainingPortalRef.current.group); } catch { /* noop */ }
+      trainingPortalRef.current = null;
+      setTrainingPortalUp(false);
+    };
+    trainingPortalApiRef.current = { summon: summonTrainingPortal, dismiss: dismissTrainingPortal };
+
+    /* The sacrifice (Merlin, Nov 27 — warned: death is perilous):
+     * a REAL death — HP to 0, the soul recorded — but the fallen
+     * overlay is replaced by the sacrifice wake: the hunter wakes
+     * whole in the cave below. No item loss (provisional). */
+    sacrificeRef.current = () => {
+      if (!zone || !hunter.alive) return;
+      setSacrificeOverlay(false);
+      hurtHunter(hunter, 9999);
+      setHp(0);
+      zone.setPlayerAlive(false);
+      const m = zone.hunt.morgoth;
+      if (m && m.state === 'combat') { m.state = 'ready'; m.pending = []; }
+      const nc = cutHeatOnDeath(campaignRef.current, pod.id);
+      campaignRef.current = nc;
+      saveCampaign(nc);
+      setCampaign(nc);
+      setSacrificeWake(true);
+    };
+    wakeRef.current = () => {
+      if (!zone) return;
+      setSacrificeWake(false);
+      if (rideRef.current) { resetHorseBody(rideRef.current.horse); rideRef.current = null; }
+      setMounted(null);
+      setMountPrompt(null);
+      mountPromptRef.current = null;
+      walker.pos.x = 1416; walker.pos.z = 140; walker.yaw = -Math.PI / 2;
+      walker.jumpY = 0; walker.jumpV = 0; walker.grounded = true;
+      prevPlayerRef.current = { x: 1416, z: 140 };
+      zone.setObserver(1416, 140);
+      reviveHunter(hunter);
+      setHp(hunter.hp);
+      zone.setPlayerAlive(true);
+      zone.hunt.resetHunt();
+      zone.hunt.setHeat(heatOf(campaignRef.current, pod.id));
+      showToast('You wake in the cave below — whole. The chest waits.');
+    };
 
     respawnRef.current = () => {
       /* fallen off the horse: the horse waits where it was left,
@@ -1172,8 +1696,25 @@ export default function MiddleEarthPage() {
       const t = now / 1000;
 
       stepHunter(hunter, dt);
-      const paused = introRef.current || beatOverlayRef.current || fallenRef.current || finaleRef.current;
+      const paused = introRef.current || beatOverlayRef.current || fallenRef.current || finaleRef.current || sacrificeOverlayRef.current || sacrificeWakeRef.current;
       if (!paused) {
+        /* the Ring of Mending: slow healing while worn, up to
+         * max HP — whole seconds only, so the bar moves in
+         * honest 2 HP steps. */
+        {
+          const fx = ringFx();
+          if (fx.regenPerSec > 0 && hunter.alive && hunter.hp < hunter.maxHp) {
+            regenAccRef.current += dt;
+            if (regenAccRef.current >= 1) {
+              const whole = Math.floor(regenAccRef.current);
+              regenAccRef.current -= whole;
+              hunter.hp = Math.min(hunter.maxHp, hunter.hp + whole * fx.regenPerSec);
+              setHp(hunter.hp);
+            }
+          } else {
+            regenAccRef.current = 0;
+          }
+        }
         const boss = zone.hunt.boss;
         const h = heroRef.current;
         const ride = rideRef.current;
@@ -1215,10 +1756,14 @@ export default function MiddleEarthPage() {
           ride.horse.group.position.set(walker.pos.x, zone.groundHeight(walker.pos.x, walker.pos.z), walker.pos.z);
           ride.horse.group.rotation.y = ride.horse.yaw;
         } else {
-          let speed = 10 * (h ? h.speedMult : 1);
+          /* the Emberstep ring: a quarter faster on foot. The
+           * gallop keeps its own speed — the horse is the
+           * horse's speed, not the ring's. */
+          const ringSpeed = ringFx().moveSpeedMult;
+          let speed = 10 * (h ? h.speedMult : 1) * ringSpeed;
           if (boss && boss.state === 'combat') {
             const d = Math.hypot(walker.pos.x - boss.x, walker.pos.z - boss.z);
-            speed = 10 * (h ? h.speedMult : 1) * bossSlowFactor(boss, d);
+            speed = 10 * (h ? h.speedMult : 1) * bossSlowFactor(boss, d) * ringSpeed;
           }
           const jump = keys.consumeJump() || touchRef.current.jump;
           touchRef.current.jump = false;
@@ -1249,6 +1794,92 @@ export default function MiddleEarthPage() {
           mountPromptRef.current = null;
           setMountPrompt(null);
         }
+
+        /* the one proximity prompt (chests / forge / lava lake):
+         * nearest candidate wins; state only on change. The
+         * chest prompt shows in mission mode too — the tap is
+         * what refuses it ("opens only in free roam"), so the
+         * spaces are visible and the chests stay unopened. */
+        {
+          const c = campaignRef.current;
+          const px = walker.pos.x, pz = walker.pos.z;
+          const cands = [];
+          const d2 = (x, z) => Math.hypot(px - x, pz - z);
+          /* every ring chest, from the placements table (Nov 28):
+           * one prompt per chest, nearest wins. The prompt opens
+           * the chest; the reveal carries the ring to the backpack,
+           * so there is no second TAKE tap. Moria chests stay shut
+           * until their wall is mined open. */
+          for (const spot of CHEST_PLACEMENTS) {
+            if (spot.pod !== pod.id) continue;
+            if (c.rings.owned[spot.ringId]) continue;
+            if (spot.wallId && zone.walls && zone.walls[spot.wallId] && !zone.walls[spot.wallId].broken) continue;
+            const chest = zone.chests && zone.chests[spot.ringId];
+            const d = d2(spot.x, spot.z);
+            if (chest && !chest.opened && d <= 3.5) {
+              cands.push({ d, p: { id: `open-chest:${spot.ringId}`, label: 'OPEN', aria: `Open the chest — ${spot.place}` } });
+            }
+          }
+          /* the mineable walls (Moria): the MINE prompt shows
+           * within reach, only while the user holds the pickaxe,
+           * with the live strike count once the wall is rolled. */
+          if (pod.id === 'rivendell') {
+            try {
+              if (hasPickaxe(getBackpackRecord())) {
+                for (const spot of CHEST_PLACEMENTS) {
+                  if (spot.builtIn !== 'moria' || !spot.wallId) continue;
+                  const wall = zone.walls && zone.walls[spot.wallId];
+                  if (!wall || wall.broken) continue;
+                  const w = (campaignRef.current.moriaWalls || {})[spot.wallId];
+                  const d = d2(wall.group.position.x, wall.group.position.z);
+                  if (d <= 3.5) {
+                    cands.push({ d, p: { id: `mine-wall:${spot.wallId}`, label: w && w.needed ? `MINE ${w.strikes}/${w.needed}` : 'MINE', aria: `Mine the wall — ${spot.place}` } });
+                  }
+                }
+              }
+            } catch { /* pack unavailable */ }
+          }
+          if (pod.id === 'mordor') {
+            const saber = hasLightsaber();
+            const fd = d2(VOLCANO_FORGE_HOME.x, VOLCANO_FORGE_HOME.z);
+            if (!saber && fd <= 3.5) cands.push({ d: fd, p: { id: 'forge-saber', label: 'FORGE', aria: 'Forge a lightsaber' } });
+            if (c.morgoth === 'dead') {
+              const ld = d2(ARENA.cx, ARENA.cz);
+              if (ld <= 7) cands.push({ d: ld, p: { id: 'lava-sacrifice', label: 'SACRIFICE', aria: 'Sacrifice yourself to the lava lake' } });
+            }
+            if (!zone.volcanoDoorOpen) {
+              const dd = d2(VOLCANO_DOOR_HOME.x, VOLCANO_DOOR_HOME.z);
+              if (dd <= 4) {
+                const n = guardianKillCount(c);
+                cands.push({ d: dd, p: { id: 'volcano-sealed', label: `SEALED ${n}/${GUARDIAN_COUNT}`, aria: 'The volcano door is sealed' } });
+              }
+            }
+          }
+          cands.sort((a, b) => a.d - b.d);
+          const next = cands.length ? cands[0].p : null;
+          if ((next && next.id) !== promptRef.current) {
+            promptRef.current = next ? next.id : null;
+            setRingPrompt(next);
+          }
+        }
+      }
+      /* the chest reveal completes into the backpack: when a chest's
+       * reveal finishes, the ring is claimed exactly once (the
+       * ownership guard inside claimChestRing makes the poll safe
+       * to run every frame). */
+      if (zone.chests) {
+        for (const ringId of Object.keys(zone.chests)) {
+          const chest = zone.chests[ringId];
+          if (chest && chest.revealDone) claimChestRing(ringId);
+        }
+      }
+      /* the summoned training portal: walking through it enters the
+       * training ground, outside all realms. The portal ref is
+       * cleared first so the push happens once. */
+      if (trainingPortalRef.current && isInsideTrainingPortal(walker.pos, trainingPortalRef.current.seat)) {
+        trainingPortalRef.current = null;
+        setTrainingPortalUp(false);
+        router.push('/training-ground?from=/middle-earth');
       }
       /* THIRD-PERSON FOLLOW (the honest nearest thing): the
        * walker's first-person eye is replaced by a camera that
@@ -1347,6 +1978,19 @@ export default function MiddleEarthPage() {
           playerBody.position.z = pose.stepZ;
         }
         playerFig.update(t, dt, 6);
+        /* the Gondor ring: ghost the figure while unseen — the
+         * whole hunter fades, hand weapon with him. Restore
+         * leaves `transparent` as-is (some materials start
+         * transparent); opacity 1 is the visible state. */
+        if (invisibleRef.current !== ghostAppliedRef.current) {
+          ghostAppliedRef.current = invisibleRef.current;
+          playerFig.group.traverse((o) => {
+            if (o.isMesh && o.material) {
+              if (invisibleRef.current) o.material.transparent = true;
+              o.material.opacity = invisibleRef.current ? 0.35 : 1;
+            }
+          });
+        }
         if (playerBody) {
           // update() owns position.y (breath) and rotation.y (sway)
           // absolutely — add the walk/swing pose on top of it.
@@ -1368,6 +2012,24 @@ export default function MiddleEarthPage() {
         }
       }
 
+      /* morgoth HUD: the duel bar, same law — dead hides it */
+      const morgoth = zone.hunt.morgoth;
+      if (morgoth) {
+        const key = morgoth.state + ':' + morgoth.hp;
+        if (key !== morgothHudRef.current) {
+          morgothHudRef.current = key;
+          setMorgothHud(morgoth.state === 'dead' ? null
+            : { hp: morgoth.hp, maxHp: morgoth.maxHp, phase: morgothPhase(morgoth.hp), state: morgoth.state });
+        }
+      }
+
+      /* interior chip: which room the walker stands in */
+      const interior = zone.currentInterior;
+      if (interior !== interiorHudRef.current) {
+        interiorHudRef.current = interior;
+        setInteriorHud(interior);
+      }
+
       /* hunt HUD: the meter, throttled to whole points */
       const heatInt = Math.round(zone.hunt.heat);
       if (heatInt !== huntHudRef.current) {
@@ -1375,22 +2037,50 @@ export default function MiddleEarthPage() {
         setHuntHud({ heat: heatInt, level: zone.hunt.level });
       }
 
-      /* ranger tracking sense: nearest live orc, every ~30 frames */
+      /* ranger tracking sense + ring senses: nearest live orc,
+       * every ~30 frames — the ring chips ride the same line.
+       * Dawnlight reads the nearest live dragon or guardian;
+       * oresight reads the nearest unopened ring chest; both
+       * through wall and dark, distance and direction. */
       senseFrameRef.current += 1;
-      if (h2 && h2.sense && senseFrameRef.current % 30 === 0) {
-        let best = null, bestD = Infinity;
-        for (const o of zone.hunt.orcs) {
-          if (o.state === 'dead') continue;
-          const d = Math.hypot(o.x - walker.pos.x, o.z - walker.pos.z);
-          if (d < bestD) { best = o; bestD = d; }
+      if (senseFrameRef.current % 30 === 0) {
+        const parts = [];
+        if (h2 && h2.sense) {
+          let best = null, bestD = Infinity;
+          for (const o of zone.hunt.orcs) {
+            if (o.state === 'dead') continue;
+            const d = Math.hypot(o.x - walker.pos.x, o.z - walker.pos.z);
+            if (d < bestD) { best = o; bestD = d; }
+          }
+          if (best && bestD <= 130) {
+            const r = senseReading([best], walker.pos.x, walker.pos.z);
+            parts.push(`🧭 Orc-sign: ${r.distM}m ${r.dir}`);
+          } else {
+            parts.push('🧭 Orc-sign: nothing near');
+          }
         }
-        if (best && bestD <= 130) {
-          const dx = best.x - walker.pos.x, dz = best.z - walker.pos.z;
-          const winds = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-          const idx = Math.round(((Math.atan2(dx, -dz) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8;
-          setSenseHud(`🧭 Orc-sign: ${Math.round(bestD)}m ${winds[idx]}`);
-        } else {
-          setSenseHud('🧭 Orc-sign: nothing near');
+        const sfx = ringFx();
+        if (sfx.dragonSense) {
+          const live = [...zone.hunt.dragons, ...zone.hunt.guardians]
+            .filter((d) => d && d.state !== 'dead');
+          const r = senseReading(live, walker.pos.x, walker.pos.z);
+          parts.push(r ? `🐉 Dragon-sign: ${r.distM}m ${r.dir}` : '🐉 Dragon-sign: none near');
+        }
+        if (sfx.chestSense) {
+          /* Oresight senses the nearest unopened ring chest in this
+           * pod, from the placements table — including Moria's
+           * walled chests, which is how the sense leads the player
+           * to the walls that hide them. */
+          const chests = CHEST_PLACEMENTS
+            .filter((s) => s.pod === pod.id && !campaignRef.current.rings.owned[s.ringId])
+            .map((s) => ({ x: s.x, z: s.z }));
+          const r = senseReading(chests, walker.pos.x, walker.pos.z);
+          parts.push(r ? `💍 Chest-sign: ${r.distM}m ${r.dir}` : '💍 Chest-sign: none near');
+        }
+        const line = parts.join(' · ');
+        if (line !== ringSenseRef.current) {
+          ringSenseRef.current = line;
+          setSenseHud(line);
         }
       }
 
@@ -1470,6 +2160,14 @@ export default function MiddleEarthPage() {
         if (boss && boss.state === 'combat') {
           hostiles.push({ id: 'saruman', x: boss.x, z: boss.z, alive: true, state: boss.state, kind: 'boss', isBoss: true, ref: boss });
         }
+        for (const g of zone.hunt.guardians) {
+          if (g.state === 'dead') continue;
+          hostiles.push({ id: `guardian-${g.guardianId}`, x: g.x, z: g.z, alive: true, state: g.state, kind: g.kind, isGuardian: true, ref: g });
+        }
+        const morgoth = zone.hunt.morgoth;
+        if (morgoth && morgoth.state === 'combat') {
+          hostiles.push({ id: 'morgoth', x: morgoth.x, z: morgoth.z, alive: true, state: morgoth.state, kind: 'boss', isMorgoth: true, ref: morgoth });
+        }
         let ownerTarget = null;
         let ownerTargetD = Infinity;
         for (const h of hostiles) {
@@ -1494,7 +2192,8 @@ export default function MiddleEarthPage() {
             if (orc && orc.state === 'dead') {
               dinoDamaged.delete(targetId);
               const h = companions.find((x) => x && x.dinoId === dinoId);
-              if (h) h.awardXp(XP_ASSIST);
+              /* the Ambition ring doubles this too. */
+              awardXpScaled(h, XP_ASSIST);
             }
           }
         }
@@ -1534,6 +2233,7 @@ export default function MiddleEarthPage() {
       window.removeEventListener('resize', resize);
       detachers.forEach((d) => { try { d(); } catch (e) { /* noop */ } });
       strikeRef.current = () => {};
+      zoneRef.current = null;
       rideRef.current = null;
       rideApiRef.current = null;
       setMounted(null);
@@ -1545,6 +2245,20 @@ export default function MiddleEarthPage() {
         campaignRef.current = nc;
         saveCampaign(nc);
         setCampaign(nc);
+      } catch (e) { /* noop */ }
+      /* a reveal in flight when the zone goes away still lands in
+       * the backpack — the ring is never lost, never stuck floating. */
+      try {
+        if (zone.chests) {
+          for (const ringId of Object.keys(zone.chests)) {
+            const chest = zone.chests[ringId];
+            if (chest && chest.revealActive) claimChestRing(ringId);
+          }
+        }
+      } catch (e) { /* noop */ }
+      /* the summoned training portal goes with the zone. */
+      try {
+        if (trainingPortalRef.current) { scene.remove(trainingPortalRef.current.group); trainingPortalRef.current = null; setTrainingPortalUp(false); }
       } catch (e) { /* noop */ }
       try { zone.dispose(); } catch (e) { /* noop */ }
       // Dino companions leave with the zone; the record keeps
@@ -1606,7 +2320,7 @@ export default function MiddleEarthPage() {
    * — the glyph still changes to the gun. */
   const ORB_GLYPH_BY_CLASS = {
     firearm: '🔫', bow: '🏹', spear: '🔱', blade: '🗡',
-    blunt: '🔨', cane: '🦯', staff: '🔮', portal: '🔫',
+    blunt: '🔨', cane: '🦯', staff: '🔮', portal: '🔫', saber: '⚔️',
   };
   const orbFor = (hand) => {
     const heroLabel = hand === 'ranged' ? hero.rangedLabel : hero.meleeLabel;
@@ -1617,7 +2331,7 @@ export default function MiddleEarthPage() {
     const cls = eq.meta.weaponClass;
     const arms = hand === 'ranged'
       ? (cls === 'bow' || cls === 'firearm' || cls === 'spear')
-      : (cls === 'blade' || cls === 'blunt' || cls === 'spear' || cls === 'cane' || cls === 'staff');
+      : (cls === 'blade' || cls === 'blunt' || cls === 'spear' || cls === 'cane' || cls === 'staff' || cls === 'saber');
     if (!arms) return fallback;
     const d = Math.floor(Number(eq.meta.damage));
     return {
@@ -1628,6 +2342,44 @@ export default function MiddleEarthPage() {
   };
   const meleeOrb = orbFor('melee');
   const rangedOrb = orbFor('ranged');
+
+  /* The ring orb (Merlin, Nov 27): enable/disable the active
+   * ring WITHOUT switching weapons or items — one boolean flip.
+   * The active ring is the One Ring when owned, else the ring
+   * most recently claimed (rings.js). Wearing a different owned
+   * ring is the backpack row's job (wearRing, below) — the One
+   * Ring cannot be unseated while it is owned. */
+  const ringOwned = Object.keys(campaign.rings.owned || {}).length > 0;
+  const toggleRing = () => {
+    const nc = setRingEnabled(campaignRef.current, !campaignRef.current.rings.enabled);
+    campaignRef.current = nc;
+    saveCampaign(nc);
+    setCampaign(nc);
+    const def = ringDef(nc.rings.activeId);
+    showToast(nc.rings.enabled
+      ? `💍 ${def ? def.name : 'The ring'} wakes — ${def && def.ability === 'all' ? 'every power at once' : def ? def.abilityLabel : 'its power'}.`
+      : '💍 The ring sleeps.');
+  };
+  /* Wear an owned ring (the backpack row's Wear button). The
+   * worn ring is the one whose power is live; the One Ring
+   * holds its seat while it is owned (rings.js). */
+  const wearRing = (ringId) => {
+    const nc = selectRing(campaignRef.current, ringId);
+    campaignRef.current = nc;
+    saveCampaign(nc);
+    setCampaign(nc);
+    const def = ringDef(nc.rings.activeId);
+    showToast(def
+      ? `💍 ${def.name} is worn — ${def.ability === 'all' ? 'every power at once' : def.abilityLabel}.`
+      : '💍 The ring is worn.');
+  };
+  const INTERIOR_LABELS = {
+    hall: '🏛 The Great Hall',
+    tunnel: '🕳 The tunnels beneath the White City',
+    chamber: '💍 The chest chamber',
+    arena: '🌋 The mountain’s tip',
+    cave: '🕯 The cave below the lava',
+  };
 
   /* mission state line, shared by the full card and the tucked chip:
    * kills or gates, the par clock, and the goal compass */
@@ -1676,6 +2428,8 @@ export default function MiddleEarthPage() {
             <div style={styles.campaignStrip}>
               <span>⚔ Orcs hunted: <b>{campaign.totalKills}</b></span>
               <span>{campaign.saruman === 'dead' ? '🏆 Saruman has fallen' : gate.open ? '🗼 The way to Isengard is open' : `🗼 Saruman stirs at ${gate.total}/${gate.needed} kills`}</span>
+              <span>💍 Rings: <b>{Object.keys(campaign.rings.owned || {}).length}/{RING_COUNT}</b></span>
+              <span>🐉 Guardians: <b>{guardianKillCount(campaign)}/{GUARDIAN_COUNT}</b></span>
             </div>
             <button style={{ ...styles.primaryBtn, ...neutralGraphic(), color: '#f5ecc9' }} onClick={() => setMode('map')}>View the Map</button>
           </div>
@@ -1707,6 +2461,11 @@ export default function MiddleEarthPage() {
                 <div style={{ ...styles.gateBarInner, width: `${Math.min(100, (gate.total / gate.needed) * 100)}%` }} />
               </div>
               <span>{campaign.saruman === 'dead' ? 'Saruman: FALLEN 🏆' : gate.open ? 'Saruman: the way is open' : `Saruman: ${gate.total}/${gate.needed}`}</span>
+            </div>
+            <div style={styles.gateRow}>
+              <span>💍 Rings of Power <b>{Object.keys(campaign.rings.owned || {}).length}/{RING_COUNT}</b>{campaign.rings.activeId && ringDef(campaign.rings.activeId) ? ` — wearing ${ringDef(campaign.rings.activeId).name}` : ''}</span>
+              <span>🐉 Guardians <b>{guardianKillCount(campaign)}/{GUARDIAN_COUNT}</b>{guardiansAllDead(campaign) ? ' — the volcano door stands open' : ''}</span>
+              <span>{campaign.morgoth === 'dead' ? '🌋 Morgoth: FALLEN 🏆' : campaign.morgoth === 'open' ? '🌋 Morgoth: the duel waits' : '🌋 Morgoth: forge a lightsaber'}</span>
             </div>
             {campaign.saruman === 'dead' && (
               <div style={styles.campaignNote}>The campaign is complete. The lands remain open — roam them freely.</div>
@@ -1790,6 +2549,43 @@ export default function MiddleEarthPage() {
                           ⚒️ The Dwarven Smith keeps a forge by the White Tree — commission a weapon
                         </a>
                       )}
+                      {id === 'gondor' && (
+                        <div style={styles.bossNote}>
+                          🏛 Walk the Great Hall — the tunnels beneath the White City hold a Ring of Power.
+                        </div>
+                      )}
+                      {id === 'mordor' && (
+                        <div style={styles.bossNote}>
+                          {guardiansAllDead(campaign)
+                            ? '🌋 The ten guardians are dead — the volcano door stands open. Beyond it: the duel, the lake, the One Ring.'
+                            : `🐉 Ten guardians ring the mountain — ${guardianKillCount(campaign)}/${GUARDIAN_COUNT} slain. Beyond them: the duel, the lake, the One Ring.`}
+                        </div>
+                      )}
+                      {id === 'mordor' && (
+                        <div style={styles.taskList}>
+                          {guardianTasks(campaign).map((t) => (
+                            <div key={t.id} style={t.done ? styles.taskDone : styles.taskTodo}>
+                              {t.done ? `✓ ${t.title} — done` : `○ ${t.title}`}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {id === 'rivendell' && (
+                        <>
+                          <div style={styles.bossNote}>
+                            🏔️ Moria waits east of the valley — the West-gate, a stone door in the valley. Five Dwarven ring chests hide behind walls only a pickaxe can open.
+                          </div>
+                          {(() => {
+                            let pt = null;
+                            try { pt = pickaxeTask(getBackpackRecord(), campaign.moriaWalls); } catch { pt = null; }
+                            return pt ? (
+                              <div style={styles.taskList}>
+                                <div style={styles.taskTodo}>○ {pt.title}</div>
+                              </div>
+                            ) : null;
+                          })()}
+                        </>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1821,6 +2617,33 @@ export default function MiddleEarthPage() {
               {/* kills chip, re-homed from the dissolved weapon bar —
                   display only, next to the HP in the top bar */}
               <span style={styles.killsChip}>⚔ {campaign.totalKills}</span>
+              {pod.id === 'mordor' && (
+                <span style={styles.killsChip}>🐉 {guardianKillCount(campaign)}/{GUARDIAN_COUNT}</span>
+              )}
+              {/* the ring orb (Merlin, Nov 27): enable/disable the
+                  active ring without switching weapons or items */}
+              {ringOwned && (
+                <OrbButton accent={GOLD} size={48} active={!!campaign.rings.enabled}
+                  onClick={toggleRing}
+                  ariaLabel={`${ringDef(campaign.rings.activeId) ? `${ringDef(campaign.rings.activeId).name} — ${ringDef(campaign.rings.activeId).ability === 'all' ? 'all powers' : ringDef(campaign.rings.activeId).abilityLabel}` : 'Ring'} — tap to ${campaign.rings.enabled ? 'disable' : 'enable'}`}>
+                  <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>💍</span>
+                </OrbButton>
+              )}
+              {/* the training portal (Merlin, Nov 28 ~17:00): the
+                  TRAINING orb summons the doorway to the training
+                  ground in front of the user; tapping again
+                  dismisses it. Free roam only. */}
+              <OrbButton accent={GOLD} size={48} active={trainingPortalUp}
+                onClick={() => {
+                  const api = trainingPortalApiRef.current;
+                  if (!api) return;
+                  if (trainingPortalUp) api.dismiss();
+                  else api.summon();
+                }}
+                ariaLabel={trainingPortalUp ? 'Dismiss the training portal' : 'Summon the training ground portal'}>
+                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🎓</span>
+                <OrbLabel>{trainingPortalUp ? 'DISMISS' : 'TRAINING'}</OrbLabel>
+              </OrbButton>
             </div>
 
             {activeMission && !intro && !beatOverlay && (
@@ -1848,6 +2671,10 @@ export default function MiddleEarthPage() {
               ) : (
                 <div style={styles.roamChip}>🧭 Free Roam</div>
               )
+            )}
+
+            {interiorHud && (
+              <div style={styles.roamChip}>{INTERIOR_LABELS[interiorHud] || interiorHud}</div>
             )}
 
             {/* the hunt meter: readable danger, always visible,
@@ -1885,6 +2712,19 @@ export default function MiddleEarthPage() {
                 <OrbLabel>OFF</OrbLabel>
               </OrbButton>
             )}
+
+            {/* the one proximity prompt (chests / forge / lava
+                lake): one orb, dynamic label — the tap is the
+                interaction (open, take, forge, sacrifice). */}
+            {ringPrompt && !mounted && (
+              <OrbButton accent={GOLD}
+                onClick={() => { if (promptActionRef.current) promptActionRef.current(ringPrompt.id); }}
+                ariaLabel={ringPrompt.aria}
+                style={{ pointerEvents: 'auto' }}>
+                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>{ringPrompt.id === 'lava-sacrifice' ? '🌋' : ringPrompt.id === 'forge-saber' ? '⚔️' : ringPrompt.id === 'volcano-sealed' ? '🔒' : '💍'}</span>
+                <OrbLabel>{ringPrompt.label}</OrbLabel>
+              </OrbButton>
+            )}
           </div>
 
           {bossHud && bossHud.state !== 'ready' && (
@@ -1895,6 +2735,19 @@ export default function MiddleEarthPage() {
           )}
           {bossHud && bossHud.state === 'ready' && (
             <div style={styles.bossHint}>🗼 Saruman waits at Orthanc — approach, if you dare.</div>
+          )}
+
+          {morgothHud && morgothHud.state === 'combat' && (
+            <div style={styles.bossBar}>
+              <div style={styles.bossName}>MORGOTH {morgothHud.phase > 1 ? `· Phase ${morgothHud.phase}` : ''}</div>
+              <div style={styles.bossOuter}><div style={{ ...styles.bossInner, background: '#ff3a1a', width: `${(morgothHud.hp / morgothHud.maxHp) * 100}%` }} /></div>
+            </div>
+          )}
+          {morgothHud && morgothHud.state === 'ready' && (
+            <div style={styles.bossHint}>🌋 Morgoth stirs — approach, blade in hand.</div>
+          )}
+          {morgothHud && morgothHud.state === 'dormant' && interiorHud === 'arena' && (
+            <div style={styles.bossHint}>🌋 Morgoth will not duel the unarmed — forge a lightsaber at the volcano forge.</div>
           )}
 
           {/* reticle: blade wears the dot, the bow the chevron —
@@ -1934,7 +2787,9 @@ export default function MiddleEarthPage() {
           <div style={styles.backpackHome}>
             <BackpackHud realm="middle-earth" realmLabel="Middle-earth" combatApplies docked
               onDinoSummon={(it) => { if (dinoApiRef.current) dinoApiRef.current.summon(it); }}
-              onDinoRecall={(it) => { if (dinoApiRef.current) dinoApiRef.current.recall(it); }} />
+              onDinoRecall={(it) => { if (dinoApiRef.current) dinoApiRef.current.recall(it); }}
+              onRingWear={(ringId) => wearRing(ringId)}
+              activeRingId={campaign.rings.activeId} />
           </div>
 
           {/* touch actions: the right-thumb column — strike, jump,
@@ -2014,6 +2869,31 @@ export default function MiddleEarthPage() {
         </div>
       )}
 
+      {/* the sacrifice (Merlin, Nov 27 — warned: death is
+          perilous): the lake takes you, and the fall secures
+          the power. Confirm, then wake in the cave below. */}
+      {mode === 'zone' && sacrificeOverlay && (
+        <div style={styles.overlay}>
+          <div style={styles.panel}>
+            <div style={styles.kicker}>THE LAVA LAKE</div>
+            <div style={styles.panelTitle}>The sacrifice</div>
+            <p style={styles.blurb}>The lake will take you. Death is perilous — but the fall secures the power. You will wake in the cave below.</p>
+            <button style={styles.primaryBtn} onClick={() => sacrificeRef.current()}>Fall into the lake</button>
+            <button style={styles.ghostBtnBlock} onClick={() => setSacrificeOverlay(false)}>Step back</button>
+          </div>
+        </div>
+      )}
+      {mode === 'zone' && sacrificeWake && (
+        <div style={styles.overlay}>
+          <div style={styles.panel}>
+            <div style={styles.kicker}>BELOW THE LAVA</div>
+            <div style={styles.panelTitle}>You wake in the cave</div>
+            <p style={styles.blurb}>The fall is behind you. You are whole — and something gold waits on the plinth.</p>
+            <button style={styles.primaryBtn} onClick={() => wakeRef.current()}>Wake in the cave</button>
+          </div>
+        </div>
+      )}
+
       {/* finale */}
       {mode === 'zone' && finaleOverlay && (
         <div style={styles.overlay}>
@@ -2084,6 +2964,9 @@ const styles = {
   missionMeta: { color: '#bdb28c', fontSize: '0.85rem' },
   roamBtn: { background: 'rgba(216,178,92,0.14)', border: `1px solid ${GOLD}`, borderRadius: 10, color: '#f5ecc9', padding: '0.55rem 0.8rem', cursor: 'pointer', fontFamily: 'Georgia, serif', textAlign: 'left' },
   bossNote: { color: '#e8d9a8', fontSize: '0.9rem', marginTop: '0.3rem' },
+  taskList: { marginTop: '0.3rem', display: 'flex', flexDirection: 'column', gap: '0.15rem' },
+  taskDone: { color: '#9db89a', fontSize: '0.85rem', textDecoration: 'line-through', opacity: 0.75 },
+  taskTodo: { color: '#e8d9a8', fontSize: '0.85rem' },
   /* the top band, stacked in normal flow: one flex column, the
    * header row full-width, the objective and hunt rows centred
    * in their own bands below it. Nothing here is absolutely

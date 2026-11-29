@@ -19,6 +19,7 @@ import { normalizeVehicleOptions } from "@/lib/world/vehicle-select";
 import BuildPanel from "@/components/mars2/BuildPanel";
 import { useBackpack, updateBackpack } from "@/lib/backpack/store";
 import { addItem, removeItem, countItem } from "@/lib/backpack/backpack";
+import { grantPickaxe, hasPickaxe, PICKAXE_GRANT_MESSAGE } from "@/lib/backpack/pickaxe";
 import { materialById, materialItemFor, MARS_MINE_MATERIAL_IDS } from "@/lib/economy/materials";
 import {
   plotsFor, miningAreasFor, loadBuildState, saveBuildState,
@@ -200,6 +201,24 @@ export default function Mars2Page() {
   const [buildState, setBuildState] = useState(() => loadBuildState(plotsFor(profile)));
   const [selectedPlotId, setSelectedPlotId] = useState(null);
   const [buildNotice, setBuildNotice] = useState("");
+  /* the pickaxe, retroactively (Merlin, Nov 28 ~16:55): miners who
+   * already built a mine before the pickaxe existed get it on
+   * entry — the first mine is the earning rule, whenever it was
+   * built. The notice only renders while build mode is open, so
+   * it shows the next time the panel opens; the pickaxe's
+   * backpack description and the task entry carry the guidance
+   * regardless. */
+  useEffect(() => {
+    try {
+      const st = loadBuildState(plotsFor(profile));
+      const hasMine = (st.buildings || []).some((b) => b.kind === 'mine');
+      if (hasMine && !hasPickaxe(backpackRecord)) {
+        updateBackpack((rec) => grantPickaxe(rec).record);
+        setBuildNotice(PICKAXE_GRANT_MESSAGE);
+      }
+    } catch { /* pack unavailable */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // The panel collapses to a chip so the user can see the plots
   // (it covers most of the stage on a phone). Tapping a plot
   // reopens it; the BUILD orb exits build mode outright.
@@ -281,12 +300,22 @@ export default function Mars2Page() {
   }
 
   function handleBuildMine(plotId) {
+    /* the pickaxe (Merlin, Nov 28 ~16:55): the reward for building
+     * your very first mine — the first mine ever, not the first in
+     * an area. The count is taken BEFORE the build, so only the
+     * first build ever grants it. */
+    const firstMineEver = buildState.buildings.filter((b) => b.kind === 'mine').length === 0;
     const res = buildMine(buildState, plots, plotId, wallet, Date.now());
     if (!res.ok) { setBuildNotice(res.reason); return; }
     spendWalletDiff(wallet, res.wallet);
     setBuildState(res.state);
     saveBuildState(res.state);
-    setBuildNotice("Mine staked — it works the seam now. Collect when it fills.");
+    if (firstMineEver && !hasPickaxe(backpackRecord)) {
+      try { updateBackpack((rec) => grantPickaxe(rec).record); } catch { /* pack unavailable */ }
+      setBuildNotice(`Mine staked — it works the seam now. Collect when it fills. ${PICKAXE_GRANT_MESSAGE}`);
+    } else {
+      setBuildNotice("Mine staked — it works the seam now. Collect when it fills.");
+    }
   }
 
   function handleBuildBarracks(plotId) {

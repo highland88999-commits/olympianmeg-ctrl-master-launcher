@@ -51,7 +51,7 @@ const RETICLE_GLYPH = { crosshair: '✛', dot: '•', chevron: '»' };
 // dinos first (they are the only entries you summon), then the
 // rest in the canonical order. Weapons ride in their own section
 // above, so they are not a group here.
-const HUD_GROUP_ORDER = ['dino', 'material', 'collectible', 'consumable', 'medusa-head', 'flaming-chain', 'other'];
+const HUD_GROUP_ORDER = ['dino', 'material', 'collectible', 'consumable', 'medusa-head', 'flaming-chain', 'ring', 'tool', 'other'];
 const KIND_GROUPS = HUD_GROUP_ORDER
   .map((kind) => BACKPACK_KIND_GROUPS.find((g) => g.kind === kind))
   .filter(Boolean);
@@ -113,7 +113,7 @@ function weaponLine(entry) {
  *     INTO the backpack) — so an egg is tappable in EVERY realm
  *     the backpack lives in, not just Earth 2.
  */
-export default function BackpackHud({ realm, realmLabel, combatApplies = false, displayNote = null, docked = false, homeFractions = null, headerDeadSpaceMinimize = false, onDinoSummon = null, onDinoRecall = null, onEggHatch = null }) {
+export default function BackpackHud({ realm, realmLabel, combatApplies = false, displayNote = null, docked = false, homeFractions = null, headerDeadSpaceMinimize = false, onDinoSummon = null, onDinoRecall = null, onEggHatch = null, onRingWear = null, activeRingId = null }) {
   const record = useBackpack();
   const [open, setOpen] = useState(false);
   // THE SHARED HATCH (Merlin, 2026-11-14): an egg hatches from
@@ -601,12 +601,13 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                     // ORBS (Merlin, 2026-11-15): the orb is the
                     // selection control. Dinos: lit when with you,
                     // tap the orb to summon / send home. Eggs: tap
-                    // the orb to hatch. Head, chain, Other: the orb
-                    // selects the row and opens its detail (their
-                    // uses live where they work, so the pack shows,
-                    // never fires). Materials and the rest keep
-                    // today's display — their use is at a merchant.
-                    const selectable = it.kind === 'medusa-head' || it.kind === 'flaming-chain' || it.kind === 'other';
+                    // the orb to hatch. Head, chain, ring, tool,
+                    // Other: the orb selects the row and opens its
+                    // detail (their uses live where they work, so
+                    // the pack shows, never fires). Materials and
+                    // the rest keep today's display — their use is
+                    // at a merchant.
+                    const selectable = it.kind === 'medusa-head' || it.kind === 'flaming-chain' || it.kind === 'ring' || it.kind === 'tool' || it.kind === 'other';
                     const selected = selectable && selectedUid === it.uid;
                     const orbLabel = dinoAction === 'summon' ? `Summon ${it.name}`
                       : dinoAction === 'recall' ? `Send ${it.name} to pack`
@@ -631,6 +632,21 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                           {isEgg && eggAction && <span style={{ fontSize: 11, opacity: 0.7 }}>{eggHint}</span>}
                           {selected && <span style={{ display: 'block', fontSize: 11, opacity: 0.7, color: '#fff', fontWeight: 400 }}>{trophyDetailFor(it, trophies)}</span>}
                         </span>
+                        {/* RINGS OF POWER (Middle-earth): a selected
+                            ring row wears the ring — one ring worn
+                            at a time; the worn row reads Wearing.
+                            Realms that pass no onRingWear see no
+                            button, exactly as before. */}
+                        {selected && it.kind === 'ring' && onRingWear && (
+                          it.id === activeRingId
+                            ? <span style={{ flexShrink: 0, fontSize: 11, color: '#d8b25c', fontWeight: 700 }}>Wearing</span>
+                            : <button
+                                type="button"
+                                onClick={() => onRingWear(it.id)}
+                                aria-label={`Wear ${it.name}`}
+                                style={{ flexShrink: 0, height: 28, padding: '0 10px', borderRadius: 999, border: '1px solid #d8b25c', background: 'transparent', color: '#d8b25c', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                              >Wear</button>
+                        )}
                         {isColdEgg && (
                           <button
                             type="button"

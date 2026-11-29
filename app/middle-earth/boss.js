@@ -70,7 +70,11 @@ export function bossSlowFactor(boss, dist) {
 }
 
 /**
- * Advance the boss. player = { x, z, alive }.
+ * Advance the boss. player = { x, z, alive, invisible }.
+ * Invisibility (the Gondor ring): Saruman will not wake for an
+ * unseen player, and casts nothing new while the player is
+ * unseen — pending bursts still resolve by position, as a
+ * thrown blast does not need eyes.
  * Events: {type:'telegraph', x, z, r} | {type:'burst', x, z, r} |
  * {type:'hitPlayer', dmg} | {type:'phase', phase} | {type:'died'}.
  */
@@ -78,8 +82,13 @@ export function stepBoss(boss, dt, player) {
   const events = [];
   if (boss.state === 'dead') { boss.deathT += dt; return events; }
   if (boss.flashT > 0) boss.flashT -= dt;
+  /* Ring powers (rings.js): foresight stretches the cast
+   * interval and the telegraph; shadowstep halves the range at
+   * which Saruman wakes. Both default to 1 — no ring, no change. */
+  const foresight = player.foresight != null && player.foresight > 0 ? player.foresight : 1;
+  const sightMult = player.sightMult != null && player.sightMult > 0 ? player.sightMult : 1;
   const dist = Math.hypot(player.x - boss.x, player.z - boss.z);
-  if (boss.state === 'ready' && player.alive && dist <= BOSS_WAKE_DIST) {
+  if (boss.state === 'ready' && player.alive && !player.invisible && dist <= BOSS_WAKE_DIST * sightMult) {
     boss.state = 'combat';
     boss.castT = 1.2;
     events.push({ type: 'woke' });
@@ -89,13 +98,13 @@ export function stepBoss(boss, dt, player) {
 
   const phase = bossPhase(boss.hp);
   boss.castT -= dt;
-  if (boss.castT <= 0 && player.alive) {
-    boss.castT = PHASE_CAST[phase];
-    boss.pending.push({ x: player.x, z: player.z, t: BLAST.telegraph });
+  if (boss.castT <= 0 && player.alive && !player.invisible) {
+    boss.castT = PHASE_CAST[phase] * foresight;
+    boss.pending.push({ x: player.x, z: player.z, t: BLAST.telegraph * foresight });
     events.push({ type: 'telegraph', x: player.x, z: player.z, r: BLAST.radius });
     if (phase === 3) {
       // the twin blast lands on the player's flank
-      boss.pending.push({ x: player.x + 3.4, z: player.z + 1.2, t: BLAST.telegraph + 0.25 });
+      boss.pending.push({ x: player.x + 3.4, z: player.z + 1.2, t: BLAST.telegraph * foresight + 0.25 });
       events.push({ type: 'telegraph', x: player.x + 3.4, z: player.z + 1.2, r: BLAST.radius });
     }
   }

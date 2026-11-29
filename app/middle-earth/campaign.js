@@ -8,13 +8,26 @@
  *
  *   { killsByPod: { shire: n, ... }, totalKills: n,
  *     saruman: 'locked' | 'open' | 'dead',
- *     sarumanKilledAt: ms | null, rewardClaimed: bool }
+ *     sarumanKilledAt: ms | null, rewardClaimed: bool,
+ *     guardians: { [guardianId]: true },   // the ten of Mordor
+ *     moriaWalls: { [wallId]: { strikes, needed } }, // the five mineable walls (moria.js)
+ *     morgoth: 'locked' | 'open' | 'dead',
+ *     morgothKilledAt: ms | null,
+ *     rings: { owned, activeId, enabled } } // rings.js
  *
  * The gate: SARUMAN_GATE_KILLS (data.js, 30) campaign kills flips
  * saruman 'locked' -> 'open'; boss.js refuses combat before that.
  * Killing him sets 'dead', stamps the time, and the reward — the
  * Staff of the White Wizard — lands in the backpack ONCE, through
  * the same item law as hunt loot.
+ *
+ * THE MORDOR GATE (Merlin, Nov 27): the volcano door opens only
+ * when all ten guardians are persistently dead — guardians is
+ * the persistent kill record (localStorage, no new SQL). Morgoth
+ * is 'locked' until the player owns a lightsaber, 'open' while
+ * the duel may wake, 'dead' after it. The rings mirror the
+ * backpack's ring items (rings.js) so the gate, the HUD and the
+ * zone all read one record.
  *
  * LOOT BRIDGE: hunt loot (orcs.js rollLoot arrays) becomes
  * backpack item inputs here — materials stack, weapons arrive as
@@ -24,6 +37,16 @@
  */
 import { addItem } from '../../lib/backpack/backpack.js';
 import { SARUMAN_GATE_KILLS } from './data.js';
+import {
+  recordGuardianKillState, sanitizeGuardianState,
+} from './guardians.js';
+import {
+  recordMoriaWallStrike as recordMoriaWallStrikeState,
+  sanitizeMoriaWallState,
+} from './moria.js';
+import {
+  claimRingState, setRingEnabledState, selectRingState, createRingState, sanitizeRingState,
+} from './rings.js';
 
 export const CAMPAIGN_KEY = 'olympus:middleearth:campaign';
 
@@ -41,6 +64,11 @@ export function createCampaign() {
     sarumanKilledAt: null,
     rewardClaimed: false,
     heat: {}, // per-pod hunt meter (hunt.js) — how loudly the player hunts
+    guardians: {}, // the ten of Mordor: { [guardianId]: true } — persistent kills
+    moriaWalls: {}, // the five mineable walls: { [wallId]: { strikes, needed } } — a wall is open when strikes >= needed (rolled 10–20 once, never re-rolled)
+    morgoth: 'locked', // locked (no lightsaber) | open (duel may wake) | dead
+    morgothKilledAt: null,
+    rings: createRingState(), // rings.js — owned / activeId / enabled
   };
 }
 
@@ -98,6 +126,61 @@ export function claimReward(campaign) {
   return { ...base, rewardClaimed: true };
 }
 
+/* ---------------- the Mordor quest chain ---------------- */
+
+/** Record one guardian kill. Returns a NEW campaign record. */
+export function recordGuardianKill(campaign, guardianId) {
+  const base = campaign && typeof campaign === 'object' ? campaign : createCampaign();
+  return { ...base, guardians: recordGuardianKillState(base.guardians, guardianId) };
+}
+
+/** Record one pickaxe strike on a Moria wall (rolls the wall's
+ *  needed count on the first strike, never re-rolls). Returns a
+ *  NEW campaign record. */
+export function recordMoriaWall(campaign, wallId) {
+  const base = campaign && typeof campaign === 'object' ? campaign : createCampaign();
+  return { ...base, moriaWalls: recordMoriaWallStrikeState(base.moriaWalls, wallId) };
+}
+
+/** Record the duel's end. Returns a NEW campaign record. */
+export function completeMorgoth(campaign, atMs) {
+  const base = campaign && typeof campaign === 'object' ? campaign : createCampaign();
+  if (base.morgoth === 'dead') return base;
+  return {
+    ...base,
+    morgoth: 'dead',
+    morgothKilledAt: Number.isFinite(atMs) ? atMs : null,
+  };
+}
+
+/** The duel may wake once the player owns a lightsaber. */
+export function openMorgoth(campaign) {
+  const base = campaign && typeof campaign === 'object' ? campaign : createCampaign();
+  if (base.morgoth === 'dead') return base;
+  return { ...base, morgoth: 'open' };
+}
+
+/** Record owning a ring (the backpack holds the item; this is
+ *  the campaign mirror the gate, HUD and zone read). */
+export function claimRing(campaign, ringId) {
+  const base = campaign && typeof campaign === 'object' ? campaign : createCampaign();
+  return { ...base, rings: claimRingState(base.rings, ringId) };
+}
+
+/** Flip the active ring's enabled flag. Returns a NEW record. */
+export function setRingEnabled(campaign, enabled) {
+  const base = campaign && typeof campaign === 'object' ? campaign : createCampaign();
+  return { ...base, rings: setRingEnabledState(base.rings, enabled) };
+}
+
+/** Wear an owned ring. Returns a NEW record. The One Ring
+ *  cannot be unseated while it is owned — it is worn while
+ *  it is owned. */
+export function selectRing(campaign, ringId) {
+  const base = campaign && typeof campaign === 'object' ? campaign : createCampaign();
+  return { ...base, rings: selectRingState(base.rings, ringId) };
+}
+
 /* ---------------- loot -> backpack ---------------- */
 
 /**
@@ -138,6 +221,22 @@ export function rewardItemInput() {
     name: SARUMAN_REWARD.name,
     qty: 1,
     meta: { weaponClass: SARUMAN_REWARD.class, source: 'middle-earth-finale', rarity: 'legendary' },
+  };
+}
+
+/** The lightsaber the volcano forge crafts (Merlin, Nov 27):
+ *  one per user, free, permanent once crafted. The forge is
+ *  the provisional acquisition — Kyber is the house's
+ *  lightsaber maker (lib/backpack/backpack.js), and his
+ *  field-forge stands at the volcano approach. Damage 30 is
+ *  provisional (balance is Merlin's call). */
+export function lightsaberItemInput() {
+  return {
+    id: 'lightsaber-mordor',
+    kind: 'weapon',
+    name: 'Lightsaber',
+    qty: 1,
+    meta: { weaponClass: 'saber', damage: 30, source: 'mordor-volcano-forge' },
   };
 }
 
@@ -183,6 +282,11 @@ export function loadCampaign() {
         if (Number.isFinite(n) && n > 0) out.heat[k] = Math.min(100, n);
       }
     }
+    out.guardians = sanitizeGuardianState(parsed.guardians);
+    out.moriaWalls = sanitizeMoriaWallState(parsed.moriaWalls);
+    if (parsed.morgoth === 'open' || parsed.morgoth === 'dead') out.morgoth = parsed.morgoth;
+    out.morgothKilledAt = Number.isFinite(parsed.morgothKilledAt) ? parsed.morgothKilledAt : null;
+    out.rings = sanitizeRingState(parsed.rings);
     return out;
   } catch {
     return createCampaign();

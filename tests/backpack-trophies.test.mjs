@@ -102,6 +102,18 @@ describe('trophyDetailFor', () => {
     assert.ok(line.includes('no effect yet'));
   });
 
+  it('shows a ring’s power, not just its name', () => {
+    const mending = { id: 'elven-ring-2', kind: 'ring', name: 'The Ring of Mending', qty: 1, meta: { ability: 'mending', abilityLabel: 'Mending', abilityText: 'Heal 2 health every second while worn.', found: null } };
+    const line = trophyDetailFor(mending, {});
+    assert.ok(line.includes('Heal 2 health every second while worn.'));
+    const gondor = { id: 'gondor-ring', kind: 'ring', name: 'The Ring of Gondor', qty: 1, meta: { ability: 'invisibility', abilityLabel: 'Invisibility', abilityText: 'Unseen — orcs, dragons, Saruman and Morgoth cannot sight you.', found: 'The tunnels beneath the White City' } };
+    const gline = trophyDetailFor(gondor, {});
+    assert.ok(gline.includes('Unseen'));
+    assert.ok(gline.includes('The tunnels beneath the White City'));
+    const bare = { id: 'elven-ring-1', kind: 'ring', name: 'The Ring of Dawnlight', qty: 1, meta: {} };
+    assert.equal(trophyDetailFor(bare, {}), 'A Ring of Power.');
+  });
+
   it('returns nothing for kinds without a detail', () => {
     const shard = { id: 'orc-shard', kind: 'material', name: 'Orc Shard', qty: 5, meta: {} };
     assert.equal(trophyDetailFor(shard, {}), '');

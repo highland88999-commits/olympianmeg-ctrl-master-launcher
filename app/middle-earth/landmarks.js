@@ -495,6 +495,80 @@ const BUILDERS = {
     }
     return { group: g, colliders };
   },
+
+  'hall-door'(R, T) {
+    // The door to the Great Hall (Merlin, Nov 27 — Gondor +
+    // Mordor): a white stone arch on the citadel's south face,
+    // gold-trimmed, warmly lit within. The mouth between the
+    // pillars is the teleport into the hall — the pillars carry
+    // colliders, the mouth carries none.
+    const g = new R.Group();
+    const white = mat(R, T, 'marbleTexture', 0xe8e2d2);
+    const gold = mat(R, T, 'stoneTexture', 0xc9a227);
+    g.add(box(R, 1.2, 7, 1.2, white, -1.9, 3.5, 0));
+    g.add(box(R, 1.2, 7, 1.2, white, 1.9, 3.5, 0));
+    g.add(box(R, 5.2, 1.1, 1.4, white, 0, 7.2, 0));
+    g.add(box(R, 5.2, 0.3, 1.5, gold, 0, 6.6, 0));
+    g.add(box(R, 0.3, 7, 1.3, gold, -1.3, 3.5, 0));
+    g.add(box(R, 0.3, 7, 1.3, gold, 1.3, 3.5, 0));
+    const within = new R.Mesh(
+      new R.PlaneGeometry(2.6, 6.4),
+      new R.MeshBasicMaterial({ color: 0xffc86e, transparent: true, opacity: 0.3, side: R.DoubleSide })
+    );
+    within.position.set(0, 3.2, 0);
+    g.add(within);
+    return { group: g, colliders: [{ x: -1.9, z: 0, r: 1 }, { x: 1.9, z: 0, r: 1 }] };
+  },
+
+  'volcano-door'(R, T) {
+    // The volcano door (Merlin, Nov 27 — Gondor + Mordor): a black
+    // basalt arch at Mount Doom's foot, sealed by a stone slab
+    // until all ten guardians are dead (the Saruman dormant-door
+    // template). The slab is returned as doorSlab + doorCollider
+    // so the zone can open it: hide the slab, zero the collider.
+    const g = new R.Group();
+    const basalt = mat(R, T, 'rockTexture', 0x1e1c22);
+    const rock = mat(R, T, 'stoneTexture', 0x3a3230);
+    g.add(box(R, 1.4, 8, 1.6, basalt, -2.2, 4, 0));
+    g.add(box(R, 1.4, 8, 1.6, basalt, 2.2, 4, 0));
+    g.add(box(R, 6, 1.2, 1.8, basalt, 0, 8.2, 0));
+    const slab = new R.Group();
+    slab.name = 'volcano-door-slab';
+    slab.add(box(R, 3.2, 7.4, 0.6, rock, 0, 3.7, 0));
+    const rune = new R.Mesh(
+      new R.TorusGeometry(1.1, 0.09, 8, 20),
+      glow(R, 0xff6a00, 1.4)
+    );
+    rune.position.set(0, 3.7, 0.35);
+    slab.add(rune);
+    g.add(slab);
+    const doorCollider = { x: 0, z: 0, r: 2.4, isDoorSlab: true };
+    return {
+      group: g,
+      colliders: [{ x: -2.2, z: 0, r: 1.1 }, { x: 2.2, z: 0, r: 1.1 }, doorCollider],
+      doorSlab: slab,
+      doorCollider,
+    };
+  },
+
+  'volcano-forge'(R, T) {
+    // Kyber's field-forge at the volcano approach (Merlin, Nov 27
+    // — Gondor + Mordor): the lightsaber is forged here. An
+    // open-air forge — glowing mouth, anvil, chimney, tool rack —
+    // in the dwarf-forge's line, but roofless under the ash sky.
+    const g = new R.Group();
+    const stone = mat(R, T, 'stoneTexture', 0x7d7a72);
+    const dark = mat(R, T, 'barkTexture', 0x3a332c);
+    g.add(box(R, 4.5, 2.6, 3, stone, 0, 1.3, -0.8));
+    g.add(cyl(R, 0.5, 0.65, 3.4, 8, stone, 1.8, 3.4, -1.6));
+    const mouth = box(R, 1.6, 1.1, 0.2, glow(R, 0x7db4ff, 1.6), -0.9, 0.9, 0.75);
+    g.add(mouth);
+    g.add(box(R, 1.2, 0.7, 0.8, dark, 0.6, 0.55, 1.4));
+    g.add(box(R, 1.5, 0.25, 0.5, mat(R, T, 'stoneTexture', 0x9a948a), 0.6, 1.0, 1.4));
+    const rune = box(R, 2.2, 0.4, 0.1, glow(R, 0x7db4ff, 0.9), 0, 2.8, 0.75);
+    g.add(rune);
+    return { group: g, colliders: [{ x: 0, z: 0, r: 2.6 }] };
+  },
 };
 
 /* Type aliases: pod defs name the place; an existing builder wears
