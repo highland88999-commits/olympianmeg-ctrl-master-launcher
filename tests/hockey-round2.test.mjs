@@ -124,7 +124,10 @@ test('PvP humanInputs: both humans skate from the map; solo path unchanged', () 
   assert.equal(you.x, 0);
   assert.equal(redC.x, 0);
 
-  // Solo: the single `human` still drives 'you' and nobody else moves.
+  // Solo: the single `human` still drives 'you' and nobody else moves from
+  // the input. (Round 5: separation may push the AI red center AWAY from
+  // the pile — he starts exactly on top of 'you' — but he never follows
+  // the human's direction.)
   const s2 = mk();
   const you2 = byId(s2, 'you');
   const redC2 = byId(s2, 'red-c');
@@ -132,7 +135,7 @@ test('PvP humanInputs: both humans skate from the map; solo path unchanged', () 
   redC2.x = 0; redC2.z = 0;
   stepHockey(s2, 0.05, { mx: 0, mz: 1 }, calm);
   assert.ok(you2.z > 0, 'solo human still skates');
-  assert.equal(redC2.z, 0, 'AI red center does not take the human input');
+  assert.ok(redC2.z <= 0, 'AI red center does not take the human input');
 });
 
 test('a red human is kept out of BLUE\'s crease (attacking crease is per-team)', () => {

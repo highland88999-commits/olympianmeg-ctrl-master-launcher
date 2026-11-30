@@ -19,12 +19,13 @@ import {
   SHOT_TYPES, SHOT_TIMING, slapPower, pickPassTarget, passLeadPoint,
 } from '@/lib/sports/hockey.js';
 import { loadSportPlayer } from '@/lib/sports/player-models.js';
-import { HOCKEY_CAMERA_FOLLOW, HOCKEY_CAMERA_CINEMATIC } from '@/lib/sports/hockey-camera.js';
-import { attachHelmetToModel, attachSkatesToModel, makeProceduralHockeyPlayer } from '@/lib/sports/hockey-player-look.js';
+import { HOCKEY_CAMERA_FOLLOW, HOCKEY_CAMERA_CINEMATIC, hockeyCameraPoseKeepOut } from '@/lib/sports/hockey-camera.js';
+import { attachHelmetToModel, attachSkatesToModel, makeProceduralHockeyPlayer, cachePlayerBones, applyPlayerPose, makeJerseyShell, makeAttachmentAnchors, updateAttachmentAnchors } from '@/lib/sports/hockey-player-look.js';
+import { computeSkatePose, goaliePose, advanceSkatePhase, SHOT_DURATIONS } from '@/lib/sports/hockey-animation.js';
 import { drawHockeyScoreboard, drawHockeyGoalCinematic } from '@/lib/sports/hockey-scoreboard.js';
 import { createHockeyAudio } from './audio.js';
 import {
-  HOCKEY_JERSEYS, jerseyDesignById, resolveJerseyColors, canPickJersey, defaultJerseyPicks,
+  HOCKEY_JERSEYS, jerseyDesignById, resolveJerseyColors, canPickJersey, defaultJerseyPicks, teamColorName,
 } from '@/lib/sports/hockey-jerseys.js';
 import {
   HockeySync, createHockeyRoom, joinHockeyRoom, getHockeyPlayerId,
@@ -142,6 +143,9 @@ export default function HockeyPage() {
   // Camera rig lerp state (round 3): starts on the follow rig; the goal
   // cinematic pulls back to the wide rig for 3.6 s, then returns.
   const camRigRef = useRef({ ...HOCKEY_CAMERA_FOLLOW });
+  // Round 5 (order 4): smoothed net keep-out offset — the lateral shift
+  // lerps with the same rate as the anchor so the camera never jumps.
+  const keepOutXRef = useRef(0);
   // applyJerseys lives in the scene effect (it needs the meshes); the
   // picker calls it through this ref when the jerseys change.
   const applyJerseysRef = useRef(null);
@@ -519,24 +523,34 @@ export default function HockeyPage() {
     // The crowd (order 10): real 3D figures on the stand tops, so the
     // wave after a goal reads. The stands keep their speckle texture as
     // a backdrop; the figures jump in sequence around the arena.
+    // Round 5 (order 5, corrected): the "coloured tile patchwork" is the
+    // 3D crowd FIGURES, not the stands texture (the stand texels are ~9 cm
+    // — far too small to make those big blocks; the figures are 0.44 m
+    // capsules in solid vivid colours, spaced 2.4 m apart, so up close
+    // each one reads as a flat bright tile). The figures are denser now
+    // (1.2 m spacing, ~274 figures) and wear a muted palette, so they
+    // merge into a crowd mass instead of a tile grid. The wave is
+    // per-figure, so it still travels.
     const crowdSpots = [];
     for (const sx of [-1, 1]) {
       for (const rx of [18.6, 21.4]) {
-        for (let z = -32; z <= 32; z += 2.4) crowdSpots.push([sx * rx, 4.5, z]);
+        for (let z = -32; z <= 32; z += 1.2) crowdSpots.push([sx * rx, 4.5, z]);
       }
     }
     for (const sz of [-1, 1]) {
-      for (let x = -17; x <= 17; x += 2.4) crowdSpots.push([x, 4.5, sz * 35]);
+      for (let x = -17; x <= 17; x += 1.2) crowdSpots.push([x, 4.5, sz * 35]);
     }
-    const crowd = makeCrowd(scene, { seed: 0xc0d, spots: crowdSpots });
+    const crowd = makeCrowd(scene, {
+      seed: 0xc0d, spots: crowdSpots,
+      palette: ['#832525', '#204887', '#875706', '#136c34', '#5c2f88', '#888a8b'],
+    });
     // Hanging scoreboard at the FAR end (order 1 — NO OVERLAP): the old
     // board hung over centre ice and swung across the screen, covering
     // the upper play area. At the far end (z = -33) it is always in the
-    // background, beyond the far net, never over the play. It hangs low
-    // enough (centre y 7, bottom edge y 5) that its bottom edge peeks
-    // into the top of the frame even at centre ice, and it sits well
-    // inside the frame when the play is at the far end — which is where
-    // goals happen. Canvas face (score + LIVE puck-cam, redrawn live),
+    // background, beyond the far net, never over the play. Round 5: it
+    // hangs at centre y 5 (top y 7, bottom y 3) — the old centre y 7 had
+    // its top cut off at the frame edge and its right side hidden behind
+    // the radio orb. Canvas face (score + LIVE puck-cam, redrawn live),
     // readable from both ends, gold trim, cables up out of frame.
     const sbCanvas = document.createElement('canvas');
     sbCanvas.width = 1024;
@@ -552,18 +566,18 @@ export default function HockeyPage() {
       new THREE.BoxGeometry(8, 4, 1.2),
       [sbSideMat, sbSideMat, sbSideMat, sbSideMat, sbFaceMat, sbFaceMat]
     );
-    boardBox.position.set(0, 7, -(RINK_L / 2 + 3));
+    boardBox.position.set(0, 5.0, -(RINK_L / 2 + 3));
     scene.add(boardBox);
     const boardTrim = new THREE.Mesh(
       new THREE.BoxGeometry(8.1, 0.14, 1.3),
       new THREE.MeshStandardMaterial({ color: '#fbbf24', emissive: '#fbbf24', emissiveIntensity: 1.2 })
     );
-    boardTrim.position.set(0, 9.05, -(RINK_L / 2 + 3));
+    boardTrim.position.set(0, 7.05, -(RINK_L / 2 + 3));
     scene.add(boardTrim);
     const cableMat = new THREE.MeshBasicMaterial({ color: '#334155' });
     for (const cx of [-2.5, 2.5]) {
       const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 5, 6), cableMat);
-      cable.position.set(cx, 11.5, -(RINK_L / 2 + 3));
+      cable.position.set(cx, 9.5, -(RINK_L / 2 + 3));
       scene.add(cable);
     }
     // Redraw the jumbotron face. While a goal cinematic is running the
@@ -572,16 +586,23 @@ export default function HockeyPage() {
     // feed); `now` is the frame timestamp.
     const drawScoreboard = (h, state, now) => {
       const anim = goalAnimRef.current;
+      // Round 5 (order 2): the board label is the design's ACTUAL colour,
+      // not a fixed RED — the board and the ice agree.
+      const blueColor = teamColorFor('blue');
+      const redColor = teamColorFor('red');
       if (anim && now - anim.start < GOAL_CINEMATIC_MS) {
         drawHockeyGoalCinematic(sbCtx, sbCanvas.width, sbCanvas.height, {
           team: anim.team, scorer: anim.scorer, number: anim.number,
           blue: anim.blue, red: anim.red, t: (now - anim.start) / GOAL_CINEMATIC_MS,
+          blueColor, redColor,
         });
         sbFaceMat.emissiveIntensity = 1.2;
       } else {
         if (anim) { goalAnimRef.current = null; sbFaceMat.emissiveIntensity = 0.55; }
         drawHockeyScoreboard(sbCtx, sbCanvas.width, sbCanvas.height, {
           blue: h.blue, red: h.red, period: h.period, clock: h.clock || '',
+          blueColor, redColor,
+          blueName: teamColorName(blueColor, 'BLUE'), redName: teamColorName(redColor, 'RED'),
           feed: state ? {
             players: state.players.map((p) => ({ x: p.x, z: p.z, team: p.team, role: p.role, benched: p.benched })),
             puck: { x: state.puck.x, z: state.puck.z },
@@ -600,12 +621,20 @@ export default function HockeyPage() {
     const playerMeshes = {};
     const stickAnims = {}; // playerId -> { type, start } (strike in progress)
     const falls = {}; // playerId -> { start } (checked player going down)
+    // Round 5 (order 1): per-player animation state — stride phase, last
+    // facing yaw (turn rate), last speed (hockey stops), stop expiry, and
+    // the goalies' butterfly (saveU, 0..1, set on a save, decays).
+    const skatePhase = {};
+    const prevYaw = {};
+    const prevSpeed = {};
+    const stopUntil = {};
+    const goalieSaveU = {};
     // Jerseys (orders 2 + 7): the team colours come from the picked
     // hoodie designs, the jersey fabric is the seeded weave, and every
-    // player wears the design's crest on their chest. applyJerseys()
+    // player wears a real jersey shell (round 5) — torso + sleeves +
+    // roster number + the picked Hoodie design as chest art. applyJerseys()
     // re-points everything when the picker changes the designs; it is
-    // also called when a GLB or a crest image lands.
-    const crestTexCache = new Map(); // productId -> THREE.Texture
+    // also called when a GLB lands.
     function teamColorFor(team) {
       const colors = resolveJerseyColors(
         jerseyDesignById(jerseysRef.current.blue),
@@ -618,36 +647,6 @@ export default function HockeyPage() {
       const color = teamColorFor(team);
       const seed = hashString(`${design ? design.productId : team}:${color}`);
       return cachedMaps('hockey-jersey', seed, () => jerseyMaps(seed, color)).map;
-    }
-    function monogramTexture(design, color) {
-      const c = document.createElement('canvas');
-      c.width = 128; c.height = 128;
-      const x = c.getContext('2d');
-      x.fillStyle = color;
-      x.beginPath(); x.arc(64, 64, 62, 0, Math.PI * 2); x.fill();
-      x.fillStyle = '#f8fafc';
-      x.font = '800 44px sans-serif';
-      x.textAlign = 'center'; x.textBaseline = 'middle';
-      const initials = (design ? design.name : '?').split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-      x.fillText(initials, 64, 66);
-      const t = new THREE.CanvasTexture(c);
-      t.colorSpace = THREE.SRGBColorSpace;
-      return t;
-    }
-    function crestTextureFor(team) {
-      const design = jerseyDesignById(jerseysRef.current[team]);
-      if (!design) return null;
-      if (crestTexCache.has(design.productId)) return crestTexCache.get(design.productId);
-      // Start with the monogram (always available), swap in the real
-      // design image when it loads.
-      const mono = monogramTexture(design, teamColorFor(team));
-      crestTexCache.set(design.productId, mono);
-      new THREE.TextureLoader().load(design.image, (tex) => {
-        tex.colorSpace = THREE.SRGBColorSpace;
-        crestTexCache.set(design.productId, tex);
-        applyJerseys();
-      });
-      return mono;
     }
     function applyJerseyToGroup(p, g) {
       const color = teamColorFor(p.team);
@@ -670,10 +669,13 @@ export default function HockeyPage() {
           if (model.userData.setTeamEmissive) model.userData.setTeamEmissive(color, JERSEY_EMISSIVE);
         }
       }
-      const crest = g.userData.crest;
-      if (crest) {
-        const tex = crestTextureFor(p.team);
-        if (tex) { crest.material.map = tex; crest.material.needsUpdate = true; }
+      const shell = g.userData.shell;
+      if (shell) {
+        // Round 5: the real jersey shell — colour + roster number + the
+        // picked Hoodie design as chest art. The old "HH"/"MA" disc is gone.
+        shell.setColor(color);
+        shell.setNumber(p.number || 0);
+        shell.setDesign(jerseyDesignById(jerseysRef.current[p.team]));
       }
     }
     function applyJerseys() {
@@ -692,23 +694,26 @@ export default function HockeyPage() {
       g.add(stick);
       g.userData.stick = stick;
       g.userData.isGoalie = isGoalie;
-      // Chest crest: the picked hoodie design, worn on the jersey.
-      const crest = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.55, 0.55),
-        new THREE.MeshBasicMaterial({ map: crestTextureFor(p.team), transparent: true }),
-      );
-      crest.position.set(0, 1.05, 0.32);
-      g.add(crest);
-      g.userData.crest = crest;
+      // Real jersey shell (round 5): a CGI garment — torso + sleeves +
+      // roster number + the picked Hoodie design as chest art — worn over
+      // the body. The old "HH"/"MA" crest disc is gone.
+      const shell = makeJerseyShell({ teamColor: teamColorFor(p.team), number: p.number || 0, isGoalie });
+      g.add(shell.group);
+      g.userData.shell = shell;
       scene.add(g);
       playerMeshes[p.id] = g;
       loadSportPlayer('hockey', isGoalie).then((model) => {
         g.userData.model = model;
         g.add(model);
-        attachSkatesToModel(model, g);
+        g.userData.skates = attachSkatesToModel(model, g);
         // Round 4 (Merlin): black CGI helmet on every GLB player, goalie too.
         // The procedural fallback keeps its own white helmet.
         g.userData.helmet = attachHelmetToModel(model, g);
+        // Round 5: cache the bones for the procedural skating animation,
+        // and build the helmet/skate re-anchors — once the limbs move,
+        // the helmet and skates (positioned once at load) would detach.
+        g.userData.bones = cachePlayerBones(model, 1.8);
+        g.userData.attach = makeAttachmentAnchors(model, g, g.userData.skates, g.userData.helmet);
         applyJerseyToGroup(p, g);
       }).catch(() => {
         // Fallback: full procedural player (jersey, helmet, legs, skates)
@@ -721,20 +726,54 @@ export default function HockeyPage() {
         applyJerseyToGroup(p, g);
       });
     }
+    // Round 5 (order 9): bigger, brighter, drawn through the clump so the
+    // "you" ring stays visible at phone distance (verdict #2 couldn't see
+    // it under the pile).
     const youRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.6, 0.8, 20),
-      new THREE.MeshBasicMaterial({ color: '#fbbf24', side: THREE.DoubleSide })
+      new THREE.RingGeometry(0.7, 0.95, 24),
+      new THREE.MeshBasicMaterial({ color: '#fde047', side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthTest: false })
     );
     youRing.rotation.x = -Math.PI / 2;
     youRing.position.y = 0.02;
+    youRing.renderOrder = 999;
     scene.add(youRing);
 
     // Puck — spins as it slides, with a soft shadow tracking it.
+    // Round 5 (order 10): bigger (r 0.36) with a bright amber rim ring, a
+    // soft glow disc under it, and fading ghost discs when it flies loose
+    // and fast — the small black disc was nearly invisible on grey ice.
     const puck = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.3, 0.3, 0.15, 12),
+      new THREE.CylinderGeometry(0.36, 0.36, 0.15, 12),
       new THREE.MeshStandardMaterial({ color: '#111111', roughness: 0.6 })
     );
     scene.add(puck);
+    const puckRim = new THREE.Mesh(
+      new THREE.RingGeometry(0.30, 0.36, 20),
+      new THREE.MeshBasicMaterial({ color: '#fbbf24', side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthTest: false })
+    );
+    puckRim.rotation.x = -Math.PI / 2;
+    puckRim.position.y = 0.12;
+    puckRim.renderOrder = 998;
+    scene.add(puckRim);
+    const puckGlow = new THREE.Mesh(
+      new THREE.CircleGeometry(0.55, 20),
+      new THREE.MeshBasicMaterial({ color: '#fbbf24', transparent: true, opacity: 0.18, depthWrite: false })
+    );
+    puckGlow.rotation.x = -Math.PI / 2;
+    puckGlow.position.y = 0.015;
+    scene.add(puckGlow);
+    const puckGhosts = [];
+    for (let gi = 0; gi < 5; gi++) {
+      const ghost = new THREE.Mesh(
+        new THREE.CircleGeometry(0.36, 16),
+        new THREE.MeshBasicMaterial({ color: '#fbbf24', transparent: true, opacity: 0, depthWrite: false })
+      );
+      ghost.rotation.x = -Math.PI / 2;
+      ghost.position.y = 0.015;
+      scene.add(ghost);
+      puckGhosts.push(ghost);
+    }
+    const puckTrail = []; // ring buffer of recent puck positions (oldest first)
     const puckShadow = new THREE.Mesh(
       new THREE.CircleGeometry(0.34, 16),
       new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.3, depthWrite: false })
@@ -783,7 +822,13 @@ export default function HockeyPage() {
     let raf = 0;
     let last = performance.now();
     let cancelled = false;
-    const msgRef = { current: '' };
+    // Round 5 (order 7): single-slot toast — one message at a time, with
+    // an expiry, so toasts never stack on the jumbotron or contradict each
+    // other (GOAL! + a stale 'Saved!'). Latest wins; a save never
+    // overwrites a live goal toast. Durations: goal 3.6 s (the cinematic),
+    // everything else 2.5 s, 'Saved!' 1.2 s.
+    const toastRef = { current: { text: '', until: 0 } };
+    const setToast = (text, ms, now) => { toastRef.current = { text, until: now + ms }; };
     const audio = audioRef.current;
     const lastBoardsAt = { current: 0 };
     const lastScrapeAt = { current: 0 };
@@ -793,23 +838,30 @@ export default function HockeyPage() {
     const lastShooterRef = { current: null };
     const reactToEvents = (events, st, now) => {
       for (const ev of events) {
-        if (ev.type === 'goal') msgRef.current = ev.team === 'blue' ? 'GOAL!' : 'They scored.';
-        if (ev.type === 'period') msgRef.current = ev.period === 'ot' ? 'OVERTIME — sudden death' : `Period ${ev.period}`;
-        if (ev.type === 'penalty') msgRef.current = `${ev.team === 'blue' ? 'Blue' : 'Red'} penalty: ${ev.reason} (${fmtClock(ev.seconds || 120)})`;
-        if (ev.type === 'offside') msgRef.current = 'Offside!';
-        if (ev.type === 'delayedOffside') msgRef.current = 'Delayed offside — tag up!';
-        if (ev.type === 'delayedPenalty') msgRef.current = `Delayed penalty on ${ev.team === 'blue' ? 'Blue' : 'Red'}…`;
-        if (ev.type === 'penaltyWiped') msgRef.current = 'Goal wipes out the delayed penalty.';
-        if (ev.type === 'penaltyEnded') msgRef.current = 'Shorthanded goal — penalty over.';
-        if (ev.type === 'icing') msgRef.current = 'Icing! Faceoff deep in the zone.';
-        if (ev.type === 'icingWaved') msgRef.current = 'Icing waved off — play on.';
-        if (ev.type === 'penaltyShot') msgRef.current = 'PENALTY SHOT!';
-        if (ev.type === 'penaltyShotMiss') msgRef.current = 'Stopped! No goal.';
-        if (ev.type === 'creaseViolation') msgRef.current = 'No goal — crease violation!';
-        if (ev.type === 'check') msgRef.current = ev.checker === 'you' ? 'Big hit!' : 'You got leveled.';
-        if (ev.type === 'save') msgRef.current = 'Saved!';
-        if (ev.type === 'shootout') msgRef.current = 'SHOOTOUT';
-        if (ev.type === 'shootoutResult') msgRef.current = ev.scored ? (ev.team === 'blue' ? 'Scores!' : 'They score.') : 'Stopped!';
+        if (ev.type === 'goal') setToast(ev.team === 'blue' ? 'GOAL!' : 'They scored.', GOAL_CINEMATIC_MS, now);
+        if (ev.type === 'period') setToast(ev.period === 'ot' ? 'OVERTIME — sudden death' : `Period ${ev.period}`, 2500, now);
+        if (ev.type === 'penalty') setToast(`${ev.team === 'blue' ? 'Blue' : 'Red'} penalty: ${ev.reason} (${fmtClock(ev.seconds || 120)})`, 2500, now);
+        if (ev.type === 'offside') setToast('Offside!', 2500, now);
+        if (ev.type === 'delayedOffside') setToast('Delayed offside — tag up!', 2500, now);
+        if (ev.type === 'delayedPenalty') setToast(`Delayed penalty on ${ev.team === 'blue' ? 'Blue' : 'Red'}…`, 2500, now);
+        if (ev.type === 'penaltyWiped') setToast('Goal wipes out the delayed penalty.', 2500, now);
+        if (ev.type === 'penaltyEnded') setToast('Shorthanded goal — penalty over.', 2500, now);
+        if (ev.type === 'icing') setToast('Icing! Faceoff deep in the zone.', 2500, now);
+        if (ev.type === 'icingWaved') setToast('Icing waved off — play on.', 2500, now);
+        if (ev.type === 'penaltyShot') setToast('PENALTY SHOT!', 2500, now);
+        if (ev.type === 'penaltyShotMiss') setToast('Stopped! No goal.', 2500, now);
+        if (ev.type === 'creaseViolation') setToast('No goal — crease violation!', 2500, now);
+        if (ev.type === 'check') setToast(ev.checker === 'you' ? 'Big hit!' : 'You got leveled.', 2500, now);
+        if (ev.type === 'save') {
+          // A save never overwrites a live goal toast (no GOAL! + 'Saved!').
+          const cur = toastRef.current;
+          const goalLive = (cur.text === 'GOAL!' || cur.text === 'They scored.') && now < cur.until;
+          if (!goalLive) setToast('Saved!', 1200, now);
+          // The goalie butterflies on the save.
+          if (ev.goalie) goalieSaveU[ev.goalie] = 1;
+        }
+        if (ev.type === 'shootout') setToast('SHOOTOUT', 2500, now);
+        if (ev.type === 'shootoutResult') setToast(ev.scored ? (ev.team === 'blue' ? 'Scores!' : 'They score.') : 'Stopped!', 2500, now);
         // Sound effects + animations, keyed off the same events.
         if (ev.type === 'shot') {
           lastShooterRef.current = ev.playerId;
@@ -969,11 +1021,16 @@ export default function HockeyPage() {
         }
       } else if (startedRef.current && state.status === 'faceoff') {
         if (!frame.foTimer) frame.foTimer = now;
-        if (now - frame.foTimer > 1500) {
+        // Round 5 (order 6): the rink must not empty during the goal moment
+        // — the faceoff reset waits until the 3.6 s goal cinematic has
+        // finished, so the players stay visible on the ice for the whole
+        // GOAL! moment instead of vanishing for the last ~2 s.
+        const cinematicOver = !goalAnimRef.current || now - goalAnimRef.current.start >= GOAL_CINEMATIC_MS;
+        if (now - frame.foTimer > 1500 && cinematicOver) {
           faceoff(state, state.nextFaceoffZ || 0);
           state.nextFaceoffZ = 0;
           frame.foTimer = 0;
-          msgRef.current = '';
+          toastRef.current = { text: '', until: 0 };
         }
       }
 
@@ -1066,6 +1123,73 @@ export default function HockeyPage() {
             m.rotation.x = 0;
           }
         }
+        // Round 5 (order 1): procedural skating animation (GLB path only —
+        // the bones are cached when the GLB loads; the procedural fallback
+        // keeps breathing). Legs stride with speed, arms swing, the stick
+        // arm follows the shot, the body leans into turns, defencemen skate
+        // backwards facing the play, the goalie tracks the puck and
+        // butterflies on a save. The helmet + skates re-anchor after the
+        // pose, or they would detach once the limbs move.
+        if (m.userData.bones) {
+          const isGoalie = p.role === 'G';
+          // Turn rate from the facing yaw change (clamped — a faceoff snap
+          // is not a crossover).
+          const yaw = m.rotation.y;
+          const prevY = prevYaw[p.id];
+          const turnRate = prevY === undefined || dt <= 0 ? 0 : Math.max(-2, Math.min(2, (yaw - prevY) / dt));
+          prevYaw[p.id] = yaw;
+          // Backwards: defencemen moving against their facing (dot < -0.5).
+          const fwdX = Math.sin(yaw);
+          const fwdZ = Math.cos(yaw);
+          const velX = prev && dt > 0 ? (p.x - prev.x) / dt : 0;
+          const velZ = prev && dt > 0 ? (p.z - prev.z) / dt : 0;
+          const backwards = (p.role === 'LD' || p.role === 'RD') && speed > 0.5
+            && (velX * fwdX + velZ * fwdZ) / speed < -0.5;
+          // Hockey stop: a sharp deceleration while fast, decaying ~0.4 s.
+          const lastSpeed = prevSpeed[p.id] || 0;
+          if (lastSpeed > 5 && lastSpeed - speed > 4) stopUntil[p.id] = now + 400;
+          prevSpeed[p.id] = speed;
+          const stopping = stopUntil[p.id] && now < stopUntil[p.id] ? (stopUntil[p.id] - now) / 400 : 0;
+          const stopDir = Math.sign(velX * fwdZ - velZ * fwdX) || 1;
+          // Shot: the strike in progress (kind + u), or the human's
+          // wind-up while holding SHOOT.
+          let shot = null;
+          const sa = stickAnims[p.id];
+          if (sa) {
+            const dur = SHOT_DURATIONS[sa.type] || 0.3;
+            shot = { kind: sa.type, u: ((now - sa.start) / 1000) / dur };
+          } else if (p.id === 'you' && hold.active && carrying) {
+            const dur = (now - hold.start) / 1000;
+            const kind = dur < SHOT_TIMING.wristMax ? 'wrist' : dur <= SHOT_TIMING.backhandMax ? 'backhand' : 'slap';
+            shot = { kind, u: Math.min(0.4, dur / (SHOT_DURATIONS[kind] || 0.3)) };
+          }
+          const celebrate = !!goalAnimRef.current && p.id === lastShooterRef.current;
+          const signedSpeed = backwards ? -speed : speed;
+          skatePhase[p.id] = advanceSkatePhase(skatePhase[p.id] || 0, signedSpeed, dt);
+          if (isGoalie) {
+            // The goalie tracks the puck across the mouth (-1..1) and
+            // butterflies on a save (saveU decays; a shot heading at his
+            // net ramps it up).
+            const goalZ = p.team === 'blue' ? GOAL_LINE_Z : -GOAL_LINE_Z;
+            const puckX = Math.max(-1, Math.min(1, state.puck.x / 2));
+            let saveU = goalieSaveU[p.id] || 0;
+            const loose = !state.puck.holder;
+            const shotAtMe = loose && Math.abs(state.puck.vz || 0) > 6
+              && Math.sign(state.puck.vz || 0) === Math.sign(goalZ - state.puck.z)
+              && Math.abs(state.puck.z - goalZ) < 15;
+            saveU = shotAtMe ? Math.min(1, saveU + dt * 3) : Math.max(0, saveU - dt * 2);
+            goalieSaveU[p.id] = saveU;
+            applyPlayerPose(m.userData.bones, goaliePose({
+              phase: skatePhase[p.id], speed, puckX, saveU, time: ht,
+            }));
+          } else {
+            applyPlayerPose(m.userData.bones, computeSkatePose({
+              phase: skatePhase[p.id], speed, turnRate, role: p.role,
+              backwards, stopping, stopDir, shot, celebrate, time: ht,
+            }));
+          }
+          updateAttachmentAnchors(m, m.userData.attach);
+        }
         // Stick motion: wind-up while the human holds SHOOT, strike on the
         // shot event. Wrist = quick snap, backhand = sweep across, slap =
         // big wind-up then a full swing. The stick rides the group, so it
@@ -1110,6 +1234,9 @@ export default function HockeyPage() {
       if (you && you.penalty <= 0) {
         youRing.position.x = you.x;
         youRing.position.z = you.z;
+        // Round 5 (order 9): a gentle pulse so the ring reads even in a pile.
+        const pulse = 1 + 0.06 * Math.sin(now / 240);
+        youRing.scale.set(pulse, pulse, 1);
         youRing.visible = true;
       } else {
         youRing.visible = false;
@@ -1126,6 +1253,20 @@ export default function HockeyPage() {
       prevPuck.z = puck.position.z;
       puckShadow.position.x = puck.position.x;
       puckShadow.position.z = puck.position.z;
+      // Round 5 (order 10): the rim + glow ride the puck; the ghost trail
+      // fades behind a fast loose puck (not while it is carried).
+      puckRim.position.set(puck.position.x, 0.12, puck.position.z);
+      puckGlow.position.set(puck.position.x, 0.015, puck.position.z);
+      const puckSpeed = dt > 0 ? pkDist / dt : 0;
+      puckTrail.push({ x: puck.position.x, z: puck.position.z });
+      if (puckTrail.length > 5) puckTrail.shift();
+      const showTrail = !state.puck.holder && puckSpeed > 6;
+      puckGhosts.forEach((ghost, gi) => {
+        if (!showTrail || gi >= puckTrail.length - 1) { ghost.material.opacity = 0; return; }
+        const pt = puckTrail[gi];
+        ghost.position.set(pt.x, 0.015, pt.z);
+        ghost.material.opacity = 0.25 * (gi + 1) / puckTrail.length;
+      });
 
       // Camera (orders 2 + 4, round 3): a real sports-game follow cam —
       // tight on the anchor so the players read as bodies at phone
@@ -1157,7 +1298,12 @@ export default function HockeyPage() {
         camRigRef.current.ahead += (rig.ahead - camRigRef.current.ahead) * k;
         camRigRef.current.fov += (rig.fov - camRigRef.current.fov) * k;
         const rh = camRigRef.current;
-        camera.position.set(ax, rh.height, az + rh.back);
+        // Round 5 (order 4): net keep-out — near a goal line the camera
+        // shifts sideways (smoothed through a ref) so the net doesn't fill
+        // the frame over the player. The lookAt stays on the anchor.
+        const keepOut = hockeyCameraPoseKeepOut(ax, az, rh);
+        keepOutXRef.current += (keepOut.keepOutX - keepOutXRef.current) * k;
+        camera.position.set(ax + keepOutXRef.current, rh.height, az + rh.back);
         camera.lookAt(ax, 0, az - rh.ahead);
         if (Math.abs(camera.fov - rh.fov) > 0.01) { camera.fov = rh.fov; camera.updateProjectionMatrix(); }
       }
@@ -1171,7 +1317,7 @@ export default function HockeyPage() {
       const nextHud = {
         blue: state.score.blue, red: state.score.red, period: periodLabel,
         clock: state.period === 'shootout' ? '' : `${mins}:${secs}`,
-        message: msgRef.current, winner: state.winner,
+        message: now < toastRef.current.until ? toastRef.current.text : '', winner: state.winner,
         shootout: state.period === 'shootout' ? state.shootout : null,
         youPenalty: you ? Math.ceil(you.penalty) : 0,
       };
@@ -1245,6 +1391,18 @@ export default function HockeyPage() {
           s.puck.vx = 0;
           s.puck.vz = 0;
         },
+        // Debug-only (round 5): teleport a player (holder cleared so the
+        // puck stays put) — the probe puts 'you' on the goal line for the
+        // net keep-out check.
+        movePlayer: (id, x, z) => {
+          const s = gameRef.current;
+          const p = s.players.find((q) => q.id === id);
+          if (!p) return false;
+          if (s.puck.holder === id) s.puck.holder = null;
+          p.x = x;
+          p.z = z;
+          return true;
+        },
         camAnchor: () => ({ x: camAnchorRef.current.x, z: camAnchorRef.current.z }),
         goalAnim: () => (goalAnimRef.current ? { team: goalAnimRef.current.team, scorer: goalAnimRef.current.scorer } : null),
         waveAge: () => (waveStartRef.current ? (performance.now() - waveStartRef.current) / 1000 : null),
@@ -1252,7 +1410,7 @@ export default function HockeyPage() {
         // which renderer each player uses (GLB vs procedural fallback),
         // whether the body is grounded (feet world y), the jersey colour,
         // and the projected on-screen size (head/feet screen Y, % of
-        // viewport height). Model-only bbox: the stick/crest/skates live
+        // viewport height). Model-only bbox: the stick/shell/skates live
         // in the group, so the group bbox would hide a floating body.
         // Never affects normal play.
         playerInfo: () => {
@@ -1305,11 +1463,36 @@ export default function HockeyPage() {
                 jerseyColor: tm[0] && tm[0].color ? `#${tm[0].color.getHexString()}` : null,
               };
             }
+            // Round 5: bone rotations for the animation probe — the stride
+            // is in the bones, so the probe reads the thigh/shin swing
+            // directly (a frozen T-pose would read constant). Null on the
+            // procedural fallback (no bones). And the jersey shell facts
+            // (present? number? colour?) — the crest disc is gone.
+            let bonePose = null;
+            if (model.userData && model.userData.setTeamColor) {
+              const grab = (suffix) => {
+                let found = null;
+                model.traverse((o) => { if (!found && o.isBone && typeof o.name === 'string' && o.name.endsWith(suffix)) found = o; });
+                return found ? [+found.rotation.x.toFixed(3), +found.rotation.y.toFixed(3), +found.rotation.z.toFixed(3)] : null;
+              };
+              bonePose = {
+                leftUpLeg: grab('LeftUpLeg'), rightUpLeg: grab('RightUpLeg'),
+                leftLeg: grab('LeftLeg'), rightLeg: grab('RightLeg'),
+              };
+            }
+            const shellInfo = g.userData.shell ? {
+              present: true,
+              number: g.userData.shell.number,
+              color: g.userData.shell.teamColor,
+            } : { present: false };
             out.push({
               id: p.id, team: p.team, role: p.role, model: kind,
               jersey: teamColorFor(p.team),
               helmet: helmetInfo,
               pants: pantsInfo,
+              shell: shellInfo,
+              crest: !!g.userData.crest,
+              bonePose,
               feetY: +box.min.y.toFixed(3), headY: +box.max.y.toFixed(3),
               heightPx: Math.round(Math.abs(feet.y - head.y)),
               heightPct: +((Math.abs(feet.y - head.y) / container.clientHeight) * 100).toFixed(1),
@@ -1331,7 +1514,7 @@ export default function HockeyPage() {
         boardRect: () => {
           const pts = [];
           for (const cx of [-4, 4]) {
-            for (const cy of [5, 9]) {
+            for (const cy of [3, 7]) { // round 5: board centre y 5 (top 7, bottom 3)
               pts.push(project(cx, cy, -(RINK_L / 2 + 3) + 0.6));
             }
           }
@@ -1413,8 +1596,11 @@ export default function HockeyPage() {
         </div>
         <a href="/" style={{ color: '#94a3b8', fontSize: 13, textDecoration: 'none', pointerEvents: 'auto' }}>✕ Leave</a>
       </div>
+      {/* Round 5 (order 7): the toast sits at the BOTTOM, above the orbs —
+          the old top:44 pill covered the header and overlapped the
+          jumbotron, and a stale 'Saved!' sat there for whole games. */}
       {hud.message && !hud.winner && (
-        <div style={{ position: 'absolute', top: 44, left: 0, right: 0, zIndex: 5, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
+        <div style={{ position: 'absolute', bottom: 180, left: 0, right: 0, zIndex: 5, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
           <div style={{ background: 'rgba(15,23,42,0.85)', color: '#fbbf24', padding: '6px 14px', borderRadius: 999, fontSize: 14, fontWeight: 700 }}>{hud.message}</div>
         </div>
       )}

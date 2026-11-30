@@ -96,8 +96,10 @@ test('cinematic rig: a wide hold — the board is the subject, not the players',
 test('hockeyCameraPose: camera sits behind + above the anchor, looking ahead past it', () => {
   const pose = hockeyCameraPose(2, -10, HOCKEY_CAMERA_FOLLOW);
   const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ≈ ${b}`);
-  close(pose.position.x, 2); close(pose.position.y, 4.5); close(pose.position.z, -3.5);
-  close(pose.lookAt.x, 2); close(pose.lookAt.y, 0); close(pose.lookAt.z, -15);
+  // Round 5: follow rig eased to {5.0, 7.0, 7} (verdict #3 — his own
+  // player filled the middle of the screen at spawn).
+  close(pose.position.x, 2); close(pose.position.y, 5.0); close(pose.position.z, -3);
+  close(pose.lookAt.x, 2); close(pose.lookAt.y, 0); close(pose.lookAt.z, -17);
   assert.equal(pose.fov, 60);
   const cine = hockeyCameraPose(0, -16.8, HOCKEY_CAMERA_CINEMATIC);
   close(cine.position.x, 0); close(cine.position.y, 16.5); close(cine.position.z, -3.3);
