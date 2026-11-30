@@ -139,7 +139,12 @@ describe('hub page wiring', () => {
     for (const key of ['volleyball', 'hockey', 'soccer', 'tennis', 'table-tennis', 'run-it-straight', 'dodgeball', 'beer-pong']) {
       assert.ok(src.includes(`key: '${key}'`), `sport ${key} still listed`);
     }
-    assert.ok(src.includes('routerRef.current.push(`/${portal.key}`)'), 'click still routes by portal key');
-    assert.ok(src.includes('raycaster.intersectObjects(portals.map((p) => p.mesh))'), 'raycast still targets ring meshes');
+    // Routing goes through the once-guarded enterSport helper (the walk-through
+    // entry shares it with click/tap); the push still routes by portal key.
+    assert.ok(src.includes('routerRef.current.push(`/${key}`)'), 'enterSport still routes by portal key');
+    assert.ok(src.includes('enterSport(portal.key)'), 'click still routes by portal key');
+    // Raycast targets ring meshes AND their video discs.
+    assert.ok(src.includes('targets.push(p.mesh, p.disc)'), 'raycast still targets ring meshes (plus video discs)');
+    assert.ok(src.includes('raycaster.intersectObjects(targets)'), 'raycast runs over the ring+disc targets');
   });
 });

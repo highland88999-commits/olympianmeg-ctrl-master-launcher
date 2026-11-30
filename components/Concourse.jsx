@@ -108,6 +108,13 @@ export const BASEBALL_ORB_EVENT = 'olympus:hub-baseball-orb';
 // — see yieldLift below.
 export const HOCKEY_ORBS_EVENT = 'olympus:hockey-orbs';
 
+// Soccer orbs (Soccer Round 2, Nov 29, 2026): the soccer page announces
+// on the house bus whenever its SHOOT orb is up, { visible }. The
+// Concourse icon listens and lifts clear while it lasts — see yieldLift
+// below. The SHOOT orb is smaller than hockey's column, so the lift is
+// +60 (SHOOT top edge bottom 136; Concourse anchor bottom 96; 136-96+20).
+export const SOCCER_ORBS_EVENT = 'olympus:soccer-orbs';
+
 // Tile order is composed in four visual movements (Merlin,
 // 2026-10-20 — "reorder the icons for best aesthetic pleasure"):
 //   Journey · Hub, Menu, Tour, Intro, Guide — the way in
@@ -287,6 +294,7 @@ export default function Concourse() {
   const [bikeOut, setBikeOut] = useState(false);
   const [baseballOut, setBaseballOut] = useState(false); // a baseball orb (SWING/QUIT) owns the bottom-right
   const [hockeyOut, setHockeyOut] = useState(false); // the hockey PASS/CHECK/SHOOT column owns the bottom-right
+  const [soccerOut, setSoccerOut] = useState(false); // the soccer SHOOT orb owns the bottom-right
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [bgPref, setBgPref] = useState({ kind: 'default' });
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -473,6 +481,15 @@ export default function Concourse() {
     const onHockeyOrbs = (e) => setHockeyOut(!!e?.detail?.visible);
     window.addEventListener(HOCKEY_ORBS_EVENT, onHockeyOrbs);
     return () => window.removeEventListener(HOCKEY_ORBS_EVENT, onHockeyOrbs);
+  }, []);
+
+  // Yield rule: the soccer SHOOT orb owns the bottom-right while a game
+  // runs (app/soccer/page.jsx announces it on SOCCER_ORBS_EVENT). Same
+  // pattern as the hockey rule.
+  useEffect(() => {
+    const onSoccerOrbs = (e) => setSoccerOut(!!e?.detail?.visible);
+    window.addEventListener(SOCCER_ORBS_EVENT, onSoccerOrbs);
+    return () => window.removeEventListener(SOCCER_ORBS_EVENT, onSoccerOrbs);
   }, []);
 
   const fireTile = useCallback(
@@ -750,7 +767,7 @@ export default function Concourse() {
   // power meter adds 20, top edge bottom 252. Bottom 96 + 176 =
   // bottom 272, which clears the column's top edge by 20 px even
   // with the meter up. Same !orbCustom rule as bike/baseball.)
-  const yieldLift = (bikeOut && !orbCustom ? 270 : 0) + (baseballOut && !orbCustom ? 272 : 0) + (hockeyOut && !orbCustom ? 176 : 0);
+  const yieldLift = (bikeOut && !orbCustom ? 270 : 0) + (baseballOut && !orbCustom ? 272 : 0) + (hockeyOut && !orbCustom ? 176 : 0) + (soccerOut && !orbCustom ? 60 : 0);
   // While the Orb is being dragged, drag x/y are its clamped
   // top-left px (see beginOrbDrag); otherwise it renders at its
   // remembered fractions, lifted clear of the bike controls when

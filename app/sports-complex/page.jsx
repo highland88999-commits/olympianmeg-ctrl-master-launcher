@@ -1,5 +1,12 @@
 // app/sports-complex/page.jsx — Olympus Sports Complex (Merlin, 2026-10-31).
 //
+// A WALKING experience (Merlin, 2026-11-29): you walk the plaza on foot
+// with the universal walking controls and the RINGS are the portals —
+// each ring carries the SAME video as that sport's portal-menu video
+// (/videos/portals/<key>.mp4, lib/portal-videos.js), the sport's name
+// hovers over its ring, and walking through a ring (or tapping it)
+// takes you into the sport. The left-side sport list is gone.
+//
 // Wrapped in sports graphics: stadium floodlights with light cones,
 // a running track ring, championship banners, floating sports balls,
 // and a golden trophy centerpiece. Portals to every sport.
@@ -20,6 +27,13 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useRouter } from 'next/navigation';
+import WalkJoystick from '@/components/world/WalkJoystick';
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import { useRadio } from '@/components/radio/RadioProvider';
+import { createWalker, stepWalker, applyLook, walkerCamera } from '@/lib/world/walk-controls';
+import { createKeyInput, attachDragLook } from '@/lib/world/walk-input';
+import { CONTROLS_HINT_FADE_MS, CONTROLS_HINT_FADE_OUT_MS } from '@/lib/world/controls-core';
+import { portalHasVideo } from '@/lib/portal-videos';
 import {
   cachedMaps, grassMaps, trackMaps, stoneMaps, metalMaps, goldMaps,
   bannerMaps, portalRingMaps, crowdMaps, soccerBallMaps, volleyballMaps,
@@ -38,13 +52,104 @@ const SPORTS = [
   { key: 'beer-pong', name: 'Beer Pong', icon: '🍺', color: '#fbbf24', angle: 315 },
 ];
 
+// Walk bounds + eye: the universal walking controls (lib/world).
+// Plaza radius 26, track out to 31, stands at 36 — the walker stays
+// inside 32 so they never walk through a stand. Eye 1.6 like the
+// training ground, so the rings (centre y 2.6) sit nicely in frame.
+const WALK_BOUND = 32;
+const WALK_EYE = 1.6;
+const SPAWN = { x: 0, z: 24, yaw: 0 }; // south edge, facing the trophy
+const RING_ENTER_DIST = 2.2; // walk this close to a ring's foot to enter
+const VIDEO_LOAD_TIMEOUT_MS = 8000;
+const ACCENT = '#fbbf24'; // trophy gold
+
+// Fallback face for a video disc while its portal video loads (or when
+// the video errors): the sport's icon + name on a dark poster. Drawn
+// once per sport on a canvas — no assets.
+function fallbackFaceTexture(sport) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const x = c.getContext('2d');
+  x.fillStyle = '#0f172a';
+  x.fillRect(0, 0, 512, 512);
+  x.strokeStyle = sport.color;
+  x.lineWidth = 10;
+  x.strokeRect(8, 8, 496, 496);
+  x.fillStyle = '#f8fafc';
+  x.textAlign = 'center';
+  x.font = '160px sans-serif';
+  x.fillText(sport.icon, 256, 250);
+  x.font = '700 44px sans-serif';
+  x.fillText(sport.name, 256, 340);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// The sport's name, hovering over its ring: white text on a pill in
+// the sport's colour. A sprite always faces the camera.
+function nameSpriteTexture(sport) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 96;
+  const x = c.getContext('2d');
+  x.fillStyle = sport.color;
+  x.beginPath();
+  x.roundRect(6, 6, 500, 84, 42);
+  x.fill();
+  x.fillStyle = '#0f172a';
+  x.font = '800 52px sans-serif';
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.fillText(sport.name, 256, 52);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export default function SportsComplexPage() {
   const containerRef = useRef(null);
   const router = useRouter();
   const routerRef = useRef(router);
   routerRef.current = router;
+  const joyRef = useRef({ fwd: 0, strafe: 0 });
+  const radio = useRadio();
   const [ready, setReady] = useState(false);
   const readyRef = useRef(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [hintShown, setHintShown] = useState(true);
+  const [hintFading, setHintFading] = useState(false);
+
+  // Radio dock: minimized while walking the complex (hockey pattern —
+  // the music keeps playing; restored on unmount). The joystick lives
+  // at the bottom of the screen and the dock would sit over it.
+  useEffect(() => {
+    const wasMinimized = radio.minimized;
+    if (radio.setMinimized) radio.setMinimized(true);
+    return () => { if (radio.setMinimized) radio.setMinimized(wasMinimized); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Hint pill: on screen for 5 s, fading over the last 500 ms
+  // (universal controls hint timing, lib/world/controls-core.js).
+  useEffect(() => {
+    const t1 = setTimeout(() => setHintFading(true), CONTROLS_HINT_FADE_MS - CONTROLS_HINT_FADE_OUT_MS);
+    const t2 = setTimeout(() => setHintShown(false), CONTROLS_HINT_FADE_MS);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, []);
+
+  // Fullscreen state tracking.
+  useEffect(() => {
+    const onFs = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', onFs);
+    return () => document.removeEventListener('fullscreenchange', onFs);
+  }, []);
+
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else document.documentElement.requestFullscreen().catch(() => {});
+  };
 
   useEffect(() => {
     const container = containerRef.current;
@@ -56,6 +161,22 @@ export default function SportsComplexPage() {
     renderer.setSize(container.clientWidth, container.clientHeight);
     container.appendChild(renderer.domElement);
     const camera = new THREE.PerspectiveCamera(60, container.clientWidth / container.clientHeight, 0.1, 400);
+
+    // The walker (universal walking controls, lib/world — the same
+    // primitives the training ground uses; no per-world control copy).
+    const walker = createWalker({ x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw });
+    const joy = joyRef.current;
+    const keys = createKeyInput();
+    keys.attach();
+    const detachLook = attachDragLook(renderer.domElement, {
+      onLook: (dx, dy) => applyLook(walker, dx, dy),
+    });
+    const enteredRef = { current: false };
+    const enterSport = (key) => {
+      if (enteredRef.current) return;
+      enteredRef.current = true;
+      routerRef.current.push(`/${key}`);
+    };
 
     // Lit night sky: gradient dome + seeded stars replaces the flat
     // background colour. Moonlight + sky bounce light the textures.
@@ -266,8 +387,18 @@ export default function SportsComplexPage() {
       balls.push(ball);
     });
 
-    // ---- Sport portals: taped glowing rings on stone pedestals ----
+    // ---- Sport portals: VIDEO rings on stone pedestals ----
+    // Each ring carries the SAME video as that sport's portal-menu
+    // video (/videos/portals/<key>.mp4 — the Concourse reads the same
+    // files). The video plays on a disc inside the torus; the sport's
+    // name hovers over the ring on a sprite. Videos load one at a
+    // time in ring order (the Concourse sequential-load pattern) so
+    // eight videos never hit the network at once; until a video is
+    // ready — or if it errors — the disc wears a poster fallback and
+    // the ring still enters the sport.
     const portals = [];
+    const portalDiscs = {};
+    const videoState = {}; // key -> { src, ready, errored }
     for (const sport of SPORTS) {
       const a = (sport.angle * Math.PI) / 180;
       const x = Math.cos(a) * 17;
@@ -284,6 +415,16 @@ export default function SportsComplexPage() {
       ring.position.set(x, 2.6, z);
       ring.lookAt(0, 2.6, 0);
       scene.add(ring);
+      // Video disc inside the ring (faces the plaza, like the ring).
+      const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(1.85, 32),
+        new THREE.MeshBasicMaterial({ map: fallbackFaceTexture(sport) })
+      );
+      disc.position.set(x, 2.6, z);
+      disc.lookAt(0, 2.6, 0);
+      scene.add(disc);
+      portalDiscs[sport.key] = disc;
+      videoState[sport.key] = { src: `/videos/portals/${sport.key}.mp4`, ready: false, errored: false };
       // Halo behind the ring so each portal glows in its sport colour
       const ringGlow = new THREE.Sprite(new THREE.SpriteMaterial({
         map: glowTex, color: new THREE.Color(sport.color), transparent: true, opacity: 0.22, depthWrite: false,
@@ -291,6 +432,13 @@ export default function SportsComplexPage() {
       ringGlow.scale.set(7, 7, 1);
       ringGlow.position.set(x, 2.6, z);
       scene.add(ringGlow);
+      // The sport's name, hovering over the ring.
+      const label = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: nameSpriteTexture(sport), transparent: true, depthWrite: false,
+      }));
+      label.scale.set(6, 1.125, 1);
+      label.position.set(x, 5.4, z);
+      scene.add(label);
       // Stone pedestal with white chalk ring
       const ped = new THREE.Mesh(
         new THREE.CylinderGeometry(1.6, 1.9, 0.5, 16),
@@ -302,23 +450,74 @@ export default function SportsComplexPage() {
       chalk.rotation.x = -Math.PI / 2;
       chalk.position.set(x, 0.51, z);
       scene.add(chalk);
-      portals.push({ ...sport, x, z, mesh: ring });
+      portals.push({ ...sport, x, z, mesh: ring, disc });
     }
 
-    // ---- Click to enter ----
+    // Sequential video load (Concourse pattern): one face at a time,
+    // per-video timeout so one slow file never stalls the rest.
+    let queueStopped = false;
+    let queueIdx = 0;
+    const videoEls = [];
+    const loadNextVideo = () => {
+      if (queueStopped || queueIdx >= SPORTS.length) return;
+      const sport = SPORTS[queueIdx++];
+      if (!portalHasVideo(sport.key)) { loadNextVideo(); return; }
+      const video = document.createElement('video');
+      video.muted = true;
+      video.loop = true;
+      video.playsInline = true;
+      video.preload = 'auto';
+      videoEls.push(video);
+      let settled = false;
+      const settle = (ok) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (ok) {
+          videoState[sport.key].ready = true;
+          const tex = new THREE.VideoTexture(video);
+          tex.colorSpace = THREE.SRGBColorSpace;
+          const disc = portalDiscs[sport.key];
+          if (disc) {
+            disc.material.map = tex;
+            disc.material.needsUpdate = true;
+            disc.userData.videoTex = tex;
+            disc.userData.video = video;
+          }
+          video.play().catch(() => {});
+        } else {
+          videoState[sport.key].errored = true;
+        }
+        loadNextVideo();
+      };
+      const timer = setTimeout(() => settle(false), VIDEO_LOAD_TIMEOUT_MS);
+      video.addEventListener('canplay', () => settle(true), { once: true });
+      video.addEventListener('error', () => settle(false), { once: true });
+      video.src = `/videos/portals/${sport.key}.mp4`; // src alone starts the load (the Concourse pattern has no load() call; an explicit load() aborts the in-flight src-triggered request -> ERR_ABORTED)
+    };
+    loadNextVideo();
+
+    // ---- Click / tap to enter (a look-drag is not a tap: the click
+    // is ignored when the pointer moved more than 10 px) ----
     const raycaster = new THREE.Raycaster();
     const mouse = new THREE.Vector2();
+    let downPos = null;
+    const onPointerDown = (e) => { downPos = { x: e.clientX, y: e.clientY }; };
     const onClick = (e) => {
+      if (downPos && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 10) return;
       const rect = renderer.domElement.getBoundingClientRect();
       mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(mouse, camera);
-      const hits = raycaster.intersectObjects(portals.map((p) => p.mesh));
+      const targets = [];
+      for (const p of portals) targets.push(p.mesh, p.disc);
+      const hits = raycaster.intersectObjects(targets);
       if (hits.length) {
-        const portal = portals.find((p) => p.mesh === hits[0].object);
-        if (portal) routerRef.current.push(`/${portal.key}`);
+        const portal = portals.find((p) => p.mesh === hits[0].object || p.disc === hits[0].object);
+        if (portal) enterSport(portal.key);
       }
     };
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('click', onClick);
 
     const onResize = () => {
@@ -329,18 +528,61 @@ export default function SportsComplexPage() {
     window.addEventListener('resize', onResize);
 
     let raf = 0;
+    let last = performance.now();
     let cancelled = false;
+
+    // Debug handle (?debug=1 only): walker position, per-ring video
+    // state, whether a sport was entered, and a teleport so the probe
+    // can test ring entry without walking the whole plaza. Never
+    // affects normal play.
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debug') === '1') {
+      window.__sportsComplexDebug = {
+        walker: () => ({ x: walker.pos.x, z: walker.pos.z, yaw: walker.yaw }),
+        videos: () => SPORTS.map((s) => ({ key: s.key, ...videoState[s.key] })),
+        entered: () => enteredRef.current,
+        teleport: (x, z, yaw) => {
+          walker.pos.x = x;
+          walker.pos.z = z;
+          if (typeof yaw === 'number') walker.yaw = yaw;
+        },
+      };
+    }
 
     const frame = (now) => {
       if (cancelled) return;
       raf = requestAnimationFrame(frame);
+      const dt = Math.min((now - last) / 1000, 0.05);
+      last = now;
       if (!readyRef.current) {
         readyRef.current = true;
         setReady(true);
       }
       const t = now * 0.001;
-      camera.position.set(Math.sin(now * 0.00035) * 34, 15, Math.cos(now * 0.00035) * 34);
-      camera.lookAt(0, 2, 0);
+      // Walk (universal controls): joystick + WASD + drag-look.
+      const fwd = (keys.state.fwd || 0) + joy.fwd;
+      const strafe = (keys.state.strafe || 0) + joy.strafe;
+      stepWalker(walker, { fwd, strafe, sprint: !!keys.state.sprint, jump: keys.consumeJump() }, dt, {
+        speed: 10,
+        groundHeight: () => 0,
+        colliders: [{ x: 0, z: 0, r: 3 }, ...portals.map((p) => ({ x: p.x, z: p.z, r: 2 }))],
+        bounds: { max: WALK_BOUND },
+        snapY: true,
+        eye: WALK_EYE,
+      });
+      const cam = walkerCamera(walker, { eye: WALK_EYE });
+      camera.position.set(cam.x, cam.y, cam.z);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = walker.yaw;
+      camera.rotation.x = walker.pitch;
+      // Walk through a ring to enter its sport.
+      if (!enteredRef.current) {
+        for (const p of portals) {
+          if (Math.hypot(walker.pos.x - p.x, walker.pos.z - p.z) < RING_ENTER_DIST) {
+            enterSport(p.key);
+            break;
+          }
+        }
+      }
       portals.forEach((p, i) => {
         const s = 1 + Math.sin(t * 3 + i) * 0.06;
         p.mesh.scale.set(s, s, s);
@@ -365,8 +607,14 @@ export default function SportsComplexPage() {
     return () => {
       cancelled = true;
       cancelAnimationFrame(raf);
+      queueStopped = true;
+      detachLook();
+      keys.detach();
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('click', onClick);
       window.removeEventListener('resize', onResize);
+      for (const v of videoEls) { v.pause(); v.removeAttribute('src'); v.load(); }
+      if (typeof window !== 'undefined' && window.__sportsComplexDebug) delete window.__sportsComplexDebug;
       // Free scene resources (geometry, materials, textures) — renderer.dispose()
       // alone does not release them, and this page mounts fresh on each visit.
       scene.traverse((obj) => {
@@ -396,25 +644,34 @@ export default function SportsComplexPage() {
       )}
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', pointerEvents: 'none' }}>
         <div style={{ color: '#f8fafc', fontWeight: 800, fontSize: 18 }}>🏟️ SPORTS COMPLEX</div>
-        <a href="/" style={{ color: '#94a3b8', fontSize: 13, textDecoration: 'none', pointerEvents: 'auto' }}>✕ Leave</a>
+        <a href="/" style={{ color: '#94a3b8', fontSize: 13, textDecoration: 'none', pointerEvents: 'auto', paddingRight: 76 }}>✕ Leave</a>
       </div>
-      <div style={{ position: 'absolute', bottom: 16, left: 0, right: 0, zIndex: 5, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
-        <div style={{ color: '#e2e8f0', fontSize: 13, background: 'rgba(15,23,42,0.75)', padding: '8px 16px', borderRadius: 999 }}>
-          Tap a glowing ring to enter a sport
+      {/* Fullscreen orb — the very top right (circle-orb law). */}
+      <OrbButton fn={isFullscreen ? 'fullscreen-exit' : 'fullscreen'} accent={ACCENT}
+        ariaLabel={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+        onClick={toggleFullscreen}
+        style={{ position: 'absolute', right: 14, top: 14, zIndex: 9, pointerEvents: 'auto' }}>
+        <OrbLabel>{isFullscreen ? 'EXIT' : 'FULL'}</OrbLabel>
+      </OrbButton>
+      {/* Hint pill — fades after 5 s (universal controls timing).
+          Sits below the header row so it never covers the title. */}
+      {hintShown && (
+        <div role="status"
+          style={{
+            position: 'absolute', left: '50%', top: 56, transform: 'translateX(-50%)',
+            zIndex: 8, maxWidth: 'calc(100% - 130px)', textAlign: 'center',
+            background: 'rgba(0,0,0,0.65)', border: `1px solid ${ACCENT}`,
+            borderRadius: 999, padding: '7px 14px', fontSize: 12, letterSpacing: 0.5,
+            color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+            opacity: hintFading ? 0 : 1, transition: 'opacity 500ms ease',
+            pointerEvents: 'none',
+          }}>
+          Walk through a glowing ring to enter a sport
         </div>
-      </div>
-      <div style={{ position: 'absolute', top: 48, left: 12, zIndex: 6, display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {SPORTS.map((s) => (
-          <button
-            key={s.key}
-            type="button"
-            className="hub-btn"
-            onClick={() => router.push(`/${s.key}`)}
-            style={{ background: 'rgba(15,23,42,0.85)', color: '#f8fafc', border: `1px solid ${s.color}`, borderRadius: 999, padding: '9px 14px', fontSize: 13, fontWeight: 600, cursor: 'pointer', textAlign: 'left' }}
-          >
-            {s.icon} {s.name}
-          </button>
-        ))}
+      )}
+      {/* Joystick — fixed bottom-left (universal walking controls). */}
+      <div style={{ position: 'absolute', left: 16, bottom: 24, zIndex: 6 }}>
+        <WalkJoystick onMove={(x, y) => { joyRef.current.strafe = x; joyRef.current.fwd = y; }} size={120} />
       </div>
     </div>
   );
