@@ -697,7 +697,11 @@ export default function HockeyPage() {
       // Real jersey shell (round 5): a CGI garment — torso + sleeves +
       // roster number + the picked Hoodie design as chest art — worn over
       // the body. The old "HH"/"MA" crest disc is gone.
-      const shell = makeJerseyShell({ teamColor: teamColorFor(p.team), number: p.number || 0, isGoalie });
+      // Round 6: the design goes in WITH the shell — round 5 created it
+      // design-less and only set it after the GLB promise settled, and on
+      // Merlin's phone the shell rendered "?" plates. No shell is ever
+      // created without its design again.
+      const shell = makeJerseyShell({ teamColor: teamColorFor(p.team), number: p.number || 0, isGoalie, design: jerseyDesignById(jerseysRef.current[p.team]) });
       g.add(shell.group);
       g.userData.shell = shell;
       scene.add(g);
@@ -1484,6 +1488,10 @@ export default function HockeyPage() {
               present: true,
               number: g.userData.shell.number,
               color: g.userData.shell.teamColor,
+              // Round 6: the design the shell is actually wearing (null = the
+              // "?" monogram Merlin's phone showed). The round-5 probe never
+              // read this — that is the hole his phone fell through.
+              design: g.userData.shell.design ? g.userData.shell.design.name : null,
             } : { present: false };
             out.push({
               id: p.id, team: p.team, role: p.role, model: kind,
@@ -1507,6 +1515,12 @@ export default function HockeyPage() {
             players: out,
             cam: { x: +camera.position.x.toFixed(2), y: +camera.position.y.toFixed(2), z: +camera.position.z.toFixed(2) },
             vh: container.clientHeight, vw: container.clientWidth,
+            // Round 6: the designs the picker resolved for each team (null =
+            // the lookup missed — the design the shell was handed).
+            designs: {
+              blue: (jerseyDesignById(jerseysRef.current.blue) || {}).name || null,
+              red: (jerseyDesignById(jerseysRef.current.red) || {}).name || null,
+            },
           };
         },
         project,

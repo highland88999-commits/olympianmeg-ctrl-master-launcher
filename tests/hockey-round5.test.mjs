@@ -300,7 +300,7 @@ test('round5 crowd: no row structure — minifies to a dark mass, not tiles', ()
 });
 
 // ---------- Jersey shell ----------
-test('round5 jersey shell: front draws the number + stripes, back is pre-mirrored', () => {
+test('round5 jersey shell: front draws the number + stripes, back reads straight (round 6)', () => {
   const front = stubCtx();
   drawJerseyFront(front, 512, 512, { teamColor: '#0891b2', number: 11, designName: 'Test Hoodie' });
   const texts = front.calls.filter((c) => c[0] === 'fillText');
@@ -311,7 +311,9 @@ test('round5 jersey shell: front draws the number + stripes, back is pre-mirrore
   drawJerseyBack(back, 256, 256, { teamColor: '#0891b2', number: 11 });
   const backTexts = back.calls.filter((c) => c[0] === 'fillText');
   assert.ok(backTexts.some((c) => c[1] === '11'), 'number on the back');
-  assert.ok(back.calls.some((c) => c[0] === 'scale' && c[1] === -1), 'back drawn mirrored for the -z face');
+  // Round 6: the -z face does NOT flip the texture, so the old pre-mirror
+  // drew the number backwards — Merlin's phone read "19" as "er".
+  assert.ok(!back.calls.some((c) => c[0] === 'scale' && c[1] === -1), 'no mirror flip on the back');
 });
 
 test('round5 jersey shell: torso + sleeves + hem, goalie scaled up', () => {
