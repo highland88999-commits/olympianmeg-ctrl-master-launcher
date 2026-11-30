@@ -20,6 +20,7 @@ import BuildPanel from "@/components/mars2/BuildPanel";
 import { useBackpack, updateBackpack } from "@/lib/backpack/store";
 import { addItem, removeItem, countItem } from "@/lib/backpack/backpack";
 import { grantPickaxe, hasPickaxe, PICKAXE_GRANT_MESSAGE } from "@/lib/backpack/pickaxe";
+import { readMoriaPickaxeReturn } from "@/app/middle-earth/pickaxe-portal";
 import { materialById, materialItemFor, MARS_MINE_MATERIAL_IDS } from "@/lib/economy/materials";
 import {
   plotsFor, miningAreasFor, loadBuildState, saveBuildState,
@@ -201,6 +202,13 @@ export default function Mars2Page() {
   const [buildState, setBuildState] = useState(() => loadBuildState(plotsFor(profile)));
   const [selectedPlotId, setSelectedPlotId] = useState(null);
   const [buildNotice, setBuildNotice] = useState("");
+  /* THE PICKAXE RETURN (Merlin, Nov 29 ~20:30): a user who came
+   * to Mars 2 through the Moria pickaxe portal gets the way back
+   * offered the moment the pickaxe is theirs — the button routes
+   * to Middle-earth, where the pending return record lands them
+   * at the wall they left from. False unless a return record
+   * waits in sessionStorage. */
+  const [moriaReturnOffer, setMoriaReturnOffer] = useState(false);
   /* the pickaxe, retroactively (Merlin, Nov 28 ~16:55): miners who
    * already built a mine before the pickaxe existed get it on
    * entry — the first mine is the earning rule, whenever it was
@@ -215,6 +223,9 @@ export default function Mars2Page() {
       if (hasMine && !hasPickaxe(backpackRecord)) {
         updateBackpack((rec) => grantPickaxe(rec).record);
         setBuildNotice(PICKAXE_GRANT_MESSAGE);
+        /* the pickaxe return: a pending record means this miner
+         * came through the Moria portal — offer the way back. */
+        try { if (readMoriaPickaxeReturn(window.sessionStorage)) setMoriaReturnOffer(true); } catch { /* no pending return */ }
       }
     } catch { /* pack unavailable */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -313,6 +324,9 @@ export default function Mars2Page() {
     if (firstMineEver && !hasPickaxe(backpackRecord)) {
       try { updateBackpack((rec) => grantPickaxe(rec).record); } catch { /* pack unavailable */ }
       setBuildNotice(`Mine staked — it works the seam now. Collect when it fills. ${PICKAXE_GRANT_MESSAGE}`);
+      /* the pickaxe return: a pending record means this miner came
+       * through the Moria portal — offer the way back. */
+      try { if (readMoriaPickaxeReturn(window.sessionStorage)) setMoriaReturnOffer(true); } catch { /* no pending return */ }
     } else {
       setBuildNotice("Mine staked — it works the seam now. Collect when it fills.");
     }
@@ -663,25 +677,42 @@ export default function Mars2Page() {
             the page below it). Sits below the Thule pill, clear
             of the roverbar, joystick, JUMP and fullscreen orb. */}
         {buildMode && (
-          <BuildPanel
-            plots={plots}
-            areas={areas}
-            state={buildState}
-            wallet={wallet}
-            selectedPlotId={selectedPlotId}
-            onSelectPlot={handleSelectPlot}
-            onBuildMine={handleBuildMine}
-            onBuildBarracks={handleBuildBarracks}
-            onUpgrade={handleUpgrade}
-            onCollect={handleCollect}
-            onRecruit={handleRecruit}
-            onAssignCrew={handleAssignCrew}
-            onClose={() => { setBuildMode(false); setSelectedPlotId(null); setBuildPanelCollapsed(false); }}
-            onCollapse={() => setBuildPanelCollapsed(true)}
-            collapsed={buildPanelCollapsed}
-            onExpand={() => setBuildPanelCollapsed(false)}
-            notice={buildNotice}
-          />
+          <>
+            <BuildPanel
+              plots={plots}
+              areas={areas}
+              state={buildState}
+              wallet={wallet}
+              selectedPlotId={selectedPlotId}
+              onSelectPlot={handleSelectPlot}
+              onBuildMine={handleBuildMine}
+              onBuildBarracks={handleBuildBarracks}
+              onUpgrade={handleUpgrade}
+              onCollect={handleCollect}
+              onRecruit={handleRecruit}
+              onAssignCrew={handleAssignCrew}
+              onClose={() => { setBuildMode(false); setSelectedPlotId(null); setBuildPanelCollapsed(false); }}
+              onCollapse={() => setBuildPanelCollapsed(true)}
+              collapsed={buildPanelCollapsed}
+              onExpand={() => setBuildPanelCollapsed(false)}
+              notice={buildNotice}
+            />
+            {/* THE PICKAXE RETURN (Merlin, Nov 29 ~20:30): offered
+                only while a return record waits — the pickaxe is
+                earned, and the way back is the wall in Moria it
+                came from. A circle orb, like every control under a
+                game screen (the orb-controls law — no rectangular
+                button element in this page). The record is consumed
+                on Middle-earth entry, where the walker spawns at
+                that wall. */}
+            {moriaReturnOffer && (
+              <div style={{ marginTop: 10, display: 'flex' }}>
+                <OrbButton accent="#e07840" onClick={() => router.push("/middle-earth")} ariaLabel="Return to Moria">
+                  <span aria-hidden="true">⛏️</span><OrbLabel>MORIA</OrbLabel>
+                </OrbButton>
+              </div>
+            )}
+          </>
         )}
         {/* Universal controls core (Merlin, Nov 16 ~03:49): the
             fixed joystick bottom-left + the docked JUMP orb (walk

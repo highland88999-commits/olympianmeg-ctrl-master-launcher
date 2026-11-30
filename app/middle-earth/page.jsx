@@ -41,6 +41,13 @@ import { CHEST_PLACEMENTS, chestSpotForRing } from './chest-placements.js';
 import { chestEyeTarget } from './reveal.js';
 import { seatTrainingPortal, isInsideTrainingPortal, TRAINING_PORTAL_RANGE_M } from './training-portal.js';
 import { hasPickaxe, pickaxeTask } from '../../lib/backpack/pickaxe.js';
+import {
+  storeMoriaPickaxeReturn, readMoriaPickaxeReturn, clearMoriaPickaxeReturn,
+  isMoriaWallId, moriaWallRingId, moriaWallReturnSpot, shouldShowPickaxePortal,
+  PICKAXE_PORTAL_KICKER, PICKAXE_PORTAL_TITLE, pickaxePortalBody,
+  PICKAXE_PORTAL_AGREE_LABEL, PICKAXE_PORTAL_DECLINE_LABEL,
+  PICKAXE_PORTAL_TRIGGER_R_M,
+} from './pickaxe-portal.js';
 import { useRouter } from 'next/navigation';
 import { ringDef, ringItemInput, invisibilityActive, activeAbilities, ringEffectsOfState, resolveIncomingHit, scaleLoot, senseReading, RING_COUNT } from './rings.js';
 import { VOLCANO_DOOR_HOME, VOLCANO_FORGE_HOME, ARENA } from './volcano.js';
@@ -191,6 +198,10 @@ export default function MiddleEarthPage() {
   const trainingPortalRef = useRef(null); // { group, seat } | null — the summoned doorway
   const trainingPortalApiRef = useRef(null); // { summon, dismiss } — set by the zone effect
   const [trainingPortalUp, setTrainingPortalUp] = useState(false);
+  const pickaxePortalRef = useRef(null); // { group, seat, wallId } | null — the summoned Mars 2 doorway
+  const pickaxePortalApiRef = useRef(null); // { summon } — set by the zone effect
+  const [pickaxePortalOverlay, setPickaxePortalOverlay] = useState(null); // { wallId, ringName } | null — the no-pickaxe dialog
+  const pickaxePortalOverlayRef = useRef(false);
   const router = useRouter();
   const sacrificeRef = useRef(() => {});
   const wakeRef = useRef(() => {});
@@ -290,6 +301,7 @@ export default function MiddleEarthPage() {
   useEffect(() => { finaleRef.current = finaleOverlay; }, [finaleOverlay]);
   useEffect(() => { sacrificeOverlayRef.current = sacrificeOverlay; }, [sacrificeOverlay]);
   useEffect(() => { sacrificeWakeRef.current = sacrificeWake; }, [sacrificeWake]);
+  useEffect(() => { pickaxePortalOverlayRef.current = !!pickaxePortalOverlay; }, [pickaxePortalOverlay]);
 
   const pod = podId ? DATA.PODS[podId] : null;
   const activeMission = useMemo(() => {
@@ -388,6 +400,19 @@ export default function MiddleEarthPage() {
     setMode('zone');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hero]);
+
+  /* THE PICKAXE RETURN (Merlin, Nov 29 ~20:30): a user who came
+   * back from Mars 2 through the pickaxe portal lands in Moria at
+   * the wall they left from — straight into Rivendell free roam,
+   * no menu stop. The zone effect consumes the record at walker
+   * creation (single-use); a missing or invalid record changes
+   * nothing. */
+  useEffect(() => {
+    let wallId = null;
+    try { wallId = readMoriaPickaxeReturn(window.sessionStorage); } catch { wallId = null; }
+    if (wallId && isMoriaWallId(wallId)) enterPod('rivendell', { kind: 'roam' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /* ---------------- the zone ---------------- */
   useEffect(() => {
@@ -866,7 +891,19 @@ export default function MiddleEarthPage() {
 
     const detachers = [];
     const spawn = zone.spawn || { x: 0, z: 95, yaw: Math.PI };
-    const walker = createWalker({ x: spawn.x, z: spawn.z, yaw: spawn.yaw || 0, pitch: 0 });
+    /* THE PICKAXE RETURN, continued: a pending record drops the
+     * walker at the wall it names (2.5 m out, facing the wall) and
+     * is consumed here — single-use, so a later pod change never
+     * re-fires it. */
+    let spawnOverride = null;
+    try {
+      const returnWallId = readMoriaPickaxeReturn(window.sessionStorage);
+      if (returnWallId) {
+        spawnOverride = moriaWallReturnSpot(returnWallId);
+        clearMoriaPickaxeReturn(window.sessionStorage);
+      }
+    } catch { /* no stored return */ }
+    const walker = createWalker({ x: spawnOverride ? spawnOverride.x : spawn.x, z: spawnOverride ? spawnOverride.z : spawn.z, yaw: spawnOverride ? spawnOverride.yaw : (spawn.yaw || 0), pitch: 0 });
 
     // ── Horses rideable (Merlin, 2026-11-15) ────────────────
     // Mounting steps the walker onto the horse (the gap is at most
@@ -1313,7 +1350,7 @@ export default function MiddleEarthPage() {
      * The hero's own numbers drive the strike (characters.js
      * PLAYABLE); a ranged shot is loud — the zone hears it. */
     const onTap = () => {
-      if (introRef.current || sacrificeOverlayRef.current || sacrificeWakeRef.current || !hunter.alive || !zone) return;
+      if (introRef.current || sacrificeOverlayRef.current || sacrificeWakeRef.current || pickaxePortalOverlayRef.current || !hunter.alive || !zone) return;
       setShowStrikeHint(false);
       const h = heroRef.current;
       const aim = aimYawFromWalker(walker.yaw);
@@ -1510,6 +1547,17 @@ export default function MiddleEarthPage() {
         }
         return;
       }
+      if (id.startsWith('pickaxe-portal:')) {
+        /* THE PICKAXE PORTAL (Merlin, Nov 29 ~20:30): the tap
+         * opens the dialog — WHAT to do, WHERE, HOW TO COME BACK —
+         * it does not summon the portal yet. Agreeing does that. */
+        if (!free) { showToast('The Mars 2 portal opens in free roam.'); return; }
+        const wallId = id.slice('pickaxe-portal:'.length);
+        const ringId = moriaWallRingId(wallId);
+        const def = ringId ? ringDef(ringId) : null;
+        setPickaxePortalOverlay({ wallId, ringName: def ? def.name : 'Dwarven ring' });
+        return;
+      }
       if (id === 'forge-saber') {
         if (hasLightsaber()) { showToast('Your lightsaber is already forged.'); return; }
         try { updateBackpack((rec) => addItem(rec, lightsaberItemInput(), 1)); } catch { /* pack unavailable */ }
@@ -1606,6 +1654,73 @@ export default function MiddleEarthPage() {
     };
     trainingPortalApiRef.current = { summon: summonTrainingPortal, dismiss: dismissTrainingPortal };
 
+    /* THE PICKAXE PORTAL (Merlin, Nov 29 ~20:30): the Mars 2
+     * doorway — the training portal's seating math, Mars-red so it
+     * never reads as the training door. It stands until walked
+     * through; the return record (which wall fired the prompt) is
+     * written here, when the user agrees. */
+    const buildPickaxePortalGroup = (seat) => {
+      const g = new THREE.Group();
+      g.name = 'pickaxe-portal';
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(1.6, 0.12, 10, 32),
+        new THREE.MeshStandardMaterial({ color: 0xc0392b, emissive: 0xc0392b, emissiveIntensity: 0.8, metalness: 0.6, roughness: 0.4 }),
+      );
+      g.add(ring);
+      const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(1.55, 32),
+        new THREE.MeshBasicMaterial({ color: 0xff6b4a, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
+      );
+      g.add(disc);
+      g.position.set(seat.position.x, seat.position.y, seat.position.z);
+      g.rotation.set(seat.rotX || 0, seat.rotY || 0, 0);
+      return g;
+    };
+    const summonPickaxePortal = (wallId) => {
+      if (!zone || !hunter.alive) return;
+      if (pickaxePortalRef.current) return;
+      const here = { x: walker.pos.x, z: walker.pos.z, yaw: walker.yaw, groundY: zone.groundHeight(walker.pos.x, walker.pos.z) };
+      const dir = new THREE.Vector3();
+      camera.getWorldDirection(dir);
+      /* Sprite.raycast in three 0.164 logs the missing camera and
+       * then reads raycaster.camera.matrixWorld anyway — a null
+       * camera throws mid-traversal. The zone group holds sprites,
+       * so the camera rides along (same as the training summon). */
+      const ray = new THREE.Raycaster(camera.position, dir, 0.1, TRAINING_PORTAL_RANGE_M);
+      ray.camera = camera;
+      const hits = ray.intersectObject(zone.group, true);
+      let seat = null;
+      if (hits.length) {
+        const h = hits[0];
+        const n = h.face && h.face.normal ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
+        seat = seatTrainingPortal({ point: { x: h.point.x, y: h.point.y, z: h.point.z }, normal: { x: n.x, y: n.y, z: n.z } }, here);
+      } else {
+        /* no wall ahead: cast down from a point ahead of the
+         * walker to find the ground plane to lie on. */
+        const fx = -Math.sin(walker.yaw), fz = -Math.cos(walker.yaw);
+        const down = new THREE.Raycaster(new THREE.Vector3(walker.pos.x + fx * 5, here.groundY + 10, walker.pos.z + fz * 5), new THREE.Vector3(0, -1, 0), 0.1, 25);
+        down.camera = camera; /* sprites in the group — see above */
+        const dh = down.intersectObject(zone.group, true);
+        if (dh.length) {
+          seat = seatTrainingPortal({ point: { x: dh[0].point.x, y: dh[0].point.y, z: dh[0].point.z }, normal: { x: 0, y: 1, z: 0 } }, here);
+        } else {
+          seat = seatTrainingPortal(null, here);
+        }
+      }
+      /* a standing portal stands ON the ground at the wall (or the
+       * fallback spot) — its base at the ground, never floating at
+       * the ray's height. */
+      if (seat.mode !== 'ground') {
+        seat.position.y = zone.groundHeight(seat.position.x, seat.position.z) + 1.6;
+      }
+      const g = buildPickaxePortalGroup(seat);
+      scene.add(g);
+      pickaxePortalRef.current = { group: g, seat, wallId };
+      try { storeMoriaPickaxeReturn(wallId, window.sessionStorage); } catch { /* the return waits in the prompt instead */ }
+      showToast(seat.mode === 'ground' ? 'A portal to Mars 2 lies on the ground ahead — walk through it.' : 'A portal to Mars 2 stands ahead — walk through it.');
+    };
+    pickaxePortalApiRef.current = { summon: summonPickaxePortal };
+
     /* The sacrifice (Merlin, Nov 27 — warned: death is perilous):
      * a REAL death — HP to 0, the soul recorded — but the fallen
      * overlay is replaced by the sacrifice wake: the hunter wakes
@@ -1696,7 +1811,7 @@ export default function MiddleEarthPage() {
       const t = now / 1000;
 
       stepHunter(hunter, dt);
-      const paused = introRef.current || beatOverlayRef.current || fallenRef.current || finaleRef.current || sacrificeOverlayRef.current || sacrificeWakeRef.current;
+      const paused = introRef.current || beatOverlayRef.current || fallenRef.current || finaleRef.current || sacrificeOverlayRef.current || sacrificeWakeRef.current || pickaxePortalOverlayRef.current;
       if (!paused) {
         /* the Ring of Mending: slow healing while worn, up to
          * max HP — whole seconds only, so the bar moves in
@@ -1836,6 +1951,23 @@ export default function MiddleEarthPage() {
                     cands.push({ d, p: { id: `mine-wall:${spot.wallId}`, label: w && w.needed ? `MINE ${w.strikes}/${w.needed}` : 'MINE', aria: `Mine the wall — ${spot.place}` } });
                   }
                 }
+              } else {
+                /* THE PICKAXE PORTAL (Merlin, Nov 29 ~20:30): no
+                 * pickaxe yet — the prompt offers the way to Mars 2
+                 * instead of a MINE the user cannot swing. Within
+                 * the wall's outline range (6 m), wall still
+                 * standing, no portal already up. A user who holds
+                 * the pickaxe never sees this — the MINE branch
+                 * above owns that case. */
+                for (const spot of CHEST_PLACEMENTS) {
+                  if (spot.builtIn !== 'moria' || !spot.wallId) continue;
+                  const wall = zone.walls && zone.walls[spot.wallId];
+                  if (!wall || wall.broken) continue;
+                  const d = d2(wall.group.position.x, wall.group.position.z);
+                  if (shouldShowPickaxePortal({ hasPickaxe: false, wallBroken: false, distM: d, portalUp: !!pickaxePortalRef.current })) {
+                    cands.push({ d, p: { id: `pickaxe-portal:${spot.wallId}`, label: 'PICKAXE', aria: `No pickaxe yet — the way to Mars 2, at ${spot.place}` } });
+                  }
+                }
               }
             } catch { /* pack unavailable */ }
           }
@@ -1880,6 +2012,16 @@ export default function MiddleEarthPage() {
         trainingPortalRef.current = null;
         setTrainingPortalUp(false);
         router.push('/training-ground?from=/middle-earth');
+      }
+      /* the summoned pickaxe portal: walking through it enters
+       * Mars 2. The mouth is the pickaxe portal's own 1.2 m —
+       * NOT the shared 2.2 m: the wall face sits 2.15 m from the
+       * walker at the return spot, inside the shared mouth, and
+       * the shared mouth would suck the walker through on the
+       * first frame after Agree, without a step walked. */
+      if (pickaxePortalRef.current && isInsideTrainingPortal(walker.pos, pickaxePortalRef.current.seat, PICKAXE_PORTAL_TRIGGER_R_M)) {
+        pickaxePortalRef.current = null;
+        router.push('/mars-2');
       }
       /* THIRD-PERSON FOLLOW (the honest nearest thing): the
        * walker's first-person eye is replaced by a camera that
@@ -2259,6 +2401,12 @@ export default function MiddleEarthPage() {
       /* the summoned training portal goes with the zone. */
       try {
         if (trainingPortalRef.current) { scene.remove(trainingPortalRef.current.group); trainingPortalRef.current = null; setTrainingPortalUp(false); }
+      } catch (e) { /* noop */ }
+      /* the summoned pickaxe portal goes with the zone too — the
+       * return record stays in sessionStorage either way, so the
+       * way back is never lost with the doorway. */
+      try {
+        if (pickaxePortalRef.current) { scene.remove(pickaxePortalRef.current.group); pickaxePortalRef.current = null; }
       } catch (e) { /* noop */ }
       try { zone.dispose(); } catch (e) { /* noop */ }
       // Dino companions leave with the zone; the record keeps
@@ -2880,6 +3028,22 @@ export default function MiddleEarthPage() {
             <p style={styles.blurb}>The lake will take you. Death is perilous — but the fall secures the power. You will wake in the cave below.</p>
             <button style={styles.primaryBtn} onClick={() => sacrificeRef.current()}>Fall into the lake</button>
             <button style={styles.ghostBtnBlock} onClick={() => setSacrificeOverlay(false)}>Step back</button>
+          </div>
+        </div>
+      )}
+
+      {/* the pickaxe portal (Merlin, Nov 29 ~20:30): no pickaxe yet
+          at a Dwarven-ring wall — WHAT to do, WHERE, HOW TO COME
+          BACK. Agreeing opens the Mars 2 portal in front of the
+          user; declining closes the window, no portal. */}
+      {mode === 'zone' && pickaxePortalOverlay && (
+        <div style={styles.overlay}>
+          <div style={styles.panel}>
+            <div style={styles.kicker}>{PICKAXE_PORTAL_KICKER}</div>
+            <div style={styles.panelTitle}>{PICKAXE_PORTAL_TITLE}</div>
+            <p style={styles.blurb}>{pickaxePortalBody(pickaxePortalOverlay.ringName)}</p>
+            <button style={styles.primaryBtn} onClick={() => { const api = pickaxePortalApiRef.current; const wallId = pickaxePortalOverlay.wallId; setPickaxePortalOverlay(null); if (api) api.summon(wallId); }}>{PICKAXE_PORTAL_AGREE_LABEL}</button>
+            <button style={styles.ghostBtnBlock} onClick={() => setPickaxePortalOverlay(null)}>{PICKAXE_PORTAL_DECLINE_LABEL}</button>
           </div>
         </div>
       )}

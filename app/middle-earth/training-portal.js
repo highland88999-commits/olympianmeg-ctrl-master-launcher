@@ -79,11 +79,13 @@ export function seatTrainingPortal(hit, user) {
   };
 }
 
-/** True when the walker is standing in the portal's mouth (walk-through). */
-export function isInsideTrainingPortal(walker, portal) {
+/** True when the walker is standing in the portal's mouth (walk-through).
+ * `radius` overrides the shared 2.2 m mouth — the pickaxe portal
+ * passes its own tighter radius (see pickaxe-portal.js). */
+export function isInsideTrainingPortal(walker, portal, radius) {
   if (!walker || !portal || !portal.position) return false;
   const dx = walker.x - portal.position.x;
   const dz = walker.z - portal.position.z;
-  const r = TRAINING_PORTAL_TRIGGER_R;
+  const r = typeof radius === 'number' && radius > 0 ? radius : TRAINING_PORTAL_TRIGGER_R;
   return dx * dx + dz * dz < r * r;
 }
