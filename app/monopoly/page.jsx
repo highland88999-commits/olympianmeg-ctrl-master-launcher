@@ -20,8 +20,11 @@ import {
 } from '@/lib/monopoly/engine.js';
 import { tileGraphicKey, tileGraphicLabel } from '@/lib/monopoly/tile-graphics.js';
 import { availableBuildings, tableCards } from '@/lib/monopoly/table.js';
+import { tokenForPlayer, forwardDistance, isDiceWalk, TOKEN_HOP_MS } from '@/lib/monopoly/pieces.js';
+import { buildingsForLevel } from '@/lib/monopoly/buildings.js';
+import { pipsForValue, NANO_SCATTER_MS, NANO_REFORM_MS } from '@/lib/monopoly/nano-dice.js';
+import { registerHubCanvas, unregisterHubCanvas } from '@/lib/monopoly/video-canvas.js';
 
-const DICE_FACES = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Grid position for each of the 40 spaces on an 11x11 board.
@@ -37,20 +40,23 @@ function spaceGrid(i) {
   return { r: i - 30, c: 10 };
 }
 
-function SpaceCell({ idx, game, onTap }) {
+function SpaceCell({ idx, game, piecePos, onTap }) {
   const s = BOARD[idx];
   const g = game;
   const owner = ownerOf(g, idx);
   const lvl = houseLevel(g, idx);
   const mort = isMortgaged(g, idx);
-  const tokens = g.players.filter((p) => !p.bankrupt && p.pos === idx);
+  // Displayed positions: the hop animation moves pieces one tile at a time;
+  // piecePos is the presentation position, the engine pos is the truth.
+  const shown = piecePos || g.players.map((p) => p.pos);
+  const tokens = g.players.filter((p) => !p.bankrupt && shown[p.id] === idx);
   const { r, c } = spaceGrid(idx);
   const corner = s.type === 'go' || s.type === 'jail' || s.type === 'parking' || s.type === 'gotojail';
   return (
     <button
       onClick={() => onTap(idx)}
-      style={{ gridRow: r + 1, gridColumn: c + 1 }}
-      className="relative border border-[#2a4a35] bg-[#f7f2df] overflow-hidden text-left p-0"
+      style={{ gridRow: r + 1, gridColumn: c + 1, background: 'rgba(247, 242, 223, 0.88)' }}
+      className="relative border border-[#2a4a35] overflow-hidden text-left p-0"
       title={s.name}
     >
       {(s.type === 'property' || s.type === 'railroad' || s.type === 'utility') && (
@@ -65,10 +71,9 @@ function SpaceCell({ idx, game, onTap }) {
           <div className="text-[7px] text-[#1a2e1f]">${s.price}</div>
         )}
         {mort && <div className="text-[7px]">🔒</div>}
-        {lvl > 0 && lvl < 5 && (
-          <div className="text-[7px]">{'🏠'.repeat(Math.min(lvl, 4))}</div>
+        {lvl > 0 && (
+          <div className="flex justify-center py-[1px]"><BuildingIcons level={lvl} size={9} /></div>
         )}
-        {lvl === 5 && <div className="text-[7px]">🏨</div>}
       </div>
       {owner !== null && owner !== undefined && (
         <div
@@ -79,12 +84,9 @@ function SpaceCell({ idx, game, onTap }) {
       {tokens.length > 0 && (
         <div className="absolute bottom-[1px] left-[1px] flex">
           {tokens.slice(0, 4).map((p) => (
-            <div
-              key={p.id}
-              className="w-[7px] h-[7px] rounded-full border border-black -ml-[2px]"
-              style={{ background: p.token }}
-              title={p.name}
-            />
+            <div key={`${p.id}-${shown[p.id]}`} className="monopoly-hop -ml-[2px] first:ml-0" title={`${p.name} — ${tokenForPlayer(p.id).label}`}>
+              <TokenIcon index={p.id} size={11} title={`${p.name}'s ${tokenForPlayer(p.id).label}`} />
+            </div>
           ))}
         </div>
       )}
@@ -195,9 +197,278 @@ function TileGraphic({ s, size = 14 }) {
   }
 }
 
+
+// A canvas that shows the live hub video, painted by the shared painter.
+// No <video> tag — one hidden video feeds every canvas on the page.
+function HubVideoCanvas({ className, style }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const cv = ref.current;
+    if (!cv) return undefined;
+    registerHubCanvas(cv);
+    return () => {
+      unregisterHubCanvas(cv);
+    };
+  }, []);
+  return <canvas ref={ref} className={className} style={style} aria-hidden="true" data-video-canvas="hub" />;
+}
+
+// The token SVG for player `index`, drawn in that player's colour.
+// Gradient ids are suffixed by player id so several tokens on one board
+// never collide.
+function TokenIcon({ index, size = 12, title }) {
+  const t = tokenForPlayer(index);
+  const c = t.color;
+  const gid = `tok-${index}`;
+  const common = { width: size, height: size, viewBox: '0 0 24 24', role: 'img', 'aria-label': title || t.label, style: { flexShrink: 0, display: 'block' } };
+  if (t.key === 'tophat') {
+    return (
+      <svg {...common}>
+        <defs>
+          <linearGradient id={`${gid}-body`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#3a3a3a" />
+            <stop offset="100%" stopColor="#141414" />
+          </linearGradient>
+        </defs>
+        <ellipse cx="12" cy="19.5" rx="9" ry="2.4" fill={`url(#${gid}-body)`} stroke="#000" strokeWidth="0.7" />
+        <path d="M6.5 19 L7.5 7 Q12 4.5 16.5 7 L17.5 19 Z" fill={`url(#${gid}-body)`} stroke="#000" strokeWidth="0.7" />
+        <rect x="6.8" y="14.5" width="10.4" height="3" fill={c} stroke="#000" strokeWidth="0.5" />
+        <path d="M8.5 7.5 Q12 5.8 15.5 7.5" stroke="#fff" strokeWidth="1" fill="none" opacity="0.4" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (t.key === 'car') {
+    return (
+      <svg {...common}>
+        <defs>
+          <linearGradient id={`${gid}-body`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={c} />
+            <stop offset="100%" stopColor="#101010" stopOpacity="0.55" />
+          </linearGradient>
+        </defs>
+        <path d="M2.5 16 L3.5 11.5 Q4.5 10 7 9.5 L9.5 6.5 Q10.5 5.5 12.5 5.5 L15.5 5.5 Q16.8 5.5 17.6 6.8 L19.5 10 Q21 10.8 21 12.5 L21 16 Z" fill={`url(#${gid}-body)`} stroke="#111" strokeWidth="0.8" />
+        <path d="M10.5 7.2 L12.3 7.2 L12.3 9.2 L9.3 9.2 Z" fill="#d8ecdf" />
+        <path d="M13.8 7.2 L15.8 7.2 L17.3 9.2 L13.8 9.2 Z" fill="#d8ecdf" />
+        <circle cx="7.5" cy="16.5" r="2.4" fill="#111" />
+        <circle cx="7.5" cy="16.5" r="0.9" fill="#ddd" />
+        <circle cx="17" cy="16.5" r="2.4" fill="#111" />
+        <circle cx="17" cy="16.5" r="0.9" fill="#ddd" />
+        <path d="M4 11.5 Q12 10 20 12" stroke="#fff" strokeWidth="0.8" fill="none" opacity="0.35" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (t.key === 'dog') {
+    return (
+      <svg {...common}>
+        <defs>
+          <linearGradient id={`${gid}-body`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={c} />
+            <stop offset="100%" stopColor="#101010" stopOpacity="0.5" />
+          </linearGradient>
+        </defs>
+        <path d="M3.5 15 L1.5 9.5" stroke={c} strokeWidth="2" strokeLinecap="round" fill="none" />
+        <rect x="4" y="12.5" width="13" height="6" rx="2.5" fill={`url(#${gid}-body)`} stroke="#111" strokeWidth="0.7" />
+        <rect x="15" y="5.5" width="6.5" height="8" rx="2" fill={`url(#${gid}-body)`} stroke="#111" strokeWidth="0.7" />
+        <rect x="20.5" y="9" width="3" height="3.2" rx="1" fill={c} stroke="#111" strokeWidth="0.6" />
+        <path d="M16 5.5 L17.5 1.5 L19.5 5.5 Z" fill={c} stroke="#111" strokeWidth="0.6" />
+        <rect x="6" y="18" width="2.4" height="3" fill="#111" />
+        <rect x="12.5" y="18" width="2.4" height="3" fill="#111" />
+        <circle cx="18.5" cy="8.5" r="0.9" fill="#111" />
+        <path d="M6 14 Q10 13 14 14" stroke="#fff" strokeWidth="0.8" fill="none" opacity="0.35" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  // thimble
+  return (
+    <svg {...common}>
+      <defs>
+        <linearGradient id={`${gid}-body`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={c} />
+          <stop offset="100%" stopColor="#101010" stopOpacity="0.5" />
+        </linearGradient>
+      </defs>
+      <path d="M7 20 L8.5 7.5 Q12 4.5 15.5 7.5 L17 20 Z" fill={`url(#${gid}-body)`} stroke="#111" strokeWidth="0.8" />
+      <ellipse cx="12" cy="7" rx="3.6" ry="1.6" fill="#e8e8e8" stroke="#111" strokeWidth="0.6" />
+      <rect x="7.6" y="16" width="8.8" height="1.8" fill="#000" opacity="0.25" />
+      <circle cx="10.5" cy="11.5" r="0.8" fill="#000" opacity="0.3" />
+      <circle cx="13.5" cy="11.5" r="0.8" fill="#000" opacity="0.3" />
+      <circle cx="12" cy="14" r="0.8" fill="#000" opacity="0.3" />
+      <path d="M9 8.5 Q12 7 15 8.5" stroke="#fff" strokeWidth="0.8" fill="none" opacity="0.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+// A CGI house: red pitched roof, cream walls, lit windows, door, shadow.
+// All HouseIcons share one identical gradient definition, so the repeated
+// static gradient id is safe: every instance paints the same def.
+function HouseIcon({ size = 12 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" role="img" aria-label="house" style={{ flexShrink: 0, display: 'block' }}>
+      <defs>
+        <linearGradient id="mono-house-wall" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#fff3d6" />
+          <stop offset="100%" stopColor="#e8c98a" />
+        </linearGradient>
+        <linearGradient id="mono-house-roof" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#d94f3d" />
+          <stop offset="100%" stopColor="#8e2318" />
+        </linearGradient>
+      </defs>
+      <ellipse cx="12" cy="21.5" rx="8.5" ry="1.4" fill="#000" opacity="0.18" />
+      <rect x="5" y="11.5" width="14" height="9" fill="url(#mono-house-wall)" stroke="#5a3a1a" strokeWidth="0.7" />
+      <path d="M2.5 12 L12 3.5 L21.5 12 Z" fill="url(#mono-house-roof)" stroke="#5a130c" strokeWidth="0.7" strokeLinejoin="round" />
+      <path d="M5 10.5 L12 4.8" stroke="#fff" strokeWidth="0.9" fill="none" opacity="0.45" strokeLinecap="round" />
+      <rect x="10.4" y="14.8" width="3.2" height="5.7" fill="#5a3a1a" />
+      <circle cx="12.9" cy="17.8" r="0.5" fill="#ffd23f" />
+      <rect x="6.6" y="13.4" width="2.8" height="2.8" fill="#ffe9a8" stroke="#5a3a1a" strokeWidth="0.5" />
+      <rect x="14.6" y="13.4" width="2.8" height="2.8" fill="#ffe9a8" stroke="#5a3a1a" strokeWidth="0.5" />
+    </svg>
+  );
+}
+
+// A CGI hotel: taller block, flat roof with parapet, two rows of lit
+// windows, a door with an awning, shadow. Clearly taller than a house.
+function HotelIcon({ size = 12 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" role="img" aria-label="hotel" style={{ flexShrink: 0, display: 'block' }}>
+      <defs>
+        <linearGradient id="mono-hotel-wall" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#fdf6dd" />
+          <stop offset="100%" stopColor="#d9b96a" />
+        </linearGradient>
+        <linearGradient id="mono-hotel-roof" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#2f6db3" />
+          <stop offset="100%" stopColor="#173a63" />
+        </linearGradient>
+      </defs>
+      <ellipse cx="12" cy="21.5" rx="8.5" ry="1.4" fill="#000" opacity="0.18" />
+      <rect x="4.5" y="6.5" width="15" height="14" fill="url(#mono-hotel-wall)" stroke="#5a3a1a" strokeWidth="0.7" />
+      <rect x="4.5" y="4.5" width="15" height="2.4" fill="url(#mono-hotel-roof)" stroke="#12283f" strokeWidth="0.6" />
+      <rect x="10.2" y="2.2" width="3.6" height="2.4" fill="url(#mono-hotel-roof)" stroke="#12283f" strokeWidth="0.5" />
+      <rect x="6.6" y="9" width="2.6" height="2.6" fill="#ffe9a8" stroke="#5a3a1a" strokeWidth="0.5" />
+      <rect x="10.7" y="9" width="2.6" height="2.6" fill="#ffe9a8" stroke="#5a3a1a" strokeWidth="0.5" />
+      <rect x="14.8" y="9" width="2.6" height="2.6" fill="#ffe9a8" stroke="#5a3a1a" strokeWidth="0.5" />
+      <rect x="6.6" y="13.4" width="2.6" height="2.6" fill="#ffe9a8" stroke="#5a3a1a" strokeWidth="0.5" />
+      <rect x="10.7" y="13.4" width="2.6" height="2.6" fill="#ffe9a8" stroke="#5a3a1a" strokeWidth="0.5" />
+      <rect x="14.8" y="13.4" width="2.6" height="2.6" fill="#ffe9a8" stroke="#5a3a1a" strokeWidth="0.5" />
+      <rect x="10.4" y="17.2" width="3.2" height="3.3" fill="#5a3a1a" />
+      <rect x="9.2" y="16.2" width="5.6" height="1.4" fill="#d94f3d" stroke="#5a130c" strokeWidth="0.4" />
+      <path d="M5.5 7.5 L6.5 6.8" stroke="#fff" strokeWidth="0.8" fill="none" opacity="0.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+// The buildings for one property level, as a row of icons.
+function BuildingIcons({ level, size = 11 }) {
+  const items = buildingsForLevel(level);
+  if (items.length === 0) return null;
+  return (
+    <span className="inline-flex items-end justify-center gap-[1px]">
+      {items.map((kind, i) => (
+        kind === 'hotel'
+          ? <HotelIcon key={i} size={size + 2} />
+          : <HouseIcon key={i} size={size} />
+      ))}
+    </span>
+  );
+}
+
+// A die made of liquid nanobots: nine bots on a 3x3 grid; the pips of the
+// current face are the bots sitting on their face positions. On a roll
+// (rollKey changes) the bots scatter to random offsets, then reform into
+// the new face and settle. The value always comes from the engine.
+const ALL_NANO_CELLS = [];
+for (let r = 0; r < 3; r++) {
+  for (let c = 0; c < 3; c++) ALL_NANO_CELLS.push([c, r]);
+}
+
+function NanoDie({ value, rollKey, size = 44 }) {
+  const [phase, setPhase] = useState('settled'); // 'scatter' | 'reform' | 'settled'
+  const [scatter, setScatter] = useState(() => ALL_NANO_CELLS.map(() => ({
+    dx: (Math.random() * 2 - 1) * 15,
+    dy: (Math.random() * 2 - 1) * 15,
+    rot: Math.round(Math.random() * 360),
+  })));
+  const prevKey = useRef(rollKey);
+
+  useEffect(() => {
+    if (prevKey.current === rollKey) return undefined;
+    prevKey.current = rollKey;
+    setScatter(ALL_NANO_CELLS.map(() => ({
+      dx: (Math.random() * 2 - 1) * 15,
+      dy: (Math.random() * 2 - 1) * 15,
+      rot: Math.round(Math.random() * 360),
+    })));
+    setPhase('scatter');
+    const t1 = setTimeout(() => setPhase('reform'), NANO_SCATTER_MS);
+    const t2 = setTimeout(() => setPhase('settled'), NANO_SCATTER_MS + NANO_REFORM_MS);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [rollKey]);
+
+  const pips = pipsForValue(value);
+  const isPip = (c, r) => pips.some(([pc, pr]) => pc === c && pr === r);
+  const cell = size / 3;
+  const bot = size * 0.2;
+  return (
+    <span
+      className="relative inline-block rounded-lg"
+      role="img"
+      aria-label={value ? `die showing ${value}` : 'die'}
+      style={{
+        width: size,
+        height: size,
+        background: 'linear-gradient(145deg, #3a4048 0%, #22262c 55%, #121417 100%)',
+        border: '1px solid #6b7280',
+        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.25), 0 2px 4px rgba(0,0,0,0.45)',
+        transform: phase === 'scatter' ? 'scale(1.07) rotate(5deg)' : 'scale(1) rotate(0deg)',
+        transition: 'transform 300ms ease',
+      }}
+    >
+      {ALL_NANO_CELLS.map(([c, r], i) => {
+        const on = isPip(c, r);
+        const off = scatter[i] || { dx: 0, dy: 0, rot: 0 };
+        const visible = phase === 'scatter' ? true : on;
+        return (
+          <span
+            key={`${c}-${r}`}
+            style={{
+              position: 'absolute',
+              left: c * cell + cell / 2 - bot / 2,
+              top: r * cell + cell / 2 - bot / 2,
+              width: bot,
+              height: bot,
+              borderRadius: '50%',
+              background: 'radial-gradient(circle at 35% 35%, #d6fbff 0%, #7df3ff 45%, #1899b0 100%)',
+              boxShadow: '0 0 5px rgba(125,243,255,0.9)',
+              opacity: visible ? (phase === 'scatter' ? 0.95 : 1) : 0,
+              transform:
+                phase === 'scatter'
+                  ? `translate(${off.dx}px, ${off.dy}px) rotate(${off.rot}deg) scale(0.85)`
+                  : 'translate(0px, 0px) rotate(0deg) scale(1)',
+              transition:
+                phase === 'scatter'
+                  ? 'transform 300ms ease-out, opacity 150ms ease'
+                  : 'transform 350ms cubic-bezier(0.2, 0.9, 0.3, 1.2), opacity 200ms ease',
+            }}
+          />
+        );
+      })}
+    </span>
+  );
+}
+
+
 export default function MonopolyPage() {
   const gameRef = useRef(null);
   const pumpRef = useRef(false);
+  // Displayed piece positions (presentation only — the engine owns the truth).
+  // The hop driver below walks them tile-by-tile toward the engine positions.
+  const [piecePos, setPiecePos] = useState(null);
+  const piecePosRef = useRef(null);
+  const walkRef = useRef({}); // pid -> { target, remaining } for a validated walk
   const [, setTick] = useState(0);
   const [mode, setMode] = useState('ai'); // 'ai' = vs computer, 'pvp' = pass & play, 'online' = room codes
   const [numAI, setNumAI] = useState(3);
@@ -408,6 +679,74 @@ export default function MonopolyPage() {
     };
     return () => { delete window.__monopolyDebug; };
   }, []);
+
+
+  // Piece hop driver: one interval steps every displayed piece toward its
+  // engine tile, one hop per TOKEN_HOP_MS. A walk starts only when the
+  // forward distance equals the dice total just rolled (isDiceWalk); any
+  // other move (jail, back-3, card teleports, a fresh game) snaps. A new
+  // roll for the same player mid-walk (doubles) extends the walk when the
+  // new target is exactly the old remainder plus the new dice total; a
+  // jailing mid-walk snaps instead.
+  useEffect(() => {
+    if (!g) return undefined;
+    const id = setInterval(() => {
+      const game = gameRef.current;
+      if (!game) return;
+      if (!piecePosRef.current) {
+        const init = game.players.map((p) => p.pos);
+        piecePosRef.current = init;
+        walkRef.current = {};
+        setPiecePos(init);
+        return;
+      }
+      const diceTotal = game.lastDice ? game.lastDice[0] + game.lastDice[1] : 0;
+      const cur = piecePosRef.current;
+      const next = cur.slice();
+      let changed = false;
+      for (let i = 0; i < game.players.length; i++) {
+        const p = game.players[i];
+        if (p.bankrupt) continue;
+        const from = cur[i];
+        const to = p.pos;
+        if (from === to) {
+          delete walkRef.current[i];
+          continue;
+        }
+        const walk = walkRef.current[i];
+        if (walk && walk.target === to && walk.remaining > 0) {
+          next[i] = (from + 1) % 40;
+          walk.remaining -= 1;
+          changed = true;
+          continue;
+        }
+        if (walk && walk.target !== to && diceTotal > 0 && !p.inJail && forwardDistance(walk.target, to) === diceTotal) {
+          // Doubles: a second roll landed mid-walk — extend the walk.
+          walk.target = to;
+          walk.remaining += diceTotal;
+          next[i] = (from + 1) % 40;
+          walk.remaining -= 1;
+          changed = true;
+          continue;
+        }
+        delete walkRef.current[i];
+        if (isDiceWalk(from, to, diceTotal)) {
+          walkRef.current[i] = { target: to, remaining: diceTotal };
+          next[i] = (from + 1) % 40;
+          walkRef.current[i].remaining -= 1;
+          changed = true;
+        } else {
+          next[i] = to; // teleport: jail, back-3, card, fresh game — snap.
+          changed = true;
+        }
+      }
+      if (changed) {
+        piecePosRef.current = next;
+        setPiecePos(next);
+      }
+    }, TOKEN_HOP_MS);
+    return () => clearInterval(id);
+  }, [g]);
 
   // Run AI turns / AI auction bids until a human decision is needed.
   // Never touches a human turn — breaks the moment a human must act.
@@ -770,6 +1109,13 @@ export default function MonopolyPage() {
 
   const lastEvents = g.log.slice(-8).reverse();
   const dice = g.lastDice;
+  // Which roll the dice show: the index of the last 🎲 log line. Every roll
+  // appends one, so identical back-to-back values still retrigger the morph.
+  let rollLogIdx = -1;
+  for (let i = g.log.length - 1; i >= 0; i--) {
+    if (g.log[i].startsWith('🎲')) { rollLogIdx = i; break; }
+  }
+  const rollKey = dice ? `${dice[0]}${dice[1]}:${rollLogIdx}` : 'none';
   // Whose table sits below the board: you in AI mode, the acting player
   // in pass & play (the phone is passed to them), your own seat online.
   const tablePid = onlineRoom ? mySeat : soloHuman ? soloHuman.id : actorId;
@@ -809,22 +1155,25 @@ export default function MonopolyPage() {
       {/* board */}
       <div className="px-2">
         <div className="relative w-full" style={{ aspectRatio: '1 / 1' }}>
+          <style>{`@keyframes monopoly-hop { 0% { transform: translateY(0) scale(1); } 35% { transform: translateY(-7px) scale(1.18); } 100% { transform: translateY(0) scale(1); } } .monopoly-hop { animation: monopoly-hop 180ms ease-out; }`}</style>
+          {/* the hub video, full-bleed behind the whole grid: one hidden
+              <video> painted into this canvas by the shared painter. */}
+          <HubVideoCanvas className="absolute inset-0 w-full h-full" />
           <div className="absolute inset-0 grid" style={{ gridTemplateColumns: 'repeat(11, 1fr)', gridTemplateRows: 'repeat(11, 1fr)' }}>
             {BOARD.map((s, i) => (
-              <SpaceCell key={i} idx={i} game={g} onTap={setSelected} />
+              <SpaceCell key={i} idx={i} game={g} piecePos={piecePos} onTap={setSelected} />
             ))}
           </div>
-          {/* center control panel — the hub video plays behind it; the cream
-              scrim keeps the turn text, dice and log readable over it. The
-              pale-green background stays as the fallback if the video fails. */}
+          {/* center control panel — the hub video behind the whole board
+              shows through here too (the board canvas sits behind the
+              grid); the lighter tint lets it read strongest in the center,
+              and still reads as a panel if the video fails. */}
           <div className="absolute flex flex-col items-center justify-center text-center p-2 overflow-hidden"
-            style={{ top: '9.5%', left: '9.5%', right: '9.5%', bottom: '9.5%', background: '#cfe3c8', borderRadius: 8 }}>
-            <video className="absolute inset-0 w-full h-full object-cover" src="/videos/portals/hub.mp4" autoPlay muted loop playsInline preload="auto" aria-hidden="true" />
-            <div className="absolute inset-0" style={{ background: 'rgba(207, 227, 200, 0.78)' }} aria-hidden="true" />
+            style={{ top: '9.5%', left: '9.5%', right: '9.5%', bottom: '9.5%', background: 'rgba(207, 227, 200, 0.55)', borderRadius: 8 }}>
             <div className="relative z-10 flex flex-col items-center justify-center text-center w-full h-full overflow-y-auto">
             <CenterPanel
               g={g} cp={cp} actor={actor} actorId={actorId} myTurn={myTurn} multiHuman={multiHuman}
-              dice={dice}
+              dice={dice} rollKey={rollKey}
               online={onlineRoom} onlineSeat={onlineRoom ? mySeat : null} roomPlayers={roomPlayers}
               onRoll={humanRoll}
               onTrade={() => setShowTrade(true)}
@@ -880,7 +1229,7 @@ export default function MonopolyPage() {
   );
 }
 
-function CenterPanel({ g, cp, actor, actorId, myTurn, multiHuman, dice, online, onlineSeat, roomPlayers, onRoll, onTrade, lastEvents, onPayDebt, onAutoRaise, onBankrupt }) {
+function CenterPanel({ g, cp, actor, actorId, myTurn, multiHuman, dice, rollKey, online, onlineSeat, roomPlayers, onRoll, onTrade, lastEvents, onPayDebt, onAutoRaise, onBankrupt }) {
   const d = g.debt;
   const debtor = d && g.phase === 'debt' ? g.players[d.playerId] : null;
   const inDebt = online
@@ -899,8 +1248,15 @@ function CenterPanel({ g, cp, actor, actorId, myTurn, multiHuman, dice, online, 
             : online ? `⏳ Waiting for ${cp.name}…${turnPlayerOnline ? '' : ' (away)'}`
             : `${cp.name}'s turn`}
         </div>
-        <div className="text-2xl my-1 h-8">
-          {dice ? <span>{DICE_FACES[dice[0] - 1]} {DICE_FACES[dice[1] - 1]}</span> : <span className="opacity-30">🎲🎲</span>}
+        <div className="my-1 h-12 flex items-center justify-center gap-2">
+          {dice ? (
+            <>
+              <NanoDie value={dice[0]} rollKey={rollKey} size={44} />
+              <NanoDie value={dice[1]} rollKey={rollKey} size={44} />
+            </>
+          ) : (
+            <span className="opacity-30 text-2xl">🎲🎲</span>
+          )}
         </div>
       </div>
 
@@ -1066,15 +1422,36 @@ function PlayerTable({ g, pid, onCardTap, selectedIdx }) {
   const total = cards.owned.length + cards.mortgaged.length;
   return (
     <div className="px-2 mt-2">
-      <div className="rounded-xl border border-[#2a4a35] bg-[#14241a] p-3">
+      <div className="relative rounded-xl border border-[#2a4a35] bg-[#14241a] p-3 overflow-hidden">
+        {/* the table's own video: a silver/black/red storm. One <video>,
+            muted + loop + playsInline. The bleed strip at the top paints
+            the hub video and fades down into the storm, so the two videos
+            meet in a gradient, not a hard cut. A dark scrim keeps the
+            table text readable over the storm. */}
+        <video className="absolute inset-0 w-full h-full object-cover" src="/videos/monopoly/table-storm.mp4" autoPlay muted loop playsInline preload="auto" aria-hidden="true" data-storm-video />
+        <div className="absolute top-0 left-0 right-0 h-[52px] pointer-events-none" style={{ WebkitMaskImage: 'linear-gradient(to bottom, black 0%, transparent 100%)', maskImage: 'linear-gradient(to bottom, black 0%, transparent 100%)' }} aria-hidden="true">
+          <HubVideoCanvas className="w-full h-full" />
+        </div>
+        <div className="absolute inset-0" style={{ background: 'rgba(10, 18, 12, 0.45)' }} aria-hidden="true" />
+        <div className="relative z-10">
         <div className="flex items-center justify-between mb-2">
           <h2 className="font-bold text-sm">{p.name}&rsquo;s table</h2>
           <span className="text-xs opacity-70">{fmt(p.cash)} · worth {fmt(netWorth(g, pid))}</span>
         </div>
         <div className="flex gap-2 mb-2 flex-wrap">
           <div className="rounded-lg bg-[#0a120c] px-2 py-1 text-xs leading-tight">
-            <div className="font-bold">🏠 Houses in the bank: {pile.houses}</div>
-            <div className="opacity-70">🏨 Hotels in the bank: {pile.hotels}</div>
+            <div className="font-bold flex items-center gap-1"><HouseIcon size={13} /> Houses in the bank: {pile.houses}</div>
+            <div className="flex flex-wrap gap-[1px] mt-[2px] max-w-[220px]">
+              {Array.from({ length: pile.houses }).map((_, i) => (
+                <HouseIcon key={i} size={9} />
+              ))}
+            </div>
+            <div className="opacity-70 flex items-center gap-1 mt-1"><HotelIcon size={13} /> Hotels in the bank: {pile.hotels}</div>
+            <div className="flex flex-wrap gap-[1px] mt-[2px] max-w-[220px]">
+              {Array.from({ length: pile.hotels }).map((_, i) => (
+                <HotelIcon key={i} size={9} />
+              ))}
+            </div>
           </div>
           {p.gojf.length > 0 && (
             <div className="rounded-lg bg-[#0a120c] px-2 py-1 text-xs leading-tight">
@@ -1104,6 +1481,7 @@ function PlayerTable({ g, pid, onCardTap, selectedIdx }) {
           </>
         )}
         <p className="text-[11px] opacity-50 mt-2">Tap a card to pick it up — tap again to put it back.</p>
+        </div>
       </div>
     </div>
   );
@@ -1115,14 +1493,19 @@ function TableCard({ g, idx, mort, picked, onTap }) {
   return (
     <button
       onClick={onTap}
-      className={`relative rounded-lg overflow-hidden border-2 text-left bg-[#f7f2df] text-[#1a2e1f] ${picked ? 'border-[#ffd23f] ring-2 ring-[#ffd23f]' : 'border-[#2a4a35]'} ${mort ? 'opacity-60' : ''}`}
+      className={`relative rounded-lg overflow-hidden border-2 text-left text-[#1a2e1f] ${picked ? 'border-[#ffd23f] ring-2 ring-[#ffd23f]' : 'border-[#2a4a35]'} ${mort ? 'opacity-60' : ''}`}
       title={s.name}
     >
+      {/* hub video behind the card, painted by the shared painter */}
+      <HubVideoCanvas className="absolute inset-0 w-full h-full" />
+      <div className="absolute inset-0" style={{ background: 'rgba(247, 242, 223, 0.82)' }} aria-hidden="true" />
+      <div className="relative z-10">
       <div className="h-[6px] w-full" style={{ background: s.color || '#999' }} />
       <div className="flex flex-col items-center px-[2px] py-1">
         <TileGraphic s={s} size={20} />
         <div className="text-[9px] font-bold leading-tight text-center mt-[2px]">{s.short || s.name}</div>
-        <div className="text-[8px] opacity-70">{mort ? '🔒 mortgaged' : lvl === 5 ? '🏨 Hotel' : lvl > 0 ? `🏠 ×${lvl}` : fmt(s.price)}</div>
+        <div className="text-[8px] opacity-70 flex items-center justify-center gap-[2px]">{mort ? '🔒 mortgaged' : lvl === 5 ? (<><HotelIcon size={10} /> Hotel</>) : lvl > 0 ? (<><HouseIcon size={10} /> ×{lvl}</>) : fmt(s.price)}</div>
+      </div>
       </div>
     </button>
   );
@@ -1143,13 +1526,17 @@ function SpaceSheet({ g, idx, onClose, onAction, myTurn, actorId }) {
   return (
     <div className="fixed inset-0 bg-black/70 flex items-end justify-center z-50" onClick={onClose}>
       <div className="bg-[#f7f2df] text-[#1a2e1f] rounded-t-2xl p-4 w-full max-w-md" onClick={(e) => e.stopPropagation()}>
-        {/* the tapped tile, made big */}
-        <div className="rounded-xl overflow-hidden border-2 mb-2" style={{ borderColor: s.color || '#999' }}>
+        {/* the tapped tile, made big — hub video behind it, same one load */}
+        <div className="relative rounded-xl overflow-hidden border-2 mb-2" style={{ borderColor: s.color || '#999' }}>
+          <HubVideoCanvas className="absolute inset-0 w-full h-full" />
+          <div className="absolute inset-0" style={{ background: 'rgba(255, 253, 245, 0.80)' }} aria-hidden="true" />
+          <div className="relative z-10">
           <div className="h-3 w-full" style={{ background: s.color || '#999' }} />
-          <div className="bg-[#fffdf5] flex flex-col items-center py-3 px-2">
+          <div className="flex flex-col items-center py-3 px-2">
             <TileGraphic s={s} size={72} />
             <div className="font-bold text-base mt-1 text-center leading-tight">{s.name}</div>
             {s.price !== undefined && <div className="text-sm opacity-70">Price {fmt(s.price)}</div>}
+          </div>
           </div>
         </div>
         {owner !== null && owner !== undefined && (
@@ -1176,7 +1563,7 @@ function SpaceSheet({ g, idx, onClose, onAction, myTurn, actorId }) {
         )}
         {s.type === 'railroad' && <p className="text-xs mt-2">Rent with 1/2/3/4 railroads: $25 / $50 / $100 / $200. Mortgage {fmt(100)}.</p>}
         {s.type === 'utility' && <p className="text-xs mt-2">Rent: 4× your dice roll (one utility) or 10× (both). Mortgage {fmt(75)}.</p>}
-        {lvl > 0 && <p className="text-xs mt-1">{lvl === 5 ? '🏨 Hotel here' : `🏠 ${lvl} house(s) here`}</p>}
+        {lvl > 0 && <p className="text-xs mt-1 flex items-center gap-1">{lvl === 5 ? (<><HotelIcon size={14} /> Hotel here</>) : (<><BuildingIcons level={lvl} size={13} /> {lvl} house(s) here</>)}</p>}
 
         {canManage && (
           <div className="flex flex-col gap-2 mt-3">
