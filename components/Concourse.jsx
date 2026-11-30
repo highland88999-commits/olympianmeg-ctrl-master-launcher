@@ -108,11 +108,12 @@ export const BASEBALL_ORB_EVENT = 'olympus:hub-baseball-orb';
 // — see yieldLift below.
 export const HOCKEY_ORBS_EVENT = 'olympus:hockey-orbs';
 
-// Soccer orbs (Soccer Round 2, Nov 29, 2026): the soccer page announces
-// on the house bus whenever its SHOOT orb is up, { visible }. The
+// Soccer orbs (Soccer Round, Nov 30, 2026): the soccer page announces
+// on the house bus whenever its control column is up, { visible }. The
 // Concourse icon listens and lifts clear while it lasts — see yieldLift
-// below. The SHOOT orb is smaller than hockey's column, so the lift is
-// +60 (SHOOT top edge bottom 136; Concourse anchor bottom 96; 136-96+20).
+// below. The column is SHOOT (bottom 32, 104 tall) + PASS + CROSS +
+// SLIDE (64 tall each, 10 px gaps), top edge bottom 358; the lift is
+// +282 (Concourse anchor bottom 96; 358-96+20).
 export const SOCCER_ORBS_EVENT = 'olympus:soccer-orbs';
 
 // Tile order is composed in four visual movements (Merlin,
@@ -767,7 +768,12 @@ export default function Concourse() {
   // power meter adds 20, top edge bottom 252. Bottom 96 + 176 =
   // bottom 272, which clears the column's top edge by 20 px even
   // with the meter up. Same !orbCustom rule as bike/baseball.)
-  const yieldLift = (bikeOut && !orbCustom ? 270 : 0) + (baseballOut && !orbCustom ? 272 : 0) + (hockeyOut && !orbCustom ? 176 : 0) + (soccerOut && !orbCustom ? 60 : 0);
+  // Soccer: 282 (Soccer Round, Nov 30, 2026 — the PASS/CROSS/SLIDE
+  // column at right 20: SLIDE bottom 294 (64) + gap 10 + CROSS bottom
+  // 220 (64) + gap 10 + PASS bottom 146 (64) + gap 10 + SHOOT bottom
+  // 32 (104), column top edge bottom 358. Bottom 96 + 282 = bottom
+  // 378, which clears the column's top edge by 20 px.)
+  const yieldLift = (bikeOut && !orbCustom ? 270 : 0) + (baseballOut && !orbCustom ? 272 : 0) + (hockeyOut && !orbCustom ? 176 : 0) + (soccerOut && !orbCustom ? 282 : 0);
   // While the Orb is being dragged, drag x/y are its clamped
   // top-left px (see beginOrbDrag); otherwise it renders at its
   // remembered fractions, lifted clear of the bike controls when

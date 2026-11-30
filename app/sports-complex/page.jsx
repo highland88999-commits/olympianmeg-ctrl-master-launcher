@@ -60,13 +60,19 @@ import {
   OMEGA_RING_ENTER_DIST,
   OMEGA_REARM_DIST,
   omegaColorForIndex,
+  omegaPillScale,
+  omegaLabelOpacity,
+  omegaBannerPos,
+  OMEGA_APRON_BRIGHTEN,
+  OMEGA_STAND_FILL_COLOR, OMEGA_STAND_FILL_INTENSITY,
+  OMEGA_STAND_FILL_POS, OMEGA_STAND_FILL_TARGET,
   isOnSafeGround,
   podiumHeight,
 } from '@/lib/sports/omega';
 import { createLavaAudio } from './audio';
 import {
   cachedMaps, grassMaps, trackMaps, stoneMaps, metalMaps, goldMaps,
-  bannerMaps, portalRingMaps, lavaMaps, crowdMaps,
+  bannerMaps, portalRingMaps, lavaMaps, crowdMaps, brightCrowdMaps,
   soccerBallMaps, tennisBallMaps, basketballMaps, tableBallMaps,
   nightSkyDome, radialGlowTexture, makeContactShadow,
 } from '@/lib/sports/cgi.js';
@@ -275,7 +281,7 @@ export default function SportsComplexPage() {
     if (!container) return undefined;
     const scene = new THREE.Scene();
     // Warm dark fog — the lava's heat hangs in the air.
-    scene.fog = new THREE.Fog('#1a0b06', 50, 150);
+    scene.fog = new THREE.Fog('#1a0b06', 90, 260);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
@@ -321,8 +327,21 @@ export default function SportsComplexPage() {
         height: 160,
       };
       const program = { key: portal.key, title: portal.name, route: `/${portal.key}` };
-      suckingRef.current = { program, rect };
-      setSucking({ program, rect });
+      // Poster: the disc video's current frame, so the overlay opens on
+      // the picture instead of black while its fresh <video> buffers.
+      let poster = null;
+      try {
+        const dv = videoElsByKey[portal.key];
+        if (dv && dv.readyState >= 2 && dv.videoWidth > 0) {
+          const c = document.createElement('canvas');
+          c.width = dv.videoWidth;
+          c.height = dv.videoHeight;
+          c.getContext('2d').drawImage(dv, 0, 0);
+          poster = c.toDataURL('image/jpeg', 0.8);
+        }
+      } catch (e) { /* no poster — the overlay falls back to plain video */ }
+      suckingRef.current = { program, rect, poster };
+      setSucking({ program, rect, poster });
     };
 
     // Lit night sky: gradient dome + seeded stars replaces the flat
@@ -332,6 +351,15 @@ export default function SportsComplexPage() {
     const moon = new THREE.DirectionalLight(0xbfdbfe, 0.4);
     moon.position.set(30, 50, 20);
     scene.add(moon);
+    // Warm south fill (the lava glow) so the stands' faces the walker
+    // sees actually catch light — the moon sits high south-east and the
+    // lava point lights are negligible at 23 m (1/r^2), so the stands'
+    // outer faces were lit by ambient + hemi alone. See omega.js.
+    const standFill = new THREE.DirectionalLight(OMEGA_STAND_FILL_COLOR, OMEGA_STAND_FILL_INTENSITY);
+    standFill.position.set(...OMEGA_STAND_FILL_POS);
+    standFill.target.position.set(...OMEGA_STAND_FILL_TARGET);
+    scene.add(standFill);
+    scene.add(standFill.target);
     scene.add(new THREE.HemisphereLight(0x93c5fd, 0x1d5c2a, 0.35));
 
     // ---- Eternal lava (Merlin, Nov 29, 2026) ----
@@ -383,21 +411,21 @@ export default function SportsComplexPage() {
     stone.bumpMap.repeat.set(8, 8);
     const apron = new THREE.Mesh(
       new THREE.CircleGeometry(OMEGA_ISLAND_R, 48),
-      new THREE.MeshStandardMaterial({ map: stone.maps, bumpMap: stone.maps, bumpScale: 0.4, roughness: 0.95 })
+      new THREE.MeshStandardMaterial({ map: stone.map, bumpMap: stone.bumpMap, bumpScale: 0.4, roughness: 0.95, color: new THREE.Color(OMEGA_APRON_BRIGHTEN, OMEGA_APRON_BRIGHTEN, OMEGA_APRON_BRIGHTEN) })
     );
     apron.rotation.x = -Math.PI / 2;
     apron.position.y = -0.01;
     scene.add(apron);
     const lip = new THREE.Mesh(
       new THREE.RingGeometry(39.2, 40.6, 48),
-      new THREE.MeshStandardMaterial({ map: stone.maps, bumpMap: stone.maps, bumpScale: 0.4, roughness: 0.9 })
+      new THREE.MeshStandardMaterial({ map: stone.map, bumpMap: stone.bumpMap, bumpScale: 0.4, roughness: 0.9, color: new THREE.Color(OMEGA_APRON_BRIGHTEN, OMEGA_APRON_BRIGHTEN, OMEGA_APRON_BRIGHTEN) })
     );
     lip.rotation.x = -Math.PI / 2;
     lip.position.y = 0.02;
     scene.add(lip);
     const skirt = new THREE.Mesh(
       new THREE.CylinderGeometry(OMEGA_ISLAND_R, OMEGA_ISLAND_R, 0.7, 48, 1, true),
-      new THREE.MeshStandardMaterial({ map: stone.maps, bumpMap: stone.maps, bumpScale: 0.4, roughness: 0.95, side: THREE.DoubleSide })
+      new THREE.MeshStandardMaterial({ map: stone.map, bumpMap: stone.bumpMap, bumpScale: 0.4, roughness: 0.95, side: THREE.DoubleSide, color: new THREE.Color(OMEGA_APRON_BRIGHTEN, OMEGA_APRON_BRIGHTEN, OMEGA_APRON_BRIGHTEN) })
     );
     skirt.position.y = -0.3;
     scene.add(skirt);
@@ -408,7 +436,7 @@ export default function SportsComplexPage() {
     // strips along both sides, so the crossing reads at night.
     const path = new THREE.Mesh(
       new THREE.BoxGeometry(OMEGA_PATH_HALF_W * 2, 0.6, OMEGA_PATH_Z1 - OMEGA_PATH_Z0 + 2),
-      new THREE.MeshStandardMaterial({ map: stone.maps, bumpMap: stone.maps, bumpScale: 0.5, roughness: 0.9 })
+      new THREE.MeshStandardMaterial({ map: stone.map, bumpMap: stone.bumpMap, bumpScale: 0.5, roughness: 0.9 })
     );
     path.position.set(0, -0.3, (OMEGA_PATH_Z0 + OMEGA_PATH_Z1) / 2);
     scene.add(path);
@@ -416,7 +444,7 @@ export default function SportsComplexPage() {
       for (let z = OMEGA_PATH_Z0 + 1; z <= OMEGA_PATH_Z1 - 1; z += 3) {
         const edgeStone = new THREE.Mesh(
           new THREE.BoxGeometry(0.9, 0.5, 0.9),
-          new THREE.MeshStandardMaterial({ map: stone.maps, bumpMap: stone.maps, bumpScale: 0.4, roughness: 0.9 })
+          new THREE.MeshStandardMaterial({ map: stone.map, bumpMap: stone.bumpMap, bumpScale: 0.4, roughness: 0.9 })
         );
         edgeStone.position.set(sx * (OMEGA_PATH_HALF_W - 0.1), 0.25, z);
         scene.add(edgeStone);
@@ -464,8 +492,12 @@ export default function SportsComplexPage() {
       scene.add(lane);
     }
 
-    // ---- Crowd stands (seeded crowd speckle, same kit as soccer) ----
-    const crowd = cachedMaps('crowd', 0xc0d, crowdMaps);
+    // ---- Crowd stands (bright speckle + south fill, Soccer Round fix) ----
+    // The shared crowdMaps is near-black by design; the complex's stands
+    // wear the brighter speckle (brightCrowdMaps) and the warm south fill
+    // light — no colour multiplier (a 3.5x multiplier measured only ~2.5x
+    // in the render and left the stands dark navy).
+    const crowd = cachedMaps('brightcrowd', 0xc0d, brightCrowdMaps);
     crowd.map.repeat.set(6, 1);
     crowd.bumpMap.repeat.set(6, 1);
     const standMat = new THREE.MeshStandardMaterial({ map: crowd.map, bumpMap: crowd.bumpMap, bumpScale: 0.4, roughness: 0.95 });
@@ -534,9 +566,8 @@ export default function SportsComplexPage() {
     // ---- Championship banners (woven fabric + gold chevron) ----
     const bannerColors = ['#1e40af', '#166534', '#92400e', '#7c2d12'];
     for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      const x = Math.cos(a) * 33;
-      const z = Math.sin(a) * 33;
+      // Half-step offset (omegaBannerPos): no banner on the walking line.
+      const { x, z } = omegaBannerPos(i);
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 7, 6), towerMat);
       pole.position.set(x, 3.5, z);
       scene.add(pole);
@@ -693,6 +724,8 @@ export default function SportsComplexPage() {
     // it errors — the disc wears a poster fallback and the portal
     // still enters the sport.
     const portals = [];
+    // Reused vector for the name-pill header fade (per-frame projection).
+    const labelTopV = new THREE.Vector3();
     const portalDiscs = {};
     const videoState = {}; // key -> { src, ready, errored, playing }
     const videoElsByKey = {};
@@ -759,7 +792,7 @@ export default function SportsComplexPage() {
       chalk.rotation.x = -Math.PI / 2;
       chalk.position.set(x, 0.51, z);
       scene.add(chalk);
-      portals.push({ ...sport, x, z, mesh: rim, disc, omega, omegaColor });
+      portals.push({ ...sport, x, z, mesh: rim, disc, omega, omegaColor, label });
     }
 
     // Sequential video load (Concourse pattern): one face at a time,
@@ -861,6 +894,11 @@ export default function SportsComplexPage() {
         lavaRespawns: () => lavaRespawnsRef.current,
         onSafeGround: (x, z) => isOnSafeGround(x, z),
         omegaColors: () => SPORTS.map((s, i) => ({ key: s.key, omega: omegaColorForIndex(i) })),
+        // Per-portal label fade state (probe): opacity + projected top px.
+        labelState: () => portals.map((p) => {
+          const topV = new THREE.Vector3(p.x, 5.4 + (p.label ? p.label.scale.y / 2 : 0), p.z).project(camera);
+          return { key: p.key, opacity: p.label ? +p.label.material.opacity.toFixed(3) : null, topPx: Math.round(((1 - topV.y) / 2) * container.clientHeight) };
+        }),
         teleport: (x, z, yaw) => {
           walker.pos.x = x;
           walker.pos.z = z;
@@ -915,11 +953,25 @@ export default function SportsComplexPage() {
       }
       // Proximity videos: play when the walker comes close, pause
       // when they walk away (hysteresis, so it never flutters).
+      // Name pill + Omega glyph: billboarded, so up close they swallow
+      // the header (seen on Merlin's phone: the Tennis pill covered
+      // "Ω OMEGA OLYMPIA'S"). Scale both down as the walker closes in.
       for (const p of portals) {
+        const d = Math.hypot(walker.pos.x - p.x, walker.pos.z - p.z);
+        const pillS = omegaPillScale(d);
+        if (p.label) p.label.scale.set(6 * pillS, 1.125 * pillS, 1);
+        if (p.omega) p.omega.scale.set(3.4 * pillS, 3.4 * pillS, 1);
+        // Name-pill header fade: the scale cap alone cannot keep the
+        // label off the DOM header at ~8 m, so the label fades out
+        // while its projected top would cover the header (the Ω glyph
+        // never reaches the header, so it never fades).
+        if (p.label) {
+          labelTopV.set(p.x, 5.4 + (1.125 * pillS) / 2, p.z).project(camera);
+          p.label.material.opacity = omegaLabelOpacity(((1 - labelTopV.y) / 2) * container.clientHeight);
+        }
         const st = videoState[p.key];
         const v = videoElsByKey[p.key];
         if (!st || !st.ready || st.errored || !v) continue;
-        const d = Math.hypot(walker.pos.x - p.x, walker.pos.z - p.z);
         if (d < OMEGA_VIDEO_PLAY_DIST && v.paused) {
           v.play().catch(() => {});
           st.playing = true;
@@ -1076,6 +1128,7 @@ export default function SportsComplexPage() {
         <PortalSuckOverlay
           program={sucking.program}
           fromRect={sucking.rect}
+          poster={sucking.poster}
           onDone={handleSuckDone}
           onCancel={handleSuckCancel}
         />

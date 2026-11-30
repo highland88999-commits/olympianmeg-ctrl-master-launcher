@@ -15,10 +15,16 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import WalkJoystick from '@/components/world/WalkJoystick';
 import { useRadio } from '@/components/radio/RadioProvider';
-import { createSoccer, stepSoccer, kickoff, PITCH_W, PITCH_L, GOAL_W, FORMAT_SHORT } from '@/lib/sports/soccer.js';
+import { createSoccer, stepSoccer, kickoff, attackGoalZ, PITCH_W, PITCH_L, GOAL_W, FORMAT_SHORT } from '@/lib/sports/soccer.js';
 import { loadSportPlayer } from '@/lib/sports/player-models.js';
-import { makeProceduralSoccerPlayer } from '@/lib/sports/soccer-player-look.js';
-import { drawSoccerScoreboard, drawSoccerGoalCinematic } from '@/lib/sports/soccer-scoreboard.js';
+import { makeProceduralSoccerPlayer, applyProceduralSoccerPose } from '@/lib/sports/soccer-player-look.js';
+import { computeRunPose, goaliePoseSoccer, advanceRunPhase } from '@/lib/sports/soccer-animation.js';
+import { cachePlayerBones, applyPlayerPose, makeJerseyShell } from '@/lib/sports/hockey-player-look.js';
+import {
+  drawSoccerScoreboard, drawSoccerGoalCinematic,
+  SCOREBOARD_CENTER_Y, SCOREBOARD_TOP_Y, SCOREBOARD_BOTTOM_Y,
+  SCOREBOARD_TRIM_Y, SCOREBOARD_CABLE_Y, scoreboardOpacity,
+} from '@/lib/sports/soccer-scoreboard.js';
 import { createSoccerAudio } from './audio.js';
 import {
   SOCCER_KITS, kitDesignById, resolveKitColors, canPickKit, defaultKitPicks,
@@ -54,6 +60,11 @@ export default function SoccerPage() {
   const gameRef = useRef(null);
   const joyRef = useRef({ x: 0, y: 0 });
   const actRef = useRef(false);
+  // PASS / CROSS / SLIDE (Soccer Round): same one-tap refs as SHOOT —
+  // set on pointer-down, consumed by the next engine step, then cleared.
+  const passRef = useRef(false);
+  const crossRef = useRef(false);
+  const slideRef = useRef(false);
   // Sound effects (procedural WebAudio, own context — created on gesture).
   const audioRef = useRef(null);
   if (!audioRef.current) audioRef.current = createSoccerAudio();
@@ -391,39 +402,48 @@ export default function SoccerPage() {
 
     // Hanging scoreboard at the FAR end (NO OVERLAP): it is always in
     // the background, beyond the far net, never over the play. It hangs
-    // low enough (centre y 7, bottom edge y 5) that its bottom edge
-    // peeks into the top of the frame even at centre pitch, and it sits
-    // well inside the frame when the play is at the far end — which is
-    // where goals happen. Canvas face (score + LIVE ball-cam, redrawn
-    // live), readable from both ends, gold trim, cables up out of frame.
+    // low (centre y 3.4, top edge y 5.4) and fades out while its
+    // projected top would cover the DOM header (scoreboardOpacity) —
+    // the y 7→5.0 lower alone still overlapped the header at kickoff
+    // and clipped at the top edge, because the board rises toward the
+    // top edge as the camera moves away. Canvas face (score + LIVE
+    // ball-cam, redrawn live), readable from both ends, gold trim,
+    // cables up out of frame.
     const sbCanvas = document.createElement('canvas');
     sbCanvas.width = 1024;
     sbCanvas.height = 512;
     const sbCtx = sbCanvas.getContext('2d');
     const sbTex = new THREE.CanvasTexture(sbCanvas);
     sbTex.colorSpace = THREE.SRGBColorSpace;
+    // Transparent so the header fade (scoreboardOpacity) can dim the whole
+    // board — face, sides and trim — while its projected top would cover
+    // the DOM header.
     const sbFaceMat = new THREE.MeshStandardMaterial({
-      map: sbTex, emissive: '#ffffff', emissiveMap: sbTex, emissiveIntensity: 0.55, roughness: 0.6,
+      map: sbTex, emissive: '#ffffff', emissiveMap: sbTex, emissiveIntensity: 0.55, roughness: 0.6, transparent: true,
     });
-    const sbSideMat = new THREE.MeshStandardMaterial({ color: '#0a1020', roughness: 0.6 });
+    const sbSideMat = new THREE.MeshStandardMaterial({ color: '#0a1020', roughness: 0.6, transparent: true });
     const boardBox = new THREE.Mesh(
       new THREE.BoxGeometry(8, 4, 1.2),
       [sbSideMat, sbSideMat, sbSideMat, sbSideMat, sbFaceMat, sbFaceMat]
     );
-    boardBox.position.set(0, 7, -(PITCH_L / 2 + 3));
+    boardBox.position.set(0, SCOREBOARD_CENTER_Y, -(PITCH_L / 2 + 3));
     scene.add(boardBox);
+    const sbTrimMat = new THREE.MeshStandardMaterial({ color: '#fbbf24', emissive: '#fbbf24', emissiveIntensity: 1.2, transparent: true });
     const boardTrim = new THREE.Mesh(
       new THREE.BoxGeometry(8.1, 0.14, 1.3),
-      new THREE.MeshStandardMaterial({ color: '#fbbf24', emissive: '#fbbf24', emissiveIntensity: 1.2 })
+      sbTrimMat
     );
-    boardTrim.position.set(0, 9.05, -(PITCH_L / 2 + 3));
+    boardTrim.position.set(0, SCOREBOARD_TRIM_Y, -(PITCH_L / 2 + 3));
     scene.add(boardTrim);
     const cableMat = new THREE.MeshBasicMaterial({ color: '#334155' });
     for (const cx of [-2.5, 2.5]) {
       const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 5, 6), cableMat);
-      cable.position.set(cx, 11.5, -(PITCH_L / 2 + 3));
+      cable.position.set(cx, SCOREBOARD_CABLE_Y, -(PITCH_L / 2 + 3));
       scene.add(cable);
     }
+    // Reused vector + the current fade opacity (read by __soccerDebug).
+    const boardTopV = new THREE.Vector3();
+    let boardOpacity = 1;
     // Redraw the scoreboard face. While a goal cinematic is running the
     // whole face is the cinematic; otherwise it is the score + the LIVE
     // ball-cam feed. `state` is the engine state (for the feed); `now`
@@ -533,6 +553,13 @@ export default function SoccerPage() {
         const tex = crestTextureFor(p.team);
         if (tex) { crest.material.map = tex; crest.material.needsUpdate = true; }
       }
+      // Jersey shell (GLB path): the picked Hoodie design + number, in
+      // the team's colour. Keepers wear yellow with no design.
+      const shell = g.userData.shell;
+      if (shell) {
+        shell.setColor(color);
+        shell.setDesign(p.role === 'gk' ? null : kitDesignById(kitsRef.current[p.team]));
+      }
     }
     function applyKits() {
       for (const p of gameRef.current.players) {
@@ -544,29 +571,41 @@ export default function SoccerPage() {
     for (const p of gameRef.current.players) {
       const g = new THREE.Group();
       const isGoalie = p.role === 'gk';
-      // Chest crest: the picked hoodie design, worn on the kit.
-      const crest = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.55, 0.55),
-        new THREE.MeshBasicMaterial({ map: crestTextureFor(p.team), transparent: true }),
-      );
-      crest.position.set(0, 1.05, 0.32);
-      g.add(crest);
-      g.userData.crest = crest;
       scene.add(g);
       playerMeshes[p.id] = g;
       loadSportPlayer('soccer', isGoalie).then((model) => {
         g.userData.model = model;
         g.add(model);
+        // Bones for the run/kick/goalie poses (same cache as hockey).
+        g.userData.bones = cachePlayerBones(model, 1.8);
+        // Jersey shell: the picked Hoodie design + number, readable at
+        // phone distance — the GLB's baked texture swallows a plain tint,
+        // which is why the bodies read as dark figures with a dot.
+        const shell = makeJerseyShell({
+          teamColor: p.role === 'gk' ? GOALIE_KIT_COLOR : teamColorFor(p.team),
+          number: p.number, isGoalie,
+        });
+        shell.setDesign(p.role === 'gk' ? null : kitDesignById(kitsRef.current[p.team]));
+        g.add(shell.group);
+        g.userData.shell = shell;
         applyKitToGroup(p, g);
       }).catch(() => {
         // Fallback: full procedural player (kit, head, legs, number)
-        // if the GLB fails to load.
+        // if the GLB fails to load. It wears the chest crest (the GLB
+        // path wears the jersey shell instead).
         const proc = makeProceduralSoccerPlayer(
           p.role === 'gk' ? GOALIE_KIT_COLOR : teamColorFor(p.team), isGoalie,
           { fabric: kitFabricFor(p.team, p.role === 'gk' ? GOALIE_KIT_COLOR : teamColorFor(p.team)), emissiveIntensity: JERSEY_EMISSIVE, number: p.number },
         );
         g.userData.model = proc;
         g.add(proc);
+        const crest = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.55, 0.55),
+          new THREE.MeshBasicMaterial({ map: crestTextureFor(p.team), transparent: true }),
+        );
+        crest.position.set(0, 1.05, 0.32);
+        g.add(crest);
+        g.userData.crest = crest;
         applyKitToGroup(p, g);
       });
     }
@@ -593,6 +632,8 @@ export default function SoccerPage() {
     const prevBall = { x: 0, z: 0 };
     const rollAxis = new THREE.Vector3();
     const prevPlayerPos = {};
+    const runPhase = {}; // stride phase per player (advanced with speed)
+    const prevYaw = {}; // smoothed facing yaw per player
 
     const onResize = () => {
       renderer.setSize(container.clientWidth, container.clientHeight);
@@ -629,6 +670,7 @@ export default function SoccerPage() {
           lastShooterRef.current = ev.playerId;
           audio.kick();
         }
+        if (ev.type === 'pass' || ev.type === 'cross') audio.kick();
         if (ev.type === 'save') { msgRef.current = 'Saved!'; audio.saveThump(); }
         if (ev.type === 'goal') {
           audio.goalHorn();
@@ -638,6 +680,7 @@ export default function SoccerPage() {
             start: now, team: ev.team,
             scorer: shooter ? `${ev.team === 'blue' ? 'BLUE' : 'RED'} #${shooter.number || ''}`.trim() : (ev.team === 'blue' ? 'BLUE' : 'RED'),
             number: shooter ? shooter.number : null,
+            goalZ: attackGoalZ(st, ev.team),
             blue: ev.score ? ev.score.blue : st.score.blue,
             red: ev.score ? ev.score.red : st.score.red,
           };
@@ -674,7 +717,10 @@ export default function SoccerPage() {
       const pvpState = pvpRef.current;
       const isPvp = !!pvpState.role;
       const isHost = pvpState.role === 'host' || !isPvp;
-      const localInput = { mx: joyRef.current.x, mz: -joyRef.current.y, act: actRef.current };
+      const localInput = {
+        mx: joyRef.current.x, mz: -joyRef.current.y, act: actRef.current,
+        pass: passRef.current, cross: crossRef.current, slide: slideRef.current,
+      };
 
       if (startedRef.current && state.status === 'play' && you) {
         if (isPvp && !isHost) {
@@ -714,6 +760,9 @@ export default function SoccerPage() {
             stepSoccer(state, dt, localInput, Math.random);
           }
           actRef.current = false;
+          passRef.current = false;
+          crossRef.current = false;
+          slideRef.current = false;
         }
         if (isHost || !isPvp) reactToEvents(state.events, state, now);
       } else if (startedRef.current && state.status === 'kickoff') {
@@ -730,13 +779,57 @@ export default function SoccerPage() {
         const m = playerMeshes[p.id];
         if (m) {
           m.position.set(p.x, 0, p.z);
-          // Idle life: standing players breathe (scale + sway); moving
-          // players stand tall. Phase is seeded per player id.
+          // Velocity from the last step (the engine moves players; the
+          // page only sees positions).
           const prev = prevPlayerPos[p.id];
-          const speed = prev && dt > 0 ? Math.hypot(p.x - prev.x, p.z - prev.z) / dt : 0;
+          const velX = prev && dt > 0 ? (p.x - prev.x) / dt : 0;
+          const velZ = prev && dt > 0 ? (p.z - prev.z) / dt : 0;
+          const speed = Math.hypot(velX, velZ);
           prevPlayerPos[p.id] = { x: p.x, z: p.z };
           const t = now / 1000;
           const phase = phaseFor(p.id);
+          // Facing: runners face where they run (smooth turn, no snap);
+          // standing players face the play (the goal they attack).
+          const targetYaw = speed > 0.8
+            ? Math.atan2(velX, velZ)
+            : Math.atan2(0 - p.x, attackGoalZ(state, p.team) - p.z);
+          const pYaw = prevYaw[p.id] === undefined ? targetYaw : prevYaw[p.id];
+          let dyaw = targetYaw - pYaw;
+          while (dyaw > Math.PI) dyaw -= 2 * Math.PI;
+          while (dyaw < -Math.PI) dyaw += 2 * Math.PI;
+          const yaw = pYaw + dyaw * Math.min(1, 10 * dt);
+          prevYaw[p.id] = yaw;
+          m.rotation.y = yaw;
+          // Run / kick / goalie pose. The stride phase advances with
+          // speed; the goalie tracks the ball across the mouth and dives
+          // toward it (dive side in the keeper's local frame: the
+          // model's left is +x).
+          runPhase[p.id] = advanceRunPhase(runPhase[p.id] || 0, speed, dt);
+          const celebrate = !!goalAnimRef.current && p.id === lastShooterRef.current;
+          let pose = null;
+          if (p.role === 'gk') {
+            const relX = state.ball.x - p.x;
+            const relZ = state.ball.z - p.z;
+            const localX = relX * Math.cos(yaw) + relZ * (-Math.sin(yaw));
+            const ballX = Math.max(-1, Math.min(1, localX / 4));
+            pose = goaliePoseSoccer({
+              phase: runPhase[p.id], speed, ballX,
+              saveU: p.saveU || 0, diveX: ballX, time: t,
+            });
+          } else {
+            pose = computeRunPose({
+              phase: runPhase[p.id], speed, kickU: p.kickU || 0,
+              celebrate, sliding: (p.slideT || 0) > 0, time: t,
+            });
+          }
+          if (m.userData.bones) {
+            applyPlayerPose(m.userData.bones, pose);
+          } else if (m.userData.model && m.userData.model.userData.limbs) {
+            // Procedural fallback: same pose, limb pivots + whole-body bob.
+            m.position.y = applyProceduralSoccerPose(m.userData.model, pose);
+          }
+          // Idle life: standing players breathe (scale + sway); moving
+          // players stand tall. Phase is seeded per player id.
           if (speed < 0.8) {
             m.scale.y = breathScale(t, phase);
             m.rotation.z = breathTilt(t, phase);
@@ -750,11 +843,9 @@ export default function SoccerPage() {
         youRing.position.x = you.x;
         youRing.position.z = you.z;
       }
+      // The engine places the ball (dribble touches ahead of the carrier),
+      // so render it where the engine says — no page-side offset.
       ball.position.set(state.ball.x, 0.4, state.ball.z);
-      if (state.ball.holder) {
-        const h = playerMeshes[state.ball.holder];
-        if (h) ball.position.set(h.position.x, 0.4, h.position.z + 0.9);
-      }
       // Roll the ball along its travel direction; shadow tracks it.
       const bdx = ball.position.x - prevBall.x;
       const bdz = ball.position.z - prevBall.z;
@@ -771,22 +862,31 @@ export default function SoccerPage() {
       // Camera: closer and lower than before so bodies + kits read at
       // phone distance; it follows the play (the human, or the ball
       // while a goal cinematic holds the camera on the goal end).
-      // Smoothed so it never judders.
+      // Smoothed so it never judders. The camera sits on the human's
+      // own-goal side and looks toward the goal they attack — so a shot
+      // always flies up-screen, in both halves (the ends swap at
+      // half-time; the camera swaps with them). Before this the camera
+      // never moved, so second-half shots flew at/behind it and read as
+      // going the wrong way.
       if (you) {
         let tx = you.x * 0.7;
         let tz = you.z * 0.7;
+        let viewS = Math.sign(attackGoalZ(state, you.team)) || -1;
         // Goal cinematic: hold the camera on the goal end for the full
         // 3.6 s so the scoreboard + animation stay in frame instead of
-        // sliding away with the kickoff reset. Blue scores at the far
-        // goal (z -34), red at the near goal (z +34).
-        if (goalAnimRef.current) { tx = 0; tz = (goalAnimRef.current.team === 'blue' ? -27 : 27) * 0.7; }
+        // sliding away with the kickoff reset.
+        if (goalAnimRef.current) {
+          tx = 0;
+          tz = goalAnimRef.current.goalZ * 0.7;
+          viewS = Math.sign(goalAnimRef.current.goalZ) || -1;
+        }
         const k = Math.min(1, 4 * dt);
         camAnchorRef.current.x += (tx - camAnchorRef.current.x) * k;
         camAnchorRef.current.z += (tz - camAnchorRef.current.z) * k;
         const ax = camAnchorRef.current.x;
         const az = camAnchorRef.current.z;
-        camera.position.set(ax, 17, az + 14);
-        camera.lookAt(ax, 0, az - 6);
+        camera.position.set(ax, 17, az - 14 * viewS);
+        camera.lookAt(ax, 0, az + 6 * viewS);
       }
 
       // The crowd idles every frame (bob + lean, and the wave when it runs).
@@ -808,6 +908,14 @@ export default function SoccerPage() {
         lastSbDrawRef.current = now;
         drawScoreboard(nextHud, state, now);
       }
+      // Header fade (Soccer Round fix): the board fades out while its
+      // projected top edge would cover the DOM header, and back in as
+      // the camera moves on. boardOpacity is exposed on __soccerDebug.
+      boardTopV.set(0, SCOREBOARD_TOP_Y, -(PITCH_L / 2 + 3)).project(camera);
+      boardOpacity = scoreboardOpacity(((1 - boardTopV.y) / 2) * container.clientHeight);
+      sbFaceMat.opacity = boardOpacity;
+      sbSideMat.opacity = boardOpacity;
+      sbTrimMat.opacity = boardOpacity;
       renderer.render(scene, camera);
     };
     raf = requestAnimationFrame(frame);
@@ -867,9 +975,45 @@ export default function SoccerPage() {
         waveAge: () => (waveStartRef.current ? (performance.now() - waveStartRef.current) / 1000 : null),
         project,
         boardRect: () => {
-          const a = project(-4, 5, -(PITCH_L / 2 + 3));
-          const b = project(4, 9, -(PITCH_L / 2 + 3));
+          const a = project(-4, SCOREBOARD_BOTTOM_Y, -(PITCH_L / 2 + 3));
+          const b = project(4, SCOREBOARD_TOP_Y, -(PITCH_L / 2 + 3));
           return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) };
+        },
+        boardOpacity: () => boardOpacity,
+        // Probe handles for the new actions (set the input ref; the next
+        // engine step consumes it, like a real tap).
+        doPass: () => { passRef.current = true; return true; },
+        doCross: () => { crossRef.current = true; return true; },
+        doSlide: () => { slideRef.current = true; return true; },
+        // Probe handles for the pose: a player's bone rotations (GLB path)
+        // or limb-pivot rotations (fallback), facing yaw, jersey shell.
+        poseOf: (id) => {
+          const m = playerMeshes[id];
+          if (!m) return null;
+          if (m.userData.bones) {
+            const out = {};
+            for (const [n, b] of Object.entries(m.userData.bones.bones)) {
+              out[n] = [+b.rotation.x.toFixed(3), +b.rotation.y.toFixed(3), +b.rotation.z.toFixed(3)];
+            }
+            return { kind: 'glb', bones: out };
+          }
+          const limbs = m.userData.model && m.userData.model.userData.limbs;
+          if (limbs) {
+            const out = {};
+            for (const [n, pivot] of Object.entries(limbs)) {
+              out[n] = [+pivot.rotation.x.toFixed(3), +pivot.rotation.y.toFixed(3), +pivot.rotation.z.toFixed(3)];
+            }
+            return { kind: 'procedural', limbs: out };
+          }
+          return null;
+        },
+        facingOf: (id) => {
+          const m = playerMeshes[id];
+          return m ? m.rotation.y : null;
+        },
+        hasShell: (id) => {
+          const m = playerMeshes[id];
+          return m ? !!m.userData.shell : false;
         },
       };
     }
@@ -1032,6 +1176,42 @@ export default function SoccerPage() {
             style={{ position: 'absolute', right: 20, bottom: 32, zIndex: 6, width: 104, height: 104, borderRadius: '50%', border: '3px solid #fff', cursor: 'pointer', fontSize: 18, fontWeight: 800, background: '#16a34a', color: '#fff', transition: PRESS_TRANSITION, touchAction: 'manipulation' }}
           >
             SHOOT
+          </button>
+          {/* PASS / CROSS / SLIDE (Soccer Round): plain circle orbs in a
+          right column above SHOOT — SHOOT bottom 32 (104 tall, top edge
+          bottom 136), PASS bottom 146, CROSS bottom 220, SLIDE bottom
+          294 (64 tall each, 10 px gaps; column top edge bottom 358).
+          Short text labels like SHOOT; the Concourse radio-orb lift is
+          282 so the radio clears the whole column. */}
+          <button
+            type="button" aria-label="Pass to a teammate"
+            onPointerDown={(e) => { passRef.current = true; e.currentTarget.style.transform = 'scale(0.94)'; }}
+            onPointerUp={(e) => { e.currentTarget.style.transform = ''; }}
+            onPointerCancel={(e) => { e.currentTarget.style.transform = ''; }}
+            onPointerLeave={(e) => { e.currentTarget.style.transform = ''; }}
+            style={{ position: 'absolute', right: 20, bottom: 146, zIndex: 6, width: 64, height: 64, borderRadius: '50%', border: '3px solid #fff', cursor: 'pointer', fontSize: 13, fontWeight: 800, background: '#2563eb', color: '#fff', transition: PRESS_TRANSITION, touchAction: 'manipulation' }}
+          >
+            PASS
+          </button>
+          <button
+            type="button" aria-label="Cross into the box"
+            onPointerDown={(e) => { crossRef.current = true; e.currentTarget.style.transform = 'scale(0.94)'; }}
+            onPointerUp={(e) => { e.currentTarget.style.transform = ''; }}
+            onPointerCancel={(e) => { e.currentTarget.style.transform = ''; }}
+            onPointerLeave={(e) => { e.currentTarget.style.transform = ''; }}
+            style={{ position: 'absolute', right: 20, bottom: 220, zIndex: 6, width: 64, height: 64, borderRadius: '50%', border: '3px solid #fff', cursor: 'pointer', fontSize: 12, fontWeight: 800, background: '#7c3aed', color: '#fff', transition: PRESS_TRANSITION, touchAction: 'manipulation' }}
+          >
+            CROSS
+          </button>
+          <button
+            type="button" aria-label="Slide tackle"
+            onPointerDown={(e) => { slideRef.current = true; e.currentTarget.style.transform = 'scale(0.94)'; }}
+            onPointerUp={(e) => { e.currentTarget.style.transform = ''; }}
+            onPointerCancel={(e) => { e.currentTarget.style.transform = ''; }}
+            onPointerLeave={(e) => { e.currentTarget.style.transform = ''; }}
+            style={{ position: 'absolute', right: 20, bottom: 294, zIndex: 6, width: 64, height: 64, borderRadius: '50%', border: '3px solid #fff', cursor: 'pointer', fontSize: 13, fontWeight: 800, background: '#0d9488', color: '#fff', transition: PRESS_TRANSITION, touchAction: 'manipulation' }}
+          >
+            SLIDE
           </button>
         </>
       )}

@@ -16,13 +16,14 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { portalHasVideo } from '@/lib/portal-videos';
+import { stallDecision } from '@/lib/portal-suck.js';
 import { getSwirlDataUrl } from './PortalFlatGrid';
 
 const ZOOM_MS = 480; // the suck-in, from the grid slot to fullscreen
 const NO_VIDEO_BEAT_MS = 1200; // swirl fullscreen, then travel engages
 const STALL_SLACK_MS = 5000; // past the video's length, engage anyway
 
-export default function PortalSuckOverlay({ program, fromRect, onDone, onCancel }) {
+export default function PortalSuckOverlay({ program, fromRect, poster, onDone, onCancel }) {
   const videoRef = useRef(null);
   const doneRef = useRef(false);
   // onDone in a ref: the safety-timeout effect mounts once, and the
@@ -59,6 +60,19 @@ export default function PortalSuckOverlay({ program, fromRect, onDone, onCancel 
     onDoneRef.current();
   };
 
+  // Stall watchdog (Soccer Round): the portal file moves, but on a real
+  // phone the fresh <video> element can sit on frame 0 for seconds —
+  // autoplay never starts under load, and the screen reads as a frozen
+  // black "SOCCER". Track when the picture last advanced; re-kick
+  // play() on a stall, engage travel when it cannot be revived.
+  const mountedAtRef = useRef(Date.now());
+  const lastAdvanceAtRef = useRef(Date.now());
+  const lastTimeRef = useRef(0);
+  const kickPlay = () => {
+    const v = videoRef.current;
+    if (v) v.play().catch(() => {});
+  };
+
   // Safety timeout: if the video stalls (or never loads), travel
   // still engages — a stalled video never strands the user. Armed
   // first at a 15 s fallback, then re-armed from the video's real
@@ -76,6 +90,33 @@ export default function PortalSuckOverlay({ program, fromRect, onDone, onCancel 
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [program]);
+
+  // Stall watchdog: every 500 ms, ask the pure decision function what
+  // to do — re-kick play() on a stall, engage travel when the video
+  // cannot be revived. The safety timeout stays as the outer backstop.
+  useEffect(() => {
+    if (!program || !hasVideo) return undefined;
+    const id = setInterval(() => {
+      const v = videoRef.current;
+      if (!v) return;
+      const decision = stallDecision({
+        mountedAtMs: mountedAtRef.current,
+        lastAdvanceAtMs: lastAdvanceAtRef.current,
+        currentTime: v.currentTime,
+        paused: v.paused,
+        ended: v.ended,
+        nowMs: Date.now(),
+      });
+      if (decision === 'play') {
+        lastAdvanceAtRef.current = Date.now();
+        kickPlay();
+      } else if (decision === 'engage') {
+        engage();
+      }
+    }, 500);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [program, hasVideo]);
 
   // No video at all: the swirl holds fullscreen for a beat, then
   // travel engages.
@@ -139,12 +180,21 @@ export default function PortalSuckOverlay({ program, fromRect, onDone, onCancel 
           ref={videoRef}
           className="absolute inset-0 h-full w-full object-cover"
           src={`/videos/portals/${program.key}.mp4`}
+          poster={poster || undefined}
           autoPlay
           muted
           playsInline
           preload="auto"
           onEnded={engage}
           onError={engage}
+          onCanPlay={kickPlay}
+          onTimeUpdate={(e) => {
+            const t = e.currentTarget.currentTime;
+            if (t !== lastTimeRef.current) {
+              lastTimeRef.current = t;
+              lastAdvanceAtRef.current = Date.now();
+            }
+          }}
           onLoadedMetadata={(e) => {
             const d = e.currentTarget.duration;
             if (Number.isFinite(d) && d > 0) armSafety(d * 1000 + STALL_SLACK_MS);
