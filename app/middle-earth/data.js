@@ -66,6 +66,11 @@ export const PODS = {
       { type: 'shire-mound', x: -90, z: -60, s: 1.2, ry: 0.2 },
       { type: 'shire-mound', x: 95, z: 80, s: 1, ry: 1.9 },
       { type: 'party-tree', x: -8, z: 18, s: 1.6, ry: 0 },
+      // The Shire market (Merlin, Nov 30): the stall sits ~19 m
+      // from the spawn, inside the spawn-safe radius, on the way
+      // into the hunting grounds. ry -2.33 turns the +Z front
+      // toward the spawn (0, 95).
+      { type: 'shire-market', x: 18, z: 112, s: 1, ry: -2.33 },
     ],
     characters: [
       { id: 'halfling', model: 'halfling', name: 'A Halfling of the Shire', at: [-24, 52], faceYaw: 2.6, height: 1.15 },

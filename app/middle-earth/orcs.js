@@ -42,6 +42,32 @@ export const PLAYER_MAX_HP = 100;
 export const BLADE = { dmg: 34, range: 2.2, arcCos: Math.cos(1.22), cooldown: 0.45 }; // ±70°
 export const BOW = { dmg: 26, range: 30, arcCos: Math.cos(0.21), cooldown: 0.8 }; // ±12°
 
+/* Crossbow orcs (Merlin, Nov 30: "some of the orcs should have
+ * crossbows"). ~1 in 3 warriors fight at RANGE instead of closing
+ * to melee: they hold a band of distance, plant, aim with a
+ * visible telegraph, and shoot a dodgeable bolt. Captains stay
+ * melee. All numbers PROVISIONAL — Merlin's call; they live here
+ * and in app/middle-earth/tests/combat.test.mjs, nowhere else. */
+export const CROSSBOW = {
+  share: 1 / 3,          // share of warriors that carry a crossbow
+  holdMinM: 10,          // closer than this, the orc backs away
+  holdMaxM: 22,          // farther than this, the orc closes in
+  boltDmg: 10,
+  boltSpeedMps: 35,      // ~0.43 s to dodge at 15 m
+  aimS: 0.9,             // the telegraph: planted, aiming, visible
+  cooldownS: 2.6,        // between shots
+  backAwayMps: 1.6,      // how fast it yields ground
+};
+
+/* Trophy collections for the Shire market (Merlin, Nov 30) —
+ * what an orc leaves behind for the forge. */
+export const ORC_HIDE_ITEM_ID = 'orc-hide';
+export const ORC_HIDE_ITEM_NAME = 'Orc Hide';
+export const ORC_TOOTH_ITEM_ID = 'orc-tooth';
+export const ORC_TOOTH_ITEM_NAME = 'Orc Tooth';
+export const ORC_BONE_ITEM_ID = 'orc-bone';
+export const ORC_BONE_ITEM_NAME = 'Orc Bone';
+
 export const ORC_KINDS = {
   warrior: { hp: 60, dmg: 8, speed: 3.4, scale: 1, height: 1.75, swingRange: 2.0, alertR: 16, sightR: 26, swingCooldown: 1.1 },
   captain: { hp: 150, dmg: 14, speed: 3.1, scale: 1.22, height: 2.05, swingRange: 2.2, alertR: 20, sightR: 34, swingCooldown: 1.3 },
@@ -95,8 +121,10 @@ export function generateBands(seed, cfg, tryPlace) {
     for (let i = 0; i < n; i++) {
       const a = rng() * Math.PI * 2;
       const rr = 2 + rng() * 7;
+      const kind = i === 0 && hasCaptain ? 'captain' : 'warrior';
       members.push({
-        kind: i === 0 && hasCaptain ? 'captain' : 'warrior',
+        kind,
+        variant: kind === 'warrior' && rng() < CROSSBOW.share ? 'crossbow' : 'melee',
         x: cx + Math.cos(a) * rr,
         z: cz + Math.sin(a) * rr,
       });
@@ -145,9 +173,11 @@ export function spawnField(seed, cfg, tryPlace) {
     for (let i = 0; i < n; i++) {
       const a = rng() * Math.PI * 2;
       const rr = 2 + rng() * 7;
+      const kind = i === 0 && hasCaptain ? 'captain' : 'warrior';
       records.push({
         id: id++, x: cx + Math.cos(a) * rr, z: cz + Math.sin(a) * rr,
-        kind: i === 0 && hasCaptain ? 'captain' : 'warrior',
+        kind,
+        variant: kind === 'warrior' && rng() < CROSSBOW.share ? 'crossbow' : 'melee',
         campId: ci, rove: false,
       });
     }
@@ -162,9 +192,11 @@ export function spawnField(seed, cfg, tryPlace) {
       placed = place(rx, rz);
     }
     if (!placed) continue;
+    const kind = rng() < Math.min(0.25, captainChance) ? 'captain' : 'warrior';
     records.push({
       id: id++, x: rx, z: rz,
-      kind: rng() < Math.min(0.25, captainChance) ? 'captain' : 'warrior',
+      kind,
+      variant: kind === 'warrior' && rng() < CROSSBOW.share ? 'crossbow' : 'melee',
       campId: -1, rove: true,
     });
   }
@@ -175,6 +207,7 @@ export function createOrc(spec, bandId) {
   const stats = ORC_KINDS[spec.kind] || ORC_KINDS.warrior;
   return {
     kind: spec.kind === 'captain' ? 'captain' : 'warrior',
+    variant: spec.variant === 'crossbow' ? 'crossbow' : 'melee',
     bandId: bandId != null ? bandId : -1,
     recordId: spec.id != null ? spec.id : -1,
     x: spec.x, z: spec.z,
@@ -184,7 +217,7 @@ export function createOrc(spec, bandId) {
     yaw: Math.atan2(spec.x, spec.z),
     hp: stats.hp, maxHp: stats.hp,
     state: 'idle', // idle | chase | dead
-    swingT: 0, windupT: 0, wanderT: Math.random() * 2, wanderYaw: 0,
+    swingT: 0, windupT: 0, aimT: 0, shootT: 0, wanderT: Math.random() * 2, wanderYaw: 0,
     deathT: 0, flashT: 0,
     task: null, // hunting-party task: { type:'seek', x, z, phase, t, partyId }
     stats,
@@ -243,7 +276,11 @@ export function raiseAlarm(orcs, x, z, radius) {
  * the player turns unseen.
  * senses = { losClear(ox, oz, tx, tz) } — the zone's terrain
  * line-of-sight check (distance + terrain-clearance approximation).
- * Returns events: [{ type: 'hitPlayer', dmg }] | [{ type: 'sighted' }].
+ * Returns events: [{ type: 'hitPlayer', dmg }] | [{ type: 'sighted' }]
+ * | [{ type: 'windup' }] | [{ type: 'aiming' }] |
+ * [{ type: 'shootBolt', dmg }] — the last two only from crossbow
+ * orcs (Merlin, Nov 30): 'aiming' opens the telegraph, 'shootBolt'
+ * fires the bolt the page must spawn.
  * Dead orcs tick their deathT (the scene layer fades them).
  *
  * Senses (two-way hunt): an idle orc SIGHTS the player inside
@@ -267,6 +304,14 @@ export function stepOrc(orc, dt, player, rng, senses) {
   if (orc.windupT > 0 && !(orc.state === 'chase' && player.alive
     && !player.invisible && dist <= orc.stats.swingRange)) {
     orc.windupT = 0;
+  }
+  // The same cancel law for the crossbow aim: the aim only lives
+  // while the orc is still chasing, the player is still alive and
+  // seen, and the player is still in the hold band — step out of
+  // the band mid-aim and the shot is cancelled, not banked.
+  if (orc.aimT > 0 && !(orc.state === 'chase' && player.alive
+    && !player.invisible && dist >= CROSSBOW.holdMinM && dist <= CROSSBOW.holdMaxM)) {
+    orc.aimT = 0;
   }
   const quiet = player.quiet != null ? player.quiet : 1;
   /* Ring powers (rings.js): foresight stretches the wind-up and
@@ -333,6 +378,35 @@ export function stepOrc(orc, dt, player, rng, senses) {
   if (orc.state === 'chase') {
     if (!player.alive || player.invisible || dist > alertR * 2.6) {
       orc.state = 'idle'; // lost the scent — drift home
+    } else if (orc.variant === 'crossbow') {
+      orc.yaw = Math.atan2(dx, dz);
+      if (dist > CROSSBOW.holdMaxM) {
+        // Too far: close to the band edge.
+        const step = Math.min(orc.stats.speed * dt, dist - CROSSBOW.holdMaxM);
+        orc.x += (dx / dist) * step;
+        orc.z += (dz / dist) * step;
+      } else if (dist < CROSSBOW.holdMinM) {
+        // Too close: yield ground to the band edge.
+        const step = Math.min(CROSSBOW.backAwayMps * dt, CROSSBOW.holdMinM - dist);
+        orc.x -= (dx / dist) * step;
+        orc.z -= (dz / dist) * step;
+      } else if (orc.shootT > 0) {
+        // Planted in the band, cooling down between shots.
+        orc.shootT -= dt;
+      } else if (orc.aimT > 0) {
+        // Aiming: planted, the telegraph is visible — the shot
+        // lands only when the aim finishes, so the player SEES
+        // it coming and can step aside.
+        orc.aimT -= dt;
+        if (orc.aimT <= 0) {
+          orc.aimT = 0;
+          orc.shootT = CROSSBOW.cooldownS;
+          events.push({ type: 'shootBolt', dmg: CROSSBOW.boltDmg });
+        }
+      } else {
+        orc.aimT = CROSSBOW.aimS;
+        events.push({ type: 'aiming' });
+      }
     } else if (dist > orc.stats.swingRange) {
       const step = Math.min(orc.stats.speed * dt, dist - orc.stats.swingRange * 0.7);
       orc.x += (dx / dist) * step;
@@ -527,6 +601,12 @@ export function rollLoot(kind, rng) {
     } else {
       loot.push({ id: 'orcish-scrap', name: 'Orcish Scrap', qty: 2 });
     }
+    // Trophy collections for the Shire market (Merlin, Nov 30):
+    // a captain always leaves hides, and half the time teeth.
+    loot.push({ id: ORC_HIDE_ITEM_ID, name: ORC_HIDE_ITEM_NAME, qty: 2 });
+    if (rng() < 0.5) {
+      loot.push({ id: ORC_TOOTH_ITEM_ID, name: ORC_TOOTH_ITEM_NAME, qty: 2 });
+    }
     return loot;
   }
   if (r < 0.08) {
@@ -539,6 +619,18 @@ export function rollLoot(kind, rng) {
     loot.push({ id: 'crude-iron', name: 'Crude Iron', qty: 1 + Math.floor(rng() * 2) });
   } else {
     loot.push({ id: 'orcish-scrap', name: 'Orcish Scrap', qty: 1 + Math.floor(rng() * 3) });
+  }
+  // Trophy collections for the Shire market (Merlin, Nov 30): one
+  // trophy per warrior kill — hide x1 (30%), tooth x2 (35%),
+  // bone x1 (35%). Additive: the branches above keep their
+  // probabilities exactly.
+  const trophy = rng();
+  if (trophy < 0.3) {
+    loot.push({ id: ORC_HIDE_ITEM_ID, name: ORC_HIDE_ITEM_NAME, qty: 1 });
+  } else if (trophy < 0.65) {
+    loot.push({ id: ORC_TOOTH_ITEM_ID, name: ORC_TOOTH_ITEM_NAME, qty: 2 });
+  } else {
+    loot.push({ id: ORC_BONE_ITEM_ID, name: ORC_BONE_ITEM_NAME, qty: 1 });
   }
   return loot;
 }
@@ -589,7 +681,8 @@ export function buildOrcFigure(R, orc) {
   const g = new R.Group();
   g.name = 'orc:' + orc.kind;
 
-  const skin = new R.MeshStandardMaterial({ color: captain ? 0x5c6e3a : 0x6d8148, flatShading: true, roughness: 1 });
+  const crossbow = orc.variant === 'crossbow';
+  const skin = new R.MeshStandardMaterial({ color: captain ? 0x5c6e3a : crossbow ? 0x4e5e35 : 0x6d8148, flatShading: true, roughness: 1 });
   const dark = new R.MeshStandardMaterial({ color: 0x33302a, flatShading: true, roughness: 1 });
   const iron = new R.MeshStandardMaterial({ color: 0x777d84, flatShading: true, roughness: 0.6, metalness: 0.5 });
   const mats = [skin, dark, iron];
@@ -634,11 +727,41 @@ export function buildOrcFigure(R, orc) {
     if (side === -1) { armPivots.blade = shoulder; legPivots.left = hip; }
     else { armPivots.free = shoulder; legPivots.right = hip; }
   }
-  /* the crude blade, in the right fist — rides the blade-arm pivot */
-  const blade = new R.Mesh(new R.BoxGeometry(0.05, 0.62, 0.14), iron);
-  blade.position.set(-0.02, -0.716, 0.037);
-  blade.rotation.x = 0.9 - ORC_ARM_REST;
-  armPivots.blade.add(blade);
+  if (crossbow) {
+    /* The crossbow, in the right fist — wood stock, iron limbs, a
+     * taut string. It rides the blade-arm pivot so the aim pose
+     * (both arms forward) carries it. Wood and iron only: nothing
+     * in it belongs to a later age. */
+    const wood = new R.MeshStandardMaterial({ color: 0x6b4a26, flatShading: true, roughness: 1 });
+    const stock = new R.Mesh(new R.BoxGeometry(0.09, 0.14, 0.72), wood);
+    stock.position.set(-0.02, -0.72, 0.1);
+    armPivots.blade.add(stock);
+    const limbs = new R.Mesh(new R.BoxGeometry(0.62, 0.05, 0.06), iron);
+    limbs.position.set(-0.02, -0.72, 0.42);
+    armPivots.blade.add(limbs);
+    const string = new R.Mesh(new R.BoxGeometry(0.6, 0.012, 0.012),
+      new R.MeshStandardMaterial({ color: 0xd8cfc0, flatShading: true, roughness: 1 }));
+    string.position.set(-0.02, -0.72, 0.36);
+    armPivots.blade.add(string);
+    mats.push(wood);
+    /* Quiver of bolts on the back + a rust-red sash — the ranged
+     * read at a glance, even before the crossbow is seen. */
+    const quiver = new R.Mesh(new R.BoxGeometry(0.16, 0.5, 0.12), dark);
+    quiver.position.set(0.2, 1.1, -0.28);
+    quiver.rotation.z = 0.2;
+    body.add(quiver);
+    const sashMat = new R.MeshStandardMaterial({ color: 0x8c2f1d, flatShading: true, roughness: 1 });
+    const sash = new R.Mesh(new R.BoxGeometry(0.66, 0.1, 0.44), sashMat);
+    sash.position.set(0, 1.18, 0);
+    body.add(sash);
+    mats.push(sashMat);
+  } else {
+    /* the crude blade, in the right fist — rides the blade-arm pivot */
+    const blade = new R.Mesh(new R.BoxGeometry(0.05, 0.62, 0.14), iron);
+    blade.position.set(-0.02, -0.716, 0.037);
+    blade.rotation.x = 0.9 - ORC_ARM_REST;
+    armPivots.blade.add(blade);
+  }
   if (captain) {
     const crest = new R.Mesh(new R.BoxGeometry(0.08, 0.34, 0.4),
       new R.MeshStandardMaterial({ color: 0x8c2f1d, flatShading: true, roughness: 1 }));
@@ -668,7 +791,7 @@ export function buildOrcFigure(R, orc) {
    * orc is close enough to see (25 m) or dead. */
   const marker = new R.Mesh(
     new R.OctahedronGeometry(0.55),
-    new R.MeshBasicMaterial({ color: 0xff5540, transparent: true, opacity: 0.55, fog: false, depthWrite: false })
+    new R.MeshBasicMaterial({ color: crossbow ? 0xffb020 : 0xff5540, transparent: true, opacity: 0.55, fog: false, depthWrite: false })
   );
   marker.name = 'orc-hunt-marker';
   marker.position.y = 2.5;
@@ -696,14 +819,15 @@ export function buildOrcFigure(R, orc) {
       // Travel speed from state: chasing at full stride, task-marching
       // faster, idle shuffling slowly, planted while winding up.
       let moveSpeed = 0;
-      if (orc.state === 'chase' && orc.windupT <= 0
+      if (orc.state === 'chase' && orc.windupT <= 0 && (orc.aimT || 0) <= 0
         && (dist == null || dist > orc.stats.swingRange)) moveSpeed = orc.stats.speed;
       else if (orc.task && orc.task.phase === 'go') moveSpeed = orc.stats.speed * 1.15;
       else if (orc.state === 'idle') moveSpeed = 0.55;
       if (moveSpeed > 0) walkPhase += dt * moveSpeed * 4.4;
       const windupP = orc.windupT > 0 ? 1 - orc.windupT / ORC_WINDUP_S : 0;
+      const aimP = (orc.aimT || 0) > 0 ? 1 - orc.aimT / CROSSBOW.aimS : 0;
       const swingP = Math.sin(Math.min(1, swingAnim) * Math.PI);
-      const a = orcLimbAngles({ moveSpeed, phase: walkPhase, windupP, swingP, idleT: t });
+      const a = orcLimbAngles({ moveSpeed, phase: walkPhase, windupP, aimP, swingP, idleT: t });
       armPivots.blade.rotation.x = a.armBlade;
       armPivots.free.rotation.x = a.armFree;
       legPivots.left.rotation.x = a.legL;

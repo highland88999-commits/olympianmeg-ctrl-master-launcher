@@ -138,7 +138,7 @@ test('portal gun resolves by id, never as a bullet or a revolver', () => {
 /* ── 2. the new projectile kinds fly ── */
 
 test('projectile sim: thrown spear + portal bolt travel and impact at range', () => {
-  for (const firing of [THROWN_SPEAR_FIRING, { kind: 'bolt', speedMps: 80, tracerColor: '#7df9ff', rangeM: 60 }]) {
+  for (const firing of [THROWN_SPEAR_FIRING, { kind: 'bolt', speedMps: 80, tracerColor: '#7df9ff', rangeM: 60 }, { kind: 'crossbow-bolt', speedMps: 35, tracerColor: '#ff8c3a', rangeM: 21 }]) {
     const s = spawnProjectile(firing, [0, 1.5, 0], [1, 0, 0], 0);
     assert.equal(s.kind, firing.kind);
     assert.equal(stepProjectile(s, 0.5), false);
@@ -160,6 +160,7 @@ test('projectile meshes: spear + bolt build visible, placed, deterministic', () 
     { kind: 'bullet', speedMps: 350, tracerColor: '#ffb347', rangeM: 120 },
     { kind: 'arrow', speedMps: 70, tracerColor: '#e8e0c8', rangeM: 90 },
     { kind: 'blast', speedMps: 60, tracerColor: '#b78cff', rangeM: 60 },
+    { kind: 'crossbow-bolt', speedMps: 35, tracerColor: '#ff8c3a', rangeM: 21 },
   ]) {
     const rec = spawnProjectile(firing, [3, 1.5, -2], [0, 0, -1], 0);
     const a = buildProjectileMesh(THREE, rec);
@@ -173,6 +174,7 @@ test('projectile meshes: spear + bolt build visible, placed, deterministic', () 
     boxOf(b.group).getSize(sizeB);
     assert.ok(sizeA.distanceTo(sizeB) < 1e-9, `${firing.kind} deterministic`);
     if (firing.kind === 'spear') assert.ok(sizeA.z > 1, `thrown spear reads long (${sizeA.z.toFixed(2)} m)`);
+    if (firing.kind === 'crossbow-bolt') assert.ok(sizeA.z > 0.5 && sizeA.z < 0.9, `crossbow bolt reads short and thick (${sizeA.z.toFixed(2)} m)`);
     a.dispose();
     b.dispose();
   }

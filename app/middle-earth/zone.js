@@ -1797,6 +1797,13 @@ export function buildZone(THREE, podDef, T, opts) {
           // lands one wind-up later (the AI owns that timing).
           const fig = orcFigures.get(orc);
           if (fig && fig.noteWindup) fig.noteWindup();
+        } else if (ev.type === 'shootBolt') {
+          // A crossbow orc finished its aim (Merlin, Nov 30): the
+          // page spawns the real bolt — the zone owns no
+          // projectiles, it only reports the shot. 'aiming' needs
+          // no handling here: the figure reads orc.aimT directly
+          // and raises both arms the moment the aim starts.
+          if (typeof options.onOrcBolt === 'function') options.onOrcBolt(orc, ev.dmg);
         } else if (ev.type === 'sighted') {
           seen = true;
           noteSightHeat(huntState, player.x, player.z, huntScale);

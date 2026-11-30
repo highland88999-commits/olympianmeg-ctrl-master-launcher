@@ -30,8 +30,14 @@ import { heatLevel } from './hunt.js';
 import {
   createHunter, stepHunter, hurtHunter, reviveHunter,
   strike, damageOrc, alertBand, aimYawFromWalker,
-  mulberry32, PLAYER_MAX_HP, BLADE,
+  mulberry32, PLAYER_MAX_HP, BLADE, CROSSBOW,
 } from './orcs';
+import {
+  createMarket, loadMarket, saveMarket, recordMarketForge,
+  marketRecipes, marketAffordability,
+  shieldPoolForTier, absorbShield, shieldRegen, SHIELD_TIERS,
+  MARKET_MATERIALS,
+} from './market';
 import { damageBoss, bossSlowFactor, bossPhase } from './boss';
 import { damageDragon } from './dragons';
 import { damageMorgoth, morgothPhase } from './morgoth';
@@ -51,7 +57,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { ringDef, ringItemInput, invisibilityActive, activeAbilities, ringEffectsOfState, resolveIncomingHit, scaleLoot, senseReading, RING_COUNT } from './rings.js';
 import { VOLCANO_DOOR_HOME, VOLCANO_FORGE_HOME, ARENA } from './volcano.js';
-import { RETICLE_BY_CLASS, equippedDamageForSlot, equippedReticleForSlot, equippedWeaponEntry, weaponHand, lightsaberEntry, setActiveWeapon, addItem, addRingItem } from '../../lib/backpack/backpack.js';
+import { RETICLE_BY_CLASS, equippedDamageForSlot, equippedReticleForSlot, equippedWeaponEntry, weaponHand, lightsaberEntry, setActiveWeapon, addItem, addRingItem, countItem } from '../../lib/backpack/backpack.js';
 import {
   cgiForWeapon, rangedFiringFor, meleeFiringFor,
   spawnProjectile, stepProjectile,
@@ -59,7 +65,7 @@ import {
   buildBreathCone, dragonWindupOutcome,
   loadWeaponGroup, mountWeaponInHand, mountWeaponSheathed,
 } from '../../lib/weapons/cgi.js';
-import { getBackpackRecord, updateBackpack, useBackpack } from '../../lib/backpack/store.js';
+import { getBackpackRecord, updateBackpack, useBackpack, flushBackpack, replaceBackpackRecord } from '../../lib/backpack/store.js';
 import { spawnCompanion, updateCompanions, removeCompanion, hasCompanion } from '../../lib/dino-companion.js';
 import { isDinoItem, dinoIdOf, dinoDisplayName, DINO_STATE_OUT, DINO_STATE_PACK, setDinoItemState } from '../../lib/earth2/breeding.js';
 import { levelOf, xpOf, setDinoXp, xpForKill, XP_PER_HIT, XP_ASSIST } from '../../lib/dino-xp.js';
@@ -256,6 +262,24 @@ export default function MiddleEarthPage() {
   const [ringPrompt, setRingPrompt] = useState(null); // { id, label, aria } | null
   const [sacrificeOverlay, setSacrificeOverlay] = useState(false);
   const [sacrificeWake, setSacrificeWake] = useState(false);
+  /* THE SHIRE MARKET (Merlin, Nov 30): the market record
+   * (shield tier + forged counts) lives in localStorage, the
+   * campaign pattern — per user, no new SQL. marketRef mirrors
+   * the state for the zone effect's closures, the campaign
+   * pattern. */
+  const [market, setMarket] = useState(() => { try { return loadMarket(); } catch { return createMarket(); } });
+  const marketRef = useRef(market);
+  const [marketOpen, setMarketOpen] = useState(false);
+  const [marketGold, setMarketGold] = useState(null); // live gold, fetched on open
+  const [marketBusy, setMarketBusy] = useState(null); // recipeId forging now, or null
+  const [marketError, setMarketError] = useState(null);
+  const marketOverlayRef = useRef(false);
+  /* The shield pool is runtime state: full on entry, absorbs
+   * first, regens out of combat. shieldHud mirrors it for the
+   * top-bar pill. */
+  const shieldPoolRef = useRef(0);
+  const shieldLastHitRef = useRef(0);
+  const [shieldHud, setShieldHud] = useState({ tier: 0, pool: 0, max: 0 });
 
   const showToast = useCallback((msg) => {
     setToast(msg);
@@ -263,8 +287,75 @@ export default function MiddleEarthPage() {
     toastTimer.current = setTimeout(() => setToast(''), 2800);
   }, []);
 
+  /* THE SHIRE MARKET — open, close, forge (Merlin, Nov 30). The
+   * forge is a server trade (POST /api/middle-earth/forge):
+   * gold debits from the ledger, loot leaves the server pack,
+   * the weapon shelves there; the shield tier comes back and is
+   * saved to the device-local market record. */
+  const openMarket = useCallback(async () => {
+    marketOverlayRef.current = true;
+    setMarketError(null);
+    setMarketOpen(true);
+    setMarketGold(null);
+    try {
+      const { supabase } = await import('@/lib/supabase');
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return; // guest: gold unknown; the forge says so
+      const res = await fetch('/api/economy/balance', {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+        cache: 'no-store',
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data && typeof data.gold === 'number') setMarketGold(data.gold);
+    } catch { /* gold stays unknown — the forge still prices it */ }
+  }, []);
+  const closeMarket = useCallback(() => {
+    marketOverlayRef.current = false;
+    setMarketOpen(false);
+  }, []);
+  const forgeRecipe = useCallback(async (recipe) => {
+    if (!recipe || marketBusy) return;
+    setMarketBusy(recipe.id);
+    setMarketError(null);
+    try {
+      await flushBackpack(); // close the 800 ms write-back gap
+      const res = await fetch('/api/middle-earth/forge', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          recipeId: recipe.id,
+          idemKey: `me-forge-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`,
+          shieldTier: marketRef.current ? marketRef.current.shieldTier : 0,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data || !data.ok) {
+        setMarketError(data && data.error ? data.error : 'The forge could not take that trade.');
+        return;
+      }
+      if (data.backpack) replaceBackpackRecord(data.backpack);
+      const next = recordMarketForge(marketRef.current, recipe);
+      setMarket(next);
+      saveMarket(next);
+      if (recipe.kind === 'shield') {
+        shieldPoolRef.current = shieldPoolForTier(recipe.tier);
+        shieldLastHitRef.current = Date.now();
+        setShieldHud({ tier: recipe.tier, pool: shieldPoolRef.current, max: shieldPoolRef.current });
+        showToast(`🛡 ${recipe.name} — yours. It takes the blow for you now.`);
+      } else {
+        showToast(`⚔ ${recipe.name} forged — find it in your backpack.`);
+      }
+      if (typeof data.goldBalance === 'number') setMarketGold(data.goldBalance);
+    } catch {
+      setMarketError('The forge could not be reached. Try again.');
+    } finally {
+      setMarketBusy(null);
+    }
+  }, [marketBusy, showToast]);
+
   useEffect(() => { introRef.current = intro; }, [intro]);
   useEffect(() => { campaignRef.current = campaign; }, [campaign]);
+  useEffect(() => { marketRef.current = market; }, [market]);
   useEffect(() => { weaponRef.current = weapon; }, [weapon]);
   /* A mid-hunt equip (or hand swap) re-mounts the hero's weapon:
    * the zone effect owns the scene, this only asks it to swap. */
@@ -302,6 +393,7 @@ export default function MiddleEarthPage() {
   useEffect(() => { sacrificeOverlayRef.current = sacrificeOverlay; }, [sacrificeOverlay]);
   useEffect(() => { sacrificeWakeRef.current = sacrificeWake; }, [sacrificeWake]);
   useEffect(() => { pickaxePortalOverlayRef.current = !!pickaxePortalOverlay; }, [pickaxePortalOverlay]);
+  useEffect(() => { marketOverlayRef.current = marketOpen; }, [marketOpen]);
 
   const pod = podId ? DATA.PODS[podId] : null;
   const activeMission = useMemo(() => {
@@ -396,6 +488,19 @@ export default function MiddleEarthPage() {
     heroRef.current = hero;
     missionHudExpandRef.current = -MISSION_RETUCK_AFTER_S;
     setHp(hunterRef.current.hp);
+    /* The shield (Merlin, Nov 30): a new visit starts with a
+     * full pool — the tier is the market record's, the pool is
+     * the visit's. The market never carries over between pods. */
+    {
+      const tier = marketRef.current ? marketRef.current.shieldTier : 0;
+      const pool = shieldPoolForTier(tier);
+      shieldPoolRef.current = pool;
+      shieldLastHitRef.current = Date.now();
+      setShieldHud({ tier, pool, max: pool });
+    }
+    setMarketOpen(false);
+    marketOverlayRef.current = false;
+    setMarketError(null);
     setIntro(ent.kind === 'mission');
     setMode('zone');
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -539,6 +644,21 @@ export default function MiddleEarthPage() {
 
     const onPlayerHit = (dmg, source, attack) => {
       if (!hunter.alive) return;
+      /* THE SHIELD (Merlin, Nov 30): the Warden's Shield absorbs
+       * first — pool first, remainder flows through the ring
+       * powers below. A dry pool changes nothing. */
+      {
+        const tier = marketRef.current ? marketRef.current.shieldTier : 0;
+        if (tier > 0 && shieldPoolRef.current > 0) {
+          const res0 = absorbShield(shieldPoolRef.current, dmg);
+          shieldPoolRef.current = res0.pool;
+          shieldLastHitRef.current = Date.now();
+          setShieldHud({ tier, pool: res0.pool, max: shieldPoolForTier(tier) });
+          if (res0.absorbed > 0) showToast(`🛡 The shield takes ${res0.absorbed}.`);
+          if (res0.remaining <= 0) return;
+          dmg = res0.remaining;
+        }
+      }
       /* RING POWERS (rings.js): dread thins every blow,
        * forgefire halves dragon fire breath, the stoneward
        * turns one blow aside every 20 s, and the second wind
@@ -576,6 +696,31 @@ export default function MiddleEarthPage() {
         setCampaign(nc);
         setFallen(true);
       }
+    };
+
+    /* Enemy bolts (Merlin, Nov 30): a crossbow orc's shot is a
+     * REAL projectile — it flies straight from the orc's crossbow
+     * toward the walker's chest at fire time, no homing, so a
+     * sidestep dodges it. The frame loop steps it and hit-tests
+     * the walker. */
+    const enemyBolts = []; // { record, built, life, dmg, orc }
+    const onOrcBolt = (orc, dmg) => {
+      if (!zone || !hunter.alive) return;
+      const h = heroRef.current;
+      if (!h) return;
+      const oy = zone.groundHeight(orc.x, orc.z);
+      const origin = [orc.x, oy + 1.3, orc.z];
+      const gy = zone.groundHeight(walker.pos.x, walker.pos.z);
+      const target = [walker.pos.x, gy + h.height * 0.85, walker.pos.z];
+      const dx = target[0] - origin[0], dy = target[1] - origin[1], dz = target[2] - origin[2];
+      const len = Math.hypot(dx, dy, dz);
+      if (len < 1e-6) return;
+      const dir = [dx / len, dy / len, dz / len];
+      const firing = { kind: 'crossbow-bolt', speedMps: CROSSBOW.boltSpeedMps, tracerColor: '#ff8c3a', rangeM: len + 6 };
+      const record = spawnProjectile(firing, origin, dir, performance.now() / 1000, len + 6);
+      const built = buildProjectileMesh(THREE, record);
+      scene.add(built.group);
+      enemyBolts.push({ record, built, life: (len + 6) / CROSSBOW.boltSpeedMps + 0.1, dmg, orc });
     };
 
     const onBossEvent = (ev) => {
@@ -742,6 +887,7 @@ export default function MiddleEarthPage() {
       morgothState: campaignRef.current.morgoth,
       hasLightsaber: hasLightsaber(),
       onPlayerHit,
+      onOrcBolt,
       onOrcKilled,
       onBossEvent,
       onGuardianKilled,
@@ -1350,7 +1496,7 @@ export default function MiddleEarthPage() {
      * The hero's own numbers drive the strike (characters.js
      * PLAYABLE); a ranged shot is loud — the zone hears it. */
     const onTap = () => {
-      if (introRef.current || sacrificeOverlayRef.current || sacrificeWakeRef.current || pickaxePortalOverlayRef.current || !hunter.alive || !zone) return;
+      if (introRef.current || sacrificeOverlayRef.current || sacrificeWakeRef.current || pickaxePortalOverlayRef.current || marketOverlayRef.current || !hunter.alive || !zone) return;
       setShowStrikeHint(false);
       const h = heroRef.current;
       const aim = aimYawFromWalker(walker.yaw);
@@ -1575,6 +1721,7 @@ export default function MiddleEarthPage() {
         showToast(`Sealed — ${n}/${GUARDIAN_COUNT} guardians slain. The door opens when all ten are dead.`);
         return;
       }
+      if (id === 'market') { openMarket(); return; }
     };
     promptActionRef.current = doPrompt;
 
@@ -1811,7 +1958,7 @@ export default function MiddleEarthPage() {
       const t = now / 1000;
 
       stepHunter(hunter, dt);
-      const paused = introRef.current || beatOverlayRef.current || fallenRef.current || finaleRef.current || sacrificeOverlayRef.current || sacrificeWakeRef.current || pickaxePortalOverlayRef.current;
+      const paused = introRef.current || beatOverlayRef.current || fallenRef.current || finaleRef.current || sacrificeOverlayRef.current || sacrificeWakeRef.current || pickaxePortalOverlayRef.current || marketOverlayRef.current;
       if (!paused) {
         /* the Ring of Mending: slow healing while worn, up to
          * max HP — whole seconds only, so the bar moves in
@@ -1828,6 +1975,22 @@ export default function MiddleEarthPage() {
             }
           } else {
             regenAccRef.current = 0;
+          }
+        }
+        /* the shield (Merlin, Nov 30): 2/s after 5 s without a
+         * hit, up to the tier's pool. The HUD pill moves in whole
+         * numbers only, so the bar does not re-render every frame. */
+        {
+          const tier = marketRef.current ? marketRef.current.shieldTier : 0;
+          const max = shieldPoolForTier(tier);
+          if (tier > 0 && shieldPoolRef.current < max) {
+            const next = shieldRegen(shieldPoolRef.current, max, dt, Date.now() - shieldLastHitRef.current);
+            if (Math.floor(next) !== Math.floor(shieldPoolRef.current)) {
+              shieldPoolRef.current = next;
+              setShieldHud({ tier, pool: next, max });
+            } else {
+              shieldPoolRef.current = next;
+            }
           }
         }
         const boss = zone.hunt.boss;
@@ -1933,6 +2096,21 @@ export default function MiddleEarthPage() {
             const d = d2(spot.x, spot.z);
             if (chest && !chest.opened && d <= 3.5) {
               cands.push({ d, p: { id: `open-chest:${spot.ringId}`, label: 'OPEN', aria: `Open the chest — ${spot.place}` } });
+            }
+          }
+          /* the Shire market (Merlin, Nov 30): the stall in the
+           * Shire, inside the spawn-safe radius — walk up and
+           * trade. The stall's seat is the data.js landmark, the
+           * one source of truth for where it stands. */
+          if (pod.id === 'shire') {
+            const stall = (pod.landmarks || []).find((l) => l.type === 'shire-market');
+            if (stall) {
+              /* 6.5 m, not 4.5: the range is measured to the stall's
+               * seat, but the walker stops at the counter/anvil
+               * colliders — on some approaches that sits beyond
+               * 4.5 m from the seat, so the orb never opened. */
+              const md = d2(stall.x, stall.z);
+              if (md <= 6.5) cands.push({ d: md, p: { id: 'market', label: 'MARKET', aria: 'Open the Shire market' } });
             }
           }
           /* the mineable walls (Moria): the MINE prompt shows
@@ -2260,6 +2438,27 @@ export default function MiddleEarthPage() {
           shots.splice(i, 1);
         }
       }
+      /* enemy bolts: fly straight, hit-test the walker — a
+       * sidestep dodges one, standing still does not. */
+      for (let i = enemyBolts.length - 1; i >= 0; i--) {
+        const b = enemyBolts[i];
+        b.life -= dt;
+        const ended = stepProjectile(b.record, dt);
+        b.built.group.position.set(b.record.pos[0], b.record.pos[1], b.record.pos[2]);
+        let hit = false;
+        if (hunter.alive) {
+          const h = heroRef.current;
+          const chestY = zone.groundHeight(walker.pos.x, walker.pos.z) + (h ? h.height * 0.85 : 1.4);
+          const hd = Math.hypot(b.record.pos[0] - walker.pos.x, b.record.pos[2] - walker.pos.z);
+          if (hd < 1.0 && Math.abs(b.record.pos[1] - chestY) < 1.2) hit = true;
+        }
+        if (hit || ended || b.life <= 0) {
+          scene.remove(b.built.group);
+          try { b.built.dispose(); } catch (e) { /* noop */ }
+          enemyBolts.splice(i, 1);
+          if (hit) onPlayerHit(b.dmg, b.orc, 'bolt');
+        }
+      }
       for (let i = arcs.length - 1; i >= 0; i--) {
         const a = arcs[i];
         a.life -= dt;
@@ -2417,6 +2616,10 @@ export default function MiddleEarthPage() {
       for (const s of shots) {
         scene.remove(s.built.group);
         try { s.built.dispose(); } catch (e) { /* noop */ }
+      }
+      for (const b of enemyBolts) {
+        scene.remove(b.built.group);
+        try { b.built.dispose(); } catch (e) { /* noop */ }
       }
       for (const a of arcs) {
         scene.remove(a.built.mesh);
@@ -2762,6 +2965,9 @@ export default function MiddleEarthPage() {
                 <div style={styles.hpLabel}>♥ {Math.max(0, Math.round(hp))}</div>
                 <div style={styles.hpOuter}><div style={{ ...styles.hpInner, width: `${Math.max(0, (hp / hero.maxHp) * 100)}%` }} /></div>
               </div>
+              {shieldHud.tier > 0 && (
+                <span style={styles.killsChip}>🛡 {Math.max(0, Math.round(shieldHud.pool))}/{shieldHud.max}</span>
+              )}
               {/* kills chip, re-homed from the dissolved weapon bar —
                   display only, next to the HP in the top bar */}
               <span style={styles.killsChip}>⚔ {campaign.totalKills}</span>
@@ -2869,7 +3075,7 @@ export default function MiddleEarthPage() {
                 onClick={() => { if (promptActionRef.current) promptActionRef.current(ringPrompt.id); }}
                 ariaLabel={ringPrompt.aria}
                 style={{ pointerEvents: 'auto' }}>
-                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>{ringPrompt.id === 'lava-sacrifice' ? '🌋' : ringPrompt.id === 'forge-saber' ? '⚔️' : ringPrompt.id === 'volcano-sealed' ? '🔒' : '💍'}</span>
+                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>{ringPrompt.id === 'market' ? '🏪' : ringPrompt.id === 'lava-sacrifice' ? '🌋' : ringPrompt.id === 'forge-saber' ? '⚔️' : ringPrompt.id === 'volcano-sealed' ? '🔒' : '💍'}</span>
                 <OrbLabel>{ringPrompt.label}</OrbLabel>
               </OrbButton>
             )}
@@ -3047,6 +3253,56 @@ export default function MiddleEarthPage() {
           </div>
         </div>
       )}
+      {/* the Shire market (Merlin, Nov 30): trade hunt collections
+          + gold for forged weapons and the Warden's Shield. The
+          FORGE orbs are plain circle orbs, the house pattern; the
+          panel scrolls when the shelf outgrows the phone. */}
+      {mode === 'zone' && marketOpen && (
+        <div style={{ ...styles.overlay, zIndex: 60 }}>
+          <div style={{ ...styles.panel, maxHeight: '82vh', overflowY: 'auto', textAlign: 'left' }}>
+            <div style={{ position: 'sticky', top: 0, display: 'flex', justifyContent: 'flex-end', zIndex: 2 }}>
+              <OrbButton accent={GOLD} size={48} onClick={closeMarket} ariaLabel="Close the market">
+                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>✕</span>
+                <OrbLabel>CLOSE</OrbLabel>
+              </OrbButton>
+            </div>
+            <div style={styles.kicker}>THE SHIRE · MARKET</div>
+            <div style={styles.panelTitle}>The Shire Market</div>
+            <p style={styles.blurb}>Trade what the orcs left behind — hides, teeth, bones, dragon scales — and gold, for forged steel and a shield that takes the blow for you.</p>
+            <div style={styles.marketStock}>
+              <div style={styles.marketStockTitle}>YOUR STOCK</div>
+              <div>🪙 Gold: {marketGold == null ? '…' : marketGold}</div>
+              {['orc-hide', 'orc-tooth', 'orc-bone', 'crude-iron', 'dragon-scale', 'fire-orb'].map((id) => (
+                <div key={id}>{MARKET_MATERIALS[id]}: {countItem(pack, id)}</div>
+              ))}
+              <div>🛡 Shield: {market.shieldTier === 0 ? 'none yet' : `${SHIELD_TIERS[market.shieldTier].name} — pool ${Math.max(0, Math.round(shieldHud.pool))}/${shieldHud.max}`}</div>
+            </div>
+            {marketRecipes().map((r) => {
+              const afford = marketAffordability(pack, marketGold == null ? Number.POSITIVE_INFINITY : marketGold, r, market);
+              const missing = afford.missing.map((m) => {
+                if (m.item === 'gold') return `${m.need - m.held} more gold`;
+                if (m.item === 'shield-tier') return 'needs the earlier shield first';
+                return `${MARKET_MATERIALS[m.item] || m.item} ${m.held}/${m.need}`;
+              }).join(', ');
+              return (
+                <div key={r.id} style={styles.marketRow}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={styles.marketName}>{r.name}{r.kind === 'weapon' ? ` · ${r.damage} dmg` : ` · pool ${r.pool}`}</div>
+                    <div style={styles.marketBlurb}>{r.blurb}</div>
+                    <div style={styles.marketCost}>{r.cost.materials.map((m) => `${MARKET_MATERIALS[m.id]} ×${m.qty}`).join(' + ')} + 🪙 {r.cost.gold}</div>
+                    {!afford.ok && <div style={styles.marketMissing}>Short: {missing}</div>}
+                  </div>
+                  <OrbButton accent={GOLD} size={56} disabled={!afford.ok || marketBusy === r.id} onClick={() => forgeRecipe(r)} ariaLabel={`Forge ${r.name}`}>
+                    <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>{r.kind === 'shield' ? '🛡' : '⚔️'}</span>
+                    <OrbLabel>{marketBusy === r.id ? '…' : 'FORGE'}</OrbLabel>
+                  </OrbButton>
+                </div>
+              );
+            })}
+            {marketError && <p style={styles.marketError}>{marketError}</p>}
+          </div>
+        </div>
+      )}
       {mode === 'zone' && sacrificeWake && (
         <div style={styles.overlay}>
           <div style={styles.panel}>
@@ -3171,6 +3427,17 @@ const styles = {
   weaponBtn: { background: 'rgba(16,20,12,0.8)', color: '#cfc49c', border: '1px solid rgba(216,178,92,0.5)', borderRadius: 999, padding: '0.5rem 0.85rem', minHeight: 44, display: 'flex', alignItems: 'center', cursor: 'pointer', fontFamily: 'Georgia, serif', fontSize: '0.9rem', whiteSpace: 'nowrap' },
   weaponBtnOn: { background: GOLD, color: '#221a08', border: `1px solid ${GOLD}`, fontWeight: '700' },
   killsChip: { background: 'rgba(16,20,12,0.8)', border: '1px solid rgba(216,178,92,0.4)', borderRadius: 999, padding: '0.5rem 0.75rem', fontSize: '0.95rem', fontWeight: '700', color: '#e8d9a8', whiteSpace: 'nowrap' },
+  /* the Shire market (Merlin, Nov 30): stock + shelf rows inside
+   * the overlay panel — plain text rows, the FORGE orbs do the
+   * tapping. */
+  marketStock: { border: '1px solid rgba(216,178,92,0.4)', borderRadius: 12, padding: '0.7rem 0.9rem', marginBottom: '0.8rem', color: '#e8d9a8', fontSize: '0.92rem', lineHeight: 1.6 },
+  marketStockTitle: { letterSpacing: '0.25em', fontSize: '0.68rem', color: GOLD, marginBottom: '0.3rem' },
+  marketRow: { display: 'flex', alignItems: 'center', gap: '0.8rem', borderBottom: '1px solid rgba(216,178,92,0.2)', padding: '0.7rem 3rem 0.7rem 0' },
+  marketName: { fontWeight: '700', color: '#f5ecc9', fontSize: '1rem' },
+  marketBlurb: { color: '#ddd2ae', fontSize: '0.88rem', lineHeight: 1.4, marginTop: '0.15rem' },
+  marketCost: { color: '#e8d9a8', fontSize: '0.88rem', marginTop: '0.3rem' },
+  marketMissing: { color: '#ff9a7a', fontSize: '0.85rem', marginTop: '0.2rem' },
+  marketError: { color: '#ff9a7a', fontSize: '0.95rem', textAlign: 'center', marginTop: '0.7rem' },
   /* touch controls: the stick bottom-left, the action column
    * mid-right, the hint above the stick — each its own cluster,
    * none of them on top of another control */
@@ -3182,5 +3449,5 @@ const styles = {
   actionBtnOn: { background: GOLD, color: '#221a08' },
   actionLabel: { fontSize: '0.55rem', marginTop: '0.1rem' },
   strikeHint: { position: 'absolute', left: '0.8rem', bottom: 'max(9.8rem, calc(env(safe-area-inset-bottom) + 9.3rem))', zIndex: 9, color: '#f5ecc9', background: 'rgba(16,20,12,0.75)', border: '1px solid rgba(216,178,92,0.5)', borderRadius: 999, padding: '0.3rem 0.8rem', fontSize: '0.82rem', pointerEvents: 'none', maxWidth: 'calc(100% - 2rem)' },
-  toast: { position: 'absolute', bottom: 'max(10rem, calc(env(safe-area-inset-bottom) + 9.5rem))', left: '50%', transform: 'translateX(-50%)', background: 'rgba(16,20,12,0.92)', border: `1px solid ${GOLD}`, color: '#f5ecc9', borderRadius: 10, padding: '0.6rem 1rem', zIndex: 40, maxWidth: 'calc(100% - 2rem)', textAlign: 'center', animation: 'meFade 0.3s ease' },
+  toast: { position: 'absolute', bottom: 'max(10rem, calc(env(safe-area-inset-bottom) + 9.5rem))', left: '50%', transform: 'translateX(-50%)', background: 'rgba(16,20,12,0.92)', border: `1px solid ${GOLD}`, color: '#f5ecc9', borderRadius: 10, padding: '0.6rem 1rem', zIndex: 70, maxWidth: 'calc(100% - 2rem)', textAlign: 'center', animation: 'meFade 0.3s ease' },
 };

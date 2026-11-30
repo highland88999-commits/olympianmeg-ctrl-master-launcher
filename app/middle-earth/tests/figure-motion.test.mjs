@@ -43,6 +43,16 @@ test('orc swing: blade arm sweeps forward past rest', () => {
   assert.ok(a.armBlade > ORC_ARM_REST + 0.5, 'blade drives forward');
 });
 
+test('orc aim: both arms forward, legs plant (crossbow telegraph)', () => {
+  const a = orcLimbAngles({ moveSpeed: 0, phase: 0, aimP: 1, idleT: 0 });
+  assert.ok(a.armBlade > ORC_ARM_REST + 1, 'crossbow arm forward');
+  assert.ok(a.armFree > ORC_ARM_REST + 1, 'free arm forward to steady it');
+  assert.equal(a.legL, 0, 'legs plant while aiming');
+  assert.equal(a.legR, 0, 'legs plant while aiming');
+  const half = orcLimbAngles({ moveSpeed: 0, phase: 0, aimP: 0.5, idleT: 0 });
+  assert.ok(half.armBlade < a.armBlade && half.armBlade > ORC_ARM_REST, 'aim is progressive');
+});
+
 test('orc wind-up length is a short, readable warning', () => {
   assert.ok(ORC_WINDUP_S >= 0.25 && ORC_WINDUP_S <= 0.5, `wind-up ${ORC_WINDUP_S}s`);
 });

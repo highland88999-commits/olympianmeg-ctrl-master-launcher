@@ -27,7 +27,7 @@ export const ORC_WINDUP_S = 0.35;
  * Returns { legL, legR, armBlade, armFree } — armBlade is the crude-blade
  * arm (the figure's side -1, where the blade mesh lives).
  */
-export function orcLimbAngles({ moveSpeed = 0, phase = 0, windupP = 0, swingP = 0, idleT = 0 } = {}) {
+export function orcLimbAngles({ moveSpeed = 0, phase = 0, windupP = 0, aimP = 0, swingP = 0, idleT = 0 } = {}) {
   const moving = moveSpeed > 0.05;
   const amp = moving ? Math.min(0.55, 0.15 + moveSpeed * 0.1) : 0;
   const s = Math.sin(phase);
@@ -56,6 +56,17 @@ export function orcLimbAngles({ moveSpeed = 0, phase = 0, windupP = 0, swingP = 
     // Sweep: the blade arm drives forward past rest, then settles.
     const p = Math.min(1, Math.max(0, swingP));
     armBlade = ORC_ARM_REST + p * 1.1;
+  }
+  if (aimP > 0) {
+    // Aim (crossbow orcs, Merlin Nov 30): both arms forward,
+    // steady on the crossbow, legs planted — the telegraph the
+    // player reads before the bolt flies. Last, so it wins over
+    // any swing the frame carries.
+    const a = Math.min(1, Math.max(0, aimP));
+    armBlade = ORC_ARM_REST + a * 1.5;
+    armFree = ORC_ARM_REST + a * 1.5;
+    legL = 0;
+    legR = 0;
   }
   return { legL, legR, armBlade, armFree };
 }

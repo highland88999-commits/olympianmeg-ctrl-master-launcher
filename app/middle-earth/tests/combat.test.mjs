@@ -211,3 +211,121 @@ test('orc wind-up: warning first, same hit after, dodgeable by stepping out', ()
   assert.equal(cancelledHit, false, 'no hit after dodging out');
   assert.equal(o2.windupT, 0, 'wind-up cleared');
 });
+
+/* ── Crossbow orcs (Merlin, Nov 30: "some of the orcs should
+ * have crossbows") — ~1 in 3 warriors fight at range: hold the
+ * band, aim with a visible telegraph, shoot a dodgeable bolt.
+ * Balance numbers are PROVISIONAL (orcs.js CROSSBOW) — pinned
+ * here and there, nowhere else. ── */
+
+function crossbowAt(x, z) {
+  const o = O.createOrc({ x, z, kind: 'warrior', variant: 'crossbow', id: 2 }, 0);
+  o.state = 'chase';
+  return o;
+}
+
+test('crossbow orcs: ~1 in 3 warriors carry one, captains never do', () => {
+  const cfg = { camps: 20, campSize: [4, 4], rovers: 20, captainChance: 0.3 };
+  const recs = O.spawnField(777, cfg, () => true);
+  const warriors = recs.filter((r) => r.kind === 'warrior');
+  const bows = warriors.filter((r) => r.variant === 'crossbow');
+  assert.ok(warriors.length > 50, 'enough warriors to measure');
+  const share = bows.length / warriors.length;
+  assert.ok(share > 0.25 && share < 0.42, `share ${share} near 1/3`);
+  assert.ok(recs.filter((r) => r.kind === 'captain').every((r) => r.variant !== 'crossbow'), 'captains stay melee');
+  // deterministic: same seed, same variants
+  assert.deepEqual(recs, O.spawnField(777, cfg, () => true));
+});
+
+test('crossbow orcs hold the band: close when far, back away when close, plant inside', () => {
+  const player = { x: 0, z: 0, alive: true };
+  const far = crossbowAt(0, 30);
+  O.stepOrc(far, 1, player, rng, flatLos);
+  assert.ok(Math.hypot(far.x, far.z) < 30, 'closes from beyond the band');
+  assert.ok(Math.hypot(far.x, far.z) >= O.CROSSBOW.holdMaxM - 0.01, 'stops at the band edge');
+  const near = crossbowAt(0, 5);
+  O.stepOrc(near, 1, player, rng, flatLos);
+  assert.ok(Math.hypot(near.x, near.z) > 5, 'backs away from inside the band');
+  const mid = crossbowAt(0, 15);
+  const mx = mid.x, mz = mid.z;
+  O.stepOrc(mid, 0.1, player, rng, flatLos);
+  assert.equal(mid.x, mx, 'planted in the band');
+  assert.equal(mid.z, mz, 'planted in the band');
+  // a melee orc at the same spot keeps closing
+  const melee = orcAt('warrior', 0, 15);
+  melee.state = 'chase';
+  O.stepOrc(melee, 0.1, player, rng, flatLos);
+  assert.ok(Math.hypot(melee.x, melee.z) < 15, 'melee still closes');
+});
+
+test('crossbow orcs telegraph then shoot: aiming opens, the bolt follows, cooldown holds', () => {
+  const player = { x: 0, z: 0, alive: true };
+  const o = crossbowAt(0, 15);
+  const first = O.stepOrc(o, 0.1, player, rng, flatLos);
+  assert.ok(first.some((e) => e.type === 'aiming'), 'aiming event opens the telegraph');
+  assert.ok(o.aimT > 0, 'aiming');
+  const shots = [];
+  let t = 0.1;
+  for (let i = 0; i < 50; i++) { // 5 s in the band
+    const evs = O.stepOrc(o, 0.1, player, rng, flatLos);
+    for (const e of evs) {
+      if (e.type === 'shootBolt') {
+        shots.push(t);
+        assert.equal(e.dmg, O.CROSSBOW.boltDmg, 'bolt damage is the pinned number');
+      }
+    }
+    t += 0.1;
+  }
+  assert.equal(shots.length, 2, `two shots in 5 s (got ${shots.length})`);
+  assert.ok(shots[0] > 0.8 && shots[0] < 1.1, `first shot after the ${O.CROSSBOW.aimS} s aim (got ${shots[0].toFixed(1)})`);
+  assert.ok(shots[1] - shots[0] > 3.3 && shots[1] - shots[0] < 3.7, 'cooldown + aim between shots');
+});
+
+test('crossbow aim cancels when the player leaves the band', () => {
+  const o = crossbowAt(0, 15);
+  O.stepOrc(o, 0.1, { x: 0, z: 0, alive: true }, rng, flatLos);
+  assert.ok(o.aimT > 0, 'aiming');
+  let fired = false;
+  for (let i = 0; i < 10; i++) {
+    const evs = O.stepOrc(o, 0.1, { x: 0, z: 50, alive: true }, rng, flatLos);
+    if (evs.some((e) => e.type === 'shootBolt')) fired = true;
+  }
+  assert.equal(fired, false, 'no shot after dodging out');
+  assert.equal(o.aimT, 0, 'aim cleared');
+});
+
+test('createOrc carries the variant; a bare spec stays melee', () => {
+  const bow = O.createOrc({ x: 0, z: 0, kind: 'warrior', variant: 'crossbow', id: 5 }, 0);
+  assert.equal(bow.variant, 'crossbow');
+  assert.equal(bow.aimT, 0);
+  assert.equal(bow.shootT, 0);
+  const plain = O.createOrc({ x: 0, z: 0, kind: 'warrior', id: 6 }, 0);
+  assert.equal(plain.variant, 'melee');
+});
+
+/* ── Drop table (Merlin, Nov 30): trophy collections for the
+ * Shire market, one per warrior kill on top of the existing
+ * roll — the existing branches keep their probabilities. ── */
+
+test('drop table: exactly one trophy per warrior kill', () => {
+  for (let seed = 1; seed <= 60; seed++) {
+    const loot = O.rollLoot('warrior', O.mulberry32(seed));
+    const trophies = loot.filter((l) => ['orc-hide', 'orc-tooth', 'orc-bone'].includes(l.id));
+    assert.equal(trophies.length, 1, `seed ${seed}: exactly one trophy in ${JSON.stringify(loot)}`);
+    const t = trophies[0];
+    if (t.id === 'orc-hide') assert.equal(t.qty, 1, 'hide x1');
+    if (t.id === 'orc-tooth') assert.equal(t.qty, 2, 'tooth x2');
+    if (t.id === 'orc-bone') assert.equal(t.qty, 1, 'bone x1');
+  }
+});
+
+test('drop table: captains always leave hides, teeth about half the time', () => {
+  let teeth = 0;
+  for (let seed = 1; seed <= 200; seed++) {
+    const loot = O.rollLoot('captain', O.mulberry32(seed));
+    const hides = loot.find((l) => l.id === 'orc-hide');
+    assert.ok(hides && hides.qty === 2, `seed ${seed}: captain leaves 2 hides`);
+    if (loot.some((l) => l.id === 'orc-tooth')) teeth++;
+  }
+  assert.ok(teeth > 70 && teeth < 130, `captain teeth ~50% (got ${teeth}/200)`);
+});

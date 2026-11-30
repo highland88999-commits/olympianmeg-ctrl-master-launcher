@@ -57,6 +57,66 @@ const BUILDERS = {
     return { group: g, colliders: [{ x: 0, z: 0, r: 1.2 }] };
   },
 
+  'shire-market'(R, T) {
+    // The Shire market stall (Merlin, Nov 30): timber posts, a
+    // striped green-and-cream canvas roof, a counter of crates
+    // and sacks, an anvil, and a forge fire — stone + timber +
+    // firelight, the Shire's own market. Front faces +Z; data.js
+    // turns it toward the spawn. Colliders are local circles.
+    const g = new R.Group();
+    const timber = mat(R, T, 'barkTexture', 0x6b4a26);
+    const stone = new R.MeshStandardMaterial({ color: 0x8a8578, flatShading: true, roughness: 1 });
+    const iron = new R.MeshStandardMaterial({ color: 0x55595e, flatShading: true, roughness: 0.6, metalness: 0.5 });
+    for (const [x, z] of [[-2.2, -1.2], [2.2, -1.2], [-2.2, 1.2], [2.2, 1.2]]) {
+      g.add(cyl(R, 0.14, 0.16, 3, 8, timber, x, 1.5, z));
+    }
+    // Striped canvas roof: two slopes meeting at a ridge beam.
+    const stripeGreen = new R.MeshStandardMaterial({ color: 0x2e5d33, flatShading: true, roughness: 1 });
+    const stripeCream = new R.MeshStandardMaterial({ color: 0xf2ead8, flatShading: true, roughness: 1 });
+    for (let i = 0; i < 6; i++) {
+      const x = -2.1 + i * 0.84;
+      const m = i % 2 === 0 ? stripeGreen : stripeCream;
+      const front = box(R, 0.84, 0.06, 2.4, m, x, 3.3, 1.05);
+      front.rotation.x = 0.5;
+      const back = box(R, 0.84, 0.06, 2.4, m, x, 3.3, -1.05);
+      back.rotation.x = -0.5;
+      g.add(front, back);
+    }
+    g.add(box(R, 5.2, 0.14, 0.14, timber, 0, 3.75, 0));
+    // Counter with a top board, crates, and sacks.
+    g.add(box(R, 4.2, 0.9, 0.9, timber, 0, 0.45, -1.0));
+    g.add(box(R, 4.4, 0.1, 1.1, mat(R, T, 'barkTexture', 0x8a6a3a), 0, 0.95, -1.0));
+    g.add(box(R, 0.6, 0.6, 0.6, mat(R, T, 'barkTexture', 0x7a5a30), -1.4, 1.3, -1.0));
+    g.add(box(R, 0.5, 0.45, 0.5, mat(R, T, 'barkTexture', 0x7a5a30), -0.8, 1.22, -1.0));
+    const sack = new R.MeshStandardMaterial({ color: 0xc9b083, flatShading: true, roughness: 1 });
+    for (const x of [0.9, 1.5]) {
+      const s = new R.Mesh(new R.SphereGeometry(0.32, 8, 6), sack);
+      s.position.set(x, 1.15, -1.0);
+      s.scale.y = 0.8;
+      g.add(s);
+    }
+    // Anvil on a stump (right) + forge fire in a stone ring (left).
+    g.add(cyl(R, 0.3, 0.36, 0.7, 8, timber, 1.9, 0.35, 0.4));
+    g.add(box(R, 0.7, 0.22, 0.24, iron, 1.9, 0.82, 0.4));
+    g.add(cyl(R, 0.5, 0.55, 0.3, 8, stone, -1.9, 0.15, 0.4));
+    const fire = new R.Mesh(new R.SphereGeometry(0.3, 8, 6), glow(R, 0xff7a1a, 1.6));
+    fire.position.set(-1.9, 0.42, 0.4);
+    fire.scale.y = 0.7;
+    g.add(fire);
+    // Hanging sign board on the front posts, gold-trimmed.
+    g.add(box(R, 1.6, 0.5, 0.08, timber, 0, 2.5, 1.2));
+    g.add(box(R, 1.7, 0.08, 0.1, new R.MeshStandardMaterial({ color: 0xd8a93c, flatShading: true, roughness: 0.7 }), 0, 2.78, 1.2));
+    return {
+      group: g,
+      colliders: [
+        { x: -1.1, z: -1.0, r: 1.2 },
+        { x: 1.1, z: -1.0, r: 1.2 },
+        { x: 1.9, z: 0.4, r: 0.7 },
+        { x: -1.9, z: 0.4, r: 0.7 },
+      ],
+    };
+  },
+
   'green-dragon'(R, T) {
     const g = new R.Group();
     const walls = box(R, 7, 3.2, 5, mat(R, T, 'stoneTexture', 0x8a8578), 0, 1.6, 0);
