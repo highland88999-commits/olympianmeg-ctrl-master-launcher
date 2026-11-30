@@ -19,6 +19,7 @@ import {
   SHOT_TYPES, SHOT_TIMING, slapPower, pickPassTarget, passLeadPoint,
 } from '@/lib/sports/hockey.js';
 import { loadSportPlayer } from '@/lib/sports/player-models.js';
+import { HOCKEY_CAMERA_FOLLOW, HOCKEY_CAMERA_CINEMATIC } from '@/lib/sports/hockey-camera.js';
 import { attachSkatesToModel, makeProceduralHockeyPlayer } from '@/lib/sports/hockey-player-look.js';
 import { drawHockeyScoreboard, drawHockeyGoalCinematic } from '@/lib/sports/hockey-scoreboard.js';
 import { createHockeyAudio } from './audio.js';
@@ -138,6 +139,9 @@ export default function HockeyPage() {
   const lastSbDrawRef = useRef(0);
   // Smoothed camera anchor (order 4: penalty-box cam follows the puck).
   const camAnchorRef = useRef({ x: 0, z: 0 });
+  // Camera rig lerp state (round 3): starts on the follow rig; the goal
+  // cinematic pulls back to the wide rig for 3.6 s, then returns.
+  const camRigRef = useRef({ ...HOCKEY_CAMERA_FOLLOW });
   // applyJerseys lives in the scene effect (it needs the meshes); the
   // picker calls it through this ref when the jerseys change.
   const applyJerseysRef = useRef(null);
@@ -323,7 +327,7 @@ export default function HockeyPage() {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
     container.appendChild(renderer.domElement);
-    const camera = new THREE.PerspectiveCamera(55, container.clientWidth / container.clientHeight, 0.1, 300);
+    const camera = new THREE.PerspectiveCamera(HOCKEY_CAMERA_FOLLOW.fov, container.clientWidth / container.clientHeight, 0.1, 300);
 
     scene.add(new THREE.AmbientLight(0xffffff, 0.75));
     const sun = new THREE.DirectionalLight(0xffffff, 0.6);
@@ -1123,26 +1127,39 @@ export default function HockeyPage() {
       puckShadow.position.x = puck.position.x;
       puckShadow.position.z = puck.position.z;
 
-      // Camera (orders 2 + 4): closer and lower so bodies + jerseys read
-      // at phone distance; while anyone is in the penalty box the camera
-      // follows the puck instead of the skater. Smoothed so it never judders.
+      // Camera (orders 2 + 4, round 3): a real sports-game follow cam —
+      // tight on the anchor so the players read as bodies at phone
+      // distance. The anchor is the human DIRECTLY (no 0.7 pull toward
+      // centre ice): the old 0.7 factor made the player shrink to ~11%
+      // of the frame at the far end, exactly where goals happen. While
+      // anyone is in the penalty box the camera follows the puck instead.
+      // Height/back/ahead/fov lerp between the follow rig and the wide
+      // cinematic rig, so the goal cut is a smooth pull-back, not a jump.
       if (you) {
         const anyPenalty = state.players.some((p) => p.penalty > 0);
         const anchor = anyPenalty ? state.puck : you;
-        let tx = anchor.x * 0.7;
-        let tz = anchor.z * 0.7;
+        let tx = anchor.x;
+        let tz = anchor.z;
+        let rig = HOCKEY_CAMERA_FOLLOW;
         // Goal cinematic (order 6): hold the camera on the goal end for
         // the full 3.6 s so the jumbotron + animation stay in frame
         // instead of sliding away with the faceoff reset. Blue scores at
-        // the far goal (z -30), red at the near goal (z +30).
-        if (goalAnimRef.current) { tx = 0; tz = (goalAnimRef.current.team === 'blue' ? -24 : 24) * 0.7; }
+        // the far goal (z -30), red at the near goal (z +30). The wide
+        // rig keeps the board in frame (round-2 probe proof).
+        if (goalAnimRef.current) { tx = 0; tz = (goalAnimRef.current.team === 'blue' ? -24 : 24) * 0.7; rig = HOCKEY_CAMERA_CINEMATIC; }
         const k = Math.min(1, 4 * dt);
         camAnchorRef.current.x += (tx - camAnchorRef.current.x) * k;
         camAnchorRef.current.z += (tz - camAnchorRef.current.z) * k;
         const ax = camAnchorRef.current.x;
         const az = camAnchorRef.current.z;
-        camera.position.set(ax, 16.5, az + 13.5);
-        camera.lookAt(ax, 0, az - 6);
+        camRigRef.current.height += (rig.height - camRigRef.current.height) * k;
+        camRigRef.current.back += (rig.back - camRigRef.current.back) * k;
+        camRigRef.current.ahead += (rig.ahead - camRigRef.current.ahead) * k;
+        camRigRef.current.fov += (rig.fov - camRigRef.current.fov) * k;
+        const rh = camRigRef.current;
+        camera.position.set(ax, rh.height, az + rh.back);
+        camera.lookAt(ax, 0, az - rh.ahead);
+        if (Math.abs(camera.fov - rh.fov) > 0.01) { camera.fov = rh.fov; camera.updateProjectionMatrix(); }
       }
 
       // The crowd idles every frame (bob + lean, and the wave when it runs).
@@ -1231,6 +1248,58 @@ export default function HockeyPage() {
         camAnchor: () => ({ x: camAnchorRef.current.x, z: camAnchorRef.current.z }),
         goalAnim: () => (goalAnimRef.current ? { team: goalAnimRef.current.team, scorer: goalAnimRef.current.scorer } : null),
         waveAge: () => (waveStartRef.current ? (performance.now() - waveStartRef.current) / 1000 : null),
+        // Debug-only (round 3): per-player render facts for the probe —
+        // which renderer each player uses (GLB vs procedural fallback),
+        // whether the body is grounded (feet world y), the jersey colour,
+        // and the projected on-screen size (head/feet screen Y, % of
+        // viewport height). Model-only bbox: the stick/crest/skates live
+        // in the group, so the group bbox would hide a floating body.
+        // Never affects normal play.
+        playerInfo: () => {
+          const s = gameRef.current;
+          const out = [];
+          for (const p of s.players) {
+            const g = playerMeshes[p.id];
+            if (!g) { out.push({ id: p.id, team: p.team, role: p.role, model: 'missing' }); continue; }
+            const model = g.userData.model;
+            const kind = !model ? 'loading' : (model.userData && model.userData.setTeamColor ? 'glb' : 'procedural');
+            if (!model) { out.push({ id: p.id, team: p.team, role: p.role, model: kind }); continue; }
+            const box = new THREE.Box3().setFromObject(model);
+            const c = box.getCenter(new THREE.Vector3());
+            const feet = project(c.x, box.min.y, c.z);
+            const head = project(c.x, box.max.y, c.z);
+            // Round-3 diagnosis (live scale chain): the probe measured the
+            // GLB players at 0.97 m tall in the live page while the same
+            // loader gives 1.76 m in node — report every link in the chain
+            // so the missing 1.8x can be found, not guessed.
+            let meshDiag = null;
+            model.traverse((o) => {
+              if (o.isSkinnedMesh && !meshDiag) {
+                meshDiag = {
+                  bb: o.boundingBox ? [+o.boundingBox.min.y.toFixed(3), +o.boundingBox.max.y.toFixed(3), +o.boundingBox.min.z.toFixed(3), +o.boundingBox.max.z.toFixed(3)] : null,
+                  mw: [o.matrixWorld.elements[0], o.matrixWorld.elements[5], o.matrixWorld.elements[10]].map((v) => +v.toFixed(2)),
+                };
+              }
+            });
+            out.push({
+              id: p.id, team: p.team, role: p.role, model: kind,
+              jersey: teamColorFor(p.team),
+              feetY: +box.min.y.toFixed(3), headY: +box.max.y.toFixed(3),
+              heightPx: Math.round(Math.abs(feet.y - head.y)),
+              heightPct: +((Math.abs(feet.y - head.y) / container.clientHeight) * 100).toFixed(1),
+              feetBehind: feet.behind, headBehind: head.behind,
+              wrapperScaleY: +g.scale.y.toFixed(3),
+              modelScale: model.scale.toArray().map((v) => +v.toFixed(2)),
+              modelPosY: +model.position.y.toFixed(3),
+              meshDiag,
+            });
+          }
+          return {
+            players: out,
+            cam: { x: +camera.position.x.toFixed(2), y: +camera.position.y.toFixed(2), z: +camera.position.z.toFixed(2) },
+            vh: container.clientHeight, vw: container.clientWidth,
+          };
+        },
         project,
         // Screen rect of the jumbotron's front face (for the overlap probe).
         boardRect: () => {
