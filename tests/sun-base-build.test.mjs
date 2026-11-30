@@ -351,7 +351,7 @@ test('a sun-base portal destination resolves to a real Olympus route', () => {
     '/hawkins'
   );
   assert.equal(
-    resolveSunBasePortalDestination({ kind: 'programs', id: 'sports-complex', label: 'Sports Complex' }),
+    resolveSunBasePortalDestination({ kind: 'programs', id: 'sports-complex', label: "Omega Olympia's" }),
     '/sports-complex'
   );
   assert.equal(resolveSunBasePortalDestination({ kind: 'map', id: 'map:hub', label: 'Main Hub' }), '/');

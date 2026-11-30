@@ -8,7 +8,10 @@
 //   * track reads terracotta, stone reads grey, gold reads gold
 //   * banners / portal rings tint to their sport colour
 //   * nightSkyDome adds a vertex-coloured dome + stars above the horizon
+//   * lava reads dark crust with glowing cracks (Omega Olympia's, Nov 29)
 //   * the page actually wires the builders in (no flat-only hero pieces)
+//   * the Omega behaviour: 12 portals at 30 degrees, proximity videos,
+//     suck-in + vortex transport, lava + stone path + podium + steam
 // Run: node tests/sports-complex-cgi.test.mjs (from the repo root).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,6 +20,7 @@ import * as THREE from 'three';
 import {
   CGI_TEXTURE_SIZE,
   trackMaps, stoneMaps, metalMaps, goldMaps, bannerMaps, portalRingMaps,
+  lavaMaps, crowdMaps,
   nightSkyDome, cachedMaps,
 } from '../lib/sports/cgi.js';
 
@@ -24,7 +28,7 @@ function bytes(tex) {
   return Buffer.from(tex.image.data.buffer, tex.image.data.byteOffset, tex.image.data.byteLength);
 }
 
-const builders = { track: trackMaps, stone: stoneMaps, gold: goldMaps };
+const builders = { track: trackMaps, stone: stoneMaps, gold: goldMaps, lava: lavaMaps };
 
 describe('hub surface maps', () => {
   for (const [kind, build] of Object.entries(builders)) {
@@ -44,6 +48,13 @@ describe('hub surface maps', () => {
       assert.ok(bytes(first.map).equals(bytes(second.map)), 'same seed, same coat');
       assert.ok(!bytes(first.map).equals(bytes(other.map)), 'different seed, different coat');
       assert.ok(bytes(first.bumpMap).equals(bytes(second.bumpMap)));
+      // Mipmaps (Nov 29, 2026 — Omega Olympia's): without them the
+      // speckled coats minify into TV static at distance (the stands
+      // read as a full-width noise band from the spawn).
+      assert.equal(first.map.generateMipmaps, true, 'colour map carries mipmaps');
+      assert.equal(first.map.minFilter, THREE.LinearMipmapLinearFilter, 'colour map minifies linearly');
+      assert.equal(first.bumpMap.generateMipmaps, true, 'bump map carries mipmaps');
+      assert.equal(first.bumpMap.minFilter, THREE.LinearMipmapLinearFilter, 'bump map minifies linearly');
     });
   }
   it('track reads terracotta (red dominates green/blue)', () => {
@@ -68,6 +79,19 @@ describe('hub surface maps', () => {
     assert.ok(r / n > 180 && g / n > 140, 'gold is bright warm');
     assert.ok(b / n < 80, 'gold blue stays low');
   });
+  it('lava reads dark crust with glowing cracks (red warm, blue near-black)', () => {
+    const d = lavaMaps(5).map.image.data;
+    let r = 0; let g = 0; let b = 0; let n = 0; let hot = 0;
+    for (let i = 0; i < d.length; i += 400) {
+      r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
+      if (d[i] > 180 && d[i + 1] > 80 && d[i + 2] < 80) hot++;
+    }
+    const ar = r / n; const ag = g / n; const ab = b / n;
+    assert.ok(ar > 90 && ar < 160, `lava mean red is warm-dark, got ${ar.toFixed(1)}`);
+    assert.ok(ag > 30 && ag < 90, `lava mean green is low, got ${ag.toFixed(1)}`);
+    assert.ok(ab < 50, `lava mean blue is near-black, got ${ab.toFixed(1)}`);
+    assert.ok(hot / n > 0.1, `glowing crack pixels are a real minority share, got ${(hot / n).toFixed(2)}`);
+  });
   it('metal tints to its base colour', () => {
     const steel = metalMaps(5, '#334155').map.image.data;
     const pale = metalMaps(5, '#e2e8f0').map.image.data;
@@ -85,6 +109,19 @@ describe('hub surface maps', () => {
       if (blue[i] > 180 && blue[i + 1] > 140 && blue[i + 2] < 100) gold++;
     }
     assert.ok(gold > 50, 'gold chevron is painted');
+  });
+  it('crowd reads dark (plain dark stand, Nov 30, 2026 — hockey round 5 supersedes Omega dimming)', () => {
+    // Plain dark stand (hockey round 5, Nov 30) supersedes the Nov 29
+    // dimmed-dots texture: no coloured texels at all, so the crowd
+    // reads dark at any distance AND at magnification. Measured
+    // crowdMaps(5) mean (16.8, 22.8, 40.9); bands carry margin.
+    const d = crowdMaps(5).map.image.data;
+    let r = 0; let g = 0; let b = 0; let n = 0;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
+    const ar = r / n; const ag = g / n; const ab = b / n;
+    assert.ok(ar > 10 && ar < 30, `crowd mean red is dark arena mass, got ${ar.toFixed(1)}`);
+    assert.ok(ag > 15 && ag < 35, `crowd mean green is dark arena mass, got ${ag.toFixed(1)}`);
+    assert.ok(ab > 30 && ab < 55, `crowd mean blue is dark arena mass, got ${ab.toFixed(1)}`);
   });
   it('portal ring tints to its sport colour', () => {
     const red = portalRingMaps(5, '#ef4444').map.image.data;
@@ -119,7 +156,7 @@ describe('night sky dome', () => {
 describe('hub page wiring', () => {
   const src = readFileSync(new URL('../app/sports-complex/page.jsx', import.meta.url), 'utf8');
   it('imports the hub CGI builders from lib/sports/cgi.js', () => {
-    for (const name of ['grassMaps', 'trackMaps', 'stoneMaps', 'goldMaps', 'bannerMaps', 'portalRingMaps', 'nightSkyDome']) {
+    for (const name of ['grassMaps', 'trackMaps', 'stoneMaps', 'goldMaps', 'bannerMaps', 'portalRingMaps', 'lavaMaps', 'nightSkyDome']) {
       assert.ok(src.includes(name), `page imports ${name}`);
     }
   });
@@ -135,16 +172,56 @@ describe('hub page wiring', () => {
     assert.ok(src.includes('emissiveIntensity'), 'portal rings are emissive');
     assert.ok(src.includes('nightSkyDome(scene)'), 'night sky dome is mounted');
   });
-  it('behaviour is untouched: portal keys, angles and click routing', () => {
-    for (const key of ['volleyball', 'hockey', 'soccer', 'tennis', 'table-tennis', 'run-it-straight', 'dodgeball', 'beer-pong']) {
-      assert.ok(src.includes(`key: '${key}'`), `sport ${key} still listed`);
+  it('Omega Olympia\'s: 12 portals, one per 30 degrees, all with games', () => {
+    const expected = [
+      ['volleyball', 0], ['hockey', 30], ['soccer', 60], ['tennis', 90],
+      ['table-tennis', 120], ['run-it-straight', 150], ['dodgeball', 180],
+      ['beer-pong', 210], ['basketball', 240], ['air-hockey', 270],
+      ['luge', 300], ['quidditch', 330],
+    ];
+    for (const [key, angle] of expected) {
+      const line = src.split('\n').find((l) => l.includes(`key: '${key}'`));
+      assert.ok(line, `sport ${key} still listed`);
+      assert.ok(line.includes(`angle: ${angle}`), `sport ${key} sits at ${angle} degrees`);
     }
-    // Routing goes through the once-guarded enterSport helper (the walk-through
-    // entry shares it with click/tap); the push still routes by portal key.
-    assert.ok(src.includes('routerRef.current.push(`/${key}`)'), 'enterSport still routes by portal key');
-    assert.ok(src.includes('enterSport(portal.key)'), 'click still routes by portal key');
-    // Raycast targets ring meshes AND their video discs.
-    assert.ok(src.includes('targets.push(p.mesh, p.disc)'), 'raycast still targets ring meshes (plus video discs)');
-    assert.ok(src.includes('raycaster.intersectObjects(targets)'), 'raycast runs over the ring+disc targets');
+  });
+  it('Omega Olympia\'s: the portals wear billboarded omega marks, not tori', () => {
+    assert.ok(src.includes('omegaSpriteTexture'), 'an omega glyph texture is drawn');
+    assert.ok(src.includes('omegaColorForIndex'), 'each portal takes an omega colour');
+    assert.ok(src.includes("x.arc(128, 122, 76"), 'the omega glyph is a drawn arc, not text');
+    // Strokes only (Nov 29, 2026): a solid-filled Ω swallowed the video
+    // disc up close. The glyph must be an outline so the video shows through.
+    assert.ok(src.includes("x.stroke()"), 'the omega glyph is stroked, not filled');
+    assert.ok(!src.includes("fillText('Ω'") && !src.includes("strokeText('Ω'"), 'no text-drawn omega remains (a bold-serif strokeText closes the counter — measured 27% opaque, counter alpha 135)');
+    assert.ok(src.includes('OMEGA OLYMPIA'), 'the header carries the new name');
+    assert.ok(src.includes('Ω OMEGA OLYMPIA'), 'the header leads with an Ω');
+    assert.ok(!src.includes('TorusGeometry(2, 0.08, 12, 32)'), 'the old torus portal rings are gone');
+  });
+  it('Omega Olympia\'s: proximity videos rest paused, play on approach', () => {
+    assert.ok(src.includes('OMEGA_VIDEO_PLAY_DIST'), 'play distance comes from the omega module');
+    assert.ok(src.includes('OMEGA_VIDEO_PAUSE_DIST'), 'pause distance comes from the omega module');
+    assert.ok(src.includes('v.play()'), 'approach starts the disc video');
+    assert.ok(src.includes('v.pause()'), 'walking away pauses the disc video');
+    assert.ok(src.includes('Rest paused'), 'the rest-paused intent is written down');
+  });
+  it('Omega Olympia\'s: entry runs the usual transportation system', () => {
+    assert.ok(src.includes('PortalSuckOverlay'), 'suck-in overlay is mounted');
+    assert.ok(src.includes('PortalEnterOverlay'), 'vortex ride overlay is mounted');
+    assert.ok(src.includes('startSuck(portal)'), 'click starts the suck-in');
+    assert.ok(src.includes('startSuck(p)'), 'walk-through starts the suck-in');
+    assert.ok(src.includes('routerRef.current.push(`/${entering.key}`)'), 'the vortex ride ends by pushing the sport route');
+    // Raycast targets ring meshes, video discs AND the omega sprites.
+    assert.ok(src.includes('targets.push(p.mesh, p.disc, p.omega)'), 'raycast targets rim + disc + omega');
+    assert.ok(src.includes('raycaster.intersectObjects(targets)'), 'raycast runs over the rim+disc+omega targets');
+  });
+  it('Omega Olympia\'s: eternal lava, stone path, podium, steam, respawn', () => {
+    assert.ok(src.includes('lavaMaps'), 'the lava wears its procedural coat');
+    assert.ok(src.includes('isOnSafeGround'), 'the lava-fall check is wired in');
+    assert.ok(src.includes('The lava claims you'), 'the lava toast is written');
+    assert.ok(src.includes('podiumHeight'), 'the walker climbs the podium tiers');
+    assert.ok(src.includes('stone path'), 'the stone path is named in the UI');
+    assert.ok(src.includes('steamSprites'), 'steam puffs are mounted');
+    assert.ok(src.includes('lavaAudio.splash()'), 'a lava fall splashes');
+    assert.ok(src.includes('OMEGA_SPAWN'), 'the spawn comes from the omega module');
   });
 });

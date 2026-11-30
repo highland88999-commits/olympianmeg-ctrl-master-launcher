@@ -20,7 +20,7 @@ const DESTINATIONS = {
     title: 'Programs',
     hint: 'Jump straight into a game, world, or tool on Olympus.',
     items: [
-      { id: 'sports-complex', label: 'Sports Complex', desc: 'All 9 sports under one roof — soccer, hockey, volleyball, and more.' },
+      { id: 'sports-complex', label: "Omega Olympia's", desc: '12 sports ringed in lava — walk the stone path and play.' },
       { id: 'hawkins', label: 'Hawkins', desc: 'The Stranger Things world — hunt Demogorgons, face Vecna.' },
       { id: 'crocodile-swamp', label: 'Crocodile Swamp', desc: 'The swamp run — fast water, faster jaws.' },
       { id: 'monopoly', label: 'Monopoly', desc: 'Full Hasbro rules — vs AI, pass-and-play, or online.' },

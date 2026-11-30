@@ -1,26 +1,39 @@
-// app/sports-complex/page.jsx — Olympus Sports Complex (Merlin, 2026-10-31).
+// app/sports-complex/page.jsx — Omega Olympia's (Merlin, 2026-11-29).
 //
-// A WALKING experience (Merlin, 2026-11-29): you walk the plaza on foot
-// with the universal walking controls and the RINGS are the portals —
-// each ring carries the SAME video as that sport's portal-menu video
-// (/videos/portals/<key>.mp4, lib/portal-videos.js), the sport's name
-// hovers over its ring, and walking through a ring (or tapping it)
-// takes you into the sport. The left-side sport list is gone.
+// The sports complex, renamed and reborn: OMEGA OLYMPIA'S. The Olympics
+// circles are omega symbols in gold, silver, deep blood red, ocean blue
+// and magenta — each one a billboarded Ω that rotates to follow the
+// user's screen, as do the names over the portals. The whole island
+// floats in eternal lava; a stone path leads from the spawn up to the
+// podium and the portals. It is steamy and hot. Fall in the lava and
+// you respawn at the edge of the stone path.
+//
+// A WALKING experience: you walk the island on foot with the universal
+// walking controls and the portals are the sports — each one carries
+// the SAME video as that sport's portal-menu video
+// (/videos/portals/<key>.mp4, lib/portal-videos.js). The videos rest
+// in pause and only play when you walk up to them; walking through a
+// portal (or tapping it) plays its video to the end fullscreen and
+// brings you to that sport using the usual transportation system
+// (PortalSuckOverlay → PortalEnterOverlay vortex ride → the sport).
+// The left-side sport list is gone.
 //
 // Wrapped in sports graphics: stadium floodlights with light cones,
 // a running track ring, championship banners, floating sports balls,
-// and a golden trophy centerpiece. Portals to every sport.
+// and a golden trophy on a stepped stone podium. Portals to every
+// sport that has a game: the 8 originals + basketball, air-hockey,
+// luge and quidditch.
 //
-// CGI (2026-11-28, sweep wave 1): the hub was the last fully flat-colour
-// sports scene — flat grass plaza, flat track, flat gold trophy, flat
-// tori portals, flat night background. Every hero piece now wears a
-// seeded procedural coat from lib/sports/cgi.js (the same kit the sports
+// CGI (2026-11-28, sweep wave 1): every hero piece wears a seeded
+// procedural coat from lib/sports/cgi.js (the same kit the sports
 // games already use): textured grass plaza, textured track, brushed-gold
 // trophy with real handles, woven banners, taped portal rings, panelled
-// balls, crowd stands, and a starry night-sky dome. No trophy GLB exists
-// in public/models/sports/ (players only), so the trophy stays procedural
-// but properly modelled and textured. Visual only — portal positions,
-// angles, hitboxes, camera path, controls and rules are unchanged.
+// balls, crowd stands, and a starry night-sky dome — plus the lava
+// (lavaMaps: dark crust, glowing cracks) and the stone path and podium
+// (stoneMaps). No trophy GLB exists in public/models/sports/ (players
+// only), so the trophy stays procedural but properly modelled and
+// textured. Visual only — portal positions, angles, hitboxes, camera
+// path, controls and rules are unchanged.
 
 'use client';
 
@@ -30,36 +43,59 @@ import { useRouter } from 'next/navigation';
 import WalkJoystick from '@/components/world/WalkJoystick';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { useRadio } from '@/components/radio/RadioProvider';
+import PortalSuckOverlay from '@/components/concourse/PortalSuckOverlay';
+import PortalEnterOverlay from '@/components/portal/PortalEnterOverlay';
 import { createWalker, stepWalker, applyLook, walkerCamera } from '@/lib/world/walk-controls';
 import { createKeyInput, attachDragLook } from '@/lib/world/walk-input';
 import { CONTROLS_HINT_FADE_MS, CONTROLS_HINT_FADE_OUT_MS } from '@/lib/world/controls-core';
 import { portalHasVideo } from '@/lib/portal-videos';
 import {
+  OMEGA_SPAWN,
+  OMEGA_ISLAND_R,
+  OMEGA_PATH_HALF_W,
+  OMEGA_PATH_Z0,
+  OMEGA_PATH_Z1,
+  OMEGA_VIDEO_PLAY_DIST,
+  OMEGA_VIDEO_PAUSE_DIST,
+  OMEGA_RING_ENTER_DIST,
+  OMEGA_REARM_DIST,
+  omegaColorForIndex,
+  isOnSafeGround,
+  podiumHeight,
+} from '@/lib/sports/omega';
+import { createLavaAudio } from './audio';
+import {
   cachedMaps, grassMaps, trackMaps, stoneMaps, metalMaps, goldMaps,
-  bannerMaps, portalRingMaps, crowdMaps, soccerBallMaps, volleyballMaps,
-  basketballMaps, tennisBallMaps, tableBallMaps,
+  bannerMaps, portalRingMaps, lavaMaps, crowdMaps,
+  soccerBallMaps, tennisBallMaps, basketballMaps, tableBallMaps,
   nightSkyDome, radialGlowTexture, makeContactShadow,
 } from '@/lib/sports/cgi.js';
 
 const SPORTS = [
   { key: 'volleyball', name: 'Volleyball', icon: '🏐', color: '#0284c7', angle: 0 },
-  { key: 'hockey', name: 'Hockey', icon: '🏒', color: '#3b82f6', angle: 45 },
-  { key: 'soccer', name: 'Soccer', icon: '⚽', color: '#16a34a', angle: 90 },
-  { key: 'tennis', name: 'Tennis', icon: '🎾', color: '#ccff00', angle: 135 },
-  { key: 'table-tennis', name: 'Table Tennis', icon: '🏓', color: '#f97316', angle: 180 },
-  { key: 'run-it-straight', name: 'Run It Straight', icon: '💥', color: '#ef4444', angle: 225 },
-  { key: 'dodgeball', name: 'Dodgeball', icon: '🤾', color: '#f59e0b', angle: 270 },
-  { key: 'beer-pong', name: 'Beer Pong', icon: '🍺', color: '#fbbf24', angle: 315 },
+  { key: 'hockey', name: 'Hockey', icon: '🏒', color: '#3b82f6', angle: 30 },
+  { key: 'soccer', name: 'Soccer', icon: '⚽', color: '#16a34a', angle: 60 },
+  { key: 'tennis', name: 'Tennis', icon: '🎾', color: '#ccff00', angle: 90 },
+  { key: 'table-tennis', name: 'Table Tennis', icon: '🏓', color: '#f97316', angle: 120 },
+  { key: 'run-it-straight', name: 'Run It Straight', icon: '💥', color: '#ef4444', angle: 150 },
+  { key: 'dodgeball', name: 'Dodgeball', icon: '🤾', color: '#f59e0b', angle: 180 },
+  { key: 'beer-pong', name: 'Beer Pong', icon: '🍺', color: '#fbbf24', angle: 210 },
+  { key: 'basketball', name: 'Basketball', icon: '🏀', color: '#ff7f00', angle: 240 },
+  { key: 'air-hockey', name: 'Air Hockey', icon: '💿', color: '#06b6d4', angle: 270 },
+  { key: 'luge', name: 'Luge', icon: '🛷', color: '#e2e8f0', angle: 300 },
+  { key: 'quidditch', name: 'Quidditch', icon: '🧹', color: '#a21caf', angle: 330 },
 ];
 
 // Walk bounds + eye: the universal walking controls (lib/world).
 // Plaza radius 26, track out to 31, stands at 36 — the walker stays
-// inside 32 so they never walk through a stand. Eye 1.6 like the
-// training ground, so the rings (centre y 2.6) sit nicely in frame.
-const WALK_BOUND = 32;
+// inside the island (r 40) or on the stone path out to the spawn
+// clearing; the lava check (isOnSafeGround) sends anyone who steps
+// off safe ground back to the edge of the path. Eye 1.6 like the
+// training ground, so the portals (centre y 2.6) sit nicely in frame.
+const WALK_BOUND = 66;
 const WALK_EYE = 1.6;
-const SPAWN = { x: 0, z: 24, yaw: 0 }; // south edge, facing the trophy
-const RING_ENTER_DIST = 2.2; // walk this close to a ring's foot to enter
+const SPAWN = OMEGA_SPAWN; // south end of the stone path, facing the podium
+const RING_ENTER_DIST = OMEGA_RING_ENTER_DIST; // walk this close to a portal's foot to enter
 const VIDEO_LOAD_TIMEOUT_MS = 8000;
 const ACCENT = '#fbbf24'; // trophy gold
 
@@ -87,7 +123,7 @@ function fallbackFaceTexture(sport) {
   return tex;
 }
 
-// The sport's name, hovering over its ring: white text on a pill in
+// The sport's name, hovering over its portal: white text on a pill in
 // the sport's colour. A sprite always faces the camera.
 function nameSpriteTexture(sport) {
   const c = document.createElement('canvas');
@@ -108,6 +144,48 @@ function nameSpriteTexture(sport) {
   return tex;
 }
 
+// The omega symbol for a portal: a bold Ω in the portal's omega
+// colour, glowing, on a transparent canvas. Drawn as a sprite, it
+// rotates to follow the user's screen — the symbol is the portal's
+// mark now (the Olympics circles are gone).
+// Omega glyph drawn as a STROKED PATH (arc bowl + two legs) — never a text
+// fill or a text stroke. Measured Nov 30 in headless Chrome: a bold-serif
+// a bold-serif stroked text glyph at 190px with lineWidth 18 is 27% opaque — MORE than the
+// 13.5% filled glyph — and the counter centre reads alpha 135, so up close
+// the glyph reads as a solid red wall swallowing the video disc. The path
+// version keeps a wide-open counter (r ~68px) so the video shows through.
+function omegaSpriteTexture(omegaColor) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const x = c.getContext('2d');
+  x.clearRect(0, 0, 256, 256);
+  x.strokeStyle = omegaColor;
+  x.lineWidth = 16;
+  x.lineJoin = 'round';
+  x.lineCap = 'round';
+  x.shadowColor = omegaColor;
+  x.shadowBlur = 14;
+  x.beginPath();
+  // Bowl: near-circle open at the bottom — 135 deg round the top to 45 deg
+  // (canvas angles increase clockwise from east, so 0.75PI -> 2.25PI).
+  x.arc(128, 122, 76, Math.PI * 0.75, Math.PI * 2.25, false);
+  // Legs: from the arc ends straight down.
+  const lx = 128 + 76 * Math.cos(Math.PI * 0.75);
+  const rx = 128 + 76 * Math.cos(Math.PI * 0.25);
+  const ly = 122 + 76 * Math.sin(Math.PI * 0.75);
+  x.moveTo(lx, ly);
+  x.lineTo(lx, 216);
+  x.moveTo(rx, ly);
+  x.lineTo(rx, 216);
+  x.stroke();
+  x.shadowBlur = 0;
+  x.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export default function SportsComplexPage() {
   const containerRef = useRef(null);
   const router = useRouter();
@@ -120,6 +198,47 @@ export default function SportsComplexPage() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [hintShown, setHintShown] = useState(true);
   const [hintFading, setHintFading] = useState(false);
+  // The usual transportation system: suck-in overlay (video to its
+  // end) then the vortex ride, then the sport. Refs mirror the state
+  // so the frame loop (inside the mount effect) can see them.
+  const [sucking, setSucking] = useState(null);
+  const suckingRef = useRef(null);
+  const [entering, setEntering] = useState(null);
+  const enteringRef = useRef(null);
+  const enteredRef = useRef(false);
+  const suppressedRef = useRef(null); // { key } after an Esc cancel, until the walker steps away
+  const [lavaToast, setLavaToast] = useState(null);
+  const toastTimerRef = useRef(null);
+  const lavaRespawnsRef = useRef(0);
+
+  // The suck-in video finished: travel engages — the vortex ride, then
+  // the sport. Reduced motion skips the ride and navigates at once
+  // (the Concourse pattern).
+  const handleSuckDone = () => {
+    if (!suckingRef.current) return;
+    const program = suckingRef.current.program;
+    setSucking(null);
+    suckingRef.current = null;
+    const reduced = typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false;
+    if (reduced) {
+      routerRef.current.push(`/${program.key}`);
+      return;
+    }
+    setEntering(program);
+    enteringRef.current = program;
+  };
+
+  // Esc cancels the suck-in before travel engages: the walker stays
+  // put, and that ring stays shut until they step away from it.
+  const handleSuckCancel = () => {
+    const program = suckingRef.current ? suckingRef.current.program : null;
+    setSucking(null);
+    suckingRef.current = null;
+    enteredRef.current = false;
+    suppressedRef.current = program ? { key: program.key } : null;
+  };
 
   // Radio dock: minimized while walking the complex (hockey pattern —
   // the music keeps playing; restored on unmount). The joystick lives
@@ -155,15 +274,17 @@ export default function SportsComplexPage() {
     const container = containerRef.current;
     if (!container) return undefined;
     const scene = new THREE.Scene();
-    scene.fog = new THREE.Fog('#060d18', 60, 160);
+    // Warm dark fog — the lava's heat hangs in the air.
+    scene.fog = new THREE.Fog('#1a0b06', 50, 150);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
     container.appendChild(renderer.domElement);
-    const camera = new THREE.PerspectiveCamera(60, container.clientWidth / container.clientHeight, 0.1, 400);
+    const camera = new THREE.PerspectiveCamera(60, container.clientWidth / container.clientHeight, 0.1, 600);
 
     // The walker (universal walking controls, lib/world — the same
     // primitives the training ground uses; no per-world control copy).
+    // Spawn: the south end of the stone path, facing the podium.
     const walker = createWalker({ x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw });
     const joy = joyRef.current;
     const keys = createKeyInput();
@@ -171,11 +292,37 @@ export default function SportsComplexPage() {
     const detachLook = attachDragLook(renderer.domElement, {
       onLook: (dx, dy) => applyLook(walker, dx, dy),
     });
-    const enteredRef = { current: false };
-    const enterSport = (key) => {
-      if (enteredRef.current) return;
+
+    // Lava ambience: unlocked on the first gesture (AudioContext needs
+    // one), then the low bed + glugs + cracks run on their own.
+    const lavaAudio = createLavaAudio();
+    let audioUnlocked = false;
+    const unlockAudio = () => {
+      if (audioUnlocked) return;
+      audioUnlocked = true;
+      lavaAudio.unlock();
+      lavaAudio.start();
+    };
+    container.addEventListener('pointerdown', unlockAudio, { once: true });
+    window.addEventListener('keydown', unlockAudio, { once: true });
+
+    // Start the journey through a portal: the suck-in overlay plays
+    // the portal video fullscreen to its end, then the vortex ride
+    // carries the walker to the sport (handleSuckDone → entering).
+    // Once-guarded, like the old direct push.
+    const startSuck = (portal) => {
+      if (enteredRef.current || suckingRef.current || enteringRef.current) return;
       enteredRef.current = true;
-      routerRef.current.push(`/${key}`);
+      const v = new THREE.Vector3(portal.x, 2.6, portal.z).project(camera);
+      const rect = {
+        left: (v.x * 0.5 + 0.5) * container.clientWidth - 80,
+        top: (-v.y * 0.5 + 0.5) * container.clientHeight - 80,
+        width: 160,
+        height: 160,
+      };
+      const program = { key: portal.key, title: portal.name, route: `/${portal.key}` };
+      suckingRef.current = { program, rect };
+      setSucking({ program, rect });
     };
 
     // Lit night sky: gradient dome + seeded stars replaces the flat
@@ -186,6 +333,101 @@ export default function SportsComplexPage() {
     moon.position.set(30, 50, 20);
     scene.add(moon);
     scene.add(new THREE.HemisphereLight(0x93c5fd, 0x1d5c2a, 0.35));
+
+    // ---- Eternal lava (Merlin, Nov 29, 2026) ----
+    // A huge lava plane under everything, dark crust with glowing
+    // cracks (lavaMaps), its emissive pulsing slowly like the flow
+    // breathing. The island and the path sit above it.
+    const lavaTex = cachedMaps('lava', 0x1a7a, lavaMaps);
+    lavaTex.map.repeat.set(24, 24);
+    lavaTex.bumpMap.repeat.set(24, 24);
+    const lavaMat = new THREE.MeshStandardMaterial({
+      map: lavaTex.map, bumpMap: lavaTex.bumpMap, bumpScale: 0.5,
+      emissiveMap: lavaTex.map, emissive: new THREE.Color('#ff5a00'),
+      emissiveIntensity: 0.85, roughness: 0.9,
+    });
+    const lava = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), lavaMat);
+    lava.rotation.x = -Math.PI / 2;
+    lava.position.y = -0.6;
+    scene.add(lava);
+    // Lava bubbles: glowing discs on the lava ring around the island,
+    // pulsing on their own phases.
+    const bubbles = [];
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + 0.3;
+      const r = 43 + (i % 3) * 6;
+      const bubble = new THREE.Mesh(
+        new THREE.CircleGeometry(0.5 + (i % 4) * 0.25, 12),
+        new THREE.MeshBasicMaterial({ color: '#ff7a1a', transparent: true, opacity: 0.6, depthWrite: false })
+      );
+      bubble.rotation.x = -Math.PI / 2;
+      bubble.position.set(Math.cos(a) * r, -0.55, Math.sin(a) * r);
+      bubble.userData = { phase: i * 1.3, base: 0.5 + (i % 4) * 0.25 };
+      scene.add(bubble);
+      bubbles.push(bubble);
+    }
+    // Two warm lights over the lava near the path, so the crossing
+    // reads hot (the trophy keeps its own gold light).
+    for (const sx of [-1, 1]) {
+      const lavaLight = new THREE.PointLight(0xff6a00, 1.4, 45);
+      lavaLight.position.set(sx * 18, 4, 50);
+      scene.add(lavaLight);
+    }
+
+    // ---- Island apron + cliff (the complex is an island now) ----
+    // Dark volcanic rock from the track out to r 40, so the stands,
+    // banners and towers stand on something; a stone lip at the edge
+    // and a cliff skirt down to the lava.
+    const stone = cachedMaps('stone', 0x5704e, stoneMaps);
+    stone.map.repeat.set(8, 8);
+    stone.bumpMap.repeat.set(8, 8);
+    const apron = new THREE.Mesh(
+      new THREE.CircleGeometry(OMEGA_ISLAND_R, 48),
+      new THREE.MeshStandardMaterial({ map: stone.maps, bumpMap: stone.maps, bumpScale: 0.4, roughness: 0.95 })
+    );
+    apron.rotation.x = -Math.PI / 2;
+    apron.position.y = -0.01;
+    scene.add(apron);
+    const lip = new THREE.Mesh(
+      new THREE.RingGeometry(39.2, 40.6, 48),
+      new THREE.MeshStandardMaterial({ map: stone.maps, bumpMap: stone.maps, bumpScale: 0.4, roughness: 0.9 })
+    );
+    lip.rotation.x = -Math.PI / 2;
+    lip.position.y = 0.02;
+    scene.add(lip);
+    const skirt = new THREE.Mesh(
+      new THREE.CylinderGeometry(OMEGA_ISLAND_R, OMEGA_ISLAND_R, 0.7, 48, 1, true),
+      new THREE.MeshStandardMaterial({ map: stone.maps, bumpMap: stone.maps, bumpScale: 0.4, roughness: 0.95, side: THREE.DoubleSide })
+    );
+    skirt.position.y = -0.3;
+    scene.add(skirt);
+
+    // ---- Stone path (Merlin: "stone oath" = stone path) ----
+    // Crosses the lava from the spawn clearing (z 64) to the island's
+    // south edge (z 38), then on to the podium. Edge stones + lava-light
+    // strips along both sides, so the crossing reads at night.
+    const path = new THREE.Mesh(
+      new THREE.BoxGeometry(OMEGA_PATH_HALF_W * 2, 0.6, OMEGA_PATH_Z1 - OMEGA_PATH_Z0 + 2),
+      new THREE.MeshStandardMaterial({ map: stone.maps, bumpMap: stone.maps, bumpScale: 0.5, roughness: 0.9 })
+    );
+    path.position.set(0, -0.3, (OMEGA_PATH_Z0 + OMEGA_PATH_Z1) / 2);
+    scene.add(path);
+    for (const sx of [-1, 1]) {
+      for (let z = OMEGA_PATH_Z0 + 1; z <= OMEGA_PATH_Z1 - 1; z += 3) {
+        const edgeStone = new THREE.Mesh(
+          new THREE.BoxGeometry(0.9, 0.5, 0.9),
+          new THREE.MeshStandardMaterial({ map: stone.maps, bumpMap: stone.maps, bumpScale: 0.4, roughness: 0.9 })
+        );
+        edgeStone.position.set(sx * (OMEGA_PATH_HALF_W - 0.1), 0.25, z);
+        scene.add(edgeStone);
+      }
+      const strip = new THREE.Mesh(
+        new THREE.BoxGeometry(0.3, 0.06, OMEGA_PATH_Z1 - OMEGA_PATH_Z0 + 1),
+        new THREE.MeshBasicMaterial({ color: '#ff6a00' })
+      );
+      strip.position.set(sx * (OMEGA_PATH_HALF_W - 0.4), 0.03, (OMEGA_PATH_Z0 + OMEGA_PATH_Z1) / 2);
+      scene.add(strip);
+    }
 
     // ---- Stadium grass plaza (CGI grass: mow stripes + blade grain
     // baked into the texture — the old 8 flat stripe rings are gone,
@@ -317,24 +559,39 @@ export default function SportsComplexPage() {
       scene.userData['banner' + i] = banner;
     }
 
-    // ---- Golden trophy centerpiece (brushed gold + stone plinth,
-    // real handles — no trophy GLB exists, so this is the modelled one) ----
-    const stone = cachedMaps('stone', 0x5704e, stoneMaps);
-    stone.map.repeat.set(2, 1);
-    stone.bumpMap.repeat.set(2, 1);
+    // ---- Stepped stone podium + golden trophy centerpiece ----
+    // The path leads UP to the podium: three stone tiers (r 5.5 / 4.0 /
+    // 2.6 at 0.3 / 0.6 / 0.9) with the brushed-gold trophy on top.
+    // The walker climbs the tiers via groundHeight (podiumHeight).
+    const podiumStone = cachedMaps('podiumStone', 0x5704f, stoneMaps);
+    podiumStone.map.repeat.set(2, 1);
+    podiumStone.bumpMap.repeat.set(2, 1);
+    const podiumSteps = [
+      { r: 5.5, h: 0.3 },
+      { r: 4.0, h: 0.6 },
+      { r: 2.6, h: 0.9 },
+    ];
+    for (const s of podiumSteps) {
+      const tier = new THREE.Mesh(
+        new THREE.CylinderGeometry(s.r, s.r, s.h, 24),
+        new THREE.MeshStandardMaterial({ map: podiumStone.map, bumpMap: podiumStone.bumpMap, bumpScale: 0.5, roughness: 0.4, metalness: 0.3 })
+      );
+      tier.position.y = s.h / 2;
+      scene.add(tier);
+    }
     const gold = cachedMaps('gold', 0x601d, goldMaps);
     const trophyBase = new THREE.Mesh(
       new THREE.CylinderGeometry(2.2, 2.8, 1.2, 20),
-      new THREE.MeshStandardMaterial({ map: stone.map, bumpMap: stone.bumpMap, bumpScale: 0.5, roughness: 0.4, metalness: 0.3 })
+      new THREE.MeshStandardMaterial({ map: podiumStone.map, bumpMap: podiumStone.bumpMap, bumpScale: 0.5, roughness: 0.4, metalness: 0.3 })
     );
-    trophyBase.position.y = 0.6;
+    trophyBase.position.y = 0.9 + 0.6;
     scene.add(trophyBase);
     const goldBand = new THREE.Mesh(
       new THREE.TorusGeometry(2.25, 0.09, 8, 24),
       new THREE.MeshStandardMaterial({ map: gold.map, metalness: 0.95, roughness: 0.2 })
     );
     goldBand.rotation.x = Math.PI / 2;
-    goldBand.position.y = 1.18;
+    goldBand.position.y = 0.9 + 1.18;
     scene.add(goldBand);
     const goldMat = new THREE.MeshStandardMaterial({ map: gold.map, bumpMap: gold.bumpMap, bumpScale: 0.3, metalness: 0.95, roughness: 0.18 });
     const cup = new THREE.Group();
@@ -357,13 +614,13 @@ export default function SportsComplexPage() {
     handleL.position.set(-1.08, 1.6, 0);
     handleL.rotation.z = Math.PI / 2;
     cup.add(cupBody, cupRim, stem, handleR, handleL);
-    cup.position.y = 1.2;
+    cup.position.y = 0.9 + 1.2;
     scene.add(cup);
     const cupLight = new THREE.PointLight(0xffd700, 1.5, 20);
-    cupLight.position.set(0, 5, 0);
+    cupLight.position.set(0, 0.9 + 5, 0);
     scene.add(cupLight);
     const trophyShadow = makeContactShadow(3.2, 0.35);
-    trophyShadow.position.set(0, 0.02, 0);
+    trophyShadow.position.set(0, 0.92, 0);
     scene.add(trophyShadow);
 
     // ---- Floating sports balls (each wears its real panelled skin) ----
@@ -387,35 +644,78 @@ export default function SportsComplexPage() {
       balls.push(ball);
     });
 
-    // ---- Sport portals: VIDEO rings on stone pedestals ----
-    // Each ring carries the SAME video as that sport's portal-menu
+    // ---- Steam (Merlin: "make it steamy and hot") ----
+    // Warm puffs rising off the lava ring and along the path edges —
+    // slow rise, fade in and out, loop forever. Steam is silent in
+    // reality, so it carries no sound of its own.
+    const steamSprites = [];
+    for (let i = 0; i < 44; i++) {
+      const onPath = i >= 30;
+      let x; let z;
+      if (onPath) {
+        const side = i % 2 === 0 ? -1 : 1;
+        x = side * (4.2 + (i % 3) * 0.9);
+        z = 40 + ((i * 7) % 22);
+      } else {
+        const a = (i / 30) * Math.PI * 2 + 0.2;
+        const r = 42 + (i % 4) * 4;
+        x = Math.cos(a) * r;
+        z = Math.sin(a) * r;
+      }
+      const puff = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: glowTex, color: 0xe7e5e4, transparent: true, opacity: 0, depthWrite: false,
+      }));
+      puff.position.set(x, 0, z);
+      puff.userData = {
+        rise: 5 + (i % 5),
+        phase: (i * 0.37) % 1,
+        maxY: 6 + (i % 4) * 1.5,
+        baseScale: 2.5 + (i % 3),
+      };
+      scene.add(puff);
+      steamSprites.push(puff);
+    }
+
+    // ---- Sport portals: OMEGA marks on stone pedestals ----
+    // Each portal carries the SAME video as that sport's portal-menu
     // video (/videos/portals/<key>.mp4 — the Concourse reads the same
-    // files). The video plays on a disc inside the torus; the sport's
-    // name hovers over the ring on a sprite. Videos load one at a
-    // time in ring order (the Concourse sequential-load pattern) so
-    // eight videos never hit the network at once; until a video is
-    // ready — or if it errors — the disc wears a poster fallback and
-    // the ring still enters the sport.
+    // files). The portal's mark is a billboarded Ω in one of the five
+    // omega colours (gold, silver, deep blood red, ocean blue,
+    // magenta), floating in front of the video disc on a thin rim in
+    // the same colour; the sport's name hovers over it on a sprite.
+    // Videos rest PAUSED and only play when you walk up to them
+    // (within 10 m); walking away past 12 m pauses them again.
+    // Walking through a portal (or tapping it) plays its video to
+    // the end fullscreen, then the usual transportation system
+    // carries you to the sport. Videos load one at a time in ring
+    // order (the Concourse sequential-load pattern) so twelve videos
+    // never hit the network at once; until a video is ready — or if
+    // it errors — the disc wears a poster fallback and the portal
+    // still enters the sport.
     const portals = [];
     const portalDiscs = {};
-    const videoState = {}; // key -> { src, ready, errored }
-    for (const sport of SPORTS) {
+    const videoState = {}; // key -> { src, ready, errored, playing }
+    const videoElsByKey = {};
+    for (let si = 0; si < SPORTS.length; si++) {
+      const sport = SPORTS[si];
+      const omegaColor = omegaColorForIndex(si);
       const a = (sport.angle * Math.PI) / 180;
       const x = Math.cos(a) * 17;
       const z = Math.sin(a) * 17;
-      const ringTex = cachedMaps(`portal-${sport.key}`, 0x9047 + sport.angle, (seed) => portalRingMaps(seed, sport.color));
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(2, 0.28, 10, 28),
+      // Thin omega-colour rim (the portal's frame) + video disc.
+      const rimTex = cachedMaps(`portal-${sport.key}`, 0x9047 + sport.angle, (seed) => portalRingMaps(seed, omegaColor));
+      const rim = new THREE.Mesh(
+        new THREE.RingGeometry(1.85, 2.06, 32),
         new THREE.MeshStandardMaterial({
-          map: ringTex.map, bumpMap: ringTex.bumpMap, bumpScale: 0.3,
-          roughness: 0.35, metalness: 0.1,
-          emissive: new THREE.Color(sport.color), emissiveIntensity: 0.35,
+          map: rimTex.map, bumpMap: rimTex.bumpMap, bumpScale: 0.3,
+          roughness: 0.35, metalness: 0.1, side: THREE.DoubleSide,
+          emissive: new THREE.Color(omegaColor), emissiveIntensity: 0.5,
         })
       );
-      ring.position.set(x, 2.6, z);
-      ring.lookAt(0, 2.6, 0);
-      scene.add(ring);
-      // Video disc inside the ring (faces the plaza, like the ring).
+      rim.position.set(x, 2.6, z);
+      rim.lookAt(0, 2.6, 0);
+      scene.add(rim);
+      // Video disc inside the rim (faces the plaza, like the rim).
       const disc = new THREE.Mesh(
         new THREE.CircleGeometry(1.85, 32),
         new THREE.MeshBasicMaterial({ map: fallbackFaceTexture(sport) })
@@ -424,15 +724,24 @@ export default function SportsComplexPage() {
       disc.lookAt(0, 2.6, 0);
       scene.add(disc);
       portalDiscs[sport.key] = disc;
-      videoState[sport.key] = { src: `/videos/portals/${sport.key}.mp4`, ready: false, errored: false };
-      // Halo behind the ring so each portal glows in its sport colour
+      videoState[sport.key] = { src: `/videos/portals/${sport.key}.mp4`, ready: false, errored: false, playing: false };
+      // The omega symbol: a billboarded Ω in front of the disc, so it
+      // rotates to follow the user's screen.
+      const omega = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: omegaSpriteTexture(omegaColor), transparent: true, depthWrite: false,
+      }));
+      omega.scale.set(3.4, 3.4, 1);
+      const toward = Math.hypot(x, z) || 1;
+      omega.position.set(x - (x / toward) * 0.9, 2.6, z - (z / toward) * 0.9);
+      scene.add(omega);
+      // Halo behind the portal so each one glows in its omega colour
       const ringGlow = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: glowTex, color: new THREE.Color(sport.color), transparent: true, opacity: 0.22, depthWrite: false,
+        map: glowTex, color: new THREE.Color(omegaColor), transparent: true, opacity: 0.22, depthWrite: false,
       }));
       ringGlow.scale.set(7, 7, 1);
       ringGlow.position.set(x, 2.6, z);
       scene.add(ringGlow);
-      // The sport's name, hovering over the ring.
+      // The sport's name, hovering over the portal.
       const label = new THREE.Sprite(new THREE.SpriteMaterial({
         map: nameSpriteTexture(sport), transparent: true, depthWrite: false,
       }));
@@ -450,11 +759,13 @@ export default function SportsComplexPage() {
       chalk.rotation.x = -Math.PI / 2;
       chalk.position.set(x, 0.51, z);
       scene.add(chalk);
-      portals.push({ ...sport, x, z, mesh: ring, disc });
+      portals.push({ ...sport, x, z, mesh: rim, disc, omega, omegaColor });
     }
 
     // Sequential video load (Concourse pattern): one face at a time,
     // per-video timeout so one slow file never stalls the rest.
+    // A video is NOT played on load — it rests paused until the
+    // walker comes within 10 m of its portal.
     let queueStopped = false;
     let queueIdx = 0;
     const videoEls = [];
@@ -468,6 +779,7 @@ export default function SportsComplexPage() {
       video.playsInline = true;
       video.preload = 'auto';
       videoEls.push(video);
+      videoElsByKey[sport.key] = video;
       let settled = false;
       const settle = (ok) => {
         if (settled) return;
@@ -484,7 +796,8 @@ export default function SportsComplexPage() {
             disc.userData.videoTex = tex;
             disc.userData.video = video;
           }
-          video.play().catch(() => {});
+          // Rest paused: the first frame is the poster's face until
+          // the walker comes close (proximity play in the frame loop).
         } else {
           videoState[sport.key].errored = true;
         }
@@ -510,11 +823,14 @@ export default function SportsComplexPage() {
       mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(mouse, camera);
       const targets = [];
-      for (const p of portals) targets.push(p.mesh, p.disc);
+      for (const p of portals) targets.push(p.mesh, p.disc, p.omega);
       const hits = raycaster.intersectObjects(targets);
       if (hits.length) {
-        const portal = portals.find((p) => p.mesh === hits[0].object || p.disc === hits[0].object);
-        if (portal) enterSport(portal.key);
+        const portal = portals.find((p) => p.mesh === hits[0].object || p.disc === hits[0].object || p.omega === hits[0].object);
+        if (portal) {
+          suppressedRef.current = null; // an explicit tap re-arms the ring
+          startSuck(portal);
+        }
       }
     };
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
@@ -532,20 +848,26 @@ export default function SportsComplexPage() {
     let cancelled = false;
 
     // Debug handle (?debug=1 only): walker position, per-ring video
-    // state, whether a sport was entered, and a teleport so the probe
-    // can test ring entry without walking the whole plaza. Never
-    // affects normal play.
+    // state, whether a sport was entered, lava respawns, and a
+    // teleport so the probe can test ring entry without walking the
+    // whole island. Never affects normal play.
     if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debug') === '1') {
       window.__sportsComplexDebug = {
         walker: () => ({ x: walker.pos.x, z: walker.pos.z, yaw: walker.yaw }),
-        videos: () => SPORTS.map((s) => ({ key: s.key, ...videoState[s.key] })),
+        videos: () => SPORTS.map((s) => ({ key: s.key, ...videoState[s.key], currentTime: videoElsByKey[s.key] ? videoElsByKey[s.key].currentTime : null })),
         entered: () => enteredRef.current,
+        sucking: () => (suckingRef.current ? suckingRef.current.program.key : null),
+        entering: () => (enteringRef.current ? enteringRef.current.key : null),
+        lavaRespawns: () => lavaRespawnsRef.current,
+        onSafeGround: (x, z) => isOnSafeGround(x, z),
+        omegaColors: () => SPORTS.map((s, i) => ({ key: s.key, omega: omegaColorForIndex(i) })),
         teleport: (x, z, yaw) => {
           walker.pos.x = x;
           walker.pos.z = z;
           if (typeof yaw === 'number') walker.yaw = yaw;
         },
       };
+      window.__sportsComplexAudio = lavaAudio;
     }
 
     const frame = (now) => {
@@ -559,26 +881,63 @@ export default function SportsComplexPage() {
       }
       const t = now * 0.001;
       // Walk (universal controls): joystick + WASD + drag-look.
-      const fwd = (keys.state.fwd || 0) + joy.fwd;
-      const strafe = (keys.state.strafe || 0) + joy.strafe;
-      stepWalker(walker, { fwd, strafe, sprint: !!keys.state.sprint, jump: keys.consumeJump() }, dt, {
-        speed: 10,
-        groundHeight: () => 0,
-        colliders: [{ x: 0, z: 0, r: 3 }, ...portals.map((p) => ({ x: p.x, z: p.z, r: 2 }))],
-        bounds: { max: WALK_BOUND },
-        snapY: true,
-        eye: WALK_EYE,
-      });
-      const cam = walkerCamera(walker, { eye: WALK_EYE });
+      // Frozen while the suck-in or the vortex ride is up.
+      if (!suckingRef.current && !enteringRef.current) {
+        const fwd = (keys.state.fwd || 0) + joy.fwd;
+        const strafe = (keys.state.strafe || 0) + joy.strafe;
+        stepWalker(walker, { fwd, strafe, sprint: !!keys.state.sprint, jump: keys.consumeJump() }, dt, {
+          speed: 10,
+          groundHeight: (x, z) => podiumHeight(x, z),
+          colliders: [{ x: 0, z: 0, r: 2.9 }, ...portals.map((p) => ({ x: p.x, z: p.z, r: 2 }))],
+          bounds: { max: WALK_BOUND },
+          snapY: true,
+          eye: WALK_EYE,
+        });
+      }
+      const cam = walkerCamera(walker, { eye: WALK_EYE, groundHeight: (x, z) => podiumHeight(x, z) });
       camera.position.set(cam.x, cam.y, cam.z);
       camera.rotation.order = 'YXZ';
       camera.rotation.y = walker.yaw;
       camera.rotation.x = walker.pitch;
-      // Walk through a ring to enter its sport.
-      if (!enteredRef.current) {
+      // Falling in the lava sends you back to the edge of the stone
+      // path — the spawn. (Safe ground = the island disc or the path.)
+      if (!isOnSafeGround(walker.pos.x, walker.pos.z)) {
+        walker.pos.x = SPAWN.x;
+        walker.pos.z = SPAWN.z;
+        walker.jumpY = 0;
+        walker.jumpV = 0;
+        walker.grounded = true;
+        lavaRespawnsRef.current += 1;
+        lavaAudio.splash();
+        setLavaToast('The lava claims you — back to the stone path.');
+        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = setTimeout(() => setLavaToast(null), 2500);
+      }
+      // Proximity videos: play when the walker comes close, pause
+      // when they walk away (hysteresis, so it never flutters).
+      for (const p of portals) {
+        const st = videoState[p.key];
+        const v = videoElsByKey[p.key];
+        if (!st || !st.ready || st.errored || !v) continue;
+        const d = Math.hypot(walker.pos.x - p.x, walker.pos.z - p.z);
+        if (d < OMEGA_VIDEO_PLAY_DIST && v.paused) {
+          v.play().catch(() => {});
+          st.playing = true;
+        } else if (d > OMEGA_VIDEO_PAUSE_DIST && !v.paused) {
+          v.pause();
+          st.playing = false;
+        }
+      }
+      // Walk through a portal to enter its sport.
+      if (!enteredRef.current && !suckingRef.current && !enteringRef.current) {
         for (const p of portals) {
-          if (Math.hypot(walker.pos.x - p.x, walker.pos.z - p.z) < RING_ENTER_DIST) {
-            enterSport(p.key);
+          const d = Math.hypot(walker.pos.x - p.x, walker.pos.z - p.z);
+          if (suppressedRef.current && suppressedRef.current.key === p.key) {
+            if (d > OMEGA_REARM_DIST) suppressedRef.current = null;
+            continue;
+          }
+          if (d < RING_ENTER_DIST) {
+            startSuck(p);
             break;
           }
         }
@@ -586,6 +945,25 @@ export default function SportsComplexPage() {
       portals.forEach((p, i) => {
         const s = 1 + Math.sin(t * 3 + i) * 0.06;
         p.mesh.scale.set(s, s, s);
+      });
+      // Lava breathing: slow scroll + pulsing glow.
+      lavaTex.map.offset.x = t * 0.005;
+      lavaTex.map.offset.y = t * 0.003;
+      lavaMat.emissiveIntensity = 0.85 + Math.sin(t * 0.7) * 0.2;
+      bubbles.forEach((b) => {
+        const ph = t * 1.3 + b.userData.phase;
+        const s = 1 + Math.sin(ph) * 0.4;
+        b.scale.set(s, s, 1);
+        b.material.opacity = 0.4 + Math.sin(ph) * 0.3;
+      });
+      // Steam: rise, fade in and out, loop.
+      steamSprites.forEach((puff) => {
+        const u = puff.userData;
+        const age = ((t / u.rise) + u.phase) % 1;
+        puff.position.y = age * u.maxY;
+        puff.material.opacity = 0.28 * Math.sin(age * Math.PI);
+        const sc = u.baseScale * (1 + age * 1.2);
+        puff.scale.set(sc, sc, 1);
       });
       cup.rotation.y = t * 0.8;
       balls.forEach((b) => {
@@ -610,11 +988,16 @@ export default function SportsComplexPage() {
       queueStopped = true;
       detachLook();
       keys.detach();
+      container.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+      lavaAudio.dispose();
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('click', onClick);
       window.removeEventListener('resize', onResize);
       for (const v of videoEls) { v.pause(); v.removeAttribute('src'); v.load(); }
       if (typeof window !== 'undefined' && window.__sportsComplexDebug) delete window.__sportsComplexDebug;
+      if (typeof window !== 'undefined' && window.__sportsComplexAudio) delete window.__sportsComplexAudio;
       // Free scene resources (geometry, materials, textures) — renderer.dispose()
       // alone does not release them, and this page mounts fresh on each visit.
       scene.traverse((obj) => {
@@ -633,17 +1016,17 @@ export default function SportsComplexPage() {
   }, []);
 
   return (
-    <div ref={containerRef} style={{ position: 'relative', width: '100%', height: '100dvh', overflow: 'hidden', background: '#060d18' }}>
+    <div ref={containerRef} style={{ position: 'relative', width: '100%', height: '100dvh', overflow: 'hidden', background: '#160a05' }}>
       <style>{`.hub-btn { transition: transform 120ms ease, opacity 120ms ease; } .hub-btn:active { transform: scale(0.94); opacity: 0.8; }`}</style>
       {!ready && (
-        <div style={{ position: 'absolute', inset: 0, zIndex: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#060d18', pointerEvents: 'none' }}>
-          <div style={{ color: '#e2e8f0', fontSize: 14, background: 'rgba(15,23,42,0.85)', padding: '10px 20px', borderRadius: 999, border: '1px solid rgba(59,130,246,0.35)' }}>
-            🏟️ Warming up the stadium…
+        <div style={{ position: 'absolute', inset: 0, zIndex: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#160a05', pointerEvents: 'none' }}>
+          <div style={{ color: '#e2e8f0', fontSize: 14, background: 'rgba(15,23,42,0.85)', padding: '10px 20px', borderRadius: 999, border: '1px solid rgba(251,191,36,0.35)' }}>
+            🔥 Lighting the lava…
           </div>
         </div>
       )}
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', pointerEvents: 'none' }}>
-        <div style={{ color: '#f8fafc', fontWeight: 800, fontSize: 18 }}>🏟️ SPORTS COMPLEX</div>
+        <div style={{ color: '#f8fafc', fontWeight: 800, fontSize: 18 }}>{"Ω OMEGA OLYMPIA'S"}</div>
         <a href="/" style={{ color: '#94a3b8', fontSize: 13, textDecoration: 'none', pointerEvents: 'auto', paddingRight: 76 }}>✕ Leave</a>
       </div>
       {/* Fullscreen orb — the very top right (circle-orb law). */}
@@ -666,13 +1049,43 @@ export default function SportsComplexPage() {
             opacity: hintFading ? 0 : 1, transition: 'opacity 500ms ease',
             pointerEvents: 'none',
           }}>
-          Walk through a glowing ring to enter a sport
+          Walk the stone path — through a glowing Ω to enter a sport
+        </div>
+      )}
+      {/* Lava toast — shown when the lava claims the walker. */}
+      {lavaToast && (
+        <div role="status"
+          style={{
+            position: 'absolute', left: '50%', top: 96, transform: 'translateX(-50%)',
+            zIndex: 8, maxWidth: 'calc(100% - 130px)', textAlign: 'center',
+            background: 'rgba(69,10,10,0.85)', border: '1px solid #ef4444',
+            borderRadius: 999, padding: '7px 14px', fontSize: 12, letterSpacing: 0.5,
+            color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+            pointerEvents: 'none',
+          }}>
+          {lavaToast}
         </div>
       )}
       {/* Joystick — fixed bottom-left (universal walking controls). */}
       <div style={{ position: 'absolute', left: 16, bottom: 24, zIndex: 6 }}>
         <WalkJoystick onMove={(x, y) => { joyRef.current.strafe = x; joyRef.current.fwd = y; }} size={120} />
       </div>
+      {/* The usual transportation system: suck into the portal video,
+          then the vortex ride, then the sport. No skip button. */}
+      {sucking && (
+        <PortalSuckOverlay
+          program={sucking.program}
+          fromRect={sucking.rect}
+          onDone={handleSuckDone}
+          onCancel={handleSuckCancel}
+        />
+      )}
+      {entering && (
+        <PortalEnterOverlay
+          program={entering}
+          onDone={() => { routerRef.current.push(`/${entering.key}`); }}
+        />
+      )}
     </div>
   );
 }

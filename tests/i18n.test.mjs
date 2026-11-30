@@ -38,9 +38,9 @@ for (const code of LOCALES) {
 // only, no portal card, no menu — the realm leaves both registries)
 // − Portal Room seat, Nov 16, 2026 (portal menu merge — the 2D room
 // is gone; the 3D hall is the one menu).
-// Net: 222 entries, 418 en sat keys. (+ Keepsake, Nov 17, 2026; + Red Moon, Nov 17, 2026; + Job Board, Nov 21, 2026 — pins were stale at 215, registry was already 216; + Housing, Nov 21, 2026; + Social Assistance + Business Services, Nov 21, 2026; + Vault, Nov 22, 2026 — Alexandria suite ship; + Ares console, Nov 25, 2026 — Phase 1 portal-menu entry, both registries + title keys)
+// Net: 222 entries, 420 en sat keys. (+ Keepsake, Nov 17, 2026; + Red Moon, Nov 17, 2026; + Job Board, Nov 21, 2026 — pins were stale at 215, registry was already 216; + Housing, Nov 21, 2026; + Social Assistance + Business Services, Nov 21, 2026; + Vault, Nov 22, 2026 — Alexandria suite ship; + Ares console, Nov 25, 2026 — Phase 1 portal-menu entry, both registries + title keys)
 const satKeys = enKeys.filter((k) => k.startsWith('sat.'));
-t('en sat keys = 418 (222 registry entries; Vault title+subtitle added Nov 22, 2026; Housing + Social Assistance + Business Services title+subtitle added Nov 21, 2026; Job Board title+subtitle added Nov 21, 2026; Ares title+subtitle added Nov 25, 2026)', satKeys.length === 418);
+t('en sat keys = 420 (222 registry entries; Vault title+subtitle added Nov 22, 2026; Housing + Social Assistance + Business Services title+subtitle added Nov 21, 2026; Job Board title+subtitle added Nov 21, 2026; Ares title+subtitle added Nov 25, 2026; Omega Olympia\'s title+subtitle added Nov 29, 2026)', satKeys.length === 420);
 t('section names present', ['games', 'utilities', 'tools', 'ai-programs', 'observatory', 'therapy', 'sanctum', 'shopping'].every((s) => en[`sec.${s}.name`]));
 t('constellation names present', ['zeus', 'ares', 'thoth', 'argus', 'medusa', 'artemis'].every((c) => en[`const.${c}`]));
 t('ui chrome keys present', ['ui.nexusHub', 'ui.operator', 'ui.collapse', 'ui.language', 'ui.disconnect'].every((k) => en[k]));
