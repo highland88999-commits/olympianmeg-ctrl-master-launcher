@@ -18,6 +18,8 @@ import {
   aiPlayTurn, aiAuctionBid, aiWantsToBuy, fmt,
   deserializeState,
 } from '@/lib/monopoly/engine.js';
+import { tileGraphicKey, tileGraphicLabel } from '@/lib/monopoly/tile-graphics.js';
+import { availableBuildings, tableCards } from '@/lib/monopoly/table.js';
 
 const DICE_FACES = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -56,7 +58,10 @@ function SpaceCell({ idx, game, onTap }) {
       )}
       <div className="px-[2px] leading-none">
         <div className="text-[7px] font-bold text-[#1a2e1f] truncate">{s.short || s.name}</div>
-        {s.price !== undefined && !mort && (
+        <div className="flex justify-center py-[1px]">
+          <TileGraphic s={s} size={corner ? 14 : 11} />
+        </div>
+        {s.price !== undefined && !mort && lvl === 0 && (
           <div className="text-[7px] text-[#1a2e1f]">${s.price}</div>
         )}
         {mort && <div className="text-[7px]">🔒</div>}
@@ -64,9 +69,6 @@ function SpaceCell({ idx, game, onTap }) {
           <div className="text-[7px]">{'🏠'.repeat(Math.min(lvl, 4))}</div>
         )}
         {lvl === 5 && <div className="text-[7px]">🏨</div>}
-        {!corner && s.type !== 'property' && s.type !== 'railroad' && s.type !== 'utility' && s.price === undefined && (
-          <div className="text-[9px]">{iconFor(s.type)}</div>
-        )}
       </div>
       {owner !== null && owner !== undefined && (
         <div
@@ -90,16 +92,106 @@ function SpaceCell({ idx, game, onTap }) {
   );
 }
 
-function iconFor(type) {
-  switch (type) {
-    case 'chance': return '❓';
-    case 'chest': return '🎁';
-    case 'tax': return '🧾';
-    case 'gotojail': return '🚔';
-    case 'jail': return '🔒';
-    case 'parking': return '🅿️';
-    case 'go': return '➡️';
-    default: return '';
+// The graphic for a board tile — the color-coded concept for its space,
+// drawn as inline SVG so it stays crisp at tile size and at sheet size.
+// Property groups read as a little house in the group colour; railroads,
+// utilities, Chance, Community Chest, tax and the four corners each get
+// their own pictogram. Which pictogram: tileGraphicKey() in
+// lib/monopoly/tile-graphics.js.
+function TileGraphic({ s, size = 14 }) {
+  const key = tileGraphicKey(s);
+  const label = tileGraphicLabel(s);
+  const common = { width: size, height: size, viewBox: '0 0 24 24', role: 'img', 'aria-label': label, style: { flexShrink: 0 } };
+  switch (key) {
+    case 'house': {
+      const c = s.color || '#999';
+      return (
+        <svg {...common}>
+          <path d="M3 12 L12 4 L21 12 Z" fill={c} />
+          <rect x="5" y="12" width="14" height="8" fill={c} />
+          <rect x="10" y="15" width="4" height="5" fill="#fffdf5" />
+        </svg>
+      );
+    }
+    case 'train':
+      return (
+        <svg {...common}>
+          <rect x="10" y="1.5" width="4" height="3" fill="#1a1a1a" />
+          <rect x="4" y="4" width="16" height="11" rx="2" fill="#1a1a1a" />
+          <rect x="7" y="7" width="4" height="4" fill="#cfe3c8" />
+          <rect x="13" y="7" width="4" height="4" fill="#cfe3c8" />
+          <circle cx="8" cy="17" r="2" fill="#1a1a1a" />
+          <circle cx="16" cy="17" r="2" fill="#1a1a1a" />
+        </svg>
+      );
+    case 'bolt':
+      return (
+        <svg {...common}>
+          <path d="M13 2 L5 13 H11 L9 22 L19 10 H12.5 Z" fill="#f5c518" stroke="#8a6d1c" strokeWidth="0.7" />
+        </svg>
+      );
+    case 'drop':
+      return (
+        <svg {...common}>
+          <path d="M12 2 C12 2 5 11 5 15 a7 7 0 0 0 14 0 C19 11 12 2 12 2 Z" fill="#38bdf8" />
+        </svg>
+      );
+    case 'chance':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="10" fill="#f7922c" />
+          <text x="12" y="16.5" textAnchor="middle" fontSize="13" fontWeight="bold" fill="#fff">?</text>
+        </svg>
+      );
+    case 'chest':
+      return (
+        <svg {...common}>
+          <path d="M4 9 a8 5 0 0 1 16 0 Z" fill="#8a5a2b" />
+          <rect x="4" y="9" width="16" height="10" rx="1" fill="#a06a35" />
+          <rect x="4" y="9" width="16" height="1.5" fill="#7b4b2a" />
+          <rect x="10.5" y="9" width="3" height="5" fill="#ffd23f" />
+        </svg>
+      );
+    case 'tax':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="10" fill="#f5d90a" stroke="#8a6d1c" strokeWidth="1" />
+          <text x="12" y="16.5" textAnchor="middle" fontSize="12" fontWeight="bold" fill="#1a2e1f">$</text>
+        </svg>
+      );
+    case 'go':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="10" fill="#1fb25a" />
+          <path d="M5 12 H17 M13 7 L18 12 L13 17" stroke="#fff" strokeWidth="2.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case 'jail':
+      return (
+        <svg {...common}>
+          <rect x="4" y="4" width="16" height="16" rx="2" fill="#dfe8dd" stroke="#1a2e1f" strokeWidth="1" />
+          <line x1="9" y1="4" x2="9" y2="20" stroke="#1a2e1f" strokeWidth="1.6" />
+          <line x1="15" y1="4" x2="15" y2="20" stroke="#1a2e1f" strokeWidth="1.6" />
+        </svg>
+      );
+    case 'parking':
+      return (
+        <svg {...common}>
+          <rect x="3" y="3" width="18" height="18" rx="4" fill="#3b82f6" />
+          <text x="12" y="17" textAnchor="middle" fontSize="13" fontWeight="bold" fill="#fff">P</text>
+        </svg>
+      );
+    case 'gotojail':
+      return (
+        <svg {...common}>
+          <rect x="4" y="8" width="16" height="12" rx="2" fill="#dfe8dd" stroke="#1a2e1f" strokeWidth="1" />
+          <line x1="9" y1="8" x2="9" y2="20" stroke="#1a2e1f" strokeWidth="1.6" />
+          <line x1="15" y1="8" x2="15" y2="20" stroke="#1a2e1f" strokeWidth="1.6" />
+          <path d="M12 1 L12 6 M9.5 3.5 L12 6 L14.5 3.5" stroke="#ed1b24" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    default:
+      return null;
   }
 }
 
@@ -301,6 +393,21 @@ export default function MonopolyPage() {
     pollRef.current = id;
     return () => { stopped = true; clearInterval(id); pollRef.current = null; };
   }, [mode, onlinePhase, roomCode, playerToken]);
+
+  // Debug hook (?debug=1): lets the headless probe seed a game state and
+  // re-render, so the table's owned/mortgaged cards can be verified without
+  // playing a full game by dice rolls. Same pattern as hockey's
+  // __hockeyDebug. Never active unless ?debug=1.
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    if (new URLSearchParams(window.location.search).get('debug') !== '1') return undefined;
+    window.__monopolyDebug = {
+      game: () => gameRef.current,
+      rerender: tick,
+      select: (idx) => setSelected(idx),
+    };
+    return () => { delete window.__monopolyDebug; };
+  }, []);
 
   // Run AI turns / AI auction bids until a human decision is needed.
   // Never touches a human turn — breaks the moment a human must act.
@@ -663,6 +770,12 @@ export default function MonopolyPage() {
 
   const lastEvents = g.log.slice(-8).reverse();
   const dice = g.lastDice;
+  // Whose table sits below the board: you in AI mode, the acting player
+  // in pass & play (the phone is passed to them), your own seat online.
+  const tablePid = onlineRoom ? mySeat : soloHuman ? soloHuman.id : actorId;
+  // Tap a table card to pick it up (the sheet opens, big); tap it again
+  // to put it back on the table.
+  const onTableCardTap = (idx) => setSelected(selected === idx ? null : idx);
 
   return (
     <div className="min-h-screen bg-[#0a120c] text-[#f5f0e1] flex flex-col">
@@ -701,9 +814,14 @@ export default function MonopolyPage() {
               <SpaceCell key={i} idx={i} game={g} onTap={setSelected} />
             ))}
           </div>
-          {/* center control panel */}
-          <div className="absolute flex flex-col items-center justify-center text-center p-2"
+          {/* center control panel — the hub video plays behind it; the cream
+              scrim keeps the turn text, dice and log readable over it. The
+              pale-green background stays as the fallback if the video fails. */}
+          <div className="absolute flex flex-col items-center justify-center text-center p-2 overflow-hidden"
             style={{ top: '9.5%', left: '9.5%', right: '9.5%', bottom: '9.5%', background: '#cfe3c8', borderRadius: 8 }}>
+            <video className="absolute inset-0 w-full h-full object-cover" src="/videos/portals/hub.mp4" autoPlay muted loop playsInline preload="auto" aria-hidden="true" />
+            <div className="absolute inset-0" style={{ background: 'rgba(207, 227, 200, 0.78)' }} aria-hidden="true" />
+            <div className="relative z-10 flex flex-col items-center justify-center text-center w-full h-full overflow-y-auto">
             <CenterPanel
               g={g} cp={cp} actor={actor} actorId={actorId} myTurn={myTurn} multiHuman={multiHuman}
               dice={dice}
@@ -715,9 +833,12 @@ export default function MonopolyPage() {
               onAutoRaise={humanAutoRaise}
               onBankrupt={humanBankrupt}
             />
+            </div>
           </div>
         </div>
       </div>
+
+      <PlayerTable g={g} pid={tablePid} onCardTap={onTableCardTap} selectedIdx={selected} />
 
       <div className="h-2" />
 
@@ -933,6 +1054,80 @@ function JailModal({ g, pid, multiHuman, onChoice }) {
   );
 }
 
+// The player's table — the space below the board. Owned cards, the
+// houses/hotels pile on the upper left, mortgaged properties, and any
+// Get Out of Jail Free cards. Tapping a card picks it up (the sheet opens
+// with the tile big); tapping it again puts it back.
+function PlayerTable({ g, pid, onCardTap, selectedIdx }) {
+  const p = g.players[pid];
+  if (!p) return null;
+  const cards = tableCards(g, pid);
+  const pile = availableBuildings(g);
+  const total = cards.owned.length + cards.mortgaged.length;
+  return (
+    <div className="px-2 mt-2">
+      <div className="rounded-xl border border-[#2a4a35] bg-[#14241a] p-3">
+        <div className="flex items-center justify-between mb-2">
+          <h2 className="font-bold text-sm">{p.name}&rsquo;s table</h2>
+          <span className="text-xs opacity-70">{fmt(p.cash)} · worth {fmt(netWorth(g, pid))}</span>
+        </div>
+        <div className="flex gap-2 mb-2 flex-wrap">
+          <div className="rounded-lg bg-[#0a120c] px-2 py-1 text-xs leading-tight">
+            <div className="font-bold">🏠 Houses in the bank: {pile.houses}</div>
+            <div className="opacity-70">🏨 Hotels in the bank: {pile.hotels}</div>
+          </div>
+          {p.gojf.length > 0 && (
+            <div className="rounded-lg bg-[#0a120c] px-2 py-1 text-xs leading-tight">
+              <div className="font-bold">🃏 Get Out of Jail Free ×{p.gojf.length}</div>
+            </div>
+          )}
+        </div>
+        {total === 0 ? (
+          <p className="text-xs opacity-60">No properties yet — buy one and its card lands here.</p>
+        ) : (
+          <>
+            <div className="grid grid-cols-4 gap-1.5">
+              {cards.owned.map((idx) => (
+                <TableCard key={idx} g={g} idx={idx} picked={selectedIdx === idx} onTap={() => onCardTap(idx)} />
+              ))}
+            </div>
+            {cards.mortgaged.length > 0 && (
+              <>
+                <div className="text-[11px] opacity-60 mt-2 mb-1">Mortgaged</div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {cards.mortgaged.map((idx) => (
+                    <TableCard key={idx} g={g} idx={idx} mort picked={selectedIdx === idx} onTap={() => onCardTap(idx)} />
+                  ))}
+                </div>
+              </>
+            )}
+          </>
+        )}
+        <p className="text-[11px] opacity-50 mt-2">Tap a card to pick it up — tap again to put it back.</p>
+      </div>
+    </div>
+  );
+}
+
+function TableCard({ g, idx, mort, picked, onTap }) {
+  const s = BOARD[idx];
+  const lvl = houseLevel(g, idx);
+  return (
+    <button
+      onClick={onTap}
+      className={`relative rounded-lg overflow-hidden border-2 text-left bg-[#f7f2df] text-[#1a2e1f] ${picked ? 'border-[#ffd23f] ring-2 ring-[#ffd23f]' : 'border-[#2a4a35]'} ${mort ? 'opacity-60' : ''}`}
+      title={s.name}
+    >
+      <div className="h-[6px] w-full" style={{ background: s.color || '#999' }} />
+      <div className="flex flex-col items-center px-[2px] py-1">
+        <TileGraphic s={s} size={20} />
+        <div className="text-[9px] font-bold leading-tight text-center mt-[2px]">{s.short || s.name}</div>
+        <div className="text-[8px] opacity-70">{mort ? '🔒 mortgaged' : lvl === 5 ? '🏨 Hotel' : lvl > 0 ? `🏠 ×${lvl}` : fmt(s.price)}</div>
+      </div>
+    </button>
+  );
+}
+
 function SpaceSheet({ g, idx, onClose, onAction, myTurn, actorId }) {
   const s = BOARD[idx];
   const owner = ownerOf(g, idx);
@@ -948,8 +1143,15 @@ function SpaceSheet({ g, idx, onClose, onAction, myTurn, actorId }) {
   return (
     <div className="fixed inset-0 bg-black/70 flex items-end justify-center z-50" onClick={onClose}>
       <div className="bg-[#f7f2df] text-[#1a2e1f] rounded-t-2xl p-4 w-full max-w-md" onClick={(e) => e.stopPropagation()}>
-        <div className="h-2 rounded mb-2" style={{ background: s.color || '#999' }} />
-        <h2 className="font-bold text-lg">{s.name}</h2>
+        {/* the tapped tile, made big */}
+        <div className="rounded-xl overflow-hidden border-2 mb-2" style={{ borderColor: s.color || '#999' }}>
+          <div className="h-3 w-full" style={{ background: s.color || '#999' }} />
+          <div className="bg-[#fffdf5] flex flex-col items-center py-3 px-2">
+            <TileGraphic s={s} size={72} />
+            <div className="font-bold text-base mt-1 text-center leading-tight">{s.name}</div>
+            {s.price !== undefined && <div className="text-sm opacity-70">Price {fmt(s.price)}</div>}
+          </div>
+        </div>
         {owner !== null && owner !== undefined && (
           <p className="text-sm mb-1">Owned by <b style={{ color: g.players[owner].token === '#ffd23f' ? '#a07d00' : g.players[owner].token }}>{g.players[owner].name}</b>{g.players[owner].isAI ? ' 🤖' : ''}{mort ? ' (mortgaged 🔒)' : ''}</p>
         )}
