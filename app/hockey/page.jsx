@@ -20,7 +20,7 @@ import {
 } from '@/lib/sports/hockey.js';
 import { loadSportPlayer } from '@/lib/sports/player-models.js';
 import { HOCKEY_CAMERA_FOLLOW, HOCKEY_CAMERA_CINEMATIC } from '@/lib/sports/hockey-camera.js';
-import { attachSkatesToModel, makeProceduralHockeyPlayer } from '@/lib/sports/hockey-player-look.js';
+import { attachHelmetToModel, attachSkatesToModel, makeProceduralHockeyPlayer } from '@/lib/sports/hockey-player-look.js';
 import { drawHockeyScoreboard, drawHockeyGoalCinematic } from '@/lib/sports/hockey-scoreboard.js';
 import { createHockeyAudio } from './audio.js';
 import {
@@ -663,14 +663,11 @@ export default function HockeyPage() {
           const fabric = jerseyFabricFor(p.team);
           if (fabric) { jerseyMat.map = fabric; jerseyMat.needsUpdate = true; }
         } else {
-          // GLB: a single material IS the jersey — tint + glow it all.
+          // GLB: tint + glow the jersey AND the pants (round 4: the mesh
+          // carries [jersey, pants] after the split — the loader owns the
+          // material array, so the old traverse would silently skip it).
           if (model.userData.setTeamColor) model.userData.setTeamColor(color);
-          model.traverse((o) => {
-            if (o.isMesh && o.material && o.material.emissive) {
-              o.material.emissive.set(color);
-              o.material.emissiveIntensity = JERSEY_EMISSIVE;
-            }
-          });
+          if (model.userData.setTeamEmissive) model.userData.setTeamEmissive(color, JERSEY_EMISSIVE);
         }
       }
       const crest = g.userData.crest;
@@ -709,6 +706,9 @@ export default function HockeyPage() {
         g.userData.model = model;
         g.add(model);
         attachSkatesToModel(model, g);
+        // Round 4 (Merlin): black CGI helmet on every GLB player, goalie too.
+        // The procedural fallback keeps its own white helmet.
+        g.userData.helmet = attachHelmetToModel(model, g);
         applyJerseyToGroup(p, g);
       }).catch(() => {
         // Fallback: full procedural player (jersey, helmet, legs, skates)
@@ -1281,9 +1281,35 @@ export default function HockeyPage() {
                 };
               }
             });
+            // Round 4: helmet + pants facts for the probe — the helmet
+            // rides the head bone (black, both teams), the pants carry the
+            // team colour on their own material.
+            let helmetInfo = null;
+            if (g.userData.helmet) {
+              const hp = new THREE.Vector3();
+              g.userData.helmet.getWorldPosition(hp);
+              const hMat = g.userData.helmet.children[0] && g.userData.helmet.children[0].material;
+              helmetInfo = {
+                present: true,
+                y: +hp.y.toFixed(3),
+                color: hMat && hMat.color ? `#${hMat.color.getHexString()}` : null,
+              };
+            }
+            let pantsInfo = null;
+            if (model.userData && model.userData.teamMaterials) {
+              const tm = model.userData.teamMaterials;
+              pantsInfo = {
+                materials: tm.length,
+                pantsColor: tm[1] && tm[1].color ? `#${tm[1].color.getHexString()}` : null,
+                pantsEmissive: tm[1] && tm[1].emissive ? `#${tm[1].emissive.getHexString()}` : null,
+                jerseyColor: tm[0] && tm[0].color ? `#${tm[0].color.getHexString()}` : null,
+              };
+            }
             out.push({
               id: p.id, team: p.team, role: p.role, model: kind,
               jersey: teamColorFor(p.team),
+              helmet: helmetInfo,
+              pants: pantsInfo,
               feetY: +box.min.y.toFixed(3), headY: +box.max.y.toFixed(3),
               heightPx: Math.round(Math.abs(feet.y - head.y)),
               heightPct: +((Math.abs(feet.y - head.y) / container.clientHeight) * 100).toFixed(1),
