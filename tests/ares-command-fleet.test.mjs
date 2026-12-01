@@ -100,17 +100,26 @@ test('fleet: without a free count the request is taken as covered', () => {
 
 test('fleet: an empty task list leaves the whole standing force free', () => {
   const s = getFleetSummary([]);
-  assert.equal(s.standing, 10000000000);
+  assert.equal(s.standing, 21500000000);
   assert.equal(s.provisioned, 0);
-  assert.equal(s.total, 10000000000);
+  assert.equal(s.total, 21500000000);
   assert.equal(s.allocated, 0);
-  assert.equal(s.available, 10000000000);
+  assert.equal(s.available, 21500000000);
+  // ROUND 5 — eleven agents: four commanders hold 2,500,000,000 each,
+  // the Orchestrator holds 10,000,000,000, the other six specialists
+  // hold 250,000,000 each.
+  assert.equal(s.agents.length, 11);
   for (const a of s.agents) {
-    assert.equal(a.standing, 2500000000);
+    const expected = a.id === 'orchestrator'
+      ? 10000000000
+      : ['planner', 'research', 'coder', 'computer-use', 'communicator', 'critic'].includes(a.id)
+        ? 250000000
+        : 2500000000;
+    assert.equal(a.standing, expected, `${a.id} standing pool`);
     assert.equal(a.provisioned, 0);
-    assert.equal(a.total, 2500000000);
+    assert.equal(a.total, expected);
     assert.equal(a.allocated, 0);
-    assert.equal(a.available, 2500000000);
+    assert.equal(a.available, expected);
   }
   assert.deepEqual(getStaticFleet(), s);
 });
@@ -132,8 +141,8 @@ test('fleet: running tasks allocate; done and needs tasks release', () => {
   assert.equal(s.agents.find((a) => a.id === 'dreadnought').allocated, 0);
   assert.equal(s.allocated, 3500000);
   assert.equal(s.provisioned, 0);
-  assert.equal(s.total, 10000000000);
-  assert.equal(s.available, 10000000000 - 3500000);
+  assert.equal(s.total, 21500000000);
+  assert.equal(s.available, 21500000000 - 3500000);
 });
 
 test('fleet: rows for unknown agents and bad fleet values hold nothing', () => {
@@ -145,8 +154,8 @@ test('fleet: rows for unknown agents and bad fleet values hold nothing', () => {
   ]);
   assert.equal(s.allocated, 0);
   assert.equal(s.provisioned, 0);
-  assert.equal(s.total, 10000000000);
-  assert.equal(s.available, 10000000000);
+  assert.equal(s.total, 21500000000);
+  assert.equal(s.available, 21500000000);
 });
 
 test('fleet: a running task over the standing pool grows the pool and the total', () => {
@@ -159,11 +168,11 @@ test('fleet: a running task over the standing pool grows the pool and the total'
   assert.equal(sentinel.provisioned, 500000000);
   assert.equal(sentinel.total, 3000000000);
   assert.equal(sentinel.available, 0);
-  assert.equal(s.standing, 10000000000);
+  assert.equal(s.standing, 21500000000);
   assert.equal(s.provisioned, 500000000);
-  assert.equal(s.total, 10500000000);
+  assert.equal(s.total, 22000000000);
   assert.equal(s.allocated, 3000000000);
-  assert.equal(s.available, 7500000000);
+  assert.equal(s.available, 19000000000);
 });
 
 test('fleet: growth from two tasks adds up; finishing settles back to standing', () => {
@@ -175,8 +184,8 @@ test('fleet: growth from two tasks adds up; finishing settles back to standing',
   assert.equal(running.agents.find((a) => a.id === 'sentinel').provisioned, 3500000000);
   assert.equal(running.agents.find((a) => a.id === 'phalanx').provisioned, 1500000000);
   assert.equal(running.provisioned, 5000000000);
-  assert.equal(running.total, 15000000000);
-  assert.equal(running.available, 5000000000);
+  assert.equal(running.total, 26500000000);
+  assert.equal(running.available, 16500000000);
   // The same tasks finished hold nothing — the force is back to standing.
   const settled = getFleetSummary([
     { agent_id: 'sentinel', fleet: 3000000000, status: 'done' },
@@ -184,8 +193,8 @@ test('fleet: growth from two tasks adds up; finishing settles back to standing',
     { agent_id: 'phalanx', fleet: 4000000000, status: 'done' },
   ]);
   assert.equal(settled.provisioned, 0);
-  assert.equal(settled.total, 10000000000);
-  assert.equal(settled.available, 10000000000);
+  assert.equal(settled.total, 21500000000);
+  assert.equal(settled.available, 21500000000);
 });
 
 // --- assessment: size is never a failure reason --------------------------------

@@ -28,6 +28,21 @@
 // No approval gate on this flow — the agent either executes or
 // reports what it needs.
 //
+// ROUND 5 (Merlin, Nov 30 ~22:35): "All these agent types minus
+// guardrail" — seven directable specialists join the four
+// commanders: Orchestrator, Planner, Research, Coder, Computer-Use,
+// Communicator, Critic. The agent picker now lists all eleven; the
+// job picker lists each agent's real capabilities, and Done results
+// render each specialist's answer plainly: a route, a plan of steps,
+// a script draft, a message draft, a formatted deliverable, or a
+// verification verdict with evidence. The standing force is now
+// twenty-one billion five hundred million — ten billion under the
+// four commanders, ten billion under the Orchestrator (the
+// executioner), two hundred fifty million under each of the six
+// other specialists. The Memory section below the tasks shows the
+// shared notes; a note is saved with the Save note orb and never
+// counts as a task.
+//
 // One direction per task, assigned to one agent. The task runs at once
 // and ends done (with its result) or needs (with a needs-report that
 // says exactly what is missing, why, and what would unblock it).
@@ -53,6 +68,15 @@ const KIND_TEMPLATES = {
   'assess-history': '{\n  "strikes": 10\n}',
   'fuse-readings': '{\n  "readings": {\n    "sentinel": { "score": 75, "reasons": ["scanner user-agent"] },\n    "phalanx": { "score": 80, "reasons": [] },\n    "dreadnought": { "score": 70, "reasons": [] }\n  }\n}',
   status: '{}',
+  // ROUND 5 — the specialists' templates.
+  'route-command': '{}',
+  'plan-goal': '{\n  "steps": [\n    { "label": "record the episode" },\n    { "label": "cut the audio", "dependsOn": ["step-1"] }\n  ]\n}',
+  'find-count': '{}',
+  'write-script': '{\n  "language": "node",\n  "steps": ["read the folder", "count the files"]\n}',
+  'drive-screen': '{}',
+  'draft-message': '{\n  "to": "Devan"\n}',
+  'format-deliverable': '{\n  "text": "apples; oranges; pears",\n  "format": "list"\n}',
+  'verify-output': '{\n  "output": "Openverse returned 123,456 pictures of apples."\n}',
 };
 
 // ROUND 4 — the General task job: a free-form command, not a listed
@@ -232,6 +256,131 @@ function DoneResult({ result }) {
     );
   }
 
+  // ROUND 5 — the specialists' answers, rendered plainly.
+  if (result.kind === 'route') {
+    const steps = Array.isArray(result.steps) ? result.steps : [];
+    return (
+      <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/[0.06] px-3 py-3">
+        <p className="text-xs font-bold uppercase tracking-widest text-emerald-300">Done — routed</p>
+        <p className="mt-2 text-sm leading-relaxed text-zinc-200">
+          {result.decision === 'workflow' ? 'A multi-step workflow' : 'A simple lookup'}
+          {result.agent ? ` · runs on ${result.agent}` : ''}
+          {steps.length > 0 ? ` · ${steps.length} step${steps.length === 1 ? '' : 's'}` : ''}
+          {result.state && result.state.openTasks !== undefined ? ` · ${result.state.openTasks} task${result.state.openTasks === 1 ? '' : 's'} running` : ''}
+          {result.fleet !== undefined && result.fleet !== null ? ` · ${formatNum(result.fleet)} agents sent` : ''}
+        </p>
+        {steps.length > 0 && (
+          <ul className="mt-2 flex flex-col gap-1">
+            {steps.map((step) => (
+              <li key={step.id} className="text-[12px] leading-relaxed text-zinc-400">
+                {step.label}
+                {step.agent ? ` · ${step.agent}` : ''}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  }
+  if (result.kind === 'plan') {
+    const steps = Array.isArray(result.steps) ? result.steps : [];
+    return (
+      <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/[0.06] px-3 py-3">
+        <p className="text-xs font-bold uppercase tracking-widest text-emerald-300">
+          Done — a plan{result.revised ? ' (revised)' : ''}
+        </p>
+        <p className="mt-2 text-sm leading-relaxed text-zinc-200">
+          {result.goal ? `“${result.goal}”` : 'The goal'}
+          {result.failedStep ? ` · ${result.failedStep} failed, retried below` : ''}
+          {result.fleet !== undefined && result.fleet !== null ? ` · ${formatNum(result.fleet)} agents sent` : ''}
+        </p>
+        {steps.length > 0 && (
+          <ul className="mt-2 flex flex-col gap-1">
+            {steps.map((step) => (
+              <li key={step.id} className="text-[12px] leading-relaxed text-zinc-400">
+                {step.label}
+                {step.agent ? ` · ${step.agent}` : ''}
+                {Array.isArray(step.dependsOn) && step.dependsOn.length > 0 ? ` · after ${step.dependsOn.join(', ')}` : ''}
+                {step.status ? ` · ${step.status}` : ''}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  }
+  if (result.kind === 'script') {
+    return (
+      <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/[0.06] px-3 py-3">
+        <p className="text-xs font-bold uppercase tracking-widest text-emerald-300">Done — a script draft</p>
+        <p className="mt-2 text-sm leading-relaxed text-zinc-200">
+          {result.language ? `${result.language} · ` : ''}a draft, never run
+          {result.fleet !== undefined && result.fleet !== null ? ` · ${formatNum(result.fleet)} agents sent` : ''}
+        </p>
+        {result.script && (
+          <pre className="mt-2 overflow-x-auto rounded-lg border border-zinc-800 bg-black/40 px-3 py-2 font-mono text-[11px] leading-relaxed text-zinc-300">{result.script}</pre>
+        )}
+        {result.note && <p className="mt-2 text-[12px] leading-relaxed text-zinc-400">{result.note}</p>}
+      </div>
+    );
+  }
+  if (result.kind === 'draft') {
+    return (
+      <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/[0.06] px-3 py-3">
+        <p className="text-xs font-bold uppercase tracking-widest text-emerald-300">Done — a draft</p>
+        {result.text && (
+          <pre className="mt-2 whitespace-pre-wrap rounded-lg border border-zinc-800 bg-black/40 px-3 py-2 font-mono text-[11px] leading-relaxed text-zinc-300">{result.text}</pre>
+        )}
+        {result.note && <p className="mt-2 text-[12px] leading-relaxed text-zinc-400">{result.note}</p>}
+        {result.fleet !== undefined && result.fleet !== null && (
+          <p className="mt-2 text-[12px] leading-relaxed text-zinc-400">{formatNum(result.fleet)} agents sent</p>
+        )}
+      </div>
+    );
+  }
+  if (result.kind === 'formatted') {
+    return (
+      <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/[0.06] px-3 py-3">
+        <p className="text-xs font-bold uppercase tracking-widest text-emerald-300">Done</p>
+        {result.text && (
+          <pre className="mt-2 whitespace-pre-wrap rounded-lg border border-zinc-800 bg-black/40 px-3 py-2 font-mono text-[11px] leading-relaxed text-zinc-300">{result.text}</pre>
+        )}
+        {result.fleet !== undefined && result.fleet !== null && (
+          <p className="mt-2 text-[12px] leading-relaxed text-zinc-400">{formatNum(result.fleet)} agents sent</p>
+        )}
+      </div>
+    );
+  }
+  if (result.kind === 'verification') {
+    const checks = Array.isArray(result.checks) ? result.checks : [];
+    return (
+      <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/[0.06] px-3 py-3">
+        <p className="text-xs font-bold uppercase tracking-widest text-emerald-300">
+          Done — the Critic says {result.verdict === 'pass' ? 'pass' : 'fail'}
+        </p>
+        <p className="mt-2 text-sm leading-relaxed text-zinc-200">
+          {result.passed !== undefined ? `${result.passed} passed` : ''}
+          {result.failed !== undefined ? ` · ${result.failed} failed` : ''}
+          {result.fleet !== undefined && result.fleet !== null ? ` · ${formatNum(result.fleet)} agents sent` : ''}
+        </p>
+        {checks.length > 0 && (
+          <ul className="mt-2 flex flex-col gap-1">
+            {checks.map((check, i) => (
+              <li key={i} className="text-[12px] leading-relaxed text-zinc-400">
+                {check.pass ? 'Pass' : 'Fail'} — {check.evidence}
+              </li>
+            ))}
+          </ul>
+        )}
+        {result.testResults && (
+          <p className="mt-2 text-[12px] leading-relaxed text-zinc-400">
+            Test results given: {result.testResults.passed} passed, {result.testResults.failed} failed
+          </p>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/[0.06] px-3 py-3">
       <p className="text-xs font-bold uppercase tracking-widest text-emerald-300">Done</p>
@@ -248,6 +397,36 @@ function DoneResult({ result }) {
         <ul className="mt-2 flex flex-col gap-1">
           {reasons.map((reason, i) => (
             <li key={i} className="text-[12px] leading-relaxed text-zinc-400">— {reason}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// ROUND 5 — the shared memory notes, read from GET's memoryNotes.
+// A note is never a task: it carries a key, the note, the agent that
+// remembered it, and when.
+function MemoryNotes({ notes }) {
+  const list = Array.isArray(notes) ? notes : [];
+  return (
+    <div className="mt-5">
+      <p className="text-xs font-bold uppercase tracking-widest text-zinc-400">
+        Memory {list.length > 0 ? `(${list.length})` : ''}
+      </p>
+      {list.length === 0 ? (
+        <p className="mt-3 text-sm text-zinc-400">Nothing remembered yet — save a note below.</p>
+      ) : (
+        <ul className="mt-3 flex flex-col gap-2">
+          {list.map((note) => (
+            <li key={note.id || note.key} className="rounded-lg border border-zinc-800 bg-black/40 px-3 py-3">
+              <p className="text-xs font-bold uppercase tracking-widest text-zinc-200">{note.key}</p>
+              <p className="mt-1 text-sm leading-relaxed text-zinc-300">{note.note}</p>
+              <p className="mt-1 text-[11px] text-zinc-500">
+                {note.agent ? `${note.agent} · ` : ''}{note.createdAt ? timeAgo(note.createdAt) : ''}
+                {Array.isArray(note.tags) && note.tags.length > 0 ? ` · ${note.tags.join(', ')}` : ''}
+              </p>
+            </li>
           ))}
         </ul>
       )}
@@ -335,6 +514,7 @@ export default function CommandPanel({ command, authedFetch, onRefresh }) {
   const agents = Array.isArray(command?.agents) ? command.agents : [];
   const capabilities = command?.capabilities || {};
   const tasks = Array.isArray(command?.tasks) ? command.tasks : [];
+  const memoryNotes = Array.isArray(command?.memoryNotes) ? command.memoryNotes : [];
   const provisioned = command?.provisioned === true;
   const fleet = command?.fleet || null;
 
@@ -345,6 +525,10 @@ export default function CommandPanel({ command, authedFetch, onRefresh }) {
   const [fleetInput, setFleetInput] = useState(String(DEFAULT_FLEET));
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState('');
+  const [noteKey, setNoteKey] = useState('');
+  const [noteText, setNoteText] = useState('');
+  const [noteBusy, setNoteBusy] = useState(false);
+  const [noteError, setNoteError] = useState('');
 
   const kindsForAgent = Array.isArray(capabilities[agentId]) ? capabilities[agentId] : [];
 
@@ -405,13 +589,41 @@ export default function CommandPanel({ command, authedFetch, onRefresh }) {
     }
   };
 
+  const saveNote = async () => {
+    setNoteError('');
+    if (!noteKey.trim() || !noteText.trim()) {
+      setNoteError('A memory note needs a key and some text.');
+      return;
+    }
+    setNoteBusy(true);
+    try {
+      const res = await authedFetch('/api/ares/command', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'save-note', agentId, key: noteKey.trim(), note: noteText.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setNoteError(data.error || data.reason || 'The note did not save.');
+      } else {
+        setNoteKey('');
+        setNoteText('');
+        if (onRefresh) await onRefresh({ silent: true });
+      }
+    } catch {
+      setNoteError('The note did not save. Try again.');
+    } finally {
+      setNoteBusy(false);
+    }
+  };
+
   return (
     <div className="rounded-xl border border-zinc-800 bg-zinc-950/90 p-5 backdrop-blur-md">
       <h2 className="text-xs font-bold uppercase tracking-[0.25em] text-zinc-400">Command space</h2>
       <p className="mt-3 text-sm leading-relaxed text-zinc-300">
         Direct the agents. Give one a job and it runs it — or tells you exactly what it needs to do it.
         No approval step, no refusal: done or needs, never a silent stall.
-        The force is ten billion standing, and more if the task requires it.
+        The force is twenty-one billion five hundred million standing — ten billion under the four commanders, ten billion under the Orchestrator, and two hundred fifty million under each of the six other specialists — and more if the task requires it.
         Free-form commands work too — tell an agent to find or count something and it will attempt it with the sources it has.
       </p>
 
@@ -588,6 +800,42 @@ export default function CommandPanel({ command, authedFetch, onRefresh }) {
                   <TaskRow key={task.id} task={task} authedFetch={authedFetch} onRefresh={onRefresh} />
                 ))}
               </ul>
+            )}
+          </div>
+
+          <MemoryNotes notes={memoryNotes} />
+
+          <div className="mt-4 flex flex-col gap-3">
+            <p className="text-xs font-bold uppercase tracking-widest text-zinc-400">Save a memory note</p>
+            <div>
+              <label htmlFor="command-note-key" className="text-xs font-bold uppercase tracking-widest text-zinc-400">Key</label>
+              <input
+                id="command-note-key"
+                type="text"
+                value={noteKey}
+                onChange={(e) => setNoteKey(e.target.value)}
+                placeholder="e.g. apple-count"
+                className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-3 text-base text-zinc-100"
+              />
+            </div>
+            <div>
+              <label htmlFor="command-note-text" className="text-xs font-bold uppercase tracking-widest text-zinc-400">Note</label>
+              <textarea
+                id="command-note-text"
+                value={noteText}
+                onChange={(e) => setNoteText(e.target.value)}
+                rows={3}
+                spellCheck={false}
+                placeholder="What should the agents remember?"
+                className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100"
+              />
+            </div>
+            {noteError && <p className="text-sm text-red-400">{noteError}</p>}
+            <div className="flex justify-end">
+              <OrbAction label="Save note" size={56} onClick={saveNote} busy={noteBusy} disabled={!provisioned} />
+            </div>
+            {!provisioned && (
+              <p className="text-right text-[11px] text-zinc-500">Notes save once the command table is live.</p>
             )}
           </div>
         </>

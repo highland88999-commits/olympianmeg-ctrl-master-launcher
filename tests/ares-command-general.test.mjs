@@ -213,10 +213,10 @@ test('general: "how many agents are free" reports the real fleet summary', async
   });
   assert.equal(out.executed, true);
   assert.equal(out.result.kind, 'fleet-status');
-  assert.equal(out.result.standing, 10000000000);
-  assert.equal(out.result.total, 10000000000);
+  assert.equal(out.result.standing, 21500000000);
+  assert.equal(out.result.total, 21500000000);
   assert.equal(out.result.allocated, 1000000);
-  assert.equal(out.result.available, 10000000000 - 1000000);
+  assert.equal(out.result.available, 21500000000 - 1000000);
 });
 
 // --- defensive kinds are unchanged ----------------------------------------------

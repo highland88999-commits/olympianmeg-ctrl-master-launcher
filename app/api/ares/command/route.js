@@ -26,7 +26,21 @@
 // answers ends in a needs-report naming the missing source — never
 // a fabricated number.
 //
-// GET /api/ares/command -> { provisioned, agents, capabilities, fleet, tasks }
+// ROUND 5 (Merlin, Nov 30 ~22:35): "All these agent types minus
+// guardrail" — seven directable specialists join the four commanders:
+// Orchestrator, Planner, Research, Coder, Computer-Use, Communicator,
+// Critic. GET returns all eleven agents (ALL_AGENTS) and the memory
+// notes beside the tasks. POST's unknown-agent error names all eleven.
+// A task whose assessment carries the specialist flag runs through
+// the async specialist executor (executeSpecialistTask) with the
+// runtime's fetch and the context the route can already read. The
+// memory store is a POST action, 'save-note' (a note is a done row
+// of kind 'memory-note' in the same table — see lib/ares/memory.js);
+// the route never counts notes as tasks. The staged SQL that widens
+// the agent_id check to all eleven ids is supabase/ares-command-agents.sql
+// (STAGED — NOT RUN). No Guardrail agent exists anywhere here.
+//
+// GET /api/ares/command -> { provisioned, agents, capabilities, fleet, tasks, memoryNotes }
 // POST /api/ares/command { agentId, direction, kind?, inputs?, fleet? }
 //   -> creates the task, provisions the force, runs it, and returns
 //      the finished task (status 'done' with result, or 'needs' with
@@ -54,23 +68,30 @@ import { requireUser, isOwnerEmail, serviceClient } from '../../../../lib/ares/s
 import { writeAudit } from '../../../../lib/ares/audit.js';
 import { apiGuard } from '../../../../lib/api-guard.js';
 import {
-  COMMAND_AGENTS,
+  ALL_AGENTS,
   AGENT_CAPABILITIES,
-  FLEET_ALLOCATION,
   getCommandAgent,
   getFleetSummary,
   getStaticFleet,
   normalizeFleet,
   provisionFor,
+  standingPoolFor,
   assessTask,
   executeTask,
   executeGeneralTask,
+  executeSpecialistTask,
+  listTools,
   buildNeedsReport,
   createTaskRecord,
   markWorking,
   markDone,
   markNeeds,
 } from '../../../../lib/ares/command.js';
+import {
+  MEMORY_KIND,
+  saveMemoryNote,
+  recallMemoryNotes,
+} from '../../../../lib/ares/memory.js';
 
 const TABLE = 'ares_command_tasks';
 const NOT_PROVISIONED = 'The command table is not live yet — run supabase/ares-command.sql, then try again.';
@@ -98,7 +119,7 @@ function notProvisioned(reason) {
 // holds its slice. Returns null when the table cannot be read.
 async function readActiveTasks(db) {
   try {
-    const res = await db.from(TABLE).select('id,agent_id,fleet,status').in('status', ['assigned', 'working']);
+    const res = await db.from(TABLE).select('id,agent_id,fleet,status').in('status', ['assigned', 'working']).neq('kind', MEMORY_KIND);
     if (res.error || !Array.isArray(res.data)) return null;
     return res.data;
   } catch {
@@ -111,7 +132,7 @@ async function readActiveTasks(db) {
 // needs-reports then, instead of guessing a number.
 async function readTaskCount(db) {
   try {
-    const res = await db.from(TABLE).select('id', { count: 'exact' }).limit(0);
+    const res = await db.from(TABLE).select('id', { count: 'exact' }).neq('kind', MEMORY_KIND).limit(0);
     if (res && typeof res.count === 'number') return res.count;
     return null;
   } catch {
@@ -121,7 +142,7 @@ async function readTaskCount(db) {
 
 function freeFor(summary, agentId) {
   const row = summary.agents.find((a) => a.id === agentId);
-  return row ? row.available : FLEET_ALLOCATION[agentId];
+  return row ? row.available : (standingPoolFor(agentId) ?? 0);
 }
 
 export const GET = apiGuard(async function GET(request) {
@@ -134,7 +155,7 @@ export const GET = apiGuard(async function GET(request) {
   let rows = null;
   let error = null;
   try {
-    const res = await db.from(TABLE).select('*').order('created_at', { ascending: false }).limit(50);
+    const res = await db.from(TABLE).select('*').neq('kind', MEMORY_KIND).order('created_at', { ascending: false }).limit(50);
     rows = res.data;
     error = res.error;
   } catch (err) {
@@ -144,10 +165,12 @@ export const GET = apiGuard(async function GET(request) {
     return Response.json({
       provisioned: false,
       reason: NOT_PROVISIONED,
-      agents: COMMAND_AGENTS,
+      agents: ALL_AGENTS,
       capabilities: AGENT_CAPABILITIES,
       fleet: getStaticFleet(),
       tasks: [],
+      memoryNotes: [],
+      tools: listTools(),
     });
   }
   const active = await readActiveTasks(db);
@@ -155,18 +178,25 @@ export const GET = apiGuard(async function GET(request) {
     return Response.json({
       provisioned: false,
       reason: 'The command table answered, but the running tasks could not be read.',
-      agents: COMMAND_AGENTS,
+      agents: ALL_AGENTS,
       capabilities: AGENT_CAPABILITIES,
       fleet: getStaticFleet(),
       tasks: [],
+      memoryNotes: [],
+      tools: listTools(),
     });
   }
+  // ROUND 5 — the shared memory notes ride beside the tasks; a note is
+  // never a task, and recalling them never fails the list.
+  const memoryNotes = await recallMemoryNotes(db, {});
   return Response.json({
     provisioned: true,
-    agents: COMMAND_AGENTS,
+    agents: ALL_AGENTS,
     capabilities: AGENT_CAPABILITIES,
     fleet: getFleetSummary(active),
     tasks: rows,
+    memoryNotes,
+    tools: listTools(),
   });
 });
 
@@ -184,6 +214,19 @@ export const POST = apiGuard(async function POST(request) {
 
   const db = await dbOrNull();
   if (!db) return notProvisioned('The database connection is not configured.');
+
+  // --- Save note (ROUND 5): a shared memory note, not a task. ---
+  if (body && body.action === 'save-note') {
+    const agentId = getCommandAgent(String(body.agentId || '')) ? String(body.agentId) : 'orchestrator';
+    const note = await saveMemoryNote(db, {
+      agentId,
+      key: body.key,
+      note: body.note,
+      tags: body.tags,
+    });
+    if (!note) return Response.json({ error: 'a note needs a key and some text' }, { status: 400 });
+    return Response.json({ note });
+  }
 
   // --- Retry: re-evaluate a 'needs' task with fresh inputs. ---
   if (body && body.action === 'retry') {
@@ -228,7 +271,7 @@ export const POST = apiGuard(async function POST(request) {
   const kind = String(body?.kind || 'general');
   const inputs = body?.inputs && typeof body.inputs === 'object' ? body.inputs : {};
   if (!getCommandAgent(agentId)) {
-    return Response.json({ error: 'unknown agent — pick Sentinel, Phalanx, Dreadnought or Hub' }, { status: 400 });
+    return Response.json({ error: 'unknown agent — pick Sentinel, Phalanx, Dreadnought, Hub, Orchestrator, Planner, Research, Coder, Computer-Use, Communicator or Critic' }, { status: 400 });
   }
   if (!direction) {
     return Response.json({ error: 'a direction is required' }, { status: 400 });
@@ -285,6 +328,9 @@ function runtimeFetch() {
 // ROUND 4 — a task whose direction parsed to a general intent runs
 // through the async general executor (options.fetchImpl + options.
 // context); defensive tasks run the synchronous scorer path as before.
+// ROUND 5 — a task whose assessment carries the specialist flag runs
+// through the async specialist executor instead; a specialist task
+// never takes the synchronous scorer path.
 async function runTask(db, row, inputs, fleet, provisioned, options = {}) {
   const grown = Number.isFinite(Number(provisioned)) && Number(provisioned) > 0
     ? Math.floor(Number(provisioned))
@@ -316,6 +362,20 @@ async function runTask(db, row, inputs, fleet, provisioned, options = {}) {
       fleet: task.fleet,
       provisioned: task.fleet_provisioned,
       intent: assessment.intent,
+      fetchImpl: options.fetchImpl || null,
+      context: options.context || null,
+    });
+    task = outcome.executed
+      ? markDone(task, outcome.result)
+      : markNeeds(task, outcome.needs);
+  } else if (assessment.specialist) {
+    const outcome = await executeSpecialistTask({
+      agentId: task.agent_id,
+      kind: task.kind,
+      direction: task.direction,
+      inputs,
+      fleet: task.fleet,
+      provisioned: task.fleet_provisioned,
       fetchImpl: options.fetchImpl || null,
       context: options.context || null,
     });
