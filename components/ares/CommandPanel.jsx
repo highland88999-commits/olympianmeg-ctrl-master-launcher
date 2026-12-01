@@ -43,6 +43,19 @@
 // shared notes; a note is saved with the Save note orb and never
 // counts as a task.
 //
+// ROUND 6 (Merlin, Nov 30 ~23:34): "Add a command I can give them.
+// Honey pot and capture in passing any bot that engages with the
+// honey pot." Dreadnought owns the capture; Hub may route it. The
+// panel offers the Honeypot — capture job (with a targets input for
+// the travel legs) and renders the honeypot result plainly: the
+// armed routes, the real captures with fingerprints, the travel
+// legs, and the trap leg. When the command ends needs — the trap
+// leg is broken, or a host blocked the travel — the needs-report
+// still shows the armed routes and the captures so far. Travel
+// (Nov 30 ~23:36): the capture agents travel as ordinary traffic,
+// host to host over the targets the keeper names; the capture
+// itself still happens only on the Olympus honeypot.
+//
 // One direction per task, assigned to one agent. The task runs at once
 // and ends done (with its result) or needs (with a needs-report that
 // says exactly what is missing, why, and what would unblock it).
@@ -67,6 +80,10 @@ const KIND_TEMPLATES = {
   'assess-rate': '{\n  "windowHits": 100,\n  "windowMax": 100,\n  "strikes": 0\n}',
   'assess-history': '{\n  "strikes": 10\n}',
   'fuse-readings': '{\n  "readings": {\n    "sentinel": { "score": 75, "reasons": ["scanner user-agent"] },\n    "phalanx": { "score": 80, "reasons": [] },\n    "dreadnought": { "score": 70, "reasons": [] }\n  }\n}',
+  // ROUND 6 — the honeypot-capture job: targets are the hosts to
+  // travel to as ordinary traffic. Empty means no travel — arm and
+  // report the captures only.
+  'honeypot-capture': '{\n  "targets": []\n}',
   status: '{}',
   // ROUND 5 — the specialists' templates.
   'route-command': '{}',
@@ -193,6 +210,34 @@ function NeedsReport({ needs }) {
             </li>
           ))}
         </ul>
+      )}
+      {needs?.kind === 'honeypot-capture' && (
+        <div className="mt-3 rounded-lg border border-zinc-800 bg-black/40 px-3 py-2">
+          <p className="text-[12px] leading-relaxed text-zinc-300">
+            The honeypot is armed on {Array.isArray(needs.armed) ? needs.armed.length : 0} routes
+            {Array.isArray(needs.captures) && needs.captures.length > 0 ? ` · ${needs.captures.length} bot${needs.captures.length === 1 ? '' : 's'} already captured` : ' · nothing captured yet'}
+            {needs.trapLeg ? ` · trap leg ${needs.trapLeg}` : ''}
+          </p>
+          {Array.isArray(needs.captures) && needs.captures.length > 0 && (
+            <ul className="mt-2 flex flex-col gap-1">
+              {needs.captures.map((c) => (
+                <li key={c.fingerprint} className="text-[12px] leading-relaxed text-zinc-400">
+                  {c.fingerprint} — {c.reason || 'captured'} · score {c.score}
+                  {c.lastSeen ? ` · ${timeAgo(c.lastSeen)}` : ''}
+                </li>
+              ))}
+            </ul>
+          )}
+          {Array.isArray(needs.travelled) && needs.travelled.length > 0 && (
+            <ul className="mt-2 flex flex-col gap-1">
+              {needs.travelled.map((leg) => (
+                <li key={leg.target} className="text-[12px] leading-relaxed text-zinc-400">
+                  Travelled to {leg.target} as ordinary traffic — {leg.reached ? `answered ${leg.status}` : `blocked: ${leg.reason}`}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
     </div>
   );
@@ -377,6 +422,47 @@ function DoneResult({ result }) {
             Test results given: {result.testResults.passed} passed, {result.testResults.failed} failed
           </p>
         )}
+      </div>
+    );
+  }
+
+  // ROUND 6 — the honeypot-capture answer: the armed routes, the
+  // real captures with fingerprints, the travel legs, and the trap
+  // leg. A capture is only ever counted when a bot engages the
+  // honeypot on Olympus and the trap leg fires.
+  if (result.kind === 'honeypot-capture') {
+    const captures = Array.isArray(result.captures) ? result.captures : [];
+    const armed = Array.isArray(result.armed) ? result.armed : [];
+    const travelled = Array.isArray(result.travelled) ? result.travelled : [];
+    return (
+      <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/[0.06] px-3 py-3">
+        <p className="text-xs font-bold uppercase tracking-widest text-emerald-300">Done — the honeypot is armed</p>
+        <p className="mt-2 text-sm leading-relaxed text-zinc-200">
+          {armed.length} honeypot routes armed
+          {captures.length > 0 ? ` · ${captures.length} bot${captures.length === 1 ? '' : 's'} captured` : ' · no bots captured yet'}
+          {result.trapLeg ? ` · trap leg ${result.trapLeg}` : ''}
+          {result.fleet !== undefined && result.fleet !== null ? ` · ${formatNum(result.fleet)} agents sent` : ''}
+        </p>
+        {captures.length > 0 && (
+          <ul className="mt-2 flex flex-col gap-1">
+            {captures.map((c) => (
+              <li key={c.fingerprint} className="text-[12px] leading-relaxed text-zinc-400">
+                {c.fingerprint} — {c.reason || 'captured'} · score {c.score} · {c.hits} hit{c.hits === 1 ? '' : 's'}
+                {c.lastSeen ? ` · ${timeAgo(c.lastSeen)}` : ''}
+              </li>
+            ))}
+          </ul>
+        )}
+        {travelled.length > 0 && (
+          <ul className="mt-2 flex flex-col gap-1">
+            {travelled.map((leg) => (
+              <li key={leg.target} className="text-[12px] leading-relaxed text-zinc-400">
+                Travelled to {leg.target} as ordinary traffic — {leg.reached ? `answered ${leg.status}` : `blocked: ${leg.reason}`}
+              </li>
+            ))}
+          </ul>
+        )}
+        {result.note && <p className="mt-2 text-[12px] leading-relaxed text-zinc-400">{result.note}</p>}
       </div>
     );
   }
@@ -751,6 +837,11 @@ export default function CommandPanel({ command, authedFetch, onRefresh }) {
               {kind === 'general' && (
                 <p className="mt-1 text-[12px] leading-relaxed text-zinc-400">
                   Free-form command — e.g. FIND EVERY PICTURE OF AN APPLE ON THE INTERNET AND BRING ME BACK A COUNT OF HOW MANY THERE ARE.
+                </p>
+              )}
+              {kind === 'honeypot-capture' && (
+                <p className="mt-1 text-[12px] leading-relaxed text-zinc-400">
+                  Honeypot — capture any bot that engages. Add target hosts in Inputs to travel to them as ordinary traffic (e.g. {`"targets": ["example.com"]`}).
                 </p>
               )}
             </div>

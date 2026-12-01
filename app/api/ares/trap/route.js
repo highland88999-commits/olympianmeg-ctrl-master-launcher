@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { apiGuard } from '@/lib/api-guard';
 import { checkInternal, hashVisitorIp, serviceClient } from '@/lib/ares/server';
-import { isExtraMalicious, recordAttackSource, trapAttackSource } from '@/lib/ares/tarpit';
+import { isExtraMalicious, getLastTrapDbError, recordAttackSource, trapAttackSource } from '@/lib/ares/tarpit';
 
 export const POST = apiGuard(async function POST(request) {
   if (!checkInternal(request)) {
@@ -48,5 +48,12 @@ export const POST = apiGuard(async function POST(request) {
   const path = typeof body?.path === 'string' ? body.path : null;
   await recordAttackSource({ ip, userAgent, path, score, reasons, trapped: true });
   const ipHash = await trapAttackSource({ ip, reason: 'Extra-malicious attack', score });
-  return NextResponse.json({ trapped: ipHash !== null });
+  if (ipHash !== null) return NextResponse.json({ trapped: true });
+  // The write failed — say why instead of a bare false, so the next
+  // probe can tell a dead database from a below-threshold score.
+  const dbError = getLastTrapDbError();
+  const reason = dbError && dbError.op === 'service-client'
+    ? 'service-client-unavailable'
+    : 'db-write-failed';
+  return NextResponse.json({ trapped: false, reason });
 });

@@ -40,8 +40,10 @@
 //   each instance has its own counter, so a distributed flood is slowed
 //   on every instance rather than stopped globally. A shared store
 //   (Supabase/Upstash) is the upgrade path.
-// - This file only needs ARES_INTERNAL_TOKEN, MILES_IP, ARES_HOME_IPS,
-//   ARES_ROTATION_SEED, and the ARES_* tuning vars. No secrets are hardcoded.
+// - This file only needs ARES_INTERNAL_TOKEN (or the service key it
+//   derives from when unset — see internalToken below), MILES_IP,
+//   ARES_HOME_IPS, ARES_ROTATION_SEED, and the ARES_* tuning vars. No
+//   secrets are hardcoded.
 // ============================================================
 
 import { NextResponse } from 'next/server';
@@ -69,7 +71,43 @@ const limiter = createRateLimiter({
   maxHits: RATE_MAX,
 });
 
-const INTERNAL = process.env.ARES_INTERNAL_TOKEN || '';
+// The internal token the edge sends to the Node routes (ingest, trap,
+// trap-check, phase1, check). The dashboard-set ARES_INTERNAL_TOKEN
+// wins when present. When it was never set — the state production was
+// in, which silently killed the whole internal chain (no ingest
+// events, no trap writes, kill switch stuck ON) — the token is derived
+// from the deployment's own service key, the identical digest
+// lib/ares/server.js computes (SHA-256 of the same label + key, hex).
+// The service key itself never travels; only its hash does, between
+// two routes on the same deployment. Computed lazily and cached per
+// instance; Web Crypto is edge-safe.
+const INTERNAL_TOKEN_LABEL = 'ares-internal-v1:';
+let _derivedToken = null;
+let _derivedPromise = null;
+async function derivedInternalToken() {
+  if (_derivedToken) return _derivedToken;
+  if (!_derivedPromise) {
+    _derivedPromise = (async () => {
+      try {
+        const key = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+        if (!key) return null;
+        const data = new TextEncoder().encode(INTERNAL_TOKEN_LABEL + key);
+        const digest = await crypto.subtle.digest('SHA-256', data);
+        const bytes = new Uint8Array(digest);
+        let hex = '';
+        for (let i = 0; i < bytes.length; i += 1) hex += bytes[i].toString(16).padStart(2, '0');
+        _derivedToken = hex;
+        return hex;
+      } catch {
+        return null;
+      }
+    })();
+  }
+  return _derivedPromise;
+}
+async function internalToken() {
+  return process.env.ARES_INTERNAL_TOKEN || (await derivedInternalToken()) || '';
+}
 const FRIENDLY = whitelistFromEnv(process.env).map((e) => e.value);
 
 function visitorIp(req) {
@@ -85,13 +123,17 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-// Fire-and-forget: never block the response on logging.
+// Fire-and-forget: never block the response on logging. The token
+// resolves first (derived when no explicit token is set); with no
+// token at all there is nothing to send to.
 function report(url, body) {
-  if (!INTERNAL) return;
-  fetch(new URL('/api/ares/ingest', url), {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-ares-internal': INTERNAL },
-    body: JSON.stringify(body),
+  internalToken().then((token) => {
+    if (!token) return;
+    fetch(new URL('/api/ares/ingest', url), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-ares-internal': token },
+      body: JSON.stringify(body),
+    }).catch(() => {});
   }).catch(() => {});
 }
 
@@ -128,9 +170,10 @@ async function cachedCheck(req, endpoint, ip, pick) {
   const hit = checkCache.get(key);
   if (hit && now - hit.at < 60_000) return pick(hit.data);
   try {
+    const token = await internalToken();
     const res = await fetch(new URL(endpoint, req.url), {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-ares-internal': INTERNAL },
+      headers: { 'content-type': 'application/json', 'x-ares-internal': token },
       body: JSON.stringify({ ip }),
     });
     const data = await res.json();
@@ -160,9 +203,10 @@ async function isTrappedSource(req, ip) {
 // caller falls through to the plain 403, never to a crash.
 async function trapExtraMalicious(req, { ip, score, userAgent, path, reasons }) {
   try {
+    const token = await internalToken();
     const res = await fetch(new URL('/api/ares/trap', req.url), {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-ares-internal': INTERNAL },
+      headers: { 'content-type': 'application/json', 'x-ares-internal': token },
       body: JSON.stringify({ ip, score, userAgent, path, reasons }),
     });
     const data = await res.json();
@@ -185,10 +229,11 @@ async function killSwitchOn(req) {
   if (phase1Cache !== null && now - phase1At < 15_000) return phase1Cache;
   let on = true;
   try {
-    if (!INTERNAL) throw new Error('no internal token');
+    const token = await internalToken();
+    if (!token) throw new Error('no internal token');
     const res = await fetch(new URL('/api/ares/phase1', req.url), {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-ares-internal': INTERNAL },
+      headers: { 'content-type': 'application/json', 'x-ares-internal': token },
       body: JSON.stringify({}),
     });
     const data = await res.json();

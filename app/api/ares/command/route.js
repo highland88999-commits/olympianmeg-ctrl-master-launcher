@@ -40,6 +40,18 @@
 // the agent_id check to all eleven ids is supabase/ares-command-agents.sql
 // (STAGED — NOT RUN). No Guardrail agent exists anywhere here.
 //
+// ROUND 6 (Merlin, Nov 30 ~23:34): "Add a command I can give them.
+// Honey pot and capture in passing any bot that engages with the
+// honey pot." Dreadnought owns the capture; Hub may route it. The
+// command arms the honeypot on its routes and reports the real
+// captures from public.ares_trapped, read here (readCaptures) and
+// passed to the executor through the context. Only the 12-character
+// fingerprint of each trapped source is returned — raw IPs never
+// leave the database. Travel (Nov 30 ~23:36): the capture agents
+// travel as ordinary traffic — the route's runtime fetch carries the
+// outbound requests, one per target, with ordinary headers. No new
+// table, no new env vars, no change to the trap machinery itself.
+//
 // GET /api/ares/command -> { provisioned, agents, capabilities, fleet, tasks, memoryNotes }
 // POST /api/ares/command { agentId, direction, kind?, inputs?, fleet? }
 //   -> creates the task, provisions the force, runs it, and returns
@@ -135,6 +147,31 @@ async function readTaskCount(db) {
     const res = await db.from(TABLE).select('id', { count: 'exact' }).neq('kind', MEMORY_KIND).limit(0);
     if (res && typeof res.count === 'number') return res.count;
     return null;
+  } catch {
+    return null;
+  }
+}
+
+// A live read of the trap records, for honeypot-capture commands.
+// Best-effort: null when the table cannot be read — the command
+// needs-reports then, instead of inventing a capture. Only the
+// 12-character fingerprint of each trapped source is returned —
+// raw IPs never leave the database (the house IP-hash-only rule).
+async function readCaptures(db) {
+  try {
+    const res = await db.from('ares_trapped')
+      .select('ip_hash, reason, score, hits, first_seen, last_seen')
+      .order('last_seen', { ascending: false })
+      .limit(100);
+    if (res.error || !Array.isArray(res.data)) return null;
+    return res.data.map((r) => ({
+      fingerprint: String(r.ip_hash || '').slice(0, 12),
+      reason: r.reason || null,
+      score: Number(r.score) || 0,
+      hits: Number(r.hits) || 0,
+      firstSeen: r.first_seen || null,
+      lastSeen: r.last_seen || null,
+    }));
   } catch {
     return null;
   }
@@ -257,7 +294,7 @@ export const POST = apiGuard(async function POST(request) {
     const sized = provisionFor({ fleet, available });
     const finished = await runTask(db, existing, inputs, sized.fleet, sized.provisioned, {
       fetchImpl: runtimeFetch(),
-      context: { fleet: getFleetSummary(active), taskCount: await readTaskCount(db) },
+      context: { fleet: getFleetSummary(active), taskCount: await readTaskCount(db), readCaptures: () => readCaptures(db) },
     });
     return Response.json({ task: finished });
   }
@@ -307,7 +344,7 @@ export const POST = apiGuard(async function POST(request) {
   }
   const finished = await runTask(db, inserted || record, inputs, sized.fleet, sized.provisioned, {
     fetchImpl: runtimeFetch(),
-    context: { fleet: getFleetSummary(active), taskCount: await readTaskCount(db) },
+    context: { fleet: getFleetSummary(active), taskCount: await readTaskCount(db), readCaptures: () => readCaptures(db) },
   });
   return Response.json({ task: finished });
 });
