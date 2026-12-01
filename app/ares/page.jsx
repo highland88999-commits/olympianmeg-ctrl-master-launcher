@@ -7,6 +7,7 @@ import { summarize } from '@/lib/ares/intel';
 import { findCohorts } from '@/lib/ares/cohorts';
 import ThreatGauge from '@/components/ares/ThreatGauge';
 import HivePanel from '@/components/ares/HivePanel';
+import CommandPanel from '@/components/ares/CommandPanel';
 import CohortsPanel from '@/components/ares/CohortsPanel';
 import ReviewQueue from '@/components/ares/ReviewQueue';
 import ScalingPolicyPanel from '@/components/ares/ScalingPolicyPanel';
@@ -194,6 +195,7 @@ export default function AresConsole() {
   }, []);
   const [events, setEvents] = useState([]);
   const [hive, setHive] = useState(null);
+  const [command, setCommand] = useState(null);
   const [blocks, setBlocks] = useState([]);
   const [whitelist, setWhitelist] = useState([]);
   const [regUsers, setRegUsers] = useState([]);
@@ -260,7 +262,7 @@ export default function AresConsole() {
     const silent = !!opts.silent;
     if (!silent) setLoading(true);
     try {
-      const [ev, hv, bl, wl, st, us, tr] = await Promise.all([
+      const [ev, hv, bl, wl, st, us, tr, cmd] = await Promise.all([
         authedFetch('/api/ares/events?limit=100').then((r) => r.json()),
         authedFetch('/api/ares/agents').then((r) => r.json()).catch(() => ({})),
         authedFetch('/api/ares/blocks').then((r) => r.json()),
@@ -268,9 +270,11 @@ export default function AresConsole() {
         authedFetch('/api/ares/settings').then((r) => r.json()),
         authedFetch('/api/ares/users').then((r) => r.json()).catch(() => ({})),
         authedFetch('/api/ares/trapped').then((r) => r.json()).catch(() => ({})),
+        authedFetch('/api/ares/command').then((r) => r.json()).catch(() => ({})),
       ]);
       setEvents(ev.events || []);
       if (Array.isArray(hv.agents)) setHive(hv);
+      if (cmd && typeof cmd.provisioned === 'boolean') setCommand(cmd);
       setBlocks(bl.blocks || []);
       setWhitelist(wl.whitelist || []);
       if (Array.isArray(us.users)) setRegUsers(us.users);
@@ -410,6 +414,7 @@ export default function AresConsole() {
             </div>
             <div className="ares-panel"><TopLists events={events} /></div>
             <div className="ares-panel"><HivePanel hive={hive} /></div>
+            <div className="ares-panel"><CommandPanel command={command} authedFetch={authedFetch} onRefresh={load} /></div>
             <div className="ares-panel"><CohortsPanel cohorts={cohorts} /></div>
             <div className="ares-panel"><ReviewQueue events={events} authedFetch={authedFetch} onRefresh={load} /></div>
             <div className="ares-panel"><ScalingPolicyPanel /></div>

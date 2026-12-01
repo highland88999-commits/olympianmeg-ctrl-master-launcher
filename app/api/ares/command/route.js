@@ -1,0 +1,301 @@
+// ARES command space API — direct the keeper's own agents.
+// (Merlin, Nov 30, 2026: a space where he directs the agents; if an
+// agent lacks the ability, it reports what it needs. No safeguards on
+// the tasking flow — no approval gate, no refusal behaviour.)
+//
+// ROUND 3 (Merlin, Nov 30 ~19:55): "More if the task requires it."
+// Ten billion is the STANDING FORCE — the floor, not a cap. POST
+// provisions the difference when a task asks for more than its
+// commander has free: the pool and the total grow, the task runs.
+// "Not enough agents" is never a failure reason. Task rows carry
+// fleet (asked for) and fleet_provisioned (the extra grown for the
+// task); GET's fleet summary shows standing + provisioned, labelled.
+// Needs-reports stay for genuine capability gaps only (missing
+// information, missing access, a kind no agent runs).
+//
+// GET /api/ares/command -> { provisioned, agents, capabilities, fleet, tasks }
+// POST /api/ares/command { agentId, direction, kind, inputs, fleet }
+//   -> creates the task, provisions the force, runs it, and returns
+//      the finished task (status 'done' with result, or 'needs' with
+//      a needs-report for a genuine capability gap).
+// POST /api/ares/command { action: 'retry', id, inputs?, fleet? }
+//   -> re-evaluates a 'needs' task with new inputs (and a new force
+//      when one is given).
+//
+// Owner-locked (requireUser + isOwnerEmail), same as every ARES route.
+// The tasks table is staged in supabase/ares-command.sql (NOT RUN —
+// Merlin's green light required). Until it exists, GET answers
+// { provisioned: false } and POST answers 503 — honest, never silent,
+// never a 500 for a table that was never created. The stored Supabase
+// service key returns 401 live (known open item, dashboard-side); the
+// route surfaces that as provisioned:false too.
+//
+// Node-importable for plain `node` tests (relative imports, global
+// Response instead of a top-level next/server import — next/server does
+// not resolve under plain Node). In the Next runtime a returned
+// Response is served as-is.
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+import { requireUser, isOwnerEmail, serviceClient } from '../../../../lib/ares/server.js';
+import { writeAudit } from '../../../../lib/ares/audit.js';
+import { apiGuard } from '../../../../lib/api-guard.js';
+import {
+  COMMAND_AGENTS,
+  AGENT_CAPABILITIES,
+  FLEET_ALLOCATION,
+  getCommandAgent,
+  getFleetSummary,
+  getStaticFleet,
+  normalizeFleet,
+  provisionFor,
+  assessTask,
+  executeTask,
+  buildNeedsReport,
+  createTaskRecord,
+  markWorking,
+  markDone,
+  markNeeds,
+} from '../../../../lib/ares/command.js';
+
+const TABLE = 'ares_command_tasks';
+const NOT_PROVISIONED = 'The command table is not live yet — run supabase/ares-command.sql, then try again.';
+
+// The database is the source of truth for tasks; when it cannot be
+// reached the route says so plainly instead of inventing a task list.
+async function dbOrNull() {
+  try {
+    return serviceClient();
+  } catch {
+    return null;
+  }
+}
+
+function notProvisioned(reason) {
+  return Response.json(
+    { provisioned: false, reason: reason || NOT_PROVISIONED, tasks: [], fleet: getStaticFleet() },
+    { status: 503 }
+  );
+}
+
+// The tasks still running (assigned / working) — the only rows that
+// hold agents. The fleet summary is computed from these, never from
+// the 50 newest alone: a running task older than the newest 50 still
+// holds its slice. Returns null when the table cannot be read.
+async function readActiveTasks(db) {
+  try {
+    const res = await db.from(TABLE).select('id,agent_id,fleet,status').in('status', ['assigned', 'working']);
+    if (res.error || !Array.isArray(res.data)) return null;
+    return res.data;
+  } catch {
+    return null;
+  }
+}
+
+function freeFor(summary, agentId) {
+  const row = summary.agents.find((a) => a.id === agentId);
+  return row ? row.available : FLEET_ALLOCATION[agentId];
+}
+
+export const GET = apiGuard(async function GET(request) {
+  const user = await requireUser(request);
+  if (!user) return Response.json({ error: 'sign in required' }, { status: 401 });
+  if (!isOwnerEmail(user)) return Response.json({ error: 'restricted to the throne' }, { status: 403 });
+
+  const db = await dbOrNull();
+  if (!db) return notProvisioned('The database connection is not configured.');
+  let rows = null;
+  let error = null;
+  try {
+    const res = await db.from(TABLE).select('*').order('created_at', { ascending: false }).limit(50);
+    rows = res.data;
+    error = res.error;
+  } catch (err) {
+    error = err;
+  }
+  if (error || !Array.isArray(rows)) {
+    return Response.json({
+      provisioned: false,
+      reason: NOT_PROVISIONED,
+      agents: COMMAND_AGENTS,
+      capabilities: AGENT_CAPABILITIES,
+      fleet: getStaticFleet(),
+      tasks: [],
+    });
+  }
+  const active = await readActiveTasks(db);
+  if (active === null) {
+    return Response.json({
+      provisioned: false,
+      reason: 'The command table answered, but the running tasks could not be read.',
+      agents: COMMAND_AGENTS,
+      capabilities: AGENT_CAPABILITIES,
+      fleet: getStaticFleet(),
+      tasks: [],
+    });
+  }
+  return Response.json({
+    provisioned: true,
+    agents: COMMAND_AGENTS,
+    capabilities: AGENT_CAPABILITIES,
+    fleet: getFleetSummary(active),
+    tasks: rows,
+  });
+});
+
+export const POST = apiGuard(async function POST(request) {
+  const user = await requireUser(request);
+  if (!user) return Response.json({ error: 'sign in required' }, { status: 401 });
+  if (!isOwnerEmail(user)) return Response.json({ error: 'restricted to the throne' }, { status: 403 });
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json({ error: 'bad json' }, { status: 400 });
+  }
+
+  const db = await dbOrNull();
+  if (!db) return notProvisioned('The database connection is not configured.');
+
+  // --- Retry: re-evaluate a 'needs' task with fresh inputs. ---
+  if (body && body.action === 'retry') {
+    const id = String(body.id || '');
+    if (!id) return Response.json({ error: 'retry needs a task id' }, { status: 400 });
+    let existing = null;
+    try {
+      const res = await db.from(TABLE).select('*').eq('id', id).maybeSingle();
+      existing = res.data;
+      if (res.error) return notProvisioned();
+    } catch {
+      return notProvisioned();
+    }
+    if (!existing) return Response.json({ error: 'no such task' }, { status: 404 });
+    const inputs = {
+      ...(existing.inputs && typeof existing.inputs === 'object' ? existing.inputs : {}),
+      ...(body.inputs && typeof body.inputs === 'object' ? body.inputs : {}),
+    };
+    // A 'needs' task holds nothing — its slice was released when it
+    // ended — so the free pool already includes its old force. A new
+    // force may be given; otherwise the task keeps its old one. The
+    // force scales to the task: if the new force is more than free,
+    // the difference is provisioned and the task runs.
+    const fleet = body.fleet !== undefined ? normalizeFleet(body.fleet) : normalizeFleet(existing.fleet);
+    const active = await readActiveTasks(db);
+    if (active === null) return notProvisioned();
+    const available = freeFor(getFleetSummary(active), existing.agent_id);
+    const sized = provisionFor({ fleet, available });
+    const finished = await runTask(db, existing, inputs, sized.fleet, sized.provisioned);
+    return Response.json({ task: finished });
+  }
+
+  // --- Create: validate, then run. No approval gate on the tasking flow. ---
+  const agentId = String(body?.agentId || '');
+  const direction = String(body?.direction || '').trim();
+  const kind = String(body?.kind || 'other');
+  const inputs = body?.inputs && typeof body.inputs === 'object' ? body.inputs : {};
+  if (!getCommandAgent(agentId)) {
+    return Response.json({ error: 'unknown agent — pick Sentinel, Phalanx, Dreadnought or Hub' }, { status: 400 });
+  }
+  if (!direction) {
+    return Response.json({ error: 'a direction is required' }, { status: 400 });
+  }
+  const fleet = normalizeFleet(body?.fleet);
+  const active = await readActiveTasks(db);
+  if (active === null) return notProvisioned();
+  const available = freeFor(getFleetSummary(active), agentId);
+  // The force scales to the task: more than free provisions the
+  // difference and the task runs — never a size refusal.
+  const sized = provisionFor({ fleet, available });
+
+  const record = createTaskRecord({ agentId, direction, kind, inputs, fleet: sized.fleet, fleet_provisioned: sized.provisioned });
+  let inserted = null;
+  try {
+    const res = await db.from(TABLE).insert([{
+      id: record.id,
+      agent_id: record.agent_id,
+      direction: record.direction,
+      kind: record.kind,
+      inputs: record.inputs,
+      fleet: record.fleet,
+      fleet_provisioned: record.fleet_provisioned,
+      status: 'assigned',
+      needs: null,
+      result: null,
+      created_by: 'owner',
+    }]).select('*').single();
+    if (res.error) return notProvisioned();
+    inserted = res.data;
+  } catch {
+    return notProvisioned();
+  }
+  const finished = await runTask(db, inserted || record, inputs, sized.fleet, sized.provisioned);
+  return Response.json({ task: finished });
+});
+
+// Run one task through working -> done | needs, persisting each step.
+// The audit write is best-effort (writeAudit never throws); a missing
+// audit table never fails the task.
+async function runTask(db, row, inputs, fleet, provisioned) {
+  const grown = Number.isFinite(Number(provisioned)) && Number(provisioned) > 0
+    ? Math.floor(Number(provisioned))
+    : 0;
+  let task = { ...markWorking(row), fleet: normalizeFleet(fleet), fleet_provisioned: grown };
+  try {
+    await db.from(TABLE).update({ status: 'working', fleet: task.fleet, fleet_provisioned: task.fleet_provisioned, updated_at: task.updated_at }).eq('id', task.id);
+  } catch { /* the final write below carries the outcome either way */ }
+
+  const assessment = assessTask({
+    agentId: task.agent_id,
+    kind: task.kind,
+    direction: task.direction,
+    inputs,
+  });
+  if (!assessment.executable) {
+    const needs = buildNeedsReport({
+      agentId: task.agent_id,
+      kind: task.kind,
+      direction: task.direction,
+      missing: assessment.missing,
+    });
+    task = markNeeds(task, needs);
+  } else {
+    const outcome = executeTask({
+      agentId: task.agent_id,
+      kind: task.kind,
+      direction: task.direction,
+      inputs,
+      fleet: task.fleet,
+      provisioned: task.fleet_provisioned,
+    });
+    task = outcome.executed
+      ? markDone(task, outcome.result)
+      : markNeeds(task, outcome.needs);
+  }
+
+  try {
+    await db.from(TABLE).update({
+      status: task.status,
+      needs: task.needs,
+      result: task.result,
+      inputs,
+      fleet: task.fleet,
+      fleet_provisioned: task.fleet_provisioned,
+      updated_at: task.updated_at,
+    }).eq('id', task.id);
+  } catch { /* the response below still carries the finished task */ }
+
+  await writeAudit({
+    action: 'command_task',
+    details: {
+      task_id: task.id,
+      agent: task.agent_id,
+      kind: task.kind,
+      status: task.status,
+      fleet: task.fleet,
+      fleet_provisioned: task.fleet_provisioned,
+      direction: String(task.direction || '').slice(0, 300),
+    },
+  });
+  return task;
+}
