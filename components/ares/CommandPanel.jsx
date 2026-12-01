@@ -15,6 +15,19 @@
 // for it. A task holds its slice while it runs and releases it when
 // it ends (done or needs).
 //
+// ROUND 4 (Merlin, Nov 30 ~21:41-21:43): "These are all defensive.
+// I want to be able to deploy them on tasks." The job picker now
+// offers a General task alongside the defensive jobs: a free-form
+// command in the Direction field ("FIND EVERY PICTURE OF AN APPLE
+// ON THE INTERNET AND BRING ME BACK A COUNT OF HOW MANY THERE
+// ARE"). The agent attempts it with the sources it has — a
+// find/count command reports what each public source returned, with
+// sources — or says exactly what is missing. Done results for
+// general tasks render their sources and counts plainly, with the
+// honest note that no source counts every picture on the internet.
+// No approval gate on this flow — the agent either executes or
+// reports what it needs.
+//
 // One direction per task, assigned to one agent. The task runs at once
 // and ends done (with its result) or needs (with a needs-report that
 // says exactly what is missing, why, and what would unblock it).
@@ -40,6 +53,15 @@ const KIND_TEMPLATES = {
   'assess-history': '{\n  "strikes": 10\n}',
   'fuse-readings': '{\n  "readings": {\n    "sentinel": { "score": 75, "reasons": ["scanner user-agent"] },\n    "phalanx": { "score": 80, "reasons": [] },\n    "dreadnought": { "score": 70, "reasons": [] }\n  }\n}',
   status: '{}',
+};
+
+// ROUND 4 — the General task job: a free-form command, not a listed
+// defensive capability. Offered on every agent; the Direction field
+// is the command itself.
+const GENERAL_JOB = {
+  id: 'general',
+  label: 'General task',
+  description: 'A free-form command — find, count, or look something up. The agent attempts it with the sources it has, or says exactly what is missing.',
 };
 
 // The default detachment a task sends (matches DEFAULT_FLEET in
@@ -155,6 +177,61 @@ function NeedsReport({ needs }) {
 function DoneResult({ result }) {
   if (!result || typeof result !== 'object') return null;
   const reasons = Array.isArray(result.reasons) ? result.reasons : [];
+
+  // ROUND 4 — general-task results: per-source counts with the honest
+  // note, a live task count, or the fleet numbers. No invented total.
+  if (result.kind === 'find-count-images') {
+    const sources = Array.isArray(result.sources) ? result.sources : [];
+    return (
+      <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/[0.06] px-3 py-3">
+        <p className="text-xs font-bold uppercase tracking-widest text-emerald-300">Done — found what the sources could count</p>
+        <p className="mt-2 text-sm leading-relaxed text-zinc-200">
+          {result.topic ? `“${result.topic}”` : 'The search'}
+          {result.fleet !== undefined && result.fleet !== null ? ` · ${formatNum(result.fleet)} agents sent` : ''}
+          {result.provisioned !== undefined && result.provisioned !== null && Number(result.provisioned) > 0 ? ` · ${formatNum(result.provisioned)} provisioned for this task` : ''}
+        </p>
+        {sources.length > 0 && (
+          <ul className="mt-2 flex flex-col gap-1">
+            {sources.map((s) => (
+              <li key={s.id} className="text-[12px] leading-relaxed text-zinc-400">
+                {s.name} — {s.count !== null && s.count !== undefined ? `${formatNum(s.count)} images` : 'did not answer'}
+              </li>
+            ))}
+          </ul>
+        )}
+        {result.note && <p className="mt-2 text-[12px] leading-relaxed text-zinc-400">{result.note}</p>}
+      </div>
+    );
+  }
+  if (result.kind === 'count-tasks') {
+    return (
+      <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/[0.06] px-3 py-3">
+        <p className="text-xs font-bold uppercase tracking-widest text-emerald-300">Done</p>
+        <p className="mt-2 text-sm leading-relaxed text-zinc-200">
+          {formatNum(result.count)} tasks
+          {result.source ? ` · counted from ${result.source}` : ''}
+          {result.fleet !== undefined && result.fleet !== null ? ` · ${formatNum(result.fleet)} agents sent` : ''}
+          {result.provisioned !== undefined && result.provisioned !== null && Number(result.provisioned) > 0 ? ` · ${formatNum(result.provisioned)} provisioned for this task` : ''}
+        </p>
+      </div>
+    );
+  }
+  if (result.kind === 'fleet-status') {
+    return (
+      <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/[0.06] px-3 py-3">
+        <p className="text-xs font-bold uppercase tracking-widest text-emerald-300">Done</p>
+        <p className="mt-2 text-sm leading-relaxed text-zinc-200">
+          {formatNum(result.total)} agents in the force
+          {result.standing !== undefined && result.standing !== null ? ` · ${formatNum(result.standing)} standing` : ''}
+          {result.provisioned !== undefined && result.provisioned !== null && Number(result.provisioned) > 0 ? ` · ${formatNum(result.provisioned)} provisioned` : ''}
+          {result.allocated !== undefined && result.allocated !== null ? ` · ${formatNum(result.allocated)} sent` : ''}
+          {result.available !== undefined && result.available !== null ? ` · ${formatNum(result.available)} free` : ''}
+          {result.fleet !== undefined && result.fleet !== null ? ` · ${formatNum(result.fleet)} agents sent on this task` : ''}
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/[0.06] px-3 py-3">
       <p className="text-xs font-bold uppercase tracking-widest text-emerald-300">Done</p>
@@ -335,6 +412,7 @@ export default function CommandPanel({ command, authedFetch, onRefresh }) {
         Direct the agents. Give one a job and it runs it — or tells you exactly what it needs to do it.
         No approval step, no refusal: done or needs, never a silent stall.
         The force is ten billion standing, and more if the task requires it.
+        Free-form commands work too — tell an agent to find or count something and it will attempt it with the sources it has.
       </p>
 
       {!command ? (
@@ -423,6 +501,26 @@ export default function CommandPanel({ command, authedFetch, onRefresh }) {
                     </li>
                   );
                 })}
+                <li key="general">
+                  <button
+                    type="button"
+                    onClick={() => pickKind(GENERAL_JOB.id)}
+                    aria-pressed={kind === GENERAL_JOB.id}
+                    className={`flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-left ${
+                      kind === GENERAL_JOB.id ? 'border-fuchsia-400/60 bg-fuchsia-500/[0.08]' : 'border-zinc-800 bg-black/40'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      style={{ width: 20, height: 20, flexShrink: 0 }}
+                      className={`rounded-full border-2 ${kind === GENERAL_JOB.id ? 'border-fuchsia-300 bg-fuchsia-400' : 'border-zinc-600 bg-transparent'}`}
+                    />
+                    <span>
+                      <span className="block text-xs font-bold uppercase tracking-widest text-zinc-200">{GENERAL_JOB.label}</span>
+                      <span className="block text-[11px] leading-relaxed text-zinc-400">{GENERAL_JOB.description}</span>
+                    </span>
+                  </button>
+                </li>
               </ul>
             </div>
           )}
@@ -438,6 +536,11 @@ export default function CommandPanel({ command, authedFetch, onRefresh }) {
                 placeholder="What do you want this agent to do?"
                 className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-3 text-base text-zinc-100"
               />
+              {kind === 'general' && (
+                <p className="mt-1 text-[12px] leading-relaxed text-zinc-400">
+                  Free-form command — e.g. FIND EVERY PICTURE OF AN APPLE ON THE INTERNET AND BRING ME BACK A COUNT OF HOW MANY THERE ARE.
+                </p>
+              )}
             </div>
             <div>
               <label htmlFor="command-force" className="text-xs font-bold uppercase tracking-widest text-zinc-400">Force (agents to send — the force grows to meet the task)</label>

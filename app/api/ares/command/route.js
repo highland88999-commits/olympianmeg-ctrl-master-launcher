@@ -13,8 +13,21 @@
 // Needs-reports stay for genuine capability gaps only (missing
 // information, missing access, a kind no agent runs).
 //
+// ROUND 4 (Merlin, Nov 30 ~21:41-21:43): "These are all defensive.
+// I want to be able to deploy them on tasks." The capability-kind
+// whitelist is GONE. POST accepts any free-form command text and
+// validates only agentId + direction presence; kind defaults to
+// 'general' when none is given. A direction that parses to a general
+// intent runs through the async general executor (executeGeneralTask)
+// with the runtime's fetch and the context the route can already
+// read (the fleet summary from the running tasks, a live count of
+// the command table). Defensive kinds run the synchronous scorer
+// path exactly as before. A find/count command that no public source
+// answers ends in a needs-report naming the missing source — never
+// a fabricated number.
+//
 // GET /api/ares/command -> { provisioned, agents, capabilities, fleet, tasks }
-// POST /api/ares/command { agentId, direction, kind, inputs, fleet }
+// POST /api/ares/command { agentId, direction, kind?, inputs?, fleet? }
 //   -> creates the task, provisions the force, runs it, and returns
 //      the finished task (status 'done' with result, or 'needs' with
 //      a needs-report for a genuine capability gap).
@@ -51,6 +64,7 @@ import {
   provisionFor,
   assessTask,
   executeTask,
+  executeGeneralTask,
   buildNeedsReport,
   createTaskRecord,
   markWorking,
@@ -87,6 +101,19 @@ async function readActiveTasks(db) {
     const res = await db.from(TABLE).select('id,agent_id,fleet,status').in('status', ['assigned', 'working']);
     if (res.error || !Array.isArray(res.data)) return null;
     return res.data;
+  } catch {
+    return null;
+  }
+}
+
+// A live count of the command table, for "how many tasks" commands.
+// Best-effort: null when the table cannot be read — the command
+// needs-reports then, instead of guessing a number.
+async function readTaskCount(db) {
+  try {
+    const res = await db.from(TABLE).select('id', { count: 'exact' }).limit(0);
+    if (res && typeof res.count === 'number') return res.count;
+    return null;
   } catch {
     return null;
   }
@@ -185,14 +212,20 @@ export const POST = apiGuard(async function POST(request) {
     if (active === null) return notProvisioned();
     const available = freeFor(getFleetSummary(active), existing.agent_id);
     const sized = provisionFor({ fleet, available });
-    const finished = await runTask(db, existing, inputs, sized.fleet, sized.provisioned);
+    const finished = await runTask(db, existing, inputs, sized.fleet, sized.provisioned, {
+      fetchImpl: runtimeFetch(),
+      context: { fleet: getFleetSummary(active), taskCount: await readTaskCount(db) },
+    });
     return Response.json({ task: finished });
   }
 
-  // --- Create: validate, then run. No approval gate on the tasking flow. ---
+  // --- Create: validate, then run. No approval gate on the tasking flow.
+  // ROUND 4 — the whitelist is gone: only agentId + direction are
+  // validated. kind defaults to 'general' when none is given; any
+  // free-form command text is accepted and parsed for an intent.
   const agentId = String(body?.agentId || '');
   const direction = String(body?.direction || '').trim();
-  const kind = String(body?.kind || 'other');
+  const kind = String(body?.kind || 'general');
   const inputs = body?.inputs && typeof body.inputs === 'object' ? body.inputs : {};
   if (!getCommandAgent(agentId)) {
     return Response.json({ error: 'unknown agent — pick Sentinel, Phalanx, Dreadnought or Hub' }, { status: 400 });
@@ -229,14 +262,30 @@ export const POST = apiGuard(async function POST(request) {
   } catch {
     return notProvisioned();
   }
-  const finished = await runTask(db, inserted || record, inputs, sized.fleet, sized.provisioned);
+  const finished = await runTask(db, inserted || record, inputs, sized.fleet, sized.provisioned, {
+    fetchImpl: runtimeFetch(),
+    context: { fleet: getFleetSummary(active), taskCount: await readTaskCount(db) },
+  });
   return Response.json({ task: finished });
 });
+
+// The runtime's fetch, for general commands that ask public sources.
+// Null when the runtime has none — a find/count command then
+// needs-reports instead of pretending it asked.
+function runtimeFetch() {
+  if (typeof globalThis !== 'undefined' && typeof globalThis.fetch === 'function') {
+    return globalThis.fetch.bind(globalThis);
+  }
+  return null;
+}
 
 // Run one task through working -> done | needs, persisting each step.
 // The audit write is best-effort (writeAudit never throws); a missing
 // audit table never fails the task.
-async function runTask(db, row, inputs, fleet, provisioned) {
+// ROUND 4 — a task whose direction parsed to a general intent runs
+// through the async general executor (options.fetchImpl + options.
+// context); defensive tasks run the synchronous scorer path as before.
+async function runTask(db, row, inputs, fleet, provisioned, options = {}) {
   const grown = Number.isFinite(Number(provisioned)) && Number(provisioned) > 0
     ? Math.floor(Number(provisioned))
     : 0;
@@ -259,6 +308,20 @@ async function runTask(db, row, inputs, fleet, provisioned) {
       missing: assessment.missing,
     });
     task = markNeeds(task, needs);
+  } else if (assessment.intent) {
+    const outcome = await executeGeneralTask({
+      agentId: task.agent_id,
+      direction: task.direction,
+      inputs,
+      fleet: task.fleet,
+      provisioned: task.fleet_provisioned,
+      intent: assessment.intent,
+      fetchImpl: options.fetchImpl || null,
+      context: options.context || null,
+    });
+    task = outcome.executed
+      ? markDone(task, outcome.result)
+      : markNeeds(task, outcome.needs);
   } else {
     const outcome = executeTask({
       agentId: task.agent_id,
