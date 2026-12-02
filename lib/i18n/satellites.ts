@@ -302,6 +302,10 @@ export const SATELLITES: SatelliteEntry[] = [
   // space & exploration: ARGUS/OBSERVATORY, like Mars and the Earths.
   { key: "moon", route: "/moon", pos: "ARTEMIS", section: "OBSERVATORY", constellation: "ARGUS" },
   { key: "sun-base", route: "/sun-base", pos: "ARTEMIS", section: "OBSERVATORY", constellation: "ARGUS" },
+  // EARTH-BOLT (Bolt, the living Earth-bolt — the CGI Earth-bolt who
+  // answers any question through Gemini) sits with the ATHENA wisdom
+  // row beside human-ai and omega-mind: THOTH/AI PROGRAMS.
+  { key: "earth-bolt", route: "/earth-bolt", pos: "ATHENA", section: "AI PROGRAMS", constellation: "THOTH" },
 ];
 
 export interface SectionDef { name: string; key: string; constellation: string; }
