@@ -1,7 +1,9 @@
 // components/fortress/PlutoWorld.jsx — the Fortress of Solitude's frozen
-// world (Pluto), built in CGI. Procedural three.js + canvas textures,
-// in the Fortress's own ice-crystal idiom: pale ice, cyan glow, no
-// imported models, no video. Merlin (Nov 28): the Fortress is a 3D
+// world (Pluto), built in CGI. Procedural three.js; the floor and the
+// mountain walls wear Merlin's frosted-ice image (Dec 2 ~02:48-02:49),
+// the sky is a canvas texture — in the Fortress's own ice-crystal
+// idiom: pale ice, cyan glow, no imported models, no video. Merlin
+// (Nov 28): the Fortress is a 3D
 // space inside a frozen world (Pluto); users land on the floor that
 // holds the crystals.
 //
@@ -11,94 +13,9 @@
 // retextures it); the domes are the frozen sky (Set Walls still
 // retextures the outer dome). dispose() removes everything it added.
 
-import { DISC_Y, ICE_Y } from '@/lib/fortress/pluto';
-
-// Deterministic pseudo-random so the spires sit in the same places
-// every visit (no reshuffle on reload).
-function mulberry32(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-// The Pluto ice plain: pale blue-white with hairline cracks and sparkle.
-function makeIceTexture(THREE) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d');
-  const g = ctx.createLinearGradient(0, 0, 512, 512);
-  g.addColorStop(0, '#dceefb');
-  g.addColorStop(0.5, '#c3ddf2');
-  g.addColorStop(1, '#d8ecf9');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 512, 512);
-  const rand = mulberry32(1337);
-  // Hairline cracks.
-  ctx.strokeStyle = 'rgba(90, 140, 190, 0.35)';
-  ctx.lineWidth = 1;
-  for (let i = 0; i < 46; i++) {
-    let x = rand() * 512;
-    let y = rand() * 512;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    for (let s = 0; s < 5; s++) {
-      x += (rand() - 0.5) * 120;
-      y += (rand() - 0.5) * 120;
-      ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-  }
-  // Sparkle.
-  for (let i = 0; i < 320; i++) {
-    ctx.fillStyle = `rgba(255, 255, 255, ${0.25 + rand() * 0.55})`;
-    ctx.fillRect(rand() * 512, rand() * 512, 1.6, 1.6);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(28, 28);
-  return tex;
-}
-
-// The crystal-floor top: deeper ice-blue with cyan veins.
-function makePlatformTexture(THREE) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d');
-  const g = ctx.createRadialGradient(256, 256, 20, 256, 256, 256);
-  g.addColorStop(0, '#9fd8ee');
-  g.addColorStop(0.6, '#6fb3d8');
-  g.addColorStop(1, '#4a86b3');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 512, 512);
-  const rand = mulberry32(4242);
-  ctx.strokeStyle = 'rgba(0, 242, 255, 0.5)';
-  ctx.lineWidth = 1.4;
-  for (let i = 0; i < 26; i++) {
-    let x = rand() * 512;
-    let y = rand() * 512;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    for (let s = 0; s < 4; s++) {
-      x += (rand() - 0.5) * 160;
-      y += (rand() - 0.5) * 160;
-      ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-  }
-  for (let i = 0; i < 200; i++) {
-    ctx.fillStyle = `rgba(255, 255, 255, ${0.2 + rand() * 0.5})`;
-    ctx.fillRect(rand() * 512, rand() * 512, 1.5, 1.5);
-  }
-  return new THREE.CanvasTexture(canvas);
-}
+import { DISC_Y, ICE_Y, mulberry32, plutoLayout } from '@/lib/fortress/pluto';
+import { frostTexture, FLOOR_WALL_FROST_IMAGE, MOUNTAIN_BLUE_ROCK_IMAGE, ICE_PLAIN_REPEAT, FLOOR_DISC_REPEAT, WALL_REPEAT } from '@/lib/fortress/frost-textures';
+import { makeBlueLightMaterial, scrollBlueLight, BLUE_LIGHT_REPEAT_X_OUTER, BLUE_LIGHT_REPEAT_X_INNER, BLUE_LIGHT_SCROLL_OUTER, BLUE_LIGHT_SCROLL_INNER, BLUE_LIGHT_OPACITY_OUTER, BLUE_LIGHT_OPACITY_INNER } from '@/lib/fortress/blue-light';
 
 // The frozen Pluto sky: pale horizon, deep indigo zenith, a faint far
 // sun and stars. Painted once, wrapped on the sky domes.
@@ -154,9 +71,19 @@ export function buildPlutoWorld(THREE, scene) {
   sun.position.set(80, 50, -100);
   track(sun);
 
-  // The Pluto ice plain, unbounded under the platform.
+  // The Pluto ice plain, unbounded under the platform — wrapped in
+  // Merlin's frosted-ice image (Dec 2 ~02:48), not the old procedural
+  // canvas texture. One loader, four textures: the plain repeats the
+  // image (fronds read at walking scale), the disc wears it once, and
+  // the mountain sides wear blue rock (Dec 2 ~02:58, final) — the
+  // rock underneath, with the snow shells as the ice layer over it
+  // where they exist (WinterPortals.jsx).
+  const frostLoader = new THREE.TextureLoader();
+  const plainTex = frostTexture(THREE, frostLoader, FLOOR_WALL_FROST_IMAGE, ICE_PLAIN_REPEAT);
+  const discTex = frostTexture(THREE, frostLoader, FLOOR_WALL_FROST_IMAGE, FLOOR_DISC_REPEAT);
+  const rockTex = frostTexture(THREE, frostLoader, MOUNTAIN_BLUE_ROCK_IMAGE, WALL_REPEAT);
   const iceMat = new THREE.MeshStandardMaterial({
-    map: makeIceTexture(THREE),
+    map: plainTex,
     color: 0xd7e9f7,
     roughness: 0.6,
     metalness: 0.05,
@@ -170,7 +97,7 @@ export function buildPlutoWorld(THREE, scene) {
   // that holds the crystals. The top disc is its own mesh so the
   // page's Set Floor can retexture it exactly as before.
   const platformMat = new THREE.MeshStandardMaterial({
-    map: makePlatformTexture(THREE),
+    map: discTex,
     color: 0x9fd4e8,
     roughness: 0.4,
     metalness: 0.1,
@@ -183,7 +110,7 @@ export function buildPlutoWorld(THREE, scene) {
   track(platformBody);
 
   const floorMat = new THREE.MeshStandardMaterial({
-    map: makePlatformTexture(THREE),
+    map: discTex,
     color: 0xbfe6f5,
     roughness: 0.35,
     metalness: 0.1,
@@ -224,9 +151,21 @@ export function buildPlutoWorld(THREE, scene) {
   );
   track(innerDome);
 
-  // Ice spires on the plain: distant frozen mountains, fixed places.
-  const rand = mulberry32(20261128);
+  // Mountains: deterministic ice spires ringing the plain (the world
+  // Merlin ordered is a frozen Pluto — the spires are the mountains).
+  // The layout lives in lib/fortress/pluto.js (plutoLayout) so the
+  // winter portals agree with the world on where every mountain
+  // stands; the sequence is test-pinned and never moves.
+  const { spires, shards } = plutoLayout();
+  // Mountain sides: blue rock (the rock underneath). The snow peak
+  // caps in WinterPortals.jsx are the ice layer over the top of every
+  // spire (all 21, portal mountains included — the caps start 55% up,
+  // so the portal faces at the bottom stay clear); the 6 near shards
+  // wear full snow shells. The old full shells over the 8 non-portal
+  // mountains were replaced by the caps Dec 2 ~03:17 (snow on the
+  // peaks, baseline trimmed — see STATE.md).
   const spireMat = new THREE.MeshStandardMaterial({
+    map: rockTex,
     color: 0xcfe6ff,
     roughness: 0.35,
     metalness: 0.05,
@@ -234,39 +173,35 @@ export function buildPlutoWorld(THREE, scene) {
     emissive: 0x7fb8e8,
     emissiveIntensity: 0.12,
   });
-  for (let i = 0; i < 12; i++) {
-    const angle = (i / 12) * Math.PI * 2 + rand() * 0.4;
-    const dist = 70 + rand() * 150;
-    const h = 14 + rand() * 28;
-    const r = 3 + rand() * 6;
-    const spire = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), spireMat);
-    spire.position.set(Math.cos(angle) * dist, ICE_Y + h / 2, Math.sin(angle) * dist);
-    spire.rotation.y = rand() * Math.PI;
+  for (const spireData of spires) {
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(spireData.r, spireData.h, 7), spireMat);
+    spire.position.set(spireData.x, spireData.y, spireData.z);
+    spire.rotation.y = spireData.rotY;
     track(spire);
   }
   // Small shards near the platform, so the near ice is not bare.
-  for (let i = 0; i < 6; i++) {
-    const angle = rand() * Math.PI * 2;
-    const dist = 20 + rand() * 18;
-    const h = 3 + rand() * 4;
-    const shard = new THREE.Mesh(new THREE.ConeGeometry(1 + rand(), h, 6), spireMat);
-    shard.position.set(Math.cos(angle) * dist, ICE_Y + h / 2, Math.sin(angle) * dist);
-    shard.rotation.z = (rand() - 0.5) * 0.3;
+  for (const shardData of shards) {
+    const shard = new THREE.Mesh(new THREE.ConeGeometry(shardData.r, shardData.h, 6), spireMat);
+    shard.position.set(shardData.x, shardData.y, shardData.z);
+    shard.rotation.z = shardData.rotZ;
     track(shard);
   }
 
   // The beacon: a tall cyan light pillar above the platform centre —
-  // the way home when you have drifted out over the ice.
-  const beaconMat = new THREE.MeshBasicMaterial({
-    color: 0x00f2ff, transparent: true, opacity: 0.14,
-    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
-  });
+  // the way home when you have drifted out over the ice. Wrapped in
+  // Merlin's blue-light image (Dec 2 ~02:52), mirrored + stacked in
+  // two layers — the outer pillar and the inner core — semi-transparent
+  // like the crystals, scrolling downwards like power from the sky.
+  // The scroll runs from updateBeacon(dt), called by the page's
+  // animate loop.
+  const beaconMat = makeBlueLightMaterial(THREE, frostLoader, BLUE_LIGHT_REPEAT_X_OUTER, BLUE_LIGHT_OPACITY_OUTER);
   const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.6, 70, 12, 1, true), beaconMat);
   beacon.position.set(0, DISC_Y + 35, 0);
   track(beacon);
+  const beaconCoreMat = makeBlueLightMaterial(THREE, frostLoader, BLUE_LIGHT_REPEAT_X_INNER, BLUE_LIGHT_OPACITY_INNER);
   const beaconCore = new THREE.Mesh(
     new THREE.CylinderGeometry(0.12, 0.12, 70, 8, 1, true),
-    new THREE.MeshBasicMaterial({ color: 0x00f2ff, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+    beaconCoreMat,
   );
   beaconCore.position.set(0, DISC_Y + 35, 0);
   track(beaconCore);
@@ -275,6 +210,12 @@ export function buildPlutoWorld(THREE, scene) {
     floorMesh,
     outerDome,
     innerDome,
+    // Scroll the beacon wrap downwards (light falling from the sky).
+    // Called every frame by the page's animate loop.
+    updateBeacon(dt) {
+      scrollBlueLight(beaconMat, dt, BLUE_LIGHT_SCROLL_OUTER);
+      scrollBlueLight(beaconCoreMat, dt, BLUE_LIGHT_SCROLL_INNER);
+    },
     dispose() {
       for (const obj of added) {
         scene.remove(obj);

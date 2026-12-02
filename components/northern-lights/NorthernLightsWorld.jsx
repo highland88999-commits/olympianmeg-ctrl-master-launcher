@@ -1,0 +1,378 @@
+// components/northern-lights/NorthernLightsWorld.jsx — the Northern
+// Lights lookout (Merlin, Dec 1, 2026): a dark Arctic hilltop at
+// night, built in procedural CGI, no models, no video. A wooden
+// lookout deck with two telescopes, snow ground, distant snow-capped
+// mountains, a few pines — and the aurora overhead: three big curved
+// ribbon planes with a canvas gradient texture (green/teal/violet),
+// gently swaying and breathing. Stars, a pale moon, falling snow.
+//
+// Builder pattern (PlutoWorld): buildNorthernLightsWorld(THREE, scene)
+// adds the world and returns { colliders, groundHeight, snow, update,
+// dispose }. The floor is flat (groundHeight is 0 everywhere); the
+// deck sits flush with the snow so the walker steps on and off it.
+// Colliders are the telescopes, deck rails and pines — the walker
+// walks around them, never through them. Unbounded: the snowy plain
+// runs on past the lookout (the no-barriers law).
+
+import { mulberry32 } from '@/lib/fortress/pluto';
+
+/** Lookout layout seed — the mountains, pines and stars sit in the same places every visit. */
+const LOOKOUT_SEED = 20261210;
+/** Snowfall flakes over the lookout. */
+const SNOW_COUNT = 350;
+/** Stars in the night sky. */
+const STAR_COUNT = 600;
+
+export function buildNorthernLightsWorld(THREE, scene) {
+  const group = new THREE.Group();
+  const disposables = [];
+  const colliders = [];
+  const rand = mulberry32(LOOKOUT_SEED);
+  const track = (obj) => { group.add(obj); return obj; };
+  const makeMat = (opts) => {
+    const m = new THREE.MeshStandardMaterial(opts);
+    disposables.push(m);
+    return m;
+  };
+  const makeBasicMat = (opts) => {
+    const m = new THREE.MeshBasicMaterial(opts);
+    disposables.push(m);
+    return m;
+  };
+  const makeGeo = (g) => { disposables.push(g); return g; };
+
+  // ——— Light: cold night ambient, a pale moon, one warm deck lamp. ———
+  group.add(new THREE.AmbientLight(0x5a6f9e, 0.7));
+  const moonLight = new THREE.DirectionalLight(0xd8e6ff, 1.0);
+  moonLight.position.set(60, 90, -40);
+  group.add(moonLight);
+  const deckLamp = new THREE.PointLight(0xffc46b, 26, 22, 1.6);
+  deckLamp.position.set(-6.5, 3.6, 9);
+  group.add(deckLamp);
+
+  // ——— The sky: a night dome, near-black up top, teal at the horizon. ———
+  const skyCanvas = document.createElement('canvas');
+  skyCanvas.width = 4;
+  skyCanvas.height = 256;
+  const skyCtx = skyCanvas.getContext('2d');
+  const skyGrad = skyCtx.createLinearGradient(0, 0, 0, 256);
+  skyGrad.addColorStop(0, '#02040c');
+  skyGrad.addColorStop(0.55, '#061631');
+  skyGrad.addColorStop(0.8, '#0d2f45');
+  skyGrad.addColorStop(1, '#123f4a');
+  skyCtx.fillStyle = skyGrad;
+  skyCtx.fillRect(0, 0, 4, 256);
+  const skyTex = new THREE.CanvasTexture(skyCanvas);
+  skyTex.colorSpace = THREE.SRGBColorSpace;
+  disposables.push(skyTex);
+  const sky = new THREE.Mesh(
+    makeGeo(new THREE.SphereGeometry(320, 24, 16)),
+    makeMat({ map: skyTex, side: THREE.BackSide, fog: false }),
+  );
+  track(sky);
+
+  // ——— Stars: 600 points scattered over the upper dome. ———
+  const starRand = mulberry32(20261212);
+  const starPositions = new Float32Array(STAR_COUNT * 3);
+  for (let i = 0; i < STAR_COUNT; i++) {
+    const a = starRand() * Math.PI * 2;
+    const e = 0.08 + starRand() * 1.35;
+    const r = 300;
+    starPositions[i * 3] = Math.cos(a) * Math.cos(e) * r;
+    starPositions[i * 3 + 1] = Math.sin(e) * r;
+    starPositions[i * 3 + 2] = Math.sin(a) * Math.cos(e) * r;
+  }
+  const starGeo = makeGeo(new THREE.BufferGeometry());
+  starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+  const starMat = new THREE.PointsMaterial({
+    color: 0xffffff, size: 1.6, sizeAttenuation: false,
+    transparent: true, opacity: 0.9, depthWrite: false, fog: false,
+  });
+  disposables.push(starMat);
+  const stars = new THREE.Points(starGeo, starMat);
+  stars.frustumCulled = false;
+  group.add(stars);
+
+  // ——— The moon: a pale disc low in the east. ———
+  const moon = new THREE.Mesh(
+    makeGeo(new THREE.CircleGeometry(9, 32)),
+    makeBasicMat({ color: 0xe8f0ff, fog: false }),
+  );
+  moon.position.set(150, 95, -190);
+  moon.lookAt(0, 20, 0);
+  track(moon);
+
+  // ——— The aurora: three big curved ribbons high in the northern sky,
+  // sharing one canvas gradient texture (green/teal/violet, soft at
+  // the edges). The page's update() sways them and drifts the texture. ———
+  const auroraCanvas = document.createElement('canvas');
+  auroraCanvas.width = 256;
+  auroraCanvas.height = 256;
+  const auroraCtx = auroraCanvas.getContext('2d');
+  const auroraGrad = auroraCtx.createLinearGradient(0, 0, 0, 256);
+  auroraGrad.addColorStop(0, 'rgba(160,107,255,0)');
+  auroraGrad.addColorStop(0.22, 'rgba(160,107,255,0.55)');
+  auroraGrad.addColorStop(0.5, 'rgba(46,230,200,0.75)');
+  auroraGrad.addColorStop(0.78, 'rgba(77,255,136,0.9)');
+  auroraGrad.addColorStop(1, 'rgba(77,255,136,0)');
+  auroraCtx.fillStyle = auroraGrad;
+  auroraCtx.fillRect(0, 0, 256, 256);
+  auroraCtx.globalCompositeOperation = 'destination-in';
+  const edgeGrad = auroraCtx.createLinearGradient(0, 0, 256, 0);
+  edgeGrad.addColorStop(0, 'rgba(0,0,0,0)');
+  edgeGrad.addColorStop(0.25, 'rgba(0,0,0,1)');
+  edgeGrad.addColorStop(0.75, 'rgba(0,0,0,1)');
+  edgeGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  auroraCtx.fillStyle = edgeGrad;
+  auroraCtx.fillRect(0, 0, 256, 256);
+  const auroraTex = new THREE.CanvasTexture(auroraCanvas);
+  auroraTex.colorSpace = THREE.SRGBColorSpace;
+  auroraTex.wrapS = THREE.RepeatWrapping;
+  disposables.push(auroraTex);
+
+  const ribbons = [];
+  const ribbonSpecs = [
+    { w: 230, h: 42, y: 78, z: -110, phase: 0.0, tilt: 0.12 },
+    { w: 190, h: 30, y: 62, z: -95, phase: 1.7, tilt: -0.08 },
+    { w: 260, h: 36, y: 92, z: -130, phase: 3.4, tilt: 0.05 },
+  ];
+  for (const spec of ribbonSpecs) {
+    const geo = makeGeo(new THREE.PlaneGeometry(spec.w, spec.h, 48, 6));
+    const pos = geo.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      pos.setZ(i, Math.sin(x * 0.02 + spec.phase) * 7 + Math.cos(x * 0.008) * 4);
+    }
+    geo.computeVertexNormals();
+    const mat = makeBasicMat({
+      map: auroraTex, transparent: true, opacity: 0.75,
+      side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      depthWrite: false, fog: false,
+    });
+    const ribbon = new THREE.Mesh(geo, mat);
+    ribbon.position.set(0, spec.y, spec.z);
+    ribbon.rotation.x = spec.tilt;
+    track(ribbon);
+    ribbons.push({ mesh: ribbon, baseY: spec.y, baseRotZ: 0, phase: spec.phase });
+  }
+
+  // ——— The ground: a wide snow field. ———
+  const ground = new THREE.Mesh(
+    makeGeo(new THREE.CircleGeometry(220, 48)),
+    makeMat({ color: 0xdde9f7, roughness: 0.95, metalness: 0 }),
+  );
+  ground.rotation.x = -Math.PI / 2;
+  track(ground);
+  for (let i = 0; i < 12; i++) {
+    const a = rand() * Math.PI * 2;
+    const d = 35 + rand() * 120;
+    const mound = new THREE.Mesh(
+      makeGeo(new THREE.SphereGeometry(4 + rand() * 8, 16, 10)),
+      makeMat({ color: 0xd2e2f5, roughness: 1, metalness: 0 }),
+    );
+    mound.scale.y = 0.2;
+    mound.position.set(Math.cos(a) * d, 0, Math.sin(a) * d);
+    track(mound);
+  }
+
+  // ——— The lookout deck: a wooden platform flush with the snow
+  // (top at y = 0), 16 wide by 12 deep, centred at (0, 0, 4). ———
+  const deckMat = makeMat({ color: 0x6b4a2a, roughness: 0.9, metalness: 0 });
+  const deck = new THREE.Mesh(makeGeo(new THREE.BoxGeometry(16, 0.3, 12)), deckMat);
+  deck.position.set(0, -0.15, 4);
+  track(deck);
+  const railMat = makeMat({ color: 0x4a3220, roughness: 0.9, metalness: 0 });
+  const postGeo = makeGeo(new THREE.CylinderGeometry(0.09, 0.11, 1.0, 8));
+  const railPosts = [];
+  for (let x = -8; x <= 8; x += 2) {
+    railPosts.push([x, -2]);
+    if (Math.abs(x) > 2) railPosts.push([x, 10]);
+  }
+  for (let z = 0; z <= 8; z += 2) {
+    railPosts.push([-8, z]);
+    railPosts.push([8, z]);
+  }
+  for (const [px, pz] of railPosts) {
+    const post = new THREE.Mesh(postGeo, railMat);
+    post.position.set(px, 0.5, pz);
+    track(post);
+    colliders.push({ x: px, z: pz, r: 0.3 });
+  }
+  const railBarGeo = makeGeo(new THREE.BoxGeometry(16, 0.09, 0.09));
+  const railBarGeoSide = makeGeo(new THREE.BoxGeometry(0.09, 0.09, 12));
+  for (const [bx, bz, geo, rotY] of [
+    [0, -2, railBarGeo, 0],
+    [-8, 4, railBarGeoSide, 0],
+    [8, 4, railBarGeoSide, 0],
+  ]) {
+    const bar = new THREE.Mesh(geo, railMat);
+    bar.position.set(bx, 0.95, bz);
+    bar.rotation.y = rotY;
+    track(bar);
+  }
+  // South rail: two runs with a gap in the middle (|x| < 2) to walk off the deck.
+  for (const [bx, bw] of [[-5, 6], [5, 6]]) {
+    const bar = new THREE.Mesh(makeGeo(new THREE.BoxGeometry(bw, 0.09, 0.09)), railMat);
+    bar.position.set(bx, 0.95, 10);
+    track(bar);
+  }
+
+  // ——— Deck lamp: a post with a warm globe on the deck's west corner. ———
+  const lampPoleMat = makeMat({ color: 0x2a2a2a, roughness: 0.6, metalness: 0.4 });
+  const lampGlobeMat = makeMat({ color: 0xffe6a8, emissive: 0xffc46b, emissiveIntensity: 2.0 });
+  const lampPole = new THREE.Mesh(makeGeo(new THREE.CylinderGeometry(0.09, 0.12, 3.4, 8)), lampPoleMat);
+  lampPole.position.set(-6.5, 1.7, 9);
+  track(lampPole);
+  const lampGlobe = new THREE.Mesh(makeGeo(new THREE.SphereGeometry(0.32, 12, 10)), lampGlobeMat);
+  lampGlobe.position.set(-6.5, 3.55, 9);
+  track(lampGlobe);
+  colliders.push({ x: -6.5, z: 9, r: 0.4 });
+
+  // ——— Telescopes: two, on tripods on the deck, aimed up at the aurora. ———
+  const scopeMat = makeMat({ color: 0x30343a, roughness: 0.4, metalness: 0.7 });
+  const legMat = makeMat({ color: 0x5a3a1e, roughness: 0.9, metalness: 0 });
+  const legGeo = makeGeo(new THREE.CylinderGeometry(0.05, 0.06, 1.7, 6));
+  const tubeGeo = makeGeo(new THREE.CylinderGeometry(0.18, 0.22, 1.7, 12));
+  const eyeGeo = makeGeo(new THREE.CylinderGeometry(0.08, 0.08, 0.25, 8));
+  for (const [tx, tz] of [[-5, 1], [5, 1]]) {
+    const scope = new THREE.Group();
+    scope.position.set(tx, 0, tz);
+    for (let leg = 0; leg < 3; leg++) {
+      const a = (leg / 3) * Math.PI * 2;
+      const legMesh = new THREE.Mesh(legGeo, legMat);
+      legMesh.position.set(Math.cos(a) * 0.35, 0.75, Math.sin(a) * 0.35);
+      legMesh.rotation.z = Math.cos(a) * 0.45;
+      legMesh.rotation.x = -Math.sin(a) * 0.45;
+      scope.add(legMesh);
+    }
+    const tube = new THREE.Mesh(tubeGeo, scopeMat);
+    tube.position.set(0, 1.75, -0.25);
+    tube.rotation.x = -Math.PI / 2 + 0.6;
+    scope.add(tube);
+    const eye = new THREE.Mesh(eyeGeo, scopeMat);
+    eye.position.set(0, 1.35, 0.42);
+    eye.rotation.x = -Math.PI / 2 + 0.6;
+    scope.add(eye);
+    track(scope);
+    colliders.push({ x: tx, z: tz, r: 0.9 });
+  }
+
+  // ——— Distant mountains: grey-blue cones with snow caps, ringing the far north and east. ———
+  const rockMat = makeMat({ color: 0x3a4a63, roughness: 1, metalness: 0 });
+  const capMat = makeMat({ color: 0xf2f8ff, roughness: 0.95, metalness: 0 });
+  for (let i = 0; i < 7; i++) {
+    const a = -Math.PI * 0.75 + (i / 6) * Math.PI * 1.5;
+    const d = 150 + rand() * 40;
+    const x = Math.cos(a) * d;
+    const z = Math.sin(a) * d;
+    const r = 26 + rand() * 18;
+    const h = 38 + rand() * 24;
+    const mountain = new THREE.Mesh(makeGeo(new THREE.ConeGeometry(r, h, 7)), rockMat);
+    mountain.position.set(x, h / 2 - 1, z);
+    mountain.rotation.y = rand() * Math.PI;
+    track(mountain);
+    const capH = h * 0.32;
+    const cap = new THREE.Mesh(
+      makeGeo(new THREE.ConeGeometry(r * (capH / h), capH, 7)),
+      capMat,
+    );
+    cap.position.set(x, h - capH / 2 - 0.8, z);
+    cap.rotation.y = mountain.rotation.y;
+    track(cap);
+  }
+
+  // ——— Pines: eight, scattered clear of the deck and the spawn lane. ———
+  const pineMat = makeMat({ color: 0x14301f, roughness: 0.95, metalness: 0 });
+  const trunkMat = makeMat({ color: 0x3a2818, roughness: 0.95, metalness: 0 });
+  const trunkGeo = makeGeo(new THREE.CylinderGeometry(0.25, 0.35, 1.6, 8));
+  const pineGeoA = makeGeo(new THREE.ConeGeometry(2.2, 3.4, 8));
+  const pineGeoB = makeGeo(new THREE.ConeGeometry(1.6, 2.8, 8));
+  let pines = 0;
+  let pineGuard = 0;
+  while (pines < 8 && pineGuard < 100) {
+    pineGuard += 1;
+    const a = rand() * Math.PI * 2;
+    const d = 22 + rand() * 45;
+    const x = Math.cos(a) * d;
+    const z = Math.sin(a) * d;
+    if (Math.abs(x) < 12 && z > -4 && z < 14) continue;
+    if (Math.abs(x) < 4 && z > 8) continue;
+    const s = 0.9 + rand() * 0.9;
+    const tree = new THREE.Group();
+    tree.position.set(x, 0, z);
+    tree.scale.setScalar(s);
+    const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+    trunk.position.y = 0.8;
+    tree.add(trunk);
+    const coneA = new THREE.Mesh(pineGeoA, pineMat);
+    coneA.position.y = 3.0;
+    tree.add(coneA);
+    const coneB = new THREE.Mesh(pineGeoB, pineMat);
+    coneB.position.y = 5.0;
+    tree.add(coneB);
+    track(tree);
+    colliders.push({ x, z, r: 1.4 * s });
+    pines += 1;
+  }
+
+  // ——— Falling snow over the lookout. ———
+  const snowRand = mulberry32(20261213);
+  const positions = new Float32Array(SNOW_COUNT * 3);
+  const speeds = new Float32Array(SNOW_COUNT);
+  const phases = new Float32Array(SNOW_COUNT);
+  for (let i = 0; i < SNOW_COUNT; i++) {
+    positions[i * 3] = (snowRand() - 0.5) * 170;
+    positions[i * 3 + 1] = snowRand() * 45;
+    positions[i * 3 + 2] = (snowRand() - 0.5) * 170;
+    speeds[i] = 0.6 + snowRand() * 1.2;
+    phases[i] = snowRand() * Math.PI * 2;
+  }
+  const snowGeo = makeGeo(new THREE.BufferGeometry());
+  snowGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const snowMatPoints = new THREE.PointsMaterial({
+    color: 0xffffff, size: 0.5, transparent: true, opacity: 0.9,
+    sizeAttenuation: true, depthWrite: false,
+  });
+  disposables.push(snowMatPoints);
+  const snowPoints = new THREE.Points(snowGeo, snowMatPoints);
+  snowPoints.frustumCulled = false;
+  group.add(snowPoints);
+  const snow = {
+    points: snowPoints,
+    update(dt, timeS) {
+      if (dt <= 0) return;
+      const attr = snowGeo.getAttribute('position');
+      const arr = attr.array;
+      for (let i = 0; i < SNOW_COUNT; i++) {
+        arr[i * 3 + 1] -= speeds[i] * dt;
+        arr[i * 3] += Math.sin(timeS * 0.7 + phases[i]) * 0.25 * dt;
+        if (arr[i * 3 + 1] < 0) arr[i * 3 + 1] = 45;
+      }
+      attr.needsUpdate = true;
+    },
+  };
+
+  scene.add(group);
+  scene.fog = new THREE.Fog(0x0a1e33, 90, 300);
+
+  return {
+    colliders,
+    groundHeight: () => 0,
+    snow,
+    update(dt, timeS) {
+      // The aurora breathes: ribbons sway, bob, and their gradient drifts.
+      auroraTex.offset.x = (timeS * 0.01) % 1;
+      for (const ribbon of ribbons) {
+        ribbon.mesh.rotation.z = ribbon.baseRotZ + Math.sin(timeS * 0.12 + ribbon.phase) * 0.03;
+        ribbon.mesh.position.y = ribbon.baseY + Math.sin(timeS * 0.2 + ribbon.phase) * 1.5;
+      }
+    },
+    dispose() {
+      scene.remove(group);
+      scene.fog = null;
+      for (const d of disposables) {
+        if (d && typeof d.dispose === 'function') d.dispose();
+      }
+    },
+  };
+}

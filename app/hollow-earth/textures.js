@@ -7,6 +7,8 @@
  */
 import * as THREE from 'three';
 
+import { texturePath } from '../../lib/textures/catalog.js';
+
 function mulberry32(seed) {
   let a = seed >>> 0;
   return function () {
@@ -27,6 +29,28 @@ export function makeCanvasTexture(size, drawFn) {
   tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+// A wrap from the texture database (Dec 2, 2026): the image for the
+// given catalog id, mirrored in every edge (the standing wrap rule),
+// or null when it cannot be built here (no document, no Image, no
+// entry) — the caller falls back to its procedural canvas drawing.
+// The load is async (TextureLoader returns the texture at once and
+// fills it in when the image lands, a frame or two — the image is
+// local); a 404 at runtime leaves the texture blank, so the asset
+// tests (md5) are the guard that the file shipped.
+export function databaseTexture(id) {
+  try {
+    const url = texturePath(id);
+    if (!url) return null;
+    const tex = new THREE.TextureLoader().load(url);
+    tex.wrapS = THREE.MirroredRepeatWrapping;
+    tex.wrapT = THREE.MirroredRepeatWrapping;
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  } catch (e) {
+    return null;
+  }
 }
 
 function speckle(ctx, size, count, colors, rand, minS, maxS) {
@@ -194,12 +218,16 @@ export function groundDetailTexture() {
   });
 }
 
-/* Acid-river flow texture (G-05): the acidGroundTexture bubble
- * language on a PALE base, so it can ride as a map under the
- * ribbon's bright-green basic colour (map x colour) and still
- * read green, with lighter bubble streaks that scroll. */
+/* Acid-river flow texture (G-05): Merlin's bubbling-green acid photo
+ * (texture database 'acid-bubbling', Dec 2 2026) as the map — the
+ * acid wrap, "where applicable". The river keeps its per-frame
+ * scroll (elemental.js), so the light moves on the acid. The old
+ * pale bubble language stays as the fallback when the photo cannot
+ * be built (no document / no Image — the makers also run against a
+ * minimal canvas stub in tests). The map rides under the ribbon's
+ * bright-green basic colour (map x colour) and still reads green. */
 export function acidRiverTexture() {
-  return makeCanvasTexture(256, (ctx, size) => {
+  return databaseTexture('acid-bubbling') || makeCanvasTexture(256, (ctx, size) => {
     const rand = mulberry32(7110);
     groundBase(ctx, size, '#c8e89a', rand);
     blobs(ctx, size, 26, ['#ffffff', '#8fd43a', '#d8f26a'], rand, 4, 16);
@@ -324,9 +352,14 @@ export function emberRockTexture() {
 }
 
 /* Acid green, bubble pits: ooze-pool rim + disc + bubbles and
- * ooze-bubble scatter. Texture carries the green — white. */
+ * ooze-bubble scatter. Merlin's bubbling-green acid photo (texture
+ * database 'acid-bubbling', Dec 2 2026) — the acid wrap. Texture
+ * carries the green — material colour white. The old procedural
+ * bubbles stay as the fallback when the photo cannot be built. The
+ * pools drift slowly (zone.js scrolls the shared texture), so the
+ * light moves on the acid. */
 export function acidBubbleTexture() {
-  return makeCanvasTexture(256, (ctx, size) => {
+  return databaseTexture('acid-bubbling') || makeCanvasTexture(256, (ctx, size) => {
     const rand = mulberry32(7208);
     groundBase(ctx, size, '#6da83c', rand);
     blobs(ctx, size, 26, ['#b6e33c', '#8fd43a', '#4a7a28'], rand, 4, 16);

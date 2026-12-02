@@ -164,9 +164,14 @@ test('makeDustField takes a sprite and defaults to glow', () => {
   );
 });
 
-test('makeSandField takes a sprite and defaults to grain', () => {
+test('makeSandField takes a sprite and defaults to sand', () => {
   const text = src('lib/mars2/weather.js');
-  assert.ok(text.includes("sprite = 'grain'"), 'missing sprite default');
+  // Sand grains in sandstorms wear the sandstone wrap (Dec 2, 2026):
+  // the field defaults to the storm-sand sprite 'sand', which the
+  // particle library builds from the sandstone photo. 'grain' stays
+  // for dust (Moon dust, Star Wars motes, Kur) — dust is not a
+  // sandstorm.
+  assert.ok(text.includes("sprite = 'sand'"), 'missing sprite default');
   assert.ok(text.includes('getParticleTexture(sprite)'), 'sand has no sprite map');
 });
 

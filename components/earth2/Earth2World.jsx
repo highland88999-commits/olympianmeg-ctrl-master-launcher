@@ -136,6 +136,8 @@ import { dressingColliders } from '@/lib/earth2/scatter';
 import { stagedPlacements } from '@/lib/earth2/staged-objects';
 import { createLoadFailureRegistry, recordLoadFailure, loadFailureList } from '@/lib/earth2/load-failures';
 import { getParticleTexture } from '@/lib/particles/sprites';
+import { makeOceanTexture, scrollOcean, OCEAN_REPEAT, OCEAN_RING_REPEAT } from '@/lib/textures/ocean';
+import { makeBloodTexture, scrollBlood, BLOOD_EMISSIVE, BLOOD_EMISSIVE_INTENSITY, BLOOD_ROUGHNESS } from '@/lib/textures/blood';
 import {
   NEST_SPECIES,
   EGG_MODEL_PATH,
@@ -2064,30 +2066,25 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       // never land standing against the sky.
       let waterMat = null;
       let waterTex = null;
+      let waterRingTex = null;
       let waterMesh = null;
       let horizonSeaMesh = null;
       {
-        const wc = document.createElement('canvas'); wc.width = 256; wc.height = 256;
-        const wg = wc.getContext('2d');
-        const rngW = mulberry32(97);
-        for (let i = 0; i < 46; i++) {
-          wg.fillStyle = `rgba(255,255,255,${0.04 + rngW() * 0.07})`;
-          wg.beginPath();
-          wg.ellipse(rngW() * 256, rngW() * 256, 12 + rngW() * 42, 5 + rngW() * 12, rngW() * 3.2, 0, 7);
-          wg.fill();
-        }
-        for (let i = 0; i < 22; i++) {
-          wg.fillStyle = `rgba(190,235,255,${0.05 + rngW() * 0.06})`;
-          wg.beginPath();
-          wg.ellipse(rngW() * 256, rngW() * 256, 8 + rngW() * 26, 4 + rngW() * 9, rngW() * 3.2, 0, 7);
-          wg.fill();
-        }
-        waterTex = new THREE.CanvasTexture(wc);
-        waterTex.colorSpace = THREE.SRGBColorSpace;
-        waterTex.wrapS = waterTex.wrapT = THREE.RepeatWrapping;
-        waterTex.repeat.set(30, 30);
+        // The ocean wrap (Merlin, Dec 2, 2026): the blue rippling
+        // water photo from the texture database, mirrored in every
+        // edge (the standing wrap rule), one tile per 46.67 m — the
+        // tile the plane already snapped to, so the texture never
+        // swims as the plane follows the camera. The photo carries
+        // the blue, so the colour goes white (the old canvas texture
+        // was pale ellipses tinted deep blue 0x14608c). The horizon
+        // ring wears the same image at the same tile scale (repeat
+        // 98 over its 4600 m span), so the sea reads the same to the
+        // horizon. Both textures drift in the frame tick
+        // (scrollOcean) — the light shimmering across the ripples.
+        waterTex = makeOceanTexture(THREE, new THREE.TextureLoader(), OCEAN_REPEAT);
+        waterRingTex = makeOceanTexture(THREE, new THREE.TextureLoader(), OCEAN_RING_REPEAT);
         waterMat = new THREE.MeshStandardMaterial({
-          color: 0x14608c, map: waterTex, transparent: true, opacity: 0.5,
+          color: 0xffffff, map: waterTex, transparent: true, opacity: 0.5,
           roughness: 0.12, metalness: 0, depthWrite: false,
         });
         const water = new THREE.Mesh(new THREE.PlaneGeometry(WORLD_SIZE_M, WORLD_SIZE_M), waterMat);
@@ -2105,7 +2102,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         const horizonSea = new THREE.Mesh(
           new THREE.RingGeometry(WORLD_SIZE_M / 2 - 12, 2300, 64, 1),
           new THREE.MeshStandardMaterial({
-            color: 0x14608c, transparent: true, opacity: 0.5,
+            color: 0xffffff, map: waterRingTex, transparent: true, opacity: 0.5,
             roughness: 0.12, metalness: 0, depthWrite: false,
           }),
         );
@@ -3490,6 +3487,21 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       const COMPY_CENTER = compySwarmCenter();
       const mosquitos = [];
       const sacs = []; // { group, core, baseY }
+      // The blood wrap (Merlin, Dec 2, 2026): one shared texture +
+      // material for every blood-sac core — the dark red veiny
+      // blood/flesh photo from the texture database, mirrored in
+      // every edge. The photo carries the red, so the colour goes
+      // white (the old core was flat 0xc01414); the dull red glow
+      // stays. The texture drifts in the frame tick (scrollBlood) —
+      // the light moving on the blood. Shared because the pulse
+      // scales the mesh, never the material — and collectSac only
+      // removes the group, never disposes the material.
+      const bloodTex = makeBloodTexture(THREE, new THREE.TextureLoader());
+      const bloodMat = new THREE.MeshStandardMaterial({
+        map: bloodTex, color: 0xffffff,
+        emissive: BLOOD_EMISSIVE, emissiveIntensity: BLOOD_EMISSIVE_INTENSITY,
+        roughness: BLOOD_ROUGHNESS,
+      });
       const bones = []; // { group, drops, carcass, baseY } — dino kill bone piles (Merlin, 2026-10-31)
       const bursts = []; // { points, vels, life }
       const tracers = []; // { mesh, life } — visible gun tracers, muzzle to hit
@@ -4596,7 +4608,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         const group = new THREE.Group();
         const core = new THREE.Mesh(
           new THREE.SphereGeometry(0.3, 18, 14),
-          new THREE.MeshStandardMaterial({ color: 0xc01414, emissive: 0x8a0a0a, emissiveIntensity: 0.9, roughness: 0.35 }),
+          bloodMat,
         );
         core.scale.y = 1.25;
         group.add(core);
@@ -8256,8 +8268,9 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         // ENDLESS WATER (Nov 18, 2026): the water + horizon sea
         // follow the camera — past the grid the world is endless
         // sea. The water plane snaps to its texture tile (46.67 m)
-        // so the texture never swims; the horizon ring is plain
-        // colour, so it rides the camera exactly.
+        // so the texture never swims; the horizon ring wears the
+        // same ocean image at the same tile scale, and rides the
+        // camera exactly.
         if (waterMesh) {
           const wt = WORLD_SIZE_M / 30;
           waterMesh.position.x = Math.round(camera.position.x / wt) * wt;
@@ -8305,6 +8318,15 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         }
         const dt = Math.min(clock.getDelta(), 0.05);
         const t = clock.elapsedTime;
+        // Living light on the wraps (Merlin, Dec 2, 2026): the ocean
+        // texture drifts so the light shimmers across the ripples,
+        // and the blood texture drifts so the light moves on the
+        // blood sacs. The water plane still snaps to its tile — the
+        // scroll is the texture sliding under the sun, not the sea
+        // moving.
+        if (waterTex) scrollOcean(waterTex, dt);
+        if (waterRingTex) scrollOcean(waterRingTex, dt);
+        if (bloodTex) scrollBlood(bloodTex, dt);
         // GARAGE (Merlin, 2026-11-13): the transit rings — the
         // wall portal and every placed surface portal — turn at
         // ONE speed, 1.4 rad/s, the transit speed.

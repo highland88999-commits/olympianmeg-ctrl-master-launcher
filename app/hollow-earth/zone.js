@@ -1289,6 +1289,18 @@ export function buildWorld(THREE, def, T, opts = {}) {
     monsterShots.update(dt, { x: observer.x, z: observer.z });
     // Elemental rain: the aura made visible at range (visual-only).
     try { updateRain(dt); } catch { /* rain is dressing, never breaks the frame */ }
+    // Acid ooze pools: the shared acid texture drifts slowly, so the
+    // light moves on the acid — the same living-light treatment as
+    // the rivers (elemental.js scrolls the river texture per frame).
+    // Absolute in elapsed (like the river), so it never accumulates
+    // drift; the pools' own bob + emissive breathe ride alongside.
+    try {
+      const acidTex = sharedTexture(T, 'acidBubbleTexture');
+      if (acidTex && acidTex.offset) {
+        acidTex.offset.x = (elapsed * 0.01) % 1;
+        acidTex.offset.y = (elapsed * 0.008) % 1;
+      }
+    } catch { /* acid is dressing, never breaks the frame */ }
     // Elemental atmosphere: fighting a shadow (smoke) monster
     // rolls smoke haze in around the hunter; it clears after.
     // WS6: the haze state is generalised — a shadow/sand HIT

@@ -25,6 +25,9 @@ import { createWalker, stepWalker, applyLook, WALK_EYE } from "@/lib/world/walk-
 import { createKeyInput } from "@/lib/world/walk-input";
 import { buildPlutoWorld } from "@/components/fortress/PlutoWorld";
 import { createPlutoState, stepPluto, crystalColliders, speedForMode, distanceToDisc, plutoGroundHeight } from "@/lib/fortress/pluto";
+import { makeCrystalMaterial, CRYSTAL_EMISSIVE_INTENSITY } from "@/lib/fortress/crystal-material";
+import { buildWinterPortals } from "@/components/fortress/WinterPortals";
+import { winterPortalSeats, isWithinPortalTrigger, centerLandingYaw, routeReady, WINTER_PORTAL_COOLDOWN_S } from "@/lib/fortress/winter-portals";
 
 export default function FortressApp() {
   const router = useRouter();
@@ -109,9 +112,9 @@ export default function FortressApp() {
       try {
         const mat = mesh.material as THREE.MeshStandardMaterial;
         if (mat && typeof mat.emissiveIntensity === 'number') {
-          gsap.fromTo(mat, { emissiveIntensity: 0.4 },
+          gsap.fromTo(mat, { emissiveIntensity: CRYSTAL_EMISSIVE_INTENSITY },
             { emissiveIntensity: 1.8, duration: 0.35, yoyo: true, repeat: 5,
-              onComplete: () => { mat.emissiveIntensity = 0.4; } });
+              onComplete: () => { mat.emissiveIntensity = CRYSTAL_EMISSIVE_INTENSITY; } });
         }
       } catch { /* the save already succeeded; a missed pulse is cosmetic */ }
     }
@@ -180,6 +183,10 @@ export default function FortressApp() {
   const gravityOnRef = useRef(true);
   const [airState, setAirState] = useState<{ mode: string, heightM: number, distM: number }>({ mode: 'grounded', heightM: 0, distM: 0 });
   const airStateRef = useRef(airState);
+  // Winter portals: when the last portal travel fired (rAF seconds) —
+  // the 5 s re-fire guard, so standing in a portal seat never
+  // re-travels or re-announces every frame.
+  const lastPortalFireRef = useRef(-99);
   // Any overlay open freezes walking (keyboard + stick), so you never
   // walk away while reading a crystal panel or a tier sheet.
   const uiOpenRef = useRef(false);
@@ -377,6 +384,25 @@ export default function FortressApp() {
     const pluto = buildPlutoWorld(THREE, scene);
     const { floorMesh, outerDome, innerDome } = pluto;
 
+    // Winter portals (Merlin, Dec 1): thirteen walk-through portals
+    // on the mountain faces, nearest to furthest — the fortress
+    // centre, the snow globe, Krampus, the ice dragon, the mall,
+    // and the eight new winter realms. A face wears its portal-menu
+    // video where one exists (ice-dragon today), a procedural CGI
+    // face otherwise. The seats are computed once — the mountains
+    // never move mid-session.
+    const makePortalVideoTexture = (src: string) => {
+      const video = document.createElement('video');
+      video.src = src;
+      video.loop = true;
+      video.muted = true;
+      video.playsInline = true;
+      video.play().catch(() => { /* plays on the next user gesture */ });
+      return new THREE.VideoTexture(video);
+    };
+    const winter = buildWinterPortals(THREE, scene, { makeVideoTexture: makePortalVideoTexture });
+    const portalSeats = winterPortalSeats();
+
     const renderScene = new RenderPass(scene, camera);
     const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.8, 0.5, 0.85);
     const composer = new EffectComposer(renderer);
@@ -397,14 +423,7 @@ export default function FortressApp() {
         const angle = (i / matrix.length) * Math.PI * 2;
         const node = new THREE.Mesh(
             new THREE.CylinderGeometry(0.5, 0.4, nodeData.height, 6), 
-            new THREE.MeshStandardMaterial({ 
-              map: loader.load('/IMG_2876.png'), 
-              color: nodeData.color,
-              emissive: nodeData.color, 
-              emissiveIntensity: 0.85, 
-              metalness: 0.25, 
-              roughness: 0.15,
-            })
+            makeCrystalMaterial(THREE, loader, nodeData.color)
         );
         node.position.set(Math.cos(angle) * 11, nodeData.height / 2, Math.sin(angle) * 11);
         node.userData = nodeData;
@@ -434,6 +453,43 @@ export default function FortressApp() {
         colliders: collidersRef.current,
       });
       stepPluto(plutoState, { x: walker.pos.x, z: walker.pos.z, gravityOn: gravityOnRef.current, dt });
+
+      // Winter portals: walk within 1.5 m of a portal seat and the
+      // travel fires (5 s cooldown). The fortress portal teleports
+      // in-world to the middle of the crystals, facing the mountain
+      // just used; a route portal checks the route live first and
+      // says so plainly when it is not built yet — never a 404 dump.
+      winter.snow.update(dt, now / 1000);
+      pluto.updateBeacon(dt);
+      if (now / 1000 - lastPortalFireRef.current >= WINTER_PORTAL_COOLDOWN_S) {
+        for (const seat of portalSeats) {
+          if (!isWithinPortalTrigger(walker.pos.x, walker.pos.z, seat)) continue;
+          lastPortalFireRef.current = now / 1000;
+          if (seat.kind === 'center') {
+            walker.pos.x = 0;
+            walker.pos.z = 0;
+            walker.yaw = centerLandingYaw(seat);
+            walker.pitch = 0;
+            plutoState.y = 0;
+            plutoState.mode = 'grounded';
+            setStatusMsg("The fortress centre — in the middle of the crystals.");
+            setTimeout(() => setStatusMsg(""), 4000);
+          } else if (seat.route) {
+            const route = seat.route;
+            const label = seat.label;
+            routeReady(route).then((ready) => {
+              if (ready) {
+                router.push(route);
+              } else {
+                const name = label.charAt(0) + label.slice(1).toLowerCase();
+                setStatusMsg(`${name} isn't ready yet — it is still being built.`);
+                setTimeout(() => setStatusMsg(""), 5000);
+              }
+            });
+          }
+          break;
+        }
+      }
 
       // First-person camera: eye above the walker's feet, looking
       // where the walker looks. A gentle bob while levitating so the
@@ -470,6 +526,7 @@ export default function FortressApp() {
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', handleEngineResize);
       try { pluto.dispose(); } catch { /* noop */ }
+      try { winter.dispose(); } catch { /* noop */ }
     };
   };
 
@@ -952,11 +1009,7 @@ export default function FortressApp() {
       const angle = ((newMatrix.length - 1) / newMatrix.length) * Math.PI * 2;
       const node = new THREE.Mesh(
           new THREE.CylinderGeometry(0.5, 0.4, newHeight, 6), 
-          new THREE.MeshStandardMaterial({ 
-            map: new THREE.TextureLoader().load('/IMG_2876.png'), 
-            color: '#00f2ff', emissive: '#00f2ff', emissiveIntensity: 0.4, 
-            metalness: 0.9, roughness: 0.1, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending 
-          })
+          makeCrystalMaterial(THREE, new THREE.TextureLoader(), '#00f2ff')
       );
       node.position.set(Math.cos(angle) * 11, newHeight / 2, Math.sin(angle) * 11);
       node.userData = newNodeData;

@@ -18,9 +18,13 @@ const page = readFileSync(new URL('../app/fortress-of-solitude/page.tsx', import
 
 test('saved crystal pulses its emissive glow and settles back to rest', () => {
   assert.match(page, /flashCrystalSaved/);
-  assert.match(page, /gsap\.fromTo\(mat, \{ emissiveIntensity: 0\.4 \}/);
+  // The pulse starts AND settles at the rest glow — the constant, not
+  // a hardcoded number (the rest glow is 0.3 since the Dec 2 texture
+  // round; the pin tracks the constant so a recalibration does not
+  // silently break it again).
+  assert.match(page, /gsap\.fromTo\(mat, \{ emissiveIntensity: CRYSTAL_EMISSIVE_INTENSITY \}/);
   assert.match(page, /emissiveIntensity: 1\.8/);
-  assert.match(page, /onComplete: \(\) => \{ mat\.emissiveIntensity = 0\.4; \}/);
+  assert.match(page, /onComplete: \(\) => \{ mat\.emissiveIntensity = CRYSTAL_EMISSIVE_INTENSITY; \}/);
 });
 
 test('SAVED badge lives in the crystal panel, in flow, and clears itself', () => {

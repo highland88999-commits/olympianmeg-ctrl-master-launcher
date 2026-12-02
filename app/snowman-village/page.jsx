@@ -1,0 +1,153 @@
+'use client';
+
+// app/snowman-village/page.jsx — the Snowman Village (Merlin, Dec 1,
+// 2026): a walkable Christmas village in procedural CGI, reached
+// through the eighth mountain-face portal of the Fortress of Solitude.
+//
+// Template for the winter realms: a 'use client' page, a scene builder
+// (components/snowman-village/SnowmanVillageWorld.jsx), the shared
+// walk-controls walker (createWalker/stepWalker/applyLook), the
+// UNIVERSAL CONTROLS CORE (components/world/ControlsCore.jsx —
+// joystick + JUMP + hint; no FIRE, no backpack, no merchant — the
+// village has none of those, and the core only shows the slots the
+// world actually has), drag-look on the canvas, WASD/arrows + space
+// to jump, and a BackButton home to the Fortress. Unbounded — the
+// snowy plain runs on past the village (the no-barriers law).
+// No sign-in gate: a Christmas world, open to whoever walks in.
+
+import { useEffect, useRef } from 'react';
+import * as THREE from 'three';
+import ControlsCore from '@/components/world/ControlsCore';
+import { BackButton } from '@/components/ui';
+import { createWalker, stepWalker, applyLook, walkerCamera } from '@/lib/world/walk-controls';
+import { createKeyInput } from '@/lib/world/walk-input';
+import { buildSnowmanVillageWorld } from '@/components/snowman-village/SnowmanVillageWorld';
+
+export default function SnowmanVillagePage() {
+  const containerRef = useRef(null);
+  const engineRef = useRef({});
+  const walkerRef = useRef(null);
+  const joyRef = useRef({ x: 0, y: 0 });
+  const jumpRef = useRef(false);
+  const keysRef = useRef(null);
+  const lookDownRef = useRef(false);
+  const lastLookPos = useRef({ x: 0, y: 0 });
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return undefined;
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0e2247);
+    const camera = new THREE.PerspectiveCamera(
+      70,
+      container.clientWidth / Math.max(1, container.clientHeight),
+      0.1,
+      700,
+    );
+    camera.rotation.order = 'YXZ';
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    container.appendChild(renderer.domElement);
+
+    const world = buildSnowmanVillageWorld(THREE, scene);
+    // Spawn on the south path, facing the chief snowman on the green.
+    const walker = createWalker({ x: 0, z: 30, yaw: 0, pitch: 0 });
+    walkerRef.current = walker;
+    if (!keysRef.current) keysRef.current = createKeyInput();
+    const keys = keysRef.current;
+    keys.attach();
+
+    let rafId = 0;
+    let lastT = performance.now();
+    const animate = () => {
+      rafId = requestAnimationFrame(animate);
+      const now = performance.now();
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000));
+      lastT = now;
+      const fwd = (keys ? keys.state.fwd : 0) + joyRef.current.y;
+      const strafe = (keys ? keys.state.strafe : 0) + joyRef.current.x;
+      const jump = jumpRef.current || (keys ? keys.consumeJump() : false);
+      jumpRef.current = false;
+      stepWalker(walker, { fwd, strafe, sprint: keys ? keys.state.sprint : false, jump }, dt, {
+        groundHeight: world.groundHeight,
+        colliders: world.colliders,
+      });
+      const eye = walkerCamera(walker);
+      camera.position.set(eye.x, eye.y, eye.z);
+      camera.rotation.set(walker.pitch, walker.yaw, 0);
+      if (world.snow) world.snow.update(dt, now / 1000);
+      renderer.render(scene, camera);
+    };
+    animate();
+
+    const handleResize = () => {
+      camera.aspect = container.clientWidth / Math.max(1, container.clientHeight);
+      camera.updateProjectionMatrix();
+      renderer.setSize(container.clientWidth, container.clientHeight);
+    };
+    window.addEventListener('resize', handleResize);
+
+    engineRef.current = { scene, camera, renderer, world };
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', handleResize);
+      keys.detach();
+      try { world.dispose(); } catch { /* noop */ }
+      renderer.dispose();
+      if (renderer.domElement.parentNode === container) {
+        container.removeChild(renderer.domElement);
+      }
+      walkerRef.current = null;
+    };
+  }, []);
+
+  // Drag-look (universal controls): a drag turns the walker's view.
+  const handlePointerDown = (e) => {
+    lookDownRef.current = true;
+    lastLookPos.current = { x: e.clientX, y: e.clientY };
+  };
+  const handlePointerMove = (e) => {
+    if (lookDownRef.current && walkerRef.current) {
+      const dx = e.clientX - lastLookPos.current.x;
+      const dy = e.clientY - lastLookPos.current.y;
+      lastLookPos.current = { x: e.clientX, y: e.clientY };
+      if (Math.abs(dx) + Math.abs(dy) > 0) applyLook(walkerRef.current, dx, dy);
+    }
+  };
+  const handlePointerUp = () => {
+    lookDownRef.current = false;
+  };
+
+  return (
+    <div className="fixed inset-0 overflow-hidden bg-[#0e2247]">
+      <BackButton label="BACK TO THE FORTRESS" href="/fortress-of-solitude" />
+      <div
+        ref={containerRef}
+        className="absolute inset-0 z-0"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerLeave={handlePointerUp}
+      />
+      {/* Universal controls core: joystick to walk, JUMP to hop, drag
+          to look. No FIRE, backpack or merchant — the village has none. */}
+      <ControlsCore
+        world="snowman-village"
+        accent="#bfefff"
+        onMove={(x, y) => { joyRef.current = { x, y }; }}
+        onJump={() => { jumpRef.current = true; }}
+        onFire={undefined}
+        onOpenBackpack={undefined}
+        onOpenMerchant={undefined}
+        hp={undefined}
+        orbs={undefined}
+        hint="Joystick to walk · drag to look · JUMP to hop"
+        fullscreen={undefined}
+        onToggleFullscreen={undefined}
+        columnBottom={undefined}
+        topOffsetPx={undefined}
+      />
+    </div>
+  );
+}

@@ -41,6 +41,7 @@ import BackpackSection from '@/components/profile/BackpackSection';
 import MyCharacters from '@/components/profile/MyCharacters';
 import MyStorefront from '@/components/profile/MyStorefront';
 import Achievements from '@/components/profile/Achievements';
+import MyShelf from '@/components/profile/MyShelf';
 import ConnectMuseButton from '@/components/muse-connector/ConnectMuseButton';
 
 const SUIT_COLORS = [
@@ -568,6 +569,13 @@ export default function ProfilePage() {
 
         {/* Achievements — Vecna Slayer milestones, Olympian Scholar, … */}
         <Achievements />
+
+        {/* My Shelf — the user's own Krampus snow globes on a 3D shelf
+            (Merlin, Dec 2 ~01:30): wooden shelves, red velvet behind,
+            Christmas balls and a stocking; a globe claimed in the
+            Krampus world appears here, left to right in claim order,
+            with a copy-share-link control under each globe. */}
+        <MyShelf />
 
         <p className="text-[11px] text-neutral-600 text-center px-6">
           This profile lives in your browser on this device. It travels with you

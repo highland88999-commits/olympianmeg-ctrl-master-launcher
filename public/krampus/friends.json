@@ -1,0 +1,1416 @@
+{
+  "batch": 20,
+  "downloaded": "2026-12-01",
+  "entries": [
+    {
+      "fbid": "1718864756235419",
+      "file": "Theo Blanchette.jpg",
+      "name": "Theo Blanchette",
+      "size_bytes": 298198,
+      "status": "good"
+    },
+    {
+      "fbid": "10241410051018447",
+      "file": "Deedrah Betsy Alstad.jpg",
+      "name": "Deedrah Betsy Alstad",
+      "size_bytes": 115435,
+      "status": "good"
+    },
+    {
+      "fbid": "1134704739282841",
+      "file": "Aurora Stobermann.jpg",
+      "name": "Aurora Stobermann",
+      "size_bytes": 215340,
+      "status": "good"
+    },
+    {
+      "fbid": "10228451437823808",
+      "file": "Harmanpreet Singh Kahlon.jpg",
+      "name": "Harmanpreet Singh Kahlon",
+      "size_bytes": 290320,
+      "status": "good"
+    },
+    {
+      "fbid": "1788034589115794",
+      "file": "Natisha Inez.jpg",
+      "name": "Natisha Inez",
+      "size_bytes": 211755,
+      "status": "good"
+    },
+    {
+      "fbid": "37320859640845743",
+      "file": "Joesskid Steerservice.jpg",
+      "name": "Joesskid Steerservice",
+      "size_bytes": 165729,
+      "status": "good"
+    },
+    {
+      "fbid": "102169569406573",
+      "file": "Richard High.jpg",
+      "name": "Richard High",
+      "size_bytes": 312857,
+      "status": "good"
+    },
+    {
+      "fbid": "0",
+      "file": null,
+      "name": "Nyma Ali",
+      "size_bytes": 747,
+      "status": "bad - 3x3 placeholder pixel, no downloadable full-size version on desktop; retry from phone browser"
+    },
+    {
+      "fbid": "110397564634164",
+      "file": "Clayton Miller.jpg",
+      "name": "Clayton Miller",
+      "size_bytes": 96945,
+      "status": "good"
+    },
+    {
+      "fbid": "105962994803788",
+      "file": "Cvtc Placement.jpg",
+      "name": "Cvtc Placement",
+      "size_bytes": 91996,
+      "status": "good"
+    },
+    {
+      "fbid": "1317997152239711",
+      "file": "Stacey A. Shaw.jpg",
+      "name": "Stacey A. Shaw",
+      "size_bytes": 40191,
+      "status": "good"
+    },
+    {
+      "fbid": "823827343058223",
+      "file": "Trish Smith.jpg",
+      "name": "Trish Smith",
+      "size_bytes": 101771,
+      "status": "good"
+    },
+    {
+      "fbid": "392886988946921",
+      "file": "Mike Slauenwhite.jpg",
+      "name": "Mike Slauenwhite",
+      "size_bytes": 65706,
+      "status": "good"
+    },
+    {
+      "fbid": "10162218496511335",
+      "file": "Melissa Kocsis.jpg",
+      "name": "Melissa Kocsis",
+      "size_bytes": 94868,
+      "status": "good"
+    },
+    {
+      "fbid": "109428486374885",
+      "file": "Roy Bailey.jpg",
+      "name": "Roy Bailey",
+      "size_bytes": 48042,
+      "status": "good"
+    },
+    {
+      "fbid": "10235083794304182",
+      "file": "Jacob Bigelow.jpg",
+      "name": "Jacob Bigelow",
+      "size_bytes": 114893,
+      "status": "good"
+    },
+    {
+      "fbid": "1336202171016985",
+      "file": "Erica Miller.jpg",
+      "name": "Erica Miller",
+      "size_bytes": 108711,
+      "status": "good"
+    },
+    {
+      "fbid": "1773959987053825",
+      "file": "Warren Kaczmarek.jpg",
+      "name": "Warren Kaczmarek",
+      "size_bytes": 229317,
+      "status": "good"
+    },
+    {
+      "fbid": "1177631473245167",
+      "file": "Stephanie Ann Marie Spratt.jpg",
+      "name": "Stephanie Ann Marie Spratt",
+      "size_bytes": 72262,
+      "status": "good"
+    },
+    {
+      "fbid": "122100300758207692",
+      "file": "KillUsagi YungBunny.jpg",
+      "name": "KillUsagi YungBunny",
+      "size_bytes": 15816,
+      "status": "good"
+    },
+    {
+      "fbid": "3379426502288629",
+      "file": "Garfield James Gfunk Keewatincappo.jpg",
+      "name": "Garfield James Gfunk Keewatincappo",
+      "size_bytes": 12958,
+      "status": "good - small source (304x304)"
+    },
+    {
+      "fbid": "10217289687607629",
+      "file": "Colin Dagenais.jpg",
+      "name": "Colin Dagenais",
+      "size_bytes": 72549,
+      "status": "good"
+    },
+    {
+      "fbid": "10159120757180269",
+      "file": "Philip Fillin.jpg",
+      "name": "Philip Fillin",
+      "size_bytes": 48955,
+      "status": "good"
+    },
+    {
+      "fbid": "10168222004028289",
+      "file": "Kaitlyn Tianna Hall.jpg",
+      "name": "Kaitlyn Tianna Hall",
+      "size_bytes": 276230,
+      "status": "good"
+    },
+    {
+      "fbid": "10245920476766891",
+      "file": "Sherie Diehl.jpg",
+      "name": "Sherie Diehl",
+      "size_bytes": 133686,
+      "status": "good"
+    },
+    {
+      "fbid": "64168120450",
+      "file": "Angie Guy.jpg",
+      "name": "Angie Guy",
+      "size_bytes": 8564,
+      "status": "good - small source (320x240, 2008 photo)"
+    },
+    {
+      "fbid": "10176202182860224",
+      "file": "Jeff Pich\u00e9.jpg",
+      "name": "Jeff Pich\u00e9",
+      "size_bytes": 132448,
+      "status": "good"
+    },
+    {
+      "fbid": "10161443724465358",
+      "file": "Julian Landry.jpg",
+      "name": "Julian Landry",
+      "size_bytes": 52515,
+      "status": "good"
+    },
+    {
+      "fbid": "5348697575203146",
+      "file": "Rachel Elizabeth Wylie.jpg",
+      "name": "Rachel Elizabeth Wylie",
+      "size_bytes": 257640,
+      "status": "good"
+    },
+    {
+      "fbid": "10217614634705969",
+      "file": "Brigham Okano.jpg",
+      "name": "Brigham Okano",
+      "size_bytes": 56718,
+      "status": "good"
+    },
+    {
+      "fbid": "1304444019581414",
+      "file": "Victoria McGill.jpg",
+      "name": "Victoria McGill",
+      "size_bytes": 65462,
+      "status": "good"
+    },
+    {
+      "fbid": "10150340320922384",
+      "file": "Richard DeBoer.jpg",
+      "name": "Richard DeBoer",
+      "size_bytes": 29825,
+      "status": "good"
+    },
+    {
+      "fbid": "10160643239695022",
+      "file": "Jonathan Larry Derouin.jpg",
+      "name": "Jonathan Larry Derouin",
+      "size_bytes": 44717,
+      "status": "good"
+    },
+    {
+      "fbid": "353022040921023",
+      "file": "Owen Haley.jpg",
+      "name": "Owen Haley",
+      "size_bytes": 232802,
+      "status": "good"
+    },
+    {
+      "fbid": "10161078751526023",
+      "file": "Anna Hamilton.jpg",
+      "name": "Anna Hamilton",
+      "size_bytes": 30474,
+      "status": "good"
+    },
+    {
+      "fbid": "1136378282239812",
+      "file": "Brittani Dea.jpg",
+      "name": "Brittani Dea",
+      "size_bytes": 48981,
+      "status": "good - mobile list shows her as Brittani Dea Dickens; profile name is Brittani Dea"
+    },
+    {
+      "fbid": "10164511189870249",
+      "file": "Mueller Marcus.jpg",
+      "name": "Mueller Marcus",
+      "size_bytes": 142639,
+      "status": "good"
+    },
+    {
+      "fbid": "10164843181491420",
+      "file": "Kerrie Read.jpg",
+      "name": "Kerrie Read",
+      "size_bytes": 127700,
+      "status": "good - picture is a river landscape"
+    },
+    {
+      "fbid": "10159324916764249",
+      "file": "Toni Riley.jpg",
+      "name": "Toni Riley",
+      "size_bytes": 44655,
+      "status": "good"
+    },
+    {
+      "fbid": "869355062588335",
+      "file": "Scott Dunn.jpg",
+      "name": "Scott Dunn",
+      "size_bytes": 263739,
+      "status": "good"
+    },
+    {
+      "fbid": "1164067103021039",
+      "file": "Atolagbe Samuel.jpg",
+      "name": "Atolagbe Samuel",
+      "size_bytes": 111079,
+      "status": "good"
+    },
+    {
+      "fbid": "882334151117404",
+      "file": "Josua Roth.jpg",
+      "name": "Josua Roth",
+      "size_bytes": 111988,
+      "status": "good - saved with .avif extension but content is JPEG 768x768"
+    },
+    {
+      "fbid": "327548619925213",
+      "file": "Brayden Cardinal.jpg",
+      "name": "Brayden Cardinal",
+      "size_bytes": 68759,
+      "status": "good"
+    },
+    {
+      "fbid": "494543806543877",
+      "file": "Ethan Martin.jpg",
+      "name": "Ethan Martin",
+      "size_bytes": 59974,
+      "status": "good"
+    },
+    {
+      "fbid": "1130932566137800",
+      "file": "Courtney Leclercq.jpg",
+      "name": "Courtney Leclercq",
+      "size_bytes": 58637,
+      "status": "good"
+    },
+    {
+      "fbid": "107484015025662",
+      "file": "Avannah Rea.jpg",
+      "name": "Avannah Rea",
+      "size_bytes": 66695,
+      "status": "good"
+    },
+    {
+      "fbid": "120864630341094",
+      "file": "Sam Werbecky.jpg",
+      "name": "Sam Werbecky",
+      "size_bytes": 154153,
+      "status": "good"
+    },
+    {
+      "fbid": "105807431814766",
+      "file": "Ashley May.jpg",
+      "name": "Ashley May",
+      "size_bytes": 137878,
+      "status": "good"
+    },
+    {
+      "fbid": "476000281432344",
+      "file": "Md Shahnawaz Khan.jpg",
+      "name": "Md Shahnawaz Khan",
+      "size_bytes": 44342,
+      "status": "good - friends-only photo, saved from Facebook CDN at 720x1280"
+    },
+    {
+      "fbid": "1073110195044891",
+      "file": "Robert Pappila.jpg",
+      "name": "Robert Pappila",
+      "size_bytes": 1102542,
+      "status": "good"
+    },
+    {
+      "fbid": "1422211280052588",
+      "file": "Madz Maclean.jpg",
+      "name": "Madz Maclean",
+      "size_bytes": 32842,
+      "status": "good"
+    },
+    {
+      "fbid": "284952713660785",
+      "file": "Colton Schultz (Onoway).jpg",
+      "name": "Colton Schultz",
+      "profile": "facebook.com/colton.schultz.7505",
+      "size_bytes": 12800,
+      "status": "good - one of two Colton Schultzes; Onoway AB, born Dec 17, 1997"
+    },
+    {
+      "fbid": "1442098792847471",
+      "file": "Colton Schultz (Edmonton).jpg",
+      "name": "Colton Schultz",
+      "profile": "facebook.com/colton.mcdonald.1",
+      "size_bytes": 63282,
+      "status": "good - one of two Colton Schultzes; Edmonton AB, born May 5, 1998"
+    },
+    {
+      "fbid": "1485776276845600",
+      "file": "Riley Ferguson.jpg",
+      "name": "Riley Ferguson",
+      "size_bytes": 54505,
+      "status": "good"
+    },
+    {
+      "fbid": "1501084758622019",
+      "file": "Brooklynn Broesky-Blais.jpg",
+      "name": "Brooklynn Broesky-Blais",
+      "size_bytes": 139330,
+      "status": "good"
+    },
+    {
+      "fbid": "698137195503428",
+      "file": "Will Rinn.jpg",
+      "name": "Will Rinn",
+      "size_bytes": 28010,
+      "status": "good"
+    },
+    {
+      "fbid": "1418020096825006",
+      "file": "Robert Dailey.jpg",
+      "name": "Robert Dailey",
+      "size_bytes": 326196,
+      "status": "good"
+    },
+    {
+      "fbid": "110763144189866",
+      "file": "Doug Miller (Edmonton).jpg",
+      "name": "Doug Miller",
+      "profile": "facebook.com/buttplugdougmiller",
+      "size_bytes": 93912,
+      "status": "good - one of two Doug Millers; Edmonton AB, born Sep 19, 1989"
+    },
+    {
+      "fbid": "146377293786795",
+      "file": "Doug Miller (2).jpg",
+      "name": "Doug Miller",
+      "profile": "facebook.com/profile.php?id=100052435747279",
+      "size_bytes": 150572,
+      "status": "good - one of two Doug Millers"
+    },
+    {
+      "fbid": "460481395838340",
+      "file": "Aurora Scott (Courtenay).jpg",
+      "name": "Aurora Scott",
+      "profile": "facebook.com/RoraK1LLStar",
+      "size_bytes": 61792,
+      "status": "good - one of two Aurora Scotts; Courtenay BC, born June 29"
+    },
+    {
+      "fbid": "141334270551388",
+      "file": "Aurora Scott (Edmonton).jpg",
+      "name": "Aurora Scott",
+      "profile": "facebook.com/aurora.scott.18400",
+      "size_bytes": 19892,
+      "status": "good - one of two Aurora Scotts; Edmonton AB, born June 19, 1994"
+    },
+    {
+      "fbid": "1049981573518905",
+      "file": "Sean O'Neill.jpg",
+      "name": "Sean O'Neill",
+      "size_bytes": 107612,
+      "status": "good"
+    },
+    {
+      "fbid": "644390620610918",
+      "file": "Toni K Riley.jpg",
+      "name": "Toni K Riley",
+      "profile": "facebook.com/toni.rikey",
+      "size_bytes": 37674,
+      "status": "good - different profile from Toni Riley (AWAK3N69); Calgary AB, born Feb 12, 1995"
+    },
+    {
+      "fbid": "218294169794416",
+      "file": "Casi Garvin.jpg",
+      "name": "Casi Garvin",
+      "size_bytes": 100589,
+      "status": "good - friends-only photo, menu offered Download"
+    },
+    {
+      "fbid": "107053514250906",
+      "file": "Rosco Russell.jpg",
+      "name": "Rosco Russell",
+      "size_bytes": 113195,
+      "status": "good"
+    },
+    {
+      "fbid": "341279107288968",
+      "file": "AURORA BLUE.jpg",
+      "name": "AURORA BLUE",
+      "profile": "facebook.com/MizBlu3",
+      "size_bytes": 87117,
+      "status": "good - display name AURORA BLUE (Rora); may be the same person as Aurora Scott (RoraK1LLStar) with two accounts; saved as a distinct profile"
+    },
+    {
+      "fbid": "1853700249324616",
+      "file": "Kali Mancing.jpg",
+      "name": "Kali Mancing",
+      "size_bytes": 353758,
+      "status": "good"
+    },
+    {
+      "fbid": "1871676527526762",
+      "file": "Dylan Timothy Dean.jpg",
+      "name": "Dylan Timothy Dean",
+      "size_bytes": 71042,
+      "status": "good"
+    },
+    {
+      "fbid": "109935800340219",
+      "file": "Chase Collins.jpg",
+      "name": "Chase Collins",
+      "size_bytes": 17361,
+      "status": "good"
+    },
+    {
+      "fbid": "1528069451776256",
+      "file": "Will Ferrin.jpg",
+      "name": "Will Ferrin",
+      "size_bytes": 97980,
+      "status": "good"
+    },
+    {
+      "fbid": "982798402940406",
+      "file": "Devan Morrison.jpg",
+      "name": "Devan Morrison",
+      "size_bytes": 83364,
+      "status": "good"
+    },
+    {
+      "fbid": "1712527566564721",
+      "file": "Brady Moore.jpg",
+      "name": "Brady Moore",
+      "size_bytes": 502968,
+      "status": "good"
+    },
+    {
+      "fbid": "124365492012482",
+      "file": "Drake Kayne.jpg",
+      "name": "Drake Kayne",
+      "size_bytes": 36237,
+      "status": "good"
+    },
+    {
+      "fbid": "133479581090281",
+      "file": "Abbotsford Missionaries.jpg",
+      "name": "Abbotsford Missionaries",
+      "size_bytes": 237238,
+      "status": "good"
+    },
+    {
+      "fbid": "1120110109079601",
+      "file": "Ross Etherington (52).jpg",
+      "name": "Ross Etherington",
+      "profile": "facebook.com/ross.etherington.52",
+      "size_bytes": 21101,
+      "status": "good - one of two Ross Etheringtons; 21 friends, born May 27, 1989; saved with .avif extension but content is JPEG 567x568"
+    },
+    {
+      "fbid": "192446155045976",
+      "file": "Ross Etherington (397).jpg",
+      "name": "Ross Etherington",
+      "profile": "facebook.com/ross.etherington.397",
+      "size_bytes": 26204,
+      "status": "good - one of two Ross Etheringtons; 13 friends, Edmonton AB, born May 27, 1989"
+    },
+    {
+      "fbid": "1520136455724624",
+      "file": "Danny Heft.jpg",
+      "name": "Danny Heft",
+      "size_bytes": 131143,
+      "status": "good"
+    },
+    {
+      "fbid": "103109564077140",
+      "file": "Mike Crossen.jpg",
+      "name": "Mike Crossen",
+      "size_bytes": 93750,
+      "status": "good"
+    },
+    {
+      "fbid": "126079665081596",
+      "file": "Owen Barnes.jpg",
+      "name": "Owen Barnes",
+      "size_bytes": 8398,
+      "status": "good - small source (235x235)"
+    },
+    {
+      "fbid": "1039421933737141",
+      "file": "Brad Holoiday.jpg",
+      "name": "Brad Holoiday",
+      "size_bytes": 102000,
+      "status": "good"
+    },
+    {
+      "fbid": "108608003463018",
+      "file": "Shane Weekley (73).jpg",
+      "name": "Shane Weekley",
+      "profile": "facebook.com/shane.weekley.73",
+      "size_bytes": 15645,
+      "status": "good - first of two Shane Weekleys; 126 friends, born Nov 2, 1994"
+    },
+    {
+      "fbid": "262355054726858",
+      "file": "Carter Wendel.jpg",
+      "name": "Carter Wendel",
+      "size_bytes": 95270,
+      "status": "good"
+    },
+    {
+      "fbid": "2037046750583277",
+      "file": "Kerry Hoermann.jpg",
+      "name": "Kerry Hoermann",
+      "size_bytes": 102212,
+      "status": "good"
+    },
+    {
+      "fbid": "100780990860219",
+      "file": "Mikey Crossen (9).jpg",
+      "name": "Mikey Crossen",
+      "profile": "facebook.com/mikey.crossen.9",
+      "size_bytes": 16232,
+      "status": "good - first of two Mikey Crossens; 62 friends, Abbotsford BC, born Feb 6, 1979"
+    },
+    {
+      "fbid": null,
+      "file": null,
+      "name": "Mikey Crossen",
+      "profile": "facebook.com/mikey.crossen.7",
+      "size_bytes": null,
+      "status": "no file - second Mikey Crossen has only Facebook's default grey silhouette avatar, no custom picture to save"
+    },
+    {
+      "fbid": "1916595279273024",
+      "file": "Gideon Ina.jpg",
+      "name": "Gideon Ina",
+      "size_bytes": 333942,
+      "status": "good"
+    },
+    {
+      "fbid": "121744865395844",
+      "file": "Aurora Halvorsen.jpg",
+      "name": "Aurora Halvorsen",
+      "profile": "facebook.com/aurora.scott.315",
+      "size_bytes": 228028,
+      "status": "good - third Aurora profile, distinct from both Aurora Scotts; 179 friends, born June 29, 1996"
+    },
+    {
+      "fbid": "1287794078789898",
+      "file": "Tyler Yoder.jpg",
+      "name": "Tyler Yoder",
+      "size_bytes": 206485,
+      "status": "good"
+    },
+    {
+      "fbid": "2260739834776184",
+      "file": "Malik Taylor.jpg",
+      "name": "Malik Taylor",
+      "size_bytes": 25404,
+      "status": "good"
+    },
+    {
+      "fbid": "679046106271468",
+      "file": "Brittani Lapointe.jpg",
+      "name": "Brittani Lapointe",
+      "size_bytes": 32027,
+      "status": "good"
+    },
+    {
+      "fbid": "1510229149801950",
+      "file": "Victoria McGill (Abbotsford).jpg",
+      "name": "Victoria McGill",
+      "profile": "facebook.com/victoria.mcgill.52",
+      "size_bytes": 141488,
+      "status": "good - second Victoria McGill; 887 friends, Abbotsford BC, born Aug 4, 1994; different person from victoria48mcgill"
+    },
+    {
+      "fbid": "124437461695862",
+      "file": "William Porteous.jpg",
+      "name": "William Porteous",
+      "size_bytes": 15804,
+      "status": "good"
+    },
+    {
+      "fbid": "1281259332599089",
+      "file": "Cory Williams.jpg",
+      "name": "Cory Williams",
+      "size_bytes": 51370,
+      "status": "good"
+    },
+    {
+      "fbid": "2015534192498457",
+      "file": "Patrick Willmott.jpg",
+      "name": "Patrick Willmott",
+      "size_bytes": 234047,
+      "status": "good"
+    },
+    {
+      "fbid": "1141840459842117",
+      "file": "Brady Voutier.jpg",
+      "name": "Brady Voutier",
+      "size_bytes": 185316,
+      "status": "good"
+    },
+    {
+      "fbid": "1559251794669074",
+      "file": "Richard Cyre.jpg",
+      "name": "Richard Cyre",
+      "size_bytes": 115862,
+      "status": "good"
+    },
+    {
+      "fbid": "2085755755342741",
+      "file": "Caleb Whiting.jpg",
+      "name": "Caleb Whiting",
+      "size_bytes": 9523,
+      "status": "good - small source (206x206)"
+    },
+    {
+      "fbid": "2285761315324906",
+      "file": "Kristiedawn Mandrusiak.jpg",
+      "name": "Kristiedawn Mandrusiak",
+      "size_bytes": 76676,
+      "status": "good"
+    },
+    {
+      "fbid": "1255513281680801",
+      "file": "Gary Dow.jpg",
+      "name": "Gary Dow",
+      "size_bytes": 277697,
+      "status": "good"
+    },
+    {
+      "fbid": "157644071454775",
+      "file": "Con Buzunis.jpg",
+      "name": "Con Buzunis",
+      "size_bytes": 34882,
+      "status": "good - different person from Caron Buzunis"
+    },
+    {
+      "fbid": "950009152211069",
+      "file": "Kee Kim.jpg",
+      "name": "Kee Kim",
+      "size_bytes": 163287,
+      "status": "good"
+    },
+    {
+      "fbid": "446500082559254",
+      "file": "Sylvain Morin.jpg",
+      "name": "Sylvain Morin",
+      "size_bytes": 147561,
+      "status": "good"
+    },
+    {
+      "fbid": "1905982096559493",
+      "file": "Santana Ingram.jpg",
+      "name": "Santana Ingram",
+      "profile": "facebook.com/santana.ingram.96",
+      "size_bytes": 91133,
+      "status": "good"
+    },
+    {
+      "fbid": "1893703514422725",
+      "file": "Brad Frankson.jpg",
+      "name": "Brad Frankson",
+      "profile": "facebook.com/brad.frankson.92",
+      "size_bytes": 67522,
+      "status": "good"
+    },
+    {
+      "fbid": "2476647072782063",
+      "file": "Jesse Scoville.jpg",
+      "name": "Jesse Scoville",
+      "profile": "facebook.com/jesse.scoville.9",
+      "size_bytes": 29580,
+      "status": "good"
+    },
+    {
+      "fbid": "675501219561256",
+      "file": "Caden Dube.jpg",
+      "name": "Caden Dube",
+      "profile": "facebook.com/caden.dube.7",
+      "size_bytes": 133897,
+      "status": "good"
+    },
+    {
+      "fbid": "1584565021983485",
+      "file": "Chris Vines.jpg",
+      "name": "Chris Vines",
+      "profile": "facebook.com/chris.vines.7146",
+      "size_bytes": 89363,
+      "status": "good"
+    },
+    {
+      "fbid": "900784910359226",
+      "file": "Alvie Stephen.jpg",
+      "name": "Alvie Stephen",
+      "profile": "facebook.com/alvie.stephen.1",
+      "size_bytes": 101581,
+      "status": "good"
+    },
+    {
+      "fbid": "799841083779600",
+      "file": "Stephen Kawamoto.jpg",
+      "name": "Stephen Kawamoto",
+      "profile": "facebook.com/sansuke.fukuhara",
+      "size_bytes": 134416,
+      "status": "good - Aldergrove BC"
+    },
+    {
+      "fbid": "936202376806483",
+      "file": "Theresa Young.jpg",
+      "name": "Theresa Young",
+      "profile": "facebook.com/theresa.chroscinski",
+      "size_bytes": 114873,
+      "status": "good - Prince George BC"
+    },
+    {
+      "fbid": "1787745921649459",
+      "file": "Richard Johnson.jpg",
+      "name": "Richard Johnson",
+      "profile": "facebook.com/RichardgabrielNEW",
+      "size_bytes": 387781,
+      "status": "good - Prince George BC"
+    },
+    {
+      "fbid": "2796269247429741",
+      "file": "Kaylynne Bazian-Rebinsky.jpg",
+      "name": "Kaylynne Bazian-Rebinsky",
+      "profile": "facebook.com/kaylynne.bazianrebinsky",
+      "size_bytes": 44840,
+      "status": "good - Redwater AB"
+    },
+    {
+      "fbid": "1403609286695444",
+      "file": "Geri Bailey.jpg",
+      "name": "Geri Bailey",
+      "profile": "facebook.com/geri.bailey.102",
+      "size_bytes": 89565,
+      "status": "good - Prince George BC"
+    },
+    {
+      "fbid": "1846961289010813",
+      "file": "Kiera West.jpg",
+      "name": "Kiera West",
+      "profile": "facebook.com/kierawess49",
+      "size_bytes": 58366,
+      "status": "good - Fort Babine BC; profile showed a Nov 16, 2026 picture update but the linked picture is this Mar 17, 2023 photo"
+    },
+    {
+      "fbid": "1337177936647718",
+      "file": "Cj Stoner.jpg",
+      "name": "Cj Stoner",
+      "profile": "facebook.com/cj.stoner.2025",
+      "size_bytes": 76010,
+      "status": "good - Prince George BC"
+    },
+    {
+      "fbid": "2855383344823819",
+      "file": "Michael Hawkins.jpg",
+      "name": "Michael Hawkins",
+      "profile": "facebook.com/michael.hawkins.978582",
+      "size_bytes": 94734,
+      "status": "good - Redwater AB"
+    },
+    {
+      "fbid": "2881613405532931",
+      "file": "Sofei Starling.jpg",
+      "name": "Sofei Starling",
+      "profile": "facebook.com/Sofei.Starling",
+      "size_bytes": 164836,
+      "status": "good - Rocky Mountain House AB"
+    },
+    {
+      "fbid": "3970865243243281",
+      "file": "Jordan Cole.jpg",
+      "name": "Jordan Cole",
+      "profile": "facebook.com/jordan.cole.9809",
+      "size_bytes": 95216,
+      "status": "good"
+    },
+    {
+      "fbid": "3251782518483808",
+      "file": "Joyce Torres Quinto.jpg",
+      "name": "Joyce Torres Quinto",
+      "profile": "facebook.com/joy.quinto.7509",
+      "size_bytes": 288310,
+      "status": "good"
+    },
+    {
+      "fbid": "1967266063599923",
+      "file": "Stephanie Perkins.jpg",
+      "name": "Stephanie Perkins",
+      "profile": "facebook.com/stephanie.perkins.5891",
+      "size_bytes": 49754,
+      "status": "good - Redwater AB"
+    },
+    {
+      "fbid": "4399466913708093",
+      "file": "Jacob Zsombor.jpg",
+      "name": "Jacob Zsombor",
+      "profile": "facebook.com/jacob.zsombor",
+      "size_bytes": 190963,
+      "status": "good - Redwater AB"
+    },
+    {
+      "fbid": "1829065124080644",
+      "file": "Caron Buzunis.jpg",
+      "name": "Caron Buzunis",
+      "profile": "facebook.com/caron.buzunis.2025",
+      "size_bytes": 40157,
+      "status": "good - different person from Con Buzunis; born Aug 22, 1941"
+    },
+    {
+      "fbid": "3583630071946277",
+      "file": "Zackery Alexander Delorme.jpg",
+      "name": "Zackery Alexander Delorme",
+      "profile": "facebook.com/zackery.alexander.delorme",
+      "size_bytes": 454990,
+      "status": "good"
+    },
+    {
+      "fbid": "4653605864926260",
+      "file": "Mohit Chaprana.jpg",
+      "name": "Mohit Chaprana",
+      "profile": "facebook.com/ammohitchaprana",
+      "size_bytes": 65075,
+      "status": "good"
+    },
+    {
+      "fbid": "3444190305861358",
+      "file": "Matthew Patriquin.jpg",
+      "name": "Matthew Patriquin",
+      "profile": "facebook.com/matthew.patriquin.2025",
+      "size_bytes": 144047,
+      "status": "good - Sylvan Lake AB"
+    },
+    {
+      "fbid": "3177004355912642",
+      "file": "Vishnu Raj.jpg",
+      "name": "Vishnu Raj",
+      "profile": "facebook.com/ViSHNURAJVR46",
+      "size_bytes": 103934,
+      "status": "good - Swansea UK"
+    },
+    {
+      "fbid": "2338248402916334",
+      "file": "Shane Weekley (2).jpg",
+      "name": "Shane Weekley",
+      "profile": "facebook.com/shane.weekley",
+      "size_bytes": 54148,
+      "status": "good - second Shane Weekley, distinct person; 1.5K friends, 15 mutual friends, Edmonton AB; full picture is a jacket back"
+    },
+    {
+      "fbid": "4405698343040840",
+      "file": "Er Saurabh Shukla.jpg",
+      "name": "Er Saurabh Shukla",
+      "profile": "facebook.com/saurabhshukla7973",
+      "size_bytes": 324532,
+      "status": "good - Lucknow"
+    },
+    {
+      "fbid": "3444886062452596",
+      "file": "Courtney Leclercq (2).jpg",
+      "name": "Courtney Leclercq",
+      "profile": "facebook.com/profile.php?id=100007937081679",
+      "size_bytes": 30208,
+      "status": "good - second Courtney Leclercq, distinct profile; 389 friends, 24 mutual friends, Bon Accord AB, born Aug 9, 2000"
+    },
+    {
+      "fbid": "3765724163691467",
+      "file": "Caius Lance Fuller.jpg",
+      "name": "Caius Lance Fuller",
+      "profile": "facebook.com/Caius.Fuller",
+      "size_bytes": 70465,
+      "status": "good - North Central Edmonton"
+    },
+    {
+      "fbid": "2897216797203570",
+      "file": "Samuel Rosales.jpg",
+      "name": "Samuel Rosales",
+      "profile": "facebook.com/sebastianalejandroraul.rosaleslazarinpalos",
+      "size_bytes": 49468,
+      "status": "good - Edmonton AB"
+    },
+    {
+      "fbid": "4099129623678477",
+      "file": "Dave Terry.jpg",
+      "name": "Dave Terry",
+      "profile": "facebook.com/profile.php?id=100007444396010",
+      "size_bytes": 58077,
+      "status": "good - Scottsdale AZ"
+    },
+    {
+      "fbid": "2844417335802759",
+      "file": "Jameson Harris.jpg",
+      "name": "Jameson Harris",
+      "profile": "facebook.com/jamie.rodgers.148",
+      "size_bytes": 285964,
+      "status": "good - Langley BC"
+    },
+    {
+      "fbid": "4340533366188847",
+      "file": "Austin Doig.jpg",
+      "name": "Austin Doig",
+      "profile": "facebook.com/r.a.doig183",
+      "size_bytes": 81684,
+      "status": "good - Magrath AB"
+    },
+    {
+      "fbid": "2942717572629653",
+      "file": "Jay Fig.jpg",
+      "name": "Jay Fig",
+      "profile": "facebook.com/jay.fig.128385",
+      "size_bytes": 192715,
+      "status": "good - Abbotsford BC"
+    },
+    {
+      "fbid": "4162695247297871",
+      "file": "Vicky Erickosn.jpg",
+      "name": "Vicky Erickosn",
+      "profile": "facebook.com/vicky.erickosn",
+      "size_bytes": 137375,
+      "status": "good - Fort Saskatchewan AB"
+    },
+    {
+      "fbid": "4619871191577308",
+      "file": "Don Kentfield.jpg",
+      "name": "Don Kentfield",
+      "profile": "facebook.com/don.kentfield.3",
+      "size_bytes": 173742,
+      "status": "good - Vancouver BC"
+    },
+    {
+      "fbid": "2081037415460206",
+      "file": "Raul Kundra.jpg",
+      "name": "Raul Kundra",
+      "profile": "facebook.com/profile.php?id=100006619037995",
+      "size_bytes": 104186,
+      "status": "good - Kelowna BC"
+    },
+    {
+      "fbid": "4896419000583947",
+      "file": "Jack Danials.jpg",
+      "name": "Jack Danials",
+      "profile": "facebook.com/jack.tomas.5209",
+      "size_bytes": 24757,
+      "status": "good - Yorkton SK; picture is a black flag with red maple leaf and 'F*CK CARNEY' text"
+    },
+    {
+      "fbid": "2565898743634540",
+      "file": "Gibbons Liquor Loft.jpg",
+      "name": "Gibbons Liquor Loft",
+      "profile": "facebook.com/gibbons.liquorloft",
+      "size_bytes": 24569,
+      "status": "good - picture is the Liquor Loft logo"
+    },
+    {
+      "fbid": "3926674407552837",
+      "file": "Steve Lee.jpg",
+      "name": "Steve Lee",
+      "profile": "facebook.com/sleemanoriginal",
+      "size_bytes": 62833,
+      "status": "good - Edmonton AB; display name Steve Lee (Fritzy)"
+    },
+    {
+      "fbid": "2651284928409634",
+      "file": "Kyle ICue Trudel.jpg",
+      "name": "Kyle ICue Trudel",
+      "profile": "facebook.com/iCCCXXXIIIi",
+      "size_bytes": 22036,
+      "status": "good - display name Kyle ICue Trudel (M4M4S4ID); picture is a tattoo photo"
+    },
+    {
+      "fbid": "1469770479881081",
+      "file": "Charles Gollackner.jpg",
+      "name": "Charles Gollackner",
+      "profile": "facebook.com/charles.gollackner",
+      "size_bytes": 45852,
+      "status": "good - Redwater AB"
+    },
+    {
+      "fbid": "2966707633515609",
+      "file": "Patrick Vernerey.jpg",
+      "name": "Patrick Vernerey",
+      "profile": "facebook.com/patrick.vernerey",
+      "size_bytes": 734563,
+      "status": "good - Mission BC"
+    },
+    {
+      "fbid": "3223444487830817",
+      "file": "Braeden Quinlan.jpg",
+      "name": "Braeden Quinlan",
+      "profile": "facebook.com/BraedendQuinlan",
+      "size_bytes": 102483,
+      "status": "good"
+    },
+    {
+      "fbid": "3434409853396622",
+      "file": "Yvenson Depaul Symplice.jpg",
+      "name": "Yvenson Depaul Symplice",
+      "profile": "facebook.com/yvenson.symplice.7",
+      "size_bytes": 50507,
+      "status": "good - picture is the YS SYMPLICE logo"
+    },
+    {
+      "fbid": "3417471101750445",
+      "file": "Rodney Franklin.jpg",
+      "name": "Rodney Franklin",
+      "profile": "facebook.com/rodney.franklin.5836",
+      "size_bytes": 37211,
+      "status": "good - Surrey BC; picture is a skull formed from clouds with airplanes"
+    },
+    {
+      "fbid": "1843875462441981",
+      "file": "John Zsombor.jpg",
+      "name": "John Zsombor",
+      "profile": "facebook.com/john.zsombor.1",
+      "size_bytes": 13463,
+      "status": "good - Redwater AB; small source (275x206)"
+    },
+    {
+      "fbid": "2778379392318959",
+      "file": "Benjamin Chidester.jpg",
+      "name": "Benjamin Chidester",
+      "profile": "facebook.com/benjamin.chidester.1",
+      "size_bytes": 126870,
+      "status": "good - Rexburg ID"
+    },
+    {
+      "fbid": "3088593207960649",
+      "file": "Connie Freitas.jpg",
+      "name": "Connie Freitas",
+      "profile": "facebook.com/conniefreitasart",
+      "size_bytes": 974788,
+      "status": "good - Prince George BC; picture is a patchwork of fabric squares"
+    },
+    {
+      "fbid": null,
+      "file": null,
+      "name": "Mackenzie Holloway",
+      "profile": "facebook.com/mackenzie.holloway.2025",
+      "size_bytes": null,
+      "status": "no file - profile picture is Facebook's default grey silhouette avatar, no custom picture to save; 125 friends, Abbotsford BC, born Jan 13, 1998"
+    },
+    {
+      "fbid": "3335010486647612",
+      "file": null,
+      "name": "Tiller Wolfleg",
+      "profile": "facebook.com/tiller.wolfleg",
+      "size_bytes": null,
+      "status": "good - downloaded by Merlin himself during browser takeover, Oct 31 2025 photo captioned 'Was a great day' (selfie in a red shirt); file is on his phone, not in this folder"
+    },
+    {
+      "fbid": "2652013811609259",
+      "file": null,
+      "name": "Xcaliber Cycle",
+      "profile": "facebook.com/xcaliber.cycle",
+      "size_bytes": null,
+      "status": "good - downloaded by Merlin himself on his phone (3-dot menu > Download, same as Tiller); profile picture is the 10th Anniversary logo (Aug 10, 2022 post); file is on his phone, not in this folder; Prince George BC, 1.3K friends, 3 mutual"
+    },
+    {
+      "fbid": "4196059593870753",
+      "file": "Emma Hastings.jpg",
+      "name": "Emma Hastings",
+      "profile": "facebook.com/hunka.munka.9",
+      "size_bytes": 202965,
+      "status": "good"
+    },
+    {
+      "fbid": "874283996041596",
+      "file": "Christopher Klymson.jpg",
+      "name": "Christopher Klymson",
+      "profile": "facebook.com/christopher.klymson/",
+      "size_bytes": 233346,
+      "status": "good - picture is a stone carving captioned 'FaceUp'"
+    },
+    {
+      "fbid": "10228689838550959",
+      "file": "Julia Taylor.jpg",
+      "name": "Julia Taylor",
+      "profile": "facebook.com/cindy.andreson/",
+      "size_bytes": 233281,
+      "status": "good - tap opened her story first; picture taken from Photos > Profile pictures album, first photo"
+    },
+    {
+      "fbid": "7173576109435039",
+      "file": "Devan Hachey.jpg",
+      "name": "Devan Hachey",
+      "profile": "facebook.com/devan.hachey/",
+      "size_bytes": 81529,
+      "status": "good - picture is a solar eclipse photo"
+    },
+    {
+      "fbid": "122312086388228016",
+      "file": "Kosta Zarikos.jpg",
+      "name": "Kosta Zarikos",
+      "profile": "facebook.com/kosta.zarikos/",
+      "size_bytes": 301298,
+      "status": "good - tap opened his story first; picture taken from Photos > Profile pictures album, first photo"
+    },
+    {
+      "fbid": "10175812232550331",
+      "file": "Dave A Massey.jpg",
+      "name": "Dave A Massey",
+      "profile": "facebook.com/dave.a.massey/",
+      "size_bytes": 268053,
+      "status": "good"
+    },
+    {
+      "fbid": "10233511077655299",
+      "file": "Christopher Stelmach.jpg",
+      "name": "Christopher Stelmach",
+      "profile": "facebook.com/christopher.stelmach/",
+      "size_bytes": 149330,
+      "status": "good"
+    },
+    {
+      "fbid": "10158213920760857",
+      "file": "Scott Roloff.jpg",
+      "name": "Scott Roloff",
+      "profile": "facebook.com/scott.roloff/",
+      "size_bytes": 257161,
+      "status": "good"
+    },
+    {
+      "fbid": "10163130056471283",
+      "file": "Bethy Boo.jpg",
+      "name": "Bethy Boo",
+      "profile": "facebook.com/elizabeth.dawes.94/",
+      "size_bytes": 456325,
+      "status": "good"
+    },
+    {
+      "fbid": "4881404121980683",
+      "file": "Shawn Pongracz.jpg",
+      "name": "Shawn Pongracz",
+      "profile": "facebook.com/shawn.pongracz/",
+      "size_bytes": 194859,
+      "status": "good - verified against Photos > Profile pictures album, same fbid"
+    },
+    {
+      "fbid": "8788542114534706",
+      "file": "Daniel Smathers.jpg",
+      "name": "Daniel Smathers",
+      "size_bytes": 86951,
+      "status": "good",
+      "profile": "facebook.com/daniel.smathers.98/"
+    },
+    {
+      "fbid": "10161355688836204",
+      "file": "Brittany Lee Serben.jpg",
+      "name": "Brittany Lee Serben",
+      "size_bytes": 209319,
+      "status": "good",
+      "profile": "facebook.com/BrittanySerben/"
+    },
+    {
+      "fbid": "28900664759525269",
+      "file": "Jared Vermeeren.jpg",
+      "name": "Jared Vermeeren",
+      "size_bytes": 170250,
+      "status": "good - taken from Photos > Profile pictures album, tap opened story first",
+      "profile": "facebook.com/jdvermeeren2112/"
+    },
+    {
+      "fbid": "10235247667045322",
+      "file": "Joseph Inlayo.jpg",
+      "name": "Joseph Inlayo",
+      "size_bytes": 206103,
+      "status": "good",
+      "profile": "facebook.com/joseph.inlayo/"
+    },
+    {
+      "fbid": "122218650242048835",
+      "file": "Dizzy Dee.jpg",
+      "name": "Dizzy Dee",
+      "size_bytes": 157010,
+      "status": "good",
+      "profile": "facebook.com/dizzy.dee.50040/"
+    },
+    {
+      "fbid": "10165819825200420",
+      "file": "Barb Gofers.jpg",
+      "name": "Barb Gofers",
+      "size_bytes": 200021,
+      "status": "good - taken from Photos > Profile pictures album, tap opened story first",
+      "profile": "facebook.com/barbie.penner/"
+    },
+    {
+      "fbid": "122220049940432282",
+      "file": "Soren Johnson.jpg",
+      "name": "Soren Johnson",
+      "size_bytes": 268653,
+      "status": "good",
+      "profile": "facebook.com/soren.johnson.2025/"
+    },
+    {
+      "fbid": "122212257440511535",
+      "file": "Robert Tom.jpg",
+      "name": "Robert Tom",
+      "size_bytes": 164463,
+      "status": "good",
+      "profile": "facebook.com/robert.tom.557530/"
+    },
+    {
+      "fbid": "10162983737186793",
+      "file": "Ryley Donald Kirk.jpg",
+      "name": "Ryley Donald Kirk",
+      "size_bytes": 180419,
+      "status": "good",
+      "profile": "facebook.com/ryley.kirk/"
+    },
+    {
+      "fbid": "10230584419739088",
+      "file": "Daniel Dyck.jpg",
+      "name": "Daniel Dyck",
+      "size_bytes": 175612,
+      "status": "good",
+      "profile": "facebook.com/daniel.dyck.98/"
+    },
+    {
+      "fbid": "122107745457409480",
+      "file": "Peter Array.jpg",
+      "name": "Peter Array",
+      "size_bytes": 356528,
+      "status": "good",
+      "profile": "facebook.com/profile.php?id=61592284415084"
+    },
+    {
+      "fbid": "26437509895861237",
+      "file": "Hugh Armstrong.jpg",
+      "name": "Hugh Armstrong",
+      "size_bytes": 187653,
+      "status": "good",
+      "profile": "facebook.com/xXxXhughXxXx/"
+    },
+    {
+      "fbid": "5682479065179705",
+      "file": "Ryder Diehl.jpg",
+      "name": "Ryder Diehl",
+      "size_bytes": 183034,
+      "status": "good",
+      "profile": "facebook.com/ryder.diehl.1/"
+    },
+    {
+      "fbid": "10159728857440020",
+      "file": "Kerry Mottern.jpg",
+      "name": "Kerry Mottern",
+      "size_bytes": 292957,
+      "status": "good",
+      "profile": "facebook.com/kerry.mottern.3/"
+    },
+    {
+      "fbid": "10155943002200395",
+      "file": "Janet Hoffard.jpg",
+      "name": "Janet Hoffard",
+      "size_bytes": 137823,
+      "status": "good",
+      "profile": "facebook.com/janet.hoffard/"
+    },
+    {
+      "fbid": "30027809523470205",
+      "file": "Nan Stewart.jpg",
+      "name": "Nan Stewart",
+      "size_bytes": 147662,
+      "status": "good",
+      "profile": "facebook.com/nancy.stewart.779/"
+    },
+    {
+      "fbid": "28366411262984200",
+      "file": "Clark Sidora.jpg",
+      "name": "Clark Sidora",
+      "size_bytes": 235429,
+      "status": "good",
+      "profile": "facebook.com/csidora/"
+    },
+    {
+      "fbid": "10162344512391294",
+      "file": "Kodiak Isadore.jpg",
+      "name": "Kodiak Isadore",
+      "size_bytes": 205198,
+      "status": "good",
+      "profile": "facebook.com/cody.isadore/"
+    },
+    {
+      "fbid": "7623691410979252",
+      "file": "Tyler Okamoto.jpg",
+      "name": "Tyler Okamoto",
+      "size_bytes": 261210,
+      "status": "good",
+      "profile": "facebook.com/tyler.okamoto.3/"
+    },
+    {
+      "fbid": "10174135406355504",
+      "file": "Jesse Metivier.jpg",
+      "name": "Jesse Metivier",
+      "size_bytes": 293092,
+      "status": "good",
+      "profile": "facebook.com/jesse.metivier.9/"
+    },
+    {
+      "fbid": "549809751529719",
+      "file": "Curtis Anthony.jpg",
+      "name": "Curtis Anthony",
+      "size_bytes": 179031,
+      "status": "good",
+      "profile": "facebook.com/curtis.anthony.552443/"
+    },
+    {
+      "fbid": "119951574436616",
+      "file": "Steve Joseph.jpg",
+      "name": "Steve Joseph",
+      "size_bytes": 162275,
+      "status": "good",
+      "profile": "facebook.com/stevil66sex/"
+    },
+    {
+      "fbid": "1104371379151800",
+      "file": "Koda Ce.jpg",
+      "name": "Koda Ce",
+      "size_bytes": 170372,
+      "status": "good",
+      "profile": "facebook.com/koda.ce.2025/"
+    },
+    {
+      "fbid": null,
+      "file": null,
+      "name": "EARTH eTOURS",
+      "size_bytes": null,
+      "status": "no file - appears unavailable or deactivated: mobile Friends search returned no results, list entry shows generic grey avatar with no profile link, global People search found no person by that name (batch 20)"
+    }
+  ],
+  "set": "friends",
+  "total_friends": 364
+}
