@@ -5,34 +5,29 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { EffectComposer, Bloom } from '@react-three/postprocessing';
 import { Html } from '@react-three/drei';
 
-import Exterior from './Exterior';
+import Exterior, { SKY_DROP_PORTAL } from './Exterior';
 import Elevator from './Elevator';
 import FloorLoader from './FloorLoader';
 import SkyCycle from './SkyCycle';
 import MiniMap from './MiniMap';
 import GuidanceArrow from './GuidanceArrow'; 
 
-// 🚀 IMPORT THE PROCEDURAL DEADPOOL
-import DeadpoolAvatar from './DeadpoolAvatar';
-
 // WAVE 2 (characters-everywhere) — social embodiment: the player
 // and their hub_room peers stand in this world as their profile
-// characters (Wave 0 module), with the bespoke Deadpool (self) and
-// the wireframe capsules (peers) as the native bodies that stay
-// until a model is ready — and forever on failure (fallback law).
-// The pick crosses the wire in the broadcast payload's `char`
-// field (validated against the roster on receipt); peers whose
-// clients don't send one are resolved once through the public
-// profile-character API by their authId. DRIVING (the follow-up
-// wave, on Wave 6's 'drive' pose): the picked character rides the
-// Lightcycle in the bespoke hero's seat — he steps aside only
-// while a picked model is ready, and rides again the moment it
-// isn't (the same rule as on foot, and as ever the fallback is
-// the native body, never a hole).
+// characters (Wave 0 module), with the wireframe capsule as the
+// native body that stays until a model is ready — and forever on
+// failure (fallback law). The pick crosses the wire in the
+// broadcast payload's `char` field (validated against the roster
+// on receipt); peers whose clients don't send one are resolved
+// once through the public profile-character API by their authId.
+// DRIVING (the follow-up wave, on Wave 6's 'drive' pose): the
+// picked character rides the Lightcycle — the capsule rides only
+// while a picked model isn't ready (the same rule as on foot,
+// and as ever the fallback is the native body, never a hole).
 import {
     createPresenceEmbodiments, characterIdFromPresencePayload,
 } from '@/lib/characters/presence-embodiment';
-import { resolveSurfaceCharacterId } from '@/lib/characters/embodiment';
+import { resolveSurfaceCharacterId, SKYSCRAPER_DEFAULT_CHARACTER_ID } from '@/lib/characters/embodiment';
 
 // Measured footprint of the peer wireframe capsule
 // (CapsuleGeometry(0.4, 1.2): Ø0.8 across, 2.0 tall — its center
@@ -64,7 +59,7 @@ const applySkyscraperCollision = (objOrCamera) => {
     }
 };
 
-const Lightcycle = memo(({ bikeRef, onMount, color, animState, isActive, riderHost, riderReady }) => (
+const Lightcycle = memo(({ bikeRef, onMount, color, animState, isActive, riderHost, riderReady, riderFallbackGeo, riderFallbackMat }) => (
     <group ref={bikeRef} onPointerDown={onMount}>
         <mesh position={[0, 0.5, -1.2]} rotation={[0, 0, Math.PI/2]}><cylinderGeometry args={[0.5, 0.5, 0.2, 32]} /><meshStandardMaterial color="#050505" metalness={0.8} roughness={0.5} /></mesh>
         <mesh position={[0, 0.5, -1.2]} rotation={[0, 0, Math.PI/2]}><torusGeometry args={[0.5, 0.05, 16, 64]} /><meshStandardMaterial color={color} emissive={color} emissiveIntensity={2} /></mesh>
@@ -73,6 +68,13 @@ const Lightcycle = memo(({ bikeRef, onMount, color, animState, isActive, riderHo
         <mesh position={[0, 0.5, 0]}><boxGeometry args={[0.4, 0.4, 2.0]} /><meshStandardMaterial color="#0a0a0f" metalness={0.9} roughness={0.2} /></mesh>
         <mesh position={[0, 0.7, -0.2]}><boxGeometry args={[0.4, 0.2, 1.2]} /><meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.5} transparent opacity={0.6} /></mesh>
         <pointLight position={[0, 0.5, 0]} color={color} intensity={2} distance={10} />
+
+        {/* Tappable hit area: a generous invisible box around the
+            bike, so a tap near (not just on) the bike still mounts. */}
+        <mesh position={[0, 1, 0]} onPointerDown={onMount}>
+            <boxGeometry args={[3, 2.5, 4]} />
+            <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
         
         {/* 🚀 RENDER AVATAR IN DRIVING POSTURE — the picked
             character (the Wave 2 self host) drives while its
@@ -80,7 +82,7 @@ const Lightcycle = memo(({ bikeRef, onMount, color, animState, isActive, riderHo
             bespoke rider's own outer transform (π yaw, 3.5
             scale, his settled driving bob: −0.2 drop, 0.4 lean)
             so the swap changes WHO rides, never where the rider
-            sits. No pick / not ready: Deadpool rides, as ever. */}
+            sits. No pick / not ready: the wireframe capsule rides. */}
         {animState === 'DRIVING' && isActive && (
             riderReady && riderHost ? (
                 <group rotation={[0, Math.PI, 0]} scale={[3.5, 3.5, 3.5]}>
@@ -89,13 +91,17 @@ const Lightcycle = memo(({ bikeRef, onMount, color, animState, isActive, riderHo
                     </group>
                 </group>
             ) : (
-                <DeadpoolAvatar isDriving={true} velocity={1} />
+                <group rotation={[0, Math.PI, 0]} scale={[3.5, 3.5, 3.5]}>
+                    <group position={[0, -0.2, 0]} rotation={[0.4, 0, 0]}>
+                        <mesh geometry={riderFallbackGeo} material={riderFallbackMat} position={[0, 1, 0]} />
+                    </group>
+                </group>
             )
         )}
 
         {animState !== 'DRIVING' && (
             <Html position={[0, 2, 0]} center zIndexRange={[100, 0]}>
-                <div style={{ color: color, background: 'rgba(0,0,0,0.8)', padding: '6px 12px', border: `1px solid ${color}`, borderRadius: '4px', fontSize: '10px', pointerEvents: 'none', whiteSpace: 'nowrap', fontWeight: 'bold', letterSpacing: '2px', boxShadow: `0 0 10px ${color}66` }}>
+                <div onPointerDown={onMount} style={{ color: color, background: 'rgba(0,0,0,0.8)', padding: '4px 8px', border: `1px solid ${color}`, borderRadius: '4px', fontSize: '9px', pointerEvents: 'auto', cursor: 'pointer', whiteSpace: 'nowrap', fontWeight: 'bold', letterSpacing: '1px', boxShadow: `0 0 10px ${color}66` }}>
                     MOUNT LIGHTCYCLE
                 </div>
             </Html>
@@ -126,6 +132,7 @@ export default function NexusEngine({
     const isDraggingMouse = useRef(false);
     const prevMouse = useRef({ x: 0, y: 0 });
     const wasDriving = useRef(false);
+    const elevatorStartedAt = useRef(0); // ELEVATOR_MOVING ride clock
 
     const vDir = useMemo(() => new THREE.Vector3(), []);
     const vRight = useMemo(() => new THREE.Vector3(), []);
@@ -162,7 +169,7 @@ export default function NexusEngine({
     const underworldParkedPos = useRef(new THREE.Vector3(0, -548.3, 15)); 
     const underworldBikeQuat = useRef(new THREE.Quaternion());
 
-    const fogColor = isGhostMode ? 0x0a0000 : 0x000000;
+    const fogColor = isGhostMode ? 0x0a0000 : 0x060a18;
     const fogFar = isGhostMode ? 1500 : (currentFloor === 0 ? 800 : 180);
 
     const remotePlayersRef = useRef({});
@@ -180,12 +187,12 @@ export default function NexusEngine({
     // the Wave 0 chain itself so the first frames are already right.
     const embRef = useRef(null);
     if (!embRef.current) {
-        embRef.current = createPresenceEmbodiments({ keyPrefix: 'skyscraper' });
+        embRef.current = createPresenceEmbodiments({ keyPrefix: 'skyscraper', stance: 'relaxed' });
     }
     const walkerCharRef = useRef(undefined);
     const selfHost = useMemo(() => embRef.current.hostFor('self'), []);
     // The self model's readiness as React state: the Lightcycle
-    // rider swap is a render branch (Deadpool vs the host), and
+    // rider swap is a render branch (capsule vs the host), and
     // readiness flips asynchronously as the GLB streams in —
     // useFrame mirrors it here only when it actually changes.
     const selfReadyRef = useRef(false);
@@ -227,11 +234,15 @@ export default function NexusEngine({
 
     // The self pick: prop reports win; self-resolve until then.
     useEffect(() => {
+        // Neo is the Skyscraper's main character: when the pick
+        // chain yields nothing (no surface override, no profile
+        // pick), the walker spawns Neo — never the native figure.
         const id = walkerCharacterId !== undefined
             ? walkerCharacterId
             : resolveSurfaceCharacterId('skyscraper');
-        walkerCharRef.current = id;
-        embRef.current.sync('self', id, FIGURE_PROC_SIZE);
+        const effectiveId = id || SKYSCRAPER_DEFAULT_CHARACTER_ID;
+        walkerCharRef.current = effectiveId;
+        embRef.current.sync('self', effectiveId, FIGURE_PROC_SIZE);
     }, [walkerCharacterId]);
 
     // Scene teardown frees every embodiment (models + slots).
@@ -653,6 +664,18 @@ export default function NexusEngine({
                 playerPos.current.y = THREE.MathUtils.lerp(playerPos.current.y, targetNormalY, 0.15);
                 
                 if (!isGhostMode && !inMilesRoom) applySkyscraperCollision({ position: playerPos.current });
+
+                // FLOOR-DROP PORTAL (Dec 2, 2026): the ring in the
+                // cloud floor just ahead of the Descension column
+                // drops the walker to the city floor below. A
+                // teleport, never a fall — no damage path runs.
+                if (!isGhostMode && playerPos.current.y > -200) {
+                    const dX = playerPos.current.x - SKY_DROP_PORTAL.x;
+                    const dZ = playerPos.current.z - SKY_DROP_PORTAL.z;
+                    if (dX * dX + dZ * dZ < SKY_DROP_PORTAL.r * SKY_DROP_PORTAL.r) {
+                        playerPos.current.set(SKY_DROP_PORTAL.x, -478.3, SKY_DROP_PORTAL.z);
+                    }
+                }
             } else {
                 // Strict bounds for internal rooms
                 playerPos.current.x = Math.max(-28, Math.min(28, playerPos.current.x));
@@ -674,9 +697,10 @@ export default function NexusEngine({
             }
 
             // 🚀 WAVE 2: the embodied self lives inside the avatar
-            // group (it inherits this position + facing). Deadpool
-            // is the native body: visible until the model is ready,
-            // back instantly if the pick clears or the load failed.
+            // group (it inherits this position + facing). The
+            // capsule is the native body: visible until the model
+            // is ready, back instantly if the pick clears or the
+            // load failed.
             const selfHandle = embRef.current.handleFor('self');
             if (nativeAvatarRef.current) {
                 nativeAvatarRef.current.visible = !(selfHandle && selfHandle.isReady());
@@ -687,6 +711,9 @@ export default function NexusEngine({
             }
 
             // 🚀 SMOOTH 3RD PERSON CAMERA TRAILING
+            // The DRIVING branch banks camera.up with the bike;
+            // free roam always looks level, whatever came before.
+            camera.up.set(0, 1, 0);
             camera.quaternion.setFromEuler(currentEuler.current);
             tempVec3.set(0, 1.4, 3.5); // 1.4m high, 3.5m back
             tempVec3.applyEuler(currentEuler.current);
@@ -701,11 +728,38 @@ export default function NexusEngine({
             camera.position.lerp(targetCamPos, 0.035); camera.quaternion.slerp(PUSH_OUT_QUAT, 0.04);
             if (camera.position.distanceTo(targetCamPos) < 0.2) { camera.position.copy(targetCamPos); setAnimState('FREE_ROAM'); targetEuler.current.setFromQuaternion(camera.quaternion); currentEuler.current.copy(targetEuler.current); }
         }
+
+        if (animState === 'ELEVATOR_MOVING') {
+            // The ride ends: the floor has swapped in the
+            // background, so step out at the new floor's entry and
+            // let the existing push-out return the camera. (Before
+            // this, nothing ever left ELEVATOR_MOVING — the rider
+            // sat in the glass box forever.)
+            if (!elevatorStartedAt.current) elevatorStartedAt.current = Date.now();
+            if (Date.now() - elevatorStartedAt.current > 1400) {
+                elevatorStartedAt.current = 0;
+                if (currentFloor !== 0) {
+                    playerPos.current.set(0, 0, 10);
+                    targetEuler.current.set(0, Math.PI, 0, 'YXZ');
+                    currentEuler.current.set(0, Math.PI, 0, 'YXZ');
+                    targetCamPos.set(0, 1.4, 6.5);
+                }
+                setAnimState('PUSHING_OUT');
+            }
+        }
     });
+
+    // Floor-drop portal: the tap targets in the Exterior and the
+    // walk-on trigger above share this one drop — teleport to the
+    // city floor below the ring, facing kept, no damage, ever.
+    const dropToCity = () => {
+        playerPos.current.set(SKY_DROP_PORTAL.x, -478.3, SKY_DROP_PORTAL.z);
+    };
 
     return (
         <>
-            <ambientLight intensity={0.5} />
+            <ambientLight intensity={0.85} />
+            <hemisphereLight skyColor="#1a2b4a" groundColor="#050508" intensity={0.5} />
             <SkyCycle />
             <fog attach="fog" args={[fogColor, 10, fogFar]} />
             
@@ -722,12 +776,14 @@ export default function NexusEngine({
                         animState={animState} setAnimState={setAnimState} 
                         setActivePlot={setActivePlot} inMilesRoom={inMilesRoom} 
                         setInMilesRoom={setInMilesRoom} setShowMilesModal={setShowMilesModal}
-                        isGhostMode={isGhostMode} isDead={isDead} setShowRestrictedModal={setShowRestrictedModal} 
+                        isGhostMode={isGhostMode} isDead={isDead} setShowRestrictedModal={setShowRestrictedModal}
+                        onDropToCity={dropToCity} 
                     />
 
                     <Lightcycle 
                         bikeRef={bikeRef} color="#00ffff" animState={animState} 
                         riderHost={selfHost} riderReady={selfReady}
+                        riderFallbackGeo={avatarGeo} riderFallbackMat={avatarMat}
                         isActive={activeBike.current === 'surface'}
                         onMount={(e) => {
                             e.stopPropagation();
@@ -744,6 +800,7 @@ export default function NexusEngine({
                         <Lightcycle 
                             bikeRef={underworldBikeRef} color="#ff0000" animState={animState} 
                             riderHost={selfHost} riderReady={selfReady}
+                        riderFallbackGeo={avatarGeo} riderFallbackMat={avatarMat}
                             isActive={activeBike.current === 'underworld'}
                             onMount={(e) => {
                                 e.stopPropagation();
@@ -761,13 +818,14 @@ export default function NexusEngine({
                 </>
             )}
 
-            {/* 🚀 THE THIRD PERSON AVATAR — the bespoke Deadpool is
-                the native body; the Wave 2 embodiment host stands
-                inside the same group and takes over when ready */}
+            {/* 🚀 THE THIRD PERSON AVATAR — the wireframe capsule is
+                the native body (Deadpool is gone); the Wave 2
+                embodiment host stands inside the same group and
+                takes over when ready */}
             {!isDead && animState === 'FREE_ROAM' && (
                 <group ref={avatarWalkingRef}>
                      <group ref={nativeAvatarRef}>
-                         <DeadpoolAvatar isDriving={false} velocity={velocity.current.lengthSq()} />
+                         <mesh geometry={avatarGeo} material={avatarMat} position={[0, 1, 0]} />
                      </group>
                      <primitive object={selfHost} />
                 </group>

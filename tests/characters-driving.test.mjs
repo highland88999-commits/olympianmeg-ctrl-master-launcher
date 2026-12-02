@@ -357,8 +357,8 @@ function controllableScene() {
     && engine.includes('<primitive object={riderHost} />'));
   t("Skyscraper: the rider is posed 'drive' in the frame loop",
     engine.includes("selfHandleNow.update('drive', dt, state.clock.elapsedTime, {});"));
-  t('Skyscraper: the bespoke rider remains the fallback in the same seat',
-    engine.includes('<DeadpoolAvatar isDriving={true} velocity={1} />')
+  t('Skyscraper: the capsule rider remains the fallback in the same seat',
+    engine.includes('<mesh geometry={riderFallbackGeo} material={riderFallbackMat} position={[0, 1, 0]} />')
     && engine.includes('scale={[3.5, 3.5, 3.5]}')
     && engine.includes('position={[0, -0.2, 0]} rotation={[0.4, 0, 0]}'));
   t('Skyscraper: the walking embodiment is untouched (FREE_ROAM avatar group intact)',

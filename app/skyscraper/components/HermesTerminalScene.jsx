@@ -94,7 +94,7 @@ const OldSchoolTerminal = memo(({ onActivate }) => {
           <meshStandardMaterial ref={btnMatRef} color="#00ff00" emissive="#00ff00" />
         </mesh>
 
-        <Text position={[0, 0.26, 0]} rotation={[-Math.PI / 2, 0, 0]} fontSize={0.25} color="#002200" fontWeight="bold" letterSpacing={0.1}>
+        <Text font="/fonts/DejaVuSans.ttf" position={[0, 0.26, 0]} rotation={[-Math.PI / 2, 0, 0]} fontSize={0.25} color="#002200" fontWeight="bold" letterSpacing={0.1}>
           UPLINK
         </Text>
       </group>

@@ -40,6 +40,7 @@ import {
   getEmbodiment, listEmbodiments, readProfileCharacterId,
   readSurfaceOverride, resolveSurfaceCharacterId, writeSurfaceOverride,
   PROFILE_CHARACTER_LS_KEY, EARTH_DEFAULT_CHARACTER_ID,
+  SKYSCRAPER_DEFAULT_CHARACTER_ID,
 } from '@/lib/characters/embodiment';
 import { isCharacterId } from '@/lib/characters/roster';
 
@@ -121,14 +122,17 @@ export default function CharacterPicker({ surface, onPick, accent = '#ffffff', s
 
   const effective = effectiveId ? getEmbodiment(effectiveId) : null;
   const profile = profileId ? getEmbodiment(profileId) : null;
-  // Earth display only (video QA V2-1): with no pick at all the
-  // walker on Earth is the Earth default, so the collapsed label
-  // must say so instead of "Native figure" — otherwise the picker
-  // promises a capsule the scene never shows. This changes no
-  // pick state: choosing "Profile default" still just clears the
-  // override, and EarthWalker resolves the same default.
+  // Earth display only (video QA V2-1), Skyscraper the same way
+  // (Dec 2, 2026): with no pick at all the walker on Earth is the
+  // Earth default, and on the Skyscraper it is Neo, the world's
+  // main character — so the collapsed label must say so instead
+  // of "Native figure", otherwise the picker promises a capsule
+  // the scene never shows. This changes no pick state: choosing
+  // "Profile default" still just clears the override, and the
+  // walker resolves the same default.
   const displayEmb = effective
-    || (surface === 'earth' ? getEmbodiment(EARTH_DEFAULT_CHARACTER_ID) : null);
+    || (surface === 'earth' ? getEmbodiment(EARTH_DEFAULT_CHARACTER_ID) : null)
+    || (surface === 'skyscraper' ? getEmbodiment(SKYSCRAPER_DEFAULT_CHARACTER_ID) : null);
   const border = accent === '#ffffff' ? 'rgba(255,255,255,0.2)' : accent;
 
   return (
@@ -210,7 +214,7 @@ export default function CharacterPicker({ surface, onPick, accent = '#ffffff', s
             <span>
               <span style={{ display: 'block', fontSize: 13, fontWeight: 700 }}>Profile default</span>
               <span style={{ display: 'block', fontSize: 11, color: 'rgba(255,255,255,0.6)' }}>
-                {profile ? profile.name : (surface === 'earth' ? 'No profile character — Earth default (Neo)' : 'No profile character — native figure')}
+                {profile ? profile.name : (surface === 'earth' ? 'No profile character — Earth default (Neo)' : surface === 'skyscraper' ? 'No profile character — Neo (main character)' : 'No profile character — native figure')}
               </span>
             </span>
           </button>

@@ -1,8 +1,8 @@
 'use client';
-import { useState, useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { useTexture, useVideoTexture, Html, Text, Sparkles } from '@react-three/drei';
+import { useTexture, useVideoTexture, Text, Sparkles } from '@react-three/drei';
 import { AdaptivePOM } from './POMMaterial';
 import CityViewWindow from './CityViewWindow';
 
@@ -21,45 +21,16 @@ const VideoPoster = ({ url }) => {
     return <meshBasicMaterial map={tex} side={THREE.DoubleSide} />;
 };
 
-const HoloPortal = ({ url, videoUrl, fallbackUrl, position, rotation, isMobile }) => {
-    const [isActive, setIsActive] = useState(false);
-
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            setIsActive(true);
-        }, 3000);
-        return () => clearTimeout(timer);
-    }, []);
-
+// The portal used to swap its video for an iframe to `url` after
+// 3 s — but the target (georgia-aquarium) is dead (402), so the
+// wall went black. The video loops now; the iframe is gone.
+const HoloPortal = ({ videoUrl, fallbackUrl, position, rotation, isMobile }) => {
     return (
         <group position={position} rotation={rotation}>
             <mesh>
                 <planeGeometry args={[60, 60]} />
-                {isActive ? (
-                    <meshBasicMaterial color={0x000000} side={THREE.DoubleSide} />
-                ) : (
-                    isMobile ? <StaticPoster url={fallbackUrl} /> : <VideoPoster url={videoUrl} />
-                )}
+                {isMobile ? <StaticPoster url={fallbackUrl} /> : <VideoPoster url={videoUrl} />}
             </mesh>
-
-            {isActive && (
-                <Html 
-                    transform 
-                    occlude 
-                    zIndexRange={[50, 0]} 
-                    // Perfectly maps a 1920px CSS div to a 60-unit Three.js plane
-                    scale={60 / 1920} 
-                    // Placed perfectly flush against the plane (0.05 units off to prevent Z-fighting)
-                    position={[0, 0, 0.05]} 
-                >
-                    <div style={{ width: '1920px', height: '1920px', backgroundColor: '#000', overflow: 'hidden', pointerEvents: 'auto', display: 'flex' }}>
-                        <iframe 
-                            src={url} 
-                            style={{ flex: 1, width: '100%', height: '100%', border: 'none', backgroundColor: 'transparent', pointerEvents: 'auto' }} 
-                        />
-                    </div>
-                </Html>
-            )}
         </group>
     );
 };
@@ -89,7 +60,7 @@ const VortexExit = ({ onExit }) => {
                 </mesh>
             </group>
 
-            <Text 
+            <Text font="/fonts/DejaVuSans.ttf" 
                 position={[0, 12.5, 0.3]} 
                 fontSize={1.8} 
                 color="#ff0000" 
@@ -130,11 +101,10 @@ export default function Floor1({ elevation, isMobile, setCurrentFloor }) {
             </mesh>
             <mesh rotation-x={Math.PI / 2} position-y={60}>
                 <planeGeometry args={[60, 60]} />
-                <AdaptivePOM isMobile={isMobile} imgUrl="/media/skyscraper/oxe2do.png" videoUrl="https://files.catbox.moe/h7317z.mp4" scale={0.03} />
+                <AdaptivePOM isMobile={isMobile} imgUrl="/media/skyscraper/oxe2do.png" videoUrl="/media/skyscraper/4ab3h5.mp4" scale={0.03} />
             </mesh>
 
             <HoloPortal 
-                url="https://georgia-aquarium.vercel.app" 
                 videoUrl="/media/skyscraper/aaqd8a.mp4" 
                 fallbackUrl="/media/skyscraper/fwv664.jpeg" 
                 position={[0, 30, -30]} 
@@ -145,8 +115,22 @@ export default function Floor1({ elevation, isMobile, setCurrentFloor }) {
             {/* CGI: the city far below, seen from inside the tower —
                 the height you can feel. Portal wall (z=-30) and exit
                 (z=+30) untouched; windows hang on the side walls. */}
-            <CityViewWindow position={[29.7, 30, 0]} rotation={[0, -Math.PI / 2, 0]} />
-            <CityViewWindow position={[-29.7, 30, 0]} rotation={[0, Math.PI / 2, 0]} />
+            <CityViewWindow position={[30.15, 16, 0]} rotation={[0, -Math.PI / 2, 0]} />
+            <CityViewWindow position={[-30.15, 16, 0]} rotation={[0, Math.PI / 2, 0]} />
+            {/* Warm light + props (Dec 2, 2026): the stone room was
+                bare grey rock — two warm lanterns, a stone bench and
+                a neon strip at the portal wall's base. Dark neon city
+                + grey stone; nothing new imported. */}
+            <pointLight position={[0, 12, 0]} color="#ffb36b" intensity={50} distance={60} decay={2} />
+            <pointLight position={[0, 12, -20]} color="#ff9a3c" intensity={40} distance={50} decay={2} />
+            <mesh position={[-24, 1, -24]}>
+                <boxGeometry args={[10, 2, 3]} />
+                <meshStandardMaterial color="#3a3a3f" roughness={0.9} />
+            </mesh>
+            <mesh position={[0, 0.6, -29.5]}>
+                <boxGeometry args={[40, 0.3, 0.3]} />
+                <meshStandardMaterial color="#00ffff" emissive="#00ffff" emissiveIntensity={2} />
+            </mesh>
 
             <VortexExit onExit={() => setCurrentFloor(0)} />
         </group>

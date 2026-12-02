@@ -68,7 +68,6 @@ export default function OmegaTower() {
     const [isFreeRoam, setIsFreeRoam] = useState(false);
     const [isGhostMode, setIsGhostMode] = useState(false);
 
-    const [hp, setHp] = useState(100);
     const [isDead, setIsDead] = useState(false);
     const [showRespawnPrompt, setShowRespawnPrompt] = useState(false);
     
@@ -91,6 +90,18 @@ export default function OmegaTower() {
     // and NexusEngine embodies it; undefined until the picker does)
     const [walkerPick, setWalkerPick] = useState(undefined);
 
+    // Entry hint: what to do in this world, fading after a few
+    // seconds. The video's "nothing to do" was the paths being
+    // broken — mount, tower, Hamunaptra — now fixed; the hint
+    // points at them on entry.
+    const [showHint, setShowHint] = useState(false);
+    useEffect(() => {
+        if (!hasEntered) return;
+        setShowHint(true);
+        const t = setTimeout(() => setShowHint(false), 6000);
+        return () => clearTimeout(t);
+    }, [hasEntered]);
+
     useEffect(() => {
         setIsMobile(/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent));
     }, []);
@@ -100,25 +111,6 @@ export default function OmegaTower() {
         const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => setUser(session?.user || null));
         return () => subscription.unsubscribe();
     }, []);
-
-    useEffect(() => {
-        window.takeDamage = (amount) => {
-            setHp(prev => {
-                const newHp = Math.max(0, prev - amount);
-                if (newHp === 0 && !isDead) {
-                    setIsDead(true);
-                    setAnimState('FREE_ROAM'); 
-                }
-                return newHp;
-            });
-            const flash = document.getElementById('damage-flash');
-            if (flash) {
-                flash.style.opacity = 1;
-                setTimeout(() => flash.style.opacity = 0, 150);
-            }
-        };
-        return () => { delete window.takeDamage; };
-    }, [isDead]);
 
     const mockInventory = useMemo(() => [
         { id: 1, name: "OMEGA CORE", qty: 1, url: "/media/skyscraper/Astronaut.glb" },
@@ -132,7 +124,6 @@ export default function OmegaTower() {
     }, [isBackpackOpen, user, mockInventory]);
 
     const handleRespawn = () => {
-        setHp(100);
         setIsDead(false);
         setShowRespawnPrompt(true);
         setTimeout(() => setShowRespawnPrompt(false), 3000);
@@ -162,7 +153,6 @@ export default function OmegaTower() {
             <Telemetry />
             <FloorMenu animState={animState} setAnimState={setAnimState} currentFloor={currentFloor} setCurrentFloor={setCurrentFloor} />
 
-            <div id="damage-flash" style={{ position: 'fixed', inset: 0, background: 'rgba(255,0,85,0.4)', zIndex: 9000, pointerEvents: 'none', opacity: 0, transition: 'opacity 0.1s' }} />
 
             {showRespawnPrompt && (
                 <div style={{ position: 'absolute', top: '20%', left: '50%', transform: 'translate(-50%, -50%)', color: '#ff00ff', fontSize: '1.2rem', fontWeight: 'bold', letterSpacing: '4px', textShadow: '0 0 10px #ff00ff', zIndex: 7000, pointerEvents: 'none' }}>
@@ -215,8 +205,9 @@ export default function OmegaTower() {
             )}
 
             {/* WAVE 2: walk as your character — the pick defaults to
-                your profile character; Deadpool stays the native
-                body when you have none or a model fails to load */}
+                your profile character, then to Neo, the world's
+                main character; the wireframe capsule is the native
+                body when a model fails to load */}
             {hasEntered && (
                 <CharacterPicker
                     surface="skyscraper"
@@ -230,8 +221,8 @@ export default function OmegaTower() {
                 <button onClick={() => setIsGhostMode(false)} style={{ position: 'absolute', top: '20px', left: '20px', zIndex: 8000, background: 'rgba(255, 0, 0, 0.15)', border: '1px solid #ff0000', color: '#ff0000', padding: '10px 20px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', letterSpacing: '2px', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name="ghost" size={16} /> EXIT GHOST PROTOCOL</button>
             )}
 
-            {hasEntered && !isDead && (
-                <button onClick={() => window.takeDamage(20)} style={{ position: 'absolute', top: '70px', right: '20px', zIndex: 8000, background: 'rgba(255,0,0,0.2)', border: '1px solid #ff0000', color: '#ff0000', padding: '5px 10px', fontSize: '10px' }}>HP: {hp}/100 (TEST HIT)</button>
+            {hasEntered && showHint && (
+                <div style={{ position: 'absolute', top: '20px', left: '50%', transform: 'translateX(-50%)', zIndex: 8000, background: 'rgba(0,0,0,0.7)', border: '1px solid #00ffff', color: '#00ffff', padding: '8px 16px', borderRadius: '20px', fontSize: '12px', letterSpacing: '1px', maxWidth: '90vw', textAlign: 'center', pointerEvents: 'none' }}>Ride the lightcycle • Enter the tower • Find Hamunaptra</div>
             )}
 
             {animState === 'DRIVING' && (

@@ -158,7 +158,7 @@ function BigfootEntity() {
                     <capsuleGeometry args={[8, 20, 4, 16]} />
                     <meshStandardMaterial color="#2c1a0f" roughness={1} />
                 </mesh>
-                <Text position={[0, 25, 0]} fontSize={6} color="#ff3333" outlineWidth={0.5} outlineColor="black">
+                <Text font="/fonts/DejaVuSans.ttf" position={[0, 25, 0]} fontSize={6} color="#ff3333" outlineWidth={0.5} outlineColor="black">
                     HP: {hp}
                 </Text>
             </group>

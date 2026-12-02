@@ -17,10 +17,10 @@ const UnderConstructionFloor = ({ floorNum }) => {
             <gridHelper args={[60, 20, 0xff0044, 0x220011]} position={[0, 0.05, 0]} />
 
             {/* Glowing Warning Text */}
-            <Text position={[0, 8, -25]} fontSize={4} color="#ff0044" letterSpacing={0.1}>
+            <Text font="/fonts/DejaVuSans.ttf" position={[0, 8, -25]} fontSize={4} color="#ff0044" letterSpacing={0.1}>
                 FLOOR {floorNum}
             </Text>
-            <Text position={[0, 4, -25]} fontSize={1.5} color="#00ffff" letterSpacing={0.2}>
+            <Text font="/fonts/DejaVuSans.ttf" position={[0, 4, -25]} fontSize={1.5} color="#00ffff" letterSpacing={0.2}>
                 POCKET UNIVERSE UNDER CONSTRUCTION
             </Text>
         </group>

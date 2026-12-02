@@ -433,8 +433,11 @@ describe('skyscraper CGI wiring', () => {
       assert.ok(src.includes("import CityViewWindow from './CityViewWindow'"), name);
       assert.ok(src.includes('<CityViewWindow'), name);
     }
-    assert.ok(floor1.includes('position={[29.7, 30, 0]}'));
-    assert.ok(floor1.includes('position={[-29.7, 30, 0]}'));
+    assert.ok(floor1.includes('position={[30.15, 16, 0]}'));
+    assert.ok(floor1.includes('position={[-30.15, 16, 0]}'));
+    assert.ok(floor2.includes('position={[30.15, 16, 0]}'));
+    assert.ok(floor2.includes('position={[-30.15, 16, 0]}'));
+    assert.ok(floor3.includes('position={[30.15, 16, 0]}'));
     const win = read('components/CityViewWindow.jsx');
     assert.ok(win.includes("materialForSkyscraper('cityView'"));
   });
@@ -496,10 +499,16 @@ describe('mechanics preserved', () => {
     assert.ok(floor3.includes('animateScan'));
   });
 
-  it('Floor1 keeps its holo portal + vortex exit, Floor2 its proximity portal', () => {
+  it('Floor1 keeps its holo portal + vortex exit, Floor2 its video-loop portal', () => {
     assert.ok(floor1.includes('VortexExit'));
     assert.ok(floor1.includes('HoloPortal'));
-    assert.ok(floor2.includes("dist < 20 && !isActive"));
+    // Dec 2, 2026: both portals keep their video looping — the iframe
+    // targets (georgia-aquarium 402, valkyries 404) were dead, so the
+    // walls went black. No iframe swap, no proximity gate anymore.
+    assert.ok(!floor1.includes('<iframe'));
+    assert.ok(floor2.includes('Portal'));
+    assert.ok(!floor2.includes('<iframe'));
+    assert.ok(!floor2.includes("dist < 20 && !isActive"));
   });
 });
 

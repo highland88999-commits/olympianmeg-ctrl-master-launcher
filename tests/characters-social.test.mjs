@@ -242,7 +242,7 @@ const { createEmbodimentScene } = await import('../lib/characters/character-glb.
 
   const eng = fs.readFileSync('app/skyscraper/components/NexusEngine.jsx', 'utf8');
   t('engine builds one presence manager for the scene',
-    eng.includes("createPresenceEmbodiments({ keyPrefix: 'skyscraper' })"));
+    eng.includes("createPresenceEmbodiments({ keyPrefix: 'skyscraper', stance: 'relaxed' })"));
   t('engine self-resolves until the picker reports',
     eng.includes("resolveSurfaceCharacterId('skyscraper')"));
   t('our pick rides the broadcast payload',
@@ -260,9 +260,9 @@ const { createEmbodimentScene } = await import('../lib/characters/character-glb.
     eng.includes('p.mesh.visible = !handle.isReady()'));
   t('peer embodiments stand on the floor beneath the capsule center',
     eng.includes('p.mesh.position.y - FIGURE_PROC_SIZE.y / 2'));
-  t('the bespoke Deadpool remains the native self body',
-    eng.includes('<DeadpoolAvatar isDriving={false}') && eng.includes('nativeAvatarRef'));
-  t('Deadpool steps aside only while the self model is ready',
+  t('the wireframe capsule remains the native self body',
+    eng.includes('<mesh geometry={avatarGeo} material={avatarMat} position={[0, 1, 0]} />') && eng.includes('nativeAvatarRef'));
+  t('the capsule steps aside only while the self model is ready',
     eng.includes('nativeAvatarRef.current.visible = !(selfHandle && selfHandle.isReady())'));
   t('the self embodiment inherits the avatar group (position + facing)',
     eng.includes('<primitive object={selfHost} />'));

@@ -33,7 +33,8 @@ for (const code of LOCALES) {
 const comps = readdirSync(`${APP}/components`).filter((f) => /\.(jsx|tsx)$/.test(f));
 // CGI makeover (Nov 15, 2026): 35 — the original 34 plus the shared
 // CityViewWindow.jsx interior window (one component for floors 1-3).
-t('35 components ported', comps.length === 35);
+// Dec 2, 2026: 34 — DeadpoolAvatar.jsx deleted (WebGL Deadpool removed).
+t('34 components ported', comps.length === 34); // DeadpoolAvatar deleted Dec 2, 2026 (Merlin: remove the WebGL Deadpool); was 35
 for (const must of ['page.jsx', 'components/NexusEngine.jsx', 'components/RadialMenu.jsx',
     'components/FloorMenu.jsx', 'components/SkyCycle.jsx', 'components/OmegaArchScene.jsx',
     'components/HermesTerminalScene.jsx', 'components/Telemetry.jsx',

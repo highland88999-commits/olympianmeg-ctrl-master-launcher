@@ -6,7 +6,7 @@ import { useVideoTexture } from '@react-three/drei';
 import { AdaptivePOM } from './POMMaterial';
 import CityViewWindow from './CityViewWindow';
 
-const VIDEO_MAPS = { 1: '/media/skyscraper/0qdcn7.mp4', 2: 'https://files.catbox.moe/awr0ry.mp4', 0: '/media/skyscraper/lugn8p.mp4' };
+const VIDEO_MAPS = { 1: '/media/skyscraper/0qdcn7.mp4', 2: '/media/skyscraper/0qdcn7.mp4' /* was a catbox URL — unreachable; local, same as pillar 1 */, 0: '/media/skyscraper/lugn8p.mp4' };
 const CORRECT_SEQUENCE = [1, 2, 0];
 
 const VideoMaterial = ({ url }) => {
@@ -110,7 +110,21 @@ export default function Floor3({ elevation, isMobile }) {
             {/* CGI: one window onto the city far below — the puzzle
                 room keeps its height. Pillars, button, scan and
                 vortex untouched. */}
-            <CityViewWindow position={[29.7, 30, 0]} rotation={[0, -Math.PI / 2, 0]} />
+            <CityViewWindow position={[30.15, 16, 0]} rotation={[0, -Math.PI / 2, 0]} />
+            {/* Warm light + props (Dec 2, 2026): the stone room was
+                bare grey rock — two warm lanterns, a stone bench and
+                a neon strip at the portal wall's base. Dark neon city
+                + grey stone; nothing new imported. */}
+            <pointLight position={[0, 12, 0]} color="#ffb36b" intensity={50} distance={60} decay={2} />
+            <pointLight position={[0, 12, -20]} color="#ff9a3c" intensity={40} distance={50} decay={2} />
+            <mesh position={[-24, 1, -24]}>
+                <boxGeometry args={[10, 2, 3]} />
+                <meshStandardMaterial color="#3a3a3f" roughness={0.9} />
+            </mesh>
+            <mesh position={[0, 0.6, -29.5]}>
+                <boxGeometry args={[40, 0.3, 0.3]} />
+                <meshStandardMaterial color="#00ffff" emissive="#00ffff" emissiveIntensity={2} />
+            </mesh>
 
             <mesh position={[0, 10, -29.7]} onClick={handleButtonClick}>
                 <boxGeometry args={[2, 2, 0.5]} />

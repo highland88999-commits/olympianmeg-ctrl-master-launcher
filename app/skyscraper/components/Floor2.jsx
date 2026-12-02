@@ -1,8 +1,6 @@
 'use client';
-import { useState } from 'react';
 import * as THREE from 'three';
-import { useFrame, useThree } from '@react-three/fiber';
-import { useTexture, useVideoTexture, Html } from '@react-three/drei';
+import { useTexture, useVideoTexture } from '@react-three/drei';
 import { AdaptivePOM } from './POMMaterial';
 import CityViewWindow from './CityViewWindow';
 
@@ -18,38 +16,17 @@ const VideoPoster = ({ url }) => {
     return <meshBasicMaterial map={tex} side={THREE.DoubleSide} />;
 };
 
-const Portal = ({ url, videoUrl, fallbackUrl, position, rotation, isMobile }) => {
-    const { camera } = useThree();
-    const [isActive, setIsActive] = useState(false);
-
-    useFrame(() => {
-        const dist = Math.hypot(camera.position.x - position[0], camera.position.z - position[2]);
-        if (dist < 20 && !isActive) setIsActive(true);
-        if (dist >= 20 && isActive) setIsActive(false);
-    });
-
+// The portal used to swap its video for an iframe to `url` when
+// the camera came within 20 m — but the target (valkyries) is
+// dead (404), so the wall went black up close. The video loops
+// now; the iframe is gone.
+const Portal = ({ videoUrl, fallbackUrl, position, rotation, isMobile }) => {
     return (
         <group position={position} rotation={rotation}>
-            {isActive ? (
-                <mesh>
-                    <planeGeometry args={[60, 60]} />
-                    <meshBasicMaterial color={0x000000} opacity={0} transparent blending={THREE.NoBlending} side={THREE.DoubleSide} />
-                </mesh>
-            ) : (
-                <mesh>
-                    <planeGeometry args={[60, 60]} />
-                    {isMobile ? <StaticPoster url={fallbackUrl} /> : <VideoPoster url={videoUrl} />}
-                </mesh>
-            )}
-
-            {isActive && (
-                // CRITICAL MATH LOCK: 1920px * (60 / 1920) = Exactly 60 WebGL Units
-                <Html transform scale={60 / 1920} position={[0, 0, 0.1]}>
-                    <div style={{ width: '1920px', height: '1920px', backgroundColor: '#000', display: 'block' }}>
-                        <iframe src={url} style={{ width: '100%', height: '100%', border: 'none', display: 'block' }} />
-                    </div>
-                </Html>
-            )}
+            <mesh>
+                <planeGeometry args={[60, 60]} />
+                {isMobile ? <StaticPoster url={fallbackUrl} /> : <VideoPoster url={videoUrl} />}
+            </mesh>
         </group>
     );
 };
@@ -77,13 +54,27 @@ export default function Floor2({ elevation, isMobile }) {
                 <AdaptivePOM isMobile={isMobile} imgUrl="/media/skyscraper/oxe2do.png" videoUrl="/media/skyscraper/mun0ip.mp4" scale={0.03} />
             </mesh>
 
-            <Portal url="https://valkyries-of-olympus.vercel.app" videoUrl="/media/skyscraper/jbl8mg.mp4" fallbackUrl="/media/skyscraper/fwv664.jpeg" position={[0, 30, -30]} rotation={[0, 0, 0]} isMobile={isMobile} />
+            <Portal videoUrl="/media/skyscraper/jbl8mg.mp4" fallbackUrl="/media/skyscraper/fwv664.jpeg" position={[0, 30, -30]} rotation={[0, 0, 0]} isMobile={isMobile} />
 
             {/* CGI: the city far below, seen from inside the tower —
                 the height you can feel. Portal wall (z=-30) untouched;
                 windows hang on the side walls. */}
-            <CityViewWindow position={[29.7, 30, 0]} rotation={[0, -Math.PI / 2, 0]} />
-            <CityViewWindow position={[-29.7, 30, 0]} rotation={[0, Math.PI / 2, 0]} />
+            <CityViewWindow position={[30.15, 16, 0]} rotation={[0, -Math.PI / 2, 0]} />
+            <CityViewWindow position={[-30.15, 16, 0]} rotation={[0, Math.PI / 2, 0]} />
+            {/* Warm light + props (Dec 2, 2026): the stone room was
+                bare grey rock — two warm lanterns, a stone bench and
+                a neon strip at the portal wall's base. Dark neon city
+                + grey stone; nothing new imported. */}
+            <pointLight position={[0, 12, 0]} color="#ffb36b" intensity={50} distance={60} decay={2} />
+            <pointLight position={[0, 12, -20]} color="#ff9a3c" intensity={40} distance={50} decay={2} />
+            <mesh position={[-24, 1, -24]}>
+                <boxGeometry args={[10, 2, 3]} />
+                <meshStandardMaterial color="#3a3a3f" roughness={0.9} />
+            </mesh>
+            <mesh position={[0, 0.6, -29.5]}>
+                <boxGeometry args={[40, 0.3, 0.3]} />
+                <meshStandardMaterial color="#00ffff" emissive="#00ffff" emissiveIntensity={2} />
+            </mesh>
         </group>
     );
 }

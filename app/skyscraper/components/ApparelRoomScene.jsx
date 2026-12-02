@@ -52,7 +52,7 @@ const Magic8Vortex = ({ onActivate }) => {
                         <circleGeometry args={[0.7, 32]} />
                         <meshBasicMaterial color="#ffffff" />
                     </mesh>
-                    <Text position={[0, 0, 0.01]} fontSize={0.9} color="#000000" fontWeight="bold">
+                    <Text font="/fonts/DejaVuSans.ttf" position={[0, 0, 0.01]} fontSize={0.9} color="#000000" fontWeight="bold">
                         8
                     </Text>
                 </group>

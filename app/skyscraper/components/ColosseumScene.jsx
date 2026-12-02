@@ -58,7 +58,7 @@ const HologramPortal = ({ onActivate }) => {
             <pointLight position={[0, 50, 0]} color="#00ffff" intensity={200} distance={400} />
             
             {hover && (
-                <Text position={[0, 100, 0]} fontSize={12} color="#00ffff" letterSpacing={0.2} fontWeight="bold">
+                <Text font="/fonts/DejaVuSans.ttf" position={[0, 100, 0]} fontSize={12} color="#00ffff" letterSpacing={0.2} fontWeight="bold">
                     ENTER COLOSSUS
                 </Text>
             )}

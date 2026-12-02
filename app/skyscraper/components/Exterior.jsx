@@ -21,6 +21,14 @@ import {
 } from '@/lib/skyscraper-cgi/life.js';
 
 const BLOCK_SIZE = 100; 
+
+// FLOOR-DROP PORTAL (Dec 2, 2026): the ring in the cloud floor
+// just ahead of the Descension column — the way out of the
+// clouds. NexusEngine imports this one constant for both the
+// walk-on trigger and the tap target, so the ring and the drop
+// can never drift apart. x/z are the cloud-floor coordinates;
+// the drop lands on the city floor below at (x, -478.3, z).
+export const SKY_DROP_PORTAL = { x: 0, z: -14, r: 4.5 };
 const ROAD_WIDTH = 12;  
 // CGI: the plot slabs were flat #111. Same geometry, same edges —
 // the tops now wear dark paving with panel seams + a faint glow.
@@ -468,7 +476,8 @@ Plot.displayName = 'Plot';
 
 export default function Exterior({ 
     currentFloor, setCurrentFloor, animState, setAnimState, setActivePlot, 
-    inMilesRoom, setInMilesRoom, setShowMilesModal, isGhostMode, isDead, setShowRestrictedModal 
+    inMilesRoom, setInMilesRoom, setShowMilesModal, isGhostMode, isDead, setShowRestrictedModal,
+    onDropToCity
 }) {
     const videoTex = useVideoTexture('/media/skyscraper/0ihsu0.mp4', { muted: true, loop: true, playsInline: true });
     videoTex.colorSpace = THREE.SRGBColorSpace;
@@ -542,11 +551,11 @@ export default function Exterior({
             {/* CGI: the low cloud hugs the city; the mid-level bank
                 (y=-200, wrapping the shaft, + a high bank above the
                 crown) drifts on the wind. */}
-            <Clouds material={THREE.MeshBasicMaterial}>
+            <Clouds material={THREE.MeshBasicMaterial} texture="/media/skyscraper/cloud.png">
                 <Cloud position={[0, -5, 0]} bounds={[150, 10, 150]} volume={200} color="#112233" opacity={0.8} speed={0.2} />
             </Clouds>
             <group ref={windCloudRef}>
-                <Clouds material={THREE.MeshBasicMaterial}>
+                <Clouds material={THREE.MeshBasicMaterial} texture="/media/skyscraper/cloud.png">
                     <Cloud position={[0, -200, 0]} bounds={[400, 50, 400]} volume={400} color="#050a10" opacity={0.9} speed={0.1} />
                     <Cloud position={[0, 100, 0]} bounds={[300, 40, 300]} volume={300} color="#1a2436" opacity={0.7} speed={0.15} />
                 </Clouds>
@@ -736,12 +745,31 @@ export default function Exterior({
 
                 <group position={[0, 0.1, 0]}>
                     <ScrollingHalo text="DESCENSION PORTAL" height={1.5} color="#00ffff" yOffset={5} speed={0.2} />
-                    <mesh name="PORTAL_Descend" rotation={[-Math.PI/2, 0, 0]} onPointerDown={(e) => { e.stopPropagation(); e.camera.position.set(0, -476.6, -10); }} dispose={null}>
+                    <mesh name="PORTAL_Descend" rotation={[-Math.PI/2, 0, 0]} onPointerDown={(e) => { e.stopPropagation(); if (onDropToCity) onDropToCity(); }} dispose={null}>
                         <circleGeometry args={[4, 32]} />
                         <meshStandardMaterial color="#00ffff" emissive="#00ffff" emissiveIntensity={2} transparent opacity={0.4} />
                     </mesh>
                     <Sparkles count={60} scale={[8, 10, 8]} size={4} color="#00ffff" speed={2} position={[0, 4, 0]} />
                 </group>
+            </group>
+
+            {/* FLOOR-DROP PORTAL (Dec 2, 2026): the way out of the
+                clouds — a clear opening in the cloud floor just
+                ahead of the Descension column, on the spawn's
+                northward line. Walk onto it (or tap the ring) and
+                drop to the city floor below. A teleport, never a
+                fall: no damage, no HP loss, ever. */}
+            <group position={[SKY_DROP_PORTAL.x, 0.1, SKY_DROP_PORTAL.z]}>
+                <ScrollingHalo text="DROP TO THE CITY" height={1.5} color="#00ffff" yOffset={5} speed={0.2} />
+                <mesh name="PORTAL_SkyDrop" rotation={[-Math.PI/2, 0, 0]} onPointerDown={(e) => { e.stopPropagation(); if (onDropToCity) onDropToCity(); }} dispose={null}>
+                    <circleGeometry args={[SKY_DROP_PORTAL.r, 48]} />
+                    <meshStandardMaterial color="#000000" emissive="#000000" emissiveIntensity={0} transparent opacity={0.9} side={THREE.DoubleSide} />
+                </mesh>
+                <mesh rotation={[-Math.PI/2, 0, 0]} position={[0, 0.05, 0]} onPointerDown={(e) => { e.stopPropagation(); if (onDropToCity) onDropToCity(); }} dispose={null}>
+                    <ringGeometry args={[SKY_DROP_PORTAL.r, SKY_DROP_PORTAL.r + 0.35, 48]} />
+                    <meshStandardMaterial color="#00ffff" emissive="#00ffff" emissiveIntensity={2.5} transparent opacity={0.9} side={THREE.DoubleSide} />
+                </mesh>
+                <Sparkles count={60} scale={[9, 10, 9]} size={4} color="#00ffff" speed={2} position={[0, 3, 0]} />
             </group>
 
             <group position={[0, 0, -4.9]}>
@@ -750,7 +778,7 @@ export default function Exterior({
                     <boxGeometry args={[1, 1.5, 0.2]} />
                     <meshStandardMaterial color="#39ff14" emissive="#39ff14" emissiveIntensity={2} />
                 </mesh>
-                <Text position={[0, 5, 0.3]} fontSize={2} color="#00ffff">ENTER TOWER</Text>
+                <Text font="/fonts/DejaVuSans.ttf" position={[0, 5, 0.3]} fontSize={2} color="#00ffff">ENTER TOWER</Text>
             </group>
         </group>
     );

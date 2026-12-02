@@ -173,7 +173,7 @@ export default function SkyCycle() {
             </mesh>
 
             {/* SECOND CLOUD SYSTEM: High-Altitude Stratosphere */}
-            <Clouds material={THREE.MeshBasicMaterial}>
+            <Clouds material={THREE.MeshBasicMaterial} texture="/media/skyscraper/cloud.png">
                 <Cloud position={[0, 800, 0]} bounds={[1000, 50, 1000]} volume={300} color="#ffffff" opacity={0.15} speed={0.8} />
                 <Cloud position={[500, 900, 500]} bounds={[800, 50, 800]} volume={200} color="#ffccaa" opacity={0.1} speed={1.2} />
             </Clouds>

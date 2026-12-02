@@ -143,6 +143,7 @@ export const SATELLITES: SatelliteEntry[] = [
   { key: "yomi", route: "/yomi", pos: "YOMI", section: "GAMES", constellation: "ZEUS" },
   { key: "annwn", route: "/annwn", pos: "ANNWN", section: "GAMES", constellation: "ZEUS" },
   { key: "duat", route: "/duat", pos: "DUAT", section: "GAMES", constellation: "ZEUS" },
+  { key: "hamunaptra", route: "/hamunaptra", pos: "DUAT", section: "GAMES", constellation: "ZEUS" },
   { key: "mictlan", route: "/mictlan", pos: "MICTLAN", section: "GAMES", constellation: "ZEUS" },
   { key: "xibalba", route: "/xibalba", pos: "XIBALBA", section: "GAMES", constellation: "ZEUS" },
   { key: "hell", route: "/hell", pos: "HELL", section: "GAMES", constellation: "ZEUS" },
