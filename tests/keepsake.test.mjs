@@ -64,9 +64,9 @@ describe('keepsake registry (dual-registry rule)', () => {
     }
   });
 
-  it('joins the roster (217 -> 232) with its title and subtitle', () => {
+  it('joins the roster (217 -> 233) with its title and subtitle', () => {
     const roster = buildPortalRoster(SATELLITES, (k) => en[`sat.${k}.title`], (k) => en[`sat.${k}.subtitle`]);
-    assert.equal(roster.length, 232); // ARES seat removed: 223→222, Nov 26, 2026 (restoring Concourse-tile-only access, Nov 16 order; Phase 1 re-add reverted); Checker Tracks seat: 221→222, Nov 25, 2026; Job Board seat: 216→217, Nov 21, 2026 (pins were stale at 215); Red Moon seat: 214→215, Nov 18, 2026; Housing seat: 217→218; Social Assistance seat: 218→219; Business Services seat: 219→220 (four-program merge), Nov 21, 2026; Vault seat: 220→221 (Alexandria suite ship), Nov 22, 2026; Fortress winter seats: 222→230, Dec 2, 2026 (santas-workshop, ice-skating-rink, snowman-village, northern-lights, christmas-market, sleigh-ride, candy-cane-village, christmas-light-drive); Hamunaptra seat: 230→231, Dec 2, 2026; Earth-Bolt seat: 231→232, Dec 2, 2026)
+    assert.equal(roster.length, 233); // ARES seat removed: 223→222, Nov 26, 2026 (restoring Concourse-tile-only access, Nov 16 order; Phase 1 re-add reverted); Checker Tracks seat: 221→222, Nov 25, 2026; Job Board seat: 216→217, Nov 21, 2026 (pins were stale at 215); Red Moon seat: 214→215, Nov 18, 2026; Housing seat: 217→218; Social Assistance seat: 218→219; Business Services seat: 219→220 (four-program merge), Nov 21, 2026; Vault seat: 220→221 (Alexandria suite ship), Nov 22, 2026; Fortress winter seats: 222→230, Dec 2, 2026 (santas-workshop, ice-skating-rink, snowman-village, northern-lights, christmas-market, sleigh-ride, candy-cane-village, christmas-light-drive); Hamunaptra seat: 230→231, Dec 2, 2026; Earth-Bolt seat: 231→232, Dec 2, 2026; Greeting Globes seat: 232→233, Dec 2, 2026)
     const seat = roster.find((p) => p.key === 'keepsake');
     assert.ok(seat);
     assert.equal(seat.title, 'Keepsake');
@@ -74,7 +74,7 @@ describe('keepsake registry (dual-registry rule)', () => {
     assert.equal(seat.section, 'SANCTUM');
   });
 
-  it('has its portal video wired (221 wired of 232 — Checker Tracks + 8 Fortress winter realms + Hamunaptra + Earth-Bolt await their videos)', () => {
+  it('has its portal video wired (221 wired of 233 — Checker Tracks + 8 Fortress winter realms + Hamunaptra + Earth-Bolt + Greeting Globes await their videos)', () => {
     const roster = buildPortalRoster(SATELLITES, (k) => en[`sat.${k}.title`], (k) => en[`sat.${k}.subtitle`]);
     const waiting = roster.filter((p) => !PORTAL_VIDEO_KEYS.includes(p.key));
     // Checker Tracks waits by design, Nov 25, 2026: its portal video is
@@ -86,8 +86,10 @@ describe('keepsake registry (dual-registry rule)', () => {
     // live scene meanwhile).
     // Earth-Bolt waits too, Dec 2, 2026: no portal video in this round —
     // owed, same as checker-tracks.
-    assert.equal(waiting.length, 11);
-    assert.deepEqual(waiting.map((p) => p.key), ['checker-tracks', 'candy-cane-village', 'christmas-light-drive', 'christmas-market', 'ice-skating-rink', 'northern-lights', 'santas-workshop', 'sleigh-ride', 'snowman-village', 'hamunaptra', 'earth-bolt']);
+    // Greeting Globes waits too, Dec 2, 2026: no portal video in this round —
+    // owed, same as checker-tracks.
+    assert.equal(waiting.length, 12);
+    assert.deepEqual(waiting.map((p) => p.key), ['checker-tracks', 'candy-cane-village', 'christmas-light-drive', 'christmas-market', 'ice-skating-rink', 'northern-lights', 'santas-workshop', 'sleigh-ride', 'snowman-village', 'greeting-globes', 'hamunaptra', 'earth-bolt']);
     assert.ok(PORTAL_VIDEO_KEYS.includes('keepsake'), 'keepsake video is wired');
     assert.ok(!waiting.some((p) => p.key === 'keepsake'), 'keepsake no longer waits');
   });

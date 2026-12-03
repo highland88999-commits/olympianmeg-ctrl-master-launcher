@@ -42,6 +42,7 @@ import MyCharacters from '@/components/profile/MyCharacters';
 import MyStorefront from '@/components/profile/MyStorefront';
 import Achievements from '@/components/profile/Achievements';
 import MyShelf from '@/components/profile/MyShelf';
+import MyGreetingShelf from '@/components/greeting-globes/MyGreetingShelf';
 import ConnectMuseButton from '@/components/muse-connector/ConnectMuseButton';
 
 const SUIT_COLORS = [
@@ -576,6 +577,12 @@ export default function ProfilePage() {
             Krampus world appears here, left to right in claim order,
             with a copy-share-link control under each globe. */}
         <MyShelf />
+
+        {/* My Greeting Shelf — the user's bought + received greeting
+            globes (Greeting Globes, Dec 2, 2026): $1.00 each,
+            shareable with a friend; a shared globe saved from a
+            link lands here too, with a copy-share-link control. */}
+        <MyGreetingShelf />
 
         <p className="text-[11px] text-neutral-600 text-center px-6">
           This profile lives in your browser on this device. It travels with you
