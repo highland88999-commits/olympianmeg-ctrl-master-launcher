@@ -468,7 +468,7 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
             <div style={{ fontSize: 13, opacity: 0.85, marginTop: 6 }}>
               🪙 {record.tallies.gold.toLocaleString('en-US')} field gold · ◆ {record.tallies.aether.toLocaleString('en-US')} field aether
               {trophies.souls != null && (
-                <> · 👻 {trophies.souls.toLocaleString('en-US')} souls</>
+                <> · 👻 {trophies.souls.toLocaleString('en-US')} {trophies.souls === 1 ? 'soul' : 'souls'}</>
               )}
               <span style={{ opacity: 0.6 }}> — Earth 2 field tallies, not ledger balances; souls are the underworld ledger</span>
             </div>
@@ -628,7 +628,7 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                         )}
                         <span style={{ opacity: 0.85, flex: 1, minWidth: 0, ...(rowAction ? { color: '#6ee7b7', fontWeight: 700 } : {}) }}>
                           {isDino ? '🦖 ' : ''}{it.name}{isDino ? '' : ` × ${it.qty}`}
-                          {isDino && <span style={{ fontSize: 11, opacity: 0.7 }}>{dinoNote}{dinoHint}</span>}
+                          {isDino && <span style={{ display: 'block', fontSize: 11, opacity: 0.7 }}>{dinoNote}{dinoHint}</span>}
                           {isEgg && eggAction && <span style={{ fontSize: 11, opacity: 0.7 }}>{eggHint}</span>}
                           {selected && <span style={{ display: 'block', fontSize: 11, opacity: 0.7, color: '#fff', fontWeight: 400 }}>{trophyDetailFor(it, trophies)}</span>}
                         </span>

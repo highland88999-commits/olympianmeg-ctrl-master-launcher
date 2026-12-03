@@ -133,7 +133,7 @@ import {
 } from '@/lib/earth2/sfx';
 import { bridgeHeightAt, bridgeDeckYAt, stepBridgeWalker, BRIDGE_DECK_WIDTH_M } from '@/lib/earth2/bridges';
 import { dressingColliders } from '@/lib/earth2/scatter';
-import { stagedPlacements } from '@/lib/earth2/staged-objects';
+import { stagedPlacements, STAGED_SOURCE_OVERRIDES } from '@/lib/earth2/staged-objects';
 import { createLoadFailureRegistry, recordLoadFailure, loadFailureList } from '@/lib/earth2/load-failures';
 import { getParticleTexture } from '@/lib/particles/sprites';
 import { makeOceanTexture, scrollOcean, OCEAN_REPEAT, OCEAN_RING_REPEAT } from '@/lib/textures/ocean';
@@ -203,6 +203,7 @@ import {
   grapplePullStep,
 } from '@/lib/earth2/grapple';
 import BackpackHud from '@/components/backpack/BackpackHud';
+import Earth2Compass, { E2_COMPASS_TOP_OFFSET_PX } from '@/components/earth2/Earth2Compass';
 import {
   interiorSpecs,
   ladderSpecs,
@@ -456,24 +457,29 @@ function loadPanelLayout() {
 function defaultPanelPos(id) {
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+  // COMPASS (Dec 2): the strip owns the top 46 px — the panels'
+  // top line is the strip's bottom + 8, never under the strip.
+  const topLine = E2_COMPASS_TOP_OFFSET_PX + 10;
   if (id === 'actions') {
     // Wide screens: top-right, beside the parcel panel, like the
     // old HUD row. Narrow screens can't fit both across, so the
     // controls stack under the parcel panel instead of over it.
-    return vw >= 660 ? { x: Math.max(8, vw - 308), y: 10 } : { x: 10, y: 176 };
+    return vw >= 660 ? { x: Math.max(8, vw - 308), y: topLine } : { x: 10, y: 176 };
   }
   if (id === 'build') return { x: Math.max(8, Math.round((vw - 470) / 2)), y: Math.max(10, vh - 560) };
-  return { x: 10, y: 10 };
+  return { x: 10, y: topLine };
 }
 
 // A panel may roam almost anywhere, but its header — the handle
-// it is dragged and un-shrunk by — must stay on the screen.
+// it is dragged and un-shrunk by — must stay on the screen, and
+// never slide under the compass strip (Dec 2: the strip owns the
+// top 46 px, so the top line is its bottom + 8).
 function clampPanelXY(x, y) {
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
   return {
     x: Math.min(Math.max(4, x), Math.max(4, vw - 72)),
-    y: Math.min(Math.max(4, y), Math.max(4, vh - 44)),
+    y: Math.min(Math.max(E2_COMPASS_TOP_OFFSET_PX + 8, y), Math.max(4, vh - 44)),
   };
 }
 
@@ -702,10 +708,18 @@ function e2StepDisplaySpeed(prev, measurement, dtMs, topKmh) {
 }
 // ── E2 SPEEDOMETER (pure, tested) — END ──
 
-export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLoaded = false, bloodSacs, onBloodSac, onOpenExchange, onFossilExchange, greetSignal, onParcelChange, onSanctuaryEntry, onExit, buildUser, ownersByParcel, claims, builds, onBuildChange, buildRequest, gunplayUnlocked = true, vehiclePlacement = null, onVehiclePlaced = null } = {}) {
+export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLoaded = false, bloodSacs, onBloodSac, onOpenExchange, onFossilExchange, greetSignal, onParcelChange, onSanctuaryEntry, onExit, buildUser, ownersByParcel, claims, builds, onBuildChange, buildRequest, gunplayUnlocked = true, vehiclePlacement = null, onVehiclePlaced = null, compassHome = null, compassFriends = [] } = {}) {
   const mountRef = useRef(null);
   const labelsRef = useRef(null);
   const [hud, setHud] = useState(null); // { parcel, biome, lat, lon, mine, home }
+  // COMPASS (Merlin, Dec 2, 2026): Mars 2's top strip, adapted —
+  // the pose the strip reads, throttled in the frame loop like
+  // Mars 2's PoseReporter, plus the marker overlay state the page
+  // used to own on Mars 2 (here the strip lives in this stage).
+  const [pose, setPose] = useState(null); // { headingDeg, x, z } | null
+  const [guidanceId, setGuidanceId] = useState(null);
+  const [selectedMarker, setSelectedMarker] = useState(null);
+  const [overlayMinimized, setOverlayMinimized] = useState(false);
   // The living sky's readout for the HUD card (solar clock +
   // mirrored weather), refreshed by the scene's environment tick.
   const [envHud, setEnvHud] = useState(null);
@@ -2119,14 +2133,18 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       // sampled densely (24 per edge, ~1.2 m apart) so the line
       // follows the ground instead of chording across slopes
       // (Wave C — the floating-line fix).
-      const highlightMat = new THREE.LineBasicMaterial({ color: 0xffd97a, transparent: true, opacity: 0.95 });
+      // (Compass + companion round, Dec 2): the old solid 1 px line
+      // at 0.35 m read as a scratch across the ground — the far edge
+      // of the parcel is a straight yellow line in every frame. A
+      // dashed line hugging the ground reads as a boundary instead.
+      const highlightMat = new THREE.LineDashedMaterial({ color: 0xffd97a, transparent: true, opacity: 0.5, dashSize: 2, gapSize: 1.2 });
       let highlight = null;
       function setHighlight(parcel) {
         const pts = parcelBorderPoints(parcel, 24);
         const verts = new Float32Array((pts.length + 1) * 3);
         pts.forEach(([x, z], i) => {
           verts[i * 3] = x;
-          verts[i * 3 + 1] = heightAt(x, z) + 0.35;
+          verts[i * 3 + 1] = heightAt(x, z) + 0.12;
           verts[i * 3 + 2] = z;
         });
         verts[pts.length * 3] = verts[0];
@@ -2141,6 +2159,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           highlight = new THREE.Line(geo, highlightMat);
           scene.add(highlight);
         }
+        highlight.computeLineDistances();
       }
 
       // ── The loader + rig machinery (the Bay's, re-based on
@@ -2239,6 +2258,10 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       const failedStagedUrls = new Set();
       const STAGED_VISIBLE_M = 150;
 
+      // The white-spruce source override lives in
+      // lib/earth2/staged-objects.js (STAGED_SOURCE_OVERRIDES) —
+      // the isolation law bans public model paths outside lib,
+      // so the path never appears in this file.
       async function loadStagedBases() {
         const placements = stagedPlacements().filter(
           (p) => p.sourceFile && p.sourceFile.startsWith('http')
@@ -2246,8 +2269,9 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         // Group by sourceFile so each unique GLB decodes once.
         const byUrl = new Map();
         for (const p of placements) {
-          if (!byUrl.has(p.sourceFile)) byUrl.set(p.sourceFile, []);
-          byUrl.get(p.sourceFile).push(p);
+          const url = STAGED_SOURCE_OVERRIDES[p.assetId] || p.sourceFile;
+          if (!byUrl.has(url)) byUrl.set(url, []);
+          byUrl.get(url).push(p);
         }
         const stagedLoader = loader; // reuse the scene's GLTFLoader (meshopt already set)
         for (const [url, group] of byUrl) {
@@ -2752,6 +2776,11 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
             root.position.set(rec.x, heightAt(rec.x, rec.z), rec.z);
             root.rotation.y = rec.heading;
             scene.add(root);
+            // Ground it: the same blob shadow the allies wear, so
+            // the wild dinos read planted too (compass + companion
+            // round, Dec 2). The root is unscaled here (normalize
+            // scales the model inside), so world units apply.
+            root.add(makeBlobShadow(0.55 * entry.scaleM));
             added.push(root);
             // True leg-swing axes from the bind-pose bone orientations
             // (Merlin, 2026-11-01) — fixes the sideways shuffle on rigs
@@ -2967,9 +2996,19 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         }
         if (!modelScene || cancelled) return null;
         const skeleton = findSkeleton(modelScene);
+        // Walk like a wild dino (compass + companion round, Dec 2):
+        // the wild spawn resolves the rig's bone roles and measures
+        // the model's true facing before parenting it — the ally
+        // never got any of that, so it moonwalked (its model faces
+        // another axis than +Z) and its legs never cycled. Measured
+        // here, before the model joins the spin: measureFacing
+        // re-parents the scene into its own holder.
+        const allyRoles = resolveRoles(modelScene);
+        const allyFacingYaw = measureFacing(modelScene, allyRoles);
         const root = new THREE.Group();
         const spin = new THREE.Group();
         spin.add(modelScene);
+        spin.rotation.y = allyFacingYaw;
         root.add(spin);
         // Uniform hatch size: every species starts at 1.2 m.
         // A home dino renders at the parcel's miniature scale
@@ -2996,6 +3035,15 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         }
         scene.add(track(root));
         alliesGroup.add(root);
+        // True leg-swing axes from the bind pose, like the wild
+        // spawn — the legs swing on their real lateral axis.
+        computeLegSwingAxes(spin, allyRoles);
+        // Ground it: a blob shadow under the dino, sized to its
+        // rendered length. The root carries the growth scale, so
+        // the disc's local radius and lift are in model units.
+        const allyBlob = makeBlobShadow(0.55 * adultScaleM);
+        allyBlob.position.y = 0.05 / root.scale.x;
+        root.add(allyBlob);
         const ally = {
           id: `ally-${species}-${Date.now()}`,
           dinoId,
@@ -3004,6 +3052,11 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           skeleton,
           bornAt: bornAtMs,
           adultScaleM,
+          entry,
+          roles: allyRoles,
+          bind: bindQuats(allyRoles),
+          dist: 0,
+          blob: allyBlob,
           isAlly: true,
           alive: true,
           state: 'follow',
@@ -3168,10 +3221,21 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
                 // Replace the baby model with the adult.
                 const oldSpin = ally.root.children[0];
                 if (oldSpin) ally.root.remove(oldSpin);
+                // The adult rig is a new skeleton: resolve its roles
+                // and facing fresh, or the grown ally moonwalks and
+                // glides like the baby used to (same round, Dec 2).
+                // Measured before parenting, like the wild spawn.
+                const adultRoles = resolveRoles(adultScene);
+                const adultFacingYaw = measureFacing(adultScene, adultRoles);
                 const spin = new THREE.Group();
                 spin.add(adultScene);
+                spin.rotation.y = adultFacingYaw;
                 ally.root.add(spin);
+                computeLegSwingAxes(spin, adultRoles);
+                ally.roles = adultRoles;
+                ally.bind = bindQuats(adultRoles);
                 ally.root.scale.setScalar(ally.mode === 'home' ? PARCEL_SHRINK_SCALE : 1); // adult at full scale (miniature at home)
+                if (ally.blob) ally.blob.position.y = 0.05 / ally.root.scale.x;
                 ally.skeleton = findSkeleton(adultScene);
                 noticeRef.current(`🦖 Your ${entry.name} is fully grown — an ally for life.`);
               } catch (err) { /* keep the grown baby */ }
@@ -3180,6 +3244,9 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
             const t = growthT(ally.bornAt, now);
             const homeScale = ally.mode === 'home' ? PARCEL_SHRINK_SCALE : 1;
             ally.root.scale.setScalar((uniformScaleAt(t, ally.adultScaleM) / ally.adultScaleM) * homeScale);
+            // The blob rides the root's scale: keep its world lift
+            // at ~5 cm as the dino grows.
+            if (ally.blob) ally.blob.position.y = 0.05 / ally.root.scale.x;
             if (ally.skeleton) {
               const names = ally.skeleton.bones.map((b) => b.name);
               const scales = rigScalesFor(names, t);
@@ -3222,7 +3289,12 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
               const nx = ax + (dx / d) * step;
               const nz = az + (dz / d) * step;
               ally.root.position.set(nx, heightAt(nx, nz), nz);
-              ally.root.rotation.y = Math.atan2(dx, dz);
+              // Eased turn, like the wild walkers — the nose swings
+              // onto the travel direction instead of snapping.
+              let dyaw = Math.atan2(dx, dz) - ally.root.rotation.y;
+              dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+              ally.root.rotation.y += dyaw * Math.min(1, dt * 9);
+              allyGaitStep(ally, step);
               ally.state = 'attack';
             } else {
               // In range — the ally harries the attacker.
@@ -3238,6 +3310,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           // Follow the walker per the breeding law.
           const decision = allyMoveDecision(ax, az, walker.x, walker.z);
           if (decision === 'idle') {
+            if (ally.state !== 'idle') relaxLegs(ally);
             ally.state = 'idle';
             continue;
           }
@@ -3249,7 +3322,12 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           const nx = ax + (dx / d) * step;
           const nz = az + (dz / d) * step;
           ally.root.position.set(nx, heightAt(nx, nz), nz);
-          ally.root.rotation.y = Math.atan2(dx, dz);
+          // Eased turn, like the wild walkers — the nose swings
+          // onto the travel direction instead of snapping.
+          let dyaw = Math.atan2(dx, dz) - ally.root.rotation.y;
+          dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+          ally.root.rotation.y += dyaw * Math.min(1, dt * 9);
+          allyGaitStep(ally, step);
           ally.state = decision;
         }
       }
@@ -3278,6 +3356,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           const dz = (ally.wanderZ ?? ally.homeZ) - az;
           const d = Math.hypot(dx, dz);
           if (d < 0.5) {
+            if (ally.state !== 'idle') relaxLegs(ally);
             ally.state = 'idle';
             continue;
           }
@@ -3285,7 +3364,10 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           const nx = ax + (dx / d) * step;
           const nz = az + (dz / d) * step;
           ally.root.position.set(nx, heightAt(nx, nz), nz);
-          ally.root.rotation.y = Math.atan2(dx, dz);
+          let dyaw = Math.atan2(dx, dz) - ally.root.rotation.y;
+          dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+          ally.root.rotation.y += dyaw * Math.min(1, dt * 9);
+          allyGaitStep(ally, step);
           ally.state = 'idle';
         }
       }
@@ -4965,6 +5047,77 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         tmpQ.setFromAxisAngle(axis, angle);
         bone.quaternion.copy(b).multiply(tmpQ);
       };
+
+      // ── Blob shadow (Earth 2 compass + companion round, Dec 2):
+      // Earth 2 has no shadow system at all — no shadowMap, no
+      // castShadow, no blob shadows — so a dino reads as floating
+      // above the ground. A cheap radial-gradient disc under each
+      // ground dino grounds it: one shared canvas texture, one
+      // shared unit-circle geometry, one mesh per dino, riding its
+      // root. The disc never raycasts (it must not eat grapple
+      // taps) and never writes depth (it hugs the ground).
+      let blobShadowShared = null;
+      function blobShadowAssets() {
+        if (blobShadowShared) return blobShadowShared;
+        const c = document.createElement('canvas');
+        c.width = 128; c.height = 128;
+        const ctx = c.getContext('2d');
+        const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+        g.addColorStop(0, 'rgba(0,0,0,0.42)');
+        g.addColorStop(0.6, 'rgba(0,0,0,0.22)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 128, 128);
+        blobShadowShared = {
+          geo: new THREE.CircleGeometry(1, 24),
+          mat: new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }),
+        };
+        return blobShadowShared;
+      }
+      function makeBlobShadow(radiusM) {
+        const { geo, mat } = blobShadowAssets();
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.scale.setScalar(radiusM);
+        mesh.position.y = 0.05;
+        mesh.raycast = () => {};
+        mesh.renderOrder = 1;
+        return mesh;
+      }
+
+      // ── Ally gait (Earth 2 compass + companion round, Dec 2):
+      // the companion never walked like a wild dino — no leg swing,
+      // no facing correction, no ground bob — so it glided and
+      // moonwalked. These are the wild dinos' own numbers, shared:
+      // the stride divisor and the bob are the frame loop's (the
+      // wild walker's update), so an ally's legs cycle at the same
+      // rate per metre as a wild dino of the same length.
+      function allyCurrentLengthM(ally) {
+        const len = uniformScaleAt(growthT(ally.bornAt, Date.now()), ally.adultScaleM);
+        return ally.mode === 'home' ? len * PARCEL_SHRINK_SCALE : len;
+      }
+      function allyGaitStep(ally, moved) {
+        if (!ally.roles || !ally.entry || !(moved > 1e-4)) return;
+        ally.dist = (ally.dist || 0) + moved;
+        const len = allyCurrentLengthM(ally);
+        const stride = (ally.dist / Math.max(0.5, len * 0.16)) * Math.PI;
+        swingLegs(ally, stride);
+        ally.root.position.y = heightAt(ally.root.position.x, ally.root.position.z)
+          + Math.abs(Math.sin(stride)) * 0.02 * Math.sqrt(len);
+        ally.root.rotation.x = Math.sin(stride * 2) * 0.008;
+      }
+      // Legs back to their bind pose: swingLegs bends bones
+      // relative to bind, so a stopped dino would freeze mid-stride.
+      function relaxLegs(a) {
+        if (!a.roles || !a.bind) return;
+        for (const leg of a.roles.legs) {
+          for (const key of ['thigh', 'calf', 'foot']) {
+            const bone = leg[key];
+            if (bone && a.bind.has(bone.uuid)) bone.quaternion.copy(a.bind.get(bone.uuid));
+          }
+        }
+        if (a.root) a.root.rotation.x = 0;
+      }
 
       function swingLegs(a, stride) {
         const R = a.roles;
@@ -7928,9 +8081,63 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           .some((bb) => bb && bb.groundType === 'earth2-parcel' && bb.groundId === unit.parcel.id
             && Array.isArray(bb.pieces) && bb.pieces.length);
         if (built) return { roots: [], keepShared: true };
+        // GROUND LIFE (compass + companion round, Dec 2): the play
+        // area around the spawn reads as a big empty olive field in
+        // Merlin's Dec 2 video, so commons parcels near the spawn
+        // wear extra cover — the same dressing species, placed the
+        // same way, seeded per parcel so it is identical every
+        // visit. Skipped on parcels with builds (same rule as
+        // above) and only on dry ground the walker can stand on.
+        let extraFoliage = [];
+        let extraRocks = [];
+        {
+          const spawnParcel = spawnParcelId ? parcelById(spawnParcelId) : null;
+          const nearSpawn = spawnParcel
+            && Math.max(Math.abs(unit.parcel.col - spawnParcel.col), Math.abs(unit.parcel.row - spawnParcel.row)) <= 2;
+          if (nearSpawn) {
+            const brng = mulberry32(20261202 + unit.parcel.index * 7919);
+            const c = parcelCenterWorld(unit.parcel);
+            const half = WORLD_CELL_M / 2;
+            const spotIn = () => {
+              for (let tries = 0; tries < 10; tries++) {
+                const x = c.x + (brng() * 2 - 1) * (half - 2);
+                const z = c.z + (brng() * 2 - 1) * (half - 2);
+                if (heightAt(x, z) <= WATER_Y + 0.3) continue;
+                return { x, z };
+              }
+              return null;
+            };
+            const coverSlugs = ['fern-ground-cover', 'club-moss'];
+            const tallSlugs = ['tree-fern', 'cycad-palm'];
+            for (let i = 0; i < 12; i++) {
+              const spot = spotIn();
+              if (!spot) continue;
+              extraFoliage.push({
+                slug: coverSlugs[Math.floor(brng() * coverSlugs.length)],
+                role: 'cover', x: spot.x, z: spot.z,
+                heading: brng() * Math.PI * 2, scale: 0.8 + brng() * 0.6,
+              });
+            }
+            for (let i = 0; i < 3; i++) {
+              const spot = spotIn();
+              if (!spot) continue;
+              extraFoliage.push({
+                slug: tallSlugs[Math.floor(brng() * tallSlugs.length)],
+                role: 'tree', x: spot.x, z: spot.z,
+                heading: brng() * Math.PI * 2, scale: 0.8 + brng() * 0.5,
+              });
+            }
+            for (let i = 0; i < 2; i++) {
+              const spot = spotIn();
+              if (!spot) continue;
+              const r = 0.5 + brng() * 0.9;
+              extraRocks.push({ x: spot.x, z: spot.z, r, h: r * (0.5 + brng() * 0.4), seed: Math.floor(brng() * 628) });
+            }
+          }
+        }
         const group = new THREE.Group();
         try {
-          for (const f of d.foliage) {
+          for (const f of [...d.foliage, ...extraFoliage]) {
             const entry = EARTH2_MODEL_BY_SLUG.get(f.slug);
             if (!entry || !entry.file) continue;
             const base = await loadModelCached(entry);
@@ -7953,7 +8160,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
             }
           }
         } catch (err) { /* a species that fails leaves the parcel bare, never broken */ }
-        for (const r of d.rocks) {
+        for (const r of [...d.rocks, ...extraRocks]) {
           const baseR = Math.max(1, Math.round(r.r * 4)) / 4; // rockGeoFor's size class
           const mesh = new THREE.Mesh(rockGeoFor(r.r), rockScatterMat);
           mesh.position.set(r.x, heightAt(r.x, r.z) + r.h * 0.3, r.z);
@@ -8252,6 +8459,13 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       let envAgeS = 99; // due at once: the sky is right from frame one
       let swayClock = 0; // plant-sway time, paced by the real wind
       const labelV = new THREE.Vector3();
+      // COMPASS (Dec 2): the last pose reported to the strip, so
+      // the strip updates only when the view actually moves.
+      const poseDir = new THREE.Vector3();
+      let poseLastT = 0;
+      let poseLastHeading = null;
+      let poseLastX = null;
+      let poseLastZ = null;
       function tick() {
         raf = requestAnimationFrame(tick);
         frameNo += 1;
@@ -9274,6 +9488,27 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           shakeAmp *= Math.exp(-5 * dt);
         } else shakeAmp = 0;
         renderer.render(scene, camera);
+        // COMPASS (Dec 2): report the pose to the strip, throttled
+        // like Mars 2's PoseReporter (0.25 s, ≥2° or ≥2 m) — the
+        // strip needs the CAMERA's heading, not the walker's:
+        // drag-look turns the camera without turning the walker.
+        {
+          const nowS = performance.now() / 1000;
+          if (nowS - poseLastT >= 0.25) {
+            camera.getWorldDirection(poseDir);
+            const headingDeg = ((Math.atan2(poseDir.x, -poseDir.z) * 180 / Math.PI) % 360 + 360) % 360;
+            const headingMoved = poseLastHeading === null
+              || Math.abs(((headingDeg - poseLastHeading + 540) % 360) - 180) >= 2;
+            const posMoved = poseLastX === null || Math.hypot(walker.x - poseLastX, walker.z - poseLastZ) >= 2;
+            if (headingMoved || posMoved) {
+              poseLastT = nowS;
+              poseLastHeading = headingDeg;
+              poseLastX = walker.x;
+              poseLastZ = walker.z;
+              setPose({ headingDeg, x: walker.x, z: walker.z });
+            }
+          }
+        }
         // Labels: near creatures only, projected each frame.
         const w = mount.clientWidth, h = mount.clientHeight;
         // Vehicle nameplates de-collide (Merlin's build video:
@@ -9487,11 +9722,12 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
   const previewFillCss = `#${previewFillHex.toString(16).padStart(6, '0')}`;
   // BACKPACK HOME (Merlin, 2026-10-26): the pack's own slot next
   // to the main control buttons — right of the top-left orb
-  // (orb spans x 10–66; 12 px clear, same 10 px top line). The
+  // (orb spans x 10–66; 12 px clear). COMPASS (Dec 2): the top
+  // line is the strip's bottom + 8, never under the strip. The
   // mount reads the v2 key pair while this home stands, so a
   // pre-home parked spot never pulls it back.
   const e2BackpackHome = typeof window !== 'undefined'
-    ? backpackIconPxToFrac({ x: 78, y: 10 }, window.innerWidth, window.innerHeight, BACKPACK_ICON_SIZE)
+    ? backpackIconPxToFrac({ x: 78, y: E2_COMPASS_TOP_OFFSET_PX + 10 }, window.innerWidth, window.innerHeight, BACKPACK_ICON_SIZE)
     : null;
   const selectedPlaced = editIndex !== null && myParcelBuild
     ? myParcelBuild.pieces[editIndex] || null
@@ -9501,6 +9737,26 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
     <div className="fixed inset-0 z-[80] overflow-hidden bg-[#0a1410]">
       <div ref={mountRef} className="absolute inset-0" />
       <div ref={labelsRef} className="pointer-events-none absolute inset-0 overflow-hidden" />
+
+      {/* COMPASS (Merlin, Dec 2, 2026): Mars 2's top strip, adapted
+          to Earth 2 — home GOLDEN, friends BLUE, Hammond SILVER,
+          Transylvania RED, ocean TEAL (nearest coast). The strip
+          owns the top 46 px; everything below it sits 54 px lower. */}
+      <Earth2Compass
+        headingDeg={pose ? pose.headingDeg : 0}
+        position={pose ? { x: pose.x, z: pose.z } : null}
+        home={compassHome}
+        friends={compassFriends}
+        guidanceId={guidanceId}
+        selectedMarker={selectedMarker}
+        overlayMinimized={overlayMinimized}
+        onSelectMarker={(m) => { setSelectedMarker(m); setOverlayMinimized(false); }}
+        onCloseOverlay={() => setSelectedMarker(null)}
+        onMinimizeOverlay={() => setOverlayMinimized(true)}
+        onExpandOverlay={() => setOverlayMinimized(false)}
+        onGuide={(m) => setGuidanceId(m.id)}
+        onClearGuide={() => setGuidanceId(null)}
+      />
 
       {/* The Earth 2 concourse: the standing HUD lives in
           draggable, shrinkable panels (Merlin's order — "all
@@ -9704,14 +9960,14 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           nest label reads fine, the walker stands a metre from the
           egg, no prompt ever appears). It lives here now, beside the
           backpack's home: always on screen, panel or no panel. Top
-          centre is free — panels sit at the corners, the drive strip
-          and Hammond sit at the bottom. On foot only: never while
-          driving or building. */}
+          centre, just below the compass strip — panels sit at the
+          corners, the drive strip and Hammond sit at the bottom. On
+          foot only: never while driving or building. */}
       {stealPrompt && !driving && !buildMode && (
         <button
           type="button"
           onClick={() => stealEggRef.current()}
-          className="pointer-events-auto absolute left-1/2 top-3 z-30 -translate-x-1/2 rounded-full border border-emerald-300/50 bg-emerald-500/25 px-4 py-2 text-[13px] font-bold text-emerald-100 backdrop-blur-sm transition hover:bg-emerald-500/40"
+          className="pointer-events-auto absolute left-1/2 top-[3.5rem] z-30 -translate-x-1/2 rounded-full border border-emerald-300/50 bg-emerald-500/25 px-4 py-2 text-[13px] font-bold text-emerald-100 backdrop-blur-sm transition hover:bg-emerald-500/40"
         >
           🥚 Steal {stealPrompt.species} egg
           {stealPrompt.dangerous ? ' ⚠️' : ''}
@@ -9726,16 +9982,21 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           on Merlin's phone the panel sat shrunk, so no grapple
           message ever rendered. Same treatment the steal button
           got: it lives here now, always on screen, panel or no
-          panel, just below the steal button so the two never
-          overlap. NO on-foot gate, unlike the steal button:
-          notices fire while driving and building too ("Land the
-          VTOL before stepping out", "Finish building first —
-          then drive"), and gating would eat exactly the feedback
-          that matters. It takes no action and is
+          panel. BOTTOM CENTRE (compass + companion round, Dec 2):
+          at top-centre it overlapped the floating creature labels
+          (the "Pteranodon returns to your backpack" toast sat on
+          the "Pterodactylus" label in his Dec 2 video) — labels
+          track creatures at eye level and rarely reach the bottom
+          band, and this spot clears the joystick, the HOOK orb and
+          the driving strip. NO on-foot gate, unlike the steal
+          button: notices fire while driving and building too
+          ("Land the VTOL before stepping out", "Finish building
+          first — then drive"), and gating would eat exactly the
+          feedback that matters. It takes no action and is
           pointer-events-none, so taps pass straight through it
           to the scene. */}
       {notice && (
-        <p className="pointer-events-none absolute left-1/2 top-[4.5rem] z-30 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-lg border border-amber-300/30 bg-amber-400/15 px-2.5 py-1.5 text-center text-[11px] font-semibold leading-snug text-amber-100">
+        <p className="pointer-events-none absolute bottom-[6rem] left-1/2 z-30 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-lg border border-amber-300/30 bg-amber-400/15 px-2.5 py-1.5 text-center text-[11px] font-semibold leading-snug text-amber-100">
           {notice}
         </p>
       )}

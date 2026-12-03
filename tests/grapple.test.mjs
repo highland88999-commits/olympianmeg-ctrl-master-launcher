@@ -684,7 +684,13 @@ describe('the notice renders at top level (fifth report)', () => {
     const pillStart = scene.indexOf('{notice && (', noticeIdx);
     const pill = scene.slice(pillStart, pillStart + 500);
     assert.ok(pill.includes('pointer-events-none'), 'the notice must let taps through to the scene');
-    assert.ok(pill.includes('top-[4.5rem]'), 'the notice must sit below the steal button');
+    // COMPASS + COMPANION ROUND (Merlin, Dec 2, 2026): the pill
+    // moved to bottom-centre — at top-centre it overlapped the
+    // floating creature labels (the "Pteranodon returns to your
+    // backpack" toast sat on the "Pterodactylus" label in his Dec
+    // 2 video). It still sits below the steal button in the file,
+    // clear of it, and clear of the joystick/HOOK/driving strip.
+    assert.ok(pill.includes('bottom-[6rem]'), 'the notice must sit at bottom-centre, clear of the labels and the steal button');
     assert.ok(pill.includes('{notice}'), 'the pill must render the notice text');
   });
   it('the notice is not gated to on-foot-only: driving and building messages still show', () => {

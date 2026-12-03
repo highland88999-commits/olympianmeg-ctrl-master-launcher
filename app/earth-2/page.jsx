@@ -43,6 +43,7 @@ import {
   parcelById,
   isCastleParcel,
 } from '@/lib/earth2/parcels';
+import { parcelCenterWorld } from '@/lib/earth2/world';
 import { rollGift } from '@/lib/earth2/gifts';
 import { useBackpack, updateBackpack } from '@/lib/backpack/store';
 import {
@@ -395,6 +396,53 @@ export default function Earth2Page() {
     [myRows, homeChoice]
   );
   const homeParcel = homeBaseId ? parcelById(homeBaseId) : null;
+
+  // COMPASS (Merlin, Dec 2, 2026): the strip's BLUE markers —
+  // each accepted friend's first-owned parcel, from the same state
+  // the map already has (no new route, no new SQL). The fetch runs
+  // once the gate opens (myId + state both landed); the strip
+  // works without friends — home still shows.
+  const [friends, setFriends] = useState([]);
+  useEffect(() => {
+    if (!myId || !state?.parcels) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`/api/friends/of?user_id=${encodeURIComponent(myId)}`, { headers: await authHeaders() });
+        const data = await res.json().catch(() => null);
+        if (!cancelled && data && data.ok) setFriends(data.friends || []);
+      } catch {
+        // Friends are a bonus marker, not a gate — the strip works
+        // without them.
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [myId, state?.parcels, authHeaders]);
+
+  // COMPASS (Dec 2): home GOLDEN (my home parcel's centre) and
+  // friends BLUE (each accepted friend's first-owned parcel
+  // centre, in state order — the same order the map lists).
+  const compassHome = useMemo(
+    () => (homeParcel ? parcelCenterWorld(homeParcel) : null),
+    [homeParcel]
+  );
+  const compassFriends = useMemo(() => {
+    if (!state?.parcels || friends.length === 0) return [];
+    const firstByOwner = new Map();
+    for (const p of state.parcels) {
+      if (p.owner_id && !firstByOwner.has(p.owner_id)) firstByOwner.set(p.owner_id, p);
+    }
+    return friends
+      .map((f) => {
+        const row = firstByOwner.get(f.user_id);
+        if (!row) return null;
+        const full = parcelById(row.id);
+        if (!full) return null;
+        const c = parcelCenterWorld(full);
+        return { user_id: f.user_id, display_name: f.display_name, username: f.username, x: c.x, z: c.z };
+      })
+      .filter(Boolean);
+  }, [state, friends]);
 
   // REMEMBER WHERE THEY LEFT (Merlin, 2026-11-13): the map
   // remembers where the user left — the world spawns the walker
@@ -1988,6 +2036,8 @@ export default function Earth2Page() {
           buildRequest={buildRequest}
           vehiclePlacement={vehiclePlacement}
           onVehiclePlaced={handleVehiclePlaced}
+          compassHome={compassHome}
+          compassFriends={compassFriends}
         />
       )}
     </main>
