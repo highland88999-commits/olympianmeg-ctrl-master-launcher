@@ -49,10 +49,13 @@ import {
   FLOOR_PADS,
   FLOOR_PAD_R,
   PLAZA_R,
+  PLAZA_BACK_M,
 } from '@/lib/krampus/floor-pads';
 import {
   GLOBE_R,
   BASE_H,
+  SHELF_SPACING,
+  ENDLESS_TAIL,
   SHELF_THICK,
   SHELF_DEPTH,
   SHELF_RUNS,
@@ -66,10 +69,18 @@ import {
   ARCHWAY_TITLES,
   globePositions,
   shelfSpans,
+  shelfSpansForRange,
+  shelfEndAlong,
   armLength,
-  hallWallColliders,
+  countForGlobeAlong,
+  armAlong,
+  hallWallColliderSpan,
+  growthEmptySlotKeys,
+  emptyGlobeEntry,
+  fitTitleFontPx,
 } from '@/lib/krampus/halls';
 import { isValidGlobeBg } from '@/lib/krampus/custom';
+import { texturePath } from '@/lib/textures/catalog.js';
 
 // Deterministic pseudo-random so the world sits the same every visit.
 function mulberry32(seed) {
@@ -165,7 +176,9 @@ function makeBlizzardTexture(THREE) {
 
 // Dark blue rock for the canyon faces: dark blue base, darker strata
 // bands, cracks, speckles, snow dust along the top edge. Dark blue,
-// not grey, not brown (Merlin, Dec 1 ~23:25).
+// not grey, not brown (Merlin, Dec 1 ~23:25). Since Dec 2 ~16:55 the
+// walls wear the blue rock image from the texture database; this
+// procedural rock is the FALLBACK if that image ever fails to load.
 function makeRockTexture(THREE) {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -304,11 +317,20 @@ function makeArchwayTexture(THREE, title) {
   ctx.stroke();
   // Keystone snowflake at the top centre.
   drawSnowflake(ctx, 512, 30, 26, 'rgba(220,244,255,0.95)');
-  // Title: glowing ice-blue, centred in the band.
+  // Title: glowing ice-blue, centred in the band — FITTED so it
+  // never clips (Merlin, Dec 2 ~16:51: both hall titles were cut
+  // off). The fixed 92 px measured ~980 px for "HALL OF FRIENDS"
+  // on the 1024 px canvas, so its glow bled off the edge. Measure
+  // at 92 px and shrink to fit 80% of the canvas; the style, glow
+  // and stroke stay exactly as they were.
   ctx.font = 'bold 92px Georgia, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   try { ctx.letterSpacing = '6px'; } catch { /* older canvas: no letter-spacing */ }
+  try {
+    const titlePx = fitTitleFontPx(ctx.measureText(title).width, 92, 820);
+    if (titlePx !== 92) ctx.font = `bold ${titlePx}px Georgia, serif`;
+  } catch { /* measure unavailable: keep 92 px */ }
   ctx.shadowColor = '#7fd8ff';
   ctx.shadowBlur = 26;
   ctx.fillStyle = '#dff6ff';
@@ -502,7 +524,9 @@ export function buildKrampusWorld(THREE, scene, opts) {
     mesh.position.set(0, 130 + i * 20, -180 - i * 40);
     mesh.frustumCulled = false;
     track(mesh);
-    auroraRibbons.push({ mesh, base: geo.attributes.position.array.slice() });
+    // The ribbons follow the walker (see update): their home spot
+    // is stored so the sky stays north of wherever the walker is.
+    auroraRibbons.push({ mesh, base: geo.attributes.position.array.slice(), baseX: 0, baseY: 130 + i * 20, baseZ: -180 - i * 40 });
   }
 
   // --- ground: the blizzard floor --------------------------------------
@@ -514,16 +538,24 @@ export function buildKrampusWorld(THREE, scene, opts) {
   // while the video is active — the offset scroll in update() is
   // the procedural face's motion only. Without the video the
   // procedural canvas face + offset scroll stand as before.
+  // The ground is a big disc (r 2000) so a walker going deep down
+  // an endless arm never reaches its edge — the fog (far 300) hides
+  // the rim. The texture repeat scales with the radius so the
+  // blizzard streaks keep their density (28 tiles over r 220 is the
+  // old look; 255 over r 2000 is the same streak size).
+  const GROUND_R = 2000;
+  const GROUND_REPEAT = 255;
   const floorVideoTex = (opts && opts.floorVideoTexture) || null;
   if (floorVideoTex) {
     floorVideoTex.wrapS = THREE.RepeatWrapping;
     floorVideoTex.wrapT = THREE.RepeatWrapping;
-    floorVideoTex.repeat.set(28, 28);
+    floorVideoTex.repeat.set(GROUND_REPEAT, GROUND_REPEAT);
     trackTex(floorVideoTex);
   }
   const blizzardTex = trackTex(makeBlizzardTexture(THREE));
+  blizzardTex.repeat.set(GROUND_REPEAT, GROUND_REPEAT);
   const ground = new THREE.Mesh(
-    new THREE.CircleGeometry(220, 64),
+    new THREE.CircleGeometry(GROUND_R, 64),
     new THREE.MeshStandardMaterial({ map: floorVideoTex || blizzardTex, color: 0xbfcbe0, roughness: 0.85, metalness: 0 }),
   );
   ground.rotation.x = -Math.PI / 2;
@@ -531,19 +563,32 @@ export function buildKrampusWorld(THREE, scene, opts) {
   track(ground);
 
   // --- plaza + floor pads ----------------------------------------------
+  // The podium the three floor portals sit on (Merlin, Dec 2 ~16:51):
+  // moved PLAZA_BACK_M back from the hall mouths, and its top wears
+  // the floor video now — the old flat dark top hid the blizzard
+  // video in the centre, so the portals sat on stone instead of on
+  // the video. A clone of the floor texture (video, or the procedural
+  // blizzard when no video is wired) at its own repeat: 1.3 over the
+  // 20 m disc is ~15.4 m per tile, the ground's density (~15.7 m),
+  // so the video runs under the portal pads naturally, at the same
+  // scale as the floor around it. The tint matches the ground's.
+  const PLAZA_VIDEO_REPEAT = 1.3;
+  const plazaTex = trackTex((floorVideoTex || blizzardTex).clone());
+  plazaTex.repeat.set(PLAZA_VIDEO_REPEAT, PLAZA_VIDEO_REPEAT);
+  plazaTex.needsUpdate = true;
   const plaza = new THREE.Mesh(
     new THREE.CircleGeometry(PLAZA_R, 48),
-    new THREE.MeshStandardMaterial({ color: 0x2a2f3a, roughness: 0.9, metalness: 0.05 }),
+    new THREE.MeshStandardMaterial({ map: plazaTex, color: 0xbfcbe0, roughness: 0.9, metalness: 0.05 }),
   );
   plaza.rotation.x = -Math.PI / 2;
-  plaza.position.y = 0.02;
+  plaza.position.set(0, 0.02, PLAZA_BACK_M);
   track(plaza);
   const plazaRim = new THREE.Mesh(
     new THREE.TorusGeometry(PLAZA_R, 0.14, 10, 72),
     new THREE.MeshBasicMaterial({ color: 0xc8102e, transparent: true, opacity: 0.7 }),
   );
   plazaRim.rotation.x = Math.PI / 2;
-  plazaRim.position.y = 0.06;
+  plazaRim.position.set(0, 0.06, PLAZA_BACK_M);
   track(plazaRim);
 
   const fireTex = trackTex(makeFireTexture(THREE));
@@ -580,9 +625,42 @@ export function buildKrampusWorld(THREE, scene, opts) {
   }
 
   // --- canyon arms: rock walls, stone shelves, horns, signs ------------
-  const rockTex = trackTex(makeRockTexture(THREE));
+  // BLUE ROCK (Merlin, Dec 2 ~16:55 — the Dec 2 ~03:19 conditional
+  // met: the push is live and he has seen the walls): the canyon
+  // walls wear the blue rock from the texture database
+  // (fortress-mountain-blue-rock — dark blue-grey layered rock with
+  // pale stone bands, the same wrap the Fortress mountain sides
+  // wear), loaded through texturePath like the Fortress does — never
+  // a bare path. Mirrored in every edge (the standing wrap rule) so
+  // it tiles seamlessly; repeat (6,1) keeps the procedural rock's
+  // density (6 tiles along the first wall, 1 up its 8 m height).
+  // The material is untinted (0xffffff) so the true blue rock shows.
+  // If the image ever fails to load, the walls fall back to the
+  // procedural dark-blue rock instead of going white. The side walls
+  // ARE the walls between the halls — each arm's side wall faces the
+  // wedge between it and the next arm — so this wraps the halls and
+  // the wall between them in one change (initial + growth walls).
+  const fallbackRockTex = trackTex(makeRockTexture(THREE));
+  let rockFailed = false;
+  const rockTex = trackTex(new THREE.TextureLoader().load(
+    texturePath('fortress-mountain-blue-rock'),
+    undefined,
+    undefined,
+    () => {
+      rockFailed = true;
+      wallMat.map = fallbackRockTex;
+      wallMat.needsUpdate = true;
+      for (const mat of Object.values(growthWallMats)) {
+        mat.map = fallbackRockTex;
+        mat.needsUpdate = true;
+      }
+    },
+  ));
+  rockTex.wrapS = THREE.MirroredRepeatWrapping;
+  rockTex.wrapT = THREE.MirroredRepeatWrapping;
+  rockTex.repeat.set(6, 1);
   const wallMat = new THREE.MeshStandardMaterial({
-    map: rockTex, color: 0x9fb4d8, roughness: 0.95, metalness: 0,
+    map: rockTex, color: 0xffffff, roughness: 0.95, metalness: 0,
   });
   const shelfMat = new THREE.MeshStandardMaterial({
     color: 0x3a3f4a, roughness: 0.9, metalness: 0.05,
@@ -810,6 +888,13 @@ export function buildKrampusWorld(THREE, scene, opts) {
         mz + hall.acrossZ * side * 4.6,
       );
       track(pillar);
+      // The pillars are solid ice: a collider each, so the walker
+      // (and the camera) cannot pass through one.
+      colliders.push({
+        x: mx + hall.acrossX * side * 4.6,
+        z: mz + hall.acrossZ * side * 4.6,
+        r: 0.8,
+      });
     }
     // Icicles hanging below the band.
     const rand = mulberry32(hall.key === 'friends' ? 31 : 37);
@@ -848,20 +933,10 @@ export function buildKrampusWorld(THREE, scene, opts) {
       );
       track(wall);
     }
-    // End wall on the held third arm only (the endless arms stay open).
-    if (!hall.endless) {
-      const end = new THREE.Mesh(
-        new THREE.BoxGeometry(CANYON_HALF_WIDTH * 2, CANYON_WALL_H, 1),
-        wallMat,
-      );
-      end.rotation.y = angle;
-      end.position.set(
-        hall.originX + hall.dirX * length,
-        CANYON_WALL_H / 2,
-        hall.originZ + hall.dirZ * length,
-      );
-      track(end);
-    }
+    // End wall: none, on any arm. The held third arm's end wall
+    // was a turn-back — the halls are endless now (Merlin,
+    // Dec 2 ~16:08), so every arm stays open at its far end and
+    // grows as the walker goes (see extendArm below).
     // Entrance dressing (Dec 2 ~00:50): the two named arms wear the
     // ornate ice archway with its glowing title — the floating gold
     // sign the entrances wore before is gone, the archway title
@@ -979,6 +1054,121 @@ export function buildKrampusWorld(THREE, scene, opts) {
     }
   }
 
+  // --- endless arms: growth state + extension ----------------------
+  // (Merlin, Dec 2 ~16:08: the canyon halls are infinite and
+  // endless.) The arms are built once at load from the globe count,
+  // but the walker can out-walk them — so update() extends any arm
+  // the walker is deep in, 30 m at a time: more wall, more shelf,
+  // more globes, all butt-jointed onto what is already there. No
+  // end wall anywhere, no barrier, no turn-back. The third arm
+  // streams walls only (it is a held shell: no shelves, no globes).
+  // The growth globes are claimable empties with continuing slot
+  // keys — the first 24 unclaimed stay the offered spots nearest
+  // the plaza, further empties appear as the arm grows.
+  const ARM_SEGMENT_M = 30;
+  const GROW_AHEAD_M = 60;
+  const claimedByHall = {
+    friends: userGlobes.filter((g) => g && g.hall === 'friends').map((g) => g.slot).filter(Boolean),
+    haters: userGlobes.filter((g) => g && g.hall === 'haters').map((g) => g.slot).filter(Boolean),
+  };
+  const armState = {};
+  for (const hallKey of ['friends', 'haters', 'third']) {
+    const count = armEntries[hallKey].length;
+    // The initial shelf ends where shelfEndAlong says (0.6 m before
+    // the first globe to HALL_MARGIN + 0.6 past the last); growth
+    // shelves start exactly there, so the ledges run unbroken.
+    armState[hallKey] = {
+      count,
+      length: armLength(hallKey, count),
+      initialLength: armLength(hallKey, count),
+      shelfEnd: shelfEndAlong(hallKey, count),
+      growthBuilt: 0,
+    };
+  }
+  // One growth-wall material per arm: the rock texture repeats 6
+  // times over the arm's first wall, so a 30 m segment repeats
+  // 6*30/initialLength — the same rock density as the first wall.
+  const growthWallMats = {};
+  function growthWallMat(hallKey) {
+    if (growthWallMats[hallKey]) return growthWallMats[hallKey];
+    // Clone the blue rock (or the procedural fallback if its image
+    // failed to load) — same density as the first wall.
+    const tex = (rockFailed ? fallbackRockTex : rockTex).clone();
+    tex.needsUpdate = true;
+    tex.repeat.set(6 * ARM_SEGMENT_M / armState[hallKey].initialLength, 1);
+    trackTex(tex);
+    const mat = new THREE.MeshStandardMaterial({
+      map: tex, color: 0xffffff, roughness: 0.95, metalness: 0,
+    });
+    growthWallMats[hallKey] = mat;
+    return mat;
+  }
+  // Extend one arm by one 30 m segment: wall delta, shelves
+  // butt-jointed onto the previous stretch, growth globes, snow,
+  // colliders. The wall ends at least ENDLESS_TAIL past the last
+  // globe, as in the first build.
+  function extendArm(hallKey) {
+    const hall = HALLS[hallKey];
+    const st = armState[hallKey];
+    const oldLength = st.length;
+    const newLength = oldLength + ARM_SEGMENT_M;
+    const angle = Math.atan2(hall.dirX, hall.dirZ);
+    const mat = growthWallMat(hallKey);
+    for (const side of [-1, 1]) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(1, CANYON_WALL_H, ARM_SEGMENT_M), mat);
+      wall.rotation.y = angle;
+      wall.position.set(
+        hall.originX + hall.dirX * (oldLength + ARM_SEGMENT_M / 2) + hall.acrossX * side * CANYON_HALF_WIDTH,
+        CANYON_WALL_H / 2,
+        hall.originZ + hall.dirZ * (oldLength + ARM_SEGMENT_M / 2) + hall.acrossZ * side * CANYON_HALF_WIDTH,
+      );
+      track(wall);
+    }
+    if (hallKey !== 'third') {
+      const newCount = countForGlobeAlong(newLength - ENDLESS_TAIL - HALL_MARGIN);
+      if (newCount > st.count) {
+        const positions = globePositions(hallKey, newCount);
+        const lastAlong = HALL_MARGIN + (Math.ceil(newCount / SHELF_RUNS.length) - 1) * SHELF_SPACING;
+        // The growth shelf runs to HALL_MARGIN + 0.6 past its last
+        // globe, the same overhang the first shelf carries.
+        for (const s of shelfSpansForRange(hallKey, st.shelfEnd, lastAlong + HALL_MARGIN + 0.6)) {
+          const shelf = new THREE.Mesh(new THREE.BoxGeometry(SHELF_DEPTH, SHELF_THICK, s.length), shelfMat);
+          shelf.rotation.y = s.angle;
+          shelf.position.set(s.x, s.y, s.z);
+          track(shelf);
+          const edge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, s.length), shelfEdgeMat);
+          edge.rotation.y = s.angle;
+          edge.position.set(
+            s.x + hall.acrossX * (-s.side) * (SHELF_DEPTH / 2 - 0.03),
+            s.y + SHELF_THICK / 2 - 0.02,
+            s.z + hall.acrossZ * (-s.side) * (SHELF_DEPTH / 2 - 0.03),
+          );
+          track(edge);
+        }
+        const slots = growthEmptySlotKeys(hallKey, claimedByHall[hallKey], st.growthBuilt, newCount - st.count);
+        const newPositions = [];
+        for (let j = 0; j < newCount - st.count; j++) {
+          const idx = st.count + j;
+          const entry = emptyGlobeEntry(slots[j]);
+          if (!entry) continue;
+          const p = positions[idx];
+          const side = SHELF_RUNS[p.run].side;
+          p.faceX = -hall.acrossX * side;
+          p.faceZ = -hall.acrossZ * side;
+          buildGlobe(entry, p, idx, hallKey);
+          newPositions.push(p);
+        }
+        const snow = buildInnerSnow(hallKey, newPositions);
+        if (snow) innerSnows.push(snow);
+        st.shelfEnd = lastAlong + HALL_MARGIN + 0.6;
+        st.growthBuilt += newCount - st.count;
+        st.count = newCount;
+      }
+    }
+    colliders.push(...hallWallColliderSpan(hallKey, oldLength, newLength));
+    st.length = newLength;
+  }
+
   // --- pines around the edge --------------------------------------------
   {
     const rand = mulberry32(31337);
@@ -1060,14 +1250,28 @@ export function buildKrampusWorld(THREE, scene, opts) {
   const weather = { state: 'calm', timer: 90 + weatherRand() * 30, events: 0 };
 
   // Wall colliders for the page (it passes only the near ones per frame).
+  // Side walls only, over the initial length — no end wall anywhere:
+  // the held arm's end wall is gone too, so nothing invisible stops
+  // the walker at the end of the first build (extendArm lays the
+  // next span's colliders as the arm grows).
   for (const hallKey of ['friends', 'haters', 'third']) {
-    colliders.push(...hallWallColliders(hallKey, armEntries[hallKey].length));
+    colliders.push(...hallWallColliderSpan(hallKey, 0, armLength(hallKey, armEntries[hallKey].length)));
   }
 
   return {
     counts,
     colliders,
     globeTargets,
+    // Arm lengths (length now, initial length, growth segments
+    // built) — the endless proof: an arm's length grows past its
+    // first build as the walker goes deep. Read-only snapshot.
+    armLengths() {
+      const out = {};
+      for (const [k, st] of Object.entries(armState)) {
+        out[k] = { length: st.length, initialLength: st.initialLength, growthBuilt: st.growthBuilt };
+      }
+      return out;
+    },
     setPhotoTexture(key, texture) {
       const disc = photoDiscs.get(key);
       if (!disc) return false;
@@ -1092,6 +1296,26 @@ export function buildKrampusWorld(THREE, scene, opts) {
       const wz = walkerPos ? walkerPos.z : 0;
       // Walker light rides the walker.
       walkerLight.position.set(wx, 2.4, wz);
+      // The sky follows the walker so a deep walk down an endless
+      // arm never leaves the night dome or the aurora behind.
+      sky.position.set(wx, 0, wz);
+      for (const r of auroraRibbons) {
+        r.mesh.position.set(wx + r.baseX, r.baseY, wz + r.baseZ);
+      }
+      // Endless arms: extend any arm the walker is deep in, keeping
+      // GROW_AHEAD_M of canyon built ahead of them. The walker must
+      // be between the walls (across within the half width + a step)
+      // and past the mouth (along > 0) — the plaza never triggers it.
+      for (const hallKey of ['friends', 'haters', 'third']) {
+        const p = armAlong(hallKey, wx, wz);
+        if (!p) continue;
+        if (Math.abs(p.across) > CANYON_HALF_WIDTH + 2 || p.along <= 0) continue;
+        let guard = 0;
+        while (armState[hallKey].length < p.along + GROW_AHEAD_M && guard < 8) {
+          extendArm(hallKey);
+          guard += 1;
+        }
+      }
       // Blizzard floor scrolls forward constantly (-z, into the arms)
       // — the procedural face only. With the real blizzard video the
       // motion lives inside the video; the offset stays put.

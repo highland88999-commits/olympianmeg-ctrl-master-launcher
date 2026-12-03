@@ -3,7 +3,7 @@
 // Merlin, Dec 1 ~23:17: the initial 3D Krampus world at /krampus —
 // three canyon arms in a W (friends NE, third hall N, foes NW),
 // three floor pads in a triangle at the central plaza (Hell,
-// Middle-earth, Fortress of Solitude — step ONTO a pad to drop into
+// Middle-earth, Fortress — step ONTO a pad to drop into
 // that realm), snow globes on stone shelves in dark blue rock, warm
 // globe light + walker light, blizzard floor, night sky with aurora,
 // blizzard events + the occasional snow tornado. Users add themselves
@@ -23,7 +23,8 @@ import { supabase } from '@/lib/supabase';
 import { guardCanvasContext } from '@/lib/scene-context-guard';
 import ControlsCore from '@/components/world/ControlsCore';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
-import { createWalker, stepWalker, applyLook, WALK_EYE } from '@/lib/world/walk-controls';
+import { createWalker, stepWalker, WALK_EYE } from '@/lib/world/walk-controls';
+import { lookTurnForDrag, dampLookAngle, recenterLookOffset, lookOffsetFromHeading, LOOK_PITCH_MAX } from '@/lib/planet-walker';
 import { createKeyInput } from '@/lib/world/walk-input';
 import { buildKrampusWorld } from '@/components/krampus/KrampusWorld';
 import { createFloorPadGuard, floorPadGuardShouldFire, FLOOR_PAD_HINT } from '@/lib/krampus/floor-pads';
@@ -42,6 +43,14 @@ export default function KrampusPage() {
   const jumpRef = useRef(false);
   const lookDownRef = useRef(false);
   const lastLookRef = useRef({ x: 0, y: 0 });
+  // Eased drag-look (the house law, MoonScene): the drag moves
+  // TARGETS, the frame loop eases the live angles toward them, and
+  // on release the targets decay back to the drag-start anchor.
+  const yawTargetRef = useRef(LANDING.yaw);
+  const pitchTargetRef = useRef(0);
+  const recenterRef = useRef(false);
+  const lookAnchorRef = useRef({ yaw: LANDING.yaw, pitch: 0 });
+  const lookMovedRef = useRef(false);
   const tapRef = useRef({ x: 0, y: 0, t: 0 });
   const insideRef = useRef(false);
   const globeViewRef = useRef(createGlobeView());
@@ -140,6 +149,20 @@ export default function KrampusPage() {
         worldVideoEls.push(el);
         return el;
       };
+      // SOUND BY DEFAULT (Merlin, Dec 2 ~16:51): the pad + floor
+      // videos play with sound. A video with sound cannot autoplay
+      // on his phone, so they start muted (above) and the FIRST tap
+      // anywhere unmutes them all — the first tap is the gesture the
+      // platform needs. Only middle-earth.mp4 carries an audio
+      // track today (hell / krampus / blizzard are video-only by
+      // construction); the rest unmute to silence until their
+      // remakes carry sound.
+      const unmuteWorldVideos = () => {
+        for (const el of worldVideoEls) {
+          try { el.muted = false; } catch {}
+        }
+      };
+      window.addEventListener('pointerdown', unmuteWorldVideos, { once: true });
       let padVideoTextures = {};
       let floorVideoTexture = null;
       try {
@@ -186,6 +209,20 @@ export default function KrampusPage() {
 
       const walker = createWalker({ x: LANDING.x, z: LANDING.z, yaw: LANDING.yaw, pitch: 0 });
       engineRef.current.walker = walker;
+      // Headless-probe hook (read-only, ?debug=1 only — never on for
+      // real users): the probe reads the walker pose + look targets
+      // so it can wait for the ease-back to converge and verify the
+      // walk path, instead of guessing from wall-clock time at
+      // whatever fps swiftshader manages.
+      try {
+        if (new URLSearchParams(window.location.search).get('debug') === '1') {
+          window.__krampusDebug = {
+            pose: () => ({ x: walker.pos.x, y: walker.pos.y, z: walker.pos.z, yaw: walker.yaw, pitch: walker.pitch }),
+            look: () => ({ yawTarget: yawTargetRef.current, pitchTarget: pitchTargetRef.current, anchor: { ...lookAnchorRef.current }, recentering: recenterRef.current }),
+            world: () => ({ arms: world.armLengths(), globes: world.globeTargets.length }),
+          };
+        }
+      } catch { /* the hook is probe-only; never break the world */ }
       // A share link (?globe=empty-haters:5, or ?globe=user:<id> for an
       // ADD-orb globe) lands the viewer standing in front of that
       // globe, facing it — a bad link just spawns normally.
@@ -204,6 +241,7 @@ export default function KrampusPage() {
             : 'This globe is waiting to be claimed — tap it to add your photo.');
         }
       } catch { /* a bad link just spawns normally */ }
+      syncLookToWalker();
       const keys = createKeyInput();
       keys.attach();
       const padGuard = createFloorPadGuard();
@@ -275,6 +313,25 @@ export default function KrampusPage() {
         const strafe = frozen ? 0 : keys.state.strafe + joyRef.current.x;
         const jump = !frozen && (keys.consumeJump() || jumpRef.current);
         jumpRef.current = false;
+        // Eased drag-look (the house law, MoonScene): while a drag
+        // is easing back, decay the targets toward the drag-start
+        // anchor; then ease the live angles toward the targets.
+        // Movement follows the eased camera yaw.
+        if (recenterRef.current) {
+          const eased = recenterLookOffset(
+            { yaw: lookOffsetFromHeading(yawTargetRef.current, lookAnchorRef.current.yaw), pitch: pitchTargetRef.current - lookAnchorRef.current.pitch },
+            dt,
+          );
+          yawTargetRef.current = lookAnchorRef.current.yaw + eased.yaw;
+          pitchTargetRef.current = lookAnchorRef.current.pitch + eased.pitch;
+          if (Math.abs(eased.yaw) < 0.005 && Math.abs(eased.pitch) < 0.005) {
+            yawTargetRef.current = lookAnchorRef.current.yaw;
+            pitchTargetRef.current = lookAnchorRef.current.pitch;
+            recenterRef.current = false;
+          }
+        }
+        walker.yaw = dampLookAngle(walker.yaw, yawTargetRef.current, dt);
+        walker.pitch = dampLookAngle(walker.pitch, pitchTargetRef.current, dt);
         // Only the colliders near the walker are resolved each frame.
         // Inside a globe the walker does not move at all (no gravity
         // snap back to the ground, no pad trips) — the camera stays
@@ -334,6 +391,7 @@ export default function KrampusPage() {
       engineRef.current.dispose = () => {
         cancelAnimationFrame(rafId);
         window.removeEventListener('resize', handleResize);
+        window.removeEventListener('pointerdown', unmuteWorldVideos);
         document.removeEventListener('fullscreenchange', onFullscreenChange);
         keys.detach();
         contextGuard.dispose();
@@ -357,10 +415,31 @@ export default function KrampusPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mounted]);
 
+  // Keep the look targets in step with a pose the world sets
+  // directly (a share-link landing, entering or exiting a globe):
+  // the targets are what the frame loop eases the camera toward,
+  // so a pose set that only moved the walker would be undone by
+  // the next frame. The anchor moves with the pose, so a later
+  // drag eases back to the new pose, not the old one.
+  const syncLookToWalker = () => {
+    const walker = engineRef.current.walker;
+    if (!walker) return;
+    yawTargetRef.current = walker.yaw;
+    pitchTargetRef.current = walker.pitch;
+    lookAnchorRef.current = { yaw: walker.yaw, pitch: walker.pitch };
+    recenterRef.current = false;
+  };
+
   const handlePointerDown = (e) => {
     lookDownRef.current = true;
     lastLookRef.current = { x: e.clientX, y: e.clientY };
     tapRef.current = { x: e.clientX, y: e.clientY, t: performance.now() };
+    // The drag-look anchor: the targets at drag start — the view
+    // the ease-back returns to. A new drag cancels any ease-back
+    // in flight.
+    lookAnchorRef.current = { yaw: yawTargetRef.current, pitch: pitchTargetRef.current };
+    recenterRef.current = false;
+    lookMovedRef.current = false;
   };
   const handlePointerMove = (e) => {
     if (!lookDownRef.current || uiOpenRef.current) return;
@@ -368,13 +447,26 @@ export default function KrampusPage() {
     const dy = e.clientY - lastLookRef.current.y;
     lastLookRef.current = { x: e.clientX, y: e.clientY };
     if (Math.abs(dx) + Math.abs(dy) > 0) {
-      // Drag-look: the walker is exposed on the engine ref by loadWorld.
-      const walker = engineRef.current.walker;
-      if (walker) applyLook(walker, dx, dy);
+      lookMovedRef.current = true;
+      // Drag-look (the house eased law, MoonScene): the drag moves
+      // TARGETS, the frame loop eases the live angles toward them.
+      // Full swipe = 180°. THREE rig: drag right decreases yaw
+      // (look right), drag up increases pitch (look up).
+      const canvas = engineRef.current.canvas;
+      const width = (canvas && canvas.clientWidth > 0) ? canvas.clientWidth : window.innerWidth;
+      yawTargetRef.current -= lookTurnForDrag(dx, width);
+      pitchTargetRef.current = Math.max(
+        -LOOK_PITCH_MAX,
+        Math.min(LOOK_PITCH_MAX, pitchTargetRef.current - lookTurnForDrag(dy, width)),
+      );
     }
   };
   const handlePointerUp = (e) => {
     lookDownRef.current = false;
+    // A real drag eases the view back to the drag-start anchor; a
+    // tap never starts the ease-back (the tap-to-enter raycast
+    // below still runs on the same release).
+    if (lookMovedRef.current) recenterRef.current = true;
     // Tap-to-enter (Dec 2): a short tap on the canvas itself — not a
     // drag, not a tap on an orb, button or panel — raycasts for a
     // snow globe and steps inside it. EXIT restores the exact pose.
@@ -417,6 +509,7 @@ export default function KrampusPage() {
     walker.pos.z = pose.z;
     walker.yaw = pose.yaw;
     walker.pitch = pose.pitch;
+    syncLookToWalker();
     insideRef.current = true;
     const custom = globe.custom || null;
     setInsideGlobe({ key: globe.key, name: globe.name || '', hall: globe.hall, userId: globe.userId || null, custom });
@@ -457,6 +550,7 @@ export default function KrampusPage() {
       walker.yaw = saved.yaw;
       walker.pitch = saved.pitch;
     }
+    syncLookToWalker();
     insideRef.current = false;
     setInsideGlobe(null);
     setPadNotice('');

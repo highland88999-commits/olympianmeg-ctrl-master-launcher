@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useRef } from "react";
-import { Plus, Download, Eye, Upload, Palette, MonitorPlay, Grid, ArrowUpCircle, Trash2, Link2, Copy, XCircle, Crosshair } from "lucide-react";
+import { Plus, Download, Eye, Upload, Palette, MonitorPlay, Grid, ArrowUpCircle, Trash2, Link2, Copy, XCircle, Crosshair, Maximize2, Minimize2, Play, Pause } from "lucide-react";
 import * as THREE from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
@@ -25,7 +25,7 @@ import { createWalker, stepWalker, applyLook, WALK_EYE } from "@/lib/world/walk-
 import { createKeyInput } from "@/lib/world/walk-input";
 import { buildPlutoWorld } from "@/components/fortress/PlutoWorld";
 import { createPlutoState, stepPluto, crystalColliders, speedForMode, distanceToDisc, plutoGroundHeight } from "@/lib/fortress/pluto";
-import { makeCrystalMaterial, CRYSTAL_EMISSIVE_INTENSITY } from "@/lib/fortress/crystal-material";
+import { makeCrystalMaterial } from "@/lib/fortress/crystal-material";
 import { buildWinterPortals } from "@/components/fortress/WinterPortals";
 import { winterPortalSeats, isWithinPortalTrigger, centerLandingSpot, fortressExitLanding, isWithinBeamExit, BEAM_EXIT_ARM_S, routeReady, WINTER_PORTAL_COOLDOWN_S } from "@/lib/fortress/winter-portals";
 
@@ -58,6 +58,23 @@ export default function FortressApp() {
   const [activeFileData, setActiveFileData] = useState<{url: string, meta: any} | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [longPressedNode, setLongPressedNode] = useState<any>(null);
+
+  // Floor video (Merlin, Dec 2 ~16:51): Set Floor accepts a video,
+  // which plays on the crystal-floor disc. The video element is
+  // kept here so it can be maximized off the floor into a big
+  // screen (the maximize orb lives in the add menu) and minimized
+  // back (top-right, on the fading play/pause row — tap the screen
+  // to bring the controls up, like any video player). Maximizing
+  // ATTACHES the same element into the overlay; minimizing detaches
+  // it again — the element keeps playing throughout, so the floor
+  // texture never stops and never restarts.
+  const floorVideoElRef = useRef<HTMLVideoElement | null>(null);
+  const [hasFloorVideo, setHasFloorVideo] = useState(false);
+  const [floorVideoMaximized, setFloorVideoMaximized] = useState(false);
+  const [floorVideoPlaying, setFloorVideoPlaying] = useState(true);
+  const [floorControlsVisible, setFloorControlsVisible] = useState(true);
+  const floorControlsTimerRef = useRef<any>(null);
+  const floorVideoHostRef = useRef<HTMLDivElement | null>(null);
   // Passphrase flow for real client-side encryption (never stored, never sent).
   const [passphrase, setPassphrase] = useState("");
   const [lockStep, setLockStep] = useState<null | 'store' | 'extract'>(null);
@@ -110,15 +127,19 @@ export default function FortressApp() {
   // glows — its emissive intensity pulses through the bloom pass, then
   // settles back to its resting glow — while the SAVED badge shows in
   // its panel. A pulse must never break the save flow, so any failure
-  // here is swallowed. Call only on actual save success.
+  // here is swallowed. Call only on actual save success. The pulse
+  // restores the crystal's OWN resting intensity (Dec 2 ~16:51: it
+  // used to hardcode 0.4, so every saved crystal stayed dimmer than
+  // its sisters — and a later color change read at half glow).
   const flashCrystalSaved = (mesh: THREE.Mesh | null) => {
     if (mesh) {
       try {
         const mat = mesh.material as THREE.MeshStandardMaterial;
         if (mat && typeof mat.emissiveIntensity === 'number') {
-          gsap.fromTo(mat, { emissiveIntensity: CRYSTAL_EMISSIVE_INTENSITY },
+          const resting = mat.emissiveIntensity;
+          gsap.fromTo(mat, { emissiveIntensity: 0.4 },
             { emissiveIntensity: 1.8, duration: 0.35, yoyo: true, repeat: 5,
-              onComplete: () => { mat.emissiveIntensity = CRYSTAL_EMISSIVE_INTENSITY; } });
+              onComplete: () => { mat.emissiveIntensity = resting; } });
         }
       } catch { /* the save already succeeded; a missed pulse is cosmetic */ }
     }
@@ -339,6 +360,62 @@ export default function FortressApp() {
   useEffect(() => {
     uiOpenRef.current = !!(selectedNodeData || tiersOpen || tempOpen || activeFileData || isMenuOpen || longPressedNode);
   }, [selectedNodeData, tiersOpen, tempOpen, activeFileData, isMenuOpen, longPressedNode]);
+
+  // Floor-video sound (Merlin, Dec 2 ~16:51): a video with sound
+  // cannot autoplay, so the floor video starts muted and the first
+  // tap anywhere unmutes it — the gesture the platform needs.
+  useEffect(() => {
+    const unmuteFloorVideo = () => {
+      const v = floorVideoElRef.current;
+      if (v && v.muted) { try { v.muted = false; } catch {} }
+    };
+    window.addEventListener('pointerdown', unmuteFloorVideo);
+    return () => window.removeEventListener('pointerdown', unmuteFloorVideo);
+  }, []);
+
+  // Maximize the floor video off the floor into a big screen (Merlin,
+  // Dec 2 ~16:51 — the maximize orb lives in the add menu). The tap
+  // IS the gesture, so the big screen plays with sound. The controls
+  // show, then fade after 3 s; tapping the screen brings them back,
+  // like any video player. Minimizing lives top-right, on that
+  // fading row.
+  const showFloorControls = () => {
+    setFloorControlsVisible(true);
+    if (floorControlsTimerRef.current) clearTimeout(floorControlsTimerRef.current);
+    floorControlsTimerRef.current = setTimeout(() => setFloorControlsVisible(false), 3000);
+  };
+  const maximizeFloorVideo = () => {
+    const v = floorVideoElRef.current;
+    if (!v) return;
+    try { v.muted = false; } catch {}
+    setFloorVideoMaximized(true);
+    showFloorControls();
+  };
+  const minimizeFloorVideo = () => setFloorVideoMaximized(false);
+  const toggleFloorVideoPlay = () => {
+    const v = floorVideoElRef.current;
+    if (!v) return;
+    if (v.paused) { v.play().catch(() => {}); setFloorVideoPlaying(true); }
+    else { v.pause(); setFloorVideoPlaying(false); }
+    showFloorControls();
+  };
+  // Attach the floor video element into the big-screen host while
+  // maximized; detach it when minimized (it keeps playing detached
+  // and keeps feeding the floor texture).
+  useEffect(() => {
+    const host = floorVideoHostRef.current;
+    const v = floorVideoElRef.current;
+    if (!v) return;
+    if (floorVideoMaximized && host) {
+      v.style.width = '100%';
+      v.style.height = '100%';
+      v.style.objectFit = 'contain';
+      v.style.background = '#000';
+      if (v.parentNode !== host) host.appendChild(v);
+    } else if (v.parentNode) {
+      v.parentNode.removeChild(v);
+    }
+  }, [floorVideoMaximized]);
 
   const syncDatabase = async (newMatrix: any[]) => {
       setMatrixData(newMatrix);
@@ -771,8 +848,19 @@ export default function FortressApp() {
          video.playsInline = true;
          video.play();
          texture = new THREE.VideoTexture(video);
+         // Keep the element: the maximize overlay attaches this same
+         // element (never a second copy), and the first tap unmutes
+         // it — a floor video plays WITH SOUND by default (Merlin,
+         // Dec 2 ~16:51), once the platform has its gesture.
+         floorVideoElRef.current = video;
+         setHasFloorVideo(true);
+         setFloorVideoPlaying(true);
+         if (floorVideoMaximized) setFloorVideoMaximized(false);
       } else {
          texture = new THREE.TextureLoader().load(url);
+         floorVideoElRef.current = null;
+         setHasFloorVideo(false);
+         if (floorVideoMaximized) setFloorVideoMaximized(false);
       }
 
       if (uploadTarget === 'floor' && engineRef.current.floorMesh) {
@@ -1007,6 +1095,12 @@ export default function FortressApp() {
           const mat = selectedMeshRef.current.material as THREE.MeshStandardMaterial;
           mat.color.set(color);
           mat.emissive.set(color);
+          // The new color must READ at the resting glow (Dec 2 ~16:51:
+          // generated crystals are built at 0.4 and a saved crystal
+          // used to sit at 0.4 after its pulse, so a color change on
+          // either read at half strength — the aura looked unchanged).
+          // The resting glow for the ring is 0.85.
+          mat.emissiveIntensity = 0.85;
           selectedMeshRef.current.userData.color = color;
           
           const updatedNode = selectedMeshRef.current.userData;
@@ -1305,6 +1399,17 @@ export default function FortressApp() {
             <div className="flex flex-col items-center mt-2 p-3 bg-black/40 rounded-xl border border-white/10">
                <span className="text-[10px] tracking-widest text-white/50 mb-3 flex items-center gap-2"><Palette size={12}/> CHOOSE RESONANCE</span>
                <input type="color" value={selectedNodeData.color} onChange={(e) => handleColorChange(e.target.value)} className="w-full h-10 cursor-pointer rounded-lg border-none bg-transparent" />
+               {/* Tap-proof resonance swatches (Merlin, Dec 2 ~16:51:
+                   the aura color selection wasn't working — the native
+                   picker is the only path and it misfires on his
+                   phone, so these plain circle orbs set the aura
+                   directly on tap, no picker involved. The picker
+                   stays for a custom color. */}
+               <div className="flex flex-wrap justify-center gap-2 mt-3">
+                 {['#00f2ff', '#ffd700', '#ff2d2d', '#00ff66', '#b026ff', '#2f7dff', '#ff2fd6', '#ffffff'].map((c) => (
+                   <button key={c} type="button" aria-label={`Resonance ${c}`} onClick={() => handleColorChange(c)} className="w-8 h-8 rounded-full border-2 transition-transform hover:scale-110" style={{ background: c, borderColor: selectedNodeData.color === c ? '#ffffff' : 'rgba(255,255,255,0.25)' }} />
+                 ))}
+               </div>
             </div>
          </div>
       )}
@@ -1330,6 +1435,15 @@ export default function FortressApp() {
               <button className="btn flex-1 flex justify-center py-3 border-gray-400 text-gray-400 hover:bg-white/10" onClick={() => { setUploadTarget('floor'); fileInputRef.current?.click(); }}><Grid size={16} className="mr-2"/> Set Floor</button>
               <button className="btn flex-1 flex justify-center py-3 border-gray-400 text-gray-400 hover:bg-white/10" onClick={() => { setUploadTarget('wall'); fileInputRef.current?.click(); }}><MonitorPlay size={16} className="mr-2"/> Set Walls</button>
             </div>
+
+            {/* Maximize the floor video off the floor into a big
+                screen (Merlin, Dec 2 ~16:51). Only when a video is
+                actually on the floor — an image floor has nothing to
+                maximize. Minimizing lives top-right on the big
+                screen's fading controls. */}
+            {hasFloorVideo && (
+              <button className="btn w-full flex items-center justify-center gap-2 py-3" onClick={() => { setIsMenuOpen(false); maximizeFloorVideo(); }}><Maximize2 size={16}/> Maximize floor video</button>
+            )}
 
             <div className="glass-panel p-4 rounded-xl mt-2 w-full max-w-[280px]">
                 <div className="text-[10px] text-cyan-400 tracking-wider mb-3 flex justify-between">
@@ -1394,6 +1508,27 @@ export default function FortressApp() {
           authHeaders={authHeaders}
           onClose={() => setTempOpen(false)}
         />
+      )}
+
+      {/* The floor video maximized off the floor into a big screen
+          (Merlin, Dec 2 ~16:51). The same video element is attached
+          here — it keeps playing, and the floor keeps showing it.
+          Tap the screen to bring the controls up (they fade after
+          3 s, like any video player); play/pause + minimize live
+          top-right as plain circle orbs. */}
+      {floorVideoMaximized && hasFloorVideo && (
+        <div className="fixed inset-0 z-50 bg-black flex items-center justify-center" onPointerDown={() => showFloorControls()}>
+          <div ref={floorVideoHostRef} className="absolute inset-0" />
+          <div className="absolute top-4 right-4 flex gap-3 transition-opacity duration-700" style={{ opacity: floorControlsVisible ? 1 : 0, pointerEvents: floorControlsVisible ? 'auto' : 'none' }}>
+            <button onClick={(e) => { e.stopPropagation(); toggleFloorVideoPlay(); }} aria-label={floorVideoPlaying ? 'Pause floor video' : 'Play floor video'} className="w-12 h-12 rounded-full glass-panel flex items-center justify-center text-cyan-400 hover:bg-cyan-400 hover:text-black transition-all">
+              {floorVideoPlaying ? <Pause size={20} /> : <Play size={20} />}
+            </button>
+            <button onClick={(e) => { e.stopPropagation(); minimizeFloorVideo(); }} aria-label="Minimize floor video back to the floor" className="w-12 h-12 rounded-full glass-panel flex items-center justify-center text-cyan-400 hover:bg-cyan-400 hover:text-black transition-all">
+              <Minimize2 size={20} />
+            </button>
+          </div>
+          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-[11px] tracking-widest text-white/60 transition-opacity duration-700 pointer-events-none" style={{ opacity: floorControlsVisible ? 1 : 0 }}>TAP THE SCREEN FOR CONTROLS</div>
+        </div>
       )}
 
     </div>
