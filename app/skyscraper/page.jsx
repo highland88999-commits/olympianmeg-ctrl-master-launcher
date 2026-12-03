@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect, Suspense, useMemo } from 'react';
+import { useState, useEffect, Suspense, useMemo, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import Script from 'next/script';
 import { Canvas } from '@react-three/fiber';
@@ -14,6 +14,8 @@ import { MapProvider } from './components/MapContext';
 import AphroIcon from '@/components/aphrodite/icons';
 import { aphroPanel } from '@/components/aphrodite/ambience';
 import CharacterPicker from '@/components/characters/CharacterPicker';
+import ControlsCore from '@/components/world/ControlsCore';
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 
 // APHRODITE light touch (per directive): icon glyphs on the page-level
 // buttons + shared panel texture on the two modal panels. Nothing structural.
@@ -90,17 +92,24 @@ export default function OmegaTower() {
     // and NexusEngine embodies it; undefined until the picker does)
     const [walkerPick, setWalkerPick] = useState(undefined);
 
-    // Entry hint: what to do in this world, fading after a few
-    // seconds. The video's "nothing to do" was the paths being
-    // broken — mount, tower, Hamunaptra — now fixed; the hint
-    // points at them on entry.
-    const [showHint, setShowHint] = useState(false);
+    // Shared controls (camera+bike round): the fixed joystick feeds
+    // joyRef, the JUMP orb sets jumpRef, and NexusEngine reads both.
+    const joyRef = useRef({ x: 0, y: 0 });
+    const jumpRef = useRef(false);
+    const [isFullscreen, setIsFullscreen] = useState(false);
+    const toggleFullscreen = () => {
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        else document.documentElement.requestFullscreen().catch(() => {});
+    };
     useEffect(() => {
-        if (!hasEntered) return;
-        setShowHint(true);
-        const t = setTimeout(() => setShowHint(false), 6000);
-        return () => clearTimeout(t);
-    }, [hasEntered]);
+        const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
+        document.addEventListener('fullscreenchange', onFs);
+        return () => document.removeEventListener('fullscreenchange', onFs);
+    }, []);
+
+    // Entry hint (camera+bike round): the hint now lives in the
+    // shared ControlsCore (5 s fade, no overlap with the
+    // CharacterPicker) — the old page-level pill overlapped it.
 
     useEffect(() => {
         setIsMobile(/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent));
@@ -174,11 +183,8 @@ export default function OmegaTower() {
                 </div>
             )}
 
-            {isMobile && !isDead && (
-                <div id="joystick-base" style={{ position: 'fixed', width: '100px', height: '100px', background: 'rgba(0, 240, 255, 0.1)', border: '2px solid rgba(0, 240, 255, 0.3)', borderRadius: '50%', display: 'none', zIndex: 100, pointerEvents: 'none', transform: 'translate(-50%, -50%)' }}>
-                    <div id="joystick-stick" style={{ position: 'absolute', top: '50%', left: '50%', width: '40px', height: '40px', background: 'rgba(0, 240, 255, 0.5)', borderRadius: '50%', transform: 'translate(-50%, -50%)', pointerEvents: 'none' }} />
-                </div>
-            )}
+            {/* Floating joystick gone (camera+bike round): the
+                shared ControlsCore owns the fixed stick now. */}
 
             {isBackpackOpen && (
                 <div style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: '85vw', maxWidth: '800px', height: '75vh', backdropFilter: 'blur(10px)', zIndex: 6000, borderRadius: '12px', border: '2px solid #00f0ff', boxShadow: '0 0 50px rgba(0,240,255,0.2)', display: 'flex', flexDirection: 'column', padding: '20px', ...aphroPanel({ backgroundColor: 'rgba(8,3,10,0.95)' }) }}>
@@ -201,7 +207,7 @@ export default function OmegaTower() {
             )}
 
             {!user && hasEntered && (
-                <button onClick={() => setShowAuthModal(true)} style={{ position: 'absolute', top: '20px', right: '20px', zIndex: 8000, background: 'rgba(0, 255, 255, 0.15)', border: '1px solid #00ffff', color: '#00ffff', padding: '10px 20px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', letterSpacing: '2px', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name="user" size={16} /> SYSTEM LOGIN</button>
+                <button onClick={() => setShowAuthModal(true)} style={{ position: 'absolute', top: '80px', right: '20px', zIndex: 8000, background: 'rgba(0, 255, 255, 0.15)', border: '1px solid #00ffff', color: '#00ffff', padding: '10px 20px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', letterSpacing: '2px', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name="user" size={16} /> SYSTEM LOGIN</button>
             )}
 
             {/* WAVE 2: walk as your character — the pick defaults to
@@ -221,15 +227,37 @@ export default function OmegaTower() {
                 <button onClick={() => setIsGhostMode(false)} style={{ position: 'absolute', top: '20px', left: '20px', zIndex: 8000, background: 'rgba(255, 0, 0, 0.15)', border: '1px solid #ff0000', color: '#ff0000', padding: '10px 20px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', letterSpacing: '2px', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name="ghost" size={16} /> EXIT GHOST PROTOCOL</button>
             )}
 
-            {hasEntered && showHint && (
-                <div style={{ position: 'absolute', top: '20px', left: '50%', transform: 'translateX(-50%)', zIndex: 8000, background: 'rgba(0,0,0,0.7)', border: '1px solid #00ffff', color: '#00ffff', padding: '8px 16px', borderRadius: '20px', fontSize: '12px', letterSpacing: '1px', maxWidth: '90vw', textAlign: 'center', pointerEvents: 'none' }}>Ride the lightcycle • Enter the tower • Find Hamunaptra</div>
-            )}
+            {/* Page hint pill gone (camera+bike round): the
+                ControlsCore hint carries it now. */}
 
-            {animState === 'DRIVING' && (
-                <div style={{ position: 'fixed', bottom: '120px', left: '50%', transform: 'translateX(-50%)', display: 'flex', gap: '20px', zIndex: 6000 }}>
-                    <button onClick={() => setAnimState('FREE_ROAM')} style={{ padding: '12px 24px', background: 'rgba(255,0,0,0.15)', border: '2px solid #ff0044', color: '#ff0044', fontWeight: 'bold', borderRadius: '8px', cursor: 'pointer', letterSpacing: '2px', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name="door-exit" size={16} /> DISMOUNT</button>
-                    <button onClick={() => setIsFreeRoam(!isFreeRoam)} style={{ padding: '12px 24px', background: isFreeRoam ? 'rgba(0,255,0,0.15)' : 'rgba(0,255,255,0.15)', border: `2px solid ${isFreeRoam ? '#00ff00' : '#00ffff'}`, color: isFreeRoam ? '#00ff00' : '#00ffff', fontWeight: 'bold', borderRadius: '8px', cursor: 'pointer', letterSpacing: '2px', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name={isFreeRoam ? 'orbit' : 'grid'} size={16} />{isFreeRoam ? 'FREE ROAM: ON' : 'GRID LOCK: ON'}</button>
-                </div>
+            {/* Shared Universal Controls Core (camera+bike round):
+                fixed joystick bottom-left, JUMP orb, fullscreen orb
+                top-right, hint that fades after 5 s. The driving
+                orbs (DISMOUNT + GRID/FREE) ride as children,
+                bottom-centre at 150 px — clear of the fixed stick
+                (its top edge sits at bottom 138). */}
+            {hasEntered && (
+                <ControlsCore
+                    world="skyscraper"
+                    accent="#00f0ff"
+                    onMove={(x, y) => { joyRef.current = { x, y }; }}
+                    onJump={() => { jumpRef.current = true; }}
+                    onOpenBackpack={() => setIsBackpackOpen(true)}
+                    hint="Drag to look • Ride the lightcycle"
+                    fullscreen={isFullscreen}
+                    onToggleFullscreen={toggleFullscreen}
+                >
+                    {animState === 'DRIVING' && (
+                        <div style={{ position: 'absolute', bottom: '150px', left: '50%', transform: 'translateX(-50%)', display: 'flex', gap: '20px', pointerEvents: 'auto' }}>
+                            <OrbButton fn="dismount" accent="#ff0044" size={56} ariaLabel="Dismount the lightcycle" onClick={() => setAnimState('FREE_ROAM')}>
+                                <OrbLabel>OFF</OrbLabel>
+                            </OrbButton>
+                            <OrbButton fn="orbit" accent={isFreeRoam ? '#00ff00' : '#00ffff'} size={56} active={isFreeRoam} ariaLabel={isFreeRoam ? 'Free roam on — tap to lock to the grid' : 'Grid lock on — tap for free roam'} onClick={() => setIsFreeRoam(!isFreeRoam)}>
+                                <OrbLabel>{isFreeRoam ? 'FREE' : 'GRID'}</OrbLabel>
+                            </OrbButton>
+                        </div>
+                    )}
+                </ControlsCore>
             )}
 
             {showRestrictedModal && (
@@ -365,6 +393,7 @@ export default function OmegaTower() {
                                 setShowRestrictedModal={setShowRestrictedModal}
                                 supabase={supabase} user={user}
                                 walkerCharacterId={walkerPick}
+                                joyRef={joyRef} jumpRef={jumpRef}
                             />
                         </Suspense>
                     </MapProvider>

@@ -703,24 +703,28 @@ test('Hawkins: stick up runs forward, stick right strafes right', () => {
 // ---------- Skyscraper (verified correct, Wave 2 audit) ----------
 
 test('Skyscraper: stick up walks forward, stick right strafes right', () => {
-  // The floating stick records raw start/cur (down-positive dy);
-  // velocity.z += -normY (drag up = forward) and velocity.x +=
-  // normX (drag right = right), applied along vDir (-sin, -cos)
-  // and vRight (cos, -sin) — the camera's own frame.
+  // The shared ControlsCore stick feeds joyRef (WalkJoystick:
+  // onMove(dx/max, -dy/max), so stick up is joy.y +1 and stick
+  // right is joy.x +1); the engine applies them along vDir
+  // (-sin, -cos) and vRight (cos, -sin) — the camera's own
+  // frame. Stick up (+y) is +z velocity = forward; stick right
+  // (+x) is +x velocity = strafe right. (Camera+bike round,
+  // Dec 2, 2026: the old floating stick's -normY/normX form
+  // is gone; the mapping is the same.)
   const src = read('../app/skyscraper/components/NexusEngine.jsx');
-  assert.ok(src.includes('velocity.current.z += (-normY) * intensity * 0.1;'),
-    'skyscraper: -normY is forward velocity');
-  assert.ok(src.includes("velocity.current.x += normX * intensity * 0.1;"),
-    'skyscraper: +normX is right velocity');
+  assert.ok(src.includes('velocity.current.z += (joy.y || 0) * 0.1;'),
+    'skyscraper: +joy.y is forward velocity');
+  assert.ok(src.includes("velocity.current.x += (joy.x || 0) * 0.1;"),
+    'skyscraper: +joy.x is right velocity');
   assert.ok(src.includes('vDir.set(-Math.sin(eulerY), 0, -Math.cos(eulerY)).normalize();'),
     'skyscraper forward is (-sin, -cos)');
   assert.ok(src.includes('vRight.set(Math.cos(eulerY), 0, -Math.sin(eulerY)).normalize();'),
     'skyscraper right is (cos, -sin)');
-  // Driving: bikeSteer -= normX, and the bike's forward is
+  // Driving: bikeSteer -= joy.x, and the bike's forward is
   // (0,0,-1) rotated by bikeSteer — a steer decrease swings the
   // nose toward screen-right (see the report's derivation).
-  assert.ok(src.includes('bikeSteer.current -= normX * intensity * 0.04;'),
-    'skyscraper driving: drag right decreases bikeSteer (turn right)');
+  assert.ok(src.includes('bikeSteer.current -= (joy.x || 0) * 0.04;'),
+    'skyscraper driving: stick right decreases bikeSteer (turn right)');
 });
 
 // ---------- GTA touch input (verified correct, Wave 2 audit) ----------

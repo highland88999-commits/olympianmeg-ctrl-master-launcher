@@ -103,7 +103,7 @@ t('no takeDamage anywhere in the page', !page.includes('takeDamage'));
 t('no setHp anywhere in the page (respawn no longer restores HP)', !page.includes('setHp'));
 t('no hp state in the page', !/const \[hp, setHp\]/.test(page));
 t('death overlay + respawn stay (isDead kept)', page.includes('isDead') && page.includes('setIsDead'));
-t('entry hint pill points at the three paths', page.includes('Ride the lightcycle') && page.includes('Enter the tower') && page.includes('Find Hamunaptra'));
+t('entry hint lives in the shared core (drag-look + ride, no page pill)', page.includes('hint="Drag to look') && page.includes('Ride the lightcycle') && page.includes('<ControlsCore') && !page.includes('Ride the lightcycle • Enter the tower • Find Hamunaptra'));
 
 // --- Hamunaptra has a real route ------------------------------------------
 t('/hamunaptra route exists', existsSync('app/hamunaptra/page.jsx'));
@@ -158,8 +158,8 @@ const floor3 = read('app/skyscraper/components/Floor3.jsx');
 t('Floor3: pillar videos are local, not catbox', !floor3.includes('files.catbox.moe'));
 
 // --- the lightcycle mount is tappable ----------------------------------------
-t('MOUNT label is tappable (pointerEvents auto + onPointerDown)',
-  engine.includes("onPointerDown={onMount} style={{ color: color") && engine.includes("pointerEvents: 'auto'"));
+t('MOUNT orb is tappable (pointerEvents auto + onPointerDown)',
+  engine.includes("onPointerDown={onMount} style={{ width: '64px'") && engine.includes("pointerEvents: 'auto'") && engine.includes("borderRadius: '50%'"));
 t('invisible hit box around the bike', engine.includes('<boxGeometry args={[3, 2.5, 4]} />'));
 
 // --- lighting: no more black void --------------------------------------------

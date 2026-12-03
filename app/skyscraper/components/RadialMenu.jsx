@@ -26,9 +26,12 @@ export default function RadialMenu({ openPortalOverlay, openBackpack, toggleMap,
     // 🚀 RADIUS SCALING: Larger menu for 10 buttons
     const discRadius = 160; 
 
-    // Tucks into the bottom-left corner on load
+    // Tucks into the bottom-left corner on load — above the
+    // shared core's fixed joystick (camera+bike round): the
+    // stick spans bottom 14-138, so the 90 px orb homes with
+    // its bottom edge at 152 (innerHeight - 242).
     useEffect(() => {
-        setPos({ x: 20, y: window.innerHeight - 110 });
+        setPos({ x: 20, y: window.innerHeight - 242 });
         setIsClient(true);
     }, []);
 
@@ -79,7 +82,7 @@ export default function RadialMenu({ openPortalOverlay, openBackpack, toggleMap,
                     setPos({ x: safeX, y: safeY });
                 } else {
                     // Glide back to the corner pocket when closed
-                    setPos({ x: 20, y: window.innerHeight - 110 });
+                    setPos({ x: 20, y: window.innerHeight - 242 });
                 }
             } 
         }
@@ -118,7 +121,7 @@ export default function RadialMenu({ openPortalOverlay, openBackpack, toggleMap,
         if (ringDrag.current.hasMoved) return; 
         
         setIsOpen(false);
-        setPos({ x: 20, y: window.innerHeight - 110 }); // Return to corner
+        setPos({ x: 20, y: window.innerHeight - 242 }); // Return to corner
 
         if (item.action === "BACKPACK") openBackpack(true);
         else if (item.action === "MAP") toggleMap();

@@ -10,7 +10,12 @@ import Elevator from './Elevator';
 import FloorLoader from './FloorLoader';
 import SkyCycle from './SkyCycle';
 import MiniMap from './MiniMap';
-import GuidanceArrow from './GuidanceArrow'; 
+import GuidanceArrow from './GuidanceArrow';
+// Camera + lightcycle round (Dec 2, 2026): the shared drag-look
+// step (full swipe = 180 degrees, 20/s finger tracking, 0.8/s
+// ease-back) replaces the bespoke document touch/mouse look.
+import { dragLookStep, dampDragLook, recenterLookOffset } from '@/lib/world/controls-core';
+import { lookOffsetFromHeading } from '@/lib/planet-walker'; 
 
 // WAVE 2 (characters-everywhere) — social embodiment: the player
 // and their hub_room peers stand in this world as their profile
@@ -79,19 +84,22 @@ const Lightcycle = memo(({ bikeRef, onMount, color, animState, isActive, riderHo
         {/* 🚀 RENDER AVATAR IN DRIVING POSTURE — the picked
             character (the Wave 2 self host) drives while its
             model is ready, inside a wrapper replicating the
-            bespoke rider's own outer transform (π yaw, 3.5
-            scale, his settled driving bob: −0.2 drop, 0.4 lean)
-            so the swap changes WHO rides, never where the rider
-            sits. No pick / not ready: the wireframe capsule rides. */}
+            bespoke rider's own outer transform (π yaw, his
+            settled driving bob: −0.2 drop, 0.4 lean) so the
+            swap changes WHO rides, never where the rider sits.
+            The wrapper is scale 1.0: the host is already the
+            2 m figure (the old 3.5 made the rider ~3x the bike)
+            and the drive pose crouches it onto the seat.
+            No pick / not ready: the wireframe capsule rides. */}
         {animState === 'DRIVING' && isActive && (
             riderReady && riderHost ? (
-                <group rotation={[0, Math.PI, 0]} scale={[3.5, 3.5, 3.5]}>
+                <group rotation={[0, Math.PI, 0]}>
                     <group position={[0, -0.2, 0]} rotation={[0.4, 0, 0]}>
                         <primitive object={riderHost} />
                     </group>
                 </group>
             ) : (
-                <group rotation={[0, Math.PI, 0]} scale={[3.5, 3.5, 3.5]}>
+                <group rotation={[0, Math.PI, 0]}>
                     <group position={[0, -0.2, 0]} rotation={[0.4, 0, 0]}>
                         <mesh geometry={riderFallbackGeo} material={riderFallbackMat} position={[0, 1, 0]} />
                     </group>
@@ -101,8 +109,11 @@ const Lightcycle = memo(({ bikeRef, onMount, color, animState, isActive, riderHo
 
         {animState !== 'DRIVING' && (
             <Html position={[0, 2, 0]} center zIndexRange={[100, 0]}>
-                <div onPointerDown={onMount} style={{ color: color, background: 'rgba(0,0,0,0.8)', padding: '4px 8px', border: `1px solid ${color}`, borderRadius: '4px', fontSize: '9px', pointerEvents: 'auto', cursor: 'pointer', whiteSpace: 'nowrap', fontWeight: 'bold', letterSpacing: '1px', boxShadow: `0 0 10px ${color}66` }}>
-                    MOUNT LIGHTCYCLE
+                {/* MOUNT is a plain circle orb (orb law), wearing
+                    the shared tron-mount face — the old rectangle
+                    label is gone. Same tap target, same onMount. */}
+                <div onPointerDown={onMount} style={{ width: '64px', height: '64px', borderRadius: '50%', border: `2px solid ${color}`, backgroundImage: 'url(/images/shadow-realm/ui/tron-mount.webp)', backgroundSize: 'cover', backgroundPosition: 'center', backgroundColor: 'rgba(0,0,0,0.55)', boxShadow: `0 0 10px ${color}66`, pointerEvents: 'auto', cursor: 'pointer', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', paddingBottom: '6px' }}>
+                    <span style={{ color: '#fff', fontSize: '9px', fontWeight: 'bold', letterSpacing: '1px', textShadow: '1px 1px 0 #000' }}>MOUNT</span>
                 </div>
             </Html>
         )}
@@ -114,9 +125,9 @@ export default function NexusEngine({
     currentFloor, setCurrentFloor, animState, setAnimState, controlMode, isMobile,
     hasEntered, isMapOpen, setIsMapOpen, isFreeRoam, isGhostMode, setActivePlot,
     inMilesRoom, setInMilesRoom, setShowMilesModal, setShowRestrictedModal,
-    isDead, supabase, user, walkerCharacterId
+    isDead, supabase, user, walkerCharacterId, joyRef, jumpRef
 }) {
-    const { camera, scene } = useThree();
+    const { camera, scene, gl } = useThree();
     
     // 🚀 THIRD-PERSON COORDINATE TRACKING
     const playerPos = useRef(new THREE.Vector3(0, -478.3, 30));
@@ -128,9 +139,21 @@ export default function NexusEngine({
     const velocity = useRef(new THREE.Vector3(0, 0, 0));
     const bikeSteer = useRef(0);
     
-    const touchState = useRef({ move: { id: null, startX: 0, startY: 0, curX: 0, curY: 0 }, look: { id: null, prevX: 0, prevY: 0 } });
-    const isDraggingMouse = useRef(false);
-    const prevMouse = useRef({ x: 0, y: 0 });
+    // Shared drag-look state (Moon pattern): the drag moves a look
+    // TARGET; the frame loop eases the live angle toward it at
+    // 20/s; on release the target eases back to the drag-start
+    // heading at 0.8/s. Driving keeps its own look-aside offset
+    // (forward = zero), applied after the driving lookAt.
+    const lookDragRef = useRef(null); // { x, y } while a look drag is live
+    const lookAnchorRef = useRef({ yaw: 0, pitch: 0 });
+    const lookRecenterRef = useRef(false);
+    const lookMovedRef = useRef(false);
+    const driveLookTargetRef = useRef({ yaw: 0, pitch: 0 });
+    const driveLookCurrentRef = useRef({ yaw: 0, pitch: 0 });
+    const hopRef = useRef({ y: 0, v: 0 }); // JUMP hop (FREE_ROAM only)
+    const prevFloorRef = useRef(currentFloor);
+    const animStateRef = useRef(animState);
+    animStateRef.current = animState;
     const wasDriving = useRef(false);
     const elevatorStartedAt = useRef(0); // ELEVATOR_MOVING ride clock
 
@@ -287,99 +310,79 @@ export default function NexusEngine({
         if (isDead) { playerPos.current.set(0, -548.3, 0); camera.position.set(0, -548.3, 3); }
     }, [isDead, camera]);
 
+    // Shared drag-look (Moon pattern, Dec 2, 2026): pointer
+    // handlers on the canvas — one handler serves touch drag and
+    // desktop mouse drag alike. The drag moves the look TARGET
+    // (dragLookStep: full swipe = 180 degrees); the frame loop
+    // eases the live angle toward it at 20/s (dampDragLook); on
+    // release the target eases back to the drag-start heading at
+    // 0.8/s (recenterLookOffset). A tap never starts the
+    // ease-back. The fixed joystick (ControlsCore) owns movement
+    // now — the old floating stick and its document touch
+    // handlers are gone. In DRIVING the drag looks aside from
+    // straight-forward (the joystick steers); the offset eases
+    // back to forward.
     useEffect(() => {
-        if (!hasEntered || isDead) return;
-
-        const onTouchStart = (e) => {
-            if (!VALID_LOOK_STATES.includes(animState) || controlMode === 'INTERACT') return;
-            const tState = touchState.current;
-            const joyBase = document.getElementById('joystick-base');
-            for (let i = 0; i < e.changedTouches.length; i++) {
-                const t = e.changedTouches[i];
-                if (t.clientX < window.innerWidth / 2) {
-                    if (tState.move.id === null) { 
-                        tState.move.id = t.identifier; tState.move.startX = t.clientX; tState.move.startY = t.clientY; 
-                        if (joyBase) { joyBase.style.display = 'block'; joyBase.style.left = `${t.clientX}px`; joyBase.style.top = `${t.clientY}px`; }
-                    }
-                } else {
-                    if (tState.look.id === null) { tState.look.id = t.identifier; tState.look.prevX = t.clientX; tState.look.prevY = t.clientY; }
-                }
-            }
+        if (!hasEntered || isDead) return undefined;
+        const el = gl.domElement;
+        const onDown = (e) => {
+            e.preventDefault();
+            lookAnchorRef.current = { yaw: targetEuler.current.y, pitch: targetEuler.current.x };
+            lookRecenterRef.current = false;
+            lookMovedRef.current = false;
+            lookDragRef.current = { x: e.clientX, y: e.clientY };
         };
-
-        const onTouchMove = (e) => {
-            if (!VALID_LOOK_STATES.includes(animState) || controlMode === 'INTERACT') return;
-            const tState = touchState.current;
-            const joyStick = document.getElementById('joystick-stick');
-            for (let i = 0; i < e.changedTouches.length; i++) {
-                const t = e.changedTouches[i];
-                if (t.identifier === tState.move.id) {
-                    tState.move.curX = t.clientX; tState.move.curY = t.clientY;
-                    if (joyStick) {
-                        const dx = t.clientX - tState.move.startX; const dy = t.clientY - tState.move.startY;
-                        const dist = Math.min(Math.sqrt(dx*dx + dy*dy), 40);
-                        const angle = Math.atan2(dy, dx);
-                        joyStick.style.transform = `translate(calc(-50% + ${Math.cos(angle)*dist}px), calc(-50% + ${Math.sin(angle)*dist}px))`;
-                    }
-                } else if (t.identifier === tState.look.id) {
-                    const dX = t.clientX - tState.look.prevX; const dY = t.clientY - tState.look.prevY;
-                    tState.look.prevX = t.clientX; tState.look.prevY = t.clientY;
-                    if (animState === 'FREE_ROAM') {
-                        targetEuler.current.y -= dX * 0.004; targetEuler.current.x -= dY * 0.004; 
-                        targetEuler.current.x = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, targetEuler.current.x));
-                    } else if (animState === 'DRIVING') {
-                        bikeSteer.current -= dX * 0.005; 
-                    }
-                }
+        const onMove = (e) => {
+            const d = lookDragRef.current;
+            if (!d) return;
+            lookMovedRef.current = true;
+            const w = el.clientWidth || window.innerWidth || 1;
+            const dx = e.clientX - d.x;
+            const dy = e.clientY - d.y;
+            if (animStateRef.current === 'DRIVING') {
+                driveLookTargetRef.current = dragLookStep(driveLookTargetRef.current, dx, dy, w);
+            } else if (animStateRef.current === 'FREE_ROAM') {
+                const next = dragLookStep({ yaw: targetEuler.current.y, pitch: targetEuler.current.x }, dx, dy, w);
+                targetEuler.current.y = next.yaw;
+                targetEuler.current.x = next.pitch;
             }
+            lookDragRef.current = { x: e.clientX, y: e.clientY };
         };
-
-        const onTouchEnd = (e) => {
-            const tState = touchState.current;
-            const joyBase = document.getElementById('joystick-base');
-            for (let i = 0; i < e.changedTouches.length; i++) {
-                const t = e.changedTouches[i];
-                if (t.identifier === tState.move.id) { tState.move.id = null; if (joyBase) joyBase.style.display = 'none'; }
-                if (t.identifier === tState.look.id) tState.look.id = null;
-            }
+        const onUp = () => {
+            if (lookMovedRef.current) lookRecenterRef.current = true;
+            lookDragRef.current = null;
         };
-
-        const onMouseDown = (e) => { if (!VALID_LOOK_STATES.includes(animState)) return; isDraggingMouse.current = true; prevMouse.current = { x: e.clientX, y: e.clientY }; };
-        const onMouseMove = (e) => {
-            if (!isDraggingMouse.current || !VALID_LOOK_STATES.includes(animState)) return;
-            const dX = e.clientX - prevMouse.current.x; const dY = e.clientY - prevMouse.current.y;
-            prevMouse.current = { x: e.clientX, y: e.clientY };
-
-            if (controlMode === 'LOOK') {
-                if (animState === 'FREE_ROAM') {
-                    targetEuler.current.y -= dX * 0.003; targetEuler.current.x -= dY * 0.003;
-                    targetEuler.current.x = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, targetEuler.current.x));
-                } else if (animState === 'DRIVING') { bikeSteer.current -= dX * 0.004; }
-            } 
-            if (controlMode === 'MOVE' && (animState === 'FREE_ROAM' || animState === 'DRIVING')) {
-                velocity.current.z += (-dY) * 0.01; velocity.current.x += dX * 0.01; 
-            }
-        };
-        const onMouseUp = () => { isDraggingMouse.current = false; };
-        
-        const touchSurface = window.document;
-        touchSurface.addEventListener('touchstart', onTouchStart, { passive: false });
-        touchSurface.addEventListener('touchmove', onTouchMove, { passive: false });
-        touchSurface.addEventListener('touchend', onTouchEnd);
-        touchSurface.addEventListener('touchcancel', onTouchEnd);
-        touchSurface.addEventListener('mousedown', onMouseDown);
-        window.addEventListener('mousemove', onMouseMove);
-        window.addEventListener('mouseup', onMouseUp);
-
+        el.addEventListener('pointerdown', onDown);
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+        el.addEventListener('pointercancel', onUp);
         return () => {
-            touchSurface.removeEventListener('touchstart', onTouchStart);
-            touchSurface.removeEventListener('touchmove', onTouchMove);
-            touchSurface.removeEventListener('touchcancel', onTouchEnd);
-            touchSurface.removeEventListener('mousedown', onMouseDown);
-            window.removeEventListener('mousemove', onMouseMove);
-            window.removeEventListener('mouseup', onMouseUp);
+            el.removeEventListener('pointerdown', onDown);
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+            el.removeEventListener('pointercancel', onUp);
         };
-    }, [controlMode, animState, hasEntered, isDead]);
+    }, [gl, hasEntered, isDead]);
+
+    // Portal arrival (Dec 2, 2026): the ASCENSION portal / ENTER
+    // TOWER door drops the player at their city-floor spot, which
+    // on a pocket floor is INSIDE the elevator's 12x16x12 box —
+    // the call button ends up behind them and they walk out
+    // through the wall. Step out to the elevator's south side,
+    // facing it, so the button is ahead of them. The elevator
+    // ride itself never passes here (it arrives via
+    // ELEVATOR_MOVING, not FREE_ROAM).
+    useEffect(() => {
+        if (prevFloorRef.current === currentFloor) return;
+        const was = prevFloorRef.current;
+        prevFloorRef.current = currentFloor;
+        if (was === 0 && currentFloor !== 0 && animState === 'FREE_ROAM'
+            && Math.abs(playerPos.current.x) < 7 && Math.abs(playerPos.current.z) < 7) {
+            playerPos.current.set(0, 0, 10);
+            targetEuler.current.set(0, 0, 0, 'YXZ');
+            currentEuler.current.set(0, 0, 0, 'YXZ');
+        }
+    }, [currentFloor, animState]);
 
     useFrame((state, delta) => {
         const dt = Math.min(delta, 0.1);
@@ -445,22 +448,56 @@ export default function NexusEngine({
         // Yield camera controls exclusively to Floor 4 (The 99 Level Ascent)
         if (currentFloor === 4) return;
 
-        const tState = touchState.current;
+        // Shared look (see the canvas handlers above): ease the live
+        // angle toward the drag target at 20/s; after a drag-look,
+        // ease the target back to the drag-start heading at 0.8/s.
         if (animState === 'FREE_ROAM') {
-            currentEuler.current.x = THREE.MathUtils.lerp(currentEuler.current.x, targetEuler.current.x, 0.25);
-            currentEuler.current.y = THREE.MathUtils.lerp(currentEuler.current.y, targetEuler.current.y, 0.25);
+            if (lookRecenterRef.current) {
+                const eased = recenterLookOffset(
+                    { yaw: lookOffsetFromHeading(targetEuler.current.y, lookAnchorRef.current.yaw), pitch: targetEuler.current.x - lookAnchorRef.current.pitch },
+                    dt
+                );
+                targetEuler.current.y = lookAnchorRef.current.yaw + eased.yaw;
+                targetEuler.current.x = lookAnchorRef.current.pitch + eased.pitch;
+                if (Math.abs(eased.yaw) < 0.005 && Math.abs(eased.pitch) < 0.005) {
+                    targetEuler.current.y = lookAnchorRef.current.yaw;
+                    targetEuler.current.x = lookAnchorRef.current.pitch;
+                    lookRecenterRef.current = false;
+                }
+            }
+            const look = dampDragLook(
+                { yaw: currentEuler.current.y, pitch: currentEuler.current.x },
+                { yaw: targetEuler.current.y, pitch: targetEuler.current.x },
+                dt
+            );
+            currentEuler.current.y = look.yaw;
+            currentEuler.current.x = look.pitch;
         }
 
-        if (tState.move.id !== null && (animState === 'FREE_ROAM' || animState === 'DRIVING') && controlMode !== 'INTERACT') {
-            const m = tState.move; const dX = m.curX - m.startX; const dY = m.curY - m.startY;
-            const distance = Math.sqrt(dX * dX + dY * dY);
-            if (distance > 10) { 
-                const intensity = Math.min(distance / 80, 1.0);
-                const normX = dX / distance; const normY = dY / distance;
-                velocity.current.z += (-normY) * intensity * 0.1; 
-                if (animState === 'FREE_ROAM') velocity.current.x += normX * intensity * 0.1; 
-                if (animState === 'DRIVING') bikeSteer.current -= normX * intensity * 0.04;
-            }
+        // Shared joystick (ControlsCore): the fixed stick feeds
+        // joyRef — x strafe, y forward, each -1..1. A small dead
+        // zone keeps a resting thumb from drifting the walker.
+        // The joystick steers the bike while driving (the drag
+        // looks aside there, it never steers).
+        const joy = (joyRef && joyRef.current) || { x: 0, y: 0 };
+        if (hasEntered && !isDead && (animState === 'FREE_ROAM' || animState === 'DRIVING')
+            && (Math.abs(joy.x) > 0.08 || Math.abs(joy.y) > 0.08)) {
+            velocity.current.z += (joy.y || 0) * 0.1;
+            if (animState === 'FREE_ROAM') velocity.current.x += (joy.x || 0) * 0.1;
+            if (animState === 'DRIVING') bikeSteer.current -= (joy.x || 0) * 0.04;
+        }
+
+        // JUMP (ControlsCore orb, edge): a small hop in FREE_ROAM.
+        // The hop rides on top of the ground height, so it never
+        // fights the floor lerp below.
+        if (jumpRef && jumpRef.current) {
+            jumpRef.current = false;
+            if (animState === 'FREE_ROAM' && hopRef.current.y === 0) hopRef.current.v = 3.5;
+        }
+        if (hopRef.current.y > 0 || hopRef.current.v !== 0) {
+            hopRef.current.y += hopRef.current.v * dt;
+            hopRef.current.v -= 12 * dt;
+            if (hopRef.current.y <= 0) { hopRef.current.y = 0; hopRef.current.v = 0; }
         }
 
         if (animState === 'DRIVING') {
@@ -471,7 +508,10 @@ export default function NexusEngine({
             const currentQuatRef = isUnder ? underworldBikeQuat : bikeQuat;
             const currentMeshRef = isUnder ? underworldBikeRef : bikeRef;
 
-            currentScaleRef.current = THREE.MathUtils.lerp(currentScaleRef.current, 0.05, 0.1);
+            // Full-size while driving: the old 0.05 shrink made
+            // the bike a 12 cm toy, the rider 0.35 m, and the
+            // chase camera 0.3 m behind the bike — inside it.
+            currentScaleRef.current = THREE.MathUtils.lerp(currentScaleRef.current, 1.0, 0.1);
             if (!isFreeRoam) {
                 const snap = Math.round(bikeSteer.current / (Math.PI / 2)) * (Math.PI / 2);
                 bikeSteer.current = THREE.MathUtils.lerp(bikeSteer.current, snap, 0.15);
@@ -483,11 +523,31 @@ export default function NexusEngine({
             localDown.set(0, -1, 0).applyQuaternion(currentQuatRef.current);
             localUp.set(0, 1, 0).applyQuaternion(currentQuatRef.current);
             
-            rayOrigin.copy(currentPosRef.current).addScaledVector(localUp, 2.0); 
+            // DRIVING raycasts (camera+bike round): the candidates
+            // are collected by name/type FIRST — the ground raycast
+            // runs only over the named DRIVE_ floor meshes, the
+            // forward raycast only over meshes. The old
+            // scene.children raycast hit the SkyCycle sun-glow
+            // Sprite and threw every frame (three r164
+            // Sprite.raycast reads raycaster.camera.matrixWorld,
+            // and this raycaster never set .camera), aborting the
+            // whole DRIVING branch: the bike never moved, the
+            // camera never drove, the view froze. raycaster.camera
+            // is set, and each raycast is guarded so a bad object
+            // can never kill the frame loop again.
+            raycaster.camera = camera;
+            const driveGround = [];
+            const allMeshes = [];
+            scene.traverse((o) => {
+                if (!o.isMesh) return;
+                if (typeof o.name === 'string' && o.name.startsWith('DRIVE_')) driveGround.push(o);
+                allMeshes.push(o);
+            });
+            rayOrigin.copy(currentPosRef.current).addScaledVector(localUp, 2.0);
             raycaster.set(rayOrigin, localDown);
-            
-            const hits = raycaster.intersectObjects(scene.children, true);
-            const groundHit = hits.find(h => h.object.name && h.object.name.startsWith('DRIVE_'));
+            let hits = [];
+            try { hits = raycaster.intersectObjects(driveGround, false); } catch { hits = []; }
+            const groundHit = hits[0] || null;
 
             let targetNormal = tempVec2.copy(worldUp);
             let isMagnetized = false;
@@ -534,7 +594,8 @@ export default function NexusEngine({
             tempVec3.copy(currentPosRef.current).addScaledVector(localUp, 0.5); 
             
             raycaster.set(tempVec3, localForward);
-            const forwardHits = raycaster.intersectObjects(scene.children, true);
+            let forwardHits = [];
+            try { forwardHits = raycaster.intersectObjects(allMeshes, false); } catch { forwardHits = []; }
             
             const wallHit = forwardHits.find(h => {
                 if (!h.object.isMesh) return false;
@@ -595,6 +656,21 @@ export default function NexusEngine({
             lookTarget.copy(currentPosRef.current).add(tempVec1);
             camera.up.lerp(localUp, 0.2); 
             camera.lookAt(lookTarget);
+            // Driving look-aside: a drag-look offsets the driving
+            // camera from straight-forward; on release it eases
+            // back to forward (camera rules: driving sits centred
+            // down the nose).
+            if (lookRecenterRef.current) {
+                const eased = recenterLookOffset(driveLookTargetRef.current, dt);
+                driveLookTargetRef.current = eased;
+                if (Math.abs(eased.yaw) < 0.005 && Math.abs(eased.pitch) < 0.005) {
+                    driveLookTargetRef.current = { yaw: 0, pitch: 0 };
+                    lookRecenterRef.current = false;
+                }
+            }
+            driveLookCurrentRef.current = dampDragLook(driveLookCurrentRef.current, driveLookTargetRef.current, dt);
+            camera.rotateY(driveLookCurrentRef.current.yaw);
+            camera.rotateX(driveLookCurrentRef.current.pitch);
 
         } else if (animState === 'FREE_ROAM') {
             
@@ -614,6 +690,9 @@ export default function NexusEngine({
 
             if (wasDriving.current) {
                 wasDriving.current = false;
+                // The driving look-aside never survives a dismount.
+                driveLookTargetRef.current = { yaw: 0, pitch: 0 };
+                driveLookCurrentRef.current = { yaw: 0, pitch: 0 };
                 const pRef = activeBike.current === 'underworld' ? underworldParkedPos : parkedPos;
                 const qRef = activeBike.current === 'underworld' ? underworldBikeQuat : bikeQuat;
                 
@@ -691,6 +770,7 @@ export default function NexusEngine({
 
             if (avatarWalkingRef.current) {
                 avatarWalkingRef.current.position.copy(playerPos.current);
+                avatarWalkingRef.current.position.y += hopRef.current.y;
                 tempEuler.set(0, playerEuler.current.y, 0, 'YXZ');
                 targetQuat.setFromEuler(tempEuler);
                 avatarWalkingRef.current.quaternion.slerp(targetQuat, 0.2);
@@ -715,7 +795,7 @@ export default function NexusEngine({
             // free roam always looks level, whatever came before.
             camera.up.set(0, 1, 0);
             camera.quaternion.setFromEuler(currentEuler.current);
-            tempVec3.set(0, 1.4, 3.5); // 1.4m high, 3.5m back
+            tempVec3.set(0, 1.4 + hopRef.current.y, 3.5); // 1.4m high, 3.5m back
             tempVec3.applyEuler(currentEuler.current);
             targetCamPos.copy(playerPos.current).add(tempVec3);
             camera.position.lerp(targetCamPos, 0.3);

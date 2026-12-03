@@ -1,11 +1,12 @@
 'use client';
 import * as THREE from 'three';
 import { AdaptivePOM } from './POMMaterial';
+import { Text } from '@react-three/drei';
 
 export default function Elevator({ currentFloor, animState, setAnimState, isMobile }) {
     const triggerElevator = (e) => {
         e.stopPropagation();
-        if (animState === 'FREE_ROAM' && e.distance < 8) {
+        if (animState === 'FREE_ROAM' && e.distance < 25) {
             setAnimState('PULLING_IN');
         }
     };
@@ -15,6 +16,11 @@ export default function Elevator({ currentFloor, animState, setAnimState, isMobi
     return (
         // No more position-y math. The elevator is always at ground zero of the pocket universe.
         <group>
+            {/* Elevator wrap — OPEN ITEM (camera+bike round): the
+                elevator keeps its AdaptivePOM image/video; no
+                entry in the texture database fits the
+                Skyscraper's glass/neon theme, so no database
+                wrap goes on here. */}
             {/* The Solid Exterior */}
             <mesh position={[0, 8, 0]} visible={animState === 'FREE_ROAM' || animState === 'PULLING_IN'}>
                 <boxGeometry args={[12, 16, 12]} />
@@ -28,10 +34,15 @@ export default function Elevator({ currentFloor, animState, setAnimState, isMobi
             </mesh>
             
             {/* Call Button - Flashes green instantly upon clicking */}
-            <mesh position={[3, 8, 6.05]} onClick={triggerElevator}>
-                <boxGeometry args={[0.8, 1.2, 0.2]} />
+            <mesh position={[3, 1.2, 6.05]} onClick={triggerElevator}>
+                <boxGeometry args={[1.2, 1.6, 0.25]} />
                 <meshStandardMaterial color={animState === 'FREE_ROAM' ? 0xff0000 : 0x39ff14} emissive={animState === 'FREE_ROAM' ? 0xff0000 : 0x39ff14} emissiveIntensity={2} />
             </mesh>
+            {/* Call label — the old button was a bare red square
+                with no word on it and no way to know it was the
+                elevator. Local font rule: every drei Text names
+                the local font. */}
+            <Text position={[3, 2.6, 6.1]} fontSize={0.6} color="#00ffff" font="/fonts/DejaVuSans.ttf" anchorX="center" anchorY="middle">ELEVATOR</Text>
         </group>
     );
 }
