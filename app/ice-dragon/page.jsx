@@ -230,8 +230,13 @@ export default function IceDragonPage() {
         aria-label="The glacial dragon. An interactive 3D scene."
       />
 
-      {/* Back */}
-      <BackButton label="Worlds" />
+      {/* Back to the Fortress — the dragon was reached through a
+          Fortress mountain-face portal, so the return leads back
+          there (Merlin, Dec 2). Sits below the browser-chrome zone,
+          never under the floating Search pill. */}
+      <div className="fixed left-3.5 top-[76px] z-30">
+        <BackButton label="BACK TO THE FORTRESS" href="/fortress-of-solitude" />
+      </div>
 
       {/* Intro overlay */}
       {showOverlay && (

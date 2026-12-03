@@ -16,6 +16,8 @@
 // the page's per-frame call drives it.
 
 import { mulberry32 } from '@/lib/fortress/pluto';
+import { buildFortressReturnPortal } from '@/components/fortress/ReturnPortal';
+import { yawFacing } from '@/lib/fortress/return-portal';
 
 /** Workshop layout seed — the benches stand in the same places every visit. */
 const WORKSHOP_SEED = 20261210;
@@ -470,6 +472,15 @@ export function buildSantasWorkshopWorld(THREE, scene) {
     },
   };
 
+  // ——— The return portal: a green FORTRESS portal, in the first view
+  // from spawn — walk into it to travel back to the Fortress of
+  // Solitude. (Merlin, Dec 2: every Fortress portal world leads back.) ———
+  const returnPortal = buildFortressReturnPortal(THREE, scene, {
+    x: 4.5,
+    z: -4,
+    yaw: yawFacing(4.5, -4, 0, 14),
+  });
+
   scene.add(group);
   scene.fog = new THREE.Fog(0x14233f, 70, 260);
 
@@ -477,9 +488,11 @@ export function buildSantasWorkshopWorld(THREE, scene) {
     colliders,
     groundHeight: () => 0,
     snow,
+    returnPortal,
     dispose() {
       scene.remove(group);
       scene.fog = null;
+      try { returnPortal.dispose(); } catch { /* noop */ }
       for (const d of disposables) {
         if (d && typeof d.dispose === 'function') d.dispose();
       }

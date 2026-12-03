@@ -41,6 +41,7 @@
 // gate: a Christmas world, open to whoever walks in.
 
 import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import * as THREE from 'three';
 import ControlsCore from '@/components/world/ControlsCore';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
@@ -48,6 +49,7 @@ import { BackButton } from '@/components/ui';
 import { createWalker, stepWalker, applyLook, walkerCamera, resolveColliders, LOOK_SENS } from '@/lib/world/walk-controls';
 import { createKeyInput } from '@/lib/world/walk-input';
 import { buildChristmasLightDriveWorld } from '@/components/christmas-light-drive/ChristmasLightDriveWorld';
+import { isWithinReturnPortal } from '@/lib/fortress/return-portal';
 import { getVehicle, topSpeedKmh, boostTopSpeed } from '@/lib/earth/vehicles';
 import { ensureVehicleModel, subscribeVehicleModel, getVehicleModel } from '@/lib/earth/vehicle-model';
 import { recenterLookOffset } from '@/lib/planet-walker';
@@ -67,12 +69,14 @@ const COAST_FRACTION = 0.25;
 const clamp01 = (v) => Math.max(-1, Math.min(1, v));
 
 export default function ChristmasLightDrivePage() {
+  const router = useRouter();
   const containerRef = useRef(null);
   const walkerRef = useRef(null);
   const joyRef = useRef({ x: 0, y: 0 });
   const keysRef = useRef(null);
   const lookDownRef = useRef(false);
   const lastLookPos = useRef({ x: 0, y: 0 });
+  const returningRef = useRef(false);
   // The car: heading uses the car convention, forward =
   // (sin heading, cos heading); the registry's effectiveRotY puts
   // the GLB's nose on the group's +Z, which is that forward.
@@ -224,6 +228,14 @@ export default function ChristmasLightDrivePage() {
         const eye = walkerCamera(walker);
         camera.position.set(eye.x, eye.y, eye.z);
         camera.rotation.set(walker.pitch, walker.yaw, 0);
+        // The return portal (only while walking — never while
+        // driving): walk into the green FORTRESS portal in the
+        // infield and travel back to the Fortress of Solitude.
+        if (!returningRef.current && world.returnPortal
+          && isWithinReturnPortal(walker.pos.x, walker.pos.z, world.returnPortal)) {
+          returningRef.current = true;
+          router.push('/fortress-of-solitude');
+        }
         const near = Math.hypot(walker.pos.x - car.x, walker.pos.z - car.z) < ENTER_RANGE;
         if (near !== nearCarRef.current) {
           nearCarRef.current = near;
@@ -309,7 +321,12 @@ export default function ChristmasLightDrivePage() {
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-[#0a1a3a]">
-      <BackButton label="BACK TO THE FORTRESS" href="/fortress-of-solitude" />
+      {/* Back home sits below the browser-chrome zone (top 76), never
+          under the floating Search pill — the unpositioned in-flow
+          button used to hide under the controls overlay. */}
+      <div className="fixed left-3.5 top-[76px] z-30">
+        <BackButton label="BACK TO THE FORTRESS" href="/fortress-of-solitude" />
+      </div>
       <div
         ref={containerRef}
         className="absolute inset-0 z-0"
@@ -347,7 +364,7 @@ export default function ChristmasLightDrivePage() {
         fullscreen={undefined}
         onToggleFullscreen={undefined}
         columnBottom={undefined}
-        topOffsetPx={undefined}
+        topOffsetPx={116}
       >
         {/* ENTER — only on foot, near the parked car. Bottom 168, the
             Fortress gravity orb's slot: it clears the site-wide

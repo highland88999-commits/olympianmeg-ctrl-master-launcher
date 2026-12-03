@@ -15,6 +15,8 @@
 // lights; the snow has its own update on the returned snow object.
 
 import { mulberry32 } from '@/lib/fortress/pluto';
+import { buildFortressReturnPortal } from '@/components/fortress/ReturnPortal';
+import { yawFacing } from '@/lib/fortress/return-portal';
 
 /** Market layout seed — the stalls, tree ornaments and lights sit in the same places every visit. */
 const MARKET_SEED = 20261211;
@@ -354,6 +356,15 @@ export function buildChristmasMarketWorld(THREE, scene) {
     },
   };
 
+  // ——— The return portal: a green FORTRESS portal, in the first view
+  // from spawn — walk into it to travel back to the Fortress of
+  // Solitude. (Merlin, Dec 2: every Fortress portal world leads back.) ———
+  const returnPortal = buildFortressReturnPortal(THREE, scene, {
+    x: 3,
+    z: 18,
+    yaw: yawFacing(3, 18, 0, 30),
+  });
+
   scene.add(group);
   scene.fog = new THREE.Fog(0x14294f, 70, 260);
 
@@ -361,6 +372,7 @@ export function buildChristmasMarketWorld(THREE, scene) {
     colliders,
     groundHeight: () => 0,
     snow,
+    returnPortal,
     update(dt, timeS) {
       // The string lights twinkle: each bulb colour breathes in turn.
       for (let i = 0; i < bulbMats.length; i++) {
@@ -370,6 +382,7 @@ export function buildChristmasMarketWorld(THREE, scene) {
     dispose() {
       scene.remove(group);
       scene.fog = null;
+      try { returnPortal.dispose(); } catch { /* noop */ }
       for (const d of disposables) {
         if (d && typeof d.dispose === 'function') d.dispose();
       }

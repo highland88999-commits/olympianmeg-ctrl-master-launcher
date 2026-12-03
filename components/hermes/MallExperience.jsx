@@ -23,12 +23,14 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import * as THREE from 'three';
 import ControlsCore from '@/components/world/ControlsCore';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { createWalker, stepWalker, applyLook } from '@/lib/world/walk-controls';
 import { createKeyInput, attachDragLook } from '@/lib/world/walk-input';
 import { buildMallWorld } from '@/components/mall/MallWorld';
+import { isWithinReturnPortal } from '@/lib/fortress/return-portal';
 import {
   MALL_MAGENTA,
   MALL_SPAWN,
@@ -56,11 +58,13 @@ function scrollToId(id) {
 }
 
 export default function MallExperience({ listings = [] }) {
+  const router = useRouter();
   const stageRef = useRef(null);
   const mountRef = useRef(null);
   const walkerRef = useRef(null);
   const joyRef = useRef({ x: 0, y: 0 });
   const worldRef = useRef(null);
+  const returningRef = useRef(false);
   const liveRef = useRef([]);
   const cooldownsRef = useRef(new Map());
   const insideRef = useRef(null);
@@ -287,6 +291,14 @@ export default function MallExperience({ listings = [] }) {
             enter(sf);
             break;
           }
+        }
+        // The return portal: walk into the green FORTRESS portal at
+        // the concourse start and travel back to the Fortress of
+        // Solitude. Only on the concourse — never from inside a store.
+        if (!returningRef.current && world.returnPortal
+          && isWithinReturnPortal(w.pos.x, w.pos.z, world.returnPortal)) {
+          returningRef.current = true;
+          router.push('/fortress-of-solitude');
         }
       } else if (t - enteredAtRef.current > PORTAL_COOLDOWN_S * 1000) {
         const arch = interiorReturnArch();

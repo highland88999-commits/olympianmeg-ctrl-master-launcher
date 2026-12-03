@@ -13,6 +13,8 @@
 // snowy plain runs on past the village (the no-barriers law).
 
 import { mulberry32 } from '@/lib/fortress/pluto';
+import { buildFortressReturnPortal } from '@/components/fortress/ReturnPortal';
+import { yawFacing } from '@/lib/fortress/return-portal';
 
 /** Village layout seed — the candy stands in the same places every visit. */
 const VILLAGE_SEED = 20261211;
@@ -317,6 +319,15 @@ export function buildCandyCaneVillageWorld(THREE, scene) {
     },
   };
 
+  // ——— The return portal: a green FORTRESS portal, in the first view
+  // from spawn — walk into it to travel back to the Fortress of
+  // Solitude. (Merlin, Dec 2: every Fortress portal world leads back.) ———
+  const returnPortal = buildFortressReturnPortal(THREE, scene, {
+    x: 3,
+    z: 22,
+    yaw: yawFacing(3, 22, 0, 34),
+  });
+
   scene.add(group);
   scene.fog = new THREE.Fog(0x3d1f5e, 70, 260);
 
@@ -324,9 +335,11 @@ export function buildCandyCaneVillageWorld(THREE, scene) {
     colliders,
     groundHeight: () => 0,
     snow,
+    returnPortal,
     dispose() {
       scene.remove(group);
       scene.fog = null;
+      try { returnPortal.dispose(); } catch { /* noop */ }
       for (const d of disposables) {
         if (d && typeof d.dispose === 'function') d.dispose();
       }

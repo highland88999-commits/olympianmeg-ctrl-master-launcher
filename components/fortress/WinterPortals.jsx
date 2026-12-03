@@ -53,8 +53,10 @@ const LABEL_Y_M = WINTER_PORTAL_ARCH_R_M * 2 + 0.9;
 
 /** A procedural CGI face for a portal with no video yet: the portal's
  * hue glowing from the middle, snow speckle, a bright rim — the face
- * reads as a lit doorway, never a blank disc. */
-function makeCgiFaceTexture(R, hue) {
+ * reads as a lit doorway, never a blank disc. Exported for the shared
+ * Fortress return portal (components/fortress/ReturnPortal.jsx), which
+ * wears the same face language. */
+export function makeCgiFaceTexture(R, hue) {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 256;
@@ -104,8 +106,8 @@ function roundRectPath(ctx, x, y, w, h, r) {
 /** The name plate above an arch: the destination in bold caps on a
  * dark glass strip, the portal's hue as the underline. Sized to fit
  * the longest label ("SANTA'S WORKSHOP") without shrinking the type
- * below legibility. */
-function makeLabelTexture(R, label, hue) {
+ * below legibility. Exported for the shared Fortress return portal. */
+export function makeLabelTexture(R, label, hue) {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 160;

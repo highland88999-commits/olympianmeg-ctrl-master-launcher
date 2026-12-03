@@ -27,7 +27,7 @@ import { buildPlutoWorld } from "@/components/fortress/PlutoWorld";
 import { createPlutoState, stepPluto, crystalColliders, speedForMode, distanceToDisc, plutoGroundHeight } from "@/lib/fortress/pluto";
 import { makeCrystalMaterial, CRYSTAL_EMISSIVE_INTENSITY } from "@/lib/fortress/crystal-material";
 import { buildWinterPortals } from "@/components/fortress/WinterPortals";
-import { winterPortalSeats, isWithinPortalTrigger, centerLandingYaw, routeReady, WINTER_PORTAL_COOLDOWN_S } from "@/lib/fortress/winter-portals";
+import { winterPortalSeats, isWithinPortalTrigger, centerLandingSpot, fortressExitLanding, isWithinBeamExit, BEAM_EXIT_ARM_S, routeReady, WINTER_PORTAL_COOLDOWN_S } from "@/lib/fortress/winter-portals";
 
 export default function FortressApp() {
   const router = useRouter();
@@ -44,6 +44,10 @@ export default function FortressApp() {
   const [uploadTarget, setUploadTarget] = useState<string | null>(null);
   
   const [statusMsg, setStatusMsg] = useState("");
+
+  // The beam-exit flash: a white flash as the beam carries the walker
+  // back outside (the same white flash a portal travel shows).
+  const [beamFlash, setBeamFlash] = useState(false);
 
   // Crystal-saved cue (Merlin, 2026-10-27): a short SAVED badge in the
   // crystal's own panel, in flow — it clears itself after 4 seconds.
@@ -187,6 +191,12 @@ export default function FortressApp() {
   // the 5 s re-fire guard, so standing in a portal seat never
   // re-travels or re-announces every frame.
   const lastPortalFireRef = useRef(-99);
+  // The beam exit: the mountain portal just used to enter the centre
+  // (the seat the beam exit lands the walker back outside at), and
+  // when the centre arrival happened (rAF seconds) — the beam arms
+  // BEAM_EXIT_ARM_S after arrival, so the landing never exits itself.
+  const beamExitSeatRef = useRef<any>(null);
+  const beamExitArmedAtRef = useRef(-99);
   // Any overlay open freezes walking (keyboard + stick), so you never
   // walk away while reading a crystal panel or a tier sheet.
   const uiOpenRef = useRef(false);
@@ -466,13 +476,20 @@ export default function FortressApp() {
           if (!isWithinPortalTrigger(walker.pos.x, walker.pos.z, seat)) continue;
           lastPortalFireRef.current = now / 1000;
           if (seat.kind === 'center') {
-            walker.pos.x = 0;
-            walker.pos.z = 0;
-            walker.yaw = centerLandingYaw(seat);
+            // The centre landing stands 4 m out from the beam axis,
+            // facing the beam — the beam is the way back out, so it
+            // fills the view on arrival. Walking into the beam
+            // reverses the trip (the beam exit below).
+            const spot = centerLandingSpot(seat);
+            walker.pos.x = spot.x;
+            walker.pos.z = spot.z;
+            walker.yaw = spot.yaw;
             walker.pitch = 0;
             plutoState.y = 0;
             plutoState.mode = 'grounded';
-            setStatusMsg("The fortress centre — in the middle of the crystals.");
+            beamExitSeatRef.current = seat;
+            beamExitArmedAtRef.current = now / 1000;
+            setStatusMsg("The fortress centre — walk into the beam of light to step back outside.");
             setTimeout(() => setStatusMsg(""), 4000);
           } else if (seat.route) {
             const route = seat.route;
@@ -489,6 +506,30 @@ export default function FortressApp() {
           }
           break;
         }
+      }
+
+      // The beam exit (Merlin, Dec 2): the light column at the centre
+      // feeds into the planet — walk into it and the trip reverses,
+      // back outside at the mountain portal just used, facing the
+      // ring. Armed a few seconds after a centre arrival so the
+      // landing never exits itself; the landing stands clear of the
+      // portal trigger and the spire.
+      if (beamExitSeatRef.current && !frozen
+        && now / 1000 - beamExitArmedAtRef.current >= BEAM_EXIT_ARM_S
+        && isWithinBeamExit(walker.pos.x, walker.pos.z)) {
+        const seat = beamExitSeatRef.current;
+        const landing = fortressExitLanding(seat);
+        walker.pos.x = landing.x;
+        walker.pos.z = landing.z;
+        walker.yaw = landing.yaw;
+        walker.pitch = 0;
+        plutoState.y = 0;
+        plutoState.mode = 'grounded';
+        beamExitSeatRef.current = null;
+        setBeamFlash(true);
+        setTimeout(() => setBeamFlash(false), 700);
+        setStatusMsg("Back outside — at the Fortress portal.");
+        setTimeout(() => setStatusMsg(""), 4000);
       }
 
       // First-person camera: eye above the walker's feet, looking
@@ -1099,22 +1140,28 @@ export default function FortressApp() {
         </OrbButton>
       </ControlsCore>
 
-      {/* Airborne pill — only while levitating, rising or descending. */}
+      {/* Airborne pill — only while levitating, rising or descending.
+          maxWidth leaves room for the master-portal orb at top-left,
+          and the text wraps to a second line instead of cutting words
+          off at the screen edge. */}
       {airState.mode !== 'grounded' && (
-        <div role="status" style={{ position: 'absolute', left: '50%', top: 132, transform: 'translateX(-50%)', zIndex: 8, maxWidth: 'calc(100% - 32px)', textAlign: 'center', background: 'rgba(0,0,0,0.65)', border: '1px solid #00f2ff', borderRadius: 999, padding: '7px 14px', fontSize: 12, letterSpacing: 0.5, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', pointerEvents: 'none' }}>
+        <div role="status" style={{ position: 'absolute', left: '50%', top: 132, transform: 'translateX(-50%)', zIndex: 8, maxWidth: 'calc(100% - 180px)', textAlign: 'center', background: 'rgba(0,0,0,0.65)', border: '1px solid #00f2ff', borderRadius: 999, padding: '7px 14px', fontSize: 12, letterSpacing: 0.5, color: '#fff', whiteSpace: 'normal', pointerEvents: 'none' }}>
           {airState.mode === 'levitating' && `LEVITATING — tap the gravity orb to rise${airState.distM > 0 ? ` · ${airState.distM} m from the floor` : ''}`}
           {airState.mode === 'rising' && `RISING — ${airState.heightM} m up · tap the orb to come back down`}
           {airState.mode === 'descending' && `COMING DOWN — ${airState.heightM} m up`}
         </div>
       )}
 
-      <div className="fixed top-6 left-0 w-full z-10 flex justify-center pointer-events-none">
-        <input 
-            type="text" 
+      {/* Crystal search: on a narrow phone the bar starts clear of the
+          Opera floating Search pill at top-left (the bar used to run
+          under it); on wider screens it centres as before. */}
+      <div className="fixed top-6 left-[120px] right-4 z-10 flex justify-center pointer-events-none md:left-0 md:right-0 md:w-full">
+        <input
+            type="text"
             value={searchQuery}
             onChange={(e) => searchCrystals(e.target.value)}
-            placeholder="Search your crystals..." 
-            className="w-11/12 max-w-[700px] bg-black/60 border border-cyan-400/50 rounded-full py-3 px-6 text-center text-sm tracking-wider text-white backdrop-blur-md shadow-[0_5px_20px_rgba(0,0,0,0.5)] focus:border-cyan-400 pointer-events-auto outline-none transition-colors"
+            placeholder="Search your crystals..."
+            className="w-full max-w-[700px] bg-black/60 border border-cyan-400/50 rounded-full py-3 px-6 text-center text-sm tracking-wider text-white backdrop-blur-md shadow-[0_5px_20px_rgba(0,0,0,0.5)] focus:border-cyan-400 pointer-events-auto outline-none transition-colors"
         />
       </div>
 
@@ -1299,8 +1346,20 @@ export default function FortressApp() {
         </div>
       </div>
 
+      {/* The beam-exit flash: white, brief, like a portal travel. */}
+      {beamFlash && (
+          <div className="pointer-events-none fixed inset-0 z-[70] bg-white" style={{ opacity: 0.85 }} />
+      )}
+
+      {/* Status message: tappable to dismiss, and narrow enough to
+          wrap cleanly instead of running under the side controls. */}
       {statusMsg && (
-          <div className="fixed top-[10%] left-1/2 -translate-x-1/2 z-50 glass-panel px-6 py-3 rounded-xl text-cyan-400 font-bold tracking-wider text-sm pointer-events-none shadow-[0_0_20px_rgba(0,242,255,0.3)] backdrop-blur-xl">
+          <div
+            className="fixed top-[10%] left-1/2 -translate-x-1/2 z-50 glass-panel px-6 py-3 rounded-xl text-cyan-400 font-bold tracking-wider text-sm shadow-[0_0_20px_rgba(0,242,255,0.3)] backdrop-blur-xl cursor-pointer text-center"
+            style={{ maxWidth: 'calc(100% - 150px)' }}
+            title="Tap to dismiss"
+            onClick={() => setStatusMsg("")}
+          >
               {statusMsg}
           </div>
       )}

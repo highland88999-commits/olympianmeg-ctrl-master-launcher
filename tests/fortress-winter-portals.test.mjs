@@ -30,6 +30,13 @@ import {
   winterPortalByKey,
   faceVideoForProgram,
   centerLandingYaw,
+  centerLandingSpot,
+  fortressExitLanding,
+  isWithinBeamExit,
+  BEAM_EXIT_R_M,
+  CENTER_LANDING_DIST_M,
+  BEAM_EXIT_ARM_S,
+  BEAM_EXIT_LANDING_STANDOFF_M,
   isWithinPortalTrigger,
   routeReady,
   clearRouteReadyCache,
@@ -217,6 +224,51 @@ test('centre landing faces the mountain portal just used', () => {
     assert.ok(approx(-Math.sin(yaw), seat.x / d, 1e-9), `${seat.key} landing yaw x`);
     assert.ok(approx(-Math.cos(yaw), seat.z / d, 1e-9), `${seat.key} landing yaw z`);
   }
+});
+
+// The beam exit (Merlin, Dec 2): the centre landing stands 4 m out
+// from the beam axis, facing the beam — outside the 1.5 m exit
+// trigger, so the landing never exits itself — and walking into the
+// beam lands the walker back outside at the mountain portal just
+// used, clear of the portal trigger and the spire, facing the ring.
+test('centre landing stands clear of the beam, facing the beam', () => {
+  const seats = winterPortalSeats();
+  for (const seat of seats) {
+    const spot = centerLandingSpot(seat);
+    assert.equal(CENTER_LANDING_DIST_M, 4);
+    assert.ok(approx(Math.hypot(spot.x, spot.z), CENTER_LANDING_DIST_M, 1e-9), `${seat.key} landing distance`);
+    assert.equal(isWithinBeamExit(spot.x, spot.z), false, `${seat.key} landing outside the beam trigger`);
+    // Walker forward (-sin yaw, -cos yaw) must point at the beam axis (the origin).
+    const d = Math.hypot(spot.x, spot.z);
+    assert.ok(approx(-Math.sin(spot.yaw), -spot.x / d, 1e-9), `${seat.key} landing yaw x`);
+    assert.ok(approx(-Math.cos(spot.yaw), -spot.z / d, 1e-9), `${seat.key} landing yaw z`);
+  }
+});
+
+test('beam exit lands outside the mountain portal, facing the ring', () => {
+  const seats = winterPortalSeats();
+  for (const seat of seats) {
+    const landing = fortressExitLanding(seat);
+    // 3.5 m in front of the portal face (toward the centre): clear of
+    // the 1.5 m portal trigger and clear of the spire.
+    const d = Math.hypot(seat.x, seat.z);
+    assert.ok(approx(Math.hypot(landing.x - seat.x, landing.z - seat.z), BEAM_EXIT_LANDING_STANDOFF_M, 1e-9), `${seat.key} exit standoff`);
+    assert.equal(isWithinPortalTrigger(landing.x, landing.z, seat), false, `${seat.key} exit clear of the portal trigger`);
+    assert.ok(Math.hypot(landing.x, landing.z) < d, `${seat.key} exit closer to the centre than the seat`);
+    // Walker forward must point at the seat (the ring just stepped out of).
+    assert.ok(approx(-Math.sin(landing.yaw), seat.x / d, 1e-9), `${seat.key} exit yaw x`);
+    assert.ok(approx(-Math.cos(landing.yaw), seat.z / d, 1e-9), `${seat.key} exit yaw z`);
+  }
+});
+
+test('beam exit trigger is radial around the axis, 1.5 m, armed after 3 s', () => {
+  assert.equal(BEAM_EXIT_R_M, 1.5);
+  assert.equal(BEAM_EXIT_ARM_S, 3);
+  assert.equal(isWithinBeamExit(0, 0), true);
+  assert.equal(isWithinBeamExit(BEAM_EXIT_R_M, 0), true);
+  assert.equal(isWithinBeamExit(BEAM_EXIT_R_M + 0.01, 0), false);
+  // The centre landing (4 m out) never triggers; the beam axis does.
+  assert.equal(isWithinBeamExit(CENTER_LANDING_DIST_M, 0), false);
 });
 
 test('trigger is radial around the seat, 1.5 m', () => {

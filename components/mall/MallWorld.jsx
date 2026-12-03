@@ -56,6 +56,8 @@ import {
   mulberry32,
 } from '@/lib/mall/layout';
 import { CATEGORIES, LISTING_TERMS } from '@/lib/hermes/listings';
+import { buildFortressReturnPortal } from '@/components/fortress/ReturnPortal';
+import { yawFacing } from '@/lib/fortress/return-portal';
 
 /** Floor stream width: concourse (28 m) + both storefront rows. */
 const FLOOR_W_M = 2 * (STORE_FRONT_X_M + STORE_DEPTH_M);
@@ -642,7 +644,20 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     floorMat.dispose();
     scene.fog = null;
     scene.background = null;
+    try { returnPortal.dispose(); } catch { /* noop */ }
   };
+
+  // ——— The return portal: a green FORTRESS portal in the concourse
+  // walkway, in the first view from spawn — walk into it to travel
+  // back to the Fortress of Solitude. (Merlin, Dec 2: every Fortress
+  // portal world leads back.) It stands at the concourse start,
+  // clear of the storefronts (none within 26 m of spawn) and of the
+  // walkway — the trigger lives in MallExperience's frame loop. ———
+  const returnPortal = buildFortressReturnPortal(THREE, scene, {
+    x: 3,
+    z: -2,
+    yaw: yawFacing(3, -2, 0, 10),
+  });
 
   return {
     update,
@@ -652,6 +667,7 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     interiorReturnDisc: cell.userData.returnDisc,
     interiorPortalDisc: cell.userData.portalDisc,
     get currentInterior() { return currentInterior; },
+    returnPortal,
     dispose,
   };
 }

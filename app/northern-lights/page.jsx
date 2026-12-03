@@ -3,9 +3,10 @@
 // app/northern-lights/page.jsx — the Northern Lights lookout (Merlin,
 // Dec 1, 2026): a walkable Arctic hilltop at night in procedural CGI,
 // reached through a mountain-face portal of the Fortress of Solitude.
-// The aurora is the star: three big gradient ribbons swaying overhead,
-// stars, a pale moon, a wooden lookout deck with two telescopes, snow
-// ground, distant snow-capped mountains, a few pines.
+// The aurora is the star: six big gradient ribbons swaying overhead —
+// north, overhead, east and west — stars, a pale moon, a wooden
+// lookout deck with two telescopes, snow ground, distant snow-capped
+// mountains, a few pines.
 //
 // Follows the snowman-village template: a 'use client' page, a scene
 // builder (components/northern-lights/NorthernLightsWorld.jsx), the
@@ -17,16 +18,37 @@
 // to jump, and a BackButton home to the Fortress. Unbounded — the
 // snowy plain runs on past the lookout (the no-barriers law).
 // No sign-in gate: a Christmas world, open to whoever walks in.
+//
+// The telescopes are USABLE (Merlin, Dec 2): tap one (within 8 m) and
+// the camera goes to the eyepiece — a zoomed sky view (FOV 16) of the
+// aurora, stars and moon, drag to look around, an EXIT circle orb to
+// step back out. The return portal — a green FORTRESS portal on the
+// snow north of the deck, in the first view from spawn — walks the user
+// back to the Fortress of Solitude.
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import * as THREE from 'three';
 import ControlsCore from '@/components/world/ControlsCore';
 import { BackButton } from '@/components/ui';
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { createWalker, stepWalker, applyLook, walkerCamera } from '@/lib/world/walk-controls';
 import { createKeyInput } from '@/lib/world/walk-input';
 import { buildNorthernLightsWorld } from '@/components/northern-lights/NorthernLightsWorld';
+import { isWithinReturnPortal } from '@/lib/fortress/return-portal';
+
+/** Tap a telescope from within this far to look through it. */
+const TELESCOPE_USE_R_M = 8;
+/** The eyepiece zoom: a narrow field, like looking through a scope. */
+const TELESCOPE_FOV = 16;
+/** The walker's normal field of view. */
+const WALK_FOV = 70;
+/** A pointerup is a tap (not a drag) when it moved less than this and was this quick. */
+const TAP_MAX_PX = 10;
+const TAP_MAX_MS = 350;
 
 export default function NorthernLightsPage() {
+  const router = useRouter();
   const containerRef = useRef(null);
   const engineRef = useRef({});
   const walkerRef = useRef(null);
@@ -35,6 +57,44 @@ export default function NorthernLightsPage() {
   const keysRef = useRef(null);
   const lookDownRef = useRef(false);
   const lastLookPos = useRef({ x: 0, y: 0 });
+  const tapStartRef = useRef({ x: 0, y: 0, t: 0 });
+  const returningRef = useRef(false);
+  const nearScopeRef = useRef(false);
+  const farHintTimerRef = useRef(null);
+  const raycasterRef = useRef(null);
+
+  // The telescope eyepiece: the walker stands still while looking
+  // through the scope; the camera sits at the eyepiece, zoomed in.
+  const [scopeMode, setScopeMode] = useState(false);
+  const scopeModeRef = useRef(false);
+  const scopeEyeRef = useRef({ x: 0, y: 0, z: 0 });
+  const scopeLookRef = useRef({ yaw: 0, pitch: 0.6 });
+  const [nearScope, setNearScope] = useState(false);
+  const [scopeHintDismissed, setScopeHintDismissed] = useState(false);
+  const [farHint, setFarHint] = useState(false);
+
+  const enterScope = (telescope) => {
+    const engine = engineRef.current;
+    scopeEyeRef.current = { ...telescope.eye };
+    // The scope aims up and north at the aurora: yaw 0 faces north,
+    // pitch 0.6 looks up along the tube (aim (0, sin 0.6, -cos 0.6)).
+    scopeLookRef.current = { yaw: 0, pitch: 0.6 };
+    scopeModeRef.current = true;
+    setScopeMode(true);
+    if (engine.camera) {
+      engine.camera.fov = TELESCOPE_FOV;
+      engine.camera.updateProjectionMatrix();
+    }
+  };
+  const exitScope = () => {
+    const engine = engineRef.current;
+    scopeModeRef.current = false;
+    setScopeMode(false);
+    if (engine.camera) {
+      engine.camera.fov = WALK_FOV;
+      engine.camera.updateProjectionMatrix();
+    }
+  };
 
   useEffect(() => {
     const container = containerRef.current;
@@ -42,7 +102,7 @@ export default function NorthernLightsPage() {
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x04101f);
     const camera = new THREE.PerspectiveCamera(
-      70,
+      WALK_FOV,
       container.clientWidth / Math.max(1, container.clientHeight),
       0.1,
       700,
@@ -60,6 +120,7 @@ export default function NorthernLightsPage() {
     if (!keysRef.current) keysRef.current = createKeyInput();
     const keys = keysRef.current;
     keys.attach();
+    if (!raycasterRef.current) raycasterRef.current = new THREE.Raycaster();
 
     let rafId = 0;
     let lastT = performance.now();
@@ -68,17 +129,42 @@ export default function NorthernLightsPage() {
       const now = performance.now();
       const dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000));
       lastT = now;
-      const fwd = (keys ? keys.state.fwd : 0) + joyRef.current.y;
-      const strafe = (keys ? keys.state.strafe : 0) + joyRef.current.x;
-      const jump = jumpRef.current || (keys ? keys.consumeJump() : false);
-      jumpRef.current = false;
-      stepWalker(walker, { fwd, strafe, sprint: keys ? keys.state.sprint : false, jump }, dt, {
-        groundHeight: world.groundHeight,
-        colliders: world.colliders,
-      });
-      const eye = walkerCamera(walker);
-      camera.position.set(eye.x, eye.y, eye.z);
-      camera.rotation.set(walker.pitch, walker.yaw, 0);
+      if (scopeModeRef.current) {
+        // At the eyepiece: the walker stands still; the camera sits
+        // at the scope eye and looks where the drag points it.
+        const eye = scopeEyeRef.current;
+        const look = scopeLookRef.current;
+        camera.position.set(eye.x, eye.y, eye.z);
+        camera.rotation.set(look.pitch, look.yaw, 0);
+      } else {
+        const fwd = (keys ? keys.state.fwd : 0) + joyRef.current.y;
+        const strafe = (keys ? keys.state.strafe : 0) + joyRef.current.x;
+        const jump = jumpRef.current || (keys ? keys.consumeJump() : false);
+        jumpRef.current = false;
+        stepWalker(walker, { fwd, strafe, sprint: keys ? keys.state.sprint : false, jump }, dt, {
+          groundHeight: world.groundHeight,
+          colliders: world.colliders,
+        });
+        const eye = walkerCamera(walker);
+        camera.position.set(eye.x, eye.y, eye.z);
+        camera.rotation.set(walker.pitch, walker.yaw, 0);
+        // The return portal: walk into the green FORTRESS portal on
+        // the snow north of the deck and travel back to the Fortress.
+        if (!returningRef.current && world.returnPortal
+          && isWithinReturnPortal(walker.pos.x, walker.pos.z, world.returnPortal)) {
+          returningRef.current = true;
+          router.push('/fortress-of-solitude');
+        }
+        // The telescope hint shows while the walker stands within
+        // reach of a scope (state only on change, never per frame).
+        const near = world.telescopes.some(
+          (t) => Math.hypot(walker.pos.x - t.x, walker.pos.z - t.z) <= TELESCOPE_USE_R_M,
+        );
+        if (near !== nearScopeRef.current) {
+          nearScopeRef.current = near;
+          setNearScope(near);
+        }
+      }
       if (world.snow) world.snow.update(dt, now / 1000);
       if (world.update) world.update(dt, now / 1000);
       renderer.render(scene, camera);
@@ -97,6 +183,7 @@ export default function NorthernLightsPage() {
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', handleResize);
       keys.detach();
+      if (farHintTimerRef.current) clearTimeout(farHintTimerRef.current);
       try { world.dispose(); } catch { /* noop */ }
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
@@ -106,26 +193,69 @@ export default function NorthernLightsPage() {
     };
   }, []);
 
-  // Drag-look (universal controls): a drag turns the walker's view.
+  // Tap a telescope to look through it; drag to look around (walk or eyepiece).
   const handlePointerDown = (e) => {
     lookDownRef.current = true;
     lastLookPos.current = { x: e.clientX, y: e.clientY };
+    tapStartRef.current = { x: e.clientX, y: e.clientY, t: performance.now() };
   };
   const handlePointerMove = (e) => {
-    if (lookDownRef.current && walkerRef.current) {
-      const dx = e.clientX - lastLookPos.current.x;
-      const dy = e.clientY - lastLookPos.current.y;
-      lastLookPos.current = { x: e.clientX, y: e.clientY };
-      if (Math.abs(dx) + Math.abs(dy) > 0) applyLook(walkerRef.current, dx, dy);
+    if (!lookDownRef.current) return;
+    const dx = e.clientX - lastLookPos.current.x;
+    const dy = e.clientY - lastLookPos.current.y;
+    lastLookPos.current = { x: e.clientX, y: e.clientY };
+    if (Math.abs(dx) + Math.abs(dy) === 0) return;
+    if (scopeModeRef.current) {
+      // At the eyepiece: the drag turns the scope's view (same
+      // sensitivity and pitch clamp as the walker's drag-look).
+      applyLook(scopeLookRef.current, dx, dy);
+    } else if (walkerRef.current) {
+      applyLook(walkerRef.current, dx, dy);
     }
   };
-  const handlePointerUp = () => {
+  const handlePointerUp = (e) => {
     lookDownRef.current = false;
+    if (scopeModeRef.current) return;
+    const start = tapStartRef.current;
+    const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+    const took = performance.now() - start.t;
+    if (moved > TAP_MAX_PX || took > TAP_MAX_MS) return;
+    const engine = engineRef.current;
+    const walker = walkerRef.current;
+    if (!engine.world || !engine.camera || !walker) return;
+    const container = containerRef.current;
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((e.clientX - rect.left) / rect.width) * 2 - 1,
+      -((e.clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    raycasterRef.current.setFromCamera(ndc, engine.camera);
+    const meshes = engine.world.telescopes.flatMap((t) => t.meshes);
+    const hits = raycasterRef.current.intersectObjects(meshes, false);
+    if (hits.length === 0) return;
+    const hit = hits[0];
+    const telescope = engine.world.telescopes.find((t) => t.meshes.includes(hit.object));
+    if (!telescope) return;
+    const dist = Math.hypot(walker.pos.x - telescope.x, walker.pos.z - telescope.z);
+    if (dist <= TELESCOPE_USE_R_M) {
+      enterScope(telescope);
+    } else {
+      // Tapped a scope from too far away: say so, briefly.
+      setFarHint(true);
+      if (farHintTimerRef.current) clearTimeout(farHintTimerRef.current);
+      farHintTimerRef.current = setTimeout(() => setFarHint(false), 3000);
+    }
   };
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-[#04101f]">
-      <BackButton label="BACK TO THE FORTRESS" href="/fortress-of-solitude" />
+      {/* Back home sits below the browser-chrome zone (top 76), never
+          under the floating Search pill — the unpositioned in-flow
+          button used to hide under the controls overlay. */}
+      <div className="fixed left-3.5 top-[76px] z-30">
+        <BackButton label="BACK TO THE FORTRESS" href="/fortress-of-solitude" />
+      </div>
       <div
         ref={containerRef}
         className="absolute inset-0 z-0"
@@ -134,24 +264,71 @@ export default function NorthernLightsPage() {
         onPointerUp={handlePointerUp}
         onPointerLeave={handlePointerUp}
       />
-      {/* Universal controls core: joystick to walk, JUMP to hop, drag
-          to look. No FIRE, backpack or merchant — the lookout has none. */}
-      <ControlsCore
-        world="northern-lights"
-        accent="#4dff88"
-        onMove={(x, y) => { joyRef.current = { x, y }; }}
-        onJump={() => { jumpRef.current = true; }}
-        onFire={undefined}
-        onOpenBackpack={undefined}
-        onOpenMerchant={undefined}
-        hp={undefined}
-        orbs={undefined}
-        hint="Joystick to walk · drag to look · watch the sky dance"
-        fullscreen={undefined}
-        onToggleFullscreen={undefined}
-        columnBottom={undefined}
-        topOffsetPx={undefined}
-      />
+      {/* The telescope hint: closable, shown only within reach of a scope. */}
+      {nearScope && !scopeMode && !scopeHintDismissed && (
+        <div className="fixed left-1/2 top-[128px] z-30 -translate-x-1/2">
+          <div className="flex items-center gap-2 rounded-full bg-black/55 px-4 py-2 text-sm text-white backdrop-blur">
+            <span>Tap a telescope to look through it</span>
+            <button
+              type="button"
+              aria-label="Dismiss"
+              onClick={() => setScopeHintDismissed(true)}
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/15 text-white"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
+      {farHint && (
+        <div className="pointer-events-none fixed left-1/2 top-[128px] z-30 -translate-x-1/2">
+          <div className="rounded-full bg-black/55 px-4 py-2 text-sm text-white backdrop-blur">
+            Walk up to the telescope to look through it
+          </div>
+        </div>
+      )}
+      {scopeMode ? (
+        <>
+          {/* At the eyepiece: the only control is the EXIT orb (circle
+              orb law — plain circle, never a rectangle). Bottom 64
+              so the site-wide radio dock bar (which covers the
+              bottom ~50 px while music plays) never covers it — the
+              same dock overlap the Skyscraper round reported on the
+              joystick, so the orb clears it here by 15 px. */}
+          <div className="fixed bottom-16 right-5 z-40">
+            <OrbButton fn="close" size={64} accent="#4dff88" ariaLabel="Exit the telescope" title="Exit the telescope" onClick={exitScope}>
+              <span aria-hidden="true" style={{ fontSize: 22, lineHeight: 1 }}>✕</span>
+              <OrbLabel>EXIT</OrbLabel>
+            </OrbButton>
+          </div>
+          <div className="pointer-events-none fixed left-1/2 top-[128px] z-30 -translate-x-1/2">
+            <div className="rounded-full bg-black/55 px-4 py-2 text-sm text-white backdrop-blur">
+              Drag to look around · tap EXIT to step back
+            </div>
+          </div>
+        </>
+      ) : (
+        /* Universal controls core: joystick to walk, JUMP to hop, drag
+           to look. No FIRE, backpack or merchant — the lookout has none.
+           topOffsetPx 116 drops the hint below the browser chrome and
+           the BackButton, so nothing overlaps. */
+        <ControlsCore
+          world="northern-lights"
+          accent="#4dff88"
+          onMove={(x, y) => { joyRef.current = { x, y }; }}
+          onJump={() => { jumpRef.current = true; }}
+          onFire={undefined}
+          onOpenBackpack={undefined}
+          onOpenMerchant={undefined}
+          hp={undefined}
+          orbs={undefined}
+          hint="Joystick to walk · drag to look · watch the sky dance"
+          fullscreen={undefined}
+          onToggleFullscreen={undefined}
+          columnBottom={undefined}
+          topOffsetPx={116}
+        />
+      )}
     </div>
   );
 }

@@ -2,19 +2,42 @@
 // Lights lookout (Merlin, Dec 1, 2026): a dark Arctic hilltop at
 // night, built in procedural CGI, no models, no video. A wooden
 // lookout deck with two telescopes, snow ground, distant snow-capped
-// mountains, a few pines — and the aurora overhead: three big curved
-// ribbon planes with a canvas gradient texture (green/teal/violet),
-// gently swaying and breathing. Stars, a pale moon, falling snow.
+// mountains, a few pines — and the aurora overhead: six big curved
+// ribbon planes with canvas gradient textures (green/teal/violet),
+// gently swaying and breathing, north AND overhead AND east AND west.
+// Stars, a pale moon, falling snow.
 //
 // Builder pattern (PlutoWorld): buildNorthernLightsWorld(THREE, scene)
 // adds the world and returns { colliders, groundHeight, snow, update,
-// dispose }. The floor is flat (groundHeight is 0 everywhere); the
-// deck sits flush with the snow so the walker steps on and off it.
+// telescopes, returnPortal, dispose }. The floor is flat; the deck
+// top sits 6 cm above the snow (DECK_TOP_Y) so the deck and the ground
+// never z-fight — the torn brown/white strips in Merlin's Dec 2 video
+// were the deck top and the snow ground exactly coplanar at y=0.
 // Colliders are the telescopes, deck rails and pines — the walker
 // walks around them, never through them. Unbounded: the snowy plain
 // runs on past the lookout (the no-barriers law).
+//
+// The telescopes are usable (Merlin, Dec 2): the builder exposes
+// `telescopes` — each { x, z, eye, aim, meshes } — and the page
+// raycasts taps against the meshes to enter the eyepiece view.
+// The return portal (a green FORTRESS portal, the Fortress's own
+// door language) stands on the snow north of the deck, in the first
+// view from spawn; walking into it travels back to the Fortress.
 
 import { mulberry32 } from '@/lib/fortress/pluto';
+import {
+  DECK_TOP_Y,
+  DECK_HALF_W,
+  DECK_Z_MIN,
+  DECK_Z_MAX,
+  northernLightsGroundHeight,
+  TELESCOPE_TILT,
+  TELESCOPE_POSITIONS,
+  RETURN_PORTAL_POS,
+  AURORA_RIBBON_SPECS,
+} from '@/lib/fortress/northern-lights';
+import { buildFortressReturnPortal } from '@/components/fortress/ReturnPortal';
+import { yawFacing } from '@/lib/fortress/return-portal';
 
 /** Lookout layout seed — the mountains, pines and stars sit in the same places every visit. */
 const LOOKOUT_SEED = 20261210;
@@ -22,6 +45,22 @@ const LOOKOUT_SEED = 20261210;
 const SNOW_COUNT = 350;
 /** Stars in the night sky. */
 const STAR_COUNT = 600;
+
+// The pure lookout facts (deck height, ground height, telescope
+// layout, aurora specs, return portal seat) live in
+// lib/fortress/northern-lights.js and are re-exported here so the
+// page and the tests have one import path.
+export {
+  DECK_TOP_Y,
+  DECK_HALF_W,
+  DECK_Z_MIN,
+  DECK_Z_MAX,
+  northernLightsGroundHeight,
+  TELESCOPE_TILT,
+  TELESCOPE_POSITIONS,
+  RETURN_PORTAL_POS,
+  AURORA_RIBBON_SPECS,
+} from '@/lib/fortress/northern-lights';
 
 export function buildNorthernLightsWorld(THREE, scene) {
   const group = new THREE.Group();
@@ -102,41 +141,50 @@ export function buildNorthernLightsWorld(THREE, scene) {
   moon.lookAt(0, 20, 0);
   track(moon);
 
-  // ——— The aurora: three big curved ribbons high in the northern sky,
-  // sharing one canvas gradient texture (green/teal/violet, soft at
-  // the edges). The page's update() sways them and drifts the texture. ———
-  const auroraCanvas = document.createElement('canvas');
-  auroraCanvas.width = 256;
-  auroraCanvas.height = 256;
-  const auroraCtx = auroraCanvas.getContext('2d');
-  const auroraGrad = auroraCtx.createLinearGradient(0, 0, 0, 256);
-  auroraGrad.addColorStop(0, 'rgba(160,107,255,0)');
-  auroraGrad.addColorStop(0.22, 'rgba(160,107,255,0.55)');
-  auroraGrad.addColorStop(0.5, 'rgba(46,230,200,0.75)');
-  auroraGrad.addColorStop(0.78, 'rgba(77,255,136,0.9)');
-  auroraGrad.addColorStop(1, 'rgba(77,255,136,0)');
-  auroraCtx.fillStyle = auroraGrad;
-  auroraCtx.fillRect(0, 0, 256, 256);
-  auroraCtx.globalCompositeOperation = 'destination-in';
-  const edgeGrad = auroraCtx.createLinearGradient(0, 0, 256, 0);
-  edgeGrad.addColorStop(0, 'rgba(0,0,0,0)');
-  edgeGrad.addColorStop(0.25, 'rgba(0,0,0,1)');
-  edgeGrad.addColorStop(0.75, 'rgba(0,0,0,1)');
-  edgeGrad.addColorStop(1, 'rgba(0,0,0,0)');
-  auroraCtx.fillStyle = edgeGrad;
-  auroraCtx.fillRect(0, 0, 256, 256);
-  const auroraTex = new THREE.CanvasTexture(auroraCanvas);
-  auroraTex.colorSpace = THREE.SRGBColorSpace;
-  auroraTex.wrapS = THREE.RepeatWrapping;
-  disposables.push(auroraTex);
+  // ——— The aurora: six big curved ribbons — north, overhead, east,
+  // west — sharing two canvas gradient textures (green/teal/violet
+  // and violet-dominant). The page's update() sways them and drifts
+  // the textures. ———
+  const makeAuroraTexture = (stops) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createLinearGradient(0, 0, 0, 256);
+    for (const [at, color] of stops) grad.addColorStop(at, color);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.globalCompositeOperation = 'destination-in';
+    const edgeGrad = ctx.createLinearGradient(0, 0, 256, 0);
+    edgeGrad.addColorStop(0, 'rgba(0,0,0,0)');
+    edgeGrad.addColorStop(0.25, 'rgba(0,0,0,1)');
+    edgeGrad.addColorStop(0.75, 'rgba(0,0,0,1)');
+    edgeGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = edgeGrad;
+    ctx.fillRect(0, 0, 256, 256);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    disposables.push(tex);
+    return tex;
+  };
+  const auroraTexGreen = makeAuroraTexture([
+    [0, 'rgba(160,107,255,0)'],
+    [0.22, 'rgba(160,107,255,0.55)'],
+    [0.5, 'rgba(46,230,200,0.75)'],
+    [0.78, 'rgba(77,255,136,0.9)'],
+    [1, 'rgba(77,255,136,0)'],
+  ]);
+  const auroraTexViolet = makeAuroraTexture([
+    [0, 'rgba(77,255,136,0)'],
+    [0.22, 'rgba(77,255,136,0.5)'],
+    [0.5, 'rgba(46,230,200,0.65)'],
+    [0.78, 'rgba(160,107,255,0.9)'],
+    [1, 'rgba(200,120,255,0)'],
+  ]);
 
   const ribbons = [];
-  const ribbonSpecs = [
-    { w: 230, h: 42, y: 78, z: -110, phase: 0.0, tilt: 0.12 },
-    { w: 190, h: 30, y: 62, z: -95, phase: 1.7, tilt: -0.08 },
-    { w: 260, h: 36, y: 92, z: -130, phase: 3.4, tilt: 0.05 },
-  ];
-  for (const spec of ribbonSpecs) {
+  for (const spec of AURORA_RIBBON_SPECS) {
     const geo = makeGeo(new THREE.PlaneGeometry(spec.w, spec.h, 48, 6));
     const pos = geo.getAttribute('position');
     for (let i = 0; i < pos.count; i++) {
@@ -145,13 +193,15 @@ export function buildNorthernLightsWorld(THREE, scene) {
     }
     geo.computeVertexNormals();
     const mat = makeBasicMat({
-      map: auroraTex, transparent: true, opacity: 0.75,
+      map: spec.tex === 'violet' ? auroraTexViolet : auroraTexGreen,
+      transparent: true, opacity: 0.85,
       side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
       depthWrite: false, fog: false,
     });
     const ribbon = new THREE.Mesh(geo, mat);
-    ribbon.position.set(0, spec.y, spec.z);
+    ribbon.position.set(spec.x || 0, spec.y, spec.z);
     ribbon.rotation.x = spec.tilt;
+    if (spec.rotY) ribbon.rotation.y = spec.rotY;
     track(ribbon);
     ribbons.push({ mesh: ribbon, baseY: spec.y, baseRotZ: 0, phase: spec.phase });
   }
@@ -171,15 +221,17 @@ export function buildNorthernLightsWorld(THREE, scene) {
       makeMat({ color: 0xd2e2f5, roughness: 1, metalness: 0 }),
     );
     mound.scale.y = 0.2;
-    mound.position.set(Math.cos(a) * d, 0, Math.sin(a) * d);
+    // Centred 0.25 above the ground: the dome meets the snow on a
+    // steep slope, never tangent to it, so the rim never z-fights.
+    mound.position.set(Math.cos(a) * d, 0.25, Math.sin(a) * d);
     track(mound);
   }
 
-  // ——— The lookout deck: a wooden platform flush with the snow
-  // (top at y = 0), 16 wide by 12 deep, centred at (0, 0, 4). ———
+  // ——— The lookout deck: a wooden platform 6 cm above the snow
+  // (top at DECK_TOP_Y), 16 wide by 12 deep, centred at (0, 0, 4). ———
   const deckMat = makeMat({ color: 0x6b4a2a, roughness: 0.9, metalness: 0 });
   const deck = new THREE.Mesh(makeGeo(new THREE.BoxGeometry(16, 0.3, 12)), deckMat);
-  deck.position.set(0, -0.15, 4);
+  deck.position.set(0, DECK_TOP_Y - 0.15, 4);
   track(deck);
   const railMat = makeMat({ color: 0x4a3220, roughness: 0.9, metalness: 0 });
   const postGeo = makeGeo(new THREE.CylinderGeometry(0.09, 0.11, 1.0, 8));
@@ -194,7 +246,7 @@ export function buildNorthernLightsWorld(THREE, scene) {
   }
   for (const [px, pz] of railPosts) {
     const post = new THREE.Mesh(postGeo, railMat);
-    post.position.set(px, 0.5, pz);
+    post.position.set(px, DECK_TOP_Y + 0.5, pz);
     track(post);
     colliders.push({ x: px, z: pz, r: 0.3 });
   }
@@ -206,14 +258,14 @@ export function buildNorthernLightsWorld(THREE, scene) {
     [8, 4, railBarGeoSide, 0],
   ]) {
     const bar = new THREE.Mesh(geo, railMat);
-    bar.position.set(bx, 0.95, bz);
+    bar.position.set(bx, DECK_TOP_Y + 0.95, bz);
     bar.rotation.y = rotY;
     track(bar);
   }
   // South rail: two runs with a gap in the middle (|x| < 2) to walk off the deck.
   for (const [bx, bw] of [[-5, 6], [5, 6]]) {
     const bar = new THREE.Mesh(makeGeo(new THREE.BoxGeometry(bw, 0.09, 0.09)), railMat);
-    bar.position.set(bx, 0.95, 10);
+    bar.position.set(bx, DECK_TOP_Y + 0.95, 10);
     track(bar);
   }
 
@@ -221,22 +273,28 @@ export function buildNorthernLightsWorld(THREE, scene) {
   const lampPoleMat = makeMat({ color: 0x2a2a2a, roughness: 0.6, metalness: 0.4 });
   const lampGlobeMat = makeMat({ color: 0xffe6a8, emissive: 0xffc46b, emissiveIntensity: 2.0 });
   const lampPole = new THREE.Mesh(makeGeo(new THREE.CylinderGeometry(0.09, 0.12, 3.4, 8)), lampPoleMat);
-  lampPole.position.set(-6.5, 1.7, 9);
+  lampPole.position.set(-6.5, DECK_TOP_Y + 1.7, 9);
   track(lampPole);
   const lampGlobe = new THREE.Mesh(makeGeo(new THREE.SphereGeometry(0.32, 12, 10)), lampGlobeMat);
-  lampGlobe.position.set(-6.5, 3.55, 9);
+  lampGlobe.position.set(-6.5, DECK_TOP_Y + 3.55, 9);
   track(lampGlobe);
   colliders.push({ x: -6.5, z: 9, r: 0.4 });
 
-  // ——— Telescopes: two, on tripods on the deck, aimed up at the aurora. ———
+  // ——— Telescopes: two, on tripods on the deck, aimed up at the aurora.
+  // Usable: the page raycasts taps against the tube + eyepiece + legs
+  // (exposed as `telescopes`, with the eyepiece world position and the
+  // aim direction for the eyepiece view). ———
   const scopeMat = makeMat({ color: 0x30343a, roughness: 0.4, metalness: 0.7 });
   const legMat = makeMat({ color: 0x5a3a1e, roughness: 0.9, metalness: 0 });
   const legGeo = makeGeo(new THREE.CylinderGeometry(0.05, 0.06, 1.7, 6));
   const tubeGeo = makeGeo(new THREE.CylinderGeometry(0.18, 0.22, 1.7, 12));
   const eyeGeo = makeGeo(new THREE.CylinderGeometry(0.08, 0.08, 0.25, 8));
-  for (const [tx, tz] of [[-5, 1], [5, 1]]) {
+  const telescopes = [];
+  const aim = { x: 0, y: Math.sin(TELESCOPE_TILT), z: -Math.cos(TELESCOPE_TILT) };
+  for (const [tx, tz] of TELESCOPE_POSITIONS) {
     const scope = new THREE.Group();
-    scope.position.set(tx, 0, tz);
+    scope.position.set(tx, DECK_TOP_Y, tz);
+    const meshes = [];
     for (let leg = 0; leg < 3; leg++) {
       const a = (leg / 3) * Math.PI * 2;
       const legMesh = new THREE.Mesh(legGeo, legMat);
@@ -244,18 +302,37 @@ export function buildNorthernLightsWorld(THREE, scene) {
       legMesh.rotation.z = Math.cos(a) * 0.45;
       legMesh.rotation.x = -Math.sin(a) * 0.45;
       scope.add(legMesh);
+      meshes.push(legMesh);
     }
     const tube = new THREE.Mesh(tubeGeo, scopeMat);
     tube.position.set(0, 1.75, -0.25);
-    tube.rotation.x = -Math.PI / 2 + 0.6;
+    tube.rotation.x = -Math.PI / 2 + TELESCOPE_TILT;
     scope.add(tube);
+    meshes.push(tube);
     const eye = new THREE.Mesh(eyeGeo, scopeMat);
     eye.position.set(0, 1.35, 0.42);
-    eye.rotation.x = -Math.PI / 2 + 0.6;
+    eye.rotation.x = -Math.PI / 2 + TELESCOPE_TILT;
     scope.add(eye);
+    meshes.push(eye);
     track(scope);
     colliders.push({ x: tx, z: tz, r: 0.9 });
+    telescopes.push({
+      x: tx,
+      z: tz,
+      eye: { x: tx, y: DECK_TOP_Y + 1.35, z: tz + 0.42 },
+      aim: { ...aim },
+      meshes,
+    });
   }
+
+  // ——— The return portal: a green FORTRESS portal on the snow just
+  // north of the deck, in the first view from spawn — walk into it to
+  // travel back to the Fortress of Solitude. ———
+  const returnPortal = buildFortressReturnPortal(THREE, scene, {
+    x: RETURN_PORTAL_POS.x,
+    z: RETURN_PORTAL_POS.z,
+    yaw: yawFacing(RETURN_PORTAL_POS.x, RETURN_PORTAL_POS.z, 0, 8),
+  });
 
   // ——— Distant mountains: grey-blue cones with snow caps, ringing the far north and east. ———
   const rockMat = makeMat({ color: 0x3a4a63, roughness: 1, metalness: 0 });
@@ -357,11 +434,14 @@ export function buildNorthernLightsWorld(THREE, scene) {
 
   return {
     colliders,
-    groundHeight: () => 0,
+    groundHeight: northernLightsGroundHeight,
     snow,
+    telescopes,
+    returnPortal,
     update(dt, timeS) {
-      // The aurora breathes: ribbons sway, bob, and their gradient drifts.
-      auroraTex.offset.x = (timeS * 0.01) % 1;
+      // The aurora breathes: ribbons sway, bob, and their gradients drift.
+      auroraTexGreen.offset.x = (timeS * 0.01) % 1;
+      auroraTexViolet.offset.x = (timeS * 0.013 + 0.5) % 1;
       for (const ribbon of ribbons) {
         ribbon.mesh.rotation.z = ribbon.baseRotZ + Math.sin(timeS * 0.12 + ribbon.phase) * 0.03;
         ribbon.mesh.position.y = ribbon.baseY + Math.sin(timeS * 0.2 + ribbon.phase) * 1.5;
@@ -370,6 +450,7 @@ export function buildNorthernLightsWorld(THREE, scene) {
     dispose() {
       scene.remove(group);
       scene.fog = null;
+      try { returnPortal.dispose(); } catch { /* noop */ }
       for (const d of disposables) {
         if (d && typeof d.dispose === 'function') d.dispose();
       }

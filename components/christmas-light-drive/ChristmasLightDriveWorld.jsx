@@ -18,6 +18,8 @@
 // house supercar (wedge-supercar) through lib/earth/vehicle-model.
 
 import { mulberry32 } from '@/lib/fortress/pluto';
+import { buildFortressReturnPortal } from '@/components/fortress/ReturnPortal';
+import { yawFacing } from '@/lib/fortress/return-portal';
 
 /** Layout seed — the arches, poles and trees sit in the same places every visit. */
 const DRIVE_SEED = 20261201;
@@ -357,6 +359,15 @@ export function buildChristmasLightDriveWorld(THREE, scene) {
     },
   };
 
+  // ——— The return portal: a green FORTRESS portal, in the first view
+  // from spawn — walk into it to travel back to the Fortress of
+  // Solitude. (Merlin, Dec 2: every Fortress portal world leads back.) ———
+  const returnPortal = buildFortressReturnPortal(THREE, scene, {
+    x: 82,
+    z: -8,
+    yaw: yawFacing(82, -8, 95, 3),
+  });
+
   scene.add(group);
   scene.fog = new THREE.Fog(0x0a1a3a, 60, 240);
 
@@ -364,9 +375,11 @@ export function buildChristmasLightDriveWorld(THREE, scene) {
     colliders,
     groundHeight: () => 0,
     snow,
+    returnPortal,
     dispose() {
       scene.remove(group);
       scene.fog = null;
+      try { returnPortal.dispose(); } catch { /* noop */ }
       for (const d of disposables) {
         if (d && typeof d.dispose === 'function') d.dispose();
       }

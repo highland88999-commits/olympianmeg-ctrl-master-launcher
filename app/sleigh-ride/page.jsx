@@ -25,6 +25,7 @@
 // No JUMP while riding.
 
 import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import * as THREE from 'three';
 import ControlsCore from '@/components/world/ControlsCore';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
@@ -32,11 +33,13 @@ import { BackButton } from '@/components/ui';
 import { createWalker, stepWalker, applyLook, walkerCamera } from '@/lib/world/walk-controls';
 import { createKeyInput } from '@/lib/world/walk-input';
 import { buildSleighRideWorld } from '@/components/sleigh-ride/SleighRideWorld';
+import { isWithinReturnPortal } from '@/lib/fortress/return-portal';
 
 /** Where the walker stands before the ride and after dismount. */
 const STATION_SPAWN = { x: 0, z: 10, yaw: 0 };
 
 export default function SleighRidePage() {
+  const router = useRouter();
   const containerRef = useRef(null);
   const engineRef = useRef({});
   const walkerRef = useRef(null);
@@ -45,6 +48,7 @@ export default function SleighRidePage() {
   const keysRef = useRef(null);
   const lookDownRef = useRef(false);
   const lastLookPos = useRef({ x: 0, y: 0 });
+  const returningRef = useRef(false);
   // Ride state: the ref drives the animate loop, the state drives the orbs.
   const ridingRef = useRef(false);
   const [riding, setRiding] = useState(false);
@@ -115,6 +119,14 @@ export default function SleighRidePage() {
         const eye = walkerCamera(walker);
         camera.position.set(eye.x, eye.y, eye.z);
         camera.rotation.set(walker.pitch, walker.yaw, 0);
+        // The return portal (only while walking — never mid-ride):
+        // walk into the green FORTRESS portal at the station and
+        // travel back to the Fortress of Solitude.
+        if (!returningRef.current && world.returnPortal
+          && isWithinReturnPortal(walker.pos.x, walker.pos.z, world.returnPortal)) {
+          returningRef.current = true;
+          router.push('/fortress-of-solitude');
+        }
       }
       if (world.snow) world.snow.update(dt, now / 1000);
       renderer.render(scene, camera);
@@ -203,7 +215,12 @@ export default function SleighRidePage() {
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-[#02040f]">
-      <BackButton label="BACK TO THE FORTRESS" href="/fortress-of-solitude" />
+      {/* Back home sits below the browser-chrome zone (top 76), never
+          under the floating Search pill — the unpositioned in-flow
+          button used to hide under the controls overlay. */}
+      <div className="fixed left-3.5 top-[76px] z-30">
+        <BackButton label="BACK TO THE FORTRESS" href="/fortress-of-solitude" />
+      </div>
       <div
         ref={containerRef}
         className="absolute inset-0 z-0"
@@ -231,7 +248,7 @@ export default function SleighRidePage() {
         fullscreen={undefined}
         onToggleFullscreen={undefined}
         columnBottom={undefined}
-        topOffsetPx={undefined}
+        topOffsetPx={116}
       >
         {/* RIDE / DISMOUNT orb — the Fortress gravity-orb pattern: a
             plain circle orb, bottom-right, fixed at bottom 168 so the
