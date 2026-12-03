@@ -32,7 +32,8 @@ import {
   shelfSpans, emptyGlobeKeys, hostedEntriesFor,
   shouldExtendCanyon, extendedCanyonLength,
   EMPTY_GLOBES_PER_HALL,
-  CANYON_HALF_WIDTH, CANYON_WALL_H,
+  CANYON_HALF_WIDTH, CANYON_WALL_H, WALL_THICK, TITLE_BAND_W,
+  titleFontSize,
 } from '@/lib/greeting-globes/halls';
 import { GREETING_FLOOR_PADS } from '@/lib/greeting-globes/floor-pads';
 
@@ -104,12 +105,11 @@ function makeTitleTexture(THREE, title) {
   ctx.fillStyle = '#5a4305';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  let size = 72;
+  let size = titleFontSize((s) => {
+    ctx.font = `700 ${s}px Georgia, serif`;
+    return ctx.measureText(title).width;
+  }, title);
   ctx.font = `700 ${size}px Georgia, serif`;
-  while (ctx.measureText(title).width > 940 && size > 24) {
-    size -= 4;
-    ctx.font = `700 ${size}px Georgia, serif`;
-  }
   ctx.fillText(title, 512, 82);
   return new THREE.CanvasTexture(canvas);
 }
@@ -799,7 +799,7 @@ export function buildGreetingGlobesWorld(THREE, scene, opts) {
     const segLen = toAlong - fromAlong;
     for (const side of [-1, 1]) {
       const wall = track(new THREE.Mesh(
-        new THREE.BoxGeometry(1, CANYON_WALL_H, segLen),
+        new THREE.BoxGeometry(WALL_THICK, CANYON_WALL_H, segLen),
         wrapMaterials[hall.wrap],
       ));
       wall.rotation.y = angle;
@@ -856,7 +856,7 @@ export function buildGreetingGlobesWorld(THREE, scene, opts) {
     // Title band across the mouth, facing the plaza.
     const faceAngle = Math.atan2(-hall.dirX, -hall.dirZ);
     const band = track(new THREE.Mesh(
-      new THREE.PlaneGeometry(10.4, 1.6),
+      new THREE.PlaneGeometry(TITLE_BAND_W, 1.6),
       new THREE.MeshBasicMaterial({
         map: trackTex(makeTitleTexture(THREE, hall.label.toUpperCase())),
         transparent: true, side: THREE.DoubleSide, depthWrite: false,

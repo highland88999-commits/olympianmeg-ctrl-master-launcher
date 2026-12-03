@@ -27,6 +27,9 @@ import {
   hallForCategory, canyonLength, shouldExtendCanyon, extendedCanyonLength,
   globePositions, shelfSpans, emptyGlobeKeys, hostedEntriesFor,
   greetingGlobeShareParam, findGreetingGlobeTarget,
+  EMPTY_GLOBES_PER_HALL, wallCenterlines,
+  minAdjacentWallClearance, minLandingClearance, minTitleBandClearance,
+  titleFontSize,
 } from '../lib/greeting-globes/halls.js';
 import {
   GREETING_PRICE_CENTS, GREETING_PRICE_LABEL, GREETING_BUCKET,
@@ -161,6 +164,54 @@ test('canyon length grows with hosted globes; growth triggers near the end', () 
   assert.ok(shouldExtendCanyon(90, 100), 'within 30 m of the end: grow');
   assert.ok(!shouldExtendCanyon(50, 100));
   assert.equal(extendedCanyonLength(100), 120);
+});
+
+// 56 walls (Merlin, Dec 3 ~01:29): "If there are 28 halls, then there
+// should be 56 walls." 2 wall runs per hall, each standing clear of its
+// neighbours so they count as 56 — at the old ring radius (30 m) the
+// facing wall faces overlapped by 1.00 m and the title bands by 3.67 m,
+// and the nearest wall stood 12.0 m from the landing area. The launch
+// length is the worst case: growth runs outward, where walls diverge.
+test('56 walls: 2 per hall, clear of each other and of the landing area', () => {
+  const length = canyonLength(0, EMPTY_GLOBES_PER_HALL);
+  let runs = 0;
+  for (const hall of GREETING_HALLS) {
+    const lines = wallCenterlines(hall, length);
+    assert.equal(lines.length, 2, `${hall.key} has 2 walls`);
+    runs += lines.length;
+  }
+  assert.equal(runs, 56, '28 halls × 2 walls');
+  const wallClear = minAdjacentWallClearance(length);
+  assert.ok(wallClear >= 1, `facing wall faces clear by ${wallClear.toFixed(2)} m`);
+  const bandClear = minTitleBandClearance();
+  assert.ok(bandClear > 0, `title bands clear by ${bandClear.toFixed(2)} m`);
+  const landingClear = minLandingClearance(0, 18, length);
+  assert.ok(landingClear >= 30, `nearest wall ${landingClear.toFixed(1)} m from the landing area (0, 18)`);
+});
+
+// Hall titles: every occasion fits its band — no cutoff words
+// (Merlin, Dec 3 ~01:41; Krampus title rule Dec 2 ~05:31). The shrink
+// rule is pinned with stub measures; the real titles are pinned
+// against the headless-canvas measurement (Dec 3: all 28 fit at 72 px
+// in the real Georgia canvas, widest CONGRATULATIONS 733.4 px of 940).
+// The 0.78 em/char model sits above the widest real title measured
+// (HANUKKAH, 0.75 em/char), and 15 chars is the longest real label —
+// a longer label fails here and forces a re-measure.
+test('hall titles: every occasion fits its band, no cutoff words', () => {
+  // The shrink rule: fits at 72 stays 72; exactly 940 fits; too wide
+  // steps down 4 px at a time; the floor is 24, never below.
+  assert.equal(titleFontSize(() => 100, 'X'), 72);
+  assert.equal(titleFontSize(() => 940, 'X'), 72);
+  assert.equal(titleFontSize((s) => (s > 40 ? 1200 : 900), 'X'), 40);
+  assert.equal(titleFontSize(() => 5000, 'X'), 24);
+  // Every real title fits at full size under the conservative model.
+  assert.equal(CATEGORIES.length, 28);
+  const georgia = (size, text) => text.length * size * 0.78;
+  for (const c of CATEGORIES) {
+    const title = c.label.toUpperCase();
+    assert.ok(title.length <= 15, `${title} is ${title.length} chars (measured domain ≤ 15)`);
+    assert.equal(titleFontSize(georgia, title), 72, `${title} fits at 72 px`);
+  }
 });
 
 test('globe positions: hosted first, then two empty claimable globes', () => {
