@@ -93,6 +93,8 @@ test('source pins: the seed-driven generators never touch Math.random', () => {
     'lib/earth/aether.js',
     'lib/earth/street-patch.js',
     'lib/world-engine/world-builder.js',
+    'lib/world-engine/terrain-seed.js',
+    'lib/world-engine/biome-seed.js',
   ];
   for (const f of pureFiles) {
     assert.ok(!read(f).includes('Math.random'), `${f} must stay seed-pure`);
