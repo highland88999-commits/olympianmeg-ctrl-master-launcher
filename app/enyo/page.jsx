@@ -28,6 +28,19 @@ import {
   hasLineOfSight,
 } from '@/lib/enyo-bots';
 import { MAPS, mapByKey, buildObstacles, buildSpawns } from '@/lib/enyo/maps';
+import {
+  createAimState,
+  setAimInput,
+  setSprintHeld,
+  setFiring,
+  updateAim,
+  moveSpeedScale,
+  lookScale,
+  spreadFor,
+  fovFor,
+  SPRINT_LOWER_Y,
+  SPRINT_TILT,
+} from '@/lib/enyo/aim';
 import { buildEnyoDressing, botMaterials, weaponMaterials, obstacleMaterial, groundTexture, skyDome, applyBotWalk } from '@/lib/enyo/cgi';
 import BackpackHud from '@/components/backpack/BackpackHud';
 import { fx, unlockFx, setFxEnabled, isFxEnabled } from '@/lib/fx';
@@ -545,7 +558,19 @@ function makeViewmodel(weaponKey) {
   g.add(flash, flashLight);
 
   g.position.set(0.28, -0.26, -0.5);
-  g.userData = { flash, flashLight, muzzleZ, flashT: 0 };
+  // ADS poses (ADS round Dec 3): hipPose is the rest the gun returns to;
+  // aimPose centers the weapon's sight line on the camera axis (x 0, y
+  // minus the sight height, closer in z). Sight heights from the builds
+  // above: rifle iron sights 0.125, SMG red-dot 0.115, marksman scope 0.145.
+  const sightY = weaponKey === 'marksman' ? 0.145 : weaponKey === 'smg' ? 0.115 : 0.125;
+  g.userData = {
+    flash,
+    flashLight,
+    muzzleZ,
+    flashT: 0,
+    hipPose: { x: 0.28, y: -0.26, z: -0.5 },
+    aimPose: { x: 0, y: -sightY, z: -0.42 },
+  };
   return g;
 }
 function createEngine(canvas, cfg, cb) {
@@ -774,6 +799,10 @@ function createEngine(canvas, cfg, cb) {
   let pointerLocked = false;
   let paused = false;
 
+  // ADS + sprint stance (ADS round Dec 3): pure rules in lib/enyo/aim.js.
+  const aim = createAimState();
+  let lastAiming = false;
+
   function onKeyDown(e) {
     const k = e.key.toLowerCase();
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
@@ -788,11 +817,17 @@ function createEngine(canvas, cfg, cb) {
   }
   function onMouseMove(e) {
     if (!pointerLocked || paused || over) return;
-    player.yaw -= e.movementX * 0.0022;
-    player.pitch -= e.movementY * 0.0022;
+    const sens = 0.0022 * lookScale(aim); // ADS steadies the look
+    player.yaw -= e.movementX * sens;
+    player.pitch -= e.movementY * sens;
     player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch));
   }
   function onMouseDown(e) {
+    if (e.button === 2) {
+      // Right mouse: hold to aim down sights (ADS round Dec 3).
+      if (pointerLocked && !paused && !over && player.alive) setAimInput(aim, true);
+      return;
+    }
     if (e.button !== 0) return;
     if (!pointerLocked && !isTouch) {
       canvas.requestPointerLock?.();
@@ -808,6 +843,10 @@ function createEngine(canvas, cfg, cb) {
     player.triggerHeld = true;
   }
   function onMouseUp(e) {
+    if (e.button === 2) {
+      setAimInput(aim, false);
+      return;
+    }
     if (e.button !== 0) return;
     player.firing = false;
     player.triggerHeld = false;
@@ -816,6 +855,7 @@ function createEngine(canvas, cfg, cb) {
     pointerLocked = document.pointerLockElement === canvas;
     if (!pointerLocked && !isTouch && !over && started) {
       paused = true;
+      setAimInput(aim, false); // losing the lock drops the aim
       cb.paused(true);
     } else if (pointerLocked) {
       paused = false;
@@ -866,8 +906,9 @@ function createEngine(canvas, cfg, cb) {
         joy.dx = dx / max;
         joy.dy = dy / max;
       } else if (info.role === 'look') {
-        player.yaw -= (p.x - info.x) * 0.0048;
-        player.pitch -= (p.y - info.y) * 0.0048;
+        const sens = 0.0048 * lookScale(aim); // ADS steadies the look
+        player.yaw -= (p.x - info.x) * sens;
+        player.pitch -= (p.y - info.y) * sens;
         player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch));
         info.x = p.x;
         info.y = p.y;
@@ -894,6 +935,9 @@ function createEngine(canvas, cfg, cb) {
   canvas.addEventListener('mousedown', onMouseDown);
   window.addEventListener('mouseup', onMouseUp);
   document.addEventListener('pointerlockchange', onLockChange);
+  // Right-click aims — never let the browser menu pop over the arena.
+  const onContextMenu = (e) => e.preventDefault();
+  canvas.addEventListener('contextmenu', onContextMenu);
   canvas.addEventListener('touchstart', onTouchStart, { passive: false });
   canvas.addEventListener('touchmove', onTouchMove, { passive: false });
   canvas.addEventListener('touchend', onTouchEnd);
@@ -952,7 +996,7 @@ function createEngine(canvas, cfg, cb) {
 
     const moving =
       keys.has('w') || keys.has('a') || keys.has('s') || keys.has('d') || joy.active;
-    const spread = w.spreadDeg + (moving ? w.moveSpreadDeg : 0);
+    const spread = spreadFor(w, moving, aim.aiming);
     camera.getWorldDirection(tmpDir);
     const dir = applySpread({ x: tmpDir.x, y: tmpDir.y, z: tmpDir.z }, spread, rng);
     const origin = camera.position.clone();
@@ -1017,7 +1061,9 @@ function createEngine(canvas, cfg, cb) {
     vm.userData.flashT = 0.06;
     vm.userData.flash.material.opacity = 1;
     vm.userData.flashLight.intensity = 9;
-    vm.position.z = -0.44; // kick back
+    // Kick back from the current rest pose (hip or ADS-blended).
+    const restZ = vm.userData.hipPose.z + (vm.userData.aimPose.z - vm.userData.hipPose.z) * aim.blend;
+    vm.position.z = restZ + 0.06;
 
     cb.hud(snapshotHud());
     checkWin();
@@ -1141,6 +1187,8 @@ function createEngine(canvas, cfg, cb) {
   function endGame(won, reason) {
     over = true;
     result = { won, reason };
+    setAimInput(aim, false);
+    setSprintHeld(aim, false);
     if (won) fx.gameWin(); // central FX: full match-win fanfare
     else fx.menuClose(); // defeat: a soft settle, no buzz-shame
     document.exitPointerLock?.();
@@ -1252,8 +1300,19 @@ function createEngine(canvas, cfg, cb) {
         ix += joy.dx;
         iz += joy.dy;
       }
-      const sprinting = (keys.has('shift') || (joy.active && Math.hypot(joy.dx, joy.dy) > 0.92)) && iz < 0;
-      const speed = sprinting ? SPRINT : WALK;
+      // Stances (ADS round Dec 3): firing cancels the sprint, sprint
+      // cancels ADS, ADS slows movement. Pure rules in lib/enyo/aim.js.
+      // triggerHeld covers semi-auto taps (player.firing is auto-only).
+      setFiring(aim, player.firing || player.triggerHeld);
+      const wantSprint = (keys.has('shift') || (joy.active && Math.hypot(joy.dx, joy.dy) > 0.92)) && iz < 0;
+      setSprintHeld(aim, wantSprint);
+      const sprinting = aim.sprinting;
+      const speed = (sprinting ? SPRINT : WALK) * moveSpeedScale(aim);
+      updateAim(aim, dt);
+      if (aim.aiming !== lastAiming) {
+        lastAiming = aim.aiming;
+        cb.aim?.(aim.aiming);
+      }
       // Camera-relative movement: forward = (-sin yaw, -cos yaw), right = (cos yaw, -sin yaw).
       const fx = -Math.sin(player.yaw);
       const fz = -Math.cos(player.yaw);
@@ -1309,12 +1368,26 @@ function createEngine(canvas, cfg, cb) {
       );
       camera.rotation.set(player.pitch, player.yaw, 0);
 
-      // Viewmodel sway + reload dip + muzzle flash decay.
-      vm.position.z += (-0.5 - vm.position.z) * Math.min(1, dt * 10);
+      // ADS zoom: FOV eases toward the weapon's ADS FOV with the aim blend.
+      const targetFov = fovFor(w, aim.blend);
+      if (Math.abs(camera.fov - targetFov) > 0.01) {
+        camera.fov = targetFov;
+        camera.updateProjectionMatrix();
+      }
+
+      // Viewmodel pose: hip rest, ADS centering, sprint lower, reload dip.
+      // (ADS round Dec 3: poses live in vm.userData, blends in lib/enyo/aim.js.)
+      const hip = vm.userData.hipPose;
+      const ap = vm.userData.aimPose;
+      const b = aim.blend;
+      const sb = aim.sprintBlend;
+      vm.position.z += (hip.z + (ap.z - hip.z) * b - vm.position.z) * Math.min(1, dt * 10);
+      vm.position.x += (hip.x + (ap.x - hip.x) * b - vm.position.x) * Math.min(1, dt * 12);
+      vm.position.y += (hip.y + (ap.y - hip.y) * b - SPRINT_LOWER_Y * sb - vm.position.y) * Math.min(1, dt * 12);
       if (player.reloading) {
         vm.rotation.x = -0.5 * Math.sin((1 - player.reloadT / w.reloadTime) * Math.PI);
       } else {
-        vm.rotation.x *= 0.9;
+        vm.rotation.x += (SPRINT_TILT * sb - vm.rotation.x) * Math.min(1, dt * 10);
       }
       if (vm.userData.flashT > 0) {
         vm.userData.flashT -= dt;
@@ -1324,7 +1397,11 @@ function createEngine(canvas, cfg, cb) {
         }
       }
     } else {
-      // Dead: countdown to respawn.
+      // Dead: countdown to respawn. Death drops the stance — no ADS, no sprint.
+      if (aim.aimHeld || aim.aiming || aim.sprinting) {
+        setAimInput(aim, false);
+        setSprintHeld(aim, false);
+      }
       player.respawnT -= dt;
       if (player.respawnT <= 0) respawnPlayer();
     }
@@ -1448,6 +1525,11 @@ function createEngine(canvas, cfg, cb) {
         else player.fireT = 0;
       }
     },
+    setAiming(v) {
+      // Mobile AIM orb (and any hold-to-aim input): raw aim input; the
+      // loop resolves the stance (sprint blocks ADS) and reports it.
+      setAimInput(aim, v);
+    },
     jump() {
       touchJump = true;
       setTimeout(() => {
@@ -1474,6 +1556,7 @@ function createEngine(canvas, cfg, cb) {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('mousemove', onMouseMove);
       canvas.removeEventListener('mousedown', onMouseDown);
+      canvas.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('mouseup', onMouseUp);
       document.removeEventListener('pointerlockchange', onLockChange);
       canvas.removeEventListener('touchstart', onTouchStart);
@@ -1555,6 +1638,7 @@ export default function EnyoPage() {
   const [paused, setPaused] = useState(false);
   const [isTouch, setIsTouch] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [aiming, setAiming] = useState(false); // ADS stance, for the AIM orb + reticle
   const [result, setResult] = useState(null);
   const [reduced, setReduced] = useState(false);
 
@@ -1615,6 +1699,7 @@ export default function EnyoPage() {
     setHitmark(null);
     setDmgDir(null);
     setPaused(false);
+    setAiming(false);
     const canvas = canvasRef.current;
     if (!canvas) return;
     const touch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
@@ -1646,6 +1731,7 @@ export default function EnyoPage() {
         },
         paused: (p) => setPaused(p),
         touchUI: () => setIsTouch(true),
+        aim: (a) => setAiming(a),
         joy: (j) => {
           const now = performance.now();
           if (now - joyT > 90 || j.active !== joy.active) {
@@ -1672,6 +1758,7 @@ export default function EnyoPage() {
     destroyEngine();
     setPhase('menu');
     setHud(null);
+    setAiming(false);
   }, [destroyEngine]);
 
   const toggleMute = useCallback(() => {
@@ -1811,9 +1898,9 @@ export default function EnyoPage() {
             <div className="text-[12px] text-neutral-400 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
               <div><span className="text-neutral-200 font-bold">Mouse</span> — look (click the arena to lock)</div>
               <div><span className="text-neutral-200 font-bold">WASD</span> — move · <span className="text-neutral-200 font-bold">Shift</span> — sprint</div>
-              <div><span className="text-neutral-200 font-bold">Click</span> — fire · <span className="text-neutral-200 font-bold">R</span> — reload</div>
+              <div><span className="text-neutral-200 font-bold">Click</span> — fire · <span className="text-neutral-200 font-bold">R</span> — reload · <span className="text-neutral-200 font-bold">Right click</span> — aim down sights</div>
               <div><span className="text-neutral-200 font-bold">Space</span> — jump · <span className="text-neutral-200 font-bold">1/2/3</span> — swap weapon</div>
-              <div><span className="text-neutral-200 font-bold">Touch</span> — left stick moves, drag right side to look, FIRE button shoots</div>
+              <div><span className="text-neutral-200 font-bold">Touch</span> — left stick moves, drag right side to look, FIRE shoots, hold AIM to aim</div>
               <div className="sm:col-span-2"><span className="text-neutral-200 font-bold">Esc</span> — pause (your backpack sits on the pause screen)</div>
             </div>
 
@@ -1841,7 +1928,7 @@ export default function EnyoPage() {
           {/* reticle */}
           {phase === 'playing' && !paused && (
             <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none">
-              <div className="w-[44px] h-[44px] relative" style={{ filter: 'drop-shadow(0 0 6px rgba(255,200,90,0.9))' }}>
+              <div className={`w-[44px] h-[44px] relative transition-transform duration-100 ${aiming ? 'scale-75' : ''}`} style={{ filter: 'drop-shadow(0 0 6px rgba(255,200,90,0.9))' }}>
                 <div className="absolute rounded-full" style={{ inset: 6, border: '2px solid rgba(255,210,120,0.9)' }} />
                 <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[4px] h-[4px] rounded-full" style={{ background: '#ffd878' }} />
                 <div className="absolute left-1/2 top-0 -translate-x-1/2 w-[2px] h-[9px]" style={{ background: 'rgba(255,210,120,0.9)' }} />
@@ -1994,32 +2081,46 @@ export default function EnyoPage() {
                 />
               </div>
               <div className="absolute right-5 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] flex flex-col items-end gap-3">
-                <button
-                  className="w-20 h-20 rounded-full bg-red-600/80 border-2 border-red-400/60 text-white font-black text-sm active:bg-red-500"
-                  onTouchStart={(e) => { e.preventDefault(); engineRef.current?.setFiring(true); }}
-                  onTouchEnd={(e) => { e.preventDefault(); engineRef.current?.setFiring(false); }}
-                  aria-label="Fire"
-                >
-                  FIRE
-                </button>
+                {/* Touch buttons: no preventDefault() here — React attaches
+                    touch listeners passively, so it is a no-op that only
+                    logs a console error on every tap (ADS round Dec 3). */}
+                <div className="flex items-end gap-3">
+                  <button
+                    className={`w-16 h-16 rounded-full border text-[11px] font-bold ${aiming ? 'bg-amber-400/50 border-amber-300/80' : 'bg-white/10 border-white/30'} active:bg-amber-400/40`}
+                    onTouchStart={() => engineRef.current?.setAiming(true)}
+                    onTouchEnd={() => engineRef.current?.setAiming(false)}
+                    onTouchCancel={() => engineRef.current?.setAiming(false)}
+                    aria-label="Aim down sights"
+                  >
+                    AIM
+                  </button>
+                  <button
+                    className="w-20 h-20 rounded-full bg-red-600/80 border-2 border-red-400/60 text-white font-black text-sm active:bg-red-500"
+                    onTouchStart={() => engineRef.current?.setFiring(true)}
+                    onTouchEnd={() => engineRef.current?.setFiring(false)}
+                    aria-label="Fire"
+                  >
+                    FIRE
+                  </button>
+                </div>
                 <div className="flex gap-2">
                   <button
                     className="w-14 h-14 rounded-full bg-white/10 border border-white/30 text-[10px] font-bold"
-                    onTouchStart={(e) => { e.preventDefault(); engineRef.current?.jump(); }}
+                    onTouchStart={() => engineRef.current?.jump()}
                     aria-label="Jump"
                   >
                     JUMP
                   </button>
                   <button
                     className="w-14 h-14 rounded-full bg-white/10 border border-white/30 text-[10px] font-bold"
-                    onTouchStart={(e) => { e.preventDefault(); engineRef.current?.reload(); }}
+                    onTouchStart={() => engineRef.current?.reload()}
                     aria-label="Reload"
                   >
                     RELOAD
                   </button>
                   <button
                     className="w-14 h-14 rounded-full bg-white/10 border border-white/30 text-[10px] font-bold"
-                    onTouchStart={(e) => { e.preventDefault(); engineRef.current?.cycleWeapon(); }}
+                    onTouchStart={() => engineRef.current?.cycleWeapon()}
                     aria-label="Swap weapon"
                   >
                     SWAP
