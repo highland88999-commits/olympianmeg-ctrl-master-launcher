@@ -1554,7 +1554,7 @@ function SceneContent({ profile, timeOfDay, mode, inputRef, roverCmd, onRoverCha
       <DayNightRig shade="earth" fogDensity={0.004} timeOfDay={timeOfDay} moonColor="#ff5040" moonIntensity={2.5} />
       <Mars2SpaceSky timeOfDay={timeOfDay} spaceFRef={spaceFRef} />
       <Mars2SpaceStars spaceFRef={spaceFRef} />
-      <Mars2SpaceBodies timeOfDay={timeOfDay} spaceFRef={spaceFRef} onEnter={onSpaceEnter} />
+      <Mars2SpaceBodies timeOfDay={timeOfDay} spaceFRef={spaceFRef} onEnter={onSpaceEnter} shipRef={shipRef} />
       <Mars2RedMoon timeOfDay={timeOfDay} />
       <Mars2Sun timeOfDay={timeOfDay} />
       {/* cool fill from the opposite side so the night never goes

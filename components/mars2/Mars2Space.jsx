@@ -37,7 +37,8 @@ import * as THREE from 'three';
 import { getParticleTexture } from '@/lib/particles/sprites';
 import { makeMoonTexture } from '../HubMoon';
 import VanGoghText from '../VanGoghText';
-import { materialForPlanet } from '@/lib/planet-cgi/textures';
+import { planetMaps, saturnRingTexture, spotSwirlTexture, spotAnchorOnSphere, GREAT_RED_SPOT_UV } from '@/lib/planet-cgi/textures';
+import { CRYSTAL_FROST_IMAGE } from '@/lib/fortress/frost-textures';
 import { dayNightFor, dateMsForSolarTime, getDayNightPlace, rgbStr } from '@/lib/day-night';
 import { recenterLookOffset, dampLookAngle } from '@/lib/planet-walker';
 import { pullEasedProgress } from '@/lib/sun-base';
@@ -52,6 +53,7 @@ import {
   isSolarPlanetTriggerPoint,
   planetPushOut,
   SOLAR_PLANET_PULL_STOP_M,
+  SOLAR_PLANET_VISIT_CLEARANCE_M,
   SPACE_STAR_RADIUS_M,
   MARS_SUN_BODY_RADIUS_M,
   MARS_SUN_PULL_STOP_M,
@@ -197,7 +199,7 @@ export function Mars2SpaceStars({ spaceFRef }) {
 // so space never shows a body the surface sky does not have.
 // Tap one in space, or fly into it, and the hub pull carries you
 // in (1.4 s, ease-in cubic) — then onEnter opens the destination.
-export function Mars2SpaceBodies({ timeOfDay, spaceFRef, onEnter }) {
+export function Mars2SpaceBodies({ timeOfDay, spaceFRef, onEnter, shipRef }) {
   const { camera } = useThree();
   const [positions, setPositions] = useState(() => {
     try {
@@ -217,26 +219,58 @@ export function Mars2SpaceBodies({ timeOfDay, spaceFRef, onEnter }) {
   const moonMaps = useMemo(() => makeMoonTexture(), []);
   const glowTex = useMemo(() => getParticleTexture('glow') || undefined, []);
   // The solar system (Merlin, Nov 17, 2026 — redesigned): the
-  // planets hang at fixed positions in the space layer. Their
-  // materials are CLONES of the shared planet materials
-  // (materialForPlanet caches one material per family+seed+tint
-  // and marks it shared — mutating its opacity would fade every
-  // world wearing it, so each planet here owns its clone, with a
-  // dim emissive so it still reads on the night side).
+  // planets hang at fixed positions in the space layer. Each one
+  // wears its own procedural map UNLIT: the wrap itself is the
+  // light. The old lit material + flat emissive tint went dark
+  // on the night side — at night the lit term died and only the
+  // uniform emissive showed, so every planet read as a flat
+  // tinted disc (Merlin's Mars 2 video: Jupiter plain tan, no
+  // bands). Unlit carries the map in all light, the way the Moon
+  // photo and the sun/moon bodies already do in this file. The
+  // maps are cached per family+seed, so each planet owns only
+  // its material, never the shared map — the fade below mutates
+  // opacity alone. Band softness is per planet (SOLAR_PLANETS):
+  // Jupiter keeps its hard bands; Venus, Uranus, Neptune and
+  // Saturn soften toward their mean band colour.
   const planets = useMemo(() => solarPlanetPositions(), []);
   const planetMats = useMemo(() => planets.map((p) => {
     if (p.photo) return null; // the Moon wears the photo (own JSX material)
-    const m = materialForPlanet(p.family, `${p.key}-space`, p.tint).clone();
-    m.transparent = true;
-    m.emissive = new THREE.Color(p.tint);
-    m.emissiveIntensity = 0.35;
-    return m;
+    const maps = planetMaps(p.family, `${p.key}-space`, { softBands: p.bandSoftness ?? 0 });
+    return new THREE.MeshBasicMaterial({
+      map: maps.map,
+      color: new THREE.Color(p.tint),
+      transparent: true,
+    });
   }), [planets]);
   useEffect(() => () => {
     planetMats.forEach((m) => { if (m) m.dispose(); });
   }, [planetMats]);
+  // Jupiter's Great Red Spot: a rust swirl decal riding the surface
+  // at its UV (southern temperate belt), long axis along the
+  // latitude — east is up × normal, north is normal × east, so
+  // the spot lies flat on the sphere instead of spinning to an
+  // arbitrary angle. Static: the planets here do not turn, so a
+  // spinning spot would read as a bug, not a storm.
+  const jupiterSpot = useMemo(() => {
+    const j = planets.find((p) => p.key === 'jupiter');
+    if (!j) return null;
+    const anchor = spotAnchorOnSphere(GREAT_RED_SPOT_UV, j.radiusM, 0.6);
+    const n = new THREE.Vector3(anchor.normal.x, anchor.normal.y, anchor.normal.z);
+    const east = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), n);
+    if (east.lengthSq() < 1e-6) east.set(1, 0, 0);
+    east.normalize();
+    const north = new THREE.Vector3().crossVectors(n, east).normalize();
+    const m = new THREE.Matrix4().makeBasis(east, north, n);
+    return {
+      position: [anchor.position.x, anchor.position.y, anchor.position.z],
+      quaternion: new THREE.Quaternion().setFromRotationMatrix(m),
+    };
+  }, [planets]);
+  const jupiterSpotTex = useMemo(() => spotSwirlTexture(), []);
+  const saturnRingTex = useMemo(() => saturnRingTexture(), []);
   const photoMatRef = useRef();
   const planetRingRef = useRef();
+  const jupiterSpotMatRef = useRef();
   const labelsGroupRef = useRef();
   const sunMatRef = useRef();
   const sunHaloRef = useRef();
@@ -245,13 +279,19 @@ export function Mars2SpaceBodies({ timeOfDay, spaceFRef, onEnter }) {
   const enteredRef = useRef(false);
   const pullRef = useRef({ active: false, from: null, target: null, center: null, startMs: 0, route: null });
 
+  // A pull carries the camera to a body. route null means a VISIT:
+  // a world-less planet — the orb flies to a hover just off its
+  // surface instead of opening a world. A real entry latches
+  // (one pull, one destination); a visit does not latch, so the
+  // pilot can visit another planet after.
   const startPull = (bodyPos, route, stopShort, fromPos) => {
     if (enteredRef.current || !onEnter) return;
     const from = fromPos ? { x: fromPos.x, y: fromPos.y, z: fromPos.z } : { x: camera.position.x, y: camera.position.y, z: camera.position.z };
-    enteredRef.current = true;
+    if (route) enteredRef.current = true;
     spaceFRef.current.pullActive = true;
     pullRef.current = {
       active: true,
+      visit: !route,
       from: new THREE.Vector3(from.x, from.y, from.z),
       target: new THREE.Vector3(),
       center: new THREE.Vector3(bodyPos.x, bodyPos.y, bodyPos.z),
@@ -274,16 +314,42 @@ export function Mars2SpaceBodies({ timeOfDay, spaceFRef, onEnter }) {
       if (m) m.opacity = spaceF;
     });
     if (planetRingRef.current) planetRingRef.current.opacity = spaceF * 0.7;
+    if (jupiterSpotMatRef.current) jupiterSpotMatRef.current.opacity = spaceF;
     if (labelsGroupRef.current) labelsGroupRef.current.visible = spaceF > 0.05;
     const pull = pullRef.current;
     if (pull.active) {
       const p = pullEasedProgress(performance.now() - pull.startMs);
       state.camera.position.lerpVectors(pull.from, pull.target, p);
       state.camera.lookAt(pull.center.x, pull.center.y, pull.center.z);
+      if (pull.visit) {
+        // A visit carries the SHIP, not just the camera — the
+        // ShipRig resumes from the ship's position when the pull
+        // ends, so the orb itself must arrive at the hover point.
+        const ship = shipRef && shipRef.current;
+        if (ship) {
+          ship.x = pull.from.x + (pull.target.x - pull.from.x) * p;
+          ship.y = pull.from.y + (pull.target.y - pull.from.y) * p;
+          ship.z = pull.from.z + (pull.target.z - pull.from.z) * p;
+        }
+      }
       if (p >= 1) {
         pull.active = false;
         spaceFRef.current.pullActive = false;
-        if (onEnter) onEnter(pull.route);
+        if (pull.visit) {
+          const ship = shipRef && shipRef.current;
+          if (ship) {
+            // Face the planet: the rig's gaze resumes from the
+            // ship heading, so turn the orb to look at its visit.
+            // Forward is (-sin h, -cos h) — the rover's law.
+            const dx = pull.center.x - ship.x;
+            const dz = pull.center.z - ship.z;
+            ship.heading = Math.atan2(-dx, -dz);
+            ship.speed = 0;
+            ship.vy = 0;
+          }
+        } else if (pull.route && onEnter) {
+          onEnter(pull.route);
+        }
       }
       return;
     }
@@ -294,14 +360,14 @@ export function Mars2SpaceBodies({ timeOfDay, spaceFRef, onEnter }) {
     } else if (isMarsMoonTriggerPoint(cam, positions)) {
       startPull(positions.moonPos, MARS_MOON_ENTRY_ROUTE, MARS_MOON_PULL_STOP_M, cam);
     } else {
-      // A destination planet: fly into it and the pull carries
-      // you to its world. A visible-only planet has no route —
-      // there is nowhere to land — so flying into it does nothing
-      // here (the rig keeps the orb out of its surface).
+      // Fly into a planet and the pull carries you there: a
+      // destination opens its world; a world-less planet takes
+      // a visit pull to a hover just off its surface (the rig
+      // keeps the orb out of the surface either way).
       for (const p of planets) {
-        if (!p.route) continue;
         if (isSolarPlanetTriggerPoint(cam, p)) {
-          startPull(p.pos, p.route, SOLAR_PLANET_PULL_STOP_M, cam);
+          if (p.route) startPull(p.pos, p.route, SOLAR_PLANET_PULL_STOP_M, cam);
+          else startPull(p.pos, null, p.radiusM + SOLAR_PLANET_VISIT_CLEARANCE_M, cam);
           break;
         }
       }
@@ -324,13 +390,16 @@ export function Mars2SpaceBodies({ timeOfDay, spaceFRef, onEnter }) {
     if (!inSpace() || positions.moonVis <= 0.05) return;
     startPull(positions.moonPos, MARS_MOON_ENTRY_ROUTE, MARS_MOON_PULL_STOP_M);
   };
-  // A destination planet, tapped in space: the pull carries you
-  // to its world. A visible-only planet has no route and no tap.
+  // A planet, tapped in space: a destination pulls you into its
+  // world; a world-less planet pulls the orb to a hover just off
+  // its surface for a close look (the visit) — no navigation,
+  // because there is no world to land in.
   const planetClick = (planet) => (e) => {
     if (e.delta > 10) return;
     e.stopPropagation();
-    if (!inSpace() || !planet.route) return;
-    startPull(planet.pos, planet.route, SOLAR_PLANET_PULL_STOP_M);
+    if (!inSpace()) return;
+    if (planet.route) startPull(planet.pos, planet.route, SOLAR_PLANET_PULL_STOP_M);
+    else startPull(planet.pos, null, planet.radiusM + SOLAR_PLANET_VISIT_CLEARANCE_M);
   };
   const pointerProps = (click) => ({
     onClick: click,
@@ -359,7 +428,7 @@ export function Mars2SpaceBodies({ timeOfDay, spaceFRef, onEnter }) {
       {/* the solar system: real bodies to fly to and look at */}
       {planets.map((p, i) => (
         <group key={p.key} position={[p.pos.x, p.pos.y, p.pos.z]}>
-          <mesh {...(p.route ? pointerProps(planetClick(p)) : {})} material={p.photo ? undefined : planetMats[i]}>
+          <mesh {...pointerProps(planetClick(p))} material={p.photo ? undefined : planetMats[i]}>
             <sphereGeometry args={[p.radiusM, 32, 32]} />
             {p.photo ? (
               <meshBasicMaterial ref={photoMatRef} map={moonMaps.map} color="#ffffff" fog={false} transparent opacity={0} depthWrite={false} />
@@ -368,7 +437,13 @@ export function Mars2SpaceBodies({ timeOfDay, spaceFRef, onEnter }) {
           {p.rings ? (
             <mesh rotation={[Math.PI / 2 - 0.35, 0, 0]}>
               <ringGeometry args={[p.radiusM * 1.3, p.radiusM * 2.2, 64]} />
-              <meshBasicMaterial ref={planetRingRef} color="#d8c49a" fog={false} transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} />
+              <meshBasicMaterial ref={planetRingRef} map={saturnRingTex} color="#ffffff" fog={false} transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} />
+            </mesh>
+          ) : null}
+          {p.key === 'jupiter' && jupiterSpot ? (
+            <mesh position={jupiterSpot.position} quaternion={jupiterSpot.quaternion} renderOrder={1}>
+              <planeGeometry args={[14, 9]} />
+              <meshBasicMaterial ref={jupiterSpotMatRef} map={jupiterSpotTex} fog={false} transparent opacity={0} depthWrite={false} />
             </mesh>
           ) : null}
         </group>
@@ -409,6 +484,19 @@ export function Mars2SpaceBodies({ timeOfDay, spaceFRef, onEnter }) {
 export function ShipModel({ shipRef }) {
   const groupRef = useRef();
   const ringRef = useRef();
+  // The ring's wrap (Merlin, Dec 2, 2026): his frost photograph —
+  // the database entry fortress-crystal-frost (the sent image IS
+  // that photograph, so no duplicate entry). Mirrored in every
+  // edge (the standing wrap rule), tiled 6× around the ring.
+  // Unlit, like the ring was — the frost reads at night in space.
+  const frostTex = useMemo(() => {
+    const tex = new THREE.TextureLoader().load(CRYSTAL_FROST_IMAGE);
+    tex.wrapS = THREE.MirroredRepeatWrapping;
+    tex.wrapT = THREE.MirroredRepeatWrapping;
+    tex.repeat.set(6, 1);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }, []);
   useFrame((state) => {
     const g = groupRef.current;
     const ship = shipRef.current;
@@ -428,10 +516,10 @@ export function ShipModel({ shipRef }) {
         <sphereGeometry args={[ORB_RADIUS_M, 48, 32]} />
         <meshStandardMaterial color="#bfefff" transparent opacity={0.16} roughness={0.08} metalness={0} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
-      {/* the equator ring */}
+      {/* the equator ring — wrapped in the frost texture */}
       <mesh ref={ringRef} rotation={[Math.PI / 2, 0, 0]} renderOrder={11}>
         <torusGeometry args={[ORB_RADIUS_M, 0.07, 12, 64]} />
-        <meshBasicMaterial color="#7fe8e0" transparent opacity={0.85} depthWrite={false} />
+        <meshBasicMaterial color="#7fe8e0" map={frostTex} transparent opacity={0.85} depthWrite={false} />
       </mesh>
       {/* the platform under the rider's feet */}
       <mesh position={[0, -ORB_RADIUS_M + 0.35, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={11}>

@@ -442,7 +442,12 @@ describe('mars-2 space: the solar system', () => {
     assert.match(space, /isSolarPlanetTriggerPoint/);
     assert.match(space, /planetPushOut/);
     assert.match(space, /SOLAR_PLANET_PULL_STOP_M/);
-    assert.match(space, /materialForPlanet/);
+    // Unlit maps, not the old lit shared material + emissive wash:
+    // the wrap itself is the light, so the planets read at night.
+    assert.match(space, /planetMaps/, 'planets wear their procedural maps');
+    assert.match(space, /MeshBasicMaterial/, 'unlit — the wrap reads in all light');
+    assert.ok(!space.includes('materialForPlanet'), 'no lit shared material on the space planets');
+    assert.ok(!space.includes('emissiveIntensity'), 'no flat emissive wash on the space planets');
     assert.match(space, /ringGeometry/, 'Saturn wears its rings');
     assert.match(space, /VanGoghText/, 'each planet wears its name');
     assert.match(space, /camera\.position\.set\(ship\.x, ship\.y, ship\.z\)/, 'the camera sits inside the orb');
