@@ -6,6 +6,7 @@ import { mulberry32 } from '@/lib/babel/rand';
 import { prefersReducedMotion } from '@/lib/babel/walk';
 import { pushOutOfCircles } from '@/lib/babel/arena-collide';
 import { enemyStatsForWave, bossStatsForWave } from '@/lib/babel/duat-arena';
+import { anubisMaps } from '@/lib/babel/duat-anubis-textures';
 
 // ---------------------------------------------------------------------------
 // DuatEnemies — the Duat arena enemy layer (models + AI steering).
@@ -39,6 +40,9 @@ const SEED_SALT = 0xd041;
 const PYRAMID = { x: 0, z: -45 }; // spawn ring is centred on the pyramid
 const ATTACK_DUR = 0.5; // seconds: lunge out, hit check at 0.25s, recover
 const DIE_DUR = 0.9; // seconds: sink into the sand + fade
+const WALK_FREQ = 9; // rad/s: Anubis walk cycle — same movement language as
+// the Scorpion King's leg scuttle (sin(t*9 + i*1.9)), so the army and the
+// King read as one army, not two styles.
 
 // ---------------------------------------------------------------------------
 // Spawn
@@ -255,6 +259,14 @@ function stepDying(e) {
 
 // ---------------------------------------------------------------------------
 // Materials (cheap, flat, no shadows — phone-first)
+//
+// CGI pass (Dec 2, 2026): the Anubis big surfaces wear the Duat texture
+// maps (lib/babel/duat-anubis-textures.js — linen, nemes, bronze patina).
+// The maps are SHARED across soldiers (cached per kind+seed); the
+// materials are built per soldier because the arena writes a per-soldier
+// opacity every frame (rise fade-in + death fade-out) and shared materials
+// would fade the whole army at once. The Scorpion King's materials stay
+// flat, exactly as they were.
 // ---------------------------------------------------------------------------
 
 function makeMats() {
@@ -274,43 +286,120 @@ function makeMats() {
     emissive: new THREE.Color(0xffa726),
     emissiveIntensity: 2.0,
   });
-  return { list: [bronze, darkBronze, gold, chitin, amber], bronze, darkBronze, gold, chitin, amber };
+  // Textured Anubis surfaces — maps shared, materials per soldier (see note
+  // above). Linen: pale woven wrap (kilt + torso). Nemes: lapis+gold
+  // headdress stripes (map carries the colours, material stays white).
+  // BronzeTex: dark patina for the chest plate.
+  const texMat = (kind, color, roughness) => {
+    const maps = anubisMaps(kind, 'anubis');
+    return new THREE.MeshStandardMaterial({
+      map: maps.map,
+      bumpMap: maps.bumpMap,
+      bumpScale: maps.bumpScale,
+      roughness: roughness != null ? roughness : maps.roughness,
+      metalness: kind === 'bronze' ? 0.35 : 0.05,
+      transparent: true,
+      color,
+    });
+  };
+  const linen = texMat('linen', 0xe8dcc0);
+  const nemes = texMat('nemes', 0xffffff);
+  const bronzeTex = texMat('bronze', 0x6b4a1f);
+  return {
+    list: [bronze, darkBronze, gold, chitin, amber, linen, nemes, bronzeTex],
+    bronze,
+    darkBronze,
+    gold,
+    chitin,
+    amber,
+    linen,
+    nemes,
+    bronzeTex,
+  };
 }
 
 // ---------------------------------------------------------------------------
-// Models (primitive-built, stylized — no photorealism)
+// Models
+//
+// AnubisGeometry — CGI recreation (Dec 2, 2026), same treatment as the
+// Scorpion King: articulated limbs in pivot groups, walk animation while
+// chasing, segmented/detailed body parts, canvas-textured big surfaces,
+// emissive eyes. Same height (~2.5), same footprint, same palette, same
+// ENEMY_RADIUS 0.8 — visual swap only, no behaviour change.
+// Legs: hip pivots (thigh + shin + foot). Arms: shoulder pivots — left
+// counter-swings while walking, right holds the khopesh and swings on the
+// attack lunge (the old hook, kept). Body: chest plate + broad gold collar
+// + belt + pleated linen kilt + nemes headdress + detailed jackal head.
+// ScorpionGeometry is UNTOUCHED (the reference — do not re-style it).
 // ---------------------------------------------------------------------------
 
-function AnubisGeometry({ mats, armR }) {
-  const { bronze, darkBronze, gold, amber } = mats;
+function AnubisGeometry({ mats, armR, armL, legRefs }) {
+  const { bronze, darkBronze, gold, amber, linen, nemes, bronzeTex } = mats;
   return (
     <group>
-      {/* legs */}
-      {[-0.14, 0.14].map((lx) => (
-        <mesh key={lx} position={[lx, 0.35, 0]} material={darkBronze}>
-          <cylinderGeometry args={[0.09, 0.11, 0.7, 6]} />
-        </mesh>
+      {/* legs: hip pivots — thigh + shin + foot, walk-swung in useFrame */}
+      {[-0.14, 0.14].map((lx, i) => (
+        <group
+          key={lx}
+          position={[lx, 0.95, 0]}
+          ref={(el) => {
+            legRefs.current[i] = el;
+          }}
+        >
+          <mesh position={[0, -0.22, 0]} material={darkBronze}>
+            <cylinderGeometry args={[0.09, 0.08, 0.45, 6]} />
+          </mesh>
+          <mesh position={[0, -0.62, 0]} material={darkBronze}>
+            <cylinderGeometry args={[0.07, 0.08, 0.42, 6]} />
+          </mesh>
+          <mesh position={[0, -0.9, -0.08]} material={darkBronze}>
+            <boxGeometry args={[0.14, 0.08, 0.3]} />
+          </mesh>
+        </group>
       ))}
-      {/* kilt */}
-      <mesh position={[0, 0.88, 0]} material={gold}>
+      {/* kilt: linen under-layer + pleats + gold hem */}
+      <mesh position={[0, 0.88, 0]} material={linen}>
         <cylinderGeometry args={[0.3, 0.48, 0.42, 8]} />
       </mesh>
-      {/* torso */}
-      <mesh position={[0, 1.42, 0]} material={bronze}>
+      {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+        const a = (i / 8) * Math.PI * 2;
+        return (
+          <mesh
+            key={i}
+            position={[Math.sin(a) * 0.4, 0.88, Math.cos(a) * 0.4]}
+            rotation={[0, a, 0]}
+            material={linen}
+          >
+            <boxGeometry args={[0.13, 0.42, 0.03]} />
+          </mesh>
+        );
+      })}
+      <mesh position={[0, 0.68, 0]} material={gold}>
+        <cylinderGeometry args={[0.48, 0.5, 0.05, 8]} />
+      </mesh>
+      {/* torso: textured chest plate + broad gold collar + belt */}
+      <mesh position={[0, 1.42, 0]} material={bronzeTex}>
         <boxGeometry args={[0.55, 0.72, 0.34]} />
       </mesh>
-      {/* belt */}
       <mesh position={[0, 1.08, 0]} material={gold}>
         <boxGeometry args={[0.57, 0.1, 0.36]} />
       </mesh>
-      {/* left arm */}
-      <mesh position={[-0.38, 1.35, 0]} rotation={[0, 0, 0.15]} material={darkBronze}>
-        <cylinderGeometry args={[0.07, 0.08, 0.62, 6]} />
+      <mesh position={[0, 1.72, -0.05]} rotation={[Math.PI / 2 - 0.35, 0, 0]} material={gold}>
+        <torusGeometry args={[0.26, 0.06, 8, 16, 3.6]} />
       </mesh>
+      {/* left arm: shoulder pivot, counter-swings while walking */}
+      <group ref={armL} position={[-0.38, 1.62, 0]}>
+        <mesh position={[0, -0.28, 0]} material={darkBronze}>
+          <cylinderGeometry args={[0.07, 0.08, 0.55, 6]} />
+        </mesh>
+        <mesh position={[0, -0.62, 0]} material={darkBronze}>
+          <sphereGeometry args={[0.07, 8, 8]} />
+        </mesh>
+      </group>
       {/* right arm (pivot at shoulder) + khopesh blade */}
       <group ref={armR} position={[0.38, 1.62, 0]}>
-        <mesh position={[0, -0.3, 0]} material={darkBronze}>
-          <cylinderGeometry args={[0.07, 0.08, 0.6, 6]} />
+        <mesh position={[0, -0.28, 0]} material={darkBronze}>
+          <cylinderGeometry args={[0.07, 0.08, 0.55, 6]} />
         </mesh>
         <group position={[0, -0.62, -0.06]}>
           {/* khopesh-ish curved blade: flattened torus segment */}
@@ -323,6 +412,15 @@ function AnubisGeometry({ mats, armR }) {
           </mesh>
         </group>
       </group>
+      {/* nemes headdress: striped crown cap + shoulder drapes */}
+      <mesh position={[0, 2.18, 0]} material={nemes}>
+        <boxGeometry args={[0.36, 0.2, 0.34]} />
+      </mesh>
+      {[-0.21, 0.21].map((ex) => (
+        <mesh key={ex} position={[ex, 1.86, 0.02]} material={nemes}>
+          <boxGeometry args={[0.1, 0.55, 0.3]} />
+        </mesh>
+      ))}
       {/* jackal head: dark box skull + tapered snout + tall cone ears */}
       <mesh position={[0, 1.98, 0]} material={darkBronze}>
         <boxGeometry args={[0.3, 0.34, 0.3]} />
@@ -340,6 +438,21 @@ function AnubisGeometry({ mats, armR }) {
           <coneGeometry args={[0.07, 0.4, 6]} />
         </mesh>
       ))}
+      {/* inner ears: gold */}
+      {[-0.13, 0.13].map((ex) => (
+        <mesh
+          key={ex}
+          position={[ex, 2.3, -0.02]}
+          rotation={[0, 0, ex > 0 ? -0.18 : 0.18]}
+          material={gold}
+        >
+          <coneGeometry args={[0.035, 0.22, 6]} />
+        </mesh>
+      ))}
+      {/* brow band: gold */}
+      <mesh position={[0, 2.1, -0.15]} material={gold}>
+        <boxGeometry args={[0.28, 0.05, 0.03]} />
+      </mesh>
       {/* eyes */}
       {[-0.08, 0.08].map((ex) => (
         <mesh key={ex} position={[ex, 2.0, -0.16]} material={amber}>
@@ -431,7 +544,9 @@ function EnemyModel({ enemy, reducedRef }) {
   const group = useRef();
   const rings = useRef([null, null, null]);
   const legGroups = useRef([]);
+  const anubisLegs = useRef([]);
   const armR = useRef();
+  const armL = useRef();
   const mats = useMemo(() => makeMats(), []);
 
   useFrame(({ clock }) => {
@@ -444,7 +559,23 @@ function EnemyModel({ enemy, reducedRef }) {
     const fx = -Math.sin(e.yaw);
     const fz = -Math.cos(e.yaw);
     const l = e.lunge || 0;
-    gr.position.set(e.pos.x + fx * l * 0.5, e.y, e.pos.z + fz * l * 0.5);
+
+    // Anubis walk: legs swing + left arm counter-swings while chasing,
+    // body bobs — same 9 rad/s movement language as the King's scuttle.
+    // Static under reduced motion (like the King's legs).
+    const t = clock.elapsedTime;
+    const walking = !reduced && e.type === 'anubis' && e.state === 'chase';
+    const wt = t * WALK_FREQ;
+    for (let i = 0; i < anubisLegs.current.length; i++) {
+      const lg = anubisLegs.current[i];
+      if (lg) lg.rotation.x = walking ? Math.sin(wt + i * Math.PI) * 0.5 : 0;
+    }
+    if (armL.current) {
+      armL.current.rotation.x = walking ? Math.sin(wt + Math.PI) * 0.4 : 0;
+    }
+    const bobY = walking ? Math.abs(Math.sin(wt)) * 0.05 : 0;
+
+    gr.position.set(e.pos.x + fx * l * 0.5, e.y + bobY, e.pos.z + fz * l * 0.5);
     gr.rotation.y = e.yaw;
 
     // Fade (rise-in under reduced motion, sink-out on death).
@@ -469,7 +600,6 @@ function EnemyModel({ enemy, reducedRef }) {
 
     // Scorpion: scuttle the legs while chasing (static if reduced motion).
     const scuttle = !reduced && e.state === 'chase';
-    const t = clock.elapsedTime;
     for (let i = 0; i < legGroups.current.length; i++) {
       const lg = legGroups.current[i];
       if (lg) lg.rotation.x = scuttle ? Math.sin(t * 9 + i * 1.9) * 0.3 : 0;
@@ -481,7 +611,7 @@ function EnemyModel({ enemy, reducedRef }) {
       {enemy.type === 'scorpion' ? (
         <ScorpionGeometry mats={mats} legGroups={legGroups} />
       ) : (
-        <AnubisGeometry mats={mats} armR={armR} />
+        <AnubisGeometry mats={mats} armR={armR} armL={armL} legRefs={anubisLegs} />
       )}
       {/* sand-puff rings */}
       {[0, 1, 2].map((i) => (
