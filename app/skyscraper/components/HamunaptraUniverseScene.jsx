@@ -1,12 +1,69 @@
+// app/skyscraper/components/HamunaptraUniverseScene.jsx — the Hamunaptra
+// combat scene: desert valley, 3 great pyramids, castle, sphinx, Anubis
+// as the wave-3 boss. Mounted BOTH as the Skyscraper plot (in-place,
+// no props) AND as the standalone /hamunaptra route.
+//
+// DEC 2 FIX ROUND (controls + sand): the camera is no longer a drei
+// OrbitControls — the scene now runs the house walker (the same
+// ControlsCore + walker pattern Krampus uses): the /hamunaptra page
+// wires ControlsCore (joystick bottom-left, JUMP orb, fullscreen orb
+// top-right, hint pill) into moveRef/jumpRef; the Skyscraper plot
+// passes no refs, so the plot keeps drag-look only and nothing moves
+// there, exactly like before. Drag turns the facing (the drag IS the
+// turn, like the Krampus walker — there is no separate heading to
+// recenter onto on foot; recentering would drag the aim off every
+// minion the player turns to face). The drag uses the shared
+// dragLookStep (a full swipe turns 180°) and the live facing eases
+// toward the drag targets at 20/s (dampLookAngle). The sand ground
+// wears the sandstone wrap from the texture database
+// (lib/hamunaptra/sand-texture.js); the pyramids, castle, sphinx,
+// tunnels and torches keep the wall texture — the order was the sand.
+//
+// THE CAMERA IS THE PLAYER — the minions and Anubis chase
+// state.camera.position, so every camera move below has to keep the
+// camera inside the arena and above the ground (or the enemies run
+// to a point the player cannot see). The walker bounds (±9000 box)
+// and the tunnel groundHeight below are the same limits the old
+// OrbitControls block enforced.
+
 'use client';
 import { useRef, useMemo, useState, useEffect } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Html, OrbitControls, Sparkles, useTexture } from '@react-three/drei';
+import { Html, Sparkles, useTexture } from '@react-three/drei';
 import { recordSoulArrival } from '../../../lib/land-of-the-dead/souls.js';
+import { createWalker, stepWalker, walkerCamera } from '../../../lib/world/walk-controls.js';
+import { dragLookStep } from '../../../lib/world/controls-core.js';
+import { dampLookAngle } from '../../../lib/planet-walker.js';
+import { SANDSTONE_IMAGE } from '../../../lib/hamunaptra/sand-texture.js';
 
 const SAND_COLOR = "#c2b280";
 const TORCH_COLOR = "#ff8800";
+
+// The scene was built as a diorama at kilometre scale (the pyramids
+// are 600 tall, the arena is 20000 across) and the camera has always
+// flown at 50 above the sand — that altitude is the scene's designed
+// viewpoint, so the walker runs at scene scale: eye 50 (not the
+// stock 2.4), walk speed 350 (the minions run at 350 — the player
+// must be able to keep pace with them, not be outrun by them).
+const HAMUNAPTRA_EYE = 50;
+const HAMUNAPTRA_WALK_SPEED = 350;
+const HAMUNAPTRA_GRAVITY = 150;
+const HAMUNAPTRA_JUMP_V = 60;
+
+// The tunnel mouth, as the old camera block defined it: within 400
+// of the origin and z > 0, the camera target drops from 50 toward
+// -80 (targetY = max(-80, 50 - (400 - dist) * 0.4)). As a ground
+// height for the walker that is targetY minus the eye: 0 outside
+// the mouth, sliding to -130 at the origin, so the eye (50 above
+// the floor) lands the camera at -80 — exactly where the old block
+// put it. The function is continuous, so the descent stays smooth
+// with no extra easing.
+function hamunaptraGroundHeight(x, z) {
+    const dist = Math.sqrt(x * x + z * z);
+    if (dist < 400 && z > 0) return Math.max(-130, -((400 - dist) * 0.4));
+    return 0;
+}
 
 // Helper to calculate repeating UVs based on geometry size for "True Size" mapping
 function applyTrueScaleUV(geometry, scaleX, scaleY) {
@@ -18,8 +75,8 @@ function applyTrueScaleUV(geometry, scaleX, scaleY) {
     }
 }
 
-export default function HamunaptraUniverseScene() {
-    const { camera } = useThree();
+export default function HamunaptraUniverseScene({ moveRef, jumpRef } = {}) {
+    const { gl } = useThree();
 
     // 🚀 GAME STATE
     const [wave, setWave] = useState(1);
@@ -34,6 +91,18 @@ export default function HamunaptraUniverseScene() {
     wallTex.wrapS = wallTex.wrapT = THREE.MirroredRepeatWrapping;
     wallTex.colorSpace = THREE.SRGBColorSpace;
     const wallMat = useMemo(() => new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.9, metalness: 0.1 }), [wallTex]);
+
+    // The sand ground wears the sandstone wrap from the texture
+    // database (entry 'rock-sandstone'), mirrored in every edge per
+    // the standing wrap rule. The ground geometry already carries a
+    // 100x100 true-scale UV, so the texture repeat stays 1 — the
+    // geometry does the tiling, one tile per 200 m. The pyramids,
+    // castle, sphinx, tunnels and torches keep wallMat (the order
+    // was the sand only).
+    const sandTex = useTexture(SANDSTONE_IMAGE);
+    sandTex.wrapS = sandTex.wrapT = THREE.MirroredRepeatWrapping;
+    sandTex.colorSpace = THREE.SRGBColorSpace;
+    const sandMat = useMemo(() => new THREE.MeshStandardMaterial({ map: sandTex, roughness: 1, metalness: 0 }), [sandTex]);
 
     // ────────────────────────────────────────────────
     // GEOMETRIES (Pre-scaled for True UV Mapping)
@@ -75,6 +144,89 @@ export default function HamunaptraUniverseScene() {
 
     const dummy = useMemo(() => new THREE.Object3D(), []);
     const targetDir = useMemo(() => new THREE.Vector3(), []);
+
+    // ────────────────────────────────────────────────
+    // HOUSE WALKER (Dec 2 fix round — replaces OrbitControls)
+    // ────────────────────────────────────────────────
+    // The walker — the camera IS the player. Spawn where the old
+    // OrbitControls camera sat (0, 50, 1000), facing -Z toward the
+    // pyramids and the origin. The plot passes no refs, so the
+    // walker stands still there and only the drag-look moves the
+    // view. The /hamunaptra page passes moveRef/jumpRef from
+    // ControlsCore (joystick + JUMP orb).
+    const walkerRef = useRef(null);
+    if (walkerRef.current === null) {
+        walkerRef.current = createWalker({ x: 0, z: 1000, yaw: 0, pitch: 0 });
+    }
+    const yawTarget = useRef(0);
+    const pitchTarget = useRef(0);
+    // The camera height eases toward the walker's eye height
+    // instead of snapping — the ground steps 130 units at the
+    // tunnel mouth's z = 0 edge (the old rule only descends for
+    // z > 0), and a hard cut there would pop the view. The old
+    // block lerped the camera the same way (0.1/frame). The jump
+    // stays snappy: the ease runs at 10/s, so a hop settles in
+    // ~0.15 s.
+    const camYRef = useRef(HAMUNAPTRA_EYE);
+
+    // Drag-look: pointer handlers on the canvas (the shared
+    // dragLookStep — a full swipe turns 180°). The drag turns the
+    // facing itself, like the Krampus walker; the live facing eases
+    // toward the drag targets at 20/s in the game loop below. The
+    // orbs and the hint pill are DOM above the canvas, so a drag
+    // that starts on one never reaches the canvas.
+    useEffect(() => {
+        const el = gl.domElement;
+        let dragging = false;
+        let lastX = 0;
+        let lastY = 0;
+        const look = (dx, dy) => {
+            const w = el.clientWidth || window.innerWidth;
+            const next = dragLookStep({ yaw: yawTarget.current, pitch: pitchTarget.current }, dx, dy, w);
+            yawTarget.current = next.yaw;
+            pitchTarget.current = next.pitch;
+        };
+        const onMouseDown = (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; };
+        const onMouseMove = (e) => {
+            if (!dragging) return;
+            const dx = e.clientX - lastX;
+            const dy = e.clientY - lastY;
+            lastX = e.clientX; lastY = e.clientY;
+            look(dx, dy);
+        };
+        const onMouseUp = () => { dragging = false; };
+        const onTouchStart = (e) => {
+            if (!e.touches[0]) return;
+            dragging = true;
+            lastX = e.touches[0].clientX;
+            lastY = e.touches[0].clientY;
+        };
+        const onTouchMove = (e) => {
+            if (!dragging || !e.touches[0]) return;
+            e.preventDefault();
+            const dx = e.touches[0].clientX - lastX;
+            const dy = e.touches[0].clientY - lastY;
+            lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
+            look(dx, dy);
+        };
+        const onTouchEnd = () => { dragging = false; };
+        el.addEventListener('mousedown', onMouseDown);
+        window.addEventListener('mousemove', onMouseMove);
+        window.addEventListener('mouseup', onMouseUp);
+        el.addEventListener('touchstart', onTouchStart, { passive: true });
+        el.addEventListener('touchmove', onTouchMove, { passive: false });
+        el.addEventListener('touchend', onTouchEnd);
+        el.addEventListener('touchcancel', onTouchEnd);
+        return () => {
+            el.removeEventListener('mousedown', onMouseDown);
+            window.removeEventListener('mousemove', onMouseMove);
+            window.removeEventListener('mouseup', onMouseUp);
+            el.removeEventListener('touchstart', onTouchStart);
+            el.removeEventListener('touchmove', onTouchMove);
+            el.removeEventListener('touchend', onTouchEnd);
+            el.removeEventListener('touchcancel', onTouchEnd);
+        };
+    }, [gl]);
 
     // ────────────────────────────────────────────────
     // SANDSTORM ENGINE
@@ -140,18 +292,37 @@ export default function HamunaptraUniverseScene() {
         const camPos = state.camera.position;
         const time = state.clock.elapsedTime;
 
-        // --- CAMERA BOUNDARIES & TUNNEL DESCENSION ---
-        const boundary = 9000;
-        camPos.x = Math.max(-boundary, Math.min(boundary, camPos.x));
-        camPos.z = Math.max(-boundary, Math.min(boundary, camPos.z));
-        
-        // If near the tunnel entrance origin [0,0], descend to Y=-100
-        const distToOrigin = Math.sqrt(camPos.x*camPos.x + camPos.z*camPos.z);
-        let targetY = 50; 
-        if (distToOrigin < 400 && camPos.z > 0) {
-            targetY = Math.max(-80, 50 - ((400 - distToOrigin) * 0.4));
-        }
-        camPos.y = THREE.MathUtils.lerp(camPos.y, targetY, 0.1);
+        // --- HOUSE WALKER (Dec 2 fix round — replaces the old
+        // OrbitControls camera block) ---
+        // Ease the live facing toward the drag targets (20/s), then
+        // step the walker along the facing. The joystick pushes the
+        // walker forward/strafe; JUMP is edge-triggered and consumed
+        // here each frame (the Krampus pattern). No refs (the
+        // Skyscraper plot) means no movement — the walker stands at
+        // spawn and only the drag turns the view. The walker bounds
+        // (±9000 box) and the tunnel groundHeight are the same
+        // limits the old block enforced by hand.
+        const dt = Math.min(delta, 0.05);
+        const walker = walkerRef.current;
+        walker.yaw = dampLookAngle(walker.yaw, yawTarget.current, dt);
+        walker.pitch = dampLookAngle(walker.pitch, pitchTarget.current, dt);
+        const fwd = moveRef ? moveRef.current.y : 0;
+        const strafe = moveRef ? moveRef.current.x : 0;
+        const jump = jumpRef ? jumpRef.current === true : false;
+        if (jumpRef) jumpRef.current = false;
+        stepWalker(walker, { fwd, strafe, jump }, dt, {
+            eye: HAMUNAPTRA_EYE,
+            speed: HAMUNAPTRA_WALK_SPEED,
+            gravity: HAMUNAPTRA_GRAVITY,
+            jumpV: HAMUNAPTRA_JUMP_V,
+            groundHeight: hamunaptraGroundHeight,
+            bounds: { kind: 'box', max: 9000 },
+        });
+        const cam = walkerCamera(walker, { eye: HAMUNAPTRA_EYE, groundHeight: hamunaptraGroundHeight });
+        camYRef.current += (cam.y - camYRef.current) * Math.min(1, dt * 10);
+        if (Math.abs(cam.y - camYRef.current) < 0.01) camYRef.current = cam.y;
+        camPos.set(cam.x, camYRef.current, cam.z);
+        state.camera.rotation.set(walker.pitch, walker.yaw, 0, 'YXZ');
 
         // --- SANDSTORM PHYSICS ---
         if (stormRef.current) {
@@ -232,15 +403,16 @@ export default function HamunaptraUniverseScene() {
 
     return (
         <group>
-            <OrbitControls enablePan={true} enableZoom={false} maxPolarAngle={Math.PI / 2} minPolarAngle={0.1} />
-            
             {/* Blinding Sandstorm Fog */}
             <fogExp2 attach="fog" args={[SAND_COLOR, 0.0015]} />
             <ambientLight intensity={0.2} color="#ffffff" />
             <directionalLight position={[1000, 2000, 1000]} intensity={1.5} color={SAND_COLOR} castShadow />
 
-            {/* UI HUD */}
-            <Html position={[0, 0, 0]} center style={{ position: 'fixed', top: '20px', width: '100vw', textAlign: 'center', pointerEvents: 'none' }}>
+            {/* UI HUD — top 76px, not 20px: the ControlsCore hint
+                pill sits top 12–~46 and the fullscreen orb top
+                14–70, so the wave counter drops below both instead
+                of under them. */}
+            <Html position={[0, 0, 0]} center style={{ position: 'fixed', top: '76px', width: '100vw', textAlign: 'center', pointerEvents: 'none' }}>
                 <div style={{ color: '#fff', fontSize: '24px', fontWeight: 'bold', textShadow: '2px 2px 0 #000' }}>
                     {wave === 1 && `WAVE 1: MINIONS (${kills}/20)`}
                     {wave === 2 && `WAVE 2: SWARM (${kills}/60)`}
@@ -250,8 +422,9 @@ export default function HamunaptraUniverseScene() {
             </Html>
 
             {/* 🚀 ARCHITECTURE & TERRAIN */}
-            {/* Desert Surface */}
-            <mesh rotation={[-Math.PI / 2, 0, 0]} material={wallMat} geometry={groundGeo} dispose={null} receiveShadow />
+            {/* Desert Surface — wears the sandstone wrap (sandMat),
+                not the wall texture. */}
+            <mesh rotation={[-Math.PI / 2, 0, 0]} material={sandMat} geometry={groundGeo} dispose={null} receiveShadow />
             
             {/* Underground Tunnels */}
             <group position={[0, -100, 500]}>
@@ -285,11 +458,15 @@ export default function HamunaptraUniverseScene() {
             {Torches}
 
             {/* 🚀 COMBAT SYSTEMS */}
-            {/* Minions */}
-            <instancedMesh ref={minionsRef} args={[minionGeo, minionMat, minionCount]} onPointerDown={hitMinion} dispose={null} castShadow />
+            {/* Minions — tap to strike. onClick, not onPointerDown:
+                a look-drag that starts on a minion must NOT shoot
+                it, so only a real tap (down and up within 12 px)
+                fires. The drag-look would otherwise hit every
+                minion the finger crosses. */}
+            <instancedMesh ref={minionsRef} args={[minionGeo, minionMat, minionCount]} onClick={(e) => { if (e.delta > 12) return; hitMinion(e); }} dispose={null} castShadow />
 
             {/* Boss: Anubis */}
-            <group ref={anubisRef} position={[0, -2000, 0]} onPointerDown={hitAnubis}>
+            <group ref={anubisRef} position={[0, -2000, 0]} onClick={(e) => { if (e.delta > 12) return; hitAnubis(e); }}>
                 {wave >= 3 && (
                     <>
                         <mesh position={[0, 75, 0]} dispose={null} castShadow>
