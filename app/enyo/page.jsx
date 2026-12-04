@@ -20,14 +20,31 @@ import {
   createBot,
   botThink,
   resolveBotShot,
+  resolveBotMelee,
+  meleeHit,
   damageBot,
   markBotAttacked,
+  botName,
+  KNIFE_RANGE,
+  KNIFE_DAMAGE,
   BOT_HP,
   BOT_SKILLS,
   SKILL_KEYS,
   skillByKey,
   hasLineOfSight,
 } from '@/lib/enyo-bots';
+import {
+  createLobby,
+  lobbyTick,
+  lobbySlots,
+  lobbyShouldStart,
+  winModeByKey,
+  WIN_MODE_KEYS,
+  MATCH_FOUND_BEAT_SECONDS,
+  TIMED_MATCH_SECONDS,
+  POINT_TARGET,
+  matchEndFor,
+} from '@/lib/enyo/matchmaking';
 import { MAPS, mapByKey, buildObstacles, buildSpawns } from '@/lib/enyo/maps';
 import {
   createAimState,
@@ -52,6 +69,8 @@ import {
   ENYO_SOUND_PROFILES,
   ENYO_AMBIENT_ID,
   ENYO_STEP_STRIDE,
+  KNIFE_SWING_ID,
+  KNIFE_HIT_ID,
   shotProfileId,
   reloadProfileId,
   stepProfileId,
@@ -70,9 +89,6 @@ const SPRINT = 9;
 const JUMP_V = 7;
 const GRAVITY = -20;
 const RESPAWN_DELAY = 3;
-const TDM_TARGET = 30;
-const FFA_TARGET = 20;
-const MATCH_SECONDS = 600;
 
 
 
@@ -450,7 +466,7 @@ function makeViewmodel(weaponKey) {
     const d1 = omegaDecal(0.075); d1.position.set(-0.0415, 0.0, 0.05); g.add(d1);
     const d2 = omegaDecal(0.045); d2.position.set(-0.0265, -0.14, 0.02); d2.rotation.y = -Math.PI / 2; g.add(d2);
     muzzleZ = -0.47;
-  } else {
+  } else if (weaponKey === 'marksman') {
     // --- sniper: receiver ---
     g.add(M(box(0.09, 0.13, 0.4), dark, 0, 0, 0.1));
     // --- heavy barrel + fluting rings + muzzle brake ---
@@ -498,6 +514,17 @@ function makeViewmodel(weaponKey) {
     const d1 = omegaDecal(0.085); d1.position.set(-0.0465, 0.0, 0.1); g.add(d1);
     const d2 = omegaDecal(0.055); d2.position.set(-0.0415, 0.145, 0.05); g.add(d2);
     muzzleZ = -0.92;
+  } else {
+    // --- knife: grip, guard, steel blade, clipped tip ---
+    const grip = M(box(0.03, 0.11, 0.035), dark, 0, -0.06, 0.12); grip.rotation.x = 0.15;
+    g.add(grip);
+    g.add(M(box(0.055, 0.02, 0.04), steel, 0, -0.005, 0.06)); // guard
+    g.add(M(box(0.035, 0.008, 0.26), steel, 0, 0.01, -0.09)); // blade
+    const tip = M(box(0.035, 0.008, 0.07), steel, 0, 0.01, -0.245); tip.rotation.y = 0.5;
+    g.add(tip); // clipped point
+    // --- gold Omega: handle left ---
+    const d1 = omegaDecal(0.025); d1.position.set(-0.0165, -0.06, 0.12); g.add(d1);
+    muzzleZ = -0.35;
   }
 
   // Muzzle flash quad + light (localized glow only).
@@ -631,6 +658,11 @@ function createEngine(canvas, cfg, cb) {
 
   const spawns = buildSpawns();
   const mode = cfg.mode; // 'tdm' | 'ffa'
+  // Win mode (Dec 4 PvP round): 'timed' ends on the clock only,
+  // 'points' ends on the target only — the old game applied both.
+  const winMode = cfg.winMode || 'timed';
+  const pointTarget = cfg.pointTarget || POINT_TARGET;
+  const timedSeconds = cfg.timedSeconds || TIMED_MATCH_SECONDS;
   const playerTeam = mode === 'tdm' ? 'blue' : 'you';
   const diffKey = cfg.diffKey || 'regular';
 
@@ -709,7 +741,9 @@ function createEngine(canvas, cfg, cb) {
   // --- scores / timer ---------------------------------------------------------
   let blueScore = 0;
   let redScore = 0;
-  let timeLeft = MATCH_SECONDS;
+  // Point mode has no clock — timeLeft stays Infinity and the timer
+  // block below never runs for it.
+  let timeLeft = winMode === 'timed' ? timedSeconds : Infinity;
   let over = false;
   let result = null;
 
@@ -807,6 +841,7 @@ function createEngine(canvas, cfg, cb) {
     if (k === '1') switchWeapon('rifle');
     if (k === '2') switchWeapon('smg');
     if (k === '3') switchWeapon('marksman');
+    if (k === '4') switchWeapon('knife');
   }
   function onKeyUp(e) {
     keys.delete(e.key.toLowerCase());
@@ -821,7 +856,8 @@ function createEngine(canvas, cfg, cb) {
   function onMouseDown(e) {
     if (e.button === 2) {
       // Right mouse: hold to aim down sights (ADS round Dec 3).
-      if (pointerLocked && !paused && !over && player.alive) setAimInput(aim, true);
+      // The knife has no sight — aiming with it equipped is a no-op.
+      if (pointerLocked && !paused && !over && player.alive && !weaponByKey(player.weaponKey).melee) setAimInput(aim, true);
       return;
     }
     if (e.button !== 0) return;
@@ -944,6 +980,8 @@ function createEngine(canvas, cfg, cb) {
     if (!WEAPON_KEYS.includes(key) || key === player.weaponKey || player.reloading) return;
     player.weaponKey = key;
     const w = weaponByKey(key);
+    // The knife has no sight: drawing it drops ADS (Dec 4 PvP round).
+    if (w.melee) setAimInput(aim, false);
     player.mag = w.magSize;
     player.reserve = w.reserveAmmo;
     player.switchT = 0.35;
@@ -980,6 +1018,7 @@ function createEngine(canvas, cfg, cb) {
   function tryFire() {
     if (!player.alive || over || paused) return;
     const w = weaponByKey(player.weaponKey);
+    if (w.melee) return tryMelee();
     if (player.reloading || player.switchT > 0) return;
     if (player.mag <= 0) {
       sfx('enyo-empty-click', playerPos());
@@ -1066,6 +1105,64 @@ function createEngine(canvas, cfg, cb) {
     checkWin();
   }
 
+  // --- knife (Dec 4 PvP round): FIRE swings the blade. Short range
+  // (~2 m), high damage, no ammo, no sight, no recoil — a swing is a
+  // swing, so it counts as a shot and a connect counts as a hit.
+  function tryMelee() {
+    if (!player.alive || over || paused) return;
+    if (player.reloading || player.switchT > 0) return;
+    player.shots += 1;
+    sfx(KNIFE_SWING_ID, playerPos());
+    fx.pulse([12]); // haptic only — the sound is the swing now
+    // Nearest alive bot inside knife range and inside the forward cone.
+    camera.getWorldDirection(tmpDir);
+    let best = null;
+    let bestD = Infinity;
+    for (const b of bots) {
+      if (!b.alive) continue;
+      const dx = b.pos.x - player.pos.x;
+      const dz = b.pos.z - player.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d > KNIFE_RANGE || d >= bestD) continue;
+      const dot = (tmpDir.x * dx + tmpDir.z * dz) / (d || 1);
+      if (!meleeHit(d, dot)) continue;
+      bestD = d;
+      best = b;
+    }
+    if (!best) {
+      cb.hud(snapshotHud());
+      return; // whiff — the swing sound is the only tell
+    }
+    player.hits += 1;
+    const killed = damageBot(best, KNIFE_DAMAGE);
+    // Return fire: a bot you cut answers back at you (lib/enyo-bots).
+    if (!killed) markBotAttacked(best, 'player');
+    paintHealthBar(botMeshes.get(best.id), best.hp / BOT_HP);
+    const to = new THREE.Vector3(best.pos.x, 1.1, best.pos.z);
+    addImpact(to, 0xff8888);
+    sfx(KNIFE_HIT_ID, playerPos());
+    cb.hitmarker(killed);
+    if (killed) {
+      player.kills += 1;
+      addDeathBurst(to);
+      if (mode === 'tdm') {
+        if (best.team === 'red') blueScore += 1;
+        else redScore += 1;
+      }
+      sfxUi('enyo-kill-confirm');
+      cb.feed(`You cut down ${best.name}`);
+      const mesh = botMeshes.get(best.id);
+      if (mesh) mesh.visible = false;
+    } else {
+      sfxUi('enyo-hitmarker');
+    }
+    // A small viewmodel swipe — no recoil, a blade has no kick.
+    const restZ = vm.userData.hipPose.z + (vm.userData.aimPose.z - vm.userData.hipPose.z) * aim.blend;
+    vm.position.z = restZ + 0.04;
+    cb.hud(snapshotHud());
+    checkWin();
+  }
+
   // --- bot combat ---------------------------------------------------------------
   function botFireAt(bot, target, dist) {
     const w = weaponByKey(bot.weaponKey);
@@ -1138,6 +1235,57 @@ function createEngine(canvas, cfg, cb) {
     }
   }
 
+  // A bot's knife swing (Dec 4 PvP round): same shape as botFireAt —
+  // line of sight gates it, the swing sound always plays, the hit
+  // sound only on a connect. Bot-on-bot swings work the same way.
+  function botMeleeAt(bot, target, dist) {
+    if (!hasLineOfSight({ x: bot.pos.x, z: bot.pos.z }, { x: target.pos.x, z: target.pos.z }, obstacles)) return;
+    const res = resolveBotMelee(dist, rng, bot.skillKey);
+    sfx(KNIFE_SWING_ID, { x: bot.pos.x, y: 1.4, z: bot.pos.z });
+    if (!res.hit) return; // whiff — the swing sound is the only tell
+    if (target.id === 'player') {
+      if (!player.alive || player.protectT > 0) return;
+      player.hp -= res.damage;
+      fx.hit(); // central FX: dull thud + medium buzz for damage taken
+      if (!reduced) player.shake = Math.min(1, player.shake + 0.5);
+      const ang = Math.atan2(bot.pos.x - player.pos.x, bot.pos.z - player.pos.z);
+      cb.damageDir(ang - player.yaw);
+      sfx(KNIFE_HIT_ID, playerPos());
+      if (player.hp <= 0) {
+        player.hp = 0;
+        player.alive = false;
+        fx.death(); // central FX: descending tone + long rumble
+        player.deaths += 1;
+        player.respawnT = RESPAWN_DELAY;
+        recordSoulArrival({ kind: 'user', origin: 'enyo', diedAt: Date.now() });
+        if (mode === 'tdm') redScore += 1;
+        bot.kills += 1;
+        cb.feed(`${bot.name} cut you down`);
+        checkWin();
+      }
+      cb.hud(snapshotHud());
+    } else {
+      const tb = bots.find((b) => b.id === target.id);
+      if (!tb || !tb.alive) return;
+      const killed = damageBot(tb, res.damage);
+      if (!killed) markBotAttacked(tb, bot.id);
+      paintHealthBar(botMeshes.get(tb.id), tb.hp / BOT_HP);
+      sfx(KNIFE_HIT_ID, { x: tb.pos.x, y: 1.1, z: tb.pos.z });
+      if (killed) {
+        bot.kills += 1;
+        addDeathBurst(new THREE.Vector3(tb.pos.x, 1.1, tb.pos.z));
+        if (mode === 'tdm') {
+          if (tb.team === 'red') blueScore += 1;
+          else redScore += 1;
+        }
+        cb.feed(`${bot.name} cut down ${tb.name}`);
+        const mesh = botMeshes.get(tb.id);
+        if (mesh) mesh.visible = false;
+        checkWin();
+      }
+    }
+  }
+
   function respawnBot(b) {
     const pool = b.team === 'blue' ? spawns.blue : spawns.red;
     const s = pool[b.id % pool.length];
@@ -1171,17 +1319,22 @@ function createEngine(canvas, cfg, cb) {
   }
 
   // --- win / lose ---------------------------------------------------------------
+  // One end rule for both win modes (lib/enyo/matchmaking): timed ends
+  // on the clock only, points ends on the target only.
   function checkWin() {
     if (over) return;
-    const target = mode === 'tdm' ? TDM_TARGET : FFA_TARGET;
-    if (mode === 'tdm') {
-      if (blueScore >= target) return endGame(true, `Victory — first to ${target}`);
-      if (redScore >= target) return endGame(false, `Defeat — enemy reached ${target}`);
-    } else {
-      if (player.kills >= target) return endGame(true, `Victory — first to ${target} kills`);
-      const leader = bots.reduce((a, b) => (b.kills > a.kills ? b : a), bots[0]);
-      if (leader.kills >= target) return endGame(false, `${leader.name} reached ${target} kills`);
-    }
+    const leader = bots.reduce((a, b) => (b.kills > a.kills ? b : a), bots[0]);
+    const end = matchEndFor({
+      winMode,
+      pointTarget,
+      battleMode: mode,
+      playerKills: player.kills,
+      blueScore,
+      redScore,
+      leaderKills: leader.kills,
+      timeLeft,
+    });
+    if (end) endGame(end.won, end.reason);
   }
 
   function endGame(won, reason) {
@@ -1202,6 +1355,8 @@ function createEngine(canvas, cfg, cb) {
       blueScore,
       redScore,
       mode,
+      winMode,
+      pointTarget,
     });
   }
 
@@ -1223,9 +1378,11 @@ function createEngine(canvas, cfg, cb) {
       redScore,
       kills: player.kills,
       deaths: player.deaths,
-      timeLeft: Math.ceil(timeLeft),
+      timeLeft: winMode === 'timed' ? Math.ceil(timeLeft) : null,
       mode,
-      target: mode === 'tdm' ? TDM_TARGET : FFA_TARGET,
+      winMode,
+      pointTarget,
+      target: pointTarget,
     };
   }
 
@@ -1279,16 +1436,25 @@ function createEngine(canvas, cfg, cb) {
     clock.t += dt;
     dressing.update(dt, clock.t);
 
-    // Timer.
-    timeLeft -= dt;
-    if (timeLeft <= 0) {
-      timeLeft = 0;
-      if (mode === 'tdm') endGame(blueScore >= redScore, 'Time up');
-      else {
+    // Timer — timed mode only; point mode has no clock (Dec 4 PvP round).
+    if (winMode === 'timed') {
+      timeLeft -= dt;
+      if (timeLeft <= 0) {
+        timeLeft = 0;
         const leader = bots.reduce((a, b) => (b.kills > a.kills ? b : a), bots[0]);
-        endGame(player.kills >= leader.kills, 'Time up');
+        const end = matchEndFor({
+          winMode,
+          pointTarget,
+          battleMode: mode,
+          playerKills: player.kills,
+          blueScore,
+          redScore,
+          leaderKills: leader.kills,
+          timeLeft: 0,
+        });
+        if (end) endGame(end.won, end.reason);
+        return;
       }
-      return;
     }
 
     // --- player movement ------------------------------------------------------
@@ -1465,6 +1631,9 @@ function createEngine(canvas, cfg, cb) {
         } else if (it.type === 'fire') {
           const target = combatantCache.find((c) => c.id === it.targetId);
           if (target && !target.dead) botFireAt(b, target, it.dist);
+        } else if (it.type === 'melee') {
+          const target = combatantCache.find((c) => c.id === it.targetId);
+          if (target && !target.dead) botMeleeAt(b, target, it.dist);
         }
       }
       b.pos.x += mvx * dt;
@@ -1570,6 +1739,9 @@ function createEngine(canvas, cfg, cb) {
     setAiming(v) {
       // Mobile AIM orb (and any hold-to-aim input): raw aim input; the
       // loop resolves the stance (sprint blocks ADS) and reports it.
+      // The knife has no sight — engaging aim with it equipped is a
+      // no-op, so the toggle latch can never desync (Dec 4 PvP round).
+      if (v && weaponByKey(player.weaponKey).melee) return;
       setAimInput(aim, v);
     },
     jump() {
@@ -1661,13 +1833,25 @@ function WeaponCard({ w, selected, onPick }) {
         <StatBar label="Damage" value={w.damage / 90} />
         <StatBar label="Fire rate" value={w.rpm / 900} />
         <StatBar label="Range" value={w.falloffFar / 120} />
-        <StatBar label="Magazine" value={w.magSize / 40} />
+        {!w.melee && <StatBar label="Magazine" value={w.magSize / 40} />}
       </div>
       <div className="text-[10px] text-neutral-500 mt-2 tracking-wider">
-        {w.magSize} PER MAG · {w.auto ? 'FULL AUTO' : 'SEMI AUTO'} · PRESS {w.key === 'rifle' ? '1' : w.key === 'smg' ? '2' : '3'}
+        {w.melee
+          ? 'MELEE · NO AMMO · PRESS 4'
+          : `${w.magSize} PER MAG · ${w.auto ? 'FULL AUTO' : 'SEMI AUTO'} · PRESS ${w.key === 'rifle' ? '1' : w.key === 'smg' ? '2' : w.key === 'marksman' ? '3' : '4'}`}
       </div>
     </button>
   );
+}
+
+function LobbySlot({ slot }) {
+  if (slot.kind === 'player') {
+    return <div className="px-3 py-2 rounded-lg bg-amber-400/10 border border-amber-400/40 text-sm font-bold">YOU</div>;
+  }
+  if (slot.kind === 'bot') {
+    return <div className="px-3 py-2 rounded-lg bg-white/5 border border-white/15 text-sm">{botName(slot.id)}</div>;
+  }
+  return <div className="px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-sm text-neutral-500 animate-pulse">SEARCHING…</div>;
 }
 
 export default function EnyoPage() {
@@ -1678,7 +1862,9 @@ export default function EnyoPage() {
   const [phase, setPhase] = useState('menu');
   const [mapKey, setMapKey] = useState('plaza');
   const [mode, setMode] = useState('tdm');
+  const [winMode, setWinMode] = useState('timed');
   const [diffKey, setDiffKey] = useState('regular');
+  const [lobby, setLobby] = useState(null);
   const [hud, setHud] = useState(null);
   const [feed, setFeed] = useState([]);
   const [hitmark, setHitmark] = useState(null);
@@ -1713,8 +1899,8 @@ export default function EnyoPage() {
       if (r && r.awarded) setCelebrateKey((cur) => cur ?? key);
     }).catch(() => {});
   };
-  // NOTE: enyo has no PvP mode in code (bots only) — there is no PvP key
-  // for enyo, so nothing here is gated on PvP.
+  // NOTE: enyo's matchmaking is bot-filled (Dec 4 PvP round) — there is
+  // no PvP achievement key for enyo, so nothing here is gated on PvP.
   const [joy, setJoy] = useState({ active: false, dx: 0, dy: 0 });
 
   useEffect(() => {
@@ -1775,7 +1961,7 @@ export default function EnyoPage() {
     let joyT = 0;
     const engine = createEngine(
       canvas,
-      { mapKey, mode, diffKey, reduced, isTouch: touch },
+      { mapKey, mode, winMode, timedSeconds: TIMED_MATCH_SECONDS, pointTarget: POINT_TARGET, diffKey, reduced, isTouch: touch },
       {
         hud: (h) => setHud(h),
         feed: (msg) => {
@@ -1826,7 +2012,47 @@ export default function EnyoPage() {
     setPhase('playing');
     // Let the canvas mount before starting.
     requestAnimationFrame(() => engine.start());
-  }, [mapKey, mode, diffKey, reduced, destroyEngine, joy.active]);
+  }, [mapKey, mode, winMode, diffKey, reduced, destroyEngine, joy.active]);
+
+  // Matchmaking (Dec 4 PvP round): FIND MATCH opens the lobby, a 2:00
+  // countdown runs while bots fill the roster, and the match starts
+  // when the lobby fills or the timer hits 0:00 — bots fill every
+  // empty slot, so a match always starts. START NOW deploys at once;
+  // CANCEL goes back to the menu.
+  const findMatch = useCallback(() => {
+    fx.tap();
+    setLobby(createLobby({ mode, winMode, mapKey, diffKey }));
+    setPhase('lobby');
+  }, [mode, winMode, mapKey, diffKey]);
+
+  useEffect(() => {
+    if (phase !== 'lobby') return undefined;
+    const id = setInterval(() => {
+      setLobby((cur) => {
+        if (!cur || cur.status !== 'searching') return cur;
+        return lobbyTick(cur, 1);
+      });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [phase]);
+
+  useEffect(() => {
+    if (phase !== 'lobby' || !lobby || !lobbyShouldStart(lobby)) return undefined;
+    // MATCH FOUND beat — the full roster holds for a moment, then deploy.
+    const t = setTimeout(() => deploy(), MATCH_FOUND_BEAT_SECONDS * 1000);
+    return () => clearTimeout(t);
+  }, [phase, lobby, deploy]);
+
+  const startNow = useCallback(() => {
+    fx.tap();
+    deploy();
+  }, [deploy]);
+
+  const cancelLobby = useCallback(() => {
+    fx.menuClose();
+    setLobby(null);
+    setPhase('menu');
+  }, []);
 
   const exitToMenu = useCallback(() => {
     fx.menuClose();
@@ -1870,7 +2096,8 @@ export default function EnyoPage() {
             <h1 className="text-5xl font-black tracking-widest mt-1">ARENA SHOOTER</h1>
             <p className="text-neutral-400 mt-2 text-sm max-w-xl">
               Arena shooter against AI combatants who shoot back — wound one and it
-              turns on you. Pick an arena and a way to fight, then deploy.
+              turns on you. Pick an arena and a way to fight, then find a
+              match — bots fill every empty slot, so a match always starts.
               Everything here is generated live — no downloads, no accounts.
             </p>
 
@@ -1915,7 +2142,7 @@ export default function EnyoPage() {
                   </div>
                   {mode === 'tdm' && <AresIcon name="check" className="h-4 w-4 shrink-0" style={{ color: ARES.goldSoft }} />}
                 </div>
-                <div className="text-[11px] text-neutral-400 mt-1">You + 2 allies vs 3 enemies. First team to 30 wins.</div>
+                <div className="text-[11px] text-neutral-400 mt-1">You + 2 allies vs 3 enemies. {winMode === 'timed' ? `Most kills when the ${fmtTime(TIMED_MATCH_SECONDS)} clock hits 0:00.` : `First team to ${POINT_TARGET} wins.`}</div>
               </button>
               <button
                 onClick={() => { fx.tap(); setMode('ffa'); }}
@@ -1930,9 +2157,38 @@ export default function EnyoPage() {
                   </div>
                   {mode === 'ffa' && <AresIcon name="check" className="h-4 w-4 shrink-0" style={{ color: ARES.goldSoft }} />}
                 </div>
-                <div className="text-[11px] text-neutral-400 mt-1">You vs 5 rivals. First to 20 kills wins.</div>
+                <div className="text-[11px] text-neutral-400 mt-1">You vs 5 rivals. {winMode === 'timed' ? `Most kills when the ${fmtTime(TIMED_MATCH_SECONDS)} clock hits 0:00.` : `First to ${POINT_TARGET} kills wins.`}</div>
               </button>
             </div>
+
+            <h2 className="text-xs tracking-[0.3em] uppercase text-neutral-400 mt-8 mb-3">Win condition</h2>
+            {/* Plain circle orbs (Circle Orb Controls Law) — the win
+                mode is picked with orbs, not rectangular buttons. */}
+            <div className="flex gap-6">
+              {WIN_MODE_KEYS.map((k) => {
+                const wm = winModeByKey(k);
+                const selected = winMode === k;
+                return (
+                  <button
+                    key={k}
+                    onClick={() => { fx.tap(); setWinMode(k); }}
+                    className="flex flex-col items-center gap-2"
+                    aria-label={`${wm.name} — ${wm.short}`}
+                    aria-pressed={selected}
+                  >
+                    <span
+                      className={`w-24 h-24 rounded-full border-2 flex items-center justify-center text-xl font-black tabular-nums transition-colors ${
+                        selected ? 'border-amber-400/80 bg-amber-400/15 text-amber-200' : 'border-white/20 bg-white/5 text-neutral-200 hover:bg-white/10'
+                      }`}
+                    >
+                      {k === 'timed' ? fmtTime(TIMED_MATCH_SECONDS) : `${POINT_TARGET}`}
+                    </span>
+                    <span className={`text-sm font-bold ${selected ? 'text-amber-300' : 'text-neutral-200'}`}>{wm.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-neutral-500 mt-2">{winModeByKey(winMode).desc}</p>
 
             <h2 className="text-xs tracking-[0.3em] uppercase text-neutral-400 mt-8 mb-3">Bot skill</h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1967,20 +2223,21 @@ export default function EnyoPage() {
                 </div>
               ))}
             </div>
-            <p className="text-[11px] text-neutral-500 mt-2">You carry all three — swap mid-fight with 1 / 2 / 3.</p>
+            <p className="text-[11px] text-neutral-500 mt-2">You carry all four — swap mid-fight with 1 / 2 / 3 / 4.</p>
 
             <h2 className="text-xs tracking-[0.3em] uppercase text-neutral-400 mt-8 mb-3">Controls</h2>
             <div className="text-[12px] text-neutral-400 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
               <div><span className="text-neutral-200 font-bold">Mouse</span> — look (click the arena to lock)</div>
               <div><span className="text-neutral-200 font-bold">WASD</span> — move · <span className="text-neutral-200 font-bold">Shift</span> — sprint</div>
               <div><span className="text-neutral-200 font-bold">Click</span> — fire · <span className="text-neutral-200 font-bold">R</span> — reload · <span className="text-neutral-200 font-bold">Right click</span> — aim down sights</div>
-              <div><span className="text-neutral-200 font-bold">Space</span> — jump · <span className="text-neutral-200 font-bold">1/2/3</span> — swap weapon</div>
+              <div><span className="text-neutral-200 font-bold">Space</span> — jump · <span className="text-neutral-200 font-bold">1/2/3/4</span> — swap weapon</div>
+              <div><span className="text-neutral-200 font-bold">Knife</span> — close in and swing, no ammo, no sight (key 4)</div>
               <div><span className="text-neutral-200 font-bold">Touch</span> — left stick moves, drag right side to look, FIRE shoots, tap AIM to aim (tap again to leave), left FIRE appears while aiming</div>
               <div className="sm:col-span-2"><span className="text-neutral-200 font-bold">Esc</span> — pause (your backpack sits on the pause screen)</div>
             </div>
 
-            <AresButton icon="rocket" tone="crimson" onClick={deploy} className="mt-10 w-full text-lg">
-              DEPLOY
+            <AresButton icon="rocket" tone="crimson" onClick={findMatch} className="mt-10 w-full text-lg">
+              FIND MATCH
             </AresButton>
             <p className="text-center text-[11px] text-neutral-600 mt-3 tracking-wider">
               Sound effects by vinish.dev, CC BY 4.0
@@ -1996,6 +2253,62 @@ export default function EnyoPage() {
               Bots are procedural combatants — armored figures, not people.
             </p>
             <div aria-hidden="true" className="player-clear" />
+          </div>
+        </div>
+      )}
+
+      {/* ================= LOBBY (matchmaking) ================= */}
+      {phase === 'lobby' && lobby && (
+        <div className="absolute inset-0 overflow-y-auto bg-gradient-to-b from-[#0b0e1a] via-[#101424] to-black/95">
+          <div className="relative max-w-3xl mx-auto px-5 pt-10 pb-10 text-center">
+            <div className="text-[11px] tracking-[0.4em] uppercase text-amber-400/90">
+              {lobby.status === 'searching' ? 'Finding match' : 'Match found'}
+            </div>
+            <h1 className="text-5xl font-black tracking-widest mt-1 tabular-nums">
+              {lobby.status === 'searching' ? fmtTime(lobby.secsLeft) : 'MATCH FOUND'}
+            </h1>
+            <p className="text-neutral-400 mt-2 text-sm">
+              {lobby.status === 'searching'
+                ? 'Searching for players — bots fill every empty slot, so the match starts at 0:00 at the latest.'
+                : 'Deploying into the arena…'}
+            </p>
+            <div className="text-[11px] text-neutral-500 mt-1">
+              {mapByKey(lobby.mapKey).name} · {lobby.mode === 'tdm' ? 'Team battle' : 'Free for all'} · {winModeByKey(lobby.winMode).name} {lobby.winMode === 'timed' ? fmtTime(TIMED_MATCH_SECONDS) : `first to ${POINT_TARGET}`} · {skillByKey(lobby.diffKey).name}
+            </div>
+            {lobby.mode === 'tdm' ? (
+              <div className="grid grid-cols-2 gap-3 mt-8 text-left">
+                <div>
+                  <div className="text-xs tracking-[0.3em] uppercase text-blue-400 mb-2">Blue — You</div>
+                  {lobbySlots(lobby).blue.map((s, i) => <LobbySlot key={i} slot={s} />)}
+                </div>
+                <div>
+                  <div className="text-xs tracking-[0.3em] uppercase text-red-400 mb-2">Red</div>
+                  {lobbySlots(lobby).red.map((s, i) => <LobbySlot key={i} slot={s} />)}
+                </div>
+              </div>
+            ) : (
+              <div className="mt-8 space-y-2 max-w-sm mx-auto text-left">
+                {lobbySlots(lobby).all.map((s, i) => <LobbySlot key={i} slot={s} />)}
+              </div>
+            )}
+            {lobby.status === 'searching' && (
+              <div className="flex justify-center gap-8 mt-10">
+                <button
+                  onClick={startNow}
+                  className="w-24 h-24 rounded-full bg-amber-400/90 border-2 border-amber-300 text-black font-black text-sm active:scale-95"
+                  aria-label="Start now"
+                >
+                  START NOW
+                </button>
+                <button
+                  onClick={cancelLobby}
+                  className="w-24 h-24 rounded-full bg-white/10 border border-white/30 text-white font-bold text-sm active:scale-95"
+                  aria-label="Cancel matchmaking"
+                >
+                  CANCEL
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -2045,19 +2358,27 @@ export default function EnyoPage() {
             <div className="flex items-center gap-4 px-5 py-2 rounded-full bg-black/55 backdrop-blur-sm border border-white/10">
               {hud.mode === 'tdm' ? (
                 <>
-                  <span className="text-blue-400 font-black text-lg">{hud.blueScore}</span>
+                  <span className="text-blue-400 font-black text-lg tabular-nums">{hud.winMode === 'points' ? `${hud.blueScore}/${hud.pointTarget}` : hud.blueScore}</span>
                   <span className="text-[10px] tracking-[0.25em] text-neutral-400 uppercase">You</span>
-                  <span className="text-neutral-200 font-bold tabular-nums">{fmtTime(hud.timeLeft)}</span>
+                  {hud.winMode === 'timed' ? (
+                    <span className="text-neutral-200 font-bold tabular-nums">{fmtTime(hud.timeLeft)}</span>
+                  ) : (
+                    <span className="text-[10px] tracking-[0.25em] text-neutral-400 uppercase">First to {hud.pointTarget}</span>
+                  )}
                   <span className="text-[10px] tracking-[0.25em] text-neutral-400 uppercase">Enemy</span>
-                  <span className="text-red-400 font-black text-lg">{hud.redScore}</span>
+                  <span className="text-red-400 font-black text-lg tabular-nums">{hud.winMode === 'points' ? `${hud.redScore}/${hud.pointTarget}` : hud.redScore}</span>
                 </>
               ) : (
                 <>
                   <span className="text-[10px] tracking-[0.25em] text-neutral-400 uppercase">Kills</span>
                   <span className="text-amber-400 font-black text-lg tabular-nums">
-                    {hud.kills}/{hud.target}
+                    {hud.winMode === 'points' ? `${hud.kills}/${hud.pointTarget}` : hud.kills}
                   </span>
-                  <span className="text-neutral-200 font-bold tabular-nums">{fmtTime(hud.timeLeft)}</span>
+                  {hud.winMode === 'timed' ? (
+                    <span className="text-neutral-200 font-bold tabular-nums">{fmtTime(hud.timeLeft)}</span>
+                  ) : (
+                    <span className="text-[10px] tracking-[0.25em] text-neutral-400 uppercase">First to {hud.pointTarget}</span>
+                  )}
                 </>
               )}
             </div>
@@ -2101,13 +2422,18 @@ export default function EnyoPage() {
           <div className="absolute right-4 bottom-[calc(7.25rem+env(safe-area-inset-bottom))] text-right pointer-events-none">
             <div className="text-[10px] tracking-[0.3em] uppercase text-neutral-400">{hud.weaponName}</div>
             <div className="text-3xl font-black tabular-nums">
-              {hud.reloading ? <span className="text-amber-400 text-xl">RELOADING</span> : (
+              {hud.weaponKey === 'knife' ? (
+                <span className="text-white text-2xl">KNIFE</span>
+              ) : hud.reloading ? <span className="text-amber-400 text-xl">RELOADING</span> : (
                 <>
                   <span className={hud.mag === 0 ? 'text-red-400' : 'text-white'}>{hud.mag}</span>
                   <span className="text-neutral-500 text-xl"> / {hud.reserve}</span>
                 </>
               )}
             </div>
+            {hud.weaponKey === 'knife' && (
+              <div className="text-[11px] text-neutral-400 font-bold mt-1">MELEE — NO AMMO</div>
+            )}
             {hud.lowAmmo && (
               <div className="text-[11px] text-amber-400 font-bold mt-1">
                 {isTouch ? 'LOW AMMO — TAP RELOAD' : 'LOW AMMO — PRESS R'}
@@ -2186,10 +2512,13 @@ export default function EnyoPage() {
                     logs a console error on every tap (ADS round Dec 3). */}
                 <div className="flex items-end gap-3">
                   <button
-                    className={`w-16 h-16 rounded-full border text-[11px] font-bold ${aiming ? 'bg-amber-400/50 border-amber-300/80' : 'bg-white/10 border-white/30'} active:bg-amber-400/40 active:scale-95`}
+                    className={`w-16 h-16 rounded-full border text-[11px] font-bold ${hud.weaponKey === 'knife' ? 'opacity-40 ' : ''}${aiming ? 'bg-amber-400/50 border-amber-300/80' : 'bg-white/10 border-white/30'} active:bg-amber-400/40 active:scale-95`}
                     style={{ touchAction: 'none' }}
                     onTouchStart={() => { engineRef.current?.setAiming(true); }}
                     onTouchEnd={() => {
+                      // The knife has no sight — the AIM orb does nothing
+                      // while it is equipped (Dec 4 PvP round).
+                      if (hud.weaponKey === 'knife') return;
                       // CoD-faithful toggle (Dec 3): every press flips ADS
                       // on/off (aimTapEnd, lib/enyo/aim.js). ADS engages
                       // the moment the orb is pressed, so holding still
@@ -2295,6 +2624,11 @@ export default function EnyoPage() {
               {result.won ? 'VICTORY' : 'DEFEAT'}
             </div>
             <div className="text-neutral-400 mt-2">{result.reason}</div>
+            {result.winMode && (
+              <div className="text-[11px] tracking-widest uppercase text-neutral-500 mt-1">
+                {result.winMode === 'timed' ? `Timed match — ${fmtTime(TIMED_MATCH_SECONDS)}` : `Point play — first to ${result.pointTarget}`}
+              </div>
+            )}
             {result.mode === 'tdm' && (
               <div className="mt-4 text-xl font-bold tabular-nums">
                 <span className="text-blue-400">{result.blueScore}</span>
