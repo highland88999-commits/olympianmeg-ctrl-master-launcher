@@ -33,7 +33,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { supabase } from '@/lib/supabase';
 import { OWNER_EMAIL } from '@/lib/owner';
-import { loadLastLeft } from '@/lib/earth2/garage';
+import { loadLastLeft, loadResumeFlag, isResumeFresh } from '@/lib/earth2/garage';
 import { hasEarth2Access } from '@/lib/earth2/access';
 import {
   PARCELS,
@@ -476,6 +476,21 @@ export default function Earth2Page() {
   useEffect(() => {
     if (gate === 'open') setHomeChoice(loadHomeBaseChoice());
   }, [gate]);
+
+  // CRASH RESUME (Merlin, Dec 3, 2026 — the Earth 2 tab-kill
+  // round): a jetsam kill never runs the world's cleanup, so its
+  // resume flag survives the reload — remount the world straight
+  // away at lastLeft (read above) instead of making the user walk
+  // the chamber again. One shot, and never over a build or vehicle
+  // request (those set walking themselves, with a spawn override).
+  // A stale flag (> 30 min) is a stale session, not a crash.
+  const resumeTriedRef = useRef(false);
+  useEffect(() => {
+    if (gate !== 'open' || walking || resumeTriedRef.current) return;
+    resumeTriedRef.current = true;
+    if (buildSpawnId || vehiclePlacement) return;
+    if (isResumeFresh(loadResumeFlag())) setWalking(true);
+  }, [gate, walking, buildSpawnId, vehiclePlacement]);
 
   // Building state: read the device store once we are in, then
   // keep it written back on every change (the Phase 1 pattern —

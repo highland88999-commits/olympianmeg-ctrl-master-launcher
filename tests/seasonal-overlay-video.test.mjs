@@ -24,6 +24,9 @@ import {
   CHRISTMAS_DAY_VIDEO,
   seasonalOverlayVideo,
   thanksgivingOverlayActive,
+  overlaySeenToday,
+  markOverlaySeen,
+  OVERLAY_SEEN_KEY,
 } from '../lib/seasonal/overlay-video.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -108,5 +111,37 @@ describe('overlay components use the local-date routing (no UTC window left)', (
     const { existsSync } = await import('node:fs');
     assert.equal(existsSync(join(repo, 'public/videos/holidays/christmas/2026-early.mp4')), true);
     assert.equal(existsSync(join(repo, 'public/videos/holidays/christmas/2026-day.mp4')), true);
+  });
+});
+
+describe('overlaySeenToday / markOverlaySeen — once a day (Dec 3, 2026 tab-kill round)', () => {
+  // Minimal storage stub, same shape as the garage tests' one.
+  const store = () => {
+    const m = new Map();
+    return {
+      getItem: (k) => (m.has(k) ? m.get(k) : null),
+      setItem: (k, v) => { m.set(k, String(v)); },
+      removeItem: (k) => { m.delete(k); },
+      _map: m,
+    };
+  };
+
+  it('is not seen before any dismissal, seen after one, on the same local day', () => {
+    const s = store();
+    assert.equal(overlaySeenToday(s, local(2026, 12, 3, 18, 0)), false);
+    markOverlaySeen(s, local(2026, 12, 3, 18, 5));
+    assert.equal(overlaySeenToday(s, local(2026, 12, 3, 23, 59)), true);
+    assert.equal(s._map.get(OVERLAY_SEEN_KEY), '20261203');
+  });
+
+  it('a dismissal does not carry to the next local day', () => {
+    const s = store();
+    markOverlaySeen(s, local(2026, 12, 3, 18, 5));
+    assert.equal(overlaySeenToday(s, local(2026, 12, 4, 0, 5)), false);
+  });
+
+  it('a null storage never throws and never reports seen', () => {
+    assert.equal(overlaySeenToday(null, local(2026, 12, 3, 12, 0)), false);
+    assert.doesNotThrow(() => markOverlaySeen(null, local(2026, 12, 3, 12, 0)));
   });
 });

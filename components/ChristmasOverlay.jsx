@@ -9,6 +9,13 @@
 //   Dec 25, 2026 - Jan 6, 2027 : 2026-day.mp4 (1:04, landscape)
 // The season ends with Twelfth Night (Jan 6); the tree is gone Jan 8.
 //
+// ONCE A DAY (Dec 3, 2026 — the Earth 2 tab-kill round): a
+// dismissal (skip or natural end) is recorded against the viewer's
+// local date (lib/seasonal/overlay-video.js) and the greeting stays
+// down for the rest of that day — a tab killed by Safari and
+// reloaded must not replay the intro before the user can get back
+// to the world.
+//
 // LOCAL dates, not absolute-UTC windows, on purpose — the lesson of the
 // Nov 27 Thanksgiving bug: a UTC window ("Christmas Day across all
 // timezones") stays open into the next local day, so the wrong video can
@@ -21,10 +28,18 @@
 // is the backstop.
 
 import { useEffect, useRef, useState } from 'react';
-import { seasonalOverlayVideo } from '@/lib/seasonal/overlay-video';
+import { seasonalOverlayVideo, overlaySeenToday, markOverlaySeen } from '@/lib/seasonal/overlay-video';
 
 export default function ChristmasOverlay() {
-  const [src, setSrc] = useState(() => seasonalOverlayVideo(new Date()));
+  // ONCE A DAY (Dec 3, 2026): a dismissal earlier today keeps the
+  // greeting down — the initializer reads the stored dismissal so
+  // the video never starts playing at all. On the server there is
+  // no storage, so the video is the default.
+  const [src, setSrc] = useState(() =>
+    overlaySeenToday(typeof window === 'undefined' ? null : window.localStorage)
+      ? null
+      : seasonalOverlayVideo(new Date())
+  );
   const [needsTap, setNeedsTap] = useState(false);
   const [showSkip, setShowSkip] = useState(false);
   const videoRef = useRef(null);
@@ -70,7 +85,12 @@ export default function ChristmasOverlay() {
 
   if (!active) return null;
 
-  const dismiss = () => setSrc(null);
+  // Dismissal (Skip, natural end, or load error — all three call
+  // this) counts for the rest of the viewer's local day.
+  const dismiss = () => {
+    markOverlaySeen(typeof window === 'undefined' ? null : window.localStorage);
+    setSrc(null);
+  };
 
   const tapToPlay = () => {
     const v = videoRef.current;

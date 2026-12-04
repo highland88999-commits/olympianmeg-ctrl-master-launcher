@@ -66,6 +66,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { EARTH2_MODEL_BY_SLUG, modelDeliveryUrls, fetchEarth2ModelUrls } from '@/lib/earth2/models';
 import { supabase } from '@/lib/supabase';
+import { guardCanvasContext } from '@/lib/scene-context-guard';
 import { reportDecayPosition } from '@/lib/anti-life/lingering';
 import { recordSoulArrival } from '../../lib/land-of-the-dead/souls.js';
 // Dragon shield (Merlin, Nov 19 ~00:22): guard dragons killed on
@@ -115,6 +116,8 @@ import {
   clampToGarage,
   garageRespawnHomeForVehicleKey,
   saveLastLeft,
+  saveResumeFlag,
+  clearResumeFlag,
   loadGaragePortals,
   saveGaragePortal,
   removeGaragePortal,
@@ -753,6 +756,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
   const [travel, setTravel] = useState(false);
   const [status, setStatus] = useState({});
   const [bootSlugs, setBootSlugs] = useState(null);
+  const [webglFailed, setWebglFailed] = useState(false); // creation-time guard (Merlin, Dec 3, 2026): WebGL would not start — show the fallback, never a white page
   // The pack is the BACKPACK now (Merlin, 2026-10-23): fossils and
   // blood sacs live in the profile pack that follows the traveller
   // (lib/backpack/store.js), read here through the Earth 2 bridge.
@@ -1695,19 +1699,42 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       if (cancelled || !mountRef.current) return;
 
       const mount = mountRef.current;
-      const renderer = new THREE.WebGLRenderer({ antialias: true });
-      // 1.75, not the house 2: this is the one full-screen scene
+      // CREATION-TIME GUARD (Merlin, Dec 3, 2026 — the Earth 2
+      // tab-kill round): a renderer that will not start must show
+      // the standard "needs WebGL" fallback, never a white page.
+      // (The context guard below covers a canvas that starts and
+      // later dies; this covers one that never starts at all.)
+      let renderer;
+      try {
+        renderer = new THREE.WebGLRenderer({ antialias: true });
+      } catch (err) {
+        console.error('[earth2] WebGL renderer could not start:', err);
+        setWebglFailed(true);
+        return;
+      }
+      // 1.5, not the house 2: this is the one full-screen scene
       // that walks a kilometre of skinned cast over a full terrain
       // mesh, on the phone class whose tab Safari already killed
-      // once — the smaller framebuffer (~23% fewer pixels than
+      // once — the smaller framebuffer (~44% fewer pixels than
       // DPR 2, MSAA included) is memory the models need more.
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+      // 1.75 -> 1.5 (Dec 3, 2026 tab-kill round): ~8 MB of
+      // framebuffer back on a 390x844 phone, for the same scene.
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       mount.appendChild(renderer.domElement);
       renderer.domElement.style.display = 'block';
       renderer.domElement.style.width = '100%';
       renderer.domElement.style.height = '100%';
       renderer.domElement.style.touchAction = 'none';
+
+      // CONTEXT GUARD (Merlin, Dec 3, 2026 — the Earth 2 tab-kill
+      // round): the house guard (lib/scene-context-guard.js, the
+      // fleet rollout of Oct 15) — a lost context freezes the
+      // frame loop (tick, below) instead of throwing, and the
+      // scene restores itself when the context comes back. No
+      // page reload, ever: the RELOAD SCENE button on the guard's
+      // own fallback stays the manual escape hatch.
+      const contextGuard = guardCanvasContext(renderer.domElement, { label: 'EARTH 2' });
 
       const scene = new THREE.Scene();
       // ── The living sky (Living Planet Wave A) ──────────────
@@ -2252,7 +2279,11 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       // Commons parcels only, sized proportionally to the realm
       // (lib/earth2/staged-objects.js). 73 unique GLBs are decoded
       // once and cloned per placement — but only NEARBY placements
-      // enter the scene (150 m radius, refreshed every second).
+      // enter the scene (150 m radius, refreshed every second), and
+      // since Dec 3, 2026 a base decodes only when a placement
+      // first comes near (ensureStagedBase, below) — decoding all
+      // 70 at boot cost ~30 MB file / ~210 MB GPU for objects
+      // mostly hundreds of metres away.
       // Loading all 1,793 at once crashed phones ~10 s in (Merlin,
       // 2026-11-03) — the GPU can't hold that many draw calls.
       const stagedGroup = new THREE.Group();
@@ -2262,6 +2293,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       // clones added/removed by distance. Keyed by placement index.
       const stagedCache = {
         bases: new Map(), // url -> normalized base scene (not in scene)
+        loading: new Map(), // url -> in-flight decode promise (lazy bases, Dec 3 2026)
         placements: [], // { p, x, z, url, clone: null }
         activeKeys: new Set(),
         failures: createLoadFailureRegistry(), // failed base URLs — visible, not silent
@@ -2277,6 +2309,14 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       // lib/earth2/staged-objects.js (STAGED_SOURCE_OVERRIDES) —
       // the isolation law bans public model paths outside lib,
       // so the path never appears in this file.
+      // STAGED BASES, LAZY (Merlin, Dec 3, 2026 — the Earth 2
+      // tab-kill round): the 70 staged GLBs (30 MB file, ~210 MB
+      // GPU) used to decode ALL at boot and sit in memory forever
+      // — a third of the boot footprint for objects mostly
+      // hundreds of metres away. Registration now only records
+      // each placement's position and URL; the base decodes on
+      // first need, when a placement enters the 150 m visibility
+      // radius (updateStagedVisibility, below), once per URL.
       async function loadStagedBases() {
         const placements = stagedPlacements().filter(
           (p) => p.sourceFile && p.sourceFile.startsWith('http')
@@ -2288,12 +2328,35 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           if (!byUrl.has(url)) byUrl.set(url, []);
           byUrl.get(url).push(p);
         }
-        const stagedLoader = loader; // reuse the scene's GLTFLoader (meshopt already set)
+        // Record each placement's world position (no decode, no
+        // clone yet — both happen on first visibility).
         for (const [url, group] of byUrl) {
           if (cancelled) return;
+          for (const p of group) {
+            const parcel = { col: p.parcelIndex % 50, row: Math.floor(p.parcelIndex / 50) };
+            const rect = parcelWorldRect(parcel);
+            const x = rect.minX + p.jx * WORLD_CELL_M;
+            const z = rect.minZ + p.jz * WORLD_CELL_M;
+            stagedCache.placements.push({ p, x, z, url, clone: null });
+          }
+        }
+      }
+
+      // Decode + normalize one staged base, once per URL (a second
+      // caller while the first is in flight gets the same promise).
+      // A failed URL is recorded visibly (console.warn + the window
+      // registry the headless probe reads) and its placements stay
+      // skipped — their colliders dropped too, or the walker hits a
+      // wall around nothing — and it is never retried, so a missing
+      // GLB cannot spin a decode every second. Reuses the scene's
+      // GLTFLoader (meshopt already set).
+      async function ensureStagedBase(url) {
+        if (stagedCache.bases.has(url)) return stagedCache.bases.get(url);
+        if (stagedCache.loading.has(url)) return stagedCache.loading.get(url);
+        const p = (async () => {
           let base = null;
           try {
-            const gltf = await stagedLoader.loadAsync(url);
+            const gltf = await loader.loadAsync(url);
             base = gltf.scene;
             track(gltf.scene);
           } catch (err) {
@@ -2311,7 +2374,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
             if (typeof window !== 'undefined') {
               window.__earth2LoadFailures = loadFailureList(stagedCache.failures);
             }
-            continue;
+            return null;
           }
           // Normalize the base once: scale so its largest horizontal
           // extent is 1 m, base sitting at y=0.
@@ -2328,15 +2391,10 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           base.position.y -= normBox2.min.y;
           base.updateMatrixWorld(true);
           stagedCache.bases.set(url, base);
-          // Record each placement's world position (no clone yet).
-          for (const p of group) {
-            const parcel = { col: p.parcelIndex % 50, row: Math.floor(p.parcelIndex / 50) };
-            const rect = parcelWorldRect(parcel);
-            const x = rect.minX + p.jx * WORLD_CELL_M;
-            const z = rect.minZ + p.jz * WORLD_CELL_M;
-            stagedCache.placements.push({ p, x, z, url, clone: null });
-          }
-        }
+          return base;
+        })();
+        stagedCache.loading.set(url, p);
+        return p;
       }
 
       // FITTINGS (Merlin, 2026-11-13): the procedural staged
@@ -2435,7 +2493,11 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           }
           if (near && !rec.clone) {
             const base = stagedCache.bases.get(rec.url);
-            if (!base) continue;
+            // LAZY BASES (Dec 3, 2026): the base decodes on first
+            // need — kick it off now and clone on the next tick
+            // (at most 1 s later), instead of decoding all 70
+            // at boot.
+            if (!base) { ensureStagedBase(rec.url); continue; }
             const clone = base.clone(true);
             clone.scale.multiplyScalar(rec.p.scaleM);
             clone.rotation.y = (rec.p.headingDeg * Math.PI) / 180;
@@ -2731,9 +2793,20 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         setStatusFor(entry.slug, 'loading');
         const added = [];
         try {
-          const modelScene = await loadModel(entry);
-          instances.forEach((rec, i) => {
-            const inst = i === 0 ? modelScene : modelScene.clone();
+          // PLANT DEDUPE (Merlin, Dec 3, 2026 — the Earth 2
+          // tab-kill round): the scatter dressing decodes the
+          // same plant species through the session cache
+          // (loadModelCached, above) — routing the boot plants
+          // through the same cache decodes each species ONCE
+          // instead of twice (~27 MB file, ~190 MB GPU, across
+          // the 9 shared species). Every instance clones the
+          // cached base — the base itself never enters the scene
+          // — so the roots are ordinary disposables while the
+          // cache keeps the one shared copy (keepShared: the
+          // teardown never disposes what the cache owns).
+          const baseScene = await loadModelCached(entry);
+          instances.forEach((rec) => {
+            const inst = baseScene.clone();
             const holder = normalize(inst, entry);
             const root = new THREE.Group();
             root.add(holder);
@@ -2751,7 +2824,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
             sway.push({ obj: root, phase: rng() * 6.28, amp: entry.scaleM > 4 ? 0.016 : 0.03, x: rec.x, z: rec.z, owner });
           });
           setStatusFor(entry.slug, 'placed');
-          return { roots: added };
+          return { roots: added, keepShared: true };
         } catch (err) {
           setStatusFor(entry.slug, 'failed');
           return null;
@@ -8483,6 +8556,11 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       let poseLastZ = null;
       function tick() {
         raf = requestAnimationFrame(tick);
+        // CONTEXT GUARD (Dec 3, 2026): a lost context freezes the
+        // frame loop — no draws, no streaming, no saves — until
+        // the guard restores it. The raf chain keeps scheduling,
+        // so the world resumes on restore instead of stalling dead.
+        if (contextGuard.isLost()) return;
         frameNo += 1;
         // TRANSYLVANIA TRAVEL (Merlin, Dec 3, 2026): a new travel
         // nonce moves the walker by direct assignment — the same
@@ -9697,6 +9775,11 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       const ro = new ResizeObserver(onResize);
       ro.observe(mount);
       tick();
+      // CRASH RESUME (Dec 3, 2026): the world is up — mark the
+      // session live. A clean exit clears this in cleanup; a
+      // jetsam kill never runs cleanup, so the flag survives it
+      // and the page remounts the world at lastLeft on reload.
+      saveResumeFlag();
 
       cleanup = () => {
         // REMEMBER WHERE THEY LEFT (Merlin, 2026-11-13): leaving
@@ -9708,6 +9791,9 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           parcelId: garageInRef.current || (hudParcel ? hudParcel.id : null),
           inGarage: garageInRef.current != null,
         });
+        // CRASH RESUME (Dec 3, 2026): a clean exit is not a crash
+        // — clear the flag so the next entry starts at the chamber.
+        clearResumeFlag();
         cancelAnimationFrame(raf);
         ro.disconnect();
         window.removeEventListener('keydown', onKeyDown);
@@ -9737,6 +9823,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
             }
           }
         });
+        contextGuard.dispose();
         renderer.dispose();
         if (renderer.domElement.parentElement === mount) mount.removeChild(renderer.domElement);
       };
@@ -9779,6 +9866,28 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
   const selectedPlaced = editIndex !== null && myParcelBuild
     ? myParcelBuild.pieces[editIndex] || null
     : null;
+
+  // CREATION-TIME FALLBACK (Dec 3, 2026): WebGL would not start —
+  // show the standard "needs WebGL" message, never a white page.
+  // (The context guard covers a canvas that dies mid-session;
+  // this covers one that never starts at all.)
+  if (webglFailed) {
+    return (
+      <div className="fixed inset-0 z-[80] flex flex-col items-center justify-center gap-4 bg-[#0a1410] px-6 text-center">
+        <div className="text-xl font-black text-amber-200">3D could not start on this device. Earth 2 needs WebGL.</div>
+        <p className="max-w-md text-sm text-zinc-300">
+          This device or browser does not support WebGL, or WebGL is disabled. Try another browser, or restart this one and come back — your place on Earth 2 is saved.
+        </p>
+        <button
+          type="button"
+          onClick={() => { if (typeof onExit === 'function') onExit(); }}
+          className="rounded-full border border-amber-300/50 bg-amber-300/10 px-5 py-2 text-sm font-bold text-amber-100"
+        >
+          Back to Earth 2
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-[80] overflow-hidden bg-[#0a1410]">

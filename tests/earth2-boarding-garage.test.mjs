@@ -60,6 +60,11 @@ import {
   LAST_LEFT_STORAGE_KEY,
   loadLastLeft,
   saveLastLeft,
+  RESUME_STORAGE_KEY,
+  loadResumeFlag,
+  saveResumeFlag,
+  clearResumeFlag,
+  isResumeFresh,
   GARAGE_PORTAL_STORAGE_KEY,
   loadGaragePortals,
   saveGaragePortal,
@@ -355,5 +360,27 @@ describe('boarding — miniature scale (Merlin, 2026-11-14: board a shrunken mac
     // The Lambo's slot the same.
     const lamboHome = garageRespawnHomeForVehicleKey('parcel-vehicle:E2-0619:earth1:wedge-supercar', SPEC, 1);
     assert.equal(lamboHome.miniature, true);
+  });
+});
+
+describe('garage — crash-resume flag (Dec 3, 2026 tab-kill round)', () => {
+  it('the flag saves, loads, and clears a round trip', () => {
+    const stub = installStorageStub();
+    assert.equal(loadResumeFlag(), null, 'nothing left yet');
+    saveResumeFlag();
+    const rec = loadResumeFlag();
+    assert.ok(rec && typeof rec.t === 'number' && rec.t > 0, 'the record is timestamped');
+    assert.ok(stub._store.has(RESUME_STORAGE_KEY), 'the key is the resume key');
+    assert.equal(isResumeFresh(rec), true, 'fresh just now');
+    clearResumeFlag();
+    assert.equal(loadResumeFlag(), null, 'cleared on a clean exit');
+  });
+
+  it('freshness is 30 minutes: a stale flag is not a crash', () => {
+    assert.equal(isResumeFresh({ t: Date.now() - 29 * 60 * 1000 }), true);
+    assert.equal(isResumeFresh({ t: Date.now() - 31 * 60 * 1000 }), false);
+    assert.equal(isResumeFresh({ t: Date.now() + 60 * 1000 }), false, 'a future timestamp is not fresh');
+    assert.equal(isResumeFresh(null), false);
+    assert.equal(isResumeFresh({}), false);
   });
 });
