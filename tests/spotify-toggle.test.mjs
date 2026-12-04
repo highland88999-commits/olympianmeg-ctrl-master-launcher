@@ -25,6 +25,7 @@ import {
   SOURCES,
   SOURCE_LABELS,
   isValidSource,
+  normalizeSource,
   LS_SOURCE,
   SS_VERIFIER,
   SS_STATE,
@@ -38,6 +39,8 @@ import {
   base64UrlEncode,
   codeChallenge,
   redirectUriFor,
+  redirectUriForMusic,
+  buildMusicCallbackBackUrl,
   buildAuthorizeUrl,
   buildExchangeBody,
   buildRefreshBody,
@@ -226,4 +229,61 @@ test('supabase/spotify.sql: per-user source preference with owner write', () => 
   assert.ok(sql.includes('radio_source_prefs_owner_read'));
   assert.ok(sql.includes('radio_source_prefs_owner_write'));
   assert.ok(sql.includes('radio_source_prefs_owner_update'));
+});
+
+// ---------- My Music (Dec 4, 2026 — the radio moved onto /music) ----------
+// The second source is the listener's own /music library, not a separate
+// Spotify panel. 'my-spotify' stays as a legacy constant (old stored
+// preferences still validate) and normalizes to 'my-music'.
+
+test('source constants: my-music is the second source; my-spotify is legacy', () => {
+  assert.equal(SOURCES.MY_MUSIC, 'my-music');
+  assert.equal(SOURCE_LABELS[SOURCES.MY_MUSIC], 'My Music');
+  assert.equal(SOURCES.MY_SPOTIFY, 'my-spotify');
+  assert.equal(SOURCE_LABELS[SOURCES.MY_SPOTIFY], 'My Spotify');
+  assert.ok(isValidSource('my-music'));
+  assert.ok(isValidSource('my-spotify'));
+});
+
+test('normalizeSource maps the retired my-spotify preference to my-music', () => {
+  assert.equal(normalizeSource('my-spotify'), 'my-music');
+  assert.equal(normalizeSource('my-music'), 'my-music');
+  assert.equal(normalizeSource('nexus'), 'nexus');
+  assert.equal(normalizeSource('bogus'), 'nexus');
+  assert.equal(normalizeSource(null), 'nexus');
+  assert.equal(normalizeSource(undefined), 'nexus');
+});
+
+// ---------- the music callback (sign-in lands back on /music) ----------
+
+test('redirectUriForMusic points at the music callback route', () => {
+  assert.equal(
+    redirectUriForMusic('https://olympusverse.com/'),
+    'https://olympusverse.com/api/spotify/callback-music'
+  );
+  assert.equal(
+    redirectUriForMusic('http://localhost:3000'),
+    'http://localhost:3000/api/spotify/callback-music'
+  );
+});
+
+test('buildMusicCallbackBackUrl lands on /music under distinct param names', () => {
+  const back = buildMusicCallbackBackUrl('https://olympusverse.com', { code: 'auth-code', state: 'state-xyz' });
+  const u = new URL(back);
+  assert.equal(`${u.origin}${u.pathname}`, 'https://olympusverse.com/music');
+  assert.equal(u.searchParams.get('music_spotify_code'), 'auth-code');
+  assert.equal(u.searchParams.get('music_spotify_state'), 'state-xyz');
+  assert.equal(u.searchParams.get('spotify_code'), null);
+  const denied = new URL(buildMusicCallbackBackUrl('https://olympusverse.com', { error: 'access_denied' }));
+  assert.equal(denied.searchParams.get('music_spotify_error'), 'denied');
+  assert.equal(`${denied.origin}${denied.pathname}`, 'https://olympusverse.com/music');
+});
+
+// ---------- the my-music prefs migration ----------
+
+test('supabase/spotify-prefs-my-music.sql: adds my-music to the source check', () => {
+  const sql = readFileSync(path.join(repoRoot, 'supabase/spotify-prefs-my-music.sql'), 'utf8');
+  assert.ok(sql.includes('radio_source_prefs_source_check'), 'must drop/re-add the auto-named check');
+  assert.ok(sql.includes("check (source in ('nexus', 'my-spotify', 'my-music'))"));
+  assert.ok(sql.includes('drop constraint if exists radio_source_prefs_source_check'));
 });

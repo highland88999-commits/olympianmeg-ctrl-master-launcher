@@ -4,20 +4,23 @@
 // Three states, one paradigm:
 //   COLLAPSED (default) — slim bottom bar: current track + play/pause + next.
 //                         One tap on the track expands the library.
-//   EXPANDED            — radio library (station + Full Vault) opens UPWARD above
-//                         the bar as a scrollable sheet (bottom-sheet behavior on mobile):
+//   EXPANDED            — radio library opens UPWARD above the bar as a
+//                         scrollable sheet (bottom-sheet behavior on mobile):
 //                         tap any song to play it; full transport (previous,
-//                         play/pause, next), shuffle toggle (on by default),
-//                         the official Spotify player, and the deep link.
-//                         Collapses back into the slim bar.
+//                         play/pause, next), shuffle toggle, the player box,
+//                         and the deep link. Collapses back into the slim bar.
 //   MINIMIZED           — interim dock chip (bottom-right). The radio registers
 //                         itself in the shared window-dock registry
 //                         (lib/window-dock/registry.js), so the future universal
 //                         dock picks it up with the same behavior everywhere.
 //
-// Honesty: playing state comes only from Spotify's real playback events.
-// Without the listener's Spotify Premium, the official embed plays 30-second
-// previews — the UI says so and always offers the deep link. Never faked.
+// Dec 4, 2026 — the radio plays through the /music system: the same
+// library, the same source resolver (paid first, then free, no prompt),
+// the same playback engine as /music. The player box shows whichever
+// transport is playing — the Spotify Embed (anonymous previews, the
+// last resort), a YouTube embed, or a SoundCloud embed. Full tracks
+// play through Spotify Premium or Apple Music with no box at all.
+// Playing state comes only from real playback events — never faked.
 // Safari: the bar sits above the Safari chrome via env(safe-area-inset-bottom).
 // Reduced motion: transitions collapse under prefers-reduced-motion.
 
@@ -30,9 +33,9 @@ import {
 } from 'lucide-react';
 import { useRadio } from './RadioProvider';
 import SpotifyEmbed from './SpotifyEmbed';
-import MySpotifyPanel from './MySpotifyPanel';
+import MyMusicPanel from './MyMusicPanel';
 import CollabInviteCard from './CollabInviteCard';
-import { sourceLabel, VAULT, vaultReady } from '@/lib/radio/station';
+import { queueTrackLabel, VAULT, vaultReady } from '@/lib/radio/station';
 import { SOURCES, SOURCE_LABELS } from '@/lib/radio/spotify-auth';
 
 const iconBtn =
@@ -53,7 +56,7 @@ function TrackRow({ track, index, active, onPlay }) {
           {track.title}{track.explicit ? ' [E]' : ''}
         </span>
         <span className="block truncate text-xs text-white/60">
-          {track.artist} · {sourceLabel(track)}
+          {track.artist} · {queueTrackLabel(track)}
         </span>
       </span>
       {active && (
@@ -77,7 +80,7 @@ function TransportRow({ big = false }) {
         type="button"
         onClick={togglePlay}
         disabled={!engineReady}
-        aria-label={playing ? 'Pause' : engineReady ? 'Play' : 'Loading Spotify player'}
+        aria-label={playing ? 'Pause' : engineReady ? 'Play' : 'Loading player'}
         title={playing ? 'Pause' : 'Play'}
         className={`${big ? 'p-3.5' : 'p-2.5'} rounded-full bg-teal-300 text-black transition-opacity motion-reduce:transition-none hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white disabled:opacity-40`}
       >
@@ -131,10 +134,59 @@ function SourceToggle() {
       className="flex rounded-full border border-white/12 bg-white/5 p-1"
       role="group"
       aria-label="Radio source"
-      title="Switch between the house station and your own Spotify account"
+      title="Switch between the house station and your own music library"
     >
       {opt(SOURCES.NEXUS)}
-      {opt(SOURCES.MY_SPOTIFY)}
+      {opt(SOURCES.MY_MUSIC)}
+    </div>
+  );
+}
+
+// The player box: whichever transport is playing right now. The
+// Spotify Embed host stays mounted inside its box (the engine uses its
+// controller as the last-resort transport); when a YouTube or
+// SoundCloud track is playing, the Spotify box hides (its embed is
+// paused then, so hiding it throttles nothing) and the free embed
+// shows instead. Full tracks (Premium / Apple Music / your own files)
+// need no box at all.
+function PlayerBox() {
+  const { engineEmbed, engineNote, spotify } = useRadio();
+  const freeEmbed = engineEmbed && (engineEmbed.kind === 'youtube' || engineEmbed.kind === 'soundcloud');
+  const note = engineNote
+    || (spotify.premium
+      ? 'Full tracks play through your Spotify Premium.'
+      : 'Playing 30-second previews. For full tracks, open the album in the Spotify app — full playback needs Spotify Premium.');
+  return (
+    <div className="px-3 pt-2">
+      <div className={freeEmbed ? 'hidden' : 'overflow-hidden rounded-xl border border-white/10'} aria-hidden="true">
+        <SpotifyEmbed />
+      </div>
+      {freeEmbed && engineEmbed.kind === 'youtube' && (
+        <div className="overflow-hidden rounded-xl border border-white/10">
+          <iframe
+            title="YouTube player"
+            src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(engineEmbed.id)}?autoplay=1&rel=0`}
+            width="100%"
+            height="152"
+            frameBorder="0"
+            allow="autoplay; encrypted-media"
+            allowFullScreen
+          />
+        </div>
+      )}
+      {freeEmbed && engineEmbed.kind === 'soundcloud' && (
+        <div className="overflow-hidden rounded-xl border border-white/10">
+          <iframe
+            title="SoundCloud player"
+            src={`https://w.soundcloud.com/player/?url=${encodeURIComponent(engineEmbed.url)}&auto_play=true`}
+            width="100%"
+            height="152"
+            frameBorder="0"
+            allow="autoplay"
+          />
+        </div>
+      )}
+      <p className="mt-2 text-[11px] leading-snug text-white/60">{note}</p>
     </div>
   );
 }
@@ -177,7 +229,7 @@ function LibrarySheet() {
 
       <div className="flex items-center justify-between px-3 pb-1">
         <h2 className="min-w-0 flex-1 truncate text-xs font-semibold uppercase tracking-wider text-white/70">
-          {source === SOURCES.MY_SPOTIFY ? SOURCE_LABELS[SOURCES.MY_SPOTIFY] : station.name}
+          {source === SOURCES.MY_MUSIC ? SOURCE_LABELS[SOURCES.MY_MUSIC] : station.name}
         </h2>
         <button
           type="button"
@@ -203,24 +255,23 @@ function LibrarySheet() {
         <SourceToggle />
       </div>
 
-      {source === SOURCES.MY_SPOTIFY ? (
-        <MySpotifyPanel />
+      {source === SOURCES.MY_MUSIC ? (
+        <>
+          <div className="px-3">
+            <TransportRow big />
+          </div>
+          <PlayerBox />
+          <div className="mt-2 flex min-h-0 flex-1 flex-col px-1.5">
+            <MyMusicPanel />
+          </div>
+        </>
       ) : (
       <>
       <div className="px-3">
         <TransportRow big />
       </div>
 
-      {/* Official Spotify player — the real playback engine */}
-      <div className="px-3 pt-2">
-        <div className="overflow-hidden rounded-xl border border-white/10" aria-hidden="true">
-          <SpotifyEmbed />
-        </div>
-        <p className="mt-2 text-[11px] leading-snug text-white/60">
-          Playing 30-second previews. For full tracks, open the album in the Spotify
-          app — full playback needs Spotify Premium.
-        </p>
-      </div>
+      <PlayerBox />
 
       {/* Collaborate invite (retired 2026-10-06 — the station is an album now,
           not a collaborative playlist; the card stays dormant). */}
@@ -252,7 +303,7 @@ function LibrarySheet() {
       ) : (
         <div className="custom-scrollbar mt-1 min-h-0 flex-1 overflow-y-auto px-1.5" role="listbox" aria-label="Radio library — tap a song to play it">
           {visible.map(({ t, i }) => (
-            <TrackRow key={`${t.uri}-${i}`} track={t} index={i} active={i === index} onPlay={playAt} />
+            <TrackRow key={`${t.id || t.spotifyUri || t.uri}-${i}`} track={t} index={i} active={i === index} onPlay={playAt} />
           ))}
         </div>
       )}
@@ -290,9 +341,9 @@ export default function RadioBar() {
   const {
     station, current, playing, engineReady, shuffle,
     minimized, expanded, togglePlay, next, prev, toggleShuffle,
-    setMinimized, setExpanded, source, sourceLabel, spotify,
+    setMinimized, setExpanded, source, sourceLabel, isPreview, library,
   } = useRadio();
-  const isMySpotify = source === SOURCES.MY_SPOTIFY;
+  const isMyMusic = source === SOURCES.MY_MUSIC;
 
   // The Concourse rehoused the radio's hub presence: its Radio tile
   // fires `olympus:concourse-open` — un-minimize and open the library.
@@ -310,12 +361,11 @@ export default function RadioBar() {
   // lives in the Concourse now; its Radio tile (and the Concourse
   // mini-player) un-minimize and open the library. The bar renders
   // nothing VISIBLE — but the library sheet stays mounted in its
-  // parked 1px slot, because the sheet holds the SpotifyEmbed, the
-  // real playback engine: returning null here unmounted the embed and
-  // the music stopped (Merlin's round-3 report; fixed 2026-10-23).
-  // The slot is visibility:hidden, never display:none — the same
-  // rule as the closed sheet below: display:none can throttle the
-  // embed's audio.
+  // parked 1px slot, because the sheet holds the SpotifyEmbed host,
+  // one of the engine's transports: unmounting it would stop embed
+  // playback (Merlin's round-3 report; fixed 2026-10-23). The slot
+  // is visibility:hidden, never display:none — the same rule as the
+  // closed sheet below: display:none can throttle the embed's audio.
   if (minimized) {
     return (
       <div
@@ -342,10 +392,11 @@ export default function RadioBar() {
       aria-label={`Nexus radio — ${station.shortName}`}
     >
       {/*
-        Library sheet. Always mounted so the Spotify embed (the real playback
-        engine) is never unmounted: when closed it parks in a 1px
-        visibility:hidden slot — audio keeps playing, controls unfocusable.
-        (display:none would risk throttling the embed's audio.)
+        Library sheet. Always mounted so the Spotify embed host (one of
+        the engine's transports) is never unmounted: when closed it
+        parks in a 1px visibility:hidden slot — audio keeps playing,
+        controls unfocusable. (display:none would risk throttling the
+        embed's audio.)
       */}
       <div
         aria-hidden={!sheetOpen}
@@ -394,36 +445,11 @@ export default function RadioBar() {
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
         <div className="flex h-14 items-center gap-1.5 px-2 sm:gap-2 sm:px-3">
-          {isMySpotify ? (
-            <>
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#1DB954]/20" aria-hidden="true">
-                <Music2 size={16} className="text-[#1DB954]" />
-              </span>
-              <button
-                type="button"
-                onClick={() => setExpanded(true)}
-                aria-expanded={false}
-                aria-label="Expand My Spotify panel"
-                title="Expand"
-                className="min-w-0 flex-1 rounded-lg px-2 py-1 text-left transition-colors motion-reduce:transition-none hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-300"
-              >
-                <span className="block truncate text-sm font-medium text-white">
-                  {sourceLabel}
-                </span>
-                <span className="block truncate text-[11px] text-white/55">
-                  {spotify.status === 'connected'
-                    ? (spotify.displayName || 'Your Spotify account')
-                    : 'Tap to connect your Spotify'}
-                </span>
-              </button>
-            </>
-          ) : (
-          <>
           <button
             type="button"
             onClick={togglePlay}
             disabled={!engineReady}
-            aria-label={playing ? 'Pause' : engineReady ? 'Play' : 'Loading Spotify player'}
+            aria-label={playing ? 'Pause' : engineReady ? 'Play' : 'Loading player'}
             title={playing ? 'Pause' : 'Play'}
             className="rounded-full bg-teal-300 p-2.5 text-black transition-opacity motion-reduce:transition-none hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white disabled:opacity-40"
           >
@@ -446,21 +472,26 @@ export default function RadioBar() {
             type="button"
             onClick={() => setExpanded(true)}
             aria-expanded={false}
-            aria-label={`Expand radio library — now showing ${current ? `${current.title} by ${current.artist}` : station.shortName}`}
+            aria-label={isMyMusic
+              ? `Expand My Music — ${current ? `now showing ${current.title} by ${current.artist}` : 'your library is empty'}`
+              : `Expand radio library — now showing ${current ? `${current.title} by ${current.artist}` : station.shortName}`}
             title="Expand"
             className="min-w-0 flex-1 rounded-lg px-2 py-1 text-left transition-colors motion-reduce:transition-none hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-300"
           >
             <span className="block truncate text-sm font-medium text-white">
-              {current ? `${current.title}${current.explicit ? ' [E]' : ''}` : station.shortName}
+              {current ? `${current.title}${current.explicit ? ' [E]' : ''}` : (isMyMusic ? 'My Music' : station.shortName)}
             </span>
             <span className="block truncate text-[11px] text-white/55">
-              {current ? `${current.artist} · ` : ''}{station.shortName}
-              <span
-                className="ml-1 rounded bg-white/10 px-1 py-px text-[10px] uppercase tracking-wide text-white/60"
-                title="30-second preview — full tracks need Spotify Premium"
-              >
-                Preview
-              </span>
+              {current ? `${current.artist} · ` : ''}{isMyMusic ? 'My Music' : station.shortName}
+              {isMyMusic && !current && library.length === 0 ? ' — empty, add songs in Music' : ''}
+              {isPreview && (
+                <span
+                  className="ml-1 rounded bg-white/10 px-1 py-px text-[10px] uppercase tracking-wide text-white/60"
+                  title="30-second preview — full tracks need Spotify Premium or Apple Music"
+                >
+                  Preview
+                </span>
+              )}
             </span>
           </button>
 
@@ -474,8 +505,6 @@ export default function RadioBar() {
           >
             <Shuffle size={17} aria-hidden="true" />
           </button>
-          </>
-          )}
 
           <button
             type="button"

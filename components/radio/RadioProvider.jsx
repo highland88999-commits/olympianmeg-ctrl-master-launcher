@@ -1,14 +1,34 @@
 // components/radio/RadioProvider.jsx
-// Nexus universe radio — global playback state for the launcher shell.
-// Mounted once in app/layout.jsx so the station persists across pocket universes.
+// Global radio state: the site-wide Nexus radio dock. One mount
+// (app/layout.jsx wraps the whole app), so the station keeps playing
+// across every realm — the bar never unmounts and the embed never reloads.
 //
-// Honesty rules (hard):
-// - `playing` is ONLY ever set from real Spotify Embed API `playback_update`
-//   events. Nothing here ever shows a playing state that isn't real.
-// - Without the listener's Spotify Premium, the official embed plays 30-second
-//   previews. The UI says so plainly and always offers the deep link that
-//   opens the playlist in the Spotify app.
-// - No Apple Music integration exists here; don't add one.
+// Dec 4, 2026 — the radio moved onto the /music system: the queue is
+// /music-shaped, and playback runs through the shared playback engine
+// (lib/music/playback.js) — the same library, the same source resolver
+// (paid first, then free, no prompt), the same playback as /music.
+// The house station (TRON: Legacy, "The Grid" first on every open)
+// converts to /music tracks at the queue boundary
+// (lib/radio/station.js stationTrackToMusicTrack); the second source
+// is the listener's own /music library. The retired "My Spotify"
+// radio source is gone — the user's Spotify content lives inside
+// their unified library now.
+//
+// What the engine owns now: the Audio element, the Spotify Web
+// Playback SDK (Premium full tracks), MusicKit (Apple full tracks),
+// the cloud-URL resolution for owned files, the YouTube/SoundCloud
+// embed boxes, and Media Session. What the provider still owns: the
+// queue, the index, the dock, the source toggle, the Spotify OAuth
+// connection, the module-contribution API, and the official Spotify
+// Embed host (the embed controller is handed to the engine as the
+// last-resort transport).
+//
+// Why the embed host still exists: the engine's 'spotify-embed'
+// candidate needs a live Embed IFrame controller. SpotifyEmbed keeps
+// that host alive (and keeps it playing when the user jumps between
+// realms). The provider never reads the embed's state directly — it
+// only registers the controller and forwards playback_update events
+// to keep the bar honest.
 
 'use client';
 
@@ -16,19 +36,21 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import {
   STATION,
   STATION_TRACKS,
-  VAULT_TRACKS,
   buildQueue,
-  createContributionStore,
   nextIndex,
   prevIndex,
   shuffleTracks,
+  createContributionStore,
+  stationTrackToMusicTrack,
 } from '@/lib/radio/station';
+import { loadPlaybackState, savePlaybackState } from '@/lib/radio/playback-state';
 import { registerDockEntry, unregisterDockEntry, updateDockEntry } from '@/lib/window-dock/registry';
 import { supabase } from '@/lib/supabase';
 import {
   SOURCES,
   SOURCE_LABELS,
   isValidSource,
+  normalizeSource,
   LS_SOURCE,
   SS_VERIFIER,
   SS_STATE,
@@ -38,22 +60,21 @@ import {
   randomString,
   redirectUriFor,
 } from '@/lib/radio/spotify-auth';
-import { loadPlaybackState, savePlaybackState } from '@/lib/radio/playback-state';
 import { resolveUiSettings, readUiSettingsCache, UI_SETTINGS_EVENT } from '@/lib/ui-settings';
 import { setFxEnabled } from '@/lib/fx';
+import { createPlaybackEngine } from '@/lib/music/playback';
+import { resolveCloudSrc } from '@/lib/music/cloud-urls';
+import { fetchSpotifyAccessToken } from '@/lib/music/spotify-player';
+import { fetchAppleDeveloperToken, appleMusicAuthorized } from '@/lib/music/musickit';
+import { fetchMusicLibrary } from '@/lib/music/sync';
+import { deserializeLibrary, LIBRARY_STORAGE_KEY } from '@/lib/music/library';
+import { driveTokenFromSession } from '@/lib/music/drive';
 
 const RadioContext = createContext(null);
-
-// Shared across the whole app: any pocket universe can contribute.
-// Import { radioContributions } from '@/lib/radio/contributions' ... (see below)
-const contributionStore = createContributionStore();
-export { contributionStore as radioContributions };
+const SPOTIFY_CLIENT_ID = process.env.NEXT_PUBLIC_SPOTIFY_CLIENT_ID || '';
 
 const LS_SHUFFLE = 'nexus.radio.shuffle';
 const LS_MINIMIZED = 'nexus.radio.minimized';
-// The collaborate invite is shown until dismissed, then never again.
-// (Retired with the ENCOM first-load ritual — the station is now an album,
-// not a collaborative playlist. Kept as a no-op so the card stays dormant.)
 
 function readLS(key, fallback) {
   try {
@@ -64,76 +85,76 @@ function readLS(key, fallback) {
   }
 }
 
+const sessionKey = (key) => `nexus.radio.${key}`;
+
+// Shared across the whole app: any pocket universe can contribute.
+const contributionStore = createContributionStore();
+export { contributionStore as radioContributions };
+
+async function getBearer() {
+  try {
+    const { data } = await supabase.auth.getSession();
+    return data?.session?.access_token || null;
+  } catch {
+    return null;
+  }
+}
+
+async function getDriveToken() {
+  try {
+    const { data } = await supabase.auth.getSession();
+    return driveTokenFromSession(data?.session || null);
+  } catch {
+    return null;
+  }
+}
+
+// The initial station queue (music-shaped): the first track is always
+// "The Grid" (Merlin's order), then the rest of the Legacy station in
+// its curated order.
+function initialMusicQueue() {
+  return buildQueue(false, null).map(stationTrackToMusicTrack).filter(Boolean);
+}
+
 function readSourceLS() {
   try {
-    const v = window.localStorage.getItem(LS_SOURCE);
-    return isValidSource(v) ? v : SOURCES.NEXUS;
+    const raw = window.localStorage.getItem(LS_SOURCE);
+    return normalizeSource(isValidSource(raw) ? raw : SOURCES.NEXUS);
   } catch {
     return SOURCES.NEXUS;
   }
 }
 
-// The app user's Supabase access token for our own API routes.
-async function getBearer() {
+function storeSourceLS(source) {
   try {
-    const { data: { session } } = await supabase.auth.getSession();
-    return session?.access_token || null;
-  } catch {
-    return null;
-  }
+    window.localStorage.setItem(LS_SOURCE, source);
+  } catch {}
 }
 
-// Inlined by Next.js at build time (public client id — no secret involved).
-const SPOTIFY_CLIENT_ID = process.env.NEXT_PUBLIC_SPOTIFY_CLIENT_ID || '';
-
 export function RadioProvider({ children }) {
-  // Shuffle is the station's default mode.
   const [shuffle, setShuffle] = useState(() => (typeof window === 'undefined' ? true : readLS(LS_SHUFFLE, true)));
   const [minimized, setMinimized] = useState(() => (typeof window === 'undefined' ? false : readLS(LS_MINIMIZED, false)));
   const [expanded, setExpanded] = useState(false);
-  // Initial queue: resume the tab's session first (an unavoidable full-page
-  // reload — Spotify OAuth round-trip, external return — lands back on the
-  // same track instead of rebuilding the station from scratch). Otherwise
-  // the first-load ritual, otherwise a fresh shuffle. Restore never
-  // autoplays: the embed loads the track paused and the bar stays honest.
-  const [initialPlayback] = useState(() => {
-    if (typeof window === 'undefined') return null;
-    try {
-      const restored = loadPlaybackState(window.sessionStorage);
-      if (restored) return restored;
-    } catch {}
-    return null;
-  });
-  // Initial queue: resume the tab's session first (an unavoidable full-page
-  // reload — Spotify OAuth round-trip, external return — lands back on the
-  // same track instead of rebuilding the station from scratch). Otherwise a
-  // fresh queue: "The Grid" opens on EVERY open, then the album in order.
-  // Restore never autoplays: the embed loads the track paused and the bar
-  // stays honest.
-  const [queue, setQueue] = useState(() => {
-    if (typeof window === 'undefined') return buildQueue({ shuffle: true });
-    if (initialPlayback) return initialPlayback.tracks;
-    return buildQueue({ shuffle: true });
-  });
-  const [index, setIndex] = useState(() => (initialPlayback ? initialPlayback.index : 0));
-  const [playing, setPlaying] = useState(false); // real state, from Spotify events only
-  // Master sound (Concourse Settings → Sound): default ON. When off,
-  // the radio pauses and stays paused, and hub fx go silent.
+  // Collaborate invite: retired with the ENCOM ritual — the station is now an
+  // album, not a collaborative playlist. The card stays dormant (never shown);
+  // the component and dismiss plumbing remain so nothing else breaks.
+  const [collabDismissed, setCollabDismissed] = useState(true);
+  const showCollabInvite = false;
+  const [initialPlayback, setInitialPlayback] = useState(null);
+  const [queue, setQueue] = useState(() => initialMusicQueue());
+  const [index, setIndex] = useState(0);
+  const [playing, setPlaying] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
-  const soundOnRef = useRef(true);
   const [engineReady, setEngineReady] = useState(false);
   const [engineError, setEngineError] = useState(null);
-  const [contribVersion, setContribVersion] = useState(0); // bump to rebuild queue
-
-  // --- Playback source: "nexus" (house station, default) <-> "my-spotify" ---
-  // Per-user: Supabase is the source of truth when signed in; localStorage
-  // is the offline fallback and syncs up when online.
-  const [source, setSourceState] = useState(() => (typeof window === 'undefined' ? SOURCES.NEXUS : readSourceLS()));
-  const sourceRef = useRef(source);
-  sourceRef.current = source;
-
-  // --- Spotify connection state ("My Spotify" source) ---
-  // status: 'unknown' | 'connected' | 'disconnected'
+  const [engineEmbed, setEngineEmbed] = useState(null);
+  const [engineNote, setEngineNote] = useState(null);
+  const [isPreview, setIsPreview] = useState(false);
+  const [contribVersion, setContribVersion] = useState(0);
+  const [source, setSourceState] = useState(() => {
+    if (typeof window === 'undefined') return SOURCES.NEXUS;
+    return readSourceLS();
+  });
   const [spotify, setSpotify] = useState({
     status: 'unknown',
     displayName: '',
@@ -143,64 +164,219 @@ export function RadioProvider({ children }) {
     error: null,
     revoked: false,
   });
+  const [library, setLibrary] = useState([]);
+  const [libraryLoaded, setLibraryLoaded] = useState(false);
 
-  useEffect(() => {
-    try { window.localStorage.setItem(LS_SOURCE, source); } catch {}
-  }, [source]);
+  // The playback engine (one per mount). Created client-side only.
+  const engineRef = useRef(null);
+  const startedRef = useRef(false);
+  const controllerRef = useRef(null);
+  const indexRef = useRef(0);
+  const queueRef = useRef(queue);
+  const wasPlayingRef = useRef(false);
+  const playingRef = useRef(false);
+  const shuffleRef = useRef(false);
+  const soundOnRef = useRef(true);
+  const sourceRef = useRef(source);
+  const spotifyRef = useRef(spotify);
+  const libraryRef = useRef(library);
 
-  // Server (Supabase) is the source of truth for the preference; fall back
-  // to localStorage when offline or signed out.
+  useEffect(() => { queueRef.current = queue; }, [queue]);
+  useEffect(() => { indexRef.current = index; }, [index]);
+  useEffect(() => { playingRef.current = playing; }, [playing]);
+  useEffect(() => { shuffleRef.current = shuffle; }, [shuffle]);
+  useEffect(() => { soundOnRef.current = soundOn; }, [soundOn]);
+  useEffect(() => { sourceRef.current = source; }, [source]);
+  useEffect(() => { spotifyRef.current = spotify; }, [spotify]);
+  useEffect(() => { libraryRef.current = library; }, [library]);
+
+  // --- the playback engine ----------------------------------------------
+  // Created once, client-side. The radio's capabilities: Premium when
+  // the connected Spotify account is a Premium one; Apple Music when
+  // the user authorized MusicKit (in /music). The engine falls through
+  // the resolver's candidates on its own — paid, then free, then
+  // preview, then the anonymous embed.
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const bearer = await getBearer();
-      if (!bearer || cancelled) return;
-      try {
-        const res = await fetch('/api/spotify/prefs', {
-          headers: { Authorization: `Bearer ${bearer}` },
-        });
-        if (!res.ok || cancelled) return;
-        const data = await res.json();
-        if (isValidSource(data?.source) && !cancelled) setSourceState(data.source);
-      } catch {
-        // Offline — the localStorage fallback already holds our choice.
-      }
-    })();
-    return () => { cancelled = true; };
+    if (typeof window === 'undefined') return;
+    const engine = createPlaybackEngine({
+      getBearer,
+      getSpotifyToken: () => fetchSpotifyAccessToken(getBearer),
+      getAppleToken: () => fetchAppleDeveloperToken(),
+      getDriveToken,
+      resolveOwned: (track) => resolveCloudSrc(track, { getBearer, getDriveToken }),
+      spotifyEmbed: { getController: () => controllerRef.current },
+      capabilities: () => ({
+        spotifyPremium: spotifyRef.current.premium === true,
+        // Apple Music when the user authorized it in /music (the flag
+        // the Connect flow sets — the engine never pops the Apple
+        // sign-in sheet on its own).
+        appleMusic: appleMusicAuthorized(),
+      }),
+      mediaAlbum: 'Nexus Radio',
+      onState: ({ playing: nowPlaying }) => {
+        setPlaying(nowPlaying);
+        if (nowPlaying) setEngineError(null);
+      },
+      onPreview: (preview) => setIsPreview(preview === true),
+      onNote: (note) => setEngineNote(note),
+      onEmbed: (embed) => setEngineEmbed(embed && embed.kind ? embed : null),
+      onEnded: () => {
+        const q = queueRef.current;
+        if (q.length > 1) loadTrack(nextIndex(q, indexRef.current), true);
+      },
+      onNext: () => {
+        const q = queueRef.current;
+        if (q.length > 1) loadTrack(nextIndex(q, indexRef.current), true);
+      },
+      onPrev: () => {
+        const q = queueRef.current;
+        if (q.length > 1) loadTrack(prevIndex(q, indexRef.current), true);
+      },
+      onError: (message) => {
+        setPlaying(false);
+        setEngineError(message || 'Could not play this track.');
+      },
+    });
+    engineRef.current = engine;
+    setEngineReady(true);
+    return () => {
+      try { engine.destroy(); } catch {}
+      engineRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // --- source -------------------------------------------------------------
   const setSource = useCallback((next) => {
-    if (!isValidSource(next) || sourceRef.current === next) return;
-    // Never let two sources play over each other: leaving the house station
-    // pauses its embed (honest — it resumes only when the user presses play).
-    if (next === SOURCES.MY_SPOTIFY) {
-      const ctl = controllerRef.current;
-      try { if (ctl && typeof ctl.pause === 'function') ctl.pause(); } catch {}
+    const normalized = normalizeSource(next);
+    setSourceState(normalized);
+    storeSourceLS(normalized);
+    // Switching source pauses whatever was playing (clear cause/effect).
+    try { engineRef.current?.pause(); } catch {}
+    setPlaying(false);
+    if (normalized === SOURCES.MY_MUSIC) {
+      // The listener's own library, in library order (shuffled if on).
+      const lib = libraryRef.current || [];
+      const q = shuffleRef.current ? shuffleTracks(lib) : [...lib];
+      setQueue(q);
+      setIndex(0);
+      indexRef.current = 0;
+    } else {
+      // Back to the house station — "The Grid" first (Merlin's order).
+      const q = buildQueue(shuffleRef.current, null).map(stationTrackToMusicTrack).filter(Boolean);
+      setQueue(q);
+      setIndex(0);
+      indexRef.current = 0;
     }
-    setSourceState(next);
-    // Fire-and-forget sync to the per-user preference.
+    // Persist server-side (best effort; localStorage is the fallback).
     (async () => {
-      const bearer = await getBearer();
-      if (!bearer) return;
       try {
+        const bearer = await getBearer();
+        if (!bearer) return;
         await fetch('/api/spotify/prefs', {
           method: 'PUT',
           headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ source: next }),
+          body: JSON.stringify({ source: normalized }),
         });
       } catch {}
     })();
   }, []);
 
-  const controllerRef = useRef(null);
-  const indexRef = useRef(0);
-  const queueRef = useRef(queue);
-  const wasPlayingRef = useRef(false);
-  const shuffleRef = useRef(shuffle);
+  // The listener's /music library (same library /music shows — the
+  // server is the source of truth, localStorage the offline fallback).
+  // Loads on mount and whenever the listener switches to My Music, so
+  // songs added in /music show up here without a reload.
+  const loadLibrary = useCallback(async () => {
+    const bearer = await getBearer();
+    let tracks = null;
+    if (bearer) {
+      const res = await fetchMusicLibrary(getBearer);
+      if (res.ok) tracks = res.tracks || [];
+    }
+    if (!tracks) {
+      try {
+        const raw = window.localStorage.getItem(LIBRARY_STORAGE_KEY);
+        tracks = raw ? deserializeLibrary(JSON.parse(raw)) : [];
+      } catch {
+        tracks = [];
+      }
+    }
+    setLibrary(Array.isArray(tracks) ? tracks : []);
+    setLibraryLoaded(true);
+    // If the radio is on My Music right now, the queue follows the
+    // library (keeping the current track at the head if still there).
+    if (sourceRef.current === SOURCES.MY_MUSIC) {
+      const currentId = queueRef.current[indexRef.current]?.id;
+      const lib = Array.isArray(tracks) ? tracks : [];
+      const q = shuffleRef.current ? shuffleTracks(lib) : [...lib];
+      const keepAt = currentId ? q.findIndex((t) => t.id === currentId) : -1;
+      if (keepAt > 0) {
+        const [kept] = q.splice(keepAt, 1);
+        q.unshift(kept);
+      }
+      setQueue(q);
+      setIndex(0);
+      indexRef.current = 0;
+    }
+  }, []);
 
-  indexRef.current = index;
-  queueRef.current = queue;
-  shuffleRef.current = shuffle;
+  useEffect(() => {
+    loadLibrary();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (source === SOURCES.MY_MUSIC) loadLibrary();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source]);
+
+  // --- queue rebuild (station side) ---------------------------------------
+  // Called when the station's contribution surface changes (a pocket
+  // universe joins or leaves) or when the listener hits "reshuffle".
+  // The current track, if still in the new queue, moves to the head.
+  const rebuildQueue = useCallback((shuffleOn, keepUri) => {
+    const currentUri = keepUri || queueRef.current[indexRef.current]?.spotifyUri || queueRef.current[indexRef.current]?.uri || null;
+    const q = buildQueue(shuffleOn, currentUri).map(stationTrackToMusicTrack).filter(Boolean);
+    setQueue(q);
+    setIndex(0);
+    indexRef.current = 0;
+  }, []);
+
+  useEffect(() => {
+    if (contribVersion === 0) return;
+    if (sourceRef.current !== SOURCES.NEXUS) return;
+    rebuildQueue(shuffleRef.current, null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contribVersion]);
+
+  // --- persisted state ------------------------------------------------------
+  // Source: localStorage copy read on mount; server copy wins if it
+  // answers (applied below). Shuffle + minimize live in their own
+  // localStorage keys (head's pattern — not in ui-settings, whose
+  // shape is only { sound, vgogh }).
+  useEffect(() => {
+    setInitialPlayback(loadPlaybackState(typeof window !== 'undefined' ? window.sessionStorage : null));
+    // Server-side source wins over the local copy.
+    (async () => {
+      try {
+        const bearer = await getBearer();
+        if (!bearer) return;
+        const res = await fetch('/api/spotify/prefs', {
+          headers: { Authorization: `Bearer ${bearer}` },
+          cache: 'no-store',
+        });
+        if (!res.ok) return;
+        const body = await res.json().catch(() => null);
+        const prefs = body && body.source;
+        if (!prefs) return;
+        const normalized = normalizeSource(prefs);
+        setSourceState(normalized);
+        sourceRef.current = normalized;
+        storeSourceLS(normalized);
+      } catch {}
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     try { window.localStorage.setItem(LS_SHUFFLE, shuffle ? '1' : '0'); } catch {}
@@ -208,66 +384,6 @@ export function RadioProvider({ children }) {
   useEffect(() => {
     try { window.localStorage.setItem(LS_MINIMIZED, minimized ? '1' : '0'); } catch {}
   }, [minimized]);
-
-  // Remember this tab's playback context so an unavoidable full-page reload
-  // (Spotify OAuth, external return) resumes at the same track. Never
-  // autoplays on restore — the load path above only restores position.
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    savePlaybackState(window.sessionStorage, {
-      queue: queueRef.current,
-      index: indexRef.current,
-      wasPlaying: wasPlayingRef.current,
-    });
-  }, [queue, index, playing]);
-
-  // First-load flags: mark the device immediately; mirror per-user when
-  // signed in. A signed-in user who never got the ritual on this device
-  // (Retired 2026-10-06: the ENCOM first-load ritual is gone. Every open now
-  // starts with "The Grid" via buildQueue(), so no per-user first-load
-  // gating is needed.)
-
-  // Collaborate invite: retired with the ENCOM ritual — the station is now an
-  // album, not a collaborative playlist. The card stays dormant (never shown);
-  // the component and dismiss plumbing remain so nothing else breaks.
-  const [collabDismissed, setCollabDismissed] = useState(true);
-  const dismissCollabInvite = useCallback(() => {
-    setCollabDismissed(true);
-  }, []);
-  const showCollabInvite = false;
-
-  // Rebuild the queue when shuffle mode or contributions change.
-  // Keeps the currently-playing track at the head of the new order.
-  const rebuildQueue = useCallback((nextShuffle, keepUri) => {
-    const q = buildQueue({
-      shuffle: nextShuffle,
-      vaultTracks: VAULT_TRACKS,
-      contributions: contributionStore.allTracks(),
-    });
-    let startAt = 0;
-    if (keepUri) {
-      const found = q.findIndex((t) => t.uri === keepUri);
-      if (found >= 0) {
-        // Rotate so the current track stays first; order otherwise preserved.
-        const rotated = [...q.slice(found), ...q.slice(0, found)];
-        setQueue(rotated);
-        queueRef.current = rotated;
-        setIndex(0);
-        indexRef.current = 0;
-        return rotated;
-      }
-    }
-    setQueue(q);
-    queueRef.current = q;
-    setIndex(startAt);
-    indexRef.current = startAt;
-    return q;
-  }, []);
-
-  useEffect(() => {
-    rebuildQueue(shuffleRef.current, queueRef.current[queueRef.current.length ? indexRef.current : 0]?.uri);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contribVersion]);
 
   // Master sound wiring: the localStorage cache paints instantly;
   // the Settings sheet broadcasts changes on UI_SETTINGS_EVENT (the
@@ -287,55 +403,91 @@ export function RadioProvider({ children }) {
     return () => window.removeEventListener(UI_SETTINGS_EVENT, onChange);
   }, []);
 
-  // The gate itself: fx follow the flag immediately; turning sound
-  // off pauses the embed (least destructive — nothing unloads, the
+  // Session playback state: saves the current track/queue on every
+  // change (survives reloads, never autoplays).
+  useEffect(() => {
+    if (sourceRef.current !== SOURCES.NEXUS) return;
+    savePlaybackState(typeof window !== 'undefined' ? window.sessionStorage : null, {
+      index,
+      queue: queue.map((t) => ({
+        uri: t.spotifyUri || t.uri || '',
+        title: t.title,
+        artist: t.artist,
+        source: t.source,
+        moduleId: null,
+        moduleName: t.moduleName || STATION.shortName,
+      })),
+      wasPlaying: playing,
+    });
+  }, [queue, index, playing]);
+
+  // Master sound gate: fx follow the flag immediately; turning sound
+  // off pauses playback (least destructive — nothing unloads, the
   // station resumes only when the user presses play with sound on).
   useEffect(() => {
     setFxEnabled(soundOn);
     if (!soundOn) {
-      const ctl = controllerRef.current;
+      const ctl = engineRef.current;
       try { if (ctl && typeof ctl.pause === 'function') ctl.pause(); } catch {}
+      setPlaying(false);
     }
   }, [soundOn]);
 
-  const toggleShuffle = useCallback(() => {
-    setShuffle((s) => {
-      const next = !s;
-      const currentUri = queueRef.current[indexRef.current]?.uri;
-      rebuildQueue(next, currentUri);
-      return next;
-    });
-  }, [rebuildQueue]);
+  // Restore the session queue on mount (never autoplays).
+  useEffect(() => {
+    if (!initialPlayback) return;
+    const restored = (initialPlayback.tracks || [])
+      .map(stationTrackToMusicTrack)
+      .filter(Boolean);
+    if (restored.length > 0) {
+      setQueue(restored);
+      queueRef.current = restored;
+      const idx = Number.isInteger(initialPlayback.index) ? initialPlayback.index : 0;
+      const safeIdx = Math.min(Math.max(idx, 0), restored.length - 1);
+      setIndex(safeIdx);
+      indexRef.current = safeIdx;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPlayback]);
 
-  const loadTrack = useCallback((i, autoplay) => {
+  // --- playback -------------------------------------------------------------
+  const loadTrack = useCallback((i, autoplay = true) => {
     const q = queueRef.current;
     if (!q.length) return;
-    const wrapped = ((i % q.length) + q.length) % q.length;
-    const track = q[wrapped];
-    setIndex(wrapped);
-    indexRef.current = wrapped;
-    const ctl = controllerRef.current;
-    if (ctl && typeof ctl.loadUri === 'function') {
-      try {
-        ctl.loadUri(track.uri);
-        if (autoplay && soundOnRef.current && typeof ctl.play === 'function') ctl.play();
-      } catch {
-        // The embed reports its own errors; the bar never fakes state.
-      }
-    }
+    const safe = Math.min(Math.max(i, 0), q.length - 1);
+    setIndex(safe);
+    indexRef.current = safe;
+    if (!autoplay) return;
+    const engine = engineRef.current;
+    if (!engine) return;
+    startedRef.current = true;
+    engine.playTrack(q[safe]);
   }, []);
 
   const togglePlay = useCallback(() => {
     if (!soundOnRef.current) return; // master sound off — the radio stays paused
-    const ctl = controllerRef.current;
-    if (!ctl) return; // engine not ready — button shows its loading state
-    try {
-      if (typeof ctl.togglePlay === 'function') ctl.togglePlay();
-      else if (typeof ctl.play === 'function') ctl.play();
-    } catch {
-      // ignore; state stays honest via events
+    const engine = engineRef.current;
+    if (!engine) return; // engine not ready — button shows its loading state
+    if (playingRef.current) {
+      try { engine.pause(); } catch {}
+      return;
     }
-  }, []);
+    const q = queueRef.current;
+    if (!q.length) return;
+    if (!startedRef.current) {
+      // Nothing has played yet this mount — start the current track.
+      loadTrack(indexRef.current, true);
+      return;
+    }
+    try {
+      const resumed = engine.resume();
+      if (resumed && typeof resumed.catch === 'function') {
+        resumed.catch(() => loadTrack(indexRef.current, true));
+      }
+    } catch {
+      loadTrack(indexRef.current, true);
+    }
+  }, [loadTrack]);
 
   const next = useCallback(() => {
     loadTrack(nextIndex(queueRef.current, indexRef.current), true);
@@ -345,7 +497,14 @@ export function RadioProvider({ children }) {
     loadTrack(prevIndex(queueRef.current, indexRef.current), true);
   }, [loadTrack]);
 
-  // Real playback events from the official Spotify embed.
+  const playLibraryAt = useCallback((i) => {
+    if (sourceRef.current !== SOURCES.MY_MUSIC) return;
+    loadTrack(i, true);
+  }, [loadTrack]);
+
+  // Real playback events from the official Spotify embed (the
+  // last-resort transport). The engine reports audio/SDK/MusicKit
+  // state itself; the embed only reports here.
   const handlePlaybackUpdate = useCallback((e) => {
     const data = e?.data;
     if (!data || typeof data.isPaused !== 'boolean') return;
@@ -358,7 +517,7 @@ export function RadioProvider({ children }) {
     // match the embed's current track to our queue.
     const uri = data?.track_window?.current_track?.uri;
     if (typeof uri === 'string') {
-      const found = queueRef.current.findIndex((t) => t.uri === uri);
+      const found = queueRef.current.findIndex((t) => (t.spotifyUri || t.uri) === uri);
       if (found >= 0 && found !== indexRef.current) {
         setIndex(found);
         indexRef.current = found;
@@ -376,8 +535,6 @@ export function RadioProvider({ children }) {
 
   const registerController = useCallback((ctl) => {
     controllerRef.current = ctl;
-    setEngineReady(!!ctl);
-    if (!ctl) setEngineError('spotify-unavailable');
   }, []);
 
   // --- Module contribution API (the "other items add to it" surface) ---
@@ -422,6 +579,30 @@ export function RadioProvider({ children }) {
     return () => { unregisterDockEntry('nexus-radio'); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // --- toggle ---------------------------------------------------------------
+  const toggleShuffle = useCallback(() => {
+    const nextShuffle = !shuffleRef.current;
+    setShuffle(nextShuffle);
+    shuffleRef.current = nextShuffle;
+    // Rebuild the current source's queue with the new order. For the
+    // station the current track moves to the head; for the library the
+    // queue re-shuffles in library order (or back to library order).
+    if (sourceRef.current === SOURCES.MY_MUSIC) {
+      const lib = libraryRef.current || [];
+      const q = nextShuffle ? shuffleTracks(lib) : [...lib];
+      setQueue(q);
+      setIndex(0);
+      indexRef.current = 0;
+    } else {
+      rebuildQueue(nextShuffle, null);
+    }
+  }, [rebuildQueue]);
+
+  const dismissCollabInvite = useCallback(() => {
+    setCollabDismissed(true);
+  }, []);
+
   // --- Spotify OAuth actions --------------------------------------------
 
   // Reads the stored connection (refreshing the token server-side if needed).
@@ -446,10 +627,12 @@ export function RadioProvider({ children }) {
           status: 'disconnected',
           revoked: data?.revoked === true,
           error: data?.revoked === true
-            ? 'Your Spotify connection was revoked. Connect again to keep using My Spotify.'
+            ? 'Your Spotify connection was revoked. Connect again to keep using My Music.'
             : null,
         }));
-        if (sourceRef.current === SOURCES.MY_SPOTIFY) setSource(SOURCES.NEXUS);
+        // No fallback to Nexus: My Music is the /music library, and the
+        // library does not need Spotify — disconnecting Spotify only
+        // drops Premium playback, not the source.
         return { connected: false };
       }
       setSpotify((s) => ({
@@ -467,7 +650,7 @@ export function RadioProvider({ children }) {
       // Network hiccup — leave the last known state alone (honest: unknown).
       return { connected: false };
     }
-  }, [setSource]);
+  }, []);
 
   // Short-lived access token for Spotify's own Web API / Playback SDK.
   // The refresh token never leaves the server.
@@ -582,8 +765,9 @@ export function RadioProvider({ children }) {
           throw new Error(data?.error || 'Spotify sign-in failed. Please try again.');
         }
         await refreshSpotifyStatus();
-        // Connected — move the listener onto their source (clear cause/effect).
-        setSource(SOURCES.MY_SPOTIFY);
+        // Connected — move the listener onto their music (clear
+        // cause/effect): their Spotify content lives in the library now.
+        setSource(SOURCES.MY_MUSIC);
       } catch (e) {
         setSpotify((s) => ({ ...s, connecting: false, error: e?.message || 'Spotify sign-in failed.' }));
       }
@@ -614,9 +798,9 @@ export function RadioProvider({ children }) {
       ...s, status: 'disconnected', displayName: '', product: 'unknown',
       premium: false, connecting: false, error: null, revoked: false,
     }));
-    // No connection, no "My Spotify" source — back to the house station.
-    setSource(SOURCES.NEXUS);
-  }, [setSource]);
+    // No source switch: My Music is the /music library, and the
+    // library does not need Spotify.
+  }, []);
 
   const current = queue[index] || null;
   useEffect(() => {
@@ -625,7 +809,7 @@ export function RadioProvider({ children }) {
       title: current ? `Radio — ${current.title}` : 'Radio',
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [minimized, current?.uri]);
+  }, [minimized, current?.spotifyUri, current?.id]);
 
   const value = useMemo(() => ({
     station: STATION,
@@ -637,6 +821,9 @@ export function RadioProvider({ children }) {
     soundOn,
     engineReady,
     engineError,
+    engineEmbed,
+    engineNote,
+    isPreview,
     shuffle,
     minimized,
     expanded,
@@ -656,8 +843,17 @@ export function RadioProvider({ children }) {
     removeContribution,
     registerController,
     handlePlaybackUpdate,
-    reshuffle: () => rebuildQueue(shuffleRef.current, null), // fresh shuffle, fresh order
-    // --- Playback source toggle ("Nexus Radio" <-> "My Spotify") ---
+    reshuffle: () => {
+      if (sourceRef.current === SOURCES.MY_MUSIC) {
+        const lib = libraryRef.current || [];
+        setQueue(shuffleRef.current ? shuffleTracks(lib) : [...lib]);
+        setIndex(0);
+        indexRef.current = 0;
+      } else {
+        rebuildQueue(shuffleRef.current, null);
+      }
+    },
+    // --- Playback source toggle ("Nexus Radio" <-> "My Music") ---
     source,
     sourceLabel: SOURCE_LABELS[source] || SOURCE_LABELS[SOURCES.NEXUS],
     setSource,
@@ -667,13 +863,19 @@ export function RadioProvider({ children }) {
     disconnectSpotify,
     refreshSpotifyStatus,
     getSpotifyToken,
+    // --- The listener's /music library (the "My Music" source) ---
+    library,
+    libraryLoaded,
+    libraryIndex: source === SOURCES.MY_MUSIC ? index : -1,
+    playLibraryAt,
   }), [
-    queue, index, playing, soundOn, engineReady, engineError, shuffle, minimized,
-    expanded, contributions, togglePlay, next, prev, toggleShuffle,
-    contribute, removeContribution, registerController, handlePlaybackUpdate, rebuildQueue,
-    source, setSource, spotify, connectSpotify, disconnectSpotify,
-    refreshSpotifyStatus, getSpotifyToken,
-    showCollabInvite, dismissCollabInvite,
+    queue, index, playing, soundOn, engineReady, engineError, engineEmbed,
+    engineNote, isPreview, shuffle, minimized, expanded, contributions,
+    togglePlay, next, prev, toggleShuffle, contribute, removeContribution,
+    registerController, handlePlaybackUpdate, rebuildQueue, source, setSource,
+    spotify, connectSpotify, disconnectSpotify, refreshSpotifyStatus,
+    getSpotifyToken, showCollabInvite, dismissCollabInvite, library,
+    libraryLoaded, playLibraryAt,
   ]);
 
   return <RadioContext.Provider value={value}>{children}</RadioContext.Provider>;

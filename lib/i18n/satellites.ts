@@ -180,6 +180,7 @@ export const SATELLITES: SatelliteEntry[] = [
   { key: "vortex", route: "/vortex", pos: "APOLLO", section: "OBSERVATORY", constellation: "ARGUS" },
   { key: "museum", route: "/museum", pos: "APOLLO", section: "OBSERVATORY", constellation: "ARGUS" },
   { key: "sound-studio", route: "/sound-studio", pos: "APOLLO", section: "OBSERVATORY", constellation: "ARGUS" },
+  { key: "music", route: "/music", pos: "APOLLO", section: "OBSERVATORY", constellation: "ARGUS" },
   { key: "zeus-protocol", route: "/zeus-protocol", pos: "ARES", section: "GAMES", constellation: "ZEUS" },
   { key: "sanctuary", route: "/sanctuary", pos: "HESTIA", section: "THERAPY", constellation: "MEDUSA" },
   { key: "anti-life", route: "/anti-life", pos: "HESTIA", section: "THERAPY", constellation: "MEDUSA" },

@@ -68,7 +68,13 @@ test('mapSearchItem maps a full Spotify track payload', () => {
     artist: 'Nova, Reyes',
     albumArt: 'https://img/art.jpg',
     uri: 'spotify:track:track1',
+    previewUrl: null,
   });
+});
+
+test('mapSearchItem carries the 30-second preview URL through', () => {
+  const t = mapSearchItem(fakeTrack({ preview_url: 'https://audio/preview.mp3' }));
+  assert.equal(t.previewUrl, 'https://audio/preview.mp3');
 });
 
 test('mapSearchItem degrades on missing fields instead of throwing', () => {

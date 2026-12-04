@@ -18,41 +18,7 @@
 import { useEffect, useRef } from 'react';
 import { useRadio } from './RadioProvider';
 import { STATION } from '@/lib/radio/station';
-
-const IFRAME_API_URL = 'https://open.spotify.com/embed/iframe-api/v1';
-
-let apiPromise = null;
-
-function loadIframeApi() {
-  if (typeof window === 'undefined') return Promise.reject(new Error('no-window'));
-  if (window.SpotifyIframeApiReady) return window.SpotifyIframeApiReady;
-  if (apiPromise) return apiPromise;
-  apiPromise = new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => reject(new Error('spotify-api-timeout')), 15000);
-    const prev = window.onSpotifyIframeApiReady;
-    window.onSpotifyIframeApiReady = (api) => {
-      clearTimeout(timeout);
-      if (typeof prev === 'function') {
-        try { prev(api); } catch {}
-      }
-      window.SpotifyIframeApiReady = Promise.resolve(api);
-      resolve(api);
-    };
-    const script = document.querySelector(`script[src="${IFRAME_API_URL}"]`);
-    if (!script) {
-      const el = document.createElement('script');
-      el.src = IFRAME_API_URL;
-      el.async = true;
-      el.onerror = () => {
-        clearTimeout(timeout);
-        apiPromise = null;
-        reject(new Error('spotify-api-load-failed'));
-      };
-      document.head.appendChild(el);
-    }
-  });
-  return apiPromise;
-}
+import { loadSpotifyIframeApi } from '@/lib/music/spotify-embed-api';
 
 export default function SpotifyEmbed() {
   const { current, registerController, handlePlaybackUpdate } = useRadio();
@@ -67,10 +33,10 @@ export default function SpotifyEmbed() {
     let cancelled = false;
     let controller = null;
 
-    loadIframeApi()
+    loadSpotifyIframeApi()
       .then((api) => {
         if (cancelled || !hostRef.current) return;
-        const initialUri = current?.uri || STATION.albumUri;
+        const initialUri = current?.spotifyUri || current?.uri || STATION.albumUri;
         api.createController(
           hostRef.current,
           { width: '100%', height: '152', uri: initialUri },
