@@ -143,7 +143,10 @@ export default function BuildPanel({
           )}
           {!selectedBuilding && selectedPlot.kind === 'mine' && (
             <div style={{ marginTop: 8, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <OrbButton accent={ACCENT} size={56} onClick={() => onBuildMine(selectedPlot.id)} ariaLabel="Build a mine here">
+              {/* Action orbs are 64 px so their labels fit whole:
+                  at 52 px "COLLECT" clipped to "COLLEC" (Merlin's
+                  Dec 4 video); a 64 px orb has 52 px of content. */}
+              <OrbButton accent={ACCENT} size={64} onClick={() => onBuildMine(selectedPlot.id)} ariaLabel="Build a mine here">
                 <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⛏</span>
                 <OrbLabel>MINE</OrbLabel>
               </OrbButton>
@@ -157,7 +160,7 @@ export default function BuildPanel({
           )}
           {!selectedBuilding && selectedPlot.kind === 'barracks' && (
             <div style={{ marginTop: 8, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <OrbButton accent={ACCENT} size={56} onClick={() => onBuildBarracks(selectedPlot.id)} ariaLabel="Build barracks here">
+              <OrbButton accent={ACCENT} size={64} onClick={() => onBuildBarracks(selectedPlot.id)} ariaLabel="Build barracks here">
                 <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>▣</span>
                 <OrbLabel>BARRACKS</OrbLabel>
               </OrbButton>
@@ -190,7 +193,7 @@ export default function BuildPanel({
 
       {/* Recruit crew */}
       <div style={{ marginTop: 10, borderTop: '1px solid #5a3220', paddingTop: 8, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <OrbButton accent={ACCENT} size={56} onClick={onRecruit} ariaLabel="Recruit one crew member">
+        <OrbButton accent={ACCENT} size={64} onClick={onRecruit} ariaLabel="Recruit one crew member">
           <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>👷</span>
           <OrbLabel>RECRUIT</OrbLabel>
         </OrbButton>
@@ -229,16 +232,16 @@ function BuildingRow({ building, plots, areas, onUpgrade, onCollect, onAssignCre
           <div>{mat ? `${mat.icon} ${mat.name}` : ''} · {mineOutputPerMin(building)}/min · holds {accrued}/{MINE_CAPACITY[building.tier - 1]}</div>
           <div>Crew {building.crew || 0}/{MINE_CREW_SLOTS[building.tier - 1]}</div>
           <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-            <OrbButton accent={ACCENT} size={52} onClick={(e) => { e.stopPropagation(); onCollect(building.id); }} ariaLabel="Collect mined materials">
+            <OrbButton accent={ACCENT} size={64} onClick={(e) => { e.stopPropagation(); onCollect(building.id); }} ariaLabel="Collect mined materials">
               <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>⬇</span>
               <OrbLabel>COLLECT</OrbLabel>
             </OrbButton>
-            <OrbButton accent={ACCENT} size={52} onClick={(e) => { e.stopPropagation(); onAssignCrew(building.id, 1); }} ariaLabel="Assign one crew to this mine">
+            <OrbButton accent={ACCENT} size={64} onClick={(e) => { e.stopPropagation(); onAssignCrew(building.id, 1); }} ariaLabel="Assign one crew to this mine">
               <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>＋</span>
               <OrbLabel>CREW +</OrbLabel>
             </OrbButton>
             {(building.crew || 0) > 0 && (
-              <OrbButton accent={ACCENT} size={52} onClick={(e) => { e.stopPropagation(); onAssignCrew(building.id, -1); }} ariaLabel="Pull one crew off this mine">
+              <OrbButton accent={ACCENT} size={64} onClick={(e) => { e.stopPropagation(); onAssignCrew(building.id, -1); }} ariaLabel="Pull one crew off this mine">
                 <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>－</span>
                 <OrbLabel>CREW −</OrbLabel>
               </OrbButton>
@@ -253,7 +256,7 @@ function BuildingRow({ building, plots, areas, onUpgrade, onCollect, onAssignCre
       )}
       {cost && (
         <div style={{ display: 'flex', gap: 8, marginTop: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-          <OrbButton accent={ACCENT} size={52} onClick={(e) => { e.stopPropagation(); onUpgrade(building.id); }} ariaLabel={`Upgrade to tier ${building.tier + 1}`}>
+          <OrbButton accent={ACCENT} size={64} onClick={(e) => { e.stopPropagation(); onUpgrade(building.id); }} ariaLabel={`Upgrade to tier ${building.tier + 1}`}>
             <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>⬆</span>
             <OrbLabel>UPGRADE</OrbLabel>
           </OrbButton>

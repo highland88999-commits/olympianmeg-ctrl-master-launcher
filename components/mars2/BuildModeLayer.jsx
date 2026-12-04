@@ -2,9 +2,11 @@
 // MARS 2 — BUILD MODE layer (Merlin, Nov 17, 2026).
 //
 // What it draws, and when:
-//   · Land plots — ONLY in build mode. Amber squares on the dirt:
-//     empty plots glow amber, a selected plot glows bright, a
-//     plot with a building on it stops drawing (the building
+//   · Land plots — ONLY in build mode. Blue squares on the dirt
+//     for mines you can build (pulsing blue = the first mine in
+//     that area is FREE, solid blue = it costs 20 iron ore);
+//     barracks plots stay amber. A selected plot glows bright,
+//     a plot with a building on it stops drawing (the building
 //     stands there instead).
 //   · Mining areas — ONLY in build mode. A tinted disc per area
 //     in its material's colour, so the designated ground reads
@@ -26,41 +28,42 @@ import { zoneDiscGeometry, zoneRingGeometry } from '@/lib/mars2/zone-geometry';
 import { BUILDING_SCALE, PLOT_SIZE_M } from '@/lib/mars2/build-mode';
 import { materialById } from '@/lib/economy/materials';
 
-function plotFrameGeometry(size) {
-  // A square frame lying on the dirt: four thin bars.
+function plotFrameGeometry(size, { color = '#ffb37a', opacity = 0.55, bar = 0.25 } = {}) {
+  // A square frame lying on the dirt: four thin bars. Mines draw
+  // blue (Merlin, Dec 4, 2026 — the pale amber frames blended
+  // into the dirt and a new user could not tell which plots can
+  // be built); barracks keep the amber default.
   const g = new THREE.Group();
-  const bar = (w, d, x, z) => {
+  const barMesh = (w, d, x, z) => {
     const m = new THREE.Mesh(
       new THREE.BoxGeometry(w, 0.12, d),
-      new THREE.MeshBasicMaterial({ color: '#ffb37a', transparent: true, opacity: 0.55 }),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity }),
     );
     m.material.userData.frameBar = true;
     m.position.set(x, 0.06, z);
     return m;
   };
   const h = size / 2;
-  const t = 0.25;
-  g.add(bar(size, t, 0, -h));
-  g.add(bar(size, t, 0, h));
-  g.add(bar(t, size, -h, 0));
-  g.add(bar(t, size, h, 0));
+  const t = bar;
+  g.add(barMesh(size, t, 0, -h));
+  g.add(barMesh(size, t, 0, h));
+  g.add(barMesh(t, size, -h, 0));
+  g.add(barMesh(t, size, h, 0));
   return g;
 }
 
-function MinePlotPulse({ group, active }) {
-  // Unclaimed mine plots glow brighter and pulse until the first
-  // mine is staked — the starter guidance, in 3D: the free mines
-  // are the thing a new user is looking for. When the first mine
-  // lands, the pulse stops and the bars sit at their normal 0.55.
-  // The pulse is softer now (peak 0.6, was 1.0) so the frames
-  // blend with the land instead of shouting over it.
+function MinePlotPulse({ group, pulse, baseOpacity }) {
+  // A FREE mine plot pulses blue (0.65–0.95) so the first claim
+  // in each area draws the eye; an EXTRA plot (its area already
+  // has a mine) sits solid at the base opacity. Barracks plots
+  // never pulse — they keep the amber default.
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
     group.traverse((o) => {
       if (o.material && o.material.userData && o.material.userData.frameBar) {
-        o.material.opacity = active
-          ? 0.35 + 0.25 * (0.5 + 0.5 * Math.sin(t * 3))
-          : 0.55;
+        o.material.opacity = pulse
+          ? 0.65 + 0.3 * (0.5 + 0.5 * Math.sin(t * 3))
+          : baseOpacity;
       }
     });
   });
@@ -161,11 +164,19 @@ export default function BuildModeLayer({
     return set;
   }, [buildings]);
 
-  // The first mine staked anywhere ends the starter pulse.
-  const hasAnyMine = useMemo(
-    () => (buildings || []).some((b) => b.kind === 'mine'),
-    [buildings],
-  );
+  // Which mining areas already hold a mine: the first claim in
+  // an area is FREE, so its plots pulse blue; an area with a mine
+  // already staked shows solid blue (its next mine costs 20 iron).
+  const areasWithMine = useMemo(() => {
+    const byPlot = new Map((plots || []).map((p) => [p.id, p]));
+    const set = new Set();
+    for (const b of buildings || []) {
+      if (b.kind !== 'mine') continue;
+      const plot = byPlot.get(b.plotId);
+      if (plot && plot.areaId) set.add(plot.areaId);
+    }
+    return set;
+  }, [buildings, plots]);
 
   // Zone tint + boundary line, DRAPED over the terrain: the
   // geometry vertices already carry world coordinates and the
@@ -252,7 +263,15 @@ export default function BuildModeLayer({
 
   const frames = useMemo(() => {
     // One frame group per plot, built once per plots list.
-    return (plots || []).map((p) => ({ plot: p, group: plotFrameGeometry(p.size) }));
+    // Mine plots draw strong sky blue (#2f9dff), solid 0.9, with
+    // wider bars so they read against the red dirt; barracks
+    // plots keep the amber default.
+    return (plots || []).map((p) => ({
+      plot: p,
+      group: p.kind === 'mine'
+        ? plotFrameGeometry(p.size, { color: '#2f9dff', opacity: 0.9, bar: 0.35 })
+        : plotFrameGeometry(p.size),
+    }));
   }, [plots]);
 
   useEffect(() => () => {
@@ -282,7 +301,9 @@ export default function BuildModeLayer({
           </group>
         );
       })}
-      {/* Plots — build mode only: empty plots glow amber; the
+      {/* Plots — build mode only: empty mine plots glow blue
+          (pulsing = the first mine in that area is FREE, solid =
+          it costs 20 iron ore), barracks plots glow amber; the
           selected one glows bright; occupied plots are the
           building itself, so no frame. */}
       {buildMode && frames.map(({ plot, group }) => {
@@ -341,8 +362,16 @@ export default function BuildModeLayer({
                 <meshBasicMaterial color="#ffd9a0" transparent opacity={0.22} depthWrite={false} />
               </mesh>
             )}
-            {/* unclaimed mine plots pulse until the first mine is staked */}
-            {plot.kind === 'mine' && <MinePlotPulse group={group} active={!hasAnyMine} />}
+            {/* unbuilt mine plots: blue, pulsing while the
+                first claim in the area is FREE, solid once the
+                area already has a mine */}
+            {plot.kind === 'mine' && (
+              <MinePlotPulse
+                group={group}
+                pulse={!areasWithMine.has(plot.areaId)}
+                baseOpacity={0.9}
+              />
+            )}
           </primitive>
         );
       })}

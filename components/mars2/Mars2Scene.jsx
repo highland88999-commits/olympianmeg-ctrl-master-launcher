@@ -1294,14 +1294,34 @@ function WalkerRig({ inputRef, mode, groundHeight, walkerRef, yawRef, pitchRef, 
     // Mars gravity (3.71 m/s²) on the shared flat walker: the eye
     // rides the terrain on foot and arcs under real Mars gravity
     // in the air (1.21 m apex, 1.62 s hang at the shared take-off).
-    const next = stepFlatWalker(
-      { pos: { x: p.x, y: p.y, z: p.z }, vy: vyRef.current, grounded: groundedRef.current },
-      { fwd, strafe, jump: jumpQueued.current, yaw: yawRef.current },
-      dt,
-      MARS_PLANET,
-      groundHeight
-    );
+    // Fixed-timestep substeps (Merlin, Dec 4, 2026 — walking must
+    // hold 10 km/h even when the phone drops below 20 fps, e.g. in
+    // a sandstorm: the old code clamped a whole slow frame to
+    // 0.05 s and stepped once, so at 12 fps the walker only
+    // advanced 1.8 m/s. Raw dt is clamped to 0.25 s (max 5
+    // substeps) so a tab-away never teleports the walker; the
+    // jump edge fires on the first substep only. At 60 fps this
+    // is identical to the old single step. The rover keeps the
+    // clamped dt above — this is the walk path only.
+    const jumpThisFrame = jumpQueued.current;
     jumpQueued.current = false;
+    const walkDt = Math.min(rawDt, 0.25);
+    const walkSubsteps = Math.max(1, Math.ceil(walkDt / 0.05));
+    const walkStepDt = walkDt / walkSubsteps;
+    let next = {
+      pos: { x: p.x, y: p.y, z: p.z },
+      vy: vyRef.current,
+      grounded: groundedRef.current,
+    };
+    for (let i = 0; i < walkSubsteps; i++) {
+      next = stepFlatWalker(
+        { pos: { x: next.pos.x, y: next.pos.y, z: next.pos.z }, vy: next.vy, grounded: next.grounded },
+        { fwd, strafe, jump: i === 0 && jumpThisFrame, yaw: yawRef.current },
+        walkStepDt,
+        MARS_PLANET,
+        groundHeight
+      );
+    }
     vyRef.current = next.vy;
     groundedRef.current = next.grounded;
     p.set(next.pos.x, next.pos.y, next.pos.z);
