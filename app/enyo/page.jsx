@@ -39,6 +39,7 @@ import {
   lookScale,
   spreadFor,
   fovFor,
+  aimTapEnd,
   SPRINT_LOWER_Y,
   SPRINT_TILT,
 } from '@/lib/enyo/aim';
@@ -349,6 +350,20 @@ function makeViewmodel(weaponKey) {
     geo.rotateX(Math.PI / 2);
     return geo;
   };
+  // See-through sights (Dec 3): an open-ended tube has no rear cap to read
+  // as a black disc, and the lens is transparent glass — the target stays
+  // visible through it. The shared cached dark/poly materials stay
+  // untouched; the DoubleSide clones exist only so a tube interior still
+  // reads as a tube from the inside.
+  const cylZOpen = (r1, r2, len, seg) => {
+    const geo = new THREE.CylinderGeometry(r1, r2, len, seg || 12, 1, true);
+    geo.rotateX(Math.PI / 2);
+    return geo;
+  };
+  const darkDS = dark.clone();
+  darkDS.side = THREE.DoubleSide;
+  const polyDS = poly.clone();
+  polyDS.side = THREE.DoubleSide;
 
   let muzzleZ = -0.5;
 
@@ -366,9 +381,10 @@ function makeViewmodel(weaponKey) {
     g.add(M(cylZ(0.022, 0.022, 0.16), steel, 0, 0.01, -0.52));
     g.add(M(box(0.06, 0.06, 0.1), dark, 0, 0.01, -0.6));
     g.add(M(box(0.07, 0.02, 0.06), poly, 0, 0.01, -0.6));
-    // --- front post + rear peep sights ---
+    // --- front post + rear peep sights (peep is a ring, not a solid box,
+    // so the target stays visible through it while aiming) ---
     g.add(M(box(0.015, 0.05, 0.015), dark, 0, 0.125, -0.42));
-    g.add(M(box(0.05, 0.05, 0.02), dark, 0, 0.12, 0.16));
+    g.add(M(new THREE.TorusGeometry(0.022, 0.006, 8, 24), dark, 0, 0.12, 0.16));
     // --- charging handle ---
     g.add(M(box(0.07, 0.02, 0.04), steel, 0, 0.08, 0.22));
     // --- ejection port (right side) ---
@@ -403,9 +419,13 @@ function makeViewmodel(weaponKey) {
     for (let i = 0; i < 7; i++) {
       g.add(M(box(0.045, 0.012, 0.018), steel, 0, 0.082, -0.12 + i * 0.05));
     }
-    // --- red-dot sight: tube + glowing lens ---
-    g.add(M(cylZ(0.03, 0.03, 0.1), dark, 0, 0.115, 0.02));
-    g.add(M(cylZ(0.024, 0.024, 0.005), new THREE.MeshBasicMaterial({ color: 0xff2222 }), 0, 0.115, 0.068));
+    // --- red-dot sight: open tube + transparent glass lens + tiny red dot ---
+    // The old opaque 0xff2222 disc at the rear of a capped tube was the solid
+    // red disc Merlin saw hiding the target; the tube is open-ended now and
+    // the lens is glass, so the target shows through it.
+    g.add(M(cylZOpen(0.03, 0.03, 0.1), darkDS, 0, 0.115, 0.02));
+    g.add(M(cylZ(0.024, 0.024, 0.005), new THREE.MeshBasicMaterial({ color: 0x9fd4ff, transparent: true, opacity: 0.15, depthWrite: false }), 0, 0.115, 0.068));
+    g.add(M(cylZ(0.003, 0.003, 0.002), new THREE.MeshBasicMaterial({ color: 0xff3333 }), 0, 0.115, 0.068));
     g.add(M(box(0.02, 0.04, 0.06), dark, 0, 0.09, 0.02));
     // --- suppressor ---
     g.add(M(cylZ(0.035, 0.035, 0.22), dark, 0, 0.0, -0.28));
@@ -440,13 +460,18 @@ function makeViewmodel(weaponKey) {
     }
     g.add(M(cylZ(0.035, 0.035, 0.12), dark, 0, 0.01, -0.87));
     g.add(M(box(0.075, 0.02, 0.08), poly, 0, 0.01, -0.87));
-    // --- scope: mounts, tube, objective bell, ocular, turrets, sunshade ---
+    // --- scope: mounts, open tube, objective bell, ocular, turrets, sunshade ---
+    // Same bug class as the SMG: the old opaque ocular disc behind a capped
+    // tube hid the target. Open tubes + transparent glass lens + thin
+    // crosshair bars only, so the target stays visible through the scope.
     g.add(M(box(0.03, 0.05, 0.04), steel, 0, 0.1, -0.05));
     g.add(M(box(0.03, 0.05, 0.04), steel, 0, 0.1, 0.15));
-    g.add(M(cylZ(0.04, 0.04, 0.3), dark, 0, 0.145, 0.05));
-    g.add(M(cylZ(0.055, 0.045, 0.1), dark, 0, 0.145, -0.14));
-    g.add(M(cylZ(0.035, 0.04, 0.08), poly, 0, 0.145, 0.23));
-    g.add(M(cylZ(0.05, 0.05, 0.015), new THREE.MeshBasicMaterial({ color: 0x1a2a3a }), 0, 0.145, 0.272));
+    g.add(M(cylZOpen(0.04, 0.04, 0.3), darkDS, 0, 0.145, 0.05));
+    g.add(M(cylZOpen(0.055, 0.045, 0.1), darkDS, 0, 0.145, -0.14));
+    g.add(M(cylZOpen(0.035, 0.04, 0.08), polyDS, 0, 0.145, 0.23));
+    g.add(M(cylZ(0.05, 0.05, 0.015), new THREE.MeshBasicMaterial({ color: 0x9fb4c8, transparent: true, opacity: 0.12, depthWrite: false }), 0, 0.145, 0.272));
+    g.add(M(box(0.085, 0.002, 0.001), new THREE.MeshBasicMaterial({ color: 0x0a0a0a }), 0, 0.145, 0.272));
+    g.add(M(box(0.002, 0.085, 0.001), new THREE.MeshBasicMaterial({ color: 0x0a0a0a }), 0, 0.145, 0.272));
     g.add(M(box(0.03, 0.04, 0.03), steel, 0, 0.2, 0.05)); // elevation turret
     const wt = M(cylZ(0.02, 0.02, 0.03), steel, 0.055, 0.145, 0.05); wt.rotation.z = Math.PI / 2; g.add(wt); // windage
     g.add(M(box(0.025, 0.02, 0.025), gold, 0, 0.222, 0.05)); // gold turret cap
@@ -772,6 +797,7 @@ function createEngine(canvas, cfg, cb) {
   // ADS + sprint stance (ADS round Dec 3): pure rules in lib/enyo/aim.js.
   const aim = createAimState();
   let lastAiming = false;
+  let lastAimHeld = false;
 
   function onKeyDown(e) {
     const k = e.key.toLowerCase();
@@ -1287,9 +1313,14 @@ function createEngine(canvas, cfg, cb) {
       const sprinting = aim.sprinting;
       const speed = (sprinting ? SPRINT : WALK) * moveSpeedScale(aim);
       updateAim(aim, dt);
-      if (aim.aiming !== lastAiming) {
+      // Report the stance AND the held input: the toggle latch tracks the
+      // held input, not the stance — sprint dips the stance (aiming false)
+      // while the input stays held, and ADS re-engages when the sprint
+      // ends, so clearing the latch on a stance dip would desync it.
+      if (aim.aiming !== lastAiming || aim.aimHeld !== lastAimHeld) {
         lastAiming = aim.aiming;
-        cb.aim?.(aim.aiming);
+        lastAimHeld = aim.aimHeld;
+        cb.aim?.(aim.aiming, aim.aimHeld);
       }
       // Camera-relative movement: forward = (-sin yaw, -cos yaw), right = (cos yaw, -sin yaw).
       const fwdX = -Math.sin(player.yaw);
@@ -1656,6 +1687,12 @@ export default function EnyoPage() {
   const [isTouch, setIsTouch] = useState(false);
   const [muted, setMuted] = useState(false);
   const [aiming, setAiming] = useState(false); // ADS stance, for the AIM orb + reticle
+  // CoD-faithful AIM toggle (Dec 3): every press flips ADS on/off (pure
+  // flip — no press-duration measurement). The latch lives in this ref and
+  // tracks the engine's held aim input: it is cleared only by the aim
+  // callback when the input itself is gone (see the `aim:` callback) —
+  // never by a stance dip such as sprint, which re-engages ADS when it ends.
+  const aimToggleRef = useRef({ latched: false });
   const [result, setResult] = useState(null);
   const [reduced, setReduced] = useState(false);
 
@@ -1700,6 +1737,20 @@ export default function EnyoPage() {
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
     };
+  }, []);
+
+  // Button-overlap fix (Dec 4): the Concourse orb's default anchor
+  // (bottom 96, right side) sits on the FIRE/SWAP orbs. Tell it to lift
+  // clear while the game controls are up — the same house-bus pattern as
+  // the hockey/soccer orbs (components/Concourse.jsx listens for
+  // 'olympus:enyo-orbs', { visible }). The orb stays reachable; it just
+  // rides above the orb column while a game runs. (This effect must sit
+  // AFTER the isTouch/phase/paused declarations — its deps array reads them.)
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('olympus:enyo-orbs', { detail: { visible: isTouch && phase === 'playing' && !paused } }));
+  }, [isTouch, phase, paused]);
+  useEffect(() => () => {
+    window.dispatchEvent(new CustomEvent('olympus:enyo-orbs', { detail: { visible: false } }));
   }, []);
 
   const destroyEngine = useCallback(() => {
@@ -1748,7 +1799,14 @@ export default function EnyoPage() {
         },
         paused: (p) => setPaused(p),
         touchUI: () => setIsTouch(true),
-        aim: (a) => setAiming(a),
+        aim: (a, held) => {
+          setAiming(a);
+          // The latch tracks the held INPUT, not the stance: a sprint dip
+          // (aiming false, held true) must NOT clear it — ADS re-engages
+          // when the sprint ends. Only a gone input (death, end of match,
+          // lock loss) clears it, so the next tap turns ADS on, not off.
+          if (!held) aimToggleRef.current.latched = false;
+        },
         joy: (j) => {
           const now = performance.now();
           if (now - joyT > 90 || j.active !== joy.active) {
@@ -1917,7 +1975,7 @@ export default function EnyoPage() {
               <div><span className="text-neutral-200 font-bold">WASD</span> — move · <span className="text-neutral-200 font-bold">Shift</span> — sprint</div>
               <div><span className="text-neutral-200 font-bold">Click</span> — fire · <span className="text-neutral-200 font-bold">R</span> — reload · <span className="text-neutral-200 font-bold">Right click</span> — aim down sights</div>
               <div><span className="text-neutral-200 font-bold">Space</span> — jump · <span className="text-neutral-200 font-bold">1/2/3</span> — swap weapon</div>
-              <div><span className="text-neutral-200 font-bold">Touch</span> — left stick moves, drag right side to look, FIRE shoots, hold AIM to aim</div>
+              <div><span className="text-neutral-200 font-bold">Touch</span> — left stick moves, drag right side to look, FIRE shoots, tap AIM to aim (tap again to leave), left FIRE appears while aiming</div>
               <div className="sm:col-span-2"><span className="text-neutral-200 font-bold">Esc</span> — pause (your backpack sits on the pause screen)</div>
             </div>
 
@@ -2014,8 +2072,16 @@ export default function EnyoPage() {
             ))}
           </div>
 
+          {/* Bottom HUD clearance (button-overlap fix, Dec 4): the global
+              Nexus radio dock occupies the bottom 104px (56px bar + ~48px
+              transport strip), so every bottom-anchored control sits 6rem
+              above its usual spot — the column/joystick at 10.5rem (bottom
+              edge 168px, 64px clear of the dock) and the health/ammo
+              readouts at 7.25rem (bottom edge 116px, 12px clear of the
+              dock). The Concourse orb lifts clear of the column instead
+              (see 'olympus:enyo-orbs' below). */}
           {/* health */}
-          <div className="absolute left-4 bottom-[max(1.25rem,env(safe-area-inset-bottom))] pointer-events-none">
+          <div className="absolute left-4 bottom-[calc(7.25rem+env(safe-area-inset-bottom))] pointer-events-none">
             <div className="text-[10px] tracking-[0.3em] uppercase text-neutral-400 mb-1">Health</div>
             <div className="w-44 sm:w-56 h-3 rounded-lg bg-white/10 overflow-hidden">
               <div
@@ -2032,7 +2098,7 @@ export default function EnyoPage() {
           </div>
 
           {/* ammo + weapons */}
-          <div className="absolute right-4 bottom-[max(1.25rem,env(safe-area-inset-bottom))] text-right pointer-events-none">
+          <div className="absolute right-4 bottom-[calc(7.25rem+env(safe-area-inset-bottom))] text-right pointer-events-none">
             <div className="text-[10px] tracking-[0.3em] uppercase text-neutral-400">{hud.weaponName}</div>
             <div className="text-3xl font-black tabular-nums">
               {hud.reloading ? <span className="text-amber-400 text-xl">RELOADING</span> : (
@@ -2092,7 +2158,7 @@ export default function EnyoPage() {
           {isTouch && phase === 'playing' && !paused && (
             <>
               {/* joystick visual */}
-              <div className="absolute left-6 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] w-28 h-28 rounded-full border-2 border-white/25 bg-white/5 pointer-events-none">
+              <div className="absolute left-6 bottom-[calc(10.5rem+env(safe-area-inset-bottom))] w-28 h-28 rounded-full border-2 border-white/25 bg-white/5 pointer-events-none">
                 <div
                   className="absolute w-12 h-12 rounded-full bg-white/30 left-1/2 top-1/2"
                   style={{
@@ -2100,24 +2166,53 @@ export default function EnyoPage() {
                   }}
                 />
               </div>
-              <div className="absolute right-5 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] flex flex-col items-end gap-3">
+              {/* left FIRE orb (CoD WHILE ADS): upper-left, visible only
+                  while ADS — the left index fires while the right thumb
+                  drag-aims. Same setFiring path as the right FIRE orb.
+                  Always mounted, only faded — never unmounts mid-touch. */}
+              <button
+                className={`absolute left-5 top-[26%] w-16 h-16 rounded-full bg-red-600/80 border-2 border-red-400/60 text-white font-black text-sm transition-opacity ${aiming ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'} active:bg-red-500 active:scale-95`}
+                style={{ touchAction: 'none' }}
+                onTouchStart={() => engineRef.current?.setFiring(true)}
+                onTouchEnd={() => engineRef.current?.setFiring(false)}
+                onTouchCancel={() => engineRef.current?.setFiring(false)}
+                aria-label="Fire left"
+              >
+                FIRE
+              </button>
+              <div className="absolute right-5 bottom-[calc(10.5rem+env(safe-area-inset-bottom))] flex flex-col items-end gap-3">
                 {/* Touch buttons: no preventDefault() here — React attaches
                     touch listeners passively, so it is a no-op that only
                     logs a console error on every tap (ADS round Dec 3). */}
                 <div className="flex items-end gap-3">
                   <button
-                    className={`w-16 h-16 rounded-full border text-[11px] font-bold ${aiming ? 'bg-amber-400/50 border-amber-300/80' : 'bg-white/10 border-white/30'} active:bg-amber-400/40`}
-                    onTouchStart={() => engineRef.current?.setAiming(true)}
-                    onTouchEnd={() => engineRef.current?.setAiming(false)}
-                    onTouchCancel={() => engineRef.current?.setAiming(false)}
+                    className={`w-16 h-16 rounded-full border text-[11px] font-bold ${aiming ? 'bg-amber-400/50 border-amber-300/80' : 'bg-white/10 border-white/30'} active:bg-amber-400/40 active:scale-95`}
+                    style={{ touchAction: 'none' }}
+                    onTouchStart={() => { engineRef.current?.setAiming(true); }}
+                    onTouchEnd={() => {
+                      // CoD-faithful toggle (Dec 3): every press flips ADS
+                      // on/off (aimTapEnd, lib/enyo/aim.js). ADS engages
+                      // the moment the orb is pressed, so holding still
+                      // aims while held — it stays on after release until
+                      // the next tap. No press-duration measurement: under
+                      // a slow frame rate a tap's touchstart/touchend can
+                      // be processed seconds apart, so any duration
+                      // threshold would misread taps as holds.
+                      const r = aimTapEnd(aimToggleRef.current.latched);
+                      aimToggleRef.current.latched = r.latched;
+                      engineRef.current?.setAiming(r.aiming);
+                    }}
+                    onTouchCancel={() => { aimToggleRef.current.latched = false; engineRef.current?.setAiming(false); }}
                     aria-label="Aim down sights"
                   >
                     AIM
                   </button>
                   <button
-                    className="w-20 h-20 rounded-full bg-red-600/80 border-2 border-red-400/60 text-white font-black text-sm active:bg-red-500"
+                    className="w-20 h-20 rounded-full bg-red-600/80 border-2 border-red-400/60 text-white font-black text-sm active:bg-red-500 active:scale-95"
+                    style={{ touchAction: 'none' }}
                     onTouchStart={() => engineRef.current?.setFiring(true)}
                     onTouchEnd={() => engineRef.current?.setFiring(false)}
+                    onTouchCancel={() => engineRef.current?.setFiring(false)}
                     aria-label="Fire"
                   >
                     FIRE

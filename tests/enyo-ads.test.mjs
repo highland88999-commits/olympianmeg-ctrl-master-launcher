@@ -145,11 +145,16 @@ t('fov: marksman zooms further than rifle', fovFor(WEAPONS.marksman, 1) < fovFor
   t('page: engine exposes setAiming', /setAiming\(v\) \{[\s\S]{0,160}setAimInput\(aim, v\)/.test(page));
   t('page: viewmodel carries hip + aim poses', /hipPose: \{ x: 0\.28, y: -0\.26, z: -0\.5 \}/.test(page) && /aimPose: \{ x: 0, y: -sightY, z: -0\.42 \}/.test(page));
   t('page: sight heights per weapon', /weaponKey === 'marksman' \? 0\.145 : weaponKey === 'smg' \? 0\.115 : 0\.125/.test(page));
-  t('page: AIM orb is a plain circle, hold to aim', /setAiming\(true\)[\s\S]{0,400}aria-label="Aim down sights"/.test(page));
-  t('page: AIM orb has no overlap class (sits in the FIRE cluster)', /flex items-end gap-3[\s\S]{0,600}aria-label="Aim down sights"/.test(page));
+  // CoD toggle (Dec 3 pick — supersedes hold-to-aim): every press flips ADS
+  // on/off via aimTapEnd (pure flip, no press-duration measurement — a slow
+  // frame rate misreads taps as holds). The orb is still a plain circle in
+  // the FIRE cluster; only its press handler grew, so the window below is
+  // wider than the ADS round's.
+  t('page: AIM orb is a plain circle, tap to toggle', /aimTapEnd\(aimToggleRef\.current\.latched/.test(page) && /aria-label="Aim down sights"/.test(page));
+  t('page: AIM orb has no overlap class (sits in the FIRE cluster)', /flex items-end gap-3[\s\S]{0,1400}aria-label="Aim down sights"/.test(page));
   t('page: reticle tightens while aiming', /aiming \? 'scale-75' : ''/.test(page));
   t('page: menu teaches right-click aim', /Right click<\/span> — aim down sights/.test(page));
-  t('page: menu teaches touch AIM', /hold AIM to aim/.test(page));
+  t('page: menu teaches touch AIM', /tap AIM to aim \(tap again to leave\)/.test(page));
   t('page: no ADS rectangle (orb law)', !/AIM[^<]{0,80}rounded-lg|rounded-\[10px\][^<]{0,40}AIM/.test(page));
 }
 
