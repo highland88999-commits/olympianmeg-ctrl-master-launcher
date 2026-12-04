@@ -135,11 +135,12 @@ test('northern lights: the telescopes aim up and north, and the return portal fa
   assert.ok(offAxis <= 15, `portal off-axis ${offAxis.toFixed(1)} deg`);
 });
 
-// The beam exit, end to end (Merlin, Dec 2): walk in through the
+// The beam exit, end to end (Merlin, Dec 2; facing flipped Dec 3): walk in through the
 // mountain FORTRESS portal, land in the middle of the crystals, walk
 // into the beam of light, and land back outside at the mountainside
-// portal — facing the ring, clear of the portal trigger and the
-// spire. Simulated with the real stepWalker.
+// portal — facing AWAY from the ring (out toward the mountains and
+// the sea), clear of the portal trigger and the spire. Simulated with
+// the real stepWalker.
 test('beam exit, end to end: centre landing → walk into the beam → outside at the portal', () => {
   const seats = winterPortalSeats();
   const seat = seats.find((s) => s.kind === 'center');
@@ -169,15 +170,19 @@ test('beam exit, end to end: centre landing → walk into the beam → outside a
   const out = createWalker({ x: landing.x, z: landing.z, yaw: landing.yaw, pitch: 0 });
   assert.equal(isWithinPortalTrigger(out.pos.x, out.pos.z, seat), false, 'exit clear of the portal trigger');
   assert.equal(isWithinBeamExit(out.pos.x, out.pos.z), false, 'exit clear of the beam');
-  // Facing the ring just stepped out of.
+  // Facing AWAY from the ring just stepped out of — out toward the
+  // mountains and the sea (the Dec 3 flip).
   const d = Math.hypot(seat.x, seat.z);
-  assert.ok(approx(-Math.sin(out.yaw), seat.x / d, 1e-9), 'exit yaw x');
-  assert.ok(approx(-Math.cos(out.yaw), seat.z / d, 1e-9), 'exit yaw z');
+  assert.ok(approx(-Math.sin(out.yaw), -seat.x / d, 1e-9), 'exit yaw x');
+  assert.ok(approx(-Math.cos(out.yaw), -seat.z / d, 1e-9), 'exit yaw z');
   // The exit landing is 3.5 m in front of the portal face (toward the
   // centre) — far enough to stand clear, close enough to see the ring.
   assert.ok(approx(Math.hypot(landing.x - seat.x, landing.z - seat.z), 3.5, 1e-9), 'exit standoff');
-  // And the walker can walk forward from the exit landing straight
-  // into the portal ring again (the trip is reversible both ways).
+  // And walking forward from the exit landing walks AWAY from the
+  // portal — the distance to the ring grows and the walker never
+  // re-enters the portal trigger while walking forward (the trip is
+  // still reversible, but by turning around, not by walking on).
+  const startDist = Math.hypot(out.pos.x - seat.x, out.pos.z - seat.z);
   let backIn = false;
   for (let i = 0; i < 600 && !backIn; i++) {
     stepWalker(out, { fwd: 1, strafe: 0, sprint: false, jump: false }, 1 / 60, {
@@ -186,5 +191,7 @@ test('beam exit, end to end: centre landing → walk into the beam → outside a
     });
     backIn = isWithinPortalTrigger(out.pos.x, out.pos.z, seat);
   }
-  assert.equal(backIn, true, 'walking forward from the exit landing reaches the portal ring');
+  assert.equal(backIn, false, 'walking forward from the exit landing never re-enters the portal ring');
+  const endDist = Math.hypot(out.pos.x - seat.x, out.pos.z - seat.z);
+  assert.ok(endDist > startDist + 10, `walking forward leaves the ring behind (${startDist.toFixed(1)} m → ${endDist.toFixed(1)} m)`);
 });

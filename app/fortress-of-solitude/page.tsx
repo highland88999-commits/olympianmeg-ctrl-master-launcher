@@ -585,10 +585,11 @@ export default function FortressApp() {
         }
       }
 
-      // The beam exit (Merlin, Dec 2): the light column at the centre
-      // feeds into the planet — walk into it and the trip reverses,
-      // back outside at the mountain portal just used, facing the
-      // ring. Armed a few seconds after a centre arrival so the
+      // The beam exit (Merlin, Dec 2; facing flipped Dec 3): the light
+      // column at the centre feeds into the planet — walk into it and
+      // the trip reverses, back outside at the mountain portal just
+      // used, facing 180° away from the ring — out toward the mountains
+      // and the sea. Armed a few seconds after a centre arrival so the
       // landing never exits itself; the landing stands clear of the
       // portal trigger and the spire.
       if (beamExitSeatRef.current && !frozen

@@ -32,6 +32,7 @@ import {
   centerLandingYaw,
   centerLandingSpot,
   fortressExitLanding,
+  normalizeYaw,
   isWithinBeamExit,
   BEAM_EXIT_R_M,
   CENTER_LANDING_DIST_M,
@@ -226,11 +227,12 @@ test('centre landing faces the mountain portal just used', () => {
   }
 });
 
-// The beam exit (Merlin, Dec 2): the centre landing stands 4 m out
+// The beam exit (Merlin, Dec 2; facing flipped Dec 3): the centre landing stands 4 m out
 // from the beam axis, facing the beam — outside the 1.5 m exit
 // trigger, so the landing never exits itself — and walking into the
 // beam lands the walker back outside at the mountain portal just
-// used, clear of the portal trigger and the spire, facing the ring.
+// used, clear of the portal trigger and the spire, facing AWAY from
+// the ring (out toward the mountains and the sea).
 test('centre landing stands clear of the beam, facing the beam', () => {
   const seats = winterPortalSeats();
   for (const seat of seats) {
@@ -245,7 +247,7 @@ test('centre landing stands clear of the beam, facing the beam', () => {
   }
 });
 
-test('beam exit lands outside the mountain portal, facing the ring', () => {
+test('beam exit lands outside the mountain portal, facing away from the ring', () => {
   const seats = winterPortalSeats();
   for (const seat of seats) {
     const landing = fortressExitLanding(seat);
@@ -255,9 +257,13 @@ test('beam exit lands outside the mountain portal, facing the ring', () => {
     assert.ok(approx(Math.hypot(landing.x - seat.x, landing.z - seat.z), BEAM_EXIT_LANDING_STANDOFF_M, 1e-9), `${seat.key} exit standoff`);
     assert.equal(isWithinPortalTrigger(landing.x, landing.z, seat), false, `${seat.key} exit clear of the portal trigger`);
     assert.ok(Math.hypot(landing.x, landing.z) < d, `${seat.key} exit closer to the centre than the seat`);
-    // Walker forward must point at the seat (the ring just stepped out of).
-    assert.ok(approx(-Math.sin(landing.yaw), seat.x / d, 1e-9), `${seat.key} exit yaw x`);
-    assert.ok(approx(-Math.cos(landing.yaw), seat.z / d, 1e-9), `${seat.key} exit yaw z`);
+    // Walker forward must point AWAY from the seat (out toward the
+    // mountains and the sea) — the Dec 3 flip: the exit used to face
+    // the ring just stepped out of.
+    assert.ok(approx(-Math.sin(landing.yaw), -seat.x / d, 1e-9), `${seat.key} exit yaw x`);
+    assert.ok(approx(-Math.cos(landing.yaw), -seat.z / d, 1e-9), `${seat.key} exit yaw z`);
+    // And the flipped yaw is the old yaw + π (normalized).
+    assert.ok(approx(landing.yaw, normalizeYaw(seat.yaw + Math.PI), 1e-9), `${seat.key} exit yaw is seat yaw + π`);
   }
 });
 

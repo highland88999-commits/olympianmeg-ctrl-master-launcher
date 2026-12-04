@@ -37,6 +37,7 @@ import {
   STORE_DEPTH_M,
   STORE_FRONT_W_M,
   STORE_HEIGHT_M,
+  SLOT_SPACING_M,
   DOOR_W_M,
   DOOR_H_M,
   WINDOW_M,
@@ -50,11 +51,23 @@ import {
   slotsInWindow,
   slotSetDiff,
   storefrontAt,
+  storefrontTextureIndex,
+  infillsInWindow,
+  infillSetDiff,
+  infillTextureIndex,
   assignListings,
   floorSegmentsInWindow,
   hasPortal,
   mulberry32,
 } from '@/lib/mall/layout';
+import {
+  MALL_WALL_TEXTURE_IDS,
+  wallTexturePath,
+  mallWallTexture,
+  scrollTexture,
+  MALL_WALL_DRIFT,
+  MALL_SKY_DRIFT,
+} from '@/lib/mall/wraps';
 import { CATEGORIES, LISTING_TERMS } from '@/lib/hermes/listings';
 import { buildFortressReturnPortal } from '@/components/fortress/ReturnPortal';
 import { yawFacing } from '@/lib/fortress/return-portal';
@@ -140,7 +153,10 @@ function makeNebulaTexture(THREE) {
     ctx.fillRect(rand() * 1024, rand() * 512, s, s);
   }
   const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
+  // Mirrored on both edges (Merlin, Dec 3): the mall sky is mirrored,
+  // so the nebula tiles without a visible seam as it drifts.
+  tex.wrapS = THREE.MirroredRepeatWrapping;
+  tex.wrapT = THREE.MirroredRepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -264,8 +280,10 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
   video.preload = 'auto';
   const videoTex = new THREE.VideoTexture(video);
   videoTex.colorSpace = THREE.SRGBColorSpace;
-  videoTex.wrapS = THREE.RepeatWrapping;
-  videoTex.wrapT = THREE.RepeatWrapping;
+  // Mirrored on both edges (Merlin, Dec 3): the mall sky is mirrored —
+  // the ceiling video tiles 2×7 without a visible seam.
+  videoTex.wrapS = THREE.MirroredRepeatWrapping;
+  videoTex.wrapT = THREE.MirroredRepeatWrapping;
   videoTex.repeat.set(CEILING_VIDEO_REPEAT.x, CEILING_VIDEO_REPEAT.y);
   const ceilingVideo = new THREE.Mesh(
     new THREE.PlaneGeometry(FLOOR_W_M, CEILING_LEN_M),
@@ -312,12 +330,50 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
   };
 
   // ---- Shared materials (one per mall, not per storefront) ----
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x241a33, roughness: 0.85, metalness: 0.05 });
-  const wallDarkMat = new THREE.MeshStandardMaterial({ color: 0x171226, roughness: 0.9, metalness: 0.05 });
+  // Wall wraps (Merlin, Dec 3): the black space wrapped in the house
+  // rock textures, mirrored on every edge (the standing wrap rule),
+  // drifting slowly in update() — living light. The four dark rocks
+  // cycle per building (lib/mall/layout.js: storefrontTextureIndex /
+  // infillTextureIndex) so no two neighbouring buildings share a
+  // texture. One texture + two material roles per cycle step, shared
+  // across every building wearing that texture — marked shared so the
+  // streaming drop-dispose never frees them while other buildings
+  // still use them (see disposeStreamed below).
+  const wallLoader = new THREE.TextureLoader();
+  const wallTextures = MALL_WALL_TEXTURE_IDS.map((id, i) =>
+    mallWallTexture(THREE, wallLoader, wallTexturePath(i)),
+  );
+  const wallMaterials = wallTextures.map((tex) => {
+    const wall = new THREE.MeshStandardMaterial({ map: tex, color: 0xffffff, roughness: 0.85, metalness: 0.05 });
+    const dark = new THREE.MeshStandardMaterial({ map: tex, color: 0x8a8a8a, roughness: 0.9, metalness: 0.05 });
+    wall.userData.shared = true;
+    dark.userData.shared = true;
+    tex.userData.shared = true;
+    return { wall, dark };
+  });
+  const wallMatsFor = (index) => wallMaterials[index % wallMaterials.length];
   const frameMat = new THREE.MeshBasicMaterial({ color: 0xff00ff, fog: false });
   const trimMat = new THREE.MeshStandardMaterial({
     color: 0xff00ff, emissive: 0xff00ff, emissiveIntensity: 1.6, roughness: 0.4, metalness: 0.1,
   });
+
+  // Dispose a streamed group's resources — but never a SHARED
+  // material or texture (the wall wraps are shared across buildings;
+  // freeing one on a drop would thrash every building wearing it).
+  // Used on the streaming drop paths only; dispose() (teardown)
+  // frees everything, shared or not.
+  const disposeStreamed = (group) => {
+    group.traverse((obj) => {
+      if (obj.geometry) obj.geometry.dispose();
+      if (obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        mats.forEach((m) => {
+          if (m.map && !(m.map.userData && m.map.userData.shared)) m.map.dispose();
+          if (!(m.userData && m.userData.shared)) m.dispose();
+        });
+      }
+    });
+  };
 
   // ---- One storefront (frontage + doorway + sign + glimpse) ----
   // Local space: the front faces local +Z (toward the concourse);
@@ -334,6 +390,13 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     const wallT = 0.4;
     const add = (mesh, x, y, z) => { mesh.position.set(x, y, z); g.add(mesh); return mesh; };
 
+    // The building's wall wrap: its cycle texture (alternating per
+    // building — lib/mall/layout.js storefrontTextureIndex), mirrored
+    // on every edge. Front flanks + lintel wear the wall role; sides,
+    // back, roof and inner floor wear the darker role.
+    const texIndex = storefrontTextureIndex(storefront.n);
+    const { wall: wallMat, dark: wallDarkMat } = wallMatsFor(texIndex);
+
     // Front wall flanks + lintel above the doorway.
     for (const s of [-1, 1]) {
       add(new THREE.Mesh(new THREE.BoxGeometry(flankW, H, wallT), wallMat), s * flankCentre, H / 2, 0);
@@ -348,8 +411,9 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     const innerFloor = new THREE.Mesh(
       new THREE.PlaneGeometry(W, D),
       new THREE.MeshStandardMaterial({
-        color: 0x1c1428, roughness: 0.4, metalness: 0.1,
+        map: wallTextures[texIndex], emissiveMap: wallTextures[texIndex],
         emissive: 0xffffff, emissiveIntensity: 0.18,
+        roughness: 0.4, metalness: 0.1,
       }),
     );
     innerFloor.rotation.x = -Math.PI / 2;
@@ -435,13 +499,7 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
       const group = storefrontGroups.get(seat.n);
       if (!group) continue;
       scene.remove(group);
-      group.traverse((obj) => {
-        if (obj.geometry) obj.geometry.dispose();
-        if (obj.material) {
-          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-          mats.forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); });
-        }
-      });
+      disposeStreamed(group);
       storefrontGroups.delete(seat.n);
     }
     for (const seat of build) {
@@ -453,6 +511,63 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     liveSlots = want;
   };
 
+  // ---- In-fill buildings (Merlin, Dec 3): the 8 m gaps between
+  // adjacent storefronts get a facade building of their own, so the
+  // street reads continuous — no black gaps. Facade-only: no doorway,
+  // no sign, no interior (a doorway would need a listing, and no
+  // tenants are invented). Same window, same streaming, same texture
+  // cycle (infillTextureIndex — always different from both neighbours).
+  // Local space mirrors buildStorefront: the front faces local +Z
+  // (toward the concourse); depth extends local -Z.
+  function buildInfill(infill) {
+    const g = new THREE.Group();
+    const W = SLOT_SPACING_M - STORE_FRONT_W_M; // 8 m, the gap
+    const H = STORE_HEIGHT_M;
+    const D = STORE_DEPTH_M;
+    const wallT = 0.4;
+    const add = (mesh, x, y, z) => { mesh.position.set(x, y, z); g.add(mesh); return mesh; };
+    const { wall: wallMat, dark: wallDarkMat } = wallMatsFor(
+      infillTextureIndex(infill.k, infill.dir, infill.side),
+    );
+    // Front wall (the face the walker sees), side walls, back wall, roof.
+    add(new THREE.Mesh(new THREE.BoxGeometry(W, H, wallT), wallMat), 0, H / 2, 0);
+    for (const s of [-1, 1]) {
+      add(new THREE.Mesh(new THREE.BoxGeometry(wallT, H, D), wallDarkMat), s * (W / 2), H / 2, -D / 2);
+    }
+    add(new THREE.Mesh(new THREE.BoxGeometry(W + wallT, H, wallT), wallDarkMat), 0, H / 2, -D);
+    add(new THREE.Mesh(new THREE.BoxGeometry(W + wallT, 0.3, D + wallT), wallDarkMat), 0, H + 0.15, -D / 2);
+    // Magenta neon frame: top beam + side posts, matching the storefronts.
+    add(new THREE.Mesh(new THREE.BoxGeometry(W + 0.6, 0.25, 0.3), frameMat), 0, H + 0.1, 0.25);
+    for (const s of [-1, 1]) {
+      add(new THREE.Mesh(new THREE.BoxGeometry(0.25, H + 0.2, 0.3), frameMat), s * (W / 2 + 0.2), H / 2, 0.25);
+    }
+    g.position.set(infill.x, 0, infill.z);
+    g.rotation.y = infill.side > 0 ? -Math.PI / 2 : Math.PI / 2;
+    g.userData.infillId = infill.id;
+    return g;
+  }
+
+  // ---- Streamed in-fills ----
+  const infillGroups = new Map(); // id -> group
+  let liveInfills = [];
+  const syncInfills = (walkerZ) => {
+    const want = infillsInWindow(walkerZ);
+    const { add, drop } = infillSetDiff(liveInfills, want);
+    for (const seat of drop) {
+      const group = infillGroups.get(seat.id);
+      if (!group) continue;
+      scene.remove(group);
+      disposeStreamed(group);
+      infillGroups.delete(seat.id);
+    }
+    for (const seat of add) {
+      const group = buildInfill(seat);
+      scene.add(group);
+      infillGroups.set(seat.id, group);
+    }
+    liveInfills = want;
+  };
+
   // ---- The shared interior cell (one CGI showroom, re-skinned
   // per entry) — far off-axis at INTERIOR_CELL. ----
   const cell = new THREE.Group();
@@ -462,20 +577,32 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     const H = INTERIOR_HEIGHT_M;
     const wallT = 0.4;
     const add = (mesh, x, y, z) => { mesh.position.set(x, y, z); cell.add(mesh); return mesh; };
+    // The showroom floor + walls wear the wall wraps too — the room
+    // matches its shopfront (see skinInterior). Obsidian (cycle 0)
+    // until the first entry re-skins it.
     const cellFloor = new THREE.Mesh(
       new THREE.PlaneGeometry(W, D),
       new THREE.MeshStandardMaterial({
-        color: 0x1c1428, roughness: 0.35, metalness: 0.1,
+        map: wallTextures[0], emissiveMap: wallTextures[0],
         emissive: 0xffffff, emissiveIntensity: 0.35,
+        roughness: 0.35, metalness: 0.1,
       }),
     );
     cellFloor.rotation.x = -Math.PI / 2;
     add(cellFloor, 0, 0.05, 0);
+    cell.userData.floorMesh = cellFloor;
+    cell.userData.wallMeshes = [];
+    const cellWall = (mesh, role) => {
+      mesh.userData.cellWallRole = role;
+      cell.userData.wallMeshes.push(mesh);
+      return mesh;
+    };
+    const { wall: cellWallMat, dark: cellDarkMat } = wallMatsFor(0);
     for (const s of [-1, 1]) {
-      add(new THREE.Mesh(new THREE.BoxGeometry(wallT, H, D), wallMat), s * (W / 2), H / 2, 0);
+      add(cellWall(new THREE.Mesh(new THREE.BoxGeometry(wallT, H, D), cellWallMat), 'wall'), s * (W / 2), H / 2, 0);
     }
-    add(new THREE.Mesh(new THREE.BoxGeometry(W + wallT, H, wallT), wallDarkMat), 0, H / 2, -D / 2);
-    add(new THREE.Mesh(new THREE.BoxGeometry(W + wallT, H, wallT), wallDarkMat), 0, H / 2, D / 2);
+    add(cellWall(new THREE.Mesh(new THREE.BoxGeometry(W + wallT, H, wallT), cellDarkMat), 'dark'), 0, H / 2, -D / 2);
+    add(cellWall(new THREE.Mesh(new THREE.BoxGeometry(W + wallT, H, wallT), cellDarkMat), 'dark'), 0, H / 2, D / 2);
     // Magenta frame around the room's top edge.
     add(new THREE.Mesh(new THREE.BoxGeometry(W + 0.6, 0.2, 0.2), frameMat), 0, H + 0.05, -D / 2);
     add(new THREE.Mesh(new THREE.BoxGeometry(W + 0.6, 0.2, 0.2), frameMat), 0, H + 0.05, D / 2);
@@ -565,6 +692,19 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     if (cell.userData.portalGroup) {
       cell.userData.portalGroup.visible = hasPortal(storefront);
     }
+    // The showroom wears the entered storefront's wall wrap — the
+    // room matches its shopfront (obsidian for no storefront).
+    const texIndex = storefront ? storefrontTextureIndex(storefront.n) : 0;
+    const { wall, dark } = wallMatsFor(texIndex);
+    for (const mesh of cell.userData.wallMeshes || []) {
+      mesh.material = mesh.userData.cellWallRole === 'dark' ? dark : wall;
+    }
+    if (cell.userData.floorMesh) {
+      const tex = wallTextures[texIndex];
+      cell.userData.floorMesh.material.map = tex;
+      cell.userData.floorMesh.material.emissiveMap = tex;
+      cell.userData.floorMesh.material.needsUpdate = true;
+    }
   };
   skinInterior(null);
 
@@ -580,6 +720,10 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     sun.target.updateMatrixWorld();
     syncFloor(walkerPos.z);
     syncStorefronts(walkerPos.z);
+    syncInfills(walkerPos.z);
+    // Living light: the wall wraps and the sky drift slowly.
+    for (const tex of wallTextures) scrollTexture(tex, 0.016, MALL_WALL_DRIFT);
+    scrollTexture(nebulaTex, 0.016, MALL_SKY_DRIFT);
     // The doorway discs breathe; a doorway on cooldown reads dim.
     for (const group of storefrontGroups.values()) {
       const open = !openDoorways || openDoorways.has(group.userData.n);
@@ -616,6 +760,17 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
       });
     }
     storefrontGroups.clear();
+    for (const group of [...infillGroups.values()]) {
+      scene.remove(group);
+      group.traverse((obj) => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); });
+        }
+      });
+    }
+    infillGroups.clear();
     if (cell.userData.portalGroup) {
       cell.userData.portalGroup.traverse((obj) => {
         if (obj.geometry) obj.geometry.dispose();
@@ -647,16 +802,22 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     try { returnPortal.dispose(); } catch { /* noop */ }
   };
 
-  // ——— The return portal: a green FORTRESS portal in the concourse
-  // walkway, in the first view from spawn — walk into it to travel
-  // back to the Fortress of Solitude. (Merlin, Dec 2: every Fortress
-  // portal world leads back.) It stands at the concourse start,
-  // clear of the storefronts (none within 26 m of spawn) and of the
-  // walkway — the trigger lives in MallExperience's frame loop. ———
+  // ——— The return portal: a green FORTRESS portal BEHIND the spawn
+  // (Merlin, Dec 3): the player spawns facing the shops (−Z); turning
+  // around reveals the portal on the wall behind them — walk into it
+  // to travel back to the Fortress of Solitude the same way they came.
+  // It stands 12 m behind the spawn, centred, facing the spawn
+  // (yaw π) — the same 12 m the old portal stood ahead of it. There
+  // is no wall behind the spawn in code: the concourse streams
+  // infinitely both ways by the no-barriers law, so the portal stands
+  // freestanding (its designed form: arch + disc + foot ring, as in
+  // the other eight realms), clear of the storefront rows (nearest
+  // front ~20 m away) and of the walkway — the trigger lives in
+  // MallExperience's frame loop. ———
   const returnPortal = buildFortressReturnPortal(THREE, scene, {
-    x: 3,
-    z: -2,
-    yaw: yawFacing(3, -2, 0, 10),
+    x: 0,
+    z: 22,
+    yaw: yawFacing(0, 22, 0, 10),
   });
 
   return {
@@ -667,6 +828,8 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     interiorReturnDisc: cell.userData.returnDisc,
     interiorPortalDisc: cell.userData.portalDisc,
     get currentInterior() { return currentInterior; },
+    get liveStorefrontCount() { return storefrontGroups.size; },
+    get liveInfillCount() { return infillGroups.size; },
     returnPortal,
     dispose,
   };

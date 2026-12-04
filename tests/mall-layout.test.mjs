@@ -13,6 +13,7 @@ import {
   MALL_MAGENTA,
   CONCOURSE_HALF_W_M,
   STORE_FRONT_X_M,
+  STORE_DEPTH_M,
   STORE_FRONT_W_M,
   DOOR_W_M,
   SLOT_SPACING_M,
@@ -25,6 +26,7 @@ import {
   PLACEHOLDER_NAME,
   MALL_SPAWN,
   FLOOR_SEG_M,
+  MALL_WALL_TEXTURE_COUNT,
   slotSeat,
   slotIndex,
   slotsInWindow,
@@ -33,8 +35,14 @@ import {
   signTextFor,
   isClaimed,
   storefrontAt,
+  storefrontTextureIndex,
+  infillTextureIndex,
+  infillSeat,
+  infillsInWindow,
+  infillSetDiff,
   doorwayFor,
   storefrontColliders,
+  infillColliders,
   returnPoseFor,
   interiorEntryPose,
   interiorReturnArch,
@@ -326,4 +334,110 @@ test('portalFireState: one tab per visit — fire once, no re-fire while standin
   // (one tab for this visit — the walker did walk back in).
   s = portalFireState({ armed: true, lastFiredAt: T0, now: T0 + PORTAL_COOLDOWN_S * 1000 + 1, inside: true });
   assert.deepEqual(s, { fire: true, armed: false }, 'guard-clear re-entry does not fire');
+});
+
+// --- The wall-texture cycle + in-fill buildings (Merlin, Dec 3) ---
+
+test('storefrontTextureIndex: neighbouring buildings never share a texture', () => {
+  // Same-side adjacent rows (n, n+4) and the pair across the
+  // concourse in the same row (n, n+1 for p even) must differ —
+  // those are the neighbours a walker stands between. The cycle is
+  // (k + p) % 4, so along any side it runs through all four
+  // textures, never repeating twice in a row.
+  for (let n = 0; n < 200; n++) {
+    const t = storefrontTextureIndex(n);
+    assert.ok(t >= 0 && t < MALL_WALL_TEXTURE_COUNT, `slot ${n} index in range`);
+    assert.notEqual(storefrontTextureIndex(n + 4), t, `slot ${n} vs ${n + 4} (same side, next row)`);
+    if (n % 2 === 0) {
+      assert.notEqual(storefrontTextureIndex(n + 1), t, `slot ${n} vs ${n + 1} (across the concourse)`);
+    }
+  }
+  // The cycle runs through all four textures.
+  const seen = new Set(Array.from({ length: 8 }, (_, n) => storefrontTextureIndex(n)));
+  assert.equal(seen.size, 4, 'the cycle uses all four textures');
+  // And it is the (k + p) % 4 law, pinned exactly.
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map(storefrontTextureIndex), [0, 1, 2, 3, 1, 2, 3, 0]);
+});
+
+test('infillSeat / infillsInWindow: one facade per gap, flush with the fronts, same window', () => {
+  // The gap between rows k and k+1 on a side: centred halfway
+  // between them, front flush with the storefront fronts.
+  const seat = infillSeat(0, -1, 1);
+  assert.equal(seat.x, STORE_FRONT_X_M, 'in-fill front flush with the storefront fronts');
+  assert.equal(seat.z, -(SPAWN_CLEAR_M + SLOT_SPACING_M / 2), 'in-fill centred in the gap');
+  assert.equal(infillSeat(2, 1, -1).z, SPAWN_CLEAR_M + 2 * SLOT_SPACING_M + SLOT_SPACING_M / 2, 'behind rows too');
+  assert.equal(infillSeat(0, -1, 1).id, 'infill:0:-1:1', 'in-fill id is stable and unique');
+  // Every in-fill sits between two storefronts on its side.
+  for (const inf of infillsInWindow(MALL_SPAWN.z)) {
+    const below = slotSeat(slotIndex(inf.k, inf.dir, inf.side));
+    const above = slotSeat(slotIndex(inf.k + 1, inf.dir, inf.side));
+    assert.equal(inf.x, below.x, 'in-fill on the same side as its neighbours');
+    assert.equal(Math.abs(inf.z - below.z), SLOT_SPACING_M / 2, 'in-fill halfway from the row below');
+    assert.equal(Math.abs(above.z - inf.z), SLOT_SPACING_M / 2, 'in-fill halfway from the row above');
+  }
+  // The window moves with the walker and is unbounded in k.
+  const far = infillsInWindow(1000);
+  assert.ok(far.length > 0, 'in-fills stream far down the concourse');
+  assert.ok(far.every((s) => Math.abs(s.z - 1000) <= WINDOW_M), 'in-fills stay in the window');
+  // Centre-first, like the storefronts.
+  const atSpawn = infillsInWindow(MALL_SPAWN.z);
+  const ds = atSpawn.map((s) => Math.abs(s.z - MALL_SPAWN.z));
+  assert.deepEqual(ds, [...ds].sort((a, b) => a - b), 'in-fills centre-first');
+});
+
+test('infillSetDiff: build/drop split for a window move', () => {
+  const a = infillsInWindow(0);
+  const b = infillsInWindow(60);
+  const { add, drop } = infillSetDiff(a, b);
+  const kept = a.filter((s) => b.some((o) => o.id === s.id));
+  assert.equal(add.length + kept.length, b.length, 'add + kept = new window');
+  assert.equal(drop.length + kept.length, a.length, 'drop + kept = old window');
+  assert.ok(add.length > 0 && drop.length > 0, 'a 60 m walk builds and drops in-fills');
+});
+
+test('infillTextureIndex: differs from both neighbours, from the in-fill across, and from the next gaps', () => {
+  for (let k = 0; k < 20; k++) {
+    for (const dir of [-1, 1]) {
+      for (const side of [1, -1]) {
+        const t = infillTextureIndex(k, dir, side);
+        assert.ok(t >= 0 && t < MALL_WALL_TEXTURE_COUNT, 'index in range');
+        const below = storefrontTextureIndex(slotIndex(k, dir, side));
+        const above = storefrontTextureIndex(slotIndex(k + 1, dir, side));
+        assert.notEqual(t, below, `in-fill (${k},${dir},${side}) vs the storefront below the gap`);
+        assert.notEqual(t, above, `in-fill (${k},${dir},${side}) vs the storefront above the gap`);
+        assert.notEqual(t, infillTextureIndex(k, dir, -side), `in-fill (${k},${dir},${side}) vs the in-fill across the concourse`);
+        assert.notEqual(t, infillTextureIndex(k + 1, dir, side), `in-fill (${k},${dir},${side}) vs the next gap up`);
+      }
+    }
+  }
+});
+
+test('infillColliders: the frontage reads solid, and the concourse stays open', () => {
+  // One front circle per in-fill, covering the full 8 m gap.
+  const inf = infillSeat(0, -1, 1);
+  const cols = infillColliders(inf);
+  assert.equal(cols.length, 1, 'one front circle per in-fill');
+  assert.equal(cols[0].x, inf.x, 'collider on the front line');
+  assert.equal(cols[0].z, inf.z, 'collider centred on the gap');
+  assert.equal(cols[0].r, (SLOT_SPACING_M - STORE_FRONT_W_M) / 2, 'collider radius is half the gap');
+  assert.equal(cols[0].z - cols[0].r, inf.z - 4, 'collider covers the gap edge below');
+  assert.equal(cols[0].z + cols[0].r, inf.z + 4, 'collider covers the gap edge above');
+  // It never blocks the concourse: its closest approach to the
+  // centre line is |x| = 16, outside the 14 m walkway.
+  const closestX = Math.abs(cols[0].x) - cols[0].r;
+  assert.ok(closestX >= CONCOURSE_HALF_W_M, `in-fill collider stays out of the walkway (${closestX} m)`);
+  // The sides are boxed in by the neighbouring storefronts' side
+  // circles: each shared edge (z = inf.z ± 4) has a neighbour circle
+  // centred on it, wide enough to cover the whole edge (x 20..30).
+  for (const edgeZ of [inf.z - 4, inf.z + 4]) {
+    const k = edgeZ < inf.z ? inf.k + 1 : inf.k;
+    const neighbour = storefrontAt(slotIndex(k, inf.dir, inf.side), assignListings([]));
+    const sideCols = storefrontColliders(neighbour).filter(
+      (c) => Math.abs(c.z - edgeZ) < 0.01 && Math.abs(c.x) === STORE_FRONT_X_M + STORE_DEPTH_M / 2,
+    );
+    assert.equal(sideCols.length, 1, `one side circle on the shared edge z=${edgeZ}`);
+    const c = sideCols[0];
+    assert.ok(Math.abs(c.x) - c.r <= STORE_FRONT_X_M, 'side circle reaches the front line');
+    assert.ok(Math.abs(c.x) + c.r >= STORE_FRONT_X_M + STORE_DEPTH_M, 'side circle reaches the back line');
+  }
 });

@@ -41,6 +41,8 @@ import {
   INTERIOR_HALF_D_M,
   doorwayFor,
   storefrontColliders,
+  infillsInWindow,
+  infillColliders,
   returnPoseFor,
   interiorEntryPose,
   interiorReturnArch,
@@ -265,6 +267,12 @@ export default function MallExperience({ listings = [] }) {
         colliders = [];
         for (const sf of liveRef.current) {
           colliders.push(...storefrontColliders(sf, doorwayOpen(sf.n)));
+        }
+        // In-fill buildings (Dec 3): their front colliders, from the
+        // same window the world streams them in — so the in-fill
+        // frontage reads solid, like the storefronts'.
+        for (const infill of infillsInWindow(w.pos.z)) {
+          colliders.push(...infillColliders(infill));
         }
       }
       stepWalker(w, { fwd, strafe, sprint: keys.state.sprint, jump: false }, dt, {
