@@ -1771,10 +1771,7 @@ export default function DinosaurBay({ bloodSacs, onBloodSac, onOpenExchange, gre
 
   return (
     <section className="mt-5 rounded-[1.5rem] border border-emerald-300/25 bg-emerald-400/[0.04] p-4 backdrop-blur-md sm:p-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-sm font-black tracking-[0.25em] text-emerald-100">
-          🦕 DINOSAUR BAY
-        </h2>
+      <div className="flex flex-wrap items-baseline justify-end gap-2">
         <span className="text-xs text-zinc-400">
           {placedCount} of {total} foundry models placed
         </span>

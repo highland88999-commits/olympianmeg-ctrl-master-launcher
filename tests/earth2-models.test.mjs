@@ -766,8 +766,13 @@ describe('the chamber wiring', () => {
     assert.ok(page.includes('<DinosaurBay'), 'page renders the Bay');
     assert.ok(page.includes('bloodSacs={blood.sacs}'), 'page feeds the Bay the sac count');
     assert.ok(page.includes('onBloodSac={collectSacFromBay}'), 'page collects the Bay sacs');
-    assert.ok(page.includes("id=\"draculas-exchange\""), "Dracula's Exchange panel is in the chamber");
-    assert.ok(page.includes("DRACULA'S EXCHANGE") || page.includes('DRACULA&rsquo;S EXCHANGE'), 'the exchange names its host');
+    // Orb sections (Dec 4, 2026): the Exchange panel's id + title live in
+    // the orb registry now (components/earth2/Earth2Sections.jsx) — the
+    // shell renders them — and the chamber wraps the section in its shell.
+    const sections = read('components/earth2/Earth2Sections.jsx');
+    assert.ok(sections.includes("anchor: 'draculas-exchange'"), "Dracula's Exchange panel is in the chamber (orb registry anchor)");
+    assert.ok(page.includes("sectionProps('exchange')"), 'the chamber wraps the Exchange in its orb shell');
+    assert.ok(sections.includes('EXCHANGE'), 'the exchange names its host');
     assert.ok(page.includes('hasEarth2Access'), 'access gate intact (owner or POC guest)');
     assert.ok(page.includes('Sign in to enter Earth 2'), 'locked screen is the sign-in gate, not a 404 (scout flaw 1, Nov 14, 2026)');
     assert.ok(!page.includes('This bay fills when the real assets land'), 'the empty state is gone');

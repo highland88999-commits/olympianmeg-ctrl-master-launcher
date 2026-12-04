@@ -99,6 +99,7 @@ import {
   postClaimToApi,
   deleteClaimFromApi,
 } from '@/lib/earth2/build-store';
+import { EARTH2_SECTIONS, Earth2Section, Earth2OrbDock, earth2SectionAnchor } from '@/components/earth2/Earth2Sections';
 
 // The Bay is a three.js scene — load it lazily, client-side only, so
 // the chamber's gate never waits on (or leaks) the 3D chunk.
@@ -411,6 +412,45 @@ export default function Earth2Page() {
   // once the gate opens (myId + state both landed); the strip
   // works without friends — home still shows.
   const [friends, setFriends] = useState([]);
+
+  // Orb sections (Merlin, Dec 4 — same treatment as ARES): which chamber
+  // sections are folded open. Every section starts open (the chamber looks
+  // exactly as it did before the orbs), and folding only hides the body —
+  // the section stays mounted so its data keeps refreshing and its own
+  // state survives.
+  const [openSections, setOpenSections] = useState(() => {
+    const all = {};
+    EARTH2_SECTIONS.forEach((s) => { all[s.id] = true; });
+    return all;
+  });
+
+  // Orb controls: fold a section from its shell header; an orb opens its
+  // section and scrolls it into view (the shell header is always rendered,
+  // so the scroll target exists whether the body is open or folded).
+  const toggleSection = useCallback((id) => {
+    setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }));
+  }, []);
+  const openSection = useCallback((id) => {
+    setOpenSections((prev) => ({ ...prev, [id]: true }));
+    const reduce = typeof window !== 'undefined' && window.matchMedia
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const el = typeof document !== 'undefined' ? document.getElementById(earth2SectionAnchor(id)) : null;
+    if (el) el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+  }, []);
+  // Shell props for a section id, from the single registry — the orb dock
+  // and the shells can never disagree about a section's title or glyph.
+  const sectionProps = (id) => {
+    const s = EARTH2_SECTIONS.find((x) => x.id === id);
+    return {
+      id,
+      title: s.title,
+      glyph: s.glyph,
+      titleClass: s.titleClass,
+      anchor: s.anchor,
+      open: !!openSections[id],
+      onToggle: () => toggleSection(id),
+    };
+  };
   useEffect(() => {
     if (!myId || !state?.parcels) return;
     let cancelled = false;
@@ -1111,13 +1151,14 @@ export default function Earth2Page() {
           </div>
         </div>
 
+        {/* Orb dock (Merlin, Dec 4 — same treatment as ARES): one plain-circle
+            orb per chamber section; tap an orb to open its section. */}
+        <Earth2OrbDock openSections={openSections} onOpen={openSection} />
+
         {/* Unlocking engine (Merlin, 2026-10-31): everything live is unlocked;
             future Earth 2 powers will land here locked for users to pick. */}
         {unlocks && (
-          <div className="mt-5 rounded-2xl border border-purple-300/30 bg-purple-500/10 px-4 py-4">
-            <div className="mb-1 text-sm font-extrabold tracking-widest text-purple-100">
-              🔓 EARTH 2 POWERS
-            </div>
+          <Earth2Section {...sectionProps('powers')} className="mt-5 rounded-2xl border border-purple-300/30 bg-purple-500/10 px-4 py-4">
             <div className="mb-3 text-xs text-zinc-400">
               Everything below is yours. New powers will appear here locked — you pick what to wake up.
             </div>
@@ -1154,7 +1195,7 @@ export default function Earth2Page() {
                 );
               })}
             </div>
-          </div>
+          </Earth2Section>
         )}
 
         {setupRequired && (
@@ -1181,12 +1222,9 @@ export default function Earth2Page() {
             below IS the ground — step onto it and walk it, long
             before Earth 1 is mapped. Display-only on foot: no
             rent, no buying out there. */}
-        <section className="mt-5 rounded-[1.5rem] border border-emerald-300/35 bg-emerald-400/[0.07] p-4 backdrop-blur-md sm:p-5">
+        <Earth2Section {...sectionProps('walk')} className="mt-5 rounded-[1.5rem] border border-emerald-300/35 bg-emerald-400/[0.07] p-4 backdrop-blur-md sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-sm font-black tracking-[0.25em] text-emerald-100">
-                🚶 WALK THE PLANET
-              </h2>
               <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-zinc-300">
                 The whole map below, as ground under your feet: 1.4 km of Earth 2 —
                 herds on the plains, swimmers in the great sea, flyers overhead,
@@ -1212,19 +1250,16 @@ export default function Earth2Page() {
               🚶 WALK THE PLANET
             </button>
           </div>
-        </section>
+        </Earth2Section>
 
         {/* Tyrrell Field & the fleet (Vehicles Phase 1,
             2026-10-23): Earth 2's first airport, on Free Commons
             ground west of the museum, and the four machines that
             sleep on its apron — all of it lives out on the
             walkable planet. */}
-        <section className="mt-5 rounded-[1.5rem] border border-sky-300/35 bg-sky-400/[0.07] p-4 backdrop-blur-md sm:p-5">
+        <Earth2Section {...sectionProps('airport')} className="mt-5 rounded-[1.5rem] border border-sky-300/35 bg-sky-400/[0.07] p-4 backdrop-blur-md sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="text-sm font-black tracking-[0.25em] text-sky-100">
-                🛩️ {AIRPORT_NAME.toUpperCase()} — THE FLEET
-              </h2>
               <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-zinc-300">
                 Earth 2&rsquo;s first airport stands on Free Commons ground
                 ({airportGroundsIds().join(', ')}) a short walk west of the museum, in
@@ -1269,19 +1304,16 @@ export default function Earth2Page() {
             vehicles. The VTOL climbs on Space and settles on C, and needs flat
             ground to land. E or Esc steps you out, wherever you are.
           </p>
-        </section>
+        </Earth2Section>
 
         {/* Terrain Wave B (2026-10-23): the crossings, the wild
             fleet and the River Runners — the planet got its
             bridges, its scattered machines and its boats, and the
             Free Commons got their dressing. All of it lives out
             on the walkable planet like everything else here. */}
-        <section className="mt-5 rounded-[1.5rem] border border-emerald-300/30 bg-emerald-400/[0.06] p-4 backdrop-blur-md sm:p-5">
+        <Earth2Section {...sectionProps('crossings')} className="mt-5 rounded-[1.5rem] border border-emerald-300/30 bg-emerald-400/[0.06] p-4 backdrop-blur-md sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="text-sm font-black tracking-[0.25em] text-emerald-100">
-                🌉 THE CROSSINGS &amp; THE WILD FLEET
-              </h2>
               <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-zinc-300">
                 {worldBridges().length} stone-arch bridges now cross Earth 2&rsquo;s rivers
                 and its lake — a crossing roughly every six parcels, so no stretch of
@@ -1339,15 +1371,12 @@ export default function Earth2Page() {
             owned parcels stay clean; the dressing belongs to the commons, and it
             steps aside wherever a build stands.
           </p>
-        </section>
+        </Earth2Section>
 
         <div className="mt-6 grid gap-5 lg:grid-cols-[1fr_360px]">
           {/* The parcel map */}
-          <section className="rounded-[1.5rem] border border-white/12 bg-white/[0.04] p-4 backdrop-blur-md sm:p-5">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-sm font-black tracking-[0.25em] text-zinc-100">
-                THE PARCEL MAP
-              </h2>
+          <Earth2Section {...sectionProps('map')} className="rounded-[1.5rem] border border-white/12 bg-white/[0.04] p-4 backdrop-blur-md sm:p-5">
+            <div className="flex flex-wrap items-baseline justify-end gap-2">
               <span className="text-xs text-zinc-400">
                 2,500 parcels · {PARCEL_OWNABLE_COUNT.toLocaleString('en-US')} ownable ·{' '}
                 {PARCEL_COMMONS_COUNT.toLocaleString('en-US')} Free Commons · tap one to see it
@@ -1381,12 +1410,11 @@ export default function Earth2Page() {
               <span><span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-[2px] ring-2 ring-amber-300 ring-inset" />🏠 Home base (spawn)</span>
               <span><span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-[2px] bg-purple-500/70" />🏰 Castle Transylvania — Dracula&rsquo;s seat (Free Commons)</span>
             </div>
-          </section>
+          </Earth2Section>
 
           {/* Right column: parcel detail, forge, rent */}
           <div className="flex flex-col gap-5">
-            <section className="rounded-[1.5rem] border border-white/12 bg-white/[0.04] p-5 backdrop-blur-md">
-              <h2 className="text-sm font-black tracking-[0.25em] text-zinc-100">THE PARCEL</h2>
+            <Earth2Section {...sectionProps('parcel')} className="rounded-[1.5rem] border border-white/12 bg-white/[0.04] p-5 backdrop-blur-md">
               {selected ? (
                 <div className="mt-3">
                   <div className="text-2xl font-bold text-zinc-50">{selected.name}</div>
@@ -1588,12 +1616,9 @@ export default function Earth2Page() {
                   its name, its price, and whose title it carries.
                 </p>
               )}
-            </section>
+            </Earth2Section>
 
-            <section className="rounded-[1.5rem] border border-orange-300/25 bg-orange-400/[0.06] p-5 backdrop-blur-md">
-              <h2 className="text-sm font-black tracking-[0.25em] text-orange-100">
-                🔥 THE GOLD FORGE
-              </h2>
+            <Earth2Section {...sectionProps('forge')} className="rounded-[1.5rem] border border-orange-300/25 bg-orange-400/[0.06] p-5 backdrop-blur-md">
               <p className="mt-2 text-sm leading-relaxed text-zinc-300">
                 The forge pours gold while it burns: {FORGE_RATE_GOLD_PER_HOUR} gold an
                 hour, up to {FORGE_DAILY_CAP_GOLD.toLocaleString('en-US')} gold a day.
@@ -1630,12 +1655,9 @@ export default function Earth2Page() {
                         ? 'Claim forge gold'
                         : 'Light the forge'}
               </button>
-            </section>
+            </Earth2Section>
 
-            <section className="rounded-[1.5rem] border border-white/12 bg-white/[0.04] p-5 backdrop-blur-md">
-              <h2 className="text-sm font-black tracking-[0.25em] text-zinc-100">
-                🚪 RENT — THE HOUSE RULE
-              </h2>
+            <Earth2Section {...sectionProps('rent')} className="rounded-[1.5rem] border border-white/12 bg-white/[0.04] p-5 backdrop-blur-md">
               <p className="mt-2 text-sm leading-relaxed text-zinc-300">
                 Step onto someone else&rsquo;s land and rent is charged the moment your
                 foot lands: <span className="font-bold text-zinc-100">2 gold</span> — one
@@ -1676,7 +1698,7 @@ export default function Earth2Page() {
                   </p>
                 )}
               </div>
-            </section>
+            </Earth2Section>
           </div>
         </div>
 
@@ -1686,11 +1708,8 @@ export default function Earth2Page() {
             to a sold-out card that sends buyers to the Auction
             House's Land Tiles category for peer-to-peer resale. */}
         {state && (
-          <section className="mt-5 rounded-[1.5rem] border border-amber-300/25 bg-amber-300/[0.05] p-5 backdrop-blur-md">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-sm font-black tracking-[0.25em] text-amber-100">
-                🏷️ FIRST ROUND LAND SALE
-              </h2>
+          <Earth2Section {...sectionProps('land-sale')} className="mt-5 rounded-[1.5rem] border border-amber-300/25 bg-amber-300/[0.05] p-5 backdrop-blur-md">
+            <div className="flex flex-wrap items-baseline justify-end gap-2">
               <span className="text-xs text-zinc-400">
                 {soldOut
                   ? 'First round complete'
@@ -1783,7 +1802,7 @@ export default function Earth2Page() {
                 </p>
               </div>
             )}
-          </section>
+          </Earth2Section>
         )}
 
         {/* The blueprint shelf (Building Phase 2): when a parcel
@@ -1791,11 +1810,8 @@ export default function Earth2Page() {
             lands here, pieces intact — re-place it on any parcel
             where you hold title or a claim. */}
         {packups.length > 0 && (
-          <section className="mt-5 rounded-[1.5rem] border border-sky-300/25 bg-sky-400/[0.05] p-5 backdrop-blur-md">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-sm font-black tracking-[0.25em] text-sky-100">
-                📦 YOUR BLUEPRINT SHELF
-              </h2>
+          <Earth2Section {...sectionProps('blueprints')} className="mt-5 rounded-[1.5rem] border border-sky-300/25 bg-sky-400/[0.05] p-5 backdrop-blur-md">
+            <div className="flex flex-wrap items-baseline justify-end gap-2">
               <span className="text-xs text-zinc-400">
                 {packups.length} packed build{packups.length > 1 ? 's' : ''}
               </span>
@@ -1845,20 +1861,14 @@ export default function Earth2Page() {
                 </li>
               ))}
             </ul>
-          </section>
+          </Earth2Section>
         )}
 
         {/* Dracula's Exchange — the blood-sac loop's trading post
             (2026-10-22). The Count presides from the Bay below;
             this panel is where his gifts change hands. */}
-        <section
-          id="draculas-exchange"
-          className="mt-5 scroll-mt-6 rounded-[1.5rem] border border-purple-300/25 bg-purple-400/[0.05] p-4 backdrop-blur-md sm:p-5"
-        >
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-sm font-black tracking-[0.25em] text-purple-100">
-              🧛 DRACULA&rsquo;S EXCHANGE
-            </h2>
+        <Earth2Section {...sectionProps('exchange')} className="mt-5 scroll-mt-6 rounded-[1.5rem] border border-purple-300/25 bg-purple-400/[0.05] p-4 backdrop-blur-md sm:p-5">
+          <div className="flex flex-wrap items-baseline justify-end gap-2">
             <span className="text-xs text-zinc-400">
               Castle Transylvania · the South Pole parcel · E2-2476
             </span>
@@ -1982,13 +1992,13 @@ export default function Earth2Page() {
             1&rsquo;s aether is a set of collected interior placements and stays its own
             thing. Gift rolls are true chance from the Count&rsquo;s weighted table.
           </p>
-        </section>
+        </Earth2Section>
 
         {/* Dinosaur Bay — the foundry's dinosaurs, live (2026-10-22).
             Unmounted while the planet is being walked, so the device
             only ever runs one 3D scene at a time. */}
         {!walking && (
-          <div id="dinosaur-bay" className="scroll-mt-6">
+          <Earth2Section {...sectionProps('dino-bay')} className="scroll-mt-6">
             <DinosaurBay
               bloodSacs={blood.sacs}
               onBloodSac={collectSacFromBay}
@@ -1996,7 +2006,7 @@ export default function Earth2Page() {
               greetSignal={greetSignal}
               onTravelToTransylvania={goToTransylvania}
             />
-          </div>
+          </Earth2Section>
         )}
       </div>
 

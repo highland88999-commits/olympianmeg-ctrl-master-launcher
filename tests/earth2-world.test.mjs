@@ -601,9 +601,12 @@ describe('the gate — the world lives behind the same lock as the Bay', () => {
 
   it('the world entry is prominent in the chamber, near the top', () => {
     assert.ok(page.includes('WALK THE PLANET'), 'the entry names itself');
-    assert.ok(page.indexOf('WALK THE PLANET') < page.indexOf('THE PARCEL MAP'),
+    // Orb sections (Dec 4, 2026): the section titles live in the orb
+    // registry now, so prominence is the shell order in the chamber —
+    // the Walk shell stands above the Map shell, and above the Dino Bay.
+    assert.ok(page.indexOf("sectionProps('walk')") < page.indexOf("sectionProps('map')"),
       'the entry sits above the parcel map');
-    assert.ok(page.indexOf('WALK THE PLANET') < page.indexOf('DINOSAUR BAY') || page.includes('DinosaurBay'),
+    assert.ok(page.indexOf("sectionProps('walk')") < page.indexOf("sectionProps('dino-bay')") || page.includes('DinosaurBay'),
       'the entry sits high in the access space');
   });
 

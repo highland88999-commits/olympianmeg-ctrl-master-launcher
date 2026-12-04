@@ -381,7 +381,11 @@ describe("the Auction House 'Land Tiles' category", () => {
 
   it('the chamber carries the First Round frame, the sold-out flip and home base', () => {
     const page = read('app/earth-2/page.jsx');
-    assert.ok(page.includes('FIRST ROUND LAND SALE'));
+    // Orb sections (Dec 4, 2026): the frame title lives in the orb
+    // registry now — the shell renders it — and the chamber wraps it.
+    const sections = read('components/earth2/Earth2Sections.jsx');
+    assert.ok(sections.includes('FIRST ROUND LAND SALE'), 'the First Round frame stands in the chamber (orb registry)');
+    assert.ok(page.includes("sectionProps('land-sale')"), 'the chamber wraps the Land Sale in its orb shell');
     assert.ok(page.includes('THE FIRST ROUND IS SOLD OUT'));
     assert.ok(page.includes('/auction-house?category=land_tiles'));
     assert.ok(page.includes('Set as home base'));

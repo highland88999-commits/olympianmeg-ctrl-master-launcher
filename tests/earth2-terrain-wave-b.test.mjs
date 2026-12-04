@@ -494,6 +494,10 @@ describe('the wiring — scene and chamber', () => {
     assert.ok(chamber.includes('worldBridges().length'), 'the crossing count is the data’s own');
     assert.ok(chamber.includes('scatteredVehicleSpots()'), 'the wild fleet is listed from the registry');
     assert.ok(chamber.includes('boatMoorings()'), 'the boats are listed from their moorings');
-    assert.ok(chamber.includes('THE CROSSINGS'), 'the section stands in the chamber');
+    // Orb sections (Dec 4, 2026): the section title lives in the orb
+    // registry now — the shell renders it — and the chamber wraps it.
+    const sections = read('components/earth2/Earth2Sections.jsx');
+    assert.ok(sections.includes('THE CROSSINGS'), 'the section stands in the chamber (orb registry)');
+    assert.ok(chamber.includes("sectionProps('crossings')"), 'the chamber wraps the Crossings in its orb shell');
   });
 });
