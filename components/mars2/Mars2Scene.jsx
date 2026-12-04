@@ -4,7 +4,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { SeedRNG } from '@/lib/mars/engine';
-import { mars2TerrainHeight } from '@/lib/mars2/terrain';
+import { mars2TerrainHeight, getBuiltMineDiscs, discsSignature } from '@/lib/mars2/terrain';
 import { terrainMaterial, disposeTerrainMaterial, monsSite, monsSlopeMaterial, monsCapMaterial, hazeSpriteTexture, devilStreakTexture, DUST_DEVIL_COUNT, DUST_DEVIL_AREA, HAZE_COUNT } from '@/lib/mars/cgi';
 import { makeDustField, updateDustField, devilFor, PLANET_CGI_EPOCH_MS } from '@/lib/planet-cgi/motion';
 import { getParticleTexture } from '@/lib/particles/sprites';
@@ -131,6 +131,7 @@ function Mars2StreamingTerrain({ profile }) {
   const groupRef = useRef();
   const chunksRef = useRef(new Map());
   const queueRef = useRef([]);
+  const discsSigRef = useRef('');
   const material = useMemo(() => {
     const m = terrainMaterial(profile);
     if (m.map) m.map.repeat.set(1, 1);
@@ -148,6 +149,33 @@ function Mars2StreamingTerrain({ profile }) {
     const wanted = chunksAround(camera.position.x, camera.position.z);
     const wantedKeys = new Set(wanted.map((w) => w.key));
     const chunks = chunksRef.current;
+    // A just-built mine flattens the ground live (Merlin, Dec 3,
+    // 2026): when the built-mine discs change, drop the cached
+    // chunks whose bounds intersect a disc — the loop below
+    // re-queues them (centre first, 2/frame) and they rebuild on
+    // the flattened height. A disc reaches 8 m from its plot
+    // centre (6 m level + 2 m blend), so the circle-vs-bounds
+    // test uses radius 8.
+    const discs = getBuiltMineDiscs();
+    const discsSig = discsSignature(discs);
+    if (discsSig !== discsSigRef.current) {
+      discsSigRef.current = discsSig;
+      for (const [key, entry] of chunks) {
+        const [cx, cz] = key.split(',').map(Number);
+        const x0 = cx * CHUNK_M;
+        const z0 = cz * CHUNK_M;
+        const hit = discs.some((d) => {
+          const nx = Math.max(x0, Math.min(d.x, x0 + CHUNK_M));
+          const nz = Math.max(z0, Math.min(d.z, z0 + CHUNK_M));
+          return Math.hypot(d.x - nx, d.z - nz) <= 8;
+        });
+        if (hit) {
+          group.remove(entry.mesh);
+          entry.geometry.dispose();
+          chunks.delete(key);
+        }
+      }
+    }
     for (const [key, entry] of chunks) {
       if (!wantedKeys.has(key)) {
         group.remove(entry.mesh);

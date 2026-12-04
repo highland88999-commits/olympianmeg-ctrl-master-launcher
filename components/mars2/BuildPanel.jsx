@@ -51,6 +51,11 @@ export default function BuildPanel({
     const p = (plots || []).find((pp) => pp.id === b.plotId);
     return b.kind === 'mine' && p && p.areaId === selectedPlot.areaId;
   });
+  // Whether the user already has barracks: the FIRST barracks is
+  // FREE (Merlin, Dec 3, 2026), later ones cost 30 iron ore +
+  // 15 silicon — the BARRACKS button must price the real cost,
+  // same pattern as the mine pricing above.
+  const hasBarracks = (state.buildings || []).some((b) => b.kind === 'barracks');
 
   // Collapsed: a small chip in the same corner — build mode stays
   // on and the plots stay visible, so the user can see the land
@@ -109,7 +114,8 @@ export default function BuildPanel({
           <div style={{ color: '#9dffb0', letterSpacing: 2, fontSize: 11 }}>START HERE — FREE</div>
           <div style={{ marginTop: 4 }}>
             Your first mine in each tinted area is FREE — tap a pulsing plot and stake a claim.
-            It earns 2/min on its own, no crew needed. Barracks and recruits come after your mines are earning.
+            It earns 2/min on its own, no crew needed. Your first barracks is FREE too — build it,
+            then recruit your first crew and put them on the mine to earn faster. Then build and upgrade more.
           </div>
         </div>
       )}
@@ -155,7 +161,7 @@ export default function BuildPanel({
                 <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>▣</span>
                 <OrbLabel>BARRACKS</OrbLabel>
               </OrbButton>
-              <span style={{ color: '#c99a78' }}>{costText(buildCost('barracks', 1))}</span>
+              <span style={{ color: '#c99a78' }}>{hasBarracks ? costText(buildCost('barracks', 1)) : 'FREE — your first barracks'}</span>
             </div>
           )}
           {selectedBuilding && (

@@ -50,6 +50,13 @@ import {
   pullTargetFor,
   spaceStarDirections,
   solarPlanetPositions,
+  solarPlanetPosition,
+  seededSolarPlanets,
+  planetVertexDisplacement,
+  planetBiomeColor,
+  featureSurfacePoint,
+  planetCreatures,
+  latLonToVec,
   isSolarPlanetTriggerPoint,
   planetPushOut,
   SOLAR_PLANET_PULL_STOP_M,
@@ -199,6 +206,102 @@ export function Mars2SpaceStars({ spaceFRef }) {
 // so space never shows a body the surface sky does not have.
 // Tap one in space, or fly into it, and the hub pull carries you
 // in (1.4 s, ease-in cubic) — then onEnter opens the destination.
+// --- one seed-grown surface feature on an orb planet -------------------
+// The same 8 kinds lib/world-engine/world-builder.js builds, scaled to
+// the planet's radiusM (feature.size is a fraction of a radius-2 world,
+// so x radiusM / 2): crater-field = torus rim + dark disc, lake = flat
+// blue disc, canyon = long thin dark box, dune-sea = flattened sphere,
+// mountain-range = 3 cones, ruin = 3 small boxes, outpost = box + dome,
+// monolith = tall thin box. Unlit (MeshBasicMaterial), like the planets
+// themselves, so they read at night; they fade in with the space factor
+// through registerMat. Named feature:<kind>:<i>, like the world engine.
+function SeedFeatureMesh({ feature, radiusM, registerMat }) {
+  const sizeM = feature.size * radiusM * 0.5;
+  const spin = ((Number.isFinite(feature.rotation) ? feature.rotation : 0) * Math.PI) / 180;
+  const quat = useMemo(() => {
+    const n = new THREE.Vector3(feature.dir.x, feature.dir.y, feature.dir.z);
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n);
+    q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), spin));
+    return q;
+  }, [feature, spin]);
+  const name = `feature:${feature.kind}:${feature.index}`;
+  const mat = (color) => (
+    <meshBasicMaterial ref={registerMat} color={color} fog={false} transparent opacity={0} depthWrite={false} />
+  );
+  return (
+    <group position={[feature.point.x, feature.point.y, feature.point.z]} quaternion={quat}>
+      {feature.kind === 'crater-field' && (
+        <>
+          <mesh name={name} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
+            <torusGeometry args={[sizeM, sizeM * 0.12, 8, 32]} />
+            {mat('#2a2a33')}
+          </mesh>
+          <mesh name={name} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, 0]}>
+            <circleGeometry args={[sizeM * 0.85, 32]} />
+            {mat('#1c1c26')}
+          </mesh>
+        </>
+      )}
+      {feature.kind === 'lake' && (
+        <mesh name={name} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]}>
+          <circleGeometry args={[sizeM, 32]} />
+          {mat('#1a6fa8')}
+        </mesh>
+      )}
+      {feature.kind === 'canyon' && (
+        <mesh name={name} position={[0, 0.02, 0]}>
+          <boxGeometry args={[sizeM * 2, sizeM * 0.06, sizeM * 0.36]} />
+          {mat('#1a1a22')}
+        </mesh>
+      )}
+      {feature.kind === 'dune-sea' && (
+        <mesh name={name} scale={[1, 0.28, 0.7]} position={[0, 0.02, 0]}>
+          <sphereGeometry args={[sizeM, 20, 12]} />
+          {mat('#d9b380')}
+        </mesh>
+      )}
+      {feature.kind === 'mountain-range' && (
+        <>
+          {[[0.9, -0.95], [1.35, 0], [1.0, 0.95]].map(([hMul, off]) => (
+            <mesh key={off} name={name} position={[off * sizeM, (sizeM * hMul) / 2 - 0.02, 0]}>
+              <coneGeometry args={[sizeM * 0.32, sizeM * hMul, 10]} />
+              {mat('#8a7a6a')}
+            </mesh>
+          ))}
+        </>
+      )}
+      {feature.kind === 'ruin' && (
+        <>
+          {[[1.4, 0, 0], [0.9, 0.55, 0.3], [1.7, -0.5, 0.45]].map(([hMul, ox, oz]) => (
+            <mesh key={ox} name={name} position={[ox * sizeM, (sizeM * hMul) / 2, oz * sizeM]}>
+              <boxGeometry args={[sizeM * 0.3, sizeM * hMul, sizeM * 0.3]} />
+              {mat('#9a938a')}
+            </mesh>
+          ))}
+        </>
+      )}
+      {feature.kind === 'outpost' && (
+        <>
+          <mesh name={name} position={[0, sizeM * 0.25, 0]}>
+            <boxGeometry args={[sizeM * 0.9, sizeM * 0.5, sizeM * 0.9]} />
+            {mat('#b8b0a4')}
+          </mesh>
+          <mesh name={name} position={[0, sizeM * 0.5, 0]}>
+            <sphereGeometry args={[sizeM * 0.45, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
+            {mat('#d8d2c6')}
+          </mesh>
+        </>
+      )}
+      {feature.kind === 'monolith' && (
+        <mesh name={name} position={[0, sizeM * 1.1, 0]}>
+          <boxGeometry args={[sizeM * 0.18, sizeM * 2.2, sizeM * 0.18]} />
+          {mat('#22222e')}
+        </mesh>
+      )}
+    </group>
+  );
+}
+
 export function Mars2SpaceBodies({ timeOfDay, spaceFRef, onEnter, shipRef }) {
   const { camera } = useThree();
   const [positions, setPositions] = useState(() => {
@@ -232,7 +335,14 @@ export function Mars2SpaceBodies({ timeOfDay, spaceFRef, onEnter, shipRef }) {
   // opacity alone. Band softness is per planet (SOLAR_PLANETS):
   // Jupiter keeps its hard bands; Venus, Uranus, Neptune and
   // Saturn soften toward their mean band colour.
-  const planets = useMemo(() => solarPlanetPositions(), []);
+  // Seed-grown (Part 3): every planet carries its registry seed +
+  // terrain/biome/life fields; the Moon carries seed: null and no
+  // derived fields. Positions are computed from the seeded rows, so
+  // routes/radii/triggers are exactly as before.
+  const planets = useMemo(() => seededSolarPlanets().map((seeded) => ({
+    ...seeded,
+    pos: solarPlanetPosition(seeded),
+  })), []);
   const planetMats = useMemo(() => planets.map((p) => {
     if (p.photo) return null; // the Moon wears the photo (own JSX material)
     const maps = planetMaps(p.family, `${p.key}-space`, { softBands: p.bandSoftness ?? 0 });
@@ -240,11 +350,105 @@ export function Mars2SpaceBodies({ timeOfDay, spaceFRef, onEnter, shipRef }) {
       map: maps.map,
       color: new THREE.Color(p.tint),
       transparent: true,
+      vertexColors: !!p.terrainSeed,
     });
   }), [planets]);
   useEffect(() => () => {
     planetMats.forEach((m) => { if (m) m.dispose(); });
   }, [planetMats]);
+  // Seeded planet geometry (Part 3): displaced spheres with
+  // per-vertex biome colours. 64x48 segments so the seed relief
+  // reads; the Moon keeps its flat 32x32 photo sphere — no
+  // displacement, no biome tint, the photo untouched. Displacement
+  // is +/-5% of radiusM, so the silhouette stays the planet.
+  const planetGeometries = useMemo(() => planets.map((planet) => {
+    const geo = new THREE.SphereGeometry(
+      planet.radiusM,
+      planet.terrainSeed ? 64 : 32,
+      planet.terrainSeed ? 48 : 32,
+    );
+    if (!planet.terrainSeed) return geo;
+    const pos = geo.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+    const dir = new THREE.Vector3();
+    const col = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      dir.set(pos.getX(i), pos.getY(i), pos.getZ(i)).normalize();
+      const d = planetVertexDisplacement(
+        planet.terrainSeed.noise,
+        { x: dir.x, y: dir.y, z: dir.z },
+        planet.radiusM,
+      );
+      pos.setXYZ(i, pos.getX(i) + dir.x * d, pos.getY(i) + dir.y * d, pos.getZ(i) + dir.z * d);
+      col.set(planetBiomeColor(
+        planet.biomeSeed,
+        { x: dir.x, y: dir.y, z: dir.z },
+        planet.tint,
+      ));
+      colors[i * 3] = col.r;
+      colors[i * 3 + 1] = col.g;
+      colors[i * 3 + 2] = col.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.computeVertexNormals();
+    return geo;
+  }), [planets]);
+  useEffect(() => () => {
+    planetGeometries.forEach((g) => g.dispose());
+  }, [planetGeometries]);
+  // Seed features per planet (Part 3): the terrainSeed's features with
+  // their displaced-surface point + surface direction. The Moon has no
+  // terrainSeed, so no feature meshes on the photo sphere.
+  const planetFeatures = useMemo(() => planets.map((planet) => {
+    if (!planet.terrainSeed) return [];
+    return planet.terrainSeed.features.map((f, i) => ({
+      ...f,
+      index: i,
+      point: featureSurfacePoint(planet, f),
+      dir: latLonToVec(f.lat, f.lon),
+    }));
+  }), [planets]);
+  // Seed creatures per planet (Part 4). The Moon has none.
+  const planetCreaturesList = useMemo(
+    () => planets.map((planet) => planetCreatures(planet.key)),
+    [planets],
+  );
+  // Mutable per-creature runtime for the useFrame behaviour below:
+  // lat/lon drift over time; bodyR is the rendered body radius.
+  const creatureStates = useMemo(() => {
+    const states = [];
+    planetCreaturesList.forEach((list, pi) => {
+      const planet = planets[pi];
+      list.forEach((c, ci) => {
+        states.push({
+          key: `${planet.key}:${ci}`,
+          planetIndex: pi,
+          radiusM: planet.radiusM,
+          lat: c.lat,
+          lon: c.lon,
+          hostile: c.hostile,
+          speed: c.speed,
+          size: c.size,
+          bodyR: c.size * planet.radiusM * 0.035 * (c.hostile ? 1.4 : 1),
+          phase: ((ci * 2.39 + pi * 1.71) % (Math.PI * 2)),
+        });
+      });
+    });
+    return states;
+  }, [planets, planetCreaturesList]);
+  const creatureStateByKey = useMemo(
+    () => new Map(creatureStates.map((s) => [s.key, s])),
+    [creatureStates],
+  );
+  const featureMatsRef = useRef([]);
+  const creatureMatsRef = useRef([]);
+  const creatureGroupsRef = useRef(new Map());
+  const registerFeatureMat = (m) => {
+    if (m && !featureMatsRef.current.includes(m)) featureMatsRef.current.push(m);
+  };
+  const registerCreatureMat = (m) => {
+    if (m && !creatureMatsRef.current.includes(m)) creatureMatsRef.current.push(m);
+  };
   // Jupiter's Great Red Spot: a rust swirl decal riding the surface
   // at its UV (southern temperate belt), long axis along the
   // latitude — east is up × normal, north is normal × east, so
@@ -302,7 +506,8 @@ export function Mars2SpaceBodies({ timeOfDay, spaceFRef, onEnter, shipRef }) {
     pullRef.current.target.set(t.x, t.y, t.z);
   };
 
-  useFrame((state) => {
+  useFrame((state, rawDt) => {
+    const dt = Math.min(Number.isFinite(rawDt) ? rawDt : 0.016, 0.05);
     const spaceF = spaceFRef.current.spaceF || 0;
     if (sunMatRef.current) sunMatRef.current.opacity = 0.95 * positions.sunVis * spaceF;
     if (sunHaloRef.current) sunHaloRef.current.opacity = 0.55 * positions.sunVis * spaceF;
@@ -315,6 +520,42 @@ export function Mars2SpaceBodies({ timeOfDay, spaceFRef, onEnter, shipRef }) {
     });
     if (planetRingRef.current) planetRingRef.current.opacity = spaceF * 0.7;
     if (jupiterSpotMatRef.current) jupiterSpotMatRef.current.opacity = spaceF;
+    // Seed features + creatures fade in with the space factor, like
+    // the planets themselves.
+    featureMatsRef.current.forEach((m) => { if (m) m.opacity = spaceF; });
+    creatureMatsRef.current.forEach((m) => { if (m) m.opacity = spaceF; });
+    // Creature behaviour (Part 4): hostile creatures drift along the
+    // surface TOWARD the camera's azimuth (approach); peaceful ones
+    // wander/graze with a seeded bob + slow drift.
+    {
+      const t = state.clock.elapsedTime;
+      const upVec = new THREE.Vector3(0, 1, 0);
+      creatureStates.forEach((s) => {
+        const g = creatureGroupsRef.current.get(s.key);
+        if (!g) return;
+        const planet = planets[s.planetIndex];
+        const camLon = (Math.atan2(
+          state.camera.position.z - planet.pos.z,
+          state.camera.position.x - planet.pos.x,
+        ) * 180) / Math.PI;
+        if (s.hostile) {
+          const dLon = ((camLon - s.lon + 540) % 360) - 180;
+          const rate = s.speed * 2; // degrees per second toward the camera
+          s.lon = ((s.lon + Math.max(-rate * dt, Math.min(rate * dt, dLon)) + 540) % 360) - 180;
+        } else {
+          s.lon = ((s.lon + Math.sin(t * 0.11 + s.phase) * 0.6 * dt + 540) % 360) - 180;
+          s.lat = Math.max(-65, Math.min(65, s.lat + Math.cos(t * 0.07 + s.phase) * 0.3 * dt));
+        }
+        const dir = latLonToVec(s.lat, s.lon);
+        const disp = planet.terrainSeed
+          ? planetVertexDisplacement(planet.terrainSeed.noise, dir, planet.radiusM)
+          : 0;
+        const bob = s.hostile ? 0 : Math.sin(t * 1.2 + s.phase) * 0.12;
+        const r = planet.radiusM + disp + s.bodyR * 0.6 + 0.1 + bob;
+        g.position.set(dir.x * r, dir.y * r, dir.z * r);
+        g.quaternion.setFromUnitVectors(upVec, new THREE.Vector3(dir.x, dir.y, dir.z));
+      });
+    }
     if (labelsGroupRef.current) labelsGroupRef.current.visible = spaceF > 0.05;
     const pull = pullRef.current;
     if (pull.active) {
@@ -428,8 +669,7 @@ export function Mars2SpaceBodies({ timeOfDay, spaceFRef, onEnter, shipRef }) {
       {/* the solar system: real bodies to fly to and look at */}
       {planets.map((p, i) => (
         <group key={p.key} position={[p.pos.x, p.pos.y, p.pos.z]}>
-          <mesh {...pointerProps(planetClick(p))} material={p.photo ? undefined : planetMats[i]}>
-            <sphereGeometry args={[p.radiusM, 32, 32]} />
+          <mesh {...pointerProps(planetClick(p))} material={p.photo ? undefined : planetMats[i]} geometry={planetGeometries[i]}>
             {p.photo ? (
               <meshBasicMaterial ref={photoMatRef} map={moonMaps.map} color="#ffffff" fog={false} transparent opacity={0} depthWrite={false} />
             ) : null}
@@ -446,6 +686,40 @@ export function Mars2SpaceBodies({ timeOfDay, spaceFRef, onEnter, shipRef }) {
               <meshBasicMaterial ref={jupiterSpotMatRef} map={jupiterSpotTex} fog={false} transparent opacity={0} depthWrite={false} />
             </mesh>
           ) : null}
+          {/* seed-grown surface features (Part 3) — none on the Moon,
+              which has no terrainSeed */}
+          {planetFeatures[i].map((f) => (
+            <SeedFeatureMesh key={`feature-${f.kind}-${f.index}`} feature={f} radiusM={p.radiusM} registerMat={registerFeatureMat} />
+          ))}
+          {/* seed-grown creatures (Part 4) — small primitive-composed
+              bodies riding just above the surface: hostile ones wear a
+              red/amber spike and run larger, peaceful ones wear their
+              life-seed colour. None on the Moon. */}
+          {planetCreaturesList[i].map((c, ci) => {
+            const st = creatureStateByKey.get(`${p.key}:${ci}`);
+            if (!st) return null;
+            const dir = latLonToVec(c.lat, c.lon);
+            const disp = p.terrainSeed
+              ? planetVertexDisplacement(p.terrainSeed.noise, dir, p.radiusM)
+              : 0;
+            const r = p.radiusM + disp + st.bodyR * 0.6 + 0.1;
+            return (
+              <group
+                key={`creature-${c.archetype}-${ci}`}
+                position={[dir.x * r, dir.y * r, dir.z * r]}
+                ref={(g) => { if (g) creatureGroupsRef.current.set(st.key, g); }}
+              >
+                <mesh name={`creature:${c.archetype}:${ci}`}>
+                  <sphereGeometry args={[st.bodyR, 16, 12]} />
+                  <meshBasicMaterial ref={registerCreatureMat} color={c.color} fog={false} transparent opacity={0} depthWrite={false} />
+                </mesh>
+                <mesh name={`creature-spike:${c.archetype}:${ci}`} position={[0, st.bodyR * 0.9, 0]}>
+                  <coneGeometry args={[st.bodyR * 0.5, st.bodyR * 1.2, 8]} />
+                  <meshBasicMaterial ref={registerCreatureMat} color={c.hostile ? '#ff5a1f' : c.accent} fog={false} transparent opacity={0} depthWrite={false} />
+                </mesh>
+              </group>
+            );
+          })}
         </group>
       ))}
       {/* planet names — visible once the planets fade in. The font

@@ -8,7 +8,7 @@ import { timeOfDay01, getDayNightPlace, requestDayNightPlace, dayNightFor } from
 import { MARS2_SEED, MARS2_WORLD_NAME, outpostSite } from "@/lib/mars2/world";
 import Mars2Compass, { MARS2_COMPASS_TOP_OFFSET_PX } from "@/components/mars2/Mars2Compass";
 import { fetchMyOutpost, fetchFriendsOutposts } from "@/lib/mars2/outposts-client";
-import { mars2TerrainHeight } from "@/lib/mars2/terrain";
+import { mars2TerrainHeight, setBuiltMineDiscs } from "@/lib/mars2/terrain";
 import { ROVER_NAME, ROVER_ID, ROVER_TOP_SPEED_MPS, WALK_SPEED_MPS, roverSpeedKmh } from "@/lib/mars2/rovers";
 import { SHIP_NAME, SHIP_ID, SHIP_BLURB, SHIP_TOP_SPEED_MPS, shipSpeedKmh } from "@/lib/mars2/spaceship";
 import { IcSunrise, IcSun, IcSunset, IcMoon, IcRoute } from "@/app/artemis-ui/icons";
@@ -25,7 +25,7 @@ import { materialById, materialItemFor, MARS_MINE_MATERIAL_IDS } from "@/lib/eco
 import {
   plotsFor, miningAreasFor, loadBuildState, saveBuildState,
   buildMine, buildBarracks, upgradeBuilding, recruitCrew, assignCrew,
-  tickBuildings, collectBuilding, mineMaterialId,
+  tickBuildings, collectBuilding, mineMaterialId, mineLevelDiscs,
 } from "@/lib/mars2/build-mode";
 
 // MARS 2 — the successor world (Merlin, Nov 15, 2026). One-word
@@ -296,6 +296,14 @@ export default function Mars2Page() {
     return () => clearInterval(id);
   }, []);
 
+  // Built mines flatten the ground under them (Merlin, Dec 3,
+  // 2026): sync the level discs into the terrain module whenever
+  // the build state changes, so the streaming chunks, the walker
+  // and the plots all read level ground under a built mine.
+  useEffect(() => {
+    setBuiltMineDiscs(mineLevelDiscs(buildState, plots));
+  }, [buildState, plots]);
+
   // Apply an engine result's wallet spend to the backpack: the
   // engine spends from the plain wallet, the pack is the truth.
   function spendWalletDiff(oldWallet, newWallet) {
@@ -338,7 +346,7 @@ export default function Mars2Page() {
     spendWalletDiff(wallet, res.wallet);
     setBuildState(res.state);
     saveBuildState(res.state);
-    setBuildNotice("Barracks up — crew can be recruited here now.");
+    setBuildNotice(res.free ? "First barracks FREE — crew can be recruited here now." : "Barracks up — crew can be recruited here now.");
   }
 
   function handleUpgrade(buildingId) {

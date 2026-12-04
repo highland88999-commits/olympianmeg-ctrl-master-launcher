@@ -32,7 +32,7 @@ function plotFrameGeometry(size) {
   const bar = (w, d, x, z) => {
     const m = new THREE.Mesh(
       new THREE.BoxGeometry(w, 0.12, d),
-      new THREE.MeshBasicMaterial({ color: '#ffb37a', transparent: true, opacity: 0.9 }),
+      new THREE.MeshBasicMaterial({ color: '#ffb37a', transparent: true, opacity: 0.55 }),
     );
     m.material.userData.frameBar = true;
     m.position.set(x, 0.06, z);
@@ -51,14 +51,16 @@ function MinePlotPulse({ group, active }) {
   // Unclaimed mine plots glow brighter and pulse until the first
   // mine is staked — the starter guidance, in 3D: the free mines
   // are the thing a new user is looking for. When the first mine
-  // lands, the pulse stops and the bars sit at their normal 0.9.
+  // lands, the pulse stops and the bars sit at their normal 0.55.
+  // The pulse is softer now (peak 0.6, was 1.0) so the frames
+  // blend with the land instead of shouting over it.
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
     group.traverse((o) => {
       if (o.material && o.material.userData && o.material.userData.frameBar) {
         o.material.opacity = active
-          ? 0.6 + 0.4 * (0.5 + 0.5 * Math.sin(t * 3))
-          : 0.9;
+          ? 0.35 + 0.25 * (0.5 + 0.5 * Math.sin(t * 3))
+          : 0.55;
       }
     });
   });
@@ -170,11 +172,20 @@ export default function BuildModeLayer({
   // levelled height, so the meshes sit at the origin, unrotated.
   const zoneGeoms = useMemo(() => {
     const heightAt = (x, z) => mars2TerrainHeight(x, z, profile);
-    return (areas || []).map((a) => ({
-      area: a,
-      disc: zoneDiscGeometry(a, heightAt),
-      ring: zoneRingGeometry(a, heightAt),
-    }));
+    // The boundary line is terrain-tinted: the material colour
+    // lerped 50% toward Mars dirt, so the ring reads as part of
+    // the land instead of a painted line on it.
+    const dirt = new THREE.Color('#b0703c');
+    return (areas || []).map((a) => {
+      const mat = materialById(a.materialId) || { color: '#c98a5a' };
+      const ringColor = `#${new THREE.Color(mat.color).lerp(dirt, 0.5).getHexString()}`;
+      return {
+        area: a,
+        disc: zoneDiscGeometry(a, heightAt),
+        ring: zoneRingGeometry(a, heightAt),
+        ringColor,
+      };
+    });
   }, [areas, profile]);
 
   useEffect(() => () => {
@@ -258,15 +269,15 @@ export default function BuildModeLayer({
       {/* Mining areas — build mode only: one tinted disc each, in
           its material's colour, draped flush with the dirt, plus
           the boundary line hugging the rim. */}
-      {buildMode && zoneGeoms.map(({ area: a, disc, ring }) => {
+      {buildMode && zoneGeoms.map(({ area: a, disc, ring, ringColor }) => {
         const mat = materialById(a.materialId) || { color: '#c98a5a' };
         return (
           <group key={a.id}>
             <mesh geometry={disc}>
-              <meshBasicMaterial color={mat.color} transparent opacity={0.16} depthWrite={false} />
+              <meshBasicMaterial color={mat.color} transparent opacity={0.16} depthWrite={false} vertexColors />
             </mesh>
             <mesh geometry={ring}>
-              <meshBasicMaterial color={mat.color} transparent opacity={0.7} depthWrite={false} />
+              <meshBasicMaterial color={ringColor} transparent opacity={0.35} depthWrite={false} vertexColors />
             </mesh>
           </group>
         );

@@ -131,15 +131,16 @@ describe('designated mining areas', () => {
 });
 
 describe('land plots', () => {
-  it('three mine plots inside every mining area', () => {
+  it('five mine plots inside every mining area (3 inner + 2 outer)', () => {
     for (const a of areas) {
       const minePlots = plots.filter((p) => p.areaId === a.id);
-      assert.equal(minePlots.length, 3, `${a.id} has 3 mine plots`);
+      assert.equal(minePlots.length, 5, `${a.id} has 5 mine plots`);
       for (const p of minePlots) {
         assert.equal(p.kind, 'mine');
         assert.ok(Math.hypot(p.x - a.x, p.z - a.z) < a.radius, 'plot inside its area');
       }
     }
+    assert.equal(plots.filter((p) => p.kind === 'mine').length, 20, '20 mine plots total');
   });
 
   it('barracks plots ring the outpost, outside every mining area', () => {
@@ -213,13 +214,20 @@ describe('build rules', () => {
     assert.equal(res.state.buildings.length, 1);
   });
 
-  it('barracks build on a barracks plot — and only there', () => {
+  it('the FIRST barracks is free; the second costs 30 iron ore + 15 silicon — and only there', () => {
     const st = emptyBuildState();
-    const bp = plots.find((p) => p.kind === 'barracks');
-    const res = buildBarracks(st, plots, bp.id, richWallet(), 1000);
-    assert.equal(res.ok, true);
-    assert.equal(res.wallet['iron-ore'], 1000 - 30);
-    assert.equal(res.wallet.silicon, 1000 - 15);
+    const bps = plots.filter((p) => p.kind === 'barracks');
+    // First barracks: free, even with an empty wallet.
+    const first = buildBarracks(st, plots, bps[0].id, {}, 1000);
+    assert.equal(first.ok, true);
+    assert.equal(first.free, true);
+    assert.deepEqual(first.wallet, {});
+    // Second barracks: the real cost.
+    const second = buildBarracks(first.state, plots, bps[1].id, richWallet(), 2000);
+    assert.equal(second.ok, true);
+    assert.equal(second.free, false);
+    assert.equal(second.wallet['iron-ore'], 1000 - 30);
+    assert.equal(second.wallet.silicon, 1000 - 15);
     const wrong = buildBarracks(emptyBuildState(), plots, plots.find((p) => p.kind === 'mine').id, richWallet(), 1000);
     assert.equal(wrong.ok, false);
     assert.match(wrong.reason, /mining areas/);
