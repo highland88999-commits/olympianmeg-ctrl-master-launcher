@@ -708,7 +708,7 @@ function e2StepDisplaySpeed(prev, measurement, dtMs, topKmh) {
 }
 // ── E2 SPEEDOMETER (pure, tested) — END ──
 
-export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLoaded = false, bloodSacs, onBloodSac, onOpenExchange, onFossilExchange, greetSignal, onParcelChange, onSanctuaryEntry, onExit, buildUser, ownersByParcel, claims, builds, onBuildChange, buildRequest, gunplayUnlocked = true, vehiclePlacement = null, onVehiclePlaced = null, compassHome = null, compassFriends = [] } = {}) {
+export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLoaded = false, bloodSacs, onBloodSac, onOpenExchange, onFossilExchange, greetSignal, onParcelChange, onSanctuaryEntry, onExit, buildUser, ownersByParcel, claims, builds, onBuildChange, buildRequest, gunplayUnlocked = true, vehiclePlacement = null, onVehiclePlaced = null, compassHome = null, compassFriends = [], travelTo = null, onTravelToTransylvania = null } = {}) {
   const mountRef = useRef(null);
   const labelsRef = useRef(null);
   const [hud, setHud] = useState(null); // { parcel, biome, lat, lon, mine, home }
@@ -1252,6 +1252,14 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
     greetRef.current = true;
     if (typeof onOpenExchange === 'function') onOpenExchange();
   };
+  // TRANSYLVANIA TRAVEL (Merlin, Dec 3, 2026): the CONTROLS row
+  // takes the user TO Transylvania — the exchange panel stays
+  // reachable through its own buttons and the Count himself.
+  const travelToTransylvaniaRef = useRef(() => {});
+  travelToTransylvaniaRef.current = () => {
+    if (typeof onTravelToTransylvania === 'function') onTravelToTransylvania();
+    else openExchangeRef.current();
+  };
   // One Hammond payout, applied: the page owns the tallies when
   // it passes its handler (the same seat Dracula's gifts land in);
   // standalone, the world writes the backpack directly — the
@@ -1286,6 +1294,13 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
   vehiclePlacementRef.current = vehiclePlacement || null;
   const onVehiclePlacedRef = useRef(null);
   onVehiclePlacedRef.current = typeof onVehiclePlaced === 'function' ? onVehiclePlaced : null;
+  // TRANSYLVANIA TRAVEL (Merlin, Dec 3, 2026): the page's "Bring
+  // sacs to Dracula" tap arrives as { x, z, yaw, nonce } — the frame
+  // loop applies it the moment it sees a new nonce (same render-
+  // assigned ref pattern as vehiclePlacementRef above).
+  const travelToRef = useRef(null);
+  travelToRef.current = travelTo || null;
+  const appliedTravelNonceRef = useRef(null);
 
   // ── Vehicles (Vehicles Phase 1) ─────────────────────────────
   // The fleet's positions live in the device store
@@ -8469,6 +8484,38 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       function tick() {
         raf = requestAnimationFrame(tick);
         frameNo += 1;
+        // TRANSYLVANIA TRAVEL (Merlin, Dec 3, 2026): a new travel
+        // nonce moves the walker by direct assignment — the same
+        // move the death respawn uses, because the walker is
+        // created once at mount and changing a prop never moves it.
+        // Driving ends first so the drive state doesn't trail the
+        // walker to the castle; build mode ends the same way. A
+        // flying machine still in the air blocks the trip — land
+        // first, then tap again.
+        const travelReq = travelToRef.current;
+        if (travelReq && travelReq.nonce !== appliedTravelNonceRef.current) {
+          appliedTravelNonceRef.current = travelReq.nonce;
+          const driveId = drivingRef.current;
+          let travelBlocked = false;
+          if (driveId) {
+            const spec = vehicleSpecForInstance(driveId);
+            const st = vehicleStatesRef.current[driveId];
+            if (spec && spec.air && st && (st.alt || 0) > 0.02) {
+              travelBlocked = true;
+              noticeRef.current('🛬 Land the machine first, then tap Bring sacs to Dracula again.');
+            } else {
+              exitVehicle();
+            }
+          }
+          if (!travelBlocked) {
+            if (buildModeRef.current.active) buildExitRef.current();
+            walker.x = travelReq.x;
+            walker.z = travelReq.z;
+            if (Number.isFinite(travelReq.yaw)) walker.yaw = travelReq.yaw;
+            noticeRef.current('🧛 Castle Transylvania — the Count awaits your sacs.');
+            if (typeof syncParcel === 'function') syncParcel(true);
+          }
+        }
         // Streaming decisions a few times a second — loads queue
         // through the serial chain, releases land here at the
         // top of the frame, before any life loop iterates the
@@ -9860,7 +9907,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           <span>🩸 Blood sacs: <strong className="text-red-200">{sacsShown}</strong></span>
           <button
             type="button"
-            onClick={() => openExchangeRef.current()}
+            onClick={() => travelToTransylvaniaRef.current()}
             className="rounded-full border border-purple-300/40 bg-purple-500/20 px-2.5 py-1 font-bold text-purple-100 transition hover:bg-purple-500/35"
           >
             🧛 Bring sacs to Dracula

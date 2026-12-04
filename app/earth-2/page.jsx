@@ -44,6 +44,7 @@ import {
   isCastleParcel,
 } from '@/lib/earth2/parcels';
 import { parcelCenterWorld } from '@/lib/earth2/world';
+import { transylvaniaTravelTarget, CASTLE_PARCEL_ID } from '@/lib/earth2/transylvania-travel';
 import { rollGift } from '@/lib/earth2/gifts';
 import { useBackpack, updateBackpack } from '@/lib/backpack/store';
 import {
@@ -150,6 +151,13 @@ export default function Earth2Page() {
   // over the chamber and the Bay unmounts while it is up, so the
   // device only ever runs one 3D scene.
   const [walking, setWalking] = useState(false);
+  // Transylvania travel (Merlin, Dec 3, 2026): "Bring sacs to
+  // Dracula" takes the user TO Castle Transylvania. While walking,
+  // travelTo carries { x, z, yaw, nonce } into the world (the frame
+  // loop teleports the walker); from the chamber or the Bay,
+  // travelSpawn is the doorstep the world spawns on.
+  const [travelTo, setTravelTo] = useState(null);
+  const [travelSpawn, setTravelSpawn] = useState(null);
   const [myEmail, setMyEmail] = useState('');
   const [myId, setMyId] = useState('');
   // Parcel vehicle (Merlin, 2026-10-31): after buying land, the buyer
@@ -548,17 +556,39 @@ export default function Earth2Page() {
     updateBackpack((rec) => collectSacInRecord(rec));
   }, []);
 
-  // Offer one sac to Dracula: consume it from the pack, roll his
-  // gift table, apply the gift to the pack's field tallies (and a
-  // gifted weapon onto its shelves), keep the reveal on show.
-  const offerSac = () => {
-    if (blood.sacs < 1) return;
-    const gift = rollGift();
-    const res = offerSacInRecord(backpackRecord, gift, Date.now());
-    if (res.ok) {
-      updateBackpack(() => res.record);
-      setLastGift(gift);
+  // Offer one sac to Dracula: the Count rolls his gift table on
+  // the SERVER (the client never sends amounts) and a gold gift
+  // lands in the real gold balance — it used to land only on the
+  // backpack's field tally, a preview counter the panel displayed
+  // as dollars while the balance never moved. When the earth2
+  // tables are not ready the server answers setupRequired and the
+  // local roll is the fallback; on any other failure the Count
+  // simply does not answer and nothing is applied locally, so a
+  // retry can never pay twice.
+  const offerSac = async () => {
+    if (blood.sacs < 1 || busy) return;
+    setBusy('offer');
+    const offerId = (typeof globalThis !== 'undefined' && globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function')
+      ? globalThis.crypto.randomUUID()
+      : `offer-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
+    const data = await post('/api/earth2/offer-sac', { record: backpackRecord, offerId });
+    if (data?.setupRequired) {
+      const gift = rollGift();
+      const res = offerSacInRecord(backpackRecord, gift, Date.now());
+      if (res.ok) {
+        updateBackpack(() => res.record);
+        setLastGift(gift);
+        setNotice('The Count’s gift is tallied in your pack for now — the gold ledger is still being set up.');
+      }
+    } else if (data?.ok) {
+      updateBackpack(() => data.record);
+      setLastGift(data.gift);
+      if (data.gift?.gold > 0) setNotice(`The Count gifts you ${data.gift.gold} gold.`);
+      await loadState();
+    } else {
+      setNotice(data?.error || 'The Count did not answer — your sac stays in your pack.');
     }
+    setBusy('');
   };
 
   // A fossil settled at Hammond's counter out on the planet: the
@@ -570,13 +600,32 @@ export default function Earth2Page() {
     updateBackpack((rec) => applyFossilExchangeInRecord(rec, record, Date.now()));
   }, []);
 
-  // The Bay's "Bring sacs to Dracula" / clicking the Count himself
-  // opens the exchange.
+  // Clicking the Count himself (in the world or the Bay) opens
+  // the exchange. "Bring sacs to Dracula" no longer opens it — it
+  // travels to Transylvania (goToTransylvania, below).
   const openExchange = useCallback(() => {
     document
       .getElementById('draculas-exchange')
       ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
+
+  // TRANSYLVANIA TRAVEL (Merlin, Dec 3, 2026): "when it says
+  // bring blood sacs to the count, click that should bring them to
+  // Transylvania in earth 2". Walking: the world teleports the
+  // walker to the castle doorstep. Anywhere else: the world opens
+  // at the doorstep — the castle sits at the south pole, a walk
+  // nobody would finish on foot.
+  const goToTransylvania = useCallback(() => {
+    const target = transylvaniaTravelTarget();
+    if (walking) {
+      setTravelTo({ x: target.x, z: target.z, yaw: target.yaw, nonce: Date.now() });
+      return;
+    }
+    const castle = parcelById(CASTLE_PARCEL_ID);
+    setTravelSpawn({ x: target.x, z: target.z, yaw: target.yaw, parcelId: target.parcelId });
+    setBuildSpawnId(castle ? castle.id : target.parcelId);
+    setWalking(true);
+  }, [walking]);
 
   // Summon the Count (he greets by transforming) and bring his
   // stage into view — the Bay normally; while walking the planet,
@@ -624,6 +673,13 @@ export default function Earth2Page() {
     ? previewStart
     : state?.forge?.lastClaim ?? null;
   const accrued = forgeAccrued(forgeLastClaim, now);
+  // What a tap will actually pay: the day's engagement ceiling
+  // leaves only so much room — the panel shows the claimable
+  // amount, never a number the cap will refuse.
+  const forgeHeadroom = setupRequired
+    ? FORGE_DAILY_CAP_GOLD
+    : (state?.forge?.headroom ?? FORGE_DAILY_CAP_GOLD);
+  const forgeClaimable = Math.min(accrued, forgeHeadroom);
 
   const post = useCallback(
     async (path, payload) => {
@@ -767,7 +823,8 @@ export default function Earth2Page() {
     const data = await post('/api/earth2/forge');
     if (data?.setupRequired) setNotice('Database setup is still pending — the forge lights when the earth2 tables land.');
     else if (data?.lit) setNotice('The forge is lit. Gold is pouring — come back and claim it.');
-    else if (data?.ok && data.claimed > 0) setNotice(`The forge poured out ${data.claimed} gold.`);
+    else if (data?.ok && data.claimed > 0) setNotice(data.cappedPartial ? `The forge poured out ${data.claimed} gold — the day's cap held back ${data.forfeited} gold.` : `The forge poured out ${data.claimed} gold.`);
+    else if (data?.ok && data.capped) setNotice('The forge poured all it can today — the daily cap is reached. Come back tomorrow.');
     else if (data?.ok) setNotice('Nothing to claim yet — the forge is still pouring.');
     else setNotice(data?.error || 'The forge did not answer.');
     await loadState();
@@ -863,6 +920,8 @@ export default function Earth2Page() {
     setBuildSpawnId(null);
     setBuildRequest(null);
     setVehiclePlacement(null);
+    setTravelSpawn(null);
+    setTravelTo(null);
   }, []);
 
   const apiToken = useCallback(async () => {
@@ -1526,8 +1585,13 @@ export default function Earth2Page() {
                 Time in the world becomes gold in your pocket.
               </p>
               <div className="mt-4 text-3xl font-black text-amber-100">
-                {accrued} <span className="text-base font-bold text-zinc-300">gold ready</span>
+                {forgeClaimable} <span className="text-base font-bold text-zinc-300">gold ready</span>
               </div>
+              {accrued > forgeClaimable && (
+                <p className="mt-1 text-xs text-zinc-400">
+                  The forge poured {accrued} gold — the day&rsquo;s cap leaves {forgeClaimable} claimable.
+                </p>
+              )}
               <p className="mt-1 text-xs text-zinc-400">
                 {forgeLastClaim
                   ? `Burning since ${new Date(forgeLastClaim).toLocaleString()}`
@@ -1543,9 +1607,11 @@ export default function Earth2Page() {
                   ? 'Forge (setup pending)'
                   : busy === 'forge'
                     ? 'Forging…'
-                    : accrued > 0
-                      ? `Claim ${accrued} gold`
-                      : forgeLastClaim
+                    : forgeClaimable > 0
+                      ? `Claim ${forgeClaimable} gold`
+                      : accrued > 0
+                        ? 'Cap reached for today'
+                        : forgeLastClaim
                         ? 'Claim forge gold'
                         : 'Light the forge'}
               </button>
@@ -1913,6 +1979,7 @@ export default function Earth2Page() {
               onBloodSac={collectSacFromBay}
               onOpenExchange={openExchange}
               greetSignal={greetSignal}
+              onTravelToTransylvania={goToTransylvania}
             />
           </div>
         )}
@@ -2014,7 +2081,9 @@ export default function Earth2Page() {
       {walking && (
         <Earth2World
           spawnParcelId={buildSpawnId || homeBaseId}
-          spawnPoint={buildSpawnId ? null : lastLeftSpawn}
+          spawnPoint={travelSpawn || (buildSpawnId ? null : lastLeftSpawn)}
+          travelTo={travelTo}
+          onTravelToTransylvania={goToTransylvania}
           titlesLoaded={state != null}
           bloodSacs={blood.sacs}
           onBloodSac={collectSacFromBay}

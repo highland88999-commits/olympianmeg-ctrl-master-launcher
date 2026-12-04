@@ -127,7 +127,7 @@ const STATUS_CHIP = {
   'awaiting-upload': 'border-amber-300/40 bg-amber-300/10 text-amber-100',
 };
 
-export default function DinosaurBay({ bloodSacs, onBloodSac, onOpenExchange, greetSignal } = {}) {
+export default function DinosaurBay({ bloodSacs, onBloodSac, onOpenExchange, greetSignal, onTravelToTransylvania } = {}) {
   const mountRef = useRef(null);
   const labelsRef = useRef(null);
   const windRef = useRef(0.5);
@@ -153,6 +153,14 @@ export default function DinosaurBay({ bloodSacs, onBloodSac, onOpenExchange, gre
     else updateBackpack((rec) => collectSacInRecord(rec));
   };
   const openExchangeRef = useRef(() => {});
+  // TRANSYLVANIA TRAVEL (Merlin, Dec 3, 2026): "Bring sacs to
+  // Dracula" takes the user TO Transylvania — the exchange panel
+  // stays reachable through its own buttons and the Count.
+  const travelToTransylvaniaRef = useRef(() => {});
+  travelToTransylvaniaRef.current = () => {
+    if (typeof onTravelToTransylvania === 'function') onTravelToTransylvania();
+    else openExchangeRef.current();
+  };
   openExchangeRef.current = () => {
     greetRef.current = true; // he greets visitors by transforming
     if (typeof onOpenExchange === 'function') onOpenExchange();
@@ -1803,7 +1811,7 @@ export default function DinosaurBay({ bloodSacs, onBloodSac, onOpenExchange, gre
             <span>🩸 Blood sacs: <strong className="text-red-200">{sacsShown}</strong></span>
             <button
               type="button"
-              onClick={() => openExchangeRef.current()}
+              onClick={() => travelToTransylvaniaRef.current()}
               className="rounded-full border border-purple-300/40 bg-purple-500/20 px-2.5 py-1 font-bold text-purple-100 transition hover:bg-purple-500/35"
             >
               🧛 Bring sacs to Dracula

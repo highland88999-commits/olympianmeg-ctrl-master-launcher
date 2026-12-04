@@ -461,7 +461,7 @@ describe('the access lock (static wiring)', () => {
   });
 
   it('every Earth 2 write route verifies Earth 2 access — any signed-in account, rights-checked inside', () => {
-    for (const route of ['buy', 'forge', 'rent', 'builds', 'builds/claims']) {
+    for (const route of ['buy', 'forge', 'rent', 'builds', 'builds/claims', 'offer-sac']) {
       const src = read(`app/api/earth2/${route}/route.js`);
       assert.ok(src.includes('verifyEarth2AccessSession'), `${route} must call verifyEarth2AccessSession`);
       assert.ok(!src.includes('verifyOwnerSession'), `${route} must NOT gate on the owner session`);

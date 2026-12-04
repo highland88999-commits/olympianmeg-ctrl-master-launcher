@@ -13,12 +13,19 @@
 // — signed out or signed in as anyone else — gets a 404: this
 // surface does not admit it exists. Verification is server-side on
 // a validated session, never a client-side claim.
+//
+// The ledger is the REQUESTING user's own rows only — without the
+// user filter the chamber mixed every account's rows together.
+// The forge block carries the claimable amount (min of accrued and
+// the day's remaining engagement headroom) so the panel shows what
+// a tap will actually pay, never a number the cap will refuse.
 
 import { NextResponse } from 'next/server';
 import { verifyEarth2AccessSession } from '@/lib/earth2/access';
 import { getServiceClient } from '@/lib/economy/supabase';
 import { getBalance } from '@/lib/economy/ledger';
-import { forgeAccrued } from '@/lib/earth2/forge';
+import { forgeAccrued, forgeClaimPlan, FORGE_DAILY_CAP_GOLD } from '@/lib/earth2/forge';
+import { engagementHeadroomToday } from '@/lib/economy/engagement-cap';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,7 +52,7 @@ function setupState(gold) {
     setupRequired: true,
     parcels: [],
     gold,
-    forge: { accrued: 0, lastClaim: null },
+    forge: { accrued: 0, claimable: 0, headroom: FORGE_DAILY_CAP_GOLD, lastClaim: null },
     ledger: [],
   });
 }
@@ -72,6 +79,7 @@ export async function GET(req) {
     const ledgerRes = await db
       .from('earth2_ledger')
       .select('id, user_id, kind, parcel_id, amount_gold, counterparty, created_at')
+      .eq('user_id', user.id)
       .order('created_at', { ascending: false })
       .limit(20);
     if (ledgerRes.error) {
@@ -88,13 +96,16 @@ export async function GET(req) {
       .limit(1)
       .maybeSingle();
     const lastClaim = forgeRes.data ? Date.parse(forgeRes.data.created_at) : null;
+    const accrued = forgeAccrued(lastClaim, Date.now());
+    const headroom = await engagementHeadroomToday(user.id, db, FORGE_DAILY_CAP_GOLD);
+    const plan = forgeClaimPlan({ accrued, headroom });
 
     return NextResponse.json({
       ok: true,
       setupRequired: false,
       parcels: parcelsRes.data || [],
       gold,
-      forge: { accrued: forgeAccrued(lastClaim, Date.now()), lastClaim },
+      forge: { accrued, claimable: plan.claim, headroom, lastClaim },
       ledger: ledgerRes.data || [],
     });
   } catch {
