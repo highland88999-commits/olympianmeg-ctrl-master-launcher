@@ -21,29 +21,7 @@ import LearningPanel from '@/components/ares/LearningPanel';
 import MollyPanel from '@/components/ares/MollyPanel';
 import DuoMathPanel from '@/components/ares/DuoMathPanel';
 import BroadcastStudio from '@/components/broadcast/BroadcastStudio';
-
-// ATHENA interior treatment: inline SVG glyph set (zero image weight).
-function AresGlyph({ size = 14, children }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
-      stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"
-      strokeLinejoin="round" aria-hidden="true" style={{ flex: 'none' }}>
-      {children}
-    </svg>
-  );
-}
-const GlyphShield = ({ size = 30 }) => (
-  <AresGlyph size={size}>
-    <path d="M12 3 L20 6 V11 C20 16 16.6 19.4 12 21 C7.4 19.4 4 16 4 11 V6 Z" />
-    <path d="M9 11.5 L11.4 14 L15.4 9.6" />
-  </AresGlyph>
-);
-const GlyphRefresh = () => (
-  <AresGlyph>
-    <path d="M20 12 a8 8 0 1 1 -2.34 -5.66" />
-    <path d="M20 3.5 V8 H15.5" />
-  </AresGlyph>
-);
+import { GlyphShield, GlyphRefresh, ARES_SECTIONS, AresSection, AresOrbDock } from '@/components/ares/AresSections';
 
 const ARES_CSS = `
 .ares-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none;
@@ -63,6 +41,15 @@ const ARES_CSS = `
   border: 1px dashed rgba(240,171,252,0.35); border-radius: 10px; padding: 14px 16px;
   color: #d4a5e8; font-size: 0.85rem; letter-spacing: 1px; }
 .ares-refresh { display: inline-flex; align-items: center; gap: 8px; }
+.ares-orb-dock { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 8px 10px; padding: 10px 12px;
+  border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; background: rgba(5,5,5,0.92); backdrop-filter: blur(8px); }
+.ares-orb { display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: 0; padding: 0; cursor: pointer; }
+.ares-orb-circle { width: 48px; height: 48px; border-radius: 9999px; border: 1px solid rgba(255,255,255,0.18);
+  background: rgba(255,255,255,0.04); color: #d4d4d8; display: flex; align-items: center; justify-content: center;
+  transition: border-color .15s, color .15s, background .15s; }
+.ares-orb[data-open="true"] .ares-orb-circle { border-color: rgba(240,171,252,0.55); color: #f0abfc; }
+.ares-orb:hover .ares-orb-circle, .ares-orb:focus-visible .ares-orb-circle { border-color: rgba(240,171,252,0.9); color: #f0abfc; outline: none; }
+.ares-orb-label { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: #a1a1aa; max-width: 64px; text-align: center; line-height: 1.25; }
 @media (prefers-reduced-motion: reduce) { .ares-veil svg { animation: none; } }
 `;
 
@@ -206,6 +193,15 @@ export default function AresConsole() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [cloudOffline, setCloudOffline] = useState(false);
+  // Orb sections: which console sections are folded open. Every section
+  // starts open (the console looks exactly as it did before the orbs),
+  // and folding only hides the body — the panel stays mounted so its
+  // data keeps refreshing on the 15 s tick and its own state survives.
+  const [openSections, setOpenSections] = useState(() => {
+    const all = {};
+    ARES_SECTIONS.forEach((s) => { all[s.id] = true; });
+    return all;
+  });
 
   useEffect(() => {
     const init = async () => {
@@ -313,6 +309,32 @@ export default function AresConsole() {
   // render"). findCohorts([]) on the pre-gate renders is harmless.
   const cohorts = useMemo(() => findCohorts(events), [events]);
 
+  // Orb controls: fold a section from its shell header; an orb opens its
+  // section and scrolls it into view (the shell header is always rendered,
+  // so the scroll target exists whether the body is open or folded).
+  const toggleSection = useCallback((id) => {
+    setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }));
+  }, []);
+  const openSection = useCallback((id) => {
+    setOpenSections((prev) => ({ ...prev, [id]: true }));
+    const reduce = typeof window !== 'undefined' && window.matchMedia
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const el = typeof document !== 'undefined' ? document.getElementById(`ares-section-${id}`) : null;
+    if (el) el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+  }, []);
+  // Shell props for a section id, from the single registry — the orb dock
+  // and the shells can never disagree about a section's title or glyph.
+  const sectionProps = (id) => {
+    const s = ARES_SECTIONS.find((x) => x.id === id);
+    return {
+      id,
+      title: s.title,
+      glyph: s.glyph,
+      open: !!openSections[id],
+      onToggle: () => toggleSection(id),
+    };
+  };
+
   const saveSettings = async (next) => {
     setSettings(next);
     setSaving(true);
@@ -404,31 +426,60 @@ export default function AresConsole() {
           </div>
         ) : (
           <>
+            <AresOrbDock openSections={openSections} onOpen={openSection} />
             <div className="grid gap-4 md:grid-cols-5">
-              <div className="ares-panel md:col-span-3">
+              <AresSection {...sectionProps('threat')} className="md:col-span-3">
                 <ThreatGauge level={summary.level} label={summary.label} trend={summary.trend} />
-              </div>
-              <div className="ares-panel md:col-span-2">
+              </AresSection>
+              <AresSection {...sectionProps('modules')} className="md:col-span-2">
                 <ModuleToggles settings={settings} onChange={saveSettings} disabled={saving} />
-              </div>
+              </AresSection>
             </div>
-            <div className="ares-panel"><TopLists events={events} /></div>
-            <div className="ares-panel"><HivePanel hive={hive} /></div>
-            <div className="ares-panel"><CommandPanel command={command} authedFetch={authedFetch} onRefresh={load} /></div>
-            <div className="ares-panel"><CohortsPanel cohorts={cohorts} /></div>
-            <div className="ares-panel"><ReviewQueue events={events} authedFetch={authedFetch} onRefresh={load} /></div>
-            <div className="ares-panel"><ScalingPolicyPanel /></div>
-            <div className="ares-panel"><EventsFeed events={events} /></div>
-            <div className="ares-panel"><LearningPanel events={events} authedFetch={authedFetch} /></div>
-            <div className="ares-panel"><ListsManager authedFetch={authedFetch} whitelist={whitelist} blocks={blocks} onRefresh={load} /></div>
-            <div className="ares-panel"><UsersManager authedFetch={authedFetch} users={regUsers} onRefresh={load} /></div>
-            <div className="ares-panel"><AttackSources authedFetch={authedFetch} trapped={trapped} sources={sources} cutoff={releaseCutoff} onRefresh={load} /></div>
-            <div className="ares-panel"><MollyPanel /></div>
-            <div className="ares-panel"><DuoMathPanel /></div>
+            <AresSection {...sectionProps('top-lists')}>
+              <TopLists events={events} />
+            </AresSection>
+            <AresSection {...sectionProps('hive')}>
+              <HivePanel hive={hive} />
+            </AresSection>
+            <AresSection {...sectionProps('command')}>
+              <CommandPanel command={command} authedFetch={authedFetch} onRefresh={load} />
+            </AresSection>
+            <AresSection {...sectionProps('cohorts')}>
+              <CohortsPanel cohorts={cohorts} />
+            </AresSection>
+            <AresSection {...sectionProps('review')}>
+              <ReviewQueue events={events} authedFetch={authedFetch} onRefresh={load} />
+            </AresSection>
+            <AresSection {...sectionProps('scaling')}>
+              <ScalingPolicyPanel />
+            </AresSection>
+            <AresSection {...sectionProps('events')}>
+              <EventsFeed events={events} />
+            </AresSection>
+            <AresSection {...sectionProps('learning')}>
+              <LearningPanel events={events} authedFetch={authedFetch} />
+            </AresSection>
+            <AresSection {...sectionProps('lists')}>
+              <ListsManager authedFetch={authedFetch} whitelist={whitelist} blocks={blocks} onRefresh={load} />
+            </AresSection>
+            <AresSection {...sectionProps('users')}>
+              <UsersManager authedFetch={authedFetch} users={regUsers} onRefresh={load} />
+            </AresSection>
+            <AresSection {...sectionProps('attack')}>
+              <AttackSources authedFetch={authedFetch} trapped={trapped} sources={sources} cutoff={releaseCutoff} onRefresh={load} />
+            </AresSection>
+            <AresSection {...sectionProps('molly')}>
+              <MollyPanel />
+            </AresSection>
+            <AresSection {...sectionProps('duomath')}>
+              <DuoMathPanel />
+            </AresSection>
             <footer className="pb-8 pt-2 text-center text-[11px] text-zinc-600">
               Defensive only. Ares logs and blocks; it never retaliates. Evidence older than 90 days is purged.
             </footer>
-            <div className="ares-panel"><BroadcastStudio /></div>
+            <AresSection {...sectionProps('broadcast')}>
+              <BroadcastStudio />
+            </AresSection>
             <div aria-hidden="true" className="player-clear" />
           </>
         )}
