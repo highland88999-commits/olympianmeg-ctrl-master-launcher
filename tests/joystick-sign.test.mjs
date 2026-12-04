@@ -498,7 +498,7 @@ test('Dream Engine + Enyo: joystick x is strafe, up is forward', () => {
   const enyo = read('../app/enyo/page.jsx');
   assert.ok(enyo.includes('ix += joy.dx;'), 'enyo: joy.dx is strafe');
   assert.ok(enyo.includes('iz += joy.dy;'), 'enyo: joy.dy is down-positive iz');
-  assert.ok(enyo.includes('player.vel.x = (fx * -iz + rx * ix) * speed;'),
+  assert.ok(enyo.includes('player.vel.x = (fwdX * -iz + rx * ix) * speed;'),
     'enyo: forward amount is -iz, so stick-up (dy -1) walks forward');
 });
 

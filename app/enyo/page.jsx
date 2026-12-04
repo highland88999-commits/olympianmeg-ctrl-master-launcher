@@ -1,8 +1,9 @@
 'use client';
 
-// ENYO — arena first-person shooter vs AI bots. All procedural, zero assets,
-// zero network. Desktop: click to lock the mouse, WASD + mouse, click to
-// fire. Mobile: left stick moves, right side drags to look, FIRE button.
+// ENYO — arena first-person shooter vs AI bots. Procedural world, real
+// recorded sounds (see lib/enyo/sounds.js), zero network. Desktop:
+// click to lock the mouse, WASD + mouse, click to fire. Mobile: left
+// stick moves, right side drags to look, FIRE button.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
@@ -44,6 +45,16 @@ import {
 import { buildEnyoDressing, botMaterials, weaponMaterials, obstacleMaterial, groundTexture, skyDome, applyBotWalk } from '@/lib/enyo/cgi';
 import BackpackHud from '@/components/backpack/BackpackHud';
 import { fx, unlockFx, setFxEnabled, isFxEnabled } from '@/lib/fx';
+import { createSoundEngine } from '@/lib/sound/engine';
+import { SEED_PROFILES } from '@/lib/sound/seed-profiles';
+import {
+  ENYO_SOUND_PROFILES,
+  ENYO_AMBIENT_ID,
+  ENYO_STEP_STRIDE,
+  shotProfileId,
+  reloadProfileId,
+  stepProfileId,
+} from '@/lib/enyo/sounds';
 import { supabase } from '@/lib/supabase';
 import { grantAchievement } from '@/lib/achievements/award';
 import AchievementBanner from '@/components/achievements/AchievementBanner';
@@ -99,83 +110,13 @@ function collideCircle(pos, r, obstacles) {
 }
 
 // ---------------------------------------------------------------------------
-// Procedural audio — tiny synth, no assets. Created on first user gesture.
+// Sounds — real recordings through the shared sound engine (lib/sound),
+// distance + stereo pan by source/listener position. The engine instance
+// is created in createEngine below (one per deploy); profiles live in
+// lib/enyo/sounds.js. (Sound round Dec 3, 2026 — replaces the old local
+// procedural synth, which is gone: every event below routes through the
+// engine or a lib/fx matched pair, never a flat blip.)
 // ---------------------------------------------------------------------------
-
-function createAudio() {
-  let ctx = null;
-  // Mute is global now (lib/fx "Sound & vibration" setting): the local synth
-  // only covers reload clicks; every combat event routes through fx pairs.
-  function ensure() {
-    if (!ctx) {
-      try {
-        ctx = new (window.AudioContext || window.webkitAudioContext)();
-      } catch {
-        ctx = null;
-      }
-    }
-    if (ctx && ctx.state === 'suspended') ctx.resume();
-    return ctx;
-  }
-  function noiseBurst(dur, freq, gain) {
-    const ac = ensure();
-    if (!ac || !isFxEnabled()) return;
-    const n = Math.floor(ac.sampleRate * dur);
-    const buf = ac.createBuffer(1, n, ac.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
-    const src = ac.createBufferSource();
-    src.buffer = buf;
-    const f = ac.createBiquadFilter();
-    f.type = 'lowpass';
-    f.frequency.value = freq;
-    const g = ac.createGain();
-    g.gain.value = gain;
-    src.connect(f).connect(g).connect(ac.destination);
-    src.start();
-  }
-  function blip(freq, dur, gain, slideTo) {
-    const ac = ensure();
-    if (!ac || !isFxEnabled()) return;
-    const o = ac.createOscillator();
-    o.type = 'square';
-    o.frequency.setValueAtTime(freq, ac.currentTime);
-    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, ac.currentTime + dur);
-    const g = ac.createGain();
-    g.gain.setValueAtTime(gain, ac.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
-    o.connect(g).connect(ac.destination);
-    o.start();
-    o.stop(ac.currentTime + dur);
-  }
-  return {
-    ensure,
-    shot(kind) {
-      if (kind === 'marksman') noiseBurst(0.28, 900, 0.5);
-      else if (kind === 'smg') noiseBurst(0.09, 2400, 0.32);
-      else noiseBurst(0.14, 1600, 0.4);
-    },
-    hit() {
-      blip(880, 0.07, 0.25);
-    },
-    kill() {
-      blip(660, 0.09, 0.3, 990);
-    },
-    hurt() {
-      blip(180, 0.18, 0.35, 90);
-    },
-    reload() {
-      blip(420, 0.06, 0.2);
-      setTimeout(() => blip(560, 0.06, 0.2), 140);
-    },
-    toggleMute() {
-      // The mute button now drives the launcher-wide "Sound & vibration"
-      // setting (lib/fx); the page reflects it via isFxEnabled().
-      setFxEnabled(!isFxEnabled());
-      return !isFxEnabled();
-    },
-  };
-}
 
 // (Ground texture moved to lib/enyo/cgi.js groundTexture — per-map CGI
 // floors, round 2, 2026-11-28.)
@@ -756,7 +697,11 @@ function createEngine(canvas, cfg, cb) {
   // THREE.Line at 0.09s was nearly invisible on a phone. Ballistics
   // are untouched: the streak spans the full path instantly and only
   // shows where the shot went; damage still lands in fire().
-  const fx = [];
+  // (vfx: the visual tracer/impact list. Named vfx — NOT fx — so it
+  // never shadows the imported lib/fx object: before Dec 3 it was
+  // called `fx` and every fx.shoot / fx.hit / fx.death / fx.gameWin
+  // call inside createEngine threw, so player shots never landed.)
+  const vfx = [];
   function addTracer(from, to, color = 0xffe08a) {
     const dir = new THREE.Vector3().subVectors(to, from);
     const len = Math.max(dir.length(), 0.1);
@@ -767,7 +712,7 @@ function createEngine(canvas, cfg, cb) {
     mesh.position.copy(from).addScaledVector(dir, 0.5);
     mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.normalize());
     scene.add(mesh);
-    fx.push({ obj: mesh, t: 0, life: 0.32, kind: 'streak' });
+    vfx.push({ obj: mesh, t: 0, life: 0.32, kind: 'streak' });
   }
   function addImpact(p, color = 0xffcc88) {
     const s = new THREE.Mesh(
@@ -776,7 +721,7 @@ function createEngine(canvas, cfg, cb) {
     );
     s.position.copy(p);
     scene.add(s);
-    fx.push({ obj: s, t: 0, life: 0.25, kind: 'pop' });
+    vfx.push({ obj: s, t: 0, life: 0.25, kind: 'pop' });
   }
   // Takedown burst: a small scatter of pops where a combatant falls, so a
   // kill reads at a glance instead of the figure just vanishing.
@@ -790,7 +735,32 @@ function createEngine(canvas, cfg, cb) {
     }
   }
 
-  const audio = createAudio();
+  // Sounds (Dec 3, 2026): real recordings through the shared engine.
+  // Distance falloff + stereo pan come from the source/listener
+  // positions on every call — near is loud, far is quiet, past the
+  // profile's earshot the engine reports 'too-far' and plays nothing.
+  const sound = createSoundEngine({ profiles: [...SEED_PROFILES, ...ENYO_SOUND_PROFILES] });
+  sound.setMuted(!isFxEnabled()); // one mute: the launcher FX setting
+  const listenerPos = () => ({ x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: player.yaw });
+  const playerPos = () => ({ x: player.pos.x, y: player.pos.y, z: player.pos.z });
+  // Sound log: last 50 plays, for the headless probe and phone
+  // debugging (window.__enyoSound). Entries: { id, played, reason, dist }.
+  const soundLog = [];
+  function sfx(id, sourcePos) {
+    const from = sourcePos || playerPos();
+    const dist = Math.hypot(from.x - player.pos.x, (from.y || 0) - player.pos.y, from.z - player.pos.z);
+    const res = sound.playSound(id, null, from, listenerPos());
+    soundLog.push({ id, played: res.played, reason: res.reason, dist: Math.round(dist * 10) / 10 });
+    if (soundLog.length > 50) soundLog.shift();
+    return res;
+  }
+  function sfxUi(id) {
+    const res = sound.playSound(id, null, null, null);
+    soundLog.push({ id, played: res.played, reason: res.reason, dist: null });
+    if (soundLog.length > 50) soundLog.shift();
+    return res;
+  }
+  if (typeof window !== 'undefined') window.__enyoSound = { engine: sound, log: soundLog };
   const raycaster = new THREE.Raycaster();
   const tmpDir = new THREE.Vector3();
 
@@ -955,6 +925,7 @@ function createEngine(canvas, cfg, cb) {
     camera.remove(vm);
     vm = makeViewmodel(key);
     camera.add(vm);
+    sfx('enyo-weapon-switch', playerPos());
     cb.hud(snapshotHud());
   }
   function startReload() {
@@ -963,7 +934,7 @@ function createEngine(canvas, cfg, cb) {
     player.reloading = true;
     player.reloadT = w.reloadTime;
     player.firing = false;
-    audio.reload();
+    sfx(reloadProfileId(player.weaponKey), playerPos());
   }
   function finishReload() {
     const w = weaponByKey(player.weaponKey);
@@ -985,14 +956,14 @@ function createEngine(canvas, cfg, cb) {
     const w = weaponByKey(player.weaponKey);
     if (player.reloading || player.switchT > 0) return;
     if (player.mag <= 0) {
-      audio.ensure();
+      sfx('enyo-empty-click', playerPos());
       startReload();
       return;
     }
     player.mag -= 1;
     player.shots += 1;
-    audio.ensure();
-    fx.shoot(player.weaponKey); // central FX: light zap + tick, throttled for automatics
+    sfx(shotProfileId(player.weaponKey), playerPos());
+    fx.pulse([12]); // haptic only — the sound is the real recording now
 
     const moving =
       keys.has('w') || keys.has('a') || keys.has('s') || keys.has('d') || joy.active;
@@ -1041,12 +1012,12 @@ function createEngine(canvas, cfg, cb) {
           if (bestBot.team === 'red') blueScore += 1;
           else redScore += 1;
         }
-        audio.kill();
+        sfxUi('enyo-kill-confirm');
         cb.feed(`You eliminated ${bestBot.name}`);
         const mesh = botMeshes.get(bestBot.id);
         if (mesh) mesh.visible = false;
       } else {
-        audio.hit();
+        sfxUi('enyo-hitmarker');
       }
     } else {
       const to = wallPoint || origin.clone().add(new THREE.Vector3(dir.x, dir.y, dir.z).multiplyScalar(120));
@@ -1075,6 +1046,9 @@ function createEngine(canvas, cfg, cb) {
     // True line of sight: tall obstacles block the shot entirely.
     if (!hasLineOfSight({ x: bot.pos.x, z: bot.pos.z }, { x: target.pos.x, z: target.pos.z }, obstacles)) return;
     const res = resolveBotShot(dist, w, rng, bot.skillKey);
+    // Bot gunfire, heard through the distance renderer: near is loud,
+    // far is quiet, past the weapon's earshot it plays nothing.
+    sfx(shotProfileId(bot.weaponKey), { x: bot.pos.x, y: 1.4, z: bot.pos.z });
     if (!res.hit) {
       // Tracer whizzing past — feedback without damage.
       const from = new THREE.Vector3(bot.pos.x, 1.4, bot.pos.z);
@@ -1233,6 +1207,10 @@ function createEngine(canvas, cfg, cb) {
   let raf = 0;
   let lastT = 0;
   let hudT = 0;
+  let stepAcc = 0; // metres walked since the last player footstep
+  let stepCount = 0; // footstep rotation counter (player)
+  const botStepAcc = new Map(); // bot id -> metres moved since its last step
+  let botStepCount = 0; // footstep rotation counter (bots)
   // Gamepad FIRE state: held = FIRE button held, released on
   // pause/over/death/disconnect so firing can never stick.
   let gpConfirmHeld = false;
@@ -1314,23 +1292,27 @@ function createEngine(canvas, cfg, cb) {
         cb.aim?.(aim.aiming);
       }
       // Camera-relative movement: forward = (-sin yaw, -cos yaw), right = (cos yaw, -sin yaw).
-      const fx = -Math.sin(player.yaw);
+      const fwdX = -Math.sin(player.yaw);
       const fz = -Math.cos(player.yaw);
       const rx = Math.cos(player.yaw);
       const rz = -Math.sin(player.yaw);
-      player.vel.x = (fx * -iz + rx * ix) * speed;
+      player.vel.x = (fwdX * -iz + rx * ix) * speed;
       player.vel.z = (fz * -iz + rz * ix) * speed;
 
       if ((keys.has(' ') || touchJump) && player.grounded) {
         player.vy = JUMP_V;
         player.grounded = false;
+        fx.jump(); // takeoff blip + tick (matched pair, lib/fx)
       }
       player.vy += GRAVITY * dt;
       let ny = player.pos.y + player.vy * dt;
+      const wasAirborne = !player.grounded;
+      const vyBeforeLand = player.vy;
       if (ny <= EYE) {
         ny = EYE;
         player.vy = 0;
         player.grounded = true;
+        if (wasAirborne && vyBeforeLand < -2) sfx('enyo-land-thud', playerPos());
       }
       player.pos.x += player.vel.x * dt;
       player.pos.z += player.vel.z * dt;
@@ -1340,6 +1322,20 @@ function createEngine(canvas, cfg, cb) {
       // Head bob (skip under reduced motion).
       const movingAmt = Math.hypot(player.vel.x, player.vel.z);
       if (!reduced && movingAmt > 1 && player.grounded) player.bobT += dt * movingAmt * 1.4;
+
+      // Footsteps: one per stride while moving on the ground. Distance-
+      // based (not tied to the head bob) so reduced-motion players hear
+      // them too, and sprinting steps come faster than walking ones.
+      if (player.grounded && movingAmt > 1) {
+        stepAcc += movingAmt * dt;
+        if (stepAcc >= ENYO_STEP_STRIDE) {
+          stepAcc -= ENYO_STEP_STRIDE;
+          stepCount += 1;
+          sfx(stepProfileId(stepCount), playerPos());
+        }
+      } else {
+        stepAcc = 0;
+      }
 
       // Firing (auto).
       const w = weaponByKey(player.weaponKey);
@@ -1445,6 +1441,19 @@ function createEngine(canvas, cfg, cb) {
       collideCircle(b.pos, 0.5, obstacles);
       mesh.position.set(b.pos.x, 0, b.pos.z);
       mesh.rotation.y = b.yaw;
+      // Bot footsteps: one per stride while the bot is moving — heard
+      // through the distance renderer, so a bot gets louder as it closes.
+      const botMoved = Math.hypot(mvx, mvz) * dt;
+      if (botMoved > 0) {
+        const acc = (botStepAcc.get(b.id) || 0) + botMoved;
+        if (acc >= ENYO_STEP_STRIDE) {
+          botStepAcc.set(b.id, acc - ENYO_STEP_STRIDE);
+          botStepCount += 1;
+          sfx(stepProfileId(botStepCount), { x: b.pos.x, z: b.pos.z });
+        } else {
+          botStepAcc.set(b.id, acc);
+        }
+      }
       // Return-fire tell: repaint the health bar only when the bot's
       // retaliation state flips, so the red frame tracks it exactly.
       const alerting = b.retaliateT > 0 && b.retaliateId != null;
@@ -1458,16 +1467,16 @@ function createEngine(canvas, cfg, cb) {
       applyBotWalk(mesh, dt, moving);
     }
 
-    // --- fx ---------------------------------------------------------------------
-    for (let i = fx.length - 1; i >= 0; i--) {
-      const f = fx[i];
+    // --- vfx ---------------------------------------------------------------------
+    for (let i = vfx.length - 1; i >= 0; i--) {
+      const f = vfx[i];
       f.t += dt;
       const k = f.t / f.life;
       if (k >= 1) {
         scene.remove(f.obj);
         f.obj.geometry?.dispose();
         f.obj.material?.dispose();
-        fx.splice(i, 1);
+        vfx.splice(i, 1);
         continue;
       }
       if (f.kind === 'fade') f.obj.material.opacity = 0.9 * (1 - k);
@@ -1496,6 +1505,8 @@ function createEngine(canvas, cfg, cb) {
       paused = false;
       gpConfirmHeld = false;
       lastT = performance.now();
+      sound.unlock(); // the DEPLOY tap is the first gesture
+      sound.startLoop(ENYO_AMBIENT_ID); // arena wind bed
       cb.hud(snapshotHud());
       if (!isTouch) {
         try {
@@ -1545,10 +1556,16 @@ function createEngine(canvas, cfg, cb) {
     },
     switchWeapon,
     toggleMute() {
-      return audio.toggleMute();
+      // One mute: the launcher-wide "Sound & vibration" setting; the
+      // engine is kept in step so its recordings mute with everything.
+      setFxEnabled(!isFxEnabled());
+      const m = !isFxEnabled();
+      sound.setMuted(m);
+      return m;
     },
     resize,
     destroy() {
+      sound.stopLoop(ENYO_AMBIENT_ID);
       contextGuard.dispose();
       started = false;
       cancelAnimationFrame(raf);
@@ -1804,7 +1821,7 @@ export default function EnyoPage() {
               {MAPS.map((m) => (
                 <button
                   key={m.key}
-                  onClick={() => setMapKey(m.key)}
+                  onClick={() => { fx.tap(); setMapKey(m.key); }}
                   className={`text-left p-4 rounded-[10px] border transition-colors ${
                     mapKey === m.key ? 'border-amber-400/80 bg-amber-400/10' : 'border-white/15 bg-white/5 hover:bg-white/10'
                   }`}
@@ -1828,7 +1845,7 @@ export default function EnyoPage() {
             <h2 className="text-xs tracking-[0.3em] uppercase text-neutral-400 mt-8 mb-3">Battle type</h2>
             <div className="grid grid-cols-2 gap-3">
               <button
-                onClick={() => setMode('tdm')}
+                onClick={() => { fx.tap(); setMode('tdm'); }}
                 className={`p-4 rounded-[10px] border text-left transition-colors ${
                   mode === 'tdm' ? 'border-amber-400/80 bg-amber-400/10' : 'border-white/15 bg-white/5 hover:bg-white/10'
                 }`}
@@ -1843,7 +1860,7 @@ export default function EnyoPage() {
                 <div className="text-[11px] text-neutral-400 mt-1">You + 2 allies vs 3 enemies. First team to 30 wins.</div>
               </button>
               <button
-                onClick={() => setMode('ffa')}
+                onClick={() => { fx.tap(); setMode('ffa'); }}
                 className={`p-4 rounded-[10px] border text-left transition-colors ${
                   mode === 'ffa' ? 'border-amber-400/80 bg-amber-400/10' : 'border-white/15 bg-white/5 hover:bg-white/10'
                 }`}
@@ -1866,7 +1883,7 @@ export default function EnyoPage() {
                 return (
                   <button
                     key={k}
-                    onClick={() => setDiffKey(k)}
+                    onClick={() => { fx.tap(); setDiffKey(k); }}
                     className={`text-left p-4 rounded-[10px] border transition-colors ${
                       diffKey === k ? 'border-amber-400/80 bg-amber-400/10' : 'border-white/15 bg-white/5 hover:bg-white/10'
                     }`}
@@ -1907,6 +1924,9 @@ export default function EnyoPage() {
             <AresButton icon="rocket" tone="crimson" onClick={deploy} className="mt-10 w-full text-lg">
               DEPLOY
             </AresButton>
+            <p className="text-center text-[11px] text-neutral-600 mt-3 tracking-wider">
+              Sound effects by vinish.dev, CC BY 4.0
+            </p>
             <div className="mt-3 flex justify-center">
               <BackpackHud
                 realm="enyo" docked
@@ -2136,7 +2156,7 @@ export default function EnyoPage() {
       {phase === 'playing' && paused && (
         <div
           className="absolute inset-0 bg-black/70 flex items-center justify-center"
-          onClick={() => engineRef.current?.resume()}
+          onClick={() => { fx.tap(); engineRef.current?.resume(); }}
         >
           <div className="text-center">
             <div className="mx-auto mb-3 flex justify-center" style={{ color: ARES.goldSoft }}>
