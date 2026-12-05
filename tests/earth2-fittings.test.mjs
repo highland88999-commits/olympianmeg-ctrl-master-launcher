@@ -137,9 +137,13 @@ describe('door-sector colliders', () => {
     // WALK-THROUGH TREES & ROCKS (Merlin, 2026-11-13): the
     // door-bearing list is the staged list minus vegetation and
     // terrain — buildings, landmarks and props only (138 of the
-    // 1,831 staged colliders). The door zip still runs first, so
-    // all 19 interior doors survive the filter.
-    assert.equal(withDoors.length, 138);
+    // 1,831 staged colliders). WHITE ROCKS are the exception
+    // (grounding round, Dec 4, 2026 — Merlin: "The white rocks
+    // should be walkable on — solid rock"): the 137 white-rock
+    // placements keep their solid collider, so the list is
+    // 138 + 137 = 275. The door zip still runs first, so all 19
+    // interior doors survive the filter.
+    assert.equal(withDoors.length, 275);
     const doored = withDoors.filter((c) => c.door);
     assert.equal(doored.length, 19);
     for (const c of doored) {

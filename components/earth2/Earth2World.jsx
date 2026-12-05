@@ -136,7 +136,7 @@ import {
 } from '@/lib/earth2/sfx';
 import { bridgeHeightAt, bridgeDeckYAt, stepBridgeWalker, BRIDGE_DECK_WIDTH_M } from '@/lib/earth2/bridges';
 import { dressingColliders } from '@/lib/earth2/scatter';
-import { stagedPlacements, STAGED_SOURCE_OVERRIDES } from '@/lib/earth2/staged-objects';
+import { stagedPlacements, STAGED_SOURCE_OVERRIDES, rockTopAt } from '@/lib/earth2/staged-objects';
 import { createLoadFailureRegistry, recordLoadFailure, loadFailureList } from '@/lib/earth2/load-failures';
 import { getParticleTexture } from '@/lib/particles/sprites';
 import { makeOceanTexture, scrollOcean, OCEAN_REPEAT, OCEAN_RING_REPEAT } from '@/lib/textures/ocean';
@@ -2376,19 +2376,39 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
             }
             return null;
           }
-          // Normalize the base once: scale so its largest horizontal
-          // extent is 1 m, base sitting at y=0.
+          // Normalize the base once: scale so its LARGEST
+          // dimension is 1 m, base sitting at y=0 (Earth 2
+          // grounding round, Dec 4, 2026 — Merlin: oversized
+          // towers + half-buried objects). The old code
+          // normalized by the largest HORIZONTAL extent, so a
+          // tall thin object rendered scaleM x (height/width)
+          // tall — Big Ben at 182 m instead of 40 m, CN Tower
+          // at 216 m. Normalizing by the largest dimension
+          // makes scaleM the object's largest dimension in
+          // metres, so the caps in lib/earth2/staged-objects.js
+          // mean what they say. The centering offset is baked
+          // into the base's top-level CHILDREN (in the base's
+          // local frame, divided by normK), NOT into
+          // base.position — the clone's position is set by
+          // updateStagedVisibility and would overwrite a
+          // base.position offset (that overwrite is what buried
+          // every staged object by half its height). This
+          // mirrors the landform normalize() below, which
+          // offsets the inner scene.
           const normBox = new THREE.Box3().setFromObject(base);
           const normSize = normBox.getSize(new THREE.Vector3());
-          const normExtent = Math.max(normSize.x, normSize.z, 0.001);
+          const normExtent = Math.max(normSize.x, normSize.y, normSize.z, 0.001);
           const normK = 1 / normExtent;
           base.scale.multiplyScalar(normK);
           base.updateMatrixWorld(true);
           const normBox2 = new THREE.Box3().setFromObject(base);
           const normCenter = normBox2.getCenter(new THREE.Vector3());
-          base.position.x -= normCenter.x;
-          base.position.z -= normCenter.z;
-          base.position.y -= normBox2.min.y;
+          const invK = 1 / normK;
+          for (const child of base.children) {
+            child.position.x -= normCenter.x * invK;
+            child.position.y -= normBox2.min.y * invK;
+            child.position.z -= normCenter.z * invK;
+          }
           base.updateMatrixWorld(true);
           stagedCache.bases.set(url, base);
           return base;
@@ -2501,7 +2521,18 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
             const clone = base.clone(true);
             clone.scale.multiplyScalar(rec.p.scaleM);
             clone.rotation.y = (rec.p.headingDeg * Math.PI) / 180;
-            clone.position.set(rec.x, heightAt(rec.x, rec.z), rec.z);
+            // GROUNDING (Dec 4, 2026): the base is normalized so
+            // its base sits at y=0 in the clone's own frame (the
+            // centering offset is baked into the base's children),
+            // so the clone's y IS the model's base height. The
+            // terrain surface is exactly heightAt (the chunk mesh
+            // sits at Y=0, terrain-streaming.js), so the base goes
+            // 1 mm under the surface — flush, not floating, not
+            // half buried. The old code set y = heightAt while the
+            // offset still lived on base.position, and this
+            // position.set overwrote it — burying every staged
+            // object by half its height.
+            clone.position.set(rec.x, heightAt(rec.x, rec.z) - 0.001, rec.z);
             // GRAPPLE — GROUND FOLIAGE (Merlin, 2026-11-14, fifth
             // report): staged grass tufts and shrub clusters carry
             // grappleSkip, so both hook raycasts fly past their
@@ -5992,7 +6023,17 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       // floor (or the ramp slope) is the ground, not the surface.
       function garageGroundYAt(x, z) {
         const inId = garageInRef.current;
-        if (!inId) return heightAt(x, z);
+        if (!inId) {
+          // WHITE ROCKS (Dec 4, 2026 — Merlin: "The white rocks
+          // should be walkable on — solid rock"): the ground under
+          // the walker is the higher of the terrain and a white
+          // rock's top, so the eye stays on the rock after the
+          // grapple perch clears (the perch only holds within 6 m
+          // of the anchor — too small for a 50 m iceberg).
+          const rockTop = rockTopAt(x, z);
+          const ground = heightAt(x, z);
+          return rockTop != null ? Math.max(ground, rockTop) : ground;
+        }
         const spec = garageSpecsRef.current.get(inId);
         if (!spec) return heightAt(x, z);
         const g = garageGroundHeight(spec, x, z);
@@ -9066,7 +9107,15 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
               speedScale: walkerMotionSpeedScale(), radiusM: walkerRadiusM(shrinkRef.current.scale),
             })
             : stepWorldWalker(walker, walker.yaw, { fwd: fwdIn, strafe: strafeIn }, dt, walkCols, travelNow,
-              { speedScale: walkerMotionSpeedScale(), radiusM: walkerRadiusM(shrinkRef.current.scale) });
+              {
+                speedScale: walkerMotionSpeedScale(), radiusM: walkerRadiusM(shrinkRef.current.scale),
+                // WHITE ROCKS (Dec 4, 2026): the walker's ground
+                // height BEFORE this step (bridge deck, garage
+                // floor, rock top, or terrain) — the push-out skip
+                // needs to know whether they are already standing
+                // on a rock top.
+                groundY: bridgeHeightAt(walker.x, walker.z) ?? garageGroundYAt(walker.x, walker.z),
+              });
           let nx = next.x, nz = next.z;
           if (walkerInGarage) {
             const c = garageClampPoint(walkerGarage, nx, nz);
@@ -9100,7 +9149,13 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
               walker, { x: grapple.velX, z: grapple.velZ },
               { x: grapple.anchorX, z: grapple.anchorZ }, dt);
             // Can't pass through: the solid world pushes back.
-            const pushed = pushOutOfCircles(step.x, step.z, walkCols);
+            // WHITE ROCKS (Dec 4, 2026): the pull's ground is the
+            // perch height while rising/perched, else the ground
+            // (rock top included) at the walker's position — so a
+            // pull that lands the walker on a rock top is not
+            // shoved straight off it by that rock's own collider.
+            const pullGroundY = grapple.standY ?? garageGroundYAt(walker.x, walker.z);
+            const pushed = pushOutOfCircles(step.x, step.z, walkCols, undefined, pullGroundY);
             grapple.velX = step.vx; grapple.velZ = step.vz;
             walker.x = pushed.x;
             walker.z = pushed.z;

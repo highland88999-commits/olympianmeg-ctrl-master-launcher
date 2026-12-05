@@ -22,7 +22,7 @@ import {
   bayCircuitsFor,
   labelTextFor,
 } from '../lib/earth2/operators.js';
-import { FLYERS, SWIMMERS } from '../lib/earth2/creatures.js';
+import { FLYERS, SWIMMERS, GROUNDED_FLYERS } from '../lib/earth2/creatures.js';
 
 const T0 = Date.UTC(2026, 10, 14, 12, 0, 0);
 
@@ -84,7 +84,16 @@ describe('BUILD 1 — population extras ride the land stream units', () => {
   });
 
   it('every species spans ≥ 2 anchors ≥ 300 m apart', () => {
-    const units = worldStreamUnits().filter((u) => u.kind === 'land');
+    // GROUNDED PTEROSAURS (Dec 4, 2026) are the exception: they
+    // were single flyers (one circuit, one animal each) and stay
+    // single when grounded — one of each, as Merlin's videos
+    // show — so their land units hold 1 copy, not ≥ 2, and span
+    // 0 m. The ≥ 2-copy / ≥ 300 m law is the operator population
+    // law; it applies to the worldCreatures species, not to the
+    // grounded flyers.
+    const units = worldStreamUnits().filter(
+      (u) => u.kind === 'land' && !GROUNDED_FLYERS.has(u.slug),
+    );
     assert.ok(units.length >= 15, `land units present (got ${units.length})`);
     for (const unit of units) {
       assert.ok(unit.recs.length >= MIN_COPIES, `${unit.slug}: ≥ ${MIN_COPIES} copies`);

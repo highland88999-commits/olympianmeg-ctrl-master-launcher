@@ -15,9 +15,9 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 
-import { worldColliders, heightAt, WATER_Y, parcelWorldRect } from '../lib/earth2/world.js';
+import { worldColliders, heightAt, WATER_Y, parcelWorldRect, WORLD_CELL_M } from '../lib/earth2/world.js';
 import { dressingColliders } from '../lib/earth2/scatter.js';
-import { stagedColliders, stagedPlacements } from '../lib/earth2/staged-objects.js';
+import { stagedColliders, stagedPlacements, STAGED_WHITE_ROCKS } from '../lib/earth2/staged-objects.js';
 import {
   interiorSpecs,
   ladderSpecs,
@@ -80,27 +80,39 @@ describe('PART 1 — trees and rocks walk-through (Earth 2 only)', () => {
     assert.ok(cols.every((c) => c.kind === 'crater'));
   });
 
-  it('staged colliders hold no vegetation or terrain — buildings/landmarks/props only, doors kept', () => {
+  it('staged colliders hold no vegetation or terrain — buildings/landmarks/props only, doors kept (white rocks excepted)', () => {
     const withDoors = stagedCollidersWithDoors();
-    assert.equal(withDoors.length, 138);
+    // WHITE ROCKS (grounding round, Dec 4, 2026 — Merlin: "The
+    // white rocks should be walkable on — solid rock"): the 137
+    // white-rock placements keep their solid collider, so the
+    // list is 138 (buildings/landmarks/props) + 137 (white rocks)
+    // = 275. Every other vegetation/terrain placement is still
+    // walked through.
+    assert.equal(withDoors.length, 275);
     assert.equal(withDoors.filter((c) => c.door).length, 19);
-    const raw = stagedColliders();
-    const placements = stagedPlacements();
     const kept = new Set(withDoors.map((c) => `${c.x.toFixed(2)},${c.z.toFixed(2)}`));
+    // Match by position, not by index: stagedColliders() skips the
+    // 53 aether shards, so its list is NOT parallel to
+    // stagedPlacements() — zipping by index reads the wrong
+    // placement past the first aether (data index 1794).
     let vegOrTerrainKept = 0;
-    placements.forEach((p, i) => {
-      const c = raw[i];
-      if (!c) return;
-      if ((p.category === 'vegetation' || p.category === 'terrain') && kept.has(`${c.x.toFixed(2)},${c.z.toFixed(2)}`)) {
-        vegOrTerrainKept += 1;
-      }
-    });
-    assert.equal(vegOrTerrainKept, 0);
+    let whiteRocksKept = 0;
+    for (const p of stagedPlacements()) {
+      const parcel = { col: p.parcelIndex % 50, row: Math.floor(p.parcelIndex / 50) };
+      const rect = parcelWorldRect(parcel);
+      const x = rect.minX + p.jx * WORLD_CELL_M;
+      const z = rect.minZ + p.jz * WORLD_CELL_M;
+      if (!kept.has(`${x.toFixed(2)},${z.toFixed(2)}`)) continue;
+      if (STAGED_WHITE_ROCKS.has(p.assetId)) whiteRocksKept += 1;
+      else if (p.category === 'vegetation' || p.category === 'terrain') vegOrTerrainKept += 1;
+    }
+    assert.equal(vegOrTerrainKept, 0, 'no vegetation/terrain except the white rocks may keep a collider');
+    assert.equal(whiteRocksKept, 137, 'all 137 white-rock placements keep their solid collider');
   });
 
-  it('the assembled walker list is 221 circles, down from 5,137 — trees/rocks gone everywhere', () => {
+  it('the assembled walker list is 358 circles, down from 5,137 — trees/rocks gone everywhere (white rocks excepted)', () => {
     const total = worldColliders().length + dressingColliders().length + stagedCollidersWithDoors().length;
-    assert.equal(total, 221);
+    assert.equal(total, 358);
   });
 
   it('Earth 1 collision is untouched: trees and rocks still block there', () => {
