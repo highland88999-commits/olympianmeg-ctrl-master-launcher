@@ -456,7 +456,7 @@ test('page wires the talk, the battle, the chain, and its upgrade', () => {
   assert.ok(src.includes('addFlamingChainItem'), 'winning grants the chain');
   assert.ok(src.includes('claimChain'), 'the win claims the server row');
   assert.ok(src.includes('Use the Chain'), 'the chain button');
-  assert.ok(src.includes('findChainTargets'), 'the throw finds its targets');
+  assert.ok(src.includes('useChainThrow'), 'the throw finds its targets (shared hook)');
   assert.ok(src.includes('onUpgradeChain'), 'the upgrade handler');
   assert.ok(src.includes('Chain level'), 'the upgrade button');
   assert.ok(src.includes('/api/ghost-rider/chains/upgrade'), 'the upgrade route');

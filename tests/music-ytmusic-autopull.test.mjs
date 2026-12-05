@@ -5,8 +5,10 @@
 // - runYouTubeMusicPull() is defined and runs automatically once per session
 //   after sign-in/sync (load effect + SIGNED_IN effect), guarded by the
 //   24 h throttle; the row's "Sync now" re-pulls any time.
-// - The merged tree keeps the music-simple tree's connectGoogle() WITH
-//   scopes (google-scopes.js) — NOT the ytmusic tree's scopeless one.
+// - The merged tree keeps the split Google sign-in (google-scopes.js):
+//   connectYouTube() requests only youtube.readonly, connectDrive()
+//   only drive.file — the combined connectGoogle() is gone (Google
+//   refuses both scopes in one request, Dec 4 ~23:11 phone check).
 // - The YouTube Music row note mentions BOTH the auto-pull and the
 //   Service playlists section.
 import test from 'node:test';
@@ -49,13 +51,17 @@ test('the pull imports come from lib/music/youtube.js', () => {
   assert.equal(YT_LAST_SYNC_KEY, 'olympus:music:ytmusic-last-sync:v1');
 });
 
-// --- the scopes fix survives the merge ------------------------------------------
+// --- the split scopes survive the merge ------------------------------------------
 
-test('connectGoogle() still passes the scopes (the ytmusic tree scopeless version was NOT taken)', () => {
-  const at = pageSrc.indexOf('async function connectGoogle()');
-  assert.ok(at !== -1, 'connectGoogle exists');
-  const window = pageSrc.slice(at, at + 800);
-  assert.ok(window.includes('scopes: GOOGLE_SCOPES'), 'connectGoogle passes GOOGLE_SCOPES');
+test('connectYouTube() / connectDrive() each pass only their own scope (the combined version is gone)', () => {
+  assert.ok(!pageSrc.includes('async function connectGoogle()'), 'the combined connectGoogle is gone');
+  assert.ok(!pageSrc.includes('GOOGLE_SCOPES'), 'the combined GOOGLE_SCOPES string is gone');
+  const yt = pageSrc.indexOf('async function connectYouTube()');
+  assert.ok(yt !== -1, 'connectYouTube exists');
+  assert.ok(pageSrc.slice(yt, yt + 800).includes('scopes: YOUTUBE_SCOPES'), 'connectYouTube passes YOUTUBE_SCOPES');
+  const dr = pageSrc.indexOf('async function connectDrive()');
+  assert.ok(dr !== -1, 'connectDrive exists');
+  assert.ok(pageSrc.slice(dr, dr + 800).includes('scopes: DRIVE_SCOPES'), 'connectDrive passes DRIVE_SCOPES');
 });
 
 // --- the row note mentions both the auto-pull and the playlists section ---------

@@ -17,6 +17,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { getParticleTexture } from '@/lib/particles/sprites';
+import { ChainFx } from '@/components/chain/ChainFx';
 import {
   DESCENT_PORTAL,
   GATES,
@@ -51,6 +52,7 @@ import {
   LAIR_WALK_MPS,
   MEDUSA_POS,
   MEDUSA_SNAKE_COUNT,
+  PETRIFY_RANGE_M,
   blockedByStatue,
   headSnakesPose,
 } from '@/lib/nether-realm/medusa';
@@ -58,6 +60,10 @@ import { heroMotionPose, heroPhaseRate } from '@/app/middle-earth/figure-motion.
 import DayNightRig from '@/components/DayNightRig';
 import { FLOOR_EMISSIVE_INTENSITY, floorSurface, stoneSurface } from '@/lib/portal/realm-surfaces';
 import { floorVideoUrlForRealm, useNetherVideoTexture } from '@/lib/nether-realm/video-wraps';
+import { makeStoneTexture, scrollStone } from '@/lib/textures/stone';
+import { makeSnakeScaleTexture, scrollSnakeScales } from '@/lib/textures/medusa-scales';
+import { makeLairFloorTexture, scrollLairFloor } from '@/lib/textures/medusa-floor';
+import { makeLairWallsTexture, scrollLairWalls } from '@/lib/textures/medusa-walls';
 import RealmSkyDome from '@/components/RealmSkyDome';
 import StreamingGround from '@/components/afterlife/StreamingGround';
 import ShadeFigure from '@/components/afterlife/ShadeFigure';
@@ -778,53 +784,10 @@ function Embers({reduced}) {
 const LAIR_GREEN = '#3dff7a';
 const LAIR_DARK = '#0a1f12';
 
-function lairFloorTexture() {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 512;
-  const g = c.getContext('2d');
-  const rand = mulberry32(7102);
-  g.fillStyle = '#0b120c';
-  g.fillRect(0, 0, 512, 512);
-  // Snake-scale arcs, seeded — the floor reads as scales underfoot.
-  for (let i = 0; i < 900; i += 1) {
-    const x = rand() * 512;
-    const y = rand() * 512;
-    const r = 4 + rand() * 9;
-    g.strokeStyle = `rgba(61, 255, 122, ${0.04 + rand() * 0.10})`;
-    g.lineWidth = 1 + rand();
-    g.beginPath();
-    g.arc(x, y, r, rand() * Math.PI, rand() * Math.PI + Math.PI * 0.8);
-    g.stroke();
-  }
-  // Faint green veins.
-  g.strokeStyle = 'rgba(61, 255, 122, 0.16)';
-  g.shadowColor = LAIR_GREEN;
-  g.shadowBlur = 6;
-  for (let i = 0; i < 12; i += 1) {
-    let x = rand() * 512;
-    let y = rand() * 512;
-    g.lineWidth = 1 + rand() * 1.5;
-    g.beginPath();
-    g.moveTo(x, y);
-    for (let s = 0; s < 4; s += 1) {
-      x += (rand() - 0.5) * 140;
-      y += (rand() - 0.5) * 140;
-      g.lineTo(x, y);
-    }
-    g.stroke();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(5, 5);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
 
 // --- CGI creature textures (Nov 28, 2026 — CGI character swap) -----
-// Seeded canvas textures in the lairFloorTexture / stoneSurface
-// idiom: no external assets, no new lights. All four paint on a
+// Seeded canvas textures in the stoneSurface idiom: no external
+// assets, no new lights. All four paint on a
 // neutral base where noted so the material `color` tints them.
 
 function brindleFurTexture() {
@@ -861,31 +824,6 @@ function brindleFurTexture() {
   return tex;
 }
 
-function medusaScaleTexture() {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
-  const g = c.getContext('2d');
-  const rand = mulberry32(7102);
-  g.fillStyle = '#123524';
-  g.fillRect(0, 0, 256, 256);
-  // Overlapping scale arcs, seeded — the lair floor's own motif.
-  for (let i = 0; i < 700; i += 1) {
-    const x = rand() * 256;
-    const y = rand() * 256;
-    const r = 4 + rand() * 8;
-    g.strokeStyle = `rgba(61, 255, 122, ${0.08 + rand() * 0.18})`;
-    g.lineWidth = 1 + rand();
-    g.beginPath();
-    g.arc(x, y, r, rand() * Math.PI, rand() * Math.PI + Math.PI * 0.8);
-    g.stroke();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
 
 // Neutral-grey woven cloth: the material `color` carries the hue
 // (Medusa's dark-green robe, each foe's peer colour).
@@ -920,42 +858,6 @@ function clothTexture(seed) {
   return tex;
 }
 
-function statueStoneTexture() {
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
-  const g = c.getContext('2d');
-  const rand = mulberry32(5150);
-  g.fillStyle = '#8a8a92';
-  g.fillRect(0, 0, 128, 128);
-  // Stone speckle.
-  for (let i = 0; i < 800; i += 1) {
-    g.fillStyle = rand() < 0.5
-      ? `rgba(40,40,48,${0.06 + rand() * 0.2})`
-      : `rgba(200,200,210,${0.05 + rand() * 0.14})`;
-    g.fillRect(rand() * 128, rand() * 128, 1 + rand() * 2, 1 + rand() * 2);
-  }
-  // Hairline cracks.
-  g.strokeStyle = 'rgba(30,30,36,0.35)';
-  g.lineWidth = 1;
-  for (let i = 0; i < 8; i += 1) {
-    let x = rand() * 128;
-    let y = rand() * 128;
-    g.beginPath();
-    g.moveTo(x, y);
-    for (let k = 0; k < 4; k += 1) {
-      x += (rand() - 0.5) * 40;
-      y += (rand() - 0.5) * 40;
-      g.lineTo(x, y);
-    }
-    g.stroke();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
 
 const medusaLabelStyle = {
   ...regionLabelStyle,
@@ -982,8 +884,15 @@ function SnakeSegments({ size }) {
   // CGI snake: the same three shrinking segments + tip, now scale-
   // textured with a real head (eyes) on the middle segment. The
   // pivot/pose code path is untouched — SnakeHair still turns each
-  // pivot from headSnakesPose per snake.
-  const scaleTex = useMemo(() => medusaScaleTexture(), []);
+  // pivot from headSnakesPose per snake. The head blends in
+  // naturally: the snout carries the SAME scale wrap as the head
+  // (no solid-colour break at the join) and the eyes sit inset, only
+  // a glint showing. The wrap drifts, slow, so the light plays
+  // across the scales (the standing wrap rule).
+  const scaleTex = useMemo(() => makeSnakeScaleTexture(THREE, new THREE.TextureLoader()), []);
+  useFrame((state, dt) => {
+    scrollSnakeScales(scaleTex, Math.min(dt, 0.05));
+  });
   return (
     <group>
       <mesh position={[0, 0.14 * size, 0]}>
@@ -995,17 +904,17 @@ function SnakeSegments({ size }) {
         <meshStandardMaterial map={scaleTex} color="#ffffff" roughness={0.7} />
       </mesh>
       {/* snake head: eyes on the +Z face, forked tongue tip */}
-      <mesh position={[-0.035 * size, 0.32 * size, 0.07 * size]}>
+      <mesh position={[-0.035 * size, 0.32 * size, 0.058 * size]}>
         <sphereGeometry args={[0.018 * size, 6, 6]} />
         <meshBasicMaterial color={LAIR_GREEN} />
       </mesh>
-      <mesh position={[0.035 * size, 0.32 * size, 0.07 * size]}>
+      <mesh position={[0.035 * size, 0.32 * size, 0.058 * size]}>
         <sphereGeometry args={[0.018 * size, 6, 6]} />
         <meshBasicMaterial color={LAIR_GREEN} />
       </mesh>
       <mesh position={[0, 0.44 * size, 0]}>
         <coneGeometry args={[0.06 * size, 0.2 * size, 8]} />
-        <meshStandardMaterial color="#3dff7a" roughness={0.6} />
+        <meshStandardMaterial map={scaleTex} color="#ffffff" roughness={0.6} />
       </mesh>
     </group>
   );
@@ -1045,8 +954,20 @@ function SnakeHair({ count = MEDUSA_SNAKE_COUNT, size = 1, state = 'idle', reduc
 }
 
 function MedusaLair({ reduced }) {
-  const stone = useMemo(() => stoneSurface('hades'), []);
-  const tex = useMemo(() => lairFloorTexture(), []);
+  // The chamber floor wears Merlin's dark stone + Medusa faces photo
+  // (map AND emissiveMap, as before); the pillar ring + entrance
+  // gate wear his dark coiled-snakes wall photo. The lair itself
+  // has no walls by law — a marked disc, not a walled room — so the
+  // wall texture lives on its standing stonework. Both wraps drift,
+  // slow, so the light plays across the stone (the standing wrap
+  // rule); the stonework's old stoneSurface spread (emissive + bump)
+  // is replaced by the plain photo material on these meshes only.
+  const floorTex = useMemo(() => makeLairFloorTexture(THREE, new THREE.TextureLoader()), []);
+  const wallsTex = useMemo(() => makeLairWallsTexture(THREE, new THREE.TextureLoader()), []);
+  useFrame((state, dt) => {
+    scrollLairFloor(floorTex, Math.min(dt, 0.05));
+    scrollLairWalls(wallsTex, Math.min(dt, 0.05));
+  });
   const gateYaw = Math.atan2(
     MEDUSA_LAIR.x - MEDUSA_LAIR.gate.x,
     MEDUSA_LAIR.z - MEDUSA_LAIR.gate.z,
@@ -1058,10 +979,10 @@ function MedusaLair({ reduced }) {
   }
   return (
     <group>
-      {/* chamber floor — seeded scale texture */}
+      {/* chamber floor — Merlin's dark stone + Medusa faces photo wrap */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[MEDUSA_LAIR.x, 0.06, MEDUSA_LAIR.z]}>
         <circleGeometry args={[MEDUSA_LAIR.r, 48]} />
-        <meshStandardMaterial map={tex} emissiveMap={tex} emissive={LAIR_GREEN} emissiveIntensity={0.35} color="#ffffff" roughness={1} />
+        <meshStandardMaterial map={floorTex} emissiveMap={floorTex} emissive={LAIR_GREEN} emissiveIntensity={0.35} color="#ffffff" roughness={1} />
       </mesh>
       {/* the snake pit: a glowing green disc at the chamber's heart */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[MEDUSA_POS.x, 0.1, MEDUSA_POS.z]}>
@@ -1072,7 +993,7 @@ function MedusaLair({ reduced }) {
       {pillars.map((p) => (
         <mesh key={p.key} position={[p.x, 4, p.z]}>
           <cylinderGeometry args={[0.9, 1.2, 8, 8]} />
-          <meshStandardMaterial {...stone} color="#101a12" roughness={0.9} />
+          <meshStandardMaterial map={wallsTex} color="#ffffff" roughness={0.9} />
         </mesh>
       ))}
       {/* green braziers — emissive only, no lights (the budget) */}
@@ -1089,12 +1010,12 @@ function MedusaLair({ reduced }) {
         {[-3.5, 3.5].map((x) => (
           <mesh key={x} position={[x, 4.5, 0]}>
             <boxGeometry args={[1.4, 9, 1.4]} />
-            <meshStandardMaterial {...stone} color="#101a12" roughness={0.9} />
+            <meshStandardMaterial map={wallsTex} color="#ffffff" roughness={0.9} />
           </mesh>
         ))}
         <mesh position={[0, 9.4, 0]}>
           <boxGeometry args={[9.4, 1.2, 1.4]} />
-          <meshStandardMaterial {...stone} color="#101a12" roughness={0.9} />
+          <meshStandardMaterial map={wallsTex} color="#ffffff" roughness={0.9} />
         </mesh>
         <mesh position={[0, 8.6, 0]}>
           <boxGeometry args={[7, 0.4, 0.4]} />
@@ -1162,17 +1083,17 @@ function MedusaHead({ state = 'idle', reduced = false }) {
 
 /**
  * Medusa herself: robed figure with a serpent coil for a lower
- * half, agent-driven snake hair, and a green gaze telegraph that
- * tracks the walker inside 30 m. She patrols a slow circle
- * (1.5 m/s) on the Middle-earth step rhythm — the glide IS the
- * walk, bob/sway/roll/twist at her speed. When dead she stands
- * headless where she fell until she reforms; the page owns the
- * boss clock, the scene only renders it. Her gaze is a telegraph
- * ONLY: she does not petrify the player (no player-petrify law
- * exists — Merlin's call if he wants one).
+ * half, agent-driven snake hair, and a green gaze telegraph
+ * along her facing inside the gaze range. She patrols a slow
+ * circle (1.5 m/s) on the Middle-earth step rhythm — the glide
+ * IS the walk, bob/sway/roll/twist at her speed. When dead she
+ * stands headless where she fell until she reforms; the page
+ * owns the boss clock, the scene only renders it. Her gaze
+ * petrifies the walker (Merlin, Dec 5 ~05:08 — the telegraph
+ * shows where it falls; the page owns the law).
  */
 function MedusaFigure({ boss, playerRef, onMedusaMove, reduced }) {
-  const scaleTex = useMemo(() => medusaScaleTexture(), []);
+  const scaleTex = useMemo(() => makeSnakeScaleTexture(THREE, new THREE.TextureLoader()), []);
   const robeTex = useMemo(() => clothTexture(7103), []);
   const groupRef = useRef();
   const telegraphRef = useRef();
@@ -1182,6 +1103,7 @@ function MedusaFigure({ boss, playerRef, onMedusaMove, reduced }) {
 
   useFrame((state, dtRaw) => {
     const dt = Math.min(dtRaw, 0.05);
+    scrollSnakeScales(scaleTex, dt);
     const g = groupRef.current;
     if (!g || !boss) return;
     const p = patrolRef.current;
@@ -1205,14 +1127,22 @@ function MedusaFigure({ boss, playerRef, onMedusaMove, reduced }) {
       : pl.z - p.z;
     g.rotation.set(pose.leanX, Math.atan2(dx, dz) + pose.twistY, pose.rollZ);
     if (typeof onMedusaMove === 'function') onMedusaMove({ x: p.x, z: p.z });
-    // Gaze telegraph: a green cone tracking the walker inside 30 m.
+    // Gaze telegraph: a green cone along her facing, inside the
+    // gaze range — it shows where the petrify falls (Merlin,
+    // Dec 5 ~05:08: her gaze turns the walker to stone). It used
+    // to track the walker; that would lie about the danger now
+    // that the gaze is real. No rotation is ever assigned to it:
+    // it is a child of her group, so it points where SHE faces
+    // by construction (an assignment here would also trip the
+    // realm-gates rotation guard — the old tracking line was its
+    // documented exception). It shows inside PETRIFY_RANGE_M,
+    // the gaze range.
     const tel = telegraphRef.current;
     if (tel) {
       const d = Math.hypot(pl.x - p.x, pl.z - p.z);
-      const show = boss.state === 'alive' && d < 30 && !reduced;
+      const show = boss.state === 'alive' && d < PETRIFY_RANGE_M && !reduced;
       tel.visible = show;
       if (show) {
-        tel.rotation.y = Math.atan2(pl.x - p.x, pl.z - p.z);
         const pulse = 0.18 + 0.12 * Math.sin(state.clock.elapsedTime * 3);
         tel.children.forEach((m) => {
           if (m.material) m.material.opacity = pulse;
@@ -1265,7 +1195,7 @@ function MedusaFigure({ boss, playerRef, onMedusaMove, reduced }) {
           <MedusaHead state={snakeState} reduced={reduced} />
         </group>
       )}
-      {/* gaze telegraph: green cone toward the walker, visual only */}
+      {/* gaze telegraph: green cone along her facing — where the petrify falls */}
       <group ref={telegraphRef} visible={false}>
         <mesh position={[0, 3, 6]} rotation={[Math.PI / 2, 0, 0]}>
           <coneGeometry args={[2.2, 12, 16, 1, true]} />
@@ -1344,106 +1274,6 @@ function HeadViewModel({ headState, firingAtMs, playerRef, reduced }) {
  * chainFx.targets is the throw's victim list (1 at level 0, 5 at
  * level 4); a lone `to` is the level-0 shape, kept for back-compat.
  */
-function ChainFx({ chainFx, reduced }) {
-  const groupRef = useRef();
-  const burstGroupRef = useRef();
-  const ashRef = useRef();
-  const layout = useMemo(() => {
-    if (!chainFx || !chainFx.from || (!chainFx.to && !(chainFx.targets && chainFx.targets.length > 0))) return null;
-    const { from } = chainFx;
-    const tos = (Array.isArray(chainFx.targets) && chainFx.targets.length > 0)
-      ? chainFx.targets
-      : [chainFx.to];
-    const links = [];
-    for (const to of tos) {
-      // Six links along the line, then three coiled around the target.
-      for (let i = 0; i < 6; i += 1) {
-        const t = (i + 0.5) / 6;
-        links.push({
-          x: from.x + (to.x - from.x) * t,
-          y: 1.6 + Math.sin(t * Math.PI) * 0.4,
-          z: from.z + (to.z - from.z) * t,
-          rot: i % 2 === 0 ? 0 : Math.PI / 2,
-        });
-      }
-      for (let i = 0; i < 3; i += 1) {
-        const a = (i / 3) * Math.PI * 2;
-        links.push({
-          x: to.x + Math.cos(a) * 0.8,
-          y: 0.7 + i * 0.55,
-          z: to.z + Math.sin(a) * 0.8,
-          rot: a,
-        });
-      }
-    }
-    const rand = mulberry32(4242);
-    const ash = [];
-    for (const to of tos) {
-      for (let i = 0; i < (reduced ? 5 : 10); i += 1) {
-        ash.push({ x: to.x + (rand() - 0.5) * 1.6, z: to.z + (rand() - 0.5) * 1.6, fall: 0.8 + rand() * 1.2 });
-      }
-    }
-    return { links, ash, tos };
-  }, [chainFx, reduced]);
-  useFrame(() => {
-    const g = groupRef.current;
-    if (!g) return;
-    if (!layout) { g.visible = false; return; }
-    const age = Date.now() - (chainFx.atMs || 0);
-    if (age < 0 || age > 2000) { g.visible = false; return; }
-    g.visible = true;
-    const burstGroup = burstGroupRef.current;
-    if (burstGroup) {
-      const t = Math.min(1, age / 600);
-      const s = 0.5 + t * 1.7;
-      burstGroup.children.forEach((burst) => {
-        burst.scale.set(s, s, s);
-        burst.visible = age < 1200;
-        burst.material.opacity = age < 1200 ? 0.9 * (1 - age / 1200) : 0;
-      });
-    }
-    const ash = ashRef.current;
-    if (ash) {
-      ash.visible = age > 400;
-      ash.children.forEach((m, i) => {
-        const a = layout.ash[i % layout.ash.length];
-        const fall = Math.max(0, (age - 400) / 1000) * a.fall;
-        m.position.set(a.x, Math.max(0.05, 1.8 - fall), a.z);
-        m.material.opacity = Math.max(0, 0.85 - (age - 400) / 1600);
-      });
-    }
-  });
-  if (!layout) return null;
-  return (
-    <group ref={groupRef} visible={false}>
-      {/* the chain: glowing links, line then coil — one chain per target */}
-      {layout.links.map((l, i) => (
-        <mesh key={i} position={[l.x, l.y, l.z]} rotation={[0, l.rot, 0]}>
-          <torusGeometry args={[0.16, 0.05, 8, 12]} />
-          <meshBasicMaterial color="#ff6a1a" />
-        </mesh>
-      ))}
-      {/* the flame bursts, one per target */}
-      <group ref={burstGroupRef}>
-        {layout.tos.map((t, i) => (
-          <mesh key={i} position={[t.x, 1.2, t.z]}>
-            <sphereGeometry args={[1, 16, 12]} />
-            <meshBasicMaterial color="#ff7a1a" transparent opacity={0.9} blending={THREE.AdditiveBlending} depthWrite={false} />
-          </mesh>
-        ))}
-      </group>
-      {/* ash falling where each target stood */}
-      <group ref={ashRef}>
-        {layout.ash.map((a, i) => (
-          <mesh key={i} position={[a.x, 1.8, a.z]}>
-            <sphereGeometry args={[0.07, 6, 6]} />
-            <meshBasicMaterial color="#3a3230" transparent opacity={0.85} />
-          </mesh>
-        ))}
-      </group>
-    </group>
-  );
-}
 
 /**
  * Other users in Hades (presence sector 'hades'): each renders
@@ -1517,37 +1347,103 @@ function FoeFigures({ foes, reduced }) {
   );
 }
 
-// Statues are stone: they never move, never animate. A solid
-// monument with the victim's name, who turned them, and when.
+// Statues are stone: they never move. A solid monument with the
+// victim's name, who turned them, and when. The monument itself
+// never animates — only the granite wrap drifts, slow, so the light
+// plays across the stone (the standing wrap rule).
+//
+// THE STATUE IS THE VICTIM'S OWN MODEL (Merlin, Dec 4 ~23:55):
+// the granite stone texture wraps the model that was killed —
+// the texture conforms to the model's shape. It is NOT a generic
+// cone + sphere. model_kind (carried in victim_appearance) picks
+// the model: 'robed' renders the user-run character figure (the
+// same geometry FoeFigures renders for a living peer — robe,
+// shoulders, head, hood); 'shade' renders the shared ShadeFigure
+// shape (draped body, shoulders, hood, face shadow). The plinth
+// below keeps stoneSurface('hades') — it is the monument base,
+// not the petrified model. An unknown kind renders nothing but
+// the plinth + label: the record layer never lets one through
+// (sanitizeStatue drops it), so this branch is a guard, not a
+// fallback. (Yaw is not stored — both models are radially
+// symmetric, so a facing adds nothing to the render.)
 function Statues({ statues }) {
   const stone = useMemo(() => stoneSurface('hades'), []);
-  const stoneTex = useMemo(() => statueStoneTexture(), []);
+  const stoneTex = useMemo(() => makeStoneTexture(THREE, new THREE.TextureLoader()), []);
+  useFrame((state, dt) => {
+    scrollStone(stoneTex, Math.min(dt, 0.05));
+  });
   return (
     <group>
-      {(statues || []).map((s) => (
-        <group key={s.id} position={[s.x, 0, s.z]}>
-          <mesh position={[0, 0.25, 0]}>
-            <boxGeometry args={[1.6, 0.5, 1.6]} />
-            <meshStandardMaterial {...stone} color="#3a3a42" roughness={1} />
-          </mesh>
-          <mesh position={[0, 1.4, 0]}>
-            <coneGeometry args={[0.55, 2.4, 8]} />
-            <meshStandardMaterial map={stoneTex} color="#8a8a92" roughness={0.95} />
-          </mesh>
-          <mesh position={[0, 2.9, 0]}>
-            <sphereGeometry args={[0.34, 12, 10]} />
-            <meshStandardMaterial map={stoneTex} color="#8a8a92" roughness={0.95} />
-          </mesh>
-          {/* Constant screen size, capped width: a statue's story
-              is the longest label in the lair, and with
-              distanceFactor it filled the screen up close. It wraps
-              at 220 px now instead of running off the phone. */}
-          <Html center position={[0, 3.8, 0]} zIndexRange={[20, 0]} style={{ ...statueLabelStyle, whiteSpace: 'normal', maxWidth: 220, textAlign: 'center' }}>
-            🗿 {s.victim_name} — turned to stone by {s.petrifier_name}
-            {s.interim ? ' · standing on this device until the server list is live' : ''}
-          </Html>
-        </group>
-      ))}
+      {(statues || []).map((s) => {
+        const kind = s.model_kind || 'robed';
+        return (
+          <group key={s.id} position={[s.x, 0, s.z]}>
+            <mesh position={[0, 0.25, 0]}>
+              <boxGeometry args={[1.6, 0.5, 1.6]} />
+              <meshStandardMaterial {...stone} color="#3a3a42" roughness={1} />
+            </mesh>
+            {kind === 'robed' && (
+              <group position={[0, 0.5, 0]}>
+                {/* robe — the victim's own figure, in granite */}
+                <mesh position={[0, 1.1, 0]}>
+                  <coneGeometry args={[0.5, 2.2, 8]} />
+                  <meshStandardMaterial map={stoneTex} color="#ffffff" roughness={0.95} />
+                </mesh>
+                {/* shoulders */}
+                <mesh position={[0, 2.05, 0]} scale={[1.2, 0.55, 0.95]}>
+                  <sphereGeometry args={[0.34, 12, 10]} />
+                  <meshStandardMaterial map={stoneTex} color="#ffffff" roughness={0.95} />
+                </mesh>
+                {/* head + hood */}
+                <mesh position={[0, 2.45, 0]}>
+                  <sphereGeometry args={[0.32, 12, 10]} />
+                  <meshStandardMaterial map={stoneTex} color="#ffffff" roughness={0.95} />
+                </mesh>
+                <mesh position={[0, 2.62, 0]}>
+                  <coneGeometry args={[0.36, 0.55, 10]} />
+                  <meshStandardMaterial map={stoneTex} color="#ffffff" roughness={0.95} />
+                </mesh>
+              </group>
+            )}
+            {kind === 'shade' && (
+              <group position={[0, 1.7, 0]}>
+                {/* draped body — the shade's own figure, in granite.
+                    The shade group's origin is its centre, so it
+                    stands on the plinth at y 1.7. No emissive rim:
+                    stone does not glow. */}
+                <mesh position={[0, -0.25, 0]}>
+                  <coneGeometry args={[0.7, 1.9, 12]} />
+                  <meshStandardMaterial map={stoneTex} color="#ffffff" roughness={0.95} side={THREE.DoubleSide} />
+                </mesh>
+                {/* shoulders */}
+                <mesh position={[0, 0.55, 0]} scale={[1.15, 0.6, 0.9]}>
+                  <sphereGeometry args={[0.52, 16, 12]} />
+                  <meshStandardMaterial map={stoneTex} color="#ffffff" roughness={0.95} />
+                </mesh>
+                {/* hood */}
+                <mesh position={[0, 0.85, 0]}>
+                  <coneGeometry args={[0.42, 0.75, 12]} />
+                  <meshStandardMaterial map={stoneTex} color="#ffffff" roughness={0.95} side={THREE.DoubleSide} />
+                </mesh>
+                {/* face shadow under the hood — the dark hollow where
+                    a face would be; a stone statue keeps it dark */}
+                <mesh position={[0, 0.72, 0.12]}>
+                  <sphereGeometry args={[0.3, 12, 10]} />
+                  <meshBasicMaterial color="#050508" />
+                </mesh>
+              </group>
+            )}
+            {/* Constant screen size, capped width: a statue's story
+                is the longest label in the lair, and with
+                distanceFactor it filled the screen up close. It wraps
+                at 220 px now instead of running off the phone. */}
+            <Html center position={[0, 3.8, 0]} zIndexRange={[20, 0]} style={{ ...statueLabelStyle, whiteSpace: 'normal', maxWidth: 220, textAlign: 'center' }}>
+              🗿 {s.victim_name} — turned to stone by {s.petrifier_name}
+              {s.interim ? ' · standing on this device until the server list is live' : ''}
+            </Html>
+          </group>
+        );
+      })}
     </group>
   );
 }

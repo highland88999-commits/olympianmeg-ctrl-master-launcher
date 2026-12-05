@@ -244,7 +244,7 @@ describe('afterlife endless: the scenes stream and never clamp', () => {
     for (const realm of [...REALMS_380, 'ghost-rider']) {
       const scene = read(`app/${realm}/world3d.js`);
       assert.ok(scene.includes('StreamingGround'), `${realm}: streaming ground component`);
-      assert.ok(scene.includes('<Ground playerRef={playerRef} />'), `${realm}: Ground takes the player ref`);
+      assert.ok(scene.includes('<Ground playerRef={playerRef}'), `${realm}: Ground takes the player ref`);
       assert.ok(!scene.includes('circleGeometry args={[400, 64]}'), `${realm}: fixed r=400 disc is gone`);
       assert.ok(!scene.includes('clampPosition'), `${realm}: no clamp in the scene`);
     }

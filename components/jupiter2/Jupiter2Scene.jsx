@@ -26,6 +26,7 @@ import {
 import {
   LIGHTNING_MONSTER_MODELS, DEMOBAT_MODEL_ID, DEMOBAT_HEIGHT_M, modelUrlFor,
 } from '@/lib/jupiter2/models';
+import { stepProfileId, JUPITER2_STEP_STRIDE } from '@/lib/jupiter2/sounds';
 import { instantiateHawkins } from '@/lib/hawkins/loader';
 import { hawkinsModel } from '@/lib/hawkins/models';
 import { kickOffGlb } from '@/app/hollow-earth/model-loader';
@@ -170,7 +171,7 @@ function useKeys(inputRef) {
 // runs on stepJupiter2Walker (variable ground radius, Jupiter
 // gravity 24.79, shared 3.0 m/s take-off): Space or the page's
 // JUMP button hops (0.18 m — barely a hop, honest real gravity).
-function FirstPerson({ inputRef, speederRef, walkerRef, walkerStateRef, onRideChange, jumpRef }) {
+function FirstPerson({ inputRef, speederRef, walkerRef, walkerStateRef, onRideChange, jumpRef, sound }) {
   const { camera, gl } = useThree();
   const yaw = useRef(0.6);
   const pitch = useRef(-0.05);
@@ -199,6 +200,11 @@ function FirstPerson({ inputRef, speederRef, walkerRef, walkerStateRef, onRideCh
   const jumpQueued = useRef(false);
   const vrRef = useRef(0);
   const groundedRef = useRef(true);
+  // Footsteps (sounds round): distance the feet travelled since
+  // the last step sound; one step per stride, on foot only.
+  const stepAccumRef = useRef(0);
+  const stepCountRef = useRef(0);
+  const lastFeetRef = useRef(null);
   // The speeder's smoothed ground point: the flat (x, z) maps onto
   // the sphere, and the radius eases toward its target so driving
   // off the cliff drops instead of snapping 14 m in one frame.
@@ -447,6 +453,26 @@ function FirstPerson({ inputRef, speederRef, walkerRef, walkerStateRef, onRideCh
       vrRef.current = next.vr;
       groundedRef.current = next.grounded;
       feet.current.set(next.feet.x, next.feet.y, next.feet.z);
+      // Footsteps (sounds round): a step per stride of travel,
+      // at the walker's own feet — only while moving on foot and
+      // grounded. (The rig's yaw is negated for the engine: the
+      // rig's forward is (sin yaw, −cos yaw), the engine's is
+      // (−sin yaw, −cos yaw).)
+      if (sound && groundedRef.current && (fwd !== 0 || strafe !== 0)) {
+        const last = lastFeetRef.current;
+        lastFeetRef.current = { x: feet.current.x, y: feet.current.y, z: feet.current.z };
+        if (last) {
+          stepAccumRef.current += Math.hypot(feet.current.x - last.x, feet.current.y - last.y, feet.current.z - last.z);
+          while (stepAccumRef.current >= JUPITER2_STEP_STRIDE) {
+            stepAccumRef.current -= JUPITER2_STEP_STRIDE;
+            stepCountRef.current += 1;
+            sound.event(stepProfileId(stepCountRef.current), { x: feet.current.x, y: feet.current.y, z: feet.current.z }, { x: feet.current.x, y: feet.current.y, z: feet.current.z, yaw: -yaw.current });
+          }
+        }
+      } else {
+        lastFeetRef.current = { x: feet.current.x, y: feet.current.y, z: feet.current.z };
+        stepAccumRef.current = 0;
+      }
       const up = sphereSurfaceUp(feet.current, PLANET_R);
       const basis = sphereTangentBasis(feet.current, yaw.current, PLANET_R);
       const cp = Math.cos(pitch.current);
@@ -637,7 +663,7 @@ export function Jupiter2TouchControls({ inputRef, riding, onShoot, onFire, panel
 // layer under the haze, a lightning-lit sky wash, and twin bolts
 // on the hard flashes. Emissive flashes only — no new real lights;
 // the one flash light is the existing directional, driven harder.
-function StormRig({ dayF }) {
+function StormRig({ dayF, sound }) {
   const rainGeo = useMemo(() => {
     const bases = rainBases();
     const pos = new Float32Array(RAIN_COUNT * 3);
@@ -755,6 +781,18 @@ function StormRig({ dayF }) {
         const pts = boltPts(bolt.points);
         boltGeo.setFromPoints(pts);
         line.visible = true;
+        // Thunder (sounds round): the strike's ground point is
+        // the bolt's last point; near strikes crack, far ones
+        // roll. The listener is the walker's ground point with
+        // the camera's heading.
+        if (sound) {
+          const strike = pts.length ? pts[pts.length - 1] : null;
+          const fwd = new THREE.Vector3();
+          camera.getWorldDirection(fwd);
+          const listener = { x: camGround.x, y: camGround.y, z: camGround.z, yaw: Math.atan2(-fwd.x, -fwd.z) };
+          const d = strike ? Math.hypot(strike.x - camGround.x, strike.y - camGround.y, strike.z - camGround.z) : 999;
+          sound.event(d < 40 ? 'jupiter2-thunder' : 'jupiter2-thunder-far', strike ? { x: strike.x, y: strike.y, z: strike.z } : null, listener);
+        }
         if (twin) {
           const bolt2 = boltFor(now + 47);
           if (flash >= 0.7 && bolt2.points.length >= 8) {
@@ -1195,7 +1233,7 @@ function BlasterBolt({ blasterRef }) {
 }
 
 // --- scene content -----------------------------------------------------------
-function SceneContent({ timeOfDay, mode, inputRef, speederRef, walkerRef, walkerStateRef, brainRef, creaturesRef, leverStateRef, onSelect, selectedId, onRideChange, onLever, jumpRef, orbs, blasterRef }) {
+function SceneContent({ timeOfDay, mode, inputRef, speederRef, walkerRef, walkerStateRef, brainRef, creaturesRef, leverStateRef, onSelect, selectedId, onRideChange, onLever, jumpRef, orbs, blasterRef, sound }) {
   const sky = useMemo(() => jupiter2Sky(timeOfDay), [timeOfDay]);
   const groundGeo = useMemo(() => {
     // The planet itself: a sphere, displaced by the ground law —
@@ -1429,7 +1467,7 @@ function SceneContent({ timeOfDay, mode, inputRef, speederRef, walkerRef, walker
         <meshBasicMaterial map={spotTex} transparent opacity={0.9} depthWrite={false} />
       </mesh>
 
-      <StormRig dayF={sky.dayF} />
+      <StormRig dayF={sky.dayF} sound={sound} />
       <Creatures onSelect={onSelect} brainRef={brainRef} creaturesRef={creaturesRef} />
       <ElementalOrbField orbs={orbs} />
       <BlasterBolt blasterRef={blasterRef} />
@@ -1462,7 +1500,7 @@ function SceneContent({ timeOfDay, mode, inputRef, speederRef, walkerRef, walker
           maxPolarAngle={Math.PI * 0.52} minDistance={5} maxDistance={170} target={[0, JUPITER2_SPHERE_R, 0]} />
       )}
       {mode !== 'orbit' && (
-        <FirstPerson inputRef={inputRef} speederRef={speederRef} walkerRef={walkerRef} walkerStateRef={walkerStateRef} onRideChange={onRideChange} jumpRef={jumpRef} />
+        <FirstPerson inputRef={inputRef} speederRef={speederRef} walkerRef={walkerRef} walkerStateRef={walkerStateRef} onRideChange={onRideChange} jumpRef={jumpRef} sound={sound} />
       )}
     </>
   );
@@ -1475,7 +1513,7 @@ export function Jupiter2RealmContent(props) {
 
 export default function Jupiter2Scene({
   timeOfDay = 0.32, mode = 'walk', inputRef, onSelect, selectedId, jumpRef, shootRef = null,
-  stageSize = null, exclusions = null,
+  stageSize = null, exclusions = null, sound = null,
 }) {
   const [ready, setReady] = useState(false);
   const speederRef = useRef(createSpeederState());
@@ -1605,6 +1643,7 @@ export default function Jupiter2Scene({
       return { ok: false, reason: 'cooldown' };
     }
     blasterRef.current.lastShotMs = now;
+    if (sound) sound.ui('jupiter2-blaster');
     const creatures = creaturesRef.current;
     const ground = walkerStateRef.current.feet
       ? { x: walkerStateRef.current.feet.x, y: walkerStateRef.current.feet.y, z: walkerStateRef.current.feet.z }
@@ -1688,6 +1727,7 @@ export default function Jupiter2Scene({
     lastFootStrikeRef.current = now;
     const feet = walkerStateRef.current.feet;
     if (!feet) return { ok: false, reason: 'no-feet' };
+    if (sound) sound.ui('jupiter2-blaster');
     // The walker's forward on the sphere, from the live yaw the rig
     // writes every frame — the same basis the camera looks along.
     const yaw = walkerRef.current.yaw || 0;
@@ -1903,6 +1943,13 @@ export default function Jupiter2Scene({
         if (hunt.mode === 'attack' && entry.target && strikeDue(entry.lastStrikeMs, now)) {
           entry.lastStrikeMs = now;
           entry.strike = { target: { ...entry.target }, atMs: now };
+          // The strike ROARS (sounds round): the lightning
+          // monster at its own position, the demobat screeching
+          // from the air — heard from the walker's feet.
+          if (sound) {
+            const listener = feet ? { x: feet.x, y: feet.y, z: feet.z, yaw: -(walkerRef.current.yaw || 0) } : null;
+            sound.event(c.kind === 'demobat' ? 'jupiter2-bat' : 'jupiter2-monster', pos, listener);
+          }
           if (hunt.targetKind === 'walker') {
             // Shield first (elemental orbs): the bought shield
             // absorbs the strike hit before HP does.
@@ -2009,6 +2056,7 @@ export default function Jupiter2Scene({
       if (feetPos && orbsRef.current.length > 0) {
         const { collected, remaining } = collectOrbs(orbsRef.current, prevFeetRef.current, feetPos);
         if (collected.length > 0) {
+          if (sound) sound.ui('jupiter2-collect');
           let wallet = walletRef.current;
           for (const orb of collected) wallet = addOrb(wallet, orb.element);
           walletRef.current = wallet;
@@ -2052,7 +2100,15 @@ export default function Jupiter2Scene({
     dismountSpeeder(sp);
     setRiding(false);
   };
-  const onRideChange = (mounted) => setRiding(mounted);
+  const onRideChange = (mounted) => {
+    setRiding(mounted);
+    // The speeder loop (sounds round): the thruster hums while
+    // riding and cuts the moment the walker steps off.
+    if (sound) {
+      if (mounted) sound.startLoop('jupiter2-speeder');
+      else sound.stopLoop('jupiter2-speeder');
+    }
+  };
 
   const onLever = () => {
     const lv = leverRef.current;
@@ -2061,6 +2117,7 @@ export default function Jupiter2Scene({
       setLeverUi(leverStatus(lv, Date.now()));
       return;
     }
+    if (sound) sound.ui('jupiter2-oblivion');
     setLeverUi({ phase: 'warned', countdown: null });
   };
   const confirmLever = async () => {
@@ -2171,7 +2228,7 @@ export default function Jupiter2Scene({
           brainRef={brainRef} creaturesRef={creaturesRef} leverStateRef={leverRef}
           onSelect={onSelect} selectedId={selectedId}
           onRideChange={onRideChange} onLever={onLever} jumpRef={jumpRef}
-          orbs={orbsUi} blasterRef={blasterRef}
+          orbs={orbsUi} blasterRef={blasterRef} sound={sound}
         />
       </Canvas>
       {!ready && (

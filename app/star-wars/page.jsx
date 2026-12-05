@@ -32,6 +32,13 @@ import { starWarsVehicleOptions, summonSpawnPose } from '@/lib/world/vehicle-sel
 import { speederInPromptRange, speederDismountSpot } from './riding';
 import { graphicForPlanet, artScrimBackground, NEUTRAL_GRAPHIC } from '../../lib/star-wars/menu-graphics';
 import { lifeFor } from './operators';
+import { isFxEnabled } from '@/lib/fx';
+import { createSoundEngine } from '@/lib/sound/engine';
+import { SEED_PROFILES } from '@/lib/sound/seed-profiles';
+import {
+  STARWARS_SOUND_PROFILES,
+  STARWARS_AMBIENT_ID,
+} from '@/lib/starwars/sounds';
 
 const BANNER_CLEAR = 'max(3.5rem, calc(env(safe-area-inset-top) + 3rem))';
 const BOTTOM_CLEAR = 'max(1.5rem, calc(env(safe-area-inset-bottom) + 1rem))';
@@ -142,6 +149,39 @@ export default function StarWarsPage() {
   const [lifeCard, setLifeCard] = useState(null); // tapped life: { name, line, kind, planet }
   const [roamCard, setRoamCard] = useState(true); // free-roam banner: full card -> chip
 
+  // Sounds (Dec 4, 2026): real recordings through the shared engine.
+  // The engine is created once per page lifetime; the zone effect
+  // below plays sounds with real source/listener positions, and menu
+  // actions play centred UI sounds. Mute follows the launcher FX
+  // setting (isFxEnabled) at creation — the launcher gear is the
+  // mute control.
+  const soundRef = useRef(null);
+  const soundLogRef = useRef([]);
+  const getSound = useCallback(() => {
+    if (!soundRef.current) {
+      const eng = createSoundEngine({ profiles: [...SEED_PROFILES, ...STARWARS_SOUND_PROFILES] });
+      eng.setMuted(!isFxEnabled());
+      soundRef.current = eng;
+      if (typeof window !== 'undefined') window.__starwarsSound = { engine: eng, log: soundLogRef.current };
+    }
+    return soundRef.current;
+  }, []);
+  // Sound log: last 50 plays, for the headless probe and phone
+  // debugging (window.__starwarsSound). Entries: { id, played, reason, dist }.
+  const playSfx = useCallback((id, sourcePos, listenerPos) => {
+    const sound = getSound();
+    const from = sourcePos || null;
+    const to = listenerPos || null;
+    const dist = from && to
+      ? Math.hypot(from.x - to.x, (from.y || 0) - (to.y || 0), from.z - to.z)
+      : null;
+    const res = sound.playSound(id, null, from, to);
+    soundLogRef.current.push({ id, played: res.played, reason: res.reason, dist: dist == null ? null : Math.round(dist * 10) / 10 });
+    if (soundLogRef.current.length > 50) soundLogRef.current.shift();
+    return res;
+  }, [getSound]);
+  const sfxUi = useCallback((id) => playSfx(id, null, null), [playSfx]);
+
   const showToast = useCallback((msg) => {
     setToast(msg);
     clearTimeout(toastTimer.current);
@@ -149,6 +189,19 @@ export default function StarWarsPage() {
   }, []);
 
   useEffect(() => { introRef.current = intro; }, [intro]);
+
+  // FX system: unlock the sound engine on the first gesture (deep
+  // links may land here without passing through the hub).
+  useEffect(() => {
+    const unlock = () => getSound().unlock();
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      try { soundRef.current?.stopLoop(STARWARS_AMBIENT_ID); } catch { /* noop */ }
+    };
+  }, [getSound]);
 
   /* Free-roam banner law (Merlin QA 2026-10-23): the full "no
    * objectives" card shows on entry, then fades after ~6 s of
@@ -181,6 +234,9 @@ export default function StarWarsPage() {
   // Enter a world. kind: 'mission' (with missionId) or 'roam'.
   // Progress and unlocks only ever change in mission mode.
   const travelTo = useCallback((id, kind, missionId) => {
+    // Travelling to a planet: the hyperspace jump recording.
+    getSound().unlock();
+    sfxUi('starwars-jump');
     setSelectedId(null);
     setCardView('main');
     setBeatOverlay(false);
@@ -192,12 +248,16 @@ export default function StarWarsPage() {
     setPlanetId(id);
     setIntro(true);
     setMode('zone');
-  }, []);
+  }, [getSound, sfxUi]);
 
   const startExploring = useCallback(() => {
+    // Dismissing the zone intro is the gesture: the bridge-tone bed
+    // starts here, never over the greeting overlay.
     missionStartRef.current = performance.now();
     setIntro(false);
-  }, []);
+    getSound().unlock();
+    getSound().startLoop(STARWARS_AMBIENT_ID);
+  }, [getSound]);
 
   // Mission clock: ticks while a mission is live (intro dismissed, not
   // yet complete). Drives the par display in the HUD.
@@ -265,6 +325,7 @@ export default function StarWarsPage() {
       const galaxy = buildGalaxy(THREE, canvas, PLANETS, CHAPTERS, progress,
         (id) => {
           if (isPlanetUnlocked(progress, id)) {
+            sfxUi('starwars-ui-tap');
             setSelectedId(id);
             setCardView('main');
           } else {
@@ -347,6 +408,7 @@ export default function StarWarsPage() {
           : 0;
         setFinishInfo({ seconds: secs, par: mission && mission.par ? mission.par : null });
         setBeatOverlay(true);
+        sfxUi('starwars-mission-complete');
       };
 
       const checkBeat = (x, z) => {
@@ -361,6 +423,10 @@ export default function StarWarsPage() {
             if (cpZone) cpZone.material.color.set(0x44ff77);
             reached += 1;
             setBeatState({ reached, total });
+            // Checkpoint reached: the confirm chime, from the ring.
+            playSfx('starwars-checkpoint', { x: cp.x, z: cp.z }, !isFly && walker
+              ? { x: walker.pos.x, y: 1.6, z: walker.pos.z, yaw: walker.yaw }
+              : { x: flight.x, y: flight.y, z: flight.z, yaw: flight.yaw });
             if (reached >= cps.length && !zone.target) complete();
           }
           return;
@@ -401,6 +467,7 @@ export default function StarWarsPage() {
           setMountedId(id);
           ridePromptRef.current = null;
           setRidePrompt(null);
+          playSfx('starwars-mount', { x: v.state.x, z: v.state.z }, { x: walker.pos.x, y: 1.6, z: walker.pos.z, yaw: walker.yaw });
         },
         dismount() {
           if (!mounted || !walker) return;
@@ -658,6 +725,7 @@ export default function StarWarsPage() {
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
       if (cleanup) cleanup();
+      try { soundRef.current?.stopLoop(STARWARS_AMBIENT_ID); } catch { /* noop */ }
       vehicleApiRef.current = null;
       ridePromptRef.current = null;
       setRidePrompt(null);
@@ -749,6 +817,7 @@ export default function StarWarsPage() {
             <p style={styles.swProg}>{doneCount} of {SAGA.length} worlds explored</p>
             <button style={styles.btn} onClick={beginSaga}>Begin the saga</button>
             <button style={{ ...styles.btn, ...styles.btnGhost }} onClick={() => setMode('map')}>Galaxy map</button>
+            <p style={{ fontSize: 11, color: '#71717a', letterSpacing: 1, marginTop: 4, textAlign: 'center' }}>Sound effects by vinish.dev, CC BY 4.0</p>
           </div>
         </div>
       )}

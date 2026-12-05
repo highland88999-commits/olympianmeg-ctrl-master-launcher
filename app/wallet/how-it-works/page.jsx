@@ -28,8 +28,23 @@ const STEPS = [
 
 export const metadata = {
   title: 'How it works — Doomsday',
-  description:
-    'Earn, accumulate, and withdraw on Doomsday: how the wallet and the financial system release work.',
+  description: 'Earn, accumulate, and withdraw on Doomsday: how the wallet and the financial system release work.',
+  alternates: { canonical: `https://olympusverse.com/wallet/how-it-works` },
+  openGraph: {
+    title: 'How it works — Doomsday' + ' | NEXUS VORTEX',
+    description: 'Earn, accumulate, and withdraw on Doomsday: how the wallet and the financial system release work.',
+    url: `https://olympusverse.com/wallet/how-it-works`,
+    siteName: 'NEXUS VORTEX',
+    type: 'website',
+    locale: 'en_US',
+    images: [{ url: 'https://olympusverse.com/og-image.png', width: 1200, height: 600 }],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'How it works — Doomsday' + ' | NEXUS VORTEX',
+    description: 'Earn, accumulate, and withdraw on Doomsday: how the wallet and the financial system release work.',
+    images: ['https://olympusverse.com/og-image.png'],
+  },
 };
 
 export default function HowItWorks() {

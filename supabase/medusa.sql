@@ -1,9 +1,11 @@
 -- ============================================================================
--- MEDUSA'S LAIR — STAGED, DO NOT RUN YET.
+-- MEDUSA'S LAIR — RAN Nov 15 ~03:09-03:27 in the Supabase SQL
+-- Editor (verified by query: medusa_heads + medusa_statues live).
+-- The "STAGED, DO NOT RUN YET" header was stale — this file HAS
+-- run. Do NOT re-run it blindly: the tables already exist.
 --
 -- Merlin, 2026-11-15: one head per user (medusa_heads), permanent
--- statues for everyone (medusa_statues). Running this file needs
--- Merlin's explicit green light (the Supabase SQL gate).
+-- statues for everyone (medusa_statues).
 --
 -- The head is REUSABLE: one per user, use it as often as you like
 -- (Nov 15 ~02:08). Upgrades are FLAT 20 orc shards each (Nov 15

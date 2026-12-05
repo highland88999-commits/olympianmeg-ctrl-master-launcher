@@ -1,9 +1,25 @@
 import type { Metadata } from "next";
 import "./fortress.css";
 
-export const metadata: Metadata = {
+export const metadata = {
   title: "Olympus | Personal Fortress",
   description: "Secure 3D Crystal Data Vault",
+  alternates: { canonical: `https://olympusverse.com/fortress-of-solitude` },
+  openGraph: {
+    title: "Olympus | Personal Fortress" + ' | NEXUS VORTEX',
+    description: "Secure 3D Crystal Data Vault",
+    url: `https://olympusverse.com/fortress-of-solitude`,
+    siteName: 'NEXUS VORTEX',
+    type: 'website',
+    locale: 'en_US',
+    images: [{ url: 'https://olympusverse.com/images/fortress-of-solitude/bg.webp' }],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: "Olympus | Personal Fortress" + ' | NEXUS VORTEX',
+    description: "Secure 3D Crystal Data Vault",
+    images: ['https://olympusverse.com/images/fortress-of-solitude/bg.webp'],
+  },
   manifest: "/manifest.json",
 };
 

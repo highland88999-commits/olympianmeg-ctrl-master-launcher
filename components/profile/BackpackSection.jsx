@@ -292,8 +292,8 @@ export default function BackpackSection() {
                   // change it — selection IS the use). Head, chain
                   // and Other: the orb selects the row and opens its
                   // detail (their uses live where they work — the
-                  // head petrifies in the lair, the chain throws in
-                  // the realms — so the pack shows, never fires).
+                  // head petrifies in the lair, the chain throws anywhere
+                  // in Olympus — so the pack shows, never fires).
                   // Materials / collectibles / consumables keep
                   // today's display: their use is at a merchant or
                   // an upgrade bench, and the trade is the use.

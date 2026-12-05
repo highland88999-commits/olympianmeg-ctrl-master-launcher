@@ -11,6 +11,14 @@ import { preloadGlb } from "@/app/hollow-earth/model-loader";
 import OrbButton, { OrbLabel } from "@/components/world/OrbButton";
 import { useOrbDock } from "@/components/world/useOrbDock";
 import { jupiter2DockExclusions, JUPITER2_ORB_SIZES } from "@/lib/jupiter2/hud-layout";
+import { createSoundEngine } from "@/lib/sound/engine";
+import { SEED_PROFILES } from "@/lib/sound/seed-profiles";
+import { isFxEnabled } from "@/lib/fx";
+import {
+  JUPITER2_SOUND_PROFILES,
+  JUPITER2_AMBIENT_ID,
+  JUPITER2_SOUND_CREDIT,
+} from "@/lib/jupiter2/sounds";
 
 // R3F scene loads client-side only (WebGL).
 const Jupiter2Scene = dynamic(() => import("@/components/jupiter2/Jupiter2Scene"), {
@@ -47,6 +55,41 @@ function timeString(t) {
 export default function Jupiter2Page() {
   const inputRef = useRef({ keys: { fwd: false, back: false, left: false, right: false, up: false, down: false, boost: false } });
   const jumpRef = useRef(false);
+  // SOUNDS (Merlin, Dec 4, 2026 — site-wide sounds round): the
+  // shared engine with Jupiter 2's profiles — storm bed, thunder,
+  // monster roars, bat screeches, speeder loop, blaster, orb
+  // pickup, jump, lever, UI taps. Unlock on the first gesture
+  // (never autoplay); mute follows the launcher FX setting. The
+  // stable facade goes into the scene as the `sound` prop, so the
+  // scene's own events (thunder, strikes, footsteps, lever, fire)
+  // play through the same engine. Log mirrors Enyo's.
+  const soundRef = useRef(null);
+  const [soundUnlocked, setSoundUnlocked] = useState(false);
+  const soundLogRef = useRef([]);
+  const getSound = () => {
+    if (!soundRef.current) {
+      soundRef.current = createSoundEngine({ profiles: [...SEED_PROFILES, ...JUPITER2_SOUND_PROFILES] });
+      soundRef.current.setMuted(!isFxEnabled());
+      if (typeof window !== "undefined") window.__jupiter2Sound = { log: soundLogRef.current, engine: soundRef.current };
+    }
+    return soundRef.current;
+  };
+  const sfx = (id, sourcePos = null, listenerPos = null) => {
+    const res = getSound().playSound(id, null, sourcePos, listenerPos);
+    soundLogRef.current = [...soundLogRef.current.slice(-49), { id, at: Date.now(), played: !!(res && res.played), reason: (res && res.reason) || null }];
+    if (typeof window !== "undefined") window.__jupiter2Sound = { log: soundLogRef.current, engine: soundRef.current };
+    return res;
+  };
+  const sfxUi = (id) => sfx(id);
+  const soundFacadeRef = useRef(null);
+  if (!soundFacadeRef.current) {
+    soundFacadeRef.current = {
+      event: (id, sourcePos, listenerPos) => sfx(id, sourcePos, listenerPos),
+      ui: (id) => sfxUi(id),
+      startLoop: (id) => getSound().startLoop(id),
+      stopLoop: (id) => getSound().stopLoop(id),
+    };
+  }
   const [time, setTime] = useState(0.32);
   // Day/night (the shared law, same as Mars): the clock runs on REAL
   // time by default — timeOfDay01 for the walker's place (real
@@ -143,6 +186,43 @@ export default function Jupiter2Page() {
     document.title = "Jupiter 2 — Inside the Storm";
   }, []);
 
+  // Sounds: unlock on the first gesture; the storm bed starts
+  // then. Loops stop on unmount. The FX setting is re-read on a
+  // storage event (toggled in the launcher, another tab).
+  useEffect(() => {
+    const unlock = () => {
+      try {
+        getSound().unlock();
+        setSoundUnlocked(true);
+      } catch { /* audio unavailable */ }
+    };
+    window.addEventListener("pointerdown", unlock, { once: true });
+    window.addEventListener("keydown", unlock, { once: true });
+    const onStorage = (e) => {
+      if (e.key === "nexus_fx_enabled" && soundRef.current) {
+        try { soundRef.current.setMuted(!isFxEnabled()); } catch { /* ignore */ }
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+      window.removeEventListener("storage", onStorage);
+      try {
+        const s = soundRef.current;
+        if (s) { s.stopLoop(JUPITER2_AMBIENT_ID); s.stopLoop("jupiter2-speeder"); }
+      } catch { /* already stopped */ }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!soundUnlocked) return undefined;
+    getSound().startLoop(JUPITER2_AMBIENT_ID);
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [soundUnlocked]);
+
   // Warm the creature downloads before the scene mounts, so the
   // first monsters and bats appear from cache, not cold fetch.
   useEffect(() => {
@@ -151,10 +231,12 @@ export default function Jupiter2Page() {
   }, []);
 
   function select(sel) {
+    sfxUi("jupiter2-ui-tap");
     setSelected(sel || null);
   }
 
   function toggleMode(m) {
+    sfxUi("jupiter2-ui-tap");
     setMode((prev) => (prev === m ? "walk" : m));
   }
 
@@ -220,6 +302,7 @@ export default function Jupiter2Page() {
           jumpRef={jumpRef}
           stageSize={stageSize}
           exclusions={exclusions}
+          sound={soundFacadeRef.current}
         />
         {/* FULLSCREEN orb — the maximize button sits at the very top
             right OF the game screen (Merlin, Nov 16 — standing law),
@@ -227,14 +310,14 @@ export default function Jupiter2Page() {
             EXIT orb instead; the speeder column lives top-left, so
             nothing can sit on this corner. */}
         {!fullscreen && (
-          <OrbButton ariaLabel="Enter fullscreen" onClick={() => setFullscreen(true)}
+          <OrbButton ariaLabel="Enter fullscreen" onClick={() => { setFullscreen(true); sfxUi("jupiter2-ui-tap"); }}
             style={{ position: 'absolute', right: 12, top: 12, zIndex: 9 }}>
             <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>⛶</span>
             <OrbLabel>FULL</OrbLabel>
           </OrbButton>
         )}
         {fullscreen && (
-          <OrbButton ariaLabel="Exit fullscreen" onClick={() => setFullscreen(false)}
+          <OrbButton ariaLabel="Exit fullscreen" onClick={() => { setFullscreen(false); sfxUi("jupiter2-ui-tap"); }}
             style={{ position: 'absolute', right: 12, top: 12, zIndex: 9 }}>
             <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>✕</span>
             <OrbLabel>EXIT</OrbLabel>
@@ -253,7 +336,7 @@ export default function Jupiter2Page() {
         {mode === 'walk' && !selected && (
           <OrbButton ariaLabel="Jump" size={76}
             {...dock.bind('jump', {
-              onPointerDown: () => { jumpRef.current = true; },
+              onPointerDown: () => { jumpRef.current = true; sfxUi("jupiter2-jump"); },
               // A drag is not a jump: standing the queued jump down
               // the moment the press becomes a drag.
               onDragStart: () => { jumpRef.current = false; },
@@ -303,12 +386,12 @@ export default function Jupiter2Page() {
         {presets.map(([label, t], i) => {
           const Icon = PRESET_ICONS[i % PRESET_ICONS.length];
           return (
-            <OrbButton key={label} onClick={() => setManualTime(t)} ariaLabel={`Set time to ${label}`}>
+            <OrbButton key={label} onClick={() => { setManualTime(t); sfxUi("jupiter2-ui-tap"); }} ariaLabel={`Set time to ${label}`}>
               <Icon /><OrbLabel>{label.toUpperCase()}</OrbLabel>
             </OrbButton>
           );
         })}
-        <OrbButton active={liveTime} onClick={resumeLiveTime} aria-pressed={liveTime} ariaLabel="Follow real time">
+        <OrbButton active={liveTime} onClick={() => { resumeLiveTime(); sfxUi("jupiter2-ui-tap"); }} aria-pressed={liveTime} ariaLabel="Follow real time">
           <IcSun /><OrbLabel>LIVE</OrbLabel>
         </OrbButton>
         <OrbButton active={mode === "walk"} onClick={() => toggleMode("walk")} aria-pressed={mode === "walk"} ariaLabel={mode === "walk" ? "Walking" : "Walk"}>
@@ -349,6 +432,7 @@ export default function Jupiter2Page() {
             <span className="diet"><IcBolt /> Pulling it warns first — only an explicit confirm arms oblivion.</span>
           </div>
         </div>
+        <div style={{ opacity: 0.55, fontSize: 11, marginTop: 12 }}>{JUPITER2_SOUND_CREDIT}</div>
       </section>
     </main>
   );

@@ -2,13 +2,14 @@
 -- SOUL ARRIVALS — the Land of the Dead's server-side field
 -- (Merlin, 2026-11-16 ~04:02, Land of the Dead round, worker D).
 --
--- *** NOT RUN *** — staged only, like supabase/souls.sql was
--- before it ran. Executes when Merlin gives the SQL green light.
--- Until it runs, kill-event arrivals are DEVICE-LOCAL only
+-- *** RAN Dec 3 ~04:52 *** — public.soul_arrivals is live (0 rows,
+-- RLS on + public-read policy), written through POST
+-- /api/afterlife/soul-arrivals (Dec 5, Medusa statue round).
+-- The "NOT RUN" header was stale. Do NOT re-run blindly.
+-- Kill-event arrivals are still recorded DEVICE-LOCAL too
 -- (localStorage key 'olympus:land-of-the-dead:arrivals:v1', written
--- by recordSoulArrival in lib/land-of-the-dead/souls.js) — the
--- Land of the Dead page shows the seed + the device's own
--- arrivals, never a shared field.
+-- by recordSoulArrival in lib/land-of-the-dead/souls.js); the
+-- server copy is the shared field, reported alongside.
 --
 -- WHY A NEW TABLE: the server soul ledger (supabase/souls.sql) is
 -- a BALANCE ledger — it holds how many souls a user owns. It has

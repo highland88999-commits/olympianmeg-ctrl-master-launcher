@@ -16,7 +16,7 @@ import {
   MEDUSA_SNAKE_COUNT,
   ORC_SHARD_ITEM_ID,
   PETRIFY_RANGE_M,
-  PETRIFY_RESPAWN_M,
+  PETRIFY_RESPAWN,
   UPGRADE_SHARD_COST,
   MAX_UPGRADE_LEVEL,
   MAX_VICTIMS_PER_USE,
@@ -26,7 +26,6 @@ import {
   reformInS,
   medusaHeadItem,
   foesInPetrifyCone,
-  petrifyRespawnSpot,
   statueRecordFor,
   sanitizeStatue,
   blockedByStatue,
@@ -151,16 +150,12 @@ describe('the petrify gaze', () => {
     assert.deepEqual(foesInPetrifyCone(0, 0, 0, foes, 0), []);
   });
 
-  it('respawns the victim exactly 100 m away — no edge to clamp to any more', () => {
-    assert.equal(PETRIFY_RESPAWN_M, 100);
-    const spot = petrifyRespawnSpot(0, 0, 0);
-    assert.deepEqual(spot, { x: 100, z: 0 });
-    const d = Math.hypot(petrifyRespawnSpot(10, 10, Math.PI).x - 10, petrifyRespawnSpot(10, 10, Math.PI).z - 10);
-    assert.ok(Math.abs(d - 100) < 1e-9);
-    // ENDLESS (Merlin, Nov 18, 2026): a statue anywhere wakes its
-    // victim 100 m away — the raw offset, no world-edge clamp.
-    const edge = petrifyRespawnSpot(370, 0, 0);
-    assert.deepEqual(edge, { x: 470, z: 0 });
+  it('wakes the victim in the Lake of Fire in Hell — the 100 m Dutchman wake is superseded', () => {
+    // Merlin, Dec 4 ~23:53. The old law (PETRIFY_RESPAWN_M = 100,
+    // petrifyRespawnSpot) is gone: the victim travels through the
+    // chain's door (setLakeLanding + travel('/hell')) and lands at
+    // the lake's rim, wherever the statue stands.
+    assert.deepEqual(PETRIFY_RESPAWN, { route: '/hell', place: 'the Lake of Fire' });
   });
 });
 

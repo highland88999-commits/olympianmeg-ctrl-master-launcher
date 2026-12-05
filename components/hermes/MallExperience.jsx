@@ -7,19 +7,21 @@
 // the very top right. Walking through a storefront doorway
 // enters that business's CGI interior (NOT an iframe, NOT a new
 // tab); walking through the interior's return arch brings you
-// back to the storefront. A placeholder doorway opens the claim
-// panel instead — $2.00/year, the Hermes precedent, until Merlin
-// rules otherwise. A claimed listing's showroom carries a portal
+// back to the storefront. A placeholder doorway opens the
+// interior instead, its feature wall the claim panel — $2.00/year,
+// the Hermes precedent, until Merlin rules otherwise. A claimed listing's showroom carries a portal
 // on its BACK wall (Merlin, Nov 28 ~16:04): walk through it and
 // the listing's injected link opens in a new tab — the link is
-// where walking through a store takes you. The Visit-site
-// button and the wall tap stay as the fallback way to reach the
-// same link; placeholders get no portal.
+// where walking through a store takes you. Walking through is
+// the ONLY way in (Merlin, Dec 4 ~23:26): the Visit-site button
+// and the in-store pop-up menu are gone. Tapping the portal
+// itself, or the feature wall, still reaches the same link as a
+// tap fallback; placeholders get no portal.
 //
 // The paid directory below (DirectoryGrid + SubmitDrawer +
 // OnlineMall) is untouched: the 3D mall is the way in, the
 // directory is still the record. The DIRECTORY orb scrolls down
-// to it; the claim button scrolls to the submit drawer.
+// to it; tapping the feature wall in an unclaimed store scrolls to the submit drawer.
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
@@ -50,7 +52,6 @@ import {
   portalUrlFor,
   portalFireState,
 } from '@/lib/mall/layout';
-import { LISTING_TERMS, CATEGORIES } from '@/lib/hermes/listings';
 
 const MALL_ACCENT = MALL_MAGENTA;
 
@@ -78,11 +79,7 @@ export default function MallExperience({ listings = [] }) {
   const portalArmedRef = useRef(true);
   const portalFiredAtRef = useRef(0);
   const noticeTimerRef = useRef(null);
-  // The leave() below lives inside the mount effect; the panel
-  // (rendered outside it) reaches it through this ref.
-  const leaveRef = useRef(() => {});
 
-  const [entered, setEntered] = useState(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [notice, setNotice] = useState(null);
 
@@ -127,17 +124,17 @@ export default function MallExperience({ listings = [] }) {
 
     const doorwayOpen = (n) => (cooldownsRef.current.get(n) || 0) <= Date.now();
 
-    // The back-wall portal's way out (and the Visit-site
-    // button's and wall tap's, below): the listing's injected
-    // link, opened in a new tab — the directory's external-
-    // links rule. If the browser blocks the tab (a walk-through
-    // fires from the frame loop, not a tap), the notice says so
-    // and the button/tap still reach the same link.
+    // The back-wall portal's way out (and the portal tap's and
+    // wall tap's, below): the listing's injected link, opened in
+    // a new tab — the directory's external-links rule. If the
+    // browser blocks the tab (a walk-through fires from the frame
+    // loop, not a tap), the notice says so and the taps still
+    // reach the same link.
     const openSite = (storefront) => {
       const url = portalUrlFor(storefront);
       if (!url) return;
       window.open(url, '_blank', 'noopener');
-      flashNotice(`Opening ${storefront.listing.root_domain || url} in a new tab — if nothing opened, tap Visit site`);
+      flashNotice(`Opening ${storefront.listing.root_domain || url} in a new tab — if nothing opened, tap the portal`);
     };
 
     const enter = (storefront) => {
@@ -150,7 +147,6 @@ export default function MallExperience({ listings = [] }) {
       walker.pos.z = pose.z;
       walker.yaw = pose.yaw;
       walker.pitch = 0;
-      setEntered(storefront);
       flashNotice(storefront.placeholder
         ? 'This storefront is yours to claim'
         : `Welcome to ${storefront.name} — the portal at the back opens their site`);
@@ -166,13 +162,8 @@ export default function MallExperience({ listings = [] }) {
       walker.pos.z = pose.z;
       walker.yaw = pose.yaw;
       walker.pitch = 0;
-      setEntered(null);
       flashNotice('Back in the mall');
     };
-    // The Leave-store button and the return-arch tap both call
-    // this same leave(); keep a ref so the panel (rendered
-    // outside this effect) can reach it.
-    leaveRef.current = leave;
 
     // Drag-look + tap-to-enter (the walk-through trigger is the
     // primary way in; tapping a doorway is the second way).
@@ -195,14 +186,14 @@ export default function MallExperience({ listings = [] }) {
       // doorway discs 2 km away must never answer a tap through
       // the room's walls (the ray ignores untargeted walls).
       const targets = insideRef.current
-        ? [world.interiorFeatureMesh, world.interiorReturnDisc, world.interiorPortalDisc].filter(Boolean)
+        ? [world.interiorFeatureMesh, world.interiorReturnDisc, world.interiorPortalPanel].filter(Boolean)
         : [...world.doorwayMeshes()];
       const hits = raycaster.intersectObjects(targets, false);
       if (!hits.length) return;
       const hit = hits[0].object;
       if (insideRef.current) {
         if (hit === world.interiorReturnDisc) { leave(); return; }
-        if (hit === world.interiorPortalDisc) { openSite(insideRef.current); return; }
+        if (hit === world.interiorPortalPanel) { openSite(insideRef.current); return; }
         if (hit === world.interiorFeatureMesh) {
           const sf = insideRef.current;
           if (sf.placeholder) {
@@ -362,11 +353,6 @@ export default function MallExperience({ listings = [] }) {
     setFullscreen(false);
     setTimeout(() => scrollToId('hermes-directory'), 60);
   };
-  const goSubmit = () => {
-    setFullscreen(false);
-    setTimeout(() => scrollToId('hermes-submit'), 60);
-  };
-
   return (
     <div
       ref={stageRef}
@@ -375,7 +361,6 @@ export default function MallExperience({ listings = [] }) {
         : { position: 'relative', width: '100%', height: '100dvh', overflow: 'hidden', background: '#0a0618' }}
     >
       <div ref={mountRef} style={{ position: 'absolute', inset: 0 }} />
-      <style>{`.hub-btn { transition: transform 120ms ease, opacity 120ms ease; } .hub-btn:active { transform: scale(0.94); opacity: 0.8; }`}</style>
 
       {/* Top bar: title left, Leave right under the fullscreen orb. */}
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 6, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', pointerEvents: 'none' }}>
@@ -425,49 +410,6 @@ export default function MallExperience({ listings = [] }) {
         </OrbButton>
       </ControlsCore>
 
-      {/* Inside a store: the business panel. Walking still works
-          — the panel is a sheet, not a freeze — so the walker can
-          reach the return arch; Leave store is the easy way out.
-          Bottom 236 clears the DIRECTORY orb (bottom 168..224)
-          by 12 px and the joystick row below it — no overlap. */}
-      {entered && (
-        <div role="dialog" aria-label={entered.placeholder ? 'Unclaimed storefront' : entered.name}
-          style={{ position: 'absolute', left: '50%', bottom: 'calc(236px + env(safe-area-inset-bottom))', transform: 'translateX(-50%)', zIndex: 9, width: 'min(340px, calc(100% - 24px))', background: 'rgba(10, 6, 24, 0.92)', border: `1px solid ${MALL_ACCENT}`, borderRadius: 16, padding: '14px 16px', color: '#fff', pointerEvents: 'auto' }}>
-          <div style={{ fontSize: 17, fontWeight: 800, letterSpacing: 0.5 }}>{entered.name}</div>
-          <div style={{ fontSize: 12, color: entered.placeholder ? MALL_ACCENT : (entered.accent || '#00e5ff'), marginTop: 4 }}>
-            {entered.placeholder
-              ? `Unclaimed storefront — ${LISTING_TERMS.feeDisplay} / year`
-              : (CATEGORIES[entered.listing.category] || entered.listing.category || '')}
-          </div>
-          {!entered.placeholder && entered.listing && (
-            <div style={{ fontSize: 12, color: '#b8b0cc', marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {entered.listing.root_domain || entered.listing.url}
-            </div>
-          )}
-          <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-            {entered.placeholder ? (
-              <button type="button" className="hub-btn" onClick={goSubmit}
-                style={{ flex: 1, background: MALL_ACCENT, color: '#0a0618', border: 'none', borderRadius: 999, padding: '10px 12px', fontSize: 13, fontWeight: 800, cursor: 'pointer' }}>
-                Claim — {LISTING_TERMS.feeDisplay} / year
-              </button>
-            ) : (
-              <a href={entered.listing.url} target="_blank" rel="noopener noreferrer" className="hub-btn"
-                style={{ flex: 1, background: MALL_ACCENT, color: '#0a0618', borderRadius: 999, padding: '10px 12px', fontSize: 13, fontWeight: 800, textAlign: 'center', textDecoration: 'none' }}>
-                Visit site ↗
-              </a>
-            )}
-            <button type="button" className="hub-btn" onClick={() => leaveRef.current()}
-              style={{ background: 'rgba(255,255,255,0.08)', color: '#fff', border: '1px solid rgba(255,255,255,0.25)', borderRadius: 999, padding: '10px 14px', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
-              Leave store
-            </button>
-          </div>
-          <div style={{ fontSize: 11, color: '#8b849e', marginTop: 10, textAlign: 'center' }}>
-            {entered.placeholder
-              ? 'Or walk through the magenta arch to step back out'
-              : 'Walk through the portal at the back to visit their site — or the magenta arch to step back out'}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

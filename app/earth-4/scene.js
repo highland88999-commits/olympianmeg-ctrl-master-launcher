@@ -654,7 +654,10 @@ export function createWorld(canvas, cb) {
       if (!S.grounded || S.jumpY > 0) {
         S.jumpV -= GRAV * dt;
         S.jumpY += S.jumpV * dt;
-        if (S.jumpY <= 0) { S.jumpY = 0; S.jumpV = 0; S.grounded = true; }
+        // Sound hook (site-wide sounds, Dec 4, 2026): the page listens
+        // for 'earth4:land' and plays the landing thud — one line,
+        // no physics change.
+        if (S.jumpY <= 0) { S.jumpY = 0; S.jumpV = 0; S.grounded = true; window.dispatchEvent(new CustomEvent('earth4:land', { detail: { x: S.pos.x, y: S.pos.y, z: S.pos.z } })); }
       }
       const targetY = g.heightAt(S.pos.x, S.pos.z) + EYE + S.jumpY;
       S.pos.y += (targetY - S.pos.y) * Math.min(1, dt * 8);

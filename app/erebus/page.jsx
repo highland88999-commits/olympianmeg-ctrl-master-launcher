@@ -24,7 +24,13 @@ import * as THREE from 'three';
 import { getParticleTexture } from '@/lib/particles/sprites';
 import { TRON_BIKES, bikeByKey } from '@/components/nova/TronBikes';
 import TronRider from '@/components/nova/TronRider';
-import { fx, unlockFx } from '@/lib/fx';
+import { fx, unlockFx, isFxEnabled } from '@/lib/fx';
+import { createSoundEngine } from '@/lib/sound/engine';
+import { SEED_PROFILES } from '@/lib/sound/seed-profiles';
+import {
+  EREBUS_SOUND_PROFILES,
+  EREBUS_AMBIENT_ID,
+} from '@/lib/erebus/sounds';
 import { HermesBackdrop, HermesPanelTexture } from '@/components/hermes-ui/HermesUi';
 import { RadarIcon, GridIcon, EyeIcon, PortalIcon, PinIcon } from '@/lib/hermes-icons';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
@@ -573,7 +579,8 @@ function BikeRig({ flightRef, inputRef, bikeKey, reduced, snapCamRef, scene, fou
       next.speed = Math.max(0, next.speed * 0.25);
       if (t - lastBump.current > 0.35) {
         lastBump.current = t;
-        fx.tap();
+        try { fx.pulse([12]); } catch { /* haptics best-effort */ }
+        window.dispatchEvent(new CustomEvent('erebus:sfx', { detail: { id: 'erebus-bump' } }));
       }
     }
 
@@ -582,7 +589,12 @@ function BikeRig({ flightRef, inputRef, bikeKey, reduced, snapCamRef, scene, fou
     f.pitch = next.pitch;
     f.speed = next.speed;
     f.boosting = !!(input.boost && (input.thrust || 0) > 0.1);
-    if (f.boosting && !wasBoosting.current) fx.boost();
+    if (f.boosting && !wasBoosting.current) {
+      // Boost sound is the real recording now (Enyo pattern): the page
+      // plays it on 'erebus:sfx', the haptic stays here via fx.pulse.
+      try { fx.pulse([25, 60, 25]); } catch { /* haptics best-effort */ }
+      window.dispatchEvent(new CustomEvent('erebus:sfx', { detail: { id: 'erebus-boost' } }));
+    }
     wasBoosting.current = f.boosting;
 
     // Gold bars: ride close to collect.
@@ -842,6 +854,44 @@ export default function ErebusPage() {
   const keysRef = useRef(new Set());
   const toastTimer = useRef(null);
 
+  // Sounds (Dec 4, 2026): real recordings through the shared engine.
+  // The engine is created once per page lifetime; in-world events play
+  // with the bike as source + listener so distance falloff + stereo
+  // pan do the work, UI taps play centred. Mute follows the launcher
+  // FX setting (isFxEnabled) at creation — the launcher gear is the
+  // mute control. Scene-owned events (boost, bump) arrive as
+  // 'erebus:sfx' window events from BikeRig, which owns the flight frame.
+  const soundRef = useRef(null);
+  const soundLogRef = useRef([]);
+  const getSound = useCallback(() => {
+    if (!soundRef.current) {
+      const eng = createSoundEngine({ profiles: [...SEED_PROFILES, ...EREBUS_SOUND_PROFILES] });
+      eng.setMuted(!isFxEnabled());
+      soundRef.current = eng;
+      if (typeof window !== 'undefined') window.__erebusSound = { engine: eng, log: soundLogRef.current };
+    }
+    return soundRef.current;
+  }, []);
+  // Sound log: last 50 plays, for the headless probe and phone
+  // debugging (window.__erebusSound). Entries: { id, played, reason, dist }.
+  const sfx = useCallback((id, sourcePos) => {
+    const sound = getSound();
+    const f = flightRef.current;
+    const from = sourcePos || { x: f.pos.x, y: f.pos.y, z: f.pos.z };
+    const dist = Math.hypot(from.x - f.pos.x, (from.y || 0) - f.pos.y, from.z - f.pos.z);
+    const res = sound.playSound(id, null, from, { x: f.pos.x, y: f.pos.y, z: f.pos.z, yaw: f.yaw });
+    soundLogRef.current.push({ id, played: res.played, reason: res.reason, dist: Math.round(dist * 10) / 10 });
+    if (soundLogRef.current.length > 50) soundLogRef.current.shift();
+    return res;
+  }, [getSound]);
+  const sfxUi = useCallback((id) => {
+    const sound = getSound();
+    const res = sound.playSound(id, null, null, null);
+    soundLogRef.current.push({ id, played: res.played, reason: res.reason, dist: null });
+    if (soundLogRef.current.length > 50) soundLogRef.current.shift();
+    return res;
+  }, [getSound]);
+
   const universe = universeById(universeId) || UNIVERSES[0];
   const scene = useMemo(() => sceneFor(universe), [universe]);
 
@@ -902,14 +952,27 @@ export default function ErebusPage() {
       setReduced(!!(mq && mq.matches));
       setTouchUI(navigator.maxTouchPoints > 0 || 'ontouchstart' in window);
     } catch { /* defaults stand */ }
-    const unlock = () => unlockFx();
+    const unlock = () => { unlockFx(); getSound().unlock(); };
     window.addEventListener('pointerdown', unlock, { once: true });
     window.addEventListener('keydown', unlock, { once: true });
     return () => {
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
+      try { soundRef.current?.stopLoop(EREBUS_AMBIENT_ID); } catch { /* noop */ }
     };
-  }, []);
+  }, [getSound]);
+
+  // Scene-owned sound events: BikeRig dispatches 'erebus:sfx' for the
+  // boost rising edge and collision bumps (it owns the flight frame);
+  // the page plays them with the bike as source + listener.
+  useEffect(() => {
+    const onSfx = (e) => {
+      const id = e && e.detail && e.detail.id;
+      if (id) sfx(id);
+    };
+    window.addEventListener('erebus:sfx', onSfx);
+    return () => window.removeEventListener('erebus:sfx', onSfx);
+  }, [sfx]);
 
   useEffect(() => {
     if (view !== 'explorer') return;
@@ -936,7 +999,13 @@ export default function ErebusPage() {
   const arrive = useCallback((id) => {
     const u = universeById(id);
     if (!u) return;
-    fx.bikeMount();
+    // Universe jump: the portal recording + the mount haptic (the sound
+    // is the real recording now — Enyo pattern, fx.pulse is haptic-only).
+    // Arriving is the gesture, so the void drone bed starts here.
+    getSound().unlock();
+    getSound().startLoop(EREBUS_AMBIENT_ID);
+    sfxUi('erebus-portal');
+    try { fx.pulse([0, 50, 60, 70]); } catch { /* haptics best-effort */ }
     resetFlight();
     autopilotRef.current.active = false;
     autopilotRef.current.wpIndex = 0;
@@ -954,12 +1023,13 @@ export default function ErebusPage() {
     setFoundBars(fb);
     setFlash(true);
     setTimeout(() => setFlash(false), reduced ? 80 : 320);
-  }, [reduced, resetFlight, scope]);
+  }, [reduced, resetFlight, scope, getSound, sfxUi]);
 
   const onCollect = useCallback((barIndex) => {
     if (foundRef.current[barIndex]) return;
     foundRef.current[barIndex] = true;
-    fx.coin();
+    sfx('erebus-bar-pickup', scene.bars[barIndex] ? scene.bars[barIndex].pos : null);
+    try { fx.pulse([10]); } catch { /* haptics best-effort */ }
     const u = universeById(universeId);
     const { progress: next, fresh } = collectBar(progressRef.current, universeId, barIndex);
     if (fresh) {
@@ -980,7 +1050,7 @@ export default function ErebusPage() {
     } else {
       showToast(`Gold bar found — +${GOLD_LIQUID_PER_BAR.toLocaleString()} liquid gold (${n}/${BARS_PER_UNIVERSE})`);
     }
-  }, [universeId, scope, showToast]);
+  }, [universeId, scope, showToast, sfx]);
 
   const openJump = useCallback(() => {
     autopilotRef.current.active = false;
@@ -996,6 +1066,7 @@ export default function ErebusPage() {
   }, []);
 
   const returnToAtlas = useCallback(() => {
+    try { soundRef.current?.stopLoop(EREBUS_AMBIENT_ID); } catch { /* noop */ }
     setShowJump(false);
     setView('atlas');
   }, []);
@@ -1193,6 +1264,9 @@ export default function ErebusPage() {
           <p className="text-[10px] text-zinc-600 tracking-[0.25em] uppercase mt-8 text-center">
             Erebus · 140 universes · the quiet dark
           </p>
+          <p className="text-[10px] text-zinc-600 tracking-wider mt-2 text-center">
+            Sound effects by vinish.dev, CC BY 4.0
+          </p>
         </div>
       </div>
     );
@@ -1257,6 +1331,7 @@ export default function ErebusPage() {
               tally above them is a readout, not a control. */}
           <OrbButton accent="#67e8f9" active={autopilotOn}
             onClick={() => {
+              sfxUi('erebus-ui-tap');
               if (autopilotRef.current.active) stopAutopilot();
               else {
                 autopilotRef.current.active = true;
@@ -1270,7 +1345,7 @@ export default function ErebusPage() {
             <RadarIcon size={16} />
             <OrbLabel>AUTO</OrbLabel>
           </OrbButton>
-          <OrbButton accent="#67e8f9" onClick={returnToAtlas} ariaLabel="Atlas">
+          <OrbButton accent="#67e8f9" onClick={() => { sfxUi('erebus-ui-tap'); returnToAtlas(); }} ariaLabel="Atlas">
             <GridIcon size={16} />
             <OrbLabel>ATLAS</OrbLabel>
           </OrbButton>
@@ -1331,7 +1406,7 @@ export default function ErebusPage() {
               })}
             </div>
             <button
-              onClick={() => setShowJump(false)}
+              onClick={() => { sfxUi('erebus-ui-tap'); setShowJump(false); }}
               className="mt-4 min-h-[48px] rounded-lg border border-zinc-700 bg-white/5 text-xs font-bold tracking-widest uppercase hover:bg-white/10"
             >
               <span className="inline-flex items-center gap-2"><PinIcon size={14} />Stay here</span>

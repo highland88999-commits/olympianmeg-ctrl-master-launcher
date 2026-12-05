@@ -8,8 +8,23 @@ import CheatCodeRoom from '@/components/social-media-cheat-code/CheatCodeRoom';
 
 export const metadata = {
   title: 'Social Media Cheat Code — Olympus',
-  description:
-    'Every town and city hashtag, room by room. Pick a platform, swipe a room, copy its piece, check it off.',
+  description: 'Every town and city hashtag, room by room. Pick a platform, swipe a room, copy its piece, check it off.',
+  alternates: { canonical: `https://olympusverse.com/social-media-cheat-code` },
+  openGraph: {
+    title: 'Social Media Cheat Code — Olympus' + ' | NEXUS VORTEX',
+    description: 'Every town and city hashtag, room by room. Pick a platform, swipe a room, copy its piece, check it off.',
+    url: `https://olympusverse.com/social-media-cheat-code`,
+    siteName: 'NEXUS VORTEX',
+    type: 'website',
+    locale: 'en_US',
+    images: [{ url: 'https://olympusverse.com/og-image.png', width: 1200, height: 600 }],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Social Media Cheat Code — Olympus' + ' | NEXUS VORTEX',
+    description: 'Every town and city hashtag, room by room. Pick a platform, swipe a room, copy its piece, check it off.',
+    images: ['https://olympusverse.com/og-image.png'],
+  },
 };
 
 export default function SocialMediaCheatCodePage() {

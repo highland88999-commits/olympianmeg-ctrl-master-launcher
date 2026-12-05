@@ -1,11 +1,19 @@
 // app/sitemap.js — generated sitemap for olympusverse.com.
 //
-// The 135 program routes are derived from lib/god-menus.js (the canonical
-// navigation layer), so the sitemap can never drift from the menu. Key hub
-// routes get higher priority; everything else is a standard program entry.
+// Built from the real route list, so it can never drift from the site:
+//   - the home page (the hub),
+//   - every god-menu satellite EXCEPT the owner-only ones (agent-engine and
+//     agent-forge are satellites but owner-gated, so they stay out),
+//   - every public static route in lib/seo-routes.js ROUTE_SEO with
+//     sitemap: true (the non-satellite pages: heavens, creator, store
+//     family, trifold, and the rest).
+// Dynamic routes (ids cannot be enumerated) and noindex routes are never
+// listed. Key hub routes get higher priority; everything else is a standard
+// program entry.
 
 import { allGodMenuSatellites } from '@/lib/god-menus';
-import { SEO_SITE } from '@/lib/seo';
+import { SEO_SITE, isOwnerOnly } from '@/lib/seo';
+import { ROUTE_SEO } from '@/lib/seo-routes';
 
 const BASE = SEO_SITE.url;
 
@@ -23,35 +31,26 @@ export default function sitemap() {
       priority: 1.0,
     },
   ];
+  const seen = new Set([BASE]);
 
-  for (const key of allGodMenuSatellites()) {
-    const keyRoute = KEY_ROUTES.has(key);
-    entries.push({
-      url: `${BASE}/${key}`,
-      lastModified: now,
-      changeFrequency: keyRoute ? 'weekly' : 'monthly',
-      priority: keyRoute ? 0.8 : 0.6,
-    });
+  function push(path, priority, changeFrequency) {
+    const url = `${BASE}${path}`;
+    if (seen.has(url)) return;
+    seen.add(url);
+    entries.push({ url, lastModified: now, changeFrequency, priority });
   }
 
-  // Nested routes that are not god-menu satellites (store family,
-  // newsletter) — appended only if a satellite route didn't already
-  // produce the same URL, so the sitemap never lists a page twice.
-  const seen = new Set(entries.map((e) => e.url));
-  const EXTRA_ROUTES = [
-    { path: '/store/marketplace', changeFrequency: 'weekly', priority: 0.8 },
-    { path: '/store/custom', changeFrequency: 'weekly', priority: 0.8 },
-    { path: '/trifold', changeFrequency: 'weekly', priority: 0.7 },
-  ];
-  for (const r of EXTRA_ROUTES) {
-    const url = `${BASE}${r.path}`;
-    if (seen.has(url)) continue;
-    entries.push({
-      url,
-      lastModified: now,
-      changeFrequency: r.changeFrequency,
-      priority: r.priority,
-    });
+  for (const key of allGodMenuSatellites()) {
+    if (isOwnerOnly(key)) continue;
+    const keyRoute = KEY_ROUTES.has(key);
+    push(`/${key}`, keyRoute ? 0.8 : 0.6, keyRoute ? 'weekly' : 'monthly');
+  }
+
+  for (const [route, entry] of Object.entries(ROUTE_SEO)) {
+    if (!entry.sitemap) continue;
+    if (isOwnerOnly(route)) continue;
+    const keyRoute = KEY_ROUTES.has(route);
+    push(`/${route}`, keyRoute ? 0.8 : 0.6, keyRoute ? 'weekly' : 'monthly');
   }
 
   return entries;

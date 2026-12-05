@@ -27,6 +27,15 @@ import {
   setRingEnabled, selectRing, lightsaberItemInput,
 } from './campaign';
 import { heatLevel } from './hunt.js';
+import { isFxEnabled, setFxEnabled } from '@/lib/fx';
+import { createSoundEngine } from '@/lib/sound/engine';
+import { SEED_PROFILES } from '@/lib/sound/seed-profiles';
+import {
+  MIDDLEEARTH_SOUND_PROFILES,
+  MIDDLEEARTH_AMBIENT_ID,
+  MIDDLEEARTH_STEP_STRIDE,
+  stepProfileId,
+} from '@/lib/middleearth/sounds';
 import {
   createHunter, stepHunter, hurtHunter, reviveHunter,
   strike, damageOrc, alertBand, aimYawFromWalker,
@@ -262,6 +271,32 @@ export default function MiddleEarthPage() {
   const [ringPrompt, setRingPrompt] = useState(null); // { id, label, aria } | null
   const [sacrificeOverlay, setSacrificeOverlay] = useState(false);
   const [sacrificeWake, setSacrificeWake] = useState(false);
+
+  // Sounds (Dec 4, 2026): real recordings through the shared engine.
+  // One engine for the page (menu + zone); the zone effect plays
+  // through it with the walker's position, so distance falloff +
+  // stereo pan do the work. The ambient bed starts on zone entry
+  // (free roam) or on Begin (missions) — never over the intro.
+  const soundRef = useRef(null);
+  const soundLogRef = useRef([]);
+  const [muted, setMuted] = useState(false);
+  function meSfxUi(id) {
+    const sound = soundRef.current;
+    if (!sound) return { played: false, reason: 'no-engine' };
+    const res = sound.playSound(id, null, null, null);
+    soundLogRef.current.push({ id, played: res.played, reason: res.reason, dist: null });
+    if (soundLogRef.current.length > 50) soundLogRef.current.shift();
+    return res;
+  }
+  const toggleMute = useCallback(() => {
+    // One mute: the launcher-wide "Sound & vibration" setting; the
+    // engine is kept in step so its recordings mute with everything.
+    setFxEnabled(!isFxEnabled());
+    const m = !isFxEnabled();
+    soundRef.current?.setMuted(m);
+    setMuted(m);
+    if (!m) meSfxUi('middleearth-ui-tap'); // unmuting taps back, so the user hears it worked
+  }, []);
   /* THE SHIRE MARKET (Merlin, Nov 30): the market record
    * (shield tier + forged counts) lives in localStorage, the
    * campaign pattern — per user, no new SQL. marketRef mirrors
@@ -357,6 +392,22 @@ export default function MiddleEarthPage() {
   useEffect(() => { campaignRef.current = campaign; }, [campaign]);
   useEffect(() => { marketRef.current = market; }, [market]);
   useEffect(() => { weaponRef.current = weapon; }, [weapon]);
+
+  // Sound engine: created once on mount; the menu taps play through
+  // it, the zone effect plays through it too (soundRef).
+  useEffect(() => {
+    const sound = createSoundEngine({ profiles: [...SEED_PROFILES, ...MIDDLEEARTH_SOUND_PROFILES] });
+    sound.setMuted(!isFxEnabled());
+    soundRef.current = sound;
+    try {
+      window.__middleEarthSound = { engine: sound, log: soundLogRef.current };
+      setMuted(!isFxEnabled());
+    } catch { /* probe hook is best-effort */ }
+    return () => {
+      sound.stopLoop(MIDDLEEARTH_AMBIENT_ID);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   /* A mid-hunt equip (or hand swap) re-mounts the hero's weapon:
    * the zone effect owns the scene, this only asks it to swap. */
   useEffect(() => {
@@ -453,6 +504,8 @@ export default function MiddleEarthPage() {
   const hero = PLAYABLE[DATA.heroOf(progress)] || PLAYABLE.ranger;
 
   const enterPod = useCallback((id, ent) => {
+    soundRef.current?.unlock();
+    meSfxUi('middleearth-ui-tap');
     setPodId(id);
     setEntry(ent);
     setBeatOverlay(false);
@@ -576,6 +629,7 @@ export default function MiddleEarthPage() {
       } catch { /* storage may be unavailable */ }
       setFinishInfo({ seconds: elapsedMirror.current, par: mission.par || null });
       setBeatOverlay(true);
+      sfxUi('middleearth-mission-complete');
     };
 
     /* RING POWERS (rings.js): the live abilities, read fresh
@@ -597,6 +651,7 @@ export default function MiddleEarthPage() {
     };
 
     const onOrcKilled = (orc, loot, lifeLine) => {
+      sfx('middleearth-kill', { x: orc.x, z: orc.z });
       let nc = recordKill(campaignRef.current, pod.id);
       // the gate may open mid-roam — wake the vale live
       if (zone && zone.hunt.boss && zone.hunt.boss.state === 'dormant' && gateOpen(nc)) {
@@ -629,6 +684,7 @@ export default function MiddleEarthPage() {
      * campaign kill (no recordKill, no Saruman-gate progress,
      * no mission hunt count): dragons are a hunt of their own. */
     const onDragonKilled = (dragon, loot, lifeLine) => {
+      sfx('middleearth-dragon-roar', { x: dragon.x, z: dragon.z });
       healOnKill();
       /* the Hoard ring: loot from the kill doubles (materials
        * only — weapons stay one of a kind). */
@@ -739,6 +795,7 @@ export default function MiddleEarthPage() {
         saveCampaign(nc);
         setCampaign(nc);
         setFinaleOverlay(true);
+        sfx('middleearth-dragon-roar', zonePlayerPos());
       }
     };
 
@@ -749,6 +806,7 @@ export default function MiddleEarthPage() {
      * When the tenth falls, the volcano door stands open — the
      * door toast runs last so the loot names are never lost. */
     const onGuardianKilled = (dragon, loot, lifeLine) => {
+      sfx('middleearth-dragon-roar', { x: dragon.x, z: dragon.z });
       const nc = recordGuardianKill(campaignRef.current, dragon.guardianId);
       campaignRef.current = nc;
       saveCampaign(nc);
@@ -790,6 +848,7 @@ export default function MiddleEarthPage() {
         saveCampaign(nc);
         setCampaign(nc);
         showToast('🏆 Morgoth has fallen. The lava lake waits — the sacrifice is yours to make.');
+        sfx('middleearth-dragon-roar', zonePlayerPos());
       }
     };
 
@@ -824,6 +883,7 @@ export default function MiddleEarthPage() {
     };
     const onDoor = (doorId) => {
       if (!zone || !hunter.alive || rideRef.current) return;
+      sfxUi('middleearth-portal');
       if (doorId === 'hall-enter') teleportWalker(-1200, -1192, 0, 'The Great Hall of Gondor — the White City within.');
       else if (doorId === 'hall-exit') teleportWalker(0, -100, Math.PI, 'The citadel court.');
       else if (doorId === 'tunnel-enter') teleportWalker(-1179, -1200, -Math.PI / 2, 'The tunnels beneath the White City — your light goes with you.');
@@ -1050,6 +1110,42 @@ export default function MiddleEarthPage() {
       }
     } catch { /* no stored return */ }
     const walker = createWalker({ x: spawnOverride ? spawnOverride.x : spawn.x, z: spawnOverride ? spawnOverride.z : spawn.z, yaw: spawnOverride ? spawnOverride.yaw : (spawn.yaw || 0), pitch: 0 });
+
+    // Sounds (Dec 4, 2026): real recordings through the shared engine.
+    // The component owns the engine (soundRef); this effect plays
+    // through it with the walker's position, so distance falloff +
+    // stereo pan do the work. Near is loud, far is quiet, past the
+    // profile's earshot the engine reports 'too-far' and plays nothing.
+    // (These helpers are called only after setup — the kill/strike
+    // callbacks above close over them and fire from the frame loop.)
+    const sound = soundRef.current;
+    const listenerPos = () => ({ x: walker.pos.x, y: (zone ? zone.groundHeight(walker.pos.x, walker.pos.z) : 0) + 1.6, z: walker.pos.z, yaw: walker.yaw });
+    const zonePlayerPos = () => ({ x: walker.pos.x, z: walker.pos.z });
+    const soundLog = soundLogRef.current;
+    function sfx(id, sourcePos) {
+      if (!sound) return { played: false, reason: 'no-engine' };
+      const from = sourcePos || zonePlayerPos();
+      const lp = listenerPos();
+      const dist = Math.hypot(from.x - lp.x, (from.y || 0) - lp.y, from.z - lp.z);
+      const res = sound.playSound(id, null, from, lp);
+      soundLog.push({ id, played: res.played, reason: res.reason, dist: Math.round(dist * 10) / 10 });
+      if (soundLog.length > 50) soundLog.shift();
+      return res;
+    }
+    function sfxUi(id) {
+      if (!sound) return { played: false, reason: 'no-engine' };
+      const res = sound.playSound(id, null, null, null);
+      soundLog.push({ id, played: res.played, reason: res.reason, dist: null });
+      if (soundLog.length > 50) soundLog.shift();
+      return res;
+    }
+    let meStepAcc = 0;
+    let meStepCount = 0;
+    // Free roam has no intro overlay — the forest bed starts on
+    // entry (the entry tap was the gesture). Missions wait for
+    // Begin (the button starts the loop there).
+    sound?.unlock();
+    if (!introRef.current) sound?.startLoop(MIDDLEEARTH_AMBIENT_ID);
 
     // ── Horses rideable (Merlin, 2026-11-15) ────────────────
     // Mounting steps the walker onto the horse (the gap is at most
@@ -1518,6 +1614,7 @@ export default function MiddleEarthPage() {
       const hit = strike(hunter, targets, walker.pos.x, walker.pos.z, aim, spec, ranged ? 'ranged' : 'melee');
       if (wasReady) {
         playerSwingRef.current = 0.25;
+        sfx('middleearth-sword-swing', zonePlayerPos());
         playerSwingKindRef.current = ranged ? 'ranged' : 'melee';
         const eq = equippedRef.current;
         if (ranged) {
@@ -1791,6 +1888,7 @@ export default function MiddleEarthPage() {
       scene.add(g);
       trainingPortalRef.current = { group: g, seat };
       setTrainingPortalUp(true);
+      sfxUi('middleearth-portal');
       showToast(seat.mode === 'ground' ? 'A training portal lies on the ground ahead — walk through it.' : 'A training portal stands ahead — walk through it.');
     };
     const dismissTrainingPortal = () => {
@@ -1798,6 +1896,7 @@ export default function MiddleEarthPage() {
       try { scene.remove(trainingPortalRef.current.group); } catch { /* noop */ }
       trainingPortalRef.current = null;
       setTrainingPortalUp(false);
+      sfxUi('middleearth-ui-tap');
     };
     trainingPortalApiRef.current = { summon: summonTrainingPortal, dismiss: dismissTrainingPortal };
 
@@ -2259,6 +2358,19 @@ export default function MiddleEarthPage() {
         prevPlayerRef.current = { x: walker.pos.x, z: walker.pos.z };
         let speed = dt > 0 ? moved / dt : 0;
         if (moved > 2) speed = 0; // respawn/teleport, not a stride
+        // Footsteps: one per stride of real travel on foot (a
+        // teleport-sized jump reads as standing, never as a stride;
+        // mounted, the horse's gallop owns the rhythm instead).
+        if (speed > 0.5 && moved <= 2 && !ride) {
+          meStepAcc += moved;
+          if (meStepAcc >= MIDDLEEARTH_STEP_STRIDE) {
+            meStepAcc = 0;
+            sfx(stepProfileId(meStepCount), zonePlayerPos());
+            meStepCount += 1;
+          }
+        } else {
+          meStepAcc = 0;
+        }
         if (speed > 0.5) walkPhaseRef.current += dt * heroPhaseRate(speed);
         if (ride && speed > 0.5) ridePhaseRef.current += dt * gallopPhaseRate(speed);
         let swingP = 0;
@@ -2570,6 +2682,7 @@ export default function MiddleEarthPage() {
 
     return () => {
       cancelled = true;
+      soundRef.current?.stopLoop(MIDDLEEARTH_AMBIENT_ID);
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
       detachers.forEach((d) => { try { d(); } catch (e) { /* noop */ } });
@@ -2783,6 +2896,7 @@ export default function MiddleEarthPage() {
               <span>🐉 Guardians: <b>{guardianKillCount(campaign)}/{GUARDIAN_COUNT}</b></span>
             </div>
             <button style={{ ...styles.primaryBtn, ...neutralGraphic(), color: '#f5ecc9' }} onClick={() => setMode('map')}>View the Map</button>
+            <p style={{ fontSize: 11, opacity: 0.6, textAlign: 'center', marginTop: 12, letterSpacing: '0.08em' }}>Sound effects by vinish.dev, CC BY 4.0</p>
           </div>
         </div>
       )}
@@ -2998,6 +3112,11 @@ export default function MiddleEarthPage() {
                 <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🎓</span>
                 <OrbLabel>{trainingPortalUp ? 'DISMISS' : 'TRAINING'}</OrbLabel>
               </OrbButton>
+              {/* mute: the launcher-wide Sound & vibration setting */}
+              <OrbButton accent={GOLD} size={48} onClick={toggleMute}
+                ariaLabel={muted ? 'Unmute sound' : 'Mute sound'}>
+                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>{muted ? '🔇' : '🔊'}</span>
+              </OrbButton>
             </div>
 
             {activeMission && !intro && !beatOverlay && (
@@ -3190,7 +3309,7 @@ export default function MiddleEarthPage() {
             <div style={styles.panelTitle}>{activeMission.title}</div>
             <p style={styles.blurb}>{activeMission.text}</p>
             <p style={styles.objective}>Objective: {activeMission.objective}</p>
-            <button style={styles.primaryBtn} onClick={() => setIntro(false)}>Begin</button>
+            <button style={styles.primaryBtn} onClick={() => { setIntro(false); soundRef.current?.unlock(); soundRef.current?.startLoop(MIDDLEEARTH_AMBIENT_ID); }}>Begin</button>
           </div>
         </div>
       )}

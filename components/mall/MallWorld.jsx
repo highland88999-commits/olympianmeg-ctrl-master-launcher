@@ -24,7 +24,9 @@
 //   · storefront signs — the billboard-face pattern (canvas
 //     texture planes).
 //
-// Magenta neon frames on every storefront frontage (his order).
+// Lava-wrapped neon frames on every storefront frontage (his order,
+ // Dec 4 ~23:23 — the magenta borders wear the Rider's lava-crack
+ // graphic, spiralling slowly around each frame).
 // No invented tenants: a slot is a real paid listing or a
 // 'YOUR STORE HERE' placeholder. The shared interior cell
 // (INTERIOR_CELL) is re-skinned per entry — the business's CGI
@@ -67,7 +69,21 @@ import {
   scrollTexture,
   MALL_WALL_DRIFT,
   MALL_SKY_DRIFT,
+  MALL_FLOOR_DRIFT,
+  mallFloorTexture,
+  mallFloorTexturePath,
+  mallBorderTexture,
+  mallBorderTexturePath,
+  MALL_BORDER_BEAM_REPEAT,
+  MALL_BORDER_POST_REPEAT,
+  MALL_BORDER_SPIRAL_BEAM,
+  MALL_BORDER_SPIRAL_POST,
+  MALL_PORTAL_ROTATION,
+  mallPortalFrostTexture,
+  mallPortalFrostTexturePath,
+  rotateTexture,
 } from '@/lib/mall/wraps';
+import { makeLavaRockMaterial, scrollLava } from '@/lib/textures/lava-rock';
 import { CATEGORIES, LISTING_TERMS } from '@/lib/hermes/listings';
 import { buildFortressReturnPortal } from '@/components/fortress/ReturnPortal';
 import { yawFacing } from '@/lib/fortress/return-portal';
@@ -78,46 +94,6 @@ const FLOOR_W_M = 2 * (STORE_FRONT_X_M + STORE_DEPTH_M);
 const CEILING_LEN_M = 2 * WINDOW_M + 80;
 /** The ceiling video tiles: the house video is portrait 9:16. */
 const CEILING_VIDEO_REPEAT = { x: 2, y: 7 };
-
-// The concourse floor: dark polished mall tiles with a faint
-// magenta grout glow — the floor is the light source, so the
-// texture doubles as the emissive map.
-function makeFloorTexture(THREE) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#14101e';
-  ctx.fillRect(0, 0, 512, 512);
-  const rand = mulberry32(7);
-  // Large tiles, alternating faint shades.
-  for (let y = 0; y < 4; y++) {
-    for (let x = 0; x < 4; x++) {
-      const v = 18 + Math.floor(rand() * 10);
-      ctx.fillStyle = `rgb(${v + 6}, ${v}, ${v + 14})`;
-      ctx.fillRect(x * 128 + 2, y * 128 + 2, 124, 124);
-    }
-  }
-  // Grout lines, magenta-dim — the glow that reads as light.
-  ctx.strokeStyle = 'rgba(255, 0, 255, 0.35)';
-  ctx.lineWidth = 2;
-  for (let i = 0; i <= 4; i++) {
-    ctx.beginPath(); ctx.moveTo(i * 128, 0); ctx.lineTo(i * 128, 512); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, i * 128); ctx.lineTo(512, i * 128); ctx.stroke();
-  }
-  // Centre runner: a soft light strip down the middle of the tile.
-  const g = ctx.createLinearGradient(0, 0, 512, 0);
-  g.addColorStop(0, 'rgba(255, 0, 255, 0)');
-  g.addColorStop(0.5, 'rgba(255, 0, 255, 0.10)');
-  g.addColorStop(1, 'rgba(255, 0, 255, 0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 512, 512);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
 
 // The painted nebula: dark violet sky with magenta/blue wisps
 // and stars — the ceiling fallback and the sky dome, in the
@@ -301,13 +277,24 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
   video.play().then(() => { videoLive = true; }).catch(hideVideo);
 
   // ---- Floor stream (Mars 2 pattern, one-dimensional) ----
-  const floorTex = makeFloorTexture(THREE);
+  // Merlin, Dec 4 ~23:02: the concourse floor wears his gold-streaks
+  // photo — gold vertical light streaks on a dark ground. ONE texture
+  // instance, tiled 7x6 per 52 m segment and copied across every
+  // streamed segment (one shared material + geometry) — never one
+  // giant stretched texture, never a texture per tile. Mirrored on
+  // both edges (the standing wrap rule) so the tiles connect with no
+  // seam. The streaks scroll AWAY from the user — see MALL_FLOOR_DRIFT
+  // (lib/mall/wraps.js): the texture's V axis runs down the corridor
+  // toward -Z, and the negative drift moves the pattern that way.
+  // The floor is still the light source: the texture doubles as the
+  // emissive map, so the gold streaks glow and the dark ground stays dark.
+  const floorLoader = new THREE.TextureLoader();
+  const floorTex = mallFloorTexture(THREE, floorLoader, mallFloorTexturePath());
   const floorGeo = new THREE.PlaneGeometry(FLOOR_W_M, FLOOR_SEG_M);
   const floorMat = new THREE.MeshStandardMaterial({
     map: floorTex, emissiveMap: floorTex, emissive: 0xffffff,
     emissiveIntensity: 0.55, roughness: 0.35, metalness: 0.1,
   });
-  floorTex.repeat.set(7, 6);
   const floorSegments = new Map(); // k -> mesh
   const syncFloor = (walkerZ) => {
     const want = new Set(floorSegmentsInWindow(walkerZ));
@@ -352,7 +339,39 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     return { wall, dark };
   });
   const wallMatsFor = (index) => wallMaterials[index % wallMaterials.length];
-  const frameMat = new THREE.MeshBasicMaterial({ color: 0xff00ff, fog: false });
+  // Lava borders (Merlin, Dec 4 ~23:23): the magenta neon frames wear
+  // the Rider's lava-crack graphic (same image as the Rider's floors —
+  // one graphic, two uses; the file is public/textures/ghost-rider/
+  // lava-floors.jpg, catalog entry ghost-rider-lava-floors). The photo
+  // is BOTH map and emissiveMap (the Rider light effect, shared via
+  // lib/textures/lava-rock.js): the cracks illuminate like lava flowing
+  // underneath, so the borders glow orange instead of flat magenta.
+  // Two shared materials from two instances of the same image — beams
+  // scroll along their length, posts scroll up their length — so the
+  // lava spirals around each frame: up the left post, across the top
+  // beam, down the right post. fog:false is kept from the old neon
+  // frames (they read at distance). Both materials + textures are
+  // marked shared: disposeStreamed must never free them while other
+  // buildings still use them (see disposeStreamed above).
+  const lavaLoader = new THREE.TextureLoader();
+  const frameBeamTex = mallBorderTexture(THREE, lavaLoader, mallBorderTexturePath(), MALL_BORDER_BEAM_REPEAT);
+  const framePostTex = mallBorderTexture(THREE, lavaLoader, mallBorderTexturePath(), MALL_BORDER_POST_REPEAT);
+
+  // The store portal frost (Merlin, Dec 4 ~23:26): one instance, loaded
+  // once — the turning frost window on every claimed store's back wall.
+  const portalLoader = new THREE.TextureLoader();
+  const portalFrostTex = mallPortalFrostTexture(THREE, portalLoader, mallPortalFrostTexturePath());
+  // The repeats ride along explicitly: the material builder's floor
+  // default is (6,6), which would flatten the border spiral — the
+  // beams tile (18,1), the posts (1,7) (push-all-4 merge fix, Dec 5).
+  const frameBeamMat = makeLavaRockMaterial(THREE, frameBeamTex, { repeat: MALL_BORDER_BEAM_REPEAT });
+  const framePostMat = makeLavaRockMaterial(THREE, framePostTex, { repeat: MALL_BORDER_POST_REPEAT });
+  frameBeamMat.fog = false;
+  framePostMat.fog = false;
+  frameBeamMat.userData.shared = true;
+  framePostMat.userData.shared = true;
+  frameBeamTex.userData.shared = true;
+  framePostTex.userData.shared = true;
   const trimMat = new THREE.MeshStandardMaterial({
     color: 0xff00ff, emissive: 0xff00ff, emissiveIntensity: 1.6, roughness: 0.4, metalness: 0.1,
   });
@@ -419,10 +438,19 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     innerFloor.rotation.x = -Math.PI / 2;
     add(innerFloor, 0, 0.06, -D / 2);
 
-    // Magenta neon frame: top beam + side posts around the frontage.
-    add(new THREE.Mesh(new THREE.BoxGeometry(W + 0.6, 0.25, 0.3), frameMat), 0, H + 0.1, 0.25);
+    // Lava border frame: top beam + side posts around the frontage.
+    // The lava spirals around the frame — up the left post, across the
+    // top beam, down the right post. The right post (s = +1, the
+    // walker's right on both rows) is rotated PI about its own X axis:
+    // the box is symmetric, so the silhouette is unchanged, but its
+    // front face's V runs top-to-bottom, so the one shared post offset
+    // reads as DOWN on the right and UP on the left (one spiral, one
+    // offset — see lib/mall/wraps.js MALL_BORDER_SPIRAL_POST).
+    add(new THREE.Mesh(new THREE.BoxGeometry(W + 0.6, 0.25, 0.3), frameBeamMat), 0, H + 0.1, 0.25);
     for (const s of [-1, 1]) {
-      add(new THREE.Mesh(new THREE.BoxGeometry(0.25, H + 0.2, 0.3), frameMat), s * (W / 2 + 0.2), H / 2, 0.25);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.25, H + 0.2, 0.3), framePostMat);
+      if (s === 1) post.rotation.x = Math.PI;
+      add(post, s * (W / 2 + 0.2), H / 2, 0.25);
     }
     // Doorway arch (sanctuary-portal pattern) + glow disc + foot ring.
     const archMat = new THREE.MeshStandardMaterial({
@@ -536,10 +564,12 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     }
     add(new THREE.Mesh(new THREE.BoxGeometry(W + wallT, H, wallT), wallDarkMat), 0, H / 2, -D);
     add(new THREE.Mesh(new THREE.BoxGeometry(W + wallT, 0.3, D + wallT), wallDarkMat), 0, H + 0.15, -D / 2);
-    // Magenta neon frame: top beam + side posts, matching the storefronts.
-    add(new THREE.Mesh(new THREE.BoxGeometry(W + 0.6, 0.25, 0.3), frameMat), 0, H + 0.1, 0.25);
+    // Lava border frame: top beam + side posts, matching the storefronts.
+    add(new THREE.Mesh(new THREE.BoxGeometry(W + 0.6, 0.25, 0.3), frameBeamMat), 0, H + 0.1, 0.25);
     for (const s of [-1, 1]) {
-      add(new THREE.Mesh(new THREE.BoxGeometry(0.25, H + 0.2, 0.3), frameMat), s * (W / 2 + 0.2), H / 2, 0.25);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.25, H + 0.2, 0.3), framePostMat);
+      if (s === 1) post.rotation.x = Math.PI;
+      add(post, s * (W / 2 + 0.2), H / 2, 0.25);
     }
     g.position.set(infill.x, 0, infill.z);
     g.rotation.y = infill.side > 0 ? -Math.PI / 2 : Math.PI / 2;
@@ -603,9 +633,10 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     }
     add(cellWall(new THREE.Mesh(new THREE.BoxGeometry(W + wallT, H, wallT), cellDarkMat), 'dark'), 0, H / 2, -D / 2);
     add(cellWall(new THREE.Mesh(new THREE.BoxGeometry(W + wallT, H, wallT), cellDarkMat), 'dark'), 0, H / 2, D / 2);
-    // Magenta frame around the room's top edge.
-    add(new THREE.Mesh(new THREE.BoxGeometry(W + 0.6, 0.2, 0.2), frameMat), 0, H + 0.05, -D / 2);
-    add(new THREE.Mesh(new THREE.BoxGeometry(W + 0.6, 0.2, 0.2), frameMat), 0, H + 0.05, D / 2);
+    // Lava frame around the room's top edge (same beam material — the
+    // lava scrolls along the room's top edge too).
+    add(new THREE.Mesh(new THREE.BoxGeometry(W + 0.6, 0.2, 0.2), frameBeamMat), 0, H + 0.05, -D / 2);
+    add(new THREE.Mesh(new THREE.BoxGeometry(W + 0.6, 0.2, 0.2), frameBeamMat), 0, H + 0.05, D / 2);
     // Return arch on the south wall (the way back to the mall).
     const archMat = new THREE.MeshStandardMaterial({
       color: 0xff00ff, emissive: 0xff00ff, emissiveIntensity: 0.9, roughness: 0.4, metalness: 0.1,
@@ -624,26 +655,36 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     cell.userData.returnDisc = returnGlow;
     // Back-wall portal (north wall, the feature wall): the way
     // out to the business's website (Merlin, Nov 28 ~16:04).
-    // A glowing magenta ring + breathing disc + foot ring on
-    // the floor — the sanctuary-portal pattern, in the mall's
-    // neon language. Hidden until skinInterior shows it for a
-    // claimed listing with a URL; placeholders never get one.
+    // A SQUARE frame to the floor + a frost panel that turns
+    // slowly (Merlin, Dec 4 ~23:26) — the portal is a doorway
+    // now, not a floating ring. The frame: 3.0 m square, bottom
+    // bar on the floor. The panel: his frost photo, mirrored in
+    // every edge, lit from behind (map + emissiveMap) so the ice
+    // glows, breathing gently. Hidden until skinInterior shows
+    // it for a claimed listing with a URL; placeholders never
+    // get one.
     const portalGroup = new THREE.Group();
-    const portalRing = new THREE.Mesh(
-      new THREE.TorusGeometry(1.5, 0.14, 8, 40),
-      new THREE.MeshStandardMaterial({
-        color: 0xff00ff, emissive: 0xff00ff, emissiveIntensity: 1.2, roughness: 0.4, metalness: 0.1,
-      }),
-    );
-    portalRing.position.set(0, 1.5, -D / 2 + 0.45);
-    portalGroup.add(portalRing);
-    const portalGlowMat = new THREE.MeshBasicMaterial({
-      color: 0xff00ff, transparent: true, opacity: 0.4, side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
-    });
-    const portalGlow = new THREE.Mesh(new THREE.CircleGeometry(1.35, 32), portalGlowMat);
-    portalGlow.position.set(0, 1.5, -D / 2 + 0.43);
-    portalGroup.add(portalGlow);
+    const portalFrameMat = new THREE.MeshBasicMaterial({ color: 0xff00ff, fog: false });
+    const portalFrameOuter = 3.0;
+    const portalFrameThick = 0.14;
+    const portalFrameEdge = portalFrameOuter / 2 - portalFrameThick / 2;
+    const portalFrameBar = new THREE.Mesh(new THREE.BoxGeometry(portalFrameOuter, portalFrameThick, 0.12), portalFrameMat);
+    portalFrameBar.position.set(0, portalFrameThick / 2, -D / 2 + 0.45);
+    portalGroup.add(portalFrameBar);
+    const portalFrameTop = new THREE.Mesh(new THREE.BoxGeometry(portalFrameOuter, portalFrameThick, 0.12), portalFrameMat);
+    portalFrameTop.position.set(0, portalFrameOuter - portalFrameThick / 2, -D / 2 + 0.45);
+    portalGroup.add(portalFrameTop);
+    const portalFrameLeft = new THREE.Mesh(new THREE.BoxGeometry(portalFrameThick, portalFrameOuter - 2 * portalFrameThick, 0.12), portalFrameMat);
+    portalFrameLeft.position.set(-portalFrameEdge, portalFrameOuter / 2, -D / 2 + 0.45);
+    portalGroup.add(portalFrameLeft);
+    const portalFrameRight = new THREE.Mesh(new THREE.BoxGeometry(portalFrameThick, portalFrameOuter - 2 * portalFrameThick, 0.12), portalFrameMat);
+    portalFrameRight.position.set(portalFrameEdge, portalFrameOuter / 2, -D / 2 + 0.45);
+    portalGroup.add(portalFrameRight);
+    const portalPanelGeo = new THREE.PlaneGeometry(portalFrameOuter - 2 * portalFrameThick, portalFrameOuter - 2 * portalFrameThick);
+    const portalFrostMat = new THREE.MeshStandardMaterial({ map: portalFrostTex, emissiveMap: portalFrostTex, emissive: new THREE.Color(0xffffff), emissiveIntensity: 0.55, transparent: true, opacity: 0.9, side: THREE.DoubleSide });
+    const portalPanel = new THREE.Mesh(portalPanelGeo, portalFrostMat);
+    portalPanel.position.set(0, portalFrameOuter / 2, -D / 2 + 0.43);
+    portalGroup.add(portalPanel);
     const portalFoot = new THREE.Mesh(
       new THREE.RingGeometry(1.65, 1.9, 40),
       new THREE.MeshBasicMaterial({
@@ -657,8 +698,8 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     portalGroup.visible = false;
     cell.add(portalGroup);
     cell.userData.portalGroup = portalGroup;
-    cell.userData.portalGlowMat = portalGlowMat;
-    cell.userData.portalDisc = portalGlow;
+    cell.userData.portalFrostMat = portalFrostMat;
+    cell.userData.portalPanel = portalPanel;
   }
   cell.position.set(INTERIOR_CELL.x, 0, INTERIOR_CELL.z);
   track(cell);
@@ -669,7 +710,7 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
   // (8x2 at y=4.8, spanning y 3.8..5.8): a 12 m panel's text ran
   // wider than the entry view — a portrait phone sees ~3.9 m of
   // wall from the door — so the 8 m panel reads whole from the
-  // entry pose. The portal ring below it tops out at y 3.14,
+  // entry pose. The portal frame below it tops out at y 3.0,
   // clear of the lowest line of text.
   const featureCanvas = document.createElement('canvas');
   featureCanvas.width = 1024;
@@ -724,6 +765,15 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     // Living light: the wall wraps and the sky drift slowly.
     for (const tex of wallTextures) scrollTexture(tex, 0.016, MALL_WALL_DRIFT);
     scrollTexture(nebulaTex, 0.016, MALL_SKY_DRIFT);
+    // The floor streaks flow away from the user, down the corridor
+    // (MALL_FLOOR_DRIFT is negative on V — see lib/mall/wraps.js).
+    scrollTexture(floorTex, 0.016, MALL_FLOOR_DRIFT);
+    // The lava borders spiral: up the left post, across the top beam,
+    // down the right post — one slow continuous loop (rates in
+    // lib/mall/wraps.js). scrollLava breathes the emissive too, so the
+    // cracks pulse like lava flowing underneath.
+    scrollLava(frameBeamMat, 0.016, timeSec, MALL_BORDER_SPIRAL_BEAM);
+    scrollLava(framePostMat, 0.016, timeSec, MALL_BORDER_SPIRAL_POST);
     // The doorway discs breathe; a doorway on cooldown reads dim.
     for (const group of storefrontGroups.values()) {
       const open = !openDoorways || openDoorways.has(group.userData.n);
@@ -734,8 +784,9 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     if (cell.userData.returnGlowMat) {
       cell.userData.returnGlowMat.opacity = 0.35 + 0.15 * Math.sin(timeSec * 2);
     }
-    if (cell.userData.portalGlowMat && cell.userData.portalGroup && cell.userData.portalGroup.visible) {
-      cell.userData.portalGlowMat.opacity = 0.35 + 0.15 * Math.sin(timeSec * 2 + 1);
+    if (cell.userData.portalFrostMat && cell.userData.portalGroup && cell.userData.portalGroup.visible) {
+      rotateTexture(portalFrostTex, 0.016, MALL_PORTAL_ROTATION);
+      cell.userData.portalFrostMat.opacity = 0.9 + 0.1 * Math.sin(timeSec * 2 + 1);
     }
     return liveSlots.map((seat) => storefrontAt(seat.n, listingsBySlot));
   };
@@ -826,7 +877,7 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     doorwayMeshes,
     interiorFeatureMesh: featureWall,
     interiorReturnDisc: cell.userData.returnDisc,
-    interiorPortalDisc: cell.userData.portalDisc,
+    interiorPortalPanel: cell.userData.portalPanel,
     get currentInterior() { return currentInterior; },
     get liveStorefrontCount() { return storefrontGroups.size; },
     get liveInfillCount() { return infillGroups.size; },

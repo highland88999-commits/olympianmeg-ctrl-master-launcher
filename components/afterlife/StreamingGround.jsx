@@ -33,9 +33,10 @@ import {
   HOME_DISC_RADIUS_M,
   buildChunkGeometry,
   chunksAround,
+  ensureRepeatWrap,
 } from '@/lib/afterlife/streaming';
 
-export default function StreamingGround({ materialProps, followRef, discRadius = HOME_DISC_RADIUS_M }) {
+export default function StreamingGround({ materialProps, followRef, discRadius = HOME_DISC_RADIUS_M, materialRef }) {
   const { camera } = useThree();
   const groupRef = useRef();
   const chunksRef = useRef(new Map());
@@ -45,14 +46,7 @@ export default function StreamingGround({ materialProps, followRef, discRadius =
     materialProps || {};
 
   const material = useMemo(() => {
-    // The ring tiles past [0,1] UVs: every map must repeat.
-    // (Painted + canvas floors already do; the video floors do not.)
-    for (const tex of [map, emissiveMap, bumpMap]) {
-      if (tex) {
-        tex.wrapS = THREE.RepeatWrapping;
-        tex.wrapT = THREE.RepeatWrapping;
-      }
-    }
+    for (const tex of [map, emissiveMap, bumpMap]) ensureRepeatWrap(tex);
     const m = new THREE.MeshStandardMaterial({
       map: map ?? null,
       emissiveMap: emissiveMap ?? null,
@@ -70,11 +64,14 @@ export default function StreamingGround({ materialProps, followRef, discRadius =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, emissiveMap, emissive, emissiveIntensity, bumpMap, bumpScale, color, roughness, metalness]);
 
-  useEffect(() => () => {
-    for (const entry of chunksRef.current.values()) entry.geometry.dispose();
-    chunksRef.current.clear();
-    material.dispose();
-  }, [material]);
+  useEffect(() => {
+    if (materialRef) materialRef.current = material;
+    return () => {
+      for (const entry of chunksRef.current.values()) entry.geometry.dispose();
+      chunksRef.current.clear();
+      material.dispose();
+    };
+  }, [material, materialRef]);
 
   useFrame(() => {
     const group = groupRef.current;

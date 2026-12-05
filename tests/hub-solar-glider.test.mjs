@@ -298,7 +298,17 @@ describe('glider mesh (procedural, no GLB, no Disney assets)', () => {
       assert.equal(SAIL_ROUGHNESS, 0.08);
       assert.equal(SAIL_ENV_MAP_INTENSITY, 1.5);
       assert.equal(sail.side, 2, 'DoubleSide — a sail is seen from both faces');
-      assert.equal(sail.color.getHexString(), 'ff3b30');
+      // THE WRAPS (Merlin, Dec 4, 2026): the sail wears the gold
+      // solar-panel wrap now, not the variant colour — the photo
+      // carries the gold, so the material goes white. No document in
+      // node means no loader: the map stays null here (the browser
+      // loads it); the helper test pins the full assignment.
+      assert.equal(sail.color.getHexString(), 'ffffff');
+      assert.equal(sail.map, null);
+      assert.deepEqual(g.userData.gliderWraps, { sailTex: null, hullTex: null });
+      // The board wears the blue grid the same way.
+      assert.equal(g.userData.boardMat.color.getHexString(), 'ffffff');
+      assert.equal(g.userData.boardMat.map, null);
       // No env-map without a renderer — the sail builds anyway
       // (dimmer, never a crash); the scene passes the hub gl.
       assert.equal(sail.envMap, null);
@@ -320,11 +330,17 @@ describe('glider mesh (procedural, no GLB, no Disney assets)', () => {
     }
   });
 
-  it('every variant builds with its own sail colour', () => {
+  it('every variant wears the gold sail wrap + blue board wrap (variant colours live in the data, not the material)', () => {
     for (const v of GLIDER_VARIANTS) {
       const g = buildHubGlider(v.id, null);
       try {
-        assert.equal(g.userData.sailMat.color.getHexString(), v.sail.slice(1));
+        // The wraps supersede the variant sail/board colours: both
+        // materials go white so the photos carry the colour. The
+        // variant data itself is untouched (see the data test above).
+        assert.equal(g.userData.sailMat.color.getHexString(), 'ffffff');
+        assert.equal(g.userData.boardMat.color.getHexString(), 'ffffff');
+        assert.equal(g.userData.sailMat.map, null, 'no loader in node — the browser loads the gold map');
+        assert.equal(g.userData.boardMat.map, null, 'no loader in node — the browser loads the blue map');
       } finally {
         disposeHubGlider(g);
       }

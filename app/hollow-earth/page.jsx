@@ -71,8 +71,20 @@ import { updateBackpack, useBackpack, getBackpackRecord } from '../../lib/backpa
 import { spawnCompanion, updateCompanions, removeCompanion, hasCompanion } from '../../lib/dino-companion.js';
 import { isDinoItem, dinoIdOf, dinoDisplayName, DINO_STATE_OUT, DINO_STATE_PACK, setDinoItemState } from '../../lib/earth2/breeding.js';
 import BackpackHud from '@/components/backpack/BackpackHud';
-import { roarToneFor, GHORRUM_LAUGH_TONE } from './behavior.js';
-import { playRoarTone } from './roar-audio.js';
+import { ROAR_TONES, GHORRUM_LAUGH_TONE } from './behavior.js';
+import { isFxEnabled } from '@/lib/fx';
+import { createSoundEngine } from '@/lib/sound/engine';
+import { SEED_PROFILES } from '@/lib/sound/seed-profiles';
+import {
+  HOLLOW_EARTH_SOUND_PROFILES,
+  HOLLOW_EARTH_SOUND_CREDIT,
+  HOLLOW_EARTH_AMBIENT_ID,
+  HOLLOW_EARTH_SPEEDER_LOOP_ID,
+  HOLLOW_EARTH_STEP_STRIDE,
+  synthRoarProfile,
+  roarProfileId,
+  stepProfileId,
+} from '@/lib/hollow-earth/sounds';
 import { createWalker, applyLook, resolveColliders, WALK_EYE } from '@/lib/world/walk-controls';
 import {
   sphereStateForDeck, stepHollowEarthWalker, spherePointFromDeck, sphereUpAtDeck,
@@ -617,6 +629,50 @@ export default function HollowEarthPage() {
     setOrbHud({ ...orbProgressRef.current, orbs: { ...orbProgressRef.current.orbs } });
     setTradeOpen(false);
 
+    // Sounds (Dec 4, 2026): real recordings through the shared engine.
+    // Distance falloff + stereo pan come from the source/listener
+    // positions on every call — near is loud, far is quiet, past the
+    // profile's earshot the engine reports 'too-far' and plays nothing.
+    // Per-monster roars are synth profiles built from behavior.js
+    // ROAR_TONES (the tone table stays the single source of truth);
+    // dragons + monsters without a tone fall back to real roar recordings.
+    const roarKeys = Object.keys(ROAR_TONES);
+    const roarProfiles = [
+      ...Object.entries(ROAR_TONES).map(([key, tone]) => synthRoarProfile(`hollow-earth-roar-${key}`, key, tone)),
+      synthRoarProfile('hollow-earth-ghorrum-laugh', 'ghorrum-laugh', GHORRUM_LAUGH_TONE),
+    ];
+    const sound = createSoundEngine({ profiles: [...SEED_PROFILES, ...HOLLOW_EARTH_SOUND_PROFILES, ...roarProfiles] });
+    sound.setMuted(!isFxEnabled()); // one mute: the launcher FX setting
+    const listenerPos = () => ({ x: walker.pos.x, y: walker.pos.y, z: walker.pos.z, yaw: walker.yaw });
+    const playerPos = () => ({ x: walker.pos.x, y: walker.pos.y, z: walker.pos.z });
+    // Sound log: last 50 plays, for the headless probe and phone
+    // debugging (window.__hollowEarthSound). Entries: { id, played, reason, dist }.
+    const soundLog = [];
+    function sfx(id, sourcePos) {
+      const from = sourcePos || playerPos();
+      const dist = Math.hypot(from.x - walker.pos.x, (from.y || 0) - walker.pos.y, from.z - walker.pos.z);
+      const res = sound.playSound(id, null, from, listenerPos());
+      soundLog.push({ id, played: res.played, reason: res.reason, dist: Math.round(dist * 10) / 10 });
+      if (soundLog.length > 50) soundLog.shift();
+      return res;
+    }
+    function sfxUi(id) {
+      const res = sound.playSound(id, null, null, null);
+      soundLog.push({ id, played: res.played, reason: res.reason, dist: null });
+      if (soundLog.length > 50) soundLog.shift();
+      return res;
+    }
+    if (typeof window !== 'undefined') window.__hollowEarthSound = { engine: sound, log: soundLog };
+    // The entry tap is the first gesture: unlock now and start the
+    // cave-drips bed with the world. The once-listeners are the
+    // backstop for a context that arrives suspended (startLoop is a
+    // no-op when the bed is already running).
+    const unlockSound = () => { sound.unlock(); sound.startLoop(HOLLOW_EARTH_AMBIENT_ID); };
+    window.addEventListener('pointerdown', unlockSound, { once: true });
+    window.addEventListener('keydown', unlockSound, { once: true });
+    sound.unlock();
+    sound.startLoop(HOLLOW_EARTH_AMBIENT_ID);
+
     // Damage flash: a red vignette pulse whenever the hunter
     // actually loses HP (monster hit or hazard) — the video
     // showed deaths with no visible hit feedback at all.
@@ -780,8 +836,8 @@ export default function HollowEarthPage() {
         hazardsRef.current.push({ ...hz, at });
         setTimeout(() => { scene.remove(ring); }, hz.telegraph * 1000 + 300);
       },
-      onSpotted: (m) => { if (m) playRoarTone(roarToneFor(m.type, m.element)); },
-      onWatcherLaugh: () => playRoarTone(GHORRUM_LAUGH_TONE),
+      onSpotted: (m) => { if (m) sfx(roarProfileId(m.type, roarKeys), { x: m.x, y: 1.4, z: m.z }); },
+      onWatcherLaugh: () => sfx('hollow-earth-ghorrum-laugh', playerPos()),
       onKorusEvent: (ev) => {
         if (ev.kind === 'wake') notice('👑 KORUS WAKES — the throne empties!');
         if (ev.kind === 'telegraph') notice('⚡ Korus gathers storm — MOVE!');
@@ -941,6 +997,8 @@ export default function HollowEarthPage() {
       rideBlendRef.current = 0;
       seatHeightRef.current = SPEEDER_SEAT_LIFT_M;
       setSpeederDriving(true);
+      sfx('hollow-earth-speeder-summon', playerPos());
+      sound.startLoop(HOLLOW_EARTH_SPEEDER_LOOP_ID);
       notice('🛸 Speeder summoned — ride with the stick; Shift boosts.');
     };
     const dismountSpeederRide = () => {
@@ -959,6 +1017,7 @@ export default function HollowEarthPage() {
       walker.jumpY = 0; walker.jumpV = 0; walker.grounded = true;
       sphereRef.current = sphereStateForDeck(settled.x, settled.z, world.groundHeight);
       setSpeederDriving(false);
+      sound.stopLoop(HOLLOW_EARTH_SPEEDER_LOOP_ID);
       notice('🚶 Dismounted — the speeder waits where you left it.');
     };
     speederApiRef.current = { summon: summonSpeederRide, dismount: dismountSpeederRide };
@@ -1278,6 +1337,17 @@ export default function HollowEarthPage() {
     let raf = 0;
     let last = performance.now();
     let hudTick = 0;
+    // Footsteps: distance walked on foot since the last step sound —
+    // one step per HOLLOW_EARTH_STEP_STRIDE, rotating the four slices.
+    // A >10 m jump in one frame is a teleport (portal / spawn), never
+    // a stride: it re-seeds without playing.
+    let stepCount = 0;
+    let stepAccum = 0;
+    let lastStepX = walker.pos.x;
+    let lastStepZ = walker.pos.z;
+    // Sanctuary chime: the sanctuary the hunter stood in last HUD
+    // tick (null in the wilds) — a change into a named sanctuary chimes.
+    let lastSanctuary = null;
     // Gamepad strike state: rising-edge sets, reset when no pad is
     // attached so a held button can never fire stale on reconnect.
     let gpButtons = new Set();
@@ -1396,6 +1466,22 @@ export default function HollowEarthPage() {
           }
         }
       }
+      // Footsteps: on foot only (never driving, never mounted) — the
+      // distance since the last step sound, one step per stride.
+      {
+        const moved = Math.hypot(walker.pos.x - lastStepX, walker.pos.z - lastStepZ);
+        lastStepX = walker.pos.x;
+        lastStepZ = walker.pos.z;
+        if (moved > 10) stepAccum = 0; // teleport: re-seed, no step
+        else if (!driving && !ride) {
+          stepAccum += moved;
+          while (stepAccum >= HOLLOW_EARTH_STEP_STRIDE) {
+            stepAccum -= HOLLOW_EARTH_STEP_STRIDE;
+            sfx(stepProfileId(stepCount), playerPos());
+            stepCount += 1;
+          }
+        } else stepAccum = 0;
+      }
       if (ride) {
         const mm = ride.mount;
         mm.x = walker.pos.x;
@@ -1474,6 +1560,7 @@ export default function HollowEarthPage() {
             // its dismount stays adjacent to the teleport.
             if (speederApiRef.current) speederApiRef.current.dismount();
             if (rideApiRef.current) rideApiRef.current.dismount();
+            sfx('hollow-earth-portal-whoosh', playerPos());
             walker.pos.x = dest.x;
             walker.pos.z = dest.z;
             walker.yaw = dest.faceYaw;
@@ -1519,6 +1606,7 @@ export default function HollowEarthPage() {
           if (world.setOrbDrops) world.setOrbDrops(remaining);
         }
         if (collected.length > 0) {
+          sfxUi('hollow-earth-orb-pickup');
           let prog = orbProgressRef.current || loadOrbProgress();
           for (const o of collected) prog = { ...prog, orbs: addOrb(prog.orbs, o.element) };
           applyOrbProgress(prog);
@@ -1713,6 +1801,11 @@ export default function HollowEarthPage() {
           }
           if (best) sense = { type: (MONSTER_TYPES[best.type] && MONSTER_TYPES[best.type].name) || best.type, element: best.element, dist: Math.round(bestD) };
         }
+        // Sanctuary entry chimes once per arrival (the HUD tick is
+        // the 15-frame cadence this already runs on).
+        const sanctuaryNow = sanctuaryNameAt(walker.pos.x, walker.pos.z);
+        if (sanctuaryNow && sanctuaryNow !== lastSanctuary) sfx('hollow-earth-sanctuary-chime', playerPos());
+        lastSanctuary = sanctuaryNow;
         setHud((prev) => ({
           ...prev,
           hp: h ? h.hp : prev.hp,
@@ -1778,6 +1871,10 @@ export default function HollowEarthPage() {
 
     return () => {
       cancelAnimationFrame(raf);
+      sound.stopLoop(HOLLOW_EARTH_AMBIENT_ID);
+      sound.stopLoop(HOLLOW_EARTH_SPEEDER_LOOP_ID);
+      window.removeEventListener('pointerdown', unlockSound);
+      window.removeEventListener('keydown', unlockSound);
       detachLook();
       keys.detach && keys.detach();
       guard.dispose && guard.dispose();
@@ -1898,6 +1995,7 @@ export default function HollowEarthPage() {
               <OrbLabel>HUB</OrbLabel>
             </OrbButton>
           </div>
+          <p style={{ fontSize: 11, opacity: 0.55, marginTop: '0.75rem' }}>{HOLLOW_EARTH_SOUND_CREDIT}</p>
         </div>
       </div>
     );

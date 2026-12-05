@@ -1,0 +1,130 @@
+# Olympus (NEXUS VORTEX) — olympusverse.com
+
+> Olympus is a big 3D place on the web. You sign in free, walk in, and step
+> into hundreds of worlds: whole planets, fantasy lands, cities, sports
+> arenas, and quiet places. You explore them on foot, drive and fly through
+> them, play games in them, build in them, and keep your own stuff in them.
+
+## The hub
+
+Everything starts at the hub — the central space you arrive in. The hub is
+run by the Concourse: tap the Concourse Orb to open the portal menu, where
+portal tiles lead to every world, and the tile menu holds the hub's tools
+(Tour, Guide, Radio, Store, Muse, Phone, Calls, and more). Hold any tile for
+two seconds to pin it out onto the hub as its own floating button. The hub is
+the doorway to every world.
+
+## Worlds to explore
+
+Over 200 places to walk into, most with no walls or edges — you just keep
+walking. A compass strip shows home, friends, and landmarks, and tapping a
+marker gives directions to it.
+
+- Planets: Earth 2 (monsters, wild dinos, real weather, land you can own),
+  Mars 2 (drive a rover, weather sandstorms, your own outpost), Jupiter 2
+  (storms at street level, ride a speeder, lightning monsters), the Moon,
+  and a walkable red moon. Earth 4 holds thousands of real animal species.
+- Fantasy and story worlds: Middle-earth, the Star Wars worlds, Hollow Earth
+  (monsters, missions you can replay), the Fortress of Solitude, Krampus,
+  the Skyscraper city, Hamunaptra and Duat (Egyptian underworlds), Valhalla,
+  Hell, and the other underworlds.
+- Winter and Christmas worlds: the Northern Lights, Santa's Workshop, a
+  sleigh ride, the Christmas market, a candy-cane village, and a snowman
+  village.
+- Space: fly an orb spaceship out past the planets, visit each planet as a
+  real body, and fly down to the Sun Base.
+
+## Games
+
+Real games in 3D, with a joystick and round buttons on screen: soccer,
+hockey, basketball, volleyball, tennis, table tennis, dodgeball, air hockey,
+and beer pong; Monopoly, chess, and Battleship; the Omega 500, neon racers,
+checkered tracks, a rollercoaster, a merry-go-round, and a water slide. The
+Omega Olympia's sports complex gathers the sports together around a stone
+path over lava.
+
+## Build and create
+
+- Build mode in the worlds: place pieces and build right inside a world in
+  3D, with the camera locking onto the piece you are placing.
+- Own land on Earth 2: buy a parcel with gold earned in Olympus. It is your
+  home base and where you spawn. You can rent it out to other players too.
+- Your own outpost on Mars 2: every player gets their own outpost. Stake
+  mines for iron, silicon, titanium, and ice, build barracks, recruit a crew,
+  and grow it. Your first mine in each area is free.
+- Make your own worlds: the world engine lets you create your own worlds and
+  planets — terrain, features, and places — and invite people into them.
+
+## Files in the Fortress
+
+The Fortress of Solitude is your own ice palace on Pluto, and it is also
+file storage: a free vault for your files, temporary uploads, and a way to
+set one of your videos as the floor and one as the walls, so you are standing
+inside your own footage. Your files are a place you walk through, not a list
+on a screen. There is also the Miles Vault, a separate PIN-protected vault
+planet for your most important keepsakes.
+
+## Gifts
+
+- Greeting Globes ($1.00): pick one of 28 occasions, write a note, add a
+  photo, a short video, or a song, and send it. Your friend opens it free
+  from a link, no sign-in needed.
+- Krampus snow globes (free): claim a snow globe in the Krampus world — one
+  per person — and it goes on your shelf.
+
+## Shop and read
+
+The Mall and the Omega Store for shopping in-world, and Alexandria, a library
+of books you can sit down and read.
+
+## Meet people
+
+Olympus is shared. Bring friends in, meet in the town squares like the Agora
+and the Mega-City, visit each other's parcels and outposts, and see your
+friends marked on your compass when they are nearby.
+
+## Music and everyday tools
+
+There is a radio that plays while you explore, you can make music of your
+own, and there are everyday tools built in — notes, a calendar, a calculator,
+and a journal.
+
+The music program (/music) is one place for all your music: your Spotify,
+Apple Music, YouTube Music, and SoundCloud songs, plus your own audio files
+from Google Drive and Dropbox — one library, one player, and it keeps
+playing in the background.
+
+## Money, in two stages
+
+The money side of Olympus is being released in two stages.
+
+- Stage one, live now: the in-world economy. You earn gold and aether by
+  playing, building, and creating inside Olympus, and you spend them inside
+  Olympus — on land, on gifts, on things in the shops. Gold and aether are
+  points for use inside Olympus.
+- Stage two, later: the real-money side comes later. No dates, no promises —
+  just that it is the second stage.
+
+## How to start
+
+Go to https://olympusverse.com, sign in free, and walk in. Start with the
+Fortress to see your own place, Earth 2 to explore and claim your footing,
+and the sports complex if you want a game.
+
+## Key pages
+
+- Home (the hub): https://olympusverse.com/
+- Earth 2: https://olympusverse.com/earth-2
+- Mars 2: https://olympusverse.com/mars-2
+- Jupiter 2: https://olympusverse.com/jupiter-2
+- The Moon: https://olympusverse.com/moon
+- Middle-earth: https://olympusverse.com/middle-earth
+- Hollow Earth: https://olympusverse.com/hollow-earth
+- Fortress of Solitude: https://olympusverse.com/fortress-of-solitude
+- Krampus: https://olympusverse.com/krampus
+- Greeting Globes: https://olympusverse.com/greeting-globes
+- The Mall: https://olympusverse.com/mall
+- Alexandria: https://olympusverse.com/alexandria
+- Music: https://olympusverse.com/music
+- World Builder: https://olympusverse.com/world-engine
+- Sitemap: https://olympusverse.com/sitemap.xml

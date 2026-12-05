@@ -209,7 +209,7 @@ test('Mars 2 consumes the core: joystick + JUMP, rover controls untouched', () =
   assert.match(mars2, /import ControlsCore from "@\/components\/world\/ControlsCore"/);
   assert.match(mars2, /<ControlsCore/);
   assert.match(mars2, /world="mars-2"/);
-  assert.match(mars2, /\(\) => \{ jumpRef\.current = true; \}/);
+  assert.match(mars2, /\(\) => \{ jumpRef\.current = true; sfxUi\("mars2-jump"\); \}/);
   assert.match(mars2, /summonRover/);
   assert.match(mars2, /dismountRover/);
   // The old standalone JUMP orb is gone (the core owns JUMP now).

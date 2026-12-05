@@ -120,11 +120,11 @@ const PLANT_COUNTS = {
 };
 
 const STATUS_CHIP = {
-  placed: 'border-emerald-300/40 bg-emerald-300/10 text-emerald-100',
-  loading: 'border-white/15 bg-white/5 text-zinc-300',
-  queued: 'border-white/10 bg-white/[0.03] text-zinc-400',
-  failed: 'border-red-300/40 bg-red-300/10 text-red-100',
-  'awaiting-upload': 'border-amber-300/40 bg-amber-300/10 text-amber-100',
+  placed: 'border-emerald-300/40 text-emerald-100',
+  loading: 'border-white/15 text-zinc-300',
+  queued: 'border-white/10 text-zinc-400',
+  failed: 'border-red-300/40 text-red-100',
+  'awaiting-upload': 'border-amber-300/40 text-amber-100',
 };
 
 export default function DinosaurBay({ bloodSacs, onBloodSac, onOpenExchange, greetSignal, onTravelToTransylvania } = {}) {
@@ -1770,7 +1770,7 @@ export default function DinosaurBay({ bloodSacs, onBloodSac, onOpenExchange, gre
   const total = earth2PlacedModels().filter((m) => !m.worldOnly).length;
 
   return (
-    <section className="mt-5 rounded-[1.5rem] border border-emerald-300/25 bg-emerald-400/[0.04] p-4 backdrop-blur-md sm:p-5">
+    <section className="mt-5 rounded-[1.5rem] border border-emerald-300/25 p-4 sm:p-5">
       <div className="flex flex-wrap items-baseline justify-end gap-2">
         <span className="text-xs text-zinc-400">
           {placedCount} of {total} foundry models placed
@@ -1809,7 +1809,7 @@ export default function DinosaurBay({ bloodSacs, onBloodSac, onOpenExchange, gre
             <button
               type="button"
               onClick={() => travelToTransylvaniaRef.current()}
-              className="rounded-full border border-purple-300/40 bg-purple-500/20 px-2.5 py-1 font-bold text-purple-100 transition hover:bg-purple-500/35"
+              className="rounded-full border border-purple-300/40 px-2.5 py-1 font-bold text-purple-100 transition"
             >
               🧛 Bring sacs to Dracula
             </button>
@@ -1843,7 +1843,7 @@ export default function DinosaurBay({ bloodSacs, onBloodSac, onOpenExchange, gre
       </div>
 
       {failed.length > 0 && (
-        <div className="mt-3 rounded-xl border border-red-300/30 bg-red-300/10 px-3 py-2 text-xs leading-relaxed text-red-100">
+        <div className="mt-3 rounded-xl border border-red-300/30 px-3 py-2 text-xs leading-relaxed text-red-100">
           Could not be placed: {failed.map((m) => m.name).join(', ')} — the rest of the
           Bay is unaffected; their name cards stay in the roster below.
         </div>

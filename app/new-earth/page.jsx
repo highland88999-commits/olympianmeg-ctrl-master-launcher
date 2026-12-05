@@ -24,6 +24,16 @@ import {
 
 import OrbButton, { OrbLabel } from "@/components/world/OrbButton";
 import ControlsCore from "@/components/world/ControlsCore";
+import { isFxEnabled, setFxEnabled } from "@/lib/fx";
+import { createSoundEngine } from "@/lib/sound/engine";
+import { SEED_PROFILES } from "@/lib/sound/seed-profiles";
+import {
+  EARTH3_SOUND_PROFILES,
+  EARTH3_SOUND_CREDIT,
+  EARTH3_AMBIENT_ID,
+  EARTH3_STEP_STRIDE,
+  stepProfileId,
+} from "@/lib/earth3/sounds";
 
 const ACCENT = "#7ddf9a";
 
@@ -107,6 +117,98 @@ export default function NewEarthPage() {
   const tourRef = useRef(tour);
   tourRef.current = tour;
 
+  // Sounds — real recordings through the shared sound engine
+  // (site-wide sounds, Dec 4, 2026). Own sounds play at the
+  // walker's feet: source and listener are both the walker, so
+  // distance is zero and the sound is full and centred. No sound
+  // before the first gesture: the breeze bed starts on it.
+  const soundRef = useRef(null);
+  const soundLogRef = useRef([]);
+  const [muted, setMuted] = useState(false);
+  const playerPos = () => {
+    try {
+      const p = worldRef.current && worldRef.current.getPosition ? worldRef.current.getPosition() : null;
+      return p ? { x: p.x, y: p.y, z: p.z } : null;
+    } catch { return null; }
+  };
+  const sfx = (id, sourcePos) => {
+    const sound = soundRef.current;
+    if (!sound) return { played: false, reason: 'locked' };
+    const from = sourcePos || playerPos();
+    const res = sound.playSound(id, null, from, from);
+    soundLogRef.current.push({ id, played: res.played, reason: res.reason, dist: 0 });
+    if (soundLogRef.current.length > 50) soundLogRef.current.shift();
+    return res;
+  };
+  const sfxUi = (id) => {
+    const sound = soundRef.current;
+    if (!sound) return { played: false, reason: 'locked' };
+    const res = sound.playSound(id, null, null, null);
+    soundLogRef.current.push({ id, played: res.played, reason: res.reason, dist: null });
+    if (soundLogRef.current.length > 50) soundLogRef.current.shift();
+    return res;
+  };
+  const toggleMute = useCallback(() => {
+    setFxEnabled(!isFxEnabled());
+    const m = !isFxEnabled();
+    if (soundRef.current) soundRef.current.setMuted(m);
+    setMuted(m);
+    if (!m) sfxUi('earth3-ui-tap');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const sound = createSoundEngine({ profiles: [...SEED_PROFILES, ...EARTH3_SOUND_PROFILES] });
+    sound.setMuted(!isFxEnabled());
+    soundRef.current = sound;
+    setMuted(!isFxEnabled());
+    if (typeof window !== 'undefined') window.__earth3Sound = { engine: sound, log: soundLogRef.current };
+    const unlock = () => { sound.unlock(); sound.startLoop(EARTH3_AMBIENT_ID); };
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      sound.stopLoop(EARTH3_AMBIENT_ID);
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      if (typeof window !== 'undefined' && window.__earth3Sound && window.__earth3Sound.engine === sound) delete window.__earth3Sound;
+      soundRef.current = null;
+    };
+  }, []);
+
+  // Landing thud: the scene dispatches 'earth3:land' at the exact
+  // landing frame (see scene.js updateMovement).
+  useEffect(() => {
+    const onLand = (e) => { sfx('earth3-land', e.detail || null); };
+    window.addEventListener('earth3:land', onLand);
+    return () => window.removeEventListener('earth3:land', onLand);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Footsteps: every stride walked, on foot only — the tour glide
+  // moves the walker without walking, so it stays silent.
+  useEffect(() => {
+    if (!booted) return undefined;
+    let acc = 0;
+    let count = 0;
+    let last = null;
+    const id = window.setInterval(() => {
+      if (modeRef.current !== 'walk' || tourRef.current.active) { last = null; return; }
+      const p = playerPos();
+      if (!p) return;
+      if (last) {
+        acc += Math.hypot(p.x - last.x, p.z - last.z);
+        while (acc >= EARTH3_STEP_STRIDE) {
+          acc -= EARTH3_STEP_STRIDE;
+          count += 1;
+          sfx(stepProfileId(count));
+        }
+      }
+      last = p;
+    }, 150);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [booted]);
+
   useEffect(() => {
     document.title = "New Earth — HEPHAESTUS";
     let world = null;
@@ -114,6 +216,7 @@ export default function NewEarthPage() {
       world = createWorld(canvasRef.current, {
         onCaption: (lm) => {
           setCaption(lm);
+          if (lm) sfxUi('earth3-tour-chime');
           if (lm && tourRef.current.active) {
             const i = TOUR.indexOf(lm.id);
             if (i >= 0) setTour((t) => ({ ...t, index: i }));
@@ -158,6 +261,7 @@ export default function NewEarthPage() {
     const next = modeRef.current === "walk" ? "fly" : "walk";
     w.setMode(next);
     setMode(next);
+    sfxUi('earth3-ui-tap');
   }, []);
 
   const toggleTour = useCallback(() => {
@@ -165,6 +269,7 @@ export default function NewEarthPage() {
     if (!w) return;
     if (tourRef.current.active) { w.stopTour(); setTour({ active: false, index: 0 }); }
     else { setCaption(null); w.startTour(); setTour({ active: true, index: 0 }); }
+    sfxUi('earth3-ui-tap');
   }, []);
 
   const visit = useCallback((id) => {
@@ -174,6 +279,7 @@ export default function NewEarthPage() {
     const lm = LANDMARKS.find((l) => l.id === id);
     w.gotoLandmark(id);
     if (lm) setCaption(lm);
+    sfxUi('earth3-ui-tap');
   }, []);
 
   const onMove = useCallback((x, y) => {
@@ -312,6 +418,7 @@ export default function NewEarthPage() {
           if (body && body.ok && body.tile) {
             setClaims((prev) => [...prev, body.tile]);
             setClaimMsg(`Tile ${tile.id} is yours.`);
+            sfxUi('earth3-claim-chime');
             return;
           }
           if (body && body.setupRequired) {
@@ -328,6 +435,7 @@ export default function NewEarthPage() {
     saveLocalClaims(null, computed.rows);
     setClaims(computed.rows);
     setClaimMsg(`Tile ${tile.id} is yours — saved on this device. The shared registry opens once Merlin green-lights the Earth 3 tables.`);
+    sfxUi('earth3-claim-chime');
   }, [tile, user, claims, serverReady]);
 
   const tileOwner = tile ? ownerOf(claims, tile.id) : null;
@@ -454,6 +562,10 @@ export default function NewEarthPage() {
               <OrbButton accent={ACCENT} active={tour.active} onClick={toggleTour} ariaLabel="Guided tour">
                 <Glyph>{IC.tour}</Glyph><OrbLabel>TOUR</OrbLabel>
               </OrbButton>
+              <OrbButton accent={ACCENT} onClick={toggleMute} ariaLabel={muted ? "Unmute sound" : "Mute sound"}>
+                <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>{muted ? "🔇" : "🔊"}</span>
+                <OrbLabel>{muted ? "MUTED" : "SOUND"}</OrbLabel>
+              </OrbButton>
             </div>
           </div>
 
@@ -524,6 +636,7 @@ export default function NewEarthPage() {
         <p style={{ marginTop: 8 }}>The land: Earth 3 holds ten billion tiles, and the tile under your
         feet can be yours — free while the world is under construction, one homestead claim per
         explorer. Dinosaurs roam the wilds around you; the same spot always holds the same animal.</p>
+        <p style={{ marginTop: 8, fontSize: "0.72rem", color: "#6f8a78" }}>{EARTH3_SOUND_CREDIT}</p>
       </section>
     </main>
   );

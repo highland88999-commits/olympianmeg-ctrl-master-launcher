@@ -65,6 +65,7 @@ import {
   SUN_BASE_WALK_SPEED_MPS,
   SUN_BASE_WALL_MARGIN_M,
 } from '@/lib/sun-base';
+import { SUNBASE_STEP_STRIDE } from '@/lib/sunbase/sounds';
 import { applyScratchedToMaterial } from '@/lib/portal/scratched-textures';
 import {
   SUN_BASE_PIECE_SCALE,
@@ -90,6 +91,7 @@ function BaseRig({ spec, moveRef, walkerRef }) {
   const yaw = useRef(Math.PI);
   const pitch = useRef(0);
   const pos = useRef({ x: 0, z: -0.5 });
+  const stepAcc = useRef(0);
   const keys = useRef(new Set());
   const dragging = useRef(null);
 
@@ -160,8 +162,17 @@ function BaseRig({ spec, moveRef, walkerRef }) {
       // step five times closer to a wall than a full-size one.
       const halfW = (spec.widthM * 0.94) / 2 - SUN_BASE_WALL_MARGIN_M;
       const halfD = (spec.depthM * 0.94) / 2 - SUN_BASE_WALL_MARGIN_M;
+      const px = pos.current.x;
+      const pz = pos.current.z;
       pos.current.x = Math.max(-halfW, Math.min(halfW, nx));
       pos.current.z = Math.max(-halfD, Math.min(halfD, nz));
+      // Footsteps: one 'sunbase-step' per stride of real travel, so
+      // the page's sound engine can play the step at the walker's feet.
+      stepAcc.current += Math.hypot(pos.current.x - px, pos.current.z - pz);
+      if (stepAcc.current >= SUNBASE_STEP_STRIDE) {
+        stepAcc.current = 0;
+        window.dispatchEvent(new CustomEvent('sunbase-step', { detail: { x: pos.current.x, z: pos.current.z } }));
+      }
     }
     camera.position.set(pos.current.x, SUN_BASE_EYE_HEIGHT_M, pos.current.z);
     camera.rotation.order = 'YXZ';

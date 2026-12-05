@@ -83,22 +83,24 @@ test('onboarding: plain words a 7-year-old can follow, honesty kept', () => {
   assert.ok(!services.includes('token carries'), 'no token/scope jargon in the rows');
   assert.ok(!services.includes('scopes are already set'), 'no scopes jargon in the rows');
   assert.ok(src.includes('Pick the music you use. Each one is your choice — skip the rest.'), 'onboarding intro is plain');
-  assert.ok(src.includes('Coming soon'), 'Coming soon rows still say so');
+  assert.ok(!src.includes('Coming soon'), 'no "Coming soon" anywhere in /music now (Dec 4 ruling: unavailable services are removed, not labelled)');
   assert.ok(src.includes('$11.99'), 'Apple Music price still stated');
   assert.ok(src.includes('appleUpgradeNote()'), 'Apple row still carries the verified cost note (which renders the $99 Developer price from paid-plans)');
   assert.ok(readFileSync(new URL('../lib/music/paid-plans.js', import.meta.url), 'utf8').includes('amount: 99'), 'Apple Developer $99 still in the price table');
-  assert.ok(src.includes('No sign-in — Amazon doesn\u2019t let other apps play its music.'), 'Amazon stays honestly not-available, never Coming soon');
+  assert.ok(!services.includes("key: 'amazon'"), 'Amazon is gone from the listing (no playback API, no search, no import path)');
+  assert.ok(!services.includes("key: 'onedrive'"), 'OneDrive is gone from the listing (closed on his word)');
 });
 
 test('onboarding: the sheet is solid — the library cannot bleed through it', () => {
   assert.ok(src.includes('.mu-onboard{position:fixed;inset:0;background:rgba(5,8,24,.94);'), 'sheet backdrop is solid');
-  assert.ok(src.includes('.mu-onboardCard{background:#0a1030;'), 'sheet card is solid');
+  assert.ok(src.includes('.mu-onboardCard{background:linear-gradient(rgba(10,16,48,.86),rgba(10,16,48,.86)),url(/textures/fortress/frost-floor-walls.jpg) center/cover;'), 'sheet card keeps its dark fill with the frost blended in');
 });
 
 test('kept: background, minimizable player, scopes fix, service playlists', () => {
   assert.ok(src.includes('/videos/music/music-bg.mp4'), 'video background kept');
   assert.ok(src.includes('mu-minimized'), 'minimizable player kept');
-  assert.ok(src.includes('scopes: GOOGLE_SCOPES'), 'Google scopes fix kept');
+  assert.ok(src.includes('buildGoogleSignInOptions({ scopes: YOUTUBE_SCOPES'), 'YouTube flow requests only its own scope');
+  assert.ok(src.includes('buildGoogleSignInOptions({ scopes: DRIVE_SCOPES'), 'Drive flow requests only its own scope');
   assert.ok(src.includes('id="mu-service-playlists"'), 'service playlists kept');
   assert.ok(src.includes('addServicePlaylist'), 'playlist add flow kept');
 });

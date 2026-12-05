@@ -11,14 +11,14 @@
 
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { useSceneContextGuard } from '@/components/SceneContextGuard';
 import { useVortexTravel } from '@/components/VortexTravel';
 import { useRealmInfoFade } from '@/components/useRealmInfoFade';
 import { RealmLifeLine } from '@/components/RealmLifeLine';
 import { HellScene } from './world3d';
-import { PORTALS, RIVER, SPAWN } from '@/lib/hell/world';
+import { makeWorld, PORTALS, RIVER, SPAWN } from '@/lib/hell/world';
 import { ANTI_LIFE_PORTAL_NAME, ANTI_LIFE_ROUTE } from '@/lib/afterlife/anti-life-portal';
 import {
   clearPendingReconcile,
@@ -32,9 +32,21 @@ import {
   writePendingReconcile,
 } from '@/lib/afterlife/souls';
 import { FORGE_AETHER_DAILY_CAP, forgeRateText } from '@/lib/afterlife/forge';
-import { LAKE_RESPAWN, consumeLakeLanding } from '@/lib/ghost-rider/chain';
+import { formatCooldown, LAKE_RESPAWN, consumeLakeLanding } from '@/lib/ghost-rider/chain';
 import { FERRY_FARE_GOLD, ferryLanding } from '@/lib/afterlife/ferry';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import { useBackpack } from '@/lib/backpack/store';
+import { ChainFx } from '@/components/chain/ChainFx';
+import { useChainThrow } from '@/components/chain/useChainThrow';
+import { isFxEnabled, setFxEnabled } from '@/lib/fx';
+import { createSoundEngine } from '@/lib/sound/engine';
+import { SEED_PROFILES } from '@/lib/sound/seed-profiles';
+import {
+  HELL_SOUND_PROFILES,
+  HELL_AMBIENT_ID,
+  HELL_STEP_STRIDE,
+  stepProfileId,
+} from '@/lib/hell/sounds';
 import { FloorDropFallOverlay, useFloorDrop } from '@/components/world/FloorDrop';
 
 const STICK_RADIUS = 60;
@@ -72,6 +84,96 @@ export default function HellPage() {
   const [guiding, setGuiding] = useState(null);
   const [deliveredIds, setDeliveredIds] = useState([]);
   const [busy, setBusy] = useState(null);
+
+  // THE FLAMING CHAIN (Merlin, Dec 4, 2026: usable anywhere) — Hell
+  // is the third world to mount it. The shades are the targets: the
+  // law says an incinerated NPC joins the lake roamers, and these
+  // shades already roam the lake. The chain is read from the local
+  // pack (Hell has no sign-in here) — the level lives in the account,
+  // so a throw in Hell wraps 1 shade per use.
+  const pack = useBackpack();
+  const chainItem = (pack.items || []).find((e) => e.kind === 'flaming-chain') || null;
+  const hellShades = useMemo(() => makeWorld(1338).shades, []);
+  const [burnedIds, setBurnedIds] = useState([]);
+  const onChainHits = useCallback(async (found) => {
+    // A burned shade leaves the field for 45 s, then reforms among
+    // the lake roamers — the same number as the Rider's field.
+    const ids = found.map((f) => f.target.id).filter(Boolean);
+    if (ids.length > 0) {
+      setBurnedIds((prev) => [...new Set([...prev, ...ids])]);
+      ids.forEach((id) => {
+        setTimeout(() => setBurnedIds((prev) => prev.filter((b) => b !== id)), 45000);
+      });
+    }
+    setNotice({
+      text: found.length === 1
+        ? '🔥 The chain takes a shade — ash on the wind. It rejoins the Lake of Fire.'
+        : `🔥 The chain takes ${found.length} shades — ash on the wind. They rejoin the Lake of Fire.`,
+      tone: 'good',
+    });
+  }, []);
+  const { chainFx, throwChain } = useChainThrow({
+    getPlayer: () => playerRef.current,
+    getFoes: () => [],
+    getDamned: () => hellShades.map((sh) => ({ ...sh, label: 'A shade' })),
+    getLevel: () => 0,
+    onHits: onChainHits,
+  });
+  const onUseChain = useCallback(async () => {
+    const res = await throwChain();
+    if (res.ok) return;
+    if (res.reason === 'no-chain') {
+      setNotice({ text: 'You do not hold the flaming chain — beat the Rider first.', tone: 'bad' });
+      return;
+    }
+    if (res.reason === 'cooldown') {
+      setNotice({ text: `The chain is cooling down — ${formatCooldown(res.cooldownRemainingMs)} left before its fire returns.`, tone: 'bad' });
+      return;
+    }
+    if (res.reason === 'no-target') {
+      setNotice({ text: 'No shade in the chain’s reach — get within 20 m and face one.', tone: 'bad' });
+      return;
+    }
+    setNotice({ text: 'The chain will not burn right now.', tone: 'bad' });
+  }, [throwChain]);
+  // Sounds (Dec 4, 2026): real recordings through the shared engine.
+  // Distance falloff + stereo pan come from the source/listener
+  // positions on every call — near is loud, far is quiet, past the
+  // profile's earshot the engine reports 'too-far' and plays nothing.
+  const soundRef = useRef(null);
+  const soundLogRef = useRef([]);
+  const stepCountRef = useRef(0);
+  const [muted, setMuted] = useState(false);
+  const playerPos = () => ({ x: playerRef.current.x, y: 2.4, z: playerRef.current.z });
+  const listenerPos = () => ({ x: playerRef.current.x, y: 2.4, z: playerRef.current.z, yaw: playerRef.current.yaw });
+  function sfx(id, sourcePos) {
+    const sound = soundRef.current;
+    if (!sound) return { played: false, reason: 'no-engine' };
+    const from = sourcePos || playerPos();
+    const dist = Math.hypot(from.x - playerRef.current.x, (from.y || 0) - 2.4, from.z - playerRef.current.z);
+    const res = sound.playSound(id, null, from, listenerPos());
+    soundLogRef.current.push({ id, played: res.played, reason: res.reason, dist: Math.round(dist * 10) / 10 });
+    if (soundLogRef.current.length > 50) soundLogRef.current.shift();
+    return res;
+  }
+  function sfxUi(id) {
+    const sound = soundRef.current;
+    if (!sound) return { played: false, reason: 'no-engine' };
+    const res = sound.playSound(id, null, null, null);
+    soundLogRef.current.push({ id, played: res.played, reason: res.reason, dist: null });
+    if (soundLogRef.current.length > 50) soundLogRef.current.shift();
+    return res;
+  }
+  const toggleMute = useCallback(() => {
+    // One mute: the launcher-wide "Sound & vibration" setting; the
+    // engine is kept in step so its recordings mute with everything.
+    setFxEnabled(!isFxEnabled());
+    const m = !isFxEnabled();
+    soundRef.current?.setMuted(m);
+    setMuted(m);
+    if (!m) sfxUi('hell-ui-tap'); // unmuting taps back, so the user hears it worked
+  }, []);
+
 
   useEffect(() => {
     regionRef.current = region;
@@ -143,6 +245,42 @@ export default function HellPage() {
     } catch { /* desktop defaults stand */ }
   }, []);
 
+  // Sound engine: created once on mount; the lava bed starts on the
+  // first gesture (never autoplay), stops when the page goes away.
+  // Footsteps arrive from the scene (CameraRig dispatches one
+  // 'hell-step' per stride); the page owns the sound choice.
+  useEffect(() => {
+    const sound = createSoundEngine({ profiles: [...SEED_PROFILES, ...HELL_SOUND_PROFILES] });
+    sound.setMuted(!isFxEnabled());
+    soundRef.current = sound;
+    try {
+      window.__hellSound = { engine: sound, log: soundLogRef.current };
+      setMuted(!isFxEnabled());
+    } catch { /* probe hook is best-effort */ }
+    const unlock = () => {
+      sound.unlock();
+      sound.startLoop(HELL_AMBIENT_ID);
+    };
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    const onStep = (e) => {
+      const p = (e && e.detail) || {};
+      sfx(stepProfileId(stepCountRef.current), {
+        x: typeof p.x === 'number' ? p.x : playerRef.current.x,
+        z: typeof p.z === 'number' ? p.z : playerRef.current.z,
+      });
+      stepCountRef.current += 1;
+    };
+    window.addEventListener('hell-step', onStep);
+    return () => {
+      sound.stopLoop(HELL_AMBIENT_ID);
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      window.removeEventListener('hell-step', onStep);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Headless probe hook: window.__hell.player / .region / .teleport.
   // teleport() is test instrumentation only (the probe places the player
   // near an arch to prove vortex travel without a two-minute walk at
@@ -193,6 +331,7 @@ export default function HellPage() {
   }, [applyKeys]);
 
   const onPortal = useCallback((portal) => {
+    sfxUi('hell-portal');
     travel(portal.route, portal.label);
   }, [travel]);
   // ANTI-LIFE PORTAL (Merlin, 2026-11-15): the fall-through floor
@@ -200,6 +339,7 @@ export default function HellPage() {
   // 10-minute decay effect is granted. Same vortex travel as the
   // arches; the tube is the fall.
   const onAntiLife = useCallback(() => {
+    sfxUi('hell-portal');
     travel(ANTI_LIFE_ROUTE, ANTI_LIFE_PORTAL_NAME);
   }, [travel]);
   // FLOOR DROP (WS-C, Nov 16): stepping onto the floor disc drops the
@@ -207,11 +347,17 @@ export default function HellPage() {
   // guard pattern; the drop itself carries the origin, so the floor
   // portal in the Land of the Dead returns the walker to this realm.
   const onFloorDrop = useCallback(() => {
+    sfxUi('hell-portal');
     floorDrop.open();
   }, [floorDrop]);
 
   const onRegion = useCallback((name) => {
     setRegion(name);
+    // Walking into the Lake of Fire earns the dread rise — the burn
+    // coming. (The chain-wake landing sets the region directly on
+    // mount, before any gesture can unlock audio, so it stays
+    // silent; the sound belongs to walking in.)
+    if (name === 'The Lake of Fire') sfx('hell-dread', playerPos());
   }, []);
 
   // --- the spine: forge, ferry, guide ------------------------------------
@@ -226,6 +372,7 @@ export default function HellPage() {
       if (res.ok) {
         setSouls(res.data.souls);
         setForgeFlash((n) => n + 1);
+        sfx('hell-forge', playerPos());
         setNotice({ text: `+1 aether — the fire burns the damned part away. (${res.data.souls} souls left.)`, tone: 'good' });
       } else if (res.data?.reason === 'aether_cap_reached') {
         setNotice({ text: `The day's aether is spent — ${FORGE_AETHER_DAILY_CAP} a day, shared with the gold refinery. Your soul stays with you.`, tone: 'bad' });
@@ -256,6 +403,7 @@ export default function HellPage() {
           playerRef.current.x = landing.x;
           playerRef.current.z = landing.z;
         }
+        sfx('hell-ferry', playerPos());
         setNotice({ text: `Charon ferries you across — ${FERRY_FARE_GOLD} gold. (${res.data.gold} gold left.)`, tone: 'good' });
       } else if (res.data?.reason === 'not_enough_gold') {
         setNotice({ text: 'Not enough gold — the ferry costs 1 gold.', tone: 'bad' });
@@ -289,6 +437,7 @@ export default function HellPage() {
       if (res.ok) {
         setDeliveredIds((ids) => [...ids, g.id]);
         setSouls(res.data.souls);
+        sfx('hell-soul-rest', playerPos());
         setNotice({ text: '+1 soul — the shade rests. The fire will take it, if you wish.', tone: 'good' });
       } else if (res.data?.reason === 'soul_passed_on') {
         setDeliveredIds((ids) => [...ids, g.id]);
@@ -420,12 +569,14 @@ export default function HellPage() {
             reduced={reduced}
             guiding={guiding}
             deliveredIds={deliveredIds}
+            burnedIds={burnedIds}
             forgeFlash={forgeFlash}
             onFerryZone={onFerryZone}
             onGuidable={onGuidable}
             onGuideBroken={onGuideBroken}
             onDelivered={onDelivered}
           />
+          <ChainFx chainFx={chainFx} reduced={reduced} />
         </Canvas>
       </div>
 
@@ -486,11 +637,21 @@ export default function HellPage() {
             ? 'Left stick to walk · drag the right side to look around · walk through a glowing arch to travel · step onto the dark Anti-Life disc to fall through'
             : 'WASD or arrows to walk · drag to look around · Shift to run · walk through a glowing arch to travel · step onto the dark Anti-Life disc to fall through'}
         </p>
+        <p className="mt-1 text-[11px] tracking-wider text-stone-400 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
+          Sound effects by vinish.dev, CC BY 4.0
+        </p>
         {/* The spine: one plain button per deed, only where the deed
             lives. Forge at the Lake of Fire, Charon at the river, the
             guide where a fading soul stands near. */}
-        {(region === 'The Lake of Fire' || ferryZone || guidable || guiding) && (
+        {(region === 'The Lake of Fire' || ferryZone || guidable || guiding || chainItem) && (
           <div className="pointer-events-auto mt-3 flex flex-row items-center justify-center gap-3">
+            {chainItem && (
+              <OrbButton accent="#f87171" onClick={onUseChain}
+                ariaLabel="Use the Chain" title="Use the Chain — throws at the shades within 20 m">
+                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🔥</span>
+                <OrbLabel>USE</OrbLabel>
+              </OrbButton>
+            )}
             {region === 'The Lake of Fire' && (
               <OrbButton accent="#fb923c" onClick={castSoul} disabled={busy === 'forge'}
                 ariaLabel={`Cast a soul into the fire — ${forgeRateText()}`} title={`Cast a soul into the fire — ${forgeRateText()}`}>
@@ -527,9 +688,12 @@ export default function HellPage() {
         <RealmLifeLine realmKey="hell" />
       </div>
 
-      <div className="absolute left-4 top-4 z-30">
+      <div className="absolute left-4 top-4 z-30 flex gap-2">
         <OrbButton href="/" ariaLabel="Leave Hell" accent="#ffffff">
           <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>←</span>
+        </OrbButton>
+        <OrbButton onClick={toggleMute} ariaLabel={muted ? 'Unmute sound' : 'Mute sound'} accent="#ffffff">
+          <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>{muted ? '🔇' : '🔊'}</span>
         </OrbButton>
       </div>
 
@@ -537,7 +701,7 @@ export default function HellPage() {
       {infoHidden && (
         <OrbButton accent="#ffffff" ariaLabel="Show realm information"
           onPointerDown={(e) => e.stopPropagation()}
-          onClick={restoreInfo}
+          onClick={() => { sfxUi('hell-ui-tap'); restoreInfo(); }}
           style={{ position: 'absolute', left: '50%', top: 64, transform: 'translateX(-50%)', zIndex: 30 }}>
           <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>ⓘ</span>
         </OrbButton>

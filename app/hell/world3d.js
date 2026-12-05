@@ -37,6 +37,7 @@ import { useGoldArchMaterial } from '@/lib/portal/gold-texture';
 import { ANTI_LIFE_PORTAL, isOnAntiLifePortal } from '@/lib/afterlife/anti-life-portal';
 import { FloorDropDisc } from '@/components/world/FloorDrop';
 import { FLOOR_DROP_DISC_NETHER, createFloorDropGuard, floorDropGuardShouldFire } from '@/lib/world/floor-drop';
+import { HELL_STEP_STRIDE } from '@/lib/hell/sounds';
 import AntiLifePortalDisc from '@/components/afterlife/AntiLifePortalDisc';
 import DayNightRig from '@/components/DayNightRig';
 import StreamingGround from '@/components/afterlife/StreamingGround';
@@ -719,6 +720,7 @@ export function CameraRig({playerRef, inputRef, onPortal, onRegion, reduced, sha
   const antiLifeTravelingRef = useRef(false);
   const floorDropGuardRef = useRef(createFloorDropGuard());
   const lastRegionRef = useRef('');
+  const stepAccRef = useRef(0);
   const lastFerryRef = useRef(null);
   const lastGuidableRef = useRef(null);
   const lastGuideCheckRef = useRef(0);
@@ -747,8 +749,16 @@ export function CameraRig({playerRef, inputRef, onPortal, onRegion, reduced, sha
       const dx = (fw.x * f + rt.x * s) * speed * dt;
       const dz = (fw.z * f + rt.z * s) * speed * dt;
       const next = stepPosition(player.x, player.z, dx, dz);
+      const moved = Math.hypot(next.x - player.x, next.z - player.z);
       player.x = next.x;
       player.z = next.z;
+      // Footsteps: one 'hell-step' per stride of real travel, so the
+      // page's sound engine can play the step at the walker's feet.
+      stepAccRef.current += moved;
+      if (stepAccRef.current >= HELL_STEP_STRIDE) {
+        stepAccRef.current = 0;
+        window.dispatchEvent(new CustomEvent('hell-step', { detail: { x: player.x, z: player.z } }));
+      }
     }
 
     camera.position.set(player.x, 2.4, player.z);
@@ -849,7 +859,7 @@ export function CameraRig({playerRef, inputRef, onPortal, onRegion, reduced, sha
 
 // --- the whole scene ---------------------------------------------------------
 
-export function HellScene({playerRef, inputRef, onPortal, onRegion, reduced, guiding, deliveredIds, forgeFlash, onFerryZone, onGuidable, onGuideBroken, onDelivered, onAntiLife, onFloorDrop}) {
+export function HellScene({playerRef, inputRef, onPortal, onRegion, reduced, guiding, deliveredIds, burnedIds, forgeFlash, onFerryZone, onGuidable, onGuideBroken, onDelivered, onAntiLife, onFloorDrop}) {
   const world = useMemo(() => makeWorld(1338), []);
 
   // The guided soul's live position, shared between the CameraRig
@@ -867,7 +877,7 @@ export function HellScene({playerRef, inputRef, onPortal, onRegion, reduced, gui
   // Shades already delivered — or being guided — are not rendered
   // in their region disc: a delivered soul has passed on, and the
   // guided one walks beside the player instead.
-  const hiddenIds = [...(deliveredIds || []), guiding ? guiding.id : null].filter(Boolean);
+  const hiddenIds = [...(deliveredIds || []), ...(burnedIds || []), guiding ? guiding.id : null].filter(Boolean);
 
   // DAY / NIGHT STORM (Merlin, 2026-11-14): a strike sometimes sets a
   // ground fire — open ground only. Never on the walker (5 m), never

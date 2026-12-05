@@ -17,6 +17,10 @@ export default function JsonLd() {
         name: 'NEXUS VORTEX',
         url: 'https://olympusverse.com',
         inLanguage: 'en',
+        // The site IS the hub: the central space you arrive in, run by the
+        // Concourse — the Orb opens the portal menu to every world.
+        description:
+          'Olympus starts at the hub — the central space you arrive in. Tap the Concourse Orb to open the portal menu and step through to over 200 worlds, games, shops, and tools.',
       },
     ],
   };

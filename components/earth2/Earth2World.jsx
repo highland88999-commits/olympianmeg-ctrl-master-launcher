@@ -205,6 +205,7 @@ import {
   grappleHookStep,
   grapplePullStep,
 } from '@/lib/earth2/grapple';
+import { EARTH2_STEP_STRIDE } from '@/lib/earth2/sounds';
 import BackpackHud from '@/components/backpack/BackpackHud';
 import Earth2Compass, { E2_COMPASS_TOP_OFFSET_PX } from '@/components/earth2/Earth2Compass';
 import {
@@ -3540,6 +3541,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           a.chase = { t: 0 };
           if (a.beh) {
             setBehaviourMode(a.beh, 'chase', dangerous ? Infinity : 20);
+            window.dispatchEvent(new CustomEvent('olympus:earth2:roar', { detail: { x: a.root.position.x, z: a.root.position.z, lx: walker.x, lz: walker.z } }));
           }
         }
       };
@@ -5676,6 +5678,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
               a.chase = rollChase(beh);
               a.chaseT = 0;
               setBehaviourMode(beh, 'chase', Infinity);
+              if (prey.isWalker) window.dispatchEvent(new CustomEvent('olympus:earth2:roar', { detail: { x: pos.x, z: pos.z, lx: walker.x, lz: walker.z } }));
               if (prey.beh) {
                 setBehaviourMode(prey.beh, 'flee', Infinity);
                 prey.fleeFrom = a;
@@ -5994,6 +5997,9 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         yaw: lastLeft ? lastLeft.yaw : Math.atan2(spawn.x, spawn.z), // face the world's heart
         pitch: 0,
       };
+      // Footstep sounds (Dec 4, 2026): metres walked since the last
+      // step event — the page rotates the four grass-step recordings.
+      let stepAcc = 0;
       if (lastLeft && lastLeft.inGarage && lastLeft.parcelId) garageInRef.current = lastLeft.parcelId;
       // The walker, as hunt prey (Merlin, 2026-10-31): a live adapter
       // for the stalk/chase machine — root.position IS the walker, so
@@ -6358,6 +6364,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         grapple.ropeBorn = now;
         grapple.ropeUntil = 0;
         showGrappleRope();
+        window.dispatchEvent(new CustomEvent('olympus:earth2:grapple-throw', { detail: { x: walker.x, z: walker.z, lx: walker.x, lz: walker.z } }));
         return 'thrown';
       }
       // Pointer up (or the pointer leaving the button): if the
@@ -6429,6 +6436,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         grapple.ropeUntil = 0;
         updateGrappleRope();
         noticeRef.current('🪝 Hook attached!');
+        window.dispatchEvent(new CustomEvent('olympus:earth2:grapple-attach', { detail: { x: ax, z: az, lx: walker.x, lz: walker.z } }));
       }
       grappleFireRef.current = startGrappleThrow;
       grappleReleaseRef.current = releaseGrappleButton;
@@ -6620,6 +6628,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         sh.grantPending = false;
         sh.collected = true;
         markShardCollectedLocal(sh.shardKey);
+        window.dispatchEvent(new CustomEvent('olympus:earth2:shard', { detail: { x: sh.x, z: sh.z, lx: walker.x, lz: walker.z } }));
         if (data && data.alreadyCollected) {
           noticeRef.current('◆ That shard was already collected.');
         } else {
@@ -9129,6 +9138,13 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           const movedDist = Math.hypot(nx - walker.x, nz - walker.z);
           walker.x = nx;
           walker.z = nz;
+          // Footstep sounds (Dec 4, 2026): one event per stride —
+          // the page plays the next grass step. Silent while wading.
+          stepAcc += movedDist;
+          if (stepAcc >= EARTH2_STEP_STRIDE) {
+            stepAcc = 0;
+            if (waterDepthAt(walker.x, walker.z) <= 0) window.dispatchEvent(new CustomEvent('olympus:earth2:step', { detail: { x: walker.x, z: walker.z, lx: walker.x, lz: walker.z } }));
+          }
           // KINETIC GRAPPLE (Merlin, 2026-11-03): the hook flies
           // while the button is held; the walker is pulled by real
           // physics — velocity and acceleration toward the anchor.

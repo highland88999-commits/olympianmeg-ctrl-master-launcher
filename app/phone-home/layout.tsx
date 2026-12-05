@@ -1,8 +1,24 @@
 import type { Metadata, Viewport } from 'next';
 
-export const metadata: Metadata = {
+export const metadata = {
   title: 'Silver Glass Comms',
   description: 'P2P WebRTC Audio & Message Terminal',
+  alternates: { canonical: `https://olympusverse.com/phone-home` },
+  openGraph: {
+    title: 'Silver Glass Comms' + ' | NEXUS VORTEX',
+    description: 'P2P WebRTC Audio & Message Terminal',
+    url: `https://olympusverse.com/phone-home`,
+    siteName: 'NEXUS VORTEX',
+    type: 'website',
+    locale: 'en_US',
+    images: [{ url: 'https://olympusverse.com/images/phone-home/bg-still.webp' }],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Silver Glass Comms' + ' | NEXUS VORTEX',
+    description: 'P2P WebRTC Audio & Message Terminal',
+    images: ['https://olympusverse.com/images/phone-home/bg-still.webp'],
+  },
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,

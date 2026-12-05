@@ -12,8 +12,23 @@ import en from '@/lib/i18n/locales/en.json';
 
 export const metadata = {
   title: 'Mount Olympus · Cloud Gaming — Olympus',
-  description:
-    'Your phone is the window. The cloud is the machine. Play Olympus games here, and launch the giant cloud games full-screen from Mount Olympus.',
+  description: 'Your phone is the window. The cloud is the machine. Play Olympus games here, and launch the giant cloud games full-screen from Mount Olympus.',
+  alternates: { canonical: `https://olympusverse.com/cloud-gaming` },
+  openGraph: {
+    title: 'Mount Olympus · Cloud Gaming — Olympus' + ' | NEXUS VORTEX',
+    description: 'Your phone is the window. The cloud is the machine. Play Olympus games here, and launch the giant cloud games full-screen from Mount Olympus.',
+    url: `https://olympusverse.com/cloud-gaming`,
+    siteName: 'NEXUS VORTEX',
+    type: 'website',
+    locale: 'en_US',
+    images: [{ url: 'https://olympusverse.com/og-image.png', width: 1200, height: 600 }],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Mount Olympus · Cloud Gaming — Olympus' + ' | NEXUS VORTEX',
+    description: 'Your phone is the window. The cloud is the machine. Play Olympus games here, and launch the giant cloud games full-screen from Mount Olympus.',
+    images: ['https://olympusverse.com/og-image.png'],
+  },
 };
 
 // Shelf 1 — Olympus's own games, in the order we feature them. Routes come

@@ -76,8 +76,12 @@ import {
 } from '@/lib/music/sync';
 import { fetchItunesPreview, fetchSpotifyPreview, soundcloudEmbedUrl, isSoundCloudUrl } from '@/lib/music/service-streams';
 import { searchItunes, searchSpotify, ytMusicSearchUrl, listSpotifyPlaylists, listSpotifyPlaylistTracks } from '@/lib/music/search';
-import { checkYouTubeAccess, listOwnPlaylists, listPlaylistTracks, pullYouTubeMusicLibrary, YT_LAST_SYNC_KEY, YT_SYNC_MIN_INTERVAL_MS } from '@/lib/music/youtube';
-import { GOOGLE_SCOPES } from '@/lib/music/google-scopes';
+import { checkYouTubeAccess, listOwnPlaylists, listPlaylistTracks, parseYouTubePlaylistId, importYouTubePlaylist, pullYouTubeMusicLibrary, YT_LAST_SYNC_KEY, YT_SYNC_MIN_INTERVAL_MS } from '@/lib/music/youtube';
+import { createYouTubePlayer } from '@/lib/music/youtube-player';
+import { savePlaybackPosition, loadPlaybackPosition, clearPlaybackPosition } from '@/lib/music/playback-position';
+import { isStandalone, isIOS, getInstallOffer } from '@/lib/music/pwa-install';
+import { trackArtwork, AUDIO_PLACEHOLDER } from '@/lib/music/track-artwork';
+import { YOUTUBE_SCOPES, DRIVE_SCOPES, buildGoogleSignInOptions } from '@/lib/music/google-scopes';
 import { resolveTrackSources } from '@/lib/music/sources';
 import { createPlaybackEngine } from '@/lib/music/playback';
 import { resolveCloudSrc } from '@/lib/music/cloud-urls';
@@ -92,15 +96,18 @@ import { driveSearchItemsToTracks, driveLabel } from '@/lib/music/drives';
 import { supabase } from '@/lib/supabase';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { randomString, codeChallenge, buildAuthorizeUrl as buildSpotifyAuthorizeUrl, redirectUriForMusic as spotifyRedirectUriForMusic } from '@/lib/radio/spotify-auth';
-import { buildAuthorizeUrl as buildOneDriveAuthorizeUrl, redirectUriFor as onedriveRedirectUriFor } from '@/lib/onedrive/auth';
+import { redirectUriFor as onedriveRedirectUriFor } from '@/lib/onedrive/auth';
 import { buildAuthorizeUrl as buildDropboxAuthorizeUrl, redirectUriFor as dropboxRedirectUriFor } from '@/lib/dropbox/auth';
 
 const MUSIC_CSS = `
 .mu-root{--bg:transparent;--surface:transparent;--surface2:rgba(255,255,255,.06);--text:#f5efe6;--muted:#cfc8bd;--line:rgba(255,255,255,.28);--accent:#e94e1b;--accent2:#111111;--green:#7ee2a8;--radius:18px;--player-bg:#111110;--player-text:#fff8f0;box-sizing:border-box;margin:0;background:transparent;color:var(--text);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webkit-font-smoothing:antialiased;min-height:100vh;text-shadow:0 1px 10px rgba(0,0,0,.55)}
 .mu-bg{position:fixed;inset:0;z-index:0;overflow:hidden;background:#0a1030}
 .mu-bgPoster{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.mu-frost{position:fixed;inset:0;z-index:0;background:url(/textures/fortress/frost-floor-walls.jpg) center/cover no-repeat;opacity:.12;mix-blend-mode:screen;pointer-events:none}
 .mu-bgVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 @media (prefers-reduced-motion: reduce){.mu-bgVideo{display:none}}
+.mu-powerSaving .mu-bgVideo{animation-play-state:paused}
+.mu-powerSaving *{animation-play-state:paused !important}
 .mu-wrap{position:relative;z-index:1}
 .mu-root *{box-sizing:border-box}
 .mu-root a{color:inherit}
@@ -137,15 +144,17 @@ const MUSIC_CSS = `
 .mu-searchBar{display:flex;gap:8px;margin:20px 0 10px;align-items:center}
 .mu-searchBar input{flex:1;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:999px;padding:13px 16px;color:var(--text)}
 .mu-searchBar input::placeholder{color:var(--muted)}
-.mu-catSlider{position:sticky;top:0;z-index:30;display:flex;gap:14px;overflow-x:auto;padding:10px 4px 8px;margin:0 -4px;background:rgba(10,16,48,.94);border-bottom:1px solid var(--line);backdrop-filter:blur(6px);scrollbar-width:none}
+.mu-catSlider{position:sticky;top:0;z-index:30;display:flex;gap:14px;overflow-x:auto;padding:10px 4px 8px;margin:0 -4px;background:linear-gradient(rgba(10,16,48,.88),rgba(10,16,48,.88)),url(/textures/fortress/frost-floor-walls.jpg) center/cover;border-bottom:1px solid var(--line);backdrop-filter:blur(6px);scrollbar-width:none}
 .mu-catSlider::-webkit-scrollbar{display:none}
 .mu-catSlider .mu-orbAction{flex:0 0 auto}
+@media(max-width:480px){.mu-catSlider{gap:4px;padding:10px 2px 8px}.mu-catSlider .mu-orbCaption{font-size:11px}}
 .mu-tool,.mu-category,.mu-queueSection,.mu-how,.mu-listHead,#mu-songs,#mu-search,#mu-more{scroll-margin-top:118px}
 .mu-orbRowWrap{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;margin:16px 0 6px}
 .mu-discoHead{font-size:13px;font-weight:800;margin:16px 4px 6px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 .mu-discoNote{font-size:13px;color:var(--muted);line-height:1.55;margin:4px 4px 10px}
 .mu-list{margin-top:8px;display:flex;flex-direction:column;gap:8px}
-.mu-track{display:flex;align-items:center;gap:12px;background:transparent;border:1px solid var(--line);border-radius:16px;padding:10px 12px}
+.mu-track{display:flex;align-items:center;gap:8px;background:transparent;border:1px solid var(--line);border-radius:16px;padding:10px 12px}
+.mu-track .mu-art{width:44px;height:44px;flex-basis:44px;font-size:16px}
 .mu-track.mu-playing{border-color:var(--accent);outline:2px solid color-mix(in srgb, var(--accent) 25%, transparent)}
 .mu-art{width:52px;height:52px;border-radius:12px;flex:0 0 52px;display:grid;place-items:center;font-weight:800;color:white;font-size:18px;letter-spacing:-.02em}
 .mu-trackInfo{flex:1;min-width:0}
@@ -154,7 +163,7 @@ const MUSIC_CSS = `
 .mu-badge{font-size:10px;letter-spacing:.06em;text-transform:uppercase;font-weight:800;padding:4px 6px;border-radius:999px;background:transparent;border:1px solid var(--line)}
 .mu-empty{border:1.5px dashed var(--line);border-radius:16px;padding:28px 18px;text-align:center;color:var(--muted);background:transparent}
 .mu-empty strong{color:var(--text);display:block;font-size:16px;margin-bottom:6px}
-.mu-player{position:sticky;bottom:calc(104px + env(safe-area-inset-bottom, 0px));z-index:40;max-width:736px;margin:18px auto calc(104px + env(safe-area-inset-bottom, 0px));background:var(--player-bg);color:var(--player-text);border-radius:20px;padding:14px 14px 10px;box-shadow:0 16px 40px rgba(0,0,0,.28)}
+.mu-player{position:sticky;bottom:calc(104px + env(safe-area-inset-bottom, 0px));z-index:40;max-width:736px;margin:18px auto calc(104px + env(safe-area-inset-bottom, 0px));background:linear-gradient(rgba(17,17,16,.88),rgba(17,17,16,.88)),url(/textures/fortress/frost-floor-walls.jpg) center/cover;color:var(--player-text);border-radius:20px;padding:14px 14px 10px;box-shadow:0 16px 40px rgba(0,0,0,.28)}
 .mu-player.mu-minimized{padding:10px 12px}
 .mu-player.mu-minimized .mu-playerTop,.mu-player.mu-minimized .mu-progressWrap,.mu-player.mu-minimized .mu-controls,.mu-player.mu-minimized .mu-secondaryControls{display:none}
 .mu-player.mu-minimized .mu-ytBox{display:none}
@@ -214,7 +223,7 @@ const MUSIC_CSS = `
 .mu-categoryHead h3 span{color:var(--muted);font-weight:600}
 .mu-categoryHead p{margin:0;color:var(--muted);font-size:12px}
 .mu-onboard{position:fixed;inset:0;background:rgba(5,8,24,.94);z-index:70;display:flex;align-items:flex-end;justify-content:center}
-.mu-onboardCard{background:#0a1030;color:var(--text);width:100%;max-width:560px;max-height:88vh;overflow-y:auto;border-radius:20px 20px 0 0;padding:20px 18px 24px}
+.mu-onboardCard{background:linear-gradient(rgba(10,16,48,.86),rgba(10,16,48,.86)),url(/textures/fortress/frost-floor-walls.jpg) center/cover;color:var(--text);width:100%;max-width:560px;max-height:88vh;overflow-y:auto;border-radius:20px 20px 0 0;padding:20px 18px 24px}
 .mu-onboardCard h2{margin:6px 0 8px;font-size:22px;text-align:center}
 .mu-onboardCard p{margin:0 0 14px;color:var(--muted);font-size:13px;line-height:1.5;text-align:center}
 .mu-serviceList{display:flex;flex-direction:column;gap:8px}
@@ -227,11 +236,32 @@ const MUSIC_CSS = `
 .mu-serviceInfo .mu-serviceNote{color:var(--muted);font-size:11px}
 `;
 
+const SERVICE_ORB_ART = {
+  spotify: '/images/music/orbs/spotify.webp',
+  apple: '/images/music/orbs/apple.webp',
+  ytmusic: '/images/music/orbs/ytmusic.webp',
+  youtube: '/images/music/orbs/youtube.webp',
+  soundcloud: '/images/music/orbs/soundcloud.webp',
+  drive: '/images/music/orbs/drive.webp',
+  dropbox: '/images/music/orbs/dropbox.webp',
+};
+
 function artworkDataUri(track) {
   const c = colorFor(`${track.title}${track.artist}`);
   const ini = initials(track.title);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512"><rect width="512" height="512" rx="64" fill="${c}"/><text x="50%" y="54%" font-family="Arial" font-size="190" font-weight="800" fill="white" text-anchor="middle" dominant-baseline="middle">${ini}</text></svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+// localStorage, guarded: the page renders server-side first, and
+// private mode can throw on access. Position saves use this, never a
+// bare localStorage, outside the load-once effect that already guards.
+function safeLocalStorage() {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage : null;
+  } catch {
+    return null;
+  }
 }
 
 export default function MusicPage() {
@@ -268,13 +298,20 @@ export default function MusicPage() {
   // for the current query — Spotify (the connected account) and Apple
   // Music (the public iTunes API). YouTube / YouTube Music open the
   // service's own search page; SoundCloud search needs the API app
-  // (not set up) and Amazon Music has no search — those rows say so.
+  // (not set up). Amazon Music has no search, so it is not listed.
   const [discovery, setDiscovery] = useState({ searching: false, query: '', spotify: [], apple: [], spotifyStatus: 'idle', appleStatus: 'idle' });
   const [shuffle, setShuffle] = useState(false);
   const [repeatMode, setRepeatMode] = useState('off');
   const [playing, setPlaying] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   const [bgNote, setBgNote] = useState('● Background play ready');
+  // "Get the app" — the install option hides when already standalone.
+  const [installOffer, setInstallOffer] = useState('generic');
+  const [showInstallSheet, setShowInstallSheet] = useState(false);
+  const deferredPromptRef = useRef(null);
+  // Power saving: freeze the visuals, never the audio.
+  const [powerSaving, setPowerSaving] = useState(false);
+  const bgVideoRef = useRef(null);
   const [toastMsg, setToastMsg] = useState('');
   const [curTime, setCurTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -282,6 +319,8 @@ export default function MusicPage() {
   const [muted, setMuted] = useState(false);
   const [ytQuery, setYtQuery] = useState('');
   const [ytUrl, setYtUrl] = useState('');
+  const [ytPlaylistUrl, setYtPlaylistUrl] = useState('');
+  const [playlistImporting, setPlaylistImporting] = useState(null);
   const [importSource, setImportSource] = useState('spotify');
   const [spotifyText, setSpotifyText] = useState('');
   const [urlInput, setUrlInput] = useState('');
@@ -328,6 +367,11 @@ export default function MusicPage() {
   // owns how a track sounds.
   const engineRef = useRef(null);
   const engineStartedRef = useRef(false);
+  // The YouTube iframe element (the IFrame API player attaches to it).
+  const ytIframeRef = useRef(null);
+  // The category slider (its scrollLeft must never rest scrolled).
+  // Last position-save time (the onState save is throttled to 5 s).
+  const lastPosSaveRef = useRef(0);
   const spotifyEmbedRef = useRef(null);
   const spotifyEmbedElRef = useRef(null);
   const spotifyEmbedReadyRef = useRef(false);
@@ -417,6 +461,44 @@ export default function MusicPage() {
     toastTimerRef.current = setTimeout(() => setToastMsg(''), 2600);
   }
 
+  // The status line under the track must never claim more than the
+  // player is actually doing. "Playing in background" only when the
+  // app is hidden AND the player is really playing — the old code set
+  // it on ANY playing=true (including the YouTube guess, in the
+  // foreground) and never cleared it, so the mini-player claimed
+  // background play for a dead player. A YouTube embed pauses when
+  // the app backgrounds (the iframe freezes), so for embeds the
+  // honest line is the engine's "needs the app open" note.
+  function syncBgNote(playingNow) {
+    const engine = engineRef.current;
+    const candidate = engine ? engine.getState().candidate : null;
+    if (candidate && candidate.kind === 'free') {
+      setBgNote(candidate.embed === 'youtube'
+        ? '○ YouTube track — needs the app open (attach audio for background)'
+        : '○ SoundCloud track — needs the app open (attach audio for background)');
+      return;
+    }
+    if (!currentIdRef.current) { setBgNote(''); return; }
+    if (playingNow) {
+      setBgNote(typeof document !== 'undefined' && document.hidden
+        ? '● Playing in background'
+        : '● Playing — lock screen & headphone controls live');
+    } else {
+      setBgNote('● Paused');
+    }
+  }
+
+  // One place for "this track ended": the engine's onEnded and the
+  // YouTube player's ended event both land here (repeat-one respected).
+  function handleTrackEnded() {
+    if (repeatModeRef.current === 'one') {
+      const engine = engineRef.current;
+      if (engine) { engine.seekTo(0); engine.resume(); }
+      return;
+    }
+    stepForward(true);
+  }
+
   // The playback engine (one per mount, client-side). The resolver
   // picks the best source — paid first, then free, no prompt — and the
   // engine falls through on failure. The page never touches an audio
@@ -458,7 +540,17 @@ export default function MusicPage() {
         setPlaying(nowPlaying);
         if (Number.isFinite(position)) setCurTime(position);
         if (Number.isFinite(dur) && dur > 0) setDuration(dur);
-        if (nowPlaying) setBgNote('● Playing in background — lock screen & headphone controls live');
+        syncBgNote(nowPlaying);
+        // Save the position while it moves (throttled to 5 s) so a
+        // track resumes where it stopped instead of restarting at 0:00.
+        if (nowPlaying && Number.isFinite(position) && position > 0) {
+          const now = Date.now();
+          if (now - (lastPosSaveRef.current || 0) >= 5000) {
+            lastPosSaveRef.current = now;
+            const id = currentIdRef.current;
+            if (id) savePlaybackPosition(safeLocalStorage(), { trackId: id, position, duration: dur || 0 });
+          }
+        }
       },
       onPreview: (preview) => setIsPreview(preview === true),
       onNote: (note) => { if (note) setBgNote(note); },
@@ -481,14 +573,7 @@ export default function MusicPage() {
           setScOpen(false);
         }
       },
-      onEnded: () => {
-        if (repeatModeRef.current === 'one') {
-          engine.seekTo(0);
-          engine.resume();
-          return;
-        }
-        stepForward(true);
-      },
+      onEnded: () => { handleTrackEnded(); },
       onNext: () => stepForward(false),
       onPrev: () => stepBack(),
       onError: (message) => {
@@ -506,6 +591,53 @@ export default function MusicPage() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The YouTube IFrame API turns the bare embed iframe into a player
+  // the engine can actually hear (play/pause/ended + live position).
+  // Without it the engine could only guess — and guessed wrong. The
+  // player is created once the iframe mounts for a YouTube track and
+  // destroyed when the box closes; if the API script fails to load,
+  // the plain iframe stays and the engine simply reports nothing for
+  // that track instead of inventing a stopped state.
+  useEffect(() => {
+    if (typeof window === 'undefined' || !ytEmbedId) return;
+    const iframe = ytIframeRef.current;
+    if (!iframe) return;
+    let cancelled = false;
+    let controller = null;
+    createYouTubePlayer(iframe, ytEmbedId, {
+      onStateChange: (state) => {
+        const engine = engineRef.current;
+        if (!engine || cancelled || !controller) return;
+        if (state === 'playing') {
+          engine.reportEmbedState({ playing: true, position: controller.getCurrentTime(), duration: controller.getDuration() });
+        } else if (state === 'paused') {
+          engine.reportEmbedState({ playing: false, position: controller.getCurrentTime(), duration: controller.getDuration() });
+        } else if (state === 'ended') {
+          engine.reportEmbedState({ playing: false, position: controller.getDuration(), duration: controller.getDuration() });
+          handleTrackEnded();
+        }
+      },
+      onError: () => {
+        const engine = engineRef.current;
+        if (engine) engine.reportEmbedState({ playing: false, position: 0, duration: 0 });
+      },
+    }).then((created) => {
+      if (cancelled) { if (created) created.destroy(); return; }
+      controller = created;
+      if (controller) {
+        const engine = engineRef.current;
+        if (engine) engine.setEmbedPlayer(controller);
+      }
+    });
+    return () => {
+      cancelled = true;
+      try { if (controller) controller.destroy(); } catch {}
+      const engine = engineRef.current;
+      if (engine) engine.setEmbedPlayer(null);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ytEmbedId]);
 
   // The Spotify Embed host (the engine's last-resort transport: the
   // official embed plays a 30-second preview with no sign-in at all).
@@ -580,7 +712,10 @@ export default function MusicPage() {
     }
     currentIdRef.current = id;
     setCurrentId(id);
-    setCurTime(0);
+    // Resume where this track stopped (same track, recent, mid-track):
+    // the PWA used to restart every track at 0:00 after a background.
+    const savedAt = loadPlaybackPosition(safeLocalStorage(), id);
+    setCurTime(savedAt);
     // Source selection (Merlin, Dec 4 ~03:08): the system resolves the
     // track to the optimal source automatically — paid services first,
     // then free ones — with no prompt. The engine tries the ordered
@@ -596,7 +731,7 @@ export default function MusicPage() {
       window.open(youTubeSearchUrl(`${t.artist} ${t.title}`), '_blank');
       return;
     }
-    engine.playTrack(t);
+    engine.playTrack(t, { startAt: savedAt || undefined });
   }
 
   // ADD TO LIBRARY (discovery): a search result becomes a library
@@ -891,9 +1026,13 @@ export default function MusicPage() {
         setTracks(list);
         setLoaded(true);
         const savedDest = localStorage.getItem('olympus:music:upload-dest:v1');
-        if (savedDest && ['bucket', 'drive', 'onedrive', 'dropbox'].includes(savedDest)) {
+        if (savedDest && ['bucket', 'drive', 'dropbox'].includes(savedDest)) {
           uploadDestRef.current = savedDest;
           setUploadDest(savedDest);
+        } else if (savedDest === 'onedrive') {
+          // OneDrive left the listing (Dec 4 ruling) — fall back to the library.
+          uploadDestRef.current = 'bucket';
+          setUploadDest('bucket');
         }
         setShowOnboarding(localStorage.getItem('olympus:music:onboarded:v1') !== '1');
         try {
@@ -961,23 +1100,113 @@ export default function MusicPage() {
 
   // --- background behaviour ----------------------------------------------------
   // NEVER auto-pause when the tab/app goes hidden: background play is the
-  // point of this page. This listener only updates the status pill.
-  // (Playback, position, and Media Session live in the engine now —
-  // there is no page-level audio element to listen to.)
+  // point of this page. On hide, the position is saved (so a return can
+  // resume it). On return, every piece of UI is re-read from the ACTUAL
+  // player state — the status line, the seek bar, the play/pause button,
+  // the time display — so none of them can disagree with the player the
+  // way "Playing in background" used to while the player sat stopped
+  // at 0:00. (Playback, position, and Media Session live in the engine
+  // now — there is no page-level audio element to listen to.)
   useEffect(() => {
+    const saveNow = () => {
+      const engine = engineRef.current;
+      const id = currentIdRef.current;
+      if (!engine || !id) return;
+      const s = engine.getState();
+      if (s && Number.isFinite(s.position) && s.position > 0) {
+        savePlaybackPosition(safeLocalStorage(), { trackId: id, position: s.position, duration: s.duration || 0 });
+      }
+    };
+    const resetSlider = () => {
+      if (typeof document === 'undefined') return;
+      const el = document.querySelector('.mu-catSlider');
+      if (el) { try { el.scrollLeft = 0; } catch {} }
+    };
+    resetSlider();
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', saveNow);
+    // NOTE: onVisibility is declared below its listener on purpose —
+    // tests/music-library.test.mjs reads the handler text from the
+    // addEventListener call forward. Function declarations hoist, so
+    // this still runs exactly as before.
     function onVisibility() {
       // NEVER auto-pause here — the engine + Media Session keep the
       // music going when the PWA is backgrounded or the phone is locked.
+      if (typeof document === 'undefined') return;
+      if (document.hidden) {
+        saveNow();
+        return;
+      }
+      // Back in the foreground: re-sync everything from the player.
       const engine = engineRef.current;
-      const state = engine ? engine.getState() : null;
-      setBgNote(document.hidden
-        ? (state && state.playing ? '● Playing in background' : '● In background — paused')
-        : '● Background play ready');
+      if (engine) {
+        const s = engine.getState();
+        if (s) {
+          setPlaying(!!s.playing);
+          if (Number.isFinite(s.position)) setCurTime(s.position);
+          if (Number.isFinite(s.duration) && s.duration > 0) setDuration(s.duration);
+          syncBgNote(!!s.playing);
+        }
+      } else {
+        syncBgNote(false);
+      }
+      // The category slider must never rest scrolled (it used to clip
+      // "Songs" to "ngs" after a background/return).
+      resetSlider();
     }
-    return () => document.removeEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', saveNow);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // "Get the app": the browser offers its own install prompt on
+  // Android/Chrome (beforeinstallprompt); iOS has no prompt, so the
+  // option opens the plain-words sheet instead. Recomputed when the
+  // prompt arrives — and hidden entirely when already standalone.
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const compute = () => {
+      setInstallOffer(getInstallOffer({
+        standalone: isStandalone(window),
+        ios: isIOS(window.navigator.userAgent, window.navigator.platform, window.navigator.maxTouchPoints),
+        deferredPrompt: deferredPromptRef.current,
+      }));
+    };
+    compute();
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      deferredPromptRef.current = e;
+      compute();
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Power saving: read the saved choice on mount; applying it pauses
+  // the background video in place (it resumes where it stopped) and
+  // freezes CSS motion via the root class. The engine is untouched —
+  // the music keeps playing.
+  useEffect(() => {
+    try {
+      const saved = safeLocalStorage()?.getItem('olympus:music:power-saving:v1');
+      if (saved === '1') setPowerSaving(true);
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    const v = bgVideoRef.current;
+    if (v) {
+      try {
+        if (powerSaving) v.pause();
+        else if (!bgVideoFailed) { const pr = v.play(); if (pr && typeof pr.catch === 'function') pr.catch(() => {}); }
+      } catch {}
+    }
+    try { safeLocalStorage()?.setItem('olympus:music:power-saving:v1', powerSaving ? '1' : '0'); } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [powerSaving, bgVideoFailed]);
 
   // --- online status + keyboard shortcuts --------------------------------------
   useEffect(() => {
@@ -1285,42 +1514,34 @@ export default function MusicPage() {
     }
   }
 
-  // The Google sign-in is shared by Drive and YouTube Music: one
-  // sign-in, one provider_token, carrying BOTH scopes (drive.file for
-  // Drive, youtube.readonly for the YouTube Music pull). The scopes are
-  // requested here, in code — the Supabase dashboard has NO scopes field
-  // for the Google provider (verified in the dashboard Dec 4, 2026),
-  // and the consent-screen side is already done, so signing in again
-  // refreshes the token with both scopes.
-  async function connectGoogle() {
+  // Google sign-in comes in TWO flows, one per part — Google refuses
+  // youtube.readonly + drive.file in ONE request (Error 400, found by
+  // Merlin's phone check Dec 4 ~23:11). Each flow requests ONLY its
+  // own scope, and both pass include_granted_scopes=true +
+  // prompt=consent (Google incremental authorization): whichever runs
+  // second, Google unions the previously granted scopes into the new
+  // token, so the session's single provider_token ends up carrying
+  // BOTH while no single request contains both together. The scopes
+  // are requested here, in code — the Supabase dashboard has NO scopes
+  // field for the Google provider (verified in the dashboard Dec 4,
+  // 2026) — and the consent-screen side is already done. Both taps
+  // must use the SAME Google account, or the grants won't union.
+  // YouTube Music: liked songs + playlists.
+  async function connectYouTube() {
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: window.location.href, scopes: GOOGLE_SCOPES },
+      options: buildGoogleSignInOptions({ scopes: YOUTUBE_SCOPES, redirectTo: window.location.href }),
     });
     if (error) toast('Couldn\u2019t start the Google sign-in — please try again.');
   }
 
+  // Google Drive: search the Drive for music files.
   async function connectDrive() {
-    return connectGoogle();
-  }
-
-  async function connectOneDrive() {
-    const clientId = process.env.NEXT_PUBLIC_ONEDRIVE_CLIENT_ID || '';
-    if (!clientId) {
-      toast('OneDrive sign-in is not set up yet — the app owner needs to add the client ID first.');
-      return;
-    }
-    const verifier = randomString(64);
-    const state = randomString(32);
-    const challenge = await codeChallenge(verifier);
-    window.sessionStorage.setItem('music:onedrive:verifier', verifier);
-    window.sessionStorage.setItem('music:onedrive:state', state);
-    window.location.href = buildOneDriveAuthorizeUrl({
-      clientId,
-      redirectUri: onedriveRedirectUriFor(window.location.origin),
-      state,
-      challenge,
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: buildGoogleSignInOptions({ scopes: DRIVE_SCOPES, redirectTo: window.location.href }),
     });
+    if (error) toast('Couldn\u2019t start the Google sign-in — please try again.');
   }
 
   async function connectDropbox() {
@@ -1637,6 +1858,50 @@ export default function MusicPage() {
     if (id) playTrackById(track.id);
   }
 
+  // Import by link (Merlin, Dec 4 ~23:28): paste ANY YouTube / YouTube
+  // Music playlist link and add the whole playlist in one tap — your own
+  // or anyone else's, as long as it is public. Needs the Google sign-in
+  // (the YouTube API needs a token); single songs by link do not.
+  async function handleAddYouTubePlaylistLink() {
+    if (playlistImporting) return;
+    const link = ytPlaylistUrl.trim();
+    if (!link) { toast('Paste a playlist link first'); return; }
+    const playlistId = parseYouTubePlaylistId(link);
+    if (!playlistId) { toast('That doesn\u2019t look like a playlist link \u2014 paste a YouTube or YouTube Music playlist link (it has list=\u2026 in it).'); return; }
+    if (playlistId === 'WL') { toast('Watch Later can\u2019t be imported \u2014 YouTube doesn\u2019t let other apps read it.'); return; }
+    let session = null;
+    try { const { data } = await supabase.auth.getSession(); session = data && data.session; } catch { session = null; }
+    const token = driveTokenFromSession(session);
+    if (!token) {
+      toast('Sign in with Google first \u2014 importing a playlist needs it.');
+      return;
+    }
+    const from = /music\.youtube\.com/i.test(link) ? 'YouTube Music' : 'YouTube';
+    const source = from === 'YouTube Music' ? 'ytmusic' : 'youtube';
+    setPlaylistImporting({ count: 0 });
+    const r = await importYouTubePlaylist(token, playlistId, undefined, (n) => setPlaylistImporting({ count: n }), source);
+    setPlaylistImporting(null);
+    if (r.status === 'unauthorized') { toast('Sign in with Google first \u2014 importing a playlist needs it.'); return; }
+    if (r.status === 'forbidden') { toast('Sign in with Google again \u2014 the last sign-in missed a permission.'); return; }
+    if (r.status === 'not-found') { toast('That playlist couldn\u2019t be found \u2014 check the link (it may be private or deleted).'); return; }
+    if (r.status !== 'ok') { toast('Couldn\u2019t load that playlist \u2014 check your connection and try again.'); return; }
+    const added = [];
+    let skipped = 0;
+    for (const t of r.tracks) {
+      if (isDuplicateTrack(t, tracksRef.current) || isDuplicateTrack(t, added)) skipped++;
+      else added.push(t);
+    }
+    if (!added.length) {
+      toast(skipped ? 'Already in your library \u2014 nothing added' : 'That playlist had no tracks to add');
+      return;
+    }
+    const next = [...added.reverse(), ...tracksRef.current];
+    tracksRef.current = next;
+    setTracks(next);
+    setYtPlaylistUrl('');
+    toast(`${added.length} track${added.length === 1 ? '' : 's'} added from ${r.title} \u00b7 ${from}` + (skipped ? ` \u00b7 ${skipped} already in your library` : '') + (r.truncated ? ' \u00b7 stopped at 1,000 tracks' : ''));
+  }
+
   function handleAddDirectLink() {
     const v = urlInput.trim();
     if (!v) { toast('Paste an audio link first'); return; }
@@ -1658,6 +1923,22 @@ export default function MusicPage() {
     setUrlInput('');
     toast(isSc ? 'Added from SoundCloud — plays in full' : 'Song added');
     playTrackById(track.id);
+  }
+
+  // "Get the app": native prompt when the browser offers one, else the
+  // plain-words sheet (iOS: Open in Safari + Share -> Add to Home Screen).
+  async function handleInstallApp() {
+    if (installOffer === 'native' && deferredPromptRef.current) {
+      try {
+        deferredPromptRef.current.prompt();
+        const choice = await deferredPromptRef.current.userChoice;
+        deferredPromptRef.current = null;
+        if (choice && choice.outcome === 'accepted') setInstallOffer('none');
+        else setShowInstallSheet(true);
+      } catch { setShowInstallSheet(true); }
+      return;
+    }
+    setShowInstallSheet(true);
   }
 
   function handleExport() {
@@ -1770,11 +2051,12 @@ export default function MusicPage() {
     ? 'Full tracks play through your Apple Music.'
     : (connections.appleConfigured
       ? 'Sign in with your Apple ID to play full tracks — Apple Music $11.99 CAD/month.'
-      : `Coming soon — ${appleUpgradeNote()}`);
+      : `${appleUpgradeNote()}`);
   // YouTube Music's row note follows the connection state. The
   // "unconfigured" line is the honest one when the token came back
   // without the YouTube scope — signing in with Google again refreshes
-  // it (the scopes are requested in code now; see connectGoogle).
+  // it (the scope is requested in code now; see connectYouTube in
+  // lib/music/google-scopes.js).
   const ytMusicNote = connections.ytmusic === 'connected'
     ? 'Your liked songs + playlists sync into your library, and your playlists are ready to add below, in Service playlists.'
     : connections.ytmusic === 'unconfigured'
@@ -1782,15 +2064,22 @@ export default function MusicPage() {
       : connections.ytmusic === 'not-connected'
         ? 'Sign in with Google — your liked songs + playlists sync into your library, and your playlists are ready to add below, in Service playlists.'
         : 'No sign-in needed to search and play. Sign in with Google and your liked songs + playlists sync into your library — your playlists are ready to add below, in Service playlists.';
+  // Google Drive's row note follows the connection state, same as
+  // YouTube Music's. When YouTube Music is already connected the note
+  // says to use the same Google account — the two grants only union
+  // into one token on one account (see connectDrive).
+  const driveNote = connections.drive === 'connected'
+    ? 'Your Drive songs are ready to search and add.'
+    : connections.ytmusic === 'connected'
+      ? 'Sign in with Google — same account as YouTube Music — to search your Drive for music files.'
+      : 'Sign in with Google to search your Drive for music files.';
   const SERVICES = [
     { key: 'spotify', name: 'Spotify', kind: 'Streaming', gives: 'Your Spotify songs.', note: connections.spotify === 'unconfigured' ? 'Spotify sign-in isn\u2019t set up yet — the app owner needs to add the client ID first.' : spotifyNote },
     { key: 'apple', name: 'Apple Music', kind: 'Streaming', gives: 'Your Apple Music songs.', note: appleNote },
     { key: 'ytmusic', name: 'YouTube Music', kind: 'Streaming', gives: 'Your liked songs + playlists.', note: ytMusicNote },
-    { key: 'soundcloud', name: 'SoundCloud', kind: 'Streaming', gives: 'Songs you add by link.', note: 'Songs play in full, no sign-in. Signing in — Coming soon.' },
-    { key: 'amazon', name: 'Amazon Music', kind: 'Streaming', gives: 'Your Amazon Music lists.', note: 'No sign-in — Amazon doesn’t let other apps play its music.' },
+    { key: 'soundcloud', name: 'SoundCloud', kind: 'Streaming', gives: 'Songs you add by link.', note: 'Songs play in full, no sign-in.' },
     { key: 'youtube', name: 'YouTube', kind: 'Streaming', gives: 'Songs from YouTube.', note: 'No sign-in needed.' },
-    { key: 'drive', name: 'Google Drive', kind: 'Storage', gives: 'Songs saved on your Google Drive.', note: 'Sign in with Google to connect it.' },
-    { key: 'onedrive', name: 'OneDrive', kind: 'Storage', gives: 'Songs saved on your OneDrive.', note: 'Coming soon — OneDrive isn’t ready yet.' },
+    { key: 'drive', name: 'Google Drive', kind: 'Storage', gives: 'Songs saved on your Google Drive.', note: driveNote },
     { key: 'dropbox', name: 'Dropbox', kind: 'Storage', gives: 'Songs saved on your Dropbox.', note: 'Sign in with Dropbox to connect it.' },
   ];
 
@@ -1802,8 +2091,7 @@ export default function MusicPage() {
     if (key === 'spotify') return connectSpotify();
     if (key === 'apple') return connectApple();
     if (key === 'drive') return connectDrive();
-    if (key === 'ytmusic') return connectGoogle();
-    if (key === 'onedrive') return connectOneDrive();
+    if (key === 'ytmusic') return connectYouTube();
     if (key === 'dropbox') return connectDropbox();
     return null;
   }
@@ -1814,17 +2102,18 @@ export default function MusicPage() {
     const inQueue = upNext.includes(t.id);
     return (
       <div key={t.id} className={`mu-track${t.id === currentId ? ' mu-playing' : ''}`}>
-        <div className="mu-art" style={{ background: colorFor(`${t.title}${t.artist}`) }} onClick={() => playTrackById(t.id)}>{initials(t.title)}</div>
+        <div className="mu-art" style={{ background: colorFor(`${t.title}${t.artist}`), overflow: 'hidden', padding: 0 }} onClick={() => playTrackById(t.id)}><img src={trackArtwork(t)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} onError={(e) => { const img = e.currentTarget; if (!img.dataset.fb) { img.dataset.fb = '1'; img.src = AUDIO_PLACEHOLDER; } }} /></div>
         <div className="mu-trackInfo" onClick={() => playTrackById(t.id)}>
           <strong>{t.title}</strong>
           <span>{t.artist} • {sourceName(t)}{t.id === currentId ? ' • Now playing' : ''}</span>
         </div>
         {inQueue
           ? <span className="mu-badge" style={{ background: 'var(--accent)', color: '#fff', borderColor: 'var(--accent)' }}>Queued</span>
-          : <span className="mu-badge">{isOfflineReady(t) ? 'Offline' : 'Online'}</span>}
-        <OrbButton size={44} accent="#e94e1b" bg="transparent" ariaLabel="Add to queue" onClick={() => addToQueue(t.id, false)}><span style={{ fontSize: 13, fontWeight: 800 }}>+☰</span></OrbButton>
-        <OrbButton size={44} accent="#e94e1b" bg="transparent" ariaLabel="Play" onClick={() => playTrackById(t.id)}><span style={{ fontSize: 15 }}>▶</span></OrbButton>
-        <OrbButton size={44} accent="#e94e1b" bg="transparent" ariaLabel="More" onClick={() => setMenuTrack(t)}><span style={{ fontSize: 15 }}>⋯</span></OrbButton>
+          : isOfflineReady(t)
+            ? <span className="mu-badge">Offline</span>
+            : null}
+        <OrbButton size={40} accent="#e94e1b" bg="transparent" ariaLabel="Play" onClick={() => playTrackById(t.id)}><span style={{ fontSize: 14 }}>▶</span></OrbButton>
+        <OrbButton size={40} accent="#e94e1b" bg="transparent" ariaLabel="More" onClick={() => setMenuTrack(t)}><span style={{ fontSize: 14 }}>⋯</span></OrbButton>
       </div>
     );
   }
@@ -1837,7 +2126,7 @@ export default function MusicPage() {
     const inLibrary = tracks.some((t) => isDuplicateTrack(r, [t]));
     return (
       <div key={key} className="mu-track">
-        <div className="mu-art" style={{ background: colorFor(`${r.title}${r.artist}`) }}>{initials(r.title)}</div>
+        <div className="mu-art" style={{ background: colorFor(`${r.title}${r.artist}`), overflow: 'hidden', padding: 0 }}><img src={trackArtwork(r)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} onError={(e) => { const img = e.currentTarget; if (!img.dataset.fb) { img.dataset.fb = '1'; img.src = AUDIO_PLACEHOLDER; } }} /></div>
         <div className="mu-trackInfo">
           <strong>{r.title}</strong>
           <span>{r.artist} • {sourceName(r)}</span>
@@ -1870,14 +2159,15 @@ export default function MusicPage() {
   })();
 
   return (
-    <div className="mu-root">
+    <div className={`mu-root${powerSaving ? ' mu-powerSaving' : ''}`}>
       <style>{MUSIC_CSS}</style>
       <div className="mu-bg" aria-hidden="true">
         <img className="mu-bgPoster" src="/images/music/music-bg-poster.jpg" alt="" />
         {!bgVideoFailed && (
-          <video className="mu-bgVideo" src="/videos/music/music-bg.mp4" poster="/images/music/music-bg-poster.jpg" autoPlay muted loop playsInline preload="metadata" onError={() => setBgVideoFailed(true)} />
+          <video ref={bgVideoRef} className="mu-bgVideo" src="/videos/music/music-bg.mp4" poster="/images/music/music-bg-poster.jpg" autoPlay muted loop playsInline preload="metadata" onError={() => setBgVideoFailed(true)} />
         )}
       </div>
+      <div className="mu-frost" aria-hidden="true" />
       <div className={`mu-toast${toastMsg ? ' mu-show' : ''}`} role="status">{toastMsg || 'Added to library'}</div>
       <div className="mu-wrap">
         <div className="mu-toprow">
@@ -1926,7 +2216,7 @@ export default function MusicPage() {
                     <p className="mu-discoNote">Connect Spotify to search it.</p>
                     <div style={{ display: 'flex', justifyContent: 'center', margin: '6px 0 10px' }}>
                       <button type="button" className="mu-orbAction" onClick={connectSpotify}>
-                        <OrbButton size={56} accent="#e94e1b" bg="transparent" ariaLabel="Connect Spotify"><span style={{ fontSize: 18 }}>🔗</span><OrbLabel>LINK</OrbLabel></OrbButton>
+                        <OrbButton size={56} accent="#e94e1b" bg="transparent" ariaLabel="Connect Spotify" art={SERVICE_ORB_ART.spotify} />
                         <span className="mu-orbCaption">Connect Spotify</span>
                       </button>
                     </div>
@@ -1943,16 +2233,16 @@ export default function MusicPage() {
                 <p className="mu-discoNote">These two don&apos;t offer a search we can run in the app — use their own search, then paste the link back here to add it.</p>
                 <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', justifyContent: 'center', margin: '0 4px 10px' }}>
                   <button type="button" className="mu-orbAction" onClick={() => window.open(youTubeSearchUrl(query.trim()), '_blank')}>
-                    <OrbButton size={56} accent="#e94e1b" bg="transparent" ariaLabel={`Search YouTube for ${query.trim()}`}><span style={{ fontSize: 18 }}>▶</span><OrbLabel>YT</OrbLabel></OrbButton>
+                    <OrbButton size={56} accent="#e94e1b" bg="transparent" ariaLabel={`Search YouTube for ${query.trim()}`} art={SERVICE_ORB_ART.youtube} />
                     <span className="mu-orbCaption">Search YouTube for “{query.trim()}”</span>
                   </button>
                   <button type="button" className="mu-orbAction" onClick={() => window.open(ytMusicSearchUrl(query.trim()), '_blank')}>
-                    <OrbButton size={56} accent="#e94e1b" bg="transparent" ariaLabel={`Search YouTube Music for ${query.trim()}`}><span style={{ fontSize: 18 }}>♫</span><OrbLabel>YTM</OrbLabel></OrbButton>
+                    <OrbButton size={56} accent="#e94e1b" bg="transparent" ariaLabel={`Search YouTube Music for ${query.trim()}`} art={SERVICE_ORB_ART.ytmusic} />
                     <span className="mu-orbCaption">Search YouTube Music for “{query.trim()}”</span>
                   </button>
                 </div>
-                <div className="mu-discoHead">SoundCloud &amp; Amazon Music</div>
-                <p className="mu-discoNote">SoundCloud search needs the SoundCloud API app — not set up yet (you can still add a SoundCloud track by pasting its link above). Amazon Music has no search — import your lists above.</p>
+                <div className="mu-discoHead">SoundCloud</div>
+                <p className="mu-discoNote">SoundCloud search needs the SoundCloud API app — not set up yet (you can still add a SoundCloud track by pasting its link above).</p>
                 {discovery.spotifyStatus === 'none' && discovery.appleStatus === 'none' && (
                   <div className="mu-empty"><strong>No results for “{discovery.query}”</strong>Try a different spelling, or add it by link or file above.</div>
                 )}
@@ -2009,14 +2299,14 @@ export default function MusicPage() {
         </div>
         <section className="mu-tool" id="mu-service-playlists" style={{ marginBottom: 6 }}>
           <h3>♪ Service playlists</h3>
-          <p>Your own playlists from Spotify and YouTube Music — tap one to add its tracks to your library. Apple Music playlists can&apos;t be added this way yet — Coming soon.</p>
+          <p>Your own playlists from Spotify and YouTube Music — tap one to add its tracks to your library. Got a playlist link instead — any playlist, not just your own? Paste it in the YouTube finder below. Apple Music playlists can&apos;t be added this way yet.</p>
           <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', justifyContent: 'center', marginTop: 8 }}>
             <button type="button" className="mu-orbAction" disabled={connections.spotify !== 'connected'} onClick={() => loadServicePlaylists('spotify')}>
-              <OrbButton size={64} accent="#e94e1b" bg="transparent" ariaLabel="Load your Spotify playlists"><span style={{ fontSize: 20 }}>♫</span><OrbLabel>SPOT</OrbLabel></OrbButton>
+              <OrbButton size={64} accent="#e94e1b" bg="transparent" ariaLabel="Load your Spotify playlists" art={SERVICE_ORB_ART.spotify} />
               <span className="mu-orbCaption">Spotify playlists</span>
             </button>
             <button type="button" className="mu-orbAction" disabled={connections.ytmusic !== 'connected'} onClick={() => loadServicePlaylists('ytmusic')}>
-              <OrbButton size={64} accent="#e94e1b" bg="transparent" ariaLabel="Load your YouTube Music playlists"><span style={{ fontSize: 20 }}>♫</span><OrbLabel>YT</OrbLabel></OrbButton>
+              <OrbButton size={64} accent="#e94e1b" bg="transparent" ariaLabel="Load your YouTube Music playlists" art={SERVICE_ORB_ART.ytmusic} />
               <span className="mu-orbCaption">YouTube Music playlists</span>
             </button>
           </div>
@@ -2067,7 +2357,7 @@ export default function MusicPage() {
           <h3>☁ Find tracks on your drives</h3>
           <p>Connected a drive? Search it for audio tracks — files and folders — then pick which ones join your library.</p>
           <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', justifyContent: 'center', marginTop: 8 }}>
-            {['drive', 'onedrive', 'dropbox'].map((d) => (
+            {['drive', 'dropbox'].map((d) => (
               <button
                 key={d}
                 type="button"
@@ -2075,13 +2365,13 @@ export default function MusicPage() {
                 disabled={driveSearch.searching || connections[d] !== 'connected'}
                 onClick={() => startDriveSearch(d)}
               >
-                <OrbButton size={64} accent="#e94e1b" bg="transparent" ariaLabel={`Search ${driveLabel(d)}`}><span style={{ fontSize: 20 }}>🔎</span><OrbLabel>FIND</OrbLabel></OrbButton>
+                <OrbButton size={64} accent="#e94e1b" bg="transparent" ariaLabel={`Search ${driveLabel(d)}`} art={SERVICE_ORB_ART[d]} />
                 <span className="mu-orbCaption">{driveSearch.searching && driveSearch.drive === d ? `Searching… ${driveSearch.found} found` : `Search ${driveLabel(d)}`}</span>
               </button>
             ))}
           </div>
-          {connections.drive !== 'connected' && connections.onedrive !== 'connected' && connections.dropbox !== 'connected' && (
-            <p className="mu-smallNote">No drive connected yet — open Connections above to connect Google Drive, OneDrive, or Dropbox.</p>
+          {connections.drive !== 'connected' && connections.dropbox !== 'connected' && (
+            <p className="mu-smallNote">No drive connected yet — open Connections above to connect Google Drive or Dropbox.</p>
           )}
           {driveSearch.items.length > 0 && (
             <div style={{ marginTop: 12 }}>
@@ -2124,8 +2414,7 @@ export default function MusicPage() {
           {[
             ['bucket', 'Your library', 'LIBRARY', '♪'],
             ['drive', 'Google Drive', 'DRIVE', '☁'],
-            ['onedrive', 'OneDrive', 'ONE', '◍'],
-            ['dropbox', 'Dropbox', 'DROP', '▣'],
+                ['dropbox', 'Dropbox', 'DROP', '▣'],
           ].map(([value, label, short, glyph]) => {
             const connected = value === 'bucket' || connections[value] === 'connected';
             return (
@@ -2146,7 +2435,7 @@ export default function MusicPage() {
                   else localStorage.removeItem('olympus:music:upload-dest:v1');
                 }}
               >
-                <OrbButton size={64} accent="#e94e1b" bg="transparent" active={uploadDest === value} ariaLabel={`Save new files to ${label}`}><span style={{ fontSize: 20 }}>{glyph}</span><OrbLabel>{short}</OrbLabel></OrbButton>
+                <OrbButton size={64} accent="#e94e1b" bg="transparent" active={uploadDest === value} ariaLabel={`Save new files to ${label}`} art={value === 'bucket' ? undefined : SERVICE_ORB_ART[value]}><span style={{ fontSize: 20 }}>{glyph}</span><OrbLabel>{short}</OrbLabel></OrbButton>
                 <span className="mu-orbCaption">{label}{connected ? '' : ' · connect'}</span>
               </button>
             );
@@ -2157,11 +2446,11 @@ export default function MusicPage() {
         <div id="mu-search">
         <div className="mu-orbRow" role="group" aria-label="Music actions">
           <button type="button" className="mu-orbAction" onClick={() => { document.getElementById('mu-spotify-tool')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}>
-            <OrbButton size={64} accent="#e94e1b" bg="transparent" ariaLabel="Sync from Spotify"><span style={{ fontSize: 22 }}>♫</span><OrbLabel>SYNC</OrbLabel></OrbButton>
+            <OrbButton size={64} accent="#e94e1b" bg="transparent" ariaLabel="Sync from Spotify" art={SERVICE_ORB_ART.spotify} />
             <span className="mu-orbCaption">Sync a list</span>
           </button>
           <button type="button" className="mu-orbAction" onClick={() => { document.getElementById('mu-youtube-tool')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}>
-            <OrbButton size={64} accent="#e94e1b" bg="transparent" ariaLabel="Search YouTube"><span style={{ fontSize: 22 }}>▶</span><OrbLabel>FIND</OrbLabel></OrbButton>
+            <OrbButton size={64} accent="#e94e1b" bg="transparent" ariaLabel="Search YouTube" art={SERVICE_ORB_ART.youtube} />
             <span className="mu-orbCaption">Find a song</span>
           </button>
           <button type="button" className="mu-orbAction" onClick={() => fileInputRef.current?.click()}>
@@ -2182,7 +2471,7 @@ export default function MusicPage() {
             </div>
             <div style={{ display: 'flex', gap: 18, justifyContent: 'center', marginTop: 10 }}>
               <button type="button" className="mu-orbAction" onClick={() => { if (!ytQuery.trim()) { toast('Type a song name first'); return; } window.open(youTubeSearchUrl(ytQuery), '_blank'); toast('Opened YouTube — copy the link back here to add it'); }}>
-                <OrbButton size={56} accent="#e94e1b" bg="transparent" ariaLabel="Search YouTube"><span style={{ fontSize: 18 }}>🔎</span><OrbLabel>FIND</OrbLabel></OrbButton>
+                <OrbButton size={56} accent="#e94e1b" bg="transparent" ariaLabel="Search YouTube" art={SERVICE_ORB_ART.youtube} />
                 <span className="mu-orbCaption">Search</span>
               </button>
               <button type="button" className="mu-orbAction" onClick={handleAddYouTubeLink}>
@@ -2190,6 +2479,16 @@ export default function MusicPage() {
                 <span className="mu-orbCaption">Add link</span>
               </button>
             </div>
+            <div className="mu-field" style={{ marginTop: 8 }}>
+              <input value={ytPlaylistUrl} onChange={(e) => setYtPlaylistUrl(e.target.value)} placeholder="Paste a playlist link — YouTube or YouTube Music" aria-label="YouTube playlist link" />
+            </div>
+            <div style={{ display: 'flex', gap: 18, justifyContent: 'center', marginTop: 10 }}>
+              <button type="button" className="mu-orbAction" disabled={!!playlistImporting} onClick={handleAddYouTubePlaylistLink}>
+                <OrbButton size={56} accent="#e94e1b" bg="transparent" ariaLabel="Add whole playlist from link"><span style={{ fontSize: 18 }}>♫</span><OrbLabel>ADD</OrbLabel></OrbButton>
+                <span className="mu-orbCaption">{playlistImporting ? `Pulling\u2026 ${playlistImporting.count} songs so far` : 'Add playlist'}</span>
+              </button>
+            </div>
+            <p className="mu-smallNote">One tap adds the whole playlist — yours or anyone else&apos;s, as long as it&apos;s public. Needs Google sign-in (single songs by link don&apos;t). A very long playlist stops at 1,000 tracks.</p>
             <p className="mu-smallNote">Tip: On YouTube, use Share → Copy link, paste it above. To play offline, download the audio on your phone, then use “Add audio files” with that file.</p>
           </section>
 
@@ -2265,11 +2564,47 @@ export default function MusicPage() {
               <OrbButton size={56} accent="#e94e1b" bg="transparent" ariaLabel="Export list"><span style={{ fontSize: 18 }}>⬇</span><OrbLabel>SAVE</OrbLabel></OrbButton>
               <span className="mu-orbCaption">Export list</span>
             </button>
-            <button type="button" className="mu-orbAction" onClick={() => toast('In your browser menu, tap “Add to Home Screen” to install it as an app')}>
+            {installOffer !== 'none' && (
+            <button type="button" className="mu-orbAction" onClick={handleInstallApp}>
               <OrbButton size={56} accent="#e94e1b" bg="transparent" ariaLabel="Install app"><span style={{ fontSize: 20 }}>⬇</span><OrbLabel>APP</OrbLabel></OrbButton>
               <span className="mu-orbCaption">Install app</span>
             </button>
+            )}
+            <button type="button" className="mu-orbAction" onClick={() => { const next = !powerSaving; setPowerSaving(next); toast(next ? 'Power saving on — video paused, music keeps playing' : 'Power saving off — visuals back on'); }}>
+              <OrbButton size={56} accent="#e94e1b" bg="transparent" active={powerSaving} ariaLabel="Power saving"><span style={{ fontSize: 20 }}>🔋</span><OrbLabel>{powerSaving ? 'ON' : 'SAVE'}</OrbLabel></OrbButton>
+              <span className="mu-orbCaption">Power saving</span>
+            </button>
           </div>
+          {showInstallSheet && installOffer !== 'none' && (
+            <div className="mu-tool" style={{ marginTop: 12 }} aria-label="Get the app">
+              <h3>Get the app</h3>
+              {installOffer === 'ios' ? (
+                <p>On iPhone, the app installs from Safari — it takes four taps.</p>
+              ) : (
+                <p>Put Music on your home screen — it opens full-screen, like an app.</p>
+              )}
+              {installOffer === 'ios' && (
+                <p><a href="/music" target="_blank" rel="noopener noreferrer" className="mu-btn">Open in Safari</a></p>
+              )}
+              <ol style={{ textAlign: 'left', lineHeight: 1.9 }}>
+                {installOffer === 'ios' ? (
+                  <>
+                    <li>Tap <b>Open in Safari</b> above — Music opens in Safari.</li>
+                    <li>Tap <b>Share</b> — the square with the arrow pointing up, at the bottom of Safari.</li>
+                    <li>Tap <b>Add to Home Screen</b>.</li>
+                    <li>Tap <b>Add</b>. Music is on your home screen — tap it and it opens full-screen, with no browser bars.</li>
+                  </>
+                ) : (
+                  <>
+                    <li>Open your browser's menu (the three dots ⋮).</li>
+                    <li>Tap <b>Add to Home screen</b> (or <b>Install app</b>).</li>
+                    <li>Music is on your home screen — tap it and it opens full-screen, with no browser bars.</li>
+                  </>
+                )}
+              </ol>
+              <p><button type="button" className="mu-btn mu-ghost" onClick={() => setShowInstallSheet(false)}>Close</button></p>
+            </div>
+          )}
         <section className="mu-queueSection" ref={queueSectionRef} aria-label="Playback queue">
           <div className="mu-queueHead">
             <div>
@@ -2294,7 +2629,7 @@ export default function MusicPage() {
               return (
                 <div key={id} className="mu-qItem">
                   <span className="mu-num">{idx + 1}</span>
-                  <div className="mu-art" style={{ width: 38, height: 38, flexBasis: 38, fontSize: 13, borderRadius: 9, background: colorFor(`${t.title}${t.artist}`) }}>{initials(t.title)}</div>
+                  <div className="mu-art" style={{ width: 38, height: 38, flexBasis: 38, fontSize: 13, borderRadius: 9, background: colorFor(`${t.title}${t.artist}`), overflow: 'hidden', padding: 0 }}><img src={trackArtwork(t)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} onError={(e) => { const img = e.currentTarget; if (!img.dataset.fb) { img.dataset.fb = '1'; img.src = AUDIO_PLACEHOLDER; } }} /></div>
                   <div className="mu-qItemInfo"><strong>{t.title}</strong><span>{t.artist}</span></div>
                   <OrbButton size={36} accent="#e94e1b" bg="transparent" ariaLabel="Move up" onClick={() => {
                     if (idx === 0) return;
@@ -2400,12 +2735,13 @@ export default function MusicPage() {
             if (engine) engine.stop();
             engineStartedRef.current = false;
             setPlaying(false);
+            clearPlaybackPosition(safeLocalStorage());
             toast('Stopped');
           }}><span style={{ fontSize: 16 }}>⏹</span></OrbButton>
           <OrbButton size={44} accent="#e94e1b" bg="transparent" ariaLabel="Minimize player" onClick={togglePlayerMinimized}><span style={{ fontSize: 16 }}>▾</span></OrbButton>
         </div>
         <div className={`mu-ytBox${ytOpen && ytEmbedId ? ' mu-open' : ''}`}>
-          {ytEmbedId && <iframe src={`https://www.youtube.com/embed/${ytEmbedId}?autoplay=1`} allow="autoplay; encrypted-media" allowFullScreen title="YouTube player" />}
+          {ytEmbedId && <iframe ref={ytIframeRef} src={`https://www.youtube.com/embed/${ytEmbedId}?autoplay=1&enablejsapi=1&playsinline=1`} allow="autoplay; encrypted-media" allowFullScreen title="YouTube player" />}
         </div>
         <div className={`mu-ytBox${scOpen && scEmbedUrl ? ' mu-open' : ''}`}>
           {scEmbedUrl && <iframe src={scEmbedUrl} allow="autoplay; encrypted-media" allowFullScreen title="SoundCloud player" />}
@@ -2507,7 +2843,7 @@ export default function MusicPage() {
             <div className="mu-serviceList">
               {SERVICES.map((s) => {
                 const status = serviceStatus(s.key);
-                const connectable = ['spotify', 'apple', 'drive', 'onedrive', 'dropbox', 'ytmusic'].includes(s.key);
+                const connectable = ['spotify', 'apple', 'drive', 'dropbox', 'ytmusic'].includes(s.key);
                 return (
                   <div key={s.key} className="mu-serviceRow">
                     <div className="mu-serviceInfo">
@@ -2528,7 +2864,7 @@ export default function MusicPage() {
                         </span>
                       ) : (
                         <button type="button" className="mu-orbAction" style={{ flexShrink: 0 }} onClick={() => connectService(s.key)}>
-                          <OrbButton size={48} accent="#e94e1b" bg="transparent" ariaLabel={`Connect ${s.name}`}><span style={{ fontSize: 16 }}>🔗</span><OrbLabel>LINK</OrbLabel></OrbButton>
+                          <OrbButton size={48} accent="#e94e1b" bg="transparent" ariaLabel={`Connect ${s.name}`} art={SERVICE_ORB_ART[s.key]} />
                         </button>
                       )
                     ) : (

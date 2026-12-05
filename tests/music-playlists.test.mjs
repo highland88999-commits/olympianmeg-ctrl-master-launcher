@@ -4,10 +4,12 @@
 // - Spotify playlists + playlist tracks map to track-shaped library rows
 //   (makeTrack-compatible), deduped by Spotify id.
 // - The playlist client helpers never throw and report honest statuses.
-// - The shared Google sign-in requests BOTH scopes (drive.file for Drive,
-//   youtube.readonly for the YouTube Music pull) — the Supabase dashboard
-//   has no scopes field, so the scopes live in code (google-scopes.js)
-//   and connectGoogle() must pass them.
+// - Each Google part signs in separately — Google refuses drive.file +
+//   youtube.readonly in ONE request (Dec 4 ~23:11 phone check). The
+//   Supabase dashboard has no scopes field, so the scopes live in code
+//   (google-scopes.js): connectYouTube() requests only youtube.readonly,
+//   connectDrive() only drive.file, both with incremental authorization
+//   so the grants union into the one provider_token.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -17,7 +19,7 @@ import {
   listSpotifyPlaylists,
   listSpotifyPlaylistTracks,
 } from '../lib/music/search.js';
-import { GOOGLE_SCOPES } from '../lib/music/google-scopes.js';
+import { YOUTUBE_SCOPES, DRIVE_SCOPES } from '../lib/music/google-scopes.js';
 import { YOUTUBE_SCOPE } from '../lib/music/youtube.js';
 import { DRIVE_SCOPE } from '../lib/music/drive.js';
 
@@ -117,27 +119,39 @@ test('listSpotifyPlaylistTracks reports none for an empty playlist id', async ()
   assert.equal(r.status, 'none');
 });
 
-// --- Google scopes (the Dec 4 code fix) ---------------------------------------
+// --- Google scopes (the Dec 4 split fix: one scope set per flow) ---------------
 
-test('GOOGLE_SCOPES carries both the Drive and YouTube Music scopes', () => {
+test('each flow requests only its own scope — never both together', () => {
   assert.equal(DRIVE_SCOPE, 'https://www.googleapis.com/auth/drive.file');
   assert.equal(YOUTUBE_SCOPE, 'https://www.googleapis.com/auth/youtube.readonly');
-  assert.ok(GOOGLE_SCOPES.includes(DRIVE_SCOPE), GOOGLE_SCOPES);
-  assert.ok(GOOGLE_SCOPES.includes(YOUTUBE_SCOPE), GOOGLE_SCOPES);
+  assert.equal(YOUTUBE_SCOPES, YOUTUBE_SCOPE);
+  assert.equal(DRIVE_SCOPES, DRIVE_SCOPE);
+  assert.ok(!YOUTUBE_SCOPES.includes('drive.file'), 'YouTube flow never requests drive.file');
+  assert.ok(!DRIVE_SCOPES.includes('youtube.readonly'), 'Drive flow never requests youtube.readonly');
 });
 
-test('connectGoogle() in app/music/page.jsx passes the scopes to signInWithOAuth', () => {
+test('connectYouTube() / connectDrive() in app/music/page.jsx pass only their own scopes', () => {
   const src = fs.readFileSync(new URL('../app/music/page.jsx', import.meta.url), 'utf8');
-  assert.ok(src.includes('async function connectGoogle()'), 'connectGoogle exists');
-  const at = src.indexOf('async function connectGoogle()');
-  const window = src.slice(at, at + 800);
-  assert.ok(window.includes('signInWithOAuth'), 'connectGoogle signs in with OAuth');
-  assert.ok(window.includes('scopes: GOOGLE_SCOPES'), 'connectGoogle passes GOOGLE_SCOPES');
-  assert.ok(window.includes("provider: 'google'"), 'connectGoogle uses the Google provider');
+  assert.ok(!src.includes('async function connectGoogle()'), 'the combined connectGoogle is gone');
+  assert.ok(!src.includes('GOOGLE_SCOPES'), 'the combined GOOGLE_SCOPES string is gone');
+  const yt = src.indexOf('async function connectYouTube()');
+  assert.ok(yt !== -1, 'connectYouTube exists');
+  const ytWindow = src.slice(yt, yt + 800);
+  assert.ok(ytWindow.includes('signInWithOAuth'), 'connectYouTube signs in with OAuth');
+  assert.ok(ytWindow.includes('scopes: YOUTUBE_SCOPES'), 'connectYouTube passes YOUTUBE_SCOPES');
+  assert.ok(ytWindow.includes("provider: 'google'"), 'connectYouTube uses the Google provider');
+  const dr = src.indexOf('async function connectDrive()');
+  assert.ok(dr !== -1, 'connectDrive exists');
+  const drWindow = src.slice(dr, dr + 800);
+  assert.ok(drWindow.includes('signInWithOAuth'), 'connectDrive signs in with OAuth');
+  assert.ok(drWindow.includes('scopes: DRIVE_SCOPES'), 'connectDrive passes DRIVE_SCOPES');
+  assert.ok(drWindow.includes("provider: 'google'"), 'connectDrive uses the Google provider');
 });
 
-test('page.jsx imports GOOGLE_SCOPES from lib/music/google-scopes.js', () => {
+test('page.jsx imports the split scopes from lib/music/google-scopes.js', () => {
   const src = fs.readFileSync(new URL('../app/music/page.jsx', import.meta.url), 'utf8');
   assert.ok(src.includes("from '@/lib/music/google-scopes'"), 'google-scopes import present');
-  assert.ok(src.includes('GOOGLE_SCOPES'), 'GOOGLE_SCOPES referenced');
+  assert.ok(src.includes('YOUTUBE_SCOPES'), 'YOUTUBE_SCOPES referenced');
+  assert.ok(src.includes('DRIVE_SCOPES'), 'DRIVE_SCOPES referenced');
+  assert.ok(src.includes('buildGoogleSignInOptions'), 'options builder referenced');
 });

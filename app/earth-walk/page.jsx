@@ -30,6 +30,15 @@ import { useVortexTravel } from '@/components/VortexTravel';
 import { EARTH_WALK_PLANET, EARTH_WALK_DEFAULT_LANDING, earthWalkSpawnFeet } from '@/lib/earth-walk';
 import { fetchDevicePrefs, LOCATION_ENABLED_KEY } from '@/lib/device-prefs';
 import { getUserPosition } from '@/lib/geo';
+import { isFxEnabled, setFxEnabled } from '@/lib/fx';
+import { createSoundEngine } from '@/lib/sound/engine';
+import { SEED_PROFILES } from '@/lib/sound/seed-profiles';
+import {
+  EARTHWALK_SOUND_PROFILES,
+  EARTHWALK_SOUND_CREDIT,
+  EARTHWALK_AMBIENT_ID,
+  stepProfileId,
+} from '@/lib/earthwalk/sounds';
 // The Oblivion cycle (Merlin's canon, Nov 19 ~00:16): anyone
 // walking Earth when the lever is pulled is evacuated to the hub
 // to witness it. The watcher rides the same 60 s poll the hub
@@ -111,7 +120,77 @@ export default function EarthWalkPage() {
     return () => clearInterval(id);
   }, [auth]);
 
-  const goBack = useCallback(() => travel('/', 'Hub'), [travel]);
+  // Sounds — real recordings through the shared sound engine
+  // (site-wide sounds, Dec 4, 2026; Earth 1's sounds live here —
+  // Earth 1 has no route of its own, and this IS the walkable
+  // Earth). Own sounds play at the walker's feet: source and
+  // listener are both the feet, so distance is zero and the sound
+  // is full and centred. No sound before the first gesture: the
+  // breeze bed starts on it.
+  const soundRef = useRef(null);
+  const soundLogRef = useRef([]);
+  const stepCountRef = useRef(0);
+  const [muted, setMuted] = useState(false);
+  const sfx = (id, sourcePos) => {
+    const sound = soundRef.current;
+    if (!sound) return { played: false, reason: 'locked' };
+    const from = sourcePos || null;
+    const res = sound.playSound(id, null, from, from);
+    soundLogRef.current.push({ id, played: res.played, reason: res.reason, dist: 0 });
+    if (soundLogRef.current.length > 50) soundLogRef.current.shift();
+    return res;
+  };
+  const sfxUi = (id) => {
+    const sound = soundRef.current;
+    if (!sound) return { played: false, reason: 'locked' };
+    const res = sound.playSound(id, null, null, null);
+    soundLogRef.current.push({ id, played: res.played, reason: res.reason, dist: null });
+    if (soundLogRef.current.length > 50) soundLogRef.current.shift();
+    return res;
+  };
+  const toggleMute = useCallback(() => {
+    setFxEnabled(!isFxEnabled());
+    const m = !isFxEnabled();
+    if (soundRef.current) soundRef.current.setMuted(m);
+    setMuted(m);
+    if (!m) sfxUi('earthwalk-ui-tap');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const sound = createSoundEngine({ profiles: [...SEED_PROFILES, ...EARTHWALK_SOUND_PROFILES] });
+    sound.setMuted(!isFxEnabled());
+    soundRef.current = sound;
+    setMuted(!isFxEnabled());
+    if (typeof window !== 'undefined') window.__earthwalkSound = { engine: sound, log: soundLogRef.current };
+    const unlock = () => { sound.unlock(); sound.startLoop(EARTHWALK_AMBIENT_ID); };
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      sound.stopLoop(EARTHWALK_AMBIENT_ID);
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      if (typeof window !== 'undefined' && window.__earthwalkSound && window.__earthwalkSound.engine === sound) delete window.__earthwalkSound;
+      soundRef.current = null;
+    };
+  }, []);
+
+  // Footsteps + landing thud: the scene dispatches
+  // 'earthwalk:step' / 'earthwalk:land' from its frame loop
+  // (see components/EarthWalkScene.jsx).
+  useEffect(() => {
+    const onStep = (e) => { stepCountRef.current += 1; sfx(stepProfileId(stepCountRef.current), e.detail || null); };
+    const onLand = (e) => { sfx('earthwalk-land', e.detail || null); };
+    window.addEventListener('earthwalk:step', onStep);
+    window.addEventListener('earthwalk:land', onLand);
+    return () => {
+      window.removeEventListener('earthwalk:step', onStep);
+      window.removeEventListener('earthwalk:land', onLand);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const goBack = useCallback(() => { sfxUi('earthwalk-ui-tap'); travel('/', 'Hub'); }, [travel]);
 
   // Oblivion evacuation: while this page is open, the cycle arms
   // and this walker is pulled to the hub to witness Earth blowing
@@ -134,7 +213,7 @@ export default function EarthWalkPage() {
   // Tapping the Moon in the sky lands back on it on foot
   // (Merlin, Nov 15, 2026): the hop is a plain route change, no
   // hub detour.
-  const goMoon = useCallback(() => travel('/moon', 'Moon'), [travel]);
+  const goMoon = useCallback(() => { sfxUi('earthwalk-moon'); travel('/moon', 'Moon'); }, [travel]);
 
   if (auth === 'checking') {
     return (
@@ -207,13 +286,18 @@ export default function EarthWalkPage() {
             HEIGHT {hud.height.toFixed(1)} m · {hud.grounded ? 'GROUNDED' : 'AIRBORNE'}
           </div>
         </div>
-        {/* Back to hub — a plain circle orb, never a pill: the one
-            control in the top bar. The JUMP button below is already
-            a plain circle. */}
-        <OrbButton accent="#ffd700" onClick={goBack} ariaLabel="Back to hub"
-          style={{ pointerEvents: 'auto' }}>
-          <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>←</span>
-        </OrbButton>
+        {/* Back to hub + sound — plain circle orbs, never pills. The
+            JUMP button below is already a plain circle. */}
+        <div style={{ display: 'flex', gap: 10 }}>
+          <OrbButton accent="#ffd700" onClick={toggleMute} ariaLabel={muted ? 'Unmute sound' : 'Mute sound'}
+            style={{ pointerEvents: 'auto' }}>
+            <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>{muted ? '🔇' : '🔊'}</span>
+          </OrbButton>
+          <OrbButton accent="#ffd700" onClick={goBack} ariaLabel="Back to hub"
+            style={{ pointerEvents: 'auto' }}>
+            <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>←</span>
+          </OrbButton>
+        </div>
       </div>
 
       <div
@@ -223,6 +307,7 @@ export default function EarthWalkPage() {
         }}
       >
         Drag to look · WASD / arrows / stick to walk · Space or JUMP to hop · Tap the Moon to land on it
+        <div style={{ fontSize: 10, opacity: 0.6, marginTop: 2 }}>{EARTHWALK_SOUND_CREDIT}</div>
       </div>
 
       {/* The move stick, parked bottom-left in thumb reach, level

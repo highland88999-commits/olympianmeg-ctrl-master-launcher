@@ -27,6 +27,18 @@ import {
   buildMine, buildBarracks, upgradeBuilding, recruitCrew, assignCrew,
   tickBuildings, collectBuilding, mineMaterialId, mineLevelDiscs,
 } from "@/lib/mars2/build-mode";
+import { createSoundEngine } from "@/lib/sound/engine";
+import { SEED_PROFILES } from "@/lib/sound/seed-profiles";
+import { isFxEnabled } from "@/lib/fx";
+import { sandstormAt } from "@/lib/mars2/weather";
+import {
+  MARS2_SOUND_PROFILES,
+  MARS2_AMBIENT_ID,
+  MARS2_STORM_ID,
+  stepProfileId,
+  MARS2_STEP_STRIDE,
+  MARS2_SOUND_CREDIT,
+} from "@/lib/mars2/sounds";
 
 // MARS 2 — the successor world (Merlin, Nov 15, 2026). One-word
 // spec: ROVERS. Fixed seed, no seed picker, no exobiology — walk
@@ -69,6 +81,33 @@ export default function Mars2Page() {
   const router = useRouter();
   const inputRef = useRef({ keys: { fwd: false, back: false, left: false, right: false, up: false, down: false } });
   const jumpRef = useRef(false);
+  // SOUNDS (Merlin, Dec 4, 2026 — site-wide sounds round): the
+  // shared engine with Mars 2's profiles — wind bed + sandstorm
+  // loop, rover/ship engine loops, footsteps from the scene's
+  // pose reports, build + travel stings. Unlock on the first
+  // gesture (never autoplay); mute follows the launcher FX
+  // setting. The sound log mirrors Enyo's (window.__mars2Sound).
+  const soundRef = useRef(null);
+  const [soundUnlocked, setSoundUnlocked] = useState(false);
+  const soundLogRef = useRef([]);
+  const lastPoseRef = useRef(null);
+  const stepAccumRef = useRef(0);
+  const stepCountRef = useRef(0);
+  const getSound = () => {
+    if (!soundRef.current) {
+      soundRef.current = createSoundEngine({ profiles: [...SEED_PROFILES, ...MARS2_SOUND_PROFILES] });
+      soundRef.current.setMuted(!isFxEnabled());
+      if (typeof window !== "undefined") window.__mars2Sound = { log: soundLogRef.current, engine: soundRef.current };
+    }
+    return soundRef.current;
+  };
+  const sfx = (id, sourcePos = null, listenerPos = null) => {
+    const res = getSound().playSound(id, null, sourcePos, listenerPos);
+    soundLogRef.current = [...soundLogRef.current.slice(-49), { id, at: Date.now(), played: !!(res && res.played), reason: (res && res.reason) || null }];
+    if (typeof window !== "undefined") window.__mars2Sound = { log: soundLogRef.current, engine: soundRef.current };
+    return res;
+  };
+  const sfxUi = (id) => sfx(id);
   const [time, setTime] = useState(0.32);
   // Day/night (Merlin, 2026-11-14): the clock runs on REAL time
   // by default — the shared law's timeOfDay01 for the walker's
@@ -148,7 +187,74 @@ export default function Mars2Page() {
     document.title = "Mars 2 — Rovers & Space";
   }, []);
 
+  // Sounds: unlock on the first gesture; the wind bed starts
+  // then, and swaps to the sandstorm loop while a storm is up.
+  // Loops stop on unmount. The FX setting is re-read on a
+  // storage event (toggled in the launcher, another tab).
+  useEffect(() => {
+    const unlock = () => {
+      try {
+        getSound().unlock();
+        setSoundUnlocked(true);
+      } catch { /* audio unavailable */ }
+    };
+    window.addEventListener("pointerdown", unlock, { once: true });
+    window.addEventListener("keydown", unlock, { once: true });
+    const onStorage = (e) => {
+      if (e.key === "nexus_fx_enabled" && soundRef.current) {
+        try { soundRef.current.setMuted(!isFxEnabled()); } catch { /* ignore */ }
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+      window.removeEventListener("storage", onStorage);
+      try {
+        const s = soundRef.current;
+        if (s) {
+          s.stopLoop(MARS2_AMBIENT_ID);
+          s.stopLoop(MARS2_STORM_ID);
+          s.stopLoop("mars2-rover-engine");
+          s.stopLoop("mars2-ship-engine");
+        }
+      } catch { /* already stopped */ }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // The storm watcher: the same pure clock the scene reads, so
+  // the sound swaps exactly when the sky does.
+  const [stormActive, setStormActive] = useState(false);
+  useEffect(() => {
+    const id = setInterval(() => {
+      try { setStormActive(!!sandstormAt(Date.now()).active); } catch { /* weather unavailable */ }
+    }, 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    if (!soundUnlocked) return undefined;
+    const s = getSound();
+    if (stormActive) { s.stopLoop(MARS2_AMBIENT_ID); s.startLoop(MARS2_STORM_ID); }
+    else { s.stopLoop(MARS2_STORM_ID); s.startLoop(MARS2_AMBIENT_ID); }
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [soundUnlocked, stormActive]);
+
+  // Vehicle engine loops: the rover hums while driving, the ship
+  // hums while flying; both cut the moment the ride ends.
+  useEffect(() => {
+    if (!soundUnlocked) return undefined;
+    const s = getSound();
+    if (rover.active) s.startLoop("mars2-rover-engine"); else s.stopLoop("mars2-rover-engine");
+    if (ship.active) s.startLoop("mars2-ship-engine"); else s.stopLoop("mars2-ship-engine");
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [soundUnlocked, rover.active, ship.active]);
+
   function toggleMode(m) {
+    sfxUi("mars2-ui-tap");
     // Leaving a vehicle for foot always steps out of it first:
     // walk mode must never carry an active rover or ship, or the
     // stick moves the walker while the roverbar still says ACTIVE
@@ -262,6 +368,22 @@ export default function Mars2Page() {
     })();
     return () => { cancelled = true; };
   }, []);
+  // Footsteps (sounds round): the scene's pose reports (throttled,
+  // ≥2 m moves) accumulate distance; one step per stride, on foot
+  // only — never in a vehicle, never while orbiting.
+  useEffect(() => {
+    if (!pose || mode !== "walk" || rover.active || ship.active) { lastPoseRef.current = pose; stepAccumRef.current = 0; return; }
+    const last = lastPoseRef.current;
+    lastPoseRef.current = pose;
+    if (!last) return;
+    stepAccumRef.current += Math.hypot(pose.x - last.x, pose.z - last.z);
+    while (stepAccumRef.current >= MARS2_STEP_STRIDE) {
+      stepAccumRef.current -= MARS2_STEP_STRIDE;
+      stepCountRef.current += 1;
+      sfx(stepProfileId(stepCountRef.current), { x: pose.x, z: pose.z }, { x: pose.x, z: pose.z, yaw: (pose.headingDeg || 0) * Math.PI / 180 });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pose, mode, rover.active, ship.active]);
   // The scene's outpost override: my assigned site, with its
   // ground height, or null (shared site) until it arrives.
   const outpostSiteOverride = useMemo(() => {
@@ -329,6 +451,7 @@ export default function Mars2Page() {
     spendWalletDiff(wallet, res.wallet);
     setBuildState(res.state);
     saveBuildState(res.state);
+    sfxUi("mars2-mine-stake");
     if (firstMineEver && !hasPickaxe(backpackRecord)) {
       try { updateBackpack((rec) => grantPickaxe(rec).record); } catch { /* pack unavailable */ }
       setBuildNotice(`Mine staked — it works the seam now. Collect when it fills. ${PICKAXE_GRANT_MESSAGE}`);
@@ -346,6 +469,7 @@ export default function Mars2Page() {
     spendWalletDiff(wallet, res.wallet);
     setBuildState(res.state);
     saveBuildState(res.state);
+    sfxUi("mars2-confirm");
     setBuildNotice(res.free ? "First barracks FREE — crew can be recruited here now." : "Barracks up — crew can be recruited here now.");
   }
 
@@ -355,6 +479,7 @@ export default function Mars2Page() {
     spendWalletDiff(wallet, res.wallet);
     setBuildState(res.state);
     saveBuildState(res.state);
+    sfxUi("mars2-confirm");
     setBuildNotice("Upgraded — bigger, better output.");
   }
 
@@ -375,6 +500,7 @@ export default function Mars2Page() {
     }
     setBuildState(res.state);
     saveBuildState(res.state);
+    sfxUi("mars2-collect");
   }
 
   function handleRecruit() {
@@ -383,6 +509,7 @@ export default function Mars2Page() {
     spendWalletDiff(wallet, res.wallet);
     setBuildState(res.state);
     saveBuildState(res.state);
+    sfxUi("mars2-confirm");
     setBuildNotice("Crew recruited — assign them to a mine to raise its output.");
   }
 
@@ -391,6 +518,7 @@ export default function Mars2Page() {
     if (!res.ok) { setBuildNotice(res.reason); return; }
     setBuildState(res.state);
     saveBuildState(res.state);
+    sfxUi("mars2-confirm");
     setBuildNotice(delta > 0 ? "Crew on the mine — output up." : "Crew pulled off the mine.");
   }
 
@@ -416,6 +544,7 @@ export default function Mars2Page() {
   ]), []);
 
   function summonVehicle(id) {
+    sfxUi("mars2-ui-tap");
     setVehicleMenuOpen(false);
     if (id === ROVER_ID) {
       if (shipActiveRef.current) {
@@ -473,7 +602,10 @@ export default function Mars2Page() {
   // (with ?from=mars-2 so its way back returns here), the red
   // moon to its own walkable world.
   function handleSpaceEnter(route) {
-    if (typeof route === "string" && route) router.push(route);
+    if (typeof route === "string" && route) {
+      sfxUi("mars2-space-enter");
+      router.push(route);
+    }
   }
 
 
@@ -532,12 +664,12 @@ export default function Mars2Page() {
       {presets.map(([label, t], i) => {
         const Icon = PRESET_ICONS[i % PRESET_ICONS.length];
         return (
-          <OrbButton key={label} accent="#e07840" onClick={() => setManualTime(t)} ariaLabel={`Set time to ${label}`}>
+          <OrbButton key={label} accent="#e07840" onClick={() => { setManualTime(t); sfxUi("mars2-ui-tap"); }} ariaLabel={`Set time to ${label}`}>
             <Icon /><OrbLabel>{label.toUpperCase()}</OrbLabel>
           </OrbButton>
         );
       })}
-      <OrbButton accent="#e07840" active={liveTime} onClick={resumeLiveTime} aria-pressed={liveTime} ariaLabel="Follow real time">
+      <OrbButton accent="#e07840" active={liveTime} onClick={() => { resumeLiveTime(); sfxUi("mars2-ui-tap"); }} aria-pressed={liveTime} ariaLabel="Follow real time">
         <IcSun /><OrbLabel>LIVE</OrbLabel>
       </OrbButton>
     </>
@@ -550,19 +682,19 @@ export default function Mars2Page() {
       {/* SUMMON opens the vehicle menu (rover + ship — the unify
           pattern): one orb, two rides, each wearing its own
           graphic and no words on the orb itself. */}
-      <OrbButton accent="#e07840" fn="summon" onClick={() => setVehicleMenuOpen(true)} ariaLabel="Summon rover or ship">
+      <OrbButton accent="#e07840" fn="summon" onClick={() => { setVehicleMenuOpen(true); sfxUi("mars2-ui-tap"); }} ariaLabel="Summon rover or ship">
         <OrbLabel>SUMMON</OrbLabel>
       </OrbButton>
       {/* OUT dismounts whichever ride is out: the rover steps out
           beside it; the ship lands first, then steps out. */}
       {ship.active && (
-        <OrbButton accent="#e07840" onClick={dismountActiveVehicle} ariaLabel="Land and step out of the ship">
+        <OrbButton accent="#e07840" onClick={() => { dismountActiveVehicle(); sfxUi("mars2-ui-tap"); }} ariaLabel="Land and step out of the ship">
           <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⬇</span>
           <OrbLabel>OUT</OrbLabel>
         </OrbButton>
       )}
       {rover.active && (
-        <OrbButton accent="#e07840" onClick={dismountActiveVehicle} ariaLabel="Dismount rover">
+        <OrbButton accent="#e07840" onClick={() => { dismountActiveVehicle(); sfxUi("mars2-ui-tap"); }} ariaLabel="Dismount rover">
           <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⬇</span>
           <OrbLabel>OUT</OrbLabel>
         </OrbButton>
@@ -571,11 +703,11 @@ export default function Mars2Page() {
           level — the stick's push is speed; VERTICAL climbs — the
           stick's push is up/down. Only while flying. */}
       {ship.active && (
-        <OrbButton accent="#e07840" fn="flight-axis" active={flightAxis === "vertical"} onClick={() => setFlightAxis((a) => (a === "vertical" ? "horizontal" : "vertical"))} aria-pressed={flightAxis === "vertical"} ariaLabel={flightAxis === "vertical" ? "Flight axis vertical — stick up climbs" : "Flight axis horizontal — stick up goes faster"}>
+        <OrbButton accent="#e07840" fn="flight-axis" active={flightAxis === "vertical"} onClick={() => { setFlightAxis((a) => (a === "vertical" ? "horizontal" : "vertical")); sfxUi("mars2-ui-tap"); }} aria-pressed={flightAxis === "vertical"} ariaLabel={flightAxis === "vertical" ? "Flight axis vertical — stick up climbs" : "Flight axis horizontal — stick up goes faster"}>
           <OrbLabel>AXIS</OrbLabel>
         </OrbButton>
       )}
-      <OrbButton accent="#e07840" active={mode === "orbit"} onClick={() => setMode("orbit")} aria-pressed={mode === "orbit"} ariaLabel={mode === "orbit" ? "Orbiting" : "Orbit"}>
+      <OrbButton accent="#e07840" active={mode === "orbit"} onClick={() => { setMode("orbit"); sfxUi("mars2-ui-tap"); }} aria-pressed={mode === "orbit"} ariaLabel={mode === "orbit" ? "Orbiting" : "Orbit"}>
         <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>◍</span>
         <OrbLabel>ORBIT</OrbLabel>
       </OrbButton>
@@ -583,7 +715,7 @@ export default function Mars2Page() {
           terrain, mines in the mining areas, barracks for crew.
           An overlay mode — the walker still walks, drives and
           flies while it is on. */}
-      <OrbButton accent="#e07840" active={buildMode} onClick={() => { setBuildMode((b) => !b); setSelectedPlotId(null); setBuildPanelCollapsed(false); }} aria-pressed={buildMode} ariaLabel={buildMode ? "Exit build mode" : "Enter build mode"}>
+      <OrbButton accent="#e07840" active={buildMode} onClick={() => { setBuildMode((b) => !b); setSelectedPlotId(null); setBuildPanelCollapsed(false); sfxUi("mars2-ui-tap"); }} aria-pressed={buildMode} ariaLabel={buildMode ? "Exit build mode" : "Enter build mode"}>
         <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⬢</span>
         <OrbLabel>BUILD</OrbLabel>
       </OrbButton>
@@ -734,7 +866,7 @@ export default function Mars2Page() {
         <ControlsCore world="mars-2" accent={ACCENT}
           topOffsetPx={MARS2_COMPASS_TOP_OFFSET_PX}
           onMove={mode === "orbit" ? undefined : onMarsMove}
-          onJump={mode === "walk" && !rover.active ? () => { jumpRef.current = true; } : undefined}
+          onJump={mode === "walk" && !rover.active ? () => { jumpRef.current = true; sfxUi("mars2-jump"); } : undefined}
           fullscreen={fullscreen} onToggleFullscreen={() => setFullscreen((f) => !f)}
           hint={mode === "fly" ? (flightAxis === "vertical" ? "AXIS VERTICAL — stick up climbs, down descends" : "AXIS HORIZONTAL — stick up goes faster · tap AXIS to climb") : undefined}
         />
@@ -826,6 +958,7 @@ export default function Mars2Page() {
           SHIP {SHIP_NAME} · TOP {shipSpeedKmh(SHIP_TOP_SPEED_MPS).toFixed(0)} KM/H · SEE-THROUGH ORB · FLOATS UP OUT OF MARS · THE SOLAR SYSTEM FROM INSIDE IT<br />
           WALK {WALK_SPEED_MPS.toFixed(0)} M/S ON FOOT · OLYMPUS MONS ON THE HORIZON · DUST DEVILS · ARES OUTPOST · DAY / NIGHT ON THE REAL CLOCK
         </div>
+        <div style={{ opacity: 0.55, fontSize: 11, marginTop: 8 }}>{MARS2_SOUND_CREDIT}</div>
       </section>
     </main>
   );

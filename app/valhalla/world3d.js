@@ -39,6 +39,7 @@ import {
 import DayNightRig from '@/components/DayNightRig';
 import StreamingGround from '@/components/afterlife/StreamingGround';
 import ShadeFigure from '@/components/afterlife/ShadeFigure';
+import { VALHALLA_STEP_STRIDE } from '@/lib/valhalla/sounds';
 
 const STONE = '#5d4126';
 const PALE_STONE = '#8a8a92';
@@ -606,6 +607,7 @@ export function CameraRig({playerRef, inputRef, onPortal, onRegion, reduced, onF
   const travelingRef = useRef(false);
   const floorDropGuardRef = useRef(createFloorDropGuard());
   const lastRegionRef = useRef('');
+  const stepAccRef = useRef(0);
 
   useFrame((state, dtRaw) => {
     const dt = Math.min(dtRaw, 0.05);
@@ -630,8 +632,16 @@ export function CameraRig({playerRef, inputRef, onPortal, onRegion, reduced, onF
       const dx = (fw.x * f + rt.x * s) * speed * dt;
       const dz = (fw.z * f + rt.z * s) * speed * dt;
       const next = stepPosition(player.x, player.z, dx, dz);
+      const moved = Math.hypot(next.x - player.x, next.z - player.z);
       player.x = next.x;
       player.z = next.z;
+      // Footsteps: one 'valhalla-step' per stride of real travel, so
+      // the page's sound engine can play the step at the walker's feet.
+      stepAccRef.current += moved;
+      if (stepAccRef.current >= VALHALLA_STEP_STRIDE) {
+        stepAccRef.current = 0;
+        window.dispatchEvent(new CustomEvent('valhalla-step', { detail: { x: player.x, z: player.z } }));
+      }
     }
 
     camera.position.set(player.x, 2.4, player.z);

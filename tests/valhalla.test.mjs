@@ -292,8 +292,10 @@ test('page has no auth gate and no router.push (arches use vortex travel)', () =
   assert.ok(pageSrc.includes('vortexOverlay'));
 });
 
-test('page has no sound engine (that system plugs in separately)', () => {
-  assert.ok(!pageSrc.includes('createSoundEngine') && !pageSrc.includes('soundRef') && !pageSrc.includes('Sound:'), 'no sound wiring in the base shell');
+test('page wires the sound engine (site-wide sounds round, Dec 4, 2026)', () => {
+  assert.ok(pageSrc.includes('createSoundEngine'), 'sound engine wired');
+  assert.ok(pageSrc.includes('VALHALLA_SOUND_PROFILES'), 'Valhalla profiles wired');
+  assert.ok(pageSrc.includes('VALHALLA_AMBIENT_ID'), 'hearth-fire bed wired');
 });
 
 test('page is mobile-first with a plain-English HUD', () => {

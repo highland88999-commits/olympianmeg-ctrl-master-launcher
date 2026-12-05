@@ -17,17 +17,38 @@ import { LanguageProvider } from '@/lib/i18n';
 const inter = Inter({ subsets: ["latin"] });
 
 const SITE_URL = 'https://olympusverse.com';
-const SITE_DESCRIPTION = 'NEXUS VORTEX is the master hub for 135 pocket universes — explorable 3D worlds spanning battle arenas, music stages, shopping districts, forges, wisdom archives, deep-space expeditions, sanctuaries, arcades, markets, and living cities, all launching from one orbital menu.';
+// Home-page copy (Merlin, 2026-12-04): "/" is about THE HUB itself — the
+// central space you arrive in — and the Concourse that runs it. Grounded in
+// components/Concourse.jsx: the Concourse Orb (bottom right, drag it
+// anywhere, tap to open) opens the merged menu — the portal menu (portal
+// tiles to every world) beside the tile menu (Hub, Portals, Tour, Intro,
+// Guide, Night Grid, Bike, Renewal, Muse, Phone, Calls, Radio, Store,
+// Alerts, Profile, Settings, Bug, FINTRAC). Hold a tile 2s to pin it out
+// onto the hub as its own floating button. "Over 200 worlds" is honest and
+// cannot go stale the way an exact count did (the old "135" was wrong — the
+// real satellite count is 233).
+const SITE_DESCRIPTION = 'The hub is the central space you arrive in. Tap the Concourse Orb to open the portal menu and step through to over 200 worlds, games, shops, and tools.';
+const SITE_OG_DESCRIPTION = 'Olympus starts at the hub — the central space you arrive in. Tap the Concourse Orb to open the portal menu: portal tiles lead to over 200 worlds, and the tile menu holds the hub\u2019s tools — Tour, Guide, Radio, Store, Muse, Phone, and more. Hold any tile for two seconds to pin it out onto the hub as its own floating button.';
 
 export const metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: 'NEXUS VORTEX | Master Hub',
+    // NOTE (SEO, 2026-12-04): the `default` title is rendered as-is — the
+    // template does NOT apply to it — so the default must carry the brand
+    // itself, or the home <title> would read "The Hub" with no brand.
+    default: 'The Hub | NEXUS VORTEX',
     template: '%s | NEXUS VORTEX',
   },
   description: SITE_DESCRIPTION,
+  // Home canonical: safe here because EVERY sub-route now sets its own
+  // canonical in its own layout, which replaces this one. The home page is
+  // the only route that keeps it.
+  alternates: { canonical: SITE_URL },
   keywords: [
     'NEXUS VORTEX',
+    'Olympus hub',
+    'Concourse',
+    'portal menu',
     'pocket universes',
     '3D worlds',
     'metaverse',
@@ -54,8 +75,8 @@ export const metadata = {
     title: 'NEXUS VORTEX',
   },
   openGraph: {
-    title: 'NEXUS VORTEX | Master Hub',
-    description: SITE_DESCRIPTION,
+    title: 'The Hub | NEXUS VORTEX',
+    description: SITE_OG_DESCRIPTION,
     url: SITE_URL,
     siteName: 'NEXUS VORTEX',
     type: 'website',
@@ -65,20 +86,22 @@ export const metadata = {
         url: '/og-image.png',
         width: 1200,
         height: 600,
-        alt: 'NEXUS VORTEX — master hub for 135 pocket universes',
+        alt: 'NEXUS VORTEX — the hub: the Concourse Orb opens the portal menu to every world',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'NEXUS VORTEX | Master Hub',
-    description: SITE_DESCRIPTION,
+    title: 'The Hub | NEXUS VORTEX',
+    description: SITE_OG_DESCRIPTION,
     images: ['/og-image.png'],
   },
   // No global canonical here (SEO fix, 2026-10-13): a layout-level canonical
   // is inherited by EVERY route, so all subpages used to declare the
   // homepage as their canonical URL. Per-route canonicals are owned by
-  // route layouts and lib/seo.js programMetadata().
+  // route layouts and lib/seo.js programMetadata(). The one exception is the
+  // home canonical above: every sub-route sets its own, which replaces it,
+  // so only "/" keeps it.
   robots: {
     index: true,
     follow: true,
@@ -135,6 +158,3 @@ export default function RootLayout({ children }) {
     </html>
   );
 }
-
-
-

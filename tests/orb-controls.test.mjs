@@ -122,7 +122,7 @@ test('Mars 2 under-screen controls are orbs; JUMP comes from the universal core'
   assert.match(mars2, /import ControlsCore from "@\/components\/world\/ControlsCore"/);
   assert.match(mars2, /<ControlsCore/);
   assert.match(mars2, /world="mars-2"/);
-  assert.match(mars2, /\(\) => \{ jumpRef\.current = true; \}/);
+  assert.match(mars2, /\(\) => \{ jumpRef\.current = true; sfxUi\("mars2-jump"\); \}/);
   assert.doesNotMatch(mars2, /<OrbButton ariaLabel="Jump" size=\{76\}/);
   assert.match(mars2, /ariaLabel="Summon rover or ship"/);
   assert.match(mars2, /setVehicleMenuOpen\(true\)/);

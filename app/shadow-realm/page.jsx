@@ -37,7 +37,13 @@ import {
   markControlUse,
 } from '@/lib/shadow-realm/recenter';
 import { boostMeter } from '@/lib/shadow-realm/boost-meter';
-import { fx } from '@/lib/fx';
+import { fx, isFxEnabled } from '@/lib/fx';
+import { createSoundEngine } from '@/lib/sound/engine';
+import { SEED_PROFILES } from '@/lib/sound/seed-profiles';
+import {
+  SHADOWREALM_SOUND_PROFILES,
+  SHADOWREALM_AMBIENT_ID,
+} from '@/lib/shadowrealm/sounds';
 import { useBikeMotion } from '@/lib/use-bike-motion';
 import VehicleSelectMenu from '@/components/world/VehicleSelectMenu';
 import { shadowRealmBikeOptions } from '@/lib/world/vehicle-select';
@@ -296,6 +302,33 @@ function ShadowRealmInner() {
   // BOOST button pressed visual (instant local feedback — the HUD's
   // BOOSTING pill follows at 7Hz from the physics rig).
   const [boostHeld, setBoostHeld] = useState(false);
+
+  // Sounds (Dec 4, 2026): real recordings through the shared engine.
+  // The engine is created once per page lifetime; lap / finish /
+  // derez / boost play through it, centred (they are the rider's own
+  // bike). Mute follows the launcher FX setting (isFxEnabled) at
+  // creation — the launcher gear is the mute control.
+  const soundRef = useRef(null);
+  const soundLogRef = useRef([]);
+  const boostWasRef = useRef(false);
+  const getSound = useCallback(() => {
+    if (!soundRef.current) {
+      const eng = createSoundEngine({ profiles: [...SEED_PROFILES, ...SHADOWREALM_SOUND_PROFILES] });
+      eng.setMuted(!isFxEnabled());
+      soundRef.current = eng;
+      if (typeof window !== 'undefined') window.__shadowSound = { engine: eng, log: soundLogRef.current };
+    }
+    return soundRef.current;
+  }, []);
+  // Sound log: last 50 plays, for the headless probe and phone
+  // debugging (window.__shadowSound). Entries: { id, played, reason, dist }.
+  const sfxUi = useCallback((id) => {
+    const sound = getSound();
+    const res = sound.playSound(id, null, null, null);
+    soundLogRef.current.push({ id, played: res.played, reason: res.reason, dist: null });
+    if (soundLogRef.current.length > 50) soundLogRef.current.shift();
+    return res;
+  }, [getSound]);
   // Hardened double-tap-to-recenter (Merlin 2026-10-03): the bare
   // onDoubleClick fired on any two quick taps, so grip adjustments kept
   // recentering the neutral hold. tapState requires two taps on the same
@@ -317,6 +350,26 @@ function ShadowRealmInner() {
   const [showTutorial, setShowTutorial] = useState(false);
   const [tutStep, setTutStep] = useState(0);
   useEffect(() => () => { if (finishTimerRef.current) clearTimeout(finishTimerRef.current); }, []);
+
+  // FX system: unlock the sound engine on the first gesture (deep
+  // links may land here without passing through the hub).
+  useEffect(() => {
+    const unlock = () => getSound().unlock();
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, [getSound]);
+
+  // Ambient bed follows the ride: mount() starts it on the RIDE tap;
+  // any return to a menu stage stops it.
+  useEffect(() => {
+    if (['mode', 'track', 'garage', 'pvp-setup', 'pvp-lobby'].includes(stage)) {
+      try { soundRef.current?.stopLoop(SHADOWREALM_AMBIENT_ID); } catch { /* noop */ }
+    }
+  }, [stage]);
 
   // ---- Drop-2 netcode: PvP track matches + open-world presence ----
   // Stages gained: 'pvp-setup' (field size / track / laps / join-by-code),
@@ -527,6 +580,7 @@ function ShadowRealmInner() {
     } else if (evt.type === 'trail-death') {
       const owner = String(evt.owner || 'RIVAL').slice(0, 24);
       setDeathToast(`SHREDDED BY ${owner}'s TRAIL`);
+      sfxUi('shadow-derez');
       if (deathToastTimer.current) clearTimeout(deathToastTimer.current);
       deathToastTimer.current = setTimeout(() => setDeathToast(null), 3000);
     }
@@ -793,6 +847,11 @@ function ShadowRealmInner() {
           try { fx.warn(); } catch { /* best-effort */ }
         }
         trailWarnWasRef.current = warning;
+        // Boost rising edge (touch, keyboard and surge alike — the
+        // scene's boost state, read from the HUD): one burst.
+        const boosting = !!h.boosting;
+        if (boosting && !boostWasRef.current) sfxUi('shadow-boost');
+        boostWasRef.current = boosting;
       }
     }, 140);
     return () => clearInterval(id);
@@ -952,6 +1011,9 @@ function ShadowRealmInner() {
 
   const mount = () => {
     try { fx.bikeMount(); } catch { /* best-effort */ }
+    // Mounting is the gesture: the grid-hum bed starts here.
+    getSound().unlock();
+    getSound().startLoop(SHADOWREALM_AMBIENT_ID);
     persist({});
     // Merlin 2026-10-03: the MOUNT & RIDE tap is a user gesture, so iOS
     // grants motion permission from it — tilt drives the bike from the very
@@ -988,20 +1050,27 @@ function ShadowRealmInner() {
 
   const leave = () => {
     try { fx.bikeDismount(); } catch { /* best-effort */ }
+    try { soundRef.current?.stopLoop(SHADOWREALM_AMBIENT_ID); } catch { /* noop */ }
     void stopNet();
     router.push('/');
   };
 
   // Leaving the page entirely — never leak a beacon or a seat.
-  useEffect(() => () => { void stopNet(); }, []);
+  useEffect(() => () => { void stopNet(); try { soundRef.current?.stopLoop(SHADOWREALM_AMBIENT_ID); } catch { /* noop */ } }, []);
 
   const handleLap = (lapNum, lapTime) => {
-    try { fx.checkpoint(); } catch { /* best-effort */ }
+    // Lap line: the lap chime is the real recording now (Enyo
+    // pattern) — the haptic stays via fx.pulse.
+    sfxUi('shadow-lap');
+    try { fx.pulse([15]); } catch { /* best-effort */ }
     setLastLap({ lapNum, lapTime });
   };
 
   const handleFinish = (res) => {
-    try { fx.victory(); } catch { /* best-effort */ }
+    // Finish: the finish fanfare is the real recording now (Enyo
+    // pattern) — the haptic stays via fx.pulse.
+    sfxUi('shadow-finish');
+    try { fx.pulse([30, 50, 30, 50, 120]); } catch { /* best-effort */ }
     // Any finished race/bump counts as a first ride (the server dedupes).
     award('shadow-realm-first-ride');
     // Finish rollout (Merlin 2026-10-03): the Rig coasts the bike to a stop
@@ -1354,6 +1423,7 @@ function ShadowRealmInner() {
                   {mode === 'race' ? 'MOUNT & RACE' : mode === 'bump' ? '🔥 MOUNT & BUMP' : 'MOUNT & RIDE'}
                 </button>
               </div>
+              <div style={{ fontSize: 11, color: '#475569', textAlign: 'center', letterSpacing: 1, marginTop: 4 }}>Sound effects by vinish.dev, CC BY 4.0</div>
             </>
           )}
 
@@ -1696,7 +1766,8 @@ function ShadowRealmInner() {
                 setBoostHeld(true);
                 noteControlUse();
                 try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* best-effort */ }
-                try { fx.boost(); } catch { /* best-effort */ }
+                // Boost sound comes from the HUD poll's rising edge
+                // (one burst for touch, keyboard and surge alike).
               }}
               onPointerUp={() => { inputRef.current.boost = false; setBoostHeld(false); }}
               onPointerCancel={() => { inputRef.current.boost = false; setBoostHeld(false); }}
@@ -1845,7 +1916,7 @@ function ShadowRealmInner() {
             ) : (
               <>
                 <button style={css.bigBtn} onClick={mount}>RIDE AGAIN</button>
-                <button style={css.ghostBtn} onClick={() => setStage(result?.mode === 'bump' ? 'mode' : 'track')}>
+                <button style={css.ghostBtn} onClick={() => { sfxUi('shadow-ui-tap'); setStage(result?.mode === 'bump' ? 'mode' : 'track'); }}>
                   {result?.mode === 'bump' ? 'CHANGE MODE' : 'CHANGE TRACK'}
                 </button>
                 <button style={css.ghostBtn} onClick={leave}>LEAVE REALM</button>

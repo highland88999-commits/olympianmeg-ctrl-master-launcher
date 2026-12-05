@@ -22,6 +22,16 @@ import { START_PLACE, formatLatLon } from "../../lib/earth4/geography.js";
 
 import OrbButton, { OrbLabel } from "@/components/world/OrbButton";
 import ControlsCore from "@/components/world/ControlsCore";
+import { isFxEnabled, setFxEnabled } from "@/lib/fx";
+import { createSoundEngine } from "@/lib/sound/engine";
+import { SEED_PROFILES } from "@/lib/sound/seed-profiles";
+import {
+  EARTH4_SOUND_PROFILES,
+  EARTH4_SOUND_CREDIT,
+  EARTH4_AMBIENT_ID,
+  EARTH4_STEP_STRIDE,
+  stepProfileId,
+} from "@/lib/earth4/sounds";
 
 const ACCENT = "#7ddf9a";
 
@@ -90,13 +100,104 @@ export default function Earth4Page() {
   const modeRef = useRef(mode);
   modeRef.current = mode;
 
+  // Sounds — real recordings through the shared sound engine
+  // (site-wide sounds, Dec 4, 2026). Own sounds play at the
+  // walker's feet: source and listener are both the walker, so
+  // distance is zero and the sound is full and centred. No sound
+  // before the first gesture: the wind bed starts on it.
+  const soundRef = useRef(null);
+  const soundLogRef = useRef([]);
+  const [muted, setMuted] = useState(false);
+  const playerPos = () => {
+    try {
+      const p = worldRef.current && worldRef.current.getPosition ? worldRef.current.getPosition() : null;
+      return p ? { x: p.x, y: p.y, z: p.z } : null;
+    } catch { return null; }
+  };
+  const sfx = (id, sourcePos) => {
+    const sound = soundRef.current;
+    if (!sound) return { played: false, reason: 'locked' };
+    const from = sourcePos || playerPos();
+    const res = sound.playSound(id, null, from, from);
+    soundLogRef.current.push({ id, played: res.played, reason: res.reason, dist: 0 });
+    if (soundLogRef.current.length > 50) soundLogRef.current.shift();
+    return res;
+  };
+  const sfxUi = (id) => {
+    const sound = soundRef.current;
+    if (!sound) return { played: false, reason: 'locked' };
+    const res = sound.playSound(id, null, null, null);
+    soundLogRef.current.push({ id, played: res.played, reason: res.reason, dist: null });
+    if (soundLogRef.current.length > 50) soundLogRef.current.shift();
+    return res;
+  };
+  const toggleMute = useCallback(() => {
+    setFxEnabled(!isFxEnabled());
+    const m = !isFxEnabled();
+    if (soundRef.current) soundRef.current.setMuted(m);
+    setMuted(m);
+    if (!m) sfxUi('earth4-ui-tap');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const sound = createSoundEngine({ profiles: [...SEED_PROFILES, ...EARTH4_SOUND_PROFILES] });
+    sound.setMuted(!isFxEnabled());
+    soundRef.current = sound;
+    setMuted(!isFxEnabled());
+    if (typeof window !== 'undefined') window.__earth4Sound = { engine: sound, log: soundLogRef.current };
+    const unlock = () => { sound.unlock(); sound.startLoop(EARTH4_AMBIENT_ID); };
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      sound.stopLoop(EARTH4_AMBIENT_ID);
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      if (typeof window !== 'undefined' && window.__earth4Sound && window.__earth4Sound.engine === sound) delete window.__earth4Sound;
+      soundRef.current = null;
+    };
+  }, []);
+
+  // Landing thud: the scene dispatches 'earth4:land' at the exact
+  // landing frame (see scene.js updateMovement).
+  useEffect(() => {
+    const onLand = (e) => { sfx('earth4-land', e.detail || null); };
+    window.addEventListener('earth4:land', onLand);
+    return () => window.removeEventListener('earth4:land', onLand);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Footsteps: every stride walked, on foot only.
+  useEffect(() => {
+    if (!booted) return undefined;
+    let acc = 0;
+    let count = 0;
+    let last = null;
+    const id = window.setInterval(() => {
+      if (modeRef.current !== 'walk') { last = null; return; }
+      const p = playerPos();
+      if (!p) return;
+      if (last) {
+        acc += Math.hypot(p.x - last.x, p.z - last.z);
+        while (acc >= EARTH4_STEP_STRIDE) {
+          acc -= EARTH4_STEP_STRIDE;
+          count += 1;
+          sfx(stepProfileId(count));
+        }
+      }
+      last = p;
+    }, 150);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [booted]);
+
   useEffect(() => {
     document.title = "Earth 4 — True Earth";
     let world = null;
     try {
       world = createWorld(canvasRef.current, {
         onReady: () => setBooted(true),
-        onSpecies: (c) => setSpecies(c),
+        onSpecies: (c) => { setSpecies(c); if (c) sfxUi('earth4-species-chime'); },
         onPlace: (p) => setPlace(p),
         onTerrain: (t) => setTerrain(t),
       });
@@ -125,6 +226,7 @@ export default function Earth4Page() {
     const next = modeRef.current === "walk" ? "fly" : "walk";
     w.setMode(next);
     setMode(next);
+    sfxUi('earth4-ui-tap');
   }, []);
 
   const onMove = useCallback((x, y) => {
@@ -169,6 +271,7 @@ export default function Earth4Page() {
       (pos) => {
         w.setAnchor(pos.coords.latitude, pos.coords.longitude, "Your location");
         setSpecies(null);
+        sfxUi('earth4-teleport');
         setGpsMsg(`You are now standing where you really are — ${formatLatLon(pos.coords.latitude, pos.coords.longitude)}.`);
       },
       () => setGpsMsg("Location not shared — staying where you are."),
@@ -181,6 +284,7 @@ export default function Earth4Page() {
     if (!w) return;
     w.setAnchor(START_PLACE.lat, START_PLACE.lon, START_PLACE.name);
     setSpecies(null);
+    sfxUi('earth4-teleport');
     setGpsMsg(null);
   }, []);
 
@@ -285,6 +389,10 @@ export default function Earth4Page() {
               <OrbButton accent={ACCENT} active={mode === "fly"} onClick={toggleFly} ariaLabel="Toggle fly">
                 <Glyph>{mode === "fly" ? IC.walk : IC.fly}</Glyph><OrbLabel>{mode === "fly" ? "WALK" : "FLY"}</OrbLabel>
               </OrbButton>
+              <OrbButton accent={ACCENT} onClick={toggleMute} ariaLabel={muted ? "Unmute sound" : "Mute sound"}>
+                <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>{muted ? "🔇" : "🔊"}</span>
+                <OrbLabel>{muted ? "MUTED" : "SOUND"}</OrbLabel>
+              </OrbButton>
             </div>
           </div>
 
@@ -367,6 +475,7 @@ export default function Earth4Page() {
         elevation dataset is the upgrade. The sea is a wall on foot — no swimming at street level.</p>
         <p style={{ marginTop: 8 }}>Drag to look around, use the stick to move, FLY to soar. Press
         <strong> WHERE I AM</strong> to stand where your device really is.</p>
+        <p style={{ marginTop: 8, fontSize: "0.72rem", color: "#6f8a78" }}>{EARTH4_SOUND_CREDIT}</p>
       </section>
     </main>
   );

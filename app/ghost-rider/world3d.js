@@ -35,6 +35,9 @@ import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { useGoldArchMaterial } from '@/lib/portal/gold-texture';
 import { getParticleTexture } from '@/lib/particles/sprites';
+import { useHotMetalTexture, makeHotMetalMaterial, scrollHotMetal } from '@/lib/textures/hot-metal';
+import { useFireTexture, makeChainFlameMaterial, scrollFire, flameRisePose } from '@/lib/textures/fire';
+import { ChainFx } from '@/components/chain/ChainFx';
 import {
   DAMNED_FIELD,
   PORTALS,
@@ -54,6 +57,14 @@ import { isOnAntiLifePortal } from '@/lib/afterlife/anti-life-portal';
 import AntiLifePortalDisc from '@/components/afterlife/AntiLifePortalDisc';
 import DayNightRig from '@/components/DayNightRig';
 import StreamingGround from '@/components/afterlife/StreamingGround';
+import {
+  LAVA_EMISSIVE,
+  LAVA_EMISSIVE_INTENSITY,
+  LAVA_FLOORS_MAP,
+  LAVA_FLOW_SPEED,
+  scrollLava,
+  useLavaTexture,
+} from '@/lib/textures/lava-rock';
 import { NETHER_REALM_SHADE } from '@/lib/day-night';
 
 const STONE = '#2a2a32';
@@ -361,15 +372,38 @@ function FadingLabel({ position, world, style, children }) {
 
 // --- static pieces ----------------------------------------------------------
 
-function Ground({ playerRef }) {
-  const tex = useMemo(() => groundTexture(), []);
+function Ground({ playerRef, reduced }) {
+  const canvasTex = useMemo(() => groundTexture(), []);
+  // LAVA FLOORS (Merlin, Dec 4, 2026): the floors photo wears the
+  // ground — the same texture as map AND emissiveMap, so the bright
+  // orange cracks glow while the dark rock stays dark: light passing
+  // behind the image, lava flowing underneath. The procedural canvas
+  // stays the fallback until the photo lands, so the ground never
+  // goes blank.
+  const lavaTex = useLavaTexture(LAVA_FLOORS_MAP);
+  const groundMatRef = useRef(null);
+  const tex = lavaTex ?? canvasTex;
+  useFrame((state, dt) => {
+    if (reduced) return;
+    const mat = groundMatRef.current;
+    if (mat) scrollLava(mat, dt, state.clock.elapsedTime, { x: LAVA_FLOW_SPEED, y: 0 });
+  });
   // ENDLESS (Merlin, Nov 18, 2026): the fixed r=400 disc is gone —
   // the same floor streams in chunks around the walker (the shared
   // StreamingGround samples the old disc's UVs, so the home region
   // reads byte-identical). The material props are unchanged.
   return (
     <StreamingGround
-      materialProps={{ map: tex, color: '#ffffff', roughness: 1, metalness: 0 }}
+      materialProps={{
+        map: tex,
+        emissiveMap: lavaTex ?? null,
+        emissive: lavaTex ? LAVA_EMISSIVE : '#000000',
+        emissiveIntensity: LAVA_EMISSIVE_INTENSITY,
+        color: '#ffffff',
+        roughness: 1,
+        metalness: 0,
+      }}
+      materialRef={groundMatRef}
       followRef={playerRef}
     />
   );
@@ -377,8 +411,9 @@ function Ground({ playerRef }) {
 
 // THE RIDER — textured CGI flaming-skeleton rider: bone-textured skull
 // with burning eye sockets, worn-leather coat, brushed-metal chain,
-// flame crown. He stands — no bike (none in the code). One real light,
-// riding at the skull; every other flame is emissive.
+// flames rising off him (crown, fists, collar). He stands — no bike
+// (none in the code). One real light, riding at the skull; every
+// other flame is emissive.
 function Rider({ reduced }) {
   const flameRefs = useRef([]);
   const lightRef = useRef(null);
@@ -387,26 +422,56 @@ function Rider({ reduced }) {
   const bone = useMemo(() => boneTexture(), []);
   const leather = useMemo(() => leatherTexture(), []);
   const metal = useMemo(() => metalTexture(), []);
-  const flames = [
-    { x: 0, y: 3.6, z: 0, s: 1.4 },
-    { x: -0.55, y: 3.2, z: 0.1, s: 1 },
-    { x: 0.55, y: 3.2, z: 0.1, s: 1 },
-    { x: 0, y: 3.3, z: -0.45, s: 0.9 },
+  const hotMetalTex = useHotMetalTexture();
+  // The chain across his chest wears Merlin's hot-metal photo when it
+  // has landed; the grey brushed canvas is the fallback until then.
+  const chestChainMat = useMemo(
+    () => (hotMetalTex ? makeHotMetalMaterial(THREE, hotMetalTex, { emissiveIntensity: 0.25 }) : null),
+    [hotMetalTex],
+  );
+  const fireTex = useFireTexture();
+  // His own flames wear the fire texture when it has landed; the
+  // plain cones are the fallback until then — never blank.
+  const flameMat = useMemo(
+    () => (fireTex ? makeChainFlameMaterial(THREE, fireTex) : null),
+    [fireTex],
+  );
+  // Every flame on him, one list: the crown over the skull, a lick
+  // rising off each fist, a lick off each side of the collar — the
+  // footage's emitters (skull sides, hands, body), each with its own
+  // phase so the licks don't rise in lockstep.
+  const flameDefs = [
+    { x: 0, y: 3.6, z: 0, s: 1.4, phase: 0 },
+    { x: -0.55, y: 3.2, z: 0.1, s: 1, phase: 0.37 },
+    { x: 0.55, y: 3.2, z: 0.1, s: 1, phase: 0.63 },
+    { x: 0, y: 3.3, z: -0.45, s: 0.9, phase: 0.21 },
+    { x: -0.85, y: 0.98, z: 0, s: 0.55, phase: 0.5 },
+    { x: 0.85, y: 0.98, z: 0, s: 0.55, phase: 0.82 },
+    { x: -0.38, y: 2.62, z: 0.12, s: 0.6, phase: 0.15 },
+    { x: 0.38, y: 2.62, z: 0.12, s: 0.6, phase: 0.71 },
   ];
   // His chest chain: a diagonal row of small torus links.
   const chestLinks = [];
   for (let i = 0; i < 7; i += 1) {
     chestLinks.push({ x: -0.45 + i * 0.15, y: 2.15 - i * 0.14, key: i });
   }
-  useFrame((state) => {
+  useFrame((state, dtRaw) => {
     if (reduced) return;
     frameRef.current += 1;
     if (frameRef.current % 2 !== 1) return;
     const t = state.clock.elapsedTime;
+    if (chestChainMat) scrollHotMetal(chestChainMat, Math.min(dtRaw, 0.05), t);
+    if (flameMat) scrollFire(flameMat, Math.min(dtRaw, 0.05), t);
+    // Each lick rises: stretches up, thins, lifts off its base —
+    // the texture scrolls up underneath it, so the fire reads as
+    // climbing off him, never pulsing in place.
     flameRefs.current.forEach((m, i) => {
       if (!m) return;
-      const s = 1 + Math.sin(t * 9 + i * 2.3) * 0.18;
-      m.scale.set(s, 1 + Math.sin(t * 11 + i) * 0.22, s);
+      const f = flameDefs[i];
+      if (!f) return;
+      const pose = flameRisePose(t, f.phase);
+      m.scale.set(pose.scaleXZ, pose.scaleY, pose.scaleXZ);
+      m.position.y = f.y + pose.lift;
     });
     if (lightRef.current) {
       lightRef.current.intensity = 26 * (0.85 + 0.15 * Math.sin(t * 9) * Math.sin(t * 5.3));
@@ -452,14 +517,17 @@ function Rider({ reduced }) {
           <meshStandardMaterial map={bone} color="#ffffff" roughness={0.6} emissive="#ff5a00" emissiveIntensity={0.08} />
         </mesh>
       ))}
-      {/* The chain across his chest: brushed metal, same diagonal. */}
+      {/* The chain across his chest: Merlin's hot-metal wrap when it
+          has landed, grey brushed canvas until then — never blank. */}
       {chestLinks.map((l) => (
-        <mesh key={l.key} position={[l.x, l.y, 0.62]} rotation={[0.5, 0.3, 0.9]}>
+        <mesh key={l.key} position={[l.x, l.y, 0.62]} rotation={[0.5, 0.3, 0.9]} material={chestChainMat || undefined}>
           <torusGeometry args={[0.11, 0.035, 6, 10]} />
-          <meshStandardMaterial map={metal} color="#ffffff" metalness={0.8} roughness={0.4} emissive="#ff5a00" emissiveIntensity={0.25} />
+          {!chestChainMat && (
+            <meshStandardMaterial map={metal} color="#ffffff" metalness={0.8} roughness={0.4} emissive="#ff5a00" emissiveIntensity={0.25} />
+          )}
         </mesh>
       ))}
-      {/* Arms, held low, fists of fire. */}
+      {/* Arms, held low, fists of fire — the licks rising off them are in flameDefs below. */}
       {[-0.85, 0.85].map((x) => (
         <group key={x}>
           <mesh position={[x, 1.5, 0]} rotation={[0, 0, x > 0 ? -0.25 : 0.25]}>
@@ -518,12 +586,18 @@ function Rider({ reduced }) {
           <meshStandardMaterial color="#f5ead0" roughness={0.5} />
         </mesh>
       ))}
-      {/* The flames crowning the skull. */}
-      {flames.map((f, i) => (
+      {/* His flames, rising off him: the crown over the skull, a lick
+          off each fist, a lick off each side of the collar — the
+          footage's emitters. The outer tongue wears the fire texture
+          when it has landed (plain orange until then); the bright core
+          stays, so the skull and coat still read through the fire. */}
+      {flameDefs.map((f, i) => (
         <group key={i} ref={(g) => { flameRefs.current[i] = g; }} position={[f.x, f.y, f.z]}>
-          <mesh>
+          <mesh material={flameMat || undefined}>
             <coneGeometry args={[0.3 * f.s, 0.9 * f.s, 8]} />
-            <meshBasicMaterial color="#ff7a1a" transparent opacity={0.9} />
+            {!flameMat && (
+              <meshBasicMaterial color="#ff7a1a" transparent opacity={0.9} />
+            )}
           </mesh>
           <mesh position={[0, -0.1, 0]}>
             <coneGeometry args={[0.15 * f.s, 0.5 * f.s, 8]} />
@@ -723,139 +797,6 @@ function FoeFigure({ foe }) {
 // THE CHAIN EFFECT — see the file header for the props contract.
 // Phases by age since the throw: extend (0–0.6 s), coil (0.6–1.4 s),
 // flame burst (1.4–2.4 s), ash (2.4–3.4 s).
-function ChainFx({ chainFx, reduced }) {
-  const startRef = useRef(null);
-  const burstLightRef = useRef(null);
-  const groupRef = useRef(null);
-  const ashRef = useRef(null);
-  useEffect(() => {
-    startRef.current = null;
-  }, [chainFx && chainFx.atMs]);
-  // One chain per target: `targets` is the throw's victim list
-  // (1 at level 0, 5 at level 4); a lone `to` is the level-0
-  // shape, kept for back-compat.
-  const targets = useMemo(() => {
-    if (!chainFx) return [];
-    if (Array.isArray(chainFx.targets) && chainFx.targets.length > 0) return chainFx.targets;
-    return chainFx.to ? [chainFx.to] : [];
-  }, [chainFx]);
-  const ashSeeds = useMemo(() => {
-    const arr = [];
-    for (const t of targets) {
-      for (let i = 0; i < 16; i += 1) {
-        arr.push({
-          x: t.x + (Math.random() - 0.5) * 1.6,
-          z: t.z + (Math.random() - 0.5) * 1.6,
-          y: 1.2 + Math.random() * 1.4,
-          fall: 0.8 + Math.random() * 1.2,
-        });
-      }
-    }
-    return arr;
-  }, [chainFx && chainFx.atMs, targets]);
-  useFrame((state) => {
-    if (!chainFx || !groupRef.current) return;
-    const t = state.clock.elapsedTime;
-    if (startRef.current == null) startRef.current = t;
-    const age = t - startRef.current;
-    if (burstLightRef.current) {
-      burstLightRef.current.intensity = age >= 1.4 && age < 2.4
-        ? 70 * (1 - (age - 1.4) / 1.0)
-        : 0;
-    }
-    if (ashRef.current) {
-      const p = Math.min(1, Math.max(0, (age - 2.4) / 1.0));
-      ashRef.current.children.forEach((m, i) => {
-        const s = ashSeeds[i];
-        if (!s) return;
-        m.position.set(s.x, Math.max(0.05, s.y - s.fall * p * 2), s.z);
-        if (m.material) m.material.opacity = 0.85 * (1 - p);
-      });
-    }
-  });
-  if (!chainFx) return null;
-  const from = chainFx.from || { x: 0, z: 0 };
-  // Link positions for the extend phase: 14 links along each throw.
-  const extendLinks = [];
-  targets.forEach((to, ti) => {
-    for (let i = 0; i < 14; i += 1) {
-      const f = i / 13;
-      extendLinks.push({
-        x: from.x + (to.x - from.x) * f,
-        z: from.z + (to.z - from.z) * f,
-        key: `${ti}-${i}`,
-      });
-    }
-  });
-  // Helix for the coil phase: 10 links spiralling around each target.
-  const coilLinks = [];
-  targets.forEach((to, ti) => {
-    for (let i = 0; i < 10; i += 1) {
-      const a = i * 0.9;
-      coilLinks.push({
-        x: to.x + Math.cos(a) * 0.9,
-        z: to.z + Math.sin(a) * 0.9,
-        y: 0.4 + i * 0.2,
-        rot: a,
-        key: `${ti}-${i}`,
-      });
-    }
-  });
-  const burstCones = [
-    { x: 0, z: 0, s: 1 },
-    { x: 0.7, z: 0.4, s: 0.8 },
-    { x: -0.7, z: 0.4, s: 0.8 },
-    { x: 0.4, z: -0.7, s: 0.7 },
-    { x: -0.4, z: -0.7, s: 0.7 },
-  ];
-  return (
-    <group ref={groupRef}>
-      {/* Extend: the chain flies link by link from the walker to
-          the target (0.6 s — a blink, so the full line reads as the
-          throw), then it coils. */}
-      <group>
-        {extendLinks.map((l) => (
-          <mesh key={l.key} position={[l.x, 1.5, l.z]} rotation={[0.4, 0.2, 1.1]}>
-            <torusGeometry args={[0.22, 0.07, 6, 12]} />
-            <meshStandardMaterial color="#3a3a40" metalness={0.8} roughness={0.4} emissive="#ff5a00" emissiveIntensity={0.5} />
-          </mesh>
-        ))}
-      </group>
-      {/* Coil: the helix around the target. */}
-      <group position={[0, 0, 0]}>
-        {coilLinks.map((l) => (
-          <mesh key={l.key} position={[l.x, l.y, l.z]} rotation={[Math.PI / 2, 0, l.rot]}>
-            <torusGeometry args={[0.22, 0.07, 6, 12]} />
-            <meshStandardMaterial color="#3a3a40" metalness={0.8} roughness={0.4} emissive="#ff5a00" emissiveIntensity={0.9} />
-          </mesh>
-        ))}
-      </group>
-      {/* Flame burst: expanding emissive cones + one flashing light
-          (one light, on the first target — the mobile light budget).
-          One burst per target. */}
-      {targets.map((t, ti) => (
-        <group key={`burst-${ti}`} position={[t.x, 0, t.z]}>
-          {burstCones.map((b, i) => (
-            <mesh key={i} position={[b.x, 1.6, b.z]}>
-              <coneGeometry args={[0.9 * b.s, 2.6 * b.s, 8]} />
-              <meshBasicMaterial color={i === 0 ? '#ffd27a' : '#ff7a1a'} transparent opacity={0.9} blending={THREE.AdditiveBlending} depthWrite={false} />
-            </mesh>
-          ))}
-          {ti === 0 && <pointLight ref={burstLightRef} position={[0, 2.5, 0]} color="#ff7a1a" intensity={0} distance={26} />}
-        </group>
-      ))}
-      {/* Ash: dark motes falling where each target stood. */}
-      <group ref={ashRef} position={[0, 0, 0]}>
-        {ashSeeds.map((s, i) => (
-          <mesh key={i} position={[s.x, s.y, s.z]}>
-            <boxGeometry args={[0.12, 0.12, 0.12]} />
-            <meshBasicMaterial color="#3a3330" transparent opacity={0.85} />
-          </mesh>
-        ))}
-      </group>
-    </group>
-  );
-}
 
 function PortalArches() {
   const archMat = useGoldArchMaterial({ color: STONE, roughness: 0.9 });
@@ -1101,7 +1042,7 @@ export function GhostRiderScene({ playerRef, inputRef, onPortal, onRegion, reduc
           seed: 7103,
         }}
       />
-      <Ground playerRef={playerRef} />
+      <Ground playerRef={playerRef} reduced={reduced} />
       <Rider reduced={reduced} />
       <DamnedField damned={damned} chainFx={chainFx} reduced={reduced} />
       <Foes foes={foes} />

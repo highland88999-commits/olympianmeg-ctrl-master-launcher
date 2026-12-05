@@ -2,12 +2,21 @@
 // one catalog entry each, saved in the repo for the world engine and
 // future builds — not as one-off copies.
 //
-// Verifies lib/textures/catalog.js: 14 entries, unique ids, every file
+// Verifies lib/textures/catalog.js: 26 entries, unique ids, every file
 // in the tree, non-empty, byte-identical (md5) to the file Merlin sent
-// and to the md5 recorded in the entry; the status split (10 current,
-// 2 alternate, 2 unassigned); and the lookups the world engine uses.
+// and to the md5 recorded in the entry; the status split (23 current,
+// 2 alternate, 1 unassigned); and the lookups the world engine uses.
+// Entry 19 is the ghost aura (Dec 5) — PROCEDURAL, no file: the
+// file/md5 checks skip it (file null, md5 null, bytes is the
+// generated RGBA buffer size).
 // The Fortress loaders resolve through the catalog — the last test
 // proves the Fortress path constants ARE the catalog paths.
+//
+// MERGED Dec 5, 2026 (push-all-4): head 14 + solar-sail 2 + chain
+// hot-metal 1 + lava walls/floors 2 (hermes' lava-floors use text wins)
+// + hermes gold-floor + portal-frost 2 + stone 4 + ghost-aura 1.
+// fire-flames is 'current' now (chain round: flame shell around the
+// Ghost Rider chain); rock-grey-green is the only unassigned entry.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, statSync, readFileSync } from 'node:fs';
@@ -49,32 +58,52 @@ const ORIGINALS = {
   'ocean-water': 'C75ABCD2-F75D-4034-A0A1-0B4C8A28B231-photo-7B276FD3-A7C6-4ED4-87D2-D6CBC9C689E0.jpg',
   'blood-flesh': '5E93300D-186D-490C-A424-31D057A4045F-photo-9B336F15-7C7C-4C7A-B9C5-AC631DC3CC19.jpg',
   'acid-bubbling': '4F8188F0-6ED1-4E62-9499-8B2E9480F063-photo-9C3F07FA-5742-4705-ADC9-6F1480452076.jpg',
+  'rock-stone': 'EB9E3C89-9D74-4C2D-A0CF-565E3FF18CCB-photo-85CA6F6C-96C1-4608-AB5B-FC6E7A8D677B.jpg',
+  'medusa-snake-scales': '35F194DE-0277-477E-AFA1-03ACE403D28D-photo-9719CA8C-4C85-4A76-8B05-1422F95735B2.jpg',
+  'medusa-lair-floor': '31746D4C-8CC9-456F-9D1B-F71CF972A453-photo-61145944-036F-46D7-87C9-0E679E3068DE.jpg',
+  'medusa-lair-walls': '71CE71D5-9FC1-4DEA-8183-9B18A433D6DD-photo-7DDB634E-E6ED-4377-98DD-4B357B57FF51.jpg',
+  'solar-sail-gold-panels': 'CE8199F7-54EA-468B-90C3-63C78C03537B-photo-7DE70974-F3FE-4870-843B-A696AFDA42A1.jpg',
+  'solar-sail-blue-grid': '48ADAA5C-35B4-4AB5-994F-187BF6C12933-photo-6B3A8664-C309-4E99-A78A-EC75922E6ACD.jpg',
+  'ghost-rider-hot-metal': '14D2ECCC-2B6B-4C92-BEF0-1FBE6E1B2606-photo-FC3F7505-6CDD-459F-A33D-68304EBF6A7A.jpg',
+  'ghost-rider-lava-walls': '7354FE68-1A04-459A-AA64-A11A111BD819-photo-514E41CC-88F6-45D8-ADE9-3B3CDF973EEE.jpg',
+  'ghost-rider-lava-floors': 'C4ED2070-BDA5-4329-904D-08453A436DD4-photo-5F13E3A2-9CCF-421B-BE1D-B85E2F94A963.jpg',
+  'hermes-mall-gold-floor': '05470EB0-6624-4935-941C-C4B9D9DEEA46-photo-9BAB0DC9-85DB-4CFE-A8C9-53C7DD8735ED.jpg',
+  'hermes-portal-frost': 'C6563F51-4FF3-4D29-B998-0C1E5B779629-photo-D0FFB61A-12E9-4BC1-8299-E629C2646F37.jpg',
 };
 
 const md5 = (path) => createHash('md5').update(readFileSync(path)).digest('hex');
 
-test('the database holds all 14 textures, unique ids, known statuses', () => {
-  assert.equal(TEXTURE_DATABASE.length, 14);
+test('the database holds all 26 textures, unique ids, known statuses', () => {
+  assert.equal(TEXTURE_DATABASE.length, 26);
   const ids = TEXTURE_DATABASE.map((t) => t.id);
-  assert.equal(new Set(ids).size, 14, 'ids are unique');
+  assert.equal(new Set(ids).size, 26, 'ids are unique');
   for (const t of TEXTURE_DATABASE) {
-    assert.ok(t.id && t.name && t.file && t.use && t.source,
-      `${t.id} carries id + name + file + use + source`);
+    // A procedural entry (ghost-aura) has no file and no md5 —
+    // the file checks below skip it; everything else still holds.
+    assert.ok(t.id && t.name && t.use && t.source,
+      `${t.id} carries id + name + use + source`);
+    if (t.procedural) {
+      assert.equal(t.file, null, `${t.id} is procedural: no file`);
+      assert.equal(t.md5, null, `${t.id} is procedural: no md5`);
+    } else {
+      assert.ok(t.file, `${t.id} carries a file`);
+      assert.ok(t.file.startsWith('/textures/'), `${t.id} lives under /textures/`);
+      assert.match(t.md5, /^[0-9a-f]{32}$/, `${t.id} records an md5`);
+    }
     assert.ok(['current', 'alternate', 'unassigned'].includes(t.status),
       `${t.id} has a known status`);
-    assert.ok(t.file.startsWith('/textures/'), `${t.id} lives under /textures/`);
     assert.ok(Number.isInteger(t.width) && t.width > 0, `${t.id} records width`);
     assert.ok(Number.isInteger(t.height) && t.height > 0, `${t.id} records height`);
     assert.ok(Number.isInteger(t.bytes) && t.bytes > 1000, `${t.id} records bytes`);
-    assert.match(t.md5, /^[0-9a-f]{32}$/, `${t.id} records an md5`);
   }
-  assert.equal(texturesByStatus('current').length, 10);
+  assert.equal(texturesByStatus('current').length, 23);
   assert.equal(texturesByStatus('alternate').length, 2);
-  assert.equal(texturesByStatus('unassigned').length, 2);
+  assert.equal(texturesByStatus('unassigned').length, 1);
 });
 
 test('every database file is in the tree and byte-identical to Merlin\'s original', () => {
   for (const entry of TEXTURE_DATABASE) {
+    if (entry.procedural) continue; // no file to check — see the ghost-aura test
     const treePath = join(REPO, 'public', entry.file);
     assert.ok(existsSync(treePath), `${entry.id}: ${entry.file} exists in the tree`);
     assert.equal(statSync(treePath).size, entry.bytes,
@@ -97,20 +126,41 @@ test('lookups: by id, by path, by status; unknown id is null', () => {
   assert.equal(texturePath('blood-flesh'), '/textures/blood/blood.jpg');
   assert.equal(texturePath('acid-bubbling'), '/textures/acid/acid.jpg');
   assert.equal(textureById('rock-sandstone').status, 'current', 'sandstone has its home now: sand grains in sandstorms');
-  assert.equal(textureById('fire-flames').status, 'unassigned', 'fire still has no home');
+  assert.equal(textureById('fire-flames').status, 'current', 'fire has its home now: the flame shell around the Ghost Rider chain');
+  assert.equal(texturePath('ghost-rider-hot-metal'), '/textures/ghost-rider/hot-metal.jpg');
+  assert.equal(textureById('ghost-rider-hot-metal').status, 'current', 'hot metal wraps the Ghost Rider chain');
+  assert.equal(texturePath('ghost-rider-lava-walls'), '/textures/ghost-rider/lava-walls.jpg');
+  assert.equal(textureById('ghost-rider-lava-walls').status, 'current', 'lava walls wrap the Rider world walls');
+  assert.equal(texturePath('ghost-rider-lava-floors'), '/textures/ghost-rider/lava-floors.jpg');
+  assert.equal(textureById('ghost-rider-lava-floors').status, 'current', 'lava floors has its homes: the Rider floor + the Hermes borders');
+  assert.equal(texturePath('hermes-mall-gold-floor'), '/textures/mall/hermes-gold-floor.jpg');
+  assert.equal(textureById('hermes-mall-gold-floor').status, 'current', 'gold floor has its home: the Hermes Mall concourse');
+  assert.equal(texturePath('hermes-portal-frost'), '/textures/mall/hermes-portal-frost.jpg');
+  assert.equal(textureById('hermes-portal-frost').status, 'current', 'portal frost has its home: the Hermes store portal');
+  assert.equal(texturePath('solar-sail-gold-panels'), '/textures/solar-sail/gold-panels.jpg');
+  assert.equal(textureById('solar-sail-gold-panels').status, 'current', 'gold panels wrap the hub glider sail');
+  assert.equal(texturePath('solar-sail-blue-grid'), '/textures/solar-sail/blue-grid.jpg');
+  assert.equal(textureById('solar-sail-blue-grid').status, 'current', 'blue grid wraps the hub glider board');
   assert.equal(textureById('no-such-texture'), null);
   assert.equal(texturePath('no-such-texture'), null);
+  assert.equal(textureById('ghost-aura').procedural, true, 'ghost-aura is procedural');
+  assert.equal(texturePath('ghost-aura'), null, 'a procedural wrap has no path to load');
   assert.deepEqual(
     texturesByStatus('alternate').map((t) => t.id).sort(),
     ['rock-granite', 'rock-obsidian']);
   assert.deepEqual(
     texturesByStatus('unassigned').map((t) => t.id).sort(),
-    ['fire-flames', 'rock-grey-green']);
+    ['rock-grey-green']);
   assert.deepEqual(
     texturesByStatus('current').map((t) => t.id).sort(),
-    ['acid-bubbling', 'blood-flesh', 'fortress-blue-light', 'fortress-crystal-frost',
-     'fortress-frost-floor-walls', 'fortress-mountain-blue-rock', 'fortress-snow',
-     'ocean-water', 'rain-drops', 'rock-sandstone']);
+    ['acid-bubbling', 'blood-flesh', 'fire-flames', 'fortress-blue-light',
+     'fortress-crystal-frost', 'fortress-frost-floor-walls',
+     'fortress-mountain-blue-rock', 'fortress-snow', 'ghost-aura',
+     'ghost-rider-hot-metal', 'ghost-rider-lava-floors', 'ghost-rider-lava-walls',
+     'hermes-mall-gold-floor', 'hermes-portal-frost', 'medusa-lair-floor',
+     'medusa-lair-walls', 'medusa-snake-scales', 'ocean-water', 'rain-drops',
+     'rock-sandstone', 'rock-stone', 'solar-sail-blue-grid',
+     'solar-sail-gold-panels']);
 });
 
 test('the Fortress world loads its textures FROM the database entries', () => {

@@ -44,6 +44,15 @@ import {
   isCastleParcel,
 } from '@/lib/earth2/parcels';
 import { parcelCenterWorld } from '@/lib/earth2/world';
+import { isFxEnabled, setFxEnabled } from '@/lib/fx';
+import { createSoundEngine } from '@/lib/sound/engine';
+import { SEED_PROFILES } from '@/lib/sound/seed-profiles';
+import {
+  EARTH2_SOUND_PROFILES,
+  EARTH2_SOUND_CREDIT,
+  EARTH2_AMBIENT_ID,
+  stepProfileId,
+} from '@/lib/earth2/sounds';
 import { transylvaniaTravelTarget, CASTLE_PARCEL_ID } from '@/lib/earth2/transylvania-travel';
 import { rollGift } from '@/lib/earth2/gifts';
 import { useBackpack, updateBackpack } from '@/lib/backpack/store';
@@ -106,7 +115,7 @@ import { EARTH2_SECTIONS, Earth2Section, Earth2OrbDock, earth2SectionAnchor } fr
 const DinosaurBay = dynamic(() => import('@/components/earth2/DinosaurBay'), {
   ssr: false,
   loading: () => (
-    <section className="mt-5 rounded-[1.5rem] border border-dashed border-emerald-300/30 bg-emerald-400/[0.04] p-6 text-center backdrop-blur-md">
+    <section className="mt-5 rounded-[1.5rem] border border-dashed border-emerald-300/30 p-6 text-center">
       <div aria-hidden="true" className="text-4xl">🦕</div>
       <h2 className="mt-2 text-sm font-black tracking-[0.25em] text-emerald-100">
         DINOSAUR BAY
@@ -133,11 +142,11 @@ const Earth2World = dynamic(() => import('@/components/earth2/Earth2World'), {
 const TIER_LABEL = { standard: 'Standard', prime: 'Prime', landmark: 'Landmark' };
 const KIND_LABEL = { buy: 'Parcel bought', rent: 'Rent', forge: 'Forge claim' };
 const RARITY_CHIP = {
-  common: 'border-white/20 bg-white/5 text-zinc-200',
-  uncommon: 'border-emerald-300/40 bg-emerald-400/10 text-emerald-100',
-  rare: 'border-sky-300/40 bg-sky-400/10 text-sky-100',
-  epic: 'border-purple-300/40 bg-purple-400/10 text-purple-100',
-  legendary: 'border-amber-300/60 bg-amber-300/15 text-amber-100',
+  common: 'border-white/20 text-zinc-200',
+  uncommon: 'border-emerald-300/40 text-emerald-100',
+  rare: 'border-sky-300/40 text-sky-100',
+  epic: 'border-purple-300/40 text-purple-100',
+  legendary: 'border-amber-300/60 text-amber-100',
 };
 
 const fmtDeg = (n) => `${Number(n).toFixed(1)}°`;
@@ -251,6 +260,102 @@ export default function Earth2Page() {
   // runs locally from page open so the math is visible; nothing is
   // written anywhere until the real tables exist.
   const [previewStart] = useState(() => Date.now());
+  // Sounds (Dec 4, 2026): real recordings through the shared engine.
+  // Distance falloff + stereo pan come from the source/listener
+  // positions on every call — near is loud, far is quiet, past the
+  // profile's earshot the engine reports 'too-far' and plays nothing.
+  // The world reports its events as window CustomEvents
+  // ('olympus:earth2:*') with the walker as listener; the page plays
+  // them here. The ocean bed loops only while walking — never on
+  // page load, never over the entry loading screen.
+  const soundRef = useRef(null);
+  const soundLogRef = useRef([]);
+  const stepCountRef = useRef(0);
+  const [muted, setMuted] = useState(() => (typeof window === 'undefined' ? false : !isFxEnabled()));
+  const sfx = useCallback((id, sourcePos, listenerPos) => {
+    const sound = soundRef.current;
+    if (!sound) return null;
+    const res = sound.playSound(id, null, sourcePos || null, listenerPos || null);
+    const log = soundLogRef.current;
+    let dist = null;
+    if (sourcePos && listenerPos) {
+      dist = Math.round(Math.hypot(sourcePos.x - listenerPos.x, (sourcePos.z || 0) - (listenerPos.z || 0)) * 10) / 10;
+    }
+    log.push({ id, played: res.played, reason: res.reason, dist });
+    if (log.length > 50) log.shift();
+    return res;
+  }, []);
+  const sfxUi = useCallback((id) => {
+    const sound = soundRef.current;
+    if (!sound) return null;
+    const res = sound.playSound(id, null, null, null);
+    const log = soundLogRef.current;
+    log.push({ id, played: res.played, reason: res.reason, dist: null });
+    if (log.length > 50) log.shift();
+    return res;
+  }, []);
+  // Create the engine once (client only) and unlock it on the first
+  // gesture — browsers demand a tap before any sound. World events
+  // arrive as CustomEvents; the page plays them through the engine.
+  useEffect(() => {
+    const sound = createSoundEngine({ profiles: [...SEED_PROFILES, ...EARTH2_SOUND_PROFILES] });
+    sound.setMuted(!isFxEnabled());
+    soundRef.current = sound;
+    if (typeof window !== 'undefined') window.__earth2Sound = { engine: sound, log: soundLogRef.current };
+    const unlock = () => sound.unlock();
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    const onWorldEvent = (e) => {
+      const d = (e && e.detail) || {};
+      const listener = { x: d.lx ?? 0, z: d.lz ?? 0 };
+      const source = { x: d.x ?? 0, z: d.z ?? 0 };
+      if (e.type === 'olympus:earth2:roar') sfx('earth2-dino-roar', source, listener);
+      else if (e.type === 'olympus:earth2:step') {
+        stepCountRef.current += 1;
+        sfx(stepProfileId(stepCountRef.current), source, listener);
+      } else if (e.type === 'olympus:earth2:shard') sfx('earth2-shard', source, listener);
+      else if (e.type === 'olympus:earth2:grapple-throw') sfx('earth2-grapple-throw', source, listener);
+      else if (e.type === 'olympus:earth2:grapple-attach') sfx('earth2-grapple-attach', source, listener);
+    };
+    window.addEventListener('olympus:earth2:roar', onWorldEvent);
+    window.addEventListener('olympus:earth2:step', onWorldEvent);
+    window.addEventListener('olympus:earth2:shard', onWorldEvent);
+    window.addEventListener('olympus:earth2:grapple-throw', onWorldEvent);
+    window.addEventListener('olympus:earth2:grapple-attach', onWorldEvent);
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      window.removeEventListener('olympus:earth2:roar', onWorldEvent);
+      window.removeEventListener('olympus:earth2:step', onWorldEvent);
+      window.removeEventListener('olympus:earth2:shard', onWorldEvent);
+      window.removeEventListener('olympus:earth2:grapple-throw', onWorldEvent);
+      window.removeEventListener('olympus:earth2:grapple-attach', onWorldEvent);
+      sound.stopLoop(EARTH2_AMBIENT_ID);
+      sound.stopAmbient();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Ocean bed: loops only while walking the planet; stops on exit.
+  useEffect(() => {
+    const sound = soundRef.current;
+    if (!sound) return undefined;
+    if (walking) sound.startLoop(EARTH2_AMBIENT_ID);
+    else sound.stopLoop(EARTH2_AMBIENT_ID);
+    return () => { sound.stopLoop(EARTH2_AMBIENT_ID); };
+  }, [walking]);
+  const toggleMute = useCallback(() => {
+    setFxEnabled(!isFxEnabled());
+    const m = !isFxEnabled();
+    setMuted(m);
+    if (soundRef.current) soundRef.current.setMuted(m);
+  }, []);
+  // Entering the planet on a tap: the tap is the gesture that unlocks
+  // sound, so the UI tap plays here — never on page load.
+  const enterWorld = useCallback(() => {
+    sfxUi('earth2-ui-tap');
+    setWalking(true);
+  }, [sfxUi]);
+
 
   const authHeaders = useCallback(async () => {
     try {
@@ -609,7 +714,8 @@ export default function Earth2Page() {
   // A sac collected down in the Bay — it lands in the backpack.
   const collectSacFromBay = useCallback(() => {
     updateBackpack((rec) => collectSacInRecord(rec));
-  }, []);
+    sfxUi('earth2-shard');
+  }, [sfxUi]);
 
   // Offer one sac to Dracula: the Count rolls his gift table on
   // the SERVER (the client never sends amounts) and a gold gift
@@ -756,6 +862,7 @@ export default function Earth2Page() {
     if (data?.setupRequired) setNotice('Database setup is still pending — buying switches on when the earth2 tables land.');
     else if (data?.ok) {
       setNotice(`${parcel.id} is yours — ${parcel.name} joins your titles.`);
+      sfxUi('earth2-parcel');
       // Fresh title, fresh ride (Merlin, 2026-10-31): offer the buyer
       // a vehicle to live on their new parcel.
       setVehiclePicker({ parcel });
@@ -1117,7 +1224,6 @@ export default function Earth2Page() {
           illustrated art behind the menus, content untouched. */}
       <div className="absolute inset-0 bg-cover bg-center" aria-hidden="true"
         style={{ backgroundImage: 'url(/images/earth2/earth2-menu-bg.webp)' }} />
-      <div className="absolute inset-0 bg-gradient-to-b from-black/70 via-black/55 to-black/85" aria-hidden="true" />
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
@@ -1142,12 +1248,20 @@ export default function Earth2Page() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <span className="rounded-full border border-amber-300/50 bg-amber-300/10 px-3 py-1.5 text-[11px] font-bold tracking-widest text-amber-100">
+            <span className="rounded-full border border-amber-300/50 px-3 py-1.5 text-[11px] font-bold tracking-widest text-amber-100">
               🔒 PROOF OF CONCEPT
             </span>
-            <span className="rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-[11px] font-semibold tracking-wide text-zinc-200">
+            <span className="rounded-full border border-white/15 px-3 py-1.5 text-[11px] font-semibold tracking-wide text-zinc-200">
               🪙 {state && state.gold != null ? formatGold(state.gold) : '—'}
             </span>
+            <button
+              type="button"
+              onClick={toggleMute}
+              aria-label={muted ? 'Unmute sound' : 'Mute sound'}
+              className="rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-[11px] font-semibold tracking-wide text-zinc-200 transition hover:bg-white/10"
+            >
+              {muted ? '🔇 Muted' : '🔊 Sound on'}
+            </button>
           </div>
         </div>
 
@@ -1158,7 +1272,7 @@ export default function Earth2Page() {
         {/* Unlocking engine (Merlin, 2026-10-31): everything live is unlocked;
             future Earth 2 powers will land here locked for users to pick. */}
         {unlocks && (
-          <Earth2Section {...sectionProps('powers')} className="mt-5 rounded-2xl border border-purple-300/30 bg-purple-500/10 px-4 py-4">
+          <Earth2Section {...sectionProps('powers')} className="mt-5 rounded-2xl border border-purple-300/30 px-4 py-4">
             <div className="mb-3 text-xs text-zinc-400">
               Everything below is yours. New powers will appear here locked — you pick what to wake up.
             </div>
@@ -1181,8 +1295,8 @@ export default function Earth2Page() {
                     onClick={() => unlockOne(u.id)}
                     className={`rounded-xl border px-3 py-3 text-left transition ${
                       isOpen
-                        ? 'border-emerald-300/50 bg-emerald-500/15'
-                        : 'border-white/15 bg-white/5 hover:border-purple-300/50 hover:bg-purple-500/20'
+                        ? 'border-emerald-300/50'
+                        : 'border-white/15 hover:border-purple-300/50'
                     }`}
                   >
                     <div className="text-xl">{u.icon}</div>
@@ -1199,19 +1313,19 @@ export default function Earth2Page() {
         )}
 
         {setupRequired && (
-          <div className="mt-5 rounded-2xl border border-amber-300/40 bg-amber-300/10 px-4 py-3 text-sm leading-relaxed text-amber-100">
+          <div className="mt-5 rounded-2xl border border-amber-300/40 px-4 py-3 text-sm leading-relaxed text-amber-100">
             Database setup pending — the <span className="font-mono">earth2</span> tables
             (supabase/earth2.sql) have not landed yet. The map and the forge math below are
             live in preview; buying, claiming and rent switch on the moment the tables exist.
           </div>
         )}
         {notice && (
-          <div className="mt-5 rounded-2xl border border-cyan-300/40 bg-cyan-300/10 px-4 py-3 text-sm leading-relaxed text-cyan-100">
+          <div className="mt-5 rounded-2xl border border-cyan-300/40 px-4 py-3 text-sm leading-relaxed text-cyan-100">
             {notice}
           </div>
         )}
         {homeParcel && (
-          <div className="mt-5 rounded-2xl border border-emerald-300/40 bg-emerald-300/10 px-4 py-3 text-sm leading-relaxed text-emerald-100">
+          <div className="mt-5 rounded-2xl border border-emerald-300/40 px-4 py-3 text-sm leading-relaxed text-emerald-100">
             🏠 You enter Earth 2 at your home base —{' '}
             <span className="font-bold">{homeParcel.name}</span> ({homeParcel.id}).
             It is focused on the map below: that is your spawn point.
@@ -1222,7 +1336,7 @@ export default function Earth2Page() {
             below IS the ground — step onto it and walk it, long
             before Earth 1 is mapped. Display-only on foot: no
             rent, no buying out there. */}
-        <Earth2Section {...sectionProps('walk')} className="mt-5 rounded-[1.5rem] border border-emerald-300/35 bg-emerald-400/[0.07] p-4 backdrop-blur-md sm:p-5">
+        <Earth2Section {...sectionProps('walk')} className="mt-5 rounded-[1.5rem] border border-emerald-300/35 p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-zinc-300">
@@ -1244,8 +1358,8 @@ export default function Earth2Page() {
             </div>
             <button
               type="button"
-              onClick={() => setWalking(true)}
-              className="rounded-full border border-emerald-300/60 bg-emerald-400/25 px-5 py-3 text-sm font-black tracking-widest text-emerald-50 transition hover:bg-emerald-400/40"
+              onClick={enterWorld}
+              className="rounded-full border border-emerald-300/60 px-5 py-3 text-sm font-black tracking-widest text-emerald-50 transition"
             >
               🚶 WALK THE PLANET
             </button>
@@ -1257,7 +1371,7 @@ export default function Earth2Page() {
             ground west of the museum, and the four machines that
             sleep on its apron — all of it lives out on the
             walkable planet. */}
-        <Earth2Section {...sectionProps('airport')} className="mt-5 rounded-[1.5rem] border border-sky-300/35 bg-sky-400/[0.07] p-4 backdrop-blur-md sm:p-5">
+        <Earth2Section {...sectionProps('airport')} className="mt-5 rounded-[1.5rem] border border-sky-300/35 p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-zinc-300">
@@ -1271,8 +1385,8 @@ export default function Earth2Page() {
             </div>
             <button
               type="button"
-              onClick={() => setWalking(true)}
-              className="rounded-full border border-sky-300/60 bg-sky-400/25 px-5 py-3 text-sm font-black tracking-widest text-sky-50 transition hover:bg-sky-400/40"
+              onClick={enterWorld}
+              className="rounded-full border border-sky-300/60 px-5 py-3 text-sm font-black tracking-widest text-sky-50 transition"
             >
               🛩️ GO TO THE FIELD
             </button>
@@ -1281,7 +1395,7 @@ export default function Earth2Page() {
             {VEHICLE_SLUGS.map((slug) => {
               const spec = VEHICLE_SPECS[slug];
               return (
-                <div key={slug} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/25 px-3.5 py-2.5">
+                <div key={slug} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 px-3.5 py-2.5">
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-bold text-zinc-50">
                       {spec.air ? '🛩️' : slug === 'speed-bike' ? '🏍️' : slug === 'scarab' ? '🪲' : '🛻'} {spec.name}
@@ -1291,7 +1405,7 @@ export default function Earth2Page() {
                       {spec.air ? ' · flies — crosses water, lands on flat ground' : ''}
                     </span>
                   </span>
-                  <span className="shrink-0 rounded-full border border-sky-300/40 bg-sky-400/15 px-2.5 py-1 text-[11px] font-bold text-sky-100">
+                  <span className="shrink-0 rounded-full border border-sky-300/40 px-2.5 py-1 text-[11px] font-bold text-sky-100">
                     On the apron
                   </span>
                 </div>
@@ -1311,7 +1425,7 @@ export default function Earth2Page() {
             bridges, its scattered machines and its boats, and the
             Free Commons got their dressing. All of it lives out
             on the walkable planet like everything else here. */}
-        <Earth2Section {...sectionProps('crossings')} className="mt-5 rounded-[1.5rem] border border-emerald-300/30 bg-emerald-400/[0.06] p-4 backdrop-blur-md sm:p-5">
+        <Earth2Section {...sectionProps('crossings')} className="mt-5 rounded-[1.5rem] border border-emerald-300/30 p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-zinc-300">
@@ -1326,15 +1440,15 @@ export default function Earth2Page() {
             </div>
             <button
               type="button"
-              onClick={() => setWalking(true)}
-              className="rounded-full border border-emerald-300/60 bg-emerald-400/25 px-5 py-3 text-sm font-black tracking-widest text-emerald-50 transition hover:bg-emerald-400/40"
+              onClick={enterWorld}
+              className="rounded-full border border-emerald-300/60 px-5 py-3 text-sm font-black tracking-widest text-emerald-50 transition"
             >
               🌉 WALK THE PLANET
             </button>
           </div>
           <div className="mt-4 grid gap-2 sm:grid-cols-2">
             {scatteredVehicleSpots().map((s) => (
-              <div key={s.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/25 px-3.5 py-2.5">
+              <div key={s.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 px-3.5 py-2.5">
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-bold text-zinc-50">
                     {s.slug === 'speed-bike' ? '🏍️' : s.slug === 'scarab' ? '🪲' : '🛻'} {s.label}
@@ -1343,13 +1457,13 @@ export default function Earth2Page() {
                     {(modelSpec(s.slug)?.name || s.label)} · parked on {s.parcelId}
                   </span>
                 </span>
-                <span className="shrink-0 rounded-full border border-emerald-300/40 bg-emerald-400/15 px-2.5 py-1 text-[11px] font-bold text-emerald-100">
+                <span className="shrink-0 rounded-full border border-emerald-300/40 px-2.5 py-1 text-[11px] font-bold text-emerald-100">
                   In the wilds
                 </span>
               </div>
             ))}
             {boatMoorings().map((m) => (
-              <div key={m.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/25 px-3.5 py-2.5">
+              <div key={m.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 px-3.5 py-2.5">
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-bold text-zinc-50">
                     ⛵ {m.label}
@@ -1358,7 +1472,7 @@ export default function Earth2Page() {
                     {BOAT_SPEC.name} · moored off {m.parcelId} · top speed {Math.round(BOAT_SPEC.maxSpeed * 3.6)} km/h on open water
                   </span>
                 </span>
-                <span className="shrink-0 rounded-full border border-emerald-300/40 bg-emerald-400/15 px-2.5 py-1 text-[11px] font-bold text-emerald-100">
+                <span className="shrink-0 rounded-full border border-emerald-300/40 px-2.5 py-1 text-[11px] font-bold text-emerald-100">
                   At anchor
                 </span>
               </div>
@@ -1375,7 +1489,7 @@ export default function Earth2Page() {
 
         <div className="mt-6 grid gap-5 lg:grid-cols-[1fr_360px]">
           {/* The parcel map */}
-          <Earth2Section {...sectionProps('map')} className="rounded-[1.5rem] border border-white/12 bg-white/[0.04] p-4 backdrop-blur-md sm:p-5">
+          <Earth2Section {...sectionProps('map')} className="rounded-[1.5rem] border border-white/12 p-4 sm:p-5">
             <div className="flex flex-wrap items-baseline justify-end gap-2">
               <span className="text-xs text-zinc-400">
                 2,500 parcels · {PARCEL_OWNABLE_COUNT.toLocaleString('en-US')} ownable ·{' '}
@@ -1414,7 +1528,7 @@ export default function Earth2Page() {
 
           {/* Right column: parcel detail, forge, rent */}
           <div className="flex flex-col gap-5">
-            <Earth2Section {...sectionProps('parcel')} className="rounded-[1.5rem] border border-white/12 bg-white/[0.04] p-5 backdrop-blur-md">
+            <Earth2Section {...sectionProps('parcel')} className="rounded-[1.5rem] border border-white/12 p-5">
               {selected ? (
                 <div className="mt-3">
                   <div className="text-2xl font-bold text-zinc-50">{selected.name}</div>
@@ -1431,7 +1545,7 @@ export default function Earth2Page() {
                       {fmtDeg(selected.lonMin)} to {fmtDeg(selected.lonMax)} longitude
                     </p>
                     {isCastleParcel(selected) && (
-                      <div className="rounded-xl border border-purple-300/30 bg-purple-400/10 px-3 py-2.5">
+                      <div className="rounded-xl border border-purple-300/30 px-3 py-2.5">
                         <p>
                           🏰 <span className="font-semibold text-purple-100">Castle Transylvania</span>{' '}
                           — Dracula&rsquo;s seat at the South Pole. Free Commons forever: even
@@ -1442,20 +1556,20 @@ export default function Earth2Page() {
                           <button
                             type="button"
                             onClick={() => visitParcel(selected)}
-                            className="rounded-full border border-purple-300/50 bg-purple-400/15 px-3 py-1.5 text-xs font-bold text-purple-100 transition hover:bg-purple-400/25"
+                            className="rounded-full border border-purple-300/50 px-3 py-1.5 text-xs font-bold text-purple-100 transition"
                           >
                             🏰 Visit the Castle
                           </button>
                           <a
                             href="#draculas-exchange"
-                            className="rounded-full border border-purple-300/50 bg-purple-400/15 px-3 py-1.5 text-xs font-bold text-purple-100 transition hover:bg-purple-400/25"
+                            className="rounded-full border border-purple-300/50 px-3 py-1.5 text-xs font-bold text-purple-100 transition"
                           >
                             🧛 Dracula&rsquo;s Exchange
                           </a>
                           <button
                             type="button"
                             onClick={summonDracula}
-                            className="rounded-full border border-white/20 bg-white/5 px-3 py-1.5 text-xs font-semibold text-zinc-100 transition hover:border-purple-300/50"
+                            className="rounded-full border border-white/20 px-3 py-1.5 text-xs font-semibold text-zinc-100 transition hover:border-purple-300/50"
                           >
                             🦇 Summon Dracula in the Bay
                           </button>
@@ -1490,7 +1604,7 @@ export default function Earth2Page() {
                     )}
                   </div>
                   {selectedGate && (
-                    <div className="mt-4 rounded-xl border border-emerald-300/25 bg-emerald-400/[0.06] px-3 py-3">
+                    <div className="mt-4 rounded-xl border border-emerald-300/25 px-3 py-3">
                       <div className="text-[11px] font-bold tracking-[0.25em] text-emerald-200">
                         🔨 BUILDING
                       </div>
@@ -1508,7 +1622,7 @@ export default function Earth2Page() {
                           <button
                             type="button"
                             onClick={() => openBuildOnParcel(selected)}
-                            className="rounded-full border border-emerald-300/60 bg-emerald-400/20 px-4 py-2 text-xs font-bold text-emerald-50 transition hover:bg-emerald-400/35"
+                            className="rounded-full border border-emerald-300/60 px-4 py-2 text-xs font-bold text-emerald-50 transition"
                           >
                             🔨 Build here — walk &amp; build
                           </button>
@@ -1517,7 +1631,7 @@ export default function Earth2Page() {
                           <button
                             type="button"
                             onClick={claimSelected}
-                            className="rounded-full border border-amber-300/60 bg-amber-300/10 px-4 py-2 text-xs font-bold text-amber-100 transition hover:bg-amber-300/20"
+                            className="rounded-full border border-amber-300/60 px-4 py-2 text-xs font-bold text-amber-100 transition"
                           >
                             🏕️ Claim a homestead
                           </button>
@@ -1526,7 +1640,7 @@ export default function Earth2Page() {
                           <button
                             type="button"
                             onClick={releaseSelected}
-                            className="rounded-full border border-white/20 bg-white/5 px-4 py-2 text-xs font-semibold text-zinc-200 transition hover:border-red-300/50"
+                            className="rounded-full border border-white/20 px-4 py-2 text-xs font-semibold text-zinc-200 transition hover:border-red-300/50"
                           >
                             Release my claim
                           </button>
@@ -1539,7 +1653,7 @@ export default function Earth2Page() {
                       type="button"
                       onClick={buy}
                       disabled={!!busy || setupRequired}
-                      className="mt-4 w-full rounded-full border border-amber-300/70 bg-amber-300/15 px-4 py-3 text-sm font-bold tracking-wide text-amber-100 transition hover:bg-amber-300/25 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="mt-4 w-full rounded-full border border-amber-300/70 px-4 py-3 text-sm font-bold tracking-wide text-amber-100 transition disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       {busy === 'buy' ? 'Buying…' : `Buy for ${formatGold(selected.priceGold)}`}
                     </button>
@@ -1548,7 +1662,7 @@ export default function Earth2Page() {
                     <button
                       type="button"
                       onClick={setHome}
-                      className="mt-4 w-full rounded-full border border-emerald-300/60 bg-emerald-300/10 px-4 py-3 text-sm font-bold tracking-wide text-emerald-100 transition hover:bg-emerald-300/20"
+                      className="mt-4 w-full rounded-full border border-emerald-300/60 px-4 py-3 text-sm font-bold tracking-wide text-emerald-100 transition"
                     >
                       🏠 Set as home base
                     </button>
@@ -1557,7 +1671,7 @@ export default function Earth2Page() {
                     <button
                       type="button"
                       onClick={() => setVehiclePicker({ parcel: selected })}
-                      className="mt-2 w-full rounded-full border border-sky-300/50 bg-sky-400/10 px-4 py-3 text-sm font-bold tracking-wide text-sky-100 transition hover:bg-sky-400/20"
+                      className="mt-2 w-full rounded-full border border-sky-300/50 px-4 py-3 text-sm font-bold tracking-wide text-sky-100 transition"
                     >
                       🚗 Pick your parcel vehicle
                     </button>
@@ -1565,7 +1679,7 @@ export default function Earth2Page() {
                   {selectedIsMine && (
                     <div className="mt-3">
                       {selectedListing ? (
-                        <p className="rounded-xl border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-300">
+                        <p className="rounded-xl border border-white/10 px-3 py-2 text-xs text-zinc-300">
                           🏷️ Listed for resale under Land Tiles at{' '}
                           {formatGold(selectedListing.askingGold)} (preview — goes live
                           with the Earth 2 tables).
@@ -1580,12 +1694,12 @@ export default function Earth2Page() {
                             onChange={(e) => setListPrice(e.target.value)}
                             placeholder="Asking price (gold)"
                             aria-label="Asking price in gold"
-                            className="min-w-0 flex-1 rounded-full border border-white/15 bg-black/30 px-4 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500"
+                            className="min-w-0 flex-1 rounded-full border border-white/15 px-4 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500"
                           />
                           <button
                             type="button"
                             onClick={listForResale}
-                            className="shrink-0 rounded-full border border-white/20 bg-white/5 px-4 py-2.5 text-sm font-semibold text-zinc-100 transition hover:border-amber-300/50"
+                            className="shrink-0 rounded-full border border-white/20 px-4 py-2.5 text-sm font-semibold text-zinc-100 transition hover:border-amber-300/50"
                           >
                             List for resale
                           </button>
@@ -1598,7 +1712,7 @@ export default function Earth2Page() {
                       type="button"
                       onClick={testEntry}
                       disabled={!!busy || setupRequired}
-                      className="mt-2 w-full rounded-full border border-white/15 bg-white/5 px-4 py-3 text-sm font-semibold text-zinc-200 transition hover:border-cyan-300/50 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="mt-2 w-full rounded-full border border-white/15 px-4 py-3 text-sm font-semibold text-zinc-200 transition hover:border-cyan-300/50 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       {busy === 'rent' ? 'Stepping…' : 'Test stepping onto this land'}
                     </button>
@@ -1618,7 +1732,7 @@ export default function Earth2Page() {
               )}
             </Earth2Section>
 
-            <Earth2Section {...sectionProps('forge')} className="rounded-[1.5rem] border border-orange-300/25 bg-orange-400/[0.06] p-5 backdrop-blur-md">
+            <Earth2Section {...sectionProps('forge')} className="rounded-[1.5rem] border border-orange-300/25 p-5">
               <p className="mt-2 text-sm leading-relaxed text-zinc-300">
                 The forge pours gold while it burns: {FORGE_RATE_GOLD_PER_HOUR} gold an
                 hour, up to {FORGE_DAILY_CAP_GOLD.toLocaleString('en-US')} gold a day.
@@ -1641,7 +1755,7 @@ export default function Earth2Page() {
                 type="button"
                 onClick={claimForge}
                 disabled={!!busy || setupRequired}
-                className="mt-4 w-full rounded-full border border-orange-300/70 bg-orange-300/15 px-4 py-3 text-sm font-bold tracking-wide text-orange-100 transition hover:bg-orange-300/25 disabled:cursor-not-allowed disabled:opacity-40"
+                className="mt-4 w-full rounded-full border border-orange-300/70 px-4 py-3 text-sm font-bold tracking-wide text-orange-100 transition disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {setupRequired
                   ? 'Forge (setup pending)'
@@ -1657,7 +1771,7 @@ export default function Earth2Page() {
               </button>
             </Earth2Section>
 
-            <Earth2Section {...sectionProps('rent')} className="rounded-[1.5rem] border border-white/12 bg-white/[0.04] p-5 backdrop-blur-md">
+            <Earth2Section {...sectionProps('rent')} className="rounded-[1.5rem] border border-white/12 p-5">
               <p className="mt-2 text-sm leading-relaxed text-zinc-300">
                 Step onto someone else&rsquo;s land and rent is charged the moment your
                 foot lands: <span className="font-bold text-zinc-100">2 gold</span> — one
@@ -1673,7 +1787,7 @@ export default function Earth2Page() {
                     {state.ledger.map((row) => (
                       <li
                         key={row.id}
-                        className="flex items-baseline justify-between gap-3 rounded-xl border border-white/8 bg-black/25 px-3 py-2 text-xs"
+                        className="flex items-baseline justify-between gap-3 rounded-xl border border-white/8 px-3 py-2 text-xs"
                       >
                         <span className="min-w-0">
                           <span className="font-semibold text-zinc-100">
@@ -1708,7 +1822,7 @@ export default function Earth2Page() {
             to a sold-out card that sends buyers to the Auction
             House's Land Tiles category for peer-to-peer resale. */}
         {state && (
-          <Earth2Section {...sectionProps('land-sale')} className="mt-5 rounded-[1.5rem] border border-amber-300/25 bg-amber-300/[0.05] p-5 backdrop-blur-md">
+          <Earth2Section {...sectionProps('land-sale')} className="mt-5 rounded-[1.5rem] border border-amber-300/25 p-5">
             <div className="flex flex-wrap items-baseline justify-end gap-2">
               <span className="text-xs text-zinc-400">
                 {soldOut
@@ -1717,7 +1831,7 @@ export default function Earth2Page() {
               </span>
             </div>
             {soldOut ? (
-              <div className="mt-4 rounded-2xl border border-emerald-300/40 bg-emerald-300/10 p-5 text-center">
+              <div className="mt-4 rounded-2xl border border-emerald-300/40 p-5 text-center">
                 <p className="font-black tracking-[0.2em] text-emerald-100">
                   🎉 THE FIRST ROUND IS SOLD OUT
                 </p>
@@ -1728,7 +1842,7 @@ export default function Earth2Page() {
                 </p>
                 <a
                   href="/auction-house?category=land_tiles"
-                  className="mt-4 inline-block rounded-full border border-emerald-300/70 bg-emerald-300/15 px-5 py-2.5 text-sm font-bold tracking-wide text-emerald-100 transition hover:bg-emerald-300/25"
+                  className="mt-4 inline-block rounded-full border border-emerald-300/70 px-5 py-2.5 text-sm font-bold tracking-wide text-emerald-100 transition"
                 >
                   Browse Land Tiles in the Auction House →
                 </a>
@@ -1744,7 +1858,7 @@ export default function Earth2Page() {
                   {saleListings.slice(0, 90).map((p) => (
                     <li
                       key={p.id}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-white/8 bg-black/25 px-3 py-2"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-white/8 px-3 py-2"
                     >
                       <button
                         type="button"
@@ -1762,7 +1876,7 @@ export default function Earth2Page() {
                         type="button"
                         onClick={() => buyParcel(p)}
                         disabled={!!busy || setupRequired}
-                        className="shrink-0 rounded-full border border-amber-300/60 bg-amber-300/10 px-3 py-1.5 text-xs font-bold text-amber-100 transition hover:bg-amber-300/25 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="shrink-0 rounded-full border border-amber-300/60 px-3 py-1.5 text-xs font-bold text-amber-100 transition disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         {formatGold(p.priceGold)}
                       </button>
@@ -1786,7 +1900,7 @@ export default function Earth2Page() {
                   {landListings.map((l) => (
                     <li
                       key={l.id}
-                      className="flex items-baseline justify-between gap-3 rounded-xl border border-white/8 bg-black/25 px-3 py-2 text-xs"
+                      className="flex items-baseline justify-between gap-3 rounded-xl border border-white/8 px-3 py-2 text-xs"
                     >
                       <span className="text-zinc-200">
                         <span className="font-semibold">{l.name}</span>
@@ -1810,7 +1924,7 @@ export default function Earth2Page() {
             lands here, pieces intact — re-place it on any parcel
             where you hold title or a claim. */}
         {packups.length > 0 && (
-          <Earth2Section {...sectionProps('blueprints')} className="mt-5 rounded-[1.5rem] border border-sky-300/25 bg-sky-400/[0.05] p-5 backdrop-blur-md">
+          <Earth2Section {...sectionProps('blueprints')} className="mt-5 rounded-[1.5rem] border border-sky-300/25 p-5">
             <div className="flex flex-wrap items-baseline justify-end gap-2">
               <span className="text-xs text-zinc-400">
                 {packups.length} packed build{packups.length > 1 ? 's' : ''}
@@ -1826,7 +1940,7 @@ export default function Earth2Page() {
               {packups.map((pk) => (
                 <li
                   key={pk.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/8 bg-black/25 px-3 py-2.5"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/8 px-3 py-2.5"
                 >
                   <span className="min-w-0 text-sm text-zinc-200">
                     <span className="font-semibold text-sky-100">
@@ -1844,7 +1958,7 @@ export default function Earth2Page() {
                       type="button"
                       onClick={() => applyBlueprint(pk)}
                       disabled={!selected}
-                      className="rounded-full border border-sky-300/60 bg-sky-400/15 px-3.5 py-1.5 text-xs font-bold text-sky-100 transition hover:bg-sky-400/30 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="rounded-full border border-sky-300/60 px-3.5 py-1.5 text-xs font-bold text-sky-100 transition disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       {selected
                         ? `Re-place on ${selected.id}`
@@ -1853,7 +1967,7 @@ export default function Earth2Page() {
                     <button
                       type="button"
                       onClick={() => discardBlueprint(pk)}
-                      className="rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs font-semibold text-zinc-300 transition hover:border-red-300/50"
+                      className="rounded-full border border-white/15 px-3.5 py-1.5 text-xs font-semibold text-zinc-300 transition hover:border-red-300/50"
                     >
                       Discard
                     </button>
@@ -1867,7 +1981,7 @@ export default function Earth2Page() {
         {/* Dracula's Exchange — the blood-sac loop's trading post
             (2026-10-22). The Count presides from the Bay below;
             this panel is where his gifts change hands. */}
-        <Earth2Section {...sectionProps('exchange')} className="mt-5 scroll-mt-6 rounded-[1.5rem] border border-purple-300/25 bg-purple-400/[0.05] p-4 backdrop-blur-md sm:p-5">
+        <Earth2Section {...sectionProps('exchange')} className="mt-5 scroll-mt-6 rounded-[1.5rem] border border-purple-300/25 p-4 sm:p-5">
           <div className="flex flex-wrap items-baseline justify-end gap-2">
             <span className="text-xs text-zinc-400">
               Castle Transylvania · the South Pole parcel · E2-2476
@@ -1883,16 +1997,16 @@ export default function Earth2Page() {
           </p>
 
           <div className="mt-4 flex flex-wrap gap-2 text-[11px] font-semibold">
-            <span className="rounded-full border border-red-300/30 bg-red-400/10 px-3 py-1.5 text-red-100">
+            <span className="rounded-full border border-red-300/30 px-3 py-1.5 text-red-100">
               🩸 Blood sacs: {blood.sacs}
             </span>
-            <span className="rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1.5 text-amber-100">
+            <span className="rounded-full border border-amber-300/30 px-3 py-1.5 text-amber-100">
               🪙 Gifts paid: {formatGold(blood.gold)}
             </span>
-            <span className="rounded-full border border-cyan-300/30 bg-cyan-300/10 px-3 py-1.5 text-cyan-100">
+            <span className="rounded-full border border-cyan-300/30 px-3 py-1.5 text-cyan-100">
               ◆ Aether shards: {blood.aether}
             </span>
-            <span className="rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-zinc-200">
+            <span className="rounded-full border border-white/15 px-3 py-1.5 text-zinc-200">
               ⚔️ Weapons gifted: {blood.weapons.length}
             </span>
           </div>
@@ -1902,20 +2016,20 @@ export default function Earth2Page() {
               type="button"
               onClick={offerSac}
               disabled={blood.sacs < 1}
-              className="rounded-full border border-purple-300/60 bg-purple-400/20 px-5 py-3 text-sm font-bold tracking-wide text-purple-50 transition hover:bg-purple-400/30 disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded-full border border-purple-300/60 px-5 py-3 text-sm font-bold tracking-wide text-purple-50 transition disabled:cursor-not-allowed disabled:opacity-40"
             >
               🧛 Offer a blood sac
             </button>
             <button
               type="button"
               onClick={summonDracula}
-              className="rounded-full border border-white/20 bg-white/5 px-4 py-3 text-sm font-semibold text-zinc-100 transition hover:border-purple-300/50"
+              className="rounded-full border border-white/20 px-4 py-3 text-sm font-semibold text-zinc-100 transition hover:border-purple-300/50"
             >
               🦇 Summon Dracula in the Bay
             </button>
             <a
               href="/world-engine/weapons?patron=dracula"
-              className="rounded-full border border-purple-300/40 bg-purple-400/10 px-5 py-3 text-sm font-bold text-purple-100 transition hover:bg-purple-400/20"
+              className="rounded-full border border-purple-300/40 px-5 py-3 text-sm font-bold text-purple-100 transition"
             >
               ⚒️ Commission a weapon from the Count
             </a>
@@ -1927,7 +2041,7 @@ export default function Earth2Page() {
           </div>
 
           {lastGift && (
-            <div className="mt-4 rounded-2xl border border-purple-300/40 bg-black/30 px-4 py-3">
+            <div className="mt-4 rounded-2xl border border-purple-300/40 px-4 py-3">
               <div className="text-[11px] font-bold tracking-[0.25em] text-zinc-400">
                 THE COUNT GIVES YOU
               </div>
@@ -1955,7 +2069,7 @@ export default function Earth2Page() {
                 {blood.weapons.map((w, i) => (
                   <span
                     key={`${w}-${i}`}
-                    className="rounded-full border border-white/15 bg-black/25 px-2.5 py-1 text-[11px] font-semibold text-zinc-200"
+                    className="rounded-full border border-white/15 px-2.5 py-1 text-[11px] font-semibold text-zinc-200"
                   >
                     ⚔️ {w}
                   </span>
@@ -2009,6 +2123,10 @@ export default function Earth2Page() {
           </Earth2Section>
         )}
       </div>
+
+        <p className="mt-6 text-center text-[11px] leading-relaxed text-zinc-500">
+          {EARTH2_SOUND_CREDIT}
+        </p>
 
       {/* Parcel vehicle picker (Merlin, 2026-10-31): after buying land,
           pick one vehicle to live on the parcel — then the world opens

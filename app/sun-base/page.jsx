@@ -47,6 +47,16 @@ import SunBaseScene from '@/components/SunBaseScene';
 import WalkJoystick from '@/components/world/WalkJoystick';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import PortalDestinationPicker, { isPortalPiece } from '@/components/earth2/PortalDestinationPicker';
+import { isFxEnabled, setFxEnabled } from '@/lib/fx';
+import { createSoundEngine } from '@/lib/sound/engine';
+import { SEED_PROFILES } from '@/lib/sound/seed-profiles';
+import {
+  SUNBASE_SOUND_PROFILES,
+  SUNBASE_AMBIENT_ID,
+  SUNBASE_STEP_STRIDE,
+  stepProfileId,
+} from '@/lib/sunbase/sounds';
+import { SUN_BASE_EYE_HEIGHT_M } from '@/lib/sun-base';
 import {
   BUILDING_PIECES,
   FINISHES,
@@ -129,6 +139,44 @@ export default function SunBasePage() {
   const [ghostHint, setGhostHint] = useState('');
   const [notice, setNotice] = useState('');
 
+  // Sounds (Dec 4, 2026): real recordings through the shared engine.
+  // Distance falloff + stereo pan come from the source/listener
+  // positions on every call — near is loud, far is quiet, past the
+  // profile's earshot the engine reports 'too-far' and plays nothing.
+  const soundRef = useRef(null);
+  const soundLogRef = useRef([]);
+  const stepCountRef = useRef(0);
+  const [muted, setMuted] = useState(false);
+  const walkerPos = () => ({ x: walkerRef.current.x, y: SUN_BASE_EYE_HEIGHT_M, z: walkerRef.current.z });
+  const listenerPos = () => ({ x: walkerRef.current.x, y: SUN_BASE_EYE_HEIGHT_M, z: walkerRef.current.z, yaw: walkerRef.current.yaw });
+  function sfx(id, sourcePos) {
+    const sound = soundRef.current;
+    if (!sound) return { played: false, reason: 'no-engine' };
+    const from = sourcePos || walkerPos();
+    const dist = Math.hypot(from.x - walkerRef.current.x, (from.y || 0) - SUN_BASE_EYE_HEIGHT_M, from.z - walkerRef.current.z);
+    const res = sound.playSound(id, null, from, listenerPos());
+    soundLogRef.current.push({ id, played: res.played, reason: res.reason, dist: Math.round(dist * 10) / 10 });
+    if (soundLogRef.current.length > 50) soundLogRef.current.shift();
+    return res;
+  }
+  function sfxUi(id) {
+    const sound = soundRef.current;
+    if (!sound) return { played: false, reason: 'no-engine' };
+    const res = sound.playSound(id, null, null, null);
+    soundLogRef.current.push({ id, played: res.played, reason: res.reason, dist: null });
+    if (soundLogRef.current.length > 50) soundLogRef.current.shift();
+    return res;
+  }
+  const toggleMute = useCallback(() => {
+    // One mute: the launcher-wide "Sound & vibration" setting; the
+    // engine is kept in step so its recordings mute with everything.
+    setFxEnabled(!isFxEnabled());
+    const m = !isFxEnabled();
+    soundRef.current?.setMuted(m);
+    setMuted(m);
+    if (!m) sfxUi('sunbase-ui-tap'); // unmuting taps back, so the user hears it worked
+  }, []);
+
   useEffect(() => {
     let alive = true;
     supabase.auth
@@ -210,7 +258,52 @@ export default function SunBasePage() {
     return () => clearTimeout(t);
   }, [notice]);
 
+  // Sound engine: created once on mount. The station hum starts on
+  // the first gesture inside the room — never on the locked screen,
+  // never over the interior picker (the picker tap itself closes it,
+  // and the loop only starts on a later tap in the room).
+  // Footsteps arrive from the scene (BaseRig dispatches one
+  // 'sunbase-step' per stride); the page owns the sound choice.
+  useEffect(() => {
+    const sound = createSoundEngine({ profiles: [...SEED_PROFILES, ...SUNBASE_SOUND_PROFILES] });
+    sound.setMuted(!isFxEnabled());
+    soundRef.current = sound;
+    try {
+      window.__sunbaseSound = { engine: sound, log: soundLogRef.current };
+      setMuted(!isFxEnabled());
+    } catch { /* probe hook is best-effort */ }
+    const onStep = (e) => {
+      const p = (e && e.detail) || {};
+      sfx(stepProfileId(stepCountRef.current), {
+        x: typeof p.x === 'number' ? p.x : walkerRef.current.x,
+        z: typeof p.z === 'number' ? p.z : walkerRef.current.z,
+      });
+      stepCountRef.current += 1;
+    };
+    window.addEventListener('sunbase-step', onStep);
+    return () => {
+      sound.stopLoop(SUNBASE_AMBIENT_ID);
+      window.removeEventListener('sunbase-step', onStep);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (gate !== 'open' || !spec) return undefined;
+    const unlock = () => {
+      soundRef.current?.unlock();
+      soundRef.current?.startLoop(SUNBASE_AMBIENT_ID);
+    };
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, [gate, spec]);
+
   const choose = useCallback((assetId) => {
+    sfxUi('sunbase-ui-tap');
     saveSunBasePick(assetId);
     setPick(assetId);
     setShowPicker(false);
@@ -249,6 +342,7 @@ export default function SunBasePage() {
   );
 
   const commitPlace = useCallback((placement, replaceIndex) => {
+    sfx('sunbase-place-thud', walkerPos());
     // The ghost verdict is already the snapped, clamped, judged
     // placement — commit it in catalog shape.
     const committed = {
@@ -276,6 +370,7 @@ export default function SunBasePage() {
     (index) => {
       const piece = pieces[index];
       if (!piece) return;
+      sfx('sunbase-pickup', walkerPos());
       setCarriedIndex(index);
       setBuildTool('place');
       setPieceId(piece.pieceId);
@@ -330,6 +425,7 @@ export default function SunBasePage() {
         // (Merlin, Nov 24, 2026). Other destinations keep their
         // own spawns: Earth 2 and program routes never mark.
         if (route === '/') markSunBaseExit();
+        sfxUi('sunbase-airlock');
         router.push(route);
         return;
       }
@@ -410,6 +506,7 @@ export default function SunBasePage() {
           {spec && (
             <OrbButton accent={GOLD} size={48} active={buildMode}
               onClick={() => {
+                sfxUi('sunbase-ui-tap');
                 setBuildMode((v) => !v);
                 setSelectedIndex(null);
                 setCarriedIndex(null);
@@ -428,12 +525,20 @@ export default function SunBasePage() {
               <OrbLabel>STYLE</OrbLabel>
             </OrbButton>
           )}
+          {spec && (
+            <OrbButton accent={GOLD} size={48}
+              onClick={toggleMute}
+              ariaLabel={muted ? 'Unmute sound' : 'Mute sound'}>
+              <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>{muted ? '🔇' : '🔊'}</span>
+            </OrbButton>
+          )}
           <OrbButton accent={GOLD} size={48}
             onClick={() => {
               // Hub-bound only: the Mars 2 way back keeps its own
               // spawn — only the hub exit lands outside the sun
               // (Merlin, Nov 24, 2026).
               if (backRoute === '/') markSunBaseExit();
+              sfxUi('sunbase-airlock');
               router.push(backRoute);
             }}
             ariaLabel={fromMars ? 'Back to Mars 2' : 'Back to hub'}>
@@ -458,6 +563,7 @@ export default function SunBasePage() {
           {!buildMode && (
             <div style={{ position: 'absolute', left: 0, right: 0, bottom: 18, textAlign: 'center', fontSize: 12, opacity: 0.7, pointerEvents: 'none' }}>
               Drag to look · WASD / arrows / stick to walk
+              <div style={{ fontSize: 10, opacity: 0.8, marginTop: 2 }}>Sound effects by vinish.dev, CC BY 4.0</div>
             </div>
           )}
         </>

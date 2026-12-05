@@ -29,28 +29,34 @@ import { NetherRealmScene } from './world3d';
 import { GATES, LAVA_DROP_NAME, LAVA_DROP_ROUTE, PORTALS, SPAWN } from '@/lib/nether-realm/world';
 import { ANTI_LIFE_PORTAL_NAME, ANTI_LIFE_ROUTE } from '@/lib/afterlife/anti-life-portal';
 import {
+  CRUMBLE_REWARD_QTY,
   HEAD_ITEM_ID,
   MEDUSA_DEFAULT_DMG,
   MEDUSA_POS,
   ORC_SHARD_ITEM_ID,
   PETRIFY_RANGE_M,
+  PETRIFY_RESPAWN,
   canUpgrade,
   createMedusaBoss,
   displayNameFor,
   foesInPetrifyCone,
   medusaHeadItem,
-  petrifyRespawnSpot,
+  randomCrumbleMaterialId,
   reformInS,
   sanitizeStatue,
+  soulArrivalForStatue,
   statueRecordFor,
+  statuesInBowCone,
   strikeMedusa,
   tickMedusa,
   upgradeCostFor,
   victimsPerUse,
+  walkerInMedusaGaze,
 } from '@/lib/nether-realm/medusa';
 import { fightDockLayout } from '@/lib/nether-realm/fight-controls';
-import { strike, BLADE, aimYawFromWalker } from '@/app/middle-earth/orcs';
-import { addFlamingChainItem, addMedusaHeadItem, countItem, equippedDamageForSlot, equippedWeaponEntry, removeItem } from '@/lib/backpack/backpack';
+import { strike, BLADE, BOW, aimYawFromWalker } from '@/app/middle-earth/orcs';
+import { addFlamingChainItem, addItem, addMedusaHeadItem, countItem, equippedDamageForSlot, equippedWeaponEntry, removeItem } from '@/lib/backpack/backpack';
+import { MARS_MINE_MATERIAL_IDS, materialItemFor } from '@/lib/economy/materials';
 import {
   CHAIN_RANGE_M,
   canUpgradeChain,
@@ -65,8 +71,8 @@ import {
   refreshChain,
   sanitizeIncineration,
   setLakeLanding,
-  useChain,
 } from '@/lib/ghost-rider/chain';
+import { useChainThrow } from '@/components/chain/useChainThrow';
 import { getBackpackRecord, updateBackpack, useBackpack } from '@/lib/backpack/store';
 import BackpackHud from '@/components/backpack/BackpackHud';
 import OrbButton from '@/components/world/OrbButton';
@@ -77,7 +83,7 @@ import { supabase } from '@/lib/supabase';
 import { createSoundEngine } from '@/lib/sound/engine';
 import { SEED_PROFILES } from '@/lib/sound/seed-profiles';
 import { HADES_PROFILES, ambientForRegion, shouldGrowl } from '@/lib/nether-realm/sounds';
-import { recordSoulArrival } from '../../lib/land-of-the-dead/souls.js';
+import { recordSoulArrival, reportSoulArrivalToServer } from '../../lib/land-of-the-dead/souls.js';
 
 const STICK_RADIUS = 60;
 
@@ -119,6 +125,7 @@ export default function NetherRealmPage() {
   const [headState, setHeadState] = useState('idle');
   const [firingAtMs, setFiringAtMs] = useState(0);
   const [foesInCone, setFoesInCone] = useState(0);
+  const [statuesInReach, setStatuesInReach] = useState(0);
 
   // The real viewport, for the fight dock layout (circles, never
   // pills — see lib/nether-realm/fight-controls.js).
@@ -134,7 +141,6 @@ export default function NetherRealmPage() {
   // scene renders ({ from, to, targets, atMs }); chainInReach is
   // the live target count for the button label. The chain's level
   // lives in the account (ghost_rider_chains), like the head's.
-  const [chainFx, setChainFx] = useState(null);
   const [chainInReach, setChainInReach] = useState(0);
   const [chain, setChain] = useState({ owned: false, level: 0, serverLive: null });
   const chainRef = useRef(chain);
@@ -144,6 +150,11 @@ export default function NetherRealmPage() {
   const noticeTimerRef = useRef(null);
   const sessionStartRef = useRef(Date.now());
   const handledStatueIdsRef = useRef(new Set());
+  // Medusa's gaze (Merlin, Dec 5 ~05:08): one fall per entry into
+  // the gaze — set when the fall starts, cleared when the walker
+  // steps out of the cone, so a failed record can be tried again
+  // on re-entry.
+  const gazePetrifiedRef = useRef(false);
   const presenceRef = useRef(null);
   const pack = useBackpack();
 
@@ -167,6 +178,21 @@ export default function NetherRealmPage() {
   useEffect(() => { bossRef.current = boss; }, [boss]);
   useEffect(() => { statuesRef.current = statues; }, [statues]);
   useEffect(() => { foesRef.current = foes; }, [foes]);
+
+  // Report one petrification's soul copy to the SERVER ledger
+  // (Merlin, Dec 4 ~23:56 — the soul copy still goes to the Land
+  // of the Dead). The record is canonical for the statue row, so
+  // the petrifier's device and the victim's device reporting the
+  // same death land one row; the server answers wasDuplicate for
+  // the second. Never throws, never blocks the wake or the shot.
+  const reportPetrifySoul = useCallback(async (statue) => {
+    try {
+      const arrival = soulArrivalForStatue(statue);
+      if (!arrival) return;
+      const token = await getToken();
+      await reportSoulArrivalToServer({ ...arrival, token });
+    } catch { /* the device-local record still stands */ }
+  }, [getToken]);
   useEffect(() => () => {
     if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
     if (presenceRef.current) presenceRef.current.dispose();
@@ -367,28 +393,42 @@ export default function NetherRealmPage() {
   }, [fetchStatues]);
 
   // Self-petrify: a statue naming us, created after we arrived,
-  // means someone turned us to stone — we wake 100 m away (the
-  // Dutchman law) and our statue stands where we fell.
+  // means someone turned us to stone — we wake in the Lake of
+  // Fire in Hell (Merlin, Dec 4 ~23:53 — PETRIFY_RESPAWN in
+  // lib/nether-realm/medusa.js) and our statue stands where we
+  // fell. The old 100 m Dutchman wake (petrifyRespawnSpot, an
+  // in-place teleport inside Hades) is SUPERSEDED: the victim
+  // now travels through the chain's own door (setLakeLanding +
+  // travel('/hell', 'the Lake of Fire')), the same landing the
+  // flaming chain sends its victims to.
   useEffect(() => {
     const me = userRef.current;
     if (!me) return;
+    let travelled = false;
     for (const s of statues) {
       if (!s || s.victim_user_id !== me.id) continue;
       if (handledStatueIdsRef.current.has(s.id)) continue;
       if (!s.created_at || new Date(s.created_at).getTime() < sessionStartRef.current) continue;
       handledStatueIdsRef.current.add(s.id);
       // The Land of the Dead (Merlin, Nov 16 ~04:17): being turned
-      // to stone arrives there too — additive only, the 100 m wake
-      // below is untouched. Guarded by handledStatueIdsRef, once per
-      // statue. (The petrifier's device records the same fall from
-      // their side in onUseHead; each device records it once.)
+      // to stone arrives there too — device-local (recordSoulArrival)
+      // AND the server ledger (reportPetrifySoul, Merlin Dec 4
+      // ~23:56), one canonical record per statue row. Guarded by
+      // handledStatueIdsRef, once per statue. (The petrifier's
+      // device records the same fall from their side in onUseHead;
+      // the server keeps one row per death. A gaze fall has no
+      // petrifier device — Medusa is not a user — so this device's
+      // record is the only one. Additive only: the Lake of Fire
+      // landing below is untouched.)
       recordSoulArrival({ kind: 'user', origin: 'nether-realm', diedAt: Date.now() });
-      const spot = petrifyRespawnSpot(s.x, s.z, Math.random() * Math.PI * 2);
-      playerRef.current.x = spot.x;
-      playerRef.current.z = spot.z;
-      showNotice(`🐍 ${s.petrifier_name} turned you to stone — you wake 100 m away. Your statue stands where you fell.`);
+      void reportPetrifySoul(s);
+      if (travelled) continue;
+      travelled = true;
+      setLakeLanding(window.localStorage);
+      showNotice(`🐍 ${s.petrifier_name} turned you to stone — you wake in the Lake of Fire. Your statue stands where you fell.`);
+      travel(PETRIFY_RESPAWN.route, PETRIFY_RESPAWN.place, playerRef.current.x, playerRef.current.z);
     }
-  }, [statues, showNotice]);
+  }, [statues, showNotice, reportPetrifySoul]);
 
   // THE FLAMING CHAIN (Merlin, 2026-11-15): incinerations are the
   // chain's shared record — the server list is the source of truth
@@ -442,6 +482,56 @@ export default function NetherRealmPage() {
     return () => clearInterval(id);
   }, [fetchIncinerations]);
 
+  // MEDUSA'S GAZE (Merlin, Dec 5 ~05:08): while she lives, her
+  // gaze turns the walker to stone — no head needed, no blade,
+  // no warning but the green telegraph. The fall is recorded the
+  // same way a head-use fall is (POST, interim fallback when the
+  // API cannot be reached), with one difference the head route
+  // cannot carry: the petrifier is Medusa herself, so the record
+  // goes to /api/medusa/gaze-statues (the head route requires a
+  // head, enforces victims-per-use, and drops self-records).
+  // The shared self-petrify effect above then wakes the victim
+  // in the Lake of Fire — this callback only stands the statue.
+  // Guests are not petrified: a statue needs a victim user id
+  // (uuid NOT NULL) and the wake needs a signed-in user.
+  const petrifyByGaze = useCallback(async () => {
+    const me = userRef.current;
+    if (!me) return;
+    if (gazePetrifiedRef.current) return;
+    gazePetrifiedRef.current = true;
+    const p = playerRef.current;
+    const record = statueRecordFor({
+      victim: { id: me.id, name: displayNameFor(me), appearance: {} },
+      petrifier: { id: null, name: 'Medusa' },
+      x: p.x,
+      z: p.z,
+    });
+    const token = await getToken();
+    try {
+      if (!token) throw new Error('signed-out');
+      const res = await fetch('/api/medusa/gaze-statues', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ x: record.x, z: record.z, victim_name: record.victim_name }),
+      });
+      if (!res.ok) throw new Error(`gaze-statues-${res.status}`);
+      const data = await res.json();
+      const server = (data.statues || []).map(sanitizeStatue).filter(Boolean);
+      setStatues((prev) => [...server, ...prev.filter((s) => !server.some((sv) => sv.id === s.id))]);
+    } catch {
+      const interim = sanitizeStatue({ ...record, id: `interim-${me.id}-${Date.now()}`, interim: true });
+      if (interim) {
+        saveInterimStatues([...loadInterimStatues(), interim]);
+        setStatues((prev) => [...prev, interim]);
+      } else {
+        // No statue stood anywhere — let the next entry into the
+        // gaze try again instead of leaving the walker unstoned.
+        gazePetrifiedRef.current = false;
+      }
+    }
+    await fetchStatues();
+  }, [getToken, loadInterimStatues, saveInterimStatues, fetchStatues]);
+
   // The boss clock + strike cooldowns + the head's aim state,
   // four times a second. Reform is the boss's own law (45 s);
   // the aim state reads live positions, not render state.
@@ -452,6 +542,24 @@ export default function NetherRealmPage() {
       if (tickMedusa(bossRef.current, now) === 'reformed') {
         setBoss({ ...bossRef.current });
         showNotice('🐍 Medusa reforms in her lair — her head is there for the taking again.');
+      }
+      // Medusa's gaze (Merlin, Dec 5 ~05:08): while she lives,
+      // the walker standing in her gaze turns to stone — in
+      // front of her, inside 50 m (walkerInMedusaGaze). One fall
+      // per entry: the guard sets when the fall starts and clears
+      // when the walker steps out of the cone. Dead Medusa has
+      // no head to gaze with; guests are not petrified (see
+      // petrifyByGaze).
+      if (bossRef.current.state === 'alive' && userRef.current) {
+        const gp = playerRef.current;
+        const gm = medusaPosRef.current;
+        if (walkerInMedusaGaze(gp.x, gp.z, gm.x, gm.z)) {
+          if (!gazePetrifiedRef.current) void petrifyByGaze();
+        } else {
+          gazePetrifiedRef.current = false;
+        }
+      } else {
+        gazePetrifiedRef.current = false;
       }
       const h = hunterRef.current;
       h.bladeT = Math.max(0, h.bladeT - 0.25);
@@ -466,6 +574,11 @@ export default function NetherRealmPage() {
           : [];
         setChainInReach(hits.length);
       } catch { setChainInReach(0); }
+      // Statues in the bow's cone — the crumble readout (Merlin,
+      // Dec 4 ~23:53): the FIRE orb appears when a statue stands
+      // inside the shot cone (30 m, ±12°, nearest first).
+      const pp = playerRef.current;
+      setStatuesInReach(statuesInBowCone(pp.x, pp.z, pp.yaw, statuesRef.current, 1).length);
       const hd = headRef.current;
       if (!hd.owned || !headWielded) {
         setHeadState('sheathed');
@@ -482,7 +595,7 @@ export default function NetherRealmPage() {
       setHeadState(inCone.length > 0 ? 'aiming' : 'idle');
     }, 250);
     return () => clearInterval(id);
-  }, [headWielded, firingAtMs, showNotice]);
+  }, [headWielded, firingAtMs, showNotice, petrifyByGaze]);
 
   // Sound engine (Merlin, Nov 12, 2026): one engine for every sound.
   // Cerberus growls, the Styx flows, Tartarus crackles, Elysium sings.
@@ -505,10 +618,16 @@ export default function NetherRealmPage() {
     } catch { /* desktop defaults stand */ }
   }, []);
 
-  // Headless probe hook: window.__netherRealm.player / .region / .teleport.
-  // teleport() is test instrumentation only (the probe places the player
-  // near an arch to prove vortex travel without a two-minute walk at
-  // swiftshader frame rates); it changes nothing about the real game.
+  // Headless probe hook: window.__netherRealm.player / .region /
+  // .teleport / .medusa / .boss. teleport() is test instrumentation
+  // only (the probe places the player near an arch to prove vortex
+  // travel without a two-minute walk at swiftshader frame rates);
+  // it changes nothing about the real game. .medusa is Medusa's
+  // live patrol position and .boss is her boss state ('alive' |
+  // 'dead') — the gaze probe reads them to stand dead ahead of
+  // her (her patrol crawls at swiftshader frame rates, so the
+  // probe cannot guess where she is); read-only, same class as
+  // .player.
   useEffect(() => {
     try {
       window.__netherRealm = {
@@ -516,6 +635,8 @@ export default function NetherRealmPage() {
         portals: PORTALS,
         get player() { return { ...playerRef.current }; },
         get region() { return regionRef.current; },
+        get medusa() { return { ...medusaPosRef.current }; },
+        get boss() { return bossRef.current.state; },
         teleport(x, z) {
           playerRef.current.x = x;
           playerRef.current.z = z;
@@ -696,7 +817,7 @@ export default function NetherRealmPage() {
     setFiringAtMs(Date.now());
     const me = userRef.current;
     const records = targets.map((t) => statueRecordFor({
-      victim: { id: t.id, name: t.label, appearance: { color: t.color, characterId: t.characterId || null } },
+      victim: { id: t.id, name: t.label, appearance: { color: t.color, characterId: t.characterId || null }, modelKind: 'robed' },
       petrifier: { id: me ? me.id : null, name: displayNameFor(me) },
       x: t.x,
       z: t.z,
@@ -705,8 +826,9 @@ export default function NetherRealmPage() {
     // The Land of the Dead (Merlin, Nov 16 ~04:17): every foe turned
     // to stone by the gaze arrives there too — additive only, the
     // statue records below are untouched. The targets are other
-    // users (their statues stand where they fell; each wakes 100 m
-    // away), so each arrival is kind 'user'. One per target, once
+    // users (their statues stand where they fell; each wakes in
+    // the Lake of Fire in Hell), so each arrival is kind 'user'.
+    // One per target, once
     // per use — targets are computed once above.
     for (const t of targets) {
       recordSoulArrival({ kind: 'user', name: t.label || 'Traveller', origin: 'nether-realm', diedAt: Date.now() });
@@ -722,6 +844,13 @@ export default function NetherRealmPage() {
       if (!res.ok) throw new Error(`statues-${res.status}`);
       const data = await res.json();
       const server = (data.statues || []).map(sanitizeStatue).filter(Boolean);
+      // The soul copy still goes to the Land of the Dead (Merlin,
+      // Dec 4 ~23:56): one canonical record per statue row, so the
+      // victim's own device reporting the same death lands one
+      // row. The device-local record (below) still stands.
+      for (const s of server) {
+        void reportPetrifySoul(s);
+      }
       setStatues((prev) => [...server, ...prev.filter((s) => !server.some((sv) => sv.id === s.id))]);
       setHead((h) => ({ ...h, uses: h.uses + targets.length }));
       showNotice(`🐍 ${names} turned to stone — their statues stand where they fell.`);
@@ -735,6 +864,78 @@ export default function NetherRealmPage() {
     await fetchStatues();
   }, [headWielded, getToken, showNotice, loadInterimStatues, saveInterimStatues, fetchStatues]);
 
+  // Credit the crumble reward (Merlin, Dec 4 ~23:53): exactly
+  // `qty` of ONE Mars 2 mining resource, credited the way Mars 2
+  // mining credits a yield (materialItemFor + addItem) so it lands
+  // in the same backpack the user's mined resources live in.
+  // Returns the material's name for the notice, or null when the
+  // id is not one of the four Mars mining resources — the server
+  // only ever picks one of the four, and a forged id credits
+  // nothing.
+  const creditCrumbleReward = useCallback((materialId, qty) => {
+    if (typeof materialId !== 'string' || !MARS_MINE_MATERIAL_IDS.includes(materialId)) return null;
+    const item = materialItemFor(materialId, qty, 'medusa-statue-crumble');
+    if (!item) return null;
+    updateBackpack((rec) => addItem(rec, item));
+    return item.name;
+  }, []);
+
+  // Shoot a statue: the crumble (Merlin, Dec 4 ~23:53). The bow
+  // takes the nearest statue inside the shot cone (30 m, ±12° —
+  // the Middle-earth bow's law) and the server deletes the row
+  // and picks the reward: exactly 3 of ONE random Mars 2 mining
+  // resource. The reward credits the way Mars 2 mining credits a
+  // yield, so it lands where the user's resources actually live.
+  // One statue crumbles once — the server's delete counts its
+  // rows, so a second shooter sees "already gone" and collects
+  // nothing. No other removal path exists: no expiry, no despawn.
+  const onShootBow = useCallback(async () => {
+    if (!hunterRef.current.alive) return;
+    if (hunterRef.current.bowT > 0) return;
+    hunterRef.current.bowT = BOW.cooldown;
+    const p = playerRef.current;
+    const targets = statuesInBowCone(p.x, p.z, p.yaw, statuesRef.current, 1);
+    if (targets.length === 0) return;
+    const target = targets[0];
+    try {
+      const token = await getToken();
+      const res = await fetch(`/api/medusa/statues?id=${encodeURIComponent(target.id)}`, {
+        method: 'DELETE',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        // Another shooter got it first: the server says the row
+        // is gone — drop the stale local copy, collect nothing.
+        if (data.error === 'That statue is already gone.') {
+          setStatues((prev) => prev.filter((s) => s.id !== target.id));
+          showNotice('That statue is already gone — another shooter crumbled it.');
+        } else {
+          showNotice(data.error || 'The statue would not crumble.');
+        }
+        return;
+      }
+      setStatues((prev) => prev.filter((s) => s.id !== target.id));
+      setFiringAtMs(Date.now());
+      const name = creditCrumbleReward(data.materialId, data.qty);
+      showNotice(name ? `The statue crumbles. +${data.qty} ${name}` : 'The statue crumbles.');
+    } catch {
+      // The API is down. A server statue stands — the crumble is
+      // a server-side act and the shot is not faked. An INTERIM
+      // statue (recorded while the API was down, id 'interim-…')
+      // exists only here, so it crumbles locally with the same
+      // reward and the same rule; the server never had it, so
+      // nothing can be collected twice.
+      if (target.interim || (typeof target.id === 'string' && target.id.startsWith('interim-'))) {
+        setStatues((prev) => prev.filter((s) => s.id !== target.id));
+        const name = creditCrumbleReward(randomCrumbleMaterialId(), CRUMBLE_REWARD_QTY);
+        showNotice(name ? `The statue crumbles. +${CRUMBLE_REWARD_QTY} ${name}` : 'The statue crumbles.');
+      } else {
+        showNotice('The statue would not crumble — the Medusa service is not answering.');
+      }
+    }
+  }, [getToken, showNotice, creditCrumbleReward]);
+
   // Use the chain: foes in front of you, inside 20 m, burn to
   // ash and wake in the Lake of Fire — as many as the throw wraps
   // at this level (1 at level 0, 5 at level 4). 3 uses, then a
@@ -742,41 +943,10 @@ export default function NetherRealmPage() {
   // use lands. The server records the burns (and moves the
   // victims' clients); when it cannot be reached the burns stand
   // on this device, clearly labelled, until the server list is live.
-  const onUseChain = useCallback(async () => {
-    const chainItem = (() => {
-      try { return getBackpackRecord().items.find((e) => e.kind === 'flaming-chain') || null; } catch { return null; }
-    })();
-    if (!chainItem) {
-      showNotice('You don’t hold the flaming chain yet — win it from the Ghost Rider first.');
-      return;
-    }
-    const check = chainUsable(refreshChain(chainItem, Date.now()), Date.now());
-    if (!check.ok) {
-      showNotice(check.reason === 'cooldown'
-        ? `The chain is cooling down — ${formatCooldown(check.cooldownRemainingMs)} left. Use it wisely.`
-        : 'The chain will not answer.');
-      return;
-    }
-    const p = playerRef.current;
-    const hits = findChainTargets(p, foesRef.current, [], chainsPerThrow(chainRef.current.level));
-    if (hits.length === 0) {
-      showNotice(`No foe in the chain’s reach — get within ${CHAIN_RANGE_M} m and face them.`);
-      return;
-    }
-    const spent = useChain(chainItem, Date.now());
-    try {
-      updateBackpack((r) => ({
-        ...r,
-        items: r.items.map((e) => (e.uid === chainItem.uid ? spent : e)),
-      }));
-    } catch { /* pack unavailable — the burns still land */ }
-    const first = hits[0];
-    setChainFx({
-      from: { x: p.x, z: p.z },
-      to: { x: first.target.x, z: first.target.z },
-      targets: hits.map((h) => ({ x: h.target.x, z: h.target.z })),
-      atMs: Date.now(),
-    });
+  // The throw lives in the shared hook (components/chain/useChainThrow)
+  // — one throw flow for every realm. The aftermath below is Hades'
+  // own: the shared incineration records and the notices.
+  const onChainHits = useCallback(async (hits) => {
     const me = userRef.current;
     const records = hits.map((h) => incinerationRecordFor({
       victim: { id: h.target.id, name: h.target.label || 'Traveller' },
@@ -806,7 +976,34 @@ export default function NetherRealmPage() {
         ? `🔥 ${names[0]} burns to ash — the burn stands on this device until the Ghost Rider service is live.`
         : `🔥 ${names.join(', ')} burn to ash — the burns stand on this device until the Ghost Rider service is live.`);
     }
+
   }, [getToken, showNotice, loadInterimIncinerations, saveInterimIncinerations]);
+
+  const { chainFx, throwChain } = useChainThrow({
+    getPlayer: () => playerRef.current,
+    getFoes: () => foesRef.current,
+    getDamned: () => [],
+    getLevel: () => chainRef.current.level,
+    onHits: onChainHits,
+  });
+
+  const onUseChain = useCallback(async () => {
+    const res = await throwChain();
+    if (res.ok) return;
+    if (res.reason === 'no-chain') {
+      showNotice('You don’t hold the flaming chain yet — win it from the Rider first.');
+      return;
+    }
+    if (res.reason === 'cooldown') {
+      showNotice(`The chain is cooling down — ${formatCooldown(res.cooldownRemainingMs)} left. Use it wisely.`);
+      return;
+    }
+    if (res.reason === 'no-target') {
+      showNotice(`No foe in the chain’s reach — get within ${CHAIN_RANGE_M} m and face them.`);
+      return;
+    }
+    showNotice('The chain will not answer.');
+  }, [throwChain, showNotice]);
 
   // Upgrade the chain: flat 20 orc shards, +1 chain per throw, up
   // to 5. The server is the authority for the level — the client
@@ -1086,6 +1283,25 @@ export default function NetherRealmPage() {
       ariaLabel: `Head level ${head.level} → ${Math.min(5, victimsPerUse(head.level) + 1)} per use · 20 orc shards (${countItem(pack, ORC_SHARD_ITEM_ID)} held)`,
       onClick: onUpgradeHead,
       tone: 'white',
+    });
+  }
+  // FIRE (🏹): shoot a statue — the crumble (Merlin, Dec 4
+  // ~23:53). Shown only when a statue stands inside the shot
+  // cone. The button wears the dock's shape ({ key, icon, lines,
+  // ariaLabel, onClick, tone }) — the render reads b.icon and
+  // b.lines.map(...), so any other shape crashes the page the
+  // moment the orb appears (caught by the Dec 5 probe, fixed
+  // here). The bow's cooldown (0.8 s) is hunterRef.bowT, the
+  // same slot the Middle-earth bow decrements — it is set on
+  // the shot.
+  if (statuesInReach > 0) {
+    fightButtons.push({
+      key: 'fire-bow',
+      icon: '🏹',
+      lines: ['FIRE', `${statuesInReach} in sights`],
+      ariaLabel: `Fire the bow — ${statuesInReach} statue${statuesInReach === 1 ? '' : 's'} in sights`,
+      onClick: onShootBow,
+      tone: 'orange',
     });
   }
   if (chainItem) {

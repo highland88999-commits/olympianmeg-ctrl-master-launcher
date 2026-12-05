@@ -228,9 +228,16 @@ for (const [dir, key, floorN, stoneN] of REALMS) {
 
 test('Hades boss chamber: lair floor keeps its snake-scale map and glows', () => {
   const src = readFileSync('app/nether-realm/world3d.js', 'utf8');
-  assert.ok(src.includes('function lairFloorTexture()'), 'lair floor texture kept');
+  // The floor wears the lair-floor photo wrap (dark stone + Medusa
+  // faces) — the stone round retired the seeded canvas
+  // lairFloorTexture() for the catalog-backed wrap, so this pins
+  // the wrap, not the old function.
+  assert.ok(src.includes('makeLairFloorTexture(THREE, new THREE.TextureLoader())'),
+    'lair floor wears the photo wrap');
+  assert.ok(!src.includes('function lairFloorTexture()'),
+    'the old canvas texture is gone');
   assert.ok(
-    src.includes('emissiveMap={tex} emissive={LAIR_GREEN} emissiveIntensity={0.35}'),
+    src.includes('emissiveMap={floorTex} emissive={LAIR_GREEN} emissiveIntensity={0.35}'),
     'lair floor is emissive',
   );
   // The Cerberus character is untouched: no surface spread inside it.

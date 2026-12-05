@@ -2,6 +2,9 @@
 // The flaming chain — one per user (Merlin, 2026-11-15).
 // GET -> the signed-in user's chain status { owned, upgradeLevel, chainsPerThrow, earnedAt }.
 // POST -> claim the chain (idempotent: already-held returns 200 with alreadyHeld).
+// A claim must carry the victory receipt ({ session, moves }) — the
+// server replays the fight and refuses any unproven claim with 403,
+// before any row is read or written.
 // The ghost_rider_chains table is the authority for the level; the backpack item is the local handle.
 // Requires supabase/ghost-rider.sql to be applied — until then every call answers
 // 503 honestly ("the Ghost Rider service is not live yet") and the page falls back
@@ -12,6 +15,7 @@ import { apiGuard } from '@/lib/api-guard';
 import { getServiceClient } from '@/lib/economy/supabase';
 import { getUserFromRequest } from '@/lib/economy/auth';
 import { chainsPerThrow } from '@/lib/ghost-rider/chain';
+import { verifyClaimProof } from '@/lib/ghost-rider/receipt-server';
 
 function isMissingTable(error) {
   if (!error) return false;
@@ -52,6 +56,19 @@ export const POST = apiGuard(async function POST(req) {
   const auth = await getUserFromRequest(req);
   if (auth.error) {
     return Response.json({ ok: false, error: 'Sign in to claim the flaming chain.' }, { status: 401 });
+  }
+  // The victory receipt: no chain without a server-verified win.
+  // A bare POST, a forged session, or a transcript that does not end
+  // in victory is refused here — before any row is read or written.
+  let claimBody = {};
+  try {
+    claimBody = await req.json();
+  } catch {
+    claimBody = {};
+  }
+  const proof = verifyClaimProof(claimBody, auth.user.id);
+  if (!proof.ok) {
+    return Response.json({ ok: false, error: proof.error }, { status: proof.status || 403 });
   }
   const { data: existing, error: readError } = await admin
     .from('ghost_rider_chains')

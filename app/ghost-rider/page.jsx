@@ -49,20 +49,19 @@ import {
   hpFraction,
   takeTurn,
 } from '@/lib/ghost-rider/battle';
+import { createSeededRng } from '@/lib/ghost-rider/receipt';
 import {
   canUpgradeChain,
   chainsPerThrow,
   chainStatus,
   chainUpgradeCostFor,
-  chainUsable,
   createChainItem,
-  findChainTargets,
   formatCooldown,
   incinerationRecordFor,
   sanitizeIncineration,
   setLakeLanding,
-  useChain,
 } from '@/lib/ghost-rider/chain';
+import { useChainThrow } from '@/components/chain/useChainThrow';
 import { ORC_SHARD_ITEM_ID } from '@/lib/nether-realm/medusa';
 import { addFlamingChainItem, countItem, removeItem } from '@/lib/backpack/backpack';
 import { getBackpackRecord, updateBackpack, useBackpack } from '@/lib/backpack/store';
@@ -124,6 +123,14 @@ export default function GhostRiderPage() {
   const [battle, setBattle] = useState(null);
   const battleRef = useRef(null);
   const battleGrantedRef = useRef(false);
+  // The victory receipt: the server-issued battle session (its seed
+  // drives the rolls), the moves played, and the seeded RNG the fight
+  // runs on. All three reset when a new battle starts; when the
+  // service is not live there is no session and a win stays
+  // device-local, as before.
+  const battleSessionRef = useRef(null);
+  const battleMovesRef = useRef([]);
+  const battleRngRef = useRef(null);
   const pack = useBackpack();
   const chainItem = (pack.items || []).find((e) => e.kind === 'flaming-chain') || null;
   const [nowTick, setNowTick] = useState(Date.now());
@@ -138,8 +145,6 @@ export default function GhostRiderPage() {
   const damnedRef = useRef(damned);
   const [foes, setFoes] = useState([]);
   const foesRef = useRef(foes);
-  const [chainFx, setChainFx] = useState(null);
-  const chainFxTimerRef = useRef(null);
   const reformTimersRef = useRef([]);
   const sessionStartRef = useRef(Date.now());
   const handledIncinerationIdsRef = useRef(new Set());
@@ -153,7 +158,6 @@ export default function GhostRiderPage() {
   useEffect(() => { foesRef.current = foes; }, [foes]);
   useEffect(() => () => {
     if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
-    if (chainFxTimerRef.current) clearTimeout(chainFxTimerRef.current);
     for (const t of reformTimersRef.current) clearTimeout(t);
     if (presenceRef.current) presenceRef.current.dispose();
   }, []);
@@ -228,22 +232,34 @@ export default function GhostRiderPage() {
     if (user) fetchChainStatus();
   }, [user, fetchChainStatus]);
 
-  // Claim the chain on the server (one row per user — the level's
-  // home). Best-effort: the win already granted the chain locally,
-  // so a down service costs nothing; the row lands on the next
-  // win. Mirrors the head's claim.
+  // Claim the chain on the server WITH the victory proof (the battle
+  // session + the moves played). The server replays the fight and
+  // only then writes the row. Returns the verdict:
+  // 'server' — the row was written (or already held);
+  // 'local' — the service is not live, so the win stays on this
+  //   device, as before (no session, or a 503 from the service);
+  // 'denied' — the victory could not be proven: no chain anywhere;
+  // 'unknown' — the server could not be reached: the win stands
+  //   locally, as before.
   const claimChain = useCallback(async () => {
+    const session = battleSessionRef.current;
+    const moves = battleMovesRef.current.slice();
     const token = await getToken();
-    if (!token) return;
+    if (!token) return 'unknown';
+    if (!session) return 'local';
     try {
       const res = await fetch('/api/ghost-rider/chains', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session, moves }),
       });
-      if (!res.ok) return;
+      if (res.status === 403) return 'denied';
+      if (res.status === 503) return 'local';
+      if (!res.ok) return 'unknown';
       const data = await res.json().catch(() => ({}));
       setChain({ owned: true, level: data.upgradeLevel || 0, serverLive: true });
-    } catch { /* the win stands locally */ }
+      return 'server';
+    } catch { return 'unknown'; }
   }, [getToken]);
 
   // Headless probe hook: window.__ghost-rider.player / .region /
@@ -411,25 +427,57 @@ export default function GhostRiderPage() {
     setDialogueStep(0);
   }, []);
 
+  // Start the battle: ask the server for a battle session first, so
+  // the rolls come from the server's seed and the win can be proven
+  // at claim time. If the service is not live the fight still starts
+  // unseeded and a win grants the chain on this device only — the
+  // same fallback as when the tables are not run.
+  const startBattle = useCallback(async () => {
+    battleSessionRef.current = null;
+    battleMovesRef.current = [];
+    battleRngRef.current = null;
+    try {
+      const token = await getToken();
+      if (token) {
+        const res = await fetch('/api/ghost-rider/battle/start', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) {
+          const data = await res.json().catch(() => ({}));
+          if (data && data.session && typeof data.seed === 'number') {
+            battleSessionRef.current = data.session;
+            battleRngRef.current = createSeededRng(data.seed);
+          }
+        }
+      }
+    } catch { /* unseeded fight — the win stays device-local */ }
+    setBattle(createBattle());
+  }, [getToken]);
+
   const advanceDialogue = useCallback(() => {
     if (dialogueStep == null) return;
     if (dialogueStep >= DIALOGUE.length - 1) {
       // The last answer is the challenge — the battle starts.
-      setBattle(createBattle());
+      startBattle();
       setDialogueStep(null);
       return;
     }
     setDialogueStep(dialogueStep + 1);
-  }, [dialogueStep]);
+  }, [dialogueStep, startBattle]);
 
   const pickMove = useCallback((moveId) => {
     const b = battleRef.current;
     if (!b || b.phase !== 'player') return;
-    setBattle(takeTurn(b, moveId));
+    // Record the move for the victory receipt, and play it through
+    // the battle's seeded RNG (Math.random when there is no session).
+    battleMovesRef.current.push(moveId);
+    setBattle(takeTurn(b, moveId, battleRngRef.current || undefined));
   }, []);
 
   // The battle's end: a win grants the chain (once — the guard
-  // survives re-renders, and resets when a new talk starts); a
+  // survives re-renders, and resets when a new talk starts) — but
+  // only after the server proves the victory; a
   // loss INCINERATES you (Merlin, Nov 18, 2026): his fire takes
   // you and you wake in the Lake of Fire in Hell. The lake-landing
   // flag + the travel are the whole law — the same shape as the
@@ -441,13 +489,22 @@ export default function GhostRiderPage() {
     if (battle.phase === 'won') {
       if (!battleGrantedRef.current) {
         battleGrantedRef.current = true;
-        try {
-          const rec = getBackpackRecord();
-          const already = (rec.items || []).some((e) => e.kind === 'flaming-chain');
-          if (!already) updateBackpack((r) => addFlamingChainItem(r, createChainItem()));
-        } catch { /* pack unavailable — the win still stands */ }
-        claimChain();
-        showNotice(`🔥 The flaming chain is yours — 3 uses, then an hour's rest. Use it wisely.`, 'good');
+        // Proof first, chain second: the server confirms the victory
+        // before anything lands in the backpack. A denied claim
+        // leaves no chain — the Rider keeps it.
+        (async () => {
+          const verdict = await claimChain();
+          if (verdict === 'denied') {
+            showNotice('The Rider keeps his chain — the victory could not be proven.', 'bad');
+            return;
+          }
+          try {
+            const rec = getBackpackRecord();
+            const already = (rec.items || []).some((e) => e.kind === 'flaming-chain');
+            if (!already) updateBackpack((r) => addFlamingChainItem(r, createChainItem()));
+          } catch { /* pack unavailable — the win still stands */ }
+          showNotice(`🔥 The flaming chain is yours — 3 uses, then an hour's rest. Use it wisely.`, 'good');
+        })();
       }
       return;
     }
@@ -460,53 +517,10 @@ export default function GhostRiderPage() {
   }, [battle, showNotice, claimChain, travel]);
 
   // --- the chain ------------------------------------------------------------
-  const onUseChain = useCallback(async () => {
-    let item = null;
-    try {
-      item = (getBackpackRecord().items || []).find((e) => e.kind === 'flaming-chain') || null;
-    } catch { /* pack unavailable */ }
-    if (!item) {
-      showNotice('You do not hold the flaming chain — beat the Ghost Rider first.', 'bad');
-      return;
-    }
-    const check = chainUsable(item, Date.now());
-    if (!check.ok) {
-      if (check.reason === 'cooldown') {
-        showNotice(`The chain is cooling down — ${formatCooldown(check.cooldownRemainingMs)} left before its fire returns.`, 'bad');
-      } else {
-        showNotice('The chain will not burn right now.', 'bad');
-      }
-      return;
-    }
-    const p = playerRef.current;
-    const damnedTargets = (damnedRef.current || []).map((d) => ({ ...d, label: 'A damned soul' }));
-    // One throw wraps as many souls as the chain's level carries
-    // (1 at level 0, 5 at level 4) — one use, however many chains fly.
-    const found = findChainTargets({ x: p.x, z: p.z, yaw: p.yaw }, foesRef.current, damnedTargets, chainsPerThrow(chainRef.current.level));
-    if (found.length === 0) {
-      showNotice('No soul in the chain’s reach — face a damned soul or a traveller within 20 m.', 'bad');
-      return;
-    }
-    // Spend the charge: the pack entry is replaced with the
-    // useChain result — the same shape as every other backpack
-    // update on this page.
-    try {
-      updateBackpack((r) => ({
-        ...r,
-        items: (r.items || []).map((e) => (e.kind === 'flaming-chain' ? useChain(e, Date.now()) : e)),
-      }));
-    } catch { /* pack unavailable — the throw still happens */ }
-    const first = found[0];
-    setChainFx({
-      from: { x: p.x, z: p.z },
-      to: { x: first.target.x, z: first.target.z },
-      targets: found.map((f) => ({ x: f.target.x, z: f.target.z })),
-      atMs: Date.now(),
-      targetId: first.kind === 'npc' ? first.target.id : null,
-      targetKind: first.kind,
-    });
-    if (chainFxTimerRef.current) clearTimeout(chainFxTimerRef.current);
-    chainFxTimerRef.current = setTimeout(() => setChainFx(null), CHAIN_FX_MS);
+  // The throw lives in the shared hook (components/chain/useChainThrow)
+  // — one throw flow for every realm. The aftermath below is this
+  // realm's own: the burn, the reform, and the shared records.
+  const onChainHits = useCallback(async (found) => {
     // An NPC target burns to ash, leaves the field, and reforms
     // after 45 s at the field's edge — one timer pair per soul.
     for (const f of found) {
@@ -590,6 +604,32 @@ export default function GhostRiderPage() {
     }
     await fetchIncinerations();
   }, [getToken, showNotice, loadInterimIncinerations, saveInterimIncinerations, fetchIncinerations]);
+
+  const { chainFx, throwChain } = useChainThrow({
+    getPlayer: () => playerRef.current,
+    getFoes: () => foesRef.current,
+    getDamned: () => (damnedRef.current || []).map((d) => ({ ...d, label: 'A damned soul' })),
+    getLevel: () => chainRef.current.level,
+    onHits: onChainHits,
+  });
+
+  const onUseChain = useCallback(async () => {
+    const res = await throwChain();
+    if (res.ok) return;
+    if (res.reason === 'no-chain') {
+      showNotice('You do not hold the flaming chain — beat the Rider first.', 'bad');
+      return;
+    }
+    if (res.reason === 'cooldown') {
+      showNotice(`The chain is cooling down — ${formatCooldown(res.cooldownRemainingMs)} left before its fire returns.`, 'bad');
+      return;
+    }
+    if (res.reason === 'no-target') {
+      showNotice('No soul in the chain’s reach — face a damned soul or a traveller within 20 m.', 'bad');
+      return;
+    }
+    showNotice('The chain will not burn right now.', 'bad');
+  }, [throwChain, showNotice]);
 
   // Upgrade the chain: flat 20 orc shards, +1 chain per throw, up
   // to 5. The server is the authority for the level — the client

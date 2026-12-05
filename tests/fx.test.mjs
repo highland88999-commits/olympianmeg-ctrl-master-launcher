@@ -123,14 +123,14 @@ function installMocks({ vibrate = true, reducedMotion = false } = {}) {
     t(`${name}: navigator.vibrate called`, vibrateCalls.length > 0);
   }
 
-  // entrancePhase: haptics layer onto the sounds in lib/entrance-audio.js —
+  // entrancePhase: haptics layer onto the intro videos' own soundtracks —
   // extend, don't replace. So: haptic yes, added sound no.
-  for (const phase of ['static', 'speech', 'glitch', 'commander', 'drop']) {
+  for (const phase of ['video1', 'video2']) {
     resetFxDebug();
     vibrateCalls.length = 0;
     fx.entrancePhase(phase);
     t(`entrancePhase(${phase}): haptic fired`, vibrateCalls.length > 0);
-    t(`entrancePhase(${phase}): no duplicate sound (stays in entrance-audio)`, FX_DEBUG.sounds.length === 0);
+    t(`entrancePhase(${phase}): no duplicate sound (stays in the videos)`, FX_DEBUG.sounds.length === 0);
   }
   resetFxDebug();
   vibrateCalls.length = 0;
@@ -149,7 +149,7 @@ function installMocks({ vibrate = true, reducedMotion = false } = {}) {
     fx.satelliteDrop();
     fx.victory();
     fx.error();
-    fx.entrancePhase('drop');
+    fx.entrancePhase('video2');
   } catch (e) { threw = e; }
   t('no-vibrate: pairs do not throw', threw === null);
   t('no-vibrate: sound still plays', FX_DEBUG.sounds.length > 0);

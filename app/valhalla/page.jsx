@@ -21,6 +21,15 @@ import { useVortexTravel } from '@/components/VortexTravel';
 import { useRealmInfoFade } from '@/components/useRealmInfoFade';
 import { RealmLifeLine } from '@/components/RealmLifeLine';
 import OrbButton from '@/components/world/OrbButton';
+import { isFxEnabled, setFxEnabled } from '@/lib/fx';
+import { createSoundEngine } from '@/lib/sound/engine';
+import { SEED_PROFILES } from '@/lib/sound/seed-profiles';
+import {
+  VALHALLA_SOUND_PROFILES,
+  VALHALLA_AMBIENT_ID,
+  VALHALLA_STEP_STRIDE,
+  stepProfileId,
+} from '@/lib/valhalla/sounds';
 import { FloorDropFallOverlay, useFloorDrop } from '@/components/world/FloorDrop';
 import { ValhallaScene } from './world3d';
 import { PORTALS, SPAWN } from '@/lib/valhalla/world';
@@ -46,6 +55,44 @@ export default function ValhallaPage() {
   const { infoHidden, fadeInfo, restoreInfo, infoStyle } = useRealmInfoFade({ reduced });
   const [stick, setStick] = useState({ dx: 0, dy: 0, active: false });
 
+  // Sounds (Dec 4, 2026): real recordings through the shared engine.
+  // Distance falloff + stereo pan come from the source/listener
+  // positions on every call — near is loud, far is quiet, past the
+  // profile's earshot the engine reports 'too-far' and plays nothing.
+  const soundRef = useRef(null);
+  const soundLogRef = useRef([]);
+  const stepCountRef = useRef(0);
+  const [muted, setMuted] = useState(false);
+  const playerPos = () => ({ x: playerRef.current.x, y: 2.4, z: playerRef.current.z });
+  const listenerPos = () => ({ x: playerRef.current.x, y: 2.4, z: playerRef.current.z, yaw: playerRef.current.yaw });
+  function sfx(id, sourcePos) {
+    const sound = soundRef.current;
+    if (!sound) return { played: false, reason: 'no-engine' };
+    const from = sourcePos || playerPos();
+    const dist = Math.hypot(from.x - playerRef.current.x, (from.y || 0) - 2.4, from.z - playerRef.current.z);
+    const res = sound.playSound(id, null, from, listenerPos());
+    soundLogRef.current.push({ id, played: res.played, reason: res.reason, dist: Math.round(dist * 10) / 10 });
+    if (soundLogRef.current.length > 50) soundLogRef.current.shift();
+    return res;
+  }
+  function sfxUi(id) {
+    const sound = soundRef.current;
+    if (!sound) return { played: false, reason: 'no-engine' };
+    const res = sound.playSound(id, null, null, null);
+    soundLogRef.current.push({ id, played: res.played, reason: res.reason, dist: null });
+    if (soundLogRef.current.length > 50) soundLogRef.current.shift();
+    return res;
+  }
+  const toggleMute = useCallback(() => {
+    // One mute: the launcher-wide "Sound & vibration" setting; the
+    // engine is kept in step so its recordings mute with everything.
+    setFxEnabled(!isFxEnabled());
+    const m = !isFxEnabled();
+    soundRef.current?.setMuted(m);
+    setMuted(m);
+    if (!m) sfxUi('valhalla-ui-tap'); // unmuting taps back, so the user hears it worked
+  }, []);
+
   useEffect(() => {
     regionRef.current = region;
   }, [region]);
@@ -55,6 +102,42 @@ export default function ValhallaPage() {
       setTouchUI(navigator.maxTouchPoints > 0);
       setReduced(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     } catch { /* desktop defaults stand */ }
+  }, []);
+
+  // Sound engine: created once on mount; the hearth bed starts on the
+  // first gesture (never autoplay), stops when the page goes away.
+  // Footsteps arrive from the scene (CameraRig dispatches one
+  // 'valhalla-step' per stride); the page owns the sound choice.
+  useEffect(() => {
+    const sound = createSoundEngine({ profiles: [...SEED_PROFILES, ...VALHALLA_SOUND_PROFILES] });
+    sound.setMuted(!isFxEnabled());
+    soundRef.current = sound;
+    try {
+      window.__valhallaSound = { engine: sound, log: soundLogRef.current };
+      setMuted(!isFxEnabled());
+    } catch { /* probe hook is best-effort */ }
+    const unlock = () => {
+      sound.unlock();
+      sound.startLoop(VALHALLA_AMBIENT_ID);
+    };
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    const onStep = (e) => {
+      const p = (e && e.detail) || {};
+      sfx(stepProfileId(stepCountRef.current), {
+        x: typeof p.x === 'number' ? p.x : playerRef.current.x,
+        z: typeof p.z === 'number' ? p.z : playerRef.current.z,
+      });
+      stepCountRef.current += 1;
+    };
+    window.addEventListener('valhalla-step', onStep);
+    return () => {
+      sound.stopLoop(VALHALLA_AMBIENT_ID);
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      window.removeEventListener('valhalla-step', onStep);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Headless probe hook: window.__valhalla.player / .region / .teleport.
@@ -107,6 +190,7 @@ export default function ValhallaPage() {
   }, [applyKeys]);
 
   const onPortal = useCallback((portal) => {
+    sfxUi('valhalla-portal');
     travel(portal.route, portal.label);
   }, [travel]);
   // FLOOR DROP (WS-C, Nov 16): stepping onto the floor disc drops the
@@ -114,11 +198,17 @@ export default function ValhallaPage() {
   // guard pattern; the drop itself carries the origin, so the floor
   // portal in the Land of the Dead returns the walker to this realm.
   const onFloorDrop = useCallback(() => {
+    sfxUi('valhalla-portal');
     floorDrop.open();
   }, [floorDrop]);
 
   const onRegion = useCallback((name) => {
     setRegion(name);
+    // Entering a region earns its sound: blades at the Training
+    // Grounds, the feast at the Feasting Field. The Einherjar's
+    // Rest stays quiet — quiet grass is the point of it.
+    if (name === 'The Training Grounds') sfx('valhalla-sword-clash', playerPos());
+    else if (name === 'The Feasting Field') sfx('valhalla-feast', playerPos());
   }, []);
 
   // --- mouse drag to look (desktop) ---------------------------------------
@@ -274,12 +364,18 @@ export default function ValhallaPage() {
             ? 'Left stick to walk · drag the right side to look around · walk through a glowing arch to travel'
             : 'WASD or arrows to walk · drag to look around · Shift to run · walk through a glowing arch to travel'}
         </p>
+        <p className="mt-1 text-[11px] tracking-wider text-stone-400 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
+          Sound effects by vinish.dev, CC BY 4.0
+        </p>
         <RealmLifeLine realmKey="valhalla" />
       </div>
 
-      <div className="absolute left-4 top-4 z-30">
+      <div className="absolute left-4 top-4 z-30 flex gap-2">
         <OrbButton href="/" ariaLabel="Leave Valhalla" accent="#ffffff">
           <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>←</span>
+        </OrbButton>
+        <OrbButton onClick={toggleMute} ariaLabel={muted ? 'Unmute sound' : 'Mute sound'} accent="#ffffff">
+          <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>{muted ? '🔇' : '🔊'}</span>
         </OrbButton>
       </div>
 
@@ -287,7 +383,7 @@ export default function ValhallaPage() {
       {infoHidden && (
         <OrbButton accent="#ffffff" ariaLabel="Show realm information"
           onPointerDown={(e) => e.stopPropagation()}
-          onClick={restoreInfo}
+          onClick={() => { sfxUi('valhalla-ui-tap'); restoreInfo(); }}
           style={{ position: 'absolute', left: '50%', top: 64, transform: 'translateX(-50%)', zIndex: 30 }}>
           <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>ⓘ</span>
         </OrbButton>

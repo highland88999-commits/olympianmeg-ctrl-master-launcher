@@ -102,7 +102,11 @@ test('every realm page wires the shared fade: import, state, main handler, HUD s
       `${realm.label}: the restore button does not re-trigger the fade on the same press`
     );
     assert.ok(
-      page.includes('onClick={restoreInfo}'),
+      page.includes('onClick={restoreInfo}') ||
+        // Sound wrap (site-wide sounds round): the button may call
+        // restoreInfo() inside a handler that also plays a tap —
+        // the overlay still comes back.
+        /onClick=\{[^}]*restoreInfo\(\)/.test(page),
       `${realm.label}: the restore button brings the overlay back`
     );
   }

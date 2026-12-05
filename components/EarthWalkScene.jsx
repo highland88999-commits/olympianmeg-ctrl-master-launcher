@@ -54,6 +54,7 @@ import {
   sphereTangentBasis,
   stepSphereWalker,
 } from '@/lib/planet-walker';
+import { EARTHWALK_STEP_STRIDE } from '@/lib/earthwalk/sounds';
 import { planetMaps, materialForPlanet } from '@/lib/planet-cgi/textures';
 
 // The Moon as seen from Earth: radius 14 at 180 away, 30° up
@@ -190,6 +191,13 @@ function EarthWalkRig({ moveRef, jumpRef, hudRef, spawnFeet = EARTH_WALK_SPAWN_F
   const lookAnchorRef = useRef({ yaw: 0, pitch: 0.35 });
   const lookMovedRef = useRef(false);
   const jumpQueued = useRef(false);
+  // Sound hooks (site-wide sounds, Dec 4, 2026): the page listens
+  // for 'earthwalk:step' / 'earthwalk:land' and plays the footstep /
+  // landing sounds — distance + grounded transitions only, no
+  // physics change.
+  const stepAccRef = useRef(0);
+  const prevFeetRef = useRef(null);
+  const prevGroundedRef = useRef(true);
 
   useEffect(() => {
     const down = (e) => {
@@ -318,6 +326,23 @@ function EarthWalkRig({ moveRef, jumpRef, hudRef, spawnFeet = EARTH_WALK_SPAWN_F
     );
     jumpQueued.current = false;
     const { feet } = walker.current;
+    // Sound hooks: a step every stride walked, a thud on landing.
+    if (prevFeetRef.current) {
+      stepAccRef.current += Math.hypot(
+        feet.x - prevFeetRef.current.x,
+        feet.y - prevFeetRef.current.y,
+        feet.z - prevFeetRef.current.z
+      );
+      if (walker.current.grounded && stepAccRef.current >= EARTHWALK_STEP_STRIDE) {
+        stepAccRef.current = 0;
+        window.dispatchEvent(new CustomEvent('earthwalk:step', { detail: { x: feet.x, y: feet.y, z: feet.z } }));
+      }
+    }
+    prevFeetRef.current = { x: feet.x, y: feet.y, z: feet.z };
+    if (walker.current.grounded && !prevGroundedRef.current) {
+      window.dispatchEvent(new CustomEvent('earthwalk:land', { detail: { x: feet.x, y: feet.y, z: feet.z } }));
+    }
+    prevGroundedRef.current = walker.current.grounded;
     // Camera rides the surface normal: position above the feet,
     // up = the normal, so the horizon tilts as you walk the sphere.
     camera.position.set(

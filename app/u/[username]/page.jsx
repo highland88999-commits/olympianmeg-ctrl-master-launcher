@@ -107,14 +107,46 @@ async function loadProfile(username, type) {
 export async function generateMetadata({ params, searchParams }) {
   const type = searchParams?.v === 'business' ? 'business' : 'personal';
   const data = await loadProfile(params.username, type);
+  const url = `https://olympusverse.com/u/${params.username}`;
+  // NOTE: return the bare name — the root title template appends
+  // " | NEXUS VORTEX". The old code returned the brand itself and rendered
+  // it twice ("… | NEXUS VORTEX | NEXUS VORTEX").
+  const og = {
+    url,
+    siteName: 'NEXUS VORTEX',
+    type: 'profile',
+    locale: 'en_US',
+    images: [{ url: 'https://olympusverse.com/og-image.png', width: 1200, height: 600 }],
+  };
   if (data.profile) {
     const p = data.profile;
+    const name = p.display_name || p.username;
+    const description = (p.bio || 'Olympus user profile.').slice(0, 160);
     return {
-      title: `${p.display_name || p.username} | NEXUS VORTEX`,
-      description: (p.bio || 'Olympus user profile.').slice(0, 160),
+      title: name,
+      description,
+      alternates: { canonical: url },
+      openGraph: { ...og, title: `${name} | NEXUS VORTEX`, description },
+      twitter: {
+        card: 'summary_large_image',
+        title: `${name} | NEXUS VORTEX`,
+        description,
+        images: ['https://olympusverse.com/og-image.png'],
+      },
     };
   }
-  return { title: 'Profile | NEXUS VORTEX' };
+  return {
+    title: 'Profile',
+    description: 'Olympus user profile.',
+    alternates: { canonical: url },
+    openGraph: { ...og, title: 'Profile | NEXUS VORTEX', description: 'Olympus user profile.' },
+    twitter: {
+      card: 'summary_large_image',
+      title: 'Profile | NEXUS VORTEX',
+      description: 'Olympus user profile.',
+      images: ['https://olympusverse.com/og-image.png'],
+    },
+  };
 }
 
 const CSS = `

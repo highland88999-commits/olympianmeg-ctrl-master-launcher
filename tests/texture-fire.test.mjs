@@ -1,6 +1,8 @@
 // Fire wrap (Dec 2, 2026): Merlin's orange wavy flames — a
-// semi-transparent wrap for fire elements, home TBD. The light inside
-// it moves VERTICALLY, rising/flickering upward like real flames.
+// semi-transparent wrap for fire elements. Homes: the Ghost Rider's
+// chain flame shell + the Rider's rising body flames (Dec 5). The
+// light inside it moves VERTICALLY, rising/flickering upward like
+// real flames.
 //
 // Verifies lib/textures/fire.js with stubbed THREE / TextureLoader
 // (no DOM, no WebGL): the map comes from the database entry, the
@@ -18,8 +20,17 @@ import {
   FIRE_SCROLL_UP,
   FIRE_FLICKER_SPEED,
   FIRE_FLICKER_AMPLITUDE,
+  CHAIN_FLAME_BURST_START_S,
+  CHAIN_FLAME_BURST_END_S,
+  CHAIN_FLAME_ASH_END_S,
+  CHAIN_FLAME_MAX_SCALE,
+  BODY_FLAME_CYCLE_S,
+  BODY_FLAME_LIFT,
+  flameRisePose,
   makeFireMaterial,
+  makeChainFlameMaterial,
   scrollFire,
+  chainFlameShell,
 } from '../lib/textures/fire.js';
 
 const THREE = {
@@ -96,4 +107,62 @@ test('scrollFire flickers the opacity around the base, never outside its band', 
       `opacity ${mat.opacity} stays in [${trough}, ${peak}]`);
   }
   assert.ok(FIRE_FLICKER_SPEED > 0 && FIRE_FLICKER_AMPLITUDE > 0);
+});
+
+test('chain-flame material: the fire texture as a transparent shell', () => {
+  const tex = {
+    wrapS: 0,
+    wrapT: 0,
+    repeat: { x: 0, y: 0, set(a, b) { this.x = a; this.y = b; } },
+    offset: { x: 0, y: 0 },
+  };
+  const mat = makeChainFlameMaterial(THREE, tex);
+  assert.equal(mat.map, tex);
+  assert.equal(tex.wrapS, THREE.MirroredRepeatWrapping, 'mirrored S — no seam around the chain');
+  assert.equal(tex.wrapT, THREE.MirroredRepeatWrapping, 'mirrored T — no seam around the chain');
+  assert.deepEqual([tex.repeat.x, tex.repeat.y], [FIRE_REPEAT_X, FIRE_REPEAT_Y]);
+  assert.equal(mat.transparent, true, 'transparent — the chain shows through the flame');
+  assert.equal(mat.opacity, FIRE_OPACITY);
+  assert.equal(mat.blending, THREE.AdditiveBlending, 'fire is light: never darkens behind it');
+  assert.equal(mat.depthWrite, false);
+  assert.equal(mat.side, THREE.DoubleSide);
+});
+
+test('chainFlameShell: still before the burst, outward during it, gone with the ash', () => {
+  assert.deepEqual(chainFlameShell(0), { scale: 1, fade: 1 });
+  assert.deepEqual(chainFlameShell(CHAIN_FLAME_BURST_START_S), { scale: 1, fade: 1 });
+  const mid = chainFlameShell(1.9);
+  assert.ok(mid.scale > 1 && mid.scale < CHAIN_FLAME_MAX_SCALE, `mid-burst scale ${mid.scale}`);
+  assert.equal(mid.fade, 1);
+  assert.deepEqual(chainFlameShell(CHAIN_FLAME_BURST_END_S), { scale: CHAIN_FLAME_MAX_SCALE, fade: 1 });
+  const fading = chainFlameShell(2.9);
+  assert.equal(fading.scale, CHAIN_FLAME_MAX_SCALE);
+  assert.ok(fading.fade > 0 && fading.fade < 1, `ash-phase fade ${fading.fade}`);
+  assert.deepEqual(chainFlameShell(CHAIN_FLAME_ASH_END_S), { scale: CHAIN_FLAME_MAX_SCALE, fade: 0 });
+  assert.deepEqual(chainFlameShell(9), { scale: CHAIN_FLAME_MAX_SCALE, fade: 0 });
+});
+
+test('flameRisePose: a lick starts low and wide, climbs tall and thin, then wraps', () => {
+  const start = flameRisePose(0, 0);
+  assert.equal(start.rise, 0);
+  assert.ok(Math.abs(start.scaleY - 0.85) < 1e-9);
+  assert.ok(Math.abs(start.scaleXZ - 1.15) < 1e-9);
+  assert.equal(start.lift, 0);
+  const mid = flameRisePose(BODY_FLAME_CYCLE_S / 2, 0);
+  assert.ok(Math.abs(mid.rise - 0.5) < 1e-9);
+  assert.ok(mid.scaleY > start.scaleY, 'stretches upward as it climbs');
+  assert.ok(mid.scaleXZ < start.scaleXZ, 'thins as it climbs');
+  assert.ok(mid.lift > 0 && mid.lift < BODY_FLAME_LIFT);
+  const top = flameRisePose(BODY_FLAME_CYCLE_S * 0.999, 0);
+  assert.ok(top.scaleY > mid.scaleY && top.lift > mid.lift);
+  const wrapped = flameRisePose(BODY_FLAME_CYCLE_S, 0);
+  assert.ok(Math.abs(wrapped.rise) < 1e-9, 'a new lick starts after one cycle');
+});
+
+test('flameRisePose: phase staggers the licks so they do not rise in lockstep', () => {
+  const a = flameRisePose(0, 0);
+  const b = flameRisePose(0, 0.5);
+  assert.ok(Math.abs(b.rise - 0.5) < 1e-9);
+  assert.notEqual(a.scaleY, b.scaleY);
+  assert.ok(BODY_FLAME_CYCLE_S > 0 && BODY_FLAME_LIFT > 0);
 });

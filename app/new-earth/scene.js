@@ -1988,7 +1988,10 @@ export function createWorld(canvas, cb) {
       if (!S.grounded || S.jumpY > 0) {
         S.jumpV -= GRAV * dt;
         S.jumpY += S.jumpV * dt;
-        if (S.jumpY <= 0) { S.jumpY = 0; S.jumpV = 0; S.grounded = true; }
+        // Sound hook (site-wide sounds, Dec 4, 2026): the page listens
+        // for 'earth3:land' and plays the landing thud — one line,
+        // no physics change.
+        if (S.jumpY <= 0) { S.jumpY = 0; S.jumpV = 0; S.grounded = true; window.dispatchEvent(new CustomEvent('earth3:land', { detail: { x: S.pos.x, y: S.pos.y, z: S.pos.z } })); }
       }
       // The ground under the walker's feet is the real terrain
       // now (flat 0 on the showcase disc, the feathered

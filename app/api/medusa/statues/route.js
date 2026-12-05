@@ -6,13 +6,18 @@
 // the caller holds the head and enforces their victims-per-use
 // from the stored upgrade level — the client never self-grants
 // a wider gaze). The use counter on medusa_heads rises with
-// every recorded statue. Requires supabase/medusa.sql.
+// every recorded statue. DELETE ?id=... -> crumble ONE statue
+// (Merlin, Dec 4 ~23:53): shooting a statue crumbles it and the
+// shooter collects exactly 3 of one random Mars 2 mining
+// resource. The crumble is the ONLY way a statue goes away —
+// no expiry, no despawn, no other delete path in the app.
+// Requires supabase/medusa.sql.
 export const dynamic = 'force-dynamic';
 
 import { apiGuard } from '@/lib/api-guard';
 import { getServiceClient } from '@/lib/economy/supabase';
 import { getUserFromRequest } from '@/lib/economy/auth';
-import { victimsPerUse } from '@/lib/nether-realm/medusa';
+import { CRUMBLE_REWARD_QTY, STATUE_MODEL_KINDS, randomCrumbleMaterialId, victimsPerUse } from '@/lib/nether-realm/medusa';
 import { sanitizeLabel } from '@/lib/presence';
 
 function isMissingTable(error) {
@@ -29,6 +34,13 @@ function cleanAppearance(raw) {
   const out = {};
   if (typeof raw.color === 'string') out.color = raw.color.slice(0, 16);
   if (typeof raw.characterId === 'string') out.characterId = raw.characterId.slice(0, 80);
+  // The model kind rides inside the appearance (jsonb): only a
+  // kind the renderer knows passes through — an unknown kind is
+  // dropped, never stored, so a statue never renders as the
+  // wrong model (see STATUE_MODEL_KINDS).
+  if (typeof raw.model_kind === 'string' && STATUE_MODEL_KINDS.includes(raw.model_kind)) {
+    out.model_kind = raw.model_kind;
+  }
   return out;
 }
 
@@ -122,4 +134,47 @@ export const POST = apiGuard(async function POST(req) {
       .eq('user_id', auth.user.id);
   } catch { /* the statues stand either way */ }
   return Response.json({ ok: true, statues: data || [] });
+});
+
+// DELETE ?id=... — crumble ONE statue (Merlin, Dec 4 ~23:53).
+// The shooter must be signed in; the server deletes the row and
+// picks the reward — one random Mars 2 mining resource, exactly
+// CRUMBLE_REWARD_QTY of it — so the client never chooses what it
+// collects. The delete itself is the guard against a double
+// collect: it deletes with .select() and counts the rows, so two
+// shooters racing the same statue get one reward between them —
+// the second sees zero rows and is told the statue is already
+// gone. A statue crumbles once, and only here: there is no
+// expiry, no despawn, and no other delete in the app.
+export const DELETE = apiGuard(async function DELETE(req) {
+  const admin = await getServiceClient();
+  if (!admin) throw new Error('The Medusa service is not connected yet.');
+  const auth = await getUserFromRequest(req);
+  if (auth.error) {
+    return Response.json({ ok: false, error: 'Sign in to crumble a statue.' }, { status: 401 });
+  }
+  const id = new URL(req.url).searchParams.get('id') || '';
+  if (!id) {
+    return Response.json({ ok: false, error: 'No statue named.' }, { status: 400 });
+  }
+  const { data, error } = await admin
+    .from('medusa_statues')
+    .delete()
+    .eq('id', id)
+    .select('id');
+  if (error) {
+    if (isMissingTable(error)) {
+      return Response.json({ ok: false, error: 'The Medusa service is not live yet — the tables are staged, not run.' }, { status: 503 });
+    }
+    throw error;
+  }
+  if (!data || data.length === 0) {
+    return Response.json({ ok: false, error: 'That statue is already gone.' }, { status: 404 });
+  }
+  return Response.json({
+    ok: true,
+    statueId: id,
+    materialId: randomCrumbleMaterialId(),
+    qty: CRUMBLE_REWARD_QTY,
+  });
 });
