@@ -11,6 +11,12 @@ import assert from 'node:assert/strict';
 import {
   createLifecycle, chooseRespawnAnchor, carcassSink, carcassFossilDrops,
 } from '../lib/earth2/lifecycle.js';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const scene = readFileSync(join(here, '..', 'components', 'earth2', 'Earth2World.jsx'), 'utf8');
 
 const anchorsGrid = () => {
   const out = [];
@@ -134,5 +140,57 @@ describe('the E2-0680 streamer set (Merlin’s “exploded shards” glance)', (
     for (const flyer of ['quetzalcoatlus', 'hatzegopteryx', 'pteranodon']) {
       assert.ok(slugs.has(flyer), `${flyer} streams at E2-0680`);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// DINO KILL RULES (Merlin, Dec 5, 2026): (a) a killed dino goes
+// STRAIGHT to the Land of the Dead — the body vanishes at once,
+// no standing corpse; (b) dropped items are IMMEDIATELY
+// collectable — the bones spawn at the kill and the tap/walk-up
+// collect has no delay (the body no longer buries them); (c) the
+// respawned dino respawns SOMEWHERE ELSE — the anchor pool is
+// every creature's anchor, and the fallback is a far dry point,
+// never home.
+// ---------------------------------------------------------------------------
+describe('dino kill rules — straight to the Land of the Dead (scene wiring)', () => {
+  it('a hunter kill hides the body at once, and the carcass branch keeps it hidden', () => {
+    const shoot = scene.slice(scene.indexOf('function shootDino(a)'));
+    assert.ok(shoot.includes('a.root.visible = false;'), 'the kill must hide the body at once');
+    const branch = scene.slice(scene.indexOf("if (a.state === 'carcass') {"));
+    assert.ok(branch.includes('a.root.visible = false;'), 'the carcass branch must keep the body hidden');
+    assert.ok(!branch.includes('a.root.visible = sink < 1;'), 'the old sink-gated visibility must be gone');
+  });
+  it('a predator kill hides the body at once too', () => {
+    const kill = scene.slice(scene.indexOf('function killPrey(prey, predator, t)'));
+    assert.ok(kill.includes('prey.root.visible = false;'), 'a predator kill must hide the body at once');
+  });
+  it('the kill still routes the soul and the respawn clock through the lifecycle', () => {
+    const shoot = scene.slice(scene.indexOf('function shootDino(a)'));
+    assert.ok(shoot.includes('lifecycle.kill(a.id, clock.elapsedTime, a.root.position)'),
+      'the soul still goes through lifecycle.kill');
+    assert.ok(shoot.includes('spawnBones(a.root.position, carcass)'), 'the bones still spawn at the kill');
+    const branch = scene.slice(scene.indexOf("if (a.state === 'carcass') {"));
+    assert.ok(branch.includes('carcassSink(a.carcass, t)'), 'the carcass clock still runs for the fossil auto-credit');
+    assert.ok(branch.includes('fossilCreditRef.current(a.carcass.fossilDrops)'), 'the fossil auto-credit still fires');
+  });
+  it('the bones are collectable at once: tap and walk-up, no delay', () => {
+    assert.ok(scene.includes('else if (obj.userData.boneRef) collectBones(obj.userData.boneRef);'),
+      'tapping the bone pile collects it');
+    assert.ok(scene.includes('if (dx * dx + dz * dz < 2.6 * 2.6) collectBones(b);'),
+      'walking up to the bone pile collects it');
+  });
+  it('the respawn pool is every creature anchor, never home as a fallback', () => {
+    const fn = scene.slice(scene.indexOf('function processRespawns(t)'));
+    assert.ok(fn.includes('for (const c of worldCreatures()) {'), 'the pool must walk every creature');
+    assert.ok(!fn.includes("if (c.slug !== rec.entry.slug) continue;"),
+      'the same-slug filter must be gone — a solo species has no far anchor of its own');
+    assert.ok(fn.includes('}) || farRespawnPoint(rec.deathPos || rec.home);'),
+      'the fallback must be a far point, never home');
+    assert.ok(!fn.includes('}) || rec.home;'), 'no respawn may fall back to home');
+    assert.ok(scene.includes('function farRespawnPoint(deathPos)'), 'the far-point fallback must exist');
+    const far = scene.slice(scene.indexOf('function farRespawnPoint(deathPos)'));
+    assert.ok(far.includes('if (d >= 380'), 'the fallback must clear the death distance');
+    assert.ok(far.includes('heightAt(x, z) < 0.3'), 'the fallback must be dry land');
   });
 });

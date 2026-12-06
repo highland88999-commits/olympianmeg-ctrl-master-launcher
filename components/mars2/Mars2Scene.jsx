@@ -1480,7 +1480,7 @@ function PoseReporter({ walkerRef, onPoseChange }) {
 }
 
 // --- scene composition ---------------------------------------------------------
-function SceneContent({ profile, timeOfDay, mode, inputRef, roverCmd, onRoverChange, jumpRef, labelRef, shipCmd, onShipChange, flightAxis, onSpaceEnter, onHpChange, onRespawn, buildMode, buildState, buildPlots, buildAreas, selectedPlotId, onSelectPlot, outpostSiteOverride, onPoseChange }) {
+function SceneContent({ profile, timeOfDay, mode, inputRef, roverCmd, onRoverChange, jumpRef, labelRef, shipCmd, onShipChange, flightAxis, onSpaceEnter, onHpChange, onRespawn, buildMode, buildState, buildPlots, buildAreas, selectedPlotId, onSelectPlot, buildDepotBonus = 0, outpostSiteOverride, onPoseChange }) {
   const orbitRef = useRef();
   const walkerRef = useRef(new THREE.Vector3(WALKER_SPAWN.x, EYE_HEIGHT, WALKER_SPAWN.z));
   const yawRef = useRef(0.6);
@@ -1627,6 +1627,7 @@ function SceneContent({ profile, timeOfDay, mode, inputRef, roverCmd, onRoverCha
         buildings={(buildState && buildState.buildings) || []}
         selectedPlotId={selectedPlotId}
         onSelectPlot={onSelectPlot}
+        depotBonus={buildDepotBonus}
       />
       <RoverModel roverRef={roverRef} />
       <ShipModel shipRef={shipRef} />
@@ -1753,6 +1754,7 @@ export default function Mars2Scene({
   shipCmd, onShipChange, flightAxis = 'horizontal', onSpaceEnter,
   onRespawn,
   buildMode, buildState, buildPlots, buildAreas, selectedPlotId, onSelectPlot,
+  buildDepotBonus = 0,
   outpostSiteOverride, onPoseChange,
 }) {
   useKeys(inputRef);
@@ -1793,6 +1795,7 @@ export default function Mars2Scene({
           shipCmd={shipCmd} onShipChange={onShipChange} flightAxis={flightAxis} onSpaceEnter={onSpaceEnter}
           buildMode={buildMode} buildState={buildState} buildPlots={buildPlots}
           buildAreas={buildAreas} selectedPlotId={selectedPlotId} onSelectPlot={onSelectPlot}
+          buildDepotBonus={buildDepotBonus}
           onHpChange={handleHpChange} onRespawn={onRespawn}
           outpostSiteOverride={outpostSiteOverride} onPoseChange={onPoseChange}
         />

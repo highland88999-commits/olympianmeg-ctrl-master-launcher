@@ -96,6 +96,7 @@ import {
   groundPose,
   loadVehicleStates,
   saveVehicleStates,
+  INTEGRITY_MAX,
   tickVehicleRespawn,
   parcelVehicleId,
   parcelIdForParcelVehicleId,
@@ -104,6 +105,11 @@ import {
   decideBoarding,
   BOARDING_RANGE_M,
   BOAT_MIN_DEPTH_M,
+  summonSpotFor,
+  summonVehicleState,
+  chooseSummonTarget,
+  loadLastDrivenVehicleId,
+  saveLastDrivenVehicleId,
 } from '@/lib/earth2/vehicles';
 import {
   GARAGE_TRANSIT_SPIN_RAD_PER_SEC,
@@ -136,8 +142,13 @@ import {
 } from '@/lib/earth2/sfx';
 import { bridgeHeightAt, bridgeDeckYAt, stepBridgeWalker, BRIDGE_DECK_WIDTH_M } from '@/lib/earth2/bridges';
 import { dressingColliders } from '@/lib/earth2/scatter';
-import { stagedPlacements, STAGED_SOURCE_OVERRIDES, rockTopAt } from '@/lib/earth2/staged-objects';
+import { stagedPlacements, STAGED_SOURCE_OVERRIDES, STAGED_TREE_SHRINK, rockTopAt, placementXZ, stagedBaseY, stagedSinkM } from '@/lib/earth2/staged-objects';
 import { createLoadFailureRegistry, recordLoadFailure, loadFailureList } from '@/lib/earth2/load-failures';
+import {
+  INSTANCE_CHUNK_M, chunkKeyFor, chunkBoundsFor, chunkNearBounds,
+  hasSkinnedMesh, hasMultiMaterialMesh, baseMeshParts,
+  instanceMatrix, buildInstancedMeshes, setInstanceMatrices,
+} from '@/lib/earth2/instancing';
 import { getParticleTexture } from '@/lib/particles/sprites';
 import { makeOceanTexture, scrollOcean, OCEAN_REPEAT, OCEAN_RING_REPEAT } from '@/lib/textures/ocean';
 import { makeBloodTexture, scrollBlood, BLOOD_EMISSIVE, BLOOD_EMISSIVE_INTENSITY, BLOOD_ROUGHNESS } from '@/lib/textures/blood';
@@ -186,6 +197,7 @@ import { equippedWeaponEntry, setActiveWeapon } from '@/lib/backpack/backpack.js
 import { addItem } from '@/lib/backpack/backpack.js';
 import {
   GRAPPLE_COOLDOWN_MS,
+  GRAPPLE_HOOK_ITEM_ID,
   GRAPPLE_RANGE_M,
   GRAPPLE_HOOK_SPEED_MPS,
   GRAPPLE_ARRIVE_DIST_M,
@@ -193,10 +205,11 @@ import {
   GRAPPLE_ROPE_COLOR,
   GRAPPLE_ROPE_LINGER_MS,
   GRAPPLE_ROPE_MAX_AGE_MS,
-  grappleMinHitDistM,
+  GRAPPLE_HOOK_SELF_SKIP_M,
   isGrappleSkippedFoliage,
   grappleHitSkipped,
   grappleTapPoint,
+  grappleReachedTarget,
   isGrappleEquipped,
   isGrappleOwned,
   grappleOwnedUid,
@@ -205,6 +218,7 @@ import {
   grappleHookStep,
   grapplePullStep,
 } from '@/lib/earth2/grapple';
+import { cgiForWeapon, loadWeaponGroup } from '@/lib/weapons/cgi';
 import { EARTH2_STEP_STRIDE } from '@/lib/earth2/sounds';
 import BackpackHud from '@/components/backpack/BackpackHud';
 import Earth2Compass, { E2_COMPASS_TOP_OFFSET_PX } from '@/components/earth2/Earth2Compass';
@@ -1367,6 +1381,13 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
     }
     saveVehicleStates(vehicleStatesRef.current);
   }
+  // VEHICLE SUMMONING (Merlin, Dec 5, 2026): the last machine
+  // driven, remembered device-locally so the call finds it again
+  // after a reload.
+  const lastDrivenVehicleRef = useRef(undefined);
+  if (lastDrivenVehicleRef.current === undefined) {
+    lastDrivenVehicleRef.current = loadLastDrivenVehicleId();
+  }
   const drivingRef = useRef(null);
   // The spec of the machine being driven, for the HUD + flight
   // orbs: the registry + slot lookups first, the ledger state's
@@ -1387,6 +1408,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
   const nearVehicleRef = useRef(null);
   const boardVehicleRef = useRef(() => {});
   const exitVehicleRef = useRef(() => {});
+  const summonVehicleRef = useRef(() => {});
   // ── Parcel sub-level garage (Merlin, 2026-11-13) ──────────────
   // One garage template per OWNED parcel, below ground: the scene
   // builds the room + ramp + wall portal for every parcel this
@@ -1429,6 +1451,12 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
   const grappleStateRef = useRef(() => ({ flying: false, pulling: false, cooling: false }));
   const [grappleCooling, setGrappleCooling] = useState(false);
   const [grappleArmed, setGrappleArmed] = useState(false);
+  // GRAPPLE GUN VIEWMODEL (Merlin, Dec 5, 2026): the scene's
+  // frame loop is a once-mounted closure, so it reads the
+  // equipped state through this ref, synced whenever the
+  // backpack changes (equip / unequip mid-session).
+  const grappleEquippedRef = useRef(false);
+  useEffect(() => { grappleEquippedRef.current = grappleEquipped; }, [grappleEquipped]);
   const setHammondPanel = (open) => {
     hammondOpenRef.current = open;
     setHammondOpen(open);
@@ -1773,6 +1801,52 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       const camera = new THREE.PerspectiveCamera(66, 16 / 10, 0.1, 2400);
       camera.rotation.order = 'YXZ';
 
+      // GRAPPLE GUN VIEWMODEL (Merlin, Dec 5, 2026 — ordered
+      // 04:29): the actual gun visible in hand when equipped.
+      // Earth 2 is first-person with no visible body, so the gun
+      // rides on the CAMERA, not a hand — the same fitted GLB
+      // Middle-earth mounts on its hero's body (loadWeaponGroup
+      // + cgiForWeapon, procedural fallback when the GLB cannot
+      // load). The camera must join the scene for its children
+      // to render. The gun never raycasts: it sits in front of
+      // the camera, so the tap ray and the flying hook would
+      // otherwise catch the gun itself instead of the world.
+      scene.add(camera);
+      const gunMount = new THREE.Group();
+      gunMount.name = 'grapple-gun-viewmodel';
+      gunMount.visible = false;
+      // The fitted spear is 1.8 m long — far too long for a
+      // viewmodel; the mount shrinks it to a handgun read
+      // (~0.63 m) and holds it low-right, barrel forward and a
+      // touch down. The grip is the group origin; the long axis
+      // is +Y, so -90° of pitch lays it along the view.
+      gunMount.position.set(0.32, -0.26, -0.55);
+      gunMount.rotation.set(-Math.PI / 2 + 0.12, 0, 0.1);
+      gunMount.scale.setScalar(0.35);
+      camera.add(gunMount);
+      let gunMuzzleObj = null; // Object3D at the gun's tip — the rope and the hook leave from here.
+      const _gunMuzzlePos = new THREE.Vector3();
+      function gunMuzzleWorldPos() {
+        if (!gunMuzzleObj || !gunMount.visible) return null;
+        gunMuzzleObj.getWorldPosition(_gunMuzzlePos);
+        return _gunMuzzlePos;
+      }
+      loadWeaponGroup(THREE, {
+        ...cgiForWeapon({ id: GRAPPLE_HOOK_ITEM_ID, weaponClass: 'spear' }),
+        weaponClass: 'spear',
+      }).then((group) => {
+        if (cancelled || !group) return;
+        // Never a raycast target, never frustum-culled: it rides
+        // on the camera, so its bounds are meaningless.
+        group.traverse((o) => { o.raycast = () => {}; o.frustumCulled = false; });
+        gunMount.add(group);
+        gunMuzzleObj = new THREE.Object3D();
+        gunMuzzleObj.position.set(0, 1.75, 0); // the fitted tip, just short of the 1.8 m length
+        group.add(gunMuzzleObj);
+      }).catch((err) => {
+        console.warn('[earth2] grapple gun viewmodel failed to load:', err);
+      });
+
       const hemi = new THREE.HemisphereLight(0xd8ecff, 0x40543a, 1.05);
       scene.add(hemi);
       const sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
@@ -1977,7 +2051,17 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       // are the dead animals' own records (state 'carcass'),
       // sinking on the lifecycle's clock where they fell.
       const lifecycle = createLifecycle({ seed: 20261023 });
-      const sway = [];      // plant instances { obj, phase, amp, x, z }
+      const sway = [];      // plant instances { obj, phase, amp, x, z } — or instanced { mesh, index, place, partMatrix, ... }
+      // INSTANCING (Dec 5, 2026): scratch for the per-frame sway
+      // matrix recompose (no allocation per instance per frame).
+      const _swayPlaceM = new THREE.Matrix4();
+      const _swayTmpM = new THREE.Matrix4();
+      const _swayZeroM = new THREE.Matrix4();
+      const _swayQ = new THREE.Quaternion();
+      const _swayE = new THREE.Euler();
+      const _swayV = new THREE.Vector3();
+      const _swayS = new THREE.Vector3();
+      const swayDirtyMeshes = new Set(); // InstancedMeshes whose buffer changed this frame
       const labels = [];    // { el, obj, h, maxDist }
       const disposables = [];
       const track = (o) => { disposables.push(o); return o; };
@@ -2296,6 +2380,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         bases: new Map(), // url -> normalized base scene (not in scene)
         loading: new Map(), // url -> in-flight decode promise (lazy bases, Dec 3 2026)
         placements: [], // { p, x, z, url, clone: null }
+        chunks: new Map(), // (url, 140 m chunk) -> { url, bounds, placements, meshes, parts, fallback }
         activeKeys: new Set(),
         failures: createLoadFailureRegistry(), // failed base URLs — visible, not silent
       };
@@ -2334,12 +2419,29 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         for (const [url, group] of byUrl) {
           if (cancelled) return;
           for (const p of group) {
-            const parcel = { col: p.parcelIndex % 50, row: Math.floor(p.parcelIndex / 50) };
-            const rect = parcelWorldRect(parcel);
-            const x = rect.minX + p.jx * WORLD_CELL_M;
-            const z = rect.minZ + p.jz * WORLD_CELL_M;
+            // One helper for every reader (placementXZ): coral
+            // reefs carry explicit water spots, the rest resolve
+            // from parcel + jitter — never computed twice.
+            const { x, z } = placementXZ(p);
             stagedCache.placements.push({ p, x, z, url, clone: null });
           }
+        }
+        // INSTANCING (Dec 5, 2026): group the GLB placements by
+        // (source URL, 140 m area chunk) — one InstancedMesh set
+        // per chunk per asset, so the hundreds of copies draw as
+        // a handful of meshes and each chunk still culls on its
+        // own. Fittings (url null) stay per-placement — they are
+        // procedural groups, not clones.
+        for (const rec of stagedCache.placements) {
+          if (!rec.url) continue;
+          const chunkKey = chunkKeyFor(rec.x, rec.z);
+          const key = `${rec.url}|${chunkKey}`;
+          let chunk = stagedCache.chunks.get(key);
+          if (!chunk) {
+            chunk = { url: rec.url, bounds: chunkBoundsFor(chunkKey), placements: [], meshes: null, parts: null, fallback: false };
+            stagedCache.chunks.set(key, chunk);
+          }
+          chunk.placements.push(rec);
         }
       }
 
@@ -2490,50 +2592,65 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         const r2 = STAGED_VISIBLE_M * STAGED_VISIBLE_M;
         for (let i = 0; i < stagedCache.placements.length; i++) {
           const rec = stagedCache.placements[i];
+          if (!rec.fitting) continue; // GLB placements live in the chunks below
           const dx = rec.x - px;
           const dz = rec.z - pz;
           const near = dx * dx + dz * dz < r2;
           // Procedural fittings: the group is built once and added
           // / removed whole (no cloning). Collected shards stay out.
-          if (rec.fitting) {
-            if (rec.fitting.kind === 'shard' && rec.fitting.collected) {
-              if (rec.fitting.inScene) {
-                stagedGroup.remove(rec.fitting.group);
-                rec.fitting.inScene = false;
-              }
-              continue;
-            }
-            if (near && !rec.fitting.inScene) {
-              stagedGroup.add(rec.fitting.group);
-              rec.fitting.inScene = true;
-            } else if (!near && rec.fitting.inScene) {
+          if (rec.fitting.kind === 'shard' && rec.fitting.collected) {
+            if (rec.fitting.inScene) {
               stagedGroup.remove(rec.fitting.group);
               rec.fitting.inScene = false;
             }
             continue;
           }
-          if (near && !rec.clone) {
-            const base = stagedCache.bases.get(rec.url);
+          if (near && !rec.fitting.inScene) {
+            stagedGroup.add(rec.fitting.group);
+            rec.fitting.inScene = true;
+          } else if (!near && rec.fitting.inScene) {
+            stagedGroup.remove(rec.fitting.group);
+            rec.fitting.inScene = false;
+          }
+        }
+        // INSTANCING (Dec 5, 2026): GLB placements draw as one
+        // InstancedMesh set per (asset, 140 m chunk) — the chunk
+        // shows when the walker comes within 150 m of its bounds
+        // (the same radius the per-placement cull used), and its
+        // meshes toggle visible instead of cloning per placement.
+        // A skinned or multi-material base falls back to the old
+        // per-placement clones (every staged GLB measured Dec 5
+        // is one mesh, one material, no skin — the fallback is
+        // belt and braces for a future asset).
+        for (const chunk of stagedCache.chunks.values()) {
+          const near = chunkNearBounds(chunk.bounds, px, pz, STAGED_VISIBLE_M);
+          if (!chunk.meshes && !chunk.fallback) {
+            if (!near) continue;
+            const base = stagedCache.bases.get(chunk.url);
             // LAZY BASES (Dec 3, 2026): the base decodes on first
-            // need — kick it off now and clone on the next tick
+            // need — kick it off now and build on the next tick
             // (at most 1 s later), instead of decoding all 70
             // at boot.
-            if (!base) { ensureStagedBase(rec.url); continue; }
-            const clone = base.clone(true);
-            clone.scale.multiplyScalar(rec.p.scaleM);
-            clone.rotation.y = (rec.p.headingDeg * Math.PI) / 180;
-            // GROUNDING (Dec 4, 2026): the base is normalized so
-            // its base sits at y=0 in the clone's own frame (the
-            // centering offset is baked into the base's children),
-            // so the clone's y IS the model's base height. The
-            // terrain surface is exactly heightAt (the chunk mesh
-            // sits at Y=0, terrain-streaming.js), so the base goes
-            // 1 mm under the surface — flush, not floating, not
-            // half buried. The old code set y = heightAt while the
-            // offset still lived on base.position, and this
-            // position.set overwrote it — burying every staged
-            // object by half its height.
-            clone.position.set(rec.x, heightAt(rec.x, rec.z) - 0.001, rec.z);
+            if (!base) { ensureStagedBase(chunk.url); continue; }
+            if (hasSkinnedMesh(base) || hasMultiMaterialMesh(base)) { chunk.fallback = true; continue; }
+            const parts = baseMeshParts(THREE, base);
+            const places = chunk.placements.map((rec) => ({
+              x: rec.x,
+              // GROUNDING (Dec 4, 2026; ground-span seat Dec 5):
+              // the base is normalized so its base sits at y=0 in
+              // the clone's own frame, so the seat is the LOWEST
+              // terrain under the footprint (stagedBaseY) — white
+              // rocks sink a quarter of their height below it
+              // (stagedSinkM — the base goes UNDERGROUND, Dec 5);
+              // then 1 mm under the surface — flush, not floating,
+              // not half buried.
+              y: stagedBaseY(rec.p) - stagedSinkM(rec.p) - 0.001,
+              z: rec.z,
+              heading: (rec.p.headingDeg * Math.PI) / 180,
+              scale: rec.p.scaleM,
+            }));
+            const meshes = buildInstancedMeshes(THREE, parts, places.length);
+            setInstanceMatrices(THREE, meshes, parts, places);
             // GRAPPLE — GROUND FOLIAGE (Merlin, 2026-11-14, fifth
             // report): staged grass tufts and shrub clusters carry
             // grappleSkip, so both hook raycasts fly past their
@@ -2541,13 +2658,38 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
             // keep their trunks grappleable (see
             // isGrappleSkippedFoliage — only 2 m tufts/shrubs
             // fall under the 4 m line).
-            if (isGrappleSkippedFoliage(rec.p.category, rec.p.scaleM)) clone.userData.grappleSkip = true;
-            clone.updateMatrixWorld(true);
-            stagedGroup.add(clone);
-            rec.clone = clone;
-          } else if (!near && rec.clone) {
-            stagedGroup.remove(rec.clone);
-            rec.clone = null;
+            const first = chunk.placements[0];
+            if (isGrappleSkippedFoliage(first.p.category, first.p.scaleM)) {
+              for (const m of meshes) m.userData.grappleSkip = true;
+            }
+            for (const m of meshes) stagedGroup.add(m);
+            chunk.parts = parts;
+            chunk.meshes = meshes;
+          }
+          if (chunk.meshes) {
+            for (const m of chunk.meshes) m.visible = near;
+            continue;
+          }
+          if (!chunk.fallback) continue;
+          // Fallback: skinned or multi-material base — the old
+          // per-placement clones, same seat and grapple rule.
+          for (const rec of chunk.placements) {
+            const dx = rec.x - px;
+            const dz = rec.z - pz;
+            const recNear = dx * dx + dz * dz < r2;
+            if (recNear && !rec.clone) {
+              const clone = stagedCache.bases.get(chunk.url).clone(true);
+              clone.scale.multiplyScalar(rec.p.scaleM);
+              clone.rotation.y = (rec.p.headingDeg * Math.PI) / 180;
+              clone.position.set(rec.x, stagedBaseY(rec.p) - stagedSinkM(rec.p) - 0.001, rec.z);
+              if (isGrappleSkippedFoliage(rec.p.category, rec.p.scaleM)) clone.userData.grappleSkip = true;
+              clone.updateMatrixWorld(true);
+              stagedGroup.add(clone);
+              rec.clone = clone;
+            } else if (!recNear && rec.clone) {
+              stagedGroup.remove(rec.clone);
+              rec.clone = null;
+            }
           }
         }
       }
@@ -2837,11 +2979,48 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           // cache keeps the one shared copy (keepShared: the
           // teardown never disposes what the cache owns).
           const baseScene = await loadModelCached(entry);
+          // INSTANCING (Dec 5, 2026): one InstancedMesh set for
+          // the whole unit's instances of this species — the
+          // unit IS the chunk here, so no further grouping is
+          // needed. Trees render 0.85× (Merlin: "make them a bit
+          // smaller" — the same STAGED_TREE_SHRINK the staged
+          // trees wear). A skinned or multi-material base falls
+          // back to the old per-instance clones (every dressing
+          // GLB measured Dec 5 is one mesh, one material, no
+          // skin — the fallback is belt and braces).
+          const treeShrink = entry.scaleM >= 4 ? STAGED_TREE_SHRINK : 1;
+          const amp = entry.scaleM > 4 ? 0.016 : 0.03;
+          const holder = normalize(baseScene.clone(), entry);
+          if (!hasSkinnedMesh(holder) && !hasMultiMaterialMesh(holder)) {
+            const parts = baseMeshParts(THREE, holder);
+            const places = instances.map((rec) => ({
+              x: rec.x, y: heightAt(rec.x, rec.z) - 0.1, z: rec.z,
+              heading: rec.heading, scale: rec.scale * treeShrink,
+            }));
+            const meshes = buildInstancedMeshes(THREE, parts, places.length, true);
+            setInstanceMatrices(THREE, meshes, parts, places);
+            // GRAPPLE — GROUND FOLIAGE (Merlin, 2026-11-14, fifth
+            // report): short plants carry grappleSkip, so both
+            // hook raycasts fly past their leaves to the real
+            // target behind them. Tall plants keep their trunks
+            // grappleable (see isGrappleSkippedFoliage).
+            if (isGrappleSkippedFoliage(entry.kind, entry.scaleM)) {
+              for (const m of meshes) m.userData.grappleSkip = true;
+            }
+            for (const m of meshes) { scene.add(m); added.push(m); }
+            places.forEach((place, i) => {
+              for (let j = 0; j < meshes.length; j++) {
+                sway.push({ mesh: meshes[j], index: i, place, partMatrix: parts[j].matrix, phase: rng() * 6.28, amp, x: place.x, z: place.z, owner, hidden: false });
+              }
+            });
+            setStatusFor(entry.slug, 'placed');
+            return { roots: added, keepShared: true };
+          }
           instances.forEach((rec) => {
             const inst = baseScene.clone();
-            const holder = normalize(inst, entry);
+            const holder2 = normalize(inst, entry);
             const root = new THREE.Group();
-            root.add(holder);
+            root.add(holder2);
             // GRAPPLE — GROUND FOLIAGE (Merlin, 2026-11-14, fifth
             // report): short plants carry grappleSkip, so both
             // hook raycasts fly past their leaves to the real
@@ -2850,10 +3029,10 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
             if (isGrappleSkippedFoliage(entry.kind, entry.scaleM)) root.userData.grappleSkip = true;
             root.position.set(rec.x, heightAt(rec.x, rec.z) - 0.1, rec.z);
             root.rotation.y = rec.heading;
-            root.scale.setScalar(rec.scale);
+            root.scale.setScalar(rec.scale * treeShrink);
             scene.add(root);
             added.push(root);
-            sway.push({ obj: root, phase: rng() * 6.28, amp: entry.scaleM > 4 ? 0.016 : 0.03, x: rec.x, z: rec.z, owner });
+            sway.push({ obj: root, phase: rng() * 6.28, amp, x: rec.x, z: rec.z, owner });
           });
           setStatusFor(entry.slug, 'placed');
           return { roots: added, keepShared: true };
@@ -4348,6 +4527,8 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
               : onDeck ? deckY : heightAt(st.x, st.z),
         };
         ensureSfx();
+        lastDrivenVehicleRef.current = id;
+        saveLastDrivenVehicleId(id);
         drivingRef.current = id;
         if (!cancelled) {
           setDriving(id);
@@ -4430,6 +4611,8 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
             walker.yaw = (st.heading || 0) + Math.PI;
           }
         }
+        lastDrivenVehicleRef.current = id;
+        saveLastDrivenVehicleId(id);
         drivingRef.current = null;
         speedoRef.current = null;
         saveVehicleStates(vehicleStatesRef.current);
@@ -4438,8 +4621,94 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           ? '⛵ Stepped ashore — the River Runner rides where you left her.'
           : '🚶 Stepped out — the machine stays where you left it.');
       }
+      // VEHICLE SUMMONING (Merlin, Dec 5, 2026): leave a
+      // machine anywhere — even in your base — and call it back
+      // IN FRONT OF YOU. On foot only. The machine lands parked
+      // in front of the walker, facing away, ready to board; it
+      // stays where summoned until moved. A wreck's replacement
+      // is on its way and a ditched VTOL is sinking — neither
+      // answers. A boat needs water in front of the walker: the
+      // spot scans forward up to 40 m for depth to float her in.
+      // The spot must be clear ground: when it lands inside a
+      // solid collider the ring around the walker is tried at the
+      // same distance, and a fully blocked ring refuses honestly.
+      function summonVehicle() {
+        if (drivingRef.current) {
+          noticeRef.current('🚗 You are already driving — step out first.');
+          return;
+        }
+        if (buildModeRef.current.active) {
+          noticeRef.current('🔨 Finish building first — then summon.');
+          return;
+        }
+        const myKey = claimKeyForUser(buildPropsRef.current && buildPropsRef.current.user);
+        const candidates = [];
+        for (const [id, st] of Object.entries(vehicleStatesRef.current)) {
+          if (!st || st.wrecked || st.ditched) continue;
+          const spec = vehicleSpecForInstance(id) || (st.slug ? modelSpec(st.slug) : null);
+          if (!spec) continue;
+          const mine = isParcelVehicleId(id)
+            ? parcelVehicleIsMine(parcelIdForParcelVehicleId(id))
+            : (st.claimedBy ? st.claimedBy === myKey : false);
+          if (!mine) continue;
+          candidates.push({ id, state: st, spec });
+        }
+        const target = chooseSummonTarget(candidates, walker, lastDrivenVehicleRef.current);
+        if (!target) {
+          noticeRef.current(candidates.length
+            ? '🚗 Your machines are already here.'
+            : '🚗 No machine of yours to summon — drive one first, then call it back.');
+          return;
+        }
+        let spot = summonSpotFor(walker, target.spec);
+        if (target.spec.water) {
+          // A boat needs water in front of the walker: scan
+          // forward up to 40 m for depth to float her in.
+          const fx = -Math.sin(walker.yaw || 0);
+          const fz = -Math.cos(walker.yaw || 0);
+          let wet = null;
+          for (let d = spot.distanceM; d <= 40; d += 2) {
+            const wx = walker.x + fx * d;
+            const wz = walker.z + fz * d;
+            if (waterDepthAt(wx, wz) >= BOAT_MIN_DEPTH_M) { wet = { x: wx, z: wz }; break; }
+          }
+          if (!wet) {
+            noticeRef.current('🌊 No water in front of you — the River Runner needs somewhere to float.');
+            return;
+          }
+          spot = { ...spot, x: wet.x, z: wet.z };
+        } else {
+          // Clear ground: if the spot lands inside a solid
+          // collider, try the ring around the walker at the same
+          // distance; refuse honestly when nowhere is clear.
+          const cols = currentColliders();
+          const radius = target.spec.radius || 3;
+          const clearAt = (x, z) => !cols.some((c) => Math.hypot(x - c.x, z - c.z) < c.r + radius);
+          if (!clearAt(spot.x, spot.z)) {
+            let found = null;
+            for (let sIdx = 0; sIdx < 8 && !found; sIdx++) {
+              const a = (sIdx / 8) * Math.PI * 2;
+              const cx = walker.x + Math.cos(a) * spot.distanceM;
+              const cz = walker.z + Math.sin(a) * spot.distanceM;
+              if (clearAt(cx, cz)) found = { x: cx, z: cz, heading: Math.atan2(Math.cos(a), Math.sin(a)) };
+            }
+            if (!found) {
+              noticeRef.current('🚗 No clear ground in front of you — step into the open and call again.');
+              return;
+            }
+            spot = { ...spot, x: found.x, z: found.z, heading: found.heading };
+          }
+        }
+        vehicleStatesRef.current[target.id] = summonVehicleState(target.state, spot);
+        saveVehicleStates(vehicleStatesRef.current);
+        // The stream tick mounts her at the new spot within a
+        // quarter second (vehicle units anchor on live state);
+        // the per-frame pose loop seats her from the state.
+        noticeRef.current(`🚗 The ${target.spec.name} pulls up in front of you.`);
+      }
       boardVehicleRef.current = (slug) => boardVehicle(slug);
       exitVehicleRef.current = () => exitVehicle();
+      summonVehicleRef.current = () => summonVehicle();
       removeGaragePortalRef.current = (parcelId) => removeGaragePortalMesh(parcelId);
       toggleDriveCamRef.current = () => {
         const next = driveCamRef.current === 'third' ? 'first' : 'third';
@@ -4980,6 +5249,14 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         a.alive = false;
         a.state = 'carcass';
         a.carcass = carcass;
+        // STRAIGHT TO THE LAND OF THE DEAD (Merlin, Dec 5, 2026):
+        // the body vanishes at once — no standing corpse (his Dec
+        // 5 video: the killed Stego stayed standing). The soul
+        // already went through lifecycle.kill; the carcass record
+        // keeps the respawn clock and the fossil auto-credit
+        // running while invisible, and the label hides with the
+        // root (the label loop skips invisible objects).
+        a.root.visible = false;
         // Life-line cause: gunfire is the hunter's kill.
         a.deathCause = 'hunter';
         // Bones for the taking (Merlin, 2026-10-31): the kill drops
@@ -5509,6 +5786,10 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         prey.alive = false;
         prey.state = 'carcass';
         prey.carcass = carcass;
+        // STRAIGHT TO THE LAND OF THE DEAD (Merlin, Dec 5, 2026):
+        // the body vanishes at once, as in a hunter's kill — the
+        // carcass record keeps the respawn clock running invisibly.
+        prey.root.visible = false;
         // Life-line cause: the guardian's kill is the guardian's;
         // every other caught chase is predation.
         prey.deathCause = predator && predator.entry && predator.entry.guardian ? 'guardian' : 'predation';
@@ -5522,6 +5803,25 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           predator.beh.hunger = 0.08;
           setBehaviourMode(predator.beh, 'eat', 16 + rng() * 14);
         }
+      }
+
+      // A respawn NEVER comes back to the same spot (Merlin,
+      // Dec 5, 2026): when no anchor answers, the fallback is a
+      // far dry point — never home. Twenty deterministic samples;
+      // the first that clears both distances wins, else the
+      // farthest sampled point.
+      function farRespawnPoint(deathPos) {
+        let best = null;
+        let bestD = -Infinity;
+        for (let i = 0; i < 20; i++) {
+          const x = -690 + rng() * 1380;
+          const z = -690 + rng() * 1380;
+          if (heightAt(x, z) < 0.3) continue;
+          const d = Math.hypot(x - deathPos.x, z - deathPos.z);
+          if (d >= 380 && Math.hypot(x - walker.x, z - walker.z) >= 240) return { x, z };
+          if (d > bestD) { bestD = d; best = { x, z }; }
+        }
+        return best || { x: -deathPos.x, z: -deathPos.z };
       }
 
       // Due respawns: stand the dead back up at a far anchor —
@@ -5549,15 +5849,21 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
             const fam = rec.deathPos
               ? familyForParcel(parcelAtWorld(rec.deathPos.x, rec.deathPos.z))
               : null;
+            // SOMEWHERE ELSE (Merlin, Dec 5, 2026): the pool is
+            // EVERY creature's anchor, not just this species' — a
+            // solo species (one T-Rex) has no far anchor of its
+            // own, so the old pool sent it back to the same spot.
+            // The distance law (380 m from the death, 240 m from
+            // the walker) still rules, and the same biome family
+            // is still preferred.
             const anchors = [];
             for (const c of worldCreatures()) {
-              if (c.slug !== rec.entry.slug) continue;
               anchors.push({ x: c.x, z: c.z, family: familyForParcel(parcelAtWorld(c.x, c.z)) });
               if (c.walk) anchors.push({ x: c.walk.cx, z: c.walk.cz, family: familyForParcel(parcelAtWorld(c.walk.cx, c.walk.cz)) });
             }
             const anchor = chooseRespawnAnchor(anchors, {
               deathPos: rec.deathPos || rec.home, playerPos: walker, family: fam, rng,
-            }) || rec.home;
+            }) || farRespawnPoint(rec.deathPos || rec.home);
             rec.root.position.set(anchor.x, heightAt(anchor.x, anchor.z), anchor.z);
             rec.root.rotation.set(0, rng() * Math.PI * 2, 0);
             rec.root.visible = true;
@@ -5830,8 +6136,13 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         const tempo = a.tempo || 1;
 
         if (a.state === 'carcass') {
-          // The dead lie where they fell, then sink away on the
-          // lifecycle's clock while their respawn counts down.
+          // The dead are already gone — the body went straight to
+          // the Land of the Dead at the kill (Dec 5, 2026), so the
+          // root stays invisible for the whole linger. Only the
+          // lifecycle's clock still runs here: the fossil
+          // auto-credit fires when the sink completes, and the
+          // respawn counts down invisibly.
+          a.root.visible = false;
           const sink = carcassSink(a.carcass, t);
           // As the carcass finishes sinking, its fossil roll (the
           // lifecycle's fossilHook) is credited to the backpack —
@@ -5843,7 +6154,6 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           a.root.position.y = heightAt(a.root.position.x, a.root.position.z)
             - sink * (a.entry.scaleM * 0.16 + 0.35);
           a.root.rotation.z = sink * 0.4;
-          a.root.visible = sink < 1;
           return;
         }
 
@@ -6234,6 +6544,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         hookX: 0, hookY: 0, hookZ: 0,       // hook position
         hookVX: 0, hookVY: 0, hookVZ: 0,    // hook velocity (m/s)
         throwOX: 0, throwOZ: 0,             // where the throw started (range check)
+        target: null,         // the tapped point the hook was thrown at (null: aimed along the camera)
         attached: false,      // hook has caught something
         buttonHeld: false,    // the 🪝 button is currently held down
         // Pull state
@@ -6289,9 +6600,12 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       function updateGrappleRope() {
         if (!grapple.rope) return;
         const standY = grapple.standY != null ? grapple.standY : heightAt(walker.x, walker.z);
-        const ax = walker.x;
-        const ay = standY + 1.5 * shrinkRef.current.scale;
-        const az = walker.z;
+        // The rope leaves from the gun's muzzle when the
+        // viewmodel is up — the eye is the fallback.
+        const muzzle = gunMuzzleWorldPos();
+        const ax = muzzle ? muzzle.x : walker.x;
+        const ay = muzzle ? muzzle.y : standY + 1.5 * shrinkRef.current.scale;
+        const az = muzzle ? muzzle.z : walker.z;
         // While the hook flies, the rope's far end is the hook
         // itself; once attached, it's the anchor.
         const bx = grapple.flying && !grapple.attached ? grapple.hookX : grapple.anchorX;
@@ -6313,8 +6627,14 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       // catches the first thing it hits (attach → the pull
       // begins) or reels back on a miss. Tap again mid-flight
       // or mid-pull to cut loose. Simple, no hold mechanic.
-      function startGrappleThrow(aimDir) {
+      function startGrappleThrow(aimDir, target) {
         const now = performance.now();
+        // The tapped point rides with the throw — the flying hook
+        // attaches when it reaches it (grappleReachedTarget), so
+        // a target the tap verified still catches even when the
+        // segment raycast misses it. A camera-aimed throw has no
+        // point: null, and the arrival check stays off.
+        grapple.target = target || null;
         // Tap mid-pull: cut the rope, drop where you are.
         if (grapple.pulling) {
           grapple.pulling = false;
@@ -6347,9 +6667,12 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           ? new THREE.Vector3(aimDir.x, aimDir.y, aimDir.z).normalize()
           : new THREE.Vector3();
         if (!aimDir) camera.getWorldDirection(dir);
-        grapple.hookX = walker.x;
-        grapple.hookY = heightAt(walker.x, walker.z) + walkerEyeM(shrinkRef.current.scale);
-        grapple.hookZ = walker.z;
+        // The hook leaves from the gun's muzzle when the
+        // viewmodel is up — the eye is the fallback.
+        const muzzlePos = gunMuzzleWorldPos();
+        grapple.hookX = muzzlePos ? muzzlePos.x : walker.x;
+        grapple.hookY = muzzlePos ? muzzlePos.y : heightAt(walker.x, walker.z) + walkerEyeM(shrinkRef.current.scale);
+        grapple.hookZ = muzzlePos ? muzzlePos.z : walker.z;
         grapple.hookVX = dir.x * GRAPPLE_HOOK_SPEED_MPS;
         grapple.hookVY = dir.y * GRAPPLE_HOOK_SPEED_MPS;
         grapple.hookVZ = dir.z * GRAPPLE_HOOK_SPEED_MPS;
@@ -6407,13 +6730,26 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           new THREE.Vector3(prev.x, prev.y, prev.z), segDir, 0, segLen + 0.5);
         const hits = rc.intersectObjects(scene.children, true);
         for (const h of hits) {
-          // SHRUNKEN EYE (Merlin, 2026-11-14): the flying hook
-          // leaves from an eye inside the ground plants — the
-          // shared skip (grappleHitSkipped) passes the leaves in
-          // the walker's face, as in the tap ray, so the hook
-          // flies to the real target instead of the first leaf.
-          if (grappleHitSkipped(h, grappleMinHitDistM(shrinkRef.current.scale))) continue;
+          // EARTH 2 IN-BETWEEN (Dec 5, 2026): the segment raycast
+          // starts at the hook itself, so it skips only the hook
+          // head (5 cm). The old eye-based 0.5–1.0 m skip was
+          // applied to segment-relative distances — any surface
+          // within half a metre of a segment's start was
+          // invisible, so the hook tunnelled through thin targets
+          // and FrontSide bodies and flew the full 200 m. The
+          // flag skip still passes the leaves in a shrunken
+          // walker's face, as in the tap ray.
+          if (grappleHitSkipped(h, GRAPPLE_HOOK_SELF_SKIP_M)) continue;
           attachGrapple(h.point.x, h.point.y, h.point.z);
+          return 'attached';
+        }
+        // ARRIVED (EARTH 2 IN-BETWEEN, Dec 5, 2026): the hook
+        // reached the spot it was thrown at — the tap verified
+        // that point on a real surface, so it catches even when
+        // the segment raycast missed it (a leg that stepped
+        // aside, a thin trunk, a culled face).
+        if (grapple.target && grappleReachedTarget(prev, next, grapple.target)) {
+          attachGrapple(grapple.target.x, grapple.target.y, grapple.target.z);
           return 'attached';
         }
         // Terrain along the hook's path.
@@ -7488,11 +7824,13 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         const eye = raycaster.ray.origin;
         const dir = raycaster.ray.direction;
         // The tap's target is the first hit the hook may catch —
-        // the shared skip (grappleTapPoint) passes the leaves in
+        // the flag-only skip (grappleTapPoint) passes the leaves in
         // a shrunken walker's face, shards, and sky, so the tap
-        // promises only what the flying hook can catch.
+        // promises only what the flying hook can catch — even at
+        // point-blank, where the old distance skip threw away the
+        // very surface the user was touching (Dec 5, 2026).
         const hits = raycaster.intersectObjects(scene.children, true);
-        let point = grappleTapPoint(hits, grappleMinHitDistM(shrinkRef.current.scale));
+        let point = grappleTapPoint(hits);
         if (!point) {
           // Open ground: march the ray against the terrain the
           // walker's feet read (the same ground the flying hook
@@ -7518,7 +7856,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           x: point.x - eye.x,
           y: point.y - eye.y,
           z: point.z - eye.z,
-        });
+        }, point);
         if (status === 'thrown') {
           grappleArmedRef.current = false;
           setGrappleArmed(false);
@@ -8275,26 +8613,64 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         }
         const group = new THREE.Group();
         try {
+          // INSTANCING (Dec 5, 2026): the foliage mixes species,
+          // so group it by slug first — one decode and one
+          // InstancedMesh set per species per parcel unit. Trees
+          // render 0.85× (the same STAGED_TREE_SHRINK the staged
+          // trees wear). A skinned or multi-material base falls
+          // back to the old per-entry clones. Rocks and craters
+          // below are procedural, not GLBs — they stay as-is.
+          const foliageBySlug = new Map();
           for (const f of [...d.foliage, ...extraFoliage]) {
-            const entry = EARTH2_MODEL_BY_SLUG.get(f.slug);
+            if (!foliageBySlug.has(f.slug)) foliageBySlug.set(f.slug, []);
+            foliageBySlug.get(f.slug).push(f);
+          }
+          for (const [slug, list] of foliageBySlug) {
+            const entry = EARTH2_MODEL_BY_SLUG.get(slug);
             if (!entry || !entry.file) continue;
             const base = await loadModelCached(entry);
             const holder = normalize(base.clone(), entry);
-            const root = new THREE.Group();
-            root.add(holder);
-            // GRAPPLE — GROUND FOLIAGE (Merlin, 2026-11-14, fifth
-            // report): short dressing plants carry grappleSkip,
-            // so both hook raycasts fly past their leaves to the
-            // real target behind them. Tall dressing trees keep
-            // their trunks grappleable (see
-            // isGrappleSkippedFoliage).
-            if (isGrappleSkippedFoliage(entry.kind, entry.scaleM)) root.userData.grappleSkip = true;
-            root.position.set(f.x, heightAt(f.x, f.z) - 0.1, f.z);
-            root.rotation.y = f.heading;
-            root.scale.setScalar(f.scale);
-            group.add(root);
-            if (f.role !== 'cover') {
-              sway.push({ obj: root, phase: rng() * 6.28, amp: entry.scaleM > 4 ? 0.016 : 0.03, x: f.x, z: f.z, owner: unit.key });
+            const treeShrink = entry.scaleM >= 4 ? STAGED_TREE_SHRINK : 1;
+            const amp = entry.scaleM > 4 ? 0.016 : 0.03;
+            const places = list.map((f) => ({
+              x: f.x, y: heightAt(f.x, f.z) - 0.1, z: f.z,
+              heading: f.heading, scale: f.scale * treeShrink,
+            }));
+            if (!hasSkinnedMesh(holder) && !hasMultiMaterialMesh(holder)) {
+              const parts = baseMeshParts(THREE, holder);
+              const meshes = buildInstancedMeshes(THREE, parts, places.length, true);
+              setInstanceMatrices(THREE, meshes, parts, places);
+              // GRAPPLE — GROUND FOLIAGE (Merlin, 2026-11-14,
+              // fifth report): short dressing plants carry
+              // grappleSkip, so both hook raycasts fly past
+              // their leaves to the real target behind them.
+              // Tall dressing trees keep their trunks
+              // grappleable (see isGrappleSkippedFoliage).
+              if (isGrappleSkippedFoliage(entry.kind, entry.scaleM)) {
+                for (const m of meshes) m.userData.grappleSkip = true;
+              }
+              for (const m of meshes) group.add(m);
+              places.forEach((place, i) => {
+                if (list[i].role === 'cover') return; // cover does not sway
+                for (let j = 0; j < meshes.length; j++) {
+                  sway.push({ mesh: meshes[j], index: i, place, partMatrix: parts[j].matrix, phase: rng() * 6.28, amp, x: place.x, z: place.z, owner: unit.key, hidden: false });
+                }
+              });
+              continue;
+            }
+            for (let i = 0; i < list.length; i++) {
+              const f = list[i];
+              const holder2 = normalize(base.clone(), entry);
+              const root = new THREE.Group();
+              root.add(holder2);
+              if (isGrappleSkippedFoliage(entry.kind, entry.scaleM)) root.userData.grappleSkip = true;
+              root.position.set(f.x, heightAt(f.x, f.z) - 0.1, f.z);
+              root.rotation.y = f.heading;
+              root.scale.setScalar(f.scale * treeShrink);
+              group.add(root);
+              if (f.role !== 'cover') {
+                sway.push({ obj: root, phase: rng() * 6.28, amp, x: f.x, z: f.z, owner: unit.key });
+              }
             }
           }
         } catch (err) { /* a species that fails leaves the parcel bare, never broken */ }
@@ -9272,6 +9648,12 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         }
         syncParcel(false);
         applyParcelShrink();
+        // GRAPPLE GUN VIEWMODEL: the gun rides in hand on foot
+        // while the hook is equipped — never while driving or
+        // building, where the camera is third-person or orbiting.
+        // Armed, it rides a touch higher: the ready cue.
+        gunMount.visible = grappleEquippedRef.current && !drivingRef.current && !buildModeRef.current.active;
+        gunMount.position.y = grappleArmedRef.current ? -0.20 : -0.26;
         // GARAGE — WALK INTO A PORTAL (Merlin, 2026-11-13): on
         // foot (not driving, not building), walking into a placed
         // surface portal takes the owner down to the garage, and
@@ -9626,13 +10008,63 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         }
         for (const s of sway) {
           const d2 = (s.x - walker.x) ** 2 + (s.z - walker.z) ** 2;
-          s.obj.visible = d2 < 260 * 260;
+          if (!s.mesh) {
+            s.obj.visible = d2 < 260 * 260;
+            if (d2 < 200 * 200) {
+              // swayClock runs at the real wind's pace (env.wx).
+              s.obj.rotation.z = Math.sin(swayClock * 0.85 + s.phase) * s.amp * 0.85;
+              s.obj.rotation.x = Math.cos(swayClock * 0.6 + s.phase) * s.amp * 0.5;
+            }
+            continue;
+          }
+          // INSTANCING (Dec 5, 2026): an instanced plant sways by
+          // rewriting its matrix — the same tilt the old root
+          // rotation applied, at the instance's base (the Euler
+          // order matches instanceMatrix, so the pose is exact).
+          // Beyond 260 m the instance hides (a zero-scale
+          // matrix); inside 200 m it sways; between the two it
+          // stands still, visible. A mesh's buffer is flagged
+          // only when one of its instances actually changed.
+          const mesh = s.mesh;
+          if (d2 >= 260 * 260) {
+            if (!s.hidden) {
+              _swayZeroM.makeScale(0, 0, 0);
+              mesh.setMatrixAt(s.index, _swayZeroM);
+              s.hidden = true;
+              swayDirtyMeshes.add(mesh);
+            }
+            continue;
+          }
           if (d2 < 200 * 200) {
-            // swayClock runs at the real wind's pace (env.wx).
-            s.obj.rotation.z = Math.sin(swayClock * 0.85 + s.phase) * s.amp * 0.85;
-            s.obj.rotation.x = Math.cos(swayClock * 0.6 + s.phase) * s.amp * 0.5;
+            const sx = Math.sin(swayClock * 0.85 + s.phase) * s.amp * 0.85;
+            const sz = Math.cos(swayClock * 0.6 + s.phase) * s.amp * 0.5;
+            _swayE.set(sx, s.place.heading || 0, sz);
+            _swayQ.setFromEuler(_swayE);
+            const sc = s.place.scale == null ? 1 : s.place.scale;
+            _swayS.set(sc, sc, sc);
+            _swayV.set(s.place.x, s.place.y, s.place.z);
+            _swayPlaceM.compose(_swayV, _swayQ, _swayS);
+            _swayTmpM.multiplyMatrices(_swayPlaceM, s.partMatrix);
+            mesh.setMatrixAt(s.index, _swayTmpM);
+            s.hidden = false;
+            swayDirtyMeshes.add(mesh);
+          } else if (s.hidden) {
+            // Back in range but out of sway range — stand the
+            // instance up unswayed.
+            _swayE.set(0, s.place.heading || 0, 0);
+            _swayQ.setFromEuler(_swayE);
+            const sc = s.place.scale == null ? 1 : s.place.scale;
+            _swayS.set(sc, sc, sc);
+            _swayV.set(s.place.x, s.place.y, s.place.z);
+            _swayPlaceM.compose(_swayV, _swayQ, _swayS);
+            _swayTmpM.multiplyMatrices(_swayPlaceM, s.partMatrix);
+            mesh.setMatrixAt(s.index, _swayTmpM);
+            s.hidden = false;
+            swayDirtyMeshes.add(mesh);
           }
         }
+        for (const m of swayDirtyMeshes) m.instanceMatrix.needsUpdate = true;
+        swayDirtyMeshes.clear();
         updateExplosions(dt);
         // ── Breeding tick (Merlin, 2026-11-03) ───────────────
         // Nests, stealing, hatching, allies, growth — the dino
@@ -10967,6 +11399,31 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         >
           <span aria-hidden="true">🪝</span>
           <span className="text-[8px] font-black tracking-[0.18em] text-amber-100">{grappleArmed ? 'ARMED' : 'HOOK'}</span>
+        </button>
+      )}
+
+      {/* VEHICLE SUMMONING (Merlin, Dec 5, 2026): a 🚗 orb rides
+          beside the 🪝 button — on foot only, never driving,
+          never building (Circle Orb Controls Law: every control
+          under a game screen is a circle orb). Tap it and your
+          machine pulls up in front of you; it stays where
+          summoned until moved. When nothing of yours answers,
+          the tap says so honestly. */}
+      {!driving && !buildMode && (
+        <button
+          key="vehicle-summon-btn"
+          type="button"
+          aria-label="Summon your vehicle — it pulls up in front of you"
+          title="Summon your vehicle — it pulls up in front of you"
+          onClick={(e) => {
+            e.preventDefault();
+            summonVehicleRef.current();
+          }}
+          onContextMenu={(e) => e.preventDefault()}
+          className="pointer-events-auto absolute bottom-3 right-[5.5rem] z-20 flex h-16 w-16 flex-col items-center justify-center gap-0 rounded-full border-2 border-sky-300/60 bg-sky-400/25 text-2xl backdrop-blur transition active:scale-95 select-none touch-none"
+        >
+          <span aria-hidden="true">🚗</span>
+          <span className="text-[8px] font-black tracking-[0.18em] text-sky-100">SUMMON</span>
         </button>
       )}
 

@@ -109,8 +109,9 @@ test('the page renders the dock from the layout (circles, full wording kept)', (
     'Head level ',
     'per use · 20 orc shards (',
     ' held)',
-    'Chain level ',
-    'chains per throw · 20 orc shards (',
+    'Fire the Chain — ',
+    'charges left',
+    'Pull the Chain',
   ]) {
     assert.ok(pageSrc.includes(fragment), `aria-label keeps: ${fragment}`);
   }

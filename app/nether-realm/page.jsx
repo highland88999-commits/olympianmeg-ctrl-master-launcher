@@ -59,10 +59,7 @@ import { addFlamingChainItem, addItem, addMedusaHeadItem, countItem, equippedDam
 import { MARS_MINE_MATERIAL_IDS, materialItemFor } from '@/lib/economy/materials';
 import {
   CHAIN_RANGE_M,
-  canUpgradeChain,
-  chainsPerThrow,
   chainStatus,
-  chainUpgradeCostFor,
   chainUsable,
   createChainItem,
   findChainTargets,
@@ -138,11 +135,12 @@ export default function NetherRealmPage() {
   }, []);
   // THE FLAMING CHAIN (Merlin, 2026-11-15): won from the Ghost
   // Rider, used here in Hades. chainFx is the CGI effect the
-  // scene renders ({ from, to, targets, atMs }); chainInReach is
-  // the live target count for the button label. The chain's level
-  // lives in the account (ghost_rider_chains), like the head's.
+  // scene renders ({ from, to, targets, atMs, phase }); chainInReach
+  // is the live target count for the button label. Owned lives in
+  // the account (ghost_rider_chains); the charges live in the pack
+  // item, device-local.
   const [chainInReach, setChainInReach] = useState(0);
-  const [chain, setChain] = useState({ owned: false, level: 0, serverLive: null });
+  const [chain, setChain] = useState({ owned: false, serverLive: null });
   const chainRef = useRef(chain);
   const handledIncinerationIdsRef = useRef(new Set());
   const [notice, setNotice] = useState('');
@@ -242,8 +240,8 @@ export default function NetherRealmPage() {
     } catch { /* API unreachable — the pack stays the interim truth */ }
   }, [getToken]);
 
-  // Chain status from the server (the source of truth for owned /
-  // level). When the server says owned and the pack lacks the item,
+  // Chain status from the server (the source of truth for owned).
+  // When the server says owned and the pack lacks the item,
   // the pack gains it — the server claim already happened, the
   // local handle just went missing. Mirrors the head's fetch.
   const fetchChainStatus = useCallback(async () => {
@@ -258,7 +256,7 @@ export default function NetherRealmPage() {
         return;
       }
       const data = await res.json();
-      setChain({ owned: !!data.owned, level: data.upgradeLevel || 0, serverLive: true });
+      setChain({ owned: !!data.owned, serverLive: true });
       if (data.owned) {
         try {
           const rec = getBackpackRecord();
@@ -565,12 +563,12 @@ export default function NetherRealmPage() {
       h.bladeT = Math.max(0, h.bladeT - 0.25);
       h.bowT = Math.max(0, h.bowT - 0.25);
       // The chain's reach reads live positions too — foes in
-      // front of you, inside its 20 m, count for the button (as
-      // many as the throw wraps at this level).
+      // front of you, inside its 20 m, count for the button (one
+      // chain, one foe).
       try {
         const chainItem = getBackpackRecord().items.find((e) => e.kind === 'flaming-chain');
         const hits = chainItem && chainUsable(refreshChain(chainItem, now), now).ok
-          ? findChainTargets(playerRef.current, foesRef.current, [], chainsPerThrow(chainRef.current.level))
+          ? findChainTargets(playerRef.current, foesRef.current, [], 1)
           : [];
         setChainInReach(hits.length);
       } catch { setChainInReach(0); }
@@ -936,13 +934,13 @@ export default function NetherRealmPage() {
     }
   }, [getToken, showNotice, creditCrumbleReward]);
 
-  // Use the chain: foes in front of you, inside 20 m, burn to
-  // ash and wake in the Lake of Fire — as many as the throw wraps
-  // at this level (1 at level 0, 5 at level 4). 3 uses, then a
-  // one-hour cooldown — the charge leaves the pack only when the
-  // use lands. The server records the burns (and moves the
-  // victims' clients); when it cannot be reached the burns stand
-  // on this device, clearly labelled, until the server list is live.
+  // Use the chain: FIRE wraps one foe in front of you, inside
+  // 20 m; PULL sends them to the Lake of Fire and to ash at the
+  // same moment. 10 charges an hour — the charge leaves the pack
+  // only when the fire lands; the pull is free. The server records
+  // the burns (and moves the victims' clients); when it cannot be
+  // reached the burns stand on this device, clearly labelled,
+  // until the server list is live.
   // The throw lives in the shared hook (components/chain/useChainThrow)
   // — one throw flow for every realm. The aftermath below is Hades'
   // own: the shared incineration records and the notices.
@@ -979,15 +977,15 @@ export default function NetherRealmPage() {
 
   }, [getToken, showNotice, loadInterimIncinerations, saveInterimIncinerations]);
 
-  const { chainFx, throwChain } = useChainThrow({
+  const { chainFx, wrapped, throwChain, pullChain } = useChainThrow({
     getPlayer: () => playerRef.current,
     getFoes: () => foesRef.current,
     getDamned: () => [],
-    getLevel: () => chainRef.current.level,
     onHits: onChainHits,
   });
 
-  const onUseChain = useCallback(async () => {
+  // FIRE: the chain flies and wraps one foe — one charge spent.
+  const onFireChain = useCallback(async () => {
     const res = await throwChain();
     if (res.ok) return;
     if (res.reason === 'no-chain') {
@@ -995,7 +993,7 @@ export default function NetherRealmPage() {
       return;
     }
     if (res.reason === 'cooldown') {
-      showNotice(`The chain is cooling down — ${formatCooldown(res.cooldownRemainingMs)} left. Use it wisely.`);
+      showNotice(`The chain has no charges left — 10 charges return in ${formatCooldown(res.cooldownRemainingMs)}.`);
       return;
     }
     if (res.reason === 'no-target') {
@@ -1005,45 +1003,13 @@ export default function NetherRealmPage() {
     showNotice('The chain will not answer.');
   }, [throwChain, showNotice]);
 
-  // Upgrade the chain: flat 20 orc shards, +1 chain per throw, up
-  // to 5. The server is the authority for the level — the client
-  // never self-grants one — and the shards leave the pack only
-  // after the server confirms. Mirrors the head's upgrade.
-  const onUpgradeChain = useCallback(async () => {
-    const ch = chainRef.current;
-    let shards = 0;
-    try { shards = countItem(getBackpackRecord(), ORC_SHARD_ITEM_ID); } catch { /* pack unavailable */ }
-    const check = canUpgradeChain(ch.level, shards);
-    if (!check.ok) {
-      showNotice(check.reason === 'max'
-        ? 'The chain is already at its full hunger — 5 chains per throw.'
-        : `The chain wants ${chainUpgradeCostFor(ch.level)} orc shards — you hold ${shards}. Orcs in Middle-earth drop them.`);
-      return;
-    }
-    const token = await getToken();
-    if (!token) {
-      showNotice('Sign in to upgrade the chain — the level lives in your account.');
-      return;
-    }
-    try {
-      const res = await fetch('/api/ghost-rider/chains/upgrade', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        showNotice(data.error || 'The upgrade did not land — your shards are safe.');
-        return;
-      }
-      try {
-        updateBackpack((r) => removeItem(r, ORC_SHARD_ITEM_ID, chainUpgradeCostFor(ch.level)));
-      } catch { /* pack unavailable */ }
-      setChain((c) => ({ ...c, level: data.upgradeLevel || 0 }));
-      showNotice(`🔥 The chain hungers for more — ${chainsPerThrow(data.upgradeLevel || 0)} chains per throw now.`);
-    } catch {
-      showNotice('The upgrade did not land — the service is unreachable, your shards are safe.');
-    }
-  }, [getToken, showNotice]);
+  // PULL: the wrapped foe goes to the Lake of Fire and to ash at
+  // the same moment. Free — the fire already spent its charge.
+  const onPullChain = useCallback(async () => {
+    const res = await pullChain();
+    if (res.ok) return;
+    showNotice('Nothing is wrapped — fire the chain first.');
+  }, [pullChain, showNotice]);
 
   // Upgrade the head: flat 20 orc shards, +1 victim per use, up
   // to 5. The server is the authority for the level — the client
@@ -1304,25 +1270,24 @@ export default function NetherRealmPage() {
       tone: 'orange',
     });
   }
-  if (chainItem) {
+  if (chainItem && !wrapped) {
     fightButtons.push({
-      key: 'use-chain',
+      key: 'fire-chain',
       icon: '🔥',
-      lines: [chainInReach > 0 ? `${chainInReach} reach` : `${chainsPerThrow(chain.level)}×`],
-      ariaLabel: `${chainLabel}${chain.level > 0 ? ` — ${chainsPerThrow(chain.level)} chains` : ''}${chainInReach > 0 ? ` — ${chainInReach} in reach` : ''}`,
-      onClick: onUseChain,
+      lines: ['FIRE', chainInReach > 0 ? `${chainInReach} in reach` : `${chainStatus(chainItem, nowTick).charges} charges`],
+      ariaLabel: `Fire the Chain — ${chainLabel}${chainInReach > 0 ? ` — ${chainInReach} in reach` : ''}`,
+      onClick: onFireChain,
       tone: 'orange',
     });
+  }
+  if (chainItem && wrapped) {
     fightButtons.push({
-      key: 'upgrade-chain',
-      icon: '⬆',
-      lines: [
-        `Lv${chain.level}→${Math.min(5, chainsPerThrow(chain.level) + 1)}`,
-        `20⬡ ${countItem(pack, ORC_SHARD_ITEM_ID)}`,
-      ],
-      ariaLabel: `Chain level ${chain.level} → ${Math.min(5, chainsPerThrow(chain.level) + 1)} chains per throw · 20 orc shards (${countItem(pack, ORC_SHARD_ITEM_ID)} held)`,
-      onClick: onUpgradeChain,
-      tone: 'white',
+      key: 'pull-chain',
+      icon: '⛓️',
+      lines: ['PULL', 'wrapped'],
+      ariaLabel: 'Pull the Chain — send the wrapped foe to the Lake of Fire and to ash',
+      onClick: onPullChain,
+      tone: 'orange',
     });
   }
   const fightDock = fightDockLayout({

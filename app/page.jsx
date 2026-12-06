@@ -604,6 +604,44 @@ function NexusHub() {
     beginPlanetDive(key);
   };
 
+  // Planet chooser from the portal wall (Merlin, 2026-12-05):
+  // the layout-level Concourse wall asks the hub to open a planet
+  // chooser — the same window-event bridge as olympus:concourse-open
+  // above. beginJupiterDive / beginMarsDive gate on hub_freeroam,
+  // so a tap while riding or mid-intro is ignored, exactly like
+  // tapping the planet itself.
+  useEffect(() => {
+    const handler = (e) => {
+      const planet = e?.detail?.planet;
+      if (planet === 'jupiter') beginJupiterDive();
+      else if (planet === 'mars') beginMarsDive();
+    };
+    window.addEventListener('olympus:planet-chooser', handler);
+    return () => window.removeEventListener('olympus:planet-chooser', handler);
+  });
+
+  // Planet deep links (Merlin, 2026-12-05): ?enter=jupiter /
+  // ?enter=mars open the matching chooser on arrival — the door the
+  // portal wall uses off-hub (components/ConcoursePortals.jsx),
+  // mirroring ?enter=earth above. Runs once, like the Earth link.
+  const planetDeepLinkRef = useRef(false);
+  useEffect(() => {
+    if (planetDeepLinkRef.current) return;
+    if (!(user || cloudOffline)) return;
+    if (appState !== 'hub_freeroam') return;
+    try {
+      const enter = new URLSearchParams(window.location.search).get('enter');
+      if (enter === 'jupiter') {
+        planetDeepLinkRef.current = true;
+        beginJupiterDive();
+      } else if (enter === 'mars') {
+        planetDeepLinkRef.current = true;
+        beginMarsDive();
+      }
+    } catch { /* a malformed URL must never break the hub */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, cloudOffline, appState]);
+
   const exitPlanet = () => { setActivePlanet(null); setAppState('hub_freeroam'); };
 
   const selectPlanet = (sel) => {
@@ -1074,6 +1112,27 @@ function NexusHub() {
     setAppState('returning_to_satellite');
   }, [POS_MAP]);
 
+  // Planet lists in the program menu (Merlin, 2026-12-05): the
+  // menu's Jupiter 1 / Mars 1 rows have no route — they dive into
+  // the hub (planet:jupiter / planet:mars), exactly like tapping the
+  // hub chooser's Jupiter 1 / Mars 1 buttons. The menu closes first,
+  // then the exact hub handlers run (pickJupiter / pickMars own the
+  // freeroam gate + the dive). Every other launch goes through
+  // launchPocketUniverse untouched.
+  const handleMenuLaunch = (route, key, pos) => {
+    if (route === 'planet:jupiter') {
+      setIsMenuExpanded(false);
+      pickJupiter({ target: { kind: 'planet', key: 'jupiter' } });
+      return;
+    }
+    if (route === 'planet:mars') {
+      setIsMenuExpanded(false);
+      pickMars({ target: { kind: 'mars' } });
+      return;
+    }
+    launchPocketUniverse(route, key, pos);
+  };
+
   // The 3D drop reached the satellite's portal: ride the vortex tube the
   // last stretch, then route. External links skip the tube.
   const handleSatellitePortal = useCallback((route) => {
@@ -1312,7 +1371,7 @@ function NexusHub() {
                   <SatelliteMenu
                     t={t}
                     satIndex={satIndex}
-                    onLaunch={(route, key, pos) => launchPocketUniverse(route, key, pos)}
+                    onLaunch={handleMenuLaunch}
                   />
                   </div>
 

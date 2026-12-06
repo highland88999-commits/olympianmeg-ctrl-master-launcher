@@ -3,7 +3,10 @@
 // PortalArches in all 13 app/<realm>/world3d.js scenes).
 // Run: node tests/arch-graphics.test.mjs (from the repo root).
 // No browser, no network — proves:
-//   * all 9 arch destinations are mapped, no path repeats
+//   * the 10 mapped arch destinations are mapped, no path repeats
+//     (ghost-rider's copper doorway art landed Dec 6, 2026 — the
+//     map is complete at 10, no arch keeps the plain glow disc for
+//     lack of art)
 //   * medusa reuses the EXISTING lair graphic (no new image, no dup)
 //   * every graphic file exists on disk under public/art/arches/
 //     (except medusa, under public/art/portals/) with unique bytes
@@ -11,12 +14,15 @@
 //   * artForArch returns undefined for unknown keys — NO Hades fallback
 //   * the wire-ins are really in all 13 scene files (source-level)
 //   * the Cerberus door HAS art (map entry + a Cerberus arch renders it)
-//   * the verified arch inventory: 61 instances across the 13 realms
+//   * the verified arch inventory: 62 instances across the 13 realms
+//   * the ghost-rider copper scrolls UPWARD (scrollGhostRiderArch:
+//     offset.y falls, wrapped to [0, 1), the fire helper's shape)
 //   * ORIGINAL ONLY — no Mortal Kombat strings anywhere in the new code
 //
-// NOTE on sequencing: the 8 new door images land from the art worker
-// in parallel. The file-existence / hash assertions below fail until
-// they land; everything else in this suite runs green before that.
+// NOTE on sequencing: the 8 new door images landed from the art
+// worker in parallel, and the ghost-rider doorway art landed Dec 6,
+// 2026 — the file-existence / hash assertions below run green on
+// the full set.
 import { createHash } from 'crypto';
 import { existsSync, readFileSync } from 'fs';
 import { dirname, join } from 'path';
@@ -25,6 +31,8 @@ import {
   ARCH_GRAPHICS,
   ARCH_DEPICTS,
   artForArch,
+  GHOST_RIDER_SCROLL_UP,
+  scrollGhostRiderArch,
 } from '../lib/portal/arch-graphics.js';
 import { PORTALS as HADES_PORTALS } from '../lib/nether-realm/world.js';
 import { PORTALS as HELHEIM_PORTALS } from '../lib/helheim/world.js';
@@ -73,7 +81,7 @@ const EXPECTED = {
   'nether-realm': ['styx', 'cerberus', 'medusa', 'persephone', 'afterlife', 'erebus', 'zeus-v-hades'],
   helheim: ['persephone', 'erebus', 'nether-realm', 'styx', 'cerberus'],
   yomi: ['afterlife', 'sanctuary', 'nether-realm', 'styx', 'zeus-v-hades'],
-  hell: ['nether-realm', 'styx', 'cerberus', 'erebus', 'zeus-v-hades'],
+  hell: ['nether-realm', 'styx', 'cerberus', 'erebus', 'zeus-v-hades', 'ghost-rider'],
   naraka: ['styx', 'nether-realm', 'afterlife', 'sanctuary'],
   diyu: ['nether-realm', 'styx', 'cerberus', 'persephone', 'afterlife'],
   annwn: ['persephone', 'afterlife', 'nether-realm', 'styx', 'cerberus'],
@@ -85,11 +93,18 @@ const EXPECTED = {
   xibalba: ['styx', 'nether-realm', 'afterlife', 'erebus'],
 };
 
-/* --- coverage: 9 destinations, one graphic each --- */
-t('ARCH_GRAPHICS lists 9 destinations', Object.keys(ARCH_GRAPHICS).length === 9);
+/* --- coverage: 10 destinations, 10 with a graphic each --- */
+// Ghost Rider is the 10th arch destination (Dec 5, 2026, /hell -> the
+// Rider's world). Its doorway art landed Dec 6, 2026 — the copper
+// brushed-metal texture Merlin ordered — so the map is complete at
+// 10 and no arch keeps the plain glow disc for lack of art.
+t('ARCH_GRAPHICS lists 10 destinations', Object.keys(ARCH_GRAPHICS).length === 10);
 const allKeys = [...new Set(Object.values(EXPECTED).flat())];
-t('the 9 distinct arch destinations are exactly the map keys',
-  allKeys.length === 9 && allKeys.every((k) => ARCH_GRAPHICS[k]));
+t('the 10 distinct arch destinations are the 10 map keys',
+  allKeys.length === 10 && allKeys.every((k) => ARCH_GRAPHICS[k]));
+t("ghost-rider has a graphic (the copper doorway art)",
+  ARCH_GRAPHICS['ghost-rider'] === '/art/arches/ghost-rider.jpg'
+  && typeof ARCH_DEPICTS['ghost-rider'] === 'string' && ARCH_DEPICTS['ghost-rider'].length > 20);
 for (const [key, url] of Object.entries(ARCH_GRAPHICS)) {
   if (key === 'medusa') {
     t('medusa reuses the existing lair graphic (no new image)',
@@ -124,12 +139,14 @@ for (const key of Object.keys(ARCH_GRAPHICS)) {
 t("artForArch('styx') is the styx graphic", artForArch('styx') === '/art/arches/styx.jpg');
 t("artForArch('cerberus') is the cerberus graphic", artForArch('cerberus') === '/art/arches/cerberus.jpg');
 t("artForArch('medusa') is the lair graphic", artForArch('medusa') === '/art/portals/medusas-lair.jpg');
+t("artForArch('ghost-rider') is the ghost-rider graphic",
+  artForArch('ghost-rider') === '/art/arches/ghost-rider.jpg');
 t('artForArch returns undefined for an unknown key (no Hades fallback)',
   artForArch('no-such-destination') === undefined);
 t('artForArch returns undefined for an empty key',
   artForArch('') === undefined);
 
-/* --- verified arch inventory: 61 instances, 9 destinations --- */
+/* --- verified arch inventory: 62 instances, 10 destinations --- */
 let total = 0;
 for (const [realm, portals] of Object.entries(REALMS)) {
   const keys = portals.map((p) => p.key);
@@ -137,11 +154,14 @@ for (const [realm, portals] of Object.entries(REALMS)) {
     keys.length === EXPECTED[realm].length
     && EXPECTED[realm].every((k) => keys.includes(k)));
   for (const k of keys) {
-    t(`${realm}: arch '${k}' has an arch graphic`, typeof ARCH_GRAPHICS[k] === 'string');
+    // Every arch has a graphic — ghost-rider's copper landed Dec 6,
+    // 2026, so no exemption remains.
+    t(`${realm}: arch '${k}' has an arch graphic`,
+      typeof ARCH_GRAPHICS[k] === 'string');
   }
   total += keys.length;
 }
-t('61 arch instances total across the 13 realms', total === 61);
+t('62 arch instances total across the 13 realms', total === 62);
 
 /* --- wire-ins are really in all 13 scene files --- */
 for (const realm of Object.keys(REALMS)) {
@@ -189,6 +209,36 @@ t('registry: hook sets SRGBColorSpace + centre-square crop',
   registrySrc.includes('tex.colorSpace = THREE.SRGBColorSpace')
   && registrySrc.includes('tex.repeat.set(2 / 3, 1)')
   && registrySrc.includes('tex.offset.set(1 / 6, 0)'));
+
+/* --- ghost-rider scroll: the copper moves UPWARD --- */
+// Merlin (Dec 6, 2026): the Rider's doorway art MOVES UPWARDS
+// (scroll up, a living wrap like the other wraps). The motion is the
+// house pattern — a pure function of (texture, dt), same shape as
+// scrollFire in lib/textures/fire.js: offset.y FALLS, wrapped to
+// [0, 1). The per-frame tick belongs in the scene's useFrame
+// (app/hell/world3d.js PortalArches); these tests prove the motion
+// itself, and that the loader dresses the texture to wrap on T.
+t('ghost-rider scroll speed is the Rider fire rise rate (0.15/s)',
+  GHOST_RIDER_SCROLL_UP === 0.15);
+{
+  const tex = { offset: { x: 1 / 6, y: 0 } };
+  scrollGhostRiderArch(tex, 1);
+  t('scrollGhostRiderArch: offset.y falls (the art scrolls UP)',
+    Math.abs(tex.offset.y - 0.85) < 1e-9);
+}
+{
+  const tex = { offset: { x: 1 / 6, y: 0.1 } };
+  scrollGhostRiderArch(tex, 1);
+  t('scrollGhostRiderArch: offset.y wraps into [0, 1)',
+    Math.abs(tex.offset.y - 0.95) < 1e-9);
+}
+t('scrollGhostRiderArch: no-op on a null texture (not yet loaded)',
+  scrollGhostRiderArch(null, 1) === undefined
+  && scrollGhostRiderArch(undefined, 1) === undefined);
+t('registry: ghost-rider texture wraps mirrored on T (scroll has no seam)',
+  registrySrc.includes("if (k === 'ghost-rider') tex.wrapT = THREE.MirroredRepeatWrapping"));
+t('registry: scroll function advances offset.y by the rise rate',
+  registrySrc.includes('texture.offset.y - GHOST_RIDER_SCROLL_UP * dt'));
 
 /* --- Hades migration: same medusa visual, bespoke loader gone --- */
 const hadesSrc = readFileSync(join(ROOT, 'app', 'nether-realm', 'world3d.js'), 'utf8');

@@ -34,7 +34,7 @@ export default function Board({ onTileClick, boardTex, highlights = [] }) {
       <gridHelper args={[8, 8, '#000000', '#000000']} position={[0, 0.042, 0]} />
       {tiles.map(({ x, z, isLight }) => (
         <mesh key={`${x}-${z}`} position={[x - 3.5, 0, z - 3.5]} onClick={(e) => { e.stopPropagation(); onTileClick(x, z); }}>
-          <boxGeometry args={[0.98, 0.08, 0.98]} />
+          <boxGeometry args={[1, 0.08, 1]} />
           <meshStandardMaterial color="#000000" transparent={isLight} opacity={isLight ? 0 : 1} roughness={0.8} metalness={0.1} />
           {highlightSet.has(`${x},${z}`) && (
             <mesh position={[0, 0.06, 0]}>

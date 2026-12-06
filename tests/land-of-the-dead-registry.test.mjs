@@ -136,6 +136,6 @@ describe('Land of the Dead floor-drop return (worker C)', () => {
     assert.ok(page.includes('onReturn={floorReturn.returnToOrigin}'), 'return threaded into the scene');
     const scene = readFileSync(`app${ROUTE}/world3d.js`, 'utf8');
     assert.ok(scene.includes('<LandOfTheDeadReturn'), 'floor portal mounted in the scene');
-    assert.ok(scene.includes('LandOfTheDeadReturn position={pos} quaternion={q}'), 'portal sits on the sphere surface');
+    assert.ok(scene.includes('anchor={{ x: RETURN_PORTAL_POS.x, y: 0, z: RETURN_PORTAL_POS.z }}'), 'portal sits on the flat floor, 10 m north of spawn');
   });
 });

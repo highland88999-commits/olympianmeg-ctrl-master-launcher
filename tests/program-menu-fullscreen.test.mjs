@@ -55,9 +55,13 @@ describe('program menu fullscreen layering', () => {
 
   it('all menu functionality is preserved in the overlay', () => {
     assert.ok(page.includes('<SatelliteMenu'), 'SatelliteMenu still rendered');
+    // Planet lists (2026-12-06): the menu launches through handleMenuLaunch,
+    // the single funnel — planet: dives go to pickJupiter/pickMars, everything
+    // else still delegates to launchPocketUniverse.
+    assert.ok(page.includes('onLaunch={handleMenuLaunch}'), 'launch path is the single funnel');
     assert.ok(
-      page.includes('onLaunch={(route, key, pos) => launchPocketUniverse(route, key, pos)}'),
-      'launch path unchanged'
+      page.includes('launchPocketUniverse(route, key, pos)'),
+      'non-planet launches still delegate to launchPocketUniverse'
     );
     assert.ok(page.includes('<SettingsGear />'), 'settings gear kept');
     assert.ok(page.includes("{t('ui.disconnect')}"), 'disconnect button kept');

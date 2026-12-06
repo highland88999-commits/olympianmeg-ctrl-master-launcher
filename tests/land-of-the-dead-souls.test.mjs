@@ -15,6 +15,7 @@ import {
   seedSouls,
   recordSoulArrival,
   readSoulArrivals,
+  fetchServerSouls,
   soulPlacement,
   WanderingSoulField,
 } from '../lib/land-of-the-dead/souls.js';
@@ -170,5 +171,60 @@ describe('WanderingSoulField renders the field from a souls array', () => {
   it('a non-array souls prop renders the empty state, never throws', () => {
     const html = renderToStaticMarkup(React.createElement(WanderingSoulField, { souls: null }));
     assert.ok(html.includes('No souls wander here yet.'));
+  });
+});
+
+describe('fetchServerSouls reads the shared ledger back (Dec 5, 2026)', () => {
+  const rows = [
+    { kind: 'monster', name: 'Stormwing', origin: 'jupiter-2', died_at: '2026-11-20T00:00:00.000Z', created_at: '2026-11-20T00:00:01.000Z' },
+    { kind: 'user', name: 'A fallen traveller', origin: 'hawkins', died_at: '2026-11-21T00:00:00.000Z', created_at: '2026-11-21T00:00:01.000Z' },
+  ];
+  const okFetch = async () => ({
+    ok: true,
+    json: async () => ({ ok: true, count: rows.length, souls: rows }),
+  });
+
+  it('maps ledger rows to wandering souls (kind, name, origin, died_at)', async () => {
+    const { ok, souls } = await fetchServerSouls(okFetch);
+    assert.equal(ok, true);
+    assert.equal(souls.length, 2);
+    assert.equal(souls[0].kind, 'monster');
+    assert.equal(souls[0].name, 'Stormwing');
+    assert.equal(souls[0].origin, 'jupiter-2');
+    assert.equal(souls[0].diedAt, Date.parse('2026-11-20T00:00:00.000Z'));
+    assert.equal(souls[0].state, 'wandering');
+    assert.equal(souls[1].kind, 'user');
+    for (const s of souls) assert.ok(isWellFormedSoul(s), `malformed ledger soul: ${JSON.stringify(s)}`);
+  });
+
+  it('a non-ok response fails soft to an empty field, never throws', async () => {
+    const { ok, souls } = await fetchServerSouls(async () => ({ ok: false, json: async () => ({}) }));
+    assert.equal(ok, false);
+    assert.deepEqual(souls, []);
+  });
+
+  it('a malformed payload fails soft to an empty field, never throws', async () => {
+    const { ok, souls } = await fetchServerSouls(async () => ({ ok: true, json: async () => ({ ok: true }) }));
+    assert.equal(ok, false);
+    assert.deepEqual(souls, []);
+    const bad = await fetchServerSouls(async () => ({ ok: true, json: async () => ({ ok: true, souls: 'nope' }) }));
+    assert.equal(bad.ok, false);
+    assert.deepEqual(bad.souls, []);
+  });
+
+  it('an unreachable API fails soft to an empty field, never throws', async () => {
+    const { ok, souls } = await fetchServerSouls(async () => { throw new Error('down'); });
+    assert.equal(ok, false);
+    assert.deepEqual(souls, []);
+  });
+
+  it('rows with no shape are dropped, good rows still land', async () => {
+    const mixed = await fetchServerSouls(async () => ({
+      ok: true,
+      json: async () => ({ ok: true, souls: [null, 'nope', rows[0]] }),
+    }));
+    assert.equal(mixed.ok, true);
+    assert.equal(mixed.souls.length, 1);
+    assert.equal(mixed.souls[0].name, 'Stormwing');
   });
 });

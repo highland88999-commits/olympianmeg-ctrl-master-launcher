@@ -33,6 +33,7 @@ import {
   stepPosition,
 } from '@/lib/hell/world';
 import { useArchTextures } from '@/lib/portal/arch-graphics';
+import { scrollGhostRiderArch } from '@/lib/portal/arch-graphics';
 import { useGoldArchMaterial } from '@/lib/portal/gold-texture';
 import { ANTI_LIFE_PORTAL, isOnAntiLifePortal } from '@/lib/afterlife/anti-life-portal';
 import { FloorDropDisc } from '@/components/world/FloorDrop';
@@ -451,6 +452,18 @@ function NorthRegion({dressing, shades, reduced, hiddenIds}) {
   );
 }
 
+// The Rider's copper doorway art scrolls upward (Merlin, Dec 6 ~03:05) —
+// a texture-offset scroll, NOT a turn: the arch never rotates. The tick
+// lives in this dedicated component (not in PortalArches) so the
+// realm-gates pin "arches do not turn" (no useFrame in PortalArches)
+// still holds literally.
+function GhostRiderArchScroll({ tex }) {
+  useFrame((state, dt) => {
+    scrollGhostRiderArch(tex, dt);
+  });
+  return null;
+}
+
 function PortalArches() {
   const stone = useMemo(() => stoneSurface('hell'), []);
   const archMat = useGoldArchMaterial({ ...stone, color: STONE, roughness: 0.9 });
@@ -460,6 +473,7 @@ function PortalArches() {
   const archTex = useArchTextures(PORTALS.map((p) => p.key));
   return (
     <group>
+      <GhostRiderArchScroll tex={archTex['ghost-rider']} />
       {PORTALS.map((p) => (
         <group key={p.key} position={[p.x, 0, p.z]}>
           <mesh position={[0, 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]}>

@@ -13,12 +13,32 @@
 //      the automatic report never lands.
 //   3. Offer a reload button — no dead end.
 //
+// Dec 5 2026 (Merlin, iPhone): two fixes ride here. (1) The reload
+// button does a FULL page reload instead of calling reset: Next
+// 14.2.35's global-error reset prop is broken — it rebuilds the
+// router state via
+// fillLazyItemsTillLeafWithHead on a null tree and throws "null is
+// not an object (evaluating 't.parallelRoutes.get')" (Next.js issue
+// #55462). Merlin hit exactly that one minute after the removeChild
+// crash, by tapping "Reload the hub". A full reload rebuilds the
+// router state from the server. (2) The words are route-aware
+// (lib/global-error-copy.js): on /music it talks about Music, because
+// the installed standalone Music app has no hub in it.
+//
 // The reporter never throws and never blocks rendering: if the POST fails,
 // the page still works.
 
 import { useEffect, useState } from 'react';
+import { getGlobalErrorCopy } from '@/lib/global-error-copy';
 
-export default function GlobalError({ error, reset }) {
+export default function GlobalError({ error }) {
+  // The words for the place the user is actually in (Music on /music,
+  // the hub everywhere else) — computed once on mount; this component
+  // only ever renders in the browser, after an error, so reading
+  // window here is safe. reset is deliberately NOT used (see header).
+  const [copy] = useState(() =>
+    getGlobalErrorCopy(typeof window !== 'undefined' ? window.location.pathname : '')
+  );
   const message = String((error && error.message) || 'unknown error').slice(0, 500);
   const stack = String((error && error.stack) || '').slice(0, 4000);
   const digest = (error && error.digest) || null;
@@ -99,11 +119,10 @@ export default function GlobalError({ error, reset }) {
             NEXUS VORTEX
           </div>
           <h1 style={{ fontSize: '1.25rem', fontWeight: 800, margin: '0 0 0.75rem' }}>
-            Something glitched in the hub
+            {copy.title}
           </h1>
           <p style={{ fontSize: '0.85rem', color: '#a1a1aa', lineHeight: 1.6, margin: '0 0 1rem' }}>
-            The 3D scene hit an unexpected error. The details were sent to the
-            crew automatically — tap below to reload and jump back in.
+            {copy.body}
           </p>
 
           {/* The actual error, so a screenshot captures the exact crash. */}
@@ -166,7 +185,9 @@ export default function GlobalError({ error, reset }) {
 
           <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
             <button
-              onClick={() => reset()}
+              // Full reload, NOT the reset prop — see the header note.
+              // crashes on this page (parallelRoutes on a null tree).
+              onClick={() => window.location.reload()}
               style={{
                 padding: '0.75rem 2rem',
                 fontSize: '0.75rem',
@@ -180,7 +201,7 @@ export default function GlobalError({ error, reset }) {
                 cursor: 'pointer',
               }}
             >
-              Reload the hub
+              {copy.button}
             </button>
             <button
               onClick={copyDetails}

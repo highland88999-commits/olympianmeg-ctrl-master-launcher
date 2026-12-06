@@ -238,7 +238,7 @@ describe('the crumble is the ONLY way a statue goes away', () => {
     const drops = page.match(/setStatues\(\(prev\) => prev\.filter\(\(s\) => s\.id !== target\.id\)\)/g) || [];
     assert.equal(drops.length, 3, 'three local drops, all inside onShootBow');
     const shoot = page.indexOf('const onShootBow');
-    const chain = page.indexOf('Use the chain: foes in front of you');
+    const chain = page.indexOf('Use the chain: FIRE wraps one foe');
     assert.ok(shoot !== -1 && chain !== -1 && shoot < chain, 'onShootBow exists before the chain handler');
     for (const m of page.matchAll(/setStatues\(\(prev\) => prev\.filter\(\(s\) => s\.id !== target\.id\)\)/g)) {
       assert.ok(m.index > shoot && m.index < chain, 'every local drop is inside onShootBow');

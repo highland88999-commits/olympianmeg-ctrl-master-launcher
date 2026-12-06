@@ -8,7 +8,7 @@
 //   youtube.readonly in ONE request (Dec 4 ~23:11 phone check). The
 //   Supabase dashboard has no scopes field, so the scopes live in code
 //   (google-scopes.js): connectYouTube() requests only youtube.readonly,
-//   connectDrive() only drive.file, both with incremental authorization
+//   connectDrive() only drive.file, each token stored in its own slot
 //   so the grants union into the one provider_token.
 import test from 'node:test';
 import assert from 'node:assert/strict';

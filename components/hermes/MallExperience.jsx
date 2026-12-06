@@ -80,7 +80,17 @@ export default function MallExperience({ listings = [] }) {
   const portalFiredAtRef = useRef(0);
   const noticeTimerRef = useRef(null);
 
-  const [fullscreen, setFullscreen] = useState(false);
+  // Fullscreen BY DEFAULT (Merlin, Dec 5 ~18:26 — the Nov 24 dive
+  // round's pattern, Jupiter 2 / Earth 2 / Earth 3 / Earth 4): the
+  // mall mounts as the fixed inset-0 overlay, no tap needed. The
+  // top-right orb + Escape still leave it, and the DIRECTORY orb
+  // still exits fullscreen before scrolling down.
+  const [fullscreen, setFullscreen] = useState(true);
+  // Pinch-zoom is OFF by default (Merlin, Dec 5 ~18:26): the mall
+  // stage takes no browser zoom gesture — the walker drags to look
+  // and never fights a zoom. The ZOOM orb below turns it back on;
+  // the choice is the user's, per visit.
+  const [zoomEnabled, setZoomEnabled] = useState(false);
   const [notice, setNotice] = useState(null);
 
   const flashNotice = (text) => {
@@ -357,8 +367,8 @@ export default function MallExperience({ listings = [] }) {
     <div
       ref={stageRef}
       style={fullscreen
-        ? { position: 'fixed', inset: 0, zIndex: 80, height: '100dvh', background: '#0a0618' }
-        : { position: 'relative', width: '100%', height: '100dvh', overflow: 'hidden', background: '#0a0618' }}
+        ? { position: 'fixed', inset: 0, zIndex: 80, height: '100dvh', background: '#0a0618', touchAction: zoomEnabled ? 'auto' : 'none' }
+        : { position: 'relative', width: '100%', height: '100dvh', overflow: 'hidden', background: '#0a0618', touchAction: zoomEnabled ? 'auto' : 'none' }}
     >
       <div ref={mountRef} style={{ position: 'absolute', inset: 0 }} />
 
@@ -407,6 +417,25 @@ export default function MallExperience({ listings = [] }) {
           style={{ position: 'absolute', right: 14, bottom: 'calc(168px + env(safe-area-inset-bottom))', zIndex: 7, pointerEvents: 'auto' }}
         >
           <OrbLabel>SHOPS</OrbLabel>
+        </OrbButton>
+        {/* ZOOM orb — the pinch-zoom toggle (Merlin, Dec 5 ~18:26).
+            Plain circle orb (the law): filled accent = zoom on.
+            Left, above the joystick (which ends 138 px up) — clear
+            of it, of the SHOPS orb, and of every store name. */}
+        <OrbButton
+          accent={MALL_ACCENT}
+          size={56}
+          ariaLabel={zoomEnabled ? 'Turn zoom off' : 'Turn zoom on'}
+          title="Zoom"
+          active={zoomEnabled}
+          aria-pressed={zoomEnabled}
+          onClick={() => {
+            flashNotice(zoomEnabled ? 'Zoom off' : 'Zoom on — pinch to zoom');
+            setZoomEnabled((z) => !z);
+          }}
+          style={{ position: 'absolute', left: 14, bottom: 'calc(158px + env(safe-area-inset-bottom))', zIndex: 7, pointerEvents: 'auto' }}
+        >
+          <OrbLabel>ZOOM</OrbLabel>
         </OrbButton>
       </ControlsCore>
 

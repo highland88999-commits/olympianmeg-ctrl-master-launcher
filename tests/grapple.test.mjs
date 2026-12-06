@@ -24,6 +24,7 @@ import {
   GRAPPLE_ARMED_TAP_MAX_DISPLACEMENT_PX,
   GRAPPLE_ARMED_TAP_MAX_DURATION_MS,
   GRAPPLE_HOOK_ITEM_ID,
+  GRAPPLE_HOOK_SELF_SKIP_M,
   GRAPPLE_FOLIAGE_SKIP_HEIGHT_M,
   GRAPPLE_ROPE_COLOR,
   GRAPPLE_ROPE_LINGER_MS,
@@ -38,7 +39,9 @@ import {
   grappleMinHitDistM,
   isGrappleSkippedFoliage,
   grappleHitSkipped,
+  grappleTapHitSkipped,
   grappleTapPoint,
+  grappleReachedTarget,
 } from '../lib/earth2/grapple.js';
 import {
   classifyTapGesture,
@@ -198,16 +201,16 @@ describe('hook button flow (scene wiring)', () => {
     assert.ok(armedBranch.includes('try {') && armedBranch.includes('Grapple misfired'),
       'a failed fire must be guarded and visible, never silent');
     assert.ok(scene.includes('startGrappleThrow({'), 'the tap must throw toward the tapped point');
-    assert.ok(scene.includes('function startGrappleThrow(aimDir)'), 'the throw must take an aim');
+    assert.ok(scene.includes('function startGrappleThrow(aimDir, target)'), 'the throw must take an aim and the tapped point');
   });
   it('the tap raycast skips shards, like the flying hook does', () => {
-    // Both raycasts share one predicate now (grappleTapPoint /
-    // grappleHitSkipped) — the skip law itself is pinned by the
-    // grappleHitSkipped unit tests below, so this pins the wiring:
-    // the tap must use the shared predicate, and shards must
-    // still carry the flag the predicate reads.
+    // The tap reads the flag-only predicate (grappleTapPoint /
+    // grappleTapHitSkipped) — the skip law itself is pinned by
+    // the unit tests below, so this pins the wiring: the tap
+    // must use the flag-only targeting, and shards must still
+    // carry the flag the predicate reads.
     const fn = scene.slice(scene.indexOf('function fireGrappleAtTap(e)'));
-    assert.ok(fn.includes('grappleTapPoint(hits,'), 'tap targeting must use the shared skip');
+    assert.ok(fn.includes('grappleTapPoint(hits)'), 'tap targeting must use the flag-only skip');
     assert.ok(interiorRoom.includes('group.userData.grappleSkip = true'), 'shards must carry grappleSkip');
   });
   it('a sky tap or a too-far tap keeps the gun armed', () => {
@@ -377,30 +380,92 @@ describe('grappleMinHitDistM — the shrunken eye (Merlin, 2026-11-14: third gra
   });
 });
 
+// ---------------------------------------------------------------------------
+// GRAPPLE GUN VIEWMODEL (Merlin, Dec 5, 2026 — ordered 04:29):
+// the actual gun visible in hand when equipped. Earth 2 is
+// first-person with no visible body, so the gun rides on the
+// CAMERA (the same fitted GLB Middle-earth mounts on its hero's
+// body), never a raycast target — it sits in front of the lens.
+// ---------------------------------------------------------------------------
+describe('grapple gun viewmodel (scene wiring)', () => {
+  it('loads the rusty grappling hook GLB through the shared weapon CGI', () => {
+    assert.ok(scene.includes("import { cgiForWeapon, loadWeaponGroup } from '@/lib/weapons/cgi';"),
+      'the scene must use the shared weapon CGI');
+    assert.ok(scene.includes('cgiForWeapon({ id: GRAPPLE_HOOK_ITEM_ID, weaponClass: \'spear\' })'),
+      'the viewmodel must be the rusty grappling hook, spear class');
+    assert.ok(scene.includes("weaponClass: 'spear'"), 'the fallback build must be the spear, not a blade');
+  });
+  it('mounts the gun on the camera, and the camera joins the scene', () => {
+    assert.ok(scene.includes('scene.add(camera)'), 'camera children only render when the camera is in the scene');
+    assert.ok(scene.includes("gunMount.name = 'grapple-gun-viewmodel'"), 'the mount must be named');
+    assert.ok(scene.includes('camera.add(gunMount)'), 'the gun must ride on the camera');
+    assert.ok(scene.includes('gunMount.visible = false'), 'the gun starts hidden');
+  });
+  it('the gun never raycasts — it sits in front of the lens', () => {
+    assert.ok(scene.includes('group.traverse((o) => { o.raycast = () => {}; o.frustumCulled = false; });'),
+      'every gun mesh must be raycast-proof and never culled');
+  });
+  it('the gun shows on foot while equipped, never while driving or building', () => {
+    assert.ok(scene.includes('gunMount.visible = grappleEquippedRef.current && !drivingRef.current && !buildModeRef.current.active;'),
+      'visibility must be equipped + on foot');
+    assert.ok(scene.includes('grappleEquippedRef.current = grappleEquipped;'),
+      'the frame loop must read the live equipped state through a ref');
+    assert.ok(scene.includes("gunMount.position.y = grappleArmedRef.current ? -0.20 : -0.26;"),
+      'armed, the gun must ride a touch higher — the ready cue');
+  });
+  it('the rope and the hook leave from the gun muzzle when it is up', () => {
+    assert.ok(scene.includes('gunMuzzleObj.position.set(0, 1.75, 0)'), 'the muzzle must sit at the fitted tip');
+    assert.ok(scene.includes('const muzzle = gunMuzzleWorldPos();'), 'the rope must start at the muzzle');
+    assert.ok(scene.includes('const muzzlePos = gunMuzzleWorldPos();'), 'the hook must start at the muzzle');
+    assert.ok(scene.includes('if (!gunMuzzleObj || !gunMount.visible) return null;'),
+      'no muzzle, no viewmodel: the eye is the fallback');
+  });
+});
+
+describe('grappleReachedTarget — the hook attaches when it reaches the tapped spot', () => {
+  it('the self-skip is only the hook head: 5 cm', () => {
+    assert.equal(GRAPPLE_HOOK_SELF_SKIP_M, 0.05);
+  });
+  it('attaches when the segment passes the target, even stepping over it', () => {
+    // 120 m/s at 60 fps: a 2 m segment stepping over a point at 1 m.
+    assert.equal(grappleReachedTarget({ x: 0, y: 0, z: 0 }, { x: 2, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }), true);
+    // The segment passes 0.5 m beside the target — inside the 0.6 m arrive distance.
+    assert.equal(grappleReachedTarget({ x: 0, y: 0, z: 0 }, { x: 2, y: 0, z: 0 }, { x: 1, y: 0.5, z: 0 }), true);
+    // Exactly at the arrive distance.
+    assert.equal(grappleReachedTarget({ x: 0, y: 0, z: 0 }, { x: 2, y: 0, z: 0 }, { x: 1, y: 0.6, z: 0 }), true);
+  });
+  it('does not attach when the segment misses the target', () => {
+    assert.equal(grappleReachedTarget({ x: 0, y: 0, z: 0 }, { x: 2, y: 0, z: 0 }, { x: 1, y: 2, z: 0 }), false);
+    assert.equal(grappleReachedTarget({ x: 0, y: 0, z: 0 }, { x: 2, y: 0, z: 0 }, { x: 5, y: 0, z: 0 }), false);
+    assert.equal(grappleReachedTarget({ x: 0, y: 0, z: 0 }, { x: 2, y: 0, z: 0 }, { x: -1, y: 0, z: 0 }), false);
+  });
+  it('needs a real segment and a real target', () => {
+    assert.equal(grappleReachedTarget(null, { x: 2, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }), false);
+    assert.equal(grappleReachedTarget({ x: 0, y: 0, z: 0 }, { x: 2, y: 0, z: 0 }, null), false);
+    // A zero-length segment still counts when it sits on the target.
+    assert.equal(grappleReachedTarget({ x: 1, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }), true);
+  });
+});
+
 describe('fire + pull end to end (Merlin, 2026-11-14 — fourth grapple report)', () => {
   it('a throw at a 10 m target flies there, attaches, and the pull carries the walker to it', () => {
     // The law, end to end: the hook flies at 120 m/s toward the
     // tapped point; once it arrives the kinetic pull accelerates
     // the walker to the anchor and lands there, never past it.
-    const target = { x: 10, z: 0 };
+    const target = { x: 10, y: 1.7, z: 0 };
     // grappleHookStep returns the new position only — the
     // velocity lives with the caller, as in the scene. The
-    // attach check reads the flown SEGMENT, as the scene's
-    // segment raycast does — at 120 m/s one frame spans 2 m,
-    // so an endpoint check would step over the target.
-    let hx = 0, hz = 0;
+    // attach check reads the flown SEGMENT through the arrival
+    // law (grappleReachedTarget) — at 120 m/s one frame spans
+    // 2 m, so an endpoint check would step over the target.
+    let hx = 0, hy = 1.7, hz = 0;
     const hvx = GRAPPLE_HOOK_SPEED_MPS, hvz = 0;
     let attached = false;
     for (let i = 0; i < 120; i++) {
-      const px = hx, pz = hz;
+      const px = hx, py = hy, pz = hz;
       const n = grappleHookStep({ x: hx, y: 1.7, z: hz, vx: hvx, vy: 0, vz: hvz }, 1 / 60);
-      hx = n.x; hz = n.z;
-      const segLenSq = (hx - px) ** 2 + (hz - pz) ** 2;
-      const t = segLenSq > 0
-        ? Math.max(0, Math.min(1, ((target.x - px) * (hx - px) + (target.z - pz) * (hz - pz)) / segLenSq))
-        : 0;
-      const cx = px + (hx - px) * t, cz = pz + (hz - pz) * t;
-      if (Math.hypot(cx - target.x, cz - target.z) <= 0.5) { attached = true; break; }
+      hx = n.x; hy = n.y; hz = n.z;
+      if (grappleReachedTarget({ x: px, y: py, z: pz }, { x: hx, y: hy, z: hz }, target)) { attached = true; break; }
     }
     assert.ok(attached, 'the hook must reach the tapped point');
     let walker = { x: 0, z: 0 };
@@ -552,15 +617,36 @@ describe('grappleHitSkipped / grappleTapPoint — the shared skip, with a real r
     const point = grappleTapPoint(hits, 0.5);
     assert.ok(Math.abs(point.z - 1.4) < 1e-6, `unflagged, the point must be the fern face at z=1.4, got z=${point.z}`);
   });
-  it('a hit nearer than the own-body skip is ignored even without any flag', () => {
+  it('a near unflagged hit IS the target — the old distance skip ate what the user touched', () => {
+    // EARTH 2 IN-BETWEEN (Dec 5, 2026): the tap no longer skips
+    // a solid surface for being near. His video: the camera
+    // against a dino's skin, tap, "Too far" — the skin a hand's
+    // breadth away was skipped, so the tap promised nothing.
+    // The fern face sits 1.4 m out, unflagged: it is the target.
     const { s, fern } = toyScene();
     fern.userData.grappleSkip = false;
     const rc = new THREE.Raycaster(new THREE.Vector3(0, 0.5, 0), new THREE.Vector3(0, 0, 1), 0, GRAPPLE_RANGE_M);
     const hits = rc.intersectObjects(s.children, true);
-    // The fern face sits 1.4 m out — inside a 2 m skip, so the
-    // tap must still land on the rock.
-    const point = grappleTapPoint(hits, 2.0);
-    assert.ok(Math.abs(point.z - 5) < 1e-6, `inside the skip, the point must be the rock, got z=${point.z}`);
+    const point = grappleTapPoint(hits);
+    assert.ok(Math.abs(point.z - 1.4) < 1e-6, `unflagged and near, the point must be the fern face at z=1.4, got z=${point.z}`);
+    // The flag is what saves a throw from the leaves now — flag
+    // the fern and the same tap lands on the rock behind it.
+    fern.userData.grappleSkip = true;
+    const hits2 = rc.intersectObjects(s.children, true);
+    const point2 = grappleTapPoint(hits2);
+    assert.ok(Math.abs(point2.z - 5) < 1e-6, `flagged, the point must be the rock face at z=5, got z=${point2.z}`);
+  });
+  it('grappleTapHitSkipped skips only flags — never a near solid surface', () => {
+    const { fernMesh, rock } = toyScene();
+    assert.equal(grappleTapHitSkipped({ distance: 0.1, object: rock }), false,
+      'a rock a hand\'s breadth away is a target');
+    assert.equal(grappleTapHitSkipped({ distance: 5, object: fernMesh }), true,
+      'the flagged fern skips at any distance');
+    assert.equal(grappleTapHitSkipped({ distance: 0.1, object: fernMesh }), true,
+      'the flagged fern skips even point-blank');
+    const sky = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+    sky.userData.isSky = true;
+    assert.equal(grappleTapHitSkipped({ distance: 5, object: sky }), true, 'sky skips');
   });
   it('grappleHitSkipped walks ancestors: a flag on the group skips the mesh inside it', () => {
     const { fernMesh, rock } = toyScene();
@@ -580,11 +666,20 @@ describe('grappleHitSkipped / grappleTapPoint — the shared skip, with a real r
     assert.equal(grappleTapPoint([], 0.5), null, 'no hits, no point');
     assert.equal(grappleTapPoint(null, 0.5), null, 'no ray, no point');
   });
-  it('both scene raycasts use the shared predicate', () => {
+  it('both scene raycasts skip flags — the hook with a 5 cm self-skip, the tap with no distance skip', () => {
     const hook = scene.slice(scene.indexOf('function stepGrappleHook'));
-    assert.ok(hook.includes('grappleHitSkipped(h,'), 'the flying hook must use the shared skip');
+    assert.ok(hook.includes('grappleHitSkipped(h, GRAPPLE_HOOK_SELF_SKIP_M)'),
+      'the flying hook must skip only its own head');
+    assert.ok(hook.includes('grappleReachedTarget(prev, next, grapple.target)'),
+      'the flying hook must attach when it reaches the tapped point');
     const tap = scene.slice(scene.indexOf('function fireGrappleAtTap(e)'));
-    assert.ok(tap.includes('grappleTapPoint(hits,'), 'the tap ray must use the shared skip');
+    assert.ok(tap.includes('grappleTapPoint(hits)'), 'the tap ray must use the flag-only skip');
+  });
+  it('the tap point rides with the throw, and a camera-aimed throw carries none', () => {
+    const fn = scene.slice(scene.indexOf('function startGrappleThrow(aimDir, target)'));
+    assert.ok(fn.includes('grapple.target = target || null;'), 'the throw must own its tapped point');
+    const tap = scene.slice(scene.indexOf('function fireGrappleAtTap(e)'));
+    assert.ok(tap.includes('}, point);'), 'the tap must hand its point to the throw');
   });
 });
 
@@ -594,7 +689,7 @@ describe('tap → throw → rope → pull, end to end (fifth report)', () => {
     const { s } = toyScene();
     const rc = new THREE.Raycaster(new THREE.Vector3(0, 0.5, 0), new THREE.Vector3(0, 0, 1), 0, GRAPPLE_RANGE_M);
     const hits = rc.intersectObjects(s.children, true);
-    const point = grappleTapPoint(hits, grappleMinHitDistM(0.25));
+    const point = grappleTapPoint(hits);
     assert.ok(point, 'the tap must find a target past the leaves');
     // RANGE: the rock face is 5 m out — inside the 200 m reach.
     const dist = Math.hypot(point.x - 0, point.y - 0.5, point.z - 0);
@@ -610,15 +705,12 @@ describe('tap → throw → rope → pull, end to end (fifth report)', () => {
         1 / 60,
       );
       hx = n.x; hy = n.y; hz = n.z;
-      // The scene attaches by raycasting the flown segment, not
-      // by landing on the point — at 120 m/s one frame spans 2 m,
-      // so an endpoint check would step over the target.
-      const segLenSq = (hx - px) ** 2 + (hy - py) ** 2 + (hz - pz) ** 2;
-      const t = segLenSq > 0
-        ? Math.max(0, Math.min(1, ((point.x - px) * (hx - px) + (point.y - py) * (hy - py) + (point.z - pz) * (hz - pz)) / segLenSq))
-        : 0;
-      const cx = px + (hx - px) * t, cy = py + (hy - py) * t, cz = pz + (hz - pz) * t;
-      if (Math.hypot(cx - point.x, cy - point.y, cz - point.z) <= 0.5) { attached = true; break; }
+      // The scene attaches by the arrival law
+      // (grappleReachedTarget) when the flown segment passes the
+      // tapped point — at 120 m/s one frame spans 2 m, so an
+      // endpoint check would step over the target.
+      if (grappleReachedTarget(
+        { x: px, y: py, z: pz }, { x: hx, y: hy, z: hz }, point)) { attached = true; break; }
     }
     assert.ok(attached, 'the hook must reach the tapped point');
     // PULL: the kinetic pull carries the walker to the anchor.
@@ -636,7 +728,7 @@ describe('tap → throw → rope → pull, end to end (fifth report)', () => {
       'the walker must stop at the anchor, not past it');
     // ROPE: the throw shows it — the scene wires the throw to the
     // rope, and the rope is bright amber with a 1 s linger.
-    const throwFn = scene.slice(scene.indexOf('function startGrappleThrow(aimDir)'));
+    const throwFn = scene.slice(scene.indexOf('function startGrappleThrow(aimDir, target)'));
     assert.ok(throwFn.includes('showGrappleRope();'), 'the throw must show the rope');
     assert.equal(GRAPPLE_ROPE_COLOR, 0xffc44d, 'the rope must be bright amber');
     assert.equal(GRAPPLE_ROPE_LINGER_MS, 1000, 'the rope must linger a full second after landing');

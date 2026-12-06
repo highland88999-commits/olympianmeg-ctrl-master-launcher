@@ -32,7 +32,7 @@ import {
   writePendingReconcile,
 } from '@/lib/afterlife/souls';
 import { FORGE_AETHER_DAILY_CAP, forgeRateText } from '@/lib/afterlife/forge';
-import { formatCooldown, LAKE_RESPAWN, consumeLakeLanding } from '@/lib/ghost-rider/chain';
+import { chainStatus, formatCooldown, LAKE_RESPAWN, consumeLakeLanding } from '@/lib/ghost-rider/chain';
 import { FERRY_FARE_GOLD, ferryLanding } from '@/lib/afterlife/ferry';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { useBackpack } from '@/lib/backpack/store';
@@ -89,10 +89,19 @@ export default function HellPage() {
   // is the third world to mount it. The shades are the targets: the
   // law says an incinerated NPC joins the lake roamers, and these
   // shades already roam the lake. The chain is read from the local
-  // pack (Hell has no sign-in here) — the level lives in the account,
-  // so a throw in Hell wraps 1 shade per use.
+  // pack (Hell has no sign-in here). FIRE wraps one shade (10
+  // charges an hour); PULL sends it to the Lake of Fire and to ash
+  // at the same moment.
   const pack = useBackpack();
   const chainItem = (pack.items || []).find((e) => e.kind === 'flaming-chain') || null;
+  // The chain's cooldown clock: one tick a second keeps the
+  // "cooling down, N min left" label honest.
+  const [nowTick, setNowTick] = useState(Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNowTick(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const chainLabel = chainItem ? chainStatus(chainItem, nowTick).label : null;
   const hellShades = useMemo(() => makeWorld(1338).shades, []);
   const [burnedIds, setBurnedIds] = useState([]);
   const onChainHits = useCallback(async (found) => {
@@ -112,14 +121,14 @@ export default function HellPage() {
       tone: 'good',
     });
   }, []);
-  const { chainFx, throwChain } = useChainThrow({
+  const { chainFx, wrapped, throwChain, pullChain } = useChainThrow({
     getPlayer: () => playerRef.current,
     getFoes: () => [],
     getDamned: () => hellShades.map((sh) => ({ ...sh, label: 'A shade' })),
-    getLevel: () => 0,
     onHits: onChainHits,
   });
-  const onUseChain = useCallback(async () => {
+  // FIRE: the chain flies and wraps one shade — one charge spent.
+  const onFireChain = useCallback(async () => {
     const res = await throwChain();
     if (res.ok) return;
     if (res.reason === 'no-chain') {
@@ -127,7 +136,7 @@ export default function HellPage() {
       return;
     }
     if (res.reason === 'cooldown') {
-      setNotice({ text: `The chain is cooling down — ${formatCooldown(res.cooldownRemainingMs)} left before its fire returns.`, tone: 'bad' });
+      setNotice({ text: `The chain has no charges left — 10 charges return in ${formatCooldown(res.cooldownRemainingMs)}.`, tone: 'bad' });
       return;
     }
     if (res.reason === 'no-target') {
@@ -136,6 +145,13 @@ export default function HellPage() {
     }
     setNotice({ text: 'The chain will not burn right now.', tone: 'bad' });
   }, [throwChain]);
+  // PULL: the wrapped shade goes to the Lake of Fire and to ash at
+  // the same moment. Free — the fire already spent its charge.
+  const onPullChain = useCallback(async () => {
+    const res = await pullChain();
+    if (res.ok) return;
+    setNotice({ text: 'Nothing is wrapped — fire the chain first.', tone: 'bad' });
+  }, [pullChain]);
   // Sounds (Dec 4, 2026): real recordings through the shared engine.
   // Distance falloff + stereo pan come from the source/listener
   // positions on every call — near is loud, far is quiet, past the
@@ -632,6 +648,11 @@ export default function HellPage() {
             Souls carried: {souls ?? 0}
           </p>
         )}
+        {chainLabel && (
+          <p className="mt-1 text-sm text-orange-200 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
+            {chainLabel}
+          </p>
+        )}
         <p className="mt-3 rounded-full bg-black/55 px-4 py-2 text-xs text-stone-200">
           {touchUI
             ? 'Left stick to walk · drag the right side to look around · walk through a glowing arch to travel · step onto the dark Anti-Life disc to fall through'
@@ -645,11 +666,18 @@ export default function HellPage() {
             guide where a fading soul stands near. */}
         {(region === 'The Lake of Fire' || ferryZone || guidable || guiding || chainItem) && (
           <div className="pointer-events-auto mt-3 flex flex-row items-center justify-center gap-3">
-            {chainItem && (
-              <OrbButton accent="#f87171" onClick={onUseChain}
-                ariaLabel="Use the Chain" title="Use the Chain — throws at the shades within 20 m">
+            {chainItem && !wrapped && (
+              <OrbButton accent="#f87171" onClick={onFireChain}
+                ariaLabel={`Fire the Chain — ${chainStatus(chainItem, nowTick).charges} charges left`} title={`Fire the Chain — ${chainStatus(chainItem, nowTick).charges} charges left — wraps the nearest shade within 20 m`}>
                 <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🔥</span>
-                <OrbLabel>USE</OrbLabel>
+                <OrbLabel>FIRE</OrbLabel>
+              </OrbButton>
+            )}
+            {chainItem && wrapped && (
+              <OrbButton accent="#f87171" onClick={onPullChain}
+                ariaLabel="Pull the Chain — send the wrapped shade to the Lake of Fire and to ash" title="Pull the Chain — the wrapped shade goes to the Lake of Fire and to ash at the same moment">
+                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⛓️</span>
+                <OrbLabel>PULL</OrbLabel>
               </OrbButton>
             )}
             {region === 'The Lake of Fire' && (

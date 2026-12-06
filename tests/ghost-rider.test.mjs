@@ -1,5 +1,5 @@
 // tests/ghost-rider.test.mjs — GHOST RIDER realm: layout math, the
-// turn-based battle law, the flaming chain (3 uses + 1 h cooldown),
+// turn-based battle law, the flaming chain (10 charges an hour),
 // the incineration/respawn law, and static audits of the page, the
 // scene, the registries, and the API route.
 // Run: node --test tests/ghost-rider.test.mjs   (from the repo root)
@@ -49,12 +49,6 @@ import {
   CHAIN_COOLDOWN_MS,
   CHAIN_RANGE_M,
   CHAIN_CONE_DEG,
-  CHAIN_UPGRADE_SHARD_COST,
-  CHAIN_MAX_UPGRADE_LEVEL,
-  CHAIN_MAX_CHAINS_PER_THROW,
-  chainsPerThrow,
-  chainUpgradeCostFor,
-  canUpgradeChain,
   createChainItem,
   chainStateOf,
   refreshChain,
@@ -243,14 +237,14 @@ test('battle: hpFraction is 0–1 for the bars', () => {
 
 // --- the chain -------------------------------------------------------------
 
-test('chain: the item — one chain, 3 charges, no cooldown', () => {
+test('chain: the item — one chain, 10 charges, no cooldown', () => {
   assert.ok(BACKPACK_ITEM_KINDS.includes('flaming-chain'));
   const item = createItem(createChainItem());
   assert.equal(item.id, CHAIN_ITEM_ID);
   assert.equal(item.kind, 'flaming-chain');
   assert.equal(item.qty, 1);
   assert.deepEqual(chainStateOf(item), { charges: CHAIN_MAX_USES, cooldownUntilMs: 0 });
-  assert.equal(CHAIN_MAX_USES, 3);
+  assert.equal(CHAIN_MAX_USES, 10, '10 charges an hour (Merlin, Dec 5 ~19:43)');
   assert.equal(CHAIN_COOLDOWN_MS, 60 * 60 * 1000);
 });
 
@@ -261,31 +255,33 @@ test('chain: one per user — a second chain is refused', () => {
   assert.equal(rec.items.length, 1, 'the pack holds at most one chain');
 });
 
-test('chain: 3 uses, then a one-hour cooldown — use it wisely', () => {
+test('chain: 10 fires, then a one-hour cooldown — the 11th is refused', () => {
   let item = createItem(createChainItem());
-  for (let i = 0; i < 3; i += 1) {
-    assert.equal(chainUsable(item, NOW + i * 1000).ok, true);
+  for (let i = 0; i < 10; i += 1) {
+    assert.equal(chainUsable(item, NOW + i * 1000).ok, true, `fire ${i + 1} of 10 is allowed`);
     item = useChain(item, NOW + i * 1000);
   }
-  assert.deepEqual(chainStateOf(item), { charges: 0, cooldownUntilMs: NOW + 2000 + CHAIN_COOLDOWN_MS });
-  const cold = chainUsable(item, NOW + 3000);
+  assert.deepEqual(chainStateOf(item), { charges: 0, cooldownUntilMs: NOW + 9000 + CHAIN_COOLDOWN_MS });
+  const cold = chainUsable(item, NOW + 10000);
   assert.equal(cold.ok, false);
   assert.equal(cold.reason, 'cooldown');
   assert.ok(cold.cooldownRemainingMs > 0 && cold.cooldownRemainingMs <= CHAIN_COOLDOWN_MS);
-  const label = chainStatus(item, NOW + 3000).label;
+  const label = chainStatus(item, NOW + 10000).label;
   assert.ok(label.includes('cooling down'), 'the pill says cooling down');
-  // A spent chain cannot be spent again.
-  assert.equal(useChain(item, NOW + 3000).meta.chain.charges, 0);
+  assert.ok(label.includes('10 charges return then'), 'the pill says the 10 return');
+  // A spent chain cannot be spent again — the 11th fire is refused.
+  assert.equal(useChain(item, NOW + 10000).meta.chain.charges, 0);
+  assert.equal(chainUsable(item, NOW + 10000).reason, 'cooldown');
 });
 
-test('chain: after the hour the 3 charges return', () => {
+test('chain: after the hour the 10 charges return', () => {
   let item = createItem(createChainItem());
-  for (let i = 0; i < 3; i += 1) item = useChain(item, NOW + i * 1000);
-  const after = NOW + 2000 + CHAIN_COOLDOWN_MS;
+  for (let i = 0; i < 10; i += 1) item = useChain(item, NOW + i * 1000);
+  const after = NOW + 9000 + CHAIN_COOLDOWN_MS;
   assert.equal(chainUsable(item, after).ok, true, 'the hour has passed');
   const refreshed = refreshChain(item, after);
-  assert.deepEqual(chainStateOf(refreshed), { charges: 3, cooldownUntilMs: 0 });
-  assert.equal(chainStatus(refreshed, after).label, '🔥 Flaming Chain — 3 uses left');
+  assert.deepEqual(chainStateOf(refreshed), { charges: 10, cooldownUntilMs: 0 });
+  assert.equal(chainStatus(refreshed, after).label, '🔥 Flaming Chain — 10 charges left');
   assert.equal(formatCooldown(59999), '1:00');
   assert.equal(formatCooldown(3600000), '60:00');
 });
@@ -309,37 +305,13 @@ test('chain: the reach — nearest in front, inside 20 m and the 30° cone', () 
   assert.equal(hit.target.id, 'n1');
 });
 
-// --- the chain upgrades (Merlin, Nov 15 ~02:52: SAME as the head) --------
+// --- the upgrades are GONE (Merlin, Dec 5 ~19:43: the new law
+// replaces 3 uses + 1-hour cooldown + upgrades to 5 chains) --------
+// One throw is one chain around ONE enemy, always. The old helpers
+// (chainsPerThrow, canUpgradeChain, chainUpgradeCostFor) no longer
+// exist in the law module, and no page or route offers an upgrade.
 
-test('chain upgrades: level 0 = 1 chain, +1 per tier to 5 max, flat 20 shards', () => {
-  assert.equal(CHAIN_UPGRADE_SHARD_COST, 20, 'the same cost as the head');
-  assert.equal(CHAIN_MAX_UPGRADE_LEVEL, 4, '4 upgrades');
-  assert.equal(CHAIN_MAX_CHAINS_PER_THROW, 5, '5 chains max');
-  assert.equal(chainsPerThrow(0), 1, 'start with one chain');
-  assert.equal(chainsPerThrow(1), 2);
-  assert.equal(chainsPerThrow(2), 3);
-  assert.equal(chainsPerThrow(3), 4);
-  assert.equal(chainsPerThrow(4), 5);
-  assert.equal(chainsPerThrow(9), 5, 'the cap holds past level 4');
-  assert.equal(chainsPerThrow(-1), 1, 'a bad level reads as 0');
-  assert.equal(chainUpgradeCostFor(0), 20);
-  assert.equal(chainUpgradeCostFor(3), 20, 'flat — no ladder pricing');
-  assert.equal(chainUpgradeCostFor(4), null, 'nothing to buy at max');
-  assert.equal(chainUpgradeCostFor(9), null);
-  // 80 shards total for the full ladder, like the head.
-  assert.equal(CHAIN_UPGRADE_SHARD_COST * CHAIN_MAX_UPGRADE_LEVEL, 80);
-});
-
-test('chain upgrades: canUpgradeChain — shards, then the cap', () => {
-  assert.deepEqual(canUpgradeChain(0, 20), { ok: true, reason: null });
-  assert.deepEqual(canUpgradeChain(0, 19), { ok: false, reason: 'need-shards' });
-  assert.deepEqual(canUpgradeChain(0, 0), { ok: false, reason: 'need-shards' });
-  assert.deepEqual(canUpgradeChain(3, 20), { ok: true, reason: null });
-  assert.deepEqual(canUpgradeChain(4, 999), { ok: false, reason: 'max' }, 'shards cannot buy past 4');
-  assert.deepEqual(canUpgradeChain(9, 999), { ok: false, reason: 'max' });
-});
-
-test('chain upgrades: a level-4 throw wraps 5 targets, nearest first', () => {
+test('chain: no upgrades — one throw wraps one target, nearest first', () => {
   const player = { x: 0, z: 0, yaw: 0 }; // facing north (-Z)
   const foes = [
     { id: 'u7', x: 0, z: -18 },
@@ -350,25 +322,27 @@ test('chain upgrades: a level-4 throw wraps 5 targets, nearest first', () => {
     { id: 'u6', x: 0, z: -16 },
     { id: 'u4', x: 0, z: -11 },
   ];
-  const five = findChainTargets(player, foes, [], chainsPerThrow(4));
-  assert.equal(five.length, 5, 'five chains, five souls');
-  assert.deepEqual(five.map((h) => h.target.id), ['u1', 'u2', 'u3', 'u4', 'u5'], 'nearest first');
-  const one = findChainTargets(player, foes, [], chainsPerThrow(0));
-  assert.equal(one.length, 1, 'level 0 wraps one');
-  assert.equal(one[0].target.id, 'u1');
-  // The single-target finder is the level-0 case.
+  const one = findChainTargets(player, foes, [], 1);
+  assert.equal(one.length, 1, 'one chain, one enemy');
+  assert.equal(one[0].target.id, 'u1', 'nearest first');
+  // The single-target finder is the only case.
   assert.equal(findChainTarget(player, foes, []).target.id, 'u1');
   assert.deepEqual(findChainTargets(player, foes, [], 0), [], 'a zero limit wraps nothing');
   assert.deepEqual(findChainTargets(null, foes, [], 5), [], 'no walker, no throw');
+  // The law module carries no upgrade surface at all.
+  const law = readFileSync('lib/ghost-rider/chain.js', 'utf8');
+  assert.equal(law.includes('chainsPerThrow'), false, 'no chains-per-throw helper');
+  assert.equal(law.includes('canUpgradeChain'), false, 'no upgrade check');
+  assert.equal(law.includes('CHAIN_MAX_UPGRADE'), false, 'no upgrade cap');
+  assert.equal(law.includes('CHAIN_UPGRADE_SHARD_COST'), false, 'no shard cost');
 });
 
-test('chain upgrades: the 3-use budget + 1-hour cooldown is unchanged by level', () => {
-  // One use = one throw, however many chains fly: the level changes
-  // the throw's width, never the budget.
+test('chain: the 10-charge budget is the whole law — no level changes it', () => {
   let item = createItem(createChainItem());
-  for (let i = 0; i < 3; i += 1) item = useChain(item, NOW + i * 1000);
-  assert.deepEqual(chainStateOf(item), { charges: 0, cooldownUntilMs: NOW + 2000 + CHAIN_COOLDOWN_MS });
-  assert.equal(chainUsable(item, NOW + 3000).reason, 'cooldown');
+  for (let i = 0; i < 10; i += 1) item = useChain(item, NOW + i * 1000);
+  assert.deepEqual(chainStateOf(item), { charges: 0, cooldownUntilMs: NOW + 9000 + CHAIN_COOLDOWN_MS });
+  assert.equal(chainUsable(item, NOW + 10000).reason, 'cooldown');
+  assert.equal(chainStatus(item, NOW + 10000).label.includes('10 charges return then'), true);
 });
 
 // --- the incineration / respawn law ----------------------------------------
@@ -442,12 +416,12 @@ test('files exist: realm page + scene, API routes, staged SQL', () => {
   assert.ok(existsSync('app/ghost-rider/world3d.js'), 'the realm scene');
   assert.ok(existsSync('app/api/ghost-rider/incinerations/route.js'), 'the incinerations API');
   assert.ok(existsSync('app/api/ghost-rider/chains/route.js'), 'the chains claim/status API');
-  assert.ok(existsSync('app/api/ghost-rider/chains/upgrade/route.js'), 'the chains upgrade API');
+  assert.ok(!existsSync('app/api/ghost-rider/chains/upgrade/route.js'), 'the upgrade endpoint is gone with the old law');
   assert.ok(existsSync('supabase/ghost-rider.sql'), 'the staged SQL');
   assert.ok(!existsSync('app/ghost-rider/page.tsx'), 'no duplicate page');
 });
 
-test('page wires the talk, the battle, the chain, and its upgrade', () => {
+test('page wires the talk, the battle, the chain — FIRE, then PULL', () => {
   const src = readFileSync('app/ghost-rider/page.jsx', 'utf8');
   assert.ok(src.includes('Talk to the Ghost Rider'), 'the talk prompt');
   assert.ok(src.includes('createBattle'), 'the battle law');
@@ -455,11 +429,15 @@ test('page wires the talk, the battle, the chain, and its upgrade', () => {
   assert.ok(src.includes('DIALOGUE'), 'the conversation');
   assert.ok(src.includes('addFlamingChainItem'), 'winning grants the chain');
   assert.ok(src.includes('claimChain'), 'the win claims the server row');
-  assert.ok(src.includes('Use the Chain'), 'the chain button');
+  assert.ok(src.includes('Fire the Chain'), 'the FIRE orb');
+  assert.ok(src.includes('Pull the Chain'), 'the PULL orb');
+  assert.ok(src.includes('onFireChain'), 'the fire handler');
+  assert.ok(src.includes('onPullChain'), 'the pull handler');
   assert.ok(src.includes('useChainThrow'), 'the throw finds its targets (shared hook)');
-  assert.ok(src.includes('onUpgradeChain'), 'the upgrade handler');
-  assert.ok(src.includes('Chain level'), 'the upgrade button');
-  assert.ok(src.includes('/api/ghost-rider/chains/upgrade'), 'the upgrade route');
+  assert.ok(src.includes('10 charges an hour'), 'the win notice says 10 charges an hour');
+  assert.equal(src.includes('onUpgradeChain'), false, 'no upgrade handler');
+  assert.equal(src.includes('Chain level'), false, 'no upgrade button');
+  assert.equal(src.includes('/api/ghost-rider/chains/upgrade'), false, 'no upgrade route');
   assert.ok(src.includes('ghost-rider'), 'presence sector');
 });
 
@@ -520,17 +498,20 @@ test('registries: ghost-rider in BOTH, plus all 34 locales', () => {
   }
 });
 
-test('Hades wires the chain: button, effect, victim poll, upgrade', () => {
+test('Hades wires the chain: FIRE, PULL, effect, victim poll', () => {
   const page = readFileSync('app/nether-realm/page.jsx', 'utf8');
-  assert.ok(page.includes('onUseChain'), 'the use handler');
+  assert.ok(page.includes('onFireChain'), 'the fire handler');
+  assert.ok(page.includes('onPullChain'), 'the pull handler');
+  assert.ok(page.includes("'fire-chain'"), 'the FIRE dock button');
+  assert.ok(page.includes("'pull-chain'"), 'the PULL dock button');
   assert.ok(page.includes('chainFx'), 'the effect prop');
   assert.ok(page.includes('fetchIncinerations'), 'the victim poll');
   assert.ok(page.includes('setLakeLanding'), 'a burned victim is sent to the lake');
   assert.ok(page.includes('findChainTargets'), 'the throw finds its targets');
-  assert.ok(page.includes('onUpgradeChain'), 'the upgrade handler');
-  assert.ok(page.includes('Chain level'), 'the upgrade button');
-  assert.ok(page.includes('/api/ghost-rider/chains/upgrade'), 'the upgrade route');
-  assert.ok(page.includes('fetchChainStatus'), 'the level is read from the server');
+  assert.equal(page.includes('onUpgradeChain'), false, 'no upgrade handler');
+  assert.equal(page.includes('Chain level'), false, 'no upgrade button');
+  assert.equal(page.includes('/api/ghost-rider/chains/upgrade'), false, 'no upgrade route');
+  assert.ok(page.includes('fetchChainStatus'), 'owned is read from the server');
   const scene = readFileSync('app/nether-realm/world3d.js', 'utf8');
   assert.ok(scene.includes('ChainFx'), 'the scene renders the chain effect');
   assert.ok(scene.includes('targets'), 'the scene renders one chain per target');
@@ -551,12 +532,10 @@ test('API + SQL: the incinerations table, the chains table, public read, service
   assert.ok(route.includes("status: 503"), 'honest 503 while the SQL is staged');
   const chains = readFileSync('app/api/ghost-rider/chains/route.js', 'utf8');
   assert.ok(chains.includes('ghost_rider_chains'), 'the chains table');
-  assert.ok(chains.includes('chainsPerThrow'), 'the status carries the throw width');
-  const upgrade = readFileSync('app/api/ghost-rider/chains/upgrade/route.js', 'utf8');
-  assert.ok(upgrade.includes('ghost_rider_chains'), 'the upgrade reads the chain row');
-  assert.ok(upgrade.includes('CHAIN_MAX_UPGRADE_LEVEL'), 'the cap is enforced');
-  assert.ok(upgrade.includes("status: 400"), 'past the cap is refused');
-  assert.ok(upgrade.includes("status: 503"), 'honest 503 while the SQL is staged');
+  assert.equal(chains.includes('chainsPerThrow'), false, 'the status carries no throw width — no level any more');
+  assert.equal(chains.includes('upgradeLevel'), false, 'the status carries no level');
+  assert.ok(chains.includes('verifyClaimProof'), 'the claim still needs the victory proof');
+  assert.ok(!existsSync('app/api/ghost-rider/chains/upgrade/route.js'), 'no upgrade endpoint left');
   const sql = readFileSync('supabase/ghost-rider.sql', 'utf8');
   assert.ok(sql.includes('create table if not exists public.ghost_rider_incinerations'), 'the table');
   assert.ok(sql.includes('create table if not exists public.ghost_rider_chains'), 'the chains table');

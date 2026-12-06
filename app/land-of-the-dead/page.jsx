@@ -1,12 +1,15 @@
 "use client";
 
-// app/land-of-the-dead/page.jsx — THE LAND OF THE DEAD (Merlin, Nov 16, 2026).
+// app/land-of-the-dead/page.jsx — THE LAND OF THE DEAD (Merlin, Nov 16, 2026;
+// reshaped Dec 5, 2026: ENDLESS FLAT, by his order from the phone video).
 //
-// The fields where the dead wander: a sphere world, fully explorable,
-// no barriers, no boundaries (the Nov 16 unify law). You arrive by
-// the floor drop from the hub and walk the ashen ground under a pale
-// moon, among dead trees, tilted gravestones, cold wisps, and the
-// wandering souls. The Pale Gate stands on the far side, where the
+// The fields where the dead wander: an endless flat world, fully
+// explorable, no barriers, no boundaries (the Nov 16 unify law).
+// You arrive by the floor drop from the hub and walk the ashen
+// ground under a pale moon, among dead trees, tilted gravestones,
+// cold wisps, and the wandering souls — the ledger souls stand in
+// the world itself now, not just in the list below the stage. The
+// Pale Gate stands on the far side of the home region, where the
 // dead pass onward.
 //
 // Controls are the universal controls core (components/world/
@@ -27,8 +30,7 @@ import dynamic from "next/dynamic";
 import ControlsCore from "@/components/world/ControlsCore";
 import { useRealmInfoFade } from '@/components/useRealmInfoFade';
 import { LandOfTheDeadReturnOrb, useLandOfTheDeadReturn } from "@/components/world/FloorDrop";
-import { readSoulArrivals, seedSouls, WanderingSoulField } from "@/lib/land-of-the-dead/souls";
-import { growthFor } from "@/lib/land-of-the-dead/world";
+import { fetchServerSouls, readSoulArrivals, seedSouls, WanderingSoulField } from "@/lib/land-of-the-dead/souls";
 
 // R3F scene loads client-side only (WebGL).
 const LandOfTheDeadScene = dynamic(() => import("./world3d"), {
@@ -52,8 +54,11 @@ export default function LandOfTheDeadPage() {
   // FLOOR-DROP RETURN (WS-C, Nov 16): where the user dropped from,
   // so the floor portal knows where to send them back.
   const floorReturn = useLandOfTheDeadReturn();
-  // The wandering souls, seeded once (worker D's module).
-  const [souls] = useState(() => seedSouls());
+  // The wandering souls: the seed field first (worker D's module),
+  // then the server ledger lands after mount (see below) and takes
+  // the lead — the same souls state feeds the 3D figures and the
+  // DOM panel under the stage.
+  const [souls, setSouls] = useState(() => seedSouls());
   // Realm info fade (Merlin, Nov 13): a click anywhere fades the
   // header + placebar overlay out (opacity only, never a hard cut);
   // the Info button brings it back. Same shared hook as the other
@@ -67,13 +72,29 @@ export default function LandOfTheDeadPage() {
       setReduced(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     } catch { /* desktop defaults stand */ }
   }, []);
-  // GROWTH (Merlin, Nov 16 ~04:17): the world expands with the
-  // recorded arrivals — read after mount (device-local ledger), so
-  // the server render and the first client paint agree on 0.
+  // SOULS (Dec 5, 2026 — the endless field): the server ledger is
+  // the shared truth — read after mount (client-only fetch), so the
+  // server render and the first client paint agree on the seed field.
+  // Server souls first, then device-local arrivals not already in
+  // the ledger, then the 12 seeds only when both are empty — the
+  // world is never soulless on a first visit. The arrivals count
+  // feeds the vitals line below.
   const [arrivals, setArrivals] = useState(0);
-  const growth = growthFor(arrivals);
   useEffect(() => {
-    setArrivals(readSoulArrivals().length);
+    let alive = true;
+    fetchServerSouls().then(({ ok, souls: serverSouls }) => {
+      if (!alive) return;
+      const local = readSoulArrivals();
+      if (ok && serverSouls.length > 0) {
+        const seen = new Set(serverSouls.map((s) => s.id));
+        setSouls([...serverSouls, ...local.filter((s) => !seen.has(s.id))]);
+        setArrivals(serverSouls.length);
+      } else if (local.length > 0) {
+        setSouls(local);
+        setArrivals(local.length);
+      }
+    });
+    return () => { alive = false; };
   }, []);
 
   useEffect(() => {
@@ -126,6 +147,7 @@ export default function LandOfTheDeadPage() {
           background: linear-gradient(rgba(11,15,14,0.93), rgba(11,15,14,0.93)); border: 1px solid ${ACCENT}; border-radius: 10px; padding: 10px 14px;
           font-size: 0.8rem; letter-spacing: 1px; color: #e8f2e4; pointer-events: none; }
         .lotd .placebar b { color: ${ACCENT}; }
+        .lotd .placebar-sub { font-size: 0.72rem; color: #a8c4b2; letter-spacing: 1px; }
         .lotd .world { margin: 0 16px 20px; border: 1px solid #2e4038; border-radius: 14px; padding: 16px 18px; background: rgba(13,18,16,0.72); }
         .lotd .world h3 { margin: 0 0 4px; font-size: 0.95rem; letter-spacing: 3px; color: ${ACCENT}; }
         .lotd .world .biome { color: #a8c4b2; font-size: 0.85rem; letter-spacing: 1px; margin-bottom: 10px; }
@@ -139,7 +161,7 @@ export default function LandOfTheDeadPage() {
       <header style={infoStyle} aria-hidden={infoHidden}>
         <div className="kicker">THE NETHER FIELDS</div>
         <h1>LAND OF THE DEAD</h1>
-        <div className="sub">The fields where the dead wander — ashen ground under a pale moon, dead trees, tilted stones, cold wisps, and the souls themselves, drifting. Walk it all: the world is a sphere, and there is nowhere you cannot go.</div>
+        <div className="sub">The fields where the dead wander — ashen ground under a pale moon, dead trees, tilted stones, cold wisps, and the souls themselves, drifting. Walk it all: the land runs on without end, and there is nowhere you cannot go.</div>
       </header>
 
       <div className="stage" style={fullscreen ? { position: "fixed", inset: 0, zIndex: 80, margin: 0, height: "100dvh", borderRadius: 0, border: "none" } : undefined}>
@@ -149,10 +171,12 @@ export default function LandOfTheDeadPage() {
           hudRef={hudRef}
           onRegion={onRegion}
           onReturn={floorReturn.returnToOrigin}
-          arrivals={arrivals}
+          souls={souls}
         />
         <div className="placebar" aria-live="polite" style={infoStyle} aria-hidden={infoHidden}>
-          <b>You are in: {region}</b> · HEIGHT {hud.height.toFixed(1)} m · {hud.grounded ? "GROUNDED" : "AIRBORNE"}
+          <b>You are in: {region}</b>
+          <br />
+          <span className="placebar-sub">HEIGHT {hud.height.toFixed(1)} m · {hud.grounded ? "GROUNDED" : "AIRBORNE"}</span>
         </div>
         {/* Universal controls core (Merlin, Nov 16 ~03:49): the fixed
             joystick bottom-left, the docked JUMP orb, the 5 s hint
@@ -162,7 +186,8 @@ export default function LandOfTheDeadPage() {
         <ControlsCore world="land-of-the-dead" accent={ACCENT}
           onMove={onMove}
           onJump={() => { jumpRef.current = true; }}
-          hint="Drag to look · stick to walk · JUMP to hop"
+          hint="Drag to look · stick to walk"
+          topOffsetPx={72}
           fullscreen={fullscreen} onToggleFullscreen={() => setFullscreen(!fullscreen)}
         />
         {/* FLOOR-DROP RETURN — owned by WS-C: lib/world/floor-drop.js mounts the return here */}
@@ -182,7 +207,7 @@ export default function LandOfTheDeadPage() {
             aria-label="Show realm information"
             onPointerDown={(e) => e.stopPropagation()}
             onClick={restoreInfo}
-            className="absolute left-1/2 top-16 z-30 -translate-x-1/2 rounded-full border border-white/30 bg-black/60"
+            className="absolute left-1/2 top-28 z-30 -translate-x-1/2 rounded-full border border-white/30 bg-black/60"
             style={{ padding: "8px 16px", color: "#e8f2e4", fontSize: 12, letterSpacing: 2 }}
           >
             INFO
@@ -192,11 +217,11 @@ export default function LandOfTheDeadPage() {
 
       <section className="world" aria-label="World profile">
         <h3>LAND OF THE DEAD — THE FIELDS</h3>
-        <div className="biome">Ashen sphere · r {growth.radius} m · holds {growth.capacity} souls · Eternal dusk under the pale moon</div>
+        <div className="biome">Ashen fields · endless · holds every soul · Eternal dusk under the pale moon</div>
         <div className="vitals">
           GRAVITY 9.81 m/s² · WALK 6 m/s · JUMP 3.0 m/s (APEX 0.46 m, HANG 0.61 s)<br />
-          ONE LAP {growth.lapM.toFixed(2)} m · {growth.lapSeconds.toFixed(2)} s AT WALK SPEED · NO WALLS, NO EDGES — THE SPHERE HAS NONE<br />
-          THE WORLD GROWS WITH THE DEAD — {arrivals} ARRIVED · +5 m PER +24 SOULS
+          NO WALLS, NO EDGES — WALK AS FAR AS YOU LIKE · THE GROUND STREAMS ON WITHOUT END<br />
+          THE DEAD KEEP ARRIVING — {arrivals} ARRIVED · THE FIELDS HOLD THEM ALL
         </div>
         <div className="places">
           <div className="row">
@@ -220,8 +245,9 @@ export default function LandOfTheDeadPage() {
       {/* The wandering souls (worker D's module): a DOM/SVG panel,
           not an R3F component — it cannot mount inside the WebGL
           Canvas, so it rides on the page under the stage, fed by the
-          same seedSouls() state. The souls are walked among in the
-          world; the field names them here. */}
+          same souls state the 3D figures render from (server ledger
+          first, then device-local arrivals, then the seeds). The
+          souls are walked among in the world; the field names them here. */}
       <section className="world" aria-label="The wandering dead">
         <WanderingSoulField souls={souls} />
       </section>

@@ -8,6 +8,7 @@ import { timeOfDay01, getDayNightPlace, requestDayNightPlace, dayNightFor } from
 import { MARS2_SEED, MARS2_WORLD_NAME, outpostSite } from "@/lib/mars2/world";
 import Mars2Compass, { MARS2_COMPASS_TOP_OFFSET_PX } from "@/components/mars2/Mars2Compass";
 import { fetchMyOutpost, fetchFriendsOutposts } from "@/lib/mars2/outposts-client";
+import { fetchMyMineClaims, saveMyMineClaims } from "@/lib/mars2/mines-client";
 import { mars2TerrainHeight, setBuiltMineDiscs } from "@/lib/mars2/terrain";
 import { ROVER_NAME, ROVER_ID, ROVER_TOP_SPEED_MPS, WALK_SPEED_MPS, roverSpeedKmh } from "@/lib/mars2/rovers";
 import { SHIP_NAME, SHIP_ID, SHIP_BLURB, SHIP_TOP_SPEED_MPS, shipSpeedKmh } from "@/lib/mars2/spaceship";
@@ -24,8 +25,11 @@ import { readMoriaPickaxeReturn } from "@/app/middle-earth/pickaxe-portal";
 import { materialById, materialItemFor, MARS_MINE_MATERIAL_IDS } from "@/lib/economy/materials";
 import {
   plotsFor, miningAreasFor, loadBuildState, saveBuildState,
-  buildMine, buildBarracks, upgradeBuilding, recruitCrew, assignCrew,
-  tickBuildings, collectBuilding, mineMaterialId, mineLevelDiscs,
+  buildMine, buildBarracks, buildDepot, upgradeBuilding, recruitCrew, assignCrew,
+  tickBuildings, collectBuilding, collectAllBuildings, boostMine,
+  tradeMaterials, autoCollect, depotStorageBonus, mineLevelDiscs,
+  BOOST_DURATION_MS,
+  mergeServerMineClaims, mineClaimsForSave,
 } from "@/lib/mars2/build-mode";
 import { createSoundEngine } from "@/lib/sound/engine";
 import { SEED_PROFILES } from "@/lib/sound/seed-profiles";
@@ -300,12 +304,23 @@ export default function Mars2Page() {
   // spent from the backpack, so a Mars-mined unit is the same
   // material the rest of the ecosystem collects. Build state
   // (plots, buildings, crew) is device-local; the materials
-  // themselves live in the pack.
+  // themselves live in the pack. OFFLINE MINING (Merlin, Dec 6,
+  // 2026): a claimed mine keeps working while its owner is away,
+  // at 1/8th live speed, never past its tier cap — the credit
+  // runs here on reopen (loadBuildState), and the claims +
+  // last-seen timestamps also save to Supabase so a mine claimed
+  // on one device accrues on another (see the mines effects
+  // below). The materials themselves still live in the pack.
   const [buildMode, setBuildMode] = useState(false);
   const backpackRecord = useBackpack();
   const plots = useMemo(() => plotsFor(profile), [profile]);
   const areas = useMemo(() => miningAreasFor(profile), [profile]);
   const [buildState, setBuildState] = useState(() => loadBuildState(plotsFor(profile)));
+  // The latest build state, for the throttled server save below —
+  // the save effect runs on a timer, not on the state, so it reads
+  // the ref instead of re-subscribing every 5 s tick.
+  const buildStateRef = useRef(buildState);
+  useEffect(() => { buildStateRef.current = buildState; }, [buildState]);
   const [selectedPlotId, setSelectedPlotId] = useState(null);
   const [buildNotice, setBuildNotice] = useState("");
   /* THE PICKAXE RETURN (Merlin, Nov 29 ~20:30): a user who came
@@ -368,6 +383,76 @@ export default function Mars2Page() {
     })();
     return () => { cancelled = true; };
   }, []);
+  // OFFLINE MINING — server claims (Merlin, Dec 6, 2026): on
+  // mount, fetch the claims saved from any device and merge them
+  // into the local state — a mine claimed on another device
+  // restores here, and the newest last-seen wins, so the same
+  // absence never pays twice. Signed out, or the table not run
+  // yet (503): nothing changes — the device-local copy, already
+  // credited at load, stands on its own.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { supabase } = await import("@/lib/supabase");
+        const { data: { session } } = await supabase.auth.getSession();
+        const token = session?.access_token || null;
+        if (!token) return;
+        const serverClaims = await fetchMyMineClaims(token);
+        if (cancelled || !serverClaims || serverClaims.length === 0) return;
+        setBuildState((prev) => {
+          const next = mergeServerMineClaims(prev, serverClaims, plots);
+          saveBuildState(next);
+          return next;
+        });
+      } catch { /* server claims unavailable — local copy stands */ }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // OFFLINE MINING — save claims (Merlin, Dec 6, 2026): the claims
+  // + last-seen timestamps go to Supabase so the next reopen, on
+  // any device, credits from the newest stamp. At most once a
+  // minute while open, plus whenever the page hides or unloads
+  // (keepalive, so the request outlives the page). The 5 s live
+  // tick does NOT hit the server. Silent when signed out or the
+  // table has not run yet — the device-local copy is the fallback,
+  // and the next save cycle retries.
+  const lastMineSaveRef = useRef(0);
+  useEffect(() => {
+    async function pushMineClaims(keepalive) {
+      try {
+        const { supabase } = await import("@/lib/supabase");
+        const { data: { session } } = await supabase.auth.getSession();
+        const token = session?.access_token || null;
+        if (!token) return;
+        const claims = mineClaimsForSave(buildStateRef.current);
+        if (claims.length === 0) return;
+        await saveMyMineClaims(token, claims, keepalive);
+      } catch { /* silent — the next save cycle retries */ }
+    }
+    const id = setInterval(() => {
+      const now = Date.now();
+      if (now - lastMineSaveRef.current < 60000) return;
+      lastMineSaveRef.current = now;
+      pushMineClaims(false);
+    }, 15000);
+    function onHide() {
+      if (document.visibilityState === 'hidden') {
+        lastMineSaveRef.current = Date.now();
+        pushMineClaims(true);
+      }
+    }
+    function onUnload() { pushMineClaims(true); }
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('beforeunload', onUnload);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('beforeunload', onUnload);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Footsteps (sounds round): the scene's pose reports (throttled,
   // ≥2 m moves) accumulate distance; one step per stride, on foot
   // only — never in a vehicle, never while orbiting.
@@ -405,18 +490,46 @@ export default function Mars2Page() {
     return w;
   }, [backpackRecord]);
 
-  // Mines accrue only while the page is open — the tick runs
-  // here, every 5 s, never offline.
+  // The Depot bonus (workstream O — the Depot raises max storage):
+  // the cap helper reads this one value everywhere (tick +
+  // display), so the two can never disagree.
+  const depotBonus = depotStorageBonus(buildState);
+  // Mines accrue live while the page is open — the tick runs
+  // here, every 5 s. The OFFLINE credit runs at load instead
+  // (loadBuildState credits the absence at 1/8th, capped at the
+  // tier cap), never here.
   useEffect(() => {
     const id = setInterval(() => {
       setBuildState((prev) => {
-        const next = tickBuildings(prev, Date.now());
+        const next = tickBuildings(prev, Date.now(), depotBonus);
         saveBuildState(next);
         return next;
       });
     }, 5000);
     return () => clearInterval(id);
   }, []);
+  // Crew auto-collect (Merlin, Dec 6, 2026): whenever the build
+  // state changes, mines with crew assigned sweep their stored
+  // output into the backpack — after every live tick, and on
+  // load (whatever was stored when the page closed, plus — once
+  // workstream N lands offline accrual — the away-accrual too).
+  // Mines with no crew are left alone. The sweep is silent: the
+  // wallet rising is the signal — except on reopen, when the
+  // notice says once what the crew brought in.
+  const autoCollectMountDoneRef = useRef(false);
+  useEffect(() => {
+    const isMount = !autoCollectMountDoneRef.current;
+    autoCollectMountDoneRef.current = true;
+    const swept = autoCollect(buildState, plots);
+    if (swept.yields.length === 0) return;
+    bankYields(swept.yields, "mars-2-mine");
+    setBuildState(swept.state);
+    saveBuildState(swept.state);
+    if (isMount) {
+      setBuildNotice(`Your crew collected ${swept.yields.map((y) => `${y.qty} ${(materialById(y.id) || {}).name || y.id}`).join(" + ")} into the backpack.`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [buildState, plots]);
 
   // Built mines flatten the ground under them (Merlin, Dec 3,
   // 2026): sync the level discs into the terrain module whenever
@@ -435,6 +548,22 @@ export default function Mars2Page() {
       for (const id of Object.keys(newWallet)) {
         const diff = (oldWallet[id] || 0) - (newWallet[id] || 0);
         if (diff > 0) next = removeItem(next, id, diff);
+      }
+      return next;
+    });
+  }
+
+  // Bank engine yields into the backpack: the same shape every
+  // other material uses (materialItemFor, source says where it
+  // came from) — so a Mars-mined unit lands in the same pack
+  // list as the rest of the ecosystem.
+  function bankYields(yields, source) {
+    if (!yields || yields.length === 0) return;
+    updateBackpack((rec) => {
+      let next = rec;
+      for (const y of yields) {
+        const item = materialItemFor(y.id, y.qty, source);
+        if (item) next = addItem(next, item);
       }
       return next;
     });
@@ -473,6 +602,16 @@ export default function Mars2Page() {
     setBuildNotice(res.free ? "First barracks FREE — crew can be recruited here now." : "Barracks up — crew can be recruited here now.");
   }
 
+  function handleBuildDepot(plotId) {
+    const res = buildDepot(buildState, plots, plotId, wallet, Date.now());
+    if (!res.ok) { setBuildNotice(res.reason); return; }
+    spendWalletDiff(wallet, res.wallet);
+    setBuildState(res.state);
+    saveBuildState(res.state);
+    sfxUi("mars2-confirm");
+    setBuildNotice("Depot up — every mine now holds more before it must be collected.");
+  }
+
   function handleUpgrade(buildingId) {
     const res = upgradeBuilding(buildState, buildingId, wallet, Date.now());
     if (!res.ok) { setBuildNotice(res.reason); return; }
@@ -485,14 +624,15 @@ export default function Mars2Page() {
 
   function handleCollect(buildingId) {
     const building = buildState.buildings.find((b) => b.id === buildingId);
-    const res = collectBuilding(buildState, buildingId);
+    const res = collectBuilding(buildState, buildingId, plots);
     if (!res.ok) { setBuildNotice(res.reason); return; }
-    const matId = mineMaterialId(building, plots);
-    const item = materialItemFor(matId, res.qty, "mars-2-mine");
-    const mat = materialById(matId);
-    if (item) {
-      updateBackpack((rec) => addItem(rec, item));
-      setBuildNotice(`Collected ${res.qty} ${mat ? mat.name : matId} into the backpack.`);
+    // Yields carry every material the mine holds (a dual vein
+    // banks two); the old single-item path is the fallback when
+    // a plot is gone and no yield resolves.
+    const yields = (res.yields || []).filter((y) => y.qty > 0);
+    if (yields.length > 0) {
+      bankYields(yields, "mars-2-mine");
+      setBuildNotice(`Collected ${yields.map((y) => `${y.qty} ${(materialById(y.id) || {}).name || y.id}`).join(" + ")} into the backpack.`);
     } else {
       // No plot, no material: the yield has nowhere to bank.
       // Say so plainly instead of claiming it banked.
@@ -501,6 +641,39 @@ export default function Mars2Page() {
     setBuildState(res.state);
     saveBuildState(res.state);
     sfxUi("mars2-collect");
+  }
+
+  function handleCollectAll() {
+    const res = collectAllBuildings(buildState, plots);
+    if (!res.ok) { setBuildNotice(res.reason); return; }
+    bankYields(res.yields, "mars-2-mine");
+    setBuildState(res.state);
+    saveBuildState(res.state);
+    sfxUi("mars2-collect");
+    setBuildNotice(`Collected all — ${res.yields.map((y) => `${y.qty} ${(materialById(y.id) || {}).name || y.id}`).join(" + ")} into the backpack.`);
+  }
+
+  function handleBoost(buildingId) {
+    const res = boostMine(buildState, buildingId, wallet, Date.now());
+    if (!res.ok) { setBuildNotice(res.reason); return; }
+    spendWalletDiff(wallet, res.wallet);
+    setBuildState(res.state);
+    saveBuildState(res.state);
+    sfxUi("mars2-confirm");
+    setBuildNotice(`Boosted — that mine earns double for ${Math.round(BOOST_DURATION_MS / 60000)} minutes.`);
+  }
+
+  function handleTrade(fromId, toId, units) {
+    const res = tradeMaterials(wallet, fromId, toId, units);
+    if (!res.ok) { setBuildNotice(res.reason); return; }
+    updateBackpack((rec) => {
+      let next = removeItem(rec, res.spent.id, res.spent.qty);
+      const item = materialItemFor(res.gained.id, res.gained.qty, "mars-2-trade");
+      if (item) next = addItem(next, item);
+      return next;
+    });
+    sfxUi("mars2-confirm");
+    setBuildNotice(`Traded ${res.spent.qty} ${(materialById(res.spent.id) || {}).name || res.spent.id} for ${res.gained.qty} ${(materialById(res.gained.id) || {}).name || res.gained.id}.`);
   }
 
   function handleRecruit() {
@@ -801,6 +974,7 @@ export default function Mars2Page() {
           buildState={buildState}
           buildPlots={plots}
           buildAreas={areas}
+          buildDepotBonus={depotBonus}
           selectedPlotId={selectedPlotId}
           onSelectPlot={handleSelectPlot}
           jumpRef={jumpRef}
@@ -827,8 +1001,13 @@ export default function Mars2Page() {
               onSelectPlot={handleSelectPlot}
               onBuildMine={handleBuildMine}
               onBuildBarracks={handleBuildBarracks}
+              onBuildDepot={handleBuildDepot}
               onUpgrade={handleUpgrade}
               onCollect={handleCollect}
+              onCollectAll={handleCollectAll}
+              onBoost={handleBoost}
+              onTrade={handleTrade}
+              depotBonus={depotBonus}
               onRecruit={handleRecruit}
               onAssignCrew={handleAssignCrew}
               onClose={() => { setBuildMode(false); setSelectedPlotId(null); setBuildPanelCollapsed(false); }}

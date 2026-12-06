@@ -76,12 +76,12 @@ test('the Gates stand at the bridge, the landmark on the far bank', () => {
   assert.ok(PIT.z < RIVER.zMin, 'Landmark is on the far (north) bank');
 });
 
-test('5 portal arches, unique keys/routes/labels, all live routes', () => {
-  assert.equal(PORTALS.length, 5);
+test('6 portal arches, unique keys/routes/labels, all live routes', () => {
+  assert.equal(PORTALS.length, 6);
   const keys = new Set(PORTALS.map((p) => p.key));
   const routes = new Set(PORTALS.map((p) => p.route));
-  assert.equal(keys.size, 5);
-  assert.equal(routes.size, 5);
+  assert.equal(keys.size, 6);
+  assert.equal(routes.size, 6);
   for (const p of PORTALS) {
     assert.ok(p.label.length > 0, `${p.key} has a plain-words label`);
     assert.ok(p.route.startsWith('/'), `${p.key} route starts with /`);
@@ -92,6 +92,12 @@ test('5 portal arches, unique keys/routes/labels, all live routes', () => {
   // Every world arches back to Hades, the first realm, and only to
   // routes that already exist — never to a sibling nether-realm.
   assert.ok(PORTALS.some((p) => p.route === '/nether-realm'), 'an arch leads home to Hades');
+  // The Rider's arch (Merlin, Dec 5 ~19:44): /hell leads to the
+  // Rider's world — the sixth arch, east end of the arc.
+  const rider = PORTALS.find((p) => p.key === 'ghost-rider');
+  assert.ok(rider, 'an arch leads to the Rider');
+  assert.equal(rider.route, '/ghost-rider');
+  assert.equal(rider.label, 'The Rider');
   assert.ok(!PORTALS.some((p) => ['/hell', '/naraka', '/diyu', '/helheim', '/duat', '/yomi'].includes(p.route)),
     'no arch to a sibling nether-realm');
 });
@@ -214,11 +220,14 @@ test('makeWorld dressing stays out of the river, plaza, and spawn', () => {
 
 // --- fire: real light, Earth 2 torch style ----------------------------------
 
-test('makeTorches lights the route: 50 flames, 8 real lights', () => {
+test('makeTorches lights the route: 52 flames, 8 real lights', () => {
+  // 52, not 50: every portal arch is flanked by 2 torches, and the
+  // Rider's arch (the sixth, Dec 5 ~19:44) brings 2 more — both
+  // yellow, both unlit, so the 8-light budget is unchanged.
   const torches = makeTorches();
-  assert.equal(torches.length, 50);
+  assert.equal(torches.length, 52);
   assert.equal(torches.filter((t) => t.hue === 'ember').length, 18);
-  assert.equal(torches.filter((t) => t.hue === 'yellow').length, 32);
+  assert.equal(torches.filter((t) => t.hue === 'yellow').length, 34);
   assert.equal(torches.filter((t) => t.lit).length, TORCH_LIGHT_BUDGET);
   assert.equal(TORCH_LIGHT_BUDGET, 8, '8 torch lights + 4 region lights = 12 total');
 });

@@ -365,7 +365,7 @@ test('the Land of the Dead mounts the return at worker B\'s anchor', () => {
   assert.ok(page.includes('<LandOfTheDeadReturnOrb'), 'return orb mounted at the anchor');
   assert.ok(page.includes('useLandOfTheDeadReturn()'), 'return hook in use');
   assert.ok(page.includes('onReturn={floorReturn.returnToOrigin}'), 'return threaded into the scene');
-  // The floor portal itself lives in the Canvas, on the sphere surface.
+  // The floor portal itself lives in the Canvas, on the flat floor.
   assert.ok(scene.includes('<LandOfTheDeadReturn'), 'floor portal mounted in the scene');
-  assert.ok(scene.includes('LandOfTheDeadReturn position={pos} quaternion={q}'), 'portal sits on the sphere surface');
+  assert.ok(scene.includes('anchor={{ x: RETURN_PORTAL_POS.x, y: 0, z: RETURN_PORTAL_POS.z }}'), 'portal sits on the flat floor, 10 m north of spawn');
 });

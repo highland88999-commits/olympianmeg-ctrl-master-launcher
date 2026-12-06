@@ -1,35 +1,40 @@
 // app/land-of-the-dead/world3d.js — THE LAND OF THE DEAD, the 3D scene.
 //
-// A sphere world (the Nov 16 unify law: fully explorable, no
-// barriers, no boundaries): you walk the outside of a small dead
-// world, r = 55 m, under Earth's real gravity, on the shared sphere
-// walker (lib/planet-walker.js stepSphereWalker + sphereTangentBasis
-// — the Moon / Earth-walk rig, copied, not reinvented). Ashen ground,
-// a pale moon, dead trees, tilted gravestones, cold wisps, and the
-// wandering souls (lib/land-of-the-dead/souls.js — worker D owns that
-// module). NOTE: D's WanderingSoulField is a DOM/SVG panel, not an
-// R3F component — it cannot mount inside this WebGL Canvas (R3F
-// rejects DOM tags), so the page renders it under the stage instead;
-// this scene does not import it. The souls are still seeded by
-// seedSouls() in the page and walk the world as the field's panel.
+// A FLAT ENDLESS world (Dec 5, 2026 — Merlin, from the phone video:
+// "Make sure the land of the dead has a floor, is walkable, is an
+// infinite landscape"). The old shape was a 55 m sphere and the
+// video proved it: the ground curved away underfoot, the whole view
+// read as cloud/fog, the trees read as floating, and the world ended
+// after one lap. Now the floor is the Nov 18 afterlife pattern —
+// the shared streaming ground (components/afterlife/StreamingGround,
+// lib/afterlife/streaming.js) tiling the flat plane around the
+// walker, no edge, no wall, no turn-back. You walk the ashen ground
+// at y = 0 on a flat first-person rig (walk 6 m/s, eye 1.7 m,
+// Earth's gravity, jump 3.0 m/s), among dead trees, tilted
+// gravestones, cold wisps, the 18 drift shades, and the souls
+// themselves — ledger souls rendered as figures in the ghost-aura
+// wrap, drifting around their anchors.
 //
 // Drag-look is the shared law: the drag sets a TARGET, the frame loop
 // eases the camera toward it (dampLookAngle, 20/s); on release after
 // a real drag, the look eases back to where the drag STARTED at the
 // shared slow rate (recenterLookOffset, 0.8/s). A tap never starts it.
-// Finger-follows: drag right → look right (sphereTangentBasis: yaw+
-// is look-right here, so drag right ADDS the turn — the Moon /
-// Earth-walk sign, not the flat three.js rigs' sign).
+// Finger-follows on the flat rig: drag right → look right, so the
+// yaw target DECREASES (three.js rotation.y turns left as it grows
+// — the flat-rig sign, not the old sphere rig's sign). Drag up →
+// look up: the pitch target rises the same way it always did.
 //
 // Procedural CGI only — no GLB, no video. The one piece of art is the
 // page header banner (public/images/land-of-the-dead/land-of-the-dead-banner.webp).
+// The floor + sky videos (public/videos/land-of-the-dead/) are live
+// textures, not geometry: the floor video tiles the streaming ground,
+// the sky video rides the dome, and the painted ground + static sky
+// image stand in while either loads.
 
 import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
-  stepSphereWalker,
-  sphereTangentBasis,
   lookTurnForDrag,
   dampLookAngle,
   recenterLookOffset,
@@ -37,26 +42,34 @@ import {
   LOOK_PITCH_MAX,
 } from '@/lib/planet-walker';
 import {
-  LOTD_PLANET,
-  lotdLandingState,
-  lotdSpawnFeet,
-  lotdWalkerHeight,
-  radiusFor,
+  SPAWN,
+  WALK_SPEED,
+  EYE_HEIGHT,
+  GRAVITY,
+  JUMP_SPEED,
   LOTD_MOON_DIR,
   LOTD_MOON_DISTANCE,
   LOTD_MOON_RADIUS,
-  PALE_GATE_DIR,
+  PALE_GATE_POS,
+  RETURN_PORTAL_POS,
+  REGIONS,
   makeWorld,
   regionAt,
-  WISP_COLORS,
+  forward,
+  right,
+  stepPosition,
+  soulPlacementFor,
   mulberry32,
+  WISP_COLORS,
 } from '@/lib/land-of-the-dead/world';
 import { LandOfTheDeadReturn } from '@/components/world/FloorDrop';
 import RealmSkyDome from '@/components/RealmSkyDome';
+import StreamingGround from '@/components/afterlife/StreamingGround';
 import ShadeFigure from '@/components/afterlife/ShadeFigure';
 import { makeMoonTexture } from '@/components/HubMoon';
 import { FLOOR_EMISSIVE_INTENSITY } from '@/lib/portal/realm-surfaces';
 import { floorVideoUrlForRealm, useNetherVideoTexture } from '@/lib/nether-realm/video-wraps';
+import { makeGhostAuraMaterial, scrollGhostAura } from '@/lib/textures/ghost-aura';
 
 // --- palette ----------------------------------------------------------------
 const GROUND_COLOR = '#23282a'; // ashen dead ground
@@ -65,20 +78,17 @@ const STONE_COLOR = '#5d6663'; // weathered grey-green stone
 const GATE_COLOR = '#cfd8cc'; // pale bone pillars
 const FOG_COLOR = '#0d1210';
 const SKY_COLOR = '#0b0f0e';
+// The three named ground discs (y = 0.05, just above the streaming
+// floor): orchard darker ash, mere slate water, gate pale bone.
+const ORCHARD_DISC_COLOR = '#272d28';
+const MERE_DISC_COLOR = '#6a7a78';
+const GATE_DISC_COLOR = '#aab4a4';
 
-// --- surface placement ------------------------------------------------------
-// A surface point's up is its direction from the centre. Groups stand
-// on the sphere by rotating local +Y onto that up.
-
-function useSurfaceQuaternion(pos) {
-  return useMemo(() => {
-    const up = new THREE.Vector3(pos.x, pos.y, pos.z).normalize();
-    return new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
-  }, [pos.x, pos.y, pos.z]);
-}
+// --- flat ground dressing ----------------------------------------------------
+// Everything stands on the flat ground (y = 0). Trunks sink 0.3 m and
+// stones 0.12 m so they read as rooted, never floating.
 
 function DeadTree({ tree }) {
-  const q = useSurfaceQuaternion(tree.pos);
   const branches = useMemo(() => {
     const out = [];
     for (let i = 0; i < tree.branches; i += 1) {
@@ -88,10 +98,7 @@ function DeadTree({ tree }) {
     return out;
   }, [tree.branches, tree.rot, tree.id, tree.h]);
   return (
-    // Outer group stands the tree on the sphere (surface up);
-    // inner group carries its own yaw + lean, so the two rotations
-    // never fight over one quaternion.
-    <group position={[tree.pos.x, tree.pos.y, tree.pos.z]} quaternion={q}>
+    <group position={[tree.x, 0, tree.z]}>
       <group rotation={[0, tree.rot, tree.lean]}>
         {/* Trunk, sunk a little so it reads as rooted, not floating. */}
         <mesh position={[0, tree.h / 2 - 0.3, 0]}>
@@ -111,9 +118,8 @@ function DeadTree({ tree }) {
 }
 
 function Gravestone({ stone }) {
-  const q = useSurfaceQuaternion(stone.pos);
   return (
-    <group position={[stone.pos.x, stone.pos.y, stone.pos.z]} quaternion={q}>
+    <group position={[stone.x, 0, stone.z]}>
       <group rotation={[stone.tilt, stone.rot, stone.tilt * 0.5]}>
         <mesh position={[0, stone.h / 2 - 0.12, 0]}>
           <boxGeometry args={[0.62 * stone.size, stone.h, 0.16 * stone.size]} />
@@ -125,9 +131,8 @@ function Gravestone({ stone }) {
 }
 
 function Wisp({ wisp, index, register }) {
-  const q = useSurfaceQuaternion(wisp.pos);
   return (
-    <group position={[wisp.pos.x, wisp.pos.y, wisp.pos.z]} quaternion={q}>
+    <group position={[wisp.x, 0, wisp.z]}>
       {/* meshBasicMaterial is unlit — the wisp glows on its own in
           the fog, so no per-wisp point light: 24 real lights would
           sink a phone (Duat's whole budget is 12). */}
@@ -138,6 +143,7 @@ function Wisp({ wisp, index, register }) {
     </group>
   );
 }
+
 
 function Wisps({ wisps }) {
   const refs = useRef([]);
@@ -160,21 +166,37 @@ function Wisps({ wisps }) {
   );
 }
 
+// The three named ground discs: flat tints on the streaming floor
+// so the Bone Orchard, the Grey Mere and the Pale Gate read as
+// places underfoot, not just names in the placebar.
+function RegionDiscs() {
+  return (
+    <group>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[REGIONS[1].x, 0.05, REGIONS[1].z]}>
+        <circleGeometry args={[REGIONS[1].r, 40]} />
+        <meshStandardMaterial color={ORCHARD_DISC_COLOR} roughness={1} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[REGIONS[2].x, 0.06, REGIONS[2].z]}>
+        <circleGeometry args={[REGIONS[2].r, 40]} />
+        <meshStandardMaterial color={MERE_DISC_COLOR} roughness={0.35} metalness={0.1} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[REGIONS[3].x, 0.05, REGIONS[3].z]}>
+        <circleGeometry args={[REGIONS[3].r, 40]} />
+        <meshStandardMaterial color={GATE_DISC_COLOR} roughness={1} />
+      </mesh>
+    </group>
+  );
+}
+
 // The Pale Gate is this realm's doorway gate (Gates): two pale
 // pillars, 7 m tall, 4 m apart, with a lintel across the top — a
-// STATIC vertical stone doorway on the far side of the sphere, where
-// the dead pass onward. No bar, no label, no turning part: it cannot
-// take the transit treatment, and the gates suite pins it as a
-// documented exception under the standard reason.
-function Gates({ radius }) {
-  const pos = {
-    x: PALE_GATE_DIR.x * radius,
-    y: PALE_GATE_DIR.y * radius,
-    z: PALE_GATE_DIR.z * radius,
-  };
-  const q = useSurfaceQuaternion(pos);
+// STATIC vertical stone doorway on the far side of the home region,
+// where the dead pass onward. No bar, no label, no turning part: it
+// cannot take the transit treatment, and the gates suite pins it as
+// a documented exception under the standard reason.
+function Gates() {
   return (
-    <group position={[pos.x, pos.y, pos.z]} quaternion={q}>
+    <group position={[PALE_GATE_POS.x, 0, PALE_GATE_POS.z]}>
       {/* Two pale pillars, 7 m tall, 4 m apart, with a lintel across the top. */}
       <mesh position={[-2, 3.5, 0]}>
         <boxGeometry args={[0.9, 7, 0.9]} />
@@ -196,58 +218,117 @@ function Gates({ radius }) {
 // video when it is live; the painted ashen ground until then. Same
 // texture call as the nether Ground() (Hell's pattern: map +
 // emissiveMap at FLOOR_EMISSIVE_INTENSITY, white colour while the
-// video is live so it is not multiplied dark), adapted from a flat
-// disc to this sphere world: the video wraps the sphere on its
-// equirect UVs, so near the poles — including spawn, 3 m south of
-// the +Y pole — the image pinches; mid-latitudes read clean. No new
-// lights; a missing or blocked video can never blank the ground.
-function Ground({ radius }) {
+// video is live so it is not multiplied dark), now on the shared
+// streaming ground: the video tiles 6× across the old 800 m disc
+// so the cloud reads as ground detail instead of one soft wash.
+// A missing or blocked video can never blank the ground.
+function Ground({ playerRef }) {
   const videoTex = useNetherVideoTexture(floorVideoUrlForRealm('land-of-the-dead'));
-  const mat = videoTex
-    ? { map: videoTex, emissiveMap: videoTex, emissive: '#ffffff', emissiveIntensity: FLOOR_EMISSIVE_INTENSITY }
-    : {};
+  useEffect(() => {
+    if (!videoTex) return undefined;
+    videoTex.repeat.set(6, 6);
+    return undefined;
+  }, [videoTex]);
+  const materialProps = videoTex
+    ? { map: videoTex, emissiveMap: videoTex, emissive: '#ffffff', emissiveIntensity: FLOOR_EMISSIVE_INTENSITY, color: '#ffffff', roughness: 1, metalness: 0 }
+    : { color: GROUND_COLOR, roughness: 1, metalness: 0 };
   return (
-    <mesh>
-      <sphereGeometry args={[radius, 48, 32]} />
-      <meshStandardMaterial {...mat} color={videoTex ? '#ffffff' : GROUND_COLOR} roughness={1} />
-    </mesh>
+    <StreamingGround materialProps={materialProps} followRef={playerRef} />
   );
 }
 
-// DRIFT SHADES (the afterlife drift figures): one shared ShadeFigure
-// per region, in this realm's FIGURE_MATERIALS colours, standing on
-// the sphere at the region's direction — Bone Orchard (0.866, 0,
-// 0.5), Grey Mere (-0.866, 0, 0.5), Pale Gate (0, -1, 0). The colour
-// strings are LITERAL in the JSX: the humanoid-operators suite
-// matches them by regex, so color={...} would not count.
-function DriftShades({ radius }) {
-  const shades = useMemo(() => {
-    const dirs = [
-      { x: 0.866, y: 0, z: 0.5 },
-      { x: -0.866, y: 0, z: 0.5 },
-      { x: 0, y: -1, z: 0 },
-    ];
-    return dirs.map((d) => {
-      const pos = { x: d.x * radius, y: d.y * radius, z: d.z * radius };
-      const up = new THREE.Vector3(pos.x, pos.y, pos.z).normalize();
-      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
-      return { pos, q };
-    });
-  }, [radius]);
+// DRIFT SHADES (the afterlife drift figures): the 18 shade cells,
+// one shared ShadeFigure per cell, grouped by disc — three textual
+// usages (one per disc, in areas order), so the humanoid-operators
+// suite keeps matching the renderer's colours disc by disc. The
+// colour strings are LITERAL in the JSX: the suite matches them by
+// regex, so color={...} would not count. Bob is a shared sine per
+// cell, so the shades drift without ever leaving the ground.
+function DriftShades({ shades }) {
+  const refs = useRef([]);
+  const register = (i, el) => { refs.current[i] = el; };
+  useFrame((state) => {
+    const t = state.clock.elapsedTime;
+    for (let i = 0; i < shades.length; i += 1) {
+      const m = refs.current[i];
+      if (!m) continue;
+      m.position.y = 1.3 + Math.sin(t * 0.5 + i * 1.7) * 0.3;
+    }
+  });
+  const orchard = shades.filter((s) => s.area === 'bone-orchard');
+  const mere = shades.filter((s) => s.area === 'grey-mere');
+  const gate = shades.filter((s) => s.area === 'pale-gate');
   return (
     <group>
-      {/* Bone Orchard shade — pale. */}
-      <group position={[shades[0].pos.x, shades[0].pos.y, shades[0].pos.z]} quaternion={shades[0].q}>
-        <ShadeFigure position={[0, 1.1, 0]} color="#e8e8ee" opacity={0.45} seed={0} />
-      </group>
-      {/* Grey Mere shade — pale green. */}
-      <group position={[shades[1].pos.x, shades[1].pos.y, shades[1].pos.z]} quaternion={shades[1].q}>
-        <ShadeFigure position={[0, 1.1, 0]} color="#bfe8d8" opacity={0.5} seed={1} />
-      </group>
-      {/* Pale Gate shade — dark. */}
-      <group position={[shades[2].pos.x, shades[2].pos.y, shades[2].pos.z]} quaternion={shades[2].q}>
-        <ShadeFigure position={[0, 1.1, 0]} color="#2a2a33" opacity={0.7} seed={2} />
-      </group>
+      {/* Bone Orchard shades — pale. */}
+      {orchard.map((s, i) => (
+        <ShadeFigure key={s.id} ref={(m) => register(i, m)} position={[s.x, 1.3, s.z]} color="#e8e8ee" opacity={0.45} seed={i} />
+      ))}
+      {/* Grey Mere shades — pale green. */}
+      {mere.map((s, i) => (
+        <ShadeFigure key={s.id} ref={(m) => register(8 + i, m)} position={[s.x, 1.3, s.z]} color="#bfe8d8" opacity={0.5} seed={i} />
+      ))}
+      {/* Pale Gate shades — dark. */}
+      {gate.map((s, i) => (
+        <ShadeFigure key={s.id} ref={(m) => register(14 + i, m)} position={[s.x, 1.3, s.z]} color="#2a2a33" opacity={0.7} seed={i} />
+      ))}
+    </group>
+  );
+}
+
+// SOUL FIGURES (Dec 5, 2026 — the ledger souls, rendered): each soul
+// the server ledger holds stands in the world as a figure wearing
+// the ghost-aura wrap ("Dust-pale wisp", lib/textures/ghost-aura.js)
+// — a shroud with a head, not a bare shape — drifting around the
+// deterministic anchor soulPlacementFor gives it. One shared
+// material for all figures; the wrap scrolls upward like breath.
+// Capped at 40 figures so a long ledger never sinks a phone; the
+// page's DOM panel names the whole field.
+const SOUL_FIGURE_CAP = 40;
+
+function SoulFigures({ souls }) {
+  const auraMat = useMemo(() => makeGhostAuraMaterial(THREE, 7), []);
+  const figures = useMemo(
+    () => (Array.isArray(souls) ? souls.slice(0, SOUL_FIGURE_CAP) : []).map((soul, i) => ({
+      soul, place: soulPlacementFor(soul, i),
+    })),
+    [souls],
+  );
+  const refs = useRef([]);
+  useFrame((state, dt) => {
+    scrollGhostAura(auraMat.map, dt);
+    const t = state.clock.elapsedTime;
+    for (let i = 0; i < figures.length; i += 1) {
+      const g = refs.current[i];
+      if (!g) continue;
+      const p = figures[i].place;
+      const w = (t * Math.PI * 2) / p.driftSeconds + p.driftDelaySeconds;
+      g.position.set(
+        p.x + Math.sin(w) * p.wanderM,
+        Math.sin(w * 0.5) * 0.25,
+        p.z + Math.cos(w * 0.7) * p.wanderM,
+      );
+    }
+  });
+  return (
+    <group>
+      {figures.map((f, i) => (
+        <group
+          key={f.soul.id}
+          ref={(g) => { refs.current[i] = g; }}
+          position={[f.place.x, 0, f.place.z]}
+          scale={[f.place.scale, f.place.scale, f.place.scale]}
+        >
+          {/* Shroud + head, both in the ghost-aura wrap. The figure
+              stands 2.4 m tall with its hem on the ground. */}
+          <mesh position={[0, 1.2, 0]} material={auraMat}>
+            <coneGeometry args={[0.65, 2.2, 10]} />
+          </mesh>
+          <mesh position={[0, 2.45, 0]} material={auraMat}>
+            <sphereGeometry args={[0.2, 12, 12]} />
+          </mesh>
+        </group>
+      ))}
     </group>
   );
 }
@@ -277,27 +358,48 @@ function Stars() {
   );
 }
 
-// --- the walker rig (the Moon / Earth-walk rig, copied) ----------------------
+// The pale moon follows the walker (its group rides at the walker's
+// position + the moon's direction × distance), so the moon stays
+// 26° up ahead no matter how far the walker roams — the same
+// follow-the-walker law the sky dome and the rig lights use.
+function MoonFollower({ playerRef, moonMaps }) {
+  const groupRef = useRef();
+  useFrame(() => {
+    const g = groupRef.current;
+    const p = playerRef && playerRef.current;
+    if (!g || !p) return;
+    g.position.set(
+      p.x + LOTD_MOON_DIR.x * LOTD_MOON_DISTANCE,
+      LOTD_MOON_DIR.y * LOTD_MOON_DISTANCE,
+      p.z + LOTD_MOON_DIR.z * LOTD_MOON_DISTANCE,
+    );
+  });
+  return (
+    <group ref={groupRef}>
+      <mesh>
+        <sphereGeometry args={[LOTD_MOON_RADIUS, 24, 24]} />
+        <meshBasicMaterial map={moonMaps.map} fog={false} />
+      </mesh>
+    </group>
+  );
+}
 
-function LandOfTheDeadRig({ moveRef, jumpRef, hudRef, onRegion, radius }) {
+// --- the walker rig (flat first-person, the aaru shape) ---------------------
+
+function LandOfTheDeadRig({ moveRef, jumpRef, hudRef, onRegion, playerRef }) {
   const { camera, gl } = useThree();
   // Arrive facing north (-Z, toward the pale moon's azimuth) and
-  // slightly up (pitch 0.2) — the moon hangs 26° up ahead on arrival.
+  // slightly up (pitch 0.05) — the moon hangs 26° up ahead on
+  // arrival, and the flat ground fills the lower frame.
   const yaw = useRef(0);
-  const pitch = useRef(0.2);
+  const pitch = useRef(0.05);
   const yawTarget = useRef(0);
-  const pitchTarget = useRef(0.2);
-  const walker = useRef(lotdLandingState(radius));
-  // GROWTH: if the world grows underfoot (arrivals read after mount),
-  // re-seat the walker on the new surface instead of standing inside
-  // the old one — the ground radius moved, the feet must follow.
-  useEffect(() => {
-    walker.current = lotdLandingState(radius);
-  }, [radius]);
+  const pitchTarget = useRef(0.05);
+  const player = useRef({ x: SPAWN.x, z: SPAWN.z, y: 0, vy: 0, grounded: true });
   const keys = useRef(new Set());
   const dragging = useRef(null);
   const recenterRef = useRef(false);
-  const lookAnchorRef = useRef({ yaw: 0, pitch: 0.2 });
+  const lookAnchorRef = useRef({ yaw: 0, pitch: 0.05 });
   const lookMovedRef = useRef(false);
   const jumpQueued = useRef(false);
   const regionRef = useRef('');
@@ -333,7 +435,9 @@ function LandOfTheDeadRig({ moveRef, jumpRef, hudRef, onRegion, radius }) {
       if (!d) return;
       lookMovedRef.current = true;
       const w = el.clientWidth || window.innerWidth || 1;
-      yawTarget.current += lookTurnForDrag(e.clientX - d.x, w);
+      // Flat rig: drag right looks right, so the yaw target
+      // DECREASES (three.js rotation.y grows leftward).
+      yawTarget.current -= lookTurnForDrag(e.clientX - d.x, w);
       pitchTarget.current = Math.max(
         -LOOK_PITCH_MAX,
         Math.min(LOOK_PITCH_MAX, pitchTarget.current - lookTurnForDrag(e.clientY - d.y, w))
@@ -393,33 +497,45 @@ function LandOfTheDeadRig({ moveRef, jumpRef, hudRef, onRegion, radius }) {
     }
     yaw.current = dampLookAngle(yaw.current, yawTarget.current, dtC);
     pitch.current = dampLookAngle(pitch.current, pitchTarget.current, dtC);
-    const { up, forward, right } = sphereTangentBasis(walker.current.feet, yaw.current, radius);
-    walker.current = stepSphereWalker(
-      walker.current,
-      { fwd, strafe, jump: jumpQueued.current, forward, right },
-      dtC,
-      LOTD_PLANET
-    );
+    // Walk on the flat ground: no rim, no clamp — stepPosition
+    // lands where it lands, however far the walker roams.
+    const fw = forward(yaw.current);
+    const rt = right(yaw.current);
+    const dx = (fw.x * fwd + rt.x * strafe) * WALK_SPEED * dtC;
+    const dz = (fw.z * fwd + rt.z * strafe) * WALK_SPEED * dtC;
+    const next = stepPosition(player.current.x, player.current.z, dx, dz);
+    player.current.x = next.x;
+    player.current.z = next.z;
+    // Jump + gravity on the flat floor: the floor is y = 0, the
+    // walker lands back on it.
+    if (jumpQueued.current && player.current.grounded) {
+      player.current.vy = JUMP_SPEED;
+      player.current.grounded = false;
+    }
     jumpQueued.current = false;
-    const { feet } = walker.current;
-    camera.position.set(
-      feet.x + up.x * LOTD_PLANET.eyeHeight,
-      feet.y + up.y * LOTD_PLANET.eyeHeight,
-      feet.z + up.z * LOTD_PLANET.eyeHeight
-    );
-    camera.up.set(up.x, up.y, up.z);
-    const cp = Math.cos(pitch.current);
-    const sp = Math.sin(pitch.current);
-    camera.lookAt(
-      camera.position.x + (forward.x * cp + up.x * sp),
-      camera.position.y + (forward.y * cp + up.y * sp),
-      camera.position.z + (forward.z * cp + up.z * sp)
-    );
+    if (!player.current.grounded) {
+      player.current.vy -= GRAVITY * dtC;
+      player.current.y += player.current.vy * dtC;
+      if (player.current.y <= 0) {
+        player.current.y = 0;
+        player.current.vy = 0;
+        player.current.grounded = true;
+      }
+    }
+    const { x, z, y } = player.current;
+    camera.position.set(x, EYE_HEIGHT + y, z);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = yaw.current;
+    camera.rotation.x = pitch.current;
+    camera.rotation.z = 0;
+    if (playerRef) {
+      playerRef.current = { x, z };
+    }
     if (hudRef) {
-      hudRef.current = { height: lotdWalkerHeight(feet, radius), grounded: walker.current.grounded };
+      hudRef.current = { height: y, grounded: player.current.grounded };
     }
     if (onRegion) {
-      const name = regionAt(feet);
+      const name = regionAt(x, z);
       if (name !== regionRef.current) {
         regionRef.current = name;
         onRegion(name);
@@ -432,64 +548,48 @@ function LandOfTheDeadRig({ moveRef, jumpRef, hudRef, onRegion, radius }) {
 
 // --- scene composition -------------------------------------------------------
 
-const MOON_POS = [
-  LOTD_MOON_DIR.x * LOTD_MOON_DISTANCE,
-  LOTD_MOON_DIR.y * LOTD_MOON_DISTANCE,
-  LOTD_MOON_DIR.z * LOTD_MOON_DISTANCE,
-];
-
-const SPAWN_CAM_FOR = (radius) => {
-  const s = lotdSpawnFeet(radius);
-  return [
-    s.x + (s.x / radius) * LOTD_PLANET.eyeHeight,
-    s.y + (s.y / radius) * LOTD_PLANET.eyeHeight,
-    s.z + (s.z / radius) * LOTD_PLANET.eyeHeight,
-  ];
-};
-
 // FLOOR-DROP RETURN (WS-C, Nov 16): the portal in the floor, 10 m
-// north of spawn along the surface — ahead on arrival, toward the
-// moon — so the user can find it. Spawn sits 3 m south of the pole,
-// so the portal is 7 m north of the pole. Oriented with the surface
-// quaternion, like every other surface piece here.
-function ReturnPortal({ onReturn, radius }) {
-  const pos = useMemo(() => {
-    const a = -7 / radius;
-    return { x: 0, y: Math.cos(a) * radius, z: Math.sin(a) * radius };
-  }, [radius]);
-  const q = useSurfaceQuaternion(pos);
-  return <LandOfTheDeadReturn position={pos} quaternion={q} onReturn={onReturn} />;
+// north of spawn along the ground — ahead on arrival, toward the
+// moon — so the user can find it. Walking onto it carries the user
+// back to the realm they dropped from.
+function ReturnPortal({ onReturn, playerRef }) {
+  // Flat ground: no surface quaternion — an explicit identity, so
+  // the portal stands upright on the floor (never an undefined prop).
+  const identityQ = useMemo(() => new THREE.Quaternion(), []);
+  return (
+    <LandOfTheDeadReturn
+      anchor={{ x: RETURN_PORTAL_POS.x, y: 0, z: RETURN_PORTAL_POS.z }}
+      quaternion={identityQ}
+      playerRef={playerRef}
+      onReturn={onReturn}
+    />
+  );
 }
 
-export default function LandOfTheDeadScene({ moveRef, jumpRef, hudRef, onRegion, onReturn, arrivals = 0 }) {
-  // GROWTH: the sphere radius follows the recorded arrivals —
-  // radiusFor(0) is the starting 55 m. Everything below (ground,
-  // gate, shades, return portal, walker, scatter) takes this radius.
-  const radius = radiusFor(arrivals);
-  const world = useMemo(() => makeWorld(20261116, radius), [radius]);
+export default function LandOfTheDeadScene({ moveRef, jumpRef, hudRef, onRegion, onReturn, souls = [] }) {
+  const world = useMemo(() => makeWorld(20261116), []);
   // MOON WRAP (Merlin's photo, Nov 17): the equirectangular lunar
   // surface on the moon sphere — shared with the hub moon, procedural
   // fallback, so a failed photo load never leaves a blank moon.
   const moonMaps = useMemo(makeMoonTexture, []);
+  // The followers' shared position: the scene's walker, in flat (x, z).
+  const playerRef = useRef({ x: SPAWN.x, z: SPAWN.z });
   return (
     <Canvas
       dpr={[1, 2]}
       gl={{ antialias: true }}
-      camera={{ position: SPAWN_CAM_FOR(radius), fov: 60, near: 0.1, far: 1000 }}
+      camera={{ position: [SPAWN.x, EYE_HEIGHT, SPAWN.z], fov: 60, near: 0.1, far: 1000 }}
       style={{ touchAction: 'none' }}
     >
       <color attach="background" args={[SKY_COLOR]} />
-      <fog attach="fog" args={[FOG_COLOR, 12, 140]} />
+      <fog attach="fog" args={[FOG_COLOR, 12, 200]} />
       <ambientLight intensity={0.32} color="#b8c8bc" />
       {/* Pale moonlight from the moon's direction — the only strong light. */}
-      <directionalLight position={MOON_POS} intensity={0.55} color="#d8e8d8" />
-      {/* The dead world itself — see Ground() above (video wrap). */}
+      <directionalLight position={[LOTD_MOON_DIR.x * LOTD_MOON_DISTANCE, LOTD_MOON_DIR.y * LOTD_MOON_DISTANCE, LOTD_MOON_DIR.z * LOTD_MOON_DISTANCE]} intensity={0.55} color="#d8e8d8" />
       {/* The pale moon, hanging 26° up ahead on arrival — now
-          wearing Merlin's moon photo on the same sphere. */}
-      <mesh position={MOON_POS}>
-        <sphereGeometry args={[LOTD_MOON_RADIUS, 24, 24]} />
-        <meshBasicMaterial map={moonMaps.map} fog={false} />
-      </mesh>
+          wearing Merlin's moon photo on the same sphere — and
+          following the walker, so it never gets left behind. */}
+      <MoonFollower playerRef={playerRef} moonMaps={moonMaps} />
       {/* VIDEO WRAP (Merlin, Nov 16 ~04:19): the blood-red-moon storm
           sky video on the shared dome; the static sky image
           (public/art/realms/land-of-the-dead-sky.jpg) is the fallback
@@ -497,19 +597,22 @@ export default function LandOfTheDeadScene({ moveRef, jumpRef, hudRef, onRegion,
           — its red video moon is part of the dome, so the sky carries
           two moons until Merlin says otherwise. The photo wrap above
           does NOT fix that: the mesh moon is now photographic, the
-          dome still carries its own red one. */}
-      <RealmSkyDome realmKey="land-of-the-dead" />
+          dome still carries its own red one. The dome follows the
+          walker, so the sky stays overhead anywhere. */}
+      <RealmSkyDome realmKey="land-of-the-dead" followRef={playerRef} />
       <Stars />
-      <Ground radius={radius} />
+      <Ground playerRef={playerRef} />
+      <RegionDiscs />
       {world.deadTrees.map((t) => <DeadTree key={t.id} tree={t} />)}
       {world.gravestones.map((s) => <Gravestone key={s.id} stone={s} />)}
       <Wisps wisps={world.wisps} />
-      <DriftShades radius={radius} />
-      <Gates radius={radius} />
+      <DriftShades shades={world.shades} />
+      <SoulFigures souls={souls} />
+      <Gates />
       {/* FLOOR-DROP RETURN (WS-C, Nov 16): the portal in the floor that
           carries the user back to the realm they dropped from. */}
-      <ReturnPortal onReturn={onReturn} radius={radius} />
-      <LandOfTheDeadRig moveRef={moveRef} jumpRef={jumpRef} hudRef={hudRef} onRegion={onRegion} radius={radius} />
+      <ReturnPortal onReturn={onReturn} playerRef={playerRef} />
+      <LandOfTheDeadRig moveRef={moveRef} jumpRef={jumpRef} hudRef={hudRef} onRegion={onRegion} playerRef={playerRef} />
     </Canvas>
   );
 }

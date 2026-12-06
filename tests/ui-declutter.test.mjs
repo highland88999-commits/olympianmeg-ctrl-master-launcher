@@ -76,8 +76,13 @@ test('2. orbit nodes never launch without an explicit launcher', () => {
 
 test('2. floating video button menu is the single program launcher', () => {
   assert.ok(page.includes('<SatelliteMenu'), 'satellite menu rendered from the floating button');
-  assert.ok(page.includes('onLaunch={(route, key, pos) => launchPocketUniverse(route, key, pos)}'),
+  // Planet lists (2026-12-06): the menu launches through handleMenuLaunch,
+  // the one menu-to-satellite function — planet: dives go to pickJupiter/
+  // pickMars, everything else delegates to launchPocketUniverse.
+  assert.ok(page.includes('onLaunch={handleMenuLaunch}'),
     'menu launches through the one menu-to-satellite function');
+  assert.ok(page.includes('launchPocketUniverse(route, key, pos)'),
+    'non-planet launches still delegate to launchPocketUniverse');
 });
 
 test('2. stake.com native ad inventory is untouched', () => {

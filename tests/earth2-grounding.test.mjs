@@ -13,10 +13,19 @@ import { dirname, join } from 'node:path';
 import {
   STAGED_FOOTPRINT,
   STAGED_WHITE_ROCKS,
+  STAGED_SCALE_OVERRIDES,
+  STAGED_TREES,
+  STAGED_TREE_SHRINK,
+  STAGED_WHITE_ROCK_SINK,
+  scaleForAsset,
+  placementXZ as libPlacementXZ,
+  stagedBaseY,
+  stagedSinkM,
   stagedPlacements,
   stagedColliders,
   rockTopAt,
 } from '../lib/earth2/staged-objects.js';
+import { isOwnableIndex } from '../lib/earth2/parcels.js';
 import { stagedCollidersWithDoors } from '../lib/earth2/fittings.js';
 import { GROUNDED_FLYERS } from '../lib/earth2/creatures.js';
 import {
@@ -103,14 +112,14 @@ describe('scene normalization + grounding (source-level)', () => {
     assert.ok(!fn.includes('base.position.x -= normCenter.x'),
       'base.position must no longer carry the centering offset (the clone position.set would overwrite it)');
   });
-  it('places clones flush: base at heightAt minus 1 mm, not half buried', () => {
+  it('places clones flush: base at the lowest ground under the footprint, minus the burial, minus 1 mm', () => {
     const fn = scene.slice(
       scene.indexOf('function updateStagedVisibility()'),
       scene.indexOf('// The dressing\'s procedural assets'),
     );
     assert.ok(fn.length > 500, 'updateStagedVisibility must exist in the scene');
-    assert.ok(fn.includes('heightAt(rec.x, rec.z) - 0.001'),
-      'the clone base must sit 1 mm under the terrain surface (flush)');
+    assert.ok(fn.includes('stagedBaseY(rec.p) - stagedSinkM(rec.p) - 0.001'),
+      'the clone base must sit on the lowest ground under its footprint, minus the white-rock burial, minus 1 mm');
   });
 });
 
@@ -140,10 +149,12 @@ describe('white rocks — solid + walkable', () => {
         `${p.key} collider must carry topY/topH/baseY`);
       assert.ok(Math.abs(c.topY - (c.baseY + c.topH)) < 1e-6, `${p.key} topY must equal baseY + topH`);
     }
-    // The iceberg stands 26.4 m tall at its 50 m cap.
+    // The iceberg renders 26.4 m tall at its 50 m cap, but a
+    // quarter of its height is buried (Dec 5, 2026 — the base
+    // goes UNDERGROUND), so its visible top is 19.8 m.
     const berg = rocks.find((p) => p.assetId === 'e032-iceberg');
     const bc = colliderAt(colliders, placementXZ(berg).x, placementXZ(berg).z);
-    assert.ok(Math.abs(bc.topH - 26.4) < 0.01, `iceberg topH is ${bc.topH}, expected 26.4`);
+    assert.ok(Math.abs(bc.topH - 19.8) < 0.01, `iceberg topH is ${bc.topH}, expected 19.8`);
     assert.ok(Math.abs(bc.r - 25) < 0.01, `iceberg collider radius is ${bc.r}, expected 25`);
   });
   it('rockTopAt returns the dome top at a rock centre and null far from any rock', () => {
@@ -227,5 +238,98 @@ describe('pterosaurs grounded (the pterodactyl does not fly)', () => {
     }
     const bird = units.find((u) => u.kind === 'flyer' && u.slug === 'archaeopteryx');
     assert.ok(bird, 'Archaeopteryx must still stream as a flyer');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// EARTH 2 IN-BETWEEN (Dec 5, 2026): reefs in the water and much
+// smaller; white windmills and oil rigs much smaller with bases
+// flush; white-rock bases buried underground; trees a bit smaller;
+// every staged object seated on the lowest ground under its
+// footprint (the thorough grounding sweep).
+// ---------------------------------------------------------------------------
+describe('in-between staged round — reefs, windmills, oil rigs, trees, burial', () => {
+  it('scales reefs, windmills and oil rigs down by the per-asset caps', () => {
+    assert.equal(STAGED_SCALE_OVERRIDES['e034-coral-reef-cluster'], 1.5, 'reef cap');
+    assert.equal(STAGED_SCALE_OVERRIDES['e068-wind-turbine'], 6, 'turbine cap');
+    assert.equal(STAGED_SCALE_OVERRIDES['e024-farm-windmill'], 4, 'windmill cap');
+    assert.equal(STAGED_SCALE_OVERRIDES['e069-oil-pumpjack'], 3, 'pumpjack cap');
+    assert.equal(scaleForAsset('e034-coral-reef-cluster', 10, 'terrain'), 1.5);
+    assert.equal(scaleForAsset('e068-wind-turbine', 20, 'prop'), 6);
+    assert.equal(scaleForAsset('e024-farm-windmill', 10, 'building'), 4);
+    // A cap, not a set: the 3 m farm windmill stays 3 m.
+    assert.equal(scaleForAsset('e024-farm-windmill', 3, 'building'), 3);
+    assert.equal(scaleForAsset('e069-oil-pumpjack', 7, 'prop'), 3);
+    // Everything else is untouched by the caps.
+    assert.equal(scaleForAsset('e051-big-ben', 40, 'landmark'), 40);
+  });
+  it('shrinks the 16 staged tree assets by 15%, and nothing else', () => {
+    assert.equal(STAGED_TREES.size, 16);
+    assert.equal(STAGED_TREE_SHRINK, 0.85);
+    assert.equal(scaleForAsset('e009-lodgepole-pine', 22, 'vegetation'), 18.7);
+    assert.equal(scaleForAsset('e010-white-spruce', 25, 'vegetation'), 21.25);
+    // Shrubs and grass tufts are not trees — they stay as they are.
+    assert.equal(scaleForAsset('e020-shrub-cluster', 2, 'vegetation'), 2);
+    assert.equal(scaleForAsset('e002-prairie-grass-tufts', 2, 'vegetation'), 2);
+    assert.equal(scaleForAsset('e014-saguaro-single', 12, 'vegetation'), 12);
+  });
+  it('every coral reef sits in water 1.8–2.7 m deep on a free parcel', () => {
+    const reefs = stagedPlacements().filter((p) => p.assetId === 'e034-coral-reef-cluster');
+    assert.equal(reefs.length, 130);
+    for (const p of reefs) {
+      assert.ok(Number.isFinite(p.x) && Number.isFinite(p.z), `${p.key} must carry an explicit water spot`);
+      const { x, z } = libPlacementXZ(p);
+      assert.ok(Math.abs(x - p.x) < 1e-9 && Math.abs(z - p.z) < 1e-9, 'placementXZ must read the reef spot');
+      const depth = -heightAt(x, z);
+      assert.ok(depth >= 1.8 && depth <= 2.7, `${p.key} depth ${depth.toFixed(2)} m must be in the 1.8–2.7 m band`);
+      assert.ok(!isOwnableIndex(p.parcelIndex), `${p.key} must sit on a free parcel`);
+      // The reef renders ~1.0 m tall (1.5 m scale x 0.67 height
+      // ratio), so its top stays under the surface.
+      assert.ok(p.scaleM * 0.67 < depth, `${p.key} top must stay submerged`);
+    }
+  });
+  it('windmills and oil rigs render small, with bases flush', () => {
+    const placements = stagedPlacements();
+    const turbines = placements.filter((p) => p.assetId === 'e068-wind-turbine');
+    assert.ok(turbines.length > 0);
+    for (const p of turbines) assert.equal(p.scaleM, 6, `${p.key} turbine must render 6 m`);
+    const windmills = placements.filter((p) => p.assetId === 'e024-farm-windmill');
+    assert.ok(windmills.length > 0);
+    for (const p of windmills) assert.ok(p.scaleM <= 4, `${p.key} windmill must render at most 4 m`);
+    const rigs = placements.filter((p) => p.assetId === 'e069-oil-pumpjack');
+    assert.ok(rigs.length > 0);
+    for (const p of rigs) assert.equal(p.scaleM, 3, `${p.key} pumpjack must render 3 m`);
+  });
+  it('white rocks bury a quarter of their height underground', () => {
+    assert.equal(STAGED_WHITE_ROCK_SINK, 0.25);
+    assert.ok(Math.abs(stagedSinkM({ assetId: 'e032-iceberg', scaleM: 50 }) - 6.6) < 1e-9, 'iceberg sinks 6.6 m');
+    // 12 m x 0.671 rendered height = 8.05 m; a quarter of that is 2.01 m.
+    assert.ok(Math.abs(stagedSinkM({ assetId: 'e005-snow-dusted-ridge-rock', scaleM: 12 }) - 2.013) < 1e-9, 'ridge rock sinks ~2.0 m');
+    assert.equal(stagedSinkM({ assetId: 'e001-rocky-outcrop', scaleM: 6 }), 0, 'non-white rocks do not sink');
+    // The ridge rock's visible top is 6.0 m (8.0 m rendered, a quarter buried).
+    const placements = stagedPlacements();
+    const ridge = placements.find((p) => p.assetId === 'e005-snow-dusted-ridge-rock');
+    const c = colliderAt(stagedColliders(), libPlacementXZ(ridge).x, libPlacementXZ(ridge).z);
+    assert.ok(Math.abs(c.topH - 6.0) < 0.05, `ridge rock visible topH is ${c.topH}, expected ~6.0`);
+  });
+  it('every staged object seats on the lowest ground under its footprint', () => {
+    for (const p of stagedPlacements()) {
+      const { x, z } = libPlacementXZ(p);
+      const base = stagedBaseY(p);
+      assert.ok(base <= heightAt(x, z) + 1e-9, `${p.key} seat must not float above its centre ground`);
+      assert.ok(Number.isFinite(base), `${p.key} seat must be finite`);
+    }
+  });
+  it('placementXZ is the single source: explicit reef spots, parcel + jitter for the rest', () => {
+    const placements = stagedPlacements();
+    const reef = placements.find((p) => p.assetId === 'e034-coral-reef-cluster');
+    assert.ok(Number.isFinite(reef.x) && Number.isFinite(reef.z), 'a reef carries explicit x/z');
+    const bigBen = placements.find((p) => p.assetId === 'e051-big-ben');
+    assert.ok(!Number.isFinite(bigBen.x), 'a non-reef carries no explicit x/z');
+    const spot = libPlacementXZ(bigBen);
+    const parcel = { col: bigBen.parcelIndex % 50, row: Math.floor(bigBen.parcelIndex / 50) };
+    const rect = parcelWorldRect(parcel);
+    assert.ok(Math.abs(spot.x - (rect.minX + bigBen.jx * WORLD_CELL_M)) < 1e-9, 'non-reef x resolves from parcel + jitter');
+    assert.ok(Math.abs(spot.z - (rect.minZ + bigBen.jz * WORLD_CELL_M)) < 1e-9, 'non-reef z resolves from parcel + jitter');
   });
 });

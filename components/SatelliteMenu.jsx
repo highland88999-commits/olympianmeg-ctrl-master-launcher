@@ -4,6 +4,7 @@ import { useState, useRef, useMemo } from 'react';
 import { GOD_MENUS, AGENT_FORGE_MENU, AGENT_ENGINE_MENU, menuArtFor, menuBannerFor } from '@/lib/god-menus';
 import { filterMenuIndex } from '@/lib/menu-search';
 import { FLOORS } from '@/lib/babel/floors';
+import { PLANET_CHOOSERS } from '@/lib/planets/planet-choosers';
 import { fx } from '@/lib/fx';
 
 /**
@@ -138,6 +139,40 @@ function programsFor(key, sat, t) {
         name: f.name,
         sub: f.subtitle,
         route: f.kind === 'route' ? f.route : `/babel?floor=${f.id}`,
+      })),
+    };
+  }
+  // Planet lists (Merlin, 2026-12-05): tapping Jupiter / Mars in the
+  // program menu opens the same two-world list the hub chooser shows
+  // (lib/planets/planet-choosers.js) — Jupiter 1 / Mars 1 dive into
+  // the hub, Jupiter 2 / Mars 2 are the standalone routes. Same Babel
+  // shape: one satellite row, several program rows under it. The
+  // labels + descriptions come from the chooser module — one source
+  // of truth, no second copy of the menu text. The dive rows ride the
+  // parent's planet: launch (no route of their own — Jupiter 1 and
+  // Mars 1 live only in the hub, like Earth 1); the route rows keep
+  // their standalone routes.
+  // The row names the planet, not one world: 'Jupiter 2' would lie
+  // about the list under it (Babel precedent: the row names the
+  // tower, the programs name the floors). Mars already reads 'Mars'
+  // from its locale strings; only Jupiter's row is overridden — a
+  // proper noun, same in every locale, like Babel's English-only
+  // floor names.
+  const planetChooser = key === 'jupiter-2' ? PLANET_CHOOSERS.jupiter
+    : key === 'mars' ? PLANET_CHOOSERS.mars : null;
+  if (planetChooser) {
+    return {
+      title: key === 'jupiter-2' ? 'Jupiter' : title,
+      subtitle: planetChooser.subtitle,
+      programs: planetChooser.options.map((opt) => ({
+        key: opt.id,
+        name: opt.label,
+        sub: opt.description,
+        route: opt.target.kind === 'route'
+          ? opt.target.route
+          : opt.target.kind === 'planet'
+            ? `planet:${opt.target.key}`
+            : 'planet:mars',
       })),
     };
   }

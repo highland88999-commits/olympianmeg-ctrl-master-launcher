@@ -11,7 +11,8 @@
 // itself is a sheet, not a button.
 
 'use client';
-import { MINE_CAPACITY, MINE_CREW_SLOTS, BARRACKS_CREW_CAPACITY, buildCost, upgradeCost, CREW_RECRUIT_COST, EXTRA_MINE_COST, barracksCapacity, crewIdle, mineOutputPerMin } from '@/lib/mars2/build-mode';
+import { useState } from 'react';
+import { MINE_CREW_SLOTS, BARRACKS_CREW_CAPACITY, DEPOT_STORAGE_BONUS, buildCost, upgradeCost, CREW_RECRUIT_COST, EXTRA_MINE_COST, barracksCapacity, crewIdle, mineOutputPerMin, depotStorageBonus, mineCapacity, mineFullness, isBoosted, BOOST_COST, BOOST_DURATION_MS, richVeinFor, TRADE_RATE_IN, TRADE_RATE_OUT } from '@/lib/mars2/build-mode';
 import { materialById } from '@/lib/economy/materials';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { MARS2_COMPASS_TOP_OFFSET_PX } from './Mars2Compass';
@@ -33,8 +34,9 @@ function walletText(wallet, id) {
 
 export default function BuildPanel({
   plots, areas, state, wallet, selectedPlotId,
-  onSelectPlot, onBuildMine, onBuildBarracks, onUpgrade, onCollect,
+  onSelectPlot, onBuildMine, onBuildBarracks, onBuildDepot, onUpgrade, onCollect,
   onRecruit, onAssignCrew, onClose, onCollapse, notice, collapsed, onExpand,
+  onCollectAll, onBoost, onTrade, depotBonus = 0,
 }) {
   const selectedPlot = (plots || []).find((p) => p.id === selectedPlotId) || null;
   const selectedBuilding = selectedPlot
@@ -56,6 +58,21 @@ export default function BuildPanel({
   // 15 silicon — the BARRACKS button must price the real cost,
   // same pattern as the mine pricing above.
   const hasBarracks = (state.buildings || []).some((b) => b.kind === 'barracks');
+  // Rich vein on the selected plot (shown before claiming), the
+  // waiting collect-all total, and whether any mine is boosted
+  // (only one boost runs at a time).
+  const selectedVein = selectedPlot && selectedPlot.kind === 'mine' ? richVeinFor(selectedPlot.id) : null;
+  const selectedVeinSecondary = selectedVein && selectedVein.kind === 'dual'
+    ? materialById(selectedVein.secondaryId)
+    : null;
+  const waitingTotal = (state.buildings || [])
+    .filter((b) => b.kind === 'mine')
+    .reduce((sum, b) => sum + Math.floor(b.accrued || 0) + Math.floor(b.accrued2 || 0), 0);
+  const anyBoosted = (state.buildings || []).some((b) => b.kind === 'mine' && isBoosted(b));
+  // Trade picks: from / to materials, one unit (3 → 1) per tap.
+  const [tradeFrom, setTradeFrom] = useState('iron-ore');
+  const [tradeTo, setTradeTo] = useState('silicon');
+  const tradeSelectStyle = { background: '#1c0d06', color: '#f0dcc8', border: '1px solid #5a3220', borderRadius: 8, padding: '8px 6px', fontSize: 12 };
 
   // Collapsed: a small chip in the same corner — build mode stays
   // on and the plots stay visible, so the user can see the land
@@ -130,16 +147,28 @@ export default function BuildPanel({
         <div style={{ color: '#c99a78' }}>
           Crew {state.crewTotal || 0} · housed {barracksCapacity(state)} · idle {crewIdle(state)}
         </div>
+        {depotBonus > 0 && (
+          <div style={{ color: '#ffd24d' }}>
+            📦 Depot storage +{depotBonus} on every mine
+          </div>
+        )}
       </div>
 
       {/* Selected plot */}
       {selectedPlot && (
         <div style={{ marginTop: 10, borderTop: '1px solid #5a3220', paddingTop: 8 }}>
           <div style={{ color: ACCENT, letterSpacing: 2, fontSize: 11 }}>
-            {selectedPlot.kind === 'mine' ? `⛏ ${selectedArea ? selectedArea.name : 'MINING PLOT'}` : '▣ BARRACKS PLOT'}
+            {selectedPlot.kind === 'mine' ? `⛏ ${selectedArea ? selectedArea.name : 'MINING PLOT'}` : selectedPlot.kind === 'depot' ? '📦 DEPOT PLOT' : '▣ BARRACKS PLOT'}
           </div>
           {selectedMaterial && (
             <div style={{ marginTop: 2 }}>Yields {selectedMaterial.icon} {selectedMaterial.name}</div>
+          )}
+          {selectedVein && (
+            <div style={{ marginTop: 2, color: '#ffd94d' }}>
+              {selectedVein.kind === 'rich'
+                ? '✦ RICH VEIN — this plot yields double'
+                : `✦ RICH VEIN — also yields ${selectedVeinSecondary ? selectedVeinSecondary.name : selectedVein.secondaryId}`}
+            </div>
           )}
           {!selectedBuilding && selectedPlot.kind === 'mine' && (
             <div style={{ marginTop: 8, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -167,11 +196,26 @@ export default function BuildPanel({
               <span style={{ color: '#c99a78' }}>{hasBarracks ? costText(buildCost('barracks', 1)) : 'FREE — your first barracks'}</span>
             </div>
           )}
+          {!selectedBuilding && selectedPlot.kind === 'depot' && (
+            <div style={{ marginTop: 8, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <OrbButton accent={ACCENT} size={64} onClick={() => onBuildDepot(selectedPlot.id)} ariaLabel="Build a depot here">
+                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>📦</span>
+                <OrbLabel>DEPOT</OrbLabel>
+              </OrbButton>
+              <span style={{ color: '#c99a78' }}>{costText(buildCost('depot', 1))}</span>
+            </div>
+          )}
+          {!selectedBuilding && selectedPlot.kind === 'depot' && (
+            <div style={{ color: '#c99a78', marginTop: 4 }}>
+              A Depot raises every mine's max storage by {DEPOT_STORAGE_BONUS[0]} — upgrade it for more.
+            </div>
+          )}
+
           {selectedBuilding && (
             <BuildingRow
               building={selectedBuilding} plots={plots} areas={areas}
               onUpgrade={onUpgrade} onCollect={onCollect} onAssignCrew={onAssignCrew}
-              compact={false}
+              compact={false} depotBonus={depotBonus} onBoost={onBoost} anyBoosted={anyBoosted}
             />
           )}
         </div>
@@ -181,11 +225,21 @@ export default function BuildPanel({
       {(state.buildings || []).length > 0 && (
         <div style={{ marginTop: 10, borderTop: '1px solid #5a3220', paddingTop: 8 }}>
           <div style={{ color: ACCENT, letterSpacing: 2, fontSize: 11 }}>YOUR BUILDINGS</div>
+          {waitingTotal > 0 && onCollectAll && (
+            <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <OrbButton accent={ACCENT} size={64} onClick={onCollectAll} ariaLabel="Collect every mine at once">
+                <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>⬇</span>
+                <OrbLabel>ALL</OrbLabel>
+              </OrbButton>
+              <span style={{ color: '#c99a78' }}>Collect all — {waitingTotal} units waiting</span>
+            </div>
+          )}
           {(state.buildings || []).map((b) => (
             <BuildingRow
               key={b.id} building={b} plots={plots} areas={areas}
               onUpgrade={onUpgrade} onCollect={onCollect} onAssignCrew={onAssignCrew}
               onSelectPlot={onSelectPlot} selected={selectedPlotId === b.plotId}
+              depotBonus={depotBonus} onBoost={onBoost} anyBoosted={anyBoosted}
             />
           ))}
         </div>
@@ -199,6 +253,31 @@ export default function BuildPanel({
         </OrbButton>
         <span style={{ color: '#c99a78' }}>1 crew · {costText([...CREW_RECRUIT_COST])}</span>
       </div>
+      {/* Trade (Merlin, Dec 6, 2026): convert one resource into
+          another — ships need all four. Provisional rate 3 → 1. */}
+      <div style={{ marginTop: 10, borderTop: '1px solid #5a3220', paddingTop: 8 }}>
+        <div style={{ color: ACCENT, letterSpacing: 2, fontSize: 11 }}>TRADE — {TRADE_RATE_IN} → {TRADE_RATE_OUT} (PROVISIONAL)</div>
+        <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <select value={tradeFrom} onChange={(e) => setTradeFrom(e.target.value)} aria-label="Trade from material" style={tradeSelectStyle}>
+            {['iron-ore', 'silicon', 'titanium-ore', 'water-ice'].map((id) => (
+              <option key={id} value={id}>{materialById(id) ? materialById(id).name : id}</option>
+            ))}
+          </select>
+          <span style={{ color: '#c99a78' }}>→</span>
+          <select value={tradeTo} onChange={(e) => setTradeTo(e.target.value)} aria-label="Trade to material" style={tradeSelectStyle}>
+            {['iron-ore', 'silicon', 'titanium-ore', 'water-ice'].map((id) => (
+              <option key={id} value={id}>{materialById(id) ? materialById(id).name : id}</option>
+            ))}
+          </select>
+          <OrbButton accent={ACCENT} size={64} onClick={() => { if (onTrade) onTrade(tradeFrom, tradeTo, 1); }} ariaLabel="Trade 3 of the first material for 1 of the second">
+            <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>⇄</span>
+            <OrbLabel>TRADE</OrbLabel>
+          </OrbButton>
+        </div>
+        <div style={{ color: '#c99a78', marginTop: 4 }}>
+          {TRADE_RATE_IN} {materialById(tradeFrom) ? materialById(tradeFrom).name : tradeFrom} → {TRADE_RATE_OUT} {materialById(tradeTo) ? materialById(tradeTo).name : tradeTo} per tap.
+        </div>
+      </div>
 
       {notice && (
         <div style={{ marginTop: 10, color: '#ffd9a0', lineHeight: 1.5 }} role="status">{notice}</div>
@@ -207,12 +286,17 @@ export default function BuildPanel({
   );
 }
 
-function BuildingRow({ building, plots, areas, onUpgrade, onCollect, onAssignCrew, onSelectPlot, selected, compact = true }) {
+function BuildingRow({ building, plots, areas, onUpgrade, onCollect, onAssignCrew, onSelectPlot, selected, compact = true, depotBonus = 0, onBoost, anyBoosted = false }) {
   const plot = (plots || []).find((p) => p.id === building.plotId);
   const area = plot && plot.areaId ? (areas || []).find((a) => a.id === plot.areaId) : null;
   const mat = area ? materialById(area.materialId) : null;
   const cost = upgradeCost(building);
-  const accrued = Math.floor(building.accrued || 0);
+  const fullness = building.kind === 'mine' ? mineFullness(building, depotBonus) : null;
+  const boosted = building.kind === 'mine' && isBoosted(building);
+  const boostMinsLeft = boosted ? Math.max(1, Math.ceil((building.boostUntilMs - Date.now()) / 60000)) : 0;
+  const vein = building.kind === 'mine' ? (building.vein || null) : null;
+  const veinSecondary = vein && vein.kind === 'dual' ? materialById(vein.secondaryId) : null;
+  const blockedByOther = anyBoosted && !boosted;
   return (
     <div
       style={{
@@ -224,13 +308,25 @@ function BuildingRow({ building, plots, areas, onUpgrade, onCollect, onAssignCre
       onClick={onSelectPlot ? () => onSelectPlot(building.plotId) : undefined}
     >
       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-        <b>{building.kind === 'mine' ? `⛏ Mine — ${area ? area.name : ''}` : '▣ Barracks'}</b>
+        <b>{building.kind === 'mine' ? `⛏ Mine — ${area ? area.name : ''}` : building.kind === 'depot' ? '📦 Depot' : '▣ Barracks'}</b>
         <span style={{ color: ACCENT }}>TIER {building.tier}</span>
       </div>
       {building.kind === 'mine' && (
         <div style={{ marginTop: 4, lineHeight: 1.6 }}>
-          <div>{mat ? `${mat.icon} ${mat.name}` : ''} · {mineOutputPerMin(building)}/min · holds {accrued}/{MINE_CAPACITY[building.tier - 1]}</div>
-          <div>Crew {building.crew || 0}/{MINE_CREW_SLOTS[building.tier - 1]}</div>
+          <div>{mat ? `${mat.icon} ${mat.name}` : ''} · {mineOutputPerMin(building)}/min{boosted ? ' ⚡×2' : ''} · holds {fullness.stored}/{fullness.cap}{fullness.full ? ' — FULL' : ''}</div>
+          {/* Fullness bar: fills as the mine stores, so the cap reads at a glance. */}
+          <div style={{ marginTop: 4, height: 6, borderRadius: 999, background: '#3a1c0d', overflow: 'hidden' }}>
+            <div style={{ width: `${Math.min(100, fullness.pct * 100)}%`, height: '100%', background: fullness.full ? '#9dffb0' : '#e07840' }} />
+          </div>
+          {vein && (
+            <div style={{ color: '#ffd94d' }}>
+              {vein.kind === 'rich' ? '✦ RICH VEIN — double output' : `✦ RICH VEIN — also yields ${veinSecondary ? veinSecondary.name : vein.secondaryId}`}
+            </div>
+          )}
+          {boosted && (
+            <div style={{ color: '#ffd94d' }}>⚡ BOOSTED ×2 — ends in {boostMinsLeft} min</div>
+          )}
+          <div>Crew {building.crew || 0}/{MINE_CREW_SLOTS[building.tier - 1]}{(building.crew || 0) > 0 ? ' · auto-collects' : ''}</div>
           <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap', alignItems: 'center' }}>
             <OrbButton accent={ACCENT} size={64} onClick={(e) => { e.stopPropagation(); onCollect(building.id); }} ariaLabel="Collect mined materials">
               <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>⬇</span>
@@ -246,12 +342,29 @@ function BuildingRow({ building, plots, areas, onUpgrade, onCollect, onAssignCre
                 <OrbLabel>CREW −</OrbLabel>
               </OrbButton>
             )}
+            {!boosted && onBoost && (
+              <OrbButton accent="#ffd94d" size={64} onClick={(e) => { e.stopPropagation(); onBoost(building.id); }} ariaLabel={`Boost this mine — double output for ${Math.round(BOOST_DURATION_MS / 60000)} minutes`}>
+                <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>⚡</span>
+                <OrbLabel>BOOST</OrbLabel>
+              </OrbButton>
+            )}
           </div>
+          {!boosted && (
+            <div style={{ color: '#c99a78', marginTop: 4 }}>
+              Boost: {costText([...BOOST_COST])} · {Math.round(BOOST_DURATION_MS / 60000)} min ×2{blockedByOther ? ' · another mine is boosted' : ''}
+            </div>
+          )}
         </div>
       )}
       {building.kind === 'barracks' && (
         <div style={{ marginTop: 4, color: '#c99a78' }}>
           Houses {BARRACKS_CREW_CAPACITY[building.tier - 1]} crew
+        </div>
+      )}
+      {building.kind === 'depot' && (
+        <div style={{ marginTop: 4, color: '#c99a78', lineHeight: 1.6 }}>
+          <div>Raises every mine's max storage by {DEPOT_STORAGE_BONUS[building.tier - 1]}</div>
+          <div style={{ color: '#ffd24d' }}>Total Depot storage +{depotBonus}</div>
         </div>
       )}
       {cost && (
@@ -264,7 +377,7 @@ function BuildingRow({ building, plots, areas, onUpgrade, onCollect, onAssignCre
         </div>
       )}
       {!cost && (
-        <div style={{ marginTop: 4, color: '#9dffb0' }}>Top tier — biggest output.</div>
+        <div style={{ marginTop: 4, color: '#9dffb0' }}>{building.kind === 'depot' ? 'Top tier — biggest storage.' : 'Top tier — biggest output.'}</div>
       )}
     </div>
   );

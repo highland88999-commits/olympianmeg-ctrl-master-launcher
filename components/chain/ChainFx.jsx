@@ -3,17 +3,27 @@
 // is usable anywhere). The Rider's world, Hades, and Hell all render
 // THIS component — no world keeps its own copy of the effect.
 //
-// The effect (the law lives in lib/ghost-rider/chain.js): the chain
-// extends link by link to each target (0.6 s), coils around it, then
-// a transparent flame shell flows OUTWARD around the coil and dies
-// away with the ash (~3.4 s total). The links wear the hot-metal wrap
-// (lib/textures/hot-metal.js); the burst cones wear the flame texture
-// (lib/textures/fire.js). Both materials load through hooks with the
-// plain shapes as fallback — a chain never renders blank or black
-// while a texture is in flight.
+// THE FIRE + PULL SPLIT (Merlin, Dec 5 ~19:43): the effect has two
+// phases, carried on the payload as `phase`.
+//   phase 'wrap' (the FIRE): the chain extends link by link to its
+//     target and coils around it — and HOLDS there. Coil only: no
+//     flame shell, no ash, no burst light. The wrap stays on screen
+//     until the pull ends it.
+//   phase 'burn' (the PULL): the flame shell flows OUTWARD around
+//     the coil and dies away with the ash (~3.4 s total) — the enemy
+//     is sent to the Lake of Fire and turned to ash at the same
+//     moment the pull fires (the hook runs the aftermath in the same
+//     tick it raises this phase).
+// A payload with no phase reads as 'burn' (the old single-act shape).
+//
+// The links wear the hot-metal wrap (lib/textures/hot-metal.js);
+// the burst cones wear the flame texture (lib/textures/fire.js).
+// Both materials load through hooks with the plain shapes as
+// fallback — a chain never renders blank or black while a texture
+// is in flight.
 //
 // Props: { chainFx, reduced } — chainFx is the throw payload
-// { from: {x,z}, to: {x,z}, targets: [{x,z}], atMs }.
+// { from: {x,z}, to: {x,z}, targets: [{x,z}], atMs, phase }.
 // `reduced` halves the ash motes (low-motion / low-end devices).
 
 import { useEffect, useMemo, useRef } from 'react';
@@ -30,6 +40,9 @@ export function ChainFx({ chainFx, reduced }) {
   const burstRefs = useRef([]);
   const hotMetalTex = useHotMetalTexture();
   const fireTex = useFireTexture();
+  // The burn is the only phase with flame and ash. A payload with
+  // no phase is the old single-act shape — it reads as a burn.
+  const burning = !chainFx || chainFx.phase !== 'wrap';
   // Thrown links wear the hot metal when it has landed (extend 0.5,
   // coil 0.9 — the emissive each phase already carried); the burst
   // cones wear the flame texture as a transparent shell.
@@ -49,7 +62,7 @@ export function ChainFx({ chainFx, reduced }) {
     startRef.current = null;
   }, [chainFx && chainFx.atMs]);
   // One chain per target: `targets` is the throw's victim list
-  // (1 at level 0, 5 at level 4); a lone `to` is the level-0
+  // (1 — one chain, one enemy); a lone `to` is the level-0
   // shape, kept for back-compat.
   const targets = useMemo(() => {
     if (!chainFx) return [];
@@ -72,6 +85,13 @@ export function ChainFx({ chainFx, reduced }) {
   }, [chainFx && chainFx.atMs, targets]);
   useFrame((state, dtRaw) => {
     if (!chainFx || !groupRef.current) return;
+    // WRAP phase: the coil holds still — no flame, no ash, nothing
+    // burns until the pull. The frame loop only scrolls the metal.
+    if (!burning) {
+      if (extendChainMat) scrollHotMetal(extendChainMat, Math.min(dtRaw, 0.05), state.clock.elapsedTime);
+      if (coilChainMat) scrollHotMetal(coilChainMat, Math.min(dtRaw, 0.05), state.clock.elapsedTime);
+      return;
+    }
     const t = state.clock.elapsedTime;
     if (startRef.current == null) startRef.current = t;
     const age = t - startRef.current;
@@ -153,7 +173,9 @@ export function ChainFx({ chainFx, reduced }) {
           </mesh>
         ))}
       </group>
-      {/* Coil: the helix around the target. */}
+      {/* Coil: the helix around the target. In the wrap phase this
+          is the whole effect — the chain holds its enemy, unburned,
+          until the pull. */}
       <group position={[0, 0, 0]}>
         {coilLinks.map((l) => (
           <mesh key={l.key} position={[l.x, l.y, l.z]} rotation={[Math.PI / 2, 0, l.rot]} material={coilChainMat || undefined}>
@@ -164,31 +186,37 @@ export function ChainFx({ chainFx, reduced }) {
           </mesh>
         ))}
       </group>
-      {/* Flame burst: expanding emissive cones + one flashing light
-          (one light, on the first target — the mobile light budget).
-          One burst per target. */}
-      {targets.map((t, ti) => (
-        <group key={`burst-${ti}`} position={[t.x, 0, t.z]} ref={(g) => { burstRefs.current[ti] = g; }}>
-          {burstCones.map((b, i) => (
-            <mesh key={i} position={[b.x, 1.6, b.z]} material={flameMat || undefined}>
-              <coneGeometry args={[0.9 * b.s, 2.6 * b.s, 8]} />
-              {!flameMat && (
-                <meshBasicMaterial color={i === 0 ? '#ffd27a' : '#ff7a1a'} transparent opacity={0.9} blending={THREE.AdditiveBlending} depthWrite={false} />
-              )}
-            </mesh>
+      {/* Flame burst + ash: the BURN phase only. Nothing flames
+          while the chain merely holds its enemy. */}
+      {burning && (
+        <>
+          {/* Flame burst: expanding emissive cones + one flashing light
+              (one light, on the first target — the mobile light budget).
+              One burst per target. */}
+          {targets.map((t, ti) => (
+            <group key={`burst-${ti}`} position={[t.x, 0, t.z]} ref={(g) => { burstRefs.current[ti] = g; }}>
+              {burstCones.map((b, i) => (
+                <mesh key={i} position={[b.x, 1.6, b.z]} material={flameMat || undefined}>
+                  <coneGeometry args={[0.9 * b.s, 2.6 * b.s, 8]} />
+                  {!flameMat && (
+                    <meshBasicMaterial color={i === 0 ? '#ffd27a' : '#ff7a1a'} transparent opacity={0.9} blending={THREE.AdditiveBlending} depthWrite={false} />
+                  )}
+                </mesh>
+              ))}
+              {ti === 0 && <pointLight ref={burstLightRef} position={[0, 2.5, 0]} color="#ff7a1a" intensity={0} distance={26} />}
+            </group>
           ))}
-          {ti === 0 && <pointLight ref={burstLightRef} position={[0, 2.5, 0]} color="#ff7a1a" intensity={0} distance={26} />}
-        </group>
-      ))}
-      {/* Ash: dark motes falling where each target stood. */}
-      <group ref={ashRef} position={[0, 0, 0]}>
-        {ashSeeds.map((s, i) => (
-          <mesh key={i} position={[s.x, s.y, s.z]}>
-            <boxGeometry args={[0.12, 0.12, 0.12]} />
-            <meshBasicMaterial color="#3a3330" transparent opacity={0.85} />
-          </mesh>
-        ))}
-      </group>
+          {/* Ash: dark motes falling where each target stood. */}
+          <group ref={ashRef} position={[0, 0, 0]}>
+            {ashSeeds.map((s, i) => (
+              <mesh key={i} position={[s.x, s.y, s.z]}>
+                <boxGeometry args={[0.12, 0.12, 0.12]} />
+                <meshBasicMaterial color="#3a3330" transparent opacity={0.85} />
+              </mesh>
+            ))}
+          </group>
+        </>
+      )}
     </group>
   );
 }

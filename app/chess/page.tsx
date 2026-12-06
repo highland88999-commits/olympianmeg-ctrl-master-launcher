@@ -30,6 +30,7 @@ import { useChessEngine } from '@/hooks/chess/useChessEngine';
 import { useMatchmaking } from '@/hooks/chess/useMatchmaking';
 import { chooseAiMove } from '@/lib/chess/ai';
 import { PROMOTION_CHOICES } from '@/lib/chess/rules';
+import { resolveSquareTap } from '@/lib/chess/squareTap';
 
 // OASIS — universal multiplayer lobby (min-max participation, NPC backfill, bosses)
 import OasisLobby from '@/components/oasis/Lobby';
@@ -345,26 +346,34 @@ export default function QuantumChess() {
     setMode('ai');
   };
 
+  // The square is the unit of interaction: every tap — piece mesh or bare
+  // tile — lands here with the square it fell in, and the shared square-tap
+  // resolver decides what that square means. A tap on a piece IS a tap on
+  // its square, so piece-taps and board-taps can no longer disagree.
   const handleTileClick = (x: number, z: number) => {
     if (isGameOver || pendingPromotion) return;
     if (mode === 'ai' && currentTurn === 'pink') return;
-    
+
     if (mode === 'global') {
       if (gameStatus === 'waiting') return;
       if (currentTurn !== playerColor) return;
     }
 
-    if (selectedPieceId) {
-      const piece = pieces.find(p => p.id === selectedPieceId);
-      if (piece && isValidMove(piece, x, z)) {
-        // A pawn reaching the far rank promotes — the player picks the piece.
-        const lastRank = piece.team === 'cyan' ? 7 : 0;
-        if (piece.type === 'pawn' && z === lastRank) {
-          setPendingPromotion({ pieceId: piece.id, x, z });
-        } else {
-          executeMove(piece.id, x, z);
-        }
-      }
+    const selectableTeam = mode === 'global' ? playerColor : currentTurn;
+    const decision = resolveSquareTap({
+      pieces, currentTurn, selectableTeam, selectedPieceId, x, z, isValidMove,
+    });
+    if (decision.action === 'select') {
+      fx.tap(); // piece selected
+      setSelectedPieceId(decision.pieceId);
+    } else if (decision.action === 'move') {
+      executeMove(decision.pieceId, decision.x, decision.z);
+      setSelectedPieceId(null);
+    } else if (decision.action === 'promote') {
+      // A pawn reaching the far rank promotes — the player picks the piece.
+      setPendingPromotion({ pieceId: decision.pieceId, x: decision.x, z: decision.z });
+      setSelectedPieceId(null);
+    } else if (decision.action === 'deselect') {
       setSelectedPieceId(null);
     }
   };
@@ -493,12 +502,9 @@ export default function QuantumChess() {
               kingAsteroidTex={kingAsteroidTex}
               onClick={(e: any) => {
                 e.stopPropagation();
-                if (pendingPromotion) return;
-                const selectableTeam = mode === 'global' ? playerColor : currentTurn;
-                if (p.team === currentTurn && p.team === selectableTeam) {
-                  fx.tap(); // piece selected
-                  setSelectedPieceId(p.id);
-                }
+                // A tap on the piece IS a tap on its square: route through
+                // the same square resolver as a bare-tile tap.
+                handleTileClick(p.x, p.z);
               }}
             />
           );

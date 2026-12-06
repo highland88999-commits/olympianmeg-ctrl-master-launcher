@@ -20,8 +20,11 @@
  *    mapping change fails loudly even though the call site itself is
  *    verified by inspection + esbuild, not by this suite.
  *
- * Device-local only: the server ledger is staged-not-run (see
- * supabase/land-of-the-dead-souls.sql); nothing here touches a server.
+ * Device-local only in THIS file: the server ledger RAN Dec 3
+ * (supabase/land-of-the-dead-souls.sql) and POST / GET
+ * /api/afterlife/soul-arrivals carry it; the fetch-back is pinned
+ * in tests/land-of-the-dead-souls.test.mjs. Nothing HERE touches a
+ * server — these hooks pin the device-local layer only.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

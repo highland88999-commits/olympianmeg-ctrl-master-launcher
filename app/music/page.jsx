@@ -77,19 +77,19 @@ import {
 import { fetchItunesPreview, fetchSpotifyPreview, soundcloudEmbedUrl, isSoundCloudUrl } from '@/lib/music/service-streams';
 import { searchItunes, searchSpotify, ytMusicSearchUrl, listSpotifyPlaylists, listSpotifyPlaylistTracks } from '@/lib/music/search';
 import { checkYouTubeAccess, listOwnPlaylists, listPlaylistTracks, parseYouTubePlaylistId, importYouTubePlaylist, pullYouTubeMusicLibrary, YT_LAST_SYNC_KEY, YT_SYNC_MIN_INTERVAL_MS } from '@/lib/music/youtube';
-import { createYouTubePlayer } from '@/lib/music/youtube-player';
+import { mountYouTubePlayer } from '@/lib/music/youtube-player';
 import { savePlaybackPosition, loadPlaybackPosition, clearPlaybackPosition } from '@/lib/music/playback-position';
 import { isStandalone, isIOS, getInstallOffer } from '@/lib/music/pwa-install';
 import { trackArtwork, AUDIO_PLACEHOLDER } from '@/lib/music/track-artwork';
-import { YOUTUBE_SCOPES, DRIVE_SCOPES, buildGoogleSignInOptions } from '@/lib/music/google-scopes';
+import { YOUTUBE_SCOPES, DRIVE_SCOPES, YOUTUBE_FLOW, DRIVE_FLOW, buildGoogleSignInOptions, readGoogleToken, markPendingGoogleFlow, captureGoogleProviderToken, clearGoogleToken } from '@/lib/music/google-scopes';
 import { resolveTrackSources } from '@/lib/music/sources';
 import { createPlaybackEngine } from '@/lib/music/playback';
 import { resolveCloudSrc } from '@/lib/music/cloud-urls';
 import { fetchSpotifyAccessToken } from '@/lib/music/spotify-player';
 import { fetchAppleDeveloperToken, configureMusicKit, authorizeAppleMusic, appleMusicConfigured, appleMusicAuthorized, setAppleMusicAuthorized } from '@/lib/music/musickit';
-import { loadSpotifyIframeApi } from '@/lib/music/spotify-embed-api';
+import { loadSpotifyIframeApi, mountSpotifyEmbed } from '@/lib/music/spotify-embed-api';
 import { spotifyUpgradeNote, appleUpgradeNote } from '@/lib/music/paid-plans';
-import { driveTokenFromSession, ensureDriveFolder, uploadDriveFile, searchDriveAudio, trashDriveFile, DRIVE_FOLDER_KEY } from '@/lib/music/drive';
+import { ensureDriveFolder, uploadDriveFile, searchDriveAudio, trashDriveFile, DRIVE_FOLDER_KEY } from '@/lib/music/drive';
 import { fetchOneDriveStatus, uploadOneDriveFile, searchOneDriveAudio } from '@/lib/music/onedrive';
 import { fetchDropboxStatus, uploadDropboxFile, searchDropboxAudio } from '@/lib/music/dropbox';
 import { driveSearchItemsToTracks, driveLabel } from '@/lib/music/drives';
@@ -122,10 +122,10 @@ const MUSIC_CSS = `
 .mu-stats{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;justify-content:center}
 .mu-pill{font-size:12px;font-weight:600;background:transparent;border:1px solid var(--line);padding:7px 10px;border-radius:999px}
 .mu-pill b{color:var(--accent)}
-.mu-pipeline{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;align-items:center;gap:8px;background:transparent;color:var(--text);border:1px solid var(--line);border-radius:16px;padding:14px 14px;margin:18px 0}
+.mu-pipeline{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;align-items:center;gap:8px;background:linear-gradient(rgba(10,16,48,.80),rgba(10,16,48,.80)),url(/textures/fortress/frost-floor-walls.jpg) center/cover;color:var(--text);border:1px solid var(--line);border-radius:16px;padding:14px 14px;margin:18px 0}
 .mu-pipeStep{text-align:center}
 .mu-pipeStep strong{display:block;font-size:13px}
-.mu-pipeStep span{font-size:11px;opacity:.7}
+.mu-pipeStep span{font-size:12px;opacity:.92}
 .mu-arrow{opacity:.5;font-size:18px}
 @media(max-width:640px){.mu-wrap h1{font-size:36px}.mu-pipeline{grid-template-columns:1fr}.mu-arrow{transform:rotate(90deg);justify-self:center}}
 .mu-tools{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}
@@ -149,6 +149,8 @@ const MUSIC_CSS = `
 .mu-catSlider .mu-orbAction{flex:0 0 auto}
 @media(max-width:480px){.mu-catSlider{gap:4px;padding:10px 2px 8px}.mu-catSlider .mu-orbCaption{font-size:11px}}
 .mu-tool,.mu-category,.mu-queueSection,.mu-how,.mu-listHead,#mu-songs,#mu-search,#mu-more{scroll-margin-top:118px}
+#mu-more{background:linear-gradient(rgba(10,16,48,.82),rgba(10,16,48,.82)),url(/textures/fortress/frost-floor-walls.jpg) center/cover}
+#mu-more>p{color:var(--text)}
 .mu-orbRowWrap{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;margin:16px 0 6px}
 .mu-discoHead{font-size:13px;font-weight:800;margin:16px 4px 6px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 .mu-discoNote{font-size:13px;color:var(--muted);line-height:1.55;margin:4px 4px 10px}
@@ -214,7 +216,7 @@ const MUSIC_CSS = `
 .mu-orbRow{display:flex;gap:22px;justify-content:center;margin:18px 0 6px}
 .mu-orbAction{background:transparent;border:0;padding:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;min-height:0}
 .mu-orbAction:disabled{opacity:.45;cursor:default}
-.mu-orbCaption{font-size:12px;font-weight:700;color:var(--muted)}
+.mu-orbCaption{font-size:12px;font-weight:700;color:var(--text);background:linear-gradient(rgba(10,16,48,.78),rgba(10,16,48,.78)),url(/textures/fortress/frost-floor-walls.jpg) center/cover;padding:3px 9px;border-radius:999px;border:1px solid var(--line)}
 .mu-destRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;margin:14px 0 4px}
 .mu-destLabel{font-size:12px;font-weight:700;color:var(--muted);margin-right:2px}
 .mu-category{margin-top:18px}
@@ -324,6 +326,10 @@ export default function MusicPage() {
   const [importSource, setImportSource] = useState('spotify');
   const [spotifyText, setSpotifyText] = useState('');
   const [urlInput, setUrlInput] = useState('');
+  // True once the YouTube IFrame API has failed to load: the plain
+  // React iframe renders instead (React owns it fully — the API never
+  // touches it — so unmounting it is safe).
+  const [ytApiFailed, setYtApiFailed] = useState(false);
   const [menuTrack, setMenuTrack] = useState(null);
   const [ytEmbedId, setYtEmbedId] = useState('');
   const [ytOpen, setYtOpen] = useState(false);
@@ -367,13 +373,18 @@ export default function MusicPage() {
   // owns how a track sounds.
   const engineRef = useRef(null);
   const engineStartedRef = useRef(false);
-  // The YouTube iframe element (the IFrame API player attaches to it).
-  const ytIframeRef = useRef(null);
+  // The YouTube box (the .mu-ytBox div React owns). The IFrame API
+  // player mounts INSIDE it on an imperatively created host — never on
+  // a React-rendered node (see the effect below for why).
+  const ytBoxRef = useRef(null);
   // The category slider (its scrollLeft must never rest scrolled).
   // Last position-save time (the onState save is throttled to 5 s).
   const lastPosSaveRef = useRef(0);
   const spotifyEmbedRef = useRef(null);
-  const spotifyEmbedElRef = useRef(null);
+  // The Spotify Embed box (the div React owns inside the .mu-ytBox).
+  // The Embed API mounts INSIDE it on an imperatively created host —
+  // never on this div itself (see the effect below for why).
+  const spotifyEmbedBoxRef = useRef(null);
   const spotifyEmbedReadyRef = useRef(false);
   const [engineEmbed, setEngineEmbed] = useState(null);
   const [isPreview, setIsPreview] = useState(false);
@@ -510,24 +521,10 @@ export default function MusicPage() {
       getBearer: getToken,
       getSpotifyToken: () => fetchSpotifyAccessToken(getToken),
       getAppleToken: () => fetchAppleDeveloperToken(),
-      getDriveToken: async () => {
-        try {
-          const { data } = await supabase.auth.getSession();
-          return driveTokenFromSession(data && data.session);
-        } catch {
-          return null;
-        }
-      },
+      getDriveToken: async () => readGoogleToken(DRIVE_FLOW),
       resolveOwned: (track) => resolveCloudSrc(track, {
         getBearer: getToken,
-        getDriveToken: async () => {
-          try {
-            const { data } = await supabase.auth.getSession();
-            return driveTokenFromSession(data && data.session);
-          } catch {
-            return null;
-          }
-        },
+        getDriveToken: async () => readGoogleToken(DRIVE_FLOW),
       }),
       spotifyEmbed: { getController: () => spotifyEmbedRef.current },
       capabilities: () => ({
@@ -592,29 +589,44 @@ export default function MusicPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The YouTube IFrame API turns the bare embed iframe into a player
-  // the engine can actually hear (play/pause/ended + live position).
-  // Without it the engine could only guess — and guessed wrong. The
-  // player is created once the iframe mounts for a YouTube track and
-  // destroyed when the box closes; if the API script fails to load,
-  // the plain iframe stays and the engine simply reports nothing for
-  // that track instead of inventing a stopped state.
+  // The YouTube IFrame API turns the embed into a player the engine
+  // can actually hear (play/pause/ended + live position). Without it
+  // the engine could only guess — and guessed wrong.
+  //
+  // SINGLE OWNER (Dec 5 ~20:02 iPhone crash — "The object can not be
+  // found here", removeChild NotFoundError in React's commit phase):
+  // the IFrame API REPLACES the element it is given with its own
+  // iframe. The old code handed it React's own <iframe> — the API
+  // swapped that node out from under React, and when the box closed
+  // (ytEmbedId cleared — track end, error, source switch, or the
+  // auth-state re-render after the Google return) React's commit
+  // tried to removeChild the iframe that was already gone. So the
+  // player now mounts on a host div created imperatively inside the
+  // React-owned box (lib/music/youtube-player.js mountYouTubePlayer):
+  // React owns the box and never sees the host; the API owns the host
+  // and the iframe it becomes. One owner per node, no double removal.
+  // If the API script fails to load, the plain React iframe renders
+  // instead (ytApiFailed) — React owns it fully, the API never
+  // touches it, so unmounting it is safe. The video then appears once
+  // the API answers (usually under a second) rather than instantly;
+  // that delay is the price of the node having exactly one owner.
   useEffect(() => {
     if (typeof window === 'undefined' || !ytEmbedId) return;
-    const iframe = ytIframeRef.current;
-    if (!iframe) return;
+    setYtApiFailed(false);
+    const box = ytBoxRef.current;
+    if (!box) return;
     let cancelled = false;
-    let controller = null;
-    createYouTubePlayer(iframe, ytEmbedId, {
+    let mounted = null;
+    mountYouTubePlayer(box, ytEmbedId, {
       onStateChange: (state) => {
         const engine = engineRef.current;
-        if (!engine || cancelled || !controller) return;
+        if (!engine || cancelled || !mounted) return;
         if (state === 'playing') {
-          engine.reportEmbedState({ playing: true, position: controller.getCurrentTime(), duration: controller.getDuration() });
+          engine.reportEmbedState({ playing: true, position: mounted.controller.getCurrentTime(), duration: mounted.controller.getDuration() });
         } else if (state === 'paused') {
-          engine.reportEmbedState({ playing: false, position: controller.getCurrentTime(), duration: controller.getDuration() });
+          engine.reportEmbedState({ playing: false, position: mounted.controller.getCurrentTime(), duration: mounted.controller.getDuration() });
         } else if (state === 'ended') {
-          engine.reportEmbedState({ playing: false, position: controller.getDuration(), duration: controller.getDuration() });
+          engine.reportEmbedState({ playing: false, position: mounted.controller.getDuration(), duration: mounted.controller.getDuration() });
           handleTrackEnded();
         }
       },
@@ -622,17 +634,22 @@ export default function MusicPage() {
         const engine = engineRef.current;
         if (engine) engine.reportEmbedState({ playing: false, position: 0, duration: 0 });
       },
-    }).then((created) => {
-      if (cancelled) { if (created) created.destroy(); return; }
-      controller = created;
-      if (controller) {
-        const engine = engineRef.current;
-        if (engine) engine.setEmbedPlayer(controller);
+    }).then((m) => {
+      if (cancelled) {
+        // The box already closed: take the just-created player down.
+        // dispose() destroys the player and takes the host back out
+        // if the API never replaced it.
+        if (m) { try { m.dispose(); } catch {} }
+        return;
       }
+      if (!m) { setYtApiFailed(true); return; }
+      mounted = m;
+      const engine = engineRef.current;
+      if (engine) engine.setEmbedPlayer(m.controller);
     });
     return () => {
       cancelled = true;
-      try { if (controller) controller.destroy(); } catch {}
+      try { if (mounted) mounted.dispose(); } catch {}
       const engine = engineRef.current;
       if (engine) engine.setEmbedPlayer(null);
     };
@@ -642,17 +659,22 @@ export default function MusicPage() {
   // The Spotify Embed host (the engine's last-resort transport: the
   // official embed plays a 30-second preview with no sign-in at all).
   // Created once the library has a track with a Spotify URI; the box
-  // only shows while an embed candidate is playing.
+  // only shows while an embed candidate is playing. SINGLE OWNER
+  // (same Dec 5 crash class as the YouTube box): createController
+  // REPLACES the element it is given with the Embed iframe, so it
+  // mounts on an imperatively created host inside the React-owned
+  // box — never on the box div itself.
   useEffect(() => {
     if (typeof window === 'undefined' || spotifyEmbedReadyRef.current) return;
     const uri = (tracks || []).map((t) => t.spotifyUri).find((u) => typeof u === 'string' && u);
     if (!uri) return;
-    const el = spotifyEmbedElRef.current;
-    if (!el) return;
+    const box = spotifyEmbedBoxRef.current;
+    if (!box) return;
     spotifyEmbedReadyRef.current = true;
     loadSpotifyIframeApi().then((api) => {
-      api.createController(
-        el,
+      mountSpotifyEmbed(
+        box,
+        api,
         { width: '100%', height: '152', uri },
         (controller) => {
           spotifyEmbedRef.current = controller;
@@ -860,32 +882,58 @@ export default function MusicPage() {
       const { data } = await supabase.auth.getSession();
       const session = data && data.session;
       if (session) {
-        const driveToken = driveTokenFromSession(session);
+        // A just-finished Google flow leaves its token in the session —
+        // file it into that flow's own slot (captureGoogleProviderToken
+        // reads the pending-flow marker set by connectYouTube /
+        // connectDrive; a plain sign-in files nothing). This runs before
+        // the probes below so the returning flow's row lights up on
+        // this same load.
+        captureGoogleProviderToken(session);
+        // Drive: the DRIVE slot's own token, probed against Drive.
+        // A 401/403 means the stored token does not carry drive.file
+        // (stale, or filed from the wrong flow after a cancelled
+        // tap) — drop it so the row honestly says not-connected and
+        // the next tap stores a fresh one. A network failure leaves
+        // the slot alone; the row just says not-connected this time.
+        const driveToken = readGoogleToken(DRIVE_FLOW);
         if (driveToken) {
           try {
             const res = await fetch('https://www.googleapis.com/drive/v3/files?pageSize=1&fields=files(id)', {
               headers: { Authorization: `Bearer ${driveToken}` },
             });
-            next.drive = res.ok ? 'connected' : 'not-connected';
+            if (res.ok) next.drive = 'connected';
+            else {
+              if (res.status === 401 || res.status === 403) clearGoogleToken(DRIVE_FLOW);
+              next.drive = 'not-connected';
+            }
           } catch {
             next.drive = 'not-connected';
           }
         } else {
           next.drive = 'not-connected';
         }
-        // YouTube Music: the same provider_token, probed against the
-        // YouTube Data API v3. 200 = the youtube.readonly scope is on
-        // the token and the playlists can load; 403 = the scope is
+        // YouTube Music: the YOUTUBE slot's own token, probed against
+        // the YouTube Data API v3. 200 = the youtube.readonly scope is
+        // on the token and the playlists can load; 403 = the scope is
         // missing or the API isn't enabled in the Cloud project (the
-        // dashboard step); 401 = the token is stale. A network failure
-        // leaves the row 'ready' — search + embeds still work, and the
+        // dashboard step); 401 = the token is stale. A token that
+        // answers 'unauthorized' or 'forbidden' for the scope is
+        // dropped from its slot (an 'api' 403 is a dashboard step, not
+        // a bad token, so that one stays). A network failure leaves
+        // the row 'ready' — search + embeds still work, and the
         // playlists simply don't load.
-        if (driveToken) {
+        const ytToken = readGoogleToken(YOUTUBE_FLOW);
+        if (ytToken) {
           try {
-            const yt = await checkYouTubeAccess(driveToken);
+            const yt = await checkYouTubeAccess(ytToken);
             if (yt.status === 'ok') next.ytmusic = 'connected';
-            else if (yt.status === 'forbidden') next.ytmusic = 'unconfigured';
-            else if (yt.status === 'unauthorized') next.ytmusic = 'not-connected';
+            else if (yt.status === 'forbidden') {
+              if (yt.reason === 'scope') clearGoogleToken(YOUTUBE_FLOW);
+              next.ytmusic = 'unconfigured';
+            } else if (yt.status === 'unauthorized') {
+              clearGoogleToken(YOUTUBE_FLOW);
+              next.ytmusic = 'not-connected';
+            }
           } catch {
             next.ytmusic = 'not-connected';
           }
@@ -1256,8 +1304,7 @@ export default function MusicPage() {
     const dest = uploadDestRef.current;
     if (dest === 'drive') {
       try {
-        const { data } = await supabase.auth.getSession();
-        const token = driveTokenFromSession(data && data.session);
+        const token = readGoogleToken(DRIVE_FLOW);
         if (!token) return { status: 'not-connected' };
         const folderId = await ensureDriveFolder(token);
         if (!folderId) return { status: 'unavailable' };
@@ -1517,17 +1564,20 @@ export default function MusicPage() {
   // Google sign-in comes in TWO flows, one per part — Google refuses
   // youtube.readonly + drive.file in ONE request (Error 400, found by
   // Merlin's phone check Dec 4 ~23:11). Each flow requests ONLY its
-  // own scope, and both pass include_granted_scopes=true +
-  // prompt=consent (Google incremental authorization): whichever runs
-  // second, Google unions the previously granted scopes into the new
-  // token, so the session's single provider_token ends up carrying
-  // BOTH while no single request contains both together. The scopes
+  // own scope, with prompt=consent and NO scope-union param:
+  // v1 passed the scope-union param and Merlin's phone check
+  // Dec 5 ~20:00 proved Google unions the first grant into the second
+  // request and refuses the pair together — the union IS the bug.
+  // Each flow's provider_token is captured at its own consent and
+  // stored in its own slot (see lib/music/google-scopes.js); each
+  // consumer reads only its own slot, so the two taps are fully
+  // independent now — different Google accounts even work. The scopes
   // are requested here, in code — the Supabase dashboard has NO scopes
   // field for the Google provider (verified in the dashboard Dec 4,
-  // 2026) — and the consent-screen side is already done. Both taps
-  // must use the SAME Google account, or the grants won't union.
+  // 2026) — and the consent-screen side is already done.
   // YouTube Music: liked songs + playlists.
   async function connectYouTube() {
+    markPendingGoogleFlow(YOUTUBE_FLOW);
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: buildGoogleSignInOptions({ scopes: YOUTUBE_SCOPES, redirectTo: window.location.href }),
@@ -1537,6 +1587,7 @@ export default function MusicPage() {
 
   // Google Drive: search the Drive for music files.
   async function connectDrive() {
+    markPendingGoogleFlow(DRIVE_FLOW);
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: buildGoogleSignInOptions({ scopes: DRIVE_SCOPES, redirectTo: window.location.href }),
@@ -1580,8 +1631,7 @@ export default function MusicPage() {
     let result;
     if (drive === 'drive') {
       try {
-        const { data } = await supabase.auth.getSession();
-        const token = driveTokenFromSession(data && data.session);
+        const token = readGoogleToken(DRIVE_FLOW);
         if (!token) {
           setDriveSearch({ drive, searching: false, found: 0, items: [], selected: {} });
           toast('Connect Google Drive first.');
@@ -1665,9 +1715,7 @@ export default function MusicPage() {
     }
     if (service === 'ytmusic') {
       setServicePlaylists((s) => ({ ...s, ytmusic: { status: 'loading', items: [] } }));
-      let session = null;
-      try { const { data } = await supabase.auth.getSession(); session = data && data.session; } catch { session = null; }
-      const token = driveTokenFromSession(session);
+      const token = readGoogleToken(YOUTUBE_FLOW);
       if (!token) {
         setServicePlaylists((s) => ({ ...s, ytmusic: { status: 'not-connected', items: [] } }));
         toast('Sign in with Google first.');
@@ -1708,9 +1756,7 @@ export default function MusicPage() {
       }
       candidates = r.results.map((t) => makeTrack(t));
     } else {
-      let session = null;
-      try { const { data } = await supabase.auth.getSession(); session = data && data.session; } catch { session = null; }
-      const token = driveTokenFromSession(session);
+      const token = readGoogleToken(YOUTUBE_FLOW);
       if (!token) {
         setPlaylistAdding(null);
         toast('Sign in with Google first.');
@@ -1758,12 +1804,7 @@ export default function MusicPage() {
         if (last && Date.now() - last < YT_SYNC_MIN_INTERVAL_MS) return;
       } catch {}
     }
-    let session = null;
-    try {
-      const { data } = await supabase.auth.getSession();
-      session = data && data.session ? data.session : null;
-    } catch {}
-    const token = driveTokenFromSession(session);
+    const token = readGoogleToken(YOUTUBE_FLOW);
     if (!token) {
       if (manual) toast('Sign in with Google to pull your YouTube Music library.');
       return;
@@ -1869,9 +1910,7 @@ export default function MusicPage() {
     const playlistId = parseYouTubePlaylistId(link);
     if (!playlistId) { toast('That doesn\u2019t look like a playlist link \u2014 paste a YouTube or YouTube Music playlist link (it has list=\u2026 in it).'); return; }
     if (playlistId === 'WL') { toast('Watch Later can\u2019t be imported \u2014 YouTube doesn\u2019t let other apps read it.'); return; }
-    let session = null;
-    try { const { data } = await supabase.auth.getSession(); session = data && data.session; } catch { session = null; }
-    const token = driveTokenFromSession(session);
+    const token = readGoogleToken(YOUTUBE_FLOW);
     if (!token) {
       toast('Sign in with Google first \u2014 importing a playlist needs it.');
       return;
@@ -1988,8 +2027,7 @@ export default function MusicPage() {
     }
     if (t && t.driveFileId) {
       try {
-        const { data } = await supabase.auth.getSession();
-        const token = driveTokenFromSession(data && data.session);
+        const token = readGoogleToken(DRIVE_FLOW);
         if (token) await trashDriveFile(t.driveFileId, token);
       } catch { /* best-effort */ }
     }
@@ -2055,24 +2093,20 @@ export default function MusicPage() {
   // YouTube Music's row note follows the connection state. The
   // "unconfigured" line is the honest one when the token came back
   // without the YouTube scope — signing in with Google again refreshes
-  // it (the scope is requested in code now; see connectYouTube in
-  // lib/music/google-scopes.js).
+  // it (the scope is requested in code now; see connectYouTube below).
   const ytMusicNote = connections.ytmusic === 'connected'
     ? 'Your liked songs + playlists sync into your library, and your playlists are ready to add below, in Service playlists.'
     : connections.ytmusic === 'unconfigured'
       ? 'Sign in with Google again — the last sign-in missed a permission.'
       : connections.ytmusic === 'not-connected'
-        ? 'Sign in with Google — your liked songs + playlists sync into your library, and your playlists are ready to add below, in Service playlists.'
-        : 'No sign-in needed to search and play. Sign in with Google and your liked songs + playlists sync into your library — your playlists are ready to add below, in Service playlists.';
+        ? 'Sign in with Google — your liked songs + playlists sync into your library, and your playlists are ready to add below, in Service playlists. Google may show an \u201cunverified app\u201d warning while verification is pending \u2014 tap Advanced, then Go to olympusverse.com (unsafe) to continue.'
+        : 'No sign-in needed to search and play. Sign in with Google and your liked songs + playlists sync into your library — your playlists are ready to add below, in Service playlists. Google may show an \u201cunverified app\u201d warning while verification is pending \u2014 tap Advanced, then Go to olympusverse.com (unsafe) to continue.';
   // Google Drive's row note follows the connection state, same as
-  // YouTube Music's. When YouTube Music is already connected the note
-  // says to use the same Google account — the two grants only union
-  // into one token on one account (see connectDrive).
+  // YouTube Music's. Each part keeps its own token now (v2), so the
+  // Drive tap works on any Google account — no same-account hint.
   const driveNote = connections.drive === 'connected'
     ? 'Your Drive songs are ready to search and add.'
-    : connections.ytmusic === 'connected'
-      ? 'Sign in with Google — same account as YouTube Music — to search your Drive for music files.'
-      : 'Sign in with Google to search your Drive for music files.';
+    : 'Sign in with Google to search your Drive for music files. Google may show an \u201cunverified app\u201d warning while verification is pending \u2014 tap Advanced, then Go to olympusverse.com (unsafe) to continue.';
   const SERVICES = [
     { key: 'spotify', name: 'Spotify', kind: 'Streaming', gives: 'Your Spotify songs.', note: connections.spotify === 'unconfigured' ? 'Spotify sign-in isn\u2019t set up yet — the app owner needs to add the client ID first.' : spotifyNote },
     { key: 'apple', name: 'Apple Music', kind: 'Streaming', gives: 'Your Apple Music songs.', note: appleNote },
@@ -2715,15 +2749,15 @@ export default function MusicPage() {
 
       <div className={`mu-player${playerMinimized ? ' mu-minimized' : ''}`} ref={playerRef} aria-label="Music player">
         <div className="mu-playerMini">
-          <OrbButton size={44} accent="#e94e1b" bg="transparent" ariaLabel={playing ? 'Pause' : 'Play'} onClick={togglePlay}><span style={{ fontSize: 16 }}>{playing ? '⏸' : '▶'}</span></OrbButton>
+          <OrbButton size={44} accent="#e94e1b" bg="transparent" ariaLabel={playing ? 'Pause' : 'Play'} onClick={togglePlay} fn={playing ? 'pause' : undefined}>{playing ? null : <span style={{ fontSize: 16 }}>▶</span>}</OrbButton>
           <div className="mu-playerMiniInfo">
             <strong>{currentTrack ? currentTrack.title : 'Nothing playing'}</strong>
             <span>{currentTrack ? `${currentTrack.artist} • ${sourceName(currentTrack)}` : 'Pick a track to start'}</span>
           </div>
-          <OrbButton size={44} accent="#e94e1b" bg="transparent" ariaLabel="Show full player" onClick={togglePlayerMinimized}><span style={{ fontSize: 16 }}>⤢</span></OrbButton>
+          <OrbButton size={44} accent="#e94e1b" bg="transparent" ariaLabel="Show full player" onClick={togglePlayerMinimized} fn="expand" />
         </div>
         <div className="mu-playerTop">
-          <div className="mu-playerArt" style={{ background: currentTrack ? colorFor(`${currentTrack.title}${currentTrack.artist}`) : '#e94e1b' }}>♪</div>
+          <div className="mu-playerArt" style={{ background: currentTrack ? colorFor(`${currentTrack.title}${currentTrack.artist}`) : '#e94e1b', overflow: 'hidden', padding: 0 }}>{currentTrack ? <img src={trackArtwork(currentTrack)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} onError={(e) => { const img = e.currentTarget; if (!img.dataset.fb) { img.dataset.fb = '1'; img.src = AUDIO_PLACEHOLDER; } }} /> : '♪'}</div>
           <div className="mu-playerMeta">
             <strong>{currentTrack ? currentTrack.title : 'Nothing playing'}</strong>
             <span>{currentTrack ? `${currentTrack.artist} • ${sourceName(currentTrack)}` : 'Pick a track to start'}</span>
@@ -2738,16 +2772,16 @@ export default function MusicPage() {
             clearPlaybackPosition(safeLocalStorage());
             toast('Stopped');
           }}><span style={{ fontSize: 16 }}>⏹</span></OrbButton>
-          <OrbButton size={44} accent="#e94e1b" bg="transparent" ariaLabel="Minimize player" onClick={togglePlayerMinimized}><span style={{ fontSize: 16 }}>▾</span></OrbButton>
+          <OrbButton size={44} accent="#e94e1b" bg="transparent" ariaLabel="Minimize player" onClick={togglePlayerMinimized} fn="minimize" />
         </div>
-        <div className={`mu-ytBox${ytOpen && ytEmbedId ? ' mu-open' : ''}`}>
-          {ytEmbedId && <iframe ref={ytIframeRef} src={`https://www.youtube.com/embed/${ytEmbedId}?autoplay=1&enablejsapi=1&playsinline=1`} allow="autoplay; encrypted-media" allowFullScreen title="YouTube player" />}
+        <div ref={ytBoxRef} className={`mu-ytBox${ytOpen && ytEmbedId ? ' mu-open' : ''}`}>
+          {ytEmbedId && ytApiFailed && <iframe src={`https://www.youtube.com/embed/${ytEmbedId}?autoplay=1&enablejsapi=1&playsinline=1`} allow="autoplay; encrypted-media" allowFullScreen title="YouTube player" />}
         </div>
         <div className={`mu-ytBox${scOpen && scEmbedUrl ? ' mu-open' : ''}`}>
           {scEmbedUrl && <iframe src={scEmbedUrl} allow="autoplay; encrypted-media" allowFullScreen title="SoundCloud player" />}
         </div>
         <div className={`mu-ytBox${engineEmbed && engineEmbed.kind === 'spotify-embed' ? ' mu-open' : ''}`}>
-          <div ref={spotifyEmbedElRef} />
+          <div ref={spotifyEmbedBoxRef} />
         </div>
         <div className="mu-progressWrap">
           <span>{fmt(curTime)}</span>
@@ -2762,11 +2796,11 @@ export default function MusicPage() {
         </div>
         <div className="mu-controls" role="group" aria-label="Playback controls">
           <OrbButton size={56} accent="#e94e1b" bg="transparent" active={shuffle} ariaLabel="Shuffle" onClick={() => { setShuffle((s) => !s); shuffleRef.current = !shuffleRef.current; toast(!shuffle ? 'Shuffle on' : 'Shuffle off'); }}><span style={{ fontSize: 17 }}>🔀</span></OrbButton>
-          <OrbButton size={56} accent="#e94e1b" bg="transparent" ariaLabel="Previous track" onClick={stepBack}><span style={{ fontSize: 17 }}>⏮</span></OrbButton>
+          <OrbButton size={56} accent="#e94e1b" bg="transparent" ariaLabel="Previous track" onClick={stepBack} fn="tour-prev" />
           <OrbButton size={48} accent="#e94e1b" bg="transparent" ariaLabel="Back 10 seconds" onClick={() => { const engine = engineRef.current; if (engine) { const s = engine.getState(); engine.seekTo(Math.max(0, (s.position || 0) - 10)); } }}><span style={{ fontSize: 12, fontWeight: 800 }}>−10</span></OrbButton>
-          <OrbButton size={72} accent="#e94e1b" bg="transparent" ariaLabel="Play or pause" onClick={togglePlay}><span style={{ fontSize: 24 }}>{playing ? '⏸' : '▶'}</span></OrbButton>
+          <OrbButton size={72} accent="#e94e1b" bg="transparent" ariaLabel="Play or pause" onClick={togglePlay} fn={playing ? 'pause' : undefined}>{playing ? null : <span style={{ fontSize: 24 }}>▶</span>}</OrbButton>
           <OrbButton size={48} accent="#e94e1b" bg="transparent" ariaLabel="Forward 10 seconds" onClick={() => { const engine = engineRef.current; if (engine) { const s = engine.getState(); engine.seekTo(Math.min(s.duration || 0, (s.position || 0) + 10)); } }}><span style={{ fontSize: 12, fontWeight: 800 }}>+10</span></OrbButton>
-          <OrbButton size={56} accent="#e94e1b" bg="transparent" ariaLabel="Next track" onClick={() => stepForward(false)}><span style={{ fontSize: 17 }}>⏭</span></OrbButton>
+          <OrbButton size={56} accent="#e94e1b" bg="transparent" ariaLabel="Next track" onClick={() => stepForward(false)} fn="tour-next" />
           <OrbButton size={56} accent="#e94e1b" bg="transparent" active={repeatMode !== 'off'} ariaLabel="Repeat" onClick={() => {
             const nextMode = repeatMode === 'off' ? 'all' : repeatMode === 'all' ? 'one' : 'off';
             setRepeatMode(nextMode);
@@ -2877,6 +2911,7 @@ export default function MusicPage() {
             <div className="mu-onboardCta">
               <button type="button" className="mu-orbAction" onClick={finishOnboarding}>
                 <OrbButton size={64} accent="#e94e1b" bg="transparent" ariaLabel="Continue to your library"><span style={{ fontSize: 20 }}>→</span><OrbLabel>GO</OrbLabel></OrbButton>
+            <p className="mu-smallNote">How your Google sign-in is used \u2014 see our <a href="/privacy" style={{ color: 'var(--accent)' }}>Privacy Policy</a>.</p>
                 <span className="mu-orbCaption">Continue</span>
               </button>
             </div>

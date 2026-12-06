@@ -3,9 +3,11 @@
 //
 // (Merlin, Nov 15 ~02:39): you come here to meet the Ghost Rider.
 // Walk north past the damned field, talk to him, and fight him
-// Pokémon-style — win and the flaming chain is yours. The chain
-// burns a soul to ash: a damned soul reforms at the field's edge
-// after 45 s; a traveller wakes in the Lake of Fire in Hell.
+// Pokémon-style — win and the flaming chain is yours. FIRE wraps
+// a soul in the chain (10 charges an hour); PULL sends them to the
+// Lake of Fire and to ash at the same moment. A damned soul reforms
+// at the field's edge after 45 s; a traveller wakes in the Lake of
+// Fire in Hell.
 //
 // First-person walk. WebGL via @react-three/fiber + drei (the
 // Erebus / Cerberus stack), SceneContextGuard on the canvas, vortex
@@ -51,10 +53,7 @@ import {
 } from '@/lib/ghost-rider/battle';
 import { createSeededRng } from '@/lib/ghost-rider/receipt';
 import {
-  canUpgradeChain,
-  chainsPerThrow,
   chainStatus,
-  chainUpgradeCostFor,
   createChainItem,
   formatCooldown,
   incinerationRecordFor,
@@ -62,8 +61,7 @@ import {
   setLakeLanding,
 } from '@/lib/ghost-rider/chain';
 import { useChainThrow } from '@/components/chain/useChainThrow';
-import { ORC_SHARD_ITEM_ID } from '@/lib/nether-realm/medusa';
-import { addFlamingChainItem, countItem, removeItem } from '@/lib/backpack/backpack';
+import { addFlamingChainItem } from '@/lib/backpack/backpack';
 import { getBackpackRecord, updateBackpack, useBackpack } from '@/lib/backpack/store';
 import { createPresenceClient } from '@/lib/presence';
 import { ANTI_LIFE_PORTAL_NAME, ANTI_LIFE_ROUTE } from '@/lib/afterlife/anti-life-portal';
@@ -134,10 +132,10 @@ export default function GhostRiderPage() {
   const pack = useBackpack();
   const chainItem = (pack.items || []).find((e) => e.kind === 'flaming-chain') || null;
   const [nowTick, setNowTick] = useState(Date.now());
-  // The chain's level lives in the account (ghost_rider_chains),
-  // like the head's — the server is the authority, the pack is
-  // the local handle. Until the service is live the level is 0.
-  const [chain, setChain] = useState({ owned: false, level: 0, serverLive: null });
+  // Owned lives in the account (ghost_rider_chains) — the server
+  // is the authority for the grant, the pack is the local handle.
+  // The charges live in the pack item itself, device-local.
+  const [chain, setChain] = useState({ owned: false, serverLive: null });
   const chainRef = useRef(chain);
 
   // --- the damned + the chain --------------------------------------------
@@ -200,8 +198,8 @@ export default function GhostRiderPage() {
     }
   }, []);
 
-  // Chain status from the server (the source of truth for owned /
-  // level). When the server says owned and the pack lacks the item,
+  // Chain status from the server (the source of truth for owned).
+  // When the server says owned and the pack lacks the item,
   // the pack gains it — the server claim already happened, the
   // local handle just went missing. Mirrors the head's fetch.
   const fetchChainStatus = useCallback(async () => {
@@ -216,7 +214,7 @@ export default function GhostRiderPage() {
         return;
       }
       const data = await res.json();
-      setChain({ owned: !!data.owned, level: data.upgradeLevel || 0, serverLive: true });
+      setChain({ owned: !!data.owned, serverLive: true });
       if (data.owned) {
         try {
           const rec = getBackpackRecord();
@@ -257,7 +255,7 @@ export default function GhostRiderPage() {
       if (res.status === 503) return 'local';
       if (!res.ok) return 'unknown';
       const data = await res.json().catch(() => ({}));
-      setChain({ owned: true, level: data.upgradeLevel || 0, serverLive: true });
+      setChain({ owned: true, serverLive: true });
       return 'server';
     } catch { return 'unknown'; }
   }, [getToken]);
@@ -503,7 +501,7 @@ export default function GhostRiderPage() {
             const already = (rec.items || []).some((e) => e.kind === 'flaming-chain');
             if (!already) updateBackpack((r) => addFlamingChainItem(r, createChainItem()));
           } catch { /* pack unavailable — the win still stands */ }
-          showNotice(`🔥 The flaming chain is yours — 3 uses, then an hour's rest. Use it wisely.`, 'good');
+          showNotice(`🔥 The flaming chain is yours — 10 charges an hour. Fire it, wrap them, pull them to the Lake of Fire.`, 'good');
         })();
       }
       return;
@@ -518,8 +516,11 @@ export default function GhostRiderPage() {
 
   // --- the chain ------------------------------------------------------------
   // The throw lives in the shared hook (components/chain/useChainThrow)
-  // — one throw flow for every realm. The aftermath below is this
-  // realm's own: the burn, the reform, and the shared records.
+  // — one fire + pull flow for every realm. FIRE wraps and holds;
+  // the PULL burns: the aftermath below is this realm's own — the
+  // burn, the reform, and the shared records — and it runs in the
+  // same tick as the burn phase, so the send to the Lake of Fire
+  // and the turn to ash land together.
   const onChainHits = useCallback(async (found) => {
     // An NPC target burns to ash, leaves the field, and reforms
     // after 45 s at the field's edge — one timer pair per soul.
@@ -605,15 +606,16 @@ export default function GhostRiderPage() {
     await fetchIncinerations();
   }, [getToken, showNotice, loadInterimIncinerations, saveInterimIncinerations, fetchIncinerations]);
 
-  const { chainFx, throwChain } = useChainThrow({
+  const { chainFx, wrapped, throwChain, pullChain } = useChainThrow({
     getPlayer: () => playerRef.current,
     getFoes: () => foesRef.current,
     getDamned: () => (damnedRef.current || []).map((d) => ({ ...d, label: 'A damned soul' })),
-    getLevel: () => chainRef.current.level,
     onHits: onChainHits,
   });
 
-  const onUseChain = useCallback(async () => {
+  // FIRE: the chain flies and wraps — one charge spent, the enemy
+  // held. The 11th fire in the hour is refused in plain words.
+  const onFireChain = useCallback(async () => {
     const res = await throwChain();
     if (res.ok) return;
     if (res.reason === 'no-chain') {
@@ -621,7 +623,7 @@ export default function GhostRiderPage() {
       return;
     }
     if (res.reason === 'cooldown') {
-      showNotice(`The chain is cooling down — ${formatCooldown(res.cooldownRemainingMs)} left before its fire returns.`, 'bad');
+      showNotice(`The chain has no charges left — 10 charges return in ${formatCooldown(res.cooldownRemainingMs)}.`, 'bad');
       return;
     }
     if (res.reason === 'no-target') {
@@ -631,45 +633,13 @@ export default function GhostRiderPage() {
     showNotice('The chain will not burn right now.', 'bad');
   }, [throwChain, showNotice]);
 
-  // Upgrade the chain: flat 20 orc shards, +1 chain per throw, up
-  // to 5. The server is the authority for the level — the client
-  // never self-grants one — and the shards leave the pack only
-  // after the server confirms. Mirrors the head's upgrade.
-  const onUpgradeChain = useCallback(async () => {
-    const ch = chainRef.current;
-    let shards = 0;
-    try { shards = countItem(getBackpackRecord(), ORC_SHARD_ITEM_ID); } catch { /* pack unavailable */ }
-    const check = canUpgradeChain(ch.level, shards);
-    if (!check.ok) {
-      showNotice(check.reason === 'max'
-        ? 'The chain is already at its full hunger — 5 chains per throw.'
-        : `The chain wants ${chainUpgradeCostFor(ch.level)} orc shards — you hold ${shards}. Orcs in Middle-earth drop them.`, 'bad');
-      return;
-    }
-    const token = await getToken();
-    if (!token) {
-      showNotice('Sign in to upgrade the chain — the level lives in your account.', 'bad');
-      return;
-    }
-    try {
-      const res = await fetch('/api/ghost-rider/chains/upgrade', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        showNotice(data.error || 'The upgrade did not land — your shards are safe.', 'bad');
-        return;
-      }
-      try {
-        updateBackpack((r) => removeItem(r, ORC_SHARD_ITEM_ID, chainUpgradeCostFor(ch.level)));
-      } catch { /* pack unavailable */ }
-      setChain((c) => ({ ...c, level: data.upgradeLevel || 0 }));
-      showNotice(`🔥 The chain hungers for more — ${chainsPerThrow(data.upgradeLevel || 0)} chains per throw now.`, 'good');
-    } catch {
-      showNotice('The upgrade did not land — the service is unreachable, your shards are safe.', 'bad');
-    }
-  }, [getToken, showNotice]);
+  // PULL: the wrapped enemy goes to the Lake of Fire and to ash at
+  // the same moment. Free — the fire already spent its charge.
+  const onPullChain = useCallback(async () => {
+    const res = await pullChain();
+    if (res.ok) return;
+    showNotice('Nothing is wrapped — fire the chain first.', 'bad');
+  }, [pullChain, showNotice]);
 
   // --- movement: keys + stick + drag (the hell pattern) --------------------
   const applyKeys = useCallback(() => {
@@ -858,17 +828,21 @@ export default function GhostRiderPage() {
       )}
 
       {/* HUD — plain English, nothing overlaps anything else. The title
-          sits below the Leave button (pt-16); the hint sits above the
-          global radio bar (bottom-20); the stick sits above it too.
+          sits at the very top (pt-2, Merlin Dec 5 ~19:44: the old
+          pt-16 put it across the middle over the Rider and blurred
+          him out) — above the Rider, who stays where he is. The
+          side padding clears the top-left Leave orb; the hint sits
+          above the global radio bar (bottom-20); the stick sits
+          above it too.
           SPLIT (Merlin, Nov 18, 2026): only the realm intro fades —
           the talk + battle used to live inside the fading block, so
           the TALK orb was invisible by the time you reached the
           Rider. The intro keeps its place in layout when faded
           (opacity only), so nothing below it ever jumps. */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col items-center px-4 pt-16 text-center">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col items-center px-16 pt-2 text-center">
         {/* The realm intro: the only part that fades. */}
         <div style={infoStyle} aria-hidden={infoHidden} className="flex flex-col items-center">
-          <h1 className="text-2xl font-bold tracking-[0.3em] text-red-100 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
+          <h1 className="text-2xl font-bold tracking-[0.2em] text-red-100 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
             GHOST RIDER
           </h1>
           <p className="mt-1 text-sm text-stone-300 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
@@ -906,20 +880,20 @@ export default function GhostRiderPage() {
               <OrbLabel>TALK</OrbLabel>
             </OrbButton>
           )}
-          {chainItem && !battle && !dialogue && (
-            <OrbButton accent="#f87171" onClick={onUseChain}
-              ariaLabel={`Use the Chain${chain.level > 0 ? ` — ${chainsPerThrow(chain.level)} chains` : ''}`}
-              title={`Use the Chain${chain.level > 0 ? ` — ${chainsPerThrow(chain.level)} chains` : ''}`}>
+          {chainItem && !wrapped && !battle && !dialogue && (
+            <OrbButton accent="#f87171" onClick={onFireChain}
+              ariaLabel={`Fire the Chain — ${chainStatus(chainItem, nowTick).charges} charges left`}
+              title={`Fire the Chain — ${chainStatus(chainItem, nowTick).charges} charges left — wraps the nearest soul within 20 m`}>
               <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🔥</span>
-              <OrbLabel>USE</OrbLabel>
+              <OrbLabel>FIRE</OrbLabel>
             </OrbButton>
           )}
-          {chainItem && !battle && !dialogue && (
-            <OrbButton accent="#ffffff" onClick={onUpgradeChain}
-              ariaLabel={`Chain level ${chain.level} → ${Math.min(5, chainsPerThrow(chain.level) + 1)} chains per throw · 20 orc shards (${countItem(pack, ORC_SHARD_ITEM_ID)} held)`}
-              title={`Chain level ${chain.level} → ${Math.min(5, chainsPerThrow(chain.level) + 1)} chains per throw · 20 orc shards (${countItem(pack, ORC_SHARD_ITEM_ID)} held)`}>
-              <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⬆</span>
-              <OrbLabel>UP</OrbLabel>
+          {chainItem && wrapped && !battle && !dialogue && (
+            <OrbButton accent="#f87171" onClick={onPullChain}
+              ariaLabel="Pull the Chain — send the wrapped soul to the Lake of Fire and to ash"
+              title="Pull the Chain — the wrapped soul goes to the Lake of Fire and to ash at the same moment">
+              <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⛓️</span>
+              <OrbLabel>PULL</OrbLabel>
             </OrbButton>
           )}
         </div>

@@ -1,144 +1,95 @@
-// tests/land-of-the-dead-growth.test.mjs — THE GROWTH RULE
-// (Merlin, Nov 16 ~04:17, DECIDED): "EXPAND IT ACCORDING TO NEED.
-// The Land of the Dead grows as more dead arrive — the world expands
-// to hold them." Demand first, supply follows (not a fixed supply of
-// space that fills up). Warden pattern (lib/ares/prison-expansion.js
-// capacityFor) adapted from a hall that grows taller to a sphere
-// that grows wider:
+// tests/land-of-the-dead-growth.test.mjs — THE ENDLESS LAW
+// (Merlin, Dec 5, 2026, from the phone video: "Make sure the land
+// of the dead has a floor, is walkable, is an infinite landscape").
 //
-//   - Demand = RECORDED arrivals (readSoulArrivals(), device-local).
-//     The 12 seed souls are display-only and never count.
-//   - Base capacity 24 souls at the starting radius 55 m.
-//   - +24 souls of capacity per +5 m of radius, per step.
-//   - capacityFor(n): smallest multiple of 24, at least 24, strictly
-//     greater than n — so at capacity exactly, the world grows.
-//   - radiusFor(n): 55 + 5 m per step.
-//   - What grows: sphere radius (ground, walker, scatter, gate,
-//     return portal, drift shades). What does NOT move: spawn
-//     direction, region directions, moon, gravity, walk/jump speeds.
+// This file REPLACES the old growth rule (Nov 16 ~04:17: "EXPAND IT
+// ACCORDING TO NEED" — the world grew +5 m of sphere radius per +24
+// souls). The sphere is retired: the world is a flat endless plain
+// now, so there is nothing to grow — the fields hold every soul,
+// the ground streams on without end, and the radius/capacity law
+// is GONE (not kept as dead code). What this file pins instead:
+//   - the sphere-growth exports do not exist any more;
+//   - the scene streams the shared endless ground and never clamps;
+//   - the moon + sky dome follow the walker anywhere;
+//   - the ledger souls render as figures in the world;
+//   - the copy says endless, never sphere;
+//   - the GROUNDED placebar and the hint pill never overlap.
 // Run: node tests/land-of-the-dead-growth.test.mjs (repo root).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import {
-  LOTD_BASE_CAPACITY,
-  LOTD_GROWTH_RADIUS_STEP_M,
-  LOTD_GROWTH_UNIT_SOULS,
-  LOTD_RADIUS,
-  capacityFor,
-  growthFor,
-  growthStepsFor,
-  lotdLandingState,
-  lotdSpawnFeet,
-  lotdWalkerHeight,
-  makeWorld,
-  radiusFor,
-} from '../lib/land-of-the-dead/world.js';
+import * as world from '../lib/land-of-the-dead/world.js';
 
-test('the starting size is r 55 m holding 24 souls', () => {
-  assert.equal(LOTD_RADIUS, 55);
-  assert.equal(LOTD_BASE_CAPACITY, 24);
-  assert.equal(LOTD_GROWTH_UNIT_SOULS, 24);
-  assert.equal(LOTD_GROWTH_RADIUS_STEP_M, 5);
-  assert.equal(capacityFor(0), 24);
-  assert.equal(radiusFor(0), 55);
+test('the sphere-growth law is gone: no radius, no capacity, no lap', () => {
+  for (const name of ['LOTD_RADIUS', 'LOTD_PLANET', 'LOTD_BASE_CAPACITY', 'LOTD_GROWTH_UNIT_SOULS', 'LOTD_GROWTH_RADIUS_STEP_M', 'capacityFor', 'growthStepsFor', 'radiusFor', 'growthFor', 'lotdLandingState', 'lotdSpawnFeet', 'lotdWalkerHeight', 'LOTD_LANDING_FEET', 'LOTD_SPAWN_FEET', 'PALE_GATE_DIR']) {
+    assert.ok(!(name in world), `${name} must not exist — the sphere retired with it`);
+  }
+  assert.equal(world.WORLD_RADIUS, 380, 'the home radius is 380 m, a region — not a boundary');
 });
 
-test('capacity thresholds: strictly greater than arrivals, in 24s', () => {
-  assert.equal(capacityFor(1), 24);
-  assert.equal(capacityFor(12), 24, 'the 12 seed souls alone do not grow the world');
-  assert.equal(capacityFor(23), 24);
-  assert.equal(capacityFor(24), 48, 'at capacity exactly, the world grows');
-  assert.equal(capacityFor(25), 48);
-  assert.equal(capacityFor(47), 48);
-  assert.equal(capacityFor(48), 72);
-  assert.equal(capacityFor(71), 72);
-  assert.equal(capacityFor(72), 96);
-  assert.equal(capacityFor(119), 120);
-  assert.equal(capacityFor(120), 144);
-});
-
-test('radius thresholds: +5 m per step from 55 m', () => {
-  assert.equal(radiusFor(0), 55);
-  assert.equal(radiusFor(23), 55);
-  assert.equal(radiusFor(24), 60);
-  assert.equal(radiusFor(47), 60);
-  assert.equal(radiusFor(48), 65);
-  assert.equal(radiusFor(72), 70);
-  assert.equal(radiusFor(96), 75);
-  assert.equal(radiusFor(120), 80);
-  assert.equal(growthStepsFor(0), 0);
-  assert.equal(growthStepsFor(24), 1);
-  assert.equal(growthStepsFor(48), 2);
-});
-
-test('growthFor reports the whole decision, with the honest lap', () => {
-  assert.deepEqual(growthFor(0), { arrivals: 0, capacity: 24, steps: 0, radius: 55, lapM: 345.58, lapSeconds: 57.6 });
-  assert.deepEqual(growthFor(24), { arrivals: 24, capacity: 48, steps: 1, radius: 60, lapM: 376.99, lapSeconds: 62.83 });
-  assert.deepEqual(growthFor(48).radius, 65);
-});
-
-test('demand first: capacity always exceeds arrivals, radius never shrinks', () => {
-  let prevRadius = 0;
-  for (let n = 0; n <= 500; n += 1) {
-    assert.ok(capacityFor(n) > n, `capacity ${capacityFor(n)} exceeds ${n} arrivals`);
-    assert.ok(radiusFor(n) >= prevRadius, `radius never shrinks at ${n}`);
-    prevRadius = radiusFor(n);
+test('the world never fills: stepping past the home rim always lands', () => {
+  for (const [x, z] of [[370, 100], [5000, 100], [-5000, -5000], [0, 100000]]) {
+    const next = world.stepPosition(x, z, 30, 0);
+    assert.equal(next.blocked, false, `step at (${x}, ${z}) must never block`);
+    assert.equal(next.x, x + 30);
   }
 });
 
-test('junk arrival counts fail soft to the starting size', () => {
-  assert.equal(capacityFor(undefined), 24);
-  assert.equal(capacityFor(null), 24);
-  assert.equal(capacityFor(NaN), 24);
-  assert.equal(capacityFor(-5), 24);
-  assert.equal(radiusFor(undefined), 55);
-  assert.equal(radiusFor(24.9), 60, 'fractional arrivals floor to whole dead');
-});
-
-test('the grown world is dressed edge to edge: scatter rides the grown radius', () => {
-  // Scatter sits slightly sunk (radius − size·0.3, per
-  // scatterSpherePlacements), so "on the sphere" means within half
-  // a metre of the surface, never above it — the world test's rule.
-  const onSphere = (p, r) => {
-    const d = Math.hypot(p.x, p.y, p.z);
-    return d <= r + 1e-6 && d >= r - 0.5;
-  };
-  for (const radius of [55, 60, 80]) {
-    const world = makeWorld(20261116, radius);
-    for (const t of world.deadTrees) {
-      assert.ok(onSphere(t.pos, radius), `tree on the r=${radius} surface`);
-    }
-    for (const s of world.gravestones) {
-      assert.ok(onSphere(s.pos, radius), `stone on the r=${radius} surface`);
-    }
-    assert.equal(world.shades.length, 18, 'shade cells do not grow with the sphere (flat life-line view)');
-  }
-});
-
-test('the walker spawns on the grown surface, grounded, height 0', () => {
-  for (const radius of [55, 60, 80]) {
-    const feet = lotdSpawnFeet(radius);
-    assert.ok(Math.abs(Math.hypot(feet.x, feet.y, feet.z) - radius) < 0.000001, `spawn feet on the r=${radius} surface`);
-    const state = lotdLandingState(radius);
-    assert.deepEqual(state, { feet, vr: 0, grounded: true });
-    assert.ok(Math.abs(lotdWalkerHeight(feet, radius)) < 1e-9, 'grounded height is 0 (float noise aside)');
-    assert.ok(Math.abs(lotdWalkerHeight({ x: 0, y: radius + 2, z: 0 }, radius) - 2) < 1e-9);
-  }
-});
-
-test('the scene wires the grown radius (page reads arrivals, scene takes them)', () => {
-  const page = readFileSync('app/land-of-the-dead/page.jsx', 'utf8');
-  assert.ok(page.includes('readSoulArrivals()'), 'page reads the recorded arrivals');
-  assert.ok(page.includes('growthFor(arrivals)'), 'page derives the growth decision');
-  assert.ok(page.includes('arrivals={arrivals}'), 'page passes arrivals into the scene');
-  assert.ok(page.includes('THE NETHER FIELDS'), 'kicker names the fields (no god menu — floor drop only)');
+test('the scene streams the shared endless ground, never a sphere', () => {
   const scene = readFileSync('app/land-of-the-dead/world3d.js', 'utf8');
-  assert.ok(scene.includes('radiusFor(arrivals)'), 'scene derives its radius from arrivals');
-  assert.ok(scene.includes('<Ground radius={radius}'), 'ground takes the grown radius');
-  assert.ok(scene.includes('<Gates radius={radius}'), 'gate (the Pale Gate) takes the grown radius');
-  assert.ok(scene.includes('<DriftShades radius={radius}'), 'shades take the grown radius');
-  assert.ok(scene.includes('<ReturnPortal onReturn={onReturn} radius={radius}'), 'return portal takes the grown radius');
-  assert.ok(scene.includes('lotdLandingState(radius)'), 'walker re-seats on the grown surface');
-  assert.ok(scene.includes('makeWorld(20261116, radius)'), 'scatter dresses the grown sphere');
+  assert.ok(scene.includes('StreamingGround'), 'scene renders the shared streaming ground');
+  assert.ok(scene.includes('<Ground playerRef={playerRef}'), 'ground follows the walker');
+  assert.ok(scene.includes('<RealmSkyDome realmKey="land-of-the-dead" followRef={playerRef}'), 'sky dome follows the walker');
+  assert.ok(scene.includes('MoonFollower'), 'the moon follows the walker');
+  assert.ok(!scene.includes('sphereGeometry args={[radius'), 'no sphere ground left');
+  assert.ok(!scene.includes('stepSphereWalker'), 'no sphere walker left');
+  assert.ok(!scene.includes('sphereTangentBasis'), 'no sphere tangent basis left');
+  assert.ok(!scene.includes('circleGeometry args={[400, 64]}'), 'no fixed disc left');
+  assert.ok(!scene.includes('clampPosition'), 'no clamp in the scene');
+  assert.ok(!scene.includes('radiusFor'), 'no grown radius in the scene');
+  assert.ok(!scene.includes('LOTD_RADIUS'), 'no sphere radius in the scene');
+});
+
+test('the scene renders the drift shades and the ledger souls as figures', () => {
+  const scene = readFileSync('app/land-of-the-dead/world3d.js', 'utf8');
+  assert.ok(scene.includes('<DriftShades shades={world.shades}'), 'the 18 drift shades render');
+  assert.ok(scene.includes('<SoulFigures souls={souls}'), 'the ledger souls render as figures');
+  assert.ok(scene.includes('makeGhostAuraMaterial'), 'soul figures wear the ghost-aura wrap');
+  assert.ok(scene.includes('soulPlacementFor'), 'soul figures stand on deterministic anchors');
+  assert.ok(scene.includes('SOUL_FIGURE_CAP'), 'the figure count is capped for phones');
+  assert.ok(scene.includes('<LandOfTheDeadReturn'), 'floor portal mounted in the scene');
+  assert.ok(scene.includes('anchor={{ x: RETURN_PORTAL_POS.x, y: 0, z: RETURN_PORTAL_POS.z }}'), 'portal sits on the flat floor, 10 m north of spawn');
+});
+
+test('the page reads the server ledger and hands the souls to the scene', () => {
+  const page = readFileSync('app/land-of-the-dead/page.jsx', 'utf8');
+  assert.ok(page.includes('fetchServerSouls()'), 'page reads the server soul ledger');
+  assert.ok(page.includes('readSoulArrivals()'), 'page still reads the device-local arrivals as fallback');
+  assert.ok(page.includes('souls={souls}'), 'page passes the souls into the scene');
+  assert.ok(!page.includes('growthFor'), 'no growth law in the page');
+  assert.ok(!page.includes('arrivals={arrivals}'), 'the scene takes souls, not an arrivals count');
+  assert.ok(page.includes('THE NETHER FIELDS'), 'kicker names the fields (no god menu — floor drop only)');
+  const route = readFileSync('app/api/afterlife/soul-arrivals/route.js', 'utf8');
+  assert.ok(route.includes('export const GET'), 'the ledger has a GET to read it back');
+});
+
+test('the copy says endless, never sphere', () => {
+  const page = readFileSync('app/land-of-the-dead/page.jsx', 'utf8');
+  assert.ok(!page.includes('the world is a sphere'), 'the sphere line is gone from the intro');
+  assert.ok(!page.includes('Ashen sphere'), 'the sphere line is gone from the vitals');
+  assert.ok(!page.includes('ONE LAP'), 'there is no lap on an endless plain');
+  assert.ok(page.includes('the land runs on without end'), 'intro names the endless land');
+  assert.ok(page.includes('NO WALLS, NO EDGES — WALK AS FAR AS YOU LIKE'), 'vitals name the endless walk');
+  assert.ok(page.includes('THE FIELDS HOLD THEM ALL'), 'vitals name the endless capacity');
+  assert.ok(page.includes('Ashen fields · endless'), 'biome names the endless fields');
+});
+
+test('the GROUNDED placebar and the hint pill never overlap (Dec 5 video)', () => {
+  const page = readFileSync('app/land-of-the-dead/page.jsx', 'utf8');
+  // The placebar is two short lines now (region line + HEIGHT line),
+  // and the core's top controls drop below it.
+  assert.ok(page.includes('<span className="placebar-sub">'), 'HEIGHT/GROUNDED rides its own line under the region');
+  assert.ok(page.includes('topOffsetPx={72}'), 'hint pill + FULL orb drop below the two-line placebar');
+  assert.ok(page.includes('hint="Drag to look · stick to walk"'), 'short hint pill, clear of the FULL orb at 390 px');
+  assert.ok(page.includes('top-28'), 'INFO restore button sits below the dropped hint pill');
 });

@@ -40,7 +40,7 @@ describe('healTrophies', () => {
     const chain = itemsOfKind(rec, 'flaming-chain')[0];
     assert.equal(chain.kind, 'flaming-chain');
     assert.equal(chain.qty, 1);
-    assert.equal(chain.meta.chain.charges, 3);
+    assert.equal(chain.meta.chain.charges, 10, 'a healed chain carries 10 charges');
   });
 
   it('never duplicates: a second heal changes nothing', () => {
@@ -85,13 +85,14 @@ describe('trophyDetailFor', () => {
     assert.ok(pending.includes("Medusa's lair"));
   });
 
-  it('shows the chain charges and chains per throw', () => {
+  it('shows the chain charges — 10 an hour, fire wraps, pull burns', () => {
     const rec = recordWithChain();
     const chain = itemsOfKind(rec, 'flaming-chain')[0];
-    const line = trophyDetailFor(chain, { head: { level: null, uses: null, serverLive: null }, chain: { level: 1, serverLive: true } });
-    assert.ok(line.includes('Level 1'));
-    assert.ok(line.includes('3/3 charges'));
-    assert.ok(line.includes('2 chains per throw'));
+    const line = trophyDetailFor(chain, { head: { level: null, uses: null, serverLive: null }, chain: { serverLive: true } });
+    assert.ok(line.includes('10/10 charges'), '10 charges an hour on the detail line');
+    assert.ok(line.includes('fire wraps, pull sends them to the Lake of Fire'), 'fire + pull line present');
+    assert.equal(line.includes('Level'), false, 'no level any more');
+    assert.equal(line.includes('chains per throw'), false, 'no chains-per-throw any more');
     assert.ok(line.includes('ready'));
   });
 

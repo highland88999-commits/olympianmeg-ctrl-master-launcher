@@ -113,14 +113,19 @@ test('MallWorld: the flat magenta frame material is gone; beams + posts wear lav
   assert.ok(MALL_WORLD.includes('framePostMat.userData.shared = true'), 'post material is shared');
   // The frame beams (storefront top beam, in-fill top beam, cell top
   // edge) wear the beam material; the posts wear the post material.
-  assert.equal((MALL_WORLD.match(/frameBeamMat\)/g) || []).length, 4,
-    'beam material on the 4 beam meshes: storefront top beam + in-fill top beam + 2 cell top-edge beams');
+  // The two doorway arches wear it too now (Merlin, Dec 5 ~18:25 —
+  // every magenta border): the old count pinned 4 beam meshes; the
+  // pink-border rule adds the doorway arch + the return arch.
+  assert.equal((MALL_WORLD.match(/frameBeamMat\)/g) || []).length, 6,
+    'beam material on the 6 beam meshes: storefront top beam + in-fill top beam + 2 cell top-edge beams + doorway arch + return arch');
   assert.ok(MALL_WORLD.includes('new THREE.BoxGeometry(0.25, H + 0.2, 0.3), framePostMat'),
     'side posts wear the post material');
-  // The doorway arch, glow discs, foot ring and trim posts keep their
-  // magenta portal/trim materials — only the borders were re-wrapped.
-  assert.ok(MALL_WORLD.includes("color: 0xff00ff, emissive: 0xff00ff, emissiveIntensity: 0.9"),
-    'the doorway arch keeps its magenta emissive identity');
+  // The doorway arch + return arch wear the beam lava now (Merlin,
+  // Dec 5 ~18:25 — every magenta border): the old assert pinned the
+  // arch's magenta emissive identity; the pink-border rule supersedes
+  // it. The glow discs keep their colours — they are light, not borders.
+  assert.ok(MALL_WORLD.includes('new THREE.TorusGeometry(2.2, 0.14, 8, 40), frameBeamMat'),
+    'both arches wear the beam lava');
 });
 
 test('MallWorld: the right post is X-flipped so one offset spirals both ways', () => {

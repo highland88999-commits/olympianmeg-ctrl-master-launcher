@@ -82,6 +82,13 @@ import {
   mallPortalFrostTexture,
   mallPortalFrostTexturePath,
   rotateTexture,
+  mallBackdropTexture,
+  mallBackdropTexturePath,
+  MALL_BORDER_PORTAL_BEAM_REPEAT,
+  MALL_BORDER_PORTAL_POST_REPEAT,
+  MALL_BORDER_RING_REPEAT,
+  MALL_BORDER_SPIRAL_RING,
+  makeCeilingFadeTexture,
 } from '@/lib/mall/wraps';
 import { makeLavaRockMaterial, scrollLava } from '@/lib/textures/lava-rock';
 import { CATEGORIES, LISTING_TERMS } from '@/lib/hermes/listings';
@@ -140,12 +147,38 @@ function makeNebulaTexture(THREE) {
 // A storefront sign: the business name big, its category small,
 // a magenta underline — the billboard-face pattern. Placeholders
 // read YOUR STORE HERE with the $2/year claim line.
-function drawSign(ctx, w, h, storefront) {
+// Paint the lava-crack photo into a canvas border ring (the pink-border
+// rule, Dec 5 ~18:25, for the painted borders: the sign outline and the
+// feature-wall outline). The ring is the frame `inset` px in from each
+// edge; the photo is cover-fit across the whole face and only the ring
+// shows. Returns false when the image is not loaded yet, so the caller
+// falls back to the magenta stroke — the panel is never blank.
+function paintLavaBorder(ctx, w, h, img, inset) {
+  if (!img || !img.complete || !img.naturalWidth) return false;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, w, h);
+  ctx.rect(inset, inset, w - 2 * inset, h - 2 * inset);
+  ctx.clip('evenodd');
+  const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+  const dw = img.naturalWidth * scale;
+  const dh = img.naturalHeight * scale;
+  ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  ctx.restore();
+  return true;
+}
+
+function drawSign(ctx, w, h, storefront, lavaImg = null) {
   ctx.fillStyle = '#0b0714';
   ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = MALL_MAGENTA;
-  ctx.lineWidth = 6;
-  ctx.strokeRect(4, 4, w - 8, h - 8);
+  // The sign's magenta outline wears the lava wrap too (Dec 5 ~18:25
+  // — every magenta border): the lava photo in the border ring while
+  // it is loaded; the magenta stroke is the fallback until then.
+  if (!paintLavaBorder(ctx, w, h, lavaImg, 7)) {
+    ctx.strokeStyle = MALL_MAGENTA;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(4, 4, w - 8, h - 8);
+  }
   ctx.textAlign = 'center';
   ctx.fillStyle = '#ffffff';
   ctx.font = '800 84px system-ui, sans-serif';
@@ -169,12 +202,32 @@ function drawSign(ctx, w, h, storefront) {
 // fractions of h and fonts scale with h, so the same draw
 // serves the 10x5 storefront glimpse (h=512) and the 12x3
 // interior wall (h=256) without stretching.
-function drawFeature(ctx, w, h, storefront) {
-  ctx.fillStyle = '#0d0918';
-  ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = MALL_MAGENTA;
-  ctx.lineWidth = 8;
-  ctx.strokeRect(6, 6, w - 12, h - 12);
+function drawFeature(ctx, w, h, storefront, frostImg = null, lavaImg = null) {
+  // The claim billboard's background is the crystalline fortress
+  // graphic (Merlin, Dec 5 ~18:34 — the claim panels stay, on
+  // crystalline). The frost photo is cover-fit across the face; a
+  // dark scrim sits under the text so the words stay readable on the
+  // bright ice. Until the photo lands, the dark fill is the fallback.
+  // Claimed stores keep the dark background — their storefront panel
+  // is gone; this branch now draws only the interior wall.
+  if (storefront.placeholder && frostImg && frostImg.complete && frostImg.naturalWidth) {
+    const scale = Math.max(w / frostImg.naturalWidth, h / frostImg.naturalHeight);
+    const dw = frostImg.naturalWidth * scale;
+    const dh = frostImg.naturalHeight * scale;
+    ctx.drawImage(frostImg, (w - dw) / 2, (h - dh) / 2, dw, dh);
+    ctx.fillStyle = 'rgba(10, 7, 20, 0.45)';
+    ctx.fillRect(0, 0, w, h);
+  } else {
+    ctx.fillStyle = '#0d0918';
+    ctx.fillRect(0, 0, w, h);
+  }
+  // The magenta outline wears the lava wrap (Dec 5 ~18:25); the
+  // magenta stroke is the fallback until the lava photo lands.
+  if (!paintLavaBorder(ctx, w, h, lavaImg, 10)) {
+    ctx.strokeStyle = MALL_MAGENTA;
+    ctx.lineWidth = 8;
+    ctx.strokeRect(6, 6, w - 12, h - 12);
+  }
   ctx.textAlign = 'center';
   const s = h / 512;
   if (storefront.placeholder) {
@@ -238,9 +291,16 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
   // The ceiling: the house store-space video playing overhead,
   // with the painted nebula plane behind it as the fallback if
   // the video never plays. Both planes ride the walker.
+  // The ceiling blend (Merlin, Dec 5 ~18:28): the purple dome foot
+  // meets the black sky video along these planes' edges with a hard
+  // diagonal seam. The video itself is untouched — both ceiling planes
+  // (the nebula fallback here, the video below) wear the same soft
+  // alpha falloff, so the sky dissolves into the dome instead of
+  // cutting across it. The middle of the sky reads exactly as before.
+  const ceilingFadeTex = makeCeilingFadeTexture(THREE);
   const ceilingNebula = new THREE.Mesh(
     new THREE.PlaneGeometry(FLOOR_W_M, CEILING_LEN_M),
-    new THREE.MeshBasicMaterial({ map: nebulaTex, fog: false }),
+    new THREE.MeshBasicMaterial({ map: nebulaTex, alphaMap: ceilingFadeTex, transparent: true, fog: false }),
   );
   ceilingNebula.rotation.x = Math.PI / 2; // face down
   ceilingNebula.position.y = CEILING_Y_M;
@@ -263,7 +323,7 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
   videoTex.repeat.set(CEILING_VIDEO_REPEAT.x, CEILING_VIDEO_REPEAT.y);
   const ceilingVideo = new THREE.Mesh(
     new THREE.PlaneGeometry(FLOOR_W_M, CEILING_LEN_M),
-    new THREE.MeshBasicMaterial({ map: videoTex, fog: false }),
+    new THREE.MeshBasicMaterial({ map: videoTex, alphaMap: ceilingFadeTex, transparent: true, fog: false }),
   );
   ceilingVideo.rotation.x = Math.PI / 2; // face down
   ceilingVideo.position.y = CEILING_Y_M - 0.1; // below the nebula plane: seen first
@@ -275,6 +335,36 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
   };
   video.addEventListener('error', hideVideo);
   video.play().then(() => { videoLive = true; }).catch(hideVideo);
+
+  // ---- Side backdrop (Merlin, Dec 5 ~18:24, sides only ~18:27) ----
+  // The crystalline fortress graphic behind the shop rows: two tall
+  // planes at x = ±31 (1 m behind the back-wall plane at ±30), floor
+  // to above the ceiling, riding the walker in Z only (fixed in X —
+  // the corridor runs along Z). They sit BEHIND the shops and BEHIND
+  // the signs, so no name or address is ever covered. STATIC by
+  // order: the texture is never scrolled, never rotated — it reads
+  // as a distant painted backdrop, fixed in view (the dome and the
+  // ceiling ride the walker the same way). The planes run 444 m, so
+  // their ends sit beyond the fog — no visible edge, no pop-in.
+  const BACKDROP_X_M = STORE_FRONT_X_M + STORE_DEPTH_M + 1;
+  const BACKDROP_H_M = CEILING_Y_M + 2;
+  const backdropLoader = new THREE.TextureLoader();
+  const backdropTex = mallBackdropTexture(THREE, backdropLoader, mallBackdropTexturePath());
+  const backdropGeo = new THREE.PlaneGeometry(CEILING_LEN_M, BACKDROP_H_M);
+  const backdropMat = new THREE.MeshStandardMaterial({
+    map: backdropTex, emissiveMap: backdropTex, emissive: 0xffffff,
+    emissiveIntensity: 0.25, roughness: 0.9, metalness: 0,
+  });
+  backdropMat.userData.shared = true;
+  backdropTex.userData.shared = true;
+  const backdropPlanes = [];
+  for (const s of [-1, 1]) {
+    const plane = new THREE.Mesh(backdropGeo, backdropMat);
+    plane.rotation.y = s > 0 ? -Math.PI / 2 : Math.PI / 2;
+    plane.position.set(s * BACKDROP_X_M, BACKDROP_H_M / 2, 0);
+    track(plane);
+    backdropPlanes.push(plane);
+  }
 
   // ---- Floor stream (Mars 2 pattern, one-dimensional) ----
   // Merlin, Dec 4 ~23:02: the concourse floor wears his gold-streaks
@@ -372,9 +462,52 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
   framePostMat.userData.shared = true;
   frameBeamTex.userData.shared = true;
   framePostTex.userData.shared = true;
-  const trimMat = new THREE.MeshStandardMaterial({
-    color: 0xff00ff, emissive: 0xff00ff, emissiveIntensity: 1.6, roughness: 0.4, metalness: 0.1,
-  });
+  // The pink-border rule (Merlin, Dec 5 ~18:25): every flat magenta
+  // border in the mall wears the same lava wrap — the doorway arches,
+  // the foot rings, the portal frame, the sign trims. Three more shared
+  // materials from three more instances of the same image (one tile
+  // ~1 m on each, so the crack scale matches the corridor borders):
+  // portal-frame beams (3,1) + posts (1,3), and the floor rings (4,4
+  // — ring UVs are planar, so the repeat is square). They spiral with
+  // the same scrollLava calls as the corridor frames.
+  const portalFrameBeamTex = mallBorderTexture(THREE, lavaLoader, mallBorderTexturePath(), MALL_BORDER_PORTAL_BEAM_REPEAT);
+  const portalFramePostTex = mallBorderTexture(THREE, lavaLoader, mallBorderTexturePath(), MALL_BORDER_PORTAL_POST_REPEAT);
+  const ringTex = mallBorderTexture(THREE, lavaLoader, mallBorderTexturePath(), MALL_BORDER_RING_REPEAT);
+  const portalFrameBeamMat = makeLavaRockMaterial(THREE, portalFrameBeamTex, { repeat: MALL_BORDER_PORTAL_BEAM_REPEAT });
+  const portalFramePostMat = makeLavaRockMaterial(THREE, portalFramePostTex, { repeat: MALL_BORDER_PORTAL_POST_REPEAT });
+  const ringMat = makeLavaRockMaterial(THREE, ringTex, { repeat: MALL_BORDER_RING_REPEAT });
+  portalFrameBeamMat.fog = false;
+  portalFramePostMat.fog = false;
+  ringMat.fog = false;
+  portalFrameBeamMat.userData.shared = true;
+  portalFramePostMat.userData.shared = true;
+  ringMat.userData.shared = true;
+  portalFrameBeamTex.userData.shared = true;
+  portalFramePostTex.userData.shared = true;
+  ringTex.userData.shared = true;
+
+  // The painted borders + claim backgrounds (Dec 5 ~18:25 / ~18:34):
+  // the frost photo (claim panels) and the lava photo (painted border
+  // rings) load once as images. The panels draw with them when they
+  // are ready and fall back to the dark fill / magenta stroke until
+  // then; when either lands, every live sign + claim panel is
+  // redrawn in place. New storefronts built after the loads draw
+  // with the photos immediately.
+  let claimFrostImg = null;
+  let lavaBorderImg = null;
+  const refreshPaintedPanels = () => {
+    for (const group of storefrontGroups.values()) {
+      if (group.userData.redrawSign) group.userData.redrawSign();
+      if (group.userData.redrawFeature) group.userData.redrawFeature();
+    }
+    skinInterior(currentInterior);
+  };
+  const frostImage = new Image();
+  frostImage.onload = () => { claimFrostImg = frostImage; refreshPaintedPanels(); };
+  frostImage.src = mallBackdropTexturePath();
+  const lavaImage = new Image();
+  lavaImage.onload = () => { lavaBorderImg = lavaImage; refreshPaintedPanels(); };
+  lavaImage.src = mallBorderTexturePath();
 
   // Dispose a streamed group's resources — but never a SHARED
   // material or texture (the wall wraps are shared across buildings;
@@ -453,10 +586,11 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
       add(post, s * (W / 2 + 0.2), H / 2, 0.25);
     }
     // Doorway arch (sanctuary-portal pattern) + glow disc + foot ring.
-    const archMat = new THREE.MeshStandardMaterial({
-      color: 0xff00ff, emissive: 0xff00ff, emissiveIntensity: 0.9, roughness: 0.4, metalness: 0.1,
-    });
-    const arch = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.14, 8, 40), archMat);
+    // The doorway arch wears the lava wrap (Dec 5 ~18:25): the shared
+    // beam material, so the lava spirals around the ring with the
+    // rest of the borders. The glow disc inside it stays the store's
+    // accent colour — it is light, not a border.
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.14, 8, 40), frameBeamMat);
     add(arch, 0, 2.2, 0.3);
     const glowMat = new THREE.MeshBasicMaterial({
       color: new THREE.Color(storefront.accent || '#00e5ff'),
@@ -465,13 +599,7 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     });
     const glow = new THREE.Mesh(new THREE.CircleGeometry(2.0, 32), glowMat);
     add(glow, 0, 2.2, 0.28);
-    const foot = new THREE.Mesh(
-      new THREE.RingGeometry(2.35, 2.6, 40),
-      new THREE.MeshBasicMaterial({
-        color: 0xff00ff, transparent: true, opacity: 0.7,
-        side: THREE.DoubleSide, depthWrite: false, fog: false,
-      }),
-    );
+    const foot = new THREE.Mesh(new THREE.RingGeometry(2.35, 2.6, 40), ringMat);
     foot.rotation.x = -Math.PI / 2;
     add(foot, 0, 0.08, 0.7);
 
@@ -479,7 +607,8 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     const signCanvas = document.createElement('canvas');
     signCanvas.width = 1024;
     signCanvas.height = 256;
-    drawSign(signCanvas.getContext('2d'), 1024, 256, storefront);
+    const signCtx = signCanvas.getContext('2d');
+    drawSign(signCtx, 1024, 256, storefront, lavaBorderImg);
     const signTex = new THREE.CanvasTexture(signCanvas);
     signTex.colorSpace = THREE.SRGBColorSpace;
     const sign = new THREE.Mesh(
@@ -488,23 +617,32 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     );
     add(sign, 0, H + 2.1, 0.35);
     for (const s of [-1, 1]) {
-      add(new THREE.Mesh(new THREE.BoxGeometry(0.15, 1.2, 0.15), trimMat), s * 7, H + 0.7, 0.3);
+      add(new THREE.Mesh(new THREE.BoxGeometry(0.15, 1.2, 0.15), portalFramePostMat), s * 7, H + 0.7, 0.3);
     }
 
-    // Interior glimpse: the business's feature panel on the back
-    // wall, seen through the glow disc — the shop reads as a
-    // real room, not a flat facade.
-    const featureCanvas = document.createElement('canvas');
-    featureCanvas.width = 1024;
-    featureCanvas.height = 512;
-    drawFeature(featureCanvas.getContext('2d'), 1024, 512, storefront);
-    const featureTex = new THREE.CanvasTexture(featureCanvas);
-    featureTex.colorSpace = THREE.SRGBColorSpace;
-    const feature = new THREE.Mesh(
-      new THREE.PlaneGeometry(10, 5),
-      new THREE.MeshBasicMaterial({ map: featureTex }),
-    );
-    add(feature, 0, 3, -D + 0.3);
+    // The claim billboard — placeholders ONLY (Merlin, Dec 5 ~18:34).
+    // The claimed-store entry billboard ("GearUP / Gaming / ... /
+    // Walk through the portal to visit the site") is REMOVED (Dec 5
+    // ~18:24): the store name already rides at the top of the shop.
+    // The claim panel stays, on the crystalline background, so an
+    // unclaimed shop still advertises itself through its doorway.
+    // Claimed shops show the dark back wall through the doorway —
+    // the room, the portal and the claim flow are untouched.
+    if (storefront.placeholder) {
+      const featureCanvas = document.createElement('canvas');
+      featureCanvas.width = 1024;
+      featureCanvas.height = 512;
+      const featureCtx = featureCanvas.getContext('2d');
+      drawFeature(featureCtx, 1024, 512, storefront, claimFrostImg, lavaBorderImg);
+      const featureTex = new THREE.CanvasTexture(featureCanvas);
+      featureTex.colorSpace = THREE.SRGBColorSpace;
+      const feature = new THREE.Mesh(
+        new THREE.PlaneGeometry(10, 5),
+        new THREE.MeshBasicMaterial({ map: featureTex }),
+      );
+      add(feature, 0, 3, -D + 0.3);
+      g.userData.redrawFeature = () => { drawFeature(featureCtx, 1024, 512, storefront, claimFrostImg, lavaBorderImg); featureTex.needsUpdate = true; };
+    }
 
     g.position.set(storefront.x, 0, storefront.z);
     g.rotation.y = storefront.side > 0 ? -Math.PI / 2 : Math.PI / 2;
@@ -513,7 +651,9 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     g.userData.doorwayDisc = glow;
     g.userData.glowMat = glowMat;
     g.userData.signTex = signTex;
-    g.userData.featureTex = featureTex;
+    // Repaint handle for the async lava-photo load (above): when the
+    // photo lands, every live sign is redrawn with it — no reload.
+    g.userData.redrawSign = () => { drawSign(signCtx, 1024, 256, storefront, lavaBorderImg); signTex.needsUpdate = true; };
     return g;
   }
 
@@ -638,10 +778,9 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     add(new THREE.Mesh(new THREE.BoxGeometry(W + 0.6, 0.2, 0.2), frameBeamMat), 0, H + 0.05, -D / 2);
     add(new THREE.Mesh(new THREE.BoxGeometry(W + 0.6, 0.2, 0.2), frameBeamMat), 0, H + 0.05, D / 2);
     // Return arch on the south wall (the way back to the mall).
-    const archMat = new THREE.MeshStandardMaterial({
-      color: 0xff00ff, emissive: 0xff00ff, emissiveIntensity: 0.9, roughness: 0.4, metalness: 0.1,
-    });
-    const arch = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.14, 8, 40), archMat);
+    // The return arch wears the lava wrap too (Dec 5 ~18:25) — the
+    // shared beam material, spiralling with the rest of the borders.
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.14, 8, 40), frameBeamMat);
     add(arch, 0, 2.2, D / 2 - 0.6);
     arch.rotation.y = Math.PI;
     const returnGlowMat = new THREE.MeshBasicMaterial({
@@ -664,20 +803,22 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     // it for a claimed listing with a URL; placeholders never
     // get one.
     const portalGroup = new THREE.Group();
-    const portalFrameMat = new THREE.MeshBasicMaterial({ color: 0xff00ff, fog: false });
+    // The portal frame wears the lava wrap (Dec 5 ~18:25): beams
+    // across the top and bottom, posts down the sides — the same
+    // materials as the corridor frames, spiralling with them.
     const portalFrameOuter = 3.0;
     const portalFrameThick = 0.14;
     const portalFrameEdge = portalFrameOuter / 2 - portalFrameThick / 2;
-    const portalFrameBar = new THREE.Mesh(new THREE.BoxGeometry(portalFrameOuter, portalFrameThick, 0.12), portalFrameMat);
+    const portalFrameBar = new THREE.Mesh(new THREE.BoxGeometry(portalFrameOuter, portalFrameThick, 0.12), portalFrameBeamMat);
     portalFrameBar.position.set(0, portalFrameThick / 2, -D / 2 + 0.45);
     portalGroup.add(portalFrameBar);
-    const portalFrameTop = new THREE.Mesh(new THREE.BoxGeometry(portalFrameOuter, portalFrameThick, 0.12), portalFrameMat);
+    const portalFrameTop = new THREE.Mesh(new THREE.BoxGeometry(portalFrameOuter, portalFrameThick, 0.12), portalFrameBeamMat);
     portalFrameTop.position.set(0, portalFrameOuter - portalFrameThick / 2, -D / 2 + 0.45);
     portalGroup.add(portalFrameTop);
-    const portalFrameLeft = new THREE.Mesh(new THREE.BoxGeometry(portalFrameThick, portalFrameOuter - 2 * portalFrameThick, 0.12), portalFrameMat);
+    const portalFrameLeft = new THREE.Mesh(new THREE.BoxGeometry(portalFrameThick, portalFrameOuter - 2 * portalFrameThick, 0.12), portalFramePostMat);
     portalFrameLeft.position.set(-portalFrameEdge, portalFrameOuter / 2, -D / 2 + 0.45);
     portalGroup.add(portalFrameLeft);
-    const portalFrameRight = new THREE.Mesh(new THREE.BoxGeometry(portalFrameThick, portalFrameOuter - 2 * portalFrameThick, 0.12), portalFrameMat);
+    const portalFrameRight = new THREE.Mesh(new THREE.BoxGeometry(portalFrameThick, portalFrameOuter - 2 * portalFrameThick, 0.12), portalFramePostMat);
     portalFrameRight.position.set(portalFrameEdge, portalFrameOuter / 2, -D / 2 + 0.45);
     portalGroup.add(portalFrameRight);
     const portalPanelGeo = new THREE.PlaneGeometry(portalFrameOuter - 2 * portalFrameThick, portalFrameOuter - 2 * portalFrameThick);
@@ -685,13 +826,7 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     const portalPanel = new THREE.Mesh(portalPanelGeo, portalFrostMat);
     portalPanel.position.set(0, portalFrameOuter / 2, -D / 2 + 0.43);
     portalGroup.add(portalPanel);
-    const portalFoot = new THREE.Mesh(
-      new THREE.RingGeometry(1.65, 1.9, 40),
-      new THREE.MeshBasicMaterial({
-        color: 0xff00ff, transparent: true, opacity: 0.7,
-        side: THREE.DoubleSide, depthWrite: false, fog: false,
-      }),
-    );
+    const portalFoot = new THREE.Mesh(new THREE.RingGeometry(1.65, 1.9, 40), ringMat);
     portalFoot.rotation.x = -Math.PI / 2;
     portalFoot.position.set(0, 0.08, -D / 2 + 0.9);
     portalGroup.add(portalFoot);
@@ -728,7 +863,7 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
   let currentInterior = null;
   const skinInterior = (storefront) => {
     currentInterior = storefront || null;
-    drawFeature(featureCtx, 1024, 256, storefront || { placeholder: true, name: PLACEHOLDER_NAME });
+    drawFeature(featureCtx, 1024, 256, storefront || { placeholder: true, name: PLACEHOLDER_NAME }, claimFrostImg, lavaBorderImg);
     featureTex.needsUpdate = true;
     if (cell.userData.portalGroup) {
       cell.userData.portalGroup.visible = hasPortal(storefront);
@@ -756,6 +891,9 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     dome.position.set(walkerPos.x, 0, walkerPos.z);
     ceilingNebula.position.set(walkerPos.x, CEILING_Y_M, walkerPos.z);
     ceilingVideo.position.set(walkerPos.x, CEILING_Y_M - 0.1, walkerPos.z);
+    // The side backdrop rides the walker in Z only — its X stays at
+    // ±31, behind the shops. (Its texture is never scrolled: static.)
+    for (const plane of backdropPlanes) plane.position.z = walkerPos.z;
     sun.position.set(walkerPos.x + 20, 60, walkerPos.z - 10);
     sun.target.position.set(walkerPos.x, 0, walkerPos.z);
     sun.target.updateMatrixWorld();
@@ -774,6 +912,11 @@ export function buildMallWorld(THREE, scene, { listings = [] } = {}) {
     // cracks pulse like lava flowing underneath.
     scrollLava(frameBeamMat, 0.016, timeSec, MALL_BORDER_SPIRAL_BEAM);
     scrollLava(framePostMat, 0.016, timeSec, MALL_BORDER_SPIRAL_POST);
+    // The pink-border rule's borders spiral with the same loop: the
+    // portal frame beams/posts and the floor rings.
+    scrollLava(portalFrameBeamMat, 0.016, timeSec, MALL_BORDER_SPIRAL_BEAM);
+    scrollLava(portalFramePostMat, 0.016, timeSec, MALL_BORDER_SPIRAL_POST);
+    scrollLava(ringMat, 0.016, timeSec, MALL_BORDER_SPIRAL_RING);
     // The doorway discs breathe; a doorway on cooldown reads dim.
     for (const group of storefrontGroups.values()) {
       const open = !openDoorways || openDoorways.has(group.userData.n);

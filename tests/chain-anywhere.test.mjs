@@ -87,12 +87,14 @@ test('earn gate: the only grant is the victory; the rest are mirrors', () => {
   assert.ok(read('app/ghost-rider/page.jsx').includes('if (data.owned)'), 'victory page mirrors server-owned state');
   assert.ok(read('lib/backpack/trophies.js').includes('if (status.chainOwned'), 'healer mirrors server-owned state');
   // The hook spends charges; it never mints them.
+  // 10 charges an hour (Merlin, Dec 5 ~19:43) — the 11th is refused.
   const item = createChainItem();
   assert.equal(chainUsable(item).ok, true, 'fresh chain usable');
-  const spent = useChain(useChain(useChain(item)));
-  assert.equal(chainUsable(spent).ok, false, 'three uses spent');
+  let spent = item;
+  for (let i = 0; i < 10; i += 1) spent = useChain(spent);
+  assert.equal(chainUsable(spent).ok, false, 'ten fires spent');
   assert.equal(chainUsable(spent).reason, 'cooldown', 'then the hour cooldown');
-  assert.equal(useChain(spent), spent, 'no fourth use');
+  assert.equal(useChain(spent), spent, 'no eleventh fire');
 });
 
 test('Hell mounts the chain: shades are the targets, burns rejoin the lake', () => {
@@ -117,8 +119,9 @@ test('Hell mounts the chain: shades are the targets, burns rejoin the lake', () 
 
 test('the pack says the chain throws anywhere in Olympus', () => {
   const entry = createChainItem();
-  const line = trophyDetailFor(entry, { chain: { level: 0, serverLive: true } }, 1000);
-  assert.ok(line.includes('1 chains per throw'), 'level line kept');
+  const line = trophyDetailFor(entry, { chain: { serverLive: true } }, 1000);
+  assert.ok(line.includes('10/10 charges'), '10 charges an hour on the detail line');
+  assert.ok(line.includes('fire wraps, pull sends them to the Lake of Fire'), 'fire + pull line present');
   assert.ok(line.includes('throws anywhere in Olympus'), 'anywhere-use line present');
   // The healer still only restores server-owned chains.
   const rec = { items: [] };

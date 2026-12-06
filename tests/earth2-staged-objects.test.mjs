@@ -137,3 +137,44 @@ describe('staged visibility in the scene (Earth 1 objects gone)', () => {
       'colliders of failed loads must drop');
   });
 });
+
+// ── The render cap must not leak into the Sun Base room ───────
+// REGRESSION (Dec 5, 2026): the in-between round capped the Earth 2
+// windmill at 4 m (Merlin: much smaller, base flush) — and the Sun
+// Base windmill interior silently shrank with it, from a 10 m room
+// (50 m to the shrunken user) to a 4 m one (20 m), breaking 4
+// sun-base tests. The cap is an Earth 2 DISPLAY decision; the room
+// inside the sun keeps the building's designed size (baseScaleM).
+import { sunBaseSpecFor } from '../lib/sun-base-spec.js';
+
+describe('render caps stay in Earth 2 — the Sun Base room keeps the designed size', () => {
+  it('the Earth 2 windmill renders at 4 m but carries its 10 m designed size', () => {
+    // Building placements only — the aether-shard marker that borrows
+    // the windmill assetId is not a building (its scaleM is a marker size).
+    const windmills = stagedPlacements().filter((p) => p.assetId === 'e024-farm-windmill' && !p.key.includes(':aether-shard:'));
+    assert.ok(windmills.length > 0, 'there are windmill placements');
+    for (const p of windmills) {
+      // The cap is a CEILING: the 10 m windmills render at 4 m, the
+      // 3 m one stays 3 m — and every one keeps its designed size.
+      assert.equal(p.scaleM, Math.min(p.baseScaleM, 4), 'the world shows the capped windmill');
+      assert.ok(p.baseScaleM === 10 || p.baseScaleM === 3, 'the designed size is 10 m or 3 m');
+    }
+    assert.ok(windmills.some((p) => p.baseScaleM === 10), 'at least one 10 m windmill exists');
+  });
+  it('the Sun Base windmill room is still 10 m across', () => {
+    const spec = sunBaseSpecFor('e024-farm-windmill');
+    assert.ok(spec, 'the windmill must resolve');
+    assert.equal(spec.widthM, 10);
+    assert.equal(spec.depthM, 10);
+    assert.equal(spec.heightM, 10);
+  });
+  it('the farmhouse and barn are untouched by the caps on both sides', () => {
+    for (const assetId of ['e023-prairie-farmhouse', 'e021-red-gambrel-barn']) {
+      const p = stagedPlacements().find((q) => q.assetId === assetId);
+      assert.ok(p, `${assetId} must have a placement`);
+      assert.equal(p.scaleM, p.baseScaleM, 'no cap applies, so render and designed sizes agree');
+      const spec = sunBaseSpecFor(assetId);
+      assert.equal(spec.widthM, p.scaleM);
+    }
+  });
+});

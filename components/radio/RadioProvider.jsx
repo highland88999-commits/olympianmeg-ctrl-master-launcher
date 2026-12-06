@@ -68,7 +68,7 @@ import { fetchSpotifyAccessToken } from '@/lib/music/spotify-player';
 import { fetchAppleDeveloperToken, appleMusicAuthorized } from '@/lib/music/musickit';
 import { fetchMusicLibrary } from '@/lib/music/sync';
 import { deserializeLibrary, LIBRARY_STORAGE_KEY } from '@/lib/music/library';
-import { driveTokenFromSession } from '@/lib/music/drive';
+import { DRIVE_FLOW, readGoogleToken } from '@/lib/music/google-scopes';
 
 const RadioContext = createContext(null);
 const SPOTIFY_CLIENT_ID = process.env.NEXT_PUBLIC_SPOTIFY_CLIENT_ID || '';
@@ -101,12 +101,10 @@ async function getBearer() {
 }
 
 async function getDriveToken() {
-  try {
-    const { data } = await supabase.auth.getSession();
-    return driveTokenFromSession(data?.session || null);
-  } catch {
-    return null;
-  }
+  // Drive playback reads the DRIVE slot's own token (v2, Dec 5, 2026):
+  // the session's provider_token belongs to whichever Google flow ran
+  // last, so it cannot serve Drive after a YouTube tap.
+  return readGoogleToken(DRIVE_FLOW);
 }
 
 // The initial station queue (music-shaped): the first track is always

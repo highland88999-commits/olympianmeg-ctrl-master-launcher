@@ -564,6 +564,27 @@ export default function ConcoursePortals({
   };
 
   const enterProgram = (program) => {
+    // Planet lists (Merlin, 2026-12-05): tapping Jupiter / Mars in
+    // the portal wall opens the same two-world list the hub chooser
+    // shows — Jupiter 1 + Jupiter 2, Mars 1 + Mars 2 — instead of
+    // traveling straight to one world. On the hub the wall asks the
+    // hub to open its chooser (olympus:planet-chooser, the same
+    // window-event bridge as olympus:concourse-open); anywhere else
+    // the wall navigates to the hub with ?enter=jupiter / ?enter=mars,
+    // which opens the chooser on arrival (the ?enter=earth precedent).
+    // Single funnel: this covers the suck-in-video path (handleSuckDone
+    // — the portal's video still plays first, then the list opens
+    // instead of the vortex ride) and the reduced-motion path alike.
+    if (!isConcourseItem(program) && (program.key === 'jupiter-2' || program.key === 'mars')) {
+      const planet = program.key === 'jupiter-2' ? 'jupiter' : 'mars';
+      handleClose();
+      if (onHub && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('olympus:planet-chooser', { detail: { planet } }));
+      } else {
+        window.location.href = `/?enter=${planet}`;
+      }
+      return;
+    }
     const reduced =
       typeof window !== 'undefined' &&
       window.matchMedia &&

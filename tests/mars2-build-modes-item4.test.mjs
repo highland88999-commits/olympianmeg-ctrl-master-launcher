@@ -1,13 +1,16 @@
 // tests/mars2-build-modes-item4.test.mjs
 // MARS 2 BUILD + MINING MODES — DIVE ROUND ITEM 4 (Merlin, Nov 24, 2026).
 // Pins the flows the dive verified end to end, and the three defects
-// it found in the device-local design (there is no Mars 2 mining SQL
-// in supabase/ and no /api/mars2 route — the loop is device-local by
-// design, like the orb wallets; see STATE.md):
-//   1. NO OFFLINE ACCRUAL: a load is a new session — the mines'
-//      clocks restart at load, so a day closed pays nothing on the
-//      first tick (before the fix the first tick credited the whole
-//      absence, up to the tier cap).
+// it found in the device-local design (at the time there was no Mars
+// 2 mining SQL in supabase/ and no /api/mars2 route — the loop was
+// device-local by design, like the orb wallets; see STATE.md):
+//   1. OFFLINE MINING (Merlin, Dec 6, 2026 — SUPERSEDES the old
+//      no-offline rule): a load is a reopen — the absence pays at
+//      1/8th live speed, never past the mine's CURRENT tier cap,
+//      and the clock restarts at load so the span cannot pay twice.
+//      (Before the order the clocks restarted here and the absence
+//      paid nothing.) Full coverage lives in
+//      tests/mars2-offline-mining.test.mjs.
 //   2. FIRST-FREE LABEL: the MINE button shows the real cost —
 //      FREE only for the first claim in an area, 20 iron ore after.
 //   3. OCCUPIED PLOTS STAY TAPPABLE: tapping a built mine/barracks
@@ -51,8 +54,8 @@ function stubStorage(initial = {}) {
   return store;
 }
 
-describe('no offline accrual — a load is a new session', () => {
-  it('loadBuildState restarts every mine clock at load', () => {
+describe('offline mining — a load is a reopen (Merlin, Dec 6, 2026)', () => {
+  it('loadBuildState credits the absence at 1/8th and restarts the clock', () => {
     const built = buildMine(emptyBuildState(), plots, minePlot, {}, 1_000_000);
     assert.ok(built.ok);
     const stale = {
@@ -66,10 +69,12 @@ describe('no offline accrual — a load is a new session', () => {
     assert.equal(loaded.buildings.length, 1, 'the building survives the load');
     assert.ok(loaded.buildings[0].lastTickMs >= before, 'clock restarted at load, not restored stale');
     assert.ok(loaded.buildings[0].lastTickMs <= after, 'clock is now, not the future');
+    assert.ok(loaded.buildings[0].accrued > 0, 'the absence pays at 1/8th — the old no-offline rule is gone');
+    assert.ok(loaded.buildings[0].accrued <= MINE_CAPACITY[0], 'never past the tier cap');
     assert.equal(store[BUILD_MODE_STORAGE_KEY], JSON.stringify(stale), 'load does not rewrite storage');
   });
 
-  it('a day closed pays nothing on the first tick after reopening', () => {
+  it('a day closed pays 1/8th up to the cap on load — never more', () => {
     const built = buildMine(emptyBuildState(), plots, minePlot, {}, 1_000_000);
     const stale = {
       ...built.state,
@@ -77,14 +82,7 @@ describe('no offline accrual — a load is a new session', () => {
     };
     stubStorage({ [BUILD_MODE_STORAGE_KEY]: JSON.stringify(stale) });
     const loaded = loadBuildState(plots);
-    // Five seconds of open page: T1 makes 2/min, so 5 s is 1/6 of a
-    // unit — nothing whole to collect yet.
-    const ticked = tickBuildings(loaded, loaded.buildings[0].lastTickMs + 5_000);
-    assert.ok(ticked.buildings[0].accrued < 1, `5 s open accrues <1, got ${ticked.buildings[0].accrued}`);
-    // And the stale clock itself is gone: ticking from the ORIGINAL
-    // stale stamp would have paid the whole day (capped at 60).
-    const unleashed = tickBuildings(stale, 1_000_000 + 24 * 3600 * 1000);
-    assert.equal(unleashed.buildings[0].accrued, MINE_CAPACITY[0], 'the stale-stamp path would pay the cap — the load must never hand it one');
+    assert.equal(loaded.buildings[0].accrued, MINE_CAPACITY[0], 'a day closed stops at the T1 cap of 60');
   });
 
   it('the live tick still credits time while the page is open', () => {
@@ -93,13 +91,14 @@ describe('no offline accrual — a load is a new session', () => {
     assert.equal(ticked.buildings[0].accrued, MINE_OUTPUT_PER_MIN[0] * 30, '30 min open pays 30 min of T1 output');
   });
 
-  it('save/load round-trips a fresh session without paying the gap', () => {
+  it('save/load round-trips a fresh session — a near-zero gap pays near-zero', () => {
     const built = buildMine(emptyBuildState(), plots, minePlot, {}, Date.now());
     const store = stubStorage();
     saveBuildState(built.state);
     const loaded = loadBuildState(plots);
     assert.equal(loaded.buildings.length, 1);
     assert.ok(Math.abs(loaded.buildings[0].lastTickMs - Date.now()) < 5_000);
+    assert.ok(loaded.buildings[0].accrued < 1, 'seconds away pay less than a unit');
     assert.equal(store[BUILD_MODE_STORAGE_KEY] !== undefined, true);
   });
 });
@@ -167,7 +166,7 @@ describe('fullscreen clearance — the controls strip steps aside while building
   });
 });
 
-describe('wiring — the mining loop needs no API route (device-local by design)', () => {
+describe('wiring — the live tick needs no API route; claims sync, the tick stays local', () => {
   it('the page never fetches a mars2 MINING route — mining is localStorage + backpack', () => {
     const page = read('app/mars-2/page.jsx');
     assert.ok(!page.includes('/api/mars2/mining'), 'no mars2 mining route is called');
@@ -177,11 +176,13 @@ describe('wiring — the mining loop needs no API route (device-local by design)
     assert.ok(page.includes('updateBackpack'), 'materials land in the backpack');
   });
 
-  it('the only mars2 fetch is the OUTPOST site (green-lit Nov 25) — never the mine loop', () => {
+  it('the mars2 fetches are the OUTPOST site + the MINE CLAIMS — never the live tick', () => {
     const page = read('app/mars-2/page.jsx');
     assert.ok(page.includes('fetchMyOutpost'), 'the outpost site comes from the server');
     assert.ok(fs.existsSync(path.join(repo, 'app/api/mars2/outpost/route.js')), 'outpost route exists');
-    assert.ok(!fs.existsSync(path.join(repo, 'app/api/mars2/mining')), 'no mining route dir exists');
+    assert.ok(page.includes('fetchMyMineClaims'), 'mine claims also come from the server (offline mining, Dec 6)');
+    assert.ok(fs.existsSync(path.join(repo, 'app/api/mars2/mines/route.js')), 'mines route exists');
+    assert.ok(!fs.existsSync(path.join(repo, 'app/api/mars2/mining')), 'no mining-tick route dir exists — the tick stays local');
   });
 
   it('there is no mars2 mining table to read — the loop is localStorage + backpack', () => {
