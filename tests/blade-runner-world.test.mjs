@@ -11,6 +11,7 @@ import {
   BLADE_RUNNER_ROUTE_PATH,
   BLADE_RUNNER_SEED,
   CITIES,
+  CROWD_PER_CITY,
   INSTANT_READ_CHECKLIST,
   PLAZA_RADIUS,
   RUIN_COUNT,
@@ -174,7 +175,7 @@ test('ruins sit between cities, never inside one', () => {
 test('crowd silhouettes live in the cities, never in the wasteland', () => {
   for (const city of CITIES) {
     const crowd = makeCrowd(city);
-    assert.equal(crowd.length, 46);
+    assert.equal(crowd.length, CROWD_PER_CITY);
     for (const p of crowd) {
       assert.ok(Math.hypot(p.x - city.cx, p.z - city.cz) <= city.radius, 'crowd stays in the city');
     }

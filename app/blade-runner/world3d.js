@@ -3,10 +3,12 @@
 //
 // Night, rain, wet ground, three cities in 2049 temperatures (teal /
 // gold / orange), Tyrell pyramids glowing gold above the blue street,
-// a giant animated hologram on one façade per city, searchlights,
+// giant animated holograms (a hero + a smaller second) on façades per city, searchlights,
 // crowd silhouettes with umbrellas, steam, retrofit neon clutter, a
 // drifting off-world blimp, a continuous train loop around each city,
-// and the flyable spinner with its spinning roof beacon.
+// and the flyable spinner with its spinning roof beacon — plus the
+// summonable see-through ORB SPACESHIP (OrbCraft.jsx, Merlin Dec 6
+// ~10:48), the Mars 2 orb adapted for Blade Runner.
 //
 // Patterns follow app/annwn/world3d.js: Canvas + useFrame camera rig,
 // instanced meshes for the repeated city fabric, canvas textures for
@@ -32,21 +34,48 @@ import {
   WALK_SPEED,
   cityByKey,
   collideBuildings,
+  hashSeed,
   makeWorld,
+  mulberry32,
   nearestCity,
   regionAt,
+  resolveRigMode,
   trainAdvanceT,
   trainLoop,
   trainLoopCircumference,
   trainPointAt,
 } from '@/lib/blade-runner/world';
 import {
+  WRAP_LIT_RATIO,
+  WRAP_PALETTE,
+  WRAP_REPEAT_Y,
+  WRAP_TEXTURE_COLS,
+  WRAP_TEXTURE_ROWS,
+  WRAP_VARIANTS,
+  facePoint,
+  makeBuildingWraps,
+  wrapWarmBias,
+} from '@/lib/blade-runner/wraps';
+import {
   spinnerBeaconAngle,
   spinnerStep,
 } from '@/lib/blade-runner/spinner';
+import { OrbModel, OrbRig } from './OrbCraft';
+// TERRAIN (Dec 6): ground texture data + draw lists (seeded, node-safe);
+// the painters below only execute them.
+import {
+  STREET_TEXTURE_SIZE,
+  WASTE_TILE_REPEAT,
+  WASTE_TILE_SIZE,
+  makeRuinGround,
+  makeStreetPlan,
+  makeWastelandPlan,
+  streetDrawList,
+  wasteDrawList,
+} from '@/lib/blade-runner/terrain';
 
 // Tinted darks only — never pure black (checklist item 10).
-const INK = '#0b1016';
+// (INK was the old flat ground colour; the ground now carries a texture.)
 const STREET_BLUE = '#0d1420';
 const CONCRETE = '#3a3630';
 const DUST = '#4a3826';
@@ -59,13 +88,33 @@ const _c = new THREE.Color();
 
 // --- canvas textures (procedural, seeded look) -----------------------------
 
-function holoTexture(label, color) {
+// variant 'face': the geisha-ad read (hero holo). Variant 'text': a big
+// glowing wordmark + scanlines (the second, smaller holo).
+function holoTexture(label, color, variant = 'face') {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 384;
   const g = c.getContext('2d');
   g.fillStyle = '#101018';
   g.fillRect(0, 0, 256, 384);
+  if (variant === 'text') {
+    g.fillStyle = color;
+    g.font = 'bold 38px sans-serif';  // 38px: 'REPLICANTS' (10 chars) still fits the 256px canvas
+    g.textAlign = 'center';
+    g.fillText(label, 128, 170);
+    g.fillRect(48, 190, 160, 4);
+    g.font = '16px sans-serif';
+    g.fillStyle = '#f2e8dc';
+    g.fillText('A NEW LIFE AWAITS YOU', 128, 240);
+    g.fillText('IN THE OFF-WORLD COLONIES', 128, 264);
+    g.fillStyle = 'rgba(255, 255, 255, 0.06)';
+    for (let y = 0; y < 384; y += 6) g.fillRect(0, y, 256, 2);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
   // A stylised face: pale oval, dark eyes, red lips — the geisha-ad read.
   g.fillStyle = '#f2e8dc';
   g.beginPath();
@@ -97,6 +146,8 @@ function holoTexture(label, color) {
   g.fillText('A NEW LIFE AWAITS YOU', 128, 330);
   g.fillText('IN THE OFF-WORLD COLONIES', 128, 352);
   const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -106,13 +157,78 @@ function pyramidWindowTexture() {
   c.width = 128;
   c.height = 128;
   const g = c.getContext('2d');
-  g.fillStyle = '#2a1f10';
+  // Seeded, not Math.random: the pyramid reads the same on every mount.
+  const rng = mulberry32(hashSeed(`${BLADE_RUNNER_SEED}-PYRAMID`));
+  g.fillStyle = WRAP_PALETTE.pyramidWall;
   g.fillRect(0, 0, 128, 128);
   for (let y = 4; y < 128; y += 10) {
     for (let x = 4; x < 128; x += 10) {
-      const lit = Math.random() < 0.55;
-      g.fillStyle = lit ? (Math.random() < 0.7 ? '#ffca6a' : '#ffe9b0') : '#171208';
+      const roll = rng();
+      const lit = roll < 0.55;
+      g.fillStyle = !lit ? WRAP_PALETTE.pyramidOff
+        : roll < 0.05 ? WRAP_PALETTE.windowWarmHot
+        : roll < 0.4 ? WRAP_PALETTE.windowWarm : WRAP_PALETTE.windowWarmHi;
       g.fillRect(x, y, 5, 6);
+    }
+  }
+  // Stepped-terrace lines — the pyramid reads as terraces, not a slab.
+  g.fillStyle = WRAP_PALETTE.pyramidLine;
+  for (let y = 0; y < 128; y += 32) g.fillRect(0, y, 128, 2);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// The building wrap: a lit-window grid on a tinted wall, drawn per
+// (variant, city temperature). Seeded so the skyline is stable across
+// mounts. One texture tiles 1x / 2x / 4x by height bucket (see
+// WRAP_REPEAT_Y) so a floor reads ~3 m on any tower. The bottom of the
+// texture is street level; one full row is a lit sky-lobby floor — a
+// bright band that repeats with the tiling and reads as intentional
+// architecture rather than a stretched shopfront.
+function buildingWrapTexture(variant, temp) {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const g = c.getContext('2d');
+  const rng = mulberry32(hashSeed(`WRAP-${variant}-${temp}`));
+  const wall = WRAP_PALETTE.wall[temp] || WRAP_PALETTE.wall.teal;
+  const off = WRAP_PALETTE.windowOff[temp] || WRAP_PALETTE.windowOff.teal;
+  const litRatio = WRAP_LIT_RATIO[variant];
+  const warmBias = wrapWarmBias(temp);
+  g.fillStyle = wall;
+  g.fillRect(0, 0, 128, 256);
+  // Panel seams + floor lines: the retrofit read — old concrete
+  // crusted with new work.
+  g.fillStyle = WRAP_PALETTE.panelLine;
+  for (let x = 0; x <= 128; x += 16) g.fillRect(x, 0, 1, 256);
+  for (let y = 0; y <= 256; y += 16) g.fillRect(0, y, 128, 1);
+  // Grime streaks running down the face.
+  for (let i = 0; i < 10; i++) {
+    g.fillStyle = WRAP_PALETTE.grime;
+    g.globalAlpha = 0.12 + rng() * 0.2;
+    g.fillRect(Math.floor(rng() * 120), Math.floor(rng() * 200), 2 + Math.floor(rng() * 4), 20 + Math.floor(rng() * 36));
+  }
+  g.globalAlpha = 1;
+  const lobbyRow = Math.floor(rng() * WRAP_TEXTURE_ROWS);
+  for (let row = 0; row < WRAP_TEXTURE_ROWS; row++) {
+    for (let col = 0; col < WRAP_TEXTURE_COLS; col++) {
+      const x = col * 16 + 2;
+      const y = row * 16 + 2;
+      const lit = row === lobbyRow || rng() < litRatio;
+      if (!lit) {
+        g.fillStyle = off;
+        g.fillRect(x, y, 12, 12);
+        continue;
+      }
+      const warmRoll = rng();
+      if (warmRoll < warmBias * 0.85) g.fillStyle = WRAP_PALETTE.windowWarm;
+      else if (warmRoll < warmBias) g.fillStyle = WRAP_PALETTE.windowWarmHi;
+      else if (rng() < 0.12) g.fillStyle = WRAP_PALETTE.windowWarmHot;
+      else g.fillStyle = WRAP_PALETTE.windowCool;
+      g.fillRect(x, y, 12, 12);
     }
   }
   const tex = new THREE.CanvasTexture(c);
@@ -122,14 +238,120 @@ function pyramidWindowTexture() {
   return tex;
 }
 
-function blimpScreenTexture() {
+// Vertical neon sign: a column of glowing glyph blocks on a
+// transparent ground, drawn in white so the per-instance neon colour
+// tints it (the 1982 signs are stacked kanji/kana columns).
+function neonSignTexture() {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 256;
+  const g = c.getContext('2d');
+  const rng = mulberry32(hashSeed('NEON-SIGN'));
+  g.clearRect(0, 0, 64, 256);
+  g.fillStyle = '#ffffff';
+  g.shadowColor = '#ffffff';
+  g.shadowBlur = 10;
+  for (let i = 0; i < 4; i++) {
+    const cy = 30 + i * 56;
+    g.fillRect(28, cy - 16, 8, 32);
+    g.fillRect(14, cy - 10, 36, 6);
+    g.fillRect(14, cy + 4, 36, 6);
+    if (rng() < 0.7) {
+      g.beginPath();
+      g.arc(32, cy + 16, 4, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Stall awning: striped canopy with a scalloped valance, drawn in
+// white/grey so the stall's neon colour tints it.
+function awningTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 64;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, 128, 64);
+  for (let x = 0; x < 128; x += 16) {
+    g.fillStyle = (x / 16) % 2 === 0 ? '#ffffff' : '#7d838c';
+    g.fillRect(x, 0, 16, 52);
+  }
+  g.fillStyle = '#ffffff';
+  for (let x = 0; x < 128; x += 16) {
+    g.beginPath();
+    g.arc(x + 8, 52, 8, 0, Math.PI);
+    g.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Wallace tower: bare brutalist bronze, almost empty by design —
+// sparse vertical gold slit windows, nothing more.
+function wallaceTowerTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const g = c.getContext('2d');
+  const rng = mulberry32(hashSeed('WALLACE-TOWER'));
+  g.fillStyle = WRAP_PALETTE.towerWall;
+  g.fillRect(0, 0, 128, 256);
+  for (let y = 0; y < 256; y += 32) {
+    g.fillStyle = WRAP_PALETTE.towerBand;
+    g.fillRect(0, y, 128, 2);
+  }
+  for (let row = 0; row < 16; row++) {
+    for (let col = 0; col < 6; col++) {
+      if (rng() > 0.18) continue;
+      g.fillStyle = rng() < 0.7 ? '#d9a441' : '#ffd27a';
+      g.fillRect(col * 21 + 9, row * 16 + 3, 3, 10);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Ruined Vegas casino tower: dust-brown wall, mostly dark windows,
+// a few dying amber ones, a few broken out.
+function vegasRuinTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const g = c.getContext('2d');
+  const rng = mulberry32(hashSeed('VEGAS-RUIN'));
+  g.fillStyle = WRAP_PALETTE.ruinWall;
+  g.fillRect(0, 0, 128, 128);
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 8; col++) {
+      const r = rng();
+      if (r < 0.08) g.fillStyle = WRAP_PALETTE.ruinLit;
+      else if (r < 0.2) g.fillStyle = WRAP_PALETTE.ruinBroken;
+      else g.fillStyle = WRAP_PALETTE.ruinOff;
+      g.fillRect(col * 16 + 3, row * 16 + 3, 10, 10);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function blimpScreenTexture(accent = '#ffd27a') {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 64;
   const g = c.getContext('2d');
   g.fillStyle = '#0d1420';
   g.fillRect(0, 0, 256, 64);
-  g.fillStyle = '#ffd27a';
+  g.fillStyle = accent;
   g.font = 'bold 22px sans-serif';
   g.textAlign = 'center';
   g.fillText('OFF-WORLD  •  BEGIN AGAIN', 128, 40);
@@ -138,45 +360,218 @@ function blimpScreenTexture() {
   return tex;
 }
 
+// --- ground textures (TERRAIN, Dec 6) ---------------------------------------
+// The phone video proves the ground reads as a pure black void. The fix
+// is texture, not geometry: a 1:1 street canvas per city disc (wet
+// asphalt, lane dashes, crosswalks, drains, plaza + station paving) and
+// a tileable cracked-earth canvas repeated over the wasteland plane.
+// Annwn pattern: lib/blade-runner/terrain.js builds the seeded draw
+// lists; this painter only executes them — no Math.random here, so the
+// ground is deterministic per seed. Tinted blacks only, never pure black.
+
+// Puddle breathing (living light, house rule): the neon puddles shimmer
+// with the rain instead of sitting flat.
+// Puddle breathing: base 0.15 + pulse 0.03 = 0.15–0.18. Merge of
+// TERRAIN's breathing (base 0.12) and ENVIRONMENT's raise (0.14 → 0.18):
+// the floor sits above terrain's, the peak lands on environment's.
+const PUDDLE_BASE_OPACITY = 0.15;
+const PUDDLE_PULSE = 0.03;
+
+// Execute one lib draw list onto a canvas. Op shapes are documented in
+// lib/blade-runner/terrain.js (streetDrawList / wasteDrawList).
+function paintGroundTexture(list, size) {
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const g = c.getContext('2d');
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  for (const op of list) {
+    if (op.kind === 'fill') {
+      g.fillStyle = op.style;
+      g.fillRect(0, 0, size, size);
+    } else if (op.kind === 'rect') {
+      g.save();
+      g.translate(op.x, op.y);
+      if (op.rot) g.rotate(op.rot);
+      g.fillStyle = op.style;
+      g.fillRect(-op.w / 2, -op.h / 2, op.w, op.h);
+      g.restore();
+    } else if (op.kind === 'circle') {
+      g.fillStyle = op.style;
+      g.beginPath();
+      g.arc(op.x, op.y, op.r, 0, Math.PI * 2);
+      g.fill();
+    } else if (op.kind === 'ellipse') {
+      g.fillStyle = op.style;
+      g.beginPath();
+      g.ellipse(op.x, op.y, op.rx, op.ry, op.rot, 0, Math.PI * 2);
+      g.fill();
+    } else if (op.kind === 'ring') {
+      g.strokeStyle = op.style;
+      g.lineWidth = op.width;
+      g.beginPath();
+      g.arc(op.x, op.y, op.r, 0, Math.PI * 2);
+      g.stroke();
+    } else if (op.kind === 'line') {
+      g.strokeStyle = op.style;
+      g.lineWidth = op.width;
+      g.beginPath();
+      g.moveTo(op.x1, op.y1);
+      g.lineTo(op.x2, op.y2);
+      g.stroke();
+    } else if (op.kind === 'polyline') {
+      g.strokeStyle = op.style;
+      g.lineWidth = op.width;
+      g.beginPath();
+      op.pts.forEach(([x, y], i) => {
+        if (i === 0) g.moveTo(x, y);
+        else g.lineTo(x, y);
+      });
+      g.stroke();
+    } else if (op.kind === 'radial') {
+      const grad = g.createRadialGradient(op.x, op.y, 0, op.x, op.y, op.r);
+      for (const [offset, color] of op.stops) grad.addColorStop(offset, color);
+      g.fillStyle = grad;
+      g.beginPath();
+      g.arc(op.x, op.y, op.r, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+function streetTexture(city) {
+  const plan = makeStreetPlan(city);
+  return paintGroundTexture(streetDrawList(city, plan), STREET_TEXTURE_SIZE);
+}
+
+function wasteTexture() {
+  const plan = makeWastelandPlan();
+  const tex = paintGroundTexture(wasteDrawList(plan), WASTE_TILE_SIZE);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(WASTE_TILE_REPEAT, WASTE_TILE_REPEAT);
+  return tex;
+}
+
 // --- static pieces ----------------------------------------------------------
 
 function Ground({ world }) {
+  // TERRAIN (Dec 6): the ground is textured, not flat colour — the video's
+  // black void was the untextured plane. The wet reflection stays
+  // (roughness/metalness unchanged); the street texture also feeds the
+  // emissive slot at low intensity so the markings read at night, when
+  // the only light is neon and haze.
+  const wasteTex = useMemo(() => wasteTexture(), []);
+  const streetTex = useMemo(() => {
+    const m = new Map();
+    for (const city of world.cities) m.set(city.key, streetTexture(city));
+    return m;
+  }, [world]);
   return (
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
         <planeGeometry args={[6000, 6000]} />
-        <meshStandardMaterial color={INK} roughness={0.22} metalness={0.55} />
+        <meshStandardMaterial map={wasteTex} roughness={0.22} metalness={0.55} />
       </mesh>
       {world.cities.map((city) => (
         <mesh key={city.key} rotation={[-Math.PI / 2, 0, 0]} position={[city.cx, 0.02, city.cz]}>
           <circleGeometry args={[city.radius + 60, 48]} />
-          <meshStandardMaterial color={city.ground} roughness={0.18} metalness={0.6} />
+          <meshStandardMaterial
+            map={streetTex.get(city.key)}
+            emissiveMap={streetTex.get(city.key)}
+            emissive="#ffffff"
+            emissiveIntensity={0.15}
+            roughness={0.18}
+            metalness={0.6}
+          />
         </mesh>
       ))}
     </group>
   );
 }
 
-function CityFabric({ city }) {
+function CityFabric({ city, index }) {
   const buildingsRef = useRef(null);
   const signsRef = useRef(null);
+  const vSignsRef = useRef(null);
   const windowsRef = useRef(null);
   const clutterRef = useRef(null);
   const puddlesRef = useRef(null);
+  const wrapRefs = useRef({});
+  const wrapMatsRef = useRef({});
+  const signTex = useMemo(() => neonSignTexture(), []);
+  // One wrap texture per (variant, height bucket): the base canvas is
+  // shared, the bucket clone only changes the vertical tiling.
+  const wrapTex = useMemo(() => {
+    const out = {};
+    for (const v of WRAP_VARIANTS) {
+      const base = buildingWrapTexture(v, city.temp);
+      for (let b = 0; b < WRAP_REPEAT_Y.length; b++) {
+        const t = base.clone();
+        t.repeat.set(1, WRAP_REPEAT_Y[b]);
+        t.needsUpdate = true;
+        out[`${v}-${b}`] = t;
+      }
+    }
+    return out;
+  }, [city]);
+
+  // Wrap slots: every building face, grouped by (variant, height
+  // bucket) so each slot is one instanced mesh sharing one tiled
+  // texture. The wrap is mirrored on all four faces of every building.
+  const wrapSlots = useMemo(() => {
+    const specs = makeBuildingWraps(city);
+    const slots = {};
+    specs.forEach((spec, bi) => {
+      const b = city.buildings[bi];
+      const key = `${spec.variant}-${spec.bucket}`;
+      if (!slots[key]) slots[key] = [];
+      for (const face of spec.faces) slots[key].push({ b, face });
+    });
+    return slots;
+  }, [city]);
+
+  // Living light: the lit windows breathe, slowly, out of phase per
+  // slot — the skyline never sits perfectly still.
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime;
+    Object.entries(wrapMatsRef.current).forEach(([, m], i) => {
+      if (!m) return;
+      m.color.setScalar(0.9 + 0.1 * (0.5 + 0.5 * Math.sin(t * 0.45 + i * 1.7)));
+    });
+  });
+
+  const puddleMatRef = useRef(null);
+
+  // TERRAIN (Dec 6): living light — the neon puddles breathe with the
+  // rain instead of sitting flat. Phase differs per city (index).
+  useFrame(({ clock }) => {
+    const m = puddleMatRef.current;
+    if (!m) return;
+    const t = clock.elapsedTime;
+    m.opacity = PUDDLE_BASE_OPACITY + PUDDLE_PULSE * (0.5 + 0.5 * Math.sin(t * 0.9 + index * 2.1));
+  });
 
   const windows = useMemo(() => {
     const list = [];
     for (const b of city.buildings) {
-      const count = 2 + Math.floor(Math.random() * 3);
+      const count = 3 + Math.floor(Math.random() * 4);
       for (let i = 0; i < count; i++) {
         list.push({
+          b,
           x: b.x + (Math.random() - 0.5) * b.w * 0.9,
           y: 6 + Math.random() * (b.h - 10),
           z: b.z + (Math.random() - 0.5) * b.d * 0.9,
           face: Math.floor(Math.random() * 4),
           w: b.w,
           d: b.d,
-          warm: Math.random() < 0.6,
+          // Gold / orange cities glow warmer; teal stays cool-blue.
+          warm: Math.random() < (city.temp === 'teal' ? 0.45 : 0.75),
         });
       }
     }
@@ -185,7 +580,7 @@ function CityFabric({ city }) {
 
   const puddles = useMemo(() => {
     const list = [];
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 44; i++) {
       const a = Math.random() * Math.PI * 2;
       const r = Math.random() * (city.radius - 30);
       list.push({
@@ -197,6 +592,47 @@ function CityFabric({ city }) {
     }
     return list;
   }, [city]);
+
+  // Vertical sign columns: a second, taller neon layer on ~60% of
+  // buildings, on a different face from the main sign. These are the
+  // ones that flicker — one dominant temperature per city, so the
+  // flicker reads as a faulty tube, not a colour change.
+  const vSigns = useMemo(() => {
+    const list = [];
+    for (const b of city.buildings) {
+      if (Math.random() > 0.6) continue;
+      const face = (b.signFace + 1 + Math.floor(Math.random() * 3)) % 4;
+      list.push({
+        x: b.x,
+        z: b.z,
+        w: b.w,
+        d: b.d,
+        rot: b.rot,
+        face,
+        y: 10 + Math.random() * Math.min(36, b.h - 16),
+        neon: city.neon[Math.floor(Math.random() * city.neon.length)],
+      });
+    }
+    return list;
+  }, [city]);
+
+  // Flicker: every ~12th frame, a handful of vertical signs either
+  // blaze or drop to a quarter — a faulty tube, throttled so it costs
+  // one small instanceColor upload, not a per-frame rebuild.
+  const flickerFrameRef = useRef(0);
+  useFrame(() => {
+    const m = vSignsRef.current;
+    if (!m || !m.instanceColor || vSigns.length === 0) return;
+    flickerFrameRef.current += 1;
+    if (flickerFrameRef.current % 12 !== 0) return;
+    for (let k = 0; k < 6; k++) {
+      const i = Math.floor(Math.random() * vSigns.length);
+      _c.set(vSigns[i].neon);
+      if (Math.random() < 0.4) _c.multiplyScalar(0.25);
+      m.setColorAt(i, _c);
+    }
+    m.instanceColor.needsUpdate = true;
+  });
 
   useLayoutEffect(() => {
     const bMesh = buildingsRef.current;
@@ -211,20 +647,18 @@ function CityFabric({ city }) {
     bMesh.instanceMatrix.needsUpdate = true;
     if (bMesh.instanceColor) bMesh.instanceColor.needsUpdate = true;
 
+    // Signs ride facePoint so each sign sits flush on its face with
+    // the correct outward normal. The old math had the ±x faces
+    // swapped (ry +PI/2 on the -x face), so those signs faced INTO the
+    // building and were backface-culled from the street — half the
+    // neon never rendered. Offset 0.35 clears the wrap plane (0.22).
     const sMesh = signsRef.current;
     city.buildings.forEach((b, i) => {
-      const face = b.signFace;
+      const p = facePoint(b, b.signFace, 0.35, 0);
       const y = 8 + Math.random() * Math.min(40, b.h - 12);
-      let px = b.x;
-      let pz = b.z;
-      let ry = 0;
-      if (face === 0) { pz = b.z - b.d / 2 - 0.3; ry = Math.PI; }
-      if (face === 1) { pz = b.z + b.d / 2 + 0.3; ry = 0; }
-      if (face === 2) { px = b.x - b.w / 2 - 0.3; ry = Math.PI / 2; }
-      if (face === 3) { px = b.x + b.w / 2 + 0.3; ry = -Math.PI / 2; }
-      _e.set(0, ry, 0);
+      _e.set(0, p.ry, 0);
       _q.setFromEuler(_e);
-      _m.compose(_v.set(px, y, pz), _q, new THREE.Vector3(1, 1, 1));
+      _m.compose(_v.set(p.x, y, p.z), _q, new THREE.Vector3(1, 1, 1));
       sMesh.setMatrixAt(i, _m);
       _c.set(b.neon);
       sMesh.setColorAt(i, _c);
@@ -232,18 +666,35 @@ function CityFabric({ city }) {
     sMesh.instanceMatrix.needsUpdate = true;
     if (sMesh.instanceColor) sMesh.instanceColor.needsUpdate = true;
 
+    // Windows ride facePoint too. The old math measured the face
+    // offset from the random INTERIOR point (w.z - w.d/2), so ~half
+    // the planes sat INSIDE the box and never rendered; facePoint
+    // measures from the building centre, so every window lands on a
+    // face. Offset 0.32 clears the wrap plane (0.22).
+
+    // Vertical sign columns ride facePoint too — the same fix as the
+    // main signs: the old math had the ±x faces swapped, so those
+    // signs faced INTO the building. Offset 0.3 clears the wrap plane.
+    const vMesh = vSignsRef.current;
+    vSigns.forEach((v, i) => {
+      const p = facePoint({ x: v.x, z: v.z, w: v.w, d: v.d, rot: v.rot }, v.face, 0.3, 0);
+      _e.set(0, p.ry, 0);
+      _q.setFromEuler(_e);
+      _m.compose(_v.set(p.x, v.y, p.z), _q, new THREE.Vector3(1, 1, 1));
+      vMesh.setMatrixAt(i, _m);
+      _c.set(v.neon);
+      vMesh.setColorAt(i, _c);
+    });
+    vMesh.instanceMatrix.needsUpdate = true;
+    if (vMesh.instanceColor) vMesh.instanceColor.needsUpdate = true;
+
     const wMesh = windowsRef.current;
     windows.forEach((w, i) => {
-      let px = w.x;
-      let pz = w.z;
-      let ry = 0;
-      if (w.face === 0) { pz = w.z - w.d / 2 - 0.15; ry = Math.PI; }
-      if (w.face === 1) { pz = w.z + w.d / 2 + 0.15; ry = 0; }
-      if (w.face === 2) { px = w.x - w.w / 2 - 0.15; ry = Math.PI / 2; }
-      if (w.face === 3) { px = w.x + w.w / 2 + 0.15; ry = -Math.PI / 2; }
-      _e.set(0, ry, 0);
+      const along = w.face === 0 || w.face === 1 ? w.x - w.b.x : w.z - w.b.z;
+      const p = facePoint(w.b, w.face, 0.32, along);
+      _e.set(0, p.ry, 0);
       _q.setFromEuler(_e);
-      _m.compose(_v.set(px, w.y, pz), _q, new THREE.Vector3(1, 1, 1));
+      _m.compose(_v.set(p.x, w.y, p.z), _q, new THREE.Vector3(1, 1, 1));
       wMesh.setMatrixAt(i, _m);
       _c.set(w.warm ? '#ffca6a' : '#9fd8e8');
       wMesh.setColorAt(i, _c);
@@ -275,7 +726,28 @@ function CityFabric({ city }) {
     });
     pMesh.instanceMatrix.needsUpdate = true;
     if (pMesh.instanceColor) pMesh.instanceColor.needsUpdate = true;
-  }, [city, windows, puddles]);
+    // Wraps: one instanced mesh per (variant, bucket) slot. Each face
+    // gets a full-face plane 0.22 m proud of the box, rotated with
+    // the building, so the wrap is mirrored on all four sides and no
+    // bare flat face survives from any angle. Per-instance colour
+    // stays — a near-white tint variation over the baked texture.
+    Object.entries(wrapSlots).forEach(([key, faces]) => {
+      const mesh = wrapRefs.current[key];
+      if (!mesh) return;
+      faces.forEach((f, i) => {
+        const p = facePoint(f.b, f.face, 0.22, 0);
+        const faceW = f.face === 0 || f.face === 1 ? f.b.w : f.b.d;
+        _e.set(0, p.ry, 0);
+        _q.setFromEuler(_e);
+        _m.compose(_v.set(p.x, f.b.h / 2, p.z), _q, new THREE.Vector3(faceW, f.b.h, 1));
+        mesh.setMatrixAt(i, _m);
+        _c.setHSL(0.08, 0.05, 0.82 + Math.random() * 0.18);
+        mesh.setColorAt(i, _c);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    });
+  }, [city, windows, puddles, wrapSlots, vSigns]);
 
   return (
     <group>
@@ -285,6 +757,10 @@ function CityFabric({ city }) {
       </instancedMesh>
       <instancedMesh ref={signsRef} args={[null, null, city.buildings.length]} key={`s-${city.key}`}>
         <planeGeometry args={[2.2, 9]} />
+        <meshBasicMaterial map={signTex} transparent toneMapped={false} />
+      </instancedMesh>
+      <instancedMesh ref={vSignsRef} args={[null, null, vSigns.length]} key={`v-${city.key}`}>
+        <planeGeometry args={[1.6, 13]} />
         <meshBasicMaterial toneMapped={false} />
       </instancedMesh>
       <instancedMesh ref={windowsRef} args={[null, null, windows.length]} key={`w-${city.key}`}>
@@ -297,8 +773,26 @@ function CityFabric({ city }) {
       </instancedMesh>
       <instancedMesh ref={puddlesRef} args={[null, null, puddles.length]} key={`p-${city.key}`}>
         <circleGeometry args={[1, 20]} />
-        <meshBasicMaterial transparent opacity={0.14} blending={THREE.AdditiveBlending} depthWrite={false} />
+        <meshBasicMaterial ref={puddleMatRef} transparent opacity={PUDDLE_BASE_OPACITY} blending={THREE.AdditiveBlending} depthWrite={false} />
       </instancedMesh>
+      {/* Building wraps: lit-window textures on every face, instanced
+          per (variant, height bucket). The instanced box keeps its
+          per-instance tint underneath; the wrap is the inhabited read. */}
+      {Object.entries(wrapSlots).map(([key, faces]) => (
+        <instancedMesh
+          key={`wrap-${city.key}-${key}`}
+          ref={(el) => { wrapRefs.current[key] = el; }}
+          args={[null, null, faces.length]}
+        >
+          <planeGeometry args={[1, 1]} />
+          <meshBasicMaterial
+            ref={(el) => { wrapMatsRef.current[key] = el; }}
+            map={wrapTex[key]}
+            toneMapped={false}
+            side={THREE.DoubleSide}
+          />
+        </instancedMesh>
+      ))}
     </group>
   );
 }
@@ -307,6 +801,15 @@ function TyrellPyramids({ city }) {
   const tex = useMemo(() => pyramidWindowTexture(), []);
   const tiers = [86, 70, 54, 40, 28, 18];
   const heights = [26, 24, 22, 20, 18, 16];
+  // One texture clone per tier, tiled so the window grid keeps ~2 m
+  // windows whether the tier is 86 m or 18 m wide — the base texture
+  // stretched over the whole pyramid gave 7 m windows on the base.
+  const tierTexs = useMemo(() => tiers.map((w, i) => {
+    const t = tex.clone();
+    t.repeat.set(w / 24, heights[i] / 24);
+    t.needsUpdate = true;
+    return t;
+  }), [tex]);
   return (
     <group>
       {[0, 1].map((pi) => {
@@ -318,7 +821,7 @@ function TyrellPyramids({ city }) {
               const el = (
                 <mesh key={i} position={[0, y + heights[i] / 2, 0]}>
                   <boxGeometry args={[w, heights[i], w]} />
-                  <meshStandardMaterial map={tex} emissive="#d9a441" emissiveMap={tex} emissiveIntensity={0.55} roughness={0.8} metalness={0.2} />
+                  <meshStandardMaterial map={tierTexs[i]} emissive="#d9a441" emissiveMap={tierTexs[i]} emissiveIntensity={0.65} roughness={0.8} metalness={0.2} />
                 </mesh>
               );
               y += heights[i];
@@ -347,11 +850,18 @@ function TyrellPyramids({ city }) {
 }
 
 function WallaceTower({ city }) {
+  const tex = useMemo(() => wallaceTowerTexture(), []);
+  const towerTex = useMemo(() => {
+    const t = tex.clone();
+    t.repeat.set(1, 2);
+    t.needsUpdate = true;
+    return t;
+  }, [tex]);
   return (
     <group position={[city.cx, 0, city.cz]}>
       <mesh position={[0, 70, 0]}>
         <boxGeometry args={[58, 140, 58]} />
-        <meshStandardMaterial color="#6b5a3a" roughness={0.95} metalness={0.05} />
+        <meshStandardMaterial map={towerTex} emissive="#d9a441" emissiveMap={towerTex} emissiveIntensity={0.5} roughness={0.95} metalness={0.05} />
       </mesh>
       {[-20, -7, 7, 20].map((lx) => (
         <mesh key={lx} position={[lx, 70, 29.4]}>
@@ -372,6 +882,13 @@ function WallaceTower({ city }) {
 }
 
 function VegasStatue({ city }) {
+  const tex = useMemo(() => vegasRuinTexture(), []);
+  const ruinTex = useMemo(() => {
+    const t = tex.clone();
+    t.repeat.set(1, 2);
+    t.needsUpdate = true;
+    return t;
+  }, [tex]);
   return (
     <group position={[city.cx, 0, city.cz]} rotation={[0, 0.4, 0.06]}>
       <mesh position={[0, 22, 0]}>
@@ -386,11 +903,12 @@ function VegasStatue({ city }) {
         <boxGeometry args={[7, 30, 7]} />
         <meshStandardMaterial color={DUST} roughness={1} metalness={0} />
       </mesh>
-      {/* Ruined casino towers leaning in the dust. */}
+      {/* Ruined casino towers leaning in the dust — derelict wraps:
+          mostly dark windows, a few dying amber ones. */}
       {[[-90, -60, 0.22, 46], [80, -70, -0.18, 38], [-60, 80, 0.3, 30]].map(([x, z, tilt, h]) => (
         <mesh key={`${x}-${z}`} position={[x, h / 2, z]} rotation={[0, 0, tilt]}>
           <boxGeometry args={[24, h, 24]} />
-          <meshStandardMaterial color="#3d2c1c" roughness={1} metalness={0} />
+          <meshStandardMaterial map={ruinTex} emissive="#ff8c1a" emissiveMap={ruinTex} emissiveIntensity={0.35} roughness={1} metalness={0} />
         </mesh>
       ))}
     </group>
@@ -405,26 +923,51 @@ function Megastructure({ city }) {
 
 function HoloAd({ city, reduced }) {
   const tex = useMemo(() => holoTexture(city.holoLabel, city.holo), [city]);
+  const tex2 = useMemo(() => holoTexture(city.holo2, city.holo, 'text'), [city]);
   const matRef = useRef(null);
+  const mat2Ref = useRef(null);
   const tallest = city.tallest;
+  const secondTallest = city.secondTallest;
   useFrame(({ clock }) => {
-    const m = matRef.current;
-    if (!m) return;
     const t = clock.elapsedTime;
-    if (reduced) {
-      m.opacity = 0.85;
-      return;
+    const m = matRef.current;
+    if (m) {
+      if (reduced) {
+        m.opacity = 0.85;
+      } else {
+        const flicker = Math.sin(t * 13.7) > 0.96 ? 0.35 : 1;
+        m.opacity = (0.72 + 0.18 * Math.sin(t * 0.7)) * flicker;
+        tex.offset.y = (t * 0.01) % 1;
+      }
     }
-    const flicker = Math.sin(t * 13.7) > 0.96 ? 0.35 : 1;
-    m.opacity = (0.72 + 0.18 * Math.sin(t * 0.7)) * flicker;
-    tex.offset.y = (t * 0.01) % 1;
+    // The second holo breathes on its own phase and flickers harder —
+    // a dead entertainer's loop, repeating in an emptier room.
+    const m2 = mat2Ref.current;
+    if (m2) {
+      if (reduced) {
+        m2.opacity = 0.7;
+      } else {
+        const flicker2 = Math.sin(t * 9.3 + 2.4) > 0.9 ? 0.3 : 1;
+        m2.opacity = (0.58 + 0.14 * Math.sin(t * 0.5 + 1.7)) * flicker2;
+        tex2.offset.y = (t * 0.008 + 0.5) % 1;
+      }
+    }
   });
   if (!tallest) return null;
+  const secondFace = secondTallest ? facePoint(secondTallest, secondTallest.signFace, 0.6, 0) : null;
   return (
-    <mesh position={[tallest.x, tallest.h * 0.55, tallest.z - tallest.d / 2 - 0.6]} rotation={[0, Math.PI, 0]}>
-      <planeGeometry args={[34, 51]} />
-      <meshBasicMaterial ref={matRef} map={tex} transparent opacity={0.85} toneMapped={false} side={THREE.DoubleSide} />
-    </mesh>
+    <group>
+      <mesh position={[tallest.x, tallest.h * 0.55, tallest.z - tallest.d / 2 - 0.6]} rotation={[0, Math.PI, 0]}>
+        <planeGeometry args={[34, 51]} />
+        <meshBasicMaterial ref={matRef} map={tex} transparent opacity={0.85} toneMapped={false} side={THREE.DoubleSide} />
+      </mesh>
+      {secondTallest && secondFace && (
+        <mesh position={[secondFace.x, secondTallest.h * 0.5, secondFace.z]} rotation={[0, secondFace.ry, 0]}>
+          <planeGeometry args={[22, 33]} />
+          <meshBasicMaterial ref={mat2Ref} map={tex2} transparent opacity={0.7} toneMapped={false} side={THREE.DoubleSide} />
+        </mesh>
+      )}
+    </group>
   );
 }
 
@@ -440,11 +983,11 @@ function SearchlightBeams({ city, reduced }) {
   });
   return (
     <group ref={groupRef}>
-      {[0, 1].map((i) => (
-        <group key={i} position={[city.cx + (i === 0 ? -120 : 120), 60, city.cz + (i === 0 ? 60 : -60)]}>
+      {[[-120, 60], [120, -60], [0, 150]].map(([dx, dz], i) => (
+        <group key={i} position={[city.cx + dx, 60, city.cz + dz]}>
           <mesh position={[0, 55, 0]}>
             <coneGeometry args={[9, 130, 12, 1, true]} />
-            <meshBasicMaterial color="#cfe4ff" transparent opacity={0.07} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
+            <meshBasicMaterial color="#cfe4ff" transparent opacity={0.09} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
           </mesh>
           <mesh position={[0, 0, 0]}>
             <cylinderGeometry args={[2, 2.6, 4, 10]} />
@@ -460,7 +1003,7 @@ function Steam({ city, reduced }) {
   const groupRef = useRef(null);
   const vents = useMemo(() => {
     const list = [];
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 10; i++) {
       const a = Math.random() * Math.PI * 2;
       const r = 60 + Math.random() * (city.radius - 90);
       list.push({ x: city.cx + Math.cos(a) * r, z: city.cz + Math.sin(a) * r, phase: Math.random() * 10 });
@@ -483,7 +1026,7 @@ function Steam({ city, reduced }) {
     <group ref={groupRef}>
       {vents.map((v, i) => (
         <mesh key={i} position={[v.x, 1, v.z]} rotation={[0, 0, 0]}>
-          <planeGeometry args={[6, 8]} />
+          <planeGeometry args={[7, 10]} />
           <meshBasicMaterial color="#aebfd0" transparent opacity={0.14} depthWrite={false} side={THREE.DoubleSide} />
         </mesh>
       ))}
@@ -494,7 +1037,49 @@ function Steam({ city, reduced }) {
 function Crowd({ city }) {
   const bodiesRef = useRef(null);
   const umbrellasRef = useRef(null);
-  const withUmbrella = useMemo(() => city.crowd.filter((p) => p.umbrella), [city]);
+  const withUmbrella = useMemo(
+    () => city.crowd.map((p, ci) => ({ ...p, ci })).filter((p) => p.umbrella),
+    [city],
+  );
+  // Slow milling drift: each figure wanders a small circle around its
+  // seeded spot, facing where it walks. The street reads alive without
+  // anyone going anywhere — 2049's crowd is sparse and slow.
+  const wander = useMemo(() => city.crowd.map(() => ({
+    r: 2 + Math.random() * 5,
+    speed: (0.05 + Math.random() * 0.12) * (Math.random() < 0.5 ? 1 : -1),
+    phase: Math.random() * Math.PI * 2,
+  })), [city]);
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime;
+    const b = bodiesRef.current;
+    if (b) {
+      city.crowd.forEach((p, i) => {
+        const w = wander[i];
+        const a = w.phase + t * w.speed;
+        const x = p.x + Math.cos(a) * w.r;
+        const z = p.z + Math.sin(a) * w.r;
+        _e.set(0, a + (w.speed > 0 ? Math.PI / 2 : -Math.PI / 2), 0);
+        _q.setFromEuler(_e);
+        _m.compose(_v.set(x, p.h / 2, z), _q, new THREE.Vector3(1, p.h / 1.7, 1));
+        b.setMatrixAt(i, _m);
+      });
+      b.instanceMatrix.needsUpdate = true;
+    }
+    const u = umbrellasRef.current;
+    if (u) {
+      withUmbrella.forEach((p, i) => {
+        const w = wander[p.ci];
+        const a = w.phase + t * w.speed;
+        const x = p.x + Math.cos(a) * w.r;
+        const z = p.z + Math.sin(a) * w.r;
+        _e.set(0, p.rot, 0);
+        _q.setFromEuler(_e);
+        _m.compose(_v.set(x, p.h + 0.15, z), _q, new THREE.Vector3(1, 1, 1));
+        u.setMatrixAt(i, _m);
+      });
+      u.instanceMatrix.needsUpdate = true;
+    }
+  });
   useLayoutEffect(() => {
     const b = bodiesRef.current;
     city.crowd.forEach((p, i) => {
@@ -513,8 +1098,13 @@ function Crowd({ city }) {
       _q.setFromEuler(_e);
       _m.compose(_v.set(p.x, p.h + 0.15, p.z), _q, new THREE.Vector3(1, 1, 1));
       u.setMatrixAt(i, _m);
+      // A few umbrellas glow from underneath — the 1982 read of faces
+      // lit by their own umbrella handles — in the city's own neon.
+      _c.set(Math.random() < 0.15 ? city.neon[i % city.neon.length] : '#232830');
+      u.setColorAt(i, _c);
     });
     u.instanceMatrix.needsUpdate = true;
+    if (u.instanceColor) u.instanceColor.needsUpdate = true;
   }, [city, withUmbrella]);
   return (
     <group>
@@ -524,13 +1114,15 @@ function Crowd({ city }) {
       </instancedMesh>
       <instancedMesh ref={umbrellasRef} args={[null, null, withUmbrella.length]}>
         <coneGeometry args={[0.75, 0.3, 10]} />
-        <meshStandardMaterial color="#232830" roughness={0.9} metalness={0.1} />
+        {/* White base: the per-umbrella instanceColor carries the tint. */}
+        <meshStandardMaterial color="#ffffff" roughness={0.9} metalness={0.1} />
       </instancedMesh>
     </group>
   );
 }
 
 function MarketStalls({ city }) {
+  const awnTex = useMemo(() => awningTexture(), []);
   const stalls = useMemo(() => {
     const list = [];
     for (let i = 0; i < 8; i++) {
@@ -555,7 +1147,7 @@ function MarketStalls({ city }) {
           </mesh>
           <mesh position={[0, 2.6, 0]} rotation={[0.25, 0, 0]}>
             <planeGeometry args={[4.6, 3]} />
-            <meshBasicMaterial color={s.color} toneMapped={false} side={THREE.DoubleSide} />
+            <meshBasicMaterial map={awnTex} color={s.color} transparent toneMapped={false} side={THREE.DoubleSide} />
           </mesh>
           <mesh position={[0, 2.4, 0]}>
             <sphereGeometry args={[0.35, 8, 8]} />
@@ -568,17 +1160,54 @@ function MarketStalls({ city }) {
 }
 
 function Ruins({ ruins }) {
+  const rubbleRef = useRef(null);
+  // Broken chunks scattered around each wreck — the wasteland floor is
+  // never a clean plane. One instanced mesh for the whole field.
+  const rubble = useMemo(() => {
+    const list = [];
+    ruins.forEach((r) => {
+      for (let i = 0; i < 3; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const d = r.w * (0.6 + Math.random() * 0.9);
+        list.push({
+          x: r.x + Math.cos(a) * d,
+          z: r.z + Math.sin(a) * d,
+          s: 0.8 + Math.random() * 2.2,
+          rot: Math.random() * Math.PI,
+        });
+      }
+    });
+    return list;
+  }, [ruins]);
+  useLayoutEffect(() => {
+    const m = rubbleRef.current;
+    if (!m) return;
+    rubble.forEach((rb, i) => {
+      _e.set(0, rb.rot, 0);
+      _q.setFromEuler(_e);
+      _m.compose(_v.set(rb.x, rb.s / 2, rb.z), _q, new THREE.Vector3(rb.s, rb.s * 0.7, rb.s));
+      m.setMatrixAt(i, _m);
+      _c.setHSL(0.08, 0.12, 0.05 + Math.random() * 0.06);
+      m.setColorAt(i, _c);
+    });
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  }, [rubble]);
   return (
     <group>
       {ruins.map((r) => {
-        const geo = r.type === 'rubble-mound'
+        const geo = (r.type === 'rubble-mound' || r.type === 'ash-dune')
           ? <coneGeometry args={[r.w / 2, r.h, 10]} />
           : <boxGeometry args={[r.w, r.h, r.w * 0.7]} />;
+        const color = r.type === 'dead-refinery' ? '#3a2a1a'
+          : r.type === 'ash-dune' ? '#6b5a44'
+          : r.type === 'scrap-pile' ? '#33261a'
+          : '#2e2a24';
         return (
           <mesh key={r.id} position={[r.x, r.h / 2, r.z]} rotation={[r.tilt, r.rot, r.type === 'collapsed-tower' ? r.tilt : 0]}>
             {geo}
             <meshStandardMaterial
-              color={r.type === 'dead-refinery' ? '#3a2a1a' : '#2e2a24'}
+              color={color}
               roughness={1}
               metalness={0.05}
               emissive={r.type === 'dead-refinery' ? '#7a2d08' : '#101010'}
@@ -587,12 +1216,69 @@ function Ruins({ ruins }) {
           </mesh>
         );
       })}
+      <instancedMesh ref={rubbleRef} args={[null, null, rubble.length]}>
+        <boxGeometry args={[1, 1, 1]} />
+        <meshStandardMaterial color="#ffffff" roughness={1} metalness={0.05} />
+      </instancedMesh>
+    </group>
+  );
+}
+
+function WastelandGround({ ruins }) {
+  // TERRAIN (Dec 6): scorch discs under the dead refineries and burnt
+  // hulls, pale ash drifts around the rubble and fallen towers — the
+  // plain reads as a nuclear wasteland, not a flat brown floor.
+  const scorchRef = useRef(null);
+  const ashRef = useRef(null);
+  const ground = useMemo(() => makeRuinGround(ruins), [ruins]);
+  useLayoutEffect(() => {
+    const s = scorchRef.current;
+    if (s) {
+      ground.scorch.forEach((d, i) => {
+        _e.set(-Math.PI / 2, 0, 0);
+        _q.setFromEuler(_e);
+        _m.compose(_v.set(d.x, 0.04, d.z), _q, new THREE.Vector3(d.r, d.r, 1));
+        s.setMatrixAt(i, _m);
+        _c.set('#0d0a07');
+        s.setColorAt(i, _c);
+      });
+      s.instanceMatrix.needsUpdate = true;
+      if (s.instanceColor) s.instanceColor.needsUpdate = true;
+    }
+    const a = ashRef.current;
+    if (a) {
+      ground.ash.forEach((d, i) => {
+        _e.set(-Math.PI / 2, d.rot, 0);
+        _q.setFromEuler(_e);
+        _m.compose(_v.set(d.x, 0.045, d.z), _q, new THREE.Vector3(d.rx, d.rz, 1));
+        a.setMatrixAt(i, _m);
+        _c.set('#6b5d4a');
+        a.setColorAt(i, _c);
+      });
+      a.instanceMatrix.needsUpdate = true;
+      if (a.instanceColor) a.instanceColor.needsUpdate = true;
+    }
+  }, [ground]);
+  return (
+    <group>
+      {ground.scorch.length > 0 && (
+        <instancedMesh ref={scorchRef} args={[null, null, ground.scorch.length]} key="scorch">
+          <circleGeometry args={[1, 24]} />
+          <meshBasicMaterial transparent opacity={0.55} depthWrite={false} />
+        </instancedMesh>
+      )}
+      {ground.ash.length > 0 && (
+        <instancedMesh ref={ashRef} args={[null, null, ground.ash.length]} key="ash">
+          <circleGeometry args={[1, 24]} />
+          <meshBasicMaterial transparent opacity={0.3} depthWrite={false} />
+        </instancedMesh>
+      )}
     </group>
   );
 }
 
 function Blimp({ city, reduced }) {
-  const tex = useMemo(() => blimpScreenTexture(), []);
+  const tex = useMemo(() => blimpScreenTexture(city.holo), [city]);
   const groupRef = useRef(null);
   useFrame(({ clock }) => {
     if (!groupRef.current) return;
@@ -796,9 +1482,60 @@ function Rain({ playerRef }) {
   );
 }
 
+// Station pads: lit rings where the train boards, now glowing in
+// each city's own neon with a soft additive disc and a slow pulse,
+// so the pad reads in the haze from the street.
+function StationPads({ reduced }) {
+  const matsRef = useRef([]);
+  const basesRef = useRef([]);
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime;
+    matsRef.current.forEach((m, i) => {
+      if (!m) return;
+      const base = basesRef.current[i] || 0.6;
+      m.opacity = reduced ? base : base * (0.8 + 0.2 * Math.sin(t * 0.9 + i * 1.3));
+    });
+  });
+  return (
+    <group>
+      {STATIONS.map((s, si) => {
+        const city = cityByKey(s.city);
+        const glow = city ? city.neon[0] : '#ffe14d';
+        return (
+          <group key={s.key} position={[s.x, 0, s.z]}>
+            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.06, 0]}>
+              <ringGeometry args={[6, 8, 32]} />
+              <meshBasicMaterial
+                ref={(el) => { matsRef.current[si * 2] = el; basesRef.current[si * 2] = 0.7; }}
+                color={glow} toneMapped={false} transparent opacity={0.7}
+              />
+            </mesh>
+            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.07, 0]}>
+              <circleGeometry args={[8, 32]} />
+              <meshBasicMaterial
+                ref={(el) => { matsRef.current[si * 2 + 1] = el; basesRef.current[si * 2 + 1] = 0.12; }}
+                color={glow} toneMapped={false} transparent opacity={0.12}
+                blending={THREE.AdditiveBlending} depthWrite={false}
+              />
+            </mesh>
+            <mesh position={[0, 3, 0]}>
+              <boxGeometry args={[1.2, 6, 1.2]} />
+              <meshStandardMaterial color="#232830" roughness={0.7} metalness={0.5} />
+            </mesh>
+            <mesh position={[0, 6.4, 0]}>
+              <sphereGeometry args={[0.8, 10, 10]} />
+              <meshBasicMaterial color="#00e5ff" toneMapped={false} />
+            </mesh>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
 // --- the scene --------------------------------------------------------------
 
-export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinnerRef, onRegion, onHud, reduced }) {
+export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinnerRef, orbRef, onOrbLand, onRegion, onHud, reduced, rigFrameRef }) {
   const world = useMemo(() => makeWorld(BLADE_RUNNER_SEED), []);
   const allBuildings = useMemo(() => world.cities.flatMap((c) => c.buildings), [world]);
   const camera = useThree((s) => s.camera);
@@ -816,7 +1553,11 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
 
   useFrame((_, dt) => {
     const clampedDt = Math.min(dt, 0.05);
-    const mode = modeRef.current;
+    // A bad mode can never freeze the world again: anything that is
+    // not a known mode string falls back to 'walk' (the Dec 6 bug put
+    // the OBJECT { current: 'walk' } here, so no branch ran and the
+    // walker and camera sat frozen while rain + trains animated).
+    const mode = resolveRigMode(modeRef.current);
     const input = inputRef.current;
 
     // Fog tint follows the nearest city — colour is the map, even in the air.
@@ -827,6 +1568,7 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       // Look: consume the accumulated drag delta.
       playerRef.current.yaw += (input.lookDx || 0) * 0.0035;
       input.lookDx = 0;
+      input.lookDy = 0;
       const speed = input.run ? RUN_SPEED : WALK_SPEED;
       const fx = -Math.sin(playerRef.current.yaw);
       const fz = -Math.cos(playerRef.current.yaw);
@@ -853,6 +1595,7 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       const lookYaw = Math.PI - p.angle;
       trainLookRef.current += (input.lookDx || 0) * 0.0035;
       input.lookDx = 0;
+      input.lookDy = 0;
       trainLookRef.current = Math.max(-1.2, Math.min(1.2, trainLookRef.current));
       camera.position.set(p.x, p.y + 2.6, p.z);
       camera.rotation.set(0, lookYaw + trainLookRef.current, 0);
@@ -861,6 +1604,7 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
     } else if (mode === 'fly') {
       const yawRate = (input.lookDx || 0) * 0.0022;
       input.lookDx = 0;
+      input.lookDy = 0;
       const next = spinnerStep(spinnerRef.current, {
         fwd: input.fwd || 0,
         strafe: input.strafe || 0,
@@ -886,10 +1630,14 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       playerRef.current.x = next.x;
       playerRef.current.z = next.z;
       playerRef.current.yaw = next.yaw;
+    } else if (mode === 'orb') {
+      // The OrbRig owns the camera in orb mode (first person inside
+      // the bubble); this frame only feeds the HUD below.
     }
 
     // Region + HUD, throttled to every 15th frame.
     frameRef.current += 1;
+    if (rigFrameRef) rigFrameRef.current = frameRef.current;
     if (frameRef.current % 15 === 0) {
       const region = regionAt(playerRef.current.x, playerRef.current.z);
       if (region.name !== regionRef.current) {
@@ -899,8 +1647,10 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       const snap = {
         mode,
         region: region.name,
-        altitude: mode === 'fly' ? Math.round(spinnerRef.current.y) : 0,
-        speed: mode === 'fly' ? Math.round(spinnerRef.current.speed * 3.6) : 0,
+        altitude: mode === 'fly' ? Math.round(spinnerRef.current.y)
+          : mode === 'orb' ? Math.round(orbRef.current.y) : 0,
+        speed: mode === 'fly' ? Math.round(spinnerRef.current.speed * 3.6)
+          : mode === 'orb' ? Math.round(orbRef.current.speed * 3.6) : 0,
         trainCity: mode === 'train' ? (cityByKey(trainRef.current.cityKey) || stationCity).name : '',
       };
       const prev = hudRef.current;
@@ -911,8 +1661,6 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       }
     }
   });
-
-  const tealCity = world.cities[0];
 
   return (
     <group>
@@ -929,39 +1677,28 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
         />
       ))}
       <Ground world={world} />
-      {world.cities.map((city) => (
+      {world.cities.map((city, ci) => (
         <group key={city.key}>
-          <CityFabric city={city} />
+          <CityFabric city={city} index={ci} />
           <Megastructure city={city} />
           <HoloAd city={city} reduced={reduced} />
           <SearchlightBeams city={city} reduced={reduced} />
           <Steam city={city} reduced={reduced} />
           <Crowd city={city} />
+          <Blimp city={city} reduced={reduced} />
         </group>
       ))}
-      <MarketStalls city={tealCity} />
+      {world.cities.filter((c) => c.market).map((city) => (
+        <MarketStalls key={city.key} city={city} />
+      ))}
       <Ruins ruins={world.ruins} />
-      <Blimp city={tealCity} reduced={reduced} />
+      <WastelandGround ruins={world.ruins} />
       <Trains world={world} trainRef={trainRef} />
       <SpinnerCraft spinnerRef={spinnerRef} />
+      <OrbModel orbRef={orbRef} />
+      <OrbRig inputRef={inputRef} modeRef={modeRef} orbRef={orbRef} playerRef={playerRef} onOrbLand={onOrbLand} />
       <Rain playerRef={playerRef} />
-      {/* Station pads: lit rings where the train boards. */}
-      {STATIONS.map((s) => (
-        <group key={s.key} position={[s.x, 0, s.z]}>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.06, 0]}>
-            <ringGeometry args={[6, 8, 32]} />
-            <meshBasicMaterial color="#ffe14d" toneMapped={false} transparent opacity={0.7} />
-          </mesh>
-          <mesh position={[0, 3, 0]}>
-            <boxGeometry args={[1.2, 6, 1.2]} />
-            <meshStandardMaterial color="#232830" roughness={0.7} metalness={0.5} />
-          </mesh>
-          <mesh position={[0, 6.4, 0]}>
-            <sphereGeometry args={[0.8, 10, 10]} />
-            <meshBasicMaterial color="#00e5ff" toneMapped={false} />
-          </mesh>
-        </group>
-      ))}
+      <StationPads reduced={reduced} />
     </group>
   );
 }

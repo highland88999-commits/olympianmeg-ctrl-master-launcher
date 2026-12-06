@@ -8,8 +8,13 @@
 // the cities and across them (the long-range ships are the SHIPS
 // part's, not this world's).
 //
-// First-person walk + train ride + spinner flight. WebGL via
-// @react-three/fiber (the Annwn / Mars 2 stack), scene loads
+// First-person walk + train ride + spinner flight + the summonable
+// ORB SPACESHIP (Merlin, Dec 6 ~10:48 — "Need an orb to call in here
+// like from mars 2"): a plain circle ORB orb calls the see-through
+// orb in at the walker's feet; fly it with the left stick, look with
+// a drag (the look stays where left — lib/look-hold.js), RISE / SINK /
+// LAND orbs; landing steps the walker back out onto the street.
+// WebGL via @react-three/fiber (the Annwn / Mars 2 stack), scene loads
 // client-side only. Plain-English HUD, mobile-first: touch stick on
 // the left, drag-to-look on the right, no desktop-only controls.
 
@@ -22,6 +27,7 @@ import { useSceneContextGuard } from '@/components/SceneContextGuard';
 import OrbButton from '@/components/world/OrbButton';
 import { BLADE_RUNNER_WORLD_NAME, SPAWN, nearestStation } from '@/lib/blade-runner/world';
 import { SPINNER_TOP_SPEED_MPS, spinnerSpawn } from '@/lib/blade-runner/spinner';
+import { ORB_TOP_SPEED_MPS, orbSpawn, summonOrbState } from '@/lib/blade-runner/orb';
 // SOUL HEAT (Merlin, Dec 6 ~08:43 — 'top left for soul heat'):
 // the soul population control display, mounted top left on this HUD.
 import { FiveStars } from '@/components/soul-control/FiveStars';
@@ -43,25 +49,31 @@ const BladeRunnerScene = dynamic(() => import('./world3d').then((m) => m.BladeRu
 
 const STICK_RADIUS = 60;
 const ACCENT = '#00e5ff';
+// The orb's accent: gold, the 2049 palette (gunmetal + gold), so the
+// ORB / RISE / SINK / LAND orbs read as the orb's own controls.
+const ORB_ACCENT = '#d4af37';
 
 const MODE_LABEL = {
   walk: 'WALKING',
   train: 'RIDING THE TRAIN',
   fly: 'FLYING THE SPINNER',
+  orb: 'RIDING THE ORB',
 };
 
 export default function BladeRunnerPage() {
   const sceneGuard = useSceneContextGuard({ label: 'BLADE RUNNER' });
 
   const playerRef = useRef({ x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw });
-  const inputRef = useRef({ fwd: 0, strafe: 0, run: false, lookDx: 0, up: false, down: false, land: false });
-  const modeRef = useRef({ current: 'walk' });
+  const inputRef = useRef({ fwd: 0, strafe: 0, run: false, lookDx: 0, lookDy: 0, up: false, down: false, land: false });
+  const rigFrameRef = useRef(0); // rig frame counter, mirrored for the probe hook
+  const modeRef = useRef('walk');
   const trainRef = useRef({ cityKey: 'teal-city', t: 0, loopT: {} });
   const spinnerRef = useRef(spinnerSpawn(SPAWN.x + 6, SPAWN.z));
+  const orbRef = useRef(orbSpawn(SPAWN.x, SPAWN.z));
   const keysRef = useRef(new Set());
-  const dragRef = useRef({ active: false, lastX: 0 });
+  const dragRef = useRef({ active: false, lastX: 0, lastY: 0 });
   const stickRef = useRef({ id: null, ox: 0, oy: 0 });
-  const lookTouchRef = useRef({ id: null, lastX: 0 });
+  const lookTouchRef = useRef({ id: null, lastX: 0, lastY: 0 });
 
   const [mode, setMode] = useState('walk');
   const [region, setRegion] = useState('Teal City');
@@ -129,9 +141,34 @@ export default function BladeRunnerPage() {
     inputRef.current.land = true;
   }, []);
 
+  // THE ORB (Merlin, Dec 6 ~10:48): call the see-through orb
+  // spaceship in at the walker's feet — it rises on its own to
+  // hover, and the pilot takes over there. One orb per user:
+  // summoning again moves the same orb to the walker.
+  const summonOrb = useCallback(() => {
+    orbRef.current = summonOrbState(playerRef.current.x, playerRef.current.z, playerRef.current.yaw);
+    setModeBoth('orb');
+  }, [setModeBoth]);
+
+  const landOrb = useCallback(() => {
+    inputRef.current.land = true;
+  }, []);
+
+  // The orb rig calls this the moment the auto-landing has touched
+  // down slow: the walker is already stepped out beside the orb.
+  const onOrbLand = useCallback(() => {
+    setModeBoth('walk');
+  }, [setModeBoth]);
+
   const onHud = useCallback((snap) => {
-    setMode(snap.mode);
-    modeRef.current = snap.mode;
+    // Only a known mode string may move the HUD state or the ref: a
+    // bad mode is ignored, never stored (the Dec 6 bug stored the
+    // OBJECT { current: 'walk' } as the mode, which blanked the mode
+    // label and hid the FLY + TRAIN orbs).
+    if (typeof snap.mode === 'string' && MODE_LABEL[snap.mode]) {
+      setMode(snap.mode);
+      modeRef.current = snap.mode;
+    }
     setRegion(snap.region);
     setHud({ altitude: snap.altitude, speed: snap.speed, trainCity: snap.trainCity });
   }, []);
@@ -168,7 +205,9 @@ export default function BladeRunnerPage() {
         get mode() { return modeRef.current; },
         get player() { return { ...playerRef.current }; },
         get spinner() { return { ...spinnerRef.current }; },
+        get orb() { return { ...orbRef.current }; },
         get train() { return { ...trainRef.current }; },
+        get frames() { return rigFrameRef.current; },
         teleport(x, z) {
           playerRef.current.x = x;
           playerRef.current.z = z;
@@ -179,9 +218,11 @@ export default function BladeRunnerPage() {
         },
         summonSpinner() { summonSpinner(); },
         landSpinner() { landSpinner(); },
+        summonOrb() { summonOrb(); },
+        landOrb() { landOrb(); },
       };
     } catch { /* probe hook is best-effort */ }
-  }, [boardTrain, summonSpinner, landSpinner]);
+  }, [boardTrain, summonSpinner, landSpinner, summonOrb, landOrb]);
 
   // --- keyboard -------------------------------------------------------------
   const applyKeys = useCallback(() => {
@@ -205,6 +246,8 @@ export default function BladeRunnerPage() {
       }
       if (key === 'f' && modeRef.current === 'walk') summonSpinner();
       else if (key === 'f' && modeRef.current === 'fly') landSpinner();
+      if (key === 'o' && modeRef.current === 'walk') summonOrb();
+      else if (key === 'o' && modeRef.current === 'orb') landOrb();
       if (key === 't' && modeRef.current === 'walk' && nearStation) boardTrain(nearStation);
       else if (key === 't' && modeRef.current === 'train') getOffTrain();
     };
@@ -218,18 +261,22 @@ export default function BladeRunnerPage() {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
     };
-  }, [applyKeys, summonSpinner, landSpinner, boardTrain, getOffTrain, nearStation]);
+  }, [applyKeys, summonSpinner, landSpinner, summonOrb, landOrb, boardTrain, getOffTrain, nearStation]);
 
   // --- mouse drag to look (desktop) -----------------------------------------
+  // lookDy rides with lookDx: the orb rig needs the vertical drag
+  // (look-hold pitch); walk / train / fly zero it each frame.
   const onPointerDown = (e) => {
     if (e.pointerType !== 'mouse') return;
-    dragRef.current = { active: true, lastX: e.clientX };
+    dragRef.current = { active: true, lastX: e.clientX, lastY: e.clientY };
     e.currentTarget.setPointerCapture(e.pointerId);
   };
   const onPointerMove = (e) => {
     if (!dragRef.current.active || e.pointerType !== 'mouse') return;
     inputRef.current.lookDx += e.clientX - dragRef.current.lastX;
+    inputRef.current.lookDy += e.clientY - dragRef.current.lastY;
     dragRef.current.lastX = e.clientX;
+    dragRef.current.lastY = e.clientY;
   };
   const onPointerUp = () => {
     dragRef.current.active = false;
@@ -273,7 +320,7 @@ export default function BladeRunnerPage() {
   const onLookStart = (e) => {
     const t = e.changedTouches[0];
     if (!t || lookTouchRef.current.id !== null) return;
-    lookTouchRef.current = { id: t.identifier, lastX: t.clientX };
+    lookTouchRef.current = { id: t.identifier, lastX: t.clientX, lastY: t.clientY };
   };
   const onLookMove = (e) => {
     const l = lookTouchRef.current;
@@ -281,7 +328,9 @@ export default function BladeRunnerPage() {
     for (const t of Array.from(e.changedTouches)) {
       if (t.identifier !== l.id) continue;
       inputRef.current.lookDx += t.clientX - l.lastX;
+      inputRef.current.lookDy += t.clientY - l.lastY;
       lookTouchRef.current.lastX = t.clientX;
+      lookTouchRef.current.lastY = t.clientY;
     }
   };
   const onLookEnd = (e) => {
@@ -289,7 +338,7 @@ export default function BladeRunnerPage() {
     if (l.id === null) return;
     for (const t of Array.from(e.changedTouches)) {
       if (t.identifier !== l.id) continue;
-      lookTouchRef.current = { id: null, lastX: 0 };
+      lookTouchRef.current = { id: null, lastX: 0, lastY: 0 };
     }
   };
 
@@ -297,7 +346,9 @@ export default function BladeRunnerPage() {
     ? `Riding the ${hud.trainCity} loop — get off at the station`
     : mode === 'fly'
       ? `Flying the spinner — ${hud.altitude} m up, ${hud.speed} km/h (top ${Math.round(SPINNER_TOP_SPEED_MPS * 3.6)} km/h)`
-      : 'On foot in the rain — walk to a glowing station ring to ride the train';
+      : mode === 'orb'
+        ? `Riding the orb — ${hud.altitude} m up, ${hud.speed} km/h (top ${Math.round(ORB_TOP_SPEED_MPS * 3.6)} km/h)`
+        : 'On foot in the rain — walk to a glowing station ring to ride the train';
 
   return (
     <main className="fixed inset-0 overflow-hidden text-white" style={{ touchAction: 'none', background: '#0d1420' }}>
@@ -322,9 +373,12 @@ export default function BladeRunnerPage() {
             modeRef={modeRef}
             trainRef={trainRef}
             spinnerRef={spinnerRef}
+            orbRef={orbRef}
+            onOrbLand={onOrbLand}
             onRegion={onRegion}
             onHud={onHud}
             reduced={reduced}
+            rigFrameRef={rigFrameRef}
           />
         </Canvas>
       </div>
@@ -377,7 +431,7 @@ export default function BladeRunnerPage() {
         <p className="mt-3 rounded-full px-4 py-2 text-xs text-stone-200" style={{ background: 'rgba(13, 20, 32, 0.75)' }}>
           {touchUI
             ? `${modeLine} · Left stick to move · drag the right side to look`
-            : `${modeLine} · WASD or arrows to move · drag to look · Shift to run · F to fly the spinner · T to board the train`}
+            : `${modeLine} · WASD or arrows to move · drag to look · Shift to run · F to fly the spinner · O to call the orb · T to board the train`}
         </p>
       </div>
 
@@ -445,10 +499,15 @@ export default function BladeRunnerPage() {
           </OrbButton>
         )}
         {mode === 'walk' && (
-          <OrbButton ariaLabel="Fly the spinner" accent={ACCENT} onClick={summonSpinner}>
-            <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>▲</span>
-            <span style={{ fontSize: 9 }}>FLY</span>
-          </OrbButton>
+          <>
+            <OrbButton ariaLabel="Fly the spinner" accent={ACCENT} onClick={summonSpinner}>
+              <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>▲</span>
+              <span style={{ fontSize: 9 }}>FLY</span>
+            </OrbButton>
+            <OrbButton fn="orbit" ariaLabel="Call in the orb" accent={ORB_ACCENT} onClick={summonOrb}>
+              <span style={{ fontSize: 9 }}>ORB</span>
+            </OrbButton>
+          </>
         )}
         {mode === 'train' && (
           <OrbButton ariaLabel="Get off the train" accent={ACCENT} onClick={getOffTrain}>
@@ -479,6 +538,34 @@ export default function BladeRunnerPage() {
               <span style={{ fontSize: 9 }}>SINK</span>
             </OrbButton>
             <OrbButton ariaLabel="Land the spinner" accent={ACCENT} onClick={landSpinner}>
+              <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>⬇</span>
+              <span style={{ fontSize: 9 }}>LAND</span>
+            </OrbButton>
+          </>
+        )}
+        {mode === 'orb' && (
+          <>
+            <OrbButton
+              ariaLabel="Climb higher in the orb"
+              accent={ORB_ACCENT}
+              onPointerDown={() => { inputRef.current.up = true; }}
+              onPointerUp={() => { inputRef.current.up = false; }}
+              onPointerLeave={() => { inputRef.current.up = false; }}
+            >
+              <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>▲</span>
+              <span style={{ fontSize: 9 }}>RISE</span>
+            </OrbButton>
+            <OrbButton
+              ariaLabel="Sink lower in the orb"
+              accent={ORB_ACCENT}
+              onPointerDown={() => { inputRef.current.down = true; }}
+              onPointerUp={() => { inputRef.current.down = false; }}
+              onPointerLeave={() => { inputRef.current.down = false; }}
+            >
+              <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>▼</span>
+              <span style={{ fontSize: 9 }}>SINK</span>
+            </OrbButton>
+            <OrbButton ariaLabel="Land the orb" accent={ORB_ACCENT} onClick={landOrb}>
               <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>⬇</span>
               <span style={{ fontSize: 9 }}>LAND</span>
             </OrbButton>
