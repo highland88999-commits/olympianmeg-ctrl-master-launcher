@@ -451,7 +451,9 @@ describe('mars-2 space: the solar system', () => {
     assert.match(space, /ringGeometry/, 'Saturn wears its rings');
     assert.match(space, /VanGoghText/, 'each planet wears its name');
     assert.match(space, /camera\.position\.set\(ship\.x, ship\.y, ship\.z\)/, 'the camera sits inside the orb');
-    assert.match(space, /recenterLookOffset/, 'the gaze recenters on release');
+    assert.ok(!space.includes('recenterLookOffset'), 'the gaze holds — no ease-back on release (Merlin Dec 6: look stays where left)');
+    assert.match(space, /clampLookPitch/, 'the look runs to the hub ±84° pitch');
+    assert.match(space, /applyLookOffset/, 'the pull steers orientation with the user look');
     assert.match(space, /DoubleSide/, 'the glass shell reads from inside and out');
     const scene = read('components/mars2/Mars2Scene.jsx');
     assert.match(scene, /far: 3000/, 'the far plane holds the planets');

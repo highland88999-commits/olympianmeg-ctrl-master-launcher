@@ -78,7 +78,8 @@ import { fetchItunesPreview, fetchSpotifyPreview, soundcloudEmbedUrl, isSoundClo
 import { searchItunes, searchSpotify, ytMusicSearchUrl, listSpotifyPlaylists, listSpotifyPlaylistTracks } from '@/lib/music/search';
 import { checkYouTubeAccess, listOwnPlaylists, listPlaylistTracks, parseYouTubePlaylistId, importYouTubePlaylist, pullYouTubeMusicLibrary, YT_LAST_SYNC_KEY, YT_SYNC_MIN_INTERVAL_MS } from '@/lib/music/youtube';
 import { mountYouTubePlayer } from '@/lib/music/youtube-player';
-import { savePlaybackPosition, loadPlaybackPosition, clearPlaybackPosition } from '@/lib/music/playback-position';
+import { createSoundCloudWidget } from '@/lib/music/soundcloud-player';
+import { savePlaybackPosition, loadPlaybackPosition, clearPlaybackPosition, resolveStartAt } from '@/lib/music/playback-position';
 import { isStandalone, isIOS, getInstallOffer } from '@/lib/music/pwa-install';
 import { trackArtwork, AUDIO_PLACEHOLDER } from '@/lib/music/track-artwork';
 import { YOUTUBE_SCOPES, DRIVE_SCOPES, YOUTUBE_FLOW, DRIVE_FLOW, buildGoogleSignInOptions, readGoogleToken, markPendingGoogleFlow, captureGoogleProviderToken, clearGoogleToken } from '@/lib/music/google-scopes';
@@ -377,6 +378,11 @@ export default function MusicPage() {
   // player mounts INSIDE it on an imperatively created host — never on
   // a React-rendered node (see the effect below for why).
   const ytBoxRef = useRef(null);
+  // The SoundCloud box (the .mu-ytBox div React owns). The Widget API
+  // WRAPS the React-rendered iframe inside it — it never replaces the
+  // node, so React keeps owning it (no single-owner hazard, unlike the
+  // YouTube box above).
+  const scBoxRef = useRef(null);
   // The category slider (its scrollLeft must never rest scrolled).
   // Last position-save time (the onState save is throttled to 5 s).
   const lastPosSaveRef = useRef(0);
@@ -533,16 +539,23 @@ export default function MusicPage() {
       }),
       mediaAlbum: 'Music — Your Library',
       artworkFor: (track) => artworkDataUri(track),
-      onState: ({ playing: nowPlaying, position, duration: dur }) => {
+      onState: ({ playing: nowPlaying, position, duration: dur, candidate }) => {
         setPlaying(nowPlaying);
         if (Number.isFinite(position)) setCurTime(position);
         if (Number.isFinite(dur) && dur > 0) setDuration(dur);
         syncBgNote(nowPlaying);
-        // Save the position while it moves (throttled to 5 s) so a
-        // track resumes where it stopped instead of restarting at 0:00.
+        // Save the position while it moves so a track resumes where it
+        // stopped instead of restarting at 0:00. Audio transports
+        // save throttled to 5 s (a cheap localStorage write, but the
+        // audio clock is always live in the engine anyway). Embed
+        // transports (YouTube / SoundCloud) save on EVERY 1 s poll —
+        // their clock lives in the iframe, and iOS can suspend it
+        // between ticks, so a 5 s lag is a jump-back on resume (Dec 6:
+        // 0:09 → 0:05).
         if (nowPlaying && Number.isFinite(position) && position > 0) {
           const now = Date.now();
-          if (now - (lastPosSaveRef.current || 0) >= 5000) {
+          const isEmbed = candidate && candidate.kind === 'free';
+          if (isEmbed || now - (lastPosSaveRef.current || 0) >= 5000) {
             lastPosSaveRef.current = now;
             const id = currentIdRef.current;
             if (id) savePlaybackPosition(safeLocalStorage(), { trackId: id, position, duration: dur || 0 });
@@ -573,6 +586,26 @@ export default function MusicPage() {
       onEnded: () => { handleTrackEnded(); },
       onNext: () => stepForward(false),
       onPrev: () => stepBack(),
+      // Boundary prefetch (G4): what plays next, so the engine can
+      // resolve its owned URL while the current track is still
+      // playing. Pure advanceTrack over the current refs — no
+      // mutation; null when the queue stops here.
+      peekNextTrack: () => {
+        try {
+          const result = advanceTrack({
+            tracks: tracksRef.current,
+            currentId: currentIdRef.current,
+            queue: queueRef.current,
+            shuffle: shuffleRef.current,
+            repeatMode: repeatModeRef.current,
+            autoAdvance: true,
+          });
+          if (!result || result.action !== 'play') return null;
+          return (tracksRef.current || []).find((x) => x.id === result.id) || null;
+        } catch {
+          return null;
+        }
+      },
       onError: (message) => {
         setPlaying(false);
         // A track that failed from every source is not 'Now playing':
@@ -656,6 +689,65 @@ export default function MusicPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ytEmbedId]);
 
+  // The SoundCloud Widget API turns the embed into a player the
+  // engine can actually hear (PLAY / PAUSE / FINISH + a PLAY_PROGRESS
+  // position feed). Without it the engine could only guess — and
+  // guessed "playing" forever, even after iOS suspended the iframe
+  // on lock.
+  //
+  // Unlike the YouTube IFrame API, SC.Widget does NOT replace the
+  // iframe it is given — it wraps it. So the widget mounts on the
+  // React-rendered iframe inside the React-owned box, and React keeps
+  // owning the node (no single-owner hazard, no removeChild crash).
+  // If the Widget API script fails to load, the plain React iframe
+  // renders and autoplays as today — the engine keeps its optimistic
+  // "playing" (the iframe autoplays, so playing is true; position
+  // stays unknown). Do NOT invent a paused state for that case.
+  //
+  // Honest caveat (Dec 6 2026): whether the widget fires PAUSE when
+  // iOS suspends the iframe is UNVERIFIED — lock-screen
+  // pause-on-suspend for SoundCloud may remain imperfect; his phone
+  // will tell.
+  useEffect(() => {
+    if (typeof window === 'undefined' || !scEmbedUrl) return;
+    const box = scBoxRef.current;
+    if (!box) return;
+    let cancelled = false;
+    let controller = null;
+    createSoundCloudWidget(box.querySelector('iframe'), {
+      onStateChange: (state) => {
+        const engine = engineRef.current;
+        if (!engine || cancelled || !controller) return;
+        if (state === 'playing') {
+          engine.reportEmbedState({ playing: true, position: controller.getCurrentTime(), duration: controller.getDuration() });
+        } else if (state === 'paused') {
+          engine.reportEmbedState({ playing: false, position: controller.getCurrentTime(), duration: controller.getDuration() });
+        } else if (state === 'ended') {
+          engine.reportEmbedState({ playing: false, position: controller.getDuration(), duration: controller.getDuration() });
+          handleTrackEnded();
+        }
+      },
+    }).then((c) => {
+      if (cancelled) {
+        if (c) { try { c.destroy(); } catch {} }
+        return;
+      }
+      // No controller: the Widget API failed to load — the plain
+      // iframe autoplays, so the engine's optimistic "playing" stands.
+      if (!c) return;
+      controller = c;
+      const engine = engineRef.current;
+      if (engine) engine.setEmbedPlayer(c);
+    });
+    return () => {
+      cancelled = true;
+      try { if (controller) controller.destroy(); } catch {}
+      const engine = engineRef.current;
+      if (engine) engine.setEmbedPlayer(null);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scEmbedUrl]);
+
   // The Spotify Embed host (the engine's last-resort transport: the
   // official embed plays a 30-second preview with no sign-in at all).
   // Created once the library has a track with a Spotify URI; the box
@@ -736,8 +828,16 @@ export default function MusicPage() {
     setCurrentId(id);
     // Resume where this track stopped (same track, recent, mid-track):
     // the PWA used to restart every track at 0:00 after a background.
+    // Never seek backwards: the saved position can lag the player's
+    // live clock by up to a 5 s save tick (Dec 6: resume jumped
+    // 0:09 → 0:05), so the later of the two wins.
     const savedAt = loadPlaybackPosition(safeLocalStorage(), id);
-    setCurTime(savedAt);
+    const engineLive = engineRef.current ? engineRef.current.getState() : null;
+    const livePosition = engineLive && engineLive.track && engineLive.track.id === id
+      ? (engineLive.position || 0)
+      : 0;
+    const startAt = resolveStartAt(savedAt, livePosition);
+    setCurTime(startAt);
     // Source selection (Merlin, Dec 4 ~03:08): the system resolves the
     // track to the optimal source automatically — paid services first,
     // then free ones — with no prompt. The engine tries the ordered
@@ -753,7 +853,7 @@ export default function MusicPage() {
       window.open(youTubeSearchUrl(`${t.artist} ${t.title}`), '_blank');
       return;
     }
-    engine.playTrack(t, { startAt: savedAt || undefined });
+    engine.playTrack(t, { startAt: startAt || undefined });
   }
 
   // ADD TO LIBRARY (discovery): a search result becomes a library
@@ -2777,7 +2877,7 @@ export default function MusicPage() {
         <div ref={ytBoxRef} className={`mu-ytBox${ytOpen && ytEmbedId ? ' mu-open' : ''}`}>
           {ytEmbedId && ytApiFailed && <iframe src={`https://www.youtube.com/embed/${ytEmbedId}?autoplay=1&enablejsapi=1&playsinline=1`} allow="autoplay; encrypted-media" allowFullScreen title="YouTube player" />}
         </div>
-        <div className={`mu-ytBox${scOpen && scEmbedUrl ? ' mu-open' : ''}`}>
+        <div ref={scBoxRef} className={`mu-ytBox${scOpen && scEmbedUrl ? ' mu-open' : ''}`}>
           {scEmbedUrl && <iframe src={scEmbedUrl} allow="autoplay; encrypted-media" allowFullScreen title="SoundCloud player" />}
         </div>
         <div className={`mu-ytBox${engineEmbed && engineEmbed.kind === 'spotify-embed' ? ' mu-open' : ''}`}>

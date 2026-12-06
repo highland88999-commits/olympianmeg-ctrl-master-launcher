@@ -34,7 +34,7 @@ test('portal frost is his taller frost cut, registered, current', () => {
   assert.equal(entry.width, 768);
   assert.equal(entry.height, 1376);
   assert.equal(texturePath('hermes-portal-frost'), '/textures/mall/hermes-portal-frost.jpg');
-  assert.equal(TEXTURE_DATABASE.length, 26); // push-all-4 union: head 14 + solar 2 + chain 1 + lava 2 + hermes 2 + stone 4 + ghost-aura 1
+  assert.equal(TEXTURE_DATABASE.length, 27); // push-all-4 union: head 14 + solar 2 + chain 1 + lava 2 + hermes 2 + stone 4 + ghost-aura 1 + drones 1
   // The file in the tree is the photo he sent, byte-identical.
   assert.ok(existsSync(join(ROOT, 'public/textures/mall/hermes-portal-frost.jpg')));
   const bytes = readFileSync(join(ROOT, 'public/textures/mall/hermes-portal-frost.jpg'));

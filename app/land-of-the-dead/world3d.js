@@ -16,9 +16,15 @@
 // wrap, drifting around their anchors.
 //
 // Drag-look is the shared law: the drag sets a TARGET, the frame loop
-// eases the camera toward it (dampLookAngle, 20/s); on release after
-// a real drag, the look eases back to where the drag STARTED at the
-// shared slow rate (recenterLookOffset, 0.8/s). A tap never starts it.
+// eases the camera toward it (dampLookAngle, 20/s) — and the look
+// STAYS where the drag leaves it. No ease-back, no recenter:
+// Merlin, Dec 6 — "Look stays where left", freeroam-style. His
+// Nov 3 ease-back-to-centre flight law does NOT apply here. A drag
+// turns the walker and it stays turned: movement follows
+// forward(yaw), so the drag steers where you walk. Pitch clamps at
+// the hub's ±(π/2 − 0.1) ≈ ±84° (clampLookPitch, lib/look-hold.js),
+// so the user can look straight up at the moon/sky or straight
+// down at the floor.
 // Finger-follows on the flat rig: drag right → look right, so the
 // yaw target DECREASES (three.js rotation.y turns left as it grows
 // — the flat-rig sign, not the old sphere rig's sign). Drag up →
@@ -37,10 +43,8 @@ import * as THREE from 'three';
 import {
   lookTurnForDrag,
   dampLookAngle,
-  recenterLookOffset,
-  lookOffsetFromHeading,
-  LOOK_PITCH_MAX,
 } from '@/lib/planet-walker';
+import { clampLookPitch } from '@/lib/look-hold';
 import {
   SPAWN,
   WALK_SPEED,
@@ -398,9 +402,6 @@ function LandOfTheDeadRig({ moveRef, jumpRef, hudRef, onRegion, playerRef }) {
   const player = useRef({ x: SPAWN.x, z: SPAWN.z, y: 0, vy: 0, grounded: true });
   const keys = useRef(new Set());
   const dragging = useRef(null);
-  const recenterRef = useRef(false);
-  const lookAnchorRef = useRef({ yaw: 0, pitch: 0.05 });
-  const lookMovedRef = useRef(false);
   const jumpQueued = useRef(false);
   const regionRef = useRef('');
 
@@ -425,27 +426,21 @@ function LandOfTheDeadRig({ moveRef, jumpRef, hudRef, onRegion, playerRef }) {
     const el = gl.domElement;
     const onDown = (e) => {
       e.preventDefault();
-      lookAnchorRef.current = { yaw: yawTarget.current, pitch: pitchTarget.current };
-      recenterRef.current = false;
-      lookMovedRef.current = false;
       dragging.current = { x: e.clientX, y: e.clientY };
     };
     const onMove = (e) => {
       const d = dragging.current;
       if (!d) return;
-      lookMovedRef.current = true;
       const w = el.clientWidth || window.innerWidth || 1;
       // Flat rig: drag right looks right, so the yaw target
       // DECREASES (three.js rotation.y grows leftward).
       yawTarget.current -= lookTurnForDrag(e.clientX - d.x, w);
-      pitchTarget.current = Math.max(
-        -LOOK_PITCH_MAX,
-        Math.min(LOOK_PITCH_MAX, pitchTarget.current - lookTurnForDrag(e.clientY - d.y, w))
-      );
+      // The look stays where the drag leaves it — no recenter —
+      // and the pitch runs to the hub's ±84° (clampLookPitch).
+      pitchTarget.current = clampLookPitch(pitchTarget.current - lookTurnForDrag(e.clientY - d.y, w));
       dragging.current = { x: e.clientX, y: e.clientY };
     };
     const onUp = () => {
-      if (lookMovedRef.current) recenterRef.current = true;
       dragging.current = null;
     };
     el.addEventListener('pointerdown', onDown);
@@ -480,21 +475,8 @@ function LandOfTheDeadRig({ moveRef, jumpRef, hudRef, onRegion, playerRef }) {
       jumpRef.current = false;
     }
     const dtC = Math.min(delta, 0.05);
-    // Auto-center: decay the offset the drag opened back to the
-    // drag-start heading at the shared slow rate, then snap exactly.
-    if (recenterRef.current) {
-      const eased = recenterLookOffset(
-        { yaw: lookOffsetFromHeading(yawTarget.current, lookAnchorRef.current.yaw), pitch: pitchTarget.current - lookAnchorRef.current.pitch },
-        dtC
-      );
-      yawTarget.current = lookAnchorRef.current.yaw + eased.yaw;
-      pitchTarget.current = lookAnchorRef.current.pitch + eased.pitch;
-      if (Math.abs(eased.yaw) < 0.005 && Math.abs(eased.pitch) < 0.005) {
-        yawTarget.current = lookAnchorRef.current.yaw;
-        pitchTarget.current = lookAnchorRef.current.pitch;
-        recenterRef.current = false;
-      }
-    }
+    // No auto-center: the look stays where the drag left it
+    // (Merlin, Dec 6 — "Look stays where left").
     yaw.current = dampLookAngle(yaw.current, yawTarget.current, dtC);
     pitch.current = dampLookAngle(pitch.current, pitchTarget.current, dtC);
     // Walk on the flat ground: no rim, no clamp — stepPosition

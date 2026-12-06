@@ -2,7 +2,7 @@
 // one catalog entry each, saved in the repo for the world engine and
 // future builds — not as one-off copies.
 //
-// Verifies lib/textures/catalog.js: 26 entries, unique ids, every file
+// Verifies lib/textures/catalog.js: 27 entries, unique ids, every file
 // in the tree, non-empty, byte-identical (md5) to the file Merlin sent
 // and to the md5 recorded in the entry; the status split (23 current,
 // 2 alternate, 1 unassigned); and the lookups the world engine uses.
@@ -68,15 +68,16 @@ const ORIGINALS = {
   'ghost-rider-lava-walls': '7354FE68-1A04-459A-AA64-A11A111BD819-photo-514E41CC-88F6-45D8-ADE9-3B3CDF973EEE.jpg',
   'ghost-rider-lava-floors': 'C4ED2070-BDA5-4329-904D-08453A436DD4-photo-5F13E3A2-9CCF-421B-BE1D-B85E2F94A963.jpg',
   'hermes-mall-gold-floor': '05470EB0-6624-4935-941C-C4B9D9DEEA46-photo-9BAB0DC9-85DB-4CFE-A8C9-53C7DD8735ED.jpg',
+  'streaming-drones-gold-streaks': '7068A727-65FD-4B83-B60E-450A0883976B-photo-5D825464-7FF5-48FA-A56B-6D63D42FB2CF.jpg',
   'hermes-portal-frost': 'C6563F51-4FF3-4D29-B998-0C1E5B779629-photo-D0FFB61A-12E9-4BC1-8299-E629C2646F37.jpg',
 };
 
 const md5 = (path) => createHash('md5').update(readFileSync(path)).digest('hex');
 
-test('the database holds all 26 textures, unique ids, known statuses', () => {
-  assert.equal(TEXTURE_DATABASE.length, 26);
+test('the database holds all 27 textures, unique ids, known statuses', () => {
+  assert.equal(TEXTURE_DATABASE.length, 27);
   const ids = TEXTURE_DATABASE.map((t) => t.id);
-  assert.equal(new Set(ids).size, 26, 'ids are unique');
+  assert.equal(new Set(ids).size, 27, 'ids are unique');
   for (const t of TEXTURE_DATABASE) {
     // A procedural entry (ghost-aura) has no file and no md5 —
     // the file checks below skip it; everything else still holds.
@@ -96,7 +97,7 @@ test('the database holds all 26 textures, unique ids, known statuses', () => {
     assert.ok(Number.isInteger(t.height) && t.height > 0, `${t.id} records height`);
     assert.ok(Number.isInteger(t.bytes) && t.bytes > 1000, `${t.id} records bytes`);
   }
-  assert.equal(texturesByStatus('current').length, 23);
+  assert.equal(texturesByStatus('current').length, 24);
   assert.equal(texturesByStatus('alternate').length, 2);
   assert.equal(texturesByStatus('unassigned').length, 1);
 });
@@ -160,7 +161,7 @@ test('lookups: by id, by path, by status; unknown id is null', () => {
      'hermes-mall-gold-floor', 'hermes-portal-frost', 'medusa-lair-floor',
      'medusa-lair-walls', 'medusa-snake-scales', 'ocean-water', 'rain-drops',
      'rock-sandstone', 'rock-stone', 'solar-sail-blue-grid',
-     'solar-sail-gold-panels']);
+     'solar-sail-gold-panels', 'streaming-drones-gold-streaks']);
 });
 
 test('the Fortress world loads its textures FROM the database entries', () => {

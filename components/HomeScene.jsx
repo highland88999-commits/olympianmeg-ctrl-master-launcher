@@ -58,6 +58,11 @@ import { panelsForTower } from '../lib/tower-panels';
 import { manifestToOverrides, applyOverridesToTowerPanels } from '../lib/billboards/overrides';
 import { dropPausedOverrides } from '../lib/billboards/subscriptions';
 import GodTower, { preloadHubPanelVideos, releasePanelVideoLoad } from './GodTower';
+// Streaming drones (Merlin, Dec 6, 2026): the 4-drone swarm above the
+// walker in the hub + the tap-open service panel (DOM overlay).
+import DroneSwarm from './drones/DroneSwarm';
+import DronePanel from './drones/DronePanel';
+import { createFeedState, setFeedAngle, lockFeedAngle, unlockFeedAngle } from '../lib/drones/drone-agent';
 // OmegaHubGate + Earth2HubGate imports retired 2026-10-31 (Merlin):
 // both portals were unmounted from hub space — the Omega portal now
 // lives in the Earth chooser street light, Earth 2 via the chooser.
@@ -1752,6 +1757,10 @@ function HubScene({
   sunPullRef,
   sunExit,
   onMoonClick,
+  // STREAMING DRONES (Merlin, Dec 6, 2026): tap-a-drone callback +
+  // the live feed angle, passed down from the wrapper (see below).
+  onDroneSelect,
+  droneFeedAngle,
   onContextLost,
   onFirstFrame,
   vgogh,
@@ -2063,6 +2072,15 @@ function HubScene({
           gliderVariant={gliderVariant}
         />
 
+        {/* STREAMING DRONES (Merlin, Dec 6, 2026): 4 CGI drone cameras
+            hovering above the walker. The hub camera IS the walker, so
+            the swarm reads it live. Freeroam / bike / glider only — the
+            orbit, intro and dive cameras are not a walker. Tap a drone
+            to open its service panel. */}
+        {['hub_freeroam', 'on_bike', 'on_glider'].includes(appState) && (
+          <DroneSwarm onDroneSelect={onDroneSelect} activeAngle={droneFeedAngle} />
+        )}
+
         <EarthFlightController
           launchState={appState}
           setLaunchState={setAppState}
@@ -2226,6 +2244,18 @@ export default function HomeScene(props) {
   const [diagnosis, setDiagnosis] = useState(() => diagnoseWebGL());
   const [contextLost, setContextLost] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
+
+  // STREAMING DRONES (Merlin, Dec 6, 2026): the tapped drone opens the
+  // service panel (DOM overlay, below); the feed state is the single
+  // live render — one active angle, director-cut unless locked.
+  const [dronePanelDrone, setDronePanelDrone] = useState(null);
+  const [droneFeed, setDroneFeed] = useState(() => createFeedState());
+  const handleDroneFeedChange = useCallback((angle) => {
+    setDroneFeed((feed) => setFeedAngle(feed, angle));
+  }, []);
+  const handleDroneLockChange = useCallback((angle) => {
+    setDroneFeed((feed) => (angle ? lockFeedAngle(feed, angle) : unlockFeedAngle(feed)));
+  }, []);
   const reportedRef = useRef(false);
 
   // Hub-loaded signal (Merlin, 2026-11-19 — "don't load concourse
@@ -2315,7 +2345,7 @@ export default function HomeScene(props) {
         <ThreeDUnavailableNotice onRetry={retryWebGL} diagnosis={diagnosis} />
       ) : (
         <SceneErrorBoundary fallback={<ThreeDUnavailableNotice onRetry={retryWebGL} diagnosis={diagnosis} />} onError={fireHubLoadedOnce}>
-          <HubScene {...sceneProps} vgogh={vgogh} onContextLost={handleContextLost} onFirstFrame={fireHubLoadedOnce} />
+          <HubScene {...sceneProps} vgogh={vgogh} onContextLost={handleContextLost} onFirstFrame={fireHubLoadedOnce} onDroneSelect={setDronePanelDrone} droneFeedAngle={droneFeed.activeAngle} />
         </SceneErrorBoundary>
       )}
       <div
@@ -2327,6 +2357,15 @@ export default function HomeScene(props) {
         <SeasonToast />
         <TrophyOverlay />
       </div>
+      {dronePanelDrone && (
+        <DronePanel
+          droneId={dronePanelDrone}
+          feed={droneFeed}
+          onFeedChange={handleDroneFeedChange}
+          onLockChange={handleDroneLockChange}
+          onClose={() => setDronePanelDrone(null)}
+        />
+      )}
     </div>
   );
 }

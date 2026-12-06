@@ -205,7 +205,9 @@ describe('mars-2 space round: wiring in Mars2Space.jsx', () => {
     // Click-to-enter: every planet is tappable, visits carry the ship.
     assert.match(space, /SOLAR_PLANET_VISIT_CLEARANCE_M/, 'visit hover clearance is named');
     assert.match(space, /shipRef/, 'the space layer can carry the ship on a visit pull');
-    assert.match(space, /recenterLookOffset/, 'the orb camera controls are untouched');
+    assert.ok(!space.includes('recenterLookOffset'), 'the gaze holds — no ease-back on release (Merlin Dec 6: look stays where left)');
+    assert.match(space, /clampLookPitch/, 'the look runs to the hub ±84° pitch');
+    assert.match(space, /applyLookOffset/, 'the pull steers orientation with the user look');
     const scene = read('components/mars2/Mars2Scene.jsx');
     assert.match(scene, /<Mars2SpaceBodies[^>]*shipRef=\{shipRef\}/, 'the scene threads the ship ref into the space layer');
   });

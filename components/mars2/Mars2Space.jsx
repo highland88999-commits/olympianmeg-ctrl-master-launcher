@@ -40,7 +40,8 @@ import VanGoghText from '../VanGoghText';
 import { planetMaps, saturnRingTexture, spotSwirlTexture, spotAnchorOnSphere, GREAT_RED_SPOT_UV } from '@/lib/planet-cgi/textures';
 import { CRYSTAL_FROST_IMAGE } from '@/lib/fortress/frost-textures';
 import { dayNightFor, dateMsForSolarTime, getDayNightPlace, rgbStr } from '@/lib/day-night';
-import { recenterLookOffset, dampLookAngle } from '@/lib/planet-walker';
+import { dampLookAngle } from '@/lib/planet-walker';
+import { clampLookPitch, applyLookOffset } from '@/lib/look-hold';
 import { pullEasedProgress } from '@/lib/sun-base';
 import {
   spaceFactorForAltitude,
@@ -561,7 +562,25 @@ export function Mars2SpaceBodies({ timeOfDay, spaceFRef, onEnter, shipRef }) {
     if (pull.active) {
       const p = pullEasedProgress(performance.now() - pull.startMs);
       state.camera.position.lerpVectors(pull.from, pull.target, p);
-      state.camera.lookAt(pull.center.x, pull.center.y, pull.center.z);
+      // The pull owns the camera POSITION, but the user's look
+      // steers the ORIENTATION: the pull direction takes the
+      // ShipRig's persistent look offset (look stays where left,
+      // Merlin Dec 6), published on spaceFRef each frame.
+      const pullDir = {
+        x: pull.center.x - state.camera.position.x,
+        y: pull.center.y - state.camera.position.y,
+        z: pull.center.z - state.camera.position.z,
+      };
+      const lookDir = applyLookOffset(
+        pullDir,
+        (spaceFRef.current.lookYaw || 0),
+        (spaceFRef.current.lookPitch || 0),
+      );
+      state.camera.lookAt(
+        state.camera.position.x + lookDir.x,
+        state.camera.position.y + lookDir.y,
+        state.camera.position.z + lookDir.z,
+      );
       if (pull.visit) {
         // A visit carries the SHIP, not just the camera — the
         // ShipRig resumes from the ship's position when the pull
@@ -810,12 +829,18 @@ export function ShipModel({ shipRef }) {
 // looking out in every direction — the whole point of a
 // see-through ship — so there is no chase camera: the gaze rides
 // the orb's heading, a drag swings the look around (finger
-// follows, the Moon rig's law), and on release it eases back
-// onto the heading. While the entry pull owns the camera the rig
-// stands down. OUT while airborne starts the auto-landing; the
-// rig completes the dismount the moment the orb has touched down
-// slow — the walker steps out beside it, facing the same way,
-// and the page drops back to walk.
+// follows, the Moon rig's law), and the look STAYS where the drag
+// leaves it — no ease-back onto the heading (Merlin, Dec 6 —
+// "Look stays where left"). The drag never steers the ship: the
+// heading stays stick/keys only. Pitch runs to the hub's ±84°
+// (clampLookPitch, lib/look-hold.js). While a planet-visit or
+// entry pull owns the camera the rig skips ship movement and the
+// camera-set, but it keeps damping the look and publishing the
+// offset on spaceFRef (lookYaw / lookPitch) so the pull can steer
+// orientation with it. OUT while airborne starts the
+// auto-landing; the rig completes the dismount the moment the orb
+// has touched down slow — the walker steps out beside it, facing
+// the same way, and the page drops back to walk.
 export function ShipRig({ inputRef, mode, groundHeight, walkerRef, yawRef, pitchRef, shipRef, onShipChange, outpost, spaceFRef, flightAxisRef }) {
   const { camera, gl } = useThree();
   const dragging = useRef(false);
@@ -824,7 +849,6 @@ export function ShipRig({ inputRef, mode, groundHeight, walkerRef, yawRef, pitch
   const lookPitch = useRef(0);
   const lookYawTarget = useRef(0);
   const lookPitchTarget = useRef(0);
-  const recentering = useRef(false);
   const modeRef = useRef(mode);
   modeRef.current = mode;
   const lastTelemetry = useRef(0);
@@ -835,7 +859,6 @@ export function ShipRig({ inputRef, mode, groundHeight, walkerRef, yawRef, pitch
     const s = (e) => {
       if (modeRef.current !== 'fly') return;
       dragging.current = true;
-      recentering.current = false;
       last.current = [e.clientX, e.clientY];
     };
     const m = (e) => {
@@ -846,17 +869,15 @@ export function ShipRig({ inputRef, mode, groundHeight, walkerRef, yawRef, pitch
       // Finger-follows (the Moon rig's law): drag right turns the
       // gaze right, drag down looks down.
       lookYawTarget.current += dx * 0.004;
-      lookPitchTarget.current = Math.max(-1.0, Math.min(1.0, lookPitchTarget.current - dy * 0.004));
+      lookPitchTarget.current = clampLookPitch(lookPitchTarget.current - dy * 0.004);
     };
     const e = () => {
       dragging.current = false;
-      recentering.current = true;
     };
     const ts = (e2) => {
       if (modeRef.current !== 'fly') return;
       const t = e2.touches[0];
       dragging.current = true;
-      recentering.current = false;
       last.current = [t.clientX, t.clientY];
     };
     const tm = (e2) => {
@@ -866,7 +887,7 @@ export function ShipRig({ inputRef, mode, groundHeight, walkerRef, yawRef, pitch
       const dy = t.clientY - last.current[1];
       last.current = [t.clientX, t.clientY];
       lookYawTarget.current += dx * 0.005;
-      lookPitchTarget.current = Math.max(-1.0, Math.min(1.0, lookPitchTarget.current - dy * 0.005));
+      lookPitchTarget.current = clampLookPitch(lookPitchTarget.current - dy * 0.005);
     };
     el.addEventListener('mousedown', s);
     window.addEventListener('mousemove', m);
@@ -887,7 +908,18 @@ export function ShipRig({ inputRef, mode, groundHeight, walkerRef, yawRef, pitch
   useFrame((state, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
     if (mode !== 'fly') return;
-    if (spaceFRef.current.pullActive) return;
+    if (spaceFRef.current.pullActive) {
+      // A planet-visit or entry pull owns the camera POSITION —
+      // the rig skips ship movement, collision, landing and the
+      // camera-set — but the user's look still steers the pull's
+      // ORIENTATION: keep damping the look toward its targets
+      // and publish the damped offset for the pull code to apply.
+      lookYaw.current = dampLookAngle(lookYaw.current, lookYawTarget.current, dt);
+      lookPitch.current = dampLookAngle(lookPitch.current, lookPitchTarget.current, dt);
+      spaceFRef.current.lookYaw = lookYaw.current;
+      spaceFRef.current.lookPitch = lookPitch.current;
+      return;
+    }
     const ship = shipRef.current;
     if (!ship || !ship.active) return;
     const k = inputRef.current.keys;
@@ -921,20 +953,14 @@ export function ShipRig({ inputRef, mode, groundHeight, walkerRef, yawRef, pitch
       }
       return;
     }
-    // The gaze: the heading, swung by the drag, easing back onto
-    // the heading on release (the hub's auto-center law).
-    if (recentering.current) {
-      const eased = recenterLookOffset({ yaw: lookYawTarget.current, pitch: lookPitchTarget.current }, dt);
-      lookYawTarget.current = eased.yaw;
-      lookPitchTarget.current = eased.pitch;
-      if (Math.abs(eased.yaw) < 0.005 && Math.abs(eased.pitch) < 0.005) {
-        lookYawTarget.current = 0;
-        lookPitchTarget.current = 0;
-        recentering.current = false;
-      }
-    }
+    // The gaze: the heading, swung by the drag — and the look
+    // STAYS where the drag leaves it (Merlin, Dec 6). The offset
+    // is published on spaceFRef so a planet-visit or entry pull
+    // can steer its orientation with it.
     lookYaw.current = dampLookAngle(lookYaw.current, lookYawTarget.current, dt);
     lookPitch.current = dampLookAngle(lookPitch.current, lookPitchTarget.current, dt);
+    spaceFRef.current.lookYaw = lookYaw.current;
+    spaceFRef.current.lookPitch = lookPitch.current;
     // Inside the orb: the camera sits at the orb's heart and
     // looks out — forward is (-sin h, -cos h), the rover's law.
     camera.position.set(ship.x, ship.y, ship.z);
