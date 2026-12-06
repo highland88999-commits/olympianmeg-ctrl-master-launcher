@@ -88,11 +88,13 @@ test('frost: near-solid surfaces keep a dark fill so words stay readable', () =>
 
 test('frost: catalog reuses the existing entry (no new entry from this round)', () => {
   // The listing round adds NO catalog entry of its own — it only extends
-  // the frost entry's use line. The count is 27 in the push-all-4 union
-  // + drones entry (the streaming-drones round added
-  // streaming-drones-gold-streaks as entry 27); what this test pins is
+  // the frost entry's use line. The count is 28 in the Blade Runner +
+  // drones union (the streaming-drones round added
+  // streaming-drones-gold-streaks as entry 27, the Sentinels round
+  // added the emblem entry as entry 28); what this test pins is
   // that the frost entry itself is unchanged apart from its use line.
-  assert.equal(TEXTURE_DATABASE.length, 27, 'push-all-4 union + drones count');
+  assert.equal(TEXTURE_DATABASE.length, 28, 'Blade Runner + drones union count');
+
   const frost = textureById('fortress-frost-floor-walls');
   assert.ok(frost, 'frost entry exists');
   assert.equal(frost.file, '/textures/fortress/frost-floor-walls.jpg', 'same file');

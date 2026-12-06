@@ -2,9 +2,10 @@
 // one catalog entry each, saved in the repo for the world engine and
 // future builds — not as one-off copies.
 //
-// Verifies lib/textures/catalog.js: 27 entries, unique ids, every file
+// Verifies lib/textures/catalog.js: 28 entries, unique ids, every file
+
 // in the tree, non-empty, byte-identical (md5) to the file Merlin sent
-// and to the md5 recorded in the entry; the status split (23 current,
+// and to the md5 recorded in the entry; the status split (25 current,
 // 2 alternate, 1 unassigned); and the lookups the world engine uses.
 // Entry 19 is the ghost aura (Dec 5) — PROCEDURAL, no file: the
 // file/md5 checks skip it (file null, md5 null, bytes is the
@@ -14,7 +15,7 @@
 //
 // MERGED Dec 5, 2026 (push-all-4): head 14 + solar-sail 2 + chain
 // hot-metal 1 + lava walls/floors 2 (hermes' lava-floors use text wins)
-// + hermes gold-floor + portal-frost 2 + stone 4 + ghost-aura 1.
+// + hermes gold-floor + portal-frost 2 + stone 4 + ghost-aura 1 + drones 1 + sentinels emblem 1.
 // fire-flames is 'current' now (chain round: flame shell around the
 // Ghost Rider chain); rock-grey-green is the only unassigned entry.
 import test from 'node:test';
@@ -70,14 +71,17 @@ const ORIGINALS = {
   'hermes-mall-gold-floor': '05470EB0-6624-4935-941C-C4B9D9DEEA46-photo-9BAB0DC9-85DB-4CFE-A8C9-53C7DD8735ED.jpg',
   'streaming-drones-gold-streaks': '7068A727-65FD-4B83-B60E-450A0883976B-photo-5D825464-7FF5-48FA-A56B-6D63D42FB2CF.jpg',
   'hermes-portal-frost': 'C6563F51-4FF3-4D29-B998-0C1E5B779629-photo-D0FFB61A-12E9-4BC1-8299-E629C2646F37.jpg',
+  'sentinels-emblem': '414B00BC-9F8D-43A6-A933-B270C300C1EF-photo-CF328511-D20E-4CB1-AC58-84DFE4AA451F.jpg',
 };
 
 const md5 = (path) => createHash('md5').update(readFileSync(path)).digest('hex');
 
-test('the database holds all 27 textures, unique ids, known statuses', () => {
-  assert.equal(TEXTURE_DATABASE.length, 27);
+test('the database holds all 28 textures, unique ids, known statuses', () => {
+  assert.equal(TEXTURE_DATABASE.length, 28);
+
   const ids = TEXTURE_DATABASE.map((t) => t.id);
-  assert.equal(new Set(ids).size, 27, 'ids are unique');
+  assert.equal(new Set(ids).size, 28, 'ids are unique');
+
   for (const t of TEXTURE_DATABASE) {
     // A procedural entry (ghost-aura) has no file and no md5 —
     // the file checks below skip it; everything else still holds.
@@ -97,7 +101,8 @@ test('the database holds all 27 textures, unique ids, known statuses', () => {
     assert.ok(Number.isInteger(t.height) && t.height > 0, `${t.id} records height`);
     assert.ok(Number.isInteger(t.bytes) && t.bytes > 1000, `${t.id} records bytes`);
   }
-  assert.equal(texturesByStatus('current').length, 24);
+  assert.equal(texturesByStatus('current').length, 25);
+
   assert.equal(texturesByStatus('alternate').length, 2);
   assert.equal(texturesByStatus('unassigned').length, 1);
 });
@@ -160,8 +165,9 @@ test('lookups: by id, by path, by status; unknown id is null', () => {
      'ghost-rider-hot-metal', 'ghost-rider-lava-floors', 'ghost-rider-lava-walls',
      'hermes-mall-gold-floor', 'hermes-portal-frost', 'medusa-lair-floor',
      'medusa-lair-walls', 'medusa-snake-scales', 'ocean-water', 'rain-drops',
-     'rock-sandstone', 'rock-stone', 'solar-sail-blue-grid',
+     'rock-sandstone', 'rock-stone', 'sentinels-emblem', 'solar-sail-blue-grid',
      'solar-sail-gold-panels', 'streaming-drones-gold-streaks']);
+
 });
 
 test('the Fortress world loads its textures FROM the database entries', () => {

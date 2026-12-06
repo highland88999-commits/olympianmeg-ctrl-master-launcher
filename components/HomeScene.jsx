@@ -71,6 +71,9 @@ import { setVanGoghActive, VANGOGH_BODY_CLASS } from '../lib/vangogh';
 import { resolveUiSettings, readUiSettingsCache, UI_SETTINGS_EVENT } from '../lib/ui-settings';
 import { planetMaps, spotSwirlTexture, GREAT_RED_SPOT_UV, spotAnchorOnSphere } from '../lib/planet-cgi/textures';
 import { bandFlowOffset, spinAngle, lightningFlash } from '../lib/planet-cgi/motion';
+// SHIPS part (Blade Runner / spacecraft push, Merlin Dec 6, 2026):
+// the Venus port — the premade base off Venus where ships are built.
+import VenusPort from './ships/VenusPort';
 
 function MarsBackground({ onSelect }) {
   const marsRef = useRef();
@@ -1966,6 +1969,9 @@ function HubScene({
                 Moon and NavBeacons already used. NexusEarth itself
                 stays: it IS the street. */}
             {!['diving_to_street', 'earth_roam'].includes(appState) && <BackdropPlanets onPlanetSelect={appState === 'hub_freeroam' ? beginPlanetDive : null} />}
+            {/* SHIPS part (Blade Runner / spacecraft push, Merlin Dec 6, 2026):
+                the Venus port — premade base sticking out of Venus, ship-build platform. */}
+            {!['diving_to_street', 'earth_roam'].includes(appState) && <VenusPort />}
             {/* User-forged planets on the outward spiral (Merlin, 2026-10-30) */}
             {!['diving_to_street', 'earth_roam'].includes(appState) && <UserPlanets />}
             {/* The planetary system's grand rainbow rings — fixed frame

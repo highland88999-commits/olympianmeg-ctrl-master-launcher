@@ -21,6 +21,7 @@ export const SATELLITES: SatelliteEntry[] = [
   { key: "excalibur", route: "/excalibur", pos: "ARES", section: "GAMES", constellation: "ZEUS" },
   { key: "guillotine", route: "/guillotine", pos: "ARES", section: "GAMES", constellation: "ZEUS" },
   { key: "hercules", route: "/hercules", pos: "ARTEMIS", section: "GAMES", constellation: "ZEUS" },
+  { key: "sentinels", route: "/sentinels", pos: "ARTEMIS", section: "OBSERVATORY", constellation: "ARGUS" },
   { key: "ice-dragon", route: "/ice-dragon", pos: "DIONYSUS", section: "GAMES", constellation: "ZEUS" },
   { key: "ice-monster", route: "/ice-monster", pos: "DIONYSUS", section: "GAMES", constellation: "ZEUS" },
   { key: "ice-skating-rink", route: "/ice-skating-rink", pos: "DIONYSUS", section: "GAMES", constellation: "ZEUS" },
@@ -123,6 +124,10 @@ export const SATELLITES: SatelliteEntry[] = [
   { key: "mars", route: "/mars", pos: "ARES", section: "OBSERVATORY", constellation: "ARGUS" },
   { key: "jupiter-2", route: "/jupiter-2", pos: "ARES", section: "OBSERVATORY", constellation: "ARGUS" },
   { key: "mars-2", route: "/mars-2", pos: "ARES", section: "OBSERVATORY", constellation: "ARGUS" },
+  // BLADE RUNNER (rain, neon, three cities in 2049 temperatures,
+  // train loops around each city, flyable spinner) sits with the
+  // other worlds under ARES, next to Mars 2: ARGUS/OBSERVATORY.
+  { key: "blade-runner", route: "/blade-runner", pos: "ARES", section: "OBSERVATORY", constellation: "ARGUS" },
   { key: "mars-moon", route: "/mars-moon", pos: "ARES", section: "OBSERVATORY", constellation: "ARGUS" },
   { key: "arachnid-weaver", route: "/arachnid-weaver", pos: "ARES", section: "GAMES", constellation: "ZEUS" },
   { key: "architectural-legacy", route: "/architectural-legacy", pos: "APOLLO", section: "OBSERVATORY", constellation: "ARGUS" },
