@@ -523,6 +523,11 @@ export default function MusicPage() {
   // Session (lock screen + headphones + car).
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    // Attached YouTube audio, session cache (Dec 6 2026): ytId ->
+    // { src, mimeType, expiresAt } — a track is not re-resolved every
+    // play; entries expire with the URL itself. Lives as long as the
+    // engine (one mount); the engine is the only reader.
+    const ytAudioCache = new Map();
     const engine = createPlaybackEngine({
       getBearer: getToken,
       getSpotifyToken: () => fetchSpotifyAccessToken(getToken),
@@ -532,6 +537,37 @@ export default function MusicPage() {
         getBearer: getToken,
         getDriveToken: async () => readGoogleToken(DRIVE_FLOW),
       }),
+      // Attached YouTube audio: resolve a video id to the direct audio
+      // stream the route returns, so a YouTube track plays through the
+      // audio element (background + lock-screen controls) instead of
+      // the iframe. Never throws: any failure is null and the engine
+      // falls through to the embed.
+      resolveYoutubeAudio: async (ytId) => {
+        if (!ytId) return null;
+        const cached = ytAudioCache.get(ytId);
+        if (cached && cached.expiresAt > Date.now() + 60000) {
+          return { src: cached.src, mimeType: cached.mimeType };
+        }
+        try {
+          const res = await fetch('/api/youtube/audio', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ videoId: ytId }),
+          });
+          if (!res.ok) return null;
+          const data = await res.json();
+          if (!data || !data.audioUrl) return null;
+          const entry = {
+            src: data.audioUrl,
+            mimeType: data.mimeType || 'audio/mp4',
+            expiresAt: data.expiresAt || Date.now() + 3600000,
+          };
+          ytAudioCache.set(ytId, entry);
+          return { src: entry.src, mimeType: entry.mimeType };
+        } catch {
+          return null;
+        }
+      },
       spotifyEmbed: { getController: () => spotifyEmbedRef.current },
       capabilities: () => ({
         spotifyPremium: connectionsRef.current.spotifyPremium === true,

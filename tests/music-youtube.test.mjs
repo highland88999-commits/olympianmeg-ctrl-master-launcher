@@ -231,10 +231,10 @@ test('a playlist that fails mid-pull does not lose the rest', async () => {
 
 // --- the resolver: pulled tracks play through the YouTube embed -------------
 
-test('a ytmusic track with a ytId resolves to the free YouTube embed', () => {
+test('a ytmusic track with a ytId resolves to attached audio, then the free YouTube embed', () => {
   const t = makeTrack({ title: 'Get Lucky', artist: 'Daft Punk', source: 'ytmusic', ytId: 'v1' });
   const cands = resolveTrackSources(t, { spotifyPremium: false, appleMusic: false });
-  assert.deepEqual(cands, [{ kind: 'free', embed: 'youtube', ytId: 'v1' }]);
+  assert.deepEqual(cands, [{ kind: 'youtube-audio', ytId: 'v1' }, { kind: 'free', embed: 'youtube', ytId: 'v1' }]);
   assert.equal(sourceWord(t), 'YouTube');
 });
 
@@ -244,9 +244,9 @@ test('a ytmusic track with no ytId still has no audio', () => {
   assert.equal(sourceWord(t), 'No audio yet');
 });
 
-test('a youtube track still resolves exactly as before', () => {
+test('a youtube track resolves to attached audio, then the embed', () => {
   const t = makeTrack({ title: 'Get Lucky', artist: 'Daft Punk', source: 'youtube', ytId: 'v1' });
-  assert.deepEqual(resolveTrackSources(t, { spotifyPremium: false, appleMusic: false }), [{ kind: 'free', embed: 'youtube', ytId: 'v1' }]);
+  assert.deepEqual(resolveTrackSources(t, { spotifyPremium: false, appleMusic: false }), [{ kind: 'youtube-audio', ytId: 'v1' }, { kind: 'free', embed: 'youtube', ytId: 'v1' }]);
   assert.equal(sourceWord(t), 'YouTube');
 });
 

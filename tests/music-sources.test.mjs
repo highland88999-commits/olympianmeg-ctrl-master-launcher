@@ -14,8 +14,8 @@ import assert from 'node:assert/strict';
 import { resolveTrackSources, sourceWord, SOURCE_PRIORITY, PAID_SERVICES, spotifyIdFromUri } from '../lib/music/sources.js';
 import { makeTrack } from '../lib/music/library.js';
 
-test('the priority order is device, owned, direct, paid, free, preview, spotify-embed', () => {
-  assert.deepEqual(SOURCE_PRIORITY, ['device', 'owned', 'direct', 'paid', 'free', 'preview', 'spotify-embed']);
+test('the priority order is device, owned, direct, paid, youtube-audio, free, preview, spotify-embed', () => {
+  assert.deepEqual(SOURCE_PRIORITY, ['device', 'owned', 'direct', 'paid', 'youtube-audio', 'free', 'preview', 'spotify-embed']);
 });
 
 test('the paid slot is wired for the services that offer full playback', () => {
@@ -57,12 +57,13 @@ test('a direct link resolves to a direct candidate', () => {
   assert.equal(out[0].src, 'https://x/a.mp3');
 });
 
-test('a YouTube track resolves to the free embed (needs app open)', () => {
+test('a YouTube track resolves to attached audio first, then the free embed (needs app open)', () => {
   const t = makeTrack({ title: 'A', artist: 'B', source: 'youtube', url: 'https://youtu.be/abc', ytId: 'abc12345678' });
   const out = resolveTrackSources(t);
-  assert.deepEqual(out.map((c) => c.kind), ['free']);
-  assert.equal(out[0].embed, 'youtube');
+  assert.deepEqual(out.map((c) => c.kind), ['youtube-audio', 'free']);
   assert.equal(out[0].ytId, 'abc12345678');
+  assert.equal(out[1].embed, 'youtube');
+  assert.equal(out[1].ytId, 'abc12345678');
 });
 
 test('a SoundCloud track resolves to the free embed', () => {
@@ -143,13 +144,13 @@ test('spotifyIdFromUri reads the id from a track URI and nothing else', () => {
   assert.equal(spotifyIdFromUri(null), '');
 });
 
-test('a track with several sources orders them device, owned, free, preview', () => {
+test('a track with several sources orders them device, owned, youtube-audio, free, preview', () => {
   const t = {
     ...makeTrack({ title: 'A', artist: 'B', source: 'youtube', url: 'https://youtu.be/abc', ytId: 'abc12345678', storagePath: 'u/t.mp3' }),
     localUrl: 'blob:x',
     previewUrl: 'https://x/preview.m4a',
   };
-  assert.deepEqual(resolveTrackSources(t).map((c) => c.kind), ['device', 'owned', 'free', 'preview']);
+  assert.deepEqual(resolveTrackSources(t).map((c) => c.kind), ['device', 'owned', 'youtube-audio', 'free', 'preview']);
 });
 
 test('a track with no audio resolves to nothing (the player says so)', () => {
