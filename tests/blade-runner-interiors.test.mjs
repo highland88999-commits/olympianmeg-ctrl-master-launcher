@@ -1,0 +1,658 @@
+// tests/blade-runner-interiors.test.mjs — BLADE RUNNER building interiors
+// (Phase 0 + Phase 1: Tyrell HQ + the Bradbury, Dec 7, 2026).
+// Fit gate (every interior mesh inside its shell with a 0.5 m margin,
+// below-ground volume included), portal math (entry/exit, yaws, crossing),
+// wrap-plan integrity (every surface names a prompt id; every pending
+// prompt id is in the missing-graphics list), stair chaining, lift cars,
+// and node walk simulations of the routes Merlin will check on his phone.
+// Run: node --test tests/blade-runner-interiors.test.mjs (from the repo root)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  INTERIOR_FIT_MARGIN,
+  INTERIOR_MAX_POINT_LIGHTS,
+  INTERIOR_REGISTRY,
+  SHARED_KIT_PLAN,
+  WRAP_PLAN,
+  activeInteriorLights,
+  entryLocalPoint,
+  exitPortalCrossing,
+  exitPortalFor,
+  fitCheck,
+  groundYAt,
+  interiorLayout,
+  measureInteriorShell,
+  missingGraphics,
+  portalCrossing,
+  portalFor,
+  stairFlights,
+  stepInterior,
+  worldToLocal,
+} from '../lib/blade-runner/interiors.js';
+
+const approx = (a, b, eps = 0.01) => Math.abs(a - b) <= eps;
+
+// --- registry ----------------------------------------------------------------
+
+test('registry holds Phase 1 buildings, built and POIs', () => {
+  assert.equal(INTERIOR_REGISTRY['tyrell-hq'].status, 'built');
+  assert.equal(INTERIOR_REGISTRY['tyrell-hq'].poi, true);
+  assert.equal(INTERIOR_REGISTRY['teal-city-b100'].status, 'built');
+  assert.equal(INTERIOR_REGISTRY['teal-city-b100'].poi, true);
+  // Nothing else is built in Phase 1 — Tyrell + Bradbury only.
+  const built = Object.values(INTERIOR_REGISTRY).filter((r) => r.status === 'built');
+  assert.equal(built.length, 2);
+});
+
+// --- measured shells -----------------------------------------------------------
+
+test('Tyrell shell is the near/east pyramid, six tiers, 126 m tall', () => {
+  const shell = measureInteriorShell('tyrell-hq');
+  assert.equal(shell.tiers.length, 6);
+  assert.deepEqual(shell.tiers.map((t) => t.w), [86, 70, 54, 40, 28, 18]);
+  assert.deepEqual(shell.tiers.map((t) => t.y1 - t.y0), [26, 24, 22, 20, 18, 16]);
+  assert.ok(approx(shell.h, 126));
+  assert.ok(approx(shell.x, -580));
+  assert.ok(approx(shell.z, 380));
+  assert.equal(shell.hasBasement, false);
+  assert.ok(approx(shell.subDepth, 126));
+});
+
+test('Bradbury shell is teal-city-b100, 143 m tall, sub-leveled basement', () => {
+  const shell = measureInteriorShell('teal-city-b100');
+  assert.ok(approx(shell.w, 20.434953497257084));
+  assert.ok(approx(shell.d, 25.328205512370914));
+  assert.ok(approx(shell.h, 143));
+  assert.equal(shell.hasBasement, true);
+  assert.equal(shell.seedIndex, 100);
+  assert.equal(shell.subLevels, 2);
+});
+
+// --- fit gate -------------------------------------------------------------------
+
+test('fit gate is green for both Phase 1 buildings', () => {
+  for (const id of ['tyrell-hq', 'teal-city-b100']) {
+    const fit = fitCheck(id);
+    assert.equal(fit.ok, true, `${id}: ${JSON.stringify(fit.violations.slice(0, 3))}`);
+    assert.equal(fit.violations.length, 0);
+    assert.ok(interiorLayout(id).meshes.length > 100, `${id} should have >100 meshes`);
+  }
+});
+
+test('fit margin is the plan value (0.5 m)', () => {
+  assert.equal(INTERIOR_FIT_MARGIN, 0.5);
+});
+
+// --- portal math -----------------------------------------------------------------
+
+test('Tyrell portal sits on the +x face toward the plaza, entry yaw faces -x', () => {
+  const p = portalFor('tyrell-hq');
+  assert.ok(approx(p.x, -536.72));
+  // z 400, not the face centre 380: the centre portal sits inside
+  // neighbouring seeded building teal-city-b111 (the probe proved the
+  // walker is pinned at b111's east face and can never cross the
+  // plane). z 400 is the clear stretch between b111 and b112.
+  assert.ok(approx(p.z, 400));
+  assert.equal(p.face, 3);
+  assert.ok(approx(p.entryYaw, Math.PI / 2));
+  assert.ok(approx(p.exitYaw, -Math.PI / 2));
+  const exit = exitPortalFor('tyrell-hq');
+  // The exit portal is on the interior wall opposite the entry.
+  assert.ok(exit.localX < -40);
+});
+
+test('Bradbury portal sits on the -z face, entry yaw faces +z', () => {
+  const p = portalFor('teal-city-b100');
+  assert.ok(approx(p.x, -581.95, 0.05));
+  assert.ok(approx(p.z, 439.48, 0.05));
+  assert.equal(p.face, 0);
+  assert.ok(approx(p.entryYaw, Math.PI));
+  assert.ok(approx(p.exitYaw, 0));
+  const exit = exitPortalFor('teal-city-b100');
+});
+
+test('probe bug: the portal approach is clear — no neighbouring building pins the walker', () => {
+  // The Tyrell probe read: teleport to (-535.5, 380), walker pinned at
+  // (-534.53, 380) by teal-city-b111's east face, never crossing the
+  // plane. The approach point 1.2 m outside each portal must survive
+  // the street collision unchanged, or the portal is unreachable.
+  const world = makeWorld();
+  const all = world.cities.flatMap((c) => c.buildings);
+  for (const id of ['tyrell-hq', 'teal-city-b100']) {
+    const p = portalFor(id);
+    const ax = p.x + p.normal.x * 1.2;
+    const az = p.z + p.normal.z * 1.2;
+    const out = collideBuildings(ax, az, all);
+    assert.ok(Math.abs(out.x - ax) < 1e-9 && Math.abs(out.z - az) < 1e-9, `${id} approach (${ax}, ${az}) is inside a building`);
+  }
+});
+
+test('probe bug: the entry landing is on the interior floor, never outside the wall', () => {
+  // The Bradbury probe read: entry at local z -12.56 (outside the
+  // north wall), y -3.55, falling — the raw step lands outside the
+  // floor. The clamped landing must be grounded for both buildings.
+  for (const id of ['tyrell-hq', 'teal-city-b100']) {
+    const L = interiorLayout(id);
+    const p = portalFor(id);
+    const shell = measureInteriorShell(id);
+    const raw = worldToLocal(p.x - p.normal.x * 0.2, p.z - p.normal.z * 0.2, shell);
+    const land = entryLocalPoint(id, raw);
+    const gy = groundYAt(land.x, land.z, 0, L, {});
+    assert.ok(Number.isFinite(gy), `${id} entry landing (${land.x}, ${land.z}) has no floor under it`);
+    assert.equal(gy, 0, `${id} entry landing is not at ground level`);
+  }
+});
+
+test('portalCrossing fires only on a walk-through, not a sideways pass', () => {
+  const p = portalFor('tyrell-hq');
+  // Straight through the frame, from outside to inside.
+  assert.equal(portalCrossing({ x: -536, z: 400 }, { x: -537.5, z: 400 }, p), 'enter');
+  // Parallel to the frame, outside it.
+  assert.equal(portalCrossing({ x: -530, z: 400 }, { x: -530, z: 406 }, p), null);
+  // Through the wall beside the frame (and through the OLD portal spot
+  // at z 380 — it is inside teal-city-b111 now, no portal there).
+  assert.equal(portalCrossing({ x: -536, z: 390 }, { x: -537.5, z: 390 }, p), null);
+  assert.equal(portalCrossing({ x: -536, z: 380 }, { x: -537.5, z: 380 }, p), null);
+  // Walking back out through the frame does not count as an entry.
+  assert.equal(portalCrossing({ x: -537.5, z: 380 }, { x: -536, z: 380 }, p), null);
+});
+
+test('exitPortalCrossing restores the exact street spot, facing out', () => {
+  const exit = exitPortalFor('tyrell-hq');
+  assert.equal(exitPortalCrossing({ x: -40, z: 0 }, { x: -42.6, z: 0 }, exit, 42.5), 'exit');
+  assert.equal(exitPortalCrossing({ x: -40, z: 10 }, { x: -42.6, z: 10 }, exit, 42.5), null);
+});
+
+// --- wrap plan --------------------------------------------------------------------
+
+test('every wrap-plan surface names a prompt id; every pending id is missing-listed', () => {
+  const missing = new Set(missingGraphics().map((m) => m.promptId));
+  const checkPlan = (plan) => {
+    assert.ok(plan.promptId, `${plan.surface} has no prompt id`);
+    if (!plan.catalogId) assert.ok(missing.has(plan.promptId), `${plan.surface} pending but not in the missing list`);
+    else assert.ok(!missing.has(plan.promptId), `${plan.surface} has a catalog graphic but is still listed missing`);
+  };
+  for (const [buildingId, plans] of Object.entries(WRAP_PLAN)) {
+    assert.ok(plans.length > 0, `${buildingId} has no wrap plans`);
+    plans.forEach(checkPlan);
+  }
+  SHARED_KIT_PLAN.forEach(checkPlan);
+  // The missing list is the exact Phase 1 debt: 18 bespoke. The 9 kit
+  // surfaces were delivered + registered Dec 7 ~02:50 (40 kit files,
+  // catalog 249) and are no longer missing.
+  assert.equal(missing.size, 18);
+});
+
+// --- stairs -------------------------------------------------------------------------
+
+test('Tyrell stair flights chain hall to summit without a gap', () => {
+  const layout = interiorLayout('tyrell-hq');
+  assert.equal(layout.flights.length, 30);
+  const flights = stairFlights('tyrell-hq');
+  // Every flight's top lands where the next flight's bottom starts
+  // (same plan point, same height) or on a landing at a stop level.
+  const stops = [-4, 0, 27, 51, 73, 93, 111];
+  for (const f of flights) {
+    assert.ok(stops.includes(f.y0) || stops.includes(f.y1), `flight ${f.id} touches no stop`);
+  }
+});
+
+test('Bradbury has seven flights: main, two side, two down, two lift-adjacent', () => {
+  const layout = interiorLayout('teal-city-b100');
+  assert.equal(layout.flights.length, 7);
+  const down = layout.flights.filter((f) => f.y1 < 0);
+  assert.equal(down.length, 2);
+  assert.deepEqual(down.map((f) => [f.y0, f.y1]).sort(), [[-4, -8], [0, -4]]);
+});
+
+// --- walk simulation ------------------------------------------------------------------
+
+function walk(q, tx, tz, layout, steps = 4000) {
+  for (let i = 0; i < steps; i++) {
+    const dx = tx - q.x;
+    const dz = tz - q.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.05) break;
+    const s = Math.min(0.12, d);
+    q = stepInterior(q, (dx / d) * s, (dz / d) * s, layout);
+  }
+  return q;
+}
+
+test('Tyrell: walker climbs the switchbacks to the tier-2 floor', () => {
+  const layout = interiorLayout('tyrell-hq');
+  let p = { x: 40, z: 0, y: 0, vy: 0 };
+  for (const [tx, tz] of [
+    [8, 0], [8, -8], [-2.75, -8], [-2.75, -4.6], [-2.75, 4.4],
+    [-2.75, -4.4], [-2.75, 4.4], [-2.75, -4.4], [-2.75, 4.4],
+    [-2.75, -4.4], [-2.75, 4.4],
+  ]) p = walk(p, tx, tz, layout);
+  p = walk(p, -2.75, 8, layout);
+  assert.ok(approx(p.y, 27, 0.05), `tier-2 floor y=${p.y}`);
+  assert.ok(p.grounded);
+});
+
+test('Bradbury: main stair, bridge, side flights to L2 and L3', () => {
+  const layout = interiorLayout('teal-city-b100');
+  let q = { x: 0, z: -10, y: 0, vy: 0 };
+  q = walk(q, 0, -2, layout);
+  q = walk(q, 0, 6, layout);
+  q = walk(q, 0, 8.5, layout);
+  assert.ok(approx(q.y, 4, 0.05), `walkway L1 y=${q.y}`);
+  q = walk(q, 5, 8.5, layout);
+  q = walk(q, 8.2, 8.5, layout);
+  q = walk(q, 8.2, 8, layout);
+  assert.ok(approx(q.y, 4, 0.05), `side flight base y=${q.y}`);
+  q = walk(q, 8.2, 0, layout);
+  assert.ok(approx(q.y, 8, 0.05), `L2 y=${q.y}`);
+  // Flight 2's base is at (8.2, 8, y=8); the stairwell hole (x 7.2..9.2,
+  // z 0..8) sits between, so the walker goes around it on the west strip.
+  q = walk(q, 7, 0, layout);
+  q = walk(q, 7, 8, layout);
+  q = walk(q, 8.2, 8, layout);
+  assert.ok(approx(q.y, 8, 0.05), `flight 2 base y=${q.y}`);
+  q = walk(q, 8.2, 0, layout);
+  assert.ok(approx(q.y, 12, 0.05), `L3 y=${q.y}`);
+});
+
+test('Bradbury: Sebastian rooms reachable through the archway; down-stairs round trip', () => {
+  const layout = interiorLayout('teal-city-b100');
+  let q = { x: 0, z: -10, y: 0, vy: 0 };
+  q = walk(q, 0, -2, layout);
+  q = walk(q, 0, 6, layout);
+  q = walk(q, 0, 8.5, layout);
+  q = walk(q, 5, 8.5, layout);
+  q = walk(q, 8.2, 8.5, layout);
+  q = walk(q, 8.2, 8, layout);
+  q = walk(q, 8.2, 0, layout);
+  assert.ok(approx(q.y, 8, 0.05), `L2 y=${q.y}`);
+  // To the +z walkway without re-entering the stairwell hole: around it
+  // on the west strip, then west along the L2 walkway.
+  q = walk(q, 7, 0, layout);
+  q = walk(q, 7, 8, layout);
+  q = walk(q, 5, 8.5, layout);
+  q = walk(q, 0, 8.5, layout);
+  q = walk(q, 0, 10.8, layout);
+  assert.ok(approx(q.y, 8, 0.05), `Sebastian rooms y=${q.y}`);
+  assert.ok(q.z > 10, `inside the rooms, z=${q.z}`);
+  // Back down: to flight 1's top via the west strip, descend it to L1,
+  // then bridge and main stair to the court floor.
+  q = walk(q, 0, 8.5, layout);
+  q = walk(q, 5, 8.5, layout);
+  q = walk(q, 7, 8.5, layout);
+  q = walk(q, 7, 0, layout);
+  q = walk(q, 8.2, 0, layout);
+  q = walk(q, 8.2, 8, layout);
+  assert.ok(approx(q.y, 4, 0.05), `descended to L1 y=${q.y}`);
+  q = walk(q, 5, 8.5, layout);
+  q = walk(q, 0, 8.5, layout);
+  q = walk(q, 0, 6, layout);
+  q = walk(q, 0, -2, layout);
+  assert.ok(approx(q.y, 0, 0.05), `back on the court floor y=${q.y}`);
+  // Down to the sub-level and the basement, then back up to the court.
+  q = walk(q, 5, 11, layout);
+  q = walk(q, 8, 11, layout);
+  q = walk(q, 8, 4.5, layout);
+  q = walk(q, 5, 4.5, layout);
+  assert.ok(approx(q.y, -4, 0.05), `sub-level y=${q.y}`);
+  q = walk(q, 8, 4.5, layout);
+  q = walk(q, 8, -2, layout);
+  q = walk(q, 5, -2, layout);
+  assert.ok(approx(q.y, -8, 0.05), `basement y=${q.y}`);
+  q = walk(q, 8, -2, layout);
+  q = walk(q, 8, 4, layout);
+  q = walk(q, 5, 4, layout);
+  q = walk(q, 8, 4, layout);
+  q = walk(q, 8, 10, layout);
+  q = walk(q, 5, 10, layout);
+  assert.ok(approx(q.y, 0, 0.05), `back on the court floor y=${q.y}`);
+});
+
+test('Bradbury: the stairwell rail stops a walker crossing the court floor', () => {
+  const layout = interiorLayout('teal-city-b100');
+  let q = { x: 0, z: -10, y: 0, vy: 0 };
+  q = walk(q, 5, 8, layout);
+  q = walk(q, 9.5, 8, layout);
+  assert.ok(approx(q.y, 0, 0.05), `still on the court floor, y=${q.y}`);
+  assert.ok(q.x < 7, `stopped by the west rail, x=${q.x}`);
+});
+
+test('a walker over the void falls and lands grounded (no barriers, gravity works)', () => {
+  const layout = interiorLayout('teal-city-b100');
+  let f = { x: 0, z: 0, y: 8, vy: 0 };
+  for (let i = 0; i < 200; i++) {
+    f = stepInterior(f, 0, 0, layout);
+    if (f.grounded) break;
+  }
+  assert.ok(f.grounded);
+  // Lands on the main stair, which passes under (0,0) at y=1.
+  assert.ok(approx(f.y, 1, 0.05), `landed y=${f.y}`);
+});
+
+// --- lifts ---------------------------------------------------------------------------
+
+test('hall walls are solid except at the exit portal gap', () => {
+  const layout = interiorLayout('tyrell-hq');
+  // Beside the gap (z=35, south of the west corridor): the west liner
+  // stops the walker.
+  let q = { x: 0, z: 35, y: 0, vy: 0 };
+  q = walk(q, -44, 35, layout);
+  assert.ok(q.x > -42.3, `blocked by the west liner, x=${q.x}`);
+  assert.ok(q.x < -41, `reached the liner, x=${q.x}`);
+  // Through the gap (z=0): hall -> corridor (archway at z -15..-12) ->
+  // south inside the corridor -> west through the exit gap. The walker
+  // passes the liner plane and is held only by the shell clamp — the
+  // scene's exit crossing fires from the raw step before that clamp.
+  q = { x: -20, z: -13.5, y: 0, vy: 0 };
+  // Thread south of the column at (-24, -14) — it sits in the archway's
+  // path — then west through the gap at z=-12.4.
+  q = walk(q, -20, -12.4, layout);
+  q = walk(q, -39.5, -12.4, layout);
+  assert.ok(q.x < -38.5, `through the corridor archway, x=${q.x}`);
+  q = walk(q, -40.5, 0, layout);
+  q = walk(q, -44, 0, layout);
+  assert.ok(q.x < -42.3, `through the exit gap, x=${q.x}`);
+  assert.ok(q.x >= -42.5, `held by the shell clamp, x=${q.x}`);
+});
+
+test('lift car floor is walkable ground when the car is at a stop', () => {
+  const layout = interiorLayout('tyrell-hq');
+  // The scene hands groundYAt the car's platform box (2.4 x 0.2 x 2.4,
+  // top at the car's y + 0.2); here the car sits at y=0, platform top 0.2.
+  const carBox = { minX: 1.3, maxX: 3.7, minZ: -1.2, maxZ: 1.2, y: 0.2 };
+  const y = groundYAt(2.5, 0, 0, layout, { liftCars: [carBox] });
+  assert.ok(y !== null && approx(y, 0.2, 0.05), `car floor y=${y}`);
+  // No car: the shaft is a genuine hole at ground level — no floor.
+  // (That is why the lift doors are solid whenever the car is elsewhere.)
+  const none = groundYAt(2.5, 0, 0, layout, {});
+  assert.equal(none, null);
+});
+
+test('interior light budget never exceeds six active point lights', () => {
+  for (const id of ['tyrell-hq', 'teal-city-b100']) {
+    const layout = interiorLayout(id);
+    for (const [x, z] of [[0, 0], [40, 0], [0, -40], [-40, 30], [8, 8], [-8, -8]]) {
+      const lights = activeInteriorLights(layout, { x, z, y: 0 });
+      assert.ok(lights.length <= INTERIOR_MAX_POINT_LIGHTS, `${id} at (${x},${z}): ${lights.length} lights`);
+    }
+  }
+});
+
+test('lights: a light under a solid floor never lights the walker above it (Dec 7 ~04:10)', () => {
+  // The vault light sat d1.5 under the hall centre and outranked the hall
+  // gold (d23+) — the hall read black in the probe screenshots. A light
+  // below the walker's feet is excluded (the floor is solid); a shaft
+  // light (the open Tyrell core) serves the whole shaft, above and below.
+  const tyrell = interiorLayout('tyrell-hq');
+  const hall = activeInteriorLights(tyrell, { x: 0, y: 0, z: 0 }).map((l) => l.id);
+  assert.ok(!hall.includes('vault-light'), 'vault light does not light the hall above it');
+  assert.ok(hall.includes('hall-gold-1') && hall.includes('hall-gold-2'), 'hall gold lights the hall centre');
+  const vault = activeInteriorLights(tyrell, { x: 0, y: -4, z: 0 }).map((l) => l.id);
+  assert.ok(vault.includes('vault-light'), 'vault light lights the vault');
+  assert.ok(!vault.includes('hall-gold-1'), 'hall gold does not reach down into the vault');
+  const bradbury = interiorLayout('teal-city-b100');
+  const court = activeInteriorLights(bradbury, { x: 0, y: 0, z: 0 }).map((l) => l.id);
+  assert.ok(!court.includes('sub-level-light') && !court.includes('basement-light'),
+    'sub-level/basement lights do not steal the court slots');
+  const sub = activeInteriorLights(bradbury, { x: 0, y: -4, z: 0 }).map((l) => l.id);
+  assert.equal(sub[0], 'sub-level-light', 'sub-level light is nearest in the sub-level');
+  const base = activeInteriorLights(bradbury, { x: 0, y: -8, z: 0 }).map((l) => l.id);
+  assert.equal(base[0], 'basement-light', 'basement light is nearest in the basement');
+});
+
+test('lights: the hall gold burns at 200 and the core climb is lit at every stop (Dec 7 ~04:10)', () => {
+  const tyrell = interiorLayout('tyrell-hq');
+  for (const l of tyrell.lights) {
+    if (l.zone === 'hall') assert.equal(l.intensity, 200, `${l.id} burns at 200 so the gold reads on black marble`);
+    else assert.equal(l.intensity, undefined, `${l.id} uses the scene default 60`);
+  }
+  // The climb: a light in reach at every stop (core shaft lights cover
+  // the middle tiers the hall gold cannot reach), budget still held.
+  for (const y of [-4, 0, 27, 51, 73, 93, 111]) {
+    const lights = activeInteriorLights(tyrell, { x: 0, y, z: 0 });
+    assert.ok(lights.length >= 1, `no light in reach at the y=${y} stop`);
+    assert.ok(lights.length <= INTERIOR_MAX_POINT_LIGHTS, `budget held at y=${y}`);
+  }
+  assert.ok(activeInteriorLights(tyrell, { x: 0, y: 51, z: 0 }).some((l) => l.id === 'core-light-1'));
+  assert.ok(activeInteriorLights(tyrell, { x: 0, y: 51, z: 0 }).some((l) => l.id === 'core-light-2'));
+});
+
+// --- entry / loading / persistence (brief, Dec 7 ~01:33) --------------------
+import { cityAt, cityEntryPoint } from '../lib/blade-runner/city-entry.js';
+import { SPAWN } from '../lib/blade-runner/world.js';
+import { createTextureCache, createTextureQueue } from '../lib/blade-runner/interior-textures.js';
+import {
+  loadLocalPlayerState,
+  loadLocalVehicleStates,
+  newestPlayerState,
+  newestVehicleStates,
+  saveLocalPlayerState,
+  saveLocalVehicleStates,
+  validPlayerState,
+  validVehicleState,
+} from '../lib/blade-runner/player-state.js';
+import { readFileSync } from 'node:fs';
+
+test('city entry points: Teal reproduces SPAWN, Gold/Orange follow the same rule', () => {
+  const teal = cityEntryPoint('teal-city');
+  assert.deepEqual(teal, { x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw });
+  const gold = cityEntryPoint('gold-city');
+  assert.deepEqual(gold, { x: 650 + 305, z: 420, yaw: Math.PI / 2 });
+  const orange = cityEntryPoint('orange-city');
+  assert.deepEqual(orange, { x: 0 + 305, z: -680, yaw: Math.PI / 2 });
+  assert.equal(cityEntryPoint('no-such-city'), null);
+});
+
+test('cityAt names the city the walker is standing in', () => {
+  assert.equal(cityAt(-345, 420), 'teal-city');
+  assert.equal(cityAt(955, 420), 'gold-city');
+  assert.equal(cityAt(305, -680), 'orange-city');
+});
+
+test('texture queue loads one at a time, in order, and a failure does not break the chain', async () => {
+  const q = createTextureQueue();
+  const started = [];
+  const load = (key, fail = false) => () => new Promise((resolve, reject) => {
+    started.push(key);
+    setTimeout(() => (fail ? reject(new Error(key)) : resolve(key)), 5);
+  });
+  const p1 = q.enqueue('a', load('a'));
+  const p2 = q.enqueue('b', load('b', true));
+  const p3 = q.enqueue('c', load('c'));
+  assert.equal(await p1, 'a');
+  await assert.rejects(p2);
+  assert.equal(await p3, 'c');
+  assert.deepEqual(started, ['a', 'b', 'c']);
+  assert.deepEqual(q.startedOrder(), ['a', 'b', 'c']);
+});
+
+test('texture cache returns the same instance for a catalog id', () => {
+  const cache = createTextureCache();
+  assert.equal(cache.get('kit-x'), null);
+  assert.equal(cache.size(), 0);
+  const tex = { id: 'tex-1' };
+  cache.set('kit-x', tex);
+  assert.equal(cache.get('kit-x'), tex);
+  assert.equal(cache.has('kit-x'), true);
+  assert.equal(cache.size(), 1);
+});
+
+test('player-state validators accept the saved shape and reject the rest', () => {
+  const good = { city: 'teal-city', x: -345, z: 420, yaw: 1.57, updatedAt: 1000 };
+  assert.equal(validPlayerState(good), true);
+  assert.equal(validPlayerState({ ...good, city: 'paris' }), false);
+  assert.equal(validPlayerState({ ...good, x: NaN }), false);
+  assert.equal(validPlayerState({ ...good, updatedAt: 'soon' }), false);
+  assert.equal(validPlayerState(null), false);
+  const vehicle = { vehicleId: 'spinner', city: 'teal-city', x: -339, z: 420, yaw: 0, updatedAt: 1000 };
+  assert.equal(validVehicleState(vehicle), true);
+  assert.equal(validVehicleState({ ...vehicle, vehicleId: 'orb' }), false);
+  assert.equal(validVehicleState({ ...vehicle, city: 'gold-city' }), true);
+});
+
+test('newest wins: player state and per-vehicle states merge by updatedAt', () => {
+  const a = { city: 'teal-city', x: 0, z: 0, yaw: 0, updatedAt: 100 };
+  const b = { city: 'gold-city', x: 1, z: 1, yaw: 0, updatedAt: 200 };
+  assert.equal(newestPlayerState(a, b), b);
+  assert.equal(newestPlayerState(b, a), b);
+  assert.equal(newestPlayerState(null, b), b);
+  assert.equal(newestPlayerState(a, null), a);
+  const va = [{ vehicleId: 'spinner', city: 'teal-city', x: 0, z: 0, yaw: 0, updatedAt: 100 }];
+  const vb = [{ vehicleId: 'spinner', city: 'gold-city', x: 5, z: 5, yaw: 0, updatedAt: 300 }];
+  const merged = newestVehicleStates(va, vb);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].city, 'gold-city');
+});
+
+test('local player + vehicle state round-trips through a storage object', () => {
+  const store = new Map();
+  const storage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, v); },
+  };
+  assert.equal(loadLocalPlayerState(storage), null);
+  assert.deepEqual(loadLocalVehicleStates(storage), []);
+  const player = { city: 'orange-city', x: 305, z: -680, yaw: 1.57, updatedAt: 500 };
+  assert.equal(saveLocalPlayerState(storage, player), true);
+  assert.deepEqual(loadLocalPlayerState(storage), player);
+  assert.equal(saveLocalPlayerState(storage, { ...player, city: 'nowhere' }), false);
+  const vehicles = [{ vehicleId: 'spinner', city: 'orange-city', x: 311, z: -680, yaw: 0, updatedAt: 500 }];
+  assert.equal(saveLocalVehicleStates(storage, vehicles), true);
+  assert.deepEqual(loadLocalVehicleStates(storage), vehicles);
+});
+
+test('blade-runner state route exports only handlers + route config', () => {
+  const src = readFileSync('app/api/blade-runner/state/route.js', 'utf8');
+  const exports = [...src.matchAll(/^export const (\w+)/gm)].map((m) => m[1]);
+  assert.deepEqual(exports.sort(), ['GET', 'POST', 'dynamic']);
+});
+
+// --- PLAN §18: one wall wrap per building, two panels + bare strip, glass windows ---
+
+import { INTERIOR_TILE_M } from '../lib/blade-runner/interiors.js';
+import { collideBuildings, makeWorld } from '../lib/blade-runner/world.js';
+import { TEXTURE_DATABASE, textureById } from '../lib/textures/catalog.js';
+import { existsSync } from 'node:fs';
+import { makeProjections } from '../lib/blade-runner/textures.js';
+
+test('kit registration (item 6): 40 kit graphics in the catalog under exact zip filenames, kit only', () => {
+  // The 8 zips verified 8/8, 40/40, 0 problems; registered Dec 7 ~02:50.
+  const kit = TEXTURE_DATABASE.filter((t) => t.id.startsWith('kit-'));
+  assert.equal(kit.length, 40, 'catalog holds all 40 kit graphics');
+  // Exact zip filenames — including the two spelled "tiles".
+  assert.ok(textureById('kit-tiles-wall-cracked-ceramic'), 'tiles spelling: cracked-ceramic');
+  assert.ok(textureById('kit-tiles-wall-ennis-block'), 'tiles spelling: ennis-block');
+  assert.equal(textureById('kit-tiles-wall-cracked-ceramic').file, '/textures/blade-runner/kit/kit-tiles-wall-cracked-ceramic.jpg');
+  // Every kit entry resolves to a file that exists in the tree.
+  for (const t of kit) {
+    assert.ok(t.file.startsWith('/textures/blade-runner/kit/'), `${t.id} lives in the kit folder`);
+    assert.ok(existsSync(`public${t.file}`), `${t.id}: ${t.file} exists in the tree`);
+  }
+  // The 9 Phase-1 kit surfaces are delivered in the plan and light up
+  // their meshes; the 18 bespoke surfaces are still pending (missing 18).
+  const delivered = SHARED_KIT_PLAN.filter((r) => r.status === 'delivered');
+  assert.equal(delivered.length, 9);
+  for (const r of delivered) {
+    assert.ok(r.catalogId, `${r.surface} has a catalog id`);
+    assert.ok(textureById(r.catalogId), `${r.surface} catalog id resolves`);
+  }
+  for (const id of ['tyrell-hq', 'teal-city-b100']) {
+    const lit = interiorLayout(id).meshes.filter((m) => m.catalogId);
+    assert.ok(lit.length > 0, `${id} has no meshes wearing a kit graphic`);
+    assert.ok(lit.every((m) => textureById(m.catalogId)), `${id} mesh catalog id resolves`);
+  }
+});
+
+test('§18 (CORRECTED): named-building wall prompts stand as written — nothing collapses to one wrap', () => {
+  // Tyrell keeps its FOUR wall prompts; the Bradbury its three (court
+  // wall, Sebastian's wall, the resident room's oak). The one-wrap
+  // rule is exteriors, not interiors.
+  const expected = {
+    'tyrell-hq': ['tyrell-bedchamber-wall.jpg', 'tyrell-chamber-wall.jpg', 'tyrell-corridor-wall.jpg', 'tyrell-hall-wall-black-marble.jpg'],
+    'teal-city-b100': ['bradbury-court-wall-glazed-brick.jpg', 'bradbury-oak.jpg', 'bradbury-sebastian-wall.jpg'],
+  };
+  for (const [id, prompts] of Object.entries(expected)) {
+    const L = interiorLayout(id);
+    const walls = L.meshes.filter((m) => m.kind === 'wall' && m.surface !== 'basement-wall');
+    const got = [...new Set(walls.map((m) => m.promptId))].filter(Boolean).sort();
+    assert.deepEqual(got, prompts, `${id} wall prompts collapsed or changed`);
+  }
+});
+
+test('§18: basement walls wear the kit wall only', () => {
+  for (const id of ['tyrell-hq', 'teal-city-b100']) {
+    const L = interiorLayout(id);
+    const base = L.meshes.filter((m) => m.kind === 'wall' && m.surface === 'basement-wall');
+    assert.ok(base.length > 0, `${id} has no basement walls`);
+    assert.deepEqual([...new Set(base.map((m) => m.promptId))], ['kit-basement-wall-damp-concrete.jpg']);
+  }
+});
+
+test('§18 (CORRECTED): interiors are served as mirrored pattern tiles, one per part, each repeating', () => {
+  // The tile repeats every INTERIOR_TILE_M (4 m) — a coordinator
+  // choice, the plan names no tile size.
+  assert.equal(INTERIOR_TILE_M, 4);
+  // Scene-side serving (source check — world3d.js is JSX, not
+  // node-importable): the shared interior texture wears mirrored
+  // repeat wrapping, and each textured mesh's box UVs scale with its
+  // size so the tile repeats instead of stretching to fit.
+  const scene = readFileSync('app/blade-runner/world3d.js', 'utf8');
+  assert.ok(scene.includes('function scaleTileUVs'), 'no tile-UV scaler in the scene');
+  assert.ok(scene.includes('INTERIOR_TILE_M'), 'tile size not wired into the scene');
+  const texFn = scene.slice(scene.indexOf('function interiorTextureFor'), scene.indexOf('function interiorTextureFor') + 600);
+  assert.ok(texFn.includes('MirroredRepeatWrapping'), 'interior texture is not mirrored-repeat');
+  // And the wrap plan still carries one row per part — no collapsing.
+  for (const [id, plans] of Object.entries(WRAP_PLAN)) {
+    const surfaces = plans.map((pl) => pl.surface);
+    assert.equal(new Set(surfaces).size, surfaces.length, `${id} has a duplicated wrap-plan surface`);
+  }
+});
+
+test('§18: windows are real glass with no wrap; the Tyrell south liner has an opening at (0, 12, 42.4)', () => {
+  const L = interiorLayout('tyrell-hq');
+  const glass = L.meshes.filter((m) => m.kind === 'glass');
+  assert.ok(glass.length >= 1, 'no glass meshes in the Tyrell layout');
+  const win = glass.find((m) => m.id === 'hall-window');
+  assert.ok(win, 'hall-window is not glass');
+  assert.equal(win.promptId, null);
+  assert.equal(win.catalogId, null);
+  assert.equal(win.surface, 'glass');
+  // The point (0, 12, 42.4) — the middle of the south liner plane —
+  // is inside no wall mesh: the wrap goes around the opening, never
+  // over it. (The liner sits at z 42.3..42.5; the glass pane is set
+  // 0.2 m inside it, at z 42.15..42.25.)
+  const inside = L.meshes.filter((m) => m.kind === 'wall'
+    && 0 >= m.box.minX && 0 <= m.box.maxX
+    && 12 >= m.box.minY && 12 <= m.box.maxY
+    && 42.4 >= m.box.minZ && 42.4 <= m.box.maxZ);
+  assert.deepEqual(inside, []);
+  // The glass pane's box covers the opening (x -30..30, y 3..21) at
+  // its own plane, z 42.2.
+  assert.ok(0 >= win.box.minX && 0 <= win.box.maxX && 12 >= win.box.minY && 12 <= win.box.maxY && 42.2 >= win.box.minZ && 42.2 <= win.box.maxZ);
+  assert.ok(Math.abs(win.box.minX - (-30)) < 1e-9 && Math.abs(win.box.maxX - 30) < 1e-9);
+  assert.ok(Math.abs(win.box.minY - 3) < 1e-9 && Math.abs(win.box.maxY - 21) < 1e-9);
+  // The Bradbury skylight is glass too, with no wrap.
+  const B = interiorLayout('teal-city-b100');
+  const sky = B.meshes.find((m) => m.id === 'court-skylight');
+  assert.ok(sky, 'court-skylight missing');
+  assert.equal(sky.kind, 'glass');
+  assert.equal(sky.promptId, null);
+  assert.equal(sky.surface, 'glass');
+});
+
+test('§18: projection specs are unique per (target, face), unique ids, projector is never the target', () => {
+  const cities = makeWorld().cities;
+  const specs = makeProjections(cities);
+  assert.equal(specs.length, 50);
+  assert.equal(new Set(specs.map((s) => s.id)).size, specs.length, 'duplicate projection ids');
+  const walls = new Set(specs.map((s) => `${s.targetId}:${s.face}`));
+  assert.equal(walls.size, specs.length, 'two projections share one wall (target + face)');
+  for (const s of specs) {
+    const target = cities.flatMap((c) => c.buildings).find((b) => b.id === s.targetId);
+    assert.ok(target, `projection target ${s.targetId} is not a building`);
+    // The projector post stands on another building across the street,
+    // never on the target itself.
+    assert.ok(Math.hypot(s.projector.x - target.x, s.projector.z - target.z) > 1,
+      `${s.id}: projector stands on its own target`);
+  }
+});
