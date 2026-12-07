@@ -40,6 +40,7 @@ import { fetchMyPlayerState, saveMyPlayerState } from '@/lib/blade-runner/player
 import { texturePath } from '@/lib/textures/catalog';
 import { isOrbTouch } from '@/lib/blade-runner/look';
 import { SPINNER_TOP_SPEED_MPS, spinnerSpawn } from '@/lib/blade-runner/spinner';
+import { buildingBeacons } from '@/lib/blade-runner/interiors';
 import { ORB_TOP_SPEED_MPS, orbSpawn, summonOrbState } from '@/lib/blade-runner/orb';
 // SOUL HEAT (Merlin, Dec 6 ~08:43 — 'top left for soul heat'):
 // the soul population control display, mounted top left on this HUD.
@@ -119,6 +120,13 @@ export default function BladeRunnerPage() {
   const [entered, setEntered] = useState(false);
   const [start, setStart] = useState(null);
   const [savedState, setSavedState] = useState(null);
+  // CITY CHANGE (Dec 7, 2026 — roofs round): the picker re-opens OVER
+  // the still-mounted Canvas (pickerOpen), so changing cities never
+  // unmounts the WebGL canvas, never reloads the page and never flashes
+  // white. Before this there was no in-app way back to the picker at
+  // all — changing cities forced Leave -> hub -> re-enter, two full
+  // document loads, each flashing white before the CSS painted.
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   // WORLD-INFO OVERLAY (Merlin, Dec 7 ~04:13): the info block at the top
   // of the stage (title + tagline + "You are in" + instructions) vanishes
@@ -216,6 +224,9 @@ export default function BladeRunnerPage() {
     if (interiorRef.current.buildingId) return; // inside: no spinner
     const parked = spinnerSpawn(playerRef.current.x, playerRef.current.z);
     parked.yaw = playerRef.current.yaw;
+    // ROOFS (Dec 7): the spinner parks at the walker's feet — on a roof
+    // that is the roof height, not street level inside the building.
+    parked.y = playerRef.current.y ?? 0;
     spinnerRef.current = parked;
     setModeBoth('fly');
   }, []);
@@ -323,6 +334,11 @@ export default function BladeRunnerPage() {
   const enterCity = useCallback((cityKey) => {
     const point = cityEntryPoint(cityKey);
     if (!point) return;
+    // Changing cities from inside an interior exits it: the rig's
+    // preload/unmount logic unmounts the interior on the next frame
+    // (far away, grace long passed).
+    interiorRef.current = { buildingId: null, entrySpot: null, entryYaw: 0 };
+    setPickerOpen(false);
     playerRef.current.x = point.x;
     playerRef.current.z = point.z;
     playerRef.current.yaw = point.yaw;
@@ -357,6 +373,7 @@ export default function BladeRunnerPage() {
     }
     orbRef.current = orbSpawn(p.x, p.z);
     setStart({ x: p.x, z: p.z, yaw: p.yaw });
+    setPickerOpen(false);
     setEntered(true);
   }, []);
 
@@ -428,10 +445,13 @@ export default function BladeRunnerPage() {
         get interior() { return { ...interiorRef.current, mounted: [...mountedInteriorsRef.current] }; },
         get projections() { return { ...projectionRef.current }; },
         get cutoff() { return { ...(cutoffRef.current || {}) }; },
-        teleport(x, z, yaw) {
+        get beacons() { return buildingBeacons(); },
+        get pickerOpen() { return pickerOpen; },
+        teleport(x, z, yaw, y) {
           playerRef.current.x = x;
           playerRef.current.z = z;
           if (Number.isFinite(yaw)) playerRef.current.yaw = yaw;
+          if (Number.isFinite(y)) { playerRef.current.y = y; playerRef.current.vy = 0; }
         },
         boardTrain(cityKey) {
           const station = nearestStation(playerRef.current.x, playerRef.current.z).station;
@@ -443,7 +463,7 @@ export default function BladeRunnerPage() {
         landOrb() { landOrb(); },
       };
     } catch { /* probe hook is best-effort */ }
-  }, [boardTrain, summonSpinner, landSpinner, summonOrb, landOrb]);
+  }, [boardTrain, summonSpinner, landSpinner, summonOrb, landOrb, pickerOpen]);
 
   // --- keyboard -------------------------------------------------------------
   const applyKeys = useCallback(() => {
@@ -459,6 +479,7 @@ export default function BladeRunnerPage() {
 
   useEffect(() => {
     const down = (e) => {
+      if (pickerOpen) return; // picker open over the world: keys stay with the menu
       const key = String(e.key || '').toLowerCase();
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', ' ', 'c'].includes(key)) {
         e.preventDefault();
@@ -482,7 +503,7 @@ export default function BladeRunnerPage() {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
     };
-  }, [applyKeys, summonSpinner, landSpinner, summonOrb, landOrb, boardTrain, getOffTrain, nearStation]);
+  }, [applyKeys, summonSpinner, landSpinner, summonOrb, landOrb, boardTrain, getOffTrain, nearStation, pickerOpen]);
 
   // --- mouse drag to look (desktop) -----------------------------------------
   // Touch drags go through onLookStart/Move/End below (attached to the
@@ -606,7 +627,10 @@ export default function BladeRunnerPage() {
       >
       {/* 3D world — mounted only after the city pick grants entry
           (brief decision 1). Before that, the city picker fills the
-          stage; no city picked, no entry. */}
+          stage; no city picked, no entry. Once entered, the Canvas
+          STAYS mounted: re-opening the picker (CITIES orb) lays the
+          picker over the live world instead of unmounting it, so a
+          city change never rebuilds WebGL and never flashes white. */}
       {entered && start ? (
       <div
         className="absolute inset-0"
@@ -647,7 +671,8 @@ export default function BladeRunnerPage() {
           />
         </Canvas>
       </div>
-      ) : (
+      ) : null}
+      {(!entered || pickerOpen) && (
         <div
           data-testid="picker-background"
           className="absolute inset-0 z-50 overflow-y-auto"
@@ -664,6 +689,16 @@ export default function BladeRunnerPage() {
           <div className="mx-auto flex min-h-full max-w-md flex-col items-center justify-center px-5 py-8 text-center">
             <h2 className="text-xl font-bold tracking-[0.25em] text-slate-100">CHOOSE YOUR CITY</h2>
             <p className="mt-2 text-sm text-stone-300">Pick a city to enter. No city picked, no entry — the world loads the outside only.</p>
+            {entered && pickerOpen ? (
+              <button
+                type="button"
+                onClick={() => setPickerOpen(false)}
+                className="mt-5 w-full rounded-full border px-4 py-3 text-sm font-bold"
+                style={{ borderColor: '#00e5ff', color: '#00e5ff', background: 'rgba(0,229,255,0.08)' }}
+              >
+                ← Back to the world
+              </button>
+            ) : null}
             {savedState && savedState.player ? (
               <button
                 type="button"
@@ -862,6 +897,10 @@ export default function BladeRunnerPage() {
         )}
         {mode === 'walk' && (
           <>
+            <OrbButton ariaLabel="Change city" accent={ACCENT} onClick={() => setPickerOpen(true)}>
+              <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>⌂</span>
+              <span style={{ fontSize: 9 }}>CITIES</span>
+            </OrbButton>
             <OrbButton ariaLabel="Fly the spinner" accent={ACCENT} onClick={summonSpinner}>
               <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>▲</span>
               <span style={{ fontSize: 9 }}>FLY</span>
