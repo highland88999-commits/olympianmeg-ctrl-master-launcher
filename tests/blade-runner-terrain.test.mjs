@@ -25,6 +25,7 @@ import {
   makeRuins,
 } from '../lib/blade-runner/world.js';
 import {
+  STREET_PHOTO_TILE_METERS,
   STREET_TEXTURE_SIZE,
   STREET_WIDTH,
   TERRAIN_PALETTE,
@@ -183,9 +184,19 @@ test('street draw list paints the ground: base, streets, plaza, station', () => 
   for (const kind of ['fill', 'rect', 'circle', 'ellipse', 'ring', 'line', 'polyline', 'radial']) {
     assert.ok(kinds.has(kind), `draw list uses ${kind}`);
   }
-  // Lane dashes: thousands of short segments along the grid lines.
+  // Merlin's street photo is the base now: the photo op tiles the
+  // asphalt, and the plan's own centre dashes are dropped — the
+  // photo carries the gold dashes, so they must not double up.
+  // (The old >1000-dash assertion belonged to the painted base.)
+  const photoOps = ops.filter((o) => o.kind === 'photo');
+  assert.equal(photoOps.length, 1, 'one photo op in the draw list');
+  assert.equal(ops[1].kind, 'photo', 'photo op follows the base fill');
+  assert.ok(
+    Math.abs(photoOps[0].tile - STREET_PHOTO_TILE_METERS * (STREET_TEXTURE_SIZE / (2 * plan.discR))) < 1,
+    `photo tile is ${STREET_PHOTO_TILE_METERS} m (${photoOps[0].tile.toFixed(1)} px)`,
+  );
   const dashes = ops.filter((o) => o.kind === 'line' && o.style === TERRAIN_PALETTE.laneDash);
-  assert.ok(dashes.length > 1000, `centre dashes along every street (${dashes.length})`);
+  assert.equal(dashes.length, 0, 'no plan dashes where the photo covers');
   // Plaza disc + rings at the canvas centre.
   const centre = cityWorldToCanvas(city, city.cx, city.cz);
   const plazaDisc = ops.find((o) => o.kind === 'circle' && Math.abs(o.x - centre.x) < 1 && Math.abs(o.y - centre.y) < 1);
