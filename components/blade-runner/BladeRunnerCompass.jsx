@@ -9,6 +9,10 @@
 //   · Teal City (Los Angeles) — CYAN
 //   · Gold City (Tyrell Reach) — GOLD
 //   · Orange City (Las Vegas Dust) — ORANGE
+// Building markers (Dec 7, 2026 — roofs round, the big 3: Tyrell HQ,
+// the Bradbury, Wallace Tower) are ROUND pins with the building name,
+// never the city diamonds — a different shape, so the two never read
+// as each other. A building wears its city's colour.
 // A header strip, not an under-screen control, so it is not bound by
 // the orb law (it is a navigation instrument, and its markers are map
 // pins, not buttons). It carries the heading (N/NE/E… + degrees) and a
@@ -26,7 +30,7 @@
 'use client';
 import { useMemo } from 'react';
 import { compassMarkers, compassTicks, compassPoint } from '@/lib/mars2/compass';
-import { bladeRunnerCompassTargets, BR_COMPASS_MARKER_COLORS } from '@/lib/blade-runner/compass-targets';
+import { bladeRunnerCompassTargets, brCompassMarkerColor } from '@/lib/blade-runner/compass-targets';
 
 /** The compass strip's height. */
 export const BR_COMPASS_H_PX = 46;
@@ -39,6 +43,17 @@ const MARKER_KIND_LABEL = {
   'gold-city': '⬢ GOLD CITY',
   'orange-city': '⬢ ORANGE CITY',
 };
+const MARKER_ID_LABEL = {
+  'building-tyrell-hq': '● TYRELL HQ',
+  'building-bradbury': '● THE BRADBURY',
+  'building-wallace-tower': '● WALLACE TOWER',
+};
+function markerKindLabel(marker) {
+  return MARKER_ID_LABEL[marker.id] || MARKER_KIND_LABEL[marker.kind] || '⬢ CITY';
+}
+function markerGlyph(marker) {
+  return marker.kind === 'building' ? '●' : '⬢';
+}
 
 export default function BladeRunnerCompass({
   headingDeg = 0,
@@ -106,9 +121,12 @@ export default function BladeRunnerCompass({
           )}
         </div>
       ))}
-      {/* City markers — map pins, cyan teal / gold / orange. */}
+      {/* City markers — diamonds, cyan teal / gold / orange.
+          Building markers — ROUND pins in their city's colour, with
+          the building name. Different shape, never confused. */}
       {markers.filter((m) => !m.offscreen).map((m) => {
-        const color = BR_COMPASS_MARKER_COLORS[m.kind] || ACCENT;
+        const color = brCompassMarkerColor(m);
+        const isBuilding = m.kind === 'building';
         const isGuided = guided && guided.id === m.id;
         const isSelected = selectedMarker && selectedMarker.id === m.id;
         return (
@@ -128,7 +146,9 @@ export default function BladeRunnerCompass({
           >
             <span aria-hidden="true" style={{
               display: 'block', width: 12, height: 12, margin: '2px auto 0',
-              background: color, transform: 'rotate(45deg)',
+              background: color,
+              transform: isBuilding ? 'none' : 'rotate(45deg)',
+              borderRadius: isBuilding ? '50%' : 0,
               border: isSelected ? '2px solid #fff' : `1px solid ${color}`,
               boxShadow: isGuided ? `0 0 10px 2px ${color}` : `0 0 6px ${color}`,
             }} />
@@ -145,13 +165,13 @@ export default function BladeRunnerCompass({
       {guided && (
         <div style={{
           position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
-          color: BR_COMPASS_MARKER_COLORS[guided.kind] || ACCENT,
+          color: brCompassMarkerColor(guided),
           fontWeight: 700, whiteSpace: 'nowrap', zIndex: 2, display: 'flex', gap: 8, alignItems: 'center',
         }}>
           <span>→ {guided.label.length > 14 ? `${guided.label.slice(0, 12)}…` : guided.label} · {guided.distance} {guided.point}</span>
           <button
             type="button" onClick={() => onClearGuide && onClearGuide()}
-            aria-label="Stop guiding to this city"
+            aria-label="Stop guiding to this target"
             style={{
               background: 'transparent', border: `1px solid ${ACCENT}`, color: '#dfe8f0',
               borderRadius: 999, width: 20, height: 20, fontSize: 11, lineHeight: 1,
@@ -176,14 +196,14 @@ export default function BladeRunnerCompass({
             position: 'absolute', top: BR_COMPASS_TOP_OFFSET_PX + 8, left: '50%',
             transform: 'translateX(-50%)', zIndex: 41, width: 'min(320px, 92%)',
             background: 'linear-gradient(rgba(13,20,32,0.97), rgba(13,20,32,0.97))',
-            border: `1px solid ${BR_COMPASS_MARKER_COLORS[selectedMarker.kind] || ACCENT}`,
+            border: `1px solid ${brCompassMarkerColor(selectedMarker)}`,
             borderRadius: 12, padding: '10px 12px', color: '#dfe8f0',
             boxShadow: '0 8px 24px rgba(0,0,0,0.5)',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-            <b style={{ color: BR_COMPASS_MARKER_COLORS[selectedMarker.kind] || ACCENT, letterSpacing: 2, fontSize: 12 }}>
-              {MARKER_KIND_LABEL[selectedMarker.kind] || '⬢ CITY'}
+            <b style={{ color: brCompassMarkerColor(selectedMarker), letterSpacing: 2, fontSize: 12 }}>
+              {markerKindLabel(selectedMarker)}
             </b>
             <span style={{ display: 'flex', gap: 6 }}>
               <button
@@ -231,12 +251,12 @@ export default function BladeRunnerCompass({
             position: 'absolute', top: BR_COMPASS_TOP_OFFSET_PX + 8, left: '50%',
             transform: 'translateX(-50%)', zIndex: 41,
             background: 'linear-gradient(rgba(13,20,32,0.97), rgba(13,20,32,0.97))',
-            border: `1px solid ${BR_COMPASS_MARKER_COLORS[selectedMarker.kind] || ACCENT}`,
+            border: `1px solid ${brCompassMarkerColor(selectedMarker)}`,
             color: '#dfe8f0', borderRadius: 999, padding: '6px 12px',
             fontSize: 11, letterSpacing: 1, cursor: 'pointer', whiteSpace: 'nowrap',
           }}
         >
-          ⬢ {selectedMarker.label} ▲
+          {markerGlyph(selectedMarker)} {selectedMarker.label} ▲
         </button>
       )}
     </>
