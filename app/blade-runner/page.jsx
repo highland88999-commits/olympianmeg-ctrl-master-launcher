@@ -26,7 +26,17 @@ import { Canvas } from '@react-three/fiber';
 import { useSceneContextGuard } from '@/components/SceneContextGuard';
 import OrbButton from '@/components/world/OrbButton';
 import BladeRunnerCompass from '@/components/blade-runner/BladeRunnerCompass';
-import { BLADE_RUNNER_WORLD_NAME, SPAWN, nearestStation } from '@/lib/blade-runner/world';
+import { BLADE_RUNNER_WORLD_NAME, CITIES, SPAWN, nearestStation } from '@/lib/blade-runner/world';
+import { cityAt, cityEntryPoint } from '@/lib/blade-runner/city-entry';
+import {
+  loadLocalPlayerState,
+  loadLocalVehicleStates,
+  newestPlayerState,
+  newestVehicleStates,
+  saveLocalPlayerState,
+  saveLocalVehicleStates,
+} from '@/lib/blade-runner/player-state';
+import { fetchMyPlayerState, saveMyPlayerState } from '@/lib/blade-runner/player-state-client';
 import { isOrbTouch } from '@/lib/blade-runner/look';
 import { SPINNER_TOP_SPEED_MPS, spinnerSpawn } from '@/lib/blade-runner/spinner';
 import { ORB_TOP_SPEED_MPS, orbSpawn, summonOrbState } from '@/lib/blade-runner/orb';
@@ -65,7 +75,7 @@ const MODE_LABEL = {
 export default function BladeRunnerPage() {
   const sceneGuard = useSceneContextGuard({ label: 'BLADE RUNNER' });
 
-  const playerRef = useRef({ x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw });
+  const playerRef = useRef({ x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw, y: 0 });
   const inputRef = useRef({ fwd: 0, strafe: 0, run: false, lookDx: 0, lookDy: 0, up: false, down: false, land: false });
   const rigFrameRef = useRef(0); // rig frame counter, mirrored for the probe hook
   const modeRef = useRef('walk');
@@ -77,6 +87,34 @@ export default function BladeRunnerPage() {
   const stickRef = useRef({ id: null, ox: 0, oy: 0 });
   const lookTouchRef = useRef({ id: null, lastX: 0, lastY: 0 });
   const cameraRef = useRef({ x: 0, y: 0, z: 0 }); // rig writes the live camera pos here (probe hook)
+  // Building interiors (Phase 1): { buildingId, entrySpot, entryYaw } —
+  // null buildingId on the street. The rig writes it; the probe reads it.
+  const interiorRef = useRef({ buildingId: null, entrySpot: null, entryYaw: 0 });
+  const interiorFadeRef = useRef(null); // black fade overlay div (rig drives opacity)
+  const mountedInteriorsRef = useRef([]); // mounted interior ids, mirrored from the scene (PLAN §17 probe gate)
+  const projectionRef = useRef(null); // PLAN §18 probe gate: one shared projection texture (Projectors assigns it on mount)
+  // ENTRY GATE (brief decision 1): no city picked, no entry — the Canvas
+  // mounts only after a pick (or a resume). `start` is the spot the
+  // walker begins at; `savedState` is the last spot + parked vehicles.
+  const [entered, setEntered] = useState(false);
+  const [start, setStart] = useState(null);
+  const [savedState, setSavedState] = useState(null);
+
+  // WORLD-INFO OVERLAY (Merlin, Dec 7 ~04:13): the info block at the top
+  // of the stage (title + tagline + "You are in" + instructions) vanishes
+  // 7 seconds after the page loads — a 0.5 s fade, then it unmounts and
+  // stays gone for the rest of the session. It shows again on the next
+  // page load (every load, every user — no memory). Only the info block
+  // goes; the compass, EXIT/TRAIN/FLY/ORB orbs, joystick and back arrow stay.
+  const [infoFading, setInfoFading] = useState(false);
+  const [infoGone, setInfoGone] = useState(false);
+  useEffect(() => {
+    const fade = setTimeout(() => setInfoFading(true), 7000);
+    const gone = setTimeout(() => setInfoGone(true), 7500);
+    return () => { clearTimeout(fade); clearTimeout(gone); };
+  }, []);
+  const entryCityRef = useRef('teal-city');
+  const lastSaveRef = useRef(0);
 
   const [mode, setMode] = useState('walk');
   const [region, setRegion] = useState('Teal City');
@@ -133,6 +171,7 @@ export default function BladeRunnerPage() {
   }, []);
 
   const boardTrain = useCallback((station) => {
+    if (interiorRef.current.buildingId) return; // inside: no train
     const target = station || nearestStation(playerRef.current.x, playerRef.current.z).station;
     if (!target) return;
     trainRef.current.cityKey = target.city;
@@ -154,6 +193,7 @@ export default function BladeRunnerPage() {
   }, [setModeBoth]);
 
   const summonSpinner = useCallback(() => {
+    if (interiorRef.current.buildingId) return; // inside: no spinner
     const parked = spinnerSpawn(playerRef.current.x, playerRef.current.z);
     parked.yaw = playerRef.current.yaw;
     spinnerRef.current = parked;
@@ -169,6 +209,7 @@ export default function BladeRunnerPage() {
   // hover, and the pilot takes over there. One orb per user:
   // summoning again moves the same orb to the walker.
   const summonOrb = useCallback(() => {
+    if (interiorRef.current.buildingId) return; // inside: no orb
     orbRef.current = summonOrbState(playerRef.current.x, playerRef.current.z, playerRef.current.yaw);
     setModeBoth('orb');
   }, [setModeBoth]);
@@ -225,6 +266,133 @@ export default function BladeRunnerPage() {
     } catch { /* desktop defaults stand */ }
   }, []);
 
+  // RESUME (brief decisions 5+6): load where the player left last.
+  // The device-local copy stands on its own; the server copy (when
+  // signed in and the tables exist) merges in, newest updatedAt wins.
+  // Silent when signed out or the tables have not run yet.
+  useEffect(() => {
+    let cancelled = false;
+    try {
+      const localPlayer = loadLocalPlayerState(localStorage);
+      const localVehicles = loadLocalVehicleStates(localStorage);
+      if (!cancelled && localPlayer) setSavedState({ player: localPlayer, vehicles: localVehicles });
+    } catch { /* no local state yet */ }
+    (async () => {
+      try {
+        const { supabase } = await import('@/lib/supabase');
+        const { data: { session } } = await supabase.auth.getSession();
+        const token = session?.access_token || null;
+        if (!token) return;
+        const server = await fetchMyPlayerState(token);
+        if (cancelled || !server) return;
+        const player = newestPlayerState(loadLocalPlayerState(localStorage), server.player);
+        const vehicles = newestVehicleStates(loadLocalVehicleStates(localStorage), server.vehicles);
+        if (player) {
+          saveLocalPlayerState(localStorage, player);
+          saveLocalVehicleStates(localStorage, vehicles);
+          if (!cancelled) setSavedState({ player, vehicles });
+        }
+      } catch { /* server state unavailable — local copy stands */ }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  // ENTER A CITY (brief decision 1): the pick grants entry. The walker
+  // starts at the city's entry point; the spinner and the orb start
+  // beside them.
+  const enterCity = useCallback((cityKey) => {
+    const point = cityEntryPoint(cityKey);
+    if (!point) return;
+    playerRef.current.x = point.x;
+    playerRef.current.z = point.z;
+    playerRef.current.yaw = point.yaw;
+    playerRef.current.y = 0;
+    playerRef.current.vy = 0;
+    entryCityRef.current = cityKey;
+    spinnerRef.current = spinnerSpawn(point.x + 6, point.z);
+    orbRef.current = orbSpawn(point.x, point.z);
+    setStart({ x: point.x, z: point.z, yaw: point.yaw });
+    setEntered(true);
+  }, []);
+
+  // RESUME (brief decision 5): back to the saved spot, in the saved
+  // city, with the spinner where it was parked (same city) or beside
+  // the walker (parked elsewhere).
+  const resumeSaved = useCallback((saved) => {
+    if (!saved || !saved.player) return;
+    const p = saved.player;
+    playerRef.current.x = p.x;
+    playerRef.current.z = p.z;
+    playerRef.current.yaw = p.yaw;
+    playerRef.current.y = 0;
+    playerRef.current.vy = 0;
+    entryCityRef.current = p.city;
+    const parked = (saved.vehicles || []).find((v) => v.vehicleId === 'spinner');
+    if (parked && parked.city === p.city) {
+      const s = spinnerSpawn(parked.x, parked.z);
+      s.yaw = parked.yaw;
+      spinnerRef.current = s;
+    } else {
+      spinnerRef.current = spinnerSpawn(p.x + 6, p.z);
+    }
+    orbRef.current = orbSpawn(p.x, p.z);
+    setStart({ x: p.x, z: p.z, yaw: p.yaw });
+    setEntered(true);
+  }, []);
+
+  // SAVE (brief decisions 5+6, Mars 2 claims pattern): at most once a
+  // minute while open, plus whenever the page hides or unloads
+  // (keepalive, so the request outlives the page). Silent when signed
+  // out or the tables have not run yet — the device-local copy is the
+  // fallback, and the next save cycle retries. Inside an interior the
+  // player ref holds LOCAL coords, so the street spot entered from is
+  // saved instead — a resume lands on the street and walks back in
+  // (PLAN §17: interiors never load at world load).
+  useEffect(() => {
+    if (!entered) return undefined;
+    async function pushPlayerState(keepalive) {
+      try {
+        const inside = interiorRef.current.buildingId;
+        const spot = inside && interiorRef.current.entrySpot
+          ? { x: interiorRef.current.entrySpot.x, z: interiorRef.current.entrySpot.z, yaw: interiorRef.current.entrySpot.exitYaw }
+          : { x: playerRef.current.x, z: playerRef.current.z, yaw: playerRef.current.yaw };
+        const city = cityAt(spot.x, spot.z) || entryCityRef.current;
+        const player = { city, x: spot.x, z: spot.z, yaw: spot.yaw, updatedAt: Date.now() };
+        const spinner = spinnerRef.current;
+        const vehicles = spinner
+          ? [{ vehicleId: 'spinner', city: cityAt(spinner.x, spinner.z) || city, x: spinner.x, z: spinner.z, yaw: spinner.yaw || 0, updatedAt: Date.now() }]
+          : [];
+        saveLocalPlayerState(localStorage, player);
+        saveLocalVehicleStates(localStorage, vehicles);
+        const { supabase } = await import('@/lib/supabase');
+        const { data: { session } } = await supabase.auth.getSession();
+        const token = session?.access_token || null;
+        if (!token) return;
+        await saveMyPlayerState(token, player, vehicles, keepalive);
+      } catch { /* silent — the next save cycle retries */ }
+    }
+    const id = setInterval(() => {
+      const now = Date.now();
+      if (now - lastSaveRef.current < 60000) return;
+      lastSaveRef.current = now;
+      pushPlayerState(false);
+    }, 15000);
+    function onHide() {
+      if (document.visibilityState === 'hidden') {
+        lastSaveRef.current = Date.now();
+        pushPlayerState(true);
+      }
+    }
+    function onUnload() { pushPlayerState(true); }
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('beforeunload', onUnload);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('beforeunload', onUnload);
+    };
+  }, [entered]);
+
   // Headless probe hook: window.__bladeRunner.player / .mode / .teleport.
   useEffect(() => {
     try {
@@ -237,6 +405,8 @@ export default function BladeRunnerPage() {
         get train() { return { ...trainRef.current }; },
         get frames() { return rigFrameRef.current; },
         get camera() { return { ...cameraRef.current }; },
+        get interior() { return { ...interiorRef.current, mounted: [...mountedInteriorsRef.current] }; },
+        get projections() { return { ...projectionRef.current }; },
         teleport(x, z, yaw) {
           playerRef.current.x = x;
           playerRef.current.z = z;
@@ -413,7 +583,10 @@ export default function BladeRunnerPage() {
           ? { position: 'fixed', inset: 0, zIndex: 80, margin: 0, height: '100dvh', borderRadius: 0, border: 'none', overflow: 'hidden', touchAction: 'none', background: '#0d1420' }
           : { position: 'relative', height: '72dvh', margin: '0 12px 16px', borderRadius: 16, border: '1px solid rgba(255,255,255,0.15)', overflow: 'hidden', touchAction: 'none', background: '#0d1420' }}
       >
-      {/* 3D world */}
+      {/* 3D world — mounted only after the city pick grants entry
+          (brief decision 1). Before that, the city picker fills the
+          stage; no city picked, no entry. */}
+      {entered && start ? (
       <div
         className="absolute inset-0"
         onPointerDown={onPointerDown}
@@ -428,7 +601,7 @@ export default function BladeRunnerPage() {
         <Canvas
           dpr={[1, 2]}
           gl={{ antialias: false, powerPreference: 'high-performance' }}
-          camera={{ fov: 60, near: 0.1, far: 4000, position: [SPAWN.x, 2.4, SPAWN.z] }}
+          camera={{ fov: 60, near: 0.1, far: 4000, position: [start.x, 2.4, start.z] }}
           onCreated={sceneGuard.onCreated}
           style={{ width: '100%', height: '100%' }}
         >
@@ -445,9 +618,55 @@ export default function BladeRunnerPage() {
             reduced={reduced}
             rigFrameRef={rigFrameRef}
             cameraRef={cameraRef}
+            interiorRef={interiorRef}
+            interiorFadeRef={interiorFadeRef}
+            mountedInteriorsRef={mountedInteriorsRef}
+            projectionRef={projectionRef}
           />
         </Canvas>
       </div>
+      ) : (
+        <div className="absolute inset-0 z-50 overflow-y-auto" style={{ background: '#0d1420' }}>
+          <div className="mx-auto flex min-h-full max-w-md flex-col items-center justify-center px-5 py-8 text-center">
+            <h2 className="text-xl font-bold tracking-[0.25em] text-slate-100">CHOOSE YOUR CITY</h2>
+            <p className="mt-2 text-sm text-stone-300">Pick a city to enter. No city picked, no entry — the world loads the outside only.</p>
+            {savedState && savedState.player ? (
+              <button
+                type="button"
+                onClick={() => resumeSaved(savedState)}
+                className="mt-5 w-full rounded-full border px-4 py-3 text-sm font-bold"
+                style={{ borderColor: '#d4af37', color: '#ffd27a', background: 'rgba(212,175,55,0.12)' }}
+              >
+                Continue where you left off — {CITIES.find((c) => c.key === savedState.player.city)?.name || savedState.player.city}
+              </button>
+            ) : null}
+            <div className="mt-5 flex w-full flex-col gap-3">
+              {CITIES.map((city) => (
+                <button
+                  key={city.key}
+                  type="button"
+                  onClick={() => enterCity(city.key)}
+                  className="w-full rounded-2xl border px-4 py-4 text-left"
+                  style={{ borderColor: city.neon[0], background: 'rgba(255,255,255,0.04)' }}
+                >
+                  <span className="block text-base font-bold" style={{ color: city.neon[0] }}>{city.name}</span>
+                  <span className="block text-xs text-stone-300">{city.fullName}</span>
+                  <span className="mt-1 block text-sm text-stone-200">{city.blurb}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Portal fade (interiors, Phase 1): black overlay the rig jumps
+          to opaque on entry/exit, then decays to clear over 0.3 s.
+          pointer-events-none — it never blocks input. */}
+      <div
+        ref={interiorFadeRef}
+        className="pointer-events-none absolute inset-0 z-40 bg-black"
+        style={{ opacity: 0 }}
+      />
 
       {/* Compass strip (Merlin, Dec 6 ~18:41): the header of the
           stage — heading, ticks, city markers (Teal / Gold /
@@ -494,8 +713,12 @@ export default function BladeRunnerPage() {
         </div>
       )}
 
-      {/* HUD — plain English, nothing overlaps anything else. */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col items-center px-4 pt-[118px] text-center">
+      {/* HUD — plain English, nothing overlaps anything else. The info
+          block fades out 7 s after page load (see the timer above) and
+          unmounts 0.5 s later; the header above the stage is page chrome,
+          not the overlay, and stays. */}
+      {!infoGone && (
+      <div data-testid="world-info" className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col items-center px-4 pt-[118px] text-center" style={{ opacity: infoFading ? 0 : 1, transition: 'opacity 0.5s ease' }}>
         <h1 className="text-2xl font-bold tracking-[0.3em] text-slate-100 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
           BLADE RUNNER
         </h1>
@@ -511,6 +734,7 @@ export default function BladeRunnerPage() {
             : `${modeLine} · WASD or arrows to move · drag to look · Shift to run · F to fly the spinner · O to call the orb · T to board the train`}
         </p>
       </div>
+      )}
 
       <div className="absolute left-4 top-[70px] z-30">
         <OrbButton href="/" ariaLabel="Leave Blade Runner" accent="#ffffff">
