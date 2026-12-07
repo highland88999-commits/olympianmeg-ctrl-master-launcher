@@ -106,7 +106,7 @@ test('FLY orb renders when mode is walk', () => {
   const i = pageSrc.indexOf('ariaLabel="Fly the spinner"');
   assert.ok(i > 0, 'FLY orb present');
   const gate = pageSrc.lastIndexOf("{mode === 'walk' && (", i);
-  assert.ok(gate > 0 && i - gate < 300, 'FLY orb is gated on mode === walk');
+  assert.ok(gate > 0 && i - gate < 700, 'FLY orb is gated on mode === walk (the CITIES orb sits above it in the same block)');
 });
 
 test('TRAIN orb renders when mode is walk near a station', () => {
