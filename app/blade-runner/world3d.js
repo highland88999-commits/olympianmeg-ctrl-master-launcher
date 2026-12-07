@@ -15,7 +15,7 @@
 // the holo ads and pyramid windows. First-person walk; the camera rig
 // lives here so the page shell stays lean.
 
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -47,6 +47,7 @@ import {
   trainPointAt,
   yawToHeadingDeg,
 } from '@/lib/blade-runner/world';
+import { flyPitchLookOffset, lookPitchStep } from '@/lib/blade-runner/look';
 import {
   WRAP_LIT_RATIO,
   WRAP_PALETTE,
@@ -75,6 +76,48 @@ import {
   streetDrawList,
   wasteDrawList,
 } from '@/lib/blade-runner/terrain';
+// PHOTO TEXTURES (Dec 6): Merlin's own wraps / ruins / projections —
+// registries + deterministic assignment (pure, node-safe) in
+// lib/blade-runner/textures.js; the files are catalogued in
+// lib/textures/catalog.js and read through texturePath, never a bare
+// string. Three sets of 50: wraps 50, ruins 44 received (+ 6 empty
+// slots — md5-verified, the "50 of 50" ruin count is short by 6),
+// projections 50; the street photo + 2 floor extras are singletons;
+// train-car wraps 24 of 24, track graphics 3 of 3, car wrap 1 of 1.
+import {
+  CAR_WRAP_L,
+  CAR_WRAP_OFFSET,
+  CAR_WRAP_TEXTURE_ID,
+  CAR_WRAP_W,
+  FLOOR_TEXTURE_IDS,
+  PROJECTION_OFFSET,
+  PROJECTION_SCROLL_RATE,
+  PROJECTION_TEXTURE_IDS,
+  STREET_TEXTURE_ID,
+  TRACK_TEXTURE_IDS,
+  TRAIN_CAR_BLEND_BAND_OFFSET,
+  TRAIN_CAR_BLEND_BAND_W,
+  TRAIN_CAR_PANEL_H,
+  TRAIN_CAR_PANEL_OFFSET,
+  WRAP_BLEND_BAND_OFFSET,
+  WRAP_BLEND_BAND_W,
+  WRAP_PANEL_H,
+  WRAP_PANEL_OFFSET,
+  WRAP_PANEL_Y,
+  WRAP_TEXTURE_IDS,
+  makeProjections,
+  makeWrapBlendBands,
+  makeWrapPanels,
+  projectionPlaneSize,
+  projectionScrollDir,
+  ruinTextureForIndex,
+  trainCarBlendBandsForCity,
+  trainCarPanelSize,
+  trainCarPanelsForCity,
+  wrapBlendMode,
+  wrapPanelSize,
+} from '@/lib/blade-runner/textures';
+import { textureById, texturePath } from '@/lib/textures/catalog';
 // SPINNER LIGHT (Dec 6 camera+light round): the roof beacon wears the
 // Fortress beam wrap — the same construction PlutoWorld applies to its
 // beacon pillar (lib/fortress/blue-light.js): makeBlueLightMaterial
@@ -104,6 +147,25 @@ const _e = new THREE.Euler();
 const _c = new THREE.Color();
 
 // --- canvas textures (procedural, seeded look) -----------------------------
+
+// Soft blend-band gradient (Dec 6 — the half-building blend rule):
+// a horizontal alpha gradient, dark in the middle fading to
+// transparent at both edges, so the band hides the hard cut between
+// two half-panels without drawing a hard line of its own. One
+// texture, shared by the building bands and the train-car bands.
+function blendBandTexture() {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 8;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 64, 0);
+  grad.addColorStop(0, 'rgba(8, 10, 14, 0)');
+  grad.addColorStop(0.5, 'rgba(8, 10, 14, 0.85)');
+  grad.addColorStop(1, 'rgba(8, 10, 14, 0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 8);
+  return new THREE.CanvasTexture(c);
+}
 
 // variant 'face': the geisha-ad read (hero holo). Variant 'text': a big
 // glowing wordmark + scanlines (the second, smaller holo).
@@ -396,7 +458,10 @@ const PUDDLE_PULSE = 0.03;
 
 // Execute one lib draw list onto a canvas. Op shapes are documented in
 // lib/blade-runner/terrain.js (streetDrawList / wasteDrawList).
-function paintGroundTexture(list, size) {
+// images: { streetPhoto } — the loaded street photo element, or null
+// while it loads; a 'photo' op with no image is skipped, so the
+// painted base shows until the photo arrives.
+function paintGroundTexture(list, size, images = null) {
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
@@ -407,6 +472,25 @@ function paintGroundTexture(list, size) {
     if (op.kind === 'fill') {
       g.fillStyle = op.style;
       g.fillRect(0, 0, size, size);
+    } else if (op.kind === 'photo') {
+      const img = images && images.streetPhoto;
+      if (img) {
+        // Mirrored in every edge (house rule): alternate tiles flip
+        // horizontally / vertically, so the photo tiles with no seam
+        // and the dash bands stay on the street lines.
+        const tile = op.tile;
+        let cy = 0;
+        for (let y = 0; y < size; y += tile, cy++) {
+          let cx = 0;
+          for (let x = 0; x < size; x += tile, cx++) {
+            g.save();
+            g.translate(x + tile / 2, y + tile / 2);
+            g.scale(cx % 2 === 0 ? 1 : -1, cy % 2 === 0 ? 1 : -1);
+            g.drawImage(img, -tile / 2, -tile / 2, tile, tile);
+            g.restore();
+          }
+        }
+      }
     } else if (op.kind === 'rect') {
       g.save();
       g.translate(op.x, op.y);
@@ -461,9 +545,9 @@ function paintGroundTexture(list, size) {
   return tex;
 }
 
-function streetTexture(city) {
+function streetTexture(city, streetPhoto) {
   const plan = makeStreetPlan(city);
-  return paintGroundTexture(streetDrawList(city, plan), STREET_TEXTURE_SIZE);
+  return paintGroundTexture(streetDrawList(city, plan), STREET_TEXTURE_SIZE, { streetPhoto });
 }
 
 function wasteTexture() {
@@ -483,12 +567,25 @@ function Ground({ world }) {
   // (roughness/metalness unchanged); the street texture also feeds the
   // emissive slot at low intensity so the markings read at night, when
   // the only light is neon and haze.
+  //
+  // PHOTO TEXTURES (Dec 6): Merlin's street photo is the city street
+  // surface. It loads async; until it arrives the painted base shows
+  // (the painter skips the photo op with no image), then the canvas
+  // repaints with the photo tiled as the base.
+  const [streetPhoto, setStreetPhoto] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    const img = new Image();
+    img.onload = () => { if (alive) setStreetPhoto(img); };
+    img.src = texturePath(STREET_TEXTURE_ID);
+    return () => { alive = false; };
+  }, []);
   const wasteTex = useMemo(() => wasteTexture(), []);
   const streetTex = useMemo(() => {
     const m = new Map();
-    for (const city of world.cities) m.set(city.key, streetTexture(city));
+    for (const city of world.cities) m.set(city.key, streetTexture(city, streetPhoto));
     return m;
-  }, [world]);
+  }, [world, streetPhoto]);
   return (
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
@@ -521,6 +618,9 @@ function CityFabric({ city, index }) {
   const puddlesRef = useRef(null);
   const wrapRefs = useRef({});
   const wrapMatsRef = useRef({});
+  const panelRefs = useRef({});
+  const panelMatsRef = useRef({});
+  const bandRefs = useRef(null);
   const signTex = useMemo(() => neonSignTexture(), []);
   // One wrap texture per (variant, height bucket): the base canvas is
   // shared, the bucket clone only changes the vertical tiling.
@@ -553,6 +653,54 @@ function CityFabric({ city, index }) {
     return slots;
   }, [city]);
 
+  // PHOTO TEXTURES (Dec 6): Merlin's wrap panels — HALF-BUILDING
+  // BLEND RULE: two half-panels per building face, wearing
+  // consecutive wraps, with a soft blend band at the centre seam.
+  // Grouped by (texture, stretch/mirror mode, repeat) so each slot
+  // is one instanced mesh sharing one photo mapping: stretch spans
+  // the half-face, mirror tiles the art across it at ~natural
+  // width (wrapBlendMode picks per half). The plane is unit
+  // geometry; the matrix scales it to the half-face width, so
+  // faces of any width share the instancing.
+  const panelSlots = useMemo(() => {
+    const specs = makeWrapPanels(city, index);
+    const slots = {};
+    // Two half-panels per building: the spec carries its own
+    // buildingIndex — the spec index is NOT the building index
+    // (that mis-index crashed facePoint on building.w for every
+    // second half, and the canvas never mounted).
+    specs.forEach((s) => {
+      const e = textureById(s.textureId);
+      const natural = wrapPanelSize(e.width, e.height).w;
+      const { mode, repeat } = wrapBlendMode(natural, s.width);
+      const key = `${s.textureId}|${mode}|${repeat}`;
+      if (!slots[key]) slots[key] = [];
+      slots[key].push({ ...s, b: city.buildings[s.buildingIndex], mode, repeat });
+    });
+    return slots;
+  }, [city, index]);
+  const panelTex = useMemo(() => {
+    const loader = new THREE.TextureLoader();
+    const m = new Map();
+    for (const key of Object.keys(panelSlots)) {
+      const [id, , repeat] = key.split('|');
+      const t = loader.load(texturePath(id));
+      t.wrapS = THREE.MirroredRepeatWrapping;
+      t.wrapT = THREE.MirroredRepeatWrapping;
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.repeat.set(Number(repeat), 1);
+      m.set(key, t);
+    }
+    return m;
+  }, [panelSlots]);
+  // Blend bands: one soft vertical strip per building at its face
+  // centre — the seam between its two half-panels.
+  const bandSlots = useMemo(
+    () => makeWrapBlendBands(city).map((s, i) => ({ ...s, b: city.buildings[i] })),
+    [city],
+  );
+  const bandTex = useMemo(() => blendBandTexture(), []);
+
   // Living light: the lit windows breathe, slowly, out of phase per
   // slot — the skyline never sits perfectly still.
   useFrame(({ clock }) => {
@@ -560,6 +708,17 @@ function CityFabric({ city, index }) {
     Object.entries(wrapMatsRef.current).forEach(([, m], i) => {
       if (!m) return;
       m.color.setScalar(0.9 + 0.1 * (0.5 + 0.5 * Math.sin(t * 0.45 + i * 1.7)));
+    });
+  });
+
+  // Living light on the photo panels too (standing wrap rule: light
+  // animates on wraps) — same slow breathe as the procedural wraps,
+  // out of phase per texture, so the art never sits perfectly still.
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime;
+    Object.entries(panelMatsRef.current).forEach(([, m], i) => {
+      if (!m) return;
+      m.color.setScalar(0.92 + 0.08 * (0.5 + 0.5 * Math.sin(t * 0.45 + i * 1.7)));
     });
   });
 
@@ -764,7 +923,36 @@ function CityFabric({ city, index }) {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     });
-  }, [city, windows, puddles, wrapSlots, vSigns]);
+    // Wrap panels: two half-panels per building, on the face
+    // opposite its sign, 0.28 m proud — in front of the wrap plane,
+    // behind the windows and signs. The geometry is unit; the matrix
+    // scales it to the half-face width and 10 m tall.
+    Object.entries(panelSlots).forEach(([key, panels]) => {
+      const mesh = panelRefs.current[key];
+      if (!mesh) return;
+      panels.forEach((s, i) => {
+        const p = facePoint(s.b, s.face, WRAP_PANEL_OFFSET, s.along);
+        _e.set(0, p.ry, 0);
+        _q.setFromEuler(_e);
+        _m.compose(_v.set(p.x, WRAP_PANEL_Y, p.z), _q, new THREE.Vector3(s.width, WRAP_PANEL_H, 1));
+        mesh.setMatrixAt(i, _m);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    });
+    // Blend bands: one soft strip at each face's centre seam,
+    // 0.31 m proud — just in front of the half-panels.
+    const bandMesh = bandRefs.current;
+    if (bandMesh) {
+      bandSlots.forEach((s, i) => {
+        const p = facePoint(s.b, s.face, WRAP_BLEND_BAND_OFFSET, s.along);
+        _e.set(0, p.ry, 0);
+        _q.setFromEuler(_e);
+        _m.compose(_v.set(p.x, WRAP_PANEL_Y, p.z), _q, new THREE.Vector3(1, 1, 1));
+        bandMesh.setMatrixAt(i, _m);
+      });
+      bandMesh.instanceMatrix.needsUpdate = true;
+    }
+  }, [city, windows, puddles, wrapSlots, vSigns, panelSlots, bandSlots]);
 
   return (
     <group>
@@ -810,6 +998,25 @@ function CityFabric({ city, index }) {
           />
         </instancedMesh>
       ))}
+      {/* Merlin's wrap panels: half-building blend — two half-panels
+          per building face, instanced per (texture, mode, repeat).
+          Unlit so the art reads at night, like the wraps and signs. */}
+      {Object.entries(panelSlots).map(([key, panels]) => (
+        <instancedMesh
+          key={`panel-${city.key}-${key}`}
+          ref={(el) => { panelRefs.current[key] = el; }}
+          args={[null, null, panels.length]}
+        >
+          <planeGeometry args={[1, 1]} />
+          <meshBasicMaterial ref={(el) => { panelMatsRef.current[key] = el; }} map={panelTex.get(key)} toneMapped={false} side={THREE.DoubleSide} />
+        </instancedMesh>
+      ))}
+      {/* Blend bands: soft vertical strips at each face's centre seam,
+          hiding the hard cut between the two half-panels. */}
+      <instancedMesh ref={bandRefs} args={[null, null, bandSlots.length]} key={`band-${city.key}`}>
+        <planeGeometry args={[WRAP_BLEND_BAND_W, WRAP_PANEL_H]} />
+        <meshBasicMaterial map={bandTex} transparent depthWrite={false} toneMapped={false} side={THREE.DoubleSide} />
+      </instancedMesh>
     </group>
   );
 }
@@ -1206,6 +1413,30 @@ function MarketStalls({ city }) {
 
 function Ruins({ ruins }) {
   const rubbleRef = useRef(null);
+  // PHOTO TEXTURES (Dec 6): every ruin object wears one of Merlin's
+  // ruin photos as a flat wrappable surface, distributed
+  // deterministically by index over the received textures (the 2
+  // empty registry slots are never assigned). The texture is map +
+  // emissiveMap at low intensity so the wreck reads at night; the
+  // dead refineries keep their orange glow.
+  const ruinMats = useMemo(() => {
+    const loader = new THREE.TextureLoader();
+    return ruins.map((r, i) => {
+      const tex = loader.load(texturePath(ruinTextureForIndex(i)));
+      tex.wrapS = THREE.MirroredRepeatWrapping;
+      tex.wrapT = THREE.MirroredRepeatWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.repeat.set(Math.max(1, Math.round(r.w / 12)), Math.max(1, Math.round(r.h / 12)));
+      return new THREE.MeshStandardMaterial({
+        map: tex,
+        emissiveMap: tex,
+        emissive: r.type === 'dead-refinery' ? '#7a2d08' : '#ffffff',
+        emissiveIntensity: r.type === 'dead-refinery' ? 0.5 : 0.22,
+        roughness: 1,
+        metalness: 0.05,
+      });
+    });
+  }, [ruins]);
   // Broken chunks scattered around each wreck — the wasteland floor is
   // never a clean plane. One instanced mesh for the whole field.
   const rubble = useMemo(() => {
@@ -1240,24 +1471,13 @@ function Ruins({ ruins }) {
   }, [rubble]);
   return (
     <group>
-      {ruins.map((r) => {
+      {ruins.map((r, i) => {
         const geo = (r.type === 'rubble-mound' || r.type === 'ash-dune')
           ? <coneGeometry args={[r.w / 2, r.h, 10]} />
           : <boxGeometry args={[r.w, r.h, r.w * 0.7]} />;
-        const color = r.type === 'dead-refinery' ? '#3a2a1a'
-          : r.type === 'ash-dune' ? '#6b5a44'
-          : r.type === 'scrap-pile' ? '#33261a'
-          : '#2e2a24';
         return (
-          <mesh key={r.id} position={[r.x, r.h / 2, r.z]} rotation={[r.tilt, r.rot, r.type === 'collapsed-tower' ? r.tilt : 0]}>
+          <mesh key={r.id} position={[r.x, r.h / 2, r.z]} rotation={[r.tilt, r.rot, r.type === 'collapsed-tower' ? r.tilt : 0]} material={ruinMats[i]}>
             {geo}
-            <meshStandardMaterial
-              color={color}
-              roughness={1}
-              metalness={0.05}
-              emissive={r.type === 'dead-refinery' ? '#7a2d08' : '#101010'}
-              emissiveIntensity={r.type === 'dead-refinery' ? 0.5 : 0}
-            />
           </mesh>
         );
       })}
@@ -1276,6 +1496,36 @@ function WastelandGround({ ruins }) {
   const scorchRef = useRef(null);
   const ashRef = useRef(null);
   const ground = useMemo(() => makeRuinGround(ruins), [ruins]);
+  // PHOTO TEXTURES (Dec 6): Merlin's mosaic + ash floor photos as
+  // flat ground patches in the wasteland — mosaic on the floors of
+  // fallen structures, ash on the charred ground by the burnt
+  // wrecks. One tile per ~12 m, mirrored S+T.
+  const patchTex = useMemo(() => {
+    const loader = new THREE.TextureLoader();
+    const m = new Map();
+    for (const id of FLOOR_TEXTURE_IDS) {
+      const t = loader.load(texturePath(id));
+      t.wrapS = THREE.MirroredRepeatWrapping;
+      t.wrapT = THREE.MirroredRepeatWrapping;
+      t.colorSpace = THREE.SRGBColorSpace;
+      m.set(id, t);
+    }
+    return m;
+  }, []);
+  const patchMats = useMemo(() => ground.patches.map((p) => {
+    const tex = patchTex.get(p.texture).clone();
+    const rep = Math.max(1, Math.round(p.r / 6));
+    tex.repeat.set(rep, rep);
+    tex.needsUpdate = true;
+    return new THREE.MeshStandardMaterial({
+      map: tex,
+      emissiveMap: tex,
+      emissive: '#ffffff',
+      emissiveIntensity: 0.2,
+      roughness: 1,
+      metalness: 0.05,
+    });
+  }), [ground, patchTex]);
   useLayoutEffect(() => {
     const s = scorchRef.current;
     if (s) {
@@ -1318,6 +1568,14 @@ function WastelandGround({ ruins }) {
           <meshBasicMaterial transparent opacity={0.3} depthWrite={false} />
         </instancedMesh>
       )}
+      {/* Floor patches: mosaic + ash photos as flat ground surfaces,
+          0.05 m up so they sit above the scorch (0.04) and ash (0.045)
+          discs where they overlap. */}
+      {ground.patches.map((p, i) => (
+        <mesh key={`patch-${i}`} position={[p.x, 0.05, p.z]} rotation={[-Math.PI / 2, 0, 0]} material={patchMats[i]}>
+          <circleGeometry args={[p.r, 24]} />
+        </mesh>
+      ))}
     </group>
   );
 }
@@ -1352,6 +1610,61 @@ function Blimp({ city, reduced }) {
 function Trains({ world, trainRef }) {
   const groups = useRef([]);
   const tRefs = useRef(world.cities.map(() => Math.random()));
+  // TRAIN-CAR WRAPS (PHOTO TEXTURES, Dec 6): Merlin's train art as
+  // HALF-CAR panels on the car sides — half a car in one graphic,
+  // blending into the next half along the car's length, with a soft
+  // blend band at the midpoint seam (same concept as the buildings).
+  // Riding the car groups so they travel with the train. Mirrored
+  // S+T per the standing wrap rule; unlit so the art reads at night,
+  // like the building wraps. Grouped by (texture, mode, repeat):
+  // a 5.5 m half against ~1.4 m natural art almost always takes the
+  // mirror fallback, so the art tiles instead of smearing.
+  const trainPanelsByCity = useMemo(
+    () => world.cities.map((_, ci) => trainCarPanelsForCity(ci).map((p) => {
+      const e = textureById(p.textureId);
+      const natural = trainCarPanelSize(e.width, e.height).w;
+      const { mode, repeat } = wrapBlendMode(natural, p.width);
+      return { ...p, mode, repeat, key: `${p.textureId}|${mode}|${repeat}` };
+    })),
+    [world],
+  );
+  const trainTex = useMemo(() => {
+    const loader = new THREE.TextureLoader();
+    const m = new Map();
+    for (const p of trainPanelsByCity.flat()) {
+      if (m.has(p.key)) continue;
+      const t = loader.load(texturePath(p.textureId));
+      t.wrapS = THREE.MirroredRepeatWrapping;
+      t.wrapT = THREE.MirroredRepeatWrapping;
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.repeat.set(p.repeat, 1);
+      m.set(p.key, t);
+    }
+    return m;
+  }, [trainPanelsByCity]);
+  const trainBandsByCity = useMemo(
+    () => world.cities.map((_, ci) => trainCarBlendBandsForCity(ci)),
+    [world],
+  );
+  const trainBandTex = useMemo(() => blendBandTexture(), []);
+  // TRACK GRAPHICS (Dec 6): the three dark plain graphics wrap the
+  // elevated rail rings — one per city (asphalt / rails / gravel).
+  // The ring's UVs are planar, so the sleepers don't align to the
+  // ring — the graphic reads as dark track surfacing, not literal
+  // aligned sleepers.
+  const trackTex = useMemo(() => {
+    const loader = new THREE.TextureLoader();
+    const m = new Map();
+    for (const id of TRACK_TEXTURE_IDS) {
+      const t = loader.load(texturePath(id));
+      t.wrapS = THREE.MirroredRepeatWrapping;
+      t.wrapT = THREE.MirroredRepeatWrapping;
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.repeat.set(32, 4);
+      m.set(id, t);
+    }
+    return m;
+  }, []);
   useFrame((_, dt) => {
     world.cities.forEach((city, ci) => {
       let t = tRefs.current[ci];
@@ -1389,12 +1702,39 @@ function Trains({ world, trainRef }) {
                 <boxGeometry args={[4.5, 1, TRAIN_CAR_LENGTH - 1]} />
                 <meshBasicMaterial color={city.neon[car % city.neon.length]} toneMapped={false} />
               </mesh>
+              {/* Merlin's train-car wraps: half-car blend — two halves
+                  per side, blending at the midpoint seam. The car body
+                  is 4.4 m wide, so the panels sit 0.08 m proud of the
+                  face — clear of the neon stripe band (4.5 m wide). */}
+              {trainPanelsByCity[ci].filter((p) => p.car === car).map((p, pi) => (
+                <mesh
+                  key={`train-wrap-${pi}`}
+                  position={[p.side * (2.2 + TRAIN_CAR_PANEL_OFFSET), 0, p.z]}
+                  rotation={[0, p.side * Math.PI / 2, 0]}
+                >
+                  <planeGeometry args={[p.width, TRAIN_CAR_PANEL_H]} />
+                  <meshBasicMaterial map={trainTex.get(p.key)} toneMapped={false} side={THREE.DoubleSide} />
+                </mesh>
+              ))}
+              {/* Train blend bands: soft strips at each car's midpoint
+                  seam, hiding the hard cut between the two halves. */}
+              {trainBandsByCity[ci].filter((b) => b.car === car).map((b, bi) => (
+                <mesh
+                  key={`train-band-${bi}`}
+                  position={[b.side * (2.2 + TRAIN_CAR_BLEND_BAND_OFFSET), 0, 0]}
+                  rotation={[0, b.side * Math.PI / 2, 0]}
+                >
+                  <planeGeometry args={[TRAIN_CAR_BLEND_BAND_W, TRAIN_CAR_PANEL_H]} />
+                  <meshBasicMaterial map={trainBandTex} transparent depthWrite={false} toneMapped={false} side={THREE.DoubleSide} />
+                </mesh>
+              ))}
             </group>
           ))}
-          {/* Elevated rail ring + pylons. */}
+          {/* Elevated rail ring + pylons. The ring wears one of the
+              three dark track graphics (one per city). */}
           <mesh position={[city.cx, TRAIN_RAIL_HEIGHT - 0.4, city.cz]} rotation={[-Math.PI / 2, 0, 0]}>
             <ringGeometry args={[trainLoop(city).r - 1.2, trainLoop(city).r + 1.2, 64]} />
-            <meshStandardMaterial color="#232830" roughness={0.7} metalness={0.5} />
+            <meshStandardMaterial map={trackTex.get(TRACK_TEXTURE_IDS[ci % TRACK_TEXTURE_IDS.length])} roughness={0.7} metalness={0.5} />
           </mesh>
           {Array.from({ length: 24 }).map((_, i) => {
             const a = (i / 24) * Math.PI * 2;
@@ -1422,6 +1762,18 @@ function SpinnerCraft({ spinnerRef }) {
   // (repeat 1, opacity 0.3), scrolled downward every frame (0.12 /
   // 0.2 per s). The loader is a plain TextureLoader, as in PlutoWorld.
   const beamLoader = useMemo(() => new THREE.TextureLoader(), []);
+  // MERLIN'S CAR WRAP (Dec 6): the coiled dragon on the spinner's
+  // top deck — 2.2 m wide x 4.4 m long against 1:2 portrait art, a
+  // ~1.04 stretch ratio, the one face where the proportions allow
+  // a stretch. The bubble canopy sits over the deck's middle and is
+  // transparent glass, so the dragon reads through it there.
+  const carTex = useMemo(() => {
+    const t = new THREE.TextureLoader().load(texturePath(CAR_WRAP_TEXTURE_ID));
+    t.wrapS = THREE.MirroredRepeatWrapping;
+    t.wrapT = THREE.MirroredRepeatWrapping;
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }, []);
   const beamOuterMat = useMemo(
     () => makeBlueLightMaterial(THREE, beamLoader, BLUE_LIGHT_REPEAT_X_OUTER, BLUE_LIGHT_OPACITY_OUTER),
     [beamLoader],
@@ -1456,6 +1808,11 @@ function SpinnerCraft({ spinnerRef }) {
       <mesh>
         <boxGeometry args={[2.2, 0.7, 4.6]} />
         <meshStandardMaterial color="#5a6a7a" roughness={0.35} metalness={0.7} />
+      </mesh>
+      {/* Merlin's car wrap: the coiled dragon on the top deck. */}
+      <mesh position={[0, CAR_WRAP_OFFSET, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[CAR_WRAP_W, CAR_WRAP_L]} />
+        <meshBasicMaterial map={carTex} toneMapped={false} side={THREE.DoubleSide} />
       </mesh>
       <mesh position={[0, 0.1, -2.6]} rotation={[Math.PI / 2, 0, 0]}>
         <coneGeometry args={[1.05, 1.6, 4]} />
@@ -1615,6 +1972,106 @@ function StationPads({ reduced }) {
   );
 }
 
+// Projectors (PHOTO TEXTURES, Dec 6): Merlin's projection sheets,
+// thrown onto tall building faces. Each projection is a plane of
+// bright neon on pure black, additive so the black reads as
+// transparent and the graphic reads as light thrown on the facade —
+// the holo rule, applied to his sheets. The projector is a rooftop
+// housing on a neighbouring building, with a visible beam cone
+// between housing and plane. The graphics breathe, slowly, out of
+// phase — living light, like the holos.
+function Projectors({ world }) {
+  const specs = useMemo(() => makeProjections(world.cities), [world]);
+  const matsRef = useRef([]);
+  // HOLO MOTION (Dec 6): each graphic scrolls in its logical
+  // direction — wide art left-to-right, tall art top-to-bottom.
+  const projDirs = useMemo(() => specs.map((s) => {
+    const e = textureById(s.textureId);
+    return e ? projectionScrollDir(e.width, e.height) : 'horizontal';
+  }), [specs]);
+  const projTex = useMemo(() => {
+    const loader = new THREE.TextureLoader();
+    const m = new Map();
+    for (const id of PROJECTION_TEXTURE_IDS) {
+      const t = loader.load(texturePath(id));
+      t.wrapS = THREE.MirroredRepeatWrapping;
+      t.wrapT = THREE.MirroredRepeatWrapping;
+      t.colorSpace = THREE.SRGBColorSpace;
+      m.set(id, t);
+    }
+    return m;
+  }, []);
+  // Beam orientation per spec: a cone's apex is +Y, so the quaternion
+  // maps +Y onto (projector - plane) and the mesh sits at the midpoint.
+  const beams = useMemo(() => specs.map((s) => {
+    const from = new THREE.Vector3(s.projector.x, s.projector.y, s.projector.z);
+    const to = new THREE.Vector3(s.plane.x, s.y, s.plane.z);
+    const dir = from.clone().sub(to).normalize();
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    const mid = from.clone().add(to).multiplyScalar(0.5);
+    return { mid, quat: q };
+  }), [specs]);
+  useFrame(({ clock }, dt) => {
+    const t = clock.elapsedTime;
+    matsRef.current.forEach((m, i) => {
+      if (!m) return;
+      m.opacity = 0.72 + 0.13 * Math.sin(t * 0.8 + i * 1.3);
+      // Holo motion: the graphic scrolls in its logical direction,
+      // like the Hermes floor graphic — offset wraps mod 1 so it
+      // loops forever, mirrored per the standing wrap rule.
+      const map = m.map;
+      if (map) {
+        if (projDirs[i] === 'vertical') {
+          map.offset.y = (((map.offset.y - dt * PROJECTION_SCROLL_RATE) % 1) + 1) % 1;
+        } else {
+          map.offset.x = (map.offset.x + dt * PROJECTION_SCROLL_RATE) % 1;
+        }
+      }
+    });
+  });
+  return (
+    <group>
+      {specs.map((s, i) => {
+        const city = world.cities.find((c) => c.key === s.city);
+        const entry = textureById(s.textureId);
+        const target = city ? city.buildings.find((b) => b.id === s.targetId) : null;
+        const faceW = target ? (s.face === 0 || s.face === 1 ? target.w : target.d) : 20;
+        const size = projectionPlaneSize(entry.width, entry.height, faceW);
+        const beam = beams[i];
+        return (
+          <group key={s.id}>
+            <mesh position={[s.plane.x, s.y, s.plane.z]} rotation={[0, s.plane.ry, 0]}>
+              <planeGeometry args={[size.w, size.h]} />
+              <meshBasicMaterial
+                ref={(el) => { matsRef.current[i] = el; }}
+                map={projTex.get(s.textureId)}
+                transparent
+                opacity={0.8}
+                blending={THREE.AdditiveBlending}
+                depthWrite={false}
+                toneMapped={false}
+                side={THREE.DoubleSide}
+              />
+            </mesh>
+            <mesh position={[beam.mid.x, beam.mid.y, beam.mid.z]} quaternion={beam.quat}>
+              <coneGeometry args={[Math.min(4, size.w / 3), s.beamLength, 10, 1, true]} />
+              <meshBasicMaterial color="#cfe4ff" transparent opacity={0.06} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
+            </mesh>
+            <mesh position={[s.projector.x, s.projector.y, s.projector.z]}>
+              <boxGeometry args={[1.6, 1, 1.6]} />
+              <meshStandardMaterial color="#1c1f26" roughness={0.7} metalness={0.5} />
+            </mesh>
+            <mesh position={[s.projector.x, s.projector.y + 0.7, s.projector.z]}>
+              <sphereGeometry args={[0.35, 8, 8]} />
+              <meshBasicMaterial color={city ? city.neon[0] : '#00e5ff'} toneMapped={false} />
+            </mesh>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
 // --- the scene --------------------------------------------------------------
 
 export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinnerRef, orbRef, onOrbLand, onRegion, onHud, reduced, rigFrameRef, cameraRef }) {
@@ -1624,6 +2081,11 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
   const scene = useThree((s) => s.scene);
   const regionRef = useRef('');
   const trainLookRef = useRef(0);
+  // Look pitch (Merlin, Dec 6 ~20:52 — look UP too): the vertical
+  // drag's accumulated pitch, shared by walk / train / fly, clamped
+  // to the hub's ±84° (lookPitchStep) and held where left — the same
+  // law as yaw. The orb rig keeps its own damped pitch (OrbCraft).
+  const lookPitchRef = useRef(0);
   const hudRef = useRef({ mode: '', region: '', altitude: -1, speed: -1, trainCity: '', headingDeg: -1, x: null, z: null });
   const frameRef = useRef(0);
   const stationCity = world.cities[0];
@@ -1653,8 +2115,11 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
     if (scene.fog) scene.fog.color.set(near.city.fog);
 
     if (mode === 'walk') {
-      // Look: consume the accumulated drag delta.
+      // Look: consume the accumulated drag delta. Yaw turns the
+      // walker; pitch is the held look-up/down (lookPitchStep,
+      // hub ±84°, stays where left).
       playerRef.current.yaw += (input.lookDx || 0) * 0.0035;
+      lookPitchRef.current = lookPitchStep(lookPitchRef.current, input.lookDy || 0);
       input.lookDx = 0;
       input.lookDy = 0;
       const speed = input.run ? RUN_SPEED : WALK_SPEED;
@@ -1668,7 +2133,7 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       playerRef.current.x = next.x;
       playerRef.current.z = next.z;
       camera.position.set(playerRef.current.x, EYE_HEIGHT, playerRef.current.z);
-      camera.rotation.set(0, playerRef.current.yaw, 0);
+      camera.rotation.set(lookPitchRef.current, playerRef.current.yaw, 0, 'YXZ');
     } else if (mode === 'train') {
       const city = cityByKey(trainRef.current.cityKey) || stationCity;
       // Stay glued to the visual loop train: Trains writes the live
@@ -1682,16 +2147,18 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       // equals that is PI - a.
       const lookYaw = Math.PI - p.angle;
       trainLookRef.current += (input.lookDx || 0) * 0.0035;
+      lookPitchRef.current = lookPitchStep(lookPitchRef.current, input.lookDy || 0);
       input.lookDx = 0;
       input.lookDy = 0;
       trainLookRef.current = Math.max(-1.2, Math.min(1.2, trainLookRef.current));
       viewYaw = lookYaw + trainLookRef.current;
       camera.position.set(p.x, p.y + 2.6, p.z);
-      camera.rotation.set(0, lookYaw + trainLookRef.current, 0);
+      camera.rotation.set(lookPitchRef.current, lookYaw + trainLookRef.current, 0, 'YXZ');
       playerRef.current.x = p.x;
       playerRef.current.z = p.z;
     } else if (mode === 'fly') {
       const yawRate = (input.lookDx || 0) * 0.0022;
+      lookPitchRef.current = lookPitchStep(lookPitchRef.current, input.lookDy || 0);
       input.lookDx = 0;
       input.lookDy = 0;
       const next = spinnerStep(spinnerRef.current, {
@@ -1724,7 +2191,11 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
         allBuildings, 0.5,
       );
       camera.position.set(cam.x, camY, cam.z);
-      camera.lookAt(next.x, next.y + 0.8, next.z);
+      // Look pitch: the chase camera keeps looking at the spinner,
+      // tilted up/down by the held pitch — the same ±84° as walk.
+      // The offset is tan(pitch) over the 9 m chase distance, so the
+      // view pitch IS the held pitch.
+      camera.lookAt(next.x, next.y + 0.8 + flyPitchLookOffset(lookPitchRef.current, 9), next.z);
       playerRef.current.x = next.x;
       playerRef.current.z = next.z;
       playerRef.current.yaw = next.yaw;
@@ -1739,6 +2210,10 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       cameraRef.current.x = camera.position.x;
       cameraRef.current.y = camera.position.y;
       cameraRef.current.z = camera.position.z;
+      // Probe hook: the live camera rotation, so the probe can assert
+      // the look pitch (rotation.x) and yaw (rotation.y) change and hold.
+      cameraRef.current.rx = camera.rotation.x;
+      cameraRef.current.ry = camera.rotation.y;
     }
 
     // Region + HUD, throttled to every 15th frame.
@@ -1804,6 +2279,7 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       ))}
       <Ruins ruins={world.ruins} />
       <WastelandGround ruins={world.ruins} />
+      <Projectors world={world} />
       <Trains world={world} trainRef={trainRef} />
       <SpinnerCraft spinnerRef={spinnerRef} />
       <OrbModel orbRef={orbRef} />
