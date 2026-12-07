@@ -95,8 +95,10 @@ test('frost: catalog reuses the existing entry (no new entry from this round)', 
   // that the frost entry itself is unchanged apart from its use line.
   // (Count moved 28 -> 203 when the Blade Runner texture round added
   // its 175 photo textures, then 203 -> 209 when ADDITION 26 added the
-  // 6 generated ruin textures; the frost entry itself did not change.)
-  assert.equal(TEXTURE_DATABASE.length, 209, 'Blade Runner + drones union 28 + texture round 181');
+  // 6 generated ruin textures, then 209 -> 249 when the Blade Runner
+  // interiors round registered the 40 shared-kit graphics; the frost
+  // entry itself did not change.)
+  assert.equal(TEXTURE_DATABASE.length, 249, 'Blade Runner + drones union 28 + texture round 181 + interiors kit 40');
 
   const frost = textureById('fortress-frost-floor-walls');
   assert.ok(frost, 'frost entry exists');
