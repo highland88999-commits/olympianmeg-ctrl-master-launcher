@@ -27,6 +27,7 @@ import { useSceneContextGuard } from '@/components/SceneContextGuard';
 import OrbButton from '@/components/world/OrbButton';
 import BladeRunnerCompass from '@/components/blade-runner/BladeRunnerCompass';
 import { BLADE_RUNNER_WORLD_NAME, SPAWN, nearestStation } from '@/lib/blade-runner/world';
+import { isOrbTouch } from '@/lib/blade-runner/look';
 import { SPINNER_TOP_SPEED_MPS, spinnerSpawn } from '@/lib/blade-runner/spinner';
 import { ORB_TOP_SPEED_MPS, orbSpawn, summonOrbState } from '@/lib/blade-runner/orb';
 // SOUL HEAT (Merlin, Dec 6 ~08:43 — 'top left for soul heat'):
@@ -104,45 +105,6 @@ export default function BladeRunnerPage() {
   const [selectedMarker, setSelectedMarker] = useState(null);
   const [overlayMinimized, setOverlayMinimized] = useState(false);
 
-  // BR LOOK DEBUG (Dec 6 camera+light round — TEMPORARY: rides this
-  // build's push so Merlin can measure the look on his phone, then
-  // REMOVE before any later real push). Lime-on-black mono overlay,
-  // taps pass through (pointer-events-none). The handlers below log
-  // into debugRef; a 150 ms interval copies the last lines into
-  // state — no re-render storm on touchmove.
-  const debugRef = useRef({ lines: [], lookDx: 0, lookDy: 0, t0: 0 });
-  const [debugLines, setDebugLines] = useState([]);
-  useEffect(() => {
-    debugRef.current.t0 = performance.now();
-    const id = setInterval(() => {
-      setDebugLines(debugRef.current.lines.slice(-8));
-    }, 150);
-    return () => clearInterval(id);
-  }, []);
-  const logDebug = useCallback((msg) => {
-    const t = ((performance.now() - debugRef.current.t0) / 1000).toFixed(1);
-    const lines = debugRef.current.lines;
-    lines.push(`${t}s ${msg}`);
-    if (lines.length > 30) lines.splice(0, lines.length - 30);
-  }, []);
-  const debugTarget = useCallback((e) => {
-    let t = e.target;
-    if (!t || !t.tagName) return '?';
-    // The touch may land on an inner SPAN; walk up for the labelled control.
-    for (let i = 0; i < 3 && t; i += 1) {
-      const label = t.getAttribute && t.getAttribute('aria-label');
-      if (label) return `${t.tagName}[${label}]`;
-      t = t.parentElement;
-    }
-    const el = e.target;
-    const cls = typeof el.className === 'string' ? el.className.split(' ')[0] : '';
-    return `${el.tagName}.${cls || '?'}`;
-  }, []);
-  const debugZone = useCallback((x, y) => {
-    // The look zone is the bottom-right div (45% tall, 55% wide).
-    if (typeof window === 'undefined') return '?-ZONE';
-    return (x > window.innerWidth * 0.45 && y > window.innerHeight * 0.55) ? 'IN-ZONE' : 'OUT-ZONE';
-  }, []);
 
   // SOUL HEAT (Merlin, Dec 6 ~08:43): the soul population control
   // display lives top left on this HUD. Collapsed to a small chip
@@ -332,16 +294,14 @@ export default function BladeRunnerPage() {
   }, [applyKeys, summonSpinner, landSpinner, summonOrb, landOrb, boardTrain, getOffTrain, nearStation]);
 
   // --- mouse drag to look (desktop) -----------------------------------------
-  // lookDy rides with lookDx: the orb rig needs the vertical drag
-  // (look-hold pitch); walk / train / fly zero it each frame.
+  // Touch drags go through onLookStart/Move/End below (attached to the
+  // same wrapper); these pointer handlers are mouse-only by design, so
+  // one drag is never counted twice. lookDy rides with lookDx: the rig
+  // applies the vertical drag as look pitch (walk / train / fly) and
+  // the orb rig as its own pitch — both clamp to the hub's ±84° and
+  // both hold where left (lib/look-hold.js).
   const onPointerDown = (e) => {
-    // BR LOOK DEBUG: the wrapper ignores every non-mouse pointer —
-    // a touch here is the dead zone (upper 55% of the right side).
-    if (e.pointerType !== 'mouse') {
-      logDebug(`PTR down ${e.pointerType} IGNORED (mouse-only) (${Math.round(e.clientX)},${Math.round(e.clientY)}) ${debugZone(e.clientX, e.clientY)} ${debugTarget(e)}`);
-      return;
-    }
-    logDebug(`PTR down mouse (${Math.round(e.clientX)},${Math.round(e.clientY)})`);
+    if (e.pointerType !== 'mouse') return;
     dragRef.current = { active: true, lastX: e.clientX, lastY: e.clientY };
     e.currentTarget.setPointerCapture(e.pointerId);
   };
@@ -352,30 +312,14 @@ export default function BladeRunnerPage() {
     dragRef.current.lastX = e.clientX;
     dragRef.current.lastY = e.clientY;
   };
-  const onPointerUp = (e) => {
-    if (e && e.pointerType) logDebug(`PTR up ${e.pointerType}`);
+  const onPointerUp = () => {
     dragRef.current.active = false;
-  };
-  // BR LOOK DEBUG: logging-only touch handlers on the canvas wrapper
-  // — they change nothing (no preventDefault, no state), they only
-  // record touches the look div never sees (the dead zone above the
-  // bottom 45%, and anywhere an orb sits on top).
-  const onCanvasTouchStart = (e) => {
-    const t = e.changedTouches[0];
-    if (!t) return;
-    logDebug(`CANVAS touchstart (${Math.round(t.clientX)},${Math.round(t.clientY)}) ${debugZone(t.clientX, t.clientY)} ${debugTarget(e)} yaw=${playerRef.current.yaw.toFixed(2)}`);
-  };
-  const onCanvasTouchEnd = (e) => {
-    const t = e.changedTouches[0];
-    if (!t) return;
-    logDebug(`CANVAS touchend (${Math.round(t.clientX)},${Math.round(t.clientY)}) ${debugZone(t.clientX, t.clientY)} yaw=${playerRef.current.yaw.toFixed(2)}`);
   };
 
   // --- touch stick (left) + drag-to-look (right) -----------------------------
   const onStickStart = (e) => {
     const t = e.changedTouches[0];
     if (!t || stickRef.current.id !== null) return;
-    logDebug(`STICK start (${Math.round(t.clientX)},${Math.round(t.clientY)}) id=${t.identifier}`);
     stickRef.current = { id: t.identifier, ox: t.clientX, oy: t.clientY };
     setStick({ dx: 0, dy: 0, active: true });
   };
@@ -401,7 +345,6 @@ export default function BladeRunnerPage() {
     if (s.id === null) return;
     for (const t of Array.from(e.changedTouches)) {
       if (t.identifier !== s.id) continue;
-      logDebug(`STICK end (${Math.round(t.clientX)},${Math.round(t.clientY)}) id=${t.identifier}`);
       stickRef.current = { id: null, ox: 0, oy: 0 };
       inputRef.current.strafe = 0;
       inputRef.current.fwd = 0;
@@ -409,15 +352,16 @@ export default function BladeRunnerPage() {
     }
   };
   const onLookStart = (e) => {
+    // A touch starting on an orb (or any button) belongs to that
+    // control, never to the look — the orbs sit above the canvas, so
+    // their taps still fire and a drag starting on one never turns
+    // the view. (In practice the orbs are siblings above the canvas
+    // wrapper, so their touches never reach this handler at all; the
+    // guard is the explicit rule, pinned by tests/blade-runner-look.)
+    if (isOrbTouch(e.target)) return;
     const t = e.changedTouches[0];
     if (!t) return;
-    // BR LOOK DEBUG: a start refused while an id is still held is
-    // suspect (3) — a stuck lookTouchRef.
-    if (lookTouchRef.current.id !== null) {
-      logDebug(`LOOK start REFUSED id=${t.identifier} still-held=${lookTouchRef.current.id} (${Math.round(t.clientX)},${Math.round(t.clientY)})`);
-      return;
-    }
-    logDebug(`LOOK start (${Math.round(t.clientX)},${Math.round(t.clientY)}) IN-ZONE id=${t.identifier} ${debugTarget(e)} yaw=${playerRef.current.yaw.toFixed(2)}`);
+    if (lookTouchRef.current.id !== null) return;
     lookTouchRef.current = { id: t.identifier, lastX: t.clientX, lastY: t.clientY };
   };
   const onLookMove = (e) => {
@@ -425,15 +369,8 @@ export default function BladeRunnerPage() {
     if (l.id === null) return;
     for (const t of Array.from(e.changedTouches)) {
       if (t.identifier !== l.id) continue;
-      const dx = t.clientX - l.lastX;
-      const dy = t.clientY - l.lastY;
       inputRef.current.lookDx += t.clientX - l.lastX;
       inputRef.current.lookDy += t.clientY - l.lastY;
-      // Accumulated here, never zeroed by the rig — the readout
-      // shows the whole drag, not one frame's slice.
-      debugRef.current.lookDx += dx;
-      debugRef.current.lookDy += dy;
-      logDebug(`LOOK move ${dx >= 0 ? '+' : ''}${Math.round(dx)},${dy >= 0 ? '+' : ''}${Math.round(dy)} acc +${Math.round(debugRef.current.lookDx)},+${Math.round(debugRef.current.lookDy)} yaw=${playerRef.current.yaw.toFixed(2)}`);
       lookTouchRef.current.lastX = t.clientX;
       lookTouchRef.current.lastY = t.clientY;
     }
@@ -443,7 +380,6 @@ export default function BladeRunnerPage() {
     if (l.id === null) return;
     for (const t of Array.from(e.changedTouches)) {
       if (t.identifier !== l.id) continue;
-      logDebug(`LOOK end (${Math.round(t.clientX)},${Math.round(t.clientY)}) acc +${Math.round(debugRef.current.lookDx)},+${Math.round(debugRef.current.lookDy)} yaw=${playerRef.current.yaw.toFixed(2)}`);
       lookTouchRef.current = { id: null, lastX: 0, lastY: 0 };
     }
   };
@@ -484,9 +420,10 @@ export default function BladeRunnerPage() {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        onTouchStart={onCanvasTouchStart}
-        onTouchEnd={onCanvasTouchEnd}
-        onTouchCancel={onCanvasTouchEnd}
+        onTouchStart={onLookStart}
+        onTouchMove={onLookMove}
+        onTouchEnd={onLookEnd}
+        onTouchCancel={onLookEnd}
       >
         <Canvas
           dpr={[1, 2]}
@@ -530,51 +467,31 @@ export default function BladeRunnerPage() {
         onClearGuide={() => setGuidanceId(null)}
       />
 
-      {/* BR LOOK DEBUG — TEMPORARY, remove after measurement (see the
-          ref above). Taps pass through (pointer-events-none). Below
-          the compass strip + the HUD title block, clear of the Leave
-          orb row and the stick. */}
-      <div
-        data-testid="br-look-debug"
-        className="pointer-events-none absolute left-4 z-40 font-mono"
-        style={{ top: 270, maxWidth: '72vw', background: 'rgba(0,0,0,0.85)', color: '#7dff5e', fontSize: 10, lineHeight: 1.45, padding: '6px 8px', borderRadius: 6, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
-      >
-        <div style={{ fontWeight: 700 }}>BR LOOK DEBUG — remove after measurement</div>
-        {debugLines.map((l, i) => <div key={i}>{l}</div>)}
-      </div>
-
-      {/* touch controls: left stick moves, right side drag looks */}
+      {/* touch controls: left stick moves; drag anywhere on the world
+          to look (the look handlers live on the canvas wrapper above
+          — the whole stage is the look area, and a touch starting on
+          an orb belongs to that orb). */}
       {touchUI && (
-        <>
+        <div
+          className="absolute bottom-0 left-0 z-10 h-[45%] w-[45%]"
+          style={{ touchAction: 'none' }}
+          onTouchStart={onStickStart}
+          onTouchMove={onStickMove}
+          onTouchEnd={onStickEnd}
+          onTouchCancel={onStickEnd}
+        >
           <div
-            className="absolute bottom-0 left-0 z-10 h-[45%] w-[45%]"
+            className="absolute bottom-24 left-8 h-28 w-28 rounded-full border-2 border-white/25 bg-white/5"
             style={{ touchAction: 'none' }}
-            onTouchStart={onStickStart}
-            onTouchMove={onStickMove}
-            onTouchEnd={onStickEnd}
-            onTouchCancel={onStickEnd}
           >
             <div
-              className="absolute bottom-24 left-8 h-28 w-28 rounded-full border-2 border-white/25 bg-white/5"
-              style={{ touchAction: 'none' }}
-            >
-              <div
-                className="absolute left-1/2 top-1/2 h-12 w-12 rounded-full bg-white/35"
-                style={{
-                  transform: `translate(calc(-50% + ${stick.dx}px), calc(-50% + ${stick.dy}px))`,
-                }}
-              />
-            </div>
+              className="absolute left-1/2 top-1/2 h-12 w-12 rounded-full bg-white/35"
+              style={{
+                transform: `translate(calc(-50% + ${stick.dx}px), calc(-50% + ${stick.dy}px))`,
+              }}
+            />
           </div>
-          <div
-            className="absolute bottom-0 right-0 z-10 h-[45%] w-[55%]"
-            style={{ touchAction: 'none' }}
-            onTouchStart={onLookStart}
-            onTouchMove={onLookMove}
-            onTouchEnd={onLookEnd}
-            onTouchCancel={onLookEnd}
-          />
-        </>
+        </div>
       )}
 
       {/* HUD — plain English, nothing overlaps anything else. */}
@@ -590,7 +507,7 @@ export default function BladeRunnerPage() {
         </p>
         <p className="mt-3 rounded-full px-4 py-2 text-xs text-stone-200" style={{ background: 'rgba(13, 20, 32, 0.75)' }}>
           {touchUI
-            ? `${modeLine} · Left stick to move · drag the right side to look`
+            ? `${modeLine} · Left stick to move · drag to look`
             : `${modeLine} · WASD or arrows to move · drag to look · Shift to run · F to fly the spinner · O to call the orb · T to board the train`}
         </p>
       </div>
@@ -665,18 +582,10 @@ export default function BladeRunnerPage() {
         </OrbButton>
       )}
 
-      {/* Mode orbs — bottom right, one circle per action (the orb law). */}
-      <div
-        className="absolute bottom-24 right-4 z-30 flex flex-col items-center gap-3"
-        onTouchStartCapture={(e) => {
-          // BR LOOK DEBUG: a drag starting on an orb never reaches
-          // the look div (the orbs sit z-30 over it) — capture it
-          // here so the readout shows the occlusion.
-          const t = e.changedTouches[0];
-          if (!t) return;
-          logDebug(`ORB touchstart ${debugTarget(e)} (${Math.round(t.clientX)},${Math.round(t.clientY)}) — look div never sees this`);
-        }}
-      >
+      {/* Mode orbs — bottom right, one circle per action (the orb law).
+          They sit above the canvas, so a touch starting on one belongs
+          to that orb: its tap fires and the look never sees the drag. */}
+      <div className="absolute bottom-24 right-4 z-30 flex flex-col items-center gap-3">
         {mode === 'walk' && nearStation && (
           <OrbButton ariaLabel={`Board the train at ${nearStation.cityName}`} accent={ACCENT} onClick={() => boardTrain(nearStation)}>
             <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>🚆</span>
