@@ -34,6 +34,7 @@ import {
   WALK_SPEED,
   cityByKey,
   collideBuildings,
+  collideBuildings3D,
   hashSeed,
   makeWorld,
   mulberry32,
@@ -44,6 +45,7 @@ import {
   trainLoop,
   trainLoopCircumference,
   trainPointAt,
+  yawToHeadingDeg,
 } from '@/lib/blade-runner/world';
 import {
   WRAP_LIT_RATIO,
@@ -73,6 +75,21 @@ import {
   streetDrawList,
   wasteDrawList,
 } from '@/lib/blade-runner/terrain';
+// SPINNER LIGHT (Dec 6 camera+light round): the roof beacon wears the
+// Fortress beam wrap — the same construction PlutoWorld applies to its
+// beacon pillar (lib/fortress/blue-light.js): makeBlueLightMaterial
+// outer (repeat 2, opacity 0.35) + inner core (repeat 1, opacity 0.3),
+// scrolled downward every frame (0.12 / 0.2 per s).
+import {
+  BLUE_LIGHT_OPACITY_INNER,
+  BLUE_LIGHT_OPACITY_OUTER,
+  BLUE_LIGHT_REPEAT_X_INNER,
+  BLUE_LIGHT_REPEAT_X_OUTER,
+  BLUE_LIGHT_SCROLL_INNER,
+  BLUE_LIGHT_SCROLL_OUTER,
+  makeBlueLightMaterial,
+  scrollBlueLight,
+} from '@/lib/fortress/blue-light';
 
 // Tinted darks only — never pure black (checklist item 10).
 // (INK was the old flat ground colour; the ground now carries a texture.)
@@ -810,6 +827,22 @@ function TyrellPyramids({ city }) {
     t.needsUpdate = true;
     return t;
   }), [tex]);
+  // ROOF FIX (Dec 6 camera+light round): a box's single map wears on
+  // ALL SIX faces, so every tier top wore the window grid from the air
+  // (~68 s video). Material array: the window texture (map +
+  // emissiveMap) on the four side faces only; the top (+y) and bottom
+  // (-y) wear the bare pyramid wall. Box material order:
+  // [+x, -x, +y, -y, +z, -z].
+  const tierMats = useMemo(() => tierTexs.map((t) => {
+    const side = new THREE.MeshStandardMaterial({
+      map: t, emissive: '#d9a441', emissiveMap: t, emissiveIntensity: 0.65,
+      roughness: 0.8, metalness: 0.2,
+    });
+    const cap = new THREE.MeshStandardMaterial({
+      color: WRAP_PALETTE.pyramidWall, roughness: 0.8, metalness: 0.2,
+    });
+    return [side, side, cap, cap, side, side];
+  }), [tierTexs]);
   return (
     <group>
       {[0, 1].map((pi) => {
@@ -819,9 +852,8 @@ function TyrellPyramids({ city }) {
           <group key={pi} position={[city.cx + ox, 0, city.cz - 40]}>
             {tiers.map((w, i) => {
               const el = (
-                <mesh key={i} position={[0, y + heights[i] / 2, 0]}>
+                <mesh key={i} position={[0, y + heights[i] / 2, 0]} material={tierMats[i]}>
                   <boxGeometry args={[w, heights[i], w]} />
-                  <meshStandardMaterial map={tierTexs[i]} emissive="#d9a441" emissiveMap={tierTexs[i]} emissiveIntensity={0.65} roughness={0.8} metalness={0.2} />
                 </mesh>
               );
               y += heights[i];
@@ -889,6 +921,20 @@ function VegasStatue({ city }) {
     t.needsUpdate = true;
     return t;
   }, [tex]);
+  // ROOF FIX (Dec 6 camera+light round): same as the pyramid tiers —
+  // the tilted tower tops wore the amber window grid from the air
+  // (~68 s video, Orange City). Sides keep the ruin texture; top and
+  // bottom wear the bare ruin wall.
+  const ruinMats = useMemo(() => {
+    const side = new THREE.MeshStandardMaterial({
+      map: ruinTex, emissive: '#ff8c1a', emissiveMap: ruinTex,
+      emissiveIntensity: 0.35, roughness: 1, metalness: 0,
+    });
+    const cap = new THREE.MeshStandardMaterial({
+      color: WRAP_PALETTE.ruinWall, roughness: 1, metalness: 0,
+    });
+    return [side, side, cap, cap, side, side];
+  }, [ruinTex]);
   return (
     <group position={[city.cx, 0, city.cz]} rotation={[0, 0.4, 0.06]}>
       <mesh position={[0, 22, 0]}>
@@ -906,9 +952,8 @@ function VegasStatue({ city }) {
       {/* Ruined casino towers leaning in the dust — derelict wraps:
           mostly dark windows, a few dying amber ones. */}
       {[[-90, -60, 0.22, 46], [80, -70, -0.18, 38], [-60, 80, 0.3, 30]].map(([x, z, tilt, h]) => (
-        <mesh key={`${x}-${z}`} position={[x, h / 2, z]} rotation={[0, 0, tilt]}>
+        <mesh key={`${x}-${z}`} position={[x, h / 2, z]} rotation={[0, 0, tilt]} material={ruinMats}>
           <boxGeometry args={[24, h, 24]} />
-          <meshStandardMaterial map={ruinTex} emissive="#ff8c1a" emissiveMap={ruinTex} emissiveIntensity={0.35} roughness={1} metalness={0} />
         </mesh>
       ))}
     </group>
@@ -1370,7 +1415,22 @@ function SpinnerCraft({ spinnerRef }) {
   const groupRef = useRef(null);
   const beaconRef = useRef(null);
   const lightRef = useRef(null);
-  useFrame(({ clock }) => {
+  // SPINNER LIGHT (Dec 6 camera+light round): the roof beacon is a
+  // tip-to-tip DOUBLE CONE wrapped in the Fortress beam wrap — the
+  // same construction PlutoWorld applies to its beacon pillar:
+  // makeBlueLightMaterial outer (repeat 2, opacity 0.35) + inner core
+  // (repeat 1, opacity 0.3), scrolled downward every frame (0.12 /
+  // 0.2 per s). The loader is a plain TextureLoader, as in PlutoWorld.
+  const beamLoader = useMemo(() => new THREE.TextureLoader(), []);
+  const beamOuterMat = useMemo(
+    () => makeBlueLightMaterial(THREE, beamLoader, BLUE_LIGHT_REPEAT_X_OUTER, BLUE_LIGHT_OPACITY_OUTER),
+    [beamLoader],
+  );
+  const beamInnerMat = useMemo(
+    () => makeBlueLightMaterial(THREE, beamLoader, BLUE_LIGHT_REPEAT_X_INNER, BLUE_LIGHT_OPACITY_INNER),
+    [beamLoader],
+  );
+  useFrame(({ clock }, dt) => {
     const g = groupRef.current;
     if (!g) return;
     const s = spinnerRef.current;
@@ -1384,6 +1444,11 @@ function SpinnerCraft({ spinnerRef }) {
     if (lightRef.current) {
       lightRef.current.intensity = 1.6 + Math.sin(t * 6) * 0.7;
     }
+    // The beam wrap scrolls downward like falling light (the Fortress
+    // beacon law); the offset wraps mod 1 inside scrollBlueLight, so
+    // it loops forever.
+    scrollBlueLight(beamOuterMat, dt, BLUE_LIGHT_SCROLL_OUTER);
+    scrollBlueLight(beamInnerMat, dt, BLUE_LIGHT_SCROLL_INNER);
   });
   return (
     <group ref={groupRef}>
@@ -1415,9 +1480,26 @@ function SpinnerCraft({ spinnerRef }) {
           <sphereGeometry args={[0.16, 8, 8]} />
           <meshBasicMaterial color="#2e7dff" toneMapped={false} />
         </mesh>
-        <mesh position={[0, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-          <coneGeometry args={[1.6, 7, 10, 1, true]} />
-          <meshBasicMaterial color="#ffd27a" transparent opacity={0.1} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
+        {/* The beacon beam: TWO CONES, points meeting in the middle,
+            facing outwards — a tip-to-tip double cone, 7 m tip to tip,
+            spinning with the beacon group like a lighthouse. A cone's
+            apex is +Y; rotation +PI/2 lays the apex toward -X, so the
+            +X cone sits at +1.75 with its apex at the centre and its
+            base out at +3.5 (mirrored for -X). Open-ended, DoubleSide
+            + additive come from the Fortress wrap material itself. */}
+        <mesh position={[1.75, 0, 0]} rotation={[0, 0, Math.PI / 2]} material={beamOuterMat}>
+          <coneGeometry args={[1.6, 3.5, 10, 1, true]} />
+        </mesh>
+        <mesh position={[-1.75, 0, 0]} rotation={[0, 0, -Math.PI / 2]} material={beamOuterMat}>
+          <coneGeometry args={[1.6, 3.5, 10, 1, true]} />
+        </mesh>
+        {/* Inner core: the same double cone, slimmer, scrolling
+            faster — the parallax is what sells falling light. */}
+        <mesh position={[1.75, 0, 0]} rotation={[0, 0, Math.PI / 2]} material={beamInnerMat}>
+          <coneGeometry args={[0.9, 3.5, 10, 1, true]} />
+        </mesh>
+        <mesh position={[-1.75, 0, 0]} rotation={[0, 0, -Math.PI / 2]} material={beamInnerMat}>
+          <coneGeometry args={[0.9, 3.5, 10, 1, true]} />
         </mesh>
       </group>
       <pointLight ref={lightRef} position={[0, 1.4, 0.9]} color="#ffb347" intensity={1.6} distance={26} />
@@ -1535,14 +1617,14 @@ function StationPads({ reduced }) {
 
 // --- the scene --------------------------------------------------------------
 
-export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinnerRef, orbRef, onOrbLand, onRegion, onHud, reduced, rigFrameRef }) {
+export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinnerRef, orbRef, onOrbLand, onRegion, onHud, reduced, rigFrameRef, cameraRef }) {
   const world = useMemo(() => makeWorld(BLADE_RUNNER_SEED), []);
   const allBuildings = useMemo(() => world.cities.flatMap((c) => c.buildings), [world]);
   const camera = useThree((s) => s.camera);
   const scene = useThree((s) => s.scene);
   const regionRef = useRef('');
   const trainLookRef = useRef(0);
-  const hudRef = useRef({ mode: '', region: '', altitude: -1, speed: -1, trainCity: '' });
+  const hudRef = useRef({ mode: '', region: '', altitude: -1, speed: -1, trainCity: '', headingDeg: -1, x: null, z: null });
   const frameRef = useRef(0);
   const stationCity = world.cities[0];
 
@@ -1559,6 +1641,12 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
     // walker and camera sat frozen while rain + trains animated).
     const mode = resolveRigMode(modeRef.current);
     const input = inputRef.current;
+    // The view yaw the compass reads: the walker's yaw, except the
+    // train (view = travel yaw + the look offset) and the spinner
+    // (view = the spinner's yaw). In orb mode the main rig resolves
+    // to 'walk' and playerRef.yaw is the orb's yaw (OrbRig writes it),
+    // so the default is right there too.
+    let viewYaw = playerRef.current.yaw;
 
     // Fog tint follows the nearest city — colour is the map, even in the air.
     const near = nearestCity(camera.position.x, camera.position.z);
@@ -1597,6 +1685,7 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       input.lookDx = 0;
       input.lookDy = 0;
       trainLookRef.current = Math.max(-1.2, Math.min(1.2, trainLookRef.current));
+      viewYaw = lookYaw + trainLookRef.current;
       camera.position.set(p.x, p.y + 2.6, p.z);
       camera.rotation.set(0, lookYaw + trainLookRef.current, 0);
       playerRef.current.x = p.x;
@@ -1613,8 +1702,9 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
         yawRate: yawRate / Math.max(clampedDt, 1e-3),
         liftOff: spinnerRef.current.mode === 'grounded',
         land: !!input.land,
-      }, clampedDt);
+      }, clampedDt, allBuildings);
       spinnerRef.current = next;
+      viewYaw = next.yaw;
       input.land = false;
       // Landed: hand the walker back to street level.
       if (next.mode === 'grounded') {
@@ -1623,9 +1713,17 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
         playerRef.current.z = next.z;
       }
       // Chase camera: behind and above the spinner, looking at it.
-      const bx = next.x + Math.sin(next.yaw) * 9;
-      const bz = next.z + Math.cos(next.yaw) * 9;
-      camera.position.set(bx, next.y + 3.2, bz);
+      // The camera point collides too — the spinner stopping at a face
+      // is not enough, the 9 m chase offset behind it could still sit
+      // inside the next building. Same 3D-aware push-out, as a point
+      // (bodyR 0.5) at the camera's own height, so the camera never
+      // goes inside a wall.
+      const camY = next.y + 3.2;
+      const cam = collideBuildings3D(
+        next.x + Math.sin(next.yaw) * 9, camY, next.z + Math.cos(next.yaw) * 9,
+        allBuildings, 0.5,
+      );
+      camera.position.set(cam.x, camY, cam.z);
       camera.lookAt(next.x, next.y + 0.8, next.z);
       playerRef.current.x = next.x;
       playerRef.current.z = next.z;
@@ -1633,6 +1731,14 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
     } else if (mode === 'orb') {
       // The OrbRig owns the camera in orb mode (first person inside
       // the bubble); this frame only feeds the HUD below.
+    }
+
+    // Probe hook: the live camera position, so the probe can assert
+    // the camera never sits inside a building volume.
+    if (cameraRef) {
+      cameraRef.current.x = camera.position.x;
+      cameraRef.current.y = camera.position.y;
+      cameraRef.current.z = camera.position.z;
     }
 
     // Region + HUD, throttled to every 15th frame.
@@ -1652,10 +1758,15 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
         speed: mode === 'fly' ? Math.round(spinnerRef.current.speed * 3.6)
           : mode === 'orb' ? Math.round(orbRef.current.speed * 3.6) : 0,
         trainCity: mode === 'train' ? (cityByKey(trainRef.current.cityKey) || stationCity).name : '',
+        // Compass pose: heading + position, throttled with the HUD.
+        headingDeg: yawToHeadingDeg(viewYaw),
+        x: playerRef.current.x,
+        z: playerRef.current.z,
       };
       const prev = hudRef.current;
       if (snap.mode !== prev.mode || snap.region !== prev.region || snap.altitude !== prev.altitude
-        || snap.speed !== prev.speed || snap.trainCity !== prev.trainCity) {
+        || snap.speed !== prev.speed || snap.trainCity !== prev.trainCity
+        || snap.headingDeg !== prev.headingDeg || snap.x !== prev.x || snap.z !== prev.z) {
         hudRef.current = snap;
         if (onHud) onHud({ ...snap });
       }
@@ -1696,7 +1807,7 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       <Trains world={world} trainRef={trainRef} />
       <SpinnerCraft spinnerRef={spinnerRef} />
       <OrbModel orbRef={orbRef} />
-      <OrbRig inputRef={inputRef} modeRef={modeRef} orbRef={orbRef} playerRef={playerRef} onOrbLand={onOrbLand} />
+      <OrbRig inputRef={inputRef} modeRef={modeRef} orbRef={orbRef} playerRef={playerRef} onOrbLand={onOrbLand} buildings={allBuildings} />
       <Rain playerRef={playerRef} />
       <StationPads reduced={reduced} />
     </group>
