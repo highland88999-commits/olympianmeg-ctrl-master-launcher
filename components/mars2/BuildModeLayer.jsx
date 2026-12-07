@@ -31,12 +31,25 @@
 //     a surface only where they can). The status light + tier
 //     pips stay bare lamps: they ARE the working/tier signal,
 //     and a texture over them would hide it.
+//   · Night lighting + border graphics (Merlin, Dec 6, 2026):
+//     built structures carry a real point light (night + 70 m
+//     gated — invisible lights drop out of the shader's count);
+//     in BUILD MODE every plot and building border wears its OWN
+//     Blade Runner graphic, one per type (lib/mars2/
+//     night-lighting.js), the photo as map + emissiveMap so the
+//     border IS a light source at night, scrolling with the
+//     Hermes building-border spiral (0.02 u/s, beams along x,
+//     posts along y, mirrored in every edge). The built mine's
+//     border is always on — it is the mine's night presence.
+//     Until a border photo lands the frames keep their flat
+//     colours (blue mine / amber barracks / gold depot), so
+//     nothing ever goes blank.
 // Tap a plot in build mode to select it (a tap is a press and
 // release with almost no movement — drags still look around).
 // Pure R3F: no state of its own, everything arrives as props.
 
 'use client';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { mars2TerrainHeight } from '@/lib/mars2/terrain';
@@ -45,6 +58,24 @@ import { Html } from '@react-three/drei';
 import { BUILDING_SCALE, PLOT_SIZE_M, mineOutputPerMin, mineFullness, isBoosted, richVeinFor } from '@/lib/mars2/build-mode';
 import { materialById } from '@/lib/economy/materials';
 import { materialForMineWrap } from '@/lib/mars2/mine-wraps';
+import { outpostSite, outpostDoorAngle, OUTPOST_SCALE } from '@/lib/mars2/world';
+import {
+  borderGraphicFor,
+  borderGraphicForMaterial,
+  borderGraphicPath,
+  borderGraphicTypes,
+  borderRepeatFor,
+  borderEmissiveIntensity,
+  structureLightVisible,
+  MALL_BORDER_SPIRAL_BEAM,
+  MALL_BORDER_SPIRAL_POST,
+  BORDER_EMISSIVE_DAY,
+  STRUCTURE_LIGHT_INTENSITY,
+  STRUCTURE_LIGHT_DISTANCE,
+  STRUCTURE_LIGHT_DECAY,
+  DEPOT_LIGHT_INTENSITY,
+  DEPOT_LIGHT_DISTANCE,
+} from '@/lib/mars2/night-lighting';
 import {
   LAVA_FLOORS_MAP,
   LAVA_FLOOR_FLOW,
@@ -53,28 +84,95 @@ import {
   useLavaTexture,
 } from '@/lib/textures/lava-rock';
 
-function plotFrameGeometry(size, { color = '#ffb37a', opacity = 0.55, bar = 0.25 } = {}) {
-  // A square frame lying on the dirt: four thin bars. Mines draw
-  // blue (Merlin, Dec 4, 2026 — the pale amber frames blended
-  // into the dirt and a new user could not tell which plots can
-  // be built); barracks keep the amber default; depots draw gold
-  // (Merlin, Dec 6, 2026) so the storage plots read apart.
+// The outpost's border frame (build mode only): the domes run
+// along local x from -7.2 (big dome's far edge) to +6.4 (small
+// dome's far edge) and ±3.2 in z — scaled by OUTPOST_SCALE.
+const OUTPOST_FRAME_W = 13.6 * OUTPOST_SCALE;
+const OUTPOST_FRAME_D = 6.4 * OUTPOST_SCALE;
+
+// The seven border photos, loaded once and cached (the
+// useLavaTexture pattern): one per building/plot type. Null until
+// a photo lands; the frames keep their flat colours until then.
+const borderTextureCache = new Map();
+function useBorderTextures() {
+  const [texs, setTexs] = useState(() => {
+    const m = {};
+    for (const t of borderGraphicTypes()) {
+      const path = borderGraphicPath(t);
+      if (path && borderTextureCache.has(path)) m[t] = borderTextureCache.get(path);
+    }
+    return m;
+  });
+  useEffect(() => {
+    let live = true;
+    for (const t of borderGraphicTypes()) {
+      const path = borderGraphicPath(t);
+      if (!path || borderTextureCache.has(path)) continue;
+      new THREE.TextureLoader().load(path, (loaded) => {
+        loaded.colorSpace = THREE.SRGBColorSpace;
+        loaded.wrapS = THREE.MirroredRepeatWrapping;
+        loaded.wrapT = THREE.MirroredRepeatWrapping;
+        borderTextureCache.set(path, loaded);
+        if (live) setTexs((prev) => ({ ...prev, [t]: loaded }));
+      });
+    }
+    return () => { live = false; };
+  }, []);
+  return texs;
+}
+
+// One border material: the photo as map AND emissiveMap, so the
+// graphic reads in daylight and IS a light source at night. The
+// texture is CLONED per bar orientation (the clone shares the
+// photo, so each graphic still loads exactly once) — the repeat
+// swaps with the orientation, one tile per metre of bar, and the
+// clone carries its spiral direction for the scroll.
+function makeBorderMaterial(tex, orientation, lengthM) {
+  const clone = tex.clone();
+  clone.needsUpdate = true;
+  const r = borderRepeatFor(lengthM, orientation);
+  clone.repeat.set(r.x, r.y);
+  clone.userData.spiral = orientation;
+  const m = new THREE.MeshStandardMaterial({
+    map: clone,
+    emissiveMap: clone,
+    emissive: '#ffffff',
+    emissiveIntensity: BORDER_EMISSIVE_DAY,
+    transparent: true,
+    opacity: 0.9,
+    roughness: 0.6,
+    metalness: 0.1,
+  });
+  m.userData.frameBar = true;
+  return m;
+}
+
+function plotFrameGeometry(size, { color = '#ffb37a', opacity = 0.55, bar = 0.25, sizeD = size, borderMats = null } = {}) {
+  // A frame lying on the dirt: four thin bars. Mines draw blue
+  // (Merlin, Dec 4, 2026 — the pale amber frames blended into
+  // the dirt and a new user could not tell which plots can be
+  // built); barracks keep the amber default; depots draw gold
+  // (Merlin, Dec 6, 2026) so the storage plots read apart. With
+  // borderMats the bars wear the type's Blade Runner graphic
+  // instead (Merlin, Dec 6, 2026) — beams along the width, posts
+  // along the depth — flat colours until the photo lands.
   const g = new THREE.Group();
-  const barMesh = (w, d, x, z) => {
+  const barMesh = (w, d, x, z, mat) => {
     const m = new THREE.Mesh(
       new THREE.BoxGeometry(w, 0.12, d),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity }),
+      mat || new THREE.MeshBasicMaterial({ color, transparent: true, opacity }),
     );
     m.material.userData.frameBar = true;
     m.position.set(x, 0.06, z);
     return m;
   };
   const h = size / 2;
+  const hd = sizeD / 2;
   const t = bar;
-  g.add(barMesh(size, t, 0, -h));
-  g.add(barMesh(size, t, 0, h));
-  g.add(barMesh(t, size, -h, 0));
-  g.add(barMesh(t, size, h, 0));
+  g.add(barMesh(size, t, 0, -hd, borderMats ? borderMats.beam : null));
+  g.add(barMesh(size, t, 0, hd, borderMats ? borderMats.beam : null));
+  g.add(barMesh(t, sizeD, -h, 0, borderMats ? borderMats.post : null));
+  g.add(barMesh(t, sizeD, h, 0, borderMats ? borderMats.post : null));
   return g;
 }
 
@@ -94,6 +192,85 @@ function MinePlotPulse({ group, pulse, baseOpacity }) {
     });
   });
   return null;
+}
+
+function BorderGlow({ group, nightFRef }) {
+  // The border's night life (Merlin, Dec 6, 2026): the photo's
+  // emissive lifts to full glow at night (0.25 by day), and the
+  // graphic scrolls with the Hermes building-border spiral —
+  // 0.02 offset units/s, beams along x, posts along y, mirrored
+  // in every edge. Flat-colour frames have no emissive and no
+  // map, so the guards skip them untouched.
+  useFrame((_, delta) => {
+    const nightF = nightFRef ? nightFRef.current : 0;
+    const seen = new Set();
+    group.traverse((o) => {
+      const m = o.material;
+      if (!m || !m.userData || !m.userData.frameBar || seen.has(m)) return;
+      seen.add(m);
+      if (m.emissiveIntensity !== undefined) {
+        m.emissiveIntensity = borderEmissiveIntensity(nightF);
+      }
+      const tex = m.map;
+      if (tex && tex.userData && tex.userData.spiral) {
+        const s = tex.userData.spiral === 'post' ? MALL_BORDER_SPIRAL_POST : MALL_BORDER_SPIRAL_BEAM;
+        tex.offset.x += s.x * delta;
+        tex.offset.y += s.y * delta;
+      }
+    });
+  });
+  return null;
+}
+
+function StructureLights({ buildings, plotById, nightFRef }) {
+  // One warm point light per built structure (Merlin, Dec 6,
+  // 2026) — the mines, barracks and depot ARE light sources at
+  // night. Gated to night AND 70 m from the camera: a light with
+  // visible=false drops out of three.js's light count, so the
+  // shader never carries the whole settlement at once, only the
+  // neighbourhood. Intensity fades with nightF, no hard pop.
+  const { camera } = useThree();
+  const lightsRef = useRef([]);
+  useFrame(() => {
+    const nightF = nightFRef ? nightFRef.current : 0;
+    const entries = buildings || [];
+    for (let i = 0; i < entries.length; i++) {
+      const light = lightsRef.current[i];
+      if (!light) continue;
+      const plot = plotById.get(entries[i].plotId);
+      if (!plot) {
+        light.visible = false;
+        continue;
+      }
+      const dist = Math.hypot(camera.position.x - plot.x, camera.position.z - plot.z);
+      light.visible = structureLightVisible(nightF, dist);
+      if (light.visible) {
+        light.intensity = (entries[i].kind === 'depot' ? DEPOT_LIGHT_INTENSITY : STRUCTURE_LIGHT_INTENSITY) * nightF;
+      }
+    }
+  });
+  return (
+    <group>
+      {(buildings || []).map((b, i) => {
+        const plot = plotById.get(b.plotId);
+        if (!plot) return null;
+        const distance = b.kind === 'depot' ? DEPOT_LIGHT_DISTANCE : STRUCTURE_LIGHT_DISTANCE;
+        const y = (plot.y || 0) + (b.kind === 'mine' ? 2 : 1.5);
+        return (
+          <pointLight
+            key={b.id}
+            ref={(el) => { lightsRef.current[i] = el; }}
+            position={[plot.x, y, plot.z]}
+            color="#ffb37a"
+            intensity={0}
+            distance={distance}
+            decay={STRUCTURE_LIGHT_DECAY}
+            visible={false}
+          />
+        );
+      })}
+    </group>
+  );
 }
 
 function MineMesh({ building, plot, lavaMat, wrapMat, buildMode = false, depotBonus = 0 }) {
@@ -250,12 +427,16 @@ function DepotMesh({ building, plot }) {
 
 export default function BuildModeLayer({
   profile, buildMode, plots, areas, buildings, selectedPlotId, onSelectPlot,
-  depotBonus = 0,
+  depotBonus = 0, nightFRef, outpostSiteOverride,
 }) {
   const { camera, gl } = useThree();
   const plotMeshes = useRef(new Map());
   const raycaster = useMemo(() => new THREE.Raycaster(), []);
   const pointer = useMemo(() => new THREE.Vector2(), []);
+  // The seven border photos (Merlin, Dec 6, 2026): one Blade
+  // Runner graphic per building/plot type. Null until a photo
+  // lands; the frames keep flat colours until then.
+  const borderTexs = useBorderTextures();
 
   // The Rider's lava-crack photo, shared by every built mine's
   // structure (silo + drill pad) — the same lava wrap as the
@@ -383,29 +564,120 @@ export default function BuildModeLayer({
   }, [buildMode, gl, camera, raycaster, pointer, onSelectPlot]);
 
   const frames = useMemo(() => {
-    // One frame group per plot, built once per plots list.
-    // Mine plots draw strong sky blue (#2f9dff), solid 0.9, with
-    // wider bars so they read against the red dirt; depot plots
-    // draw gold (#ffd24d) the same way; barracks plots keep the
-    // amber default.
+    // One frame group per plot, built once per plots list. With a
+    // border photo loaded the frame wears its type's Blade Runner
+    // graphic (Merlin, Dec 6, 2026) — mine plots by their
+    // resource, barracks warm, depot cranes-and-cargo — so the
+    // plot types read apart by their border; until the photo
+    // lands the flat colours stand (mine sky blue #2f9dff,
+    // solid 0.9, wider bars so they read against the red dirt;
+    // depot gold #ffd24d the same way; barracks amber default).
+    const frameFor = (p) => {
+      let type = null;
+      if (p.kind === 'mine') {
+        const area = (areas || []).find((a) => a.id === p.areaId);
+        type = borderGraphicForMaterial(area ? area.materialId : null).type;
+      } else if (p.kind === 'barracks') type = 'barracks';
+      else if (p.kind === 'depot') type = 'depot';
+      const tex = type ? borderTexs[type] : null;
+      if (!tex) {
+        return p.kind === 'mine'
+          ? plotFrameGeometry(p.size, { color: '#2f9dff', opacity: 0.9, bar: 0.35 })
+          : p.kind === 'depot'
+            ? plotFrameGeometry(p.size, { color: '#ffd24d', opacity: 0.9, bar: 0.35 })
+            : plotFrameGeometry(p.size);
+      }
+      const borderMats = {
+        beam: makeBorderMaterial(tex, 'beam', p.size),
+        post: makeBorderMaterial(tex, 'post', p.size),
+      };
+      return plotFrameGeometry(p.size, { borderMats, bar: 0.35 });
+    };
     return (plots || []).map((p) => ({
       plot: p,
-      group: p.kind === 'mine'
-        ? plotFrameGeometry(p.size, { color: '#2f9dff', opacity: 0.9, bar: 0.35 })
-        : p.kind === 'depot'
-          ? plotFrameGeometry(p.size, { color: '#ffd24d', opacity: 0.9, bar: 0.35 })
-          : plotFrameGeometry(p.size),
+      group: frameFor(p),
     }));
-  }, [plots]);
+  }, [plots, areas, borderTexs]);
 
   useEffect(() => () => {
     for (const { group } of frames) {
       group.traverse((o) => {
         if (o.geometry) o.geometry.dispose();
-        if (o.material) o.material.dispose();
+        if (o.material) {
+          if (o.material.map) o.material.map.dispose();
+          o.material.dispose();
+        }
       });
     }
   }, [frames]);
+
+  // Built buildings wear their border too (Merlin, Dec 6, 2026):
+  // one graphic per building type. The mine's border is ALWAYS
+  // on — it is the mine's night presence; barracks + depot
+  // frames render in build mode only (the render gates them).
+  const buildingFrames = useMemo(() => {
+    const map = new Map();
+    const byPlot = new Map((plots || []).map((p) => [p.id, p]));
+    for (const b of buildings || []) {
+      const plot = byPlot.get(b.plotId);
+      if (!plot) continue;
+      let type = null;
+      if (b.kind === 'mine') {
+        const area = (areas || []).find((a) => a.id === plot.areaId);
+        type = borderGraphicForMaterial(area ? area.materialId : null).type;
+      } else if (b.kind === 'barracks') type = 'barracks';
+      else if (b.kind === 'depot') type = 'depot';
+      const tex = type ? borderTexs[type] : null;
+      if (!tex) continue;
+      const borderMats = {
+        beam: makeBorderMaterial(tex, 'beam', plot.size),
+        post: makeBorderMaterial(tex, 'post', plot.size),
+      };
+      map.set(b.id, plotFrameGeometry(plot.size, { borderMats, bar: 0.35 }));
+    }
+    return map;
+  }, [buildings, plots, areas, borderTexs]);
+
+  useEffect(() => () => {
+    for (const group of buildingFrames.values()) {
+      group.traverse((o) => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) {
+          if (o.material.map) o.material.map.dispose();
+          o.material.dispose();
+        }
+      });
+    }
+  }, [buildingFrames]);
+
+  // The outpost's border (build mode only, Merlin, Dec 6, 2026):
+  // the hero graphic — gold dragon — on a frame around the domes,
+  // rotated with the outpost's door angle.
+  const outpostFrame = useMemo(() => {
+    const tex = borderTexs.outpost;
+    if (!tex) return null;
+    const site = outpostSiteOverride || outpostSite(profile);
+    const borderMats = {
+      beam: makeBorderMaterial(tex, 'beam', OUTPOST_FRAME_W),
+      post: makeBorderMaterial(tex, 'post', OUTPOST_FRAME_D),
+    };
+    return {
+      site,
+      angle: outpostDoorAngle(site),
+      group: plotFrameGeometry(OUTPOST_FRAME_W, { sizeD: OUTPOST_FRAME_D, borderMats, bar: 0.35 }),
+    };
+  }, [profile, outpostSiteOverride, borderTexs]);
+
+  useEffect(() => () => {
+    if (!outpostFrame) return;
+    outpostFrame.group.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) {
+        if (o.material.map) o.material.map.dispose();
+        o.material.dispose();
+      }
+    });
+  }, [outpostFrame]);
 
   return (
     <group>
@@ -486,6 +758,8 @@ export default function BuildModeLayer({
                 <meshBasicMaterial color="#ffd9a0" transparent opacity={0.22} depthWrite={false} />
               </mesh>
             )}
+            {/* the border's night life: emissive glow + Hermes spiral */}
+            <BorderGlow group={group} nightFRef={nightFRef} />
             {/* unbuilt mine plots: blue, pulsing while the
                 first claim in the area is FREE, solid once the
                 area already has a mine */}
@@ -540,14 +814,67 @@ export default function BuildModeLayer({
                 <planeGeometry args={[PLOT_SIZE_M, PLOT_SIZE_M]} />
               </mesh>
               <MineMesh building={b} plot={{ ...plot, materialId }} lavaMat={lavaMat} wrapMat={wrapMat} buildMode={buildMode} depotBonus={depotBonus} />
+              {/* the built mine's border (Merlin, Dec 6, 2026):
+                  always on — its own resource's Blade Runner
+                  graphic, glowing at night. In build mode this
+                  IS the mine's per-type border: one frame, one
+                  graphic, no double-frame. */}
+              {buildingFrames.get(b.id) && (
+                <primitive
+                  object={buildingFrames.get(b.id)}
+                  position={[plot.x, plot.y + 0.05, plot.z]}
+                >
+                  <BorderGlow group={buildingFrames.get(b.id)} nightFRef={nightFRef} />
+                </primitive>
+              )}
             </group>
           );
         }
         if (b.kind === 'depot') {
-          return <DepotMesh key={b.id} building={b} plot={plot} />;
+          return (
+            <group key={b.id}>
+              <DepotMesh building={b} plot={plot} />
+              {/* depot border — build mode only */}
+              {buildMode && buildingFrames.get(b.id) && (
+                <primitive
+                  object={buildingFrames.get(b.id)}
+                  position={[plot.x, plot.y + 0.05, plot.z]}
+                >
+                  <BorderGlow group={buildingFrames.get(b.id)} nightFRef={nightFRef} />
+                </primitive>
+              )}
+            </group>
+          );
         }
-        return <BarracksMesh key={b.id} building={b} plot={plot} />;
+        return (
+          <group key={b.id}>
+            <BarracksMesh building={b} plot={plot} />
+            {/* barracks border — build mode only */}
+            {buildMode && buildingFrames.get(b.id) && (
+              <primitive
+                object={buildingFrames.get(b.id)}
+                position={[plot.x, plot.y + 0.05, plot.z]}
+              >
+                <BorderGlow group={buildingFrames.get(b.id)} nightFRef={nightFRef} />
+              </primitive>
+            )}
+          </group>
+        );
       })}
+      {/* The outpost's border — build mode only: the gold dragon
+          around the domes, glowing at night. */}
+      {buildMode && outpostFrame && (
+        <primitive
+          object={outpostFrame.group}
+          position={[outpostFrame.site.x, mars2TerrainHeight(outpostFrame.site.x, outpostFrame.site.z, profile) + 0.05, outpostFrame.site.z]}
+          rotation={[0, outpostFrame.angle, 0]}
+        >
+          <BorderGlow group={outpostFrame.group} nightFRef={nightFRef} />
+        </primitive>
+      )}
+      {/* Structure lights — every built structure a light source
+          at night (Merlin, Dec 6, 2026). */}
+      <StructureLights buildings={buildings} plotById={plotById} nightFRef={nightFRef} />
     </group>
   );
 }
