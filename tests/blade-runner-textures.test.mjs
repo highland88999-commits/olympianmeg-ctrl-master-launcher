@@ -97,8 +97,9 @@ test('every registry id has a catalog entry and a file in the tree', () => {
     assert.ok(existsSync(join(REPO, 'public', entry.file)), `${id}: ${entry.file} exists in the tree`);
     assert.equal(texturePath(id), entry.file, `${id} resolves through the catalog`);
   }
-  // The catalog holds the round: 28 before + 181 now.
-  assert.equal(TEXTURE_DATABASE.length, 209, 'catalog holds 28 + 181');
+  // The catalog holds the round: 28 before + 181 now + 40 shared-kit
+  // interiors graphics (registered Dec 7 ~02:50).
+  assert.equal(TEXTURE_DATABASE.length, 249, 'catalog holds 28 + 181 + 40 kit');
 });
 
 // --- wrap panels: two halves per building, opposite the sign, divvied 17/17/16 ---
