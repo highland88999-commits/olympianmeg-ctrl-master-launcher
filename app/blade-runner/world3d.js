@@ -58,7 +58,29 @@ import {
   facePoint,
   makeBuildingWraps,
   wrapWarmBias,
-} from '@/lib/blade-runner/wraps';
+ } from '@/lib/blade-runner/wraps';
+// BUILDING INTERIORS (Phase 1: Tyrell HQ + the Bradbury) — pure node-safe
+// registry, shell measurement, portal math, layouts, collision, fit gate.
+import {
+  ELEVATOR_DWELL_S,
+  entryLocalPoint,
+  ELEVATOR_RIDE_S,
+  INTERIOR_REGISTRY,
+  INTERIOR_TILE_M,
+  PORTAL_FADE_S,
+  PORTAL_PRELOAD_M,
+  PORTAL_UNMOUNT_S,
+  activeInteriorLights,
+  exitPortalCrossing,
+  exitPortalFor,
+  interiorLayout,
+  localToWorld,
+  measureInteriorShell,
+  portalCrossing,
+  portalFor,
+  stepInterior,
+  worldToLocal,
+} from '@/lib/blade-runner/interiors';
 import {
   spinnerBeaconAngle,
   spinnerStep,
@@ -91,6 +113,7 @@ import {
   CAR_WRAP_W,
   FLOOR_TEXTURE_IDS,
   PROJECTION_OFFSET,
+  PROJECTION_CYCLE_S,
   PROJECTION_SCROLL_RATE,
   PROJECTION_TEXTURE_IDS,
   STREET_TEXTURE_ID,
@@ -118,6 +141,7 @@ import {
   wrapPanelSize,
 } from '@/lib/blade-runner/textures';
 import { textureById, texturePath } from '@/lib/textures/catalog';
+import { createTextureCache, createTextureQueue } from '@/lib/blade-runner/interior-textures';
 // SPINNER LIGHT (Dec 6 camera+light round): the roof beacon wears the
 // Fortress beam wrap — the same construction PlutoWorld applies to its
 // beacon pillar (lib/fortress/blue-light.js): makeBlueLightMaterial
@@ -1972,35 +1996,84 @@ function StationPads({ reduced }) {
   );
 }
 
-// Projectors (PHOTO TEXTURES, Dec 6): Merlin's projection sheets,
-// thrown onto tall building faces. Each projection is a plane of
-// bright neon on pure black, additive so the black reads as
-// transparent and the graphic reads as light thrown on the facade —
+// Projectors (PHOTO TEXTURES, Dec 6; PLAN §18, Dec 7): Merlin's
+// projection sheets, thrown onto tall building faces. Each projection
+// is a plane of bright neon on pure black, additive so the black reads
+// as transparent and the graphic reads as light thrown on the facade —
 // the holo rule, applied to his sheets. The projector is a rooftop
 // housing on a neighbouring building, with a visible beam cone
 // between housing and plane. The graphics breathe, slowly, out of
 // phase — living light, like the holos.
-function Projectors({ world }) {
+//
+// §18: only ONE graphic is projected at a time, cycling through the
+// set every PROJECTION_CYCLE_S (20 s). All planes share ONE THREE
+// texture — one image in memory, the same image on every projector
+// at the same moment — so the card carries one projection texture,
+// not fifty. A 2-image window (the current image + the next one
+// preloaded through the sequential loader) makes the swap instant.
+// Plane size and scroll direction follow the CURRENT image's aspect
+// (all planes re-render on the cycle tick); the scroll offset is
+// shared, so every projector scrolls in step. Opacity breathing
+// stays per-spec — that is the light breathing, not the image.
+function Projectors({ world, projectionRef }) {
   const specs = useMemo(() => makeProjections(world.cities), [world]);
   const matsRef = useRef([]);
-  // HOLO MOTION (Dec 6): each graphic scrolls in its logical
-  // direction — wide art left-to-right, tall art top-to-bottom.
-  const projDirs = useMemo(() => specs.map((s) => {
-    const e = textureById(s.textureId);
-    return e ? projectionScrollDir(e.width, e.height) : 'horizontal';
-  }), [specs]);
-  const projTex = useMemo(() => {
-    const loader = new THREE.TextureLoader();
-    const m = new Map();
-    for (const id of PROJECTION_TEXTURE_IDS) {
-      const t = loader.load(texturePath(id));
-      t.wrapS = THREE.MirroredRepeatWrapping;
-      t.wrapT = THREE.MirroredRepeatWrapping;
-      t.colorSpace = THREE.SRGBColorSpace;
-      m.set(id, t);
-    }
-    return m;
+  const [current, setCurrent] = useState(PROJECTION_TEXTURE_IDS[0]);
+  const currentRef = useRef(current);
+  const pendingRef = useRef(null);
+  const cycleClockRef = useRef(0);
+  // One shared texture for every plane (one image in memory).
+  const sharedTex = useMemo(() => {
+    const t = new THREE.Texture();
+    t.wrapS = THREE.MirroredRepeatWrapping;
+    t.wrapT = THREE.MirroredRepeatWrapping;
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
   }, []);
+  // Sequential image loader (one at a time, phone never stalls):
+  // images land in load order into imagesRef; the cycle only ever
+  // swaps to an image that is already loaded.
+  const imagesRef = useRef(new Map());
+  useEffect(() => {
+    let cancelled = false;
+    const loader = new THREE.ImageLoader();
+    (async () => {
+      for (const id of PROJECTION_TEXTURE_IDS) {
+        if (cancelled) break;
+        if (imagesRef.current.has(id)) continue;
+        try {
+          const img = await loader.loadAsync(texturePath(id));
+          if (!cancelled) imagesRef.current.set(id, img);
+        } catch {
+          // A missing sheet leaves the plain tint — the cycle skips
+          // it (the swap waits for a loaded image).
+        }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+  // First image up front so the planes are never blank for long.
+  useEffect(() => {
+    const first = imagesRef.current.get(PROJECTION_TEXTURE_IDS[0]);
+    if (first && !sharedTex.image) {
+      sharedTex.image = first;
+      sharedTex.needsUpdate = true;
+    }
+  });
+  // The current image's aspect drives every plane's size and the
+  // shared scroll direction (all planes re-render on the tick).
+  const currentEntry = textureById(current);
+  const projDir = currentEntry ? projectionScrollDir(currentEntry.width, currentEntry.height) : 'horizontal';
+  useEffect(() => {
+    if (projectionRef) {
+      projectionRef.current = {
+        current,
+        posts: specs.length,
+        planes: specs.length,
+        mapUuid: sharedTex.uuid,
+      };
+    }
+  }, [current, specs.length, sharedTex, projectionRef]);
   // Beam orientation per spec: a cone's apex is +Y, so the quaternion
   // maps +Y onto (projector - plane) and the mesh sits at the midpoint.
   const beams = useMemo(() => specs.map((s) => {
@@ -2016,27 +2089,44 @@ function Projectors({ world }) {
     matsRef.current.forEach((m, i) => {
       if (!m) return;
       m.opacity = 0.72 + 0.13 * Math.sin(t * 0.8 + i * 1.3);
-      // Holo motion: the graphic scrolls in its logical direction,
-      // like the Hermes floor graphic — offset wraps mod 1 so it
-      // loops forever, mirrored per the standing wrap rule.
-      const map = m.map;
-      if (map) {
-        if (projDirs[i] === 'vertical') {
-          map.offset.y = (((map.offset.y - dt * PROJECTION_SCROLL_RATE) % 1) + 1) % 1;
-        } else {
-          map.offset.x = (map.offset.x + dt * PROJECTION_SCROLL_RATE) % 1;
-        }
-      }
     });
+    // Holo motion, synchronized: the one shared texture scrolls in
+    // the current image's logical direction — offset wraps mod 1 so
+    // it loops forever, mirrored per the standing wrap rule.
+    const map = sharedTex;
+    if (projDir === 'vertical') {
+      map.offset.y = (((map.offset.y - dt * PROJECTION_SCROLL_RATE) % 1) + 1) % 1;
+    } else {
+      map.offset.x = (map.offset.x + dt * PROJECTION_SCROLL_RATE) % 1;
+    }
+    // Cycle: every PROJECTION_CYCLE_S the next image in the set is
+    // queued; the swap lands the moment that image is loaded.
+    cycleClockRef.current += dt;
+    if (cycleClockRef.current >= PROJECTION_CYCLE_S) {
+      cycleClockRef.current = 0;
+      const idx = PROJECTION_TEXTURE_IDS.indexOf(currentRef.current);
+      pendingRef.current = PROJECTION_TEXTURE_IDS[(idx + 1) % PROJECTION_TEXTURE_IDS.length];
+    }
+    if (pendingRef.current) {
+      const img = imagesRef.current.get(pendingRef.current);
+      if (img) {
+        sharedTex.image = img;
+        sharedTex.needsUpdate = true;
+        currentRef.current = pendingRef.current;
+        pendingRef.current = null;
+        setCurrent(currentRef.current);
+      }
+    }
   });
   return (
     <group>
       {specs.map((s, i) => {
         const city = world.cities.find((c) => c.key === s.city);
-        const entry = textureById(s.textureId);
         const target = city ? city.buildings.find((b) => b.id === s.targetId) : null;
         const faceW = target ? (s.face === 0 || s.face === 1 ? target.w : target.d) : 20;
-        const size = projectionPlaneSize(entry.width, entry.height, faceW);
+        const size = currentEntry
+          ? projectionPlaneSize(currentEntry.width, currentEntry.height, faceW)
+          : { w: 14, h: 14 };
         const beam = beams[i];
         return (
           <group key={s.id}>
@@ -2044,7 +2134,7 @@ function Projectors({ world }) {
               <planeGeometry args={[size.w, size.h]} />
               <meshBasicMaterial
                 ref={(el) => { matsRef.current[i] = el; }}
-                map={projTex.get(s.textureId)}
+                map={sharedTex}
                 transparent
                 opacity={0.8}
                 blending={THREE.AdditiveBlending}
@@ -2072,9 +2162,413 @@ function Projectors({ world }) {
   );
 }
 
+// --- building interiors (Phase 1: Tyrell HQ + the Bradbury) -----------------
+// Portals replace doors (PLAN §1): a neon-edged 3x4 m frame on the
+// building's sign face, 0.28 m proud, name above it. Walk straight
+// through — no tap, no loading screen, 0.3 s fade. The interior is
+// preloaded within 30 m and unmounts 30 s after exit; the street scene
+// hides while inside. The exit portal sits on the interior wall
+// opposite the entry and returns the walker to the exact street spot,
+// facing OUT at the street (PLAN §15). The look stays where left
+// (Blade Runner camera rule — the look stays where left).
+
+const INTERIOR_PORTAL_NEON = {
+  'tyrell-hq': '#d4af37', // gold, per the phone-proof list
+  'teal-city-b100': '#00e5ff', // teal
+};
+
+function namePlateTexture(label, color) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 96;
+  const g = c.getContext('2d');
+  g.fillStyle = '#0a0a12';
+  g.fillRect(0, 0, 512, 96);
+  g.strokeStyle = color;
+  g.lineWidth = 4;
+  g.strokeRect(4, 4, 504, 88);
+  g.fillStyle = color;
+  g.font = 'bold 44px sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(label.toUpperCase(), 256, 50);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// The neon frame + name plate + glow face, in the portal's own frame:
+// local +x runs along the face, local +z points OUT of the frame's front.
+function PortalFrame({ x, z, ry, label, color }) {
+  const plateTex = useMemo(() => namePlateTexture(label, color), [label, color]);
+  return (
+    <group position={[x, 0, z]} rotation-y={ry}>
+      {/* glow face (kit-portal-glow-face pending — plain additive plane) */}
+      <mesh position={[0, 2, 0.02]}>
+        <planeGeometry args={[2.7, 3.7]} />
+        <meshBasicMaterial color={color} transparent opacity={0.16} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
+      </mesh>
+      {/* neon frame: 4 bars, 3 m wide x 4 m tall */}
+      <mesh position={[0, 3.95, 0.05]}><boxGeometry args={[3.2, 0.12, 0.12]} /><meshBasicMaterial color={color} toneMapped={false} /></mesh>
+      <mesh position={[0, 0.05, 0.05]}><boxGeometry args={[3.2, 0.12, 0.12]} /><meshBasicMaterial color={color} toneMapped={false} /></mesh>
+      <mesh position={[-1.55, 2, 0.05]}><boxGeometry args={[0.12, 4, 0.12]} /><meshBasicMaterial color={color} toneMapped={false} /></mesh>
+      <mesh position={[1.55, 2, 0.05]}><boxGeometry args={[0.12, 4, 0.12]} /><meshBasicMaterial color={color} toneMapped={false} /></mesh>
+      {/* name plate above the frame */}
+      <mesh position={[0, 4.7, 0.05]}>
+        <planeGeometry args={[4.4, 0.82]} />
+        <meshBasicMaterial map={plateTex} transparent toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
+function InteriorPortalFrame({ buildingId }) {
+  const portal = useMemo(() => portalFor(buildingId), [buildingId]);
+  if (!portal) return null;
+  return (
+    <PortalFrame
+      x={portal.x}
+      z={portal.z}
+      ry={portal.ry}
+      label={portal.name}
+      color={INTERIOR_PORTAL_NEON[buildingId] || '#00e5ff'}
+    />
+  );
+}
+
+// Lift dwell-ride (PLAN §3, coordinator interpretation (e)): stand in
+// the car 1.5 s and it rides to the next stop over 2.0 s, carrying the
+// walker. Returns the dynamic boxes stepInterior needs (car floors +
+// gates solid when the car is elsewhere). liftStateRef holds per-lift
+// { y (platform top), stopIndex, dwell, riding, rideFrom, rideTo, rideT }.
+function updateInteriorLifts(buildingId, layout, walker, dt, liftStateRef) {
+  if (!liftStateRef.current[buildingId]) {
+    const per = {};
+    for (const lift of layout.lifts) {
+      const gi = lift.stops.indexOf(0);
+      const stopIndex = gi >= 0 ? gi : 0;
+      per[lift.id] = { y: lift.stops[stopIndex], stopIndex, dwell: 0, riding: false, rideFrom: 0, rideTo: 0, rideT: 0 };
+    }
+    liftStateRef.current[buildingId] = per;
+  }
+  const states = liftStateRef.current[buildingId];
+  const liftCars = [];
+  const liftDoors = [];
+  for (const lift of layout.lifts) {
+    const st = states[lift.id];
+    const cx = (lift.shaft.minX + lift.shaft.maxX) / 2;
+    const cz = (lift.shaft.minZ + lift.shaft.maxZ) / 2;
+    const inCar = Math.abs(walker.x - cx) <= lift.car.w / 2
+      && Math.abs(walker.z - cz) <= lift.car.d / 2
+      && Math.abs((walker.y ?? 0) - st.y) < 0.5;
+    if (st.riding) {
+      st.rideT += dt;
+      const t = Math.min(1, st.rideT / ELEVATOR_RIDE_S);
+      st.y = st.rideFrom + (st.rideTo - st.rideFrom) * t;
+      if (t >= 1) {
+        st.riding = false;
+        st.stopIndex = lift.stops.indexOf(st.rideTo);
+        st.y = st.rideTo;
+        st.dwell = 0;
+      }
+    } else if (inCar) {
+      st.dwell += dt;
+      if (st.dwell >= ELEVATOR_DWELL_S) {
+        const nextIndex = (st.stopIndex + 1) % lift.stops.length;
+        st.riding = true;
+        st.rideFrom = st.y;
+        st.rideTo = lift.stops[nextIndex];
+        st.rideT = 0;
+        st.dwell = 0;
+      }
+    } else {
+      st.dwell = 0;
+    }
+    liftCars.push({
+      minX: cx - lift.car.w / 2, maxX: cx + lift.car.w / 2,
+      minZ: cz - lift.car.d / 2, maxZ: cz + lift.car.d / 2,
+      y: st.y,
+    });
+    for (const stop of lift.stops) {
+      if (Math.abs(st.y - stop) <= 0.05) continue; // car here: gate open
+      if (lift.doorFace === 'east') {
+        liftDoors.push({ minX: lift.shaft.maxX - 0.1, maxX: lift.shaft.maxX + 0.1, minY: stop, maxY: stop + 3, minZ: cz - lift.car.d / 2, maxZ: cz + lift.car.d / 2 });
+      } else {
+        liftDoors.push({ minX: cx - lift.car.w / 2, maxX: cx + lift.car.w / 2, minY: stop, maxY: stop + 3, minZ: lift.shaft.minZ - 0.1, maxZ: lift.shaft.minZ + 0.1 });
+      }
+    }
+  }
+  return { liftCars, liftDoors };
+}
+
+// One interior: the layout's meshes in the building local frame, the
+// stair flights as ramps, the lift cars + gates driven by the shared
+// lift state, and the zone-gated lights (§14: ≤6 active, within 25 m).
+// --- interior textures: one load, mapped instances, sequential -------
+// Module-level: shared by every InteriorScene mount, so a texture
+// loads once per catalog id and every building maps the same instance
+// (brief decisions 2+3; PLAN §17). The Texture object is created up
+// front (mirrored edges, per the pack — the zip-derived pattern tiles
+// seamless); its image is fetched through the queue, one at a time,
+// and lands on the same instance when it arrives (needsUpdate).
+const interiorTextureCache = createTextureCache();
+const interiorTextureQueue = createTextureQueue();
+function interiorTextureFor(catalogId) {
+  const cached = interiorTextureCache.get(catalogId);
+  if (cached) return cached;
+  const tex = new THREE.Texture();
+  tex.wrapS = THREE.MirroredRepeatWrapping;
+  tex.wrapT = THREE.MirroredRepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  interiorTextureCache.set(catalogId, tex);
+  interiorTextureQueue.enqueue(catalogId, () => new Promise((resolve) => {
+    new THREE.ImageLoader().load(
+      texturePath(catalogId),
+      (image) => { tex.image = image; tex.needsUpdate = true; resolve(tex); },
+      undefined,
+      () => resolve(tex), // a failed image leaves the plain tint standing
+    );
+  }));
+  return tex;
+}
+
+// PLAN §18 (CORRECTED Dec 7 ~02:13): interior graphics are MIRRORED
+// PATTERN TILES — one tile per interior part, each repeating every
+// INTERIOR_TILE_M, mirrored at every edge (the standing wrap rule).
+// The shared texture wears MirroredRepeatWrapping; the tile repeats
+// because each mesh's box UVs scale with its size — the texture is
+// never stretched to fit. A WeakSet guards the scaling: R3F ref
+// callbacks can re-fire on re-render, and scaling twice would square
+// the repeat. Only textured meshes are scaled (plain tints have no
+// map to repeat).
+const scaledTileGeometries = new WeakSet();
+function scaleTileUVs(geometry, kind, sx, sy, sz) {
+  if (!geometry || scaledTileGeometries.has(geometry)) return;
+  const uv = geometry.attributes && geometry.attributes.uv;
+  if (!uv) return;
+  scaledTileGeometries.add(geometry);
+  let uRep;
+  let vRep;
+  if (kind === 'floor' || kind === 'ceiling') {
+    uRep = Math.max(1, sx / INTERIOR_TILE_M);
+    vRep = Math.max(1, sz / INTERIOR_TILE_M);
+  } else {
+    uRep = Math.max(1, Math.max(sx, sz) / INTERIOR_TILE_M);
+    vRep = Math.max(1, sy / INTERIOR_TILE_M);
+  }
+  for (let i = 0; i < uv.count; i += 1) {
+    uv.setXY(i, uv.getX(i) * uRep, uv.getY(i) * vRep);
+  }
+  uv.needsUpdate = true;
+}
+
+function InteriorScene({ buildingId, playerRef, interiorRef, liftStateRef }) {
+  const layout = useMemo(() => interiorLayout(buildingId), [buildingId]);
+  const shell = layout.shell;
+  const exit = useMemo(() => exitPortalFor(buildingId), [buildingId]);
+  const color = INTERIOR_PORTAL_NEON[buildingId] || '#00e5ff';
+  // Catalog textures for surfaces that have one (none in Phase 1 — all
+  // pending; the map stays empty until the graphics arrive, and then a
+  // surface wears its catalog graphic instead of its plain tint).
+  // The Texture instances are shared module-wide (interiorTextureFor):
+  // one load per catalog id, mapped into every interior that uses it,
+  // with the image fetches walking the queue one at a time.
+  const texMap = useMemo(() => {
+    const m = new Map();
+    for (const mesh of layout.meshes) {
+      if (mesh.catalogId && !m.has(mesh.catalogId)) m.set(mesh.catalogId, interiorTextureFor(mesh.catalogId));
+    }
+    return m;
+  }, [layout]);
+  const carRefs = useRef({});
+  const doorRefs = useRef({});
+  const lightRefs = useRef({});
+  // PLAN §18 (corrected) probe gate: the named-building wall prompts
+  // stand as the pack wrote them (Tyrell keeps its four, the Bradbury
+  // its three — court wall, Sebastian's wall, the resident room's oak;
+  // nothing collapses to one wrap), and windows are real
+  // glass with no wrap. Written into the interior ref while the walker
+  // is inside, for the probe hook to read.
+  const wallSummary = useMemo(() => {
+    const wallMeshes = layout.meshes.filter((m) => m.kind === 'wall' && m.surface !== 'basement-wall');
+    const wallPromptIds = [...new Set(wallMeshes.map((m) => m.promptId))].filter(Boolean).sort();
+    const windows = layout.meshes.filter((m) => m.kind === 'glass' && m.surface === 'glass');
+    return {
+      wallPromptIds,
+      windows: windows.length,
+      windowsBare: windows.every((m) => !m.promptId && !m.catalogId),
+      liftGlass: layout.meshes.filter((m) => m.kind === 'glass' && m.surface === 'elevator').length,
+    };
+  }, [layout]);
+
+  useFrame(() => {
+    const inside = interiorRef.current.buildingId === buildingId;
+    if (inside) interiorRef.current.wallSummary = wallSummary;
+    // Lift cars ride on the shared state; a gate is visible (solid) at
+    // every stop the car is not at.
+    for (const lift of layout.lifts) {
+      const st = liftStateRef.current[buildingId] && liftStateRef.current[buildingId][lift.id];
+      const g = carRefs.current[lift.id];
+      if (g && st) {
+        const cx = (lift.shaft.minX + lift.shaft.maxX) / 2;
+        const cz = (lift.shaft.minZ + lift.shaft.maxZ) / 2;
+        g.position.set(cx, st.y, cz);
+      }
+      const doors = doorRefs.current[lift.id];
+      if (doors) {
+        doors.forEach((panel, i) => {
+          if (!panel) return;
+          const stop = lift.stops[i];
+          panel.visible = !st || Math.abs(st.y - stop) > 0.05;
+        });
+      }
+    }
+    // Lights: off unless the walker is inside this building; then the
+    // nearest slots within reach, capped at the budget.
+    const walker = playerRef.current;
+    const active = inside
+      ? activeInteriorLights(layout, { x: walker.x, y: walker.y ?? 0, z: walker.z })
+      : [];
+    const activeIds = new Set(active.map((l) => l.id));
+    for (const light of layout.lights) {
+      const ref = lightRefs.current[light.id];
+      if (ref) ref.visible = activeIds.has(light.id);
+    }
+  });
+
+  return (
+    <group position={[shell.x, 0, shell.z]} rotation-y={shell.rot}>
+      <ambientLight color="#2a2f45" intensity={0.55} />
+      {layout.meshes.map((m) => {
+        const b = m.box;
+        const sx = b.maxX - b.minX;
+        const sy = b.maxY - b.minY;
+        const sz = b.maxZ - b.minZ;
+        const cx = (b.minX + b.maxX) / 2;
+        const cy = (b.minY + b.maxY) / 2;
+        const cz = (b.minZ + b.maxZ) / 2;
+        const tex = m.catalogId ? texMap.get(m.catalogId) : null;
+        return (
+          <mesh key={m.id} position={[cx, cy, cz]}>
+            <boxGeometry
+              args={[sx, sy, sz]}
+              ref={(g) => { if (g && tex) scaleTileUVs(g, m.kind, sx, sy, sz); }}
+            />
+            {m.kind === 'glass' ? (
+              <meshStandardMaterial color="#9fc8d8" transparent opacity={0.25} roughness={0.1} metalness={0.2} />
+            ) : tex ? (
+              <meshStandardMaterial map={tex} color="#ffffff" roughness={0.85} metalness={0.05} />
+            ) : (
+              <meshStandardMaterial color={m.tint} roughness={0.85} metalness={0.05} />
+            )}
+          </mesh>
+        );
+      })}
+      {/* Stair flights as ramps (visual only — the walker rides the
+          flight planes in groundYAt, not these meshes). */}
+      {layout.flights.map((f, i) => {
+        const run = f.axis === 'z' ? f.z1 - f.z0 : f.x1 - f.x0;
+        const rise = f.y1 - f.y0;
+        const len = Math.hypot(run, rise);
+        const angle = Math.atan2(rise, run);
+        const mx = (f.x0 + f.x1) / 2;
+        const my = (f.y0 + f.y1) / 2 - 0.12;
+        const mz = (f.z0 + f.z1) / 2;
+        const w = f.axis === 'z' ? Math.abs(f.x1 - f.x0) : Math.abs(f.z1 - f.z0);
+        return (
+          <mesh key={`flight-${i}`} position={[mx, my, mz]} rotation-x={f.axis === 'z' ? -angle : 0} rotation-z={f.axis === 'x' ? angle : 0}>
+            <boxGeometry args={[f.axis === 'z' ? w : len, 0.24, f.axis === 'z' ? len : w]} />
+            <meshStandardMaterial color="#8a7a5a" roughness={0.8} metalness={0.05} />
+          </mesh>
+        );
+      })}
+      {/* Lift cars + gates, driven by the shared lift state. */}
+      {layout.lifts.map((lift) => {
+        const cx = (lift.shaft.minX + lift.shaft.maxX) / 2;
+        const cz = (lift.shaft.minZ + lift.shaft.maxZ) / 2;
+        const st = liftStateRef.current[buildingId] && liftStateRef.current[buildingId][lift.id];
+        const gi = lift.stops.indexOf(0);
+        const carY = st ? st.y : lift.stops[gi >= 0 ? gi : 0];
+        return (
+          <group key={lift.id}>
+            <group
+              ref={(g) => { if (g) carRefs.current[lift.id] = g; }}
+              position={[cx, carY, cz]}
+            >
+              {/* platform (top at the car y) + glass/cage car above it */}
+              <mesh position={[0, -0.1, 0]}>
+                <boxGeometry args={[lift.car.w, 0.2, lift.car.d]} />
+                <meshStandardMaterial color="#2a2f38" roughness={0.6} metalness={0.4} />
+              </mesh>
+              {lift.glass ? (
+                <>
+                  <mesh position={[0, lift.car.h / 2, -lift.car.d / 2 + 0.05]}><boxGeometry args={[lift.car.w, lift.car.h, 0.08]} /><meshStandardMaterial color="#9fc8d8" transparent opacity={0.25} roughness={0.1} metalness={0.2} /></mesh>
+                  <mesh position={[0, lift.car.h / 2, lift.car.d / 2 - 0.05]}><boxGeometry args={[lift.car.w, lift.car.h, 0.08]} /><meshStandardMaterial color="#9fc8d8" transparent opacity={0.25} roughness={0.1} metalness={0.2} /></mesh>
+                  <mesh position={[-lift.car.w / 2 + 0.05, lift.car.h / 2, 0]}><boxGeometry args={[0.08, lift.car.h, lift.car.d]} /><meshStandardMaterial color="#9fc8d8" transparent opacity={0.25} roughness={0.1} metalness={0.2} /></mesh>
+                  <mesh position={[lift.car.w / 2 - 0.05, lift.car.h / 2, 0]}><boxGeometry args={[0.08, lift.car.h, lift.car.d]} /><meshStandardMaterial color="#9fc8d8" transparent opacity={0.25} roughness={0.1} metalness={0.2} /></mesh>
+                </>
+              ) : (
+                <>
+                  {[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([px, pz]) => (
+                    <mesh key={`${px}${pz}`} position={[px * (lift.car.w / 2 - 0.07), lift.car.h / 2, pz * (lift.car.d / 2 - 0.07)]}>
+                      <boxGeometry args={[0.14, lift.car.h, 0.14]} />
+                      <meshStandardMaterial color="#1a1a1a" roughness={0.7} metalness={0.3} />
+                    </mesh>
+                  ))}
+                </>
+              )}
+              <mesh position={[0, lift.car.h + 0.07, 0]}>
+                <boxGeometry args={[lift.car.w, 0.14, lift.car.d]} />
+                <meshStandardMaterial color="#1a1a1a" roughness={0.7} metalness={0.3} />
+              </mesh>
+            </group>
+            {/* gates: one glass panel per stop, on the door face */}
+            {lift.stops.map((stop, i) => {
+              const door = lift.doorFace === 'east'
+                ? { pos: [lift.shaft.maxX, stop + 1.5, cz], size: [0.1, 3, lift.car.d] }
+                : { pos: [cx, stop + 1.5, lift.shaft.minZ], size: [lift.car.w, 3, 0.1] };
+              return (
+                <mesh
+                  key={`${lift.id}-gate-${stop}`}
+                  ref={(g) => {
+                    if (!doorRefs.current[lift.id]) doorRefs.current[lift.id] = [];
+                    doorRefs.current[lift.id][i] = g;
+                  }}
+                  position={door.pos}
+                >
+                  <boxGeometry args={door.size} />
+                  <meshStandardMaterial color="#9fc8d8" transparent opacity={0.3} roughness={0.1} metalness={0.2} />
+                </mesh>
+              );
+            })}
+          </group>
+        );
+      })}
+      {/* Zone-gated point lights (§14). */}
+      {layout.lights.map((l) => (
+        <pointLight
+          key={l.id}
+          ref={(r) => { if (r) lightRefs.current[l.id] = r; }}
+          position={[l.x, l.y, l.z]}
+          color={l.color}
+          intensity={l.intensity ?? 60}
+          distance={25}
+          decay={1.6}
+          visible={false}
+        />
+      ))}
+      {/* Exit portal: on the interior wall opposite the entry, signed
+          with the street name, facing into the room. */}
+      {exit && (
+        <PortalFrame x={exit.localX} z={exit.localZ} ry={exit.ry} label={exit.streetName} color={color} />
+      )}
+    </group>
+  );
+}
+
 // --- the scene --------------------------------------------------------------
 
-export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinnerRef, orbRef, onOrbLand, onRegion, onHud, reduced, rigFrameRef, cameraRef }) {
+export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinnerRef, orbRef, onOrbLand, onRegion, onHud, reduced, rigFrameRef, cameraRef, interiorRef, interiorFadeRef, mountedInteriorsRef, projectionRef }) {
   const world = useMemo(() => makeWorld(BLADE_RUNNER_SEED), []);
   const allBuildings = useMemo(() => world.cities.flatMap((c) => c.buildings), [world]);
   const camera = useThree((s) => s.camera);
@@ -2089,14 +2583,41 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
   const hudRef = useRef({ mode: '', region: '', altitude: -1, speed: -1, trainCity: '', headingDeg: -1, x: null, z: null });
   const frameRef = useRef(0);
   const stationCity = world.cities[0];
+  // Building interiors (Phase 1): the shared interior state lives in
+  // page.jsx (interiorRef) so the probe hook can read it; the fade
+  // overlay div lives there too (interiorFadeRef). Layouts are cached
+  // (interiorLayout rebuilds 100+ meshes per call — never per frame).
+  const layoutsRef = useRef({});
+  const liftStateRef = useRef({});
+  const streetGroupRef = useRef(null);
+  const mountedRef = useRef({});
+  const [mountedInteriors, setMountedInteriors] = useState({});
+  const exitClockRef = useRef(-1e9);
+  const fadeLeftRef = useRef(0);
+  const startInteriorFade = () => {
+    fadeLeftRef.current = PORTAL_FADE_S;
+    if (interiorFadeRef && interiorFadeRef.current) interiorFadeRef.current.style.opacity = '1';
+  };
+  // Mirror the mounted-interior set into the page-owned ref so the probe
+  // hook (page.jsx) can read which interiors are loaded (PLAN §17 gate).
+  useEffect(() => {
+    if (mountedInteriorsRef) mountedInteriorsRef.current = Object.keys(mountedInteriors);
+  }, [mountedInteriors]);
 
   useLayoutEffect(() => {
     scene.background = new THREE.Color('#0d1420');
     scene.fog = new THREE.FogExp2('#2f5f6b', FOG_DENSITY);
   }, [scene]);
 
-  useFrame((_, dt) => {
+  useFrame(({ clock }, dt) => {
     const clampedDt = Math.min(dt, 0.05);
+    // Portal fade: the overlay jumps to black on entry/exit, then this
+    // decays it back to clear over PORTAL_FADE_S (0.3 s).
+    if (fadeLeftRef.current > 0) {
+      fadeLeftRef.current -= clampedDt;
+      const o = Math.max(0, fadeLeftRef.current / PORTAL_FADE_S);
+      if (interiorFadeRef && interiorFadeRef.current) interiorFadeRef.current.style.opacity = String(o);
+    }
     // A bad mode can never freeze the world again: anything that is
     // not a known mode string falls back to 'walk' (the Dec 6 bug put
     // the OBJECT { current: 'walk' } here, so no branch ran and the
@@ -2111,8 +2632,13 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
     let viewYaw = playerRef.current.yaw;
 
     // Fog tint follows the nearest city — colour is the map, even in the air.
+    // Inside, the fog thins to a dark haze (the interior is its own space).
     const near = nearestCity(camera.position.x, camera.position.z);
-    if (scene.fog) scene.fog.color.set(near.city.fog);
+    const insideFog = interiorRef && interiorRef.current.buildingId;
+    if (scene.fog) {
+      scene.fog.color.set(insideFog ? '#0d1420' : near.city.fog);
+      scene.fog.density = insideFog ? 0.0004 : FOG_DENSITY;
+    }
 
     if (mode === 'walk') {
       // Look: consume the accumulated drag delta. Yaw turns the
@@ -2127,13 +2653,139 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       const fz = -Math.cos(playerRef.current.yaw);
       const rx = Math.cos(playerRef.current.yaw);
       const rz = -Math.sin(playerRef.current.yaw);
-      const nx = playerRef.current.x + (fx * input.fwd + rx * input.strafe) * speed * clampedDt;
-      const nz = playerRef.current.z + (fz * input.fwd + rz * input.strafe) * speed * clampedDt;
-      const next = collideBuildings(nx, nz, allBuildings);
-      playerRef.current.x = next.x;
-      playerRef.current.z = next.z;
-      camera.position.set(playerRef.current.x, EYE_HEIGHT, playerRef.current.z);
-      camera.rotation.set(lookPitchRef.current, playerRef.current.yaw, 0, 'YXZ');
+      const dx = (fx * input.fwd + rx * input.strafe) * speed * clampedDt;
+      const dz = (fz * input.fwd + rz * input.strafe) * speed * clampedDt;
+      const insideId = interiorRef && interiorRef.current.buildingId;
+      if (insideId) {
+        // INSIDE: the walker moves in the building local frame; the yaw
+        // is local too (the camera rotation adds the shell rot back).
+        const layout = layoutsRef.current[insideId] || (layoutsRef.current[insideId] = interiorLayout(insideId));
+        const shell = layout.shell;
+        const prevLocal = { x: playerRef.current.x, z: playerRef.current.z };
+        const dynamic = updateInteriorLifts(insideId, layout, playerRef.current, clampedDt, liftStateRef);
+        const stepped = stepInterior(
+          { x: prevLocal.x, z: prevLocal.z, y: playerRef.current.y ?? 0, vy: playerRef.current.vy ?? 0 },
+          dx, dz, layout, dynamic,
+        );
+        playerRef.current.x = stepped.x;
+        playerRef.current.z = stepped.z;
+        playerRef.current.y = stepped.y;
+        playerRef.current.vy = stepped.vy;
+        // Exit: the raw step across the exit wall plane, tested before
+        // the collision resolution (the liner stops the walker at the
+        // plane — the raw step is what crosses it).
+        const exit = exitPortalFor(insideId);
+        const rawNext = { x: prevLocal.x + dx, z: prevLocal.z + dz };
+        const shellHalf = shell.kind === 'tiers' ? shell.tiers[0].w / 2 : shell.w / 2;
+        if (exitPortalCrossing(prevLocal, rawNext, exit, shellHalf) === 'exit') {
+          const spot = interiorRef.current.entrySpot;
+          playerRef.current.x = spot.x;
+          playerRef.current.z = spot.z;
+          playerRef.current.yaw = spot.exitYaw;
+          playerRef.current.y = 0;
+          playerRef.current.vy = 0;
+          interiorRef.current.buildingId = null;
+          exitClockRef.current = clock.elapsedTime;
+          startInteriorFade();
+          camera.position.set(playerRef.current.x, EYE_HEIGHT, playerRef.current.z);
+          camera.rotation.set(lookPitchRef.current, playerRef.current.yaw, 0, 'YXZ');
+          viewYaw = playerRef.current.yaw;
+        } else {
+          const w = localToWorld(playerRef.current.x, playerRef.current.z, shell);
+          camera.position.set(w.x, (playerRef.current.y ?? 0) + EYE_HEIGHT, w.z);
+          camera.rotation.set(lookPitchRef.current, playerRef.current.yaw + shell.rot, 0, 'YXZ');
+          viewYaw = playerRef.current.yaw + shell.rot;
+        }
+      } else {
+        // STREET: the raw step is tested against the portal planes
+        // BEFORE the building collision (the collision stops the walker
+        // at the face — the raw step is what crosses the portal).
+        const prev = { x: playerRef.current.x, z: playerRef.current.z };
+        const nx = prev.x + dx;
+        const nz = prev.z + dz;
+        let entered = null;
+        for (const id of Object.keys(INTERIOR_REGISTRY)) {
+          const portal = portalFor(id);
+          if (portalCrossing(prev, { x: nx, z: nz }, portal) === 'enter') {
+            entered = { id, portal };
+            break;
+          }
+        }
+        if (entered) {
+          // PLAN §17, one at a time: entering this building unloads any
+          // other mounted interior first, then this one loads.
+          for (const other of Object.keys(mountedRef.current)) {
+            if (other !== entered.id) mountedRef.current[other] = false;
+          }
+          mountedRef.current[entered.id] = true;
+          setMountedInteriors({ [entered.id]: true });
+          const shell = measureInteriorShell(entered.id);
+          // The raw step lands just OUTSIDE the wall — outside the
+          // interior floor, where there is no ground and the walker
+          // falls (probe: Bradbury entry read local z -12.56,
+          // y -3.55, falling). Pull the landing just inside the wall.
+          const local = entryLocalPoint(entered.id, worldToLocal(nx, nz, shell));
+          interiorRef.current = {
+            buildingId: entered.id,
+            entrySpot: { x: prev.x, z: prev.z, exitYaw: entered.portal.exitYaw },
+            entryYaw: playerRef.current.yaw,
+          };
+          playerRef.current.x = local.x;
+          playerRef.current.z = local.z;
+          playerRef.current.y = 0;
+          playerRef.current.vy = 0;
+          // Face into the building, in local terms (the camera adds the
+          // shell rot back, so the look direction is the entry yaw).
+          playerRef.current.yaw = entered.portal.entryYaw - shell.rot;
+          startInteriorFade();
+          const w = localToWorld(playerRef.current.x, playerRef.current.z, shell);
+          camera.position.set(w.x, EYE_HEIGHT, w.z);
+          camera.rotation.set(lookPitchRef.current, entered.portal.entryYaw, 0, 'YXZ');
+          viewYaw = entered.portal.entryYaw;
+        } else {
+          const next = collideBuildings(nx, nz, allBuildings);
+          playerRef.current.x = next.x;
+          playerRef.current.z = next.z;
+          camera.position.set(playerRef.current.x, EYE_HEIGHT, playerRef.current.z);
+          camera.rotation.set(lookPitchRef.current, playerRef.current.yaw, 0, 'YXZ');
+        }
+      }
+      // Preload the NEAREST portal's interior within 30 m — one at a time
+      // (PLAN §17). Mounting a new interior unloads any other mounted one
+      // first (its grace is forfeited once another building is approached).
+      // A mounted interior unmounts when the walker is far AND 30 s have
+      // passed since exit (a preload-only mount unmounts once far — the
+      // exit clock starts at -1e9, so the grace only bites after a real exit).
+      if (!interiorRef.current.buildingId) {
+        const now = clock.elapsedTime;
+        let nearest = null;
+        let nearestD = Infinity;
+        for (const id of Object.keys(INTERIOR_REGISTRY)) {
+          const portal = portalFor(id);
+          const d = Math.hypot(playerRef.current.x - portal.x, playerRef.current.z - portal.z);
+          if (d < PORTAL_PRELOAD_M && d < nearestD) { nearest = id; nearestD = d; }
+        }
+        if (nearest && !mountedRef.current[nearest]) {
+          for (const other of Object.keys(mountedRef.current)) mountedRef.current[other] = false;
+          mountedRef.current[nearest] = true;
+          setMountedInteriors({ [nearest]: true });
+        } else if (!nearest) {
+          for (const id of Object.keys(INTERIOR_REGISTRY)) {
+            const portal = portalFor(id);
+            const d = Math.hypot(playerRef.current.x - portal.x, playerRef.current.z - portal.z);
+            if (mountedRef.current[id] && d > PORTAL_PRELOAD_M && now - exitClockRef.current > PORTAL_UNMOUNT_S) {
+              mountedRef.current[id] = false;
+              setMountedInteriors((m) => {
+                const next = { ...m };
+                delete next[id];
+                return next;
+              });
+            }
+          }
+        }
+      }
+      // The street hides while inside (its group, lights included).
+      if (streetGroupRef.current) streetGroupRef.current.visible = !interiorRef.current.buildingId;
     } else if (mode === 'train') {
       const city = cityByKey(trainRef.current.cityKey) || stationCity;
       // Stay glued to the visual loop train: Trains writes the live
@@ -2220,7 +2872,12 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
     frameRef.current += 1;
     if (rigFrameRef) rigFrameRef.current = frameRef.current;
     if (frameRef.current % 15 === 0) {
-      const region = regionAt(playerRef.current.x, playerRef.current.z);
+      // Inside, the walker holds LOCAL coords — the region and the HUD
+      // position stay at the street spot entered from.
+      const insideHud = interiorRef && interiorRef.current.buildingId;
+      const hudX = insideHud && interiorRef.current.entrySpot ? interiorRef.current.entrySpot.x : playerRef.current.x;
+      const hudZ = insideHud && interiorRef.current.entrySpot ? interiorRef.current.entrySpot.z : playerRef.current.z;
+      const region = insideHud ? { name: regionRef.current || 'Teal City' } : regionAt(hudX, hudZ);
       if (region.name !== regionRef.current) {
         regionRef.current = region.name;
         if (onRegion) onRegion(region.name);
@@ -2235,8 +2892,8 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
         trainCity: mode === 'train' ? (cityByKey(trainRef.current.cityKey) || stationCity).name : '',
         // Compass pose: heading + position, throttled with the HUD.
         headingDeg: yawToHeadingDeg(viewYaw),
-        x: playerRef.current.x,
-        z: playerRef.current.z,
+        x: hudX,
+        z: hudZ,
       };
       const prev = hudRef.current;
       if (snap.mode !== prev.mode || snap.region !== prev.region || snap.altitude !== prev.altitude
@@ -2249,7 +2906,8 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
   });
 
   return (
-    <group>
+    <>
+    <group ref={streetGroupRef}>
       <ambientLight color="#25324a" intensity={0.55} />
       <directionalLight color="#8fb0d8" intensity={0.5} position={[120, 260, -80]} />
       {world.cities.map((city) => (
@@ -2279,13 +2937,23 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       ))}
       <Ruins ruins={world.ruins} />
       <WastelandGround ruins={world.ruins} />
-      <Projectors world={world} />
+      <Projectors world={world} projectionRef={projectionRef} />
       <Trains world={world} trainRef={trainRef} />
       <SpinnerCraft spinnerRef={spinnerRef} />
       <OrbModel orbRef={orbRef} />
       <OrbRig inputRef={inputRef} modeRef={modeRef} orbRef={orbRef} playerRef={playerRef} onOrbLand={onOrbLand} buildings={allBuildings} />
       <Rain playerRef={playerRef} />
       <StationPads reduced={reduced} />
+      {/* Interior portal frames — on the street, on each Phase 1
+          building's sign face. They hide with the street while inside. */}
+      {Object.keys(INTERIOR_REGISTRY).map((id) => (
+        <InteriorPortalFrame key={`portal-${id}`} buildingId={id} />
+      ))}
     </group>
+    {/* Interior scenes mount when preloaded (PLAN §17: one at a time). */}
+    {Object.keys(mountedInteriors).map((id) => (
+      <InteriorScene key={`interior-${id}`} buildingId={id} playerRef={playerRef} interiorRef={interiorRef} liftStateRef={liftStateRef} />
+    ))}
+    </>
   );
 }
