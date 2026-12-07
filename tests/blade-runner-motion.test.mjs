@@ -136,9 +136,21 @@ test('walk look accumulates yaw from lookDx and the camera follows it', () => {
     'the drag delta is consumed, not re-applied',
   );
   assert.ok(
-    sceneSrc.includes('camera.rotation.set(0, playerRef.current.yaw, 0);'),
-    'the camera is set from the accumulated yaw every frame',
+    sceneSrc.includes("camera.rotation.set(lookPitchRef.current, playerRef.current.yaw, 0, 'YXZ');"),
+    'the camera is set from the accumulated yaw AND held pitch every frame (yaw-then-pitch order)',
   );
+  assert.ok(
+    sceneSrc.includes('lookPitchRef.current = lookPitchStep(lookPitchRef.current, input.lookDy || 0);'),
+    'walk steps the held pitch from the vertical drag',
+  );
+});
+
+test('walk look pitch holds where left (no recenter on the pitch either)', () => {
+  // The pitch is a persistent ref, stepped only by the drag delta and
+  // clamped — nothing writes it back toward 0. The probe proves the
+  // hold live (vertical drag, wait 2 s, pitch unchanged).
+  assert.ok(sceneSrc.includes('const lookPitchRef = useRef(0);'), 'the pitch is a persistent ref');
+  assert.ok(!sceneSrc.includes('lookPitchRef.current = 0;'), 'nothing resets the pitch');
 });
 
 test('no recenter / ease-back anywhere in the rig or the page', () => {
