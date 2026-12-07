@@ -33,8 +33,10 @@ const stripSrc = readFileSync('components/blade-runner/BladeRunnerCompass.jsx', 
 
 test('bladeRunnerCompassTargets: three cities, in CITIES order, at their centres', () => {
   const targets = bladeRunnerCompassTargets();
-  assert.equal(targets.length, 3, 'exactly the three cities');
-  targets.forEach((t, i) => {
+  // Dec 7, 2026 — roofs round: the three cities first, then the big 3
+  // buildings (Tyrell HQ, the Bradbury, Wallace Tower).
+  assert.equal(targets.length, 6, 'three cities + three buildings');
+  targets.slice(0, 3).forEach((t, i) => {
     const city = CITIES[i];
     assert.equal(t.id, `city-${city.key}`);
     assert.equal(t.kind, city.key);
@@ -42,7 +44,8 @@ test('bladeRunnerCompassTargets: three cities, in CITIES order, at their centres
     assert.equal(t.x, city.cx);
     assert.equal(t.z, city.cz);
   });
-  assert.deepEqual(targets.map((t) => t.name), ['TEAL', 'GOLD', 'ORANGE']);
+  assert.deepEqual(targets.map((t) => t.name), ['TEAL', 'GOLD', 'ORANGE', 'TYRELL', 'BRADBURY', 'WALLACE']);
+  assert.deepEqual(targets.slice(3).map((t) => t.kind), ['building', 'building', 'building']);
 });
 
 test('bladeRunnerCompassTargets: one colour per city, all distinct', () => {
