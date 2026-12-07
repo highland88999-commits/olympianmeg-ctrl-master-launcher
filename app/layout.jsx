@@ -117,9 +117,14 @@ export const viewport = {
 };
 
 export default function RootLayout({ children }) {
+  // Dec 7, 2026 — roofs round, city-change flash: the dark background is
+  // inline on <html>/<body> (not only in globals.css) so the very first
+  // paint of a full document load is dark #050505 — the same value the
+  // stylesheet sets — instead of the browser's default white showing
+  // until the CSS arrives.
   return (
-    <html lang="en" className="dark">
-      <body className={`${inter.className} bg-[#050505] antialiased text-white`}>
+    <html lang="en" className="dark" style={{ background: '#050505' }}>
+      <body className={`${inter.className} bg-[#050505] antialiased text-white`} style={{ background: '#050505' }}>
         <JsonLd />
         <ChristmasOverlay />
         {/* iOS long-press callout + selection kill for realm/game views
