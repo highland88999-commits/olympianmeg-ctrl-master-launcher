@@ -8,7 +8,10 @@
 // drifting off-world blimp, a continuous train loop around each city,
 // and the flyable spinner with its spinning roof beacon — plus the
 // summonable see-through ORB SPACESHIP (OrbCraft.jsx, Merlin Dec 6
-// ~10:48), the Mars 2 orb adapted for Blade Runner.
+// ~10:48), the Mars 2 orb adapted for Blade Runner — plus the wasteland
+// render cutoff border (Dec 7): only the nearest city renders at a
+// time, with a 150 m grace band on both sides of the border and a cheap
+// silhouette for the cities that are off.
 //
 // Patterns follow app/annwn/world3d.js: Canvas + useFrame camera rig,
 // instanced meshes for the repeated city fabric, canvas textures for
@@ -27,6 +30,7 @@ import {
   RAIN_DROPS,
   RAIN_FALL_SPEED,
   RUN_SPEED,
+  SPAWN,
   STATIONS,
   TRAIN_CAR_LENGTH,
   TRAIN_CARS,
@@ -81,6 +85,19 @@ import {
   stepInterior,
   worldToLocal,
 } from '@/lib/blade-runner/interiors';
+// WASTELAND RENDER CUTOFF (Dec 7, 2026) — the invisible border midway
+// through each wasteland stretch: only the nearest city plus any city in
+// the 150 m grace band renders; off cities keep a cheap silhouette.
+// Pure, node-safe (lib/blade-runner/render-cutoff.js).
+import {
+  activeCitiesAt,
+  partitionRuinGround,
+  renderSetAt,
+  ruinsByCell,
+  silhouetteBoxes,
+  silhouetteColor,
+  silhouetteMegaColor,
+} from '@/lib/blade-runner/render-cutoff';
 import {
   spinnerBeaconAngle,
   spinnerStep,
@@ -724,6 +741,23 @@ function CityFabric({ city, index }) {
     [city],
   );
   const bandTex = useMemo(() => blendBandTexture(), []);
+  // RENDER CUTOFF (Dec 7): cities mount and unmount as the walker
+  // crosses the border — R3F disposes geometries/materials on unmount
+  // but never the textures their materials reference, so a remounted
+  // city would leak a whole texture set per crossing (probe run 1:
+  // textures in GPU memory grew 69 -> 235 across one walk). Every
+  // per-city component that creates textures/materials imperatively
+  // disposes them once, at unmount, through this hook. The list is
+  // useMemo'd, so the cleanup fires only at unmount; dispose is safe
+  // to call twice, and components that never unmount (Trains, Ground,
+  // Projectors) need nothing.
+  const disposables = useMemo(() => [
+    signTex,
+    bandTex,
+    ...Object.values(wrapTex),
+    ...panelTex.values(),
+  ], [signTex, bandTex, wrapTex, panelTex]);
+  useDisposeOnUnmount(disposables);
 
   // Living light: the lit windows breathe, slowly, out of phase per
   // slot — the skyline never sits perfectly still.
@@ -1074,6 +1108,12 @@ function TyrellPyramids({ city }) {
     });
     return [side, side, cap, cap, side, side];
   }), [tierTexs]);
+  const disposables = useMemo(() => [
+    tex,
+    ...tierTexs,
+    ...new Set(tierMats.flat()),
+  ], [tex, tierTexs, tierMats]);
+  useDisposeOnUnmount(disposables);
   return (
     <group>
       {[0, 1].map((pi) => {
@@ -1120,6 +1160,8 @@ function WallaceTower({ city }) {
     t.needsUpdate = true;
     return t;
   }, [tex]);
+  const disposables = useMemo(() => [tex, towerTex], [tex, towerTex]);
+  useDisposeOnUnmount(disposables);
   return (
     <group position={[city.cx, 0, city.cz]}>
       <mesh position={[0, 70, 0]}>
@@ -1166,6 +1208,12 @@ function VegasStatue({ city }) {
     });
     return [side, side, cap, cap, side, side];
   }, [ruinTex]);
+  const disposables = useMemo(() => [
+    tex,
+    ruinTex,
+    ...new Set(ruinMats),
+  ], [tex, ruinTex, ruinMats]);
+  useDisposeOnUnmount(disposables);
   return (
     <group position={[city.cx, 0, city.cz]} rotation={[0, 0.4, 0.06]}>
       <mesh position={[0, 22, 0]}>
@@ -1200,6 +1248,8 @@ function Megastructure({ city }) {
 function HoloAd({ city, reduced }) {
   const tex = useMemo(() => holoTexture(city.holoLabel, city.holo), [city]);
   const tex2 = useMemo(() => holoTexture(city.holo2, city.holo, 'text'), [city]);
+  const disposables = useMemo(() => [tex, tex2], [tex, tex2]);
+  useDisposeOnUnmount(disposables);
   const matRef = useRef(null);
   const mat2Ref = useRef(null);
   const tallest = city.tallest;
@@ -1399,6 +1449,8 @@ function Crowd({ city }) {
 
 function MarketStalls({ city }) {
   const awnTex = useMemo(() => awningTexture(), []);
+  const disposables = useMemo(() => [awnTex], [awnTex]);
+  useDisposeOnUnmount(disposables);
   const stalls = useMemo(() => {
     const list = [];
     for (let i = 0; i < 8; i++) {
@@ -1435,7 +1487,61 @@ function MarketStalls({ city }) {
   );
 }
 
-function Ruins({ ruins }) {
+// Render cutoff (Dec 7): dispose imperatively created textures and
+// materials when a per-city component unmounts. R3F disposes
+// geometries/materials it created, but never the textures their
+// materials reference — without this, every border crossing leaked a
+// whole texture set. The list is useMemo'd at each call site, so the
+// cleanup fires once, at unmount. Dispose is safe to call twice.
+function useDisposeOnUnmount(list) {
+  useEffect(() => () => {
+    list.flat().forEach((d) => { if (d && d.dispose) d.dispose(); });
+  }, [list]);
+}
+
+// A cheap low-detail silhouette for a city that is OFF (render
+// cutoff, Dec 7):
+// a city that is OFF — its 24 tallest buildings at their real positions
+// plus its megastructure mass, ONE instanced mesh, dark, untextured, no
+// lights. The horizon keeps its Blade Runner skyline-in-haze, and the
+// mount/unmount swaps detail in behind a shape that is already there
+// instead of a whole city popping out of existence. The silhouette hides
+// while its city renders.
+function CitySilhouette({ city }) {
+  const meshRef = useRef(null);
+  const boxes = useMemo(() => silhouetteBoxes(city), [city]);
+  const colors = useMemo(() => ({
+    building: silhouetteColor(city),
+    mega: silhouetteMegaColor(city),
+  }), [city]);
+  useLayoutEffect(() => {
+    const m = meshRef.current;
+    if (!m) return;
+    boxes.forEach((b, i) => {
+      _e.set(0, b.rot, 0);
+      _q.setFromEuler(_e);
+      _m.compose(_v.set(b.x, b.h / 2, b.z), _q, new THREE.Vector3(b.w, b.h, b.d));
+      m.setMatrixAt(i, _m);
+      _c.set(b.kind === 'mega' ? colors.mega : colors.building);
+      m.setColorAt(i, _c);
+    });
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  }, [boxes, colors]);
+  return (
+    <instancedMesh ref={meshRef} args={[null, null, boxes.length]} key={`sil-${city.key}`}>
+      <boxGeometry args={[1, 1, 1]} />
+      <meshBasicMaterial color="#ffffff" />
+    </instancedMesh>
+  );
+}
+
+// One Voronoi cell's ruins (render cutoff, Dec 7): the wrecks standing
+// in that cell, each with its own photo-textured material — indexed by
+// the ruin's GLOBAL index, so the texture never changes when the cell
+// mounts or unmounts — plus the broken chunks scattered around them
+// (one instanced mesh per cell).
+function RuinCell({ items }) {
   const rubbleRef = useRef(null);
   // PHOTO TEXTURES (Dec 6): every ruin object wears one of Merlin's
   // ruin photos as a flat wrappable surface, distributed
@@ -1445,7 +1551,7 @@ function Ruins({ ruins }) {
   // dead refineries keep their orange glow.
   const ruinMats = useMemo(() => {
     const loader = new THREE.TextureLoader();
-    return ruins.map((r, i) => {
+    return items.map(({ r, i }) => {
       const tex = loader.load(texturePath(ruinTextureForIndex(i)));
       tex.wrapS = THREE.MirroredRepeatWrapping;
       tex.wrapT = THREE.MirroredRepeatWrapping;
@@ -1460,13 +1566,21 @@ function Ruins({ ruins }) {
         metalness: 0.05,
       });
     });
-  }, [ruins]);
+  }, [items]);
+  // Render cutoff: dispose the per-ruin materials and their photo
+  // textures when the cell unmounts (map and emissiveMap are the same
+  // texture — disposing twice is safe).
+  const disposables = useMemo(
+    () => ruinMats.flatMap((m) => [m, m.map, m.emissiveMap]),
+    [ruinMats],
+  );
+  useDisposeOnUnmount(disposables);
   // Broken chunks scattered around each wreck — the wasteland floor is
-  // never a clean plane. One instanced mesh for the whole field.
+  // never a clean plane. One instanced mesh for the cell.
   const rubble = useMemo(() => {
     const list = [];
-    ruins.forEach((r) => {
-      for (let i = 0; i < 3; i++) {
+    items.forEach(({ r }) => {
+      for (let k = 0; k < 3; k++) {
         const a = Math.random() * Math.PI * 2;
         const d = r.w * (0.6 + Math.random() * 0.9);
         list.push({
@@ -1478,7 +1592,7 @@ function Ruins({ ruins }) {
       }
     });
     return list;
-  }, [ruins]);
+  }, [items]);
   useLayoutEffect(() => {
     const m = rubbleRef.current;
     if (!m) return;
@@ -1495,12 +1609,12 @@ function Ruins({ ruins }) {
   }, [rubble]);
   return (
     <group>
-      {ruins.map((r, i) => {
+      {items.map(({ r }, k) => {
         const geo = (r.type === 'rubble-mound' || r.type === 'ash-dune')
           ? <coneGeometry args={[r.w / 2, r.h, 10]} />
           : <boxGeometry args={[r.w, r.h, r.w * 0.7]} />;
         return (
-          <mesh key={r.id} position={[r.x, r.h / 2, r.z]} rotation={[r.tilt, r.rot, r.type === 'collapsed-tower' ? r.tilt : 0]} material={ruinMats[i]}>
+          <mesh key={r.id} position={[r.x, r.h / 2, r.z]} rotation={[r.tilt, r.rot, r.type === 'collapsed-tower' ? r.tilt : 0]} material={ruinMats[k]}>
             {geo}
           </mesh>
         );
@@ -1513,30 +1627,27 @@ function Ruins({ ruins }) {
   );
 }
 
-function WastelandGround({ ruins }) {
-  // TERRAIN (Dec 6): scorch discs under the dead refineries and burnt
-  // hulls, pale ash drifts around the rubble and fallen towers — the
-  // plain reads as a nuclear wasteland, not a flat brown floor.
+function Ruins({ ruins, activeCityKeys }) {
+  // Render cutoff: ruins are cut by the Voronoi cell they stand in, so
+  // a wreck never floats where its ground dressing was cut (and the
+  // scorch/ash discs in WastelandGround follow the same cells).
+  const cells = useMemo(() => ruinsByCell(ruins), [ruins]);
+  return (
+    <group>
+      {Object.entries(cells).map(([key, items]) => (
+        activeCityKeys.includes(key) && items.length > 0 ? <RuinCell key={key} items={items} /> : null
+      ))}
+    </group>
+  );
+}
+
+// One Voronoi cell's ruin ground (render cutoff, Dec 7): the scorch
+// discs, ash drifts and floor patches standing in that cell, following
+// the same cells as the ruins above — no disc without a wreck.
+function WastelandCell({ cell, patchTex }) {
   const scorchRef = useRef(null);
   const ashRef = useRef(null);
-  const ground = useMemo(() => makeRuinGround(ruins), [ruins]);
-  // PHOTO TEXTURES (Dec 6): Merlin's mosaic + ash floor photos as
-  // flat ground patches in the wasteland — mosaic on the floors of
-  // fallen structures, ash on the charred ground by the burnt
-  // wrecks. One tile per ~12 m, mirrored S+T.
-  const patchTex = useMemo(() => {
-    const loader = new THREE.TextureLoader();
-    const m = new Map();
-    for (const id of FLOOR_TEXTURE_IDS) {
-      const t = loader.load(texturePath(id));
-      t.wrapS = THREE.MirroredRepeatWrapping;
-      t.wrapT = THREE.MirroredRepeatWrapping;
-      t.colorSpace = THREE.SRGBColorSpace;
-      m.set(id, t);
-    }
-    return m;
-  }, []);
-  const patchMats = useMemo(() => ground.patches.map((p) => {
+  const patchMats = useMemo(() => cell.patches.map((p) => {
     const tex = patchTex.get(p.texture).clone();
     const rep = Math.max(1, Math.round(p.r / 6));
     tex.repeat.set(rep, rep);
@@ -1549,11 +1660,19 @@ function WastelandGround({ ruins }) {
       roughness: 1,
       metalness: 0.05,
     });
-  }), [ground, patchTex]);
+  }), [cell, patchTex]);
+  // Render cutoff: dispose the per-patch materials and their texture
+  // CLONES when the cell unmounts — never the shared base patchTex,
+  // which lives in WastelandGround for the whole session.
+  const disposables = useMemo(
+    () => patchMats.flatMap((m) => [m, m.map, m.emissiveMap]),
+    [patchMats],
+  );
+  useDisposeOnUnmount(disposables);
   useLayoutEffect(() => {
     const s = scorchRef.current;
     if (s) {
-      ground.scorch.forEach((d, i) => {
+      cell.scorch.forEach((d, i) => {
         _e.set(-Math.PI / 2, 0, 0);
         _q.setFromEuler(_e);
         _m.compose(_v.set(d.x, 0.04, d.z), _q, new THREE.Vector3(d.r, d.r, 1));
@@ -1566,7 +1685,7 @@ function WastelandGround({ ruins }) {
     }
     const a = ashRef.current;
     if (a) {
-      ground.ash.forEach((d, i) => {
+      cell.ash.forEach((d, i) => {
         _e.set(-Math.PI / 2, d.rot, 0);
         _q.setFromEuler(_e);
         _m.compose(_v.set(d.x, 0.045, d.z), _q, new THREE.Vector3(d.rx, d.rz, 1));
@@ -1577,17 +1696,17 @@ function WastelandGround({ ruins }) {
       a.instanceMatrix.needsUpdate = true;
       if (a.instanceColor) a.instanceColor.needsUpdate = true;
     }
-  }, [ground]);
+  }, [cell]);
   return (
     <group>
-      {ground.scorch.length > 0 && (
-        <instancedMesh ref={scorchRef} args={[null, null, ground.scorch.length]} key="scorch">
+      {cell.scorch.length > 0 && (
+        <instancedMesh ref={scorchRef} args={[null, null, cell.scorch.length]} key="scorch">
           <circleGeometry args={[1, 24]} />
           <meshBasicMaterial transparent opacity={0.55} depthWrite={false} />
         </instancedMesh>
       )}
-      {ground.ash.length > 0 && (
-        <instancedMesh ref={ashRef} args={[null, null, ground.ash.length]} key="ash">
+      {cell.ash.length > 0 && (
+        <instancedMesh ref={ashRef} args={[null, null, cell.ash.length]} key="ash">
           <circleGeometry args={[1, 24]} />
           <meshBasicMaterial transparent opacity={0.3} depthWrite={false} />
         </instancedMesh>
@@ -1595,7 +1714,7 @@ function WastelandGround({ ruins }) {
       {/* Floor patches: mosaic + ash photos as flat ground surfaces,
           0.05 m up so they sit above the scorch (0.04) and ash (0.045)
           discs where they overlap. */}
-      {ground.patches.map((p, i) => (
+      {cell.patches.map((p, i) => (
         <mesh key={`patch-${i}`} position={[p.x, 0.05, p.z]} rotation={[-Math.PI / 2, 0, 0]} material={patchMats[i]}>
           <circleGeometry args={[p.r, 24]} />
         </mesh>
@@ -1604,8 +1723,42 @@ function WastelandGround({ ruins }) {
   );
 }
 
+function WastelandGround({ ruins, activeCityKeys }) {
+  // TERRAIN (Dec 6): scorch discs under the dead refineries and burnt
+  // hulls, pale ash drifts around the rubble and fallen towers — the
+  // plain reads as a nuclear wasteland, not a flat brown floor.
+  const ground = useMemo(() => makeRuinGround(ruins), [ruins]);
+  const cells = useMemo(() => partitionRuinGround(ground), [ground]);
+  // PHOTO TEXTURES (Dec 6): Merlin's mosaic + ash floor photos as
+  // flat ground patches in the wasteland — mosaic on the floors of
+  // fallen structures, ash on the charred ground by the burnt
+  // wrecks. One tile per ~12 m, mirrored S+T. Loaded once here, shared
+  // by every cell (each cell only clones the texture it wears).
+  const patchTex = useMemo(() => {
+    const loader = new THREE.TextureLoader();
+    const m = new Map();
+    for (const id of FLOOR_TEXTURE_IDS) {
+      const t = loader.load(texturePath(id));
+      t.wrapS = THREE.MirroredRepeatWrapping;
+      t.wrapT = THREE.MirroredRepeatWrapping;
+      t.colorSpace = THREE.SRGBColorSpace;
+      m.set(id, t);
+    }
+    return m;
+  }, []);
+  return (
+    <group>
+      {Object.entries(cells).map(([key, cell]) => (
+        activeCityKeys.includes(key) ? <WastelandCell key={key} cell={cell} patchTex={patchTex} /> : null
+      ))}
+    </group>
+  );
+}
+
 function Blimp({ city, reduced }) {
   const tex = useMemo(() => blimpScreenTexture(city.holo), [city]);
+  const disposables = useMemo(() => [tex], [tex]);
+  useDisposeOnUnmount(disposables);
   const groupRef = useRef(null);
   useFrame(({ clock }) => {
     if (!groupRef.current) return;
@@ -2015,7 +2168,7 @@ function StationPads({ reduced }) {
 // (all planes re-render on the cycle tick); the scroll offset is
 // shared, so every projector scrolls in step. Opacity breathing
 // stays per-spec — that is the light breathing, not the image.
-function Projectors({ world, projectionRef }) {
+function Projectors({ world, projectionRef, activeCityKeys }) {
   const specs = useMemo(() => makeProjections(world.cities), [world]);
   const matsRef = useRef([]);
   const [current, setCurrent] = useState(PROJECTION_TEXTURE_IDS[0]);
@@ -2065,15 +2218,17 @@ function Projectors({ world, projectionRef }) {
   const currentEntry = textureById(current);
   const projDir = currentEntry ? projectionScrollDir(currentEntry.width, currentEntry.height) : 'horizontal';
   useEffect(() => {
+    // Render cutoff: posts/planes count only the cities that render.
+    const mounted = specs.filter((s) => activeCityKeys.includes(s.city));
     if (projectionRef) {
       projectionRef.current = {
         current,
-        posts: specs.length,
-        planes: specs.length,
+        posts: mounted.length,
+        planes: mounted.length,
         mapUuid: sharedTex.uuid,
       };
     }
-  }, [current, specs.length, sharedTex, projectionRef]);
+  }, [current, specs, sharedTex, projectionRef, activeCityKeys]);
   // Beam orientation per spec: a cone's apex is +Y, so the quaternion
   // maps +Y onto (projector - plane) and the mesh sits at the midpoint.
   const beams = useMemo(() => specs.map((s) => {
@@ -2121,6 +2276,8 @@ function Projectors({ world, projectionRef }) {
   return (
     <group>
       {specs.map((s, i) => {
+        // Render cutoff: a city's projections mount only with the city.
+        if (!activeCityKeys.includes(s.city)) return null;
         const city = world.cities.find((c) => c.key === s.city);
         const target = city ? city.buildings.find((b) => b.id === s.targetId) : null;
         const faceW = target ? (s.face === 0 || s.face === 1 ? target.w : target.d) : 20;
@@ -2201,6 +2358,10 @@ function namePlateTexture(label, color) {
 // local +x runs along the face, local +z points OUT of the frame's front.
 function PortalFrame({ x, z, ry, label, color }) {
   const plateTex = useMemo(() => namePlateTexture(label, color), [label, color]);
+  // Render cutoff: frames unmount when their city is cut — dispose the
+  // name-plate texture (R3F never disposes textures).
+  const disposables = useMemo(() => [plateTex], [plateTex]);
+  useDisposeOnUnmount(disposables);
   return (
     <group position={[x, 0, z]} rotation-y={ry}>
       {/* glow face (kit-portal-glow-face pending — plain additive plane) */}
@@ -2568,11 +2729,12 @@ function InteriorScene({ buildingId, playerRef, interiorRef, liftStateRef }) {
 
 // --- the scene --------------------------------------------------------------
 
-export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinnerRef, orbRef, onOrbLand, onRegion, onHud, reduced, rigFrameRef, cameraRef, interiorRef, interiorFadeRef, mountedInteriorsRef, projectionRef }) {
+export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinnerRef, orbRef, onOrbLand, onRegion, onHud, reduced, rigFrameRef, cameraRef, interiorRef, interiorFadeRef, mountedInteriorsRef, projectionRef, cutoffRef }) {
   const world = useMemo(() => makeWorld(BLADE_RUNNER_SEED), []);
   const allBuildings = useMemo(() => world.cities.flatMap((c) => c.buildings), [world]);
   const camera = useThree((s) => s.camera);
   const scene = useThree((s) => s.scene);
+  const gl = useThree((s) => s.gl);
   const regionRef = useRef('');
   const trainLookRef = useRef(0);
   // Look pitch (Merlin, Dec 6 ~20:52 — look UP too): the vertical
@@ -2592,6 +2754,10 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
   const streetGroupRef = useRef(null);
   const mountedRef = useRef({});
   const [mountedInteriors, setMountedInteriors] = useState({});
+  // WASTELAND RENDER CUTOFF (Dec 7): which cities mount. Initialised
+  // from the walker's spot (SPAWN on a fresh load, the saved spot on
+  // resume) so the first paint already shows the right city only.
+  const [activeCityKeys, setActiveCityKeys] = useState(() => renderSetAt(playerRef.current.x, playerRef.current.z));
   const exitClockRef = useRef(-1e9);
   const fadeLeftRef = useRef(0);
   const startInteriorFade = () => {
@@ -2856,6 +3022,34 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       // the bubble); this frame only feeds the HUD below.
     }
 
+    // WASTELAND RENDER CUTOFF (Dec 7): the active set follows the
+    // CAMERA (what is visible), recomputed every frame from its x/z —
+    // cheap pure math, state only when the set changes (the
+    // mountedInteriors pattern). Inside an interior the camera sits at
+    // the building's world spot, so its city stays active; the street
+    // is hidden there anyway. The probe hook reads the set plus the
+    // renderer's live draw-call / geometry / texture counts.
+    {
+      const cutoff = activeCitiesAt(camera.position.x, camera.position.z);
+      if (cutoff.render.join(',') !== activeCityKeys.join(',')) {
+        setActiveCityKeys(cutoff.render);
+      }
+      if (cutoffRef) {
+        cutoffRef.current = {
+          active: [...cutoff.render],
+          grace: [...cutoff.grace],
+          off: [...cutoff.off],
+          nearest: cutoff.nearest,
+          x: camera.position.x,
+          z: camera.position.z,
+          calls: gl.info.render.calls,
+          triangles: gl.info.render.triangles,
+          geometries: gl.info.memory.geometries,
+          textures: gl.info.memory.textures,
+        };
+      }
+    }
+
     // Probe hook: the live camera position, so the probe can assert
     // the camera never sits inside a building volume.
     if (cameraRef) {
@@ -2910,7 +3104,9 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
     <group ref={streetGroupRef}>
       <ambientLight color="#25324a" intensity={0.55} />
       <directionalLight color="#8fb0d8" intensity={0.5} position={[120, 260, -80]} />
+      {/* Render cutoff: a city's light mounts only with the city. */}
       {world.cities.map((city) => (
+        activeCityKeys.includes(city.key) && (
         <pointLight
           key={city.key}
           position={[city.cx, 26, city.cz]}
@@ -2919,25 +3115,36 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
           distance={320}
           decay={1.6}
         />
+        )
       ))}
       <Ground world={world} />
+      {/* Render cutoff: a city's fabric mounts only while the city
+          renders; while it is off, its cheap silhouette holds the
+          skyline. The ground, rain, train, spinner, orb and station
+          pads below are never cut. */}
       {world.cities.map((city, ci) => (
         <group key={city.key}>
-          <CityFabric city={city} index={ci} />
-          <Megastructure city={city} />
-          <HoloAd city={city} reduced={reduced} />
-          <SearchlightBeams city={city} reduced={reduced} />
-          <Steam city={city} reduced={reduced} />
-          <Crowd city={city} />
-          <Blimp city={city} reduced={reduced} />
+          {activeCityKeys.includes(city.key) ? (
+            <>
+              <CityFabric city={city} index={ci} />
+              <Megastructure city={city} />
+              <HoloAd city={city} reduced={reduced} />
+              <SearchlightBeams city={city} reduced={reduced} />
+              <Steam city={city} reduced={reduced} />
+              <Crowd city={city} />
+              <Blimp city={city} reduced={reduced} />
+            </>
+          ) : (
+            <CitySilhouette city={city} />
+          )}
         </group>
       ))}
-      {world.cities.filter((c) => c.market).map((city) => (
+      {world.cities.filter((c) => c.market && activeCityKeys.includes(c.key)).map((city) => (
         <MarketStalls key={city.key} city={city} />
       ))}
-      <Ruins ruins={world.ruins} />
-      <WastelandGround ruins={world.ruins} />
-      <Projectors world={world} projectionRef={projectionRef} />
+      <Ruins ruins={world.ruins} activeCityKeys={activeCityKeys} />
+      <WastelandGround ruins={world.ruins} activeCityKeys={activeCityKeys} />
+      <Projectors world={world} projectionRef={projectionRef} activeCityKeys={activeCityKeys} />
       <Trains world={world} trainRef={trainRef} />
       <SpinnerCraft spinnerRef={spinnerRef} />
       <OrbModel orbRef={orbRef} />
@@ -2946,8 +3153,14 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       <StationPads reduced={reduced} />
       {/* Interior portal frames — on the street, on each Phase 1
           building's sign face. They hide with the street while inside. */}
+      {/* Render cutoff: a portal frame mounts only with its city — it
+          sits on that city's building, so it never floats where the
+          city was cut. (A portal only matters within 30 m of its
+          building, where its city is always active.) */}
       {Object.keys(INTERIOR_REGISTRY).map((id) => (
-        <InteriorPortalFrame key={`portal-${id}`} buildingId={id} />
+        activeCityKeys.includes(INTERIOR_REGISTRY[id].city) && (
+          <InteriorPortalFrame key={`portal-${id}`} buildingId={id} />
+        )
       ))}
     </group>
     {/* Interior scenes mount when preloaded (PLAN §17: one at a time). */}
