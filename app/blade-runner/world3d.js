@@ -37,14 +37,15 @@ import {
   TRAIN_RAIL_HEIGHT,
   WALK_SPEED,
   cityByKey,
-  collideBuildings,
   collideBuildings3D,
   hashSeed,
   makeWorld,
+  megastructureCollisionBoxes,
   mulberry32,
   nearestCity,
   regionAt,
   resolveRigMode,
+  roofHeightAt,
   trainAdvanceT,
   trainLoop,
   trainLoopCircumference,
@@ -75,6 +76,7 @@ import {
   PORTAL_PRELOAD_M,
   PORTAL_UNMOUNT_S,
   activeInteriorLights,
+  buildingBeacons,
   exitPortalCrossing,
   exitPortalFor,
   interiorLayout,
@@ -82,6 +84,8 @@ import {
   measureInteriorShell,
   portalCrossing,
   portalFor,
+  roofPortalCrossing,
+  roofPortalFor,
   stepInterior,
   worldToLocal,
 } from '@/lib/blade-runner/interiors';
@@ -2356,14 +2360,14 @@ function namePlateTexture(label, color) {
 
 // The neon frame + name plate + glow face, in the portal's own frame:
 // local +x runs along the face, local +z points OUT of the frame's front.
-function PortalFrame({ x, z, ry, label, color }) {
+function PortalFrame({ x, z, ry, label, color, y = 0 }) {
   const plateTex = useMemo(() => namePlateTexture(label, color), [label, color]);
   // Render cutoff: frames unmount when their city is cut — dispose the
   // name-plate texture (R3F never disposes textures).
   const disposables = useMemo(() => [plateTex], [plateTex]);
   useDisposeOnUnmount(disposables);
   return (
-    <group position={[x, 0, z]} rotation-y={ry}>
+    <group position={[x, y, z]} rotation-y={ry}>
       {/* glow face (kit-portal-glow-face pending — plain additive plane) */}
       <mesh position={[0, 2, 0.02]}>
         <planeGeometry args={[2.7, 3.7]} />
@@ -2383,17 +2387,59 @@ function PortalFrame({ x, z, ry, label, color }) {
   );
 }
 
-function InteriorPortalFrame({ buildingId }) {
-  const portal = useMemo(() => portalFor(buildingId), [buildingId]);
+function InteriorPortalFrame({ buildingId, roof = false }) {
+  const portal = useMemo(
+    () => (roof ? roofPortalFor(buildingId) : portalFor(buildingId)),
+    [buildingId, roof],
+  );
   if (!portal) return null;
   return (
     <PortalFrame
       x={portal.x}
       z={portal.z}
+      y={portal.y || 0}
       ry={portal.ry}
       label={portal.name}
       color={INTERIOR_PORTAL_NEON[buildingId] || '#00e5ff'}
     />
+  );
+}
+
+// BEACONS (Dec 7, 2026 — roofs round): one tall glowing beam above each
+// walkable building (Tyrell HQ + the Bradbury) in the building's city
+// colour — the world's existing searchlight language, a beam rising
+// from the roof with a bright core and a pulsing glow at its base, so
+// the building can be spotted from the air while flying the spinner.
+// Visual only: never a barrier, never blocking movement or the portal.
+function BuildingBeacon({ beacon, reduced }) {
+  const matRef = useRef(null);
+  const glowRef = useRef(null);
+  const height = 150;
+  useFrame(({ clock }) => {
+    if (reduced) return;
+    const t = clock.elapsedTime;
+    if (matRef.current) matRef.current.opacity = 0.10 + 0.04 * Math.sin(t * 1.2);
+    if (glowRef.current) glowRef.current.scale.setScalar(1 + 0.15 * Math.sin(t * 1.2));
+  });
+  if (!beacon) return null;
+  return (
+    <group position={[beacon.x, beacon.baseY, beacon.z]}>
+      {/* beam: narrow at the roof, spreading as it rises */}
+      <mesh position={[0, height / 2, 0]}>
+        <cylinderGeometry args={[7, 1.2, height, 12, 1, true]} />
+        <meshBasicMaterial ref={matRef} color={beacon.color} transparent opacity={0.12} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
+      </mesh>
+      {/* bright core through the beam */}
+      <mesh position={[0, height / 2, 0]}>
+        <cylinderGeometry args={[0.8, 0.8, height, 8, 1, true]} />
+        <meshBasicMaterial color={beacon.color} transparent opacity={0.35} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} toneMapped={false} />
+      </mesh>
+      {/* glow at the base, on the roof */}
+      <mesh ref={glowRef} position={[0, 1, 0]}>
+        <sphereGeometry args={[3, 12, 12]} />
+        <meshBasicMaterial color={beacon.color} transparent opacity={0.5} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+      </mesh>
+    </group>
   );
 }
 
@@ -2732,6 +2778,13 @@ function InteriorScene({ buildingId, playerRef, interiorRef, liftStateRef }) {
 export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinnerRef, orbRef, onOrbLand, onRegion, onHud, reduced, rigFrameRef, cameraRef, interiorRef, interiorFadeRef, mountedInteriorsRef, projectionRef, cutoffRef }) {
   const world = useMemo(() => makeWorld(BLADE_RUNNER_SEED), []);
   const allBuildings = useMemo(() => world.cities.flatMap((c) => c.buildings), [world]);
+  // ROOFS (Dec 7): the collision set adds the megastructure boxes
+  // (Tyrell tiers, Wallace slab, Vegas torso) — the seeded list does
+  // not include them, so without these the spinner and the walker pass
+  // straight through a pyramid tier. allBuildings itself is untouched
+  // (roofHeightAt reads the seeded list + the mega constants itself).
+  const collisionBuildings = useMemo(() => [...allBuildings, ...megastructureCollisionBoxes()], [allBuildings]);
+  const beacons = useMemo(() => buildingBeacons(), []);
   const camera = useThree((s) => s.camera);
   const scene = useThree((s) => s.scene);
   const gl = useThree((s) => s.gl);
@@ -2848,12 +2901,12 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
           playerRef.current.x = spot.x;
           playerRef.current.z = spot.z;
           playerRef.current.yaw = spot.exitYaw;
-          playerRef.current.y = 0;
+          playerRef.current.y = spot.y ?? 0;
           playerRef.current.vy = 0;
           interiorRef.current.buildingId = null;
           exitClockRef.current = clock.elapsedTime;
           startInteriorFade();
-          camera.position.set(playerRef.current.x, EYE_HEIGHT, playerRef.current.z);
+          camera.position.set(playerRef.current.x, (spot.y ?? 0) + EYE_HEIGHT, playerRef.current.z);
           camera.rotation.set(lookPitchRef.current, playerRef.current.yaw, 0, 'YXZ');
           viewYaw = playerRef.current.yaw;
         } else {
@@ -2876,6 +2929,14 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
             entered = { id, portal };
             break;
           }
+          // ROOF PORTAL (Dec 7): the same plane test on the roof frame,
+          // gated by the walker's height — only a walker standing on
+          // the roof can trip it (see roofPortalCrossing).
+          const roofPortal = roofPortalFor(id);
+          if (roofPortalCrossing(prev, { x: nx, z: nz }, playerRef.current.y ?? 0, roofPortal) === 'enter') {
+            entered = { id, portal: roofPortal };
+            break;
+          }
         }
         if (entered) {
           // PLAN §17, one at a time: entering this building unloads any
@@ -2893,7 +2954,7 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
           const local = entryLocalPoint(entered.id, worldToLocal(nx, nz, shell));
           interiorRef.current = {
             buildingId: entered.id,
-            entrySpot: { x: prev.x, z: prev.z, exitYaw: entered.portal.exitYaw },
+            entrySpot: { x: prev.x, z: prev.z, exitYaw: entered.portal.exitYaw, y: playerRef.current.y ?? 0 },
             entryYaw: playerRef.current.yaw,
           };
           playerRef.current.x = local.x;
@@ -2909,10 +2970,30 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
           camera.rotation.set(lookPitchRef.current, entered.portal.entryYaw, 0, 'YXZ');
           viewYaw = entered.portal.entryYaw;
         } else {
-          const next = collideBuildings(nx, nz, allBuildings);
+          // 3D-aware push-out against the feet height: on a roof the
+          // walker stands OVER their own building (no push), at the
+          // street the push is the same as the old 2D collideBuildings.
+          const next = collideBuildings3D(nx, playerRef.current.y ?? 0, nz, collisionBuildings);
           playerRef.current.x = next.x;
           playerRef.current.z = next.z;
-          camera.position.set(playerRef.current.x, EYE_HEIGHT, playerRef.current.z);
+          // ROOFS (Dec 7): the ground under the walker's feet is the
+          // street (0) or a roof top. Walking off a roof edge falls —
+          // no barrier at the edge, per the no-barriers law — and the
+          // fall lands on the street or a lower roof.
+          const ground = roofHeightAt(next.x, next.z, allBuildings, playerRef.current.y ?? 0);
+          let wy = playerRef.current.y ?? 0;
+          let vy = playerRef.current.vy ?? 0;
+          if (wy > ground) {
+            vy -= 22 * clampedDt;
+            wy += vy * clampedDt;
+            if (wy <= ground) { wy = ground; vy = 0; }
+          } else {
+            wy = ground;
+            vy = 0;
+          }
+          playerRef.current.y = wy;
+          playerRef.current.vy = vy;
+          camera.position.set(playerRef.current.x, wy + EYE_HEIGHT, playerRef.current.z);
           camera.rotation.set(lookPitchRef.current, playerRef.current.yaw, 0, 'YXZ');
         }
       }
@@ -2927,9 +3008,11 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
         let nearest = null;
         let nearestD = Infinity;
         for (const id of Object.keys(INTERIOR_REGISTRY)) {
-          const portal = portalFor(id);
-          const d = Math.hypot(playerRef.current.x - portal.x, playerRef.current.z - portal.z);
-          if (d < PORTAL_PRELOAD_M && d < nearestD) { nearest = id; nearestD = d; }
+          for (const portal of [portalFor(id), roofPortalFor(id)]) {
+            if (!portal) continue;
+            const d = Math.hypot(playerRef.current.x - portal.x, playerRef.current.z - portal.z);
+            if (d < PORTAL_PRELOAD_M && d < nearestD) { nearest = id; nearestD = d; }
+          }
         }
         if (nearest && !mountedRef.current[nearest]) {
           for (const other of Object.keys(mountedRef.current)) mountedRef.current[other] = false;
@@ -2937,8 +3020,9 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
           setMountedInteriors({ [nearest]: true });
         } else if (!nearest) {
           for (const id of Object.keys(INTERIOR_REGISTRY)) {
-            const portal = portalFor(id);
-            const d = Math.hypot(playerRef.current.x - portal.x, playerRef.current.z - portal.z);
+            const d = Math.min(...[portalFor(id), roofPortalFor(id)]
+              .filter(Boolean)
+              .map((portal) => Math.hypot(playerRef.current.x - portal.x, playerRef.current.z - portal.z)));
             if (mountedRef.current[id] && d > PORTAL_PRELOAD_M && now - exitClockRef.current > PORTAL_UNMOUNT_S) {
               mountedRef.current[id] = false;
               setMountedInteriors((m) => {
@@ -2987,15 +3071,19 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
         yawRate: yawRate / Math.max(clampedDt, 1e-3),
         liftOff: spinnerRef.current.mode === 'grounded',
         land: !!input.land,
-      }, clampedDt, allBuildings);
+      }, clampedDt, collisionBuildings, (x, z, y) => roofHeightAt(x, z, allBuildings, y));
       spinnerRef.current = next;
       viewYaw = next.yaw;
       input.land = false;
-      // Landed: hand the walker back to street level.
+      // Landed: hand the walker back out — on the street, or on the
+      // roof the spinner just landed on (the walker's feet stay at
+      // the spinner's height).
       if (next.mode === 'grounded') {
         modeRef.current = 'walk';
         playerRef.current.x = next.x;
         playerRef.current.z = next.z;
+        playerRef.current.y = next.y;
+        playerRef.current.vy = 0;
       }
       // Chase camera: behind and above the spinner, looking at it.
       // The camera point collides too — the spinner stopping at a face
@@ -3006,7 +3094,7 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       const camY = next.y + 3.2;
       const cam = collideBuildings3D(
         next.x + Math.sin(next.yaw) * 9, camY, next.z + Math.cos(next.yaw) * 9,
-        allBuildings, 0.5,
+        collisionBuildings, 0.5,
       );
       camera.position.set(cam.x, camY, cam.z);
       // Look pitch: the chase camera keeps looking at the spinner,
@@ -3160,6 +3248,20 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       {Object.keys(INTERIOR_REGISTRY).map((id) => (
         activeCityKeys.includes(INTERIOR_REGISTRY[id].city) && (
           <InteriorPortalFrame key={`portal-${id}`} buildingId={id} />
+        )
+      ))}
+      {/* ROOF PORTALS (Dec 7): the same frame on each walkable
+          building's roof — additive, the ground portals stay. */}
+      {Object.keys(INTERIOR_REGISTRY).map((id) => (
+        activeCityKeys.includes(INTERIOR_REGISTRY[id].city) && (
+          <InteriorPortalFrame key={`roof-portal-${id}`} buildingId={id} roof />
+        )
+      ))}
+      {/* BEACONS (Dec 7): one tall beam above each walkable building,
+          in its city colour — the finder from the air. Visual only. */}
+      {Object.keys(INTERIOR_REGISTRY).map((id) => (
+        activeCityKeys.includes(INTERIOR_REGISTRY[id].city) && (
+          <BuildingBeacon key={`beacon-${id}`} beacon={beacons.find((b) => b.buildingId === id)} reduced={reduced} />
         )
       ))}
     </group>
