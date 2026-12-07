@@ -39,6 +39,10 @@ import { makeMoonTexture } from '../HubMoon';
 import VanGoghText from '../VanGoghText';
 import { planetMaps, saturnRingTexture, spotSwirlTexture, spotAnchorOnSphere, GREAT_RED_SPOT_UV } from '@/lib/planet-cgi/textures';
 import { CRYSTAL_FROST_IMAGE } from '@/lib/fortress/frost-textures';
+// Ship light (Merlin, Dec 6, 2026): the orb had NO lights — its
+// frost ring is unlit — so night flight was a dark sphere over a
+// black world. A warm point light inside the orb, night-gated.
+import { shipLightIntensity, SHIP_LIGHT_DISTANCE, SHIP_LIGHT_DECAY } from '@/lib/mars2/night-lighting';
 import { dayNightFor, dateMsForSolarTime, getDayNightPlace, rgbStr } from '@/lib/day-night';
 import { dampLookAngle } from '@/lib/planet-walker';
 import { clampLookPitch, applyLookOffset } from '@/lib/look-hold';
@@ -774,9 +778,18 @@ export function Mars2SpaceBodies({ timeOfDay, spaceFRef, onEnter, shipRef }) {
 // every direction, and from outside it reads as a glass bubble.
 // The orb itself never pitches or banks — a bubble stays level;
 // the ring turns slowly, so the craft still feels alive.
-export function ShipModel({ shipRef }) {
+export function ShipModel({ shipRef, nightFRef }) {
   const groupRef = useRef();
   const ringRef = useRef();
+  // Night lighting (Merlin, Dec 6, 2026): a warm point light
+  // inside the orb — the ship reads at night, and its light
+  // spills onto the ground below while flying low.
+  const shipLightRef = useRef();
+  useFrame(() => {
+    if (shipLightRef.current) {
+      shipLightRef.current.intensity = shipLightIntensity(nightFRef ? nightFRef.current : 0);
+    }
+  });
   // The ring's wrap (Merlin, Dec 2, 2026): his frost photograph —
   // the database entry fortress-crystal-frost (the sent image IS
   // that photograph, so no duplicate entry). Mirrored in every
@@ -804,6 +817,9 @@ export function ShipModel({ shipRef }) {
   });
   return (
     <group ref={groupRef} visible={false}>
+      {/* cabin light — warm, inside the orb (Merlin, Dec 6, 2026):
+          night-gated, 0 by day, so the ship reads after dark. */}
+      <pointLight ref={shipLightRef} position={[0, 0.4, 0]} color="#ffc98a" intensity={0} distance={SHIP_LIGHT_DISTANCE} decay={SHIP_LIGHT_DECAY} />
       {/* the glass shell */}
       <mesh renderOrder={10}>
         <sphereGeometry args={[ORB_RADIUS_M, 48, 32]} />
