@@ -251,11 +251,25 @@ const ORIGINALS = {
 
 const md5 = (path) => createHash('md5').update(readFileSync(path)).digest('hex');
 
-test('the database holds all 209 textures, unique ids, known statuses', () => {
-  assert.equal(TEXTURE_DATABASE.length, 209);
+// Kit delivery manifest (8 zips verified 8/8, 40/40, 0 problems, Dec 7
+// ~02:44): md5 per kit id. The kit originals live inside those zips,
+// not as loose files in user/files — so the kit entries below are
+// checked against this manifest, not the ORIGINALS map.
+const KIT_MD5 = Object.fromEntries(
+  readFileSync(join(REPO, '..', 'incoming', 'kit-md5-manifest.txt'), 'utf8')
+    .trim().split('\n')
+    .map((line) => {
+      const [hash, rel] = line.split(/\s+/);
+      return [rel.split('/')[1].replace(/\.jpg$/, ''), hash];
+    }),
+);
+
+test('the database holds all 249 textures, unique ids, known statuses', () => {
+  // 209 + 40 shared-kit interiors graphics (registered Dec 7 ~02:50).
+  assert.equal(TEXTURE_DATABASE.length, 249);
 
   const ids = TEXTURE_DATABASE.map((t) => t.id);
-  assert.equal(new Set(ids).size, 209, 'ids are unique');
+  assert.equal(new Set(ids).size, 249, 'ids are unique');
 
   for (const t of TEXTURE_DATABASE) {
     // A procedural entry (ghost-aura) has no file and no md5 —
@@ -276,10 +290,12 @@ test('the database holds all 209 textures, unique ids, known statuses', () => {
     assert.ok(Number.isInteger(t.height) && t.height > 0, `${t.id} records height`);
     assert.ok(Number.isInteger(t.bytes) && t.bytes > 1000, `${t.id} records bytes`);
   }
-  assert.equal(texturesByStatus('current').length, 206);
+  // 9 Phase-1 kit surfaces are 'current'; the other 31 kit surfaces
+  // wait for their phases ('unassigned').
+  assert.equal(texturesByStatus('current').length, 215);
 
   assert.equal(texturesByStatus('alternate').length, 2);
-  assert.equal(texturesByStatus('unassigned').length, 1);
+  assert.equal(texturesByStatus('unassigned').length, 32);
 });
 
 test('every database file is in the tree and byte-identical to its catalog md5 (and to Merlin\'s original where one exists)', () => {
@@ -294,7 +310,10 @@ test('every database file is in the tree and byte-identical to its catalog md5 (
     // Generated entries (ADDITION 26: the 6 ruin textures made in
     // this tree) have no Merlin original — the tree-file checks
     // above (exists, size, md5 vs the catalog) still apply.
-    if (!entry.generated) {
+    if (entry.id.startsWith('kit-')) {
+      assert.equal(md5(treePath), KIT_MD5[entry.id],
+        `${entry.id}: tree md5 matches the delivery manifest`);
+    } else if (!entry.generated) {
       const origPath = join(USER_FILES, ORIGINALS[entry.id]);
       assert.ok(existsSync(origPath), `${entry.id}: Merlin's original is still there`);
       assert.equal(md5(treePath), md5(origPath),
@@ -336,7 +355,18 @@ test('lookups: by id, by path, by status; unknown id is null', () => {
     ['rock-granite', 'rock-obsidian']);
   assert.deepEqual(
     texturesByStatus('unassigned').map((t) => t.id).sort(),
-    ['rock-grey-green']);
+    ['kit-brick-floor', 'kit-brick-wall-weathered', 'kit-ceiling-beams-ducts',
+     'kit-ceiling-grate-light', 'kit-ceiling-skylight-rain', 'kit-corridor-floor',
+     'kit-corridor-wall', 'kit-hall-ceiling', 'kit-hall-floor', 'kit-hall-wall',
+     'kit-metal-ceiling-perforated', 'kit-metal-floor-brushed-dark',
+     'kit-metal-wall-ducts-pipes', 'kit-metal-wall-riveted-iron',
+     'kit-metal-wall-rusted-corrugated', 'kit-pool-water', 'kit-stair-iron-worn',
+     'kit-stone-ceiling-coffered', 'kit-stone-floor-flagstone',
+     'kit-stone-floor-polished-dark', 'kit-stone-wall-ashlar', 'kit-stone-wall-carved',
+     'kit-stone-wall-rough-granite', 'kit-tile-floor-mexican', 'kit-tile-wall-glazed-brick',
+     'kit-tiles-wall-cracked-ceramic', 'kit-tiles-wall-ennis-block', 'kit-wall-signage-band',
+     'kit-wood-floor-dark-oak', 'kit-wood-wall-lacquered-panels', 'kit-wood-wall-worn-timber',
+     'rock-grey-green']);
   assert.deepEqual(
     texturesByStatus('current').map((t) => t.id).sort(),
     [
@@ -403,6 +433,9 @@ test('lookups: by id, by path, by status; unknown id is null', () => {
      'fortress-frost-floor-walls', 'fortress-mountain-blue-rock', 'fortress-snow',
      'ghost-aura', 'ghost-rider-hot-metal', 'ghost-rider-lava-floors',
      'ghost-rider-lava-walls', 'hermes-mall-gold-floor', 'hermes-portal-frost',
+     'kit-archway-open', 'kit-basement-ceiling-pipes', 'kit-basement-floor',
+     'kit-basement-wall-damp-concrete', 'kit-elevator-car-glass', 'kit-elevator-shaft',
+     'kit-portal-frame-neon', 'kit-portal-glow-face', 'kit-stair-marble',
      'medusa-lair-floor', 'medusa-lair-walls', 'medusa-snake-scales',
      'ocean-water', 'rain-drops', 'rock-sandstone',
      'rock-stone', 'sentinels-emblem', 'solar-sail-blue-grid',
