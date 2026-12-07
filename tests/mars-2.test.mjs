@@ -705,10 +705,17 @@ describe('mars-2 outpost interior + red moon + sandstorms (Merlin, Nov 17, 2026)
   });
   it('the domes read at night: emissive lift, lit windows, porch light, glowing rims', () => {
     const scene = read('components/mars2/Mars2Scene.jsx');
-    assert.equal(scene.split('emissive="#201009"').length - 1, 3, 'all three dome shells (big, patch, small) carry the warm lift');
+    // Night lighting (Merlin, Dec 6, 2026): the domes' emissive is
+    // night-gated now — the static #201009 lift is gone, replaced
+    // by OUTPOST_DOME_EMISSIVE driven per frame from nightF, so
+    // the domes never go pure black on a moonless night and stay
+    // exactly their old selves by day (intensity 0).
+    assert.equal(scene.split('emissive={OUTPOST_DOME_EMISSIVE}').length - 1, 3, 'all three dome shells (big, patch, small) carry the night-gated lift');
+    assert.ok(scene.includes('domeEmissiveIntensity(nightF)'), 'the lift follows nightF');
+    assert.ok(!scene.includes('emissive="#201009"'), 'the old static lift is gone');
     assert.ok(scene.includes('DomeWindow'), 'lit windows sit on the shells');
     assert.ok(scene.includes("color=\"#ffca7a\""), 'the windows glow warm');
-    assert.ok(scene.includes('<pointLight position={[-9.2, 2.1, 0]}'), 'a porch light hangs over the door');
+    assert.ok(scene.includes('<pointLight ref={porchRef} position={[-9.2, 2.1, 0]}'), 'a porch light hangs over the door');
     assert.equal(scene.split('color="#ff8a3c"').length - 1, 2, 'glowing rims ring both domes’ feet');
   });
   it('the red moon: the rig’s moonlight is red, and a red disc hangs where it comes from', () => {
@@ -809,7 +816,7 @@ describe('mars-2 outpost round 2 (Merlin, Nov 17, 2026 — phone video ~23:37)',
     const scene = read('components/mars2/Mars2Scene.jsx');
     assert.ok(scene.includes('AirlockDoor'), 'a real door hangs in the airlock mouth');
     assert.ok(scene.includes('walkerRef={walkerRef}'), 'the door watches the walker');
-    assert.ok(scene.includes('<Outpost profile={profile} walkerRef={walkerRef} outpostSiteOverride={outpostSiteOverride} />'), 'the outpost gets the walker ref (and the assigned site when the server has one)');
+    assert.ok(scene.includes('<Outpost profile={profile} walkerRef={walkerRef} outpostSiteOverride={outpostSiteOverride} nightFRef={nightFRef} />'), 'the outpost gets the walker ref (and the assigned site when the server has one) + the night factor (Merlin, Dec 6, 2026)');
     assert.ok(scene.includes('AIRLOCK_DOOR_OPEN_M'), 'the door opens on approach (1.5 m — tight, so it is closed at the 2.1 m spawn)');
     assert.ok(scene.includes('AIRLOCK_DOOR_OPEN_RAD'), 'the door swings open, flat to the wall');
     assert.ok(scene.includes('torusGeometry args={[0.6, 0.06, 8, 24]}'), 'the portal ring is bigger (0.6 m) and frames the doorway');
