@@ -239,7 +239,7 @@ test('page: the ORB orb is a plain circle orb in gold, not a rectangle', () => {
 test('scene: OrbRig owns the orb camera, HUD reads the orb', () => {
   assert.match(sceneSrc, /import \{ OrbModel, OrbRig \} from '\.\/OrbCraft';/);
   assert.match(sceneSrc, /<OrbModel orbRef=\{orbRef\} \/>/);
-  assert.match(sceneSrc, /<OrbRig inputRef=\{inputRef\} modeRef=\{modeRef\} orbRef=\{orbRef\} playerRef=\{playerRef\} onOrbLand=\{onOrbLand\} \/>/);
+  assert.match(sceneSrc, /<OrbRig inputRef=\{inputRef\} modeRef=\{modeRef\} orbRef=\{orbRef\} playerRef=\{playerRef\} onOrbLand=\{onOrbLand\} buildings=\{allBuildings\} \/>/);
   assert.match(sceneSrc, /else if \(mode === 'orb'\) \{[\s\S]*?OrbRig owns the camera/);
   assert.match(sceneSrc, /mode === 'orb' \? Math\.round\(orbRef\.current\.y\)/);
   assert.match(sceneSrc, /mode === 'orb' \? Math\.round\(orbRef\.current\.speed \* 3\.6\)/);
