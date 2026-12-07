@@ -116,7 +116,7 @@ test('market stalls reach Gold City but stay out of abandoned Orange', () => {
   assert.equal(cityByKey('teal-city').market, true);
   assert.equal(cityByKey('gold-city').market, true);
   assert.equal(cityByKey('orange-city').market, false, 'Orange is abandoned dust — no market');
-  assert.ok(sceneSrc.includes('world.cities.filter((c) => c.market)'), 'stalls gated on the market flag');
+  assert.ok(sceneSrc.includes('world.cities.filter((c) => c.market && activeCityKeys.includes(c.key))'), 'stalls gated on the market flag AND the render cutoff');
   assert.ok(!sceneSrc.includes('<MarketStalls city={tealCity}'), 'no more Teal-only stalls');
 });
 
