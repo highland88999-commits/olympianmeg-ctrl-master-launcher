@@ -37,6 +37,7 @@ import {
   saveLocalVehicleStates,
 } from '@/lib/blade-runner/player-state';
 import { fetchMyPlayerState, saveMyPlayerState } from '@/lib/blade-runner/player-state-client';
+import { texturePath } from '@/lib/textures/catalog';
 import { isOrbTouch } from '@/lib/blade-runner/look';
 import { SPINNER_TOP_SPEED_MPS, spinnerSpawn } from '@/lib/blade-runner/spinner';
 import { ORB_TOP_SPEED_MPS, orbSpawn, summonOrbState } from '@/lib/blade-runner/orb';
@@ -58,6 +59,24 @@ const BladeRunnerScene = dynamic(() => import('./world3d').then((m) => m.BladeRu
   ssr: false,
   loading: () => null,
 });
+
+// CHOOSE YOUR CITY picker backgrounds (Merlin, Dec 7 ~05:30 — "pick them
+// from the pot"): all four are EXISTING catalog projections, additive
+// (black reads as transparent), so they sit on the dark menu with no
+// visible rectangle edge. Screen: the neon skyline. Cards: one
+// projection per city in its own temperature — waterfall for Teal (the
+// blue street / rain), eagle for Gold (brutalist gold), phoenix for
+// Orange (orange dust / fire). The card's dark fill stays behind the
+// text as a dimming gradient, so the white text stays readable over
+// the graphic. No new graphics, no catalog changes. Rejected after
+// checking (do not use): proj-pyramids and proj-umbrellas — both are
+// 50-graphic contact sheets (numbered panels, "never split").
+const PICKER_SCREEN_BG_ID = 'blade-runner-proj-skyline';
+const PICKER_CARD_BG_ID = {
+  'teal-city': 'blade-runner-proj-waterfall',
+  'gold-city': 'blade-runner-proj-eagle',
+  'orange-city': 'blade-runner-proj-phoenix',
+};
 
 const STICK_RADIUS = 60;
 const ACCENT = '#00e5ff';
@@ -93,6 +112,7 @@ export default function BladeRunnerPage() {
   const interiorFadeRef = useRef(null); // black fade overlay div (rig drives opacity)
   const mountedInteriorsRef = useRef([]); // mounted interior ids, mirrored from the scene (PLAN §17 probe gate)
   const projectionRef = useRef(null); // PLAN §18 probe gate: one shared projection texture (Projectors assigns it on mount)
+  const cutoffRef = useRef(null); // render-cutoff probe gate: active/grace/off cities + renderer counts (scene assigns it every frame)
   // ENTRY GATE (brief decision 1): no city picked, no entry — the Canvas
   // mounts only after a pick (or a resume). `start` is the spot the
   // walker begins at; `savedState` is the last spot + parked vehicles.
@@ -407,6 +427,7 @@ export default function BladeRunnerPage() {
         get camera() { return { ...cameraRef.current }; },
         get interior() { return { ...interiorRef.current, mounted: [...mountedInteriorsRef.current] }; },
         get projections() { return { ...projectionRef.current }; },
+        get cutoff() { return { ...(cutoffRef.current || {}) }; },
         teleport(x, z, yaw) {
           playerRef.current.x = x;
           playerRef.current.z = z;
@@ -622,11 +643,24 @@ export default function BladeRunnerPage() {
             interiorFadeRef={interiorFadeRef}
             mountedInteriorsRef={mountedInteriorsRef}
             projectionRef={projectionRef}
+            cutoffRef={cutoffRef}
           />
         </Canvas>
       </div>
       ) : (
-        <div className="absolute inset-0 z-50 overflow-y-auto" style={{ background: '#0d1420' }}>
+        <div
+          data-testid="picker-background"
+          className="absolute inset-0 z-50 overflow-y-auto"
+          style={{
+            backgroundColor: '#0d1420',
+            // Screen background: the neon-skyline projection, dimmed
+            // behind the text by a 55% dark gradient so the white text
+            // stays readable. Additive art on black — no rectangle edge.
+            backgroundImage: `linear-gradient(rgba(13, 20, 32, 0.55), rgba(13, 20, 32, 0.55)), url(${texturePath(PICKER_SCREEN_BG_ID)})`,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
+          }}
+        >
           <div className="mx-auto flex min-h-full max-w-md flex-col items-center justify-center px-5 py-8 text-center">
             <h2 className="text-xl font-bold tracking-[0.25em] text-slate-100">CHOOSE YOUR CITY</h2>
             <p className="mt-2 text-sm text-stone-300">Pick a city to enter. No city picked, no entry — the world loads the outside only.</p>
@@ -645,9 +679,19 @@ export default function BladeRunnerPage() {
                 <button
                   key={city.key}
                   type="button"
+                  data-testid={`picker-card-${city.key}`}
                   onClick={() => enterCity(city.key)}
                   className="w-full rounded-2xl border px-4 py-4 text-left"
-                  style={{ borderColor: city.neon[0], background: 'rgba(255,255,255,0.04)' }}
+                  style={{
+                    borderColor: city.neon[0],
+                    // Card background: the city's projection, dimmed
+                    // behind the text by a 72% dark gradient — the
+                    // card's existing dark fill, kept as the dimmer,
+                    // so the white text stays readable over the art.
+                    backgroundImage: `linear-gradient(rgba(13, 20, 32, 0.72), rgba(13, 20, 32, 0.72)), url(${texturePath(PICKER_CARD_BG_ID[city.key])})`,
+                    backgroundSize: 'cover',
+                    backgroundPosition: 'center',
+                  }}
                 >
                   <span className="block text-base font-bold" style={{ color: city.neon[0] }}>{city.name}</span>
                   <span className="block text-xs text-stone-300">{city.fullName}</span>
