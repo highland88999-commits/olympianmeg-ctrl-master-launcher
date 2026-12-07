@@ -145,7 +145,12 @@ test('wasteland is wreck-strewn: more ruins, ash dunes, scrap, rubble', () => {
   // Rubble scatter around every wreck, one instanced mesh.
   assert.ok(sceneSrc.includes('rubbleRef'), 'rubble instanced mesh');
   assert.ok(sceneSrc.includes('r.w * (0.6 + Math.random() * 0.9)'), 'rubble rings each wreck');
-  assert.ok(sceneSrc.includes("r.type === 'ash-dune' ? '#6b5a44'"), 'ash dunes read pale against the dark wrecks');
+  // The wrecks wear Merlin's ruin photos now (flat wrappable
+  // surfaces), not flat colours — the ash-dune pale is in the
+  // texture, not a colour ternary.
+  assert.ok(sceneSrc.includes('ruinTextureForIndex'), 'ruins wear the ruin-photo registry');
+  assert.ok(sceneSrc.includes('ruinMats'), 'one material per ruin object');
+  assert.ok(!sceneSrc.includes("r.type === 'ash-dune' ? '#6b5a44'"), 'no flat-colour wreck ternary left');
 });
 
 // --- steam: more vents ------------------------------------------------------
