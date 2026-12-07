@@ -34,7 +34,7 @@ test('portal frost is his taller frost cut, registered, current', () => {
   assert.equal(entry.width, 768);
   assert.equal(entry.height, 1376);
   assert.equal(texturePath('hermes-portal-frost'), '/textures/mall/hermes-portal-frost.jpg');
-  assert.equal(TEXTURE_DATABASE.length, 35); // Blade Runner + drones union: push-all-4 26 + drones 1 + sentinels emblem 1 + Mars 2 night-lighting border wraps 7
+  assert.equal(TEXTURE_DATABASE.length, 209); // Blade Runner + drones union 28 + this round's 181 Blade Runner photo textures (175 received + 6 generated)
 
   // The file in the tree is the photo he sent, byte-identical.
   assert.ok(existsSync(join(ROOT, 'public/textures/mall/hermes-portal-frost.jpg')));
