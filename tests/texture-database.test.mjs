@@ -72,15 +72,26 @@ const ORIGINALS = {
   'streaming-drones-gold-streaks': '7068A727-65FD-4B83-B60E-450A0883976B-photo-5D825464-7FF5-48FA-A56B-6D63D42FB2CF.jpg',
   'hermes-portal-frost': 'C6563F51-4FF3-4D29-B998-0C1E5B779629-photo-D0FFB61A-12E9-4BC1-8299-E629C2646F37.jpg',
   'sentinels-emblem': '414B00BC-9F8D-43A6-A933-B270C300C1EF-photo-CF328511-D20E-4CB1-AC58-84DFE4AA451F.jpg',
+  // Mars 2 night-lighting round (Merlin, Dec 6, 2026): the seven
+  // Blade Runner wrap panels that dress the build-mode borders
+  // (one per building/plot type) — Merlin's photos, same files
+  // the texture-wrap round registered, md5-verified.
+  'blade-runner-wrap-dragon': 'A9D0814C-9886-4ED4-8C6C-45886D8882D9-photo-EAF968B3-0097-4474-B3AE-428944D88C10.jpg',
+  'blade-runner-wrap-phoenix': '6ADFB553-6872-4ED0-A1FC-28F6752994C6-photo-70D9017E-A974-4AE3-997D-58532787EF86.jpg',
+  'blade-runner-wrap-jellyfish': 'D6EFF9C1-8296-4819-8567-0AAAFA846815-photo-ACB9FD93-9FA0-4C45-BC44-2E4F78801CDB.jpg',
+  'blade-runner-wrap-wave': 'DF8D3F32-DA92-4B5F-A57A-7071B23BDF54-photo-895D9D9E-1977-4F6C-9B88-32C453BD32E7.jpg',
+  'blade-runner-wrap-panther': '30C6E00E-5F62-4BC3-AA60-E529719C04E7-photo-68AEF8CD-ACF8-498F-8F22-8CF480C509B4.jpg',
+  'blade-runner-wrap-tea-house': 'CE4943A0-24BA-4C9C-BC73-06CCB430B8B0-photo-39DC042A-5DAF-4EE9-BA09-EE406C5A486A.jpg',
+  'blade-runner-wrap-harbor': '60B2120D-904D-4809-8810-9800FFB6E1BA-photo-340E4968-0040-4601-BB78-74B5D0FE3FC6.jpg',
 };
 
 const md5 = (path) => createHash('md5').update(readFileSync(path)).digest('hex');
 
-test('the database holds all 28 textures, unique ids, known statuses', () => {
-  assert.equal(TEXTURE_DATABASE.length, 28);
+test('the database holds all 35 textures, unique ids, known statuses', () => {
+  assert.equal(TEXTURE_DATABASE.length, 35);
 
   const ids = TEXTURE_DATABASE.map((t) => t.id);
-  assert.equal(new Set(ids).size, 28, 'ids are unique');
+  assert.equal(new Set(ids).size, 35, 'ids are unique');
 
   for (const t of TEXTURE_DATABASE) {
     // A procedural entry (ghost-aura) has no file and no md5 —
@@ -101,7 +112,7 @@ test('the database holds all 28 textures, unique ids, known statuses', () => {
     assert.ok(Number.isInteger(t.height) && t.height > 0, `${t.id} records height`);
     assert.ok(Number.isInteger(t.bytes) && t.bytes > 1000, `${t.id} records bytes`);
   }
-  assert.equal(texturesByStatus('current').length, 25);
+  assert.equal(texturesByStatus('current').length, 32);
 
   assert.equal(texturesByStatus('alternate').length, 2);
   assert.equal(texturesByStatus('unassigned').length, 1);
@@ -159,7 +170,10 @@ test('lookups: by id, by path, by status; unknown id is null', () => {
     ['rock-grey-green']);
   assert.deepEqual(
     texturesByStatus('current').map((t) => t.id).sort(),
-    ['acid-bubbling', 'blood-flesh', 'fire-flames', 'fortress-blue-light',
+    ['acid-bubbling', 'blade-runner-wrap-dragon', 'blade-runner-wrap-harbor',
+     'blade-runner-wrap-jellyfish', 'blade-runner-wrap-panther',
+     'blade-runner-wrap-phoenix', 'blade-runner-wrap-tea-house',
+     'blade-runner-wrap-wave', 'blood-flesh', 'fire-flames', 'fortress-blue-light',
      'fortress-crystal-frost', 'fortress-frost-floor-walls',
      'fortress-mountain-blue-rock', 'fortress-snow', 'ghost-aura',
      'ghost-rider-hot-metal', 'ghost-rider-lava-floors', 'ghost-rider-lava-walls',
