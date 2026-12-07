@@ -25,6 +25,7 @@ import dynamic from 'next/dynamic';
 import { Canvas } from '@react-three/fiber';
 import { useSceneContextGuard } from '@/components/SceneContextGuard';
 import OrbButton from '@/components/world/OrbButton';
+import BladeRunnerCompass from '@/components/blade-runner/BladeRunnerCompass';
 import { BLADE_RUNNER_WORLD_NAME, SPAWN, nearestStation } from '@/lib/blade-runner/world';
 import { SPINNER_TOP_SPEED_MPS, spinnerSpawn } from '@/lib/blade-runner/spinner';
 import { ORB_TOP_SPEED_MPS, orbSpawn, summonOrbState } from '@/lib/blade-runner/orb';
@@ -74,14 +75,74 @@ export default function BladeRunnerPage() {
   const dragRef = useRef({ active: false, lastX: 0, lastY: 0 });
   const stickRef = useRef({ id: null, ox: 0, oy: 0 });
   const lookTouchRef = useRef({ id: null, lastX: 0, lastY: 0 });
+  const cameraRef = useRef({ x: 0, y: 0, z: 0 }); // rig writes the live camera pos here (probe hook)
 
   const [mode, setMode] = useState('walk');
   const [region, setRegion] = useState('Teal City');
-  const [hud, setHud] = useState({ altitude: 0, speed: 0, trainCity: '' });
+  const [hud, setHud] = useState({ altitude: 0, speed: 0, trainCity: '', headingDeg: 0, x: SPAWN.x, z: SPAWN.z });
   const [nearStation, setNearStation] = useState(null);
   const [touchUI, setTouchUI] = useState(false);
   const [reduced, setReduced] = useState(false);
   const [stick, setStick] = useState({ dx: 0, dy: 0, active: false });
+
+  // FULLSCREEN BY DEFAULT (Merlin, Dec 6 ~18:41 — same pattern as
+  // Jupiter 2 / Earth 2 / Earth 3 / Earth 4, dive round Nov 24): the
+  // stage mounts fixed inset-0 at z-80, and Escape or the EXIT orb
+  // drops it back to the boxed stage. The R3F canvas resizes itself
+  // to its parent, so no resize call is needed.
+  const [fullscreen, setFullscreen] = useState(true);
+  useEffect(() => {
+    if (!fullscreen) return undefined;
+    const down = (e) => { if (e.key === 'Escape') setFullscreen(false); };
+    window.addEventListener('keydown', down);
+    return () => window.removeEventListener('keydown', down);
+  }, [fullscreen]);
+
+  // COMPASS (Merlin, Dec 6 ~18:41): the strip owns the pose, the
+  // page owns the overlay state — the Mars 2 / Earth 2 pattern.
+  const [guidanceId, setGuidanceId] = useState(null);
+  const [selectedMarker, setSelectedMarker] = useState(null);
+  const [overlayMinimized, setOverlayMinimized] = useState(false);
+
+  // BR LOOK DEBUG (Dec 6 camera+light round — TEMPORARY: rides this
+  // build's push so Merlin can measure the look on his phone, then
+  // REMOVE before any later real push). Lime-on-black mono overlay,
+  // taps pass through (pointer-events-none). The handlers below log
+  // into debugRef; a 150 ms interval copies the last lines into
+  // state — no re-render storm on touchmove.
+  const debugRef = useRef({ lines: [], lookDx: 0, lookDy: 0, t0: 0 });
+  const [debugLines, setDebugLines] = useState([]);
+  useEffect(() => {
+    debugRef.current.t0 = performance.now();
+    const id = setInterval(() => {
+      setDebugLines(debugRef.current.lines.slice(-8));
+    }, 150);
+    return () => clearInterval(id);
+  }, []);
+  const logDebug = useCallback((msg) => {
+    const t = ((performance.now() - debugRef.current.t0) / 1000).toFixed(1);
+    const lines = debugRef.current.lines;
+    lines.push(`${t}s ${msg}`);
+    if (lines.length > 30) lines.splice(0, lines.length - 30);
+  }, []);
+  const debugTarget = useCallback((e) => {
+    let t = e.target;
+    if (!t || !t.tagName) return '?';
+    // The touch may land on an inner SPAN; walk up for the labelled control.
+    for (let i = 0; i < 3 && t; i += 1) {
+      const label = t.getAttribute && t.getAttribute('aria-label');
+      if (label) return `${t.tagName}[${label}]`;
+      t = t.parentElement;
+    }
+    const el = e.target;
+    const cls = typeof el.className === 'string' ? el.className.split(' ')[0] : '';
+    return `${el.tagName}.${cls || '?'}`;
+  }, []);
+  const debugZone = useCallback((x, y) => {
+    // The look zone is the bottom-right div (45% tall, 55% wide).
+    if (typeof window === 'undefined') return '?-ZONE';
+    return (x > window.innerWidth * 0.45 && y > window.innerHeight * 0.55) ? 'IN-ZONE' : 'OUT-ZONE';
+  }, []);
 
   // SOUL HEAT (Merlin, Dec 6 ~08:43): the soul population control
   // display lives top left on this HUD. Collapsed to a small chip
@@ -170,7 +231,12 @@ export default function BladeRunnerPage() {
       modeRef.current = snap.mode;
     }
     setRegion(snap.region);
-    setHud({ altitude: snap.altitude, speed: snap.speed, trainCity: snap.trainCity });
+    setHud({
+      altitude: snap.altitude, speed: snap.speed, trainCity: snap.trainCity,
+      headingDeg: typeof snap.headingDeg === 'number' ? snap.headingDeg : 0,
+      x: typeof snap.x === 'number' ? snap.x : SPAWN.x,
+      z: typeof snap.z === 'number' ? snap.z : SPAWN.z,
+    });
   }, []);
 
   const onRegion = useCallback((name) => {
@@ -208,9 +274,11 @@ export default function BladeRunnerPage() {
         get orb() { return { ...orbRef.current }; },
         get train() { return { ...trainRef.current }; },
         get frames() { return rigFrameRef.current; },
-        teleport(x, z) {
+        get camera() { return { ...cameraRef.current }; },
+        teleport(x, z, yaw) {
           playerRef.current.x = x;
           playerRef.current.z = z;
+          if (Number.isFinite(yaw)) playerRef.current.yaw = yaw;
         },
         boardTrain(cityKey) {
           const station = nearestStation(playerRef.current.x, playerRef.current.z).station;
@@ -267,7 +335,13 @@ export default function BladeRunnerPage() {
   // lookDy rides with lookDx: the orb rig needs the vertical drag
   // (look-hold pitch); walk / train / fly zero it each frame.
   const onPointerDown = (e) => {
-    if (e.pointerType !== 'mouse') return;
+    // BR LOOK DEBUG: the wrapper ignores every non-mouse pointer —
+    // a touch here is the dead zone (upper 55% of the right side).
+    if (e.pointerType !== 'mouse') {
+      logDebug(`PTR down ${e.pointerType} IGNORED (mouse-only) (${Math.round(e.clientX)},${Math.round(e.clientY)}) ${debugZone(e.clientX, e.clientY)} ${debugTarget(e)}`);
+      return;
+    }
+    logDebug(`PTR down mouse (${Math.round(e.clientX)},${Math.round(e.clientY)})`);
     dragRef.current = { active: true, lastX: e.clientX, lastY: e.clientY };
     e.currentTarget.setPointerCapture(e.pointerId);
   };
@@ -278,14 +352,30 @@ export default function BladeRunnerPage() {
     dragRef.current.lastX = e.clientX;
     dragRef.current.lastY = e.clientY;
   };
-  const onPointerUp = () => {
+  const onPointerUp = (e) => {
+    if (e && e.pointerType) logDebug(`PTR up ${e.pointerType}`);
     dragRef.current.active = false;
+  };
+  // BR LOOK DEBUG: logging-only touch handlers on the canvas wrapper
+  // — they change nothing (no preventDefault, no state), they only
+  // record touches the look div never sees (the dead zone above the
+  // bottom 45%, and anywhere an orb sits on top).
+  const onCanvasTouchStart = (e) => {
+    const t = e.changedTouches[0];
+    if (!t) return;
+    logDebug(`CANVAS touchstart (${Math.round(t.clientX)},${Math.round(t.clientY)}) ${debugZone(t.clientX, t.clientY)} ${debugTarget(e)} yaw=${playerRef.current.yaw.toFixed(2)}`);
+  };
+  const onCanvasTouchEnd = (e) => {
+    const t = e.changedTouches[0];
+    if (!t) return;
+    logDebug(`CANVAS touchend (${Math.round(t.clientX)},${Math.round(t.clientY)}) ${debugZone(t.clientX, t.clientY)} yaw=${playerRef.current.yaw.toFixed(2)}`);
   };
 
   // --- touch stick (left) + drag-to-look (right) -----------------------------
   const onStickStart = (e) => {
     const t = e.changedTouches[0];
     if (!t || stickRef.current.id !== null) return;
+    logDebug(`STICK start (${Math.round(t.clientX)},${Math.round(t.clientY)}) id=${t.identifier}`);
     stickRef.current = { id: t.identifier, ox: t.clientX, oy: t.clientY };
     setStick({ dx: 0, dy: 0, active: true });
   };
@@ -311,6 +401,7 @@ export default function BladeRunnerPage() {
     if (s.id === null) return;
     for (const t of Array.from(e.changedTouches)) {
       if (t.identifier !== s.id) continue;
+      logDebug(`STICK end (${Math.round(t.clientX)},${Math.round(t.clientY)}) id=${t.identifier}`);
       stickRef.current = { id: null, ox: 0, oy: 0 };
       inputRef.current.strafe = 0;
       inputRef.current.fwd = 0;
@@ -319,7 +410,14 @@ export default function BladeRunnerPage() {
   };
   const onLookStart = (e) => {
     const t = e.changedTouches[0];
-    if (!t || lookTouchRef.current.id !== null) return;
+    if (!t) return;
+    // BR LOOK DEBUG: a start refused while an id is still held is
+    // suspect (3) — a stuck lookTouchRef.
+    if (lookTouchRef.current.id !== null) {
+      logDebug(`LOOK start REFUSED id=${t.identifier} still-held=${lookTouchRef.current.id} (${Math.round(t.clientX)},${Math.round(t.clientY)})`);
+      return;
+    }
+    logDebug(`LOOK start (${Math.round(t.clientX)},${Math.round(t.clientY)}) IN-ZONE id=${t.identifier} ${debugTarget(e)} yaw=${playerRef.current.yaw.toFixed(2)}`);
     lookTouchRef.current = { id: t.identifier, lastX: t.clientX, lastY: t.clientY };
   };
   const onLookMove = (e) => {
@@ -327,8 +425,15 @@ export default function BladeRunnerPage() {
     if (l.id === null) return;
     for (const t of Array.from(e.changedTouches)) {
       if (t.identifier !== l.id) continue;
+      const dx = t.clientX - l.lastX;
+      const dy = t.clientY - l.lastY;
       inputRef.current.lookDx += t.clientX - l.lastX;
       inputRef.current.lookDy += t.clientY - l.lastY;
+      // Accumulated here, never zeroed by the rig — the readout
+      // shows the whole drag, not one frame's slice.
+      debugRef.current.lookDx += dx;
+      debugRef.current.lookDy += dy;
+      logDebug(`LOOK move ${dx >= 0 ? '+' : ''}${Math.round(dx)},${dy >= 0 ? '+' : ''}${Math.round(dy)} acc +${Math.round(debugRef.current.lookDx)},+${Math.round(debugRef.current.lookDy)} yaw=${playerRef.current.yaw.toFixed(2)}`);
       lookTouchRef.current.lastX = t.clientX;
       lookTouchRef.current.lastY = t.clientY;
     }
@@ -338,6 +443,7 @@ export default function BladeRunnerPage() {
     if (l.id === null) return;
     for (const t of Array.from(e.changedTouches)) {
       if (t.identifier !== l.id) continue;
+      logDebug(`LOOK end (${Math.round(t.clientX)},${Math.round(t.clientY)}) acc +${Math.round(debugRef.current.lookDx)},+${Math.round(debugRef.current.lookDy)} yaw=${playerRef.current.yaw.toFixed(2)}`);
       lookTouchRef.current = { id: null, lastX: 0, lastY: 0 };
     }
   };
@@ -351,7 +457,26 @@ export default function BladeRunnerPage() {
         : 'On foot in the rain — walk to a glowing station ring to ride the train';
 
   return (
-    <main className="fixed inset-0 overflow-hidden text-white" style={{ touchAction: 'none', background: '#0d1420' }}>
+    <main className="min-h-dvh text-white" style={{ background: '#0d1420' }}>
+      {!fullscreen && (
+        <header className="px-4 pb-2 pt-6 text-center">
+          <h1 className="text-2xl font-bold tracking-[0.3em] text-slate-100">BLADE RUNNER</h1>
+          <p className="mt-1 text-sm text-stone-300">
+            {BLADE_RUNNER_WORLD_NAME} — rain, neon, three cities, one wasteland.
+          </p>
+        </header>
+      )}
+      {/* The stage: fullscreen it is fixed inset-0 at z-80 (the J2
+          pattern); boxed it is a card under the header. Everything
+          below — canvas, touch controls, compass, HUD, orbs, debug
+          readout — lives inside the stage, so the compass strip is
+          the stage's top edge in both states. */}
+      <div
+        className="stage"
+        style={fullscreen
+          ? { position: 'fixed', inset: 0, zIndex: 80, margin: 0, height: '100dvh', borderRadius: 0, border: 'none', overflow: 'hidden', touchAction: 'none', background: '#0d1420' }
+          : { position: 'relative', height: '72dvh', margin: '0 12px 16px', borderRadius: 16, border: '1px solid rgba(255,255,255,0.15)', overflow: 'hidden', touchAction: 'none', background: '#0d1420' }}
+      >
       {/* 3D world */}
       <div
         className="absolute inset-0"
@@ -359,6 +484,9 @@ export default function BladeRunnerPage() {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onTouchStart={onCanvasTouchStart}
+        onTouchEnd={onCanvasTouchEnd}
+        onTouchCancel={onCanvasTouchEnd}
       >
         <Canvas
           dpr={[1, 2]}
@@ -379,8 +507,40 @@ export default function BladeRunnerPage() {
             onHud={onHud}
             reduced={reduced}
             rigFrameRef={rigFrameRef}
+            cameraRef={cameraRef}
           />
         </Canvas>
+      </div>
+
+      {/* Compass strip (Merlin, Dec 6 ~18:41): the header of the
+          stage — heading, ticks, city markers (Teal / Gold /
+          Orange). The other top controls drop below it by
+          BR_COMPASS_TOP_OFFSET_PX (54 px), so nothing overlaps. */}
+      <BladeRunnerCompass
+        headingDeg={hud.headingDeg}
+        position={{ x: hud.x, z: hud.z }}
+        guidanceId={guidanceId}
+        selectedMarker={selectedMarker}
+        overlayMinimized={overlayMinimized}
+        onSelectMarker={(m) => { setSelectedMarker(m); setOverlayMinimized(false); }}
+        onCloseOverlay={() => setSelectedMarker(null)}
+        onMinimizeOverlay={() => setOverlayMinimized(true)}
+        onExpandOverlay={() => setOverlayMinimized(false)}
+        onGuide={(m) => setGuidanceId(m.id)}
+        onClearGuide={() => setGuidanceId(null)}
+      />
+
+      {/* BR LOOK DEBUG — TEMPORARY, remove after measurement (see the
+          ref above). Taps pass through (pointer-events-none). Below
+          the compass strip + the HUD title block, clear of the Leave
+          orb row and the stick. */}
+      <div
+        data-testid="br-look-debug"
+        className="pointer-events-none absolute left-4 z-40 font-mono"
+        style={{ top: 270, maxWidth: '72vw', background: 'rgba(0,0,0,0.85)', color: '#7dff5e', fontSize: 10, lineHeight: 1.45, padding: '6px 8px', borderRadius: 6, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
+      >
+        <div style={{ fontWeight: 700 }}>BR LOOK DEBUG — remove after measurement</div>
+        {debugLines.map((l, i) => <div key={i}>{l}</div>)}
       </div>
 
       {/* touch controls: left stick moves, right side drag looks */}
@@ -418,7 +578,7 @@ export default function BladeRunnerPage() {
       )}
 
       {/* HUD — plain English, nothing overlaps anything else. */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col items-center px-4 pt-16 text-center">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col items-center px-4 pt-[118px] text-center">
         <h1 className="text-2xl font-bold tracking-[0.3em] text-slate-100 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
           BLADE RUNNER
         </h1>
@@ -435,7 +595,7 @@ export default function BladeRunnerPage() {
         </p>
       </div>
 
-      <div className="absolute left-4 top-4 z-30">
+      <div className="absolute left-4 top-[70px] z-30">
         <OrbButton href="/" ariaLabel="Leave Blade Runner" accent="#ffffff">
           <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>←</span>
         </OrbButton>
@@ -449,7 +609,7 @@ export default function BladeRunnerPage() {
           stays visible while the panel is open. */}
       {soulState && (
         <>
-          <div className="absolute left-[80px] top-4 z-30 flex items-center gap-2">
+          <div className="absolute left-[80px] top-[70px] z-30 flex items-center gap-2">
             <OrbButton
               ariaLabel={soulOpen ? 'Hide soul heat' : 'Show soul heat'}
               accent={furyFor(soulState).active ? '#ff2a1e' : '#d4af37'}
@@ -467,8 +627,8 @@ export default function BladeRunnerPage() {
           </div>
           {soulOpen && (
             <div
-              className="pointer-events-auto absolute left-4 top-[256px] z-30 overflow-y-auto rounded-xl border shadow-2xl"
-              style={{ width: 'min(420px, calc(100vw - 2rem))', maxHeight: 'calc(100dvh - 368px)', borderColor: 'rgba(212, 175, 55, 0.4)' }}
+              className="pointer-events-auto absolute left-4 top-[310px] z-30 overflow-y-auto rounded-xl border shadow-2xl"
+              style={{ width: 'min(420px, calc(100vw - 2rem))', maxHeight: 'calc(100dvh - 422px)', borderColor: 'rgba(212, 175, 55, 0.4)' }}
             >
               {soulView === 'ascended' ? (
                 <div>
@@ -490,8 +650,33 @@ export default function BladeRunnerPage() {
         </>
       )}
 
+      {/* Fullscreen orb — top-right OF the game screen (the
+          standing law). In fullscreen it is the EXIT orb; boxed it
+          is the FULL orb. */}
+      {fullscreen ? (
+        <OrbButton ariaLabel="Exit fullscreen" accent={ACCENT} onClick={() => setFullscreen(false)} style={{ position: 'absolute', right: 16, top: 70, zIndex: 30 }}>
+          <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>✕</span>
+          <span style={{ fontSize: 9 }}>EXIT</span>
+        </OrbButton>
+      ) : (
+        <OrbButton ariaLabel="Enter fullscreen" accent={ACCENT} onClick={() => setFullscreen(true)} style={{ position: 'absolute', right: 16, top: 70, zIndex: 30 }}>
+          <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>⛶</span>
+          <span style={{ fontSize: 9 }}>FULL</span>
+        </OrbButton>
+      )}
+
       {/* Mode orbs — bottom right, one circle per action (the orb law). */}
-      <div className="absolute bottom-24 right-4 z-30 flex flex-col items-center gap-3">
+      <div
+        className="absolute bottom-24 right-4 z-30 flex flex-col items-center gap-3"
+        onTouchStartCapture={(e) => {
+          // BR LOOK DEBUG: a drag starting on an orb never reaches
+          // the look div (the orbs sit z-30 over it) — capture it
+          // here so the readout shows the occlusion.
+          const t = e.changedTouches[0];
+          if (!t) return;
+          logDebug(`ORB touchstart ${debugTarget(e)} (${Math.round(t.clientX)},${Math.round(t.clientY)}) — look div never sees this`);
+        }}
+      >
         {mode === 'walk' && nearStation && (
           <OrbButton ariaLabel={`Board the train at ${nearStation.cityName}`} accent={ACCENT} onClick={() => boardTrain(nearStation)}>
             <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>🚆</span>
@@ -571,6 +756,7 @@ export default function BladeRunnerPage() {
             </OrbButton>
           </>
         )}
+      </div>
       </div>
     </main>
   );
