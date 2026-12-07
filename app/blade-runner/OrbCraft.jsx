@@ -102,7 +102,7 @@ export function OrbModel({ orbRef }) {
 // completes the dismount the moment the orb has touched down slow
 // — the walker steps out beside it, facing the same way, and the
 // page drops back to walk.
-export function OrbRig({ inputRef, modeRef, orbRef, playerRef, onOrbLand }) {
+export function OrbRig({ inputRef, modeRef, orbRef, playerRef, onOrbLand, buildings }) {
   const lookYaw = useRef(0);
   const lookPitch = useRef(0);
   const lookYawTarget = useRef(0);
@@ -129,6 +129,12 @@ export function OrbRig({ inputRef, modeRef, orbRef, playerRef, onOrbLand }) {
 
     // Fly: the stick throttles and turns (left/right turn the orb);
     // RISE / SINK climb and descend; LAND starts the auto-landing.
+    // BUILDINGS SOLID (Dec 6 camera+light round): the orb collides
+    // with the city fabric — orbStep takes the buildings and keeps
+    // the whole bubble out of any building volume whose roof is above
+    // the bubble's bottom, so it stops/slides at a face instead of
+    // flying through the wall. The camera sits at the orb's heart,
+    // so a solid orb means a camera that never goes inside a wall.
     const next = orbStep(orb, {
       fwd: input.fwd || 0,
       turn: -(input.strafe || 0),
@@ -136,7 +142,7 @@ export function OrbRig({ inputRef, modeRef, orbRef, playerRef, onOrbLand }) {
       down: !!input.down,
       liftOff: orb.mode === 'grounded',
       land: !!input.land,
-    }, dt);
+    }, dt, buildings);
     orbRef.current = next;
     input.land = false;
 
