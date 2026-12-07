@@ -47,6 +47,20 @@ import {
 // Endless free roam (Merlin, Nov 18, 2026): the ground streams in
 // chunks around the camera — lib/mars2/streaming.js.
 import { CHUNK_M, chunksAround, chunkHeightField } from '@/lib/mars2/streaming';
+// Mars 2 night lighting (Merlin, Dec 6, 2026): the world went
+// black at night on his phone — the rig's moonlight was 0.000 on
+// a new moon below the horizon, and nothing took over. The floor
+// below (night-gated, 0 at full day) is Mars 2 only — the shared
+// DayNightRig is never touched.
+import {
+  nightFloorHemiIntensity, nightFloorAmbientIntensity, nightFillIntensity,
+  terrainGlowIntensity, domeEmissiveIntensity, roverHeadlightIntensity,
+  NIGHT_FLOOR_HEMI_SKY, NIGHT_FLOOR_HEMI_GROUND, NIGHT_FLOOR_AMBIENT_COLOR,
+  NIGHT_FILL_DAY, TERRAIN_GLOW_COLOR, OUTPOST_DOME_EMISSIVE,
+  OUTPOST_PORCH_INTENSITY, OUTPOST_PORCH_DISTANCE,
+  ROVER_HEADLIGHT_DISTANCE, ROVER_HEADLIGHT_ANGLE, ROVER_HEADLIGHT_PENUMBRA,
+  ROVER_HEADLIGHT_DECAY,
+} from '@/lib/mars2/night-lighting';
 // The shared planet walker (Merlin, Nov 15, 2026 — the same
 // gravity logic on every planet): Mars 2's walk runs on it now —
 // real Mars gravity (3.71 m/s²) with the shared 3.0 m/s take-off,
@@ -126,7 +140,7 @@ function buildChunkGeometry(profile, cx, cz) {
   return geo;
 }
 
-function Mars2StreamingTerrain({ profile }) {
+function Mars2StreamingTerrain({ profile, nightFRef }) {
   const { camera } = useThree();
   const groupRef = useRef();
   const chunksRef = useRef(new Map());
@@ -136,6 +150,11 @@ function Mars2StreamingTerrain({ profile }) {
     const m = terrainMaterial(profile);
     if (m.map) m.map.repeat.set(1, 1);
     if (m.bumpMap) m.bumpMap.repeat.set(1, 1);
+    // The ground glow (Merlin, Dec 6, 2026): one shared material
+    // instance per profile, so this one emissive drive covers
+    // every chunk — a faint red glow at night only, 0 by day.
+    m.emissive = new THREE.Color(TERRAIN_GLOW_COLOR);
+    m.emissiveIntensity = 0;
     return m;
   }, [profile]);
   useEffect(() => () => {
@@ -146,6 +165,9 @@ function Mars2StreamingTerrain({ profile }) {
   useFrame(() => {
     const group = groupRef.current;
     if (!group) return;
+    // Night-only: the terrain reads at the walker's feet after
+    // dark, and is exactly its old self by day (intensity 0).
+    material.emissiveIntensity = terrainGlowIntensity(nightFRef ? nightFRef.current : 0);
     const wanted = chunksAround(camera.position.x, camera.position.z);
     const wantedKeys = new Set(wanted.map((w) => w.key));
     const chunks = chunksRef.current;
@@ -722,13 +744,28 @@ function AirlockDoor({ site, walkerRef, doorMat }) {
   );
 }
 
-function Outpost({ profile, walkerRef, outpostSiteOverride }) {
+function Outpost({ profile, walkerRef, outpostSiteOverride, nightFRef }) {
   // The assigned site wins; without one (server unavailable) the
   // shared seeded site is the fallback — the game still loads.
   const site = useMemo(
     () => outpostSiteOverride || outpostSite(profile),
     [profile, outpostSiteOverride],
   );
+  // Night lighting (Merlin, Dec 6, 2026): the dome skins' emissive
+  // lifts at night (they never go pure black again) and the porch
+  // light is a real ref, so its strength follows nightF.
+  const domeMatRefs = useRef([]);
+  const porchRef = useRef();
+  useFrame(() => {
+    const nightF = nightFRef ? nightFRef.current : 0;
+    for (const m of domeMatRefs.current) {
+      if (m) m.emissiveIntensity = domeEmissiveIntensity(nightF);
+    }
+    if (porchRef.current) {
+      porchRef.current.intensity = OUTPOST_PORCH_INTENSITY
+        * (0.25 + 0.75 * nightF);
+    }
+  });
   const angle = useMemo(() => outpostDoorAngle(site), [site]);
   const mats = useMemo(() => ({
     dome: materialForHardware('domeFabric', profile.seed),
@@ -777,12 +814,12 @@ function Outpost({ profile, walkerRef, outpostSiteOverride }) {
           The domes read at night now: a faint warm emissive lift
           on the metal, so they never go pure black again. */}
       <mesh position={[-4, 0, 0]}>
-        <meshStandardMaterial {...redDome} emissive="#201009" />
+        <meshStandardMaterial ref={(el) => { domeMatRefs.current[0] = el; }} {...redDome} emissive={OUTPOST_DOME_EMISSIVE} emissiveIntensity={0} />
         <sphereGeometry args={[3.2, 32, 16, -OUTPOST_DOOR_WEDGE_RAD / 2, Math.PI * 2 - OUTPOST_DOOR_WEDGE_RAD, 0, Math.PI / 2]} />
       </mesh>
       {/* wedge patch above the lintel: the doorway is door-high, not dome-high */}
       <mesh position={[-4, 0, 0]}>
-        <meshStandardMaterial {...redDome} emissive="#201009" />
+        <meshStandardMaterial ref={(el) => { domeMatRefs.current[1] = el; }} {...redDome} emissive={OUTPOST_DOME_EMISSIVE} emissiveIntensity={0} />
         <sphereGeometry args={[3.2, 8, 6, -OUTPOST_DOOR_WEDGE_RAD / 2, OUTPOST_DOOR_WEDGE_RAD, 0, OUTPOST_DOOR_THETA]} />
       </mesh>
       {/* inner shell: what you see from inside (BackSide) + its patch */}
@@ -970,7 +1007,10 @@ function Outpost({ profile, walkerRef, outpostSiteOverride }) {
           light over the door spills onto the dome's flank at night */}
       <pointLight position={[-4, 2.3, 0]} color="#ffc98a" intensity={10} distance={12} decay={2} />
       <pointLight position={[-2.6, 1.9, 1.5]} color="#ffd9a0" intensity={5} distance={8} decay={2} />
-      <pointLight position={[-9.2, 2.1, 0]} color="#ffb37a" intensity={6} distance={10} decay={2} />
+      {/* porch light, strengthened (Merlin, Dec 6, 2026): the only
+          exterior spill, 6/10 was too weak to read — now 16/18
+          at night, a quarter of that by day. */}
+      <pointLight ref={porchRef} position={[-9.2, 2.1, 0]} color="#ffb37a" intensity={OUTPOST_PORCH_INTENSITY * 0.25} distance={OUTPOST_PORCH_DISTANCE} decay={2} />
       {/* ceiling light strip — the visible source of the ceiling light */}
       <mesh position={[-4, 2.55, 0]}>
         <boxGeometry args={[2.2, 0.06, 0.3]} />
@@ -978,7 +1018,7 @@ function Outpost({ profile, walkerRef, outpostSiteOverride }) {
       </mesh>
       {/* smaller dome */}
       <mesh position={[4, 0, 0]}>
-        <meshStandardMaterial {...redHull} emissive="#201009" />
+        <meshStandardMaterial ref={(el) => { domeMatRefs.current[2] = el; }} {...redHull} emissive={OUTPOST_DOME_EMISSIVE} emissiveIntensity={0} />
         <sphereGeometry args={[2.4, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
       </mesh>
       {/* connector tube between domes — wall-to-wall only
@@ -1033,10 +1073,28 @@ const WHEEL_SPOTS = [
   { x: 0.95, z: 1.05, front: false },
 ];
 
-function RoverModel({ roverRef }) {
+function RoverModel({ roverRef, nightFRef }) {
   const groupRef = useRef();
   const spinRefs = useRef([]);
   const steerRefs = useRef([]);
+  // Night lighting (Merlin, Dec 6, 2026): the headlights were
+  // FAKE — two unlit spheres, no light object — so the rover drove
+  // through darkness. One real spotlight between the lamps now
+  // (night-gated, 0 by day), plus a faint beam cone you can see
+  // in the dust; the lamp spheres stay the visible source.
+  const headlightRef = useRef();
+  const headlightTargetRef = useRef();
+  const beamRef = useRef();
+  useFrame(() => {
+    const nightF = nightFRef ? nightFRef.current : 0;
+    if (headlightRef.current) {
+      headlightRef.current.intensity = roverHeadlightIntensity(nightF);
+    }
+    if (beamRef.current) {
+      beamRef.current.visible = nightF > 0.05;
+      beamRef.current.material.opacity = 0.06 * nightF;
+    }
+  });
   // Wrapped in texture (lib/mars2/textures.js): dusty livery hull,
   // chevron-tread wheels, brushed mast and arms. Same rover, same
   // physics, same speed — texture only.
@@ -1115,7 +1173,10 @@ function RoverModel({ roverRef }) {
         <meshStandardMaterial {...redMetal} />
         <cylinderGeometry args={[0.03, 0.03, 0.35, 8]} />
       </mesh>
-      {/* headlights */}
+      {/* headlights — real light now (Merlin, Dec 6, 2026): one
+          spotlight between the lamps, aimed forward (-Z) at a
+          target 12 m ahead, plus a faint beam cone in the dust.
+          The lamp spheres stay the visible source. */}
       <mesh position={[-0.55, 0.85, -1.48]}>
         <sphereGeometry args={[0.09, 10, 10]} />
         <meshBasicMaterial color="#fff2c8" />
@@ -1123,6 +1184,22 @@ function RoverModel({ roverRef }) {
       <mesh position={[0.55, 0.85, -1.48]}>
         <sphereGeometry args={[0.09, 10, 10]} />
         <meshBasicMaterial color="#fff2c8" />
+      </mesh>
+      <spotLight
+        ref={headlightRef}
+        position={[0, 0.85, -1.48]}
+        color="#fff2c8"
+        intensity={0}
+        distance={ROVER_HEADLIGHT_DISTANCE}
+        angle={ROVER_HEADLIGHT_ANGLE}
+        penumbra={ROVER_HEADLIGHT_PENUMBRA}
+        decay={ROVER_HEADLIGHT_DECAY}
+        target={headlightTargetRef.current}
+      />
+      <object3D ref={headlightTargetRef} position={[0, 0.2, -12]} />
+      <mesh ref={beamRef} position={[0, 0.7, -4.5]} rotation={[Math.PI / 2, 0, 0]} visible={false}>
+        <coneGeometry args={[1.6, 6, 16, 1, true]} />
+        <meshBasicMaterial color="#fff2c8" transparent opacity={0} side={THREE.DoubleSide} depthWrite={false} />
       </mesh>
       {/* wheels on rocker arms */}
       {WHEEL_SPOTS.map((spot, i) => (
@@ -1480,6 +1557,37 @@ function PoseReporter({ walkerRef, onPoseChange }) {
 }
 
 // --- scene composition ---------------------------------------------------------
+// --- the night floor (Merlin, Dec 6, 2026) ------------------------------
+// The root cause was a moonless night: Dec 6 2026 was a new moon
+// 49° below the horizon at 21:00, so the rig's moonlight was
+// 0.000 and nothing took over — the world went black. This is the
+// floor that always lifts it: a red hemisphere + ambient (the red
+// night look, kept) and the fill directional's night lift. Every
+// intensity is nightF-driven and ZERO at full day, so the day
+// look is exactly unchanged. Mars 2 only — the shared DayNightRig
+// is never touched.
+function NightFloorLights({ nightFRef }) {
+  const hemiRef = useRef();
+  const ambientRef = useRef();
+  const fillRef = useRef();
+  useFrame(() => {
+    const nightF = nightFRef ? nightFRef.current : 0;
+    if (hemiRef.current) hemiRef.current.intensity = nightFloorHemiIntensity(nightF);
+    if (ambientRef.current) ambientRef.current.intensity = nightFloorAmbientIntensity(nightF);
+    if (fillRef.current) fillRef.current.intensity = nightFillIntensity(nightF);
+  });
+  return (
+    <>
+      <hemisphereLight ref={hemiRef} args={[NIGHT_FLOOR_HEMI_SKY, NIGHT_FLOOR_HEMI_GROUND, 0]} />
+      <ambientLight ref={ambientRef} args={[NIGHT_FLOOR_AMBIENT_COLOR, 0]} />
+      {/* cool fill from the opposite side so the night never goes
+          black (the Mars 1 pattern — same light, same reason) —
+          its intensity is nightF-driven now. */}
+      <directionalLight ref={fillRef} position={[-40, 24, 40]} intensity={NIGHT_FILL_DAY} color="#7a86a8" />
+    </>
+  );
+}
+
 function SceneContent({ profile, timeOfDay, mode, inputRef, roverCmd, onRoverChange, jumpRef, labelRef, shipCmd, onShipChange, flightAxis, onSpaceEnter, onHpChange, onRespawn, buildMode, buildState, buildPlots, buildAreas, selectedPlotId, onSelectPlot, buildDepotBonus = 0, outpostSiteOverride, onPoseChange }) {
   const orbitRef = useRef();
   const walkerRef = useRef(new THREE.Vector3(WALKER_SPAWN.x, EYE_HEIGHT, WALKER_SPAWN.z));
@@ -1497,6 +1605,12 @@ function SceneContent({ profile, timeOfDay, mode, inputRef, roverCmd, onRoverCha
   const flightAxisRef = useRef(flightAxis);
   flightAxisRef.current = flightAxis;
   const dayF = mars2DayFactor(timeOfDay);
+  // The night factor, shared with every light in the scene
+  // (Merlin, Dec 6, 2026): one ref, written here each render,
+  // read by the terrain, the outpost, the rover, the ship and the
+  // build layer in their useFrame — 0 at full day, 1 at full night.
+  const nightFRef = useRef(1 - dayF);
+  nightFRef.current = 1 - dayF;
   // One height law for everything standing on Mars 2: the mining
   // zones are levelled flat (lib/mars2/terrain.js), so the walker,
   // the rover, the ship and the chunks all read the same ground.
@@ -1605,15 +1719,16 @@ function SceneContent({ profile, timeOfDay, mode, inputRef, roverCmd, onRoverCha
       <Mars2SpaceBodies timeOfDay={timeOfDay} spaceFRef={spaceFRef} onEnter={onSpaceEnter} shipRef={shipRef} />
       <Mars2RedMoon timeOfDay={timeOfDay} />
       <Mars2Sun timeOfDay={timeOfDay} />
-      {/* cool fill from the opposite side so the night never goes
-          black (the Mars 1 pattern — same light, same reason). */}
-      <directionalLight position={[-40, 24, 40]} intensity={0.18} color="#7a86a8" />
+      {/* the night floor (Merlin, Dec 6, 2026): the red hemisphere
+          + ambient that lifts a moonless night, and the cool fill
+          whose intensity is nightF-driven now. */}
+      <NightFloorLights nightFRef={nightFRef} />
       <Mars2Stars profile={profile} opacity={1 - dayF} spaceFRef={spaceFRef} />
-      <Mars2StreamingTerrain profile={profile} />
+      <Mars2StreamingTerrain profile={profile} nightFRef={nightFRef} />
       <OlympusMons profile={profile} />
       <Mars2Cgi profile={profile} dayF={dayF} />
       <Mars2Weather profile={profile} dayF={dayF} spaceFRef={spaceFRef} />
-      <Outpost profile={profile} walkerRef={walkerRef} outpostSiteOverride={outpostSiteOverride} />
+      <Outpost profile={profile} walkerRef={walkerRef} outpostSiteOverride={outpostSiteOverride} nightFRef={nightFRef} />
       {/* Storm health: the ticker watches the storm + shelter and
           reports HP to the page; death respawns at the outpost. */}
       <Mars2HealthTicker walkerRef={walkerRef} yawRef={yawRef} modeRef={modeRef} outpost={outpost} groundHeight={groundHeight} onHpChange={onHpChange} onRespawn={onRespawn} />
@@ -1628,9 +1743,11 @@ function SceneContent({ profile, timeOfDay, mode, inputRef, roverCmd, onRoverCha
         selectedPlotId={selectedPlotId}
         onSelectPlot={onSelectPlot}
         depotBonus={buildDepotBonus}
+        nightFRef={nightFRef}
+        outpostSiteOverride={outpostSiteOverride}
       />
-      <RoverModel roverRef={roverRef} />
-      <ShipModel shipRef={shipRef} />
+      <RoverModel roverRef={roverRef} nightFRef={nightFRef} />
+      <ShipModel shipRef={shipRef} nightFRef={nightFRef} />
       <LabelProjector profile={profile} roverRef={roverRef} shipRef={shipRef} labelRef={labelRef} outpostSiteOverride={outpostSiteOverride} />
       <PoseReporter walkerRef={walkerRef} onPoseChange={onPoseChange} />
 
