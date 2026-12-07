@@ -173,7 +173,10 @@ test('orbStep without buildings: unchanged — the pure function stays free', ()
 // ── 5. wiring: the rig + OrbRig actually pass the fabric ─────────────
 
 test('wiring: the fly branch passes the city fabric to spinnerStep', () => {
-  assert.ok(sceneSrc.includes('}, clampedDt, allBuildings);'), 'spinnerStep gets allBuildings in the fly branch');
+  // Dec 7, 2026 — roofs round: the fly branch passes the collision set
+  // (seeded + megastructures) plus the roof ground, so the spinner
+  // lands on roofs instead of only the street.
+  assert.ok(sceneSrc.includes('}, clampedDt, collisionBuildings, (x, z, y) => roofHeightAt(x, z, allBuildings, y));'), 'spinnerStep gets collisionBuildings + roofHeightAt in the fly branch');
 });
 
 test('wiring: the chase camera is pushed out of building volumes', () => {
@@ -186,6 +189,9 @@ test('wiring: OrbRig passes the city fabric to orbStep', () => {
   assert.ok(sceneSrc.includes('buildings={allBuildings}'), 'the scene passes allBuildings into OrbRig');
 });
 
-test('wiring: the walk branch is untouched (still the 2D collision)', () => {
-  assert.ok(sceneSrc.includes('collideBuildings(nx, nz, allBuildings)'), 'walk still uses collideBuildings');
+test('wiring: the walk branch uses the 3D collision (roofs round)', () => {
+  // Dec 7, 2026 — roofs round: the walk branch is 3D-aware against the
+  // feet height, so a walker on a roof stands over their own building
+  // (no push) while a street walker is pushed out exactly as before.
+  assert.ok(sceneSrc.includes('collideBuildings3D(nx, playerRef.current.y ?? 0, nz, collisionBuildings)'), 'walk uses collideBuildings3D at the feet height');
 });
