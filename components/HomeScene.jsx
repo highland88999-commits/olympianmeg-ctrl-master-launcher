@@ -74,6 +74,9 @@ import { bandFlowOffset, spinAngle, lightningFlash } from '../lib/planet-cgi/mot
 // SHIPS part (Blade Runner / spacecraft push, Merlin Dec 6, 2026):
 // the Venus port — the premade base off Venus where ships are built.
 import VenusPort from './ships/VenusPort';
+// SHIPS part (ships foundation, Merlin Dec 7, 2026): the dock —
+// the three ships parked near the Venus Port platform.
+import ShipsDock from './ships/ShipsDock';
 
 function MarsBackground({ onSelect }) {
   const marsRef = useRef();
@@ -1972,6 +1975,11 @@ function HubScene({
             {/* SHIPS part (Blade Runner / spacecraft push, Merlin Dec 6, 2026):
                 the Venus port — premade base sticking out of Venus, ship-build platform. */}
             {!['diving_to_street', 'earth_roam'].includes(appState) && <VenusPort />}
+            {/* SHIPS part (ships foundation, Merlin Dec 7, 2026):
+                the dock — the three ships parked near the Venus Port
+                platform, so the player can see what they are building
+                toward. Same gate as the Venus port. */}
+            {!['diving_to_street', 'earth_roam'].includes(appState) && <ShipsDock />}
             {/* User-forged planets on the outward spiral (Merlin, 2026-10-30) */}
             {!['diving_to_street', 'earth_roam'].includes(appState) && <UserPlanets />}
             {/* The planetary system's grand rainbow rings — fixed frame
