@@ -25,7 +25,17 @@ test('nine planets, unique keys, every texture/video surface present', () => {
       continue;
     }
     assert.ok(existsSync('public' + p.texture), p.key + ' texture exists');
-    if (p.rings) assert.ok(existsSync('public' + p.rings.texture), p.key + ' ring texture exists');
+    if (p.rings) {
+      if (p.rings.rainbow) {
+        // Rainbow ring (Venus Port Glow round, Merlin Dec 8 ~07:19):
+        // procedurally generated on a canvas — no texture file.
+        // It still clears its own sphere, like Saturn's rings.
+        assert.ok(p.rings.inner > p.radius && p.rings.outer > p.rings.inner,
+          p.key + ' rainbow ring clears its sphere');
+      } else {
+        assert.ok(existsSync('public' + p.rings.texture), p.key + ' ring texture exists');
+      }
+    }
   }
   assert.ok(existsSync('public/planets/mars.jpg'), 'mars rewrap texture exists');
 });
