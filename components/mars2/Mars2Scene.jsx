@@ -61,6 +61,16 @@ import {
   ROVER_HEADLIGHT_DISTANCE, ROVER_HEADLIGHT_ANGLE, ROVER_HEADLIGHT_PENUMBRA,
   ROVER_HEADLIGHT_DECAY,
 } from '@/lib/mars2/night-lighting';
+// Light sources, bigger scale (Merlin, Dec 6, 2026): the user, the
+// windows and the holograms are light sources too — the same
+// glow-up concept as the night-lighting round, one scale bigger.
+import {
+  userLightIntensity, outpostWindowSpillIntensity,
+  USER_LIGHT_COLOR, USER_LIGHT_MARS2_MAX, USER_LIGHT_MARS2_DIST,
+  USER_LIGHT_DECAY,
+  OUTPOST_WINDOW_SPILL_COLOR, OUTPOST_WINDOW_SPILL_INTENSITY,
+  OUTPOST_WINDOW_SPILL_DIST, OUTPOST_WINDOW_SPILL_DECAY,
+} from '@/lib/light-sources';
 // The shared planet walker (Merlin, Nov 15, 2026 — the same
 // gravity logic on every planet): Mars 2's walk runs on it now —
 // real Mars gravity (3.71 m/s²) with the shared 3.0 m/s take-off,
@@ -756,6 +766,11 @@ function Outpost({ profile, walkerRef, outpostSiteOverride, nightFRef }) {
   // light is a real ref, so its strength follows nightF.
   const domeMatRefs = useRef([]);
   const porchRef = useRef();
+  // Window spill (Merlin, Dec 6, 2026): the dome windows are warm
+  // planes that threw no light outside — one spill light per dome,
+  // just outside the shell at the window band, night-gated like
+  // the porch light.
+  const windowSpillRef = useRef([]);
   useFrame(() => {
     const nightF = nightFRef ? nightFRef.current : 0;
     for (const m of domeMatRefs.current) {
@@ -764,6 +779,9 @@ function Outpost({ profile, walkerRef, outpostSiteOverride, nightFRef }) {
     if (porchRef.current) {
       porchRef.current.intensity = OUTPOST_PORCH_INTENSITY
         * (0.25 + 0.75 * nightF);
+    }
+    for (const l of windowSpillRef.current) {
+      if (l) l.intensity = outpostWindowSpillIntensity(nightF);
     }
   });
   const angle = useMemo(() => outpostDoorAngle(site), [site]);
@@ -1011,6 +1029,11 @@ function Outpost({ profile, walkerRef, outpostSiteOverride, nightFRef }) {
           exterior spill, 6/10 was too weak to read — now 16/18
           at night, a quarter of that by day. */}
       <pointLight ref={porchRef} position={[-9.2, 2.1, 0]} color="#ffb37a" intensity={OUTPOST_PORCH_INTENSITY * 0.25} distance={OUTPOST_PORCH_DISTANCE} decay={2} />
+      {/* window spill (Merlin, Dec 6, 2026): the dome windows throw
+          light onto the ground in front of them at night — one light
+          per dome, just outside the shell at the window band. */}
+      <pointLight ref={(el) => { windowSpillRef.current[0] = el; }} position={[-4, 1.8, 4.2]} color={OUTPOST_WINDOW_SPILL_COLOR} intensity={0} distance={OUTPOST_WINDOW_SPILL_DIST} decay={OUTPOST_WINDOW_SPILL_DECAY} />
+      <pointLight ref={(el) => { windowSpillRef.current[1] = el; }} position={[4, 1.6, 3.4]} color={OUTPOST_WINDOW_SPILL_COLOR} intensity={0} distance={OUTPOST_WINDOW_SPILL_DIST} decay={OUTPOST_WINDOW_SPILL_DECAY} />
       {/* ceiling light strip — the visible source of the ceiling light */}
       <mesh position={[-4, 2.55, 0]}>
         <boxGeometry args={[2.2, 0.06, 0.3]} />
@@ -1588,6 +1611,24 @@ function NightFloorLights({ nightFRef }) {
   );
 }
 
+// The user as a light source (Merlin, Dec 6, 2026): a lantern/headlamp
+// glow that rides with the walker, so the ground at their feet is lit
+// at night even away from structures. One light that follows the
+// camera; night-gated like the rest of the round (0 by day).
+function UserLight({ nightFRef }) {
+  const camera = useThree((s) => s.camera);
+  const lightRef = useRef();
+  useFrame(() => {
+    if (!lightRef.current) return;
+    lightRef.current.position.copy(camera.position);
+    lightRef.current.position.y -= 0.2;
+    lightRef.current.intensity = userLightIntensity(nightFRef ? nightFRef.current : 0, USER_LIGHT_MARS2_MAX);
+  });
+  return (
+    <pointLight ref={lightRef} color={USER_LIGHT_COLOR} distance={USER_LIGHT_MARS2_DIST} decay={USER_LIGHT_DECAY} intensity={0} />
+  );
+}
+
 function SceneContent({ profile, timeOfDay, mode, inputRef, roverCmd, onRoverChange, jumpRef, labelRef, shipCmd, onShipChange, flightAxis, onSpaceEnter, onHpChange, onRespawn, buildMode, buildState, buildPlots, buildAreas, selectedPlotId, onSelectPlot, buildDepotBonus = 0, outpostSiteOverride, onPoseChange }) {
   const orbitRef = useRef();
   const walkerRef = useRef(new THREE.Vector3(WALKER_SPAWN.x, EYE_HEIGHT, WALKER_SPAWN.z));
@@ -1683,8 +1724,14 @@ function SceneContent({ profile, timeOfDay, mode, inputRef, roverCmd, onRoverCha
         if (canDismountShip(ship)) {
           const spot = dismountShip(ship);
           walkerRef.current.set(spot.x, groundHeight(spot.x, spot.z) + EYE_HEIGHT, spot.z);
-          yawRef.current = spot.heading;
-          pitchRef.current = -0.05;
+          // Look stays where left (orb-spaceship camera rule,
+          // Merlin, Dec 7 ~06:09–06:11): carry the flight look the
+          // ShipRig publishes on spaceFRef, so stepping out does
+          // not snap the view back to the ship's heading.
+          const flyYaw = Number.isFinite(spaceFRef.current.lookYaw) ? spaceFRef.current.lookYaw : 0;
+          const flyPitch = Number.isFinite(spaceFRef.current.lookPitch) ? spaceFRef.current.lookPitch : -0.05;
+          yawRef.current = spot.heading + flyYaw;
+          pitchRef.current = flyPitch;
           if (onShipChange) onShipChange({ active: false, speedKmh: 0, altitudeM: 0, landed: true, landing: false, canLand: true });
         } else {
           // Airborne: land itself — there is a dune to land on
@@ -1723,6 +1770,9 @@ function SceneContent({ profile, timeOfDay, mode, inputRef, roverCmd, onRoverCha
           + ambient that lifts a moonless night, and the cool fill
           whose intensity is nightF-driven now. */}
       <NightFloorLights nightFRef={nightFRef} />
+      {/* the user as a light source (Merlin, Dec 6, 2026): a lantern
+          glow that follows the walker at night. */}
+      <UserLight nightFRef={nightFRef} />
       <Mars2Stars profile={profile} opacity={1 - dayF} spaceFRef={spaceFRef} />
       <Mars2StreamingTerrain profile={profile} nightFRef={nightFRef} />
       <OlympusMons profile={profile} />
