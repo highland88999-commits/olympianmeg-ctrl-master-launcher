@@ -18,10 +18,11 @@
 // - TRACKING URLS UNTOUCHED: every affiliate link is byte-identical to
 //   the verified impact.com value — never altered.
 // - The placeholder house video (public/billboards/house-ad-space.mp4,
-//   the Batman video) still exists: the re-cut could not be generated
-//   (the video tool refused the Justice League likenesses twice, named
-//   and original-heroes alike), so the current Batman video stays live
-//   until Merlin picks a different direction for it.
+//   the Batman video) was REMOVED Dec 8, 2026: Merlin ordered all ads
+//   removed and the screens rendered black, so the house video (and
+//   every other billboard creative) is archived in
+//   ~/workspace/billboards-remove/archive/, not shipped. The re-cut
+//   note above is superseded by that order.
 // Run: node --test tests/billboard-no-repeaters.test.mjs (from the repo root).
 // No browser, no network — pure wired-source audits.
 import { test } from 'node:test';
@@ -120,10 +121,10 @@ test('every videoSrc file exists on disk', () => {
   }
 });
 
-test('the placeholder house video still exists on disk', () => {
+test('the placeholder house video is removed from the shipped billboards (Dec 8, all ads removed)', () => {
   assert.ok(
-    fileExists('/billboards/house-ad-space.mp4'),
-    'house-ad-space.mp4 (the Batman placeholder video) must still be shipped'
+    !fileExists('/billboards/house-ad-space.mp4'),
+    'house-ad-space.mp4 was removed with all ads (Dec 8, 2026) — archived in ~/workspace/billboards-remove/archive/, not shipped'
   );
 });
 
