@@ -18,6 +18,7 @@
 // house supercar (wedge-supercar) through lib/earth/vehicle-model.
 
 import { mulberry32 } from '@/lib/fortress/pluto';
+import { wireWrapTexture } from '@/lib/hub/wrap-textures';
 import { buildFortressReturnPortal } from '@/components/fortress/ReturnPortal';
 import { yawFacing } from '@/lib/fortress/return-portal';
 
@@ -54,6 +55,13 @@ export function buildChristmasLightDriveWorld(THREE, scene) {
     return m;
   };
   const makeGeo = (g) => { disposables.push(g); return g; };
+
+  // Hub graphics (Dec 8, 2026): the light-drive wraps — loaded with a
+  // TextureLoader (this builds imperatively) and applied when they
+  // land; plain colours meanwhile, never a hole. One shared material
+  // per wrap so each graphic loads once.
+  const wrapLoader = new THREE.TextureLoader();
+  const wireWrap = (material, surface) => wireWrapTexture(THREE, wrapLoader, material, surface);
 
   // ——— Light: night ambient, a cold moon, warm pools at the start. ———
   group.add(new THREE.AmbientLight(0x8fa8cc, 0.7));
@@ -117,18 +125,22 @@ export function buildChristmasLightDriveWorld(THREE, scene) {
   group.add(stars);
 
   // ——— The ground: a wide snow field with soft drift mounds. ———
+  const groundMat = makeMat({ color: 0xdfeaf8, roughness: 0.95, metalness: 0 });
+  wireWrap(groundMat, 'lightdrive-snow-ground');
   const ground = new THREE.Mesh(
     makeGeo(new THREE.CircleGeometry(220, 48)),
-    makeMat({ color: 0xdfeaf8, roughness: 0.95, metalness: 0 }),
+    groundMat,
   );
   ground.rotation.x = -Math.PI / 2;
   track(ground);
   for (let i = 0; i < 12; i++) {
     const a = rand() * Math.PI * 2;
     const d = 115 + rand() * 90;
+    const moundMat = makeMat({ color: 0xd7e6f5, roughness: 1, metalness: 0 });
+    wireWrap(moundMat, 'lightdrive-snow-mounds');
     const mound = new THREE.Mesh(
       makeGeo(new THREE.SphereGeometry(4 + rand() * 7, 16, 10)),
-      makeMat({ color: 0xd7e6f5, roughness: 1, metalness: 0 }),
+      moundMat,
     );
     mound.scale.y = 0.22;
     mound.position.set(Math.cos(a) * d, 0, Math.sin(a) * d);
@@ -137,6 +149,7 @@ export function buildChristmasLightDriveWorld(THREE, scene) {
 
   // ——— The road: a dark asphalt ring, pale edge lines, dashes. ———
   const roadMat = makeMat({ color: 0x1c1e24, roughness: 0.9, metalness: 0 });
+  wireWrap(roadMat, 'lightdrive-road');
   const road = new THREE.Mesh(
     makeGeo(new THREE.RingGeometry(ROAD_R - ROAD_HALF_WIDTH, ROAD_R + ROAD_HALF_WIDTH, 96)),
     roadMat,
@@ -145,6 +158,7 @@ export function buildChristmasLightDriveWorld(THREE, scene) {
   road.position.y = 0.02;
   track(road);
   const edgeMat = makeMat({ color: 0xe8e8e8, roughness: 0.8, metalness: 0 });
+  wireWrap(edgeMat, 'lightdrive-road-edge');
   for (const [inner, outer] of [
     [ROAD_R - ROAD_HALF_WIDTH - 0.3, ROAD_R - ROAD_HALF_WIDTH + 0.15],
     [ROAD_R + ROAD_HALF_WIDTH - 0.15, ROAD_R + ROAD_HALF_WIDTH + 0.3],
@@ -167,9 +181,11 @@ export function buildChristmasLightDriveWorld(THREE, scene) {
   }
 
   // ——— Start line: a white strip across the road at angle 0. ———
+  const crosswalkMat = makeMat({ color: 0xffffff, roughness: 0.7, metalness: 0 });
+  wireWrap(crosswalkMat, 'lightdrive-crosswalk');
   const startStrip = new THREE.Mesh(
     makeGeo(new THREE.PlaneGeometry(ROAD_HALF_WIDTH * 2, 1.2)),
-    makeMat({ color: 0xffffff, roughness: 0.7, metalness: 0 }),
+    crosswalkMat,
   );
   startStrip.rotation.x = -Math.PI / 2;
   startStrip.rotation.z = Math.PI / 2;
@@ -178,6 +194,7 @@ export function buildChristmasLightDriveWorld(THREE, scene) {
 
   // ——— Bulbs: five shared colours, one shared sphere. ———
   const bulbGeo = makeGeo(new THREE.SphereGeometry(0.14, 8, 6));
+  const BULB_SURFACES = ['lightdrive-bulb-red', 'lightdrive-bulb-green', 'lightdrive-bulb-gold', 'lightdrive-bulb-blue', 'lightdrive-bulb-pink'];
   const bulbMats = [
     makeMat({ color: 0xff4d4d, emissive: 0xff2222, emissiveIntensity: 2.2 }),
     makeMat({ color: 0x51ff7a, emissive: 0x22cc44, emissiveIntensity: 2.2 }),
@@ -185,6 +202,7 @@ export function buildChristmasLightDriveWorld(THREE, scene) {
     makeMat({ color: 0x66b3ff, emissive: 0x2288ff, emissiveIntensity: 2.2 }),
     makeMat({ color: 0xff8ce6, emissive: 0xff44cc, emissiveIntensity: 2.2 }),
   ];
+  bulbMats.forEach((m, i) => wireWrap(m, BULB_SURFACES[i]));
   let bulbIndex = 0;
   const addBulb = (x, y, z) => {
     const bulb = new THREE.Mesh(bulbGeo, bulbMats[bulbIndex % bulbMats.length]);
@@ -194,6 +212,7 @@ export function buildChristmasLightDriveWorld(THREE, scene) {
     return bulb;
   };
   const goldBulbMat = makeMat({ color: 0xffe066, emissive: 0xffc400, emissiveIntensity: 2.4 });
+  wireWrap(goldBulbMat, 'lightdrive-bulb-gold-2');
   const addGoldBulb = (x, y, z) => {
     const bulb = new THREE.Mesh(bulbGeo, goldBulbMat);
     bulb.position.set(x, y, z);
@@ -286,7 +305,9 @@ export function buildChristmasLightDriveWorld(THREE, scene) {
   // ——— Lit pines: inside and outside the ring, clear of the road,
   // each wearing a few coloured bulbs. ———
   const pineMat = makeMat({ color: 0x1d4d2b, roughness: 0.95, metalness: 0 });
+  wireWrap(pineMat, 'lightdrive-pine');
   const trunkMat = makeMat({ color: 0x4a3220, roughness: 0.95, metalness: 0 });
+  wireWrap(trunkMat, 'lightdrive-pine-trunk');
   const trunkGeo = makeGeo(new THREE.CylinderGeometry(0.25, 0.35, 1.6, 8));
   const pineGeoA = makeGeo(new THREE.ConeGeometry(2.2, 3.4, 8));
   const pineGeoB = makeGeo(new THREE.ConeGeometry(1.6, 2.8, 8));
