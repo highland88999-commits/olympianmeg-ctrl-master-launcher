@@ -11,10 +11,17 @@ import { AGENT_FORGE_MENU, AGENT_ENGINE_MENU } from '@/lib/god-menus';
 import SatelliteMenu from '@/components/SatelliteMenu';
 import { MenuHeaderDecor } from '@/components/PortalSeasonalDecor';
 import { orbitTime, orbitPositionFor, PLANETS } from '@/lib/god-orbits';
+import { texturePath } from '@/lib/textures/catalog';
+import { hubMenuSurface } from '@/lib/hub/wraps';
 import { GOD_TOWER_SPOTS, GOD_TOWER_POS, BABEL_POS, ARTEMIS_POS } from '@/lib/home-positions';
 import SettingsGear from '@/components/SettingsGear';
 import { fetchRiderState, saveRiderState, DISMOUNT_EYE, nextFlightAxis } from '@/lib/rider-state';
 import { flightAxisLabel } from '@/lib/flight-axis';
+// Hub menu pills (Dec 8, 2026): the hub graphics for the FLIGHT AXIS
+// pill and the tap-hint pill — DOM backgrounds via texturePath(), never
+// loaded into the 3D scene. Menu pills never glow (package glow rule).
+const HUB_FLIGHT_AXIS_PILL_BG = texturePath(hubMenuSurface('flight-axis-pill'));
+const HUB_TAP_HINT_PILL_BG = texturePath(hubMenuSurface('tap-hint-pill'));
 import FlightAxisStreaks from '@/components/FlightAxisStreaks';
 import HubPulseGlow from '@/components/HubPulseGlow';
 import BaseballButtonBall from '@/components/BaseballButtonBall';
@@ -1444,7 +1451,7 @@ function NexusHub() {
           type="button"
           onClick={toggleFlightAxis}
           className="absolute left-1/2 -translate-x-1/2 z-[70] ui-element pointer-events-auto flex items-center gap-2 rounded-full border border-cyan-500/40 bg-zinc-950/90 pl-3 pr-4 py-1.5 shadow-lg backdrop-blur-md"
-          style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 18px)', ...chromeHiddenStyle }}
+          style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 18px)', ...(HUB_FLIGHT_AXIS_PILL_BG ? { backgroundImage: `url(${HUB_FLIGHT_AXIS_PILL_BG})`, backgroundSize: 'cover', backgroundPosition: 'center' } : {}), ...chromeHiddenStyle }}
           aria-pressed={flightAxis === 'vertical'}
           aria-label={`Flight axis: ${flightAxisLabel(flightAxis)}. Tap to switch to ${flightAxis === 'vertical' ? 'horizontal' : 'vertical'} movement.`}
           title="Switch flight axis"
@@ -1749,7 +1756,7 @@ function NexusHub() {
           hint stands down while the orb is up. */}
       {(user || cloudOffline) && appState === 'hub_freeroam' && !showEarthVehicleSelect && (
         <div className="absolute left-1/2 -translate-x-1/2 z-40 pointer-events-none" style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 63px)', ...chromeHiddenStyle }}>
-          <div className="text-[10px] tracking-[0.25em] uppercase text-cyan-300/70 bg-black/40 px-4 py-2 rounded-full border border-cyan-500/20">
+          <div className="text-[10px] tracking-[0.25em] uppercase text-cyan-300/70 bg-black/40 px-4 py-2 rounded-full border border-cyan-500/20" style={HUB_TAP_HINT_PILL_BG ? { backgroundImage: `url(${HUB_TAP_HINT_PILL_BG})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
             {t('earth.tapHint')}
           </div>
         </div>
