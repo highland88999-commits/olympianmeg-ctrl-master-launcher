@@ -208,7 +208,8 @@ test('roofPortalCrossing: only a walker standing on the roof can trip it', () =>
 
 test('buildingBeacons: one beam above each walkable building', () => {
   const beacons = buildingBeacons();
-  assert.equal(beacons.length, 2, 'Tyrell HQ + the Bradbury');
+  // Phase 2 adds Wallace HQ + K's apartment (Dec 7, 2026).
+  assert.equal(beacons.length, 4, 'Tyrell HQ + the Bradbury + Wallace HQ + K\'s apartment');
   const tyrell = beacons.find((b) => b.buildingId === 'tyrell-hq');
   const brad = beacons.find((b) => b.buildingId === 'teal-city-b100');
   assert.equal(tyrell.x, -580, 'Tyrell beacon over the near pyramid');
@@ -219,6 +220,16 @@ test('buildingBeacons: one beam above each walkable building', () => {
   assert.equal(brad.z, bradbury.z, 'Bradbury beacon over the building');
   assert.equal(brad.baseY, 143, 'rises from the roof');
   assert.equal(brad.color, '#00e5ff', 'teal, the Bradbury\'s city colour');
+  const wallace = beacons.find((b) => b.buildingId === 'wallace-hq');
+  const k = beacons.find((b) => b.buildingId === 'gold-city-b99');
+  assert.equal(wallace.x, 650, 'Wallace beacon over the Gold City tower');
+  assert.equal(wallace.z, 420, 'Wallace beacon over the Gold City tower');
+  assert.equal(wallace.baseY, 140, 'rises from the tower top');
+  assert.equal(wallace.color, '#ff8c1a', 'orange, Gold City neon');
+  assert.ok(Math.abs(k.x - 722.37) < 0.05, 'K beacon over gold-city-b99');
+  assert.ok(Math.abs(k.z - 423.47) < 0.05, 'K beacon over gold-city-b99');
+  assert.equal(k.baseY, 38, 'rises from the block roof');
+  assert.equal(k.color, '#ff8c1a', 'orange, the flat\'s seeded neon');
 });
 
 // ── 6. compass: the big 3, round pins, never the city diamonds ──────────
