@@ -26,9 +26,12 @@
 
 'use client';
 
+import { useFrame } from '@react-three/fiber';
 import { SEED_PARTS, SEED_JET_GLOW_COLOR, SEED_GOLD_COLOR } from '../../lib/ships/seed';
+import { SHIP_EXTERIOR_GLOW, BOOSTER_FLOW, scrollFlowTexture } from '../../lib/ships/glow';
 import { placeusSurfaceForPart } from '../../lib/ships/wraps';
 import { useShipWrapTextures, wrapTextureFor } from './shipTextures';
+import OneWayMirror from './OneWayMirror';
 
 function partMaterial(part, textures) {
   const surface = placeusSurfaceForPart(part.id);
@@ -45,26 +48,43 @@ function partMaterial(part, textures) {
     if (!tex) return <meshStandardMaterial color="#1c2733" emissive="#3f8cff" emissiveIntensity={0.8} roughness={0.4} metalness={0.6} />;
     return <meshStandardMaterial map={tex} emissiveMap={tex} color="#ffffff" emissive="#3f8cff" emissiveIntensity={0.8} roughness={0.4} metalness={0.6} />;
   }
+  // HULL GLOW (Venus Port round, Dec 8): the plain hull parts
+  // (antenna, jets, hull) emit the ship's warm gold at low
+  // intensity — the wrap is the surface, the glow is the
+  // light. The gold discs, sensor and jet-glow keep their own
+  // stronger emissive; canopy + portholes stay real glass.
+  const glow = SHIP_EXTERIOR_GLOW.placeus;
   if (part.material === 'antenna') {
-    if (!tex) return <meshStandardMaterial color="#3a4048" roughness={0.6} metalness={0.6} />;
-    return <meshStandardMaterial map={tex} color="#ffffff" roughness={0.6} metalness={0.6} />;
+    if (!tex) return <meshStandardMaterial color="#3a4048" emissive={glow.emissive} emissiveIntensity={glow.emissiveIntensity} roughness={0.6} metalness={0.6} />;
+    return <meshStandardMaterial map={tex} emissiveMap={tex} color="#ffffff" emissive={glow.emissive} emissiveIntensity={glow.emissiveIntensity} roughness={0.6} metalness={0.6} />;
   }
   if (part.material === 'jet') {
-    if (!tex) return <meshStandardMaterial color="#1a1a1a" roughness={0.9} metalness={0.4} />;
-    return <meshStandardMaterial map={tex} color="#ffffff" roughness={0.9} metalness={0.4} />;
+    if (!tex) return <meshStandardMaterial color="#1a1a1a" emissive={glow.emissive} emissiveIntensity={glow.emissiveIntensity} roughness={0.9} metalness={0.4} />;
+    return <meshStandardMaterial map={tex} emissiveMap={tex} color="#ffffff" emissive={glow.emissive} emissiveIntensity={glow.emissiveIntensity} roughness={0.9} metalness={0.4} />;
   }
   if (part.material === 'exhaust-warm') {
     if (!tex) return <meshStandardMaterial color={SEED_JET_GLOW_COLOR} emissive={SEED_JET_GLOW_COLOR} emissiveIntensity={1.2} transparent opacity={0.7} roughness={0.4} />;
     return <meshStandardMaterial map={tex} emissiveMap={tex} color="#ffffff" emissive={SEED_JET_GLOW_COLOR} emissiveIntensity={1.2} transparent opacity={0.7} roughness={0.4} />;
   }
-  if (!tex) return <meshStandardMaterial color="#2a2f38" roughness={0.7} metalness={0.6} />;
-  return <meshStandardMaterial map={tex} color="#ffffff" roughness={0.7} metalness={0.6} />;
+  if (!tex) return <meshStandardMaterial color="#2a2f38" emissive={glow.emissive} emissiveIntensity={glow.emissiveIntensity} roughness={0.7} metalness={0.6} />;
+  return <meshStandardMaterial map={tex} emissiveMap={tex} color="#ffffff" emissive={glow.emissive} emissiveIntensity={glow.emissiveIntensity} roughness={0.7} metalness={0.6} />;
 }
 
 function SeedPart({ part, textures }) {
   const [x, y, z] = part.position;
   const rotation = part.rotation || [0, 0, 0];
   if (part.geometry === 'sphere') {
+    // ONE-WAY MIRROR (Venus Port round, Dec 8): the cockpit
+    // canopy only — a dark mirror point from outside, clear
+    // from inside. The portholes keep their plain real glass
+    // (they are not the cockpit).
+    if (part.id === 'cockpit-canopy') {
+      return (
+        <OneWayMirror position={[x, y, z]} rotation={rotation}>
+          <sphereGeometry args={[part.size.radius, 32, 32]} />
+        </OneWayMirror>
+      );
+    }
     return (
       <mesh position={[x, y, z]} rotation={rotation}>
         <sphereGeometry args={[part.size.radius, 32, 32]} />
@@ -98,6 +118,14 @@ function SeedPart({ part, textures }) {
 
 export default function PlaceusShip({ position = [0, 0, 0], scale = 1 }) {
   const textures = useShipWrapTextures('placeus', 'exterior');
+  useFrame((state, delta) => {
+    // BOOSTER FLOW (Venus Port round, Dec 8): the warm jet glow
+    // streams aft with its light (the Fortress beacon pattern
+    // — the graphic IS the light, its offset scrolls along the
+    // flow axis). The texture is both map and emissiveMap, so
+    // both move together.
+    scrollFlowTexture(wrapTextureFor(textures, 'placeus', 'placeus-jet-glow'), delta, BOOSTER_FLOW['placeus-jet-glow']);
+  });
   return (
     <group position={position} scale={scale}>
       {SEED_PARTS.map((part) => <SeedPart key={part.id} part={part} textures={textures} />)}
