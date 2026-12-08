@@ -41,6 +41,8 @@ import { texturePath } from '@/lib/textures/catalog';
 import { isOrbTouch } from '@/lib/blade-runner/look';
 import { SPINNER_TOP_SPEED_MPS, spinnerSpawn } from '@/lib/blade-runner/spinner';
 import { buildingBeacons } from '@/lib/blade-runner/interiors';
+import MemoryVaultPanel from '@/components/blade-runner/MemoryVaultPanel';
+import { VAULT_BUILDING_ID, fetchMyVaultCopies, fetchVaultNotifications, fetchVaultOrbs } from '@/lib/blade-runner/memory-vault';
 import { ORB_TOP_SPEED_MPS, orbSpawn, summonOrbState } from '@/lib/blade-runner/orb';
 // SOUL HEAT (Merlin, Dec 6 ~08:43 — 'top left for soul heat'):
 // the soul population control display, mounted top left on this HUD.
@@ -183,6 +185,16 @@ export default function BladeRunnerPage() {
   });
   const [soulOpen, setSoulOpen] = useState(false);
   const [soulView, setSoulView] = useState('stars'); // 'stars' | 'ascended'
+  // THE MEMORY VAULT (Merlin, Dec 8, 2026): Ana Stelline's lab. The
+  // panel shows while the walker is inside the Vault; the scene's
+  // VaultRoom reads vaultOrbs / vaultForming / vaultSlotted.
+  const [insideVault, setInsideVault] = useState(false);
+  const [vaultOrbs, setVaultOrbs] = useState([]);
+  const [vaultCopies, setVaultCopies] = useState([]);
+  const [vaultNotifications, setVaultNotifications] = useState([]);
+  const [vaultPending, setVaultPending] = useState(false);
+  const [vaultForming, setVaultForming] = useState(null);
+  const [vaultSlotted, setVaultSlotted] = useState(null);
 
   // The kill hook (lib/land-of-the-dead/souls.js) writes the same
   // device-local store; re-read it so the chip stays live.
@@ -278,8 +290,12 @@ export default function BladeRunnerPage() {
   }, []);
 
   // Near-station check: the BOARD TRAIN orb only shows at a station.
+  // The same tick watches the Vault door: entering Ana Stelline's lab
+  // raises insideVault, which mounts the Vault panel + loads its data.
   useEffect(() => {
     const id = setInterval(() => {
+      const inVault = interiorRef.current.buildingId === VAULT_BUILDING_ID;
+      setInsideVault((prev) => (prev === inVault ? prev : inVault));
       if (modeRef.current !== 'walk') {
         setNearStation(null);
         return;
@@ -289,6 +305,40 @@ export default function BladeRunnerPage() {
     }, 500);
     return () => clearInterval(id);
   }, []);
+
+  // THE MEMORY VAULT (Merlin, Dec 8, 2026): token + data load. Silent
+  // when signed out or the Vault SQL has not run yet — the panel shows
+  // its honest pending state instead, and the next entry retries.
+  const getVaultToken = useCallback(async () => {
+    const { supabase } = await import('@/lib/supabase');
+    const { data: { session } } = await supabase.auth.getSession();
+    return session?.access_token || null;
+  }, []);
+
+  const refreshVault = useCallback(async () => {
+    try {
+      const token = await getVaultToken();
+      if (!token) return;
+      const [o, c, n] = await Promise.all([
+        fetchVaultOrbs(token),
+        fetchMyVaultCopies(token),
+        fetchVaultNotifications(token),
+      ]);
+      if (o.unavailable || c.unavailable || n.unavailable) { setVaultPending(true); return; }
+      setVaultPending(false);
+      if (o.ok) setVaultOrbs(o.orbs);
+      if (c.ok) setVaultCopies(c.copies);
+      if (n.ok) setVaultNotifications(n.notifications);
+    } catch { /* silent — the panel keeps its last data */ }
+  }, [getVaultToken]);
+
+  // Inside the Vault, load its data; leaving clears the slotted copy
+  // (taking it out of the slot stops the memory).
+  useEffect(() => {
+    if (!insideVault) { setVaultSlotted(null); return undefined; }
+    refreshVault();
+    return undefined;
+  }, [insideVault, refreshVault]);
 
   useEffect(() => {
     try {
@@ -668,10 +718,27 @@ export default function BladeRunnerPage() {
             mountedInteriorsRef={mountedInteriorsRef}
             projectionRef={projectionRef}
             cutoffRef={cutoffRef}
+            vaultOrbs={vaultOrbs}
+            vaultForming={vaultForming}
+            vaultSlottedId={vaultSlotted ? vaultSlotted.orbId : null}
           />
         </Canvas>
       </div>
       ) : null}
+      {entered && insideVault && (
+        <MemoryVaultPanel
+          orbs={vaultOrbs}
+          copies={vaultCopies}
+          notifications={vaultNotifications}
+          pending={vaultPending}
+          forming={vaultForming}
+          slotted={vaultSlotted}
+          getToken={getVaultToken}
+          onFormingChange={setVaultForming}
+          onSlotChange={setVaultSlotted}
+          onRefresh={refreshVault}
+        />
+      )}
       {(!entered || pickerOpen) && (
         <div
           data-testid="picker-background"
