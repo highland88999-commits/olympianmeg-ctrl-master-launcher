@@ -20,7 +20,7 @@ import {
   JUPITER1_PLOTS, JUPITER1_AREAS, loadBuildState, saveBuildState,
   buildHeliumMine, buildCrewDeck, buildDepot, upgradeBuilding, recruitCrew, assignCrew,
   tickBuildings, collectBuilding, collectAllBuildings, autoCollect,
-  depotStorageBonus, mergeServerMineClaims, mineClaimsForSave,
+  depotStorageBonus, mergeServerMineClaims, mineClaimsForSave, tradeMaterials,
 } from '@/lib/jupiter1/build-mode';
 import { fetchMyHeliumClaims, saveMyHeliumClaims } from '@/lib/jupiter1/mines-client';
 import { canLeaveHub } from '@/lib/ships/helium';
@@ -31,6 +31,7 @@ import { materialById, materialItemFor, MARS_MINE_MATERIAL_IDS } from '@/lib/eco
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import Jupiter1BuildPanel from '@/components/jupiter1/Jupiter1BuildPanel';
 import { texturePath } from '@/lib/textures/catalog';
+import { REALM_INFO_FADE_MS } from '@/components/useRealmInfoFade';
 import { jupiter1MenuSurface } from '@/lib/jupiter1/wraps';
 
 // The R3F scene loads client-side only (WebGL).
@@ -61,6 +62,19 @@ export default function Jupiter1Page() {
   const [buildNotice, setBuildNotice] = useState('');
   const [buildPanelCollapsed, setBuildPanelCollapsed] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [speed, setSpeed] = useState(0);
+  // INFO BAR FADE (Merlin, Dec 8 ~10:33): the top bar fades 7 s
+  // after the page loads (the standing 7-second rule — the Blade
+  // Runner pattern: fade at 7000 ms, 600 ms opacity transition).
+  // Tapping the area where the bar was brings it back, and it
+  // stays back until the bar itself is tapped again (a toggle).
+  // The 7 s timer runs once, on mount only — a restored bar does
+  // NOT fade again on its own.
+  const [infoHidden, setInfoHidden] = useState(false);
+  useEffect(() => {
+    const fade = setTimeout(() => setInfoHidden(true), 7000);
+    return () => clearTimeout(fade);
+  }, []);
   const [hasShip, setHasShip] = useState(false);
 
   // The fleet (built ships) is device-local: read it on mount
@@ -286,6 +300,18 @@ export default function Jupiter1Page() {
     setBuildNotice(`Collected all — ${res.yields.map((y) => `${y.qty} ${(materialById(y.id) || {}).name || y.id}`).join(' + ')} into the backpack.`);
   }
 
+  function handleTrade(fromId, toId, units) {
+    const res = tradeMaterials(wallet, fromId, toId, units);
+    if (!res.ok) { setBuildNotice(res.reason); return; }
+    updateBackpack((rec) => {
+      let next = removeItem(rec, res.spent.id, res.spent.qty);
+      const item = materialItemFor(res.gained.id, res.gained.qty, 'jupiter-1-trade');
+      if (item) next = addItem(next, item);
+      return next;
+    });
+    setBuildNotice(`Traded ${res.spent.qty} ${(materialById(res.spent.id) || {}).name || res.spent.id} for ${res.gained.qty} ${(materialById(res.gained.id) || {}).name || res.gained.id}.`);
+  }
+
   function handleRecruit() {
     const res = recruitCrew(buildState, wallet);
     if (!res.ok) { setBuildNotice(res.reason); return; }
@@ -326,18 +352,46 @@ export default function Jupiter1Page() {
         buildMode={buildMode}
         selectedPlotId={selectedPlotId}
         onSelectPlot={handleSelectPlot}
+        onSpeed={setSpeed}
       />
 
-      {/* Title + leave-hub gate, top-left. */}
-      <div style={{ position: 'absolute', top: 12, left: 140, zIndex: 6, pointerEvents: 'none', lineHeight: 1.5, backgroundImage: infobarBg ? `url(${infobarBg})` : undefined, backgroundSize: 'cover', borderRadius: 10 }}>
+      {/* Title + leave-hub gate, top-left. Speed lives here now (the
+          scene reports it up) — the old speed pill overlapped the
+          portal orb and the title. The world description moved to
+          the build panel, where it fits. Right margin 84 clears the
+          FULL orb (left edge at right:68) by 16 px; the build panel
+          sits below it at top:116. Tap the bar to hide it; tap the
+          area again to bring it back. */}
+      <div
+        role="button"
+        aria-label="Hide info bar"
+        title="Tap to hide the info bar"
+        onClick={() => setInfoHidden(true)}
+        style={{ position: 'absolute', top: 12, left: 140, right: 84, zIndex: 6, pointerEvents: infoHidden ? 'none' : 'auto', cursor: 'pointer', lineHeight: 1.5, backgroundImage: infobarBg ? `url(${infobarBg})` : undefined, backgroundSize: 'cover', borderRadius: 10, opacity: infoHidden ? 0 : 1, transition: `opacity ${REALM_INFO_FADE_MS}ms ease-out` }}
+      >
         <div style={{ fontSize: 15, letterSpacing: 3, fontWeight: 800 }}>🪐 JUPITER 1</div>
         <div style={{ fontSize: 12, color: '#b9c4d6' }}>
-          Skim helium from the atmosphere — no solid ground, just clouds and storms.
+          SPEED {speed} m/s · DRAG TO LOOK
         </div>
         <div style={{ fontSize: 12, color: gate.ok ? '#9dffb0' : '#ffd9a0' }}>
           Leave-hub gate: ship built {gate.hasShip ? 'yes' : 'no'} · helium {gate.helium}/{gate.needed} · {gate.ok ? 'gate OPEN' : 'gate locked'}
         </div>
       </div>
+
+      {/* Info-bar restore target — when the bar has faded, this
+          invisible tap target sits exactly where the bar was
+          (top:12, left:140, right:84, down to the panel top at
+          y=116). Tapping it brings the bar back; it stays back
+          until the bar itself is tapped again. */}
+      {infoHidden && (
+        <div
+          role="button"
+          aria-label="Show info bar"
+          title="Tap to show the info bar"
+          onClick={() => setInfoHidden(false)}
+          style={{ position: 'absolute', top: 12, left: 140, right: 84, height: 104, zIndex: 6, cursor: 'pointer' }}
+        />
+      )}
 
       {/* Fullscreen orb, top-right (orb law). */}
       <div style={{ position: 'absolute', top: 12, right: 12, zIndex: 7 }}>
@@ -347,9 +401,14 @@ export default function Jupiter1Page() {
         </OrbButton>
       </div>
 
-      {/* Build-mode orb + hub link, bottom-right. */}
-      <div style={{ position: 'absolute', right: 12, bottom: 96, zIndex: 7, display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center' }}>
-        {/* Cross-link orbs (Merlin, Dec 8, 2026): MARS 2 goes to Mars 2, PORT goes to the hub landing facing the Venus Port (and the owned docked ships). Separate controls — the BUILD and HUB orbs below are unchanged. */}
+      {/* Cross-link orbs + build-mode orb + hub link, bottom-right.
+          MARS 2 / PORT are the cross-link round's (Merlin, Dec 8,
+          2026): MARS 2 goes to Mars 2, PORT goes to the hub landing
+          facing the Venus Port (and the owned docked ships). BUILD
+          and HUB below are unchanged. Bottom 150 keeps the HUB orb
+          clear of the up-thrust ▲ orb — the cross-link round's
+          bottom:96 let HUB sit on top of ▲ (42 px overlap). */}
+      <div style={{ position: 'absolute', right: 12, bottom: 150, zIndex: 7, display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center' }}>
         <OrbButton accent="#e07840" size={64} onClick={() => router.push('/mars-2')} ariaLabel="Go to Mars 2">
           <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>♂</span>
           <OrbLabel>MARS 2</OrbLabel>
@@ -368,12 +427,15 @@ export default function Jupiter1Page() {
         </OrbButton>
       </div>
 
-      {/* Plain-English notice line, bottom-centre. */}
-      {buildNotice && (
+      {/* Plain-English notice line — top, below the title, and only
+          when build mode is off (when build mode is on, the panel
+          shows the same notice in flow at its foot). The old
+          bottom-centre spot overlapped the joystick. */}
+      {!buildMode && buildNotice && (
         <div
           role="status"
           style={{
-            position: 'absolute', left: '50%', bottom: 16, transform: 'translateX(-50%)', zIndex: 6,
+            position: 'absolute', left: '50%', top: 116, transform: 'translateX(-50%)', zIndex: 6,
             maxWidth: 'min(560px, 86vw)', textAlign: 'center',
             background: 'rgba(5,8,20,0.75)', backgroundImage: toastBg ? `url(${toastBg})` : undefined, backgroundSize: 'cover', border: '1px solid rgba(244,248,255,0.35)',
             borderRadius: 999, padding: '8px 16px', fontSize: 12, lineHeight: 1.5, color: '#f4f8ff',
@@ -412,6 +474,7 @@ export default function Jupiter1Page() {
           onExpand={() => setBuildPanelCollapsed(false)}
           onCollectAll={handleCollectAll}
           depotBonus={depotBonus}
+          onTrade={handleTrade}
         />
       )}
     </div>
