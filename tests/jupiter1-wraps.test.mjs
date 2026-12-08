@@ -138,9 +138,13 @@ test('the scene wires the wraps: planet, clouds, moons, stations, plots, rigs, c
   assert.ok(sceneSrc.includes('jupiter1CrewDeckSurfaceForPlot(plot.id, \'hab\')'), 'crew deck hab wired');
   assert.ok(sceneSrc.includes('jupiter1DepotSurfaceForPlot(plot.id, \'tank\')'), 'depot tank wired');
   assert.ok(sceneSrc.includes('jupiter1DepotSurfaceForPlot(plot.id, \'dome\')'), 'depot dome wired');
-  // the menu graphics in the scene: speed pill + fly stick
-  assert.ok(sceneSrc.includes("jupiter1MenuSurface('speed')"), 'speed pill wears its graphic');
+  // the menu graphics in the scene: fly stick (the speed pill is
+  // gone — the Dec 8 layout fix moved the speed readout into the
+  // page title block, because the pill overlapped the portal orb
+  // and the title; the speed graphic stays registered but unwired).
+  assert.ok(!sceneSrc.includes("jupiter1MenuSurface('speed')"), 'no speed pill in the scene any more');
   assert.ok(sceneSrc.includes("jupiter1MenuSurface('stick')"), 'fly stick wears its graphic');
+  assert.ok(sceneSrc.includes('onSpeed={onSpeed}'), 'scene reports speed up to the page');
   // nothing unwrapped gets a texture: no sun, beacon, marker sphere or orb face
   assert.ok(!sceneSrc.includes('jupiter1-sun'), 'the sun has no graphic');
   assert.ok(!sceneSrc.includes('jupiter1-beacon'), 'beacons have no graphic');
@@ -154,4 +158,5 @@ test('the build panel + page wear the menu graphics', () => {
   assert.ok(pageSrc.includes("jupiter1MenuSurface('infobar')"), 'title bar wears its graphic');
   assert.ok(pageSrc.includes("jupiter1MenuSurface('toast')"), 'notice toast wears its graphic');
   assert.ok(pageSrc.includes("jupiter1MenuSurface('chip')"), 'rig count chip wears its graphic');
+  assert.ok(pageSrc.includes('SPEED {speed} m/s'), 'title block carries the speed readout');
 });
