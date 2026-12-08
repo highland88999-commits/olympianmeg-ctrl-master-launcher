@@ -35,6 +35,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { supabase } from '@/lib/supabase';
 import { christmasPresentLayout, PRESENT_RIBBON_COLOR, PRESENT_GLOW, presentGlowParams } from '@/lib/seasonal/hub-christmas-fx';
+import { texturePath } from '@/lib/textures/catalog';
 import { presentAuthHeaders, presentDeniedMessage, presentSignInMessage } from '@/lib/seasonal/present-auth';
 import { EARTH_CENTER, EARTH_RADIUS } from '@/lib/god-orbits';
 import { treeSwapPlacement } from '@/lib/seasonal/tree';
@@ -44,6 +45,36 @@ export default function ChristmasPresents({ built }) {
   const [claimed, setClaimed] = useState(() => new Set());
   const [claiming, setClaiming] = useState(null);
   const pressRef = useRef(null);
+  // Hub graphics (Dec 8, 2026): the present wraps — one near-white box
+  // graphic (tinted per present colour), a gold ribbon and a gold bow.
+  // Loaded with a TextureLoader (this sits OUTSIDE the Suspense
+  // boundary in HomeScene, via SeasonalDecor); plain colours until
+  // they land. The box/ribbon/bow are light sources — map AND
+  // emissiveMap, keeping the per-present glow params.
+  const [presentTex, setPresentTex] = useState({ box: null, ribbon: null, bow: null });
+  useEffect(() => {
+    let cancelled = false;
+    const loader = new THREE.TextureLoader();
+    const loaded = {};
+    const loadOne = (key, catalogId) => {
+      const url = texturePath(catalogId);
+      if (!url) return;
+      const tex = loader.load(url, () => {
+        if (!cancelled) setPresentTex((prev) => ({ ...prev, [key]: tex }));
+      });
+      tex.wrapS = THREE.MirroredRepeatWrapping;
+      tex.wrapT = THREE.MirroredRepeatWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      loaded[key] = tex;
+    };
+    loadOne('box', 'present-box');
+    loadOne('ribbon', 'present-ribbon');
+    loadOne('bow', 'present-bow');
+    return () => {
+      cancelled = true;
+      Object.values(loaded).forEach((tex) => tex.dispose());
+    };
+  }, []);
 
   // The hub's session signal (same supabase singleton app/page.jsx
   // reads): resolves the stored session before any auth decision, so
@@ -181,6 +212,8 @@ export default function ChristmasPresents({ built }) {
             <mesh>
               <boxGeometry args={[s, h, s]} />
               <meshStandardMaterial
+                map={presentTex.box || undefined}
+                emissiveMap={presentTex.box || undefined}
                 color={p.color}
                 emissive={p.color}
                 emissiveIntensity={glow.emissiveIntensity}
@@ -193,6 +226,8 @@ export default function ChristmasPresents({ built }) {
             <mesh position={[0, 0, 0]}>
               <boxGeometry args={[s * 0.14, h * 1.02, s * 1.02]} />
               <meshStandardMaterial
+                map={presentTex.ribbon || undefined}
+                emissiveMap={presentTex.ribbon || undefined}
                 color={PRESENT_RIBBON_COLOR}
                 emissive={PRESENT_RIBBON_COLOR}
                 emissiveIntensity={glow.ribbonEmissiveIntensity}
@@ -205,6 +240,8 @@ export default function ChristmasPresents({ built }) {
             <mesh position={[0, 0, 0]}>
               <boxGeometry args={[s * 1.02, h * 1.02, s * 0.14]} />
               <meshStandardMaterial
+                map={presentTex.ribbon || undefined}
+                emissiveMap={presentTex.ribbon || undefined}
                 color={PRESENT_RIBBON_COLOR}
                 emissive={PRESENT_RIBBON_COLOR}
                 emissiveIntensity={glow.ribbonEmissiveIntensity}
@@ -217,6 +254,8 @@ export default function ChristmasPresents({ built }) {
             <mesh position={[0, h / 2 + s * 0.1, 0]}>
               <sphereGeometry args={[s * 0.16, 12, 12]} />
               <meshStandardMaterial
+                map={presentTex.bow || undefined}
+                emissiveMap={presentTex.bow || undefined}
                 color={PRESENT_RIBBON_COLOR}
                 emissive={PRESENT_RIBBON_COLOR}
                 emissiveIntensity={glow.ribbonEmissiveIntensity}
