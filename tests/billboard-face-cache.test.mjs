@@ -2,7 +2,7 @@
 // Shared canvas-face texture cache (Merlin, Nov 26, 2026 — hub crash
 // return path; Dec 8, 2026 — all ads removed, screens black, so the
 // live manifest is empty and the enumeration below uses an inline
-// copy of the pre-removal manifest): the 249 per-panel 1264x700 canvas faces collapse to
+// copy of the pre-removal manifest): the 83 per-panel 1264x2733 canvas faces collapse to
 // ONE texture per distinct paint, through a module-level refcounted
 // cache (lib/billboard-face-cache.js, same pattern as the existing
 // border-texture cache in components/GodTower.jsx).
@@ -12,16 +12,16 @@
 // style as the hub suites).
 //
 // Rules under test:
-// - Enumeration: executing the real modules over all 288 faces gives
-//   249 canvas faces, 39 shared-stake faces, and exactly 6 distinct
-//   paints — the cache size. (Board number, god name, level, and the
+// - Enumeration: executing the real modules over all 96 faces gives
+//   83 canvas faces, 13 shared-stake faces, and exactly 5 distinct
+//   paints — the cache size. (Board number, god name, and the
 //   tracking URL itself are never painted, so they are not in the
 //   key; the only split inside one paint is the starfield seed,
 //   key.length, which divides the house paint into ad-1..ad-9 and
-//   ad-10..ad-44.)
-// - Measured memory: 249 canvases = 881.3 MB CPU + 1,175.0 MB GPU
-//   (with mipmaps) = 2,056.3 MB worst case; 6 shared textures =
-//   21.24 MB CPU + 28.31 MB GPU = 49.55 MB total.
+//   ad-10..ad-96.)
+// - Measured memory: 83 canvases = 1146.9 MB CPU + 1529.2 MB GPU
+//   (with mipmaps) = 2676.1 MB worst case; 5 shared textures =
+//   69.1 MB CPU + 92.1 MB GPU = 161.2 MB total.
 // - Key design: two slots share a key iff they paint identically —
 //   name case, tracking-URL value, and board number do not split;
 //   kind, tagline, accent, tracking-URL presence, key length, and
@@ -44,7 +44,7 @@ import {
   billboardFaceCacheKey,
   createFaceTextureCache,
 } from '../lib/billboard-face-cache.js';
-import { panelsForTower, houseLevelSlot } from '../lib/tower-panels.js';
+import { panelsForTower } from '../lib/tower-panels.js';
 import { manifestToOverrides, applyOverridesToTowerPanels } from '../lib/billboards/overrides.js';
 import { STAKE_SLOT } from '../lib/partners.js';
 
@@ -64,7 +64,7 @@ const homeScene = readFileSync(new URL('../components/HomeScene.jsx', import.met
 // tests/billboard-blank-stopgap.test.mjs.
 const manifest = (() => {
   const boards = {};
-  for (let n = 1; n <= 44; n++) {
+  for (let n = 1; n <= 96; n++) {
     const company = n === 1 ? 'Mad Hatter Industries' : n === 11 ? 'Muse' : 'Olympus';
     const link = n === 1 ? 'https://madhatterindustries.ca?sca_ref=12674019.iG5iz7XgM3'
       : n === 11 ? 'https://olympusverse.com/muse-referral'
@@ -80,7 +80,16 @@ const manifest = (() => {
 })();
 
 // --- 1. enumeration against the real modules (GodTower + HomeScene shape) ---
-const FACE_BYTES = 1264 * 700 * 4;
+// Symmetry round (Dec 8, 2026): one big screen per side, so the ring
+// has 96 faces (24 towers × 4 sides), not 288 (3 levels × 96). The
+// face canvas is now 1264×2733 (the tall screen), not 1264×700.
+// Note: lib/billboards/overrides.js still caps board numbers at 44,
+// so the manifest only overrides boards 1–44 (towers 0–10); boards
+// 45–96 (towers 11–23) keep their base panels — that is why the
+// stake faces sit on towers 11–23 only. That cap is pre-existing
+// and out of this round's scope; the enumeration pins what the
+// mechanism actually does.
+const FACE_BYTES = 1264 * 2733 * 4;
 {
   const overrides = manifestToOverrides(manifest);
   const keyCounts = new Map();
@@ -89,41 +98,39 @@ const FACE_BYTES = 1264 * 700 * 4;
   for (let ti = 0; ti < 24; ti++) {
     const panels = applyOverridesToTowerPanels(panelsForTower(ti), ti, overrides);
     let tc = 0;
-    for (const level of ['top', 'middle', 'bottom']) {
-      for (let pi = 0; pi < 4; pi++) {
-        total++;
-        const raw = level === 'middle' ? panels[pi] : houseLevelSlot(panels[pi]);
-        // useRotatingEntry, index 0: the effective slot a panel paints.
-        const entries = Array.isArray(raw.entries) ? raw.entries : null;
-        const eff = entries && entries.length > 0
-          ? {
-              ...raw,
-              name: entries[0].company,
-              trackingUrl: entries[0].link,
-              creativeType: entries[0].creativeType,
-              creativeUrl: entries[0].creativeUrl,
-              creatives: entries[0].creativeType === 'image' ? [{ imageUrl: entries[0].creativeUrl }] : [],
-            }
-          : raw;
-        if (eff.key === STAKE_SLOT.key) { stakeFaces++; continue; }
-        canvasFaces++; tc++;
-        const key = billboardFaceCacheKey(eff);
-        keyCounts.set(key, (keyCounts.get(key) || 0) + 1);
-      }
+    for (let pi = 0; pi < 4; pi++) {
+      total++;
+      const raw = panels[pi];
+      // useRotatingEntry, index 0: the effective slot a panel paints.
+      const entries = Array.isArray(raw.entries) ? raw.entries : null;
+      const eff = entries && entries.length > 0
+        ? {
+            ...raw,
+            name: entries[0].company,
+            trackingUrl: entries[0].link,
+            creativeType: entries[0].creativeType,
+            creativeUrl: entries[0].creativeUrl,
+            creatives: entries[0].creativeType === 'image' ? [{ imageUrl: entries[0].creativeUrl }] : [],
+          }
+        : raw;
+      if (eff.key === STAKE_SLOT.key) { stakeFaces++; continue; }
+      canvasFaces++; tc++;
+      const key = billboardFaceCacheKey(eff);
+      keyCounts.set(key, (keyCounts.get(key) || 0) + 1);
     }
     perTowerCanvas.push(tc);
   }
-  t('enumeration covers all 288 faces', total === 288);
-  t('enumeration finds 39 stake faces (shared adTex, no canvas)', stakeFaces === 39);
-  t('enumeration finds 249 canvas faces', canvasFaces === 249);
-  t('towers 0-10 paint 12 canvases each, towers 11-23 paint 9 each',
-    perTowerCanvas.every((c, i) => c === (i < 11 ? 12 : 9)));
-  t('distinct paints = 6: the cache size', keyCounts.size === 6);
-  t('paint counts are exactly 104/78/39/26/1/1',
-    JSON.stringify([...keyCounts.values()].sort((a, b) => a - b)) === JSON.stringify([1, 1, 26, 39, 78, 104]));
+  t('enumeration covers all 96 faces', total === 96);
+  t('enumeration finds 13 stake faces (shared adTex, no canvas)', stakeFaces === 13);
+  t('enumeration finds 83 canvas faces', canvasFaces === 83);
+  t('towers 0-10 paint 4 canvases each, towers 11-23 paint 3 each',
+    perTowerCanvas.every((c, i) => c === (i < 11 ? 4 : 3)));
+  t('distinct paints = 5: the cache size', keyCounts.size === 5);
+  t('paint counts are exactly 1/1/8/34/39',
+    JSON.stringify([...keyCounts.values()].sort((a, b) => a - b)) === JSON.stringify([1, 1, 8, 34, 39]));
   // The only split inside one paint is the starfield seed (key
   // length): grouping keys by every field but the last must leave
-  // exactly one pair — the house paint, ad-1..ad-9 vs ad-10..ad-44.
+  // exactly one pair — the house paint, ad-1..ad-9 vs ad-10..ad-96.
   const groups = new Map();
   for (const key of keyCounts.keys()) {
     const parts = JSON.parse(key);
@@ -140,16 +147,16 @@ const FACE_BYTES = 1264 * 700 * 4;
   const gpuTotal = (n) => (FACE_BYTES * 4 * n) / 3;
   const beforeTotal = canvasFaces * FACE_BYTES + gpuTotal(canvasFaces);
   const afterTotal = keyCounts.size * FACE_BYTES + gpuTotal(keyCounts.size);
-  t('BEFORE: 249 canvases = 881260800 B CPU + 1175014400 B GPU = 2056275200 B total',
-    canvasFaces * FACE_BYTES === 881260800
-    && gpuTotal(canvasFaces) === 1175014400
-    && beforeTotal === 2056275200);
-  t('AFTER: 6 textures = 21235200 B CPU + 28313600 B GPU = 49548800 B total',
-    keyCounts.size * FACE_BYTES === 21235200
-    && gpuTotal(keyCounts.size) === 28313600
-    && afterTotal === 49548800);
-  t('cache saves 2006726400 B worst case (2056.3 MB -> 49.55 MB)',
-    beforeTotal - afterTotal === 2006726400);
+  t('BEFORE: 83 canvases = 1146897984 B CPU + 1529197312 B GPU = 2676095296 B total',
+    canvasFaces * FACE_BYTES === 1146897984
+    && gpuTotal(canvasFaces) === 1529197312
+    && beforeTotal === 2676095296);
+  t('AFTER: 5 textures = 69090240 B CPU + 92120320 B GPU = 161210560 B total',
+    keyCounts.size * FACE_BYTES === 69090240
+    && gpuTotal(keyCounts.size) === 92120320
+    && afterTotal === 161210560);
+  t('cache saves 2514884736 B worst case (2676.1 MB -> 161.2 MB)',
+    beforeTotal - afterTotal === 2514884736);
 }
 
 // --- 2. key design: shares iff the paint is identical ---
