@@ -81,6 +81,8 @@ import {
   dismountShip,
   canDismountShip,
   shipSpeedKmh,
+  createShipCamera,
+  updateShipCamera,
 } from '@/lib/mars2/spaceship';
 import { WORLD_RADIUS, EYE_HEIGHT, outpostCollide } from '@/lib/mars2/world';
 
@@ -865,6 +867,12 @@ export function ShipRig({ inputRef, mode, groundHeight, walkerRef, yawRef, pitch
   const lookPitch = useRef(0);
   const lookYawTarget = useRef(0);
   const lookPitchTarget = useRef(0);
+  // Orb-spaceship camera rule (Merlin, Dec 7 ~06:09–06:11): the
+  // camera auto-faces the direction of motion when the direction
+  // changes. camRef holds the pure rule state; shipActiveRef spots
+  // the boarding transition so the camera starts on the heading.
+  const camRef = useRef(createShipCamera(0));
+  const shipActiveRef = useRef(false);
   const modeRef = useRef(mode);
   modeRef.current = mode;
   const lastTelemetry = useRef(0);
@@ -937,6 +945,13 @@ export function ShipRig({ inputRef, mode, groundHeight, walkerRef, yawRef, pitch
       return;
     }
     const ship = shipRef.current;
+    if (ship && ship.active && !shipActiveRef.current) {
+      // Boarded: the camera starts facing the ship's heading.
+      camRef.current = createShipCamera(ship.heading);
+      lookYawTarget.current = 0;
+      lookYaw.current = 0;
+    }
+    shipActiveRef.current = Boolean(ship && ship.active);
     if (!ship || !ship.active) return;
     const k = inputRef.current.keys;
     updateShip(ship, k, flightAxisRef.current, dt, groundHeight, WORLD_RADIUS);
@@ -962,13 +977,25 @@ export function ShipRig({ inputRef, mode, groundHeight, walkerRef, yawRef, pitch
     if (ship.landing && shipIsLanded(ship)) {
       const spot = dismountShip(ship);
       walkerRef.current.set(spot.x, groundHeight(spot.x, spot.z) + EYE_HEIGHT, spot.z);
-      yawRef.current = spot.heading;
-      pitchRef.current = -0.05;
+      // Look stays where left (orb-spaceship camera rule): the
+      // walker steps out facing the way the camera was facing,
+      // not snapped back to the ship's heading.
+      yawRef.current = spot.heading + lookYaw.current;
+      pitchRef.current = lookPitch.current;
       if (onShipChange) {
         onShipChange({ active: false, speedKmh: 0, altitudeM: 0, landed: true, landing: false, landBlocked: false, canLand: true });
       }
       return;
     }
+    // Orb-spaceship camera rule (Merlin, Dec 7 ~06:09–06:11):
+    // the camera auto-faces the direction of motion when the
+    // direction changes (motion starts, or the heading turns past
+    // ~15°); in between, the look stays where the user left it;
+    // while gliding after the stick is released, and after
+    // landing, there is no correction and no snap.
+    const camNext = updateShipCamera(camRef.current, ship, lookYawTarget.current);
+    camRef.current = camNext;
+    lookYawTarget.current = camNext.offset;
     // The gaze: the heading, swung by the drag — and the look
     // STAYS where the drag leaves it (Merlin, Dec 6). The offset
     // is published on spaceFRef so a planet-visit or entry pull
