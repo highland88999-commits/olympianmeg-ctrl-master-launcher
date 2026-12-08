@@ -305,17 +305,31 @@ const SHIP_MD5 = Object.fromEntries(
       return [name.replace(/\.jpg$/, ''), hash];
     }),
 );
-test('the database holds all 383 textures, unique ids, known statuses', () => {
+
+// Venus Port wraps delivery manifest (1 zip verified 1/1, 4/4,
+// 0 problems, Dec 8 ~05:21): md5 per port graphic id. Same
+// format as the ship manifest ("md5  name.jpg").
+const VENUS_PORT_MD5 = Object.fromEntries(
+  readFileSync(join(REPO, '..', 'incoming', 'venus-port-md5-manifest.txt'), 'utf8')
+    .trim().split('\n')
+    .map((line) => {
+      const [hash, name] = line.split(/\s+/);
+      return [name.replace(/\.jpg$/, ''), hash];
+    }),
+);
+test('the database holds all 387 textures, unique ids, known statuses', () => {
   // 209 + 40 shared-kit interiors graphics (registered Dec 7 ~02:50)
   // + 18 Phase 1 bespoke interiors graphics (registered Dec 7 ~21:13)
   // + 55 remaining interiors graphics (registered Dec 7 ~22:10: Wallace
   // 10 + K's 8 + LAPD 10 + Vegas 10 + ruins 15 + 2 Phase 1 extras)
   // + 61 ship graphics (registered Dec 8 ~03:00: Astraeus 20 + Ixion
-  // 17 + Placeus 24).
-  assert.equal(TEXTURE_DATABASE.length, 383);
+  // 17 + Placeus 24)
+  // + 4 Venus Port wraps (registered Dec 8 ~05:21: arm, dome, hab,
+  // platform — dark blue metallic).
+  assert.equal(TEXTURE_DATABASE.length, 387);
 
   const ids = TEXTURE_DATABASE.map((t) => t.id);
-  assert.equal(new Set(ids).size, 383, 'ids are unique');
+  assert.equal(new Set(ids).size, 387, 'ids are unique');
 
   for (const t of TEXTURE_DATABASE) {
     // A procedural entry (ghost-aura) has no file and no md5 —
@@ -342,8 +356,10 @@ test('the database holds all 383 textures, unique ids, known statuses', () => {
   // are the 55 remaining (Wallace + K's + LAPD + Vegas + ruins + the
   // 2 Phase 1 extras) — registered so Phase 2/3/4 can build on them —
   // and the 61 ship graphics, registered so the ships round can build
-  // on them (wraps wired in lib/ships/wraps.js).
-  assert.equal(texturesByStatus('current').length, 349);
+  // on them (wraps wired in lib/ships/wraps.js) — and the 4 Venus
+  // Port wraps, registered so this round can build on them (wraps
+  // wired in lib/ships/venus-port.js).
+  assert.equal(texturesByStatus('current').length, 353);
 
   assert.equal(texturesByStatus('alternate').length, 2);
   assert.equal(texturesByStatus('unassigned').length, 32);
@@ -388,6 +404,12 @@ test('every database file is in the tree and byte-identical to its catalog md5 (
       // against the ship manifest, not the ORIGINALS map — the
       // originals live in the 6 zips.
       assert.equal(md5(treePath), SHIP_MD5[entry.id],
+        `${entry.id}: tree md5 matches the delivery manifest`);
+    } else if (entry.id.startsWith('venus-port-')) {
+      // The 4 Venus Port wraps (arm, dome, hab, platform): checked
+      // against the port manifest, not the ORIGINALS map — the
+      // originals live in the 1 zip.
+      assert.equal(md5(treePath), VENUS_PORT_MD5[entry.id],
         `${entry.id}: tree md5 matches the delivery manifest`);
     } else if (entry.id.startsWith('tyrell-') || entry.id.startsWith('bradbury-')) {
       assert.equal(md5(treePath), PHASE1_MD5[entry.id],
@@ -555,7 +577,8 @@ test('lookups: by id, by path, by status; unknown id is null', () => {
      'tyrell-window-gold-light', 'vegas-amber-wall', 'vegas-casino-ceiling',
      'vegas-corridor-tripwire', 'vegas-deckard-room-floor', 'vegas-deckard-room-wall',
      'vegas-lobby-floor', 'vegas-lobby-wall', 'vegas-showroom-ceiling', 'vegas-stage-hologram',
-     'vegas-statue-base', 'wallace-archive-cabinet-wall', 'wallace-chamber-ceiling',
+     'vegas-statue-base', 'venus-port-arm', 'venus-port-dome', 'venus-port-hab',
+     'venus-port-platform', 'wallace-archive-cabinet-wall', 'wallace-chamber-ceiling',
      'wallace-chamber-floor-stone', 'wallace-chamber-wall-wood', 'wallace-creche-floor',
      'wallace-creche-wall', 'wallace-luv-office-wall', 'wallace-nightingale-floor',
      'wallace-pool-water', 'wallace-reception-wall'
