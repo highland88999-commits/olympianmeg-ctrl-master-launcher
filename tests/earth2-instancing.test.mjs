@@ -185,7 +185,7 @@ describe('instancing scene wiring', () => {
     assert.ok(sceneSrc.includes('buildInstancedMeshes(THREE, parts, places.length)'), 'chunks build InstancedMeshes');
     assert.ok(sceneSrc.includes('setInstanceMatrices(THREE, meshes, parts, places)'), 'chunks write their matrices once');
     assert.ok(sceneSrc.includes('chunkNearBounds(chunk.bounds, px, pz, STAGED_VISIBLE_M)'), 'chunks cull on their own bounds');
-    assert.ok(sceneSrc.includes('for (const m of chunk.meshes) m.visible = near;'), 'a chunk toggles visible, not cloned');
+    assert.ok(sceneSrc.includes('for (const m of chunk.meshes) m.visible = near && stagedTickNo >= (chunk.revealTick ?? 0);'), 'a chunk toggles visible, not cloned — and only once revealed (gradual spawn, Dec 7 2026)');
   });
   it('a skinned or multi-material staged base falls back to clones', () => {
     assert.ok(sceneSrc.includes('if (hasSkinnedMesh(base) || hasMultiMaterialMesh(base)) { chunk.fallback = true; continue; }'), 'the fallback is taken');
