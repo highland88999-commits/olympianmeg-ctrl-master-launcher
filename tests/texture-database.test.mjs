@@ -291,15 +291,31 @@ const PHASE55_MD5 = Object.fromEntries(
       return [rel.split('/')[1].replace(/\.jpg$/, ''), hash];
     }),
 );
-test('the database holds all 322 textures, unique ids, known statuses', () => {
+
+// Ship wraps delivery manifest (6 zips verified 6/6, 61/61,
+// 0 problems, Dec 8 ~03:00): md5 per ship graphic id. The ship
+// originals live inside those zips, not as loose files in user/files
+// — so the ship entries below are checked against this manifest,
+// not the ORIGINALS map. Format: "md5  name.jpg  1170x1170  N bytes".
+const SHIP_MD5 = Object.fromEntries(
+  readFileSync(join(REPO, '..', 'incoming', 'ship-graphics-md5-manifest.txt'), 'utf8')
+    .trim().split('\n')
+    .map((line) => {
+      const [hash, name] = line.split(/\s+/);
+      return [name.replace(/\.jpg$/, ''), hash];
+    }),
+);
+test('the database holds all 383 textures, unique ids, known statuses', () => {
   // 209 + 40 shared-kit interiors graphics (registered Dec 7 ~02:50)
   // + 18 Phase 1 bespoke interiors graphics (registered Dec 7 ~21:13)
   // + 55 remaining interiors graphics (registered Dec 7 ~22:10: Wallace
-  // 10 + K's 8 + LAPD 10 + Vegas 10 + ruins 15 + 2 Phase 1 extras).
-  assert.equal(TEXTURE_DATABASE.length, 322);
+  // 10 + K's 8 + LAPD 10 + Vegas 10 + ruins 15 + 2 Phase 1 extras)
+  // + 61 ship graphics (registered Dec 8 ~03:00: Astraeus 20 + Ixion
+  // 17 + Placeus 24).
+  assert.equal(TEXTURE_DATABASE.length, 383);
 
   const ids = TEXTURE_DATABASE.map((t) => t.id);
-  assert.equal(new Set(ids).size, 322, 'ids are unique');
+  assert.equal(new Set(ids).size, 383, 'ids are unique');
 
   for (const t of TEXTURE_DATABASE) {
     // A procedural entry (ghost-aura) has no file and no md5 —
@@ -324,8 +340,10 @@ test('the database holds all 322 textures, unique ids, known statuses', () => {
   // wait for their phases ('unassigned'). The 18 Phase 1 bespoke
   // graphics are 'current' too (Tyrell + Bradbury are live), and so
   // are the 55 remaining (Wallace + K's + LAPD + Vegas + ruins + the
-  // 2 Phase 1 extras) — registered so Phase 2/3/4 can build on them.
-  assert.equal(texturesByStatus('current').length, 288);
+  // 2 Phase 1 extras) — registered so Phase 2/3/4 can build on them —
+  // and the 61 ship graphics, registered so the ships round can build
+  // on them (wraps wired in lib/ships/wraps.js).
+  assert.equal(texturesByStatus('current').length, 349);
 
   assert.equal(texturesByStatus('alternate').length, 2);
   assert.equal(texturesByStatus('unassigned').length, 32);
@@ -361,6 +379,15 @@ test('every database file is in the tree and byte-identical to its catalog md5 (
       // bradbury- and would otherwise fall into the Phase 1 branch
       // below, whose manifest does not hold them.)
       assert.equal(md5(treePath), PHASE55_MD5[entry.id],
+        `${entry.id}: tree md5 matches the delivery manifest`);
+    } else if (
+      entry.id.startsWith('astraeus-') || entry.id.startsWith('ixion-') ||
+      entry.id.startsWith('placeus-')
+    ) {
+      // The 61 ship graphics (Astraeus + Ixion + Placeus): checked
+      // against the ship manifest, not the ORIGINALS map — the
+      // originals live in the 6 zips.
+      assert.equal(md5(treePath), SHIP_MD5[entry.id],
         `${entry.id}: tree md5 matches the delivery manifest`);
     } else if (entry.id.startsWith('tyrell-') || entry.id.startsWith('bradbury-')) {
       assert.equal(md5(treePath), PHASE1_MD5[entry.id],
@@ -421,8 +448,12 @@ test('lookups: by id, by path, by status; unknown id is null', () => {
      'rock-grey-green']);
   assert.deepEqual(
     texturesByStatus('current').map((t) => t.id).sort(),
-    [
-     'acid-bubbling', 'blade-runner-car-dragon', 'blade-runner-floor-ash',
+    ['acid-bubbling', 'astraeus-bow-ring', 'astraeus-bridge-console', 'astraeus-bridge-floor',
+     'astraeus-bridge-wall', 'astraeus-dome-bench', 'astraeus-dome-floor', 'astraeus-dome-wall',
+     'astraeus-engine-floor', 'astraeus-exhaust', 'astraeus-forward-hull', 'astraeus-habitat-ring',
+     'astraeus-hub-wall', 'astraeus-reactor-core', 'astraeus-reactor-wall', 'astraeus-ring-cabin',
+     'astraeus-ring-dining', 'astraeus-ring-floor', 'astraeus-ring-quiet', 'astraeus-ring-wall',
+     'astraeus-spine-wall', 'blade-runner-car-dragon', 'blade-runner-floor-ash',
      'blade-runner-floor-mosaic', 'blade-runner-proj-anchors', 'blade-runner-proj-atom',
      'blade-runner-proj-blossom', 'blade-runner-proj-bonsai', 'blade-runner-proj-butterfly',
      'blade-runner-proj-city-map', 'blade-runner-proj-clock', 'blade-runner-proj-cobras',
@@ -449,12 +480,11 @@ test('lookups: by id, by path, by status; unknown id is null', () => {
      'blade-runner-ruin-glass-concrete', 'blade-runner-ruin-grate', 'blade-runner-ruin-marble',
      'blade-runner-ruin-mesh', 'blade-runner-ruin-metal', 'blade-runner-ruin-mossy-stone',
      'blade-runner-ruin-mud-bricks', 'blade-runner-ruin-neon-sign', 'blade-runner-ruin-outland',
-     'blade-runner-ruin-peeling', 'blade-runner-ruin-peeling-white',
-     'blade-runner-ruin-pipes-wall', 'blade-runner-ruin-pitted', 'blade-runner-ruin-plaster',
-     'blade-runner-ruin-posters', 'blade-runner-ruin-posters-wall',
-     'blade-runner-ruin-ramen-poster', 'blade-runner-ruin-ramen-wall',
-     'blade-runner-ruin-rebar-pillars', 'blade-runner-ruin-rebel', 'blade-runner-ruin-rubble',
-     'blade-runner-ruin-rusted-door', 'blade-runner-ruin-rusted-mesh',
+     'blade-runner-ruin-peeling', 'blade-runner-ruin-peeling-white', 'blade-runner-ruin-pipes-wall',
+     'blade-runner-ruin-pitted', 'blade-runner-ruin-plaster', 'blade-runner-ruin-posters',
+     'blade-runner-ruin-posters-wall', 'blade-runner-ruin-ramen-poster',
+     'blade-runner-ruin-ramen-wall', 'blade-runner-ruin-rebar-pillars', 'blade-runner-ruin-rebel',
+     'blade-runner-ruin-rubble', 'blade-runner-ruin-rusted-door', 'blade-runner-ruin-rusted-mesh',
      'blade-runner-ruin-scaffold', 'blade-runner-ruin-scorched-door',
      'blade-runner-ruin-silver-panels', 'blade-runner-ruin-steel-plates',
      'blade-runner-ruin-teal-paint', 'blade-runner-ruin-torn-billboard',
@@ -464,12 +494,11 @@ test('lookups: by id, by path, by status; unknown id is null', () => {
      'blade-runner-street-oil', 'blade-runner-track-asphalt', 'blade-runner-track-gravel',
      'blade-runner-track-rails', 'blade-runner-train-bridge', 'blade-runner-train-bullet',
      'blade-runner-train-cargo-crane', 'blade-runner-train-clock-tower',
-     'blade-runner-train-conductor', 'blade-runner-train-departures',
-     'blade-runner-train-depot-12', 'blade-runner-train-drive-wheels',
-     'blade-runner-train-level-crossing', 'blade-runner-train-locomotive',
-     'blade-runner-train-monorail', 'blade-runner-train-neon-tunnel',
-     'blade-runner-train-nexus-77', 'blade-runner-train-platform', 'blade-runner-train-railyard',
-     'blade-runner-train-ramen-shop', 'blade-runner-train-route-map',
+     'blade-runner-train-conductor', 'blade-runner-train-departures', 'blade-runner-train-depot-12',
+     'blade-runner-train-drive-wheels', 'blade-runner-train-level-crossing',
+     'blade-runner-train-locomotive', 'blade-runner-train-monorail',
+     'blade-runner-train-neon-tunnel', 'blade-runner-train-nexus-77', 'blade-runner-train-platform',
+     'blade-runner-train-railyard', 'blade-runner-train-ramen-shop', 'blade-runner-train-route-map',
      'blade-runner-train-signal-tower', 'blade-runner-train-sleeper',
      'blade-runner-train-steam-locomotive', 'blade-runner-train-switchyard',
      'blade-runner-train-ticket-booth', 'blade-runner-train-tunnel-portal',
@@ -496,16 +525,25 @@ test('lookups: by id, by path, by status; unknown id is null', () => {
      'bradbury-stair-marble', 'fire-flames', 'fortress-blue-light', 'fortress-crystal-frost',
      'fortress-frost-floor-walls', 'fortress-mountain-blue-rock', 'fortress-snow', 'ghost-aura',
      'ghost-rider-hot-metal', 'ghost-rider-lava-floors', 'ghost-rider-lava-walls',
-     'hermes-mall-gold-floor', 'hermes-portal-frost', 'k-bathroom-tile', 'k-bed-area',
-     'k-ceiling-joi-projector', 'k-flat-ceiling', 'k-flat-floor-prefab', 'k-flat-tile-falling',
-     'k-flat-wall-prefab', 'k-kitchen-wall-ennis', 'kit-archway-open',
-     'kit-basement-ceiling-pipes', 'kit-basement-floor', 'kit-basement-wall-damp-concrete',
-     'kit-elevator-car-glass', 'kit-elevator-shaft', 'kit-portal-frame-neon',
-     'kit-portal-glow-face', 'kit-stair-marble', 'lapd2099-bullpen-floor',
+     'hermes-mall-gold-floor', 'hermes-portal-frost', 'ixion-belly', 'ixion-cockpit-console',
+     'ixion-cockpit-floor', 'ixion-cockpit-wall', 'ixion-drive-room', 'ixion-hall',
+     'ixion-hall-floor', 'ixion-hall-wall', 'ixion-hollow-rail', 'ixion-hollow-wall', 'ixion-hull',
+     'ixion-pod', 'ixion-pod-room', 'ixion-ring-deck', 'ixion-ring-floor', 'ixion-ring-wall',
+     'ixion-track', 'k-bathroom-tile', 'k-bed-area', 'k-ceiling-joi-projector', 'k-flat-ceiling',
+     'k-flat-floor-prefab', 'k-flat-tile-falling', 'k-flat-wall-prefab', 'k-kitchen-wall-ennis',
+     'kit-archway-open', 'kit-basement-ceiling-pipes', 'kit-basement-floor',
+     'kit-basement-wall-damp-concrete', 'kit-elevator-car-glass', 'kit-elevator-shaft',
+     'kit-portal-frame-neon', 'kit-portal-glow-face', 'kit-stair-marble', 'lapd2099-bullpen-floor',
      'lapd2099-cabinet-floor', 'lapd2099-cabinet-wall', 'lapd2099-ceiling-grate',
      'lapd2099-comms-wall', 'lapd2099-corridor-wall', 'lapd2099-desk-gadget',
      'lapd2099-intake-wall', 'lapd2099-platform', 'lapd2099-testroom-wall', 'medusa-lair-floor',
-     'medusa-lair-walls', 'medusa-snake-scales', 'ocean-water', 'rain-drops', 'rock-sandstone',
+     'medusa-lair-walls', 'medusa-snake-scales', 'ocean-water', 'placeus-antenna',
+     'placeus-cockpit-console', 'placeus-cockpit-floor', 'placeus-engine-wall',
+     'placeus-farm-floor', 'placeus-farm-tank', 'placeus-farm-vault', 'placeus-farm-wall',
+     'placeus-food-cold', 'placeus-food-floor', 'placeus-food-table', 'placeus-food-wall',
+     'placeus-gold-disc', 'placeus-hull', 'placeus-jet', 'placeus-jet-glow', 'placeus-med-console',
+     'placeus-med-floor', 'placeus-med-surgical', 'placeus-med-therapy', 'placeus-med-wall',
+     'placeus-nose', 'placeus-pod-room', 'placeus-sensor', 'rain-drops', 'rock-sandstone',
      'rock-stone', 'ruin-basement-flooded', 'ruin-ceiling-leaning-slab',
      'ruin-concrete-water-stained', 'ruin-floor-ash', 'ruin-floor-rubble', 'ruin-glow-emissive',
      'ruin-metal-rusted', 'ruin-moss-vines', 'ruin-portal-frame', 'ruin-posters-torn',
