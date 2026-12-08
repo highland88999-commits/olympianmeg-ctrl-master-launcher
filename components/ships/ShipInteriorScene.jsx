@@ -26,14 +26,30 @@
 
 'use client';
 
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
+import { Html, useTexture } from '@react-three/drei';
 import { SHIP_INTERIOR_POCKET } from '../../lib/ships/mount';
-import { shipInterior, SHIP_ARCHWAY_WIDTH_M, CONSOLE_BODY_SURFACES } from '../../lib/ships/interiors';
+import { shipInterior, SHIP_ARCHWAY_WIDTH_M, CONSOLE_BODY_SURFACES, shipOrbCabinet, SHIP_ORB_CABINET_WIDTH, SHIP_ORB_CABINET_HEIGHT, SHIP_ORB_CABINET_DEPTH, SHIP_ORB_CABINET_SLOT_SPACING } from '../../lib/ships/interiors';
 import { shipInteriorSections, sectionForRoom, visibleSectionsForPosition } from '../../lib/ships/sections';
 import { useShipWrapTextures, wrapTextureFor, tiledTexture } from './shipTextures';
 import { INTERIOR_LIGHTING } from '../../lib/ships/glow';
+import { texturePath } from '../../lib/textures/catalog';
+import {
+  ORB_RADIUS,
+  ORB_INNER_RADIUS,
+  orbLabel,
+  loadShipOrbs,
+  saveShipOrbs,
+  orbsAboard,
+  placeOrbAboard,
+  takeOrbBack,
+  orbItemFor,
+  memoryOrbFromItem,
+} from '../../lib/ships/orbs';
+import { getBackpackRecord, updateBackpack } from '../../lib/backpack/store';
+import { addMemoryOrbItem, removeEntry } from '../../lib/backpack/backpack';
 import ShipConsole from './ShipConsole';
 
 /** The catalog ship id for an interior ship id. */
@@ -57,6 +73,101 @@ export function wallSegments(length, gapAt, gapWidth) {
   if (g0 > -half) segs.push({ centre: (-half + g0) / 2, len: g0 - -half });
   if (g1 < half) segs.push({ centre: (g1 + half) / 2, len: half - g1 });
   return segs;
+}
+
+/** The memory-orb cabinet — the place aboard a ship where orbs
+ *  live (ship consoles/orbs round, Merlin Dec 8, 2026). A dark
+ *  frame on the wall beside the room's main console, with a clear
+ *  glass front and one indent per slot (6). A placed orb is a
+ *  clear glass sphere (never texture) with the starburst glowing
+ *  inside it — the Memory Vault plan's orb — and a label above it
+ *  carrying its title + byline. No new lights: the starburst is
+ *  additive and unlit, the glass catches the room light. The
+ *  glass materials write no depth, so the starburst inside is
+ *  never occluded by the glass in front of it. The labels render
+ *  only while `labelsVisible` — drei Html does not hide with a
+ *  hidden parent group, so the scene gates them on the cabinet
+ *  section's visibility instead. */
+function OrbCabinet({ cabinet, orbs, starburstTex, labelsVisible }) {
+  const front = SHIP_ORB_CABINET_DEPTH / 2;
+  const halfH = SHIP_ORB_CABINET_HEIGHT / 2;
+  const slotX = (i) => (i - (cabinet.slots - 1) / 2) * SHIP_ORB_CABINET_SLOT_SPACING;
+  return (
+    <group position={[cabinet.x, cabinet.y, cabinet.z]} rotation={[0, cabinet.ry, 0]}>
+      {/* Back panel. */}
+      <mesh position={[0, halfH, -front + 0.025]}>
+        <boxGeometry args={[SHIP_ORB_CABINET_WIDTH, SHIP_ORB_CABINET_HEIGHT, 0.05]} />
+        <meshStandardMaterial color="#241f1a" roughness={0.8} metalness={0.3} />
+      </mesh>
+      {/* Top + bottom. */}
+      <mesh position={[0, SHIP_ORB_CABINET_HEIGHT - 0.04, 0]}>
+        <boxGeometry args={[SHIP_ORB_CABINET_WIDTH, 0.08, SHIP_ORB_CABINET_DEPTH]} />
+        <meshStandardMaterial color="#2a2f38" roughness={0.7} metalness={0.4} />
+      </mesh>
+      <mesh position={[0, 0.04, 0]}>
+        <boxGeometry args={[SHIP_ORB_CABINET_WIDTH, 0.08, SHIP_ORB_CABINET_DEPTH]} />
+        <meshStandardMaterial color="#2a2f38" roughness={0.7} metalness={0.4} />
+      </mesh>
+      {/* Sides. */}
+      <mesh position={[-SHIP_ORB_CABINET_WIDTH / 2 + 0.04, halfH, 0]}>
+        <boxGeometry args={[0.08, SHIP_ORB_CABINET_HEIGHT, SHIP_ORB_CABINET_DEPTH]} />
+        <meshStandardMaterial color="#2a2f38" roughness={0.7} metalness={0.4} />
+      </mesh>
+      <mesh position={[SHIP_ORB_CABINET_WIDTH / 2 - 0.04, halfH, 0]}>
+        <boxGeometry args={[0.08, SHIP_ORB_CABINET_HEIGHT, SHIP_ORB_CABINET_DEPTH]} />
+        <meshStandardMaterial color="#2a2f38" roughness={0.7} metalness={0.4} />
+      </mesh>
+      {/* Shelf the orbs sit on (top at 0.86 — the orb bottoms
+          rest exactly on it). */}
+      <mesh position={[0, 0.83, 0.02]}>
+        <boxGeometry args={[SHIP_ORB_CABINET_WIDTH - 0.16, 0.06, SHIP_ORB_CABINET_DEPTH - 0.1]} />
+        <meshStandardMaterial color="#241f1a" roughness={0.8} metalness={0.3} />
+      </mesh>
+      {/* Clear glass front. */}
+      <mesh position={[0, halfH, front]}>
+        <planeGeometry args={[SHIP_ORB_CABINET_WIDTH - 0.16, SHIP_ORB_CABINET_HEIGHT - 0.16]} />
+        <meshStandardMaterial color="#cfe8ff" transparent opacity={0.12} roughness={0.05} metalness={0.1} side={THREE.DoubleSide} depthWrite={false} />
+      </mesh>
+      {/* Indents + placed orbs + labels. */}
+      {Array.from({ length: cabinet.slots }, (_, i) => {
+        const orb = orbs[i] || null;
+        const label = orb ? orbLabel(orb) : null;
+        return (
+          <group key={i}>
+            {/* The indent — a dark recess the orb sits in. */}
+            <mesh position={[slotX(i), 0.86, 0.02]} rotation={[-Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.16, 0.16, 0.02, 24]} />
+              <meshStandardMaterial color="#101418" roughness={0.9} metalness={0.2} />
+            </mesh>
+            {orb && (
+              <group position={[slotX(i), 1.0, 0.02]}>
+                {/* Clear glass sphere — never texture. */}
+                <mesh>
+                  <sphereGeometry args={[ORB_RADIUS, 24, 24]} />
+                  <meshStandardMaterial color="#cfe8ff" transparent opacity={0.25} roughness={0.05} metalness={0.1} depthWrite={false} />
+                </mesh>
+                {/* The starburst glowing inside — additive, unlit. */}
+                {starburstTex && (
+                  <mesh>
+                    <sphereGeometry args={[ORB_INNER_RADIUS, 24, 24]} />
+                    <meshBasicMaterial map={starburstTex} transparent blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+                  </mesh>
+                )}
+              </group>
+            )}
+            {orb && label && labelsVisible && (
+              <Html position={[slotX(i), 1.35, 0.02]} center zIndexRange={[20, 0]}>
+                <div style={{ background: 'rgba(10,10,16,0.9)', color: '#f5e9c8', border: '1px solid #c9a86a', borderRadius: 8, padding: '4px 8px', fontSize: 11, whiteSpace: 'nowrap', textAlign: 'center' }}>
+                  <div style={{ fontWeight: 700, fontSize: 12 }}>{label.title}</div>
+                  {label.byline && <div style={{ fontSize: 10, opacity: 0.8 }}>{label.byline}</div>}
+                </div>
+              </Html>
+            )}
+          </group>
+        );
+      })}
+    </group>
+  );
 }
 
 function RoomWalls({ room, wallTex }) {
@@ -99,7 +210,7 @@ function RoomWalls({ room, wallTex }) {
   return <>{walls}</>;
 }
 
-function RoomMesh({ room, textures, shipId, catalogShipId, onExit }) {
+function RoomMesh({ room, textures, shipId, catalogShipId, onExit, orbProps }) {
   const floorTex = wrapTextureFor(textures, shipId, room.floor);
   const wallTex = wrapTextureFor(textures, shipId, room.wall);
   return (
@@ -143,6 +254,9 @@ function RoomMesh({ room, textures, shipId, catalogShipId, onExit }) {
           position={[room.x + room.console.x, room.y0, room.z + room.console.z]}
           rotation={[0, room.console.ry, 0]}
           onExit={onExit}
+          orbAboard={orbProps ? orbProps.aboard : []}
+          onPlaceOrb={orbProps ? orbProps.onPlaceOrb : null}
+          onTakeOrb={orbProps ? orbProps.onTakeOrb : null}
         />
       )}
       {/* Warm light — the console's glow and the room's lamps.
@@ -158,6 +272,52 @@ export default function ShipInteriorScene({ shipId = 'astraeus', position = [0, 
   const interior = useMemo(() => shipInterior(shipId), [shipId]);
   const textures = useShipWrapTextures(shipId, 'interior');
   const catalogShipId = INTERIOR_CATALOG_IDS[shipId] || shipId;
+
+  // MEMORY ORBS ABOARD (ship consoles/orbs round, Merlin Dec 8,
+  // 2026): the orbs in this ship's cabinet, device-local
+  // (lib/ships/orbs.js — the housing-pod precedent, no SQL).
+  const [aboardStore, setAboardStore] = useState(() => loadShipOrbs());
+  const aboard = orbsAboard(aboardStore, shipId);
+  const cabinet = useMemo(() => shipOrbCabinet(shipId), [shipId]);
+  const cabinetSectionId = cabinet ? sectionForRoom(shipId, cabinet.roomId) : null;
+  const [cabinetVisible, setCabinetVisible] = useState(true);
+  const cabinetVisibleRef = useRef(true);
+  // The starburst inside each orb — the Vault plan's graphic
+  // (blade-runner-proj-starburst), loaded once here.
+  const starburstTex = useTexture(texturePath('blade-runner-proj-starburst') || '/textures/blade-runner/proj-starburst.jpg');
+  useEffect(() => {
+    if (starburstTex) starburstTex.colorSpace = THREE.SRGBColorSpace;
+  }, [starburstTex]);
+
+  // Move an orb between the backpack and this ship's cabinet.
+  // The console calls these (its 'orbs' view); the scene owns
+  // the aboard-orbs state, so the cabinet and every console on
+  // the ship agree.
+  function handlePlaceOrb(uid) {
+    const rec = getBackpackRecord();
+    const entry = (rec.items || []).find((e) => e.uid === uid && e.kind === 'memory-orb');
+    if (!entry) return { error: 'not-in-pack' };
+    const orb = memoryOrbFromItem(entry);
+    if (!orb) return { error: 'bad-orb' };
+    const placed = placeOrbAboard(aboardStore, shipId, orb);
+    if (placed.error) return placed;
+    saveShipOrbs(placed.store);
+    setAboardStore(placed.store);
+    updateBackpack((r) => removeEntry(r, uid));
+    return { ok: true };
+  }
+
+  function handleTakeOrb(orbId) {
+    const taken = takeOrbBack(aboardStore, shipId, orbId);
+    if (taken.error) return taken;
+    saveShipOrbs(taken.store);
+    setAboardStore(taken.store);
+    const item = orbItemFor(taken.orb);
+    if (item) updateBackpack((r) => addMemoryOrbItem(r, item));
+    return { ok: true };
+  }
+
+  const orbProps = { aboard, onPlaceOrb: handlePlaceOrb, onTakeOrb: handleTakeOrb };
 
   if (!interior) return null;
 
@@ -185,6 +345,16 @@ export default function ShipInteriorScene({ shipId = 'astraeus', position = [0, 
       z: cam.z - SHIP_INTERIOR_POCKET[2],
     };
     const visible = visibleSectionsForPosition(shipId, local.x, local.y, local.z);
+    // The orb labels are drei Html (DOM) — they do not hide with
+    // a hidden parent group, so gate them on the cabinet
+    // section's visibility (state flips only on section change).
+    if (cabinetSectionId) {
+      const cv = visible.includes(cabinetSectionId);
+      if (cv !== cabinetVisibleRef.current) {
+        cabinetVisibleRef.current = cv;
+        setCabinetVisible(cv);
+      }
+    }
     for (const [id, g] of Object.entries(sectionRefs.current)) {
       if (g) g.visible = visible.includes(id);
     }
@@ -212,9 +382,15 @@ export default function ShipInteriorScene({ shipId = 'astraeus', position = [0, 
           {section.rooms.map((roomId) => {
             const room = interior.rooms.find((r) => r.id === roomId);
             return room ? (
-              <RoomMesh key={room.id} room={room} textures={textures} shipId={shipId} catalogShipId={catalogShipId} onExit={onExit} />
+              <RoomMesh key={room.id} room={room} textures={textures} shipId={shipId} catalogShipId={catalogShipId} onExit={onExit} orbProps={orbProps} />
             ) : null;
           })}
+          {/* The memory-orb cabinet, in its room's section — it
+              hides with that section, and its labels gate on the
+              same visibility (see useFrame). */}
+          {cabinet && section.id === cabinetSectionId && (
+            <OrbCabinet cabinet={cabinet} orbs={aboard} starburstTex={starburstTex} labelsVisible={cabinetVisible} />
+          )}
           {/* The exit portal lives in the first room's section
               (Venus Port round, Dec 8): it hides with that
               section — the walker walks back to it to leave.
