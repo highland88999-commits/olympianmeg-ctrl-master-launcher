@@ -146,8 +146,8 @@ test('rings match their planet: band colour is the god colour, the wrap is built
     assert.deepEqual(godPlanetPalette(GOD_BANDS[i].color).base, hexToRgb(GOD_BANDS[i].color));
   }
   // Both rings wear band.color in the component source.
-  assert.match(orbitRingsSrc, /torusGeometry args=\{\[R, 0\.28, 8, 160\]\}[\s\S]*?meshBasicMaterial color=\{band\.color\}/);
-  assert.match(orbitRingsSrc, /torusGeometry args=\{\[SAT_RADIUS \+ 2\.48, 0\.42, 8, 64\]\}[\s\S]*?meshBasicMaterial color=\{band\.color\}/);
+  assert.match(orbitRingsSrc, /torusGeometry args=\{\[R, 0\.28, 8, 160\]\}[\s\S]*?meshBasicMaterial map=\{wrapTextureForHub\(textures, 'god-orbit-line'\) \|\| undefined\} color=\{band\.color\}/);
+  assert.match(orbitRingsSrc, /torusGeometry args=\{\[SAT_RADIUS \+ 2\.48, 0\.42, 8, 64\]\}[\s\S]*?meshBasicMaterial map=\{wrapTextureForHub\(textures, 'god-orbit-accent-ring'\) \|\| undefined\} color=\{band\.color\}/);
 });
 
 test('the hull wears the invented wrap — sphere, map + bump, no banner or library texture', () => {
