@@ -63,17 +63,19 @@ t('pixel rejection names the minimum and the file size',
   fitRejectMessage(320, 180).includes('320×180'));
 
 // --- wired source: hub face fills the whole frame, edge to edge ---
+// One tall screen per side (3-1 conversion, hub symmetry round Dec 8, 2026):
+// the face is 12.64 wide and 41.0 tall, canvas 1264×2733, backing 41.2 tall.
 const godTower = src('../components/GodTower.jsx');
-t('hub face plane is 12.64×7.0', godTower.includes('FACE_PLANE_W = 12.64') && godTower.includes('FACE_PLANE_H = 7.0'));
-t('hub face canvas is 1264×700', godTower.includes('FACE_PX_W = 1264') && godTower.includes('FACE_PX_H = 700'));
+t('hub face plane is 12.64×27.33 (one tall screen)', godTower.includes('FACE_PLANE_W = 12.64') && godTower.includes('FACE_PLANE_H = 41.0 / PANEL_SCALE'));
+t('hub face canvas is 1264×2733', godTower.includes('FACE_PX_W = 1264') && godTower.includes('FACE_PX_H = 2733'));
 t('hub face is centered on the box (no dark slab below it)',
   godTower.includes('position={[0, 0, 0.24]}'));
-t('hub border covers the full box face (12.84×7.2), face 0.1 inside it',
-  godTower.includes('position={[0, 0, 0.16]}') && godTower.includes('args={[12.84, 7.2]}'));
-t('hub backing box is 12.84×7.2', godTower.includes('args={[12.84, 7.2, 0.2]}'));
+t('hub border covers the full box face (12.84×PANEL_BACKING_H), face 0.1 inside it',
+  godTower.includes('position={[0, 0, 0.16]}') && godTower.includes('args={[12.84, PANEL_BACKING_H]}'));
+t('hub backing box is 12.84×PANEL_BACKING_H (41.2 tall)', godTower.includes('args={[12.84, PANEL_BACKING_H, 0.2]}'));
 t('hub number badge stays overlaid on the face', godTower.includes('BillboardNumberBadge'));
 t('hub stake texture cover-fits to the new face',
-  src('../components/HomeScene.jsx').includes('applyCoverFit(ad, ad.image.width, ad.image.height, 12.64, 7.0)'));
+  src('../components/HomeScene.jsx').includes('applyCoverFit(ad, ad.image.width, ad.image.height, 12.64, 41.0 / 1.5)'));
 t('hub panels still carry no prompt texts',
   !godTower.includes('VISIT SITE') && !godTower.includes('Advertise Here: Email Us'));
 
