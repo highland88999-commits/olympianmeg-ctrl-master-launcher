@@ -99,6 +99,7 @@ import {
 } from '../lib/ships/mount';
 import { loadFleet, FLEET_CHANGED_EVENT } from '../lib/ships/fleet';
 import { visibleDockShipIds } from '../lib/ships/venus-port';
+import { PLANET_GLOW_SHELL_SCALE, VENUS_RAINBOW_RING } from '../lib/ships/glow';
 import { venusPortPlatformPosition } from './ships/VenusPort';
 
 function MarsBackground({ onSelect }) {
@@ -302,6 +303,50 @@ function PlanetGarland({ planet }) {
   );
 }
 
+// Planet glow shell (Venus Port Glow round, Merlin Dec 8 ~07:21:
+// ALL the planets glow). A sphere scaled slightly larger than the
+// planet, BackSide, additive, transparent, depthWrite off — the
+// Mars atmosphere pattern (MarsBackground above), with the
+// planet's own glow tint as a uniform. Brighter at the limb, so
+// it reads as a soft halo, never washing the surface out. Earth,
+// Mars and the Sun already have their own glow (NexusEarth's blue
+// shell, MarsBackground's orange-red shell, SunBackground's halo
+// + light), so this covers the nine PLANETS entries plus the
+// user-forged planets (which fall back to their seed colour).
+function PlanetGlowShell({ radius, color }) {
+  const uniforms = useMemo(() => ({ glowColor: { value: new THREE.Color(color) } }), [color]);
+  useEffect(() => { uniforms.glowColor.value.set(color); }, [uniforms, color]);
+  return (
+    <mesh scale={[PLANET_GLOW_SHELL_SCALE, PLANET_GLOW_SHELL_SCALE, PLANET_GLOW_SHELL_SCALE]}>
+      <sphereGeometry args={[radius, 48, 48]} />
+      <shaderMaterial
+        blending={THREE.AdditiveBlending}
+        side={THREE.BackSide}
+        transparent={true}
+        depthWrite={false}
+        uniforms={uniforms}
+        vertexShader={`
+          varying vec3 vNormalWorld;
+          void main() {
+            vNormalWorld = normalize((modelMatrix * vec4(normal, 0.0)).xyz);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `}
+        fragmentShader={`
+          uniform vec3 glowColor;
+          varying vec3 vNormalWorld;
+          void main() {
+            vec3 cameraDir = normalize(cameraPosition - vNormalWorld);
+            float intensity = pow(0.6 - dot(normalize(vNormalWorld), cameraDir), 2.0);
+            vec3 atmosphere = glowColor * intensity;
+            gl_FragColor = vec4(atmosphere, 1.0) * (intensity * 1.5);
+          }
+        `}
+      />
+    </mesh>
+  );
+}
+
 function PlanetBody({ planet, map, ringMap, bumpMap = null, bumpScale = 0, roughness = 0.95, onSelect, garland = false, materialSetup = null }) {
   const spinRef = useRef();
   const spotRef = useRef();
@@ -349,6 +394,33 @@ function PlanetBody({ planet, map, ringMap, bumpMap = null, bumpScale = 0, rough
     return geo;
   }, [planet]);
   useEffect(() => () => { if (ringGeo) ringGeo.dispose(); }, [ringGeo]);
+  // Venus rainbow ring (Merlin Dec 8 ~07:19): a miniature rainbow
+  // ring, like Saturn's but miniature and rainbow. The ring
+  // geometry's UVs are already remapped so u runs radially (0 at
+  // the inner edge, 1 at the outer), so a horizontal rainbow
+  // gradient maps inner-red to outer-violet across the band.
+  // CanvasTexture is browser-only — guarded for SSR.
+  const rainbowTex = useMemo(() => {
+    if (!planet.rings || !planet.rings.rainbow) return null;
+    if (typeof document === 'undefined') return null;
+    const w = 512, h = 8;
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createLinearGradient(0, 0, w, 0);
+    const colors = VENUS_RAINBOW_RING.colors;
+    colors.forEach((c, i) => grad.addColorStop(i / (colors.length - 1), c));
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }, [planet]);
+  useEffect(() => () => { if (rainbowTex) rainbowTex.dispose(); }, [rainbowTex]);
+  // Planet glow colour: the `glow` field on the PLANETS entry, or
+  // the user planet's seed-derived `color` (UserPlanets passes an
+  // hsl string — THREE.Color parses it). Null = no shell.
+  const glowColor = planet.glow || planet.color || null;
   return (
     <group
       position={[planet.center.x, planet.center.y, planet.center.z]}
@@ -372,9 +444,14 @@ function PlanetBody({ planet, map, ringMap, bumpMap = null, bumpScale = 0, rough
             <pointLight ref={stormLightRef} color="#cfe4ff" intensity={0} distance={260} decay={2} position={spotAnchor.lightPosition} />
           )}
         </mesh>
+        {glowColor && <PlanetGlowShell radius={planet.radius} color={glowColor} />}
         {planet.rings && ringGeo && (
           <mesh geometry={ringGeo} rotation={[-Math.PI / 2, 0, 0]}>
-            <meshStandardMaterial map={ringMap || undefined} color={ringMap ? '#ffffff' : '#b8a88f'} roughness={1} metalness={0} side={THREE.DoubleSide} />
+            {planet.rings.rainbow ? (
+              <meshBasicMaterial map={rainbowTex || undefined} transparent opacity={VENUS_RAINBOW_RING.opacity} side={THREE.DoubleSide} depthWrite={false} />
+            ) : (
+              <meshStandardMaterial map={ringMap || undefined} color={ringMap ? '#ffffff' : '#b8a88f'} roughness={1} metalness={0} side={THREE.DoubleSide} />
+            )}
           </mesh>
         )}
       </group>
