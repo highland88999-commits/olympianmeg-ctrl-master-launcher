@@ -86,6 +86,7 @@ import {
   portalFor,
   roofPortalCrossing,
   roofPortalFor,
+  RUIN_PORTAL_NEON,
   stepInterior,
   worldToLocal,
 } from '@/lib/blade-runner/interiors';
@@ -2434,6 +2435,10 @@ function Projectors({ world, projectionRef, activeCityKeys }) {
 // facing OUT at the street (PLAN §15). The look stays where left
 // (Blade Runner camera rule — the look stays where left).
 
+// Phase 4 (Dec 8, 2026): ruin portals wear RUIN_PORTAL_NEON (#ffb347,
+// ruin-amber) via the fallback below — not 96 map entries. Ruin
+// registry entries carry their nearest city's key, so the generic
+// registry loop mounts their frames + beacons with that city's cell.
 const INTERIOR_PORTAL_NEON = {
   'tyrell-hq': '#d4af37', // gold, per the phone-proof list
   'teal-city-b100': '#00e5ff', // teal
@@ -2505,7 +2510,7 @@ function InteriorPortalFrame({ buildingId, roof = false }) {
       y={portal.y || 0}
       ry={portal.ry}
       label={portal.name}
-      color={INTERIOR_PORTAL_NEON[buildingId] || '#00e5ff'}
+      color={INTERIOR_PORTAL_NEON[buildingId] || (buildingId.startsWith('ruin-') ? RUIN_PORTAL_NEON : '#00e5ff')}
     />
   );
 }
@@ -2678,7 +2683,7 @@ function InteriorScene({ buildingId, playerRef, interiorRef, liftStateRef }) {
   const layout = useMemo(() => interiorLayout(buildingId), [buildingId]);
   const shell = layout.shell;
   const exit = useMemo(() => exitPortalFor(buildingId), [buildingId]);
-  const color = INTERIOR_PORTAL_NEON[buildingId] || '#00e5ff';
+  const color = INTERIOR_PORTAL_NEON[buildingId] || (buildingId.startsWith('ruin-') ? RUIN_PORTAL_NEON : '#00e5ff');
   // Catalog textures for surfaces that have one (none in Phase 1 — all
   // pending; the map stays empty until the graphics arrive, and then a
   // surface wears its catalog graphic instead of its plain tint).
