@@ -56,12 +56,18 @@ test('registry holds Phase 1 buildings, built and POIs', () => {
   assert.equal(INTERIOR_REGISTRY['gold-city-b49'].poi, true);
   assert.equal(INTERIOR_REGISTRY['orange-city-b63'].status, 'built');
   assert.equal(INTERIOR_REGISTRY['orange-city-b63'].poi, true);
+  // Phase 4 adds Ana Stelline's lab (the Memory Vault), built and a POI —
+  // a plan slug like wallace-hq, never a seeded id (see tests/memory-vault.test.mjs).
+  assert.equal(INTERIOR_REGISTRY['ana-stelline-lab'].status, 'built');
+  assert.equal(INTERIOR_REGISTRY['ana-stelline-lab'].poi, true);
+  assert.equal(INTERIOR_REGISTRY['ana-stelline-lab'].city, 'gold-city');
+  assert.equal(INTERIOR_REGISTRY['ana-stelline-lab'].phase, 4);
   // Phase 4 adds all 96 ruins, built, never POIs (ruins are not POIs).
   const ruins = Object.values(INTERIOR_REGISTRY).filter((r) => r.kind === 'ruin');
   assert.equal(ruins.length, 96);
   assert.ok(ruins.every((r) => r.status === 'built' && r.poi === false && r.phase === 4));
   const built = Object.values(INTERIOR_REGISTRY).filter((r) => r.status === 'built');
-  assert.equal(built.length, 102);
+  assert.equal(built.length, 103);
 });
 
 // --- measured shells -----------------------------------------------------------
@@ -1413,7 +1419,7 @@ test('Phase 4 registry: 96 ruins, kind ruin, phase 4, built, never POIs', () => 
     assert.equal(r.shellId, r.id);
   }
   const built = Object.values(INTERIOR_REGISTRY).filter((r) => r.status === 'built');
-  assert.equal(built.length, 102);
+  assert.equal(built.length, 103);
   // Type counts match the seeded generator exactly.
   const counts = {};
   for (const r of ruins) counts[ruinById(r.id).type] = (counts[ruinById(r.id).type] || 0) + 1;
@@ -1538,7 +1544,7 @@ test('Phase 4 portals: 0.28 m proud, entry yaw faces in, exit opposite, roof for
     assert.equal(beacons.find((b) => b.buildingId === r.id).color, RUIN_PORTAL_NEON);
     assert.ok(approx(beacons.find((b) => b.buildingId === r.id).baseY, r.h, 0.01));
   }
-  assert.equal(buildingBeacons().length, 102, '6 buildings + 96 ruins');
+  assert.equal(buildingBeacons().length, 103, '6 buildings + 96 ruins + the Vault');
 });
 
 test('Phase 4: the portal approach is clear and the entry landing is grounded', () => {
