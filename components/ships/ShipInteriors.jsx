@@ -19,6 +19,18 @@
 // renders: the portal frames on the docked ships and the mounted
 // interior scene at the pocket. It never moves the walker itself.
 //
+// CLICK-TO-ENTER (Venus Port round, Dec 8 ~05:58): tapping a
+// ship's airlock frame boards it too (onBoardShip, HomeScene —
+// the walker spawns in the COCKPIT). The portal (walk through the
+// frame) still works as built, landing on the decks at the airlock.
+//
+// MUTUAL EXCLUSION, CORRECTED (Venus Port round, Dec 8 ~06:02):
+// while the walker is inside a ship, that ship's airlock frame
+// hides with its exterior (visible={false} — cached, not
+// destroyed), so the exterior graphics do not render from inside.
+// The hub space itself still renders (the walker can see out
+// through the cockpit one-way mirror).
+//
 // Rendered by ShipsDock (next to the ships), under the same
 // appState gate. The dock layout entries arrive as props, so the
 // frames sit exactly on the rendered ships.
@@ -58,15 +70,24 @@ function namePlateTexture(label, color) {
 /** The neon frame + name plate + glow face, in the portal's own
  *  frame: local +x runs along the face, local +z points OUT of the
  *  frame's front (toward the walker). 3 m wide x 4 m tall, base at
- *  local y = 0. */
-function ShipPortalFrame({ portal }) {
+ *  local y = 0. Tapping the frame boards the ship (click-to-enter);
+ *  walking through it boards it too (the mount round's portal). */
+function ShipPortalFrame({ portal, hidden = false, onBoardShip = null }) {
   const plateTex = useMemo(
     () => namePlateTexture(`${portal.interiorId} — airlock`, SHIP_PORTAL_NEON),
     [portal.interiorId],
   );
   const ry = Math.atan2(portal.normal.x, portal.normal.z);
   return (
-    <group position={[portal.x, portal.y0, portal.z]} rotation-y={ry}>
+    <group
+      position={[portal.x, portal.y0, portal.z]}
+      rotation-y={ry}
+      visible={!hidden}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (onBoardShip) onBoardShip(portal.shipId);
+      }}
+    >
       {/* glow face */}
       <mesh position={[0, 2, 0.02]}>
         <planeGeometry args={[2.7, 3.7]} />
@@ -86,7 +107,7 @@ function ShipPortalFrame({ portal }) {
   );
 }
 
-export default function ShipInteriors({ layout = [], mountedShip = null, onRequestExit = null }) {
+export default function ShipInteriors({ layout = [], mountedShip = null, onRequestExit = null, onBoardShip = null }) {
   const portals = useMemo(() => {
     const out = [];
     for (const entry of layout) {
@@ -99,7 +120,12 @@ export default function ShipInteriors({ layout = [], mountedShip = null, onReque
   return (
     <group>
       {portals.map((portal) => (
-        <ShipPortalFrame key={`airlock-${portal.shipId}`} portal={portal} />
+        <ShipPortalFrame
+          key={`airlock-${portal.shipId}`}
+          portal={portal}
+          hidden={mountedShip !== null && portal.interiorId === mountedShip}
+          onBoardShip={onBoardShip}
+        />
       ))}
       {mountedShip && (
         <ShipInteriorScene
