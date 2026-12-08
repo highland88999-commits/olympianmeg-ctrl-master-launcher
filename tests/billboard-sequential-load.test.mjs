@@ -81,14 +81,34 @@ function t(name, cond) {
 }
 {
   // The REAL ring, built exactly the way HomeScene builds it:
-  // the shipped manifest (public/billboards/manifest.json) →
-  // manifestToOverrides → applyOverridesToTowerPanels over the
-  // base panelsForTower assignment. No browser, no network — the
-  // manifest is a static repo file.
-  const manifest = JSON.parse(readFileSync(
-    new URL('../public/billboards/manifest.json', import.meta.url),
-    'utf8'
-  ));
+  // manifest → manifestToOverrides → applyOverridesToTowerPanels
+  // over the base panelsForTower assignment. No browser, no network.
+  // Dec 8, 2026 (all ads removed): the live manifest is empty, so
+  // this section uses an inline copy of the pre-removal manifest —
+  // the warm-list verification is about the mechanism, not the live
+  // manifest contents.
+// Dec 8, 2026 (all ads removed): the live manifest is empty, so this
+// section uses an inline copy of the pre-removal manifest (Mad Hatter
+// on board 1, Muse on board 11, Olympus house elsewhere) — the
+// verification below is about the mechanism, not the live manifest
+// contents. The live manifest is asserted empty in
+// tests/billboard-blank-stopgap.test.mjs.
+const manifest = (() => {
+  const boards = {};
+  for (let n = 1; n <= 44; n++) {
+    const company = n === 1 ? 'Mad Hatter Industries' : n === 11 ? 'Muse' : 'Olympus';
+    const link = n === 1 ? 'https://madhatterindustries.ca?sca_ref=12674019.iG5iz7XgM3'
+      : n === 11 ? 'https://olympusverse.com/muse-referral'
+      : 'https://olympusverse.com/request-billboard';
+    const creativeType = n === 11 ? 'image' : 'video';
+    const creativeUrl = n === 1 ? '/billboards/mhi-moto-division.mp4'
+      : n === 11 ? '/billboards/muse-referral.webp'
+      : '/billboards/house-ad-space.mp4';
+    const house = n !== 1 && n !== 11;
+    boards[String(n)] = { intervalSeconds: 15, entries: [{ company, link, creativeType, creativeUrl, house }] };
+  }
+  return { version: 1, billboards: boards };
+})();
   const overrides = manifestToOverrides(manifest);
   const towers = [];
   for (let ti = 0; ti < 24; ti++) {
@@ -102,6 +122,23 @@ function t(name, cond) {
       { number: 2, url: '/billboards/house-ad-space.mp4' },
     ])
   );
+  // Dec 8, 2026: the LIVE manifest is empty, so its warm list is
+  // empty too — no videos preload while the ads are removed.
+  {
+    const liveManifest = JSON.parse(readFileSync(
+      new URL('../public/billboards/manifest.json', import.meta.url),
+      'utf8'
+    ));
+    const liveOverrides = manifestToOverrides(liveManifest);
+    const liveTowers = [];
+    for (let ti = 0; ti < 24; ti++) {
+      liveTowers.push(applyOverridesToTowerPanels(panelsForTower(ti), ti, liveOverrides));
+    }
+    t(
+      'live manifest (empty): warm list is empty — no videos preload',
+      collectPanelVideoUrls(liveTowers, billboardNumberFor).length === 0
+    );
+  }
   // The top + bottom levels play the house video on every face
   // (houseLevelSlot): one distinct URL for all 192 faces.
   const houseUrls = new Set();
