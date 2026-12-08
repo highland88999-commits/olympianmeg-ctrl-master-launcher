@@ -1,6 +1,8 @@
 // tests/billboard-face-cache.test.mjs
 // Shared canvas-face texture cache (Merlin, Nov 26, 2026 — hub crash
-// return path): the 249 per-panel 1264x700 canvas faces collapse to
+// return path; Dec 8, 2026 — all ads removed, screens black, so the
+// live manifest is empty and the enumeration below uses an inline
+// copy of the pre-removal manifest): the 249 per-panel 1264x700 canvas faces collapse to
 // ONE texture per distinct paint, through a module-level refcounted
 // cache (lib/billboard-face-cache.js, same pattern as the existing
 // border-texture cache in components/GodTower.jsx).
@@ -30,7 +32,7 @@
 //   uses it; it is disposed exactly once when the last holder
 //   releases. A null factory result (iOS canvas exhaustion) is not
 //   cached — the next acquire retries.
-// - The blank flag is false: the boards are back.
+// - The blank flag is true: all ads removed, screens black (Dec 8).
 // - The round-1 deferral latch still gates video src assignment
 //   (releasePanelVideoLoad, held until textures + first frame +
 //   intro rotation ended).
@@ -54,7 +56,28 @@ function t(name, cond) {
 
 const godTower = readFileSync(new URL('../components/GodTower.jsx', import.meta.url), 'utf8');
 const homeScene = readFileSync(new URL('../components/HomeScene.jsx', import.meta.url), 'utf8');
-const manifest = JSON.parse(readFileSync(new URL('../public/billboards/manifest.json', import.meta.url), 'utf8'));
+// Dec 8, 2026 (all ads removed): the live manifest is empty, so this
+// section uses an inline copy of the pre-removal manifest (Mad Hatter
+// on board 1, Muse on board 11, Olympus house elsewhere) — the
+// verification below is about the mechanism, not the live manifest
+// contents. The live manifest is asserted empty in
+// tests/billboard-blank-stopgap.test.mjs.
+const manifest = (() => {
+  const boards = {};
+  for (let n = 1; n <= 44; n++) {
+    const company = n === 1 ? 'Mad Hatter Industries' : n === 11 ? 'Muse' : 'Olympus';
+    const link = n === 1 ? 'https://madhatterindustries.ca?sca_ref=12674019.iG5iz7XgM3'
+      : n === 11 ? 'https://olympusverse.com/muse-referral'
+      : 'https://olympusverse.com/request-billboard';
+    const creativeType = n === 11 ? 'image' : 'video';
+    const creativeUrl = n === 1 ? '/billboards/mhi-moto-division.mp4'
+      : n === 11 ? '/billboards/muse-referral.webp'
+      : '/billboards/house-ad-space.mp4';
+    const house = n !== 1 && n !== 11;
+    boards[String(n)] = { intervalSeconds: 15, entries: [{ company, link, creativeType, creativeUrl, house }] };
+  }
+  return { version: 1, billboards: boards };
+})();
 
 // --- 1. enumeration against the real modules (GodTower + HomeScene shape) ---
 const FACE_BYTES = 1264 * 700 * 4;
@@ -207,8 +230,8 @@ function fakeTexture() {
     cache.acquire(null, fakeTexture) === null && cache.acquire(key, null) === null);
 }
 
-// --- 6. the blank flag is false: the boards are back ---
-t('BILLBOARDS_BLANK is false', BILLBOARDS_BLANK === false);
+// --- 6. the blank flag is true: all ads removed, screens black (Dec 8) ---
+t('BILLBOARDS_BLANK is true', BILLBOARDS_BLANK === true);
 
 // --- 7. round-1 deferral latch still gates video src assignment ---
 t('releasePanelVideoLoad still exported', /export function releasePanelVideoLoad\(\)/.test(godTower));
