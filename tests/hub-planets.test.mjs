@@ -110,7 +110,11 @@ test('no new real lights: still exactly the three pre-existing point lights', ()
 
 test('the Sun stays a basic material and Earth keeps its shader floor', () => {
   const homeSrc = readFileSync('components/HomeScene.jsx', 'utf8');
-  assert.match(homeSrc, /<meshBasicMaterial map=\{sunMap\} color="#ffcc66" toneMapped=\{false\} \/>/);
+  // GLOW RULE (Merlin, Dec 8): the ref is the distance rule's handle
+  // — it scales the sun's colour with distance. The sun is still a
+  // basic material (map + #ffcc66 + toneMapped false), never a
+  // standard material with an emissive.
+  assert.match(homeSrc, /<meshBasicMaterial ref=\{sunMatRef\} map=\{sunMap\} color="#ffcc66" toneMapped=\{false\} \/>/);
   const earthSrc = readFileSync('components/ProceduralEarthGlobe.jsx', 'utf8');
   // Round 4 ambient floor: night side never naked black.
   assert.match(earthSrc, /col \+= dayColor \* 0\.14 \* \(1\.0 - dayMix\)/);
