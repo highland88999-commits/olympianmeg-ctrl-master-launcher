@@ -122,6 +122,7 @@ export const SATELLITES: SatelliteEntry[] = [
   { key: "quidditch", route: "/quidditch", pos: "ARTEMIS", section: "GAMES", constellation: "ZEUS" },
   { key: "aethelgard", route: "/aethelgard", pos: "APHRODITE", section: "OBSERVATORY", constellation: "ARGUS" },
   { key: "mars", route: "/mars", pos: "ARES", section: "OBSERVATORY", constellation: "ARGUS" },
+  { key: "jupiter-1", route: "/jupiter-1", pos: "ARES", section: "OBSERVATORY", constellation: "ARGUS" },
   { key: "jupiter-2", route: "/jupiter-2", pos: "ARES", section: "OBSERVATORY", constellation: "ARGUS" },
   { key: "mars-2", route: "/mars-2", pos: "ARES", section: "OBSERVATORY", constellation: "ARGUS" },
   // BLADE RUNNER (rain, neon, three cities in 2049 temperatures,
