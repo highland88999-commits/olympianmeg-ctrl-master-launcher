@@ -29,6 +29,7 @@ import Baseball from './hub-baseball/Baseball';
 import BaseballController, { flightVec3 } from './hub-baseball/BaseballController';
 import { PLATE_VIEW_POS, PLATE_VIEW_LOOKAT } from '../lib/hub-baseball/placement';
 import { HUB_LANDING_POS, HUB_LANDING_LOOKAT, HUB_LANDING_FOV } from '../lib/hub-landing-spot';
+import { venusPortViewSpot } from '../lib/hub-venus-port-view';
 import NavBeacons from './NavBeacons';
 import EarthFlightController from './EarthFlightController';
 import { ORBIT_CENTER, EARTH_CENTER, EARTH_RADIUS, GOD_BANDS, MARS_CENTER, MARS_RADIUS, PLANETS, SYSTEM_RING_RADII, SYSTEM_RING_TILTS, BIKE_PARK_POS, RIDER_OFFSET, BIKE_LOOK_AHEAD } from '../lib/god-orbits';
@@ -98,7 +99,7 @@ import {
   startShipFade,
 } from '../lib/ships/mount';
 import { loadFleet, FLEET_CHANGED_EVENT } from '../lib/ships/fleet';
-import { visibleDockShipIds } from '../lib/ships/venus-port';
+import { visibleDockLayout, visibleDockShipIds } from '../lib/ships/venus-port';
 import { PLANET_GLOW_SHELL_SCALE, PLANET_SURFACE_EMISSIVE_INTENSITY, VENUS_RAINBOW_RING } from '../lib/ships/glow';
 import { venusPortPlatformPosition } from './ships/VenusPort';
 
@@ -1037,16 +1038,40 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
       // window.__olympusHubLanding lets the headless probe read the
       // landing camera — plain data, no behaviour change.
       if (prevLaunchRef.current === 'hub_intro') {
-        camera.position.set(HUB_LANDING_POS[0], HUB_LANDING_POS[1], HUB_LANDING_POS[2]);
-        camera.lookAt(HUB_LANDING_LOOKAT[0], HUB_LANDING_LOOKAT[1], HUB_LANDING_LOOKAT[2]);
-        if (controls.current) controls.current.zoom = HUB_LANDING_FOV;
-        camera.fov = HUB_LANDING_FOV;
+        // VENUS PORT DIRECT LINK (Merlin, Dec 8, 2026): ?to=venus-port
+        // lands the camera facing the Venus Port platform — and the
+        // owned docked ships when there are any — instead of the
+        // default landing spot. A bad URL or a missing fleet never
+        // breaks the landing: the default spot stands.
+        let landingPos = HUB_LANDING_POS;
+        let landingLookAt = HUB_LANDING_LOOKAT;
+        let landingFov = HUB_LANDING_FOV;
+        try {
+          if (typeof window !== 'undefined'
+            && new URLSearchParams(window.location.search).get('to') === 'venus-port') {
+            const venus = PLANETS.find((v) => v.key === 'venus');
+            const platform = venus ? venusPortPlatformPosition() : null;
+            if (venus && platform) {
+              const dock = visibleDockLayout(platform, venus.center, loadFleet(), null);
+              const spot = venusPortViewSpot(platform, venus.center, dock.map((d) => d.position));
+              if (spot) {
+                landingPos = spot.position;
+                landingLookAt = spot.lookAt;
+                landingFov = spot.fov;
+              }
+            }
+          }
+        } catch { /* the default landing spot stands */ }
+        camera.position.set(landingPos[0], landingPos[1], landingPos[2]);
+        camera.lookAt(landingLookAt[0], landingLookAt[1], landingLookAt[2]);
+        if (controls.current) controls.current.zoom = landingFov;
+        camera.fov = landingFov;
         camera.updateProjectionMatrix();
         if (typeof window !== 'undefined') {
           window.__olympusHubLanding = {
-            position: [...HUB_LANDING_POS],
-            lookAt: [...HUB_LANDING_LOOKAT],
-            fov: HUB_LANDING_FOV,
+            position: [...landingPos],
+            lookAt: [...landingLookAt],
+            fov: landingFov,
           };
         }
       }
