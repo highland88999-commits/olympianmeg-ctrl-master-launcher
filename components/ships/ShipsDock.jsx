@@ -1,21 +1,23 @@
 // components/ships/ShipsDock.jsx
-// SHIPS DOCK — the ships you own, parked near the Venus Port
-// (ships foundation, Merlin Dec 7, 2026; ownership gating, Venus
-// Port round, Merlin Dec 8, 2026).
+// SHIPS DOCK — the ships you own, parked near the reference space
+// port (ships foundation, Merlin Dec 7, 2026; ownership gating,
+// Venus Port round, Merlin Dec 8, 2026; symmetry round, Dec 8,
+// 2026: the port moved to ring 4, and the dock rides with the
+// reference port — port #1, straight ahead on -Z).
 //
-// The dock is a row near the Venus Port platform: the ships you
-// OWN, parked in a line so the player can see their fleet. It used
-// to be a showroom of all three ships regardless of ownership —
+// The dock is a row near the reference port's platform: the ships
+// you OWN, parked in a line so the player can see their fleet. It
+// used to be a showroom of all three ships regardless of ownership —
 // since the Venus Port round it shows only owned ships (the build
 // panel at the port is where unowned ships are bought, and a
 // purchase spawns on the platform). Positions, rotations and scales
-// come from lib/ships/dock.js, computed from the Venus Port
-// platform position (single source of truth) plus the Venus centre
-// — so the dock moves with the port if Venus ever moves. The layout
-// is filtered through lib/ships/venus-port.js (visibleDockShipIds),
-// the SAME filtered layout the portal frames and the hub entry test
-// use, so the rendered ships, the frames and the entry test can
-// never drift apart.
+// come from lib/ships/dock.js, computed from the reference port's
+// platform position (single source of truth) plus the port's anchor
+// — so the dock moves with the port if the port ever moves. The
+// layout is filtered through lib/ships/venus-port.js
+// (visibleDockShipIds), the SAME filtered layout the portal frames
+// and the hub entry test use, so the rendered ships, the frames and
+// the entry test can never drift apart.
 //
 // Mounted by components/HomeScene.jsx — the ONE HomeScene touch
 // for this part, a single delimited mount line next to VenusPort,
@@ -53,12 +55,11 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
-import { PLANETS } from '../../lib/god-orbits';
 import { venusPortPlatformPosition } from './VenusPort';
 import { dockLayout } from '../../lib/ships/dock';
 import { interiorIdForDockShip } from '../../lib/ships/mount';
 import { loadFleet, FLEET_CHANGED_EVENT } from '../../lib/ships/fleet';
-import { visibleDockShipIds } from '../../lib/ships/venus-port';
+import { visibleDockShipIds, spacePortAnchor } from '../../lib/ships/venus-port';
 import OdysseyShip from './OdysseyShip';
 import RotaryShip from './RotaryShip';
 import PlaceusShip from './PlaceusShip';
@@ -80,10 +81,11 @@ export default function ShipsDock({ mountedShip = null, onRequestExit = null, on
   }, []);
 
   const layout = useMemo(() => {
-    const venus = PLANETS.find((p) => p.key === 'venus') || null;
-    if (!venus) return [];
+    // The dock rides with the reference port (port #1): its platform
+    // + its anchor are the layout's inputs.
     const platform = venusPortPlatformPosition();
-    return dockLayout(platform, venus.center, visibleDockShipIds(fleet, platformShipId));
+    const anchor = spacePortAnchor(0);
+    return dockLayout(platform, anchor.position, visibleDockShipIds(fleet, platformShipId));
   }, [fleet, platformShipId]);
 
   if (layout.length === 0) return null;
