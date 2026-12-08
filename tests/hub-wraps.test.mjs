@@ -42,7 +42,7 @@ test('every plan catalog id exists in the catalog and its file is on disk', () =
 test('catalog grew by exactly the 92 hub graphics', () => {
   const hub = TEXTURE_DATABASE.filter((t) => (t.file || '').startsWith('/textures/hub/'));
   assert.equal(hub.length, 92);
-  assert.equal(TEXTURE_DATABASE.length, 515);
+  assert.equal(TEXTURE_DATABASE.length, 521);
   for (const t of hub) {
     assert.equal(t.status, 'current', t.id);
     assert.ok(t.md5 && /^[0-9a-f]{32}$/.test(t.md5), t.id + ' md5');
