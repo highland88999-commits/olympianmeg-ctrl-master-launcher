@@ -213,7 +213,8 @@ test('buildingBeacons: one beam above each walkable building', () => {
   const beacons = buildingBeacons();
   // Phase 2 adds Wallace HQ + K's apartment (Dec 7, 2026).
   // Phase 3 adds LAPD HQ 2099 + the Las Vegas casino hotel (Dec 8, 2026).
-  assert.equal(beacons.length, 6, 'Tyrell HQ + the Bradbury + Wallace HQ + K\'s apartment + LAPD HQ 2099 + Las Vegas casino hotel');
+  // Phase 4 adds one ruin-amber beacon over each of the 96 ruins.
+  assert.equal(beacons.length, 102, '6 buildings + 96 ruins');
   const tyrell = beacons.find((b) => b.buildingId === 'tyrell-hq');
   const brad = beacons.find((b) => b.buildingId === 'teal-city-b100');
   assert.equal(tyrell.x, -580, 'Tyrell beacon over the near pyramid');
@@ -244,6 +245,24 @@ test('buildingBeacons: one beam above each walkable building', () => {
   assert.ok(Math.abs(vegas.z - -642.15) < 0.05, 'Vegas beacon over orange-city-b63');
   assert.equal(vegas.baseY, 51, 'rises from the ruin roof');
   assert.equal(vegas.color, '#ffe9a8', 'pale gold, the casino\'s seeded neon');
+  // Phase 4: one ruin-amber beacon over every ruin, at its own height.
+  const ruinBeacons = beacons.filter((b) => b.buildingId.startsWith('ruin-'));
+  assert.equal(ruinBeacons.length, 96, 'one beacon per ruin');
+  assert.ok(ruinBeacons.every((b) => b.color === '#ffb347'), 'ruin-amber, every ruin');
+  const r0 = ruinBeacons.find((b) => b.buildingId === 'ruin-0');
+  assert.ok(Math.abs(r0.x - 293.2) < 0.5, 'ruin-0 beacon over the collapsed tower');
+  assert.ok(Math.abs(r0.z - -249.8) < 0.5, 'ruin-0 beacon over the collapsed tower');
+  assert.equal(r0.baseY, 42, 'rises from the ruin top');
+});
+
+test('roofPortalFor: box ruins have one at y = ruin h, cone ruins have none', () => {
+  // ruin-0 is a collapsed tower (box, h 42); ruin-4 is a rubble mound (cone).
+  const tower = roofPortalFor('ruin-0');
+  assert.ok(tower, 'box ruin roof portal');
+  assert.equal(tower.y, 42, 'at the ruin top');
+  assert.equal(tower.buildingId, 'ruin-0');
+  assert.equal(roofPortalFor('ruin-4'), null, 'cone apex is a point — no roof portal');
+  assert.equal(roofPortalFor('ruin-6'), null, 'ash dune cone — no roof portal');
 });
 
 // ── 6. compass: the big 3, round pins, never the city diamonds ──────────
