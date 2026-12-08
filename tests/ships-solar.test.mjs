@@ -13,7 +13,7 @@ import { materialById } from '../lib/economy/materials.js';
 import {
   SHIP_CLASSES, shipById, shipCost, shipCostUsesMarsMaterials,
   launchPointFor, longRangeShips, solarShip,
-  ASTRAEUS_CLASS_NAME, IXION_CLASS_NAME,
+  ASTRAEUS_CLASS_NAME, IXION_CLASS_NAME, PLACEUS_CLASS_NAME, SHIP_COST,
 } from '../lib/ships/catalog.js';
 import {
   ODYSSEY_PARTS, ODYSSEY_SECTIONS, odysseyPartById,
@@ -54,16 +54,34 @@ const RICH_WALLET = {
 
 // ── Catalogue ────────────────────────────────────────────────────
 
-test('ships: three classes, Greek names, Dreadnought not kept', () => {
-  assert.equal(SHIP_CLASSES.length, 3);
+test('ships: four classes, Greek names, Dreadnought not kept', () => {
+  assert.equal(SHIP_CLASSES.length, 4);
   assert.equal(ASTRAEUS_CLASS_NAME, 'Astraeus');
   assert.equal(IXION_CLASS_NAME, 'Ixion');
+  assert.equal(PLACEUS_CLASS_NAME, 'Placeus');
   for (const ship of SHIP_CLASSES) {
     assert.ok(!ship.className.toLowerCase().includes('dreadnought'), ship.id);
     assert.ok(!ship.displayName.toLowerCase().includes('dreadnought'), ship.id);
   }
   assert.equal(shipById('astraeus').displayName, "Odyssey's End");
   assert.equal(shipById('astraeus').version, 1);
+  assert.equal(shipById('placeus').displayName, 'Placeus');
+  assert.equal(shipById('placeus').kind, 'seed');
+  assert.equal(shipById('placeus').lengthM, 120);
+  assert.equal(launchPointFor('placeus'), 'venus-port');
+});
+
+test('ships: one price for every ship — 500 / 300 / 200 / 150, Mars-2 only, no helium', () => {
+  assert.deepEqual(SHIP_COST, [
+    { id: 'iron-ore', qty: 500 },
+    { id: 'silicon', qty: 300 },
+    { id: 'titanium-ore', qty: 200 },
+    { id: 'water-ice', qty: 150 },
+  ]);
+  for (const ship of SHIP_CLASSES) {
+    assert.deepEqual(shipCost(ship.id), SHIP_COST, ship.id);
+    assert.ok(!ship.cost.some((c) => c.id === 'helium'), ship.id);
+  }
 });
 
 test('ships: every cost is Mars-2 resources only', () => {
