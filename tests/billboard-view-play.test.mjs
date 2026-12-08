@@ -78,13 +78,14 @@ describe('god-tower pass-through (no collider, visuals solid)', () => {
     assert.ok(panelSrc.includes('map={faceTex || undefined}'), 'honest canvas face intact');
   });
 
-  it('tower geometry is untouched: pillar, hull, rings, propellers, panels all still there', () => {
+  it('tower geometry after the 3-1 conversion: pillar, hull, propellers, one tall panel group; ring discs and level mounts gone', () => {
     assert.ok(tower.includes('cylinderGeometry args={[2.5, 2.5, 43, 32]}'), 'pillar');
     assert.ok(tower.includes('cylinderGeometry args={[4.5, 3.5, 8, 8, 1, true]}'), 'hull cone');
-    assert.ok(tower.includes('cylinderGeometry args={[15.0, 15.0, 0.4, 32]}'), 'ring discs');
-    assert.ok(tower.includes('<group position={[0, 14.2, 10.12]}>'), 'level 1 mount');
-    assert.ok(tower.includes('<group position={[0, -1, 10.12]}>'), 'level 2 mount');
-    assert.ok(tower.includes('<group position={[0, -16.2, 10.12]}>'), 'level 3 mount');
+    assert.ok(tower.includes('boxGeometry args={[1.5, 9, 0.1]}'), 'propeller blades');
+    assert.ok(tower.includes('<group position={[0, -1, 10.12]}>'), 'one panel group, centred on the stack');
+    assert.ok(!tower.includes('cylinderGeometry args={[15.0, 15.0, 0.4, 32]}'), 'ring discs gone');
+    assert.ok(!tower.includes('<group position={[0, 14.2, 10.12]}>'), 'top level mount gone');
+    assert.ok(!tower.includes('<group position={[0, -16.2, 10.12]}>'), 'bottom level mount gone');
   });
 
   it('the fixed yaw still squares the tower to the ring (visuals depend on it)', () => {
