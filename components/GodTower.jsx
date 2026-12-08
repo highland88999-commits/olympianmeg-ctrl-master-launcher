@@ -3,26 +3,23 @@
 // parameterized the way Merlin described it: copy Zeus, change the name
 // and the color, one for each of the categories in the menu (2026-09-30).
 //
-// Each tower carries three LEVELS of four ad panels (Merlin,
-// 2026-10-27: "It's levels" — Level 1 TOP (Merlin: "Multiverse = multi level one"),
-// Level 2 MIDDLE, Level 3 BOTTOM, with a name level and ring
-// breaks between levels). There are 24 towers × 12 faces = 288
-// faces; boards run 1–96 (billboardNumberFor) for the manager and
-// manifest, while the badges visitors see run top to bottom
-// (Merlin, 2026-10-27: "Make sure you number them from top to
-// bottom"): top = board, middle = board + 44, bottom = board + 88,
-// so badges collide across levels (badge 45 is board 45 top and
-// board 1 middle) — the load order below uses board order, which
-// is unambiguous. Level 2 reads the real billboard inventory
-// (lib/partners.js, assigned deterministically by
-// lib/tower-panels.js). Levels 1 and 3 are house-only for now
-// (display badges only, code only, not a product decision): every
-// new face plays the same house video through the existing panel
-// video path, and the new levels are NOT wired into the manager,
-// manifest, queue, playlist, pricing, or cap. The god's
-// name sits in the name levels BETWEEN the billboard levels — not
-// on the pillar surface (covered by the boxes) and not above the
-// box.
+// Each tower carries ONE BIG SCREEN per side (Merlin, Dec 8, 2026 —
+// the 3-1 per-face conversion, re-confirmed the same day): the three
+// stacked screens per side (TOP / MIDDLE / BOTTOM, "It's levels",
+// 2026-10-27) are gone, replaced by a single tall screen spanning
+// the whole stack. There are 24 towers × 4 faces = 96 faces; boards
+// run 1–96 (billboardNumberFor) for the manager and manifest, and
+// the badge visitors see IS the board number — no level offsets,
+// no collisions. Each side's single screen carries that side's
+// middle-level panel (the real billboard inventory, lib/partners.js,
+// assigned deterministically by lib/tower-panels.js). The ring discs
+// and name levels that used to slice the stack are gone too — they
+// would cut the single screen back into three visible segments —
+// and the god's name lives only on the floating label above the
+// tower. The screens render BLACK (Merlin, Dec 8, 2026 — all ads
+// removed, screens black; lib/billboards-blank.js), exactly like
+// the three screens did. Whether the single screen later carries
+// one placement or rotates is MERLIN'S call (open question).
 // Panel 0 is ALWAYS Merlin's native stake.com placement — his own
 // inventory, never removed, never rotated out. Panels 1–3 rotate the
 // affiliate partners, Betty, and YOUR AD HERE fillers so the forty panels
@@ -34,7 +31,7 @@
 // passable. They bob gently, Zeus-style; the old in-place spin is gone.
 
 'use client';
-import { useState, useRef, useMemo, useEffect, memo } from 'react';
+import { useState, useRef, useEffect, memo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Billboard } from '@react-three/drei';
 import VanGoghText from './VanGoghText';
@@ -52,7 +49,7 @@ import {
 } from '@/lib/billboard-face-cache';
 import { STAKE_SLOT } from '@/lib/partners';
 import { useScratchedMaterial } from '@/lib/portal/scratched-textures';
-import { panelsForTower, billboardNumberFor, PANEL_SCALE, houseLevelSlot, topLevelBillboardNumberFor, middleLevelBillboardNumberFor, bottomLevelBillboardNumberFor, MIDDLE_LEVEL_BADGE_BASE } from '@/lib/tower-panels';
+import { panelsForTower, billboardNumberFor, PANEL_SCALE } from '@/lib/tower-panels';
 import {
   videoCoverFit,
   collectPanelVideoUrls,
@@ -65,34 +62,35 @@ import {
 import { BILLBOARDS_BLANK } from '@/lib/billboards-blank';
 
 // Tower panel faces: a slot's real image creative paints cover-fit on
-// a 1264×700 canvas — the same 12.64:7.0 aspect as the widened face, at the
-// same ≈100px per world unit the face had before. The face fills the
-// WHOLE panel frame edge to edge inside the border rim (Merlin,
-// 2026-10-27: widen it, full length, video edge to the border's inner
-// edge) — the old 3.8×4.5 face left a dark slab of backing box showing
-// below it. Video slots play the real video instead (shared records
-// below, one decode per unique URL, in-view panels only) — the canvas
-// face is only the pre-load and failure fallback, never the video
-// itself.
+// a 1264×2733 canvas — the same 12.64:27.33 aspect as the single tall
+// face, at the same ≈100px per local unit the face had before. The
+// face fills the WHOLE panel frame edge to edge inside the border rim
+// (Merlin, 2026-10-27: widen it, full length, video edge to the
+// border's inner edge). Video slots play the real video instead
+// (shared records below, one decode per unique URL, in-view panels
+// only) — the canvas face is only the pre-load and failure fallback,
+// never the video itself.
 const FACE_PX_W = 1264;
-const FACE_PX_H = 700;
+const FACE_PX_H = 2733;
 
-// The face plane itself, in world units — the aspect the video
+// The face plane itself, in panel-local units — the aspect the video
 // cover-fit targets, and the geometry the video fills edge to edge.
-// MEASURED 2026-10-27 (ffprobe on public/billboards/house-ad-space.mp4,
-// the video every face currently plays per the manifest): 1280×720,
-// 16:9. The old 4.0×7.0 portrait face cover-fit that landscape video
-// down to 32% of its width — the side-cropped text in Merlin's HESTIA
-// screenshot. Widened 2026-10-27 (Merlin: “bring their corners out”):
-// height stays 7.0; width 12.64 = exact 16:9 width at that height
-// (7.0 × 16/9 = 12.4444) + ~0.2 overscan give, rounded to exact
-// decimals so the box math stays exact. Cover-fit on the new face
-// keeps 100% of the video's width and crops only ~1.6% of its
-// height — full text, edge to edge. 12.64×7.0 sits 0.1 inside the
-// 12.84×7.2 border plane on all four sides, so the creative edge
-// meets the border's inner edge exactly.
+// ONE BIG SCREEN per side (3-1 conversion, Dec 8, 2026): the face
+// spans the whole three-level stack — inner [-21.6, 19.6], 41.0 tall
+// — so in panel-local units (PANEL_SCALE 1.5) it is 41.0 / 1.5 =
+// 27.33 tall, 0.1 inside the 41.2-tall backing/border on top and
+// bottom, exactly as the old 7.0 face sat 0.1 inside the 7.2 border.
+// The face is tall/portrait now (12.64 × 41.0 inner, ~1:3.24): a
+// landscape 16:9 video creative cover-crops heavily on it when ads
+// return — Merlin's call how it is filled. (History: the old face
+// was 12.64×7.0, 16:9, measured 2026-10-27 off the house video
+// 1280×720 — widened from 4.0×7.0 so the creative kept 100% of its
+// width. That aspect is gone with the three levels.)
 const FACE_PLANE_W = 12.64;
-const FACE_PLANE_H = 7.0;
+const FACE_PLANE_H = 41.0 / PANEL_SCALE; // 27.333…
+// Backing box / border height, panel-local units: the full stack
+// 41.2 inner / PANEL_SCALE.
+const PANEL_BACKING_H = 41.2 / PANEL_SCALE; // 27.466…
 
 // Same advertise-inquiry address as the street monuments.
 const INQUIRIES_EMAIL = 'olympiannexus@gmail.com';
@@ -543,11 +541,11 @@ function ensurePanelVideo(url, panelKey) {
 // (the whole board run — see lib/billboards/panel-video.js). Used
 // by the hub load sequence before the towers present. Never
 // rejects: failures resolve false and those panels keep their
-// honest face. Warming creates the middle-level panel's own record
-// (badge = board + 44) and awaits it through the sequential queue
-// below, so its element is ready to play the moment its face comes
-// into view; the same URL on other faces warms through the shared
-// browser cache when the queue reaches their records.
+// honest face. Warming creates the panel's own record
+// (viewerId = panel-<board>) and awaits it through the sequential
+// queue below, so its element is ready to play the moment its face
+// comes into view; the same URL on other faces warms through the
+// shared browser cache when the queue reaches their records.
 export function preloadHubPanelVideos(towersPanels) {
   // Stopgap (Nov 26, 2026 — BILLBOARDS_BLANK): nothing to preload;
   // the queue never gets a record.
@@ -557,7 +555,7 @@ export function preloadHubPanelVideos(towersPanels) {
   return preloadInOrder(items, (url) => {
     const number = numberByUrl.get(url);
     if (!Number.isInteger(number)) return Promise.resolve(false);
-    return ensurePanelVideo(url, `panel-${number + MIDDLE_LEVEL_BADGE_BASE}`);
+    return ensurePanelVideo(url, `panel-${number}`);
   });
 }
 
@@ -614,14 +612,12 @@ function useRotatingEntry(slot) {
   return entries[Math.min(index, count - 1)];
 }
 
-// Per-billboard number badge (Merlin, 2026-10-20; renumbered
-// top to bottom 2026-10-27): each panel face carries its OWN
-// badge — board number + level base (top +0, middle +44, bottom
-// +88; lib/tower-panels.js level badge helpers). Badges collide
-// across levels, so the load order uses board order. White digits
-// on a small
-// black plate that only borders the number — the plate width follows
-// the digit count, so it hugs one-digit and two-digit numbers alike.
+// Per-billboard number badge: each panel face carries its OWN badge —
+// the BOARD number (1–96, lib/tower-panels.js billboardNumberFor),
+// no level offset (the 3-1 conversion, Dec 8, 2026, ended the
+// top/middle/bottom badge ranges). White digits on a small black
+// plate that only borders the number — the plate width follows the
+// digit count, so it hugs one-digit and two-digit numbers alike.
 // It sits proud of the panel's top area (no z-fighting) and rotates
 // WITH the face — deliberately NOT a camera-facing billboard, so
 // each of the four sides shows only its own number.
@@ -629,7 +625,10 @@ function BillboardNumberBadge({ number }) {
   const label = String(number);
   const plateW = label.length * 0.36 + 0.3;
   return (
-    <group position={[0, 2.95, 0.3]}>
+    // Top of the tall face: the face's top edge is FACE_PLANE_H / 2
+    // (13.67 local); the badge sits 0.55 below it, as the old badge
+    // sat 0.55 below the old face's top edge.
+    <group position={[0, 13.12, 0.3]}>
       <mesh>
         <planeGeometry args={[plateW, 0.74]} />
         <meshBasicMaterial color="#000000" />
@@ -732,7 +731,7 @@ function TowerAdPanel({ slot, stakeTex, color, onLaunchExternal, badgeNumber, ba
     // badge rides along as a child in the same relative spot.
     <group scale={[PANEL_SCALE, PANEL_SCALE, PANEL_SCALE]}>
       <mesh position={[0, 0, 0]} receiveShadow>
-        <boxGeometry args={[12.84, 7.2, 0.2]} />
+        <boxGeometry args={[12.84, PANEL_BACKING_H, 0.2]} />
         {/* Hub graphics (Dec 8, 2026): the tower backing wrap. The
             backing never glows (package glow rule) — with the wrap the
             dark emissive is removed and the graphic reads true; without
@@ -776,13 +775,13 @@ function TowerAdPanel({ slot, stakeTex, color, onLaunchExternal, badgeNumber, ba
         )}
       </mesh>
 
-      {/* Textured border: the full 12.84×7.2 box face, 0.08 above the
+      {/* Textured border: the full 12.84×27.47 box face, 0.08 above the
           backing box face (was coplanar at 0.1), 0.08 below the ad face
           (was 0.01), polygonOffset as a belt on top so the rim never
-          fights the creative on any GPU. The 12.64×7.0 face sits 0.1
+          fights the creative on any GPU. The 12.64×27.33 face sits 0.1
           inside it on all sides: creative edge to border inner edge. */}
       <mesh position={[0, 0, 0.16]}>
-        <planeGeometry args={[12.84, 7.2]} />
+        <planeGeometry args={[12.84, PANEL_BACKING_H]} />
         <meshStandardMaterial
           map={borderTex || undefined}
           color={borderTex ? '#ffffff' : color}
@@ -831,19 +830,16 @@ function GodTower({ god, color, position, onLaunchExternal, textures, panels = p
   // satellites) is untouched and still solid.
 
   const { propTex, bodyTex, hullTex, tailTex, adTex, backingTex } = textures;
-  const darkMetal = useMemo(() => new THREE.MeshStandardMaterial({ color: '#222222', metalness: 0.9, roughness: 0.2, emissive: '#121214', emissiveIntensity: 0.5 }), []);
-  // BRIGHT-GOLD scratched-metal wrap (Merlin, 2026-11-15): the four
-  // level-break RING discs (the tower's trim rings) wear bright
-  // gold; the fallback is the tower's existing dark metal, so a ring
-  // never goes blank. NOT wrapped: the billboard panels and their
-  // faces/borders (ads), the pillar (bodyTex), hull/tail cones, the
-  // propeller blades, or the god-name labels. The propeller hub
-  // cylinders keep the plain darkMetal material.
+  // BRIGHT-GOLD scratched-metal wrap (Merlin, 2026-11-15): the tower's
+  // trim wears bright gold; the fallback is the tower's existing dark
+  // metal, so the trim never goes blank. The 3-1 conversion
+  // (Dec 8, 2026) removed the four level-break RING discs — they
+  // would slice the single screen — so the gold trim now lives on
+  // the propeller hub cylinders, the only plain metal left on the
+  // tower. NOT wrapped: the billboard panels and their faces/borders
+  // (ads), the pillar (bodyTex), hull/tail cones, the propeller
+  // blades, or the god-name labels.
   const ringWrapMat = useScratchedMaterial('bright-gold', { color: '#222222', metalness: 0.9, roughness: 0.2, emissive: '#121214', emissiveIntensity: 0.5 });
-  // New-level slots are derived from this tower's level-2 panels,
-  // one house entry each (lib/tower-panels.js houseLevelSlot).
-  // Memoized so the panel components never see a fresh slot identity.
-  const houseLevelPanels = useMemo(() => panels.map(houseLevelSlot), [panels]);
 
   return (
     <group position={position}>
@@ -857,20 +853,18 @@ function GodTower({ god, color, position, onLaunchExternal, textures, panels = p
         {/* Floating god label, moved up with the pillar top (was
             y=16 over the old 12 top; now 24.5 over the new 20.5
             top, the same 4 above the pillar). It sits above the
-            level-1 box top (19.6), clear of every level. */}
+            screen top (19.6), clear of the screen. */}
         <Billboard position={[0, 24.5, 0]}>
           <VanGoghText fontSize={1.6} color={color} letterSpacing={0.2} fontWeight="bold">
             {god}
           </VanGoghText>
         </Billboard>
 
-        {/* Pillar, extended the full three-level stack (Merlin,
-            2026-10-27: levels): the same 2.5-radius column, now
-            spanning top 20.5 (propellers) to -22.5, 0.9 below the
-            level-3 box bottom (-21.6). The old pillar-surface god
-            texts at y=2 are GONE: the boxes covered them, and the
-            name now lives in the name levels between the billboard
-            levels, not on the pillar and not above the box. */}
+        {/* Pillar, spanning the full single-screen stack: the same
+            2.5-radius column, top 20.5 (propellers) to -22.5, 0.9
+            below the screen bottom (-21.6). The god's name lives
+            only on the floating label above the tower, not on the
+            pillar and not above the box. */}
         <mesh position={[0, -1, 0]} receiveShadow>
           <cylinderGeometry args={[2.5, 2.5, 43, 32]} />
           <meshStandardMaterial map={bodyTex} color="#ffffff" metalness={0.6} roughness={0.4} emissive="#222222" emissiveIntensity={0.5} />
@@ -879,16 +873,15 @@ function GodTower({ god, color, position, onLaunchExternal, textures, panels = p
         {/* Translucent hull cone, UNCHANGED (Merlin's call still
             open from the boxing round): radii 4.5/3.5 no longer reach the widened box faces
             (now at 10.48), so the cone sits enclosed inside the
-            middle box instead of piercing it;
-            cone spans y -6..2 and never reaches level 3 (top
-            -10.8) or level 1 (bottom 8.8). */}
+            single screen instead of piercing it;
+            cone spans y -6..2. */}
         <mesh position={[0, -2, 0]} receiveShadow>
           <cylinderGeometry args={[4.5, 3.5, 8, 8, 1, true]} />
           <meshStandardMaterial map={hullTex} metalness={0.9} roughness={0.1} side={THREE.DoubleSide} color="#ffffff" transparent={true} opacity={0.35} depthWrite={false} emissive="#121214" emissiveIntensity={0.5} />
         </mesh>
 
         {/* Tail cone, moved down to cap the stack (was y=-12, which
-            would sit inside level 3): same geometry, now spanning
+            would sit inside the screen): same geometry, now spanning
             -24.5..-22.5, meeting the pillar bottom exactly. */}
         <mesh position={[0, -23.5, 0]} receiveShadow>
           <cylinderGeometry args={[3.5, 4.5, 2, 8, 1, true]} />
@@ -908,61 +901,19 @@ function GodTower({ god, color, position, onLaunchExternal, textures, panels = p
             (radius 2.5) stays enclosed with 7.98 clearance to the
             face planes. Every level below uses this same box. */}
 
-        {/* LEVELS (Merlin, 2026-10-27: "It's levels"). Stack, inner
-            units, top to bottom — level 1 TOP (Merlin: "Multiverse = multi level one")
-            box band [8.8, 19.6] (centre 14.2), ring break, name
-            level, ring break, level 2 MIDDLE box band [-6.4, 4.4]
-            (centre -1, the current 44, unchanged), ring break,
-            name level, ring break, level 3 BOTTOM box band
-            [-21.6, -10.8] (centre -16.2). Every box band is 10.8
-            tall (7.2 × 1.5); every gap between a band and its
-            neighbour ring is 0.3; every name level is 2.4 tall;
-            every ring is a solid disc, radius 15.0 (past the box
-            corner radius 14.82, so it reads as a cap) in the
-            tower's dark metal — the existing metalwork language,
-            reused for the breaks. Name bands are camera-facing
-            Billboards, so the god's name reads from any angle; the name is NOT also written
-            on the pillar or above the box. Levels 1 and 3 reuse
-            the same box (mount 10.12, same rotations, same
-            face/border/backing) and the same TowerAdPanel with
-            house-only slots, so they play the same house video
-            through the shared video record and keep their own
-            in-view guard seats (the seat id follows the badge;
-            badges collide across levels, so the sequential load
-            order uses board order, not badge ranges). */}
-        {[0, Math.PI / 2, Math.PI, -Math.PI / 2].map((angle, i) => (
-          <group key={`ad-top-${i}`} rotation={[0, angle, 0]}>
-            <group position={[0, 14.2, 10.12]}>
-              <TowerAdPanel
-                slot={houseLevelPanels[i]}
-                stakeTex={adTex}
-                color={color}
-                onLaunchExternal={onLaunchExternal}
-                badgeNumber={topLevelBillboardNumberFor(towerIndex, i)}
-                backingTex={backingTex}
-              />
-            </group>
-          </group>
-        ))}
-
-        <mesh position={[0, 8.3, 0]} receiveShadow>
-          <cylinderGeometry args={[15.0, 15.0, 0.4, 32]} />
-          <meshStandardMaterial {...ringWrapMat} />
-        </mesh>
-        <Billboard position={[0, 6.6, 0]}>
-          <VanGoghText fontSize={1.5} color={color} letterSpacing={0.3} fontWeight="bold">
-            {god}
-          </VanGoghText>
-        </Billboard>
-        <mesh position={[0, 4.9, 0]} receiveShadow>
-          <cylinderGeometry args={[15.0, 15.0, 0.4, 32]} />
-          <meshStandardMaterial {...ringWrapMat} />
-        </mesh>
-
-        {/* Level 2 MIDDLE — the current 44 boards: slots and video
-            path unchanged; the mount moves out with the wider box
-            (2.64 → 10.12), and only the badges visitors
-            see move, to 45–88 (top-to-bottom numbering). */}
+        {/* ONE BIG SCREEN per side (3-1 conversion, Dec 8, 2026):
+            the three stacked screens are gone. One TowerAdPanel per
+            side, centred y=-1 (the stack centre), spanning the full
+            stack [−21.6, 19.6] — face 12.64×41.0 inner, backing and
+            border 12.84×41.2 inner. Each side carries that side's
+            middle-level panel (the real inventory, boards 1–96) and
+            its badge IS the board number. The four ring discs and
+            the two name levels are REMOVED — they would slice the
+            single screen back into three visible segments. The god's
+            name lives only on the floating label above the tower.
+            Mount 10.12, same rotations, same face/border/backing;
+            the panel's own video record and in-view guard seat
+            follow the board number (viewerId panel-<board>). */}
         {[0, Math.PI / 2, Math.PI, -Math.PI / 2].map((angle, i) => (
           <group key={`ad-${i}`} rotation={[0, angle, 0]}>
             <group position={[0, -1, 10.12]}>
@@ -971,36 +922,7 @@ function GodTower({ god, color, position, onLaunchExternal, textures, panels = p
                 stakeTex={adTex}
                 color={color}
                 onLaunchExternal={onLaunchExternal}
-                badgeNumber={middleLevelBillboardNumberFor(towerIndex, i)}
-                backingTex={backingTex}
-              />
-            </group>
-          </group>
-        ))}
-
-        <mesh position={[0, -6.9, 0]} receiveShadow>
-          <cylinderGeometry args={[15.0, 15.0, 0.4, 32]} />
-          <meshStandardMaterial {...ringWrapMat} />
-        </mesh>
-        <Billboard position={[0, -8.6, 0]}>
-          <VanGoghText fontSize={1.5} color={color} letterSpacing={0.3} fontWeight="bold">
-            {god}
-          </VanGoghText>
-        </Billboard>
-        <mesh position={[0, -10.3, 0]} receiveShadow>
-          <cylinderGeometry args={[15.0, 15.0, 0.4, 32]} />
-          <meshStandardMaterial {...ringWrapMat} />
-        </mesh>
-
-        {[0, Math.PI / 2, Math.PI, -Math.PI / 2].map((angle, i) => (
-          <group key={`ad-bottom-${i}`} rotation={[0, angle, 0]}>
-            <group position={[0, -16.2, 10.12]}>
-              <TowerAdPanel
-                slot={houseLevelPanels[i]}
-                stakeTex={adTex}
-                color={color}
-                onLaunchExternal={onLaunchExternal}
-                badgeNumber={bottomLevelBillboardNumberFor(towerIndex, i)}
+                badgeNumber={billboardNumberFor(towerIndex, i)}
                 backingTex={backingTex}
               />
             </group>
@@ -1008,16 +930,21 @@ function GodTower({ god, color, position, onLaunchExternal, textures, panels = p
         ))}
 
         {/* Propellers, moved up to the new pillar top (was y=12,
-            which would sit inside the level-1 box band [8.8,
-            19.6]): same geometry, now sweeping at 20.5, 0.9 above
-            the level-1 box top. */}
+            which would sit inside the screen [−21.6, 19.6]): same
+            geometry, now sweeping at 20.5, 0.9 above the screen top. */}
         {[0, (Math.PI * 2) / 3, (Math.PI * 4) / 3].map((rot, i) => (
           <group key={`prop-${i}`} position={[0, 20.5, 0]} rotation={[0, rot, 0]}>
             <mesh position={[0, 0, 5.5]} rotation={[Math.PI / 2, 0, 0]} receiveShadow>
               <boxGeometry args={[1.5, 9, 0.1]} />
               <meshStandardMaterial map={propTex} metalness={0.6} roughness={0.4} color="#ffffff" emissive="#222222" emissiveIntensity={0.5} />
             </mesh>
-            <mesh material={darkMetal} position={[0, 0, 1.5]} receiveShadow><cylinderGeometry args={[0.1, 0.1, 3]} rotation={[Math.PI / 2, 0, 0]} /></mesh>
+            {/* Propeller hub — gold trim (symmetry round, Dec 8, 2026):
+                the only plain metal left on the tower now wears the
+                bright-gold scratched wrap. */}
+            <mesh position={[0, 0, 1.5]} receiveShadow>
+              <cylinderGeometry args={[0.1, 0.1, 3]} rotation={[Math.PI / 2, 0, 0]} />
+              <meshStandardMaterial {...ringWrapMat} />
+            </mesh>
           </group>
         ))}
       </group>
