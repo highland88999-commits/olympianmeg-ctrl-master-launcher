@@ -76,6 +76,7 @@ import {
   DEPOT_LIGHT_INTENSITY,
   DEPOT_LIGHT_DISTANCE,
 } from '@/lib/mars2/night-lighting';
+import { distanceGlowIntensity } from '@/lib/glow-distance';
 import {
   LAVA_FLOORS_MAP,
   LAVA_FLOOR_FLOW,
@@ -194,6 +195,10 @@ function MinePlotPulse({ group, pulse, baseOpacity }) {
   return null;
 }
 
+// One shared temp for the border distance math — no allocation
+// per frame, no allocation per bar.
+const _borderTmp = new THREE.Vector3();
+
 function BorderGlow({ group, nightFRef }) {
   // The border's night life (Merlin, Dec 6, 2026): the photo's
   // emissive lifts to full glow at night (0.25 by day), and the
@@ -201,15 +206,21 @@ function BorderGlow({ group, nightFRef }) {
   // 0.02 offset units/s, beams along x, posts along y, mirrored
   // in every edge. Flat-colour frames have no emissive and no
   // map, so the guards skip them untouched.
-  useFrame((_, delta) => {
+  // GLOW RULE (Merlin, Dec 8): the day/night value is the on/off
+  // gate; the distance ramp sets the brightness (0.6 up close,
+  // 1.0 far away). At close range the day/night difference
+  // flattens — that is the open question in STATE.md.
+  useFrame((state, delta) => {
     const nightF = nightFRef ? nightFRef.current : 0;
+    const cam = state.camera.position;
     const seen = new Set();
     group.traverse((o) => {
       const m = o.material;
       if (!m || !m.userData || !m.userData.frameBar || seen.has(m)) return;
       seen.add(m);
       if (m.emissiveIntensity !== undefined) {
-        m.emissiveIntensity = borderEmissiveIntensity(nightF);
+        o.getWorldPosition(_borderTmp);
+        m.emissiveIntensity = distanceGlowIntensity(_borderTmp.distanceTo(cam), borderEmissiveIntensity(nightF));
       }
       const tex = m.map;
       if (tex && tex.userData && tex.userData.spiral) {
