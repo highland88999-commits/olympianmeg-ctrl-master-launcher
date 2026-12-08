@@ -182,7 +182,10 @@ export default function BillboardMonument({ slot, position, faceAngle, reduced }
     () =>
       new THREE.MeshBasicMaterial({
         map: texture || null,
-        color: texture ? '#ffffff' : '#0a0f1e',
+        // All ads removed (Merlin, Dec 8, 2026): the screens render
+        // pure black when blank. BILLBOARDS_BLANK is a module
+        // constant, so it needs no dep here.
+        color: texture ? '#ffffff' : (BILLBOARDS_BLANK ? '#000000' : '#0a0f1e'),
         toneMapped: false,
       }),
     [texture]
