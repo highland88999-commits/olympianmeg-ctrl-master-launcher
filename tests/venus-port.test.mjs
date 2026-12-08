@@ -370,3 +370,83 @@ test('sectional rendering: the interior scene renders by section, exit in the fi
   assert.ok(scene.includes('firstSectionId'), 'exit portal lives in the first room section');
   assert.ok(scene.includes('stairRefs'), 'stairs render with either endpoint section');
 });
+
+// ---- Venus Port Glow round (Merlin Dec 8 ~07:18–07:21: the port
+// itself, then Venus, then ALL the planets, plus a miniature
+// rainbow ring around Venus) ----
+import {
+  PLANET_GLOW_SHELL_SCALE, PLANET_GLOW, VENUS_RAINBOW_RING,
+} from '../lib/ships/glow.js';
+import { PLANETS } from '../lib/god-orbits.js';
+
+test('port glow (stronger): the port glows clearly, wraps never wash out', () => {
+  assert.equal(PORT_GLOW.emissive, '#3f6fb8', 'cool steel blue — unchanged');
+  assert.equal(PORT_GLOW.emissiveIntensity, 0.6, 'raised from 0.35 — clearly glowing');
+  assert.ok(PORT_GLOW.emissiveIntensity > 0 && PORT_GLOW.emissiveIntensity < 1, 'still under 1, wraps never wash out');
+  assert.equal(PORT_PLATFORM_LIGHT.color, '#7fb2ff');
+  assert.equal(PORT_PLATFORM_LIGHT.intensity, 1.0, 'raised from 0.7 — the pad reads lit');
+  assert.ok(PORT_PLATFORM_LIGHT.intensity > 0 && PORT_PLATFORM_LIGHT.intensity <= 1);
+  assert.equal(PORT_PLATFORM_LIGHT.distance, 80, 'reach unchanged');
+});
+
+test('planet glow: every hub planet has a glow tint in its own colours', () => {
+  assert.equal(PLANET_GLOW_SHELL_SCALE, 1.04, 'shell sits just outside the surface');
+  assert.ok(PLANET_GLOW_SHELL_SCALE > 1 && PLANET_GLOW_SHELL_SCALE < 1.1, 'subtle halo, not a balloon');
+  for (const p of PLANETS) {
+    assert.match(p.glow, HEX, `${p.key} has a glow tint`);
+    assert.equal(p.glow, PLANET_GLOW[p.key], `${p.key} table glow matches the lib map`);
+  }
+  // The tints suit their planets (spot-check the ones with a
+  // strong identity — blue Neptune, cyan Uranus, gold Venus).
+  assert.equal(PLANET_GLOW.neptune, '#4a7dd8', 'Neptune deep blue');
+  assert.equal(PLANET_GLOW.uranus, '#8fd8d8', 'Uranus pale cyan');
+  assert.equal(PLANET_GLOW.venus, '#e8c88a', 'Venus warm cream/gold');
+  assert.equal(PLANET_GLOW['miles-vault'], '#3a8a92', 'the vault teal, brighter than its #14343a surface');
+});
+
+test('venus rainbow ring: miniature, rainbow, Venus-only', () => {
+  const venus = PLANETS.find((p) => p.key === 'venus');
+  assert.ok(venus.rings, 'Venus has a rings entry');
+  assert.equal(venus.rings.rainbow, true, 'rainbow, not a texture');
+  assert.equal(venus.rings.inner, VENUS_RAINBOW_RING.inner);
+  assert.equal(venus.rings.outer, VENUS_RAINBOW_RING.outer);
+  assert.equal(VENUS_RAINBOW_RING.inner, 44, 'inner 1.29x the radius');
+  assert.equal(VENUS_RAINBOW_RING.outer, 56, 'outer 1.65x the radius');
+  assert.ok(VENUS_RAINBOW_RING.outer < 2 * venus.radius, 'miniature — outer under 2x the radius');
+  assert.ok((VENUS_RAINBOW_RING.outer - VENUS_RAINBOW_RING.inner) < 54,
+    'a 12-unit band, far narrower than Saturn (54)');
+  assert.equal(VENUS_RAINBOW_RING.colors.length, 7, 'seven rainbow bands');
+  for (const c of VENUS_RAINBOW_RING.colors) assert.match(c, HEX);
+  assert.equal(VENUS_RAINBOW_RING.colors[0], '#ff0000', 'inner band red');
+  assert.equal(VENUS_RAINBOW_RING.colors[6], '#9400d3', 'outer band violet');
+  assert.ok(VENUS_RAINBOW_RING.opacity > 0 && VENUS_RAINBOW_RING.opacity < 1, 'subtle, never opaque');
+  // No other planet gets a rainbow ring.
+  for (const p of PLANETS) {
+    if (p.key === 'venus') continue;
+    assert.ok(!p.rings || !p.rings.rainbow, `${p.key} has no rainbow ring`);
+  }
+  // Saturn keeps its own (textured) rings — untouched.
+  const saturn = PLANETS.find((p) => p.key === 'saturn');
+  assert.equal(saturn.rings.texture, '/planets/saturn-rings.jpg');
+  assert.ok(!saturn.rings.rainbow, 'Saturn is not rainbow');
+});
+
+test('planet glow + rainbow ring: wired in PlanetBody, Mars pattern', () => {
+  const src = (p) => readFileSync(join(ROOT, p), 'utf8');
+  const home = src('components/HomeScene.jsx');
+  assert.ok(home.includes("from '../lib/ships/glow'"), 'HomeScene imports the glow lib');
+  assert.ok(home.includes('PLANET_GLOW_SHELL_SCALE'), 'shell scale from the lib');
+  assert.ok(home.includes('VENUS_RAINBOW_RING'), 'ring constants from the lib');
+  assert.ok(home.includes('function PlanetGlowShell'), 'glow shell component exists');
+  assert.ok(home.includes('THREE.AdditiveBlending'), 'additive, like the Mars shell');
+  assert.ok(home.includes('THREE.BackSide'), 'BackSide, like the Mars shell');
+  assert.ok(home.includes('glowColor'), 'the shell takes the planet tint as a uniform');
+  assert.ok(home.includes('planet.glow || planet.color'), 'PLANETS use glow, user planets fall back to seed colour');
+  assert.ok(home.includes('<PlanetGlowShell'), 'PlanetBody renders the shell');
+  assert.ok(home.includes('createLinearGradient'), 'rainbow drawn as a gradient');
+  assert.ok(home.includes('CanvasTexture'), 'rainbow is a canvas texture, not a file');
+  assert.ok(home.includes('meshBasicMaterial'), 'rainbow ring is a basic material (reads as light)');
+  assert.ok(home.includes('planet.rings.rainbow'), 'rainbow branch is conditional');
+  // Earth, Mars and the Sun keep their own glow — not rebuilt here.
+  assert.ok(home.includes('MarsBackground'), 'Mars keeps its own shell');
+});
