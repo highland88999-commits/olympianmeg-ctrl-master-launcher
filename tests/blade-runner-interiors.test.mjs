@@ -1,7 +1,7 @@
 // tests/blade-runner-interiors.test.mjs — BLADE RUNNER building interiors
 // (Phase 0 + Phase 1: Tyrell HQ + the Bradbury; Phase 2: Wallace HQ +
 // K's apartment, Dec 7, 2026; Phase 3: LAPD HQ 2099 + Las Vegas
-// casino hotel, Dec 8, 2026).
+// casino hotel, Dec 8, 2026; Phase 4: all 96 ruins, Dec 8, 2026).
 // Fit gate (every interior mesh inside its shell with a 0.5 m margin,
 // below-ground volume included), portal math (entry/exit, yaws, crossing),
 // wrap-plan integrity (every surface names a prompt id; every pending
@@ -56,8 +56,12 @@ test('registry holds Phase 1 buildings, built and POIs', () => {
   assert.equal(INTERIOR_REGISTRY['gold-city-b49'].poi, true);
   assert.equal(INTERIOR_REGISTRY['orange-city-b63'].status, 'built');
   assert.equal(INTERIOR_REGISTRY['orange-city-b63'].poi, true);
+  // Phase 4 adds all 96 ruins, built, never POIs (ruins are not POIs).
+  const ruins = Object.values(INTERIOR_REGISTRY).filter((r) => r.kind === 'ruin');
+  assert.equal(ruins.length, 96);
+  assert.ok(ruins.every((r) => r.status === 'built' && r.poi === false && r.phase === 4));
   const built = Object.values(INTERIOR_REGISTRY).filter((r) => r.status === 'built');
-  assert.equal(built.length, 6);
+  assert.equal(built.length, 102);
 });
 
 // --- measured shells -----------------------------------------------------------
@@ -663,8 +667,9 @@ test('55 remaining registration: Wallace + K\'s + LAPD + Vegas + ruins in the ca
   assert.ok(textureById('k-flat-wall-prefab').use.includes('gold-city-b99'), "K's use names gold-city-b99");
   assert.ok(textureById('lapd2099-cabinet-wall').use.includes('gold-city-b49'), 'LAPD use names gold-city-b49');
   assert.ok(textureById('vegas-lobby-wall').use.includes('orange-city-b63'), 'Vegas use names orange-city-b63');
-  // LAPD + Vegas are in WRAP_PLAN now (Phase 3); the ruins still
-  // are not (Phase 4). The missing list stays empty — nothing is pending.
+  // LAPD + Vegas are in WRAP_PLAN now (Phase 3); the ruins joined
+  // in Phase 4 (one entry per ruin, all delivered). The missing list
+  // stays empty — nothing is pending.
   assert.equal(missingGraphics().length, 0, 'nothing is missing');
   // Phases each graphic unlocks: Wallace + K's = Phase 2, LAPD +
   // Vegas = Phase 3, ruins = Phase 4.
@@ -1360,4 +1365,484 @@ test('Vegas: core climb to the first generic floor (y 12) and out', () => {
   assert.ok(approx(q.y, 12, 0.05), `first generic floor y=${q.y}`);
   assert.ok(q.z < -4, `out of the core north z=${q.z}`);
   assert.ok(q.grounded);
+});
+
+
+
+// --- Phase 4: all 96 ruins -----------------------------------------------------
+// One parametric layout branches on ruin.type (design phase0-ruins-design.md):
+// pocket 29 up + 29 down for every ruin, stair core + glass lift (59 stops),
+// portal on the face toward the nearest city (freestanding at the base
+// for cones), exit opposite, roof portal for box ruins only, beacon on
+// every ruin. Seal gate adapted: one declared break per ruin (see-through
+// but BLOCKED, Q13 open) + open sky for 71 ruins (no ceiling at y=116).
+import {
+  PORTAL_WIDTH,
+  RUIN_PORTAL_NEON,
+  allRuins,
+  ruinById,
+  ruinLayout,
+  yawForDirection,
+} from '../lib/blade-runner/interiors.js';
+import { makeRuins, nearestCity } from '../lib/blade-runner/world.js';
+
+const RUIN_EXAMPLE = {};
+for (const r of makeRuins()) {
+  if (!RUIN_EXAMPLE[r.type]) RUIN_EXAMPLE[r.type] = r;
+}
+const RUIN_TYPES = ['collapsed-tower', 'dead-refinery', 'burnt-hull', 'scrap-pile', 'rubble-mound', 'ash-dune'];
+// Entry axes: e = inward from the entry face; c = the cross axis (the
+// ring route walks entry strip -> cross strip -> exit strip -> out).
+function ruinAxes(face) {
+  if (face === 0) return { e: [0, 1], c: [-1, 0] };
+  if (face === 1) return { e: [0, -1], c: [-1, 0] };
+  if (face === 2) return { e: [1, 0], c: [0, 1] };
+  return { e: [-1, 0], c: [0, -1] };
+}
+const ruinAdd = (p, v, k) => [p[0] + v[0] * k, p[1] + v[1] * k];
+
+test('Phase 4 registry: 96 ruins, kind ruin, phase 4, built, never POIs', () => {
+  const ruins = Object.values(INTERIOR_REGISTRY).filter((r) => r.kind === 'ruin');
+  assert.equal(ruins.length, 96);
+  assert.ok(ruins.every((r) => r.phase === 4 && r.status === 'built' && r.poi === false));
+  // Each ruin rides its nearest city's key (scene mounts its portal +
+  // beacon with that city's render cell — ruinsByCell keys the same way).
+  for (const r of ruins) {
+    const ruin = ruinById(r.id);
+    assert.equal(r.city, nearestCity(ruin.x, ruin.z).city.key, `${r.id} city`);
+    assert.equal(r.shellId, r.id);
+  }
+  const built = Object.values(INTERIOR_REGISTRY).filter((r) => r.status === 'built');
+  assert.equal(built.length, 102);
+  // Type counts match the seeded generator exactly.
+  const counts = {};
+  for (const r of ruins) counts[ruinById(r.id).type] = (counts[ruinById(r.id).type] || 0) + 1;
+  assert.deepEqual(counts, {
+    'collapsed-tower': 14,
+    'dead-refinery': 11,
+    'burnt-hull': 11,
+    'scrap-pile': 16,
+    'rubble-mound': 20,
+    'ash-dune': 24,
+  });
+});
+
+test('Phase 4 shells: ruin branch resolves from makeRuins, pocket 29/29, face at the nearest city', () => {
+  for (const type of RUIN_TYPES) {
+    const r = RUIN_EXAMPLE[type];
+    const shell = measureInteriorShell(r.id);
+    assert.equal(shell.kind, 'ruin');
+    assert.equal(shell.type, type);
+    assert.equal(shell.city, nearestCity(r.x, r.z).city.key);
+    assert.ok(approx(shell.x, r.x));
+    assert.ok(approx(shell.z, r.z));
+    assert.ok(approx(shell.h, r.h));
+    assert.ok(approx(shell.rot, r.rot));
+    assert.ok(approx(shell.pocket.yMin, POCKET_Y_MIN));
+    assert.ok(approx(shell.pocket.yMax, POCKET_Y_MAX));
+    assert.equal(shell.subLevels, 29);
+    assert.equal(shell.hasBasement, true);
+    // The face's outward normal points closest toward the nearest city.
+    const city = nearestCity(r.x, r.z).city;
+    const dx = city.cx - r.x;
+    const dz = city.cz - r.z;
+    const n = { 0: [0, -1], 1: [0, 1], 2: [-1, 0], 3: [1, 0] }[shell.face];
+    // Rotate the local normal into the world and check it points city-ward.
+    const cos = Math.cos(r.rot);
+    const sin = Math.sin(r.rot);
+    const wx = n[0] * cos + n[1] * sin;
+    const wz = -n[0] * sin + n[1] * cos;
+    assert.ok(wx * dx + wz * dz > 0, `${r.id} face ${shell.face} points at ${city.key}`);
+    if (type === 'rubble-mound' || type === 'ash-dune') {
+      assert.equal(shell.shape, 'cone');
+      assert.ok(approx(shell.w, r.w));
+      assert.ok(approx(shell.d, r.w));
+      assert.ok(approx(shell.iw, r.w / Math.SQRT2 - 1, 0.01));
+      assert.ok(approx(shell.id, r.w / Math.SQRT2 - 1, 0.01));
+    } else {
+      assert.equal(shell.shape, 'box');
+      assert.ok(approx(shell.w, r.w));
+      assert.ok(approx(shell.d, r.w * 0.7, 0.01));
+      assert.ok(approx(shell.iw, r.w - 1, 0.01));
+      assert.ok(approx(shell.id, r.w * 0.7 - 1, 0.01));
+    }
+  }
+  assert.equal(measureInteriorShell('ruin-999'), null, 'no such ruin');
+  // The dispatcher calls ruinLayout(ruin) for ruin-N ids.
+  const first = makeRuins()[0];
+  assert.equal(ruinLayout(first).meshes.length, interiorLayout(first.id).meshes.length);
+});
+
+test('Phase 4 seal gate is green for one ruin of each type', () => {
+  const expected = {
+    'collapsed-tower': { rooms: 56, wrap: 8, openTop: false, breakY1: 21, breakWidth: 3 },
+    'dead-refinery': { rooms: 57, wrap: 6, openTop: true, breakY1: 8, breakWidth: 4 },
+    'burnt-hull': { rooms: 60, wrap: 7, openTop: false, breakY1: 6, breakWidth: 3 },
+    'scrap-pile': { rooms: 58, wrap: 6, openTop: true, breakY1: 4, breakWidth: 3 },
+    'rubble-mound': { rooms: 58, wrap: 6, openTop: true, breakY1: 3, breakWidth: 3 },
+    'ash-dune': { rooms: 61, wrap: 6, openTop: true, breakY1: 3, breakWidth: 3 },
+  };
+  for (const type of RUIN_TYPES) {
+    const r = RUIN_EXAMPLE[type];
+    const seal = sealCheck(r.id);
+    assert.equal(seal.ok, true, `${r.id}: ${JSON.stringify(seal.violations.slice(0, 3))}`);
+    assert.equal(seal.total, 0);
+    const layout = interiorLayout(r.id);
+    assert.equal(layout.rooms.length, expected[type].rooms, `${r.id} rooms`);
+    assert.equal(layout.openTop, expected[type].openTop, `${r.id} openTop`);
+    assert.equal(layout.breaks.length, 1, `${r.id} one declared break`);
+    assert.equal(layout.breaks[0].blocked, true, `${r.id} break blocked by default (Q13)`);
+    assert.ok(approx(layout.breaks[0].y1, expected[type].breakY1, 0.01), `${r.id} break y1`);
+    assert.ok(approx(layout.breaks[0].along1 - layout.breaks[0].along0, expected[type].breakWidth, 0.01), `${r.id} break width`);
+    // Ceiling meshes exist only for towers + hulls (leaning slab);
+    // the 71 open-sky ruins have none at all — the sky shows through.
+    const ceilings = layout.meshes.filter((m) => m.kind === 'ceiling');
+    if (type === 'collapsed-tower' || type === 'burnt-hull') assert.ok(ceilings.length > 0, `${r.id} leaning-slab ceiling`);
+    else assert.equal(ceilings.length, 0, `${r.id} open sky, no ceiling`);
+    // No street-facing glass anywhere (the lift glass is interior).
+    assert.equal(layout.meshes.filter((m) => m.kind === 'glass' && m.surface === 'glass').length, 0);
+  }
+});
+
+test('Phase 4 portals: 0.28 m proud, entry yaw faces in, exit opposite, roof for box ruins only', () => {
+  for (const type of RUIN_TYPES) {
+    const r = RUIN_EXAMPLE[type];
+    const shell = measureInteriorShell(r.id);
+    const p = portalFor(r.id);
+    // 0.28 m proud of the face (box face, or the cone base edge).
+    const local = worldToLocal(p.x, p.z, shell);
+    if (p.face === 0) assert.ok(approx(local.z, -(shell.d / 2 + 0.28), 0.01), `${r.id} proud -z`);
+    if (p.face === 1) assert.ok(approx(local.z, shell.d / 2 + 0.28, 0.01), `${r.id} proud +z`);
+    if (p.face === 2) assert.ok(approx(local.x, -(shell.w / 2 + 0.28), 0.01), `${r.id} proud -x`);
+    if (p.face === 3) assert.ok(approx(local.x, shell.w / 2 + 0.28, 0.01), `${r.id} proud +x`);
+    assert.equal(p.width, 3);
+    assert.equal(p.height, 4);
+    assert.ok(approx(p.entryYaw, yawForDirection(-p.normal.x, -p.normal.z), 0.01), `${r.id} entry yaw`);
+    // Exit: opposite wall, centred, 4 m, facing into the room, signed
+    // with the nearest city's street name; returns facing OUT (§15).
+    const e = exitPortalFor(r.id);
+    assert.equal(e.gapHeight, 4);
+    assert.equal(e.streetName, nearestCity(r.x, r.z).city.fullName.toUpperCase());
+    assert.ok(approx(p.exitYaw, yawForDirection(p.normal.x, p.normal.z), 0.01), `${r.id} exit yaw faces out`);
+    if (p.face === 0) { assert.equal(e.axis, 'z'); assert.ok(e.localZ > 0); assert.ok(approx(e.ry, Math.PI, 0.01)); }
+    if (p.face === 1) { assert.equal(e.axis, 'z'); assert.ok(e.localZ < 0); assert.ok(approx(e.ry, 0, 0.01)); }
+    if (p.face === 2) { assert.equal(e.axis, 'x'); assert.ok(e.localX > 0); assert.ok(approx(e.ry, -Math.PI / 2, 0.01)); }
+    if (p.face === 3) { assert.equal(e.axis, 'x'); assert.ok(e.localX < 0); assert.ok(approx(e.ry, Math.PI / 2, 0.01)); }
+    // Roof portal: box ruins only, at y = ruin h; cones have none.
+    const rp = roofPortalFor(r.id);
+    if (shell.shape === 'cone') assert.equal(rp, null, `${r.id} cone apex is a point — no roof portal`);
+    else { assert.ok(rp, `${r.id} roof portal`); assert.ok(approx(rp.y, r.h, 0.01)); }
+    // Beacon: one per ruin, ruin-amber, at the ruin's own height.
+    const beacons = buildingBeacons();
+    assert.equal(beacons.filter((b) => b.buildingId === r.id).length, 1);
+    assert.equal(beacons.find((b) => b.buildingId === r.id).color, RUIN_PORTAL_NEON);
+    assert.ok(approx(beacons.find((b) => b.buildingId === r.id).baseY, r.h, 0.01));
+  }
+  assert.equal(buildingBeacons().length, 102, '6 buildings + 96 ruins');
+});
+
+test('Phase 4: the portal approach is clear and the entry landing is grounded', () => {
+  const ruins = allRuins();
+  for (const type of RUIN_TYPES) {
+    const r = RUIN_EXAMPLE[type];
+    const layout = interiorLayout(r.id);
+    const p = portalFor(r.id);
+    const shell = measureInteriorShell(r.id);
+    // The portal stands in the wasteland, outside every city perimeter.
+    const near = nearestCity(p.x, p.z);
+    assert.ok(near.dist > near.city.radius + 80, `${r.id} portal in the wasteland`);
+    // No other ruin crowds the portal.
+    for (const o of ruins) {
+      if (o.id === r.id) continue;
+      assert.ok(Math.hypot(o.x - p.x, o.z - p.z) > 12, `${r.id} portal clear of ${o.id}`);
+    }
+    const raw = worldToLocal(p.x - p.normal.x * 0.2, p.z - p.normal.z * 0.2, shell);
+    const land = entryLocalPoint(r.id, raw);
+    const gy = groundYAt(land.x, land.z, 0, layout, {});
+    assert.ok(Number.isFinite(gy) && approx(gy, 0), `${r.id} entry landing y=${gy}`);
+    // Exit crossing restores the exact street spot, facing out.
+    const exit = exitPortalFor(r.id);
+    const before = {
+      x: exit.localX === 0 ? 0 : exit.localX - Math.sign(exit.localX || 1) * 2,
+      z: exit.localZ === 0 ? 0 : exit.localZ - Math.sign(exit.localZ || 1) * 2,
+    };
+    const after = {
+      x: exit.localX === 0 ? 0 : exit.localX + Math.sign(exit.localX || 1) * 0.6,
+      z: exit.localZ === 0 ? 0 : exit.localZ + Math.sign(exit.localZ || 1) * 0.6,
+    };
+    assert.equal(exitPortalCrossing(before, after, exit, shell.iw / 2), 'exit');
+  }
+});
+
+test('Phase 4 wrap plan: 96 ruin entries, all delivered, nothing missing', () => {
+  const rowsByType = {
+    'collapsed-tower': 8, 'dead-refinery': 6, 'burnt-hull': 7,
+    'scrap-pile': 6, 'rubble-mound': 6, 'ash-dune': 6,
+  };
+  for (const type of RUIN_TYPES) {
+    const r = RUIN_EXAMPLE[type];
+    const rows = WRAP_PLAN[r.id];
+    assert.equal(rows.length, rowsByType[type], `${r.id} wrap rows`);
+    assert.ok(rows.every((x) => x.status === 'delivered'), `${r.id} rows delivered`);
+    assert.ok(rows.every((x) => x.catalogId && textureById(x.catalogId)), `${r.id} rows resolve`);
+  }
+  assert.equal(missingGraphics().length, 0);
+  // Every ruin mesh with a prompt wears a resolving catalog graphic.
+  for (const type of RUIN_TYPES) {
+    const r = RUIN_EXAMPLE[type];
+    const layout = interiorLayout(r.id);
+    const pending = layout.meshes.filter((m) => m.promptId && !m.catalogId);
+    assert.equal(pending.length, 0, `${r.id} pending meshes`);
+    assert.ok(layout.meshes.filter((m) => m.catalogId).length > 100, `${r.id} lit meshes`);
+  }
+});
+
+test('Phase 4 counts: 58 flights + 18 lights + 59 lift stops, every ruin', () => {
+  for (const type of RUIN_TYPES) {
+    const r = RUIN_EXAMPLE[type];
+    const layout = interiorLayout(r.id);
+    assert.equal(layout.flights.length, 58, `${r.id} flights`);
+    assert.equal(layout.lifts.length, 1, `${r.id} lifts`);
+    assert.equal(layout.lights.length, 18, `${r.id} lights`);
+    const stops = layout.lifts[0].stops;
+    assert.equal(stops.length, 59);
+    assert.equal(stops[0], POCKET_Y_MIN);
+    assert.equal(stops[stops.length - 1], POCKET_Y_MAX);
+    const down = layout.flights.filter((f) => f.y1 < 0);
+    assert.ok(down.length >= 28, `${r.id} down flights ${down.length}`);
+    assert.equal(Math.min(...layout.flights.map((f) => f.y0)), POCKET_Y_MIN);
+    // Light record (§14): colour per type, emissive + distance-gated.
+    assert.equal(layout.light.color, type === 'dead-refinery' ? '#ff8c1a' : '#ffb347');
+    assert.equal(layout.light.reach, 25);
+    assert.ok(layout.light.source.includes('ruin-glow-emissive'));
+    // Reserved spots (§16): salvage + shelter + lookout, all on the
+    // ground floor, inside the pocket, clear of the core.
+    const shell = measureInteriorShell(r.id);
+    for (const spot of [layout.spots.salvage, layout.spots.shelter, layout.spots.lookout]) {
+      assert.ok(Math.abs(spot.x) < shell.iw / 2, `${r.id} spot ${spot.name} x`);
+      assert.ok(Math.abs(spot.z) < shell.id / 2, `${r.id} spot ${spot.name} z`);
+      assert.ok(Number.isFinite(groundYAt(spot.x, spot.z, 0, layout, {})), `${r.id} spot ${spot.name} grounded`);
+    }
+  }
+});
+
+test('Phase 4 lights: budget holds and no light sits under a solid floor', () => {
+  for (const type of RUIN_TYPES) {
+    const r = RUIN_EXAMPLE[type];
+    const layout = interiorLayout(r.id);
+    for (const y of [0, 40, -40, 100, -100]) {
+      const active = activeInteriorLights(layout, { x: 0, z: 0, y });
+      assert.ok(active.length <= INTERIOR_MAX_POINT_LIGHTS, `${r.id} active lights ${active.length} at y=${y}`);
+    }
+    for (const light of layout.lights) {
+      const gy = groundYAt(light.x, light.z, light.y, layout, {});
+      assert.ok(gy === null || light.y > gy, `${r.id} light ${light.id} under a floor`);
+    }
+  }
+});
+
+test('Phase 4 walks: entry -> salvage -> shelter -> exit, on foot', () => {
+  for (const type of RUIN_TYPES) {
+    const r = RUIN_EXAMPLE[type];
+    const layout = interiorLayout(r.id);
+    const shell = measureInteriorShell(r.id);
+    const ch = shell.coreHalf;
+    const { e, c } = ruinAxes(shell.face);
+    const entryHalf = shell.face === 0 || shell.face === 1 ? shell.id / 2 : shell.iw / 2;
+    // Entry landing, then the ring route around the core to the exit.
+    const p = portalFor(r.id);
+    const raw = worldToLocal(p.x - p.normal.x * 0.2, p.z - p.normal.z * 0.2, shell);
+    const land = entryLocalPoint(r.id, raw);
+    let q = { x: land.x, z: land.z, y: 0, vy: 0 };
+    assert.ok(approx(q.y, 0, 0.05), `${r.id} starts grounded`);
+    // Salvage spot + shelter nook, both on the entry band.
+    q = walk(q, layout.spots.salvage.x, layout.spots.salvage.z, layout);
+    assert.ok(Math.hypot(q.x - layout.spots.salvage.x, q.z - layout.spots.salvage.z) < 1, `${r.id} reaches the salvage spot`);
+    q = walk(q, layout.spots.shelter.x, layout.spots.shelter.z, layout);
+    assert.ok(Math.hypot(q.x - layout.spots.shelter.x, q.z - layout.spots.shelter.z) < 1, `${r.id} reaches the shelter nook`);
+    // Ring route: entry strip -> cross strip -> exit strip -> out,
+    // on the band midpoints (walkable corridor, note (x)). The cross
+    // offset stays in the strip between the core and any side-room
+    // partition (ch+1) — the cross-band midpoint would land inside
+    // a side room, behind its partition.
+    const crossHalf = shell.face === 0 || shell.face === 1 ? shell.iw / 2 : shell.id / 2;
+    const mE = (ch + entryHalf) / 2;
+    const crossOff = Math.min((ch + crossHalf) / 2, ch + 1);
+    const p1 = ruinAdd([0, 0], e, -mE);
+    const p2 = ruinAdd(p1, c, crossOff);
+    const p3 = ruinAdd(p2, e, 2 * mE);
+    const p4 = ruinAdd(p3, c, -crossOff);
+    const p5 = ruinAdd(p4, e, entryHalf + 1);
+    for (const [tx, tz] of [p1, p2, p3, p4, p5]) q = walk(q, tx, tz, layout);
+    const dot = q.x * e[0] + q.z * e[1];
+    assert.ok(dot > entryHalf - 0.15, `${r.id} through the exit gap (dot ${dot.toFixed(2)} vs ${entryHalf.toFixed(2)})`);
+    assert.ok(approx(q.y, 0, 0.05), `${r.id} y=${q.y}`);
+    assert.ok(q.grounded);
+  }
+});
+
+test('Phase 4 walks: side-room archways are open, on foot', () => {
+  for (const type of ['burnt-hull', 'ash-dune']) {
+    const r = RUIN_EXAMPLE[type];
+    const layout = interiorLayout(r.id);
+    const shell = measureInteriorShell(r.id);
+    assert.ok(layout.spots.archways.length > 0, `${r.id} has side rooms`);
+    const a = layout.spots.archways[0];
+    const entryAxis = shell.face === 0 || shell.face === 1 ? 'z' : 'x';
+    // Approach on the grand side, 1.5 m off the archway; room point
+    // 1.5 m past it. The walker passes straight through — no door.
+    const approach = entryAxis === 'z'
+      ? { x: a.x - Math.sign(a.x || 1) * 1.3, z: 0 }
+      : { x: 0, z: a.z - Math.sign(a.z || 1) * 1.3 };
+    const roomPt = entryAxis === 'z'
+      ? { x: a.x + Math.sign(a.x || 1) * 1.5, z: 0 }
+      : { x: 0, z: a.z + Math.sign(a.z || 1) * 1.5 };
+    let q = { x: approach.x, z: approach.z, y: 0, vy: 0 };
+    q = walk(q, roomPt.x, roomPt.z, layout);
+    const roomCoord = entryAxis === 'z' ? Math.abs(q.x) : Math.abs(q.z);
+    const pc = entryAxis === 'z' ? Math.abs(a.x) : Math.abs(a.z);
+    assert.ok(roomCoord > pc, `${r.id} through the archway into ${a.room} (${roomCoord.toFixed(2)} > ${pc})`);
+    assert.ok(approx(q.y, 0, 0.05), `${r.id} y=${q.y}`);
+  }
+});
+
+test('Phase 4 walks: liners are solid except the exit gap; the break is open but blocked', () => {
+  for (const type of RUIN_TYPES) {
+    const r = RUIN_EXAMPLE[type];
+    const layout = interiorLayout(r.id);
+    const shell = measureInteriorShell(r.id);
+    const hw = shell.iw / 2;
+    const hd = shell.id / 2;
+    const ch = shell.coreHalf;
+    const br = layout.breaks[0];
+    const exit = layout.exitPortal;
+    // North + south liners: probe through the wall's archway line
+    // (cross 0) unless the exit gap sits there — then probe clear
+    // of the gap (cross 2.5). The probe starts inside the band
+    // (ch+0.5 — the band can be 1 m wide).
+    const nX = exit.axis === 'z' && exit.localZ < 0 ? 2.5 : 0;
+    let q = walk({ x: nX, z: -(ch + 0.7), y: 0, vy: 0 }, nX, -(hd + 2), layout);
+    assert.ok(q.z > -hd + 0.3, `${r.id} north liner z=${q.z}`);
+    const sX = exit.axis === 'z' && exit.localZ > 0 ? 2.5 : 0;
+    q = walk({ x: sX, z: ch + 0.7, y: 0, vy: 0 }, sX, hd + 2, layout);
+    assert.ok(q.z < hd - 0.3, `${r.id} south liner z=${q.z}`);
+    // West liner, same rule.
+    const wZ = exit.axis === 'x' && exit.localX < 0 ? 2.5 : 0;
+    q = walk({ x: -(ch + 0.7), z: wZ, y: 0, vy: 0 }, -(hw + 2), wZ, layout);
+    assert.ok(q.x > -hw + 0.3, `${r.id} west liner x=${q.x}`);
+    // The break is OPEN: no wall mesh covers its centre — the walker
+    // sees the real outside world through it, not a void.
+    const bc = (br.along0 + br.along1) / 2;
+    const coversBreak = layout.meshes.some((m) => m.kind === 'wall'
+      && hw - 0.1 >= m.box.minX && hw - 0.1 <= m.box.maxX
+      && 1.5 >= m.box.minY && 1.5 <= m.box.maxY
+      && bc >= m.box.minZ && bc <= m.box.maxZ);
+    assert.equal(coversBreak, false, `${r.id} break is open`);
+    // ...but BLOCKED: rubble stops the walker at the break line.
+    // (Skipped only where the break sits wholly inside the exit gap —
+    // there the exit IS the break, and the exit walk proves it open.)
+    const gapCoversBreak = exit.axis === 'x' && exit.localX > 0
+      && br.along0 >= -PORTAL_WIDTH / 2 && br.along1 <= PORTAL_WIDTH / 2;
+    if (!gapCoversBreak) {
+      // Walk at a break point clear of the exit gap, if one exists.
+      const cands = [br.along1 - 0.4, br.along0 + 0.4].filter((z) => Math.abs(z) > PORTAL_WIDTH / 2 + 0.3 || exit.axis !== 'x' || exit.localX <= 0);
+      if (cands.length > 0) {
+        const bz = cands[0];
+        q = walk({ x: hw - 0.7, z: bz, y: 0, vy: 0 }, hw + 2, bz, layout);
+        assert.ok(q.x < hw - 0.3, `${r.id} rubble blocks the break x=${q.x}`);
+        assert.ok(q.x > hw - 1.2, `${r.id} stopped AT the rubble x=${q.x}`);
+      }
+    }
+    // The lookout spot stands at the break, inside the rubble line.
+    assert.ok(Math.abs(layout.spots.lookout.x - (hw - 0.6)) < 0.01, `${r.id} lookout at the break`);
+  }
+});
+
+test('Phase 4 walks: core climb to the first generic floor (y 16) and out', () => {
+  for (const type of RUIN_TYPES) {
+    const r = RUIN_EXAMPLE[type];
+    const layout = interiorLayout(r.id);
+    const shell = measureInteriorShell(r.id);
+    const ch = shell.coreHalf;
+    const f0 = layout.flights.find((f) => f.y0 === 0);
+    const shaftX = (f0.x0 + f0.x1) / 2;
+    // Start on the ground flight's low end, climb flights 29..32.
+    let q = { x: shaftX, z: f0.z0, y: 0, vy: 0 };
+    for (const fi of [29, 30, 31, 32]) {
+      const f = layout.flights[fi];
+      q = walk(q, shaftX, f.z1, layout);
+    }
+    // 0.15, not 0.05: at a flight's top the walker may already be on
+    // the next flight's first step (steep shafts diverge fast — on
+    // ruin-1 the next flight is +0.059 at the arrival point). The
+    // climb itself is what this proves; the exit below is exact.
+    assert.ok(approx(q.y, 16, 0.15), `${r.id} first generic floor y=${q.y}`);
+    // Out through the south opening at stop 33 (odd stop = south).
+    q = walk(q, shaftX, ch + 1, layout);
+    assert.ok(q.z > ch, `${r.id} out of the core south z=${q.z}`);
+    assert.ok(approx(q.y, 16, 0.05), `${r.id} y=${q.y}`);
+    assert.ok(q.grounded);
+  }
+});
+
+test('Phase 4 walks: sub-level flight 28 is walkable (-4 -> 0)', () => {
+  // Walking DOWN a switchback is not possible in the shared engine —
+  // groundYAt always picks the higher ramp, so the lift is the way
+  // down (a Phase 1 engine limit, not a Phase 4 build issue). The
+  // down flight is proven walkable here in the upward direction.
+  for (const type of RUIN_TYPES) {
+    const r = RUIN_EXAMPLE[type];
+    const layout = interiorLayout(r.id);
+    const shell = measureInteriorShell(r.id);
+    const ch = shell.coreHalf;
+    const f28 = layout.flights[28];
+    const shaftX = (f28.x0 + f28.x1) / 2;
+    let q = { x: shaftX, z: f28.z0, y: -4, vy: 0 };
+    q = walk(q, shaftX, f28.z1, layout);
+    // 0.15, not 0.05 — same straddle as the climb test above.
+    assert.ok(approx(q.y, 0, 0.15), `${r.id} ground y=${q.y}`);
+    q = walk(q, shaftX, ch + 1, layout);
+    assert.ok(q.z > ch, `${r.id} out of the core south z=${q.z}`);
+    assert.ok(q.grounded);
+  }
+});
+
+test('Phase 4 full sweep: ALL 96 ruins — layout, portal, seal, wrap, nothing missing', () => {
+  const ruins = allRuins();
+  assert.equal(ruins.length, 96);
+  for (const ruin of ruins) {
+    const layout = interiorLayout(ruin.id);
+    assert.ok(layout, `${ruin.id} layout exists`);
+    assert.ok(portalFor(ruin.id), `${ruin.id} portal exists`);
+    assert.ok(exitPortalFor(ruin.id), `${ruin.id} exit exists`);
+    const seal = sealCheck(ruin.id);
+    assert.equal(seal.ok, true, `${ruin.id}: ${JSON.stringify(seal.violations.slice(0, 3))}`);
+    assert.equal(seal.total, 0);
+    const rows = WRAP_PLAN[ruin.id];
+    assert.ok(rows && rows.length > 0, `${ruin.id} wrap rows`);
+    assert.ok(rows.every((x) => x.status === 'delivered'), `${ruin.id} wrap delivered`);
+    assert.ok(rows.every((x) => x.catalogId && textureById(x.catalogId)), `${ruin.id} wrap resolves`);
+    assert.equal(layout.flights.length, 58, `${ruin.id} flights`);
+    assert.equal(layout.lifts[0].stops.length, 59, `${ruin.id} lift stops`);
+    assert.equal(layout.lights.length, 18, `${ruin.id} lights`);
+    // The break is blocked by rubble: a collision box covers a point
+    // of the break clear of the exit gap (or the break IS the gap).
+    const shell = measureInteriorShell(ruin.id);
+    const hw = shell.iw / 2;
+    const br = layout.breaks[0];
+    const exit = layout.exitPortal;
+    const inGap = (z) => exit.axis === 'x' && exit.localX > 0 && Math.abs(z) <= PORTAL_WIDTH / 2;
+    const cands = [br.along1 - 0.2, br.along0 + 0.2, (br.along0 + br.along1) / 2]
+      .filter((z) => !inGap(z));
+    if (cands.length > 0) {
+      const bz = cands[0];
+      const blocked = layout.collisionBoxes.some((b) => (
+        hw - 0.1 >= b.minX && hw - 0.1 <= b.maxX
+        && 1 >= b.minY && 1 <= b.maxY
+        && bz >= b.minZ && bz <= b.maxZ
+      ));
+      assert.ok(blocked, `${ruin.id} break blocked by rubble at z=${bz.toFixed(2)}`);
+    }
+  }
+  assert.equal(missingGraphics().length, 0, 'nothing is missing');
 });
