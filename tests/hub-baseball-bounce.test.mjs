@@ -129,9 +129,10 @@ describe('resolveBounces — spheres', () => {
     );
     assert.deepEqual(res.hits, ['earth']);
     assert.deepEqual(res.vel, { x: 0, y: 200, z: 0 });
-    // Contact at y=80 (110 from Earth's centre); the remaining 100 of
-    // the step carries on up: 80.05 + 100.
-    approx(res.pos.y, 180.05, 0.01, 'pos y after bounce');
+    // Contact at y=52.5 (82.5 from Earth's centre: 55 + the halved
+    // ball radius 27.5); the remaining 72.5 of the step carries on
+    // up: 52.55 + 72.5.
+    approx(res.pos.y, 125.05, 0.01, 'pos y after bounce');
     assert.ok(dist3(res.pos, EARTH_CENTER) >= 55 + BALL_RADIUS, 'never ends inside Earth');
   });
 
@@ -161,7 +162,8 @@ describe('resolveBounces — spheres', () => {
   it('45° off Jupiter: tangential kept, normal flips, speed kept', () => {
     const c = buildColliders(0);
     // Surface point on Jupiter's +X side; incoming at 45° to the normal.
-    const s = { x: -560 + 88 + 55, y: 150, z: -140 };
+    // Jupiter sits on ring 1 now: centre (-491.4, 35, -80), radius 88.
+    const s = { x: -491.4 + 88 + 27.5, y: 35, z: -80 };
     const vDir = { x: -Math.SQRT1_2, y: 0, z: Math.SQRT1_2 };
     const prev = { x: s.x - vDir.x * 100, y: s.y, z: s.z - vDir.z * 100 };
     const pos = { x: s.x + vDir.x * 100, y: s.y, z: s.z + vDir.z * 100 };
@@ -224,7 +226,8 @@ describe('resolveBounces — towers, rings, stars, moving bodies', () => {
 
   it('Saturn’s ring disc bounces the ball; the gap beside it does not', () => {
     const c = buildColliders(0);
-    const centre = { x: 430, y: 260, z: -420 };
+    // Saturn sits on ring 1 now: centre (425.56, 35, -325.7).
+    const centre = { x: 425.56, y: 35, z: -325.7 };
     const n = { x: -Math.sin(0.42), y: Math.cos(0.42), z: 0 };
     const e1 = { x: Math.cos(0.42), y: Math.sin(0.42), z: 0 };
     const atRadial = (r) => ({
@@ -234,7 +237,7 @@ describe('resolveBounces — towers, rings, stars, moving bodies', () => {
     });
     const vel = { x: -n.x * 200, y: -n.y * 200, z: 0 };
     // Through the disc at radial 120: inside the annulus (78–132)
-    // AND outside Saturn's expanded sphere (60 + 55 = 115) — the
+    // AND outside Saturn's expanded sphere (60 + 27.5 = 87.5) — the
     // only window where the ring itself can be hit.
     const p = atRadial(120);
     const hit = resolveBounces(
