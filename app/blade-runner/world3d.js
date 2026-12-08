@@ -20,6 +20,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
+import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import {
   BLADE_RUNNER_SEED,
@@ -90,6 +91,22 @@ import {
   stepInterior,
   worldToLocal,
 } from '@/lib/blade-runner/interiors';
+// THE MEMORY VAULT (Merlin, Dec 8, 2026) — pure lib: addresses, orb
+// sizes, labels, copy rules. No three.js here.
+import {
+  VAULT_BUILDING_ID,
+  VAULT_CABINET_HEIGHT,
+  VAULT_CABINET_WIDTH,
+  VAULT_CABINET_X,
+  VAULT_MAKER_ORB,
+  VAULT_ORB_INNER_RADIUS,
+  VAULT_ORB_RADIUS,
+  VAULT_SHELF_BOARD_Y,
+  VAULT_TERMINAL,
+  vaultAddressKey,
+  vaultIndentPosition,
+  vaultOrbLabel,
+} from '@/lib/blade-runner/memory-vault';
 // WASTELAND RENDER CUTOFF (Dec 7, 2026) — the invisible border midway
 // through each wasteland stretch: only the nearest city plus any city in
 // the 150 m grace band renders; off cities keep a cheap silhouette.
@@ -2446,6 +2463,7 @@ const INTERIOR_PORTAL_NEON = {
   'gold-city-b99': '#ff8c1a', // the flat's seeded neon
   'gold-city-b49': '#ff8c1a', // LAPD HQ 2099, the block's seeded neon
   'orange-city-b63': '#ffe9a8', // the casino's seeded neon
+  'ana-stelline-lab': '#ff8c1a', // gold-city neon (the Vault door)
 };
 
 function namePlateTexture(label, color) {
@@ -2679,7 +2697,124 @@ function scaleTileUVs(geometry, kind, sx, sy, sz) {
   uv.needsUpdate = true;
 }
 
-function InteriorScene({ buildingId, playerRef, interiorRef, liftStateRef }) {
+// --- THE MEMORY VAULT room (Merlin, Dec 8, 2026) ----------------------------
+// The Vault's living furniture, inside InteriorScene's group (building
+// local frame): 4 glass cabinets with indents, the orbs (clear glass
+// sphere + starburst glowing inside, labels carrying title + byline),
+// the forming orb on the maker pedestal (translucent, visibly
+// incomplete while its file uploads), and the terminal screen (glows
+// with the starburst while a copy is slotted). The cabinet carcasses,
+// floor, liners, maker pedestal and terminal console are layout meshes
+// (lib/blade-runner/interiors.js vaultLayout); this component only adds
+// what moves with the Vault's data. Plain/procedural materials where
+// the new graphics will go (VAULT_GRAPHICS_AWAITED). The orb surface
+// is clear glass, NEVER texture; the glow is the existing
+// blade-runner-proj-starburst, additive, inside the sphere.
+function VaultRoom({ orbs, forming, slottedId }) {
+  const starburstTex = useMemo(() => {
+    const t = new THREE.TextureLoader().load(
+      texturePath('blade-runner-proj-starburst') || '/textures/blade-runner/proj-starburst.jpg',
+    );
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }, []);
+  const byAddress = useMemo(() => {
+    const m = new Map();
+    for (const orb of orbs || []) {
+      if (!orb || orb.status !== 'ready') continue;
+      m.set(vaultAddressKey(orb.cabinet, orb.shelf, orb.indent), orb);
+    }
+    return m;
+  }, [orbs]);
+  const formingProgress = forming ? Math.max(0, Math.min(1, forming.progress || 0)) : 0;
+  return (
+    <group>
+      {/* Glass cabinet fronts + indents + orbs + labels. */}
+      {[1, 2, 3, 4].map((cabinet) => (
+        <group key={cabinet}>
+          {/* Clear glass front (the cabinet's own glass, like the ships'). */}
+          <mesh position={[VAULT_CABINET_X[cabinet], 1.1, -6.78]}>
+            <planeGeometry args={[VAULT_CABINET_WIDTH, VAULT_CABINET_HEIGHT]} />
+            <meshStandardMaterial color="#cfe8ff" transparent opacity={0.12} roughness={0.05} metalness={0.1} side={THREE.DoubleSide} depthWrite={false} />
+          </mesh>
+          {[1, 2].flatMap((shelf) => [1, 2, 3].map((indent) => {
+            const pos = vaultIndentPosition(cabinet, shelf, indent);
+            const orb = byAddress.get(vaultAddressKey(cabinet, shelf, indent));
+            const label = orb ? vaultOrbLabel(orb) : null;
+            return (
+              <group key={`${shelf}-${indent}`}>
+                {/* The indent — a dark recess the orb sits in. */}
+                <mesh position={[pos.x, VAULT_SHELF_BOARD_Y[shelf], pos.z]} rotation={[-Math.PI / 2, 0, 0]}>
+                  <cylinderGeometry args={[0.16, 0.16, 0.02, 24]} />
+                  <meshStandardMaterial color="#101418" roughness={0.9} metalness={0.2} />
+                </mesh>
+                {orb && (
+                  <group position={[pos.x, pos.y, pos.z]}>
+                    {/* Clear glass sphere — never texture. */}
+                    <mesh>
+                      <sphereGeometry args={[VAULT_ORB_RADIUS, 24, 24]} />
+                      <meshStandardMaterial color="#cfe8ff" transparent opacity={0.25} roughness={0.05} metalness={0.1} depthWrite={false} />
+                    </mesh>
+                    {/* The starburst glowing inside — additive, unlit. */}
+                    {starburstTex && (
+                      <mesh>
+                        <sphereGeometry args={[VAULT_ORB_INNER_RADIUS, 24, 24]} />
+                        <meshBasicMaterial map={starburstTex} transparent blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+                      </mesh>
+                    )}
+                  </group>
+                )}
+                {orb && label && (
+                  <Html position={[pos.x, pos.y + 0.35, pos.z]} center zIndexRange={[20, 0]}>
+                    <div style={{ background: 'rgba(10,10,16,0.9)', color: '#f5e9c8', border: '1px solid #c9a86a', borderRadius: 8, padding: '4px 8px', fontSize: 11, whiteSpace: 'nowrap', textAlign: 'center' }}>
+                      <div style={{ fontWeight: 700, fontSize: 12 }}>{label.title}</div>
+                      {label.byline && <div style={{ fontSize: 10, opacity: 0.8 }}>{label.byline}</div>}
+                    </div>
+                  </Html>
+                )}
+              </group>
+            );
+          }))}
+        </group>
+      ))}
+      {/* The forming orb on the maker pedestal — translucent and visibly
+          incomplete while its file uploads; fully rendered at 100%. */}
+      {forming && (
+        <group position={[VAULT_MAKER_ORB.x, VAULT_MAKER_ORB.y, VAULT_MAKER_ORB.z]}>
+          <mesh scale={0.6 + 0.4 * formingProgress}>
+            <sphereGeometry args={[VAULT_ORB_RADIUS, 24, 24]} />
+            <meshStandardMaterial color="#cfe8ff" transparent opacity={0.08 + 0.3 * formingProgress} roughness={0.05} metalness={0.1} depthWrite={false} />
+          </mesh>
+          {starburstTex && (
+            <mesh scale={0.6 + 0.4 * formingProgress}>
+              <sphereGeometry args={[VAULT_ORB_INNER_RADIUS, 24, 24]} />
+              <meshBasicMaterial map={starburstTex} transparent opacity={formingProgress} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+            </mesh>
+          )}
+          <Html position={[0, 0.35, 0]} center zIndexRange={[20, 0]}>
+            <div style={{ background: 'rgba(10,10,16,0.9)', color: '#f5e9c8', border: '1px solid #c9a86a', borderRadius: 8, padding: '4px 8px', fontSize: 11, whiteSpace: 'nowrap', textAlign: 'center' }}>
+              <div style={{ fontWeight: 700, fontSize: 12 }}>{forming.title || 'New memory'}</div>
+              <div style={{ fontSize: 10, opacity: 0.8 }}>forming… {Math.round(formingProgress * 100)}%</div>
+            </div>
+          </Html>
+        </group>
+      )}
+      {/* The terminal screen — starburst glow while a copy is slotted,
+          dim glass while empty. The memory itself plays on the panel's
+          DOM viewport, never as a texture. */}
+      <mesh position={[VAULT_TERMINAL.x, VAULT_TERMINAL.y, VAULT_TERMINAL.z]} rotation={[0, Math.PI / 2, 0]}>
+        <planeGeometry args={[1.8, 1.2]} />
+        {slottedId && starburstTex ? (
+          <meshBasicMaterial map={starburstTex} transparent opacity={0.85} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+        ) : (
+          <meshBasicMaterial color="#1a2a33" transparent opacity={0.9} />
+        )}
+      </mesh>
+    </group>
+  );
+}
+
+function InteriorScene({ buildingId, playerRef, interiorRef, liftStateRef, vaultOrbs, vaultForming, vaultSlottedId }) {
   const layout = useMemo(() => interiorLayout(buildingId), [buildingId]);
   const shell = layout.shell;
   const exit = useMemo(() => exitPortalFor(buildingId), [buildingId]);
@@ -2879,6 +3014,11 @@ function InteriorScene({ buildingId, playerRef, interiorRef, liftStateRef }) {
       {exit && (
         <PortalFrame x={exit.localX} z={exit.localZ} ry={exit.ry} label={exit.streetName} color={color} />
       )}
+      {/* The Memory Vault's living furniture — cabinets, orbs, maker
+          forming orb, terminal screen — only in Ana Stelline's lab. */}
+      {buildingId === VAULT_BUILDING_ID && (
+        <VaultRoom orbs={vaultOrbs} forming={vaultForming} slottedId={vaultSlottedId} />
+      )}
     </group>
   );
 }
@@ -3020,7 +3160,7 @@ function ProjectionLights({ world }) {
 
 // --- the scene --------------------------------------------------------------
 
-export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinnerRef, orbRef, onOrbLand, onRegion, onHud, reduced, rigFrameRef, cameraRef, interiorRef, interiorFadeRef, mountedInteriorsRef, projectionRef, cutoffRef }) {
+export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinnerRef, orbRef, onOrbLand, onRegion, onHud, reduced, rigFrameRef, cameraRef, interiorRef, interiorFadeRef, mountedInteriorsRef, projectionRef, cutoffRef, vaultOrbs, vaultForming, vaultSlottedId }) {
   const world = useMemo(() => makeWorld(BLADE_RUNNER_SEED), []);
   const allBuildings = useMemo(() => world.cities.flatMap((c) => c.buildings), [world]);
   // ROOFS (Dec 7): the collision set adds the megastructure boxes
@@ -3421,6 +3561,7 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       const snap = {
         mode,
         region: region.name,
+        insideVault: interiorRef.current.buildingId === VAULT_BUILDING_ID,
         altitude: mode === 'fly' ? Math.round(spinnerRef.current.y)
           : mode === 'orb' ? Math.round(orbRef.current.y) : 0,
         speed: mode === 'fly' ? Math.round(spinnerRef.current.speed * 3.6)
@@ -3434,7 +3575,8 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       const prev = hudRef.current;
       if (snap.mode !== prev.mode || snap.region !== prev.region || snap.altitude !== prev.altitude
         || snap.speed !== prev.speed || snap.trainCity !== prev.trainCity
-        || snap.headingDeg !== prev.headingDeg || snap.x !== prev.x || snap.z !== prev.z) {
+        || snap.headingDeg !== prev.headingDeg || snap.x !== prev.x || snap.z !== prev.z
+        || snap.insideVault !== prev.insideVault) {
         hudRef.current = snap;
         if (onHud) onHud({ ...snap });
       }
@@ -3524,7 +3666,7 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
     </group>
     {/* Interior scenes mount when preloaded (PLAN §17: one at a time). */}
     {Object.keys(mountedInteriors).map((id) => (
-      <InteriorScene key={`interior-${id}`} buildingId={id} playerRef={playerRef} interiorRef={interiorRef} liftStateRef={liftStateRef} />
+      <InteriorScene key={`interior-${id}`} buildingId={id} playerRef={playerRef} interiorRef={interiorRef} liftStateRef={liftStateRef} vaultOrbs={vaultOrbs} vaultForming={vaultForming} vaultSlottedId={vaultSlottedId} />
     ))}
     </>
   );
