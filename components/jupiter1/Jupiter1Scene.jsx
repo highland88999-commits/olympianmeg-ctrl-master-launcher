@@ -426,9 +426,11 @@ export default function Jupiter1Scene({
   const [webglOk, setWebglOk] = useState(() => probeWebGL());
   const [contextLost, setContextLost] = useState(false);
   const [speed, setSpeed] = useState(0);
-  // The wrap textures load once for the whole scene (one useTexture
-  // call); every mesh below reads from this map, and a missing
-  // graphic falls back to its plain procedural colour.
+  // The wrap textures load once for the whole scene (a plain
+  // THREE.TextureLoader, no R3F hooks — safe to call outside the
+  // Canvas; see jupiter1Textures.jsx, crash fix Dec 8, 2026); every
+  // mesh below reads from this map, and a missing graphic falls back
+  // to its plain procedural colour.
   const textures = useJupiter1WrapTextures();
   // Menu graphics are DOM backgrounds (texturePath, not the 3D load).
   const speedBg = texturePath(jupiter1MenuSurface('speed'));
