@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { readFileSync } from 'node:fs';
 import { PLANETS, ORBIT_CENTER, EARTH_CENTER, EARTH_RADIUS, MARS_CENTER, MARS_RADIUS } from '../lib/god-orbits.js';
+import { PLANET_SURFACE_EMISSIVE_INTENSITY } from '../lib/ships/glow.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const SUN = { x: 0, y: 158.75, z: 662.5 }; // matches StaticColliders
@@ -77,4 +78,40 @@ test('HomeScene renders the planets, collides them, and re-skins Mars', () => {
   assert.match(src, /<BackdropPlanets onPlanetSelect=\{appState === 'hub_freeroam' \? beginPlanetDive : null\} \/>/);
   assert.match(src, /registerCollider\('planet-' \+ p\.key/);
   assert.match(src, /'\/planets\/mars\.jpg'/);
+});
+
+// Planets as light sources (Merlin, Dec 8 ~08:38): every planet's
+// surface texture must read from a distance, so the surface
+// material emits its own texture (emissive, not a real light per
+// planet — the light budget stays flat).
+test('planet surface emissive intensity is a sane fraction', () => {
+  assert.ok(PLANET_SURFACE_EMISSIVE_INTENSITY > 0 && PLANET_SURFACE_EMISSIVE_INTENSITY <= 1,
+    'emissive intensity in (0, 1]');
+});
+
+test("HomeScene gives every planet surface, Mars, and Saturn's rings an emissive map", () => {
+  const src = readFileSync('components/HomeScene.jsx', 'utf8');
+  // PlanetBody: textured planets emit their own texture (white =
+  // true colours); untextured (user planets) emit their own colour.
+  assert.match(src, /emissiveMap=\{map \|\| undefined\} emissive=\{map \? '#ffffff' : \(planet\.color \|\| '#777777'\)\} emissiveIntensity=\{PLANET_SURFACE_EMISSIVE_INTENSITY\}/);
+  // Mars: same treatment, rust fallback when the map has not landed.
+  assert.match(src, /emissiveMap=\{marsMap \|\| undefined\} emissive=\{marsMap \? '#ffffff' : '#b33900'\} emissiveIntensity=\{PLANET_SURFACE_EMISSIVE_INTENSITY\}/);
+  // Saturn's rings: same treatment, so the strip texture reads too.
+  assert.match(src, /emissiveMap=\{ringMap \|\| undefined\} emissive=\{ringMap \? '#ffffff' : '#b8a88f'\} emissiveIntensity=\{PLANET_SURFACE_EMISSIVE_INTENSITY\}/);
+  assert.match(src, /PLANET_SURFACE_EMISSIVE_INTENSITY/);
+});
+
+test('no new real lights: still exactly the three pre-existing point lights', () => {
+  const src = readFileSync('components/HomeScene.jsx', 'utf8');
+  // Mars (0.8, d150), Jupiter storm (intensity 0), Sun (4.0, d800).
+  // The planets-as-light-sources change is emissive, not lights.
+  assert.equal((src.match(/<pointLight/g) || []).length, 3);
+});
+
+test('the Sun stays a basic material and Earth keeps its shader floor', () => {
+  const homeSrc = readFileSync('components/HomeScene.jsx', 'utf8');
+  assert.match(homeSrc, /<meshBasicMaterial map=\{sunMap\} color="#ffcc66" toneMapped=\{false\} \/>/);
+  const earthSrc = readFileSync('components/ProceduralEarthGlobe.jsx', 'utf8');
+  // Round 4 ambient floor: night side never naked black.
+  assert.match(earthSrc, /col \+= dayColor \* 0\.14 \* \(1\.0 - dayMix\)/);
 });
