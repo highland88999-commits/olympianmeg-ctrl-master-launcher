@@ -264,12 +264,27 @@ const KIT_MD5 = Object.fromEntries(
     }),
 );
 
-test('the database holds all 249 textures, unique ids, known statuses', () => {
-  // 209 + 40 shared-kit interiors graphics (registered Dec 7 ~02:50).
-  assert.equal(TEXTURE_DATABASE.length, 249);
+// Phase 1 bespoke delivery manifest (7 zips verified 7/7, 18/18,
+// 0 problems, Dec 7 ~21:13): md5 per bespoke id. The bespoke
+// originals live inside those zips, not as loose files in user/files
+// — so the bespoke entries below are checked against this manifest,
+// not the ORIGINALS map. Same format as the kit manifest.
+const PHASE1_MD5 = Object.fromEntries(
+  readFileSync(join(REPO, '..', 'incoming', 'phase1-md5-manifest.txt'), 'utf8')
+    .trim().split('\n')
+    .map((line) => {
+      const [hash, rel] = line.split(/\s+/);
+      return [rel.split('/')[1].replace(/\.jpg$/, ''), hash];
+    }),
+);
+
+test('the database holds all 267 textures, unique ids, known statuses', () => {
+  // 209 + 40 shared-kit interiors graphics (registered Dec 7 ~02:50)
+  // + 18 Phase 1 bespoke interiors graphics (registered Dec 7 ~21:13).
+  assert.equal(TEXTURE_DATABASE.length, 267);
 
   const ids = TEXTURE_DATABASE.map((t) => t.id);
-  assert.equal(new Set(ids).size, 249, 'ids are unique');
+  assert.equal(new Set(ids).size, 267, 'ids are unique');
 
   for (const t of TEXTURE_DATABASE) {
     // A procedural entry (ghost-aura) has no file and no md5 —
@@ -291,8 +306,9 @@ test('the database holds all 249 textures, unique ids, known statuses', () => {
     assert.ok(Number.isInteger(t.bytes) && t.bytes > 1000, `${t.id} records bytes`);
   }
   // 9 Phase-1 kit surfaces are 'current'; the other 31 kit surfaces
-  // wait for their phases ('unassigned').
-  assert.equal(texturesByStatus('current').length, 215);
+  // wait for their phases ('unassigned'). The 18 Phase 1 bespoke
+  // graphics are 'current' too (Tyrell + Bradbury are live).
+  assert.equal(texturesByStatus('current').length, 233);
 
   assert.equal(texturesByStatus('alternate').length, 2);
   assert.equal(texturesByStatus('unassigned').length, 32);
@@ -312,6 +328,9 @@ test('every database file is in the tree and byte-identical to its catalog md5 (
     // above (exists, size, md5 vs the catalog) still apply.
     if (entry.id.startsWith('kit-')) {
       assert.equal(md5(treePath), KIT_MD5[entry.id],
+        `${entry.id}: tree md5 matches the delivery manifest`);
+    } else if (entry.id.startsWith('tyrell-') || entry.id.startsWith('bradbury-')) {
+      assert.equal(md5(treePath), PHASE1_MD5[entry.id],
         `${entry.id}: tree md5 matches the delivery manifest`);
     } else if (!entry.generated) {
       const origPath = join(USER_FILES, ORIGINALS[entry.id]);
@@ -429,6 +448,10 @@ test('lookups: by id, by path, by status; unknown id is null', () => {
      'blade-runner-wrap-surf-rider', 'blade-runner-wrap-tea-house', 'blade-runner-wrap-tiger',
      'blade-runner-wrap-torii', 'blade-runner-wrap-tram', 'blade-runner-wrap-wave',
      'blade-runner-wrap-windmill', 'blade-runner-wrap-wolf', 'blood-flesh',
+     'bradbury-balcony-iron', 'bradbury-court-floor-tile',
+     'bradbury-court-wall-glazed-brick', 'bradbury-ironwork',
+     'bradbury-lift-cage', 'bradbury-oak', 'bradbury-sebastian-floor',
+     'bradbury-sebastian-wall', 'bradbury-stair-marble',
      'fire-flames', 'fortress-blue-light', 'fortress-crystal-frost',
      'fortress-frost-floor-walls', 'fortress-mountain-blue-rock', 'fortress-snow',
      'ghost-aura', 'ghost-rider-hot-metal', 'ghost-rider-lava-floors',
@@ -439,7 +462,10 @@ test('lookups: by id, by path, by status; unknown id is null', () => {
      'medusa-lair-floor', 'medusa-lair-walls', 'medusa-snake-scales',
      'ocean-water', 'rain-drops', 'rock-sandstone',
      'rock-stone', 'sentinels-emblem', 'solar-sail-blue-grid',
-     'solar-sail-gold-panels', 'streaming-drones-gold-streaks'
+     'solar-sail-gold-panels', 'streaming-drones-gold-streaks',
+     'tyrell-bedchamber-floor', 'tyrell-bedchamber-wall', 'tyrell-chamber-floor',
+     'tyrell-chamber-wall', 'tyrell-column-wrap', 'tyrell-corridor-wall',
+     'tyrell-hall-ceiling', 'tyrell-hall-floor-black-marble', 'tyrell-hall-wall-black-marble'
     ]);
 
 });
