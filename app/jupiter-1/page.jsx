@@ -349,6 +349,15 @@ export default function Jupiter1Page() {
 
       {/* Build-mode orb + hub link, bottom-right. */}
       <div style={{ position: 'absolute', right: 12, bottom: 96, zIndex: 7, display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center' }}>
+        {/* Cross-link orbs (Merlin, Dec 8, 2026): MARS 2 goes to Mars 2, PORT goes to the hub landing facing the Venus Port (and the owned docked ships). Separate controls — the BUILD and HUB orbs below are unchanged. */}
+        <OrbButton accent="#e07840" size={64} onClick={() => router.push('/mars-2')} ariaLabel="Go to Mars 2">
+          <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>♂</span>
+          <OrbLabel>MARS 2</OrbLabel>
+        </OrbButton>
+        <OrbButton accent="#e8c88a" size={64} onClick={() => router.push('/?to=venus-port')} ariaLabel="Go to the Venus Port">
+          <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>⚓</span>
+          <OrbLabel>PORT</OrbLabel>
+        </OrbButton>
         <OrbButton accent={ACCENT} size={64} active={buildMode} onClick={() => { setBuildMode((b) => !b); setSelectedPlotId(null); setBuildPanelCollapsed(false); }} aria-pressed={buildMode} ariaLabel={buildMode ? 'Exit build mode' : 'Enter build mode'}>
           <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⬢</span>
           <OrbLabel>BUILD</OrbLabel>
