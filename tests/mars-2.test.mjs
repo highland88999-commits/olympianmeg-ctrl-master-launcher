@@ -632,7 +632,11 @@ describe('mars-2 outpost interior + red moon + sandstorms (Merlin, Nov 17, 2026)
     assert.ok(scene.includes('storage crates'), 'storage crates');
     assert.ok(scene.includes('#7fd4ff') && scene.includes('#9dffb0'), 'the console screens glow');
     assert.ok(scene.includes('#ff9dff'), 'the grow-light strip glows');
-    assert.equal(scene.split('<pointLight').length - 1, 3, 'three interior/porch lights');
+    // Light sources (Merlin, Dec 6, 2026): the outpost gained 2 window-spill
+    // lights and the walker carries a user light — 3 original + 3 new = 6.
+    assert.equal(scene.split('<pointLight').length - 1, 6, 'three interior/porch lights + two window-spill + the user light');
+    assert.ok(scene.includes('windowSpillRef'), 'the two window-spill lights ride the dome shells');
+    assert.ok(scene.includes('<UserLight nightFRef={nightFRef}'), 'the walker carries a light');
     assert.ok(scene.includes('color="#ffc98a"'), 'the ceiling light is warm');
     assert.equal(OUTPOST_DECOR_COLLIDERS.length, 5, 'five decor colliders block the walker');
   });
