@@ -200,7 +200,7 @@ test('GodOrbitRings renders hub items with upright Billboard labels + green glow
   assert.ok(src.includes('HUB_ORBIT_ITEMS_CHANGED_EVENT'), 'refreshes live when an item is added');
   assert.ok(src.includes('drawnHubOrbitRingRadii'), 'rings drawn as they are made');
   assert.ok(src.includes('HUB_ORBIT_RING_RADII'), 'the three Part 13 rings are still drawn');
-  assert.ok(src.includes('#39ff88'), 'Treasure Planet green glow ring');
+  assert.ok(src.includes('exp-ring-green'), 'Treasure Planet green glow ring (exp-ring-green wrap)');
   assert.ok(src.includes('HubOrbitItem'), 'added items render on their rings');
   assert.ok(src.includes('<Billboard'), 'item labels are Billboards — upright and readable at any camera angle');
   assert.ok(src.includes('orbitRingBillboardBlend'), 'perfect-circle billboard blend kept: horizontal at the hub, camera-facing scrolled out');
