@@ -215,6 +215,7 @@ import {
   grappleHitSkipped,
   grappleTapPoint,
   grappleReachedTarget,
+  grappleIsPointBlank,
   isGrappleEquipped,
   isGrappleOwned,
   grappleOwnedUid,
@@ -6796,6 +6797,44 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           noticeRef.current('🪝 Not while driving or building.');
           return 'unavailable';
         }
+        // POINT-BLANK ATTACH (Dec 8, 2026): the hook is born at
+        // the gun's muzzle, ~1.20 m in front of the eye
+        // (measured: forward 1.155 m, right 0.259 m, down
+        // 0.187 m). A target nearer than the muzzle is already
+        // behind the hook when it spawns — every attach check
+        // in stepGrappleHook only looks forward, so it can never
+        // come back, and the hook flies the full 200 m and
+        // reports "Too far". Attach at once instead of throwing.
+        // The tap already verified the point is on a real
+        // surface, and no range or throw law changes: the
+        // muzzle distance is measured here at runtime from the
+        // gun's actual world position, never a guessed constant.
+        // No muzzle (viewmodel down): the hook leaves from the
+        // eye, so nothing can be behind it — throw normally.
+        if (target) {
+          const muzzlePos = gunMuzzleWorldPos();
+          if (muzzlePos) {
+            const eye = new THREE.Vector3();
+            camera.getWorldPosition(eye);
+            const eyeToMuzzle = eye.distanceTo(muzzlePos);
+            const eyeToTarget = eye.distanceTo(new THREE.Vector3(target.x, target.y, target.z));
+            if (grappleIsPointBlank(eyeToTarget, eyeToMuzzle)) {
+              // The throw happened: set the cooldown and the
+              // throw origin, show the rope, and attach at the
+              // tapped point at once — the pull begins from
+              // here, exactly as if the hook had flown and
+              // caught it.
+              grapple.target = target;
+              grapple.cooldownUntil = now + GRAPPLE_COOLDOWN_MS;
+              grapple.throwOX = walker.x;
+              grapple.throwOZ = walker.z;
+              grapple.buttonHeld = true;
+              showGrappleRope();
+              attachGrapple(target.x, target.y, target.z);
+              return 'attached';
+            }
+          }
+        }
         // The hook leaves from the walker's eye — along the
         // tapped object's direction when the gun was aimed by
         // a tap, else along the camera's aim.
@@ -7993,7 +8032,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           y: point.y - eye.y,
           z: point.z - eye.z,
         }, point);
-        if (status === 'thrown') {
+        if (status === 'thrown' || status === 'attached') {
           grappleArmedRef.current = false;
           setGrappleArmed(false);
           setGrappleCooling(true);
