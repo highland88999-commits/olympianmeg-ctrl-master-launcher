@@ -19,13 +19,15 @@
 // pass through the billboards and god towers freely) the towers
 // register NO collider at all — users fly/walk straight through them
 // — while the square bodies, fixed yaw, and 8.00 gaps stay exactly
-// as measured. The planet lanes stay at
-// 195–231 — they cannot move out (planet 23 would hit Mars; sampled
-// over a full assembly rotation, 1440 steps, even +5.83 on the lanes
-// drops its Mars clearance to 56.89, below the 58 gate). The bike
-// park moves with the ring (175 → 178.09), centred in the window
-// between the tower boxes (175.88) and the innermost planet lane's
-// accent ring (180.30).
+// as measured.
+//
+// Symmetry round (Dec 8, 2026, Merlin): the towers move out to ring 2
+// (982.8) — the god planets move out to ring 3 (1965.6), so the old
+// "centred between the tower boxes and the planet lanes" window is
+// gone. The chord is now 256.56 and the clear gap between adjacent
+// tower boxes is 223.03 — the towers stand far apart, not shoulder
+// to shoulder. The bike park does NOT move with the ring: it stays
+// at 178.09, a hub fixture inside the hub edge (245.7).
 //
 // Run: node --test tests/tower-ring-spacing.test.mjs (from the repo root)
 
@@ -53,7 +55,6 @@ import {
   TOWER_BOX_HALF_SIDE,
   TOWER_BOX_Y_CENTER,
   TOWER_BOX_Y_HALF,
-  TOWER_GAP_TARGET,
   towerChord,
   towerGap,
   towerCornerRadius,
@@ -94,7 +95,7 @@ const faceWidthWorld = FACE_W * PANEL_SCALE * GROUP_SCALE;
 // Chord between adjacent tower centres (24 towers, evenly spaced).
 const chord = towerChord(TOWER_ORBIT_RADIUS);
 
-describe('tower ring spacing (moved out 150 -> 159.11, box colliders)', () => {
+describe('tower ring spacing (symmetry round: ring 2 at 982.8, gap 223.03)', () => {
   it('box half-side matches the live face plane (mount + offset, scaled)', () => {
     assert.ok(
       Math.abs(TOWER_BOX_HALF_SIDE - boxHalfSide) < 0.001,
@@ -102,27 +103,32 @@ describe('tower ring spacing (moved out 150 -> 159.11, box colliders)', () => {
     );
   });
 
-  it('ring radius is 159.11 and the bike park moved with it to 178.09', () => {
-    assert.equal(TOWER_ORBIT_RADIUS, 159.11);
+  it('ring radius is 982.8 (ring 2) and the bike park stays at 178.09', () => {
+    // Symmetry round (Dec 8, 2026): the towers move out to ring 2.
+    // The bike park does NOT move with them — it stays at 178.09,
+    // a hub fixture inside the hub edge.
+    assert.equal(TOWER_ORBIT_RADIUS, 982.8);
     assert.equal(BIKE_PARK_RADIUS, 178.09);
   });
 
-  it('clear gap between adjacent tower boxes is exactly 8.00', () => {
+  it('clear gap between adjacent tower boxes is 223.03', () => {
+    // Chord 256.56 - box width 33.54 = 223.03. The old 8.00 gap
+    // belonged to the 159.11 ring; the towers now stand far apart.
     const gap = towerGap(TOWER_ORBIT_RADIUS);
     assert.ok(
-      Math.abs(gap - TOWER_GAP_TARGET) < 0.01,
+      Math.abs(gap - 223.03) < 0.01,
       `chord ${chord.toFixed(2)} - box width ${(2 * TOWER_BOX_HALF_SIDE).toFixed(2)} = ${gap.toFixed(2)}`
     );
   });
 
-  it('the 8.00 gap is even across all 24 adjacent pairs', () => {
+  it('the 223.03 gap is even across all 24 adjacent pairs', () => {
     for (let i = 0; i < GOD_TOWER_SPOTS.length; i++) {
       const a = P(GOD_TOWER_SPOTS[i].pos);
       const b = P(GOD_TOWER_SPOTS[(i + 1) % GOD_TOWER_SPOTS.length].pos);
       const pairChord = dist3(a, b);
       const pairGap = pairChord - 2 * TOWER_BOX_HALF_SIDE;
       assert.ok(
-        Math.abs(pairGap - TOWER_GAP_TARGET) < 0.01,
+        Math.abs(pairGap - 223.03) < 0.01,
         `pair ${i}-${(i + 1) % 24}: chord ${pairChord.toFixed(2)} gap ${pairGap.toFixed(2)}`
       );
     }
@@ -134,10 +140,10 @@ describe('tower ring spacing (moved out 150 -> 159.11, box colliders)', () => {
     assert.ok(gap - 2 * BIKE_R >= 2.0, `bike spare ${(gap - 2 * BIKE_R).toFixed(2)}`);
   });
 
-  it('faces stand apart too: 11.20 between adjacent face ends', () => {
+  it('faces stand apart too: 226.23 between adjacent face ends', () => {
     const gap = chord - faceWidthWorld;
     assert.ok(
-      Math.abs(gap - 11.2) < 0.01,
+      Math.abs(gap - 226.23) < 0.01,
       `chord ${chord.toFixed(2)} - face width ${faceWidthWorld.toFixed(2)} = ${gap.toFixed(2)}`
     );
   });
@@ -173,9 +179,8 @@ describe('tower ring spacing (moved out 150 -> 159.11, box colliders)', () => {
 
   it('GodTower registers NO tower collider (pass-through, Merlin 2026-11-24)', () => {
     // Users fly/walk straight through the towers and their billboards:
-    // no box, no sphere, no collider id at all. The square bodies,
-    // fixed yaw, and 8.00 gaps are unchanged — only the invisible
-    // wall is gone.
+    // no box, no sphere, no collider id at all. The square bodies and
+    // fixed yaw are unchanged — only the invisible wall is gone.
     assert.ok(
       !towerSrc.includes('registerBoxCollider('),
       'no box collider registered for towers'
@@ -243,17 +248,18 @@ describe('tower ring spacing (moved out 150 -> 159.11, box colliders)', () => {
     assert.ok(min > 5, `nearest tower box (${nearest}) ${min.toFixed(2)} from bike`);
   });
 
-  it('bike parks centred between the tower boxes and the planet lanes', () => {
+  it('bike parks inside the hub edge, well inside the tower ring', () => {
+    // Symmetry round (Dec 8, 2026): the old "centred between the
+    // tower boxes and the planet lanes" window is gone — the towers
+    // moved to 982.8 and the god planets to 1965.6. The bike park
+    // stays at 178.09, a hub fixture inside the hub edge (245.7),
+    // far inside the tower ring's inner box reach (966.03).
     const park = ORBIT_CENTER.z - BIKE_PARK_POS[2];
-    const boxReach = TOWER_ORBIT_RADIUS + TOWER_BOX_HALF_SIDE;
-    const laneEdge = GOD_BANDS[0].radius - SAT_RING_OUTER;
-    assert.ok(park > boxReach, `park ${park} vs box reach ${boxReach.toFixed(2)}`);
-    assert.ok(park < laneEdge, `park ${park} vs lane edge ${laneEdge.toFixed(2)}`);
-    const below = park - boxReach;
-    const above = laneEdge - park;
+    assert.ok(Math.abs(park - 178.09) < 1e-9, `park ${park} should be 178.09`);
+    assert.ok(park < 245.7, `park ${park} sits inside the hub edge 245.7`);
     assert.ok(
-      Math.abs(below - above) < 0.05,
-      `park centred: ${below.toFixed(2)} below, ${above.toFixed(2)} above`
+      park < TOWER_ORBIT_RADIUS - TOWER_BOX_HALF_SIDE,
+      `park ${park} vs tower inner box reach ${(TOWER_ORBIT_RADIUS - TOWER_BOX_HALF_SIDE).toFixed(2)}`
     );
   });
 
