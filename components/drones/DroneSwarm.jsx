@@ -13,6 +13,19 @@
 // a smaller gold omega inside. NO antennas, NO propellers. The gold
 // streaks scroll UP RAPIDLY (the living wrap).
 //
+// Hub graphics (Merlin, Dec 8, 2026): the body wears drone-body.jpg
+// (the dark gunmetal + gold streaks, map AND emissiveMap, 0.9 — the
+// established body glow), the inlays wear drone-omega-inlay.jpg (map
+// AND emissiveMap, 1.6 — the established inlay glow), and the lens
+// wears drone-lens.jpg (the gold omega inside the mirror, map AND
+// emissiveMap at 0.6 — the planets-light constant, so the lens reads
+// from a distance). The lens keeps its one-way-mirror rule: glossy
+// black mirror, metalness 1.0, roughness 0.08 — the graphic replaces
+// the canvas-drawn Ω, the mirror stays real. The gold ring on the
+// drone holding the live feed angle is a state indicator, not a
+// surface — it keeps plain gold (its own material, split off the
+// inlay material).
+//
 // Tap / click a drone (onPointerDown on the mesh, the hub idiom) opens
 // the service panel. The drone holding the live feed angle wears a
 // gold ring, so the cut is visible in the swarm.
@@ -26,7 +39,6 @@ import {
   DRONE_FORMATION,
 } from '../../lib/drones/drone-agent';
 import {
-  DRONE_GOLD_MAP,
   DRONE_BODY_RADIUS_M,
   DRONE_BODY_COLOR,
   DRONE_PANEL_COLOR,
@@ -38,6 +50,8 @@ import {
   DRONE_GOLD_EMISSIVE_INTENSITY,
   scrollDroneGold,
 } from '../../lib/drones/drone-look';
+import { texturePath } from '../../lib/textures/catalog';
+import { PLANET_SURFACE_EMISSIVE_INTENSITY } from '../../lib/ships/glow';
 
 // Gentle hover bob on top of the agent's formation slot (visual only —
 // the agent state is untouched, so the follow math stays testable).
@@ -46,14 +60,14 @@ const DRONE_BOB_SPEED = 1.2;
 
 // One drone body. The lens faces +Z; the group looks at the camera
 // every frame, so the lens always faces the walker.
-function DroneBody({ droneId, active, bodyMat, goldMat, lensMat, omegaTex, onSelect }) {
+function DroneBody({ droneId, active, bodyMat, goldMat, inlayMat, lensMat, onSelect }) {
   const handleTap = (event) => {
     event.stopPropagation();
     if (onSelect) onSelect(droneId);
   };
   return (
     <group>
-      {/* Body: dark gunmetal sphere in the gold-streaks wrap. */}
+      {/* Body: dark gunmetal sphere in the hub body wrap. */}
       <mesh material={bodyMat} onPointerDown={handleTap}>
         <sphereGeometry args={[DRONE_BODY_RADIUS_M, 32, 32]} />
       </mesh>
@@ -67,24 +81,19 @@ function DroneBody({ droneId, active, bodyMat, goldMat, lensMat, omegaTex, onSel
         <meshStandardMaterial color={DRONE_PANEL_COLOR} metalness={0.7} roughness={0.5} />
       </mesh>
       {/* Omega double-arch inlays: two glowing gold half-arcs on the front. */}
-      <mesh material={goldMat} position={[-0.085, -0.02, DRONE_BODY_RADIUS_M * 0.86]}>
+      <mesh material={inlayMat} position={[-0.085, -0.02, DRONE_BODY_RADIUS_M * 0.86]}>
         <torusGeometry args={[0.075, 0.012, 8, 32, Math.PI]} />
       </mesh>
-      <mesh material={goldMat} position={[0.085, -0.02, DRONE_BODY_RADIUS_M * 0.86]}>
+      <mesh material={inlayMat} position={[0.085, -0.02, DRONE_BODY_RADIUS_M * 0.86]}>
         <torusGeometry args={[0.075, 0.012, 8, 32, Math.PI]} />
       </mesh>
-      {/* Lens: glossy black disc — the one-way mirror. */}
+      {/* Lens: glossy black disc — the one-way mirror. The hub lens wrap
+          carries the gold omega inside it; the mirror stays real. */}
       <mesh material={lensMat} position={[0, -0.02, DRONE_BODY_RADIUS_M * 0.98]}>
         <circleGeometry args={[DRONE_LENS_RADIUS_M, 32]} />
       </mesh>
-      {/* Smaller gold omega inside the lens. */}
-      {omegaTex && (
-        <mesh position={[0, -0.02, DRONE_BODY_RADIUS_M * 0.99]}>
-          <planeGeometry args={[0.12, 0.12]} />
-          <meshBasicMaterial map={omegaTex} transparent />
-        </mesh>
-      )}
-      {/* Gold ring on the drone holding the live feed angle. */}
+      {/* Gold ring on the drone holding the live feed angle — a state
+          indicator, not a surface, so it keeps plain gold. */}
       {active && (
         <mesh material={goldMat} rotation={[Math.PI / 2, 0, 0]}>
           <torusGeometry args={[DRONE_BODY_RADIUS_M * 1.18, 0.01, 8, 48]} />
@@ -97,32 +106,49 @@ function DroneBody({ droneId, active, bodyMat, goldMat, lensMat, omegaTex, onSel
 export default function DroneSwarm({ onDroneSelect, activeAngle }) {
   const swarmRef = useRef(null);
   const groupRefs = useRef([]);
-  const goldTexRef = useRef(null);
-  const [goldTex, setGoldTex] = useState(null);
+  const bodyTexRef = useRef(null);
+  const [wrapTex, setWrapTex] = useState({ body: null, lens: null, inlay: null });
 
-  // The gold-streaks wrap, loaded once (the lava-rock hook shape:
-  // null until it lands, plain gunmetal meanwhile — never a hole).
+  // The hub drone wraps, loaded once (the lava-rock hook shape:
+  // null until they land, plain gunmetal/gold/mirror meanwhile —
+  // never a hole). This component sits OUTSIDE the Suspense
+  // boundary in HomeScene, so it loads with a TextureLoader, not
+  // useTexture.
   useEffect(() => {
     let cancelled = false;
     const loader = new THREE.TextureLoader();
-    const tex = loader.load(DRONE_GOLD_MAP, () => {
-      if (!cancelled) setGoldTex(tex);
-    });
-    tex.wrapS = THREE.MirroredRepeatWrapping;
-    tex.wrapT = THREE.MirroredRepeatWrapping;
-    tex.repeat.set(2, 1);
-    goldTexRef.current = tex;
+    const loaded = {};
+    const loadOne = (key, catalogId) => {
+      const url = texturePath(catalogId);
+      if (!url) return;
+      const tex = loader.load(url, () => {
+        if (!cancelled) setWrapTex((prev) => ({ ...prev, [key]: tex }));
+      });
+      tex.wrapS = THREE.MirroredRepeatWrapping;
+      tex.wrapT = THREE.MirroredRepeatWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      if (key === 'body') {
+        // The body wrap scrolls UP rapidly (the living wrap).
+        tex.repeat.set(2, 1);
+        bodyTexRef.current = tex;
+      }
+      loaded[key] = tex;
+    };
+    loadOne('body', 'drone-body');
+    loadOne('lens', 'drone-lens');
+    loadOne('inlay', 'drone-omega-inlay');
     return () => {
       cancelled = true;
-      tex.dispose();
-      goldTexRef.current = null;
+      Object.values(loaded).forEach((tex) => tex.dispose());
+      bodyTexRef.current = null;
     };
   }, []);
 
-  // Body material: the gold photo is map AND emissiveMap (the
+  // Body material: the hub body wrap is map AND emissiveMap (the
   // lava-rock shape) — gold streaks glow, the dark ground does not.
+  // The graphic reads true (white), at the established 0.9.
   const bodyMat = useMemo(() => {
-    if (!goldTex) {
+    if (!wrapTex.body) {
       return new THREE.MeshStandardMaterial({
         color: DRONE_BODY_COLOR,
         metalness: 0.85,
@@ -130,16 +156,18 @@ export default function DroneSwarm({ onDroneSelect, activeAngle }) {
       });
     }
     return new THREE.MeshStandardMaterial({
-      map: goldTex,
-      emissiveMap: goldTex,
+      map: wrapTex.body,
+      emissiveMap: wrapTex.body,
       emissive: '#ffffff',
       emissiveIntensity: 0.9,
-      color: DRONE_BODY_COLOR,
+      color: '#ffffff',
       metalness: 0.85,
       roughness: 0.35,
     });
-  }, [goldTex]);
+  }, [wrapTex.body]);
 
+  // Plain gold — the live-feed ring only (a state indicator, not a
+  // surface, so it never wears a texture).
   const goldMat = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
@@ -152,47 +180,57 @@ export default function DroneSwarm({ onDroneSelect, activeAngle }) {
     [],
   );
 
-  const lensMat = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
+  // Omega inlay material: the hub inlay wrap is map AND emissiveMap
+  // at the established 1.6. Plain gold until it lands.
+  const inlayMat = useMemo(() => {
+    if (!wrapTex.inlay) return goldMat;
+    return new THREE.MeshStandardMaterial({
+      map: wrapTex.inlay,
+      emissiveMap: wrapTex.inlay,
+      emissive: '#ffffff',
+      emissiveIntensity: DRONE_GOLD_EMISSIVE_INTENSITY,
+      color: '#ffffff',
+      metalness: 0.6,
+      roughness: 0.3,
+    });
+  }, [wrapTex.inlay, goldMat]);
+
+  // Lens material: the one-way mirror (glossy black, metalness 1.0,
+  // roughness 0.08). The hub lens wrap carries the gold omega inside
+  // it — map AND emissiveMap at the planets-light 0.6, so the lens
+  // reads from a distance. Plain mirror until it lands.
+  const lensMat = useMemo(() => {
+    if (!wrapTex.lens) {
+      return new THREE.MeshStandardMaterial({
         color: DRONE_LENS_COLOR,
         metalness: DRONE_LENS_METALNESS,
         roughness: DRONE_LENS_ROUGHNESS,
-      }),
-    [],
-  );
-
-  // The smaller gold omega inside the lens, drawn once on a canvas.
-  const omegaTex = useMemo(() => {
-    if (typeof document === 'undefined') return null;
-    const canvas = document.createElement('canvas');
-    canvas.width = 128;
-    canvas.height = 128;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-    ctx.clearRect(0, 0, 128, 128);
-    ctx.fillStyle = DRONE_GOLD;
-    ctx.font = 'bold 96px serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('\u03a9', 64, 70);
-    const tex = new THREE.CanvasTexture(canvas);
-    return tex;
-  }, []);
+      });
+    }
+    return new THREE.MeshStandardMaterial({
+      map: wrapTex.lens,
+      emissiveMap: wrapTex.lens,
+      emissive: '#ffffff',
+      emissiveIntensity: PLANET_SURFACE_EMISSIVE_INTENSITY,
+      color: '#ffffff',
+      metalness: DRONE_LENS_METALNESS,
+      roughness: DRONE_LENS_ROUGHNESS,
+    });
+  }, [wrapTex.lens]);
 
   useEffect(
     () => () => {
       bodyMat.dispose();
       goldMat.dispose();
+      if (inlayMat !== goldMat) inlayMat.dispose();
       lensMat.dispose();
-      if (omegaTex) omegaTex.dispose();
     },
-    [bodyMat, goldMat, lensMat, omegaTex],
+    [bodyMat, goldMat, inlayMat, lensMat],
   );
 
   // Follow: the hub camera IS the walker — read it live every frame,
   // ease the swarm onto its formation slots above it, face the lens
-  // at the walker, and scroll the gold wrap UP rapidly.
+  // at the walker, and scroll the body wrap UP rapidly.
   useFrame((state, delta) => {
     const walkerPos = state.camera.position;
     if (!swarmRef.current) {
@@ -203,7 +241,7 @@ export default function DroneSwarm({ onDroneSelect, activeAngle }) {
       });
     }
     updateDroneSwarm(swarmRef.current, walkerPos, delta);
-    if (goldTexRef.current) scrollDroneGold(goldTexRef.current, delta);
+    if (bodyTexRef.current) scrollDroneGold(bodyTexRef.current, delta);
     const elapsed = state.clock.elapsedTime;
     for (let i = 0; i < swarmRef.current.length; i++) {
       const group = groupRefs.current[i];
@@ -229,8 +267,8 @@ export default function DroneSwarm({ onDroneSelect, activeAngle }) {
             active={activeAngle === slot.angle}
             bodyMat={bodyMat}
             goldMat={goldMat}
+            inlayMat={inlayMat}
             lensMat={lensMat}
-            omegaTex={omegaTex}
             onSelect={onDroneSelect}
           />
         </group>
