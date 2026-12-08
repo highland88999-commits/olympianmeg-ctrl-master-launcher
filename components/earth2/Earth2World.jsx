@@ -319,6 +319,7 @@ import {
   dinoHitPoints,
 } from '@/lib/earth2/behaviour';
 import { createLifecycle, chooseRespawnAnchor, carcassSink } from '@/lib/earth2/lifecycle';
+import { boneDropPoint, dinoBodyRadius, respawnNearReady } from '@/lib/earth2/dino-death';
 import {
   STREAM_RADII,
   worldStreamUnits,
@@ -771,6 +772,8 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
   // Breeding: hatched allies for the HUD (count + species names).
   const [allyHud, setAllyHud] = useState([]);
   const [deathFlash, setDeathFlash] = useState(false); // red flash when a predator catches the walker
+  // Respawn settle (dino death round, Dec 7, 2026): armed by killWalker so the frame loop can hold the death flash until the home-base ground has streamed in.
+  const respawnSettleRef = useRef(null);
   const [garageFlash, setGarageFlash] = useState(false); // gold flash on a garage portal transit
   const [travel, setTravel] = useState(false);
   const [status, setStatus] = useState({});
@@ -5204,9 +5207,9 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         const spr = glowSprite('rgba(255,250,235,0.85)', 'rgba(255,250,235,0)');
         spr.scale.setScalar(2.4);
         group.add(spr);
-        group.position.set(at.x, groundY + 0.15, at.z);
+        group.position.set(at.x, groundY + 0.22, at.z);
         scene.add(group);
-        const bone = { group, drops: carcass.fossilDrops, carcass, baseY: groundY + 0.15 };
+        const bone = { group, drops: carcass.fossilDrops, carcass, baseY: groundY + 0.22 };
         group.traverse((o) => { o.userData.boneRef = bone; });
         bones.push(bone);
       }
@@ -5338,7 +5341,10 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         // a collectible bone pile at the site — tap it or walk up
         // to gather the fossils for Hammond's counter.
         if (carcass.fossilDrops && carcass.fossilDrops.length) {
-          spawnBones(a.root.position, carcass);
+          // Dino death round (Dec 7, 2026): the pile lands clear of
+          // the body — it used to spawn at the exact death spot,
+          // under the dino's feet, partly clipped.
+          spawnBones(boneDropPoint(a.root.position, walker, rng), carcass);
         }
         a.deathPos = { x: a.root.position.x, z: a.root.position.z };
         a.huntTarget = null;
@@ -5826,7 +5832,20 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         recordSoulArrival({ kind: 'user', origin: 'earth-2', diedAt: Date.now() });
         if (!cancelled) {
           setDeathFlash(true);
-          setTimeout(() => { if (!cancelled) setDeathFlash(false); }, 1400);
+          // Respawn settle (dino death round, Dec 7, 2026): the
+          // flash stays up until the home-base ground has caught
+          // up — the terrain builds 2 chunks a frame, so a raw
+          // teleport shows a wide empty view before the near ground
+          // arrives. The frame loop clears it the moment the centre
+          // + first ring are built; the 4 s timeout is only the
+          // backstop, so the flash can never stick.
+          respawnSettleRef.current = { deadlineMs: performance.now() + 4000 };
+          setTimeout(() => {
+            if (!cancelled) {
+              respawnSettleRef.current = null;
+              setDeathFlash(false);
+            }
+          }, 4000);
         }
         const spawn = spawnPointFor(resolveSpawnParcel(spawnParcelId));
         walker.x = spawn.x;
@@ -5868,6 +5887,12 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         // Life-line cause: the guardian's kill is the guardian's;
         // every other caught chase is predation.
         prey.deathCause = predator && predator.entry && predator.entry.guardian ? 'guardian' : 'predation';
+        // Bones for the taking, same as a hunter's kill (dino death
+        // round, Dec 7, 2026): a predator kill used to drop nothing.
+        // The pile lands clear of the body, not under its feet.
+        if (carcass.fossilDrops && carcass.fossilDrops.length) {
+          spawnBones(boneDropPoint(prey.root.position, walker, rng), carcass);
+        }
         prey.deathPos = { x: prey.root.position.x, z: prey.root.position.z };
         prey.huntTarget = null;
         prey.fleeFrom = null;
@@ -9105,6 +9130,19 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         // on the streaming beat, the build queue pumps every frame.
         if (frameNo % 15 === 1) updateTerrainStreaming();
         pumpTerrainQueue();
+        // Respawn settle (dino death round, Dec 7, 2026): after a
+        // walker death the flash stays up until the home-base ground
+        // has caught up — the terrain builds 2 chunks a frame, so
+        // a raw teleport shows a wide empty view before the near
+        // ground arrives. Clear it the moment the centre + first
+        // ring are built, or at the cap, whichever comes first.
+        if (respawnSettleRef.current) {
+          const ready = respawnNearReady(terrainChunks, walker.x, walker.z);
+          if (ready || performance.now() >= respawnSettleRef.current.deadlineMs) {
+            respawnSettleRef.current = null;
+            if (!cancelled) setDeathFlash(false);
+          }
+        }
         // ENDLESS WATER (Nov 18, 2026): the water + horizon sea
         // follow the camera — past the grid the world is endless
         // sea. The water plane snaps to its texture tile (46.67 m)
@@ -9301,10 +9339,22 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         }
         for (const a of animals) {
           if (a.flyer || a.compy) continue;
+          // A carcass is gone — the body went straight to the Land
+          // of the Dead, so it must not block the walker. Its circle
+          // used to stand here as an invisible wall for the whole
+          // linger, and it kept the walker from ever reaching the
+          // bone pile it dropped (the circle was wider than the
+          // 2.6 m walk-up reach).
+          if (a.state === 'carcass' || a.alive === false) continue;
           const dx = a.root.position.x - walker.x;
           const dz = a.root.position.z - walker.z;
           if (dx * dx + dz * dz < 3600) {
-            dyn.push({ x: a.root.position.x, z: a.root.position.z, r: Math.max(1.0, a.entry.scaleM * 0.36) });
+            // Body-covering radius (dino death round, Dec 7, 2026):
+            // half the body length, so the neck and tail sit inside
+            // the circle — the walker's eye can never clip into
+            // them, and a charging predator cannot walk its body
+            // into the camera.
+            dyn.push({ x: a.root.position.x, z: a.root.position.z, r: dinoBodyRadius(a.entry.scaleM) });
           }
         }
         const drivingId = drivingRef.current;
@@ -10671,7 +10721,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           </p>
         )}
         {deathFlash && (
-          <div className="pointer-events-none fixed inset-0 z-50 bg-red-600/45" aria-hidden="true" />
+          <div className="pointer-events-none fixed inset-0 z-50 bg-red-600" aria-hidden="true" />
         )}
         {garageFlash && (
           <div className="pointer-events-none fixed inset-0 z-50 bg-amber-400/35" aria-hidden="true" />
