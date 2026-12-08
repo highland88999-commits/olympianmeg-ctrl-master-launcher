@@ -26,7 +26,9 @@
 
 'use client';
 
+import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { useDistanceGlowGroup } from '../GlowDistanceDriver';
 import { SEED_PARTS, SEED_JET_GLOW_COLOR, SEED_GOLD_COLOR } from '../../lib/ships/seed';
 import { SHIP_EXTERIOR_GLOW, BOOSTER_FLOW, scrollFlowTexture } from '../../lib/ships/glow';
 import { placeusSurfaceForPart } from '../../lib/ships/wraps';
@@ -118,6 +120,10 @@ function SeedPart({ part, textures }) {
 
 export default function PlaceusShip({ position = [0, 0, 0], scale = 1 }) {
   const textures = useShipWrapTextures('placeus', 'exterior');
+  const groupRef = useRef(null);
+  // GLOW RULE (Merlin, Dec 8): the gold discs, sensor and jet glow
+  // brighten with distance, up to the one unified maximum.
+  useDistanceGlowGroup(groupRef);
   useFrame((state, delta) => {
     // BOOSTER FLOW (Venus Port round, Dec 8): the warm jet glow
     // streams aft with its light (the Fortress beacon pattern
@@ -127,7 +133,7 @@ export default function PlaceusShip({ position = [0, 0, 0], scale = 1 }) {
     scrollFlowTexture(wrapTextureFor(textures, 'placeus', 'placeus-jet-glow'), delta, BOOSTER_FLOW['placeus-jet-glow']);
   });
   return (
-    <group position={position} scale={scale}>
+    <group ref={groupRef} position={position} scale={scale}>
       {SEED_PARTS.map((part) => <SeedPart key={part.id} part={part} textures={textures} />)}
       {/* Warm interior light spilling from the portholes and the canopy. */}
       <pointLight color="#ffd9a0" intensity={0.5} distance={60} position={[0, 0, 0]} />
