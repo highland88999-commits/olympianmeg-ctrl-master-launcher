@@ -231,9 +231,9 @@ t(
     !godTowerSrc.includes('currentTime=0')
 );
 t(
-  'preload warms the middle faces in board order via their own records',
-  godTowerSrc.includes('`panel-${number + MIDDLE_LEVEL_BADGE_BASE}`') &&
-    godTowerSrc.includes('ensurePanelVideo(url, `panel-${number + MIDDLE_LEVEL_BADGE_BASE}`)')
+  'preload warms the faces in board order via their own records',
+  godTowerSrc.includes('`panel-${number}`') &&
+    godTowerSrc.includes('ensurePanelVideo(url, `panel-${number}`)')
 );
 t(
   'tab-hide still pauses every panel video, visible resumes the in-view ones',
