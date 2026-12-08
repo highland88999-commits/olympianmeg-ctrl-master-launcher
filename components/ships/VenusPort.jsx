@@ -35,6 +35,7 @@
 'use client';
 
 import { useState, useMemo, useRef } from 'react';
+import { useDistanceGlowGroup } from '../GlowDistanceDriver';
 import * as THREE from 'three';
 import { Html, useTexture } from '@react-three/drei';
 import { PLANETS } from '../../lib/god-orbits';
@@ -100,6 +101,12 @@ export default function VenusPort() {
   const [notice, setNotice] = useState('');
   const buildPanelRef = useRef(null);
   const insidePanelRef = useRef(null);
+  const groupRef = useRef(null);
+  // GLOW RULE (Merlin, Dec 8): the port's glow brightens with
+  // distance, up to the one unified maximum. Re-runs when the
+  // fleet changes so a newly docked ship registers too (a ship's
+  // own hook registers it first, with the ship as its anchor).
+  useDistanceGlowGroup(groupRef, [fleet, spawnedShipId]);
   const [fleet, setFleet] = useState(() => loadFleet());
   // The ship the last purchase spawned on the platform (this
   // session) — it stays off the dock row while it sits here.
@@ -190,7 +197,7 @@ export default function VenusPort() {
   }
 
   return (
-    <group position={mount.position} quaternion={mount.quaternion}>
+    <group ref={groupRef} position={mount.position} quaternion={mount.quaternion}>
       {/* Dock arm — grows out of Venus, dark blue metallic. */}
       <mesh position={[0, VENUS_PORT_ARM_LENGTH / 2, 0]}>
         <cylinderGeometry args={[5, 9, VENUS_PORT_ARM_LENGTH, 12]} />
