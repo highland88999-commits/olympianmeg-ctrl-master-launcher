@@ -81,6 +81,7 @@ import {
 } from '@/lib/krampus/halls';
 import { isValidGlobeBg } from '@/lib/krampus/custom';
 import { texturePath } from '@/lib/textures/catalog.js';
+import { wireWrapTexture } from '@/lib/hub/wrap-textures';
 
 // Deterministic pseudo-random so the world sits the same every visit.
 function mulberry32(seed) {
@@ -487,6 +488,14 @@ export function buildKrampusWorld(THREE, scene, opts) {
     return tex;
   };
 
+  // Hub graphics (Dec 8, 2026): the Krampus wraps — the globe-stand
+  // bases and the dark edge pines. Most of Krampus is already
+  // canvas-textured; only the base and the pines are plain. Loaded
+  // with a TextureLoader and applied when they land; plain dark
+  // colours meanwhile, never a hole. Both never glow.
+  const wrapLoader = new THREE.TextureLoader();
+  const wireWrap = (material, surface) => wireWrapTexture(THREE, wrapLoader, material, surface);
+
   scene.background = new THREE.Color(0x050914);
   scene.fog = new THREE.Fog(0x0a1226, 60, 300);
 
@@ -702,6 +711,7 @@ export function buildKrampusWorld(THREE, scene, opts) {
   });
   const baseGeo = new THREE.CylinderGeometry(0.42, 0.48, BASE_H, 20);
   const baseMat = new THREE.MeshStandardMaterial({ color: 0x241a10, roughness: 0.8 });
+  wireWrap(baseMat, 'krampus-base');
   const plaqueGeo = new THREE.PlaneGeometry(0.55, 0.15);
   const photoGeo = new THREE.CircleGeometry(0.42, 20);
   // The custom backdrop is a bigger disc behind the photo (0.5 m
@@ -1174,6 +1184,7 @@ export function buildKrampusWorld(THREE, scene, opts) {
     const rand = mulberry32(31337);
     const pineGeo = new THREE.ConeGeometry(3.2, 13, 7);
     const pineMat = new THREE.MeshStandardMaterial({ color: 0x0a1f14, roughness: 1, flatShading: true });
+    wireWrap(pineMat, 'krampus-pine');
     for (let i = 0; i < 24; i++) {
       const a = (i / 24) * Math.PI * 2 + rand() * 0.25;
       const d = 120 + rand() * 80;
