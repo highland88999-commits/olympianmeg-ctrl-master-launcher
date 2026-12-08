@@ -35,6 +35,7 @@ import {
   TOWER_ORBIT_RADIUS,
   ARTEMIS_POS,
 } from '../lib/home-positions.js';
+import { HUB_EDGE_RADIUS } from '../lib/hub-orbit-rings.js';
 import { GOD_MENUS } from '../lib/god-menus.js';
 import { coverFitUV, applyCoverFit } from '../lib/texture-fit.js';
 import {
@@ -150,18 +151,14 @@ t(
     BIKE_PARK_POS[2] < ORBIT_CENTER.z
 );
 t(
-  'bike parks just outside the SATELLITE ring (not out with the planets)',
-  // DESIGN-CHANGE UPDATE (2026-10-20, Merlin's final layout): the
-  // bike used to anchor just outside the outermost god band, back
-  // when the bands were the innermost ring. The planets now orbit at
-  // 195–231, OUTSIDE the satellites; the bike is a hub fixture and
-  // anchors to the satellite ring instead — just past the towers'
-  // box-face reach (159.11 + 16.77 = 175.88), within 15 of it.
-  // 2026-11-13 (billboards out): the reach is the box face, not R + 22.
+  'bike parks inside the hub edge, a hub fixture (not out with the towers)',
+  // Symmetry round (Dec 8, 2026): the towers moved out to ring 2
+  // (982.8), so the bike no longer anchors to their box-face reach.
+  // The bike park stays at 178.09, inside the hub edge (245.7) —
+  // a hub fixture, dead ahead at spawn level.
   (() => {
     const park = ORBIT_CENTER.z - BIKE_PARK_POS[2];
-    const reach = TOWER_ORBIT_RADIUS + TOWER_BOX_HALF_SIDE;
-    return park > reach && park < reach + 15;
+    return park > 0 && park < HUB_EDGE_RADIUS;
   })()
 );
 
@@ -234,11 +231,14 @@ t('asteroid belt has real substance (60..160 rocks)', ASTEROID_COUNT >= 60 && AS
 // --- travel tuning: a satisfying ride, not a crawl ----------------------------------
 t('free-fly is fast now (was a 40 u/s crawl)', FREE_FLY_SPEED >= 90 && FREE_FLY_SPEED <= 160);
 t(
-  'bike cruise crosses the hub in a couple of seconds (near, not tedious)',
+  'bike cruise reaches the tower ring in a few seconds (a real ride, not a crawl)',
   (() => {
+    // Symmetry round (Dec 8, 2026): the tower ring moved out to
+    // ring 2 (982.8), so the ride out takes ~6.6 s at max speed 150
+    // — longer than the old ~1 s hop, still a quick ride, not a crawl.
     const d = TOWER_ORBIT_RADIUS; // spawn → tower ring
     const secs = d / BIKE_TUNING.maxSpeed;
-    return secs >= 0.2 && secs <= 3;
+    return secs >= 5 && secs <= 8;
   })()
 );
 
