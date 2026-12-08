@@ -34,6 +34,7 @@
 import { useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
+import { useDistanceGlowGroup } from '../GlowDistanceDriver';
 import { ROTARY_VERSIONS, POD_COUNT, podAngleAt, hallAngles } from '../../lib/ships/rotary';
 import { ixionSurfaceForMesh } from '../../lib/ships/wraps';
 import { SHIP_EXTERIOR_GLOW, IXION_RING_DECK_GLOW, BOOSTER_FLOW, scrollFlowTexture } from '../../lib/ships/glow';
@@ -68,6 +69,10 @@ export default function RotaryShip({ version = 'small', position = [0, 0, 0], sc
   const spec = ROTARY_VERSIONS[version] || ROTARY_VERSIONS.small;
   const podRefs = useRef([]);
   const elapsedRef = useRef(0);
+  const groupRef = useRef(null);
+  // GLOW RULE (Merlin, Dec 8): the hull glow and the blue track
+  // brighten with distance, up to the one unified maximum.
+  useDistanceGlowGroup(groupRef);
   const textures = useShipWrapTextures('ixion', 'exterior');
 
   useFrame((state, delta) => {
@@ -93,7 +98,7 @@ export default function RotaryShip({ version = 'small', position = [0, 0, 0], sc
   const trackTex = wrapTextureFor(textures, 'ixion', ixionSurfaceForMesh('track'));
 
   return (
-    <group position={position} scale={scale}>
+    <group ref={groupRef} position={position} scale={scale}>
       {/* Fixed glass-dome cockpit in the center — it does NOT rotate.
           ONE-WAY MIRROR (Venus Port round, Dec 8): a dark mirror
           oval from outside, clear glass from inside — the design
