@@ -77,6 +77,25 @@ import VenusPort from './ships/VenusPort';
 // SHIPS part (ships foundation, Merlin Dec 7, 2026): the dock —
 // the three ships parked near the Venus Port platform.
 import ShipsDock from './ships/ShipsDock';
+// SHIPS part (ship interior mount, Merlin Dec 8, 2026): the mount
+// math (airlock portals, interior step, fade) + the platform
+// position (the airlock portals are computed from the same inputs
+// ShipsDock uses, so the frames sit exactly on the rendered ships).
+import {
+  SHIP_INTERIOR_POCKET,
+  SHIP_INTERIOR_PRELOAD_M,
+  SHIP_INTERIOR_CACHE_S,
+  SHIP_INTERIOR_WALK_SPEED_M_S,
+  SHIP_INTERIOR_EYE_HEIGHT_M,
+  shipAirlockPortals,
+  shipAirlockCrossing,
+  shipExitCrossing,
+  shipInteriorEntry,
+  shipInteriorExitFrame,
+  stepShipInterior,
+  startShipFade,
+} from '../lib/ships/mount';
+import { venusPortPlatformPosition } from './ships/VenusPort';
 
 function MarsBackground({ onSelect }) {
   const marsRef = useRef();
@@ -738,7 +757,7 @@ function HubGliderMesh({ gliderRef, gliderStateRef, gliderVariant }) {
   return <primitive object={group} />;
 }
 
-function SequenceController({ launchState, setLaunchState, portalTex, payloadTex, targetRoute, controls, flightAxis, dropTarget, bikeRef, gliderRef, gliderStateRef, gliderVariant, onBikeDismount, onSatellitePortal, sunPullRef, onSunPullDone, baseballFlightRef, sunExit }) {
+function SequenceController({ launchState, setLaunchState, portalTex, payloadTex, targetRoute, controls, flightAxis, dropTarget, bikeRef, gliderRef, gliderStateRef, gliderVariant, onBikeDismount, onSatellitePortal, sunPullRef, onSunPullDone, baseballFlightRef, shipInteriorRef, setMountedShip, shipFadeRef, sunExit }) {
   const { camera } = useThree();
   const router = useRouter(); 
   const bulletRef = useRef();
@@ -764,11 +783,40 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
   // Smoothed follow distance for the glider chase camera — eases
   // toward its speed target so a speed change never pops the camera.
   const gliderDist = useRef(GLIDER_CAM_FOLLOW_DIST);
+  // SHIP INTERIOR airlock portals (mount round, Merlin Dec 8, 2026):
+  // computed once from the same inputs ShipsDock uses (the dock is
+  // static after mount), so the entry test and the rendered frames
+  // can never drift apart.
+  const shipPortalsRef = useRef(null);
+  if (!shipPortalsRef.current) {
+    const venus = PLANETS.find((v) => v.key === 'venus');
+    shipPortalsRef.current = venus ? shipAirlockPortals(venusPortPlatformPosition(), venus.center) : [];
+  }
   
   const ATMOSPHERE_Y = 5;
   const PORTAL_POS = [dropTarget[0], ATMOSPHERE_Y, dropTarget[2]];
 
   useFrame((state, delta) => {
+    // SHIP INTERIOR safety net (mount round, Merlin Dec 8, 2026): if
+    // the appState leaves hub_freeroam while the walker is inside a
+    // ship (bike/glider summoned from the hub HUD mid-interior, a
+    // dive, a realm change), the walker is returned to the dock spot
+    // first — otherwise the new branch would fly the camera from the
+    // far pocket (y = -3000) to the bike/dive, a 3000-unit flight
+    // through space. The mounted interior stays for its 30 s cache
+    // and unmounts when the walker is back in freeroam and far.
+    if (launchState !== 'hub_freeroam' && shipInteriorRef && shipInteriorRef.current.shipId) {
+      const shipRef = shipInteriorRef.current;
+      const spot = shipRef.entrySpot;
+      if (spot) {
+        camera.position.set(spot.x, spot.y, spot.z);
+        camera.rotation.order = 'YXZ';
+        camera.rotation.set(camera.rotation.x, spot.exitYaw, 0);
+      }
+      shipRef.shipId = null;
+      shipRef.exitAt = state.clock.elapsedTime;
+      shipRef.local = null;
+    }
     // SUN BASE EXIT (Merlin, Nov 24 ~07:06): coming OUT of the sun
     // base lands the user just outside the sun on the hub side,
     // facing the hub — the entry pull in reverse. Same 1.4 s
@@ -968,6 +1016,97 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
       }
       bikeFlight.current = null;
 
+      // SHIP INTERIOR (mount round, Merlin Dec 8, 2026): the walker
+      // is inside a docked ship. appState stays 'hub_freeroam' — the
+      // interior ref decides, exactly like the Blade Runner walk mode
+      // (interiorRef decides inside vs street). The walker WALKS
+      // (4 m/s, grounded, walls block); the hub free-fly climb is off.
+      // The exit portal (walk back through the frame, or the tap exit)
+      // returns the walker to the exact dock spot facing out.
+      if (shipInteriorRef && shipInteriorRef.current.shipId) {
+        const shipRef = shipInteriorRef.current;
+        const insideShip = shipRef.shipId;
+        const exitFrame = shipInteriorExitFrame(insideShip);
+        const local = shipRef.local || shipInteriorEntry(insideShip);
+        // Tap exit (the interior exit pane, or Home on any console)
+        // requested — run the exit.
+        if (shipRef.exitRequested && !shipRef.exiting) {
+          shipRef.exiting = true;
+          shipRef.exitRequested = false;
+          const spot = shipRef.entrySpot;
+          startShipFade(shipFadeRef && shipFadeRef.current, () => {
+            if (spot) {
+              camera.position.set(spot.x, spot.y, spot.z);
+              camera.rotation.order = 'YXZ';
+              camera.rotation.set(camera.rotation.x, spot.exitYaw, 0);
+            }
+            shipRef.shipId = null;
+            shipRef.exitAt = state.clock.elapsedTime;
+            shipRef.local = null;
+            shipRef.exiting = false;
+          });
+          return;
+        }
+        // A fade/teleport is in flight — hold still.
+        if (shipRef.exiting) return;
+        // Look (the same drag-look as freeroam).
+        if (controls.current.lookDeltaX !== 0 || controls.current.lookDeltaY !== 0) {
+          camera.rotation.order = 'YXZ';
+          camera.rotation.y -= controls.current.lookDeltaX * 0.003;
+          camera.rotation.x -= controls.current.lookDeltaY * 0.003;
+          camera.rotation.x = Math.max(-Math.PI / 2 + 0.1, Math.min(Math.PI / 2 - 0.1, camera.rotation.x));
+          camera.rotation.z = 0;
+          controls.current.lookDeltaX = 0;
+          controls.current.lookDeltaY = 0;
+        }
+        // Walk: forward/back + strafe, no climb. moveY is always
+        // forward/back inside (the hub free-fly climb is off) — the
+        // horizontal-axis mapping from lib/flight-axis.js.
+        const iMoveX = controls.current.moveX + (controls.current.keyD - controls.current.keyA);
+        const iMoveY = controls.current.moveY + (controls.current.keyS - controls.current.keyW);
+        if (iMoveX !== 0 || iMoveY !== 0) {
+          const speed = delta * SHIP_INTERIOR_WALK_SPEED_M_S;
+          const m = flightAxisMove({ moveX: iMoveX, moveY: iMoveY, axis: 'horizontal' });
+          const yawQuat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), camera.rotation.y);
+          const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(yawQuat);
+          const rgt = new THREE.Vector3(1, 0, 0).applyQuaternion(yawQuat);
+          const dx = (fwd.x * m.forward + rgt.x * m.strafe) * speed;
+          const dz = (fwd.z * m.forward + rgt.z * m.strafe) * speed;
+          // Exit: the raw step across the exit frame plane, tested
+          // before the wall collision (the wall stops the walker at
+          // the plane — the raw step is what crosses it).
+          const rawNext = { x: local.x + dx, z: local.z + dz, y: local.y };
+          if (exitFrame && shipExitCrossing(local, rawNext, exitFrame) === 'exit' && !shipRef.exiting) {
+            shipRef.exiting = true;
+            const spot = shipRef.entrySpot;
+            startShipFade(shipFadeRef && shipFadeRef.current, () => {
+              if (spot) {
+                camera.position.set(spot.x, spot.y, spot.z);
+                camera.rotation.order = 'YXZ';
+                camera.rotation.set(camera.rotation.x, spot.exitYaw, 0);
+              }
+              shipRef.shipId = null;
+              shipRef.exitAt = state.clock.elapsedTime;
+              shipRef.local = null;
+              shipRef.exiting = false;
+            });
+            return;
+          }
+          const stepped = stepShipInterior(local, dx, dz, insideShip);
+          shipRef.local = { x: stepped.x, y: stepped.y, z: stepped.z, vy: stepped.vy };
+        }
+        // The camera rides the walker: pocket + local feet + eye height.
+        const cur = shipRef.local || local;
+        camera.position.set(
+          SHIP_INTERIOR_POCKET[0] + cur.x,
+          SHIP_INTERIOR_POCKET[1] + cur.y + SHIP_INTERIOR_EYE_HEIGHT_M,
+          SHIP_INTERIOR_POCKET[2] + cur.z,
+        );
+        camera.fov = THREE.MathUtils.lerp(camera.fov, controls.current.zoom, delta * 5);
+        camera.updateProjectionMatrix();
+        return;
+      }
+
       if (controls.current.lookDeltaX !== 0 || controls.current.lookDeltaY !== 0) {
         camera.rotation.order = 'YXZ'; 
         camera.rotation.y -= controls.current.lookDeltaX * 0.003;
@@ -1005,11 +1144,80 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
         if (m.strafe !== 0) camera.position.addScaledVector(right, m.strafe * speed);
         if (m.climb !== 0) camera.position.y += m.climb * speed;
 
+        // SHIP AIRLOCK ENTRY (mount round): the raw step across an
+        // airlock portal plane, tested BEFORE the hub collision (the
+        // collision would stop the walker at the hull — the raw step
+        // is what crosses the portal). One interior at a time:
+        // entering unloads any other mounted interior first.
+        if (shipInteriorRef && !shipInteriorRef.current.entering) {
+          const prev = { x: prevX, y: prevY, z: prevZ };
+          const next = { x: camera.position.x, y: camera.position.y, z: camera.position.z };
+          let entered = null;
+          for (const portal of shipPortalsRef.current) {
+            if (shipAirlockCrossing(prev, next, portal) === 'enter') { entered = portal; break; }
+          }
+          if (entered) {
+            shipInteriorRef.current.entering = true;
+            const spot = { x: prevX, y: prevY, z: prevZ, exitYaw: entered.exitYaw };
+            const entry = shipInteriorEntry(entered.interiorId);
+            startShipFade(shipFadeRef && shipFadeRef.current, () => {
+              if (shipInteriorRef.current.mounted && shipInteriorRef.current.mounted !== entered.interiorId) {
+                setMountedShip(null);
+              }
+              setMountedShip(entered.interiorId);
+              shipInteriorRef.current.mounted = entered.interiorId;
+              shipInteriorRef.current.shipId = entered.interiorId;
+              shipInteriorRef.current.entrySpot = spot;
+              shipInteriorRef.current.entryYaw = entered.entryYaw;
+              shipInteriorRef.current.local = entry ? { x: entry.x, y: entry.y, z: entry.z, vy: 0 } : null;
+              shipInteriorRef.current.entering = false;
+              if (entry) {
+                camera.position.set(
+                  SHIP_INTERIOR_POCKET[0] + entry.x,
+                  SHIP_INTERIOR_POCKET[1] + entry.y + SHIP_INTERIOR_EYE_HEIGHT_M,
+                  SHIP_INTERIOR_POCKET[2] + entry.z,
+                );
+                camera.rotation.order = 'YXZ';
+                camera.rotation.set(camera.rotation.x, entry.yaw, 0);
+              }
+            });
+            return; // skip the hub collision — the fade/teleport owns the camera now
+          }
+        }
+
         resolveFlightCollision(
           { x: prevX, y: prevY, z: prevZ },
           camera.position,
           1.2
         );
+      }
+
+      // SHIP INTERIOR PRELOAD (mount round): the nearest airlock
+      // within 30 m preloads its interior — one at a time (entering
+      // another ship unloads the prior one). A mounted interior
+      // unmounts when the walker is far AND 30 s have passed since
+      // exit (a preload-only mount unmounts once far — the exit clock
+      // starts at -1e9, so the grace only bites after a real exit).
+      if (shipInteriorRef && !shipInteriorRef.current.shipId && !shipInteriorRef.current.entering) {
+        const now = state.clock.elapsedTime;
+        let nearest = null;
+        let nearestD = Infinity;
+        for (const portal of shipPortalsRef.current) {
+          const d = Math.hypot(camera.position.x - portal.x, camera.position.y - portal.y, camera.position.z - portal.z);
+          if (d < SHIP_INTERIOR_PRELOAD_M && d < nearestD) { nearest = portal.interiorId; nearestD = d; }
+        }
+        const mounted = shipInteriorRef.current.mounted;
+        if (nearest && mounted !== nearest) {
+          shipInteriorRef.current.mounted = nearest;
+          setMountedShip(nearest);
+        } else if (!nearest && mounted) {
+          const portal = shipPortalsRef.current.find((p) => p.interiorId === mounted);
+          const d = portal ? Math.hypot(camera.position.x - portal.x, camera.position.y - portal.y, camera.position.z - portal.z) : Infinity;
+          if (d > SHIP_INTERIOR_PRELOAD_M && now - shipInteriorRef.current.exitAt > SHIP_INTERIOR_CACHE_S) {
+            shipInteriorRef.current.mounted = null;
+            setMountedShip(null);
+          }
+        }
       }
 
       camera.fov = THREE.MathUtils.lerp(camera.fov, controls.current.zoom, delta * 5);
@@ -1777,6 +1985,9 @@ function HubScene({
   baseballHudRef,
   baseballBoard,
   onBaseballUpdate,
+  // SHIP INTERIOR MOUNT (Merlin Dec 8, 2026): the entry/exit fade
+  // div ref, passed down from the wrapper (see below).
+  shipFadeRef,
 }) {
   // Keep the quaternion ref initialized without the page needing three.js.
   if (!earthQuatRef.current) earthQuatRef.current = new THREE.Quaternion();
@@ -1828,6 +2039,40 @@ function HubScene({
     nearPlate: false,
     holeVersion: 0,
   });
+
+  // SHIP INTERIOR MOUNT (Merlin, Dec 8, 2026): the walker-inside-a-
+  // ship state. The hub camera IS the walker, so the inside state is
+  // a ref flag — exactly like the Blade Runner walk mode (interiorRef
+  // decides inside vs street) — while appState stays 'hub_freeroam'.
+  //   shipId: which ship the walker is inside (null = outside)
+  //   mounted: which interior scene is mounted (preload/cache)
+  //   entrySpot: the dock camera position + exitYaw to return to
+  //   entryYaw: the yaw the walker faces on entry (from the portal)
+  //   exitAt: clock time of the last exit (-1e9 = never, so a
+  //     preload-only mount unmounts once far)
+  //   entering/exiting: a fade/teleport is in flight (guards)
+  //   exitRequested: the tap exit (exit pane / console Home) asked
+  //   local: the walker's feet inside the interior {x, y, z, vy}
+  const shipInteriorRef = useRef({
+    shipId: null,
+    mounted: null,
+    entrySpot: null,
+    entryYaw: 0,
+    exitAt: -1e9,
+    entering: false,
+    exiting: false,
+    exitRequested: false,
+    local: null,
+  });
+  // Which interior scene is mounted (drives the ShipInteriors render
+  // in ShipsDock; the ref above is the useFrame source of truth).
+  const [mountedShip, setMountedShip] = useState(null);
+  // The tap exit: the interior exit pane + every console's Home
+  // button call onRequestExit -> this flag, consumed by the
+  // SequenceController interior branch.
+  const onRequestShipExit = useCallback(() => {
+    if (shipInteriorRef.current) shipInteriorRef.current.exitRequested = true;
+  }, []);
 
   // Mars realm (Merlin, 2026-10-21): while appState is 'mars_surface'
   // the hub's visuals stand down entirely and the seeded Mars surface
@@ -1979,7 +2224,7 @@ function HubScene({
                 the dock — the three ships parked near the Venus Port
                 platform, so the player can see what they are building
                 toward. Same gate as the Venus port. */}
-            {!['diving_to_street', 'earth_roam'].includes(appState) && <ShipsDock />}
+            {!['diving_to_street', 'earth_roam'].includes(appState) && <ShipsDock mountedShip={mountedShip} onRequestExit={onRequestShipExit} />}
             {/* User-forged planets on the outward spiral (Merlin, 2026-10-30) */}
             {!['diving_to_street', 'earth_roam'].includes(appState) && <UserPlanets />}
             {/* The planetary system's grand rainbow rings — fixed frame
@@ -2076,6 +2321,9 @@ function HubScene({
           onSunPullDone={onSunPullDone}
           sunExit={sunExit}
           baseballFlightRef={baseballFlightRef}
+          shipInteriorRef={shipInteriorRef}
+          setMountedShip={setMountedShip}
+          shipFadeRef={shipFadeRef}
         />
 
         {/* HUB SOLAR-SAIL GLIDER (Merlin, Nov 27, 2026): direct Canvas
@@ -2271,6 +2519,10 @@ export default function HomeScene(props) {
     setDroneFeed((feed) => (angle ? lockFeedAngle(feed, angle) : unlockFeedAngle(feed)));
   }, []);
   const reportedRef = useRef(false);
+  // SHIP INTERIOR MOUNT (Merlin Dec 8, 2026): the entry/exit fade
+  // div ref — SequenceController drives it imperatively (startShipFade
+  // in lib/ships/mount.js) for the dock <-> pocket teleport.
+  const shipFadeRef = useRef(null);
 
   // Hub-loaded signal (Merlin, 2026-11-19 — "don't load concourse
   // until after the main hub finishes loading"): the Concourse portal
@@ -2359,9 +2611,23 @@ export default function HomeScene(props) {
         <ThreeDUnavailableNotice onRetry={retryWebGL} diagnosis={diagnosis} />
       ) : (
         <SceneErrorBoundary fallback={<ThreeDUnavailableNotice onRetry={retryWebGL} diagnosis={diagnosis} />} onError={fireHubLoadedOnce}>
-          <HubScene {...sceneProps} vgogh={vgogh} onContextLost={handleContextLost} onFirstFrame={fireHubLoadedOnce} onDroneSelect={setDronePanelDrone} droneFeedAngle={droneFeed.activeAngle} />
+          <HubScene {...sceneProps} vgogh={vgogh} onContextLost={handleContextLost} onFirstFrame={fireHubLoadedOnce} onDroneSelect={setDronePanelDrone} droneFeedAngle={droneFeed.activeAngle} shipFadeRef={shipFadeRef} />
         </SceneErrorBoundary>
       )}
+      {/* Ship interior entry/exit fade (mount round, Merlin Dec 8,
+          2026): a black 0.3 s fade covering the dock <-> pocket
+          teleport. Driven imperatively by SequenceController via
+          shipFadeRef (startShipFade in lib/ships/mount.js). It is
+          pointer-events: none and opacity 0 at rest, so it never
+          intercepts a tap or shows anything. */}
+      <div
+        ref={shipFadeRef}
+        aria-hidden="true"
+        style={{
+          position: 'fixed', inset: 0, zIndex: 2147483647, pointerEvents: 'none',
+          background: '#000', opacity: 0, transition: 'opacity 150ms ease',
+        }}
+      />
       <div
         style={radioSheetOpen ? { visibility: 'hidden' } : undefined}
         aria-hidden={radioSheetOpen || undefined}
