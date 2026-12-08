@@ -21,6 +21,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { probeWebGL, resetWebGLProbeCache, watchContextLoss } from '@/lib/webgl-support';
+import { texturePath } from '@/lib/textures/catalog';
+import {
+  jupiter1PlanetSurface,
+  jupiter1CloudSurface,
+  jupiter1MoonSurface,
+  jupiter1StationSurfaceForArea,
+  jupiter1PlotSurfaceForPlot,
+  jupiter1RigSurfaceForPlot,
+  jupiter1CrewDeckSurfaceForPlot,
+  jupiter1DepotSurfaceForPlot,
+  jupiter1MenuSurface,
+} from '@/lib/jupiter1/wraps';
+import { useJupiter1WrapTextures, wrapTextureForJupiter1 } from './jupiter1Textures';
 
 const HELIUM_PALE = '#f4f8ff';
 
@@ -81,31 +94,37 @@ function makeJupiterTexture() {
   return texture;
 }
 
-function JupiterSphere() {
-  const texture = useMemo(() => makeJupiterTexture(), []);
-  useEffect(() => () => texture.dispose(), [texture]);
+function JupiterSphere({ textures }) {
+  const canvasTexture = useMemo(() => makeJupiterTexture(), []);
+  useEffect(() => () => canvasTexture.dispose(), [canvasTexture]);
+  // The wrap is the surface; the procedural canvas stays as the
+  // fallback so a missing graphic never blanks the planet.
+  const wrapTex = wrapTextureForJupiter1(textures, jupiter1PlanetSurface());
   return (
     <mesh position={[0, -420, 0]} rotation={[0.12, 0, 0]}>
       <sphereGeometry args={[400, 48, 32]} />
-      <meshStandardMaterial map={texture} roughness={0.9} metalness={0} />
+      <meshStandardMaterial map={wrapTex || canvasTexture} roughness={0.9} metalness={0} />
     </mesh>
   );
 }
 
-function CloudLayer({ radius, y, speed, opacity, tint }) {
+function CloudLayer({ radius, y, speed, opacity, tint, textures, index }) {
   const ref = useRef(null);
   useFrame((state, delta) => {
     if (ref.current) ref.current.rotation.y += delta * speed;
   });
+  // One shared cloud graphic on all three rings; the tint stays —
+  // the build tints the wrap per ring.
+  const tex = wrapTextureForJupiter1(textures, jupiter1CloudSurface(index));
   return (
     <mesh ref={ref} position={[0, y, 0]} rotation={[-Math.PI / 2, 0, 0]}>
       <ringGeometry args={[radius * 0.55, radius, 48]} />
-      <meshBasicMaterial color={tint} transparent opacity={opacity} side={THREE.DoubleSide} depthWrite={false} />
+      <meshBasicMaterial map={tex || undefined} color={tint} transparent opacity={opacity} side={THREE.DoubleSide} depthWrite={false} />
     </mesh>
   );
 }
 
-function Station({ area, selected }) {
+function Station({ area, selected, textures }) {
   const beaconRef = useRef(null);
   useFrame((state) => {
     if (beaconRef.current) {
@@ -115,16 +134,21 @@ function Station({ area, selected }) {
   });
   const station = area.station || { x: 0, y: 40, z: 0 };
   const tint = areaTint(area.id);
+  // The station ring graphic is the map AND the glow (emissiveMap);
+  // the photo carries the area colour, so the material goes white
+  // when the wrap is present and falls back to the tint without it.
+  const ringTex = wrapTextureForJupiter1(textures, jupiter1StationSurfaceForArea(area.id, 'ring'));
+  const deckTex = wrapTextureForJupiter1(textures, jupiter1StationSurfaceForArea(area.id, 'deck'));
   return (
     <group position={[station.x, station.y, station.z]}>
       {/* Floating platform: a ring + deck + beacon. */}
       <mesh rotation={[Math.PI / 2, 0, 0]}>
         <torusGeometry args={[14, 1.1, 12, 48]} />
-        <meshStandardMaterial color={tint} roughness={0.5} metalness={0.4} emissive={tint} emissiveIntensity={0.25} />
+        <meshStandardMaterial map={ringTex || undefined} color={ringTex ? '#ffffff' : tint} roughness={0.5} metalness={0.4} emissive={ringTex ? '#ffffff' : tint} emissiveIntensity={0.25} emissiveMap={ringTex || undefined} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
         <cylinderGeometry args={[11, 11, 1.2, 32]} />
-        <meshStandardMaterial color="#2a2f3a" roughness={0.7} metalness={0.5} />
+        <meshStandardMaterial map={deckTex || undefined} color={deckTex ? '#ffffff' : '#2a2f3a'} roughness={0.7} metalness={0.5} />
       </mesh>
       <mesh ref={beaconRef} position={[0, 5, 0]}>
         <sphereGeometry args={[1.6, 16, 12]} />
@@ -138,9 +162,10 @@ function Station({ area, selected }) {
   );
 }
 
-function PlotPad({ plot, selected, onSelectPlot, dragMovedRef }) {
+function PlotPad({ plot, selected, onSelectPlot, dragMovedRef, textures }) {
   const tint = areaTint(plot.areaId);
   const pos = [plot.x, plot.y, plot.z];
+  const ringTex = wrapTextureForJupiter1(textures, jupiter1PlotSurfaceForPlot(plot.id));
   return (
     <group position={pos}>
       {/* Faint outlined pad on an unclaimed plot — tap to claim. */}
@@ -153,7 +178,7 @@ function PlotPad({ plot, selected, onSelectPlot, dragMovedRef }) {
         }}
       >
         <ringGeometry args={[4.4, 5.4, 32]} />
-        <meshBasicMaterial color={selected ? HELIUM_PALE : tint} transparent opacity={selected ? 0.95 : 0.45} side={THREE.DoubleSide} />
+        <meshBasicMaterial map={ringTex || undefined} color={ringTex ? '#ffffff' : (selected ? HELIUM_PALE : tint)} transparent opacity={selected ? 0.95 : 0.45} side={THREE.DoubleSide} />
       </mesh>
       <mesh position={[0, 0.4, 0]}>
         <sphereGeometry args={[0.9, 12, 10]} />
@@ -163,7 +188,7 @@ function PlotPad({ plot, selected, onSelectPlot, dragMovedRef }) {
   );
 }
 
-function MineRig({ plot, building, selected, onSelectPlot, dragMovedRef }) {
+function MineRig({ plot, building, selected, onSelectPlot, dragMovedRef, textures }) {
   const tankRef = useRef(null);
   useFrame((state) => {
     if (tankRef.current) {
@@ -174,6 +199,13 @@ function MineRig({ plot, building, selected, onSelectPlot, dragMovedRef }) {
   const tint = areaTint(plot.areaId);
   const scale = 1 + (building.tier - 1) * 0.35;
   const pos = [plot.x, plot.y, plot.z];
+  // Tiers share the graphics; the rig grows, the wrap scales (the
+  // whole group scales with tier). The tank is clear glass — its
+  // graphic is the light inside it (emissiveMap only, never map).
+  const platformTex = wrapTextureForJupiter1(textures, jupiter1RigSurfaceForPlot(plot.id, 'platform'));
+  const borderTex = wrapTextureForJupiter1(textures, jupiter1RigSurfaceForPlot(plot.id, 'border'));
+  const scoopTex = wrapTextureForJupiter1(textures, jupiter1RigSurfaceForPlot(plot.id, 'scoop'));
+  const tankGlowTex = wrapTextureForJupiter1(textures, jupiter1RigSurfaceForPlot(plot.id, 'tank'));
   return (
     <group
       position={pos}
@@ -187,19 +219,19 @@ function MineRig({ plot, building, selected, onSelectPlot, dragMovedRef }) {
       {/* Platform + intake scoop + glowing pale helium tank + beacon. */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.2, 0]}>
         <cylinderGeometry args={[5, 5.6, 0.8, 24]} />
-        <meshStandardMaterial color="#2a2f3a" roughness={0.7} metalness={0.5} />
+        <meshStandardMaterial map={platformTex || undefined} color={platformTex ? '#ffffff' : '#2a2f3a'} roughness={0.7} metalness={0.5} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.7, 0]}>
         <torusGeometry args={[5.2, 0.28, 8, 32]} />
-        <meshBasicMaterial color={selected ? HELIUM_PALE : tint} />
+        <meshBasicMaterial map={borderTex || undefined} color={borderTex ? '#ffffff' : (selected ? HELIUM_PALE : tint)} />
       </mesh>
       <mesh position={[0, 2.6, 0]} rotation={[Math.PI / 3, 0, 0]}>
         <coneGeometry args={[1.8, 3.4, 16, 1, true]} />
-        <meshStandardMaterial color="#8a93a5" roughness={0.4} metalness={0.7} side={THREE.DoubleSide} />
+        <meshStandardMaterial map={scoopTex || undefined} color={scoopTex ? '#ffffff' : '#8a93a5'} roughness={0.4} metalness={0.7} side={THREE.DoubleSide} />
       </mesh>
       <mesh ref={tankRef} position={[0, 5.2, 0]}>
         <sphereGeometry args={[1.9, 20, 14]} />
-        <meshStandardMaterial color={HELIUM_PALE} roughness={0.15} metalness={0.1} emissive={HELIUM_PALE} emissiveIntensity={0.55} transparent opacity={0.92} />
+        <meshStandardMaterial color={HELIUM_PALE} roughness={0.15} metalness={0.1} emissive={HELIUM_PALE} emissiveIntensity={0.55} emissiveMap={tankGlowTex || undefined} transparent opacity={0.92} />
       </mesh>
       <mesh position={[2.6, 3.4, 0]}>
         <sphereGeometry args={[0.55, 10, 8]} />
@@ -213,8 +245,11 @@ function MineRig({ plot, building, selected, onSelectPlot, dragMovedRef }) {
   );
 }
 
-function CrewDeckMesh({ plot, building, selected, onSelectPlot, dragMovedRef }) {
+function CrewDeckMesh({ plot, building, selected, onSelectPlot, dragMovedRef, textures }) {
   const pos = [plot.x, plot.y, plot.z];
+  const habTex = wrapTextureForJupiter1(textures, jupiter1CrewDeckSurfaceForPlot(plot.id, 'hab'));
+  const roofTex = wrapTextureForJupiter1(textures, jupiter1CrewDeckSurfaceForPlot(plot.id, 'roof'));
+  const ringTex = wrapTextureForJupiter1(textures, jupiter1CrewDeckSurfaceForPlot(plot.id, 'ring'));
   return (
     <group
       position={pos}
@@ -227,22 +262,25 @@ function CrewDeckMesh({ plot, building, selected, onSelectPlot, dragMovedRef }) 
       {/* A small hab module for the crew. */}
       <mesh position={[0, 1.6, 0]}>
         <boxGeometry args={[7, 3.2, 4.4]} />
-        <meshStandardMaterial color="#3a4256" roughness={0.6} metalness={0.4} />
+        <meshStandardMaterial map={habTex || undefined} color={habTex ? '#ffffff' : '#3a4256'} roughness={0.6} metalness={0.4} />
       </mesh>
       <mesh position={[0, 3.6, 0]}>
         <cylinderGeometry args={[1.4, 1.4, 0.8, 16]} />
-        <meshStandardMaterial color={HELIUM_PALE} roughness={0.3} metalness={0.2} emissive={HELIUM_PALE} emissiveIntensity={0.35} />
+        <meshStandardMaterial map={roofTex || undefined} color={HELIUM_PALE} roughness={0.3} metalness={0.2} emissive={HELIUM_PALE} emissiveIntensity={0.35} emissiveMap={roofTex || undefined} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.3, 0]}>
         <ringGeometry args={[4.4, 5, 24]} />
-        <meshBasicMaterial color={selected ? HELIUM_PALE : '#7fa8c9'} transparent opacity={0.6} side={THREE.DoubleSide} />
+        <meshBasicMaterial map={ringTex || undefined} color={ringTex ? '#ffffff' : (selected ? HELIUM_PALE : '#7fa8c9')} transparent opacity={0.6} side={THREE.DoubleSide} />
       </mesh>
     </group>
   );
 }
 
-function DepotMesh({ plot, building, selected, onSelectPlot, dragMovedRef }) {
+function DepotMesh({ plot, building, selected, onSelectPlot, dragMovedRef, textures }) {
   const pos = [plot.x, plot.y, plot.z];
+  const tankTex = wrapTextureForJupiter1(textures, jupiter1DepotSurfaceForPlot(plot.id, 'tank'));
+  const domeTex = wrapTextureForJupiter1(textures, jupiter1DepotSurfaceForPlot(plot.id, 'dome'));
+  const ringTex = wrapTextureForJupiter1(textures, jupiter1DepotSurfaceForPlot(plot.id, 'ring'));
   return (
     <group
       position={pos}
@@ -255,21 +293,21 @@ function DepotMesh({ plot, building, selected, onSelectPlot, dragMovedRef }) {
       {/* A storage tank — the Depot raises every mine's cap. */}
       <mesh position={[0, 2.4, 0]}>
         <cylinderGeometry args={[2.6, 2.6, 4.8, 20]} />
-        <meshStandardMaterial color="#4a3f2a" roughness={0.55} metalness={0.5} />
+        <meshStandardMaterial map={tankTex || undefined} color={tankTex ? '#ffffff' : '#4a3f2a'} roughness={0.55} metalness={0.5} />
       </mesh>
       <mesh position={[0, 5.2, 0]}>
         <sphereGeometry args={[2.6, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
-        <meshStandardMaterial color="#6a5a35" roughness={0.55} metalness={0.5} />
+        <meshStandardMaterial map={domeTex || undefined} color={domeTex ? '#ffffff' : '#6a5a35'} roughness={0.55} metalness={0.5} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.3, 0]}>
         <ringGeometry args={[4.4, 5, 24]} />
-        <meshBasicMaterial color={selected ? HELIUM_PALE : '#ffd24d'} transparent opacity={0.6} side={THREE.DoubleSide} />
+        <meshBasicMaterial map={ringTex || undefined} color={ringTex ? '#ffffff' : (selected ? HELIUM_PALE : '#ffd24d')} transparent opacity={0.6} side={THREE.DoubleSide} />
       </mesh>
     </group>
   );
 }
 
-function Moons() {
+function Moons({ textures }) {
   const moons = useMemo(() => [
     { name: 'Europa', pos: [-260, 150, -320], size: 7, color: '#dfeefc' },
     { name: 'Ganymede', pos: [300, 190, -260], size: 10, color: '#b9c4ae' },
@@ -277,12 +315,15 @@ function Moons() {
   ], []);
   return (
     <group>
-      {moons.map((m) => (
-        <mesh key={m.name} position={m.pos}>
-          <sphereGeometry args={[m.size, 24, 16]} />
-          <meshStandardMaterial color={m.color} roughness={0.9} metalness={0} />
-        </mesh>
-      ))}
+      {moons.map((m) => {
+        const tex = wrapTextureForJupiter1(textures, jupiter1MoonSurface(m.name));
+        return (
+          <mesh key={m.name} position={m.pos}>
+            <sphereGeometry args={[m.size, 24, 16]} />
+            <meshStandardMaterial map={tex || undefined} color={tex ? '#ffffff' : m.color} roughness={0.9} metalness={0} />
+          </mesh>
+        );
+      })}
     </group>
   );
 }
@@ -385,6 +426,13 @@ export default function Jupiter1Scene({
   const [webglOk, setWebglOk] = useState(() => probeWebGL());
   const [contextLost, setContextLost] = useState(false);
   const [speed, setSpeed] = useState(0);
+  // The wrap textures load once for the whole scene (one useTexture
+  // call); every mesh below reads from this map, and a missing
+  // graphic falls back to its plain procedural colour.
+  const textures = useJupiter1WrapTextures();
+  // Menu graphics are DOM backgrounds (texturePath, not the 3D load).
+  const speedBg = texturePath(jupiter1MenuSurface('speed'));
+  const stickBg = texturePath(jupiter1MenuSurface('stick'));
   const stickRef = useRef({ x: 0, y: 0, up: 0 });
   const dragRef = useRef({ dx: 0, dy: 0 });
   const dragMovedRef = useRef(false);
@@ -499,13 +547,13 @@ export default function Jupiter1Scene({
         <directionalLight position={[-300, 400, -300]} intensity={1.1} color="#fff3c4" />
         <Starfield />
         <Sun />
-        <Moons />
-        <JupiterSphere />
-        <CloudLayer radius={330} y={-6} speed={0.004} opacity={0.16} tint="#e8d5a8" />
-        <CloudLayer radius={300} y={18} speed={-0.003} opacity={0.12} tint="#c9a06a" />
-        <CloudLayer radius={260} y={46} speed={0.002} opacity={0.10} tint="#f4f8ff" />
+        <Moons textures={textures} />
+        <JupiterSphere textures={textures} />
+        <CloudLayer radius={330} y={-6} speed={0.004} opacity={0.16} tint="#e8d5a8" index={1} textures={textures} />
+        <CloudLayer radius={300} y={18} speed={-0.003} opacity={0.12} tint="#c9a06a" index={2} textures={textures} />
+        <CloudLayer radius={260} y={46} speed={0.002} opacity={0.10} tint="#f4f8ff" index={3} textures={textures} />
         {(areas || []).map((area) => (
-          <Station key={area.id} area={area} selected={area.id === selectedAreaId} />
+          <Station key={area.id} area={area} selected={area.id === selectedAreaId} textures={textures} />
         ))}
         {(plots || []).map((plot) => {
           const building = buildingByPlot.get(plot.id) || null;
@@ -513,16 +561,16 @@ export default function Jupiter1Scene({
           const show = buildMode || building || selected;
           if (!show) return null;
           if (!building) {
-            return <PlotPad key={plot.id} plot={plot} selected={selected} onSelectPlot={onSelectPlot} dragMovedRef={dragMovedRef} />;
+            return <PlotPad key={plot.id} plot={plot} selected={selected} onSelectPlot={onSelectPlot} dragMovedRef={dragMovedRef} textures={textures} />;
           }
           if (building.kind === 'mine') {
-            return <MineRig key={plot.id} plot={plot} building={building} selected={selected} onSelectPlot={onSelectPlot} dragMovedRef={dragMovedRef} />;
+            return <MineRig key={plot.id} plot={plot} building={building} selected={selected} onSelectPlot={onSelectPlot} dragMovedRef={dragMovedRef} textures={textures} />;
           }
           if (building.kind === 'crew-deck') {
-            return <CrewDeckMesh key={plot.id} plot={plot} building={building} selected={selected} onSelectPlot={onSelectPlot} dragMovedRef={dragMovedRef} />;
+            return <CrewDeckMesh key={plot.id} plot={plot} building={building} selected={selected} onSelectPlot={onSelectPlot} dragMovedRef={dragMovedRef} textures={textures} />;
           }
           if (building.kind === 'depot') {
-            return <DepotMesh key={plot.id} plot={plot} building={building} selected={selected} onSelectPlot={onSelectPlot} dragMovedRef={dragMovedRef} />;
+            return <DepotMesh key={plot.id} plot={plot} building={building} selected={selected} onSelectPlot={onSelectPlot} dragMovedRef={dragMovedRef} textures={textures} />;
           }
           return null;
         })}
@@ -530,7 +578,7 @@ export default function Jupiter1Scene({
       </Canvas>
 
       {/* Speed readout */}
-      <div style={{ position: 'absolute', top: 12, left: 12, zIndex: 5, color: '#f4f8ff', background: 'rgba(5,8,20,0.6)', border: '1px solid rgba(244,248,255,0.35)', borderRadius: 999, padding: '6px 12px', fontSize: 12, letterSpacing: 1 }}>
+      <div style={{ position: 'absolute', top: 12, left: 12, zIndex: 5, color: '#f4f8ff', background: 'rgba(5,8,20,0.6)', backgroundImage: speedBg ? `url(${speedBg})` : undefined, backgroundSize: 'cover', border: '1px solid rgba(244,248,255,0.35)', borderRadius: 999, padding: '6px 12px', fontSize: 12, letterSpacing: 1 }}>
         SPEED {speed} m/s · DRAG TO LOOK
       </div>
 
@@ -546,6 +594,7 @@ export default function Jupiter1Scene({
           position: 'absolute', left: 16, bottom: 16, zIndex: 5,
           width: 112, height: 112, borderRadius: '50%',
           border: '2px solid #f4f8ff', background: 'rgba(5,8,20,0.55)',
+          backgroundImage: stickBg ? `url(${stickBg})` : undefined, backgroundSize: 'cover',
           touchAction: 'none',
         }}
       >
