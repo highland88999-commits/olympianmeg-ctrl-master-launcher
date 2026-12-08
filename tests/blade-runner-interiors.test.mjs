@@ -1,6 +1,7 @@
 // tests/blade-runner-interiors.test.mjs — BLADE RUNNER building interiors
 // (Phase 0 + Phase 1: Tyrell HQ + the Bradbury; Phase 2: Wallace HQ +
-// K's apartment, Dec 7, 2026).
+// K's apartment, Dec 7, 2026; Phase 3: LAPD HQ 2099 + Las Vegas
+// casino hotel, Dec 8, 2026).
 // Fit gate (every interior mesh inside its shell with a 0.5 m margin,
 // below-ground volume included), portal math (entry/exit, yaws, crossing),
 // wrap-plan integrity (every surface names a prompt id; every pending
@@ -50,8 +51,13 @@ test('registry holds Phase 1 buildings, built and POIs', () => {
   assert.equal(INTERIOR_REGISTRY['wallace-hq'].poi, true);
   assert.equal(INTERIOR_REGISTRY['gold-city-b99'].status, 'built');
   assert.equal(INTERIOR_REGISTRY['gold-city-b99'].poi, true);
+  // Phase 3 adds LAPD HQ 2099 + the Las Vegas casino hotel, both built and POIs.
+  assert.equal(INTERIOR_REGISTRY['gold-city-b49'].status, 'built');
+  assert.equal(INTERIOR_REGISTRY['gold-city-b49'].poi, true);
+  assert.equal(INTERIOR_REGISTRY['orange-city-b63'].status, 'built');
+  assert.equal(INTERIOR_REGISTRY['orange-city-b63'].poi, true);
   const built = Object.values(INTERIOR_REGISTRY).filter((r) => r.status === 'built');
-  assert.equal(built.length, 4);
+  assert.equal(built.length, 6);
 });
 
 // --- measured shells -----------------------------------------------------------
@@ -657,8 +663,8 @@ test('55 remaining registration: Wallace + K\'s + LAPD + Vegas + ruins in the ca
   assert.ok(textureById('k-flat-wall-prefab').use.includes('gold-city-b99'), "K's use names gold-city-b99");
   assert.ok(textureById('lapd2099-cabinet-wall').use.includes('gold-city-b49'), 'LAPD use names gold-city-b49');
   assert.ok(textureById('vegas-lobby-wall').use.includes('orange-city-b63'), 'Vegas use names orange-city-b63');
-  // Nothing of the 55 is in WRAP_PLAN yet (no interiors), so the
-  // missing list stays empty — nothing is pending.
+  // LAPD + Vegas are in WRAP_PLAN now (Phase 3); the ruins still
+  // are not (Phase 4). The missing list stays empty — nothing is pending.
   assert.equal(missingGraphics().length, 0, 'nothing is missing');
   // Phases each graphic unlocks: Wallace + K's = Phase 2, LAPD +
   // Vegas = Phase 3, ruins = Phase 4.
@@ -1041,5 +1047,317 @@ test('K\'s: core climb to the first generic floor (y 4) and out', () => {
   }
   assert.ok(approx(q.y, 4, 0.05), `first generic floor y=${q.y}`);
   assert.ok(q.z < -3, `out of the core north z=${q.z}`);
+  assert.ok(q.grounded);
+});
+
+// --- Phase 3: LAPD HQ 2099 + Las Vegas casino hotel ----------------------------
+// Seal gate (PLAN §2) replaces the fit gate for Phase 3, same as Phase 2:
+// the pocket is 29 up + 29 down (y -116..116) regardless of shell height,
+// so Vegas's 232 m pocket inside a 51 m ruin fails fitCheck by design
+// and must pass sealCheck instead. LAPD's pocket fits its 143 m tower,
+// so both gates pass there (like Wallace).
+
+test('Phase 3 shells: LAPD seeded 22.46x23.09x143, Vegas seeded 26.88x21.50x51', () => {
+  const l = measureInteriorShell('gold-city-b49');
+  assert.equal(l.kind, 'box');
+  assert.equal(l.city, 'gold-city');
+  assert.ok(approx(l.w, 22.46, 0.05));
+  assert.ok(approx(l.d, 23.09, 0.05));
+  assert.ok(approx(l.h, 143));
+  assert.ok(approx(l.x, 579.40, 0.05));
+  assert.ok(approx(l.z, 386.43, 0.05));
+  assert.equal(l.face, 0); // signFace -z, the street side
+  assert.equal(l.seedIndex, 49);
+  assert.ok(approx(l.iw, 21.46, 0.05));
+  assert.ok(approx(l.id, 22.09, 0.05));
+  assert.ok(approx(l.pocket.yMin, POCKET_Y_MIN));
+  assert.ok(approx(l.pocket.yMax, POCKET_Y_MAX));
+  const v = measureInteriorShell('orange-city-b63');
+  assert.equal(v.kind, 'box');
+  assert.equal(v.city, 'orange-city');
+  assert.ok(approx(v.w, 26.88, 0.05));
+  assert.ok(approx(v.d, 21.50, 0.05));
+  assert.ok(approx(v.h, 51));
+  assert.ok(approx(v.x, -31.60, 0.05));
+  assert.ok(approx(v.z, -642.15, 0.05));
+  assert.equal(v.face, 3); // signFace +x, the street side
+  assert.equal(v.seedIndex, 63);
+  assert.ok(approx(v.iw, 25.88, 0.05));
+  assert.ok(approx(v.id, 20.50, 0.05));
+  assert.ok(approx(v.pocket.yMin, POCKET_Y_MIN));
+  assert.ok(approx(v.pocket.yMax, POCKET_Y_MAX));
+});
+
+test('Phase 3 seal gate is green for both buildings', () => {
+  for (const id of ['gold-city-b49', 'orange-city-b63']) {
+    const seal = sealCheck(id);
+    assert.equal(seal.ok, true, `${id}: ${JSON.stringify(seal.violations.slice(0, 3))}`);
+    assert.equal(seal.total, 0);
+  }
+  // Vegas fails fitCheck BY DESIGN (232 m pocket in a 51 m ruin) —
+  // the seal gate replaces it, per PLAN §2.
+  assert.equal(fitCheck('orange-city-b63').ok, false);
+  // LAPD's pocket fits its tower, so both gates pass there.
+  assert.equal(fitCheck('gold-city-b49').ok, true);
+});
+
+test('Phase 3 portals sit on the sign faces, entry yaws face in', () => {
+  const l = portalFor('gold-city-b49');
+  assert.ok(approx(l.x, 580.07, 0.05));
+  assert.ok(approx(l.z, 374.63, 0.05));
+  assert.equal(l.face, 0);
+  assert.ok(approx(l.entryYaw, Math.PI, 0.01));
+  const v = portalFor('orange-city-b63');
+  assert.ok(approx(v.x, -17.90, 0.05));
+  assert.ok(approx(v.z, -641.45, 0.05));
+  assert.equal(v.face, 3);
+  assert.ok(approx(v.entryYaw, Math.PI / 2, 0.01));
+  // Exit frames face INTO the room (ry): LAPD on the +z wall faces -z
+  // (through the cabinet wall); Vegas on the +z wall faces -z (in the
+  // corridor). The scene turns the walker around (ry + PI) on the way out.
+  const le = exitPortalFor('gold-city-b49');
+  assert.ok(approx(le.ry, Math.PI, 0.01));
+  const ve = exitPortalFor('orange-city-b63');
+  assert.ok(approx(ve.ry, Math.PI, 0.01));
+  assert.equal(le.streetName, 'GOLD CITY — TYRELL REACH');
+  assert.equal(ve.streetName, 'ORANGE CITY — LAS VEGAS DUST');
+  // LAPD's exit is centred on the +z wall, 4 m tall, through the cabinet gap.
+  assert.ok(approx(le.localX, 0, 0.05));
+  assert.ok(approx(le.localZ, 10.94, 0.05));
+  assert.equal(le.axis, 'z');
+  assert.ok(approx(le.gapHeight, 4, 0.05));
+  // Vegas's exit is off-centre (localX -8) on the +z wall, 4 m tall.
+  assert.ok(approx(ve.localX, -8, 0.05));
+  assert.ok(approx(ve.localZ, 10.15, 0.05));
+  assert.equal(ve.axis, 'z');
+  assert.ok(approx(ve.gapHeight, 4, 0.05));
+  // Roof portals exist for both Phase 3 buildings.
+  assert.ok(roofPortalFor('gold-city-b49'));
+  assert.ok(roofPortalFor('orange-city-b63'));
+  // Beacons: one per Phase 3 building — LAPD gold-city orange, Vegas
+  // its own pale-gold seeded neon.
+  const beacons = buildingBeacons();
+  assert.equal(beacons.filter((b) => b.buildingId === 'gold-city-b49').length, 1);
+  assert.equal(beacons.filter((b) => b.buildingId === 'orange-city-b63').length, 1);
+  assert.equal(beacons.find((b) => b.buildingId === 'gold-city-b49').color, '#ff8c1a');
+  assert.equal(beacons.find((b) => b.buildingId === 'orange-city-b63').color, '#ffe9a8');
+});
+
+test('Phase 3: the portal approach is clear and the entry landing is grounded', () => {
+  for (const id of ['gold-city-b49', 'orange-city-b63']) {
+    const layout = interiorLayout(id);
+    const p = portalFor(id);
+    const shell = measureInteriorShell(id);
+    const raw = worldToLocal(p.x - p.normal.x * 0.2, p.z - p.normal.z * 0.2, shell);
+    const land = entryLocalPoint(id, raw);
+    const gy = groundYAt(land.x, land.z, 0, layout, {});
+    assert.ok(Number.isFinite(gy) && approx(gy, 0), `${id} entry landing y=${gy}`);
+    // Exit crossing restores the exact street spot, facing out.
+    const exit = exitPortalFor(id);
+    const before = {
+      x: exit.localX === 0 ? 0 : exit.localX - Math.sign(exit.localX || 1) * 2,
+      z: exit.localZ === 0 ? 0 : exit.localZ - Math.sign(exit.localZ || 1) * 2,
+    };
+    const after = {
+      x: exit.localX === 0 ? 0 : exit.localX + Math.sign(exit.localX || 1) * 0.6,
+      z: exit.localZ === 0 ? 0 : exit.localZ + Math.sign(exit.localZ || 1) * 0.6,
+    };
+    assert.equal(exitPortalCrossing(before, after, exit, shell.iw / 2), 'exit');
+  }
+});
+
+test('Phase 3 wrap plan: 10 + 10 bespoke rows, all delivered, nothing missing', () => {
+  for (const id of ['gold-city-b49', 'orange-city-b63']) {
+    const rows = WRAP_PLAN[id];
+    assert.equal(rows.length, 10, `${id} wrap rows`);
+    assert.ok(rows.every((r) => r.status === 'delivered'), `${id} rows delivered`);
+    assert.ok(rows.every((r) => r.catalogId && textureById(r.catalogId)), `${id} rows resolve`);
+  }
+  assert.equal(missingGraphics().length, 0);
+  // Every Phase 3 mesh with a prompt wears a resolving catalog graphic.
+  for (const id of ['gold-city-b49', 'orange-city-b63']) {
+    const layout = interiorLayout(id);
+    const pending = layout.meshes.filter((m) => m.promptId && !m.catalogId);
+    assert.equal(pending.length, 0, `${id} pending meshes`);
+    assert.ok(layout.meshes.filter((m) => m.catalogId).length > 100, `${id} lit meshes`);
+  }
+});
+
+test('Phase 3 counts: LAPD 58 flights + 21 lights, Vegas 58 flights + 22 lights', () => {
+  const l = interiorLayout('gold-city-b49');
+  assert.equal(l.flights.length, 58); // 58 core (no feature flight)
+  assert.equal(l.lifts.length, 1);
+  assert.equal(l.lights.length, 21);
+  assert.equal(l.rooms.length, 58);
+  const v = interiorLayout('orange-city-b63');
+  assert.equal(v.flights.length, 58); // 58 core (no feature flight)
+  assert.equal(v.lifts.length, 1);
+  assert.equal(v.lights.length, 22);
+  assert.equal(v.rooms.length, 60);
+  // Core stops run the full pocket, 59 each.
+  for (const layout of [l, v]) {
+    const stops = layout.lifts[0].stops;
+    assert.equal(stops.length, 59);
+    assert.equal(stops[0], POCKET_Y_MIN);
+    assert.equal(stops[stops.length - 1], POCKET_Y_MAX);
+  }
+  // Down flights exist below ground (29 down to -116).
+  const down = l.flights.filter((f) => f.y1 < 0);
+  assert.ok(down.length >= 28, `LAPD down flights ${down.length}`);
+  assert.equal(Math.min(...l.flights.map((f) => f.y0)), POCKET_Y_MIN);
+});
+
+test('Phase 3 lights: budget holds and no light sits under a solid floor', () => {
+  for (const id of ['gold-city-b49', 'orange-city-b63']) {
+    const layout = interiorLayout(id);
+    const active = activeInteriorLights(layout, { x: 0, z: 0, y: 0 });
+    assert.ok(active.length <= INTERIOR_MAX_POINT_LIGHTS, `${id} active lights ${active.length}`);
+    // Every light sits above the floor of its own room (below-feet rule).
+    for (const light of layout.lights) {
+      const gy = groundYAt(light.x, light.z, light.y, layout, {});
+      assert.ok(gy === null || light.y > gy, `${id} light ${light.id} under a floor`);
+    }
+  }
+});
+
+test('Phase 3 §18: wall prompts stand as written — no collapse to one wrap', () => {
+  const lapd = new Set(
+    interiorLayout('gold-city-b49').meshes
+      .filter((m) => m.kind === 'wall' && m.promptId)
+      .map((m) => m.promptId),
+  );
+  for (const id of ['lapd2099-cabinet-wall.jpg', 'lapd2099-intake-wall.jpg',
+    'lapd2099-testroom-wall.jpg', 'lapd2099-comms-wall.jpg',
+    'lapd2099-corridor-wall.jpg']) {
+    assert.ok(lapd.has(id), `LAPD wall prompt ${id}`);
+  }
+  const vegas = new Set(
+    interiorLayout('orange-city-b63').meshes
+      .filter((m) => m.kind === 'wall' && m.promptId)
+      .map((m) => m.promptId),
+  );
+  for (const id of ['vegas-lobby-wall.jpg', 'vegas-deckard-room-wall.jpg',
+    'vegas-corridor-tripwire.jpg', 'vegas-amber-wall.jpg',
+    'vegas-stage-hologram.jpg']) {
+    assert.ok(vegas.has(id), `Vegas wall prompt ${id}`);
+  }
+});
+
+test('LAPD: bullpen -> intake archway -> testroom archway, on foot', () => {
+  const layout = interiorLayout('gold-city-b49');
+  let q = { x: 0, z: -9.54, y: 0, vy: 0 };
+  q = walk(q, -5, -5, layout);
+  q = walk(q, -5, 0, layout);
+  q = walk(q, -8.5, 0, layout);
+  assert.ok(q.x < -6, `in the intake room x=${q.x}`);
+  assert.ok(approx(q.y, 0, 0.05), `y=${q.y}`);
+  q = walk(q, -5, 0, layout);
+  q = walk(q, -5, -5, layout);
+  q = walk(q, 5, -5, layout);
+  q = walk(q, 5, 0, layout);
+  q = walk(q, 8.5, 0, layout);
+  assert.ok(q.x > 6, `in the test room x=${q.x}`);
+  assert.ok(approx(q.y, 0, 0.05), `y=${q.y}`);
+});
+
+test('LAPD: bullpen -> through the cabinet wall to the street, on foot', () => {
+  const layout = interiorLayout('gold-city-b49');
+  let q = { x: 0, z: -9.54, y: 0, vy: 0 };
+  // Around the core on the west band, then south down the centre path
+  // through the gap in the cabinet wall.
+  for (const [tx, tz] of [
+    [0, -5], [-5, -5], [-5, 5], [0, 5], [0, 11.5],
+  ]) q = walk(q, tx, tz, layout);
+  assert.ok(q.z > 10.95, `through the exit gap z=${q.z}`);
+  assert.ok(approx(q.y, 0, 0.05), `y=${q.y}`);
+  assert.ok(q.grounded);
+});
+
+test('LAPD: liners are solid except at the exit gap', () => {
+  const layout = interiorLayout('gold-city-b49');
+  let q = walk({ x: 0, z: -9.54, y: 0, vy: 0 }, 0, -12, layout);
+  assert.ok(q.z > -10.7, `north liner z=${q.z}`);
+  q = walk({ x: 5, z: 5, y: 0, vy: 0 }, 5, 12, layout);
+  assert.ok(q.z < 10.7, `south liner z=${q.z}`);
+  q = walk({ x: 6, z: 0, y: 0, vy: 0 }, 12, 0, layout);
+  assert.ok(q.x < 10.5, `east liner x=${q.x}`);
+  q = walk({ x: -8, z: 0, y: 0, vy: 0 }, -12, 0, layout);
+  assert.ok(q.x > -10.5, `west liner x=${q.x}`);
+});
+
+test('LAPD: core climb to the first generic floor (y 16) and out', () => {
+  const layout = interiorLayout('gold-city-b49');
+  let q = { x: 0, z: -9.54, y: 0, vy: 0 };
+  for (const [tx, tz] of [
+    [0, -5], [-5, -5], [-5, 5], [-2.75, 5], [-2.75, 2.5],
+    [-2.75, -3.6], [-2.75, 3.6], [-2.75, -3.6], [-2.75, 3.6], [-2.75, 4.5],
+  ]) q = walk(q, tx, tz, layout);
+  assert.ok(approx(q.y, 16, 0.05), `first generic floor y=${q.y}`);
+  assert.ok(q.z > 4, `out of the core south z=${q.z}`);
+  assert.ok(q.grounded);
+});
+
+test('LAPD: sub-level flight 28 is walkable (-4 -> 0)', () => {
+  // Walking DOWN a switchback is not possible in the shared engine —
+  // groundYAt always picks the higher ramp, so the lift is the way
+  // down (a Phase 1 engine limit, not a Phase 3 build issue). The
+  // down flight is proven walkable here in the upward direction.
+  // The exit jogs to x -1 to clear the south-band desk at (-3.2, 7).
+  const layout = interiorLayout('gold-city-b49');
+  let q = { x: -2.75, z: -8, y: -4, vy: 0 };
+  for (const [tx, tz] of [[-2.75, -4.5], [-2.75, 4.4], [-1, 5.5], [-1, 8]]) {
+    q = walk(q, tx, tz, layout);
+  }
+  assert.ok(approx(q.y, 0, 0.05), `ground y=${q.y}`);
+  assert.ok(q.z > 5, `out of the core south z=${q.z}`);
+  assert.ok(q.grounded);
+});
+
+test("Vegas: lobby -> Deckard's rooms through the archway, on foot", () => {
+  const layout = interiorLayout('orange-city-b63');
+  let q = { x: 11.44, z: 0, y: 0, vy: 0 };
+  for (const [tx, tz] of [[11.44, -4.5], [-8.5, -4.5], [-8.5, -7]]) {
+    q = walk(q, tx, tz, layout);
+  }
+  assert.ok(q.z < -5, `in Deckard's rooms z=${q.z}`);
+  assert.ok(approx(q.y, 0, 0.05), `y=${q.y}`);
+  assert.ok(q.grounded);
+});
+
+test('Vegas: lobby -> corridor -> exit gap, on foot', () => {
+  const layout = interiorLayout('orange-city-b63');
+  let q = { x: 11.44, z: 0, y: 0, vy: 0 };
+  // North around the core (the east wall's lift doors are open at
+  // ground — never cross z 0 at x 4), then south through the east
+  // corridor archway, west along the corridor, out the west-end gap.
+  for (const [tx, tz] of [
+    [11.44, -6], [7.5, -6], [7.5, 6], [-8, 6], [-8, 11.5],
+  ]) q = walk(q, tx, tz, layout);
+  assert.ok(q.z > 10.2, `through the exit gap z=${q.z}`);
+  assert.ok(approx(q.y, 0, 0.05), `y=${q.y}`);
+  assert.ok(q.grounded);
+});
+
+test('Vegas: liners are solid except at the exit gap', () => {
+  const layout = interiorLayout('orange-city-b63');
+  let q = walk({ x: 0, z: -9, y: 0, vy: 0 }, 0, -12, layout);
+  assert.ok(q.z > -10.0, `north liner z=${q.z}`);
+  q = walk({ x: 0, z: 6, y: 0, vy: 0 }, 0, 12, layout);
+  assert.ok(q.z < 10.0, `south liner z=${q.z}`);
+  q = walk({ x: 11.44, z: 0, y: 0, vy: 0 }, 14, 0, layout);
+  assert.ok(q.x < 12.6, `east liner x=${q.x}`);
+  q = walk({ x: -8, z: 8, y: 0, vy: 0 }, -14, 8, layout);
+  assert.ok(q.x > -12.6, `west liner x=${q.x}`);
+});
+
+test('Vegas: core climb to the first generic floor (y 12) and out', () => {
+  const layout = interiorLayout('orange-city-b63');
+  let q = { x: 11.44, z: 0, y: 0, vy: 0 };
+  for (const [tx, tz] of [
+    [11.44, -4.5], [-8.5, -4.5], [-8.5, 4.5], [-2.75, 4.5], [-2.75, 2.5],
+    [-2.75, -3.6], [-2.75, 3.6], [-2.75, -3.6], [-2.75, -4.5],
+  ]) q = walk(q, tx, tz, layout);
+  assert.ok(approx(q.y, 12, 0.05), `first generic floor y=${q.y}`);
+  assert.ok(q.z < -4, `out of the core north z=${q.z}`);
   assert.ok(q.grounded);
 });
