@@ -59,8 +59,8 @@ test('Hub: ?to=venus-port lands facing the Venus Port, the default spot stands o
   assert.ok(homeSceneSrc.includes("import { venusPortViewSpot } from '../lib/hub-venus-port-view';"), 'HomeScene imports the port view spot');
   assert.ok(homeSceneSrc.includes('visibleDockLayout'), 'HomeScene imports the dock layout');
   assert.ok(homeSceneSrc.includes(".get('to') === 'venus-port'"), 'the landing edge reads ?to=venus-port');
-  assert.ok(homeSceneSrc.includes('venusPortViewSpot(platform, venus.center, dock.map((d) => d.position))'), 'the spot is computed from the platform, Venus centre and owned dock ships');
-  assert.ok(homeSceneSrc.includes('visibleDockLayout(platform, venus.center, loadFleet(), null)'), 'the owned dock layout comes from the saved fleet');
+  assert.ok(homeSceneSrc.includes('venusPortViewSpot(platform, anchor, dock.map((d) => d.position))'), 'the spot is computed from the platform, the port anchor and owned dock ships');
+  assert.ok(homeSceneSrc.includes('visibleDockLayout(platform, anchor, loadFleet(), null)'), 'the owned dock layout comes from the saved fleet');
   // The default spot is the starting value and the fallback: a bad
   // URL or a missing spot never breaks the landing.
   assert.ok(homeSceneSrc.includes('let landingPos = HUB_LANDING_POS;'), 'the default landing position is the starting value');
