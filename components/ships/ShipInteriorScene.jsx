@@ -29,6 +29,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
+import { useDistanceGlowGroup } from '../GlowDistanceDriver';
 import { Html, useTexture } from '@react-three/drei';
 import { SHIP_INTERIOR_POCKET } from '../../lib/ships/mount';
 import { shipInterior, SHIP_ARCHWAY_WIDTH_M, CONSOLE_BODY_SURFACES, shipOrbCabinet, SHIP_ORB_CABINET_WIDTH, SHIP_ORB_CABINET_HEIGHT, SHIP_ORB_CABINET_DEPTH, SHIP_ORB_CABINET_SLOT_SPACING } from '../../lib/ships/interiors';
@@ -270,6 +271,12 @@ function RoomMesh({ room, textures, shipId, catalogShipId, onExit, orbProps }) {
 
 export default function ShipInteriorScene({ shipId = 'astraeus', position = [0, 0, 0], onExit = null }) {
   const interior = useMemo(() => shipInterior(shipId), [shipId]);
+  const groupRef = useRef(null);
+  // GLOW RULE (Merlin, Dec 8): the exit-portal gold trim and any
+  // interior wrap glow brighten with distance, up to the one
+  // unified maximum. The interior rides the hub Canvas, so the
+  // hub driver updates it; this hook registers its materials.
+  useDistanceGlowGroup(groupRef, [shipId]);
   const textures = useShipWrapTextures(shipId, 'interior');
   const catalogShipId = INTERIOR_CATALOG_IDS[shipId] || shipId;
 
@@ -367,7 +374,7 @@ export default function ShipInteriorScene({ shipId = 'astraeus', position = [0, 
   });
 
   return (
-    <group position={position}>
+    <group ref={groupRef} position={position}>
       {/* Dim warm ambient over the whole mounted scene (Venus
           Port round, Dec 8) — one light, it lifts the black
           floor everywhere without flooding any room. The
