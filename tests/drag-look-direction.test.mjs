@@ -155,3 +155,20 @@ test('applyLook (world + babel) and applyWorldLook (Earth 2): drag right looks r
     assert.ok(u.pitch > 0, `${name}: drag up increases pitch (look up)`);
   }
 });
+
+// ── Blade Runner (FLIPPED Dec 7, 2026 — the focused-realm fix) ──────
+// Merlin reported the camera controls inverted; Blade Runner alone
+// among the three.js rigs had yaw += lookDx (drag right looked
+// left). Walk, train-ride and fly all SUBTRACT now (pitch was
+// already correct: lookPitchStep subtracts lookDy). Pinned here so
+// a future sweep cannot flip it back by assumption.
+
+test('Blade Runner: walk / train / fly yaw SUBTRACT the drag (finger-follows)', () => {
+  const src = read('app/blade-runner/world3d.js');
+  assert.ok(src.includes('playerRef.current.yaw -= (input.lookDx || 0) * 0.0035;'), 'walk: drag right decreases yaw (look right)');
+  assert.ok(!src.includes('playerRef.current.yaw += (input.lookDx || 0) * 0.0035;'), 'walk: the inverted yaw += is gone');
+  assert.ok(src.includes('trainLookRef.current -= (input.lookDx || 0) * 0.0035;'), 'train ride: drag right decreases the look offset');
+  assert.ok(!src.includes('trainLookRef.current += (input.lookDx || 0) * 0.0035;'), 'train ride: the inverted += is gone');
+  assert.ok(src.includes('const yawRate = -(input.lookDx || 0) * 0.0022;'), 'fly: a right drag gives a negative yaw rate');
+  assert.ok(!src.includes('const yawRate = (input.lookDx || 0) * 0.0022;'), 'fly: the inverted positive yaw rate is gone');
+});
