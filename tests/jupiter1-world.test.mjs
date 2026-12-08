@@ -85,11 +85,11 @@ describe('jupiter-1 page', () => {
     const text = read(rel);
     assert.match(text, /from '@\/lib\/jupiter1\/build-mode'/);
     assert.match(text, /Helium/);
-    // No rich-vein, boost or trade machinery in this round — only
-    // the header comment naming what is NOT here.
+    // No rich-vein or boost machinery in this round — only the header
+    // comment naming what is NOT here. Trade IS in scope since the
+    // glow/collect/swap round (Dec 8, 2026).
     assert.doesNotMatch(text, /richVeinFor/);
     assert.doesNotMatch(text, /onBoost/);
-    assert.doesNotMatch(text, /onTrade/);
-    assert.doesNotMatch(text, /tradeMaterials/);
+    assert.match(text, /onTrade/);
   });
 });
