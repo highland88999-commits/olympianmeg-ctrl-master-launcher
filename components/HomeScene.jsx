@@ -103,10 +103,16 @@ import {
 import { loadFleet, FLEET_CHANGED_EVENT } from '../lib/ships/fleet';
 import { visibleDockLayout, visibleDockShipIds } from '../lib/ships/venus-port';
 import { PLANET_GLOW_SHELL_SCALE, PLANET_SURFACE_EMISSIVE_INTENSITY, VENUS_RAINBOW_RING } from '../lib/ships/glow';
+import { GlowDistanceDriver, useDistanceGlowMaterial } from './GlowDistanceDriver';
+import { sunColorScale, AMBIENT_FLOOR } from '../lib/glow-distance';
 import { venusPortPlatformPosition } from './ships/VenusPort';
 
 function MarsBackground({ onSelect }) {
   const marsRef = useRef();
+  const marsMatRef = useRef();
+  // GLOW RULE (Merlin, Dec 8): the Mars surface brightens with
+  // distance, up to the one unified maximum.
+  useDistanceGlowMaterial(marsMatRef, marsRef);
   useFrame((state, delta) => { if (marsRef.current) marsRef.current.rotation.y += delta * 0.05; });
   // The real Mars map (Merlin's graphic, 2026-10-21) re-skins the
   // planet; the flat rust color stays as the pre-load fallback and is
@@ -148,7 +154,7 @@ function MarsBackground({ onSelect }) {
     >
       <mesh ref={marsRef} receiveShadow castShadow>
         <sphereGeometry args={[MARS_RADIUS, 64, 64]} />
-        <meshStandardMaterial map={marsMap || undefined} color={marsMap ? '#ffffff' : '#b33900'} emissiveMap={marsMap || undefined} emissive={marsMap ? '#ffffff' : '#b33900'} emissiveIntensity={PLANET_SURFACE_EMISSIVE_INTENSITY} roughness={0.9} metalness={0.1} />
+        <meshStandardMaterial ref={marsMatRef} map={marsMap || undefined} color={marsMap ? '#ffffff' : '#b33900'} emissiveMap={marsMap || undefined} emissive={marsMap ? '#ffffff' : '#b33900'} emissiveIntensity={PLANET_SURFACE_EMISSIVE_INTENSITY} roughness={0.9} metalness={0.1} />
       </mesh>
 
       <pointLight color="#ff4500" intensity={0.8} distance={150} position={[0, 0, 52.5]} />
@@ -369,6 +375,11 @@ function PlanetBody({ planet, map, ringMap, bumpMap = null, bumpScale = 0, rough
   // the caller passes to install a shader pass on the sphere
   // material (the vault's pixelation). Runs once the material exists.
   const matRef = useRef();
+  const ringMatRef = useRef();
+  // GLOW RULE (Merlin, Dec 8): the planet surface and its rings
+  // brighten with distance, up to the one unified maximum.
+  useDistanceGlowMaterial(matRef, spinRef);
+  useDistanceGlowMaterial(ringMatRef, spinRef);
   useEffect(() => {
     if (!materialSetup || !matRef.current) return;
     return materialSetup(matRef.current);
@@ -464,7 +475,7 @@ function PlanetBody({ planet, map, ringMap, bumpMap = null, bumpScale = 0, rough
             {planet.rings.rainbow ? (
               <meshBasicMaterial map={rainbowTex || undefined} transparent opacity={VENUS_RAINBOW_RING.opacity} side={THREE.DoubleSide} depthWrite={false} />
             ) : (
-              <meshStandardMaterial map={ringMap || undefined} color={ringMap ? '#ffffff' : '#b8a88f'} emissiveMap={ringMap || undefined} emissive={ringMap ? '#ffffff' : '#b8a88f'} emissiveIntensity={PLANET_SURFACE_EMISSIVE_INTENSITY} roughness={1} metalness={0} side={THREE.DoubleSide} />
+              <meshStandardMaterial ref={ringMatRef} map={ringMap || undefined} color={ringMap ? '#ffffff' : '#b8a88f'} emissiveMap={ringMap || undefined} emissive={ringMap ? '#ffffff' : '#b8a88f'} emissiveIntensity={PLANET_SURFACE_EMISSIVE_INTENSITY} roughness={1} metalness={0} side={THREE.DoubleSide} />
             )}
           </mesh>
         )}
@@ -590,6 +601,7 @@ function UserPlanets() {
 // wired onto the backdrop body that was already there.
 function SunBackground({ onSelect, freeroam, sunPullRef }) {
   const sunRef = useRef();
+  const sunMatRef = useRef();
   const haloRef = useRef();
   const haloMatRef = useRef();
   const lightRef = useRef();
@@ -640,6 +652,16 @@ function SunBackground({ onSelect, freeroam, sunPullRef }) {
     }
     if (haloMatRef.current) haloMatRef.current.opacity = 0.95 + 0.05 * p;
     if (lightRef.current) lightRef.current.intensity = 4.0 + 40 * p;
+    // GLOW RULE (Merlin, Dec 8): the sun ramps like everything else
+    // but slightly brighter at every distance (0.75 up close, 1.25
+    // far away). Its colour is the light — the scale multiplies the
+    // base #ffcc66. The pull flare above (halo + light) is untouched.
+    if (sunMatRef.current) {
+      const c = state.camera.position;
+      const d = Math.sqrt((c.x - SUN_CENTER.x) ** 2 + (c.y - SUN_CENTER.y) ** 2 + (c.z - SUN_CENTER.z) ** 2);
+      const s = sunColorScale(d);
+      sunMatRef.current.color.setRGB(Math.min(1 * s, 2), Math.min(0.8 * s, 2), Math.min(0.4 * s, 2));
+    }
     // FLY-THROUGH ENTRY — pressing into the sun's surface enters
     // the base (the Omega Arch pattern: a useFrame distance check,
     // guarded so it fires once). The trigger sits just outside the
@@ -687,7 +709,7 @@ function SunBackground({ onSelect, freeroam, sunPullRef }) {
       <group position={[0, 158.75, 662.5]}>
         <mesh ref={sunRef} {...pointerProps}>
           <sphereGeometry args={[67.5, 64, 64]} />
-          <meshBasicMaterial map={sunMap} color="#ffcc66" toneMapped={false} />
+          <meshBasicMaterial ref={sunMatRef} map={sunMap} color="#ffcc66" toneMapped={false} />
         </mesh>
 
         <mesh scale={[1.1, 1.1, 1.1]} {...pointerProps}>
@@ -2358,6 +2380,12 @@ function HubScene({
         )}
 
         {!inRealm && <ambientLight intensity={0.4} color="#222233" />}
+        {/* GLOW RULE (Merlin, Dec 8): one driver updates every
+            registered glowing material per frame, and a 0.1 neutral
+            ambient floor keeps surfaces that never glow from ever
+            rendering pitch black. */}
+        <GlowDistanceDriver />
+        <ambientLight intensity={AMBIENT_FLOOR} color="#ffffff" />
 
         <Suspense fallback={null}>
           {inMars ? (
