@@ -177,10 +177,11 @@ test('every wrap-plan surface names a prompt id; every pending id is missing-lis
     plans.forEach(checkPlan);
   }
   SHARED_KIT_PLAN.forEach(checkPlan);
-  // The missing list is the exact Phase 1 debt: 18 bespoke. The 9 kit
+  // The missing list was the exact Phase 1 debt: 18 bespoke. The 9 kit
   // surfaces were delivered + registered Dec 7 ~02:50 (40 kit files,
-  // catalog 249) and are no longer missing.
-  assert.equal(missing.size, 18);
+  // catalog 249) and the 18 bespoke were delivered + registered
+  // Dec 7 ~21:13 (18 files, catalog 267) — nothing is missing now.
+  assert.equal(missing.size, 0);
 });
 
 // --- stairs -------------------------------------------------------------------------
@@ -549,7 +550,8 @@ test('kit registration (item 6): 40 kit graphics in the catalog under exact zip 
     assert.ok(existsSync(`public${t.file}`), `${t.id}: ${t.file} exists in the tree`);
   }
   // The 9 Phase-1 kit surfaces are delivered in the plan and light up
-  // their meshes; the 18 bespoke surfaces are still pending (missing 18).
+  // their meshes; the 18 bespoke surfaces are delivered too (see the
+  // Phase 1 bespoke registration test below).
   const delivered = SHARED_KIT_PLAN.filter((r) => r.status === 'delivered');
   assert.equal(delivered.length, 9);
   for (const r of delivered) {
@@ -561,6 +563,42 @@ test('kit registration (item 6): 40 kit graphics in the catalog under exact zip 
     assert.ok(lit.length > 0, `${id} has no meshes wearing a kit graphic`);
     assert.ok(lit.every((m) => textureById(m.catalogId)), `${id} mesh catalog id resolves`);
   }
+});
+
+test('Phase 1 bespoke registration: 18 Tyrell + Bradbury graphics in the catalog under exact zip filenames', () => {
+  // The 7 zips verified 7/7, 18/18, 0 problems; registered Dec 7 ~21:13.
+  const tyrell = TEXTURE_DATABASE.filter((t) => t.id.startsWith('tyrell-'));
+  const bradbury = TEXTURE_DATABASE.filter((t) => t.id.startsWith('bradbury-'));
+  assert.equal(tyrell.length, 9, 'catalog holds all 9 Tyrell graphics');
+  assert.equal(bradbury.length, 9, 'catalog holds all 9 Bradbury graphics');
+  // Exact zip filenames, in the building folders.
+  for (const t of [...tyrell, ...bradbury]) {
+    const folder = t.id.startsWith('tyrell-') ? 'tyrell-hq' : 'teal-city-b100';
+    assert.equal(t.file, `/textures/blade-runner/${folder}/${t.id}.jpg`, `${t.id} file path`);
+    assert.ok(existsSync(`public${t.file}`), `${t.id}: ${t.file} exists in the tree`);
+    assert.equal(t.status, 'current', `${t.id} is current`);
+    assert.equal(t.width, 1170, `${t.id} width`);
+    assert.equal(t.height, 1170, `${t.id} height`);
+  }
+  // Every WRAP_PLAN row is delivered and its catalog id resolves.
+  for (const [buildingId, plans] of Object.entries(WRAP_PLAN)) {
+    for (const r of plans) {
+      assert.equal(r.status, 'delivered', `${buildingId} ${r.surface} delivered`);
+      assert.ok(r.catalogId, `${buildingId} ${r.surface} has a catalog id`);
+      assert.ok(textureById(r.catalogId), `${buildingId} ${r.surface} catalog id resolves`);
+    }
+  }
+  // The meshes light up: every mesh with a prompt id wears a catalog
+  // graphic that resolves — nothing is left pending.
+  for (const id of ['tyrell-hq', 'teal-city-b100']) {
+    const lit = interiorLayout(id).meshes.filter((m) => m.catalogId);
+    assert.ok(lit.length > 0, `${id} has no meshes wearing a graphic`);
+    assert.ok(lit.every((m) => textureById(m.catalogId)), `${id} mesh catalog id resolves`);
+    const pending = interiorLayout(id).meshes.filter((m) => m.promptId && !m.catalogId);
+    assert.equal(pending.length, 0, `${id} has meshes with a prompt id but no catalog graphic`);
+  }
+  // The missing list is empty now.
+  assert.equal(missingGraphics().length, 0, 'nothing is missing');
 });
 
 test('§18 (CORRECTED): named-building wall prompts stand as written — nothing collapses to one wrap', () => {
