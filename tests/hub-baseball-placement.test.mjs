@@ -1,7 +1,11 @@
 // tests/hub-baseball-placement.test.mjs
 // Headless tests for lib/hub-baseball/placement.js — the pieces must
-// clear Earth, the planet lanes, the tower ring and the asteroid belt,
+// clear Earth, the god-planet ring, the tower ring and the asteroid belt,
 // with real numbers.
+// Symmetry round (Dec 8, 2026): the ball, plate and scoreboard moved
+// from ring 2 to ring 1 (slot 2, -120°) and the ball halved (r 55 →
+// 27.5). The plate still rests on the ball's top (5 above it); the
+// scoreboard still sits beside the ball on the right.
 // Run: node --test tests/hub-baseball-placement.test.mjs (from the repo root).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -35,31 +39,33 @@ const approx = (actual, expected, tol, label) => {
 
 describe('constants', () => {
   it('pins the contract positions', () => {
-    // Nov 27, 2026 (Merlin — "the place users bat from is from ABOVE
-    // the new spot for the baseball world"): the plate sits directly
-    // above the ball on ring 2 — not at the old spot, not beside it.
-    assert.deepEqual(PLATE_POS, [-501, 95, -926]);
-    // Nov 27, 2026 (Merlin — "the baseball goes on the other axis
-    // from miles vault"): the ball sits on orbit ring 2, the ring out
-    // from Miles Vault's ring 1; the scoreboard sits beside it.
-    assert.deepEqual(BALL_REST, [-501, 35, -926]);
-    assert.equal(BALL_RING_INDEX, 2);
-    assert.equal(BALL_RADIUS, 55);
-    assert.deepEqual(SCOREBOARD_POS, [-424, 35, -971]);
-    // The blue giant star stands where the ball used to rest.
+    // Symmetry round (Dec 8, 2026, Merlin): the plate sits directly
+    // above the halved ball on ring 1 — not at the old ring-2 spot,
+    // not beside it.
+    assert.deepEqual(PLATE_POS, [-245, 67.5, -506]);
+    // Symmetry round (Dec 8, 2026, Merlin): the ball sits on orbit
+    // ring 1, slot 2, evenly spaced with the planets; the scoreboard
+    // sits beside it. The ball is halved: r 27.5, diameter 55.
+    assert.deepEqual(BALL_REST, [-245, 35, -506]);
+    assert.equal(BALL_RING_INDEX, 1);
+    assert.equal(BALL_RADIUS, 27.5);
+    assert.deepEqual(SCOREBOARD_POS, [-167, 35, -551]);
+    // The blue giant star stands where the ball used to rest — and
+    // keeps its radius 55 (the star was NOT halved).
     assert.deepEqual(OLD_BALL_REST, [0, 150, -80]);
     assert.deepEqual(BLUE_STAR_POS, OLD_BALL_REST);
     assert.equal(BLUE_STAR_RADIUS, 55);
   });
 
   it('plate sits directly above the ball, the mirror of the original arrangement', () => {
-    // Same x/z as the ball rest; 60 above the ball centre — the
+    // Same x/z as the ball rest; 32.5 above the ball centre — the
     // mirror of the original (plate 60 BELOW the ball centre: plate
-    // y=90, ball rest y=150).
+    // y=90, ball rest y=150). The plate-to-centre distance follows
+    // the halved ball: centre + radius + 5.
     assert.equal(PLATE_POS[0], BALL_REST[0], 'plate x matches ball x');
     assert.equal(PLATE_POS[2], BALL_REST[2], 'plate z matches ball z');
-    assert.equal(PLATE_POS[1] - BALL_REST[1], 60, 'plate 60 above ball centre');
-    // The ball's top is y=90; the plate sits 5 above it.
+    assert.equal(PLATE_POS[1] - BALL_REST[1], 32.5, 'plate 32.5 above ball centre');
+    // The ball's top is y=62.5; the plate sits 5 above it.
     assert.equal(PLATE_POS[1] - (BALL_REST[1] + BALL_RADIUS), 5, 'plate 5 above ball top');
     // The plate is a marker resting against the ball: its bottom edge
     // (17 tall, so 8.5 below its centre) dips 3.5 into the ball's top.
@@ -71,30 +77,31 @@ describe('constants', () => {
     assert.equal(BLUE_STAR_POS[1] - BLUE_STAR_RADIUS, 95);
   });
 
-  it('ball rest sits on ring 2, on the ring plane, same direction as the X spot', () => {
-    // Ring 2 radius 982.8 (whole-unit rounding puts the rest at 983.22).
-    approx(hubRadial(BALL_REST), hubOrbitRingRadius(2), 1, 'ball radial');
+  it('ball rest sits on ring 1, on the ring plane, same direction as the ring-2 spot', () => {
+    // Ring 1 radius 491.4 (whole-unit rounding puts the rest at 491.43).
+    approx(hubRadial(BALL_REST), hubOrbitRingRadius(1), 1, 'ball radial');
     assert.equal(BALL_REST[1], 35, 'ball y is the ring plane (ORBIT_CENTER.y)');
-    // Direction kept from the X spot ([-320, 25, -620]): unit
-    // (-0.5098, -0.8603) from the hub axis.
-    approx(BALL_REST[0] / hubRadial(BALL_REST), -0.5096, 0.001, 'ball dir x');
-    approx((BALL_REST[2] + 80) / hubRadial(BALL_REST), -0.8604, 0.001, 'ball dir z');
-    // Clear of the belt's rocks by far more than the belt radius + ball radius.
-    assert.ok(asteroidBeltClearance(BALL_REST, BALL_RADIUS) > 100, 'ball-belt clearance');
+    // Direction kept from the ring-2 spot ([-501, 35, -926]): slot 2
+    // (-120°), unit (-0.5, -0.8669) from the hub axis.
+    approx(BALL_REST[0] / hubRadial(BALL_REST), -0.4985, 0.001, 'ball dir x');
+    approx((BALL_REST[2] + 80) / hubRadial(BALL_REST), -0.8669, 0.001, 'ball dir z');
+    // Clear of the belt's rocks (the ball moved much closer to the
+    // belt than its old 493.31 — still clear by ~49).
+    assert.ok(asteroidBeltClearance(BALL_REST, BALL_RADIUS) > 40, 'ball-belt clearance');
   });
 
   it('scoreboard sits beside the ball, on the right as approached from the hub', () => {
-    // Board-ball distance 89.19 > ball radius 55 + board half-width 22:
-    // the board clears the ball's silhouette by ~12.
+    // Board-ball distance 90.05 > ball radius 27.5 + board half-width 22:
+    // the board clears the ball's silhouette by ~40.
     const d = dist3(BALL_REST, SCOREBOARD_POS);
-    assert.ok(d > 55 + 22, `board-ball distance ${d} must clear the ball`);
-    // The offset is perpendicular to the radial (dot ≈ -0.006): beside
+    assert.ok(d > 27.5 + 22, `board-ball distance ${d} must clear the ball`);
+    // The offset is perpendicular to the radial (dot ≈ 0): beside
     // the ball, never in front of it.
     const ux = BALL_REST[0] / hubRadial(BALL_REST);
     const uz = (BALL_REST[2] + 80) / hubRadial(BALL_REST);
     const dot = ((SCOREBOARD_POS[0] - BALL_REST[0]) * ux + (SCOREBOARD_POS[2] - BALL_REST[2]) * uz) / d;
     approx(dot, 0, 0.01, 'board offset perpendicular to radial');
-    // On the right side as approached from the hub (tangent (0.86, -0.51)).
+    // On the right side as approached from the hub (tangent (0.87, -0.50)).
     const tx = -uz;
     const tz = ux;
     const side = (SCOREBOARD_POS[0] - BALL_REST[0]) * tx + (SCOREBOARD_POS[2] - BALL_REST[2]) * tz;
@@ -106,12 +113,12 @@ describe('constants', () => {
 
 describe('plate viewpoint (camera after a flight ends)', () => {
   it('pins the viewpoint and lookAt', () => {
-    assert.deepEqual(PLATE_VIEW_POS, [-432, 115, -810]);
-    assert.deepEqual(PLATE_VIEW_LOOKAT, [-488, 65, -934]);
+    assert.deepEqual(PLATE_VIEW_POS, [-178, 87.5, -389]);
+    assert.deepEqual(PLATE_VIEW_LOOKAT, [-232, 37.5, -513]);
   });
 
   it('viewpoint sits 135 hub-ward of the plate + 20 up', () => {
-    // Inward radial (plate -> hub axis) is (0.5096, 0.8604); the
+    // Inward radial (plate -> hub axis) is (0.4985, 0.8669); the
     // camera is 135 along it from the plate, 20 above the plate.
     const dx = PLATE_VIEW_POS[0] - PLATE_POS[0];
     const dz = PLATE_VIEW_POS[2] - PLATE_POS[2];
@@ -129,7 +136,8 @@ describe('plate viewpoint (camera after a flight ends)', () => {
   it('frames plate above centre, ball below centre, board ~26° off-axis', () => {
     // The ball hangs BELOW the plate now, so the framing flips from
     // the original (plate 14° below / ball 14° above): plate ~13°
-    // above centre, ball ~12° below, board ~26° off-axis — all inside
+    // above centre, ball ~6° below (the halved ball reads smaller
+    // from the closer viewpoint), board ~26° off-axis — all inside
     // the 26° vertical half-FOV.
     const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
     const norm = (a) => {
@@ -146,9 +154,9 @@ describe('plate viewpoint (camera after a flight ends)', () => {
     const boardDir = norm(sub(SCOREBOARD_POS, PLATE_VIEW_POS));
     approx(ang(lookDir, plateDir), 13.3, 0.5, 'plate off-axis');
     assert.ok(plateDir[1] > lookDir[1], 'plate reads above centre');
-    approx(ang(lookDir, ballDir), 12.0, 0.5, 'ball off-axis');
+    approx(ang(lookDir, ballDir), 5.9, 0.5, 'ball off-axis');
     assert.ok(ballDir[1] < lookDir[1], 'ball reads below centre');
-    approx(ang(lookDir, boardDir), 25.6, 0.5, 'board off-axis');
+    approx(ang(lookDir, boardDir), 26.0, 0.5, 'board off-axis');
     // The viewpoint itself clears the ball and the board.
     assert.ok(dist3(PLATE_VIEW_POS, BALL_REST) > BALL_RADIUS + 50, 'view clears ball');
     assert.ok(dist3(PLATE_VIEW_POS, SCOREBOARD_POS) > 100, 'view clears board');
@@ -156,50 +164,50 @@ describe('plate viewpoint (camera after a flight ends)', () => {
 });
 
 describe('Earth clearance', () => {
-  it('plate surface clears Earth by ~936.13', () => {
-    approx(earthSurfaceClearance(PLATE_POS), 936.13, 0.01, 'plate-earth');
+  it('plate surface clears Earth by ~446.01', () => {
+    approx(earthSurfaceClearance(PLATE_POS), 446.01, 0.01, 'plate-earth');
   });
 
-  it('ball surface clears Earth by ~875.36', () => {
-    approx(earthSurfaceClearance(BALL_REST, BALL_RADIUS), 875.36, 0.01, 'ball-earth');
+  it('ball surface clears Earth by ~413.21', () => {
+    approx(earthSurfaceClearance(BALL_REST, BALL_RADIUS), 413.21, 0.01, 'ball-earth');
   });
 
   it('blue star surface clears Earth by 70 (180 - 55 - 55)', () => {
     approx(earthSurfaceClearance(BLUE_STAR_POS, BLUE_STAR_RADIUS), 70, 1e-9, 'star-earth');
   });
 
-  it('scoreboard clears Earth by ~933.88', () => {
-    approx(earthSurfaceClearance(SCOREBOARD_POS), 933.88, 0.01, 'scoreboard-earth');
+  it('scoreboard clears Earth by ~448.94', () => {
+    approx(earthSurfaceClearance(SCOREBOARD_POS), 448.94, 0.01, 'scoreboard-earth');
   });
 });
 
-describe('satellite lanes (planet lanes 195-231)', () => {
-  it('star sits 195 clear of the innermost lane; plate sits ~752.22 clear', () => {
-    approx(satelliteLaneClearance(BLUE_STAR_POS), 195, 1e-9, 'star-lane');
-    approx(satelliteLaneClearance(PLATE_POS), 752.22, 0.01, 'plate-lane');
+describe('god-planet ring (1965.6)', () => {
+  it('star sits 1965.6 clear of the god-planet ring; plate sits ~1474.17 clear', () => {
+    approx(satelliteLaneClearance(BLUE_STAR_POS), 1965.6, 1e-9, 'star-lane');
+    approx(satelliteLaneClearance(PLATE_POS), 1474.17, 0.01, 'plate-lane');
   });
 
-  it('ball sits ~752.22 clear of the innermost lane', () => {
-    approx(satelliteLaneClearance(BALL_REST), 752.22, 0.01, 'ball-lane');
+  it('ball sits ~1474.17 clear of the god-planet ring', () => {
+    approx(satelliteLaneClearance(BALL_REST), 1474.17, 0.01, 'ball-lane');
   });
 
-  it('scoreboard sits ~755.74 clear of the innermost lane', () => {
-    approx(satelliteLaneClearance(SCOREBOARD_POS), 755.74, 0.01, 'scoreboard-lane');
+  it('scoreboard sits ~1465.87 clear of the god-planet ring', () => {
+    approx(satelliteLaneClearance(SCOREBOARD_POS), 1465.87, 0.01, 'scoreboard-lane');
   });
 });
 
-describe('tower ring (159.11, box half-side 16.768)', () => {
-  it('star sits ~142.3 clear of the nearest tower box face; plate ~807.34', () => {
-    approx(towerRingClearance(BLUE_STAR_POS), 159.11 - 16.768, 1e-9, 'star-tower');
-    approx(towerRingClearance(PLATE_POS), 807.34, 0.01, 'plate-tower');
+describe('tower ring (982.8, box half-side 16.768)', () => {
+  it('star sits ~966.03 clear of the nearest tower box face; plate ~474.60', () => {
+    approx(towerRingClearance(BLUE_STAR_POS), 982.8 - 16.768, 1e-9, 'star-tower');
+    approx(towerRingClearance(PLATE_POS), 474.6, 0.01, 'plate-tower');
   });
 
-  it('ball sits ~807.34 clear of the nearest tower box face', () => {
-    approx(towerRingClearance(BALL_REST), 807.34, 0.01, 'ball-tower');
+  it('ball sits ~474.60 clear of the nearest tower box face', () => {
+    approx(towerRingClearance(BALL_REST), 474.6, 0.01, 'ball-tower');
   });
 
-  it('scoreboard sits ~810.86 clear of the tower ring face', () => {
-    approx(towerRingClearance(SCOREBOARD_POS), 810.86, 0.01, 'scoreboard-tower');
+  it('scoreboard sits ~466.30 clear of the tower ring face', () => {
+    approx(towerRingClearance(SCOREBOARD_POS), 466.3, 0.01, 'scoreboard-tower');
   });
 
   it('nearest tower centre is further than the ring clearance for each piece', () => {
@@ -211,13 +219,13 @@ describe('tower ring (159.11, box half-side 16.768)', () => {
 });
 
 describe('asteroid belt (centre -80, 25, -420, radius 110)', () => {
-  it('ball clears the belt by ~493.31', () => {
-    approx(asteroidBeltClearance(BALL_REST, BALL_RADIUS), 493.31, 0.01, 'ball-belt');
+  it('ball clears the belt by ~48.84', () => {
+    approx(asteroidBeltClearance(BALL_REST, BALL_RADIUS), 48.84, 0.01, 'ball-belt');
   });
 
   it('plate, scoreboard and star clear the belt', () => {
-    approx(asteroidBeltClearance(PLATE_POS), 551.95, 0.01, 'plate-belt');
-    approx(asteroidBeltClearance(SCOREBOARD_POS), 539.64, 0.01, 'scoreboard-belt');
+    approx(asteroidBeltClearance(PLATE_POS), 80.86, 0.01, 'plate-belt');
+    approx(asteroidBeltClearance(SCOREBOARD_POS), 47.58, 0.01, 'scoreboard-belt');
     approx(asteroidBeltClearance(BLUE_STAR_POS, BLUE_STAR_RADIUS), 205.98, 0.01, 'star-belt');
   });
 });
@@ -247,8 +255,8 @@ describe('placementClearances / isPlacementClear', () => {
   });
 
   it('hubRadial measures from the hub axis', () => {
-    approx(hubRadial(PLATE_POS), Math.sqrt(501 * 501 + 846 * 846), 1e-9, 'plate radial');
-    approx(hubRadial(SCOREBOARD_POS), Math.sqrt(424 * 424 + 891 * 891), 1e-9, 'scoreboard radial');
-    approx(hubRadial(BALL_REST), Math.sqrt(501 * 501 + 846 * 846), 1e-9, 'ball radial');
+    approx(hubRadial(PLATE_POS), Math.sqrt(245 * 245 + 426 * 426), 1e-9, 'plate radial');
+    approx(hubRadial(SCOREBOARD_POS), Math.sqrt(167 * 167 + 471 * 471), 1e-9, 'scoreboard radial');
+    approx(hubRadial(BALL_REST), Math.sqrt(245 * 245 + 426 * 426), 1e-9, 'ball radial');
   });
 });
