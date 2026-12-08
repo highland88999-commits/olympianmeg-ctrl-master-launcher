@@ -169,7 +169,7 @@ describe('dino kill rules — straight to the Land of the Dead (scene wiring)', 
     const shoot = scene.slice(scene.indexOf('function shootDino(a)'));
     assert.ok(shoot.includes('lifecycle.kill(a.id, clock.elapsedTime, a.root.position)'),
       'the soul still goes through lifecycle.kill');
-    assert.ok(shoot.includes('spawnBones(a.root.position, carcass)'), 'the bones still spawn at the kill');
+    assert.ok(shoot.includes('spawnBones(boneDropPoint(a.root.position, walker, rng), carcass)'), 'the bones still spawn at the kill — clear of the body (dino death round, Dec 7, 2026)');
     const branch = scene.slice(scene.indexOf("if (a.state === 'carcass') {"));
     assert.ok(branch.includes('carcassSink(a.carcass, t)'), 'the carcass clock still runs for the fossil auto-credit');
     assert.ok(branch.includes('fossilCreditRef.current(a.carcass.fossilDrops)'), 'the fossil auto-credit still fires');
