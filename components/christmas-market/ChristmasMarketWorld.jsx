@@ -15,6 +15,7 @@
 // lights; the snow has its own update on the returned snow object.
 
 import { mulberry32 } from '@/lib/fortress/pluto';
+import { wireWrapTexture } from '@/lib/hub/wrap-textures';
 import { buildFortressReturnPortal } from '@/components/fortress/ReturnPortal';
 import { yawFacing } from '@/lib/fortress/return-portal';
 
@@ -37,6 +38,13 @@ export function buildChristmasMarketWorld(THREE, scene) {
     return m;
   };
   const makeGeo = (g) => { disposables.push(g); return g; };
+
+  // Hub graphics (Dec 8, 2026): the market wraps — loaded with a
+  // TextureLoader (this builds imperatively) and applied when they
+  // land; plain colours meanwhile, never a hole. One shared material
+  // per wrap so each graphic loads once.
+  const wrapLoader = new THREE.TextureLoader();
+  const wireWrap = (material, surface) => wireWrapTexture(THREE, wrapLoader, material, surface);
 
   // ——— Light: dusk blue ambient, a cold moon, warm glow from the tree and lamps. ———
   group.add(new THREE.AmbientLight(0x8fa8cc, 0.75));
@@ -75,15 +83,19 @@ export function buildChristmasMarketWorld(THREE, scene) {
   track(sky);
 
   // ——— The ground: a wide snow field with a packed-snow market square. ———
+  const groundMat = makeMat({ color: 0xe8f2ff, roughness: 0.95, metalness: 0 });
+  wireWrap(groundMat, 'market-snow-ground');
   const ground = new THREE.Mesh(
     makeGeo(new THREE.CircleGeometry(150, 48)),
-    makeMat({ color: 0xe8f2ff, roughness: 0.95, metalness: 0 }),
+    groundMat,
   );
   ground.rotation.x = -Math.PI / 2;
   track(ground);
+  const squareMat = makeMat({ color: 0xd7e6f5, roughness: 1, metalness: 0 });
+  wireWrap(squareMat, 'market-ice-rink');
   const square = new THREE.Mesh(
     makeGeo(new THREE.CircleGeometry(30, 40)),
-    makeMat({ color: 0xd7e6f5, roughness: 1, metalness: 0 }),
+    squareMat,
   );
   square.rotation.x = -Math.PI / 2;
   square.position.y = 0.02;
@@ -91,8 +103,15 @@ export function buildChristmasMarketWorld(THREE, scene) {
 
   // ——— The big Christmas tree in the middle, ornaments and a gold star. ———
   const treeGreenMat = makeMat({ color: 0x1d5c2e, roughness: 0.95, metalness: 0 });
+  wireWrap(treeGreenMat, 'market-tree-green');
   const trunkMat = makeMat({ color: 0x4a3220, roughness: 0.95, metalness: 0 });
+  wireWrap(trunkMat, 'market-tree-trunk');
+  // The star is a light source — map AND emissiveMap, keeping its
+  // gold emissive and 2.2. The ornaments are baubles — one near-white
+  // graphic, tinted per colour; emissiveMap at 0.6 so they glow softly.
   const starMat = makeMat({ color: 0xffd34d, emissive: 0xffb300, emissiveIntensity: 2.2 });
+  wireWrap(starMat, 'market-tree-star');
+  const ORNAMENT_SURFACES = ['market-tree-ornament-red', 'market-tree-ornament-green', 'market-tree-ornament-blue', 'market-tree-ornament-gold', 'market-tree-ornament-pink'];
   const ornamentMats = [
     makeMat({ color: 0xd23b2e, roughness: 0.3, metalness: 0.4 }),
     makeMat({ color: 0x2e7d46, roughness: 0.3, metalness: 0.4 }),
@@ -100,6 +119,7 @@ export function buildChristmasMarketWorld(THREE, scene) {
     makeMat({ color: 0xffd34d, roughness: 0.3, metalness: 0.5 }),
     makeMat({ color: 0xc93b8a, roughness: 0.3, metalness: 0.4 }),
   ];
+  ornamentMats.forEach((m, i) => wireWrap(m, ORNAMENT_SURFACES[i]));
   const tree = new THREE.Group();
   tree.position.set(0, 0, 0);
   const treeTrunk = new THREE.Mesh(makeGeo(new THREE.CylinderGeometry(0.35, 0.5, 1.6, 8)), trunkMat);
@@ -155,24 +175,44 @@ export function buildChristmasMarketWorld(THREE, scene) {
   stripeTex.wrapT = THREE.RepeatWrapping;
   disposables.push(stripeTex);
   const awningMat = makeMat({ map: stripeTex, roughness: 0.85, metalness: 0 });
-  const awningUndersideMat = makeMat({ color: 0xf7ead2, roughness: 0.9, metalness: 0 });
+  // The awning top already wears its red-and-cream stripe canvas
+  // texture — it never gets a graphic. The cream underside and the
+  // coloured trim are separate: the underside is a plane under the
+  // awning, the trim is the thin edge strip, one colour per stall.
+  const awningUndersideMat = makeMat({ color: 0xf7ead2, roughness: 0.9, metalness: 0, side: THREE.DoubleSide });
+  wireWrap(awningUndersideMat, 'market-awning-underside');
+  const TRIM_SURFACES = ['market-stall-trim-red', 'market-stall-trim-blue', 'market-stall-trim-green', 'market-stall-trim-gold'];
+  const trimMats = [
+    makeMat({ color: 0xd23b2e, roughness: 0.8, metalness: 0 }),
+    makeMat({ color: 0x2456c9, roughness: 0.8, metalness: 0 }),
+    makeMat({ color: 0x2e7d46, roughness: 0.8, metalness: 0 }),
+    makeMat({ color: 0xffd34d, roughness: 0.8, metalness: 0 }),
+  ];
+  trimMats.forEach((m, i) => wireWrap(m, TRIM_SURFACES[i]));
 
   // ——— Gift stalls: two rows facing each other across the aisle.
   // Each stall: counter, corner posts, striped awning, and goods —
   // ornament spheres, gift boxes with bows, mugs. ———
   const stallWoodMat = makeMat({ color: 0x6b4423, roughness: 0.9, metalness: 0 });
+  wireWrap(stallWoodMat, 'market-stall-wood');
   const stallCounterMat = makeMat({ color: 0x8a5a2e, roughness: 0.85, metalness: 0 });
+  wireWrap(stallCounterMat, 'market-stall-counter');
+  // Gift boxes: one near-white graphic, tinted per box colour.
   const giftMats = [
     makeMat({ color: 0xd23b2e, roughness: 0.6, metalness: 0 }),
     makeMat({ color: 0x2e7d46, roughness: 0.6, metalness: 0 }),
     makeMat({ color: 0x2456c9, roughness: 0.6, metalness: 0 }),
     makeMat({ color: 0xffd34d, roughness: 0.6, metalness: 0 }),
   ];
+  giftMats.forEach((m) => wireWrap(m, 'market-gift-box'));
   const bowMat = makeMat({ color: 0xffd34d, roughness: 0.5, metalness: 0.4 });
+  wireWrap(bowMat, 'market-bow');
+  // Mugs: one near-white graphic, tinted per mug colour.
   const mugMats = [
     makeMat({ color: 0xd23b2e, roughness: 0.5, metalness: 0 }),
     makeMat({ color: 0x2e7d46, roughness: 0.5, metalness: 0 }),
   ];
+  mugMats.forEach((m) => wireWrap(m, 'market-mug'));
   const counterGeo = makeGeo(new THREE.BoxGeometry(3.4, 1.1, 1.6));
   const stallPostGeo = makeGeo(new THREE.CylinderGeometry(0.09, 0.11, 2.6, 8));
   const awningGeo = makeGeo(new THREE.PlaneGeometry(4.0, 2.2));
@@ -184,6 +224,7 @@ export function buildChristmasMarketWorld(THREE, scene) {
   const stallOrnamentGeo = makeGeo(new THREE.SphereGeometry(0.19, 10, 8));
   const stallRows = [-9, 9];
   const stallZs = [-15, -5, 5, 15];
+  let stallIndex = 0;
   for (const sx of stallRows) {
     for (const sz of stallZs) {
       const stall = new THREE.Group();
@@ -204,9 +245,16 @@ export function buildChristmasMarketWorld(THREE, scene) {
       awning.position.set(0, 2.75, 0.35);
       awning.rotation.x = -Math.PI / 2 + 0.45;
       stall.add(awning);
-      const awningEdge = new THREE.Mesh(awningEdgeGeo, awningUndersideMat);
+      // Cream underside under the awning (was see-through before).
+      const awningUnder = new THREE.Mesh(awningGeo, awningUndersideMat);
+      awningUnder.position.set(0, 2.73, 0.35);
+      awningUnder.rotation.x = -Math.PI / 2 + 0.45;
+      stall.add(awningUnder);
+      // Coloured trim along the awning's front edge, one colour per stall.
+      const awningEdge = new THREE.Mesh(awningEdgeGeo, trimMats[stallIndex % trimMats.length]);
       awningEdge.position.set(0, 2.28, 1.3);
       stall.add(awningEdge);
+      stallIndex += 1;
       // Goods on the counter: ornaments, gift boxes, mugs.
       for (let g = 0; g < 5; g++) {
         const ornament = new THREE.Mesh(stallOrnamentGeo, ornamentMats[(g + stallZs.indexOf(sz)) % ornamentMats.length]);
@@ -241,12 +289,14 @@ export function buildChristmasMarketWorld(THREE, scene) {
   // and along each row between neighbouring stalls. Bulbs sag on a
   // catenary-ish curve; a thin dark line is the wire. ———
   const bulbGeo = makeGeo(new THREE.SphereGeometry(0.1, 8, 6));
+  const BULB_SURFACES = ['market-string-light-red', 'market-string-light-green', 'market-string-light-gold', 'market-string-light-blue'];
   const bulbMats = [
     makeMat({ color: 0xff5a4d, emissive: 0xff2a1a, emissiveIntensity: 1.8 }),
     makeMat({ color: 0x4dff88, emissive: 0x1ad95a, emissiveIntensity: 1.8 }),
     makeMat({ color: 0xffd34d, emissive: 0xffb300, emissiveIntensity: 1.8 }),
     makeMat({ color: 0x6bb8ff, emissive: 0x2a7fff, emissiveIntensity: 1.8 }),
   ];
+  bulbMats.forEach((m, i) => wireWrap(m, BULB_SURFACES[i]));
   const wireMat = new THREE.LineBasicMaterial({ color: 0x222222 });
   disposables.push(wireMat);
   function stringLights(x1, y1, z1, x2, y2, z2) {
@@ -294,6 +344,7 @@ export function buildChristmasMarketWorld(THREE, scene) {
 
   // ——— Pines: six, at the market's edges. ———
   const pineMat = makeMat({ color: 0x1d4d2b, roughness: 0.95, metalness: 0 });
+  wireWrap(pineMat, 'market-pine');
   const pineTrunkGeo = makeGeo(new THREE.CylinderGeometry(0.25, 0.35, 1.6, 8));
   const pineGeoA = makeGeo(new THREE.ConeGeometry(2.2, 3.4, 8));
   const pineGeoB = makeGeo(new THREE.ConeGeometry(1.6, 2.8, 8));
