@@ -95,31 +95,35 @@ test('seed: three rear jets with a warm glow, thrust not magnetism', () => {
 
 // ── Dock layout ──────────────────────────────────────────────────
 
-test('dock: three ships, outward 60, lateral 90 apart, scales from the environment', () => {
-  assert.equal(DOCK_SHIPS.length, 3);
-  assert.deepEqual(DOCK_SHIPS.map((s) => s.shipId), ['astraeus', 'ixion-small', 'placeus']);
+test('dock: four ships, outward 60, lateral 90 apart, scales from the environment', () => {
+  assert.equal(DOCK_SHIPS.length, 4);
+  assert.deepEqual(DOCK_SHIPS.map((s) => s.shipId), ['astraeus', 'ixion-small', 'placeus', 'ixion-long']);
   assert.equal(DOCK_OUTWARD, 60);
   assert.equal(DOCK_LATERAL_SPACING, 90);
   // Render scales: Astraeus biggest (68 units = Venus's diameter),
-  // Placeus second (54), Ixion small unscaled (44 across).
+  // Placeus second (54), Ixion small unscaled (44 across), Ixion
+  // long at the foundation's intended 0.4 (48 across).
   assert.equal(DOCK_SHIPS.find((s) => s.shipId === 'astraeus').scale, 0.2);
   assert.equal(DOCK_SHIPS.find((s) => s.shipId === 'placeus').scale, 0.45);
   assert.equal(DOCK_SHIPS.find((s) => s.shipId === 'ixion-small').scale, 1);
+  assert.equal(DOCK_SHIPS.find((s) => s.shipId === 'ixion-long').scale, 0.4);
 });
 
 test('dock: layout is a straight row off the platform, long ships aligned lateral', () => {
   // Simple case: platform straight out from Venus on +Z.
   const layout = dockLayout({ x: 0, y: 0, z: 104 }, { x: 0, y: 0, z: 0 });
-  assert.equal(layout.length, 3);
-  assert.deepEqual(layout.map((e) => e.shipId), ['astraeus', 'ixion-small', 'placeus']);
-  // All three 60 out, spread 90 apart laterally.
+  assert.equal(layout.length, 4);
+  assert.deepEqual(layout.map((e) => e.shipId), ['astraeus', 'ixion-small', 'placeus', 'ixion-long']);
+  // All four 60 out, spread 90 apart laterally.
   assert.deepEqual(layout[0].position, { x: -90, y: 0, z: 164 });
   assert.deepEqual(layout[1].position, { x: 0, y: 0, z: 164 });
   assert.deepEqual(layout[2].position, { x: 90, y: 0, z: 164 });
+  assert.deepEqual(layout[3].position, { x: 180, y: 0, z: 164 });
   // Lateral direction is +X here, so the long-axis ships need no turn.
   assert.equal(layout[0].rotationY, 0);
   assert.equal(layout[2].rotationY, 0);
   assert.equal(layout[1].rotationY, 0, 'the Ixion is a disc — orientation does not matter');
+  assert.equal(layout[3].rotationY, 0, 'the Ixion long is a disc too');
   assert.deepEqual(lateralVector({ x: 0, y: 0, z: 1 }), { x: 1, y: 0, z: 0 });
   assert.equal(lateralRotationY({ x: 1, y: 0, z: 0 }), 0);
   assert.deepEqual(dockLayout(null, { x: 0, y: 0, z: 0 }), []);
@@ -137,9 +141,10 @@ test('dock: at the real Venus, the ships clear the planet and the platform', () 
     z: venus.z + dir.z * 104,
   };
   const layout = dockLayout(platform, venus);
-  assert.equal(layout.length, 3);
-  // Render half-sizes: Astraeus 34 (68 long), Ixion 22 (44 across), Placeus 27 (54 long).
-  const half = { astraeus: 34, 'ixion-small': 22, placeus: 27 };
+  assert.equal(layout.length, 4);
+  // Render half-sizes: Astraeus 34 (68 long), Ixion 22 (44 across), Placeus 27 (54 long),
+  // Ixion long 30 (pod radius 74 x 0.4).
+  const half = { astraeus: 34, 'ixion-small': 22, placeus: 27, 'ixion-long': 30 };
   for (const entry of layout) {
     const dVenus = Math.hypot(
       entry.position.x - venus.x, entry.position.y - venus.y, entry.position.z - venus.z);
