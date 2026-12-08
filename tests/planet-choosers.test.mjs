@@ -6,11 +6,11 @@
 // Merlin 2026-10-31).
 //
 // Registry finding (check-first): Earth's chooser worlds have NO
-// registry entries — Earth 1 / Earth 2 are chooser-only — and neither
-// do Jupiter 1 / Mars 1 need one. The standalone routes (mars,
-// jupiter-2, mars-2) are ALREADY in BOTH registries with titles +
-// subtitles in all 34 locales, so this suite asserts that existing
-// coverage rather than adding duplicate keys.
+// registry entries — Earth 1 / Earth 2 are chooser-only — and Mars 1
+// needs none either. Jupiter 1 is a standalone route now (/jupiter-1,
+// helium mining, Dec 8, 2026), so it IS in both registries like the
+// other standalone routes (mars, jupiter-2, mars-2), with titles +
+// subtitles in all 34 locales.
 // Run: node --test tests/planet-choosers.test.mjs (from the repo root)
 
 import { describe, it } from 'node:test';
@@ -39,11 +39,12 @@ describe('planet chooser menus (Earth pattern)', () => {
     assert.equal(PLANET_CHOOSERS.mars.subtitle, 'Two worlds. One tap.');
   });
 
-  it('chooser targets are real: Jupiter 1 dives, Jupiter 2 + Mars 2 route, Mars 1 dives', () => {
+  it('chooser targets are real: Jupiter 1 + Jupiter 2 route, Mars 1 dives, Mars 2 routes', () => {
     const [j1, j2] = PLANET_CHOOSERS.jupiter.options;
-    assert.deepEqual(j1.target, { kind: 'planet', key: 'jupiter' });
-    assert.ok(PLANETS.some((p) => p.key === 'jupiter'), 'jupiter must be an outer planet');
-    assert.ok(planetSeedFor('jupiter'), 'jupiter needs a canonical seed to dive');
+    // Jupiter 1 is a standalone route now (/jupiter-1, helium mining) —
+    // it no longer dives into the hub planet.
+    assert.deepEqual(j1.target, { kind: 'route', route: '/jupiter-1' });
+    assert.ok(existsSync('app/jupiter-1/page.jsx'), '/jupiter-1 route missing');
     assert.deepEqual(j2.target, { kind: 'route', route: '/jupiter-2' });
     assert.ok(existsSync('app/jupiter-2/page.jsx'), '/jupiter-2 route missing');
     const [m1, m2] = PLANET_CHOOSERS.mars.options;
@@ -104,12 +105,12 @@ describe('planet chooser menus (Earth pattern)', () => {
     }
   });
 
-  it('all 34 locales carry titles + subtitles for mars, jupiter-2, mars-2', () => {
+  it('all 34 locales carry titles + subtitles for mars, jupiter-1, jupiter-2, mars-2', () => {
     const files = readdirSync('lib/i18n/locales').filter((f) => f.endsWith('.json'));
     assert.equal(files.length, 34);
     for (const f of files) {
       const d = JSON.parse(readFileSync(`lib/i18n/locales/${f}`, 'utf8'));
-      for (const key of ['mars', 'jupiter-2', 'mars-2']) {
+      for (const key of ['mars', 'jupiter-1', 'jupiter-2', 'mars-2']) {
         assert.ok(typeof d[`sat.${key}.title`] === 'string' && d[`sat.${key}.title`].length > 0, `${f} lacks ${key} title`);
         assert.ok(typeof d[`sat.${key}.subtitle`] === 'string' && d[`sat.${key}.subtitle`].length > 0, `${f} lacks ${key} subtitle`);
       }
