@@ -8,21 +8,21 @@
 //   never rotated out, affiliate URL byte-identical.
 // - Panels 1–3 rotate the real billboard inventory; no tower repeats a slot.
 // - Every affiliate partner appears on at least one tower across the ring
-//   of 10 (spawn sits in the middle with all ten towers visible).
+//   of 24 (spawn sits in the middle with the towers around it).
 // - YOUR AD HERE fillers carry no tracking URL (taps open the advertise
 //   inquiry, never a dead affiliate link).
+//
+// Symmetry round (Dec 8, 2026): the 3-1 per-face conversion — each tower
+// side now carries ONE big screen, not three stacked screens. The single
+// screen carries that side's middle-level panel (real inventory, boards
+// 1–96); the levels 1+3 house-only slots are gone. The badge visitors
+// SEE is the board number itself (1–96), one per side. The old
+// top/middle/bottom badge helpers and houseLevelSlot are deleted.
 import { readFileSync } from 'node:fs';
 import {
   panelsForTower,
   PANELS_PER_TOWER,
-  TOWER_COUNT,
   billboardNumberFor,
-  topLevelBillboardNumberFor,
-  middleLevelBillboardNumberFor,
-  bottomLevelBillboardNumberFor,
-  TOP_LEVEL_BADGE_BASE,
-  MIDDLE_LEVEL_BADGE_BASE,
-  BOTTOM_LEVEL_BADGE_BASE,
 } from '../lib/tower-panels.js';
 import { PARTNERS, STAKE_SLOT, BETTY_SLOT } from '../lib/partners.js';
 import { GOD_MENUS } from '../lib/god-menus.js';
@@ -34,9 +34,13 @@ function t(name, cond) {
 }
 
 const STAKE_URL = 'https://stake.com/?c=1FofAXWx';
+// The ring has 24 towers (one per god menu). lib/tower-panels.js still
+// exports a stale TOWER_COUNT = 10 — the ring count lives here, from
+// the menus, not from that constant.
+const RING_TOWERS = GOD_MENUS.length;
 
 // --- per-tower shape ---
-for (let i = 0; i < TOWER_COUNT; i++) {
+for (let i = 0; i < RING_TOWERS; i++) {
   const panels = panelsForTower(i);
   t(`tower ${i}: ${PANELS_PER_TOWER} panels`, panels.length === PANELS_PER_TOWER);
   t(`tower ${i}: panel 0 is the stake slot`, panels[0].key === STAKE_SLOT.key);
@@ -57,14 +61,14 @@ for (let i = 0; i < TOWER_COUNT; i++) {
 }
 
 // --- assignment is deterministic (stable across reloads) ---
-for (let i = 0; i < TOWER_COUNT; i++) {
+for (let i = 0; i < RING_TOWERS; i++) {
   t(
     `tower ${i}: deterministic`,
     JSON.stringify(panelsForTower(i)) ===
       JSON.stringify(panelsForTower(i))
   );
 }
-// Neighboring towers show different rotations (the ring isn't 10 clones).
+// Neighboring towers show different rotations (the ring isn't 24 clones).
 t(
   'tower 0 and tower 1 rotate different partners',
   JSON.stringify(panelsForTower(0).slice(1)) !==
@@ -73,7 +77,7 @@ t(
 
 // --- coverage across the ring ---
 const seen = new Set();
-for (let i = 0; i < TOWER_COUNT; i++) {
+for (let i = 0; i < RING_TOWERS; i++) {
   for (const p of panelsForTower(i)) seen.add(p.key);
 }
 for (const p of PARTNERS) {
@@ -84,7 +88,7 @@ t('all 7 partners appear', PARTNERS.every((p) => seen.has(p.key)));
 
 // --- YOUR AD HERE fillers are linkless (mailto path, never a dead URL) ---
 let yahCount = 0;
-for (let i = 0; i < TOWER_COUNT; i++) {
+for (let i = 0; i < RING_TOWERS; i++) {
   for (const p of panelsForTower(i)) {
     if (p.key.startsWith('your-ad-here')) {
       yahCount++;
@@ -95,7 +99,7 @@ for (let i = 0; i < TOWER_COUNT; i++) {
 t('at least one YOUR AD HERE filler is in rotation', yahCount > 0);
 
 // --- every rotating panel is a real inventory slot ---
-for (let i = 0; i < TOWER_COUNT; i++) {
+for (let i = 0; i < RING_TOWERS; i++) {
   for (const p of panelsForTower(i).slice(1)) {
     t(
       `tower ${i}: rotating panel ${p.key} has a name + accent`,
@@ -105,15 +109,14 @@ for (let i = 0; i < TOWER_COUNT; i++) {
   }
 }
 
-// --- billboard numbering: ONE board run 1–44 across the ring (Merlin,
+// --- billboard numbering: ONE board run 1–96 across the ring (Merlin,
 // 2026-10-20). The BOARD number lives on the inventory: tower t in
 // GOD_TOWER_SPOTS (band) order carries boards t*4+1 … t*4+4, panels
 // in panelsForTower order 0–3. The manager, manifest, overrides,
-// and video preload all address boards by this number (validated
-// to 1–44). The badges visitors SEE on the tower run top to
-// bottom (Merlin, 2026-10-27: "Make sure you number them from
-// top to bottom"): top 1–44, middle 45–88, bottom 89–132. ---
-const TOWER_TOTAL = GOD_MENUS.length; // 11 towers
+// and video preload all address boards by this number. ---
+// The ring grew from 11 towers (boards 1–44) to 24 (boards 1–96);
+// the old 1–44 run is gone with the 3-level tower.
+const TOWER_TOTAL = RING_TOWERS; // 24 towers
 const allNumbers = [];
 for (let ti = 0; ti < TOWER_TOTAL; ti++) {
   for (let pi = 0; pi < PANELS_PER_TOWER; pi++) {
@@ -121,68 +124,46 @@ for (let ti = 0; ti < TOWER_TOTAL; ti++) {
   }
 }
 t(
-  'billboard run is exactly 1..44 in tower/panel order',
-  allNumbers.length === 44 && allNumbers.every((n, k) => n === k + 1)
+  'billboard run is exactly 1..96 in tower/panel order',
+  allNumbers.length === 96 && allNumbers.every((n, k) => n === k + 1)
 );
-t('billboard numbers are unique', new Set(allNumbers).size === 44);
+t('billboard numbers are unique', new Set(allNumbers).size === 96);
 t(
   'tower 0 carries billboards 1-4',
   billboardNumberFor(0, 0) === 1 && billboardNumberFor(0, 3) === 4
 );
 t('tower 1 starts at 5', billboardNumberFor(1, 0) === 5);
 t(
-  'last tower carries 41-44',
-  billboardNumberFor(TOWER_TOTAL - 1, 0) === 41 &&
-    billboardNumberFor(TOWER_TOTAL - 1, 3) === 44
+  'last tower carries 93-96',
+  billboardNumberFor(TOWER_TOTAL - 1, 0) === 93 &&
+    billboardNumberFor(TOWER_TOTAL - 1, 3) === 96
 );
 t(
   'mapping is towerIndex*4 + panelIndex + 1',
   billboardNumberFor(5, 2) === 5 * 4 + 2 + 1
 );
 
-// --- display badges run top to bottom: top 1–44, middle 45–88,
-// bottom 89–132 (Merlin, 2026-10-27). Within each level the
-// rotational face order is unchanged (tower/panel order). ---
-t('top badge base is 0 (top badges equal board numbers)', TOP_LEVEL_BADGE_BASE === 0);
-t('middle badge base is 44', MIDDLE_LEVEL_BADGE_BASE === 44);
-t('bottom badge base is 88', BOTTOM_LEVEL_BADGE_BASE === 88);
-const topBadges = [];
-const middleBadges = [];
-const bottomBadges = [];
+// --- display badges: the badge IS the board number (1–96), one per
+// side. The 3-1 conversion removed the levels, so there is no
+// top/middle/bottom badge run anymore — each side's single screen
+// shows its own board number. ---
+const badges = [];
 for (let ti = 0; ti < TOWER_TOTAL; ti++) {
   for (let pi = 0; pi < PANELS_PER_TOWER; pi++) {
-    topBadges.push(topLevelBillboardNumberFor(ti, pi));
-    middleBadges.push(middleLevelBillboardNumberFor(ti, pi));
-    bottomBadges.push(bottomLevelBillboardNumberFor(ti, pi));
+    badges.push(billboardNumberFor(ti, pi));
   }
 }
 t(
-  'top badges are exactly 1..44 in tower/panel order',
-  topBadges.length === 44 && topBadges.every((n, k) => n === k + 1)
+  'badges are exactly the board numbers 1..96 in tower/panel order',
+  badges.length === 96 && badges.every((n, k) => n === k + 1)
 );
 t(
-  'middle badges are exactly 45..88 in tower/panel order',
-  middleBadges.length === 44 && middleBadges.every((n, k) => n === k + 45)
+  'all 96 display badges are unique',
+  new Set(badges).size === 96
 );
 t(
-  'bottom badges are exactly 89..132 in tower/panel order',
-  bottomBadges.length === 44 && bottomBadges.every((n, k) => n === k + 89)
-);
-t(
-  'all 132 display badges are unique across the three levels',
-  new Set([...topBadges, ...middleBadges, ...bottomBadges]).size === 132
-);
-t(
-  'top-to-bottom order: tower 0 panel 0 reads 1 / 45 / 89 down the tower',
-  topLevelBillboardNumberFor(0, 0) === 1 &&
-    middleLevelBillboardNumberFor(0, 0) === 45 &&
-    bottomLevelBillboardNumberFor(0, 0) === 89
-);
-t(
-  'last tower reads 44 / 88 / 132 down the tower',
-  topLevelBillboardNumberFor(TOWER_TOTAL - 1, 3) === 44 &&
-    middleLevelBillboardNumberFor(TOWER_TOTAL - 1, 3) === 88 &&
-    bottomLevelBillboardNumberFor(TOWER_TOTAL - 1, 3) === 132
+  'tower 0 panel 0 reads badge 1, tower 23 panel 3 reads badge 96',
+  billboardNumberFor(0, 0) === 1 && billboardNumberFor(TOWER_TOTAL - 1, 3) === 96
 );
 
 // --- static wiring guards (same grep style as the hub suites) ---
@@ -204,16 +185,20 @@ t(
 );
 t('god-name label kept in GodOrbitRings', ringsSrc.includes('band.label'));
 t(
-  'GodTower middle badges come from middleLevelBillboardNumberFor (45-88)',
-  godTowerSrc.includes('badgeNumber={middleLevelBillboardNumberFor(towerIndex, i)}')
+  'GodTower badges come from billboardNumberFor (the board number, 1-96)',
+  godTowerSrc.includes('badgeNumber={billboardNumberFor(towerIndex, i)}')
 );
 t(
-  'GodTower top badges come from topLevelBillboardNumberFor (1-44)',
-  godTowerSrc.includes('badgeNumber={topLevelBillboardNumberFor(towerIndex, i)}')
+  'GodTower carries no level badge helpers (levels are gone)',
+  !godTowerSrc.includes('LevelBillboardNumberFor') &&
+    !godTowerSrc.includes('LEVEL_BADGE_BASE') &&
+    !godTowerSrc.includes('houseLevelPanels')
 );
 t(
-  'GodTower bottom badges come from bottomLevelBillboardNumberFor (89-132)',
-  godTowerSrc.includes('badgeNumber={bottomLevelBillboardNumberFor(towerIndex, i)}')
+  'GodTower carries one screen per side, not three stacked levels',
+  godTowerSrc.includes('position={[0, -1, 10.12]}') &&
+    !godTowerSrc.includes('ad-top-${i}') &&
+    !godTowerSrc.includes('ad-bottom-${i}')
 );
 t(
   'badge backing is a black plate',
