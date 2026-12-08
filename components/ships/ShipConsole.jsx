@@ -11,8 +11,10 @@
 // Screen: see-through glass mesh — clear glass until a button is
 // pressed, then the screen becomes the interface. The VenusPort
 // pattern exactly: useState + drei Html overlay (<Html center
-// distanceFactor={320} position={...} zIndexRange={[30, 0]}>) with
-// real <button> elements and onClick handlers.
+// calculatePosition={makePanelCalculatePosition(...)} position={...}
+// zIndexRange={[30, 0]}>) with real <button> elements and onClick
+// handlers — no distance-based scaling, so the panel stays a constant
+// screen size and fits inside the device frame (lib/ships/html-panel).
 //
 // Every button is a real function, not a label. Buttons with a
 // real implementation are wired to the real libs (bookmarks +
@@ -30,7 +32,7 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { Html } from '@react-three/drei';
 import {
   loadBookmarks,
@@ -52,9 +54,10 @@ import { countItem } from '../../lib/backpack/backpack';
 import { ROTARY_COCKPIT } from '../../lib/ships/rotary';
 import { consoleButtons, CONSOLE_BUTTON_LABELS, shipInteriorDeckRooms } from '../../lib/ships/interiors';
 import { loadPods, savePods, claimPod, releasePod, hasPod } from '../../lib/ships/pods';
+import { panelFitStyle, makePanelCalculatePosition } from '../../lib/ships/html-panel';
 
 const PANEL_STYLE = {
-  width: 320,
+  ...panelFitStyle(320),
   background: 'rgba(10,10,16,0.92)',
   color: '#f5e9c8',
   border: '1px solid #c9a86a',
@@ -116,6 +119,7 @@ export default function ShipConsole({
   onExit = null,
 }) {
   const [panelOpen, setPanelOpen] = useState(false);
+  const panelRef = useRef(null);
   const [view, setView] = useState('menu');
   const [notice, setNotice] = useState('');
   const [bookmarks, setBookmarks] = useState(() => loadBookmarks());
@@ -484,8 +488,8 @@ export default function ShipConsole({
         <meshStandardMaterial color="#9fd8ff" transparent opacity={panelOpen ? 0.08 : 0.18} roughness={0.1} metalness={0.1} />
       </mesh>
       {panelOpen && (
-        <Html center distanceFactor={320} position={[0, 2.4, 0]} zIndexRange={[30, 0]}>
-          <div style={PANEL_STYLE}>
+        <Html center calculatePosition={makePanelCalculatePosition(panelRef, 320, 400)} position={[0, 2.4, 0]} zIndexRange={[30, 0]}>
+          <div ref={panelRef} style={PANEL_STYLE}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <strong>{title}</strong>
               <button type="button" onClick={closePanel} style={{ background: 'none', border: 'none', color: '#f5e9c8', fontSize: 18, cursor: 'pointer' }}>×</button>
