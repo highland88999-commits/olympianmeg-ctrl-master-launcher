@@ -317,7 +317,7 @@ const VENUS_PORT_MD5 = Object.fromEntries(
       return [name.replace(/\.jpg$/, ''), hash];
     }),
 );
-test('the database holds all 387 textures, unique ids, known statuses', () => {
+test('the database holds all 423 textures, unique ids, known statuses', () => {
   // 209 + 40 shared-kit interiors graphics (registered Dec 7 ~02:50)
   // + 18 Phase 1 bespoke interiors graphics (registered Dec 7 ~21:13)
   // + 55 remaining interiors graphics (registered Dec 7 ~22:10: Wallace
@@ -325,11 +325,13 @@ test('the database holds all 387 textures, unique ids, known statuses', () => {
   // + 61 ship graphics (registered Dec 8 ~03:00: Astraeus 20 + Ixion
   // 17 + Placeus 24)
   // + 4 Venus Port wraps (registered Dec 8 ~05:21: arm, dome, hab,
-  // platform — dark blue metallic).
-  assert.equal(TEXTURE_DATABASE.length, 387);
+  // platform — dark blue metallic)
+  // + 36 Jupiter 1 graphics (registered Dec 8 ~09:00: planet 5 +
+  // stations 5 + plots 4 + rigs 7 + crewdeck 3 + depot 2 + menu 10).
+  assert.equal(TEXTURE_DATABASE.length, 423);
 
   const ids = TEXTURE_DATABASE.map((t) => t.id);
-  assert.equal(new Set(ids).size, 387, 'ids are unique');
+  assert.equal(new Set(ids).size, 423, 'ids are unique');
 
   for (const t of TEXTURE_DATABASE) {
     // A procedural entry (ghost-aura) has no file and no md5 —
