@@ -61,9 +61,9 @@ test('dock ship ids map to interior ids (ixion-small lives in ixion)', () => {
 test('airlock portals: one per docked ship, on the ship side, normal points out', () => {
   const { platform, venus } = platformAndVenus();
   const portals = shipAirlockPortals(platform, venus.center);
-  assert.equal(portals.length, 3);
-  assert.deepEqual(portals.map((p) => p.shipId), ['astraeus', 'ixion-small', 'placeus']);
-  assert.deepEqual(portals.map((p) => p.interiorId), ['astraeus', 'ixion', 'placeus']);
+  assert.equal(portals.length, 4);
+  assert.deepEqual(portals.map((p) => p.shipId), ['astraeus', 'ixion-small', 'placeus', 'ixion-long']);
+  assert.deepEqual(portals.map((p) => p.interiorId), ['astraeus', 'ixion', 'placeus', 'ixion']);
   const layout = dockLayout(platform, venus.center);
   for (const p of portals) {
     const entry = layout.find((e) => e.shipId === p.shipId);
