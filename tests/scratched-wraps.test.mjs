@@ -194,7 +194,11 @@ t('sunbase applies bright-gold', sunbase.includes("applyScratchedToMaterial(m, '
 const tower = read('components/GodTower.jsx');
 t('tower imports useScratchedMaterial', tower.includes("from '@/lib/portal/scratched-textures'"));
 t('tower: 1 bright-gold ring hook', count(tower, "useScratchedMaterial('bright-gold'") === 1);
-t('tower: 4 ring meshes wear the wrap', count(tower, '{...ringWrapMat}') === 4);
+// 3-1 conversion (hub symmetry round, Dec 8, 2026): the 4 ring discs are
+// gone; the bright-gold scratched wrap now lives on the 3 propeller hubs,
+// one spread inside the propeller map.
+t('tower: the propeller hubs wear the wrap (1 ringWrapMat spread)', count(tower, '{...ringWrapMat}') === 1);
+t('tower: the 4 ring discs are gone', !tower.includes('cylinderGeometry args={[15.0, 15.0, 0.4, 32]}'));
 const duat = read('app/duat/world3d.js');
 t('duat imports useScratchedMaterial', duat.includes("from '@/lib/portal/scratched-textures'"));
 t('duat Barque: bright-gold hook', count(fnBody(duat, 'Barque'), "useScratchedMaterial('bright-gold'") === 1);
