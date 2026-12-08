@@ -36,7 +36,9 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { ROTARY_VERSIONS, POD_COUNT, podAngleAt, hallAngles } from '../../lib/ships/rotary';
 import { ixionSurfaceForMesh } from '../../lib/ships/wraps';
+import { SHIP_EXTERIOR_GLOW, IXION_RING_DECK_GLOW, BOOSTER_FLOW, scrollFlowTexture } from '../../lib/ships/glow';
 import { useShipWrapTextures, wrapTextureFor } from './shipTextures';
+import OneWayMirror from './OneWayMirror';
 
 /** Hull disc thickness (m) — thin, so the hollow sectors between
  *  the halls still read open above and below it. */
@@ -49,12 +51,17 @@ export const IXION_BELLY_THICKNESS = 0.6;
  *  sector between two halls, at the rim. */
 export const IXION_HOLLOW_ARC = Math.PI / 3;
 
-function wrapMaterial(textures, surface, plain) {
+function wrapMaterial(textures, surface, plain, glow = SHIP_EXTERIOR_GLOW.ixion) {
   const tex = wrapTextureFor(textures, 'ixion', surface);
-  if (!tex) return <meshStandardMaterial {...plain} />;
+  // HULL GLOW (Venus Port round, Dec 8): the wrapped hull emits
+  // the ship's track blue at low intensity — the wrap is the
+  // surface, the glow is the light. The ring-deck passes its
+  // own gold glow, so its gold trim line glows gold, not blue.
+  // The blue track torus keeps its own stronger glow below.
+  if (!tex) return <meshStandardMaterial {...plain} emissive={glow.emissive} emissiveIntensity={glow.emissiveIntensity} />;
   // The wrap carries the colour; plain's roughness/metalness/side
   // (e.g. DoubleSide on the hollow-wall arcs) still apply.
-  return <meshStandardMaterial map={tex} color="#ffffff" roughness={plain.roughness ?? 0.55} metalness={plain.metalness ?? 0.7} side={plain.side} />;
+  return <meshStandardMaterial map={tex} emissiveMap={tex} color="#ffffff" emissive={glow.emissive} emissiveIntensity={glow.emissiveIntensity} roughness={plain.roughness ?? 0.55} metalness={plain.metalness ?? 0.7} side={plain.side} />;
 }
 
 export default function RotaryShip({ version = 'small', position = [0, 0, 0], scale = 1, launching = false }) {
@@ -66,6 +73,12 @@ export default function RotaryShip({ version = 'small', position = [0, 0, 0], sc
   useFrame((state, delta) => {
     elapsedRef.current += delta;
     const t = elapsedRef.current;
+    // BOOSTER FLOW (Venus Port round, Dec 8): the blue track
+    // streams WITH the pods (the Fortress beacon pattern).
+    // The rate matches the pod orbit exactly (one pattern lap
+    // per pod orbit), so the graphic and the pods travel
+    // together, never against each other.
+    scrollFlowTexture(trackTex, delta, BOOSTER_FLOW['ixion-track']);
     for (let i = 0; i < POD_COUNT; i++) {
       const pod = podRefs.current[i];
       if (!pod) continue;
@@ -82,11 +95,13 @@ export default function RotaryShip({ version = 'small', position = [0, 0, 0], sc
   return (
     <group position={position} scale={scale}>
       {/* Fixed glass-dome cockpit in the center — it does NOT rotate.
-          Real glass: no texture, ever. */}
-      <mesh position={[0, 2, 0]}>
+          ONE-WAY MIRROR (Venus Port round, Dec 8): a dark mirror
+          oval from outside, clear glass from inside — the design
+          brief already names it so (surface-assignments.md).
+          No texture, ever. */}
+      <OneWayMirror position={[0, 2, 0]}>
         <sphereGeometry args={[spec.cockpitRadius, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2]} />
-        <meshStandardMaterial color="#9fd8ff" transparent opacity={0.4} roughness={0.1} metalness={0.1} />
-      </mesh>
+      </OneWayMirror>
       {/* Cockpit consoles + pilot seat (inside the dome). Plain — the
           interior console wears its wrap in the interior scene. */}
       <mesh position={[0, 0.8, 0]}>
@@ -133,7 +148,7 @@ export default function RotaryShip({ version = 'small', position = [0, 0, 0], sc
           ring-deck (ixion-ring-deck, gold trim line in the graphic). */}
       <mesh rotation={[Math.PI / 2, 0, 0]}>
         <torusGeometry args={[spec.ringRadius, 3.2, 12, 64]} />
-        {wrapMaterial(textures, ixionSurfaceForMesh('ring-deck'), { color: '#4a4f57', roughness: 0.55, metalness: 0.7 })}
+        {wrapMaterial(textures, ixionSurfaceForMesh('ring-deck'), { color: '#4a4f57', roughness: 0.55, metalness: 0.7 }, IXION_RING_DECK_GLOW)}
       </mesh>
       {/* Blue glowing energy arcs between the pods (magnetic track).
           The wrap is the dark track beneath; the blue glow stays a
