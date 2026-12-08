@@ -37,7 +37,7 @@ import {
   panelVideoBadgeOrder,
   pickNextPanelVideoLoad,
 } from '../lib/billboards/panel-video.js';
-import { panelsForTower, billboardNumberFor, houseLevelSlot } from '../lib/tower-panels.js';
+import { panelsForTower, billboardNumberFor } from '../lib/tower-panels.js';
 import { manifestToOverrides, applyOverridesToTowerPanels } from '../lib/billboards/overrides.js';
 
 let passed = 0, failed = 0;
@@ -95,7 +95,7 @@ function t(name, cond) {
 // tests/billboard-blank-stopgap.test.mjs.
 const manifest = (() => {
   const boards = {};
-  for (let n = 1; n <= 44; n++) {
+  for (let n = 1; n <= 96; n++) {
     const company = n === 1 ? 'Mad Hatter Industries' : n === 11 ? 'Muse' : 'Olympus';
     const link = n === 1 ? 'https://madhatterindustries.ca?sca_ref=12674019.iG5iz7XgM3'
       : n === 11 ? 'https://olympusverse.com/muse-referral'
@@ -139,21 +139,8 @@ const manifest = (() => {
       collectPanelVideoUrls(liveTowers, billboardNumberFor).length === 0
     );
   }
-  // The top + bottom levels play the house video on every face
-  // (houseLevelSlot): one distinct URL for all 192 faces.
-  const houseUrls = new Set();
-  for (const t of towers) {
-    for (const s of t) {
-      const h = houseLevelSlot(s);
-      for (const e of h.entries) {
-        if (e.creativeType === 'video') houseUrls.add(e.creativeUrl);
-      }
-    }
-  }
-  t(
-    'real ring: house levels carry exactly one video URL',
-    houseUrls.size === 1 && houseUrls.has('/billboards/house-ad-space.mp4')
-  );
+  // The live manifest is asserted empty in
+  // tests/billboard-blank-stopgap.test.mjs.
 }
 
 // --- badge order: panel-<n> → n, everything else last ---
