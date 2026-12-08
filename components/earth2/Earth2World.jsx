@@ -149,6 +149,10 @@ import {
   hasSkinnedMesh, hasMultiMaterialMesh, baseMeshParts,
   instanceMatrix, buildInstancedMeshes, setInstanceMatrices,
 } from '@/lib/earth2/instancing';
+import {
+  regionsAt, regionKeyForChunkBounds,
+  regionsLeaving, evictableBaseUrls,
+} from '@/lib/earth2/regions';
 import { getParticleTexture } from '@/lib/particles/sprites';
 import { makeOceanTexture, scrollOcean, OCEAN_REPEAT, OCEAN_RING_REPEAT } from '@/lib/textures/ocean';
 import { makeBloodTexture, scrollBlood, BLOOD_EMISSIVE, BLOOD_EMISSIVE_INTENSITY, BLOOD_ROUGHNESS } from '@/lib/textures/blood';
@@ -2382,6 +2386,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         placements: [], // { p, x, z, url, clone: null }
         chunks: new Map(), // (url, 140 m chunk) -> { url, bounds, placements, meshes, parts, fallback }
         activeKeys: new Set(),
+        mountedRegions: new Set(), // regions whose staged chunks stay in GPU memory (regionalization, Dec 7 2026)
         failures: createLoadFailureRegistry(), // failed base URLs — visible, not silent
       };
       // INVISIBLE BARRIERS (Merlin, 2026-11-14): the staged
@@ -2578,6 +2583,60 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         }
       }
 
+      // REGIONALIZATION (Merlin, Dec 7, 2026 — "invisibly regionalize
+      // earth 2 ... chunks of earth 2 render instead of the whole
+      // thing"): the staged dressing is EVICTED by region, not just
+      // hidden by distance. The bases decode lazily and were kept
+      // forever, and built chunk meshes only toggled `visible` — so
+      // after a full walk all 70 bases and every chunk's meshes sat
+      // in GPU memory. A region that leaves the mounted set (the
+      // walker's region + the 150 m grace band) frees its chunk
+      // meshes here; its bases free in sweepStagedBases below, by
+      // refcount across the regions still mounted.
+      function evictStagedRegionChunks(regionKey) {
+        for (const chunk of stagedCache.chunks.values()) {
+          if (regionKeyForChunkBounds(chunk.bounds) !== regionKey) continue;
+          if (chunk.meshes) {
+            for (const m of chunk.meshes) {
+              stagedGroup.remove(m);
+              // The meshes SHARE the base's geometry + material (the
+              // base owns them — lib/earth2/instancing.js), so only
+              // the InstancedMesh's own instance buffers free here.
+              // Disposing the geometry/material would free the base
+              // out from under its other chunks.
+              m.dispose();
+            }
+            chunk.meshes = null;
+            chunk.parts = null;
+          }
+          if (chunk.fallback) {
+            // Fallback clones share the base's geometry/material too
+            // — remove only, never disposeGraph (same reason).
+            for (const rec of chunk.placements) {
+              if (rec.clone) { stagedGroup.remove(rec.clone); rec.clone = null; }
+            }
+          }
+        }
+      }
+      // Refcount sweep: a base frees only when NO chunk in any
+      // mounted region references its URL (a mounted chunk rebuilds
+      // from it on its next near tick, meshes built or not). Runs
+      // every staged tick, not just on a region change — a decode
+      // that was in flight when its region evicted lands in the
+      // cache afterwards, and this catches it within a second.
+      // The in-flight promise goes with the base, or a late resolve
+      // would resurrect the disposed base (ensureStagedBase checks
+      // the loading map before decoding).
+      function sweepStagedBases() {
+        const seen = new Set();
+        for (const url of evictableBaseUrls(stagedCache.chunks.values(), stagedCache.mountedRegions, stagedCache.bases.keys())) {
+          const base = stagedCache.bases.get(url);
+          stagedCache.bases.delete(url);
+          stagedCache.loading.delete(url);
+          if (base) disposeGraph(base, seen);
+        }
+      }
+
       // Distance cull: keep only nearby staged objects in the scene.
       // Runs every second — cheap, and phones stay alive.
       function updateStagedVisibility() {
@@ -2589,6 +2648,22 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         // clone or fitting ever entered the scene.
         const px = walker.x;
         const pz = walker.z;
+        // REGIONALIZATION: the mounted set follows the walker — its
+        // own region plus any region within the 150 m grace band.
+        // Regions that left the set evict their chunk meshes now;
+        // the base sweep follows (every tick). Nothing visible is
+        // ever disposed: the 150 m proximity cull already hid a
+        // leaving region's chunks (visible=false) before its border
+        // is 150 m behind the walker.
+        {
+          const regionState = regionsAt(px, pz);
+          const mountedRegions = new Set(regionState.mounted);
+          for (const key of regionsLeaving(stagedCache.mountedRegions, mountedRegions)) {
+            evictStagedRegionChunks(key);
+          }
+          stagedCache.mountedRegions = mountedRegions;
+          sweepStagedBases();
+        }
         const r2 = STAGED_VISIBLE_M * STAGED_VISIBLE_M;
         for (let i = 0; i < stagedCache.placements.length; i++) {
           const rec = stagedCache.placements[i];
@@ -10277,6 +10352,37 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       onResize();
       const ro = new ResizeObserver(onResize);
       ro.observe(mount);
+      // HEADLESS PROBE HOOK (Dec 7, 2026 — regionalization round):
+      // window.__earth2.teleport / .regions / .gpu, the Blade Runner
+      // __bladeRunner pattern. Deleted in cleanup.
+      if (typeof window !== 'undefined') {
+        window.__earth2 = {
+          ready: true,
+          get walker() { return { x: walker.x, z: walker.z, yaw: walker.yaw }; },
+          get regions() {
+            const rs = regionsAt(walker.x, walker.z);
+            let chunksMounted = 0;
+            const chunksByRegion = {};
+            for (const chunk of stagedCache.chunks.values()) {
+              if (!chunk.meshes) continue;
+              chunksMounted += 1;
+              const rk = regionKeyForChunkBounds(chunk.bounds);
+              chunksByRegion[rk] = (chunksByRegion[rk] || 0) + 1;
+            }
+            return { ...rs, chunksMounted, chunksByRegion, stagedBases: stagedCache.bases.size };
+          },
+          get gpu() {
+            const mem = renderer.info.memory;
+            const render = renderer.info.render;
+            return { geometries: mem.geometries, textures: mem.textures, calls: render.calls, triangles: render.triangles };
+          },
+          teleport(x, z, yaw) {
+            walker.x = x;
+            walker.z = z;
+            if (Number.isFinite(yaw)) walker.yaw = yaw;
+          },
+        };
+      }
       tick();
       // CRASH RESUME (Dec 3, 2026): the world is up — mark the
       // session live. A clean exit clears this in cleanup; a
@@ -10306,6 +10412,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         renderer.domElement.removeEventListener('pointerup', onPointerUp);
         renderer.domElement.removeEventListener('pointercancel', onPointerCancel);
         gamepadTapRef.current = null; // GAMEPAD ADAPTER: scene torn down.
+        if (typeof window !== 'undefined') delete window.__earth2; // probe hook goes with the scene.
         grappleFireRef.current = () => {
           noticeRef.current('🪝 Hook not ready — re-enter Earth 2.');
           return 'unavailable';
