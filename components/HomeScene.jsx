@@ -13,6 +13,8 @@ import { EffectComposer, Bloom } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { useRouter } from 'next/navigation';
 import GodOrbitRings from './GodOrbitRings';
+import { texturePath } from '@/lib/textures/catalog';
+import { useHubWrapTextures, wrapTextureForHub } from './hub/hubTextures';
 import HubPortals from './HubPortals';
 import VanGoghText from './VanGoghText';
 import NexusEarth from './NexusEarth';
@@ -224,6 +226,11 @@ const JUPITER_LIGHTNING_SEED = 'jupiter-storms';
 // real lights. The lights are one InstancedMesh per planet (one draw
 // call); the blink is a per-instance colour update in useFrame.
 function PlanetGarland({ planet }) {
+  // Christmas garland wraps (Dec 8, 2026): loaded once via useTexture —
+  // this renders inside MarsBackground, which sits INSIDE the Suspense
+  // boundary, so the hook suspends safely. A missing graphic resolves
+  // to null and the piece falls back to its plain colour.
+  const garlandTextures = useHubWrapTextures(['christmas-garland.zip']);
   const transform = useMemo(() => angledGarlandTransform(planet.radius), [planet]);
   const baubles = useMemo(() => {
     const out = [];
@@ -284,12 +291,16 @@ function PlanetGarland({ planet }) {
     <group rotation={[transform.tiltX, 0, transform.tiltZ]}>
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
         <torusGeometry args={[transform.ringRadius, 0.9, 12, 96]} />
-        <meshBasicMaterial color="#1d7a3a" />
+        {/* Garland band wrap — the graphic IS green, colour white so it
+            reads true. Basic material: the map itself is the light. */}
+        <meshBasicMaterial map={wrapTextureForHub(garlandTextures, 'garland-band') || undefined} color="#ffffff" />
       </mesh>
       {baubles.map((b, i) => (
         <mesh key={i} position={b.position}>
           <sphereGeometry args={[2.2, 16, 16]} />
-          <meshBasicMaterial color={b.color} />
+          {/* Bauble wrap — one near-white graphic, tinted red/gold by the
+              build (the material colour is the tint). */}
+          <meshBasicMaterial map={wrapTextureForHub(garlandTextures, b.color === '#ff2a2a' ? 'garland-bauble-red' : 'garland-bauble-gold') || undefined} color={b.color} />
         </mesh>
       ))}
       <instancedMesh
@@ -298,7 +309,9 @@ function PlanetGarland({ planet }) {
         frustumCulled={false}
       >
         <sphereGeometry args={[1.1, 12, 12]} />
-        <meshBasicMaterial color="#ffffff" />
+        {/* Lights wrap — one near-white graphic, tinted per instance by
+            the blink colours (instanceColor is the tint). */}
+        <meshBasicMaterial map={wrapTextureForHub(garlandTextures, 'garland-lights') || undefined} color="#ffffff" />
       </instancedMesh>
     </group>
   );
@@ -1806,13 +1819,17 @@ function TextureProvider({ onLaunchExternal, appState, hubFirstFrame }) {
   useEffect(() => {
     let isMounted = true;
     const loader = new THREE.TextureLoader();
-    const texKeys = ['propTex', 'bodyTex', 'hullTex', 'tailTex', 'adTex'];
+    const texKeys = ['propTex', 'bodyTex', 'hullTex', 'tailTex', 'adTex', 'backingTex'];
     const urls = [
       '/IMG_3078.jpeg',
       '/IMG_3079.jpeg',
       '/IMG_3077.jpeg',
       '/IMG_3076.jpeg',
-      '/98e9a2ae9bd79f47859ccfabbdbc6f51.jpeg'
+      '/98e9a2ae9bd79f47859ccfabbdbc6f51.jpeg',
+      // Hub graphics (Dec 8, 2026): the tower backing wrap. A missing
+      // catalog entry resolves to null — the loader's error fallback
+      // (a 1x1 grey texture) keeps the tower rendering.
+      texturePath('god-tower-backing')
     ];
     
     let loadedCount = 0;
@@ -2015,6 +2032,11 @@ function TextureProvider({ onLaunchExternal, appState, hubFirstFrame }) {
 // live in lib/god-orbits.js.
 // ---------------------------------------------------------------------------
 function SystemRings() {
+  // System ring wrap (Dec 8, 2026): one near-white band graphic, tinted
+  // per ring by the build (the hsl colour is the tint). Loaded via
+  // useTexture — this sits INSIDE the Suspense boundary in the Canvas.
+  const ringTextures = useHubWrapTextures(['hub-rings.zip']);
+  const systemBand = wrapTextureForHub(ringTextures, 'system-ring');
   return (
     <group position={[MARS_CENTER.x, MARS_CENTER.y, MARS_CENTER.z]}>
       {SYSTEM_RING_RADII.map((R, i) => (
@@ -2022,6 +2044,7 @@ function SystemRings() {
           <mesh rotation-x={Math.PI / 2}>
             <torusGeometry args={[R, 0.2, 8, 256]} />
             <meshBasicMaterial
+              map={systemBand || undefined}
               color={`hsl(${Math.round((i * 360) / SYSTEM_RING_RADII.length)}, 85%, 60%)`}
               transparent
               opacity={0.85}
