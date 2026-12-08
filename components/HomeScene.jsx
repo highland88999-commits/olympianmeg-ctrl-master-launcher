@@ -91,10 +91,14 @@ import {
   shipAirlockCrossing,
   shipExitCrossing,
   shipInteriorEntry,
+  shipCockpitEntry,
+  interiorIdForDockShip,
   shipInteriorExitFrame,
   stepShipInterior,
   startShipFade,
 } from '../lib/ships/mount';
+import { loadFleet, FLEET_CHANGED_EVENT } from '../lib/ships/fleet';
+import { visibleDockShipIds } from '../lib/ships/venus-port';
 import { venusPortPlatformPosition } from './ships/VenusPort';
 
 function MarsBackground({ onSelect }) {
@@ -784,14 +788,33 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
   // toward its speed target so a speed change never pops the camera.
   const gliderDist = useRef(GLIDER_CAM_FOLLOW_DIST);
   // SHIP INTERIOR airlock portals (mount round, Merlin Dec 8, 2026):
-  // computed once from the same inputs ShipsDock uses (the dock is
-  // static after mount), so the entry test and the rendered frames
-  // can never drift apart.
+  // computed from the same inputs ShipsDock uses, filtered to the
+  // ships the fleet owns (Venus Port round, Dec 8, 2026), so the
+  // entry test and the rendered frames can never drift apart.
+  // The dock is no longer static after mount — a build at the
+  // port dispatches ships:fleet-changed, and the portals refresh
+  // from the saved fleet (the just-built ship has no portal yet —
+  // it joins the dock row, and gains its portal, on reload).
   const shipPortalsRef = useRef(null);
   if (!shipPortalsRef.current) {
     const venus = PLANETS.find((v) => v.key === 'venus');
-    shipPortalsRef.current = venus ? shipAirlockPortals(venusPortPlatformPosition(), venus.center) : [];
+    shipPortalsRef.current = venus
+      ? shipAirlockPortals(venusPortPlatformPosition(), venus.center, visibleDockShipIds(loadFleet(), null))
+      : [];
   }
+  useEffect(() => {
+    const onFleetChanged = (e) => {
+      const venus = PLANETS.find((v) => v.key === 'venus');
+      if (!venus) return;
+      const builtShipId = (e && e.detail && e.detail.builtShipId) || null;
+      shipPortalsRef.current = shipAirlockPortals(
+        venusPortPlatformPosition(), venus.center,
+        visibleDockShipIds(loadFleet(), builtShipId),
+      );
+    };
+    window.addEventListener(FLEET_CHANGED_EVENT, onFleetChanged);
+    return () => window.removeEventListener(FLEET_CHANGED_EVENT, onFleetChanged);
+  }, []);
   
   const ATMOSPHERE_Y = 5;
   const PORTAL_POS = [dropTarget[0], ATMOSPHERE_Y, dropTarget[2]];
@@ -1044,6 +1067,7 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
             shipRef.exitAt = state.clock.elapsedTime;
             shipRef.local = null;
             shipRef.exiting = false;
+            shipRef.boardRequested = null;
           });
           return;
         }
@@ -1089,6 +1113,7 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
               shipRef.exitAt = state.clock.elapsedTime;
               shipRef.local = null;
               shipRef.exiting = false;
+              shipRef.boardRequested = null;
             });
             return;
           }
@@ -1115,6 +1140,45 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
         camera.rotation.z = 0; 
         controls.current.lookDeltaX = 0;
         controls.current.lookDeltaY = 0;
+      }
+
+      // CLICK-TO-ENTER (Venus Port round, Dec 8 ~05:58): a tap on a
+      // docked ship (or its airlock frame) set boardRequested — the
+      // same mount path as the portal, but the walker spawns in the
+      // COCKPIT (shipCockpitEntry), facing out through the one-way
+      // mirror. The entry spot is where the walker stands now (the
+      // dock), and the exit yaw faces out of the ship — so every
+      // exit path returns the walker here, facing out, exactly as
+      // the portal entry does. Runs even while standing still (a tap
+      // boards without walking). Ignored while inside / entering.
+      if (shipInteriorRef && shipInteriorRef.current.boardRequested && !shipInteriorRef.current.shipId && !shipInteriorRef.current.entering) {
+        const boardId = shipInteriorRef.current.boardRequested;
+        shipInteriorRef.current.boardRequested = null;
+        const boardPortal = shipPortalsRef.current.find((p) => p.interiorId === boardId);
+        const boardSpot = { x: camera.position.x, y: camera.position.y, z: camera.position.z, exitYaw: boardPortal ? boardPortal.exitYaw : camera.rotation.y };
+        const boardEntry = shipCockpitEntry(boardId);
+        shipInteriorRef.current.entering = true;
+        startShipFade(shipFadeRef && shipFadeRef.current, () => {
+          if (shipInteriorRef.current.mounted && shipInteriorRef.current.mounted !== boardId) {
+            setMountedShip(null);
+          }
+          setMountedShip(boardId);
+          shipInteriorRef.current.mounted = boardId;
+          shipInteriorRef.current.shipId = boardId;
+          shipInteriorRef.current.entrySpot = boardSpot;
+          shipInteriorRef.current.entryYaw = boardEntry ? boardEntry.yaw : boardSpot.exitYaw;
+          shipInteriorRef.current.local = boardEntry ? { x: boardEntry.x, y: boardEntry.y, z: boardEntry.z, vy: 0 } : null;
+          shipInteriorRef.current.entering = false;
+          if (boardEntry) {
+            camera.position.set(
+              SHIP_INTERIOR_POCKET[0] + boardEntry.x,
+              SHIP_INTERIOR_POCKET[1] + boardEntry.y + SHIP_INTERIOR_EYE_HEIGHT_M,
+              SHIP_INTERIOR_POCKET[2] + boardEntry.z,
+            );
+            camera.rotation.order = 'YXZ';
+            camera.rotation.set(camera.rotation.x, boardEntry.yaw, 0);
+          }
+        });
       }
 
       const moveX = controls.current.moveX + (controls.current.keyD - controls.current.keyA);
@@ -1158,6 +1222,7 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
           }
           if (entered) {
             shipInteriorRef.current.entering = true;
+            shipInteriorRef.current.boardRequested = null;
             const spot = { x: prevX, y: prevY, z: prevZ, exitYaw: entered.exitYaw };
             const entry = shipInteriorEntry(entered.interiorId);
             startShipFade(shipFadeRef && shipFadeRef.current, () => {
@@ -2052,6 +2117,9 @@ function HubScene({
   //     preload-only mount unmounts once far)
   //   entering/exiting: a fade/teleport is in flight (guards)
   //   exitRequested: the tap exit (exit pane / console Home) asked
+  //   boardRequested: a tap on a docked ship / airlock frame asked
+  //     to board (click-to-enter) — the interior id to mount, or
+  //     null. Consumed by the SequenceController hub branch.
   //   local: the walker's feet inside the interior {x, y, z, vy}
   const shipInteriorRef = useRef({
     shipId: null,
@@ -2062,6 +2130,7 @@ function HubScene({
     entering: false,
     exiting: false,
     exitRequested: false,
+    boardRequested: null,
     local: null,
   });
   // Which interior scene is mounted (drives the ShipInteriors render
@@ -2072,6 +2141,19 @@ function HubScene({
   // SequenceController interior branch.
   const onRequestShipExit = useCallback(() => {
     if (shipInteriorRef.current) shipInteriorRef.current.exitRequested = true;
+  }, []);
+
+  // CLICK-TO-ENTER (Venus Port round, Dec 8 ~05:58): tapping a
+  // docked ship (or its airlock frame) boards it — the walker
+  // spawns in the COCKPIT, facing out through the one-way
+  // mirror. Sets the board flag; the SequenceController hub
+  // branch consumes it (same mount path as the portal, cockpit
+  // landing instead of the decks). Ignored while already inside
+  // a ship — the portal is the way out, not a re-board.
+  const onBoardShip = useCallback((dockShipId) => {
+    if (!shipInteriorRef.current) return;
+    if (shipInteriorRef.current.shipId) return;
+    shipInteriorRef.current.boardRequested = interiorIdForDockShip(dockShipId);
   }, []);
 
   // Mars realm (Merlin, 2026-10-21): while appState is 'mars_surface'
@@ -2224,7 +2306,7 @@ function HubScene({
                 the dock — the three ships parked near the Venus Port
                 platform, so the player can see what they are building
                 toward. Same gate as the Venus port. */}
-            {!['diving_to_street', 'earth_roam'].includes(appState) && <ShipsDock mountedShip={mountedShip} onRequestExit={onRequestShipExit} />}
+            {!['diving_to_street', 'earth_roam'].includes(appState) && <ShipsDock mountedShip={mountedShip} onRequestExit={onRequestShipExit} onBoardShip={onBoardShip} />}
             {/* User-forged planets on the outward spiral (Merlin, 2026-10-30) */}
             {!['diving_to_street', 'earth_roam'].includes(appState) && <UserPlanets />}
             {/* The planetary system's grand rainbow rings — fixed frame
