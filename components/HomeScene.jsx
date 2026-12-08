@@ -99,7 +99,7 @@ import {
 } from '../lib/ships/mount';
 import { loadFleet, FLEET_CHANGED_EVENT } from '../lib/ships/fleet';
 import { visibleDockShipIds } from '../lib/ships/venus-port';
-import { PLANET_GLOW_SHELL_SCALE, VENUS_RAINBOW_RING } from '../lib/ships/glow';
+import { PLANET_GLOW_SHELL_SCALE, PLANET_SURFACE_EMISSIVE_INTENSITY, VENUS_RAINBOW_RING } from '../lib/ships/glow';
 import { venusPortPlatformPosition } from './ships/VenusPort';
 
 function MarsBackground({ onSelect }) {
@@ -145,7 +145,7 @@ function MarsBackground({ onSelect }) {
     >
       <mesh ref={marsRef} receiveShadow castShadow>
         <sphereGeometry args={[MARS_RADIUS, 64, 64]} />
-        <meshStandardMaterial map={marsMap || undefined} color={marsMap ? '#ffffff' : '#b33900'} roughness={0.9} metalness={0.1} />
+        <meshStandardMaterial map={marsMap || undefined} color={marsMap ? '#ffffff' : '#b33900'} emissiveMap={marsMap || undefined} emissive={marsMap ? '#ffffff' : '#b33900'} emissiveIntensity={PLANET_SURFACE_EMISSIVE_INTENSITY} roughness={0.9} metalness={0.1} />
       </mesh>
 
       <pointLight color="#ff4500" intensity={0.8} distance={150} position={[0, 0, 52.5]} />
@@ -431,7 +431,7 @@ function PlanetBody({ planet, map, ringMap, bumpMap = null, bumpScale = 0, rough
       <group rotation={[0, 0, planet.tilt || 0]}>
         <mesh ref={spinRef}>
           <sphereGeometry args={[planet.radius, 48, 48]} />
-          <meshStandardMaterial ref={matRef} map={map || undefined} bumpMap={bumpMap || undefined} bumpScale={bumpScale} color={map ? '#ffffff' : (planet.color || '#777777')} roughness={roughness} metalness={0.05} />
+          <meshStandardMaterial ref={matRef} map={map || undefined} bumpMap={bumpMap || undefined} bumpScale={bumpScale} color={map ? '#ffffff' : (planet.color || '#777777')} emissiveMap={map || undefined} emissive={map ? '#ffffff' : (planet.color || '#777777')} emissiveIntensity={PLANET_SURFACE_EMISSIVE_INTENSITY} roughness={roughness} metalness={0.05} />
           {isJupiter && spotAnchor && (
             <group position={spotAnchor.position} quaternion={spotAnchor.quaternion}>
               <mesh ref={spotRef}>
@@ -450,7 +450,7 @@ function PlanetBody({ planet, map, ringMap, bumpMap = null, bumpScale = 0, rough
             {planet.rings.rainbow ? (
               <meshBasicMaterial map={rainbowTex || undefined} transparent opacity={VENUS_RAINBOW_RING.opacity} side={THREE.DoubleSide} depthWrite={false} />
             ) : (
-              <meshStandardMaterial map={ringMap || undefined} color={ringMap ? '#ffffff' : '#b8a88f'} roughness={1} metalness={0} side={THREE.DoubleSide} />
+              <meshStandardMaterial map={ringMap || undefined} color={ringMap ? '#ffffff' : '#b8a88f'} emissiveMap={ringMap || undefined} emissive={ringMap ? '#ffffff' : '#b8a88f'} emissiveIntensity={PLANET_SURFACE_EMISSIVE_INTENSITY} roughness={1} metalness={0} side={THREE.DoubleSide} />
             )}
           </mesh>
         )}
