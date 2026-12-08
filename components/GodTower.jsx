@@ -751,7 +751,12 @@ function TowerAdPanel({ slot, stakeTex, color, onLaunchExternal, badgeNumber }) 
         onPointerOut={() => { setHovered(false); document.body.style.cursor = 'default'; }}
       >
         <planeGeometry args={[FACE_PLANE_W, FACE_PLANE_H]} />
-        {videoState.ready ? (
+        {BILLBOARDS_BLANK ? (
+          // All ads removed (Merlin, Dec 8, 2026): the screens render
+          // pure black — no canvas art, no video. meshBasicMaterial
+          // is unlit, so the face is #000000 under any lighting.
+          <meshBasicMaterial color="#000000" />
+        ) : videoState.ready ? (
           // True color: unlit, untinted, exactly the video's pixels —
           // no hover shade, no scrim, nothing on top of the video.
           // The video fills the full face, cover-cropped inside the
