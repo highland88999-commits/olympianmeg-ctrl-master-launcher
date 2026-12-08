@@ -19,6 +19,8 @@ import {
 } from '@/lib/jupiter1/build-mode';
 import { materialById } from '@/lib/economy/materials';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import { texturePath } from '@/lib/textures/catalog';
+import { jupiter1MenuSurface } from '@/lib/jupiter1/wraps';
 
 const ACCENT = '#f4f8ff';
 
@@ -61,6 +63,13 @@ export default function Jupiter1BuildPanel({
     .filter((b) => b.kind === 'mine')
     .reduce((sum, b) => sum + Math.floor(b.accrued || 0), 0);
 
+  // Menu graphics are DOM backgrounds (texturePath, not the 3D
+  // load); a missing graphic falls back to the plain gradient.
+  const panelBg = texturePath(jupiter1MenuSurface('panel'));
+  const calloutBg = texturePath(jupiter1MenuSurface('callout'));
+  const cardBg = texturePath(jupiter1MenuSurface('card'));
+  const collapsedBg = texturePath(jupiter1MenuSurface('collapsed'));
+
   if (collapsed) {
     return (
       <div
@@ -69,6 +78,7 @@ export default function Jupiter1BuildPanel({
         style={{
           position: 'absolute', top: 64, right: 10, zIndex: 6,
           background: 'linear-gradient(rgba(8,12,28,0.96), rgba(8,12,28,0.96))',
+          backgroundImage: collapsedBg ? `url(${collapsedBg})` : undefined, backgroundSize: 'cover',
           border: `1px solid ${ACCENT}`, borderRadius: 999, padding: '4px 6px',
           display: 'flex', alignItems: 'center', gap: 4,
         }}
@@ -92,6 +102,7 @@ export default function Jupiter1BuildPanel({
         position: 'absolute', top: 64, right: 10, zIndex: 6, width: 264,
         maxHeight: 'calc(100% - 220px)', overflowY: 'auto',
         background: 'linear-gradient(rgba(8,12,28,0.96), rgba(8,12,28,0.96))',
+        backgroundImage: panelBg ? `url(${panelBg})` : undefined, backgroundSize: 'cover',
         border: `1px solid ${ACCENT}`, borderRadius: 14, padding: '12px 14px',
         color: '#dfe8f5', fontSize: 12, letterSpacing: 0.5,
       }}
@@ -107,7 +118,7 @@ export default function Jupiter1BuildPanel({
       </div>
 
       {(state.buildings || []).length === 0 && (
-        <div style={{ marginTop: 10, border: '1px solid #9dffb0', borderRadius: 10, padding: '8px 10px', lineHeight: 1.5, background: 'rgba(157,255,176,0.07)' }}>
+        <div style={{ marginTop: 10, border: '1px solid #9dffb0', borderRadius: 10, padding: '8px 10px', lineHeight: 1.5, background: 'rgba(157,255,176,0.07)', backgroundImage: calloutBg ? `url(${calloutBg})` : undefined, backgroundSize: 'cover' }}>
           <div style={{ color: '#9dffb0', letterSpacing: 2, fontSize: 11 }}>START HERE — FREE</div>
           <div style={{ marginTop: 4 }}>
             Your first helium mine in each approach area is FREE — tap a pulsing plot and stake a claim.
@@ -186,7 +197,7 @@ export default function Jupiter1BuildPanel({
             <BuildingRow
               building={selectedBuilding} plots={plots} areas={areas}
               onUpgrade={onUpgrade} onCollect={onCollect} onAssignCrew={onAssignCrew}
-              compact={false} depotBonus={depotBonus}
+              compact={false} depotBonus={depotBonus} cardBg={cardBg}
             />
           )}
         </div>
@@ -210,7 +221,7 @@ export default function Jupiter1BuildPanel({
               key={b.id} building={b} plots={plots} areas={areas}
               onUpgrade={onUpgrade} onCollect={onCollect} onAssignCrew={onAssignCrew}
               onSelectPlot={onSelectPlot} selected={selectedPlotId === b.plotId}
-              depotBonus={depotBonus}
+              depotBonus={depotBonus} cardBg={cardBg}
             />
           ))}
         </div>
@@ -232,7 +243,7 @@ export default function Jupiter1BuildPanel({
   );
 }
 
-function BuildingRow({ building, plots, areas, onUpgrade, onCollect, onAssignCrew, onSelectPlot, selected, compact = true, depotBonus = 0 }) {
+function BuildingRow({ building, plots, areas, onUpgrade, onCollect, onAssignCrew, onSelectPlot, selected, compact = true, depotBonus = 0, cardBg }) {
   const plot = (plots || []).find((p) => p.id === building.plotId);
   const area = plot && plot.areaId ? (areas || []).find((a) => a.id === plot.areaId) : null;
   const cost = upgradeCost(building);
@@ -244,6 +255,7 @@ function BuildingRow({ building, plots, areas, onUpgrade, onCollect, onAssignCre
         marginTop: 8, padding: 8, borderRadius: 10,
         border: selected ? `1px solid ${ACCENT}` : '1px solid #3a4a66',
         background: selected ? 'rgba(244,248,255,0.10)' : 'rgba(0,0,0,0.25)',
+        backgroundImage: cardBg ? `url(${cardBg})` : undefined, backgroundSize: 'cover',
         cursor: onSelectPlot ? 'pointer' : 'default',
       }}
       onClick={onSelectPlot ? () => onSelectPlot(building.plotId) : undefined}
