@@ -50,10 +50,11 @@ import { loadFleet, ownsShip } from '../../lib/ships/fleet';
 import { SHIP_CLASSES, shipById, shipCost } from '../../lib/ships/catalog';
 import { MARS_MINE_MATERIAL_IDS, materialById } from '../../lib/economy/materials';
 import { useBackpack } from '../../lib/backpack/store';
-import { countItem } from '../../lib/backpack/backpack';
+import { countItem, itemsOfKind } from '../../lib/backpack/backpack';
 import { ROTARY_COCKPIT } from '../../lib/ships/rotary';
 import { consoleButtons, CONSOLE_BUTTON_LABELS, shipInteriorDeckRooms } from '../../lib/ships/interiors';
 import { loadPods, savePods, claimPod, releasePod, hasPod } from '../../lib/ships/pods';
+import { MAX_ORBS_ABOARD, orbLabel } from '../../lib/ships/orbs';
 import { panelFitStyle, makePanelCalculatePosition } from '../../lib/ships/html-panel';
 
 const PANEL_STYLE = {
@@ -117,6 +118,14 @@ export default function ShipConsole({
   position = [0, 0, 0],
   rotation = [0, 0, 0],
   onExit = null,
+  // Memory orbs aboard this ship (from the interior scene, which
+  // owns the aboard-orbs state): the placed orbs + the handlers
+  // that move an orb between the backpack and the ship's cabinet.
+  // Absent when the console is rendered without the scene — the
+  // 'orbs' view says so instead of pretending to place.
+  orbAboard = [],
+  onPlaceOrb = null,
+  onTakeOrb = null,
 }) {
   const [panelOpen, setPanelOpen] = useState(false);
   const panelRef = useRef(null);
@@ -128,6 +137,9 @@ export default function ShipConsole({
   const [pods, setPods] = useState(() => loadPods());
   const [askText, setAskText] = useState('');
   const [askAnswer, setAskAnswer] = useState('');
+  // The star picked for Create (default 'yellow', like our sun) —
+  // the 'stars' view picks it, the 'create' view births it.
+  const [pickedStar, setPickedStar] = useState('yellow');
   const backpackRecord = useBackpack();
 
   const buttons = consoleButtons(variant) || [];
@@ -159,20 +171,61 @@ export default function ShipConsole({
   function handleCreate() {
     // The console sits inside the hub boundary, so this call
     // returns createSystem's honest boundary error by design — the
-    // warp prompt is still design-only, never a fake warp.
+    // warp prompt is still design-only, never a fake warp. The
+    // star is the one picked in the 'stars' view (default yellow).
+    const star = STAR_TYPES.find((s) => s.id === pickedStar) || STAR_TYPES.find((s) => s.id === 'yellow');
     const result = createSystem({
       position: { x: 0, y: 0, z: 0 },
-      starType: 'yellow',
+      starType: star.id,
       baseInterior: 'mars-outpost',
       ownerId: null,
     });
     if (result.error === 'inside-boundary') {
-      setNotice('You are inside the hub boundary — fly your long-range ship out past the line to birth a star. Creating from the dock is not a warp; the warp prompt is still design-only.');
+      setNotice(`You are inside the hub boundary — fly your long-range ship out past the line to birth a ${star.name} (${star.heliumCost} helium). Creating from the dock is not a warp; the warp prompt is still design-only.`);
     } else if (result.error) {
       setNotice(`Cannot create here: ${result.error}.`);
     } else {
-      setNotice('System created — it is bookmarked in your systems.');
+      setNotice(`System created — a ${star.name} is born, and it is bookmarked in your systems.`);
       setSystems(loadSystems());
+    }
+  }
+
+  function handlePickStar(starId) {
+    const star = STAR_TYPES.find((s) => s.id === starId);
+    if (!star) return;
+    setPickedStar(star.id);
+    setNotice(`Picked ${star.name} — ${star.heliumCost} helium to birth. Create uses this star.`);
+  }
+
+  function handlePlaceOrb(uid) {
+    if (!onPlaceOrb) {
+      setNotice('This console is not wired to the ship cabinet — walk to the bridge or cockpit console aboard the ship.');
+      return;
+    }
+    const result = onPlaceOrb(uid);
+    if (result && result.error === 'cabinet-full') {
+      setNotice(`The cabinet is full (${MAX_ORBS_ABOARD} orbs) — take one back to the pack first.`);
+    } else if (result && result.error === 'already-aboard') {
+      setNotice('That orb is already aboard this ship.');
+    } else if (result && result.error) {
+      setNotice(`Cannot place the orb: ${result.error}.`);
+    } else {
+      setNotice('Orb placed aboard — it sits in the ship cabinet now.');
+    }
+  }
+
+  function handleTakeOrb(orbId) {
+    if (!onTakeOrb) {
+      setNotice('This console is not wired to the ship cabinet — walk to the bridge or cockpit console aboard the ship.');
+      return;
+    }
+    const result = onTakeOrb(orbId);
+    if (result && result.error === 'not-aboard') {
+      setNotice('That orb is not aboard this ship.');
+    } else if (result && result.error) {
+      setNotice(`Cannot take the orb back: ${result.error}.`);
+    } else {
+      setNotice('Orb back in your pack.');
     }
   }
 
@@ -245,23 +298,30 @@ export default function ShipConsole({
       return (
         <div>
           <button type="button" onClick={() => openView('menu')} style={BACK_STYLE}>← Back</button>
-          <p style={{ fontSize: 12, opacity: 0.85 }}>Pick a star — this chooses what you birth. Creating happens past the hub boundary, and each star costs its helium.</p>
+          <p style={{ fontSize: 12, opacity: 0.85 }}>Pick a star — this chooses what you birth. Creating happens past the hub boundary, and each star costs its helium. Create uses the star you pick here.</p>
           {STAR_TYPES.map((s) => (
             <div key={s.id} style={{ borderTop: '1px solid rgba(201,168,106,0.4)', padding: '8px 0', fontSize: 13 }}>
               <strong>{s.name}</strong> — {s.heliumCost} helium · {s.temp}
+              {pickedStar === s.id ? (
+                <span style={{ marginLeft: 8, color: '#ffd76a', fontWeight: 700 }}>Picked ✓</span>
+              ) : (
+                <button type="button" onClick={() => handlePickStar(s.id)} style={{ ...BUTTON_STYLE, marginTop: 4 }}>Pick this star</button>
+              )}
             </div>
           ))}
         </div>
       );
     }
     if (view === 'create') {
+      const star = STAR_TYPES.find((s) => s.id === pickedStar) || STAR_TYPES.find((s) => s.id === 'yellow');
       return (
         <div>
           <button type="button" onClick={() => openView('menu')} style={BACK_STYLE}>← Back</button>
           <p style={{ fontSize: 12, opacity: 0.85 }}>
             Birth a solar system where you stand — past the hub boundary. The star is born right where you are, its coordinates are your position, and the first 3 planets seed themselves. Base interiors to choose from: {BASE_INTERIOR_OPTIONS.join(', ')}.
           </p>
-          <button type="button" onClick={handleCreate} style={BUTTON_STYLE}>Try to create here</button>
+          <p style={{ fontSize: 13 }}>Picked star: <strong>{star.name}</strong> — {star.heliumCost} helium to birth. <button type="button" onClick={() => openView('stars')} style={BACK_STYLE}>Change star</button></p>
+          <button type="button" onClick={handleCreate} style={BUTTON_STYLE}>Try to create here (a {star.name})</button>
         </div>
       );
     }
@@ -364,7 +424,54 @@ export default function ShipConsole({
               {r.props.length > 0 && <div style={{ fontSize: 12, opacity: 0.85 }}>{r.props.map((p) => p.label).join(' · ')}</div>}
             </div>
           ))}
+          {view === 'food' && (
+            <button type="button" onClick={() => openView('order')} style={BUTTON_STYLE}>Order food &amp; groceries</button>
+          )}
           {view === 'medbay' && <p style={{ fontSize: 12, opacity: 0.8 }}>The Med Bay console is on the wall by the entrance — walk down and use it there.</p>}
+        </div>
+      );
+    }
+    if (view === 'order') {
+      return (
+        <div>
+          <button type="button" onClick={() => openView('food')} style={BACK_STYLE}>← Back</button>
+          <p style={{ fontSize: 12, opacity: 0.85 }}>Order groceries &amp; takeout — coming soon.</p>
+          <p style={{ fontSize: 13 }}>Orders go through the real apps to your real door — payment and delivery run through the app&apos;s own checkout, never through this console. Merlin picks which grocery and takeout apps list first — until he does, there is nothing honest to list here, and no app is invented. Delivery addresses attach to your Olympus account, never visible to anyone else, kept only if you choose.</p>
+        </div>
+      );
+    }
+    if (view === 'orbs') {
+      const packOrbs = itemsOfKind(backpackRecord, 'memory-orb');
+      const aboard = Array.isArray(orbAboard) ? orbAboard : [];
+      const wired = typeof onPlaceOrb === 'function' && typeof onTakeOrb === 'function';
+      return (
+        <div>
+          <button type="button" onClick={() => openView('menu')} style={BACK_STYLE}>← Back</button>
+          <p style={{ fontSize: 12, opacity: 0.85 }}>Memory Orbs — your own cabinet aboard this ship ({aboard.length}/{MAX_ORBS_ABOARD} slots). Place an orb from your pack aboard, or take one back. This is the ship&apos;s cabinet, not the Vault — the Vault (maker, terminal, copy rules) lives in Ana Stelline&apos;s lab and needs Merlin&apos;s word.</p>
+          {!wired && <p style={{ fontSize: 13 }}>This console is not wired to the ship cabinet — walk to the bridge or cockpit console aboard the ship to place orbs.</p>}
+          {wired && packOrbs.length === 0 && aboard.length === 0 && (
+            <p style={{ fontSize: 13 }}>No memory orbs yet — make one in Blade Runner and carry it here in your pack.</p>
+          )}
+          {wired && packOrbs.map((e) => {
+            const label = orbLabel({ id: e.id, title: (e.meta && e.meta.title) || e.name, creator: e.meta && e.meta.creator, createdAtMs: e.meta && e.meta.createdAtMs, memoryType: e.meta && e.meta.memoryType });
+            return (
+              <div key={e.uid} style={{ borderTop: '1px solid rgba(201,168,106,0.4)', padding: '8px 0', fontSize: 13 }}>
+                <strong>{label.title}</strong>
+                {label.byline && <div style={{ fontSize: 12, opacity: 0.85 }}>{label.byline}</div>}
+                <button type="button" onClick={() => handlePlaceOrb(e.uid)} style={BUTTON_STYLE}>Place aboard this ship</button>
+              </div>
+            );
+          })}
+          {wired && aboard.map((orb) => {
+            const label = orbLabel(orb);
+            return (
+              <div key={orb.id} style={{ borderTop: '1px solid rgba(201,168,106,0.4)', padding: '8px 0', fontSize: 13 }}>
+                <strong>{label.title}</strong> <span style={{ fontSize: 12, opacity: 0.85 }}>— aboard this ship</span>
+                {label.byline && <div style={{ fontSize: 12, opacity: 0.85 }}>{label.byline}</div>}
+                <button type="button" onClick={() => handleTakeOrb(orb.id)} style={BUTTON_STYLE}>Take back to my pack</button>
+              </div>
+            );
+          })}
         </div>
       );
     }
