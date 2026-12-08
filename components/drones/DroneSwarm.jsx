@@ -32,6 +32,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { registerGlowMaterial } from '../../lib/glow-distance';
 import * as THREE from 'three';
 import {
   spawnDroneSwarm,
@@ -227,6 +228,23 @@ export default function DroneSwarm({ onDroneSelect, activeAngle }) {
     },
     [bodyMat, goldMat, inlayMat, lensMat],
   );
+
+  // GLOW RULE (Merlin, Dec 8): the body, gold inlay, omega inlay
+  // and lens all brighten with distance, up to the one unified
+  // maximum. The materials are shared across the swarm, so they
+  // anchor to the first drone's group — the formation flies
+  // together, all roughly the same distance from the camera.
+  // A material that does not glow yet (a wrap that has not
+  // loaded) is left alone by the driver until its emissiveMap
+  // lands.
+  useEffect(() => {
+    const anchor = groupRefs.current[0];
+    if (!anchor) return undefined;
+    const offs = [bodyMat, goldMat, inlayMat, lensMat]
+      .filter((m) => m && m.emissiveIntensity !== undefined)
+      .map((m) => registerGlowMaterial(m, anchor));
+    return () => { offs.forEach((off) => off()); };
+  }, [bodyMat, goldMat, inlayMat, lensMat]);
 
   // Follow: the hub camera IS the walker — read it live every frame,
   // ease the swarm onto its formation slots above it, face the lens
