@@ -36,9 +36,13 @@ test('growth factor is 2 (measured off Merlin\'s drawing: ratios ~2.6/2.1/1.4, m
   assert.equal(ORBIT_RING_GROWTH, 2);
 });
 
-test('hub edge is the outermost god lane plus satellite bulk — the hub is not rebuilt', () => {
-  assert.equal(MAX_BAND_RADIUS, 231);
-  assert.ok(approx(HUB_EDGE_RADIUS, 231 + 14.7));
+test('hub edge is pinned to 245.7 — it no longer tracks the god-planet ring', () => {
+  // Symmetry round (Dec 8, 2026): the god planets moved out to ring 3
+  // (MAX_BAND_RADIUS is now 1965.6), so the hub edge is pinned to its
+  // literal 245.7 instead of following the outermost god lane — the
+  // hub itself is not rebuilt.
+  assert.equal(MAX_BAND_RADIUS, 1965.6);
+  assert.equal(HUB_EDGE_RADIUS, 245.7);
   assert.equal(GOD_BANDS.length, 24);
   assert.equal(ORBIT_CENTER.x, 0);
   assert.equal(ORBIT_CENTER.y, 35);
@@ -46,19 +50,19 @@ test('hub edge is the outermost god lane plus satellite bulk — the hub is not 
 });
 
 test('ring radii follow r_n = r_0 x k^n, strictly increasing, gaps growing', () => {
-  assert.equal(HUB_ORBIT_RING_COUNT, 3);
+  assert.equal(HUB_ORBIT_RING_COUNT, 4);
   assert.deepEqual(
     HUB_ORBIT_RING_RADII.map((r) => Math.round(r * 10) / 10),
-    [491.4, 982.8, 1965.6]
+    [491.4, 982.8, 1965.6, 3931.2]
   );
-  for (let n = 1; n <= 3; n++) {
+  for (let n = 1; n <= 4; n++) {
     assert.ok(approx(hubOrbitRingRadius(n), HUB_EDGE_RADIUS * 2 ** n));
     assert.ok(approx(hubOrbitRingRadius(n + 1) / hubOrbitRingRadius(n), 2));
   }
   const gaps = HUB_ORBIT_RING_RADII.map((r, i) =>
     i === 0 ? r - HUB_EDGE_RADIUS : r - HUB_ORBIT_RING_RADII[i - 1]
   );
-  assert.ok(gaps[0] < gaps[1] && gaps[1] < gaps[2], 'gaps grow outward: ' + gaps.join(', '));
+  assert.ok(gaps[0] < gaps[1] && gaps[1] < gaps[2] && gaps[2] < gaps[3], 'gaps grow outward: ' + gaps.join(', '));
 });
 
 test('ring boundaries sit at the geometric midpoints between rings', () => {
@@ -84,9 +88,12 @@ test('ringIndexForDistance: near -> inner, far -> outer, open-ended', () => {
 test('existing worlds keep their places: the rule only assigns, nothing moves', () => {
   // Every existing house planet, run through the rule, lands on a ring —
   // and its TABLE position is untouched (placePlanetOnRing never mutates).
+  // Symmetry round (Dec 8, 2026): ALL nine planets now sit on ring 1
+  // (491.4) — uranus and neptune moved in from ring 2, and the baseball
+  // joined them on ring 1, slot 2.
   const expected = {
     mercury: 1, vesta: 1, tempest: 1, venus: 1,
-    jupiter: 1, saturn: 1, uranus: 2, neptune: 2,
+    jupiter: 1, saturn: 1, uranus: 1, neptune: 1,
     // Miles' vault (Nov 28, 2026): house planet on ring 1, slot 0.
     'miles-vault': 1,
   };
@@ -116,12 +123,16 @@ test('a new planet at the hub centre still lands on ring 1 (no direction, +X fal
 });
 
 // --- The analytic home model is untouched ----------------------------------
+// (The satellites still match the render; they just sit on ring 3 now.)
 
 test('analytic satellite model unchanged: orbitPositionFor still equals menuSatellitePosition', () => {
   for (let i = 0; i < GOD_BANDS.length; i++) {
     const p = menuSatellitePosition(i, 42);
     assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z));
-    assert.ok(dist(p, ORBIT_CENTER) > 190 && dist(p, ORBIT_CENTER) < 240);
+    // Symmetry round (Dec 8, 2026): the god planets sit on ring 3 —
+    // 1965.6 from the hub centre, not 190–240. They read only when
+    // flown out to, not from spawn.
+    assert.ok(approx(dist(p, ORBIT_CENTER), 1965.6, 1));
   }
   const p = orbitPositionFor('chess', 42);
   const q = menuSatellitePosition(0, 42);
