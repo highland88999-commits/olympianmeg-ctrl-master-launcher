@@ -1,0 +1,113 @@
+// components/ships/ShipInteriors.jsx
+// SHIP INTERIORS MANAGER — airlock portals on the docked ships +
+// the mounted interior scene (ship interior mount, Merlin Dec 8,
+// 2026).
+//
+// One interior at a time (Blade Runner pattern): approach within
+// 30 m preloads, exit caches 30 s, entering a different ship
+// unloads the prior interior first. The interior scene sits in a
+// far pocket (SHIP_INTERIOR_POCKET, y = -3000) so it is invisible
+// from the hub; the seal holds because the pocket is far away and
+// the interior is a closed box. The portal is the only way in; the
+// exit portal (tap the pane, or walk back through the frame, or
+// Home on any console) returns the walker to the exact dock spot
+// facing out.
+//
+// The walker movement + entry/exit detection live in
+// SequenceController (components/HomeScene.jsx) — the hub camera IS
+// the walker, and only the controller owns it. This component only
+// renders: the portal frames on the docked ships and the mounted
+// interior scene at the pocket. It never moves the walker itself.
+//
+// Rendered by ShipsDock (next to the ships), under the same
+// appState gate. The dock layout entries arrive as props, so the
+// frames sit exactly on the rendered ships.
+
+'use client';
+
+import { useMemo } from 'react';
+import * as THREE from 'three';
+import { SHIP_INTERIOR_POCKET, airlockPortalForEntry } from '../../lib/ships/mount';
+import ShipInteriorScene from './ShipInteriorScene';
+
+/** Olympus gold — the airlock neon (matches the interior exit frame). */
+const SHIP_PORTAL_NEON = '#c9a227';
+
+/** Name plate texture (Blade Runner portal pattern): dark plate,
+ *  gold border, ship name + AIRLOCK. */
+function namePlateTexture(label, color) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 96;
+  const g = c.getContext('2d');
+  g.fillStyle = '#0a0a12';
+  g.fillRect(0, 0, 512, 96);
+  g.strokeStyle = color;
+  g.lineWidth = 4;
+  g.strokeRect(4, 4, 504, 88);
+  g.fillStyle = color;
+  g.font = 'bold 40px sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(label.toUpperCase(), 256, 50);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** The neon frame + name plate + glow face, in the portal's own
+ *  frame: local +x runs along the face, local +z points OUT of the
+ *  frame's front (toward the walker). 3 m wide x 4 m tall, base at
+ *  local y = 0. */
+function ShipPortalFrame({ portal }) {
+  const plateTex = useMemo(
+    () => namePlateTexture(`${portal.interiorId} — airlock`, SHIP_PORTAL_NEON),
+    [portal.interiorId],
+  );
+  const ry = Math.atan2(portal.normal.x, portal.normal.z);
+  return (
+    <group position={[portal.x, portal.y0, portal.z]} rotation-y={ry}>
+      {/* glow face */}
+      <mesh position={[0, 2, 0.02]}>
+        <planeGeometry args={[2.7, 3.7]} />
+        <meshBasicMaterial color={SHIP_PORTAL_NEON} transparent opacity={0.16} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
+      </mesh>
+      {/* neon frame: 4 bars, 3 m wide x 4 m tall */}
+      <mesh position={[0, 3.95, 0.05]}><boxGeometry args={[3.2, 0.12, 0.12]} /><meshBasicMaterial color={SHIP_PORTAL_NEON} toneMapped={false} /></mesh>
+      <mesh position={[0, 0.05, 0.05]}><boxGeometry args={[3.2, 0.12, 0.12]} /><meshBasicMaterial color={SHIP_PORTAL_NEON} toneMapped={false} /></mesh>
+      <mesh position={[-1.55, 2, 0.05]}><boxGeometry args={[0.12, 4, 0.12]} /><meshBasicMaterial color={SHIP_PORTAL_NEON} toneMapped={false} /></mesh>
+      <mesh position={[1.55, 2, 0.05]}><boxGeometry args={[0.12, 4, 0.12]} /><meshBasicMaterial color={SHIP_PORTAL_NEON} toneMapped={false} /></mesh>
+      {/* name plate above the frame */}
+      <mesh position={[0, 4.7, 0.05]}>
+        <planeGeometry args={[4.4, 0.82]} />
+        <meshBasicMaterial map={plateTex} transparent toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
+export default function ShipInteriors({ layout = [], mountedShip = null, onRequestExit = null }) {
+  const portals = useMemo(() => {
+    const out = [];
+    for (const entry of layout) {
+      const portal = airlockPortalForEntry(entry);
+      if (portal) out.push(portal);
+    }
+    return out;
+  }, [layout]);
+
+  return (
+    <group>
+      {portals.map((portal) => (
+        <ShipPortalFrame key={`airlock-${portal.shipId}`} portal={portal} />
+      ))}
+      {mountedShip && (
+        <ShipInteriorScene
+          shipId={mountedShip}
+          position={SHIP_INTERIOR_POCKET}
+          onExit={onRequestExit}
+        />
+      )}
+    </group>
+  );
+}
