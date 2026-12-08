@@ -32,6 +32,11 @@ import {
   jupiter1CrewDeckSurfaceForPlot,
   jupiter1DepotSurfaceForPlot,
   jupiter1MenuSurface,
+  jupiter1PlotMarkerSurfaceForPlot,
+  jupiter1StationBeaconSurfaceForArea,
+  jupiter1StationMastSurfaceForArea,
+  jupiter1RigBeaconSurfaceForPlot,
+  jupiter1RigMastSurfaceForPlot,
 } from '@/lib/jupiter1/wraps';
 import { useJupiter1WrapTextures, wrapTextureForJupiter1 } from './jupiter1Textures';
 import {
@@ -204,6 +209,10 @@ function Station({ area, selected, textures }) {
   const ringTex = wrapTextureForJupiter1(textures, jupiter1StationSurfaceForArea(area.id, 'ring'));
   const ringGlowTex = useGlowBandTexture(ringTex, tint, 88);
   const deckTex = wrapTextureForJupiter1(textures, jupiter1StationSurfaceForArea(area.id, 'deck'));
+  // The beacon sphere is unlit — the area orb graphic IS the light.
+  // The mast is plain grey metal: map only, no glow, no scroll.
+  const beaconTex = wrapTextureForJupiter1(textures, jupiter1StationBeaconSurfaceForArea(area.id));
+  const mastTex = wrapTextureForJupiter1(textures, jupiter1StationMastSurfaceForArea(area.id));
   return (
     <group position={[station.x, station.y, station.z]}>
       {/* Floating platform: a ring + deck + beacon. */}
@@ -218,11 +227,11 @@ function Station({ area, selected, textures }) {
       </mesh>
       <mesh ref={beaconRef} position={[0, 5, 0]}>
         <sphereGeometry args={[1.6, 16, 12]} />
-        <meshBasicMaterial color={selected ? HELIUM_PALE : tint} />
+        <meshBasicMaterial map={beaconTex || undefined} color={beaconTex ? '#ffffff' : (selected ? HELIUM_PALE : tint)} />
       </mesh>
       <mesh position={[0, 2.2, 0]}>
         <cylinderGeometry args={[0.25, 0.25, 5, 8]} />
-        <meshStandardMaterial color="#8a93a5" roughness={0.5} metalness={0.6} />
+        <meshStandardMaterial map={mastTex || undefined} color={mastTex ? '#ffffff' : '#8a93a5'} roughness={0.5} metalness={0.6} />
       </mesh>
     </group>
   );
@@ -233,6 +242,8 @@ function PlotPad({ plot, selected, onSelectPlot, dragMovedRef, textures }) {
   const pos = [plot.x, plot.y, plot.z];
   const ringTex = wrapTextureForJupiter1(textures, jupiter1PlotSurfaceForPlot(plot.id));
   const ringGlowTex = useGlowBandTexture(ringTex, selected ? HELIUM_PALE : tint, 31);
+  // The marker sphere is unlit — the area orb graphic IS the light.
+  const markerTex = wrapTextureForJupiter1(textures, jupiter1PlotMarkerSurfaceForPlot(plot.id));
   return (
     <group position={pos}>
       {/* Faint outlined pad on an unclaimed plot — tap to claim. */}
@@ -250,7 +261,7 @@ function PlotPad({ plot, selected, onSelectPlot, dragMovedRef, textures }) {
       <GlowScroll texture={ringGlowTex} />
       <mesh position={[0, 0.4, 0]}>
         <sphereGeometry args={[0.9, 12, 10]} />
-        <meshBasicMaterial color={selected ? HELIUM_PALE : tint} transparent opacity={0.9} />
+        <meshBasicMaterial map={markerTex || undefined} color={markerTex ? '#ffffff' : (selected ? HELIUM_PALE : tint)} transparent opacity={0.9} />
       </mesh>
     </group>
   );
@@ -275,6 +286,10 @@ function MineRig({ plot, building, selected, onSelectPlot, dragMovedRef, texture
   const borderGlowTex = useGlowBandTexture(borderTex, selected ? HELIUM_PALE : tint, 33);
   const scoopTex = wrapTextureForJupiter1(textures, jupiter1RigSurfaceForPlot(plot.id, 'scoop'));
   const tankGlowTex = wrapTextureForJupiter1(textures, jupiter1RigSurfaceForPlot(plot.id, 'tank'));
+  // The rig beacon sphere is unlit — the helium-pale orb graphic IS
+  // the light. The mast is plain grey metal: map only, no glow, no scroll.
+  const beaconTex = wrapTextureForJupiter1(textures, jupiter1RigBeaconSurfaceForPlot(plot.id));
+  const mastTex = wrapTextureForJupiter1(textures, jupiter1RigMastSurfaceForPlot(plot.id));
   return (
     <group
       position={pos}
@@ -305,11 +320,11 @@ function MineRig({ plot, building, selected, onSelectPlot, dragMovedRef, texture
       </mesh>
       <mesh position={[2.6, 3.4, 0]}>
         <sphereGeometry args={[0.55, 10, 8]} />
-        <meshBasicMaterial color={HELIUM_PALE} />
+        <meshBasicMaterial map={beaconTex || undefined} color={beaconTex ? '#ffffff' : HELIUM_PALE} />
       </mesh>
       <mesh position={[2.6, 2.2, 0]}>
         <cylinderGeometry args={[0.12, 0.12, 2.4, 8]} />
-        <meshStandardMaterial color="#8a93a5" roughness={0.5} metalness={0.6} />
+        <meshStandardMaterial map={mastTex || undefined} color={mastTex ? '#ffffff' : '#8a93a5'} roughness={0.5} metalness={0.6} />
       </mesh>
     </group>
   );
