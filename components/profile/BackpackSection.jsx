@@ -32,6 +32,7 @@ import {
   equippedWeaponEntry,
   itemsOfKind,
   lightsaberEntry,
+  memoryOrbByline,
   setActiveWeapon,
   setBackpackStyle,
 } from '@/lib/backpack/backpack';
@@ -322,6 +323,9 @@ export default function BackpackSection() {
                       <div className="min-w-0 flex-1">
                         <span className="font-semibold text-neutral-100">{e.name}</span>
                         {e.qty > 1 && <span className="text-neutral-400 text-xs"> × {e.qty}</span>}
+                        {e.kind === 'memory-orb' && memoryOrbByline(e) && (
+                          <span className="block text-xs text-neutral-400 mt-0.5">{memoryOrbByline(e)}</span>
+                        )}
                         {e.kind === 'weapon' && e.meta && (
                           <span className="text-xs text-neutral-400">
                             {' '}{e.meta.weaponClass || 'blade'}
