@@ -3,13 +3,29 @@
 // spacecraft push, Merlin Dec 6, 2026).
 //
 // The port is a PREMADE BASE (built by us, not by the user) that
-// sticks out of Venus in the hub — and it must look like part of
-// the planet, so it wears Venus colours (cream + ochre) and grows
-// out of the surface along the planet's outward line. Entering the
-// port spawns you inside it, outside the solar system boundary.
-// You build your SHIP at the port: click the platform to build it,
-// paid with Mars-2 resources (iron-ore, silicon, titanium-ore,
-// water-ice) from the backpack.
+// sticks out of Venus in the hub and grows out of the surface along
+// the planet's outward line. Entering the port spawns you inside it,
+// outside the solar system boundary. You build your SHIP at the
+// port: click the platform to build it, paid with Mars-2 resources
+// (iron-ore, silicon, titanium-ore, water-ice) from the backpack.
+//
+// WRAPS (Venus Port round, Merlin Dec 8, 2026): the port wears dark
+// blue metallic (Merlin's call) — arm, dome, both hab modules (one
+// shared graphic) and the platform, through texturePath() +
+// useTexture, one load for the port, mirrored edges. The beacon
+// stays a glowing light and the dome door stays invisible — neither
+// ever gets a texture. A missing texture falls back to plain dark
+// blue, so a graphic never blanks a mesh.
+//
+// SPAWN (Venus Port round): buying a ship renders it ON the
+// platform, centred, at its dock scale (lib/ships/venus-port.js
+// platformSpawn — bottom offsets measured from the specs). The
+// build dispatches ships:fleet-changed after the save so the dock,
+// the portal frames and the hub entry test all refresh from the
+// saved fleet; the just-built ship stays off the dock row while it
+// sits on the platform (one of each class) and joins the dock on
+// reload. The platform-spawned ship has no airlock portal yet —
+// that is a follow-up, recorded in the round's STATE.md.
 //
 // Mounted by components/HomeScene.jsx — the ONE HomeScene touch
 // for this part, a single delimited mount line. Self-contained:
@@ -20,18 +36,31 @@
 
 import { useState, useMemo } from 'react';
 import * as THREE from 'three';
-import { Html } from '@react-three/drei';
+import { Html, useTexture } from '@react-three/drei';
 import { PLANETS } from '../../lib/god-orbits';
 import { SHIP_CLASSES, shipCost } from '../../lib/ships/catalog';
-import { loadFleet, saveFleet, buildShip, ownsShip } from '../../lib/ships/fleet';
+import { texturePath } from '../../lib/textures/catalog';
+import { loadFleet, saveFleet, buildShip, ownsShip, notifyFleetChanged } from '../../lib/ships/fleet';
+import { platformSpawn } from '../../lib/ships/venus-port';
+import { PORT_GLOW, PORT_PLATFORM_LIGHT } from '../../lib/ships/glow';
 import { MARS_MINE_MATERIAL_IDS, materialById } from '../../lib/economy/materials';
 import { useBackpack, updateBackpack } from '../../lib/backpack/store';
 import { countItem, removeItem } from '../../lib/backpack/backpack';
+import OdysseyShip from './OdysseyShip';
+import RotaryShip from './RotaryShip';
+import PlaceusShip from './PlaceusShip';
 
 const VENUS_KEY = 'venus';
 
 /** The port's dock arm length, in hub units, out from the surface. */
 export const VENUS_PORT_ARM_LENGTH = 70;
+
+/** Fallback dark blue metal when a wrap texture misses — the port
+ *  still reads dark blue metallic, never blank. */
+const PORT_FALLBACK_BLUE = '#1e3a5f';
+
+/** The port's wrap catalog ids, first-seen order. */
+const PORT_WRAP_IDS = ['venus-port-arm', 'venus-port-dome', 'venus-port-hab', 'venus-port-platform'];
 
 /** Position of the port platform, derived from Venus (single source of truth). */
 export function venusPortPlatformPosition() {
@@ -46,12 +75,75 @@ export function venusPortPlatformPosition() {
   };
 }
 
+/** The ship a purchase just spawned on the platform, rendered at
+ *  its dock scale, centred on the pad (lib/ships/venus-port.js).
+ *  Long-axis ships lie along the port's local X (the platform is
+ *  circular, r26); the Ixion is a disc, so its orientation does not
+ *  matter. */
+function PlatformSpawnedShip({ shipId }) {
+  const spawn = platformSpawn(shipId);
+  if (!spawn) return null;
+  return (
+    <group position={spawn.position} rotation={[0, spawn.rotationY, 0]} scale={spawn.scale}>
+      {shipId === 'astraeus' && <OdysseyShip position={[0, 0, 0]} scale={1} />}
+      {shipId === 'ixion-small' && <RotaryShip version="small" position={[0, 0, 0]} scale={1} />}
+      {shipId === 'ixion-long' && <RotaryShip version="long" position={[0, 0, 0]} scale={1} />}
+      {shipId === 'placeus' && <PlaceusShip position={[0, 0, 0]} scale={1} />}
+    </group>
+  );
+}
+
 export default function VenusPort() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [inside, setInside] = useState(false);
   const [notice, setNotice] = useState('');
   const [fleet, setFleet] = useState(() => loadFleet());
+  // The ship the last purchase spawned on the platform (this
+  // session) — it stays off the dock row while it sits here.
+  const [spawnedShipId, setSpawnedShipId] = useState(null);
   const backpackRecord = useBackpack();
+
+  // The port's four wraps, one load (the ship wrap pattern —
+  // useTexture with the texturePath() urls, mirrored edges).
+  const portTextureUrls = useMemo(
+    () => PORT_WRAP_IDS.map((id) => texturePath(id)).filter(Boolean),
+    [],
+  );
+  const portLoaded = useTexture(portTextureUrls);
+  const portTextures = useMemo(() => {
+    const map = {};
+    const list = Array.isArray(portLoaded) ? portLoaded : [portLoaded];
+    // urls filters out null paths, so list[i] lines up with the
+    // ids whose path exists; ids with no path stay absent (null).
+    let j = 0;
+    for (const id of PORT_WRAP_IDS) {
+      if (!texturePath(id)) continue;
+      if (list[j]) {
+        // Mirrored at every edge + sRGB, the ship wrap
+        // pattern — the emissiveMap below reads true only in
+        // the same colour space as the map.
+        list[j].wrapS = THREE.MirroredRepeatWrapping;
+        list[j].wrapT = THREE.MirroredRepeatWrapping;
+        list[j].colorSpace = THREE.SRGBColorSpace;
+        map[id] = list[j];
+      }
+      j += 1;
+    }
+    return map;
+  }, [portLoaded]);
+
+  // A wrapped port surface: the dark blue metallic graphic, or the
+  // plain dark blue fallback when the texture misses.
+  // PORT GLOW (Venus Port round, Dec 8): every port surface also
+  // emits cool steel blue at low intensity — the wrap is the
+  // surface, the glow is the light — so the port reads as a
+  // glowing station, not a dark metal block. The blue sits
+  // with the gold beacon (complementary), it does not fight it.
+  function portMaterial(surfaceId) {
+    const tex = portTextures[surfaceId];
+    if (!tex) return <meshStandardMaterial color={PORT_FALLBACK_BLUE} emissive={PORT_GLOW.emissive} emissiveIntensity={PORT_GLOW.emissiveIntensity} roughness={0.55} metalness={0.7} />;
+    return <meshStandardMaterial map={tex} emissiveMap={tex} color="#ffffff" emissive={PORT_GLOW.emissive} emissiveIntensity={PORT_GLOW.emissiveIntensity} roughness={0.55} metalness={0.7} />;
+  }
 
   const venus = useMemo(() => PLANETS.find((p) => p.key === VENUS_KEY) || null, []);
   const mount = useMemo(() => {
@@ -87,28 +179,32 @@ export default function VenusPort() {
     });
     saveFleet(result.fleet);
     setFleet(result.fleet);
+    // The purchase spawns on the platform, and the dock, the portal
+    // frames and the hub entry test refresh from the saved fleet.
+    setSpawnedShipId(shipId);
+    notifyFleetChanged(shipId);
     setNotice('Ship built — it is waiting on the platform.');
   }
 
   return (
     <group position={mount.position} quaternion={mount.quaternion}>
-      {/* Dock arm — grows out of Venus, Venus colours so it reads as part of the planet. */}
+      {/* Dock arm — grows out of Venus, dark blue metallic. */}
       <mesh position={[0, VENUS_PORT_ARM_LENGTH / 2, 0]}>
         <cylinderGeometry args={[5, 9, VENUS_PORT_ARM_LENGTH, 12]} />
-        <meshStandardMaterial color="#d8b98a" roughness={0.9} metalness={0.05} />
+        {portMaterial('venus-port-arm')}
       </mesh>
       {/* Premade base — dome + hab modules at the arm's root, hugging the surface. */}
       <mesh position={[0, 6, 0]}>
         <sphereGeometry args={[14, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2]} />
-        <meshStandardMaterial color="#c9a86a" roughness={0.9} metalness={0.05} />
+        {portMaterial('venus-port-dome')}
       </mesh>
       <mesh position={[12, 3, 6]} rotation={[0, 0, Math.PI / 2]}>
         <cylinderGeometry args={[3, 3, 16, 12]} />
-        <meshStandardMaterial color="#b98a4a" roughness={0.9} metalness={0.05} />
+        {portMaterial('venus-port-hab')}
       </mesh>
       <mesh position={[-12, 3, -6]} rotation={[0, 0, Math.PI / 2]}>
         <cylinderGeometry args={[3, 3, 16, 12]} />
-        <meshStandardMaterial color="#b98a4a" roughness={0.9} metalness={0.05} />
+        {portMaterial('venus-port-hab')}
       </mesh>
       {/* The platform — click it to build your ship. */}
       <mesh
@@ -116,14 +212,21 @@ export default function VenusPort() {
         onClick={(e) => { e.stopPropagation(); setPanelOpen(true); setInside(false); }}
       >
         <cylinderGeometry args={[26, 26, 3, 32]} />
-        <meshStandardMaterial color="#e8d5a8" roughness={0.8} metalness={0.1} />
+        {portMaterial('venus-port-platform')}
       </mesh>
-      {/* Beacon light on the platform rim. */}
+      {/* The ship a purchase just built, spawned on the platform. */}
+      {spawnedShipId && <PlatformSpawnedShip shipId={spawnedShipId} />}
+      {/* Beacon light on the platform rim — a light, never a texture. */}
       <mesh position={[0, VENUS_PORT_ARM_LENGTH + 6, 0]}>
         <sphereGeometry args={[1.6, 16, 16]} />
         <meshStandardMaterial color="#ffd76a" emissive="#ffbe4a" emissiveIntensity={1.4} />
       </mesh>
       <pointLight color="#ffd76a" intensity={0.6} distance={60} position={[0, VENUS_PORT_ARM_LENGTH + 8, 0]} />
+      {/* Cool blue platform light (Venus Port round, Dec 8): one
+          light above the pad, so a spawned ship and the
+          platform read lit. Reach 80 covers the platform and
+          the dock arm; it does not reach the dock row. */}
+      <pointLight color={PORT_PLATFORM_LIGHT.color} intensity={PORT_PLATFORM_LIGHT.intensity} distance={PORT_PLATFORM_LIGHT.distance} position={[0, VENUS_PORT_ARM_LENGTH + 10, 0]} />
       {/* Enter the port — the dome is the door. */}
       <mesh
         position={[0, 6, 0]}
