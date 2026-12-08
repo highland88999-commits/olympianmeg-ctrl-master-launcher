@@ -45,8 +45,8 @@ test('every wrap-plan row resolves to a registered catalog entry with the right 
   }
 });
 
-test('the 61 graphics are registered exactly once each (catalog 322 -> 383)', () => {
-  assert.equal(TEXTURE_DATABASE.length, 383);
+test('the 61 graphics are registered exactly once each (catalog 322 -> 387 with the 4 Venus Port wraps)', () => {
+  assert.equal(TEXTURE_DATABASE.length, 387);
   const shipEntries = TEXTURE_DATABASE.filter((t) => t.file && t.file.startsWith('/textures/ships/'));
   assert.equal(shipEntries.length, 61);
   const ids = shipEntries.map((t) => t.id);
