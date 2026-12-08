@@ -1,14 +1,21 @@
 // components/ships/ShipsDock.jsx
-// SHIPS DOCK — the three ships parked near the Venus Port (ships
-// foundation, Merlin Dec 7, 2026).
+// SHIPS DOCK — the ships you own, parked near the Venus Port
+// (ships foundation, Merlin Dec 7, 2026; ownership gating, Venus
+// Port round, Merlin Dec 8, 2026).
 //
-// A showroom row: the Astraeus (long-range), the small Ixion
-// (circular, in-system) and the Placeus (seed) docked near the
-// Venus Port platform, so the player can see what they are
-// building toward. Positions, rotations and scales come from
-// lib/ships/dock.js, computed from the Venus Port platform
-// position (single source of truth) plus the Venus centre — so
-// the dock moves with the port if Venus ever moves.
+// The dock is a row near the Venus Port platform: the ships you
+// OWN, parked in a line so the player can see their fleet. It used
+// to be a showroom of all three ships regardless of ownership —
+// since the Venus Port round it shows only owned ships (the build
+// panel at the port is where unowned ships are bought, and a
+// purchase spawns on the platform). Positions, rotations and scales
+// come from lib/ships/dock.js, computed from the Venus Port
+// platform position (single source of truth) plus the Venus centre
+// — so the dock moves with the port if Venus ever moves. The layout
+// is filtered through lib/ships/venus-port.js (visibleDockShipIds),
+// the SAME filtered layout the portal frames and the hub entry test
+// use, so the rendered ships, the frames and the entry test can
+// never drift apart.
 //
 // Mounted by components/HomeScene.jsx — the ONE HomeScene touch
 // for this part, a single delimited mount line next to VenusPort,
@@ -19,45 +26,94 @@
 // scene) alongside the ships. The manager never moves the walker —
 // the hub camera is owned by SequenceController.
 //
-// NOTE (foundation): the dock shows all three ships as a
-// showroom, regardless of ownership. Ownership-gating the dock
-// display (show only the ships you own, plus the showroom) is a
-// later stage, with the Venus port build — where built ships
-// spawn for purchase.
+// CLICK-TO-ENTER (Venus Port round, Dec 8 ~05:58): tapping a
+// docked ship boards it — the wrapper group carries an onClick
+// that calls onBoardShip (HomeScene: the walker spawns in the
+// COCKPIT, facing out through the one-way mirror). The portal
+// (walk through the gold airlock frame) still works as built,
+// landing on the decks at the airlock.
+//
+// MUTUAL EXCLUSION, CORRECTED (Venus Port round, Dec 8 ~06:02):
+// when the walker is INSIDE a ship, that ship's EXTERIOR GRAPHICS
+// do not render — the dock group hides (visible={false}), so its
+// wraps, glow, booster flames and lights drop out of the draw and
+// the shader count — but the group stays mounted (cached, not
+// destroyed), so the exterior is visible again the instant the
+// walker exits. The hub SPACE itself still renders (the stars,
+// the other ships) so the walker can see out through the cockpit
+// one-way mirror. The interior graphics render only when mounted
+// (the scene mounts on entry/preload, unmounts 30 s after exit).
+//
+// The dock holds its own fleet state (device-local localStorage,
+// like the port panel) and refreshes it whenever the port
+// dispatches ships:fleet-changed after a build. The just-built ship
+// stays off the dock row while it sits on the platform (one of each
+// class — it must not appear twice) and joins the dock on reload.
 
 'use client';
 
-import { useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { PLANETS } from '../../lib/god-orbits';
 import { venusPortPlatformPosition } from './VenusPort';
 import { dockLayout } from '../../lib/ships/dock';
+import { interiorIdForDockShip } from '../../lib/ships/mount';
+import { loadFleet, FLEET_CHANGED_EVENT } from '../../lib/ships/fleet';
+import { visibleDockShipIds } from '../../lib/ships/venus-port';
 import OdysseyShip from './OdysseyShip';
 import RotaryShip from './RotaryShip';
 import PlaceusShip from './PlaceusShip';
 import ShipInteriors from './ShipInteriors';
 
-export default function ShipsDock({ mountedShip = null, onRequestExit = null }) {
+export default function ShipsDock({ mountedShip = null, onRequestExit = null, onBoardShip = null }) {
+  const [fleet, setFleet] = useState(() => loadFleet());
+  // The ship the last purchase spawned on the platform (this
+  // session) — off the dock row until it joins on reload.
+  const [platformShipId, setPlatformShipId] = useState(null);
+
+  useEffect(() => {
+    const onFleetChanged = (e) => {
+      setFleet(loadFleet());
+      setPlatformShipId((e && e.detail && e.detail.builtShipId) || null);
+    };
+    window.addEventListener(FLEET_CHANGED_EVENT, onFleetChanged);
+    return () => window.removeEventListener(FLEET_CHANGED_EVENT, onFleetChanged);
+  }, []);
+
   const layout = useMemo(() => {
     const venus = PLANETS.find((p) => p.key === 'venus') || null;
     if (!venus) return [];
     const platform = venusPortPlatformPosition();
-    return dockLayout(platform, venus.center);
-  }, []);
+    return dockLayout(platform, venus.center, visibleDockShipIds(fleet, platformShipId));
+  }, [fleet, platformShipId]);
 
   if (layout.length === 0) return null;
 
   return (
     <group>
-      <ShipInteriors layout={layout} mountedShip={mountedShip} onRequestExit={onRequestExit} />
+      <ShipInteriors layout={layout} mountedShip={mountedShip} onRequestExit={onRequestExit} onBoardShip={onBoardShip} />
       {layout.map((entry) => {
         const pos = [entry.position.x, entry.position.y, entry.position.z];
         // The wrapper group carries the dock position, the lateral
         // rotation and the render scale; each ship renders at its
         // own origin, so no ship component needs a rotation prop.
+        // Hidden (cached, not destroyed) while the walker is inside
+        // this ship — the corrected mutual-exclusion rule.
+        const insideThisShip = mountedShip !== null && interiorIdForDockShip(entry.shipId) === mountedShip;
         return (
-          <group key={entry.shipId} position={pos} rotation={[0, entry.rotationY, 0]} scale={entry.scale}>
+          <group
+            key={entry.shipId}
+            position={pos}
+            rotation={[0, entry.rotationY, 0]}
+            scale={entry.scale}
+            visible={!insideThisShip}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (onBoardShip) onBoardShip(entry.shipId);
+            }}
+          >
             {entry.shipId === 'astraeus' && <OdysseyShip position={[0, 0, 0]} scale={1} />}
             {entry.shipId === 'ixion-small' && <RotaryShip version="small" position={[0, 0, 0]} scale={1} />}
+            {entry.shipId === 'ixion-long' && <RotaryShip version="long" position={[0, 0, 0]} scale={1} />}
             {entry.shipId === 'placeus' && <PlaceusShip position={[0, 0, 0]} scale={1} />}
           </group>
         );
