@@ -2424,7 +2424,7 @@ function Projectors({ world, projectionRef, activeCityKeys }) {
   );
 }
 
-// --- building interiors (Phase 1: Tyrell HQ + the Bradbury) -----------------
+// --- building interiors (Phases 1-2: Tyrell HQ + the Bradbury + Wallace HQ + K's apartment) ---
 // Portals replace doors (PLAN §1): a neon-edged 3x4 m frame on the
 // building's sign face, 0.28 m proud, name above it. Walk straight
 // through — no tap, no loading screen, 0.3 s fade. The interior is
@@ -2437,6 +2437,8 @@ function Projectors({ world, projectionRef, activeCityKeys }) {
 const INTERIOR_PORTAL_NEON = {
   'tyrell-hq': '#d4af37', // gold, per the phone-proof list
   'teal-city-b100': '#00e5ff', // teal
+  'wallace-hq': '#ff8c1a', // gold-city neon (the tower's own)
+  'gold-city-b99': '#ff8c1a', // the flat's seeded neon
 };
 
 function namePlateTexture(label, color) {
@@ -3487,7 +3489,7 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       <OrbRig inputRef={inputRef} modeRef={modeRef} orbRef={orbRef} playerRef={playerRef} onOrbLand={onOrbLand} buildings={allBuildings} />
       <Rain playerRef={playerRef} />
       <StationPads reduced={reduced} />
-      {/* Interior portal frames — on the street, on each Phase 1
+      {/* Interior portal frames — on the street, on each
           building's sign face. They hide with the street while inside. */}
       {/* Render cutoff: a portal frame mounts only with its city — it
           sits on that city's building, so it never floats where the
