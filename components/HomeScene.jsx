@@ -101,7 +101,7 @@ import {
   startShipFade,
 } from '../lib/ships/mount';
 import { loadFleet, FLEET_CHANGED_EVENT } from '../lib/ships/fleet';
-import { visibleDockLayout, visibleDockShipIds } from '../lib/ships/venus-port';
+import { visibleDockLayout, visibleDockShipIds, spacePortAnchor } from '../lib/ships/venus-port';
 import { PLANET_GLOW_SHELL_SCALE, PLANET_SURFACE_EMISSIVE_INTENSITY, VENUS_RAINBOW_RING } from '../lib/ships/glow';
 import { GlowDistanceDriver, useDistanceGlowMaterial } from './GlowDistanceDriver';
 import { sunColorScale, AMBIENT_FLOOR } from '../lib/glow-distance';
@@ -908,20 +908,20 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
   // port dispatches ships:fleet-changed, and the portals refresh
   // from the saved fleet (the just-built ship has no portal yet —
   // it joins the dock row, and gains its portal, on reload).
+  // Symmetry round (Dec 8, 2026): the dock rides with the reference
+  // port (port #1 on ring 4) — its platform + its anchor are the
+  // frames' inputs, not Venus's centre.
   const shipPortalsRef = useRef(null);
   if (!shipPortalsRef.current) {
-    const venus = PLANETS.find((v) => v.key === 'venus');
-    shipPortalsRef.current = venus
-      ? shipAirlockPortals(venusPortPlatformPosition(), venus.center, visibleDockShipIds(loadFleet(), null))
-      : [];
+    const anchor = spacePortAnchor(0).position;
+    shipPortalsRef.current = shipAirlockPortals(venusPortPlatformPosition(), anchor, visibleDockShipIds(loadFleet(), null));
   }
   useEffect(() => {
     const onFleetChanged = (e) => {
-      const venus = PLANETS.find((v) => v.key === 'venus');
-      if (!venus) return;
+      const anchor = spacePortAnchor(0).position;
       const builtShipId = (e && e.detail && e.detail.builtShipId) || null;
       shipPortalsRef.current = shipAirlockPortals(
-        venusPortPlatformPosition(), venus.center,
+        venusPortPlatformPosition(), anchor,
         visibleDockShipIds(loadFleet(), builtShipId),
       );
     };
@@ -1084,11 +1084,11 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
         try {
           if (typeof window !== 'undefined'
             && new URLSearchParams(window.location.search).get('to') === 'venus-port') {
-            const venus = PLANETS.find((v) => v.key === 'venus');
-            const platform = venus ? venusPortPlatformPosition() : null;
-            if (venus && platform) {
-              const dock = visibleDockLayout(platform, venus.center, loadFleet(), null);
-              const spot = venusPortViewSpot(platform, venus.center, dock.map((d) => d.position));
+            const platform = venusPortPlatformPosition();
+            const anchor = spacePortAnchor(0).position;
+            if (platform) {
+              const dock = visibleDockLayout(platform, anchor, loadFleet(), null);
+              const spot = venusPortViewSpot(platform, anchor, dock.map((d) => d.position));
               if (spot) {
                 landingPos = spot.position;
                 landingLookAt = spot.lookAt;
@@ -1866,17 +1866,18 @@ function TextureProvider({ onLaunchExternal, appState, hubFirstFrame }) {
             t.colorSpace = THREE.SRGBColorSpace;
           }
         });
-        // The ad creative maps onto the widened 12.64×7.0 panel faces:
-        // cover-fit it (center-crop, no stretch) instead of warping the
-        // source art. NOTE: this texture is shared with the god panels
-        // (whose planes are 3.8x4.5, never fit for themselves) — splitting
+        // The ad creative maps onto the single tall 12.64×27.33 panel
+        // faces (3-1 conversion, Dec 8, 2026): cover-fit it
+        // (center-crop, no stretch) instead of warping the source art.
+        // NOTE: this texture is shared with the god panels (whose
+        // planes are 3.8x4.5, never fit for themselves) — splitting
         // their fit is a follow-up, not done here.
         // The body/hull/prop/tail textures are cylinder wraps — tiling is
         // correct for those, so they keep plain repeat wrapping.
         try {
           const ad = loadedTextures.adTex;
           if (ad && ad.isTexture && ad.image && ad.image.width > 1) {
-            applyCoverFit(ad, ad.image.width, ad.image.height, 12.64, 7.0);
+            applyCoverFit(ad, ad.image.width, ad.image.height, 12.64, 41.0 / 1.5);
           }
         } catch { /* honest fallback: uncorrected mapping, never a crash */ }
         setTextures(loadedTextures);
@@ -2328,7 +2329,7 @@ function HubScene({
   const earthSwappedForTree = treeVisible(new Date());
 
   return (
-      <Canvas shadows="soft" dpr={[1, 1.75]} gl={{ alpha: true, antialias: false, powerPreference: 'default' }} camera={{ position: [ORBIT_CENTER.x, ORBIT_CENTER.y, ORBIT_CENTER.z], fov: 52, far: 5000 }} style={{ pointerEvents: 'auto' }} onCreated={({ gl }) => {
+      <Canvas shadows="soft" dpr={[1, 1.75]} gl={{ alpha: true, antialias: false, powerPreference: 'default' }} camera={{ position: [ORBIT_CENTER.x, ORBIT_CENTER.y, ORBIT_CENTER.z], fov: 52, far: 10000 }} style={{ pointerEvents: 'auto' }} onCreated={({ gl }) => {
         // Pixel-ratio cap (2026-10-26 outage repair): uncapped, a
         // phone renders at its full device pixel ratio (up to 3x),
         // tripling the shaded pixels every frame on top of a heavy
@@ -2452,9 +2453,13 @@ function HubScene({
                 Moon and NavBeacons already used. NexusEarth itself
                 stays: it IS the street. */}
             {!['diving_to_street', 'earth_roam'].includes(appState) && <BackdropPlanets onPlanetSelect={appState === 'hub_freeroam' ? beginPlanetDive : null} />}
-            {/* SHIPS part (Blade Runner / spacecraft push, Merlin Dec 6, 2026):
-                the Venus port — premade base sticking out of Venus, ship-build platform. */}
-            {!['diving_to_street', 'earth_roam'].includes(appState) && <VenusPort />}
+            {/* SHIPS part (Blade Runner / spacecraft push, Merlin Dec 6, 2026;
+                symmetry round, Dec 8, 2026): the space port — 4 structures,
+                evenly spaced on the last ring (ring 4). Port #1 (index 0,
+                straight ahead) carries the dock row. */}
+            {!['diving_to_street', 'earth_roam'].includes(appState) && [0, 1, 2, 3].map((i) => (
+              <VenusPort key={`space-port-${i}`} anchor={spacePortAnchor(i)} />
+            ))}
             {/* SHIPS part (ships foundation, Merlin Dec 7, 2026):
                 the dock — the three ships parked near the Venus Port
                 platform, so the player can see what they are building
@@ -2466,7 +2471,7 @@ function HubScene({
                 around the planets, outside the satellite hollow. */}
             {!['diving_to_street', 'earth_roam'].includes(appState) && <SystemRings />}
             {!['diving_to_street', 'earth_roam'].includes(appState) && <TextureProvider onLaunchExternal={onLaunchExternal} appState={appState} hubFirstFrame={hubFirstFrame} />}
-            {/* Hub satellite constellation — 10 physical textured satellites.
+            {/* Hub satellite constellation — 24 god planets on ring 3.
                 The floating video button's satellite menu is the single way
                 into programs; the rings no longer launch anything. */}
             {!['diving_to_street', 'earth_roam'].includes(appState) && <GodOrbitRings />}
