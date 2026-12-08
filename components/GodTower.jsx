@@ -648,7 +648,7 @@ function BillboardNumberBadge({ number }) {
   );
 }
 
-function TowerAdPanel({ slot, stakeTex, color, onLaunchExternal, badgeNumber }) {
+function TowerAdPanel({ slot, stakeTex, color, onLaunchExternal, badgeNumber, backingTex }) {
   const [hovered, setHovered] = useState(false);
   const faceRef = useRef(null);
 
@@ -733,7 +733,11 @@ function TowerAdPanel({ slot, stakeTex, color, onLaunchExternal, badgeNumber }) 
     <group scale={[PANEL_SCALE, PANEL_SCALE, PANEL_SCALE]}>
       <mesh position={[0, 0, 0]} receiveShadow>
         <boxGeometry args={[12.84, 7.2, 0.2]} />
-        <meshStandardMaterial color="#222222" metalness={0.8} roughness={0.4} emissive="#121214" emissiveIntensity={0.5} />
+        {/* Hub graphics (Dec 8, 2026): the tower backing wrap. The
+            backing never glows (package glow rule) — with the wrap the
+            dark emissive is removed and the graphic reads true; without
+            it the plain dark backing stands. */}
+        <meshStandardMaterial map={backingTex || undefined} color={backingTex ? '#ffffff' : '#222222'} metalness={0.8} roughness={0.4} emissive={backingTex ? '#000000' : '#121214'} emissiveIntensity={backingTex ? 0 : 0.5} />
       </mesh>
 
       {/* This panel's own billboard number, on the face's top area.
@@ -826,7 +830,7 @@ function GodTower({ god, color, position, onLaunchExternal, textures, panels = p
   // gone. Every other hub collider (planets, moon, asteroids,
   // satellites) is untouched and still solid.
 
-  const { propTex, bodyTex, hullTex, tailTex, adTex } = textures;
+  const { propTex, bodyTex, hullTex, tailTex, adTex, backingTex } = textures;
   const darkMetal = useMemo(() => new THREE.MeshStandardMaterial({ color: '#222222', metalness: 0.9, roughness: 0.2, emissive: '#121214', emissiveIntensity: 0.5 }), []);
   // BRIGHT-GOLD scratched-metal wrap (Merlin, 2026-11-15): the four
   // level-break RING discs (the tower's trim rings) wear bright
@@ -935,6 +939,7 @@ function GodTower({ god, color, position, onLaunchExternal, textures, panels = p
                 color={color}
                 onLaunchExternal={onLaunchExternal}
                 badgeNumber={topLevelBillboardNumberFor(towerIndex, i)}
+                backingTex={backingTex}
               />
             </group>
           </group>
@@ -967,6 +972,7 @@ function GodTower({ god, color, position, onLaunchExternal, textures, panels = p
                 color={color}
                 onLaunchExternal={onLaunchExternal}
                 badgeNumber={middleLevelBillboardNumberFor(towerIndex, i)}
+                backingTex={backingTex}
               />
             </group>
           </group>
@@ -995,6 +1001,7 @@ function GodTower({ god, color, position, onLaunchExternal, textures, panels = p
                 color={color}
                 onLaunchExternal={onLaunchExternal}
                 badgeNumber={bottomLevelBillboardNumberFor(towerIndex, i)}
+                backingTex={backingTex}
               />
             </group>
           </group>
