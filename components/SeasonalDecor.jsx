@@ -17,6 +17,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getSeason, treeVisible, seasonBadge, starwarsDay } from '@/lib/seasonal/seasons';
 import { buildChristmasTree, buildMistletoe, treeSwapPlacement } from '@/lib/seasonal/tree';
+import { wireWrapTexture } from '@/lib/hub/wrap-textures';
 import { BUILDERS, buildMeteorShower, disposeGroup } from '@/lib/seasonal/decorations';
 import { meteorShowerActive } from '@/lib/seasonal/hub-christmas-fx';
 import ChristmasPresents from '@/components/ChristmasPresents';
@@ -239,10 +240,15 @@ export default function SeasonalDecor({ onTreeSelect = null, onTreeGlobeClick = 
       // mistletoe high above the topper (rides with the tree group)
       const mistletoe = buildMistletoe(THREE);
       tree.group.add(mistletoe.group);
-      // snowy platform disc echoing his winter mountaintop
+      // snowy platform disc echoing his winter mountaintop. Hub
+      // graphics (Dec 8, 2026): the platform wrap — snow, never glows.
+      // Loaded with a TextureLoader (this builds imperatively, outside
+      // the Suspense boundary); plain snow until it lands.
+      const platMat = new THREE.MeshStandardMaterial({ color: 0xdfe9f5, roughness: 0.95 });
+      wireWrapTexture(THREE, new THREE.TextureLoader(), platMat, 'decor-tree-platform');
       const plat = new THREE.Mesh(
         new THREE.CircleGeometry(9, 40),
-        new THREE.MeshStandardMaterial({ color: 0xdfe9f5, roughness: 0.95 })
+        platMat
       );
       plat.rotation.x = -Math.PI / 2;
       plat.position.set(swap.position[0], swap.position[1] - 0.05, swap.position[2]);
