@@ -26,10 +26,14 @@
 
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { useFrame } from '@react-three/fiber';
+import { SHIP_INTERIOR_POCKET } from '../../lib/ships/mount';
 import { shipInterior, SHIP_ARCHWAY_WIDTH_M, CONSOLE_BODY_SURFACES } from '../../lib/ships/interiors';
+import { shipInteriorSections, sectionForRoom, visibleSectionsForPosition } from '../../lib/ships/sections';
 import { useShipWrapTextures, wrapTextureFor, tiledTexture } from './shipTextures';
+import { INTERIOR_LIGHTING } from '../../lib/ships/glow';
 import ShipConsole from './ShipConsole';
 
 /** The catalog ship id for an interior ship id. */
@@ -141,8 +145,11 @@ function RoomMesh({ room, textures, shipId, catalogShipId, onExit }) {
           onExit={onExit}
         />
       )}
-      {/* Warm light — the console's glow and the room's lamps. */}
-      <pointLight color="#ffd9a0" intensity={0.4} distance={room.w + 8} position={[room.x, room.y0 + room.h - 1, room.z]} />
+      {/* Warm light — the console's glow and the room's lamps.
+          One per room, reach = room width + 8 (room-sized —
+          it never lights the next room). Raised 0.4 -> 0.6
+          this round so big-room corners read. */}
+      <pointLight color={INTERIOR_LIGHTING.room.color} intensity={INTERIOR_LIGHTING.room.intensity} distance={room.w + INTERIOR_LIGHTING.room.distanceExtra} position={[room.x, room.y0 + room.h - 1, room.z]} />
     </group>
   );
 }
@@ -158,11 +165,83 @@ export default function ShipInteriorScene({ shipId = 'astraeus', position = [0, 
   const exitX = firstRoom ? firstRoom.x - firstRoom.w / 2 + 1.5 : 0;
   const exitZ = firstRoom ? firstRoom.z : 0;
   const exitY = firstRoom ? firstRoom.y0 : 0;
+  // SECTIONAL RENDERING (Venus Port round, Dec 8 ~06:02): the
+  // interior is bigger than its hull, so it renders by
+  // section — the walker's section + its adjacents only.
+  const sections = useMemo(() => shipInteriorSections(shipId), [shipId]);
+  const firstSectionId = firstRoom ? sectionForRoom(shipId, firstRoom.id) : null;
+  const sectionRefs = useRef({});
+  const stairRefs = useRef({});
+  useFrame((state) => {
+    // The hub camera IS the walker; the scene sits at the
+    // pocket, so the local position is the camera minus the
+    // pocket offset. Visibility flips imperatively (no React
+    // re-render per step) — a hidden section's meshes AND its
+    // room lights drop out of the draw and the shader count.
+    const cam = state.camera.position;
+    const local = {
+      x: cam.x - SHIP_INTERIOR_POCKET[0],
+      y: cam.y - SHIP_INTERIOR_POCKET[1],
+      z: cam.z - SHIP_INTERIOR_POCKET[2],
+    };
+    const visible = visibleSectionsForPosition(shipId, local.x, local.y, local.z);
+    for (const [id, g] of Object.entries(sectionRefs.current)) {
+      if (g) g.visible = visible.includes(id);
+    }
+    // A stair renders when either endpoint's section renders.
+    for (const stair of interior.stairs || []) {
+      const g = stairRefs.current[stair.id];
+      if (!g) continue;
+      g.visible = visible.includes(sectionForRoom(shipId, stair.from)) || visible.includes(sectionForRoom(shipId, stair.to));
+    }
+  });
 
   return (
     <group position={position}>
-      {interior.rooms.map((room) => (
-        <RoomMesh key={room.id} room={room} textures={textures} shipId={shipId} catalogShipId={catalogShipId} onExit={onExit} />
+      {/* Dim warm ambient over the whole mounted scene (Venus
+          Port round, Dec 8) — one light, it lifts the black
+          floor everywhere without flooding any room. The
+          console glass screens stay clear until pressed:
+          nothing here lights a screen as if it were on. */}
+      <ambientLight color={INTERIOR_LIGHTING.ambient.color} intensity={INTERIOR_LIGHTING.ambient.intensity} />
+      {sections.map((section) => (
+        <group
+          key={section.id}
+          ref={(el) => { sectionRefs.current[section.id] = el; }}
+        >
+          {section.rooms.map((roomId) => {
+            const room = interior.rooms.find((r) => r.id === roomId);
+            return room ? (
+              <RoomMesh key={room.id} room={room} textures={textures} shipId={shipId} catalogShipId={catalogShipId} onExit={onExit} />
+            ) : null;
+          })}
+          {/* The exit portal lives in the first room's section
+              (Venus Port round, Dec 8): it hides with that
+              section — the walker walks back to it to leave.
+              Console Home still exits from any section. */}
+          {firstRoom && section.id === firstSectionId && (
+            <group position={[exitX, exitY, exitZ]}>
+              <mesh position={[-1.6, 2, 0]}>
+                <boxGeometry args={[0.2, 4, 0.2]} />
+                <meshStandardMaterial color="#c9a227" emissive="#c9a227" emissiveIntensity={1.2} />
+              </mesh>
+              <mesh position={[1.6, 2, 0]}>
+                <boxGeometry args={[0.2, 4, 0.2]} />
+                <meshStandardMaterial color="#c9a227" emissive="#c9a227" emissiveIntensity={1.2} />
+              </mesh>
+              <mesh position={[0, 4, 0]}>
+                <boxGeometry args={[3.4, 0.2, 0.2]} />
+                <meshStandardMaterial color="#c9a227" emissive="#c9a227" emissiveIntensity={1.2} />
+              </mesh>
+              {onExit && (
+                <mesh position={[0, 2, 0]} onClick={(e) => { e.stopPropagation(); onExit(); }}>
+                  <planeGeometry args={[3, 4]} />
+                  <meshStandardMaterial color="#ffd76a" transparent opacity={0.12} side={THREE.DoubleSide} />
+                </mesh>
+              )}
+            </group>
+          )}
+        </group>
       ))}
       {/* Stair ramps between decks/levels. */}
       {(interior.stairs || []).map((stair) => {
@@ -180,41 +259,24 @@ export default function ShipInteriorScene({ shipId = 'astraeus', position = [0, 
         const slopeLen = Math.sqrt(stair.len * stair.len + stair.rise * stair.rise);
         const angle = Math.atan2(stair.rise, stair.len);
         return (
-          <mesh
+          <group
             key={stair.id}
-            position={[stair.x + stair.len / 2, yLow + stair.rise / 2, stair.z]}
-            rotation={[0, 0, -angle]}
+            ref={(el) => { stairRefs.current[stair.id] = el; }}
           >
-            <boxGeometry args={[slopeLen, 0.3, stair.w]} />
-            <meshStandardMaterial color="#3a4048" roughness={0.8} metalness={0.3} />
-          </mesh>
+            <mesh
+              position={[stair.x + stair.len / 2, yLow + stair.rise / 2, stair.z]}
+              rotation={[0, 0, -angle]}
+            >
+              <boxGeometry args={[slopeLen, 0.3, stair.w]} />
+              <meshStandardMaterial color="#3a4048" roughness={0.8} metalness={0.3} />
+            </mesh>
+            {/* Stair light (Venus Port round, Dec 8) — the ramps
+                had no light of their own. One small warm
+                light mid-ramp, reach 10, so the climb reads. */}
+            <pointLight color={INTERIOR_LIGHTING.stair.color} intensity={INTERIOR_LIGHTING.stair.intensity} distance={INTERIOR_LIGHTING.stair.distance} position={[stair.x + stair.len / 2, yLow + stair.rise / 2 + 1.5, stair.z]} />
+          </group>
         );
       })}
-      {/* Exit portal — the way out, in the first room. Neon frame +
-          a clickable pane; tapping it returns the walker to the
-          exact dock spot facing out (onExit). */}
-      {firstRoom && (
-        <group position={[exitX, exitY, exitZ]}>
-          <mesh position={[-1.6, 2, 0]}>
-            <boxGeometry args={[0.2, 4, 0.2]} />
-            <meshStandardMaterial color="#c9a227" emissive="#c9a227" emissiveIntensity={1.2} />
-          </mesh>
-          <mesh position={[1.6, 2, 0]}>
-            <boxGeometry args={[0.2, 4, 0.2]} />
-            <meshStandardMaterial color="#c9a227" emissive="#c9a227" emissiveIntensity={1.2} />
-          </mesh>
-          <mesh position={[0, 4, 0]}>
-            <boxGeometry args={[3.4, 0.2, 0.2]} />
-            <meshStandardMaterial color="#c9a227" emissive="#c9a227" emissiveIntensity={1.2} />
-          </mesh>
-          {onExit && (
-            <mesh position={[0, 2, 0]} onClick={(e) => { e.stopPropagation(); onExit(); }}>
-              <planeGeometry args={[3, 4]} />
-              <meshStandardMaterial color="#ffd76a" transparent opacity={0.12} side={THREE.DoubleSide} />
-            </mesh>
-          )}
-        </group>
-      )}
     </group>
   );
 }
