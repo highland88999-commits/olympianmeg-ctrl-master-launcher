@@ -11,7 +11,7 @@
 // sign in on (Supabase, one row per account), with localStorage as the
 // offline cache and the signed-out fallback. Files you add stream from
 // your own private Storage bucket (signed URLs) — nothing is kept on the
-// device unless you tap Download for offline on that track. YouTube-linked
+// device unless you tap Download to device on that track. YouTube-linked
 // tracks still need the app open until an audio file is attached to them —
 // that limit is real and the page says so, it does not pretend otherwise.
 // Spotify / Apple Music imports play 30-second previews straight from the
@@ -70,7 +70,6 @@ import {
   fetchMusicLibrary,
   saveMusicLibrary,
   uploadTrackFile,
-  deleteCloudFile,
   chooseInitialLibrary,
   SYNC_DEBOUNCE_MS,
 } from '@/lib/music/sync';
@@ -90,9 +89,10 @@ import { fetchSpotifyAccessToken } from '@/lib/music/spotify-player';
 import { fetchAppleDeveloperToken, configureMusicKit, authorizeAppleMusic, appleMusicConfigured, appleMusicAuthorized, setAppleMusicAuthorized } from '@/lib/music/musickit';
 import { loadSpotifyIframeApi, mountSpotifyEmbed } from '@/lib/music/spotify-embed-api';
 import { spotifyUpgradeNote, appleUpgradeNote } from '@/lib/music/paid-plans';
-import { ensureDriveFolder, uploadDriveFile, searchDriveAudio, trashDriveFile, DRIVE_FOLDER_KEY } from '@/lib/music/drive';
+import { ensureDriveFolder, uploadDriveFile, searchDriveAudio, DRIVE_FOLDER_KEY } from '@/lib/music/drive';
 import { fetchOneDriveStatus, uploadOneDriveFile, searchOneDriveAudio } from '@/lib/music/onedrive';
 import { fetchDropboxStatus, uploadDropboxFile, searchDropboxAudio } from '@/lib/music/dropbox';
+import { withTimeout, fetchWithTimeout, refreshServiceStates, readOAuthState, writeOAuthState, clearOAuthState, filterEmptyMessage, dismissServicePlaylist, isServicePlaylistDismissed, DISMISSED_SERVICE_PLAYLISTS_KEY, CONNECTION_PROBE_TIMEOUT_MS } from '@/lib/music/connections';
 import { driveSearchItemsToTracks, driveLabel } from '@/lib/music/drives';
 import { supabase } from '@/lib/supabase';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
@@ -332,6 +332,20 @@ export default function MusicPage() {
   // touches it — so unmounting it is safe).
   const [ytApiFailed, setYtApiFailed] = useState(false);
   const [menuTrack, setMenuTrack] = useState(null);
+  const [menuPlaylist, setMenuPlaylist] = useState(null);
+  // Service playlists the user deleted from this app (row hidden here;
+  // the playlist on the origin account is never touched). Loaded lazily
+  // so server rendering never touches localStorage.
+  const [dismissedPlaylists, setDismissedPlaylists] = useState(() => {
+    try {
+      if (typeof window === 'undefined') return [];
+      const raw = window.localStorage.getItem(DISMISSED_SERVICE_PLAYLISTS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
   const [ytEmbedId, setYtEmbedId] = useState('');
   const [ytOpen, setYtOpen] = useState(false);
   // Minimizable player (Merlin, Dec 4 ~19:38): the player sits at the
@@ -445,6 +459,9 @@ export default function MusicPage() {
 
   const currentTrack = tracks.find((t) => t.id === currentId) || null;
   const filtered = useMemo(() => filterTracks(tracks, filter, query), [tracks, filter, query]);
+  const emptyState = filtered.length === 0 ? filterEmptyMessage(filter, query, tracks.length) : null;
+  const visibleSpotifyPlaylists = (servicePlaylists.spotify.items || []).filter((p) => !isServicePlaylistDismissed(dismissedPlaylists, 'spotify', p.id));
+  const visibleYtmusicPlaylists = (servicePlaylists.ytmusic.items || []).filter((p) => !isServicePlaylistDismissed(dismissedPlaylists, 'ytmusic', p.id));
   const offlineCount = useMemo(() => tracks.filter(isOfflineReady).length, [tracks]);
 
   // Discovery search: debounced on the query (the same query that
@@ -1010,99 +1027,123 @@ export default function MusicPage() {
   // Dropbox need a real connection; when their dashboard step is missing
   // they answer 'unconfigured' and the row says exactly what is needed.
   async function refreshConnections() {
-    const next = {
+    const base = {
       youtube: 'ready', ytmusic: 'ready', soundcloud: 'ready', apple: 'ready', amazon: 'ready',
       spotifyPremium: false, appleConfigured: false, appleAuthorized: false,
     };
+    const merged = { ...base };
+    const commit = (partial) => {
+      if (!partial) return;
+      Object.assign(merged, partial);
+      setConnections((prev) => ({ ...prev, ...partial }));
+    };
+    // Seed the base values at once, then commit each service's real state
+    // as soon as its probe answers. The old code probed six services in
+    // a row and only called setConnections once at the end, with no
+    // timeout on any probe — one stalled Drive/YouTube probe left
+    // Spotify showing "not connected" (and its playlists unloaded) even
+    // though the OAuth exchange had succeeded (Dec 6 Spotify bug).
+    commit(base);
+    let session = null;
     try {
       const { data } = await supabase.auth.getSession();
-      const session = data && data.session;
-      if (session) {
-        // A just-finished Google flow leaves its token in the session —
-        // file it into that flow's own slot (captureGoogleProviderToken
-        // reads the pending-flow marker set by connectYouTube /
-        // connectDrive; a plain sign-in files nothing). This runs before
-        // the probes below so the returning flow's row lights up on
-        // this same load.
-        captureGoogleProviderToken(session);
-        // Drive: the DRIVE slot's own token, probed against Drive.
-        // A 401/403 means the stored token does not carry drive.file
-        // (stale, or filed from the wrong flow after a cancelled
-        // tap) — drop it so the row honestly says not-connected and
-        // the next tap stores a fresh one. A network failure leaves
-        // the slot alone; the row just says not-connected this time.
-        const driveToken = readGoogleToken(DRIVE_FLOW);
-        if (driveToken) {
+      session = data && data.session;
+    } catch {
+      commit({ drive: 'not-connected' });
+      return merged;
+    }
+    if (!session) {
+      commit({ drive: 'not-connected', spotify: 'not-connected', onedrive: 'not-connected', dropbox: 'not-connected' });
+      return merged;
+    }
+    captureGoogleProviderToken(session);
+    const driveToken = readGoogleToken(DRIVE_FLOW);
+    const ytToken = readGoogleToken(YOUTUBE_FLOW);
+    await refreshServiceStates([
+      {
+        key: 'drive',
+        timeoutValue: { drive: 'not-connected' },
+        run: async () => {
+          if (!driveToken) return { drive: 'not-connected' };
           try {
-            const res = await fetch('https://www.googleapis.com/drive/v3/files?pageSize=1&fields=files(id)', {
+            const res = await fetchWithTimeout('https://www.googleapis.com/drive/v3/files?pageSize=1&fields=files(id)', {
               headers: { Authorization: `Bearer ${driveToken}` },
             });
-            if (res.ok) next.drive = 'connected';
-            else {
-              if (res.status === 401 || res.status === 403) clearGoogleToken(DRIVE_FLOW);
-              next.drive = 'not-connected';
-            }
+            if (res.ok) return { drive: 'connected' };
+            if (res.status === 401 || res.status === 403) clearGoogleToken(DRIVE_FLOW);
+            return { drive: 'not-connected' };
           } catch {
-            next.drive = 'not-connected';
+            return { drive: 'not-connected' };
           }
-        } else {
-          next.drive = 'not-connected';
-        }
-        // YouTube Music: the YOUTUBE slot's own token, probed against
-        // the YouTube Data API v3. 200 = the youtube.readonly scope is
-        // on the token and the playlists can load; 403 = the scope is
-        // missing or the API isn't enabled in the Cloud project (the
-        // dashboard step); 401 = the token is stale. A token that
-        // answers 'unauthorized' or 'forbidden' for the scope is
-        // dropped from its slot (an 'api' 403 is a dashboard step, not
-        // a bad token, so that one stays). A network failure leaves
-        // the row 'ready' — search + embeds still work, and the
-        // playlists simply don't load.
-        const ytToken = readGoogleToken(YOUTUBE_FLOW);
-        if (ytToken) {
+        },
+      },
+      {
+        key: 'ytmusic',
+        timeoutValue: null,
+        run: async () => {
+          if (!ytToken) return null;
           try {
-            const yt = await checkYouTubeAccess(ytToken);
-            if (yt.status === 'ok') next.ytmusic = 'connected';
-            else if (yt.status === 'forbidden') {
+            const yt = await withTimeout(checkYouTubeAccess(ytToken), CONNECTION_PROBE_TIMEOUT_MS, 'YouTube access check');
+            if (yt.status === 'ok') return { ytmusic: 'connected' };
+            if (yt.status === 'forbidden') {
               if (yt.reason === 'scope') clearGoogleToken(YOUTUBE_FLOW);
-              next.ytmusic = 'unconfigured';
-            } else if (yt.status === 'unauthorized') {
-              clearGoogleToken(YOUTUBE_FLOW);
-              next.ytmusic = 'not-connected';
+              return { ytmusic: 'unconfigured' };
             }
+            if (yt.status === 'unauthorized') {
+              clearGoogleToken(YOUTUBE_FLOW);
+              return { ytmusic: 'not-connected' };
+            }
+            return null;
           } catch {
-            next.ytmusic = 'not-connected';
+            return { ytmusic: 'not-connected' };
           }
-        }
-        const sp = await fetch('/api/spotify/token', {
-          headers: { Authorization: `Bearer ${session.access_token}` },
-          cache: 'no-store',
-        }).catch(() => null);
-        if (sp && sp.ok) {
-          const b = await sp.json().catch(() => null);
-          next.spotify = b && b.unconfigured ? 'unconfigured' : b && b.connected ? 'connected' : 'not-connected';
-          next.spotifyPremium = !!(b && b.connected && b.premium === true);
-        } else {
-          next.spotify = 'not-connected';
-        }
-        next.appleConfigured = await appleMusicConfigured();
-        next.appleAuthorized = appleMusicAuthorized();
-        if (next.appleAuthorized) next.apple = 'connected';
-        const od = await fetchOneDriveStatus(getToken);
-        next.onedrive = od.status;
-        const db = await fetchDropboxStatus(getToken);
-        next.dropbox = db.status;
-      } else {
-        next.drive = 'not-connected';
-        next.spotify = 'not-connected';
-        next.onedrive = 'not-connected';
-        next.dropbox = 'not-connected';
-      }
-    } catch {
-      next.drive = next.drive || 'not-connected';
-    }
-    setConnections(next);
-    return next;
+        },
+      },
+      {
+        key: 'spotify',
+        timeoutValue: { spotify: 'not-connected' },
+        run: async () => {
+          const sp = await fetchWithTimeout('/api/spotify/token', {
+            headers: { Authorization: `Bearer ${session.access_token}` },
+            cache: 'no-store',
+          }).catch(() => null);
+          if (sp && sp.ok) {
+            const b = await sp.json().catch(() => null);
+            return {
+              spotify: b && b.unconfigured ? 'unconfigured' : b && b.connected ? 'connected' : 'not-connected',
+              spotifyPremium: !!(b && b.connected && b.premium === true),
+            };
+          }
+          return { spotify: 'not-connected' };
+        },
+      },
+      {
+        key: 'apple',
+        timeoutValue: { appleConfigured: false, appleAuthorized: false },
+        run: async () => {
+          const configured = await withTimeout(appleMusicConfigured(), CONNECTION_PROBE_TIMEOUT_MS, 'Apple Music config check').catch(() => false);
+          const authorized = appleMusicAuthorized();
+          return { appleConfigured: configured, appleAuthorized: authorized, ...(authorized ? { apple: 'connected' } : null) };
+        },
+      },
+      {
+        key: 'onedrive',
+        timeoutValue: { onedrive: 'unavailable' },
+        run: async () => {
+          const od = await fetchOneDriveStatus(getToken);
+          return { onedrive: od.status };
+        },
+      },
+      {
+        key: 'dropbox',
+        timeoutValue: { dropbox: 'unavailable' },
+        run: async () => {
+          const db = await fetchDropboxStatus(getToken);
+          return { dropbox: db.status };
+        },
+      },
+    ], { onUpdate: commit });
+    return merged;
   }
 
   // --- OAuth resume ----------------------------------------------------------
@@ -1110,7 +1151,8 @@ export default function MusicPage() {
   // the query string (their callbacks land here — Spotify has its own
   // music callback route now, so signing in from /music comes back to
   // /music instead of the home page). Verify the state against
-  // sessionStorage, exchange the code server-side, clean the URL, and
+  // localStorage (sessionStorage fallback for older flows), exchange the
+  // code server-side, clean the URL, and
   // refresh the connection states.
   async function resumeOAuth() {
     if (typeof window === 'undefined') return;
@@ -1130,10 +1172,8 @@ export default function MusicPage() {
       }
       if (!job.code) continue;
       cleaned = true;
-      const savedState = window.sessionStorage.getItem(`music:${job.key}:state`);
-      const verifier = window.sessionStorage.getItem(`music:${job.key}:verifier`);
-      window.sessionStorage.removeItem(`music:${job.key}:state`);
-      window.sessionStorage.removeItem(`music:${job.key}:verifier`);
+      const { state: savedState, verifier } = readOAuthState(job.key);
+      clearOAuthState(job.key);
       if (!savedState || !verifier || (job.state && job.state !== savedState)) {
         toast(`That ${label} sign-in didn\u2019t match — please try again.`);
         continue;
@@ -1573,14 +1613,19 @@ export default function MusicPage() {
 
   // Download one cloud track to this device (the user's explicit
   // choice — never automatic). The track then plays offline.
-  async function handleDownload(track) {
-    if (!track || !isCloudTrack(track) || track.localUrl) return;
+  // Download one cloud track to this device (the user's explicit
+  // choice — never automatic). The track then plays offline. Returns
+  // true when the track is now on the device, false otherwise. Pass
+  // { quiet: true } for batch downloads (download-all) so the summary
+  // toast at the end speaks once instead of once per track.
+  async function handleDownload(track, { quiet = false } = {}) {
+    if (!track || !isCloudTrack(track) || track.localUrl) return false;
     setUploadingCount((n) => n + 1);
     const src = await resolveCloudSrc(track);
     setUploadingCount((n) => Math.max(0, n - 1));
     if (!src) {
-      toast('Couldn\u2019t download that track — check your connection and try again');
-      return;
+      if (!quiet) toast('Couldn\u2019t download that track — check your connection and try again');
+      return false;
     }
     try {
       const res = await fetch(src);
@@ -1591,9 +1636,11 @@ export default function MusicPage() {
       const next = tracksRef.current.map((x) => (x.id === track.id ? { ...x, localUrl } : x));
       tracksRef.current = next;
       setTracks(next);
-      toast('Downloaded — now plays offline');
+      if (!quiet) toast('Downloaded — now plays offline');
+      return true;
     } catch {
-      toast('Couldn\u2019t download that track — check your connection and try again');
+      if (!quiet) toast('Couldn\u2019t download that track — check your connection and try again');
+      return false;
     }
   }
 
@@ -1656,8 +1703,7 @@ export default function MusicPage() {
     const verifier = randomString(64);
     const state = randomString(32);
     const challenge = await codeChallenge(verifier);
-    window.sessionStorage.setItem('music:spotify:verifier', verifier);
-    window.sessionStorage.setItem('music:spotify:state', state);
+    writeOAuthState('spotify', state, verifier);
     toast('Signing in with Spotify — you\u2019ll come straight back to Music.');
     window.location.href = buildSpotifyAuthorizeUrl({
       clientId,
@@ -1740,8 +1786,7 @@ export default function MusicPage() {
     const verifier = randomString(64);
     const state = randomString(32);
     const challenge = await codeChallenge(verifier);
-    window.sessionStorage.setItem('music:dropbox:verifier', verifier);
-    window.sessionStorage.setItem('music:dropbox:state', state);
+    writeOAuthState('dropbox', state, verifier);
     window.location.href = buildDropboxAuthorizeUrl({
       clientId,
       redirectUri: dropboxRedirectUriFor(window.location.origin),
@@ -1879,32 +1924,33 @@ export default function MusicPage() {
     }
   }
 
+  // Fetch one service playlist's tracks (the same call ADD uses).
+  // Returns { status, tracks } — tracks are library-shaped candidates.
+  async function fetchServicePlaylistTracks(service, playlist) {
+    if (service === 'spotify') {
+      const r = await listSpotifyPlaylistTracks(playlist.id, getToken);
+      if (r.status !== 'ok') return { status: r.status, tracks: [] };
+      return { status: 'ok', tracks: r.results.map((t) => makeTrack(t)) };
+    }
+    const token = readGoogleToken(YOUTUBE_FLOW);
+    if (!token) return { status: 'not-connected', tracks: [] };
+    const r = await listPlaylistTracks(token, playlist.id);
+    if (r.status !== 'ok') return { status: r.status, tracks: [] };
+    return { status: 'ok', tracks: r.tracks };
+  }
+
   async function addServicePlaylist(service, playlist) {
     if (!playlist || playlistAdding) return;
     setPlaylistAdding(`${service}:${playlist.id}`);
-    let candidates = [];
-    if (service === 'spotify') {
-      const r = await listSpotifyPlaylistTracks(playlist.id, getToken);
-      if (r.status !== 'ok') {
-        setPlaylistAdding(null);
-        toast(r.status === 'not-connected' ? 'Connect Spotify first.' : 'Couldn\u2019t load that playlist — check your connection and try again.');
-        return;
+    const { status, tracks: candidates } = await fetchServicePlaylistTracks(service, playlist);
+    if (status !== 'ok') {
+      setPlaylistAdding(null);
+      if (service === 'spotify') {
+        toast(status === 'not-connected' ? 'Connect Spotify first.' : 'Couldn\u2019t load that playlist — check your connection and try again.');
+      } else {
+        toast(status === 'forbidden' ? 'Sign in with Google again — the last sign-in missed a permission.' : 'Couldn\u2019t load that playlist — check your connection and try again.');
       }
-      candidates = r.results.map((t) => makeTrack(t));
-    } else {
-      const token = readGoogleToken(YOUTUBE_FLOW);
-      if (!token) {
-        setPlaylistAdding(null);
-        toast('Sign in with Google first.');
-        return;
-      }
-      const r = await listPlaylistTracks(token, playlist.id);
-      if (r.status !== 'ok') {
-        setPlaylistAdding(null);
-        toast(r.status === 'forbidden' ? 'Sign in with Google again — the last sign-in missed a permission.' : 'Couldn\u2019t load that playlist — check your connection and try again.');
-        return;
-      }
-      candidates = r.tracks;
+      return;
     }
     const added = [];
     let skipped = 0;
@@ -1922,6 +1968,65 @@ export default function MusicPage() {
     setTracks(next);
     const from = service === 'spotify' ? 'Spotify' : 'YouTube Music';
     toast(`${added.length} track${added.length === 1 ? '' : 's'} added from ${playlist.name} · ${from}` + (skipped ? ` · ${skipped} already in your library` : ''));
+  }
+
+  // Download every song in a service playlist to this device (the
+  // user's explicit choice — never automatic). Tracks not yet in the
+  // library are added first (same dedupe as ADD); each cloud track
+  // without a local copy is then downloaded, one at a time.
+  async function downloadServicePlaylist(service, playlist) {
+    if (!playlist || playlistAdding) return;
+    setPlaylistAdding(`${service}:${playlist.id}`);
+    const { status, tracks: candidates } = await fetchServicePlaylistTracks(service, playlist);
+    if (status !== 'ok') {
+      setPlaylistAdding(null);
+      if (service === 'spotify') {
+        toast(status === 'not-connected' ? 'Connect Spotify first.' : 'Couldn\u2019t load that playlist — check your connection and try again.');
+      } else {
+        toast(status === 'forbidden' ? 'Sign in with Google again — the last sign-in missed a permission.' : 'Couldn\u2019t load that playlist — check your connection and try again.');
+      }
+      return;
+    }
+    const added = [];
+    for (const t of candidates) {
+      if (isDuplicateTrack(t, tracksRef.current) || isDuplicateTrack(t, added)) continue;
+      added.push(t);
+    }
+    if (added.length) {
+      const next = [...added.reverse(), ...tracksRef.current];
+      tracksRef.current = next;
+      setTracks(next);
+    }
+    let done = 0;
+    let failed = 0;
+    for (const t of candidates) {
+      const inLib = tracksRef.current.find((x) => isDuplicateTrack(t, [x]));
+      if (!inLib || !isCloudTrack(inLib) || inLib.localUrl) continue;
+      const ok = await handleDownload(inLib, { quiet: true });
+      if (ok) done++;
+      else failed++;
+    }
+    setPlaylistAdding(null);
+    const from = service === 'spotify' ? 'Spotify' : 'YouTube Music';
+    if (done > 0) toast(`Downloaded ${done} track${done === 1 ? '' : 's'} from ${playlist.name} · ${from}${failed ? ` · ${failed} couldn\u2019t download` : ''}`);
+    else if (failed > 0) toast('Couldn\u2019t download those tracks — check your connection and try again');
+    else toast('Nothing to download — those tracks are already on this device');
+  }
+
+  // Delete a service playlist from THIS app only: its row is hidden here
+  // (persisted, so it stays gone). The playlist on the origin account is
+  // never touched, and its tracks stay in the library.
+  function dismissServicePlaylistRow(service, playlist) {
+    if (!playlist) return;
+    setDismissedPlaylists((prev) => {
+      const next = dismissServicePlaylist(prev, service, playlist.id);
+      try {
+        window.localStorage.setItem(DISMISSED_SERVICE_PLAYLISTS_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    const from = service === 'spotify' ? 'Spotify' : 'YouTube Music';
+    toast(`Removed from this app — your ${from} playlist is untouched.`);
   }
 
   // YouTube Music library pull (Merlin, Dec 4 ~17:36): liked songs +
@@ -2151,25 +2256,17 @@ export default function MusicPage() {
     });
   }
 
+  // Delete a track from THIS app only. The library entry goes, plus
+  // the on-device copy. Nothing is deleted anywhere else: the cloud copy
+  // stays in the bucket, Drive / OneDrive / Dropbox files stay where
+  // they are, and a service track is never removed from its service.
+  // (Merlin, Dec 6 ~23:34 — delete is local-only, always.)
   async function removeTrack(id) {
     const t = tracksRef.current.find((x) => x.id === id);
     if (t && t.localUrl) {
       try { URL.revokeObjectURL(t.localUrl); } catch (e) { /* ignore */ }
       deleteFileBlob(id).catch(() => { /* best-effort */ });
     }
-    if (t && t.storagePath) {
-      // The file leaves the cloud library too.
-      deleteCloudFile(t.storagePath, getToken).catch(() => { /* best-effort */ });
-    }
-    if (t && t.driveFileId) {
-      try {
-        const token = readGoogleToken(DRIVE_FLOW);
-        if (token) await trashDriveFile(t.driveFileId, token);
-      } catch { /* best-effort */ }
-    }
-    // OneDrive + Dropbox files stay where they are (removing the track
-    // only removes it from the library — the file is the user's own,
-    // and deleting it from their drive would be a surprise).
     queueRef.current = queueRef.current.filter((x) => x !== id);
     setUpNext(queueRef.current);
     const next = tracksRef.current.filter((x) => x.id !== id);
@@ -2433,10 +2530,13 @@ export default function MusicPage() {
           <div className="mu-empty"><strong>Loading your library…</strong></div>
         ) : (
           <>
-            {filtered.length === 0 && (
+            {emptyState && (
               <div className="mu-empty">
-                <strong>No tracks here yet</strong>
-                Use the Search orb above to find a song — your first song takes under a minute.
+                <strong>{emptyState.title}</strong>
+                {emptyState.body}
+                {emptyState.showClear && (
+                  <button type="button" className="mu-btn mu-secondary" style={{ minHeight: 44, marginTop: 10 }} onClick={() => { setFilter('all'); setQuery(''); }}>Show all</button>
+                )}
               </div>
             )}
             <section className="mu-category" aria-label="Streaming">
@@ -2460,7 +2560,7 @@ export default function MusicPage() {
                 {filtered.filter((t) => isDownloaded(t)).map(trackRow)}
               </div>
               {filtered.filter((t) => isDownloaded(t)).length === 0 && filtered.length > 0 && (
-                <div className="mu-empty"><strong>Nothing downloaded yet</strong>Tap ⋯ on any streaming track → Download for offline.</div>
+                <div className="mu-empty"><strong>Nothing downloaded yet</strong>Tap ⋯ on any streaming track → Download to device.</div>
               )}
             </section>
           </>
@@ -2484,11 +2584,11 @@ export default function MusicPage() {
             <p className="mu-smallNote">Connect Spotify or sign in with Google (for YouTube Music) in Connections above to load your playlists.</p>
           )}
           {servicePlaylists.spotify.status === 'loading' && <p className="mu-smallNote">Loading your Spotify playlists…</p>}
-          {servicePlaylists.spotify.items.length > 0 && (
+          {visibleSpotifyPlaylists.length > 0 && (
             <div style={{ marginTop: 12 }}>
               <div className="mu-discoHead">Spotify</div>
               <div className="mu-list">
-                {servicePlaylists.spotify.items.map((p) => (
+                {visibleSpotifyPlaylists.map((p) => (
                   <div key={p.id} className="mu-track">
                     <div className="mu-trackInfo">
                       <strong>{p.name}</strong>
@@ -2497,17 +2597,20 @@ export default function MusicPage() {
                     <button type="button" className="mu-orbAction" disabled={playlistAdding === `spotify:${p.id}`} onClick={() => addServicePlaylist('spotify', p)}>
                       <OrbButton size={48} accent="#e94e1b" bg="transparent" ariaLabel={`Add ${p.name} to your library`}><span style={{ fontSize: 15 }}>＋</span><OrbLabel>ADD</OrbLabel></OrbButton>
                     </button>
+                    <button type="button" className="mu-orbAction" onClick={() => setMenuPlaylist({ service: 'spotify', id: p.id, name: p.name })}>
+                      <OrbButton size={48} accent="#e94e1b" bg="transparent" ariaLabel={`More options for ${p.name}`}><span style={{ fontSize: 15 }}>⋯</span></OrbButton>
+                    </button>
                   </div>
                 ))}
               </div>
             </div>
           )}
           {servicePlaylists.ytmusic.status === 'loading' && <p className="mu-smallNote">Loading your YouTube Music playlists…</p>}
-          {servicePlaylists.ytmusic.items.length > 0 && (
+          {visibleYtmusicPlaylists.length > 0 && (
             <div style={{ marginTop: 12 }}>
               <div className="mu-discoHead">YouTube Music</div>
               <div className="mu-list">
-                {servicePlaylists.ytmusic.items.map((p) => (
+                {visibleYtmusicPlaylists.map((p) => (
                   <div key={p.id} className="mu-track">
                     <div className="mu-trackInfo">
                       <strong>{p.name}</strong>
@@ -2515,6 +2618,9 @@ export default function MusicPage() {
                     </div>
                     <button type="button" className="mu-orbAction" disabled={playlistAdding === `ytmusic:${p.id}`} onClick={() => addServicePlaylist('ytmusic', p)}>
                       <OrbButton size={48} accent="#e94e1b" bg="transparent" ariaLabel={`Add ${p.name} to your library`}><span style={{ fontSize: 15 }}>＋</span><OrbLabel>ADD</OrbLabel></OrbButton>
+                    </button>
+                    <button type="button" className="mu-orbAction" onClick={() => setMenuPlaylist({ service: 'ytmusic', id: p.id, name: p.name })}>
+                      <OrbButton size={48} accent="#e94e1b" bg="transparent" ariaLabel={`More options for ${p.name}`}><span style={{ fontSize: 15 }}>⋯</span></OrbButton>
                     </button>
                   </div>
                 ))}
@@ -2865,7 +2971,7 @@ export default function MusicPage() {
             <li><b>Go offline:</b> Tracks marked “Ready offline” (your added files) play with Airplane Mode on. YouTube-linked tracks need internet and the app open until you attach the saved audio file.</li>
             <li><b>Attach audio to a synced track:</b> Tap ⋯ on any track → Attach audio file, pick the file you saved for that song. It streams from your library (or the drive you chose) instead of living on this device.</li>
             <li><b>Keep your list:</b> Your library is saved to your account — it follows you, and it survives reloads. Signed out, it lives on this device. Use Export to save a copy of your list as a file you can re-import later.</li>
-            <li><b>Download is your choice:</b> A track streams by default. Tap ⋯ → Download for offline to keep it on this device; Remove download takes it off again (it keeps streaming).</li>
+            <li><b>Download is your choice:</b> A track streams by default. Tap ⋯ → Download to device to keep it on this device; Remove download takes it off again (it keeps streaming).</li>
             <li><b>The player picks the best source:</b> Paid services first, then free ones — no choosing, no prompts. If the best source fails, it falls back to the next one automatically. The small label on each track says where it plays from.</li>
           </ol>
           <div className="mu-field" style={{ marginTop: 12 }}>
@@ -2989,16 +3095,32 @@ export default function MusicPage() {
               <button type="button" className="mu-btn mu-ghost" style={{ minHeight: 48 }} onClick={() => { window.open(youTubeSearchUrl(`${menuTrack.artist} ${menuTrack.title}`), '_blank'); setMenuTrack(null); }}>🔎 Find on YouTube</button>
               <button type="button" className="mu-btn mu-ghost" style={{ minHeight: 48 }} onClick={() => { attachTargetIdRef.current = menuTrack.id; setMenuTrack(null); attachInputRef.current?.click(); }}>{isCloudTrack(menuTrack) ? '📎 Replace the audio file' : '📎 Attach audio file (make offline + background)'}</button>
               {isCloudTrack(menuTrack) && !menuTrack.localUrl && (
-                <button type="button" className="mu-btn mu-ghost" style={{ minHeight: 48 }} onClick={() => { handleDownload(menuTrack); setMenuTrack(null); }}>⬇ Download for offline</button>
+                <button type="button" className="mu-btn mu-ghost" style={{ minHeight: 48 }} onClick={() => { handleDownload(menuTrack); setMenuTrack(null); }}>⬇ Download to device</button>
               )}
+              <button type="button" className="mu-btn mu-ghost" style={{ minHeight: 48 }} onClick={() => { removeTrack(menuTrack.id); setMenuTrack(null); }}>🗑 Delete</button>
               {isCloudTrack(menuTrack) && menuTrack.localUrl && (
                 <button type="button" className="mu-btn mu-ghost" style={{ minHeight: 48 }} onClick={() => { handleRemoveDownload(menuTrack); setMenuTrack(null); }}>✕ Remove download (keeps streaming)</button>
               )}
               {!resolveTrackSources(menuTrack).length && (
                 <button type="button" className="mu-btn mu-ghost" style={{ minHeight: 48 }} onClick={() => { handlePreview(menuTrack); setMenuTrack(null); }}>▶ Preview (30 seconds)</button>
               )}
-              <button type="button" className="mu-btn mu-ghost" style={{ minHeight: 48 }} onClick={() => { removeTrack(menuTrack.id); setMenuTrack(null); }}>Remove from library</button>
               <button type="button" className="mu-btn mu-ghost" style={{ minHeight: 48 }} onClick={() => setMenuTrack(null)}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {menuPlaylist && (
+        <div
+          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 60, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}
+          onClick={(e) => { if (e.target === e.currentTarget) setMenuPlaylist(null); }}
+        >
+          <div style={{ background: 'var(--surface)', color: 'var(--text)', width: '100%', maxWidth: 520, borderRadius: '20px 20px 0 0', padding: 16 }}>
+            <strong style={{ display: 'block', marginBottom: 4 }}>{menuPlaylist.name}</strong>
+            <span style={{ color: 'var(--muted)', fontSize: 13 }}>{menuPlaylist.service === 'spotify' ? 'Spotify playlist' : 'YouTube Music playlist'}</span>
+            <div style={{ display: 'grid', gap: 8, marginTop: 14 }}>
+              <button type="button" className="mu-btn mu-ghost" style={{ minHeight: 48 }} onClick={() => { downloadServicePlaylist(menuPlaylist.service, menuPlaylist); setMenuPlaylist(null); }}>⬇ Download to device</button>
+              <button type="button" className="mu-btn mu-ghost" style={{ minHeight: 48 }} onClick={() => { dismissServicePlaylistRow(menuPlaylist.service, menuPlaylist); setMenuPlaylist(null); }}>🗑 Delete</button>
+              <button type="button" className="mu-btn mu-ghost" style={{ minHeight: 48 }} onClick={() => setMenuPlaylist(null)}>Cancel</button>
             </div>
           </div>
         </div>
