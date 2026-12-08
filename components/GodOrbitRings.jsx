@@ -53,6 +53,7 @@ import {
   HUB_ORBIT_ITEMS_CHANGED_EVENT,
 } from '@/lib/hub-orbit-rings';
 import { godPlanetWrap } from '@/lib/hub-planet-wraps';
+import { useHubWrapTextures, wrapTextureForHub } from './hub/hubTextures';
 import { registerCollider, unregisterCollider } from '@/lib/hub-collision';
 
 // 2026-10-20 (Merlin): satellites baked 1.5× bigger (was 2.6) so the
@@ -105,7 +106,7 @@ const _qAlign = new THREE.Quaternion();
 const _qSpin = new THREE.Quaternion();
 const _satPos = new THREE.Vector3();
 
-function HubSatellite({ band, index, blendRef }) {
+function HubSatellite({ band, index, blendRef, textures }) {
   // Invented wrap for this god (Merlin, Nov 18, 2026): generated in
   // its god colour, cached per god, deterministic — no network fetch,
   // no flat-colour fallback possible.
@@ -210,10 +211,13 @@ function HubSatellite({ band, index, blendRef }) {
 
   return (
     <group ref={tiltRef} rotation={[0, 0, band.tiltRad]}>
-      {/* Orbit ring — the satellite's own lane around the landing spot. */}
+      {/* Orbit ring — the satellite's own lane around the landing spot.
+          Hub graphics (Dec 8, 2026): the god orbit band, tinted per god
+          (the graphic is near-white; the material colour is the tint).
+          Basic material — the map itself is the light. */}
       <mesh rotation-x={Math.PI / 2}>
         <torusGeometry args={[R, 0.28, 8, 160]} />
-        <meshBasicMaterial color={band.color} transparent opacity={0.45} />
+        <meshBasicMaterial map={wrapTextureForHub(textures, 'god-orbit-line') || undefined} color={band.color} transparent opacity={0.45} />
       </mesh>
       {/* The satellite, fixed at its even-spacing angle */}
       <group ref={satRef} position={[R * Math.cos(angle), 0, R * Math.sin(angle)]}>
@@ -221,10 +225,11 @@ function HubSatellite({ band, index, blendRef }) {
           <sphereGeometry args={[SAT_RADIUS, 32, 24]} />
           <primitive object={hullMat} attach="material" />
         </mesh>
-        {/* Equatorial accent ring in the god's color */}
+        {/* Equatorial accent ring in the god's color — same band graphic,
+            tinted per god. */}
         <mesh rotation-x={Math.PI / 2}>
           <torusGeometry args={[SAT_RADIUS + 2.48, 0.42, 8, 64]} />
-          <meshBasicMaterial color={band.color} fog={false} />
+          <meshBasicMaterial map={wrapTextureForHub(textures, 'god-orbit-accent-ring') || undefined} color={band.color} fog={false} />
         </mesh>
         {/* God-name marker — scale-capped and faded by camera distance
             (see the useFrame above), so it can never fill the viewport
@@ -260,7 +265,7 @@ function HubSatellite({ band, index, blendRef }) {
 // scale. Position is local to the assembly (centred on ORBIT_CENTER),
 // so the stored hub centre is offset back; y is 0 — the item sits
 // on the flat horizontal ring plane.
-function HubOrbitItem({ item }) {
+function HubOrbitItem({ item, textures }) {
   if (!item || !item.center) return null;
   const size = item.kind === 'world' || item.kind === 'planet' ? 14 : 8;
   return (
@@ -273,11 +278,16 @@ function HubOrbitItem({ item }) {
     >
       <mesh>
         <sphereGeometry args={[size, 24, 18]} />
-        <meshStandardMaterial color="#9fd8ff" emissive="#1d5f8a" emissiveIntensity={0.35} roughness={0.6} metalness={0.1} />
+        {/* Hub graphics (Dec 8, 2026): the item wrap, map AND emissiveMap
+            at the existing 0.35 — the light under the wrap so it reads
+            from a distance. Colour white so the graphic reads true. */}
+        <meshStandardMaterial map={wrapTextureForHub(textures, 'hub-orbit-item') || undefined} emissiveMap={wrapTextureForHub(textures, 'hub-orbit-item') || undefined} color="#ffffff" emissive="#ffffff" emissiveIntensity={0.35} roughness={0.6} metalness={0.1} />
       </mesh>
       <mesh rotation-x={Math.PI / 2}>
         <torusGeometry args={[size + 2.5, 0.5, 8, 64]} />
-        <meshBasicMaterial color="#39ff88" transparent opacity={0.85} fog={false} />
+        {/* Hub graphics (Dec 8, 2026): the green glow band. The graphic
+            IS green — colour white so it reads true. */}
+        <meshBasicMaterial map={wrapTextureForHub(textures, 'hub-orbit-item-ring') || undefined} color="#ffffff" transparent opacity={0.85} fog={false} />
       </mesh>
       <Billboard position={[0, size + 8, 0]}>
         <Text
@@ -296,6 +306,11 @@ function HubOrbitItem({ item }) {
 }
 
 export default function GodOrbitRings() {
+  // Hub ring wraps (Dec 8, 2026): loaded once via useTexture — this
+  // component sits INSIDE the Suspense boundary in HomeScene, so the
+  // hook suspends safely. A missing graphic resolves to null and the
+  // ring falls back to its plain colour.
+  const ringTextures = useHubWrapTextures(['hub-rings.zip']);
   const spinRef = useRef();
   // Billboard blend shared with the satellites (drives their tilt fade).
   const blendRef = useRef(0);
@@ -371,19 +386,22 @@ export default function GodOrbitRings() {
         <group key={R}>
           <mesh rotation-x={Math.PI / 2}>
             <torusGeometry args={[R, 0.35, 8, 256]} />
-            <meshBasicMaterial color="#ffd166" transparent opacity={0.45} fog={false} />
+            {/* Hub graphics (Dec 8, 2026): the gold ring band. The
+                graphic IS gold — colour white so it reads true. */}
+            <meshBasicMaterial map={wrapTextureForHub(ringTextures, 'exp-ring-gold') || undefined} color="#ffffff" transparent opacity={0.45} fog={false} />
           </mesh>
           <mesh rotation-x={Math.PI / 2}>
             <torusGeometry args={[R, 1.1, 8, 256]} />
-            <meshBasicMaterial color="#39ff88" transparent opacity={0.18} fog={false} />
+            {/* Hub graphics (Dec 8, 2026): the green glow band. */}
+            <meshBasicMaterial map={wrapTextureForHub(ringTextures, 'exp-ring-green') || undefined} color="#ffffff" transparent opacity={0.18} fog={false} />
           </mesh>
         </group>
       ))}
       {hubItems.map((item) => (
-        <HubOrbitItem key={item.id} item={item} />
+        <HubOrbitItem key={item.id} item={item} textures={ringTextures} />
       ))}
       {GOD_BANDS.map((band, i) => (
-        <HubSatellite key={band.god} band={band} index={i} blendRef={blendRef} />
+        <HubSatellite key={band.god} band={band} index={i} blendRef={blendRef} textures={ringTextures} />
       ))}
     </group>
   );
