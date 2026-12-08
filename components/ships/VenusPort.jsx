@@ -34,7 +34,7 @@
 
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { Html, useTexture } from '@react-three/drei';
 import { PLANETS } from '../../lib/god-orbits';
@@ -43,6 +43,7 @@ import { texturePath } from '../../lib/textures/catalog';
 import { loadFleet, saveFleet, buildShip, ownsShip, notifyFleetChanged } from '../../lib/ships/fleet';
 import { platformSpawn } from '../../lib/ships/venus-port';
 import { PORT_GLOW, PORT_PLATFORM_LIGHT } from '../../lib/ships/glow';
+import { panelFitStyle, makePanelCalculatePosition } from '../../lib/ships/html-panel';
 import { MARS_MINE_MATERIAL_IDS, materialById } from '../../lib/economy/materials';
 import { useBackpack, updateBackpack } from '../../lib/backpack/store';
 import { countItem, removeItem } from '../../lib/backpack/backpack';
@@ -97,6 +98,8 @@ export default function VenusPort() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [inside, setInside] = useState(false);
   const [notice, setNotice] = useState('');
+  const buildPanelRef = useRef(null);
+  const insidePanelRef = useRef(null);
   const [fleet, setFleet] = useState(() => loadFleet());
   // The ship the last purchase spawned on the platform (this
   // session) — it stays off the dock row while it sits here.
@@ -236,8 +239,8 @@ export default function VenusPort() {
         <meshStandardMaterial color="#d8b98a" roughness={0.9} metalness={0.05} transparent opacity={0.001} depthWrite={false} />
       </mesh>
       {panelOpen && (
-        <Html center distanceFactor={320} position={[0, VENUS_PORT_ARM_LENGTH + 26, 0]} zIndexRange={[30, 0]}>
-          <div style={{ width: 300, background: 'rgba(10,10,16,0.92)', color: '#f5e9c8', border: '1px solid #c9a86a', borderRadius: 12, padding: 14, fontFamily: 'system-ui, sans-serif' }}>
+        <Html center calculatePosition={makePanelCalculatePosition(buildPanelRef, 300, 400)} position={[0, VENUS_PORT_ARM_LENGTH + 26, 0]} zIndexRange={[30, 0]}>
+          <div ref={buildPanelRef} style={{ ...panelFitStyle(300), background: 'rgba(10,10,16,0.92)', color: '#f5e9c8', border: '1px solid #c9a86a', borderRadius: 12, padding: 14, fontFamily: 'system-ui, sans-serif' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <strong>Venus Port — Build a Ship</strong>
               <button type="button" onClick={() => setPanelOpen(false)} style={{ background: 'none', border: 'none', color: '#f5e9c8', fontSize: 18, cursor: 'pointer' }}>×</button>
@@ -272,8 +275,8 @@ export default function VenusPort() {
         </Html>
       )}
       {inside && (
-        <Html center distanceFactor={320} position={[0, VENUS_PORT_ARM_LENGTH + 26, 0]} zIndexRange={[30, 0]}>
-          <div style={{ width: 280, background: 'rgba(10,10,16,0.92)', color: '#f5e9c8', border: '1px solid #c9a86a', borderRadius: 12, padding: 14, fontFamily: 'system-ui, sans-serif' }}>
+        <Html center calculatePosition={makePanelCalculatePosition(insidePanelRef, 280, 400)} position={[0, VENUS_PORT_ARM_LENGTH + 26, 0]} zIndexRange={[30, 0]}>
+          <div ref={insidePanelRef} style={{ ...panelFitStyle(280), background: 'rgba(10,10,16,0.92)', color: '#f5e9c8', border: '1px solid #c9a86a', borderRadius: 12, padding: 14, fontFamily: 'system-ui, sans-serif' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <strong>Inside the Venus Port</strong>
               <button type="button" onClick={() => setInside(false)} style={{ background: 'none', border: 'none', color: '#f5e9c8', fontSize: 18, cursor: 'pointer' }}>×</button>
