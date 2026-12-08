@@ -236,7 +236,10 @@ export default function SeasonalDecor({ onTreeSelect = null, onTreeGlobeClick = 
       tree.group.position.set(swap.position[0], swap.position[1], swap.position[2]);
       tree.group.scale.setScalar(swap.scale);
       group.add(tree.group);
-      updates.push((t) => tree.update(t));
+      // GLOW RULE (Merlin, Dec 8): the camera rides along as the
+      // third arg so the tree's glow can brighten with distance.
+      // Other builders ignore it.
+      updates.push((t, step, camera) => tree.update(t, step, camera));
       // mistletoe high above the topper (rides with the tree group)
       const mistletoe = buildMistletoe(THREE);
       tree.group.add(mistletoe.group);
@@ -283,7 +286,7 @@ export default function SeasonalDecor({ onTreeSelect = null, onTreeGlobeClick = 
   useFrame((state, dt) => {
     const t = state.clock.elapsedTime;
     const step = Math.min(dt, 0.05);
-    for (const u of built.updates) u(t, step);
+    for (const u of built.updates) u(t, step, state.camera);
     // Meteor shower (Merlin, Nov 27, 2026): at the top of every hour
     // (local minutes 00-05) the shower runs INSTEAD of the snowfall —
     // snow stands down, shower runs; the rest of the hour snow runs
