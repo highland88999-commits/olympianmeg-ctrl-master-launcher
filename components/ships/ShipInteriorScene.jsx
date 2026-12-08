@@ -167,13 +167,22 @@ export default function ShipInteriorScene({ shipId = 'astraeus', position = [0, 
       {/* Stair ramps between decks/levels. */}
       {(interior.stairs || []).map((stair) => {
         const fromRoom = interior.rooms.find((r) => r.id === stair.from);
-        const yFrom = fromRoom ? fromRoom.y0 : 0;
+        const toRoom = interior.rooms.find((r) => r.id === stair.to);
+        // STAIR SPAN FIX (mount round, Merlin Dec 8, 2026): the ramp
+        // must span the two decks it joins — [min, max] of the two
+        // rooms' floor levels. The interiors round centred it on the
+        // from-room floor (yFrom + rise/2), so a down-stair rendered
+        // one whole rise too high (Placeus farm->food floated at
+        // 8..12 instead of 4..8) and never met the lower deck. The
+        // rotation is unchanged (+x end low, -x end high); only the
+        // centre height moves to the low deck + rise/2.
+        const yLow = Math.min(fromRoom ? fromRoom.y0 : 0, toRoom ? toRoom.y0 : 0);
         const slopeLen = Math.sqrt(stair.len * stair.len + stair.rise * stair.rise);
         const angle = Math.atan2(stair.rise, stair.len);
         return (
           <mesh
             key={stair.id}
-            position={[stair.x + stair.len / 2, yFrom + stair.rise / 2, stair.z]}
+            position={[stair.x + stair.len / 2, yLow + stair.rise / 2, stair.z]}
             rotation={[0, 0, -angle]}
           >
             <boxGeometry args={[slopeLen, 0.3, stair.w]} />
