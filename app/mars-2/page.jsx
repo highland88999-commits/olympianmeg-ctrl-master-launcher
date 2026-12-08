@@ -892,6 +892,15 @@ export default function Mars2Page() {
         <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⬢</span>
         <OrbLabel>BUILD</OrbLabel>
       </OrbButton>
+      {/* Cross-link orbs (Merlin, Dec 8, 2026): JUPITER 1 goes to Jupiter 1, PORT goes to the hub landing facing the Venus Port (and the owned docked ships). The label reads JUPITER — the full name rides in the aria-label. */}
+      <OrbButton accent="#d8b48a" onClick={() => { sfxUi("mars2-ui-tap"); router.push("/jupiter-1"); }} ariaLabel="Go to Jupiter 1">
+        <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>♃</span>
+        <OrbLabel>JUPITER</OrbLabel>
+      </OrbButton>
+      <OrbButton accent="#e8c88a" onClick={() => { sfxUi("mars2-ui-tap"); router.push("/?to=venus-port"); }} ariaLabel="Go to the Venus Port">
+        <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>⚓</span>
+        <OrbLabel>PORT</OrbLabel>
+      </OrbButton>
     </>
   );
 
