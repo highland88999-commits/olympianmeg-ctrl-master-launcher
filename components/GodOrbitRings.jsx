@@ -1,6 +1,11 @@
 // components/GodOrbitRings.jsx
-// The hub's physical satellite constellation: EXACTLY 10 satellites — one per
-// god menu — evenly spaced (36° apart) on 10 orbit rings around ORBIT_CENTER.
+// The hub's physical satellite constellation: 24 god planets — one per
+// god menu — evenly spaced (15° apart) on ONE orbit ring (ring 3,
+// 1965.6) around ORBIT_CENTER. SYMMETRY ROUND (Dec 8, 2026 — Merlin):
+// the old 24 lanes (195–231, tilted) are gone; every god planet shares
+// the third ring, flat on the ring plane, and the 24 coincident band
+// tori collapse to ONE band torus below. The labels were tuned for
+// 84–164 from spawn; at ring 3 they read only when flown out to.
 //
 // - The whole assembly rotates AS ONE UNIT about the polar (Y) axis,
 //   OPPOSITE Earth's spin (Earth: +0.05 rad/s; rings: rotation.y goes
@@ -220,14 +225,9 @@ function HubSatellite({ band, index, blendRef, textures }) {
 
   return (
     <group ref={tiltRef} rotation={[0, 0, band.tiltRad]}>
-      {/* Orbit ring — the satellite's own lane around the landing spot.
-          Hub graphics (Dec 8, 2026): the god orbit band, tinted per god
-          (the graphic is near-white; the material colour is the tint).
-          Basic material — the map itself is the light. */}
-      <mesh rotation-x={Math.PI / 2}>
-        <torusGeometry args={[R, 0.28, 8, 160]} />
-        <meshBasicMaterial map={wrapTextureForHub(textures, 'god-orbit-line') || undefined} color={band.color} transparent opacity={0.45} />
-      </mesh>
+      {/* The band torus is SHARED now (symmetry round, Dec 8, 2026):
+          one torus for all 24 god planets, drawn once in
+          GodOrbitRings below — 24 coincident tori would z-fight. */}
       {/* The satellite, fixed at its even-spacing angle */}
       <group ref={satRef} position={[R * Math.cos(angle), 0, R * Math.sin(angle)]}>
         <mesh>
@@ -415,6 +415,15 @@ export default function GodOrbitRings() {
       {hubItems.map((item) => (
         <HubOrbitItem key={item.id} item={item} textures={ringTextures} />
       ))}
+      {/* The god-planets' band — ONE torus for all 24 (symmetry round,
+          Dec 8, 2026): every band shares ring 3 (1965.6), so 24
+          coincident tori would z-fight. White tint, the god-orbit-line
+          wrap — the map itself is the light. It rides the billboarded
+          assembly like the exponential rings above. */}
+      <mesh rotation-x={Math.PI / 2}>
+        <torusGeometry args={[GOD_BANDS[0].radius, 0.28, 8, 160]} />
+        <meshBasicMaterial map={wrapTextureForHub(ringTextures, 'god-orbit-line') || undefined} color="#ffffff" transparent opacity={0.45} />
+      </mesh>
       {GOD_BANDS.map((band, i) => (
         <HubSatellite key={band.god} band={band} index={i} blendRef={blendRef} textures={ringTextures} />
       ))}
