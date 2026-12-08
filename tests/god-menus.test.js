@@ -190,8 +190,8 @@ import {
 
 t('exactly 24 orbit bands, one per god menu, in order',
   GOD_BANDS.length === 24 && GOD_BANDS.every((b, i) => b.god === GOD_MENUS[i].god));
-t('band radii grow outward and clear the old tower ring (r~40)',
-  GOD_BANDS.every((b, i) => b.radius >= 46 && (i === 0 || b.radius > GOD_BANDS[i - 1].radius)));
+t('all 24 god planets share one ring (ring 3, 1965.6), flat on the ring plane',
+  GOD_BANDS.every((b) => b.radius === 1965.6 && b.tiltRad === 0));
 t('exactly ONE physical satellite per band (24 total, not every program)',
   GOD_BANDS.every((b) => b.count === 1));
 t('bandAngle advances with time (bands actually orbit)',
@@ -244,7 +244,7 @@ t('orbit lookup returns null for unknown keys', orbitPositionFor('nope-not-real'
 for (const tt of sampleTimes) {
   const insideEarth = orbitKeys.filter((k) => dist3(orbitPositionFor(k, tt), EARTH_CENTER) < EARTH_RADIUS + 5);
   t(`no orbit node inside the Earth at t=${tt}`, insideEarth.length === 0);
-  const tooFar = orbitKeys.filter((k) => dist3(orbitPositionFor(k, tt), ORBIT_CENTER) > 400);
+  const tooFar = orbitKeys.filter((k) => dist3(orbitPositionFor(k, tt), ORBIT_CENTER) > 4000);
   t(`no orbit node absurdly far from center at t=${tt}`, tooFar.length === 0);
 }
 
