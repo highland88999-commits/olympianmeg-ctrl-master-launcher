@@ -12,7 +12,12 @@
 //
 // Mounted by components/HomeScene.jsx — the ONE HomeScene touch
 // for this part, a single delimited mount line next to VenusPort,
-// same appState gate. Self-contained: no HomeScene state.
+// same appState gate. Self-contained: no HomeScene state, except
+// the ship-interior mount (Merlin Dec 8, 2026): HubScene passes
+// mountedShip + onRequestExit, and the dock renders the
+// ShipInteriors manager (airlock portals + the mounted interior
+// scene) alongside the ships. The manager never moves the walker —
+// the hub camera is owned by SequenceController.
 //
 // NOTE (foundation): the dock shows all three ships as a
 // showroom, regardless of ownership. Ownership-gating the dock
@@ -29,8 +34,9 @@ import { dockLayout } from '../../lib/ships/dock';
 import OdysseyShip from './OdysseyShip';
 import RotaryShip from './RotaryShip';
 import PlaceusShip from './PlaceusShip';
+import ShipInteriors from './ShipInteriors';
 
-export default function ShipsDock() {
+export default function ShipsDock({ mountedShip = null, onRequestExit = null }) {
   const layout = useMemo(() => {
     const venus = PLANETS.find((p) => p.key === 'venus') || null;
     if (!venus) return [];
@@ -42,6 +48,7 @@ export default function ShipsDock() {
 
   return (
     <group>
+      <ShipInteriors layout={layout} mountedShip={mountedShip} onRequestExit={onRequestExit} />
       {layout.map((entry) => {
         const pos = [entry.position.x, entry.position.y, entry.position.z];
         // The wrapper group carries the dock position, the lateral
