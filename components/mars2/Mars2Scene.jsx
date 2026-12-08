@@ -61,6 +61,8 @@ import {
   ROVER_HEADLIGHT_DISTANCE, ROVER_HEADLIGHT_ANGLE, ROVER_HEADLIGHT_PENUMBRA,
   ROVER_HEADLIGHT_DECAY,
 } from '@/lib/mars2/night-lighting';
+import { GlowDistanceDriver } from '../GlowDistanceDriver';
+import { distanceGlowIntensity, AMBIENT_FLOOR } from '@/lib/glow-distance';
 // Light sources, bigger scale (Merlin, Dec 6, 2026): the user, the
 // windows and the holograms are light sources too — the same
 // glow-up concept as the night-lighting round, one scale bigger.
@@ -177,7 +179,14 @@ function Mars2StreamingTerrain({ profile, nightFRef }) {
     if (!group) return;
     // Night-only: the terrain reads at the walker's feet after
     // dark, and is exactly its old self by day (intensity 0).
-    material.emissiveIntensity = terrainGlowIntensity(nightFRef ? nightFRef.current : 0);
+    // GLOW RULE (Merlin, Dec 8): the night value is the on/off
+    // gate (0 by day stays 0); the distance is the camera's
+    // height above the ground, so the glow brightens as you fly
+    // up and look down at it.
+    material.emissiveIntensity = distanceGlowIntensity(
+      Math.max(0, camera.position.y),
+      terrainGlowIntensity(nightFRef ? nightFRef.current : 0),
+    );
     const wanted = chunksAround(camera.position.x, camera.position.z);
     const wantedKeys = new Set(wanted.map((w) => w.key));
     const chunks = chunksRef.current;
@@ -771,10 +780,15 @@ function Outpost({ profile, walkerRef, outpostSiteOverride, nightFRef }) {
   // just outside the shell at the window band, night-gated like
   // the porch light.
   const windowSpillRef = useRef([]);
-  useFrame(() => {
+  useFrame((state) => {
     const nightF = nightFRef ? nightFRef.current : 0;
+    // GLOW RULE (Merlin, Dec 8): the night value is the on/off
+    // gate (0 by day stays 0); the distance is camera to the
+    // outpost site, so the domes brighten as you walk away.
+    const cam = state.camera.position;
+    const d = Math.sqrt((cam.x - site.x) ** 2 + (cam.y - site.y) ** 2 + (cam.z - site.z) ** 2);
     for (const m of domeMatRefs.current) {
-      if (m) m.emissiveIntensity = domeEmissiveIntensity(nightF);
+      if (m) m.emissiveIntensity = distanceGlowIntensity(d, domeEmissiveIntensity(nightF));
     }
     if (porchRef.current) {
       porchRef.current.intensity = OUTPOST_PORCH_INTENSITY
@@ -1603,6 +1617,10 @@ function NightFloorLights({ nightFRef }) {
     <>
       <hemisphereLight ref={hemiRef} args={[NIGHT_FLOOR_HEMI_SKY, NIGHT_FLOOR_HEMI_GROUND, 0]} />
       <ambientLight ref={ambientRef} args={[NIGHT_FLOOR_AMBIENT_COLOR, 0]} />
+      {/* GLOW RULE (Merlin, Dec 8): a 0.1 neutral ambient floor
+          so surfaces that never glow never render pitch black.
+          This is an ambient floor, NOT glow — nothing here emits. */}
+      <ambientLight intensity={AMBIENT_FLOOR} color="#ffffff" />
       {/* cool fill from the opposite side so the night never goes
           black (the Mars 1 pattern — same light, same reason) —
           its intensity is nightF-driven now. */}
@@ -1760,6 +1778,11 @@ function SceneContent({ profile, timeOfDay, mode, inputRef, roverCmd, onRoverCha
           direction at any distance. moonColor red: Mars's nights
           are lit red by its moon (the red moon disc below rides
           the same direction). */}
+      {/* GLOW RULE (Merlin, Dec 8): one driver updates every
+          registered glowing material per frame (the Mars 2
+          borders, terrain and dome run their own loops above and
+          apply the same shared function there). */}
+      <GlowDistanceDriver />
       <DayNightRig shade="earth" fogDensity={0.004} timeOfDay={timeOfDay} moonColor="#ff5040" moonIntensity={2.5} />
       <Mars2SpaceSky timeOfDay={timeOfDay} spaceFRef={spaceFRef} />
       <Mars2SpaceStars spaceFRef={spaceFRef} />
