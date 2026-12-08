@@ -176,7 +176,10 @@ test('roofPortalFor: Bradbury roof frame near the -z edge', () => {
 });
 
 test('roofPortalFor: unknown buildings have no roof portal', () => {
-  assert.equal(roofPortalFor('gold-city-b49'), null, 'no interior, no roof portal');
+  // gold-city-b49 was the unknown building here until Phase 3 gave it
+  // the LAPD HQ 2099 interior (Dec 8, 2026) — gold-city-b50 is still
+  // an ordinary seeded block with no interior.
+  assert.equal(roofPortalFor('gold-city-b50'), null, 'no interior, no roof portal');
 });
 
 test('roofPortalCrossing: only a walker standing on the roof can trip it', () => {
@@ -209,7 +212,8 @@ test('roofPortalCrossing: only a walker standing on the roof can trip it', () =>
 test('buildingBeacons: one beam above each walkable building', () => {
   const beacons = buildingBeacons();
   // Phase 2 adds Wallace HQ + K's apartment (Dec 7, 2026).
-  assert.equal(beacons.length, 4, 'Tyrell HQ + the Bradbury + Wallace HQ + K\'s apartment');
+  // Phase 3 adds LAPD HQ 2099 + the Las Vegas casino hotel (Dec 8, 2026).
+  assert.equal(beacons.length, 6, 'Tyrell HQ + the Bradbury + Wallace HQ + K\'s apartment + LAPD HQ 2099 + Las Vegas casino hotel');
   const tyrell = beacons.find((b) => b.buildingId === 'tyrell-hq');
   const brad = beacons.find((b) => b.buildingId === 'teal-city-b100');
   assert.equal(tyrell.x, -580, 'Tyrell beacon over the near pyramid');
@@ -230,6 +234,16 @@ test('buildingBeacons: one beam above each walkable building', () => {
   assert.ok(Math.abs(k.z - 423.47) < 0.05, 'K beacon over gold-city-b99');
   assert.equal(k.baseY, 38, 'rises from the block roof');
   assert.equal(k.color, '#ff8c1a', 'orange, the flat\'s seeded neon');
+  const lapd = beacons.find((b) => b.buildingId === 'gold-city-b49');
+  const vegas = beacons.find((b) => b.buildingId === 'orange-city-b63');
+  assert.ok(Math.abs(lapd.x - 579.40) < 0.05, 'LAPD beacon over gold-city-b49');
+  assert.ok(Math.abs(lapd.z - 386.43) < 0.05, 'LAPD beacon over gold-city-b49');
+  assert.equal(lapd.baseY, 143, 'rises from the block roof');
+  assert.equal(lapd.color, '#ff8c1a', 'orange, the block\'s seeded neon');
+  assert.ok(Math.abs(vegas.x - -31.60) < 0.05, 'Vegas beacon over orange-city-b63');
+  assert.ok(Math.abs(vegas.z - -642.15) < 0.05, 'Vegas beacon over orange-city-b63');
+  assert.equal(vegas.baseY, 51, 'rises from the ruin roof');
+  assert.equal(vegas.color, '#ffe9a8', 'pale gold, the casino\'s seeded neon');
 });
 
 // ── 6. compass: the big 3, round pins, never the city diamonds ──────────
