@@ -40,11 +40,13 @@ import { presentAuthHeaders, presentDeniedMessage, presentSignInMessage } from '
 import { EARTH_CENTER, EARTH_RADIUS } from '@/lib/god-orbits';
 import { treeSwapPlacement } from '@/lib/seasonal/tree';
 import { seasonToast } from './SeasonalDecor';
+import { registerGlowMaterial } from '@/lib/glow-distance';
 
 export default function ChristmasPresents({ built }) {
   const [claimed, setClaimed] = useState(() => new Set());
   const [claiming, setClaiming] = useState(null);
   const pressRef = useRef(null);
+  const groupRef = useRef(null);
   // Hub graphics (Dec 8, 2026): the present wraps — one near-white box
   // graphic (tinted per present colour), a gold ribbon and a gold bow.
   // Loaded with a TextureLoader (this sits OUTSIDE the Suspense
@@ -135,6 +137,26 @@ export default function ChristmasPresents({ built }) {
     };
   }, [built]);
 
+  // GLOW RULE (Merlin, Dec 8): each present's wrapping, ribbon and
+  // bow brighten with distance, up to the one unified maximum —
+  // anchored to that present's own mesh, so a present across the
+  // hub reads by its own distance. Claimed presents keep their
+  // 0.35 transparency and dimmer halo, so the claimed state still
+  // reads; only the emissive now matches the rest.
+  useEffect(() => {
+    const group = groupRef.current;
+    if (!group) return undefined;
+    const mats = new Map();
+    group.traverse((o) => {
+      const list = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+      for (const m of list) {
+        if (m && m.emissiveIntensity !== undefined && !mats.has(m)) mats.set(m, o);
+      }
+    });
+    const offs = [...mats.entries()].map(([m, o]) => registerGlowMaterial(m, o));
+    return () => { offs.forEach((off) => off()); };
+  }, [layout]);
+
   const claim = useCallback(
     async (id) => {
       if (claimed.has(id) || claiming) return;
@@ -181,7 +203,7 @@ export default function ChristmasPresents({ built }) {
   );
 
   return (
-    <group>
+    <group ref={groupRef}>
       {layout.map((p) => {
         const s = p.size * scale;
         const h = s * 0.8;
