@@ -140,13 +140,16 @@ test('bump maps carry real relief — no flat surface', () => {
   }
 });
 
-test('rings match their planet: band colour is the god colour, the wrap is built from it', () => {
+test('rings match their planet: accent rings wear the god colour, the shared band is white', () => {
   for (let i = 0; i < 24; i++) {
     assert.equal(GOD_BANDS[i].color, GOD_HEX[GOD_MENUS[i].accent], `${GOD_MENUS[i].god} band colour`);
     assert.deepEqual(godPlanetPalette(GOD_BANDS[i].color).base, hexToRgb(GOD_BANDS[i].color));
   }
-  // Both rings wear band.color in the component source.
-  assert.match(orbitRingsSrc, /torusGeometry args=\{\[R, 0\.28, 8, 160\]\}[\s\S]*?meshBasicMaterial map=\{wrapTextureForHub\(textures, 'god-orbit-line'\) \|\| undefined\} color=\{band\.color\}/);
+  // Symmetry round (Dec 8, 2026): all 24 god planets share ONE band
+  // torus on ring 3 (24 coincident tori would z-fight), so it wears
+  // a white tint with the god-orbit-line wrap — the map itself is the
+  // light. The per-satellite accent rings still wear each god's colour.
+  assert.match(orbitRingsSrc, /torusGeometry args=\{\[GOD_BANDS\[0\]\.radius, 0\.28, 8, 160\]\}[\s\S]*?meshBasicMaterial map=\{wrapTextureForHub\(ringTextures, 'god-orbit-line'\) \|\| undefined\} color="#ffffff"/);
   assert.match(orbitRingsSrc, /torusGeometry args=\{\[SAT_RADIUS \+ 2\.48, 0\.42, 8, 64\]\}[\s\S]*?meshBasicMaterial map=\{wrapTextureForHub\(textures, 'god-orbit-accent-ring'\) \|\| undefined\} color=\{band\.color\}/);
 });
 
