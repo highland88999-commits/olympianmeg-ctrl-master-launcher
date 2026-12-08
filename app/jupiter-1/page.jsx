@@ -30,6 +30,8 @@ import { addItem, removeItem, countItem } from '@/lib/backpack/backpack';
 import { materialById, materialItemFor, MARS_MINE_MATERIAL_IDS } from '@/lib/economy/materials';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import Jupiter1BuildPanel from '@/components/jupiter1/Jupiter1BuildPanel';
+import { texturePath } from '@/lib/textures/catalog';
+import { jupiter1MenuSurface } from '@/lib/jupiter1/wraps';
 
 // The R3F scene loads client-side only (WebGL).
 const Jupiter1Scene = dynamic(() => import('@/components/jupiter1/Jupiter1Scene'), {
@@ -74,6 +76,11 @@ export default function Jupiter1Page() {
   }, [backpackRecord]);
 
   const gate = canLeaveHub({ hasShip, helium: wallet.helium || 0 });
+  // Menu graphics are DOM backgrounds (texturePath, not the 3D
+  // load); a missing graphic falls back to the plain translucent bar.
+  const infobarBg = texturePath(jupiter1MenuSurface('infobar'));
+  const toastBg = texturePath(jupiter1MenuSurface('toast'));
+  const chipBg = texturePath(jupiter1MenuSurface('chip'));
   const depotBonus = depotStorageBonus(buildState);
   const depotBonusRef = useRef(depotBonus);
   useEffect(() => { depotBonusRef.current = depotBonus; }, [depotBonus]);
@@ -322,7 +329,7 @@ export default function Jupiter1Page() {
       />
 
       {/* Title + leave-hub gate, top-left. */}
-      <div style={{ position: 'absolute', top: 12, left: 140, zIndex: 6, pointerEvents: 'none', lineHeight: 1.5 }}>
+      <div style={{ position: 'absolute', top: 12, left: 140, zIndex: 6, pointerEvents: 'none', lineHeight: 1.5, backgroundImage: infobarBg ? `url(${infobarBg})` : undefined, backgroundSize: 'cover', borderRadius: 10 }}>
         <div style={{ fontSize: 15, letterSpacing: 3, fontWeight: 800 }}>🪐 JUPITER 1</div>
         <div style={{ fontSize: 12, color: '#b9c4d6' }}>
           Skim helium from the atmosphere — no solid ground, just clouds and storms.
@@ -359,7 +366,7 @@ export default function Jupiter1Page() {
           style={{
             position: 'absolute', left: '50%', bottom: 16, transform: 'translateX(-50%)', zIndex: 6,
             maxWidth: 'min(560px, 86vw)', textAlign: 'center',
-            background: 'rgba(5,8,20,0.75)', border: '1px solid rgba(244,248,255,0.35)',
+            background: 'rgba(5,8,20,0.75)', backgroundImage: toastBg ? `url(${toastBg})` : undefined, backgroundSize: 'cover', border: '1px solid rgba(244,248,255,0.35)',
             borderRadius: 999, padding: '8px 16px', fontSize: 12, lineHeight: 1.5, color: '#f4f8ff',
           }}
         >
@@ -369,7 +376,7 @@ export default function Jupiter1Page() {
 
       {/* Rig count chip when build mode is off. */}
       {!buildMode && rigCount > 0 && (
-        <div style={{ position: 'absolute', left: 12, bottom: 140, zIndex: 6, fontSize: 12, color: '#b9c4d6', background: 'rgba(5,8,20,0.6)', border: '1px solid rgba(244,248,255,0.25)', borderRadius: 999, padding: '6px 12px' }}>
+        <div style={{ position: 'absolute', left: 12, bottom: 140, zIndex: 6, fontSize: 12, color: '#b9c4d6', background: 'rgba(5,8,20,0.6)', backgroundImage: chipBg ? `url(${chipBg})` : undefined, backgroundSize: 'cover', border: '1px solid rgba(244,248,255,0.25)', borderRadius: 999, padding: '6px 12px' }}>
           🎈 {rigCount} rig{rigCount === 1 ? '' : 's'} skimming · helium {wallet.helium || 0}
         </div>
       )}
