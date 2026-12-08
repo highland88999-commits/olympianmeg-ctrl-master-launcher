@@ -567,10 +567,17 @@ test('kit registration (item 6): 40 kit graphics in the catalog under exact zip 
 
 test('Phase 1 bespoke registration: 18 Tyrell + Bradbury graphics in the catalog under exact zip filenames', () => {
   // The 7 zips verified 7/7, 18/18, 0 problems; registered Dec 7 ~21:13.
+  // The 2 Phase 1 extras (tyrell-window-gold-light, bradbury-ceiling-
+  // skylight) arrived with the 55 and are registered too, so each side
+  // is now 10 — but they are NOT in WRAP_PLAN: the hall window and
+  // the court skylight are real glass (kind 'glass', promptId null),
+  // and the two graphics are superseded by the glass rule (interiors.js
+  // §18 comment). Wiring them in would need the ceiling/window meshes
+  // split out — Phase 1 polish, not registration.
   const tyrell = TEXTURE_DATABASE.filter((t) => t.id.startsWith('tyrell-'));
   const bradbury = TEXTURE_DATABASE.filter((t) => t.id.startsWith('bradbury-'));
-  assert.equal(tyrell.length, 9, 'catalog holds all 9 Tyrell graphics');
-  assert.equal(bradbury.length, 9, 'catalog holds all 9 Bradbury graphics');
+  assert.equal(tyrell.length, 10, 'catalog holds all 10 Tyrell graphics (9 + window extra)');
+  assert.equal(bradbury.length, 10, 'catalog holds all 10 Bradbury graphics (9 + skylight extra)');
   // Exact zip filenames, in the building folders.
   for (const t of [...tyrell, ...bradbury]) {
     const folder = t.id.startsWith('tyrell-') ? 'tyrell-hq' : 'teal-city-b100';
@@ -599,6 +606,60 @@ test('Phase 1 bespoke registration: 18 Tyrell + Bradbury graphics in the catalog
   }
   // The missing list is empty now.
   assert.equal(missingGraphics().length, 0, 'nothing is missing');
+});
+
+test('55 remaining registration: Wallace + K\'s + LAPD + Vegas + ruins in the catalog under exact zip filenames', () => {
+  // The 24 zips verified 24/24, 55/55, 0 problems; registered Dec 7 ~22:10.
+  // These graphics have no WRAP_PLAN rows yet — their interiors do not
+  // exist (Phase 2/3/4 not built). They are registered so Phase 2/3/4
+  // construction can build on them. The 2 Phase 1 extras are covered
+  // by the Phase 1 test above (tyrell/bradbury now 10 each).
+  const wallace = TEXTURE_DATABASE.filter((t) => t.id.startsWith('wallace-'));
+  const k = TEXTURE_DATABASE.filter((t) => t.id.startsWith('k-') && !t.id.startsWith('kit-'));
+  const lapd = TEXTURE_DATABASE.filter((t) => t.id.startsWith('lapd2099-'));
+  const vegas = TEXTURE_DATABASE.filter((t) => t.id.startsWith('vegas-'));
+  const ruins = TEXTURE_DATABASE.filter((t) => t.id.startsWith('ruin-'));
+  assert.equal(wallace.length, 10, 'catalog holds all 10 Wallace graphics');
+  assert.equal(k.length, 8, "catalog holds all 8 K's apartment graphics");
+  assert.equal(lapd.length, 10, 'catalog holds all 10 LAPD HQ 2099 graphics');
+  assert.equal(vegas.length, 10, 'catalog holds all 10 Las Vegas casino graphics');
+  assert.equal(ruins.length, 15, 'catalog holds all 15 ruin graphics (shared pool)');
+  // Exact zip filenames, in the building folders (18-round precedent —
+  // the zip folder is the path segment; TBD rows stay TBD per the
+  // graphics Muse's Dec 7 judgment call, designated IDs in the notes).
+  const folderFor = (t) => {
+    if (t.id.startsWith('wallace-')) return 'wallace-hq';
+    if (t.id.startsWith('k-')) return 'TBD-k-apartment';
+    if (t.id.startsWith('lapd2099-')) return 'TBD-lapd-2099';
+    if (t.id.startsWith('vegas-')) return 'TBD-vegas-casino';
+    if (t.id.startsWith('ruin-')) return 'ruins';
+    return null;
+  };
+  for (const t of [...wallace, ...k, ...lapd, ...vegas, ...ruins]) {
+    assert.equal(t.file, `/textures/blade-runner/${folderFor(t)}/${t.id}.jpg`, `${t.id} file path`);
+    assert.ok(existsSync(`public${t.file}`), `${t.id}: ${t.file} exists in the tree`);
+    assert.equal(t.status, 'current', `${t.id} is current`);
+    assert.equal(t.width, 1170, `${t.id} width`);
+    assert.equal(t.height, 1170, `${t.id} height`);
+  }
+  // The designated IDs ride in the catalog use field for Phase 0:
+  // K's = gold-city-b99, LAPD = gold-city-b49, Vegas = orange-city-b63.
+  assert.ok(textureById('k-flat-wall-prefab').use.includes('gold-city-b99'), "K's use names gold-city-b99");
+  assert.ok(textureById('lapd2099-cabinet-wall').use.includes('gold-city-b49'), 'LAPD use names gold-city-b49');
+  assert.ok(textureById('vegas-lobby-wall').use.includes('orange-city-b63'), 'Vegas use names orange-city-b63');
+  // Nothing of the 55 is in WRAP_PLAN yet (no interiors), so the
+  // missing list stays empty — nothing is pending.
+  assert.equal(missingGraphics().length, 0, 'nothing is missing');
+  // Phases each graphic unlocks: Wallace + K's = Phase 2, LAPD +
+  // Vegas = Phase 3, ruins = Phase 4.
+  const phaseOf = (t) => {
+    if (t.id.startsWith('wallace-') || t.id.startsWith('k-')) return 2;
+    if (t.id.startsWith('lapd2099-') || t.id.startsWith('vegas-')) return 3;
+    return 4;
+  };
+  for (const t of [...wallace, ...k, ...lapd, ...vegas, ...ruins]) {
+    assert.ok(t.use.includes(`Phase ${phaseOf(t)}`), `${t.id} use names Phase ${phaseOf(t)}`);
+  }
 });
 
 test('§18 (CORRECTED): named-building wall prompts stand as written — nothing collapses to one wrap', () => {
