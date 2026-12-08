@@ -9,10 +9,13 @@
 // + depot controls. All actions arrive as callbacks from the
 // page — this panel decides nothing, it only shows. Circle orbs
 // for actions (orb law); the panel itself is a sheet, not a
-// button. No rich veins, no boost, no trade in this round.
+// button. No rich veins, no boost in this round. Trade (resource
+// swap) IS in scope since Dec 8, 2026 — it arrives as the onTrade
+// callback, same as every other action.
 // Accent: helium pale #f4f8ff on a deep Jupiter dusk background.
 
 'use client';
+import { useState } from 'react';
 import {
   heliumBuildCost, upgradeCost, CREW_RECRUIT_COST, EXTRA_MINE_COST,
   crewDeckCapacity, crewIdle, mineOutputPerMin, mineCapacity, mineFullness,
@@ -41,7 +44,7 @@ export default function Jupiter1BuildPanel({
   plots, areas, state, wallet, selectedPlotId,
   onSelectPlot, onBuildMine, onBuildCrewDeck, onBuildDepot, onUpgrade, onCollect,
   onRecruit, onAssignCrew, onClose, onCollapse, notice, collapsed, onExpand,
-  onCollectAll, depotBonus = 0,
+  onCollectAll, depotBonus = 0, onTrade,
 }) {
   const selectedPlot = (plots || []).find((p) => p.id === selectedPlotId) || null;
   const selectedBuilding = selectedPlot
@@ -62,6 +65,10 @@ export default function Jupiter1BuildPanel({
   const waitingTotal = (state.buildings || [])
     .filter((b) => b.kind === 'mine')
     .reduce((sum, b) => sum + Math.floor(b.accrued || 0), 0);
+  // Trade (resource swap, mirror of Mars 2): two selects + a TRADE orb.
+  const [tradeFrom, setTradeFrom] = useState('iron-ore');
+  const [tradeTo, setTradeTo] = useState('silicon');
+  const tradeSelectStyle = { background: '#0b1020', color: '#f4f8ff', border: '1px solid #3a4a66', borderRadius: 8, padding: '8px 6px', fontSize: 12 };
 
   // Menu graphics are DOM backgrounds (texturePath, not the 3D
   // load); a missing graphic falls back to the plain gradient.
@@ -76,7 +83,7 @@ export default function Jupiter1BuildPanel({
         role="group"
         aria-label="Jupiter 1 build mode collapsed"
         style={{
-          position: 'absolute', top: 64, right: 10, zIndex: 6,
+          position: 'absolute', top: 116, right: 84, zIndex: 6,
           background: 'linear-gradient(rgba(8,12,28,0.96), rgba(8,12,28,0.96))',
           backgroundImage: collapsedBg ? `url(${collapsedBg})` : undefined, backgroundSize: 'cover',
           border: `1px solid ${ACCENT}`, borderRadius: 999, padding: '4px 6px',
@@ -99,8 +106,8 @@ export default function Jupiter1BuildPanel({
       role="group"
       aria-label="Jupiter 1 build mode"
       style={{
-        position: 'absolute', top: 64, right: 10, zIndex: 6, width: 264,
-        maxHeight: 'calc(100% - 220px)', overflowY: 'auto',
+        position: 'absolute', top: 116, right: 84, zIndex: 6, width: 264,
+        maxHeight: 'calc(100% - 252px)', overflowY: 'auto',
         background: 'linear-gradient(rgba(8,12,28,0.96), rgba(8,12,28,0.96))',
         backgroundImage: panelBg ? `url(${panelBg})` : undefined, backgroundSize: 'cover',
         border: `1px solid ${ACCENT}`, borderRadius: 14, padding: '12px 14px',
@@ -114,6 +121,7 @@ export default function Jupiter1BuildPanel({
         </OrbButton>
       </div>
       <div style={{ color: '#9fb2cc', marginTop: 4, lineHeight: 1.5 }}>
+        Skim helium from the atmosphere — no solid ground, just clouds and storms.
         Tap a glowing plot to build. Helium rigs go only on the approach plots.
       </div>
 
@@ -145,6 +153,30 @@ export default function Jupiter1BuildPanel({
           </div>
         )}
       </div>
+
+      {/* All buildings */}
+      {(state.buildings || []).length > 0 && (
+        <div style={{ marginTop: 10, borderTop: '1px solid #3a4a66', paddingTop: 8 }}>
+          <div style={{ color: ACCENT, letterSpacing: 2, fontSize: 11 }}>YOUR BUILDINGS</div>
+          {waitingTotal > 0 && onCollectAll && (
+            <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <OrbButton accent={ACCENT} size={64} onClick={onCollectAll} ariaLabel="Collect every mine at once">
+                <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>⬇</span>
+                <OrbLabel>ALL</OrbLabel>
+              </OrbButton>
+              <span style={{ color: '#9fb2cc' }}>Collect all — {waitingTotal} helium waiting</span>
+            </div>
+          )}
+          {(state.buildings || []).map((b) => (
+            <BuildingRow
+              key={b.id} building={b} plots={plots} areas={areas}
+              onUpgrade={onUpgrade} onCollect={onCollect} onAssignCrew={onAssignCrew}
+              onSelectPlot={onSelectPlot} selected={selectedPlotId === b.plotId}
+              depotBonus={depotBonus} cardBg={cardBg}
+            />
+          ))}
+        </div>
+      )}
 
       {/* Selected plot */}
       {selectedPlot && (
@@ -203,30 +235,6 @@ export default function Jupiter1BuildPanel({
         </div>
       )}
 
-      {/* All buildings */}
-      {(state.buildings || []).length > 0 && (
-        <div style={{ marginTop: 10, borderTop: '1px solid #3a4a66', paddingTop: 8 }}>
-          <div style={{ color: ACCENT, letterSpacing: 2, fontSize: 11 }}>YOUR BUILDINGS</div>
-          {waitingTotal > 0 && onCollectAll && (
-            <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <OrbButton accent={ACCENT} size={64} onClick={onCollectAll} ariaLabel="Collect every mine at once">
-                <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>⬇</span>
-                <OrbLabel>ALL</OrbLabel>
-              </OrbButton>
-              <span style={{ color: '#9fb2cc' }}>Collect all — {waitingTotal} helium waiting</span>
-            </div>
-          )}
-          {(state.buildings || []).map((b) => (
-            <BuildingRow
-              key={b.id} building={b} plots={plots} areas={areas}
-              onUpgrade={onUpgrade} onCollect={onCollect} onAssignCrew={onAssignCrew}
-              onSelectPlot={onSelectPlot} selected={selectedPlotId === b.plotId}
-              depotBonus={depotBonus} cardBg={cardBg}
-            />
-          ))}
-        </div>
-      )}
-
       {/* Recruit crew */}
       <div style={{ marginTop: 10, borderTop: '1px solid #3a4a66', paddingTop: 8, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <OrbButton accent={ACCENT} size={64} onClick={onRecruit} ariaLabel="Recruit one crew member">
@@ -235,6 +243,34 @@ export default function Jupiter1BuildPanel({
         </OrbButton>
         <span style={{ color: '#9fb2cc' }}>1 crew · {costText([...CREW_RECRUIT_COST])}</span>
       </div>
+
+      {/* Trade (resource swap, mirror of Mars 2): convert one resource
+          into another — ships need all four. Provisional rate 3 → 1. */}
+      {onTrade && (
+        <div style={{ marginTop: 10, borderTop: '1px solid #3a4a66', paddingTop: 8 }}>
+          <div style={{ color: ACCENT, letterSpacing: 2, fontSize: 11 }}>TRADE — 3 → 1 (PROVISIONAL)</div>
+          <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <select value={tradeFrom} onChange={(e) => setTradeFrom(e.target.value)} aria-label="Trade from material" style={tradeSelectStyle}>
+              {['iron-ore', 'silicon', 'titanium-ore', 'water-ice'].map((id) => (
+                <option key={id} value={id}>{materialById(id) ? materialById(id).name : id}</option>
+              ))}
+            </select>
+            <span style={{ color: '#9fb2cc' }}>→</span>
+            <select value={tradeTo} onChange={(e) => setTradeTo(e.target.value)} aria-label="Trade to material" style={tradeSelectStyle}>
+              {['iron-ore', 'silicon', 'titanium-ore', 'water-ice'].map((id) => (
+                <option key={id} value={id}>{materialById(id) ? materialById(id).name : id}</option>
+              ))}
+            </select>
+            <OrbButton accent={ACCENT} size={64} onClick={() => { if (onTrade) onTrade(tradeFrom, tradeTo, 1); }} ariaLabel="Trade 3 of the first material for 1 of the second">
+              <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>⇄</span>
+              <OrbLabel>TRADE</OrbLabel>
+            </OrbButton>
+          </div>
+          <div style={{ color: '#9fb2cc', marginTop: 4 }}>
+            3 {materialById(tradeFrom) ? materialById(tradeFrom).name : tradeFrom} → 1 {materialById(tradeTo) ? materialById(tradeTo).name : tradeTo} per tap.
+          </div>
+        </div>
+      )}
 
       {notice && (
         <div style={{ marginTop: 10, color: '#ffd9a0', lineHeight: 1.5 }} role="status">{notice}</div>
