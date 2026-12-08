@@ -12,7 +12,8 @@
 //
 //   Programs menu — Babel shape: the 'jupiter-2' row expands to
 //     [Jupiter 1, Jupiter 2], the 'mars' row to [Mars 1, Mars 2].
-//     Jupiter 1 / Mars 1 dive into the hub (planet: launch, no route);
+//     Jupiter 1 has its own standalone route (/jupiter-1, helium mining);
+//     Mars 1 still dives into the hub (planet: launch, no route);
 //     Jupiter 2 / Mars 2 keep their standalone routes.
 //   Program-menu search — Jupiter 1 / Mars 1 appear as results.
 //   Portal wall — tapping the Jupiter 2 / Mars tile opens the hub
@@ -21,7 +22,7 @@
 //     and ?enter=jupiter / ?enter=mars open the matching chooser.
 //
 // No invented routes: every route target in the lists exists on disk;
-// Jupiter 1 / Mars 1 have no routes (in-hub dives only, like Earth 1).
+// Mars 1 has no route (in-hub dive only, like Earth 1); Jupiter 1 routes.
 // Run: node --test tests/planet-lists-menus.test.mjs (from the repo root)
 
 import { describe, it } from 'node:test';
@@ -43,14 +44,14 @@ const t = (k) => (typeof en[k] === 'string' ? en[k] : k);
 const satIndex = new Map(SATELLITES.map((s) => [s.key, s]));
 
 describe('menu search index (real behaviour, not regex)', () => {
-  it('Jupiter 1 is a search result: kind planet, planet:jupiter launch, under jupiter-2', () => {
+  it('Jupiter 1 is a search result: kind satellite, route /jupiter-1, under jupiter-1', () => {
     const entries = buildMenuIndex({ t, satIndex });
     const j1 = entries.find((e) => e.key === 'jupiter-1');
     assert.ok(j1, 'Jupiter 1 missing from the menu search index');
-    assert.equal(j1.kind, 'planet');
-    assert.equal(j1.route, 'planet:jupiter');
-    assert.equal(j1.satKey, 'jupiter-2');
-    assert.equal(j1.name, '🪐 Jupiter 1');
+    assert.equal(j1.kind, 'satellite');
+    assert.equal(j1.route, '/jupiter-1');
+    assert.equal(j1.satKey, 'jupiter-1');
+    assert.equal(j1.name, 'Jupiter 1');
     assert.equal(j1.god, 'ARES');
   });
 
@@ -68,7 +69,7 @@ describe('menu search index (real behaviour, not regex)', () => {
   it('searching "jupiter" offers Jupiter 1 + Jupiter 2; "mars" offers Mars, Mars 1, Mars 2', () => {
     const jGroups = filterMenuIndex('jupiter', { t, satIndex });
     const jNames = jGroups.flatMap((g) => g.results.map((r) => r.name));
-    assert.ok(jNames.includes('🪐 Jupiter 1'), `jupiter search lacks Jupiter 1: ${jNames}`);
+    assert.ok(jNames.includes('Jupiter 1'), `jupiter search lacks Jupiter 1: ${jNames}`);
     assert.ok(jNames.some((n) => n === 'Jupiter 2'), `jupiter search lacks Jupiter 2: ${jNames}`);
     const mGroups = filterMenuIndex('mars', { t, satIndex });
     const mNames = mGroups.flatMap((g) => g.results.map((r) => r.name));
@@ -104,9 +105,10 @@ describe('menu search index (real behaviour, not regex)', () => {
   it('the dive entries are the ONLY planet: launches — no other key smuggles one in', () => {
     const entries = buildMenuIndex({ t, satIndex });
     const dives = entries.filter((e) => e.route.startsWith('planet:'));
+    // Jupiter 1 has its own route now (/jupiter-1) — only Mars 1 dives.
     assert.deepEqual(
       dives.map((e) => e.route).sort(),
-      ['planet:jupiter', 'planet:mars'],
+      ['planet:mars'],
     );
   });
 });
