@@ -2439,6 +2439,8 @@ const INTERIOR_PORTAL_NEON = {
   'teal-city-b100': '#00e5ff', // teal
   'wallace-hq': '#ff8c1a', // gold-city neon (the tower's own)
   'gold-city-b99': '#ff8c1a', // the flat's seeded neon
+  'gold-city-b49': '#ff8c1a', // LAPD HQ 2099, the block's seeded neon
+  'orange-city-b63': '#ffe9a8', // the casino's seeded neon
 };
 
 function namePlateTexture(label, color) {
