@@ -34,6 +34,9 @@ import {
   jupiter1MenuSurface,
 } from '@/lib/jupiter1/wraps';
 import { useJupiter1WrapTextures, wrapTextureForJupiter1 } from './jupiter1Textures';
+import {
+  glowRepeatFor, glowEmissiveIntensity, GLOW_SCROLL_RING,
+} from '@/lib/jupiter1/glow';
 
 const HELIUM_PALE = '#f4f8ff';
 
@@ -47,6 +50,67 @@ const AREA_TINTS = {
 
 function areaTint(areaId) {
   return AREA_TINTS[areaId] || '#f4f8ff';
+}
+
+// ── border glow (Mars 2 concept) ─────────────────────────────────────
+// Every rig and approach plot wears its graphic GLOWING and
+// SCROLLING — the photo as both map and emissiveMap, scrolling with
+// the Hermes building-border spiral (0.02 offset units/s, mirrored
+// on every edge), like Mars 2's BorderGlow. The wrap itself is the
+// graphics round's: each band resolves it through
+// wrapTextureForJupiter1 (one load for the whole scene) and this
+// hook clones it per band so the repeat (one tile per metre) and
+// the scroll offset are per band. While a wrap is still loading
+// the band wears a procedural placeholder (a pale helium band with
+// stripes, tinted per surface), so the glow + scroll are live from
+// the first paint and the real wrap replaces the placeholder with
+// no code change when it arrives.
+const glowPlaceholderCache = new Map();
+
+function makeGlowPlaceholderTexture(tint) {
+  if (glowPlaceholderCache.has(tint)) return glowPlaceholderCache.get(tint);
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 32;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = tint;
+  ctx.fillRect(0, 0, 256, 32);
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  for (let x = 0; x < 256; x += 64) ctx.fillRect(x, 0, 10, 32);
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.fillRect(0, 13, 256, 6);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.MirroredRepeatWrapping;
+  tex.wrapT = THREE.MirroredRepeatWrapping;
+  glowPlaceholderCache.set(tint, tex);
+  return tex;
+}
+
+// Clone the band's wrap (or the placeholder while it loads) so the
+// repeat + scroll offset are this band's own. Disposes the clone
+// when the band unmounts or the wrap arrives.
+function useGlowBandTexture(wrapTex, tint, lengthM) {
+  const bandTex = useMemo(() => {
+    const src = wrapTex || makeGlowPlaceholderTexture(tint);
+    const clone = src.clone();
+    clone.needsUpdate = true;
+    const r = glowRepeatFor(lengthM);
+    clone.repeat.set(r.x, r.y);
+    return clone;
+  }, [wrapTex, tint, lengthM]);
+  useEffect(() => () => { bandTex.dispose(); }, [bandTex]);
+  return bandTex;
+}
+
+// Advances a glow band's texture offset each frame (the Hermes spiral).
+function GlowScroll({ texture }) {
+  useFrame((_, delta) => {
+    if (!texture) return;
+    texture.offset.x += GLOW_SCROLL_RING.x * delta;
+    texture.offset.y += GLOW_SCROLL_RING.y * delta;
+  });
+  return null;
 }
 
 /** The banded Jupiter face, drawn on a canvas — no image assets. */
@@ -138,14 +202,16 @@ function Station({ area, selected, textures }) {
   // the photo carries the area colour, so the material goes white
   // when the wrap is present and falls back to the tint without it.
   const ringTex = wrapTextureForJupiter1(textures, jupiter1StationSurfaceForArea(area.id, 'ring'));
+  const ringGlowTex = useGlowBandTexture(ringTex, tint, 88);
   const deckTex = wrapTextureForJupiter1(textures, jupiter1StationSurfaceForArea(area.id, 'deck'));
   return (
     <group position={[station.x, station.y, station.z]}>
       {/* Floating platform: a ring + deck + beacon. */}
       <mesh rotation={[Math.PI / 2, 0, 0]}>
         <torusGeometry args={[14, 1.1, 12, 48]} />
-        <meshStandardMaterial map={ringTex || undefined} color={ringTex ? '#ffffff' : tint} roughness={0.5} metalness={0.4} emissive={ringTex ? '#ffffff' : tint} emissiveIntensity={0.25} emissiveMap={ringTex || undefined} />
+        <meshStandardMaterial map={ringGlowTex} color="#ffffff" roughness={0.5} metalness={0.4} emissive="#ffffff" emissiveIntensity={glowEmissiveIntensity()} emissiveMap={ringGlowTex} />
       </mesh>
+      <GlowScroll texture={ringGlowTex} />
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
         <cylinderGeometry args={[11, 11, 1.2, 32]} />
         <meshStandardMaterial map={deckTex || undefined} color={deckTex ? '#ffffff' : '#2a2f3a'} roughness={0.7} metalness={0.5} />
@@ -166,6 +232,7 @@ function PlotPad({ plot, selected, onSelectPlot, dragMovedRef, textures }) {
   const tint = areaTint(plot.areaId);
   const pos = [plot.x, plot.y, plot.z];
   const ringTex = wrapTextureForJupiter1(textures, jupiter1PlotSurfaceForPlot(plot.id));
+  const ringGlowTex = useGlowBandTexture(ringTex, selected ? HELIUM_PALE : tint, 31);
   return (
     <group position={pos}>
       {/* Faint outlined pad on an unclaimed plot — tap to claim. */}
@@ -178,8 +245,9 @@ function PlotPad({ plot, selected, onSelectPlot, dragMovedRef, textures }) {
         }}
       >
         <ringGeometry args={[4.4, 5.4, 32]} />
-        <meshBasicMaterial map={ringTex || undefined} color={ringTex ? '#ffffff' : (selected ? HELIUM_PALE : tint)} transparent opacity={selected ? 0.95 : 0.45} side={THREE.DoubleSide} />
+        <meshBasicMaterial map={ringGlowTex} color="#ffffff" transparent opacity={selected ? 0.95 : 0.45} side={THREE.DoubleSide} />
       </mesh>
+      <GlowScroll texture={ringGlowTex} />
       <mesh position={[0, 0.4, 0]}>
         <sphereGeometry args={[0.9, 12, 10]} />
         <meshBasicMaterial color={selected ? HELIUM_PALE : tint} transparent opacity={0.9} />
@@ -204,6 +272,7 @@ function MineRig({ plot, building, selected, onSelectPlot, dragMovedRef, texture
   // graphic is the light inside it (emissiveMap only, never map).
   const platformTex = wrapTextureForJupiter1(textures, jupiter1RigSurfaceForPlot(plot.id, 'platform'));
   const borderTex = wrapTextureForJupiter1(textures, jupiter1RigSurfaceForPlot(plot.id, 'border'));
+  const borderGlowTex = useGlowBandTexture(borderTex, selected ? HELIUM_PALE : tint, 33);
   const scoopTex = wrapTextureForJupiter1(textures, jupiter1RigSurfaceForPlot(plot.id, 'scoop'));
   const tankGlowTex = wrapTextureForJupiter1(textures, jupiter1RigSurfaceForPlot(plot.id, 'tank'));
   return (
@@ -223,8 +292,9 @@ function MineRig({ plot, building, selected, onSelectPlot, dragMovedRef, texture
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.7, 0]}>
         <torusGeometry args={[5.2, 0.28, 8, 32]} />
-        <meshBasicMaterial map={borderTex || undefined} color={borderTex ? '#ffffff' : (selected ? HELIUM_PALE : tint)} />
+        <meshBasicMaterial map={borderGlowTex} color="#ffffff" />
       </mesh>
+      <GlowScroll texture={borderGlowTex} />
       <mesh position={[0, 2.6, 0]} rotation={[Math.PI / 3, 0, 0]}>
         <coneGeometry args={[1.8, 3.4, 16, 1, true]} />
         <meshStandardMaterial map={scoopTex || undefined} color={scoopTex ? '#ffffff' : '#8a93a5'} roughness={0.4} metalness={0.7} side={THREE.DoubleSide} />
@@ -250,6 +320,7 @@ function CrewDeckMesh({ plot, building, selected, onSelectPlot, dragMovedRef, te
   const habTex = wrapTextureForJupiter1(textures, jupiter1CrewDeckSurfaceForPlot(plot.id, 'hab'));
   const roofTex = wrapTextureForJupiter1(textures, jupiter1CrewDeckSurfaceForPlot(plot.id, 'roof'));
   const ringTex = wrapTextureForJupiter1(textures, jupiter1CrewDeckSurfaceForPlot(plot.id, 'ring'));
+  const ringGlowTex = useGlowBandTexture(ringTex, selected ? HELIUM_PALE : '#7fa8c9', 30);
   return (
     <group
       position={pos}
@@ -270,8 +341,9 @@ function CrewDeckMesh({ plot, building, selected, onSelectPlot, dragMovedRef, te
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.3, 0]}>
         <ringGeometry args={[4.4, 5, 24]} />
-        <meshBasicMaterial map={ringTex || undefined} color={ringTex ? '#ffffff' : (selected ? HELIUM_PALE : '#7fa8c9')} transparent opacity={0.6} side={THREE.DoubleSide} />
+        <meshBasicMaterial map={ringGlowTex} color="#ffffff" transparent opacity={0.6} side={THREE.DoubleSide} />
       </mesh>
+      <GlowScroll texture={ringGlowTex} />
     </group>
   );
 }
@@ -281,6 +353,7 @@ function DepotMesh({ plot, building, selected, onSelectPlot, dragMovedRef, textu
   const tankTex = wrapTextureForJupiter1(textures, jupiter1DepotSurfaceForPlot(plot.id, 'tank'));
   const domeTex = wrapTextureForJupiter1(textures, jupiter1DepotSurfaceForPlot(plot.id, 'dome'));
   const ringTex = wrapTextureForJupiter1(textures, jupiter1DepotSurfaceForPlot(plot.id, 'ring'));
+  const ringGlowTex = useGlowBandTexture(ringTex, selected ? HELIUM_PALE : '#ffd24d', 30);
   return (
     <group
       position={pos}
@@ -301,8 +374,9 @@ function DepotMesh({ plot, building, selected, onSelectPlot, dragMovedRef, textu
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.3, 0]}>
         <ringGeometry args={[4.4, 5, 24]} />
-        <meshBasicMaterial map={ringTex || undefined} color={ringTex ? '#ffffff' : (selected ? HELIUM_PALE : '#ffd24d')} transparent opacity={0.6} side={THREE.DoubleSide} />
+        <meshBasicMaterial map={ringGlowTex} color="#ffffff" transparent opacity={0.6} side={THREE.DoubleSide} />
       </mesh>
+      <GlowScroll texture={ringGlowTex} />
     </group>
   );
 }
@@ -421,11 +495,13 @@ function FlyControls({ stickRef, dragRef, onPose, onSpeed }) {
 
 export default function Jupiter1Scene({
   plots = [], areas = [], buildings = [], buildMode = false,
-  selectedPlotId = null, onSelectPlot, onPose,
+  selectedPlotId = null, onSelectPlot, onPose, onSpeed,
 }) {
   const [webglOk, setWebglOk] = useState(() => probeWebGL());
   const [contextLost, setContextLost] = useState(false);
-  const [speed, setSpeed] = useState(0);
+  // The wrap textures load once for the whole scene (one useTexture
+  // call); every mesh below reads from this map, and a missing
+  // graphic falls back to its plain procedural colour.
   // The wrap textures load once for the whole scene (a plain
   // THREE.TextureLoader, no R3F hooks — safe to call outside the
   // Canvas; see jupiter1Textures.jsx, crash fix Dec 8, 2026); every
@@ -433,7 +509,6 @@ export default function Jupiter1Scene({
   // to its plain procedural colour.
   const textures = useJupiter1WrapTextures();
   // Menu graphics are DOM backgrounds (texturePath, not the 3D load).
-  const speedBg = texturePath(jupiter1MenuSurface('speed'));
   const stickBg = texturePath(jupiter1MenuSurface('stick'));
   const stickRef = useRef({ x: 0, y: 0, up: 0 });
   const dragRef = useRef({ dx: 0, dy: 0 });
@@ -576,13 +651,8 @@ export default function Jupiter1Scene({
           }
           return null;
         })}
-        <FlyControls stickRef={stickRef} dragRef={dragRef} onPose={onPose} onSpeed={setSpeed} />
+        <FlyControls stickRef={stickRef} dragRef={dragRef} onPose={onPose} onSpeed={onSpeed} />
       </Canvas>
-
-      {/* Speed readout */}
-      <div style={{ position: 'absolute', top: 12, left: 12, zIndex: 5, color: '#f4f8ff', background: 'rgba(5,8,20,0.6)', backgroundImage: speedBg ? `url(${speedBg})` : undefined, backgroundSize: 'cover', border: '1px solid rgba(244,248,255,0.35)', borderRadius: 999, padding: '6px 12px', fontSize: 12, letterSpacing: 1 }}>
-        SPEED {speed} m/s · DRAG TO LOOK
-      </div>
 
       {/* Thrust stick — push up to fly forward, down to back off, sideways to strafe. */}
       <div
