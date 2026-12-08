@@ -178,6 +178,48 @@ import {
   makeBlueLightMaterial,
   scrollBlueLight,
 } from '@/lib/fortress/blue-light';
+// Light sources, bigger scale (Merlin, Dec 6, 2026): the user, the
+// windows and the holograms are light sources too — the same
+// glow-up concept as the Mars 2 night-lighting round, one scale
+// bigger. Pure math + constants in lib/light-sources.js.
+import {
+  HOLO_LIGHT_DECAY,
+  HOLO_LIGHT_DIST,
+  HOLO_LIGHT_MAX,
+  HOLO_LIGHT_POOL,
+  POOL_LIGHT_MAX_DIST_M,
+  SPINNER_SPOT_ANGLE,
+  SPINNER_SPOT_COLOR,
+  SPINNER_SPOT_DECAY,
+  SPINNER_SPOT_DIST,
+  SPINNER_SPOT_INTENSITY,
+  SPINNER_SPOT_PENUMBRA,
+  SPINNER_SPOT_TARGET_AHEAD_M,
+  TRAIN_BEAM_LENGTH_M,
+  TRAIN_BEAM_OPACITY,
+  TRAIN_BEAM_RADIUS_M,
+  TRAIN_HEADLIGHT_ANGLE,
+  TRAIN_HEADLIGHT_COLOR,
+  TRAIN_HEADLIGHT_DECAY,
+  TRAIN_HEADLIGHT_DISTANCE,
+  TRAIN_HEADLIGHT_INTENSITY,
+  TRAIN_HEADLIGHT_PENUMBRA,
+  TRAIN_HEADLIGHT_TARGET_AHEAD_M,
+  TRAIN_LAMP_OFFSET_X,
+  TRAIN_LAMP_Y,
+  USER_LIGHT_BR_DIST,
+  USER_LIGHT_BR_MAX,
+  USER_LIGHT_COLOR,
+  USER_LIGHT_DECAY,
+  WINDOW_LIGHT_COOL,
+  WINDOW_LIGHT_DIST,
+  WINDOW_LIGHT_MAX,
+  WINDOW_LIGHT_POOL,
+  WINDOW_LIGHT_WARM,
+  nearestSources,
+  planeNormalFromRy,
+  poolLightIntensity,
+} from '@/lib/light-sources';
 
 // Tinted darks only — never pure black (checklist item 10).
 // (INK was the old flat ground colour; the ground now carries a texture.)
@@ -1034,6 +1076,10 @@ function CityFabric({ city, index }) {
         <planeGeometry args={[1.6, 2.2]} />
         <meshBasicMaterial toneMapped={false} />
       </instancedMesh>
+      {/* Windows as light sources (Merlin, Dec 6, 2026): the lit
+          windows threw no light — WindowLights pools 3 real point
+          lights on the nearest windows. */}
+      <WindowLights windows={windows} />
       <instancedMesh ref={clutterRef} args={[null, null, city.buildings.length]} key={`c-${city.key}`}>
         <boxGeometry args={[1, 1, 1]} />
         <meshStandardMaterial color="#1c1f26" roughness={0.9} metalness={0.3} />
@@ -1828,6 +1874,11 @@ function Trains({ world, trainRef }) {
     [world],
   );
   const trainBandTex = useMemo(() => blendBandTexture(), []);
+  // TRAIN HEADLIGHTS (Merlin, Dec 7, 2026): one forward spotlight
+  // per city on the lead car only (car 0), the rover headlight
+  // pattern with longer reach — the target is a memoized Object3D
+  // per city (a ref is null on first render; three.js throws).
+  const headTargets = useMemo(() => world.cities.map(() => new THREE.Object3D()), [world]);
   // TRACK GRAPHICS (Dec 6): the three dark plain graphics wrap the
   // elevated rail rings — one per city (asphalt / rails / gravel).
   // The ring's UVs are planar, so the sleepers don't align to the
@@ -1883,6 +1934,32 @@ function Trains({ world, trainRef }) {
                 <boxGeometry args={[4.5, 1, TRAIN_CAR_LENGTH - 1]} />
                 <meshBasicMaterial color={city.neon[car % city.neon.length]} toneMapped={false} />
               </mesh>
+              {/* TRAIN HEADLIGHTS (Merlin, Dec 7, 2026): the lead car
+                  only (car 0) carries them — one real forward spotlight
+                  + beam cone + lamp spheres, the rover headlight
+                  pattern with longer reach (80 m vs the rover's 35 m),
+                  so the track ahead is lit. The car travels +Z (its
+                  rotation maps local +Z to the direction of travel),
+                  so the lamps sit on the +Z face. Blade Runner has no
+                  day, so the lights are always on, like the spinner's. */}
+              {car === 0 && (
+                <>
+                  <mesh position={[-TRAIN_LAMP_OFFSET_X, TRAIN_LAMP_Y, TRAIN_CAR_LENGTH / 2 + 0.05]}>
+                    <sphereGeometry args={[0.12, 10, 10]} />
+                    <meshBasicMaterial color={TRAIN_HEADLIGHT_COLOR} />
+                  </mesh>
+                  <mesh position={[TRAIN_LAMP_OFFSET_X, TRAIN_LAMP_Y, TRAIN_CAR_LENGTH / 2 + 0.05]}>
+                    <sphereGeometry args={[0.12, 10, 10]} />
+                    <meshBasicMaterial color={TRAIN_HEADLIGHT_COLOR} />
+                  </mesh>
+                  <primitive object={headTargets[ci]} position={[0, 0, TRAIN_CAR_LENGTH / 2 + TRAIN_HEADLIGHT_TARGET_AHEAD_M]} />
+                  <spotLight position={[0, TRAIN_LAMP_Y, TRAIN_CAR_LENGTH / 2]} target={headTargets[ci]} color={TRAIN_HEADLIGHT_COLOR} intensity={TRAIN_HEADLIGHT_INTENSITY} distance={TRAIN_HEADLIGHT_DISTANCE} angle={TRAIN_HEADLIGHT_ANGLE} penumbra={TRAIN_HEADLIGHT_PENUMBRA} decay={TRAIN_HEADLIGHT_DECAY} />
+                  <mesh position={[0, TRAIN_LAMP_Y, TRAIN_CAR_LENGTH / 2 + TRAIN_BEAM_LENGTH_M / 2]} rotation={[-Math.PI / 2, 0, 0]}>
+                    <coneGeometry args={[TRAIN_BEAM_RADIUS_M, TRAIN_BEAM_LENGTH_M, 16, 1, true]} />
+                    <meshBasicMaterial color={TRAIN_HEADLIGHT_COLOR} transparent opacity={TRAIN_BEAM_OPACITY} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
+                  </mesh>
+                </>
+              )}
               {/* Merlin's train-car wraps: half-car blend — two halves
                   per side, blending at the midpoint seam. The car body
                   is 4.4 m wide, so the panels sit 0.08 m proud of the
@@ -1936,6 +2013,18 @@ function SpinnerCraft({ spinnerRef }) {
   const groupRef = useRef(null);
   const beaconRef = useRef(null);
   const lightRef = useRef(null);
+  // SPINNER SPOTLIGHT (Merlin, Dec 6, 2026): the Fortress-wrap
+  // beacon's headlights were a FAKE meshBasicMaterial sphere — the
+  // same bug class as the rover headlights. The spotlight below is a
+  // real forward light (the rover headlight pattern). Its target is a
+  // memoized Object3D, NOT a ref: a ref is null on first render, and
+  // R3F would construct the spotlight with target=null — three.js
+  // then throws reading target.matrixWorld on the first frame (probe,
+  // Dec 7). The memoized object exists at render time, and
+  // <primitive> mounts it in the group so the beam steers with the
+  // craft.
+  const spotRef = useRef(null);
+  const spotTarget = useMemo(() => new THREE.Object3D(), []);
   // SPINNER LIGHT (Dec 6 camera+light round): the roof beacon is a
   // tip-to-tip DOUBLE CONE wrapped in the Fortress beam wrap — the
   // same construction PlutoWorld applies to its beacon pillar:
@@ -2045,6 +2134,18 @@ function SpinnerCraft({ spinnerRef }) {
       <mesh position={[0, -0.2, -2.9]}>
         <sphereGeometry args={[0.22, 8, 8]} />
         <meshBasicMaterial color="#fff3c4" toneMapped={false} />
+      </mesh>
+      {/* SPINNER SPOTLIGHT (Merlin, Dec 6, 2026): the headlight
+          sphere above is a fake — it glows but throws no light. A
+          real forward spotlight now (the rover headlight pattern),
+          throwing a beam ahead of the craft; the target rides with
+          the group, so the beam steers with the spinner. The beacon
+          light above stays as the beacon's own light source. */}
+      <primitive object={spotTarget} position={[0, 0, -SPINNER_SPOT_TARGET_AHEAD_M]} />
+      <spotLight ref={spotRef} position={[0, -0.1, -2.6]} target={spotTarget} color={SPINNER_SPOT_COLOR} intensity={SPINNER_SPOT_INTENSITY} distance={SPINNER_SPOT_DIST} angle={SPINNER_SPOT_ANGLE} penumbra={SPINNER_SPOT_PENUMBRA} decay={SPINNER_SPOT_DECAY} />
+      <mesh position={[0, -0.1, -8.6]} rotation={[Math.PI / 2, 0, 0]}>
+        <coneGeometry args={[3.5, 12, 12, 1, true]} />
+        <meshBasicMaterial color="#fff3c4" transparent opacity={0.05} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
       <mesh position={[0, -0.42, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[2.4, 20]} />
@@ -2773,6 +2874,141 @@ function InteriorScene({ buildingId, playerRef, interiorRef, liftStateRef }) {
   );
 }
 
+// The user as a light source (Merlin, Dec 6, 2026): a lantern glow
+// that rides with the walker, so the ground at their feet is lit
+// even away from the city lights. Blade Runner has no day/night
+// cycle, so the light is always on.
+function UserLight() {
+  const camera = useThree((s) => s.camera);
+  const lightRef = useRef();
+  useFrame(() => {
+    if (!lightRef.current) return;
+    lightRef.current.position.copy(camera.position);
+    lightRef.current.position.y -= 0.2;
+  });
+  return (
+    <pointLight ref={lightRef} color={USER_LIGHT_COLOR} distance={USER_LIGHT_BR_DIST} decay={USER_LIGHT_DECAY} intensity={USER_LIGHT_BR_MAX} />
+  );
+}
+
+// Windows as light sources (Merlin, Dec 6, 2026): the lit windows
+// are bright planes that threw no light — a pool of 3 real point
+// lights snaps to the nearest windows within 70 m of the camera
+// (the previous round's 70 m rule) and fades with distance, so the
+// facades and the street below catch the glow. Re-picked every 6th
+// frame; out-of-range lights go invisible and drop out of the
+// shader's light count. One pool per city — the walker sits in one
+// city at a time, so the other two pools stay dark.
+function WindowLights({ windows }) {
+  const camera = useThree((s) => s.camera);
+  const lightRefs = useRef([]);
+  const frameRef = useRef(0);
+  useFrame(() => {
+    const frame = frameRef.current + 1;
+    frameRef.current = frame;
+    if (frame % 6 !== 0) return;
+    // Window positions: the same facePoint math the instanced
+    // windows render with (along from the random interior point),
+    // 1.6 m off the face so the light sits clear of the wrap plane.
+    const sources = windows.map((w) => {
+      const along = w.face === 0 || w.face === 1 ? w.x - w.b.x : w.z - w.b.z;
+      const p = facePoint(w.b, w.face, 1.6, along);
+      return { x: p.x, y: w.y, z: p.z, warm: w.warm };
+    });
+    const picks = nearestSources(sources, camera.position, WINDOW_LIGHT_POOL, POOL_LIGHT_MAX_DIST_M);
+    for (let i = 0; i < WINDOW_LIGHT_POOL; i++) {
+      const l = lightRefs.current[i];
+      if (!l) continue;
+      const pick = picks[i];
+      if (!pick) { l.visible = false; continue; }
+      l.visible = true;
+      l.position.set(pick.x, pick.y, pick.z);
+      l.color.set(pick.warm ? WINDOW_LIGHT_WARM : WINDOW_LIGHT_COOL);
+      l.intensity = poolLightIntensity(pick.distM, POOL_LIGHT_MAX_DIST_M, WINDOW_LIGHT_MAX);
+    }
+  });
+  return (
+    <>
+      {Array.from({ length: WINDOW_LIGHT_POOL }, (_, i) => (
+        <pointLight key={i} ref={(el) => { lightRefs.current[i] = el; }} color={WINDOW_LIGHT_WARM} distance={WINDOW_LIGHT_DIST} decay={2} intensity={0} />
+      ))}
+    </>
+  );
+}
+
+// Hologram projections as light sources (Merlin, Dec 6, 2026): the
+// 50 bright neon holograms threw no light — a pool of 3 real point
+// lights snaps to the nearest holo planes within 70 m (the 50
+// projections + the 6 HoloAd planes), 2 m in front of each plane,
+// with enough reach (45 m) to catch the facade and the street
+// below. Re-picked every 6th frame; out-of-range lights go
+// invisible. The HoloAd lights sit at the plane's bottom edge, so
+// they are closer to the street than the plane's centre is.
+function ProjectionLights({ world }) {
+  const camera = useThree((s) => s.camera);
+  const lightRefs = useRef([]);
+  const frameRef = useRef(0);
+  const sources = useMemo(() => {
+    const list = makeProjections(world.cities).map((sp) => {
+      const city = world.cities.find((c) => c.key === sp.city);
+      const n = planeNormalFromRy(sp.plane.ry);
+      return {
+        x: sp.plane.x + n.nx * 2,
+        y: sp.y,
+        z: sp.plane.z + n.nz * 2,
+        color: city ? city.neon[0] : '#00e5ff',
+      };
+    });
+    for (const city of world.cities) {
+      const tallest = city.tallest;
+      const secondTallest = city.secondTallest;
+      if (tallest) {
+        // Hero holo: rotation [0, PI, 0], so it faces -Z; 34x51.
+        list.push({
+          x: tallest.x,
+          y: tallest.h * 0.55 - 25.5,
+          z: tallest.z - tallest.d / 2 - 0.6 - 2,
+          color: city.neon[0],
+        });
+      }
+      if (secondTallest) {
+        const p = facePoint(secondTallest, secondTallest.signFace, 0.6, 0);
+        const n = planeNormalFromRy(p.ry);
+        list.push({
+          x: p.x + n.nx * 2,
+          y: secondTallest.h * 0.5 - 16.5,
+          z: p.z + n.nz * 2,
+          color: city.neon[0],
+        });
+      }
+    }
+    return list;
+  }, [world]);
+  useFrame(() => {
+    const frame = frameRef.current + 1;
+    frameRef.current = frame;
+    if (frame % 6 !== 0) return;
+    const picks = nearestSources(sources, camera.position, HOLO_LIGHT_POOL, POOL_LIGHT_MAX_DIST_M);
+    for (let i = 0; i < HOLO_LIGHT_POOL; i++) {
+      const l = lightRefs.current[i];
+      if (!l) continue;
+      const pick = picks[i];
+      if (!pick) { l.visible = false; continue; }
+      l.visible = true;
+      l.position.set(pick.x, pick.y, pick.z);
+      l.color.set(pick.color);
+      l.intensity = poolLightIntensity(pick.distM, POOL_LIGHT_MAX_DIST_M, HOLO_LIGHT_MAX);
+    }
+  });
+  return (
+    <>
+      {Array.from({ length: HOLO_LIGHT_POOL }, (_, i) => (
+        <pointLight key={i} ref={(el) => { lightRefs.current[i] = el; }} color="#00e5ff" distance={HOLO_LIGHT_DIST} decay={HOLO_LIGHT_DECAY} intensity={0} />
+      ))}
+    </>
+  );
+}
+
 // --- the scene --------------------------------------------------------------
 
 export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinnerRef, orbRef, onOrbLand, onRegion, onHud, reduced, rigFrameRef, cameraRef, interiorRef, interiorFadeRef, mountedInteriorsRef, projectionRef, cutoffRef }) {
@@ -2862,8 +3098,12 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
     if (mode === 'walk') {
       // Look: consume the accumulated drag delta. Yaw turns the
       // walker; pitch is the held look-up/down (lookPitchStep,
-      // hub ±84°, stays where left).
-      playerRef.current.yaw += (input.lookDx || 0) * 0.0035;
+      // hub ±84°, stays where left). FINGER-FOLLOWS (Merlin,
+      // Dec 7 — the controls were inverted): drag right looks
+      // right, so yaw SUBTRACTS — the three.js rig's yaw+ is
+      // look-left (Nov 16 universal law, pinned in
+      // tests/drag-look-direction.test.mjs).
+      playerRef.current.yaw -= (input.lookDx || 0) * 0.0035;
       lookPitchRef.current = lookPitchStep(lookPitchRef.current, input.lookDy || 0);
       input.lookDx = 0;
       input.lookDy = 0;
@@ -3048,7 +3288,9 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       // Travel direction is (-sin a, cos a); the yaw whose forward
       // equals that is PI - a.
       const lookYaw = Math.PI - p.angle;
-      trainLookRef.current += (input.lookDx || 0) * 0.0035;
+      // Finger-follows (Dec 7): the look offset SUBTRACTS the drag,
+      // like the walk yaw above — drag right looks right.
+      trainLookRef.current -= (input.lookDx || 0) * 0.0035;
       lookPitchRef.current = lookPitchStep(lookPitchRef.current, input.lookDy || 0);
       input.lookDx = 0;
       input.lookDy = 0;
@@ -3059,7 +3301,10 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       playerRef.current.x = p.x;
       playerRef.current.z = p.z;
     } else if (mode === 'fly') {
-      const yawRate = (input.lookDx || 0) * 0.0022;
+      // Finger-follows (Dec 7): a right drag turns the spinner right,
+      // so the yaw rate is NEGATIVE — spinnerStep adds yawRate to the
+      // yaw, and the three.js rig's yaw+ is look-left.
+      const yawRate = -(input.lookDx || 0) * 0.0022;
       lookPitchRef.current = lookPitchStep(lookPitchRef.current, input.lookDy || 0);
       input.lookDx = 0;
       input.lookDy = 0;
@@ -3233,6 +3478,9 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       <Ruins ruins={world.ruins} activeCityKeys={activeCityKeys} />
       <WastelandGround ruins={world.ruins} activeCityKeys={activeCityKeys} />
       <Projectors world={world} projectionRef={projectionRef} activeCityKeys={activeCityKeys} />
+      {/* the user + the holograms as light sources (Merlin, Dec 6, 2026). */}
+      <UserLight />
+      <ProjectionLights world={world} />
       <Trains world={world} trainRef={trainRef} />
       <SpinnerCraft spinnerRef={spinnerRef} />
       <OrbModel orbRef={orbRef} />
