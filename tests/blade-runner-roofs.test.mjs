@@ -214,7 +214,7 @@ test('buildingBeacons: one beam above each walkable building', () => {
   // Phase 2 adds Wallace HQ + K's apartment (Dec 7, 2026).
   // Phase 3 adds LAPD HQ 2099 + the Las Vegas casino hotel (Dec 8, 2026).
   // Phase 4 adds one ruin-amber beacon over each of the 96 ruins.
-  assert.equal(beacons.length, 102, '6 buildings + 96 ruins');
+  assert.equal(beacons.length, 103, '6 buildings + 96 ruins + the Vault');
   const tyrell = beacons.find((b) => b.buildingId === 'tyrell-hq');
   const brad = beacons.find((b) => b.buildingId === 'teal-city-b100');
   assert.equal(tyrell.x, -580, 'Tyrell beacon over the near pyramid');
