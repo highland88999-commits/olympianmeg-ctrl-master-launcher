@@ -1,13 +1,17 @@
 // components/ships/VenusPort.jsx
-// VENUS PORT — the premade space port off Venus (Blade Runner /
+// VENUS PORT — the premade space port (Blade Runner /
 // spacecraft push, Merlin Dec 6, 2026).
 //
 // The port is a PREMADE BASE (built by us, not by the user) that
-// sticks out of Venus in the hub and grows out of the surface along
-// the planet's outward line. Entering the port spawns you inside it,
-// outside the solar system boundary. You build your SHIP at the
-// port: click the platform to build it, paid with Mars-2 resources
-// (iron-ore, silicon, titanium-ore, water-ice) from the backpack.
+// sticks out of its anchor along the outward line. SYMMETRY ROUND
+// (Dec 8, 2026 — Merlin): the port is no longer only at Venus —
+// there are FOUR of them, evenly spaced on the last ring (ring 4),
+// and this component takes an `anchor` prop ({ position, outward })
+// for its slot. Without an anchor it mounts at Venus, as it always
+// did. Entering the port spawns you inside it, outside the solar
+// system boundary. You build your SHIP at the port: click the
+// platform to build it, paid with Mars-2 resources (iron-ore,
+// silicon, titanium-ore, water-ice) from the backpack.
 //
 // WRAPS (Venus Port round, Merlin Dec 8, 2026): the port wears dark
 // blue metallic (Merlin's call) — arm, dome, both hab modules (one
@@ -34,15 +38,15 @@
 
 'use client';
 
-import { useState, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useDistanceGlowGroup } from '../GlowDistanceDriver';
 import * as THREE from 'three';
 import { Html, useTexture } from '@react-three/drei';
 import { PLANETS } from '../../lib/god-orbits';
 import { SHIP_CLASSES, shipCost } from '../../lib/ships/catalog';
 import { texturePath } from '../../lib/textures/catalog';
-import { loadFleet, saveFleet, buildShip, ownsShip, notifyFleetChanged } from '../../lib/ships/fleet';
-import { platformSpawn } from '../../lib/ships/venus-port';
+import { loadFleet, saveFleet, buildShip, ownsShip, notifyFleetChanged, FLEET_CHANGED_EVENT } from '../../lib/ships/fleet';
+import { platformSpawn, VENUS_PORT_ARM_LENGTH, spacePortAnchor, spacePortPlatformPosition } from '../../lib/ships/venus-port';
 import { PORT_GLOW, PORT_PLATFORM_LIGHT } from '../../lib/ships/glow';
 import { panelFitStyle, makePanelCalculatePosition } from '../../lib/ships/html-panel';
 import { MARS_MINE_MATERIAL_IDS, materialById } from '../../lib/economy/materials';
@@ -54,8 +58,9 @@ import PlaceusShip from './PlaceusShip';
 
 const VENUS_KEY = 'venus';
 
-/** The port's dock arm length, in hub units, out from the surface. */
-export const VENUS_PORT_ARM_LENGTH = 70;
+// The arm length lives in lib/ships/venus-port.js now (single source
+// of truth, shared with the space-port anchors). It used to be
+// exported from this file; nothing outside it imports it.
 
 /** Fallback dark blue metal when a wrap texture misses — the port
  *  still reads dark blue metallic, never blank. */
@@ -64,17 +69,12 @@ const PORT_FALLBACK_BLUE = '#1e3a5f';
 /** The port's wrap catalog ids, first-seen order. */
 const PORT_WRAP_IDS = ['venus-port-arm', 'venus-port-dome', 'venus-port-hab', 'venus-port-platform'];
 
-/** Position of the port platform, derived from Venus (single source of truth). */
+/** Position of the port platform — the REFERENCE port's platform
+ * (space port #1 on ring 4, straight ahead on -Z). Single source of
+ * truth for the dock, the portal frames and the /?to=venus-port
+ * landing: they all read this, so they can never drift apart. */
 export function venusPortPlatformPosition() {
-  const venus = PLANETS.find((p) => p.key === VENUS_KEY);
-  if (!venus) return { x: 0, y: 0, z: 0 };
-  const dir = new THREE.Vector3(venus.center.x, venus.center.y, venus.center.z).normalize();
-  const reach = venus.radius + VENUS_PORT_ARM_LENGTH;
-  return {
-    x: venus.center.x + dir.x * reach,
-    y: venus.center.y + dir.y * reach,
-    z: venus.center.z + dir.z * reach,
-  };
+  return spacePortPlatformPosition(0);
 }
 
 /** The ship a purchase just spawned on the platform, rendered at
@@ -95,7 +95,7 @@ function PlatformSpawnedShip({ shipId }) {
   );
 }
 
-export default function VenusPort() {
+export default function VenusPort({ anchor = null }) {
   const [panelOpen, setPanelOpen] = useState(false);
   const [inside, setInside] = useState(false);
   const [notice, setNotice] = useState('');
@@ -111,6 +111,14 @@ export default function VenusPort() {
   // The ship the last purchase spawned on the platform (this
   // session) — it stays off the dock row while it sits here.
   const [spawnedShipId, setSpawnedShipId] = useState(null);
+  // Four port instances share one fleet (symmetry round, Dec 8,
+  // 2026): a build at any port refreshes every panel's Owned state,
+  // so no panel offers a ship another port just built.
+  useEffect(() => {
+    const onFleetChanged = () => setFleet(loadFleet());
+    window.addEventListener(FLEET_CHANGED_EVENT, onFleetChanged);
+    return () => window.removeEventListener(FLEET_CHANGED_EVENT, onFleetChanged);
+  }, []);
   const backpackRecord = useBackpack();
 
   // The port's four wraps, one load (the ship wrap pattern —
@@ -156,16 +164,28 @@ export default function VenusPort() {
   }
 
   const venus = useMemo(() => PLANETS.find((p) => p.key === VENUS_KEY) || null, []);
+  // The mount: an explicit anchor (a space-port slot on ring 4) wins;
+  // without one the port mounts at Venus, as it always did. The
+  // anchor is { position, outward } — the slot centre + the radial
+  // direction — so the port sticks out from the ring exactly as it
+  // used to stick out of Venus.
   const mount = useMemo(() => {
+    if (anchor && anchor.position && anchor.outward) {
+      const o = new THREE.Vector3(anchor.outward.x, anchor.outward.y, anchor.outward.z).normalize();
+      return {
+        position: [anchor.position.x, anchor.position.y, anchor.position.z],
+        quaternion: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), o),
+      };
+    }
     if (!venus) return { position: [0, 0, 0], quaternion: new THREE.Quaternion() };
     const center = new THREE.Vector3(venus.center.x, venus.center.y, venus.center.z);
     const dir = center.clone().normalize();
     const quaternion = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
     const surface = center.clone().add(dir.clone().multiplyScalar(venus.radius));
     return { position: [surface.x, surface.y, surface.z], quaternion };
-  }, [venus]);
+  }, [venus, anchor]);
 
-  if (!venus) return null;
+  if (!venus && !anchor) return null;
 
   const wallet = {};
   for (const id of MARS_MINE_MATERIAL_IDS) wallet[id] = countItem(backpackRecord, id);
