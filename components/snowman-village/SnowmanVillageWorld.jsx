@@ -12,6 +12,7 @@
 // runs on past the village (the no-barriers law).
 
 import { mulberry32 } from '@/lib/fortress/pluto';
+import { wireWrapTexture } from '@/lib/hub/wrap-textures';
 import { buildFortressReturnPortal } from '@/components/fortress/ReturnPortal';
 import { yawFacing } from '@/lib/fortress/return-portal';
 
@@ -32,6 +33,13 @@ export function buildSnowmanVillageWorld(THREE, scene) {
     return m;
   };
   const makeGeo = (g) => { disposables.push(g); return g; };
+
+  // Hub graphics (Dec 8, 2026): the snowman wraps — loaded with a
+  // TextureLoader (this builds imperatively) and applied when they
+  // land; plain colours meanwhile, never a hole. One shared material
+  // per wrap so each graphic loads once.
+  const wrapLoader = new THREE.TextureLoader();
+  const wireWrap = (material, surface) => wireWrapTexture(THREE, wrapLoader, material, surface);
 
   // ——— Light: dusk blue ambient, a cold moon, warm lamps. ———
   group.add(new THREE.AmbientLight(0x8fa8cc, 0.8));
@@ -67,18 +75,22 @@ export function buildSnowmanVillageWorld(THREE, scene) {
   track(sky);
 
   // ——— The ground: a wide snow field with soft drift mounds. ———
+  const groundMat = makeMat({ color: 0xe8f2ff, roughness: 0.95, metalness: 0 });
+  wireWrap(groundMat, 'snowman-snow-ground');
   const ground = new THREE.Mesh(
     makeGeo(new THREE.CircleGeometry(130, 48)),
-    makeMat({ color: 0xe8f2ff, roughness: 0.95, metalness: 0 }),
+    groundMat,
   );
   ground.rotation.x = -Math.PI / 2;
   track(ground);
   for (let i = 0; i < 10; i++) {
     const a = rand() * Math.PI * 2;
     const d = 30 + rand() * 80;
+    const moundMat = makeMat({ color: 0xdfeeff, roughness: 1, metalness: 0 });
+    wireWrap(moundMat, 'snowman-snow-mounds');
     const mound = new THREE.Mesh(
       makeGeo(new THREE.SphereGeometry(4 + rand() * 7, 16, 10)),
-      makeMat({ color: 0xdfeeff, roughness: 1, metalness: 0 }),
+      moundMat,
     );
     mound.scale.y = 0.22;
     mound.position.set(Math.cos(a) * d, 0, Math.sin(a) * d);
@@ -87,15 +99,23 @@ export function buildSnowmanVillageWorld(THREE, scene) {
 
   // ——— Shared snowman parts (unit scale; each snowman scales its group). ———
   const snowMat = makeMat({ color: 0xffffff, roughness: 0.9, metalness: 0 });
+  wireWrap(snowMat, 'snowman-body');
   const coalMat = makeMat({ color: 0x141414, roughness: 0.6, metalness: 0 });
+  wireWrap(coalMat, 'snowman-coal-eyes');
   const carrotMat = makeMat({ color: 0xff7a1a, roughness: 0.5, metalness: 0 });
+  wireWrap(carrotMat, 'snowman-carrot');
   const woodMat = makeMat({ color: 0x6b4423, roughness: 0.9, metalness: 0 });
+  wireWrap(woodMat, 'snowman-stick-arms');
   const hatMat = makeMat({ color: 0x1a1a1a, roughness: 0.5, metalness: 0 });
+  wireWrap(hatMat, 'snowman-hat');
+  // Scarves: one near-white graphic, tinted per scarf colour.
+  const SCARF_SURFACES = ['snowman-scarf-red', 'snowman-scarf-green', 'snowman-scarf-blue'];
   const scarfMats = [
     makeMat({ color: 0xd23b2e, roughness: 0.85, metalness: 0 }),
     makeMat({ color: 0x2e7d46, roughness: 0.85, metalness: 0 }),
     makeMat({ color: 0x2456c9, roughness: 0.85, metalness: 0 }),
   ];
+  scarfMats.forEach((m, i) => wireWrap(m, SCARF_SURFACES[i]));
   const ballGeo = (r) => makeGeo(new THREE.SphereGeometry(r, 20, 16));
   const eyeGeo = makeGeo(new THREE.SphereGeometry(0.09, 10, 8));
   const noseGeo = makeGeo(new THREE.ConeGeometry(0.12, 0.55, 8));
@@ -183,9 +203,12 @@ export function buildSnowmanVillageWorld(THREE, scene) {
 
   // ——— Cottages: six snow cottages around the green, warm windows. ———
   const wallMat = makeMat({ color: 0xf4ede0, roughness: 0.9, metalness: 0 });
+  wireWrap(wallMat, 'snowman-cottage-wall');
   const roofMat = makeMat({ color: 0xb8442e, roughness: 0.85, metalness: 0 });
+  wireWrap(roofMat, 'snowman-cottage-roof');
   const windowMat = makeMat({ color: 0xffc46b, emissive: 0xffb347, emissiveIntensity: 1.4 });
   const doorMat = makeMat({ color: 0x5a3a1e, roughness: 0.9, metalness: 0 });
+  wireWrap(doorMat, 'snowman-cottage-door');
   const cottageWallGeo = makeGeo(new THREE.BoxGeometry(6, 4, 5));
   const cottageRoofGeo = makeGeo(new THREE.ConeGeometry(4.8, 2.8, 4));
   const cottageChimneyGeo = makeGeo(new THREE.BoxGeometry(0.7, 1.6, 0.7));
@@ -242,7 +265,9 @@ export function buildSnowmanVillageWorld(THREE, scene) {
 
   // ——— Pines: eighteen, ringing the village. ———
   const pineMat = makeMat({ color: 0x1d4d2b, roughness: 0.95, metalness: 0 });
+  wireWrap(pineMat, 'snowman-pine');
   const trunkMat = makeMat({ color: 0x4a3220, roughness: 0.95, metalness: 0 });
+  wireWrap(trunkMat, 'snowman-pine-trunk');
   const trunkGeo = makeGeo(new THREE.CylinderGeometry(0.25, 0.35, 1.6, 8));
   const pineGeoA = makeGeo(new THREE.ConeGeometry(2.2, 3.4, 8));
   const pineGeoB = makeGeo(new THREE.ConeGeometry(1.6, 2.8, 8));
@@ -270,6 +295,7 @@ export function buildSnowmanVillageWorld(THREE, scene) {
 
   // ——— Packed-snow paths: spawn to the green, and around it. ———
   const pathMat = makeMat({ color: 0xd7e6f5, roughness: 1, metalness: 0 });
+  wireWrap(pathMat, 'snowman-path');
   for (const [px, pz, pr] of [[0, 20, 3.2], [0, 8, 3.2], [0, 0, 9], [14, 4, 2.4], [-14, 4, 2.4]]) {
     const path = new THREE.Mesh(makeGeo(new THREE.CircleGeometry(pr, 24)), pathMat);
     path.rotation.x = -Math.PI / 2;
