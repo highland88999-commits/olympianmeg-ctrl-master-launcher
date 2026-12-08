@@ -34,6 +34,8 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { registerGlowMaterial } from '../lib/glow-distance';
+import { useDistanceGlowMaterial } from './GlowDistanceDriver';
 import { Text, Billboard } from '@react-three/drei';
 import * as THREE from 'three';
 import {
@@ -208,6 +210,13 @@ function HubSatellite({ band, index, blendRef, textures }) {
     [wrap, band.color]
   );
   useEffect(() => () => hullMat.dispose(), [hullMat]);
+  // GLOW RULE (Merlin, Dec 8): the satellite hull's god-colour
+  // sheen brightens with distance, up to the one unified maximum.
+  useEffect(() => {
+    const anchor = satRef.current;
+    if (!anchor) return undefined;
+    return registerGlowMaterial(hullMat, anchor);
+  }, [hullMat]);
 
   return (
     <group ref={tiltRef} rotation={[0, 0, band.tiltRad]}>
@@ -266,10 +275,16 @@ function HubSatellite({ band, index, blendRef, textures }) {
 // so the stored hub centre is offset back; y is 0 — the item sits
 // on the flat horizontal ring plane.
 function HubOrbitItem({ item, textures }) {
+  const itemGroupRef = useRef();
+  const itemMatRef = useRef();
+  // GLOW RULE (Merlin, Dec 8): the hub-orbit item's wrap light
+  // brightens with distance, up to the one unified maximum.
+  useDistanceGlowMaterial(itemMatRef, itemGroupRef);
   if (!item || !item.center) return null;
   const size = item.kind === 'world' || item.kind === 'planet' ? 14 : 8;
   return (
     <group
+      ref={itemGroupRef}
       position={[
         item.center.x - ORBIT_CENTER.x,
         item.center.y - ORBIT_CENTER.y,
@@ -281,7 +296,7 @@ function HubOrbitItem({ item, textures }) {
         {/* Hub graphics (Dec 8, 2026): the item wrap, map AND emissiveMap
             at the existing 0.35 — the light under the wrap so it reads
             from a distance. Colour white so the graphic reads true. */}
-        <meshStandardMaterial map={wrapTextureForHub(textures, 'hub-orbit-item') || undefined} emissiveMap={wrapTextureForHub(textures, 'hub-orbit-item') || undefined} color="#ffffff" emissive="#ffffff" emissiveIntensity={0.35} roughness={0.6} metalness={0.1} />
+        <meshStandardMaterial ref={itemMatRef} map={wrapTextureForHub(textures, 'hub-orbit-item') || undefined} emissiveMap={wrapTextureForHub(textures, 'hub-orbit-item') || undefined} color="#ffffff" emissive="#ffffff" emissiveIntensity={0.35} roughness={0.6} metalness={0.1} />
       </mesh>
       <mesh rotation-x={Math.PI / 2}>
         <torusGeometry args={[size + 2.5, 0.5, 8, 64]} />
