@@ -16,6 +16,7 @@
 // the page's per-frame call drives it.
 
 import { mulberry32 } from '@/lib/fortress/pluto';
+import { wireWrapTexture } from '@/lib/hub/wrap-textures';
 import { buildFortressReturnPortal } from '@/components/fortress/ReturnPortal';
 import { yawFacing } from '@/lib/fortress/return-portal';
 
@@ -36,6 +37,13 @@ export function buildSantasWorkshopWorld(THREE, scene) {
     return m;
   };
   const makeGeo = (g) => { disposables.push(g); return g; };
+
+  // Hub graphics (Dec 8, 2026): the workshop wraps — loaded with a
+  // TextureLoader (this builds imperatively) and applied when they
+  // land; plain colours meanwhile, never a hole. One shared material
+  // per wrap so each graphic loads once.
+  const wrapLoader = new THREE.TextureLoader();
+  const wireWrap = (material, surface) => wireWrapTexture(THREE, wrapLoader, material, surface);
 
   // ——— Light: warm interior glow, a cool blue spill from outside. ———
   group.add(new THREE.AmbientLight(0xffe0b3, 0.55));
@@ -74,13 +82,16 @@ export function buildSantasWorkshopWorld(THREE, scene) {
   track(sky);
 
   // ——— The ground: snow outside, a wooden plank floor inside the hall. ———
+  const snowGroundMat = makeMat({ color: 0xe8f2ff, roughness: 0.95, metalness: 0 });
+  wireWrap(snowGroundMat, 'workshop-snow-ground');
   const snowGround = new THREE.Mesh(
     makeGeo(new THREE.CircleGeometry(130, 48)),
-    makeMat({ color: 0xe8f2ff, roughness: 0.95, metalness: 0 }),
+    snowGroundMat,
   );
   snowGround.rotation.x = -Math.PI / 2;
   track(snowGround);
   const floorMat = makeMat({ color: 0x8a5a30, roughness: 0.85, metalness: 0 });
+  wireWrap(floorMat, 'workshop-floor');
   const floor = new THREE.Mesh(makeGeo(new THREE.BoxGeometry(36, 0.2, 30)), floorMat);
   floor.position.set(0, 0.1, 0);
   track(floor);
@@ -95,7 +106,9 @@ export function buildSantasWorkshopWorld(THREE, scene) {
 
   // ——— The hall frame: timber posts, roof beams, a pitched roof. ———
   const timberMat = makeMat({ color: 0x5a3a1e, roughness: 0.9, metalness: 0 });
+  wireWrap(timberMat, 'workshop-timber');
   const roofMat = makeMat({ color: 0x7a2e22, roughness: 0.9, metalness: 0 });
+  wireWrap(roofMat, 'workshop-roof');
   const postGeo = makeGeo(new THREE.BoxGeometry(0.6, 7, 0.6));
   const postSpots = [
     [-17, -14], [17, -14], [-17, 0], [17, 0], [-17, 14], [17, 14],
@@ -122,6 +135,7 @@ export function buildSantasWorkshopWorld(THREE, scene) {
   }
   // Snow piled on the roof.
   const roofSnowMat = makeMat({ color: 0xf2f8ff, roughness: 1, metalness: 0 });
+  wireWrap(roofSnowMat, 'workshop-roof-snow');
   for (const s of [-1, 1]) {
     const cap = new THREE.Mesh(makeGeo(new THREE.BoxGeometry(40, 0.3, 17)), roofSnowMat);
     cap.position.set(0, 9.55, s * 7.6);
@@ -132,11 +146,13 @@ export function buildSantasWorkshopWorld(THREE, scene) {
   // ——— The back wall (north end): timber with the stone fireplace and
   // two windows showing the snowfall outside. The sides stay open. ———
   const wallMat = makeMat({ color: 0x7a5230, roughness: 0.9, metalness: 0 });
+  wireWrap(wallMat, 'workshop-walls');
   const backWall = new THREE.Mesh(makeGeo(new THREE.BoxGeometry(36, 8, 0.6)), wallMat);
   backWall.position.set(0, 4, -15);
   track(backWall);
   colliders.push({ x: 0, z: -15, r: 2 });
   const stoneMat = makeMat({ color: 0x8d8d94, roughness: 0.95, metalness: 0 });
+  wireWrap(stoneMat, 'workshop-fireplace-firebox');
   const firebox = new THREE.Mesh(makeGeo(new THREE.BoxGeometry(6, 4.5, 1.6)), stoneMat);
   firebox.position.set(0, 2.25, -14.2);
   track(firebox);
@@ -149,6 +165,7 @@ export function buildSantasWorkshopWorld(THREE, scene) {
   track(chimney);
   // The fire: emissive logs and a flickering glow box.
   const logMat = makeMat({ color: 0x3a2410, roughness: 1, metalness: 0 });
+  wireWrap(logMat, 'workshop-logs');
   const logGeo = makeGeo(new THREE.CylinderGeometry(0.22, 0.22, 2.2, 8));
   for (const s of [-1, 1]) {
     const log = new THREE.Mesh(logGeo, logMat);
@@ -171,6 +188,7 @@ export function buildSantasWorkshopWorld(THREE, scene) {
     roughness: 0.2, metalness: 0.1,
   });
   const frameMat = makeMat({ color: 0x4a2e14, roughness: 0.9, metalness: 0 });
+  wireWrap(frameMat, 'workshop-window-frame');
   const winGlassGeo = makeGeo(new THREE.PlaneGeometry(3, 4));
   const winFrameGeo = makeGeo(new THREE.BoxGeometry(3.5, 4.5, 0.15));
   for (const wx of [-11, 11]) {
@@ -190,16 +208,24 @@ export function buildSantasWorkshopWorld(THREE, scene) {
 
   // ——— Workbenches: four, with toy parts on top. ———
   const benchTopMat = makeMat({ color: 0x9c6b3a, roughness: 0.85, metalness: 0 });
+  wireWrap(benchTopMat, 'workshop-workbench');
   const benchTopGeo = makeGeo(new THREE.BoxGeometry(4.4, 0.25, 1.8));
   const benchLegGeo = makeGeo(new THREE.BoxGeometry(0.25, 1.1, 0.25));
+  // Toy boxes: one near-white graphic, tinted per colour. The same
+  // materials dress the bench boxes, the belt boxes and the shelf
+  // gifts — so the belt-toy-box surface shares this graphic too.
+  const TOY_BOX_SURFACES = ['workshop-toy-box-red', 'workshop-toy-box-green', 'workshop-toy-box-blue', 'workshop-toy-box-gold'];
   const toyBoxMats = [
     makeMat({ color: 0xd23b2e, roughness: 0.7, metalness: 0 }),
     makeMat({ color: 0x2e7d46, roughness: 0.7, metalness: 0 }),
     makeMat({ color: 0x2456c9, roughness: 0.7, metalness: 0 }),
     makeMat({ color: 0xe8b93a, roughness: 0.7, metalness: 0 }),
   ];
+  toyBoxMats.forEach((m, i) => wireWrap(m, TOY_BOX_SURFACES[i]));
   const wheelMat = makeMat({ color: 0x222222, roughness: 0.5, metalness: 0.3 });
+  wireWrap(wheelMat, 'workshop-toy-wheel');
   const ballMat = makeMat({ color: 0xe8e8e8, roughness: 0.4, metalness: 0 });
+  wireWrap(ballMat, 'workshop-toy-ball');
   const toyBoxGeo = makeGeo(new THREE.BoxGeometry(0.5, 0.5, 0.5));
   const wheelGeo = makeGeo(new THREE.TorusGeometry(0.28, 0.1, 8, 16));
   const toyBallGeo = makeGeo(new THREE.SphereGeometry(0.3, 12, 10));
@@ -249,7 +275,9 @@ export function buildSantasWorkshopWorld(THREE, scene) {
   // carrying toy boxes from the benches toward the fireplace end.
   // The boxes loop: they ride to the end, then hop back to the start. ———
   const beltFrameMat = makeMat({ color: 0x3a3a3a, roughness: 0.6, metalness: 0.4 });
+  wireWrap(beltFrameMat, 'workshop-belt-frame');
   const beltMat = makeMat({ color: 0x1c1c1c, roughness: 0.4, metalness: 0.2 });
+  wireWrap(beltMat, 'workshop-belt');
   const beltBase = new THREE.Mesh(makeGeo(new THREE.BoxGeometry(1.6, 0.9, 22)), beltFrameMat);
   beltBase.position.set(0, 0.45, 0);
   track(beltBase);
@@ -281,13 +309,19 @@ export function buildSantasWorkshopWorld(THREE, scene) {
 
   // ——— The Christmas tree, by the fireplace, ornaments and a star. ———
   const pineMat = makeMat({ color: 0x1d5c2e, roughness: 0.95, metalness: 0 });
+  wireWrap(pineMat, 'workshop-pine');
+  // Pine ornaments: baubles — one near-white graphic, tinted per
+  // colour; emissiveMap at 0.6 so they glow softly.
+  const PINE_ORNAMENT_SURFACES = ['workshop-pine-ornament-red', 'workshop-pine-ornament-gold', 'workshop-pine-ornament-blue', 'workshop-pine-ornament-pink'];
   const ornamentMats = [
     makeMat({ color: 0xff3b30, roughness: 0.25, metalness: 0.4 }),
     makeMat({ color: 0xffd23e, roughness: 0.25, metalness: 0.4 }),
     makeMat({ color: 0x3a7bff, roughness: 0.25, metalness: 0.4 }),
     makeMat({ color: 0xff8fd0, roughness: 0.25, metalness: 0.4 }),
   ];
+  ornamentMats.forEach((m, i) => wireWrap(m, PINE_ORNAMENT_SURFACES[i]));
   const starMat = makeMat({ color: 0xffe27a, emissive: 0xffc93a, emissiveIntensity: 2.2 });
+  wireWrap(starMat, 'workshop-pine-star');
   const tree = new THREE.Group();
   tree.position.set(-13, 0, -11);
   const trunk = new THREE.Mesh(makeGeo(new THREE.CylinderGeometry(0.3, 0.4, 1.2, 8)), timberMat);
