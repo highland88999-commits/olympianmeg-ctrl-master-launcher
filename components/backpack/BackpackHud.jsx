@@ -31,6 +31,7 @@ import {
   equippedWeaponEntry,
   itemsOfKind,
   lightsaberEntry,
+  memoryOrbByline,
   setActiveWeapon,
   weaponHand,
   weaponReticle,
@@ -51,7 +52,7 @@ const RETICLE_GLYPH = { crosshair: '✛', dot: '•', chevron: '»' };
 // dinos first (they are the only entries you summon), then the
 // rest in the canonical order. Weapons ride in their own section
 // above, so they are not a group here.
-const HUD_GROUP_ORDER = ['dino', 'material', 'collectible', 'consumable', 'medusa-head', 'flaming-chain', 'ring', 'tool', 'other'];
+const HUD_GROUP_ORDER = ['dino', 'material', 'collectible', 'consumable', 'medusa-head', 'flaming-chain', 'ring', 'tool', 'memory-orb', 'other'];
 const KIND_GROUPS = HUD_GROUP_ORDER
   .map((kind) => BACKPACK_KIND_GROUPS.find((g) => g.kind === kind))
   .filter(Boolean);
@@ -627,8 +628,9 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                           />
                         )}
                         <span style={{ opacity: 0.85, flex: 1, minWidth: 0, ...(rowAction ? { color: '#6ee7b7', fontWeight: 700 } : {}) }}>
-                          {isDino ? '🦖 ' : ''}{it.name}{isDino ? '' : ` × ${it.qty}`}
+                          {isDino ? '🦖 ' : ''}{it.kind === 'memory-orb' ? '🔮 ' : ''}{it.name}{isDino || it.kind === 'memory-orb' ? '' : ` × ${it.qty}`}
                           {isDino && <span style={{ display: 'block', fontSize: 11, opacity: 0.7 }}>{dinoNote}{dinoHint}</span>}
+                          {it.kind === 'memory-orb' && memoryOrbByline(it) && <span style={{ display: 'block', fontSize: 11, opacity: 0.7 }}>{memoryOrbByline(it)}</span>}
                           {isEgg && eggAction && <span style={{ fontSize: 11, opacity: 0.7 }}>{eggHint}</span>}
                           {selected && <span style={{ display: 'block', fontSize: 11, opacity: 0.7, color: '#fff', fontWeight: 400 }}>{trophyDetailFor(it, trophies)}</span>}
                         </span>
