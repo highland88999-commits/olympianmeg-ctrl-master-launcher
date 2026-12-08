@@ -42,6 +42,8 @@ import { useJupiter1WrapTextures, wrapTextureForJupiter1 } from './jupiter1Textu
 import {
   glowRepeatFor, glowEmissiveIntensity, GLOW_SCROLL_RING,
 } from '@/lib/jupiter1/glow';
+import { GlowDistanceDriver, GlowSceneRegistrar } from '../GlowDistanceDriver';
+import { AMBIENT_FLOOR } from '@/lib/glow-distance';
 
 const HELIUM_PALE = '#f4f8ff';
 
@@ -636,6 +638,14 @@ export default function Jupiter1Scene({
       >
         <color attach="background" args={['#0b1020']} />
         <ambientLight intensity={0.55} />
+        {/* GLOW RULE (Merlin, Dec 8): one driver updates every
+            registered glowing material per frame; the registrar
+            below anchors each material to its own mesh. A 0.1
+            neutral ambient floor keeps surfaces that never glow
+            from ever rendering pitch black. The distant sun is a
+            basic material (already full-bright) and is left alone. */}
+        <ambientLight intensity={AMBIENT_FLOOR} color="#ffffff" />
+        <GlowDistanceDriver />
         <directionalLight position={[-300, 400, -300]} intensity={1.1} color="#fff3c4" />
         <Starfield />
         <Sun />
@@ -666,6 +676,7 @@ export default function Jupiter1Scene({
           }
           return null;
         })}
+        <GlowSceneRegistrar deps={[areas, plots]} />
         <FlyControls stickRef={stickRef} dragRef={dragRef} onPose={onPose} onSpeed={onSpeed} />
       </Canvas>
 
