@@ -1,12 +1,17 @@
 // tests/jupiter1-wraps.test.mjs — the Jupiter 1 graphics round (Merlin, Dec 8, 2026).
 // The Graphics Muse sent 7 zips via Merlin (Dec 8 ~08:34): 36 unique
 // JPGs, all 1170x1170, md5-verified against jupiter1-graphics-map.csv
-// (104 rows: 93 3D + 11 menu, 0 problems). The wraps dress the planet,
+// (104 rows: 93 3D + 11 menu, 0 problems). Follow-up (Dec 8 ~15:23):
+// 2 more zips, 6 unique JPGs, md5-verified against
+// jupiter1-followup-map-final.csv (44 rows, 0 problems) — the plot
+// marker spheres (the pre-mine state), the station + rig beacon
+// spheres, and the beacon masts. The wraps dress the planet,
 // stations, plot rings, rigs (all tiers — the wrap scales), crew decks,
-// depots and the menu. The helium tank's glass stays clear glass — its
-// graphic is the glow inside it (emissiveMap only, never map). The glow
-// (emissive + scrolling, Mars 2 style) lands with the parallel build
-// round; this round wires the wraps with standard texture wiring.
+// depots, the menu, and now the markers, beacons and masts. The helium
+// tank's glass stays clear glass — its graphic is the glow inside it
+// (emissiveMap only, never map). The orb spheres are unlit, so their
+// graphic IS the light; the masts are plain grey metal — no glow,
+// no scroll.
 // Run: node --test tests/jupiter1-wraps.test.mjs (from the repo root)
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -23,6 +28,9 @@ import {
   jupiter1StationSurfaceForArea, jupiter1PlotSurfaceForPlot,
   jupiter1RigSurfaceForPlot, jupiter1CrewDeckSurfaceForPlot,
   jupiter1DepotSurfaceForPlot, jupiter1MenuSurface,
+  jupiter1PlotMarkerSurfaceForPlot, jupiter1StationBeaconSurfaceForArea,
+  jupiter1StationMastSurfaceForArea, jupiter1RigBeaconSurfaceForPlot,
+  jupiter1RigMastSurfaceForPlot,
 } from '../lib/jupiter1/wraps.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -30,13 +38,13 @@ const sceneSrc = readFileSync(join(ROOT, 'components/jupiter1/Jupiter1Scene.jsx'
 const panelSrc = readFileSync(join(ROOT, 'components/jupiter1/Jupiter1BuildPanel.jsx'), 'utf8');
 const pageSrc = readFileSync(join(ROOT, 'app/jupiter-1/page.jsx'), 'utf8');
 
-test('the wrap plan covers 104 surfaces: 93 3D + 11 menu, no duplicates', () => {
-  assert.equal(JUPITER1_WRAP_PLAN.length, 104);
-  assert.equal(jupiter1Wrap3DSurfaces().length, 93);
+test('the wrap plan covers 148 surfaces: 137 3D + 11 menu, no duplicates', () => {
+  assert.equal(JUPITER1_WRAP_PLAN.length, 148);
+  assert.equal(jupiter1Wrap3DSurfaces().length, 137);
   assert.equal(jupiter1WrapMenuSurfaces().length, 11);
-  assert.equal(new Set(jupiter1WrapSurfaces()).size, 104, 'surface ids are unique');
+  assert.equal(new Set(jupiter1WrapSurfaces()).size, 148, 'surface ids are unique');
   const catalogIds = JUPITER1_WRAP_PLAN.map((r) => r.catalogId);
-  assert.equal(new Set(catalogIds).size, 36, '36 unique graphics across 104 rows');
+  assert.equal(new Set(catalogIds).size, 42, '42 unique graphics across 148 rows');
   for (const row of JUPITER1_WRAP_PLAN) {
     assert.ok(['3d', 'menu'].includes(row.type), `${row.surface} has a type`);
     assert.equal(row.status, 'delivered');
@@ -57,12 +65,12 @@ test('every wrap-plan row resolves to a registered catalog entry with the right 
   }
 });
 
-test('the 36 Jupiter 1 wraps are registered exactly once each (catalog 387 -> 515 with the 92 hub + Christmas wraps)', () => {
-  assert.equal(TEXTURE_DATABASE.length, 515);
+test('the 42 Jupiter 1 wraps are registered exactly once each (catalog 515 -> 521 with the 6 follow-up wraps)', () => {
+  assert.equal(TEXTURE_DATABASE.length, 521);
   const j1 = TEXTURE_DATABASE.filter((t) => t.file && t.file.startsWith('/textures/jupiter1/'));
-  assert.equal(j1.length, 36);
+  assert.equal(j1.length, 42);
   const ids = j1.map((t) => t.id);
-  assert.equal(new Set(ids).size, 36, 'Jupiter 1 catalog ids are unique');
+  assert.equal(new Set(ids).size, 42, 'Jupiter 1 catalog ids are unique');
   for (const t of j1) {
     assert.match(t.md5, /^[0-9a-f]{32}$/, `${t.id} records an md5`);
     assert.ok(t.source.includes('Graphics Muse, Dec 8 2026'), `${t.id} source names the graphics Muse`);
@@ -72,7 +80,7 @@ test('the 36 Jupiter 1 wraps are registered exactly once each (catalog 387 -> 51
 test('missingJupiter1Graphics() is empty — every Jupiter 1 surface has its graphic', () => {
   assert.deepEqual(missingJupiter1Graphics(textureById), []);
   // with an empty catalog every surface is missing (the helper is honest)
-  assert.equal(missingJupiter1Graphics(() => null).length, 104);
+  assert.equal(missingJupiter1Graphics(() => null).length, 148);
 });
 
 test('every placed Jupiter 1 JPG is byte-identical to its catalog md5', () => {
@@ -100,6 +108,19 @@ test('surface helpers return the map surface ids (and null for unknown parts)', 
   assert.equal(jupiter1DepotSurfaceForPlot('depot-2', 'dome'), 'jupiter1-depot-dome-depot-2');
   assert.equal(jupiter1MenuSurface('panel'), 'jupiter1-menu-panel');
   assert.equal(jupiter1MenuSurface('swap-from'), 'jupiter1-menu-swap-from');
+  assert.equal(jupiter1PlotMarkerSurfaceForPlot('helium-great-red-spot-1'), 'jupiter1-plot-marker-helium-great-red-spot-1');
+  assert.equal(jupiter1StationBeaconSurfaceForArea('great-red-spot'), 'jupiter1-station-beacon-great-red-spot');
+  assert.equal(jupiter1StationMastSurfaceForArea('europa-approach'), 'jupiter1-station-mast-europa-approach');
+  assert.equal(jupiter1RigBeaconSurfaceForPlot('helium-io-approach-3'), 'jupiter1-rig-beacon-helium-io-approach-3');
+  assert.equal(jupiter1RigMastSurfaceForPlot('helium-ganymede-approach-2'), 'jupiter1-rig-mast-helium-ganymede-approach-2');
+  assert.equal(jupiter1PlotMarkerSurfaceForPlot(null), null);
+  assert.equal(jupiter1StationBeaconSurfaceForArea(42), null);
+  assert.equal(jupiter1RigMastSurfaceForPlot(), null);
+  assert.equal(jupiter1WrapTextureId('jupiter1-plot-marker-helium-great-red-spot-1'), 'jupiter1-orb-great-red-spot');
+  assert.equal(jupiter1WrapTextureId('jupiter1-station-beacon-europa-approach'), 'jupiter1-orb-europa-approach');
+  assert.equal(jupiter1WrapTextureId('jupiter1-rig-beacon-helium-io-approach-2'), 'jupiter1-orb-rig-beacon');
+  assert.equal(jupiter1WrapTextureId('jupiter1-station-mast-ganymede-approach'), 'jupiter1-beacon-mast');
+  assert.equal(jupiter1WrapTextureId('jupiter1-rig-mast-helium-great-red-spot-1'), 'jupiter1-beacon-mast');
   assert.equal(jupiter1WrapTextureId('jupiter1-planet'), 'jupiter1-planet-bands');
   assert.equal(jupiter1WrapTextureId('not-a-surface'), null);
 });
@@ -145,9 +166,60 @@ test('the scene wires the wraps: planet, clouds, moons, stations, plots, rigs, c
   assert.ok(!sceneSrc.includes("jupiter1MenuSurface('speed')"), 'no speed pill in the scene any more');
   assert.ok(sceneSrc.includes("jupiter1MenuSurface('stick')"), 'fly stick wears its graphic');
   assert.ok(sceneSrc.includes('onSpeed={onSpeed}'), 'scene reports speed up to the page');
-  // nothing unwrapped gets a texture: no sun, beacon, marker sphere or orb face
+  // the follow-up wiring: markers, beacons and masts wear their graphics
+  assert.ok(sceneSrc.includes('jupiter1PlotMarkerSurfaceForPlot(plot.id)'), 'plot marker sphere wired');
+  assert.ok(sceneSrc.includes('jupiter1StationBeaconSurfaceForArea(area.id)'), 'station beacon sphere wired');
+  assert.ok(sceneSrc.includes('jupiter1StationMastSurfaceForArea(area.id)'), 'station mast wired');
+  assert.ok(sceneSrc.includes('jupiter1RigBeaconSurfaceForPlot(plot.id)'), 'rig beacon sphere wired');
+  assert.ok(sceneSrc.includes('jupiter1RigMastSurfaceForPlot(plot.id)'), 'rig mast wired');
+  assert.ok(sceneSrc.includes('map={markerTex'), 'marker sphere wears the area orb');
+  assert.ok(sceneSrc.includes('map={beaconTex'), 'beacon spheres wear their orbs');
+  assert.ok(sceneSrc.includes('map={mastTex'), 'masts wear the grey metal');
+  // nothing still unwrapped gets a texture: no sun or orb face
   assert.ok(!sceneSrc.includes('jupiter1-sun'), 'the sun has no graphic');
-  assert.ok(!sceneSrc.includes('jupiter1-beacon'), 'beacons have no graphic');
+});
+
+test('the follow-up orbs are shared per area, the rig beacon is always helium-pale, one mast serves all sixteen', () => {
+  const areas = ['great-red-spot', 'europa-approach', 'ganymede-approach', 'io-approach'];
+  for (const area of areas) {
+    // The three plot markers and the station beacon in one area share
+    // that area's orb graphic.
+    const shared = new Set([1, 2, 3].map((n) => jupiter1WrapTextureId(jupiter1PlotMarkerSurfaceForPlot(`helium-${area}-${n}`))));
+    shared.add(jupiter1WrapTextureId(jupiter1StationBeaconSurfaceForArea(area)));
+    assert.equal(shared.size, 1, `one orb graphic for all ${area} markers + beacon`);
+    assert.ok(shared.has(`jupiter1-orb-${area}`), `${area} orb is the area graphic`);
+  }
+  // All twelve rig beacons wear the same helium-pale orb, never area-tinted.
+  const rigBeacons = new Set(areas.flatMap((area) => [1, 2, 3].map((n) => jupiter1WrapTextureId(jupiter1RigBeaconSurfaceForPlot(`helium-${area}-${n}`)))));
+  assert.deepEqual([...rigBeacons], ['jupiter1-orb-rig-beacon']);
+  // All sixteen masts (4 station + 12 rig) wear the same grey metal.
+  const masts = new Set([
+    ...areas.map((area) => jupiter1WrapTextureId(jupiter1StationMastSurfaceForArea(area))),
+    ...areas.flatMap((area) => [1, 2, 3].map((n) => jupiter1WrapTextureId(jupiter1RigMastSurfaceForPlot(`helium-${area}-${n}`)))),
+  ]);
+  assert.deepEqual([...masts], ['jupiter1-beacon-mast']);
+  // The 44 follow-up rows use exactly 6 unique graphics.
+  const followup = JUPITER1_WRAP_PLAN.filter((r) => r.zip === 'jupiter1-orbs.zip' || r.zip === 'jupiter1-masts.zip');
+  assert.equal(followup.length, 44);
+  assert.equal(new Set(followup.map((r) => r.catalogId)).size, 6, '6 follow-up graphics across 44 rows');
+  assert.equal(followup.filter((r) => r.zip === 'jupiter1-orbs.zip').length, 28, '28 orb rows');
+  assert.equal(followup.filter((r) => r.zip === 'jupiter1-masts.zip').length, 16, '16 mast rows');
+});
+
+test('the orbs are the light and the masts are plain metal — no glow, no scroll on the masts', () => {
+  // The marker + beacon spheres are meshBasicMaterial (unlit): their
+  // map IS the light, so they need no emissiveMap and no GlowScroll.
+  assert.ok(sceneSrc.includes('map={markerTex || undefined}'), 'marker orb is the map');
+  assert.ok(sceneSrc.includes('map={beaconTex || undefined}'), 'beacon orb is the map');
+  assert.ok(!sceneSrc.includes('emissiveMap={markerTex'), 'marker orb has no emissive map');
+  assert.ok(!sceneSrc.includes('emissiveMap={beaconTex'), 'beacon orb has no emissive map');
+  // The masts wear their graphic as a plain map only — no emissive,
+  // no glow band, no scroll.
+  assert.ok(!sceneSrc.includes('emissiveMap={mastTex'), 'mast has no emissive map');
+  assert.ok(!sceneSrc.includes('useGlowBandTexture(mastTex'), 'mast has no glow band');
+  assert.ok(!sceneSrc.includes('GlowScroll texture={mastTex'), 'mast never scrolls');
+  // The glow bands are still exactly the five the glow round built.
+  assert.equal(sceneSrc.match(/<GlowScroll/g).length, 5, 'five glow bands, unchanged');
 });
 
 test('the build panel + page wear the menu graphics', () => {
