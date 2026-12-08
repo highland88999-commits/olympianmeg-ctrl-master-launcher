@@ -25,6 +25,7 @@
 
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { useDistanceGlowGroup } from '../GlowDistanceDriver';
 import { ODYSSEY_PARTS, EXHAUST_COLOR, REACTOR_COLOR, BOW_RING_COLOR } from '../../lib/ships/odyssey';
 import { SHIP_EXTERIOR_GLOW, BOOSTER_FLOW, scrollFlowTexture } from '../../lib/ships/glow';
 import { astraeusSurfaceForPart } from '../../lib/ships/wraps';
@@ -115,6 +116,11 @@ function OdysseyPart({ part, textures }) {
 
 export default function OdysseyShip({ position = [0, 0, 0], scale = 1 }) {
   const ringRef = useRef(null);
+  const groupRef = useRef(null);
+  // GLOW RULE (Merlin, Dec 8): the hull glow, bow ring, reactor
+  // core and exhaust all brighten with distance, up to the one
+  // unified maximum — no more per-part intensities.
+  useDistanceGlowGroup(groupRef);
   const textures = useShipWrapTextures('astraeus', 'exterior');
   useFrame((state, delta) => {
     if (ringRef.current) ringRef.current.rotation.x += delta * 0.25;
@@ -130,7 +136,7 @@ export default function OdysseyShip({ position = [0, 0, 0], scale = 1 }) {
   const rotating = ODYSSEY_PARTS.filter((p) => p.rotates);
   const fixed = ODYSSEY_PARTS.filter((p) => !p.rotates);
   return (
-    <group position={position} scale={scale}>
+    <group ref={groupRef} position={position} scale={scale}>
       {fixed.map((part) => <OdysseyPart key={part.id} part={part} textures={textures} />)}
       <group ref={ringRef} position={[-20, 0, 0]}>
         {rotating.map((part) => (
