@@ -88,10 +88,12 @@ test('isOrbTouch: true only for a target inside a button', () => {
 
 test('compass heading in fly mode reads the spinner yaw', () => {
   assert.equal(yawToHeadingDeg(Math.PI / 2), 270, 'spawn yaw faces west (the 87 s video)');
-  // An 80 px right drag in fly turns the spinner +0.176 rad (80 * 0.0022):
-  // heading = -(yaw) -> 270° - 10.1° ≈ 259.9°, ~10° toward north.
+  // An 80 px right drag in fly turns the spinner -0.176 rad (80 * 0.0022):
+  // heading = -(yaw) -> 270° + 10.1° ≈ 280.1°, ~10° toward north.
+  // (Finger-follows, Dec 7: the old +0.176 was the inverted sign — a
+  // right drag turned the spinner toward south, 259.9°.)
   assert.ok(
-    Math.abs(yawToHeadingDeg(Math.PI / 2 + 0.176) - 259.9) < 0.1,
+    Math.abs(yawToHeadingDeg(Math.PI / 2 - 0.176) - 280.1) < 0.1,
     'an 80 px right drag in fly turns the spinner ~10° toward north',
   );
   assert.equal(yawToHeadingDeg(0), 0, 'yaw 0 is north');
