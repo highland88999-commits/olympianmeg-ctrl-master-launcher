@@ -146,12 +146,13 @@ import { stagedPlacements, STAGED_SOURCE_OVERRIDES, STAGED_TREE_SHRINK, rockTopA
 import { createLoadFailureRegistry, recordLoadFailure, loadFailureList } from '@/lib/earth2/load-failures';
 import {
   INSTANCE_CHUNK_M, chunkKeyFor, chunkBoundsFor, chunkNearBounds,
+  chunkDistanceToBounds,
   hasSkinnedMesh, hasMultiMaterialMesh, baseMeshParts,
   instanceMatrix, buildInstancedMeshes, setInstanceMatrices,
 } from '@/lib/earth2/instancing';
 import {
   regionsAt, regionKeyForChunkBounds,
-  regionsLeaving, evictableBaseUrls,
+  regionsLeaving, evictableBaseUrls, revealDelayTicks,
 } from '@/lib/earth2/regions';
 import { getParticleTexture } from '@/lib/particles/sprites';
 import { makeOceanTexture, scrollOcean, OCEAN_REPEAT, OCEAN_RING_REPEAT } from '@/lib/textures/ocean';
@@ -2392,6 +2393,15 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         mountedRegions: new Set(), // regions whose staged chunks stay in GPU memory (regionalization, Dec 7 2026)
         failures: createLoadFailureRegistry(), // failed base URLs — visible, not silent
       };
+      // GRADUAL SPAWN (Merlin, Dec 7, 2026): the staged tick
+      // counter (updateStagedVisibility runs 1/s). A chunk / clone
+      // reveals only once stagedTickNo reaches its revealTick — a
+      // distance-ordered stagger, nearest first, inside the grace
+      // area. Eviction resets revealTick to null, so respawn
+      // re-staggers. Users and their vehicles never pass through
+      // this path (they are not staged objects) — exempt by
+      // structure.
+      let stagedTickNo = 0;
       // INVISIBLE BARRIERS (Merlin, 2026-11-14): the staged
       // colliders carry their load URL (fittings.js) — a URL in
       // this set failed to load, so its placements never render
@@ -2446,7 +2456,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           const key = `${rec.url}|${chunkKey}`;
           let chunk = stagedCache.chunks.get(key);
           if (!chunk) {
-            chunk = { url: rec.url, bounds: chunkBoundsFor(chunkKey), placements: [], meshes: null, parts: null, fallback: false };
+            chunk = { url: rec.url, bounds: chunkBoundsFor(chunkKey), placements: [], meshes: null, parts: null, fallback: false, revealTick: null };
             stagedCache.chunks.set(key, chunk);
           }
           chunk.placements.push(rec);
@@ -2611,12 +2621,15 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
             }
             chunk.meshes = null;
             chunk.parts = null;
+            // GRADUAL SPAWN: eviction resets the reveal state, so
+            // re-entering the region re-staggers the respawn.
+            chunk.revealTick = null;
           }
           if (chunk.fallback) {
             // Fallback clones share the base's geometry/material too
             // — remove only, never disposeGraph (same reason).
             for (const rec of chunk.placements) {
-              if (rec.clone) { stagedGroup.remove(rec.clone); rec.clone = null; }
+              if (rec.clone) { stagedGroup.remove(rec.clone); rec.clone = null; rec.revealTick = null; }
             }
           }
         }
@@ -2644,6 +2657,9 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       // Runs every second — cheap, and phones stay alive.
       function updateStagedVisibility() {
         if (!stagedCache.placements.length) return;
+        // GRADUAL SPAWN: one tick per call (1/s). A chunk / clone
+        // reveals only once stagedTickNo reaches its revealTick.
+        stagedTickNo += 1;
         // The walker is a plain { x, z, yaw, pitch } — it
         // carries no .position field (Merlin, 2026-11-14: the
         // fourth report — Earth 1 objects gone). Reading the
@@ -2743,9 +2759,19 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
             for (const m of meshes) stagedGroup.add(m);
             chunk.parts = parts;
             chunk.meshes = meshes;
+            // GRADUAL SPAWN: the chunk reveals on a distance-ordered
+            // stagger, nearest first — the delay is set once from
+            // the distance at build time (0-50 m immediate,
+            // 50-100 m one tick, 100-150 m two ticks). Respawn
+            // re-staggers: eviction reset revealTick to null.
+            chunk.revealTick = stagedTickNo + revealDelayTicks(chunkDistanceToBounds(chunk.bounds, px, pz));
           }
           if (chunk.meshes) {
-            for (const m of chunk.meshes) m.visible = near;
+            // GRADUAL SPAWN: visible only once near AND revealed.
+            // The stagger only delays visibility — it never shows
+            // something farther than 150 m or in an unmounted
+            // region.
+            for (const m of chunk.meshes) m.visible = near && stagedTickNo >= (chunk.revealTick ?? 0);
             continue;
           }
           if (!chunk.fallback) continue;
@@ -2762,12 +2788,22 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
               clone.position.set(rec.x, stagedBaseY(rec.p) - stagedSinkM(rec.p) - 0.001, rec.z);
               if (isGrappleSkippedFoliage(rec.p.category, rec.p.scaleM)) clone.userData.grappleSkip = true;
               clone.updateMatrixWorld(true);
+              // GRADUAL SPAWN: the clone reveals on the same
+              // distance-ordered stagger as the instanced chunks
+              // (nearest first, max ~2 s). It starts hidden; the
+              // gating below reveals it on its tick.
+              rec.revealTick = stagedTickNo + revealDelayTicks(Math.hypot(dx, dz));
+              clone.visible = false;
               stagedGroup.add(clone);
               rec.clone = clone;
             } else if (!recNear && rec.clone) {
               stagedGroup.remove(rec.clone);
               rec.clone = null;
+              rec.revealTick = null;
             }
+            // GRADUAL SPAWN: a clone is visible only once near AND
+            // revealed — same rule as the instanced chunks.
+            if (rec.clone) rec.clone.visible = recNear && stagedTickNo >= (rec.revealTick ?? 0);
           }
         }
       }
@@ -10412,14 +10448,20 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           get regions() {
             const rs = regionsAt(walker.x, walker.z);
             let chunksMounted = 0;
+            let chunksRevealed = 0;
+            let chunksPending = 0;
             const chunksByRegion = {};
             for (const chunk of stagedCache.chunks.values()) {
               if (!chunk.meshes) continue;
               chunksMounted += 1;
               const rk = regionKeyForChunkBounds(chunk.bounds);
               chunksByRegion[rk] = (chunksByRegion[rk] || 0) + 1;
+              // GRADUAL SPAWN: a built chunk whose reveal tick has
+              // not arrived yet is pending, not revealed.
+              if (stagedTickNo >= (chunk.revealTick ?? 0)) chunksRevealed += 1;
+              else chunksPending += 1;
             }
-            return { ...rs, chunksMounted, chunksByRegion, stagedBases: stagedCache.bases.size };
+            return { ...rs, chunksMounted, chunksByRegion, stagedBases: stagedCache.bases.size, chunksRevealed, chunksPending, stagedTickNo };
           },
           get gpu() {
             const mem = renderer.info.memory;
