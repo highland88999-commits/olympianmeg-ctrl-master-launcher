@@ -1,5 +1,6 @@
 // tests/blade-runner-interiors.test.mjs — BLADE RUNNER building interiors
-// (Phase 0 + Phase 1: Tyrell HQ + the Bradbury, Dec 7, 2026).
+// (Phase 0 + Phase 1: Tyrell HQ + the Bradbury; Phase 2: Wallace HQ +
+// K's apartment, Dec 7, 2026).
 // Fit gate (every interior mesh inside its shell with a 0.5 m margin,
 // below-ground volume included), portal math (entry/exit, yaws, crossing),
 // wrap-plan integrity (every surface names a prompt id; every pending
@@ -12,9 +13,12 @@ import {
   INTERIOR_FIT_MARGIN,
   INTERIOR_MAX_POINT_LIGHTS,
   INTERIOR_REGISTRY,
+  POCKET_Y_MAX,
+  POCKET_Y_MIN,
   SHARED_KIT_PLAN,
   WRAP_PLAN,
   activeInteriorLights,
+  buildingBeacons,
   entryLocalPoint,
   exitPortalCrossing,
   exitPortalFor,
@@ -25,6 +29,8 @@ import {
   missingGraphics,
   portalCrossing,
   portalFor,
+  roofPortalFor,
+  sealCheck,
   stairFlights,
   stepInterior,
   worldToLocal,
@@ -39,9 +45,13 @@ test('registry holds Phase 1 buildings, built and POIs', () => {
   assert.equal(INTERIOR_REGISTRY['tyrell-hq'].poi, true);
   assert.equal(INTERIOR_REGISTRY['teal-city-b100'].status, 'built');
   assert.equal(INTERIOR_REGISTRY['teal-city-b100'].poi, true);
-  // Nothing else is built in Phase 1 — Tyrell + Bradbury only.
+  // Phase 2 adds Wallace HQ + K's apartment, both built and POIs.
+  assert.equal(INTERIOR_REGISTRY['wallace-hq'].status, 'built');
+  assert.equal(INTERIOR_REGISTRY['wallace-hq'].poi, true);
+  assert.equal(INTERIOR_REGISTRY['gold-city-b99'].status, 'built');
+  assert.equal(INTERIOR_REGISTRY['gold-city-b99'].poi, true);
   const built = Object.values(INTERIOR_REGISTRY).filter((r) => r.status === 'built');
-  assert.equal(built.length, 2);
+  assert.equal(built.length, 4);
 });
 
 // --- measured shells -----------------------------------------------------------
@@ -549,11 +559,11 @@ test('kit registration (item 6): 40 kit graphics in the catalog under exact zip 
     assert.ok(t.file.startsWith('/textures/blade-runner/kit/'), `${t.id} lives in the kit folder`);
     assert.ok(existsSync(`public${t.file}`), `${t.id}: ${t.file} exists in the tree`);
   }
-  // The 9 Phase-1 kit surfaces are delivered in the plan and light up
-  // their meshes; the 18 bespoke surfaces are delivered too (see the
-  // Phase 1 bespoke registration test below).
+  // The 9 Phase-1 kit surfaces + the Phase 2 stair-iron row are
+  // delivered in the plan and light up their meshes; the 18 bespoke
+  // surfaces are delivered too (see the Phase 1 bespoke test below).
   const delivered = SHARED_KIT_PLAN.filter((r) => r.status === 'delivered');
-  assert.equal(delivered.length, 9);
+  assert.equal(delivered.length, 10);
   for (const r of delivered) {
     assert.ok(r.catalogId, `${r.surface} has a catalog id`);
     assert.ok(textureById(r.catalogId), `${r.surface} catalog id resolves`);
@@ -754,4 +764,282 @@ test('§18: projection specs are unique per (target, face), unique ids, projecto
     assert.ok(Math.hypot(s.projector.x - target.x, s.projector.z - target.z) > 1,
       `${s.id}: projector stands on its own target`);
   }
+});
+
+// --- Phase 2: Wallace HQ + K's apartment ---------------------------------------
+// Seal gate (PLAN §2) replaces the fit gate for Phase 2: the pocket is
+// 29 up + 29 down (y -116..116) regardless of shell height, so K's
+// 232 m pocket inside a 38 m block fails fitCheck by design and must
+// pass sealCheck instead. Wallace's pocket fits its 140 m tower, so
+// both gates pass there.
+
+test('Phase 2 shells: Wallace slab 58x140x58, K\'s seeded 24.19x16.28x38', () => {
+  const w = measureInteriorShell('wallace-hq');
+  assert.equal(w.kind, 'slab');
+  assert.ok(approx(w.w, 58));
+  assert.ok(approx(w.d, 58));
+  assert.ok(approx(w.h, 140));
+  assert.ok(approx(w.x, 650));
+  assert.ok(approx(w.z, 420));
+  assert.ok(approx(w.iw, 57));
+  assert.ok(approx(w.id, 57));
+  assert.ok(approx(w.pocket.yMin, POCKET_Y_MIN));
+  assert.ok(approx(w.pocket.yMax, POCKET_Y_MAX));
+  const k = measureInteriorShell('gold-city-b99');
+  assert.equal(k.kind, 'box');
+  assert.equal(k.city, 'gold-city');
+  assert.ok(approx(k.w, 24.19, 0.05));
+  assert.ok(approx(k.d, 16.28, 0.05));
+  assert.ok(approx(k.h, 38));
+  assert.ok(approx(k.x, 722.37, 0.05));
+  assert.ok(approx(k.z, 423.47, 0.05));
+  assert.equal(k.face, 1); // signFace +z, the street side
+  assert.equal(k.seedIndex, 99);
+  assert.ok(approx(k.iw, 23.19, 0.05));
+  assert.ok(approx(k.id, 15.28, 0.05));
+  assert.ok(approx(k.pocket.yMin, POCKET_Y_MIN));
+  assert.ok(approx(k.pocket.yMax, POCKET_Y_MAX));
+});
+
+test('Phase 2 seal gate is green for both buildings', () => {
+  for (const id of ['wallace-hq', 'gold-city-b99']) {
+    const seal = sealCheck(id);
+    assert.equal(seal.ok, true, `${id}: ${JSON.stringify(seal.violations.slice(0, 3))}`);
+    assert.equal(seal.total, 0);
+  }
+  // K's fails fitCheck BY DESIGN (232 m pocket in a 38 m shell) —
+  // the seal gate replaces it, per PLAN §2.
+  assert.equal(fitCheck('gold-city-b99').ok, false);
+  // Wallace's pocket fits its tower, so both gates pass there.
+  assert.equal(fitCheck('wallace-hq').ok, true);
+});
+
+test('Phase 2 portals sit on the sign faces, entry yaws face in', () => {
+  const w = portalFor('wallace-hq');
+  assert.ok(approx(w.x, 679.28, 0.05));
+  assert.ok(approx(w.z, 420, 0.05));
+  assert.equal(w.face, 3);
+  assert.ok(approx(w.entryYaw, Math.PI / 2, 0.01));
+  const k = portalFor('gold-city-b99');
+  assert.ok(approx(k.x, 722.03, 0.05));
+  assert.ok(approx(k.z, 431.88, 0.05));
+  assert.equal(k.face, 1);
+  assert.ok(approx(k.entryYaw, 0, 0.01));
+  // Exit frames face INTO the room (ry): Wallace on the -x wall faces
+  // +x, K's on the -z wall faces +z; the scene turns the walker
+  // around (ry + PI) on the way out.
+  const we = exitPortalFor('wallace-hq');
+  assert.ok(approx(we.ry, Math.PI / 2, 0.01));
+  const ke = exitPortalFor('gold-city-b99');
+  assert.ok(approx(ke.ry, 0, 0.01));
+  assert.equal(we.streetName, 'GOLD CITY — TYRELL REACH');
+  assert.equal(ke.streetName, 'GOLD CITY — TYRELL REACH');
+  // K's exit is off-centre (localX -7) on the -z wall, 3.6 m tall.
+  assert.ok(approx(ke.localX, -7, 0.05));
+  assert.ok(approx(ke.localZ, -7.5376, 0.05));
+  assert.equal(ke.axis, 'z');
+  assert.ok(approx(ke.gapHeight, 3.6, 0.05));
+  assert.equal(we.axis, 'x');
+  // Roof portals exist for both Phase 2 buildings.
+  assert.ok(roofPortalFor('wallace-hq'));
+  assert.ok(roofPortalFor('gold-city-b99'));
+  // Beacons: one per Phase 2 building, gold-city orange.
+  const beacons = buildingBeacons();
+  assert.equal(beacons.filter((b) => b.buildingId === 'wallace-hq').length, 1);
+  assert.equal(beacons.filter((b) => b.buildingId === 'gold-city-b99').length, 1);
+  assert.equal(beacons.find((b) => b.buildingId === 'wallace-hq').color, '#ff8c1a');
+  assert.equal(beacons.find((b) => b.buildingId === 'gold-city-b99').color, '#ff8c1a');
+});
+
+test('Phase 2: the portal approach is clear and the entry landing is grounded', () => {
+  for (const id of ['wallace-hq', 'gold-city-b99']) {
+    const layout = interiorLayout(id);
+    const p = portalFor(id);
+    const shell = measureInteriorShell(id);
+    const raw = worldToLocal(p.x - p.normal.x * 0.2, p.z - p.normal.z * 0.2, shell);
+    const land = entryLocalPoint(id, raw);
+    const gy = groundYAt(land.x, land.z, 0, layout, {});
+    assert.ok(Number.isFinite(gy) && approx(gy, 0), `${id} entry landing y=${gy}`);
+    // Exit crossing restores the exact street spot, facing out.
+    const exit = exitPortalFor(id);
+    const before = {
+      x: exit.localX === 0 ? 0 : exit.localX - Math.sign(exit.localX || 1) * 2,
+      z: exit.localZ === 0 ? 0 : exit.localZ - Math.sign(exit.localZ || 1) * 2,
+    };
+    const after = {
+      x: exit.localX === 0 ? 0 : exit.localX + Math.sign(exit.localX || 1) * 0.6,
+      z: exit.localZ === 0 ? 0 : exit.localZ + Math.sign(exit.localZ || 1) * 0.6,
+    };
+    assert.equal(exitPortalCrossing(before, after, exit, shell.iw / 2), 'exit');
+  }
+});
+
+test('Phase 2 wrap plan: 8 + 8 bespoke rows, all delivered, nothing missing', () => {
+  for (const id of ['wallace-hq', 'gold-city-b99']) {
+    const rows = WRAP_PLAN[id];
+    assert.equal(rows.length, 8, `${id} wrap rows`);
+    assert.ok(rows.every((r) => r.status === 'delivered'), `${id} rows delivered`);
+    assert.ok(rows.every((r) => r.catalogId && textureById(r.catalogId)), `${id} rows resolve`);
+  }
+  assert.equal(missingGraphics().length, 0);
+  // Every Phase 2 mesh with a prompt wears a resolving catalog graphic.
+  for (const id of ['wallace-hq', 'gold-city-b99']) {
+    const layout = interiorLayout(id);
+    const pending = layout.meshes.filter((m) => m.promptId && !m.catalogId);
+    assert.equal(pending.length, 0, `${id} pending meshes`);
+    assert.ok(layout.meshes.filter((m) => m.catalogId).length > 100, `${id} lit meshes`);
+  }
+});
+
+test('Phase 2 counts: Wallace 60 flights + 22 lights, K\'s 58 flights + 20 lights', () => {
+  const w = interiorLayout('wallace-hq');
+  assert.equal(w.flights.length, 60); // 58 core + feature + desk ramp
+  assert.equal(w.lifts.length, 1);
+  assert.equal(w.lights.length, 22);
+  assert.equal(w.rooms.length, 58);
+  const k = interiorLayout('gold-city-b99');
+  assert.equal(k.flights.length, 58); // 58 core (no feature flight)
+  assert.equal(k.lifts.length, 1);
+  assert.equal(k.lights.length, 20);
+  assert.equal(k.rooms.length, 59);
+  // Core stops run the full pocket, 59 each.
+  for (const layout of [w, k]) {
+    const stops = layout.lifts[0].stops;
+    assert.equal(stops.length, 59);
+    assert.equal(stops[0], POCKET_Y_MIN);
+    assert.equal(stops[stops.length - 1], POCKET_Y_MAX);
+  }
+  // Down flights exist below ground (Wallace: 29 down to -116).
+  const down = w.flights.filter((f) => f.y1 < 0);
+  assert.ok(down.length >= 28, `Wallace down flights ${down.length}`);
+  assert.equal(Math.min(...w.flights.map((f) => f.y0)), POCKET_Y_MIN);
+});
+
+test('Phase 2 lights: budget holds and no light sits under a solid floor', () => {
+  for (const id of ['wallace-hq', 'gold-city-b99']) {
+    const layout = interiorLayout(id);
+    const active = activeInteriorLights(layout, { x: 0, z: 0, y: 0 });
+    assert.ok(active.length <= INTERIOR_MAX_POINT_LIGHTS, `${id} active lights ${active.length}`);
+    // Every light sits above the floor of its own room (below-feet rule).
+    for (const light of layout.lights) {
+      const gy = groundYAt(light.x, light.z, light.y, layout, {});
+      assert.ok(gy === null || light.y > gy, `${id} light ${light.id} under a floor`);
+    }
+  }
+});
+
+test('Phase 2 §18: wall prompts stand as written — no collapse to one wrap', () => {
+  const wallace = new Set(
+    interiorLayout('wallace-hq').meshes
+      .filter((m) => m.kind === 'wall' && m.promptId)
+      .map((m) => m.promptId),
+  );
+  for (const id of ['wallace-chamber-wall-wood.jpg', 'wallace-archive-cabinet-wall.jpg',
+    'wallace-luv-office-wall.jpg', 'wallace-reception-wall.jpg']) {
+    assert.ok(wallace.has(id), `Wallace wall prompt ${id}`);
+  }
+  const k = new Set(
+    interiorLayout('gold-city-b99').meshes
+      .filter((m) => m.kind === 'wall' && m.promptId)
+      .map((m) => m.promptId),
+  );
+  for (const id of ['k-flat-wall-prefab.jpg', 'k-flat-tile-falling.jpg',
+    'k-kitchen-wall-ennis.jpg', 'k-bed-area.jpg']) {
+    assert.ok(k.has(id), `K wall prompt ${id}`);
+  }
+});
+
+test('Wallace: chamber -> archive -> exit gap, on foot', () => {
+  const layout = interiorLayout('wallace-hq');
+  let q = { x: 27.5, z: 0, y: 0, vy: 0 };
+  // West first, around the reception desk; the archive aisle runs at
+  // z 1.05 (between the cabinet rows at z 0 and 2.82, inside the
+  // 3 m exit gap in the west liner).
+  for (const [tx, tz] of [
+    [20, 0], [20, -9], [-10, -9], [-10, 0], [-18, 0], [-18, 1.05], [-20.75, 1.05], [-28.5, 1.05],
+  ]) q = walk(q, tx, tz, layout);
+  assert.ok(q.x < -28.2, `through the exit gap x=${q.x}`);
+  assert.ok(approx(q.y, 0, 0.05), `y=${q.y}`);
+  assert.ok(q.grounded);
+});
+
+test('Wallace: liners are solid except at the exit gap', () => {
+  const layout = interiorLayout('wallace-hq');
+  let q = walk({ x: 20, z: 0, y: 0, vy: 0 }, 20, -29, layout);
+  assert.ok(q.z > -28.2, `north liner z=${q.z}`);
+  q = walk({ x: 25, z: 0, y: 0, vy: 0 }, 25, 29, layout);
+  assert.ok(q.z < 28.2, `south liner z=${q.z}`);
+  q = walk({ x: 20, z: 0, y: 0, vy: 0 }, 29, 0, layout);
+  assert.ok(q.x < 28.2, `east liner x=${q.x}`);
+  q = walk({ x: -25, z: 10, y: 0, vy: 0 }, -29, 10, layout);
+  assert.ok(q.x > -28.2, `west liner x=${q.x}`);
+});
+
+test('Wallace: core climb to the first generic floor (y 16) and out', () => {
+  const layout = interiorLayout('wallace-hq');
+  let q = { x: 27.5, z: 0, y: 0, vy: 0 };
+  for (const [tx, tz] of [
+    [27.5, 6.5], [0, 6.5], [-2.75, 6.5], [-2.75, 4.5],
+    [-2.75, -4.4], [-2.75, 4.4], [-2.75, -4.4], [-2.75, 4.4], [-2.75, 8],
+  ]) q = walk(q, tx, tz, layout);
+  assert.ok(approx(q.y, 16, 0.05), `first generic floor y=${q.y}`);
+  assert.ok(q.z > 5, `out of the core south z=${q.z}`);
+  assert.ok(q.grounded);
+});
+
+test('Wallace: sub-level flight 28 is walkable (-4 -> 0)', () => {
+  // Walking DOWN a switchback is not possible in the shared engine —
+  // groundYAt always picks the higher ramp, so the lift is the way
+  // down (a Phase 1 engine limit, not a Phase 2 build issue). The
+  // down flight is proven walkable here in the upward direction.
+  const layout = interiorLayout('wallace-hq');
+  let q = { x: -2.75, z: -8, y: -4, vy: 0 };
+  for (const [tx, tz] of [[-2.75, -4.5], [-2.75, 4.4], [-2.75, 8]]) {
+    q = walk(q, tx, tz, layout);
+  }
+  assert.ok(approx(q.y, 0, 0.05), `ground y=${q.y}`);
+  assert.ok(q.z > 5, `out of the core south z=${q.z}`);
+  assert.ok(q.grounded);
+});
+
+test('K\'s: flat -> kitchen archway -> bathroom -> exit gap, on foot', () => {
+  const layout = interiorLayout('gold-city-b99');
+  let q = { x: 0, z: 6.64, y: 0, vy: 0 };
+  for (const [tx, tz] of [
+    [7.5, 6.64], [7.5, 0], [7.5, -5], [0, -5], [-7.5, -5], [-7, -7.6],
+  ]) q = walk(q, tx, tz, layout);
+  assert.ok(q.z < -7.55, `through the exit gap z=${q.z}`);
+  assert.ok(approx(q.y, 0, 0.05), `y=${q.y}`);
+});
+
+test('K\'s: bathroom archway opens off the living area', () => {
+  const layout = interiorLayout('gold-city-b99');
+  let q = { x: 0, z: 6.64, y: 0, vy: 0 };
+  q = walk(q, -7.5, 6.64, layout);
+  q = walk(q, -7.5, -5, layout);
+  assert.ok(q.z < -3, `in the bathroom z=${q.z}`);
+  assert.ok(approx(q.y, 0, 0.05), `y=${q.y}`);
+});
+
+test('K\'s: liners are solid except at the exit gap', () => {
+  const layout = interiorLayout('gold-city-b99');
+  let q = walk({ x: 4, z: -5, y: 0, vy: 0 }, 4, -8, layout);
+  assert.ok(q.z > -7.3, `north liner z=${q.z}`);
+  q = walk({ x: 0, z: 6.64, y: 0, vy: 0 }, 0, 8, layout);
+  assert.ok(q.z < 7.3, `south liner z=${q.z}`);
+  q = walk({ x: 7.5, z: 0, y: 0, vy: 0 }, 12, 0, layout);
+  assert.ok(q.x < 11.3, `east liner x=${q.x}`);
+  q = walk({ x: -10, z: -5, y: 0, vy: 0 }, -12, -5, layout);
+  assert.ok(q.x > -11.3, `west liner x=${q.x}`);
+});
+
+test('K\'s: core climb to the first generic floor (y 4) and out', () => {
+  const layout = interiorLayout('gold-city-b99');
+  let q = { x: 0, z: 6.64, y: 0, vy: 0 };
+  for (const [tx, tz] of [[-1.75, 6.64], [-1.75, 2.5], [-1.75, -2.4], [-1.75, -3.5]]) {
+    q = walk(q, tx, tz, layout);
+  }
+  assert.ok(approx(q.y, 4, 0.05), `first generic floor y=${q.y}`);
+  assert.ok(q.z < -3, `out of the core north z=${q.z}`);
+  assert.ok(q.grounded);
 });
