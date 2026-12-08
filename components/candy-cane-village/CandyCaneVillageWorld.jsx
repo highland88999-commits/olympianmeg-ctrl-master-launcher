@@ -13,6 +13,7 @@
 // snowy plain runs on past the village (the no-barriers law).
 
 import { mulberry32 } from '@/lib/fortress/pluto';
+import { wireWrapTexture } from '@/lib/hub/wrap-textures';
 import { buildFortressReturnPortal } from '@/components/fortress/ReturnPortal';
 import { yawFacing } from '@/lib/fortress/return-portal';
 
@@ -33,6 +34,13 @@ export function buildCandyCaneVillageWorld(THREE, scene) {
     return m;
   };
   const makeGeo = (g) => { disposables.push(g); return g; };
+
+  // Hub graphics (Dec 8, 2026): the candy-cane wraps — loaded with a
+  // TextureLoader (this builds imperatively) and applied when they
+  // land; plain colours meanwhile, never a hole. One shared material
+  // per wrap so each graphic loads once.
+  const wrapLoader = new THREE.TextureLoader();
+  const wireWrap = (material, surface) => wireWrapTexture(THREE, wrapLoader, material, surface);
 
   // ——— Red-white stripe canvas texture (candy cane / peppermint). ———
   function makeStripeTexture(colorA, colorB, stripes) {
@@ -91,18 +99,22 @@ export function buildCandyCaneVillageWorld(THREE, scene) {
   track(sky);
 
   // ——— The ground: a wide snow field with soft drift mounds. ———
+  const groundMat = makeMat({ color: 0xf2e8ff, roughness: 0.95, metalness: 0 });
+  wireWrap(groundMat, 'candycane-snow-ground');
   const ground = new THREE.Mesh(
     makeGeo(new THREE.CircleGeometry(130, 48)),
-    makeMat({ color: 0xf2e8ff, roughness: 0.95, metalness: 0 }),
+    groundMat,
   );
   ground.rotation.x = -Math.PI / 2;
   track(ground);
   for (let i = 0; i < 10; i++) {
     const a = rand() * Math.PI * 2;
     const d = 30 + rand() * 80;
+    const moundMat = makeMat({ color: 0xe6dcff, roughness: 1, metalness: 0 });
+    wireWrap(moundMat, 'candycane-snow-mounds');
     const mound = new THREE.Mesh(
       makeGeo(new THREE.SphereGeometry(4 + rand() * 7, 16, 10)),
-      makeMat({ color: 0xe6dcff, roughness: 1, metalness: 0 }),
+      moundMat,
     );
     mound.scale.y = 0.22;
     mound.position.set(Math.cos(a) * d, 0, Math.sin(a) * d);
@@ -114,7 +126,9 @@ export function buildCandyCaneVillageWorld(THREE, scene) {
   const roofMat = makeMat({ map: peppermintTex, roughness: 0.8, metalness: 0 });
   const windowMat = makeMat({ color: 0xffc46b, emissive: 0xffb347, emissiveIntensity: 1.4 });
   const doorMat = makeMat({ color: 0x7a2d5e, roughness: 0.9, metalness: 0 });
+  wireWrap(doorMat, 'candycane-door');
   const trimMat = makeMat({ color: 0xffffff, roughness: 0.7, metalness: 0 });
+  wireWrap(trimMat, 'candycane-trim');
   const houseWallGeo = makeGeo(new THREE.BoxGeometry(6, 4, 5));
   const houseRoofGeo = makeGeo(new THREE.ConeGeometry(4.8, 2.8, 4));
   const houseChimneyGeo = makeGeo(new THREE.BoxGeometry(0.7, 1.6, 0.7));
@@ -164,11 +178,13 @@ export function buildCandyCaneVillageWorld(THREE, scene) {
   archTop.position.set(0, 6.5, 28);
   track(archTop);
   // Peppermint baubles hanging from the arch.
+  const BAUBLE_SURFACES = ['candycane-bauble-red', 'candycane-bauble-blue', 'candycane-bauble-green'];
   const baubleMats = [
     makeMat({ color: 0xff2d55, roughness: 0.3, metalness: 0 }),
     makeMat({ color: 0x2dd4ff, roughness: 0.3, metalness: 0 }),
     makeMat({ color: 0x7dff5e, roughness: 0.3, metalness: 0 }),
   ];
+  baubleMats.forEach((m, i) => wireWrap(m, BAUBLE_SURFACES[i]));
   const baubleGeo = makeGeo(new THREE.SphereGeometry(0.35, 12, 10));
   for (let i = 0; i < 5; i++) {
     const bx = -2.4 + i * 1.2;
@@ -201,6 +217,7 @@ export function buildCandyCaneVillageWorld(THREE, scene) {
   }
 
   // ——— Gumdrop bushes: bright squashed spheres, sugar-bright. ———
+  const GUMDROP_SURFACES = ['candycane-gumdrop-pink', 'candycane-gumdrop-blue', 'candycane-gumdrop-green', 'candycane-gumdrop-orange', 'candycane-gumdrop-purple'];
   const gumdropMats = [
     makeMat({ color: 0xff2d78, roughness: 0.35, metalness: 0 }),
     makeMat({ color: 0x2dd4ff, roughness: 0.35, metalness: 0 }),
@@ -208,6 +225,7 @@ export function buildCandyCaneVillageWorld(THREE, scene) {
     makeMat({ color: 0xffa62d, roughness: 0.35, metalness: 0 }),
     makeMat({ color: 0xb45eff, roughness: 0.35, metalness: 0 }),
   ];
+  gumdropMats.forEach((m, i) => wireWrap(m, GUMDROP_SURFACES[i]));
   const gumdropGeo = makeGeo(new THREE.SphereGeometry(1, 14, 10));
   let gumdrops = 0;
   let gumGuard = 0;
@@ -230,7 +248,9 @@ export function buildCandyCaneVillageWorld(THREE, scene) {
 
   // ——— Peppermint paths: red-white discs from the arch to the green. ———
   const pepRedMat = makeMat({ color: 0xe0244a, roughness: 1, metalness: 0 });
+  wireWrap(pepRedMat, 'candycane-peppermint-red');
   const pepWhiteMat = makeMat({ color: 0xffffff, roughness: 1, metalness: 0 });
+  wireWrap(pepWhiteMat, 'candycane-peppermint-white');
   const pepGeo = makeGeo(new THREE.CircleGeometry(1.3, 20));
   for (let i = 0; i < 9; i++) {
     const disc = new THREE.Mesh(pepGeo, i % 2 === 0 ? pepRedMat : pepWhiteMat);
@@ -248,7 +268,9 @@ export function buildCandyCaneVillageWorld(THREE, scene) {
 
   // ——— Pines with ornaments: eighteen, ringing the village. ———
   const pineMat = makeMat({ color: 0x1d4d2b, roughness: 0.95, metalness: 0 });
+  wireWrap(pineMat, 'candycane-pine');
   const trunkMat = makeMat({ color: 0x4a3220, roughness: 0.95, metalness: 0 });
+  wireWrap(trunkMat, 'candycane-pine-trunk');
   const trunkGeo = makeGeo(new THREE.CylinderGeometry(0.25, 0.35, 1.6, 8));
   const pineGeoA = makeGeo(new THREE.ConeGeometry(2.2, 3.4, 8));
   const pineGeoB = makeGeo(new THREE.ConeGeometry(1.6, 2.8, 8));
