@@ -53,8 +53,8 @@ test('every wrap-plan row resolves to a registered catalog entry with the right 
   }
 });
 
-test('the 4 port wraps are registered exactly once each (catalog 383 -> 515 with the 36 Jupiter 1 wraps + 92 hub + Christmas wraps)', () => {
-  assert.equal(TEXTURE_DATABASE.length, 515);
+test('the 4 port wraps are registered exactly once each (catalog 383 -> 521 with the 42 Jupiter 1 wraps + 92 hub + Christmas wraps)', () => {
+  assert.equal(TEXTURE_DATABASE.length, 521);
   const portEntries = TEXTURE_DATABASE.filter((t) => t.file && t.file.startsWith('/textures/venus-port/'));
   assert.equal(portEntries.length, 4);
   const ids = portEntries.map((t) => t.id);
