@@ -278,13 +278,28 @@ const PHASE1_MD5 = Object.fromEntries(
     }),
 );
 
-test('the database holds all 267 textures, unique ids, known statuses', () => {
+// Phase 2/3/4 + Phase 1 extras delivery manifest (24 zips verified
+// 24/24, 55/55, 0 problems, Dec 7 ~22:10): md5 per bespoke id. The
+// bespoke originals live inside those zips, not as loose files in
+// user/files — so the bespoke entries below are checked against this
+// manifest, not the ORIGINALS map. Same format as the kit manifest.
+const PHASE55_MD5 = Object.fromEntries(
+  readFileSync(join(REPO, '..', 'incoming', 'phase55-md5-manifest.txt'), 'utf8')
+    .trim().split('\n')
+    .map((line) => {
+      const [hash, rel] = line.split(/\s+/);
+      return [rel.split('/')[1].replace(/\.jpg$/, ''), hash];
+    }),
+);
+test('the database holds all 322 textures, unique ids, known statuses', () => {
   // 209 + 40 shared-kit interiors graphics (registered Dec 7 ~02:50)
-  // + 18 Phase 1 bespoke interiors graphics (registered Dec 7 ~21:13).
-  assert.equal(TEXTURE_DATABASE.length, 267);
+  // + 18 Phase 1 bespoke interiors graphics (registered Dec 7 ~21:13)
+  // + 55 remaining interiors graphics (registered Dec 7 ~22:10: Wallace
+  // 10 + K's 8 + LAPD 10 + Vegas 10 + ruins 15 + 2 Phase 1 extras).
+  assert.equal(TEXTURE_DATABASE.length, 322);
 
   const ids = TEXTURE_DATABASE.map((t) => t.id);
-  assert.equal(new Set(ids).size, 267, 'ids are unique');
+  assert.equal(new Set(ids).size, 322, 'ids are unique');
 
   for (const t of TEXTURE_DATABASE) {
     // A procedural entry (ghost-aura) has no file and no md5 —
@@ -307,8 +322,10 @@ test('the database holds all 267 textures, unique ids, known statuses', () => {
   }
   // 9 Phase-1 kit surfaces are 'current'; the other 31 kit surfaces
   // wait for their phases ('unassigned'). The 18 Phase 1 bespoke
-  // graphics are 'current' too (Tyrell + Bradbury are live).
-  assert.equal(texturesByStatus('current').length, 233);
+  // graphics are 'current' too (Tyrell + Bradbury are live), and so
+  // are the 55 remaining (Wallace + K's + LAPD + Vegas + ruins + the
+  // 2 Phase 1 extras) — registered so Phase 2/3/4 can build on them.
+  assert.equal(texturesByStatus('current').length, 288);
 
   assert.equal(texturesByStatus('alternate').length, 2);
   assert.equal(texturesByStatus('unassigned').length, 32);
@@ -328,6 +345,22 @@ test('every database file is in the tree and byte-identical to its catalog md5 (
     // above (exists, size, md5 vs the catalog) still apply.
     if (entry.id.startsWith('kit-')) {
       assert.equal(md5(treePath), KIT_MD5[entry.id],
+        `${entry.id}: tree md5 matches the delivery manifest`);
+    } else if (
+      entry.id.startsWith('wallace-') || entry.id.startsWith('k-') ||
+      entry.id.startsWith('lapd2099-') || entry.id.startsWith('vegas-') ||
+      entry.id.startsWith('ruin-') ||
+      entry.id === 'tyrell-window-gold-light' || entry.id === 'bradbury-ceiling-skylight'
+    ) {
+      // The 55 remaining interiors graphics (Wallace + K's + LAPD +
+      // Vegas + ruins + 2 Phase 1 extras): checked against the phase55
+      // manifest, not the ORIGINALS map — the originals live in the
+      // 24 zips. ('k-' is safe here: kit- ids are caught by the first
+      // branch above, so only the 8 K's-apartment ids reach this one.
+      // The 2 extras are named here because they start with tyrell- /
+      // bradbury- and would otherwise fall into the Phase 1 branch
+      // below, whose manifest does not hold them.)
+      assert.equal(md5(treePath), PHASE55_MD5[entry.id],
         `${entry.id}: tree md5 matches the delivery manifest`);
     } else if (entry.id.startsWith('tyrell-') || entry.id.startsWith('bradbury-')) {
       assert.equal(md5(treePath), PHASE1_MD5[entry.id],
@@ -401,71 +434,93 @@ test('lookups: by id, by path, by status; unknown id is null', () => {
      'blade-runner-proj-lightning', 'blade-runner-proj-lotus', 'blade-runner-proj-mermaid',
      'blade-runner-proj-moons', 'blade-runner-proj-omega', 'blade-runner-proj-oni-mask',
      'blade-runner-proj-orbs', 'blade-runner-proj-peacock', 'blade-runner-proj-phoenix',
-     'blade-runner-proj-portal-walker', 'blade-runner-proj-pyramid-eye', 'blade-runner-proj-pyramids',
-     'blade-runner-proj-raven', 'blade-runner-proj-rose', 'blade-runner-proj-samurai',
-     'blade-runner-proj-skyline', 'blade-runner-proj-solar-systems', 'blade-runner-proj-spaceship',
-     'blade-runner-proj-stag', 'blade-runner-proj-starburst', 'blade-runner-proj-sword',
-     'blade-runner-proj-trees', 'blade-runner-proj-umbrellas', 'blade-runner-proj-volcano',
-     'blade-runner-proj-vortex', 'blade-runner-proj-waterfall', 'blade-runner-proj-whales',
-     'blade-runner-ruin-bark', 'blade-runner-ruin-brass', 'blade-runner-ruin-brick',
-     'blade-runner-ruin-brick-wall', 'blade-runner-ruin-broken-tiles', 'blade-runner-ruin-charred-wood', 'blade-runner-ruin-concrete',
-     'blade-runner-ruin-copper', 'blade-runner-ruin-corrugated', 'blade-runner-ruin-corrugated-rusted',
-     'blade-runner-ruin-corrugated-sheets', 'blade-runner-ruin-cracked-concrete', 'blade-runner-ruin-frost-glass',
-     'blade-runner-ruin-glass-blocks', 'blade-runner-ruin-glass-concrete', 'blade-runner-ruin-grate',
-     'blade-runner-ruin-marble', 'blade-runner-ruin-mesh', 'blade-runner-ruin-metal',
-     'blade-runner-ruin-mossy-stone', 'blade-runner-ruin-mud-bricks', 'blade-runner-ruin-neon-sign', 'blade-runner-ruin-outland',
-     'blade-runner-ruin-peeling', 'blade-runner-ruin-peeling-white', 'blade-runner-ruin-pipes-wall',
-     'blade-runner-ruin-pitted', 'blade-runner-ruin-plaster', 'blade-runner-ruin-posters',
-     'blade-runner-ruin-posters-wall', 'blade-runner-ruin-ramen-poster', 'blade-runner-ruin-ramen-wall', 'blade-runner-ruin-rebar-pillars',
-     'blade-runner-ruin-rebel', 'blade-runner-ruin-rubble', 'blade-runner-ruin-rusted-door', 'blade-runner-ruin-rusted-mesh',
-     'blade-runner-ruin-scaffold', 'blade-runner-ruin-scorched-door', 'blade-runner-ruin-silver-panels',
-     'blade-runner-ruin-steel-plates', 'blade-runner-ruin-teal-paint', 'blade-runner-ruin-torn-billboard', 'blade-runner-ruin-torn-tapestry', 'blade-runner-ruin-vent-glow',
-     'blade-runner-ruin-wallpaper-floral', 'blade-runner-ruin-weathered-wood', 'blade-runner-ruin-white-paint',
-     'blade-runner-ruin-windows', 'blade-runner-ruin-wires', 'blade-runner-street-oil',
-     'blade-runner-track-asphalt', 'blade-runner-track-gravel', 'blade-runner-track-rails',
-     'blade-runner-train-bridge', 'blade-runner-train-bullet', 'blade-runner-train-cargo-crane',
-     'blade-runner-train-clock-tower', 'blade-runner-train-conductor', 'blade-runner-train-departures',
-     'blade-runner-train-depot-12', 'blade-runner-train-drive-wheels', 'blade-runner-train-level-crossing',
-     'blade-runner-train-locomotive', 'blade-runner-train-monorail', 'blade-runner-train-neon-tunnel',
+     'blade-runner-proj-portal-walker', 'blade-runner-proj-pyramid-eye',
+     'blade-runner-proj-pyramids', 'blade-runner-proj-raven', 'blade-runner-proj-rose',
+     'blade-runner-proj-samurai', 'blade-runner-proj-skyline', 'blade-runner-proj-solar-systems',
+     'blade-runner-proj-spaceship', 'blade-runner-proj-stag', 'blade-runner-proj-starburst',
+     'blade-runner-proj-sword', 'blade-runner-proj-trees', 'blade-runner-proj-umbrellas',
+     'blade-runner-proj-volcano', 'blade-runner-proj-vortex', 'blade-runner-proj-waterfall',
+     'blade-runner-proj-whales', 'blade-runner-ruin-bark', 'blade-runner-ruin-brass',
+     'blade-runner-ruin-brick', 'blade-runner-ruin-brick-wall', 'blade-runner-ruin-broken-tiles',
+     'blade-runner-ruin-charred-wood', 'blade-runner-ruin-concrete', 'blade-runner-ruin-copper',
+     'blade-runner-ruin-corrugated', 'blade-runner-ruin-corrugated-rusted',
+     'blade-runner-ruin-corrugated-sheets', 'blade-runner-ruin-cracked-concrete',
+     'blade-runner-ruin-frost-glass', 'blade-runner-ruin-glass-blocks',
+     'blade-runner-ruin-glass-concrete', 'blade-runner-ruin-grate', 'blade-runner-ruin-marble',
+     'blade-runner-ruin-mesh', 'blade-runner-ruin-metal', 'blade-runner-ruin-mossy-stone',
+     'blade-runner-ruin-mud-bricks', 'blade-runner-ruin-neon-sign', 'blade-runner-ruin-outland',
+     'blade-runner-ruin-peeling', 'blade-runner-ruin-peeling-white',
+     'blade-runner-ruin-pipes-wall', 'blade-runner-ruin-pitted', 'blade-runner-ruin-plaster',
+     'blade-runner-ruin-posters', 'blade-runner-ruin-posters-wall',
+     'blade-runner-ruin-ramen-poster', 'blade-runner-ruin-ramen-wall',
+     'blade-runner-ruin-rebar-pillars', 'blade-runner-ruin-rebel', 'blade-runner-ruin-rubble',
+     'blade-runner-ruin-rusted-door', 'blade-runner-ruin-rusted-mesh',
+     'blade-runner-ruin-scaffold', 'blade-runner-ruin-scorched-door',
+     'blade-runner-ruin-silver-panels', 'blade-runner-ruin-steel-plates',
+     'blade-runner-ruin-teal-paint', 'blade-runner-ruin-torn-billboard',
+     'blade-runner-ruin-torn-tapestry', 'blade-runner-ruin-vent-glow',
+     'blade-runner-ruin-wallpaper-floral', 'blade-runner-ruin-weathered-wood',
+     'blade-runner-ruin-white-paint', 'blade-runner-ruin-windows', 'blade-runner-ruin-wires',
+     'blade-runner-street-oil', 'blade-runner-track-asphalt', 'blade-runner-track-gravel',
+     'blade-runner-track-rails', 'blade-runner-train-bridge', 'blade-runner-train-bullet',
+     'blade-runner-train-cargo-crane', 'blade-runner-train-clock-tower',
+     'blade-runner-train-conductor', 'blade-runner-train-departures',
+     'blade-runner-train-depot-12', 'blade-runner-train-drive-wheels',
+     'blade-runner-train-level-crossing', 'blade-runner-train-locomotive',
+     'blade-runner-train-monorail', 'blade-runner-train-neon-tunnel',
      'blade-runner-train-nexus-77', 'blade-runner-train-platform', 'blade-runner-train-railyard',
-     'blade-runner-train-ramen-shop', 'blade-runner-train-route-map', 'blade-runner-train-signal-tower',
-     'blade-runner-train-sleeper', 'blade-runner-train-steam-locomotive', 'blade-runner-train-switchyard',
-     'blade-runner-train-ticket-booth', 'blade-runner-train-tunnel-portal', 'blade-runner-train-viaduct',
-     'blade-runner-wrap-alley-cat', 'blade-runner-wrap-bamboo', 'blade-runner-wrap-bear',
-     'blade-runner-wrap-bookshop', 'blade-runner-wrap-bridge', 'blade-runner-wrap-cherry-tree',
-     'blade-runner-wrap-crane', 'blade-runner-wrap-cyborg', 'blade-runner-wrap-dragon',
-     'blade-runner-wrap-ferris-wheel', 'blade-runner-wrap-fireflies', 'blade-runner-wrap-fox',
-     'blade-runner-wrap-geisha', 'blade-runner-wrap-gondola', 'blade-runner-wrap-harbor',
-     'blade-runner-wrap-hummingbird', 'blade-runner-wrap-izakaya', 'blade-runner-wrap-jellyfish',
-     'blade-runner-wrap-kobayashi', 'blade-runner-wrap-koi', 'blade-runner-wrap-leopard',
-     'blade-runner-wrap-lion', 'blade-runner-wrap-mantis', 'blade-runner-wrap-moth',
-     'blade-runner-wrap-mountain', 'blade-runner-wrap-octopus', 'blade-runner-wrap-owl',
-     'blade-runner-wrap-owl-diving', 'blade-runner-wrap-pagoda', 'blade-runner-wrap-panther',
-     'blade-runner-wrap-phoenix', 'blade-runner-wrap-ramen', 'blade-runner-wrap-ramen-market',
-     'blade-runner-wrap-runner', 'blade-runner-wrap-samurai', 'blade-runner-wrap-scorpion',
-     'blade-runner-wrap-sea-turtle', 'blade-runner-wrap-seahorse', 'blade-runner-wrap-signs',
-     'blade-runner-wrap-skull', 'blade-runner-wrap-snake', 'blade-runner-wrap-spider',
-     'blade-runner-wrap-surf-rider', 'blade-runner-wrap-tea-house', 'blade-runner-wrap-tiger',
-     'blade-runner-wrap-torii', 'blade-runner-wrap-tram', 'blade-runner-wrap-wave',
-     'blade-runner-wrap-windmill', 'blade-runner-wrap-wolf', 'blood-flesh',
-     'bradbury-balcony-iron', 'bradbury-court-floor-tile',
-     'bradbury-court-wall-glazed-brick', 'bradbury-ironwork',
-     'bradbury-lift-cage', 'bradbury-oak', 'bradbury-sebastian-floor',
-     'bradbury-sebastian-wall', 'bradbury-stair-marble',
-     'fire-flames', 'fortress-blue-light', 'fortress-crystal-frost',
-     'fortress-frost-floor-walls', 'fortress-mountain-blue-rock', 'fortress-snow',
-     'ghost-aura', 'ghost-rider-hot-metal', 'ghost-rider-lava-floors',
-     'ghost-rider-lava-walls', 'hermes-mall-gold-floor', 'hermes-portal-frost',
-     'kit-archway-open', 'kit-basement-ceiling-pipes', 'kit-basement-floor',
-     'kit-basement-wall-damp-concrete', 'kit-elevator-car-glass', 'kit-elevator-shaft',
-     'kit-portal-frame-neon', 'kit-portal-glow-face', 'kit-stair-marble',
-     'medusa-lair-floor', 'medusa-lair-walls', 'medusa-snake-scales',
-     'ocean-water', 'rain-drops', 'rock-sandstone',
-     'rock-stone', 'sentinels-emblem', 'solar-sail-blue-grid',
-     'solar-sail-gold-panels', 'streaming-drones-gold-streaks',
-     'tyrell-bedchamber-floor', 'tyrell-bedchamber-wall', 'tyrell-chamber-floor',
-     'tyrell-chamber-wall', 'tyrell-column-wrap', 'tyrell-corridor-wall',
-     'tyrell-hall-ceiling', 'tyrell-hall-floor-black-marble', 'tyrell-hall-wall-black-marble'
+     'blade-runner-train-ramen-shop', 'blade-runner-train-route-map',
+     'blade-runner-train-signal-tower', 'blade-runner-train-sleeper',
+     'blade-runner-train-steam-locomotive', 'blade-runner-train-switchyard',
+     'blade-runner-train-ticket-booth', 'blade-runner-train-tunnel-portal',
+     'blade-runner-train-viaduct', 'blade-runner-wrap-alley-cat', 'blade-runner-wrap-bamboo',
+     'blade-runner-wrap-bear', 'blade-runner-wrap-bookshop', 'blade-runner-wrap-bridge',
+     'blade-runner-wrap-cherry-tree', 'blade-runner-wrap-crane', 'blade-runner-wrap-cyborg',
+     'blade-runner-wrap-dragon', 'blade-runner-wrap-ferris-wheel', 'blade-runner-wrap-fireflies',
+     'blade-runner-wrap-fox', 'blade-runner-wrap-geisha', 'blade-runner-wrap-gondola',
+     'blade-runner-wrap-harbor', 'blade-runner-wrap-hummingbird', 'blade-runner-wrap-izakaya',
+     'blade-runner-wrap-jellyfish', 'blade-runner-wrap-kobayashi', 'blade-runner-wrap-koi',
+     'blade-runner-wrap-leopard', 'blade-runner-wrap-lion', 'blade-runner-wrap-mantis',
+     'blade-runner-wrap-moth', 'blade-runner-wrap-mountain', 'blade-runner-wrap-octopus',
+     'blade-runner-wrap-owl', 'blade-runner-wrap-owl-diving', 'blade-runner-wrap-pagoda',
+     'blade-runner-wrap-panther', 'blade-runner-wrap-phoenix', 'blade-runner-wrap-ramen',
+     'blade-runner-wrap-ramen-market', 'blade-runner-wrap-runner', 'blade-runner-wrap-samurai',
+     'blade-runner-wrap-scorpion', 'blade-runner-wrap-sea-turtle', 'blade-runner-wrap-seahorse',
+     'blade-runner-wrap-signs', 'blade-runner-wrap-skull', 'blade-runner-wrap-snake',
+     'blade-runner-wrap-spider', 'blade-runner-wrap-surf-rider', 'blade-runner-wrap-tea-house',
+     'blade-runner-wrap-tiger', 'blade-runner-wrap-torii', 'blade-runner-wrap-tram',
+     'blade-runner-wrap-wave', 'blade-runner-wrap-windmill', 'blade-runner-wrap-wolf',
+     'blood-flesh', 'bradbury-balcony-iron', 'bradbury-ceiling-skylight',
+     'bradbury-court-floor-tile', 'bradbury-court-wall-glazed-brick', 'bradbury-ironwork',
+     'bradbury-lift-cage', 'bradbury-oak', 'bradbury-sebastian-floor', 'bradbury-sebastian-wall',
+     'bradbury-stair-marble', 'fire-flames', 'fortress-blue-light', 'fortress-crystal-frost',
+     'fortress-frost-floor-walls', 'fortress-mountain-blue-rock', 'fortress-snow', 'ghost-aura',
+     'ghost-rider-hot-metal', 'ghost-rider-lava-floors', 'ghost-rider-lava-walls',
+     'hermes-mall-gold-floor', 'hermes-portal-frost', 'k-bathroom-tile', 'k-bed-area',
+     'k-ceiling-joi-projector', 'k-flat-ceiling', 'k-flat-floor-prefab', 'k-flat-tile-falling',
+     'k-flat-wall-prefab', 'k-kitchen-wall-ennis', 'kit-archway-open',
+     'kit-basement-ceiling-pipes', 'kit-basement-floor', 'kit-basement-wall-damp-concrete',
+     'kit-elevator-car-glass', 'kit-elevator-shaft', 'kit-portal-frame-neon',
+     'kit-portal-glow-face', 'kit-stair-marble', 'lapd2099-bullpen-floor',
+     'lapd2099-cabinet-floor', 'lapd2099-cabinet-wall', 'lapd2099-ceiling-grate',
+     'lapd2099-comms-wall', 'lapd2099-corridor-wall', 'lapd2099-desk-gadget',
+     'lapd2099-intake-wall', 'lapd2099-platform', 'lapd2099-testroom-wall', 'medusa-lair-floor',
+     'medusa-lair-walls', 'medusa-snake-scales', 'ocean-water', 'rain-drops', 'rock-sandstone',
+     'rock-stone', 'ruin-basement-flooded', 'ruin-ceiling-leaning-slab',
+     'ruin-concrete-water-stained', 'ruin-floor-ash', 'ruin-floor-rubble', 'ruin-glow-emissive',
+     'ruin-metal-rusted', 'ruin-moss-vines', 'ruin-portal-frame', 'ruin-posters-torn',
+     'ruin-rebar-exposed', 'ruin-stair-collapsed', 'ruin-vent-bent', 'ruin-wall-broken-concrete',
+     'ruin-wall-collapsed', 'sentinels-emblem', 'solar-sail-blue-grid', 'solar-sail-gold-panels',
+     'streaming-drones-gold-streaks', 'tyrell-bedchamber-floor', 'tyrell-bedchamber-wall',
+     'tyrell-chamber-floor', 'tyrell-chamber-wall', 'tyrell-column-wrap', 'tyrell-corridor-wall',
+     'tyrell-hall-ceiling', 'tyrell-hall-floor-black-marble', 'tyrell-hall-wall-black-marble',
+     'tyrell-window-gold-light', 'vegas-amber-wall', 'vegas-casino-ceiling',
+     'vegas-corridor-tripwire', 'vegas-deckard-room-floor', 'vegas-deckard-room-wall',
+     'vegas-lobby-floor', 'vegas-lobby-wall', 'vegas-showroom-ceiling', 'vegas-stage-hologram',
+     'vegas-statue-base', 'wallace-archive-cabinet-wall', 'wallace-chamber-ceiling',
+     'wallace-chamber-floor-stone', 'wallace-chamber-wall-wood', 'wallace-creche-floor',
+     'wallace-creche-wall', 'wallace-luv-office-wall', 'wallace-nightingale-floor',
+     'wallace-pool-water', 'wallace-reception-wall'
     ]);
 
 });
