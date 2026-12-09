@@ -60,6 +60,8 @@ import {
   HUB_ORBIT_ITEMS_CHANGED_EVENT,
 } from '@/lib/hub-orbit-rings';
 import { godPlanetWrap } from '@/lib/hub-planet-wraps';
+import { godPlanetSurface, godPlanetZips } from '@/lib/hub/wraps';
+import { PLANET_SURFACE_EMISSIVE_INTENSITY } from '@/lib/ships/glow';
 import { useHubWrapTextures, wrapTextureForHub } from './hub/hubTextures';
 import { registerCollider, unregisterCollider } from '@/lib/hub-collision';
 
@@ -199,20 +201,35 @@ function HubSatellite({ band, index, blendRef, textures }) {
     return () => unregisterCollider(`hubsat-${band.god}`);
   }, [band.god, index]);
 
+  // Real graphic for this god (Graphics Muse, Dec 8, 2026): the map
+  // AND the glow, replacing the procedural wrap one planet at a time.
+  // A missing graphic resolves to null and the planet keeps its
+  // procedural wrap — the fallback, never a blank.
+  const realTex = wrapTextureForHub(textures, godPlanetSurface(band.god));
   const hullMat = useMemo(
     () =>
-      new THREE.MeshStandardMaterial({
-        map: wrap.map,
-        bumpMap: wrap.bumpMap,
-        bumpScale: wrap.bumpScale,
-        color: '#ffffff',
-        roughness: wrap.roughness,
-        metalness: 0.05,
-        // Gentle god-color sheen — never enough to wash out the wrap.
-        emissive: new THREE.Color(band.color),
-        emissiveIntensity: 0.12,
-      }),
-    [wrap, band.color]
+      realTex
+        ? new THREE.MeshStandardMaterial({
+            map: realTex,
+            emissiveMap: realTex,
+            emissive: new THREE.Color('#ffffff'),
+            emissiveIntensity: PLANET_SURFACE_EMISSIVE_INTENSITY,
+            color: '#ffffff',
+            roughness: 0.6,
+            metalness: 0.05,
+          })
+        : new THREE.MeshStandardMaterial({
+            map: wrap.map,
+            bumpMap: wrap.bumpMap,
+            bumpScale: wrap.bumpScale,
+            color: '#ffffff',
+            roughness: wrap.roughness,
+            metalness: 0.05,
+            // Gentle god-color sheen — never enough to wash out the wrap.
+            emissive: new THREE.Color(band.color),
+            emissiveIntensity: 0.12,
+          }),
+    [wrap, band.color, realTex]
   );
   useEffect(() => () => hullMat.dispose(), [hullMat]);
   // GLOW RULE (Merlin, Dec 8): the satellite hull's god-colour
@@ -325,7 +342,9 @@ export default function GodOrbitRings() {
   // component sits INSIDE the Suspense boundary in HomeScene, so the
   // hook suspends safely. A missing graphic resolves to null and the
   // ring falls back to its plain colour.
-  const ringTextures = useHubWrapTextures(['hub-rings.zip']);
+  // Hub ring wraps + god-planet graphics (Dec 8, 2026): the 24 real
+  // god-planet graphics load here alongside the rings, one hook call.
+  const ringTextures = useHubWrapTextures(['hub-rings.zip', ...godPlanetZips()]);
   const spinRef = useRef();
   // Billboard blend shared with the satellites (drives their tilt fade).
   const blendRef = useRef(0);
