@@ -151,9 +151,12 @@ test('rings match their planet: accent rings wear the god colour, the shared ban
   // light. The per-satellite accent rings still wear each god's colour.
   assert.match(orbitRingsSrc, /torusGeometry args=\{\[GOD_BANDS\[0\]\.radius, 0\.28, 8, 160\]\}[\s\S]*?meshBasicMaterial map=\{wrapTextureForHub\(ringTextures, 'god-orbit-line'\) \|\| undefined\} color="#ffffff"/);
     // Bigger god planets (cockpit-godsize round, Merlin Dec 9, 2026):
+  // TRIPLE SIZE (god-planets-triple-size round, Merlin Dec 9, 2026):
+  // the accent ring scales in ratio again (x3 from 45):
+  // offset 9.46 -> 28.38, tube 1.6 -> 4.8.
   // the accent ring scales in ratio with SAT_RADIUS (x45/11.8):
   // offset 2.48 -> 9.46, tube 0.42 -> 1.6.
-assert.match(orbitRingsSrc, /torusGeometry args=\{\[SAT_RADIUS \+ 9\.46, 1\.6, 8, 64\]\}[\s\S]*?meshBasicMaterial map=\{wrapTextureForHub\(textures, 'god-orbit-accent-ring'\) \|\| undefined\} color=\{band\.color\}/);
+assert.match(orbitRingsSrc, /torusGeometry args=\{\[SAT_RADIUS \+ 28\.38, 4\.8, 8, 64\]\}[\s\S]*?meshBasicMaterial map=\{wrapTextureForHub\(textures, 'god-orbit-accent-ring'\) \|\| undefined\} color=\{band\.color\}/);
 });
 
 test('the hull wears the invented wrap — sphere, map + bump, no banner or library texture', () => {
