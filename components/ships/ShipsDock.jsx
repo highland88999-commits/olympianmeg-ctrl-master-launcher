@@ -59,7 +59,7 @@ import { venusPortPlatformPosition } from './VenusPort';
 import { dockLayout } from '../../lib/ships/dock';
 import { interiorIdForDockShip } from '../../lib/ships/mount';
 import { loadFleet, FLEET_CHANGED_EVENT } from '../../lib/ships/fleet';
-import { visibleDockShipIds, spacePortAnchor } from '../../lib/ships/venus-port';
+import { visibleDockShipIds, spacePortAnchor, platformAirlockPortal } from '../../lib/ships/venus-port';
 import OdysseyShip from './OdysseyShip';
 import RotaryShip from './RotaryShip';
 import PlaceusShip from './PlaceusShip';
@@ -68,13 +68,21 @@ import ShipInteriors from './ShipInteriors';
 export default function ShipsDock({ mountedShip = null, onRequestExit = null, onBoardShip = null, onInteriorReady = null }) {
   const [fleet, setFleet] = useState(() => loadFleet());
   // The ship the last purchase spawned on the platform (this
-  // session) — off the dock row until it joins on reload.
+  // session) — off the dock row until it joins on reload. It
+  // keeps its own airlock portal on the platform (platform
+  // airlock round, Dec 9, 2026) — same gold frame, same boarding
+  // as a docked ship — until reload moves it to the dock row.
   const [platformShipId, setPlatformShipId] = useState(null);
+  // Which of the 4 ports the platform ship spawned on (the build
+  // event carries it — the dock rides with port #1, but a build
+  // can happen at any port).
+  const [spawnPort, setSpawnPort] = useState(null);
 
   useEffect(() => {
     const onFleetChanged = (e) => {
       setFleet(loadFleet());
       setPlatformShipId((e && e.detail && e.detail.builtShipId) || null);
+      setSpawnPort((e && e.detail && typeof e.detail.spawnPortIndex === 'number') ? e.detail.spawnPortIndex : null);
     };
     window.addEventListener(FLEET_CHANGED_EVENT, onFleetChanged);
     return () => window.removeEventListener(FLEET_CHANGED_EVENT, onFleetChanged);
@@ -88,11 +96,25 @@ export default function ShipsDock({ mountedShip = null, onRequestExit = null, on
     return dockLayout(platform, anchor.position, visibleDockShipIds(fleet, platformShipId));
   }, [fleet, platformShipId]);
 
-  if (layout.length === 0) return null;
+  // The platform ship's portal, in hub world coords — the same
+  // lib helper the hub entry test uses (HomeScene), so the
+  // rendered frame and the entry test can never drift apart.
+  // Empty when nothing sits on a platform this session.
+  const platformPortals = useMemo(() => {
+    if (!platformShipId || spawnPort === null) return [];
+    const spawnAnchor = spacePortAnchor(spawnPort);
+    const portal = platformAirlockPortal(platformShipId, spawnAnchor.position, spawnAnchor.outward);
+    return portal ? [portal] : [];
+  }, [platformShipId, spawnPort]);
+
+  // A fleet of one just-built ship has an empty dock row — but the
+  // platform portal still renders, so the early return must not
+  // fire while a platform ship sits waiting.
+  if (layout.length === 0 && platformPortals.length === 0) return null;
 
   return (
     <group>
-      <ShipInteriors layout={layout} mountedShip={mountedShip} onRequestExit={onRequestExit} onBoardShip={onBoardShip} onInteriorReady={onInteriorReady} />
+      <ShipInteriors layout={layout} mountedShip={mountedShip} onRequestExit={onRequestExit} onBoardShip={onBoardShip} onInteriorReady={onInteriorReady} extraPortals={platformPortals} />
       {layout.map((entry) => {
         const pos = [entry.position.x, entry.position.y, entry.position.z];
         // The wrapper group carries the dock position, the lateral
