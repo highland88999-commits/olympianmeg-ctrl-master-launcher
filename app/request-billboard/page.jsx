@@ -2,7 +2,7 @@
 // user-facing billboard space. Any signed-in user uploads the same
 // information Merlin's manager takes (image OR video creative +
 // company name + link), picks a plan, and optionally names a
-// preferred billboard number (1–44; assignment itself stays with
+// preferred billboard number (1–96; assignment itself stays with
 // Merlin at approval).
 //
 // The flow, honestly stated on the page:
@@ -371,7 +371,7 @@ export default function RequestBillboardPage() {
               </div>
               <input
                 value={preferred} onChange={(e) => setPreferred(e.target.value.replace(/[^0-9]/g, ''))}
-                placeholder="Preferred billboard number, 1–44 (optional — Merlin assigns it)"
+                placeholder="Preferred billboard number, 1–96 (optional — Merlin assigns it)"
                 inputMode="numeric"
                 style={{ padding: '0.7rem', borderRadius: 8, border: '1px solid #2a3352', background: '#0b0e1a', color: '#e8e6df', fontSize: '1rem' }}
               />
