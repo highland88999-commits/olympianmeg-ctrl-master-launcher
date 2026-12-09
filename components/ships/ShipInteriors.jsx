@@ -107,7 +107,7 @@ function ShipPortalFrame({ portal, hidden = false, onBoardShip = null }) {
   );
 }
 
-export default function ShipInteriors({ layout = [], mountedShip = null, onRequestExit = null, onBoardShip = null }) {
+export default function ShipInteriors({ layout = [], mountedShip = null, onRequestExit = null, onBoardShip = null, onInteriorReady = null }) {
   const portals = useMemo(() => {
     const out = [];
     for (const entry of layout) {
@@ -132,6 +132,7 @@ export default function ShipInteriors({ layout = [], mountedShip = null, onReque
           shipId={mountedShip}
           position={SHIP_INTERIOR_POCKET}
           onExit={onRequestExit}
+          onReady={onInteriorReady}
         />
       )}
     </group>
