@@ -29,7 +29,9 @@ import {
   angleViewEaseFactor,
   angleViewToggleLeg,
   angleViewHasInput,
+  hubHomeTarget,
 } from '../lib/hub-angle-view.js';
+import { HUB_LANDING_POS, HUB_LANDING_LOOKAT, HUB_LANDING_FOV } from '../lib/hub-landing-spot.js';
 import { flightAxisMove, bikeAxisInput } from '../lib/flight-axis.js';
 
 const close = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
@@ -200,4 +202,22 @@ test('flight axis mapping unchanged: horizontal = forward/back, vertical = climb
   assert.deepEqual(flightAxisMove({ moveX: 0.5, moveY: -1, axis: 'vertical' }), { forward: 0, strafe: 0.5, climb: 1 });
   assert.deepEqual(bikeAxisInput({ keyW: 1, axis: 'horizontal' }), { throttle: 1, steer: 0, vertical: false });
   assert.deepEqual(bikeAxisInput({ keyW: 1, axis: 'vertical' }), { throttle: 1, steer: 0, vertical: true });
+});
+
+test('hubHomeTarget is the initial spawn pose — landing spot, look, fov', () => {
+  const t = hubHomeTarget();
+  // The spawn pose is the hub landing spot, single source in
+  // lib/hub-landing-spot.js — the test follows it, never re-types it.
+  assert.deepEqual(t.position, HUB_LANDING_POS);
+  assert.deepEqual(t.lookAt, HUB_LANDING_LOOKAT);
+  assert.equal(t.zoom, HUB_LANDING_FOV);
+  assert.equal(t.zoom, 52, 'landing fov is the repo default 52');
+  // Yaw/pitch match the landing look direction exactly.
+  const yp = angleViewYawPitch({ from: HUB_LANDING_POS, lookAt: HUB_LANDING_LOOKAT });
+  assert.ok(close(t.yaw, yp.yaw) && close(t.pitch, yp.pitch));
+  // A fresh copy each call — mutating the result never moves the spawn.
+  t.position[0] = 999;
+  t.lookAt[1] = 999;
+  assert.deepEqual(hubHomeTarget().position, HUB_LANDING_POS);
+  assert.deepEqual(hubHomeTarget().lookAt, HUB_LANDING_LOOKAT);
 });
