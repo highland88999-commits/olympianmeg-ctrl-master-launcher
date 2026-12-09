@@ -18,14 +18,14 @@ import {
 import { applyWrapToMaterial } from '../lib/hub/wrap-textures.js';
 import { PLANET_SURFACE_EMISSIVE_INTENSITY } from '../lib/ships/glow.js';
 
-test('hub wrap plan: 172 rows, 116 unique graphics, 170 3d + 2 menu', () => {
-  assert.equal(HUB_WRAP_PLAN.length, 172);
-  assert.equal(hubWrapTextureIds().length, 116);
+test('hub wrap plan: 177 rows, 121 unique graphics, 170 3d + 7 menu', () => {
+  assert.equal(HUB_WRAP_PLAN.length, 177);
+  assert.equal(hubWrapTextureIds().length, 121);
   assert.equal(hubWrap3DSurfaces().length, 170);
-  assert.equal(hubWrapMenuSurfaces().length, 2);
-  assert.deepEqual(hubWrapMenuSurfaces().sort(), ['flight-axis-pill', 'tap-hint-pill']);
+  assert.equal(hubWrapMenuSurfaces().length, 7);
+  assert.deepEqual(hubWrapMenuSurfaces().sort(), ['angle-view-orb', 'baseball-quit-orb', 'flight-axis-pill', 'glider-dismount-orb', 'home-button', 'omega-portal', 'tap-hint-pill']);
   // Every surface id is unique.
-  assert.equal(new Set(HUB_WRAP_PLAN.map((r) => r.surface)).size, 172);
+  assert.equal(new Set(HUB_WRAP_PLAN.map((r) => r.surface)).size, 177);
 });
 
 test('every plan catalog id exists in the catalog and its file is on disk', () => {
@@ -39,10 +39,10 @@ test('every plan catalog id exists in the catalog and its file is on disk', () =
   }
 });
 
-test('catalog grew by exactly the 116 hub graphics (92 hub + Christmas + 24 god planets)', () => {
+test('catalog grew by exactly the 122 hub graphics (92 hub + Christmas + 24 god planets + 6 suite/hub icons)', () => {
   const hub = TEXTURE_DATABASE.filter((t) => (t.file || '').startsWith('/textures/hub/'));
-  assert.equal(hub.length, 116);
-  assert.equal(TEXTURE_DATABASE.length, 634); // 545 + 89 Phase 4 named-buildings graphics (Dec 9)
+  assert.equal(hub.length, 122);
+  assert.equal(TEXTURE_DATABASE.length, 646); // 545 + 89 Phase 4 named-buildings graphics + 12 solar suite interface graphics (Dec 9)
   for (const t of hub) {
     assert.equal(t.status, 'current', t.id);
     assert.ok(t.md5 && /^[0-9a-f]{32}$/.test(t.md5), t.id + ' md5');
