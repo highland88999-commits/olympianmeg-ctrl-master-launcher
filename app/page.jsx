@@ -730,6 +730,14 @@ function NexusHub() {
   const gliderRef = useRef(null);
   const gliderStateRef = useRef(createGliderState());
   const [gliderVariant, setGliderVariant] = useState(() => readGliderVariant());
+  // HUB ANGLE VIEW (Merlin, Dec 8, 2026): the dedicated angle-view
+  // function — a plain circle orb button, separate from normal motion.
+  // The page-owned ref the scene owns the flight through: { requested,
+  // active, target }. The scene consumes `requested`, computes the
+  // target from the live camera, and flies it; any stick/key/look
+  // input cancels. Never fires inside a ship interior (the scene
+  // clears a request made there).
+  const angleViewRef = useRef({ requested: false, active: false, target: null });
   // Menu index: the 179 registry entries, plus Agent Forge for the owner
   // only (2026-10-28: its home is the ATHENA menu row, not the old footer
   // card). Non-owners never get the entry, so the menu's `if (!sat)` guard
@@ -1222,6 +1230,19 @@ function NexusHub() {
     }
   };
 
+  // HUB ANGLE VIEW (Merlin, Dec 8, 2026): tap the orb to fly out
+  // along the angled axis — outward from the hub centre + up — at
+  // 1.5x normal free-fly speed, far enough that the whole system
+  // fits in view. Only in hub freeroam; the scene clears a request
+  // made inside a ship interior, and any stick/key/look input
+  // cancels the flight the moment the user takes over.
+  const requestAngleView = () => {
+    if (appState !== 'hub_freeroam') return;
+    if (!angleViewRef.current) return;
+    try { fx.tap(); } catch {}
+    angleViewRef.current.requested = true;
+  };
+
   // Glider variant pick: persisted client-side, applied to the next
   // summon (the picker stands down while riding, so no rebuild
   // mid-ride). An unknown id is refused by writeGliderVariant.
@@ -1583,6 +1604,42 @@ function NexusHub() {
         </div>
       )}
 
+      {/* HUB ANGLE VIEW orb (Merlin, Dec 8, 2026): the dedicated
+          angle-view function — a plain circle orb button, separate
+          from normal motion, for ease of seeing. Tapping it flies the
+          user out along the angled axis at 1.5x normal free-fly
+          speed, far enough that the whole system fits in view. Same
+          construction as the glider SUMMON orb — raw <button>, 56×56,
+          rounded-full, ui-element, z-[70], overflow-hidden,
+          transparent bg, one centred glyph (an inline SVG: the system
+          as a circle with the angled sight line rising out of it) —
+          no shared orb component, no video element, no glow. Slot: right 18,
+          bottom 364 — 12 px clearance above the variant picker's top
+          edge at 352, matching the hub's ~14 px clearance habit.
+          Shown in hub freeroam only (same gate as SUMMON). While
+          riding the bike or glider it stands down — the mounted
+          flight owns the camera there. TRAP (same as the glider
+          column): the Concourse orb is user-draggable and can be
+          parked anywhere, including over this column — the build
+          cannot guarantee clearance against it. */}
+      {(user || cloudOffline) && appState === 'hub_freeroam' && !showEarthVehicleSelect && (
+        <button
+          type="button"
+          onClick={requestAngleView}
+          className="absolute z-[70] ui-element pointer-events-auto rounded-full shadow-lg flex items-center justify-center overflow-hidden bg-transparent"
+          style={{ right: 'calc(env(safe-area-inset-right, 0px) + 18px)', bottom: 'calc(env(safe-area-inset-bottom, 0px) + 364px)', width: 56, height: 56, ...chromeHiddenStyle }}
+          aria-label="Angle view: fly out to see the whole system"
+          title="Angle view"
+        >
+          <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true" style={{ display: 'block' }}>
+            <circle cx="13" cy="21" r="8" fill="none" stroke="#67e8f9" strokeWidth="2" />
+            <circle cx="13" cy="21" r="2.5" fill="#67e8f9" />
+            <path d="M19 15 L28 6" fill="none" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
+            <path d="M23 6 L28 6 L28 11" fill="none" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      )}
+
       {/* HUB BASEBALL QUIT orb: same spot as SWING, shown only
           during the flight — the two never show together. Still
           96 px (SWING is now 56 px — the resize order was the
@@ -1806,6 +1863,7 @@ function NexusHub() {
         gliderRef={gliderRef}
         gliderStateRef={gliderStateRef}
         gliderVariant={gliderVariant}
+        angleViewRef={angleViewRef}
         earthQuatRef={earthQuatRef}
         earthFocus={earthFocus}
         pendingDest={pendingDest}
