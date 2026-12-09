@@ -35,15 +35,11 @@
 //   than tall at 25° elevation). At the hub the layout is exactly as
 //   before. The exponential planet rings (lib/hub-orbit-rings.js:
 //   hub + 3 rings, radii 2x outward) ride the same assembly.
-//   ANGLE-VIEW GATE (Merlin, Dec 9, 2026 — axis rule): the tilt is
-//   gated on the angle-view button — the distance blend only tilts
-//   the rings while the angle-view flight/view is active, so the
-//   plate stays flat during all normal movement.
 
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { registerGlowMaterial } from '../lib/glow-distance';
+import { registerGlowMaterial, isMaterialGlowRegistered } from '../lib/glow-distance';
 import { useDistanceGlowMaterial } from './GlowDistanceDriver';
 import { Text, Billboard } from '@react-three/drei';
 import * as THREE from 'three';
@@ -59,14 +55,18 @@ import {
 import {
   HUB_ORBIT_RING_RADII,
   orbitRingBillboardBlend,
-  orbitRingBillboardGate,
-  ORBIT_RING_BILLBOARD_GATE_RATE,
   loadHubOrbitItems,
   drawnHubOrbitRingRadii,
   HUB_ORBIT_ITEMS_CHANGED_EVENT,
 } from '@/lib/hub-orbit-rings';
 import { godPlanetWrap } from '@/lib/hub-planet-wraps';
-import { godPlanetSurface, godPlanetZips } from '@/lib/hub/wraps';
+import { godPlanetSurface, godPlanetZips, hubWrapTextureId } from '@/lib/hub/wraps';
+import { texturePath } from '@/lib/textures/catalog';
+import {
+  buildGodPlanetsTextureReport,
+  setGodPlanetsDiagnosticTextureReport,
+  updateGodPlanetsDiagnosticHullRow,
+} from '@/lib/god-planets-diagnostic';
 import { PLANET_SURFACE_EMISSIVE_INTENSITY, PLANET_GLOW_SHELL_SCALE } from '@/lib/ships/glow';
 import { useHubWrapTextures, wrapTextureForHub } from './hub/hubTextures';
 import { registerCollider, unregisterCollider } from '@/lib/hub-collision';
@@ -257,6 +257,25 @@ function HubSatellite({ band, index, blendRef, textures }) {
     return registerGlowMaterial(hullMat, anchor);
   }, [hullMat]);
 
+  // TEMPORARY DIAGNOSTIC (Merlin, Dec 9, 2026 — god-planet textures
+  // not resolving at runtime): report this hull's live state into
+  // the on-screen readout store, sampled twice a second so the
+  // readout shows the driver's live emissiveIntensity. REMOVE
+  // before the real fix ships — this is a diagnostic only, never a
+  // feature.
+  useEffect(() => {
+    const sample = () => {
+      updateGodPlanetsDiagnosticHullRow(band.god, {
+        hasEmissiveMap: !!hullMat.emissiveMap,
+        emissiveIntensity: hullMat.emissiveIntensity,
+        glowRegistered: isMaterialGlowRegistered(hullMat),
+      });
+    };
+    sample();
+    const id = setInterval(sample, 500);
+    return () => clearInterval(id);
+  }, [hullMat, band.god]);
+
   // GOD-PLANET GLOW SHELL (Merlin, Dec 9, 2026): the light inside —
   // the same additive atmosphere halo the hub planets wear
   // (HomeScene.jsx PlanetGlowShell), Mars wears (MarsBackground)
@@ -399,7 +418,7 @@ function HubOrbitItem({ item, textures }) {
   );
 }
 
-export default function GodOrbitRings({ angleViewRef }) {
+export default function GodOrbitRings() {
   // Hub ring wraps (Dec 8, 2026): loaded once via useTexture — this
   // component sits INSIDE the Suspense boundary in HomeScene, so the
   // hook suspends safely. A missing graphic resolves to null and the
@@ -407,17 +426,26 @@ export default function GodOrbitRings({ angleViewRef }) {
   // Hub ring wraps + god-planet graphics (Dec 8, 2026): the 24 real
   // god-planet graphics load here alongside the rings, one hook call.
   const ringTextures = useHubWrapTextures(['hub-rings.zip', ...godPlanetZips()]);
+  // TEMPORARY DIAGNOSTIC (Merlin, Dec 9, 2026): report which of the
+  // 24 god-planet textures resolved into the textures map — with the
+  // lookup keys (surface id, catalog id, texture URL) per god — so
+  // the on-screen readout can name the null ones. REMOVE before the
+  // real fix ships — this is a diagnostic only, never a feature.
+  useEffect(() => {
+    setGodPlanetsDiagnosticTextureReport(
+      buildGodPlanetsTextureReport({
+        gods: GOD_BANDS,
+        textures: ringTextures,
+        surfaceFor: (god) => godPlanetSurface(god),
+        catalogIdFor: (surface) => hubWrapTextureId(surface),
+        pathFor: (catalogId) => texturePath(catalogId),
+      }),
+    );
+  }, [ringTextures]);
+
   const spinRef = useRef();
   // Billboard blend shared with the satellites (drives their tilt fade).
   const blendRef = useRef(0);
-  // Eased angle-view gate (0..1) — see the useFrame below.
-  const gateRef = useRef(0);
-  // ANGLE-VIEW GATE (Merlin, Dec 9, 2026 — axis rule): the billboard
-  // tilt is gated on the angle-view state, so the rings stay flat
-  // during all normal movement and only tilt while the angle-view
-  // flight/view is active. The gate eases at
-  // ORBIT_RING_BILLBOARD_GATE_RATE so a mid-flight cancel un-tilts
-  // smoothly instead of snapping the rings flat in one frame.
 
   // HUB ORBIT ITEMS (Merlin, Nov 27, 2026 — Part 14): creations sent
   // to the hub with Add to Hub live in localStorage; this assembly
@@ -440,7 +468,7 @@ export default function GodOrbitRings({ angleViewRef }) {
   // has actually landed on by fill-up.
   const drawnRingRadii = useMemo(() => drawnHubOrbitRingRadii(hubItems), [hubItems]);
 
-  useFrame(({ camera }, delta) => {
+  useFrame(({ camera }) => {
     // One unit, counter-rotating against Earth's +Y spin. Driven from the
     // shared orbitTime() clock so orbitPositionFor() always agrees.
     // PERFECT CIRCLE (Part 13): the assembly's plane faces the camera
@@ -450,23 +478,10 @@ export default function GodOrbitRings({ angleViewRef }) {
     // normal is the view direction, so every ring — god lanes and the
     // exponential planet rings below — projects as a perfect circle,
     // with the counter-rotation carried as an in-plane spin.
-    // ANGLE-VIEW GATE (Merlin, Dec 9, 2026 — axis rule): the tilt is
-    // gated on the angle-view state — blend is 0 unless the angle-view
-    // flight is running or the user is parked at the angle view, so
-    // the plate stays flat while moving out after home and only tilts
-    // when the angle-view button is pressed. The gate eases toward
-    // its target so a mid-flight cancel un-tilts smoothly; at a tap
-    // the camera is near home (distance blend 0) and at a return
-    // landing the distance blend is back to 0, so neither tap pops.
     const group = spinRef.current;
     if (!group) return;
     const camDist = camera.position.distanceTo(_center);
-    const angleState = angleViewRef && angleViewRef.current;
-    const gateTarget = orbitRingBillboardGate(angleState);
-    const gateStep = Math.min(1, Math.max(0, delta || 0) * ORBIT_RING_BILLBOARD_GATE_RATE);
-    const gate = gateRef.current;
-    gateRef.current = gate + Math.max(-gateStep, Math.min(gateStep, gateTarget - gate));
-    const blend = orbitRingBillboardBlend(camDist) * gateRef.current;
+    const blend = orbitRingBillboardBlend(camDist);
     blendRef.current = blend;
     const spinAngle = -RING_SPIN * orbitTime();
     _qHome.setFromAxisAngle(_Y, spinAngle);
