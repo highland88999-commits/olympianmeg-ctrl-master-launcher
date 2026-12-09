@@ -20,11 +20,15 @@ import {
   shipAirlockCrossing,
   shipExitCrossing,
   wallSegments,
+  wallSegmentsMulti,
+  shipCockpitWindow,
   shipInteriorCollisionBoxes,
+  shipInteriorObjectBoxes,
   shipInteriorGround,
   shipInteriorGroundY,
   collideShipInteriorBoxes,
   stepShipInterior,
+  startShipFade,
 } from '../lib/ships/mount.js';
 import { SHIP_INTERIORS, shipInteriorRooms } from '../lib/ships/interiors.js';
 
@@ -232,4 +236,121 @@ test('step: the walker stays on the floor, walls block, archways pass', () => {
   const next = stepShipInterior(pos, -2, 0, 'astraeus');
   assert.ok(next.x < entry.x, 'walker moves west toward the frame');
   assert.ok(next.x >= frame.x - 0.5, 'wall stops the walker at the frame, not past it');
+});
+
+// Cockpit-godsize round (Merlin Dec 9, 2026): the walker passed
+// straight through tables, consoles and cabinets — the collision
+// covered walls only. Every prop, console body and orb cabinet now
+// carries a solid box matching the mesh the scene renders.
+test('object boxes: one per prop, console and orb cabinet, matching the scene', () => {
+  for (const shipId of ['astraeus', 'ixion', 'placeus']) {
+    const rooms = shipInteriorRooms(shipId);
+    const boxes = shipInteriorObjectBoxes(shipId);
+    const props = rooms.flatMap((r) => r.props || []);
+    const consoles = rooms.filter((r) => r.console);
+    const cabinets = rooms.filter((r) => r.orbCabinet);
+    assert.equal(boxes.length, props.length + consoles.length + cabinets.length, `${shipId}: box count`);
+    // Every prop box sits exactly on its prop (room + prop offset, w/d/h).
+    for (const r of rooms) {
+      for (const pr of r.props || []) {
+        const hit = boxes.find((b) => Math.abs(b.minX - (r.x + pr.x - pr.w / 2)) < 1e-9 && Math.abs(b.maxY - (r.y0 + pr.h)) < 1e-9);
+        assert.ok(hit, `${shipId} ${r.id} prop ${pr.kind} has its box`);
+      }
+      if (r.console) {
+        const cx = r.x + r.console.x;
+        const cz = r.z + r.console.z;
+        const hit = boxes.find((b) => Math.abs(b.minX - (cx - 1.5)) < 1e-9 && Math.abs(b.minZ - (cz - 0.3)) < 1e-9);
+        assert.ok(hit, `${shipId} ${r.id} console body has its box (3 x 0.6)`);
+      }
+      if (r.orbCabinet) {
+        const cx = r.x + r.orbCabinet.x;
+        const hit = boxes.find((b) => Math.abs(b.minX - (cx - 1.2)) < 1e-9 && Math.abs(b.maxY - (r.y0 + 1.8)) < 1e-9);
+        assert.ok(hit, `${shipId} ${r.id} orb cabinet has its box (2.4 x 0.5 x 1.8)`);
+      }
+    }
+  }
+});
+
+test('object boxes stop the walker: a table and a console are solid', () => {
+  // Placeus food court: walk south into the middle dining table (6 x 2 at 0,0).
+  let pos = { x: 0, z: -4, y: 4, vy: 0 };
+  for (let i = 0; i < 200; i++) {
+    const next = stepShipInterior(pos, 0, 0.06, 'placeus');
+    if (Math.abs(next.z - pos.z) < 1e-9) { pos = next; break; }
+    pos = next;
+  }
+  assert.ok(pos.z < -1, `dining table blocks the walker (z=${pos.z})`);
+  // Placeus cockpit: walk north into the cockpit console (3 x 0.6 at -31,-3).
+  pos = { x: -31, z: 0, y: 4, vy: 0 };
+  for (let i = 0; i < 200; i++) {
+    const next = stepShipInterior(pos, 0, -0.06, 'placeus');
+    if (Math.abs(next.z - pos.z) < 1e-9) { pos = next; break; }
+    pos = next;
+  }
+  assert.ok(pos.z > -2.4, `cockpit console blocks the walker (z=${pos.z})`);
+  // The archway stays open: the food-court east archway still passes.
+  pos = { x: 18, z: 0, y: 4, vy: 0 };
+  for (let i = 0; i < 60; i++) pos = stepShipInterior(pos, 0.06, 0, 'placeus');
+  assert.ok(pos.x > 20, `east archway still passes (x=${pos.x})`);
+});
+
+test('wallSegmentsMulti splits around two gaps (archway + window)', () => {
+  const segs = wallSegmentsMulti(14, [{ at: 0, width: 3 }, { at: -4.5, width: 4 }]);
+  assert.deepEqual(segs.map((g) => [g.centre, g.len]), [[-6.75, 0.5], [-2, 1], [4.25, 5.5]]);
+  assert.deepEqual(wallSegmentsMulti(10, []), [{ centre: 0, len: 10 }]);
+  assert.deepEqual(wallSegmentsMulti(9, [{ at: -3, width: 1.5 }, { at: 0, width: 3 }]), [
+    { centre: -4.125, len: 0.75 },
+    { centre: -1.875, len: 0.75 },
+    { centre: 3, len: 3 },
+  ]);
+});
+
+test('cockpit windows: one per interior, in the mirror-direction wall', () => {
+  assert.deepEqual(shipCockpitWindow('astraeus'), { room: 'bridge', wall: 'west', at: -4.5, width: 4, y0: 0.8, y1: 3.2 });
+  assert.deepEqual(shipCockpitWindow('ixion'), { room: 'cockpit', wall: 'east', at: -3, width: 1.5, y0: 0.8, y1: 3.2 });
+  assert.deepEqual(shipCockpitWindow('placeus'), { room: 'cockpit', wall: 'west', at: 0, width: 6, y0: 0.8, y1: 3.2 });
+  assert.equal(shipCockpitWindow('nope'), null);
+});
+
+test('cockpit window: solid at every height — the walker cannot pass through the glass', () => {
+  // Push-out at the window plane, at foot level, mid-glass and above
+  // the lintel: every height must stop the walker (sill / glass / lintel).
+  for (const [shipId, y, wallX, z] of [
+    ['placeus', 4, -34, 0],
+    ['placeus', 6, -34, 0],
+    ['placeus', 7.6, -34, 0],
+    ['astraeus', 0, -18, -4.5],
+    ['astraeus', 2, -18, -4.5],
+    ['ixion', 0, 4.5, -3],
+    ['ixion', 2, 4.5, -3],
+  ]) {
+    const boxes = [...shipInteriorCollisionBoxes(shipId), ...shipInteriorObjectBoxes(shipId)];
+    const out = collideShipInteriorBoxes(wallX, z, y, boxes);
+    assert.ok(Math.abs(out.x - wallX) > 0.1, `${shipId} window wall blocks at y=${y} (x=${out.x})`);
+  }
+  // ...but the archway beside the Astraeus bridge window still passes.
+  const boxes = shipInteriorCollisionBoxes('astraeus');
+  const out = collideShipInteriorBoxes(-18, 0, 0, boxes);
+  assert.ok(Math.abs(out.x - -18) < 0.01 && Math.abs(out.z - 0) < 0.01, 'bridge west archway stays open');
+});
+
+test('startShipFade manualLift holds the fade until the caller lifts it', async () => {
+  const el = { style: {} };
+  let done = false;
+  const lift = startShipFade(el, () => { done = true; }, { manualLift: true });
+  assert.equal(typeof lift, 'function');
+  assert.equal(el.style.opacity, '1');
+  assert.equal(done, false);
+  await new Promise((r) => setTimeout(r, 250));
+  assert.equal(done, true, 'done runs at the peak');
+  assert.equal(el.style.opacity, '1', 'manual lift holds the fade down');
+  lift();
+  assert.equal(el.style.opacity, '0', 'caller lift clears the fade');
+  // Automatic mode still lifts on its own.
+  const el2 = { style: {} };
+  let done2 = false;
+  startShipFade(el2, () => { done2 = true; });
+  await new Promise((r) => setTimeout(r, 250));
+  assert.equal(done2, true);
+  assert.equal(el2.style.opacity, '0', 'automatic lift clears the fade');
 });
