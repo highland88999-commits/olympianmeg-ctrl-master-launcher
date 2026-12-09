@@ -22,6 +22,16 @@ import { flightAxisLabel } from '@/lib/flight-axis';
 // loaded into the 3D scene. Menu pills never glow (package glow rule).
 const HUB_FLIGHT_AXIS_PILL_BG = texturePath(hubMenuSurface('flight-axis-pill'));
 const HUB_TAP_HINT_PILL_BG = texturePath(hubMenuSurface('tap-hint-pill'));
+// Hub icon faces (Dec 9, 2026): the registered graphics for the five
+// live hub orbs — DOM faces via texturePath(), never loaded into the
+// 3D scene. Menu faces never glow (package glow rule). Each orb keeps
+// its glyph underneath the image: the OrbButton art pattern (a missing
+// file hides itself so the glyph shows through).
+const HUB_ANGLE_VIEW_ORB_FACE = texturePath('hub-angle-view-orb');
+const HUB_GLIDER_DISMOUNT_ORB_FACE = texturePath('hub-glider-dismount-orb');
+const HUB_BASEBALL_QUIT_ORB_FACE = texturePath('hub-baseball-quit-orb');
+const HUB_OMEGA_PORTAL_FACE = texturePath('hub-omega-portal');
+const HUB_HOME_BUTTON_FACE = texturePath('hub-home-button');
 import FlightAxisStreaks from '@/components/FlightAxisStreaks';
 import HubPulseGlow from '@/components/HubPulseGlow';
 import BaseballButtonBall from '@/components/BaseballButtonBall';
@@ -1586,6 +1596,11 @@ function NexusHub() {
           aria-label="Dismount the solar-sail glider"
           title="Dismount"
         >
+          <span aria-hidden="true" style={{ position: 'absolute', inset: 0, borderRadius: '50%', overflow: 'hidden', pointerEvents: 'none' }}>
+            <img src={HUB_GLIDER_DISMOUNT_ORB_FACE} alt="" aria-hidden="true" draggable={false}
+              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+              onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+          </span>
           <span className="text-white text-2xl leading-none" aria-hidden="true">⏏</span>
         </button>
       )}
@@ -1597,7 +1612,7 @@ function NexusHub() {
           clearance above SUMMON's top at 204, same right column. Same
           construction as the glider SUMMON orb — raw <button>, 56×56,
           rounded-full, ui-element, z-[70], overflow-hidden, transparent
-          bg, one centred glyph (an inline SVG house) — no shared orb
+          bg, the registered hub-home-button graphic as its face (the inline SVG house stays underneath as the fallback if the image fails) — no shared orb
           component, no video element, no glow. Shown in hub freeroam only (same
           gate as SUMMON). While riding the bike or glider it stands
           down — the mounted flight owns the camera there. */}
@@ -1610,6 +1625,11 @@ function NexusHub() {
           aria-label="Home: return to the spawn point"
           title="Home — back to spawn"
         >
+          <span aria-hidden="true" style={{ position: 'absolute', inset: 0, borderRadius: '50%', overflow: 'hidden', pointerEvents: 'none' }}>
+            <img src={HUB_HOME_BUTTON_FACE} alt="" aria-hidden="true" draggable={false}
+              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+              onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+          </span>
           <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true" style={{ display: 'block' }}>
             <path d="M15 5 L27 15 L24 15 L24 26 L6 26 L6 15 L3 15 Z" fill="none" stroke="#ffffff" strokeWidth="2" strokeLinejoin="round" />
             <path d="M12 26 L12 19 L18 19 L18 26" fill="none" stroke="#ffffff" strokeWidth="2" strokeLinejoin="round" />
@@ -1628,8 +1648,9 @@ function NexusHub() {
           of them out and back, never underneath. Same
           construction as the glider SUMMON orb — raw <button>, 56×56,
           rounded-full, ui-element, z-[70], overflow-hidden,
-          transparent bg, one centred glyph (an inline SVG: the system
-          as a circle with the angled sight line rising out of it) —
+          transparent bg, the registered hub-angle-view-orb graphic as its face
+          (the inline SVG — the system as a circle with the angled sight line rising
+          out of it — stays underneath as the fallback if the image fails) —
           no shared orb component, no video element, no glow. Slot: right 18,
           bottom 364 — above the home orb's top edge at 272 (the home
           orb took the variant picker's old slot, bottom 216–272).
@@ -1648,6 +1669,11 @@ function NexusHub() {
           aria-label="Angle view: tap to fly out and see the whole system, tap again to return"
           title="Angle view — tap again to return"
         >
+          <span aria-hidden="true" style={{ position: 'absolute', inset: 0, borderRadius: '50%', overflow: 'hidden', pointerEvents: 'none' }}>
+            <img src={HUB_ANGLE_VIEW_ORB_FACE} alt="" aria-hidden="true" draggable={false}
+              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+              onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+          </span>
           <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true" style={{ display: 'block' }}>
             <circle cx="13" cy="21" r="8" fill="none" stroke="#67e8f9" strokeWidth="2" />
             <circle cx="13" cy="21" r="2.5" fill="#67e8f9" />
@@ -1661,6 +1687,8 @@ function NexusHub() {
           during the flight — the two never show together. Still
           96 px (SWING is now 56 px — the resize order was the
           baseball button only). Centred ✕ glyph (text, not emoji).
+          Dec 9, 2026: wears the registered hub-baseball-quit-orb graphic as its
+          face; the ✕ glyph stays underneath as the fallback if the image fails.
           The FLIGHT AXIS pill and tap hint are both hidden during
           flight, so nothing contests this corner while it is up. */}
       {(baseballQuitVisible) && (
@@ -1672,6 +1700,11 @@ function NexusHub() {
           aria-label="Quit the flight"
           title="Quit"
         >
+          <span aria-hidden="true" style={{ position: 'absolute', inset: 0, borderRadius: '50%', overflow: 'hidden', pointerEvents: 'none' }}>
+            <img src={HUB_BASEBALL_QUIT_ORB_FACE} alt="" aria-hidden="true" draggable={false}
+              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+              onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+          </span>
           <span className="text-white text-4xl leading-none" aria-hidden="true">✕</span>
         </button>
       )}
@@ -2061,14 +2094,21 @@ function NexusHub() {
                 lamp in a street-light housing at the bottom of the menu.
                 Part 12: text-only like the other buttons — the lamp
                 image is out, the Ω glyph carries it, and the gold label
-                below stays. */}
+                below stays. Dec 9, 2026: the button now wears the registered
+                hub-omega-portal graphic as its face; the Ω glyph stays
+                underneath as the fallback if the image fails. */}
             <div className="flex flex-col items-center">
               <button
                 type="button"
                 onClick={chooseOmegaPortal}
                 aria-label="Omega Portal"
-                className={`flex h-[72px] w-[72px] items-center justify-center rounded-full text-3xl font-black ${dialogStyles.btn}`}
+                className={`relative flex h-[72px] w-[72px] items-center justify-center overflow-hidden rounded-full text-3xl font-black ${dialogStyles.btn}`}
               >
+                <span aria-hidden="true" style={{ position: 'absolute', inset: 0, borderRadius: '50%', overflow: 'hidden', pointerEvents: 'none' }}>
+                  <img src={HUB_OMEGA_PORTAL_FACE} alt="" aria-hidden="true" draggable={false}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                    onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+                </span>
                 <span aria-hidden="true">Ω</span>
               </button>
               <div className="mt-2 text-xs font-bold tracking-widest text-amber-200/90">Ω OMEGA PORTAL</div>
@@ -2208,3 +2248,4 @@ export default function NexusHubPage() {
     </LanguageProvider>
   );
 }
+
