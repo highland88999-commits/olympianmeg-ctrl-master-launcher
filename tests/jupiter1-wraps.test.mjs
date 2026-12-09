@@ -65,8 +65,8 @@ test('every wrap-plan row resolves to a registered catalog entry with the right 
   }
 });
 
-test('the 42 Jupiter 1 wraps are registered exactly once each (catalog 515 -> 521 with the 6 follow-up wraps)', () => {
-  assert.equal(TEXTURE_DATABASE.length, 521);
+test('the 42 Jupiter 1 wraps are registered exactly once each (catalog 515 -> 545 with the 6 follow-up wraps + 24 god-planet graphics)', () => {
+  assert.equal(TEXTURE_DATABASE.length, 545);
   const j1 = TEXTURE_DATABASE.filter((t) => t.file && t.file.startsWith('/textures/jupiter1/'));
   assert.equal(j1.length, 42);
   const ids = j1.map((t) => t.id);
