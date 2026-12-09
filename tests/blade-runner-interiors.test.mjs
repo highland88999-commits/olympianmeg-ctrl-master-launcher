@@ -640,7 +640,12 @@ test('55 remaining registration: Wallace + K\'s + LAPD + Vegas + ruins in the ca
   // exist (Phase 2/3/4 not built). They are registered so Phase 2/3/4
   // construction can build on them. The 2 Phase 1 extras are covered
   // by the Phase 1 test above (tyrell/bradbury now 10 each).
-  const wallace = TEXTURE_DATABASE.filter((t) => t.id.startsWith('wallace-'));
+  // The 5 Phase 4 Wallace creche graphics also start with 'wallace-'
+  // but belong to Phase 4 (see the Phase 4 test below) — excluded here.
+  // The 2 Phase 2 creche graphics (wallace-creche-wall + -floor) stay
+  // counted: they arrived with the 55, so the count is still 10.
+  const phase4Creche = new Set(['wallace-creche-ceiling', 'wallace-creche-birthing-table', 'wallace-creche-lamp', 'wallace-creche-glass', 'wallace-creche-instruments']);
+  const wallace = TEXTURE_DATABASE.filter((t) => t.id.startsWith('wallace-') && !phase4Creche.has(t.id));
   const k = TEXTURE_DATABASE.filter((t) => t.id.startsWith('k-') && !t.id.startsWith('kit-'));
   const lapd = TEXTURE_DATABASE.filter((t) => t.id.startsWith('lapd2099-'));
   const vegas = TEXTURE_DATABASE.filter((t) => t.id.startsWith('vegas-'));
@@ -687,6 +692,93 @@ test('55 remaining registration: Wallace + K\'s + LAPD + Vegas + ruins in the ca
   for (const t of [...wallace, ...k, ...lapd, ...vegas, ...ruins]) {
     assert.ok(t.use.includes(`Phase ${phaseOf(t)}`), `${t.id} use names Phase ${phaseOf(t)}`);
   }
+});
+
+test('Phase 4 registration: 89 named-buildings graphics in the catalog under exact zip filenames', () => {
+  // The 11 zips verified 11/11, 89/89, 0 problems; registered Dec 9.
+  // Their interiors do not exist yet (Phase 4 not built). They are
+  // registered so Phase 4 construction can build on them. The Wallace
+  // creche is a room inside Wallace HQ, not its own building.
+  const byPrefix = (p) => TEXTURE_DATABASE.filter((t) => t.id.startsWith(p));
+  const ennis = byPrefix('ennis-');
+  const lapd1982 = byPrefix('lapd1982-');
+  const lapd2049 = byPrefix('lapd2049-');
+  const orphanage = byPrefix('orphanage-');
+  const sapper = byPrefix('sapper-');
+  const stelline = byPrefix('stelline-');
+  // 7 wallace-creche- graphics in total: the 2 Phase 2 wall + floor
+  // (registered Dec 7) and the 5 Phase 4 ones below.
+  const crecheAll = byPrefix('wallace-creche-');
+  const creche = crecheAll.filter((t) => !['wallace-creche-wall', 'wallace-creche-floor'].includes(t.id));
+  const bebeto = byPrefix('bebeto-');
+  const olwen = byPrefix('olwen-');
+  const snakepit = byPrefix('snakepit-');
+  const yukon = byPrefix('yukon-');
+  assert.equal(ennis.length, 8, 'catalog holds all 8 Ennis apartment graphics');
+  assert.equal(lapd1982.length, 9, 'catalog holds all 9 LAPD HQ 1982 graphics');
+  assert.equal(lapd2049.length, 9, 'catalog holds all 9 LAPD HQ 2049 graphics');
+  assert.equal(orphanage.length, 10, 'catalog holds all 10 Orphanage graphics');
+  assert.equal(sapper.length, 8, "catalog holds all 8 Sapper's farm graphics");
+  assert.equal(stelline.length, 8, "catalog holds all 8 Stelline lab graphics");
+  assert.equal(crecheAll.length, 7, 'catalog holds all 7 Wallace creche graphics (2 Phase 2 + 5 Phase 4)');
+  assert.equal(creche.length, 5, 'catalog holds all 5 Phase 4 Wallace creche graphics');
+  assert.equal(WRAP_PLAN['wallace-hq-creche'].length, 7, 'creche wrap plan covers all 7 surfaces (2 Phase 2 wall + floor, 5 Phase 4)');
+  assert.equal(bebeto.length, 8, "catalog holds all 8 Bebeto's apartment graphics");
+  assert.equal(olwen.length, 7, "catalog holds all 7 Olwen's home graphics");
+  assert.equal(snakepit.length, 9, 'catalog holds all 9 Snake Pit graphics');
+  assert.equal(yukon.length, 8, 'catalog holds all 8 Yukon Hotel graphics');
+  // Exact zip filenames, in the designated building folders (the
+  // designations are settled — no TBD folders for Phase 4).
+  const folderFor = (t) => {
+    if (t.id.startsWith('ennis-')) return 'teal-city-b47';
+    if (t.id.startsWith('lapd1982-')) return 'teal-city-b89';
+    if (t.id.startsWith('lapd2049-')) return 'gold-city-b87';
+    if (t.id.startsWith('orphanage-')) return 'gold-city-b118';
+    if (t.id.startsWith('sapper-')) return 'gold-city-b7';
+    if (t.id.startsWith('stelline-')) return 'gold-city-b10';
+    if (t.id.startsWith('wallace-creche-')) return 'wallace-hq';
+    if (t.id.startsWith('bebeto-')) return 'gold-city-b63';
+    if (t.id.startsWith('olwen-')) return 'gold-city-b36';
+    if (t.id.startsWith('snakepit-')) return 'teal-city-b85';
+    if (t.id.startsWith('yukon-')) return 'teal-city-b87';
+    return null;
+  };
+  const all = [...ennis, ...lapd1982, ...lapd2049, ...orphanage, ...sapper, ...stelline, ...creche, ...bebeto, ...olwen, ...snakepit, ...yukon];
+  assert.equal(all.length, 89, 'catalog holds all 89 Phase 4 graphics');
+  for (const t of all) {
+    assert.equal(t.file, `/textures/blade-runner/${folderFor(t)}/${t.id}.jpg`, `${t.id} file path`);
+    assert.ok(existsSync(`public${t.file}`), `${t.id}: ${t.file} exists in the tree`);
+    assert.equal(t.status, 'current', `${t.id} is current`);
+    assert.equal(t.width, 1170, `${t.id} width`);
+    assert.equal(t.height, 1170, `${t.id} height`);
+    assert.ok(t.use.includes('Phase 4'), `${t.id} use names Phase 4`);
+  }
+  // The designated IDs ride in the catalog use field for Phase 0.
+  assert.ok(textureById('ennis-ceiling-block').use.includes('teal-city-b47'), 'Ennis use names teal-city-b47');
+  assert.ok(textureById('lapd1982-hall-wall-marble').use.includes('teal-city-b89'), 'LAPD 1982 use names teal-city-b89');
+  assert.ok(textureById('lapd2049-joshi-office-wall').use.includes('gold-city-b87'), 'LAPD 2049 use names gold-city-b87');
+  assert.ok(textureById('orphanage-workhall-wall').use.includes('gold-city-b118'), 'Orphanage use names gold-city-b118');
+  assert.ok(textureById('sapper-farmhouse-wall').use.includes('gold-city-b7'), "Sapper's use names gold-city-b7");
+  assert.ok(textureById('stelline-lab-wall').use.includes('gold-city-b10'), 'Stelline use names gold-city-b10');
+  assert.ok(textureById('wallace-creche-ceiling').use.includes('wallace-hq-creche'), 'Creche use names wallace-hq-creche');
+  assert.ok(textureById('bebeto-wall-caribbean').use.includes('gold-city-b63'), "Bebeto's use names gold-city-b63");
+  assert.ok(textureById('olwen-wall').use.includes('gold-city-b36'), "Olwen's use names gold-city-b36");
+  assert.ok(textureById('snakepit-club-wall').use.includes('teal-city-b85'), 'Snake Pit use names teal-city-b85');
+  assert.ok(textureById('yukon-room-wall').use.includes('teal-city-b87'), 'Yukon use names teal-city-b87');
+  // Every WRAP_PLAN row for the 11 buildings is delivered and its
+  // catalog id resolves; the missing list stays empty.
+  for (const key of ['teal-city-b47', 'teal-city-b89', 'gold-city-b87', 'gold-city-b118', 'gold-city-b7', 'gold-city-b10', 'wallace-hq-creche', 'gold-city-b63', 'gold-city-b36', 'teal-city-b85', 'teal-city-b87']) {
+    const rows = WRAP_PLAN[key];
+    assert.ok(rows && rows.length > 0, `${key} has no wrap-plan rows`);
+    for (const r of rows) {
+      assert.ok(r.catalogId, `${key} ${r.surface} has a catalog id`);
+      assert.ok(textureById(r.catalogId), `${key} ${r.surface} catalog id resolves`);
+      assert.equal(r.status, 'delivered', `${key} ${r.surface} is delivered`);
+    }
+  }
+  assert.equal(missingGraphics().length, 0, 'nothing is missing');
+  // Q7: Olwen's shared bed was deliberately NOT prompted — no such graphic.
+  assert.equal(textureById('olwen-shared-bed'), null, "olwen-shared-bed was not prompted (Q7, Merlin's call alone)");
 });
 
 test('§18 (CORRECTED): named-building wall prompts stand as written — nothing collapses to one wrap', () => {
