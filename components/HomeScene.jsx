@@ -2774,7 +2774,7 @@ function HubScene({
             {/* Hub satellite constellation — 24 god planets on ring 3.
                 The floating video button's satellite menu is the single way
                 into programs; the rings no longer launch anything. */}
-            {!['diving_to_street', 'earth_roam'].includes(appState) && <GodOrbitRings />}
+            {!['diving_to_street', 'earth_roam'].includes(appState) && <GodOrbitRings angleViewRef={angleViewRef} />}
             {/* THE HUB PORTALS (Merlin, 2026-11-13): two horizontal
                 nanite discs — Heaven above the tower top (locked
                 until 1 Nether Realm visit), Nether below Earth.
