@@ -1191,6 +1191,23 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
         if (angleViewRef && angleViewRef.current) angleViewRef.current.requested = false;
         const shipRef = shipInteriorRef.current;
         const insideShip = shipRef.shipId;
+        // COCKPIT FLASH (cockpit-godsize round, Merlin Dec 9, 2026):
+        // the entry fade stays black until the interior scene has
+        // actually mounted (or 1 s passes) — the camera teleports
+        // the moment the fade peaks, a frame or two before React
+        // commits the scene, and on a loaded phone that gap was
+        // long enough for the hub to show through the unrendered
+        // walls before the wall wrap covered it. Lifting here
+        // (after the commit) means the walls are up before the
+        // fade clears.
+        if (shipRef.fadeLift) {
+          const ready = shipRef.interiorReady || Date.now() - (shipRef.enteredAtMs || 0) > 1000;
+          if (ready) {
+            const lift = shipRef.fadeLift;
+            shipRef.fadeLift = null;
+            lift();
+          }
+        }
         const exitFrame = shipInteriorExitFrame(insideShip);
         const local = shipRef.local || shipInteriorEntry(insideShip);
         // Tap exit (the interior exit pane, or Home on any console)
@@ -1206,6 +1223,7 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
               camera.rotation.set(camera.rotation.x, spot.exitYaw, 0);
             }
             shipRef.shipId = null;
+            shipRef.fadeLift = null;
             shipRef.exitAt = state.clock.elapsedTime;
             shipRef.local = null;
             shipRef.exiting = false;
@@ -1252,6 +1270,7 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
                 camera.rotation.set(camera.rotation.x, spot.exitYaw, 0);
               }
               shipRef.shipId = null;
+              shipRef.fadeLift = null;
               shipRef.exitAt = state.clock.elapsedTime;
               shipRef.local = null;
               shipRef.exiting = false;
@@ -1453,7 +1472,11 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
         const boardSpot = { x: camera.position.x, y: camera.position.y, z: camera.position.z, exitYaw: boardPortal ? boardPortal.exitYaw : camera.rotation.y };
         const boardEntry = shipCockpitEntry(boardId);
         shipInteriorRef.current.entering = true;
-        startShipFade(shipFadeRef && shipFadeRef.current, () => {
+        // Was this interior already mounted (preload)? Then the
+        // scene is already up and the fade can lift at once —
+        // otherwise the scene reports ready after its commit.
+        const boardWasMounted = shipInteriorRef.current.mounted === boardId;
+        const boardFadeLift = startShipFade(shipFadeRef && shipFadeRef.current, () => {
           if (shipInteriorRef.current.mounted && shipInteriorRef.current.mounted !== boardId) {
             setMountedShip(null);
           }
@@ -1464,6 +1487,8 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
           shipInteriorRef.current.entryYaw = boardEntry ? boardEntry.yaw : boardSpot.exitYaw;
           shipInteriorRef.current.local = boardEntry ? { x: boardEntry.x, y: boardEntry.y, z: boardEntry.z, vy: 0 } : null;
           shipInteriorRef.current.entering = false;
+          shipInteriorRef.current.interiorReady = boardWasMounted;
+          shipInteriorRef.current.enteredAtMs = Date.now();
           if (boardEntry) {
             camera.position.set(
               SHIP_INTERIOR_POCKET[0] + boardEntry.x,
@@ -1473,7 +1498,8 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
             camera.rotation.order = 'YXZ';
             camera.rotation.set(camera.rotation.x, boardEntry.yaw, 0);
           }
-        });
+        }, { manualLift: true });
+        shipInteriorRef.current.fadeLift = boardFadeLift;
       }
 
       const moveX = controls.current.moveX + (controls.current.keyD - controls.current.keyA);
@@ -1520,7 +1546,8 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
             shipInteriorRef.current.boardRequested = null;
             const spot = { x: prevX, y: prevY, z: prevZ, exitYaw: entered.exitYaw };
             const entry = shipInteriorEntry(entered.interiorId);
-            startShipFade(shipFadeRef && shipFadeRef.current, () => {
+            const entryWasMounted = shipInteriorRef.current.mounted === entered.interiorId;
+            const entryFadeLift = startShipFade(shipFadeRef && shipFadeRef.current, () => {
               if (shipInteriorRef.current.mounted && shipInteriorRef.current.mounted !== entered.interiorId) {
                 setMountedShip(null);
               }
@@ -1531,6 +1558,8 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
               shipInteriorRef.current.entryYaw = entered.entryYaw;
               shipInteriorRef.current.local = entry ? { x: entry.x, y: entry.y, z: entry.z, vy: 0 } : null;
               shipInteriorRef.current.entering = false;
+              shipInteriorRef.current.interiorReady = entryWasMounted;
+              shipInteriorRef.current.enteredAtMs = Date.now();
               if (entry) {
                 camera.position.set(
                   SHIP_INTERIOR_POCKET[0] + entry.x,
@@ -1540,7 +1569,8 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
                 camera.rotation.order = 'YXZ';
                 camera.rotation.set(camera.rotation.x, entry.yaw, 0);
               }
-            });
+            }, { manualLift: true });
+            shipInteriorRef.current.fadeLift = entryFadeLift;
             return; // skip the hub collision — the fade/teleport owns the camera now
           }
         }
@@ -2449,6 +2479,12 @@ function HubScene({
   const onRequestShipExit = useCallback(() => {
     if (shipInteriorRef.current) shipInteriorRef.current.exitRequested = true;
   }, []);
+  // COCKPIT FLASH (cockpit-godsize round, Merlin Dec 9, 2026): the
+  // interior scene reports when it has committed, so the entry
+  // fade can lift knowing the walls are up before it clears.
+  const onShipInteriorReady = useCallback(() => {
+    if (shipInteriorRef.current) shipInteriorRef.current.interiorReady = true;
+  }, []);
 
   // CLICK-TO-ENTER (Venus Port round, Dec 8 ~05:58): tapping a
   // docked ship (or its airlock frame) boards it — the walker
@@ -2623,7 +2659,7 @@ function HubScene({
                 the dock — the three ships parked near the Venus Port
                 platform, so the player can see what they are building
                 toward. Same gate as the Venus port. */}
-            {!['diving_to_street', 'earth_roam'].includes(appState) && <ShipsDock mountedShip={mountedShip} onRequestExit={onRequestShipExit} onBoardShip={onBoardShip} />}
+            {!['diving_to_street', 'earth_roam'].includes(appState) && <ShipsDock mountedShip={mountedShip} onRequestExit={onRequestShipExit} onBoardShip={onBoardShip} onInteriorReady={onShipInteriorReady} />}
             {/* User-forged planets on the outward spiral (Merlin, 2026-10-30) */}
             {!['diving_to_street', 'earth_roam'].includes(appState) && <UserPlanets />}
             {/* The planetary system's grand rainbow rings — fixed frame
