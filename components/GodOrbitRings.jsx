@@ -61,7 +61,7 @@ import {
 } from '@/lib/hub-orbit-rings';
 import { godPlanetWrap } from '@/lib/hub-planet-wraps';
 import { godPlanetSurface, godPlanetZips } from '@/lib/hub/wraps';
-import { PLANET_SURFACE_EMISSIVE_INTENSITY } from '@/lib/ships/glow';
+import { PLANET_SURFACE_EMISSIVE_INTENSITY, PLANET_GLOW_SHELL_SCALE } from '@/lib/ships/glow';
 import { useHubWrapTextures, wrapTextureForHub } from './hub/hubTextures';
 import { registerCollider, unregisterCollider } from '@/lib/hub-collision';
 
@@ -240,6 +240,23 @@ function HubSatellite({ band, index, blendRef, textures }) {
     return registerGlowMaterial(hullMat, anchor);
   }, [hullMat]);
 
+  // GOD-PLANET GLOW SHELL (Merlin, Dec 9, 2026): the light inside —
+  // the same additive atmosphere halo the hub planets wear
+  // (HomeScene.jsx PlanetGlowShell), Mars wears (MarsBackground)
+  // and Earth wears, in this god's own colour, so the graphic
+  // glows at the same lighting as everything else. Same shader,
+  // same 1.04 scale (PLANET_GLOW_SHELL_SCALE). A shader material
+  // has no emissiveIntensity, so the distance driver leaves it
+  // alone — exactly like the hub planets' shells, whose brightness
+  // is constant while the surface ramps underneath.
+  const shellUniforms = useMemo(
+    () => ({ glowColor: { value: new THREE.Color(band.color) } }),
+    [band.color]
+  );
+  useEffect(() => {
+    shellUniforms.glowColor.value.set(band.color);
+  }, [shellUniforms, band.color]);
+
   return (
     <group ref={tiltRef} rotation={[0, 0, band.tiltRad]}>
       {/* The band torus is SHARED now (symmetry round, Dec 8, 2026):
@@ -250,6 +267,34 @@ function HubSatellite({ band, index, blendRef, textures }) {
         <mesh>
           <sphereGeometry args={[SAT_RADIUS, 32, 24]} />
           <primitive object={hullMat} attach="material" />
+        </mesh>
+        {/* God-planet glow shell — the light inside (see above). */}
+        <mesh scale={[PLANET_GLOW_SHELL_SCALE, PLANET_GLOW_SHELL_SCALE, PLANET_GLOW_SHELL_SCALE]}>
+          <sphereGeometry args={[SAT_RADIUS, 48, 48]} />
+          <shaderMaterial
+            blending={THREE.AdditiveBlending}
+            side={THREE.BackSide}
+            transparent={true}
+            depthWrite={false}
+            uniforms={shellUniforms}
+            vertexShader={`
+              varying vec3 vNormalWorld;
+              void main() {
+                vNormalWorld = normalize((modelMatrix * vec4(normal, 0.0)).xyz);
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+              }
+            `}
+            fragmentShader={`
+              uniform vec3 glowColor;
+              varying vec3 vNormalWorld;
+              void main() {
+                vec3 cameraDir = normalize(cameraPosition - vNormalWorld);
+                float intensity = pow(0.6 - dot(normalize(vNormalWorld), cameraDir), 2.0);
+                vec3 atmosphere = glowColor * intensity;
+                gl_FragColor = vec4(atmosphere, 1.0) * (intensity * 1.5);
+              }
+            `}
+          />
         </mesh>
         {/* Equatorial accent ring in the god's color — same band graphic,
             tinted per god. */}
