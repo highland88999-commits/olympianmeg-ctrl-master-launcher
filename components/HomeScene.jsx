@@ -49,7 +49,7 @@ import { resolveSurfaceCharacterId, getEmbodiment } from '../lib/characters/embo
 import { recenterLookOffset } from '../lib/planet-walker';
 import { dismountPosition, DISMOUNT_EYE } from '../lib/rider-state';
 import { flightAxisMove, bikeAxisInput } from '../lib/flight-axis';
-import { ANGLE_VIEW_BASE_SPEED, ANGLE_VIEW_SPEED_MULT, angleViewTarget, angleViewStep, angleViewYawPitch, angleViewHasInput, angleViewHomeTarget, angleViewEaseFactor, angleViewToggleLeg } from '../lib/hub-angle-view';
+import { ANGLE_VIEW_BASE_SPEED, ANGLE_VIEW_SPEED_MULT, angleViewTarget, angleViewStep, angleViewYawPitch, angleViewHasInput, angleViewHomeTarget, angleViewEaseFactor, angleViewToggleLeg, hubHomeTarget } from '../lib/hub-angle-view';
 import { treeVisible } from '../lib/seasonal/seasons';
 import { angledGarlandTransform, garlandRingPosition, alternateBlinkFactor, GARLAND_BAUBLE_COUNT, GARLAND_LIGHT_COUNT } from '../lib/seasonal/hub-christmas-fx';
 import SeasonalDecor, { SeasonToast, TrophyOverlay } from './SeasonalDecor';
@@ -875,7 +875,7 @@ function HubGliderMesh({ gliderRef, gliderStateRef, gliderVariant }) {
   return <primitive object={group} />;
 }
 
-function SequenceController({ launchState, setLaunchState, portalTex, payloadTex, targetRoute, controls, flightAxis, dropTarget, bikeRef, gliderRef, gliderStateRef, gliderVariant, onBikeDismount, onSatellitePortal, sunPullRef, onSunPullDone, baseballFlightRef, shipInteriorRef, setMountedShip, shipFadeRef, angleViewRef, sunExit }) {
+function SequenceController({ launchState, setLaunchState, portalTex, payloadTex, targetRoute, controls, flightAxis, dropTarget, bikeRef, gliderRef, gliderStateRef, gliderVariant, onBikeDismount, onSatellitePortal, sunPullRef, onSunPullDone, baseballFlightRef, shipInteriorRef, setMountedShip, shipFadeRef, angleViewRef, homeFlightRef, sunExit }) {
   const { camera } = useThree();
   const router = useRouter(); 
   const bulletRef = useRef();
@@ -1187,8 +1187,10 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
       if (shipInteriorRef && shipInteriorRef.current.shipId) {
         // ANGLE VIEW (Merlin, Dec 8, 2026): a request made inside a
         // ship interior is cleared here, never fired on exit — the
-        // flight only ever starts from open freeroam.
+        // flight only ever starts from open freeroam. The home flight
+        // (Merlin, Dec 9, 2026) clears the same way.
         if (angleViewRef && angleViewRef.current) angleViewRef.current.requested = false;
+        if (homeFlightRef && homeFlightRef.current) homeFlightRef.current.requested = false;
         const shipRef = shipInteriorRef.current;
         const insideShip = shipRef.shipId;
         // COCKPIT FLASH (cockpit-godsize round, Merlin Dec 9, 2026):
@@ -1446,7 +1448,109 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
         }
       }
 
-      if (!angleFlying && (controls.current.lookDeltaX !== 0 || controls.current.lookDeltaY !== 0)) {
+      // HUB HOME FLIGHT (Merlin, Dec 9, 2026): the home orb flies the
+      // user back to the hub's initial spawn point — the landing spot
+      // a fresh load lands on (lib/hub-landing-spot.js, via
+      // hubHomeTarget in lib/hub-angle-view.js). Same eased glide as
+      // the angle-view return (165 u/s top speed, eased in-out, zoom
+      // gliding home with the flight), landing EXACTLY on the spawn
+      // pose: position, look, zoom. A tap mid-flight is ignored — the
+      // flight is already taking them home. Any stick/key/look input
+      // cancels the flight the moment the user takes over (and hands
+      // the zoom back to where it was when they tapped home, so
+      // cancelling never strands them at the home zoom). The flight
+      // never runs inside a ship interior: a request made inside is
+      // cleared in the interior block above, never fired on exit.
+      const homeRef = homeFlightRef && homeFlightRef.current;
+      let homeFlying = false;
+      if (homeRef && homeRef.requested) {
+        homeRef.requested = false;
+        if (!homeRef.active) {
+          const target = hubHomeTarget();
+          homeRef.target = target;
+          homeRef.startZoom = camera.fov;
+          homeRef.active = true;
+          homeRef.legStart = [camera.position.x, camera.position.y, camera.position.z];
+          homeRef.legTotal = Math.hypot(
+            target.position[0] - camera.position.x,
+            target.position[1] - camera.position.y,
+            target.position[2] - camera.position.z,
+          );
+        }
+      }
+      if (homeRef && homeRef.active && homeRef.target) {
+        if (angleViewHasInput(controls.current)) {
+          // The user took over: stop the flight and hand the zoom back
+          // to the zoom they had when they tapped home, so cancelling
+          // never strands them at the home zoom.
+          if (controls.current) controls.current.zoom = homeRef.startZoom ?? camera.fov;
+          homeRef.active = false;
+          homeRef.target = null;
+        } else {
+          const remaining = Math.hypot(
+            homeRef.target.position[0] - camera.position.x,
+            homeRef.target.position[1] - camera.position.y,
+            homeRef.target.position[2] - camera.position.z,
+          );
+          const progress = homeRef.legTotal > 0
+            ? Math.min(1, Math.max(0, 1 - remaining / homeRef.legTotal))
+            : 1;
+          const speed = ANGLE_VIEW_BASE_SPEED * ANGLE_VIEW_SPEED_MULT
+            * angleViewEaseFactor(progress);
+          const stepped = angleViewStep({
+            from: [camera.position.x, camera.position.y, camera.position.z],
+            to: homeRef.target.position,
+            speed,
+            delta,
+          });
+          // Solid hub: keep the flight step out of geometry (the same
+          // slide/deflect rule as the stick move).
+          const safe = { x: stepped.pos[0], y: stepped.pos[1], z: stepped.pos[2] };
+          resolveFlightCollision(
+            { x: camera.position.x, y: camera.position.y, z: camera.position.z },
+            safe,
+            1.2,
+          );
+          camera.position.set(safe.x, safe.y, safe.z);
+          const yp = angleViewYawPitch({
+            from: [camera.position.x, camera.position.y, camera.position.z],
+            lookAt: homeRef.target.lookAt,
+          });
+          camera.rotation.order = 'YXZ';
+          camera.rotation.set(yp.pitch, yp.yaw, 0);
+          // The zoom glides home with the flight: the freeroam
+          // end-of-branch lerp follows controls.current.zoom, so
+          // easing the target eases the FOV.
+          if (controls.current) {
+            const eased = progress * progress * (3 - 2 * progress);
+            controls.current.zoom = THREE.MathUtils.lerp(
+              homeRef.startZoom ?? camera.fov,
+              homeRef.target.zoom,
+              eased,
+            );
+          }
+          camera.updateProjectionMatrix();
+          if (stepped.arrived) {
+            // Land EXACTLY on the spawn pose: position, look, zoom.
+            camera.position.set(
+              homeRef.target.position[0],
+              homeRef.target.position[1],
+              homeRef.target.position[2],
+            );
+            camera.rotation.order = 'YXZ';
+            camera.rotation.set(homeRef.target.pitch, homeRef.target.yaw, 0);
+            camera.fov = homeRef.target.zoom;
+            if (controls.current) controls.current.zoom = homeRef.target.zoom;
+            camera.updateProjectionMatrix();
+            homeRef.active = false;
+            homeRef.target = null;
+          } else {
+            homeFlying = true;
+          }
+        }
+      }
+
+      if (!angleFlying && !homeFlying && (controls.current.lookDeltaX !== 0 || controls.current.lookDeltaY !== 0)) {
         camera.rotation.order = 'YXZ'; 
         camera.rotation.y -= controls.current.lookDeltaX * 0.003;
         camera.rotation.x -= controls.current.lookDeltaY * 0.003;
@@ -2372,6 +2476,7 @@ function HubScene({
   sunPullRef,
   sunExit,
   angleViewRef,
+  homeFlightRef,
   onMoonClick,
   // STREAMING DRONES (Merlin, Dec 6, 2026): tap-a-drone callback +
   // the live feed angle, passed down from the wrapper (see below).
@@ -2756,6 +2861,7 @@ function HubScene({
           onSunPullDone={onSunPullDone}
           sunExit={sunExit}
           angleViewRef={angleViewRef}
+          homeFlightRef={homeFlightRef}
           baseballFlightRef={baseballFlightRef}
           shipInteriorRef={shipInteriorRef}
           setMountedShip={setMountedShip}
