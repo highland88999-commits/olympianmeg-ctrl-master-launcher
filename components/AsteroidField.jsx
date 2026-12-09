@@ -17,6 +17,9 @@ import * as THREE from 'three';
 import { orbitTime } from '@/lib/god-orbits';
 import { makeBelt, makeRng, asteroidPositionAt } from '@/lib/asteroid-belt';
 import { registerCollider, unregisterCollider } from '@/lib/hub-collision';
+import { useDistanceGlowMaterial } from './GlowDistanceDriver';
+import { PLANET_SURFACE_EMISSIVE_INTENSITY } from '@/lib/ships/glow';
+import { ASTEROID_CENTER } from '@/lib/hub-layout';
 
 // One gnarled rock geometry: icosahedron with per-vertex radial noise.
 function makeRockGeometry() {
@@ -94,11 +97,17 @@ function makeBeltWithVectors() {
 
 export default function AsteroidField() {
   const meshRef = useRef();
+  const rockMatRef = useRef();
   const rocks = useMemo(makeBeltWithVectors, []);
   const rockGeo = useMemo(makeRockGeometry, []);
   const rockTex = useMemo(makeRockTexture, []);
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const quat = useMemo(() => new THREE.Quaternion(), []);
+
+  // Glow: register the rock material against the belt centre so the
+  // shared glow ramp tracks camera-to-belt distance (the instanced
+  // mesh itself sits at the origin, ~430 units from the rocks).
+  useDistanceGlowMaterial(rockMatRef, ASTEROID_CENTER);
 
   useEffect(() => () => {
     rockGeo.dispose();
@@ -148,7 +157,15 @@ export default function AsteroidField() {
       args={[rockGeo, undefined, rocks.length]}
       frustumCulled={false}
     >
-      <meshStandardMaterial map={rockTex} roughness={0.95} metalness={0.02} />
+      <meshStandardMaterial
+        ref={rockMatRef}
+        map={rockTex}
+        emissiveMap={rockTex || undefined}
+        emissive={rockTex ? '#ffffff' : '#000000'}
+        emissiveIntensity={PLANET_SURFACE_EMISSIVE_INTENSITY}
+        roughness={0.95}
+        metalness={0.02}
+      />
       <instancedBufferAttribute attach="instanceColor" args={[colors, 3]} />
     </instancedMesh>
   );
