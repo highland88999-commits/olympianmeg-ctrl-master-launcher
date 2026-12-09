@@ -27,7 +27,7 @@ import HubPulseGlow from '@/components/HubPulseGlow';
 import BaseballButtonBall from '@/components/BaseballButtonBall';
 import GliderSummonBall from '@/components/GliderSummonBall';
 import { createGliderState } from '@/lib/hub-glider';
-import { GLIDER_VARIANTS, getGliderVariant, readGliderVariant, writeGliderVariant } from '@/lib/hub-glider-variants';
+import { getGliderVariant, readGliderVariant } from '@/lib/hub-glider-variants';
 import dialogStyles from '@/components/DialogUnified.module.css';
 import ProfileIcon from '@/components/ProfileIcon';
 import NotificationsWindow from '@/components/NotificationsWindow';
@@ -726,10 +726,14 @@ function NexusHub() {
   // scene poses, the pure summon-state ref the scene owns (J2
   // speeder pattern — the page flips appState, the scene runs the
   // summon/dismount transitions), and the picked variant, persisted
-  // client-side in localStorage (no SQL).
+  // client-side in localStorage (no SQL). The variant picker orbs
+  // are gone (Merlin, Dec 9, 2026 — removed, the home orb took
+  // their slot), so nothing picks a variant any more: SUMMON summons
+  // the stored pick — Dart, the default, for a fresh user (see
+  // lib/hub-glider-variants.js DEFAULT_GLIDER_VARIANT_ID).
   const gliderRef = useRef(null);
   const gliderStateRef = useRef(createGliderState());
-  const [gliderVariant, setGliderVariant] = useState(() => readGliderVariant());
+  const [gliderVariant] = useState(() => readGliderVariant());
   // HUB ANGLE VIEW (Merlin, Dec 8, 2026): the dedicated angle-view
   // function — a plain circle orb button, separate from normal motion.
   // The page-owned ref the scene owns the flight through: { requested,
@@ -741,6 +745,15 @@ function NexusHub() {
   // cancels. Never fires inside a ship interior (the scene clears a
   // request made there).
   const angleViewRef = useRef({ requested: false, active: false, viewing: false, returning: false, target: null, outTarget: null, home: null, legStart: null, legTotal: 0, startZoom: null });
+  // HUB HOME BUTTON (Merlin, Dec 9, 2026): the page-owned ref the
+  // scene owns the home flight through: { requested, active, target,
+  // legStart, legTotal, startZoom }. Tapping the home orb sets
+  // `requested`; the scene flies the camera to the hub's initial
+  // spawn pose (lib/hub-landing-spot.js, via hubHomeTarget in
+  // lib/hub-angle-view.js) on the angle-view return's eased glide,
+  // and any stick/key/look input cancels. Never fires inside a ship
+  // interior (the scene clears a request made there).
+  const homeFlightRef = useRef({ requested: false, active: false, target: null, legStart: null, legTotal: 0, startZoom: null });
   // Menu index: the 179 registry entries, plus Agent Forge for the owner
   // only (2026-10-28: its home is the ATHENA menu row, not the old footer
   // card). Non-owners never get the entry, so the menu's `if (!sat)` guard
@@ -1249,13 +1262,16 @@ function NexusHub() {
     angleViewRef.current.requested = true;
   };
 
-  // Glider variant pick: persisted client-side, applied to the next
-  // summon (the picker stands down while riding, so no rebuild
-  // mid-ride). An unknown id is refused by writeGliderVariant.
-  const pickGliderVariant = (id) => {
-    if (!writeGliderVariant(id)) return;
-    setGliderVariant(id);
+  // HUB HOME BUTTON (Merlin, Dec 9, 2026): tap the home orb to fly
+  // back to the hub's initial spawn point — the landing spot a fresh
+  // load lands on (lib/hub-landing-spot.js). Same gate as the angle
+  // view (hub freeroam only); the scene flies the eased glide and
+  // lands exactly on the spawn pose (position, look, zoom).
+  const goHome = () => {
+    if (appState !== 'hub_freeroam') return;
+    if (!homeFlightRef.current) return;
     try { fx.tap(); } catch {}
+    homeFlightRef.current.requested = true;
   };
 
   const handlePointerDown = (e) => {
@@ -1574,40 +1590,31 @@ function NexusHub() {
         </button>
       )}
 
-      {/* HUB SOLAR-SAIL GLIDER variant picker (Merlin, Nov 27, 2026):
-          a row of 3 small circle orbs (40 px) directly above the
-          SUMMON orb, same right column — bottom 216, 12 px clearance
-          above SUMMON's top at 204. Visible only when NOT riding;
-          tapping one selects that variant (selected one wears a
-          white ring) and SUMMON then summons it. Choice persists in
-          localStorage, client-side only. Each orb shows its variant's
-          sail colour with a small sail glyph; labels via aria-label,
-          not visible text. */}
+      {/* HUB HOME BUTTON (Merlin, Dec 9, 2026): a plain circle orb
+          that flies the user back to the initial spawn point — the hub
+          landing spot a fresh load lands on (lib/hub-landing-spot.js).
+          It takes the variant picker's old slot: bottom 216, 12 px
+          clearance above SUMMON's top at 204, same right column. Same
+          construction as the glider SUMMON orb — raw <button>, 56×56,
+          rounded-full, ui-element, z-[70], overflow-hidden, transparent
+          bg, one centred glyph (an inline SVG house) — no shared orb
+          component, no video element, no glow. Shown in hub freeroam only (same
+          gate as SUMMON). While riding the bike or glider it stands
+          down — the mounted flight owns the camera there. */}
       {(user || cloudOffline) && appState === 'hub_freeroam' && !showEarthVehicleSelect && (
-        <div
-          className="absolute z-[70] ui-element pointer-events-auto flex flex-col items-center gap-2"
-          style={{ right: 'calc(env(safe-area-inset-right, 0px) + 26px)', bottom: 'calc(env(safe-area-inset-bottom, 0px) + 216px)', ...chromeHiddenStyle }}
-          role="group"
-          aria-label="Choose a glider"
+        <button
+          type="button"
+          onClick={goHome}
+          className="absolute z-[70] ui-element pointer-events-auto rounded-full shadow-lg flex items-center justify-center overflow-hidden bg-transparent"
+          style={{ right: 'calc(env(safe-area-inset-right, 0px) + 18px)', bottom: 'calc(env(safe-area-inset-bottom, 0px) + 216px)', width: 56, height: 56, ...chromeHiddenStyle }}
+          aria-label="Home: return to the spawn point"
+          title="Home — back to spawn"
         >
-          {GLIDER_VARIANTS.map((v) => (
-            <button
-              key={v.id}
-              type="button"
-              onClick={() => pickGliderVariant(v.id)}
-              className={`rounded-full shadow-lg flex items-center justify-center overflow-hidden ${gliderVariant === v.id ? 'ring-2 ring-white' : 'ring-1 ring-white/40'}`}
-              style={{ width: 40, height: 40, backgroundColor: v.sail }}
-              aria-label={`${v.name} glider${gliderVariant === v.id ? ' (selected)' : ''}`}
-              aria-pressed={gliderVariant === v.id}
-              title={`${v.name} glider`}
-            >
-              <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" style={{ display: 'block' }}>
-                <path d="M11 2 L17 16 L11 13 Z" fill="#0b0f14" opacity="0.85" />
-                <path d="M9 2 L3 16 L9 13 Z" fill="#0b0f14" opacity="0.5" />
-              </svg>
-            </button>
-          ))}
-        </div>
+          <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true" style={{ display: 'block' }}>
+            <path d="M15 5 L27 15 L24 15 L24 26 L6 26 L6 15 L3 15 Z" fill="none" stroke="#ffffff" strokeWidth="2" strokeLinejoin="round" />
+            <path d="M12 26 L12 19 L18 19 L18 26" fill="none" stroke="#ffffff" strokeWidth="2" strokeLinejoin="round" />
+          </svg>
+        </button>
       )}
 
       {/* HUB ANGLE VIEW orb (Merlin, Dec 8, 2026): the dedicated
@@ -1624,8 +1631,8 @@ function NexusHub() {
           transparent bg, one centred glyph (an inline SVG: the system
           as a circle with the angled sight line rising out of it) —
           no shared orb component, no video element, no glow. Slot: right 18,
-          bottom 364 — 12 px clearance above the variant picker's top
-          edge at 352, matching the hub's ~14 px clearance habit.
+          bottom 364 — above the home orb's top edge at 272 (the home
+          orb took the variant picker's old slot, bottom 216–272).
           Shown in hub freeroam only (same gate as SUMMON). While
           riding the bike or glider it stands down — the mounted
           flight owns the camera there. TRAP (same as the glider
@@ -1874,6 +1881,7 @@ function NexusHub() {
         gliderStateRef={gliderStateRef}
         gliderVariant={gliderVariant}
         angleViewRef={angleViewRef}
+        homeFlightRef={homeFlightRef}
         earthQuatRef={earthQuatRef}
         earthFocus={earthFocus}
         pendingDest={pendingDest}
