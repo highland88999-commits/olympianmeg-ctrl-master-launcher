@@ -28,8 +28,13 @@
 // the portal frames and the hub entry test all refresh from the
 // saved fleet; the just-built ship stays off the dock row while it
 // sits on the platform (one of each class) and joins the dock on
-// reload. The platform-spawned ship has no airlock portal yet —
-// that is a follow-up, recorded in the round's STATE.md.
+// reload. The platform-spawned ship carries its own airlock portal
+// (platform airlock round, Dec 9, 2026 — platformAirlockPortal in
+// lib/ships/venus-port.js): tap its gold frame to board from the
+// cockpit, or walk through it to the decks, exactly like a docked
+// ship. The build event tells the hub which port spawned it (the
+// `index` prop, from HomeScene's mount line), so the frame and the
+// entry test sit on the right platform.
 //
 // Mounted by components/HomeScene.jsx — the ONE HomeScene touch
 // for this part, a single delimited mount line. Self-contained:
@@ -95,7 +100,7 @@ function PlatformSpawnedShip({ shipId }) {
   );
 }
 
-export default function VenusPort({ anchor = null }) {
+export default function VenusPort({ anchor = null, index = 0 }) {
   const [panelOpen, setPanelOpen] = useState(false);
   const [inside, setInside] = useState(false);
   const [notice, setNotice] = useState('');
@@ -216,7 +221,7 @@ export default function VenusPort({ anchor = null }) {
     // The purchase spawns on the platform, and the dock, the portal
     // frames and the hub entry test refresh from the saved fleet.
     setSpawnedShipId(shipId);
-    notifyFleetChanged(shipId);
+    notifyFleetChanged(shipId, index);
     setNotice('Ship built — it is waiting on the platform.');
   }
 
