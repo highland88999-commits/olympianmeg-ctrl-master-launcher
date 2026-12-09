@@ -2,7 +2,7 @@
 // Run: node tests/billboard-ads.test.mjs (from the repo root).
 //
 // Rules under test:
-// - Numbers are the preset 1–44 run; company 1–80 chars; links https
+// - Numbers are the preset 1–96 run; company 1–80 chars; links https
 //   only (http, javascript:, data:, credentials all rejected).
 // - Creatives: image ≤ 8 MB, video ≤ 50 MB, storage URLs only.
 // - Rotation interval defaults to 15 s, allowed 5–60 s.
@@ -58,11 +58,11 @@ function check(name, fn) {
 const PREFIX = 'https://example.supabase.co/storage/v1/object/public/billboard-creatives/';
 
 // --- validation ---
-check('billboard numbers: 1 and 44 valid, 0/45/fractions invalid', () => {
+check('billboard numbers: 1 and 96 valid, 0/97/fractions invalid', () => {
   assert.equal(isValidBillboardNumber(1), true);
-  assert.equal(isValidBillboardNumber(44), true);
+  assert.equal(isValidBillboardNumber(96), true);
   assert.equal(isValidBillboardNumber(0), false);
-  assert.equal(isValidBillboardNumber(45), false);
+  assert.equal(isValidBillboardNumber(97), false);
   assert.equal(isValidBillboardNumber(1.5), false);
 });
 
@@ -118,7 +118,8 @@ check('ad entry validation: valid passes; hotlink and missing creative rejected'
 
 check('removal rows validate by number + company + link', () => {
   assert.deepEqual(validateRemovalRow({ billboardNumber: 7, companyName: 'Acme', linkUrl: 'https://acme.example/' }), []);
-  assert.ok(validateRemovalRow({ billboardNumber: 45, companyName: 'Acme', linkUrl: 'https://acme.example/' }).length > 0);
+  assert.deepEqual(validateRemovalRow({ billboardNumber: 96, companyName: 'Acme', linkUrl: 'https://acme.example/' }), []);
+  assert.ok(validateRemovalRow({ billboardNumber: 97, companyName: 'Acme', linkUrl: 'https://acme.example/' }).length > 0);
 });
 
 // --- manifest mapping ---
@@ -204,9 +205,9 @@ check('queue route writes no live table (staging only)', () => {
   assert.ok(src.includes("status', 'sent'") || src.includes('sent'), 'send exists');
 });
 
-check('manager page: fortune strip 1–44, Add to Queue, Send, Add Ad, not-live copy', () => {
+check('manager page: fortune strip 1–96, Add to Queue, Send, Add Ad, not-live copy', () => {
   const src = read('app/ad-spaces/page.jsx');
-  assert.ok(src.includes('length: 44') || src.includes('Array.from({ length: 44'), '44 number chips');
+  assert.ok(src.includes('length: 96') || src.includes('Array.from({ length: 96'), '96 number chips');
   assert.ok(src.includes('ADD TO QUEUE'), 'per-entry Add to Queue button');
   assert.ok(src.includes('SEND TO MUSE'), 'Send button');
   assert.ok(src.includes('ADD AD'), 'Add Ad button under entries');
@@ -244,7 +245,12 @@ check('ownership cap: satellite mapping is 4 billboards per satellite', () => {
   assert.equal(satelliteForBillboard(5), 1);
   assert.equal(satelliteForBillboard(44), 10);
   assert.equal(satelliteForBillboard(0), null);
-  assert.equal(satelliteForBillboard(45), null);
+  // Dec 9, 2026: the 44-cap is raised to 96, so boards 45–96 are real
+  // boards on satellites 11–23 (tower 11 holds 45–48, …, tower 23
+  // holds 93–96); only 97+ is out of range now.
+  assert.equal(satelliteForBillboard(45), 11);
+  assert.equal(satelliteForBillboard(96), 23);
+  assert.equal(satelliteForBillboard(97), null);
   assert.equal(normalizeCompany('  Acme '), 'acme');
 });
 
