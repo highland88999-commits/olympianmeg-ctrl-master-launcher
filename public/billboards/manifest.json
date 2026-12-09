@@ -1,4 +1,1349 @@
 {
   "version": 1,
-  "billboards": {}
+  "billboards": {
+    "1": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "2": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "3": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "4": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "5": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "6": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "7": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "8": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "9": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "10": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "11": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "12": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "13": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "14": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "15": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "16": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "17": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "18": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "19": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "20": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "21": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "22": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "23": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "24": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "25": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "26": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "27": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "28": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "29": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "30": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "31": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "32": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "33": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "34": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "35": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "36": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "37": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "38": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "39": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "40": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "41": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "42": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "43": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "44": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "45": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "46": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "47": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "48": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "49": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "50": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "51": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "52": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "53": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "54": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "55": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "56": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "57": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "58": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "59": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "60": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "61": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "62": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "63": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "64": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "65": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "66": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "67": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "68": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "69": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "70": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "71": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "72": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "73": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "74": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "75": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "76": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "77": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "78": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "79": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "80": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "81": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "82": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "83": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "84": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "85": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "86": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "87": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "88": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "89": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "90": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "91": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "92": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "93": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "94": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "95": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    },
+    "96": {
+      "intervalSeconds": 15,
+      "entries": [
+        {
+          "company": "Olympus",
+          "link": "https://olympusverse.com",
+          "creativeType": "image",
+          "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+          "house": true,
+          "publishedAt": "2026-12-09T18:55:52Z",
+          "createdAt": "2026-12-09T18:55:52Z"
+        }
+      ]
+    }
+  }
 }
