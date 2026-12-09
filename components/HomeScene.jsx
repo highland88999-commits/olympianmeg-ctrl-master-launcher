@@ -103,7 +103,7 @@ import {
   startShipFade,
 } from '../lib/ships/mount';
 import { loadFleet, FLEET_CHANGED_EVENT } from '../lib/ships/fleet';
-import { visibleDockLayout, visibleDockShipIds, spacePortAnchor } from '../lib/ships/venus-port';
+import { visibleDockLayout, visibleDockShipIds, spacePortAnchor, platformAirlockPortal } from '../lib/ships/venus-port';
 import { PLANET_GLOW_SHELL_SCALE, PLANET_SURFACE_EMISSIVE_INTENSITY, VENUS_RAINBOW_RING } from '../lib/ships/glow';
 import { GlowDistanceDriver, useDistanceGlowMaterial } from './GlowDistanceDriver';
 import { sunColorScale, AMBIENT_FLOOR } from '../lib/glow-distance';
@@ -908,8 +908,9 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
   // entry test and the rendered frames can never drift apart.
   // The dock is no longer static after mount — a build at the
   // port dispatches ships:fleet-changed, and the portals refresh
-  // from the saved fleet (the just-built ship has no portal yet —
-  // it joins the dock row, and gains its portal, on reload).
+  // from the saved fleet. The just-built ship keeps its own
+  // platform portal (platform airlock round, Dec 9, 2026) until
+  // it joins the dock row — and gains its dock portal — on reload.
   // Symmetry round (Dec 8, 2026): the dock rides with the reference
   // port (port #1 on ring 4) — its platform + its anchor are the
   // frames' inputs, not Venus's centre.
@@ -922,10 +923,23 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
     const onFleetChanged = (e) => {
       const anchor = spacePortAnchor(0).position;
       const builtShipId = (e && e.detail && e.detail.builtShipId) || null;
-      shipPortalsRef.current = shipAirlockPortals(
+      const spawnPortIndex = (e && e.detail && typeof e.detail.spawnPortIndex === 'number') ? e.detail.spawnPortIndex : null;
+      const portals = shipAirlockPortals(
         venusPortPlatformPosition(), anchor,
         visibleDockShipIds(loadFleet(), builtShipId),
       );
+      // PLATFORM AIRLOCK (Dec 9, 2026): the just-built ship sits
+      // on its platform with its own portal — the same lib helper
+      // the rendered frame uses, so the entry test and the frame
+      // can never drift apart. Recomputed fresh on every build
+      // event, so a second build drops the first ship's portal
+      // with it (one platform spawn at a time).
+      if (builtShipId && spawnPortIndex !== null) {
+        const spawnAnchor = spacePortAnchor(spawnPortIndex);
+        const platformPortal = platformAirlockPortal(builtShipId, spawnAnchor.position, spawnAnchor.outward);
+        if (platformPortal) portals.push(platformPortal);
+      }
+      shipPortalsRef.current = portals;
     };
     window.addEventListener(FLEET_CHANGED_EVENT, onFleetChanged);
     return () => window.removeEventListener(FLEET_CHANGED_EVENT, onFleetChanged);
@@ -2654,7 +2668,7 @@ function HubScene({
                 evenly spaced on the last ring (ring 4). Port #1 (index 0,
                 straight ahead) carries the dock row. */}
             {!['diving_to_street', 'earth_roam'].includes(appState) && [0, 1, 2, 3].map((i) => (
-              <VenusPort key={`space-port-${i}`} anchor={spacePortAnchor(i)} />
+              <VenusPort key={`space-port-${i}`} anchor={spacePortAnchor(i)} index={i} />
             ))}
             {/* SHIPS part (ships foundation, Merlin Dec 7, 2026):
                 the dock — the three ships parked near the Venus Port
