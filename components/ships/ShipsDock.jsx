@@ -65,7 +65,7 @@ import RotaryShip from './RotaryShip';
 import PlaceusShip from './PlaceusShip';
 import ShipInteriors from './ShipInteriors';
 
-export default function ShipsDock({ mountedShip = null, onRequestExit = null, onBoardShip = null }) {
+export default function ShipsDock({ mountedShip = null, onRequestExit = null, onBoardShip = null, onInteriorReady = null }) {
   const [fleet, setFleet] = useState(() => loadFleet());
   // The ship the last purchase spawned on the platform (this
   // session) — off the dock row until it joins on reload.
@@ -92,7 +92,7 @@ export default function ShipsDock({ mountedShip = null, onRequestExit = null, on
 
   return (
     <group>
-      <ShipInteriors layout={layout} mountedShip={mountedShip} onRequestExit={onRequestExit} onBoardShip={onBoardShip} />
+      <ShipInteriors layout={layout} mountedShip={mountedShip} onRequestExit={onRequestExit} onBoardShip={onBoardShip} onInteriorReady={onInteriorReady} />
       {layout.map((entry) => {
         const pos = [entry.position.x, entry.position.y, entry.position.z];
         // The wrapper group carries the dock position, the lateral
