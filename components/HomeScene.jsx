@@ -49,7 +49,7 @@ import { resolveSurfaceCharacterId, getEmbodiment } from '../lib/characters/embo
 import { recenterLookOffset } from '../lib/planet-walker';
 import { dismountPosition, DISMOUNT_EYE } from '../lib/rider-state';
 import { flightAxisMove, bikeAxisInput } from '../lib/flight-axis';
-import { angleViewTarget, angleViewStep, angleViewYawPitch, angleViewHasInput } from '../lib/hub-angle-view';
+import { ANGLE_VIEW_BASE_SPEED, ANGLE_VIEW_SPEED_MULT, angleViewTarget, angleViewStep, angleViewYawPitch, angleViewHasInput, angleViewHomeTarget, angleViewEaseFactor, angleViewToggleLeg } from '../lib/hub-angle-view';
 import { treeVisible } from '../lib/seasonal/seasons';
 import { angledGarlandTransform, garlandRingPosition, alternateBlinkFactor, GARLAND_BAUBLE_COUNT, GARLAND_LIGHT_COUNT } from '../lib/seasonal/hub-christmas-fx';
 import SeasonalDecor, { SeasonToast, TrophyOverlay } from './SeasonalDecor';
@@ -1275,37 +1275,97 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
       }
 
       // ANGLE VIEW (Merlin, Dec 8, 2026): the dedicated angle-view
-      // function — tapping the angle-view orb flies the user OUT along
-      // the angled axis (outward from the hub centre + up) at 1.5x
-      // normal free-fly speed, far enough that the whole system fits
-      // in view, looking at the hub centre the whole way. WITHOUT the
+      // function — a TOGGLE. First tap flies the user OUT to the angled
+      // wide view (the plate in front of them, elevation 15°, looking
+      // at the hub centre); a second tap flies them BACK to the exact
+      // camera pose saved when the first tap was made — position, look
+      // and zoom — eased in-out, the universe back in front of them.
+      // A tap mid-flight reverses course (out ⇄ back). WITHOUT the
       // orb, moving backwards just travels horizontally across the
       // system — the flight is the only path to the angled wide view.
       // Any stick/key/look input cancels the flight the moment the
-      // user takes over; arriving ends it and leaves the user looking
-      // at the system from the angle. The zoom stays at the target
-      // FOV until the user pinches it back. The flight never runs
-      // inside a ship interior: a request made inside is cleared in
-      // the interior block above, never fired on exit.
+      // user takes over (and hands the zoom back to where it was).
+      // The flight never runs inside a ship interior: a request made
+      // inside is cleared in the interior block above, never fired
+      // on exit.
       const angleRef = angleViewRef && angleViewRef.current;
       let angleFlying = false;
-      if (angleRef && angleRef.requested && !angleRef.active) {
+      if (angleRef && angleRef.requested) {
         angleRef.requested = false;
-        const target = angleViewTarget({
-          cameraPos: { x: camera.position.x, z: camera.position.z },
-          yaw: camera.rotation.y,
+        const leg = angleViewToggleLeg({
+          viewing: angleRef.viewing,
+          active: angleRef.active,
+          returning: angleRef.returning,
+          home: angleRef.home,
+          outTarget: angleRef.outTarget,
         });
-        angleRef.target = target;
-        angleRef.active = true;
+        let target = null;
+        let returning = false;
+        let startZoom = null;
+        if (leg === 'back') {
+          target = angleViewHomeTarget(angleRef.home);
+          returning = true;
+          startZoom = camera.fov;
+        } else if (leg === 'out-resume') {
+          target = angleRef.outTarget;
+        } else {
+          // Fresh outward flight: save the exact home pose first.
+          angleRef.home = {
+            position: [camera.position.x, camera.position.y, camera.position.z],
+            yaw: camera.rotation.y,
+            pitch: camera.rotation.x,
+            zoom: controls.current ? controls.current.zoom : camera.fov,
+          };
+          angleRef.outTarget = angleViewTarget({
+            cameraPos: { x: camera.position.x, z: camera.position.z },
+            yaw: camera.rotation.y,
+          });
+          target = angleRef.outTarget;
+        }
+        if (target) {
+          angleRef.target = target;
+          angleRef.returning = returning;
+          if (startZoom !== null) angleRef.startZoom = startZoom;
+          angleRef.active = true;
+          angleRef.viewing = false;
+          angleRef.legStart = [camera.position.x, camera.position.y, camera.position.z];
+          angleRef.legTotal = Math.hypot(
+            target.position[0] - camera.position.x,
+            target.position[1] - camera.position.y,
+            target.position[2] - camera.position.z,
+          );
+        }
       }
       if (angleRef && angleRef.active && angleRef.target) {
         if (angleViewHasInput(controls.current)) {
+          // The user took over: stop the flight and hand the zoom back
+          // to the saved home zoom, so cancelling never strands them
+          // at the angle-view zoom.
+          if (controls.current && angleRef.home) controls.current.zoom = angleRef.home.zoom;
           angleRef.active = false;
           angleRef.target = null;
+          angleRef.viewing = false;
+          angleRef.returning = false;
+          angleRef.home = null;
+          angleRef.outTarget = null;
         } else {
+          const remaining = Math.hypot(
+            angleRef.target.position[0] - camera.position.x,
+            angleRef.target.position[1] - camera.position.y,
+            angleRef.target.position[2] - camera.position.z,
+          );
+          const progress = angleRef.legTotal > 0
+            ? Math.min(1, Math.max(0, 1 - remaining / angleRef.legTotal))
+            : 1;
+          // Outward: constant 165 u/s. Return: the same top speed,
+          // eased in-out (half speed at both ends, full speed
+          // mid-flight) — the glide home.
+          const speed = ANGLE_VIEW_BASE_SPEED * ANGLE_VIEW_SPEED_MULT
+            * (angleRef.returning ? angleViewEaseFactor(progress) : 1);
           const stepped = angleViewStep({
             from: [camera.position.x, camera.position.y, camera.position.z],
             to: angleRef.target.position,
+            speed,
             delta,
           });
           // Solid hub: keep the flight step out of geometry (the same
@@ -1323,12 +1383,44 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
           });
           camera.rotation.order = 'YXZ';
           camera.rotation.set(yp.pitch, yp.yaw, 0);
-          if (controls.current) controls.current.zoom = angleRef.target.zoom;
-          camera.fov = angleRef.target.zoom;
+          if (angleRef.returning) {
+            // The zoom glides home with the flight: the freeroam
+            // end-of-branch lerp follows controls.current.zoom, so
+            // easing the target eases the FOV.
+            if (controls.current && angleRef.home) {
+              const eased = progress * progress * (3 - 2 * progress);
+              controls.current.zoom = THREE.MathUtils.lerp(
+                angleRef.startZoom ?? camera.fov,
+                angleRef.home.zoom,
+                eased,
+              );
+            }
+          } else {
+            if (controls.current) controls.current.zoom = angleRef.target.zoom;
+            camera.fov = angleRef.target.zoom;
+          }
           camera.updateProjectionMatrix();
           if (stepped.arrived) {
+            if (angleRef.returning && angleRef.home) {
+              // Land EXACTLY where the user was: position, look, zoom.
+              camera.position.set(
+                angleRef.home.position[0],
+                angleRef.home.position[1],
+                angleRef.home.position[2],
+              );
+              camera.rotation.order = 'YXZ';
+              camera.rotation.set(angleRef.home.pitch, angleRef.home.yaw, 0);
+              camera.fov = angleRef.home.zoom;
+              if (controls.current) controls.current.zoom = angleRef.home.zoom;
+              camera.updateProjectionMatrix();
+              angleRef.home = null;
+              angleRef.outTarget = null;
+            } else {
+              angleRef.viewing = true;
+            }
             angleRef.active = false;
             angleRef.target = null;
+            angleRef.returning = false;
           } else {
             angleFlying = true;
           }
