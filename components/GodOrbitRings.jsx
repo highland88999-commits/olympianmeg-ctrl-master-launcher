@@ -94,7 +94,15 @@ import { registerCollider, unregisterCollider } from '@/lib/hub-collision';
 // accent ring, labels, label distances, collider. The glow shell
 // (1.04×), the hull emissive and the sun are NOT touched — Merlin
 // says the glow is PERFECT, phone-proven; only the size changes.
-const SAT_RADIUS = 45;
+// TRIPLE SIZE (god-planets-triple-size round, Merlin Dec 9, 2026 —
+// "triple the size they are as seen in the footage": at 45 the
+// distant read is glow-only, the themed graphics don't read from
+// the hub): SAT_RADIUS 45 → 135. Diameter 270 against the 513
+// adjacent spacing on ring 3 leaves ~243 clear — no crowding, no
+// overlap. Every satellite-derived dimension scales in ratio (×3):
+// accent ring, labels, label distances, collider. The glow shell
+// (1.04×), the hull emissive and the sun are NOT touched again.
+const SAT_RADIUS = 135;
 
 // God-name label distance behaviour (demo fix, 2026-10-15): at spawn the
 // camera sits ~84–164 units from every satellite (lanes after the
@@ -106,11 +114,11 @@ const SAT_RADIUS = 45;
 // and fades out as you arrive; a label whose sightline passes through
 // Earth fades to a whisper instead of clipping through the planet. At
 // normal orbit distance nothing changes: full size, full opacity.
-// The three distances scale with the satellites (45 hull, was 11.8) so the
+// The three distances scale with the satellites (135 hull, was 45) so the
 // close-approach behaviour is identical in relative terms.
-const LABEL_REF_DIST = 229; // at/above this distance: full size (60 x 45/11.8)
-const LABEL_FADE_NEAR = 38; // at/below this distance: fully faded (10 x 45/11.8)
-const LABEL_FADE_FULL = 122; // at/above this distance: fully opaque (32 x 45/11.8)
+const LABEL_REF_DIST = 687; // at/above this distance: full size (229 x 3)
+const LABEL_FADE_NEAR = 114; // at/below this distance: fully faded (38 x 3)
+const LABEL_FADE_FULL = 366; // at/above this distance: fully opaque (122 x 3)
 const LABEL_MIN_SCALE = 0.1;
 const EARTH_C = new THREE.Vector3(EARTH_CENTER.x, EARTH_CENTER.y, EARTH_CENTER.z);
 const _wp = new THREE.Vector3();
@@ -213,7 +221,7 @@ function HubSatellite({ band, index, blendRef, textures }) {
         }
         return menuSatellitePosition(index, orbitTime());
       },
-      SAT_RADIUS + 6.86
+      SAT_RADIUS + 20.58
     );
     return () => unregisterCollider(`hubsat-${band.god}`);
   }, [band.god, index]);
@@ -335,20 +343,20 @@ function HubSatellite({ band, index, blendRef, textures }) {
         {/* Equatorial accent ring in the god's color — same band graphic,
             tinted per god. */}
         <mesh rotation-x={Math.PI / 2}>
-          <torusGeometry args={[SAT_RADIUS + 9.46, 1.6, 8, 64]} />
+          <torusGeometry args={[SAT_RADIUS + 28.38, 4.8, 8, 64]} />
           <meshBasicMaterial map={wrapTextureForHub(textures, 'god-orbit-accent-ring') || undefined} color={band.color} fog={false} />
         </mesh>
         {/* God-name marker — scale-capped and faded by camera distance
             (see the useFrame above), so it can never fill the viewport
             at close range or clip through Earth unreadably. */}
-        <Billboard ref={labelRef} position={[0, SAT_RADIUS + 29, 0]}>
+        <Billboard ref={labelRef} position={[0, SAT_RADIUS + 87, 0]}>
           <Text
             ref={textRef}
-            fontSize={29}
+            fontSize={87}
             color={band.color}
             anchorX="center"
             anchorY="middle"
-            outlineWidth={0.92}
+            outlineWidth={2.76}
             outlineColor="#000000"
           >
             {band.label}
