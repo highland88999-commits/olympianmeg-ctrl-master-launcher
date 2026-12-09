@@ -2306,27 +2306,42 @@ function Projectors({ world, projectionRef, activeCityKeys }) {
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
   }, []);
-  // Sequential image loader (one at a time, phone never stalls):
-  // images land in load order into imagesRef; the cycle only ever
-  // swaps to an image that is already loaded.
+  // Sliding-window image loader (CRASH FIX, Dec 8, 2026): the old
+  // loop decoded ALL 50 projection sheets into imagesRef and held
+  // them forever — ~252 MB of decoded bitmaps on the phone (catalog
+  // sizes: 263,910,320 bytes), on top of the city textures and the
+  // interior preload that lands when the walker steps out of the
+  // spinner. iOS Safari killed the tab for memory about a minute in
+  // (white screen, full reload to the city picker, no error
+  // boundary — the browser, not our code, reloaded the page). The
+  // window is the current image + the next one only: the cycle
+  // shows one image at a time, 20 s apart, so two is always enough.
+  // The image just left is dropped the moment the swap lands, and
+  // the one after the new current starts loading at once, a full
+  // 20 s before it is needed. The swap still waits for a loaded
+  // image, so a slow connection only delays the swap, never breaks
+  // it. (Refs only, so the loader is the same from any render.)
   const imagesRef = useRef(new Map());
-  useEffect(() => {
-    let cancelled = false;
+  const loadingRef = useRef(new Set());
+  const cancelledRef = useRef(false);
+  const loadProjectionImage = (id) => {
+    if (!id || imagesRef.current.has(id) || loadingRef.current.has(id) || cancelledRef.current) return;
+    loadingRef.current.add(id);
     const loader = new THREE.ImageLoader();
-    (async () => {
-      for (const id of PROJECTION_TEXTURE_IDS) {
-        if (cancelled) break;
-        if (imagesRef.current.has(id)) continue;
-        try {
-          const img = await loader.loadAsync(texturePath(id));
-          if (!cancelled) imagesRef.current.set(id, img);
-        } catch {
-          // A missing sheet leaves the plain tint — the cycle skips
-          // it (the swap waits for a loaded image).
-        }
-      }
-    })();
-    return () => { cancelled = true; };
+    loader.loadAsync(texturePath(id)).then((img) => {
+      loadingRef.current.delete(id);
+      if (!cancelledRef.current) imagesRef.current.set(id, img);
+    }).catch(() => {
+      // A missing sheet leaves the plain tint — the cycle skips
+      // it (the swap waits for a loaded image).
+      loadingRef.current.delete(id);
+    });
+  };
+  useEffect(() => {
+    cancelledRef.current = false;
+    loadProjectionImage(PROJECTION_TEXTURE_IDS[0]);
+    loadProjectionImage(PROJECTION_TEXTURE_IDS[1]);
+    return () => { cancelledRef.current = true; };
   }, []);
   // First image up front so the planes are never blank for long.
   useEffect(() => {
@@ -2388,11 +2403,22 @@ function Projectors({ world, projectionRef, activeCityKeys }) {
     if (pendingRef.current) {
       const img = imagesRef.current.get(pendingRef.current);
       if (img) {
+        // The image we just left is dropped the moment the swap
+        // lands — it is not shown again until the cycle wraps all
+        // the way round, and holding all 50 is what filled the
+        // phone's memory. sharedTex.image already points at the
+        // new image, so nothing else still references the old one.
+        const prevId = currentRef.current;
         sharedTex.image = img;
         sharedTex.needsUpdate = true;
         currentRef.current = pendingRef.current;
         pendingRef.current = null;
         setCurrent(currentRef.current);
+        if (prevId !== currentRef.current) imagesRef.current.delete(prevId);
+        // Load the one after the new current at once — it has a
+        // full 20 s before the next swap needs it.
+        const nextIdx = (PROJECTION_TEXTURE_IDS.indexOf(currentRef.current) + 1) % PROJECTION_TEXTURE_IDS.length;
+        loadProjectionImage(PROJECTION_TEXTURE_IDS[nextIdx]);
       }
     }
   });
