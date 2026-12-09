@@ -1,5 +1,6 @@
 // components/ships/ShipInteriors.jsx
 // SHIP INTERIORS MANAGER — airlock portals on the docked ships +
+// the platform-spawned ship (platform airlock, Dec 9, 2026) +
 // the mounted interior scene (ship interior mount, Merlin Dec 8,
 // 2026).
 //
@@ -107,15 +108,24 @@ function ShipPortalFrame({ portal, hidden = false, onBoardShip = null }) {
   );
 }
 
-export default function ShipInteriors({ layout = [], mountedShip = null, onRequestExit = null, onBoardShip = null, onInteriorReady = null }) {
+export default function ShipInteriors({ layout = [], mountedShip = null, onRequestExit = null, onBoardShip = null, onInteriorReady = null, extraPortals = [] }) {
   const portals = useMemo(() => {
     const out = [];
     for (const entry of layout) {
       const portal = airlockPortalForEntry(entry);
       if (portal) out.push(portal);
     }
+    // PLATFORM AIRLOCK (Dec 9, 2026): the portal of the ship
+    // sitting on its build platform, already in hub world coords
+    // (platformAirlockPortal) — same gold frame, same tap and
+    // walk-through boarding as the docked ships. It never
+    // duplicates a dock portal: the platform ship stays off the
+    // dock row until reload.
+    for (const portal of extraPortals || []) {
+      if (portal) out.push(portal);
+    }
     return out;
-  }, [layout]);
+  }, [layout, extraPortals]);
 
   return (
     <group>
