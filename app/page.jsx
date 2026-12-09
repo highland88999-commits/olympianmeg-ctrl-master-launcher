@@ -733,11 +733,14 @@ function NexusHub() {
   // HUB ANGLE VIEW (Merlin, Dec 8, 2026): the dedicated angle-view
   // function — a plain circle orb button, separate from normal motion.
   // The page-owned ref the scene owns the flight through: { requested,
-  // active, target }. The scene consumes `requested`, computes the
-  // target from the live camera, and flies it; any stick/key/look
-  // input cancels. Never fires inside a ship interior (the scene
-  // clears a request made there).
-  const angleViewRef = useRef({ requested: false, active: false, target: null });
+  // active, viewing, returning, target, outTarget, home, legStart,
+  // legTotal, startZoom }. The scene consumes `requested` (each tap
+  // flips the leg — out to the angle view, back home — see
+  // angleViewToggleLeg in lib/hub-angle-view.js), saves the exact home
+  // pose on the outward tap, and flies it; any stick/key/look input
+  // cancels. Never fires inside a ship interior (the scene clears a
+  // request made there).
+  const angleViewRef = useRef({ requested: false, active: false, viewing: false, returning: false, target: null, outTarget: null, home: null, legStart: null, legTotal: 0, startZoom: null });
   // Menu index: the 179 registry entries, plus Agent Forge for the owner
   // only (2026-10-28: its home is the ATHENA menu row, not the old footer
   // card). Non-owners never get the entry, so the menu's `if (!sat)` guard
@@ -1230,13 +1233,16 @@ function NexusHub() {
     }
   };
 
-  // HUB ANGLE VIEW (Merlin, Dec 8, 2026): tap the orb to fly out
-  // along the angled axis — outward from the hub centre + up — at
-  // 1.5x normal free-fly speed, far enough that the whole system
-  // fits in view. Only in hub freeroam; the scene clears a request
-  // made inside a ship interior, and any stick/key/look input
-  // cancels the flight the moment the user takes over.
-  const requestAngleView = () => {
+  // HUB ANGLE VIEW (Merlin, Dec 8, 2026): the orb is a TOGGLE. Tap
+  // once to fly out to the angled wide view — the plate in front of
+  // the user, elevation 15°, looking at the hub centre — and tap
+  // again to fly BACK to the exact camera pose from before the first
+  // tap, eased, the universe back in front. The scene decides the
+  // leg from the ref state (see angleViewToggleLeg); the page only
+  // pings `requested`. Only in hub freeroam; the scene clears a
+  // request made inside a ship interior, and any stick/key/look
+  // input cancels the flight the moment the user takes over.
+  const toggleAngleView = () => {
     if (appState !== 'hub_freeroam') return;
     if (!angleViewRef.current) return;
     try { fx.tap(); } catch {}
@@ -1607,8 +1613,12 @@ function NexusHub() {
       {/* HUB ANGLE VIEW orb (Merlin, Dec 8, 2026): the dedicated
           angle-view function — a plain circle orb button, separate
           from normal motion, for ease of seeing. Tapping it flies the
-          user out along the angled axis at 1.5x normal free-fly
-          speed, far enough that the whole system fits in view. Same
+          user out to the angled wide view at 1.5x normal free-fly
+          speed, far enough that the whole system fits in view — and
+          tapping it again flies them back to the exact pose they
+          were in before, eased. The view frames the system like a
+          plate held in front of the user (elevation 15°), in front
+          of them out and back, never underneath. Same
           construction as the glider SUMMON orb — raw <button>, 56×56,
           rounded-full, ui-element, z-[70], overflow-hidden,
           transparent bg, one centred glyph (an inline SVG: the system
@@ -1625,11 +1635,11 @@ function NexusHub() {
       {(user || cloudOffline) && appState === 'hub_freeroam' && !showEarthVehicleSelect && (
         <button
           type="button"
-          onClick={requestAngleView}
+          onClick={toggleAngleView}
           className="absolute z-[70] ui-element pointer-events-auto rounded-full shadow-lg flex items-center justify-center overflow-hidden bg-transparent"
           style={{ right: 'calc(env(safe-area-inset-right, 0px) + 18px)', bottom: 'calc(env(safe-area-inset-bottom, 0px) + 364px)', width: 56, height: 56, ...chromeHiddenStyle }}
-          aria-label="Angle view: fly out to see the whole system"
-          title="Angle view"
+          aria-label="Angle view: tap to fly out and see the whole system, tap again to return"
+          title="Angle view — tap again to return"
         >
           <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true" style={{ display: 'block' }}>
             <circle cx="13" cy="21" r="8" fill="none" stroke="#67e8f9" strokeWidth="2" />
