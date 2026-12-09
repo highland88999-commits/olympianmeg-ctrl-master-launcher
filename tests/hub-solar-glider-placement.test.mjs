@@ -51,25 +51,50 @@ describe('glider orb slots', () => {
     assert.ok(summonGate, 'SUMMON renders only in freeroam');
   });
 
-  it('the variant picker sits above SUMMON, centred on its column', () => {
+  it('the variant picker is gone — no picker orbs, no picker logic', () => {
     const src = read('../app/page.jsx');
-    const picker = src.slice(src.indexOf('variant picker (Merlin, Nov 27'));
-    // 40 px orbs, bottom 216 — 12 px above SUMMON's top (148 + 56 = 204).
-    assert.match(picker, /bottom: 'calc\(env\(safe-area-inset-bottom, 0px\) \+ 216px\)'/);
-    assert.match(picker, /width: 40, height: 40/);
-    // Centred on the 56-wide SUMMON column: right 18 + (56 − 40) / 2 = 26.
-    assert.match(picker, /right: 'calc\(env\(safe-area-inset-right, 0px\) \+ 26px\)'/);
-    const pickerBottom = 216;
+    // Merlin, Dec 9, 2026: the three circled orbs go, the home orb
+    // takes their slot. Nothing in the page may render or drive a
+    // variant picker any more.
+    assert.doesNotMatch(src, /variant picker \(Merlin, Nov 27/);
+    assert.doesNotMatch(src, /GLIDER_VARIANTS\.map/);
+    assert.doesNotMatch(src, /pickGliderVariant/);
+    assert.doesNotMatch(src, /Choose a glider/);
+    // The stored variant still feeds SUMMON (default Dart) — the lib
+    // and the summon orb are untouched by the removal.
+    assert.match(src, /getGliderVariant\(gliderVariant\)\.name/);
+    assert.match(src, /getGliderVariant\(gliderVariant\)\.sail/);
+  });
+
+  it('the home orb sits where the picker was, same right column', () => {
+    const src = read('../app/page.jsx');
+    // Anchor on the JSX button comment ('a plain circle orb') — the
+    // homeFlightRef comment above the ref shares the same header text.
+    const homeStart = src.indexOf('HUB HOME BUTTON (Merlin, Dec 9, 2026): a plain circle orb');
+    const homeEnd = src.indexOf('HUB ANGLE VIEW orb', homeStart);
+    const home = src.slice(homeStart, homeEnd);
+    // 56×56 plain circle orb, bottom 216 — 12 px above SUMMON's top
+    // (148 + 56 = 204), right 18, same column as SUMMON.
+    assert.match(home, /onClick=\{goHome\}/);
+    assert.match(home, /right: 'calc\(env\(safe-area-inset-right, 0px\) \+ 18px\)'/);
+    assert.match(home, /bottom: 'calc\(env\(safe-area-inset-bottom, 0px\) \+ 216px\)'/);
+    assert.match(home, /width: 56, height: 56/);
+    assert.match(home, /aria-label="Home: return to the spawn point"/);
+    const homeBottom = 216;
     const summonTop = 148 + 56;
-    assert.ok(pickerBottom - summonTop >= 12, `picker clears SUMMON by ${pickerBottom - summonTop}px`);
-    // All three variants render as picker buttons.
-    assert.match(picker, /GLIDER_VARIANTS\.map/);
+    assert.ok(homeBottom - summonTop >= 12, `home clears SUMMON by ${homeBottom - summonTop}px`);
+    // Plain circle orb — no OrbButton, no video, one centred glyph.
+    assert.doesNotMatch(home, /OrbButton/);
+    assert.doesNotMatch(home, /<video/);
+    assert.match(home, /rounded-full/);
+    assert.match(home, /<svg[^>]*viewBox="0 0 30 30"/);
+    // Same freeroam gate as SUMMON.
+    assert.match(home, /appState === 'hub_freeroam' && !showEarthVehicleSelect/);
   });
 
   it('the column clears the FLIGHT AXIS pill and SWING at 320 px and 390 px wide', () => {
     // Vertical stack, bottom-up: pill tops out ~66; SWING 80–136;
-    // SUMMON 148–204; picker 216–256 (one 40 px orb) and the stacked
-    // column runs to 216 + 3×40 + 2×8 = 352. Every gap ≥ 12 px, and
+    // SUMMON 148–204; home 216–272 (one 56 px orb). Every gap ≥ 12 px, and
     // the right column (right 18, 56 wide) never reaches the
     // bottom-centre pill at either width: at 320 px the pill is
     // ~150 px wide centred (~85–235), the column starts at 320−18−56
@@ -77,7 +102,7 @@ describe('glider orb slots', () => {
     const gaps = [
       ['pill → SWING', PILL_TOP, SWING.bottom],
       ['SWING → SUMMON', SWING.bottom + SWING.size, 148],
-      ['SUMMON → picker', 148 + 56, 216],
+      ['SUMMON → home', 148 + 56, 216],
     ];
     for (const [label, top, bottom] of gaps) {
       assert.ok(bottom - top >= 12, `${label}: gap ${bottom - top}px`);
