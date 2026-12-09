@@ -31,7 +31,8 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { useDistanceGlowGroup } from '../GlowDistanceDriver';
 import { Html, useTexture } from '@react-three/drei';
-import { SHIP_INTERIOR_POCKET } from '../../lib/ships/mount';
+import { SHIP_INTERIOR_POCKET, shipCockpitWindow } from '../../lib/ships/mount';
+import OneWayMirror from './OneWayMirror';
 import { shipInterior, SHIP_ARCHWAY_WIDTH_M, CONSOLE_BODY_SURFACES, shipOrbCabinet, SHIP_ORB_CABINET_WIDTH, SHIP_ORB_CABINET_HEIGHT, SHIP_ORB_CABINET_DEPTH, SHIP_ORB_CABINET_SLOT_SPACING } from '../../lib/ships/interiors';
 import { shipInteriorSections, sectionForRoom, visibleSectionsForPosition } from '../../lib/ships/sections';
 import { useShipWrapTextures, wrapTextureFor, tiledTexture } from './shipTextures';
@@ -74,6 +75,27 @@ export function wallSegments(length, gapAt, gapWidth) {
   if (g0 > -half) segs.push({ centre: (-half + g0) / 2, len: g0 - -half });
   if (g1 < half) segs.push({ centre: (g1 + half) / 2, len: half - g1 });
   return segs;
+}
+
+/** Split a wall into solid segments around several gaps — the
+ *  same math as lib/ships/mount.js wallSegmentsMulti (the collision
+ *  matches these meshes): the archway gap plus the cockpit-window
+ *  gap on a cockpit mirror wall. */
+export function wallSegmentsMulti(length, gaps) {
+  let segs = [{ centre: 0, len: length }];
+  for (const gap of [...(gaps || [])].sort((a, b) => a.at - b.at)) {
+    const next = [];
+    for (const seg of segs) {
+      const half = seg.len / 2;
+      const g0 = gap.at - gap.width / 2 - seg.centre;
+      const g1 = gap.at + gap.width / 2 - seg.centre;
+      if (g1 <= -half || g0 >= half) { next.push(seg); continue; }
+      if (g0 > -half) next.push({ centre: seg.centre + (-half + g0) / 2, len: g0 - -half });
+      if (g1 < half) next.push({ centre: seg.centre + (g1 + half) / 2, len: half - g1 });
+    }
+    segs = next;
+  }
+  return segs.filter((sg) => sg.len > 0.001);
 }
 
 /** The memory-orb cabinet — the place aboard a ship where orbs
@@ -171,42 +193,82 @@ function OrbCabinet({ cabinet, orbs, starburstTex, labelsVisible }) {
   );
 }
 
-function RoomWalls({ room, wallTex }) {
-  const gapFor = (wall) => {
+function RoomWalls({ room, wallTex, windowSpec = null }) {
+  const gapsFor = (wall) => {
+    const gaps = [];
     const found = (room.archways || []).find((a) => a.wall === wall);
-    return found ? found.at : null;
+    if (found) gaps.push({ at: found.at, width: SHIP_ARCHWAY_WIDTH_M });
+    if (windowSpec && windowSpec.wall === wall) gaps.push({ at: windowSpec.at, width: windowSpec.width });
+    return gaps;
   };
+  // The wall material for a solid piece (sill/lintel wear the same
+  // wrap or plain tint as the wall segments around them).
+  const wallMat = (len, h) => (wallTex ? (
+    <meshStandardMaterial map={tiledTexture(wallTex, len, h)} color="#ffffff" roughness={0.7} metalness={0.4} />
+  ) : (
+    <meshStandardMaterial color="#2e2822" roughness={0.8} metalness={0.3} />
+  ));
   const walls = [];
   const y = room.y0 + room.h / 2;
   // North + south walls run along x (length = room.w).
   for (const [wall, z] of [['north', -room.d / 2], ['south', room.d / 2]]) {
-    for (const seg of wallSegments(room.w, gapFor(wall), SHIP_ARCHWAY_WIDTH_M)) {
+    for (const seg of wallSegmentsMulti(room.w, gapsFor(wall))) {
       walls.push(
         <mesh key={`${wall}-${seg.centre}`} position={[room.x + seg.centre, y, room.z + z]}>
           <boxGeometry args={[seg.len, room.h, WALL_THICKNESS]} />
-          {wallTex ? (
-            <meshStandardMaterial map={tiledTexture(wallTex, seg.len, room.h)} color="#ffffff" roughness={0.7} metalness={0.4} />
-          ) : (
-            <meshStandardMaterial color="#2e2822" roughness={0.8} metalness={0.3} />
-          )}
+          {wallMat(seg.len, room.h)}
         </mesh>,
       );
     }
   }
   // West + east walls run along z (length = room.d).
   for (const [wall, x] of [['west', -room.w / 2], ['east', room.w / 2]]) {
-    for (const seg of wallSegments(room.d, gapFor(wall), SHIP_ARCHWAY_WIDTH_M)) {
+    for (const seg of wallSegmentsMulti(room.d, gapsFor(wall))) {
       walls.push(
         <mesh key={`${wall}-${seg.centre}`} position={[room.x + x, y, room.z + seg.centre]}>
           <boxGeometry args={[WALL_THICKNESS, room.h, seg.len]} />
-          {wallTex ? (
-            <meshStandardMaterial map={tiledTexture(wallTex, seg.len, room.h)} color="#ffffff" roughness={0.7} metalness={0.4} />
-          ) : (
-            <meshStandardMaterial color="#2e2822" roughness={0.8} metalness={0.3} />
-          )}
+          {wallMat(seg.len, room.h)}
         </mesh>,
       );
     }
+  }
+  // Cockpit window (cockpit-godsize round, Merlin Dec 9, 2026): the
+  // sill below it + the lintel above it stay solid wall, and the
+  // opening itself wears a real OneWayMirror — dark mirror from
+  // outside, clear glass from inside — so the hub stays visible
+  // through the cockpit glass instead of being covered by the wall
+  // wrap. The glass is the same material as the canopy, never a wrap.
+  if (windowSpec) {
+    const win = windowSpec;
+    const sillH = win.y0;
+    const lintelH = room.h - win.y1;
+    const winH = win.y1 - win.y0;
+    const winY = room.y0 + (win.y0 + win.y1) / 2;
+    const isWE = win.wall === 'west' || win.wall === 'east';
+    const wx = isWE ? (win.wall === 'west' ? room.x - room.w / 2 : room.x + room.w / 2) : room.x + win.at;
+    const wz = isWE ? room.z + win.at : (win.wall === 'north' ? room.z - room.d / 2 : room.z + room.d / 2);
+    if (sillH > 0.001) {
+      walls.push(
+        <mesh key="window-sill" position={isWE ? [wx, room.y0 + sillH / 2, wz] : [wx, room.y0 + sillH / 2, wz]}>
+          <boxGeometry args={isWE ? [WALL_THICKNESS, sillH, win.width] : [win.width, sillH, WALL_THICKNESS]} />
+          {wallMat(win.width, sillH)}
+        </mesh>,
+      );
+    }
+    if (lintelH > 0.001) {
+      walls.push(
+        <mesh key="window-lintel" position={[wx, room.y0 + win.y1 + lintelH / 2, wz]}>
+          <boxGeometry args={isWE ? [WALL_THICKNESS, lintelH, win.width] : [win.width, lintelH, WALL_THICKNESS]} />
+          {wallMat(win.width, lintelH)}
+        </mesh>,
+      );
+    }
+    const rotY = win.wall === 'west' ? -Math.PI / 2 : win.wall === 'east' ? Math.PI / 2 : win.wall === 'north' ? Math.PI : 0;
+    walls.push(
+      <OneWayMirror key="window-glass" position={[wx, winY, wz]} rotation={[0, rotY, 0]}>
+        <planeGeometry args={[win.width, winH]} />
+      </OneWayMirror>,
+    );
   }
   return <>{walls}</>;
 }
@@ -214,6 +276,8 @@ function RoomWalls({ room, wallTex }) {
 function RoomMesh({ room, textures, shipId, catalogShipId, onExit, orbProps }) {
   const floorTex = wrapTextureFor(textures, shipId, room.floor);
   const wallTex = wrapTextureFor(textures, shipId, room.wall);
+  const win = shipCockpitWindow(shipId);
+  const windowSpec = win && win.room === room.id ? win : null;
   return (
     <group>
       {/* Floor — the room's floor wrap, tiled every 4 m. */}
@@ -230,7 +294,7 @@ function RoomMesh({ room, textures, shipId, catalogShipId, onExit, orbProps }) {
         <boxGeometry args={[room.w, 0.2, room.d]} />
         <meshStandardMaterial color="#1c1a17" roughness={0.9} metalness={0.2} />
       </mesh>
-      <RoomWalls room={room} wallTex={wallTex} />
+      <RoomWalls room={room} wallTex={wallTex} windowSpec={windowSpec} />
       {/* Props — simple boxes, wrapped where the plan names a surface. */}
       {room.props.map((p, i) => {
         const pTex = wrapTextureFor(textures, shipId, p.surface);
@@ -269,7 +333,15 @@ function RoomMesh({ room, textures, shipId, catalogShipId, onExit, orbProps }) {
   );
 }
 
-export default function ShipInteriorScene({ shipId = 'astraeus', position = [0, 0, 0], onExit = null }) {
+export default function ShipInteriorScene({ shipId = 'astraeus', position = [0, 0, 0], onExit = null, onReady = null }) {
+  // COCKPIT FLASH (cockpit-godsize round, Merlin Dec 9, 2026): the
+  // entry fade stays black until this scene has committed — report
+  // ready whenever the mounted ship changes (first mount, or a
+  // switch to another ship), so the controller can lift the fade
+  // knowing the walls are up before it clears.
+  useEffect(() => {
+    if (onReady) onReady();
+  }, [shipId, onReady]);
   const interior = useMemo(() => shipInterior(shipId), [shipId]);
   const groupRef = useRef(null);
   // GLOW RULE (Merlin, Dec 8): the exit-portal gold trim and any
