@@ -43,7 +43,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { registerGlowMaterial, isMaterialGlowRegistered } from '../lib/glow-distance';
+import { registerGlowMaterial } from '../lib/glow-distance';
 import { useDistanceGlowMaterial } from './GlowDistanceDriver';
 import { Text, Billboard } from '@react-three/drei';
 import * as THREE from 'three';
@@ -66,13 +66,7 @@ import {
   HUB_ORBIT_ITEMS_CHANGED_EVENT,
 } from '@/lib/hub-orbit-rings';
 import { godPlanetWrap } from '@/lib/hub-planet-wraps';
-import { godPlanetSurface, godPlanetZips, hubWrapTextureId } from '@/lib/hub/wraps';
-import { texturePath } from '@/lib/textures/catalog';
-import {
-  buildGodPlanetsTextureReport,
-  setGodPlanetsDiagnosticTextureReport,
-  updateGodPlanetsDiagnosticHullRow,
-} from '@/lib/god-planets-diagnostic';
+import { godPlanetSurface, godPlanetZips } from '@/lib/hub/wraps';
 import { PLANET_SURFACE_EMISSIVE_INTENSITY, PLANET_GLOW_SHELL_SCALE } from '@/lib/ships/glow';
 import { useHubWrapTextures, wrapTextureForHub } from './hub/hubTextures';
 import { registerCollider, unregisterCollider } from '@/lib/hub-collision';
@@ -236,6 +230,13 @@ function HubSatellite({ band, index, blendRef, textures }) {
   // AND the glow, replacing the procedural wrap one planet at a time.
   // A missing graphic resolves to null and the planet keeps its
   // procedural wrap — the fallback, never a blank.
+  // FOG FIX (Merlin, Dec 9, 2026 — god planets read as dark dots at
+  // ring 3): the hub fog (density 0.0016, tuned for the ~180-unit
+  // tower field) swallows these hulls at 1965.6 units — the fog
+  // factor is ~1.0 there, so the hull renders as pure fog colour
+  // no matter what the graphic says. The hulls ignore fog, like
+  // the accent ring, the orbit rings, the moon, the sun, the
+  // beacons and the gates already do. Glow, size and sun untouched.
   const realTex = wrapTextureForHub(textures, godPlanetSurface(band.god));
   const hullMat = useMemo(
     () =>
@@ -248,6 +249,7 @@ function HubSatellite({ band, index, blendRef, textures }) {
             color: '#ffffff',
             roughness: 0.6,
             metalness: 0.05,
+            fog: false,
           })
         : new THREE.MeshStandardMaterial({
             map: wrap.map,
@@ -259,6 +261,7 @@ function HubSatellite({ band, index, blendRef, textures }) {
             // Gentle god-color sheen — never enough to wash out the wrap.
             emissive: new THREE.Color(band.color),
             emissiveIntensity: 0.12,
+            fog: false,
           }),
     [wrap, band.color, realTex]
   );
@@ -270,25 +273,6 @@ function HubSatellite({ band, index, blendRef, textures }) {
     if (!anchor) return undefined;
     return registerGlowMaterial(hullMat, anchor);
   }, [hullMat]);
-
-  // TEMPORARY DIAGNOSTIC (Merlin, Dec 9, 2026 — god-planet textures
-  // not resolving at runtime): report this hull's live state into
-  // the on-screen readout store, sampled twice a second so the
-  // readout shows the driver's live emissiveIntensity. REMOVE
-  // before the real fix ships — this is a diagnostic only, never a
-  // feature.
-  useEffect(() => {
-    const sample = () => {
-      updateGodPlanetsDiagnosticHullRow(band.god, {
-        hasEmissiveMap: !!hullMat.emissiveMap,
-        emissiveIntensity: hullMat.emissiveIntensity,
-        glowRegistered: isMaterialGlowRegistered(hullMat),
-      });
-    };
-    sample();
-    const id = setInterval(sample, 500);
-    return () => clearInterval(id);
-  }, [hullMat, band.god]);
 
   // GOD-PLANET GLOW SHELL (Merlin, Dec 9, 2026): the light inside —
   // the same additive atmosphere halo the hub planets wear
@@ -440,23 +424,6 @@ export default function GodOrbitRings({ angleViewRef }) {
   // Hub ring wraps + god-planet graphics (Dec 8, 2026): the 24 real
   // god-planet graphics load here alongside the rings, one hook call.
   const ringTextures = useHubWrapTextures(['hub-rings.zip', ...godPlanetZips()]);
-  // TEMPORARY DIAGNOSTIC (Merlin, Dec 9, 2026): report which of the
-  // 24 god-planet textures resolved into the textures map — with the
-  // lookup keys (surface id, catalog id, texture URL) per god — so
-  // the on-screen readout can name the null ones. REMOVE before the
-  // real fix ships — this is a diagnostic only, never a feature.
-  useEffect(() => {
-    setGodPlanetsDiagnosticTextureReport(
-      buildGodPlanetsTextureReport({
-        gods: GOD_BANDS,
-        textures: ringTextures,
-        surfaceFor: (god) => godPlanetSurface(god),
-        catalogIdFor: (surface) => hubWrapTextureId(surface),
-        pathFor: (catalogId) => texturePath(catalogId),
-      }),
-    );
-  }, [ringTextures]);
-
   const spinRef = useRef();
   // Billboard blend shared with the satellites (drives their tilt fade).
   const blendRef = useRef(0);
