@@ -13,7 +13,6 @@ import { EffectComposer, Bloom } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { useRouter } from 'next/navigation';
 import GodOrbitRings from './GodOrbitRings';
-import GodPlanetDiagnosticReadout from './GodPlanetDiagnosticReadout';
 import { texturePath } from '@/lib/textures/catalog';
 import { useHubWrapTextures, wrapTextureForHub } from './hub/hubTextures';
 import HubPortals from './HubPortals';
@@ -3185,12 +3184,6 @@ export default function HomeScene(props) {
           background: '#000', opacity: 0, transition: 'opacity 150ms ease',
         }}
       />
-      {/* TEMPORARY DIAGNOSTIC (Merlin, Dec 9, 2026 — god-planet
-          textures not resolving at runtime): the on-screen readout
-          naming which of the 24 god-planet textures loaded. REMOVE
-          before the real fix ships — diagnostic only, never a
-          feature. */}
-      <GodPlanetDiagnosticReadout />
       <div
         style={radioSheetOpen ? { visibility: 'hidden' } : undefined}
         aria-hidden={radioSheetOpen || undefined}
