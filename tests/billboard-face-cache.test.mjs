@@ -13,15 +13,17 @@
 //
 // Rules under test:
 // - Enumeration: executing the real modules over all 96 faces gives
-//   83 canvas faces, 13 shared-stake faces, and exactly 5 distinct
+//   96 canvas faces, 0 stake faces, and exactly 4 distinct
 //   paints — the cache size. (Board number, god name, and the
 //   tracking URL itself are never painted, so they are not in the
 //   key; the only split inside one paint is the starfield seed,
 //   key.length, which divides the house paint into ad-1..ad-9 and
-//   ad-10..ad-96.)
-// - Measured memory: 83 canvases = 1146.9 MB CPU + 1529.2 MB GPU
-//   (with mipmaps) = 2676.1 MB worst case; 5 shared textures =
-//   69.1 MB CPU + 92.1 MB GPU = 161.2 MB total.
+//   ad-10..ad-96.) The 44-cap is gone (raised to 96 Dec 9, 2026):
+//   the manifest overrides all 96 boards, so no base panel — and
+//   no stake face — remains.
+// - Measured memory: 96 canvases = 1326.5 MB CPU + 1768.7 MB GPU
+//   (with mipmaps) = 3095.2 MB worst case; 4 shared textures =
+//   55.3 MB CPU + 73.7 MB GPU = 129.0 MB total.
 // - Key design: two slots share a key iff they paint identically —
 //   name case, tracking-URL value, and board number do not split;
 //   kind, tagline, accent, tracking-URL presence, key length, and
@@ -83,12 +85,10 @@ const manifest = (() => {
 // Symmetry round (Dec 8, 2026): one big screen per side, so the ring
 // has 96 faces (24 towers × 4 sides), not 288 (3 levels × 96). The
 // face canvas is now 1264×2733 (the tall screen), not 1264×700.
-// Note: lib/billboards/overrides.js still caps board numbers at 44,
-// so the manifest only overrides boards 1–44 (towers 0–10); boards
-// 45–96 (towers 11–23) keep their base panels — that is why the
-// stake faces sit on towers 11–23 only. That cap is pre-existing
-// and out of this round's scope; the enumeration pins what the
-// mechanism actually does.
+// Dec 9, 2026 (solar-suite-interface-register): the old 44-cap is
+// gone — lib/billboards/overrides.js now resolves boards 1–96, so
+// the manifest overrides all 96 boards (towers 0–23) and no base
+// panel — and no stake face — remains.
 const FACE_BYTES = 1264 * 2733 * 4;
 {
   const overrides = manifestToOverrides(manifest);
@@ -121,13 +121,13 @@ const FACE_BYTES = 1264 * 2733 * 4;
     perTowerCanvas.push(tc);
   }
   t('enumeration covers all 96 faces', total === 96);
-  t('enumeration finds 13 stake faces (shared adTex, no canvas)', stakeFaces === 13);
-  t('enumeration finds 83 canvas faces', canvasFaces === 83);
-  t('towers 0-10 paint 4 canvases each, towers 11-23 paint 3 each',
-    perTowerCanvas.every((c, i) => c === (i < 11 ? 4 : 3)));
-  t('distinct paints = 5: the cache size', keyCounts.size === 5);
-  t('paint counts are exactly 1/1/8/34/39',
-    JSON.stringify([...keyCounts.values()].sort((a, b) => a - b)) === JSON.stringify([1, 1, 8, 34, 39]));
+  t('enumeration finds 0 stake faces (every board takes its manifest entry)', stakeFaces === 0);
+  t('enumeration finds 96 canvas faces', canvasFaces === 96);
+  t('all 24 towers paint 4 canvases each',
+    perTowerCanvas.every((c) => c === 4));
+  t('distinct paints = 4: the cache size', keyCounts.size === 4);
+  t('paint counts are exactly 1/1/8/86',
+    JSON.stringify([...keyCounts.values()].sort((a, b) => a - b)) === JSON.stringify([1, 1, 8, 86]));
   // The only split inside one paint is the starfield seed (key
   // length): grouping keys by every field but the last must leave
   // exactly one pair — the house paint, ad-1..ad-9 vs ad-10..ad-96.
@@ -147,16 +147,16 @@ const FACE_BYTES = 1264 * 2733 * 4;
   const gpuTotal = (n) => (FACE_BYTES * 4 * n) / 3;
   const beforeTotal = canvasFaces * FACE_BYTES + gpuTotal(canvasFaces);
   const afterTotal = keyCounts.size * FACE_BYTES + gpuTotal(keyCounts.size);
-  t('BEFORE: 83 canvases = 1146897984 B CPU + 1529197312 B GPU = 2676095296 B total',
-    canvasFaces * FACE_BYTES === 1146897984
-    && gpuTotal(canvasFaces) === 1529197312
-    && beforeTotal === 2676095296);
-  t('AFTER: 5 textures = 69090240 B CPU + 92120320 B GPU = 161210560 B total',
-    keyCounts.size * FACE_BYTES === 69090240
-    && gpuTotal(keyCounts.size) === 92120320
-    && afterTotal === 161210560);
-  t('cache saves 2514884736 B worst case (2676.1 MB -> 161.2 MB)',
-    beforeTotal - afterTotal === 2514884736);
+  t('BEFORE: 96 canvases = 1326532608 B CPU + 1768710144 B GPU = 3095242752 B total',
+    canvasFaces * FACE_BYTES === 1326532608
+    && gpuTotal(canvasFaces) === 1768710144
+    && beforeTotal === 3095242752);
+  t('AFTER: 4 textures = 55272192 B CPU + 73696256 B GPU = 128968448 B total',
+    keyCounts.size * FACE_BYTES === 55272192
+    && gpuTotal(keyCounts.size) === 73696256
+    && afterTotal === 128968448);
+  t('cache saves 2966274304 B worst case (3095.2 MB -> 129.0 MB)',
+    beforeTotal - afterTotal === 2966274304);
 }
 
 // --- 2. key design: shares iff the paint is identical ---
