@@ -102,15 +102,19 @@ export default function VenusPort({ anchor = null }) {
   const buildPanelRef = useRef(null);
   const insidePanelRef = useRef(null);
   const groupRef = useRef(null);
-  // GLOW RULE (Merlin, Dec 8): the port's glow brightens with
-  // distance, up to the one unified maximum. Re-runs when the
-  // fleet changes so a newly docked ship registers too (a ship's
-  // own hook registers it first, with the ship as its anchor).
-  useDistanceGlowGroup(groupRef, [fleet, spawnedShipId]);
   const [fleet, setFleet] = useState(() => loadFleet());
   // The ship the last purchase spawned on the platform (this
   // session) — it stays off the dock row while it sits here.
   const [spawnedShipId, setSpawnedShipId] = useState(null);
+  // GLOW RULE (Merlin, Dec 8): the port's glow brightens with
+  // distance, up to the one unified maximum. Re-runs when the
+  // fleet changes so a newly docked ship registers too (a ship's
+  // own hook registers it first, with the ship as its anchor).
+  // NOTE (hub 3D crash fix, Dec 8): this call MUST sit below the
+  // two useState lines above — it reads fleet/spawnedShipId, and
+  // calling it first threw "Cannot access 'fleet' before
+  // initialization" on every hub load (minified: 'g').
+  useDistanceGlowGroup(groupRef, [fleet, spawnedShipId]);
   // Four port instances share one fleet (symmetry round, Dec 8,
   // 2026): a build at any port refreshes every panel's Owned state,
   // so no panel offers a ship another port just built.
