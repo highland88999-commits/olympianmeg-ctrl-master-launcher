@@ -42,7 +42,7 @@ test('every plan catalog id exists in the catalog and its file is on disk', () =
 test('catalog grew by exactly the 116 hub graphics (92 hub + Christmas + 24 god planets)', () => {
   const hub = TEXTURE_DATABASE.filter((t) => (t.file || '').startsWith('/textures/hub/'));
   assert.equal(hub.length, 116);
-  assert.equal(TEXTURE_DATABASE.length, 545);
+  assert.equal(TEXTURE_DATABASE.length, 634); // 545 + 89 Phase 4 named-buildings graphics (Dec 9)
   for (const t of hub) {
     assert.equal(t.status, 'current', t.id);
     assert.ok(t.md5 && /^[0-9a-f]{32}$/.test(t.md5), t.id + ' md5');
