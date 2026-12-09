@@ -7,9 +7,14 @@
 // boards came back. Dec 8 Merlin ordered ALL ads removed and the
 // screens black ("put them in a bucket and render the screens all
 // black") — the flag is back ON, the blank face is pure black
-// (#000000, not the dark-navy #0a0f1e fallback), and the manifest
-// carries no ad entries. The ads are archived (not deleted) in
-// ~/workspace/billboards-remove/archive/ with md5s + a README.
+// (#000000, not the dark-navy #0a0f1e fallback). The ads are
+// archived (not deleted) in ~/workspace/billboards-remove/archive/
+// with md5s + a README. Dec 9, 2026 (solar-suite-interface-
+// register): Merlin ordered the Christmas Coca-Cola banner onto
+// the billboards — the manifest now carries exactly that one
+// house banner on all 96 boards and nothing else. The flag stays
+// ON, so the faces stay black until the boards switch back on;
+// the banner plays then.
 // Run: node tests/billboard-blank-stopgap.test.mjs (from the repo root).
 // No browser, no network — asserts on the flag module, on the wired
 // source (same grep style as the hub suites), and on the live manifest.
@@ -25,9 +30,10 @@
 //   canvas or video is created; the blank face colour is #000000.
 // - The round-1 deferral latch is intact (releasePanelVideoLoad
 //   still exported, still the only src assignment in GodTower).
-// - The manifest carries no ad entries (empty billboards object),
-//   and manifestToOverrides maps it to an empty Map (no fallback
-//   re-shows a house ad or a Stake panel).
+// - The manifest carries exactly the house Christmas Coca-Cola
+//   banner on all 96 boards and nothing else, and
+//   manifestToOverrides maps all 96 boards (no board falls back
+//   to a Stake panel).
 import { readFileSync } from 'node:fs';
 import { BILLBOARDS_BLANK } from '../lib/billboards-blank.js';
 import { manifestToOverrides } from '../lib/billboards/overrides.js';
@@ -108,14 +114,26 @@ t('Monument imports BILLBOARDS_BLANK from lib/billboards-blank',
 t('monument blank fallback is pure black',
   /color: texture \? '#ffffff' : \(BILLBOARDS_BLANK \? '#000000' : '#0a0f1e'\)/.test(monument));
 
-// --- the manifest carries no ad entries (Dec 8 removal) ---
+// --- the manifest carries only the house Christmas banner (Dec 9) ---
 {
   const boards = manifest && typeof manifest.billboards === 'object' ? manifest.billboards : null;
   const total = boards ? Object.values(boards).reduce((n, b) => n + (Array.isArray(b.entries) ? b.entries.length : 0), 0) : -1;
   t('manifest billboards object exists', boards !== null);
-  t('manifest carries zero ad entries', total === 0);
+  t('manifest has all 96 boards', boards !== null && Object.keys(boards).length === 96);
+  t('manifest carries 96 entries, one per board', total === 96);
+  let bannerOk = boards !== null;
+  for (let n = 1; n <= 96; n++) {
+    const b = boards[String(n)];
+    const e = b && Array.isArray(b.entries) ? b.entries[0] : null;
+    if (!b || b.entries.length !== 1 || !e || e.company !== 'Olympus'
+      || e.link !== 'https://olympusverse.com' || e.creativeType !== 'image'
+      || e.creativeUrl !== '/textures/hub/tower/christmas-coca-cola-banner.jpg'
+      || e.house !== true) bannerOk = false;
+  }
+  t('every board carries exactly the Christmas Coca-Cola banner', bannerOk);
   const overrides = manifestToOverrides(manifest);
-  t('empty manifest maps to an empty override Map', overrides instanceof Map && overrides.size === 0);
+  t('manifest maps to 96 overrides (no board falls back to a Stake panel)',
+    overrides instanceof Map && overrides.size === 96);
 }
 
 console.log(`billboard-blank-stopgap: ${passed} passed, ${failed} failed`);
