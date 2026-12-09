@@ -4,7 +4,7 @@
 // NOT seated in the portal registry (owner-only pattern, like /console).
 //
 // Workflow (staged queue + Send, the Portal Menu Graphics pattern):
-// - Top: the fortune-cookie slip — billboard numbers 1–44. Tap a
+// - Top: the fortune-cookie slip — billboard numbers 1–96. Tap a
 //   number to edit that billboard.
 // - Below: that billboard's editor — rotation interval, its ad
 //   entries (each: creative + company name + link), per-entry
@@ -165,7 +165,7 @@ export default function AdSpacesPage() {
 
   const perNumber = useMemo(() => {
     const map = {};
-    for (let n = 1; n <= 44; n++) map[n] = { live: 0, staged: 0, sent: 0 };
+    for (let n = 1; n <= 96; n++) map[n] = { live: 0, staged: 0, sent: 0 };
     const boards = manifest?.billboards || {};
     for (const [key, board] of Object.entries(boards)) {
       const n = Number(key);
@@ -361,11 +361,11 @@ export default function AdSpacesPage() {
         <p role="status" className="mx-auto mt-3 max-w-3xl rounded-xl border border-white/10 bg-zinc-900/80 px-4 py-2.5 text-xs text-zinc-300">{notice}</p>
       )}
 
-      {/* Fortune-cookie slip: the preset billboard numbers 1–44. */}
+      {/* Fortune-cookie slip: the preset billboard numbers 1–96. */}
       <section className="mx-auto mt-4 max-w-3xl rounded-2xl border border-amber-200/30 bg-[#fdf6e3] p-3 text-zinc-900">
         <p className="px-1 text-[10px] font-bold tracking-[0.3em] text-zinc-500">YOUR NUMBERS · TAP ONE TO EDIT IT</p>
         <div className="mt-2 flex flex-wrap gap-2">
-          {Array.from({ length: 44 }, (_, i) => i + 1).map((n) => {
+          {Array.from({ length: 96 }, (_, i) => i + 1).map((n) => {
             const info = perNumber[n];
             const isSelected = n === selected;
             return (
