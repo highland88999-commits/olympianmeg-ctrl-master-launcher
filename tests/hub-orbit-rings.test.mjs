@@ -15,8 +15,11 @@ import {
   ringIndexForDistance,
   placePlanetOnRing,
   orbitRingBillboardBlend,
+  orbitRingBillboardGate,
+  gatedOrbitRingBillboardBlend,
   ORBIT_RING_BILLBOARD_NEAR,
   ORBIT_RING_BILLBOARD_FAR,
+  ORBIT_RING_BILLBOARD_GATE_RATE,
 } from '../lib/hub-orbit-rings.js';
 import {
   PLANETS,
@@ -153,6 +156,44 @@ test('billboard blend: 0 at the hub, 1 scrolled out, smooth in between', () => {
   assert.ok(a > 0 && a < b && b < c && c < 1, 'monotonic 0 -> 1');
 });
 
+// --- Angle-view gate (Merlin, Dec 9, 2026 — axis rule) ----------------------
+// The axis shifts ONLY when the angle-view button is pressed: the
+// billboard tilt is gated on the angle-view state, so the rings stay
+// flat while moving out after home and tilt only while the angle-view
+// flight/view is active.
+
+test('angle-view gate: 1 while flying or parked at the view, else 0', () => {
+  assert.equal(orbitRingBillboardGate(null), 0);
+  assert.equal(orbitRingBillboardGate(undefined), 0);
+  assert.equal(orbitRingBillboardGate({}), 0);
+  // Idle after home: no tilt, however far out the camera flies.
+  assert.equal(orbitRingBillboardGate({ active: false, viewing: false }), 0);
+  assert.equal(orbitRingBillboardGate({ active: false, viewing: false, returning: false, home: null }), 0);
+  // Flying out to the view, parked at the view, flying back home.
+  assert.equal(orbitRingBillboardGate({ active: true, viewing: false, returning: false }), 1);
+  assert.equal(orbitRingBillboardGate({ active: false, viewing: true }), 1);
+  assert.equal(orbitRingBillboardGate({ active: true, viewing: false, returning: true }), 1);
+  // A cancelled flight clears both flags, so the gate closes again.
+  assert.equal(orbitRingBillboardGate({ active: false, viewing: false, returning: false }), 0);
+});
+
+test('gated blend: 0 at any distance unless the angle view is engaged', () => {
+  // Merlin's Dec 9 video: flown far out after home, never pressed the
+  // button — the rings must stay flat (blend 0) at 5000 units out.
+  assert.equal(gatedOrbitRingBillboardBlend(5000, { active: false, viewing: false }), 0);
+  assert.equal(gatedOrbitRingBillboardBlend(5000, null), 0);
+  assert.equal(gatedOrbitRingBillboardBlend(475, { active: false, viewing: false }), 0);
+  // Pressed: the full distance blend, so the rings still read as
+  // perfect circles while parked at the angle view.
+  assert.equal(gatedOrbitRingBillboardBlend(5000, { active: false, viewing: true }), 1);
+  assert.ok(approx(gatedOrbitRingBillboardBlend(475, { active: true, viewing: false }), 0.5));
+  // At home the blend is 0 even with the view engaged — no pop on tap.
+  assert.equal(gatedOrbitRingBillboardBlend(200, { active: true, viewing: false }), 0);
+  assert.equal(gatedOrbitRingBillboardBlend(ORBIT_RING_BILLBOARD_NEAR, { active: false, viewing: true }), 0);
+  // The gate eases in the component, full swing in 0.5 s.
+  assert.equal(ORBIT_RING_BILLBOARD_GATE_RATE, 2);
+});
+
 // --- Projection: why the old ring read as an ellipse, and the fix -----------
 
 const FOV = 52 * Math.PI / 180;
@@ -249,4 +290,11 @@ test('GodOrbitRings billboards the assembly and draws the exponential rings', ()
   assert.ok(src.includes('HUB_ORBIT_RING_RADII'), 'exponential rings rendered');
   assert.ok(src.includes('getWorldPosition'), 'colliders follow the rendered satellites');
   assert.ok(!src.includes('router.push') && !src.includes('onLaunch'), 'no launch wiring');
+  // ANGLE-VIEW GATE (Merlin, Dec 9, 2026 — axis rule): the tilt is
+  // gated on the angle-view state, eased so a cancel never snaps.
+  assert.ok(src.includes('orbitRingBillboardGate'), 'angle-view gate applied');
+  assert.ok(src.includes('angleViewRef'), 'angle-view ref plumbed into the component');
+  assert.ok(src.includes('ORBIT_RING_BILLBOARD_GATE_RATE'), 'gate eases, never snaps');
+  const scene = readFileSync('components/HomeScene.jsx', 'utf8');
+  assert.ok(scene.includes('<GodOrbitRings angleViewRef={angleViewRef} />'), 'HomeScene passes the angle-view ref to the rings');
 });
