@@ -18,14 +18,14 @@ import {
 import { applyWrapToMaterial } from '../lib/hub/wrap-textures.js';
 import { PLANET_SURFACE_EMISSIVE_INTENSITY } from '../lib/ships/glow.js';
 
-test('hub wrap plan: 148 rows, 92 unique graphics, 146 3d + 2 menu', () => {
-  assert.equal(HUB_WRAP_PLAN.length, 148);
-  assert.equal(hubWrapTextureIds().length, 92);
-  assert.equal(hubWrap3DSurfaces().length, 146);
+test('hub wrap plan: 172 rows, 116 unique graphics, 170 3d + 2 menu', () => {
+  assert.equal(HUB_WRAP_PLAN.length, 172);
+  assert.equal(hubWrapTextureIds().length, 116);
+  assert.equal(hubWrap3DSurfaces().length, 170);
   assert.equal(hubWrapMenuSurfaces().length, 2);
   assert.deepEqual(hubWrapMenuSurfaces().sort(), ['flight-axis-pill', 'tap-hint-pill']);
   // Every surface id is unique.
-  assert.equal(new Set(HUB_WRAP_PLAN.map((r) => r.surface)).size, 148);
+  assert.equal(new Set(HUB_WRAP_PLAN.map((r) => r.surface)).size, 172);
 });
 
 test('every plan catalog id exists in the catalog and its file is on disk', () => {
@@ -39,10 +39,10 @@ test('every plan catalog id exists in the catalog and its file is on disk', () =
   }
 });
 
-test('catalog grew by exactly the 92 hub graphics', () => {
+test('catalog grew by exactly the 116 hub graphics (92 hub + Christmas + 24 god planets)', () => {
   const hub = TEXTURE_DATABASE.filter((t) => (t.file || '').startsWith('/textures/hub/'));
-  assert.equal(hub.length, 92);
-  assert.equal(TEXTURE_DATABASE.length, 521);
+  assert.equal(hub.length, 116);
+  assert.equal(TEXTURE_DATABASE.length, 545);
   for (const t of hub) {
     assert.equal(t.status, 'current', t.id);
     assert.ok(t.md5 && /^[0-9a-f]{32}$/.test(t.md5), t.id + ' md5');
@@ -83,6 +83,7 @@ test('glow surfaces are the light sources; snow/wood/stone/backing/menu never gl
     'tree-star-topper', 'garland-lights', 'decor-string-lights',
     'market-tree-star', 'market-string-light-red', 'workshop-pine-star',
     'lightdrive-road-edge', 'lightdrive-crosswalk', 'lightdrive-bulb-red',
+    'god-planet-ares', 'god-planet-utilities', 'god-planet-orun',
   ]) {
     assert.ok(glow.has(surface), surface + ' must glow');
   }
