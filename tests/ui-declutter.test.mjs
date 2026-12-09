@@ -60,12 +60,16 @@ test('2/4. launch-travel portals (the original portals) are preserved', () => {
 });
 
 test('2. orbit rings are visual-only: no launcher passed from the shell', () => {
-  // Hub rework (2026-09-30): rings render with no props at all — the shell
-  // passes no launcher, not even satIndex. Launching lives in the satellite menu.
-  assert.ok(scene.includes('<GodOrbitRings />'),
-    'rings render without canLaunch/onLaunch');
-  assert.ok(!scene.includes('<GodOrbitRings') || !/GodOrbitRings[^>]*onLaunch/.test(scene),
-    'no onLaunch prop on the rings');
+  // Hub rework (2026-09-30): rings render with no launcher at all — the
+  // shell passes no launcher, not even satIndex. Launching lives in the
+  // satellite menu.
+  // ANGLE-VIEW GATE (Merlin, Dec 9, 2026): the rings now take the
+  // angle-view ref so the billboard tilt gates on the button — a ref,
+  // not a launcher, so the no-launcher rule still holds.
+  const tag = scene.match(/<GodOrbitRings[^>]*>/);
+  assert.ok(tag, 'rings render in the scene');
+  assert.ok(!/onLaunch|canLaunch|satIndex/.test(tag[0]),
+    'no launcher props on the rings');
 });
 
 test('2. orbit nodes never launch without an explicit launcher', () => {
