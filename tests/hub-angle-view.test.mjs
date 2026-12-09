@@ -1,10 +1,14 @@
 // tests/hub-angle-view.test.mjs — hub angle-view function (Merlin, Dec 8, 2026).
 //
-// The dedicated angle-view orb flies the user out along the angled axis
-// (outward from the hub centre + up) at 1.5x normal speed, far enough
-// that the whole system fits in view; without it, backward motion stays
-// purely horizontal. The FLIGHT AXIS switch keeps working exactly as
-// today — its mapping is asserted unchanged here.
+// The dedicated angle-view orb is a TOGGLE: first tap flies the user
+// out along the angled axis (outward from the hub centre, near the
+// system's plane) at 1.5x normal speed, far enough that the whole
+// system fits in view — framed like a plate held in front of the
+// user (elevation 15°), in front of them out and back, never
+// underneath; second tap flies them back to the exact pose they were
+// in, eased. Without it, backward motion stays purely horizontal.
+// The FLIGHT AXIS switch keeps working exactly as today — its mapping
+// is asserted unchanged here.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -20,6 +24,10 @@ import {
   angleViewTarget,
   angleViewStep,
   angleViewYawPitch,
+  angleViewForward,
+  angleViewHomeTarget,
+  angleViewEaseFactor,
+  angleViewToggleLeg,
   angleViewHasInput,
 } from '../lib/hub-angle-view.js';
 import { flightAxisMove, bikeAxisInput } from '../lib/flight-axis.js';
@@ -32,8 +40,12 @@ test('outward direction points away from the hub centre through the camera', () 
   const back = angleViewOutwardDir({ cameraPos: { x: -50, z: -80 } });
   assert.ok(close(back.x, -1) && close(back.z, 0));
   // Degenerate (camera at the centre): falls back to facing, then -Z.
+  // Facing is the three.js camera forward (-sin yaw, 0, -cos yaw):
+  // yaw PI/2 faces -X.
   const byYaw = angleViewOutwardDir({ cameraPos: { x: 0, z: -80 }, yaw: Math.PI / 2 });
-  assert.ok(close(byYaw.x, 1) && close(byYaw.z, 0));
+  assert.ok(close(byYaw.x, -1) && close(byYaw.z, 0));
+  const byYawEast = angleViewOutwardDir({ cameraPos: { x: 0, z: -80 }, yaw: -Math.PI / 2 });
+  assert.ok(close(byYawEast.x, 1) && close(byYawEast.z, 0));
   const byDefault = angleViewOutwardDir({ cameraPos: { x: 0, z: -80 } });
   assert.ok(close(byDefault.x, 0) && close(byDefault.z, -1));
 });
@@ -78,10 +90,86 @@ test('flight step moves at 1.5x normal speed and never overshoots', () => {
 });
 
 test('yaw/pitch looks from the camera at the centre, pitch inside the drag-look clamp', () => {
-  const { yaw, pitch } = angleViewYawPitch({ from: [0, 1700, -80 + 2300], lookAt: [0, 35, -80] });
-  assert.ok(close(yaw, Math.PI, 1e-9)); // camera is +Z of centre, looking back (-Z)
+  const from = [0, 1700, -80 + 2300];
+  const lookAt = [0, 35, -80];
+  const { yaw, pitch } = angleViewYawPitch({ from, lookAt });
+  // Yaw 0: the camera is +Z of the centre, looking back (-Z) — this is
+  // what THREE.PerspectiveCamera.lookAt returns for the same pose.
+  // (The first build asserted PI here — the yaw for the OPPOSITE
+  // direction, which flew the camera to the right spot facing away
+  // from the system into black space.)
+  assert.ok(close(yaw, 0, 1e-9));
   assert.ok(pitch < 0); // looking down at the centre
   assert.ok(pitch >= -Math.PI / 2 + 0.1 && pitch <= Math.PI / 2 - 0.1);
+  // The helper's forward matches the true direction to the centre.
+  const fwd = angleViewForward({ yaw, pitch });
+  const dx = lookAt[0] - from[0], dy = lookAt[1] - from[1], dz = lookAt[2] - from[2];
+  const len = Math.hypot(dx, dy, dz);
+  const dot = fwd.x * (dx / len) + fwd.y * (dy / len) + fwd.z * (dz / len);
+  assert.ok(close(dot, 1, 1e-9), `forward dot ${dot} != 1`);
+});
+
+test('forward and yaw/pitch round-trip: the camera faces where the helper says', () => {
+  const cases = [
+    { from: [1000, 500, 2000], lookAt: [0, 35, -80] },
+    { from: [-2000, 100, -3000], lookAt: [0, 35, -80] },
+    { from: [0, 35, -80 + 500], lookAt: [0, 35, -80] },
+    { from: [300, 900, 1200], lookAt: [-500, 100, 800] },
+  ];
+  for (const { from, lookAt } of cases) {
+    const { yaw, pitch } = angleViewYawPitch({ from, lookAt });
+    const fwd = angleViewForward({ yaw, pitch });
+    const d = [lookAt[0] - from[0], lookAt[1] - from[1], lookAt[2] - from[2]];
+    const len = Math.hypot(...d);
+    const dot = fwd.x * (d[0] / len) + fwd.y * (d[1] / len) + fwd.z * (d[2] / len);
+    assert.ok(close(dot, 1, 1e-9), `dot ${dot} for from ${from}`);
+  }
+});
+
+test('plate framing: elevation is 15 degrees — in front, not underneath', () => {
+  assert.equal(ANGLE_VIEW_ELEVATION_DEG, 15);
+  const target = angleViewTarget({ cameraPos: { x: 500, z: -80 } });
+  const horizontal = Math.hypot(target.position[0] - ANGLE_VIEW_CENTER.x, target.position[2] - ANGLE_VIEW_CENTER.z);
+  const height = target.position[1] - ANGLE_VIEW_CENTER.y;
+  // The camera sits near the plane: height is ~26% of the distance
+  // (sin 15°), not ~57% (sin 35° — the old elevation, which put the
+  // system below the user).
+  assert.ok(close(height / target.distance, Math.sin((15 * Math.PI) / 180), 0.01));
+  assert.ok(height < 800, `height ${height} — camera too high above the plane`);
+  assert.ok(horizontal > 2700, `horizontal ${horizontal} — camera not far enough out to frame`);
+});
+
+test('home target lands exactly on the saved pose, looking along the home forward', () => {
+  const home = { position: [100, 200, 300], yaw: 0.5, pitch: -0.2, zoom: 55 };
+  const target = angleViewHomeTarget(home);
+  assert.deepEqual(target.position, [100, 200, 300]);
+  assert.equal(target.zoom, 55);
+  // lookAt is 100 units ahead along the home forward.
+  const fwd = angleViewForward({ yaw: 0.5, pitch: -0.2 });
+  assert.ok(close(target.lookAt[0], 100 + fwd.x * 100));
+  assert.ok(close(target.lookAt[1], 200 + fwd.y * 100));
+  assert.ok(close(target.lookAt[2], 300 + fwd.z * 100));
+  assert.equal(angleViewHomeTarget(null), null);
+});
+
+test('return ease: half speed at both ends, full speed mid-flight', () => {
+  assert.ok(close(angleViewEaseFactor(0), 0.5));
+  assert.ok(close(angleViewEaseFactor(1), 0.5));
+  assert.ok(close(angleViewEaseFactor(0.5), 1));
+  assert.ok(close(angleViewEaseFactor(0.25), 0.5 + 0.5 * Math.sin(Math.PI * 0.25)));
+  for (const p of [0, 0.1, 0.5, 0.9, 1]) {
+    const f = angleViewEaseFactor(p);
+    assert.ok(f >= 0.5 && f <= 1, `ease ${f} out of [0.5, 1] at ${p}`);
+  }
+});
+
+test('toggle legs: home -> out, view/out-flight -> back, back-flight -> out again', () => {
+  assert.equal(angleViewToggleLeg({}), 'out-fresh');
+  assert.equal(angleViewToggleLeg({ viewing: true, home: {} }), 'back');
+  assert.equal(angleViewToggleLeg({ active: true, returning: false, home: {} }), 'back');
+  assert.equal(angleViewToggleLeg({ active: true, returning: true, outTarget: {} }), 'out-resume');
+  assert.equal(angleViewToggleLeg({ active: true, returning: true }), 'out-fresh'); // no saved view: fresh out
+  assert.equal(angleViewToggleLeg({ viewing: true }), 'out-fresh'); // no home saved: cannot go back, fly out fresh
 });
 
 test('any stick/key/look input cancels the flight', () => {
