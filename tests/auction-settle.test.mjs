@@ -46,6 +46,7 @@ function makeFakeAdmin(seed = {}) {
     world_engine_assets: [],
     wallets: [],
     wallet_transactions: [],
+    unified_ledger: [],
     ...seed,
   };
   function makeBuilder(table, op, payload) {
