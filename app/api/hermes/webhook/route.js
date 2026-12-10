@@ -6,6 +6,7 @@ import { listingExpiryIso, LISTING_TERM_MONTHS } from '@/lib/hermes/listings.js'
 import { billableSessionOrNull } from '@/lib/stripe-webhook.js';
 import { apiGuard } from '@/lib/api-guard';
 import { accrueAffiliateCommission, stripeFeeCents } from '@/lib/affiliates/server';
+import { recordLedgerOrThrow } from '@/lib/ledger/write';
 import { LISTING_FEE_CENTS } from '@/lib/hermes/listings.js';
 
 export const POST = apiGuard(async function POST(req) {
@@ -66,6 +67,10 @@ export const POST = apiGuard(async function POST(req) {
         console.log(`Hermes webhook: submission ${submissionId} already handled.`);
       } else {
         console.log(`Hermes webhook: approved listing for ${LISTING_TERM_MONTHS} months (${submissionId}).`);
+        // Real Stripe fee, read once — the affiliate hook and the ledger
+        // row share it (never estimated).
+        let feeCents = 0;
+        try { feeCents = await stripeFeeCents(stripe, session); } catch { feeCents = 0; }
         // In-house affiliate hook: 10% of the house's net (revenue - fees;
         // no COGS on a directory listing). Buyer is email-identified —
         // hermes_links carries no user column, so the email fallback applies.
@@ -76,11 +81,20 @@ export const POST = apiGuard(async function POST(req) {
             buyer_user_id: null,
             buyer_email: session.customer_details?.email || '',
             gross_cents: typeof session.amount_total === 'number' ? session.amount_total : LISTING_FEE_CENTS,
-            stripe_fee_cents: await stripeFeeCents(stripe, session),
+            stripe_fee_cents: feeCents,
           });
         } catch (affErr) {
           console.error('Hermes webhook: affiliate accrual failed (non-fatal):', affErr?.message || affErr);
         }
+        // Unified ledger: the $2 listing fee is platform revenue.
+        // Idempotent on the session id.
+        await recordLedgerOrThrow(supabase, {
+          user_id: null, surface: 'hermes', kind: 'payment',
+          gross_cents: LISTING_FEE_CENTS, stripe_fee_cents: feeCents,
+          platform_fee_cents: LISTING_FEE_CENTS, seller_net_cents: 0,
+          currency: (session.currency || 'cad').toLowerCase(),
+          processor: 'stripe', processor_reference: session.id, status: 'settled',
+        });
       }
       return Response.json({ ok: true });
     } catch (err) {
