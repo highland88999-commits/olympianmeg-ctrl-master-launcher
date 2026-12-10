@@ -145,13 +145,13 @@ const TILES = [
   // hub program menu — it never opened the portal menu, and the
   // name said otherwise. Exactly one tile is called Portals now,
   // and it opens the 3D hall.
-  { id: 'portals', label: 'Menu', icon: '☰', hubOnly: true },
+  { id: 'portals', label: 'Menu', icon: '☰', art: '/concourse-icons/menu.webp', hubOnly: true },
   { id: 'tour', label: 'Tour', icon: '🗺️', art: '/concourse-icons/tour.webp' },
   { id: 'intro', label: 'Intro', icon: '↺', art: '/concourse-icons/intro.webp', hubOnly: true },
   { id: 'guide', label: 'Guide', icon: '?', art: '/concourse-icons/guide.webp', hubOnly: true },
   // Portals — the ONE Portals entry (Nov 16, 2026 merge: the 2D
   // Portal Room is gone). Opens the Portals menu, the one menu.
-  { id: 'portalroom', label: 'Portals', icon: 'Ω' },
+  { id: 'portalroom', label: 'Portals', icon: 'Ω', art: '/concourse-icons/portals.webp' },
   { id: 'night', label: 'Night', icon: '🌑', art: '/concourse-icons/night.webp', hubOnly: true },
   { id: 'bike', label: 'Bike', icon: '🏍️', art: '/concourse-icons/bike.webp', hubOnly: true },
   { id: 'renewal', label: 'Renew', icon: '◈', art: '/concourse-icons/renew.webp', hubOnly: true },
@@ -162,10 +162,10 @@ const TILES = [
   { id: 'store', label: 'Store', icon: '🛍️', art: '/concourse-icons/store.webp' },
   { id: 'alerts', label: 'Alerts', icon: '🔔', art: '/concourse-icons/alerts.webp' },
   { id: 'profile', label: 'Profile', icon: '👤', art: '/concourse-icons/profile.webp' },
-  { id: 'settings', label: 'Settings', icon: '⚙️' },
+  { id: 'settings', label: 'Settings', icon: '⚙️', art: '/concourse-icons/settings.webp' },
   { id: 'bug', label: 'Bug', icon: '🐛', art: '/concourse-icons/bug.webp' },
-  { id: 'fintrac', label: 'FINTRAC', title: 'FINTRAC explanation', icon: '⚠️', important: true },
-  { id: 'molly', label: 'ARES', icon: '🛡️' },
+  { id: 'fintrac', label: 'FINTRAC', title: 'FINTRAC explanation', icon: '⚠️', art: '/concourse-icons/fintrac.webp', important: true },
+  { id: 'molly', label: 'ARES', icon: '🛡️', art: '/concourse-icons/ares.webp' },
 ];
 
 const clamp01 = (n) => Math.min(1, Math.max(0, n));
