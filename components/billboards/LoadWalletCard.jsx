@@ -37,7 +37,10 @@ export default function LoadWalletCard() {
       const r = await fetch('/api/wallet/load', {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${session.access_token}` },
-        body: JSON.stringify({ amountCents: cents }),
+        // One fresh idempotency key per tap: a double-tap (or retried POST)
+        // replays the same Checkout session instead of minting a second
+        // payable one. The load route honours this key (lib/wallet/load.js).
+        body: JSON.stringify({ amountCents: cents, idempotencyKey: crypto.randomUUID() }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.url) throw new Error(j.error || 'Could not start checkout.');
