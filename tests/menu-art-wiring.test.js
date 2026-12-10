@@ -3,12 +3,17 @@
 // path, every god-menu program has art, and the graceful-fallback contract
 // holds (bad input -> '' so callers can fall back instead of crashing).
 // Run: node tests/menu-art-wiring.test.js (from the repo root).
+import { existsSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   GOD_MENUS, allGodMenuSatellites,
   menuArtFor, menuBannerFor, submenuArtFor,
   tronUiArtFor, bikeSkinArtFor, museumPhotoArtFor, museumVideoFor,
 } from '../lib/god-menus.js';
 import { SERIES, ITEMS, VIDEOS } from '../lib/museum.js';
+
+const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
 import { BIKE_SKINS, skinArtFor, skinByKey } from '../app/shadow-realm/schemes.js';
 
 let passed = 0;
@@ -66,12 +71,23 @@ for (const k of sats) {
 }
 for (const m of GOD_MENUS) {
   const b = menuBannerFor(m.god);
-  // Textured homes resolve to their banner; texture-less homes (UTILITIES,
-  // HADES, the 12 nether-realms homes) honestly return '' and the tab
-  // falls back to its plain style — that is menuBannerFor's documented
-  // graceful-fallback contract, not a missing banner.
+  // Every home has a banner now (Dec 10, 2026: the 14 missing ones
+  // landed with the full-site-sweep graphics). A texture-less home
+  // would still honestly return '' — that is menuBannerFor's
+  // documented graceful-fallback contract, not a missing banner.
   t(`banner ${m.god}: resolves`, typeof b === 'string' && (b.length > 0 || m.texture === null));
   if (m.texture) t(`banner ${m.god}: matches its texture`, b === m.texture);
+}
+
+// --- art files exist on disk (Dec 10, 2026: the 97-row gap) ----------------
+// Paths resolve, but a missing file 404s and the row falls back to plain
+// black — the gap stayed invisible because this test only checked paths.
+// Every program row and every banner must exist on disk now.
+for (const k of sats) {
+  t(`program ${k}: art file exists on disk`, existsSync(join(PUBLIC, menuArtFor(k).slice(1))));
+}
+for (const m of GOD_MENUS) {
+  if (m.texture) t(`banner ${m.god}: file exists on disk`, existsSync(join(PUBLIC, m.texture.slice(1))));
 }
 
 // --- museum populated ---------------------------------------------------------
