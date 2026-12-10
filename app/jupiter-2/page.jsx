@@ -9,6 +9,8 @@ import { LIGHTNING_MONSTER_MODELS, DEMOBAT_MODEL_ID, modelUrlFor } from "@/lib/j
 import { prefetchHawkins } from "@/lib/hawkins/loader";
 import { preloadGlb } from "@/app/hollow-earth/model-loader";
 import OrbButton, { OrbLabel } from "@/components/world/OrbButton";
+import { texturePath } from "@/lib/textures/catalog";
+import { jupiter2PanelSurface } from "@/lib/jupiter2/wraps";
 import { useOrbDock } from "@/components/world/useOrbDock";
 import { jupiter2DockExclusions, JUPITER2_ORB_SIZES } from "@/lib/jupiter2/hud-layout";
 import { createSoundEngine } from "@/lib/sound/engine";
@@ -54,6 +56,9 @@ function timeString(t) {
 
 export default function Jupiter2Page() {
   const inputRef = useRef({ keys: { fwd: false, back: false, left: false, right: false, up: false, down: false, boost: false } });
+  // Panel graphics are DOM backgrounds (texturePath, not the 3D
+  // load); a missing graphic falls back to the banner already there.
+  const creaturePanelBg = texturePath(jupiter2PanelSurface('creature'));
   const jumpRef = useRef(false);
   // SOUNDS (Merlin, Dec 4, 2026 — site-wide sounds round): the
   // shared engine with Jupiter 2's profiles — storm bed, thunder,
@@ -354,7 +359,7 @@ export default function Jupiter2Page() {
                 trade panel and the page intro wear their own. */}
             <div aria-hidden="true" style={{
               height: 96, borderRadius: '10px 10px 0 0',
-              backgroundImage: 'linear-gradient(rgba(22,10,4,0.15), rgba(22,10,4,0.55)), url(/images/jupiter-2/jupiter2-creature-banner.webp)',
+              backgroundImage: `linear-gradient(rgba(22,10,4,0.15), rgba(22,10,4,0.55)), url(${creaturePanelBg || '/images/jupiter-2/jupiter2-creature-banner.webp'})`,
               backgroundSize: 'cover', backgroundPosition: 'center 30%',
             }} />
             <div style={{ padding: '12px 16px 14px' }}>
