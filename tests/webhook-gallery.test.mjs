@@ -81,6 +81,7 @@ function makeFakeAdmin(seed = {}) {
     select() { return this; }
     eq(col, val) { this.filters.push([col, val]); return this; }
     update(patch) { this.op = { kind: 'update', patch }; return this; }
+    insert(row) { this.op = { kind: 'insert', row }; return this; }
     single() { this.singleMode = 'single'; return this.run(); }
     maybeSingle() { this.singleMode = 'maybe'; return this.run(); }
     then(res, rej) { return this.run().then(res, rej); }
@@ -91,6 +92,14 @@ function makeFakeAdmin(seed = {}) {
         const matched = match(rows, this.filters);
         for (const r of matched) Object.assign(r, this.op.patch);
         return { data: matched, error: null };
+      }
+      if (this.op?.kind === 'insert') {
+        // Unified-ledger insert (appendLedger): the row lands, single()
+        // returns it; the re-read below finds it by its unique key.
+        const inserted = { id: `row-${rows.length + 1}`, ...this.op.row };
+        rows.push(inserted);
+        if (this.singleMode === 'single') return { data: inserted, error: null };
+        return { data: [inserted], error: null };
       }
       const out = match(rows, this.filters);
       if (this.singleMode === 'single') return out.length ? { data: out[0], error: null } : { data: null, error: { message: 'No rows' } };
