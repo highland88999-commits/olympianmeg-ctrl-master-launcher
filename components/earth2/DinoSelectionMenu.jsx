@@ -6,6 +6,7 @@
 // — the choice decides what hatches.
 
 import { useState } from 'react';
+import { texturePath } from '@/lib/textures/catalog';
 
 // The species a user can raise from an egg. Names and plain
 // descriptions — no stats jargon.
@@ -21,6 +22,25 @@ const RAISEABLE_DINOS = [
   { id: 'gallimimus', label: 'Gallimimus', desc: 'The fastest thing on two legs. Loves to run.' },
   { id: 'brachiosaurus', label: 'Brachiosaurus', desc: 'Gentle giant. Reaches the treetops.' },
 ];
+
+// One dino's own picture as a small square thumb (Dec 10, 2026
+// full-site-sweep graphics). The art hides itself if it ever fails
+// to load and the emoji shows instead, so the row never breaks.
+function DinoThumb({ dino }) {
+  const [failed, setFailed] = useState(false);
+  const art = texturePath(`dino-${dino.id}`);
+  if (!art || failed) return <span aria-hidden="true" className="text-2xl leading-none">🦖</span>;
+  return (
+    <img
+      src={art}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      onError={() => setFailed(true)}
+      style={{ width: 48, height: 48, borderRadius: 12, objectFit: 'cover', display: 'block', flexShrink: 0 }}
+    />
+  );
+}
 
 export default function DinoSelectionMenu({ onPick, onClose }) {
   const [filter, setFilter] = useState('');
@@ -58,10 +78,13 @@ export default function DinoSelectionMenu({ onPick, onClose }) {
                 key={dino.id}
                 type="button"
                 onClick={() => onPick(dino)}
-                className="mb-1 block w-full rounded-xl border border-zinc-800 bg-zinc-900 p-3 text-left hover:border-emerald-600"
+                className="mb-1 flex w-full items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900 p-3 text-left hover:border-emerald-600"
               >
-                <p className="text-sm font-bold text-zinc-100">🦖 {dino.label}</p>
-                <p className="mt-0.5 text-xs text-zinc-400">{dino.desc}</p>
+                <DinoThumb dino={dino} />
+                <span className="min-w-0">
+                  <span className="block text-sm font-bold text-zinc-100">{dino.label}</span>
+                  <span className="mt-0.5 block text-xs text-zinc-400">{dino.desc}</span>
+                </span>
               </button>
             ))
           )}
