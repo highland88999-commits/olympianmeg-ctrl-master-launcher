@@ -15,10 +15,11 @@ import Stripe from 'stripe';
 import { getServiceClient } from '@/lib/economy/supabase';
 import { billableSessionOrNull } from '@/lib/stripe-webhook';
 import { apiGuard } from '@/lib/api-guard';
-import { accrueAffiliateCommission, stripeFeeCents } from '@/lib/affiliates/server';
+import { accrueAffiliateCommission, reverseAffiliateCommission, stripeFeeCents } from '@/lib/affiliates/server';
 import { parseStoreCogsLines, resolveStoreOrderCogs, storeOrderProductKey } from '@/lib/affiliates/costs';
 import { markBaselineOfferRedeemed } from '@/lib/store/custom-creations';
 import { creditCreatorSale, reverseCreatorSale, parseCreatorSale } from '@/lib/store/creator-payouts';
+import { settleStoreOrder } from '@/lib/store/order-settle';
 import {
   submitPrintfulOrder,
   resolveFulfillmentItems,
@@ -49,24 +50,32 @@ export const POST = apiGuard(async function POST(req) {
     return new Response('Invalid signature.', { status: 400 });
   }
 
-  // Creator-payout clawbacks: a refund or chargeback on a custom-
-  // creation sale reverses the creator's wallet credit (proportional
-  // to the money that came back; lib/store/creator-payouts.js). These
-  // events are not billable checkout sessions, so they are handled
-  // before the gate below. Events that don't belong to a store
-  // creation sale are acknowledged untouched; a reversal that fails
-  // to apply is NOT acknowledged (500) so Stripe retries — reversals
-  // are idempotent, so retrying is safe.
+  // Refunds and chargebacks: reverse what the sale granted. A refund or
+  // chargeback on a custom-creation sale reverses the creator's wallet
+  // credit (proportional to the money that came back;
+  // lib/store/creator-payouts.js), and on ANY store sale it reverses the
+  // affiliate commission accrued for the session, so the Connect payout
+  // run never pays a commission on money that came back
+  // (lib/affiliates/server.js reverseAffiliateCommission). These events
+  // are not billable checkout sessions, so they are handled before the
+  // gate below. Events that don't belong to a store sale are acknowledged
+  // untouched; a reversal that fails to apply is NOT acknowledged (500)
+  // so Stripe retries — reversals are idempotent, so retrying is safe.
   if (event.type === 'charge.refunded' || event.type === 'charge.dispute.created') {
     try {
-      const outcome = await handleCreatorReversal(stripe, event);
+      const outcome = await handleStoreRefund(stripe, event);
       if (!outcome.handled) {
         return Response.json({ ok: true, received: true, ignored: true });
       }
-      return Response.json({ ok: true, received: true, creator_reversal: outcome.result });
+      return Response.json({
+        ok: true,
+        received: true,
+        creator_reversal: outcome.result.creator_reversal,
+        affiliate_reversal: outcome.result.affiliate_reversal,
+      });
     } catch (err) {
-      console.error('Store webhook: creator reversal failed (not acknowledged; Stripe will retry):', err?.message || err);
-      return Response.json({ ok: false, error: 'Creator reversal failed.' }, { status: 500 });
+      console.error('Store webhook: refund handling failed (not acknowledged; Stripe will retry):', err?.message || err);
+      return Response.json({ ok: false, error: 'Refund handling failed.' }, { status: 500 });
     }
   }
 
@@ -90,120 +99,126 @@ export const POST = apiGuard(async function POST(req) {
     try {
       const admin = await getServiceClient();
       if (!admin) throw new Error('service client unavailable');
-      // Idempotent: only flip pending -> paid. Repeat deliveries are safe.
-      const { data, error } = await admin
-        .from('store_orders')
-        .update({
-          status: 'paid',
-          paid_at: new Date().toISOString(),
-          amount_cents: typeof session.amount_total === 'number' ? session.amount_total : undefined,
-          stripe_session_id: session.id,
-          size: meta.size || undefined,
-          // Shipping address for Printful: prefer shipping_details (the
-          // address the buyer gave FOR SHIPPING via
-          // shipping_address_collection) over the billing address in
-          // customer_details. The stored value may be either shape —
-          // lib/store-fulfillment.js reads both.
-          shipping: session.shipping_details || session.customer_details?.address || undefined,
-        })
-        .eq('stripe_session_id', session.id)
-        .eq('status', 'pending_payment')
-        .select('id');
-
-      if (error) throw error;
-      if (!data || data.length === 0) {
+      // Settle: flip pending -> paid, or insert the order from session
+      // metadata when the best-effort pending insert at checkout failed
+      // (lib/store/order-settle.js). A duplicate delivery returns
+      // 'duplicate' — 200, no second fulfilment. Anything else that
+      // fails throws and answers 500 below so Stripe retries.
+      const settled = await settleStoreOrder(admin, session);
+      if (settled.outcome === 'duplicate') {
+        // Repair pass (Dec 10, 2026): a Stripe redelivery is the one
+        // chance to land a seller credit that a transient failure
+        // dropped on the first delivery. Both calls are idempotent —
+        // creditCreatorSale no-ops when the session reference already
+        // exists, and fulfillPaidOrder skips when a Printful order is
+        // already recorded — so a normal duplicate changes nothing.
+        // A credit failure here answers 500 (not 200) so Stripe keeps
+        // retrying until the seller is paid.
+        const repair = await creditCreatorSale(admin, stripe, session);
+        if (repair.credited) {
+          console.log(
+            `Store webhook: duplicate delivery repaired a dropped creator payout for session ${session.id} ` +
+              `(${repair.breakdown.netCents}c).`
+          );
+        }
+        await fulfillPaidOrder(admin, session, meta, settled.orderId);
         console.log(`Store webhook: session ${session.id} already handled.`);
-      } else {
-        console.log(`Store webhook: order paid (${meta.product_name}${meta.size ? ` ${meta.size}` : ''}, session ${session.id}).`);
+        return Response.json({ ok: true, duplicate: true });
+      }
+      console.log(
+        `Store webhook: order ${settled.outcome === 'inserted' ? 'created + paid' : 'paid'} ` +
+          `(${meta.product_name}${meta.size ? ` ${meta.size}` : ''}, session ${session.id}).`
+      );
 
-        // In-house affiliate hook: 10% of the house's net (revenue -
-        // Stripe fees - true Printful COGS, resolved per line below).
-        // Gold-paid orders never reach this webhook (recorded directly as
-        // paid with zero card revenue), so only real-money sales accrue.
-        try {
-          const { data: order } = await admin
-            .from('store_orders')
-            .select('user_id, amount_cents')
-            .eq('stripe_session_id', session.id)
-            .maybeSingle();
-          const meta = session.metadata || {};
-          // True COGS: checkout transports every priced line in the
-          // session metadata (cogs_lines*, lib/affiliates/costs.js). The
-          // order cost is the sum of per-variant costs x qty across all
-          // lines. When the lines are absent/malformed or any line's cost
-          // can't be resolved, resolution returns null and the commission
-          // parks as pending_cost — never silently accrued on the
-          // inflated base. Single-line orders also carry a real
-          // product_key so finalize-costs can un-park them by key;
-          // multi-line parks carry none (their cost is an order total,
-          // not one variant's cost).
-          const cogsLines = parseStoreCogsLines(meta);
-          await accrueAffiliateCommission(admin, {
-            source: 'store',
-            source_id: session.id,
-            buyer_user_id: order?.user_id || null,
-            buyer_email: session.customer_details?.email || '',
-            gross_cents: order?.amount_cents ?? session.amount_total ?? 0,
-            stripe_fee_cents: await stripeFeeCents(stripe, session),
-            product_key: storeOrderProductKey(cogsLines),
-            resolve_cogs: () => resolveStoreOrderCogs(admin, cogsLines),
-          });
-        } catch (affErr) {
-          console.error('Store webhook: affiliate accrual failed (non-fatal):', affErr?.message || affErr);
-        }
+      // In-house affiliate hook: 10% of the house's net (revenue -
+      // Stripe fees - true Printful COGS, resolved per line below).
+      // Gold-paid orders never reach this webhook (recorded directly as
+      // paid with zero card revenue), so only real-money sales accrue.
+      try {
+        const { data: order } = await admin
+          .from('store_orders')
+          .select('user_id, amount_cents')
+          .eq('stripe_session_id', session.id)
+          .maybeSingle();
+        const meta = session.metadata || {};
+        // True COGS: checkout transports every priced line in the
+        // session metadata (cogs_lines*, lib/affiliates/costs.js). The
+        // order cost is the sum of per-variant costs x qty across all
+        // lines. When the lines are absent/malformed or any line's cost
+        // can't be resolved, resolution returns null and the commission
+        // parks as pending_cost — never silently accrued on the
+        // inflated base. Single-line orders also carry a real
+        // product_key so finalize-costs can un-park them by key;
+        // multi-line parks carry none (their cost is an order total,
+        // not one variant's cost).
+        const cogsLines = parseStoreCogsLines(meta);
+        await accrueAffiliateCommission(admin, {
+          source: 'store',
+          source_id: session.id,
+          buyer_user_id: order?.user_id || null,
+          buyer_email: session.customer_details?.email || '',
+          gross_cents: order?.amount_cents ?? session.amount_total ?? 0,
+          stripe_fee_cents: await stripeFeeCents(stripe, session),
+          product_key: storeOrderProductKey(cogsLines),
+          resolve_cogs: () => resolveStoreOrderCogs(admin, cogsLines),
+        });
+      } catch (affErr) {
+        console.error('Store webhook: affiliate accrual failed (non-fatal):', affErr?.message || affErr);
+      }
 
-        // Custom creations: a paid baseline-offer session redeems the
-        // creator's one-time first-copy-at-base-price offer. Additive
-        // and best-effort — the creations record may still live only in
-        // Stripe metadata (its Supabase migration is pending), and a
-        // failure here must never fail the webhook.
-        try {
-          if (meta.custom_baseline_offer === 'true' && meta.printful_product_id) {
-            await markBaselineOfferRedeemed(String(meta.printful_product_id), session.id);
-          }
-        } catch (redeemErr) {
-          console.error('Store webhook: baseline offer redemption marking failed (non-fatal):', redeemErr?.message || redeemErr);
+      // Custom creations: a paid baseline-offer session redeems the
+      // creator's one-time first-copy-at-base-price offer. Additive
+      // and best-effort — the creations record may still live only in
+      // Stripe metadata (its Supabase migration is pending), and a
+      // failure here must never fail the webhook.
+      try {
+        if (meta.custom_baseline_offer === 'true' && meta.printful_product_id) {
+          await markBaselineOfferRedeemed(String(meta.printful_product_id), session.id);
         }
+      } catch (redeemErr) {
+        console.error('Store webhook: baseline offer redemption marking failed (non-fatal):', redeemErr?.message || redeemErr);
+      }
 
-        // Creator payout: a paid custom-creation sale credits the
-        // creator's wallet with their markup, net of their proportional
-        // share of the real Stripe fee and the $1.00 platform fee
-        // (lib/store/creator-payouts.js). Baseline-offer redemptions
-        // and plain store sales earn nothing here. Best-effort like
-        // the hooks above — a payout failure never fails the order —
-        // and idempotent on the session id via the wallet ledger's
-        // reference guard, so redelivery can't double-credit.
-        try {
-          const payout = await creditCreatorSale(admin, stripe, session);
-          if (payout.credited) {
-            console.log(
-              `Store webhook: creator payout ${payout.breakdown.netCents}c credited ` +
-              `(markup ${payout.breakdown.grossCents}c - Stripe fee share ${payout.breakdown.stripeFeeCents}c ` +
-              `- platform fee ${payout.breakdown.platformFeeCents}c, session ${session.id}).`
-            );
-          } else if (payout.reason === 'fees_consumed_markup') {
-            console.error(
-              `Store webhook: creator payout floored at $0 for session ${session.id} — fees ` +
-              `(${payout.breakdown.stripeFeeCents}c Stripe fee share + ${payout.breakdown.platformFeeCents}c platform fee) ` +
-              `consumed the ${payout.breakdown.grossCents}c markup; shortfall ${payout.breakdown.shortfallCents}c. No wallet row written.`
-            );
-          } else if (payout.duplicate) {
-            console.log(`Store webhook: creator payout already applied for session ${session.id}.`);
-          }
-        } catch (payErr) {
-          console.error('Store webhook: creator payout failed (non-fatal):', payErr?.message || payErr);
-        }
+      // Creator payout: a paid custom-creation sale credits the
+      // creator's wallet with their markup, net of their proportional
+      // share of the real Stripe fee and the $1.00 platform fee
+      // (lib/store/creator-payouts.js). Baseline-offer redemptions
+      // and plain store sales earn nothing here. Idempotent on the
+      // session id via the wallet ledger's reference guard, so
+      // redelivery can't double-credit. A failure here is NOT
+      // swallowed: the credit is a money movement, and a 200 would
+      // tell Stripe to stop retrying while the seller was never paid.
+      // The throw answers 500 below, Stripe retries, and the retry's
+      // duplicate branch re-runs the credit before fulfilment — so a
+      // dropped credit is repaired, never lost. The order itself is
+      // already paid either way.
+      const payout = await creditCreatorSale(admin, stripe, session);
+      if (payout.credited) {
+        console.log(
+          `Store webhook: creator payout ${payout.breakdown.netCents}c credited ` +
+          `(markup ${payout.breakdown.grossCents}c - Stripe fee share ${payout.breakdown.stripeFeeCents}c ` +
+          `- platform fee ${payout.breakdown.platformFeeCents}c, session ${session.id}).`
+        );
+      } else if (payout.reason === 'fees_consumed_markup') {
+        console.error(
+          `Store webhook: creator payout floored at $0 for session ${session.id} — fees ` +
+          `(${payout.breakdown.stripeFeeCents}c Stripe fee share + ${payout.breakdown.platformFeeCents}c platform fee) ` +
+          `consumed the ${payout.breakdown.grossCents}c markup; shortfall ${payout.breakdown.shortfallCents}c. No wallet row written.`
+        );
+      } else if (payout.duplicate) {
+        console.log(`Store webhook: creator payout already applied for session ${session.id}.`);
+      }
 
-        // Printful fulfillment: the order is paid, so submit it. Runs only
-        // in this branch — the pending->paid flip above is the claim, so a
-        // Stripe redelivery never reaches here and can never double-submit.
-        // Never fails the webhook: fulfillPaidOrder records every outcome
-        // on the order row and logs it; the order stays paid either way.
-        try {
-          await fulfillPaidOrder(admin, session, meta, data[0].id);
-        } catch (fulfillErr) {
-          console.error('Store webhook: fulfillment step threw (order stays paid):', fulfillErr?.message || fulfillErr);
-        }
+      // Printful fulfillment: the order is paid, so submit it. Runs only
+      // in this branch — the pending->paid flip (or the insert) above is
+      // the claim, so a Stripe redelivery never reaches here and can
+      // never double-submit. Never fails the webhook: fulfillPaidOrder
+      // records every outcome on the order row and logs it; the order
+      // stays paid either way.
+      try {
+        await fulfillPaidOrder(admin, session, meta, settled.orderId);
+      } catch (fulfillErr) {
+        console.error('Store webhook: fulfillment step threw (order stays paid):', fulfillErr?.message || fulfillErr);
       }
       return Response.json({ ok: true });
     } catch (err) {
@@ -224,7 +239,8 @@ export const POST = apiGuard(async function POST(req) {
 });
 
 // ============================================================================
-// CREATOR-PAYOUT CLAWBACKS — refund / chargeback resolution.
+// REFUND / CHARGEBACK RESOLUTION — creator-payout clawbacks + affiliate
+// commission reversal.
 //
 // A `charge.refunded` event carries the Charge (payment_intent +
 // amount_refunded, cumulative); a `charge.dispute.created` event
@@ -233,13 +249,13 @@ export const POST = apiGuard(async function POST(req) {
 // session's metadata, so the session is resolved through Stripe by
 // payment intent — the only trustworthy link back to the server-
 // stamped creator metadata. Returns { handled: false } for anything
-// that isn't a store custom-creation sale (other surfaces share this
-// Stripe account; their refunds are not this webhook's business).
+// that isn't a store sale (other surfaces share this Stripe account;
+// their refunds are not this webhook's business).
 // Throws on infrastructure failure so the caller answers 500 and
-// Stripe retries; reverseCreatorSale is idempotent, so a retry after
+// Stripe retries; both reversals are idempotent, so a retry after
 // a partial failure can never double-claw.
 // ============================================================================
-async function handleCreatorReversal(stripe, event) {
+async function handleStoreRefund(stripe, event) {
   const obj = event?.data?.object || {};
   const kind = event.type === 'charge.dispute.created' ? 'chargeback' : 'refund';
   let paymentIntentId =
@@ -268,29 +284,55 @@ async function handleCreatorReversal(stripe, event) {
   const session = sessions?.data?.[0];
   if (!session) return { handled: false };
   const meta = session.metadata || {};
-  if (meta.surface !== 'store' || !parseCreatorSale(meta)) return { handled: false };
+  if (meta.surface !== 'store') return { handled: false };
 
   const admin = await getServiceClient();
   if (!admin) throw new Error('service client unavailable');
-  const result = await reverseCreatorSale(admin, {
-    sessionId: session.id,
-    kind,
-    eventId: event.id,
-    clawedBackTotalCents,
-    transactionTotalCents,
+
+  // Creator clawback (custom-creation sales only; no-op otherwise).
+  let creatorReversal = { reversed: false, reason: 'not_creator_sale' };
+  if (parseCreatorSale(meta)) {
+    creatorReversal = await reverseCreatorSale(admin, {
+      sessionId: session.id,
+      kind,
+      eventId: event.id,
+      clawedBackTotalCents,
+      transactionTotalCents,
+    });
+    if (creatorReversal.reversed) {
+      console.log(
+        `Store webhook: creator payout reversed ${creatorReversal.amountCents}c (${kind}, session ${session.id}` +
+        `${creatorReversal.shortfallCents ? `, ${creatorReversal.shortfallCents}c unrecovered — see the ledger note` : ''}).`
+      );
+    } else if (creatorReversal.reason === 'insufficient_balance') {
+      console.error(
+        `Store webhook: creator reversal for session ${session.id} could not recover ` +
+        `${creatorReversal.shortfallCents}c — the creator's wallet balance was spent or released first. Noted for Merlin.`
+      );
+    }
+  }
+
+  // Affiliate commission reversal (any store sale that accrued one).
+  // A commission already paid out via Connect cannot be clawed back
+  // here — that is flagged loudly for Merlin instead of failing the
+  // webhook, because no retry would change it.
+  const affiliateReversal = await reverseAffiliateCommission(admin, {
+    source: 'store',
+    source_id: session.id,
   });
-  if (result.reversed) {
+  if (affiliateReversal.reversed) {
     console.log(
-      `Store webhook: creator payout reversed ${result.amountCents}c (${kind}, session ${session.id}` +
-      `${result.shortfallCents ? `, ${result.shortfallCents}c unrecovered — see the ledger note` : ''}).`
+      `Store webhook: affiliate commission reversed ${affiliateReversal.commission_cents}c ` +
+        `(${kind}, session ${session.id}).`
     );
-  } else if (result.reason === 'insufficient_balance') {
+  } else if (affiliateReversal.reason === 'already_paid') {
     console.error(
-      `Store webhook: creator reversal for session ${session.id} could not recover ` +
-      `${result.shortfallCents}c — the creator's wallet balance was spent or released first. Noted for Merlin.`
+      `Store webhook: affiliate commission for session ${session.id} was already paid out ` +
+        `(${affiliateReversal.commission_cents}c) before this ${kind} — needs manual recovery. Noted for Merlin.`
     );
   }
-  return { handled: true, result };
+
+  return { handled: true, result: { creator_reversal: creatorReversal, affiliate_reversal: affiliateReversal } };
 }
 
 // ============================================================================
