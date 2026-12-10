@@ -20,6 +20,34 @@ import { parseStoreCogsLines, resolveStoreOrderCogs, storeOrderProductKey } from
 import { markBaselineOfferRedeemed } from '@/lib/store/custom-creations';
 import { creditCreatorSale, reverseCreatorSale, parseCreatorSale } from '@/lib/store/creator-payouts';
 import { settleStoreOrder } from '@/lib/store/order-settle';
+import { recordLedgerOrThrow } from '@/lib/ledger/write';
+
+/**
+ * Unified-ledger payment row for one paid store session. gross is the
+ * order total (baseline + markup); the seller net is the creator's
+ * credited markup net (0 when no creator sale / fees consumed it);
+ * platform_fee is the $1 creator-sale fee when a creator breakdown
+ * exists, else the whole amount (a plain Olympus sale is platform
+ * revenue, same precedent as Hermes / Fortress). printful_cost_cents
+ * is 0 — the true Printful cost is only resolved at fulfilment
+ * (fulfillPaidOrder) and the profit view does not use this column.
+ * user_id is the creator when the session carries one, else null.
+ * Idempotent on the session id.
+ */
+async function recordStoreLedger(admin, stripe, session, payout) {
+  let feeCents = 0;
+  try { feeCents = await stripeFeeCents(stripe, session); } catch { feeCents = 0; }
+  const gross = typeof session.amount_total === 'number' ? session.amount_total : 0;
+  const creator = parseCreatorSale(session?.metadata || {});
+  await recordLedgerOrThrow(admin, {
+    user_id: creator?.creatorUserId || null, surface: 'store', kind: 'payment',
+    gross_cents: gross, stripe_fee_cents: feeCents,
+    platform_fee_cents: payout?.breakdown ? payout.breakdown.platformFeeCents : gross,
+    seller_net_cents: payout?.breakdown ? payout.breakdown.netCents : 0,
+    printful_cost_cents: 0, currency: (session.currency || 'cad').toLowerCase(),
+    processor: 'stripe', processor_reference: session.id, status: 'settled',
+  });
+}
 import {
   submitPrintfulOrder,
   resolveFulfillmentItems,
@@ -122,6 +150,9 @@ export const POST = apiGuard(async function POST(req) {
           );
         }
         await fulfillPaidOrder(admin, session, meta, settled.orderId);
+        // Repair pass: land the ledger row too when the first delivery
+        // dropped it (idempotent — a no-op when it already exists).
+        await recordStoreLedger(admin, stripe, session, repair);
         console.log(`Store webhook: session ${session.id} already handled.`);
         return Response.json({ ok: true, duplicate: true });
       }
@@ -208,6 +239,9 @@ export const POST = apiGuard(async function POST(req) {
       } else if (payout.duplicate) {
         console.log(`Store webhook: creator payout already applied for session ${session.id}.`);
       }
+
+      // Unified ledger: one payment row per session (see recordStoreLedger).
+      await recordStoreLedger(admin, stripe, session, payout);
 
       // Printful fulfillment: the order is paid, so submit it. Runs only
       // in this branch — the pending->paid flip (or the insert) above is
