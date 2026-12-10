@@ -44,6 +44,7 @@ import {
   MAX_TICKETS_PER_ORDER,
 } from '@/lib/persymphony/tickets';
 import { accrueAffiliateCommission, reverseAffiliateCommission } from '@/lib/affiliates/server';
+import { recordLedgerOrThrow } from '@/lib/ledger/write';
 
 // Retries for the compare-and-swap inventory loops. Each attempt re-reads
 // the fresh count, so contention resolves in a round or two; after this
@@ -444,6 +445,19 @@ export const POST = apiGuard(async function POST(req) {
   } catch (affErr) {
     console.error('Tickets webhook: affiliate accrual failed (non-fatal):', affErr?.message || affErr);
   }
+
+  // Unified ledger: Merlin takes 10% of net (gross − fee); the show
+  // keeps the rest. Idempotent on the session id.
+  const ticketsNet = Math.max(0, amountTotal - feeTotal);
+  const ticketsFee = Math.round(ticketsNet * 0.10);
+  await recordLedgerOrThrow(admin, {
+    user_id: buyerUserId || null, surface: 'persymphony', kind: 'payment',
+    gross_cents: amountTotal, stripe_fee_cents: feeTotal,
+    platform_fee_cents: ticketsFee,
+    seller_net_cents: ticketsNet - ticketsFee,
+    currency: (session.currency || 'cad').toLowerCase(),
+    processor: 'stripe', processor_reference: session.id, status: 'settled',
+  });
 
   console.log(`Tickets webhook: issued ${quantity} ticket(s) for show ${showId} (session ${session.id}).`);
   return Response.json({ ok: true, issued: quantity });
