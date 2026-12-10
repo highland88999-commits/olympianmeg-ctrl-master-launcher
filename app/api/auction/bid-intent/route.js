@@ -5,6 +5,12 @@
 //   Returns { client_secret, payment_intent_id } for Stripe Elements.
 //   The frontend confirms with the card, then calls /api/auction/bid with
 //   pay_method='stripe' and the payment_intent_id.
+//
+//   Listings are created 'live' and only ever move to sold/closed/cancelled,
+//   so 'live' is the biddable state here (the old check asked for 'active',
+//   a status no listing can ever have, and every card-bid intent 400'd).
+//   The admin client is also awaited (getAdminClient is async — the old
+//   code used the unresolved promise and every call 500'd).
 
 export const dynamic = 'force-dynamic';
 
@@ -32,14 +38,15 @@ export const POST = apiGuard(async function POST(req) {
     return NextResponse.json({ error: 'Enter a valid bid amount.' }, { status: 400 });
   }
 
-  const admin = getAdminClient();
+  const admin = await getAdminClient();
+  if (!admin) return NextResponse.json({ error: 'The service is not configured yet.' }, { status: 503 });
   const { data: listing, error: listErr } = await admin
     .from('auction_listings')
     .select('id, title, status, starting_bid_cents')
     .eq('id', listing_id)
     .single();
   if (listErr || !listing) return NextResponse.json({ error: 'Listing not found.' }, { status: 404 });
-  if (listing.status !== 'active') {
+  if (listing.status !== 'live') {
     return NextResponse.json({ error: 'This auction is not live.' }, { status: 400 });
   }
 
