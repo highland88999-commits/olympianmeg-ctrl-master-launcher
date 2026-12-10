@@ -1185,6 +1185,15 @@ function NexusHub() {
     setSatTube({ route, name: targetNameRef.current || 'Realm' });
   }, []);
 
+  // GOD-PLANET REALMS, Round 1 (Merlin, Dec 10, 2026 — "Green light
+  // it"): tapping the APOLLO planet in the hub enters its realm.
+  // Only Apollo has a realm yet — every other god's tap does nothing,
+  // exactly as today (GodOrbitRings attaches the handler to Apollo
+  // alone). Gated to hub_freeroam by the caller (HomeScene).
+  const handleGodRealmSelect = useCallback((god) => {
+    if (god === 'APOLLO') router.push('/apollo-realm');
+  }, [router]);
+
   const satTubeDone = useCallback(() => {
     const route = satTube?.route;
     const jumpTo = satTube?.jumpTo;
@@ -1891,6 +1900,7 @@ function NexusHub() {
         satIndex={satIndex}
         targetRoute={targetRouteRef.current}
         onSatellitePortal={handleSatellitePortal}
+        onGodRealmSelect={handleGodRealmSelect}
         onHubPortal={handleHubPortal}
         onSunClick={handleSunClick}
         onSunPullDone={handleSunPullDone}
