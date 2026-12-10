@@ -9,6 +9,13 @@
 //   - a purchase changes the allowance (tier, quota_bytes, Stripe ids) and
 //     NEVER resets used_bytes;
 //   - a cancelled subscription returns the vault to free, keeping used_bytes.
+//
+// 2026-12-10: the stack/cancel helpers changed shape — applyStackPurchase
+// and applyStackCancellation take a subscription/session id to dedupe on
+// and return { row, duplicate } / { row, removed }; applyCancellation
+// takes the subscription id to verify against and returns { row, ignored }.
+// The tests below call the new signatures; the stacking math they assert
+// is unchanged.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -175,7 +182,7 @@ test('a cancelled subscription returns the vault to free, keeping used_bytes', a
       stripe_customer_id: 'cus_9', stripe_subscription_id: 'sub_9',
     }],
   });
-  const row = await applyCancellation(db, UID);
+  const { row } = await applyCancellation(db, UID, 'sub_9');
   assert.equal(row.tier, 'free');
   assert.equal(row.quota_bytes, FREE_QUOTA_BYTES);
   assert.equal(row.stripe_subscription_id, null);
@@ -195,26 +202,26 @@ test('ensureQuotaFromMatrix seeds used_bytes from legacy stored files', async ()
 // ---- Custom tiers + stacking (2026-10-26) ----
 
 test('a custom purchase ADDS to the allowance and never touches tier or used_bytes', async () => {
-  const db = makeFakeDb({ fortress_quotas: [{ user_id: UID, tier: 'free', quota_bytes: 1e9, used_bytes: 42_000 }] });
-  const row = await applyStackPurchase(db, { userId: UID, addedBytes: 100_000_000_000 });
+  const db = makeFakeDb({ fortress_quotas: [{ user_id: UID, tier: 'free', quota_bytes: 1e9, used_bytes: 42_000, custom_subscription_ids: [] }] });
+  const { row } = await applyStackPurchase(db, { userId: UID, addedBytes: 100_000_000_000, subscriptionId: 'sub_c1' });
   assert.equal(row.quota_bytes, 101_000_000_000);
   assert.equal(row.tier, 'free', 'a custom purchase never changes the base tier');
   assert.equal(row.used_bytes, 42_000, 'used_bytes never moves on a purchase');
 });
 
 test('buying twice doubles the added room (genuinely additive stacking)', async () => {
-  const db = makeFakeDb({ fortress_quotas: [{ user_id: UID, tier: 'free', quota_bytes: 1e9, used_bytes: 0 }] });
-  let row = await applyStackPurchase(db, { userId: UID, addedBytes: 50_000_000_000 });
+  const db = makeFakeDb({ fortress_quotas: [{ user_id: UID, tier: 'free', quota_bytes: 1e9, used_bytes: 0, custom_subscription_ids: [] }] });
+  let { row } = await applyStackPurchase(db, { userId: UID, addedBytes: 50_000_000_000, subscriptionId: 'sub_c1' });
   assert.equal(row.quota_bytes, 51_000_000_000);
-  row = await applyStackPurchase(db, { userId: UID, addedBytes: 50_000_000_000 });
-  assert.equal(row.quota_bytes, 101_000_000_000, 'twice the same purchase doubles the added room');
+  ({ row } = await applyStackPurchase(db, { userId: UID, addedBytes: 50_000_000_000, subscriptionId: 'sub_c2' }));
+  assert.equal(row.quota_bytes, 101_000_000_000, 'two distinct purchases double the added room');
 });
 
 test('a cancelled custom purchase removes only its own room, never below free', async () => {
-  const db = makeFakeDb({ fortress_quotas: [{ user_id: UID, tier: 'free', quota_bytes: 101_000_000_000, used_bytes: 7_000 }] });
-  let row = await applyStackCancellation(db, { userId: UID, removedBytes: 50_000_000_000 });
+  const db = makeFakeDb({ fortress_quotas: [{ user_id: UID, tier: 'free', quota_bytes: 101_000_000_000, used_bytes: 7_000, custom_subscription_ids: ['sub_c1', 'sub_c2'] }] });
+  let { row } = await applyStackCancellation(db, { userId: UID, removedBytes: 50_000_000_000, subscriptionId: 'sub_c1' });
   assert.equal(row.quota_bytes, 51_000_000_000);
-  row = await applyStackCancellation(db, { userId: UID, removedBytes: 50_000_000_000 });
+  ({ row } = await applyStackCancellation(db, { userId: UID, removedBytes: 50_000_000_000, subscriptionId: 'sub_c2' }));
   assert.equal(row.quota_bytes, FREE_QUOTA_BYTES, 'free allowance is the floor');
   assert.equal(row.used_bytes, 7_000, 'stored files are never touched by a cancellation');
 });
@@ -233,7 +240,7 @@ test('stacked room survives a base-tier cancellation', async () => {
   const db = makeFakeDb({
     fortress_quotas: [{ user_id: UID, tier: '50gb', quota_bytes: 150_000_000_000, used_bytes: 0, stripe_subscription_id: 'sub_x' }],
   });
-  const row = await applyCancellation(db, UID);
+  const { row } = await applyCancellation(db, UID, 'sub_x');
   assert.equal(row.tier, 'free');
   assert.equal(row.quota_bytes, 101_000_000_000, 'free allowance + 100 GB stacked room');
 });
