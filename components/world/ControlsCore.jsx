@@ -14,9 +14,8 @@
 //     free-floating draggable through the shared orb dock
 //     (useOrbDock, one `olympus:<world>:orb-dock:v1` key) with the
 //     home slots from lib/world/controls-core.js. JUMP wears the
-//     tron-jump face, FIRE the tron-reticle face (per-function faces,
-//     OrbButton fn=). BACKPACK has no TRON face yet and wears its
-//     icon + label until one is drawn.
+//     tron-jump face, FIRE the tron-reticle face, BACKPACK the
+//     tron-backpack face (per-function faces, OrbButton fn=).
 //   · HP pill + ORBS counter orb, top-left — only when the world
 //     has a merchant (onOpenMerchant); clicking ORBS opens it.
 //   · control-instructions hint pill, top-centre, fades after 5 s.
@@ -78,6 +77,7 @@ export default function ControlsCore({
   fullscreen,
   onToggleFullscreen,
   columnBottom,
+  joystickBg = undefined,
   topOffsetPx = 0,
   children,
 }) {
@@ -121,7 +121,7 @@ export default function ControlsCore({
       {/* Joystick — FIXED bottom-left, never docked, never moves. */}
       {config.showJoystick && (
         <div style={{ position: 'absolute', left: JOYSTICK_HOME.left, bottom: `calc(${JOYSTICK_HOME.bottom}px + env(safe-area-inset-bottom))`, zIndex: 6, pointerEvents: 'auto' }}>
-          <WalkJoystick onMove={onMove} size={JOYSTICK_SIZE} />
+          <WalkJoystick onMove={onMove} size={JOYSTICK_SIZE} backgroundImage={joystickBg} />
         </div>
       )}
 
@@ -130,7 +130,7 @@ export default function ControlsCore({
           is its floor position until the user moves it. */}
       {slots.includes('backpack') && (
         <div {...dock.bind('backpack')} style={{ ...dock.styleFor('backpack', home.backpack), pointerEvents: 'auto' }}>
-          <OrbButton accent={config.accent} size={ORB_SIZE} ariaLabel="Open backpack"
+          <OrbButton fn="backpack" accent={config.accent} size={ORB_SIZE} ariaLabel="Open backpack"
             onClick={() => { if (!dock.tapGuard()) onOpenBackpack(); }}>
             <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🎒</span>
             <OrbLabel>PACK</OrbLabel>
