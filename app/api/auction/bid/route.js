@@ -6,12 +6,20 @@
 //   - Minimum bid: opening bid >= starting_bid_cents; later bids >=
 //     current bid + max($1.00, 5% of current bid).
 //   - Wallet: the bid amount is HELD (not spent) until the auction settles.
-//     Funds already held for this auction count toward a raised bid.
+//     Funds already held for this auction count toward a raised bid, and
+//     only the DIFFERENCE is newly held — raising $100 -> $110 with
+//     exactly $110 holds $10, not $110 (the old code re-held the full
+//     amount and the raise 500'd on exactly-enough funds).
 //   - Card: a manual-capture PaymentIntent authorizes the amount; it is
 //     captured only if the bid wins, cancelled when outbid.
-//   - The previous high bid is marked 'outbid' and its hold released.
+//   - The previous high bid is marked 'outbid' and its hold released
+//     (claim-then-release, so two passes can never release one hold twice).
 //   - Idempotent: the same bidder + amount + still active returns the
 //     existing bid instead of double-holding.
+//   - Concurrency: the listing update is a conditional claim (still live
+//     AND still at the price this bid was validated against). A bid that
+//     loses the claim unwinds its hold and answers 409 — simultaneous
+//     bids cannot corrupt the high-bid state.
 export const dynamic = 'force-dynamic';
 
 import { NextResponse } from 'next/server';
@@ -24,7 +32,7 @@ import {
   holdForWithdrawal,
 } from '@/lib/wallet/ledger.js';
 import { validateBidAmount } from '@/lib/auction/helpers';
-import { releaseBidHold } from '@/lib/auction/settle';
+import { releaseBidHold, releaseActiveBidHold, bidHoldDelta } from '@/lib/auction/settle';
 
 export const POST = apiGuard(async function POST(req) {
   const auth = await getUserFromRequest(req);
@@ -79,6 +87,7 @@ export const POST = apiGuard(async function POST(req) {
 
   // Collect the payment (hold or authorization) BEFORE writing the bid row.
   let stripeIntentId = null;
+  let holdDelta = 0;
   if (pay_method === 'wallet') {
     const wallet = await getOrCreateWallet(admin, user.id);
     // Funds already held for this auction count toward a raised bid.
@@ -98,7 +107,13 @@ export const POST = apiGuard(async function POST(req) {
         { status: 402 }
       );
     }
-    await holdForWithdrawal(admin, user.id, amount_cents);
+    // Hold ONLY the difference: available + alreadyHeld >= amount means
+    // available >= amount - alreadyHeld, so this never fails on
+    // exactly-enough funds.
+    holdDelta = bidHoldDelta(amount_cents, alreadyHeld);
+    if (holdDelta > 0) {
+      await holdForWithdrawal(admin, user.id, holdDelta);
+    }
   } else {
     // Card: the frontend confirms a PaymentIntent via Stripe Elements first,
     // then passes its ID here. We verify it is authorized for this bid.
@@ -149,17 +164,44 @@ export const POST = apiGuard(async function POST(req) {
     .select('*')
     .single();
   if (bidErr) {
-    // Unwind the hold/authorization so funds are never stuck.
+    // Unwind the hold/authorization so funds are never stuck. No bid row
+    // exists, so nothing else could have released it: for a wallet raise
+    // only the delta was held, so only the delta is released.
     await releaseBidHold(admin, await getStripe(), {
       bidder_id: user.id,
-      amount_cents,
+      amount_cents: pay_method === 'wallet' ? holdDelta : amount_cents,
       pay_method,
       stripe_payment_intent_id: stripeIntentId,
     });
     return NextResponse.json({ error: 'Could not place the bid. Please try again.' }, { status: 500 });
   }
 
+  // Claim the high-bid slot: still live AND still at the price this bid
+  // was validated against. A simultaneous bid (or a settle) that moved
+  // the listing first wins; this bid loses the claim, unwinds, and
+  // answers 409 instead of corrupting the high-bid state.
+  const { data: claimed } = await admin
+    .from('auction_listings')
+    .update({ current_bid_cents: amount_cents, current_bidder_id: user.id })
+    .eq('id', listing_id)
+    .eq('status', 'live')
+    .eq('current_bid_cents', listing.current_bid_cents)
+    .select('id');
+  if (!claimed || !claimed.length) {
+    // Lost the race. Release only if our bid is still active — a winning
+    // bid pass may already own it (claim-then-release, never twice).
+    await releaseActiveBidHold(admin, await getStripe(), {
+      ...bid,
+      amount_cents: pay_method === 'wallet' ? holdDelta : amount_cents,
+    }, 'cancelled');
+    return NextResponse.json(
+      { error: 'Another bid just landed — check the current price and try again.' },
+      { status: 409 }
+    );
+  }
+
   // Outbid every other active bid on this listing and release their holds.
+  // Claim-then-release each: a concurrent settle may already own one.
   const stripeForRelease = await getStripe();
   const { data: others } = await admin
     .from('auction_bids')
@@ -168,14 +210,8 @@ export const POST = apiGuard(async function POST(req) {
     .eq('status', 'active')
     .neq('id', bid.id);
   for (const other of others || []) {
-    await releaseBidHold(admin, stripeForRelease, other);
-    await admin.from('auction_bids').update({ status: 'outbid' }).eq('id', other.id);
+    await releaseActiveBidHold(admin, stripeForRelease, other, 'outbid');
   }
-
-  await admin
-    .from('auction_listings')
-    .update({ current_bid_cents: amount_cents, current_bidder_id: user.id })
-    .eq('id', listing_id);
 
   return NextResponse.json({
     ok: true,
