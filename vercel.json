@@ -37,6 +37,10 @@
    "schedule": "*/15 * * * *"
   },
   {
+   "path": "/api/auction/settle-cron",
+   "schedule": "*/15 * * * *"
+  },
+  {
    "path": "/api/billboard-requests/price-check-cron",
    "schedule": "0 7 * * *"
   },
