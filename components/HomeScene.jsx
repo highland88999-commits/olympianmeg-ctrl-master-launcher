@@ -2508,6 +2508,7 @@ function HubScene({
   onBikeDismount,
   onSatellitePortal,
   onHubPortal,
+  onGodRealmSelect,
   heavenUnlocked,
   onSunClick,
   onSunPullDone,
@@ -2811,8 +2812,12 @@ function HubScene({
             {!['diving_to_street', 'earth_roam'].includes(appState) && <TextureProvider onLaunchExternal={onLaunchExternal} appState={appState} hubFirstFrame={hubFirstFrame} />}
             {/* Hub satellite constellation — 24 god planets on ring 3.
                 The floating video button's satellite menu is the single way
-                into programs; the rings no longer launch anything. */}
-            {!['diving_to_street', 'earth_roam'].includes(appState) && <GodOrbitRings angleViewRef={angleViewRef} />}
+                into programs — except APOLLO (god-planet realms, Round 1,
+                Merlin Dec 10, 2026): tapping the Apollo planet enters its
+                realm. The click is gated to hub_freeroam, the same gate as
+                the ring-1 planet dives; the other 23 planets have no
+                handler, exactly as before. */}
+            {!['diving_to_street', 'earth_roam'].includes(appState) && <GodOrbitRings angleViewRef={angleViewRef} onGodSelect={appState === 'hub_freeroam' ? onGodRealmSelect : null} />}
             {/* THE HUB PORTALS (Merlin, 2026-11-13): two horizontal
                 nanite discs — Heaven above the tower top (locked
                 until 1 Nether Realm visit), Nether below Earth.
