@@ -25,8 +25,12 @@
 //   the wrap itself is generated from, so ring + planet read as one thing.
 // - Satellites are solid: each registers a sphere collider in the hub
 //   collision registry (bounce/deflect, never kill).
-// - VISUAL/PHYSICAL ONLY. Program navigation lives in the floating
-//   satellite menu; the rings no longer launch anything.
+// - VISUAL/PHYSICAL ONLY — except APOLLO (god-planet realms, Round 1,
+//   Merlin Dec 10, 2026 — "Green light it"): the Apollo planet is
+//   clickable and enters its realm (/apollo-realm). The other 23
+//   planets have no click handler, exactly as before. Program
+//   navigation otherwise still lives in the floating satellite menu;
+//   the rings launch nothing else.
 // - PERFECT-CIRCLE BILLBOARD + EXPONENTIAL PLANET RINGS (Merlin,
 //   Nov 27, 2026 — Part 13): the assembly tilts to face the camera
 //   once scrolled out (blend 250–700 units from the hub centre), so
@@ -140,7 +144,7 @@ const _qAlign = new THREE.Quaternion();
 const _qSpin = new THREE.Quaternion();
 const _satPos = new THREE.Vector3();
 
-function HubSatellite({ band, index, blendRef, textures }) {
+function HubSatellite({ band, index, blendRef, textures, onSelect }) {
   // Invented wrap for this god (Merlin, Nov 18, 2026): generated in
   // its god colour, cached per god, deterministic — no network fetch,
   // no flat-colour fallback possible.
@@ -298,7 +302,16 @@ function HubSatellite({ band, index, blendRef, textures }) {
           GodOrbitRings below — 24 coincident tori would z-fight. */}
       {/* The satellite, fixed at its even-spacing angle */}
       <group ref={satRef} position={[R * Math.cos(angle), 0, R * Math.sin(angle)]}>
-        <mesh>
+        {/* Clickable — APOLLO ONLY (god-planet realms, Round 1): tapping
+            the Apollo planet enters its realm. The other 23 planets get
+            no onSelect, so they keep working exactly as today. The
+            handler sits on the hull mesh, the ring-1 PlanetBody pattern
+            (HomeScene.jsx): stopPropagation + pointer cursor. */}
+        <mesh
+          onClick={onSelect ? (e) => { e.stopPropagation(); onSelect(band.god); } : undefined}
+          onPointerOver={onSelect ? (e) => { e.stopPropagation(); document.body.style.cursor = 'pointer'; } : undefined}
+          onPointerOut={onSelect ? () => { document.body.style.cursor = ''; } : undefined}
+        >
           <sphereGeometry args={[SAT_RADIUS, 32, 24]} />
           <primitive object={hullMat} attach="material" />
         </mesh>
@@ -416,7 +429,7 @@ function HubOrbitItem({ item, textures }) {
   );
 }
 
-export default function GodOrbitRings({ angleViewRef }) {
+export default function GodOrbitRings({ angleViewRef, onGodSelect }) {
   // Hub ring wraps (Dec 8, 2026): loaded once via useTexture — this
   // component sits INSIDE the Suspense boundary in HomeScene, so the
   // hook suspends safely. A missing graphic resolves to null and the
@@ -544,7 +557,7 @@ export default function GodOrbitRings({ angleViewRef }) {
         <meshBasicMaterial map={wrapTextureForHub(ringTextures, 'god-orbit-line') || undefined} color="#ffffff" transparent opacity={0.45} />
       </mesh>
       {GOD_BANDS.map((band, i) => (
-        <HubSatellite key={band.god} band={band} index={i} blendRef={blendRef} textures={ringTextures} />
+        <HubSatellite key={band.god} band={band} index={i} blendRef={blendRef} textures={ringTextures} onSelect={band.god === 'APOLLO' ? onGodSelect : null} />
       ))}
     </group>
   );
