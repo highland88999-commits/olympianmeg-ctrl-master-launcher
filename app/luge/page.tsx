@@ -1349,6 +1349,21 @@ export default function LugeEngine() {
         const params = new URLSearchParams(window.location.search);
         if (params.get('purchase') === 'success') {
           setPurchaseNote('Payment received — your arsenal is unlocking. If your hulls are not showing yet, wait a few seconds and reopen the garage.');
+          // Confirm-on-return fallback: if the webhook hasn't granted
+          // the arsenal yet, re-read the session from Stripe and grant
+          // it now (the webhook remains the primary path).
+          try {
+            const sessionId = params.get('session_id') || '';
+            if (sessionId) {
+              const cres = await fetch('/api/luge/checkout/confirm', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...authHeaders() },
+                body: JSON.stringify({ sessionId }),
+              });
+              const cdata = await cres.json().catch(() => null);
+              if (cdata && cdata.paid) await refreshInventory();
+            }
+          } catch { /* the polling below still re-checks the inventory */ }
           // Re-check a few times; the webhook grants within seconds.
           let tries = 0;
           const timer = setInterval(async () => {
