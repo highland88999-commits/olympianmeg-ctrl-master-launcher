@@ -7,21 +7,28 @@
 // One globe is $1.00 flat (100 cents, CAD) in every category —
 // including sympathy. The Stripe price is created at checkout time
 // (the Fortress custom-tier pattern) because the globe is a
-// one-off, not a catalog price. The webhook settles the globe — the
-// UI never trusts client claims. A confirm-on-return route
-// (/api/greeting-globes/checkout/confirm) covers the webhook-delay
-// case when the buyer comes back from Stripe.
+// one-off, not a catalog price. A single catalog Price would need a
+// Price object created in the Stripe dashboard (or an env-provided
+// price id) — no such object exists — so per-checkout Price creation
+// stays as-is; the reuse guard below means a repeat click no longer
+// mints a second Price and session for the same globe. The webhook
+// settles the globe — the UI never trusts client claims. A
+// confirm-on-return route (/api/greeting-globes/checkout/confirm)
+// covers the webhook-delay case when the buyer comes back from Stripe.
 //
 // The buyer must be signed in, and the globe must be theirs and
-// unpaid. One purchase, one globe, one share link.
+// unpaid. One purchase, one globe, one share link — one idempotency
+// key per globe (stable, derived from the globe id), so two Checkout
+// sessions cannot double-charge one globe.
 export const dynamic = 'force-dynamic';
 
 import { NextResponse } from 'next/server';
 import { getUserFromRequest } from '@/lib/economy/auth';
 import { getServiceClient } from '@/lib/economy/supabase';
 import { apiGuard } from '@/lib/api-guard';
-import { GREETING_PRICE_CENTS, GREETING_PRICE_LABEL } from '@/lib/greeting-globes/server';
+import { GREETING_PRICE_CENTS, GREETING_PRICE_LABEL, newShareToken } from '@/lib/greeting-globes/server';
 import { categoryByKey } from '@/lib/greeting-globes/categories';
+import { globeIdempotencyKey, decideGlobeCheckoutReuse } from '@/lib/greeting-globes/stripe-helpers';
 
 function stripeConfigured() {
   return !!process.env.STRIPE_SECRET_KEY;
@@ -64,7 +71,7 @@ export const POST = apiGuard(async function POST(req) {
   if (!admin) return NextResponse.json({ error: 'Greeting Globes storage is not connected yet.' }, { status: 503 });
   const found = await admin
     .from('greeting_globes')
-    .select('id, buyer_id, recipient_name, category, paid_at')
+    .select('id, buyer_id, recipient_name, category, paid_at, stripe_session_id')
     .eq('id', body.globeId)
     .limit(1);
   if (found.error) {
@@ -97,6 +104,41 @@ export const POST = apiGuard(async function POST(req) {
     return NextResponse.json({ error: 'Card payments are unavailable right now. Please try again.' }, { status: 503 });
   }
 
+  // One payable session per globe: if a session already exists for this
+  // globe, reuse it (or settle it if Stripe says it is paid) instead of
+  // minting a second charge for the same globe.
+  if (globe.stripe_session_id) {
+    let existing = null;
+    try {
+      existing = await stripe.checkout.sessions.retrieve(globe.stripe_session_id);
+    } catch {
+      existing = null;
+    }
+    const reuse = decideGlobeCheckoutReuse(existing);
+    if (reuse.action === 'reuse') {
+      return NextResponse.json({ url: reuse.url, globeId: globe.id, priceCents: GREETING_PRICE_CENTS, reused: true });
+    }
+    if (reuse.action === 'settle_paid') {
+      // The money arrived but the globe was never marked paid (the
+      // webhook never settled it). Settle inline, idempotently — the
+      // conditional update means a racing webhook settles it once.
+      const settled = await admin
+        .from('greeting_globes')
+        .update({
+          paid_at: new Date().toISOString(),
+          stripe_session_id: globe.stripe_session_id,
+          share_token: newShareToken(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', globe.id)
+        .is('paid_at', null)
+        .select('id');
+      if (settled.error) throw settled.error;
+      return NextResponse.json({ error: 'That globe is already paid for.' }, { status: 400 });
+    }
+    // 'create' — the old session expired, failed, or is unreachable.
+  }
+
   const category = categoryByKey(globe.category);
   const label = category ? category.label : globe.category;
   const who = globe.recipient_name ? ` for ${globe.recipient_name}` : '';
@@ -120,8 +162,24 @@ export const POST = apiGuard(async function POST(req) {
         success_url: `${origin}/greeting-globes?checkout=success&globe=${globe.id}&session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${origin}/greeting-globes?checkout=cancelled&globe=${globe.id}`,
       },
-      { idempotencyKey: `greeting_${user.id}_${globe.id}_${Date.now()}` },
+      { idempotencyKey: globeIdempotencyKey(globe.id) },
     );
+    // Record the session on the globe so a repeat click reuses it
+    // instead of minting a second charge. Best-effort: the webhook
+    // settles from session metadata, so a missed store only loses the
+    // reuse shortcut, never the purchase.
+    try {
+      const stored = await admin
+        .from('greeting_globes')
+        .update({ stripe_session_id: session.id, updated_at: new Date().toISOString() })
+        .eq('id', globe.id)
+        .is('paid_at', null);
+      if (stored.error) {
+        console.error('Greeting Globes checkout: could not store session id:', stored.error.message || stored.error);
+      }
+    } catch (storeErr) {
+      console.error('Greeting Globes checkout: could not store session id:', storeErr?.message || storeErr);
+    }
     return NextResponse.json({ url: session.url, globeId: globe.id, priceCents: GREETING_PRICE_CENTS });
   } catch (err) {
     return NextResponse.json(
