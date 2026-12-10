@@ -96,6 +96,7 @@ import { withTimeout, fetchWithTimeout, refreshServiceStates, readOAuthState, wr
 import { driveSearchItemsToTracks, driveLabel } from '@/lib/music/drives';
 import { supabase } from '@/lib/supabase';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import { texturePath } from '@/lib/textures/catalog';
 import { randomString, codeChallenge, buildAuthorizeUrl as buildSpotifyAuthorizeUrl, redirectUriForMusic as spotifyRedirectUriForMusic } from '@/lib/radio/spotify-auth';
 import { redirectUriFor as onedriveRedirectUriFor } from '@/lib/onedrive/auth';
 import { buildAuthorizeUrl as buildDropboxAuthorizeUrl, redirectUriFor as dropboxRedirectUriFor } from '@/lib/dropbox/auth';
@@ -333,6 +334,10 @@ export default function MusicPage() {
   const [ytApiFailed, setYtApiFailed] = useState(false);
   const [menuTrack, setMenuTrack] = useState(null);
   const [menuPlaylist, setMenuPlaylist] = useState(null);
+  // Sheet header art is a DOM background (texturePath); a missing
+  // graphic leaves the plain sheet exactly as today.
+  const trackSheetBg = texturePath('music-sheet-track');
+  const playlistSheetBg = texturePath('music-sheet-playlist');
   // Service playlists the user deleted from this app (row hidden here;
   // the playlist on the origin account is never touched). Loaded lazily
   // so server rendering never touches localStorage.
@@ -3086,6 +3091,9 @@ export default function MusicPage() {
           onClick={(e) => { if (e.target === e.currentTarget) setMenuTrack(null); }}
         >
           <div style={{ background: 'var(--surface)', color: 'var(--text)', width: '100%', maxWidth: 520, borderRadius: '20px 20px 0 0', padding: 16 }}>
+            {trackSheetBg && (
+              <div aria-hidden="true" style={{ margin: '-16px -16px 12px', height: 96, borderRadius: '20px 20px 0 0', backgroundImage: `linear-gradient(rgba(10,16,48,0.15), rgba(10,16,48,0.55)), url(${trackSheetBg})`, backgroundSize: 'cover', backgroundPosition: 'center' }} />
+            )}
             <strong style={{ display: 'block', marginBottom: 4 }}>{menuTrack.title}</strong>
             <span style={{ color: 'var(--muted)', fontSize: 13 }}>{menuTrack.artist}</span>
             <div style={{ display: 'grid', gap: 8, marginTop: 14 }}>
@@ -3115,6 +3123,9 @@ export default function MusicPage() {
           onClick={(e) => { if (e.target === e.currentTarget) setMenuPlaylist(null); }}
         >
           <div style={{ background: 'var(--surface)', color: 'var(--text)', width: '100%', maxWidth: 520, borderRadius: '20px 20px 0 0', padding: 16 }}>
+            {playlistSheetBg && (
+              <div aria-hidden="true" style={{ margin: '-16px -16px 12px', height: 96, borderRadius: '20px 20px 0 0', backgroundImage: `linear-gradient(rgba(10,16,48,0.15), rgba(10,16,48,0.55)), url(${playlistSheetBg})`, backgroundSize: 'cover', backgroundPosition: 'center' }} />
+            )}
             <strong style={{ display: 'block', marginBottom: 4 }}>{menuPlaylist.name}</strong>
             <span style={{ color: 'var(--muted)', fontSize: 13 }}>{menuPlaylist.service === 'spotify' ? 'Spotify playlist' : 'YouTube Music playlist'}</span>
             <div style={{ display: 'grid', gap: 8, marginTop: 14 }}>
