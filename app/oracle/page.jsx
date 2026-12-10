@@ -12,6 +12,7 @@ import {
   ORACLE_TAGLINE,
   ORACLE_GOD_CATEGORIES,
   ORACLE_FEE_CENTS,
+  ORACLE_PRICING_ADVICE,
   oracleStatusLabel,
 } from '@/lib/oracle/constants';
 
@@ -34,7 +35,7 @@ async function authed(path, opts = {}) {
 export default function OraclePage() {
   const [catalog, setCatalog] = useState([]);
   const [signedIn, setSignedIn] = useState(false);
-  const [form, setForm] = useState({ title: '', description: '', god_category: 'ATHENA', bounty: '' });
+  const [form, setForm] = useState({ title: '', description: '', god_category: 'ATHENA', bounty: '', third_party_costs: '', costs_variable: false, costs_confirmed: false });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
 
@@ -62,7 +63,7 @@ export default function OraclePage() {
         body: JSON.stringify({ ...form, bounty_cents }),
       });
       setMsg({ ok: true, text: `Received — "${json.request.title}" is under review.` });
-      setForm({ title: '', description: '', god_category: 'ATHENA', bounty: '' });
+      setForm({ title: '', description: '', god_category: 'ATHENA', bounty: '', third_party_costs: '', costs_variable: false, costs_confirmed: false });
       load();
     } catch (err) {
       setMsg({ ok: false, text: err.message });
@@ -97,6 +98,7 @@ export default function OraclePage() {
       <section style={styles.card}>
         <h2 style={styles.h2}>File it yourself</h2>
         <p style={styles.note}>Prefer typing to talking? The form works too — same queue, same review.</p>
+        <p style={styles.advice}>{ORACLE_PRICING_ADVICE}</p>
         {!signedIn && (
           <p style={styles.note}>Sign in to submit — browsing the catalog below needs no account.</p>
         )}
@@ -124,6 +126,23 @@ export default function OraclePage() {
                 placeholder="0.00" />
             </label>
           </div>
+          <label style={styles.label}>Outside services this program needs (optional)
+            <textarea style={{ ...styles.input, minHeight: 60 }} value={form.third_party_costs} maxLength={500}
+              onChange={(e) => setForm({ ...form, third_party_costs: e.target.value })}
+              placeholder="e.g. a weather API at $20/month, or a map service — leave blank if it needs nothing outside Olympus" />
+          </label>
+          <label style={styles.check}>
+            <input type="checkbox" checked={form.costs_variable}
+              onChange={(e) => setForm({ ...form, costs_variable: e.target.checked, costs_confirmed: e.target.checked ? form.costs_confirmed : false })} />
+            <span>The cost of those outside services varies, or I don&apos;t know it yet.</span>
+          </label>
+          {form.costs_variable && (
+            <label style={styles.check}>
+              <input type="checkbox" checked={form.costs_confirmed}
+                onChange={(e) => setForm({ ...form, costs_confirmed: e.target.checked })} />
+              <span>I confirm I will cover those costs, whatever they are.</span>
+            </label>
+          )}
           {msg && <p style={msg.ok ? styles.okMsg : styles.errMsg}>{msg.text}</p>}
           <button style={styles.button} disabled={busy || !signedIn} type="submit">
             {busy ? 'Sending…' : signedIn ? 'Submit request' : 'Sign in to submit'}
@@ -172,6 +191,8 @@ const styles = {
   card: { maxWidth: 760, margin: '0 auto 24px', background: 'rgba(16,22,48,0.72)', border: '1px solid rgba(140,160,230,0.16)', borderRadius: 16, padding: 24, backdropFilter: 'blur(8px)' },
   h2: { margin: '0 0 12px', fontSize: 20 },
   note: { fontSize: 13, color: '#8fa2d9', margin: '0 0 12px' },
+  advice: { fontSize: 13, lineHeight: 1.6, color: '#ffcf7a', background: 'rgba(255,200,90,0.08)', border: '1px solid rgba(255,200,90,0.25)', borderRadius: 10, padding: '10px 14px', margin: '0 0 12px' },
+  check: { display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, color: '#b9c4e4', cursor: 'pointer' },
   form: { display: 'grid', gap: 14 },
   label: { display: 'grid', gap: 6, fontSize: 13, color: '#b9c4e4' },
   input: { background: '#0b1026', border: '1px solid rgba(140,160,230,0.25)', borderRadius: 10, padding: '10px 12px', color: '#e8ecf8', fontSize: 14, width: '100%', boxSizing: 'border-box' },
