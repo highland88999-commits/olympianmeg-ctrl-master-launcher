@@ -7,23 +7,33 @@
 // the hub fog (FogExp2 density 0.0016, tuned for the ~180-unit tower
 // field) swallows 91.6% of a face at that distance — the same fog
 // question the god planets hit at ring 3 (their fix: fog:false on the
-// hull, commit 4215cd94). The face now wears the planet pattern:
-// the face texture as its own emissiveMap, white emissive, the
-// unified 0.6 -> 1.0 distance ramp via the shared glow driver,
-// fog:false. Run: node tests/billboard-face-glow.test.mjs (repo root).
+// hull, commit 4215cd94). The face wears the planet pattern on the
+// shared 0.6 -> 1.0 distance ramp via the glow driver, fog:false.
+//
+// STABILISED FACES (sun/ads round, Dec 9, 2026 — "can you stabilize
+// the ads please?"): the video showed the front face reading the
+// banner while the backs/sides flipped to pure white. The image face
+// is now a BASIC material wearing the banner's exact pixels — unlit,
+// so the same graphic reads on every face from every angle with no
+// lighting or specular to wash it out — and its COLOUR rides the
+// unified ramp (colorScale), so it still matches the planets at every
+// distance. Run: node tests/billboard-face-glow.test.mjs (repo root).
 // No browser, no network — asserts on the wired source (same grep
 // style as the hub suites) and on the shared glow math.
 //
 // Rules under test:
-// - GodTower imports registerGlowMaterial + PLANET_SURFACE_EMISSIVE_INTENSITY.
-// - The image face material carries emissiveMap={faceTex}, a white
-//   emissive once the texture lands (black until then, so an unloaded
-//   face never glows early), emissiveIntensity =
-//   PLANET_SURFACE_EMISSIVE_INTENSITY (0.6), and fog={false}.
-// - The face registers with the glow driver anchored to its own mesh
-//   and re-registers when the face texture or the video branch flips.
+// - GodTower imports registerGlowMaterial (no more
+//   PLANET_SURFACE_EMISSIVE_INTENSITY — the face no longer uses an
+//   emissive).
+// - The image face material is a basic material with map={faceTex},
+//   a white colour once the texture lands (dark navy until then, so
+//   an unloaded face never glows early and never reads white),
+//   toneMapped false, and fog={false}. No emissiveMap, no emissive.
+// - The face registers with the glow driver with { colorScale: true },
+//   anchored to its own mesh, and re-registers when the face texture,
+//   the video branch or the hover state flips.
 // - The video face is already full-bright (basic, toneMapped false)
-//   and now also ignores fog, so a video creative reads at ring 2.
+//   and also ignores fog, so a video creative reads at ring 2.
 // - The blank branch is untouched: still pure-black #000000.
 // - The glow driver values are untouched (GLOW_MIN 0.6, GLOW_MAX 1.0,
 //   near 25, far 250) and the fog density is untouched (0.0016) — the
@@ -36,7 +46,6 @@ import {
   GLOW_MIN, GLOW_MAX, GLOW_NEAR_DIST_M, GLOW_FAR_DIST_M,
   distanceGlowIntensity,
 } from '../lib/glow-distance.js';
-import { PLANET_SURFACE_EMISSIVE_INTENSITY } from '../lib/ships/glow.js';
 import { BILLBOARDS_BLANK } from '../lib/billboards-blank.js';
 
 let passed = 0, failed = 0;
@@ -51,33 +60,33 @@ const homeScene = readFileSync(new URL('../components/HomeScene.jsx', import.met
 // --- the boards are on: the glow only matters with the banner showing ---
 t('boards are on (BILLBOARDS_BLANK false)', BILLBOARDS_BLANK === false);
 
-// --- imports: the planet pattern's two pieces ---
+// --- imports: the glow driver's registration (no emissive import) ---
 t('GodTower imports registerGlowMaterial from lib/glow-distance',
   /import \{ registerGlowMaterial \} from '@\/lib\/glow-distance'/.test(godTower));
-t('GodTower imports PLANET_SURFACE_EMISSIVE_INTENSITY from lib/ships/glow',
-  /import \{ PLANET_SURFACE_EMISSIVE_INTENSITY \} from '@\/lib\/ships\/glow'/.test(godTower));
+t('GodTower no longer imports PLANET_SURFACE_EMISSIVE_INTENSITY (no emissive on the face)',
+  !/PLANET_SURFACE_EMISSIVE_INTENSITY/.test(godTower));
 
-// --- the image face wears the planet pattern ---
-t('image face carries emissiveMap={faceTex}',
-  /emissiveMap=\{faceTex \|\| undefined\}/.test(godTower));
-t('image face emissiveMap prop appears exactly once (the face only — border/backing never glow)',
-  (godTower.match(/emissiveMap=\{faceTex \|\| undefined\}/g) || []).length === 1);
-t('image face emissive is white once the texture lands, black until then',
-  /emissive=\{faceTex \? '#ffffff' : '#000000'\}/.test(godTower));
-t('image face emissiveIntensity is PLANET_SURFACE_EMISSIVE_INTENSITY',
-  /emissiveIntensity=\{PLANET_SURFACE_EMISSIVE_INTENSITY\}/.test(godTower));
-t('planet surface intensity is the unified floor 0.6',
-  PLANET_SURFACE_EMISSIVE_INTENSITY === 0.6);
+// --- the image face is a basic material wearing the banner's exact pixels ---
+t('image face is a basic material with map={faceTex}',
+  /<meshBasicMaterial\n\s+ref=\{faceMatRef\}\n\s+map=\{faceTex \|\| undefined\}/.test(godTower));
+t('image face colour is white once the texture lands, dark navy until then',
+  /color=\{faceTex \? \(hovered \? '#dddddd' : '#ffffff'\) : '#0a0f1e'\}/.test(godTower));
+t('image face is unlit (toneMapped false)',
+  /<meshBasicMaterial\n\s+ref=\{faceMatRef\}[\s\S]{0,300}?toneMapped=\{false\}/.test(godTower));
 t('image face ignores fog (fog={false})',
-  /emissiveIntensity=\{PLANET_SURFACE_EMISSIVE_INTENSITY\}[\s\S]{0,200}?fog=\{false\}/.test(godTower));
+  /<meshBasicMaterial\n\s+ref=\{faceMatRef\}[\s\S]{0,300}?fog=\{false\}/.test(godTower));
+t('image face carries no emissiveMap (the old standard-material pattern is gone)',
+  !/emissiveMap=\{faceTex/.test(godTower));
+t('image face carries no emissive (the old standard-material pattern is gone)',
+  !/emissive=\{faceTex \? '#ffffff' : '#000000'\}/.test(godTower));
 
 // --- registration with the shared driver, anchored to the face ---
 t('face material ref exists for registration',
   /const faceMatRef = useRef\(null\);/.test(godTower));
-t('face registers with the glow driver anchored to its own mesh',
-  /registerGlowMaterial\(m, faceRef\.current\)/.test(godTower));
-t('registration re-runs when the face texture or the video branch flips',
-  /return registerGlowMaterial\(m, faceRef\.current\);\n  \}, \[faceTex, videoState\.ready\]\)/.test(godTower));
+t('face registers with the glow driver with { colorScale: true }',
+  /registerGlowMaterial\(m, faceRef\.current, \{ colorScale: true \}\)/.test(godTower));
+t('registration re-runs when the face texture, the video branch or hover flips',
+  /return registerGlowMaterial\(m, faceRef\.current, \{ colorScale: true \}\);[\s\S]{0,80}?\}, \[faceTex, videoState\.ready, hovered\]\)/.test(godTower));
 t('registration effect guards a missing material (video/blank branch)',
   /const m = faceMatRef\.current;\n    if \(!m\) return undefined;/.test(godTower));
 
