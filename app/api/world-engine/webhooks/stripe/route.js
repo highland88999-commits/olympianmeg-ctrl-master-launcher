@@ -33,6 +33,7 @@ import { getAdminClient } from '@/lib/world-engine/server';
 import { billableSessionOrNull } from '@/lib/stripe-webhook';
 import { apiGuard } from '@/lib/api-guard';
 import { accrueAffiliateCommission, reverseAffiliateCommission, stripeFeeCents } from '@/lib/affiliates/server';
+import { recordLedgerOrThrow } from '@/lib/ledger/write';
 
 // Retries for the compare-and-swap Aether credit loop. Each attempt re-reads
 // the fresh balance, so contention resolves in a round or two; after this
@@ -239,6 +240,10 @@ export const POST = apiGuard(async function POST(request) {
 
   console.log(`World Engine: credited ${tier.tokens} Aether to ${userId} (event ${event.id}).`);
 
+  // Real Stripe fee, read once — the affiliate hook and the ledger
+  // row share it (never estimated).
+  let feeCents = 0;
+  try { feeCents = await stripeFeeCents(stripe, session); } catch { feeCents = 0; }
   // In-house affiliate hook: 10% of the house's net (revenue - fees).
   // Commission is on the money actually charged — session.amount_total,
   // after any gold discount — never the full tier price. source_id is the
@@ -252,10 +257,23 @@ export const POST = apiGuard(async function POST(request) {
       buyer_user_id: userId,
       buyer_email: session.customer_details?.email || '',
       gross_cents: typeof session.amount_total === 'number' ? session.amount_total : 0,
-      stripe_fee_cents: await stripeFeeCents(stripe, session),
+      stripe_fee_cents: feeCents,
     });
   } catch (affErr) {
     console.error('World Engine webhook: affiliate accrual failed (non-fatal):', affErr?.message || affErr);
   }
+  // Unified ledger: Merlin takes 10% of net (gross − fee, after any gold
+  // discount); the rest is the aether sale's value. Idempotent on the
+  // session id.
+  const weGross = typeof session.amount_total === 'number' ? session.amount_total : 0;
+  const weNet = Math.max(0, weGross - feeCents);
+  const weFee = Math.round(weNet * 0.10);
+  await recordLedgerOrThrow(admin, {
+    user_id: userId, surface: 'world-engine', kind: 'payment',
+    gross_cents: weGross, stripe_fee_cents: feeCents,
+    platform_fee_cents: weFee, seller_net_cents: weNet - weFee,
+    currency: (session.currency || 'cad').toLowerCase(),
+    processor: 'stripe', processor_reference: session.id, status: 'settled',
+  });
   return NextResponse.json({ received: true }, { status: 200 });
 });
