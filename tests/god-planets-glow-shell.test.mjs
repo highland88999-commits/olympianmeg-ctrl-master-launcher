@@ -56,12 +56,16 @@ test('the god-planet shell shader matches the hub planets’ PlanetGlowShell sha
   assert.equal(shader(RINGS, 'fragmentShader'), shaderInFunction(HOME, 'PlanetGlowShell', 'fragmentShader'), 'fragment shader identical');
 });
 
-test('the sun is slightly brighter than everything else (1.25x)', () => {
+test('the sun is slightly brighter than everything else (1.25x shared, hub sun boosted)', () => {
   assert.equal(GLOW_SUN_MULTIPLIER, 1.25);
   // 0.75 up close, 1.25 far away — the same ramp, times the sun multiplier.
   assert.equal(sunColorScale(0), GLOW_MIN * 1.25);
   assert.equal(sunColorScale(10000), GLOW_MAX * 1.25);
   assert.equal(distanceGlowIntensity(10000, 1, false), GLOW_MAX);
-  // HomeScene's SunBackground actually scales the sun colour by sunColorScale.
-  assert.ok(HOME.includes('const s = sunColorScale(d);'), 'SunBackground uses sunColorScale');
+  // HomeScene's SunBackground scales the sun colour by sunColorScale
+  // times the hub-only SUN_HUB_BOOST (Dec 9, 2026 — "the sun should
+  // be brighter than the rest"): the hub sun is the brightest thing
+  // in the hub, brighter than the shared 1.25x alone.
+  assert.ok(HOME.includes('const s = sunColorScale(d) * SUN_HUB_BOOST;'), 'SunBackground uses sunColorScale times SUN_HUB_BOOST');
+  assert.ok(HOME.includes('const SUN_HUB_BOOST = 1.6;'), 'SUN_HUB_BOOST is 1.6');
 });
