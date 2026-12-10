@@ -296,5 +296,9 @@ test('GodOrbitRings billboards the assembly and draws the exponential rings', ()
   assert.ok(src.includes('angleViewRef'), 'angle-view ref plumbed into the component');
   assert.ok(src.includes('ORBIT_RING_BILLBOARD_GATE_RATE'), 'gate eases, never snaps');
   const scene = readFileSync('components/HomeScene.jsx', 'utf8');
-  assert.ok(scene.includes('<GodOrbitRings angleViewRef={angleViewRef} />'), 'HomeScene passes the angle-view ref to the rings');
+  assert.ok(scene.includes('<GodOrbitRings angleViewRef={angleViewRef} onGodSelect='), 'HomeScene passes the angle-view ref to the rings');
+  // GOD-PLANET REALMS, Round 1 (Merlin, Dec 10, 2026): the rings also
+  // carry the realm select — Apollo only, gated to hub_freeroam like
+  // the ring-1 planet dives.
+  assert.ok(scene.includes("appState === 'hub_freeroam' ? onGodRealmSelect : null"), 'realm select gated to hub_freeroam');
 });
