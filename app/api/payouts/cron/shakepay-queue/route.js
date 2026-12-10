@@ -50,6 +50,7 @@ import { getServiceClient } from '@/lib/wallet/server';
 import { getLockInfo, getWithdrawalGateInfo, isOwnerUserId, orderPayoutQueue, MAX_QUEUE_BATCH } from '@/lib/wallet/lock';
 import { queueCanRun, summarizeRun } from '@/lib/wallet/payout';
 import { debitWallet, creditWallet } from '@/lib/wallet/ledger';
+import { appendLedger } from '@/lib/ledger/write';
 import {
   getPayoutSettings,
   shakepaySendCanRun,
@@ -76,6 +77,46 @@ async function safeSetWithdrawal(admin, id, patch) {
     await setWithdrawal(admin, id, patch);
   } catch (err) {
     console.error('Payout queue status update failed:', id, err?.message || err);
+  }
+}
+
+/**
+ * Unified-ledger rows for a broadcast BTC send: one 'debit' row (the
+ * wallet debit) and one 'payout' row (the Shakepay rail), sharing
+ * processor 'shakepay' + the withdrawal id as the reference so the
+ * reconcile route pairs them. Idempotent — a second call for the same
+ * withdrawal is a no-op duplicate. Never throws: the queue has no
+ * Stripe retry path, so a failure is logged loudly + written to the
+ * payout audit log and the run continues (the withdrawal row + audit
+ * log stay the source of truth; the confirm queue re-records them when
+ * the send confirms).
+ */
+async function recordShakepayLedger(admin, w, sendId, sats, txid) {
+  const rows = [
+    {
+      user_id: w.user_id, surface: 'wallet', kind: 'debit',
+      gross_cents: w.amount_cents, stripe_fee_cents: 0, platform_fee_cents: 0,
+      seller_net_cents: 0, currency: 'cad', processor: 'shakepay',
+      processor_reference: String(w.id), status: 'settled',
+      meta: { shakepay_send_id: sendId || null, sats: sats ?? null, txid: txid || null },
+    },
+    {
+      user_id: w.user_id, surface: 'wallet', kind: 'payout',
+      gross_cents: w.amount_cents, stripe_fee_cents: 0, platform_fee_cents: 0,
+      seller_net_cents: 0, currency: 'cad', processor: 'shakepay',
+      processor_reference: String(w.id), status: 'settled',
+      meta: { shakepay_send_id: sendId || null, sats: sats ?? null, txid: txid || null },
+    },
+  ];
+  for (const entry of rows) {
+    const res = await appendLedger(admin, entry);
+    if (!res.ok) {
+      console.error('Shakepay queue: ledger write failed — movement NOT in unified ledger:', res.reason, res.error || '', 'withdrawal', w.id, 'kind', entry.kind);
+      await auditPayout(admin, {
+        withdrawalId: w.id, userId: w.user_id, action: 'ledger_write_failed',
+        detail: { reason: res.reason, kind: entry.kind, error: String(res.error || '').slice(0, 200) },
+      });
+    }
   }
 }
 
@@ -334,6 +375,7 @@ export const GET = apiGuard(async function GET(req) {
         withdrawalId: w.id, userId: w.user_id, action: 'shakepay_sent',
         detail: { shakepay_send_id: sendId, sats, txid: sendTxid },
       });
+      await recordShakepayLedger(admin, w, sendId, sats, sendTxid);
       results.push({ id: w.id, outcome: 'paid', shakepay_send_id: sendId, sats });
     } catch (e) {
       // Reconcile, don't park: the row's fate depends on what moved.
@@ -354,6 +396,7 @@ export const GET = apiGuard(async function GET(req) {
             processed_at: new Date().toISOString(),
           });
           await auditPayout(admin, { withdrawalId: w.id, userId: w.user_id, action: 'sent_unrecorded', detail: { shakepay_send_id: sendId, error: String(e.message || e).slice(0, 200) } });
+          await recordShakepayLedger(admin, w, sendId, sats, sendTxid);
           results.push({ id: w.id, outcome: 'paid', reason: 'sent — completion pending', shakepay_send_id: sendId });
         } else if (debited) {
           await creditWallet(admin, w.user_id, {
