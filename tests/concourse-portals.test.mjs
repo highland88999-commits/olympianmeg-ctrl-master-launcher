@@ -194,7 +194,7 @@ describe('paintPortalSwirl (the shared no-video face)', () => {
 describe('Concourse wiring (static)', () => {
   it("the 'portalroom' tile sits in TILES immediately after Guide, icon-only — the ONE Portals entry", () => {
     assert.ok(
-      concourse.includes("{ id: 'portalroom', label: 'Portals', icon: 'Ω' }"),
+      concourse.includes("{ id: 'portalroom', label: 'Portals', icon: 'Ω', art: '/concourse-icons/portals.webp' }"),
       'portalroom tile defined exactly as specced'
     );
     const guide = concourse.indexOf("id: 'guide'");
@@ -205,7 +205,7 @@ describe('Concourse wiring (static)', () => {
 
   it("the old 'portals' tile is the Menu toggle now, not a second Portals entry", () => {
     assert.ok(
-      concourse.includes("{ id: 'portals', label: 'Menu', icon: '☰', hubOnly: true }"),
+      concourse.includes("{ id: 'portals', label: 'Menu', icon: '☰', art: '/concourse-icons/menu.webp', hubOnly: true }"),
       'portals tile relabeled Menu — it toggles the hub program menu, never the portal menu'
     );
     assert.equal((concourse.match(/label: 'Portals'/g) || []).length, 1, 'exactly one Portals label in the Concourse');
