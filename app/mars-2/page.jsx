@@ -18,6 +18,8 @@ import ControlsCore from "@/components/world/ControlsCore";
 import VehicleSelectMenu from "@/components/world/VehicleSelectMenu";
 import { normalizeVehicleOptions } from "@/lib/world/vehicle-select";
 import BuildPanel from "@/components/mars2/BuildPanel";
+import { texturePath } from "@/lib/textures/catalog";
+import { mars2MenuSurface } from "@/lib/mars2/wraps";
 import { useBackpack, updateBackpack } from "@/lib/backpack/store";
 import { addItem, removeItem, countItem } from "@/lib/backpack/backpack";
 import { grantPickaxe, hasPickaxe, PICKAXE_GRANT_MESSAGE } from "@/lib/backpack/pickaxe";
@@ -313,6 +315,10 @@ export default function Mars2Page() {
   // below). The materials themselves still live in the pack.
   const [buildMode, setBuildMode] = useState(false);
   const backpackRecord = useBackpack();
+  // Menu graphics are DOM backgrounds (texturePath, not the 3D
+  // load); a missing graphic falls back to the plain translucent bar.
+  const infobarBg = texturePath(mars2MenuSurface('infobar'));
+  const stickBg = texturePath(mars2MenuSurface('stick'));
   const plots = useMemo(() => plotsFor(profile), [profile]);
   const areas = useMemo(() => miningAreasFor(profile), [profile]);
   const [buildState, setBuildState] = useState(() => loadBuildState(plotsFor(profile)));
@@ -1051,7 +1057,7 @@ export default function Mars2Page() {
             where the AXIS switch needs one line of teaching.
             Mars 2 has no backpack, no weapon and no merchant, so
             those core slots stay off — nothing invented. */}
-        <ControlsCore world="mars-2" accent={ACCENT}
+        <ControlsCore world="mars-2" accent={ACCENT} joystickBg={stickBg}
           topOffsetPx={MARS2_COMPASS_TOP_OFFSET_PX}
           onMove={mode === "orbit" ? undefined : onMarsMove}
           onJump={mode === "walk" && !rover.active ? () => { jumpRef.current = true; sfxUi("mars2-jump"); } : undefined}
@@ -1066,7 +1072,7 @@ export default function Mars2Page() {
             status line is the panel's header row, so the roverbar
             hides — one status line, never two. */}
         {(!fullscreen || panelMinimized) && (
-          <div className="roverbar" aria-live="polite">
+          <div className="roverbar" aria-live="polite" style={{ backgroundImage: infobarBg ? `url(${infobarBg})` : undefined, backgroundSize: 'cover' }}>
             {statusLine}
           </div>
         )}
