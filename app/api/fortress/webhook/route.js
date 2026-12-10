@@ -37,6 +37,8 @@ import {
 } from '@/lib/fortress/quota-store';
 import { billableSessionOrNull } from '@/lib/stripe-webhook';
 import { settleFortressSession } from '@/lib/fortress/settle';
+import { stripeFeeCents } from '@/lib/affiliates/server';
+import { recordLedgerOrThrow } from '@/lib/ledger/write';
 
 export async function POST(req) {
   const stripeKey = process.env.STRIPE_SECRET_KEY;
@@ -148,6 +150,18 @@ export async function POST(req) {
         `Fortress webhook: ${outcome.row?.user_id} ascended to ${outcome.tierId}, session ${billable.session.id}.`,
       );
     }
+    // Unified ledger: Fortress IS Olympus revenue — the whole tier price
+    // is platform revenue. Idempotent on the session id.
+    let feeCents = 0;
+    try { feeCents = await stripeFeeCents(stripe, billable.session); } catch { feeCents = 0; }
+    const fortressGross = typeof billable.session.amount_total === 'number' ? billable.session.amount_total : 0;
+    await recordLedgerOrThrow(admin, {
+      user_id: outcome.row?.user_id || null, surface: 'fortress', kind: 'payment',
+      gross_cents: fortressGross, stripe_fee_cents: feeCents,
+      platform_fee_cents: fortressGross, seller_net_cents: 0,
+      currency: (billable.session.currency || 'cad').toLowerCase(),
+      processor: 'stripe', processor_reference: billable.session.id, status: 'settled',
+    });
     return Response.json({ ok: true });
   } catch (err) {
     console.error('Fortress webhook DB error:', err?.message || err);
