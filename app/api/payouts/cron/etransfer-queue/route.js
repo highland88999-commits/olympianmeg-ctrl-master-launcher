@@ -14,6 +14,11 @@
 // Otherwise it exits quietly having moved nothing.
 //
 // Per withdrawal (strict FIFO):
+//   0. CAD balance pre-gate (Dec 10, 2026): the Wise CAD balance is
+//      read once per run; a row whose amount + Wise fee does not fit
+//      the remaining balance is parked 'paused-funds' and the queue
+//      STOPS (strict FIFO). No payout is queued without confirmed
+//      CAD funds; a failed balance read stops the run fail-closed.
 //   1. Load the user's Interac recipient. Missing -> stays 'requested'
 //      with an honest note, queue SKIPS on (user-actionable).
 //   2. Wise quote (payOut INTERAC, fee read from the quote — never hardcoded).
@@ -60,9 +65,12 @@ import {
   createTransfer,
   fundTransfer,
   getTransfer,
+  getWiseCadBalance,
+  transferBelongsToWithdrawal,
   wiseStateToStatus,
   wiseEnv,
 } from '@/lib/payouts/wise';
+import { appendLedger } from '@/lib/ledger/write';
 
 async function setWithdrawal(admin, id, patch) {
   const { error } = await admin.from('wallet_withdrawals').update(patch).eq('id', id);
@@ -128,6 +136,48 @@ async function recreditFailedWithdrawal(admin, w, reason) {
     return;
   }
   await recreditWithdrawal(admin, w.id, reason);
+}
+
+/**
+ * Unified-ledger rows for a funded e-transfer: one 'debit' row (the
+ * wallet debit) and one 'payout' row (the Wise rail), sharing
+ * processor 'wise' + the withdrawal id as the reference so the
+ * reconcile route pairs them. Idempotent — a second call for the
+ * same withdrawal is a no-op duplicate. Never throws: the queue has
+ * no Stripe retry path, so a failure is logged loudly + written to
+ * the payout audit log and the run continues (the withdrawal row +
+ * audit log stay the source of truth; the ledger row is backfilled
+ * by reconcile once the table exists). The Wise fee goes in meta —
+ * olympus_cost_cents stays 0 until Merlin rules otherwise
+ * (supabase/ledger.sql header).
+ */
+async function recordEtransferLedger(admin, w, transferId, feeCents) {
+  const rows = [
+    {
+      user_id: w.user_id, surface: 'wallet', kind: 'debit',
+      gross_cents: w.amount_cents, stripe_fee_cents: 0, platform_fee_cents: 0,
+      seller_net_cents: 0, currency: 'cad', processor: 'wise',
+      processor_reference: String(w.id), status: 'settled',
+      meta: { wise_transfer_id: transferId || null },
+    },
+    {
+      user_id: w.user_id, surface: 'wallet', kind: 'payout',
+      gross_cents: w.amount_cents, stripe_fee_cents: 0, platform_fee_cents: 0,
+      seller_net_cents: 0, currency: 'cad', processor: 'wise',
+      processor_reference: String(w.id), status: 'settled',
+      meta: { wise_transfer_id: transferId || null, wise_fee_cents: Math.round(Number(feeCents) || 0) },
+    },
+  ];
+  for (const entry of rows) {
+    const res = await appendLedger(admin, entry);
+    if (!res.ok) {
+      console.error('E-transfer queue: ledger write failed — movement NOT in unified ledger:', res.reason, res.error || '', 'withdrawal', w.id, 'kind', entry.kind);
+      await auditPayout(admin, {
+        withdrawalId: w.id, userId: w.user_id, action: 'ledger_write_failed',
+        detail: { reason: res.reason, kind: entry.kind, error: String(res.error || '').slice(0, 200) },
+      });
+    }
+  }
 }
 
 export const GET = apiGuard(async function GET(req) {
@@ -197,6 +247,17 @@ export const GET = apiGuard(async function GET(req) {
     }
     try {
       const transfer = await getTransfer({ transferId: w.wise_transfer_id });
+      if (!transferBelongsToWithdrawal(transfer, w.id)) {
+        // The recorded transfer id belongs to a different withdrawal
+        // (or none) — never complete or re-credit this row from it.
+        // It stays 'processing' for Merlin's review.
+        await auditPayout(admin, {
+          withdrawalId: w.id, userId: w.user_id, action: 'reconcile_transfer_mismatch',
+          detail: { wise_transfer_id: w.wise_transfer_id, customer_transaction_id: String(transfer?.customerTransactionId || '') },
+        });
+        results.push({ id: w.id, outcome: 'failed', reason: 'transfer ownership mismatch — needs review' });
+        continue;
+      }
       const mapped = wiseStateToStatus(transfer?.status);
       if (mapped === 'completed') {
         await setWithdrawal(admin, w.id, {
@@ -205,6 +266,7 @@ export const GET = apiGuard(async function GET(req) {
           processed_at: new Date().toISOString(),
         });
         await auditPayout(admin, { withdrawalId: w.id, userId: w.user_id, action: 'wise_reconciled_completed', detail: { wise_transfer_id: w.wise_transfer_id, state: String(transfer?.status || '') } });
+        await recordEtransferLedger(admin, w, w.wise_transfer_id, 0);
         results.push({ id: w.id, outcome: 'paid', via: 'reconcile' });
       } else if (mapped === 'failed') {
         await recreditFailedWithdrawal(admin, w, `Wise reported transfer state: ${String(transfer?.status || 'unknown')}`);
@@ -233,6 +295,25 @@ export const GET = apiGuard(async function GET(req) {
   if (qErr) throw new Error(`Could not load the queue: ${qErr.message}`);
   if (!queued || !queued.length) {
     return Response.json({ ok: true, ran: true, processed: results.length, summary: summarizeRun(results), wise_env: wiseEnv() });
+  }
+
+  // Balance check (Dec 10, 2026): no payout is queued without confirmed
+  // CAD funds. The Wise balance is read once per run; the loop tracks a
+  // running remaining balance and stops (strict FIFO) before any row
+  // whose amount + fee it cannot cover. A failed balance read stops
+  // the run fail-closed — an unknown balance is never treated as
+  // funds available. The fund-failure path below stays as the backstop.
+  // (Runs AFTER the reconcile pass so a balances-API outage never
+  // blocks reconciliation of money already in flight.)
+  let remainingBalanceCents;
+  try {
+    const balance = await getWiseCadBalance();
+    if (!balance.found) {
+      return Response.json({ ok: true, ran: false, reason: 'balance-unavailable', detail: 'No CAD balance on the Wise profile.' });
+    }
+    remainingBalanceCents = balance.cents;
+  } catch (balanceErr) {
+    return Response.json({ ok: true, ran: false, reason: 'balance-unavailable', detail: String(balanceErr.message || balanceErr).slice(0, 200) });
   }
 
   const userIds = [...new Set(queued.map((w) => w.user_id))];
@@ -310,6 +391,14 @@ export const GET = apiGuard(async function GET(req) {
           results.push({ id: w.id, outcome: 'skipped', reason: 'transfer status unavailable', error: String(pollErr.message || pollErr).slice(0, 160) });
           continue;
         }
+        if (!transferBelongsToWithdrawal(transfer, w.id)) {
+          await auditPayout(admin, {
+            withdrawalId: w.id, userId: w.user_id, action: 'transfer_mismatch',
+            detail: { wise_transfer_id: transferId, customer_transaction_id: String(transfer?.customerTransactionId || '') },
+          });
+          results.push({ id: w.id, outcome: 'failed', reason: 'transfer ownership mismatch — needs review' });
+          continue;
+        }
         const mapped = wiseStateToStatus(transfer?.status);
         if (mapped === 'completed') {
           await setWithdrawal(admin, w.id, {
@@ -317,6 +406,7 @@ export const GET = apiGuard(async function GET(req) {
             note: `E-Transfer delivered via Wise (${transferId}).`,
             processed_at: new Date().toISOString(),
           });
+          await recordEtransferLedger(admin, w, transferId, 0);
           results.push({ id: w.id, outcome: 'paid', via: 'reconcile' });
           continue;
         }
@@ -327,12 +417,37 @@ export const GET = apiGuard(async function GET(req) {
         }
         funded = !transferNeedsFunding(transfer?.status);
       } else {
+        // Balance pre-gate: the amount alone must fit before a quote
+        // is even created (the fee is only known after the quote).
+        if (remainingBalanceCents < w.amount_cents) {
+          await setWithdrawal(admin, w.id, {
+            status: 'paused-funds',
+            note: 'Queued — awaiting platform CAD balance. Resumes automatically.',
+          });
+          await auditPayout(admin, { withdrawalId: w.id, userId: w.user_id, action: 'paused_funds', detail: { reason: 'wise_balance_short', need_cents: w.amount_cents, have_cents: remainingBalanceCents } });
+          stoppedOnFunds = true; // strict FIFO
+          results.push({ id: w.id, outcome: 'paused-funds' });
+          continue;
+        }
         const quote = await createInteracQuote({ amountCents: w.amount_cents });
         feeCents = quoteFeeCents(quote);
         await auditPayout(admin, {
           withdrawalId: w.id, userId: w.user_id, action: 'wise_quote',
           detail: { quote_id: quote.id, fee_cents: feeCents, amount_cents: w.amount_cents },
         });
+
+        // Balance pre-gate, with the real fee: amount + fee must fit
+        // in the remaining balance before the transfer is created.
+        if (remainingBalanceCents < w.amount_cents + feeCents) {
+          await setWithdrawal(admin, w.id, {
+            status: 'paused-funds',
+            note: 'Queued — awaiting platform CAD balance. Resumes automatically.',
+          });
+          await auditPayout(admin, { withdrawalId: w.id, userId: w.user_id, action: 'paused_funds', detail: { reason: 'wise_balance_short', need_cents: w.amount_cents + feeCents, have_cents: remainingBalanceCents, wise_fee_cents: feeCents } });
+          stoppedOnFunds = true; // strict FIFO
+          results.push({ id: w.id, outcome: 'paused-funds' });
+          continue;
+        }
 
         let wiseRecipientId = recipient.wise_recipient_id;
         if (!wiseRecipientId) {
@@ -360,6 +475,22 @@ export const GET = apiGuard(async function GET(req) {
           withdrawalId: w.id, userId: w.user_id, action: 'wise_transfer_created',
           detail: { wise_transfer_id: transferId, wise_fee_cents: feeCents },
         });
+      }
+
+      // Balance pre-gate for a resumed (already-created) transfer: the
+      // amount must fit in the remaining balance. The quote fee is not
+      // re-read here — the fund-failure path below stays the backstop.
+      // (Already-funded transfers skip this: their money left in an
+      // earlier run.)
+      if (!funded && remainingBalanceCents < w.amount_cents) {
+        await setWithdrawal(admin, w.id, {
+          status: 'paused-funds',
+          note: 'Queued — awaiting platform CAD balance. Resumes automatically.',
+        });
+        await auditPayout(admin, { withdrawalId: w.id, userId: w.user_id, action: 'paused_funds', detail: { reason: 'wise_balance_short', need_cents: w.amount_cents, have_cents: remainingBalanceCents } });
+        stoppedOnFunds = true; // strict FIFO
+        results.push({ id: w.id, outcome: 'paused-funds' });
+        continue;
       }
 
       // Debit BEFORE the rail: money never leaves the platform before the
@@ -404,6 +535,12 @@ export const GET = apiGuard(async function GET(req) {
         try {
           await fundTransfer({ transferId });
           funded = true;
+          // The money has left the platform balance: reserve it in the
+          // running total so the next row in this run cannot spend it
+          // twice. (feeCents is 0 on the resumed path — the fee there
+          // is unknown without re-reading the quote; the fund-failure
+          // path stays the backstop for that delta.)
+          remainingBalanceCents -= (w.amount_cents + feeCents);
         } catch (fundErr) {
           const msg = String(fundErr.message || fundErr);
           if (/insufficient funds/i.test(msg)) {
@@ -431,6 +568,7 @@ export const GET = apiGuard(async function GET(req) {
         withdrawalId: w.id, userId: w.user_id, action: 'wise_funded',
         detail: { wise_transfer_id: transferId, amount_cents: w.amount_cents, wise_fee_cents: feeCents },
       });
+      await recordEtransferLedger(admin, w, transferId, feeCents);
       results.push({ id: w.id, outcome: 'paid', wise_transfer_id: transferId });
     } catch (e) {
       // Reconcile, don't park: the row's fate depends on what moved.
@@ -486,6 +624,7 @@ export const GET = apiGuard(async function GET(req) {
     ran: true,
     processed: results.length,
     stopped_on_funds: stoppedOnFunds,
+    wise_cad_balance_remaining_cents: remainingBalanceCents,
     wise_env: wiseEnv(),
     summary: summarizeRun(results),
   });
