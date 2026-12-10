@@ -24,21 +24,32 @@
 //      sats. Short -> status 'paused-funds' ("Queued — awaiting platform
 //      BTC."), queue STOPS here; the next run resumes (the FUND queue
 //      tops the balance up automatically).
-//   4. Create the BTC send (idempotent: Idempotency-Key =
-//      shakepay:<withdrawal_id>, plus a pre-check on shakepay_send_id).
-//   5. On broadcast: debitWallet(fromHeld) + status 'processing'.
-//      'completed' is written ONLY by the Shakepay webhook or the CONFIRM
-//      queue after the configured on-chain confirmations. A send failure
-//      re-credits the wallet.
+//   4. Debit the held wallet funds BEFORE broadcasting the send. Sats never
+//      leave the platform before the wallet is debited; if the send then
+//      fails, the debit is credited straight back and the row retries.
+//   5. Create the BTC send (idempotent: Idempotency-Key =
+//      shakepay:<withdrawal_id>, plus a pre-check on shakepay_send_id — a
+//      send recorded by an earlier run is reused, never sent twice).
+//   6. On broadcast: status 'processing'. 'completed' is written ONLY by
+//      the Shakepay webhook or the CONFIRM queue after the configured
+//      on-chain confirmations. A send failure re-credits the wallet.
+//
+// Stranded rows are re-selected every run (this is the fix for AUDIT R5):
+//   - 'paused-funds' rows join the main queue and resume once topped up.
+//   - 'processing' rows with no shakepay_send_id (a crash before the send
+//     was recorded) go back to 'requested' and retry — the send
+//     idempotency key means the retry returns the original send instead
+//     of broadcasting twice. Rows WITH a send id belong to the CONFIRM
+//     queue, which polls them every run.
 //
 // Nothing here is faked: 'completed' requires on-chain confirmation.
 export const dynamic = 'force-dynamic';
 
 import { apiGuard } from '@/lib/api-guard';
 import { getServiceClient } from '@/lib/wallet/server';
-import { getLockInfo, orderPayoutQueue, MAX_QUEUE_BATCH } from '@/lib/wallet/lock';
+import { getLockInfo, getWithdrawalGateInfo, isOwnerUserId, orderPayoutQueue, MAX_QUEUE_BATCH } from '@/lib/wallet/lock';
 import { queueCanRun, summarizeRun } from '@/lib/wallet/payout';
-import { debitWallet } from '@/lib/wallet/ledger';
+import { debitWallet, creditWallet } from '@/lib/wallet/ledger';
 import {
   getPayoutSettings,
   shakepaySendCanRun,
@@ -50,7 +61,6 @@ import {
   satsForCadCents,
   isValidBtcAddress,
   createBtcSend,
-  recreditBtcWithdrawal,
   BTC_DUST_SATS,
   shakepayEnv,
 } from '@/lib/payouts/shakepay';
@@ -58,6 +68,15 @@ import {
 async function setWithdrawal(admin, id, patch) {
   const { error } = await admin.from('wallet_withdrawals').update(patch).eq('id', id);
   if (error) throw new Error(`Status update failed: ${error.message}`);
+}
+
+/** Best-effort status write: one bad row must never kill the batch (same helper as the e-transfer + Christmas queues). */
+async function safeSetWithdrawal(admin, id, patch) {
+  try {
+    await setWithdrawal(admin, id, patch);
+  } catch (err) {
+    console.error('Payout queue status update failed:', id, err?.message || err);
+  }
 }
 
 export const GET = apiGuard(async function GET(req) {
@@ -82,6 +101,10 @@ export const GET = apiGuard(async function GET(req) {
     });
   }
 
+  // Withdrawal gate (Merlin, Dec 10, 2026): until e-transfer launches,
+  // only Merlin's own account may withdraw. Read once per run.
+  const withdrawalGate = await getWithdrawalGateInfo(admin);
+
   // Gate 3+4+5: the Shakepay master switch + SEND leg toggle.
   let settings;
   try {
@@ -102,16 +125,48 @@ export const GET = apiGuard(async function GET(req) {
     });
   }
 
+  const results = [];
+
+  // --- Reconcile pass: 'processing' rows with no send id. ---
+  // No send was ever recorded, so nothing was broadcast that the CONFIRM
+  // queue could poll. Back to 'requested'; the send idempotency key makes
+  // the retry safe (a broadcast that happened but was never recorded is
+  // returned, not re-sent). Runs BEFORE the main load so a reset row is
+  // processed in this same run.
+  const { data: stuck } = await admin
+    .from('wallet_withdrawals')
+    .select('id, user_id, amount_cents, status, created_at')
+    .eq('status', 'processing')
+    .eq('payout_method', 'btc_shakepay')
+    .is('shakepay_send_id', null)
+    .order('created_at', { ascending: true })
+    .limit(MAX_QUEUE_BATCH);
+  for (const w of stuck || []) {
+    try {
+      await setWithdrawal(admin, w.id, {
+        status: 'requested',
+        note: 'BTC payout attempt left no Shakepay send — queued again.',
+      });
+    } catch (err) {
+      console.error('Payout queue status update failed:', w.id, err?.message || err);
+      continue;
+    }
+    await auditPayout(admin, { withdrawalId: w.id, userId: w.user_id, action: 'stranded_reset', detail: { reason: 'processing_without_send' } });
+    results.push({ id: w.id, outcome: 'retried', reason: 'processing without send — reset to requested' });
+  }
+
+  // Main queue: 'requested' AND 'paused-funds' (a topped-up platform BTC
+  // balance resumes paused rows on the next run — nothing is stranded).
   const { data: queued, error: qErr } = await admin
     .from('wallet_withdrawals')
     .select('id, user_id, amount_cents, status, destination_label, note, created_at')
-    .eq('status', 'requested')
+    .in('status', ['requested', 'paused-funds'])
     .eq('payout_method', 'btc_shakepay')
     .order('created_at', { ascending: true })
     .limit(MAX_QUEUE_BATCH);
   if (qErr) throw new Error(`Could not load the queue: ${qErr.message}`);
   if (!queued || !queued.length) {
-    return Response.json({ ok: true, ran: true, processed: 0, summary: summarizeRun([]), shakepay_env: shakepayEnv() });
+    return Response.json({ ok: true, ran: true, processed: results.length, summary: summarizeRun(results), shakepay_env: shakepayEnv() });
   }
 
   const userIds = [...new Set(queued.map((w) => w.user_id))];
@@ -137,7 +192,6 @@ export const GET = apiGuard(async function GET(req) {
     return Response.json({ ok: true, ran: false, reason: 'rate-unavailable', detail: String(e.message || e).slice(0, 160) });
   }
 
-  const results = [];
   let stoppedOnFunds = false;
 
   for (const w of ordered) {
@@ -145,6 +199,26 @@ export const GET = apiGuard(async function GET(req) {
       results.push({ id: w.id, outcome: 'skipped', reason: 'queue paused on funds' });
       continue;
     }
+
+    // Withdrawal gate (Merlin, Dec 10, 2026): until e-transfer launches,
+    // only Merlin's own withdrawals move. A non-owner row is SKIPPED —
+    // never paid, never failed, never dropped. It stays queued with an
+    // honest note and an audit row, and the next run after the launch
+    // pays it.
+    if (withdrawalGate.ownerOnly && !(await isOwnerUserId(admin, w.user_id))) {
+      await safeSetWithdrawal(admin, w.id, {
+        note: 'Withdrawals open when e-transfer launches — held until then.',
+      });
+      await auditPayout(admin, { withdrawalId: w.id, userId: w.user_id, action: 'withdrawal_gate_skipped', detail: { reason: 'owner_only_until_etransfer' } });
+      results.push({ id: w.id, outcome: 'skipped', reason: 'withdrawal gate — owner only until e-transfer launches' });
+      continue;
+    }
+    // Flags for the reconcile-on-failure path: exactly what moved.
+    let debited = false;
+    let sent = false;
+    let sendId = null;
+    let sendTxid = null;
+    let sats = 0;
     try {
       const { data: recipient } = await admin
         .from('payout_recipients')
@@ -162,86 +236,154 @@ export const GET = apiGuard(async function GET(req) {
         continue;
       }
 
-      // Idempotency: if we already created a Shakepay send for this
-      // withdrawal (retry after a crash), never create a second one.
+      // Idempotency: if an earlier run already created a Shakepay send for
+      // this withdrawal (retry after a crash), reuse it — never send twice.
+      // A reused send already passed the dust and liquidity gates, so they
+      // are not re-applied (a moved rate must not strand an in-flight send).
       const { data: existing } = await admin
         .from('wallet_withdrawals')
         .select('shakepay_send_id, status')
         .eq('id', w.id)
         .maybeSingle();
-      if (existing?.shakepay_send_id) {
-        results.push({ id: w.id, outcome: 'skipped', reason: 'send already created', shakepay_send_id: existing.shakepay_send_id });
-        continue;
+      const reusingSend = !!existing?.shakepay_send_id;
+      if (reusingSend) {
+        sendId = existing.shakepay_send_id;
+        sent = true;
       }
 
-      const sats = satsForCadCents(w.amount_cents, rate);
-      if (sats < BTC_DUST_SATS) {
-        await setWithdrawal(admin, w.id, {
-          note: `This withdrawal converts to ${sats} sats — below the ${BTC_DUST_SATS}-sat dust limit. Withdraw a larger amount to use BTC payouts.`,
-        });
-        await auditPayout(admin, { withdrawalId: w.id, userId: w.user_id, action: 'below_dust', detail: { sats, amount_cents: w.amount_cents } });
-        results.push({ id: w.id, outcome: 'awaiting-destination', reason: 'below-dust' });
-        continue;
+      sats = satsForCadCents(w.amount_cents, rate);
+      if (!reusingSend) {
+        if (sats < BTC_DUST_SATS) {
+          await setWithdrawal(admin, w.id, {
+            note: `This withdrawal converts to ${sats} sats — below the ${BTC_DUST_SATS}-sat dust limit. Withdraw a larger amount to use BTC payouts.`,
+          });
+          await auditPayout(admin, { withdrawalId: w.id, userId: w.user_id, action: 'below_dust', detail: { sats, amount_cents: w.amount_cents } });
+          results.push({ id: w.id, outcome: 'awaiting-destination', reason: 'below-dust' });
+          continue;
+        }
+
+        // Liquidity gate: the platform BTC balance must cover this send.
+        // Short -> 'paused-funds', queue STOPS (strict FIFO); the FUND queue
+        // tops the balance up and the next run resumes automatically.
+        let balanceSats;
+        try {
+          balanceSats = await getBtcBalanceSats();
+        } catch (balErr) {
+          throw new Error(`Could not read the platform BTC balance: ${balErr.message}`);
+        }
+        if (balanceSats < sats) {
+          await setWithdrawal(admin, w.id, {
+            status: 'paused-funds',
+            note: 'Queued — awaiting platform BTC balance. Resumes automatically.',
+          });
+          await auditPayout(admin, { withdrawalId: w.id, userId: w.user_id, action: 'paused_funds', detail: { reason: 'btc_balance_short', need_sats: sats, have_sats: balanceSats } });
+          stoppedOnFunds = true; // strict FIFO
+          results.push({ id: w.id, outcome: 'paused-funds' });
+          continue;
+        }
       }
 
-      // Liquidity gate: the platform BTC balance must cover this send.
-      // Short -> 'paused-funds', queue STOPS (strict FIFO); the FUND queue
-      // tops the balance up and the next run resumes automatically.
-      let balanceSats;
+      // Debit BEFORE the rail: sats never leave the platform before the
+      // wallet is debited. Idempotent on wallet:withdrawal:<id>, so a
+      // resumed run cannot debit twice.
       try {
-        balanceSats = await getBtcBalanceSats();
-      } catch (balErr) {
-        throw new Error(`Could not read the platform BTC balance: ${balErr.message}`);
-      }
-      if (balanceSats < sats) {
-        await setWithdrawal(admin, w.id, {
-          status: 'paused-funds',
-          note: 'Queued — awaiting platform BTC balance. Resumes automatically.',
+        await debitWallet(admin, w.user_id, {
+          program: 'withdrawal',
+          amountCents: w.amount_cents,
+          reason: `BTC payout to ${btcAddress.slice(0, 12)}… — Shakepay send ${sendId || 'pending'}`,
+          reference: `wallet:withdrawal:${w.id}`,
+          fromHeld: true,
         });
-        await auditPayout(admin, { withdrawalId: w.id, userId: w.user_id, action: 'paused_funds', detail: { reason: 'btc_balance_short', need_sats: sats, have_sats: balanceSats } });
-        stoppedOnFunds = true; // strict FIFO
-        results.push({ id: w.id, outcome: 'paused-funds' });
-        continue;
+        debited = true;
+      } catch (debitErr) {
+        if (/held funds do not cover/i.test(String(debitErr.message || ''))) {
+          await setWithdrawal(admin, w.id, {
+            status: 'failed',
+            note: 'Wallet hold did not cover this payout. Contact support — no BTC was sent.',
+          });
+          await auditPayout(admin, { withdrawalId: w.id, userId: w.user_id, action: 'debit_failed', detail: { error: String(debitErr.message || debitErr).slice(0, 200) } });
+          results.push({ id: w.id, outcome: 'failed', error: 'held funds short' });
+          continue;
+        }
+        throw debitErr;
       }
 
-      const send = await createBtcSend({ address: btcAddress, sats, withdrawalId: w.id });
-      await setWithdrawal(admin, w.id, {
-        shakepay_send_id: String(send.id),
-        note: `BTC send broadcast (${sats.toLocaleString()} sats). Awaiting on-chain confirmations.`,
-      });
-      await auditPayout(admin, {
-        withdrawalId: w.id, userId: w.user_id, action: 'shakepay_send_created',
-        detail: { shakepay_send_id: String(send.id), sats, amount_cents: w.amount_cents, btc_cad_rate: rate },
-      });
+      if (!sent) {
+        const send = await createBtcSend({ address: btcAddress, sats, withdrawalId: w.id });
+        sendId = String(send.id);
+        sendTxid = send.txid || null;
+        sent = true;
+        await setWithdrawal(admin, w.id, {
+          shakepay_send_id: sendId,
+          note: `BTC send broadcast (${sats.toLocaleString()} sats). Awaiting on-chain confirmations.`,
+        });
+        await auditPayout(admin, {
+          withdrawalId: w.id, userId: w.user_id, action: 'shakepay_send_created',
+          detail: { shakepay_send_id: sendId, sats, amount_cents: w.amount_cents, btc_cad_rate: rate },
+        });
+      }
 
-      // Sats have left the platform wallet — debit the user's wallet now.
-      await debitWallet(admin, w.user_id, {
-        program: 'withdrawal',
-        amountCents: w.amount_cents,
-        reason: `BTC payout to ${btcAddress.slice(0, 12)}… — Shakepay send ${send.id}`,
-        reference: `wallet:withdrawal:${w.id}`,
-        fromHeld: true,
-      });
+      // Sats have left the platform wallet and the user's wallet is debited.
       await setWithdrawal(admin, w.id, {
         status: 'processing',
-        note: `BTC sent via Shakepay (${send.id}). Completed after ${settings.shakepay_confirmations_required || 3} on-chain confirmations.`,
+        shakepay_send_id: sendId,
+        note: `BTC sent via Shakepay (${sendId}). Completed after ${settings.shakepay_confirmations_required || 3} on-chain confirmations.`,
         processed_at: new Date().toISOString(),
       });
       await auditPayout(admin, {
         withdrawalId: w.id, userId: w.user_id, action: 'shakepay_sent',
-        detail: { shakepay_send_id: String(send.id), sats, txid: send.txid || null },
+        detail: { shakepay_send_id: sendId, sats, txid: sendTxid },
       });
-      results.push({ id: w.id, outcome: 'paid', shakepay_send_id: String(send.id), sats });
+      results.push({ id: w.id, outcome: 'paid', shakepay_send_id: sendId, sats });
     } catch (e) {
-      await setWithdrawal(admin, w.id, {
-        status: 'processing',
-        note: `BTC payout attempt failed: ${String(e.message || e).slice(0, 200)}. Will retry; contact support if this persists.`,
-      });
-      await auditPayout(admin, {
-        withdrawalId: w.id, userId: w.user_id, action: 'attempt_failed',
-        detail: { error: String(e.message || e).slice(0, 300) },
-      });
-      results.push({ id: w.id, outcome: 'failed', error: String(e.message || e).slice(0, 200) });
+      // Reconcile, don't park: the row's fate depends on what moved.
+      //   sent            -> sats left the platform; the CONFIRM queue owns
+      //                      completion, so 'processing' is correct (and the
+      //                      send id is recorded here so it can poll it).
+      //   debited, !sent  -> the rail never moved money: credit the debit
+      //                      straight back and retry as 'requested'.
+      //   neither         -> nothing moved: retry as 'requested'.
+      // Nothing is ever left in 'processing' with a "Will retry" note and
+      // no path back — that was the stranding.
+      try {
+        if (sent) {
+          await setWithdrawal(admin, w.id, {
+            status: 'processing',
+            ...(sendId ? { shakepay_send_id: sendId } : {}),
+            note: `BTC sent via Shakepay (${sendId || 'unknown'}). Completed after ${settings.shakepay_confirmations_required || 3} on-chain confirmations.`,
+            processed_at: new Date().toISOString(),
+          });
+          await auditPayout(admin, { withdrawalId: w.id, userId: w.user_id, action: 'sent_unrecorded', detail: { shakepay_send_id: sendId, error: String(e.message || e).slice(0, 200) } });
+          results.push({ id: w.id, outcome: 'paid', reason: 'sent — completion pending', shakepay_send_id: sendId });
+        } else if (debited) {
+          await creditWallet(admin, w.user_id, {
+            program: 'payout_refund',
+            amountCents: w.amount_cents,
+            reason: `BTC payout failed — refunded: ${String(e.message || e).slice(0, 120)}`,
+            reference: `wallet:withdrawal:${w.id}:refund`,
+            currency: 'cad',
+          });
+          await setWithdrawal(admin, w.id, {
+            status: 'requested',
+            note: `BTC payout failed: ${String(e.message || e).slice(0, 160)}. Queued again.`,
+          });
+          await auditPayout(admin, { withdrawalId: w.id, userId: w.user_id, action: 'send_failed_recredited', detail: { error: String(e.message || e).slice(0, 300) } });
+          results.push({ id: w.id, outcome: 'failed', error: String(e.message || e).slice(0, 200) });
+        } else {
+          await setWithdrawal(admin, w.id, {
+            status: 'requested',
+            note: `BTC payout attempt failed: ${String(e.message || e).slice(0, 160)}. Queued again.`,
+          });
+          await auditPayout(admin, {
+            withdrawalId: w.id, userId: w.user_id, action: 'attempt_failed',
+            detail: { error: String(e.message || e).slice(0, 300) },
+          });
+          results.push({ id: w.id, outcome: 'failed', error: String(e.message || e).slice(0, 200) });
+        }
+      } catch (recoveryErr) {
+        console.error('Payout queue recovery failed:', w.id, recoveryErr?.message || recoveryErr);
+        results.push({ id: w.id, outcome: 'failed', error: String(e.message || e).slice(0, 200) });
+      }
     }
   }
 
