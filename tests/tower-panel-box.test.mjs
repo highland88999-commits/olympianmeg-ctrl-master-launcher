@@ -197,8 +197,8 @@ describe('tower panel box geometry', () => {
     assert.ok(tower.includes('BillboardNumberBadge'), 'number badge on the panel');
     assert.ok(tower.includes('onClick={handleFaceClick}'), 'tap-to-link on the face mesh');
     assert.ok(tower.includes('onLaunchExternal(effectiveSlot.trackingUrl)'), 'tap opens the entry link');
-    assert.ok(tower.includes('<meshBasicMaterial map={videoState.texture} color="#ffffff" toneMapped={false} />'),
-      'video true-color material');
+    assert.ok(tower.includes('<meshBasicMaterial map={videoState.texture} color="#ffffff" toneMapped={false} fog={false} />'),
+      'video true-color material, unfogged so a video creative reads at ring 2 (billboard glow, Dec 9, 2026)');
     assert.ok(tower.includes('const facing = _panelNormal.dot(_panelToCam) > 0;'), 'front-facing check');
     assert.ok(tower.includes('_panelFrustum.intersectsObject(mesh)'), 'frustum check');
     assert.ok(tower.includes('setPanelVideoViewer(viewerId, videoUrl, inView)'), 'in-view guard seat (per panel)');
