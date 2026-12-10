@@ -91,7 +91,7 @@ export const POST = apiGuard(async function POST(req) {
           },
         ],
         mode: 'payment',
-        success_url: `${origin}/luge?purchase=success`,
+        success_url: `${origin}/luge?purchase=success&session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${origin}/luge?purchase=cancelled`,
         metadata: {
           user_id: user.id,
