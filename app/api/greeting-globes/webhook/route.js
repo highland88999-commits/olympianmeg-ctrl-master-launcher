@@ -8,10 +8,16 @@
 // token — the friend's link. Nothing else changes: the globe's
 // customization rides on its own row and is untouched here.
 //
+// A full refund (charge.refunded) revokes the globe: the share token
+// is cleared so the friend's link stops working, and the globe becomes
+// unpaid and buyable again. (Globes never accrue affiliate commission,
+// so there is no commission to reverse on a refund.)
+//
 // Setup (Merlin): in the Stripe dashboard, add a webhook endpoint for
 //   https://<app>/api/greeting-globes/webhook
-// listening to `checkout.session.completed` (and
-// `checkout.session.async_payment_succeeded` for delayed payments),
+// listening to `checkout.session.completed`,
+// `checkout.session.async_payment_succeeded` (for delayed payments),
+// and `charge.refunded`,
 // and set STRIPE_GREETING_GLOBES_WEBHOOK_SECRET (or the shared
 // STRIPE_WEBHOOK_SECRET) in Vercel env vars.
 export const dynamic = 'force-dynamic';
@@ -22,6 +28,7 @@ import { getServiceClient } from '@/lib/economy/supabase';
 import { apiGuard } from '@/lib/api-guard';
 import { billableSessionOrNull } from '@/lib/stripe-webhook';
 import { newShareToken } from '@/lib/greeting-globes/server';
+import { decideGlobeRefund } from '@/lib/greeting-globes/stripe-helpers';
 
 export const POST = apiGuard(async function POST(req) {
   const stripeKey = process.env.STRIPE_SECRET_KEY;
@@ -40,6 +47,56 @@ export const POST = apiGuard(async function POST(req) {
   } catch (err) {
     console.error('Greeting Globes webhook signature error:', err?.message || err);
     return new Response('Invalid signature.', { status: 400 });
+  }
+
+  // Refunds are a separate event family from billable sessions, so they
+  // branch before the paid-only gate (which would ignore them).
+  if (event.type === 'charge.refunded') {
+    const charge = event.data.object;
+    const paymentIntent =
+      typeof charge?.payment_intent === 'string'
+        ? charge.payment_intent
+        : charge?.payment_intent?.id || null;
+    let session = null;
+    if (paymentIntent) {
+      try {
+        const listed = await stripe.checkout.sessions.list({ payment_intent: paymentIntent, limit: 1 });
+        session = listed?.data?.[0] || null;
+      } catch {
+        session = null;
+      }
+    }
+    const decision = decideGlobeRefund({ charge, session });
+    if (decision.action === 'ignore') {
+      return NextResponse.json({ ok: true, received: true, ignored: true, reason: decision.reason });
+    }
+    const admin = await getServiceClient();
+    if (!admin) {
+      console.error('Greeting Globes webhook: service client unavailable.');
+      return new Response('Database unavailable.', { status: 503 });
+    }
+    // Revoke only a globe that is currently paid; a second delivery of
+    // the same refund finds no paid row and acks as already revoked.
+    const res = await admin
+      .from('greeting_globes')
+      .update({
+        paid_at: null,
+        share_token: null,
+        stripe_session_id: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', decision.globeId)
+      .not('paid_at', 'is', null)
+      .select('id');
+    if (res.error) {
+      console.error('Greeting Globes webhook refund error:', res.error.message || res.error);
+      return new Response('Could not revoke the refunded globe.', { status: 500 });
+    }
+    if (!res.data || res.data.length === 0) {
+      return NextResponse.json({ ok: true, received: true, alreadyRevoked: true });
+    }
+    console.log(`Greeting Globes webhook: globe ${decision.globeId} refunded — share token revoked.`);
+    return NextResponse.json({ ok: true, refunded: true, globeId: decision.globeId });
   }
 
   const billable = billableSessionOrNull(event);
