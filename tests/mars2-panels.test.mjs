@@ -76,7 +76,7 @@ describe('mars-2 merged panel (Merlin, Nov 18, 2026 — phone check)', () => {
   it('one status line, never two: the roverbar hides while the panel is open', () => {
     const page = read(pagePath);
     assert.ok(page.includes('{(!fullscreen || panelMinimized) && ('), 'roverbar shows unless fullscreen + panel open');
-    assert.ok(page.includes('<div className="roverbar" aria-live="polite">'), 'the roverbar keeps its shape');
+    assert.ok(page.includes('<div className="roverbar" aria-live="polite" style={{ backgroundImage: infobarBg ? `url(${infobarBg})` : undefined, backgroundSize: \'cover\' }}>'), 'the roverbar keeps its shape');
     assert.ok(page.includes('{statusLine}'), 'the roverbar shows the shared status line');
     // The panel header is the only other home of the status line.
     assert.equal(page.split('{statusLine}').length - 1, 2, 'statusLine renders in exactly two places (roverbar + panel header)');
