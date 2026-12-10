@@ -15,6 +15,8 @@ import { useState } from 'react';
 import { MINE_CREW_SLOTS, BARRACKS_CREW_CAPACITY, DEPOT_STORAGE_BONUS, buildCost, upgradeCost, CREW_RECRUIT_COST, EXTRA_MINE_COST, barracksCapacity, crewIdle, mineOutputPerMin, depotStorageBonus, mineCapacity, mineFullness, isBoosted, BOOST_COST, BOOST_DURATION_MS, richVeinFor, TRADE_RATE_IN, TRADE_RATE_OUT } from '@/lib/mars2/build-mode';
 import { materialById } from '@/lib/economy/materials';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import { texturePath } from '@/lib/textures/catalog';
+import { mars2MenuSurface } from '@/lib/mars2/wraps';
 import { MARS2_COMPASS_TOP_OFFSET_PX } from './Mars2Compass';
 
 const ACCENT = '#e07840';
@@ -74,6 +76,16 @@ export default function BuildPanel({
   const [tradeTo, setTradeTo] = useState('silicon');
   const tradeSelectStyle = { background: '#1c0d06', color: '#f0dcc8', border: '1px solid #5a3220', borderRadius: 8, padding: '8px 6px', fontSize: 12 };
 
+  // Menu graphics are DOM backgrounds (texturePath, not the 3D
+  // load); a missing graphic falls back to the plain gradient.
+  const panelBg = texturePath(mars2MenuSurface('panel'));
+  const calloutBg = texturePath(mars2MenuSurface('callout'));
+  const cardBg = texturePath(mars2MenuSurface('card'));
+  const collapsedBg = texturePath(mars2MenuSurface('collapsed'));
+  const swapFromBg = texturePath(mars2MenuSurface('swap-from'));
+  const swapToBg = texturePath(mars2MenuSurface('swap-to'));
+  const toastBg = texturePath(mars2MenuSurface('toast'));
+
   // Collapsed: a small chip in the same corner — build mode stays
   // on and the plots stay visible, so the user can see the land
   // they are building on. Tapping a plot reopens the full panel.
@@ -85,6 +97,7 @@ export default function BuildPanel({
         style={{
           position: 'absolute', top: 140 + MARS2_COMPASS_TOP_OFFSET_PX, right: 10, zIndex: 6,
           background: 'linear-gradient(rgba(16,7,3,0.96), rgba(16,7,3,0.96))',
+          backgroundImage: collapsedBg ? `url(${collapsedBg})` : undefined, backgroundSize: 'cover',
           border: `1px solid ${ACCENT}`, borderRadius: 999, padding: '4px 6px',
           display: 'flex', alignItems: 'center', gap: 4,
         }}
@@ -108,6 +121,7 @@ export default function BuildPanel({
         position: 'absolute', top: 140 + MARS2_COMPASS_TOP_OFFSET_PX, right: 10, zIndex: 6, width: 264,
         maxHeight: 'calc(100% - 300px)', overflowY: 'auto',
         background: 'linear-gradient(rgba(16,7,3,0.96), rgba(16,7,3,0.96))',
+        backgroundImage: panelBg ? `url(${panelBg})` : undefined, backgroundSize: 'cover',
         border: `1px solid ${ACCENT}`, borderRadius: 14, padding: '12px 14px',
         color: '#f0dcc8', fontSize: 12, letterSpacing: 0.5,
       }}
@@ -127,7 +141,7 @@ export default function BuildPanel({
           to the free mines. Say it plainly, above the selection, so
           it reads on ANY plot — barracks included. */}
       {(state.buildings || []).length === 0 && (
-        <div style={{ marginTop: 10, border: '1px solid #9dffb0', borderRadius: 10, padding: '8px 10px', lineHeight: 1.5, background: 'rgba(157,255,176,0.07)' }}>
+        <div style={{ marginTop: 10, border: '1px solid #9dffb0', borderRadius: 10, padding: '8px 10px', lineHeight: 1.5, background: 'rgba(157,255,176,0.07)', backgroundImage: calloutBg ? `url(${calloutBg})` : undefined, backgroundSize: 'cover' }}>
           <div style={{ color: '#9dffb0', letterSpacing: 2, fontSize: 11 }}>START HERE — FREE</div>
           <div style={{ marginTop: 4 }}>
             Your first mine in each tinted area is FREE — tap a pulsing plot and stake a claim.
@@ -258,13 +272,13 @@ export default function BuildPanel({
       <div style={{ marginTop: 10, borderTop: '1px solid #5a3220', paddingTop: 8 }}>
         <div style={{ color: ACCENT, letterSpacing: 2, fontSize: 11 }}>TRADE — {TRADE_RATE_IN} → {TRADE_RATE_OUT} (PROVISIONAL)</div>
         <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <select value={tradeFrom} onChange={(e) => setTradeFrom(e.target.value)} aria-label="Trade from material" style={tradeSelectStyle}>
+          <select value={tradeFrom} onChange={(e) => setTradeFrom(e.target.value)} aria-label="Trade from material" style={{ ...tradeSelectStyle, backgroundImage: swapFromBg ? `url(${swapFromBg})` : undefined, backgroundSize: 'cover' }}>
             {['iron-ore', 'silicon', 'titanium-ore', 'water-ice'].map((id) => (
               <option key={id} value={id}>{materialById(id) ? materialById(id).name : id}</option>
             ))}
           </select>
           <span style={{ color: '#c99a78' }}>→</span>
-          <select value={tradeTo} onChange={(e) => setTradeTo(e.target.value)} aria-label="Trade to material" style={tradeSelectStyle}>
+          <select value={tradeTo} onChange={(e) => setTradeTo(e.target.value)} aria-label="Trade to material" style={{ ...tradeSelectStyle, backgroundImage: swapToBg ? `url(${swapToBg})` : undefined, backgroundSize: 'cover' }}>
             {['iron-ore', 'silicon', 'titanium-ore', 'water-ice'].map((id) => (
               <option key={id} value={id}>{materialById(id) ? materialById(id).name : id}</option>
             ))}
@@ -280,7 +294,7 @@ export default function BuildPanel({
       </div>
 
       {notice && (
-        <div style={{ marginTop: 10, color: '#ffd9a0', lineHeight: 1.5 }} role="status">{notice}</div>
+        <div style={{ marginTop: 10, color: '#ffd9a0', lineHeight: 1.5, background: 'rgba(16,7,3,0.85)', backgroundImage: toastBg ? `url(${toastBg})` : undefined, backgroundSize: 'cover', border: '1px solid #5a3220', borderRadius: 10, padding: '8px 10px' }} role="status">{notice}</div>
       )}
     </div>
   );
@@ -303,6 +317,7 @@ function BuildingRow({ building, plots, areas, onUpgrade, onCollect, onAssignCre
         marginTop: 8, padding: 8, borderRadius: 10,
         border: selected ? `1px solid ${ACCENT}` : '1px solid #5a3220',
         background: selected ? 'rgba(224,120,64,0.12)' : 'rgba(0,0,0,0.25)',
+        backgroundImage: cardBg ? `url(${cardBg})` : undefined, backgroundSize: 'cover',
         cursor: onSelectPlot ? 'pointer' : 'default',
       }}
       onClick={onSelectPlot ? () => onSelectPlot(building.plotId) : undefined}
