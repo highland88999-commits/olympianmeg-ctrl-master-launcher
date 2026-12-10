@@ -158,3 +158,24 @@ test('registry: a sun entry scales its colour instead of an emissive', () => {
   assert.deepEqual(seen[0].map((v) => Number(v.toFixed(3))), [1.25, 1.0, 0.5]);
   clearGlowRegistry();
 });
+
+test('registry: a colorScale entry scales a basic colour by the plain ramp (no sun multiplier)', () => {
+  // Billboard faces (Dec 9, 2026): a basic material wearing the
+  // banner's exact pixels, its colour on the shared 0.6 -> 1.0 ramp
+  // so it matches the planets — NOT the sun's 1.25x.
+  clearGlowRegistry();
+  const seen = [];
+  const faceMat = {
+    color: {
+      r: 1, g: 1, b: 1,
+      setRGB(r, g, b) { seen.push([r, g, b]); this.r = r; this.g = g; this.b = b; },
+    },
+  };
+  registerGlowMaterial(faceMat, stubAnchor(0, 0, 0), { colorScale: true });
+  updateGlowDistances({ x: 0, y: 0, z: 0 });
+  assert.equal(seen.length, 1);
+  assert.deepEqual(seen[0].map((v) => Number(v.toFixed(3))), [0.6, 0.6, 0.6]);
+  updateGlowDistances({ x: 0, y: 0, z: 10000 });
+  assert.deepEqual(seen[1].map((v) => Number(v.toFixed(3))), [1.0, 1.0, 1.0]);
+  clearGlowRegistry();
+});
