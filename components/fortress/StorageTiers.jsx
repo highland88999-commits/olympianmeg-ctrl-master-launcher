@@ -22,8 +22,8 @@ export default function StorageTiers({ currentTier, usedBytes, quotaBytes, stack
   const [busyTier, setBusyTier] = useState(null);
   const [pipelineStatus, setPipelineStatus] = useState(null);
   // Custom tier: any amount, priced proportionally, ADDED to the allowance
-  // (stacking). Rate default = the 50 GB tier's rate — Merlin has not set
-  // the custom rate yet, so the UI says so plainly.
+  // (stacking). Rate set by Merlin Dec 10, 2026: $0.10/GB — above the
+  // fixed plans, so the plans are always the better deal per gig.
   const [customGb, setCustomGb] = useState(100);
   const customGbValid = Number.isInteger(customGb) && customGb >= CUSTOM_TIER_MIN_GB && customGb <= CUSTOM_TIER_MAX_GB;
   const customPriceCents = customGbValid ? customTierPriceCents(customGb) : 0;
@@ -133,8 +133,8 @@ export default function StorageTiers({ currentTier, usedBytes, quotaBytes, stack
             <p className="text-white/60 text-xs leading-relaxed">
               Pick any amount from {CUSTOM_TIER_MIN_GB} GB to {CUSTOM_TIER_MAX_GB} GB. It ADDS to your
               allowance — buying twice doubles the added room, and your stored files are never touched.
-              Priced at ${(CUSTOM_TIER_RATE_CENTS_PER_GB / 100).toFixed(2)} per GB per month (the 50 GB
-              tier&apos;s rate, used as the default until Merlin sets the custom rate).
+              Priced at ${(CUSTOM_TIER_RATE_CENTS_PER_GB / 100).toFixed(2)} per GB per month (set by
+              Merlin — the fixed plans are the better deal per gig).
             </p>
             <div className="flex items-center gap-2">
               <input
