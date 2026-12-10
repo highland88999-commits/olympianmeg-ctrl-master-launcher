@@ -2,11 +2,13 @@
 
 // components/world/WalkJoystick.jsx — shared virtual joystick for walk mode.
 // Pointer-events based (mouse + touch), follows the new-earth pattern.
-// Props: onMove(x, y) with x (strafe) and y (fwd) each -1..1; size in px.
+// Props: onMove(x, y) with x (strafe) and y (fwd) each -1..1; size in px;
+// backgroundImage (optional): a face for the base disc — Mars 2 wears its
+// joystick graphic; worlds that pass none keep the plain disc.
 
 import { useCallback, useEffect, useRef } from 'react';
 
-export default function WalkJoystick({ onMove, size = 120 }) {
+export default function WalkJoystick({ onMove, size = 120, backgroundImage }) {
   const baseRef = useRef(null);
   const knobRef = useRef(null);
   const activeRef = useRef(null);
@@ -68,6 +70,7 @@ export default function WalkJoystick({ onMove, size = 120 }) {
         width: size, height: size, borderRadius: '50%',
         border: '1px solid rgba(255,255,255,0.25)',
         background: 'rgba(10,14,20,0.35)',
+        backgroundImage: backgroundImage ? `url(${backgroundImage})` : undefined, backgroundSize: 'cover',
         position: 'relative', touchAction: 'none',
         WebkitUserSelect: 'none', userSelect: 'none',
       }}
