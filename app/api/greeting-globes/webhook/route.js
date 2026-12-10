@@ -29,6 +29,8 @@ import { apiGuard } from '@/lib/api-guard';
 import { billableSessionOrNull } from '@/lib/stripe-webhook';
 import { newShareToken } from '@/lib/greeting-globes/server';
 import { decideGlobeRefund } from '@/lib/greeting-globes/stripe-helpers';
+import { stripeFeeCents } from '@/lib/affiliates/server';
+import { recordLedgerOrThrow } from '@/lib/ledger/write';
 
 export const POST = apiGuard(async function POST(req) {
   const stripeKey = process.env.STRIPE_SECRET_KEY;
@@ -144,5 +146,17 @@ export const POST = apiGuard(async function POST(req) {
     // Already settled by an earlier delivery — acknowledge.
     return NextResponse.json({ ok: true, received: true, alreadySettled: true });
   }
+  // Unified ledger: Globes IS Olympus revenue — the whole globe price is
+  // platform revenue. Idempotent on the session id.
+  let feeCents = 0;
+  try { feeCents = await stripeFeeCents(stripe, session); } catch { feeCents = 0; }
+  const globesGross = typeof session.amount_total === 'number' ? session.amount_total : 0;
+  await recordLedgerOrThrow(admin, {
+    user_id: null, surface: 'globes', kind: 'payment',
+    gross_cents: globesGross, stripe_fee_cents: feeCents,
+    platform_fee_cents: globesGross, seller_net_cents: 0,
+    currency: (session.currency || 'cad').toLowerCase(),
+    processor: 'stripe', processor_reference: session.id, status: 'settled',
+  });
   return NextResponse.json({ ok: true, globeId, shareToken: res.data[0].share_token });
 });
