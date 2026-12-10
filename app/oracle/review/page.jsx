@@ -103,6 +103,11 @@ export default function OracleReview() {
                 </span>
               </div>
               <p style={styles.desc}>{r.description || '—'}</p>
+              {(r.third_party_costs || r.costs_variable) && (
+                <p style={styles.costs}>Outside services: {r.third_party_costs || 'none listed'}
+                  {r.costs_variable ? ` — cost varies/unknown; creator confirmed they will cover it: ${r.costs_confirmed ? 'yes' : 'NO'}` : ''}
+                </p>
+              )}
               <div style={styles.meta}>
                 <span>{r.god_category}</span>
                 <span>Bounty {money(r.bounty_cents)}</span>
@@ -154,6 +159,7 @@ const styles = {
   badge: { fontSize: 11, background: 'rgba(255,200,90,0.14)', color: '#ffcf7a', borderRadius: 20, padding: '3px 10px', whiteSpace: 'nowrap' },
   originBadge: { fontSize: 11, background: 'rgba(140,170,255,0.14)', color: '#9db4ff', borderRadius: 20, padding: '3px 10px', whiteSpace: 'nowrap' },
   desc: { fontSize: 13, color: '#9aa7cf', margin: '8px 0', whiteSpace: 'pre-wrap' },
+  costs: { fontSize: 13, color: '#ffcf7a', background: 'rgba(255,200,90,0.07)', border: '1px solid rgba(255,200,90,0.2)', borderRadius: 10, padding: '8px 12px', margin: '8px 0' },
   meta: { display: 'flex', gap: 16, fontSize: 12, color: '#8fa2d9', flexWrap: 'wrap' },
   prevNote: { fontSize: 12, color: '#b9c4e4', fontStyle: 'italic' },
   input: { background: '#0b1026', border: '1px solid rgba(140,160,230,0.25)', borderRadius: 10, padding: '8px 12px', color: '#e8ecf8', fontSize: 13, width: '100%', boxSizing: 'border-box', marginTop: 10 },
