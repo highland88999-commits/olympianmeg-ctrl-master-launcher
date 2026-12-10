@@ -22,6 +22,7 @@ import { CREDITS_PER_PACK } from '@/lib/gallery';
 import { billableSessionOrNull } from '@/lib/stripe-webhook';
 import { apiGuard } from '@/lib/api-guard';
 import { accrueAffiliateCommission, stripeFeeCents } from '@/lib/affiliates/server';
+import { recordLedgerOrThrow } from '@/lib/ledger/write';
 
 export const POST = apiGuard(async function POST(req) {
   const stripeKey = process.env.STRIPE_SECRET_KEY;
@@ -98,6 +99,10 @@ export const POST = apiGuard(async function POST(req) {
         console.log(`Gallery webhook: session ${session.id} already credited.`);
       } else {
         console.log(`Gallery webhook: credited ${CREDITS_PER_PACK} download credits to ${userId} (session ${session.id}).`);
+        // Real Stripe fee, read once — the affiliate hook and the ledger
+        // row share it (never estimated).
+        let feeCents = 0;
+        try { feeCents = await stripeFeeCents(stripe, session); } catch { feeCents = 0; }
         // In-house affiliate hook: 10% of the house's net (revenue - fees).
         try {
           await accrueAffiliateCommission(admin, {
@@ -106,11 +111,21 @@ export const POST = apiGuard(async function POST(req) {
             buyer_user_id: userId,
             buyer_email: session.customer_details?.email || '',
             gross_cents: typeof session.amount_total === 'number' ? session.amount_total : 0,
-            stripe_fee_cents: await stripeFeeCents(stripe, session),
+            stripe_fee_cents: feeCents,
           });
         } catch (affErr) {
           console.error('Gallery webhook: affiliate accrual failed (non-fatal):', affErr?.message || affErr);
         }
+        // Unified ledger: Gallery IS Olympus revenue — the whole pack
+        // price is platform revenue. Idempotent on the session id.
+        const galleryGross = typeof session.amount_total === 'number' ? session.amount_total : 0;
+        await recordLedgerOrThrow(admin, {
+          user_id: userId, surface: 'gallery', kind: 'payment',
+          gross_cents: galleryGross, stripe_fee_cents: feeCents,
+          platform_fee_cents: galleryGross, seller_net_cents: 0,
+          currency: (session.currency || 'cad').toLowerCase(),
+          processor: 'stripe', processor_reference: session.id, status: 'settled',
+        });
       }
       return Response.json({ ok: true, balance_after: row?.balance_after ?? null });
     } catch (err) {
