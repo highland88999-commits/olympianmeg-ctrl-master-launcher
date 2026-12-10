@@ -55,23 +55,49 @@ const CART_KEY = 'olympus_cart_v1';
 function CheckoutNotice() {
   const params = useSearchParams();
   const result = params.get('checkout');
+  const sessionId = params.get('session_id');
   const [dismissed, setDismissed] = useState(false);
+  // Return-trip confirmation (Globes pattern): when Stripe sends the buyer
+  // back with a session id, ask the server whether the money actually
+  // arrived — the webhook is the primary settler, this is the fallback.
+  // idle = no success return; checking = asking; paid = server confirmed;
+  // unconfirmed = not confirmed (yet) — the webhook still settles it.
+  const [confirmState, setConfirmState] = useState('idle');
   useEffect(() => {
     // Honest confirmation: celebrates the Stripe redirect return, not the
     // settled payment (the webhook settles that). Modest, never fanfare.
     if (result === 'success') fx.checkoutConfirm();
     else if (result) fx.checkoutCancelled();
   }, [result]);
+  useEffect(() => {
+    if (result !== 'success' || !sessionId) return undefined;
+    let cancelled = false;
+    setConfirmState('checking');
+    fetch('/api/olympus/checkout/confirm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId }),
+    })
+      .then((r) => (r.ok ? r.json() : { paid: false }))
+      .then((d) => { if (!cancelled) setConfirmState(d && d.paid ? 'paid' : 'unconfirmed'); })
+      .catch(() => { if (!cancelled) setConfirmState('unconfirmed'); });
+    return () => { cancelled = true; };
+  }, [result, sessionId]);
   if (!result || dismissed) return null;
-  const ok = result === 'success';
+  // Only celebrate a server-confirmed payment. Anything else on a success
+  // return stays amber: the order is recorded and the webhook settles it.
+  const ok = result === 'success' && confirmState === 'paid';
+  const message = result !== 'success'
+    ? 'Checkout was cancelled. Your cart is still here whenever you are ready.'
+    : confirmState === 'paid'
+      ? 'Payment confirmed — thank you! Your order is recorded; we will email you to confirm your items and shipping.'
+      : confirmState === 'checking' || confirmState === 'idle'
+        ? 'Confirming your payment…'
+        : 'Thanks — your payment is still being confirmed. Your order is recorded and we will email you once it is confirmed.';
   return (
     <div className={`mx-auto mt-4 max-w-2xl rounded-xl border px-4 py-3 text-sm ${ok ? 'border-emerald-400/50 bg-emerald-400/10 text-emerald-200' : 'border-amber-400/50 bg-amber-400/10 text-amber-200'}`}>
       <div className="flex items-start justify-between gap-3">
-        <p>
-          {ok
-            ? 'Payment complete — thank you! A confirmation email is on its way.'
-            : 'Checkout was cancelled. Your cart is still here whenever you are ready.'}
-        </p>
+        <p>{message}</p>
         <button onClick={() => setDismissed(true)} aria-label="Dismiss" className="p-1 text-lg leading-none shrink-0">
           <Glyph d={PATHS.close} className="w-4 h-4" />
         </button>
@@ -271,7 +297,7 @@ export default function OlympusPage() {
               <p className="mt-2 text-sm leading-relaxed text-slate-200">{planet.fact}</p>
               <button
                 onClick={() => { setPlanet(null); setView('store'); }}
-                className="mt-4 min-h-[44px] w-full rounded-xl bg-cyan-300 text-sm font-bold text-black inline-flex items-center justify-center gap-2"
+                className="mt-4 min-h-[44px] w-full rounded-xl bg-cyan-300 text-sm font-bold text-black inline-flex items-center gap-2"
               >
                 <Glyph d={PATHS.arrow} />
                 Browse the store
