@@ -40,6 +40,8 @@ import { getServiceClient, requireOwner } from '@/lib/wallet/server';
 import { debitWallet, releaseHold } from '@/lib/wallet/ledger';
 import { getLockInfo, getWithdrawalGateInfo, isOwnerUserId } from '@/lib/wallet/lock';
 import { verifyTransferForWithdrawal } from '@/lib/wallet/payout-guards';
+import { getConnectState } from '@/lib/connect/server';
+import { validatePayoutDestination } from '@/lib/wallet/payout-guards';
 
 async function loadWithdrawal(admin, id) {
   const { data, error } = await admin
@@ -157,6 +159,15 @@ export const POST = apiGuard(async function POST(req) {
     if (refused) return refused;
     const connectAccountId = String(body.connect_account_id || '').trim();
     if (connectAccountId) {
+      // Auditor finding (Dec 10): a body-supplied Connect id must be the
+      // withdrawal OWNER's own connected account — never free input. An
+      // arbitrary acct_ id here would have sent the owner's held funds
+      // to a stranger's account. Same guard as the destination route.
+      const connectState = await getConnectState(admin, w.user_id);
+      const destCheck = validatePayoutDestination(connectAccountId, connectState);
+      if (!destCheck.ok) {
+        return Response.json({ ok: false, error: destCheck.error }, { status: destCheck.status || 400 });
+      }
       // Attempt the real rail. Success -> completed + debit now.
       try {
         const { data: wallet } = await admin
