@@ -16,6 +16,7 @@ import { getServiceClient } from '@/lib/economy/supabase';
 import { billableSessionOrNull } from '@/lib/stripe-webhook';
 import { apiGuard } from '@/lib/api-guard';
 import { accrueAffiliateCommission, stripeFeeCents } from '@/lib/affiliates/server';
+import { recordLedgerOrThrow } from '@/lib/ledger/write';
 
 export const POST = apiGuard(async function POST(req) {
   const stripeKey = process.env.STRIPE_SECRET_KEY;
@@ -123,6 +124,10 @@ export const POST = apiGuard(async function POST(req) {
 
     console.log(`Art webhook: recorded sale ${session.id} — ${amountCents}c to seller ${sellerUserId}.`);
 
+    // Real Stripe fee, read once — the affiliate hook and the ledger
+    // row share it (never estimated).
+    let feeCents = 0;
+    try { feeCents = await stripeFeeCents(stripe, session); } catch { feeCents = 0; }
     // In-house affiliate hook. The full sale goes to the seller today —
     // the house takes no cut, so no commission accrues (the helper
     // computes 0 and skips). If Merlin ever adds a house commission on
@@ -134,11 +139,22 @@ export const POST = apiGuard(async function POST(req) {
         buyer_user_id: buyerUserId,
         buyer_email: session.customer_details?.email || '',
         gross_cents: amountCents,
-        stripe_fee_cents: await stripeFeeCents(stripe, session),
+        stripe_fee_cents: feeCents,
       });
     } catch (affErr) {
       console.error('Art webhook: affiliate accrual failed (non-fatal):', affErr?.message || affErr);
     }
+    // Unified ledger: the full sale goes to the seller today (the house
+    // takes no cut), so the seller net is the gross minus the card fee.
+    // Idempotent on the session id.
+    await recordLedgerOrThrow(admin, {
+      user_id: sellerUserId, surface: 'art', kind: 'payment',
+      gross_cents: amountCents, stripe_fee_cents: feeCents,
+      platform_fee_cents: 0,
+      seller_net_cents: Math.max(0, amountCents - feeCents),
+      currency: (session.currency || 'cad').toLowerCase(),
+      processor: 'stripe', processor_reference: session.id, status: 'settled',
+    });
     return Response.json({ ok: true, recorded: true });
   } catch (err) {
     // A DB failure must NOT be acknowledged: a 200 tells Stripe to stop
