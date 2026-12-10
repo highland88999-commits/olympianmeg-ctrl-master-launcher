@@ -14,6 +14,7 @@ import DirectoryGrid from '@/components/hermes/DirectoryGrid';
 import SubmitDrawer from '@/components/hermes/SubmitDrawer';
 import OnlineMall from '@/components/hermes/OnlineMall';
 import { HermesBackdrop } from '@/components/hermes-ui/HermesUi';
+import { approvePaidSession } from '../api/hermes/_approve.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,9 +40,32 @@ export default async function HermesPage({ searchParams }) {
   // getListings() already catches a missing database connection and returns
   // []. Say so honestly instead of showing an empty directory with no context.
   const cloudOffline = !process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const listings = await getListings();
   const success = searchParams?.success === 'true';
   const cancelled = searchParams?.cancelled === 'true';
+
+  // Verify-before-claim: the checkout success_url carries
+  // session_id={CHECKOUT_SESSION_ID}, and the paid listing goes live
+  // through the same verify-and-approve the /api/hermes/verify route
+  // exposes — so a paid listing goes live on the return trip even if
+  // the webhook is ever unconfigured. The webhook stays the primary
+  // path when its secret is configured. Until the session verifies as
+  // paid, the page says "confirming", never "live": the old banner
+  // claimed the listing was live on ?success=true without checking
+  // anything. Verification runs BEFORE getListings() so a listing
+  // approved on this return already appears in the directory below.
+  // approvePaidSession never throws; the try/catch is belt-and-braces.
+  let verifyState = null; // 'live' | 'pending' | null (no success return)
+  if (success) {
+    const sessionId = typeof searchParams?.session_id === 'string' ? searchParams.session_id : '';
+    try {
+      const result = await approvePaidSession(sessionId);
+      verifyState = result && result.ok ? 'live' : 'pending';
+    } catch {
+      verifyState = 'pending';
+    }
+  }
+
+  const listings = await getListings();
 
   return (
     <main className="relative min-h-dvh w-full bg-black text-white overflow-x-hidden">
@@ -74,9 +98,14 @@ export default async function HermesPage({ searchParams }) {
           </p>
         </header>
 
-        {success && (
+        {success && verifyState === 'live' && (
           <div className="mb-8 p-4 rounded-lg bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 text-sm text-center">
             Payment received — your listing is now live in the directory.
+          </div>
+        )}
+        {success && verifyState === 'pending' && (
+          <div className="mb-8 p-4 rounded-lg bg-amber-950/60 border border-amber-500/40 text-amber-300 text-sm text-center">
+            Payment received — we&apos;re confirming it now. Your listing will appear in the directory once the payment is confirmed.
           </div>
         )}
         {cancelled && (
