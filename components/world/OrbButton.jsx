@@ -144,6 +144,10 @@ export const ORB_FUNCTIONS = {
   sprint: { label: 'SPRINT', art: '/images/shadow-realm/ui/tron-sprint.webp' },
   walk: { label: 'WALK', art: '/images/shadow-realm/ui/tron-walk.webp' },
   fly: { label: 'FLY', art: '/images/shadow-realm/ui/tron-fly.webp' },
+  // Backpack — the inventory orb in the ControlsCore right column
+  // (Dec 10, 2026 full-site-sweep graphics: the one TRON face that
+  // was missing; the orb wore its emoji + label until it was drawn).
+  backpack: { label: 'PACK', art: '/images/shadow-realm/ui/tron-backpack.webp' },
   orbit: { label: 'ORBIT', art: '/images/shadow-realm/ui/tron-orbit.webp' },
   ascend: { label: 'UP', art: '/images/shadow-realm/ui/tron-ascend.webp' },
   descend: { label: 'DOWN', art: '/images/shadow-realm/ui/tron-descend.webp' },
