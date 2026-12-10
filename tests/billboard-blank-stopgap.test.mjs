@@ -12,15 +12,15 @@
 // with md5s + a README. Dec 9, 2026 (solar-suite-interface-
 // register): Merlin ordered the Christmas Coca-Cola banner onto
 // the billboards — the manifest now carries exactly that one
-// house banner on all 96 boards and nothing else. The flag stays
-// ON, so the faces stay black until the boards switch back on;
-// the banner plays then.
+// house banner on all 96 boards and nothing else. Dec 9 ~17:44
+// Merlin ordered the boards back on ("Switch the boards back on")
+// — the flag is OFF and the banner shows on all 96 faces.
 // Run: node tests/billboard-blank-stopgap.test.mjs (from the repo root).
 // No browser, no network — asserts on the flag module, on the wired
 // source (same grep style as the hub suites), and on the live manifest.
 //
 // Rules under test:
-// - The flag exists in exactly one place and is true (boards black).
+// - The flag exists in exactly one place and is false (boards on, banner showing).
 // - GodTower: the canvas-face effect still checks the flag first;
 //   the video-state effect still checks it before any record; the
 //   hub preload still checks it before collecting URLs; the number
@@ -49,10 +49,10 @@ const monument = readFileSync(new URL('../components/argo/BillboardMonument.jsx'
 const flagSrc = readFileSync(new URL('../lib/billboards-blank.js', import.meta.url), 'utf8');
 const manifest = JSON.parse(readFileSync(new URL('../public/billboards/manifest.json', import.meta.url), 'utf8'));
 
-// --- the flag itself: ON — all ads removed, screens black (Dec 8) ---
-t('flag module exports BILLBOARDS_BLANK true', BILLBOARDS_BLANK === true);
-t('flag is the only definition', (flagSrc.match(/BILLBOARDS_BLANK\s*=\s*true/g) || []).length === 1);
-t('flag module says how to bring the ads back', /set BILLBOARDS_BLANK[^a-zA-Z0-9]{0,10}to false/i.test(flagSrc));
+// --- the flag itself: OFF — boards back on, banner showing (Dec 9) ---
+t('flag module exports BILLBOARDS_BLANK false', BILLBOARDS_BLANK === false);
+t('flag is the only definition', (flagSrc.match(/BILLBOARDS_BLANK\s*=\s*false/g) || []).length === 1);
+t('flag module says how to blank the boards again', /set BILLBOARDS_BLANK[^a-zA-Z0-9]{0,10}to true/i.test(flagSrc));
 
 // --- GodTower imports the flag ---
 t('GodTower imports BILLBOARDS_BLANK from lib/billboards-blank',
