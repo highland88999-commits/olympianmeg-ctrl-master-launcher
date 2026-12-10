@@ -108,16 +108,29 @@ export const POST = apiGuard(async function POST(req) {
   const v = validateOracleRequest(body);
   if (!v.ok) return Response.json({ ok: false, error: v.error }, { status: 400 });
 
+  const { third_party_costs, costs_variable, costs_confirmed, ...base } = v.value;
   const { data, error } = await admin
     .from('oracle_requests')
     .insert({
       user_id: user.id,
-      ...v.value,
+      ...base,
       status: 'pending',
       origin: 'web', // server-set: chat-filed requests come via the review artifact
     })
     .select('id, title, status, created_at')
     .single();
   if (error) throw new Error('Could not save your request.');
+  // Third-party cost declaration (Dec 10, 2026): stored on the row when
+  // the columns exist (migration 20261004_oracle_costs.sql). Best-effort
+  // — the columns land with the dashboard SQL run, and a request must
+  // never fail because they are not there yet. The review queue reads
+  // them with select('*'), so they appear the moment the migration lands.
+  if (third_party_costs || costs_variable) {
+    const { error: costErr } = await admin
+      .from('oracle_requests')
+      .update({ third_party_costs, costs_variable, costs_confirmed })
+      .eq('id', data.id);
+    if (costErr) console.error('Oracle: cost declaration not stored (columns pending):', costErr.message || costErr);
+  }
   return Response.json({ ok: true, request: data });
 });
