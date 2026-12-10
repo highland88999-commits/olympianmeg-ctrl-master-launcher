@@ -72,8 +72,8 @@ describe('god-tower pass-through (no collider, visuals solid)', () => {
     assert.ok(!panelSrc.includes('opacity'), 'no opacity in the panel');
     assert.ok(!panelSrc.includes('transparent'), 'no transparency in the panel');
     assert.ok(
-      panelSrc.includes('<meshBasicMaterial map={videoState.texture} color="#ffffff" toneMapped={false} />'),
-      'video face is true-color, unlit'
+      panelSrc.includes('<meshBasicMaterial map={videoState.texture} color="#ffffff" toneMapped={false} fog={false} />'),
+      'video face is true-color, unlit, unfogged (billboard glow, Dec 9, 2026)'
     );
     assert.ok(panelSrc.includes('map={faceTex || undefined}'), 'honest canvas face intact');
   });
