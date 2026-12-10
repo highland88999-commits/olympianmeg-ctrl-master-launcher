@@ -70,7 +70,11 @@ export async function POST(req) {
     );
     return NextResponse.json(result);
   } catch (err) {
-    const status = /not in your vault|Invalid file name/.test(err.message) ? 400 : 502;
+    const status = /not connected/i.test(err.message)
+      ? 503
+      : /not in your vault|Invalid file name/.test(err.message)
+        ? 400
+        : 502;
     return NextResponse.json({ error: err.message }, { status });
   }
 }
