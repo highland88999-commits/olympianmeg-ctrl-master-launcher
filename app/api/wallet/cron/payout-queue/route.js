@@ -44,6 +44,9 @@ import { getServiceClient } from '@/lib/wallet/server';
 import { getLockInfo, getWithdrawalGateInfo, isOwnerUserId, orderPayoutQueue, MAX_QUEUE_BATCH } from '@/lib/wallet/lock';
 import { queueCanRun, decidePayout, summarizeRun } from '@/lib/wallet/payout';
 import { debitWallet, creditWallet } from '@/lib/wallet/ledger';
+import { verifyTransferForWithdrawal } from '@/lib/wallet/payout-guards';
+import { auditPayout } from '@/lib/payouts/settings';
+import { appendLedger } from '@/lib/ledger/write';
 
 async function stripeClient() {
   if (!process.env.STRIPE_SECRET_KEY) throw new Error('Stripe is not configured.');
@@ -75,42 +78,99 @@ async function safeSetWithdrawal(admin, id, patch) {
 }
 
 /**
+ * Unified-ledger rows for a completed Christmas payout: one 'debit' row
+ * (the wallet debit) and one 'payout' row (the Stripe rail), sharing
+ * processor 'stripe' + the withdrawal id as the reference so the
+ * reconcile route pairs them. Idempotent — a second call for the same
+ * withdrawal is a no-op duplicate. Never throws: the queue has no
+ * Stripe retry path, so a failure is logged loudly + written to the
+ * payout audit log and the run continues (the withdrawal row + audit
+ * log stay the source of truth).
+ */
+async function recordChristmasLedger(admin, w, transferId, currency) {
+  let cur = String(currency || '').toLowerCase();
+  if (!cur) {
+    try {
+      const { data: wallet } = await admin.from('wallets').select('currency').eq('user_id', w.user_id).maybeSingle();
+      if (wallet?.currency) cur = String(wallet.currency).toLowerCase();
+    } catch { /* default below */ }
+  }
+  if (!cur) cur = 'usd';
+  const rows = [
+    {
+      user_id: w.user_id, surface: 'wallet', kind: 'debit',
+      gross_cents: w.amount_cents, stripe_fee_cents: 0, platform_fee_cents: 0,
+      seller_net_cents: 0, currency: cur, processor: 'stripe',
+      processor_reference: String(w.id), status: 'settled',
+      meta: { stripe_transfer_id: transferId || null },
+    },
+    {
+      user_id: w.user_id, surface: 'wallet', kind: 'payout',
+      gross_cents: w.amount_cents, stripe_fee_cents: 0, platform_fee_cents: 0,
+      seller_net_cents: 0, currency: cur, processor: 'stripe',
+      processor_reference: String(w.id), status: 'settled',
+      meta: { stripe_transfer_id: transferId || null },
+    },
+  ];
+  for (const entry of rows) {
+    const res = await appendLedger(admin, entry);
+    if (!res.ok) {
+      console.error('Christmas queue: ledger write failed — movement NOT in unified ledger:', res.reason, res.error || '', 'withdrawal', w.id, 'kind', entry.kind);
+      await auditPayout(admin, {
+        withdrawalId: w.id, userId: w.user_id, action: 'ledger_write_failed',
+        detail: { reason: res.reason, kind: entry.kind, error: String(res.error || '').slice(0, 200) },
+      });
+    }
+  }
+}
+
+/**
  * Complete a withdrawal whose Stripe transfer id is already recorded:
- * verify the transfer against Stripe, debit the wallet (idempotent), and
- * mark the row 'completed'. Returns 'completed', 'bogus' (no such transfer
- * — the caller clears the id and pays fresh), or 'needs-review' (the
- * transfer is real but the wallet debit failed — money left, flagged,
- * never silently completed or re-credited).
+ * verify the transfer against Stripe (amount, currency, destination,
+ * metadata withdrawal id, and one-transfer-one-withdrawal), debit the
+ * wallet (idempotent), and mark the row 'completed'. Returns
+ * 'completed', 'bogus' (no such transfer — the caller clears the id
+ * and pays fresh), 'mismatch' (the transfer is real but does not match
+ * this withdrawal — never completed, never re-credited; the row stays
+ * for Merlin's review), or 'needs-review' (the transfer is real but
+ * the wallet debit failed — money left, flagged, never silently
+ * completed or re-credited).
  */
 async function completeRecordedTransfer(admin, stripe, w) {
-  let transfer;
-  try {
-    transfer = await stripe.transfers.retrieve(w.stripe_transfer_id);
-  } catch {
-    return 'bogus';
+  const verified = await verifyTransferForWithdrawal({
+    stripe, admin, withdrawal: w, transferId: w.stripe_transfer_id,
+  });
+  if (!verified.ok) {
+    // 'Stripe has no transfer with that id.' -> bogus (caller clears
+    // the id and pays fresh). Anything else is a mismatch: amount,
+    // currency, destination, metadata, or the transfer already
+    // completed another withdrawal.
+    if (/no transfer with that id/i.test(verified.error || '')) return 'bogus';
+    return 'mismatch';
   }
-  if (!transfer?.id) return 'bogus';
+  const transferId = verified.transfer_id;
   try {
     await debitWallet(admin, w.user_id, {
       program: 'withdrawal',
       amountCents: w.amount_cents,
-      reason: `Christmas queue payout to ${w.destination_label || 'payout destination'} — ${transfer.id}`,
+      reason: `Christmas queue payout to ${w.destination_label || 'payout destination'} — ${transferId}`,
       reference: `wallet:withdrawal:${w.id}`,
       fromHeld: true,
     });
   } catch (debitErr) {
     await safeSetWithdrawal(admin, w.id, {
       status: 'processing',
-      note: `Stripe transfer ${transfer.id} exists but the wallet debit failed — needs review.`,
+      note: `Stripe transfer ${transferId} exists but the wallet debit failed — needs review.`,
     });
     return 'needs-review';
   }
   await setWithdrawal(admin, w.id, {
     status: 'completed',
-    stripe_transfer_id: transfer.id,
+    stripe_transfer_id: transferId,
     note: 'Paid via the Christmas queue.',
     processed_at: new Date().toISOString(),
   });
+  await recordChristmasLedger(admin, w, transferId);
   return 'completed';
 }
 
@@ -179,6 +239,8 @@ export const GET = apiGuard(async function GET(req) {
           note: 'Recorded Stripe transfer could not be found — queued again.',
         });
         results.push({ id: w.id, outcome: 'retried', reason: 'recorded transfer not found — id cleared' });
+      } else if (outcome === 'mismatch') {
+        results.push({ id: w.id, outcome: 'failed', reason: 'transfer mismatch — needs review' });
       } else {
         results.push({ id: w.id, outcome: 'failed', reason: 'transfer exists but debit failed — needs review' });
       }
@@ -278,6 +340,10 @@ export const GET = apiGuard(async function GET(req) {
           results.push({ id: w.id, outcome: 'failed', reason: 'transfer exists but debit failed — needs review' });
           continue;
         }
+        if (outcome === 'mismatch') {
+          results.push({ id: w.id, outcome: 'failed', reason: 'transfer mismatch — needs review' });
+          continue;
+        }
         // Bogus id: clear it and pay fresh.
         transferVerified = false;
         transferId = null;
@@ -339,6 +405,7 @@ export const GET = apiGuard(async function GET(req) {
         note: 'Paid via the Christmas queue.',
         processed_at: new Date().toISOString(),
       });
+      await recordChristmasLedger(admin, w, transfer.id, currency);
       results.push({ id: w.id, outcome: 'paid', transfer_id: transfer.id });
     } catch (e) {
       // Reconcile, don't park: the row's fate depends on what moved.
@@ -358,6 +425,7 @@ export const GET = apiGuard(async function GET(req) {
             note: 'Paid via the Christmas queue.',
             processed_at: new Date().toISOString(),
           });
+          if (transferId) await recordChristmasLedger(admin, w, transferId);
           results.push({ id: w.id, outcome: 'paid', reason: 'transfer succeeded — completion recorded late', transfer_id: transferId });
         } else if (debited) {
           await creditWallet(admin, w.user_id, {
