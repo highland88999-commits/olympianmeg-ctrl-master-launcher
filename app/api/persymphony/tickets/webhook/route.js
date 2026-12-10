@@ -5,9 +5,11 @@
 // Signature-verified, idempotent. Follows app/api/store/webhook/route.js.
 //   - Idempotency key: stripe_session_id. Repeat deliveries find the existing
 //     tickets and stop — a double delivery never mints duplicate tickets.
-//   - Inventory is claimed FIRST with a conditional bump
-//     (sold_count + qty <= quantity in the WHERE clause). A lost race never
-//     mints tickets it can't honor — the payment is refunded instead.
+//   - Inventory is claimed with an atomic compare-and-swap loop
+//     (claimInventory): the bump is conditional on the CURRENT sold_count,
+//     so two concurrent deliveries can never both mint against the same
+//     stale stock. A lost race never mints tickets it can't honor — the
+//     payment is refunded instead.
 //   - The show is re-validated as on-sale at fulfillment time: a show
 //     cancelled between checkout creation and payment gets no tickets.
 //   - Ticket numbers: unique column + retry on 23505 collision.
@@ -17,6 +19,11 @@
 //   - Refunds: `charge.refunded` / `refund.created` mark the session's
 //     tickets refunded and release the inventory. Any refund (even partial)
 //     invalidates the tickets — a partial refund on a ticket makes no sense.
+//   - REVERSE ON REFUND (Merlin's decision, Dec 10): a refund also reverses
+//     any affiliate commission accrued for the session, so the Connect
+//     payout run never pays a referrer for refunded money. Shared helper
+//     reverseAffiliateCommission in lib/affiliates/server.js — one
+//     mechanism for every surface, not a per-route reinvention.
 //   - v1: LEDGER ONLY. No payouts are created anywhere here.
 //
 // Setup (Merlin): in the Stripe dashboard, the webhook endpoint for
@@ -36,7 +43,86 @@ import {
   splitCents,
   MAX_TICKETS_PER_ORDER,
 } from '@/lib/persymphony/tickets';
-import { accrueAffiliateCommission } from '@/lib/affiliates/server';
+import { accrueAffiliateCommission, reverseAffiliateCommission } from '@/lib/affiliates/server';
+
+// Retries for the compare-and-swap inventory loops. Each attempt re-reads
+// the fresh count, so contention resolves in a round or two; after this
+// many lost races the caller fails loudly (500 -> Stripe retries) instead
+// of minting against stock it cannot see.
+const INVENTORY_ATTEMPTS = 8;
+
+/**
+ * Atomic inventory claim (compare-and-swap loop). Claims `quantity` seats
+ * on a tier ONLY if enough remain, and the bump is conditional on the
+ * sold_count value read in the same attempt — a stale read can never
+ * overwrite a newer one. Two concurrent deliveries serialize through the
+ * loop: the loser re-reads the fresh count and either claims what is left
+ * or reports sold_out.
+ *
+ * Supabase-js cannot express `sold_count = sold_count + quantity` in one
+ * statement (and no RPC may be invented here — that would need SQL), so
+ * the conditional update + bounded retry is the code-only atomic claim.
+ *
+ * Returns { ok: true } when the claim landed, otherwise
+ * { ok: false, reason: 'sold_out' | 'not_found' | 'contention' }.
+ * Throws on DB errors (missing table -> 500 so Stripe retries).
+ */
+async function claimInventory(admin, { tierId, quantity }) {
+  for (let attempt = 0; attempt < INVENTORY_ATTEMPTS; attempt++) {
+    const { data: tier, error: tErr } = await admin
+      .from('ps_ticket_tiers')
+      .select('id, quantity, sold_count')
+      .eq('id', tierId)
+      .maybeSingle();
+    if (tErr) throw tErr;
+    if (!tier) return { ok: false, reason: 'not_found' };
+    const sold = Math.max(0, Number(tier.sold_count) || 0);
+    const total = Number(tier.quantity);
+    if (sold + quantity > total) return { ok: false, reason: 'sold_out' };
+    const { data: claimed, error: cErr } = await admin
+      .from('ps_ticket_tiers')
+      .update({ sold_count: sold + quantity })
+      .eq('id', tierId)
+      .eq('sold_count', sold)
+      .select('id');
+    if (cErr) throw cErr;
+    if (claimed && claimed.length > 0) return { ok: true };
+    // Lost the race — another delivery moved sold_count. Re-read and retry.
+  }
+  return { ok: false, reason: 'contention' };
+}
+
+/**
+ * Atomic inventory release (compare-and-swap loop, mirror of
+ * claimInventory). Decrements sold_count by `count`, floored at 0, only
+ * when the row still holds the value just read. Used by the refund path
+ * (and to give a claim back when a concurrent delivery minted first).
+ * Returns { ok: true } or { ok: false, reason } — throws on DB errors.
+ */
+async function releaseInventory(admin, { tierId, count }) {
+  for (let attempt = 0; attempt < INVENTORY_ATTEMPTS; attempt++) {
+    const { data: tier, error: tErr } = await admin
+      .from('ps_ticket_tiers')
+      .select('id, sold_count')
+      .eq('id', tierId)
+      .maybeSingle();
+    if (tErr) throw tErr;
+    if (!tier) return { ok: false, reason: 'not_found' };
+    const sold = Math.max(0, Number(tier.sold_count) || 0);
+    const next = Math.max(0, sold - count);
+    if (next === sold) return { ok: true }; // nothing to release
+    const { data: released, error: uErr } = await admin
+      .from('ps_ticket_tiers')
+      .update({ sold_count: next })
+      .eq('id', tierId)
+      .eq('sold_count', sold)
+      .select('id');
+    if (uErr) throw uErr;
+    if (released && released.length > 0) return { ok: true };
+    // Lost the race — re-read and retry.
+  }
+  return { ok: false, reason: 'contention' };
+}
 
 async function stripeFeeCents(stripe, session) {
   // Real processing fee from the charge's balance transaction.
@@ -73,8 +159,19 @@ async function mintUniqueTicketNumber(admin, tries = 8) {
 
 /**
  * Handle a refund event: find the PerSymphony checkout session behind the
- * refunded charge, mark its tickets refunded, and release the inventory.
+ * refunded charge, mark its tickets refunded, release the inventory, and
+ * reverse any affiliate commission accrued for those tickets (shared
+ * reverseAffiliateCommission — zeroes the payable amount and records a
+ * compensating marker row the payout run never pays).
  * Returns { ok, handled } — handled=false means "not ours".
+ *
+ * A failed Stripe lookup throws (500 -> Stripe retries) instead of
+ * 200-acking a refund whose tickets and commission would stay live.
+ * The commission reversal runs for EVERY ticket on the session, even ones
+ * already flipped refunded — a retried refund event must still reverse a
+ * commission whose first reversal never landed. A commission that was
+ * ALREADY PAID before the refund is flagged loudly (it cannot be clawed
+ * back here) but does not fail the ticket revocation.
  */
 async function handleRefund(stripe, admin, event) {
   let chargeId = null;
@@ -85,17 +182,16 @@ async function handleRefund(stripe, admin, event) {
   }
   if (!chargeId) return { ok: true, handled: false };
 
-  let paymentIntentId = null;
+  let charge;
   try {
-    const charge = await stripe.charges.retrieve(chargeId);
-    paymentIntentId =
-      typeof charge?.payment_intent === 'string'
-        ? charge.payment_intent
-        : charge?.payment_intent?.id || null;
+    charge = await stripe.charges.retrieve(chargeId);
   } catch (err) {
-    console.error('Tickets webhook: could not read refunded charge:', err?.message || err);
-    return { ok: true, handled: false };
+    throw new Error(`Tickets webhook: could not read refunded charge ${chargeId}: ${err?.message || err}`);
   }
+  const paymentIntentId =
+    typeof charge?.payment_intent === 'string'
+      ? charge.payment_intent
+      : charge?.payment_intent?.id || null;
   if (!paymentIntentId) return { ok: true, handled: false };
 
   let sessionId = null;
@@ -104,47 +200,61 @@ async function handleRefund(stripe, admin, event) {
     const ours = (sessions?.data || []).find((s) => s?.metadata?.surface === 'persymphony-tickets');
     sessionId = ours?.id || null;
   } catch (err) {
-    console.error('Tickets webhook: could not map refund to session:', err?.message || err);
-    return { ok: true, handled: false };
+    throw new Error(`Tickets webhook: could not map refund to session: ${err?.message || err}`);
   }
   if (!sessionId) return { ok: true, handled: false };
 
   const { data: tickets, error: tErr } = await admin
     .from('ps_tickets')
     .select('id, tier_id, status')
-    .eq('stripe_session_id', sessionId)
-    .neq('status', 'refunded');
+    .eq('stripe_session_id', sessionId);
   if (tErr) throw tErr;
   if (!tickets || tickets.length === 0) {
     return { ok: true, handled: true, already: true };
   }
 
-  const ids = tickets.map((t) => t.id);
-  const { error: uErr } = await admin
-    .from('ps_tickets')
-    .update({ status: 'refunded' })
-    .in('id', ids);
-  if (uErr) throw uErr;
+  const toRefund = tickets.filter((t) => t.status !== 'refunded');
+  if (toRefund.length > 0) {
+    const ids = toRefund.map((t) => t.id);
+    const { error: uErr } = await admin
+      .from('ps_tickets')
+      .update({ status: 'refunded' })
+      .in('id', ids);
+    if (uErr) throw uErr;
 
-  // Release inventory per tier.
-  const byTier = {};
-  for (const t of tickets) byTier[t.tier_id] = (byTier[t.tier_id] || 0) + 1;
-  for (const [tierId, count] of Object.entries(byTier)) {
-    const { data: tier } = await admin
-      .from('ps_ticket_tiers')
-      .select('sold_count')
-      .eq('id', tierId)
-      .maybeSingle();
-    if (tier) {
-      await admin
-        .from('ps_ticket_tiers')
-        .update({ sold_count: Math.max(0, tier.sold_count - count) })
-        .eq('id', tierId);
+    // Release inventory per tier (atomic decrement — CAS loop).
+    const byTier = {};
+    for (const t of toRefund) byTier[t.tier_id] = (byTier[t.tier_id] || 0) + 1;
+    for (const [tierId, count] of Object.entries(byTier)) {
+      const released = await releaseInventory(admin, { tierId, count });
+      if (!released.ok) {
+        throw new Error(`Tickets webhook: could not release ${count} ticket(s) on tier ${tierId} after refund.`);
+      }
     }
   }
 
-  console.log(`Tickets webhook: refunded ${ids.length} ticket(s) for session ${sessionId}.`);
-  return { ok: true, handled: true, refunded: ids.length };
+  // REVERSE ON REFUND (Merlin's decision, Dec 10): the referrer is not
+  // paid for refunded money. One shared-helper call per ticket (the
+  // accrual is per ticket, source_id = ticket id).
+  let commissionsReversed = 0;
+  let commissionsAlreadyPaid = 0;
+  for (const t of tickets) {
+    const rev = await reverseAffiliateCommission(admin, { source: 'tickets', source_id: t.id });
+    if (rev.reversed) commissionsReversed++;
+    else if (rev.reason === 'already_paid') {
+      commissionsAlreadyPaid++;
+      console.error(
+        `Tickets webhook: commission for ticket ${t.id} was ALREADY PAID (${rev.commission_cents}c) ` +
+          `before the refund — flagging for manual review, session ${sessionId}.`
+      );
+    }
+  }
+
+  console.log(
+    `Tickets webhook: refunded ${toRefund.length} ticket(s), reversed ${commissionsReversed} commission(s) ` +
+      `(${commissionsAlreadyPaid} already paid) for session ${sessionId}.`
+  );
+  return { ok: true, handled: true, refunded: toRefund.length, commissionsReversed, commissionsAlreadyPaid };
 }
 
 export const POST = apiGuard(async function POST(req) {
@@ -249,14 +359,13 @@ export const POST = apiGuard(async function POST(req) {
   // Claim inventory FIRST, atomically: only proceed when the bump fits
   // inside the tier quantity. A lost race never mints unhonorable tickets —
   // the payment is refunded instead of leaving money without tickets.
-  const { data: claimed, error: cErr } = await admin
-    .from('ps_ticket_tiers')
-    .update({ sold_count: tier.sold_count + quantity })
-    .eq('id', tierId)
-    .lte('sold_count', tier.quantity - quantity)
-    .select('id');
-  if (cErr) throw cErr;
-  if (!claimed || claimed.length === 0) {
+  const claimed = await claimInventory(admin, { tierId, quantity });
+  if (!claimed.ok) {
+    if (claimed.reason === 'contention') {
+      // Transient contention, not a sold-out tier: fail loudly so Stripe
+      // retries instead of refunding a buyer we could still seat.
+      throw new Error(`Tickets webhook: inventory contention on tier ${tierId} (session ${session.id}).`);
+    }
     console.error(`Tickets webhook: lost inventory race for tier ${tierId} (session ${session.id}) — refunding.`);
     try {
       const piId = typeof session.payment_intent === 'string'
@@ -267,6 +376,25 @@ export const POST = apiGuard(async function POST(req) {
       console.error('Tickets webhook: automatic refund failed:', rErr?.message || rErr);
     }
     return Response.json({ ok: true, received: true, refunded: true, reason: 'sold_out_race' });
+  }
+
+  // A concurrent delivery may have minted while this one claimed: re-check
+  // before minting, and give the claim back if it did. This closes the
+  // check-then-mint window for the common interleavings. It is not a
+  // perfect mutex — closing it entirely would need a unique constraint on
+  // stripe_session_id or an RPC, both of which are SQL.
+  const { data: recheck, error: reErr } = await admin
+    .from('ps_tickets')
+    .select('id')
+    .eq('stripe_session_id', session.id);
+  if (reErr) throw reErr;
+  if (recheck && recheck.length > 0) {
+    console.log(`Tickets webhook: session ${session.id} was fulfilled by a concurrent delivery — releasing the claim.`);
+    const released = await releaseInventory(admin, { tierId, count: quantity });
+    if (!released.ok) {
+      throw new Error(`Tickets webhook: could not release the claim on tier ${tierId} (session ${session.id}).`);
+    }
+    return Response.json({ ok: true, received: true, already: true });
   }
 
   const feeTotal = await stripeFeeCents(stripe, session);
