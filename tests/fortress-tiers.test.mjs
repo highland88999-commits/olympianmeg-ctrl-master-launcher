@@ -32,7 +32,7 @@ test('paid tiers ascend in size and carry real dashboard price data', () => {
     '50gb': { name: 'Fortress Acolyte', price: '$2.00 CAD/month', id: 'price_1TbAUzC6BMYhx5j9ZzBPyCyX', bytes: 50_000_000_000 },
     '250gb': { name: 'Fortress Kryptonian', price: '$5.00 CAD/month', id: 'price_1TbAWHC6BMYhx5j9ZzBPyCyX', bytes: 250_000_000_000 },
     '1tb': { name: 'Fortress Elder', price: '$10.00 CAD/month', id: 'price_1TbAXJC6BMYhx5j997KqUX4F', bytes: 1_000_000_000_000 },
-    '5tb': { name: 'Fortress God', price: '$25.00 CAD/month', id: 'price_1TbAYBC6BMYhx5j918mHps5L', bytes: 5_000_000_000_000 },
+    '5tb': { name: 'Fortress God', price: '$35.00 CAD/month', id: null, bytes: 5_000_000_000_000 },
   };
   let lastBytes = 0;
   for (const id of PAID_TIER_IDS) {
@@ -63,6 +63,10 @@ test('resolvePriceId prefers the env var, falls back to the dashboard ID', () =>
   );
   assert.equal(resolvePriceId('free', {}), null);
   assert.equal(resolvePriceId('nope', {}), null);
+  // 5 TB has NO dashboard fallback — the old $25 Price ID was removed
+  // Dec 10, 2026 (the tier is $35 now); checkout resolves it via
+  // resolveFiveTbPriceId, never via this function.
+  assert.equal(resolvePriceId('5tb', {}), null);
 });
 
 test('formatBytes is human-readable', () => {
@@ -97,9 +101,13 @@ test('sumMatrixBytes totals rawSize for seeding legacy files', () => {
 });
 
 // ---- Custom tiers (2026-10-26) ----
-// The custom per-GB rate defaults to the 50 GB tier's rate ($2 / 50 GB =
-// $0.04/GB CAD). Merlin has NOT set the custom rate yet — these tests pin
-// the default so any change is deliberate and visible, not silent drift.
+// The custom per-GB rate is $0.10 CAD — SET BY MERLIN Dec 10, 2026,
+// deliberately above the dearest fixed plan (50 GB at $0.04/GB) so the
+// fixed plans are always the better deal per gig. The old $0.04 default
+// was rejected by Merlin the same day. The minimum is 5 GB because
+// 5 GB x $0.10 = $0.50, exactly Stripe's minimum charge for CAD.
+// These tests pin the approved values so any change is deliberate and
+// visible, not silent drift.
 
 import {
   CUSTOM_TIER_RATE_CENTS_PER_GB,
@@ -111,21 +119,24 @@ import {
   stackedBytesForRow,
 } from '../lib/fortress/tiers.js';
 
-test('custom rate defaults to the 50 GB tier rate ($0.04/GB CAD)', () => {
-  assert.equal(CUSTOM_TIER_RATE_CENTS_PER_GB, 4);
-  assert.equal(customTierPriceCents(50), 200, '50 GB custom costs what the 50 GB fixed tier costs');
-  assert.equal(customTierPriceCents(100), 400);
-  assert.equal(customTierPriceCents(1), 4, "1 GB costs $0.04 at the default rate");
+test('custom rate is Merlin\u2019s $0.10/GB CAD (Dec 10, 2026)', () => {
+  assert.equal(CUSTOM_TIER_RATE_CENTS_PER_GB, 10);
+  assert.equal(customTierPriceCents(5), 50, '5 GB costs $0.50 — Stripe\u2019s CAD minimum');
+  assert.equal(customTierPriceCents(50), 500, '50 GB custom costs $5.00 — more than the $2 fixed 50 GB tier');
+  assert.equal(customTierPriceCents(100), 1000);
+  assert.equal(customTierPriceCents(1), 10, "1 GB costs $0.10 at the set rate");
 });
 
-test('custom amounts validate as whole GB within 1–5000', () => {
-  assert.equal(isValidCustomGb(1), true);
+test('custom amounts validate as whole GB within 5–5000', () => {
+  assert.equal(isValidCustomGb(5), true);
   assert.equal(isValidCustomGb(5000), true);
+  assert.equal(isValidCustomGb(4), false, 'below the 5 GB minimum (Stripe $0.50 floor)');
+  assert.equal(isValidCustomGb(1), false);
   assert.equal(isValidCustomGb(0), false);
   assert.equal(isValidCustomGb(5001), false);
   assert.equal(isValidCustomGb(12.5), false, 'no fractional GB');
   assert.equal(isValidCustomGb('100'), false, 'strings are not valid amounts');
-  assert.equal(CUSTOM_TIER_MIN_GB, 1);
+  assert.equal(CUSTOM_TIER_MIN_GB, 5);
   assert.equal(CUSTOM_TIER_MAX_GB, 5000);
 });
 
