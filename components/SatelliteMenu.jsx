@@ -473,6 +473,25 @@ export default function SatelliteMenu({ t, satIndex, onLaunch }) {
             <p className="px-1 pb-3 text-[11px] leading-relaxed text-zinc-500">
               {menu.tagline}
             </p>
+            {/* GOD-PLANET REALMS, Round 1 (Merlin, Dec 10, 2026): the
+                Apollo tab offers the way into its realm — the vortex
+                tube flies the user out to the Apollo planet, then the
+                realm page loads. Only Apollo has a realm yet, so only
+                its tab carries this button. */}
+            {menu.god === 'APOLLO' && (
+              <button
+                type="button"
+                onClick={() => onLaunch('/apollo-realm', 'music', 'APOLLO')}
+                className="mb-2 flex min-h-[44px] w-full flex-col items-start justify-center gap-0.5 rounded-xl border border-amber-400/40 bg-amber-950/40 px-4 py-3 text-left transition-colors motion-reduce:transition-none hover:border-amber-300/70 hover:bg-amber-900/40"
+              >
+                <span className="text-sm font-black uppercase tracking-widest text-amber-200">
+                  Enter the Apollo realm
+                </span>
+                <span className="text-[10px] uppercase tracking-wider text-amber-200/60">
+                  Walk in — 15 music &amp; art portals
+                </span>
+              </button>
+            )}
             <div className="flex flex-col gap-2">
               {menu.satellites.map((key) => {
                 const sat = satIndex.get(key);
