@@ -59,6 +59,7 @@ import {
   placementsFor,
   parseMarkupToCents,
   centsToCadString,
+  estimateCreatorNetCents,
 } from '@/lib/store/custom-products';
 import { supabase } from '@/lib/supabase';
 import ShareButton from '@/components/store/ShareButton';
@@ -1033,7 +1034,7 @@ export default function CustomProductPage() {
               <div className="text-sm font-semibold text-slate-200">Sell it in the store</div>
               <p className="mt-1 text-xs text-slate-400">
                 Your creation goes into the store at the base price plus your markup.
-                Your markup is what you earn on every sale.
+                You keep your markup, net of the Stripe fee and a $1.00 platform fee.
               </p>
               <label className="mt-3 block text-sm text-slate-300">
                 Your markup (CA$)
@@ -1060,7 +1061,7 @@ export default function CustomProductPage() {
                   </div>
                   {markupCents > 0 ? (
                     <div className="pt-1 text-emerald-300">
-                      You earn CA${centsToCadString(markupCents)} per sale.
+                      You earn about CA${centsToCadString(estimateCreatorNetCents({ markupCents, totalCents: finalCents }).netCents)} per sale (estimated — the exact card fee comes from the sale).
                     </div>
                   ) : (
                     <div className="pt-1 text-amber-300">
@@ -1145,7 +1146,7 @@ export default function CustomProductPage() {
                 </div>
                 {result.creatorAttached ? (
                   <div className="pt-1 text-xs text-slate-400">
-                    Listed under your account — you earn CA${result.markupCad ?? '0.00'} on every sale.
+                    Listed under your account — you earn about CA${centsToCadString(estimateCreatorNetCents({ markupCents: Math.round(Number(result.markupCad || 0) * 100), totalCents: Math.round(Number(result.finalPriceCad || 0) * 100) }).netCents)} on every sale (estimated, net of the Stripe fee and a $1.00 platform fee).
                   </div>
                 ) : (
                   <div className="pt-1 text-xs text-slate-400">
