@@ -183,6 +183,22 @@ test('portalCrossing fires only on a walk-through, not a sideways pass', () => {
   assert.equal(portalCrossing({ x: -537.5, z: 380 }, { x: -536, z: 380 }, p), null);
 });
 
+test('portalCrossing is correct for diagonal normals, not just axis-aligned ones', () => {
+  // Apollo realm doorways sit on a ring, so their normals are diagonal
+  // (Dec 10, 2026): the old `Math.abs(n.x) > 0` axis pick read the
+  // wrong coordinate for those and let a step beside the frame enter.
+  const diag = { x: 0, z: 0, normal: { x: Math.SQRT1_2, z: Math.SQRT1_2 } };
+  // Straight through the frame along the normal.
+  assert.equal(portalCrossing({ x: 2, z: 2 }, { x: -2, z: -2 }, diag), 'enter');
+  // Crossing the same plane 3 m to the side of the frame: no entry.
+  assert.equal(portalCrossing({ x: 4, z: 0 }, { x: 0, z: -4 }, diag), null);
+  // An axis-aligned normal carrying a trig speck (Apollo portal 0:
+  // n.x = -6e-17) must still measure along the right axis.
+  const speck = { x: 0, z: -30, normal: { x: -6.123233995736766e-17, z: 1 } };
+  assert.equal(portalCrossing({ x: 0, z: -29 }, { x: 0, z: -31 }, speck), 'enter');
+  assert.equal(portalCrossing({ x: 3, z: -29 }, { x: 3, z: -31 }, speck), null);
+});
+
 test('exitPortalCrossing restores the exact street spot, facing out', () => {
   const exit = exitPortalFor('tyrell-hq');
   assert.equal(exitPortalCrossing({ x: -40, z: 0 }, { x: -42.6, z: 0 }, exit, 42.5), 'exit');
