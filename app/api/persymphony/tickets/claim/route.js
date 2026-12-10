@@ -5,7 +5,7 @@
 //
 // Server-priced and server-validated like checkout: the tier must be free,
 // the show must be on sale, and inventory is claimed with the same
-// conditional bump the webhook uses. Idempotent on claim_key (a client-
+// atomic compare-and-swap loop the webhook uses. Idempotent on claim_key (a client-
 // generated UUID per form render): a double submit never mints twice.
 // No login required; buyer identity is optional, like paid checkout.
 export const dynamic = 'force-dynamic';
@@ -13,6 +13,55 @@ export const dynamic = 'force-dynamic';
 import { apiGuard } from '@/lib/api-guard';
 import { getServiceClient } from '@/lib/economy/supabase';
 import { makeTicketNumber, MAX_TICKETS_PER_ORDER } from '@/lib/persymphony/tickets';
+
+// Retries for the compare-and-swap inventory loop (same value as the
+// webhook — the two routes share the pattern, not the code, so each stays
+// self-contained). Each attempt re-reads the fresh count; after this many
+// lost races the caller fails loudly (500) instead of minting against
+// stock it cannot see.
+const INVENTORY_ATTEMPTS = 8;
+
+/**
+ * Atomic inventory claim (compare-and-swap loop — same pattern as
+ * app/api/persymphony/tickets/webhook/route.js). Claims `quantity` seats
+ * on a tier ONLY if enough remain, and the bump is conditional on the
+ * sold_count value read in the same attempt — a stale read can never
+ * overwrite a newer one. Two concurrent claims serialize through the
+ * loop: the loser re-reads the fresh count and either claims what is left
+ * or reports sold_out.
+ *
+ * Supabase-js cannot express `sold_count = sold_count + quantity` in one
+ * statement (and no RPC may be invented here — that would need SQL), so
+ * the conditional update + bounded retry is the code-only atomic claim.
+ *
+ * Returns { ok: true } when the claim landed, otherwise
+ * { ok: false, reason: 'sold_out' | 'not_found' | 'contention' }.
+ * Throws on DB errors (missing table -> 500, never a false success).
+ */
+async function claimInventory(admin, { tierId, quantity }) {
+  for (let attempt = 0; attempt < INVENTORY_ATTEMPTS; attempt++) {
+    const { data: tier, error: tErr } = await admin
+      .from('ps_ticket_tiers')
+      .select('id, quantity, sold_count')
+      .eq('id', tierId)
+      .maybeSingle();
+    if (tErr) throw tErr;
+    if (!tier) return { ok: false, reason: 'not_found' };
+    const sold = Math.max(0, Number(tier.sold_count) || 0);
+    const total = Number(tier.quantity);
+    if (sold + quantity > total) return { ok: false, reason: 'sold_out' };
+    const { data: claimed, error: cErr } = await admin
+      .from('ps_ticket_tiers')
+      .update({ sold_count: sold + quantity })
+      .eq('id', tierId)
+      .eq('sold_count', sold)
+      .select('id');
+    if (cErr) throw cErr;
+    if (claimed && claimed.length > 0) return { ok: true };
+    // Lost the race — another claim moved sold_count. Re-read and retry.
+  }
+  return { ok: false, reason: 'contention' };
+}
 
 async function mintUniqueTicketNumber(admin, tries = 8) {
   for (let i = 0; i < tries; i++) {
@@ -96,15 +145,14 @@ export const POST = apiGuard(async function POST(req) {
     return Response.json({ ok: false, error: 'That tier is not free — use checkout.' }, { status: 400 });
   }
 
-  // Claim inventory atomically (same pattern as the webhook).
-  const { data: claimed, error: cErr } = await admin
-    .from('ps_ticket_tiers')
-    .update({ sold_count: tier.sold_count + quantity })
-    .eq('id', tierId)
-    .lte('sold_count', tier.quantity - quantity)
-    .select('id');
-  if (cErr) throw cErr;
-  if (!claimed || claimed.length === 0) {
+  // Claim inventory atomically (same pattern as the webhook). A lost race
+  // reports sold out; repeated contention fails loudly (500) instead of
+  // minting against stock this claim cannot see.
+  const claimed = await claimInventory(admin, { tierId, quantity });
+  if (!claimed.ok) {
+    if (claimed.reason === 'contention') {
+      throw new Error('Ticket inventory is contended right now — please try again.');
+    }
     return Response.json({ ok: false, error: 'Not enough tickets left in that tier.' }, { status: 409 });
   }
 
