@@ -20,6 +20,12 @@
 //   'failed'    -> re-credit the wallet (refund or release the hold),
 //   'processing'-> leave it; the next run checks again.
 //
+// Stranded rows (AUDIT R5): 'processing' rows with NO send id have nothing
+// to poll, so this queue sends them back to 'requested' — the SEND queue
+// retries them (its idempotency key means a broadcast that happened but
+// was never recorded is returned, not re-sent). Rows WITH a send id are
+// re-selected every run, so a missed webhook never strands them.
+//
 // Nothing here is faked: 'completed' requires the configured on-chain
 // confirmation count.
 export const dynamic = 'force-dynamic';
@@ -28,6 +34,7 @@ import { apiGuard } from '@/lib/api-guard';
 import { getServiceClient } from '@/lib/wallet/server';
 import { getLockInfo, MAX_QUEUE_BATCH } from '@/lib/wallet/lock';
 import { queueCanRun, summarizeRun } from '@/lib/wallet/payout';
+import { creditWallet } from '@/lib/wallet/ledger';
 import {
   getPayoutSettings,
   shakepayConfirmCanRun,
@@ -40,6 +47,57 @@ import {
   shakepayEnv,
   DEFAULT_CONFIRMATIONS_REQUIRED,
 } from '@/lib/payouts/shakepay';
+
+async function setWithdrawal(admin, id, patch) {
+  const { error } = await admin.from('wallet_withdrawals').update(patch).eq('id', id);
+  if (error) throw new Error(`Status update failed: ${error.message}`);
+}
+
+/**
+ * Re-credit a failed BTC withdrawal — with the audit-row hole closed.
+ * recreditBtcWithdrawal decides debit-vs-hold from the 'shakepay_sent'
+ * audit row, but auditPayout is best-effort and swallows failures, so
+ * that row can be missing even when the wallet WAS debited (the SEND queue
+ * debits before broadcasting); a hold-release then would not restore the
+ * money. The wallet_transactions debit row (reference
+ * wallet:withdrawal:<id>) is written atomically with the debit itself, so
+ * it is the reliable signal: debited-but-unaudited is credited back
+ * directly, and recreditBtcWithdrawal handles the rest.
+ */
+async function recreditFailedBtcWithdrawal(admin, w, reason) {
+  const { data: debitRow } = await admin
+    .from('wallet_transactions')
+    .select('id')
+    .eq('reference', `wallet:withdrawal:${w.id}`)
+    .eq('kind', 'debit')
+    .limit(1)
+    .maybeSingle();
+  const { data: sentAudit } = await admin
+    .from('payout_audit_log')
+    .select('id')
+    .eq('withdrawal_id', w.id)
+    .eq('action', 'shakepay_sent')
+    .limit(1)
+    .maybeSingle();
+  if (debitRow && !sentAudit) {
+    await creditWallet(admin, w.user_id, {
+      program: 'payout_refund',
+      amountCents: w.amount_cents,
+      reason: `BTC payout refunded: ${reason}`,
+      reference: `wallet:withdrawal:${w.id}:refund`,
+      currency: 'cad',
+    });
+    await setWithdrawal(admin, w.id, { status: 'failed', note: `BTC payout refunded: ${reason}`.slice(0, 500) });
+    await auditPayout(admin, {
+      withdrawalId: w.id,
+      userId: w.user_id,
+      action: 'refunded',
+      detail: { reason: String(reason).slice(0, 300), was_debited: true },
+    });
+    return;
+  }
+  await recreditBtcWithdrawal(admin, w.id, reason);
+}
 
 export const GET = apiGuard(async function GET(req) {
   const secret = process.env.CRON_SECRET;
@@ -82,6 +140,31 @@ export const GET = apiGuard(async function GET(req) {
   }
 
   const required = Math.max(1, Math.round(Number(settings.shakepay_confirmations_required) || DEFAULT_CONFIRMATIONS_REQUIRED));
+  const results = [];
+
+  // --- Stranded rows: 'processing' with no send id has nothing to poll. ---
+  // Back to 'requested' so the SEND queue retries them.
+  const { data: noSend } = await admin
+    .from('wallet_withdrawals')
+    .select('id, user_id, amount_cents, status, created_at')
+    .eq('status', 'processing')
+    .eq('payout_method', 'btc_shakepay')
+    .is('shakepay_send_id', null)
+    .order('created_at', { ascending: true })
+    .limit(MAX_QUEUE_BATCH);
+  for (const w of noSend || []) {
+    try {
+      await setWithdrawal(admin, w.id, {
+        status: 'requested',
+        note: 'BTC payout has no Shakepay send to confirm — queued again.',
+      });
+    } catch (err) {
+      console.error('Payout queue status update failed:', w.id, err?.message || err);
+      continue;
+    }
+    await auditPayout(admin, { withdrawalId: w.id, userId: w.user_id, action: 'stranded_reset', detail: { reason: 'processing_without_send' } });
+    results.push({ id: w.id, outcome: 'retried', reason: 'processing without send — reset to requested' });
+  }
 
   const { data: pending, error: qErr } = await admin
     .from('wallet_withdrawals')
@@ -93,10 +176,9 @@ export const GET = apiGuard(async function GET(req) {
     .limit(MAX_QUEUE_BATCH);
   if (qErr) throw new Error(`Could not load pending sends: ${qErr.message}`);
   if (!pending || !pending.length) {
-    return Response.json({ ok: true, ran: true, processed: 0, summary: summarizeRun([]), shakepay_env: shakepayEnv() });
+    return Response.json({ ok: true, ran: true, processed: results.length, confirmations_required: required, summary: summarizeRun(results), shakepay_env: shakepayEnv() });
   }
 
-  const results = [];
   for (const w of pending) {
     try {
       const send = await getSendStatus({ sendId: w.shakepay_send_id });
@@ -106,10 +188,6 @@ export const GET = apiGuard(async function GET(req) {
         detail: { shakepay_send_id: w.shakepay_send_id, state: String(send?.status || ''), confirmations: send?.confirmations ?? null, mapped },
       });
       if (mapped === 'completed') {
-        if (w.status === 'completed') {
-          results.push({ id: w.id, outcome: 'skipped', reason: 'already completed' });
-          continue;
-        }
         await admin.from('wallet_withdrawals').update({
           status: 'completed',
           note: `BTC delivered and confirmed (${send?.confirmations ?? required}+ confirmations${send?.txid ? `, tx ${String(send.txid).slice(0, 16)}…` : ''}).`,
@@ -121,7 +199,7 @@ export const GET = apiGuard(async function GET(req) {
         });
         results.push({ id: w.id, outcome: 'paid', via: 'confirm-queue' });
       } else if (mapped === 'failed') {
-        await recreditBtcWithdrawal(admin, w.id, `Shakepay reported send state: ${String(send?.status || 'unknown')}`);
+        await recreditFailedBtcWithdrawal(admin, w, `Shakepay reported send state: ${String(send?.status || 'unknown')}`);
         results.push({ id: w.id, outcome: 'failed', reason: 'send failed — re-credited' });
       } else {
         results.push({ id: w.id, outcome: 'skipped', reason: `still processing (${String(send?.status || 'unknown')})` });
