@@ -6,10 +6,19 @@
 //
 // GET (no auth needed): { cardPayments } — plus, when signed in,
 // { transactions } from the credit ledger (missing table → []).
-// POST (signed in): { amountCents } → { url } (Stripe Checkout).
+// POST (signed in): { amountCents, idempotencyKey? } → { url } (Stripe Checkout).
 // Amounts: $5 minimum, $1,000 maximum per load. One-time payment
 // mode (a top-up is not a subscription); the Stripe price is created
 // at checkout, like Fortress custom tiers. The webhook settles it.
+//
+// Idempotency: a retried POST must not create a second payable
+// session. The route honours a client-supplied idempotencyKey (one
+// UUID per Load tap) and otherwise reuses an open session for the
+// same user + amount from the last 10 minutes, falling back to a
+// key that is stable inside a 5-minute bucket (lib/wallet/load.js).
+// The success URL carries the session id
+// ({CHECKOUT_SESSION_ID}) so a late or lost webhook has a recovery
+// path: the session can be looked up and settled from the return trip.
 
 export const dynamic = 'force-dynamic';
 
@@ -17,6 +26,7 @@ import { NextResponse } from 'next/server';
 import { apiGuard } from '@/lib/api-guard';
 import { getServiceClient, requireUser } from '@/lib/wallet/server';
 import { isMissingTable } from '@/lib/billboards/request-server';
+import { loadIdempotencyKey, findReusableOpenSession } from '@/lib/wallet/load';
 
 // NOTE: these are deliberately NOT exported. Next.js route modules
 // may only export handlers (GET/POST) and route config (dynamic,
@@ -77,20 +87,40 @@ export async function POST(req) {
     return NextResponse.json({ ok: false, error: 'Load between $5 and $1,000 CAD at a time.' }, { status: 400 });
   }
   const origin = siteUrl();
-  const price = await stripe.prices.create({
-    currency: 'cad',
-    unit_amount: amount,
-    product_data: { name: 'Olympus wallet credit' },
-  });
-  const session = await stripe.checkout.sessions.create({
-    mode: 'payment',
-    line_items: [{ price: price.id, quantity: 1 }],
-    client_reference_id: user.id,
-    metadata: { surface: 'wallet-load', user_id: user.id },
-    success_url: `${origin}/wallet?load=success`,
-    cancel_url: `${origin}/wallet?load=cancelled`,
-  }, {
-    idempotencyKey: `wallet_load_${user.id}_${amount}_${Date.now()}`,
-  });
+  // A retried POST must not create a second payable session: reuse an
+  // open session for the same user + amount when one exists. A list
+  // failure must not block a load — the idempotency key below still
+  // guards exact retries.
+  let session = null;
+  try {
+    const listed = await stripe.checkout.sessions.list({
+      limit: 100,
+      created: { gte: Math.floor(Date.now() / 1000) - 600 },
+    });
+    session = findReusableOpenSession(listed?.data, { userId: user.id, amountCents: amount });
+  } catch {
+    session = null;
+  }
+  if (!session) {
+    const price = await stripe.prices.create({
+      currency: 'cad',
+      unit_amount: amount,
+      product_data: { name: 'Olympus wallet credit' },
+    });
+    session = await stripe.checkout.sessions.create({
+      mode: 'payment',
+      line_items: [{ price: price.id, quantity: 1 }],
+      client_reference_id: user.id,
+      metadata: { surface: 'wallet-load', user_id: user.id },
+      success_url: `${origin}/wallet?load=success&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${origin}/wallet?load=cancelled`,
+    }, {
+      idempotencyKey: loadIdempotencyKey({
+        userId: user.id,
+        amountCents: amount,
+        clientKey: body?.idempotencyKey,
+      }),
+    });
+  }
   return NextResponse.json({ ok: true, url: session.url });
 }
