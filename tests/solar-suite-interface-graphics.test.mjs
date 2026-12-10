@@ -30,7 +30,7 @@ const EXPECTED = [
 ];
 
 test('all 12 graphics are registered, 1170x1170 except the 1264x2733 banner', () => {
-  assert.equal(TEXTURE_DATABASE.length, 646); // 634 + 12 (Dec 9)
+  assert.equal(TEXTURE_DATABASE.length, 670); // 634 + 12 (Dec 9) + 24 full-site-sweep graphics (Dec 10)
   for (const e of EXPECTED) {
     const entry = textureById(e.id);
     assert.ok(entry, e.id + ' in catalog');
