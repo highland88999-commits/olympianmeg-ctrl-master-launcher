@@ -9,13 +9,19 @@
 //     payment method decides the money path (wallet hold -> debit, or the
 //     card authorization is captured). Losing holds are released and marked
 //     'refunded'; the winning bid is marked 'won'.
+//   - This is the MANUAL trigger. Timed auctions also close on their own
+//     via GET /api/auction/settle-cron (CRON_SECRET Bearer <redacted> — wire in
+//     vercel.json, e.g. every 15 minutes). Both triggers run the same
+//     settleAuctionListing() in lib/auction/settle.js, so a manual settle
+//     and a cron settle racing each other cannot double-settle: the loser
+//     gets a 409.
 export const dynamic = 'force-dynamic';
 
 import { NextResponse } from 'next/server';
 import { apiGuard } from '@/lib/api-guard';
 import { getAdminClient, getUserFromRequest } from '@/lib/world-engine/server';
 import { getStripe } from '@/lib/connect/server';
-import { settleSale, releaseBidHold } from '@/lib/auction/settle';
+import { settleAuctionListing } from '@/lib/auction/settle';
 
 export const POST = apiGuard(async function POST(req) {
   const auth = await getUserFromRequest(req);
@@ -53,54 +59,25 @@ export const POST = apiGuard(async function POST(req) {
     return NextResponse.json({ error: 'Only the seller can close an auction early.' }, { status: 403 });
   }
 
-  // No bids: close unsold, unlist the item.
-  if (!listing.current_bidder_id) {
-    await admin.from('auction_listings').update({ status: 'closed' }).eq('id', listing_id);
-    await admin.from('world_engine_assets').update({ is_listed: false }).eq('id', listing.asset_id);
+  const stripe = await getStripe();
+  let result;
+  try {
+    result = await settleAuctionListing({ admin, stripe, listing });
+  } catch (err) {
+    // A lost claim / a listing that just sold is a 409, not a 500.
+    if (err && Number(err.status) === 409) {
+      return NextResponse.json({ error: err.message || 'This listing is already being settled.' }, { status: 409 });
+    }
+    throw err;
+  }
+  if (result.raced) {
+    return NextResponse.json(
+      { error: 'Another settle just ran for this listing — check it and try again.' },
+      { status: 409 }
+    );
+  }
+  if (!result.sold) {
     return NextResponse.json({ ok: true, sold: false });
   }
-
-  // The winning bid decides the payment method.
-  const { data: winBids } = await admin
-    .from('auction_bids')
-    .select('*')
-    .eq('listing_id', listing_id)
-    .eq('bidder_id', listing.current_bidder_id)
-    .eq('status', 'active')
-    .order('created_at', { ascending: false })
-    .limit(1);
-  const winBid = (winBids || [])[0];
-  if (!winBid) {
-    return NextResponse.json({ error: 'The winning bid could not be found.' }, { status: 409 });
-  }
-
-  const stripe = await getStripe();
-  if (winBid.pay_method === 'stripe' && !stripe) {
-    return NextResponse.json({ error: 'Card payments are not connected yet.' }, { status: 503 });
-  }
-
-  const { sale } = await settleSale({
-    admin,
-    stripe,
-    listing,
-    winnerId: listing.current_bidder_id,
-    salePriceCents: listing.current_bid_cents,
-    saleType: 'auction',
-    payMethod: winBid.pay_method,
-  });
-
-  // Losing bids: release holds, mark refunded. Winner: mark won.
-  const { data: losers } = await admin
-    .from('auction_bids')
-    .select('*')
-    .eq('listing_id', listing_id)
-    .eq('status', 'active')
-    .neq('id', winBid.id);
-  for (const bid of losers || []) {
-    await releaseBidHold(admin, stripe, bid);
-    await admin.from('auction_bids').update({ status: 'refunded' }).eq('id', bid.id);
-  }
-  await admin.from('auction_bids').update({ status: 'won' }).eq('id', winBid.id);
-
-  return NextResponse.json({ ok: true, sold: true, sale });
+  return NextResponse.json({ ok: true, sold: true, sale: result.sale });
 });
