@@ -1,6 +1,9 @@
-// Fortress of Solitude — ensure the caller's private bucket exists.
+// Fortress of Solitude — ensure the caller's vault is ready.
 // POST /api/fortress/vault/ensure -> { bucket, fileSizeLimitBytes, capAligned, previousFileSizeLimitBytes }
-// Creates `fortress-<user_id>` on first use (service role). Idempotent.
+// On B2 (configured) there is no per-user bucket to create — the shared
+// bucket already exists — and this reports the B2 bucket with the
+// app-enforced 500 MB per-file cap. On Supabase (B2 unconfigured) it
+// creates `fortress-<user_id>` on first use (service role). Idempotent.
 // The live per-file cap is reported (and any upward alignment of an older
 // cap is flagged) so the UI always shows the truth — never a silent change.
 
