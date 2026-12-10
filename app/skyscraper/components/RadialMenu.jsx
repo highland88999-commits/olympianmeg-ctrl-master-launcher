@@ -2,16 +2,16 @@
 import { useState, useEffect, useRef } from 'react';
 
 const portalData = [
-    { name: "Inventory Manifest", action: "BACKPACK", type: "gold", icon: "🎒" },
-    { name: "Tactical Map", action: "MAP", type: "silver", icon: "🗺️" },
-    { name: "System Settings", action: "SETTINGS", type: "gold", icon: "⚙️" },
-    { name: "Comms Relay", url: "https://communications-array-iota.vercel.app", type: "silver", icon: "📡" },
-    { name: "Dominion Auction", url: "https://dominion-auction-house.vercel.app", type: "gold", icon: "⚖️" },
-    { name: "World Forge", url: "https://world-engine-2-0.vercel.app", type: "silver", icon: "⚒️" },
-    { name: "Telemetry Network", url: "https://multiverse-tracker-api.vercel.app/", type: "gold", icon: "📊" },
-    { name: "Artemis AI", url: "https://architect-artemis-merlin-ambros-projects.vercel.app", type: "silver", icon: "🧠" },
-    { name: "Aquarium", url: "https://georgia-aquarium.vercel.app", type: "gold", icon: "🦈" },
-    { name: "About Us", url: "https://meet-the-gods.vercel.app", type: "silver", icon: "🏛️" }
+    { name: "Inventory Manifest", action: "BACKPACK", type: "gold", icon: "🎒", art: "/images/skyscraper/radial/skyscraper-radial-inventory.webp" },
+    { name: "Tactical Map", action: "MAP", type: "silver", icon: "🗺️", art: "/images/skyscraper/radial/skyscraper-radial-map.webp" },
+    { name: "System Settings", action: "SETTINGS", type: "gold", icon: "⚙️", art: "/images/skyscraper/radial/skyscraper-radial-settings.webp" },
+    { name: "Comms Relay", url: "https://communications-array-iota.vercel.app", type: "silver", icon: "📡", art: "/images/skyscraper/radial/skyscraper-radial-comms.webp" },
+    { name: "Dominion Auction", url: "https://dominion-auction-house.vercel.app", type: "gold", icon: "⚖️", art: "/images/skyscraper/radial/skyscraper-radial-auction.webp" },
+    { name: "World Forge", url: "https://world-engine-2-0.vercel.app", type: "silver", icon: "⚒️", art: "/images/skyscraper/radial/skyscraper-radial-forge.webp" },
+    { name: "Telemetry Network", url: "https://multiverse-tracker-api.vercel.app/", type: "gold", icon: "📊", art: "/images/skyscraper/radial/skyscraper-radial-telemetry.webp" },
+    { name: "Artemis AI", url: "https://architect-artemis-merlin-ambros-projects.vercel.app", type: "silver", icon: "🧠", art: "/images/skyscraper/radial/skyscraper-radial-artemis.webp" },
+    { name: "Aquarium", url: "https://georgia-aquarium.vercel.app", type: "gold", icon: "🦈", art: "/images/skyscraper/radial/skyscraper-radial-aquarium.webp" },
+    { name: "About Us", url: "https://meet-the-gods.vercel.app", type: "silver", icon: "🏛️", art: "/images/skyscraper/radial/skyscraper-radial-about.webp" }
 ];
 
 export default function RadialMenu({ openPortalOverlay, openBackpack, toggleMap, openSettings }) {
@@ -210,6 +210,16 @@ export default function RadialMenu({ openPortalOverlay, openBackpack, toggleMap,
                                 <div style={{ position: 'absolute', top: '50%', left: '50%', transform: `translate(-50%, -50%) rotate(${-ringRotation}rad)`, fontSize: '28px', zIndex: 10 }}>
                                     {item.icon}
                                 </div>
+                                {/* Disc face (Dec 10, 2026 full-site-sweep graphics): the art
+                                    covers the disc and counter-rotates like the icon, so it
+                                    stays upright while the ring turns; oversized 142% so no
+                                    rim shows at any angle. It hides itself on error and the
+                                    emoji shows instead, so the disc never breaks. */}
+                                {item.art && (
+                                    <img src={item.art} alt="" aria-hidden="true" draggable={false}
+                                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                                        style={{ position: 'absolute', left: '-21%', top: '-21%', width: '142%', height: '142%', objectFit: 'cover', borderRadius: '50%', transform: `rotate(${-ringRotation}rad)` }} />
+                                )}
 
                                 {isOpen && (
                                     <div style={{ position: 'absolute', bottom: '-22px', left: '50%', transform: `translateX(-50%) rotate(${-ringRotation}rad)`, background: 'rgba(0,10,20,0.95)', color: ringColor, fontSize: '11px', padding: '4px 8px', borderRadius: '4px', border: `1px solid ${ringColor}88`, whiteSpace: 'nowrap', fontWeight: 'bold' }}>
