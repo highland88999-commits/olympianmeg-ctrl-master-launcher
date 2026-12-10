@@ -29,6 +29,7 @@ import { getServiceClient } from '@/lib/wallet/server';
 import { billableSessionOrNull } from '@/lib/stripe-webhook';
 import { creditCadBalanceAtomic, reverseWalletLoad } from '@/lib/wallet/wallet-credit';
 import { isMissingTable } from '@/lib/billboards/request-server';
+import { recordLedgerOrThrow } from '@/lib/ledger/write';
 
 async function stripeClient() {
   if (!process.env.STRIPE_SECRET_KEY) return null;
@@ -103,6 +104,15 @@ async function handleRefund(stripe, admin, event) {
     `Wallet webhook: reversed ${result.reversed} cents for load ${mapped.sessionId}` +
     (result.shortfall ? `; shortfall ${result.shortfall} cents — credit already spent, needs reconcile.` : '')
   );
+  // Unified ledger: the reversal of the load. Reverses the payment row
+  // wallet-load:<sessionId>. Idempotent, so a redelivery is a no-op.
+  await recordLedgerOrThrow(admin, {
+    user_id: mapped.userId, surface: 'wallet', kind: 'refund',
+    gross_cents: result.reversed, stripe_fee_cents: 0, platform_fee_cents: 0,
+    seller_net_cents: result.reversed, currency: 'cad', processor: 'stripe',
+    processor_reference: `wallet-load:${mapped.sessionId}`,
+    reverses_reference: `wallet-load:${mapped.sessionId}`, status: 'settled',
+  });
   return { handled: true, ...result };
 }
 
@@ -183,6 +193,14 @@ export async function POST(req) {
       stripeFeeCents: fee,
       reference: `wallet-load:${session.id}`,
       reason: 'Wallet load (Stripe)',
+    });
+    // Unified ledger: the load is a payment into the wallet. Idempotent
+    // on wallet-load:<session.id>, so a redelivery is a no-op duplicate.
+    await recordLedgerOrThrow(admin, {
+      user_id: userId, surface: 'wallet', kind: 'payment',
+      gross_cents: gross, stripe_fee_cents: fee, platform_fee_cents: 0,
+      seller_net_cents: gross, currency: 'cad', processor: 'stripe',
+      processor_reference: `wallet-load:${session.id}`, status: 'settled',
     });
     return NextResponse.json({ ok: true, duplicate: result.duplicate });
   } catch (e) {
