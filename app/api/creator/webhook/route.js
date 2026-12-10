@@ -26,6 +26,7 @@ import {
   CREATOR_SALE_PROGRAM,
 } from '@/lib/creator/ledger';
 import { stripeFeeCents } from '@/lib/affiliates/server';
+import { recordLedgerOrThrow } from '@/lib/ledger/write';
 import { billableSessionOrNull } from '@/lib/stripe-webhook';
 import { apiGuard } from '@/lib/api-guard';
 import { debitWallet, getOrCreateWallet, availableCents } from '@/lib/wallet/ledger';
@@ -141,6 +142,17 @@ export const POST = apiGuard(async function POST(req) {
       .update({ status: 'sold' })
       .eq('id', sale.listingId)
       .eq('status', 'active');
+
+    // Unified ledger: one payment row per sale. Idempotent on the
+    // session id, so a redelivery is a no-op duplicate.
+    await recordLedgerOrThrow(admin, {
+      user_id: sale.sellerUserId, surface: 'creator', kind: 'payment',
+      gross_cents: sale.priceCents, stripe_fee_cents: feeCents,
+      platform_fee_cents: outcome.breakdown ? outcome.breakdown.platformFeeCents : 100,
+      seller_net_cents: outcome.netCents,
+      currency: (session.currency || 'cad').toLowerCase(),
+      processor: 'stripe', processor_reference: session.id, status: 'settled',
+    });
 
     console.log(
       `Creator webhook: sale ${session.id} — seller ${sale.sellerUserId} credited ` +
