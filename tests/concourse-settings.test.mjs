@@ -131,7 +131,7 @@ describe('validateBackgroundUpload (mime + caps)', () => {
 
 describe('Concourse Settings wiring (static)', () => {
   it('the settings tile opens the sheet from fireTile', () => {
-    assert.ok(concourse.includes("{ id: 'settings', label: 'Settings', icon: '⚙️' }"), 'settings tile defined');
+    assert.ok(concourse.includes("{ id: 'settings', label: 'Settings', icon: '⚙️', art: '/concourse-icons/settings.webp' }"), 'settings tile defined');
     assert.ok(concourse.includes("tile.id === 'settings'") && concourse.includes('setSettingsOpen(true)'), 'settings tile opens the sheet');
     assert.ok(concourse.includes('<ConcourseSettings'), 'sheet rendered');
   });
