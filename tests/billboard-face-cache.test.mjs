@@ -1,8 +1,8 @@
 // tests/billboard-face-cache.test.mjs
 // Shared canvas-face texture cache (Merlin, Nov 26, 2026 — hub crash
-// return path; Dec 8, 2026 — all ads removed, screens black, so the
-// live manifest is empty and the enumeration below uses an inline
-// copy of the pre-removal manifest): the 83 per-panel 1264x2733 canvas faces collapse to
+// return path; Dec 9, 2026 — the boards are back on with the
+// Christmas Coca-Cola banner on all 96 boards, and the enumeration
+// below uses an inline copy of the pre-removal manifest): the 83 per-panel 1264x2733 canvas faces collapse to
 // ONE texture per distinct paint, through a module-level refcounted
 // cache (lib/billboard-face-cache.js, same pattern as the existing
 // border-texture cache in components/GodTower.jsx).
@@ -34,7 +34,7 @@
 //   uses it; it is disposed exactly once when the last holder
 //   releases. A null factory result (iOS canvas exhaustion) is not
 //   cached — the next acquire retries.
-// - The blank flag is true: all ads removed, screens black (Dec 8).
+// - The blank flag is false: boards back on, banner showing (Dec 9).
 // - The round-1 deferral latch still gates video src assignment
 //   (releasePanelVideoLoad, held until textures + first frame +
 //   intro rotation ended).
@@ -58,12 +58,12 @@ function t(name, cond) {
 
 const godTower = readFileSync(new URL('../components/GodTower.jsx', import.meta.url), 'utf8');
 const homeScene = readFileSync(new URL('../components/HomeScene.jsx', import.meta.url), 'utf8');
-// Dec 8, 2026 (all ads removed): the live manifest is empty, so this
-// section uses an inline copy of the pre-removal manifest (Mad Hatter
-// on board 1, Muse on board 11, Olympus house elsewhere) — the
-// verification below is about the mechanism, not the live manifest
-// contents. The live manifest is asserted empty in
-// tests/billboard-blank-stopgap.test.mjs.
+// Dec 9, 2026: the live manifest carries the Christmas Coca-Cola
+// banner on all 96 boards; this section still uses an inline copy
+// of the pre-removal manifest (Mad Hatter on board 1, Muse on
+// board 11, Olympus house elsewhere) — the verification below is
+// about the mechanism, not the live manifest contents. The live
+// manifest is asserted in tests/billboard-blank-stopgap.test.mjs.
 const manifest = (() => {
   const boards = {};
   for (let n = 1; n <= 96; n++) {
@@ -237,8 +237,8 @@ function fakeTexture() {
     cache.acquire(null, fakeTexture) === null && cache.acquire(key, null) === null);
 }
 
-// --- 6. the blank flag is true: all ads removed, screens black (Dec 8) ---
-t('BILLBOARDS_BLANK is true', BILLBOARDS_BLANK === true);
+// --- 6. the blank flag is false: boards back on, banner showing (Dec 9) ---
+t('BILLBOARDS_BLANK is false', BILLBOARDS_BLANK === false);
 
 // --- 7. round-1 deferral latch still gates video src assignment ---
 t('releasePanelVideoLoad still exported', /export function releasePanelVideoLoad\(\)/.test(godTower));
