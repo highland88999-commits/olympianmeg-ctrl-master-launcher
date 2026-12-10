@@ -304,6 +304,19 @@ export default function FortressApp() {
           const params = new URLSearchParams(window.location.search);
           if (params.get('checkout') === 'success') {
             setStatusMsg("Your vault has ascended — the new tier is active.");
+            // Confirm-on-return fallback: if the webhook hasn't settled
+            // the purchase yet, re-read the session from Stripe and
+            // settle it now (the webhook remains the primary path).
+            try {
+              const sessionId = params.get('session_id') || '';
+              if (sessionId) {
+                await fetch('/api/fortress/checkout/confirm', {
+                  method: 'POST',
+                  headers: await authHeaders(),
+                  body: JSON.stringify({ sessionId }),
+                });
+              }
+            } catch { /* the quota refresh below still runs */ }
             try {
               const qres = await fetch('/api/fortress/quota', { headers: await authHeaders() });
               const q = await qres.json();
