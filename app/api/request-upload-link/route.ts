@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import { getFortressAdmin } from '@/lib/fortress/server';
 import { ensureQuotaFromMatrix } from '@/lib/fortress/quota-store';
 import { checkQuota, getTier, FREE_TIER_ID } from '@/lib/fortress/tiers';
-import { ensureUserBucket } from '@/lib/fortress/vault-storage';
+import { ensureUserBucket, signVaultUploadUrl } from '@/lib/fortress/vault-storage';
 
 export async function POST(req: Request) {
   try {
@@ -57,27 +57,33 @@ export async function POST(req: Request) {
       }
     }
 
-    // Per-user Supabase bucket: every user gets their OWN private bucket,
-    // created on first use. The object path is derived server-side from the
-    // caller's id — the client can never aim an upload at another vault.
-    const bucket = await ensureUserBucket(admin, user.id);
+    // The vault is ready (on B2 this reports the shared bucket — no
+    // per-user bucket to create; on Supabase it creates the private
+    // per-user bucket on first use). The object name is derived
+    // server-side from the caller's id — the client can never aim an
+    // upload at another vault.
+    await ensureUserBucket(admin, user.id);
 
     // Encrypted vault blobs are opaque ciphertext; legacy blobs were plain zips.
-    const objectName = `vault/${nodeId}_core.${encrypted ? 'enc' : 'zip'}`;
-    const fileStorageKey = `${bucket}/${objectName}`;
+    // The write path is B2 (see lib/fortress/vault-storage.js): a presigned
+    // PUT into the shared bucket under the caller's prefix. The returned
+    // fileStorageKey keeps the same `fortress-<user_id>/vault/<name>`
+    // format as before, so the page and the download route do not change.
+    // A B2 PUT overwrites, like the old upsert: true — replacing a node's
+    // file works the same way.
+    const leafName = `${nodeId}_core.${encrypted ? 'enc' : 'zip'}`;
+    const { uploadUrl, fileStorageKey } = await signVaultUploadUrl(
+      admin,
+      user.id,
+      leafName,
+      'application/octet-stream'
+    );
 
-    const { data, error: signError } = await admin.storage
-      .from(bucket)
-      .createSignedUploadUrl(objectName, { upsert: true });
-    if (signError || !data?.signedUrl) {
-      return NextResponse.json(
-        { error: `Could not start the upload: ${signError?.message || 'unknown error'}` },
-        { status: 502 }
-      );
-    }
-
-    return NextResponse.json({ uploadUrl: data.signedUrl, fileStorageKey });
+    return NextResponse.json({ uploadUrl, fileStorageKey });
   } catch (error: any) {
+    if (/not connected/i.test(error?.message || '')) {
+      return NextResponse.json({ error: 'Vault storage is not connected yet. Please try again later.' }, { status: 503 });
+    }
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
