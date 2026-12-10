@@ -62,9 +62,8 @@ import {
 import { BILLBOARDS_BLANK } from '@/lib/billboards-blank';
 // Billboard glow (Merlin, Dec 9, 2026 — "make the billboards glow like
 // planets"): the face registers with the shared glow driver, same as
-// the god-planet hulls, and wears the planet surface intensity.
+// the god-planet hulls, and its colour rides the unified ramp.
 import { registerGlowMaterial } from '@/lib/glow-distance';
-import { PLANET_SURFACE_EMISSIVE_INTENSITY } from '@/lib/ships/glow';
 
 // Tower panel faces: a slot's real image creative paints cover-fit on
 // a 1264×2733 canvas — the same 12.64:27.33 aspect as the single tall
@@ -686,25 +685,32 @@ function TowerAdPanel({ slot, stakeTex, color, onLaunchExternal, badgeNumber, ba
 
   // BILLBOARD GLOW (Merlin, Dec 9, 2026 — "make the billboards glow
   // like planets and are light sources that make the graphic seen
-  // from a distance"): the image face wears the planet pattern —
-  // the face texture as its own emissiveMap, white emissive, the
-  // unified 0.6 -> 1.0 distance ramp via the shared glow driver,
-  // anchored to this face. The hub fog (density 0.0016) swallows
-  // 91.6% of a face at ring-2 distance (~983 units), so the face
-  // ignores fog exactly like the god-planet hulls do. The driver
-  // only ramps the face once its texture has landed (emissive is
-  // black until then), so a face that has not loaded never glows
-  // early. A plain effect, not useDistanceGlowMaterial: that hook
-  // registers once, but this face's material remounts when the
-  // video branch flips — re-running on the face texture and the
-  // video-ready flag re-registers the fresh instance (and the
-  // cleanup unregisters the old one when the video takes over).
+  // from a distance"): the image face is a basic material wearing
+  // the banner's exact pixels, and its COLOUR rides the unified
+  // 0.6 -> 1.0 distance ramp via the shared glow driver
+  // (colorScale), anchored to this face — so it matches the planets
+  // at every distance, like the glow round's emissive did. A basic
+  // material is view-independent (no lighting, no specular), so the
+  // same banner reads on every face from every angle instead of
+  // flipping white on the backs/sides (Dec 9 sun/ads round). The
+  // hub fog (density 0.0016) swallows 91.6% of a face at ring-2
+  // distance (~983 units), so the face ignores fog exactly like
+  // the god-planet hulls do. The driver only scales the colour once
+  // the texture has landed (the colour is dark navy until then), so
+  // a face that has not loaded never glows early. A plain effect,
+  // not useDistanceGlowMaterial: that hook registers once, but
+  // this face's material remounts when the video branch flips —
+  // re-running on the face texture, the video-ready flag and the
+  // hover state re-registers the fresh instance (and the cleanup
+  // unregisters the old one when the video takes over). Hover is a
+  // dep so the driver's stored base colour re-captures the hover
+  // shade instead of scaling a stale white.
   const faceMatRef = useRef(null);
   useEffect(() => {
     const m = faceMatRef.current;
     if (!m) return undefined;
-    return registerGlowMaterial(m, faceRef.current);
-  }, [faceTex, videoState.ready]);
+    return registerGlowMaterial(m, faceRef.current, { colorScale: true });
+  }, [faceTex, videoState.ready, hovered]);
   const inViewRef = useRef(false);
 
   // GPU guard: a panel's video plays only while THAT panel is in
@@ -796,25 +802,23 @@ function TowerAdPanel({ slot, stakeTex, color, onLaunchExternal, badgeNumber, ba
           // face below.
           <meshBasicMaterial map={videoState.texture} color="#ffffff" toneMapped={false} fog={false} />
         ) : (
-          // Planet pattern (Merlin, Dec 9, 2026): the face texture
-          // is its own emissiveMap with a white emissive, so the
-          // face is a light source like the planets — the graphic
-          // reads from a distance instead of going dark. The
-          // shared glow driver ramps emissiveIntensity 0.6 close
-          // to 1.0 far (see the registration effect above). fog:
-          // false — the hub fog would swallow 91.6% of the face
-          // at ring-2 distance (~983 units). Emissive is black
-          // until the texture lands, so an unloaded face never
-          // glows early.
-          <meshStandardMaterial
+          // Planet pattern (Merlin, Dec 9, 2026) + stabilised faces
+          // (sun/ads round, Dec 9, 2026): the face is a basic
+          // material wearing the banner's exact pixels — unlit, so
+          // the same graphic reads on every face from every angle
+          // with no lighting or specular to wash it out. The shared
+          // glow driver scales its colour 0.6 close to 1.0 far (see
+          // the registration effect above), so it still matches the
+          // planets at every distance. fog: false — the hub fog
+          // would swallow 91.6% of the face at ring-2 distance
+          // (~983 units). Colour is dark navy until the texture
+          // lands, so an unloaded face never glows early and never
+          // reads white.
+          <meshBasicMaterial
             ref={faceMatRef}
             map={faceTex || undefined}
-            emissiveMap={faceTex || undefined}
-            emissive={faceTex ? '#ffffff' : '#000000'}
-            emissiveIntensity={PLANET_SURFACE_EMISSIVE_INTENSITY}
             color={faceTex ? (hovered ? '#dddddd' : '#ffffff') : '#0a0f1e'}
-            metalness={0.2}
-            roughness={0.8}
+            toneMapped={false}
             fog={false}
           />
         )}
