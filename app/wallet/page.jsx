@@ -87,6 +87,10 @@ export default function WalletPage() {
   const [release, setRelease] = useState(null);
   const [payoutDest, setPayoutDest] = useState('');
   const [destSaved, setDestSaved] = useState(false);
+  const [interacEmail, setInteracEmail] = useState('');
+  const [interacLegalName, setInteracLegalName] = useState('');
+  const [interacSaved, setInteracSaved] = useState(false);
+  const [etransferAmount, setEtransferAmount] = useState('');
   const [credit, setCredit] = useState(null);
   const [creditTxns, setCreditTxns] = useState([]);
   const [priceNotice, setPriceNotice] = useState(null);
@@ -119,6 +123,16 @@ export default function WalletPage() {
       setPrograms(t.programs);
       const w = await authed('/api/wallet/withdrawals');
       setWithdrawals(w.withdrawals);
+      // Interac e-Transfer destination (Payouts → Interac): best-effort —
+      // the wallet must load even when no recipient is saved yet.
+      try {
+        const r = await authed('/api/payouts/recipients');
+        if (r?.recipient) {
+          setInteracEmail(r.recipient.interac_email || '');
+          setInteracLegalName(r.recipient.legal_name || '');
+          setInteracSaved(true);
+        }
+      } catch { /* no recipient saved yet */ }
       // Pending affiliate commissions (awaiting cost finalization) are real
       // money the user is waiting on. Best-effort: the affiliate service may
       // not be connected — the wallet must load regardless.
@@ -149,6 +163,43 @@ export default function WalletPage() {
       setNotice(r.saved
         ? `Payout destination saved (${r.masked}). You're in the automatic Christmas queue.`
         : 'Payout destination cleared.');
+      load(programFilter, kindFilter);
+    } catch (e2) {
+      setNotice(e2.message);
+    }
+    setBusy(false);
+  }
+
+  async function saveInteracRecipient(e) {
+    e.preventDefault();
+    setBusy(true);
+    setNotice('');
+    try {
+      await authed('/api/payouts/recipients', {
+        method: 'POST',
+        body: JSON.stringify({ interac_email: interacEmail, legal_name: interacLegalName }),
+      });
+      setInteracSaved(true);
+      setNotice('Interac e-Transfer email saved — your withdrawals can go to this email once e-transfer payouts open.');
+      load(programFilter, kindFilter);
+    } catch (e2) {
+      setNotice(e2.message);
+    }
+    setBusy(false);
+  }
+
+  async function requestEtransferWithdraw(e) {
+    e.preventDefault();
+    setBusy(true);
+    setNotice('');
+    try {
+      const cents = Math.round(Number(etransferAmount) * 100);
+      const r = await authed('/api/payouts/withdraw-etransfer', {
+        method: 'POST',
+        body: JSON.stringify({ amount_cents: cents }),
+      });
+      setNotice(`E-Transfer withdrawal requested — ${fmt(r.withdrawal.amount_cents)} held.`);
+      setEtransferAmount('');
       load(programFilter, kindFilter);
     } catch (e2) {
       setNotice(e2.message);
@@ -344,6 +395,77 @@ export default function WalletPage() {
                 </button>
               </div>
             </form>
+
+          <form onSubmit={saveInteracRecipient} style={{ ...card, marginBottom: '1.2rem' }}>
+            <h3 style={{ margin: '0 0 0.4rem' }}>Payouts → Interac</h3>
+            <p style={{ color: '#8b91a8', fontSize: '0.82rem', margin: '0 0 0.8rem' }}>
+              {interacSaved
+                ? '✓ Saved — e-Transfer withdrawals will go to this email once e-transfer payouts open.'
+                : 'Save the email where Interac e-Transfer payouts should land. Saving an address moves no money.'}
+            </p>
+            <div style={{ display: 'flex', gap: '0.8rem', flexWrap: 'wrap', alignItems: 'end' }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', fontSize: '0.85rem', color: '#8b91a8' }}>
+                Interac email
+                <input
+                  type="email" required value={interacEmail}
+                  onChange={(e) => { setInteracEmail(e.target.value); setInteracSaved(false); }}
+                  placeholder="you@example.com"
+                  style={{ padding: '0.7rem', borderRadius: 8, border: '1px solid #2a3352', background: '#0b0e1a', color: '#e8e6df', fontSize: '1rem', width: 220 }}
+                />
+              </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', fontSize: '0.85rem', color: '#8b91a8' }}>
+                Legal name
+                <input
+                  required value={interacLegalName}
+                  onChange={(e) => { setInteracLegalName(e.target.value); setInteracSaved(false); }}
+                  placeholder="As it appears to your bank"
+                  style={{ padding: '0.7rem', borderRadius: 8, border: '1px solid #2a3352', background: '#0b0e1a', color: '#e8e6df', fontSize: '1rem', width: 200 }}
+                />
+              </label>
+              <button type="submit" disabled={busy}
+                style={{ padding: '0.7rem 1.4rem', borderRadius: 8, border: 'none', background: '#38bdf8', color: '#0b0e1a', fontWeight: 800, cursor: 'pointer' }}>
+                {busy ? '…' : 'Save'}
+              </button>
+            </div>
+          </form>
+
+          <form onSubmit={requestEtransferWithdraw} style={{ ...card, marginBottom: '1.2rem' }}>
+            <h3 style={{ margin: '0 0 0.4rem' }}>Withdraw by e-Transfer</h3>
+            <p style={{ color: '#8b91a8', fontSize: '0.82rem', margin: '0 0 0.8rem' }}>
+              {lock?.locked
+                ? `Withdrawals unlock ${lock?.locked_until_label || 'Dec 11'} — then e-Transfers pay out to the email above, $5 to $25,000 per withdrawal, $500 per day.`
+                : 'E-Transfer withdrawals pay out to the email above, $5 to $25,000 per withdrawal, $500 per day.'}
+            </p>
+            <div style={{ display: 'flex', gap: '0.8rem', flexWrap: 'wrap', alignItems: 'end' }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', fontSize: '0.85rem', color: '#8b91a8' }}>
+                Amount (CAD)
+                <input
+                  type="number" min="5" max="25000" step="0.01" required value={etransferAmount}
+                  onChange={(e) => setEtransferAmount(e.target.value)} placeholder="25.00"
+                  style={{ padding: '0.7rem', borderRadius: 8, border: '1px solid #2a3352', background: '#0b0e1a', color: '#e8e6df', fontSize: '1rem', width: 140 }}
+                />
+              </label>
+              <button type="submit" disabled={busy || lock?.locked || summary.available_cents < 500 || !interacSaved}
+                title={lock?.locked ? `Withdrawals unlock ${lock?.locked_until_label || 'Dec 11'}` : !interacSaved ? 'Save your Interac email above first' : undefined}
+                style={{
+                  padding: '0.7rem 1.4rem', borderRadius: 8, border: 'none',
+                  background: (!lock?.locked && summary.available_cents >= 500 && interacSaved) ? '#34d399' : '#2a3352',
+                  color: '#0b0e1a', fontWeight: 800,
+                  cursor: (!lock?.locked && summary.available_cents >= 500 && interacSaved) ? 'pointer' : 'not-allowed',
+                }}>
+                {busy ? '…' : lock?.locked ? `Unlocks ${lock?.locked_until_label || 'Dec 11'}` : 'Request e-Transfer'}
+              </button>
+            </div>
+            {lock?.locked ? (
+              <p style={{ color: '#d6a35c', fontSize: '0.8rem', margin: '0.6rem 0 0' }}>
+                🔒 Accumulating — e-Transfer withdrawals unlock {lock?.locked_until_label || 'Dec 11'}.
+              </p>
+            ) : !interacSaved ? (
+              <p style={{ color: '#8b91a8', fontSize: '0.8rem', margin: '0.6rem 0 0' }}>Save your Interac email above first.</p>
+            ) : summary.available_cents < 500 && (
+              <p style={{ color: '#8b91a8', fontSize: '0.8rem', margin: '0.6rem 0 0' }}>Minimum withdrawal is $5.00.</p>
+            )}
+          </form>
 
           {notice && <p style={{ color: '#38bdf8', ...card, marginBottom: '1.2rem' }}>{notice}</p>}
 
