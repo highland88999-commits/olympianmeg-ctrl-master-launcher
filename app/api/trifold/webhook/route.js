@@ -19,6 +19,13 @@
 // (gross / stripe fee / platform fee / net) is persisted on every credit
 // row and shown in the wallet UI.
 //
+// Fulfilment failures on invoice.payment_succeeded are NEVER swallowed:
+// a throw here answers 500 (via apiGuard) so Stripe retries. A 200 with
+// no credit would lose Devan's $4.99 for good. Likewise the $4.99 is
+// credited ONLY for a full-price $5.99 invoice, ONLY net of a readable
+// Stripe fee, and ONLY when an editor user id is configured — anything
+// else fails loudly instead of silently keeping or mis-crediting money.
+//
 // Setup (Merlin): in the Stripe dashboard, the webhook endpoint
 //   https://olympusverse.com/api/trifold/webhook
 // must listen to those five events. Set STRIPE_TRIFOLD_WEBHOOK_SECRET
@@ -29,6 +36,7 @@ import Stripe from 'stripe';
 import { apiGuard } from '@/lib/api-guard';
 import { getServiceClient } from '@/lib/economy/supabase';
 import { getEditorUserId } from '@/lib/trifold/server';
+import { TRIFOLD_PRICE_CENTS } from '@/lib/trifold/constants';
 import { creditWallet, trifoldInvoiceReference } from '@/lib/wallet/ledger';
 
 // Devan's cut per paid TRIFOLD invoice, in cents. Merlin's $1 stays on the platform.
@@ -153,32 +161,44 @@ export const POST = apiGuard(async function POST(req) {
     case 'invoice.payment_succeeded': {
       // Money moved: record it in the revenue log AND credit Devan's
       // in-house wallet — his $4.99 share NET of the real Stripe fee.
-      // Never fails the webhook — both writers degrade gracefully
-      // pre-migration with honest server-side notes.
+      // Nothing here is swallowed: any failure throws, apiGuard answers
+      // 500, and Stripe retries. A 200 with no credit would lose
+      // Devan's $4.99 silently — that is exactly what this used to do.
       const invoice = event.data.object;
       const subId = typeof invoice.subscription === 'string' ? invoice.subscription : invoice.subscription?.id;
       if (!subId) break;
       const ours = md(invoice).product === 'trifold' || (await isOurs(admin, subId));
       if (!ours) break;
-      // The REAL Stripe fee, read from the charge — never estimated.
-      // null = unreadable (fallback below credits the gross and flags it).
-      let stripeFeeCents = null;
-      try {
-        stripeFeeCents = await getStripeFeeCents(stripe, invoice);
-      } catch (e) {
-        console.error('TRIFOLD: fee read failed for invoice', invoice.id, '—', e && e.message ? e.message : e);
-        stripeFeeCents = null;
+      const amountCents = typeof invoice.amount_paid === 'number' ? invoice.amount_paid : 0;
+      if (amountCents <= 0) break; // nothing to split (e.g. fully-discounted invoice)
+      if (amountCents !== TRIFOLD_PRICE_CENTS) {
+        // Proration, $0-after-discount remainder, or plan change: Devan's
+        // $4.99 share is defined ONLY for a full-price $5.99 invoice.
+        // Never credit $4.99 here. The audit row is still recorded (with
+        // no credit) so the money is visible; a missing log table must
+        // not retry-loop an invoice that owes nobody anything.
+        console.log(
+          `TRIFOLD: invoice ${invoice.id} paid ${amountCents}c, not the expected ${TRIFOLD_PRICE_CENTS}c — no Devan credit.`
+        );
+        try {
+          await logTrifoldRevenue(admin, invoice, null, 0);
+        } catch (e) {
+          console.error('TRIFOLD: revenue log skipped for non-standard invoice —', e && e.message ? e.message : e);
+        }
+        break;
       }
-      try {
-        await logTrifoldRevenue(admin, invoice, stripeFeeCents);
-      } catch (e) {
-        console.error('TRIFOLD: revenue log skipped —', e && e.message ? e.message : e);
+      // Full-price invoice: the REAL Stripe fee, read from the charge.
+      // Unreadable fee = fail loudly (throw -> 500 -> Stripe retries),
+      // NEVER credit the gross $4.99 and flag it in a log nobody reads.
+      const stripeFeeCents = await getStripeFeeCents(stripe, invoice);
+      if (stripeFeeCents === null) {
+        throw new Error(
+          `TRIFOLD: Stripe fee could not be read for invoice ${invoice.id} — failing so Stripe retries instead of crediting gross.`
+        );
       }
-      try {
-        await creditDevanWallet(admin, invoice, stripeFeeCents);
-      } catch (e) {
-        console.error('TRIFOLD: wallet credit skipped —', e && e.message ? e.message : e);
-      }
+      const devanCents = Math.max(0, Math.min(DEVAN_CENTS_PER_INVOICE, amountCents) - stripeFeeCents);
+      await logTrifoldRevenue(admin, invoice, stripeFeeCents, devanCents);
+      await creditDevanWallet(admin, invoice, stripeFeeCents, devanCents);
       break;
     }
     default:
@@ -190,7 +210,7 @@ export const POST = apiGuard(async function POST(req) {
 /**
  * The REAL Stripe fee for an invoice, in cents — read from the charge's
  * balance_transaction, never estimated. Returns null when it cannot be
- * determined (the caller falls back honestly and flags it — never silent).
+ * determined (the caller fails loudly — never silent).
  */
 async function getStripeFeeCents(stripe, invoice) {
   try {
@@ -219,15 +239,14 @@ async function getStripeFeeCents(stripe, invoice) {
 }
 
 /**
- * One row per paid invoice: the gross, the REAL Stripe fee, Devan's net
- * wallet credit ($4.99 minus the fee, floored at 0), and the platform's
- * keep ($1.00 = gross - Devan's gross share, always whole).
- * Idempotent on stripe_invoice_id. This is the money-truth audit row;
- * the wallet transaction is the spendable side. Throws when the table
- * doesn't exist yet — the caller swallows that so a pending migration
- * never fails a live webhook.
+ * One row per paid invoice: the gross, the REAL Stripe fee, and Devan's
+ * net wallet credit for it (0 when the invoice is not a full-price $5.99
+ * invoice — no credit is owed then). Idempotent on stripe_invoice_id.
+ * This is the money-truth audit row; the wallet transaction is the
+ * spendable side. Throws when the table is missing or the write fails —
+ * the caller decides whether that failure must fail the webhook.
  */
-async function logTrifoldRevenue(admin, invoice, stripeFeeCents) {
+async function logTrifoldRevenue(admin, invoice, stripeFeeCents, devanCents) {
   const { data: existing, error: findErr } = await admin
     .from('trifold_revenue_log')
     .select('id')
@@ -239,16 +258,14 @@ async function logTrifoldRevenue(admin, invoice, stripeFeeCents) {
   const subId = typeof invoice.subscription === 'string' ? invoice.subscription : invoice.subscription?.id;
   const amountCents = typeof invoice.amount_paid === 'number' ? invoice.amount_paid : 0;
   if (amountCents <= 0) return; // nothing to split (e.g. fully-discounted invoice)
-  const devanGross = Math.min(DEVAN_CENTS_PER_INVOICE, amountCents);
   const fee = stripeFeeCents === null ? 0 : stripeFeeCents;
-  const devanCents = Math.max(0, devanGross - fee); // net of the real Stripe fee
 
   const { error } = await admin.from('trifold_revenue_log').insert({
     stripe_invoice_id: invoice.id,
     stripe_subscription_id: subId,
     amount_cents: amountCents,
-    fee_cents: fee, // the REAL Stripe fee on this payment (0 when unreadable)
-    devan_cents: devanCents, // what actually landed in his wallet
+    fee_cents: fee, // the REAL Stripe fee on this payment (0 when not a creditable invoice)
+    devan_cents: Math.max(0, Math.round(Number(devanCents) || 0)), // what actually landed in his wallet
     currency: String(invoice.currency || 'usd').toLowerCase(),
   });
   if (error) throw new Error(error.message);
@@ -258,50 +275,44 @@ async function logTrifoldRevenue(admin, invoice, stripeFeeCents) {
  * Credit Devan's in-house wallet for this paid invoice: his $4.99 share
  * NET of the real Stripe fee (Merlin's $1 platform share stays whole).
  * Idempotent: the reference (trifold:invoice:<id>) means a redelivered
- * webhook can never pay twice. Skips with a warning when the editor's
- * user id isn't configured yet — the money is still audited in
- * trifold_revenue_log, and Merlin can set TRIFOLD_EDITOR_USER_ID later.
+ * webhook can never pay twice.
  *
- * If the Stripe fee is unreadable, the gross share is credited and the
- * row is FLAGGED (reason + server log) — never silently swallowed.
+ * Fails loudly (throws -> 500 -> Stripe retries) when no editor user id
+ * is configured — silently retaining Devan's $4.99 on the platform is
+ * how money owed to him vanished. Set trifold_settings.buddy_user_id
+ * or TRIFOLD_EDITOR_USER_ID to unblock the retry.
+ *
+ * The fee is always known by the time this runs (the caller throws when
+ * it cannot be read) — there is no gross-credit fallback anymore.
  * If the fee eats the whole share (net 0), no wallet row is written;
- * the audit row still records the truth.
+ * the audit row still records the truth, and retrying would not help.
  */
-async function creditDevanWallet(admin, invoice, stripeFeeCents) {
+async function creditDevanWallet(admin, invoice, stripeFeeCents, devanCents) {
   const devanId = await getEditorUserId(admin);
   if (!devanId) {
-    console.warn('TRIFOLD: no editor user id configured — $4.99 stays on the platform until TRIFOLD_EDITOR_USER_ID is set.');
-    return;
+    throw new Error(
+      `TRIFOLD: no editor user id is set — cannot credit Devan's $4.99 share for invoice ${invoice.id}.`
+    );
   }
-  const feeKnown = stripeFeeCents !== null;
-  const stripeFee = feeKnown ? stripeFeeCents : 0;
-  const net = Math.max(0, DEVAN_CENTS_PER_INVOICE - stripeFee);
-  if (net <= 0) {
+  if (devanCents <= 0) {
     console.error(
-      `TRIFOLD: invoice ${invoice.id} — Stripe fee ${stripeFee}¢ consumed Devan's whole $4.99 share; no wallet credit written.`
+      `TRIFOLD: invoice ${invoice.id} — Stripe fee ${stripeFeeCents}¢ consumed Devan's whole $4.99 share; no wallet credit written.`
     );
     return;
   }
   const currency = String(invoice.currency || 'usd').toLowerCase();
-  const feeDollars = (stripeFee / 100).toFixed(2);
+  const feeDollars = (stripeFeeCents / 100).toFixed(2);
   const res = await creditWallet(admin, devanId, {
     program: 'trifold',
-    amountCents: net,
+    amountCents: devanCents,
     grossCents: DEVAN_CENTS_PER_INVOICE,
-    stripeFeeCents: stripeFee,
+    stripeFeeCents,
     platformFeeCents: 0, // Merlin's $1 stays on the platform — never carved from Devan
-    reason: feeKnown
-      ? `TRIFOLD subscription revenue — invoice ${invoice.id} (net of $${feeDollars} Stripe fee)`
-      : `TRIFOLD subscription revenue — invoice ${invoice.id} (Stripe fee unreadable — credited gross; see server log)`,
+    reason: `TRIFOLD subscription revenue — invoice ${invoice.id} (net of $${feeDollars} Stripe fee)`,
     reference: trifoldInvoiceReference(invoice.id),
     currency,
   });
   if (res.duplicate) console.log('TRIFOLD: wallet credit already applied for', invoice.id);
-  if (!feeKnown) {
-    console.error(
-      `TRIFOLD: Stripe fee unreadable for invoice ${invoice.id} — credited gross ${DEVAN_CENTS_PER_INVOICE}¢ with stripe_fee_cents=0 flagged on the row.`
-    );
-  }
 }
 
 async function isOurs(admin, subscriptionId) {
