@@ -46,33 +46,44 @@ export const POST = apiGuard(async function POST(req) {
 
   const origin = req.nextUrl.origin;
   const label = listing.item_label || 'Creator world';
-  const session = await stripe.checkout.sessions.create({
-    mode: 'payment',
-    currency: listing.currency || 'cad',
-    line_items: [
-      {
-        price_data: {
-          currency: listing.currency || 'cad',
-          unit_amount: listing.price_cents,
-          product_data: { name: `Olympus creator world — ${label}` },
+  // One idempotency key per listing + buyer + day: a double-submit (or a
+  // retried POST) replays the same Checkout session instead of creating
+  // a second payable one. Two sessions for one one-of-a-kind listing
+  // could double-credit the seller — the webhook credits per session
+  // id. The day bucket keeps an abandoned session from trapping the
+  // buyer on an expired checkout link tomorrow; a paid session can
+  // never re-list, because the webhook flips the listing to 'sold'.
+  const dayBucket = new Date().toISOString().slice(0, 10);
+  const session = await stripe.checkout.sessions.create(
+    {
+      mode: 'payment',
+      currency: listing.currency || 'cad',
+      line_items: [
+        {
+          price_data: {
+            currency: listing.currency || 'cad',
+            unit_amount: listing.price_cents,
+            product_data: { name: `Olympus creator world — ${label}` },
+          },
+          quantity: 1,
         },
-        quantity: 1,
+      ],
+      metadata: {
+        surface: 'creator',
+        creator_sale: 'true',
+        creator_listing_id: listing.id,
+        creator_seller_user_id: listing.creator_user_id,
+        creator_price_cents: String(listing.price_cents),
+        creator_item_type: listing.item_type,
+        creator_item_id: listing.item_id,
+        creator_item_label: label,
+        buyer_user_id: user.id,
       },
-    ],
-    metadata: {
-      surface: 'creator',
-      creator_sale: 'true',
-      creator_listing_id: listing.id,
-      creator_seller_user_id: listing.creator_user_id,
-      creator_price_cents: String(listing.price_cents),
-      creator_item_type: listing.item_type,
-      creator_item_id: listing.item_id,
-      creator_item_label: label,
-      buyer_user_id: user.id,
+      success_url: `${origin}/creator?purchase=success`,
+      cancel_url: `${origin}/creator?purchase=cancelled`,
     },
-    success_url: `${origin}/creator?purchase=success`,
-    cancel_url: `${origin}/creator?purchase=cancelled`,
-  });
+    { idempotencyKey: `creator-buy:${listing.id}:${user.id}:${dayBucket}` }
+  );
 
   return Response.json({ ok: true, checkout_url: session.url, session_id: session.id });
 });
