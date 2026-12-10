@@ -350,7 +350,7 @@ describe('hub circle buttons (static wiring)', () => {
   });
 
   it('SETTINGS lives in the Concourse as a tile in the You row (2026-10-21)', () => {
-    assert.ok(concourse.includes("{ id: 'settings', label: 'Settings', icon: '⚙️' }"), 'settings tile in the Concourse');
+    assert.ok(concourse.includes("{ id: 'settings', label: 'Settings', icon: '⚙️', art: '/concourse-icons/settings.webp' }"), 'settings tile in the Concourse');
     assert.ok(concourse.indexOf("id: 'profile'") < concourse.indexOf("id: 'settings'"), 'settings sits after profile');
     assert.ok(concourse.indexOf("id: 'settings'") < concourse.indexOf("id: 'bug'"), 'settings sits before bug — Alerts, Profile, Settings, Bug');
   });
