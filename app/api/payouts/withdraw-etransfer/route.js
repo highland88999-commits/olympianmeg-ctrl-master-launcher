@@ -17,10 +17,13 @@ import {
 } from '@/lib/wallet/ledger';
 import {
   getLockInfo,
+  getWithdrawalGateInfo,
+  WITHDRAWAL_GATE_MESSAGE,
   wouldExceedDailyCap,
   DAILY_WITHDRAWAL_CAP_CENTS,
   WITHDRAWALS_LOCKED_UNTIL_LABEL,
 } from '@/lib/wallet/lock';
+import { isOwnerEmail } from '@/lib/owner';
 import { INTERAC_MAX_CENTS } from '@/lib/payouts/wise';
 import { auditPayout } from '@/lib/payouts/settings';
 
@@ -39,6 +42,18 @@ export const POST = apiGuard(async function POST(req) {
         error: `Withdrawals are locked while wallets accumulate — they unlock ${WITHDRAWALS_LOCKED_UNTIL_LABEL}.`,
       },
       { status: 423 }
+    );
+  }
+
+  // Withdrawal gate (Merlin, Dec 10, 2026): until e-transfer launches,
+  // only Merlin's own account may withdraw, and only from his own
+  // balance. Everyone else is refused cleanly — nothing held, nothing
+  // half-processed, funds stay in their wallet.
+  const gate = await getWithdrawalGateInfo(admin);
+  if (gate.ownerOnly && !isOwnerEmail(user.email)) {
+    return Response.json(
+      { ok: false, error: WITHDRAWAL_GATE_MESSAGE },
+      { status: 403 }
     );
   }
 
