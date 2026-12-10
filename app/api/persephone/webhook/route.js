@@ -19,6 +19,7 @@ import { billableSessionOrNull } from '@/lib/stripe-webhook';
 import { apiGuard } from '@/lib/api-guard';
 import { accrueAffiliateCommission, reverseAffiliateCommission, stripeFeeCents } from '@/lib/affiliates/server';
 import { settlePersephoneOrder } from '@/lib/persephone/order-settle';
+import { recordLedgerOrThrow } from '@/lib/ledger/write';
 
 export const POST = apiGuard(async function POST(req) {
   const stripeKey = process.env.STRIPE_SECRET_KEY;
@@ -95,6 +96,10 @@ export const POST = apiGuard(async function POST(req) {
         `Persephone webhook: order ${settled.outcome === 'inserted' ? 'created + paid' : 'paid'} ` +
           `(${meta.qty}× ${meta.ticket_id}, session ${session.id}).`
       );
+      // Real Stripe fee, read once — the affiliate hook and the ledger
+      // row share it (never estimated).
+      let feeCents = 0;
+      try { feeCents = await stripeFeeCents(stripe, session); } catch { feeCents = 0; }
       // In-house affiliate hook: 10% of the house's net (revenue - fees).
       // persephone_orders carries no buyer column — email fallback applies.
       try {
@@ -104,11 +109,24 @@ export const POST = apiGuard(async function POST(req) {
           buyer_user_id: null,
           buyer_email: session.customer_details?.email || '',
           gross_cents: typeof session.amount_total === 'number' ? session.amount_total : 0,
-          stripe_fee_cents: await stripeFeeCents(stripe, session),
+          stripe_fee_cents: feeCents,
         });
       } catch (affErr) {
         console.error('Persephone webhook: affiliate accrual failed (non-fatal):', affErr?.message || affErr);
       }
+      // Unified ledger: Merlin takes 10% of net (gross − fee); the
+      // seller keeps the rest. Idempotent on the session id.
+      const persephoneGross = typeof session.amount_total === 'number' ? session.amount_total : 0;
+      const persephoneNet = Math.max(0, persephoneGross - feeCents);
+      const persephoneFee = Math.round(persephoneNet * 0.10);
+      await recordLedgerOrThrow(admin, {
+        user_id: null, surface: 'persephone', kind: 'payment',
+        gross_cents: persephoneGross, stripe_fee_cents: feeCents,
+        platform_fee_cents: persephoneFee,
+        seller_net_cents: persephoneNet - persephoneFee,
+        currency: (session.currency || 'cad').toLowerCase(),
+        processor: 'stripe', processor_reference: session.id, status: 'settled',
+      });
       return Response.json({ ok: true });
     } catch (err) {
       console.error('Persephone webhook DB error:', err?.message || err);
