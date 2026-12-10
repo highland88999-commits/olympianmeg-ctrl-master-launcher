@@ -16,9 +16,12 @@ import {
   getTier,
   isPurchasableTier,
   resolvePriceId,
+  resolveFiveTbPriceId,
   isValidCustomGb,
   customTierPriceCents,
   customTierBytes,
+  CUSTOM_TIER_MIN_GB,
+  CUSTOM_TIER_MAX_GB,
 } from '@/lib/fortress/tiers';
 import { getFortressUser } from '@/lib/fortress/server';
 
@@ -56,13 +59,13 @@ export async function POST(req) {
   // CUSTOM TIER (stacking): any amount, priced proportionally, recurring
   // monthly like the fixed tiers. The Stripe price is created at checkout
   // time because the amount is the user's choice, not a catalog price.
-  // Rate: CUSTOM_TIER_RATE_CENTS_PER_GB in lib/fortress/tiers.js —
-  // defaults to the 50 GB tier's rate and NEEDS MERLIN'S RATIFICATION.
+  // Rate: $0.10 CAD/GB — set by Merlin Dec 10, 2026, deliberately above
+  // the fixed plans so the plans are always the better deal per gig.
   if (body?.customGb != null) {
     const gb = Number(body.customGb);
     if (!isValidCustomGb(gb)) {
       return NextResponse.json(
-        { error: 'Pick a custom amount between 1 GB and 5000 GB.' },
+        { error: `Pick a custom amount between ${CUSTOM_TIER_MIN_GB} GB and ${CUSTOM_TIER_MAX_GB} GB.` },
         { status: 400 }
       );
     }
@@ -124,17 +127,36 @@ export async function POST(req) {
     );
   }
 
-  const priceId = resolvePriceId(tier.id);
+  const stripe = await loadStripe();
+  if (!stripe) {
+    return NextResponse.json({ error: 'Card payments are unavailable right now. Please try again.' }, { status: 503 });
+  }
+
+  // 5 TB has no catalog Price ID of its own: the old $25 Price ID was
+  // removed Dec 10, 2026 (the tier is $35 now) and must never be used.
+  // resolveFiveTbPriceId verifies any FORTRESS_PRICE_5TB value against
+  // Stripe ($35 CAD/month) and falls back to dynamic pricing ($35 via
+  // price_data, exactly like the custom tier) for anything else — so a
+  // stale $25 value in the env can never mischarge. A $35 catalog Price
+  // set in that env var takes over automatically once Stripe confirms it.
+  let priceId;
+  if (tier.id === '5tb') {
+    try {
+      priceId = (await resolveFiveTbPriceId(stripe)).priceId;
+    } catch (err) {
+      return NextResponse.json(
+        { error: err.message || 'Could not start checkout. Please try again.' },
+        { status: 502 }
+      );
+    }
+  } else {
+    priceId = resolvePriceId(tier.id);
+  }
   if (!priceId) {
     return NextResponse.json(
       { error: `The ${tier.label} tier is not priced yet — Merlin is still setting it up.` },
       { status: 503 }
     );
-  }
-
-  const stripe = await loadStripe();
-  if (!stripe) {
-    return NextResponse.json({ error: 'Card payments are unavailable right now. Please try again.' }, { status: 503 });
   }
 
   try {
