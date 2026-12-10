@@ -32,6 +32,8 @@ import { getServiceClient } from '@/lib/economy/supabase';
 import { billableSessionOrNull } from '@/lib/stripe-webhook';
 import { settleOlympusOrder } from '@/lib/olympus/settle';
 import { apiGuard } from '@/lib/api-guard';
+import { stripeFeeCents } from '@/lib/affiliates/server';
+import { recordLedgerOrThrow } from '@/lib/ledger/write';
 
 export const POST = apiGuard(async function POST(req) {
   const stripeKey = process.env.STRIPE_SECRET_KEY;
@@ -79,6 +81,20 @@ export const POST = apiGuard(async function POST(req) {
         `Olympus webhook: order ${settled.outcome} (${settled.orderId}, session ${session.id}) — ` +
           `paid, awaiting manual fulfilment (see olympus_orders).`
       );
+    }
+    if (settled.outcome !== 'duplicate') {
+      // Unified ledger: Olympus IS the seller, so the whole amount is
+      // platform revenue. Idempotent on the session id.
+      let feeCents = 0;
+      try { feeCents = await stripeFeeCents(stripe, session); } catch { feeCents = 0; }
+      const gross = typeof session.amount_total === 'number' ? session.amount_total : 0;
+      await recordLedgerOrThrow(admin, {
+        user_id: null, surface: 'olympus', kind: 'payment',
+        gross_cents: gross, stripe_fee_cents: feeCents,
+        platform_fee_cents: gross, seller_net_cents: 0,
+        currency: (session.currency || 'cad').toLowerCase(),
+        processor: 'stripe', processor_reference: session.id, status: 'settled',
+      });
     }
     return Response.json({ ok: true, outcome: settled.outcome });
   } catch (err) {
