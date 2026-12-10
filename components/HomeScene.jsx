@@ -600,6 +600,17 @@ function UserPlanets() {
 // the Omega Arch's vortex is a pass-through. The sun itself is
 // unchanged (same centre, same radius, same collider): entry is
 // wired onto the backdrop body that was already there.
+// SUN_HUB_BOOST (Merlin, Dec 9, 2026 — "the sun should be brighter
+// than the rest"): hub-only brightness boost on top of the shared
+// sun ramp (sunColorScale). The hub sun's map averages dimmer than
+// the brightest god planet, so the shared 1.25x alone cannot make
+// it the brightest thing in the hub — this 1.6x makes its average
+// read ~1.6x the brightest planet and its bright regions beat even
+// the banner's pure white, at every distance. The shared
+// GLOW_SUN_MULTIPLIER is untouched; size, position and the pull
+// flare are untouched.
+const SUN_HUB_BOOST = 1.6;
+
 function SunBackground({ onSelect, freeroam, sunPullRef }) {
   const sunRef = useRef();
   const sunMatRef = useRef();
@@ -656,11 +667,18 @@ function SunBackground({ onSelect, freeroam, sunPullRef }) {
     // GLOW RULE (Merlin, Dec 8): the sun ramps like everything else
     // but slightly brighter at every distance (0.75 up close, 1.25
     // far away). Its colour is the light — the scale multiplies the
-    // base #ffcc66. The pull flare above (halo + light) is untouched.
+    // base #ffcc66. SUN_HUB_BOOST (Merlin, Dec 9 — "the sun should
+    // be brighter than the rest"): the hub sun reads dull brown on
+    // video because the hub fog swallows it at ~700 units AND its
+    // map averages dimmer than the brightest planet — so the sun
+    // gets this hub-only boost on top of the shared ramp, making it
+    // the brightest thing in the hub at every distance. Size,
+    // position and the pull flare are untouched. The pull flare
+    // above (halo + light) is untouched.
     if (sunMatRef.current) {
       const c = state.camera.position;
       const d = Math.sqrt((c.x - SUN_CENTER.x) ** 2 + (c.y - SUN_CENTER.y) ** 2 + (c.z - SUN_CENTER.z) ** 2);
-      const s = sunColorScale(d);
+      const s = sunColorScale(d) * SUN_HUB_BOOST;
       sunMatRef.current.color.setRGB(Math.min(1 * s, 2), Math.min(0.8 * s, 2), Math.min(0.4 * s, 2));
     }
     // FLY-THROUGH ENTRY — pressing into the sun's surface enters
@@ -710,17 +728,22 @@ function SunBackground({ onSelect, freeroam, sunPullRef }) {
       <group position={[0, 158.75, 662.5]}>
         <mesh ref={sunRef} {...pointerProps}>
           <sphereGeometry args={[67.5, 64, 64]} />
-          <meshBasicMaterial ref={sunMatRef} map={sunMap} color="#ffcc66" toneMapped={false} />
+          {/* fog: false (sun/ads round, Dec 9, 2026): the hub fog
+              (density 0.0016) swallows ~72% of the sun at the ~700
+              units the video watches it from, which is why it read
+              dull brown-orange. The sun ignores fog like the god
+              planets and the billboard faces do. */}
+          <meshBasicMaterial ref={sunMatRef} map={sunMap} color="#ffcc66" toneMapped={false} fog={false} />
         </mesh>
 
         <mesh scale={[1.1, 1.1, 1.1]} {...pointerProps}>
           <sphereGeometry args={[67.5, 64, 64]} />
-          <meshBasicMaterial color="#ffaa55" transparent opacity={0.4} blending={THREE.AdditiveBlending} toneMapped={false} />
+          <meshBasicMaterial color="#ffaa55" transparent opacity={0.4} blending={THREE.AdditiveBlending} toneMapped={false} fog={false} />
         </mesh>
 
         <mesh scale={[1.3, 1.3, 1.3]} {...pointerProps}>
           <sphereGeometry args={[67.5, 64, 64]} />
-          <meshBasicMaterial color="#ff6600" transparent opacity={0.15} blending={THREE.AdditiveBlending} toneMapped={false} />
+          <meshBasicMaterial color="#ff6600" transparent opacity={0.15} blending={THREE.AdditiveBlending} toneMapped={false} fog={false} />
         </mesh>
 
         {/* Light bleed: camera-facing halo, luminous from every angle */}
@@ -735,6 +758,7 @@ function SunBackground({ onSelect, freeroam, sunPullRef }) {
               blending={THREE.AdditiveBlending}
               depthWrite={false}
               toneMapped={false}
+              fog={false}
             />
           </sprite>
         )}
