@@ -38,6 +38,7 @@ import { getServiceClient } from '@/lib/economy/supabase';
 import { getEditorUserId } from '@/lib/trifold/server';
 import { TRIFOLD_PRICE_CENTS } from '@/lib/trifold/constants';
 import { creditWallet, trifoldInvoiceReference } from '@/lib/wallet/ledger';
+import { recordLedgerOrThrow } from '@/lib/ledger/write';
 
 // Devan's cut per paid TRIFOLD invoice, in cents. Merlin's $1 stays on the platform.
 const DEVAN_CENTS_PER_INVOICE = 499;
@@ -199,6 +200,16 @@ export const POST = apiGuard(async function POST(req) {
       const devanCents = Math.max(0, Math.min(DEVAN_CENTS_PER_INVOICE, amountCents) - stripeFeeCents);
       await logTrifoldRevenue(admin, invoice, stripeFeeCents, devanCents);
       await creditDevanWallet(admin, invoice, stripeFeeCents, devanCents);
+      // Unified ledger: one payment row per full-price invoice — Merlin's
+      // $1 platform share, Devan's $4.99 net of the card fee. Idempotent
+      // on the invoice id.
+      await recordLedgerOrThrow(admin, {
+        user_id: null, surface: 'trifold', kind: 'payment',
+        gross_cents: amountCents, stripe_fee_cents: stripeFeeCents,
+        platform_fee_cents: 100, seller_net_cents: devanCents,
+        currency: String(invoice.currency || 'usd').toLowerCase(),
+        processor: 'stripe', processor_reference: invoice.id, status: 'settled',
+      });
       break;
     }
     default:
