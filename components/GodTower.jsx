@@ -60,6 +60,11 @@ import {
 // Stopgap flag (Merlin, Nov 26, 2026): all billboard faces blank —
 // see lib/billboards-blank.js. One edit there brings them back.
 import { BILLBOARDS_BLANK } from '@/lib/billboards-blank';
+// Billboard glow (Merlin, Dec 9, 2026 — "make the billboards glow like
+// planets"): the face registers with the shared glow driver, same as
+// the god-planet hulls, and wears the planet surface intensity.
+import { registerGlowMaterial } from '@/lib/glow-distance';
+import { PLANET_SURFACE_EMISSIVE_INTENSITY } from '@/lib/ships/glow';
 
 // Tower panel faces: a slot's real image creative paints cover-fit on
 // a 1264×2733 canvas — the same 12.64:27.33 aspect as the single tall
@@ -678,6 +683,28 @@ function TowerAdPanel({ slot, stakeTex, color, onLaunchExternal, badgeNumber, ba
   const videoUrl = effectiveSlot.creativeType === 'video' ? effectiveSlot.creativeUrl : null;
   const viewerId = `panel-${badgeNumber ?? slot.key}`;
   const videoState = usePanelVideoState(viewerId, videoUrl);
+
+  // BILLBOARD GLOW (Merlin, Dec 9, 2026 — "make the billboards glow
+  // like planets and are light sources that make the graphic seen
+  // from a distance"): the image face wears the planet pattern —
+  // the face texture as its own emissiveMap, white emissive, the
+  // unified 0.6 -> 1.0 distance ramp via the shared glow driver,
+  // anchored to this face. The hub fog (density 0.0016) swallows
+  // 91.6% of a face at ring-2 distance (~983 units), so the face
+  // ignores fog exactly like the god-planet hulls do. The driver
+  // only ramps the face once its texture has landed (emissive is
+  // black until then), so a face that has not loaded never glows
+  // early. A plain effect, not useDistanceGlowMaterial: that hook
+  // registers once, but this face's material remounts when the
+  // video branch flips — re-running on the face texture and the
+  // video-ready flag re-registers the fresh instance (and the
+  // cleanup unregisters the old one when the video takes over).
+  const faceMatRef = useRef(null);
+  useEffect(() => {
+    const m = faceMatRef.current;
+    if (!m) return undefined;
+    return registerGlowMaterial(m, faceRef.current);
+  }, [faceTex, videoState.ready]);
   const inViewRef = useRef(false);
 
   // GPU guard: a panel's video plays only while THAT panel is in
@@ -763,14 +790,32 @@ function TowerAdPanel({ slot, stakeTex, color, onLaunchExternal, badgeNumber, ba
           // True color: unlit, untinted, exactly the video's pixels —
           // no hover shade, no scrim, nothing on top of the video.
           // The video fills the full face, cover-cropped inside the
-          // frame (see the record's repeat/offset).
-          <meshBasicMaterial map={videoState.texture} color="#ffffff" toneMapped={false} />
+          // frame (see the record's repeat/offset). fog: false —
+          // the face is already full-bright, but the hub fog would
+          // still swallow it at ring-2 distance, like the image
+          // face below.
+          <meshBasicMaterial map={videoState.texture} color="#ffffff" toneMapped={false} fog={false} />
         ) : (
+          // Planet pattern (Merlin, Dec 9, 2026): the face texture
+          // is its own emissiveMap with a white emissive, so the
+          // face is a light source like the planets — the graphic
+          // reads from a distance instead of going dark. The
+          // shared glow driver ramps emissiveIntensity 0.6 close
+          // to 1.0 far (see the registration effect above). fog:
+          // false — the hub fog would swallow 91.6% of the face
+          // at ring-2 distance (~983 units). Emissive is black
+          // until the texture lands, so an unloaded face never
+          // glows early.
           <meshStandardMaterial
+            ref={faceMatRef}
             map={faceTex || undefined}
+            emissiveMap={faceTex || undefined}
+            emissive={faceTex ? '#ffffff' : '#000000'}
+            emissiveIntensity={PLANET_SURFACE_EMISSIVE_INTENSITY}
             color={faceTex ? (hovered ? '#dddddd' : '#ffffff') : '#0a0f1e'}
             metalness={0.2}
             roughness={0.8}
+            fog={false}
           />
         )}
       </mesh>
