@@ -1,7 +1,10 @@
 // app/api/art/webhook/route.js
-// Stripe webhook: records a completed art sale in public.art_orders.
-// Signature-verified, idempotent (stripe_session_id is unique — retries
-// can never double-record a sale). Follows app/api/gallery/webhook/route.js.
+// Stripe webhook: records a completed art sale in public.art_orders and
+// marks the piece sold (for_sale=false) so the same original can never
+// sell twice. Signature-verified, idempotent (stripe_session_id is
+// unique — retries can never double-record a sale; the sold flip is
+// conditional on the piece still being for sale). Follows
+// app/api/gallery/webhook/route.js.
 //
 // Setup (Merlin): in the Stripe dashboard, add a webhook endpoint for
 //   https://olympusverse.com/api/art/webhook
@@ -80,21 +83,42 @@ export const POST = apiGuard(async function POST(req) {
     );
     if (orderErr) throw orderErr;
 
-    // Bump the piece's sold counter (best-effort; the ledger is the truth).
-    try {
-      const { data: piece } = await admin
+    // Mark the original sold so it can never sell twice. The checkout
+    // route refuses any piece with for_sale=false, so this flip is the
+    // delivery gate — and it is conditional on the piece still being
+    // for sale, so a redelivered webhook can never double-count the
+    // sale. The flip is part of the fulfilment: if it fails, the
+    // webhook 500s and Stripe retries rather than leaving the piece
+    // buyable.
+    //
+    // Delivery decision (Dec 10): mark-sold + ledger is the whole
+    // delivery in this batch. The piece's media_url is already public
+    // on the seller's profile, so there is no file to gate or hand
+    // over; ownership transfer would mean re-parenting the piece to a
+    // buyer profile that may not exist, with no buyer-side gallery to
+    // receive it — a product/UI decision for Merlin, not a webhook
+    // fix. The ledger row (buyer_user_id + amount) is the ownership
+    // proof, and seller payout stays manual, as today.
+    const { data: piece, error: pieceErr } = await admin
+      .from('art_pieces')
+      .select('sold_count, for_sale')
+      .eq('id', artPieceId)
+      .maybeSingle();
+    if (pieceErr) throw pieceErr;
+    if (!piece) {
+      console.error(`Art webhook: sale ${session.id} recorded but art piece ${artPieceId} was not found — listing could not be marked sold.`);
+    } else if (piece.for_sale === false) {
+      // Already sold (redelivery, or sold another way): the ledger row
+      // above is the record, but a second paid sale for one original
+      // needs Merlin's eyes — do not silently ack it as routine.
+      console.error(`Art webhook: sale ${session.id} recorded for piece ${artPieceId}, which was already marked sold — possible double sale, flagged for Merlin.`);
+    } else {
+      const { error: soldErr } = await admin
         .from('art_pieces')
-        .select('sold_count')
+        .update({ for_sale: false, sold_count: (Number(piece.sold_count) || 0) + 1 })
         .eq('id', artPieceId)
-        .maybeSingle();
-      if (piece) {
-        await admin
-          .from('art_pieces')
-          .update({ sold_count: (Number(piece.sold_count) || 0) + 1 })
-          .eq('id', artPieceId);
-      }
-    } catch (countErr) {
-      console.error('Art webhook: sold_count bump failed (non-fatal):', countErr?.message || countErr);
+        .eq('for_sale', true);
+      if (soldErr) throw soldErr;
     }
 
     console.log(`Art webhook: recorded sale ${session.id} — ${amountCents}c to seller ${sellerUserId}.`);
