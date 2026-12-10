@@ -14,12 +14,22 @@
 //   card checkout still works for guests.
 // - Order requests (no card) don't touch this route; the client writes those
 //   straight to Supabase under RLS.
+//
+// Webhook settlement (Dec 10 2026): the session is stamped
+// metadata.surface='olympus' plus a compact rebuild spec (items,
+// total_cents, currency) so /api/olympus/webhook can flip the pending
+// row to paid — or rebuild the order when the best-effort pending insert
+// below failed. The success URL carries session_id so the return page
+// can confirm the payment via /api/olympus/checkout/confirm if the
+// webhook is ever late. Paid rows (card and gold alike) carry the
+// AWAITING FULFILMENT marker so Merlin's dashboard queue shows them.
 
 export const dynamic = 'force-dynamic';
 
 import { NextResponse } from 'next/server';
 import { validateItems } from '@/lib/olympus/catalog';
 import { CURRENCY } from '@/lib/olympus/products';
+import { encodeOlympusItems, OLYMPUS_FULFILMENT_MARKER } from '@/lib/olympus/settle';
 import { getUserFromRequest as getGoldUser } from '@/lib/economy/auth';
 import { getServiceClient } from '@/lib/economy/supabase';
 import { applyGoldCheckout } from '@/lib/economy/checkout';
@@ -137,10 +147,17 @@ export const POST = apiGuard(async function POST(req) {
           })),
           ...(discounts ? { discounts } : {}),
           metadata: {
+            surface: 'olympus',
+            // Rebuild spec for the webhook's insert-if-absent path
+            // (lib/olympus/settle.js): compact per-line
+            // productId:size:qty, plus the server-priced order total.
+            items: encodeOlympusItems(check.lines),
+            total_cents: String(check.totalCents),
+            currency: CURRENCY,
             gold_applied_gold: String(gold.goldAppliedGold),
             gold_applied_cents: String(gold.goldAppliedCents),
           },
-          success_url: `${origin}/olympus?checkout=success`,
+          success_url: `${origin}/olympus?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
           cancel_url: `${origin}/olympus?checkout=cancelled`,
         };
       },
@@ -170,7 +187,7 @@ export const POST = apiGuard(async function POST(req) {
               currency: CURRENCY,
               status: 'paid',
               stripe_session_id: sessionRef,
-              customer_notes: `Paid fully with gold: ${goldSpentGold.toLocaleString('en-US')} gold (-$${(check.totalCents / 100).toFixed(2)}).`,
+              customer_notes: `Paid fully with gold: ${goldSpentGold.toLocaleString('en-US')} gold (-$${(check.totalCents / 100).toFixed(2)}). ${OLYMPUS_FULFILMENT_MARKER}`,
             }])
             .select('id')
             .single();
