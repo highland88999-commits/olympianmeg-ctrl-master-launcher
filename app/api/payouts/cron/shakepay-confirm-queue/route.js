@@ -35,6 +35,7 @@ import { getServiceClient } from '@/lib/wallet/server';
 import { getLockInfo, MAX_QUEUE_BATCH } from '@/lib/wallet/lock';
 import { queueCanRun, summarizeRun } from '@/lib/wallet/payout';
 import { creditWallet } from '@/lib/wallet/ledger';
+import { appendLedger } from '@/lib/ledger/write';
 import {
   getPayoutSettings,
   shakepayConfirmCanRun,
@@ -97,6 +98,42 @@ async function recreditFailedBtcWithdrawal(admin, w, reason) {
     return;
   }
   await recreditBtcWithdrawal(admin, w.id, reason);
+}
+
+/**
+ * Unified-ledger rows for a confirmed BTC send: one 'debit' row and one
+ * 'payout' row, processor 'shakepay', withdrawal id as the reference.
+ * Idempotent — a second call is a no-op duplicate, so this safely
+ * backfills sends whose broadcast-time rows never landed (e.g. sends
+ * broadcast before the ledger wiring shipped). Never throws.
+ */
+async function recordShakepayLedger(admin, w, sendId, txid) {
+  const rows = [
+    {
+      user_id: w.user_id, surface: 'wallet', kind: 'debit',
+      gross_cents: w.amount_cents, stripe_fee_cents: 0, platform_fee_cents: 0,
+      seller_net_cents: 0, currency: 'cad', processor: 'shakepay',
+      processor_reference: String(w.id), status: 'settled',
+      meta: { shakepay_send_id: sendId || null, txid: txid || null },
+    },
+    {
+      user_id: w.user_id, surface: 'wallet', kind: 'payout',
+      gross_cents: w.amount_cents, stripe_fee_cents: 0, platform_fee_cents: 0,
+      seller_net_cents: 0, currency: 'cad', processor: 'shakepay',
+      processor_reference: String(w.id), status: 'settled',
+      meta: { shakepay_send_id: sendId || null, txid: txid || null },
+    },
+  ];
+  for (const entry of rows) {
+    const res = await appendLedger(admin, entry);
+    if (!res.ok) {
+      console.error('Shakepay confirm queue: ledger write failed — movement NOT in unified ledger:', res.reason, res.error || '', 'withdrawal', w.id, 'kind', entry.kind);
+      await auditPayout(admin, {
+        withdrawalId: w.id, userId: w.user_id, action: 'ledger_write_failed',
+        detail: { reason: res.reason, kind: entry.kind, error: String(res.error || '').slice(0, 200) },
+      });
+    }
+  }
 }
 
 export const GET = apiGuard(async function GET(req) {
@@ -197,6 +234,7 @@ export const GET = apiGuard(async function GET(req) {
           withdrawalId: w.id, userId: w.user_id, action: 'delivered',
           detail: { via: 'shakepay_confirm_queue', txid: send?.txid || null },
         });
+        await recordShakepayLedger(admin, w, w.shakepay_send_id, send?.txid || null);
         results.push({ id: w.id, outcome: 'paid', via: 'confirm-queue' });
       } else if (mapped === 'failed') {
         await recreditFailedBtcWithdrawal(admin, w, `Shakepay reported send state: ${String(send?.status || 'unknown')}`);
