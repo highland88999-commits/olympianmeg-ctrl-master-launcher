@@ -315,14 +315,14 @@ export default function Jupiter2Page() {
             EXIT orb instead; the speeder column lives top-left, so
             nothing can sit on this corner. */}
         {!fullscreen && (
-          <OrbButton ariaLabel="Enter fullscreen" onClick={() => { setFullscreen(true); sfxUi("jupiter2-ui-tap"); }}
+          <OrbButton fn="fullscreen" ariaLabel="Enter fullscreen" onClick={() => { setFullscreen(true); sfxUi("jupiter2-ui-tap"); }}
             style={{ position: 'absolute', right: 12, top: 12, zIndex: 9 }}>
             <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>⛶</span>
             <OrbLabel>FULL</OrbLabel>
           </OrbButton>
         )}
         {fullscreen && (
-          <OrbButton ariaLabel="Exit fullscreen" onClick={() => { setFullscreen(false); sfxUi("jupiter2-ui-tap"); }}
+          <OrbButton fn="fullscreen-exit" ariaLabel="Exit fullscreen" onClick={() => { setFullscreen(false); sfxUi("jupiter2-ui-tap"); }}
             style={{ position: 'absolute', right: 12, top: 12, zIndex: 9 }}>
             <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>✕</span>
             <OrbLabel>EXIT</OrbLabel>
@@ -339,7 +339,7 @@ export default function Jupiter2Page() {
             all right-aligned at 12 px, 12 px gaps. Bottom-right,
             the Moon's button, Jupiter colours. */}
         {mode === 'walk' && !selected && (
-          <OrbButton ariaLabel="Jump" size={76}
+          <OrbButton fn="jump" ariaLabel="Jump" size={76}
             {...dock.bind('jump', {
               onPointerDown: () => { jumpRef.current = true; sfxUi("jupiter2-jump"); },
               // A drag is not a jump: standing the queued jump down
@@ -367,7 +367,7 @@ export default function Jupiter2Page() {
             <div className="meta">{selected.niche} · {selected.stage} · {selected.activity}</div>
             <p>Diet: {selected.diet}</p>
             <p>{selected.habit}</p>
-            <OrbButton ariaLabel="Close creature panel" onClick={() => select(null)} size={48} style={{ position: 'absolute', top: 8, right: 8, zIndex: 6 }}>
+            <OrbButton fn="close" ariaLabel="Close creature panel" onClick={() => select(null)} size={48} style={{ position: 'absolute', top: 8, right: 8, zIndex: 6 }}>
               <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>✕</span>
               <OrbLabel>CLOSE</OrbLabel>
             </OrbButton>
@@ -391,18 +391,18 @@ export default function Jupiter2Page() {
         {presets.map(([label, t], i) => {
           const Icon = PRESET_ICONS[i % PRESET_ICONS.length];
           return (
-            <OrbButton key={label} onClick={() => { setManualTime(t); sfxUi("jupiter2-ui-tap"); }} ariaLabel={`Set time to ${label}`}>
+            <OrbButton fn={`time-${label.toLowerCase()}`} key={label} onClick={() => { setManualTime(t); sfxUi("jupiter2-ui-tap"); }} ariaLabel={`Set time to ${label}`}>
               <Icon /><OrbLabel>{label.toUpperCase()}</OrbLabel>
             </OrbButton>
           );
         })}
-        <OrbButton active={liveTime} onClick={() => { resumeLiveTime(); sfxUi("jupiter2-ui-tap"); }} aria-pressed={liveTime} ariaLabel="Follow real time">
+        <OrbButton fn="live-time" active={liveTime} onClick={() => { resumeLiveTime(); sfxUi("jupiter2-ui-tap"); }} aria-pressed={liveTime} ariaLabel="Follow real time">
           <IcSun /><OrbLabel>LIVE</OrbLabel>
         </OrbButton>
-        <OrbButton active={mode === "walk"} onClick={() => toggleMode("walk")} aria-pressed={mode === "walk"} ariaLabel={mode === "walk" ? "Walking" : "Walk"}>
+        <OrbButton fn="walk" active={mode === "walk"} onClick={() => toggleMode("walk")} aria-pressed={mode === "walk"} ariaLabel={mode === "walk" ? "Walking" : "Walk"}>
           <IcRoute /><OrbLabel>WALK</OrbLabel>
         </OrbButton>
-        <OrbButton active={mode === "orbit"} onClick={() => toggleMode("orbit")} aria-pressed={mode === "orbit"} ariaLabel={mode === "orbit" ? "Orbiting" : "Orbit"}>
+        <OrbButton fn="orbit" active={mode === "orbit"} onClick={() => toggleMode("orbit")} aria-pressed={mode === "orbit"} ariaLabel={mode === "orbit" ? "Orbiting" : "Orbit"}>
           <IcCloudRain /><OrbLabel>ORBIT</OrbLabel>
         </OrbButton>
       </div>
