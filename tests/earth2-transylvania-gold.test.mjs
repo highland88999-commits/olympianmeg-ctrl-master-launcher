@@ -121,28 +121,28 @@ describe('Part 1 — the buttons travel, the exchange stays reachable', () => {
 
 describe('Part 2 — the forge claim plan (the video bug)', () => {
   it('pays the full accrued amount when the day has room', () => {
-    const plan = forgeClaimPlan({ accrued: 1000, headroom: 1000 });
-    assert.equal(plan.claim, 1000);
+    const plan = forgeClaimPlan({ accrued: 100, headroom: 100 });
+    assert.equal(plan.claim, 100);
     assert.equal(plan.cappedPartial, false);
     assert.equal(plan.forfeited, 0);
   });
 
   it('pays only the headroom when the day is nearly spent — the old code paid nothing at all', () => {
-    // The video's shape: 1000 ready, a day of heartbeat gold already
-    // credited. The old claim of the full 1000 was rejected whole;
+    // The video's shape: 100 ready, a day of heartbeat gold already
+    // credited. The old claim of the full 100 was rejected whole;
     // the plan pays what fits instead of nothing.
-    const plan = forgeClaimPlan({ accrued: 1000, headroom: 60 });
+    const plan = forgeClaimPlan({ accrued: 100, headroom: 60 });
     assert.equal(plan.claim, 60);
     assert.equal(plan.cappedPartial, true);
-    assert.equal(plan.forfeited, 940);
+    assert.equal(plan.forfeited, 40);
   });
 
   it('pays nothing when the ceiling is already spent, and never goes negative', () => {
-    assert.equal(forgeClaimPlan({ accrued: 1000, headroom: 0 }).claim, 0);
-    assert.equal(forgeClaimPlan({ accrued: 0, headroom: 1000 }).claim, 0);
-    assert.equal(forgeClaimPlan({ accrued: 0, headroom: 1000 }).cappedPartial, false);
+    assert.equal(forgeClaimPlan({ accrued: 100, headroom: 0 }).claim, 0);
+    assert.equal(forgeClaimPlan({ accrued: 0, headroom: 100 }).claim, 0);
+    assert.equal(forgeClaimPlan({ accrued: 0, headroom: 100 }).cappedPartial, false);
     assert.equal(forgeClaimPlan({ accrued: -5, headroom: -5 }).claim, 0);
-    assert.equal(forgeClaimPlan({ accrued: 500, headroom: 1000 }).claim, 500);
+    assert.equal(forgeClaimPlan({ accrued: 50, headroom: 100 }).claim, 50);
   });
 
   it('the forge route credits the plan (not the blind accrued amount) under an engagement: reason', () => {
@@ -189,7 +189,7 @@ describe('Part 2 — the engagement headroom read', () => {
       capture
     );
     const headroom = await engagementHeadroomToday('user-1', db, FORGE_DAILY_CAP_GOLD);
-    assert.equal(headroom, 1000 - 60, '25 + 35 spent, the −5 debit does not count');
+    assert.equal(headroom, 100 - 60, '25 + 35 spent, the −5 debit does not count');
     assert.equal(capture.from, 'gold_ledger');
     assert.deepEqual(capture.eq, [['user_id', 'user-1']]);
     assert.deepEqual(capture.like, [['reason', 'engagement:%']]);
