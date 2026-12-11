@@ -56,13 +56,15 @@ t('header includes the split columns', ['gross_cents', 'stripe_fee_cents', 'plat
 }
 {
   // Refund gives the platform fee back; standalone cost reduces profit.
+  // Dec 11 rule: the user half SHARES the loss — user pot goes negative
+  // by half, Olympus takes only its own half (not the whole loss).
   const p = computePools([
     { kind: 'payment', platform_fee_cents: 100, gross_cents: 500 },
     { kind: 'refund', platform_fee_cents: 100, gross_cents: 500 },
     { kind: 'cost', gross_cents: 40 },
   ]);
   t('refund nets the fee; cost subtracts', p.revenue_cents === 0 && p.costs_cents === 40 && p.profit_cents === -40);
-  t('negative profit -> user pot 0, Olympus pool carries the loss', p.user_pot_cents === 0 && p.olympus_pool_cents === -40);
+  t('negative profit -> user pot shares the loss (-20), Olympus takes its own half (-20)', p.user_pot_cents === -20 && p.olympus_pool_cents === -20);
 }
 {
   // A standalone 'fee' row (platform income with no sale) counts as revenue.
