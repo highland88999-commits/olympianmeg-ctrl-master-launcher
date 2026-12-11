@@ -92,7 +92,7 @@ export default function AttackSources({ authedFetch, trapped, sources, cutoff, o
                   value={requestedBy}
                   onChange={(e) => setRequestedBy(e.target.value)}
                   placeholder="Name, handle, or contact"
-                  className="min-h-11 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100"
+                  className="ares-input min-h-11 px-3 py-2 text-sm focus:border-fuchsia-400/60"
                 />
                 <label className="flex min-h-11 cursor-pointer items-center gap-2 text-[11px] leading-relaxed text-zinc-300">
                   <input
