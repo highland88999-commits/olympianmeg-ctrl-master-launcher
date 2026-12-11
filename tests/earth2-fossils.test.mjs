@@ -251,14 +251,14 @@ describe("Hammond's exchange — the currency paths", () => {
     assert.equal(rec.refinedFallback, false);
   });
 
-  it('aether pays floor(value / 25) — the refinery rate', () => {
-    assert.equal(GOLD_VALUE_PER_AETHER, 25);
-    assert.equal(AETHER_PER_GOLD, 1 / 25);
-    assert.equal(aetherForFossil({ goldValue: 130, condition: 'complete' }), 5);
-    assert.equal(aetherForFossil({ goldValue: 25, condition: 'partial' }), 1);
-    const rec = exchangeFossil(aFossil({ goldValue: 130 }), 'aether', neverWeapon);
+  it('aether pays floor(value / 100) — the refinery rate', () => {
+    assert.equal(GOLD_VALUE_PER_AETHER, 100);
+    assert.equal(AETHER_PER_GOLD, 1 / 100);
+    assert.equal(aetherForFossil({ goldValue: 250, condition: 'partial' }), 2);
+    assert.equal(aetherForFossil({ goldValue: 130, condition: 'complete' }), 1);
+    const rec = exchangeFossil(aFossil({ goldValue: 250 }), 'aether', neverWeapon);
     assert.equal(rec.outcome, 'aether');
-    assert.equal(rec.amount, 5);
+    assert.equal(rec.amount, 2);
   });
 
   it('a Complete or Museum-grade fossil always refines to at least 1 aether', () => {
@@ -338,7 +338,7 @@ describe("Hammond's whim — the weapon substitution", () => {
 
 describe('the exchange record audits losslessly', () => {
   it('carries the fossil, the ask, the outcome and the deciding roll', () => {
-    const f = aFossil({ id: 'fossil-abc', goldValue: 75, condition: 'partial', type: 'Mosasaurus tooth', species: 'mosasaurus', speciesName: 'Mosasaurus' });
+    const f = aFossil({ id: 'fossil-abc', goldValue: 275, condition: 'partial', type: 'Mosasaurus tooth', species: 'mosasaurus', speciesName: 'Mosasaurus' });
     const rec = exchangeFossil(f, 'aether', () => 0.5);
     for (const key of ['fossilId', 'species', 'speciesName', 'type', 'condition', 'goldValue',
       'currencyChoice', 'outcome', 'amount', 'weapon', 'weaponId', 'weaponRarity',
@@ -347,10 +347,10 @@ describe('the exchange record audits losslessly', () => {
     }
     assert.equal(rec.fossilId, 'fossil-abc');
     assert.equal(rec.species, 'mosasaurus');
-    assert.equal(rec.goldValue, 75);
+    assert.equal(rec.goldValue, 275);
     assert.equal(rec.substitutionRoll, 0.5);
-    assert.equal(rec.outcome, 'aether'); // floor(75/25) = 3
-    assert.equal(rec.amount, 3);
+    assert.equal(rec.outcome, 'aether'); // floor(275/100) = 2
+    assert.equal(rec.amount, 2);
   });
 });
 
