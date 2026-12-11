@@ -165,7 +165,7 @@ export default function MollyPanel() {
         </div>
         <form onSubmit={sendTalk} className="mt-3 flex gap-2">
           <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Ask Molly something…"
-            className="flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100" />
+            className="ares-input flex-1 px-3 py-2 text-sm focus:border-fuchsia-400/60" />
           <button type="submit" className="rounded-lg bg-zinc-100 px-4 py-2 text-sm font-bold text-black">Send</button>
         </form>
       </div>
