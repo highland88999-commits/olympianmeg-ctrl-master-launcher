@@ -209,9 +209,10 @@ check('ORDER 4: route serves create-solo from the authenticated user (no client 
   assert.ok(!src.includes('OPTIONAL mapping teams'), 'optional-team header must be gone');
 });
 
-check('ORDER 4: prize ladder untouched by this revision (spot pins; full pins in earth-teams)', () => {
+check('ORDER 4: prize ladder at the $1 peg (spot pins; full pins in earth-teams)', () => {
   const src = read('lib/earth/teams.js');
-  assert.ok(src.includes('400') && src.includes('320') && src.includes('240') && src.includes('160') && src.includes('80'), 'ladder numbers must still be present');
+  assert.ok(src.includes('PRIZE_DOLLARS_BY_PLACE = [10, 8, 6, 4, 2]'), 'dollar ladder must still be present');
+  assert.ok(src.includes('PRIZE_AETHER_BY_PLACE = PRIZE_DOLLARS_BY_PLACE.map'), 'aether ladder must derive from the dollar ladder at the $1 peg');
   assert.ok(src.includes('MANDATORY') || src.includes('team joining for the'), 'lib header must state the mandatory law');
 });
 
