@@ -416,9 +416,9 @@ describe('the gold forge', () => {
 
   it('never pours past the daily cap', () => {
     const t0 = 1700000000000;
-    assert.equal(FORGE_DAILY_CAP_GOLD, 1000);
-    assert.equal(forgeAccrued(t0, t0 + 40 * HOUR), 1000); // exactly at cap
-    assert.equal(forgeAccrued(t0, t0 + 24 * 365 * HOUR), 1000);
+    assert.equal(FORGE_DAILY_CAP_GOLD, 100);
+    assert.equal(forgeAccrued(t0, t0 + 40 * HOUR), 100); // exactly at cap
+    assert.equal(forgeAccrued(t0, t0 + 24 * 365 * HOUR), 100);
   });
 });
 
