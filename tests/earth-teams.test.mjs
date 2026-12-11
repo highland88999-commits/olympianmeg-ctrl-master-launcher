@@ -5,7 +5,7 @@
 // Covers the pure helpers in lib/earth/teams.js:
 //   - team cap (5) + one-team-per-user rule shape (route-level,
 //     pinned here as the constant the route + trigger share)
-//   - prize ladder pins: 400/320/240/160/80 aether per member,
+//   - prize ladder pins: 10/8/6/4/2 aether per member (dollar ladder at the $1 peg),
 //     $10/$8/$6/$4/$2, 6,000-aether / $150 / 150,000-gold maximum
 //     for 5 full teams of 5, linear partial scaling
 //   - distinct-ground union ranking: overlaps count once,
@@ -68,13 +68,13 @@ check('team cap is 5 and prize places are 5', () => {
   assert.equal(PRIZE_PLACES, 5);
 });
 
-check('prize ladder pins: aether per member by place', () => {
-  assert.deepEqual(PRIZE_AETHER_BY_PLACE, [400, 320, 240, 160, 80]);
-  assert.equal(prizeAetherForPlace(1), 400);
-  assert.equal(prizeAetherForPlace(2), 320);
-  assert.equal(prizeAetherForPlace(3), 240);
-  assert.equal(prizeAetherForPlace(4), 160);
-  assert.equal(prizeAetherForPlace(5), 80);
+check('prize ladder pins: aether per member by place (1 aether = $1)', () => {
+  assert.deepEqual(PRIZE_AETHER_BY_PLACE, [10, 8, 6, 4, 2]);
+  assert.equal(prizeAetherForPlace(1), 10);
+  assert.equal(prizeAetherForPlace(2), 8);
+  assert.equal(prizeAetherForPlace(3), 6);
+  assert.equal(prizeAetherForPlace(4), 4);
+  assert.equal(prizeAetherForPlace(5), 2);
   assert.equal(prizeAetherForPlace(0), 0);
   assert.equal(prizeAetherForPlace(6), 0);
   assert.equal(prizeAetherForPlace(-1), 0);
@@ -87,28 +87,28 @@ check('prize ladder pins: dollars per member by place', () => {
   assert.equal(prizeDollarsForPlace(6), 0);
 });
 
-check('internal rates: 1 aether = 25 gold, 1000 gold = $1', () => {
-  assert.equal(GOLD_PER_AETHER, 25);
-  assert.equal(GOLD_PER_DOLLAR, 1000);
-  assert.equal(AETHER_PER_DOLLAR, 40);
-  assert.equal(aetherToUsdCents(400), 1000);
-  assert.equal(aetherToUsdCents(320), 800);
-  assert.equal(aetherToUsdCents(240), 600);
-  assert.equal(aetherToUsdCents(160), 400);
-  assert.equal(aetherToUsdCents(80), 200);
+check('internal rates: 1 aether = 100 gold, 100 gold = $1', () => {
+  assert.equal(GOLD_PER_AETHER, 100);
+  assert.equal(GOLD_PER_DOLLAR, 100);
+  assert.equal(AETHER_PER_DOLLAR, 1);
+  assert.equal(aetherToUsdCents(10), 1000);
+  assert.equal(aetherToUsdCents(8), 800);
+  assert.equal(aetherToUsdCents(6), 600);
+  assert.equal(aetherToUsdCents(4), 400);
+  assert.equal(aetherToUsdCents(2), 200);
 });
 
-check('maximum settlement: 5 full teams of 5 = 6000 aether = $150 = 150000 gold', () => {
-  assert.equal(maxPrizeAether(), 6000);
-  assert.equal(totalPrizeAether([5, 5, 5, 5, 5]), 6000);
-  assert.equal(maxPrizeAether() * GOLD_PER_AETHER, 150000);
+check('maximum settlement: 5 full teams of 5 = 150 aether = $150 = 15000 gold', () => {
+  assert.equal(maxPrizeAether(), 150);
+  assert.equal(totalPrizeAether([5, 5, 5, 5, 5]), 150);
+  assert.equal(maxPrizeAether() * GOLD_PER_AETHER, 15000);
   assert.equal(maxPrizeAether() / AETHER_PER_DOLLAR, 150);
 });
 
 check('partial teams scale linearly; counts above the cap are clamped', () => {
-  assert.equal(totalPrizeAether([3, 2, 0, 0, 0]), 400 * 3 + 320 * 2);
-  assert.equal(totalPrizeAether([1, 1, 1, 1, 1]), 400 + 320 + 240 + 160 + 80);
-  assert.equal(totalPrizeAether([9, 9, 9, 9, 9]), 6000);
+  assert.equal(totalPrizeAether([3, 2, 0, 0, 0]), 10 * 3 + 8 * 2);
+  assert.equal(totalPrizeAether([1, 1, 1, 1, 1]), 10 + 8 + 6 + 4 + 2);
+  assert.equal(totalPrizeAether([9, 9, 9, 9, 9]), 150);
   assert.equal(totalPrizeAether([]), 0);
   assert.equal(totalPrizeAether(null), 0);
 });
@@ -182,9 +182,9 @@ check('settlement plan: top 5 only, per-member grants, right amounts', () => {
   assert.ok(!grants.some((g) => g.teamId === 't5' || g.teamId === 't6'));
   const first = grants.filter((g) => g.place === 1);
   assert.equal(first.length, 2);
-  assert.ok(first.every((g) => g.aether === 400 && g.usdCents === 1000));
+  assert.ok(first.every((g) => g.aether === 10 && g.usdCents === 1000));
   const fifth = grants.filter((g) => g.place === 5);
-  assert.ok(fifth.every((g) => g.aether === 80 && g.usdCents === 200));
+  assert.ok(fifth.every((g) => g.aether === 2 && g.usdCents === 200));
   assert.ok(grants.every((g) => g.idemKey === prizeIdemKey('oblivion-1', g.userId)));
   assert.ok(grants.every((g) => g.eventId === 'oblivion-1'));
 });
