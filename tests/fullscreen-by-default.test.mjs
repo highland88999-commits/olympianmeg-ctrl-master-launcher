@@ -99,7 +99,7 @@ describe('fullscreen by default — the three toggle pages mount fullscreen', ()
     assert.ok(core.includes("style={{ position: 'absolute', right: 14, top: 14 + topOffsetPx, zIndex: 9"), 'core: fullscreen orb absolute top-right of the stage');
     assert.ok(core.includes('topOffsetPx = 0'), 'core: the offset defaults to 0, so the orb stays 14 px down');
     // Both orbs are OrbButtons (plain circles), not rectangles.
-    assert.ok(j2.includes('OrbButton ariaLabel="Enter fullscreen"'), 'jupiter-2: the enter control is an orb');
+    assert.ok(j2.includes('fn="fullscreen" ariaLabel="Enter fullscreen"'), 'jupiter-2: the enter control is an orb wearing the fullscreen face');
     assert.ok(core.includes('<OrbButton fn={fullscreen'), 'core: the fullscreen control is an orb');
   });
 
