@@ -4,7 +4,12 @@
 // places a wall or object containing a portal, tapping the placed
 // piece opens this picker. Destinations are grouped and described
 // in plain language:
-//   - Programs: the 195 registered programs (games, worlds, tools)
+//   - Programs: every registered program (the full god-menu list —
+//     sweep F7, Dec 10, 2026: the picker used to hardcode 5 programs
+//     under a comment saying "the 195 registered programs", so the
+//     other ~190 were unreachable. The list now comes from
+//     lib/earth2/portal-destinations.js, which reads the program
+//     registry; the 5 hand-written entries stay first, word for word.
 //   - Map places: named locations on Earth 2
 //   - Building floors: levels of the builder's own building
 //   - Friend's tiles: parcels owned by friends
@@ -13,19 +18,14 @@
 // The picker's choice is stored on the placement as
 // placement.portalTo = { kind, id, label }.
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useI18n } from '@/lib/i18n';
+import { portalProgramDestinations } from '@/lib/earth2/portal-destinations';
 
 const DESTINATIONS = {
   programs: {
     title: 'Programs',
     hint: 'Jump straight into a game, world, or tool on Olympus.',
-    items: [
-      { id: 'sports-complex', label: "Omega Olympia's", desc: '12 sports ringed in lava — walk the stone path and play.' },
-      { id: 'hawkins', label: 'Hawkins', desc: 'The Stranger Things world — hunt Demogorgons, face Vecna.' },
-      { id: 'crocodile-swamp', label: 'Crocodile Swamp', desc: 'The swamp run — fast water, faster jaws.' },
-      { id: 'monopoly', label: 'Monopoly', desc: 'Full Hasbro rules — vs AI, pass-and-play, or online.' },
-      { id: 'dream-engine', label: 'Dream Engine', desc: 'Build and explore dream worlds.' },
-    ],
   },
   map: {
     title: 'Places on the map',
@@ -59,8 +59,15 @@ const DESTINATIONS = {
 };
 
 export default function PortalDestinationPicker({ onPick, onClose }) {
+  const { t } = useI18n();
   const [tab, setTab] = useState('programs');
-  const group = DESTINATIONS[tab];
+  // Programs come from the registry (all of them), not the old
+  // hardcoded five — see lib/earth2/portal-destinations.js.
+  const groups = useMemo(() => ({
+    ...DESTINATIONS,
+    programs: { ...DESTINATIONS.programs, items: portalProgramDestinations(t) },
+  }), [t]);
+  const group = groups[tab];
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 sm:items-center">
@@ -74,7 +81,7 @@ export default function PortalDestinationPicker({ onPick, onClose }) {
           </p>
         </div>
         <div className="flex gap-1 overflow-x-auto border-b border-zinc-800 p-2">
-          {Object.entries(DESTINATIONS).map(([key, g]) => (
+          {Object.entries(groups).map(([key, g]) => (
             <button
               key={key}
               type="button"
