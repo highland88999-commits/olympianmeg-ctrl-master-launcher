@@ -167,9 +167,9 @@ describe('the exchange — pack to tallies, every leg', () => {
     const rich = { ...FOSSIL, id: 'fossil-t2', type: 'T. rex tooth', species: 'tyrannosaurus-rex', speciesName: 'Tyrannosaurus rex', baseGold: 110, goldValue: 110 };
     const record = exchangeFossil(rich, 'aether', () => 0.5);
     assert.equal(record.outcome, 'aether');
-    assert.equal(record.amount, 4, 'floor(110 / 25)');
+    assert.equal(record.amount, 1, 'floor(110 / 100)');
     const tallies = applyFossilExchange(emptyBloodSacState(), record, 1000);
-    assert.equal(tallies.aether, 4);
+    assert.equal(tallies.aether, 1);
     assert.equal(tallies.gold, 0);
   });
 
