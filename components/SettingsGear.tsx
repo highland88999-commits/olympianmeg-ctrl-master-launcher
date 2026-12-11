@@ -60,7 +60,7 @@ export default function SettingsGear() {
         </svg>
       </button>
       {open && (
-        <div className="absolute right-0 top-7 z-[70] w-44 rounded-lg border border-zinc-800 bg-zinc-950/95 p-1 shadow-[0_0_20px_rgba(0,0,0,0.6)] backdrop-blur-md">
+        <div className="absolute right-0 top-7 z-[70] w-44 rounded-lg border border-cyan-500/25 bg-zinc-950/95 p-1 shadow-[0_0_20px_rgba(0,0,0,0.6)] backdrop-blur-md">
           <div className="px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-500">
             {t('ui.language')}
           </div>
@@ -76,7 +76,7 @@ export default function SettingsGear() {
               {l.code === lang && <span className="text-cyan-400 text-[10px]">✓</span>}
             </button>
           ))}
-          <div className="px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-500 mt-1 border-t border-zinc-800/70 pt-2">
+          <div className="px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-500 mt-1 border-t border-cyan-500/20 pt-2">
             {t('ui.soundVibration')}
           </div>
           <button
