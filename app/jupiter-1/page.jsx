@@ -395,7 +395,7 @@ export default function Jupiter1Page() {
 
       {/* Fullscreen orb, top-right (orb law). */}
       <div style={{ position: 'absolute', top: 12, right: 12, zIndex: 7 }}>
-        <OrbButton accent={ACCENT} size={56} active={fullscreen} onClick={toggleFullscreen} ariaLabel={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}>
+        <OrbButton fn={fullscreen ? 'fullscreen-exit' : 'fullscreen'} accent={ACCENT} size={56} active={fullscreen} onClick={toggleFullscreen} ariaLabel={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}>
           <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⛶</span>
           <OrbLabel>FULL</OrbLabel>
         </OrbButton>
@@ -409,19 +409,19 @@ export default function Jupiter1Page() {
           clear of the up-thrust ▲ orb — the cross-link round's
           bottom:96 let HUB sit on top of ▲ (42 px overlap). */}
       <div style={{ position: 'absolute', right: 12, bottom: 150, zIndex: 7, display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center' }}>
-        <OrbButton accent="#e07840" size={64} onClick={() => router.push('/mars-2')} ariaLabel="Go to Mars 2">
+        <OrbButton fn="portal" accent="#e07840" size={64} onClick={() => router.push('/mars-2')} ariaLabel="Go to Mars 2">
           <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>♂</span>
           <OrbLabel>MARS 2</OrbLabel>
         </OrbButton>
-        <OrbButton accent="#e8c88a" size={64} onClick={() => router.push('/?to=venus-port')} ariaLabel="Go to the Venus Port">
+        <OrbButton fn="visit" accent="#e8c88a" size={64} onClick={() => router.push('/?to=venus-port')} ariaLabel="Go to the Venus Port">
           <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>⚓</span>
           <OrbLabel>PORT</OrbLabel>
         </OrbButton>
-        <OrbButton accent={ACCENT} size={64} active={buildMode} onClick={() => { setBuildMode((b) => !b); setSelectedPlotId(null); setBuildPanelCollapsed(false); }} aria-pressed={buildMode} ariaLabel={buildMode ? 'Exit build mode' : 'Enter build mode'}>
+        <OrbButton fn="build" accent={ACCENT} size={64} active={buildMode} onClick={() => { setBuildMode((b) => !b); setSelectedPlotId(null); setBuildPanelCollapsed(false); }} aria-pressed={buildMode} ariaLabel={buildMode ? 'Exit build mode' : 'Enter build mode'}>
           <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⬢</span>
           <OrbLabel>BUILD</OrbLabel>
         </OrbButton>
-        <OrbButton accent={ACCENT} size={64} onClick={() => router.push('/')} ariaLabel="Back to the hub">
+        <OrbButton fn="home" accent={ACCENT} size={64} onClick={() => router.push('/')} ariaLabel="Back to the hub">
           <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⌂</span>
           <OrbLabel>HUB</OrbLabel>
         </OrbButton>
