@@ -82,9 +82,9 @@ t('alreadyCollected false for a fresh month', !alreadyCollected(rows, 'olympus-c
 t('LIQUID_PER_DOLLAR is 100000 (v2)', LIQUID_PER_DOLLAR === 100_000);
 t('dollarsToLiquid($15) is 1,500,000', dollarsToLiquid(15) === 1_500_000);
 t('liquidToDollars(1,500,000) is $15', liquidToDollars(1_500_000) === 15);
-t('ledgerUnitsForLiquid bridges v1 ledger units (x100)', ledgerUnitsForLiquid(100_000) === 1000);
-t('ledgerUnitsForLiquid(25,000 liquid guillotine piece) = 250 units',
-  ledgerUnitsForLiquid(sourceCreditLiquid('guillotine-gold-piece')) === 250);
+t('ledgerUnitsForLiquid bridges ledger units (÷1000 at 100 gold = $1)', ledgerUnitsForLiquid(100_000) === 100);
+t('ledgerUnitsForLiquid(25,000 liquid guillotine piece) = 25 units ($0.25)',
+  ledgerUnitsForLiquid(sourceCreditLiquid('guillotine-gold-piece')) === 25);
 t('ledgerUnitsForLiquid floors, never negative', ledgerUnitsForLiquid(0) === 0 && ledgerUnitsForLiquid(-5) === 0);
 
 // ---------------------------------------------------------------- 3. store discount cap math
@@ -136,14 +136,14 @@ t('order: junk lines ignored', (() => {
 })());
 
 // computeGoldDiscount with the server cap (modified lib/economy/config.js)
-const rich = 50_000_000; // plenty of gold (v1 units: 50k gold = $50 at 1000/$1)
+const rich = 50_000_000; // plenty of gold (50,000,000 gold = $500,000 at 100 gold = $1)
 const oneCap = computeGoldDiscount(rich, 9500, { maxDiscountCents: 1500 });
 t('checkout: $15 cap holds on one $95 hoodie', oneCap.discountCents === 1500 && oneCap.chargeCents === 8000);
 
 const twoCap = computeGoldDiscount(rich, 19000, { maxDiscountCents: 3000 });
 t('checkout: $30 cap holds on two $95 hoodies', twoCap.discountCents === 3000 && twoCap.chargeCents === 16000);
 
-const poorBalance = computeGoldDiscount(5000 /* $5 of gold */, 9500, { maxDiscountCents: 1500 });
+const poorBalance = computeGoldDiscount(500 /* $5 of gold */, 9500, { maxDiscountCents: 1500 });
 t('checkout: low balance caps below $15', poorBalance.discountCents === 500 && poorBalance.chargeCents === 9000);
 
 const noCap = computeGoldDiscount(rich, 9500);
@@ -164,7 +164,7 @@ t('checkout: discount never exceeds order total', (() => {
 
 // backward-compat: two-arg call still works (other surfaces)
 t('checkout: legacy 2-arg signature intact',
-  computeGoldDiscount(20000, 1000).discountCents === 1000); // 20000 gold = $20 (v1 units)
+  computeGoldDiscount(20000, 1000).discountCents === 1000); // 20000 gold = $200
 
 console.log(`\neconomy-gold: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
