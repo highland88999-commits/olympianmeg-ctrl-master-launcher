@@ -11,7 +11,7 @@
 // remaining headroom). Claiming the full accrued amount blindly was
 // rejected by the cap check whenever ANY engagement gold had already
 // been credited that UTC day (the heartbeat pays 1 gold a minute),
-// so the forge showed "1000 gold ready" and the tap credited
+// so the forge showed "100 gold ready" and the tap credited
 // nothing at all. A partial claim credits what fits and reports
 // the trim (cappedPartial / forfeited); the panel shows the
 // claimable amount before the user taps, so it is never a surprise.
