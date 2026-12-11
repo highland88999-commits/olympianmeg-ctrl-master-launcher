@@ -75,7 +75,7 @@ describe('jupiter-2 creature panel', () => {
   it('the close is an absolute top-right orb, not a flow child at the bottom', () => {
     // Literal pin on the whole opening tag (a regex with [^>]* would
     // stop at the `>` in `() => select(null)`).
-    assert.ok(j2.includes('<OrbButton ariaLabel="Close creature panel" onClick={() => select(null)} size={48} style={{ position: \'absolute\', top: 8, right: 8, zIndex: 6 }}>'), 'close is an absolute 48 px orb at top 8, right 8');
+    assert.ok(j2.includes('<OrbButton fn="close" ariaLabel="Close creature panel" onClick={() => select(null)} size={48} style={{ position: \'absolute\', top: 8, right: 8, zIndex: 6 }}>'), 'close is an absolute 48 px orb at top 8, right 8, wearing the close face');
     // The old shape — the close as a flow child after the habit text —
     // is gone: the only Close-creature-panel button is the absolute one.
     assert.equal((j2.match(/ariaLabel="Close creature panel"/g) || []).length, 1);
