@@ -9,7 +9,7 @@
 //   or AETHER, the platform's true currency, credited to the server
 //   aether balance through the replay-proven claim
 //   (POST /api/economy/refinery/claim) under the refinery's own
-//   1,000 gold-value/day cap on the aether leg.
+//   4,000 gold-value/day cap on the aether leg.
 // - The whole game persists SERVER-side per account
 //   (GET/PUT /api/economy/refinery/state): leaving and returning
 //   restores the exact refinery. The aether balance shown is the
@@ -28,6 +28,7 @@ import {
 import { fx } from '@/lib/fx';
 import { supabase } from '@/lib/supabase';
 import { toStoredState, toEngineState } from '@/lib/economy/refinery-shared';
+import { ECONOMY } from '@/lib/economy/config';
 
 const UPGRADES = [
   { kind: 'pump', icon: '⛽', name: 'Pump', blurb: 'Faster pour rate' },
@@ -428,7 +429,7 @@ export default function LiquidGoldPage() {
             </div>
             <div className="mt-1 text-xs text-white/50">
               {aetherFx ? <span className="text-cyan-300">{aetherFx} — credited to your account. </span> : 'Your server balance. '}
-              Converted today: {server.convertedTodayGold} / 1,000 gold value
+              Converted today: {server.convertedTodayGold} / {ECONOMY.REFINERY_DAILY_CAP.toLocaleString('en-US')} gold value
               {server.capRemainingGold !== null ? ` · ${server.capRemainingGold} left` : ''}
             </div>
           </div>
@@ -539,7 +540,7 @@ export default function LiquidGoldPage() {
                   ? 'Batches land in your bar inventory — bars buy the upgrades below. Uncapped: the refinery\u2019s own loop.'
                   : capHit
                     ? 'Today\u2019s aether limit is reached — batches still convert, and the aether lands tomorrow. Bars are never capped.'
-                    : 'Each finished batch becomes ◆1 aether, credited to your account (cap: 1,000 gold value/day on this leg only — the universe\u2019s scattered gold is untouched).'}
+                    : `Each finished batch becomes ◆1 aether, credited to your account (cap: ${ECONOMY.REFINERY_DAILY_CAP.toLocaleString('en-US')} gold value/day on this leg only — the universe\u2019s scattered gold is untouched).`}
               </p>
             </div>
           </section>
