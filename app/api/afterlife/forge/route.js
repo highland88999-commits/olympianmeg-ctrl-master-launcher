@@ -19,6 +19,7 @@ import { getUserFromRequest } from '@/lib/economy/auth';
 import { getServiceClient } from '@/lib/economy/supabase';
 import { apiGuard } from '@/lib/api-guard';
 import { soulForge, SoulUnavailableError } from '@/lib/economy/souls';
+import { FORGE_AETHER_DAILY_CAP } from '@/lib/afterlife/forge';
 
 export const POST = apiGuard(async function POST(req) {
   let body;
@@ -51,7 +52,7 @@ export const POST = apiGuard(async function POST(req) {
       return NextResponse.json({ ok: false, reason: 'no_souls', souls: res.soulsAfter }, { status: 409 });
     }
     if (res.capped) {
-      return NextResponse.json({ ok: false, reason: 'aether_cap_reached', cap: 40, souls: res.soulsAfter, aether: res.aetherAfter }, { status: 429 });
+      return NextResponse.json({ ok: false, reason: 'aether_cap_reached', cap: FORGE_AETHER_DAILY_CAP, souls: res.soulsAfter, aether: res.aetherAfter }, { status: 429 });
     }
     return NextResponse.json({ ok: true, souls: res.soulsAfter, aether: res.aetherAfter, wasDuplicate: res.wasDuplicate });
   } catch (err) {
