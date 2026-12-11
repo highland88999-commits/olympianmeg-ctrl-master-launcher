@@ -1418,7 +1418,7 @@ function NexusHub() {
                   paddingRight: 'max(1rem, env(safe-area-inset-right))',
                 }}
               >
-                <div className="flex justify-between items-center border-b border-zinc-800 pb-2 shrink-0">
+                <div className="flex justify-between items-center border-b border-cyan-500/25 pb-2 shrink-0">
                   <div className="flex flex-col">
                     <span className="text-xs font-bold tracking-widest text-white uppercase flex items-center gap-2">Select your satellites <MenuHeaderDecor /></span>
                     <span className="text-[9px] font-mono text-cyan-400 tracking-wider uppercase">{t('ui.operator')}: {user || 'GUEST'}</span>
