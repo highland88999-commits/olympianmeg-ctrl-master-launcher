@@ -41,6 +41,14 @@ const ARES_CSS = `
   border: 1px dashed rgba(240,171,252,0.35); border-radius: 10px; padding: 14px 16px;
   color: #d4a5e8; font-size: 0.85rem; letter-spacing: 1px; }
 .ares-refresh { display: inline-flex; align-items: center; gap: 8px; }
+/* Shared text-entry look inside the dressed panels (sweep F14):
+   one base for every plain input/textarea — zinc-900 on zinc-700,
+   house radius, zinc-100 text, muted placeholder. Focus stays
+   per-element in Tailwind (fuchsia house focus on the plain ones;
+   ListsManager keeps emerald, DuoMath keeps amber — deliberate
+   per-panel accents, not flattened by this class). */
+.ares-input { background: #18181b; border: 1px solid #3f3f46; border-radius: 0.75rem; color: #f4f4f5; outline: none; }
+.ares-input::placeholder { color: #71717a; }
 .ares-orb-dock { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 8px 10px; padding: 10px 12px;
   border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; background: rgba(5,5,5,0.92); backdrop-filter: blur(8px); }
 .ares-orb { display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: 0; padding: 0; cursor: pointer; }
@@ -150,7 +158,7 @@ function PinWall({ onUnlock }) {
               value={passcode}
               onChange={(e) => setPasscode(e.target.value)}
               placeholder="Enter the passcode"
-              className="rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-3 text-base text-zinc-100"
+              className="ares-input px-4 py-3 text-base focus:border-fuchsia-400/60"
             />
             {gateError && <p className="text-sm text-red-400">{gateError}</p>}
             <button type="submit" disabled={busy || !passcode}
