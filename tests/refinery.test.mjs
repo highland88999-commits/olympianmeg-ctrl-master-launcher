@@ -2,7 +2,7 @@
 // Headless tests for the Liquid Gold Refinery (Merlin's corrected
 // model, 2026-10-22): molten gold converts to GOLD BARS (the upgrade
 // currency, an internal uncapped loop) or to AETHER (the true currency,
-// credited to the server aether balance under a 1000 gold-value/day
+// credited to the server aether balance under a 4000 gold-value/day
 // cap on that leg alone), with server-persisted state and checkpointed
 // replay. Run: node tests/refinery.test.mjs (from the repo root).
 import { ECONOMY } from '../lib/economy/config.js';
@@ -186,14 +186,17 @@ function makePlayer() {
 
 // --- config pins: other sources untouched; the aether-cap derivation --
 {
-  t('mining cap unchanged', ECONOMY.MINING_DAILY_CAP === 1000);
-  t('engagement caps unchanged', ECONOMY.ENGAGEMENT_DAILY_CAP === 60 && ECONOMY.ENGAGEMENT_DAILY_CAP_USD1 === 1000);
-  t('bar rate + peg unchanged', ECONOMY.MINE_GOLD_PER_BAR === 25 && ECONOMY.GOLD_PER_DOLLAR === 1000);
-  t('refinery aether-leg cap is 1000 gold-value/day', ECONOMY.REFINERY_DAILY_CAP === 1000);
+  t('mining cap is $1/day = 100 gold', ECONOMY.MINING_DAILY_CAP === 100);
+  t('engagement caps: heartbeat 60/day, all-engagement $1/day = 100 gold',
+    ECONOMY.ENGAGEMENT_DAILY_CAP === 60 && ECONOMY.ENGAGEMENT_DAILY_CAP_USD1 === 100);
+  t('mining bar rate unchanged (25 gold/bar); peg is 100 gold = $1',
+    ECONOMY.MINE_GOLD_PER_BAR === 25 && ECONOMY.GOLD_PER_DOLLAR === 100);
+  t('refinery aether-leg cap is 4000 gold-value/day', ECONOMY.REFINERY_DAILY_CAP === 4000);
+  t('refinery batch is 100 gold-value (100 gold-value -> 1 aether)', ECONOMY.REFINERY_GOLD_VALUE_PER_BAR === 100);
   t('aether per bar is 1 (scarce, matches gift scales)', ECONOMY.AETHER_PER_BAR === 1);
   t('aether backstop cap derives from the gold-value cap',
     ECONOMY.REFINERY_AETHER_DAILY_CAP
-      === (ECONOMY.REFINERY_DAILY_CAP / ECONOMY.MINE_GOLD_PER_BAR) * ECONOMY.AETHER_PER_BAR);
+      === (ECONOMY.REFINERY_DAILY_CAP / ECONOMY.REFINERY_GOLD_VALUE_PER_BAR) * ECONOMY.AETHER_PER_BAR);
 }
 
 // --- engine: outputs + bar-denominated upgrades ------------------------
@@ -266,7 +269,7 @@ function makePlayer() {
     && db.tables.aether_ledger.every((e) => e.reason === 'refinery:conversion' && e.delta === 1));
   t('diary keyed by global mint', db.tables.refinery_conversions[0].mint_key === refineryMintKey('u-a', 0)
     && db.tables.refinery_conversions[1].mint_key === refineryMintKey('u-a', 1));
-  t('claim reports the tally', r1.convertedTodayGold === 50 && r1.capRemainingGold === 950);
+  t('claim reports the tally', r1.convertedTodayGold === 200 && r1.capRemainingGold === 3800);
   t('checkpoint sealed after full conversion', !!r1.sealed && r1.sealed.coveredI === p.log.length);
   // Retry the identical claim: duplicates, no double credit.
   const r2 = await processRefineryClaim({ userId: 'u-a', log: p.log, tickCount: p.ti(), base: null }, db);
@@ -289,14 +292,14 @@ function makePlayer() {
     && row?.checkpoint_state?.bars === 0);
 }
 
-// --- cap: 1000 gold-value/day on the aether leg only ----------------------
+// --- cap: 4000 gold-value/day on the aether leg only ----------------------
 {
   const db = newDb();
-  // Pre-seed today's diary at 975 gold-value (39 bars worth).
+  // Pre-seed today's diary at 3900 gold-value (39 bars worth).
   for (let i = 0; i < 39; i++) {
     db.tables.refinery_conversions.push({
       id: `seed-${i}`, user_id: 'u-cap', mint_key: `refinery:u-cap:mint:old${i}`,
-      mint_index: -1 - i, gold_value: 25, aether_credited: 1,
+      mint_index: -1 - i, gold_value: 100, aether_credited: 1,
       idempotency_key: `seed-${i}`, created_at: new Date().toISOString(),
     });
   }
@@ -307,16 +310,16 @@ function makePlayer() {
   const r = await processRefineryClaim({ userId: 'u-cap', log: p.log, tickCount: p.ti(), base: null }, db);
   t('first mint converts up to the cap exactly', r.conversions[0].outcome === 'converted' && r.creditedAether === 1);
   t('second mint is capped, whole', r.conversions[1].outcome === 'capped' && r.conversions[1].converted === 0);
-  t('tally sits at the cap', r.convertedTodayGold === 1000 && r.capRemainingGold === 0 && r.capped === true);
+  t('tally sits at the cap', r.convertedTodayGold === 4000 && r.capRemainingGold === 0 && r.capped === true);
   t('seal does not pass the unconverted mint', r.sealed !== null
     && (await loadRefineryRow('u-cap', db)).checkpoint_state.barsMinted === 1);
 }
 {
-  // Headroom smaller than one bar (10): the mint waits, whole.
+  // Headroom smaller than one bar (50): the mint waits, whole.
   const db = newDb();
   db.tables.refinery_conversions.push({
     id: 'seed-x', user_id: 'u-part', mint_key: 'refinery:u-part:mint:old',
-    mint_index: -1, gold_value: 990, aether_credited: 39,
+    mint_index: -1, gold_value: 3950, aether_credited: 39,
     idempotency_key: 'seed-x', created_at: new Date().toISOString(),
   });
   const p = makePlayer();
@@ -383,7 +386,7 @@ function makePlayer() {
   t('restore round-trips the game', restored.output === 'aether' && restored.aetherMinted === 3
     && restored.bars === 2 && restored.crude === 40);
   const sum = await refinerySummary('u-save', db);
-  t('summary reads the diary, not the save', sum.convertedTodayGold === 0 && sum.capRemainingGold === 1000);
+  t('summary reads the diary, not the save', sum.convertedTodayGold === 0 && sum.capRemainingGold === 4000);
 }
 
 // --- aether ledger unit behavior -------------------------------------------
