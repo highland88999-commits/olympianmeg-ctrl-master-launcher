@@ -922,7 +922,9 @@ export default function BladeRunnerPage() {
                   <AscendedSouls ascended={soulState.ascended || []} />
                   <div className="flex justify-center gap-3 bg-black px-4 py-3">
                     <button type="button" onClick={() => setSoulView('stars')} className="flex h-14 w-14 items-center justify-center rounded-full border border-[#d4af37] bg-[#0a0a12] text-[11px] text-[#f5e6a8]">Stars</button>
-                    <button type="button" onClick={() => setSoulOpen(false)} className="flex h-14 w-14 items-center justify-center rounded-full border border-[#d4af37] bg-[#0a0a12] text-[11px] text-[#f5e6a8]">Dismiss</button>
+                    <OrbButton fn="close" size={56} accent="#d4af37" onClick={() => setSoulOpen(false)} ariaLabel="Dismiss">
+                      <span style={{ fontSize: 11 }}>Dismiss</span>
+                    </OrbButton>
                   </div>
                 </div>
               ) : (
