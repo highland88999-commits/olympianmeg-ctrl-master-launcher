@@ -18,6 +18,15 @@ import { apiGuard } from '@/lib/api-guard';
 import { accrueAffiliateCommission, stripeFeeCents } from '@/lib/affiliates/server';
 import { recordLedgerOrThrow } from '@/lib/ledger/write';
 
+// Flat platform fee per art sale, in cents — $1.00, Merlin's, whole.
+// The per-transaction fee (Merlin, Dec 10, 2026): every transaction where
+// a user makes money carries $1.00; the card fee comes out of the seller's
+// share and Olympus's $1 stays whole. Same pattern as Creator
+// (lib/creator/ledger.js CREATOR_PLATFORM_FEE_CENTS) and Store
+// (lib/store/creator-payouts.js). The seller is paid manually (as today);
+// the ledger row below is the record, and the manual payout is the net.
+const ART_PLATFORM_FEE_CENTS = 100; // Unexported on purpose: Next.js route modules may only export handlers/config.
+
 export const POST = apiGuard(async function POST(req) {
   const stripeKey = process.env.STRIPE_SECRET_KEY;
   const webhookSecret = process.env.STRIPE_ART_WEBHOOK_SECRET || process.env.STRIPE_WEBHOOK_SECRET;
@@ -144,14 +153,18 @@ export const POST = apiGuard(async function POST(req) {
     } catch (affErr) {
       console.error('Art webhook: affiliate accrual failed (non-fatal):', affErr?.message || affErr);
     }
-    // Unified ledger: the full sale goes to the seller today (the house
-    // takes no cut), so the seller net is the gross minus the card fee.
-    // Idempotent on the session id.
+    // Unified ledger: the seller net is the gross minus the real card
+    // fee AND the $1.00 platform fee (Merlin's, whole — the
+    // per-transaction fee, same as Creator/Store). The fee is carved
+    // from the seller's share; Olympus's $1 stays whole. A $1.00 sale
+    // nets $0, so no credit is written — the ledger row is the record
+    // and the manual payout is the net. Idempotent on the session id.
+    const sellerNetCents = Math.max(0, amountCents - feeCents - ART_PLATFORM_FEE_CENTS);
     await recordLedgerOrThrow(admin, {
       user_id: sellerUserId, surface: 'art', kind: 'payment',
       gross_cents: amountCents, stripe_fee_cents: feeCents,
-      platform_fee_cents: 0,
-      seller_net_cents: Math.max(0, amountCents - feeCents),
+      platform_fee_cents: ART_PLATFORM_FEE_CENTS,
+      seller_net_cents: sellerNetCents,
       currency: (session.currency || 'cad').toLowerCase(),
       processor: 'stripe', processor_reference: session.id, status: 'settled',
     });
