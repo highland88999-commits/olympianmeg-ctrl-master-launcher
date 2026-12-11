@@ -76,6 +76,8 @@ export default function Jupiter1BuildPanel({
   const calloutBg = texturePath(jupiter1MenuSurface('callout'));
   const cardBg = texturePath(jupiter1MenuSurface('card'));
   const collapsedBg = texturePath(jupiter1MenuSurface('collapsed'));
+  const swapFromBg = texturePath(jupiter1MenuSurface('swap-from'));
+  const swapToBg = texturePath(jupiter1MenuSurface('swap-to'));
 
   if (collapsed) {
     return (
@@ -250,13 +252,13 @@ export default function Jupiter1BuildPanel({
         <div style={{ marginTop: 10, borderTop: '1px solid #3a4a66', paddingTop: 8 }}>
           <div style={{ color: ACCENT, letterSpacing: 2, fontSize: 11 }}>TRADE — 3 → 1 (PROVISIONAL)</div>
           <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <select value={tradeFrom} onChange={(e) => setTradeFrom(e.target.value)} aria-label="Trade from material" style={tradeSelectStyle}>
+            <select value={tradeFrom} onChange={(e) => setTradeFrom(e.target.value)} aria-label="Trade from material" style={{ ...tradeSelectStyle, backgroundImage: swapFromBg ? `url(${swapFromBg})` : undefined, backgroundSize: 'cover' }}>
               {['iron-ore', 'silicon', 'titanium-ore', 'water-ice'].map((id) => (
                 <option key={id} value={id}>{materialById(id) ? materialById(id).name : id}</option>
               ))}
             </select>
             <span style={{ color: '#9fb2cc' }}>→</span>
-            <select value={tradeTo} onChange={(e) => setTradeTo(e.target.value)} aria-label="Trade to material" style={tradeSelectStyle}>
+            <select value={tradeTo} onChange={(e) => setTradeTo(e.target.value)} aria-label="Trade to material" style={{ ...tradeSelectStyle, backgroundImage: swapToBg ? `url(${swapToBg})` : undefined, backgroundSize: 'cover' }}>
               {['iron-ore', 'silicon', 'titanium-ore', 'water-ice'].map((id) => (
                 <option key={id} value={id}>{materialById(id) ? materialById(id).name : id}</option>
               ))}
