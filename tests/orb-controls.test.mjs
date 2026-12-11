@@ -54,7 +54,7 @@ test('Jupiter 2 page has no raw rectangular buttons left; fullscreen lives top-r
   assert.match(j2page, /ariaLabel="Enter fullscreen"/);
   assert.match(j2page, /ariaLabel="Exit fullscreen"/);
   assert.match(j2page, /position: 'absolute', right: 12, top: 12, zIndex: 9/);
-  assert.match(j2page, /<OrbButton ariaLabel="Jump" size=\{76\}/);
+  assert.match(j2page, /<OrbButton fn="jump" ariaLabel="Jump" size=\{76\}/);
   // JUMP is docked (the Hollow Earth mirror, Nov 16 ~02:35): free-
   // floating, draggable, its spot persisting per user — fullscreen
   // stays fixed top-right, never docked.
