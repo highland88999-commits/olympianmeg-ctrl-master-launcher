@@ -583,7 +583,7 @@ function TaskRow({ task, authedFetch, onRefresh }) {
               onChange={(e) => setRetryInputs(e.target.value)}
               rows={4}
               spellCheck={false}
-              className="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100"
+              className="ares-input w-full px-3 py-2 font-mono text-xs focus:border-fuchsia-400/60"
             />
             {retryError && <p className="text-sm text-red-400">{retryError}</p>}
             <div className="flex justify-end">
@@ -832,7 +832,7 @@ export default function CommandPanel({ command, authedFetch, onRefresh }) {
                 value={direction}
                 onChange={(e) => setDirection(e.target.value)}
                 placeholder="What do you want this agent to do?"
-                className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-3 text-base text-zinc-100"
+                className="ares-input mt-1 w-full px-4 py-3 text-base focus:border-fuchsia-400/60"
               />
               {kind === 'general' && (
                 <p className="mt-1 text-[12px] leading-relaxed text-zinc-400">
@@ -854,7 +854,7 @@ export default function CommandPanel({ command, authedFetch, onRefresh }) {
                 step="1"
                 value={fleetInput}
                 onChange={(e) => setFleetInput(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-3 text-base text-zinc-100"
+                className="ares-input mt-1 w-full px-4 py-3 text-base focus:border-fuchsia-400/60"
               />
             </div>
             <div>
@@ -865,7 +865,7 @@ export default function CommandPanel({ command, authedFetch, onRefresh }) {
                 onChange={(e) => setInputsJson(e.target.value)}
                 rows={6}
                 spellCheck={false}
-                className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100"
+                className="ares-input mt-1 w-full px-3 py-2 font-mono text-xs focus:border-fuchsia-400/60"
               />
             </div>
             {formError && <p className="text-sm text-red-400">{formError}</p>}
@@ -906,7 +906,7 @@ export default function CommandPanel({ command, authedFetch, onRefresh }) {
                 value={noteKey}
                 onChange={(e) => setNoteKey(e.target.value)}
                 placeholder="e.g. apple-count"
-                className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-3 text-base text-zinc-100"
+                className="ares-input mt-1 w-full px-4 py-3 text-base focus:border-fuchsia-400/60"
               />
             </div>
             <div>
@@ -918,7 +918,7 @@ export default function CommandPanel({ command, authedFetch, onRefresh }) {
                 rows={3}
                 spellCheck={false}
                 placeholder="What should the agents remember?"
-                className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100"
+                className="ares-input mt-1 w-full px-3 py-2 font-mono text-xs focus:border-fuchsia-400/60"
               />
             </div>
             {noteError && <p className="text-sm text-red-400">{noteError}</p>}
