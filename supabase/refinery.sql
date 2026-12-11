@@ -3,7 +3,7 @@
 -- (Merlin's corrected model, 2026-10-22: refinery state persists per
 -- account; molten gold converts to GOLD BARS — the upgrade currency,
 -- an internal uncapped loop — or to AETHER, the platform's true
--- currency, whose conversion leg is capped at 1000 gold-value/day).
+-- currency, whose conversion leg is capped at 4000 gold-value/day).
 --
 -- *** NOT RUN *** — staged only. Executes when Merlin gives the SQL
 -- green light. Until it runs, /api/economy/refinery/* answers
@@ -25,7 +25,7 @@
 --                        the server aether balance and is recorded
 --                        here). One row per converted tranche of a mint;
 --                        idempotency_key is unique. This diary is the
---                        daily-cap tally (1000 gold-value/day on the
+--                        daily-cap tally (4000 gold-value/day on the
 --                        aether leg) and the per-mint progress record
 --                        that makes partial conversions exact. The
 --                        aether balance itself lives in the aether
