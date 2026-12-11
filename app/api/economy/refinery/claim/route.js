@@ -5,7 +5,7 @@
 // The refinery's molten gold converts to gold BARS (upgrade currency —
 // an internal loop, no claim needed) or to AETHER, the true currency.
 // Aether mints are replay-proven (lib/economy/refinery.js) and credited
-// through the aether ledger under the refinery's own 1000 gold-value
+// through the aether ledger under the refinery's own 4000 gold-value
 // daily cap. Nothing else in the economy is touched by this route.
 
 import { NextResponse } from 'next/server';
