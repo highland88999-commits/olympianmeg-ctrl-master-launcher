@@ -60,11 +60,9 @@ export default function CrossoverScene({ gameRef, inputRef }) {
         rotation={[-Math.PI / 2, 0, 0]}
         repeat={[8, 14]}
       />
+      <SurfPlane surfaceId="ap-crossover-arena-sky" position={[0, 42, -150]} size={[340, 110]} />
       {/* Pyramid exterior landmark + ice cavern walls. */}
-      <mesh position={[0, 17, -86]} rotation={[0, Math.PI / 4, 0]}>
-        <coneGeometry args={[42, 34, 4]} />
-        <meshStandardMaterial color="#5a6a72" roughness={0.9} />
-      </mesh>
+      <SurfCylinder surfaceId="ap-crossover-pyramid-exterior" position={[0, 17, -86]} args={[0.1, 42, 34, 4]} rotation={[0, Math.PI / 4, 0]} />
       {[[-34, -20], [34, -20], [-34, 26], [34, 26]].map(([x, z], i) => (
         <SurfBox key={i} surfaceId="ap-crossover-ice-cavern" position={[x, 7, z]} size={[10, 14, 34]} />
       ))}
@@ -72,6 +70,8 @@ export default function CrossoverScene({ gameRef, inputRef }) {
       {[[-9, 40], [9, 40], [-13, 32], [13, 32]].map(([x, z], i) => (
         <SurfBox key={i} surfaceId="ap-crossover-expedition-camp" position={[x, 1.5, z]} size={[4.5, 3, 4.5]} />
       ))}
+      <SurfBox surfaceId="ap-crossover-arena-traps" position={[-12, 0.5, -12]} size={[5, 1, 5]} />
+      <SurfBox surfaceId="ap-crossover-arena-traps" position={[12, 0.5, -12]} size={[5, 1, 5]} />
       <SignBoard text="ICE CAMP" position={[0, 4.8, 34]} rotation={[0, Math.PI, 0]} width={6.5} accent="#9ad8e8" />
       <SurfBox surfaceId="ap-crossover-pyramid-entrance" position={[0, 4.5, 16]} size={[16, 9, 1.4]} />
       <SignBoard text="THE PYRAMID" position={[0, 10.2, 15.2]} rotation={[0, Math.PI, 0]} width={8} accent="#e8a35c" />
