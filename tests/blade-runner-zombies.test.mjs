@@ -1,0 +1,368 @@
+// tests/blade-runner-zombies.test.mjs — Blade Runner ZOMBIES pure logic.
+// Umbrella site per city, slow waves + every-10th fast, points/kill,
+// horn drops into the backpack shape, session reducer, multiplayer
+// trigger riding the presence vehicle string, wrap registry legality.
+// Run: node --test tests/blade-runner-zombies.test.mjs (from repo root)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { CITIES, PLAZA_RADIUS, STATIONS, makeCityBuildings, megastructureCollisionBoxes } from '../lib/blade-runner/world.js';
+import { addItem, countItem, emptyBackpackRecord } from '../lib/backpack/backpack.js';
+import {
+  DERIVED_NUMBERS,
+  HORNS,
+  ZOMBIE_TYPES,
+  advanceWaveIfCleared,
+  collectDrop,
+  createSession,
+  damagePlayer,
+  damageZombie,
+  decodeTriggerVehicle,
+  encodeTriggerVehicle,
+  hornBackpackItem,
+  hornCountsFromBackpackItems,
+  hornDropForKill,
+  isFastRound,
+  makeTrigger,
+  mergeTrigger,
+  mergeTriggers,
+  nextWave,
+  playerHitDamage,
+  playerStats,
+  pointsForKill,
+  rollHornDrop,
+  sanitizeTrigger,
+  sharedSpawnSeed,
+  spawnDue,
+  spawnPointFor,
+  stepSession,
+  triggerFromPresenceRows,
+  umbrellaSiteForCity,
+  umbrellaSites,
+  waveComposition,
+  zombieStats,
+} from '../lib/blade-runner/zombies.js';
+import {
+  BRZ_SURFACE_IDS,
+  BRZ_WRAPS,
+  allFallbacksLegal,
+  isBannedFallbackColor,
+  wrapForSurface,
+  wrapsByGroup,
+} from '../lib/blade-runner/zombies-wraps.js';
+
+// --- Umbrella sites: one per city, clear of plaza/mega/station -------------
+
+test('three Umbrella sites, one per city, deterministic', () => {
+  const sites = umbrellaSites();
+  assert.equal(sites.length, 3);
+  assert.deepEqual(sites.map((s) => s.city), ['teal-city', 'gold-city', 'orange-city']);
+  assert.deepEqual(umbrellaSites(), sites);
+  for (const site of sites) {
+    assert.equal(site.w, DERIVED_NUMBERS.buildingFootprintM);
+    assert.equal(site.d, DERIVED_NUMBERS.buildingFootprintM);
+    assert.equal(site.h, DERIVED_NUMBERS.buildingHeightM);
+    assert.equal(umbrellaSiteForCity(site.city).x, site.x);
+    assert.equal(umbrellaSiteForCity(CITIES.find((c) => c.key === site.city)).z, site.z);
+  }
+  assert.equal(umbrellaSiteForCity('nowhere-city'), null);
+});
+
+test('sites avoid plaza, megastructures and the east station; portal faces centre', () => {
+  for (const city of CITIES) {
+    const site = umbrellaSiteForCity(city);
+    const centreDist = Math.hypot(site.x - city.cx, site.z - city.cz);
+    assert.ok(centreDist - site.w / 2 > PLAZA_RADIUS, `${city.key} clear of plaza`);
+    assert.ok(centreDist + site.w / 2 < city.radius, `${city.key} inside city`);
+    const station = STATIONS.find((s) => s.city === city.key);
+    assert.ok(Math.hypot(site.x - station.x, site.z - station.z) >= DERIVED_NUMBERS.siteStationClearanceM);
+    for (const box of megastructureCollisionBoxes()) {
+      const ox = Math.min(site.x + site.w / 2, box.x + box.w / 2) - Math.max(site.x - site.w / 2, box.x - box.w / 2);
+      const oz = Math.min(site.z + site.d / 2, box.z + box.d / 2) - Math.max(site.z - site.d / 2, box.z - box.d / 2);
+      assert.ok(!(ox > 0 && oz > 0), `${city.key} overlaps a megastructure box`);
+    }
+    // Portal is on the centre-facing edge: closer to centre than the site,
+    // and facingYaw's forward vector points at the centre.
+    assert.ok(Math.hypot(site.portal.x - city.cx, site.portal.z - city.cz) < centreDist);
+    const fx = -Math.sin(site.facingYaw);
+    const fz = -Math.cos(site.facingYaw);
+    const toCentre = Math.hypot(city.cx - site.x, city.cz - site.z);
+    assert.ok(Math.abs(fx - (city.cx - site.x) / toCentre) < 0.02);
+    assert.ok(Math.abs(fz - (city.cz - site.z) / toCentre) < 0.02);
+    // Suppressed ids are real seeded buildings and few (site mostly clear).
+    const ids = new Set(makeCityBuildings(city).map((b) => b.id));
+    assert.ok(site.suppressedBuildingIds.length <= 4, `${city.key} suppresses ${site.suppressedBuildingIds.length}`);
+    for (const id of site.suppressedBuildingIds) assert.ok(ids.has(id));
+  }
+});
+
+// --- waves -------------------------------------------------------------------
+
+test('slow waves scale; every 10th wave is fast', () => {
+  assert.equal(isFastRound(10), true);
+  assert.equal(isFastRound(20), true);
+  assert.equal(isFastRound(9), false);
+  assert.equal(isFastRound(0), false);
+  const w1 = waveComposition(1);
+  const w5 = waveComposition(5);
+  const w9 = waveComposition(9);
+  assert.ok(w1.total < w5.total && w5.total < w9.total);
+  assert.equal(w1.fast, false);
+  assert.ok(w1.queue.every((t) => !ZOMBIE_TYPES[t].fast));
+  assert.equal(w1.counts['slow-heavy'], 0);
+  assert.ok(waveComposition(3).counts['slow-heavy'] > 0);
+  const w10 = waveComposition(10);
+  assert.equal(w10.fast, true);
+  assert.ok(w10.queue.every((t) => ZOMBIE_TYPES[t].fast));
+  assert.equal(w10.counts['fast-alpha'], 1);
+  assert.ok(w10.spawnIntervalMs < w9.spawnIntervalMs);
+  assert.equal(waveComposition(20).counts['fast-alpha'], 2);
+  assert.ok(waveComposition(20).total > w10.total);
+  // Queue length always matches counts; opener is never heavy/alpha.
+  for (const round of [1, 3, 9, 10, 11, 30, 99]) {
+    const w = waveComposition(round);
+    assert.equal(w.queue.length, w.total);
+    assert.equal(Object.values(w.counts).reduce((n, v) => n + v, 0), w.total);
+    assert.ok(!['slow-heavy', 'fast-alpha'].includes(w.queue[0]));
+  }
+  // Health scales with round; fast types outrun slow types.
+  assert.ok(zombieStats('slow-civilian', 9).health > zombieStats('slow-civilian', 1).health);
+  assert.ok(zombieStats('fast-runner', 10).speedMps > zombieStats('slow-civilian', 10).speedMps * 2);
+  assert.ok(zombieStats('fast-alpha', 10).health > zombieStats('slow-heavy', 10).health);
+});
+
+// --- points + horns ------------------------------------------------------------
+
+test('points per kill, points horn multiplies', () => {
+  assert.equal(pointsForKill('slow-civilian', null), ZOMBIE_TYPES['slow-civilian'].points);
+  assert.ok(pointsForKill('fast-alpha', null) > pointsForKill('slow-heavy', null));
+  assert.equal(pointsForKill('slow-civilian', { points: 2 }), Math.round(50 * 1.2));
+});
+
+test('horn effects stack into player stats', () => {
+  const base = playerStats(null);
+  assert.equal(base.maxHealth, DERIVED_NUMBERS.playerBaseHealth);
+  assert.equal(base.maxShield, 0);
+  const buffed = playerStats({ damage: 2, shield: 2, health: 1, speed: 3, points: 1, stamina: 2 });
+  assert.equal(buffed.maxHealth, base.maxHealth + DERIVED_NUMBERS.hornHealthPerHorn);
+  assert.equal(buffed.maxShield, 2 * DERIVED_NUMBERS.hornShieldPerHorn);
+  assert.equal(buffed.damageMultiplier, 1.3);
+  assert.ok(buffed.speedMps > base.speedMps);
+  assert.equal(buffed.maxStamina, base.maxStamina + 2 * DERIVED_NUMBERS.hornStaminaPerHorn);
+  assert.equal(playerHitDamage({ damage: 2 }, 20), 26);
+  assert.equal(playerHitDamage(null, null), DERIVED_NUMBERS.playerBaseDamage);
+  // Speed multiplier is capped no matter how many horns.
+  assert.ok(playerStats({ speed: 99 }).speedMultiplier <= DERIVED_NUMBERS.hornSpeedCapMultiplier);
+});
+
+test('horn drops: deterministic per kill, alpha always drops', () => {
+  const args = { seed: 'BRZ-test', round: 4, killIndex: 7, zombieType: 'slow-heavy' };
+  assert.equal(hornDropForKill(args), hornDropForKill(args));
+  for (let i = 0; i < 25; i++) {
+    const horn = hornDropForKill({ seed: 's', round: 10, killIndex: i, zombieType: 'fast-alpha' });
+    assert.ok(Object.hasOwn(HORNS, horn), `alpha drop ${horn}`);
+  }
+  assert.equal(rollHornDrop(() => 0.999, 'slow-civilian'), null);
+  assert.ok(Object.hasOwn(HORNS, rollHornDrop(() => 0, 'slow-civilian')));
+});
+
+test('horn backpack items stack in the real backpack record', () => {
+  let record = emptyBackpackRecord();
+  record = addItem(record, hornBackpackItem('damage'));
+  record = addItem(record, hornBackpackItem('damage'));
+  record = addItem(record, hornBackpackItem('shield'));
+  assert.equal(countItem(record, 'brz-horn-damage'), 2);
+  assert.equal(record.items.filter((i) => i.id === 'brz-horn-damage').length, 1, 'one stacked pile');
+  assert.deepEqual(hornCountsFromBackpackItems(record.items), {
+    damage: 2, shield: 1, health: 0, speed: 0, points: 0, stamina: 0,
+  });
+  assert.equal(hornBackpackItem('nope'), null);
+});
+
+// --- session reducer -----------------------------------------------------------
+
+test('session: spawns from the building, kill scores, wave advances when cleared', () => {
+  let session = createSession({ cityKey: 'gold-city', startedAtMs: 1000 });
+  assert.equal(session.mode, 'single');
+  assert.equal(session.round, 1);
+  assert.equal(session.phase, 'active');
+  const site = umbrellaSiteForCity('gold-city');
+  const first = spawnDue(session, 1000);
+  session = first.session;
+  assert.equal(first.spawned.length, 1);
+  assert.ok(Math.hypot(first.spawned[0].x - site.x, first.spawned[0].z - site.z) < 30, 'emerges at the building');
+  // Interval gate: nothing more due at the same instant.
+  assert.equal(spawnDue(session, 1000).spawned.length, 0);
+  // Deterministic spawn points for the same seed/index.
+  assert.deepEqual(spawnPointFor(session, 3), spawnPointFor(session, 3));
+
+  // Kill everything in wave 1, spawning as due; points accumulate.
+  let now = 1000;
+  let guard = 0;
+  while (session.spawnQueue.length || session.zombies.length) {
+    now += 2000;
+    session = spawnDue(session, now).session;
+    for (const zombie of [...session.zombies]) {
+      const hit = damageZombie(session, zombie.id, 9999, { playerId: 'player-1', nowMs: now });
+      session = hit.session;
+      assert.equal(hit.killed, true);
+      assert.ok(hit.pointsAwarded > 0);
+    }
+    assert.ok(++guard < 200);
+  }
+  assert.equal(session.totalKills, waveComposition(1).total);
+  assert.ok(session.players['player-1'].points > 0);
+  assert.equal(session.totalPoints, session.players['player-1'].points);
+
+  const adv = advanceWaveIfCleared(session, now);
+  assert.equal(adv.advanced, true);
+  assert.equal(adv.session.phase, 'intermission');
+  const stepped = stepSession(adv.session, now + DERIVED_NUMBERS.intermissionMs);
+  assert.equal(stepped.session.round, 2);
+  assert.equal(stepped.session.phase, 'active');
+  assert.ok(stepped.spawned.length >= 1);
+});
+
+test('session: non-killing hit scores nothing; drop collect applies horn', () => {
+  let session = createSession({ cityKey: 'teal-city', startedAtMs: 0 });
+  // Jump to a fast wave and kill the alpha for a guaranteed horn.
+  session = nextWave(session, 0);
+  for (let r = 3; r <= 10; r++) session = nextWave(session, 0);
+  assert.equal(session.round, 10);
+  assert.equal(session.fastRound, true);
+  let now = 0;
+  let alphaDrop = null;
+  let guard = 0;
+  while (!alphaDrop && guard++ < 100) {
+    now += 1000;
+    session = spawnDue(session, now).session;
+    const alpha = session.zombies.find((z) => z.type === 'fast-alpha');
+    if (!alpha) continue;
+    const chip = damageZombie(session, alpha.id, 1, { playerId: 'player-1', nowMs: now });
+    assert.equal(chip.killed, false);
+    assert.equal(chip.pointsAwarded, 0);
+    session = chip.session;
+    const kill = damageZombie(session, alpha.id, 99999, { playerId: 'player-1', nowMs: now });
+    session = kill.session;
+    alphaDrop = kill.drop;
+  }
+  assert.ok(alphaDrop, 'alpha dropped a horn');
+  const before = { ...session.players['player-1'].hornCounts };
+  const got = collectDrop(session, alphaDrop.id, 'player-1');
+  assert.equal(got.collected, true);
+  assert.equal(got.backpackItem.id, HORNS[alphaDrop.horn].backpackId);
+  assert.equal(got.session.players['player-1'].hornCounts[alphaDrop.horn], before[alphaDrop.horn] + 1);
+  assert.equal(got.session.drops.length, 0);
+});
+
+test('session: shield absorbs before health; all downed ends the run', () => {
+  let session = createSession({
+    cityKey: 'orange-city', startedAtMs: 0, playerIds: ['a', 'b'],
+    hornsByPlayer: { a: { shield: 2, health: 1 } },
+  });
+  assert.equal(session.players.a.shield, 50);
+  assert.equal(session.players.a.maxHealth, 125);
+  let hit = damagePlayer(session, 'a', 30, { nowMs: 1 });
+  session = hit.session;
+  assert.equal(hit.shieldAbsorbed, 30);
+  assert.equal(hit.healthLost, 0);
+  hit = damagePlayer(session, 'a', 40, { nowMs: 2 });
+  session = hit.session;
+  assert.equal(hit.shieldAbsorbed, 20);
+  assert.equal(hit.healthLost, 20);
+  session = damagePlayer(session, 'a', 9999, { nowMs: 3 }).session;
+  assert.equal(session.players.a.downed, true);
+  assert.notEqual(session.phase, 'ended', 'b still standing');
+  session = damagePlayer(session, 'b', 9999, { nowMs: 4 }).session;
+  assert.equal(session.phase, 'ended');
+});
+
+// --- multiplayer trigger ---------------------------------------------------------
+
+test('trigger: sanitize, merge earliest-wins, shared seed', () => {
+  const now = 1_800_000_000_000;
+  const t1 = makeTrigger({ cityKey: 'teal-city', triggeredBy: 'merlin', atMs: now - 5000, nonce: 'a' });
+  const t2 = makeTrigger({ cityKey: 'gold-city', triggeredBy: 'other', atMs: now - 1000, nonce: 'b' });
+  assert.ok(t1 && t2 && t1.id !== t2.id);
+  assert.equal(mergeTrigger(t2, t1, now).id, t1.id, 'earliest wins');
+  assert.equal(mergeTriggers([t2, null, t1], now).id, t1.id);
+  assert.equal(sharedSpawnSeed(t1), sharedSpawnSeed({ ...t1 }));
+  assert.notEqual(sharedSpawnSeed(t1), sharedSpawnSeed(t2));
+  // Junk and stale/future records are rejected.
+  assert.equal(sanitizeTrigger({ id: 'x', city: 'teal-city', atMs: now }, now), null);
+  assert.equal(sanitizeTrigger({ ...t1, city: 'moon' }, now), null);
+  assert.equal(sanitizeTrigger({ ...t1, atMs: now - DERIVED_NUMBERS.triggerTtlMs - 1 }, now), null);
+  assert.equal(sanitizeTrigger({ ...t1, atMs: now + DERIVED_NUMBERS.triggerFutureSkewMs + 1 }, now), null);
+  assert.equal(makeTrigger({ cityKey: 'moon', atMs: now }), null);
+});
+
+test('trigger rides the presence vehicle string within budget', () => {
+  const now = 1_800_000_000_000;
+  const trigger = makeTrigger({ cityKey: 'orange-city', triggeredBy: 'merlin', atMs: now - 2000, nonce: 'z' });
+  const vehicle = encodeTriggerVehicle(trigger, 'walker');
+  assert.ok(vehicle.length <= DERIVED_NUMBERS.vehicleStringMaxLength, vehicle);
+  const decoded = decodeTriggerVehicle(vehicle, now);
+  assert.equal(decoded.vehicle, 'walker');
+  assert.equal(decoded.trigger.city, 'orange-city');
+  assert.equal(decoded.trigger.id, trigger.id);
+  assert.ok(Math.abs(decoded.trigger.atMs - trigger.atMs) < 1000, 'second precision');
+  // Plain and malformed vehicle strings carry no trigger.
+  assert.equal(decodeTriggerVehicle('spinner', now).trigger, null);
+  assert.equal(decodeTriggerVehicle('walker|brz1.x.abc.defghij', now).trigger, null);
+  assert.equal(decodeTriggerVehicle('walker|junk', now).trigger, null);
+  // Presence rows: earliest live trigger among peers wins.
+  const later = makeTrigger({ cityKey: 'gold-city', triggeredBy: 'b', atMs: now - 500, nonce: 'q' });
+  const winner = triggerFromPresenceRows([
+    { vehicle: 'spinner' },
+    { vehicle: encodeTriggerVehicle(later, 'orb') },
+    { vehicle },
+  ], now);
+  assert.equal(winner.id, trigger.id);
+  // A triggered session is multiplayer with the shared seed.
+  const session = createSession({ trigger, playerIds: ['a', 'b'], startedAtMs: now });
+  assert.equal(session.mode, 'multi');
+  assert.equal(session.city, 'orange-city');
+  assert.equal(session.seed, sharedSpawnSeed(trigger));
+  const peer = createSession({ trigger: decoded.trigger, playerIds: ['c'], startedAtMs: now });
+  assert.equal(peer.seed, session.seed, 'peers derive the same spawn seed');
+});
+
+// --- wrap registry ---------------------------------------------------------------
+
+test('wrap registry: every surface id, provisional path, legal fallbacks', () => {
+  const expected = [
+    'brz-building-tower-facade', 'brz-building-tower-crown', 'brz-building-window-band',
+    'brz-building-podium-facade', 'brz-building-portal-surround', 'brz-building-umbrella-mark',
+    'brz-building-signage-band', 'brz-building-lobby-walls', 'brz-building-lobby-floor',
+    'brz-building-lab-walls', 'brz-building-lab-floor', 'brz-building-spawn-door',
+    'brz-building-spawn-dark', 'brz-building-rooftop', 'brz-building-barricade-props',
+    'brz-zombie-slow-civilians', 'brz-zombie-slow-staff', 'brz-zombie-slow-heavy',
+    'brz-zombie-fast-runners', 'brz-zombie-fast-alpha', 'brz-zombie-emergence',
+    'brz-zombie-soul-wisp', 'brz-zombie-horde-silhouette',
+    'brz-horn-damage', 'brz-horn-shield', 'brz-horn-health', 'brz-horn-speed',
+    'brz-horn-points', 'brz-horn-stamina', 'brz-horn-backpack-icons', 'brz-horn-drop-ring',
+    'brz-ui-mode-banner', 'brz-ui-menu-row', 'brz-ui-god-menu-banner', 'brz-ui-loading-art',
+    'brz-ui-wave-banner', 'brz-ui-fast-wave-banner', 'brz-ui-points-counter',
+    'brz-ui-results-panel', 'brz-ui-orb-sheet-mode', 'brz-ui-orb-sheet-backpack',
+    'brz-ui-info-block',
+  ];
+  assert.deepEqual([...BRZ_SURFACE_IDS].sort(), [...expected].sort());
+  assert.equal(wrapsByGroup('building').length, 15);
+  assert.equal(wrapsByGroup('zombie').length, 8);
+  assert.equal(wrapsByGroup('horn').length, 8);
+  assert.equal(wrapsByGroup('ui').length, 11);
+  for (const id of expected) {
+    const wrap = wrapForSurface(id);
+    assert.equal(wrap.path, `/textures/blade-runner/zombies/${id}.webp`);
+    assert.equal(wrap.filePath, `public/textures/blade-runner/zombies/${id}.webp`);
+    assert.ok(wrap.repeat.x >= 1 && wrap.repeat.y >= 1);
+    assert.ok(!isBannedFallbackColor(wrap.fallback.color), `${id} fallback`);
+    assert.ok(!isBannedFallbackColor(wrap.fallback.emissive), `${id} emissive`);
+  }
+  assert.equal(allFallbacksLegal(), true);
+  assert.equal(isBannedFallbackColor('#ffffff'), true);
+  assert.equal(isBannedFallbackColor('#ff00ff'), true);
+  assert.equal(wrapForSurface('brz-nope'), null);
+  // Zombie/horn logic surfaces all exist in the registry.
+  for (const t of Object.values(ZOMBIE_TYPES)) assert.ok(BRZ_WRAPS[t.surfaceId], t.surfaceId);
+  for (const h of Object.values(HORNS)) assert.ok(BRZ_WRAPS[h.surfaceId], h.surfaceId);
+});
