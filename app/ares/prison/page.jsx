@@ -29,6 +29,8 @@ import { Canvas } from '@react-three/fiber';
 import { supabase } from '@/lib/supabase';
 import { useSceneContextGuard } from '@/components/SceneContextGuard';
 import { PrisonScene, createPrisonWalker } from './world3d';
+import { PRISON_HALL } from '@/lib/ares/prison';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { mergePrisonerRows, PRISON_CAPACITY, PRISON_CELL } from '@/lib/ares/prison';
 import { assignGrownCells } from '@/lib/ares/prison-expansion';
 import PrisonerReport from '@/components/ares/PrisonerReport';
@@ -197,6 +199,28 @@ export default function AresPrison() {
   const walkerRef = useRef(null);
   if (!walkerRef.current) walkerRef.current = createPrisonWalker();
   const inputRef = useRef({ fwd: 0, strafe: 0, sprint: false, lookDx: 0 });
+
+  // Spawn persistence + return-to-base: resume where you left in
+  // the hall; BASE is the entrance spawn. The walker exists from
+  // first render, so the restore lands immediately; BASE only
+  // offers itself once the gate + PIN are open.
+  useWorldPersistence({
+    key: 'ares-prison', route: '/ares/prison', label: 'Prison entrance',
+    base: {
+      x: PRISON_HALL.spawn.x, y: 0, z: PRISON_HALL.spawn.z,
+      yaw: PRISON_HALL.spawn.yaw, pitch: 0,
+    },
+    canReturn: () => gate === 'open' && pinUnlocked && !rosterOpen && !reportForm,
+    getPose: () => {
+      const w = walkerRef.current;
+      return { x: w.pos.x, y: w.pos.y || 0, z: w.pos.z, yaw: w.yaw, pitch: w.pitch || 0 };
+    },
+    setPose: (pose) => {
+      const w = walkerRef.current;
+      w.pos.x = pose.x; w.pos.z = pose.z; w.yaw = pose.yaw; w.pitch = pose.pitch || 0;
+      w.jumpY = 0; w.jumpV = 0; w.grounded = true;
+    },
+  });
   const keysRef = useRef(new Set());
   const dragRef = useRef({ active: false, lastX: 0 });
   const stickRef = useRef({ id: null, ox: 0, oy: 0 });
