@@ -71,7 +71,7 @@ export default function AlienPage() {
         h.eggSac ? `Queen ${h.queenHealth} · egg-sac intact` : 'Egg-sac destroyed',
       ]}
       portal={{
-        enabled: false, // crossover lands in stage 3 — portal frame reads coming soon until then
+        enabled: true,
         x: ALIEN_PORTAL.x,
         z: ALIEN_PORTAL.z,
         href: '/alien-predator',
