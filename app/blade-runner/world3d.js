@@ -125,6 +125,10 @@ import {
   spinnerStep,
 } from '@/lib/blade-runner/spinner';
 import { OrbModel, OrbRig } from './OrbCraft';
+// ZOMBIES mode: Umbrella Corp building sites (one per city) + the
+// mode's 3D seat (building, zombie figures, horn drops, tracer).
+import { umbrellaSites } from '@/lib/blade-runner/zombies';
+import { ZombiesScene } from '@/components/blade-runner/ZombiesScene';
 // TERRAIN (Dec 6): ground texture data + draw lists (seeded, node-safe);
 // the painters below only execute them.
 import {
@@ -1577,7 +1581,15 @@ function useDisposeOnUnmount(list) {
 // while its city renders.
 function CitySilhouette({ city }) {
   const meshRef = useRef(null);
-  const boxes = useMemo(() => silhouetteBoxes(city), [city]);
+  const boxes = useMemo(() => {
+    const site = umbrellaSites().find((s) => s.city === city.key);
+    const seeded = silhouetteBoxes(city).filter((b) => !site
+      || Math.abs(b.x - site.x) >= (b.w + site.w) / 2
+      || Math.abs(b.z - site.z) >= (b.d + site.d) / 2);
+    // The Umbrella tower holds its skyline spot while the city is cut.
+    if (site) seeded.push({ x: site.x, z: site.z, w: site.w, d: site.d, h: site.h, rot: 0, kind: 'building' });
+    return seeded;
+  }, [city]);
   const colors = useMemo(() => ({
     building: silhouetteColor(city),
     mega: silhouetteMegaColor(city),
@@ -3186,9 +3198,25 @@ function ProjectionLights({ world }) {
 
 // --- the scene --------------------------------------------------------------
 
-export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinnerRef, orbRef, onOrbLand, onRegion, onHud, reduced, rigFrameRef, cameraRef, interiorRef, interiorFadeRef, mountedInteriorsRef, projectionRef, cutoffRef, vaultOrbs, vaultForming, vaultSlottedId }) {
-  const world = useMemo(() => makeWorld(BLADE_RUNNER_SEED), []);
-  const allBuildings = useMemo(() => world.cities.flatMap((c) => c.buildings), [world]);
+export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinnerRef, orbRef, onOrbLand, onRegion, onHud, reduced, rigFrameRef, cameraRef, interiorRef, interiorFadeRef, mountedInteriorsRef, projectionRef, cutoffRef, vaultOrbs, vaultForming, vaultSlottedId, zombiesRef }) {
+  const umbrella = useMemo(() => umbrellaSites(), []);
+  // ZOMBIES: the seeded buildings overlapping each Umbrella site are
+  // suppressed — visually (the city fabric never instances them) and
+  // in collision (they leave allBuildings below). The Umbrella box
+  // itself joins allBuildings, so it collides and its roof (90 m)
+  // is standable/landable like any other roof.
+  const world = useMemo(() => {
+    const w = makeWorld(BLADE_RUNNER_SEED);
+    const suppressed = new Set(umbrella.flatMap((s) => s.suppressedBuildingIds));
+    return {
+      ...w,
+      cities: w.cities.map((c) => ({ ...c, buildings: c.buildings.filter((b) => !suppressed.has(b.id)) })),
+    };
+  }, [umbrella]);
+  const allBuildings = useMemo(() => [
+    ...world.cities.flatMap((c) => c.buildings),
+    ...umbrella.map((s) => ({ id: s.id, city: s.city, x: s.x, z: s.z, w: s.w, d: s.d, h: s.h, rot: 0 })),
+  ], [world, umbrella]);
   // ROOFS (Dec 7): the collision set adds the megastructure boxes
   // (Tyrell tiers, Wallace slab, Vegas torso) — the seeded list does
   // not include them, so without these the spinner and the walker pass
@@ -3282,7 +3310,13 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       lookPitchRef.current = lookPitchStep(lookPitchRef.current, input.lookDy || 0);
       input.lookDx = 0;
       input.lookDy = 0;
-      const speed = input.run ? RUN_SPEED : WALK_SPEED;
+      // ZOMBIES horns: the speed horn multiplies walk/run speed and
+      // an empty stamina bar stops the sprint, while a session runs.
+      const zState = zombiesRef && zombiesRef.current;
+      const zActive = !!(zState && zState.session && zState.session.phase !== 'ended');
+      const canRun = !zActive || (zState.stamina ?? 1) > 0;
+      const speed = (input.run && canRun ? RUN_SPEED : WALK_SPEED)
+        * (zActive ? (zState.speedMultiplier || 1) : 1);
       const fx = -Math.sin(playerRef.current.yaw);
       const fz = -Math.cos(playerRef.current.yaw);
       const rx = Math.cos(playerRef.current.yaw);
@@ -3664,6 +3698,9 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       <OrbRig inputRef={inputRef} modeRef={modeRef} orbRef={orbRef} playerRef={playerRef} onOrbLand={onOrbLand} buildings={allBuildings} />
       <Rain playerRef={playerRef} />
       <StationPads reduced={reduced} />
+      {/* ZOMBIES: Umbrella buildings + horde + horn drops. Inside the
+          street group, so it hides while the walker is in an interior. */}
+      <ZombiesScene zombiesRef={zombiesRef} activeCityKeys={activeCityKeys} reduced={reduced} />
       {/* Interior portal frames — on the street, on each
           building's sign face. They hide with the street while inside. */}
       {/* Render cutoff: a portal frame mounts only with its city — it
