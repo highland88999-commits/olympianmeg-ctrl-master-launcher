@@ -36,6 +36,7 @@ import { createWalker, stepWalker, walkerCamera } from '../../../lib/world/walk-
 import { dragLookStep } from '../../../lib/world/controls-core.js';
 import { dampLookAngle } from '../../../lib/planet-walker.js';
 import { SANDSTONE_IMAGE } from '../../../lib/hamunaptra/sand-texture.js';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
 
 const SAND_COLOR = "#c2b280";
 const TORCH_COLOR = "#ff8800";
@@ -75,7 +76,7 @@ function applyTrueScaleUV(geometry, scaleX, scaleY) {
     }
 }
 
-export default function HamunaptraUniverseScene({ moveRef, jumpRef } = {}) {
+export default function HamunaptraUniverseScene({ moveRef, jumpRef, persistPose = false } = {}) {
     const { gl } = useThree();
 
     // 🚀 GAME STATE
@@ -168,6 +169,29 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef } = {}) {
     // stays snappy: the ease runs at 10/s, so a hop settles in
     // ~0.15 s.
     const camYRef = useRef(HAMUNAPTRA_EYE);
+
+    // Spawn persistence + return-to-base — standalone /hamunaptra
+    // route only (persistPose); the Skyscraper plot mount passes
+    // no flag and registers nothing. BASE is the spawn viewpoint
+    // facing the pyramids. The look targets move with the pose so
+    // the frame loop's ease never undoes the restore.
+    useWorldPersistence({
+        key: persistPose ? 'hamunaptra' : null, route: '/hamunaptra',
+        label: 'Hamunaptra spawn',
+        base: { x: 0, y: 0, z: 1000, yaw: 0, pitch: 0 },
+        getPose: () => {
+            const w = walkerRef.current;
+            return { x: w.pos.x, y: w.pos.y || 0, z: w.pos.z, yaw: yawTarget.current, pitch: pitchTarget.current };
+        },
+        setPose: (pose) => {
+            const w = walkerRef.current;
+            w.pos.x = pose.x; w.pos.z = pose.z;
+            w.yaw = pose.yaw; w.pitch = pose.pitch || 0;
+            w.jumpY = 0; w.jumpV = 0; w.grounded = true;
+            yawTarget.current = pose.yaw;
+            pitchTarget.current = pose.pitch || 0;
+        },
+    });
 
     // Drag-look: pointer handlers on the canvas (the shared
     // dragLookStep — a full swipe turns 180°). The drag turns the
