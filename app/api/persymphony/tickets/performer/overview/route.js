@@ -2,12 +2,13 @@
 // GET -> signed-in performer's dashboard: their shows with per-show ledgers
 // plus totals. LEDGER ONLY — no payouts are created or moved anywhere here.
 //
-// Ledger math (identical for every venue type):
+// Ledger math (identical for every venue type; Merlin, Dec 11, 2026):
 //   gross  = sum(ticket amount_cents)
 //   fees   = sum(ticket stripe_fee_cents)
 //   net    = gross - fees
-//   platform (10% of net) -> the house
-//   performer (90% of net) -> ledger balance (paid out in a later phase)
+//   Olympus take = 10% of net + $1.00 per transaction (checkout session)
+//   performer = net - Olympus take, floored at $0 -> ledger balance
+//   (paid out in a later phase)
 export const dynamic = 'force-dynamic';
 
 import { apiGuard } from '@/lib/api-guard';
@@ -48,7 +49,7 @@ export const GET = apiGuard(async function GET(req) {
   if (showIds.length) {
     const { data: tickets, error: tErr } = await admin
       .from('ps_tickets')
-      .select('show_id, amount_cents, stripe_fee_cents, status')
+      .select('show_id, amount_cents, stripe_fee_cents, status, stripe_session_id')
       .in('show_id', showIds);
     if (tErr) throw tErr;
     for (const t of tickets || []) {
