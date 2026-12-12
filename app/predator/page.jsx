@@ -73,7 +73,7 @@ export default function PredatorPage() {
         mixBlendMode: 'screen',
       } : null)}
       portal={{
-        enabled: false, // crossover lands in stage 3
+        enabled: true,
         x: PREDATOR_PORTAL.x,
         z: PREDATOR_PORTAL.z,
         href: '/alien-predator',
