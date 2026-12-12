@@ -29,6 +29,7 @@ import { useRouter } from 'next/navigation';
 import * as THREE from 'three';
 import ControlsCore from '@/components/world/ControlsCore';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { createWalker, stepWalker, applyLook } from '@/lib/world/walk-controls';
 import { createKeyInput, attachDragLook } from '@/lib/world/walk-input';
 import { buildMallWorld } from '@/components/mall/MallWorld';
@@ -79,6 +80,23 @@ export default function MallExperience({ listings = [] }) {
   const portalArmedRef = useRef(true);
   const portalFiredAtRef = useRef(0);
   const noticeTimerRef = useRef(null);
+  // Spawn persistence + return-to-base (Merlin, Dec 11, 2026): the mall
+  // remembers where you left; BASE returns to the concourse spawn.
+  useWorldPersistence({
+    key: 'hermes-mall', route: '/hermes', label: 'Hermes mall',
+    base: { x: MALL_SPAWN.x, y: 0, z: MALL_SPAWN.z, yaw: MALL_SPAWN.yaw, pitch: 0 },
+    getPose: () => {
+      const w = walkerRef.current;
+      return w ? { x: w.pos.x, y: w.pos.y || 0, z: w.pos.z, yaw: w.yaw, pitch: w.pitch || 0 }
+        : { x: MALL_SPAWN.x, y: 0, z: MALL_SPAWN.z, yaw: MALL_SPAWN.yaw, pitch: 0 };
+    },
+    setPose: (pose) => {
+      const w = walkerRef.current;
+      if (!w) return;
+      w.pos.x = pose.x; w.pos.z = pose.z; w.yaw = pose.yaw; w.pitch = pose.pitch || 0;
+      insideRef.current = null;
+    },
+  });
 
   // Fullscreen BY DEFAULT (Merlin, Dec 5 ~18:26 — the Nov 24 dive
   // round's pattern, Jupiter 2 / Earth 2 / Earth 3 / Earth 4): the
