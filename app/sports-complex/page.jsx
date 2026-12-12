@@ -41,6 +41,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useRouter } from 'next/navigation';
 import WalkJoystick from '@/components/world/WalkJoystick';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { useRadio } from '@/components/radio/RadioProvider';
 import PortalSuckOverlay from '@/components/concourse/PortalSuckOverlay';
@@ -216,6 +217,8 @@ export default function SportsComplexPage() {
   const [lavaToast, setLavaToast] = useState(null);
   const toastTimerRef = useRef(null);
   const lavaRespawnsRef = useRef(0);
+  const walkerRef = useRef(null);
+  const portalGraceUntilRef = useRef(0);
 
   // The suck-in video finished: travel engages — the vortex ride, then
   // the sport. Reduced motion skips the ride and navigates at once
@@ -292,6 +295,7 @@ export default function SportsComplexPage() {
     // primitives the training ground uses; no per-world control copy).
     // Spawn: the south end of the stone path, facing the podium.
     const walker = createWalker({ x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw });
+    walkerRef.current = walker;
     const joy = joyRef.current;
     const keys = createKeyInput();
     keys.attach();
@@ -981,7 +985,7 @@ export default function SportsComplexPage() {
         }
       }
       // Walk through a portal to enter its sport.
-      if (!enteredRef.current && !suckingRef.current && !enteringRef.current) {
+      if (!enteredRef.current && !suckingRef.current && !enteringRef.current && Date.now() > portalGraceUntilRef.current) {
         for (const p of portals) {
           const d = Math.hypot(walker.pos.x - p.x, walker.pos.z - p.z);
           if (suppressedRef.current && suppressedRef.current.key === p.key) {
@@ -1066,6 +1070,30 @@ export default function SportsComplexPage() {
       if (renderer.domElement.parentNode === container) container.removeChild(renderer.domElement);
     };
   }, []);
+
+
+  // Spawn persistence + return-to-base: resume where you left on
+  // the island; BASE is the stone-path spawn. A restore near a
+  // portal ring gets a grace window so it never sucks you in
+  // before you have seen where you landed.
+  useWorldPersistence({
+    key: 'sports-complex', route: '/sports-complex', label: 'Sports Complex path',
+    base: { x: SPAWN.x, y: 0, z: SPAWN.z, yaw: SPAWN.yaw, pitch: 0 },
+    canReturn: () => !!walkerRef.current && !suckingRef.current && !enteringRef.current,
+    getPose: () => {
+      const w = walkerRef.current;
+      return w
+        ? { x: w.pos.x, y: w.pos.y || 0, z: w.pos.z, yaw: w.yaw, pitch: w.pitch || 0 }
+        : { x: SPAWN.x, y: 0, z: SPAWN.z, yaw: SPAWN.yaw, pitch: 0 };
+    },
+    setPose: (pose) => {
+      const w = walkerRef.current;
+      if (!w) return;
+      w.pos.x = pose.x; w.pos.z = pose.z; w.yaw = pose.yaw; w.pitch = pose.pitch || 0;
+      w.jumpY = 0; w.jumpV = 0; w.grounded = true;
+      portalGraceUntilRef.current = Date.now() + 3000;
+    },
+  });
 
   return (
     <div ref={containerRef} style={{ position: 'relative', width: '100%', height: '100dvh', overflow: 'hidden', background: '#160a05' }}>
