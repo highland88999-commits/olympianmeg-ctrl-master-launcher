@@ -10,8 +10,10 @@
 // with one photo in either hall (ADD GLOBE orb).
 //
 // Universal controls (the one shared core): joystick fixed
-// bottom-left, JUMP orb, hint pill fading after 5 s, fullscreen orb
-// top-right, drag to look. No backpack, no merchant, no FIRE here.
+// bottom-left, JUMP orb, fullscreen orb top-right, drag to look.
+// The world info block fades 7 s after load (the standing rule);
+// tapping its area brings it back until tapped again. No backpack,
+// no merchant, no FIRE here.
 
 'use client';
 
@@ -65,6 +67,12 @@ export default function KrampusPage() {
   const [padNotice, setPadNotice] = useState('');
   const [fullscreen, setFullscreen] = useState(false);
   const [worldCounts, setWorldCounts] = useState(null);
+  // 7-second info rule: fade once on mount; tap area toggles after.
+  const [infoHidden, setInfoHidden] = useState(false);
+  useEffect(() => {
+    const fade = setTimeout(() => setInfoHidden(true), 7000);
+    return () => clearTimeout(fade);
+  }, []);
   const [addOpen, setAddOpen] = useState(false);
   const [addHall, setAddHall] = useState('friends');
   const [claimSlot, setClaimSlot] = useState(null); // null | { hall, slot } — the empty globe being claimed
@@ -165,18 +173,27 @@ export default function KrampusPage() {
         }
       };
       window.addEventListener('pointerdown', unmuteWorldVideos, { once: true });
-      let padVideoTextures = {};
-      let floorVideoTexture = null;
-      try {
-        padVideoTextures = {
-          'middle-earth': new THREE.VideoTexture(makeLoopVideo('/videos/portals/middle-earth.mp4')),
-          hell: new THREE.VideoTexture(makeLoopVideo('/videos/portals/hell.mp4')),
-          fortress: new THREE.VideoTexture(makeLoopVideo('/videos/portals/fortress-of-solitude.mp4')),
-        };
-        floorVideoTexture = new THREE.VideoTexture(makeLoopVideo('/videos/krampus-blizzard-floor.mp4'));
-      } catch { padVideoTextures = {}; floorVideoTexture = null; }
+      // Loadeddata-gated video faces: the world builds on its CGI
+      // faces first; each video swaps in only once it actually has
+      // data, so a missing/failed file never blacks a pad or the
+      // floor (the remake-swap guard).
+      const padVideoEls = {
+        'middle-earth': makeLoopVideo('/videos/portals/middle-earth.mp4'),
+        hell: makeLoopVideo('/videos/portals/hell.mp4'),
+        fortress: makeLoopVideo('/videos/portals/fortress-of-solitude.mp4'),
+      };
+      const floorVideoEl = makeLoopVideo('/videos/krampus-blizzard-floor.mp4');
 
-      const world = buildKrampusWorld(THREE, scene, { friends, userGlobes, padVideoTextures, floorVideoTexture });
+      const world = buildKrampusWorld(THREE, scene, { friends, userGlobes });
+      const wireVideo = (el, apply) => {
+        if (!el) return;
+        if (el.readyState >= 2) { try { apply(el); } catch {} return; }
+        el.addEventListener('loadeddata', () => { try { apply(el); } catch {} }, { once: true });
+      };
+      for (const [key, el] of Object.entries(padVideoEls)) {
+        wireVideo(el, (v) => world.setPadVideoTexture(key, v));
+      }
+      wireVideo(floorVideoEl, (v) => world.setFloorVideoTexture(v));
       setWorldCounts(world.counts);
       engineRef.current.world = world;
       engineRef.current.camera = camera;
@@ -901,23 +918,51 @@ export default function KrampusPage() {
         <BackButton />
       </div>
 
+      {/* World info block — fades 7 s after load; tap it to hide,
+          tap its area to bring it back until tapped again. */}
+      <div
+        data-testid="world-info"
+        role="button"
+        aria-label={infoHidden ? 'Show Krampus info' : 'Hide Krampus info'}
+        onClick={() => setInfoHidden((v) => !v)}
+        style={{
+          position: 'absolute', top: 12, left: 84, right: 84, zIndex: 9,
+          textAlign: 'center', cursor: 'pointer', borderRadius: 14,
+          padding: '8px 12px 10px', color: '#fff',
+          backgroundImage: "linear-gradient(rgba(5,9,20,0.55), rgba(5,9,20,0.72)), url('/images/krampus/krampus-info-block.webp')",
+          backgroundSize: 'cover', backgroundPosition: 'center',
+          border: '1px solid rgba(255,217,122,0.45)',
+          opacity: infoHidden ? 0 : 1,
+          transition: 'opacity 600ms ease-out',
+        }}
+      >
+        <div style={{ fontSize: 18, fontWeight: 800, letterSpacing: 4, color: '#ffd97a', textShadow: '0 2px 8px rgba(0,0,0,0.9)' }}>KRAMPUS</div>
+        <div style={{ fontSize: 12, color: '#e8eefc', textShadow: '0 1px 4px rgba(0,0,0,0.9)' }}>
+          Hall of Friends · Hall of Foes — claim a snow globe, free
+        </div>
+        <div style={{ fontSize: 11, color: '#c8d2e8', marginTop: 2, textShadow: '0 1px 4px rgba(0,0,0,0.9)' }}>
+          {`Joystick to walk · drag to look · tap a globe to step inside · tap an empty globe to claim it · ${FLOOR_PAD_HINT}`}
+        </div>
+      </div>
+
       {/* Weather pill — only while a blizzard or a tornado is running. */}
       {weatherHint !== 'calm' && (
-        <div role="status" style={{ position: 'absolute', left: '50%', top: 60, transform: 'translateX(-50%)', zIndex: 8, background: 'rgba(0,0,0,0.65)', border: '1px solid #c8102e', borderRadius: 999, padding: '7px 14px', fontSize: 12, letterSpacing: 1, color: '#ffd97a', whiteSpace: 'nowrap', pointerEvents: 'none' }}>
+        <div role="status" style={{ position: 'absolute', left: '50%', top: 112, transform: 'translateX(-50%)', zIndex: 8, background: 'rgba(0,0,0,0.65)', border: '1px solid #c8102e', borderRadius: 999, padding: '7px 14px', fontSize: 12, letterSpacing: 1, color: '#ffd97a', whiteSpace: 'nowrap', pointerEvents: 'none' }}>
           {weatherHint === 'blizzard' ? 'BLIZZARD ROLLING THROUGH' : 'SNOW TORNADO'}
         </div>
       )}
 
       {/* Pad-travel notice. */}
       {padNotice && (
-        <div role="status" style={{ position: 'absolute', left: '50%', top: 104, transform: 'translateX(-50%)', zIndex: 8, background: 'rgba(0,0,0,0.65)', border: '1px solid #ffd97a', borderRadius: 999, padding: '7px 14px', fontSize: 12, letterSpacing: 0.5, color: '#fff', whiteSpace: 'nowrap', pointerEvents: 'none' }}>
+        <div role="status" style={{ position: 'absolute', left: '50%', top: 156, transform: 'translateX(-50%)', zIndex: 8, background: 'rgba(0,0,0,0.65)', border: '1px solid #ffd97a', borderRadius: 999, padding: '7px 14px', fontSize: 12, letterSpacing: 0.5, color: '#fff', whiteSpace: 'nowrap', pointerEvents: 'none' }}>
           {padNotice}
         </div>
       )}
 
-      {/* Globe counts, small and plain, bottom-left. */}
+      {/* Globe counts, small and plain, above the joystick (the
+          joystick home is left:14/bottom:14 — never overlap it). */}
       {worldCounts && (
-        <div style={{ position: 'absolute', left: 14, bottom: 'calc(14px + env(safe-area-inset-bottom))', zIndex: 8, background: 'rgba(0,0,0,0.55)', border: '1px solid rgba(255,217,122,0.5)', borderRadius: 999, padding: '6px 12px', fontSize: 11, letterSpacing: 1, color: '#ffd97a', pointerEvents: 'none' }}>
+        <div style={{ position: 'absolute', left: 14, bottom: 'calc(152px + env(safe-area-inset-bottom))', zIndex: 8, background: 'rgba(0,0,0,0.55)', border: '1px solid rgba(255,217,122,0.5)', borderRadius: 999, padding: '6px 12px', fontSize: 11, letterSpacing: 1, color: '#ffd97a', pointerEvents: 'none' }}>
           {worldCounts.friends} FRIENDS · {worldCounts.emptyFoes + worldCounts.emptyFriends} WAITING · {worldCounts.userGlobes} ADDED
         </div>
       )}
@@ -927,7 +972,7 @@ export default function KrampusPage() {
         accent="#c8102e"
         onMove={(x, y) => { joyRef.current = { x, y }; }}
         onJump={() => { jumpRef.current = true; }}
-        hint={`Joystick to walk · drag to look · tap a globe to step inside · tap an empty globe to claim it · ${FLOOR_PAD_HINT}`}
+        hint={null}
         fullscreen={fullscreen}
         onToggleFullscreen={toggleFullscreen}
       >
@@ -1101,7 +1146,7 @@ export default function KrampusPage() {
           size={56}
           ariaLabel="Open the globe customizer"
           onClick={() => setCustomMinimized(false)}
-          style={{ position: 'absolute', right: 14, bottom: 'calc(312px + env(safe-area-inset-bottom))', zIndex: 22, pointerEvents: 'auto' }}
+          style={{ position: 'absolute', right: 14, bottom: 'calc(528px + env(safe-area-inset-bottom))', zIndex: 22, pointerEvents: 'auto' }}
         >
           <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>✏️</span>
           <OrbLabel>EDIT</OrbLabel>
