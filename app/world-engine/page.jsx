@@ -142,7 +142,7 @@ export default function WorldEngineLanding() {
               ENTER <Glyph size={22}>{IC.arrow}</Glyph>
             </button>
             <p className="text-gray-500 text-xs">
-              20 free AI generations every month. Extra generations use Aether credits.
+              20 free AI creations every 6 months. Extra creations cost $2 per 10, paid in Aether.
             </p>
           </div>
         ) : (
