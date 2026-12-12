@@ -97,6 +97,7 @@ import { createKeyInput, attachDragLook } from '@/lib/world/walk-input';
 import { firstConnectedPad, newlyPressedButtons, pressedButtonSet, triggerRisingEdge, triggerValue, GAMEPAD_BUTTONS } from '@/lib/gamepad';
 import WalkJoystick from '@/components/world/WalkJoystick';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import {
   loadOrbDockPosition, saveOrbDockPosition, resolveOrbDockPosition,
   orbDockFracToPx, orbDockPxToFrac, clampOrbDockPx, dragOrbDockTopLeft,
@@ -583,6 +584,27 @@ export default function HollowEarthPage() {
     resetSphere(SAFE_BASE.x, SAFE_BASE.z);
     notice('🏠 Back to The Haven — sanctuary. No monster can touch you here.');
   }, [notice, resetSphere]);
+
+  // Spawn persistence + return-to-base (Merlin, Dec 11, 2026):
+  // Monsterverse remembers where the hunter left; BASE is The Haven
+  // (the existing spawn-to-base orb stays; this is the shared one).
+  useWorldPersistence({
+    key: 'monsterverse', route: '/hollow-earth', label: 'The Haven',
+    base: { x: SAFE_BASE.x, y: 0, z: SAFE_BASE.z, yaw: Math.PI, pitch: 0 },
+    canReturn: () => !!walkerRef.current,
+    getPose: () => {
+      const w = walkerRef.current;
+      return w
+        ? { x: w.pos.x, y: w.pos.y || 0, z: w.pos.z, yaw: w.yaw, pitch: w.pitch || 0 }
+        : { x: SAFE_BASE.x, y: 0, z: SAFE_BASE.z, yaw: Math.PI, pitch: 0 };
+    },
+    setPose: (pose) => {
+      const w = walkerRef.current;
+      if (!w) return;
+      w.pos.x = pose.x; w.pos.z = pose.z; w.yaw = pose.yaw; w.pitch = pose.pitch || 0;
+      resetSphere(pose.x, pose.z);
+    },
+  });
 
   // ---- world mount ----
   useEffect(() => {
