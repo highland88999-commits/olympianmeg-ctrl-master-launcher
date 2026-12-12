@@ -7,7 +7,7 @@
 // - All secrets (Gemini key, Supabase service role) stay on the server.
 // - Caller must present a valid Supabase session (Bearer token).
 // - Costs come from the server-side cost map; the client never picks a price.
-// - The free monthly tier (20/month) is resolved server-side per user.
+// - The free 6-month window (20 per user per 6 months) is resolved server-side per user.
 // - Credits are deducted only AFTER the AI generation succeeds.
 // - AI output is clamped through the AestheticEngine before it reaches any
 //   renderer, so hostile or malformed params cannot crash Three.js.
@@ -24,7 +24,7 @@ export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { applyAestheticEngine } from '@/lib/world-engine/aesthetic';
 import { applyPromptKeywordNets } from '@/lib/world-engine/forge-agent';
-import { costFor, computeBilling, FREE_GENERATIONS_PER_MONTH } from '@/lib/world-engine/economy';
+import { costFor, computeBilling, FREE_CREATIONS_PER_WINDOW, WINDOW_MONTHS } from '@/lib/world-engine/economy';
 import { validateSynthesizeInput, synthesizeWithGemini } from '@/lib/world-engine/gemini';
 import { getAdminClient, getUserFromRequest } from '@/lib/world-engine/server';
 import { apiGuard } from '@/lib/api-guard';
@@ -32,7 +32,7 @@ import { apiGuard } from '@/lib/api-guard';
 async function getLedger(admin, userId) {
   const { data, error } = await admin
     .from('world_engine_credits')
-    .select('tokens, free_used, free_reset_month')
+    .select('tokens, free_used, free_window_start')
     .eq('user_id', userId)
     .single();
   if (error && error.code !== 'PGRST116') throw error; // PGRST116 = no row yet
@@ -73,7 +73,7 @@ export const POST = apiGuard(async function POST(request) {
   if (!billing.ok) {
     return NextResponse.json(
       {
-        error: `Not enough Aether. This costs ${billing.required} Aether and you have ${billing.available}. Your free monthly generations are used up — buy credits to keep generating.`,
+        error: `Not enough Aether. This costs ${billing.required} Aether and you have ${billing.available}. Your 20 free creations for this 6-month window are used up — buy credits to keep generating.`,
         requiredAether: billing.required,
         currentAether: billing.available,
       },
@@ -120,9 +120,11 @@ export const POST = apiGuard(async function POST(request) {
     billing: {
       paymentType: billing.isFree ? 'free_tier' : 'aether_deducted',
       cost: billing.cost,
-      freeGenerationsRemaining: billing.freeRemaining,
+      freeCreationsRemaining: billing.freeRemaining,
       tokensRemaining: billing.tokensRemaining,
-      freeGenerationsPerMonth: FREE_GENERATIONS_PER_MONTH,
+      freeCreationsPerWindow: FREE_CREATIONS_PER_WINDOW,
+      windowMonths: WINDOW_MONTHS,
+      windowEndsAt: billing.windowEndsAt,
     },
   });
 });
