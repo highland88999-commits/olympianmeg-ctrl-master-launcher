@@ -24,7 +24,7 @@ const STICK_RADIUS = 60;
 export default function GameShell({
   worldKey, route, title, subtitle, accent, background, base,
   createGame, snapshotGame, Scene, actions, choices,
-  statusLines, infoHint, portal, overlay, progressExtra,
+  statusLines, infoHint, portal, overlay, progressExtra, panelArt,
 }) {
   const gameRef = useRef(null);
   if (!gameRef.current) gameRef.current = createGame(null);
@@ -337,7 +337,13 @@ export default function GameShell({
               {title.toUpperCase()}
             </h1>
             <p className="mt-1 text-sm text-stone-200 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">{subtitle}</p>
-            <p className="mt-3 rounded-full px-4 py-2 text-xs text-stone-200" style={{ background: 'rgba(10,16,20,0.78)' }}>
+            <p className="mt-3 rounded-full px-4 py-2 text-xs text-stone-200" style={{
+              background: 'rgba(10,16,20,0.82)',
+              ...(panelArt && panelArt.info ? {
+                backgroundImage: `linear-gradient(rgba(10,16,20,0.84), rgba(10,16,20,0.84)), url(${panelArt.info})`,
+                backgroundSize: 'cover',
+              } : {}),
+            }}>
               {touchUI
                 ? `Left stick walks · drag to look · orbs work the hunt${infoHint ? ` · ${infoHint}` : ''}`
                 : `WASD walks · drag to look · Shift runs${infoHint ? ` · ${infoHint}` : ''}`}
@@ -366,7 +372,13 @@ export default function GameShell({
         {hud && lines.length > 0 && (
           <div
             className="pointer-events-none absolute left-4 top-[176px] z-20 rounded-xl px-3 py-2 text-xs leading-5 text-stone-100"
-            style={{ background: 'rgba(10,16,20,0.74)', maxWidth: 'min(250px, 44vw)' }}
+            style={{
+              background: 'rgba(10,16,20,0.82)', maxWidth: 'min(250px, 44vw)',
+              ...(panelArt && panelArt.status ? {
+                backgroundImage: `linear-gradient(rgba(10,16,20,0.86), rgba(10,16,20,0.86)), url(${panelArt.status})`,
+                backgroundSize: 'cover',
+              } : {}),
+            }}
           >
             {lines.map((line, i) => <div key={i}>{line}</div>)}
           </div>
@@ -374,7 +386,13 @@ export default function GameShell({
         {hud && hud.objective && (
           <div
             className="pointer-events-none absolute right-4 top-[176px] z-20 rounded-xl px-3 py-2 text-right text-xs leading-5 text-amber-100"
-            style={{ background: 'rgba(10,16,20,0.74)', maxWidth: 'min(250px, 44vw)' }}
+            style={{
+              background: 'rgba(10,16,20,0.82)', maxWidth: 'min(250px, 44vw)',
+              ...(panelArt && panelArt.objective ? {
+                backgroundImage: `linear-gradient(rgba(10,16,20,0.86), rgba(10,16,20,0.86)), url(${panelArt.objective})`,
+                backgroundSize: 'cover',
+              } : {}),
+            }}
           >
             <div className="font-bold tracking-widest">OBJECTIVE</div>
             <div>{hud.objective}</div>
@@ -392,7 +410,13 @@ export default function GameShell({
 
         {hud && hud.phase === 'briefing' && choices && choices.length > 0 && (
           <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center px-6 text-center">
-            <div className="rounded-2xl px-5 py-4 text-sm leading-6 text-stone-100" style={{ background: 'rgba(10,16,20,0.86)', maxWidth: 480 }}>
+            <div className="rounded-2xl px-5 py-4 text-sm leading-6 text-stone-100" style={{
+              background: 'rgba(10,16,20,0.88)', maxWidth: 480,
+              ...(panelArt && panelArt.briefing ? {
+                backgroundImage: `linear-gradient(rgba(10,16,20,0.82), rgba(10,16,20,0.82)), url(${panelArt.briefing})`,
+                backgroundSize: 'cover', backgroundPosition: 'center',
+              } : {}),
+            }}>
               <div className="font-bold tracking-widest">{title.toUpperCase()}</div>
               <p>{subtitle}</p>
               <p className="mt-1 text-xs text-stone-300">Choose how the hunt begins.</p>
@@ -419,7 +443,13 @@ export default function GameShell({
 
         {hud && hud.outcome && (
           <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center px-6 text-center">
-            <div className="rounded-2xl px-6 py-5 text-stone-100" style={{ background: 'rgba(10,16,20,0.86)', maxWidth: 460 }}>
+            <div className="rounded-2xl px-6 py-5 text-stone-100" style={{
+              background: 'rgba(10,16,20,0.88)', maxWidth: 460,
+              ...(panelArt && panelArt.outcome ? {
+                backgroundImage: `linear-gradient(rgba(10,16,20,0.82), rgba(10,16,20,0.82)), url(${panelArt.outcome})`,
+                backgroundSize: 'cover', backgroundPosition: 'center',
+              } : {}),
+            }}>
               <div className="text-lg font-bold tracking-[0.22em]">{String(hud.outcome).replace(/-/g, ' ').toUpperCase()}</div>
               <p className="mt-2 text-sm leading-6">
                 Score {hud.score ?? 0}
@@ -452,6 +482,7 @@ export default function GameShell({
               ariaLabel={action.aria || action.label}
               accent={accent}
               size={68}
+              art={action.art}
               active={!!(action.active && hud && action.active(hud))}
               disabled={!!(action.disabled && hud && action.disabled(hud))}
               onClick={() => runAction(action)}
