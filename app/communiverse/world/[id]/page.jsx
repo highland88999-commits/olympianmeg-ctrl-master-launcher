@@ -258,8 +258,8 @@ export default function WorldPage() {
                   <h2 className="text-sm font-bold tracking-[0.3em] uppercase text-neutral-100 mb-1">Direct it with Muse</h2>
                   <p className="text-xs text-neutral-500 mb-3">
                     Describe the planet you want — terrain, colors, mood — and Muse re-forges
-                    this world from your words. (World Engine generations: your free monthly
-                    ones first, then Aether.)
+                    this world from your words. (World Engine generations: your 20 free
+                    creations per 6 months first, then Aether.)
                   </p>
                   <form onSubmit={directWithMuse} className="flex flex-col gap-2">
                     <label htmlFor="muse-direct" className="sr-only">Describe the change</label>
