@@ -65,7 +65,7 @@ function LedgerLine({ label, ledger }) {
       <span className="text-right text-zinc-400">−{formatCents(ledger.stripe_fee_cents)}</span>
       <span className="text-zinc-500">Net profit</span>
       <span className="text-right font-semibold">{formatCents(ledger.net_cents)}</span>
-      <span className="text-zinc-500">Platform (10%)</span>
+      <span className="text-zinc-500">Platform (10% + $1/order)</span>
       <span className="text-right text-zinc-400">−{formatCents(ledger.platform_fee_cents)}</span>
       <span className="text-zinc-300 font-semibold">{label}</span>
       <span className="text-right font-black text-[#3a86ff]">{formatCents(ledger.performer_share_cents)}</span>
