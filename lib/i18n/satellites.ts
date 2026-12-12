@@ -118,6 +118,7 @@ export const SATELLITES: SatelliteEntry[] = [
   { key: "gym-equipment", route: "/gym-equipment", pos: "DIONYSUS", section: "OBSERVATORY", constellation: "ARGUS" },
   { key: "omega-postal", route: "/omega-postal", pos: "HERMES", section: "OBSERVATORY", constellation: "ARGUS" },
   { key: "abyssal-voyage", route: "/abyssal-voyage", pos: "ARTEMIS", section: "GAMES", constellation: "ZEUS" },
+  { key: "perfect-storm", route: "/perfect-storm", pos: "ARTEMIS", section: "GAMES", constellation: "ZEUS" },
   { key: "collapse-run", route: "/collapse-run", pos: "ARTEMIS", section: "GAMES", constellation: "ZEUS" },
   { key: "quidditch", route: "/quidditch", pos: "ARTEMIS", section: "GAMES", constellation: "ZEUS" },
   { key: "aethelgard", route: "/aethelgard", pos: "APHRODITE", section: "OBSERVATORY", constellation: "ARGUS" },
