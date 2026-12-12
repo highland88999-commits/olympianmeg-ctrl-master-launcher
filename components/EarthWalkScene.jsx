@@ -29,6 +29,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Stars, Billboard } from '@react-three/drei';
 import * as THREE from 'three';
 import VanGoghText from './VanGoghText';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { makeMoonTexture } from './HubMoon';
 import { EARTH_RADIUS } from '@/lib/god-orbits';
 import {
@@ -173,10 +174,15 @@ function EarthWalkRig({ moveRef, jumpRef, hudRef, spawnFeet = EARTH_WALK_SPAWN_F
   const yawTarget = useRef(0);
   const pitchTarget = useRef(0.35);
   const walker = useRef(earthWalkLandingState(spawnFeet));
+  // Set when persistence restores a saved pose: the GPS re-seat
+  // below then stands down — resuming where you left beats
+  // re-landing at your location over the top of it.
+  const restoredRef = useRef(false);
   // Re-seat when the landing spot resolves (New York City default →
   // the user's own position). The camera rides the walker state
   // every frame, so the view follows the re-seat on its own.
   useEffect(() => {
+    if (restoredRef.current) return;
     walker.current = earthWalkLandingState(spawnFeet);
   }, [spawnFeet]);
   const keys = useRef(new Set());
@@ -191,6 +197,37 @@ function EarthWalkRig({ moveRef, jumpRef, hudRef, spawnFeet = EARTH_WALK_SPAWN_F
   const lookAnchorRef = useRef({ yaw: 0, pitch: 0.35 });
   const lookMovedRef = useRef(false);
   const jumpQueued = useRef(false);
+
+  // Spawn persistence + return-to-base: resume where you left on
+  // the sphere; BASE is the landing spawn. The pose is the feet
+  // point on the sphere plus the look angles; a restore re-seats
+  // the feet (height above the surface preserved, capped), stills
+  // the radial velocity, and moves the look targets + anchor with
+  // it so the auto-center never eases back to the old heading.
+  useWorldPersistence({
+    key: 'earth-walk', route: '/earth-walk', label: 'Earth landing',
+    base: { x: spawnFeet.x, y: spawnFeet.y, z: spawnFeet.z, yaw: 0, pitch: 0.35 },
+    getPose: () => ({
+      x: walker.current.feet.x, y: walker.current.feet.y, z: walker.current.feet.z,
+      yaw: yawTarget.current, pitch: pitchTarget.current,
+    }),
+    setPose: (pose, meta) => {
+      if (meta && meta.source === 'restore') restoredRef.current = true;
+      const len = Math.hypot(pose.x, pose.y, pose.z);
+      if (!(len > 0)) return;
+      const height = Math.max(0, Math.min(len - EARTH_RADIUS, 10));
+      const scale = (EARTH_RADIUS + height) / len;
+      walker.current = {
+        feet: { x: pose.x * scale, y: pose.y * scale, z: pose.z * scale },
+        vr: 0,
+        grounded: height <= 0.01,
+      };
+      yaw.current = pose.yaw; yawTarget.current = pose.yaw;
+      pitch.current = pose.pitch; pitchTarget.current = pose.pitch;
+      lookAnchorRef.current = { yaw: pose.yaw, pitch: pose.pitch };
+      recenterRef.current = false;
+    },
+  });
   // Sound hooks (site-wide sounds, Dec 4, 2026): the page listens
   // for 'earthwalk:step' / 'earthwalk:land' and plays the footstep /
   // landing sounds — distance + grounded transitions only, no
