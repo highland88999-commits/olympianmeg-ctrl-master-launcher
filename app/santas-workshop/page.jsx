@@ -21,6 +21,7 @@ import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import * as THREE from 'three';
 import ControlsCore from '@/components/world/ControlsCore';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { BackButton } from '@/components/ui';
 import { createWalker, stepWalker, applyLook, walkerCamera } from '@/lib/world/walk-controls';
 import { isWithinReturnPortal } from '@/lib/fortress/return-portal';
@@ -38,6 +39,7 @@ export default function SantasWorkshopPage() {
   const lookDownRef = useRef(false);
   const lastLookPos = useRef({ x: 0, y: 0 });
   const returningRef = useRef(false);
+  const portalGraceUntilRef = useRef(0);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -84,7 +86,7 @@ export default function SantasWorkshopPage() {
       camera.rotation.set(walker.pitch, walker.yaw, 0);
       // The return portal: walk into the green FORTRESS portal and
       // travel back to the Fortress of Solitude.
-      if (!returningRef.current && world.returnPortal
+      if (!returningRef.current && Date.now() > portalGraceUntilRef.current && world.returnPortal
         && isWithinReturnPortal(walker.pos.x, walker.pos.z, world.returnPortal)) {
         returningRef.current = true;
         router.push('/fortress-of-solitude');
@@ -111,9 +113,35 @@ export default function SantasWorkshopPage() {
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
-      walkerRef.current = null;
+      // walkerRef keeps the last walker: the persistence save on
+      // unmount reads its final pose from it.
     };
   }, []);
+
+
+  // Spawn persistence + return-to-base: resume where you left;
+  // BASE is the spawn. Declared after the scene effect so the
+  // restore lands on the live walker (effects run in order).
+  useWorldPersistence({
+    key: 'santas-workshop', route: '/santas-workshop', label: "Santa's Workshop door",
+    base: { x: 0, y: 0, z: 14, yaw: 0, pitch: 0 },
+    canReturn: () => !!walkerRef.current,
+    getPose: () => {
+      const w = walkerRef.current;
+      return w
+        ? { x: w.pos.x, y: w.pos.y || 0, z: w.pos.z, yaw: w.yaw, pitch: w.pitch || 0 }
+        : { x: 0, y: 0, z: 14, yaw: 0, pitch: 0 };
+    },
+    setPose: (pose) => {
+      const w = walkerRef.current;
+      if (!w) return;
+      w.pos.x = pose.x; w.pos.z = pose.z; w.yaw = pose.yaw; w.pitch = pose.pitch || 0;
+      w.jumpY = 0; w.jumpV = 0; w.grounded = true;
+      // A restored pose near the return portal must not travel
+      // before the player has even seen where they landed.
+      portalGraceUntilRef.current = Date.now() + 3000;
+    },
+  });
 
   // Drag-look (universal controls): a drag turns the walker's view.
   const handlePointerDown = (e) => {
