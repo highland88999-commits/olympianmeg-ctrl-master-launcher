@@ -317,6 +317,7 @@ export const SATELLITES: SatelliteEntry[] = [
   // row beside human-ai and omega-mind: THOTH/AI PROGRAMS.
   { key: "earth-bolt", route: "/earth-bolt", pos: "ATHENA", section: "AI PROGRAMS", constellation: "THOTH" },
   { key: "alien", route: "/alien", pos: "DIONYSUS", section: "GAMES", constellation: "ZEUS" },
+  { key: "predator", route: "/predator", pos: "DIONYSUS", section: "GAMES", constellation: "ZEUS" },
 ];
 
 export interface SectionDef { name: string; key: string; constellation: string; }
