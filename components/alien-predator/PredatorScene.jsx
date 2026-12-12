@@ -73,6 +73,7 @@ export default function PredatorScene({ gameRef, inputRef }) {
       {jungle ? (
         <>
           {/* River — cloak flickers in water. */}
+          <SurfPlane surfaceId="ap-predator-riverbank-mud" position={[0, 0.01, -22]} size={[11, 150]} rotation={[-Math.PI / 2, 0, 0]} repeat={[2, 24]} />
           <mesh position={[0, 0.02, -22]} rotation={[-Math.PI / 2, 0, 0]}>
             <planeGeometry args={[7, 150]} />
             <meshStandardMaterial color="#1d3a44" roughness={0.25} metalness={0.35} transparent opacity={0.88} />
@@ -130,6 +131,8 @@ export default function PredatorScene({ gameRef, inputRef }) {
             <meshStandardMaterial color="#c8bfa8" roughness={0.7} />
           </mesh>
         ))}
+        <SurfBox surfaceId="ap-predator-camp-gear" position={[-7.5, 1.1, -2]} size={[3.4, 2.2, 2.6]} />
+        <SurfBox surfaceId="ap-predator-weapon-rack" position={[7.5, 1.4, -2]} size={[3.4, 2.8, 1.2]} />
         <SignBoard text="HUNTER SHIP" position={[0, 6.4, -3.8]} rotation={[0, Math.PI, 0]} width={7} accent="#c98a3a" />
       </group>
       <SignBoard
