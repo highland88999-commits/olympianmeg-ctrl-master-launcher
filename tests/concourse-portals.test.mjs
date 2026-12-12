@@ -107,12 +107,12 @@ describe('buildPortalRoster (the shared derivation)', () => {
 });
 
 describe('grid paging + hues', () => {
-  it('WALL_PAGE_SIZE is 42 and GAMES (98) spans 3 pages, 42 + 42 + 14', () => {
+  it('WALL_PAGE_SIZE is 42 and GAMES (99) spans 3 pages, 42 + 42 + 15', () => {
     assert.equal(WALL_PAGE_SIZE, 42);
     const games = enRoster().filter((p) => p.section === 'GAMES');
-    assert.equal(games.length, 98); // Hamunaptra seat (GAMES): 97→98, Dec 2, 2026; Fortress winter seats (GAMES): 89→97, Dec 2, 2026; Checker Tracks seat (GAMES): 88→89, Nov 25, 2026; Job Board seat: 86→87, Nov 21, 2026; Omega 500 seat: 70→71 (the old 54 pin was stale); Hades seat: 71→72; nether-realms homes: 72→84 (Nov 12, 2026); Ghost Rider seat: 84→85 (Nov 15, 2026); Land of the Dead seat (HADES/GAMES): 85→86 (Nov 16, 2026); Land of the Dead seat removed: 86→85 (Nov 16, 2026, floor drop only); Settlers of Olympus seat: 85→86 (Nov 19, 2026; renamed Starforge Nov 21, 2026); Housing seat: 87→88, Nov 21, 2026
+    assert.equal(games.length, 99); // Perfect Storm seat (GAMES): 98→99, Dec 11, 2026; Hamunaptra seat (GAMES): 97→98, Dec 2, 2026; Fortress winter seats (GAMES): 89→97, Dec 2, 2026; Checker Tracks seat (GAMES): 88→89, Nov 25, 2026; Job Board seat: 86→87, Nov 21, 2026; Omega 500 seat: 70→71 (the old 54 pin was stale); Hades seat: 71→72; nether-realms homes: 72→84 (Nov 12, 2026); Ghost Rider seat: 84→85 (Nov 15, 2026); Land of the Dead seat (HADES/GAMES): 85→86 (Nov 16, 2026); Land of the Dead seat removed: 86→85 (Nov 16, 2026, floor drop only); Settlers of Olympus seat: 85→86 (Nov 19, 2026; renamed Starforge Nov 21, 2026); Housing seat: 87→88, Nov 21, 2026
     const pages = paginateWall(games);
-    assert.deepEqual(pages.map((pg) => pg.length), [42, 42, 14]);
+    assert.deepEqual(pages.map((pg) => pg.length), [42, 42, 15]);
   });
 
   it('paginateWall edge cases: empty -> no pages, exact fit -> one page', () => {
