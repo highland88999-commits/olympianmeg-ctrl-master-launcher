@@ -89,6 +89,21 @@ t('fee constants match US Stripe online pricing', eq(STRIPE_FEE_RATE, 0.029) && 
   t('fractional cents round', eq(toCents(10.4), 10) && eq(toCents(10.5), 11));
 }
 
+// --- $1 per order on top of the 10% (Merlin, Dec 11, 2026) --------------------
+{
+  const s = splitLedger({
+    grossCents: 1_000_000, stripeFeesCents: 30_900, costsCents: 200_000, transactions: 200,
+  });
+  t('$1 x 200 orders = $200 platform fee', eq(s.platformFeeCents, 20_000));
+  t('Olympus take = 10% + platform fee', eq(s.olympusTakeCents, 76_910 + 20_000));
+  t('artist payout after both', eq(s.artistPayoutCents, 672_190));
+  t('every cent of net accounted for',
+    eq(s.houseCutCents + s.platformFeeCents + s.artistPayoutCents, s.netCents));
+  t('describeSplit mentions the platform fee', /Platform fee/.test(describeSplit({
+    grossCents: 1_000_000, stripeFeesCents: 30_900, costsCents: 200_000, transactions: 200,
+  })));
+}
+
 // --- formatting -----------------------------------------------------------------
 t('formatCents $1,234.56', formatCents(123456) === '$1,234.56');
 t('formatCents negative', formatCents(-500) === '-$5.00');
