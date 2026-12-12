@@ -24,6 +24,7 @@ import * as THREE from 'three';
 import { createWalker, stepWalker, applyLook, walkerCamera } from '@/lib/world/walk-controls';
 import { createKeyInput, attachDragLook } from '@/lib/world/walk-input';
 import WalkJoystick from '@/components/world/WalkJoystick';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { loadCampaign } from '../middle-earth/campaign.js';
 import { activeAbilities, ringEffects, ringDef, senseReading, resolveIncomingHit } from '../middle-earth/rings.js';
@@ -67,6 +68,8 @@ export default function TrainingGroundPage() {
   const joyRef = useRef({ fwd: 0, strafe: 0 });
   const [hud, setHud] = useState(null);
   const apiRef = useRef(null);
+  const walkerRef = useRef(null);
+  const discGraceUntilRef = useRef(0);
 
   useEffect(() => {
     /* the way home: the origin travels in ?from= and in
@@ -98,6 +101,7 @@ export default function TrainingGroundPage() {
     })();
 
     const walker = createWalker({ x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw });
+    walkerRef.current = walker;
     const joy = joyRef.current;
     const keys = createKeyInput();
     keys.attach();
@@ -382,7 +386,7 @@ export default function TrainingGroundPage() {
         }
       }
       /* the return disc: stepping onto it is the way home. */
-      if (Math.hypot(walker.pos.x - RETURN_DISC.x, walker.pos.z - RETURN_DISC.z) < TRAINING_GROUND_RETURN_RADIUS) {
+      if (Date.now() > discGraceUntilRef.current && Math.hypot(walker.pos.x - RETURN_DISC.x, walker.pos.z - RETURN_DISC.z) < TRAINING_GROUND_RETURN_RADIUS) {
         leave();
       }
       /* the echo bobs; hit dummies flash. */
@@ -420,6 +424,29 @@ export default function TrainingGroundPage() {
   }, []);
 
   const GOLD = '#d8b25c';
+
+  // Spawn persistence + return-to-base: resume where you left on
+  // the ground; BASE is the door spawn. A restore on the return
+  // disc gets a grace window so it never sends you home unseen.
+  useWorldPersistence({
+    key: 'training-ground', route: '/training-ground', label: 'Training Ground door',
+    base: { x: SPAWN.x, y: 0, z: SPAWN.z, yaw: SPAWN.yaw, pitch: 0 },
+    canReturn: () => !!walkerRef.current,
+    getPose: () => {
+      const w = walkerRef.current;
+      return w
+        ? { x: w.pos.x, y: w.pos.y || 0, z: w.pos.z, yaw: w.yaw, pitch: w.pitch || 0 }
+        : { x: SPAWN.x, y: 0, z: SPAWN.z, yaw: SPAWN.yaw, pitch: 0 };
+    },
+    setPose: (pose) => {
+      const w = walkerRef.current;
+      if (!w) return;
+      w.pos.x = pose.x; w.pos.z = pose.z; w.yaw = pose.yaw; w.pitch = pose.pitch || 0;
+      w.jumpY = 0; w.jumpV = 0; w.grounded = true;
+      discGraceUntilRef.current = Date.now() + 3000;
+    },
+  });
+
   return (
     <div style={{ position: 'fixed', inset: 0, background: '#87a8c8', overflow: 'hidden' }}>
       <div ref={mountRef} style={{ position: 'absolute', inset: 0 }} />
