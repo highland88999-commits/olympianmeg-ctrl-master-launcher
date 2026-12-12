@@ -131,7 +131,7 @@ export default function WorldEngineDashboard() {
 
         <p className="text-[11px] text-gray-600 leading-relaxed max-w-3xl">
           Manual controls are free and never leave your browser. AI generation costs
-          Aether credits (or one of your 20 free monthly generations). Everything you
+          Aether credits (or one of your 20 free creations per 6 months). Everything you
           generate is saved to your personal library.
         </p>
       <div aria-hidden="true" className="player-clear" />
