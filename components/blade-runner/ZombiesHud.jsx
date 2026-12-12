@@ -1,0 +1,145 @@
+// components/blade-runner/ZombiesHud.jsx — the ZOMBIES mode HUD:
+// health / shield / points / wave / remaining in one bottom-centre
+// pill (clear of the left stick, the right orb column and the
+// top-right fullscreen orb), the plain circle FIRE orb, the exit
+// orb, and the game-over panel with restart / exit orbs. Circle
+// orbs only — no rectangles under the game screen.
+
+import OrbButton from '@/components/world/OrbButton';
+import { HORNS, HORN_KEYS } from '@/lib/blade-runner/zombies';
+
+const RED = '#ff2a1e';
+const GOLD = '#d4af37';
+
+function Bar({ label, value, max, color }) {
+  const frac = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+      <span style={{ fontSize: 9, letterSpacing: 1, color: '#c9c2b2' }}>{label}</span>
+      <span style={{ width: 52, height: 7, borderRadius: 4, background: 'rgba(255,255,255,0.14)', overflow: 'hidden', display: 'inline-block' }}>
+        <span style={{ display: 'block', width: `${Math.round(frac * 100)}%`, height: '100%', background: color }} />
+      </span>
+      <span style={{ fontSize: 11, fontWeight: 700, color: '#f2ead8', minWidth: 26 }}>
+        {value}{max ? `/${max}` : ''}
+      </span>
+    </span>
+  );
+}
+
+export default function ZombiesHud({ hud, mode, onFire, onExit, onRestart }) {
+  if (!hud) return null;
+  const onFoot = mode === 'walk';
+  const hornsHeld = HORN_KEYS.filter((k) => (hud.hornCounts[k] || 0) > 0);
+  return (
+    <>
+      {/* Status pill — bottom centre, above nothing, below the orbs. */}
+      <div
+        data-testid="zombies-hud"
+        className="pointer-events-none absolute z-30"
+        style={{
+          left: '50%',
+          transform: 'translateX(-50%)',
+          bottom: 8,
+          width: 'min(430px, calc(100vw - 24px))',
+          background: 'rgba(10, 8, 12, 0.82)',
+          border: `1px solid ${hud.fastRound ? RED : 'rgba(212,175,55,0.55)'}`,
+          borderRadius: 999,
+          padding: '7px 16px 8px',
+          textAlign: 'center',
+          color: '#f2ead8',
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 14, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span style={{ fontSize: 12, fontWeight: 800, letterSpacing: 1, color: hud.fastRound ? RED : GOLD }}>
+            {hud.phase === 'ended'
+              ? 'GAME OVER'
+              : hud.phase === 'intermission'
+                ? `WAVE ${hud.round} CLEAR — NEXT IN ${hud.intermissionLeftS}s`
+                : `WAVE ${hud.round}${hud.fastRound ? ' — FAST ONES' : ''} · ${hud.remaining} LEFT`}
+          </span>
+          <span style={{ fontSize: 12, fontWeight: 800 }}>{hud.points} PTS</span>
+          <span style={{ fontSize: 11, color: '#c9c2b2' }}>
+            {hud.presence === 'live' ? `co-op · ${hud.peers} here` : 'solo'}
+          </span>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 14, flexWrap: 'wrap', marginTop: 3 }}>
+          <Bar label="HP" value={hud.health} max={hud.maxHealth} color={hud.health > hud.maxHealth * 0.3 ? '#57c46b' : RED} />
+          <Bar label="SHIELD" value={hud.shield} max={hud.maxShield} color="#3fa7c4" />
+          <Bar label="STAM" value={hud.stamina} max={hud.maxStamina} color="#b57a1e" />
+        </div>
+        {(hud.notice || hornsHeld.length > 0) && (
+          <div style={{ fontSize: 11, marginTop: 3, color: '#ffd27a' }}>
+            {hud.notice}
+            {hud.notice && hornsHeld.length > 0 ? ' · ' : ''}
+            {hornsHeld.map((k) => `${HORNS[k].name.replace('Horn of ', '')} ×${hud.hornCounts[k]}`).join(' · ')}
+          </div>
+        )}
+      </div>
+
+      {/* FIRE — plain circle orb, only while zombies are active and
+          the player is on foot. Sits left of the mode-orb column. */}
+      {hud.active && onFoot && (
+        <OrbButton
+          ariaLabel="Fire at the zombies"
+          accent={RED}
+          size={76}
+          onClick={onFire}
+          style={{ position: 'absolute', right: 92, bottom: 96, zIndex: 30 }}
+        >
+          <span aria-hidden="true" style={{ fontSize: 24, lineHeight: 1 }}>◎</span>
+          <span style={{ fontSize: 10 }}>FIRE</span>
+        </OrbButton>
+      )}
+
+      {/* Exit the mode — small circle above FIRE, same column. */}
+      {hud.active && onFoot && (
+        <OrbButton
+          ariaLabel="Leave zombies mode"
+          accent={GOLD}
+          size={52}
+          onClick={onExit}
+          style={{ position: 'absolute', right: 104, bottom: 184, zIndex: 30 }}
+        >
+          <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>✕</span>
+          <span style={{ fontSize: 8 }}>EXIT</span>
+        </OrbButton>
+      )}
+
+      {/* Game over — results + restart / exit orbs. */}
+      {hud.phase === 'ended' && (
+        <div
+          data-testid="zombies-game-over"
+          className="absolute z-40"
+          style={{
+            left: '50%',
+            top: '34%',
+            transform: 'translate(-50%, -50%)',
+            width: 'min(340px, calc(100vw - 32px))',
+            background: 'rgba(12, 8, 12, 0.92)',
+            border: `1px solid ${RED}`,
+            borderRadius: 20,
+            padding: '20px 18px 16px',
+            textAlign: 'center',
+            color: '#f2ead8',
+          }}
+        >
+          <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: 3, color: RED }}>GAME OVER</div>
+          <p style={{ fontSize: 13, marginTop: 8, color: '#e8dcc4' }}>
+            You fell on wave {hud.round}. {hud.kills} zombies down, {hud.points} points.
+            Your horns stay in your backpack.
+          </p>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 22, marginTop: 14 }}>
+            <OrbButton ariaLabel="Restart zombies" accent={GOLD} size={68} onClick={onRestart}>
+              <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>↻</span>
+              <span style={{ fontSize: 9 }}>AGAIN</span>
+            </OrbButton>
+            <OrbButton ariaLabel="Leave zombies mode" accent={RED} size={68} onClick={onExit}>
+              <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>✕</span>
+              <span style={{ fontSize: 9 }}>EXIT</span>
+            </OrbButton>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
