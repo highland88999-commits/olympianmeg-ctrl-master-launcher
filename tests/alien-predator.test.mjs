@@ -248,3 +248,92 @@ test('every surface ID used in scenes exists in the wrap registry', () => {
   }
 });
 
+// --- Stage 2 logic: Predator honour law + Hunt flow -----------------
+import {
+  createPredatorRun, honourDelta, predatorBlade, predatorCannon,
+  predatorInteract, predatorScan, predatorSnapshot, tickPredator,
+} from '../lib/alien-predator/predator-logic.js';
+
+test('honour law: worthy/fair/mercy up, unarmed/fleeing/cloak-abuse down', () => {
+  assert.ok(honourDelta('worthy-kill', { armed: true }) > 0);
+  assert.ok(honourDelta('fair-warning') > 0);
+  assert.ok(honourDelta('mercy') > 0);
+  assert.ok(honourDelta('mark-worthy') > 0);
+  assert.ok(honourDelta('unarmed-kill') < 0);
+  assert.ok(honourDelta('fleeing-kill') < 0);
+  assert.ok(honourDelta('helpless-kill') < 0);
+  assert.ok(honourDelta('cloak-pointblank') < 0);
+  assert.ok(honourDelta('break-truce') < 0);
+  assert.ok(honourDelta('trophy', { armed: false }) < 0);
+  assert.ok(honourDelta('alien-trophy') > honourDelta('worthy-kill', { armed: true }));
+});
+
+test('predator hunt: study marks, cannon warns before firing, judgement', () => {
+  const g = createPredatorRun({ ground: 'jungle' });
+  predatorInteract(g);
+  assert.equal(g.phase, 'study');
+  // Face the prey line and scan.
+  g.player.x = 0; g.player.z = 20; g.player.yaw = Math.PI;
+  predatorScan(g);
+  assert.equal(g.thermal, true);
+  assert.ok(g.prey.some((p) => p.marked), 'thermal marks prey');
+  assert.ok(!g.prey.find((p) => p.mud).marked, 'mud hides heat');
+  // Cannon: warning first, damage only after the timer.
+  const target = g.prey.find((p) => p.armed && p.health > 0);
+  g.player.x = target.x; g.player.z = target.z + 10; g.player.yaw = Math.PI;
+  const hp = target.health;
+  predatorCannon(g);
+  assert.ok(g.warning, 'three-dot warning starts');
+  assert.equal(target.health, hp, 'no damage during warning');
+  for (let i = 0; i < 40; i += 1) tickPredator(g, 0.05, {});
+  assert.ok(target.health < hp, 'cannon fires after warning');
+  // Blade a wounded armed prey, take trophy, mercy another, judge.
+  const second = g.prey.find((p) => p.armed && p.health > 0 && p.id !== target.id);
+  second.health = 20;
+  g.player.x = second.x; g.player.z = second.z + 1;
+  predatorInteract(g); // mercy on wounded
+  assert.equal(g.mercies, 1);
+  const third = g.prey.find((p) => p.armed && p.health > 0 && p.state !== 'spared');
+  third.health = 10;
+  g.player.x = third.x; g.player.z = third.z + 1;
+  g.cloak = false;
+  predatorBlade(g);
+  assert.equal(third.health, 0);
+  predatorInteract(g); // trophy
+  assert.equal(g.trophies, 1);
+  assert.equal(g.objectiveIndex, 2);
+  g.player.x = 0; g.player.z = 36;
+  predatorInteract(g);
+  assert.ok(['elder-approved', 'hunt-complete', 'shamed'].includes(g.outcome));
+  const snap = predatorSnapshot(g);
+  assert.ok(snap.honour >= 0 && snap.honour <= 100);
+});
+
+test('predator incursion: alien crosses with state preserved', () => {
+  const payload = parseIncursion(JSON.stringify(serializeIncursion(
+    { species: 'alien', health: 88, maxHealth: 120, honour: 0, infestation: 0.7, aggro: 0.9, state: 'hunt' },
+    'alien', 'predator',
+  )));
+  const g = createPredatorRun({ ground: 'city', incursion: payload });
+  assert.ok(g.incursion);
+  assert.equal(g.incursion.health, 88);
+  assert.equal(g.incursion.infestation, 0.7);
+});
+
+test('predator registration: DIONYSUS seat, locales, SEO, menu art', () => {
+  assert.equal(godMenuFor('predator') && godMenuFor('predator').god, 'DIONYSUS');
+  const sats = read('lib/i18n/satellites.ts');
+  assert.match(sats, /key: "predator", route: "\/predator", pos: "DIONYSUS", section: "GAMES"/);
+  for (const loc of ['en', 'de', 'el', 'es', 'fr', 'it', 'pt']) {
+    const data = JSON.parse(read(`lib/i18n/locales/${loc}.json`));
+    assert.ok(data['sat.predator.title'], `${loc} title`);
+    assert.ok(data['sat.predator.subtitle'], `${loc} subtitle`);
+  }
+  assert.ok(SEO_DESCRIPTIONS.predator.length >= 10);
+  assert.equal(SEO_IMAGES.predator, '/images/menu/programs/predator.webp');
+  assert.ok(existsSync('public/images/menu/programs/predator.webp'));
+  assert.match(read('app/predator/page.jsx'), /worldKey="predator"/);
+  assert.match(read('app/predator/layout.jsx'), /routeMetadata\('predator'\)/);
+  assert.ok(!read('lib/portal-videos.js').includes("'predator'"));
+});
+
