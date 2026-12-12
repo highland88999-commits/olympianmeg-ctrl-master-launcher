@@ -44,11 +44,12 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import * as THREE from 'three';
 import ControlsCore from '@/components/world/ControlsCore';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { BackButton } from '@/components/ui';
 import { createWalker, stepWalker, applyLook, walkerCamera, resolveColliders, LOOK_SENS } from '@/lib/world/walk-controls';
 import { createKeyInput } from '@/lib/world/walk-input';
-import { buildChristmasLightDriveWorld } from '@/components/christmas-light-drive/ChristmasLightDriveWorld';
+import { buildChristmasLightDriveWorld, DRIVE_START, DRIVE_SPAWN } from '@/components/christmas-light-drive/ChristmasLightDriveWorld';
 import { isWithinReturnPortal } from '@/lib/fortress/return-portal';
 import { getVehicle, topSpeedKmh, boostTopSpeed } from '@/lib/earth/vehicles';
 import { ensureVehicleModel, subscribeVehicleModel, getVehicleModel } from '@/lib/earth/vehicle-model';
@@ -77,6 +78,7 @@ export default function ChristmasLightDrivePage() {
   const lookDownRef = useRef(false);
   const lastLookPos = useRef({ x: 0, y: 0 });
   const returningRef = useRef(false);
+  const portalGraceUntilRef = useRef(0);
   // The car: heading uses the car convention, forward =
   // (sin heading, cos heading); the registry's effectiveRotY puts
   // the GLB's nose on the group's +Z, which is that forward.
@@ -231,7 +233,7 @@ export default function ChristmasLightDrivePage() {
         // The return portal (only while walking — never while
         // driving): walk into the green FORTRESS portal in the
         // infield and travel back to the Fortress of Solitude.
-        if (!returningRef.current && world.returnPortal
+        if (!returningRef.current && Date.now() > portalGraceUntilRef.current && world.returnPortal
           && isWithinReturnPortal(walker.pos.x, walker.pos.z, world.returnPortal)) {
           returningRef.current = true;
           router.push('/fortress-of-solitude');
@@ -265,11 +267,58 @@ export default function ChristmasLightDrivePage() {
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
-      walkerRef.current = null;
+      // walkerRef keeps the last walker for the persistence save.
       carGroupRef.current = null;
       carRigRef.current = null;
     };
   }, []);
+
+
+  // Spawn persistence + return-to-base: resume where you left —
+  // walker and car together (the pose is the car's while driving,
+  // the walker's on foot; a restore parks the car at the pose and
+  // stands the walker there). BASE is the start line spawn.
+  // Declared after the scene effect so the restore lands live.
+  useWorldPersistence({
+    key: 'christmas-light-drive', route: '/christmas-light-drive',
+    label: 'Christmas Light Drive start',
+    base: { x: DRIVE_SPAWN.x, y: 0, z: DRIVE_SPAWN.z, yaw: DRIVE_SPAWN.yaw, pitch: 0 },
+    canReturn: () => !!walkerRef.current && !drivingRef.current,
+    getPose: () => {
+      if (drivingRef.current) {
+        const car = carRef.current;
+        // Car heading -> walker yaw (forward conventions differ by PI).
+        return { x: car.x, y: 0, z: car.z, yaw: car.heading + Math.PI, pitch: 0 };
+      }
+      const w = walkerRef.current;
+      return w
+        ? { x: w.pos.x, y: w.pos.y || 0, z: w.pos.z, yaw: w.yaw, pitch: w.pitch || 0 }
+        : { x: DRIVE_SPAWN.x, y: 0, z: DRIVE_SPAWN.z, yaw: DRIVE_SPAWN.yaw, pitch: 0 };
+    },
+    setPose: (pose, meta) => {
+      const w = walkerRef.current;
+      if (!w || drivingRef.current) return;
+      const atBase = meta && meta.source === 'base';
+      w.pos.x = pose.x; w.pos.z = pose.z; w.yaw = pose.yaw; w.pitch = pose.pitch || 0;
+      w.jumpY = 0; w.jumpV = 0; w.grounded = true;
+      // The car comes with you: parked at the start line for BASE,
+      // else beside the restored pose facing the pose's way.
+      const car = carRef.current;
+      if (atBase) {
+        car.x = DRIVE_START.x; car.z = DRIVE_START.z; car.heading = DRIVE_START.heading;
+      } else {
+        car.x = pose.x - Math.cos(pose.yaw) * 3.5;
+        car.z = pose.z + Math.sin(pose.yaw) * 3.5;
+        car.heading = pose.yaw - Math.PI;
+      }
+      car.speed = 0;
+      if (carGroupRef.current) {
+        carGroupRef.current.position.set(car.x, 0, car.z);
+        carGroupRef.current.rotation.y = car.heading;
+      }
+      portalGraceUntilRef.current = Date.now() + 3000;
+    },
+  });
 
   // Drag-look (universal controls): a drag turns the view. While
   // driving it orbits the chase camera (recentered on release);
