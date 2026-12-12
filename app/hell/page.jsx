@@ -35,6 +35,7 @@ import { FORGE_AETHER_DAILY_CAP, forgeRateText } from '@/lib/afterlife/forge';
 import { chainStatus, formatCooldown, LAKE_RESPAWN, consumeLakeLanding } from '@/lib/ghost-rider/chain';
 import { FERRY_FARE_GOLD, ferryLanding } from '@/lib/afterlife/ferry';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { useBackpack } from '@/lib/backpack/store';
 import { ChainFx } from '@/components/chain/ChainFx';
 import { useChainThrow } from '@/components/chain/useChainThrow';
@@ -56,6 +57,22 @@ export default function HellPage() {
   const { travel, overlay: vortexOverlay } = useVortexTravel();
 
   const playerRef = useRef({ x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw });
+
+  // Spawn persistence + return-to-base (Merlin, Dec 11, 2026): return
+  // where you left; the shared BASE orb glides back to SPAWN.
+  useWorldPersistence({
+    key: 'hell',
+    route: '/hell',
+    label: 'Hell',
+    base: { x: SPAWN.x, y: 0, z: SPAWN.z, yaw: SPAWN.yaw || 0, pitch: 0 },
+    getPose: () => ({ x: playerRef.current.x, y: playerRef.current.y || 0, z: playerRef.current.z, yaw: playerRef.current.yaw || 0, pitch: 0 }),
+    setPose: (pose) => {
+      playerRef.current.x = pose.x;
+      playerRef.current.z = pose.z;
+      playerRef.current.yaw = pose.yaw;
+      if (Number.isFinite(pose.y)) playerRef.current.y = pose.y;
+    },
+  });
   const floorDrop = useFloorDrop({ origin: 'hell' });
   const inputRef = useRef({ fwd: 0, strafe: 0, run: false, lookDx: 0 });
   const keysRef = useRef(new Set());
