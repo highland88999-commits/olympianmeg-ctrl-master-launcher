@@ -2502,6 +2502,17 @@ const INTERIOR_PORTAL_NEON = {
   'gold-city-b49': '#ff8c1a', // LAPD HQ 2099, the block's seeded neon
   'orange-city-b63': '#ffe9a8', // the casino's seeded neon
   'ana-stelline-lab': '#ff8c1a', // gold-city neon (the Vault door)
+  // Phase 4 named (Dec 12, 2026): each building's seeded neon.
+  'teal-city-b47': '#ff2e88', // Deckard's Ennis apartment
+  'teal-city-b89': '#ff3b30', // LAPD HQ 1982
+  'gold-city-b87': '#ff8c1a', // LAPD HQ 2049
+  'gold-city-b118': '#ff8c1a', // the Orphanage
+  'gold-city-b7': '#fff3c4', // Sapper's protein farm
+  'gold-city-b10': '#ff8c1a', // Ana Stelline's memory lab
+  'gold-city-b63': '#ff8c1a', // Bebeto's apartment
+  'gold-city-b36': '#fff3c4', // Olwen's communal home
+  'teal-city-b85': '#ff2e88', // Taffey Lewis's Snake Pit
+  'teal-city-b87': '#ffe14d', // Yukon Hotel room
 };
 
 function namePlateTexture(label, color) {
