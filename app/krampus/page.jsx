@@ -22,6 +22,7 @@ import { BackButton } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { guardCanvasContext } from '@/lib/scene-context-guard';
 import ControlsCore from '@/components/world/ControlsCore';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { createWalker, stepWalker, WALK_EYE } from '@/lib/world/walk-controls';
 import { lookTurnForDrag, dampLookAngle, recenterLookOffset, lookOffsetFromHeading, LOOK_PITCH_MAX } from '@/lib/planet-walker';
@@ -55,6 +56,7 @@ export default function KrampusPage() {
   const insideRef = useRef(false);
   const globeViewRef = useRef(createGlobeView());
   const engineRef = useRef({ initialized: false });
+  const pendingPoseRef = useRef(null);
   const uiOpenRef = useRef(false);
 
   const [mounted, setMounted] = useState(false);
@@ -226,10 +228,12 @@ export default function KrampusPage() {
       // A share link (?globe=empty-haters:5, or ?globe=user:<id> for an
       // ADD-orb globe) lands the viewer standing in front of that
       // globe, facing it — a bad link just spawns normally.
+      let shareLanded = false;
       try {
         const param = new URLSearchParams(window.location.search).get('globe');
         const target = findGlobeTarget(world.globeTargets, param);
         if (target) {
+          shareLanded = true;
           const pose = globeLandingPose(target, WALK_EYE);
           walker.pos.x = pose.x;
           walker.pos.y = pose.y;
@@ -241,6 +245,15 @@ export default function KrampusPage() {
             : 'This globe is waiting to be claimed — tap it to add your photo.');
         }
       } catch { /* a bad link just spawns normally */ }
+      // Persistence restore held while the engine built (see the
+      // adapter below); a share-link landing above wins over it.
+      // syncLookToWalker right after moves the look targets too.
+      if (!shareLanded && pendingPoseRef.current) {
+        const pose = pendingPoseRef.current;
+        walker.pos.x = pose.x; walker.pos.y = pose.y || 0; walker.pos.z = pose.z;
+        walker.yaw = pose.yaw; walker.pitch = pose.pitch || 0;
+      }
+      pendingPoseRef.current = null;
       syncLookToWalker();
       const keys = createKeyInput();
       keys.attach();
@@ -429,6 +442,37 @@ export default function KrampusPage() {
     lookAnchorRef.current = { yaw: walker.yaw, pitch: walker.pitch };
     recenterRef.current = false;
   };
+
+
+  // Spawn persistence + return-to-base: resume where you left in
+  // the halls; BASE is the landing. The engine builds async, so a
+  // restore that arrives before the walker exists is held in
+  // pendingPoseRef and applied at walker creation — unless a
+  // share link lands the viewer at its globe, which wins. While
+  // inside a globe the saved pose is the pre-inside pose (never
+  // the shelf), and BASE stands down until EXIT.
+  useWorldPersistence({
+    key: 'krampus', route: '/krampus', label: 'Krampus landing',
+    base: { x: LANDING.x, y: 0, z: LANDING.z, yaw: LANDING.yaw, pitch: 0 },
+    canReturn: () => !!engineRef.current.walker && !insideRef.current && !uiOpenRef.current,
+    getPose: () => {
+      const inside = globeViewRef.current && globeViewRef.current.inside;
+      if (inside && inside.saved) return { ...inside.saved };
+      const w = engineRef.current.walker;
+      return w
+        ? { x: w.pos.x, y: w.pos.y || 0, z: w.pos.z, yaw: w.yaw, pitch: w.pitch || 0 }
+        : { x: LANDING.x, y: 0, z: LANDING.z, yaw: LANDING.yaw, pitch: 0 };
+    },
+    setPose: (pose) => {
+      if (insideRef.current) return;
+      const w = engineRef.current.walker;
+      if (!w) { pendingPoseRef.current = pose; return; }
+      w.pos.x = pose.x; w.pos.y = pose.y || 0; w.pos.z = pose.z;
+      w.yaw = pose.yaw; w.pitch = pose.pitch || 0;
+      w.jumpY = 0; w.jumpV = 0; w.grounded = true;
+      syncLookToWalker();
+    },
+  });
 
   const handlePointerDown = (e) => {
     lookDownRef.current = true;
