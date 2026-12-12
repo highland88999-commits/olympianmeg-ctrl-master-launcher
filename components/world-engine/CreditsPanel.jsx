@@ -2,7 +2,7 @@
 //
 // Replaces the original AuthTerminal: the launcher already owns
 // authentication, so this panel only reflects the existing session and shows
-// the user's Aether credit balance + free monthly generations. No second
+// the user's Aether credit balance + free creations per 6 months. No second
 // auth system, no realtime subscription — the balance refreshes on demand.
 'use client';
 
