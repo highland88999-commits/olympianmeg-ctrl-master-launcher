@@ -68,7 +68,7 @@ import {
   DEFAULT_PARAMS as AESTHETIC_DEFAULTS,
   applyAestheticEngine,
 } from '../lib/world-engine/aesthetic.js';
-import { COST_MAP, costFor, FREE_GENERATIONS_PER_MONTH } from '../lib/world-engine/economy.js';
+import { CREATION_PRICE_AETHER, costFor, FREE_CREATIONS_PER_WINDOW, WINDOW_MONTHS } from '../lib/world-engine/economy.js';
 import { SECTORS } from '../lib/world-engine/sectors.js';
 import { WEATHER_TYPES as BUILDER_WEATHER_TYPES } from '../lib/world-engine/weather-builder.js';
 
@@ -122,9 +122,9 @@ describe('world sheet', () => {
     assert.equal(PARAM_RANGES.terrainRoughness.min, 0.1);
   });
 
-  it('cost is the economy cost (500 Aether)', () => {
-    assert.equal(COST_MAP.world, 500);
-    assert.equal(costFor('world'), 500);
+  it('cost is the economy cost (flat 4 Aether)', () => {
+    assert.equal(costFor('world'), CREATION_PRICE_AETHER);
+    assert.equal(costFor('world'), 4);
   });
 
   it('store defaults are the sheet defaults', () => {
@@ -158,9 +158,9 @@ describe('characters sheet', () => {
     assert.equal(CHARACTER_STORE_DEFAULTS.animationSet, 'idle');
   });
 
-  it('costs match the economy (character 200, creature 200)', () => {
-    assert.equal(costFor('character'), 200);
-    assert.equal(costFor('creature'), 200);
+  it('costs match the economy (flat 4 Aether)', () => {
+    assert.equal(costFor('character'), CREATION_PRICE_AETHER);
+    assert.equal(costFor('creature'), CREATION_PRICE_AETHER);
   });
 
   it('store defaults are the sheet defaults', () => {
@@ -186,8 +186,8 @@ describe('vehicles sheet', () => {
     assert.deepEqual(VEHICLE_PREVIEW.dimensions, { x: 2, y: 0.8, z: 4 });
   });
 
-  it('cost matches the economy (200 Aether)', () => {
-    assert.equal(costFor('vehicle'), 200);
+  it('cost matches the economy (flat 4 Aether)', () => {
+    assert.equal(costFor('vehicle'), CREATION_PRICE_AETHER);
   });
 
   it('store defaults are the sheet defaults', () => {
@@ -223,8 +223,8 @@ describe('weather sheet', () => {
     }
   });
 
-  it('cost matches the economy (300 Aether); store keeps particleLimit/fogDensity', () => {
-    assert.equal(costFor('weather'), 300);
+  it('cost matches the economy (flat 4 Aether); store keeps particleLimit/fogDensity', () => {
+    assert.equal(costFor('weather'), CREATION_PRICE_AETHER);
     assert.equal(WEATHER_STORE_DEFAULTS.particleLimit, 5000);
     assert.equal(WEATHER_STORE_DEFAULTS.fogDensity, 0.0);
     assert.deepEqual(useEngineStore.getState().weather, WEATHER_STORE_DEFAULTS);
@@ -246,8 +246,8 @@ describe('objects sheet', () => {
     assert.equal(OBJECT_DENSITY_RULES.seededWorldFloraPerKind(1), 48);
   });
 
-  it('cost matches the economy (100 Aether)', () => {
-    assert.equal(costFor('object'), 100);
+  it('cost matches the economy (flat 4 Aether)', () => {
+    assert.equal(costFor('object'), CREATION_PRICE_AETHER);
     assert.deepEqual(useEngineStore.getState().object, OBJECT_STORE_DEFAULTS);
   });
 });
@@ -269,8 +269,8 @@ describe('uplink sheet', () => {
     }
   });
 
-  it('cost matches the economy (50 Aether — cheapest synthesis)', () => {
-    assert.equal(costFor('asset_link'), 50);
+  it('cost matches the economy (flat 4 Aether)', () => {
+    assert.equal(costFor('asset_link'), CREATION_PRICE_AETHER);
     assert.deepEqual(useEngineStore.getState().assetLink, ASSET_LINK_STORE_DEFAULTS);
   });
 });
@@ -386,7 +386,8 @@ describe('wiring: sectors + index + sources', () => {
     }
   });
 
-  it('free tier is 20 generations/month across all builders', () => {
-    assert.equal(FREE_GENERATIONS_PER_MONTH, 20);
+  it('free tier is 20 creations per user per 6-month window', () => {
+    assert.equal(FREE_CREATIONS_PER_WINDOW, 20);
+    assert.equal(WINDOW_MONTHS, 6);
   });
 });
