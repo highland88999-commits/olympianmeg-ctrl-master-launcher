@@ -216,10 +216,21 @@ test('source wiring: page, world3d, scene, HUD', () => {
     'brz-building-lab-walls', 'brz-building-lab-floor', 'brz-building-spawn-door',
     'brz-building-spawn-dark', 'brz-building-rooftop', 'brz-building-barricade-props',
   ]) assert.ok(scene.includes(id), `scene missing surface ${id}`);
-  assert.ok(!scene.includes('#ffffff') && !scene.includes('#ff00ff'), 'never white/magenta');
+  // Magenta never; white only as the tint multiplier once real art
+  // is loaded (placeholder path keeps the registry fallback tint —
+  // fallback legality itself is pinned in the logic test).
+  assert.ok(!scene.includes('#ff00ff'), 'never magenta');
+  assert.ok(scene.includes("color={art ? '#ffffff' : fallback.color}"), 'white only with art');
+  for (const needle of [
+    'loadWrapTexture', 'brz-zombie-emergence', 'brz-horn-drop-ring', 'brz-zombie-soul-wisp',
+  ]) assert.ok(scene.includes(needle), `scene missing art wiring: ${needle}`);
 
   const hud = read('components/blade-runner/ZombiesHud.jsx');
-  for (const needle of ['FIRE', 'GAME OVER', 'OrbButton', 'WAVE', 'PTS', 'SHIELD']) {
+  for (const needle of [
+    'FIRE', 'GAME OVER', 'OrbButton', 'WAVE', 'PTS', 'SHIELD',
+    'brz-ui-wave-banner', 'brz-ui-fast-wave-banner', 'brz-ui-points-counter',
+    'brz-ui-results-panel', 'BRZ_HORN_ICONS', 'BRZ_ORB_FACES',
+  ]) {
     assert.ok(hud.includes(needle), `hud missing: ${needle}`);
   }
 });
