@@ -10,7 +10,7 @@
 import { useEffect, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
-  CreatureModel, PortalFrame, SignBoard, SurfBox, SurfCylinder,
+  CreatureModel, PortalFrame, SignBoard, SurfBox, SurfCylinder, WrapMaterial,
   SurfPlane, usePlayerCamera,
 } from './shared-scene';
 import { ALIEN_PORTAL, ALIEN_SOLIDS, ALIEN_STATIONS, tickAlien } from '@/lib/alien-predator/alien-logic';
@@ -31,12 +31,11 @@ function Egg({ egg }) {
     <group position={[egg.x, 0, egg.z]}>
       <mesh position={[0, 0.55, 0]} scale={[1, 1.35, 1]}>
         <sphereGeometry args={[0.55, 18, 14]} />
-        <meshStandardMaterial
-          color={burned ? '#1a1512' : '#6a5a44'}
-          roughness={0.75}
-          emissive={burned ? '#000000' : '#2a1c08'}
-          emissiveIntensity={0.5}
-        />
+        {burned ? (
+          <meshStandardMaterial color="#1a1512" roughness={0.9} />
+        ) : (
+          <WrapMaterial surfaceId="ap-alien-egg-cluster" roughness={0.75} />
+        )}
       </mesh>
       {[0, 1, 2, 3].map((i) => (
         <mesh
@@ -198,6 +197,9 @@ export default function AlienScene({ gameRef, inputRef }) {
         />
       ))}
 
+      <SurfBox surfaceId="ap-alien-queen-chamber" position={[0, 4, -61]} size={[30, 8, 1.2]} />
+      <SurfBox surfaceId="ap-alien-colony-interior" position={[-19, 3, 20]} size={[1, 6, 16]} />
+      <SurfBox surfaceId="ap-alien-acid-resin-decals" position={[0, 0.05, -44]} size={[20, 0.1, 8]} />
       {/* Hive dressing: resin pillars + cocooned crew. */}
       {[[-11, -44], [11, -44], [-13, -54], [13, -54]].map(([x, z], i) => (
         <SurfCylinder key={i} surfaceId="ap-alien-hive-resin-wall" position={[x, 3, z]} args={[1.1, 1.7, 6, 9]} />
@@ -242,7 +244,7 @@ export default function AlienScene({ gameRef, inputRef }) {
 
       {/* Crossover portal in the hive — walk through, no tap. */}
       <PortalFrame
-        surfaceId="ap-crossover-portal-alien-side"
+        surfaceId="ap-alien-airlock-portal"
         position={[ALIEN_PORTAL.x, 0, ALIEN_PORTAL.z]}
         accent="#7ac74f"
         label="CROSSOVER"
