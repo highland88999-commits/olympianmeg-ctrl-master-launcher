@@ -26,7 +26,41 @@ import { Canvas } from '@react-three/fiber';
 import { useSceneContextGuard } from '@/components/SceneContextGuard';
 import OrbButton from '@/components/world/OrbButton';
 import BladeRunnerCompass from '@/components/blade-runner/BladeRunnerCompass';
-import { BLADE_RUNNER_WORLD_NAME, CITIES, SPAWN, nearestStation } from '@/lib/blade-runner/world';
+import { BLADE_RUNNER_WORLD_NAME, CITIES, SPAWN, cityByKey, makeCityBuildings, nearestStation } from '@/lib/blade-runner/world';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
+import ZombiesHud from '@/components/blade-runner/ZombiesHud';
+import {
+  HORNS,
+  collectDrop,
+  createSession,
+  damagePlayer,
+  damageZombie,
+  encodeTriggerVehicle,
+  hornCountsFromBackpackItems,
+  makeTrigger,
+  mergeTrigger,
+  playerHitDamage,
+  playerStats,
+  stepSession,
+  triggerFromPresenceRows,
+  umbrellaSites,
+} from '@/lib/blade-runner/zombies';
+import {
+  RUNTIME_NUMBERS,
+  attacksDue,
+  bladeRunnerPersistenceAdapter,
+  dropAtPlayer,
+  forwardForYaw,
+  hudSnapshot,
+  moveZombies,
+  pickFireTarget,
+  portalRearmed,
+  siteAtPortal,
+  stepStamina,
+  streetSpotForSite,
+} from '@/lib/blade-runner/zombies-runtime';
+import { addItem } from '@/lib/backpack/backpack';
+import { getBackpackRecord, initBackpack, updateBackpack } from '@/lib/backpack/store';
 import { cityAt, cityEntryPoint } from '@/lib/blade-runner/city-entry';
 import {
   loadLocalPlayerState,
@@ -87,6 +121,8 @@ const ACCENT = '#00e5ff';
 // ORB / RISE / SINK / LAND orbs read as the orb's own controls.
 const ORB_ACCENT = '#d4af37';
 
+const ZOMBIES_PLAYER_ID = 'local';
+
 const MODE_LABEL = {
   walk: 'WALKING',
   train: 'RIDING THE TRAIN',
@@ -129,20 +165,46 @@ export default function BladeRunnerPage() {
   // all — changing cities forced Leave -> hub -> re-enter, two full
   // document loads, each flashing white before the CSS painted.
   const [pickerOpen, setPickerOpen] = useState(false);
+  const enteredRef = useRef(false);
+  useEffect(() => { enteredRef.current = entered; }, [entered]);
+  // ZOMBIES mode state: the session lives in a ref (10 Hz logic tick,
+  // the scene renders from it); React state holds only the HUD snapshot.
+  const zombiesRef = useRef({
+    session: null, trigger: null, positions: {}, renderZombies: [], renderDrops: [],
+    tracer: null, speedMultiplier: 1, stamina: 100, notice: '', noticeUntil: 0,
+    peers: 0, presence: 'solo', fireAt: 0, armed: true,
+    ignoredTriggerIds: new Set(), obstacles: [], flashById: {}, lastTickMs: 0,
+  });
+  const presenceRef = useRef(null);
+  const [zombiesHud, setZombiesHud] = useState(null);
+  const zombiesHudJsonRef = useRef('');
 
-  // WORLD-INFO OVERLAY (Merlin, Dec 7 ~04:13): the info block at the top
-  // of the stage (title + tagline + "You are in" + instructions) vanishes
-  // 7 seconds after the page loads — a 0.5 s fade, then it unmounts and
-  // stays gone for the rest of the session. It shows again on the next
-  // page load (every load, every user — no memory). Only the info block
-  // goes; the compass, EXIT/TRAIN/FLY/ORB orbs, joystick and back arrow stay.
-  const [infoFading, setInfoFading] = useState(false);
-  const [infoGone, setInfoGone] = useState(false);
+  // WORLD PERSISTENCE (shared player-state record): base is the Teal
+  // station spawn; return-to-base only on foot on the street, never
+  // inside an interior and never before the city pick grants entry.
+  // The older br_player_state resume below still owns the picker.
+  useWorldPersistence(bladeRunnerPersistenceAdapter({
+    playerRef,
+    modeRef,
+    interiorRef,
+    enteredRef,
+    base: { x: SPAWN.x, y: 0, z: SPAWN.z, yaw: SPAWN.yaw, pitch: 0 },
+  }));
+
+  // WORLD-INFO OVERLAY (7-second rule): the info block at the top of
+  // the stage (title + tagline + "You are in" + instructions) fades
+  // 7 seconds after entry. Tapping the block hides it early; tapping
+  // the area where it was brings it back, and it then stays until
+  // tapped again. Only the info block goes; the compass, orbs,
+  // joystick and back arrow stay.
+  const [infoHidden, setInfoHidden] = useState(false);
+  const infoTimerStartedRef = useRef(false);
   useEffect(() => {
-    const fade = setTimeout(() => setInfoFading(true), 7000);
-    const gone = setTimeout(() => setInfoGone(true), 7500);
-    return () => { clearTimeout(fade); clearTimeout(gone); };
-  }, []);
+    if (!entered || infoTimerStartedRef.current) return undefined;
+    infoTimerStartedRef.current = true;
+    const fade = setTimeout(() => setInfoHidden(true), 7000);
+    return () => clearTimeout(fade);
+  }, [entered]);
   const entryCityRef = useRef('teal-city');
   const lastSaveRef = useRef(0);
 
@@ -289,6 +351,276 @@ export default function BladeRunnerPage() {
     setRegion(name);
   }, []);
 
+  // --- ZOMBIES mode controller ---------------------------------------------
+  // Entering an Umbrella building's portal threshold triggers a session
+  // on the main map (the player is put back on the street facing the
+  // building; zombies pour out of the spawn door). The same trigger
+  // rides presence (sector blade-runner:zombies, vehicle string), so
+  // everyone in the world joins the earliest live trigger; with no
+  // presence table the mode is honestly solo. Horns collect into the
+  // backpack and apply at once.
+  const syncZombiesHud = useCallback(() => {
+    const z = zombiesRef.current;
+    const snap = hudSnapshot(z.session, ZOMBIES_PLAYER_ID, Date.now(), {
+      peers: z.peers,
+      presence: z.presence === 'live' ? 'live' : 'solo',
+      notice: Date.now() < z.noticeUntil ? z.notice : '',
+    });
+    const json = JSON.stringify(snap);
+    if (json !== zombiesHudJsonRef.current) {
+      zombiesHudJsonRef.current = json;
+      setZombiesHud(snap);
+    }
+  }, []);
+
+  const startZombiesSession = useCallback(({ trigger = null, cityKey = null, announce = '' } = {}) => {
+    const z = zombiesRef.current;
+    try { initBackpack(); } catch { /* pack loads on first collect */ }
+    const hornCounts = hornCountsFromBackpackItems(getBackpackRecord().items);
+    const session = createSession({
+      trigger,
+      cityKey: cityKey || (trigger && trigger.city) || 'teal-city',
+      playerIds: [ZOMBIES_PLAYER_ID],
+      hornsByPlayer: { [ZOMBIES_PLAYER_ID]: hornCounts },
+      startedAtMs: Date.now(),
+    });
+    if (!session) return false;
+    z.session = session;
+    z.trigger = trigger;
+    z.positions = {};
+    z.flashById = {};
+    z.armed = false;
+    const site = umbrellaSites().find((s) => s.city === session.city);
+    const city = cityByKey(session.city);
+    const suppressed = new Set(site ? site.suppressedBuildingIds : []);
+    z.obstacles = [
+      ...(city ? makeCityBuildings(city).filter((b) => !suppressed.has(b.id)) : []),
+      ...(site ? [{ x: site.x, z: site.z, w: site.w, d: site.d }] : []),
+    ];
+    const stats = playerStats(hornCounts);
+    z.speedMultiplier = stats.speedMultiplier;
+    z.stamina = stats.maxStamina;
+    z.notice = announce || `ZOMBIES in ${site ? site.cityName : session.city} — they are coming out of the Umbrella building`;
+    z.noticeUntil = Date.now() + 6000;
+    syncZombiesHud();
+    return true;
+  }, [syncZombiesHud]);
+
+  const endZombiesSession = useCallback(() => {
+    const z = zombiesRef.current;
+    if (z.trigger) z.ignoredTriggerIds.add(z.trigger.id);
+    z.session = null;
+    z.trigger = null;
+    z.positions = {};
+    z.renderZombies = [];
+    z.renderDrops = [];
+    z.tracer = null;
+    z.armed = false; // re-arms once the player walks away from a portal
+    zombiesHudJsonRef.current = '';
+    setZombiesHud(null);
+  }, []);
+
+  const fireZombies = useCallback(() => {
+    const z = zombiesRef.current;
+    const now = Date.now();
+    if (!z.session || z.session.phase === 'ended') return;
+    if (modeRef.current !== 'walk' || interiorRef.current.buildingId) return;
+    if (now - z.fireAt < RUNTIME_NUMBERS.fireCooldownMs) return;
+    z.fireAt = now;
+    const player = playerRef.current;
+    const hit = pickFireTarget(z.session.zombies, z.positions, player);
+    if (!hit) {
+      const f = forwardForYaw(player.yaw);
+      z.tracer = { x1: player.x, z1: player.z, x2: player.x + f.x * 18, z2: player.z + f.z * 18, atMs: now };
+      return;
+    }
+    z.tracer = { x1: player.x, z1: player.z, x2: hit.x, z2: hit.z, atMs: now };
+    z.flashById[hit.zombie.id] = now;
+    const me = z.session.players[ZOMBIES_PLAYER_ID];
+    const result = damageZombie(z.session, hit.zombie.id, playerHitDamage(me.hornCounts), {
+      playerId: ZOMBIES_PLAYER_ID,
+      nowMs: now,
+    });
+    z.session = result.session;
+    if (result.killed) {
+      delete z.positions[hit.zombie.id];
+      z.notice = `+${result.pointsAwarded} pts${result.drop ? ` — ${HORNS[result.drop.horn].name} dropped` : ''}`;
+      z.noticeUntil = now + 3500;
+    }
+    syncZombiesHud();
+  }, [syncZombiesHud]);
+
+  const restartZombies = useCallback(() => {
+    const z = zombiesRef.current;
+    const cityKey = z.session ? z.session.city : 'teal-city';
+    if (z.trigger) z.ignoredTriggerIds.add(z.trigger.id);
+    const site = umbrellaSites().find((s) => s.city === cityKey);
+    if (site) {
+      const spot = streetSpotForSite(site);
+      playerRef.current.x = spot.x;
+      playerRef.current.z = spot.z;
+      playerRef.current.yaw = spot.yaw;
+      playerRef.current.y = 0;
+      playerRef.current.vy = 0;
+    }
+    const trigger = makeTrigger({ cityKey, triggeredBy: 'local', atMs: Date.now(), nonce: String(Date.now()) });
+    startZombiesSession({ trigger, cityKey, announce: 'ZOMBIES — wave 1, here they come again' });
+  }, [startZombiesSession]);
+
+  // The 10 Hz logic tick: portal trigger, spawns/waves, movement,
+  // attacks, horn pickup, stamina, render state for the scene.
+  useEffect(() => {
+    if (!entered) return undefined;
+    const id = setInterval(() => {
+      const z = zombiesRef.current;
+      const now = Date.now();
+      const dt = z.lastTickMs ? Math.min(0.5, (now - z.lastTickMs) / 1000) : 0.1;
+      z.lastTickMs = now;
+      const player = playerRef.current;
+      const onFootStreet = modeRef.current === 'walk' && !interiorRef.current.buildingId && !pickerOpen;
+      if (!z.armed && umbrellaSites().every((s) => portalRearmed(s, player))) z.armed = true;
+      if (!z.session && z.armed && onFootStreet) {
+        const site = siteAtPortal(umbrellaSites(), player);
+        if (site) {
+          const spot = streetSpotForSite(site);
+          player.x = spot.x;
+          player.z = spot.z;
+          player.yaw = spot.yaw;
+          player.y = 0;
+          player.vy = 0;
+          const trigger = makeTrigger({ cityKey: site.city, triggeredBy: 'local', atMs: now, nonce: String(now) });
+          startZombiesSession({ trigger, cityKey: site.city });
+        }
+      }
+      if (!z.session) return;
+      const stepped = stepSession(z.session, now);
+      z.session = stepped.session;
+      for (const event of stepped.events) {
+        if (event.kind === 'wave-cleared') {
+          z.notice = `Wave ${event.round} clear — next wave in 6s, grab any horns`;
+          z.noticeUntil = now + 5500;
+        } else if (event.kind === 'wave-started') {
+          z.notice = event.fast ? `WAVE ${event.round} — THE FAST ONES ARE COMING` : `Wave ${event.round} — here they come`;
+          z.noticeUntil = now + 4500;
+        }
+      }
+      if (z.session.phase !== 'ended') {
+        // Inside an interior the player ref holds local coords; the
+        // horde gathers at the street spot entered from instead.
+        const target = interiorRef.current.buildingId && interiorRef.current.entrySpot
+          ? interiorRef.current.entrySpot
+          : player;
+        moveZombies(z.session.zombies, z.positions, target, dt, z.obstacles);
+        if (onFootStreet && (player.y || 0) < 4) {
+          for (const attack of attacksDue(z.session.zombies, z.positions, player, now)) {
+            const hurt = damagePlayer(z.session, ZOMBIES_PLAYER_ID, attack.damage, { nowMs: now });
+            z.session = hurt.session;
+            z.notice = hurt.downed ? 'You are down — game over' : `Hit for ${attack.damage}${hurt.shieldAbsorbed ? ` (shield took ${hurt.shieldAbsorbed})` : ''}`;
+            z.noticeUntil = now + 2500;
+            if (z.session.phase === 'ended') break;
+          }
+          const drop = z.session.phase !== 'ended' ? dropAtPlayer(z.session.drops, player) : null;
+          if (drop) {
+            const got = collectDrop(z.session, drop.id, ZOMBIES_PLAYER_ID);
+            if (got.collected) {
+              z.session = got.session;
+              try {
+                updateBackpack((rec) => addItem(rec, got.backpackItem));
+              } catch { /* pack unavailable — the stat still applied */ }
+              z.notice = `${HORNS[drop.horn].name} in your backpack — ${HORNS[drop.horn].blurb}`;
+              z.noticeUntil = now + 4500;
+            }
+          }
+        }
+        const me = z.session.players[ZOMBIES_PLAYER_ID];
+        const running = !!(inputRef.current.run && (inputRef.current.fwd || inputRef.current.strafe));
+        me.stamina = stepStamina(me.stamina, me.maxStamina, running, dt);
+        z.stamina = me.stamina;
+        z.speedMultiplier = playerStats(me.hornCounts).speedMultiplier;
+      }
+      z.renderZombies = z.session.zombies.map((zb) => {
+        const pos = z.positions[zb.id] || zb;
+        return {
+          id: zb.id, type: zb.type, x: pos.x, z: pos.z, yaw: pos.yaw ?? zb.yaw,
+          scale: zb.type === 'slow-heavy' ? 1.35 : zb.type === 'fast-alpha' ? 1.45 : 1,
+          healthFrac: zb.maxHealth ? zb.health / zb.maxHealth : 1,
+          phase: (zb.spawnIndex || 0) * 1.7,
+          flash: z.flashById[zb.id] || 0,
+        };
+      });
+      z.renderDrops = z.session.drops.map((d) => ({ id: d.id, horn: d.horn, x: d.x, z: d.z }));
+      syncZombiesHud();
+    }, 100);
+    return () => clearInterval(id);
+  }, [entered, pickerOpen, startZombiesSession, syncZombiesHud]);
+
+  // Presence: publish our trigger, poll for everyone else's. The
+  // earliest live trigger wins for the whole world. If the presence
+  // table has not run yet the client no-ops and the mode stays solo.
+  useEffect(() => {
+    if (!entered) return undefined;
+    let cancelled = false;
+    let client = null;
+    let updateId = null;
+    (async () => {
+      try {
+        const [{ supabase }, { createPresenceClient }] = await Promise.all([
+          import('@/lib/supabase'),
+          import('@/lib/presence'),
+        ]);
+        const { data } = await supabase.auth.getSession();
+        const sessionUser = data && data.session ? data.session.user : null;
+        if (cancelled) return;
+        client = createPresenceClient(supabase, {
+          sector: 'blade-runner:zombies',
+          userId: sessionUser ? sessionUser.id : undefined,
+          label: 'Runner',
+          getState: () => {
+            const z = zombiesRef.current;
+            return {
+              pos: { x: playerRef.current.x, y: playerRef.current.y || 0, z: playerRef.current.z },
+              vehicle: z.session && z.trigger ? encodeTriggerVehicle(z.trigger, 'walker') : 'walker',
+            };
+          },
+          onPeers: (peers) => {
+            if (cancelled) return;
+            const z = zombiesRef.current;
+            z.peers = (peers || []).length;
+            z.presence = 'live';
+            const now = Date.now();
+            const incoming = triggerFromPresenceRows(peers, now);
+            if (!incoming || z.ignoredTriggerIds.has(incoming.id)) { syncZombiesHud(); return; }
+            const winner = mergeTrigger(z.trigger, incoming, now);
+            if (winner && winner.id === incoming.id && (!z.session || !z.trigger || z.trigger.id !== incoming.id)) {
+              startZombiesSession({
+                trigger: incoming,
+                announce: 'ZOMBIES started by another runner — the horde is coming',
+              });
+            } else {
+              syncZombiesHud();
+            }
+          },
+          onChange: ({ available }) => {
+            zombiesRef.current.presence = available ? 'live' : 'unavailable';
+            syncZombiesHud();
+          },
+        });
+        presenceRef.current = client;
+        const joined = await client.join();
+        if (!cancelled) zombiesRef.current.presence = joined ? 'live' : 'unavailable';
+        updateId = setInterval(() => {
+          try { if (presenceRef.current) void presenceRef.current.update(); } catch { /* noop */ }
+        }, 1000);
+      } catch { /* presence unavailable — solo mode */ }
+    })();
+    return () => {
+      cancelled = true;
+      if (updateId) clearInterval(updateId);
+      if (client) void client.leave();
+      presenceRef.current = null;
+    };
+  }, [entered, startZombiesSession, syncZombiesHud]);
+
   // Near-station check: the BOARD TRAIN orb only shows at a station.
   // The same tick watches the Vault door: entering Ana Stelline's lab
   // raises insideVault, which mounts the Vault panel + loads its data.
@@ -388,6 +720,8 @@ export default function BladeRunnerPage() {
     // preload/unmount logic unmounts the interior on the next frame
     // (far away, grace long passed).
     interiorRef.current = { buildingId: null, entrySpot: null, entryYaw: 0 };
+    endZombiesSession();
+    enteredRef.current = true;
     setPickerOpen(false);
     playerRef.current.x = point.x;
     playerRef.current.z = point.z;
@@ -399,7 +733,7 @@ export default function BladeRunnerPage() {
     orbRef.current = orbSpawn(point.x, point.z);
     setStart({ x: point.x, z: point.z, yaw: point.yaw });
     setEntered(true);
-  }, []);
+  }, [endZombiesSession]);
 
   // RESUME (brief decision 5): back to the saved spot, in the saved
   // city, with the spinner where it was parked (same city) or beside
@@ -422,10 +756,12 @@ export default function BladeRunnerPage() {
       spinnerRef.current = spinnerSpawn(p.x + 6, p.z);
     }
     orbRef.current = orbSpawn(p.x, p.z);
+    endZombiesSession();
+    enteredRef.current = true;
     setStart({ x: p.x, z: p.z, yaw: p.yaw });
     setPickerOpen(false);
     setEntered(true);
-  }, []);
+  }, [endZombiesSession]);
 
   // SAVE (brief decisions 5+6, Mars 2 claims pattern): at most once a
   // minute while open, plus whenever the page hides or unloads
@@ -497,6 +833,28 @@ export default function BladeRunnerPage() {
         get cutoff() { return { ...(cutoffRef.current || {}) }; },
         get beacons() { return buildingBeacons(); },
         get pickerOpen() { return pickerOpen; },
+        get zombieSites() { return umbrellaSites(); },
+        get zombies() {
+          const z = zombiesRef.current;
+          return {
+            active: !!(z.session && z.session.phase !== 'ended'),
+            phase: z.session ? z.session.phase : null,
+            city: z.session ? z.session.city : null,
+            round: z.session ? z.session.round : null,
+            alive: z.session ? z.session.zombies.length : 0,
+            remaining: z.session ? z.session.spawnQueue.length + z.session.zombies.length : 0,
+            points: z.session ? z.session.players[ZOMBIES_PLAYER_ID].points : 0,
+            health: z.session ? z.session.players[ZOMBIES_PLAYER_ID].health : null,
+            trigger: z.trigger,
+            presence: z.presence,
+            peers: z.peers,
+          };
+        },
+        startZombies(cityKey) {
+          const trigger = makeTrigger({ cityKey: cityKey || 'teal-city', triggeredBy: 'probe', atMs: Date.now(), nonce: String(Date.now()) });
+          return startZombiesSession({ trigger, cityKey: cityKey || 'teal-city' });
+        },
+        fireZombies() { fireZombies(); },
         teleport(x, z, yaw, y) {
           playerRef.current.x = x;
           playerRef.current.z = z;
@@ -513,7 +871,7 @@ export default function BladeRunnerPage() {
         landOrb() { landOrb(); },
       };
     } catch { /* probe hook is best-effort */ }
-  }, [boardTrain, summonSpinner, landSpinner, summonOrb, landOrb, pickerOpen]);
+  }, [boardTrain, summonSpinner, landSpinner, summonOrb, landOrb, pickerOpen, startZombiesSession, fireZombies]);
 
   // --- keyboard -------------------------------------------------------------
   const applyKeys = useCallback(() => {
@@ -540,6 +898,7 @@ export default function BladeRunnerPage() {
       else if (key === 'f' && modeRef.current === 'fly') landSpinner();
       if (key === 'o' && modeRef.current === 'walk') summonOrb();
       else if (key === 'o' && modeRef.current === 'orb') landOrb();
+      if (key === 'e') fireZombies();
       if (key === 't' && modeRef.current === 'walk' && nearStation) boardTrain(nearStation);
       else if (key === 't' && modeRef.current === 'train') getOffTrain();
     };
@@ -553,7 +912,7 @@ export default function BladeRunnerPage() {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
     };
-  }, [applyKeys, summonSpinner, landSpinner, summonOrb, landOrb, boardTrain, getOffTrain, nearStation, pickerOpen]);
+  }, [applyKeys, summonSpinner, landSpinner, summonOrb, landOrb, boardTrain, getOffTrain, nearStation, pickerOpen, fireZombies]);
 
   // --- mouse drag to look (desktop) -----------------------------------------
   // Touch drags go through onLookStart/Move/End below (attached to the
@@ -721,6 +1080,7 @@ export default function BladeRunnerPage() {
             vaultOrbs={vaultOrbs}
             vaultForming={vaultForming}
             vaultSlottedId={vaultSlotted ? vaultSlotted.orbId : null}
+            zombiesRef={zombiesRef}
           />
         </Canvas>
       </div>
@@ -860,11 +1220,19 @@ export default function BladeRunnerPage() {
       )}
 
       {/* HUD — plain English, nothing overlaps anything else. The info
-          block fades out 7 s after page load (see the timer above) and
-          unmounts 0.5 s later; the header above the stage is page chrome,
-          not the overlay, and stays. */}
-      {!infoGone && (
-      <div data-testid="world-info" className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col items-center px-4 pt-[118px] text-center" style={{ opacity: infoFading ? 0 : 1, transition: 'opacity 0.5s ease' }}>
+          block fades 7 s after entry; tap it to hide it, tap the area
+          where it was to bring it back (it then stays until tapped
+          again). The header above the stage is page chrome, not the
+          overlay, and stays. */}
+      <div
+        data-testid="world-info"
+        role="button"
+        aria-label="Hide world info"
+        title="Tap to hide"
+        onClick={() => setInfoHidden(true)}
+        className="absolute z-20 flex flex-col items-center px-4 text-center"
+        style={{ left: '50%', transform: 'translateX(-50%)', top: 118, width: 'min(640px, 94vw)', opacity: infoHidden ? 0 : 1, transition: 'opacity 0.6s ease', pointerEvents: infoHidden ? 'none' : 'auto', cursor: 'pointer' }}
+      >
         <h1 className="text-2xl font-bold tracking-[0.3em] text-slate-100 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
           BLADE RUNNER
         </h1>
@@ -876,10 +1244,19 @@ export default function BladeRunnerPage() {
         </p>
         <p className="mt-3 rounded-full px-4 py-2 text-xs text-stone-200" style={{ background: 'rgba(13, 20, 32, 0.75)' }}>
           {touchUI
-            ? `${modeLine} · Left stick to move · drag to look`
-            : `${modeLine} · WASD or arrows to move · drag to look · Shift to run · F to fly the spinner · O to call the orb · T to board the train`}
+            ? `${modeLine} · Left stick to move · drag to look · walk into the red Umbrella building for zombies`
+            : `${modeLine} · WASD or arrows to move · drag to look · Shift to run · F to fly the spinner · O to call the orb · T to board the train · walk into the red Umbrella building for zombies, E to fire`}
         </p>
       </div>
+      {entered && infoHidden && (
+        <div
+          role="button"
+          aria-label="Show world info"
+          title="Tap to show world info"
+          onClick={() => setInfoHidden(false)}
+          className="absolute z-20"
+          style={{ left: '50%', transform: 'translateX(-50%)', top: 118, width: 'min(520px, 72vw)', height: 118, cursor: 'pointer' }}
+        />
       )}
 
       <div className="absolute left-4 top-[70px] z-30">
@@ -1042,6 +1419,17 @@ export default function BladeRunnerPage() {
           </>
         )}
       </div>
+
+      {/* ZOMBIES HUD — status pill, FIRE / EXIT orbs, game over. */}
+      {entered && zombiesHud && (
+        <ZombiesHud
+          hud={zombiesHud}
+          mode={mode}
+          onFire={fireZombies}
+          onExit={endZombiesSession}
+          onRestart={restartZombies}
+        />
+      )}
       </div>
     </main>
   );
