@@ -14,12 +14,22 @@
 //
 // Controls are the universal controls core (components/world/
 // ControlsCore.jsx), consumed as-is: fixed joystick bottom-left,
-// JUMP orb in the draggable dock, 5 s hint pill, fullscreen orb at
-// the very top right of the game screen. This world has no backpack
-// orb, no weapon and no merchant — the core shows only the slots a
+// JUMP + FIRE orbs in the draggable dock, 5 s hint pill, fullscreen
+// orb at the very top right of the game screen. This world has no
+// backpack orb and no merchant — the core shows only the slots a
 // world actually has (the Mars 2 / Earth 4 rule: nothing invented),
-// so there is no FIRE orb and no ORBS orb here; the souls are not
-// traded, they are walked among.
+// so there is no ORBS orb here. FIRE is the spirit hunt (Dec 12,
+// 2026 — canon: kill spirits to acquire souls): aim by looking, the
+// nearest spirit in front of you takes the hit, and a kill acquires
+// its soul into this copy's count (lib/land-of-the-dead/spirits.js).
+//
+// EVERY HELLSCAPE GETS ITS OWN COPY: the realm you dropped from
+// names the copy under it, tints the orbs with its own hue, and
+// keeps its own acquired count + taken spirits on this device. The
+// arrivals pool is shared — everything killed anywhere is sent
+// here. Banking acquired souls into the server balance ledger is
+// coming soon: supabase/souls.sql is staged, not run (Merlin's SQL
+// green light gates it), so nothing here fake-credits a balance.
 //
 // The way back is the floor drop: worker C owns the return UI —
 // lib/world/floor-drop.js mounts it at the anchor below. This page
@@ -31,6 +41,7 @@ import ControlsCore from "@/components/world/ControlsCore";
 import { useRealmInfoFade } from '@/components/useRealmInfoFade';
 import { LandOfTheDeadReturnOrb, useLandOfTheDeadReturn } from "@/components/world/FloorDrop";
 import { fetchServerSouls, readSoulArrivals, seedSouls, WanderingSoulField } from "@/lib/land-of-the-dead/souls";
+import { copyForOrigin, readHuntState, writeHuntState, standingSouls, fireAtSpirits } from "@/lib/land-of-the-dead/spirits";
 
 // R3F scene loads client-side only (WebGL).
 const LandOfTheDeadScene = dynamic(() => import("./world3d"), {
@@ -46,6 +57,9 @@ const ACCENT = "#bfe8d8";
 
 export default function LandOfTheDeadPage() {
   const moveRef = useRef({ x: 0, y: 0 });
+  // The walker's pose, written by the rig each frame — FIRE aims
+  // from where you stand and where you look.
+  const poseRef = useRef({ x: 0, z: 0, yaw: 0 });
   const jumpRef = useRef(false);
   const hudRef = useRef({ height: 0, grounded: true });
   const [hud, setHud] = useState({ height: 0, grounded: true });
@@ -54,6 +68,23 @@ export default function LandOfTheDeadPage() {
   // FLOOR-DROP RETURN (WS-C, Nov 16): where the user dropped from,
   // so the floor portal knows where to send them back.
   const floorReturn = useLandOfTheDeadReturn();
+  // THIS COPY of the Land of the Dead: named by the realm dropped
+  // from, its own acquired count + taken spirits (spirits.js).
+  const copy = copyForOrigin(floorReturn.origin);
+  const [hunt, setHunt] = useState({ acquired: 0, taken: {}, wounded: {} });
+  const [lastShot, setLastShot] = useState("");
+  const [huntTick, setHuntTick] = useState(0);
+  useEffect(() => {
+    if (!floorReturn.ready) return;
+    setHunt(readHuntState(copy.key));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [floorReturn.ready, copy.key]);
+  // Taken spirits re-form with time — a slow tick lets them back
+  // into the field without a reload.
+  useEffect(() => {
+    const id = setInterval(() => setHuntTick((t) => t + 1), 30000);
+    return () => clearInterval(id);
+  }, []);
   // The wandering souls: the seed field first (worker D's module),
   // then the server ledger lands after mount (see below) and takes
   // the lead — the same souls state feeds the 3D figures and the
@@ -101,6 +132,13 @@ export default function LandOfTheDeadPage() {
     document.title = "Land of the Dead — The Fields Where the Dead Wander";
   }, []);
 
+  // 7-second info block (Merlin, Dec 7-8): the world info fades 7 s
+  // after load; the INFO button brings it back until tapped again.
+  useEffect(() => {
+    const id = setTimeout(() => fadeInfo(), 7000);
+    return () => clearTimeout(id);
+  }, [fadeInfo]);
+
   useEffect(() => {
     if (!fullscreen) return undefined;
     const down = (e) => { if (e.key === "Escape") setFullscreen(false); };
@@ -128,6 +166,27 @@ export default function LandOfTheDeadPage() {
   const onRegion = useCallback((name) => {
     setRegion(name);
   }, []);
+
+  // The spirits standing in this copy right now (taken ones are
+  // gone until they re-form). huntTick re-runs this as time passes.
+  const standing = standingSouls(souls, hunt);
+  void huntTick;
+
+  // FIRE: kill spirits, acquire souls. One press, one hit on the
+  // nearest spirit you are looking at; a kill acquires its soul
+  // into this copy's device-local count.
+  const onFire = useCallback(() => {
+    const shot = fireAtSpirits({ player: poseRef.current, souls, state: hunt });
+    if (!shot.target) {
+      setLastShot("Only ash. Face a spirit and fire again.");
+      return;
+    }
+    writeHuntState(copy.key, shot.state);
+    setHunt(shot.state);
+    setLastShot(shot.killed
+      ? `You took the soul of ${shot.target.name}. ${shot.state.acquired} acquired beneath ${copy.label}.`
+      : `${shot.target.name} shudders — ${shot.hitsLeft} more hit${shot.hitsLeft === 1 ? "" : "s"}.`);
+  }, [souls, hunt, copy.key, copy.label]);
 
   return (
     <main className="lotd" onPointerDown={fadeInfo}>
@@ -159,9 +218,9 @@ export default function LandOfTheDeadPage() {
       `}</style>
 
       <header style={infoStyle} aria-hidden={infoHidden}>
-        <div className="kicker">THE NETHER FIELDS</div>
+        <div className="kicker">THE NETHER FIELDS · BENEATH {copy.label.toUpperCase()}</div>
         <h1>LAND OF THE DEAD</h1>
-        <div className="sub">The fields where the dead wander — ashen ground under a pale moon, dead trees, tilted stones, cold wisps, and the souls themselves, drifting. Walk it all: the land runs on without end, and there is nowhere you cannot go.</div>
+        <div className="sub">The fields where the dead wander — ashen ground under a pale moon, dead trees, tilted stones, cold wisps, and the souls themselves, drifting. Walk it all: the land runs on without end, and there is nowhere you cannot go. Face a spirit and FIRE to take its soul.</div>
       </header>
 
       <div className="stage" style={fullscreen ? { position: "fixed", inset: 0, zIndex: 80, margin: 0, height: "100dvh", borderRadius: 0, border: "none" } : undefined}>
@@ -171,27 +230,31 @@ export default function LandOfTheDeadPage() {
           hudRef={hudRef}
           onRegion={onRegion}
           onReturn={floorReturn.returnToOrigin}
-          souls={souls}
+          souls={standing}
+          poseRef={poseRef}
         />
         <div className="placebar" aria-live="polite" style={infoStyle} aria-hidden={infoHidden}>
           <b>You are in: {region}</b>
           <br />
           <span className="placebar-sub">HEIGHT {hud.height.toFixed(1)} m · {hud.grounded ? "GROUNDED" : "AIRBORNE"}</span>
+          <br />
+          <span className="placebar-sub">SOULS ACQUIRED HERE: {hunt.acquired}{lastShot ? ` · ${lastShot}` : ""}</span>
         </div>
         {/* Universal controls core (Merlin, Nov 16 ~03:49): the fixed
-            joystick bottom-left, the docked JUMP orb, the 5 s hint
-            pill, the fullscreen orb top-right. No backpack, no weapon
-            and no merchant here, so those core slots stay off —
-            nothing invented. The souls are not traded. */}
-        <ControlsCore world="land-of-the-dead" accent={ACCENT}
+            joystick bottom-left, the docked JUMP + FIRE orbs, the 5 s
+            hint pill, the fullscreen orb top-right. No backpack and
+            no merchant here, so those core slots stay off — nothing
+            invented. FIRE is the spirit hunt (Dec 12). */}
+        <ControlsCore world="land-of-the-dead" accent={copy.hue}
           onMove={onMove}
           onJump={() => { jumpRef.current = true; }}
-          hint="Drag to look · stick to walk"
-          topOffsetPx={72}
+          onFire={onFire}
+          hint="Drag to look · FIRE takes souls"
+          topOffsetPx={104}
           fullscreen={fullscreen} onToggleFullscreen={() => setFullscreen(!fullscreen)}
         />
         {/* FLOOR-DROP RETURN — owned by WS-C: lib/world/floor-drop.js mounts the return here */}
-        <div id="lotd-return-anchor" style={{ position: "absolute", right: 12, bottom: 12, zIndex: 6 }}>
+        <div id="lotd-return-anchor" style={{ position: "absolute", right: 12, bottom: 146, zIndex: 6 }}>
           <LandOfTheDeadReturnOrb
             ready={floorReturn.ready}
             originLabel={floorReturn.returnLabel}
@@ -221,7 +284,8 @@ export default function LandOfTheDeadPage() {
         <div className="vitals">
           GRAVITY 9.81 m/s² · WALK 6 m/s · JUMP 3.0 m/s (APEX 0.46 m, HANG 0.61 s)<br />
           NO WALLS, NO EDGES — WALK AS FAR AS YOU LIKE · THE GROUND STREAMS ON WITHOUT END<br />
-          THE DEAD KEEP ARRIVING — {arrivals} ARRIVED · THE FIELDS HOLD THEM ALL
+          THE DEAD KEEP ARRIVING — {arrivals} ARRIVED · THE FIELDS HOLD THEM ALL<br />
+          THIS COPY LIES BENEATH {copy.label.toUpperCase()} · {hunt.acquired} SOUL{hunt.acquired === 1 ? "" : "S"} ACQUIRED HERE · BANKING ACQUIRED SOULS: COMING SOON
         </div>
         <div className="places">
           <div className="row">
@@ -249,7 +313,7 @@ export default function LandOfTheDeadPage() {
           first, then device-local arrivals, then the seeds). The
           souls are walked among in the world; the field names them here. */}
       <section className="world" aria-label="The wandering dead">
-        <WanderingSoulField souls={souls} />
+        <WanderingSoulField souls={standing} />
       </section>
     </main>
   );
