@@ -34,7 +34,12 @@
 //
 // buildKrampusWorld(THREE, scene, opts) adds the world and returns:
 //   { dispose, update, setPhotoTexture, setBackdropTexture,
-//     setVideoTexture, colliders, counts, globeTargets }
+//     setVideoTexture, setPadVideoTexture, setFloorVideoTexture,
+//     colliders, counts, globeTargets }
+// Pad/floor videos are loadeddata-gated: the CGI faces stand until
+// the page calls setPadVideoTexture/setFloorVideoTexture with a
+// video element that actually has data, so a missing or failed
+// video file can never black a pad or the floor.
 // opts: { friends: [{name, file}], userGlobes: [{name, photoUrl, hall, slot, userId}],
 //         padVideoTextures: { 'middle-earth': THREE.Texture | null },
 //         floorVideoTexture: THREE.Texture | null (the real blizzard
@@ -554,7 +559,8 @@ export function buildKrampusWorld(THREE, scene, opts) {
   // old look; 255 over r 2000 is the same streak size).
   const GROUND_R = 2000;
   const GROUND_REPEAT = 255;
-  const floorVideoTex = (opts && opts.floorVideoTexture) || null;
+  let floorVideoTex = (opts && opts.floorVideoTexture) || null;
+  let floorVideoActive = !!floorVideoTex;
   if (floorVideoTex) {
     floorVideoTex.wrapS = THREE.RepeatWrapping;
     floorVideoTex.wrapT = THREE.RepeatWrapping;
@@ -563,9 +569,10 @@ export function buildKrampusWorld(THREE, scene, opts) {
   }
   const blizzardTex = trackTex(makeBlizzardTexture(THREE));
   blizzardTex.repeat.set(GROUND_REPEAT, GROUND_REPEAT);
+  const groundMat = new THREE.MeshStandardMaterial({ map: floorVideoTex || blizzardTex, color: 0xbfcbe0, roughness: 0.85, metalness: 0 });
   const ground = new THREE.Mesh(
     new THREE.CircleGeometry(GROUND_R, 64),
-    new THREE.MeshStandardMaterial({ map: floorVideoTex || blizzardTex, color: 0xbfcbe0, roughness: 0.85, metalness: 0 }),
+    groundMat,
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = 0;
@@ -585,9 +592,10 @@ export function buildKrampusWorld(THREE, scene, opts) {
   const plazaTex = trackTex((floorVideoTex || blizzardTex).clone());
   plazaTex.repeat.set(PLAZA_VIDEO_REPEAT, PLAZA_VIDEO_REPEAT);
   plazaTex.needsUpdate = true;
+  const plazaMat = new THREE.MeshStandardMaterial({ map: plazaTex, color: 0xbfcbe0, roughness: 0.9, metalness: 0.05 });
   const plaza = new THREE.Mesh(
     new THREE.CircleGeometry(PLAZA_R, 48),
-    new THREE.MeshStandardMaterial({ map: plazaTex, color: 0xbfcbe0, roughness: 0.9, metalness: 0.05 }),
+    plazaMat,
   );
   plaza.rotation.x = -Math.PI / 2;
   plaza.position.set(0, 0.02, PLAZA_BACK_M);
@@ -602,6 +610,7 @@ export function buildKrampusWorld(THREE, scene, opts) {
 
   const fireTex = trackTex(makeFireTexture(THREE));
   const iceTex = trackTex(makeIceTexture(THREE));
+  const padDiscs = new Map();
   for (const pad of FLOOR_PADS) {
     const videoTex = padVideos[pad.key] || null;
     const faceMat = videoTex
@@ -610,6 +619,7 @@ export function buildKrampusWorld(THREE, scene, opts) {
     const disc = new THREE.Mesh(new THREE.CircleGeometry(FLOOR_PAD_R, 40), faceMat);
     disc.rotation.x = -Math.PI / 2;
     disc.position.set(pad.x, 0.04, pad.z);
+    padDiscs.set(pad.key, disc);
     track(disc);
     const rim = new THREE.Mesh(
       new THREE.TorusGeometry(FLOOR_PAD_R, 0.12, 10, 48),
@@ -1302,6 +1312,36 @@ export function buildKrampusWorld(THREE, scene, opts) {
       disc.visible = true;
       return true;
     },
+    // A floor pad's video, once it has data (loadeddata-gated by
+    // the page): swaps the CGI face for the video face. Until
+    // then — or forever, if the file is missing — the CGI face
+    // stands, so a pad never goes black.
+    setPadVideoTexture(key, videoEl) {
+      const disc = padDiscs.get(key);
+      if (!disc || !videoEl) return false;
+      const tex = trackTex(new THREE.VideoTexture(videoEl));
+      disc.material = new THREE.MeshBasicMaterial({ map: tex });
+      return true;
+    },
+    // The blizzard floor video, once it has data: ground + plaza
+    // swap from the procedural streak face to the video, and the
+    // offset scroll stops (the motion lives inside the video).
+    setFloorVideoTexture(videoEl) {
+      if (!videoEl || floorVideoActive) return false;
+      floorVideoTex = trackTex(new THREE.VideoTexture(videoEl));
+      floorVideoTex.wrapS = THREE.RepeatWrapping;
+      floorVideoTex.wrapT = THREE.RepeatWrapping;
+      floorVideoTex.repeat.set(GROUND_REPEAT, GROUND_REPEAT);
+      groundMat.map = floorVideoTex;
+      groundMat.needsUpdate = true;
+      const plazaVideoTex = trackTex(floorVideoTex.clone());
+      plazaVideoTex.repeat.set(PLAZA_VIDEO_REPEAT, PLAZA_VIDEO_REPEAT);
+      plazaVideoTex.needsUpdate = true;
+      plazaMat.map = plazaVideoTex;
+      plazaMat.needsUpdate = true;
+      floorVideoActive = true;
+      return true;
+    },
     update(dt, t, walkerPos) {
       const wx = walkerPos ? walkerPos.x : 0;
       const wz = walkerPos ? walkerPos.z : 0;
@@ -1330,7 +1370,7 @@ export function buildKrampusWorld(THREE, scene, opts) {
       // Blizzard floor scrolls forward constantly (-z, into the arms)
       // — the procedural face only. With the real blizzard video the
       // motion lives inside the video; the offset stays put.
-      if (!floorVideoTex) {
+      if (!floorVideoActive) {
         const scrollSpeed = weather.state === 'blizzard' ? 0.18 : 0.06;
         blizzardTex.offset.y -= dt * scrollSpeed;
       }
