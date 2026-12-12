@@ -2,8 +2,9 @@
 // The PERSEPHONE house-cut explainer + estimator.
 //
 // Merlin's rule, in plain English, on screen:
-//   the house takes 10% of NET profit (revenue − card fees − costs).
-//   Not 10% of the total. No profit, no cut.
+//   the house takes 10% of NET profit (revenue − card fees − costs)
+//   PLUS the $1.00 platform fee per order; the card fee is separate
+//   (Dec 11, 2026). Not 10% of the total. No profit, no 10% cut.
 //
 // The estimator uses Stripe-fee ESTIMATES (labeled as such). Settled numbers
 // come from Stripe once the webhook SQL is live — see supabase/persephone.sql
@@ -34,10 +35,14 @@ export default function LedgerPanel() {
     const costsCents = parseDollars(costs);
     // Fee estimate assumes the average ticket in the order; the estimator
     // labels it clearly. Real fees come from Stripe at settlement.
+    const orders = Math.max(1, Math.round(grossCents / 5000));
     const feeCents = useEstimate
-      ? estimateStripeFeeCents(5000) * Math.max(1, Math.round(grossCents / 5000))
+      ? estimateStripeFeeCents(5000) * orders
       : parseDollars(fees);
-    return { ...splitLedger({ grossCents, stripeFeesCents: feeCents, costsCents }), feeCents, estimated: useEstimate };
+    return {
+      ...splitLedger({ grossCents, stripeFeesCents: feeCents, costsCents, transactions: orders }),
+      feeCents, estimated: useEstimate,
+    };
   }, [gross, fees, costs, useEstimate]);
 
   const rows = [
@@ -46,6 +51,7 @@ export default function LedgerPanel() {
     ['Costs — venue, sound, staff', split.costsCents, '−'],
     ['Net profit', split.netCents, '='],
     ['House cut — 10% of net', split.houseCutCents, ''],
+    [`Platform fee — $1 x ${split.transactions} orders`, split.platformFeeCents, ''],
     ['Artist payout', split.artistPayoutCents, ''],
   ];
 
@@ -53,8 +59,8 @@ export default function LedgerPanel() {
     <section aria-label="The house cut" className="w-full">
       <h2 className="text-2xl font-light tracking-[0.2em] text-[#ffd700]">THE HOUSE CUT</h2>
       <p className="mt-2 text-sm text-[#a89a78] leading-relaxed">
-        Merlin&apos;s rule, plain and simple: the house takes <span className="text-[#e8d9b0] font-bold">10% of net profit</span> —
-        what&apos;s left after card fees and costs. Not 10% of the total. If a night loses money, the house takes nothing.
+        Merlin&apos;s rule, plain and simple: the house takes <span className="text-[#e8d9b0] font-bold">10% of net profit plus $1 per order</span> —
+        what&apos;s left after card fees and costs. Not 10% of the total. If a night loses money, the house takes no 10% cut.
       </p>
 
       <div className="mt-5 grid gap-4 sm:grid-cols-3">
@@ -98,7 +104,7 @@ export default function LedgerPanel() {
               <span className={`text-sm ${highlight ? 'text-[#e8d9b0] font-bold' : 'text-[#a89a78]'}`}>
                 {op && <span className="text-[#5a5348] mr-2">{op}</span>}{label}
               </span>
-              <span className={`tabular-nums ${i === 5 ? 'text-[#ffd700] text-lg font-bold' : highlight ? 'text-[#e8d9b0]' : 'text-[#8a7f66]'}`}>
+              <span className={`tabular-nums ${i === rows.length - 1 ? 'text-[#ffd700] text-lg font-bold' : highlight ? 'text-[#e8d9b0]' : 'text-[#8a7f66]'}`}>
                 {formatCents(cents)}
               </span>
             </div>
