@@ -218,21 +218,21 @@ describe('FIX 5 — the Portals hero video', () => {
 describe('Q6 — Portals says 240 realms after the ARES dedup (roster 239)', () => {
   it('the bare registry roster is 239 (Fortress winter seats 222→230 + Hamunaptra seat 230→231, Dec 2, 2026; Earth-Bolt seat: 231→232, Dec 2, 2026; Greeting Globes seat: 232→233, Dec 2, 2026)', () => {
     const roster = enRoster();
-    assert.equal(roster.length, 241);
+    assert.equal(roster.length, 242);
     assert.ok(!roster.some((p) => p.key === 'earth-2'), 'Earth 2 is NOT in the registry');
     assert.ok(!roster.some((p) => p.key === 'ares'), 'no ARES portal seat in the registry');
   });
 
   it('Portals counts the roster PLUS the signed-in Earth 2 — 240 for Merlin, 239 signed out', () => {
     const roster = enRoster();
-    assert.equal(withSignedInPortals(roster, true).length, 242);
-    assert.equal(withSignedInPortals(roster, false).length, 241);
+    assert.equal(withSignedInPortals(roster, true).length, 243);
+    assert.equal(withSignedInPortals(roster, false).length, 242);
     assert.deepEqual(
       withSignedInPortals(roster, true).filter((p) => p.key === 'earth-2'),
       [{ key: 'earth-2', route: '/earth-2', section: 'OBSERVATORY', title: 'Earth 2', subtitle: 'Open to all signed-in users' }]
     );
     assert.equal(SIGNED_IN_PORTALS.length, 1, 'Earth 2 is the only signed-in extra');
     assert.equal(OWNER_PORTALS.length, 0, 'no owner-only extra inflates the count');
-    assert.equal(withOwnerPortals(roster, true).length, 241);
+    assert.equal(withOwnerPortals(roster, true).length, 242);
   });
 });
