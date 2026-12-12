@@ -9,6 +9,7 @@ import { terrainMaterial, disposeTerrainMaterial, monsSite, monsSlopeMaterial, m
 import { makeDustField, updateDustField, devilFor, PLANET_CGI_EPOCH_MS } from '@/lib/planet-cgi/motion';
 import { getParticleTexture } from '@/lib/particles/sprites';
 import BackpackHud from '@/components/backpack/BackpackHud';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { SharedMaterials, buildFloraGroup, buildFaunaGroup } from '@/lib/mars/meshes';
 
 // MARS — seeded exobiology surface (ARES surface program).
@@ -61,7 +62,7 @@ function useKeys(inputRef) {
 // First-person rig shared by walk + fly. Drag on canvas to look.
 // Walk clamps to the Martian terrain via groundHeight(x, z) + EYE;
 // fly is free with a soft floor/ceiling.
-function FirstPerson({ inputRef, fly, groundHeight }) {
+function FirstPerson({ inputRef, fly, groundHeight, persistPose = false }) {
   const { camera, gl } = useThree();
   const yaw = useRef(0.6);
   const pitch = useRef(-0.05);
@@ -119,6 +120,30 @@ function FirstPerson({ inputRef, fly, groundHeight }) {
       camera.rotation.order = 'XYZ';
     };
   }, [camera, gl, fly]);
+
+  // Spawn persistence + return-to-base — standalone /mars only
+  // (persistPose; the hub dive mounts this rig too and registers
+  // nothing). Declared after the reset effect above so a restore
+  // lands after the spawn reset, and re-registers on walk<->fly
+  // remount so switching modes keeps your place instead of
+  // resetting to spawn. Pose y is height above the terrain.
+  useWorldPersistence({
+    key: persistPose ? 'mars-1' : null, route: '/mars', label: 'Mars 1 landing',
+    base: { x: 10, y: 0, z: 26, yaw: 0.6, pitch: -0.05 },
+    getPose: () => ({
+      x: pos.current.x,
+      y: Math.max(0, pos.current.y - groundHeight(pos.current.x, pos.current.z)),
+      z: pos.current.z,
+      yaw: yaw.current, pitch: pitch.current,
+    }),
+    setPose: (pose) => {
+      const ground = groundHeight(pose.x, pose.z);
+      pos.current.set(pose.x, ground + Math.max(EYE, Math.min(pose.y || EYE, 90)), pose.z);
+      yaw.current = pose.yaw;
+      pitch.current = pose.pitch;
+      camera.position.copy(pos.current);
+    },
+  });
 
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
@@ -975,7 +1000,7 @@ function SkyFollower({ children }) {
 }
 
 // --- scene composition ---------------------------------------------------------
-function SceneContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, selectedId }) {
+function SceneContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, selectedId, persistPose = false }) {
   const orbitRef = useRef();
   const sky = useMemo(() => marsSky(profile, timeOfDay), [profile, timeOfDay]);
   const world = useMemo(() => buildWorld(profile), [profile]);
@@ -1030,7 +1055,7 @@ function SceneContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, 
           <FocusRig focusReq={focusReq} orbitRef={orbitRef} />
         </>
       )}
-      {mode !== 'orbit' && <FirstPerson key={mode} inputRef={inputRef} fly={mode === 'fly'} groundHeight={groundHeight} />}
+      {mode !== 'orbit' && <FirstPerson key={mode} inputRef={inputRef} fly={mode === 'fly'} groundHeight={groundHeight} persistPose={persistPose} />}
     </>
   );
 }
@@ -1041,13 +1066,14 @@ function SceneContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, 
 // renders this at the origin of the hub Canvas, the same way Earth
 // renders inside the hub. Keyboard input (useKeys) rides along here so
 // both doors — this and the standalone /mars page below — get it.
-export function MarsRealmContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, selectedId }) {
+export function MarsRealmContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, selectedId, persistPose = false }) {
   useKeys(inputRef);
   return (
     <SceneContent
       profile={profile} timeOfDay={timeOfDay} mode={mode}
       inputRef={inputRef} focusReq={focusReq}
       onSelect={onSelect} selectedId={selectedId}
+      persistPose={persistPose}
     />
   );
 }
@@ -1071,6 +1097,7 @@ export default function MarsScene({
           profile={profile} timeOfDay={timeOfDay} mode={mode}
           inputRef={inputRef} focusReq={focusReq}
           onSelect={onSelect} selectedId={selectedId}
+          persistPose
         />
       </Canvas>
       {!ready && (
