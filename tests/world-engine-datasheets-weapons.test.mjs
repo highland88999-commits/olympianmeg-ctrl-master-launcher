@@ -43,20 +43,21 @@ import {
   DEFAULT_WEAPON_PARAMS as AESTHETIC_DEFAULT_WEAPON_PARAMS,
 } from '../lib/world-engine/aesthetic.js';
 import { SECTORS } from '../lib/world-engine/sectors.js';
-import { costFor, FREE_GENERATIONS_PER_MONTH } from '../lib/world-engine/economy.js';
+import { costFor, CREATION_PRICE_AETHER, FREE_CREATIONS_PER_WINDOW } from '../lib/world-engine/economy.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, '..');
 const read = (p) => readFileSync(join(repo, p), 'utf8');
 
 describe('the weapons sheet', () => {
-  it('names the builder: the forge, gold, 100 Aether', () => {
+  it('names the builder: the forge, gold, flat 4 Aether', () => {
     assert.equal(BUILDER.id, 'weapons');
     assert.equal(BUILDER.route, '/world-engine/weapons');
     assert.equal(BUILDER.name, 'Weapon Builder');
     assert.equal(BUILDER.category, 'weapon');
     assert.equal(BUILDER.accent, '#ffd700');
-    assert.equal(BUILDER.costAether, 100);
+    assert.equal(BUILDER.costAether, CREATION_PRICE_AETHER);
+    assert.equal(BUILDER.costAether, 4);
     assert.equal(BUILDER.costAether, costFor('weapon'));
     assert.equal(BUILDER.storeKey, 'weapon');
     assert.equal(BUILDER.storeSetter, 'setWeaponParams');
@@ -154,9 +155,10 @@ describe('the weapons sheet', () => {
   });
 
   it('cost + damage rules match the economy and the mint law', () => {
-    assert.equal(FORGE_COST.aetherPerGeneration, 100);
-    assert.equal(FORGE_COST.freeGenerationsPerMonth, FREE_GENERATIONS_PER_MONTH);
-    assert.equal(FORGE_COST.freeGenerationsPerMonth, 20);
+    assert.equal(FORGE_COST.aetherPerGeneration, CREATION_PRICE_AETHER);
+    assert.equal(FORGE_COST.aetherPerGeneration, 4);
+    assert.equal(FORGE_COST.freeCreationsPerWindow, FREE_CREATIONS_PER_WINDOW);
+    assert.equal(FORGE_COST.freeCreationsPerWindow, 20);
     assert.equal(FORGE_COST.patronCommissionCost, 0);
     assert.deepEqual(
       [DAMAGE_RULES.promptMin, DAMAGE_RULES.promptMax, DAMAGE_RULES.backpackMin, DAMAGE_RULES.backpackMax],
