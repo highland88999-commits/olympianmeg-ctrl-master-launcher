@@ -107,7 +107,7 @@ test('the page wires ControlsCore (joystick, JUMP, fullscreen, hint) into the sc
   assert.ok(PAGE.includes('onJump={() => { jumpRef.current = true; }}'), 'JUMP into jumpRef');
   assert.ok(PAGE.includes('hint="Joystick to walk · drag to look"'), 'hint pill');
   assert.ok(PAGE.includes('onToggleFullscreen={toggleFullscreen}'), 'fullscreen orb wired');
-  assert.ok(PAGE.includes('<HamunaptraScene moveRef={joyRef} jumpRef={jumpRef} />'), 'refs reach the scene');
+  assert.ok(PAGE.includes('<HamunaptraScene moveRef={joyRef} jumpRef={jumpRef} persistPose />'), 'refs reach the scene; standalone route opts into pose persistence');
   assert.ok(PAGE.includes("ssr: false"), 'dynamic import stays client-only');
 });
 
