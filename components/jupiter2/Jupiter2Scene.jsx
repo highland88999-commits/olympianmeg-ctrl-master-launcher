@@ -40,6 +40,7 @@ import { kickOffGlb } from '@/app/hollow-earth/model-loader';
 // shared stepSphereWalker takes a fixed radius, and this planet
 // has two (88 deck, 74 shelf) plus a mountain.
 import { planetParams, sphereTangentBasis, sphereSurfaceUp, lookTurnForDrag, dampLookAngle, LOOK_PITCH_MAX, recenterLookOffset, lookOffsetFromHeading } from '@/lib/planet-walker';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
 
 const JUPITER_PLANET = planetParams('jupiter');
 import {
@@ -315,6 +316,19 @@ function FirstPerson({ inputRef, speederRef, walkerRef, walkerStateRef, onRideCh
     const mounted = sp.summoned && sp.mounted;
     // Respawn: the parent's brain tick sets walkerStateRef.respawn
     // when the storm kills the walker — back at the deck, whole.
+    if (walkerStateRef && walkerStateRef.current.teleportPose) {
+      const pose = walkerStateRef.current.teleportPose;
+      walkerStateRef.current.teleportPose = null;
+      const p = spherePointFromDeck(pose.x, pose.z);
+      feet.current.set(p.x, p.y, p.z);
+      vrRef.current = 0;
+      groundedRef.current = true;
+      yaw.current = pose.yaw;
+      pitch.current = pose.pitch;
+      yawTarget.current = pose.yaw;
+      pitchTarget.current = pose.pitch;
+      recenterRef.current = false;
+    }
     if (walkerStateRef && walkerStateRef.current.respawn) {
       walkerStateRef.current.respawn = false;
       const s = spawnPoint();
@@ -1522,6 +1536,22 @@ export default function Jupiter2Scene({
   // frame on foot — summon reads it so the speeder appears at the
   // walker's actual feet, not at the origin.
   const walkerRef = useRef({ x: 10, z: 26, yaw: 0.6 });
+  // Spawn persistence + return-to-base (Merlin, Dec 11, 2026): deck
+  // coordinates persist; BASE is the spawn deck point.
+  useWorldPersistence({
+    key: 'jupiter-2', route: '/jupiter-2', label: 'Jupiter 2 spawn',
+    base: { x: 10, y: 0, z: 26, yaw: 0.6, pitch: -0.05 },
+    getPose: () => ({
+      x: walkerRef.current.x, y: 0, z: walkerRef.current.z,
+      yaw: walkerRef.current.yaw || 0.6, pitch: -0.05,
+    }),
+    setPose: (pose) => {
+      walkerRef.current.x = pose.x;
+      walkerRef.current.z = pose.z;
+      walkerRef.current.yaw = pose.yaw;
+      walkerStateRef.current.teleportPose = pose;
+    },
+  });
   const [riding, setRiding] = useState(false);
   const [leverUi, setLeverUi] = useState({ phase: 'idle', countdown: null });
   // The walker's live 3D pose, written by the FirstPerson rig every
