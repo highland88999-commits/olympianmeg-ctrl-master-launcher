@@ -50,7 +50,7 @@ test('HomeScene renders MarsRealmContent inside the hub Canvas in mars_surface',
 });
 
 test('MarsScene exports the realm content and the touch controls', () => {
-  assert.match(marsScene, /export function MarsRealmContent\(\{ profile, timeOfDay, mode, inputRef, focusReq, onSelect, selectedId \}\)/);
+  assert.match(marsScene, /export function MarsRealmContent\(\{ profile, timeOfDay, mode, inputRef, focusReq, onSelect, selectedId, persistPose = false \}\)/);
   assert.match(marsScene, /export function TouchControls\(\{ inputRef, fly \}\)/);
 });
 
