@@ -1,0 +1,250 @@
+// tests/alien-predator.test.mjs — Alien / Predator / Crossover worlds.
+// Stage 1 (Alien): tracker honesty, lifecycle, objectives, acid,
+// pose-driver extensions, wrap registry, registration. Later stages
+// append Predator honour + crossover incursion proofs here.
+import { readFileSync, existsSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import {
+  ALIEN_POSES, PREDATOR_POSES, parseIncursion, parsePortalState,
+  poseForState, serializeIncursion, trackerReading,
+} from '../lib/alien-predator/shared.js';
+import {
+  ALIEN_NUMBERS, alienFire, alienFlare, alienInteract, alienSealVent,
+  alienSnapshot, createAlienRun, tickAlien,
+} from '../lib/alien-predator/alien-logic.js';
+import {
+  ALIEN_PREDATOR_WRAPS, alienPredatorWrapFor, alienPredatorWrapKeysByGroup,
+} from '../lib/alien-predator/wraps.js';
+import {
+  CREATURE_TABLES, MIXAMO_BONE_MAP, createPoseDriver,
+} from '../lib/kombat/pose-driver.js';
+import { GOD_MENUS, godMenuFor } from '../lib/god-menus.js';
+import { SEO_DESCRIPTIONS } from '../lib/seo-descriptions.js';
+import { SEO_IMAGES } from '../lib/seo-images.js';
+
+const read = (p) => readFileSync(p, 'utf8');
+
+test('tracker gives range/bearing only — never height or identity', () => {
+  const player = { x: 0, z: 0, yaw: 0 };
+  const reading = trackerReading(player, [
+    { id: 'drone-1', x: 0, z: 20, y: 5.6, moving: true },
+    { id: 'machinery', x: 30, z: 0, moving: false },
+    { id: 'far', x: 0, z: 90, moving: true },
+  ], 45);
+  assert.equal(reading.contacts.length, 2, 'out-of-range contact excluded');
+  assert.equal(reading.nearestRange, 20);
+  for (const c of reading.contacts) {
+    assert.deepEqual(Object.keys(c).sort(), ['bearing', 'moving', 'range', 'strength']);
+  }
+  assert.ok(reading.beepInterval > 0.2 && reading.beepInterval < 2);
+  const close = trackerReading(player, [{ id: 'x', x: 0, z: 4, moving: true }], 45);
+  assert.ok(close.beepInterval < reading.beepInterval, 'beeps accelerate as it closes');
+});
+
+test('incursion state preservation round-trips species health/honour/infestation/aggro', () => {
+  const payload = serializeIncursion(
+    { species: 'predator', health: 137, maxHealth: 220, honour: 64, infestation: 0.2, aggro: 0.9, state: 'duel' },
+    'predator', 'alien-predator',
+  );
+  const back = parseIncursion(JSON.stringify(payload));
+  assert.equal(back.species, 'predator');
+  assert.equal(back.health, 137);
+  assert.equal(back.honour, 64);
+  assert.equal(back.infestation, 0.2);
+  assert.equal(back.aggro, 0.9);
+  assert.equal(parseIncursion('not json'), null);
+  assert.equal(parseIncursion('{"species":"human"}'), null);
+  const portal = parsePortalState('{"alien":"sealed","crossings":3}');
+  assert.equal(portal.alien, 'sealed');
+  assert.equal(portal.crossings, 3);
+  assert.equal(parsePortalState('junk').alien, 'open');
+});
+
+test('wrap registry: 72 surfaces, grouped, never white/magenta fallback', () => {
+  const keys = Object.keys(ALIEN_PREDATOR_WRAPS);
+  assert.equal(keys.length, 72);
+  assert.equal(alienPredatorWrapKeysByGroup('Alien World').length, 20);
+  assert.equal(alienPredatorWrapKeysByGroup('Predator World').length, 20);
+  assert.equal(alienPredatorWrapKeysByGroup('Crossover').length, 14);
+  assert.equal(alienPredatorWrapKeysByGroup('Menus, Orbs and UI').length, 18);
+  for (const entry of Object.values(ALIEN_PREDATOR_WRAPS)) {
+    assert.ok(entry.path.startsWith('/textures/alien-predator/'));
+    assert.notEqual(entry.fallback.toLowerCase(), '#ffffff');
+    assert.notEqual(entry.fallback.toLowerCase(), '#ff00ff');
+  }
+  assert.equal(alienPredatorWrapFor('nope').fallback, '#31424a');
+});
+
+test('alien shift: work objectives advance in order', () => {
+  const g = createAlienRun({ contract: 'stalker' });
+  assert.equal(g.phase, 'briefing');
+  alienInteract(g);
+  assert.equal(g.phase, 'work');
+  g.player.x = -14; g.player.z = -6;
+  alienInteract(g);
+  assert.equal(g.power, true);
+  assert.equal(g.objectiveIndex, 1);
+  g.player.x = 14; g.player.z = -6;
+  alienInteract(g);
+  assert.equal(g.tracker, true);
+  assert.equal(g.phase, 'hunt');
+  assert.ok(g.drones.every((d) => d.state !== 'dormant'));
+  // Seal two vents -> queen objective (stalker contract).
+  for (const vent of g.vents.slice(0, 2)) {
+    g.player.x = vent.x; g.player.z = vent.z;
+    alienSealVent(g);
+  }
+  assert.equal(g.sealedVents, 2);
+  assert.equal(g.objectiveIndex, 3);
+  // Egg-sac -> countdown -> escape.
+  g.player.x = g.queen.x; g.player.z = g.queen.z + 5;
+  alienInteract(g);
+  assert.equal(g.queen.eggSac, false);
+  assert.equal(g.phase, 'countdown');
+  assert.ok(g.countdown > 0);
+  g.player.x = 0; g.player.z = 38;
+  alienInteract(g);
+  assert.ok(g.outcome.startsWith('escape'));
+});
+
+test('alien fire: acid punishes close kills, flare repels and burns eggs', () => {
+  const g = createAlienRun({ contract: 'siege' });
+  alienInteract(g);
+  const drone = g.drones[0];
+  drone.state = 'hunt';
+  drone.surface = 'floor';
+  drone.x = g.player.x + Math.sin(g.player.yaw) * 2;
+  drone.z = g.player.z + Math.cos(g.player.yaw) * 2;
+  const hpBefore = g.player.health;
+  alienFire(g);
+  assert.ok(drone.health < drone.maxHealth);
+  assert.ok(g.player.health < hpBefore, 'close-range acid hurts the shooter');
+  assert.ok(g.hazards.length >= 1);
+  g.player.x = g.eggs[0].x; g.player.z = g.eggs[0].z + 4;
+  alienFlare(g);
+  assert.equal(g.eggs[0].state, 'burned');
+});
+
+test('alien lifecycle: egg opens for a still warm body, parasite leaps', () => {
+  const g = createAlienRun({ contract: 'rescue' });
+  alienInteract(g);
+  g.phase = 'hunt';
+  g.player.x = g.eggs[0].x; g.player.z = g.eggs[0].z + 2;
+  tickAlien(g, 0.05, {});
+  assert.equal(g.eggs[0].state, 'opening');
+  for (let i = 0; i < 40; i += 1) tickAlien(g, 0.05, {});
+  assert.equal(g.eggs[0].state, 'spent');
+  assert.ok(g.parasites.length >= 1);
+});
+
+test('alien rescue: cocooned crew cut free, snapshot honest', () => {
+  const g = createAlienRun({ contract: 'rescue' });
+  alienInteract(g);
+  g.objectiveIndex = 2;
+  for (const c of g.cocooned) {
+    g.player.x = c.x; g.player.z = c.z + 1;
+    alienInteract(g);
+  }
+  assert.equal(g.rescued, 2);
+  assert.equal(g.objectiveIndex, 3);
+  const snap = alienSnapshot(g);
+  assert.equal(snap.rescued, 2);
+  assert.ok(snap.objective.length > 0);
+  assert.ok(ALIEN_NUMBERS.sessionMinutes.stalker >= 5);
+});
+
+test('pose driver: every alien + predator pose moves bones, no NaN', () => {
+  // Creature rig (q011 table).
+  const table = CREATURE_TABLES['q011-xenomorph'];
+  assert.ok(table, 'xenomorph creature table exists');
+  const creatureBones = new Map();
+  for (const chain of Object.values(table)) {
+    if (chain && Array.isArray(chain.bones)) {
+      for (const name of chain.bones) {
+        creatureBones.set(name, { rotation: { x: 0, y: 0, z: 0 }, position: { x: 0, y: 1, z: 0 } });
+      }
+    }
+  }
+  const creature = createPoseDriver({
+    kind: 'creature', bones: creatureBones, table, size: { x: 1, y: 2.35, z: 1 },
+  });
+  for (const pose of ALIEN_POSES) {
+    creature.apply(pose, 0.05, 1.25, { actionT: 0.2 });
+    let moved = 0;
+    for (const bone of creatureBones.values()) {
+      for (const axis of ['x', 'y', 'z']) {
+        assert.ok(Number.isFinite(bone.rotation[axis]), `${pose} finite`);
+        if (Math.abs(bone.rotation[axis]) > 0.001) moved += 1;
+      }
+    }
+    assert.ok(moved > 0, `${pose} moves the rig`);
+  }
+  // Humanoid rig (Mixamo dialect stands in for q012's measured map).
+  const humanBones = new Map();
+  for (const name of Object.values(MIXAMO_BONE_MAP)) {
+    humanBones.set(name, { rotation: { x: 0, y: 0, z: 0 }, position: { x: 0, y: 1, z: 0 } });
+  }
+  const human = createPoseDriver({
+    kind: 'humanoid', bones: humanBones, weaponSide: 'R', size: { x: 0.8, y: 2.45, z: 0.5 },
+  });
+  for (const pose of PREDATOR_POSES) {
+    human.apply(pose, 0.05, 1.25, { actionT: 0.2 });
+    let moved = 0;
+    for (const bone of humanBones.values()) {
+      for (const axis of ['x', 'y', 'z']) {
+        assert.ok(Number.isFinite(bone.rotation[axis]), `${pose} finite`);
+        if (Math.abs(bone.rotation[axis]) > 0.001) moved += 1;
+      }
+    }
+    assert.ok(moved > 0, `${pose} moves the rig`);
+  }
+  assert.equal(poseForState('alien', 'hunt', true), 'alien-skitter');
+  assert.equal(poseForState('predator', 'warn', false), 'predator-cannon-aim');
+});
+
+test('alien registration: DIONYSUS seat, locales, SEO, menu art, persistence', () => {
+  assert.equal(godMenuFor('alien') && godMenuFor('alien').god, 'DIONYSUS');
+  const dionysus = GOD_MENUS.find((m) => m.god === 'DIONYSUS');
+  assert.ok(dionysus.satellites.includes('alien'));
+  const sats = read('lib/i18n/satellites.ts');
+  assert.match(sats, /key: "alien", route: "\/alien", pos: "DIONYSUS", section: "GAMES"/);
+  for (const loc of ['en', 'de', 'el', 'es', 'fr', 'it', 'pt']) {
+    const data = JSON.parse(read(`lib/i18n/locales/${loc}.json`));
+    assert.ok(data['sat.alien.title'], `${loc} title`);
+    assert.ok(data['sat.alien.subtitle'], `${loc} subtitle`);
+  }
+  assert.ok(SEO_DESCRIPTIONS.alien.length >= 10);
+  assert.equal(SEO_IMAGES.alien, '/images/menu/programs/alien.webp');
+  assert.ok(existsSync('public/images/menu/programs/alien.webp'));
+  const art = readFileSync('public/images/menu/programs/alien.webp');
+  assert.equal(art.subarray(0, 4).toString(), 'RIFF');
+  assert.equal(art.subarray(8, 12).toString(), 'WEBP');
+  const page = read('app/alien/page.jsx');
+  assert.match(page, /worldKey="alien"/);
+  const shell = read('components/alien-predator/GameShell.jsx');
+  assert.match(shell, /useWorldPersistence/);
+  assert.match(shell, /fn="fullscreen"/);
+  assert.match(shell, /7000/);
+  const layout = read('app/alien/layout.jsx');
+  assert.match(layout, /routeMetadata\('alien'\)/);
+  // No portal-video key without a file (honesty rule).
+  const videos = read('lib/portal-videos.js');
+  assert.ok(!videos.includes("'alien'"), 'no false portal-video key');
+});
+
+test('every surface ID used in scenes exists in the wrap registry', () => {
+  for (const file of [
+    'components/alien-predator/AlienScene.jsx',
+    'components/alien-predator/PredatorScene.jsx',
+    'components/alien-predator/shared-scene.jsx',
+  ]) {
+    const src = read(file);
+    const used = [...src.matchAll(/ap-[a-z][a-z-]*/g)].map((m) => m[0]);
+    for (const id of used) {
+      assert.ok(ALIEN_PREDATOR_WRAPS[id], `${file} uses unregistered surface ${id}`);
+    }
+  }
+});
+
