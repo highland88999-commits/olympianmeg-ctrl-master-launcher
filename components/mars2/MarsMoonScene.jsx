@@ -22,6 +22,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Stars, Billboard } from '@react-three/drei';
 import * as THREE from 'three';
 import VanGoghText from '../VanGoghText';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { makeMoonTexture } from '../HubMoon';
 import {
   MARS_MOON_RADIUS,
@@ -31,6 +32,7 @@ import {
   MARS_MOON_MARS_DISTANCE,
   MARS_MOON_MARS_RADIUS,
   MARS_MOON_LANDING_FEET,
+  MARS_MOON_SPAWN_FEET,
   marsMoonLandingState,
   marsMoonRockPlacements,
   marsMoonPebblePlacements,
@@ -107,6 +109,36 @@ function MarsMoonRig({ moveRef, jumpRef, hudRef }) {
   const lookAnchorRef = useRef({ yaw: 0, pitch: 0.35 });
   const lookMovedRef = useRef(false);
   const jumpQueued = useRef(false);
+
+  // Spawn persistence + return-to-base: resume where you left on
+  // the sphere; BASE is the landing spawn. The pose is the feet
+  // point on the sphere plus the look angles; a restore re-seats
+  // the feet (height above the surface preserved, capped), stills
+  // the radial velocity, and moves the look targets + anchor with
+  // it so the auto-center never eases back to the old heading.
+  useWorldPersistence({
+    key: 'mars-moon', route: '/mars-moon', label: 'Red Moon landing',
+    base: { x: MARS_MOON_SPAWN_FEET.x, y: MARS_MOON_SPAWN_FEET.y, z: MARS_MOON_SPAWN_FEET.z, yaw: 0, pitch: 0.35 },
+    getPose: () => ({
+      x: walker.current.feet.x, y: walker.current.feet.y, z: walker.current.feet.z,
+      yaw: yawTarget.current, pitch: pitchTarget.current,
+    }),
+    setPose: (pose, meta) => {
+      const len = Math.hypot(pose.x, pose.y, pose.z);
+      if (!(len > 0)) return;
+      const height = Math.max(0, Math.min(len - MARS_MOON_RADIUS, 10));
+      const scale = (MARS_MOON_RADIUS + height) / len;
+      walker.current = {
+        feet: { x: pose.x * scale, y: pose.y * scale, z: pose.z * scale },
+        vr: 0,
+        grounded: height <= 0.01,
+      };
+      yaw.current = pose.yaw; yawTarget.current = pose.yaw;
+      pitch.current = pose.pitch; pitchTarget.current = pose.pitch;
+      lookAnchorRef.current = { yaw: pose.yaw, pitch: pose.pitch };
+      recenterRef.current = false;
+    },
+  });
 
   useEffect(() => {
     const down = (e) => {
