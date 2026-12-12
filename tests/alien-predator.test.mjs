@@ -238,6 +238,7 @@ test('every surface ID used in scenes exists in the wrap registry', () => {
   for (const file of [
     'components/alien-predator/AlienScene.jsx',
     'components/alien-predator/PredatorScene.jsx',
+    'components/alien-predator/CrossoverScene.jsx',
     'components/alien-predator/shared-scene.jsx',
   ]) {
     const src = read(file);
@@ -337,3 +338,98 @@ test('predator registration: DIONYSUS seat, locales, SEO, menu art', () => {
   assert.ok(!read('lib/portal-videos.js').includes("'predator'"));
 });
 
+// --- Stage 3 logic: crossover rite ----------------------------------
+import {
+  createCrossoverRun, crossoverFire, crossoverInteract, crossoverQueen,
+  crossoverSnapshot, tickCrossover,
+} from '../lib/alien-predator/crossover-logic.js';
+
+test('crossover rite: descend, conveyor, rescue, queen chain, escape', () => {
+  const g = createCrossoverRun({});
+  crossoverInteract(g);
+  assert.equal(g.phase, 'descend');
+  g.player.z = 10;
+  tickCrossover(g, 0.05, {});
+  assert.equal(g.phase, 'rite');
+  assert.equal(g.conveyorOn, true);
+  // Rescue two hosts.
+  for (const host of g.hosts.slice(0, 2)) {
+    g.player.x = host.x; g.player.z = host.z + 1;
+    crossoverInteract(g);
+  }
+  assert.equal(g.rescued, 2);
+  assert.equal(g.objectiveIndex, 2);
+  // Chain the queen (stop production), then escape south.
+  g.player.x = 0; g.player.z = -44;
+  crossoverQueen(g);
+  assert.equal(g.queenDecision, 'chained');
+  assert.equal(g.conveyorOn, false);
+  assert.equal(g.objectiveIndex, 3);
+  g.player.z = 40;
+  crossoverInteract(g);
+  assert.ok(g.outcome.startsWith('escape'));
+});
+
+test('crossover alliance: returning the hunter weapon earns the mark', () => {
+  const g = createCrossoverRun({});
+  crossoverInteract(g);
+  g.player.z = 10;
+  tickCrossover(g, 0.05, {});
+  g.player.x = g.droppedWeapon.x; g.player.z = g.droppedWeapon.z;
+  crossoverInteract(g);
+  assert.equal(g.player.carryingWeapon, true);
+  const hunter = g.hunters[0];
+  g.player.x = hunter.x; g.player.z = hunter.z + 1;
+  crossoverInteract(g);
+  assert.equal(g.alliance, true);
+  assert.equal(g.honourMark, true);
+  const snap = crossoverSnapshot(g);
+  assert.equal(snap.alliance, true);
+  assert.ok(snap.shiftIn > 0);
+});
+
+test('crossover shifting walls reconfigure on the timer', () => {
+  const g = createCrossoverRun({});
+  crossoverInteract(g);
+  g.player.z = 10;
+  tickCrossover(g, 0.05, {});
+  const before = g.wallConfig;
+  g.shiftT = 0.01;
+  tickCrossover(g, 0.05, {});
+  assert.notEqual(g.wallConfig, before);
+  assert.ok(g.log.some((l) => l.includes('Walls slide')));
+});
+
+test('crossover fire: drone kill in hunter sight earns alliance', () => {
+  const g = createCrossoverRun({});
+  crossoverInteract(g);
+  g.player.z = 10;
+  tickCrossover(g, 0.05, {});
+  const drone = g.drones[0];
+  drone.health = 10;
+  g.player.x = drone.x; g.player.z = drone.z + 6; g.player.yaw = Math.PI;
+  g.hunters[0].x = g.player.x + 5; g.hunters[0].z = g.player.z;
+  crossoverFire(g);
+  assert.equal(drone.health, 0);
+  assert.equal(g.alliance, true);
+});
+
+// --- Registration: predator + crossover seats (append per stage) ----
+test('crossover registration: DIONYSUS seat, locales, SEO, portals live', () => {
+  assert.equal(godMenuFor('alien-predator') && godMenuFor('alien-predator').god, 'DIONYSUS');
+  const sats = read('lib/i18n/satellites.ts');
+  assert.match(sats, /key: "alien-predator", route: "\/alien-predator", pos: "DIONYSUS", section: "GAMES"/);
+  for (const loc of ['en', 'de', 'el', 'es', 'fr', 'it', 'pt']) {
+    const data = JSON.parse(read(`lib/i18n/locales/${loc}.json`));
+    assert.ok(data['sat.alien-predator.title'], `${loc} title`);
+    assert.ok(data['sat.alien-predator.subtitle'], `${loc} subtitle`);
+  }
+  assert.ok(SEO_DESCRIPTIONS['alien-predator'].length >= 10);
+  assert.equal(SEO_IMAGES['alien-predator'], '/images/menu/programs/alien-predator.webp');
+  assert.ok(existsSync('public/images/menu/programs/alien-predator.webp'));
+  assert.match(read('app/alien-predator/page.jsx'), /worldKey="alien-predator"/);
+  // Home-world portals activated in stage 3.
+  assert.match(read('app/alien/page.jsx'), /enabled: true/);
+  assert.match(read('app/predator/page.jsx'), /enabled: true/);
+  assert.ok(!read('lib/portal-videos.js').includes("'alien-predator'"));
+});
