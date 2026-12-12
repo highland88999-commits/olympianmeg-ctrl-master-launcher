@@ -18,7 +18,7 @@ import {
   saveProfile,
   PROFILE_KEY,
 } from '../lib/profile.js';
-import { costFor, FREE_GENERATIONS_PER_MONTH } from '../lib/world-engine/economy.js';
+import { costFor, CREATION_PRICE_AETHER, FREE_CREATIONS_PER_WINDOW } from '../lib/world-engine/economy.js';
 
 let passed = 0;
 let failed = 0;
@@ -115,8 +115,8 @@ t('save/load round-trip: forged pick survives alongside colours', (() => {
 })());
 
 // --- lib/world-engine/economy.js: the forge price (the law, not invented) ---
-t('costFor(character) is 200 Aether', costFor('character') === 200);
-t('FREE_GENERATIONS_PER_MONTH is 20', FREE_GENERATIONS_PER_MONTH === 20);
+t('costFor(character) is 4 Aether (flat $2-per-10 price)', costFor('character') === CREATION_PRICE_AETHER);
+t('FREE_CREATIONS_PER_WINDOW is 20', FREE_CREATIONS_PER_WINDOW === 20);
 
 // --- source: components/profile/ForgedAvatarPicker.jsx ---
 const picker = readFileSync('components/profile/ForgedAvatarPicker.jsx', 'utf8');
@@ -128,11 +128,11 @@ t('picker: lists each forged character by name',
 t('picker: picking a forged character hands its id to onPick',
   /onClick=\{\(\) => onPick && onPick\(c\.id\)\}/.test(pickerCode));
 t('picker: cost comes from the shared economy (not a hardcoded price)',
-  /costFor\('character'\)/.test(pickerCode) && /FREE_GENERATIONS_PER_MONTH/.test(pickerCode) &&
+  /costFor\('character'\)/.test(pickerCode) && /FREE_CREATIONS_PER_WINDOW/.test(pickerCode) &&
   !/200 Aether/.test(pickerCode));
-t('picker: cost text states Aether + free monthly generations',
+t('picker: cost text states Aether + free creations per 6 months',
   /Costs \{cost\} Aether/.test(pickerCode) &&
-  /free monthly generations/.test(pickerCode));
+  /free creations per 6 months/.test(pickerCode));
 t('picker: links into the Character builder',
   /href="\/world-engine\/characters"/.test(pickerCode));
 t('picker: signed-out users get plain words, no dead button',
