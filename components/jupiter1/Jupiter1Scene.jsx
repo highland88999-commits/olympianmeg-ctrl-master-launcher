@@ -44,6 +44,7 @@ import {
 } from '@/lib/jupiter1/glow';
 import { GlowDistanceDriver, GlowSceneRegistrar } from '../GlowDistanceDriver';
 import { AMBIENT_FLOOR } from '@/lib/glow-distance';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
 
 const HELIUM_PALE = '#f4f8ff';
 
@@ -466,6 +467,23 @@ function FlyControls({ stickRef, dragRef, onPose, onSpeed }) {
   useEffect(() => {
     camera.position.copy(poseRef.current.pos);
   }, [camera]);
+
+  // Spawn persistence + return-to-base (Merlin, Dec 11, 2026): return
+  // where you left in Jupiter 1's sky; BASE is the arrival viewpoint.
+  useWorldPersistence({
+    key: 'jupiter-1', route: '/jupiter-1', label: 'Jupiter 1 arrival',
+    base: { x: 0, y: 90, z: 330, yaw: 0.35, pitch: -0.08 },
+    getPose: () => ({
+      x: poseRef.current.pos.x, y: poseRef.current.pos.y, z: poseRef.current.pos.z,
+      yaw: poseRef.current.yaw, pitch: poseRef.current.pitch,
+    }),
+    setPose: (pose) => {
+      poseRef.current.pos.set(pose.x, pose.y, pose.z);
+      poseRef.current.yaw = pose.yaw;
+      poseRef.current.pitch = pose.pitch;
+      camera.position.copy(poseRef.current.pos);
+    },
+  });
 
   useFrame((state, delta) => {
     const pose = poseRef.current;
