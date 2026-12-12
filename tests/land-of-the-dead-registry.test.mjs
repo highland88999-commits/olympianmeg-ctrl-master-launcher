@@ -97,9 +97,12 @@ describe('Land of the Dead souls import contract (worker D)', () => {
       'page must import from @/lib/land-of-the-dead/souls',
     );
     assert.ok(src.includes('seedSouls'), 'page must call seedSouls()');
+    // Dec 12, 2026 spirit hunt: the field renders the souls
+    // STANDING in this copy (taken spirits are gone until they
+    // re-form), so the prop is `standing`, not the raw pool.
     assert.ok(
-      src.includes('<WanderingSoulField souls={souls} />'),
-      'page must render <WanderingSoulField souls={souls} />',
+      src.includes('<WanderingSoulField souls={standing} />'),
+      'page must render <WanderingSoulField souls={standing} />',
     );
   });
 
