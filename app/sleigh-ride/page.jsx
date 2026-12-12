@@ -28,6 +28,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import * as THREE from 'three';
 import ControlsCore from '@/components/world/ControlsCore';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { BackButton } from '@/components/ui';
 import { createWalker, stepWalker, applyLook, walkerCamera } from '@/lib/world/walk-controls';
@@ -49,6 +50,7 @@ export default function SleighRidePage() {
   const lookDownRef = useRef(false);
   const lastLookPos = useRef({ x: 0, y: 0 });
   const returningRef = useRef(false);
+  const portalGraceUntilRef = useRef(0);
   // Ride state: the ref drives the animate loop, the state drives the orbs.
   const ridingRef = useRef(false);
   const [riding, setRiding] = useState(false);
@@ -122,7 +124,7 @@ export default function SleighRidePage() {
         // The return portal (only while walking — never mid-ride):
         // walk into the green FORTRESS portal at the station and
         // travel back to the Fortress of Solitude.
-        if (!returningRef.current && world.returnPortal
+        if (!returningRef.current && Date.now() > portalGraceUntilRef.current && world.returnPortal
           && isWithinReturnPortal(walker.pos.x, walker.pos.z, world.returnPortal)) {
           returningRef.current = true;
           router.push('/fortress-of-solitude');
@@ -150,9 +152,34 @@ export default function SleighRidePage() {
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
-      walkerRef.current = null;
+      // walkerRef keeps the last walker for the persistence save.
     };
   }, []);
+
+
+  // Spawn persistence + return-to-base: resume where you left;
+  // BASE is the spawn. Declared after the scene effect so the
+  // restore lands on the live walker (effects run in order).
+  useWorldPersistence({
+    key: 'sleigh-ride', route: '/sleigh-ride', label: 'Sleigh Ride station',
+    base: { x: STATION_SPAWN.x, y: 0, z: STATION_SPAWN.z, yaw: STATION_SPAWN.yaw, pitch: 0 },
+    canReturn: () => !!walkerRef.current && !ridingRef.current,
+    getPose: () => {
+      const w = walkerRef.current;
+      return w
+        ? { x: w.pos.x, y: w.pos.y || 0, z: w.pos.z, yaw: w.yaw, pitch: w.pitch || 0 }
+        : { x: STATION_SPAWN.x, y: 0, z: STATION_SPAWN.z, yaw: STATION_SPAWN.yaw, pitch: 0 };
+    },
+    setPose: (pose) => {
+      const w = walkerRef.current;
+      if (!w) return;
+      w.pos.x = pose.x; w.pos.z = pose.z; w.yaw = pose.yaw; w.pitch = pose.pitch || 0;
+      w.jumpY = 0; w.jumpV = 0; w.grounded = true;
+      // A restored pose near the return portal must not travel
+      // before the player has even seen where they landed.
+      portalGraceUntilRef.current = Date.now() + 3000;
+    },
+  });
 
   const startRide = () => {
     if (ridingRef.current) return;
