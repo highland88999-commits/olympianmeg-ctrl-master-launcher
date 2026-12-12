@@ -98,7 +98,7 @@ import { expectedArrival, verifyArrival, watchdogMismatchText } from '@/lib/muse
 import { scanIncomingLegalThreat } from '@/lib/muse-connector/legal-scan';
 import { buildEgressRecord, buildLegalReport } from '@/lib/muse-connector/report';
 import { validateSynthesizeInput, synthesizeWithGemini } from '@/lib/world-engine/gemini';
-import { costFor, computeBilling, FREE_GENERATIONS_PER_MONTH } from '@/lib/world-engine/economy';
+import { costFor, computeBilling, FREE_CREATIONS_PER_WINDOW, WINDOW_MONTHS } from '@/lib/world-engine/economy';
 import { applyAestheticEngine } from '@/lib/world-engine/aesthetic';
 import { withCommuniverse, communiverseMarker } from '@/lib/communiverse';
 
@@ -259,7 +259,7 @@ async function scanAndReportLegal(req, { prompt, agent }) {
 async function getLedger(admin, userId) {
   const { data, error } = await admin
     .from('world_engine_credits')
-    .select('tokens, free_used, free_reset_month')
+    .select('tokens, free_used, free_window_start')
     .eq('user_id', userId)
     .single();
   if (error && error.code !== 'PGRST116') throw error;
@@ -476,7 +476,7 @@ export const POST = apiGuard(async function POST(req) {
     if (!billing.ok) {
       return NextResponse.json(
         {
-          error: `Not enough Aether. Directing a world costs ${billing.required} Aether and you have ${billing.available}. Your free monthly generations are used up — buy credits to keep directing.`,
+          error: `Not enough Aether. Directing a world costs ${billing.required} Aether and you have ${billing.available}. Your 20 free creations for this 6-month window are used up — buy credits to keep directing.`,
           requiredAether: billing.required,
           currentAether: billing.available,
         },
@@ -523,9 +523,11 @@ export const POST = apiGuard(async function POST(req) {
       billing: {
         paymentType: billing.isFree ? 'free_tier' : 'aether_deducted',
         cost: billing.cost,
-        freeGenerationsRemaining: billing.freeRemaining,
+        freeCreationsRemaining: billing.freeRemaining,
         tokensRemaining: billing.tokensRemaining,
-        freeGenerationsPerMonth: FREE_GENERATIONS_PER_MONTH,
+        freeCreationsPerWindow: FREE_CREATIONS_PER_WINDOW,
+        windowMonths: WINDOW_MONTHS,
+        windowEndsAt: billing.windowEndsAt,
       },
     });
   }
