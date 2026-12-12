@@ -857,6 +857,26 @@ export function createWorld(canvas, cb) {
       };
     },
     getSpeciesCount() { return ctx.creatureCount || 0; },
+    // Persistence pose (page adapter): local x/z alone cannot
+    // name a place here — the origin rebases as you walk — so
+    // the pose carries the true lat/lon alongside.
+    getPose() {
+      const ll = walkerLatLon();
+      return { x: S.pos.x, y: S.pos.y, z: S.pos.z, yaw: S.yaw, pitch: S.pitch, lat: ll.lat, lon: ll.lon };
+    },
+    setPose(pose) {
+      if (Number.isFinite(pose.lat) && Number.isFinite(pose.lon)) {
+        S.origin = { lat: pose.lat, lon: pose.lon };
+        S.anchorName = pose.name || '';
+        ctx.ground = makeGround(S.origin);
+        buildTerrainPatch(ctx);
+        ctx.clearCreatures();
+        firePlace({ lat: pose.lat, lon: pose.lon, name: S.anchorName });
+      }
+      S.pos.set(0, ctx.ground.heightAt(0, 0) + EYE, 0);
+      S.yaw = pose.yaw || 0; S.pitch = pose.pitch || 0;
+      S.jumpY = 0; S.jumpV = 0; S.grounded = true;
+    },
     getNearestSpecies() {
       let best = null;
       let bestD = Infinity;
