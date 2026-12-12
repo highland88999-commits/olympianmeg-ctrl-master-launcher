@@ -59,18 +59,20 @@ describe('ticket numbers', () => {
   });
 });
 
-describe('fee math (10% of net to the platform)', () => {
+describe('fee math (10% of net + $1 per transaction to Olympus — Merlin, Dec 11 2026)', () => {
   it('platform rate is 10%', () => {
     assert.equal(PLATFORM_FEE_RATE, 0.1);
   });
   it('typical sale: gross 2000c, fee 66c', () => {
     const l = computeLedger({ gross_cents: 2000, stripe_fee_cents: 66 });
     assert.equal(l.net_cents, 1934);
-    assert.equal(l.platform_fee_cents, 193); // round(193.4)
-    assert.equal(l.performer_share_cents, 1741);
+    assert.equal(l.ten_percent_cents, 193); // round(193.4)
+    assert.equal(l.dollar_fee_cents, 100);
+    assert.equal(l.platform_fee_cents, 293); // 193 + $1
+    assert.equal(l.performer_share_cents, 1641);
     assert.equal(l.platform_fee_cents + l.performer_share_cents, l.net_cents);
   });
-  it('platform + performer always equals net (rounding invariant)', () => {
+  it('platform = 10% of net + $1; performer floors at $0 (rounding invariant)', () => {
     let rnd = 12345;
     const rand = () => {
       rnd = (rnd * 1103515245 + 12345) & 0x7fffffff;
@@ -80,8 +82,14 @@ describe('fee math (10% of net to the platform)', () => {
       const gross = Math.floor((rand() / 0x7fffffff) * 100000);
       const fee = Math.floor((rand() / 0x7fffffff) * Math.min(gross, 5000));
       const l = computeLedger({ gross_cents: gross, stripe_fee_cents: fee });
-      assert.equal(l.platform_fee_cents + l.performer_share_cents, l.net_cents);
-      assert.ok(l.platform_fee_cents <= l.net_cents);
+      assert.equal(
+        l.platform_fee_cents,
+        Math.round(l.net_cents * 0.1) + (gross > 0 ? 100 : 0)
+      );
+      assert.equal(l.performer_share_cents, Math.max(0, l.net_cents - l.platform_fee_cents));
+      if (l.performer_share_cents > 0) {
+        assert.equal(l.platform_fee_cents + l.performer_share_cents, l.net_cents);
+      }
     }
   });
   it('zero and negative inputs clamp safely', () => {
@@ -102,6 +110,9 @@ describe('fee math (10% of net to the platform)', () => {
     assert.equal(l.gross_cents, 4000);
     assert.equal(l.stripe_fee_cents, 132);
     assert.equal(l.net_cents, 3868);
+    // No session ids on these rows: one transaction fallback, one $1.
+    assert.equal(l.transactions, 1);
+    assert.equal(l.platform_fee_cents, 487); // round(3868*.1)=387 + 100
     assert.equal(l.platform_fee_cents + l.performer_share_cents, 3868);
   });
   it('excludes refunded tickets from the ledger (refunded money is not revenue)', () => {
