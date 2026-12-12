@@ -67,6 +67,7 @@ import {
   WISP_COLORS,
 } from '@/lib/land-of-the-dead/world';
 import { LandOfTheDeadReturn } from '@/components/world/FloorDrop';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import RealmSkyDome from '@/components/RealmSkyDome';
 import StreamingGround from '@/components/afterlife/StreamingGround';
 import ShadeFigure from '@/components/afterlife/ShadeFigure';
@@ -404,6 +405,27 @@ function LandOfTheDeadRig({ moveRef, jumpRef, hudRef, onRegion, playerRef }) {
   const dragging = useRef(null);
   const jumpQueued = useRef(false);
   const regionRef = useRef('');
+
+  // Spawn persistence + return-to-base: resume where you left in
+  // the fields; BASE is the Arrival Field spawn.
+  useWorldPersistence({
+    key: 'land-of-the-dead', route: '/land-of-the-dead', label: 'The Arrival Field',
+    base: { x: SPAWN.x, y: 0, z: SPAWN.z, yaw: 0, pitch: 0.05 },
+    getPose: () => ({
+      x: player.current.x, y: player.current.y, z: player.current.z,
+      yaw: yawTarget.current, pitch: pitchTarget.current,
+    }),
+    setPose: (pose) => {
+      player.current.x = pose.x;
+      player.current.z = pose.z;
+      player.current.y = Math.max(0, pose.y || 0);
+      player.current.vy = 0;
+      player.current.grounded = player.current.y <= 0.01;
+      yaw.current = pose.yaw; yawTarget.current = pose.yaw;
+      pitch.current = pose.pitch; pitchTarget.current = pose.pitch;
+      if (playerRef) playerRef.current = { x: pose.x, z: pose.z };
+    },
+  });
 
   useEffect(() => {
     const down = (e) => {
