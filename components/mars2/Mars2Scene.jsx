@@ -62,6 +62,7 @@ import {
   ROVER_HEADLIGHT_DECAY,
 } from '@/lib/mars2/night-lighting';
 import { GlowDistanceDriver } from '../GlowDistanceDriver';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { distanceGlowIntensity, AMBIENT_FLOOR } from '@/lib/glow-distance';
 // Light sources, bigger scale (Merlin, Dec 6, 2026): the user, the
 // windows and the holograms are light sources too — the same
@@ -1680,6 +1681,26 @@ function SceneContent({ profile, timeOfDay, mode, inputRef, roverCmd, onRoverCha
     () => outpostSiteOverride || outpostSite(profile),
     [profile, outpostSiteOverride],
   );
+
+  // Spawn persistence + return-to-base (Merlin, Dec 11, 2026): return
+  // where you left on Mars 2; BASE returns to the outpost doorstep.
+  useWorldPersistence({
+    key: 'mars-2', route: '/mars-2', label: 'Mars 2 outpost',
+    base: { x: WALKER_SPAWN.x, y: 0, z: WALKER_SPAWN.z, yaw: 0.6, pitch: -0.05 },
+    canReturn: () => modeRef.current === 'walk',
+    getPose: () => ({
+      x: walkerRef.current.x,
+      y: walkerRef.current.y - EYE_HEIGHT,
+      z: walkerRef.current.z,
+      yaw: yawRef.current,
+      pitch: pitchRef.current,
+    }),
+    setPose: (pose) => {
+      walkerRef.current.set(pose.x, groundHeight(pose.x, pose.z) + EYE_HEIGHT, pose.z);
+      yawRef.current = pose.yaw;
+      pitchRef.current = pose.pitch;
+    },
+  });
 
   // Rover commands from the page: summon boards the rover at the
   // walker's side; dismount steps the walker out beside it and
