@@ -3,11 +3,11 @@
 -- into this Krampus build"; "Krampus won't be paid" — Krampus globes
 -- stay FREE, no charge, no checkout).
 --
--- STATUS: WRITTEN Dec 2 ~02:10 — NOT RUN YET. Merlin's green light
--- ("Fold it into this Krampus build", Dec 2 ~02:00) covers writing
--- it; the run goes through the Supabase SQL Editor (project
--- pjslctbyigtapvblbjao) by the parent, same path as the first
--- Krampus SQL and the claim SQL. Do NOT run this from the VM.
+-- STATUS: RUN + VERIFIED Dec 2 ~02:31-02:34 (Supabase SQL Editor,
+-- project pjslctbyigtapvblbjao; Merlin: "Fold it into this Krampus
+-- build" Dec 2 ~02:00 + SQL green light ~02:09). All 14 columns
+-- and 3 CHECK constraints verified present. Idempotent if ever
+-- re-run; do not re-run without need.
 --
 -- What it does: one ALTER TABLE on the live public.krampus_self_globes
 -- (RUN Dec 2 ~00:45). A claimed globe's customization rides on its
@@ -40,7 +40,7 @@
 -- column): either may run first, and the API routes fall back
 -- gracefully while a column is missing.
 --
--- Until it runs, the customize route answers 503 naming this file,
+-- If the columns were ever missing, the customize route answers 503 naming this file,
 -- the spell-check route still answers (it needs no table), and the
 -- world still loads — globes come back with customization null.
 --
