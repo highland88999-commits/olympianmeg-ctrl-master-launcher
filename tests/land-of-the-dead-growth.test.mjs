@@ -65,7 +65,9 @@ test('the page reads the server ledger and hands the souls to the scene', () => 
   const page = readFileSync('app/land-of-the-dead/page.jsx', 'utf8');
   assert.ok(page.includes('fetchServerSouls()'), 'page reads the server soul ledger');
   assert.ok(page.includes('readSoulArrivals()'), 'page still reads the device-local arrivals as fallback');
-  assert.ok(page.includes('souls={souls}'), 'page passes the souls into the scene');
+  // Dec 12 spirit hunt: the scene gets the STANDING souls of
+  // this copy (taken spirits dissipate until they re-form).
+  assert.ok(page.includes('souls={standing}'), 'page passes the standing souls into the scene');
   assert.ok(!page.includes('growthFor'), 'no growth law in the page');
   assert.ok(!page.includes('arrivals={arrivals}'), 'the scene takes souls, not an arrivals count');
   assert.ok(page.includes('THE NETHER FIELDS'), 'kicker names the fields (no god menu — floor drop only)');
@@ -86,10 +88,11 @@ test('the copy says endless, never sphere', () => {
 
 test('the GROUNDED placebar and the hint pill never overlap (Dec 5 video)', () => {
   const page = readFileSync('app/land-of-the-dead/page.jsx', 'utf8');
-  // The placebar is two short lines now (region line + HEIGHT line),
-  // and the core's top controls drop below it.
+  // The placebar is three short lines now (region + HEIGHT +
+  // SOULS ACQUIRED, Dec 12 spirit hunt), and the core's top
+  // controls drop below it.
   assert.ok(page.includes('<span className="placebar-sub">'), 'HEIGHT/GROUNDED rides its own line under the region');
-  assert.ok(page.includes('topOffsetPx={72}'), 'hint pill + FULL orb drop below the two-line placebar');
-  assert.ok(page.includes('hint="Drag to look · stick to walk"'), 'short hint pill, clear of the FULL orb at 390 px');
+  assert.ok(page.includes('topOffsetPx={104}'), 'hint pill + FULL orb drop below the three-line placebar');
+  assert.ok(page.includes('hint="Drag to look · FIRE takes souls"'), 'short hint pill, clear of the FULL orb at 390 px');
   assert.ok(page.includes('top-28'), 'INFO restore button sits below the dropped hint pill');
 });
