@@ -24,6 +24,7 @@ import {
 
 import OrbButton, { OrbLabel } from "@/components/world/OrbButton";
 import ControlsCore from "@/components/world/ControlsCore";
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { isFxEnabled, setFxEnabled } from "@/lib/fx";
 import { createSoundEngine } from "@/lib/sound/engine";
 import { SEED_PROFILES } from "@/lib/sound/seed-profiles";
@@ -253,6 +254,26 @@ export default function NewEarthPage() {
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener("keydown", onKey); world.destroy(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [retryKey]);
+
+
+  // Spawn persistence + return-to-base: resume where you left;
+  // BASE is the Central Plaza spawn. Declared after the world
+  // effect so the restore lands on the live world; retryKey
+  // re-registers (and re-restores) if the world is rebuilt.
+  // No return while the guided tour owns the camera.
+  useWorldPersistence({
+    key: 'new-earth', route: '/new-earth', label: 'Central Plaza',
+    base: { x: 0, y: 3.2, z: 24, yaw: 0, pitch: -0.025 },
+    canReturn: () => !!worldRef.current && !tourRef.current.active,
+    getPose: () => {
+      const w = worldRef.current;
+      return w && w.getPose ? w.getPose() : { x: 0, y: 3.2, z: 24, yaw: 0, pitch: -0.025 };
+    },
+    setPose: (pose) => {
+      const w = worldRef.current;
+      if (w && w.setPose) w.setPose(pose);
+    },
   }, [retryKey]);
 
   const toggleFly = useCallback(() => {
