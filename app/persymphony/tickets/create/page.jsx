@@ -128,7 +128,7 @@ export default function CreateShowPage() {
         </Link>
         <h1 className="text-2xl font-black mt-4">Create a show</h1>
         <p className="text-sm text-zinc-400 mt-1">
-          You set the prices. We take 10% of net profit — you keep 90%.
+          You set the prices. Olympus takes 10% of net plus $1 per order; the card fee comes out of your share.
         </p>
 
         {error && (
