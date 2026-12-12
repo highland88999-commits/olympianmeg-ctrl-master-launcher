@@ -318,6 +318,7 @@ export const SATELLITES: SatelliteEntry[] = [
   { key: "earth-bolt", route: "/earth-bolt", pos: "ATHENA", section: "AI PROGRAMS", constellation: "THOTH" },
   { key: "alien", route: "/alien", pos: "DIONYSUS", section: "GAMES", constellation: "ZEUS" },
   { key: "predator", route: "/predator", pos: "DIONYSUS", section: "GAMES", constellation: "ZEUS" },
+  { key: "alien-predator", route: "/alien-predator", pos: "DIONYSUS", section: "GAMES", constellation: "ZEUS" },
 ];
 
 export interface SectionDef { name: string; key: string; constellation: string; }
