@@ -1,7 +1,8 @@
 // tests/blade-runner-interiors.test.mjs — BLADE RUNNER building interiors
 // (Phase 0 + Phase 1: Tyrell HQ + the Bradbury; Phase 2: Wallace HQ +
 // K's apartment, Dec 7, 2026; Phase 3: LAPD HQ 2099 + Las Vegas
-// casino hotel, Dec 8, 2026; Phase 4: all 96 ruins, Dec 8, 2026).
+// casino hotel, Dec 8, 2026; Phase 4: all 96 ruins, Dec 8, 2026;
+// Phase 4 named: the 11 designated buildings, Dec 12, 2026).
 // Fit gate (every interior mesh inside its shell with a 0.5 m margin,
 // below-ground volume included), portal math (entry/exit, yaws, crossing),
 // wrap-plan integrity (every surface names a prompt id; every pending
@@ -14,6 +15,8 @@ import {
   INTERIOR_FIT_MARGIN,
   INTERIOR_MAX_POINT_LIGHTS,
   INTERIOR_REGISTRY,
+  NAMED_PHASE4,
+  NAMED_PHASE4_IDS,
   POCKET_Y_MAX,
   POCKET_Y_MIN,
   SHARED_KIT_PLAN,
@@ -26,6 +29,7 @@ import {
   fitCheck,
   groundYAt,
   interiorLayout,
+  interiorPoiEntries,
   measureInteriorShell,
   missingGraphics,
   portalCrossing,
@@ -67,7 +71,7 @@ test('registry holds Phase 1 buildings, built and POIs', () => {
   assert.equal(ruins.length, 96);
   assert.ok(ruins.every((r) => r.status === 'built' && r.poi === false && r.phase === 4));
   const built = Object.values(INTERIOR_REGISTRY).filter((r) => r.status === 'built');
-  assert.equal(built.length, 103);
+  assert.equal(built.length, 113);
 });
 
 // --- measured shells -----------------------------------------------------------
@@ -591,11 +595,12 @@ test('kit registration (item 6): 40 kit graphics in the catalog under exact zip 
     assert.ok(t.file.startsWith('/textures/blade-runner/kit/'), `${t.id} lives in the kit folder`);
     assert.ok(existsSync(`public${t.file}`), `${t.id}: ${t.file} exists in the tree`);
   }
-  // The 9 Phase-1 kit surfaces + the Phase 2 stair-iron row are
-  // delivered in the plan and light up their meshes; the 18 bespoke
+  // The 9 Phase-1 kit surfaces + the Phase 2 stair-iron row + the
+  // Ennis textile-block row (Phase 4 named, Dec 12) are delivered in
+  // the plan and light up their meshes; the 18 bespoke
   // surfaces are delivered too (see the Phase 1 bespoke test below).
   const delivered = SHARED_KIT_PLAN.filter((r) => r.status === 'delivered');
-  assert.equal(delivered.length, 10);
+  assert.equal(delivered.length, 11);
   for (const r of delivered) {
     assert.ok(r.catalogId, `${r.surface} has a catalog id`);
     assert.ok(textureById(r.catalogId), `${r.surface} catalog id resolves`);
@@ -1016,12 +1021,12 @@ test('Phase 2 wrap plan: 8 + 8 bespoke rows, all delivered, nothing missing', ()
   }
 });
 
-test('Phase 2 counts: Wallace 60 flights + 22 lights, K\'s 58 flights + 20 lights', () => {
+test('Phase 2 counts: Wallace 60 flights + 23 lights (creche, Dec 12), K\'s 58 flights + 20 lights', () => {
   const w = interiorLayout('wallace-hq');
   assert.equal(w.flights.length, 60); // 58 core + feature + desk ramp
   assert.equal(w.lifts.length, 1);
-  assert.equal(w.lights.length, 22);
-  assert.equal(w.rooms.length, 58);
+  assert.equal(w.lights.length, 23); // +1 creche light (Dec 12)
+  assert.equal(w.rooms.length, 59); // +1 creche room (Dec 12)
   const k = interiorLayout('gold-city-b99');
   assert.equal(k.flights.length, 58); // 58 core (no feature flight)
   assert.equal(k.lifts.length, 1);
@@ -1527,7 +1532,7 @@ test('Phase 4 registry: 96 ruins, kind ruin, phase 4, built, never POIs', () => 
     assert.equal(r.shellId, r.id);
   }
   const built = Object.values(INTERIOR_REGISTRY).filter((r) => r.status === 'built');
-  assert.equal(built.length, 103);
+  assert.equal(built.length, 113);
   // Type counts match the seeded generator exactly.
   const counts = {};
   for (const r of ruins) counts[ruinById(r.id).type] = (counts[ruinById(r.id).type] || 0) + 1;
@@ -1652,7 +1657,7 @@ test('Phase 4 portals: 0.28 m proud, entry yaw faces in, exit opposite, roof for
     assert.equal(beacons.find((b) => b.buildingId === r.id).color, RUIN_PORTAL_NEON);
     assert.ok(approx(beacons.find((b) => b.buildingId === r.id).baseY, r.h, 0.01));
   }
-  assert.equal(buildingBeacons().length, 103, '6 buildings + 96 ruins + the Vault');
+  assert.equal(buildingBeacons().length, 113, '6 buildings + 96 ruins + the Vault + 10 named');
 });
 
 test('Phase 4: the portal approach is clear and the entry landing is grounded', () => {
@@ -1959,4 +1964,181 @@ test('Phase 4 full sweep: ALL 96 ruins — layout, portal, seal, wrap, nothing m
     }
   }
   assert.equal(missingGraphics().length, 0, 'nothing is missing');
+});
+
+
+// --- Phase 4 named buildings (Dec 12, 2026) ----------------------------------
+// The 11 designated Dec 9: 10 seeded shells (namedLayout) + the Wallace
+// creche room inside Wallace HQ. Graphics registered Dec 9 (89 + the 2
+// Phase 2 creche rows); construction built Dec 12.
+
+test('Phase 4 named: registry holds the 10 designated shells, built POIs; creche has no shell', () => {
+  assert.equal(NAMED_PHASE4_IDS.length, 10);
+  for (const id of NAMED_PHASE4_IDS) {
+    const e = INTERIOR_REGISTRY[id];
+    assert.ok(e, `${id} registered`);
+    assert.equal(e.status, 'built', `${id} built`);
+    assert.equal(e.poi, true, `${id} is a map POI (§11)`);
+    assert.equal(e.phase, 4, `${id} phase 4`);
+    assert.equal(e.kind, 'named', `${id} named`);
+    assert.equal(e.city, NAMED_PHASE4[id].city, `${id} city`);
+    assert.ok(interiorPoiEntries().some((p) => p.id === id), `${id} in POI entries`);
+    const beacon = buildingBeacons().find((b) => b.buildingId === id);
+    assert.ok(beacon, `${id} beacon`);
+    assert.equal(beacon.color, NAMED_PHASE4[id].neon, `${id} beacon wears its seeded neon`);
+    assert.equal(beacon.baseY, measureInteriorShell(id).h, `${id} beacon rises from the roof`);
+  }
+  // The 11th is a room inside Wallace HQ, not its own building.
+  assert.equal(INTERIOR_REGISTRY['wallace-hq-creche'], undefined, 'creche is not a registry shell');
+  assert.equal(buildingBeacons().length, 113, '6 buildings + 96 ruins + the Vault + 10 named');
+});
+
+test('Phase 4 named: seal gate green, every registered graphic worn and lit', () => {
+  for (const id of NAMED_PHASE4_IDS) {
+    const seal = sealCheck(id);
+    assert.equal(seal.ok, true, `${id}: ${JSON.stringify(seal.violations.slice(0, 3))}`);
+    assert.equal(seal.total, 0);
+    const layout = interiorLayout(id);
+    const worn = new Set(layout.meshes.map((m) => m.promptId));
+    for (const row of WRAP_PLAN[id]) {
+      assert.ok(worn.has(row.promptId), `${id} wears ${row.promptId}`);
+    }
+    const pending = layout.meshes.filter((m) => m.promptId && !m.catalogId);
+    assert.equal(pending.length, 0, `${id} pending meshes: ${pending.map((m) => m.id).join(',')}`);
+    // No street-facing glass (§2 seal); window panes are bare real
+    // glass in front of the outlook panel (§18).
+    assert.equal(layout.meshes.filter((m) => m.kind === 'glass' && m.surface === 'glass').length, 0, `${id} no street glass`);
+    const panes = layout.meshes.filter((m) => m.kind === 'glass' && m.surface === 'window-pane');
+    if (id !== 'gold-city-b87') assert.ok(panes.length >= 1, `${id} has a real glass window pane`);
+    assert.ok(panes.every((m) => !m.promptId && !m.catalogId), `${id} panes bare of wraps`);
+    // Grand space first + two named side rooms + generic levels.
+    assert.ok(layout.rooms.some((r) => r.grand && r.y1 === NAMED_PHASE4[id].grandH), `${id} grand space`);
+    assert.ok(layout.rooms.some((r) => r.name === NAMED_PHASE4[id].sideA), `${id} side room A`);
+    assert.ok(layout.rooms.some((r) => r.name === NAMED_PHASE4[id].sideB), `${id} side room B`);
+    assert.equal(layout.flights.length, 58, `${id} flights (29 up + 29 down)`);
+    assert.equal(layout.lifts[0].stops.length, 59, `${id} lift stops`);
+    assert.equal(layout.lifts[0].glass, true, `${id} glass lift`);
+    for (const y of [0, 40, -40, 100, -100]) {
+      assert.ok(activeInteriorLights(layout, { x: 0, z: 0, y }).length <= INTERIOR_MAX_POINT_LIGHTS, `${id} light budget at y=${y}`);
+    }
+    // Reserved interactable spots (§16) named and grounded.
+    for (const [spotId] of NAMED_PHASE4[id].reserved) {
+      const spot = layout.spots[spotId];
+      assert.ok(spot && spot.name.includes('reserved'), `${id} spot ${spotId}`);
+      assert.ok(Number.isFinite(groundYAt(spot.x, spot.z, 0, layout, {})), `${id} spot ${spotId} grounded`);
+    }
+  }
+});
+
+test('Phase 4 named: portals on the sign face, exit opposite, roof portal, landing grounded', () => {
+  for (const id of NAMED_PHASE4_IDS) {
+    const shell = measureInteriorShell(id);
+    const p = portalFor(id);
+    assert.equal(p.face, shell.face, `${id} portal on the sign face`);
+    assert.equal(p.width, 3);
+    assert.equal(p.height, 4);
+    const local = worldToLocal(p.x, p.z, shell);
+    if (p.face === 0) assert.ok(approx(local.z, -(shell.d / 2 + 0.28), 0.01), `${id} proud -z`);
+    if (p.face === 1) assert.ok(approx(local.z, shell.d / 2 + 0.28, 0.01), `${id} proud +z`);
+    if (p.face === 2) assert.ok(approx(local.x, -(shell.w / 2 + 0.28), 0.01), `${id} proud -x`);
+    if (p.face === 3) assert.ok(approx(local.x, shell.w / 2 + 0.28, 0.01), `${id} proud +x`);
+    const raw = worldToLocal(p.x - p.normal.x * 0.2, p.z - p.normal.z * 0.2, shell);
+    const land = entryLocalPoint(id, raw);
+    assert.ok(approx(groundYAt(land.x, land.z, 0, interiorLayout(id), {}), 0), `${id} entry landing grounded`);
+    const e = exitPortalFor(id);
+    assert.equal(e.gapHeight, 4, `${id} exit gap`);
+    if (p.face === 0) { assert.equal(e.axis, 'z'); assert.ok(e.localZ > 0, `${id} exit opposite`); }
+    if (p.face === 1) { assert.equal(e.axis, 'z'); assert.ok(e.localZ < 0, `${id} exit opposite`); }
+    if (p.face === 2) { assert.equal(e.axis, 'x'); assert.ok(e.localX > 0, `${id} exit opposite`); }
+    if (p.face === 3) { assert.equal(e.axis, 'x'); assert.ok(e.localX < 0, `${id} exit opposite`); }
+    const rp = roofPortalFor(id);
+    assert.ok(rp && approx(rp.y, shell.h, 0.01), `${id} roof portal at shell height`);
+  }
+});
+
+test('Phase 4 named walks: entry -> both side rooms -> exit, on foot, every building', () => {
+  for (const id of NAMED_PHASE4_IDS) {
+    const layout = interiorLayout(id);
+    const shell = measureInteriorShell(id);
+    const p = portalFor(id);
+    const raw = worldToLocal(p.x - p.normal.x * 0.2, p.z - p.normal.z * 0.2, shell);
+    const land = entryLocalPoint(id, raw);
+    const entryAxis = shell.face < 2 ? 'z' : 'x';
+    const entrySign = shell.face === 0 || shell.face === 2 ? -1 : 1;
+    const entryHalf = entryAxis === 'z' ? shell.id / 2 : shell.iw / 2;
+    const mE = (4 + entryHalf) / 2;
+    const at = (side, cross) => (entryAxis === 'z' ? [side, cross] : [cross, side]);
+    let q = { x: land.x, z: land.z, y: 0, vy: 0 };
+    const go = (side, cross) => { const [tx, tz] = at(side, cross); q = walk(q, tx, tz, layout); };
+    for (const sign of [1, -1]) {
+      go(sign * 5, entrySign * mE);
+      go(sign * 5, 0);
+      go(sign * 7.8, 0);
+      const sideCoord = entryAxis === 'z' ? q.x : q.z;
+      assert.ok(Math.sign(sideCoord) === sign && Math.abs(sideCoord) > 6.2, `${id} into side room ${sign} (${sideCoord.toFixed(2)})`);
+      assert.ok(approx(q.y, 0, 0.05), `${id} side room y=${q.y}`);
+      go(sign * 5, 0);
+      go(sign * 5, entrySign * mE);
+    }
+    go(5, entrySign * mE);
+    go(5, -entrySign * mE);
+    go(0, -entrySign * mE);
+    go(0, -entrySign * (entryHalf + 1));
+    const crossCoord = entryAxis === 'z' ? q.z : q.x;
+    assert.ok(-entrySign * crossCoord > entryHalf - 0.7, `${id} through the exit gap`);
+    assert.ok(approx(q.y, 0, 0.05), `${id} exit y=${q.y}`);
+    assert.ok(q.grounded, `${id} grounded at exit`);
+  }
+});
+
+test('Phase 4 named walks: core climb to the first generic floor above the grand space', () => {
+  for (const id of NAMED_PHASE4_IDS) {
+    const layout = interiorLayout(id);
+    const grandH = NAMED_PHASE4[id].grandH;
+    const targetY = grandH + 4;
+    const f0 = layout.flights.find((f) => f.y0 === 0);
+    const shaftX = (f0.x0 + f0.x1) / 2;
+    let q = { x: shaftX, z: f0.z0, y: 0, vy: 0 };
+    const nFlights = targetY / 4;
+    for (let i = 0; i < nFlights; i++) {
+      const f = layout.flights[29 + i];
+      q = walk(q, shaftX, f.z1, layout);
+    }
+    assert.ok(approx(q.y, targetY, 0.15), `${id} first generic floor y=${q.y} (target ${targetY})`);
+    // Out of the core on the opening side for that stop.
+    const stopIndex = (targetY + 116) / 4;
+    const outZ = stopIndex % 2 === 1 ? 5 : -5;
+    q = walk(q, shaftX, outZ, layout);
+    assert.ok(Math.abs(q.z) > 4, `${id} out of the core z=${q.z}`);
+    assert.ok(approx(q.y, targetY, 0.05), `${id} generic floor y=${q.y}`);
+    assert.ok(q.grounded, `${id} grounded on generic floor`);
+  }
+});
+
+test('Wallace creche: room inside Wallace HQ, all 7 graphics worn, walkable', () => {
+  const layout = interiorLayout('wallace-hq');
+  assert.ok(layout.rooms.some((r) => r.id === 'creche'), 'creche room exists');
+  const worn = new Set(layout.meshes.map((m) => m.promptId));
+  for (const row of WRAP_PLAN['wallace-hq-creche']) {
+    assert.ok(worn.has(row.promptId), `creche wears ${row.promptId}`);
+  }
+  const crecheMeshes = layout.meshes.filter((m) => m.id.startsWith('creche-'));
+  assert.ok(crecheMeshes.length >= 12, `creche meshes ${crecheMeshes.length}`);
+  assert.ok(crecheMeshes.filter((m) => m.promptId).every((m) => m.catalogId), 'creche graphics lit');
+  assert.equal(sealCheck('wallace-hq').ok, true, 'Wallace seal still green with the creche');
+  let q = { x: 10, z: 0, y: 0, vy: 0 };
+  q = walk(q, 19, -17.5, layout);
+  q = walk(q, 23, -17.5, layout);
+  assert.ok(q.x > 21.5, `inside the creche x=${q.x}`);
+  assert.ok(approx(q.y, 0.05, 0.05), `creche floor y=${q.y}`);
+  q = walk(q, 24.7, -12, layout);
+  assert.ok(q.z > -14, `creche south end z=${q.z}`);
+});
+
+test('Phase 4 named open calls stay open: no Olwen bed, no Vault in gold-city-b10', () => {
+  const olwen = interiorLayout('gold-city-b36');
+  assert.equal(olwen.meshes.some((m) => m.id.includes('bed') || (m.promptId || '').includes('shared-bed')), false, 'Q7: shared bed not built');
+  const stelline = interiorLayout('gold-city-b10');
+  assert.equal(stelline.meshes.some((m) => m.id.startsWith('cabinet-') || m.id.startsWith('maker-')), false, 'no Memory Vault furniture in gold-city-b10');
+  assert.equal(INTERIOR_REGISTRY['ana-stelline-lab'].status, 'built', 'the Vault pocket stays as built');
 });
