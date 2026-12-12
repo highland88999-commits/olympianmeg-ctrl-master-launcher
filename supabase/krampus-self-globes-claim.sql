@@ -1,10 +1,8 @@
 -- supabase/krampus-self-globes-claim.sql
--- STATUS: WRITTEN Dec 2 ~01:31 — NOT RUN YET. Merlin's green light
--- to RUN it given Dec 2 ~02:09 (his words: "If you need a green
--- light on sql, you have it if you wanna run it?"); the run goes
--- through the Supabase SQL Editor (project pjslctbyigtapvblbjao) by
--- the parent, same path as the first Krampus SQL. Do NOT run this
--- from the VM.
+-- STATUS: RUN + VERIFIED Dec 2 ~02:31-02:34 (Supabase SQL Editor,
+-- project pjslctbyigtapvblbjao; Merlin's green light Dec 2 ~02:09).
+-- Slot column, unique index and format CHECK all verified present.
+-- Idempotent if ever re-run; do not re-run without need.
 --
 -- KRAMPUS GLOBE CLAIM (Dec 2, 2026) — a user taps an empty globe in a
 -- hall and claims THAT globe for their photo. The live table
