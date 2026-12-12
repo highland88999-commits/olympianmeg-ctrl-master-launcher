@@ -4,9 +4,27 @@
 // top-right fullscreen orb), the plain circle FIRE orb, the exit
 // orb, and the game-over panel with restart / exit orbs. Circle
 // orbs only — no rectangles under the game screen.
+//
+// Delivered art (Dec 12, 2026) worn here: wave / fast-wave banner
+// behind the pill, points-counter plate behind the points, results
+// panel behind game over, sliced horn icons beside horn counts,
+// sliced orb faces on the exit (return-to-base) and again (wave)
+// orbs. Every art background rides under a dark overlay so text
+// stays readable; a missing file leaves the dark plate, never white.
 
 import OrbButton from '@/components/world/OrbButton';
 import { HORNS, HORN_KEYS } from '@/lib/blade-runner/zombies';
+import { BRZ_HORN_ICONS, BRZ_ORB_FACES, wrapForSurface } from '@/lib/blade-runner/zombies-wraps';
+
+function artBg(surfaceId, overlay = 'rgba(10, 8, 12, 0.78)') {
+  const wrap = wrapForSurface(surfaceId);
+  if (!wrap) return {};
+  return {
+    backgroundImage: `linear-gradient(${overlay}, ${overlay}), url(${wrap.path})`,
+    backgroundSize: 'cover',
+    backgroundPosition: 'center',
+  };
+}
 
 const RED = '#ff2a1e';
 const GOLD = '#d4af37';
@@ -42,6 +60,7 @@ export default function ZombiesHud({ hud, mode, onFire, onExit, onRestart }) {
           bottom: 8,
           width: 'min(430px, calc(100vw - 24px))',
           background: 'rgba(10, 8, 12, 0.82)',
+          ...artBg(hud.fastRound ? 'brz-ui-fast-wave-banner' : 'brz-ui-wave-banner'),
           border: `1px solid ${hud.fastRound ? RED : 'rgba(212,175,55,0.55)'}`,
           borderRadius: 999,
           padding: '7px 16px 8px',
@@ -57,7 +76,14 @@ export default function ZombiesHud({ hud, mode, onFire, onExit, onRestart }) {
                 ? `WAVE ${hud.round} CLEAR — NEXT IN ${hud.intermissionLeftS}s`
                 : `WAVE ${hud.round}${hud.fastRound ? ' — FAST ONES' : ''} · ${hud.remaining} LEFT`}
           </span>
-          <span style={{ fontSize: 12, fontWeight: 800 }}>{hud.points} PTS</span>
+          <span
+            style={{
+              fontSize: 12, fontWeight: 800, borderRadius: 999, padding: '2px 10px',
+              ...artBg('brz-ui-points-counter', 'rgba(16, 12, 4, 0.72)'),
+            }}
+          >
+            {hud.points} PTS
+          </span>
           <span style={{ fontSize: 11, color: '#c9c2b2' }}>
             {hud.presence === 'live' ? `co-op · ${hud.peers} here` : 'solo'}
           </span>
@@ -71,7 +97,21 @@ export default function ZombiesHud({ hud, mode, onFire, onExit, onRestart }) {
           <div style={{ fontSize: 11, marginTop: 3, color: '#ffd27a' }}>
             {hud.notice}
             {hud.notice && hornsHeld.length > 0 ? ' · ' : ''}
-            {hornsHeld.map((k) => `${HORNS[k].name.replace('Horn of ', '')} ×${hud.hornCounts[k]}`).join(' · ')}
+            {hornsHeld.map((k) => (
+              <span key={k} style={{ display: 'inline-flex', alignItems: 'center', gap: 3, marginLeft: 6 }}>
+                <img
+                  src={BRZ_HORN_ICONS[k]}
+                  alt=""
+                  aria-hidden="true"
+                  draggable={false}
+                  width={16}
+                  height={16}
+                  style={{ borderRadius: '50%', display: 'inline-block' }}
+                  onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                />
+                {HORNS[k].name.replace('Horn of ', '')} ×{hud.hornCounts[k]}
+              </span>
+            ))}
           </div>
         )}
       </div>
@@ -97,12 +137,10 @@ export default function ZombiesHud({ hud, mode, onFire, onExit, onRestart }) {
           ariaLabel="Leave zombies mode"
           accent={GOLD}
           size={52}
+          art={BRZ_ORB_FACES.base}
           onClick={onExit}
           style={{ position: 'absolute', right: 104, bottom: 184, zIndex: 30 }}
-        >
-          <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>✕</span>
-          <span style={{ fontSize: 8 }}>EXIT</span>
-        </OrbButton>
+        />
       )}
 
       {/* Game over — results + restart / exit orbs. */}
@@ -116,6 +154,7 @@ export default function ZombiesHud({ hud, mode, onFire, onExit, onRestart }) {
             transform: 'translate(-50%, -50%)',
             width: 'min(340px, calc(100vw - 32px))',
             background: 'rgba(12, 8, 12, 0.92)',
+            ...artBg('brz-ui-results-panel', 'rgba(12, 8, 12, 0.82)'),
             border: `1px solid ${RED}`,
             borderRadius: 20,
             padding: '20px 18px 16px',
@@ -129,14 +168,8 @@ export default function ZombiesHud({ hud, mode, onFire, onExit, onRestart }) {
             Your horns stay in your backpack.
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 22, marginTop: 14 }}>
-            <OrbButton ariaLabel="Restart zombies" accent={GOLD} size={68} onClick={onRestart}>
-              <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>↻</span>
-              <span style={{ fontSize: 9 }}>AGAIN</span>
-            </OrbButton>
-            <OrbButton ariaLabel="Leave zombies mode" accent={RED} size={68} onClick={onExit}>
-              <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>✕</span>
-              <span style={{ fontSize: 9 }}>EXIT</span>
-            </OrbButton>
+            <OrbButton ariaLabel="Restart zombies" accent={GOLD} size={68} art={BRZ_ORB_FACES.wave} onClick={onRestart} />
+            <OrbButton ariaLabel="Leave zombies mode" accent={RED} size={68} art={BRZ_ORB_FACES.base} onClick={onExit} />
           </div>
         </div>
       )}
