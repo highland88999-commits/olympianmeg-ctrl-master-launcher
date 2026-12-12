@@ -281,9 +281,10 @@ describe('executePayoutRun (mocked)', () => {
 
   it('performer unpaid = ledger share minus already-paid payouts', async () => {
     const seed = performerSeed();
-    // ledger: gross 12000 - fees 889 = net 11111 -> performer 90% = 10000c
+    // ledger: gross 12000 - fees 889 = net 11111 -> Olympus 10% (1111)
+    // + $1 (100) = 1211 -> performer 9900c (Merlin, Dec 11 2026)
     const ledger = ledgerFromTickets(seed.ps_tickets);
-    assert.equal(ledger.performer_share_cents, 10000);
+    assert.equal(ledger.performer_share_cents, 9900);
     seed.connect_payouts = [
       { id: 'p1', payee_user_id: 'userD', kind: 'performer', amount_cents: 4000, status: 'paid', idempotency_key: 'old' },
     ];
@@ -293,7 +294,7 @@ describe('executePayoutRun (mocked)', () => {
     const d = res.payees.find((p) => p.user_id === 'userD');
     assert.ok(d, JSON.stringify(res.payees));
     assert.equal(d.kind, 'performer');
-    assert.equal(d.amount_cents, 6000); // 10000 - 4000
+    assert.equal(d.amount_cents, 5900); // 9900 - 4000
     assert.equal(d.status, 'would_pay');
   });
 
