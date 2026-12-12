@@ -20,6 +20,7 @@ import HoloframeViewer from "@/components/fortress/HoloframeViewer";
 import StorageTiers from "@/components/fortress/StorageTiers";
 import TempUpload from "@/components/fortress/TempUpload";
 import ControlsCore from "@/components/world/ControlsCore";
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import OrbButton, { OrbLabel } from "@/components/world/OrbButton";
 import { createWalker, stepWalker, applyLook, WALK_EYE } from "@/lib/world/walk-controls";
 import { createKeyInput } from "@/lib/world/walk-input";
@@ -198,6 +199,7 @@ export default function FortressApp() {
   // space on Pluto. You land on the crystal floor; walk off the edge
   // and you levitate; the gravity orb lets you rise and come back down.
   const walkerRef = useRef<any>(null);
+  const pendingPoseRef = useRef<any>(null);
   const plutoRef = useRef<any>(null);
   const joyRef = useRef({ x: 0, y: 0 });
   const keysRef = useRef<any>(null);
@@ -452,6 +454,51 @@ export default function FortressApp() {
   // (0, 12) put a solid crystal 1 m in front of the camera and the
   // whole screen went cyan. Recenter returns here too.
   const LANDING = { x: 11.59, z: 3.11, yaw: 1.309 };
+
+  // Spawn persistence + return-to-base: resume where you left on
+  // Pluto; BASE is the LANDING gap (the recenter spot). The engine
+  // builds async after the vault loads, so a restore that arrives
+  // before the walker exists is held and applied at engine init.
+  // Portal triggers cool down after a restore so landing beside a
+  // portal mountain never travels before you have seen the place.
+  const applyFortressPose = (pose: any) => {
+    const walker = walkerRef.current;
+    const plutoState = plutoRef.current;
+    if (!walker || !plutoState) { pendingPoseRef.current = pose; return; }
+    walker.pos.x = pose.x; walker.pos.z = pose.z;
+    walker.yaw = pose.yaw; walker.pitch = pose.pitch || 0;
+    walker.jumpY = 0; walker.jumpV = 0; walker.grounded = true;
+    const ground = plutoGroundHeight(pose.x, pose.z);
+    plutoState.y = Math.max(ground, pose.y || ground);
+    plutoState.mode = plutoState.y > ground + 0.01 ? 'descending' : 'grounded';
+    plutoState.onDisc = Math.hypot(pose.x, pose.z) <= 15;
+    lastPortalFireRef.current = performance.now() / 1000;
+  };
+  useWorldPersistence({
+    key: 'fortress-of-solitude', route: '/fortress-of-solitude',
+    label: 'Fortress landing',
+    base: {
+      x: LANDING.x, y: plutoGroundHeight(LANDING.x, LANDING.z), z: LANDING.z,
+      yaw: LANDING.yaw, pitch: 0,
+    },
+    canReturn: () => !!walkerRef.current && !uiOpenRef.current,
+    getPose: () => {
+      const walker = walkerRef.current;
+      const plutoState = plutoRef.current;
+      if (!walker) {
+        return {
+          x: LANDING.x, y: plutoGroundHeight(LANDING.x, LANDING.z), z: LANDING.z,
+          yaw: LANDING.yaw, pitch: 0,
+        };
+      }
+      return {
+        x: walker.pos.x,
+        y: plutoState ? plutoState.y : walker.pos.y || 0,
+        z: walker.pos.z, yaw: walker.yaw, pitch: walker.pitch || 0,
+      };
+    },
+    setPose: (pose: any) => applyFortressPose(pose),
+  });
   const initThreeJSEngine = (matrix: any[]) => {
     if (engineRef.current.initialized || !canvasContainerRef.current) return;
     engineRef.current.initialized = true;
@@ -516,6 +563,12 @@ export default function FortressApp() {
     const plutoState = createPlutoState({ x: LANDING.x, z: LANDING.z });
     walkerRef.current = walker;
     plutoRef.current = plutoState;
+    // Persistence restore held while the engine built (see the
+    // adapter by LANDING): resume where the walker left Pluto.
+    if (pendingPoseRef.current) {
+      applyFortressPose(pendingPoseRef.current);
+      pendingPoseRef.current = null;
+    }
     collidersRef.current = crystalColliders(matrix);
     if (!keysRef.current) keysRef.current = createKeyInput();
 
