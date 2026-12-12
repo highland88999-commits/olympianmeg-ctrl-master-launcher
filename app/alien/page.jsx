@@ -12,10 +12,10 @@ import {
 } from '@/lib/alien-predator/alien-logic';
 
 const ACTIONS = [
-  { key: 'e', label: 'WORK', aria: 'Work the objective', run: (g) => alienInteract(g) },
+  { key: 'e', label: 'WORK', aria: 'Work the objective', art: '/textures/alien-predator/orb-alien-tracker.webp', run: (g) => alienInteract(g) },
   { key: 'f', label: 'FIRE', aria: 'Fire', run: (g) => alienFire(g) },
-  { key: 'q', label: 'FLARE', aria: 'Throw a flare', run: (g) => alienFlare(g) },
-  { key: 'r', label: 'WELD', aria: 'Weld a vent shut', run: (g) => alienSealVent(g) },
+  { key: 'q', label: 'FLARE', aria: 'Throw a flare', art: '/textures/alien-predator/orb-alien-flare.webp', run: (g) => alienFlare(g) },
+  { key: 'r', label: 'WELD', aria: 'Weld a vent shut', art: '/textures/alien-predator/orb-alien-weld.webp', run: (g) => alienSealVent(g) },
   {
     key: 't', label: 'TORCH', aria: 'Toggle torch',
     active: (h) => h.torch,
@@ -58,6 +58,13 @@ export default function AlienPage() {
       actions={ACTIONS}
       choices={CHOICES}
       infoHint="E work · F fire · Q flare · R weld"
+      panelArt={{
+        briefing: '/textures/alien-predator/ap-ui-alien-banner.jpg',
+        outcome: '/textures/alien-predator/ap-ui-results-panel.jpg',
+        status: '/textures/alien-predator/ap-ui-motion-tracker-face.jpg',
+        objective: '/textures/alien-predator/ap-ui-objective-panel.jpg',
+        info: '/textures/alien-predator/ap-ui-alien-info-block.jpg',
+      }}
       statusLines={(h) => [
         `Health ${h.health} · Stamina ${h.stamina}`,
         `Ammo ${h.ammo} · Flares ${h.flares} · Medkits ${h.medkits}`,
