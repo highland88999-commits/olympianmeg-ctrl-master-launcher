@@ -34,7 +34,8 @@ const surfaces = [
   ['app/api/wallet/webhook/route.js', 'wallet', 'wallet-load:'],
   ['app/api/store/webhook/route.js', 'store', 'recordStoreLedger'],
   ['app/api/olympus/webhook/route.js', 'olympus', null],
-  ['app/api/persephone/webhook/route.js', 'persephone', 'Math.round(persephoneNet * 0.10)'],
+  // Shows surfaces: 10% of net + $1 per transaction (Merlin, Dec 11 2026).
+  ['app/api/persephone/webhook/route.js', 'persephone', 'showsSplit'],
   ['app/api/art/webhook/route.js', 'art', null],
   ['app/api/creator/webhook/route.js', 'creator', null],
   ['app/api/gallery/webhook/route.js', 'gallery', null],
@@ -43,7 +44,7 @@ const surfaces = [
   ['app/api/greeting-globes/webhook/route.js', 'globes', null],
   ['app/api/luge/webhook/route.js', 'luge', null],
   ['app/api/hermes/webhook/route.js', 'hermes', 'LISTING_FEE_CENTS'],
-  ['app/api/persymphony/tickets/webhook/route.js', 'persymphony', 'amountTotal - feeTotal'],
+  ['app/api/persymphony/tickets/webhook/route.js', 'persymphony', 'computeLedger'],
   ['app/api/world-engine/webhooks/stripe/route.js', 'world-engine', 'weGross - feeCents'],
 ];
 for (const [file, surface, extra] of surfaces) {
@@ -51,6 +52,15 @@ for (const [file, surface, extra] of surfaces) {
   t(`${surface} webhook records a ledger row`, src.includes('recordLedgerOrThrow'));
   t(`${surface} webhook tags the row surface '${surface}'`, src.includes(`surface: '${surface}'`));
   if (extra) t(`${surface} webhook carries its settle detail (${extra})`, src.includes(extra));
+}
+
+// Shows refunds reverse the take (10% + $1) in the ledger.
+for (const [file, surface] of [
+  ['app/api/persephone/webhook/route.js', 'persephone'],
+  ['app/api/persymphony/tickets/webhook/route.js', 'persymphony'],
+]) {
+  const src = read(file);
+  t(`${surface} refund reverses the ledger take`, src.includes('reverseShowsLedgerTake'));
 }
 
 // Oracle: the platform fee is a standalone 'fee' row.
