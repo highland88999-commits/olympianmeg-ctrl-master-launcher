@@ -2241,6 +2241,19 @@ export function createWorld(canvas, cb) {
     destroy,
     resize,
     getPosition() { return { x: S.pos.x, y: S.pos.y, z: S.pos.z }; },
+    // Persistence pose (page adapter): true world coordinates —
+    // S.pos never rebases, only the render origin does.
+    getPose() { return { x: S.pos.x, y: S.pos.y, z: S.pos.z, yaw: S.yaw, pitch: S.pitch }; },
+    setPose(pose) {
+      stopTourSilent();
+      S.pos.set(pose.x, pose.y, pose.z);
+      S.yaw = pose.yaw; S.pitch = pose.pitch || 0;
+      S.jumpY = 0; S.jumpV = 0; S.grounded = true;
+      // Re-centre the render origin + stream chunks around the
+      // restored feet at once, not on the next boundary crossing.
+      rebase();
+      streamChunks();
+    },
     getDinoCount() { return ctx.dinos ? ctx.dinos.size : 0; },
     setClaimMarker(tileId) {
       if (!ctx.claimMarker) return;
