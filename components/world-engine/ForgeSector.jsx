@@ -147,7 +147,7 @@ export default function ForgeSector({ config }) {
 
       // The forge agent is the one handler for forge prompts: the
       // synthesis call goes through it (billing stays server-side
-      // — 20 free monthly generations, then the cost map — resolved
+      // — 20 free creations per user per 6 months, then the flat price — resolved
       // BEFORE the AI call, deducted only AFTER success).
       const aiData = await executeForgeSynthesis({
         prompt,
@@ -227,7 +227,7 @@ export default function ForgeSector({ config }) {
       const billing = aiData.billing || {};
       setNotice(
         (billing.paymentType === 'free_tier'
-          ? `Done — used one of your free monthly generations (${billing.freeGenerationsRemaining} left).`
+          ? `Done — used one of your free creations (${billing.freeCreationsRemaining} left in this 6-month window).`
           : `Done — ${billing.cost} Aether used (${billing.tokensRemaining} remaining).`)
         + (mintedToBackpack ? ' Added to your backpack 🎒.' : '')
       );
@@ -411,7 +411,7 @@ export default function ForgeSector({ config }) {
             )}
 
             <p className="text-[11px] text-gray-500">
-              AI generation costs {costFor(category)} Aether (or one of your 20 free monthly generations). Manual slider
+              AI generation costs {costFor(category)} Aether (or one of your 20 free creations per 6 months). Manual slider
               changes are free and never leave your browser.
             </p>
 
