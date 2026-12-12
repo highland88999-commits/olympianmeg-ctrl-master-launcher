@@ -13,10 +13,10 @@ import {
 } from '@/lib/alien-predator/crossover-logic';
 
 const ACTIONS = [
-  { key: 'e', label: 'WORK', aria: 'Rescue, conveyor, weapon, escape', run: (g) => crossoverInteract(g) },
+  { key: 'e', label: 'WORK', aria: 'Rescue, conveyor, weapon, escape', art: '/textures/alien-predator/orb-crossover-mark.webp', run: (g) => crossoverInteract(g) },
   { key: 'f', label: 'FIRE', aria: 'Fire rifle', run: (g) => crossoverFire(g) },
   { key: 'q', label: 'FLARE', aria: 'Throw a flare', run: (g) => crossoverFlare(g) },
-  { key: 'r', label: 'QUEEN', aria: 'Decide the queen — chain, then free', run: (g) => crossoverQueen(g) },
+  { key: 'r', label: 'QUEEN', aria: 'Decide the queen — chain, then free', art: '/textures/alien-predator/orb-crossover-trophy.webp', run: (g) => crossoverQueen(g) },
   {
     key: 't', label: 'TORCH', aria: 'Toggle torch',
     active: (h) => h.torch !== false,
@@ -48,6 +48,12 @@ export default function AlienPredatorPage() {
       actions={ACTIONS}
       choices={CHOICES}
       infoHint="E work · F fire · Q flare · R queen"
+      panelArt={{
+        briefing: '/textures/alien-predator/ap-ui-crossover-banner.jpg',
+        outcome: '/textures/alien-predator/ap-ui-results-panel.jpg',
+        status: '/textures/alien-predator/ap-ui-loading-art.jpg',
+        objective: '/textures/alien-predator/ap-ui-objective-panel.jpg',
+      }}
       statusLines={(h) => [
         `Health ${h.health} · Ammo ${h.ammo} · Flares ${h.flares}`,
         h.conveyorOn ? `Egg conveyor RUNNING · eggs ${h.eggsLaid}` : 'Egg conveyor stopped',
