@@ -1,9 +1,11 @@
 // components/blade-runner/ZombiesScene.jsx — the 3D seat of the
 // Blade Runner ZOMBIES mode: the Umbrella Corp building in every
-// city (procedural placeholder materials keyed to the wrap surface
-// ids in lib/blade-runner/zombies-wraps.js — never white, never
-// magenta), the neon portal threshold, animated procedural zombie
-// figures, horn drops and the fire tracer.
+// city wearing its delivered wraps (lib/blade-runner/zombies-wraps.js,
+// art landed Dec 12, 2026; procedural placeholder canvas keyed by
+// surface id while a texture loads or if a file goes missing —
+// never white, never magenta), the neon portal threshold, animated
+// procedural zombie figures in their sheet cloth, horn drops on
+// their ground rings and the fire tracer.
 //
 // The page owns the session (lib/blade-runner/zombies.js) and writes
 // render state into zombiesRef.current every logic tick:
@@ -12,7 +14,7 @@
 //     tracer: {x1,z1,x2,z2,atMs} | null }
 // This component only renders that state; it invents no numbers.
 
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { umbrellaSites, HORNS, ZOMBIE_TYPES } from '@/lib/blade-runner/zombies';
@@ -99,14 +101,65 @@ function placeholderTexture(surfaceId) {
   return tex;
 }
 
+// --- delivered wrap textures: load if present, placeholder if not ---
+// Perfect Storm pattern: TextureLoader onError resolves to null and
+// the procedural placeholder keeps wearing the surface — an unloaded
+// or missing face never flashes white and never crashes the scene.
+const wrapTexCache = new Map(); // surfaceId -> { tex, waiters }
+function loadWrapTexture(surfaceId, onReady) {
+  const entry = wrapTexCache.get(surfaceId);
+  if (entry) {
+    if (entry.tex) { if (onReady) onReady(entry.tex); return entry.tex; }
+    if (onReady && !entry.failed) entry.waiters.push(onReady);
+    return null;
+  }
+  const spec = wrapForSurface(surfaceId);
+  if (!spec) { wrapTexCache.set(surfaceId, { tex: null, waiters: [], failed: true }); return null; }
+  const fresh = { tex: null, waiters: onReady ? [onReady] : [], failed: false };
+  wrapTexCache.set(surfaceId, fresh); // in flight: placeholder meanwhile
+  new THREE.TextureLoader().load(
+    spec.path,
+    (loaded) => {
+      loaded.colorSpace = THREE.SRGBColorSpace;
+      const wrapMode = spec.tiling === 'mirrored-repeat'
+        ? THREE.MirroredRepeatWrapping : THREE.ClampToEdgeWrapping;
+      loaded.wrapS = wrapMode;
+      loaded.wrapT = wrapMode;
+      loaded.repeat.set(spec.repeat.x, spec.repeat.y);
+      loaded.anisotropy = 4;
+      fresh.tex = loaded;
+      for (const waiter of fresh.waiters.splice(0)) waiter(loaded);
+    },
+    undefined,
+    () => { fresh.failed = true; fresh.waiters.length = 0; }
+  );
+  return null;
+}
+
+function useWrapTexture(surfaceId) {
+  const [tex, setTex] = useState(() => (wrapTexCache.get(surfaceId) || {}).tex || null);
+  useEffect(() => {
+    let alive = true;
+    const ready = loadWrapTexture(surfaceId, (loaded) => { if (alive) setTex(loaded); });
+    if (ready) setTex(ready);
+    return () => { alive = false; };
+  }, [surfaceId]);
+  return tex;
+}
+
 function WrapMaterial({ surfaceId, ...rest }) {
   const spec = wrapForSurface(surfaceId);
   const fallback = spec ? spec.fallback : { color: '#23262b', emissive: '#120a0a', emissiveIntensity: 0.12, roughness: 0.85, metalness: 0.1, transparent: false, opacity: 1 };
-  const map = useMemo(() => placeholderTexture(surfaceId), [surfaceId]);
+  const placeholder = useMemo(() => placeholderTexture(surfaceId), [surfaceId]);
+  const art = useWrapTexture(surfaceId);
+  const map = art || placeholder;
   return (
     <meshStandardMaterial
       map={map}
-      color={fallback.color}
+      // White only as the tint multiplier once real art is on the
+      // surface (the art carries its own colour); the placeholder
+      // path keeps the registry fallback tint — never a white face.
+      color={art ? '#ffffff' : fallback.color}
       emissive={fallback.emissive}
       emissiveMap={map}
       emissiveIntensity={fallback.emissiveIntensity}
@@ -194,6 +247,18 @@ function UmbrellaBuilding({ site, reduced }) {
       <mesh position={[0, 3.1, 14.44]}>
         <planeGeometry args={[6.4, 6.2]} />
         <WrapMaterial surfaceId="brz-building-spawn-dark" />
+      </mesh>
+      {/* emergence dressing: figures half out of the dark (additive,
+          so the art's blacks vanish into the spawn mouth) */}
+      <mesh position={[0, 3.1, 14.5]}>
+        <planeGeometry args={[6.4, 6.2]} />
+        <WrapMaterial
+          surfaceId="brz-zombie-emergence"
+          transparent
+          opacity={0.85}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+        />
       </mesh>
       <mesh position={[-3.9, 3.1, 14.42]}>
         <planeGeometry args={[1.4, 6.2]} />
@@ -301,6 +366,19 @@ function ZombieFigure({ partsRef }) {
           <meshBasicMaterial color="#57c46b" transparent opacity={0.95} depthWrite={false} side={THREE.DoubleSide} />
         </mesh>
       </group>
+      {/* soul wisp: kill/hit feedback art, shown briefly after a hit
+          flash, rising off the figure (additive; blacks vanish) */}
+      <mesh position={[0, 2.5, 0]} ref={(el) => { partsRef.wisp = el; }} visible={false}>
+        <planeGeometry args={[0.9, 0.9]} />
+        <meshBasicMaterial
+          ref={(el) => { partsRef.wispMat = el; }}
+          transparent
+          opacity={0}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
     </group>
   );
 }
@@ -309,8 +387,16 @@ function HornDropFigure({ partsRef }) {
   return (
     <group ref={(el) => { partsRef.group = el; }} visible={false}>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.07, 0]} ref={(el) => { partsRef.ring = el; }}>
-        <ringGeometry args={[0.55, 0.85, 24]} />
-        <meshBasicMaterial color="#a8892c" transparent opacity={0.85} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
+        <planeGeometry args={[1.9, 1.9]} />
+        <meshBasicMaterial
+          ref={(el) => { partsRef.ringMat = el; }}
+          color="#a8892c"
+          transparent
+          opacity={0.85}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+          side={THREE.DoubleSide}
+        />
       </mesh>
       <group ref={(el) => { partsRef.horn = el; }} position={[0, 0.75, 0]}>
         <mesh rotation={[0.5, 0, 0.35]} ref={(el) => { partsRef.hornMesh = el; }}>
@@ -336,15 +422,23 @@ export function ZombiesScene({ zombiesRef, activeCityKeys, reduced }) {
     dropParts.current = Array.from({ length: MAX_RENDER_DROPS }, () => ({}));
   }
   // Shared cloth materials per zombie type + horn materials per horn.
+  // Fallback tint first; the delivered sheet/object art becomes the
+  // map when it loads (white tint only then, art carries colour).
   const clothMats = useMemo(() => {
     const out = {};
     for (const [type, spec] of Object.entries(ZOMBIE_TYPES)) {
       const wrap = wrapForSurface(spec.surfaceId);
       const f = wrap ? wrap.fallback : { color: '#4c4a3d', emissive: '#120a0a', emissiveIntensity: 0.12, roughness: 0.95, metalness: 0.05 };
-      out[type] = new THREE.MeshStandardMaterial({
+      const mat = new THREE.MeshStandardMaterial({
         color: f.color, emissive: f.emissive, emissiveIntensity: f.emissiveIntensity,
         roughness: f.roughness, metalness: f.metalness,
       });
+      loadWrapTexture(spec.surfaceId, (tex) => {
+        mat.map = tex;
+        mat.color.set('#ffffff');
+        mat.needsUpdate = true;
+      });
+      out[type] = mat;
     }
     return out;
   }, []);
@@ -353,12 +447,32 @@ export function ZombiesScene({ zombiesRef, activeCityKeys, reduced }) {
     for (const [horn, spec] of Object.entries(HORNS)) {
       const wrap = wrapForSurface(spec.surfaceId);
       const f = wrap ? wrap.fallback : { color: '#8e1f26', emissive: '#571016', emissiveIntensity: 0.6, roughness: 0.4, metalness: 0.3 };
-      out[horn] = new THREE.MeshStandardMaterial({
+      const mat = new THREE.MeshStandardMaterial({
         color: f.color, emissive: f.emissive, emissiveIntensity: f.emissiveIntensity,
         roughness: f.roughness, metalness: f.metalness,
       });
+      mat.userData.tint = f.color;
+      loadWrapTexture(spec.surfaceId, (tex) => {
+        mat.map = tex;
+        mat.color.set('#ffffff');
+        mat.needsUpdate = true;
+      });
+      out[horn] = mat;
     }
     return out;
+  }, []);
+  // Drop-ring + soul-wisp art, applied to pooled materials on load.
+  useEffect(() => {
+    loadWrapTexture('brz-horn-drop-ring', (tex) => {
+      for (const parts of dropParts.current) {
+        if (parts.ringMat) { parts.ringMat.map = tex; parts.ringMat.needsUpdate = true; }
+      }
+    });
+    loadWrapTexture('brz-zombie-soul-wisp', (tex) => {
+      for (const parts of zombieParts.current) {
+        if (parts.wispMat) { parts.wispMat.map = tex; parts.wispMat.needsUpdate = true; }
+      }
+    });
   }, []);
 
   useFrame(({ clock, camera }) => {
@@ -399,6 +513,17 @@ export function ZombiesScene({ zombiesRef, activeCityKeys, reduced }) {
       if (parts.head) parts.head.rotation.z = reduced ? 0 : Math.sin(phase * 0.5 + 1) * 0.14;
       // Hit flash: brief scale pop handled by the page's flash stamp.
       if (z.flash && Date.now() - z.flash < 110) group.scale.setScalar(scale * 1.07);
+      // Soul wisp rises and fades for ~700 ms after a hit flash.
+      if (parts.wisp) {
+        const age = z.flash ? Date.now() - z.flash : Infinity;
+        const show = age < 700 && !!(parts.wispMat && parts.wispMat.map);
+        parts.wisp.visible = show;
+        if (show) {
+          parts.wisp.quaternion.copy(camera.quaternion);
+          parts.wisp.position.y = 2.5 + (age / 700) * 0.9;
+          if (parts.wispMat) parts.wispMat.opacity = 0.85 * (1 - age / 700);
+        }
+      }
       if (parts.bar) {
         parts.bar.quaternion.copy(camera.quaternion);
         const frac = Math.max(0, Math.min(1, z.healthFrac ?? 1));
@@ -420,7 +545,10 @@ export function ZombiesScene({ zombiesRef, activeCityKeys, reduced }) {
       group.position.set(drop.x, 0, drop.z);
       if (parts.hornKey !== drop.horn) {
         parts.hornKey = drop.horn;
-        if (parts.hornMesh) parts.hornMesh.material = hornMats[drop.horn] || hornMats.damage;
+        const mat = hornMats[drop.horn] || hornMats.damage;
+        if (parts.hornMesh) parts.hornMesh.material = mat;
+        // Ground ring art is neutral; tint it the horn's colour.
+        if (parts.ringMat && mat.userData.tint) parts.ringMat.color.set(mat.userData.tint);
       }
       if (parts.horn) {
         parts.horn.rotation.y = reduced ? 0 : t * 2.4;
