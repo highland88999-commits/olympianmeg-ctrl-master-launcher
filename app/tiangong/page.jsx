@@ -23,6 +23,7 @@ import { useVortexTravel } from '@/components/VortexTravel';
 import { useRealmInfoFade } from '@/components/useRealmInfoFade';
 import { RealmLifeLine } from '@/components/RealmLifeLine';
 import OrbButton from '@/components/world/OrbButton';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { FloorDropFallOverlay, useFloorDrop } from '@/components/world/FloorDrop';
 import { TiangongScene } from './world3d';
 import { PORTALS, SPAWN } from '@/lib/tiangong/world';
@@ -44,6 +45,22 @@ export default function TiangongPage() {
   const { travel, overlay: vortexOverlay } = useVortexTravel();
 
   const playerRef = useRef({ x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw });
+
+  // Spawn persistence + return-to-base (Merlin, Dec 11, 2026): return
+  // where you left; the shared BASE orb glides back to SPAWN.
+  useWorldPersistence({
+    key: 'tiangong',
+    route: '/tiangong',
+    label: 'Tiangong',
+    base: { x: SPAWN.x, y: 0, z: SPAWN.z, yaw: SPAWN.yaw || 0, pitch: 0 },
+    getPose: () => ({ x: playerRef.current.x, y: playerRef.current.y || 0, z: playerRef.current.z, yaw: playerRef.current.yaw || 0, pitch: 0 }),
+    setPose: (pose) => {
+      playerRef.current.x = pose.x;
+      playerRef.current.z = pose.z;
+      playerRef.current.yaw = pose.yaw;
+      if (Number.isFinite(pose.y)) playerRef.current.y = pose.y;
+    },
+  });
   const floorDrop = useFloorDrop({ origin: 'tiangong' });
   const inputRef = useRef({ fwd: 0, strafe: 0, run: false, lookDx: 0 });
   const keysRef = useRef(new Set());
