@@ -126,10 +126,9 @@ function CreditsInner() {
             <>
               <p className="text-4xl font-bold text-[#00ffcc]">{credits ? formatBalance(credits.tokens) : '...'}</p>
               <p className="text-xs text-gray-400 leading-relaxed">
-                You get <span className="text-white font-bold">20 free AI generations every month</span>
-                {credits ? ` — ${credits.freeRemaining} left this month.` : '.'} Paid generations cost
-                Aether: worlds 500, weather 300, characters / creatures / vehicles 200,
-                objects / weapons 100, asset uploads 50.
+                You get <span className="text-white font-bold">20 free AI creations every 6 months</span>
+                {credits ? ` — ${credits.freeRemaining} left in this window.` : '.'} Paid creations cost
+                $2 per 10, paid in Aether (4 Aether each).
               </p>
             </>
           )}
@@ -140,7 +139,7 @@ function CreditsInner() {
           {cardPayments === false && (
             <p className="text-sm text-yellow-300/90">
               Card payments are not connected yet (the site owner needs to add the Stripe keys).
-              Your free monthly generations still work.
+              Your 20 free creations per 6 months still work.
             </p>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
