@@ -210,11 +210,11 @@ test('makeWorld dressing stays out of the river, plaza, and spawn', () => {
 
 // --- fire: real light, Earth 2 torch style ----------------------------------
 
-test('makeTorches lights the route: 50 flames, 8 real lights', () => {
+test('makeTorches lights the route: 58 flames, 8 real lights', () => {
   const torches = makeTorches();
-  assert.equal(torches.length, 50);
+  assert.equal(torches.length, 58); // 50 + 8 pyramid-portal flames (Dec 2 pyramid round)
   assert.equal(torches.filter((t) => t.hue === 'blue').length, 18);
-  assert.equal(torches.filter((t) => t.hue === 'gold').length, 32);
+  assert.equal(torches.filter((t) => t.hue === 'gold').length, 40); // 32 + 8 pyramid flames
   assert.equal(torches.filter((t) => t.lit).length, TORCH_LIGHT_BUDGET);
   assert.equal(TORCH_LIGHT_BUDGET, 8, '8 torch lights + 4 region lights = 12 total');
 });
