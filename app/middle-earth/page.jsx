@@ -28,6 +28,7 @@ import {
 } from './campaign';
 import { heatLevel } from './hunt.js';
 import { isFxEnabled, setFxEnabled } from '@/lib/fx';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { createSoundEngine } from '@/lib/sound/engine';
 import { SEED_PROFILES } from '@/lib/sound/seed-profiles';
 import {
@@ -196,6 +197,12 @@ export default function MiddleEarthPage() {
    * ghosting), the Morgoth/interior/prompt mirrors, and the
    * zone-effect callables the overlays need (sacrifice + wake). */
   const zoneRef = useRef(null);
+  // Persistence seat: the live zone walker + its pod, and the last
+  // pose snapshot taken at zone teardown (pod switches replace the
+  // walker before the old adapter unregisters, so the unregister
+  // save reads the snapshot, never the new pod's spawn).
+  const mePoseRef = useRef(null);
+  const meLastPoseRef = useRef(null);
   const invisibleRef = useRef(false);
   const ghostAppliedRef = useRef(false);
   /* RING POWERS (Merlin, Nov 28): the stoneward's last spent
@@ -1110,6 +1117,7 @@ export default function MiddleEarthPage() {
       }
     } catch { /* no stored return */ }
     const walker = createWalker({ x: spawnOverride ? spawnOverride.x : spawn.x, z: spawnOverride ? spawnOverride.z : spawn.z, yaw: spawnOverride ? spawnOverride.yaw : (spawn.yaw || 0), pitch: 0 });
+    mePoseRef.current = { podId: pod.id, walker, zone, spawnOverride: !!spawnOverride };
 
     // Sounds (Dec 4, 2026): real recordings through the shared engine.
     // The component owns the engine (soundRef); this effect plays
@@ -2687,6 +2695,15 @@ export default function MiddleEarthPage() {
       window.removeEventListener('resize', resize);
       detachers.forEach((d) => { try { d(); } catch (e) { /* noop */ } });
       strikeRef.current = () => {};
+      if (mePoseRef.current && mePoseRef.current.walker === walker) {
+        meLastPoseRef.current = {
+          podId: pod.id,
+          pose: {
+            x: walker.pos.x, y: walker.pos.y || 0, z: walker.pos.z,
+            yaw: walker.yaw, pitch: walker.pitch || 0,
+          },
+        };
+      }
       zoneRef.current = null;
       rideRef.current = null;
       rideApiRef.current = null;
@@ -2763,6 +2780,47 @@ export default function MiddleEarthPage() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, podId, entry]);
+
+
+  // Spawn persistence + return-to-base — FREE ROAM only, one pose
+  // per pod (missions keep their scripted starts and register
+  // nothing). BASE is the pod spawn. Declared after the zone
+  // effect so the restore lands on the live walker. A pickaxe
+  // return spawnOverride wins over the restore; BASE stands down
+  // during intro/fallen/finale overlays, the market, and mounted.
+  useWorldPersistence({
+    key: mode === 'zone' && entry && entry.kind === 'roam' && podId
+      ? `middle-earth-${podId}` : null,
+    route: '/middle-earth',
+    label: pod ? `${pod.name} spawn` : 'Middle-earth spawn',
+    base: { x: 0, y: 0, z: 95, yaw: Math.PI, pitch: 0 },
+    canReturn: () => !!(
+      mePoseRef.current && mePoseRef.current.podId === podId
+      && !introRef.current && !fallenRef.current && !beatOverlayRef.current
+      && !rideRef.current && !marketOverlayRef.current
+    ),
+    getPose: () => {
+      const live = mePoseRef.current;
+      if (live && live.podId === podId) {
+        const w = live.walker;
+        return { x: w.pos.x, y: w.pos.y || 0, z: w.pos.z, yaw: w.yaw, pitch: w.pitch || 0 };
+      }
+      const last = meLastPoseRef.current;
+      if (last && last.podId === podId) return { ...last.pose };
+      return { x: 0, y: 0, z: 95, yaw: Math.PI, pitch: 0 };
+    },
+    setPose: (pose, meta) => {
+      const live = mePoseRef.current;
+      if (!live || live.podId !== podId) return;
+      if (meta && meta.source === 'restore' && live.spawnOverride) return;
+      const w = live.walker;
+      w.pos.x = pose.x; w.pos.z = pose.z;
+      w.yaw = pose.yaw; w.pitch = pose.pitch || 0;
+      w.jumpY = 0; w.jumpV = 0; w.grounded = true;
+      prevPlayerRef.current = { x: pose.x, z: pose.z };
+      if (live.zone && live.zone.setObserver) live.zone.setObserver(pose.x, pose.z);
+    },
+  }, [mode, podId, entry && entry.kind]);
 
   const onJoy = useCallback((x, y) => { joyRef.current = { x, y }; }, []);
   const gate = gateProgress(campaign);
