@@ -21,6 +21,7 @@ import { sanitizeBackpackRecord } from '@/lib/backpack/backpack';
 import { sanitizeEarthMappedHex } from '@/lib/earth/mapping-progress';
 import { sanitizeCheatCodeChecks } from '@/lib/social-media-cheat-code/tracking';
 import { sanitizeOrbDockMap } from '@/lib/world/orb-dock';
+import { sanitizePlayerState } from '@/lib/world/player-state';
 import { REGISTRY_TABLE, mergeRegistryHex } from '@/lib/earth/global-registry';
 
 function pickMuseFab(prefs) {
@@ -245,6 +246,21 @@ export const POST = noCache(
       } else {
         patch[key] = sanitizeOrbDockMap(raw);
       }
+    }
+    if ('world_state' in prefs) {
+      // Cross-world spawn persistence (Merlin, Dec 11, 2026): where
+      // the player stands in every 3D world + each world's base.
+      // Pure sanitizer (lib/world/player-state.js, node-safe, no
+      // React) whitelists world keys, clamps poses, caps the map.
+      const raw = prefs.world_state;
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return NextResponse.json({ error: 'world_state must be an object.' }, { status: 400 });
+      }
+      const sane = sanitizePlayerState(raw);
+      if (JSON.stringify(sane).length > 262144) {
+        return NextResponse.json({ error: 'world_state record is too large.' }, { status: 400 });
+      }
+      patch.world_state = sane;
     }
     if ('landing_perspective' in prefs) {
       // Onboarding landing setup (Merlin, 2026-10-29): the camera
