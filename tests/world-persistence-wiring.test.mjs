@@ -10,7 +10,7 @@ test('layout mounts WorldPersistence overlay',()=>{
  assert.match(read('app/layout.jsx'),/<WorldPersistence \/>/);
 });
 test('major worlds register persistence adapters',()=>{
- for(const p of ['app/earth-2/page.jsx','components/mars2/Mars2Scene.jsx','app/hollow-earth/page.jsx','components/hermes/MallExperience.jsx','components/jupiter1/Jupiter1Scene.jsx','components/jupiter2/Jupiter2Scene.jsx','app/apollo-realm/page.jsx']) assert.match(read(p),/useWorldPersistence/,p);
+ for(const p of ['app/earth-2/page.jsx','components/mars2/Mars2Scene.jsx','app/hollow-earth/page.jsx','components/hermes/MallExperience.jsx','components/jupiter1/Jupiter1Scene.jsx','components/jupiter2/Jupiter2Scene.jsx','app/apollo-realm/page.jsx','app/krampus/page.jsx']) assert.match(read(p),/useWorldPersistence/,p);
 });
 test('generic afterlife worlds register adapters',()=>{
  for(const r of ['aaru','annwn','diyu','duat','elysium','ghost-rider','heaven','helheim','hell','kur','maya-sky','mictlan','naraka','nav','nether-realm','orun','svarga','takamagahara','tiangong','tir-na-nog','tlalocan','valhalla','vyraj','xibalba','yomi']) assert.match(read(`app/${r}/page.jsx`),/useWorldPersistence/,r);
