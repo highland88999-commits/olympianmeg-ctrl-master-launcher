@@ -8,6 +8,7 @@ import BroadcastListener from '@/components/broadcast/BroadcastListener';
 import NativeBridge from '@/components/NativeBridge';
 import BugReportButton from '@/components/BugReportButton';
 import RealmCalloutGuard from '@/components/RealmCalloutGuard';
+import WorldPersistence from '@/components/world/WorldPersistence';
 import MusePortal from '@/components/MusePortal';
 import Concourse from '@/components/Concourse';
 import JsonLd from '@/components/JsonLd';
@@ -131,6 +132,9 @@ export default function RootLayout({ children }) {
             (auto-detects full-viewport game canvases; chat/forms/inputs
             keep working). Mounted once — every realm inherits it. */}
         <RealmCalloutGuard />
+        {/* Return-to-base BASE orb: renders only when a 3D world has
+            registered its pose adapter (spawn persistence sweep). */}
+        <WorldPersistence />
         {/* LanguageProvider lives at the ROOT (Merlin, 2026-10-21):
             layout-level components (the Concourse, the season pill)
             translate too — page.jsx keeps its nested instance; both
