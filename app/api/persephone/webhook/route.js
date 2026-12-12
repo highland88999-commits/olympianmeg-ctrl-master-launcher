@@ -20,6 +20,8 @@ import { apiGuard } from '@/lib/api-guard';
 import { accrueAffiliateCommission, reverseAffiliateCommission, stripeFeeCents } from '@/lib/affiliates/server';
 import { settlePersephoneOrder } from '@/lib/persephone/order-settle';
 import { recordLedgerOrThrow } from '@/lib/ledger/write';
+import { showsSplit } from '@/lib/shows/fee';
+import { reverseShowsLedgerTake } from '@/lib/shows/refund-reversal';
 
 export const POST = apiGuard(async function POST(req) {
   const stripeKey = process.env.STRIPE_SECRET_KEY;
@@ -114,18 +116,25 @@ export const POST = apiGuard(async function POST(req) {
       } catch (affErr) {
         console.error('Persephone webhook: affiliate accrual failed (non-fatal):', affErr?.message || affErr);
       }
-      // Unified ledger: Merlin takes 10% of net (gross − fee); the
-      // seller keeps the rest. Idempotent on the session id.
+      // Unified ledger: Olympus takes 10% of net (gross − card fee)
+      // PLUS the $1.00 platform fee; the artist keeps the rest,
+      // floored at $0 (Merlin, Dec 11, 2026 — lib/shows/fee.js).
+      // Idempotent on the session id.
       const persephoneGross = typeof session.amount_total === 'number' ? session.amount_total : 0;
-      const persephoneNet = Math.max(0, persephoneGross - feeCents);
-      const persephoneFee = Math.round(persephoneNet * 0.10);
+      const split = showsSplit({
+        grossCents: persephoneGross, stripeFeeCents: feeCents, transactions: 1,
+      });
       await recordLedgerOrThrow(admin, {
         user_id: null, surface: 'persephone', kind: 'payment',
         gross_cents: persephoneGross, stripe_fee_cents: feeCents,
-        platform_fee_cents: persephoneFee,
-        seller_net_cents: persephoneNet - persephoneFee,
+        platform_fee_cents: split.olympusTakeCents,
+        seller_net_cents: split.performerNetCents,
         currency: (session.currency || 'cad').toLowerCase(),
         processor: 'stripe', processor_reference: session.id, status: 'settled',
+        meta: {
+          ten_percent_cents: split.tenPercentCents,
+          dollar_fee_cents: split.dollarFeeCents,
+        },
       });
       return Response.json({ ok: true });
     } catch (err) {
@@ -164,6 +173,25 @@ async function handlePersephoneRefund(stripe, event) {
     source: 'persephone',
     source_id: session.id,
   });
+  // Unified ledger: give back the Olympus take (10% + $1) and the
+  // artist share in proportion to the refunded share of the charge
+  // (lib/shows/refund-reversal.js). A failure throws, so the caller
+  // answers 500 and Stripe retries; the reversal is idempotent.
+  const charge = event?.data?.object || {};
+  let refundFeeCents = 0;
+  try { refundFeeCents = await stripeFeeCents(stripe, session); } catch { refundFeeCents = 0; }
+  const ledgerReversal = await reverseShowsLedgerTake(admin, {
+    surface: 'persephone',
+    sessionId: session.id,
+    eventId: event.id,
+    grossCents: typeof session.amount_total === 'number' ? session.amount_total : 0,
+    stripeFeeCents: refundFeeCents,
+    refundedCents: Math.max(0, Math.round(Number(charge.amount_refunded) || 0)),
+    chargeTotalCents: Math.max(0, Math.round(Number(charge.amount) || 0)),
+    currency: (session.currency || 'cad').toLowerCase(),
+    userId: null,
+  });
+  result.ledger_reversal = ledgerReversal;
   if (result.reversed) {
     console.log(
       `Persephone webhook: affiliate commission reversed ${result.commission_cents}c ` +
