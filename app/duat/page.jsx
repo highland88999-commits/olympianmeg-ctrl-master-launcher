@@ -22,7 +22,7 @@ import OrbButton from '@/components/world/OrbButton';
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { FloorDropFallOverlay, useFloorDrop } from '@/components/world/FloorDrop';
 import { DuatScene } from './world3d';
-import { PORTALS, SPAWN } from '@/lib/duat/world';
+import { HAMUNAPTRA_PORTALS, PORTALS, PYRAMID, SPAWN } from '@/lib/duat/world';
 import { ANTI_LIFE_PORTAL_NAME, ANTI_LIFE_ROUTE } from '@/lib/afterlife/anti-life-portal';
 
 const STICK_RADIUS = 60;
@@ -81,7 +81,8 @@ export default function DuatPage() {
     try {
       window.__duat = {
         ready: true,
-        portals: PORTALS,
+        portals: [...PORTALS, ...HAMUNAPTRA_PORTALS],
+        pyramid: PYRAMID,
         get player() { return { ...playerRef.current }; },
         get region() { return regionRef.current; },
         teleport(x, z) {
@@ -295,8 +296,8 @@ export default function DuatPage() {
         </p>
         <p className="mt-3 rounded-full bg-black/55 px-4 py-2 text-xs text-stone-200">
           {touchUI
-            ? 'Left stick to walk · drag the right side to look around · walk through a glowing arch to travel · step onto the dark Anti-Life disc to fall through'
-            : 'WASD or arrows to walk · drag to look around · Shift to run · walk through a glowing arch to travel · step onto the dark Anti-Life disc to fall through'}
+            ? 'Left stick to walk · drag the right side to look around · walk through a glowing arch to travel · the pyramid portals lead to Hamunaptra · step onto the dark Anti-Life disc to fall through'
+            : 'WASD or arrows to walk · drag to look around · Shift to run · walk through a glowing arch to travel · the pyramid portals lead to Hamunaptra · step onto the dark Anti-Life disc to fall through'}
         </p>
         <RealmLifeLine realmKey="duat" />
       </div>
