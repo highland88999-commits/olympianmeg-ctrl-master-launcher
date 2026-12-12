@@ -16,17 +16,17 @@ import {
 const ACTIONS = [
   { key: 'e', label: 'WORK', aria: 'Trophy, mercy, mark, or return to ship', run: (g) => predatorInteract(g) },
   {
-    key: 't', label: 'THERMAL', aria: 'Toggle thermal vision and mark prey',
+    key: 't', label: 'THERMAL', aria: 'Toggle thermal vision and mark prey', art: '/textures/alien-predator/orb-predator-thermal.webp',
     active: (h) => h.thermal,
     run: (g) => predatorScan(g),
   },
   {
-    key: 'c', label: 'CLOAK', aria: 'Toggle cloak',
+    key: 'c', label: 'CLOAK', aria: 'Toggle cloak', art: '/textures/alien-predator/orb-predator-cloak.webp',
     active: (h) => h.cloak,
     run: (g) => predatorCloak(g),
   },
   { key: 'q', label: 'MIMIC', aria: 'Mimic a voice to lure prey', run: (g) => predatorMimic(g) },
-  { key: 'f', label: 'CANNON', aria: 'Shoulder cannon — three-dot warning', run: (g) => predatorCannon(g) },
+  { key: 'f', label: 'CANNON', aria: 'Shoulder cannon — three-dot warning', art: '/textures/alien-predator/orb-predator-cannon.webp', run: (g) => predatorCannon(g) },
   { key: 'r', label: 'BLADE', aria: 'Wrist blades', run: (g) => predatorBlade(g) },
   { key: 'g', label: 'SPEAR', aria: 'Throw spear', run: (g) => predatorSpear(g) },
 ];
@@ -60,6 +60,13 @@ export default function PredatorPage() {
       actions={ACTIONS}
       choices={CHOICES}
       infoHint="T thermal · C cloak · Q mimic · F cannon"
+      panelArt={{
+        briefing: '/textures/alien-predator/ap-ui-predator-banner.jpg',
+        outcome: '/textures/alien-predator/ap-ui-results-panel.jpg',
+        status: '/textures/alien-predator/ap-ui-honour-trophy-panel.jpg',
+        objective: '/textures/alien-predator/ap-ui-objective-panel.jpg',
+        info: '/textures/alien-predator/ap-ui-predator-info-block.jpg',
+      }}
       statusLines={(h) => [
         `Health ${h.health} · Cloak energy ${h.energy}`,
         `Honour ${h.honour} · Trophies ${h.trophies}`,
@@ -70,6 +77,8 @@ export default function PredatorPage() {
       ]}
       overlay={(h) => (h.thermal ? {
         background: 'repeating-linear-gradient(0deg, rgba(20,40,120,0.20) 0 3px, rgba(255,90,40,0.10) 3px 6px)',
+        backgroundImage: 'url(/textures/alien-predator/ap-ui-thermal-hud-face.jpg)',
+        backgroundSize: 'cover', opacity: 0.34,
         mixBlendMode: 'screen',
       } : null)}
       portal={{
