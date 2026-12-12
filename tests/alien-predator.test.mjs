@@ -433,3 +433,46 @@ test('crossover registration: DIONYSUS seat, locales, SEO, portals live', () => 
   assert.match(read('app/predator/page.jsx'), /enabled: true/);
   assert.ok(!read('lib/portal-videos.js').includes("'alien-predator'"));
 });
+
+// --- Graphics registration (Dec 12 return) --------------------------
+import { createHash } from 'node:crypto';
+
+test('graphics: all 72 delivered files placed at registry paths', () => {
+  for (const [id, entry] of Object.entries(ALIEN_PREDATOR_WRAPS)) {
+    const rel = `public${entry.path}`;
+    assert.ok(existsSync(rel), `${id} missing at ${rel}`);
+    const data = readFileSync(rel);
+    assert.ok(data.length > 1000, `${id} suspiciously small`);
+    assert.ok(data.length < 1024 * 1024, `${id} over Contents API limit`);
+  }
+});
+
+test('graphics: menu rows + orb slices + krampus art wired', () => {
+  const md5 = (p) => createHash('md5').update(readFileSync(p)).digest('hex');
+  assert.equal(
+    md5('public/images/menu/programs/alien.webp'),
+    md5('public/textures/alien-predator/ap-ui-alien-menu-row.webp'),
+  );
+  assert.equal(
+    md5('public/images/menu/programs/predator.webp'),
+    md5('public/textures/alien-predator/ap-ui-predator-menu-row.webp'),
+  );
+  assert.equal(
+    md5('public/images/menu/programs/alien-predator.webp'),
+    md5('public/textures/alien-predator/ap-ui-crossover-menu-row.webp'),
+  );
+  for (const face of [
+    'orb-alien-tracker', 'orb-alien-flare', 'orb-alien-weld', 'orb-alien-base',
+    'orb-predator-cloak', 'orb-predator-thermal', 'orb-predator-cannon', 'orb-predator-base',
+    'orb-crossover-portal', 'orb-crossover-trophy', 'orb-crossover-mark', 'orb-crossover-base',
+  ]) {
+    assert.ok(existsSync(`public/textures/alien-predator/${face}.webp`), face);
+  }
+  // Krampus returned art replaced both placeholders (verified MD5s).
+  assert.equal(md5('public/images/menu/programs/krampus.webp'), 'f87ec4715820b70a6f5ba6ff36ee2b5e');
+  assert.equal(md5('public/images/krampus/krampus-info-block.webp'), '503989b27a42bef92a67c42573147896');
+  // Orb art actually referenced by the pages.
+  assert.match(read('app/alien/page.jsx'), /orb-alien-flare/);
+  assert.match(read('app/predator/page.jsx'), /orb-predator-cannon/);
+  assert.match(read('app/alien-predator/page.jsx'), /orb-crossover-trophy/);
+});
