@@ -22,6 +22,7 @@ import { START_PLACE, formatLatLon } from "../../lib/earth4/geography.js";
 
 import OrbButton, { OrbLabel } from "@/components/world/OrbButton";
 import ControlsCore from "@/components/world/ControlsCore";
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { isFxEnabled, setFxEnabled } from "@/lib/fx";
 import { createSoundEngine } from "@/lib/sound/engine";
 import { SEED_PROFILES } from "@/lib/sound/seed-profiles";
@@ -219,6 +220,40 @@ export default function Earth4Page() {
     return () => { window.removeEventListener("keydown", onKey); world.destroy(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+
+  // Spawn persistence + return-to-base: resume at the lat/lon
+  // you left (kept in the record's extra — local x/z rebases as
+  // you walk and cannot name a place alone); BASE is the start
+  // place, the same home the HOME orb uses. Declared after the
+  // world effect so the restore lands on the live world.
+  useWorldPersistence({
+    key: 'earth-4', route: '/earth-4', label: START_PLACE.name,
+    base: { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 },
+    canReturn: () => !!worldRef.current,
+    getPose: () => {
+      const w = worldRef.current;
+      if (!w || !w.getPose) return { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+      const p = w.getPose();
+      return { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch };
+    },
+    getExtra: () => {
+      const w = worldRef.current;
+      if (!w || !w.getPose) return undefined;
+      const p = w.getPose();
+      return { lat: p.lat, lon: p.lon };
+    },
+    setPose: (pose, meta) => {
+      const w = worldRef.current;
+      if (!w || !w.setPose) return;
+      const extra = meta && meta.entry && meta.entry.extra;
+      if (meta && meta.source === 'base') {
+        w.setPose({ ...pose, lat: START_PLACE.lat, lon: START_PLACE.lon, name: START_PLACE.name });
+      } else if (extra && Number.isFinite(extra.lat) && Number.isFinite(extra.lon)) {
+        w.setPose({ ...pose, lat: extra.lat, lon: extra.lon });
+      }
+    },
+  });
 
   const toggleFly = useCallback(() => {
     const w = worldRef.current;
