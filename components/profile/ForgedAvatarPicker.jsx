@@ -26,7 +26,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import MiniViewport from '@/components/world-engine/MiniViewport';
 import { supabase } from '@/lib/supabase';
-import { costFor, FREE_GENERATIONS_PER_MONTH } from '@/lib/world-engine/economy';
+import { costFor, FREE_CREATIONS_PER_WINDOW } from '@/lib/world-engine/economy';
 
 const FETCH_LIMIT = 24;
 
@@ -116,7 +116,7 @@ export default function ForgedAvatarPicker({ value, onPick, onSelectedCreation }
       </div>
       <p className="text-xs text-neutral-400 mb-3">
         Dream up a character in the Character Builder and set it as your rider picture.
-        Costs {cost} Aether — or one of your {FREE_GENERATIONS_PER_MONTH} free monthly generations.
+        Costs {cost} Aether — or one of your {FREE_CREATIONS_PER_WINDOW} free creations per 6 months.
       </p>
       {authState === 'signed-out' ? (
         <p className="text-xs text-neutral-400">
