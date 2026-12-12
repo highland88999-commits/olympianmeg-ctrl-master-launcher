@@ -44,6 +44,7 @@ import {
   isCastleParcel,
 } from '@/lib/earth2/parcels';
 import { parcelCenterWorld } from '@/lib/earth2/world';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { isFxEnabled, setFxEnabled } from '@/lib/fx';
 import { createSoundEngine } from '@/lib/sound/engine';
 import { SEED_PROFILES } from '@/lib/sound/seed-profiles';
@@ -606,6 +607,29 @@ export default function Earth2Page() {
     () => (gate === 'open' ? loadLastLeft() : null),
     [gate]
   );
+
+  // Cross-world spawn persistence + return-to-base (Merlin, Dec 11,
+  // 2026): Earth 2 already remembers last-left on device; this mirrors
+  // it to the account record and the BASE orb returns to the home
+  // parcel (or the last-left spot when no home parcel is chosen).
+  useWorldPersistence({
+    key: 'earth-2', route: '/earth-2', label: 'Earth 2 home base',
+    base: compassHome
+      ? { x: compassHome.x, y: 0, z: compassHome.z, yaw: 0, pitch: 0 }
+      : (lastLeftSpawn ? { x: lastLeftSpawn.x, y: 0, z: lastLeftSpawn.z, yaw: lastLeftSpawn.yaw || 0, pitch: 0 } : { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }),
+    canReturn: () => walking,
+    getPose: () => {
+      const left = loadLastLeft();
+      if (left) return { x: left.x, y: 0, z: left.z, yaw: left.yaw || 0, pitch: 0 };
+      return compassHome
+        ? { x: compassHome.x, y: 0, z: compassHome.z, yaw: 0, pitch: 0 }
+        : { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+    },
+    setPose: (pose) => {
+      if (!walking) return;
+      setTravelTo({ x: pose.x, z: pose.z, yaw: pose.yaw, nonce: Date.now() });
+    },
+  }, [walking, compassHome && compassHome.x, compassHome && compassHome.z]);
 
   // The First Round Land Sale frame's data.
   const saleListings = useMemo(
