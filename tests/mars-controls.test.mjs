@@ -15,7 +15,7 @@ test('stage canvas keeps touch-action none in every mode', () => {
 });
 
 test('first-person rig remounts per movement mode', () => {
-  assert.match(scene, /<FirstPerson key=\{mode\} inputRef=\{inputRef\} fly=\{mode === 'fly'\} groundHeight=\{groundHeight\} \/>/);
+  assert.match(scene, /<FirstPerson key=\{mode\} inputRef=\{inputRef\} fly=\{mode === 'fly'\} groundHeight=\{groundHeight\} persistPose=\{persistPose\} \/>/);
 });
 
 test('walk clamps to the Martian terrain, fly stays in its band', () => {
