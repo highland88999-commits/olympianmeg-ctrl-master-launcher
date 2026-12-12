@@ -41,8 +41,10 @@ import {
   makeTicketNumber,
   shouldFulfill,
   splitCents,
+  computeLedger,
   MAX_TICKETS_PER_ORDER,
 } from '@/lib/persymphony/tickets';
+import { reverseShowsLedgerTake } from '@/lib/shows/refund-reversal';
 import { accrueAffiliateCommission, reverseAffiliateCommission } from '@/lib/affiliates/server';
 import { recordLedgerOrThrow } from '@/lib/ledger/write';
 
@@ -195,15 +197,15 @@ async function handleRefund(stripe, admin, event) {
       : charge?.payment_intent?.id || null;
   if (!paymentIntentId) return { ok: true, handled: false };
 
-  let sessionId = null;
+  let session = null;
   try {
     const sessions = await stripe.checkout.sessions.list({ payment_intent: paymentIntentId, limit: 5 });
-    const ours = (sessions?.data || []).find((s) => s?.metadata?.surface === 'persymphony-tickets');
-    sessionId = ours?.id || null;
+    session = (sessions?.data || []).find((s) => s?.metadata?.surface === 'persymphony-tickets') || null;
   } catch (err) {
     throw new Error(`Tickets webhook: could not map refund to session: ${err?.message || err}`);
   }
-  if (!sessionId) return { ok: true, handled: false };
+  if (!session) return { ok: true, handled: false };
+  const sessionId = session.id;
 
   const { data: tickets, error: tErr } = await admin
     .from('ps_tickets')
@@ -251,11 +253,33 @@ async function handleRefund(stripe, admin, event) {
     }
   }
 
+  // Unified ledger: give back the Olympus take (10% + $1) and the
+  // performer share in proportion to the refunded share of the charge
+  // (lib/shows/refund-reversal.js). Runs on every delivery — the
+  // cumulative-target math makes retries no-ops. A failure throws,
+  // so Stripe retries instead of the take staying booked on refunded
+  // money.
+  const refundFeeTotal = await stripeFeeCents(stripe, session);
+  const ledgerReversal = await reverseShowsLedgerTake(admin, {
+    surface: 'persymphony',
+    sessionId,
+    eventId: event.id,
+    grossCents: typeof session.amount_total === 'number' ? session.amount_total : 0,
+    stripeFeeCents: refundFeeTotal,
+    refundedCents: Math.max(0, Math.round(Number(charge?.amount_refunded) || 0)),
+    chargeTotalCents: Math.max(0, Math.round(Number(charge?.amount) || 0)),
+    currency: (session.currency || 'cad').toLowerCase(),
+    userId: String(session.metadata?.buyer_user_id || '') || null,
+  });
+
   console.log(
     `Tickets webhook: refunded ${toRefund.length} ticket(s), reversed ${commissionsReversed} commission(s) ` +
       `(${commissionsAlreadyPaid} already paid) for session ${sessionId}.`
   );
-  return { ok: true, handled: true, refunded: toRefund.length, commissionsReversed, commissionsAlreadyPaid };
+  return {
+    ok: true, handled: true, refunded: toRefund.length,
+    commissionsReversed, commissionsAlreadyPaid, ledgerReversal,
+  };
 }
 
 export const POST = apiGuard(async function POST(req) {
@@ -446,17 +470,24 @@ export const POST = apiGuard(async function POST(req) {
     console.error('Tickets webhook: affiliate accrual failed (non-fatal):', affErr?.message || affErr);
   }
 
-  // Unified ledger: Merlin takes 10% of net (gross − fee); the show
-  // keeps the rest. Idempotent on the session id.
-  const ticketsNet = Math.max(0, amountTotal - feeTotal);
-  const ticketsFee = Math.round(ticketsNet * 0.10);
+  // Unified ledger: Olympus takes 10% of net (gross − card fee) PLUS
+  // the $1.00 platform fee; the performer keeps the rest, floored at
+  // $0 (Merlin, Dec 11, 2026 — lib/shows/fee.js via computeLedger).
+  // Idempotent on the session id.
+  const ledger = computeLedger({
+    gross_cents: amountTotal, stripe_fee_cents: feeTotal, transactions: 1,
+  });
   await recordLedgerOrThrow(admin, {
     user_id: buyerUserId || null, surface: 'persymphony', kind: 'payment',
     gross_cents: amountTotal, stripe_fee_cents: feeTotal,
-    platform_fee_cents: ticketsFee,
-    seller_net_cents: ticketsNet - ticketsFee,
+    platform_fee_cents: ledger.platform_fee_cents,
+    seller_net_cents: ledger.performer_share_cents,
     currency: (session.currency || 'cad').toLowerCase(),
     processor: 'stripe', processor_reference: session.id, status: 'settled',
+    meta: {
+      ten_percent_cents: ledger.ten_percent_cents,
+      dollar_fee_cents: ledger.dollar_fee_cents,
+    },
   });
 
   console.log(`Tickets webhook: issued ${quantity} ticket(s) for show ${showId} (session ${session.id}).`);
