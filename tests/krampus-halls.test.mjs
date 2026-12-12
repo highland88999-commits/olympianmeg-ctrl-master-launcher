@@ -388,7 +388,7 @@ test('globe-custom SQL is written (Dec 2 ~02:10): note + look + video + song col
   assert.match(sql, /add column if not exists video_url text/);
   assert.match(sql, /add column if not exists song_url text/);
   assert.match(sql, /krampus_self_globes_note_align_format/);
-  assert.match(sql, /NOT RUN YET/);
+  assert.match(sql, /RUN \+ VERIFIED Dec 2/);
 });
 
 test('claim SQL is written (Dec 2 ~01:27, run pending): slot + unique (hall, slot) + format check', () => {
@@ -399,7 +399,7 @@ test('claim SQL is written (Dec 2 ~01:27, run pending): slot + unique (hall, slo
   assert.match(sql, /on public\.krampus_self_globes \(hall, slot\)/);
   assert.match(sql, /krampus_self_globes_slot_format/);
   assert.match(sql, /\^empty-\(friends\|haters\):\[0-9\]\+\$/);
-  assert.match(sql, /STATUS: WRITTEN Dec 2/);
+  assert.match(sql, /STATUS: RUN \+ VERIFIED Dec 2/);
   // One migration, not two: no policy or bucket changes ride along.
   assert.doesNotMatch(sql, /create policy/i);
   assert.doesNotMatch(sql, /storage\.buckets/i);
@@ -427,14 +427,18 @@ test('the share deep link: slot for a claimed globe, user:<id> for an ADD-orb gl
   assert.equal(findGlobeTarget(targets, null), null);
   assert.equal(findGlobeTarget([], 'empty-haters:5'), null);
 
-  // Landing: on the ground 3 m out from the globe, facing its photo.
+  // Landing: on the ground 3 m out from the globe along its face
+  // direction (toward the walkway), facing back at its photo.
+  // targets[0] faces -z from z=-10, so the viewer stands at z=-13
+  // looking +z (yaw PI) — in front of the disc, never behind it
+  // inside the shelf/wall.
   const pose = globeLandingPose(targets[0], 2.4);
-  assert.ok(Math.abs(pose.z - (-7)) < 1e-9, `z ${pose.z}`);
+  assert.ok(Math.abs(pose.z - (-13)) < 1e-9, `z ${pose.z}`);
   assert.equal(pose.y, 0);
-  assert.equal(pose.yaw, 0);
+  assert.ok(Math.abs(Math.abs(pose.yaw) - Math.PI) < 1e-9, `yaw ${pose.yaw}`);
   assert.equal(pose.pitch, 0);
   const poseFar = globeLandingPose(targets[0], 2.4, 5);
-  assert.ok(Math.abs(poseFar.z - (-5)) < 1e-9, `z ${poseFar.z}`);
+  assert.ok(Math.abs(poseFar.z - (-15)) < 1e-9, `z ${poseFar.z}`);
 });
 
 test('self-globe SQL is written (RUN Dec 2 ~00:45): table + bucket + one-globe-per-user', () => {
