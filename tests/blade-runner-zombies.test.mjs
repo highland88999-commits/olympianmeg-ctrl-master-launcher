@@ -4,6 +4,7 @@
 // trigger riding the presence vehicle string, wrap registry legality.
 // Run: node --test tests/blade-runner-zombies.test.mjs (from repo root)
 import { test } from 'node:test';
+import { existsSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { CITIES, PLAZA_RADIUS, STATIONS, makeCityBuildings, megastructureCollisionBoxes } from '../lib/blade-runner/world.js';
 import { addItem, countItem, emptyBackpackRecord } from '../lib/backpack/backpack.js';
@@ -42,6 +43,9 @@ import {
   zombieStats,
 } from '../lib/blade-runner/zombies.js';
 import {
+  BRZ_HORN_ICONS,
+  BRZ_MENU_ROW_PATH,
+  BRZ_ORB_FACES,
   BRZ_SURFACE_IDS,
   BRZ_WRAPS,
   allFallbacksLegal,
@@ -328,7 +332,7 @@ test('trigger rides the presence vehicle string within budget', () => {
 
 // --- wrap registry ---------------------------------------------------------------
 
-test('wrap registry: every surface id, provisional path, legal fallbacks', () => {
+test('wrap registry: every surface id, delivered path, legal fallbacks, art on disk', () => {
   const expected = [
     'brz-building-tower-facade', 'brz-building-tower-crown', 'brz-building-window-band',
     'brz-building-podium-facade', 'brz-building-portal-surround', 'brz-building-umbrella-mark',
@@ -350,10 +354,22 @@ test('wrap registry: every surface id, provisional path, legal fallbacks', () =>
   assert.equal(wrapsByGroup('zombie').length, 8);
   assert.equal(wrapsByGroup('horn').length, 8);
   assert.equal(wrapsByGroup('ui').length, 11);
+  // Delivered Dec 12, 2026: wraps/sheets/banners .jpg; menu row,
+  // backpack icon sheet and orb-face sheets .webp.
+  const webpIds = new Set([
+    'brz-horn-backpack-icons', 'brz-ui-menu-row',
+    'brz-ui-orb-sheet-mode', 'brz-ui-orb-sheet-backpack',
+  ]);
   for (const id of expected) {
     const wrap = wrapForSurface(id);
-    assert.equal(wrap.path, `/textures/blade-runner/zombies/${id}.webp`);
-    assert.equal(wrap.filePath, `public/textures/blade-runner/zombies/${id}.webp`);
+    const ext = webpIds.has(id) ? 'webp' : 'jpg';
+    assert.equal(wrap.ext, ext, `${id} ext`);
+    assert.equal(wrap.path, `/textures/blade-runner/zombies/${id}.${ext}`);
+    assert.equal(wrap.filePath, `public/textures/blade-runner/zombies/${id}.${ext}`);
+    assert.ok(
+      existsSync(new URL(`../${wrap.filePath}`, import.meta.url)),
+      `${id} delivered file on disk`,
+    );
     assert.ok(wrap.repeat.x >= 1 && wrap.repeat.y >= 1);
     assert.ok(!isBannedFallbackColor(wrap.fallback.color), `${id} fallback`);
     assert.ok(!isBannedFallbackColor(wrap.fallback.emissive), `${id} emissive`);
@@ -365,4 +381,17 @@ test('wrap registry: every surface id, provisional path, legal fallbacks', () =>
   // Zombie/horn logic surfaces all exist in the registry.
   for (const t of Object.values(ZOMBIE_TYPES)) assert.ok(BRZ_WRAPS[t.surfaceId], t.surfaceId);
   for (const h of Object.values(HORNS)) assert.ok(BRZ_WRAPS[h.surfaceId], h.surfaceId);
+  // Sliced orb faces + horn icons exist on disk beside the sheets.
+  for (const [name, path] of Object.entries(BRZ_ORB_FACES)) {
+    assert.ok(path.endsWith('.webp'), `orb face ${name}`);
+    assert.ok(existsSync(new URL(`../public${path}`, import.meta.url)), `orb face ${name} on disk`);
+  }
+  assert.deepEqual(Object.keys(BRZ_HORN_ICONS).sort(), Object.keys(HORNS).sort());
+  for (const [horn, path] of Object.entries(BRZ_HORN_ICONS)) {
+    assert.ok(existsSync(new URL(`../public${path}`, import.meta.url)), `horn icon ${horn} on disk`);
+  }
+  assert.ok(
+    existsSync(new URL(`../public${BRZ_MENU_ROW_PATH}`, import.meta.url)),
+    'menu row art at established menu path',
+  );
 });
