@@ -555,7 +555,7 @@ function CreationCard({ asset, listingId, busy, onRename, onList, onUnlist, onTo
               </button>
             </div>
             <p className="text-[11px] text-neutral-500">
-              Muse rebuilds the planet from your words (World Engine generations: free monthly first, then Aether).
+              Muse rebuilds the planet from your words (World Engine generations: 20 free per 6 months first, then Aether).
             </p>
           </form>
         )}
