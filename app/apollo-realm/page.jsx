@@ -35,6 +35,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Text } from '@react-three/drei';
 import * as THREE from 'three';
 import OrbButton from '@/components/world/OrbButton';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { REALM_INFO_FADE_MS } from '@/components/useRealmInfoFade';
 import { guardCanvasContext } from '@/lib/scene-context-guard';
 import { isOrbTouch, LOOK_RAD_PER_PX, lookPitchStep } from '@/lib/blade-runner/look';
@@ -255,6 +256,12 @@ function ApolloRealmScene({ playerRef, inputRef, onEnterPortal }) {
 export default function ApolloRealmPage() {
   const tagline = useMemo(() => apolloMenu().tagline, []);
   const playerRef = useRef({ x: APOLLO_SPAWN.x, z: APOLLO_SPAWN.z, yaw: APOLLO_SPAWN.yaw });
+  useWorldPersistence({
+    key: 'apollo-realm', route: '/apollo-realm', label: 'Apollo realm',
+    base: { x: APOLLO_SPAWN.x, y: 0, z: APOLLO_SPAWN.z, yaw: APOLLO_SPAWN.yaw, pitch: 0 },
+    getPose: () => ({ x: playerRef.current.x, y: 0, z: playerRef.current.z, yaw: playerRef.current.yaw, pitch: 0 }),
+    setPose: (pose) => { playerRef.current.x = pose.x; playerRef.current.z = pose.z; playerRef.current.yaw = pose.yaw; },
+  });
   const inputRef = useRef({ fwd: 0, strafe: 0, run: false, lookDx: 0, lookDy: 0 });
   const keysRef = useRef(new Set());
   const dragRef = useRef({ active: false, lastX: 0, lastY: 0 });
