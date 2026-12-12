@@ -68,6 +68,7 @@ import {
 } from '@/lib/land-of-the-dead/world';
 import { LandOfTheDeadReturn } from '@/components/world/FloorDrop';
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
+import { useSceneContextGuard } from '@/components/SceneContextGuard';
 import RealmSkyDome from '@/components/RealmSkyDome';
 import StreamingGround from '@/components/afterlife/StreamingGround';
 import ShadeFigure from '@/components/afterlife/ShadeFigure';
@@ -391,7 +392,7 @@ function MoonFollower({ playerRef, moonMaps }) {
 
 // --- the walker rig (flat first-person, the aaru shape) ---------------------
 
-function LandOfTheDeadRig({ moveRef, jumpRef, hudRef, onRegion, playerRef }) {
+function LandOfTheDeadRig({ moveRef, jumpRef, hudRef, onRegion, playerRef, poseRef }) {
   const { camera, gl } = useThree();
   // Arrive facing north (-Z, toward the pale moon's azimuth) and
   // slightly up (pitch 0.05) — the moon hangs 26° up ahead on
@@ -535,6 +536,10 @@ function LandOfTheDeadRig({ moveRef, jumpRef, hudRef, onRegion, playerRef }) {
     if (playerRef) {
       playerRef.current = { x, z };
     }
+    // The hunt aims from here: pose for the page's FIRE orb.
+    if (poseRef) {
+      poseRef.current = { x, z, yaw: yaw.current };
+    }
     if (hudRef) {
       hudRef.current = { height: y, grounded: player.current.grounded };
     }
@@ -570,7 +575,7 @@ function ReturnPortal({ onReturn, playerRef }) {
   );
 }
 
-export default function LandOfTheDeadScene({ moveRef, jumpRef, hudRef, onRegion, onReturn, souls = [] }) {
+export default function LandOfTheDeadScene({ moveRef, jumpRef, hudRef, onRegion, onReturn, souls = [], poseRef }) {
   const world = useMemo(() => makeWorld(20261116), []);
   // MOON WRAP (Merlin's photo, Nov 17): the equirectangular lunar
   // surface on the moon sphere — shared with the hub moon, procedural
@@ -578,8 +583,10 @@ export default function LandOfTheDeadScene({ moveRef, jumpRef, hudRef, onRegion,
   const moonMaps = useMemo(makeMoonTexture, []);
   // The followers' shared position: the scene's walker, in flat (x, z).
   const playerRef = useRef({ x: SPAWN.x, z: SPAWN.z });
+  const sceneGuard = useSceneContextGuard({ label: 'LAND OF THE DEAD' });
   return (
     <Canvas
+      onCreated={sceneGuard.onCreated}
       dpr={[1, 2]}
       gl={{ antialias: true }}
       camera={{ position: [SPAWN.x, EYE_HEIGHT, SPAWN.z], fov: 60, near: 0.1, far: 1000 }}
@@ -616,7 +623,7 @@ export default function LandOfTheDeadScene({ moveRef, jumpRef, hudRef, onRegion,
       {/* FLOOR-DROP RETURN (WS-C, Nov 16): the portal in the floor that
           carries the user back to the realm they dropped from. */}
       <ReturnPortal onReturn={onReturn} playerRef={playerRef} />
-      <LandOfTheDeadRig moveRef={moveRef} jumpRef={jumpRef} hudRef={hudRef} onRegion={onRegion} playerRef={playerRef} />
+      <LandOfTheDeadRig moveRef={moveRef} jumpRef={jumpRef} hudRef={hudRef} onRegion={onRegion} playerRef={playerRef} poseRef={poseRef} />
     </Canvas>
   );
 }
