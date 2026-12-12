@@ -62,7 +62,7 @@ export default function HamunaptraPage() {
                 ESCAPE THE SANDS
             </a>
             <Canvas dpr={[1, 1.5]} camera={{ position: [0, 50, 1000], fov: 60, near: 1, far: 20000 }}>
-                <Suspense fallback={null}><HamunaptraScene moveRef={joyRef} jumpRef={jumpRef} /></Suspense>
+                <Suspense fallback={null}><HamunaptraScene moveRef={joyRef} jumpRef={jumpRef} persistPose /></Suspense>
             </Canvas>
             <ControlsCore
                 world="hamunaptra"
