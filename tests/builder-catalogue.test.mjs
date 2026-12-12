@@ -14,7 +14,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => readFileSync(path.join(ROOT, rel), 'utf8');
 
 import { SECTORS, validateSectorConfig } from '../lib/world-engine/sectors.js';
-import { COST_MAP, costFor } from '../lib/world-engine/economy.js';
+import { CREATION_PRICE_AETHER, costFor } from '../lib/world-engine/economy.js';
 
 const FORGE = read('components/world-engine/ForgeSector.jsx');
 const SECTORS_SRC = read('lib/world-engine/sectors.js');
@@ -182,18 +182,11 @@ describe('ForgeSector preset UI + saved list (source level)', () => {
 });
 
 describe('cost verification', () => {
-  it('economy map is the stated law (do not change prices)', () => {
-    assert.deepEqual(COST_MAP, {
-      world: 500, weather: 300, character: 200, creature: 200,
-      vehicle: 200, object: 100, weapon: 100, asset_link: 50,
-    });
-    assert.equal(costFor('world'), 500);
-    assert.equal(costFor('weather'), 300);
-    assert.equal(costFor('character'), 200);
-    assert.equal(costFor('vehicle'), 200);
-    assert.equal(costFor('object'), 100);
-    assert.equal(costFor('weapon'), 100);
-    assert.equal(costFor('asset_link'), 50);
+  it('flat creation price is the stated law (Merlin, Dec 11, 2026: $2 per 10)', () => {
+    assert.equal(CREATION_PRICE_AETHER, 4);
+    for (const category of ['world', 'weather', 'character', 'creature', 'vehicle', 'object', 'weapon', 'asset_link']) {
+      assert.equal(costFor(category), 4, `${category} is not the flat price`);
+    }
   });
 
   it('ForgeSector cost line reads the shared cost map, not a hard-coded number', () => {
@@ -201,10 +194,9 @@ describe('cost verification', () => {
     assert.ok(!/costs \d+ Aether/.test(FORGE), 'ForgeSector must not hard-code a cost number');
   });
 
-  it('credits page cost sentence matches the economy map exactly', () => {
+  it('credits page cost sentence matches the economy exactly', () => {
     const credits = read('app/world-engine/credits/page.jsx');
-    assert.ok(credits.includes('worlds 500, weather 300, characters / creatures / vehicles 200,'), 'credits page cost sentence drifted');
-    assert.ok(credits.includes('objects / weapons 100, asset uploads 50.'), 'credits page cost sentence drifted');
+    assert.ok(credits.includes('$2 per 10, paid in Aether (4 Aether each).'), 'credits page cost sentence drifted');
   });
 
   it('no stale "5 Aether" / "2 Aether" cost is stated anywhere in the engine UI', () => {
@@ -223,7 +215,7 @@ describe('cost verification', () => {
 
   it('dashboard + engine landing state no numeric cost (generic free-tier copy only)', () => {
     const dashboard = read('app/world-engine/dashboard/page.jsx');
-    assert.ok(dashboard.includes('20 free monthly generations'), 'dashboard free-tier copy missing');
+    assert.ok(dashboard.includes('20 free creations per 6 months'), 'dashboard free-tier copy missing');
     assert.ok(!/\d+ Aether/.test(dashboard), 'dashboard must not state a numeric cost');
     assert.ok(!/\d+ Aether/.test(read('app/world-engine/page.jsx')), 'engine landing must not state a numeric cost');
   });
