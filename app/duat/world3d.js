@@ -16,6 +16,8 @@ import { getParticleTexture } from '@/lib/particles/sprites';
 import {
   DESCENT_PORTAL,
   GATES,
+  HAMUNAPTRA_PORTALS,
+  PYRAMID,
   PALACE,
   PORTALS,
   RUN_SPEED,
@@ -510,6 +512,143 @@ function TwelfthGate() {
   );
 }
 
+// THE PYRAMID (Merlin, Dec 2, 2026): a pyramid in the Duat with a
+// portal to Hamunaptra on ALL FOUR sides — every side brings users
+// to Hamunaptra. Solid stone wearing the Duat stone surface, gold
+// capstone, a gold portal arch standing on each face (the arch
+// pattern of PortalArches, turned to face outward), and two seated
+// jackal guardians of the Army of Anubis flanking the south portal
+// — original procedural statues, ash-black with gold collars, in
+// the spirit of the reference in the goal workspace. Walking into
+// any arch rides the vortex to /hamunaptra (nearestPortal covers
+// the four pyramid portals; CameraRig is unchanged).
+function AnubisGuardian({ x, z }) {
+  const ash = { color: '#1c1a22', roughness: 0.85, emissive: '#14101f', emissiveIntensity: 0.5 };
+  const gold = { color: '#d4af37', roughness: 0.45, metalness: 0.6, emissive: '#5a3d08', emissiveIntensity: 0.4 };
+  return (
+    <group position={[x, 0, z]}>
+      {/* plinth */}
+      <mesh position={[0, 0.4, 0]}>
+        <boxGeometry args={[2.4, 0.8, 3.2]} />
+        <meshStandardMaterial color="#3a3226" roughness={0.95} />
+      </mesh>
+      {/* seated haunches + chest */}
+      <mesh position={[0, 1.6, -0.7]}>
+        <boxGeometry args={[1.7, 1.8, 1.9]} />
+        <meshStandardMaterial {...ash} />
+      </mesh>
+      <mesh position={[0, 2.5, 0.35]}>
+        <boxGeometry args={[1.45, 2.1, 1.1]} />
+        <meshStandardMaterial {...ash} />
+      </mesh>
+      {/* straight front legs + paws */}
+      {[-0.45, 0.45].map((lx) => (
+        <group key={lx}>
+          <mesh position={[lx, 1.5, 1.05]}>
+            <cylinderGeometry args={[0.24, 0.3, 1.9, 8]} />
+            <meshStandardMaterial {...ash} />
+          </mesh>
+          <mesh position={[lx, 0.85, 1.45]}>
+            <boxGeometry args={[0.55, 0.35, 0.9]} />
+            <meshStandardMaterial {...ash} />
+          </mesh>
+        </group>
+      ))}
+      {/* gold collar */}
+      <mesh position={[0, 3.55, 0.4]} rotation={[Math.PI / 2.4, 0, 0]}>
+        <torusGeometry args={[0.72, 0.2, 8, 18]} />
+        <meshStandardMaterial {...gold} />
+      </mesh>
+      {/* jackal head: skull, long snout, tall pointed ears, amber eyes */}
+      <mesh position={[0, 4.25, 0.45]}>
+        <boxGeometry args={[0.95, 1.0, 1.05]} />
+        <meshStandardMaterial {...ash} />
+      </mesh>
+      <mesh position={[0, 4.05, 1.35]}>
+        <boxGeometry args={[0.55, 0.55, 1.15]} />
+        <meshStandardMaterial {...ash} />
+      </mesh>
+      {[-0.32, 0.32].map((ex) => (
+        <group key={ex}>
+          <mesh position={[ex, 5.25, 0.35]}>
+            <coneGeometry args={[0.24, 1.25, 6]} />
+            <meshStandardMaterial {...ash} />
+          </mesh>
+          <mesh position={[ex, 4.4, 1.0]}>
+            <sphereGeometry args={[0.11, 8, 8]} />
+            <meshBasicMaterial color="#ffb03a" />
+          </mesh>
+        </group>
+      ))}
+      {/* curled tail */}
+      <mesh position={[0.95, 1.1, -1.3]} rotation={[0.5, 0, -0.4]}>
+        <cylinderGeometry args={[0.13, 0.2, 1.9, 8]} />
+        <meshStandardMaterial {...ash} />
+      </mesh>
+    </group>
+  );
+}
+
+function Pyramid() {
+  const stone = useMemo(() => stoneSurface('duat'), []);
+  const archMat = useGoldArchMaterial({ ...stone, color: STONE, roughness: 0.9 });
+  const radius = PYRAMID.half * Math.SQRT2;
+  return (
+    <group>
+      {/* plinth + solid stone pyramid (4-sided cone, faces to the
+          compass points) + gold capstone */}
+      <mesh position={[PYRAMID.x, 0.5, PYRAMID.z]}>
+        <boxGeometry args={[PYRAMID.half * 2 + 6, 1, PYRAMID.half * 2 + 6]} />
+        <meshStandardMaterial {...stone} color="#4a3d22" roughness={0.95} />
+      </mesh>
+      <mesh position={[PYRAMID.x, PYRAMID.height / 2, PYRAMID.z]} rotation={[0, Math.PI / 4, 0]}>
+        <coneGeometry args={[radius, PYRAMID.height, 4]} />
+        <meshStandardMaterial {...stone} color="#a8843f" roughness={0.9} flatShading emissive="#2a1c08" emissiveIntensity={0.45} />
+      </mesh>
+      <mesh position={[PYRAMID.x, PYRAMID.height - 2, PYRAMID.z]} rotation={[0, Math.PI / 4, 0]}>
+        <coneGeometry args={[4.1, 4, 4]} />
+        <meshStandardMaterial color="#d4af37" roughness={0.4} metalness={0.6} flatShading emissive="#6a4a08" emissiveIntensity={0.55} />
+      </mesh>
+      <Html center distanceFactor={140} position={[PYRAMID.x, PYRAMID.height + 4, PYRAMID.z]} zIndexRange={[20, 0]} style={regionLabelStyle}>
+        The Pyramid
+      </Html>
+      {/* one Hamunaptra portal arch on every side */}
+      {HAMUNAPTRA_PORTALS.map((p) => (
+        <group key={p.key} position={[p.x, 0, p.z]} rotation={[0, p.yaw, 0]}>
+          <mesh position={[0, 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <circleGeometry args={[4.2, 24]} />
+            <meshBasicMaterial color={PORTAL_GLOW} transparent opacity={0.16} />
+          </mesh>
+          {[-3.2, 3.2].map((x) => (
+            <mesh key={x} position={[x, 4, 0]}>
+              <boxGeometry args={[1.2, 8, 1.2]} />
+              <meshStandardMaterial {...archMat} />
+            </mesh>
+          ))}
+          <mesh position={[0, 8.4, 0]}>
+            <boxGeometry args={[8.4, 1.2, 1.2]} />
+            <meshStandardMaterial {...archMat} />
+          </mesh>
+          <mesh position={[0, 3.6, 0.11]}>
+            <circleGeometry args={[2.6, 24]} />
+            <meshBasicMaterial color={PORTAL_GLOW} transparent opacity={0.55} side={THREE.DoubleSide} />
+          </mesh>
+          <mesh position={[0, 3.6, 0.16]}>
+            <circleGeometry args={[1.5, 24]} />
+            <meshBasicMaterial color="#ffd34d" transparent opacity={0.4} side={THREE.DoubleSide} />
+          </mesh>
+          <Html center distanceFactor={80} position={[0, 10.4, 0]} zIndexRange={[20, 0]} style={portalLabelStyle}>
+            {p.label}
+          </Html>
+        </group>
+      ))}
+      {/* Army of Anubis guardians flanking the south portal */}
+      <AnubisGuardian x={PYRAMID.x - 6.5} z={PYRAMID.z + PYRAMID.half + 3} />
+      <AnubisGuardian x={PYRAMID.x + 6.5} z={PYRAMID.z + PYRAMID.half + 3} />
+    </group>
+  );
+}
+
 function PortalArches() {
   const stone = useMemo(() => stoneSurface('duat'), []);
   const archMat = useGoldArchMaterial({ ...stone, color: STONE, roughness: 0.9 });
@@ -846,6 +985,7 @@ export function DuatScene({playerRef, inputRef, onPortal, onRegion, reduced, onA
       {world.shades.filter((s) => s.id.startsWith('n')).map((s, i) => (
         <ShadeFigure key={s.id} position={[s.x, 1.4, s.z]} color="#e8e8ee" opacity={0.45} seed={i} />
       ))}
+      <Pyramid />
       <PortalArches />
       <AntiLifePortalDisc />
       <FloorDropDisc side="nether" reduced={reduced} />
