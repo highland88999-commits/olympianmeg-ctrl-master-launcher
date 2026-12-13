@@ -3,8 +3,8 @@ import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import {
   WALK_EYE,
-  getWalkArea,
   clampWalker,
+  resolveWalkSpawn,
   stepWalker,
   applyLook,
   prefersReducedMotion,
@@ -22,7 +22,7 @@ import {
 //   }
 //
 // Transitions are instant (no camera glides) — the page handles the fade.
-export default function WalkMode({ view, inputRef, orbitCamera }) {
+export default function WalkMode({ view, inputRef, orbitCamera, spawnOverride }) {
   const { camera } = useThree();
   const reduced = useRef(false);
   const bobT = useRef(0);
@@ -30,12 +30,13 @@ export default function WalkMode({ view, inputRef, orbitCamera }) {
   // Snap the camera to the walk spawn on mount; remember reduced-motion once.
   useEffect(() => {
     reduced.current = prefersReducedMotion();
-    const area = getWalkArea(view);
-    const s = area ? area.spawn : { x: 0, z: 30, yaw: 0 };
+    // Restored pose (persistence) wins over the view spawn; a fresh
+    // floor always starts at its spawn.
+    const s = resolveWalkSpawn(view, spawnOverride);
     const inp = inputRef.current;
     inp.pos = { x: s.x, z: s.z };
     inp.yaw = s.yaw;
-    inp.pitch = 0;
+    inp.pitch = s.pitch;
     inp.look = { dx: 0, dy: 0 };
     camera.rotation.order = 'YXZ';
     return () => {
