@@ -48,7 +48,7 @@ test('every wrap-plan row resolves to a registered catalog entry with the right 
   }
 });
 
-test('the 2 Jupiter 2 panels are registered exactly once each (catalog 646 -> 670)', () => {
+test('the 2 Jupiter 2 panels are registered exactly once each (catalog 646 -> 680)', () => {
   const j2 = TEXTURE_DATABASE.filter((t) => t.file && t.file.startsWith('/textures/jupiter2/panels/'));
   assert.equal(j2.length, 2);
   const ids = j2.map((t) => t.id);

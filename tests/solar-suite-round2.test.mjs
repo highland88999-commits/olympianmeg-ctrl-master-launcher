@@ -262,3 +262,53 @@ test('route mounts the scene; picker + browser + builder wired', () => {
   // fullscreen stays top-right in the system view
   assert.match(suite, /aria-label="Fullscreen"[\s\S]{0,400}right: 16/);
 });
+
+test('Round 6 wraps landed: 10 registered current, placeholders replaced', () => {
+  // Graphics Muse solar-suite-r6.zip via Merlin, Dec 13 2026 —
+  // verified 10/10 (md5 + 1170x1170) against the filled map.
+  const landed = [
+    'solar-terran-continents', 'solar-jungle-canopy', 'solar-beach-sand',
+    'solar-reef-coral', 'solar-dune-sea', 'solar-glacier-ice',
+    'solar-caldera-basalt', 'solar-meadow-grass', 'solar-mist-hollow',
+    'solar-canyon-rock',
+  ];
+  for (const id of landed) {
+    const entry = textureById(id);
+    assert.ok(entry, id);
+    assert.equal(entry.status, 'current', id);
+    assert.equal(entry.file, `/textures/solar-suite/${id}.jpg`, id);
+    assert.equal(entry.width, 1170, id);
+    assert.equal(entry.height, 1170, id);
+    assert.ok(existsSync(new URL(`../public${entry.file}`, import.meta.url)), id);
+    assert.equal(isOfferableWrapId(id), true, id);
+  }
+  // archetype defaults wear the real graphics now
+  assert.equal(ARCHETYPE_WRAPS.terran.wrapId, 'solar-terran-continents');
+  assert.equal(ARCHETYPE_WRAPS.terran.placeholder, false);
+  assert.equal(ARCHETYPE_WRAPS.jungle.wrapId, 'solar-jungle-canopy');
+  assert.equal(ARCHETYPE_WRAPS.jungle.placeholder, false);
+  // landscape surfaces swapped off their stand-ins
+  const wears = (bpId, wrapId) => {
+    const bp = blueprintById(bpId);
+    assert.equal(bp.wrapId, wrapId, bpId);
+    assert.equal(bp.placeholder, false, bpId);
+  };
+  wears('terran-meadow', 'solar-meadow-grass');
+  wears('terran-hill', 'solar-meadow-grass');
+  wears('ocean-island-small', 'solar-beach-sand');
+  wears('ocean-atoll', 'solar-beach-sand');
+  wears('ocean-reef', 'solar-reef-coral');
+  wears('desert-dune-sea', 'solar-dune-sea');
+  wears('desert-mesa', 'solar-dune-sea');
+  wears('desert-canyon', 'solar-canyon-rock');
+  wears('ice-glacier', 'solar-glacier-ice');
+  wears('ice-iceberg', 'solar-glacier-ice');
+  wears('jungle-mist-hollow', 'solar-mist-hollow');
+  wears('volcanic-caldera', 'solar-caldera-basalt');
+  // picker suggestions lead with the landed wraps
+  assert.equal(pickerWraps({ element: 'terran' })[0].id, 'solar-terran-continents');
+  assert.equal(pickerWraps({ element: 'jungle' })[0].id, 'solar-jungle-canopy');
+  // light animates: caldera embers flicker, terran clouds drift
+  assert.ok(wrapAnimationFor('solar-caldera-basalt').flicker > 0);
+  assert.ok(wrapAnimationFor('solar-terran-continents').driftX > 0);
+});

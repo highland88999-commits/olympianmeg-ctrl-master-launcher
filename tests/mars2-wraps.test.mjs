@@ -49,7 +49,7 @@ test('every wrap-plan row resolves to a registered catalog entry with the right 
   }
 });
 
-test('the 10 Mars 2 menu graphics are registered exactly once each (catalog 646 -> 670)', () => {
+test('the 10 Mars 2 menu graphics are registered exactly once each (catalog 646 -> 680)', () => {
   const m2 = TEXTURE_DATABASE.filter((t) => t.file && t.file.startsWith('/textures/mars2/menu/'));
   assert.equal(m2.length, 10);
   const ids = m2.map((t) => t.id);
