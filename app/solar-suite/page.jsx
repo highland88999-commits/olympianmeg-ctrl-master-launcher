@@ -1,8 +1,7 @@
 // app/solar-suite/page.jsx
-// Solar Suite Round 2 route: mounts the user-system scene for
-// systems born on this device (plan §13 Round 2). Not the
-// share-link route — that shape is open (plan §14 call 16) and
-// lands with server storage in Round 3.
+// Solar Suite systems page: mounts the user-system scene for
+// your systems (device cache + account copy, Round 3 sync).
+// The share-link route is /systems/<id>?at=<x,y,z> (call 16).
 import SolarSystemPage from '@/components/solar/SolarSystemPage';
 
 export const metadata = {

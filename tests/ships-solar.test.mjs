@@ -368,7 +368,7 @@ test('share: coordinates ride the link as a path segment, and the link parses ba
     position: { x: 2000, y: 10, z: -501 }, starType: 'yellow', baseInterior: 'observatory',
   });
   const path = systemSharePath(system);
-  assert.equal(path, '/2000,10,-501');
+  assert.equal(path, '/systems/sys-2000%2C10%2C-501?at=2000,10,-501');
   assert.deepEqual(parseSharePath(path), { x: 2000, y: 10, z: -501 });
   assert.deepEqual(parseSharePath('/2000,10,-501/'), { x: 2000, y: 10, z: -501 });
   assert.deepEqual(encodeCoordinates({ x: 1.6, y: -2.4, z: 3 }), '2,-2,3');

@@ -5,9 +5,9 @@
 // Lists the systems born on this device, mounts the scene for
 // the chosen one (SystemView: fullscreen orb top-right, close
 // orb, Build orb, 7-second info pill), and saves building
-// changes back device-local. This is NOT the share-link route —
-// that shape is still Merlin's call (plan §14 call 16) and lands
-// with server storage in Round 3.
+// changes back device-local and up to the server (Round 3:
+// sync on load migrates device systems to the account and pulls
+// the account copy down; the share-link route is /systems/<id>).
 
 import { useEffect, useState } from 'react';
 import { SystemView } from './SolarSuite';
@@ -17,6 +17,8 @@ import {
 import { starById } from '@/lib/solar/stars';
 import { archetypeById } from '@/lib/solar/planets';
 import { graphicsAllowance } from '@/lib/solar/wraps';
+import { systemSharePath } from '@/lib/solar/systems';
+import { syncSystems, pushSystem, syncStatusLine } from '@/lib/solar/sync-client';
 
 const chipStyle = (active) => ({
   border: `1px solid ${active ? '#67e8f9' : 'rgba(103,232,249,0.3)'}`,
@@ -29,20 +31,36 @@ export default function SolarSystemPage() {
   const [store, setStore] = useState({ v: 1, systems: [] });
   const [viewSystem, setViewSystem] = useState(null);
   const [loaded, setLoaded] = useState(false);
+  const [syncLine, setSyncLine] = useState('');
 
   useEffect(() => {
     setStore(loadSystems());
     setLoaded(true);
+    let cancelled = false;
+    syncSystems().then((result) => {
+      if (cancelled) return;
+      setStore({ v: 1, systems: result.systems });
+      setSyncLine(syncStatusLine(result));
+    }).catch(() => {});
+    return () => { cancelled = true; };
   }, []);
 
   function handleSystemChange(next) {
+    const stamped = { ...next, updatedAtMs: Date.now() };
     const nextStore = {
       v: 1,
-      systems: store.systems.map((s) => (s.id === next.id ? next : s)),
+      systems: store.systems.map((s) => (s.id === stamped.id ? stamped : s)),
     };
     saveSystems(nextStore);
     setStore(nextStore);
-    setViewSystem(next);
+    setViewSystem(stamped);
+    pushSystem(stamped).then((r) => setSyncLine(syncStatusLine(r))).catch(() => {});
+  }
+
+  function copyShare(system) {
+    const url = `${window.location.origin}${systemSharePath(system)}`;
+    try { navigator.clipboard.writeText(url); setSyncLine(`Share link copied: ${url}`); }
+    catch { setSyncLine(`Share link: ${url}`); }
   }
 
   return (
@@ -104,6 +122,9 @@ export default function SolarSystemPage() {
                 <button type="button" style={chipStyle(true)} onClick={() => setViewSystem(system)}>
                   View + build
                 </button>
+                <button type="button" style={chipStyle(false)} onClick={() => copyShare(system)}>
+                  Copy share link
+                </button>
               </div>
               <div style={{ fontSize: 13, opacity: 0.92 }}>
                 {system.ringCount || 1} ring{(system.ringCount || 1) === 1 ? '' : 's'} ·{' '}
@@ -119,8 +140,7 @@ export default function SolarSystemPage() {
         })}
 
         <div style={{ fontSize: 12, opacity: 0.8 }}>
-          Systems live on this device for now; server storage, visiting and share
-          links arrive in a later round.
+          {syncLine || 'Systems save to your account; share links work anywhere.'}
         </div>
       </div>
 

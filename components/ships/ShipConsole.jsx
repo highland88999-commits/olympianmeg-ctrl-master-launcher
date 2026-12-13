@@ -287,7 +287,7 @@ export default function ShipConsole({
             <div key={b.systemId} style={{ borderTop: '1px solid rgba(201,168,106,0.4)', padding: '8px 0' }}>
               <div style={{ fontWeight: 600, fontSize: 13 }}>{b.label}</div>
               <div style={{ fontSize: 12, opacity: 0.8 }}>{encodeCoordinates(b.coordinates)}</div>
-              <button type="button" onClick={() => copyText(systemSharePath({ coordinates: b.coordinates }) || '', setNotice)} style={BUTTON_STYLE}>Copy share link</button>
+              <button type="button" onClick={() => copyText(systemSharePath({ id: b.systemId, coordinates: b.coordinates }) || '', setNotice)} style={BUTTON_STYLE}>Copy share link</button>
               <button type="button" onClick={() => handleRemoveBookmark(b.systemId)} style={BUTTON_STYLE}>Remove bookmark</button>
             </div>
           ))}
@@ -379,8 +379,8 @@ export default function ShipConsole({
           {list.map((b) => (
             <div key={b.systemId} style={{ borderTop: '1px solid rgba(201,168,106,0.4)', padding: '8px 0', fontSize: 13 }}>
               <strong>{b.label}</strong>
-              <div style={{ fontSize: 12, opacity: 0.85 }}>{systemSharePath({ coordinates: b.coordinates })}</div>
-              <button type="button" onClick={() => copyText(systemSharePath({ coordinates: b.coordinates }) || '', setNotice)} style={BUTTON_STYLE}>Copy share link</button>
+              <div style={{ fontSize: 12, opacity: 0.85 }}>{systemSharePath({ id: b.systemId, coordinates: b.coordinates })}</div>
+              <button type="button" onClick={() => copyText(systemSharePath({ id: b.systemId, coordinates: b.coordinates }) || '', setNotice)} style={BUTTON_STYLE}>Copy share link</button>
             </div>
           ))}
         </div>

@@ -9,8 +9,10 @@
 // Create is the first real birth path: starter system in one tap,
 // or star → rings (1–5) → planets (9 archetypes, first 3 pre-built
 // free; from-scratch unlimited, never counted) → base interior →
-// birth where the user stands. Device-local this round (server
-// storage is Round 3, SQL gated); auto-bookmark on birth; the
+// birth where the user stands. Round 3: systems save to the
+// server (device copy is a cache), share links resolve anywhere,
+// warp search reads the server registry, bookmarks fast-travel
+// at the speed law. Auto-bookmark on birth; the
 // newborn system renders in the panel via createUserSystemScene.
 // Warp prompt when creating inside another system's boundary —
 // offered, never forced. Gate shown plainly when ship/helium is
@@ -38,6 +40,10 @@ import { defaultWrapFor, graphicsAllowance } from '@/lib/solar/wraps';
 import { loadFleet, ownsAnyShip } from '@/lib/ships/fleet';
 import { useBackpack, updateBackpack } from '@/lib/backpack/store';
 import { countItem, removeItem } from '@/lib/backpack/backpack';
+import {
+  syncSystems, pushSystem, fetchBoundaries, syncStatusLine,
+} from '@/lib/solar/sync-client';
+import { travelPlan } from '@/lib/solar/sync';
 
 const ORB_FACE = texturePath('solar-suite-orb');
 const PANEL_HEADER = texturePath('solar-suite-panel-header');
@@ -167,6 +173,56 @@ export function SystemView({ system, onClose, onSystemChange }) {
   );
 }
 
+function TravelSequence({ travel, onArrive, onCancel }) {
+  const { plan } = travel;
+  const [progress, setProgress] = useState(0);
+  useEffect(() => {
+    const started = Date.now();
+    const tick = setInterval(() => {
+      const pct = Math.min(100, ((Date.now() - started) / plan.transitionMs) * 100);
+      setProgress(pct);
+      if (pct >= 100) {
+        clearInterval(tick);
+        onArrive();
+      }
+    }, 100);
+    return () => clearInterval(tick);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan.transitionMs]);
+  return (
+    <div role="dialog" aria-label="Fast travel" style={{
+      position: 'fixed', inset: 0, zIndex: 92000, background: '#04060e',
+      color: '#e8f2ff', display: 'flex', flexDirection: 'column',
+      alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24,
+      textAlign: 'center',
+    }}>
+      <div aria-hidden="true" style={{ fontSize: 44 }}>✦</div>
+      <div style={{ fontSize: 18, fontWeight: 800 }}>
+        Travelling to {plan.coordinateLabel}
+      </div>
+      <div style={{ fontSize: 14, opacity: 0.92, maxWidth: 520 }}>
+        Your long-range ship runs at {plan.outsideSpeed} units a second outside
+        every boundary, {plan.insideSpeed} inside one — about {plan.journeySeconds}s
+        of flight for {plan.distance} units. You park at the system&apos;s edge,
+        {plan.parkDistance} units out, and fly in from there.
+      </div>
+      <div aria-hidden="true" style={{
+        width: 'min(420px, 80vw)', height: 8, borderRadius: 999,
+        background: 'rgba(103,232,249,0.2)', overflow: 'hidden',
+      }}>
+        <div style={{
+          width: `${progress}%`, height: '100%', background: '#67e8f9',
+          transition: 'width 100ms linear',
+        }} />
+      </div>
+      <button type="button" aria-label="Cancel travel" title="Cancel" onClick={onCancel}
+        style={orbButtonStyle(52)}>
+        <span aria-hidden="true" style={{ fontSize: 22 }}>✕</span>
+      </button>
+    </div>
+  );
+}
+
 export default function SolarSuite({ positionRef, pastBoundary, user }) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState('create');
@@ -174,6 +230,9 @@ export default function SolarSuite({ positionRef, pastBoundary, user }) {
   const [warpOffer, setWarpOffer] = useState(null);
   const [viewSystem, setViewSystem] = useState(null);
   const [systemsStore, setSystemsStore] = useState(() => ({ v: 1, systems: [] }));
+  const [syncLine, setSyncLine] = useState('');
+  const [boundaries, setBoundaries] = useState([]);
+  const [travel, setTravel] = useState(null);
   const [bookmarksStore, setBookmarksStore] = useState(() => ({ v: 1, bookmarks: [] }));
   const [hasShip, setHasShip] = useState(false);
 
@@ -199,7 +258,28 @@ export default function SolarSuite({ positionRef, pastBoundary, user }) {
     try { setHasShip(ownsAnyShip(loadFleet())); } catch { setHasShip(false); }
     setSystemsStore(loadSystems());
     setBookmarksStore(loadBookmarks());
+    // Round 3: migrate device systems up, pull the account copy
+    // down, merge lossless; warp search reads the server registry.
+    let cancelled = false;
+    syncSystems().then((result) => {
+      if (cancelled) return;
+      setSystemsStore({ v: 1, systems: result.systems });
+      setSyncLine(syncStatusLine(result));
+    }).catch(() => {});
+    fetchBoundaries().then((result) => {
+      if (!cancelled) setBoundaries(result.boundaries);
+    }).catch(() => {});
+    return () => { cancelled = true; };
   }, [open]);
+
+  // Every system the warp search knows: this device's plus the
+  // server registry's (systems born on other devices included).
+  const knownSystems = () => {
+    const byId = new Map();
+    for (const b of boundaries) byId.set(b.id, b);
+    for (const s of systemsStore.systems) byId.set(s.id, s);
+    return { v: 1, systems: [...byId.values()] };
+  };
 
   if (!pastBoundary && !open) return null;
 
@@ -215,17 +295,17 @@ export default function SolarSuite({ positionRef, pastBoundary, user }) {
       baseInterior: spec.baseInterior,
       ringCount: spec.ringCount,
       planets: spec.planets,
-      systems: systemsStore,
+      systems: knownSystems(),
       ownerId: user || null,
     });
     if (result.error === 'inside-system') {
-      const free = findFreeSpace(atPosition, systemsStore);
+      const free = findFreeSpace(atPosition, knownSystems());
       setWarpOffer({ spec, free });
       setNotice('You are inside another system\'s boundary. Warp to the nearest free space to build yours?');
       return;
     }
     if (result.error === 'inside-boundary') {
-      const free = findFreeSpace(atPosition, systemsStore);
+      const free = findFreeSpace(atPosition, knownSystems());
       setWarpOffer({ spec, free });
       setNotice('You are inside the hub boundary. Warp to the nearest free space to build your system?');
       return;
@@ -247,6 +327,7 @@ export default function SolarSuite({ positionRef, pastBoundary, user }) {
     setBookmarksStore(nextBookmarks);
     setWarpOffer(null);
     setNotice(`Born: a ${starById(result.system.stars[0].type).name} system at ${encodeCoordinates(result.system.coordinates)} — bookmarked.`);
+    pushSystem(result.system).then((r) => setSyncLine(syncStatusLine(r))).catch(() => {});
     setViewSystem(result.system);
   }
 
@@ -586,6 +667,10 @@ export default function SolarSuite({ positionRef, pastBoundary, user }) {
                         {s ? s.name : 'Star'} system · {encodeCoordinates(system.coordinates)} · {system.planets.length} planets
                       </span>
                       <button type="button" style={chipStyle(false)} onClick={() => setViewSystem(system)}>View</button>
+                      <button type="button" style={chipStyle(false)} onClick={() => {
+                        const plan = travelPlan(system);
+                        if (plan) setTravel({ system, plan });
+                      }}>Fast travel</button>
                       <button type="button" style={chipStyle(false)} onClick={() => copyShare(system)}>Copy share link</button>
                       {bookmarked ? (
                         <button type="button" style={chipStyle(false)} onClick={() => {
@@ -602,7 +687,7 @@ export default function SolarSuite({ positionRef, pastBoundary, user }) {
                   );
                 })}
                 <div style={{ fontSize: 12, opacity: 0.8 }}>
-                  Systems live on this device for now; server storage and visiting arrive in a later round.
+                  {syncLine || 'Systems save to your account; share links work anywhere. Bookmarks stay on this device.'}
                 </div>
                 <div>
                   <a href="/solar-suite" style={{ ...chipStyle(true), display: 'inline-block', textDecoration: 'none' }}>
@@ -644,15 +729,25 @@ export default function SolarSuite({ positionRef, pastBoundary, user }) {
         </div>
       )}
 
+      {travel && (
+        <TravelSequence
+          travel={travel}
+          onArrive={() => { const s = travel.system; setTravel(null); setViewSystem(s); }}
+          onCancel={() => setTravel(null)}
+        />
+      )}
+
       {viewSystem && (
         <SystemView
           system={viewSystem}
           onClose={() => setViewSystem(null)}
           onSystemChange={(next) => {
-            const store = { v: 1, systems: systemsStore.systems.map((s) => (s.id === next.id ? next : s)) };
+            const stamped = { ...next, updatedAtMs: Date.now() };
+            const store = { v: 1, systems: systemsStore.systems.map((s) => (s.id === stamped.id ? stamped : s)) };
             saveSystems(store);
             setSystemsStore(store);
-            setViewSystem(next);
+            setViewSystem(stamped);
+            pushSystem(stamped).then((r) => setSyncLine(syncStatusLine(r))).catch(() => {});
           }}
         />
       )}
