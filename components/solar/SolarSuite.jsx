@@ -1,7 +1,7 @@
 'use client';
 // components/solar/SolarSuite.jsx
-// SOLAR SUITE — Round 1 (Merlin approved Dec 12, 2026; plan
-// ~/workspace/solar-suite-plan/PLAN.md §2–§5, §13 Round 1).
+// SOLAR SUITE — Round 1 orb/birth + Round 2 building on your
+// planets (Merlin Dec 12, 2026; plan §2–§7B, §13 Rounds 1–2).
 //
 // One plain circle orb in the hub's right-hand column, appearing
 // once the user flies past the hub boundary (radius 1500, free
@@ -31,6 +31,10 @@ import {
   PLANET_SIZE_MIN, PLANET_SIZE_MAX, planetPickPricing, starterSystemSpec,
 } from '@/lib/solar/planets';
 import { canLeaveHub, heliumFromStar } from '@/lib/ships/helium';
+import TexturePicker from './TexturePicker';
+import PlanetBuilder from './PlanetBuilder';
+import { blueprintsForElement, blueprintById, sizeRangeFor } from '@/lib/solar/blueprints';
+import { defaultWrapFor, graphicsAllowance } from '@/lib/solar/wraps';
 import { loadFleet, ownsAnyShip } from '@/lib/ships/fleet';
 import { useBackpack, updateBackpack } from '@/lib/backpack/store';
 import { countItem, removeItem } from '@/lib/backpack/backpack';
@@ -90,10 +94,11 @@ function OrbFace({ src, glyph }) {
   );
 }
 
-function SystemView({ system, onClose }) {
+export function SystemView({ system, onClose, onSystemChange }) {
   const canvasRef = useRef(null);
   const wrapRef = useRef(null);
   const [infoHidden, setInfoHidden] = useState(false);
+  const [building, setBuilding] = useState(false);
   useEffect(() => {
     const t = setTimeout(() => setInfoHidden(true), 7000);
     return () => clearTimeout(t);
@@ -121,6 +126,30 @@ function SystemView({ system, onClose }) {
         style={{ ...orbButtonStyle(52), position: 'absolute', right: 16, top: 'calc(env(safe-area-inset-top, 0px) + 16px)' }}>
         <span aria-hidden="true" style={{ fontSize: 20 }}>⛶</span>
       </button>
+      <button type="button" aria-label="Build on your planets" title="Build"
+        aria-pressed={building} onClick={() => setBuilding((b) => !b)}
+        style={{ ...orbButtonStyle(56), position: 'absolute', right: 16, bottom: 'calc(env(safe-area-inset-bottom, 0px) + 84px)' }}>
+        <span aria-hidden="true" style={{ fontSize: 20 }}>⚒</span>
+      </button>
+      {building && (
+        <div role="dialog" aria-label="Build on your planets" style={{
+          position: 'absolute', inset: 0, overflowY: 'auto',
+          background: 'rgba(4,6,14,0.96)', color: '#e8f2ff',
+          padding: 'calc(env(safe-area-inset-top, 0px) + 76px) 1rem calc(env(safe-area-inset-bottom, 0px) + 1.5rem)',
+          WebkitOverflowScrolling: 'touch',
+        }}>
+          <div style={{ maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <div style={{ fontSize: 18, fontWeight: 800 }}>Build on your planets</div>
+              <button type="button" aria-label="Close builder" title="Close"
+                onClick={() => setBuilding(false)} style={orbButtonStyle(48)}>
+                <span aria-hidden="true" style={{ fontSize: 20 }}>✕</span>
+              </button>
+            </div>
+            <PlanetBuilder system={system} onSystemChange={onSystemChange} />
+          </div>
+        </div>
+      )}
       <button type="button" onClick={() => setInfoHidden((h) => !h)}
         aria-label="System information"
         style={{
@@ -157,6 +186,7 @@ export default function SolarSuite({ positionRef, pastBoundary, user }) {
   const [scratchAtmoColor, setScratchAtmoColor] = useState('#7ab5d8');
   const [scratchAtmoThick, setScratchAtmoThick] = useState('medium');
   const [scratchSize, setScratchSize] = useState(10);
+  const [dressPick, setDressPick] = useState(0);
 
   const backpackRecord = useBackpack();
   const helium = countItem(backpackRecord, 'helium');
@@ -238,6 +268,9 @@ export default function SolarSuite({ positionRef, pastBoundary, user }) {
   };
   const setPickSize = (index, radius) => {
     setPicks((prev) => prev.map((p, i) => (i === index ? { ...p, radius } : p)));
+  };
+  const setPickField = (index, field, value) => {
+    setPicks((prev) => prev.map((p, i) => (i === index ? { ...p, [field]: value } : p)));
   };
   const addScratch = () => {
     setPicks((prev) => [...prev, {
@@ -396,7 +429,13 @@ export default function SolarSuite({ positionRef, pastBoundary, user }) {
                             <button key={arch.id} type="button" onClick={() => togglePrebuilt(arch)} aria-pressed={picked}
                               style={{ ...cardStyle, textAlign: 'left', cursor: 'pointer', color: '#e8f2ff', borderColor: picked ? '#67e8f9' : 'rgba(103,232,249,0.3)' }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: '50%', background: arch.color, flex: '0 0 auto' }} />
+                                <span aria-hidden="true" style={{
+                                  width: 26, height: 26, borderRadius: '50%', flex: '0 0 auto',
+                                  backgroundColor: arch.color,
+                                  backgroundImage: defaultWrapFor(arch.id) ? `url(${texturePath(defaultWrapFor(arch.id).wrapId)})` : undefined,
+                                  backgroundSize: 'cover',
+                                  boxShadow: 'inset -6px -4px 10px rgba(0,0,0,0.5)',
+                                }} />
                                 <strong>{arch.name}</strong>
                                 {picked && <span aria-hidden="true">✓</span>}
                               </div>
@@ -453,10 +492,60 @@ export default function SolarSuite({ positionRef, pastBoundary, user }) {
                                 <input type="range" min={PLANET_SIZE_MIN} max={PLANET_SIZE_MAX} step={1} value={p.radius}
                                   onChange={(e) => setPickSize(i, Number(e.target.value))} style={{ flex: 1 }} />
                               </label>
+                              <button type="button" style={chipStyle(dressPick === i)}
+                                aria-pressed={dressPick === i}
+                                onClick={() => setDressPick(i)}>Dress + blueprint</button>
                               <button type="button" aria-label={`Remove planet ${i + 1}`} style={chipStyle(false)}
                                 onClick={() => setPicks((prev) => prev.filter((_, j) => j !== i))}>✕</button>
                             </div>
                           ))}
+                          {picks[dressPick] && (
+                            <div style={{ borderTop: '1px solid rgba(103,232,249,0.25)', paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                              <div style={{ fontWeight: 700 }}>
+                                {archetypeById(picks[dressPick].archetypeId).name} planet — surface wrap + starting blueprint
+                              </div>
+                              <TexturePicker
+                                element={picks[dressPick].archetypeId}
+                                component="planet-surface"
+                                componentLabel={`${archetypeById(picks[dressPick].archetypeId).name} planet surface`}
+                                currentWrapId={picks[dressPick].wrapId || (defaultWrapFor(picks[dressPick].archetypeId) || {}).wrapId}
+                                onSelect={(wrapId) => {
+                                  setPickField(dressPick, 'wrapId', wrapId);
+                                  setNotice('Surface wrap picked — it is born wearing it.');
+                                }}
+                              />
+                              <div style={{ fontWeight: 700 }}>Starting blueprint (optional)</div>
+                              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                <button type="button" style={chipStyle(!picks[dressPick].blueprintId)}
+                                  onClick={() => setPickField(dressPick, 'blueprintId', null)}>
+                                  None
+                                </button>
+                                {blueprintsForElement(picks[dressPick].archetypeId)
+                                  .filter((bp) => bp.kind === 'building' || bp.kind === 'landscape')
+                                  .map((bp) => (
+                                    <button key={bp.id} type="button"
+                                      style={chipStyle(picks[dressPick].blueprintId === bp.id)}
+                                      aria-pressed={picks[dressPick].blueprintId === bp.id}
+                                      onClick={() => setPickField(dressPick, 'blueprintId', bp.id)}>
+                                      {bp.name}
+                                    </button>
+                                  ))}
+                              </div>
+                              {picks[dressPick].blueprintId && blueprintById(picks[dressPick].blueprintId) && (
+                                <label style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 10 }}>
+                                  Blueprint size {Number(picks[dressPick].blueprintScale || 1).toFixed(2)}×
+                                  <input type="range"
+                                    min={sizeRangeFor(blueprintById(picks[dressPick].blueprintId)).min}
+                                    max={sizeRangeFor(blueprintById(picks[dressPick].blueprintId)).max}
+                                    step={0.05}
+                                    value={picks[dressPick].blueprintScale || 1}
+                                    aria-label="Starting blueprint size"
+                                    onChange={(e) => setPickField(dressPick, 'blueprintScale', Number(e.target.value))}
+                                    style={{ flex: 1 }} />
+                                </label>
+                              )}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -515,6 +604,11 @@ export default function SolarSuite({ positionRef, pastBoundary, user }) {
                 <div style={{ fontSize: 12, opacity: 0.8 }}>
                   Systems live on this device for now; server storage and visiting arrive in a later round.
                 </div>
+                <div>
+                  <a href="/solar-suite" style={{ ...chipStyle(true), display: 'inline-block', textDecoration: 'none' }}>
+                    Open your systems page — view + build
+                  </a>
+                </div>
               </div>
             )}
 
@@ -550,7 +644,18 @@ export default function SolarSuite({ positionRef, pastBoundary, user }) {
         </div>
       )}
 
-      {viewSystem && <SystemView system={viewSystem} onClose={() => setViewSystem(null)} />}
+      {viewSystem && (
+        <SystemView
+          system={viewSystem}
+          onClose={() => setViewSystem(null)}
+          onSystemChange={(next) => {
+            const store = { v: 1, systems: systemsStore.systems.map((s) => (s.id === next.id ? next : s)) };
+            saveSystems(store);
+            setSystemsStore(store);
+            setViewSystem(next);
+          }}
+        />
+      )}
     </>
   );
 }
