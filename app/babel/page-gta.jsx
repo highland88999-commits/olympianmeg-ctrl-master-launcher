@@ -7,7 +7,10 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { createGTAScene } from './gta-scene';
-import { WantedStars, HealthBar, Minimap, Speedometer, MissionTracker, TouchControls } from '@/lib/gta/hud';
+import { WantedStars, HealthBar, Minimap, Speedometer, MissionTracker, TouchControls,
+  GtaOrb, GtaInfoBlock, GtaMissionOrbs, useGtaInfoFade } from '@/lib/gta/hud';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
+import { useRadio } from '@/components/radio/RadioProvider';
 import CharacterPicker from '@/components/characters/CharacterPicker';
 
 export default function BabelGTAPage() {
@@ -19,9 +22,27 @@ export default function BabelGTAPage() {
   const [missions, setMissions] = useState([]);
   const [isTouch, setIsTouch] = useState(false);
   const [vaultNear, setVaultNear] = useState(false);
+  // Radio-aware bottom lift (Mega City pattern, Dec 12).
+  const radio = useRadio();
+  const touchLift = radio.minimized ? 88 : 136;
+  const controlsBottom = isTouch ? touchLift : 20;
+  const msgBottom = isTouch ? touchLift + 136 : 24;
+  const missionsBottom = isTouch ? touchLift + 212 : 100;
+  const mainRef = useRef(null);
+  const info = useGtaInfoFade();
+  const toggleFullscreen = useCallback(() => {
+    try {
+      if (document.fullscreenElement) void document.exitFullscreen();
+      else if (mainRef.current) void mainRef.current.requestFullscreen();
+    } catch { /* fullscreen is a courtesy */ }
+  }, []);
 
   useEffect(() => {
-    setIsTouch('ontouchstart' in window);
+    const touch = 'ontouchstart' in window;
+    setIsTouch(touch);
+    if (touch) {
+      setMsg('Welcome to BABEL. Left stick to walk, swipe to look — tap E to enter cars. The vault door waits at the tower base.');
+    }
     document.title = 'BABEL — GTA';
 
     const scene = createGTAScene(canvasRef.current, {
@@ -51,6 +72,14 @@ export default function BabelGTAPage() {
     sceneRef.current = scene;
     scene.start();
     setMissions(scene.getMissions());
+    // Headless probe hook (test instrumentation only).
+    try {
+      window.__gtaWorld = {
+        key: 'babel-gta', ready: true,
+        getPose: () => scene.getPose(), getSpawn: () => scene.getSpawn(),
+        setPose: (p) => scene.setPose(p), getCamYaw: () => scene.getCamYaw(),
+      };
+    } catch { /* probe hook is best-effort */ }
 
     // Mouse camera
     let dragging = false, lx = 0, ly = 0;
@@ -59,6 +88,7 @@ export default function BabelGTAPage() {
       if (!dragging) return;
       const dx = e.clientX - lx, dy = e.clientY - ly;
       scene.setCamYaw(scene.getCamYaw() - dx * 0.005);
+      scene.setCamPitch(scene.getCamPitch() + dy * 0.003);
       lx = e.clientX; ly = e.clientY;
     };
     const onUp = () => { dragging = false; };
@@ -71,8 +101,9 @@ export default function BabelGTAPage() {
     if ('ontouchstart' in window) {
       const joyEl = document.getElementById('gta-joystick');
       if (joyEl) {
-        const bound = scene.input.bindTouch(joyEl, (dx) => {
+        const bound = scene.input.bindTouch(joyEl, (dx, dy) => {
           scene.setCamYaw(scene.getCamYaw() - dx * 0.008);
+          if (dy) scene.setCamPitch(scene.getCamPitch() + dy * 0.004);
         });
         touchCleanup = bound.cleanup;
       }
@@ -90,9 +121,20 @@ export default function BabelGTAPage() {
   const startMission = useCallback((id) => {
     sceneRef.current?.startMission(id);
   }, []);
+  // Persistence + BASE (Dec 12 treatment): come back where you left;
+  // the shared BASE orb returns to spawn. Account copy rides
+  // preferences.world_state — no new SQL.
+  useWorldPersistence({
+    key: 'babel-gta',
+    route: '/babel',
+    label: 'Babel',
+    base: () => { const s = sceneRef.current; return s ? s.getSpawn() : { x: 0, y: 0, z: 80, yaw: Math.PI, pitch: 0 }; },
+    getPose: () => { const s = sceneRef.current; return s ? s.getPose() : { x: 0, y: 0, z: 80, yaw: Math.PI, pitch: 0 }; },
+    setPose: (pose) => { const s = sceneRef.current; if (s) s.setPose(pose); },
+  });
 
   return (
-    <main style={{ position: 'fixed', inset: 0, background: '#000', overflow: 'hidden' }}>
+    <main ref={mainRef} style={{ position: 'fixed', inset: 0, background: '#000', overflow: 'hidden' }}>
       <canvas ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block', touchAction: 'none' }} />
 
       {/* HUD top-left: wanted + health + money */}
@@ -107,7 +149,7 @@ export default function BabelGTAPage() {
       </div>
 
       {/* Minimap top-right */}
-      <div style={{ position: 'absolute', top: 16, right: 16, zIndex: 10, pointerEvents: 'none' }}>
+      <div style={{ position: 'absolute', top: 152, right: 16, zIndex: 10, pointerEvents: 'none' }}>
         {hud && (
           <Minimap
             player={hud.player}
@@ -120,7 +162,7 @@ export default function BabelGTAPage() {
       </div>
 
       {/* Mission tracker */}
-      <div style={{ position: 'absolute', top: 180, left: 16, zIndex: 10, pointerEvents: 'none' }}>
+      <div style={{ position: 'absolute', top: 226, left: 16, zIndex: 10, pointerEvents: 'none' }}>
         <MissionTracker mission={hud?.mission} />
       </div>
 
@@ -128,13 +170,13 @@ export default function BabelGTAPage() {
       <CharacterPicker
         surface="babel"
         accent="#d4a24e"
-        style={{ top: 180, right: 16 }}
+        style={{ top: 304, right: 16 }}
         onPick={(id) => sceneRef.current?.setWalkerCharacter(id)}
       />
 
       {/* Speedometer (driving) */}
       {hud?.vehicle && (
-        <div style={{ position: 'absolute', bottom: 'calc(24px + env(safe-area-inset-bottom))', right: 24, zIndex: 10, pointerEvents: 'none' }}>
+        <div style={{ position: 'absolute', bottom: `calc(${isTouch ? touchLift + 76 : 24}px + env(safe-area-inset-bottom))`, right: 24, zIndex: 10, pointerEvents: 'none' }}>
           <Speedometer speedKmh={Math.abs(hud.vehicle.speed) * 3.6} />
         </div>
       )}
@@ -142,7 +184,7 @@ export default function BabelGTAPage() {
       {/* Vault door prompt */}
       {vaultNear && !hud?.player?.inVehicle && (
         <div style={{
-          position: 'absolute', bottom: 'calc(70px + env(safe-area-inset-bottom))', left: '50%',
+          position: 'absolute', bottom: `calc(${missionsBottom + 76}px + env(safe-area-inset-bottom))`, left: '50%',
           transform: 'translateX(-50%)', zIndex: 11, pointerEvents: 'none',
           background: 'rgba(20,16,8,0.85)', border: '1px solid rgba(212,162,78,0.5)',
           color: '#d4a24e', padding: '10px 20px', borderRadius: 8,
@@ -155,7 +197,7 @@ export default function BabelGTAPage() {
 
       {/* Message bar */}
       <div style={{
-        position: 'absolute', bottom: 'calc(24px + env(safe-area-inset-bottom))', left: '50%',
+        position: 'absolute', bottom: `calc(${msgBottom}px + env(safe-area-inset-bottom))`, left: '50%',
         transform: 'translateX(-50%)', zIndex: 10, pointerEvents: 'none',
         background: 'rgba(0,0,0,0.7)', color: '#fff', padding: '10px 20px',
         borderRadius: 8, fontSize: 14, maxWidth: '90vw', textAlign: 'center',
@@ -163,56 +205,33 @@ export default function BabelGTAPage() {
         {msg}
       </div>
 
-      {/* Missions menu */}
-      <div style={{ position: 'absolute', bottom: 'calc(80px + env(safe-area-inset-bottom))', left: 16, zIndex: 10 }}>
-        {missions.filter(m => m.state !== 'active').map(m => (
-          <button
-            key={m.id}
-            onClick={() => startMission(m.id)}
-            disabled={m.state === 'complete'}
-            style={{
-              display: 'block', marginBottom: 8, padding: '10px 16px',
-              background: m.state === 'complete' ? 'rgba(212,162,78,0.2)' : 'rgba(0,0,0,0.7)',
-              border: '1px solid rgba(212,162,78,0.3)', borderRadius: 8,
-              color: '#fff', fontSize: 13, cursor: 'pointer',
-              opacity: m.state === 'complete' ? 0.5 : 1,
-            }}
-          >
-            {m.state === 'complete' ? '✓ ' : ''}{m.title} — ${m.reward}
-          </button>
-        ))}
-      </div>
+      {/* Missions: plain circle orbs */}
+      <GtaMissionOrbs missions={missions} onStart={startMission} bottom={missionsBottom} accent="#d4a24e" />
 
-      {/* Exit */}
-      <button
-        onClick={() => router.push('/')}
-        style={{
-          position: 'absolute', top: 16, left: '50%', transform: 'translateX(-50%)',
-          zIndex: 10, padding: '8px 16px', background: 'rgba(0,0,0,0.6)',
-          border: '1px solid rgba(212,162,78,0.3)', borderRadius: 8,
-          color: '#d4a24e', fontSize: 12, cursor: 'pointer',
-          fontWeight: 700, letterSpacing: 1,
-        }}
-      >
-        EXIT BABEL
-      </button>
-
-      {/* Back to classic tower */}
-      <button
+      {/* Treatment orbs: fullscreen top-right, INFO below it,
+          EXIT under the left HUD column — plain circles, no glow,
+          nothing overlaps (Dec 12). */}
+      <GtaOrb label="FULL" ariaLabel="Fullscreen" onClick={toggleFullscreen}
+        style={{ position: 'absolute', top: 16, right: 16, zIndex: 30 }} />
+      <GtaOrb label="INFO" ariaLabel="Show world info" onClick={info.restoreInfo}
+        style={{ position: 'absolute', top: 84, right: 16, zIndex: 30 }} />
+      <GtaOrb label="EXIT" ariaLabel="Exit Babel" accent="#d4a24e" onClick={() => router.push('/')}
+        style={{ position: 'absolute', top: 90, left: 16, zIndex: 30 }} />
+      <GtaOrb label="TOWER" sub="classic" ariaLabel="Classic tower view" accent="#d4a24e"
         onClick={() => router.push('/babel?classic=1')}
-        style={{
-          position: 'absolute', top: 56, left: '50%', transform: 'translateX(-50%)',
-          zIndex: 10, padding: '6px 12px', background: 'transparent',
-          border: 'none', borderRadius: 8,
-          color: 'rgba(255,255,255,0.5)', fontSize: 11, cursor: 'pointer',
-          textDecoration: 'underline',
-        }}
-      >
-        Classic tower view
-      </button>
+        style={{ position: 'absolute', top: 158, left: 16, zIndex: 30 }} />
+      <GtaInfoBlock
+        title="Ω BABEL"
+        accent="#d4a24e"
+        hint={isTouch
+          ? 'The tower district. Left stick to walk or drive, swipe to look — the camera eases back behind you. Tap E to enter cars and the vault door. Start a mission with the M orbs.'
+          : 'The tower district. WASD to walk or drive, drag to look — the camera eases back behind you. E enters cars and the vault door. Start a mission with the M orbs.'}
+        hidden={info.infoHidden}
+        onTap={info.hideInfo}
+      />
 
       {/* Touch controls */}
-      <TouchControls input={sceneRef.current?.input} visible={isTouch} />
+      <TouchControls input={sceneRef.current?.input} visible={isTouch} bottomLift={controlsBottom} />
     </main>
   );
 }
