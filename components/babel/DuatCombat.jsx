@@ -551,7 +551,7 @@ export function DuatFireControls({ walkMode }) {
           type="button"
           aria-label="Fire weapon"
           onPointerDown={onFire}
-          className="fixed z-30 w-16 h-16 rounded-full border-2 border-amber-400/70 bg-black/60 text-amber-300 text-xs font-black tracking-[0.2em] uppercase shadow-[0_0_24px_rgba(212,162,78,0.45)] active:scale-95 touch-none select-none"
+          className="fixed z-30 w-16 h-16 rounded-full border-2 border-amber-400/70 bg-black/60 text-amber-300 text-xs font-black tracking-[0.2em] uppercase active:scale-95 touch-none select-none"
           style={{ right: '1rem', bottom: 'calc(12.5rem + env(safe-area-inset-bottom))' }}
         >
           Fire
