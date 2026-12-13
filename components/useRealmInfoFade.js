@@ -15,24 +15,43 @@
 // transition, the overlay goes instantly (still opacity, still no
 // hard removal from layout).
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 // One fade length for every realm — the same feel everywhere.
 export const REALM_INFO_FADE_MS = 600;
 
-export function useRealmInfoFade({ reduced = false } = {}) {
+export function useRealmInfoFade({ reduced = false, autoFadeMs = 0 } = {}) {
   const [infoHidden, setInfoHidden] = useState(false);
+  const timerRef = useRef(null);
+
+  // 7-second rule (Merlin, Dec 7-8, 2026): when autoFadeMs is set the
+  // overlay fades on its own that long after load, and again after
+  // every restore — a tap brings it back until it is clicked away or
+  // the timer runs out. Realms that pass nothing keep tap-to-fade.
+  const arm = useCallback(() => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    if (autoFadeMs > 0) {
+      timerRef.current = setTimeout(() => setInfoHidden(true), autoFadeMs);
+    }
+  }, [autoFadeMs]);
+
+  useEffect(() => {
+    arm();
+    return () => { if (timerRef.current) clearTimeout(timerRef.current); };
+  }, [arm]);
 
   // Fade out on any click/tap on the screen. Already hidden: no-op,
   // so repeated clicks never re-render.
   const fadeInfo = useCallback(() => {
+    if (timerRef.current) clearTimeout(timerRef.current);
     setInfoHidden((was) => (was ? was : true));
   }, []);
 
   // Bring the overlay back (the small Info button).
   const restoreInfo = useCallback(() => {
     setInfoHidden(false);
-  }, []);
+    arm();
+  }, [arm]);
 
   // Opacity only — the overlay stays mounted, keeps its place in
   // layout, and never swallows a click (it is pointer-events-none).
