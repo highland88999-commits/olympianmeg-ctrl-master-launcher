@@ -360,6 +360,7 @@ test('scene imports the sanctioned lib/gta modules (blocks.js grows the outskirt
   const imports = [...sceneSrc.matchAll(/from '(@\/lib\/gta\/[^']+)'/g)].map((m) => m[1]);
   assert.deepEqual([...imports].sort(), [
     '@/lib/gta/blocks.js',
+    '@/lib/gta/camera.js',
     '@/lib/gta/collisions.js',
     '@/lib/gta/input.js',
     '@/lib/gta/missions.js',
