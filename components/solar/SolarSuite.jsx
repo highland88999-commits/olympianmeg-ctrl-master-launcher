@@ -35,6 +35,13 @@ import {
 import { canLeaveHub, heliumFromStar } from '@/lib/ships/helium';
 import TexturePicker from './TexturePicker';
 import PlanetBuilder from './PlanetBuilder';
+import BaseInterior from './BaseInterior';
+import {
+  ensureSystemStructures, collectorState, creditStarHelium,
+  creditLiveHelium, collectStarHelium, isSystemOwner, baseInteriorFor,
+} from '@/lib/solar/bases';
+import { materialItemFor } from '@/lib/economy/materials';
+import { addItem } from '@/lib/backpack/backpack';
 import { blueprintsForElement, blueprintById, sizeRangeFor } from '@/lib/solar/blueprints';
 import { defaultWrapFor, graphicsAllowance } from '@/lib/solar/wraps';
 import { loadFleet, ownsAnyShip } from '@/lib/ships/fleet';
@@ -100,15 +107,49 @@ function OrbFace({ src, glyph }) {
   );
 }
 
-export function SystemView({ system, onClose, onSystemChange }) {
+export function SystemView({ system: rawSystem, onClose, onSystemChange, owner = false }) {
   const canvasRef = useRef(null);
   const wrapRef = useRef(null);
+  const sceneRef = useRef(null);
+  const openedAtRef = useRef(Date.now());
   const [infoHidden, setInfoHidden] = useState(false);
   const [building, setBuilding] = useState(false);
+  const [baseIndex, setBaseIndex] = useState(null);
+  const [notice, setNotice] = useState('');
+  const [tick, setTick] = useState(0);
+  // Round 4: port + bases guaranteed on view (legacy systems
+  // gain them here too); the owner's away-accrual is credited
+  // into the working copy at open and persisted on collect /
+  // close, never per frame.
+  const [system, setSystem] = useState(() => {
+    const ensured = ensureSystemStructures(rawSystem);
+    return owner ? creditStarHelium(ensured) : ensured;
+  });
   useEffect(() => {
     const t = setTimeout(() => setInfoHidden(true), 7000);
     return () => clearTimeout(t);
   }, []);
+  // A different system opened in the same view resets the
+  // working copy; same-system persists flow through
+  // handleSystemChange below so builder edits re-render live.
+  useEffect(() => {
+    if (rawSystem && rawSystem.id !== system.id) {
+      const ensured = ensureSystemStructures(rawSystem);
+      setSystem(owner ? creditStarHelium(ensured) : ensured);
+      openedAtRef.current = Date.now();
+      setBaseIndex(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rawSystem && rawSystem.id]);
+  function handleSystemChange(next) {
+    setSystem(next);
+    onSystemChange(next);
+  }
+  useEffect(() => {
+    if (!owner) return undefined;
+    const t = setInterval(() => setTick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [owner]);
   useEffect(() => {
     let scene = null;
     let cancelled = false;
@@ -116,14 +157,56 @@ export function SystemView({ system, onClose, onSystemChange }) {
       if (cancelled || !canvasRef.current) return;
       scene = createUserSystemScene(canvasRef.current, system, {});
       scene.setFreeLook(true);
+      sceneRef.current = scene;
     }).catch(() => {});
-    return () => { cancelled = true; if (scene) scene.dispose(); };
+    return () => { cancelled = true; sceneRef.current = null; if (scene) scene.dispose(); };
   }, [system]);
   const star = starById(system.stars[0] && system.stars[0].type);
+  // Helium waiting right now: away-accrual credited at open,
+  // plus live full-rate accrual while the owner is here.
+  const liveMinutes = owner ? (Date.now() - openedAtRef.current) / 60000 : 0;
+  const waitingByStar = system.stars.map((s, i) => {
+    const held = collectorState(system, i);
+    const live = Math.min(held.cap, held.accrued + held.rate * liveMinutes);
+    return Math.floor(live);
+  });
+  const waiting = waitingByStar.reduce((a, b) => a + b, 0);
+  void tick;
+
+  function persistLive() {
+    const elapsed = Date.now() - openedAtRef.current;
+    const credited = creditLiveHelium(system, elapsed);
+    openedAtRef.current = Date.now();
+    return credited;
+  }
+  function handleCollect(starIndex) {
+    if (!owner) return;
+    const { system: next, collected } = collectStarHelium(persistLive(), starIndex);
+    setSystem(next);
+    if (collected > 0) {
+      updateBackpack((rec) => addItem(rec, materialItemFor('helium', collected, 'star-base-collector')));
+      setNotice(`Banked ${collected} helium into your backpack.`);
+    } else {
+      setNotice('The collector is still gathering — no whole helium yet.');
+    }
+    onSystemChange(next);
+  }
+  function handleClose() {
+    if (owner) onSystemChange(persistLive());
+    onClose();
+  }
+  function handlePark() {
+    if (sceneRef.current) sceneRef.current.flyTo('port');
+    setNotice('Parked at your Venus port — the platform is yours. Visitors park at the edge.');
+  }
+  function handleEnterBase(index) {
+    if (sceneRef.current) sceneRef.current.flyTo(`base-${index + 1}`);
+    setBaseIndex(index);
+  }
   return (
     <div ref={wrapRef} style={{ position: 'fixed', inset: 0, zIndex: 91000, background: '#04060e' }}>
       <canvas ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block', touchAction: 'none' }} />
-      <button type="button" aria-label="Close system view" title="Close" onClick={onClose}
+      <button type="button" aria-label="Close system view" title="Close" onClick={handleClose}
         style={{ ...orbButtonStyle(52), position: 'absolute', left: 16, top: 'calc(env(safe-area-inset-top, 0px) + 16px)' }}>
         <span aria-hidden="true" style={{ fontSize: 22 }}>✕</span>
       </button>
@@ -137,6 +220,53 @@ export function SystemView({ system, onClose, onSystemChange }) {
         style={{ ...orbButtonStyle(56), position: 'absolute', right: 16, bottom: 'calc(env(safe-area-inset-bottom, 0px) + 84px)' }}>
         <span aria-hidden="true" style={{ fontSize: 20 }}>⚒</span>
       </button>
+      <button type="button" aria-label="Enter the star base through its portal" title="Enter base"
+        onClick={() => handleEnterBase(0)}
+        style={{ ...orbButtonStyle(56), position: 'absolute', right: 16, bottom: 'calc(env(safe-area-inset-bottom, 0px) + 152px)' }}>
+        <span aria-hidden="true" style={{ fontSize: 20 }}>⬢</span>
+      </button>
+      {owner && (
+        <button type="button" aria-label="Park at your Venus port" title="Park at port"
+          onClick={handlePark}
+          style={{ ...orbButtonStyle(56), position: 'absolute', right: 16, bottom: 'calc(env(safe-area-inset-bottom, 0px) + 220px)' }}>
+          <span aria-hidden="true" style={{ fontSize: 20 }}>⚓</span>
+        </button>
+      )}
+      {owner && (
+        <button type="button" aria-label={`Collect ${waiting} helium from your star bases`}
+          title="Collect helium" onClick={() => handleCollect('all')}
+          style={{
+            ...orbButtonStyle(64), position: 'absolute', right: 12,
+            bottom: 'calc(env(safe-area-inset-bottom, 0px) + 288px)',
+            flexDirection: 'column', gap: 0,
+          }}>
+          <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🎈</span>
+          <span aria-hidden="true" style={{ fontSize: 13, fontWeight: 800, lineHeight: 1.2 }}>{waiting}</span>
+        </button>
+      )}
+      {notice && (
+        <div role="status" style={{
+          position: 'absolute', left: '50%', transform: 'translateX(-50%)',
+          bottom: 'calc(env(safe-area-inset-bottom, 0px) + 68px)',
+          maxWidth: '92vw', textAlign: 'center',
+          background: 'rgba(6,10,24,0.9)', color: '#e8f2ff',
+          border: '1px solid rgba(103,232,249,0.4)', borderRadius: 999,
+          padding: '8px 16px', fontSize: 13,
+        }}>
+          {notice}
+        </div>
+      )}
+      {baseIndex !== null && (
+        <BaseInterior
+          system={system}
+          starIndex={baseIndex}
+          owner={owner}
+          waiting={waitingByStar[baseIndex] || 0}
+          onCollect={() => handleCollect(baseIndex)}
+          onClose={() => setBaseIndex(null)}
+          onSwitchBase={(i) => handleEnterBase(i)}
+        />
+      )}
       {building && (
         <div role="dialog" aria-label="Build on your planets" style={{
           position: 'absolute', inset: 0, overflowY: 'auto',
@@ -152,7 +282,7 @@ export function SystemView({ system, onClose, onSystemChange }) {
                 <span aria-hidden="true" style={{ fontSize: 20 }}>✕</span>
               </button>
             </div>
-            <PlanetBuilder system={system} onSystemChange={onSystemChange} />
+            <PlanetBuilder system={system} onSystemChange={handleSystemChange} />
           </div>
         </div>
       )}
@@ -168,6 +298,9 @@ export function SystemView({ system, onClose, onSystemChange }) {
           opacity: infoHidden ? 0 : 1, transition: 'opacity 600ms',
         }}>
         {star ? star.name : 'Star'} · {system.ringCount || 1} ring{(system.ringCount || 1) === 1 ? '' : 's'} · {system.planets.length} planet{system.planets.length === 1 ? '' : 's'} · {encodeCoordinates(system.coordinates)}
+        {owner
+          ? ` · your port + ${system.stars.length} base${system.stars.length === 1 ? '' : 's'} · ${waiting} helium waiting`
+          : ' · visiting — you park at the edge, the port is the owner’s'}
       </button>
     </div>
   );
@@ -640,6 +773,13 @@ export default function SolarSuite({ positionRef, pastBoundary, user }) {
                           </button>
                         ))}
                       </div>
+                      <div style={{ fontSize: 13, opacity: 0.9 }}>
+                        Your star gets a base beside it, entered through a neon portal —
+                        inside is {baseInteriorFor(baseInterior).source.toLowerCase()}.
+                        Your system also spawns its own Venus port where you park;
+                        visitors park at the edge. The base collector gathers your
+                        star&apos;s helium.
+                      </div>
                     </div>
 
                     <button type="button" onClick={birthPicked}
@@ -740,6 +880,10 @@ export default function SolarSuite({ positionRef, pastBoundary, user }) {
       {viewSystem && (
         <SystemView
           system={viewSystem}
+          owner={isSystemOwner(viewSystem, {
+            callsign: user || null,
+            deviceSystemIds: systemsStore.systems.map((s) => s.id),
+          })}
           onClose={() => setViewSystem(null)}
           onSystemChange={(next) => {
             const stamped = { ...next, updatedAtMs: Date.now() };

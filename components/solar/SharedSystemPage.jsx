@@ -11,10 +11,11 @@
 import { useEffect, useState } from 'react';
 import { SystemView } from './SolarSuite';
 import {
-  loadSystems, loadBookmarks, saveBookmarks, addBookmark,
+  loadSystems, saveSystems, loadBookmarks, saveBookmarks, addBookmark,
   bookmarkFor, encodeCoordinates,
 } from '@/lib/solar/systems';
-import { fetchSharedSystem } from '@/lib/solar/sync-client';
+import { fetchSharedSystem, pushSystem } from '@/lib/solar/sync-client';
+import { isSystemOwner } from '@/lib/solar/bases';
 import { travelPlan } from '@/lib/solar/sync';
 import { starById } from '@/lib/solar/stars';
 
@@ -148,8 +149,25 @@ export default function SharedSystemPage({ systemId }) {
       {viewing && system && (
         <SystemView
           system={system}
+          owner={isSystemOwner(system, {
+            callsign: typeof localStorage !== 'undefined'
+              ? localStorage.getItem('nexus_user') : null,
+            deviceSystemIds: loadSystems().systems.map((s) => s.id),
+          })}
           onClose={() => setViewing(false)}
-          onSystemChange={() => {}}
+          onSystemChange={(next) => {
+            // Only the owner's own device copy persists (helium
+            // collection, base state); a visitor's view never
+            // writes the owner's system.
+            const store = loadSystems();
+            if (!store.systems.some((s) => s.id === next.id)) return;
+            const stamped = { ...next, updatedAtMs: Date.now() };
+            saveSystems({
+              v: 1,
+              systems: store.systems.map((s) => (s.id === stamped.id ? stamped : s)),
+            });
+            pushSystem(stamped).catch(() => {});
+          }}
         />
       )}
     </main>

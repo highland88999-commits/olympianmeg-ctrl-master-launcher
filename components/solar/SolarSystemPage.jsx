@@ -19,6 +19,7 @@ import { archetypeById } from '@/lib/solar/planets';
 import { graphicsAllowance } from '@/lib/solar/wraps';
 import { systemSharePath } from '@/lib/solar/systems';
 import { syncSystems, pushSystem, syncStatusLine } from '@/lib/solar/sync-client';
+import { isSystemOwner } from '@/lib/solar/bases';
 
 const chipStyle = (active) => ({
   border: `1px solid ${active ? '#67e8f9' : 'rgba(103,232,249,0.3)'}`,
@@ -147,6 +148,11 @@ export default function SolarSystemPage() {
       {viewSystem && (
         <SystemView
           system={viewSystem}
+          owner={isSystemOwner(viewSystem, {
+            callsign: typeof localStorage !== 'undefined'
+              ? localStorage.getItem('nexus_user') : null,
+            deviceSystemIds: store.systems.map((s) => s.id),
+          })}
           onClose={() => setViewSystem(null)}
           onSystemChange={handleSystemChange}
         />
