@@ -134,12 +134,21 @@ function programsFor(key, sat, t) {
     return {
       title,
       subtitle,
-      programs: FLOORS.map((f) => ({
-        key: `babel-floor-${f.id}`,
-        name: f.name,
-        sub: f.subtitle,
-        route: f.kind === 'route' ? f.route : `/babel?floor=${f.id}`,
-      })),
+      programs: [
+        ...FLOORS.map((f) => ({
+          key: `babel-floor-${f.id}`,
+          name: f.name,
+          sub: f.subtitle,
+          route: f.kind === 'route' ? f.route : `/babel?floor=${f.id}`,
+        })),
+        // Street level (Dec 12, 2026): the GTA district under the tower.
+        {
+          key: 'babel-district',
+          name: 'The District',
+          sub: 'Tower district — walk, drive, missions',
+          route: '/babel/district',
+        },
+      ],
     };
   }
   // Planet lists (Merlin, 2026-12-05): tapping Jupiter / Mars in the
