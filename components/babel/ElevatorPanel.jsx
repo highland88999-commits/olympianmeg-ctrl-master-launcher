@@ -71,7 +71,7 @@ export default function ElevatorPanel({ floors, onSelect, reduced }) {
     <div className="absolute bottom-0 left-0 right-0 p-3 sm:p-5 pb-[calc(4.5rem+env(safe-area-inset-bottom))]">
       <div className="max-w-2xl mx-auto rounded-xl border border-amber-500/25 backdrop-blur-md p-3 sm:p-4 relative"
         style={aphroPanel({ backgroundColor: 'rgba(10,4,8,0.66)' })}>
-        <p className="text-[10px] font-bold tracking-[0.3em] text-zinc-500 uppercase mb-2 text-center pr-12">
+        <p className="text-[10px] font-bold tracking-[0.3em] text-zinc-500 uppercase mb-2 text-center pl-12">
           Elevator — choose a floor
         </p>
         <button
@@ -79,7 +79,7 @@ export default function ElevatorPanel({ floors, onSelect, reduced }) {
           onClick={toggle}
           aria-label="Collapse elevator menu"
           title="Collapse"
-          className="absolute top-2 right-2 w-[44px] h-[44px] rounded-full border border-amber-500/30 text-amber-200/80 flex items-center justify-center hover:bg-amber-500/20 active:scale-95"
+          className="absolute top-2 left-2 w-[44px] h-[44px] rounded-full border border-amber-500/30 text-amber-200/80 flex items-center justify-center hover:bg-amber-500/20 active:scale-95"
         >
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="m6 9 6 6 6-6" />
