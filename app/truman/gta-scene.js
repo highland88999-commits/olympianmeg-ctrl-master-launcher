@@ -16,6 +16,7 @@ import { createVehicle, updateVehicle, enterVehicle, exitVehicle, nearestVehicle
 import { createWanted, commitCrime, updateWanted, updateCop, checkBusted, resetWanted } from '@/lib/gta/wanted.js';
 import { createMission, updateMission, startMission, currentObjective, MISSION_STATE, TRUMAN_MISSIONS } from '@/lib/gta/missions.js';
 import { createInput } from '@/lib/gta/input.js';
+import { easeCamYaw, shouldEaseCam, GTA_LOOK_HOLD_MS } from '@/lib/gta/camera.js';
 import { findClearSpot, buildColliders } from '@/lib/gta/collisions.js';
 import { ChunkRing } from '@/lib/infinite/streaming.js';
 import { generateTownBlock, blocksInChunk, isHomeBlock } from '@/lib/gta/blocks.js';
@@ -626,6 +627,7 @@ export function createTrumanGTAScene(canvas, opts = {}) {
   input.attach();
 
   let camYaw = 0, camPitch = 0.35, camDist = 8;
+  let lookHoldUntil = 0; // manual-look hold for the ease-back law
   let simTime = 0.3; // morning
 
   const sunDir = new THREE.Vector3();
@@ -728,6 +730,18 @@ export function createTrumanGTAScene(canvas, opts = {}) {
       if (mesh) { mesh.position.set(v.x, 0, v.z); mesh.rotation.y = v.heading; }
     } else {
       updatePlayer(player, inp, camYaw, activeColliders, dt);
+    }
+
+    // Camera ease-back (universal controls): centred behind the
+    // direction of travel once a manual look is released.
+    if (shouldEaseCam({
+      moveY: inp.moveY, inVehicle: !!player.inVehicle,
+      vehicleSpeed: player.inVehicle ? player.inVehicle.speed : 0,
+      playerSpeed: Math.hypot(player.vx, player.vz),
+      now, holdUntil: lookHoldUntil,
+    })) {
+      camYaw = easeCamYaw(camYaw,
+        player.inVehicle ? player.inVehicle.heading : player.heading, dt);
     }
 
     playerMesh.position.set(player.x, player.y + 1.0, player.z);
@@ -885,8 +899,26 @@ export function createTrumanGTAScene(canvas, opts = {}) {
       groundTileMat.dispose();
       renderer.dispose();
     },
-    setCamYaw(yaw) { camYaw = yaw; },
+    setCamYaw(yaw) { camYaw = yaw; lookHoldUntil = performance.now() + GTA_LOOK_HOLD_MS; },
+    setCamPitch(pitch) { camPitch = Math.max(0.1, Math.min(1.2, pitch)); },
     getCamYaw() { return camYaw; },
+    getCamPitch() { return camPitch; },
+    // Persistence pose (Dec 12 treatment): where the player stands
+    // + where the camera looks. setPose is the restore / BASE path —
+    // it steps out of any vehicle first, never traps the player.
+    getPose() { return { x: player.x, y: 0, z: player.z, yaw: camYaw, pitch: 0 }; },
+    setPose(pose) {
+      if (!pose || !Number.isFinite(pose.x) || !Number.isFinite(pose.z)) return;
+      if (player.inVehicle) exitVehicle(player);
+      player.x = pose.x; player.z = pose.z; player.y = 0;
+      player.vx = 0; player.vz = 0;
+      if (Number.isFinite(pose.yaw)) {
+        camYaw = pose.yaw;
+        player.heading = pose.yaw + Math.PI;
+      }
+      lookHoldUntil = performance.now() + GTA_LOOK_HOLD_MS;
+    },
+    getSpawn() { return { x: 10, y: 0, z: 10, yaw: 0, pitch: 0 }; },
     startMission(id) {
       const m = missions.find(x => x.id === id);
       if (m && m.state !== 'active') {
