@@ -52,6 +52,10 @@ import {
 } from '@/lib/solar/sync-client';
 import { travelPlan } from '@/lib/solar/sync';
 import { systemContext } from '@/lib/solar/alterations';
+import { systemCustomGraphics } from '@/lib/solar/custom-graphics';
+import {
+  reportCustomGraphic, listMyCustomGraphics,
+} from '@/lib/solar/custom-graphics-client';
 
 const ORB_FACE = texturePath('solar-suite-orb');
 const PANEL_HEADER = texturePath('solar-suite-panel-header');
@@ -116,6 +120,9 @@ export function SystemView({ system: rawSystem, onClose, onSystemChange, owner =
   const [infoHidden, setInfoHidden] = useState(false);
   const [building, setBuilding] = useState(false);
   const [directing, setDirecting] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [graphicStatuses, setGraphicStatuses] = useState({});
+  const [sceneEpoch, setSceneEpoch] = useState(0);
   const [baseIndex, setBaseIndex] = useState(null);
   const [notice, setNotice] = useState('');
   const [tick, setTick] = useState(0);
@@ -162,7 +169,7 @@ export function SystemView({ system: rawSystem, onClose, onSystemChange, owner =
       sceneRef.current = scene;
     }).catch(() => {});
     return () => { cancelled = true; sceneRef.current = null; if (scene) scene.dispose(); };
-  }, [system]);
+  }, [system, sceneEpoch]);
   const star = starById(system.stars[0] && system.stars[0].type);
   // Helium waiting right now: away-accrual credited at open,
   // plus live full-rate accrual while the owner is here.
@@ -205,6 +212,31 @@ export function SystemView({ system: rawSystem, onClose, onSystemChange, owner =
     if (sceneRef.current) sceneRef.current.flyTo(`base-${index + 1}`);
     setBaseIndex(index);
   }
+  // Round 7: planets wearing the owner's own graphic. A visitor
+  // can report one (takedown first — it hides at once); the owner
+  // sees each graphic's status here.
+  const wornGraphics = systemCustomGraphics(system);
+  async function handleReportGraphic(graphicId) {
+    const result = await reportCustomGraphic(graphicId);
+    setNotice(result.message || 'That report could not be sent.');
+    if (result.status === 'ok') {
+      setGraphicStatuses((prev) => ({ ...prev, [graphicId]: result.graphicStatus }));
+      // Rebuild the scene so the hidden graphic stops showing
+      // in this view too — the wrap underneath takes over.
+      setSceneEpoch((n) => n + 1);
+    }
+  }
+  async function openReporting() {
+    setReporting((r) => !r);
+    if (owner) {
+      const result = await listMyCustomGraphics();
+      if (result.status === 'ok') {
+        const byId = {};
+        for (const g of result.graphics) byId[g.id] = g.status;
+        setGraphicStatuses(byId);
+      }
+    }
+  }
   return (
     <div ref={wrapRef} style={{ position: 'fixed', inset: 0, zIndex: 91000, background: '#04060e' }}>
       <canvas ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block', touchAction: 'none' }} />
@@ -217,6 +249,15 @@ export function SystemView({ system: rawSystem, onClose, onSystemChange, owner =
         style={{ ...orbButtonStyle(52), position: 'absolute', right: 16, top: 'calc(env(safe-area-inset-top, 0px) + 16px)' }}>
         <span aria-hidden="true" style={{ fontSize: 20 }}>⛶</span>
       </button>
+      {wornGraphics.length > 0 && (
+        <button type="button"
+          aria-label={owner ? 'Your own graphics on these planets' : 'Report a planet graphic'}
+          title={owner ? 'Your graphics' : 'Report a graphic'}
+          aria-pressed={reporting} onClick={openReporting}
+          style={{ ...orbButtonStyle(56), position: 'absolute', left: 16, bottom: 'calc(env(safe-area-inset-bottom, 0px) + 84px)' }}>
+          <span aria-hidden="true" style={{ fontSize: 20 }}>⚑</span>
+        </button>
+      )}
       <button type="button" aria-label="Build on your planets" title="Build"
         aria-pressed={building} onClick={() => setBuilding((b) => !b)}
         style={{ ...orbButtonStyle(56), position: 'absolute', right: 16, bottom: 'calc(env(safe-area-inset-bottom, 0px) + 84px)' }}>
@@ -275,6 +316,55 @@ export function SystemView({ system: rawSystem, onClose, onSystemChange, owner =
           onClose={() => setBaseIndex(null)}
           onSwitchBase={(i) => handleEnterBase(i)}
         />
+      )}
+      {reporting && wornGraphics.length > 0 && (
+        <div role="dialog" aria-label="Planet graphics" style={{
+          position: 'absolute', inset: 0, overflowY: 'auto',
+          background: 'rgba(4,6,14,0.96)', color: '#e8f2ff',
+          padding: 'calc(env(safe-area-inset-top, 0px) + 76px) 1rem calc(env(safe-area-inset-bottom, 0px) + 1.5rem)',
+          WebkitOverflowScrolling: 'touch',
+        }}>
+          <div style={{ maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <div style={{ fontSize: 18, fontWeight: 800 }}>
+                {owner ? 'Your own graphics' : 'Report a planet graphic'}
+              </div>
+              <button type="button" aria-label="Close graphics" title="Close"
+                onClick={() => setReporting(false)} style={orbButtonStyle(48)}>
+                <span aria-hidden="true" style={{ fontSize: 20 }}>✕</span>
+              </button>
+            </div>
+            <div style={{ fontSize: 14, lineHeight: 1.5 }}>
+              {owner
+                ? 'These planets wear your own pictures. If a visitor reports one, it hides at once while the house reviews it, and its status shows here.'
+                : 'These planets wear the owner’s own pictures. Reporting one hides it at once while the house reviews it.'}
+            </div>
+            {wornGraphics.map(({ planetId, graphicId }) => {
+              const planet = system.planets.find((p) => p.id === planetId);
+              const arch = planet ? archetypeById(planet.archetypeId || planet.kind) : null;
+              const status = graphicStatuses[graphicId];
+              return (
+                <div key={graphicId} style={{
+                  ...cardStyle, display: 'flex', gap: 10,
+                  alignItems: 'center', flexWrap: 'wrap',
+                }}>
+                  <span style={{ flex: 1, minWidth: 160, fontSize: 14 }}>
+                    {arch ? arch.name : 'Planet'} planet — owner’s own graphic
+                    {status === 'hidden' ? ' · hidden while the house reviews a report' : ''}
+                    {status === 'removed' ? ' · removed by the house' : ''}
+                    {owner && status === 'ready' ? ' · showing' : ''}
+                  </span>
+                  {!owner && status !== 'hidden' && status !== 'removed' && (
+                    <button type="button" style={chipStyle(false)}
+                      onClick={() => handleReportGraphic(graphicId)}>
+                      Report this graphic
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
       )}
       {building && (
         <div role="dialog" aria-label="Build on your planets" style={{
@@ -799,7 +889,21 @@ export default function SolarSuite({ positionRef, pastBoundary, user }) {
                                 currentWrapId={picks[dressPick].wrapId || (defaultWrapFor(picks[dressPick].archetypeId) || {}).wrapId}
                                 onSelect={(wrapId) => {
                                   setPickField(dressPick, 'wrapId', wrapId);
+                                  setPickField(dressPick, 'customGraphicId', null);
                                   setNotice('Surface wrap picked — it is born wearing it.');
+                                }}
+                                customGraphic={{
+                                  enabled: picks[dressPick].source === 'scratch',
+                                  reason: 'Your own graphic dresses a planet you built from scratch. This one is pre-built, so it wears catalog wraps.',
+                                  currentGraphicId: picks[dressPick].customGraphicId || null,
+                                  onApply: (graphic) => {
+                                    setPickField(dressPick, 'customGraphicId', graphic.id);
+                                    setNotice('Your own graphic picked — the planet is born wearing it.');
+                                  },
+                                  onRemove: () => {
+                                    setPickField(dressPick, 'customGraphicId', null);
+                                    setNotice('Your graphic is off — the wrap underneath shows.');
+                                  },
                                 }}
                               />
                               <div style={{ fontWeight: 700 }}>Starting blueprint (optional)</div>

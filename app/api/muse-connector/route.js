@@ -112,6 +112,7 @@ import {
 import {
   rowToSystem, systemToRow, definitionFits, isTableMissingError,
 } from '@/lib/solar/sync';
+import { isCustomGraphicId } from '@/lib/solar/custom-graphics';
 
 const REGISTRY_NOT_READY = 'The connector registry is not set up yet. The keeper is still wiring it — try again once the brain upgrade has run.';
 
@@ -622,7 +623,48 @@ export const POST = apiGuard(async function POST(req) {
 
     const system = rowToSystem(row);
     if (!system) return NextResponse.json({ error: 'That system record could not be read.' }, { status: 500 });
-    const result = applyAlteration(system, alteration, { confirm: body.confirm === true });
+
+    // Round 7 custom graphics: a direction naming the owner's own
+    // graphic is verified against the live record in this same
+    // request — the graphic must belong to this account and be
+    // 'ready'. A Muse can never wear someone else's picture, or
+    // a hidden one, onto a planet; the executor refuses anything
+    // not verified here. The graphic itself is uploaded by the
+    // owner in the suite — a Muse cannot upload.
+    const namedGraphicId = alteration.customGraphicId
+      || (alteration.pick && alteration.pick.customGraphicId)
+      || null;
+    const verifiedCustomGraphicIds = [];
+    if (namedGraphicId) {
+      if (!isCustomGraphicId(namedGraphicId)) {
+        return NextResponse.json(
+          { error: alterationErrorText('custom-graphic-not-verified') },
+          { status: 400 },
+        );
+      }
+      const { data: graphic, error: graphicErr } = await admin
+        .from('solar_custom_graphics')
+        .select('id, owner_id, status')
+        .eq('id', namedGraphicId)
+        .maybeSingle();
+      if (graphicErr) {
+        return isTableMissingError(graphicErr)
+          ? NextResponse.json({ error: 'Your own graphic storage is not set up on the server yet. Catalog wraps work as always.' }, { status: 503 })
+          : NextResponse.json({ error: 'Could not check that graphic.' }, { status: 500 });
+      }
+      if (!graphic || graphic.owner_id !== userId || graphic.status !== 'ready') {
+        return NextResponse.json(
+          { error: alterationErrorText('custom-graphic-not-verified') },
+          { status: 403 },
+        );
+      }
+      verifiedCustomGraphicIds.push(graphic.id);
+    }
+
+    const result = applyAlteration(system, alteration, {
+      confirm: body.confirm === true,
+      verifiedCustomGraphicIds,
+    });
     if (result.error) {
       return NextResponse.json(
         { error: alterationErrorText(result.error), reasons: result.reasons || undefined },

@@ -6,15 +6,23 @@
 // showing the texture LIVE ON THE ACTUAL COMPONENT it would dress
 // (planet surface / building wall / landscape ground / hull),
 // with a select button that applies it to that component only.
-// The custom-graphics slot sits at the end of the table — the
-// hook Round 7 fills; this round it says "coming soon" plainly.
+// The custom-graphics square sits at the end of the table
+// (Round 7, plan §6): tap it and the upload expands underneath
+// — JPEG/PNG/WebP up to 8 MB, private to your planet, never in
+// the catalog, visitors who see it can report it (takedown
+// first). It dresses from-scratch planet surfaces; elsewhere
+// the square says why plainly.
 //
 // Wraps are mirrored in every edge and their light animates in
 // the scene (lib/solar/render.js); the preview drifts the same
 // way so the pick reads alive before it is applied.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { pickerWraps, CUSTOM_GRAPHICS_HOOK } from '@/lib/solar/wraps';
+import {
+  uploadCustomGraphic, listMyCustomGraphics, deleteCustomGraphic,
+  CUSTOM_GRAPHIC_ACCEPT,
+} from '@/lib/solar/custom-graphics-client';
 
 const PAGE = 60;
 
@@ -50,10 +58,66 @@ export default function TexturePicker({
   componentLabel = 'planet surface',
   currentWrapId = null,
   onSelect,
+  // Round 7: { enabled, reason, currentGraphicId, onApply,
+  // onRemove } — enabled only on a from-scratch planet surface
+  // (the decided scope); reason says why not, in plain words.
+  customGraphic = null,
 }) {
   const [search, setSearch] = useState('');
   const [expandedId, setExpandedId] = useState(null);
   const [shown, setShown] = useState(PAGE);
+  const [customOpen, setCustomOpen] = useState(false);
+  const [customFile, setCustomFile] = useState(null);
+  const [customStatus, setCustomStatus] = useState('');
+  const [customBusy, setCustomBusy] = useState(false);
+  const [myGraphics, setMyGraphics] = useState(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+
+  const customEnabled = !!(customGraphic && customGraphic.enabled);
+
+  useEffect(() => {
+    if (!customOpen || !customEnabled) return undefined;
+    let cancelled = false;
+    listMyCustomGraphics().then((result) => {
+      if (cancelled) return;
+      if (result.status === 'ok') setMyGraphics(result.graphics);
+      else setCustomStatus(result.message || 'Your graphics could not be loaded.');
+    });
+    return () => { cancelled = true; };
+  }, [customOpen, customEnabled]);
+
+  async function handleUpload() {
+    if (!customFile || customBusy) return;
+    setCustomBusy(true);
+    setCustomStatus('Uploading your picture…');
+    const result = await uploadCustomGraphic(customFile);
+    setCustomBusy(false);
+    if (result.status !== 'ok') {
+      setCustomStatus(result.message || 'That upload did not work.');
+      return;
+    }
+    setCustomFile(null);
+    setMyGraphics((prev) => [result.graphic, ...(prev || [])]);
+    setCustomStatus('Your picture is in — it now dresses this surface.');
+    if (customGraphic.onApply) customGraphic.onApply(result.graphic);
+  }
+
+  async function handleDelete(graphic) {
+    if (customBusy) return;
+    setCustomBusy(true);
+    const result = await deleteCustomGraphic(graphic.id);
+    setCustomBusy(false);
+    setConfirmDeleteId(null);
+    if (result.status !== 'ok') {
+      setCustomStatus(result.message || 'That graphic could not be deleted.');
+      return;
+    }
+    setMyGraphics((prev) => (prev || []).filter((g) => g.id !== graphic.id));
+    setCustomStatus('Deleted for good. Any planet wearing it shows the wrap underneath.');
+    if (customGraphic.currentGraphicId === graphic.id && customGraphic.onRemove) {
+      customGraphic.onRemove();
+    }
+  }
 
   const wraps = useMemo(
     () => pickerWraps({ element, search }),
@@ -122,20 +186,26 @@ export default function TexturePicker({
             </button>
           );
         })}
-        {/* The custom-graphics hook (Round 7 fills it). */}
+        {/* Your own graphic (Round 7): tap to expand the upload. */}
         <button
           type="button"
-          disabled
-          aria-label={`${CUSTOM_GRAPHICS_HOOK.label} — ${CUSTOM_GRAPHICS_HOOK.note}`}
-          title={CUSTOM_GRAPHICS_HOOK.note}
+          aria-expanded={customOpen}
+          aria-label={`${CUSTOM_GRAPHICS_HOOK.label} — ${customEnabled
+            ? CUSTOM_GRAPHICS_HOOK.note
+            : (customGraphic && customGraphic.reason) || CUSTOM_GRAPHICS_HOOK.note}`}
+          title={customEnabled
+            ? CUSTOM_GRAPHICS_HOOK.note
+            : (customGraphic && customGraphic.reason) || CUSTOM_GRAPHICS_HOOK.note}
+          onClick={() => { setCustomOpen((o) => !o); setExpandedId(null); }}
           style={{
-            aspectRatio: '1 / 1', padding: 4, cursor: 'not-allowed',
-            borderRadius: 8, border: '2px dashed rgba(232,121,249,0.55)',
+            aspectRatio: '1 / 1', padding: 4, cursor: 'pointer',
+            borderRadius: 8,
+            border: `2px dashed ${customOpen ? '#e879f9' : 'rgba(232,121,249,0.55)'}`,
             background: 'rgba(40,10,48,0.6)', color: '#f0abfc',
             fontSize: 10, lineHeight: 1.25,
           }}
         >
-          Your own graphic — coming soon
+          Your own graphic{customGraphic && customGraphic.currentGraphicId ? ' ✓' : ''}
         </button>
       </div>
 
@@ -167,6 +237,115 @@ export default function TexturePicker({
                 Close
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {customOpen && (
+        <div
+          aria-live="polite"
+          style={{
+            border: '1px solid rgba(232,121,249,0.45)', borderRadius: 14,
+            background: 'rgba(24,8,32,0.92)', padding: 12,
+            display: 'flex', flexDirection: 'column', gap: 8,
+          }}
+        >
+          <div style={{ fontWeight: 800, fontSize: 15 }}>Your own graphic</div>
+          {customEnabled ? (
+            <>
+              <div style={{ fontSize: 13, opacity: 0.92, lineHeight: 1.5 }}>
+                Bring your own picture for the {componentLabel} — JPEG, PNG or
+                WebP, up to 8 MB. It stays private to your planet: never in the
+                house catalog, never in any public list, only seen by people who
+                visit your system. Anyone who sees it can report it, and a report
+                hides it at once while the house reviews it.
+              </div>
+              {customGraphic.currentGraphicId && (
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <span style={{ fontSize: 13 }}>This surface wears your own graphic now.</span>
+                  <button
+                    type="button"
+                    style={chipStyle(false)}
+                    onClick={() => { if (customGraphic.onRemove) customGraphic.onRemove(); }}
+                  >
+                    Take my graphic off
+                  </button>
+                </div>
+              )}
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <input
+                  type="file"
+                  accept={CUSTOM_GRAPHIC_ACCEPT}
+                  aria-label="Pick your picture"
+                  onChange={(e) => setCustomFile(e.target.files && e.target.files[0] ? e.target.files[0] : null)}
+                  style={{ fontSize: 13, maxWidth: '100%' }}
+                />
+                <button
+                  type="button"
+                  style={chipStyle(!!customFile && !customBusy)}
+                  disabled={!customFile || customBusy}
+                  onClick={handleUpload}
+                >
+                  {customBusy ? 'Working…' : 'Upload and wear it'}
+                </button>
+              </div>
+              {myGraphics && myGraphics.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700 }}>Your graphics</div>
+                  {myGraphics.map((g) => (
+                    <div key={g.id} style={{
+                      display: 'flex', gap: 8, flexWrap: 'wrap',
+                      alignItems: 'center', fontSize: 13,
+                    }}>
+                      <span style={{ flex: 1, minWidth: 140 }}>
+                        {g.name}
+                        {g.status === 'hidden' ? ' — hidden while the house reviews a report' : ''}
+                        {g.status === 'removed' ? ' — removed by the house' : ''}
+                        {g.status === 'uploading' ? ' — still uploading' : ''}
+                        {customGraphic.currentGraphicId === g.id ? ' — worn here now' : ''}
+                      </span>
+                      {g.status === 'ready' && customGraphic.currentGraphicId !== g.id && (
+                        <button
+                          type="button"
+                          style={chipStyle(false)}
+                          onClick={() => { if (customGraphic.onApply) customGraphic.onApply(g); }}
+                        >
+                          Wear this one
+                        </button>
+                      )}
+                      {confirmDeleteId === g.id ? (
+                        <>
+                          <span>Delete for good?</span>
+                          <button type="button" style={chipStyle(true)} onClick={() => handleDelete(g)}>
+                            Yes, delete it
+                          </button>
+                          <button type="button" style={chipStyle(false)} onClick={() => setConfirmDeleteId(null)}>
+                            Keep it
+                          </button>
+                        </>
+                      ) : (
+                        <button type="button" style={chipStyle(false)} onClick={() => setConfirmDeleteId(g.id)}>
+                          Delete
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+            <div style={{ fontSize: 13, opacity: 0.92, lineHeight: 1.5 }}>
+              {(customGraphic && customGraphic.reason)
+                || 'Your own graphic dresses a from-scratch planet surface.'}
+            </div>
+          )}
+          {customStatus && (
+            <div role="status" style={{ fontSize: 13 }}>{customStatus}</div>
+          )}
+          <div>
+            <button type="button" style={chipStyle(false)} onClick={() => setCustomOpen(false)}>
+              Close
+            </button>
           </div>
         </div>
       )}

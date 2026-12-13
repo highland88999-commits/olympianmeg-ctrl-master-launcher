@@ -135,9 +135,10 @@ describe('alteration vocabulary executor', () => {
     assert.equal(applyAlteration(system, {
       op: 'planet.wrap', planetId: 'planet-1', wrapId: 'god-planet-zeus',
     }).error, 'unknown-wrap');
+    // Round 7: own graphic is directed by id, not the sentinel
     assert.equal(applyAlteration(system, {
       op: 'planet.wrap', planetId: 'planet-1', wrapId: 'custom-graphic',
-    }).error, 'custom-graphics-coming-soon');
+    }).error, 'custom-graphic-needs-id');
     const resized = applyAlteration(system, { op: 'planet.resize', planetId: 'planet-1', radius: 99 });
     assert.equal(resized.system.planets[0].radius, 20);
     assert.match(resized.summary, /slider range/);
@@ -280,7 +281,7 @@ describe('alteration vocabulary executor', () => {
   });
 
   it('error text is plain words', () => {
-    assert.match(alterationErrorText('custom-graphics-coming-soon'), /coming soon/);
+    assert.match(alterationErrorText('custom-graphic-not-verified'), /not verified/);
     assert.match(alterationErrorText('last-planet'), /at least one planet/);
   });
 });

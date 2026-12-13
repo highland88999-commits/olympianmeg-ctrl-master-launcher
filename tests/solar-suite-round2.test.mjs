@@ -59,8 +59,8 @@ test('picker offers current wraps only — no god/Vault/alternate/unassigned', (
   assert.equal(pickerWraps({ element: 'volcanic' })[0].id, 'ghost-rider-lava-walls');
   assert.equal(pickerWraps({ element: 'ocean' })[0].id, 'ocean-water');
   assert.ok(pickerWraps({ search: 'lava' }).every((t) => t.id.includes('lava') || t.name.toLowerCase().includes('lava')));
-  // custom graphics hook present but inert (Round 7)
-  assert.equal(CUSTOM_GRAPHICS_HOOK.available, false);
+  // custom graphics hook live since Round 7 (upload + guard)
+  assert.equal(CUSTOM_GRAPHICS_HOOK.available, true);
 });
 
 test('wrap light animates: ocean drift law, lava flicker', () => {

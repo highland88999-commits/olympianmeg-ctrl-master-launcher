@@ -19,6 +19,7 @@ import {
   resizePlacement, removePlacement, applyPlacementWrap, sizeRangeFor,
 } from '@/lib/solar/blueprints';
 import { planetWrap, graphicsAllowance } from '@/lib/solar/wraps';
+import { applyCustomGraphic, removeCustomGraphic } from '@/lib/solar/custom-graphics';
 
 const chipStyle = (active) => ({
   border: `1px solid ${active ? '#67e8f9' : 'rgba(103,232,249,0.3)'}`,
@@ -140,6 +141,23 @@ export default function PlanetBuilder({ system, onSystemChange }) {
                 'Planet surface dressed — see it live in the system view.',
               );
             }
+          }}
+          customGraphic={{
+            // Round 7: your own graphic dresses a from-scratch
+            // planet surface (the decided scope, plan §6).
+            enabled: !dressPlacement && planet.source === 'scratch',
+            reason: dressPlacement
+              ? 'Your own graphic dresses a from-scratch planet surface. Placed blueprints wear catalog wraps for now.'
+              : 'Your own graphic dresses a planet you built from scratch. This one is pre-built, so it wears catalog wraps — build one from scratch to wear your own picture.',
+            currentGraphicId: planet.customGraphicId || null,
+            onApply: (graphic) => commit(
+              applyCustomGraphic(system, planet.id, graphic.id),
+              'Your own graphic is on the planet — see it live in the system view.',
+            ),
+            onRemove: () => commit(
+              removeCustomGraphic(system, planet.id),
+              'Your graphic is off — the wrap underneath shows again.',
+            ),
           }}
         />
       </section>
