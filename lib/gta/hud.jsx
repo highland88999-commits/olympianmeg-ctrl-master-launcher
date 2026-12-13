@@ -3,7 +3,7 @@
 
 'use client';
 
-import { useRef, useEffect, useState } from 'react';
+import { useRef, useEffect, useState, useCallback } from 'react';
 
 export function WantedStars({ stars }) {
   return (
@@ -209,7 +209,8 @@ export function MissionTracker({ mission }) {
   return (
     <div style={{
       background: 'rgba(0,0,0,0.6)', borderLeft: '3px solid #facc15',
-      padding: '8px 12px', borderRadius: '0 8px 8px 0', maxWidth: 260,
+      padding: '8px 12px', borderRadius: '0 8px 8px 0',
+      maxWidth: 'min(260px, calc(100vw - 196px))',
     }}>
       <div style={{ fontSize: 12, fontWeight: 700, color: '#facc15', letterSpacing: 1 }}>{mission.title}</div>
       {obj && <div style={{ fontSize: 13, color: '#fff', marginTop: 4 }}>{obj.label}</div>}
@@ -269,5 +270,125 @@ export function TouchControls({ input, onAction, visible, bottomLift = 20 }) {
         >E</button>
       </div>
     </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// GTA treatment shell pieces (Merlin, Dec 12, 2026): plain circle orbs
+// only under the game screen (fullscreen top-right, no glowing orb
+// visuals), and the 7-second world info block — fades 7 s after load,
+// tap the INFO orb to bring it back, tap the block to fade it again.
+// Shared by Mega City / Truman / Babel district so the law cannot
+// drift per page.
+// ---------------------------------------------------------------------------
+
+/** World info block lifetime before it fades, ms (the 7-second rule). */
+export const GTA_INFO_FADE_MS = 7000;
+
+export function useGtaInfoFade() {
+  const [infoHidden, setInfoHidden] = useState(false);
+  const timerRef = useRef(null);
+  const arm = useCallback(() => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => setInfoHidden(true), GTA_INFO_FADE_MS);
+  }, []);
+  useEffect(() => {
+    arm();
+    return () => { if (timerRef.current) clearTimeout(timerRef.current); };
+  }, [arm]);
+  const restoreInfo = useCallback(() => { setInfoHidden(false); arm(); }, [arm]);
+  const hideInfo = useCallback(() => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    setInfoHidden(true);
+  }, []);
+  return { infoHidden, restoreInfo, hideInfo };
+}
+
+/** One plain circle orb control. Label inside, full name in aria. */
+export function GtaOrb({ label, sub, ariaLabel, onClick, disabled, accent = '#ffffff', style }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={ariaLabel || label}
+      title={ariaLabel || label}
+      style={{
+        width: 56, height: 56, minWidth: 56, minHeight: 56,
+        borderRadius: '50%',
+        background: 'rgba(0,0,0,0.62)',
+        border: `1px solid ${accent}`,
+        color: accent, cursor: disabled ? 'default' : 'pointer',
+        display: 'inline-flex', flexDirection: 'column',
+        alignItems: 'center', justifyContent: 'center', gap: 0,
+        fontSize: 11, fontWeight: 800, letterSpacing: 0.5,
+        lineHeight: 1.15, padding: 4, textAlign: 'center',
+        opacity: disabled ? 0.45 : 1, touchAction: 'none',
+        ...style,
+      }}
+    >
+      <span>{label}</span>
+      {sub ? <span style={{ fontSize: 9, fontWeight: 600, opacity: 0.75 }}>{sub}</span> : null}
+    </button>
+  );
+}
+
+/** The 7-second world info block: title + how to play. Sits in the
+ *  free band between the left HUD column and the right orb column,
+ *  so it never overlaps another element. Tap it to fade it early. */
+export function GtaInfoBlock({ title, hint, hidden, onTap, accent = '#ffd700' }) {
+  return (
+    <button
+      type="button"
+      data-gta-info="1"
+      onClick={onTap}
+      aria-label={`${title} info — tap to hide`}
+      style={{
+        position: 'absolute', top: 16, left: '50%',
+        transform: 'translateX(-50%)', zIndex: 15,
+        width: 'min(420px, calc(100vw - 232px))',
+        background: 'rgba(0,0,0,0.66)',
+        border: '1px solid rgba(255,255,255,0.18)',
+        borderRadius: 12, padding: '10px 14px', textAlign: 'center',
+        color: '#fff', cursor: 'pointer',
+        opacity: hidden ? 0 : 1,
+        pointerEvents: hidden ? 'none' : 'auto',
+        transition: 'opacity 600ms ease-out',
+      }}
+    >
+      <span style={{ display: 'block', color: accent, fontWeight: 900, fontSize: 15, letterSpacing: 2 }}>
+        {title}
+      </span>
+      <span style={{ display: 'block', fontSize: 12.5, marginTop: 4, lineHeight: 1.45 }}>
+        {hint}
+      </span>
+    </button>
+  );
+}
+
+/** Mission select as a row of plain circle orbs (full mission name
+ *  and reward stay in the aria label + title). */
+export function GtaMissionOrbs({ missions, onStart, bottom, accent = '#ffffff' }) {
+  const list = (missions || []).filter(m => m.state !== 'active');
+  if (!list.length) return null;
+  return (
+    <div style={{
+      position: 'absolute', left: 16, zIndex: 10,
+      bottom: `calc(${bottom}px + env(safe-area-inset-bottom))`,
+      display: 'flex', gap: 10,
+    }}>
+      {list.map((m, i) => (
+        <GtaOrb
+          key={m.id}
+          label={m.state === 'complete' ? '✓' : `M${i + 1}`}
+          sub={`$${m.reward}`}
+          ariaLabel={`${m.state === 'complete' ? 'Complete: ' : 'Start mission: '}${m.title} — $${m.reward}`}
+          disabled={m.state === 'complete'}
+          accent={m.state === 'complete' ? '#4ade80' : accent}
+          onClick={() => onStart(m.id)}
+          style={{ width: 64, height: 64, minWidth: 64, minHeight: 64 }}
+        />
+      ))}
+    </div>
   );
 }
