@@ -88,8 +88,8 @@ describe('keepsake registry (dual-registry rule)', () => {
     // owed, same as checker-tracks.
     // Greeting Globes waits too, Dec 2, 2026: no portal video in this round —
     // owed, same as checker-tracks.
-    assert.equal(waiting.length, 21);
-    assert.deepEqual(waiting.map((p) => p.key), ['checker-tracks', 'candy-cane-village', 'christmas-light-drive', 'christmas-market', 'sentinels', 'ice-skating-rink', 'northern-lights', 'santas-workshop', 'sleigh-ride', 'snowman-village', 'greeting-globes', 'krampus', 'perfect-storm', 'jupiter-1', 'blade-runner', 'hamunaptra', 'music', 'earth-bolt', 'alien', 'predator', 'alien-predator']);
+    assert.equal(waiting.length, 16);
+    assert.deepEqual(waiting.map((p) => p.key), ['checker-tracks', 'candy-cane-village', 'christmas-light-drive', 'christmas-market', 'sentinels', 'ice-skating-rink', 'northern-lights', 'santas-workshop', 'sleigh-ride', 'snowman-village', 'greeting-globes', 'jupiter-1', 'blade-runner', 'hamunaptra', 'music', 'earth-bolt']);
     assert.ok(PORTAL_VIDEO_KEYS.includes('keepsake'), 'keepsake video is wired');
     assert.ok(!waiting.some((p) => p.key === 'keepsake'), 'keepsake no longer waits');
   });

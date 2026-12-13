@@ -353,7 +353,7 @@ describe('portal video presence (lib/portal-videos.js — the file-presence list
 
   it('the data source carries exactly the videos on disk — no drift either way', () => {
     assert.deepEqual([...PORTAL_VIDEO_KEYS].sort(), onDisk);
-    assert.equal(onDisk.length, 241, 'two hundred and thirty-five portal videos wired (221 roster + the 14 Concourse videos, Nov 18, 2026 merge, + Starforge, Nov 21, 2026, + Job Board, Nov 21, 2026, + Housing, Nov 21, 2026, + Social Assistance, Nov 21, 2026, + Business Services, Nov 21, 2026, + Vault, Nov 22, 2026)');
+    assert.equal(onDisk.length, 246, '241 wired through the Krampus finish + krampus, perfect-storm, alien, predator, alien-predator, Dec 12, 2026 (hell + fortress-of-solitude remade in place)');
   });
 
   it('every video key on disk resolves as video-present from the data source', () => {
@@ -373,8 +373,8 @@ describe('portal video presence (lib/portal-videos.js — the file-presence list
     // no portal video in this round — owed, same as checker-tracks.
     // Greeting Globes waits too, Dec 2, 2026: no portal video in
     // this round — owed, same as checker-tracks/earth-bolt.
-    assert.equal(waiting.length, 21, 'eighteen roster portals still await their videos (incl. Krampus — cinematic remake owed)');
-    assert.deepEqual(waiting.map((p) => p.key), ['checker-tracks', 'candy-cane-village', 'christmas-light-drive', 'christmas-market', 'sentinels', 'ice-skating-rink', 'northern-lights', 'santas-workshop', 'sleigh-ride', 'snowman-village', 'greeting-globes', 'krampus', 'perfect-storm', 'jupiter-1', 'blade-runner', 'hamunaptra', 'music', 'earth-bolt', 'alien', 'predator', 'alien-predator']);
+    assert.equal(waiting.length, 16, 'sixteen roster portals still await their videos (krampus, perfect-storm, alien, predator, alien-predator wired Dec 12, 2026)');
+    assert.deepEqual(waiting.map((p) => p.key), ['checker-tracks', 'candy-cane-village', 'christmas-light-drive', 'christmas-market', 'sentinels', 'ice-skating-rink', 'northern-lights', 'santas-workshop', 'sleigh-ride', 'snowman-village', 'greeting-globes', 'jupiter-1', 'blade-runner', 'hamunaptra', 'music', 'earth-bolt']);
     for (const p of waiting.slice(0, 12)) {
       assert.equal(portalHasVideo(p.key), false, `${p.key} has no video yet`);
     }

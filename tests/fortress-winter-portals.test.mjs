@@ -183,19 +183,20 @@ test('frost covers the eight furthest outer spires and the six near shards, neve
   assert.equal(shards.length, 6);
 });
 
-test('portal data: thirteen portals, ice-dragon alone wears a video', () => {
+test('portal data: thirteen portals, four wear their videos', () => {
   assert.equal(WINTER_PORTALS.length, 13);
   assert.equal(winterPortalByKey('ice-dragon').video, '/videos/portals/ice-dragon.mp4');
   assert.equal(winterPortalByKey('ice-dragon').route, '/ice-dragon');
   assert.equal(winterPortalByKey('fortress').kind, 'center');
   assert.equal(winterPortalByKey('fortress').route, null);
-  assert.equal(winterPortalByKey('fortress').video, null);
+  assert.equal(winterPortalByKey('fortress').video, '/videos/portals/fortress-of-solitude.mp4');
   // Snow globe + Krampus both preload /krampus — the hall IS Krampus
-  // (see STATE.md open question); neither has a video yet.
+  // (see STATE.md open question); Krampus got its video Dec 12, 2026,
+  // snow-globe still waits (no snow-globe program key).
   assert.equal(winterPortalByKey('snow-globe').route, '/krampus');
   assert.equal(winterPortalByKey('krampus').route, '/krampus');
   assert.equal(winterPortalByKey('snow-globe').video, null);
-  assert.equal(winterPortalByKey('krampus').video, null);
+  assert.equal(winterPortalByKey('krampus').video, '/videos/portals/krampus.mp4');
   // The mall's program key is hermes, not mall.
   assert.equal(winterPortalByKey('mall').programKey, 'hermes');
   assert.equal(winterPortalByKey('mall').route, '/hermes');
@@ -203,16 +204,15 @@ test('portal data: thirteen portals, ice-dragon alone wears a video', () => {
   assert.equal(winterPortalByKey('nope'), null);
   // The face video is the portal-menu video for the program key.
   assert.equal(faceVideoForProgram('ice-dragon'), '/videos/portals/ice-dragon.mp4');
-  assert.equal(faceVideoForProgram('hermes'), null);
-  assert.equal(faceVideoForProgram('krampus'), null);
+  assert.equal(faceVideoForProgram('hermes'), '/videos/portals/hermes.mp4');
+  assert.equal(faceVideoForProgram('krampus'), '/videos/portals/krampus.mp4');
   assert.equal(faceVideoForProgram('nope'), null);
-  // Twelve videos owed, one per portal without a video.
-  assert.equal(WINTER_PORTAL_VIDEOS_OWED.length, 12);
+  // Nine videos owed, one per portal without a video.
+  assert.equal(WINTER_PORTAL_VIDEOS_OWED.length, 9);
   assert.deepEqual([...WINTER_PORTAL_VIDEOS_OWED].sort(), [
     'candy-cane-village', 'christmas-light-drive', 'christmas-market',
-    'fortress-of-solitude', 'hermes', 'ice-skating-rink', 'krampus',
-    'northern-lights', 'santas-workshop', 'sleigh-ride', 'snow-globe',
-    'snowman-village',
+    'ice-skating-rink', 'northern-lights', 'santas-workshop',
+    'sleigh-ride', 'snow-globe', 'snowman-village',
   ]);
 });
 
