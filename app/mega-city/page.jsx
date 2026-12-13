@@ -6,7 +6,9 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { createGTAScene } from './gta-scene';
-import { WantedStars, HealthBar, Minimap, Speedometer, MissionTracker, TouchControls } from '@/lib/gta/hud';
+import { WantedStars, HealthBar, Minimap, Speedometer, MissionTracker, TouchControls,
+  GtaOrb, GtaInfoBlock, GtaMissionOrbs, useGtaInfoFade } from '@/lib/gta/hud';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import CharacterPicker from '@/components/characters/CharacterPicker';
 import { MISSION_STATE } from '@/lib/gta/missions';
 import { useRadio } from '@/components/radio/RadioProvider';
@@ -21,6 +23,14 @@ export default function MegaCityPage() {
   const [isTouch, setIsTouch] = useState(false);
   const isTouchRef = useRef(false);
   const [subwayRide, setSubwayRide] = useState(null); // riding overlay data
+  const mainRef = useRef(null);
+  const info = useGtaInfoFade();
+  const toggleFullscreen = useCallback(() => {
+    try {
+      if (document.fullscreenElement) void document.exitFullscreen();
+      else if (mainRef.current) void mainRef.current.requestFullscreen();
+    } catch { /* fullscreen is a courtesy */ }
+  }, []);
 
   // Mobile truth (demo fix, 2026-10-15): the launcher's Nexus Radio bar
   // owns the bottom edge of every screen (collapsed bar ≈ 90px, the
@@ -33,7 +43,7 @@ export default function MegaCityPage() {
   const touchLift = radio.minimized ? 88 : 136; // px above the bottom edge
   const controlsBottom = isTouch ? touchLift : 20;
   const msgBottom = isTouch ? touchLift + 136 : 24;
-  const missionsBottom = isTouch ? touchLift + 196 : 80;
+  const missionsBottom = isTouch ? touchLift + 212 : 100;
 
   useEffect(() => {
     const touch = 'ontouchstart' in window;
@@ -90,6 +100,14 @@ export default function MegaCityPage() {
     sceneRef.current = scene;
     scene.start();
     setMissions(scene.getMissions());
+    // Headless probe hook (test instrumentation only).
+    try {
+      window.__gtaWorld = {
+        key: 'mega-city', ready: true,
+        getPose: () => scene.getPose(), getSpawn: () => scene.getSpawn(),
+        setPose: (p) => scene.setPose(p), getCamYaw: () => scene.getCamYaw(),
+      };
+    } catch { /* probe hook is best-effort */ }
 
     // Mouse camera
     let dragging = false, lx = 0, ly = 0;
@@ -98,6 +116,7 @@ export default function MegaCityPage() {
       if (!dragging) return;
       const dx = e.clientX - lx, dy = e.clientY - ly;
       scene.setCamYaw(scene.getCamYaw() - dx * 0.005);
+      scene.setCamPitch(scene.getCamPitch() + dy * 0.003);
       lx = e.clientX; ly = e.clientY;
     };
     const onUp = () => { dragging = false; };
@@ -110,8 +129,9 @@ export default function MegaCityPage() {
     if ('ontouchstart' in window) {
       const joyEl = document.getElementById('gta-joystick');
       if (joyEl) {
-        const bound = scene.input.bindTouch(joyEl, (dx) => {
+        const bound = scene.input.bindTouch(joyEl, (dx, dy) => {
           scene.setCamYaw(scene.getCamYaw() - dx * 0.008);
+          if (dy) scene.setCamPitch(scene.getCamPitch() + dy * 0.004);
         });
         touchCleanup = bound.cleanup;
       }
@@ -129,9 +149,20 @@ export default function MegaCityPage() {
   const startMission = useCallback((id) => {
     sceneRef.current?.startMission(id);
   }, []);
+  // Persistence + BASE (Dec 12 treatment): come back where you left;
+  // the shared BASE orb returns to spawn. Account copy rides
+  // preferences.world_state — no new SQL.
+  useWorldPersistence({
+    key: 'mega-city',
+    route: '/mega-city',
+    label: 'Mega City',
+    base: () => { const s = sceneRef.current; return s ? s.getSpawn() : { x: 0, y: 0, z: 50, yaw: 0, pitch: 0 }; },
+    getPose: () => { const s = sceneRef.current; return s ? s.getPose() : { x: 0, y: 0, z: 50, yaw: 0, pitch: 0 }; },
+    setPose: (pose) => { const s = sceneRef.current; if (s) s.setPose(pose); },
+  });
 
   return (
-    <main style={{ position: 'fixed', inset: 0, background: '#000', overflow: 'hidden' }}>
+    <main ref={mainRef} style={{ position: 'fixed', inset: 0, background: '#000', overflow: 'hidden' }}>
       <canvas ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block', touchAction: 'none' }} />
 
       {/* HUD top-left: wanted + health + money */}
@@ -145,8 +176,8 @@ export default function MegaCityPage() {
         <div style={{ color: '#4ade80', fontWeight: 700, fontSize: 16 }}>${hud?.money || 0}</div>
       </div>
 
-      {/* Minimap top-right */}
-      <div style={{ position: 'absolute', top: 16, right: 16, zIndex: 10, pointerEvents: 'none' }}>
+      {/* Minimap, right column below the FULL/INFO orbs */}
+      <div style={{ position: 'absolute', top: 152, right: 16, zIndex: 10, pointerEvents: 'none' }}>
         {hud && (
           <Minimap
             player={hud.player}
@@ -158,20 +189,20 @@ export default function MegaCityPage() {
       </div>
 
       {/* Mission tracker */}
-      <div style={{ position: 'absolute', top: 180, left: 16, zIndex: 10, pointerEvents: 'none' }}>
+      <div style={{ position: 'absolute', top: 158, left: 16, zIndex: 10, pointerEvents: 'none' }}>
         <MissionTracker mission={hud?.mission} />
       </div>
 
       {/* Character picker — walk as your character (Wave 1) */}
       <CharacterPicker
         surface="mega-city"
-        style={{ top: 180, right: 16 }}
+        style={{ top: 304, right: 16 }}
         onPick={(id) => sceneRef.current?.setWalkerCharacter(id)}
       />
 
       {/* Speedometer (driving) */}
       {hud?.vehicle && (
-        <div style={{ position: 'absolute', bottom: `calc(${isTouch ? touchLift : 24}px + env(safe-area-inset-bottom))`, right: 24, zIndex: 10, pointerEvents: 'none' }}>
+        <div style={{ position: 'absolute', bottom: `calc(${isTouch ? touchLift + 76 : 24}px + env(safe-area-inset-bottom))`, right: 24, zIndex: 10, pointerEvents: 'none' }}>
           <Speedometer speedKmh={Math.abs(hud.vehicle.speed) * 3.6} />
         </div>
       )}
@@ -188,38 +219,26 @@ export default function MegaCityPage() {
         {msg}
       </div>
 
-      {/* Missions menu */}
-      <div style={{ position: 'absolute', bottom: `calc(${missionsBottom}px + env(safe-area-inset-bottom))`, left: 16, zIndex: 10 }}>
-        {missions.filter(m => m.state !== 'active').map(m => (
-          <button
-            key={m.id}
-            onClick={() => startMission(m.id)}
-            disabled={m.state === 'complete'}
-            style={{
-              display: 'block', marginBottom: 8, padding: '10px 16px',
-              background: m.state === 'complete' ? 'rgba(74,222,128,0.2)' : 'rgba(0,0,0,0.7)',
-              border: '1px solid rgba(255,255,255,0.2)', borderRadius: 8,
-              color: '#fff', fontSize: 13, cursor: 'pointer',
-              opacity: m.state === 'complete' ? 0.5 : 1,
-            }}
-          >
-            {m.state === 'complete' ? '✓ ' : ''}{m.title} — ${m.reward}
-          </button>
-        ))}
-      </div>
+      {/* Missions: plain circle orbs */}
+      <GtaMissionOrbs missions={missions} onStart={startMission} bottom={missionsBottom} />
 
-      {/* Exit */}
-      <button
-        onClick={() => router.push('/')}
-        style={{
-          position: 'absolute', top: 16, left: '50%', transform: 'translateX(-50%)',
-          zIndex: 10, padding: '8px 16px', background: 'rgba(0,0,0,0.6)',
-          border: '1px solid rgba(255,255,255,0.2)', borderRadius: 8,
-          color: '#fff', fontSize: 12, cursor: 'pointer',
-        }}
-      >
-        EXIT CITY
-      </button>
+      {/* Treatment orbs: fullscreen top-right, INFO below it,
+          EXIT under the left HUD column — plain circles, no glow,
+          nothing overlaps (Dec 12). */}
+      <GtaOrb label="FULL" ariaLabel="Fullscreen" onClick={toggleFullscreen}
+        style={{ position: 'absolute', top: 16, right: 16, zIndex: 30 }} />
+      <GtaOrb label="INFO" ariaLabel="Show world info" onClick={info.restoreInfo}
+        style={{ position: 'absolute', top: 84, right: 16, zIndex: 30 }} />
+      <GtaOrb label="EXIT" ariaLabel="Exit Mega City" onClick={() => router.push('/')}
+        style={{ position: 'absolute', top: 90, left: 16, zIndex: 30 }} />
+      <GtaInfoBlock
+        title="Ω MEGA CITY"
+        hint={isTouch
+          ? 'Left stick to walk or drive, swipe to look — the camera eases back behind you. Tap E to enter cars and the subway. Start a mission with the M orbs.'
+          : 'WASD to walk or drive, drag to look — the camera eases back behind you. E enters cars and the subway. Start a mission with the M orbs.'}
+        hidden={info.infoHidden}
+        onTap={info.hideInfo}
+      />
 
       {/* Touch controls — lifted clear of the radio chrome (see above) */}
       <TouchControls input={sceneRef.current?.input} visible={isTouch} bottomLift={controlsBottom} />
@@ -227,7 +246,7 @@ export default function MegaCityPage() {
       {/* Subway riding overlay */}
       {subwayRide && (
         <div style={{
-          position: 'absolute', top: 64, left: '50%', transform: 'translateX(-50%)',
+          position: 'absolute', bottom: `calc(${missionsBottom + 76}px + env(safe-area-inset-bottom))`, left: '50%', transform: 'translateX(-50%)',
           zIndex: 20, pointerEvents: 'none',
           background: 'rgba(8,10,16,0.88)', border: '1px solid rgba(255,204,51,0.4)',
           borderRadius: 12, padding: '14px 22px', textAlign: 'center', minWidth: 260,
@@ -251,13 +270,6 @@ export default function MegaCityPage() {
         </div>
       )}
 
-      {/* Golden Omega mark */}
-      <div style={{
-        position: 'absolute', bottom: `calc(${isTouch ? touchLift : 24}px + env(safe-area-inset-bottom))`, left: 16,
-        zIndex: 10, pointerEvents: 'none',
-        color: '#ffd700', fontSize: 22, fontWeight: 900, opacity: 0.85,
-        textShadow: '0 0 10px rgba(255,215,0,0.6)',
-      }} aria-label="Omega brand">Ω</div>
     </main>
   );
 }
