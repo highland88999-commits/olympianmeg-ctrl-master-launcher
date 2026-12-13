@@ -18,7 +18,10 @@ import { DuatFireControls } from '@/components/babel/DuatCombat';
 import ElevatorPanel from '@/components/babel/ElevatorPanel';
 import TowerGoldBar from '@/components/babel/TowerGoldBar';
 import { GOLDBAR_FOUND_EVENT } from '@/lib/babel/monthlyGold';
-import { toggleCameraMode, prefersReducedMotion, isTouchDevice } from '@/lib/babel/walk';
+import { toggleCameraMode, prefersReducedMotion, isTouchDevice, getWalkArea } from '@/lib/babel/walk';
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
+import { useRealmInfoFade } from '@/components/useRealmInfoFade';
 import AphroIcon from '@/components/aphrodite/icons';
 import { AphroVideoBg, aphroPanel } from '@/components/aphrodite/ambience';
 
@@ -110,6 +113,14 @@ export default function BabelPage() {
   const [touch, setTouch] = useState(false);
   // Sylva (endless forest) extras: carried lantern on/off + gold-find toasts.
   const [lantern, setLantern] = useState(true);
+  const rootRef = useRef(null);
+  // 7-second info rule: header + hint fade after load, INFO orb
+  // brings them back (and re-arms the fade).
+  const { infoHidden, fadeInfo, restoreInfo, infoStyle } =
+    useRealmInfoFade({ reduced, autoFadeMs: 7000 });
+  // Pose restored by persistence for one view; walk mode starts
+  // there instead of at the view spawn. Cleared on elevator rides.
+  const restoredRef = useRef(null);
   const [goldToast, setGoldToast] = useState(null);
   const goldToastTimer = useRef(null);
 
@@ -122,6 +133,87 @@ export default function BabelPage() {
     joy: { x: 0, y: 0 },
     look: { dx: 0, dy: 0 },
   });
+
+  // Persistence + BASE (Dec 12, 2026 treatment — Babel was the
+  // multi-mode skip in the persistence sweep; the seam is per-mode
+  // adapter keys: 'babel' here for the tower + floors, 'babel-gta'
+  // for the district). The saved pose carries its view in `extra`;
+  // returning lands on that floor in orbit (the untouched default),
+  // and entering walk mode starts where you left off. BASE returns
+  // the walker to the current view's spawn, walk mode only — no
+  // dead control in orbit. Account copy rides
+  // preferences.world_state — no new SQL.
+  useWorldPersistence({
+    key: 'babel',
+    route: '/babel',
+    label: 'Babel',
+    base: () => {
+      const area = getWalkArea(view);
+      const s = area ? area.spawn : { x: 0, z: 34, yaw: 0 };
+      return { x: s.x, y: 0, z: s.z, yaw: s.yaw, pitch: 0 };
+    },
+    getPose: () => ({
+      x: inputRef.current.pos.x,
+      y: 0,
+      z: inputRef.current.pos.z,
+      yaw: inputRef.current.yaw,
+      pitch: inputRef.current.pitch,
+    }),
+    getExtra: () => ({ view, mode }),
+    canReturn: () => mode === 'walk',
+    setPose: (pose, meta) => {
+      const inp = inputRef.current;
+      inp.pos = { x: pose.x, z: pose.z };
+      inp.yaw = pose.yaw || 0;
+      inp.pitch = pose.pitch || 0;
+      if (meta && meta.source === 'restore') {
+        // A ?floor= deep link wins over the saved floor.
+        let deepLinked = false;
+        try {
+          deepLinked = !!new URLSearchParams(window.location.search).get('floor');
+        } catch { /* malformed URL — restore normally */ }
+        const savedView = meta.entry && meta.entry.extra && meta.entry.extra.view;
+        const targetView = !deepLinked && (savedView === 'tower' || SCENES[savedView])
+          ? savedView
+          : view;
+        restoredRef.current = { view: targetView, x: pose.x, z: pose.z, yaw: inp.yaw, pitch: inp.pitch };
+        if (targetView !== view) setView(targetView);
+      } else {
+        restoredRef.current = { view, x: pose.x, z: pose.z, yaw: inp.yaw, pitch: inp.pitch };
+      }
+    },
+  });
+
+  const toggleFullscreen = () => {
+    try {
+      if (document.fullscreenElement) void document.exitFullscreen();
+      else if (rootRef.current) void rootRef.current.requestFullscreen();
+    } catch { /* fullscreen is a courtesy */ }
+  };
+
+  // Headless probe hook (test instrumentation only, GTA pattern).
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  useEffect(() => {
+    try {
+      window.__babelWorld = {
+        key: 'babel', ready: true,
+        getView: () => viewRef.current,
+        getMode: () => modeRef.current,
+        getPose: () => ({
+          x: inputRef.current.pos.x, z: inputRef.current.pos.z,
+          yaw: inputRef.current.yaw, pitch: inputRef.current.pitch,
+        }),
+        setPose: (p) => {
+          inputRef.current.pos = { x: p.x, z: p.z };
+          inputRef.current.yaw = p.yaw || 0;
+          inputRef.current.pitch = p.pitch || 0;
+        },
+      };
+    } catch { /* probe hook is best-effort */ }
+  }, []);
 
   useEffect(() => {
     setReduced(prefersReducedMotion());
@@ -270,6 +362,8 @@ export default function BabelPage() {
     }
     // Scene floors: fade out, swap the universe, fade back in.
     // Walk mode resets — orbit stays the default view of every floor.
+    // A fresh floor starts at its spawn, not the restored pose.
+    restoredRef.current = null;
     const swap = () => {
       setMode('orbit');
       setView(floorId);
@@ -284,6 +378,7 @@ export default function BabelPage() {
   };
 
   const goToTower = () => {
+    restoredRef.current = null;
     const swap = () => {
       setMode('orbit');
       setView('tower');
@@ -298,6 +393,10 @@ export default function BabelPage() {
   };
 
   const toggleMode = () => {
+    if (mode === 'walk') {
+      const inp = inputRef.current;
+      restoredRef.current = { view, x: inp.pos.x, z: inp.pos.z, yaw: inp.yaw, pitch: inp.pitch };
+    }
     const next = toggleCameraMode(mode);
     if (reduced) {
       // Instant, non-animated transition under reduced motion.
@@ -321,6 +420,7 @@ export default function BabelPage() {
 
   return (
     <div
+      ref={rootRef}
       className="relative w-full h-full bg-black text-white select-none"
       style={mode === 'walk' ? { touchAction: 'none' } : undefined}
       onPointerDown={onPointerDown}
@@ -335,7 +435,7 @@ export default function BabelPage() {
         still="/images/aphrodite/babel-still.jpg"
         storageKey="babel-bg"
         opacity={0.55}
-        toggleStyle={{ right: 16, left: 'auto', top: 76, bottom: 'auto' }}
+        toggleStyle={{ right: 16, left: 'auto', top: 152, bottom: 'auto' }}
       />
       {/* Single DuatArenaProvider for the whole page: the in-Canvas arena
           stage (FloorDuat) and the DOM overlays below share one gameRef.
@@ -355,7 +455,8 @@ export default function BabelPage() {
               <Tower onSelectFloor={rideElevator} />
               <TowerGoldBar inputRef={inputRef} walkMode={mode === 'walk'} />
               {mode === 'walk' ? (
-                <WalkMode view={view} inputRef={inputRef} orbitCamera={orbitCam} />
+                <WalkMode view={view} inputRef={inputRef} orbitCamera={orbitCam}
+                  spawnOverride={restoredRef.current && restoredRef.current.view === view ? restoredRef.current : null} />
               ) : (
                 <OrbitControls
                   target={[0, 20, 0]}
@@ -373,7 +474,8 @@ export default function BabelPage() {
               <>
                 <Scene inputRef={inputRef} walkMode={mode === 'walk'} lanternOn={lantern} />
                 {mode === 'walk' ? (
-                  <WalkMode view={view} inputRef={inputRef} orbitCamera={orbitCam} />
+                  <WalkMode view={view} inputRef={inputRef} orbitCamera={orbitCam}
+                    spawnOverride={restoredRef.current && restoredRef.current.view === view ? restoredRef.current : null} />
                 ) : (
                   // NOTE (crash fix 2026-10-01): React reuses this OrbitControls
                   // fiber across the tower<->scene swap (same Fragment position),
@@ -423,7 +525,8 @@ export default function BabelPage() {
       </div>
 
       {/* header */}
-      <div className="absolute top-0 left-0 right-0 p-4 sm:p-6 pointer-events-none">
+      <div className="absolute top-0 left-0 right-0 p-4 sm:p-6 pointer-events-none"
+        style={infoStyle} aria-hidden={infoHidden}>
         <h1 className="text-2xl sm:text-3xl font-black tracking-[0.25em] text-amber-200 uppercase drop-shadow-[0_0_18px_rgba(212,162,78,0.45)]">
           Pocket Universes
         </h1>
@@ -435,37 +538,89 @@ export default function BabelPage() {
         )}
       </div>
 
+      {/* Treatment orbs (Dec 12, 2026): plain circles only,
+          fullscreen top-right, INFO under it, ambience pill below
+          that; DISTRICT + TOWER down the left under the header.
+          Nothing overlaps: BASE rides left-middle from the shell,
+          the joystick/elevator orb bottom-left, WALK/LAMP orbs down the right under the ambience pill
+          (bottom-right belongs to the moving Concourse orb). */}
+      <OrbButton
+        data-ui
+        fn="fullscreen"
+        accent="#d4a24e"
+        ariaLabel="Fullscreen"
+        onClick={toggleFullscreen}
+        style={{ position: 'absolute', top: 16, right: 16, zIndex: 30 }}
+      >
+        <OrbLabel>FULL</OrbLabel>
+      </OrbButton>
+      <OrbButton
+        data-ui
+        fn="info"
+        accent="#d4a24e"
+        ariaLabel={infoHidden ? 'Show world info' : 'Hide world info'}
+        onClick={infoHidden ? restoreInfo : fadeInfo}
+        style={{ position: 'absolute', top: 84, right: 16, zIndex: 30 }}
+      >
+        <OrbLabel>INFO</OrbLabel>
+      </OrbButton>
+      <OrbButton
+        data-ui
+        fn="portal"
+        size={64}
+        accent="#d4a24e"
+        ariaLabel="The District — street level of the tower"
+        onClick={() => travel('/babel/district', 'The District')}
+        style={{ position: 'absolute', top: 124, left: 16, zIndex: 30 }}
+      >
+        <OrbLabel>DISTRICT</OrbLabel>
+      </OrbButton>
+
       {/* back to tower */}
       {view !== 'tower' && (
-        <button
+        <OrbButton
           data-ui
+          accent="#d4a24e"
+          ariaLabel="Back to the tower"
           onClick={goToTower}
-          className="absolute top-4 right-4 sm:top-6 sm:right-6 min-h-[44px] px-5 rounded border border-amber-500/40 text-amber-200 text-sm font-bold tracking-widest uppercase hover:bg-amber-500/20 transition-all inline-flex items-center gap-2"
+          style={{ position: 'absolute', top: 200, left: 16, zIndex: 30 }}
         >
-          <AphroIcon name="tower" size={16} /> Tower
-        </button>
+          <AphroIcon name="tower" size={18} />
+          <OrbLabel>TOWER</OrbLabel>
+        </OrbButton>
       )}
 
       {/* camera-mode toggle: orbit is the untouched default; walk is opt-in */}
-      <button
+      <OrbButton
         data-ui
+        fn={mode === 'walk' ? 'orbit' : 'walk'}
+        accent="#d4a24e"
+        ariaLabel={mode === 'walk' ? 'Orbit view' : 'Walk mode'}
         onClick={toggleMode}
-        className="absolute bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 sm:right-6 z-10 min-h-[44px] px-5 rounded border border-amber-500/40 text-amber-200 text-sm font-bold tracking-widest uppercase hover:bg-amber-500/20 transition-all bg-black/60 inline-flex items-center gap-2"
+        style={{
+          position: 'absolute',
+          top: 208, right: 16, zIndex: 30,
+        }}
       >
-        <AphroIcon name={mode === 'walk' ? 'orbit' : 'walk'} size={16} />
-        {mode === 'walk' ? 'Orbit view' : 'Walk mode'}
-      </button>
+        <OrbLabel>{mode === 'walk' ? 'ORBIT' : 'WALK'}</OrbLabel>
+      </OrbButton>
 
       {/* lantern toggle — endless forest walk mode only */}
       {view === 'sylva' && mode === 'walk' && (
-        <button
+        <OrbButton
           data-ui
+          accent="#d4a24e"
+          active={lantern}
+          ariaLabel={lantern ? 'Turn lantern off' : 'Turn lantern on'}
           onClick={toggleLantern}
-          aria-label={lantern ? 'Turn lantern off' : 'Turn lantern on'}
-          className="absolute bottom-[calc(8rem+env(safe-area-inset-bottom))] right-4 sm:right-6 z-10 min-h-[44px] px-5 rounded border border-amber-500/40 text-amber-200 text-sm font-bold tracking-widest uppercase hover:bg-amber-500/20 transition-all bg-black/60 inline-flex items-center gap-2"
+          style={{
+            position: 'absolute',
+            top: 276, right: 16, zIndex: 30,
+          }}
         >
-          <AphroIcon name="flame" size={16} /> {lantern ? 'Lantern on' : 'Lantern off'}
-        </button>
+          <AphroIcon name="flame" size={18} />
+          <OrbLabel>LAMP</OrbLabel>
+        </OrbButton>
       )}
 
       {/* touch joystick (walk mode, touch devices) */}
@@ -478,12 +633,13 @@ export default function BabelPage() {
 
       {/* floor hint — lifted above the fixed radio bar; stays tucked behind the
           elevator panel when the panel is showing (its original position) */}
-      <div className={`absolute ${view === 'tower' && mode === 'orbit' ? 'bottom-[max(0.75rem,env(safe-area-inset-bottom))]' : 'bottom-[calc(4.5rem+env(safe-area-inset-bottom))]'} left-0 right-0 text-center pointer-events-none`}>
+      <div className={`absolute ${view === 'tower' && mode === 'orbit' ? 'bottom-[max(0.75rem,env(safe-area-inset-bottom))]' : 'bottom-[calc(4.5rem+env(safe-area-inset-bottom))]'} left-0 right-0 text-center pointer-events-none`}
+        style={infoStyle} aria-hidden={infoHidden}>
         <p className="text-zinc-500 text-[11px] tracking-widest uppercase">
           {mode === 'walk'
             ? walkHint
             : view === 'tower'
-              ? 'Orbit view — switch to Walk mode to explore on foot'
+              ? 'Orbit view — WALK orb explores on foot · DISTRICT orb drops to street level'
               : 'Drag to look around'}
         </p>
       </div>
