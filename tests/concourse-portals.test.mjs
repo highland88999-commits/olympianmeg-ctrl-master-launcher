@@ -353,7 +353,7 @@ describe('portal video presence (lib/portal-videos.js — the file-presence list
 
   it('the data source carries exactly the videos on disk — no drift either way', () => {
     assert.deepEqual([...PORTAL_VIDEO_KEYS].sort(), onDisk);
-    assert.equal(onDisk.length, 246, '241 wired through the Krampus finish + krampus, perfect-storm, alien, predator, alien-predator, Dec 12, 2026 (hell + fortress-of-solitude remade in place)');
+    assert.equal(onDisk.length, 261, '246 through the Krampus/Alien batch + the missing 15 (candy-cane-village, christmas-light-drive, christmas-market, ice-skating-rink, northern-lights, santas-workshop, sleigh-ride, snowman-village, sentinels, greeting-globes, jupiter-1, blade-runner, hamunaptra, music, earth-bolt), Dec 12, 2026');
   });
 
   it('every video key on disk resolves as video-present from the data source', () => {
@@ -373,9 +373,11 @@ describe('portal video presence (lib/portal-videos.js — the file-presence list
     // no portal video in this round — owed, same as checker-tracks.
     // Greeting Globes waits too, Dec 2, 2026: no portal video in
     // this round — owed, same as checker-tracks/earth-bolt.
-    assert.equal(waiting.length, 16, 'sixteen roster portals still await their videos (krampus, perfect-storm, alien, predator, alien-predator wired Dec 12, 2026)');
-    assert.deepEqual(waiting.map((p) => p.key), ['checker-tracks', 'candy-cane-village', 'christmas-light-drive', 'christmas-market', 'sentinels', 'ice-skating-rink', 'northern-lights', 'santas-workshop', 'sleigh-ride', 'snowman-village', 'greeting-globes', 'jupiter-1', 'blade-runner', 'hamunaptra', 'music', 'earth-bolt']);
-    for (const p of waiting.slice(0, 12)) {
+    // The missing 15 wired Dec 12, 2026 — only Checker Tracks still
+    // waits, by design (UON Visuals reel, not licensed).
+    assert.equal(waiting.length, 1, 'only checker-tracks still awaits its video (the missing 15 wired Dec 12, 2026)');
+    assert.deepEqual(waiting.map((p) => p.key), ['checker-tracks']);
+    for (const p of waiting) {
       assert.equal(portalHasVideo(p.key), false, `${p.key} has no video yet`);
     }
     assert.equal(portalHasVideo('earth-2'), false, 'signed-in portal has no portal video');

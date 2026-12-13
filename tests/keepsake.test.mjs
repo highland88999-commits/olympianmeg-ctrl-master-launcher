@@ -74,7 +74,7 @@ describe('keepsake registry (dual-registry rule)', () => {
     assert.equal(seat.section, 'SANCTUM');
   });
 
-  it('has its portal video wired (221 wired of 233 — Checker Tracks + 8 Fortress winter realms + Hamunaptra + Earth-Bolt + Greeting Globes await their videos)', () => {
+  it('has its portal video wired (only Checker Tracks still awaits its video — the missing 15 wired Dec 12, 2026)', () => {
     const roster = buildPortalRoster(SATELLITES, (k) => en[`sat.${k}.title`], (k) => en[`sat.${k}.subtitle`]);
     const waiting = roster.filter((p) => !PORTAL_VIDEO_KEYS.includes(p.key));
     // Checker Tracks waits by design, Nov 25, 2026: its portal video is
@@ -88,8 +88,9 @@ describe('keepsake registry (dual-registry rule)', () => {
     // owed, same as checker-tracks.
     // Greeting Globes waits too, Dec 2, 2026: no portal video in this round —
     // owed, same as checker-tracks.
-    assert.equal(waiting.length, 16);
-    assert.deepEqual(waiting.map((p) => p.key), ['checker-tracks', 'candy-cane-village', 'christmas-light-drive', 'christmas-market', 'sentinels', 'ice-skating-rink', 'northern-lights', 'santas-workshop', 'sleigh-ride', 'snowman-village', 'greeting-globes', 'jupiter-1', 'blade-runner', 'hamunaptra', 'music', 'earth-bolt']);
+    // The missing 15 wired Dec 12, 2026 — only Checker Tracks waits.
+    assert.equal(waiting.length, 1);
+    assert.deepEqual(waiting.map((p) => p.key), ['checker-tracks']);
     assert.ok(PORTAL_VIDEO_KEYS.includes('keepsake'), 'keepsake video is wired');
     assert.ok(!waiting.some((p) => p.key === 'keepsake'), 'keepsake no longer waits');
   });
