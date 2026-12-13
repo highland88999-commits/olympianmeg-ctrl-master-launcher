@@ -1,5 +1,7 @@
 'use client';
 
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+
 // The Overlook — a viewport over the wall at the crown of the tower.
 // This embeds the LIVE aquarium module (/aquarium), not a copy.
 export default function AquariumViewport({ onClose }) {
@@ -12,12 +14,15 @@ export default function AquariumViewport({ onClose }) {
           </h2>
           <p className="text-zinc-400 text-xs mt-0.5">Viewport over the wall — live water</p>
         </div>
-        <button
+        <OrbButton
+          data-ui
+          fn="close"
+          accent="#38bdf8"
+          ariaLabel="Close The Overlook"
           onClick={onClose}
-          className="min-h-[44px] px-5 rounded border border-sky-500/40 text-sky-300 text-sm font-bold tracking-widest uppercase hover:bg-sky-500/20 transition-all"
         >
-          Close
-        </button>
+          <OrbLabel>CLOSE</OrbLabel>
+        </OrbButton>
       </div>
       <div className="flex-1 max-w-5xl w-full mx-auto rounded-lg overflow-hidden border border-sky-500/30 shadow-[0_0_40px_rgba(56,189,248,0.25)]">
         <iframe
