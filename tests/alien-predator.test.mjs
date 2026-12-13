@@ -229,9 +229,9 @@ test('alien registration: DIONYSUS seat, locales, SEO, menu art, persistence', (
   assert.match(shell, /7000/);
   const layout = read('app/alien/layout.jsx');
   assert.match(layout, /routeMetadata\('alien'\)/);
-  // No portal-video key without a file (honesty rule).
+  // Portal video shipped Dec 12, 2026 (22-video round): key + file.
   const videos = read('lib/portal-videos.js');
-  assert.ok(!videos.includes("'alien'"), 'no false portal-video key');
+  assert.ok(videos.includes("'alien'"), 'alien portal-video key present');
 });
 
 test('every surface ID used in scenes exists in the wrap registry', () => {
@@ -335,7 +335,7 @@ test('predator registration: DIONYSUS seat, locales, SEO, menu art', () => {
   assert.ok(existsSync('public/images/menu/programs/predator.webp'));
   assert.match(read('app/predator/page.jsx'), /worldKey="predator"/);
   assert.match(read('app/predator/layout.jsx'), /routeMetadata\('predator'\)/);
-  assert.ok(!read('lib/portal-videos.js').includes("'predator'"));
+  assert.ok(read('lib/portal-videos.js').includes("'predator'"), 'predator portal-video key present (Dec 12)');
 });
 
 // --- Stage 3 logic: crossover rite ----------------------------------
@@ -431,7 +431,7 @@ test('crossover registration: DIONYSUS seat, locales, SEO, portals live', () => 
   // Home-world portals activated in stage 3.
   assert.match(read('app/alien/page.jsx'), /enabled: true/);
   assert.match(read('app/predator/page.jsx'), /enabled: true/);
-  assert.ok(!read('lib/portal-videos.js').includes("'alien-predator'"));
+  assert.ok(read('lib/portal-videos.js').includes("'alien-predator'"), 'crossover portal-video key present (Dec 12)');
 });
 
 // --- Graphics registration (Dec 12 return) --------------------------

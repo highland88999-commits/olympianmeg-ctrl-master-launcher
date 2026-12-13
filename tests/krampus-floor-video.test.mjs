@@ -20,7 +20,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const VIDEOS = [
   { rel: 'public/videos/portals/hell.mp4', role: 'Hell floor-portal video', dur: 10, w: 1280, h: 720 },
-  { rel: 'public/videos/portals/fortress-of-solitude.mp4', role: 'Fortress floor-portal video', dur: 10, w: 720, h: 1280 },
+  { rel: 'public/videos/portals/fortress-of-solitude.mp4', role: 'Fortress floor-portal video', dur: 10, w: 1280, h: 720 },
   { rel: 'public/videos/krampus-blizzard-floor.mp4', role: 'real blizzard floor video', dur: 60, w: 1280, h: 720 },
 ];
 

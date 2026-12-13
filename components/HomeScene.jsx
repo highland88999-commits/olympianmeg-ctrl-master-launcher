@@ -2451,6 +2451,23 @@ function FirstFrameReporter({ onFirstFrame }) {
   return null;
 }
 
+// CameraPositionReporter — Solar Suite Round 1 (Merlin, Dec 12,
+// 2026): writes the hub camera position into the page-owned
+// solarPosRef every frame, so the page can show the solar-suite
+// orb once the user flies past the hub boundary and birth a
+// system where they stand. Renders nothing.
+function CameraPositionReporter({ solarPosRef }) {
+  useFrame((state) => {
+    if (!solarPosRef) return;
+    const p = state.camera.position;
+    if (!solarPosRef.current) solarPosRef.current = { x: 0, y: 0, z: 0 };
+    solarPosRef.current.x = p.x;
+    solarPosRef.current.y = p.y;
+    solarPosRef.current.z = p.z;
+  });
+  return null;
+}
+
 // HubScene — the client-only 3D hub scene itself. Mounted by the guarded
 // HomeScene wrapper below (app/page.jsx loads the wrapper through
 // next/dynamic with ssr:false). All DOM/UI around it stays in the page.
@@ -2516,6 +2533,7 @@ function HubScene({
   sunExit,
   angleViewRef,
   homeFlightRef,
+  solarPosRef,
   onMoonClick,
   // STREAMING DRONES (Merlin, Dec 6, 2026): tap-a-drone callback +
   // the live feed angle, passed down from the wrapper (see below).
@@ -2686,6 +2704,7 @@ function HubScene({
         {/* Hub-loaded signal (Merlin, 2026-11-19): the first frame is
             up — the Concourse portal menu may mount now. */}
         <FirstFrameReporter onFirstFrame={handleFirstFrame} />
+        <CameraPositionReporter solarPosRef={solarPosRef} />
         {!bgVideoOk && !inRealm && (
           <color key={vgogh ? 'vgogh-bg' : 'std-bg'} attach="background" args={[vgogh ? '#0a1030' : '#050505']} />
         )}

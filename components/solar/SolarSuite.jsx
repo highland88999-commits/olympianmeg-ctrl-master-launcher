@@ -1,0 +1,556 @@
+'use client';
+// components/solar/SolarSuite.jsx
+// SOLAR SUITE — Round 1 (Merlin approved Dec 12, 2026; plan
+// ~/workspace/solar-suite-plan/PLAN.md §2–§5, §13 Round 1).
+//
+// One plain circle orb in the hub's right-hand column, appearing
+// once the user flies past the hub boundary (radius 1500, free
+// crossing, no wall). Inside: Create / Bookmarks / Stars tabs.
+// Create is the first real birth path: starter system in one tap,
+// or star → rings (1–5) → planets (9 archetypes, first 3 pre-built
+// free; from-scratch unlimited, never counted) → base interior →
+// birth where the user stands. Device-local this round (server
+// storage is Round 3, SQL gated); auto-bookmark on birth; the
+// newborn system renders in the panel via createUserSystemScene.
+// Warp prompt when creating inside another system's boundary —
+// offered, never forced. Gate shown plainly when ship/helium is
+// missing (built ship + 500 helium, lib/ships/helium.js).
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { texturePath } from '@/lib/textures/catalog';
+import { STAR_TYPES, starById } from '@/lib/solar/stars';
+import {
+  BASE_INTERIOR_OPTIONS, createSystem, findFreeSpace,
+  loadSystems, saveSystems, loadBookmarks, saveBookmarks,
+  addBookmark, removeBookmark, bookmarkFor, systemSharePath,
+  encodeCoordinates,
+} from '@/lib/solar/systems';
+import {
+  PLANET_ARCHETYPES, archetypeById, DEFAULT_RING_COUNT, MAX_RINGS,
+  FREE_PREBUILT_PLANETS, PREBUILT_PLANET_PRICE_USD,
+  PLANET_SIZE_MIN, PLANET_SIZE_MAX, planetPickPricing, starterSystemSpec,
+} from '@/lib/solar/planets';
+import { canLeaveHub, heliumFromStar } from '@/lib/ships/helium';
+import { loadFleet, ownsAnyShip } from '@/lib/ships/fleet';
+import { useBackpack, updateBackpack } from '@/lib/backpack/store';
+import { countItem, removeItem } from '@/lib/backpack/backpack';
+
+const ORB_FACE = texturePath('solar-suite-orb');
+const PANEL_HEADER = texturePath('solar-suite-panel-header');
+const TAB_FACES = {
+  create: texturePath('solar-suite-tab-create'),
+  bookmarks: texturePath('solar-suite-tab-bookmarks'),
+  stars: texturePath('solar-suite-tab-stars'),
+};
+const STARTER_CARD = texturePath('solar-suite-starter-card');
+
+const INTERIOR_LABELS = {
+  'mars-outpost': 'Mars Outpost',
+  'earth-habitat': 'Earth Habitat',
+  observatory: 'Observatory',
+  'command-deck': 'Command Deck',
+  greenhouse: 'Greenhouse',
+  'hangar-bay': 'Hangar Bay',
+};
+
+const panelStyle = {
+  position: 'fixed', inset: 0, zIndex: 90000,
+  background: 'rgba(4,6,14,0.96)', color: '#e8f2ff',
+  overflowY: 'auto', WebkitOverflowScrolling: 'touch',
+  padding: 'max(1rem, env(safe-area-inset-top)) 1rem calc(env(safe-area-inset-bottom, 0px) + 1.5rem)',
+};
+const cardStyle = {
+  border: '1px solid rgba(103,232,249,0.35)', borderRadius: 14,
+  background: 'rgba(10,18,36,0.85)', padding: 12,
+};
+const chipStyle = (active) => ({
+  border: `1px solid ${active ? '#67e8f9' : 'rgba(103,232,249,0.3)'}`,
+  background: active ? 'rgba(8,145,178,0.35)' : 'rgba(10,18,36,0.7)',
+  color: '#e8f2ff', borderRadius: 999, padding: '6px 12px',
+  fontSize: 13, cursor: 'pointer',
+});
+const orbButtonStyle = (size = 56) => ({
+  width: size, height: size, borderRadius: '50%', overflow: 'hidden',
+  position: 'relative', flex: '0 0 auto', cursor: 'pointer',
+  border: '2px solid rgba(103,232,249,0.55)', background: '#0a1224',
+  color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center',
+  padding: 0,
+});
+
+function OrbFace({ src, glyph }) {
+  return (
+    <>
+      <span aria-hidden="true" style={{ position: 'absolute', inset: 0, borderRadius: '50%', overflow: 'hidden', pointerEvents: 'none' }}>
+        <img src={src} alt="" aria-hidden="true" draggable={false}
+          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+          onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+      </span>
+      <span aria-hidden="true" style={{ position: 'relative', fontSize: 20, lineHeight: 1, textShadow: '0 1px 4px #000' }}>{glyph}</span>
+    </>
+  );
+}
+
+function SystemView({ system, onClose }) {
+  const canvasRef = useRef(null);
+  const wrapRef = useRef(null);
+  const [infoHidden, setInfoHidden] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setInfoHidden(true), 7000);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    let scene = null;
+    let cancelled = false;
+    import('@/lib/solar/render').then(({ createUserSystemScene }) => {
+      if (cancelled || !canvasRef.current) return;
+      scene = createUserSystemScene(canvasRef.current, system, {});
+      scene.setFreeLook(true);
+    }).catch(() => {});
+    return () => { cancelled = true; if (scene) scene.dispose(); };
+  }, [system]);
+  const star = starById(system.stars[0] && system.stars[0].type);
+  return (
+    <div ref={wrapRef} style={{ position: 'fixed', inset: 0, zIndex: 91000, background: '#04060e' }}>
+      <canvas ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block', touchAction: 'none' }} />
+      <button type="button" aria-label="Close system view" title="Close" onClick={onClose}
+        style={{ ...orbButtonStyle(52), position: 'absolute', left: 16, top: 'calc(env(safe-area-inset-top, 0px) + 16px)' }}>
+        <span aria-hidden="true" style={{ fontSize: 22 }}>✕</span>
+      </button>
+      <button type="button" aria-label="Fullscreen" title="Fullscreen"
+        onClick={() => { try { wrapRef.current.requestFullscreen(); } catch {} }}
+        style={{ ...orbButtonStyle(52), position: 'absolute', right: 16, top: 'calc(env(safe-area-inset-top, 0px) + 16px)' }}>
+        <span aria-hidden="true" style={{ fontSize: 20 }}>⛶</span>
+      </button>
+      <button type="button" onClick={() => setInfoHidden((h) => !h)}
+        aria-label="System information"
+        style={{
+          position: 'absolute', left: '50%', transform: 'translateX(-50%)',
+          bottom: 'calc(env(safe-area-inset-bottom, 0px) + 18px)',
+          maxWidth: '92vw', textAlign: 'center', cursor: 'pointer',
+          background: 'rgba(6,10,24,0.88)', color: '#e8f2ff',
+          border: '1px solid rgba(103,232,249,0.4)', borderRadius: 999,
+          padding: '8px 16px', fontSize: 13,
+          opacity: infoHidden ? 0 : 1, transition: 'opacity 600ms',
+        }}>
+        {star ? star.name : 'Star'} · {system.ringCount || 1} ring{(system.ringCount || 1) === 1 ? '' : 's'} · {system.planets.length} planet{system.planets.length === 1 ? '' : 's'} · {encodeCoordinates(system.coordinates)}
+      </button>
+    </div>
+  );
+}
+
+export default function SolarSuite({ positionRef, pastBoundary, user }) {
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState('create');
+  const [notice, setNotice] = useState('');
+  const [warpOffer, setWarpOffer] = useState(null);
+  const [viewSystem, setViewSystem] = useState(null);
+  const [systemsStore, setSystemsStore] = useState(() => ({ v: 1, systems: [] }));
+  const [bookmarksStore, setBookmarksStore] = useState(() => ({ v: 1, bookmarks: [] }));
+  const [hasShip, setHasShip] = useState(false);
+
+  // Create-flow picks.
+  const [starType, setStarType] = useState('yellow');
+  const [ringCount, setRingCount] = useState(DEFAULT_RING_COUNT);
+  const [picks, setPicks] = useState([]); // {archetypeId, source, radius, terrain?, atmosphere?}
+  const [baseInterior, setBaseInterior] = useState('mars-outpost');
+  const [scratchTerrain, setScratchTerrain] = useState('terran');
+  const [scratchAtmoColor, setScratchAtmoColor] = useState('#7ab5d8');
+  const [scratchAtmoThick, setScratchAtmoThick] = useState('medium');
+  const [scratchSize, setScratchSize] = useState(10);
+
+  const backpackRecord = useBackpack();
+  const helium = countItem(backpackRecord, 'helium');
+  const gate = canLeaveHub({ hasShip, helium });
+  const star = starById(starType);
+  const pricing = useMemo(() => planetPickPricing(picks), [picks]);
+
+  useEffect(() => {
+    if (!open) return;
+    try { setHasShip(ownsAnyShip(loadFleet())); } catch { setHasShip(false); }
+    setSystemsStore(loadSystems());
+    setBookmarksStore(loadBookmarks());
+  }, [open]);
+
+  if (!pastBoundary && !open) return null;
+
+  const position = () => {
+    const p = positionRef && positionRef.current;
+    return p ? { x: p.x, y: p.y, z: p.z } : { x: 0, y: 0, z: 0 };
+  };
+
+  function birth(spec, atPosition) {
+    const result = createSystem({
+      position: atPosition,
+      starType: spec.starType,
+      baseInterior: spec.baseInterior,
+      ringCount: spec.ringCount,
+      planets: spec.planets,
+      systems: systemsStore,
+      ownerId: user || null,
+    });
+    if (result.error === 'inside-system') {
+      const free = findFreeSpace(atPosition, systemsStore);
+      setWarpOffer({ spec, free });
+      setNotice('You are inside another system\'s boundary. Warp to the nearest free space to build yours?');
+      return;
+    }
+    if (result.error === 'inside-boundary') {
+      const free = findFreeSpace(atPosition, systemsStore);
+      setWarpOffer({ spec, free });
+      setNotice('You are inside the hub boundary. Warp to the nearest free space to build your system?');
+      return;
+    }
+    if (result.error) {
+      setNotice(`Could not birth the system (${result.error}).`);
+      return;
+    }
+    if (helium < result.heliumCost) {
+      setNotice(`Not enough helium: this star costs ${result.heliumCost}, you have ${helium}. Mine more at Jupiter 1.`);
+      return;
+    }
+    updateBackpack((rec) => removeItem(rec, 'helium', result.heliumCost));
+    const nextSystems = { v: 1, systems: [...systemsStore.systems.filter((s) => s.id !== result.system.id), result.system] };
+    saveSystems(nextSystems);
+    setSystemsStore(nextSystems);
+    const nextBookmarks = addBookmark(bookmarksStore, bookmarkFor(result.system));
+    saveBookmarks(nextBookmarks);
+    setBookmarksStore(nextBookmarks);
+    setWarpOffer(null);
+    setNotice(`Born: a ${starById(result.system.stars[0].type).name} system at ${encodeCoordinates(result.system.coordinates)} — bookmarked.`);
+    setViewSystem(result.system);
+  }
+
+  const claimStarter = () => birth(starterSystemSpec(), position());
+  const birthPicked = () => {
+    if (picks.length === 0) {
+      setNotice('Pick at least one planet — pre-built or from scratch.');
+      return;
+    }
+    birth({ starType, ringCount, baseInterior, planets: picks }, position());
+  };
+
+  const togglePrebuilt = (arch) => {
+    setPicks((prev) => {
+      const idx = prev.findIndex((p) => p.source !== 'scratch' && p.archetypeId === arch.id);
+      if (idx >= 0) return prev.filter((_, i) => i !== idx);
+      return [...prev, { archetypeId: arch.id, source: 'prebuilt', radius: arch.radius }];
+    });
+  };
+  const setPickSize = (index, radius) => {
+    setPicks((prev) => prev.map((p, i) => (i === index ? { ...p, radius } : p)));
+  };
+  const addScratch = () => {
+    setPicks((prev) => [...prev, {
+      archetypeId: scratchTerrain, source: 'scratch', radius: scratchSize,
+      terrain: scratchTerrain,
+      atmosphere: { color: scratchAtmoColor, thickness: scratchAtmoThick },
+    }]);
+  };
+
+  const copyShare = (system) => {
+    const path = systemSharePath(system);
+    const url = `${window.location.origin}${path}`;
+    try { navigator.clipboard.writeText(url); setNotice(`Share link copied: ${url}`); }
+    catch { setNotice(`Share link: ${url}`); }
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="absolute z-[70] ui-element pointer-events-auto rounded-full shadow-lg flex items-center justify-center overflow-hidden bg-transparent"
+        style={{
+          right: 'calc(env(safe-area-inset-right, 0px) + 18px)',
+          bottom: 'calc(env(safe-area-inset-bottom, 0px) + 284px)',
+          width: 56, height: 56,
+        }}
+        aria-label="Solar system suite: create, bookmarks, stars"
+        title="Solar system suite"
+      >
+        <OrbFace src={ORB_FACE} glyph="✦" />
+      </button>
+
+      {open && (
+        <div className="ui-element" style={panelStyle} role="dialog" aria-modal="true" aria-label="Solar system suite">
+          <div style={{ maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ position: 'relative', borderRadius: 16, overflow: 'hidden', minHeight: 84, ...cardStyle }}>
+              <img src={PANEL_HEADER} alt="" aria-hidden="true" draggable={false}
+                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: 0.55 }}
+                onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+              <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                <div>
+                  <div style={{ fontSize: 20, fontWeight: 800, letterSpacing: 1 }}>SOLAR SUITE</div>
+                  <div style={{ fontSize: 13, opacity: 0.9 }}>Create a system · Bookmarks · Stars</div>
+                </div>
+                <button type="button" aria-label="Close solar suite" title="Close" onClick={() => setOpen(false)} style={orbButtonStyle(52)}>
+                  <span aria-hidden="true" style={{ fontSize: 22 }}>✕</span>
+                </button>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 14, justifyContent: 'center' }}>
+              {[['create', '✦', 'Create'], ['bookmarks', '⚑', 'Bookmarks'], ['stars', '☀', 'Stars']].map(([id, glyph, label]) => (
+                <div key={id} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                  <button type="button" onClick={() => setTab(id)} aria-label={label} aria-pressed={tab === id}
+                    style={{ ...orbButtonStyle(60), borderColor: tab === id ? '#67e8f9' : 'rgba(103,232,249,0.3)' }}>
+                    <OrbFace src={TAB_FACES[id]} glyph={glyph} />
+                  </button>
+                  <span style={{ fontSize: 12, fontWeight: tab === id ? 800 : 500 }}>{label}</span>
+                </div>
+              ))}
+            </div>
+
+            {notice && (
+              <div role="status" style={{ ...cardStyle, fontSize: 14 }}>{notice}</div>
+            )}
+
+            {warpOffer && (
+              <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ fontSize: 15, fontWeight: 700 }}>Warp to the nearest free space?</div>
+                <div style={{ fontSize: 13, opacity: 0.9 }}>
+                  Free space at {encodeCoordinates(warpOffer.free)}. Your system is born there instead.
+                  The warp is offered, never forced.
+                </div>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  <button type="button" style={chipStyle(true)}
+                    onClick={() => { const w = warpOffer; setWarpOffer(null); birth(w.spec, w.free); }}>
+                    Yes, warp and birth there
+                  </button>
+                  <button type="button" style={chipStyle(false)}
+                    onClick={() => { setWarpOffer(null); setNotice('Staying put — no system created.'); }}>
+                    No, stay here
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {tab === 'create' && (
+              <>
+                {!gate.ok && (
+                  <div style={{ ...cardStyle, fontSize: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div style={{ fontWeight: 800 }}>Before you can create</div>
+                    {gate.missingShip && <div>· Build a ship at the Venus Port platform in the hub (Mars-2 materials).</div>}
+                    {gate.missingHelium > 0 && (
+                      <div>· Mine {gate.missingHelium} more helium (you have {gate.helium} of {gate.needed}) — Jupiter 1 mining is the fast path; your solar base gathers 1 a minute.</div>
+                    )}
+                    <div style={{ opacity: 0.85 }}>The gate is a built ship and enough helium for the most expensive star. Bookmarks and Stars stay open below.</div>
+                  </div>
+                )}
+
+                {gate.ok && (
+                  <>
+                    <div style={{ ...cardStyle, position: 'relative', overflow: 'hidden' }}>
+                      <img src={STARTER_CARD} alt="" aria-hidden="true" draggable={false}
+                        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: 0.4 }}
+                        onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+                      <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        <div style={{ fontSize: 16, fontWeight: 800 }}>Starter system — one tap</div>
+                        <div style={{ fontSize: 13, opacity: 0.95 }}>
+                          A yellow star, 3 rings, Terran + Ocean + Desert, born where you stand.
+                          Costs {starById('yellow').heliumCost} helium. The three planets are your free picks.
+                        </div>
+                        <div>
+                          <button type="button" style={chipStyle(true)} onClick={claimStarter}>Claim starter system</button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <div style={{ fontWeight: 800 }}>1 · Pick your star</div>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        {STAR_TYPES.map((s) => (
+                          <button key={s.id} type="button" style={chipStyle(starType === s.id)} onClick={() => setStarType(s.id)}>
+                            <span aria-hidden="true" style={{ color: s.color }}>●</span> {s.name} · {s.heliumCost} helium
+                          </button>
+                        ))}
+                      </div>
+                      <div style={{ fontSize: 13, opacity: 0.9 }}>
+                        You have {helium} helium. This star costs {star.heliumCost} and generates {heliumFromStar(star.id)} helium a minute once born.
+                      </div>
+                    </div>
+
+                    <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <div style={{ fontWeight: 800 }}>2 · How many rings?</div>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        {Array.from({ length: MAX_RINGS }, (_, i) => i + 1).map((n) => (
+                          <button key={n} type="button" style={chipStyle(ringCount === n)} onClick={() => setRingCount(n)}>
+                            {n} ring{n === 1 ? '' : 's'}
+                          </button>
+                        ))}
+                      </div>
+                      <div style={{ fontSize: 13, opacity: 0.9 }}>Planets sit one per ring, inside out. Extras share the outer rings.</div>
+                    </div>
+
+                    <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <div style={{ fontWeight: 800 }}>3 · Pick your planets</div>
+                      <div style={{ fontSize: 13, opacity: 0.9 }}>
+                        First {FREE_PREBUILT_PLANETS} pre-built planets free. Each additional pre-built planet is
+                        ${PREBUILT_PLANET_PRICE_USD} — recorded now, charged when payments turn on.
+                        From-scratch planets are unlimited and never count toward the {FREE_PREBUILT_PLANETS}.
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10 }}>
+                        {PLANET_ARCHETYPES.map((arch) => {
+                          const picked = picks.some((p) => p.source !== 'scratch' && p.archetypeId === arch.id);
+                          return (
+                            <button key={arch.id} type="button" onClick={() => togglePrebuilt(arch)} aria-pressed={picked}
+                              style={{ ...cardStyle, textAlign: 'left', cursor: 'pointer', color: '#e8f2ff', borderColor: picked ? '#67e8f9' : 'rgba(103,232,249,0.3)' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: '50%', background: arch.color, flex: '0 0 auto' }} />
+                                <strong>{arch.name}</strong>
+                                {picked && <span aria-hidden="true">✓</span>}
+                              </div>
+                              <div style={{ fontSize: 12, opacity: 0.9, marginTop: 6 }}>{arch.blurb}</div>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div style={{ borderTop: '1px solid rgba(103,232,249,0.25)', paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        <div style={{ fontWeight: 700 }}>Build one from scratch</div>
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                          <label style={{ fontSize: 13 }}>Terrain
+                            <select value={scratchTerrain} onChange={(e) => setScratchTerrain(e.target.value)}
+                              style={{ marginLeft: 6, background: '#0a1224', color: '#e8f2ff', borderRadius: 8, padding: '6px 8px' }}>
+                              {PLANET_ARCHETYPES.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                            </select>
+                          </label>
+                          <label style={{ fontSize: 13 }}>Sky
+                            <input type="color" value={scratchAtmoColor} onChange={(e) => setScratchAtmoColor(e.target.value)}
+                              style={{ marginLeft: 6, width: 44, height: 30, background: 'transparent', border: 'none' }} />
+                          </label>
+                          <label style={{ fontSize: 13 }}>Air
+                            <select value={scratchAtmoThick} onChange={(e) => setScratchAtmoThick(e.target.value)}
+                              style={{ marginLeft: 6, background: '#0a1224', color: '#e8f2ff', borderRadius: 8, padding: '6px 8px' }}>
+                              <option value="thin">Thin</option>
+                              <option value="medium">Medium</option>
+                              <option value="thick">Thick</option>
+                            </select>
+                          </label>
+                        </div>
+                        <label style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 10 }}>
+                          Size {scratchSize}
+                          <input type="range" min={PLANET_SIZE_MIN} max={PLANET_SIZE_MAX} step={1} value={scratchSize}
+                            onChange={(e) => setScratchSize(Number(e.target.value))} style={{ flex: 1 }} />
+                        </label>
+                        <div>
+                          <button type="button" style={chipStyle(false)} onClick={addScratch}>Add from-scratch planet</button>
+                        </div>
+                      </div>
+
+                      {picks.length > 0 && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                          <div style={{ fontWeight: 700 }}>
+                            Your planets: {pricing.prebuilt} pre-built ({pricing.free} free{pricing.paid > 0 ? `, ${pricing.paid} at $${PREBUILT_PLANET_PRICE_USD} = $${pricing.priceDueUsd} recorded` : ''})
+                            {pricing.scratch > 0 ? ` · ${pricing.scratch} from scratch` : ''}
+                          </div>
+                          {picks.map((p, i) => (
+                            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13 }}>
+                              <span aria-hidden="true" style={{ width: 16, height: 16, borderRadius: '50%', background: archetypeById(p.archetypeId).color, flex: '0 0 auto' }} />
+                              <span style={{ minWidth: 130 }}>{archetypeById(p.archetypeId).name}{p.source === 'scratch' ? ' (from scratch)' : ''}</span>
+                              <label style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1 }}>
+                                Size {p.radius}
+                                <input type="range" min={PLANET_SIZE_MIN} max={PLANET_SIZE_MAX} step={1} value={p.radius}
+                                  onChange={(e) => setPickSize(i, Number(e.target.value))} style={{ flex: 1 }} />
+                              </label>
+                              <button type="button" aria-label={`Remove planet ${i + 1}`} style={chipStyle(false)}
+                                onClick={() => setPicks((prev) => prev.filter((_, j) => j !== i))}>✕</button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <div style={{ fontWeight: 800 }}>4 · Star base interior</div>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        {BASE_INTERIOR_OPTIONS.map((id) => (
+                          <button key={id} type="button" style={chipStyle(baseInterior === id)} onClick={() => setBaseInterior(id)}>
+                            {INTERIOR_LABELS[id] || id}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <button type="button" onClick={birthPicked}
+                      style={{ ...chipStyle(true), fontSize: 16, fontWeight: 800, padding: '14px 20px' }}>
+                      Birth this system here · {star.heliumCost} helium
+                    </button>
+                  </>
+                )}
+              </>
+            )}
+
+            {tab === 'bookmarks' && (
+              <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ fontWeight: 800 }}>Your systems</div>
+                {systemsStore.systems.length === 0 && (
+                  <div style={{ fontSize: 14, opacity: 0.9 }}>No systems yet. Fly past the hub boundary and create your first one.</div>
+                )}
+                {systemsStore.systems.map((system) => {
+                  const bookmarked = bookmarksStore.bookmarks.some((b) => b.systemId === system.id);
+                  const s = starById(system.stars[0] && system.stars[0].type);
+                  return (
+                    <div key={system.id} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', fontSize: 14 }}>
+                      <span aria-hidden="true" style={{ color: s ? s.color : '#fff' }}>●</span>
+                      <span style={{ flex: 1, minWidth: 180 }}>
+                        {s ? s.name : 'Star'} system · {encodeCoordinates(system.coordinates)} · {system.planets.length} planets
+                      </span>
+                      <button type="button" style={chipStyle(false)} onClick={() => setViewSystem(system)}>View</button>
+                      <button type="button" style={chipStyle(false)} onClick={() => copyShare(system)}>Copy share link</button>
+                      {bookmarked ? (
+                        <button type="button" style={chipStyle(false)} onClick={() => {
+                          const next = removeBookmark(bookmarksStore, system.id);
+                          saveBookmarks(next); setBookmarksStore(next);
+                        }}>Remove bookmark</button>
+                      ) : (
+                        <button type="button" style={chipStyle(false)} onClick={() => {
+                          const next = addBookmark(bookmarksStore, bookmarkFor(system));
+                          saveBookmarks(next); setBookmarksStore(next);
+                        }}>Bookmark</button>
+                      )}
+                    </div>
+                  );
+                })}
+                <div style={{ fontSize: 12, opacity: 0.8 }}>
+                  Systems live on this device for now; server storage and visiting arrive in a later round.
+                </div>
+              </div>
+            )}
+
+            {tab === 'stars' && (
+              <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ fontWeight: 800 }}>Star types</div>
+                {STAR_TYPES.map((s) => (
+                  <div key={s.id} style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 14 }}>
+                    <span aria-hidden="true" style={{ width: 20, height: 20, borderRadius: '50%', background: s.color, flex: '0 0 auto' }} />
+                    <span style={{ flex: 1 }}>{s.name} · {s.temp}</span>
+                    <span>{s.heliumCost} helium to birth</span>
+                    <span style={{ opacity: 0.85 }}>makes {heliumFromStar(s.id)}/min</span>
+                  </div>
+                ))}
+                <div style={{ fontSize: 13, opacity: 0.9 }}>
+                  You have {helium} helium. Each star you birth generates its own helium for mining,
+                  and each gets its own base.
+                </div>
+                {systemsStore.systems.length > 0 && (
+                  <>
+                    <div style={{ fontWeight: 700 }}>Your stars</div>
+                    {systemsStore.systems.map((system) => (
+                      <div key={system.id} style={{ fontSize: 14 }}>
+                        {system.stars.map((st) => (starById(st.type) || {}).name || st.type).join(' + ')}
+                        {' '}at {encodeCoordinates(system.coordinates)}
+                      </div>
+                    ))}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {viewSystem && <SystemView system={viewSystem} onClose={() => setViewSystem(null)} />}
+    </>
+  );
+}

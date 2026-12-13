@@ -96,6 +96,10 @@ const HomeScene = dynamic(() => import('@/components/HomeScene'), {
   loading: () => <div className="absolute inset-0 bg-[#050505]" aria-hidden="true" />,
 });
 
+// SOLAR SUITE Round 1 (Merlin, Dec 12, 2026): the create/bookmarks/
+// stars orb + panel, client-only like HomeScene.
+const SolarSuite = dynamic(() => import('@/components/solar/SolarSuite'), { ssr: false });
+
 // MarsConsole pulls in the Mars scene module (TouchControls), so it
 // rides the same client-only dynamic path as HomeScene — the three.js
 // stack stays out of the page's static bundle.
@@ -764,6 +768,24 @@ function NexusHub() {
   // and any stick/key/look input cancels. Never fires inside a ship
   // interior (the scene clears a request made there).
   const homeFlightRef = useRef({ requested: false, active: false, target: null, legStart: null, legTotal: 0, startZoom: null });
+
+  // SOLAR SUITE Round 1: the scene writes the camera position into
+  // solarPosRef every frame; the page polls it to show the suite
+  // orb once the user flies past the hub boundary (radius 1500,
+  // free crossing, no wall — lib/solar/systems.js).
+  const solarPosRef = useRef({ x: 0, y: 0, z: 0 });
+  const [pastHubBoundary, setPastHubBoundary] = useState(false);
+  useEffect(() => {
+    const id = setInterval(() => {
+      const p = solarPosRef.current || { x: 0, y: 0, z: 0 };
+      const d = Math.sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
+      setPastHubBoundary((prev) => {
+        const next = d > 1500;
+        return prev === next ? prev : next;
+      });
+    }, 400);
+    return () => clearInterval(id);
+  }, []);
   // Menu index: the 179 registry entries, plus Agent Forge for the owner
   // only (2026-10-28: its home is the ATHENA menu row, not the old footer
   // card). Non-owners never get the entry, so the menu's `if (!sat)` guard
@@ -1692,6 +1714,16 @@ function NexusHub() {
         </button>
       )}
 
+      {/* SOLAR SUITE orb (Merlin, Dec 12, 2026 — Round 1): plain
+          circle orb, right column bottom 284 — the 92 px gap
+          between the home orb's top (272) and the angle-view orb
+          (364), 12 px clearance above home, 24 below angle view.
+          Appears only past the hub boundary; the component stands
+          itself down inside it. */}
+      {(user || cloudOffline) && (appState === 'hub_freeroam' || appState === 'on_glider' || appState === 'on_bike') && !showEarthVehicleSelect && (
+        <SolarSuite positionRef={solarPosRef} pastBoundary={pastHubBoundary} user={user} />
+      )}
+
       {/* HUB BASEBALL QUIT orb: same spot as SWING, shown only
           during the flight — the two never show together. Still
           96 px (SWING is now 56 px — the resize order was the
@@ -1925,6 +1957,7 @@ function NexusHub() {
         gliderVariant={gliderVariant}
         angleViewRef={angleViewRef}
         homeFlightRef={homeFlightRef}
+        solarPosRef={solarPosRef}
         earthQuatRef={earthQuatRef}
         earthFocus={earthFocus}
         pendingDest={pendingDest}
