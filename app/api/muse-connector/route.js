@@ -72,6 +72,11 @@
 // ACTIONS:
 //   GET  ?action=registry  -> the account's own registry row.
 //   GET  ?action=assets    -> the account's own world_engine_assets.
+//   GET  ?action=solar-systems -> the account's own solar systems
+//        with their alteration context (Round 5, solar.read).
+//   POST { action: 'solar-direct', system_id, alteration, confirm }
+//        -> direct one alteration to an own solar system
+//        (solar.direct; costs/deletions stated before applying).
 //   POST { action: 'connect' }                    -> register the account.
 //   POST { action: 'direct', asset_id, prompt }   -> re-forge an own world.
 //   POST { action: 'revoke' }                     -> revoke the account's connection.
@@ -101,6 +106,12 @@ import { validateSynthesizeInput, synthesizeWithGemini } from '@/lib/world-engin
 import { costFor, computeBilling, FREE_CREATIONS_PER_WINDOW, WINDOW_MONTHS } from '@/lib/world-engine/economy';
 import { applyAestheticEngine } from '@/lib/world-engine/aesthetic';
 import { withCommuniverse, communiverseMarker } from '@/lib/communiverse';
+import {
+  applyAlteration, alterationErrorText, systemContext,
+} from '@/lib/solar/alterations';
+import {
+  rowToSystem, systemToRow, definitionFits, isTableMissingError,
+} from '@/lib/solar/sync';
 
 const REGISTRY_NOT_READY = 'The connector registry is not set up yet. The keeper is still wiring it — try again once the brain upgrade has run.';
 
@@ -313,7 +324,34 @@ export const GET = apiGuard(async function GET(req) {
     return NextResponse.json({ ok: true, count: (data || []).length, assets: data || [] });
   }
 
-  return NextResponse.json({ error: "action must be 'registry' or 'assets'." }, { status: 400 });
+  if (action === 'solar-systems') {
+    const check = canChange({ registry: { ...registry, ...scope }, userId, thing: null, fn: 'solar.read' });
+    if (!check.ok) return NextResponse.json({ error: scopeReasonText(check.reason) }, { status: 403 });
+    const { data, error } = await admin
+      .from('solar_systems')
+      .select('*')
+      .eq('owner_id', userId)
+      .order('updated_at', { ascending: false })
+      .limit(100);
+    if (error) {
+      return isTableMissingError(error)
+        ? NextResponse.json({ error: 'Solar system storage is not set up on the server yet. Systems are safe on the device and move up once it is.' }, { status: 503 })
+        : NextResponse.json({ error: 'Could not load your solar systems.' }, { status: 500 });
+    }
+    const systems = (data || []).map(rowToSystem).filter(Boolean);
+    const record = buildEgressRecord({
+      userId, action: 'solar-systems', result: `${systems.length} own solar systems listed`,
+      ipHash: '', at: new Date().toISOString(),
+    });
+    await collectEgress(req, record);
+    return NextResponse.json({
+      ok: true,
+      count: systems.length,
+      systems: systems.map((system) => ({ system, context: systemContext(system) })),
+    });
+  }
+
+  return NextResponse.json({ error: "action must be 'registry', 'assets', or 'solar-systems'." }, { status: 400 });
 });
 
 export const POST = apiGuard(async function POST(req) {
@@ -354,6 +392,16 @@ export const POST = apiGuard(async function POST(req) {
         .eq('user_id', user.id)
         .limit(500);
       ownAssets = (data || []).map((a) => ({ kind: a.category, id: a.id }));
+    } catch {}
+    // Round 5: own solar systems join the connect-time snapshot
+    // (a record, never the gate — the live owner check decides).
+    try {
+      const { data } = await admin
+        .from('solar_systems')
+        .select('id')
+        .eq('owner_id', user.id)
+        .limit(500);
+      ownAssets = [...ownAssets, ...(data || []).map((r) => ({ kind: 'solar_system', id: r.id }))];
     } catch {}
     let registry;
     try {
@@ -532,5 +580,95 @@ export const POST = apiGuard(async function POST(req) {
     });
   }
 
-  return NextResponse.json({ error: "action must be 'connect', 'direct', or 'revoke'." }, { status: 400 });
+  if (action === 'solar-direct') {
+    const systemId = String(body.system_id || '').trim();
+    if (!systemId) return NextResponse.json({ error: 'Choose a solar system (system_id).' }, { status: 400 });
+    const alteration = body.alteration && typeof body.alteration === 'object' ? body.alteration : null;
+    if (!alteration || typeof alteration.op !== 'string') {
+      return NextResponse.json({ error: 'Send one alteration direction (alteration.op).' }, { status: 400 });
+    }
+    if (typeof body.note === 'string' && body.note) {
+      await scanAndReportLegal(req, { prompt: body.note.slice(0, 2000), agent: 'sentinel' });
+    }
+    const { data: row, error: loadErr } = await admin
+      .from('solar_systems')
+      .select('*')
+      .eq('id', systemId)
+      .maybeSingle();
+    if (loadErr) {
+      return isTableMissingError(loadErr)
+        ? NextResponse.json({ error: 'Solar system storage is not set up on the server yet. Systems are safe on the device and move up once it is.' }, { status: 503 })
+        : NextResponse.json({ error: 'Could not load that solar system.' }, { status: 500 });
+    }
+    if (!row) return NextResponse.json({ error: 'Solar system not found.' }, { status: 404 });
+
+    // Two halves, both inside the account: the THING is this
+    // system (live owner read in this same request), the FUNCTION
+    // is solar.direct. A foreign system is refused here.
+    const thing = { kind: 'solar_system', id: row.id, ownerId: row.owner_id };
+    await runWatchdog(req, { userId, registry, thing, fn: 'solar.direct' });
+    const check = canChange({ registry: { ...registry, ...scope }, userId, thing, fn: 'solar.direct' });
+    if (!check.ok) {
+      await flagWatch(req, {
+        decision: 'refused',
+        reason: check.reason,
+        reason_text: scopeReasonText(check.reason),
+        fn: 'solar.direct',
+        thing_kind: 'solar_system',
+        system_id: systemId,
+      });
+      return NextResponse.json({ error: scopeReasonText(check.reason) }, { status: 403 });
+    }
+
+    const system = rowToSystem(row);
+    if (!system) return NextResponse.json({ error: 'That system record could not be read.' }, { status: 500 });
+    const result = applyAlteration(system, alteration, { confirm: body.confirm === true });
+    if (result.error) {
+      return NextResponse.json(
+        { error: alterationErrorText(result.error), reasons: result.reasons || undefined },
+        { status: 400 },
+      );
+    }
+    if (result.needsConfirmation) {
+      // Costs and deletions stated before applying (plan §10B):
+      // nothing has changed; re-send with confirm: true to apply.
+      return NextResponse.json({
+        ok: true,
+        applied: false,
+        needs_confirmation: true,
+        summary: result.summary,
+        costs: result.costs,
+        deletions: result.deletions,
+      });
+    }
+    if (!definitionFits(result.system)) {
+      return NextResponse.json({ error: 'That change would make the system too large to save.' }, { status: 400 });
+    }
+    const nextRow = systemToRow(result.system, userId);
+    const { error: upErr } = await admin
+      .from('solar_systems')
+      .upsert(nextRow, { onConflict: 'id' });
+    if (upErr) {
+      return isTableMissingError(upErr)
+        ? NextResponse.json({ error: 'Solar system storage is not set up on the server yet.' }, { status: 503 })
+        : NextResponse.json({ error: 'Could not save the altered system.' }, { status: 500 });
+    }
+    const record = buildEgressRecord({
+      userId, action: 'solar-direct', assetId: systemId,
+      result: `solar alteration ${alteration.op} applied`,
+      ipHash: '', at: new Date().toISOString(),
+    });
+    await collectEgress(req, record);
+    return NextResponse.json({
+      ok: true,
+      applied: true,
+      system_id: systemId,
+      summary: result.summary,
+      costs: result.costs,
+      deletions: result.deletions,
+      context: systemContext(result.system),
+    });
+  }
+
+  return NextResponse.json({ error: "action must be 'connect', 'direct', 'solar-direct', or 'revoke'." }, { status: 400 });
 });

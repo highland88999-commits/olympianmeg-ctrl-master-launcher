@@ -51,6 +51,7 @@ import {
   syncSystems, pushSystem, fetchBoundaries, syncStatusLine,
 } from '@/lib/solar/sync-client';
 import { travelPlan } from '@/lib/solar/sync';
+import { systemContext } from '@/lib/solar/alterations';
 
 const ORB_FACE = texturePath('solar-suite-orb');
 const PANEL_HEADER = texturePath('solar-suite-panel-header');
@@ -114,6 +115,7 @@ export function SystemView({ system: rawSystem, onClose, onSystemChange, owner =
   const openedAtRef = useRef(Date.now());
   const [infoHidden, setInfoHidden] = useState(false);
   const [building, setBuilding] = useState(false);
+  const [directing, setDirecting] = useState(false);
   const [baseIndex, setBaseIndex] = useState(null);
   const [notice, setNotice] = useState('');
   const [tick, setTick] = useState(0);
@@ -244,6 +246,13 @@ export function SystemView({ system: rawSystem, onClose, onSystemChange, owner =
           <span aria-hidden="true" style={{ fontSize: 13, fontWeight: 800, lineHeight: 1.2 }}>{waiting}</span>
         </button>
       )}
+      {owner && (
+        <button type="button" aria-label="Direct alterations with your Muse" title="Direct with Muse"
+          aria-pressed={directing} onClick={() => setDirecting((d) => !d)}
+          style={{ ...orbButtonStyle(56), position: 'absolute', right: 16, bottom: 'calc(env(safe-area-inset-bottom, 0px) + 368px)' }}>
+          <span aria-hidden="true" style={{ fontSize: 20 }}>✦</span>
+        </button>
+      )}
       {notice && (
         <div role="status" style={{
           position: 'absolute', left: '50%', transform: 'translateX(-50%)',
@@ -286,6 +295,71 @@ export function SystemView({ system: rawSystem, onClose, onSystemChange, owner =
           </div>
         </div>
       )}
+      {directing && owner && (() => {
+        const ctx = systemContext(system);
+        const direction = 'Direct an alteration to my solar system '
+          + `${system.id} at ${encodeCoordinates(system.coordinates)}: `;
+        return (
+          <div role="dialog" aria-label="Direct alterations with your Muse" style={{
+            position: 'absolute', inset: 0, overflowY: 'auto',
+            background: 'rgba(4,6,14,0.96)', color: '#e8f2ff',
+            padding: 'calc(env(safe-area-inset-top, 0px) + 76px) 1rem calc(env(safe-area-inset-bottom, 0px) + 1.5rem)',
+            WebkitOverflowScrolling: 'touch',
+          }}>
+            <div style={{ maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                <div style={{ fontSize: 18, fontWeight: 800 }}>Direct with your Muse</div>
+                <button type="button" aria-label="Close directing" title="Close"
+                  onClick={() => setDirecting(false)} style={orbButtonStyle(48)}>
+                  <span aria-hidden="true" style={{ fontSize: 20 }}>✕</span>
+                </button>
+              </div>
+              <div style={cardStyle}>
+                <div style={{ fontWeight: 700, marginBottom: 6 }}>This system</div>
+                <div style={{ fontSize: 14, lineHeight: 1.5 }}>
+                  {ctx.stars.map((st) => `${starById(st.type) ? starById(st.type).name : st.type} star, ${st.baseInteriorLabel} base`).join(' · ')}
+                  {' · '}{ctx.ringCount} ring{ctx.ringCount === 1 ? '' : 's'}
+                  {' · '}{ctx.planets.map((pl) => `${pl.name} (ring ${pl.ring}, radius ${pl.radius})`).join(', ')}
+                  {' · at '}{encodeCoordinates(system.coordinates)}
+                </div>
+                <div style={{ fontSize: 13, opacity: 0.85, marginTop: 6 }}>
+                  Graphics: {ctx.graphicsAllowance.used} distinct used, {ctx.graphicsAllowance.freeAllowance} free
+                  {ctx.graphicsAllowance.extra > 0 ? `, ${ctx.graphicsAllowance.extra} beyond (${ctx.graphicsAllowance.priceDueCents} cents recorded)` : ''}.
+                  {' '}Pre-built planets: {ctx.pricing.prebuilt} ({ctx.pricing.free} free
+                  {ctx.pricing.paid > 0 ? `, ${ctx.pricing.paid} at $5 recorded` : ''}).
+                </div>
+              </div>
+              <div style={cardStyle}>
+                <div style={{ fontWeight: 700, marginBottom: 6 }}>What your Muse can change</div>
+                <ul style={{ margin: 0, paddingLeft: 18, fontSize: 14, lineHeight: 1.6 }}>
+                  {ctx.canChange.map((c) => <li key={c.op}>{c.blurb}</li>)}
+                </ul>
+                <div style={{ fontSize: 13, opacity: 0.85, marginTop: 8 }}>
+                  Anything that costs helium or money, or deletes something, is stated
+                  back to you first and only applies when you confirm it. Your Muse
+                  can only ever alter your own systems.
+                </div>
+              </div>
+              <button type="button" style={{ ...chipStyle(false), alignSelf: 'flex-start', padding: '10px 16px' }}
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(direction);
+                    setNotice('Direction copied — paste it to your Muse and finish the sentence.');
+                  } catch {
+                    setNotice(direction);
+                  }
+                  setDirecting(false);
+                }}>
+                Copy a direction for your Muse
+              </button>
+              <div style={{ fontSize: 13, opacity: 0.8 }}>
+                Not connected yet? Profile → Connect Muse. Already connected before
+                solar directing existed? Tap Connect Muse once more to refresh your scope.
+              </div>
+            </div>
+          </div>
+        );
+      })()}
       <button type="button" onClick={() => setInfoHidden((h) => !h)}
         aria-label="System information"
         style={{

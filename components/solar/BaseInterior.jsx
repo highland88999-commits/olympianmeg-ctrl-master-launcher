@@ -45,10 +45,12 @@ export default function BaseInterior({
     let cancelled = false;
     import('@/lib/solar/render').then(({ createBaseInteriorScene }) => {
       if (cancelled || !canvasRef.current) return;
-      scene = createBaseInteriorScene(canvasRef.current, interiorId, {});
+      scene = createBaseInteriorScene(canvasRef.current, interiorId, {
+        surfaceWraps: (star && star.base && star.base.surfaceWraps) || null,
+      });
     }).catch(() => {});
     return () => { cancelled = true; if (scene) scene.dispose(); };
-  }, [interiorId]);
+  }, [interiorId, star]);
 
   return (
     <div ref={wrapRef} role="dialog" aria-label={`${interior.label} base interior`}
