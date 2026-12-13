@@ -3,6 +3,7 @@
 // Walk, drive, wanted system, missions. Vault door → /miles-vault (the vault lives on Miles' planet now).
 
 import * as THREE from 'three';
+import { guardCanvasContext } from '../../lib/scene-context-guard.js';
 import {
   generateBabelDistrict,
   buildTowerMeshes,
@@ -21,6 +22,7 @@ import { createVehicle, updateVehicle, enterVehicle, exitVehicle, nearestVehicle
 import { createWanted, commitCrime, updateWanted, updateCop, checkBusted, resetWanted } from '@/lib/gta/wanted.js';
 import { createMission, updateMission, startMission, currentObjective, MISSION_STATE, BABEL_MISSIONS } from '@/lib/gta/missions.js';
 import { createInput } from '@/lib/gta/input.js';
+import { easeCamYaw, shouldEaseCam, GTA_LOOK_HOLD_MS } from '@/lib/gta/camera.js';
 import { findClearSpot, buildColliders } from '@/lib/gta/collisions.js';
 import { ChunkRing } from '@/lib/infinite/streaming.js';
 import { generateBabelBlock, blocksInChunk, isHomeBlock } from '@/lib/gta/blocks.js';
@@ -43,6 +45,9 @@ export function createGTAScene(canvas, opts = {}) {
 
   // Renderer
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  // Context-loss guard (Dec 12 treatment — Mega City and Truman
+  // already had it; Babel district was the one GTA scene missing it).
+  const contextGuard = guardCanvasContext(canvas, { label: 'BABEL' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -253,6 +258,7 @@ export function createGTAScene(canvas, opts = {}) {
 
   // Camera
   let camYaw = Math.PI, camPitch = 0.35, camDist = 9; // start facing the tower
+  let lookHoldUntil = 0; // manual-look hold for the ease-back law
 
   // Day/night — the scene's own 10-minute cycle, unchanged.
   // dayness / sunDir are shared with the CGI layer (dome tint, sun
@@ -307,6 +313,7 @@ export function createGTAScene(canvas, opts = {}) {
 
   function loop(now) {
     raf = requestAnimationFrame(loop);
+    if (contextGuard.isLost()) return; // frozen while the context is gone
     const dt = Math.min(0.05, (now - lastT) / 1000);
     lastT = now;
 
@@ -364,6 +371,18 @@ export function createGTAScene(canvas, opts = {}) {
       }
     } else {
       updatePlayer(player, inp, camYaw, activeColliders, dt);
+    }
+
+    // Camera ease-back (universal controls): centred behind the
+    // direction of travel once a manual look is released.
+    if (shouldEaseCam({
+      moveY: inp.moveY, inVehicle: !!player.inVehicle,
+      vehicleSpeed: player.inVehicle ? player.inVehicle.speed : 0,
+      playerSpeed: Math.hypot(player.vx, player.vz),
+      now, holdUntil: lookHoldUntil,
+    })) {
+      camYaw = easeCamYaw(camYaw,
+        player.inVehicle ? player.inVehicle.heading : player.heading, dt);
     }
 
     // Player mesh (hidden whenever the embodied character stands in)
@@ -469,6 +488,7 @@ export function createGTAScene(canvas, opts = {}) {
       raf = requestAnimationFrame(loop);
     },
     destroy() {
+      contextGuard.dispose();
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
       input.detach();
@@ -479,9 +499,26 @@ export function createGTAScene(canvas, opts = {}) {
       groundTileMat.dispose();
       renderer.dispose();
     },
-    setCamYaw(yaw) { camYaw = yaw; },
+    setCamYaw(yaw) { camYaw = yaw; lookHoldUntil = performance.now() + GTA_LOOK_HOLD_MS; },
     setCamPitch(pitch) { camPitch = Math.max(0.1, Math.min(1.2, pitch)); },
     getCamYaw() { return camYaw; },
+    getCamPitch() { return camPitch; },
+    // Persistence pose (Dec 12 treatment): where the player stands
+    // + where the camera looks. setPose is the restore / BASE path —
+    // it steps out of any vehicle first, never traps the player.
+    getPose() { return { x: player.x, y: 0, z: player.z, yaw: camYaw, pitch: 0 }; },
+    setPose(pose) {
+      if (!pose || !Number.isFinite(pose.x) || !Number.isFinite(pose.z)) return;
+      if (player.inVehicle) exitVehicle(player);
+      player.x = pose.x; player.z = pose.z; player.y = 0;
+      player.vx = 0; player.vz = 0;
+      if (Number.isFinite(pose.yaw)) {
+        camYaw = pose.yaw;
+        player.heading = pose.yaw + Math.PI;
+      }
+      lookHoldUntil = performance.now() + GTA_LOOK_HOLD_MS;
+    },
+    getSpawn() { return { x: spawn.x, y: 0, z: spawn.z, yaw: Math.PI, pitch: 0 }; },
     startMission(id) {
       const m = missions.find(x => x.id === id);
       if (m && m.state !== 'active') {
