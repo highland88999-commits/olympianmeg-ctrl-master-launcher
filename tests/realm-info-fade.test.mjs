@@ -56,7 +56,10 @@ test('the shared fade hook exists and fades with opacity, never a hard cut', () 
   // Fade and restore both exist and are idempotent-safe.
   assert.ok(hook.includes('setInfoHidden((was) => (was ? was : true))'), 'fading when already hidden is a no-op');
   assert.ok(hook.includes('setInfoHidden(false)'), 'restore brings the overlay back');
-  assert.ok(hook.includes("import { useCallback, useState } from 'react'"), 'hook imports are present');
+  assert.ok(hook.includes("import { useCallback, useEffect, useRef, useState } from 'react'"), 'hook imports are present');
+  // 7-second rule (Dec 7-8, 2026): opt-in auto fade, off by default so
+  // the 24 tap-to-fade realms keep their exact behaviour.
+  assert.ok(hook.includes('autoFadeMs = 0'), 'auto fade is opt-in, default off');
 });
 
 // --- 2. The pass covers exactly the 24 portal realms ---
