@@ -126,8 +126,8 @@ export default function BabelGTAPage() {
   // preferences.world_state — no new SQL.
   useWorldPersistence({
     key: 'babel-gta',
-    route: '/babel',
-    label: 'Babel',
+    route: '/babel/district',
+    label: 'Babel District',
     base: () => { const s = sceneRef.current; return s ? s.getSpawn() : { x: 0, y: 0, z: 80, yaw: Math.PI, pitch: 0 }; },
     getPose: () => { const s = sceneRef.current; return s ? s.getPose() : { x: 0, y: 0, z: 80, yaw: Math.PI, pitch: 0 }; },
     setPose: (pose) => { const s = sceneRef.current; if (s) s.setPose(pose); },
@@ -218,7 +218,7 @@ export default function BabelGTAPage() {
       <GtaOrb label="EXIT" ariaLabel="Exit Babel" accent="#d4a24e" onClick={() => router.push('/')}
         style={{ position: 'absolute', top: 90, left: 16, zIndex: 30 }} />
       <GtaOrb label="TOWER" sub="classic" ariaLabel="Classic tower view" accent="#d4a24e"
-        onClick={() => router.push('/babel?classic=1')}
+        onClick={() => router.push('/babel')}
         style={{ position: 'absolute', top: 158, left: 16, zIndex: 30 }} />
       <GtaInfoBlock
         title="Ω BABEL"
