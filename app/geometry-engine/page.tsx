@@ -9,10 +9,8 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { supabase } from '@/lib/supabase';
 import { BackButton } from '@/components/ui';
 import MuseEngineChat from '@/components/muse/MuseEngineChat';
-import { Orbitron, Rajdhani } from 'next/font/google';
+import { orbitron, rajdhani } from '@/app/fonts';
 
-const orbitron = Orbitron({ subsets: ['latin'], weight: ['400', '700'] });
-const rajdhani = Rajdhani({ subsets: ['latin'], weight: ['400', '600'] });
 
 export default function GeometryEngine() {
   const router = useRouter();

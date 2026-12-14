@@ -1,4 +1,4 @@
-import { Inter } from "next/font/google";
+import { inter } from './fonts';
 import './globals.css';
 import EconomyHeartbeat from '@/components/economy/EconomyHeartbeat';
 import LingeringDecayHeartbeat from '@/components/anti-life/LingeringDecay';
@@ -15,7 +15,6 @@ import JsonLd from '@/components/JsonLd';
 import ChristmasOverlay from '@/components/ChristmasOverlay';
 import { LanguageProvider } from '@/lib/i18n';
 
-const inter = Inter({ subsets: ["latin"] });
 
 const SITE_URL = 'https://olympusverse.com';
 // Home-page copy (Merlin, 2026-12-04): "/" is about THE HUB itself — the

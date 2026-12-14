@@ -3,7 +3,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Orbitron, Rajdhani } from 'next/font/google';
+import { orbitron, rajdhani } from '@/app/fonts';
 // Bundled, not CDN: the editor must work even when the CDN is slow or
 // blocked, and the Studio must never sit blank waiting on a script.
 // Quill is imported DYNAMICALLY inside initEditorAndLogic (below), not
@@ -17,8 +17,6 @@ import { needsWalletNudge } from '@/lib/alexandria/wallet-nudge';
 
 // next/font replaces the render-blocking Google Fonts @import (was Orbitron
 // 400;700 + Rajdhani 400;600). Variables cascade from .forge-wrapper.
-const orbitron = Orbitron({ subsets: ['latin'], weight: ['400', '700'], variable: '--font-orbitron' });
-const rajdhani = Rajdhani({ subsets: ['latin'], weight: ['400', '600'], variable: '--font-rajdhani' });
 
 export default function PublisherStudio() {
   const router = useRouter();

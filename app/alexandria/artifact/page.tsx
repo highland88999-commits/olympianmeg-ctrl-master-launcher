@@ -3,13 +3,11 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Orbitron, Rajdhani } from 'next/font/google';
+import { orbitron, rajdhani } from '@/app/fonts';
 import { BackButton } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { paginateHtml, pageTitle } from '@/lib/alexandria/reader';
 
-const orbitron = Orbitron({ subsets: ['latin'], weight: ['400', '700'] });
-const rajdhani = Rajdhani({ subsets: ['latin'], weight: ['400', '600'] });
 
 export default function ArtifactReader() {
   const router = useRouter();

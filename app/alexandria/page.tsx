@@ -6,10 +6,8 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import * as THREE from 'three';
 import { guardCanvasContext } from '../../lib/scene-context-guard.js';
-import { Orbitron, Rajdhani } from 'next/font/google';
+import { orbitron, rajdhani } from '@/app/fonts';
 
-const orbitron = Orbitron({ subsets: ['latin'], weight: ['400', '700'] });
-const rajdhani = Rajdhani({ subsets: ['latin'], weight: ['400', '600'] });
 
 /** Escape user-controlled strings before injecting into HTML. */
 function escapeHtml(value) {
