@@ -926,7 +926,7 @@ export default function KrampusPage() {
         aria-label={infoHidden ? 'Show Krampus info' : 'Hide Krampus info'}
         onClick={() => setInfoHidden((v) => !v)}
         style={{
-          position: 'absolute', top: 12, left: 84, right: 84, zIndex: 9,
+          position: 'absolute', top: 12, left: 104, right: 84, zIndex: 9,
           textAlign: 'center', cursor: 'pointer', borderRadius: 14,
           padding: '8px 12px 10px', color: '#fff',
           backgroundImage: "linear-gradient(rgba(5,9,20,0.55), rgba(5,9,20,0.72)), url('/images/krampus/krampus-info-block.webp')",
@@ -973,6 +973,7 @@ export default function KrampusPage() {
         onMove={(x, y) => { joyRef.current = { x, y }; }}
         onJump={() => { jumpRef.current = true; }}
         hint={null}
+        columnBottom={96}
         fullscreen={fullscreen}
         onToggleFullscreen={toggleFullscreen}
       >
@@ -983,7 +984,7 @@ export default function KrampusPage() {
           size={56}
           ariaLabel="Add yourself to a snow globe"
           onClick={() => { setClaimSlot(null); setAddMsg(''); setAddOpen(true); }}
-          style={{ position: 'absolute', right: 14, bottom: 'calc(168px + env(safe-area-inset-bottom))', zIndex: 7, pointerEvents: 'auto' }}
+          style={{ position: 'absolute', right: 14, bottom: 'calc(240px + env(safe-area-inset-bottom))', zIndex: 7, pointerEvents: 'auto' }}
         >
           <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>🎄</span>
           <OrbLabel>ADD</OrbLabel>
@@ -997,7 +998,7 @@ export default function KrampusPage() {
             size={56}
             ariaLabel="Exit the snow globe"
             onClick={exitGlobe}
-            style={{ position: 'absolute', right: 14, bottom: 'calc(240px + env(safe-area-inset-bottom))', zIndex: 7, pointerEvents: 'auto' }}
+            style={{ position: 'absolute', right: 14, bottom: 'calc(312px + env(safe-area-inset-bottom))', zIndex: 7, pointerEvents: 'auto' }}
           >
             <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>🚪</span>
             <OrbLabel>EXIT</OrbLabel>
@@ -1012,7 +1013,7 @@ export default function KrampusPage() {
             size={56}
             ariaLabel="Read the note on this globe"
             onClick={() => setParchmentOpen((v) => !v)}
-            style={{ position: 'absolute', right: 14, bottom: 'calc(312px + env(safe-area-inset-bottom))', zIndex: 7, pointerEvents: 'auto' }}
+            style={{ position: 'absolute', right: 14, bottom: 'calc(384px + env(safe-area-inset-bottom))', zIndex: 7, pointerEvents: 'auto' }}
           >
             <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>📜</span>
             <OrbLabel>NOTE</OrbLabel>
@@ -1026,7 +1027,7 @@ export default function KrampusPage() {
             size={56}
             ariaLabel="Customize this globe"
             onClick={openCustomizer}
-            style={{ position: 'absolute', right: 14, bottom: 'calc(384px + env(safe-area-inset-bottom))', zIndex: 7, pointerEvents: 'auto' }}
+            style={{ position: 'absolute', right: 14, bottom: 'calc(456px + env(safe-area-inset-bottom))', zIndex: 7, pointerEvents: 'auto' }}
           >
             <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>✏️</span>
             <OrbLabel>EDIT</OrbLabel>
@@ -1040,7 +1041,7 @@ export default function KrampusPage() {
             size={56}
             ariaLabel="Replay the song"
             onClick={replaySong}
-            style={{ position: 'absolute', right: 14, bottom: 'calc(456px + env(safe-area-inset-bottom))', zIndex: 7, pointerEvents: 'auto' }}
+            style={{ position: 'absolute', right: 14, bottom: 'calc(528px + env(safe-area-inset-bottom))', zIndex: 7, pointerEvents: 'auto' }}
           >
             <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>🔁</span>
             <OrbLabel>SONG</OrbLabel>

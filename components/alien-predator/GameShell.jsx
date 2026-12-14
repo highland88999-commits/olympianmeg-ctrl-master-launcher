@@ -40,6 +40,11 @@ export default function GameShell({
   const [stick, setStick] = useState({ dx: 0, dy: 0, active: false });
   const [hud, setHud] = useState(() => snapshotGame(gameRef.current));
   const [infoHidden, setInfoHidden] = useState(false);
+  // Briefing/outcome owns the screen (Merlin phone verdict Dec 14):
+  // gameplay HUD stands down until a contract is chosen / run ends.
+  const briefing = !!(hud && hud.phase === 'briefing' && choices && choices.length > 0);
+  const outcomeShown = !!(hud && hud.outcome);
+  const hudLive = !briefing && !outcomeShown;
 
   const refresh = useCallback(() => {
     setHud(snapshotGame(gameRef.current));
@@ -58,6 +63,18 @@ export default function GameShell({
     } catch { /* storage unavailable: fresh run */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [worldKey]);
+
+  // Yield rule (house pattern): announce the bottom-right action grid
+  // so the Concourse master orb lifts clear while gameplay HUD is up.
+  useEffect(() => {
+    const announce = (visible) => {
+      try { window.dispatchEvent(new CustomEvent('olympus:game-orbs', { detail: { visible, lift: 230 } })); } catch { /* bus is a courtesy */ }
+    };
+    announce(hudLive);
+    const t1 = setTimeout(() => announce(hudLive), 600);
+    const t2 = setTimeout(() => announce(hudLive), 1800);
+    return () => { clearTimeout(t1); clearTimeout(t2); announce(false); };
+  }, [hudLive]);
 
   useEffect(() => {
     const fade = setTimeout(() => setInfoHidden(true), 7000);
@@ -302,7 +319,7 @@ export default function GameShell({
           <div className="pointer-events-none absolute inset-0 z-10" style={overlayStyle} />
         ) : null}
 
-        {touchUI && (
+        {touchUI && hudLive && (
           <div
             className="absolute bottom-0 left-0 z-10 h-[45%] w-[42%]"
             style={{ touchAction: 'none' }}
@@ -323,8 +340,8 @@ export default function GameShell({
         {/* Info block — fades 7 s after load; tap hides, Info orb returns it. */}
         <div
           data-testid="world-info"
-          className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col items-center px-16 pt-4 text-center"
-          style={{ opacity: infoHidden ? 0 : 1, transition: `opacity ${REALM_INFO_FADE_MS}ms ease-out` }}
+          className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col items-center px-20 pt-4 text-center"
+          style={{ opacity: infoHidden || !hudLive ? 0 : 1, transition: `opacity ${REALM_INFO_FADE_MS}ms ease-out` }}
         >
           <button
             type="button"
@@ -333,11 +350,11 @@ export default function GameShell({
             style={{ pointerEvents: infoHidden ? 'none' : 'auto', background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
             aria-label={`Hide ${title} info`}
           >
-            <h1 className="text-2xl font-bold tracking-[0.28em] text-slate-100 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
+            <h1 className="text-xl font-bold tracking-[0.28em] text-slate-100 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
               {title.toUpperCase()}
             </h1>
-            <p className="mt-1 text-sm text-stone-200 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">{subtitle}</p>
-            <p className="mt-3 rounded-full px-4 py-2 text-xs text-stone-200" style={{
+            <p className="mt-0.5 text-xs text-stone-200 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">{subtitle}</p>
+            <p className="mt-2 rounded-full px-3 py-1.5 text-[11px] text-stone-200" style={{
               background: 'rgba(10,16,20,0.82)',
               ...(panelArt && panelArt.info ? {
                 backgroundImage: `linear-gradient(rgba(10,16,20,0.84), rgba(10,16,20,0.84)), url(${panelArt.info})`,
@@ -369,11 +386,11 @@ export default function GameShell({
           </div>
         )}
 
-        {hud && lines.length > 0 && (
+        {hudLive && hud && lines.length > 0 && (
           <div
-            className="pointer-events-none absolute left-4 top-[176px] z-20 rounded-xl px-3 py-2 text-xs leading-5 text-stone-100"
+            className="pointer-events-none absolute left-4 top-[152px] z-20 rounded-xl px-3 py-2 text-[11px] leading-4 text-stone-100"
             style={{
-              background: 'rgba(10,16,20,0.82)', maxWidth: 'min(250px, 44vw)',
+              background: 'rgba(10,16,20,0.82)', maxWidth: 'min(210px, 46vw)',
               ...(panelArt && panelArt.status ? {
                 backgroundImage: `linear-gradient(rgba(10,16,20,0.86), rgba(10,16,20,0.86)), url(${panelArt.status})`,
                 backgroundSize: 'cover',
@@ -383,11 +400,11 @@ export default function GameShell({
             {lines.map((line, i) => <div key={i}>{line}</div>)}
           </div>
         )}
-        {hud && hud.objective && (
+        {hudLive && hud && hud.objective && (
           <div
-            className="pointer-events-none absolute right-4 top-[176px] z-20 rounded-xl px-3 py-2 text-right text-xs leading-5 text-amber-100"
+            className="pointer-events-none absolute right-4 top-[152px] z-20 rounded-xl px-3 py-2 text-right text-[11px] leading-4 text-amber-100"
             style={{
-              background: 'rgba(10,16,20,0.82)', maxWidth: 'min(250px, 44vw)',
+              background: 'rgba(10,16,20,0.82)', maxWidth: 'min(190px, 42vw)',
               ...(panelArt && panelArt.objective ? {
                 backgroundImage: `linear-gradient(rgba(10,16,20,0.86), rgba(10,16,20,0.86)), url(${panelArt.objective})`,
                 backgroundSize: 'cover',
@@ -399,16 +416,16 @@ export default function GameShell({
             {hud.countdown != null && <div className="font-bold text-red-300">Countdown {hud.countdown}s</div>}
           </div>
         )}
-        {hud && hud.log && hud.log.length > 0 && (
+        {hudLive && hud && hud.log && hud.log.length > 0 && (
           <div
-            className="pointer-events-none absolute bottom-[228px] left-4 z-20 rounded-xl px-3 py-2 text-xs leading-5 text-amber-100"
-            style={{ background: 'rgba(10,16,20,0.62)', maxWidth: 'min(320px, 72vw)' }}
+            className="pointer-events-none absolute bottom-[252px] left-[84px] z-20 rounded-xl px-3 py-2 text-[11px] leading-4 text-amber-100"
+            style={{ background: 'rgba(10,16,20,0.62)', maxWidth: 'min(150px, 38vw)' }}
           >
             {hud.log.map((entry, i) => <div key={i}>{entry}</div>)}
           </div>
         )}
 
-        {hud && hud.phase === 'briefing' && choices && choices.length > 0 && (
+        {briefing && (
           <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center px-6 text-center">
             <div className="rounded-2xl px-5 py-4 text-sm leading-6 text-stone-100" style={{
               background: 'rgba(10,16,20,0.88)', maxWidth: 480,
@@ -441,7 +458,7 @@ export default function GameShell({
           </div>
         )}
 
-        {hud && hud.outcome && (
+        {outcomeShown && (
           <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center px-6 text-center">
             <div className="rounded-2xl px-6 py-5 text-stone-100" style={{
               background: 'rgba(10,16,20,0.88)', maxWidth: 460,
@@ -475,13 +492,13 @@ export default function GameShell({
         )}
 
         {/* Action orbs — plain circles, bottom-right, no overlap. */}
-        <div className="absolute bottom-[196px] right-4 z-30 grid grid-cols-2 gap-3">
+        {hudLive && (<div className="absolute bottom-6 right-4 z-30 grid grid-cols-2 gap-2">
           {(actions || []).map((action) => (
             <OrbButton
               key={action.label}
               ariaLabel={action.aria || action.label}
               accent={accent}
-              size={68}
+              size={60}
               art={action.art}
               active={!!(action.active && hud && action.active(hud))}
               disabled={!!(action.disabled && hud && action.disabled(hud))}
@@ -490,7 +507,7 @@ export default function GameShell({
               <span style={{ fontSize: 11, lineHeight: 1.12 }}>{action.label}</span>
             </OrbButton>
           ))}
-        </div>
+        </div>)}
       </div>
     </main>
   );

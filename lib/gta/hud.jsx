@@ -230,6 +230,17 @@ export function MissionTracker({ mission }) {
 // with the Nexus Radio dock chip / collapsed bar (demo fix, 2026-10-15).
 // The safe-area inset is always added on top of the lift.
 export function TouchControls({ input, onAction, visible, bottomLift = 20 }) {
+  // Yield rule (house pattern): announce the bottom-right buttons so
+  // the Concourse master orb lifts clear while they are up.
+  useEffect(() => {
+    const announce = (v) => {
+      try { window.dispatchEvent(new CustomEvent('olympus:game-orbs', { detail: { visible: v, lift: 124 } })); } catch { /* bus is a courtesy */ }
+    };
+    announce(!!visible);
+    const t1 = setTimeout(() => announce(!!visible), 600);
+    const t2 = setTimeout(() => announce(!!visible), 1800);
+    return () => { clearTimeout(t1); clearTimeout(t2); announce(false); };
+  }, [visible]);
   if (!visible) return null;
   const lift = Number.isFinite(bottomLift) && bottomLift >= 0 ? bottomLift : 20;
   const btn = {
@@ -344,9 +355,9 @@ export function GtaInfoBlock({ title, hint, hidden, onTap, accent = '#ffd700' })
       onClick={onTap}
       aria-label={`${title} info — tap to hide`}
       style={{
-        position: 'absolute', top: 16, left: '50%',
+        position: 'absolute', top: 16, left: 'calc(50% + 16px)',
         transform: 'translateX(-50%)', zIndex: 15,
-        width: 'min(420px, calc(100vw - 232px))',
+        width: 'min(420px, calc(100vw - 240px))',
         background: 'rgba(0,0,0,0.66)',
         border: '1px solid rgba(255,255,255,0.18)',
         borderRadius: 12, padding: '10px 14px', textAlign: 'center',

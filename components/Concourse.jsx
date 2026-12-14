@@ -124,6 +124,13 @@ export const SOCCER_ORBS_EVENT = 'olympus:soccer-orbs';
 // (Concourse anchor bottom 96; 316-96+20).
 export const ENYO_ORBS_EVENT = 'olympus:enyo-orbs';
 
+// Game orbs (HUD overlap repair, Dec 14, 2026): Alien / Predator /
+// Crossover / Perfect Storm announce whenever their bottom-right
+// action grid is up, { visible }. The Concourse icon lifts clear
+// while it lasts — see yieldLift below. Tallest grid (Predator, 4 rows) top edge bottom 288;
+// lift +230 (anchor bottom 96; 288-96+38).
+export const GAME_ORBS_EVENT = 'olympus:game-orbs';
+
 // Tile order is composed in four visual movements (Merlin,
 // 2026-10-20 — "reorder the icons for best aesthetic pleasure"):
 //   Journey · Hub, Menu, Tour, Intro, Guide — the way in
@@ -305,6 +312,7 @@ export default function Concourse() {
   const [hockeyOut, setHockeyOut] = useState(false); // the hockey PASS/CHECK/SHOOT column owns the bottom-right
   const [soccerOut, setSoccerOut] = useState(false); // the soccer SHOOT orb owns the bottom-right
   const [enyoOut, setEnyoOut] = useState(false); // the Enyo AIM/FIRE + JUMP/RELOAD/SWAP column owns the bottom-right
+  const [gameOut, setGameOut] = useState(false); // a game action grid (Alien/Predator/Crossover/Perfect Storm) owns the bottom-right
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [bgPref, setBgPref] = useState({ kind: 'default' });
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -509,6 +517,12 @@ export default function Concourse() {
     const onEnyoOrbs = (e) => setEnyoOut(!!e?.detail?.visible);
     window.addEventListener(ENYO_ORBS_EVENT, onEnyoOrbs);
     return () => window.removeEventListener(ENYO_ORBS_EVENT, onEnyoOrbs);
+  }, []);
+
+  useEffect(() => {
+    const onGameOrbs = (e) => setGameOut(e?.detail?.visible ? (Number(e.detail.lift) || 230) : 0);
+    window.addEventListener(GAME_ORBS_EVENT, onGameOrbs);
+    return () => window.removeEventListener(GAME_ORBS_EVENT, onGameOrbs);
   }, []);
 
   const fireTile = useCallback(
@@ -796,7 +810,7 @@ export default function Concourse() {
   // JUMP/RELOAD/SWAP row, column top edge bottom 316. Bottom 96 + 240 =
   // bottom 336, which clears the column's top edge by 20 px. Same
   // !orbCustom rule as hockey/soccer.)
-  const yieldLift = (bikeOut && !orbCustom ? 270 : 0) + (baseballOut && !orbCustom ? 272 : 0) + (hockeyOut && !orbCustom ? 176 : 0) + (soccerOut && !orbCustom ? 282 : 0) + (enyoOut && !orbCustom ? 240 : 0);
+  const yieldLift = (bikeOut && !orbCustom ? 270 : 0) + (baseballOut && !orbCustom ? 272 : 0) + (hockeyOut && !orbCustom ? 176 : 0) + (soccerOut && !orbCustom ? 282 : 0) + (enyoOut && !orbCustom ? 240 : 0) + (gameOut && !orbCustom ? gameOut : 0);
   // While the Orb is being dragged, drag x/y are its clamped
   // top-left px (see beginOrbDrag); otherwise it renders at its
   // remembered fractions, lifted clear of the bike controls when

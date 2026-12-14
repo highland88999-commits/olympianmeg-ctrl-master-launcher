@@ -33,6 +33,18 @@ export default function ElevatorPanel({ floors, onSelect, reduced }) {
     setReady(true);
   }, []);
 
+  // Yield rule: while the floor grid is up it owns the bottom of the
+  // screen — the Concourse master orb lifts clear of the cards.
+  useEffect(() => {
+    const announce = (v) => {
+      try { window.dispatchEvent(new CustomEvent('olympus:game-orbs', { detail: { visible: v, lift: 236 } })); } catch { /* bus is a courtesy */ }
+    };
+    announce(ready && !collapsed);
+    const t1 = setTimeout(() => announce(ready && !collapsed), 600);
+    const t2 = setTimeout(() => announce(ready && !collapsed), 1800);
+    return () => { clearTimeout(t1); clearTimeout(t2); announce(false); };
+  }, [ready, collapsed]);
+
   const toggle = () => {
     setCollapsed((prev) => {
       const next = !prev;
@@ -68,10 +80,10 @@ export default function ElevatorPanel({ floors, onSelect, reduced }) {
   }
 
   return (
-    <div className="absolute bottom-0 left-0 right-0 p-3 sm:p-5 pb-[calc(4.5rem+env(safe-area-inset-bottom))]">
+    <div className="absolute bottom-0 left-0 right-0 p-3 sm:p-5 pb-[calc(7rem+env(safe-area-inset-bottom))]">
       <div className="max-w-2xl mx-auto rounded-xl border border-amber-500/25 backdrop-blur-md p-3 sm:p-4 relative"
         style={aphroPanel({ backgroundColor: 'rgba(10,4,8,0.66)' })}>
-        <p className="text-[10px] font-bold tracking-[0.3em] text-zinc-500 uppercase mb-2 text-center pl-12">
+        <p className="text-[10px] font-bold tracking-[0.3em] text-zinc-500 uppercase mb-2 text-center pl-12 min-h-[44px] flex items-center justify-center">
           Elevator — choose a floor
         </p>
         <button
@@ -90,7 +102,7 @@ export default function ElevatorPanel({ floors, onSelect, reduced }) {
             <button
               key={f.id}
               onClick={() => onSelect(f.id)}
-              className="min-h-[52px] px-3 py-2 rounded-lg border text-left transition-all hover:scale-[1.02]"
+              className="min-h-[44px] px-3 py-1.5 rounded-lg border text-left transition-all hover:scale-[1.02]"
               style={{ borderColor: `${f.accent}55`, background: `${f.accent}14` }}
             >
               <span className="flex items-center gap-2 text-sm font-black tracking-widest uppercase" style={{ color: f.accent }}>

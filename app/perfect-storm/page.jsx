@@ -549,6 +549,19 @@ export default function PerfectStormPage() {
     </OrbButton>
   );
 
+  // Yield rule (house pattern): announce the bottom-right orb cluster
+  // so the Concourse master orb lifts clear while it is up.
+  const orbsUp = phase !== 'decision' && phase !== 'memorial' && !ledger;
+  useEffect(() => {
+    const announce = (visible) => {
+      try { window.dispatchEvent(new CustomEvent('olympus:game-orbs', { detail: { visible, lift: 230 } })); } catch { /* bus is a courtesy */ }
+    };
+    announce(orbsUp);
+    const t1 = setTimeout(() => announce(orbsUp), 600);
+    const t2 = setTimeout(() => announce(orbsUp), 1800);
+    return () => { clearTimeout(t1); clearTimeout(t2); announce(false); };
+  }, [orbsUp]);
+
   return (
     <main className="min-h-dvh text-white" style={{ background: '#16262f' }}>
       <div
@@ -611,7 +624,7 @@ export default function PerfectStormPage() {
         {/* Info block — fades 7 s after load; tap hides, Info orb returns it. */}
         <div
           data-testid="world-info"
-          className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col items-center px-16 pt-4 text-center"
+          className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col items-center px-20 pt-4 text-center"
           style={{ opacity: infoHidden ? 0 : 1, transition: `opacity ${REALM_INFO_FADE_MS}ms ease-out` }}
         >
           <button
@@ -621,16 +634,16 @@ export default function PerfectStormPage() {
             style={{ pointerEvents: infoHidden ? 'none' : 'auto', background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
             aria-label="Hide Perfect Storm info"
           >
-            <h1 className="text-2xl font-bold tracking-[0.28em] text-slate-100 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
+            <h1 className="text-xl font-bold tracking-[0.28em] text-slate-100 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
               THE PERFECT STORM
             </h1>
-            <p className="mt-1 text-sm text-stone-200 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
+            <p className="mt-0.5 text-xs text-stone-200 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
               {BOAT_NAME || 'Kestrel Dawn'} — one trip, one decision, one run home
             </p>
-            <p className="mt-1 text-sm font-semibold text-amber-200 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
+            <p className="mt-0.5 text-xs font-semibold text-amber-200 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
               {PHASE_LABELS[phase] || phase}
             </p>
-            <p className="mt-3 rounded-full px-4 py-2 text-xs text-stone-200" style={{ background: 'rgba(22, 38, 47, 0.78)' }}>
+            <p className="mt-2 rounded-full px-3 py-1.5 text-[11px] text-stone-200" style={{ background: 'rgba(22, 38, 47, 0.78)' }}>
               {touchUI
                 ? 'Left stick walks the deck · drag to look · orbs steer, throttle and work the boat'
                 : 'WASD walks the deck · drag to look · Q/E steer · R/F throttle · Shift runs'}
@@ -659,9 +672,9 @@ export default function PerfectStormPage() {
         )}
 
         {/* Readout panel — text only, never a control. */}
-        {hud && (
+        {hud && phase !== 'decision' && phase !== 'memorial' && !ledger && (
           <div
-            className="pointer-events-none absolute left-4 top-[176px] z-20 rounded-xl px-3 py-2 text-xs leading-5 text-stone-100"
+            className="pointer-events-none absolute left-4 top-[216px] z-20 rounded-xl px-3 py-2 text-[11px] leading-4 text-stone-100"
             style={{ background: 'rgba(14, 26, 34, 0.72)', maxWidth: 230 }}
           >
             <div>
@@ -700,10 +713,10 @@ export default function PerfectStormPage() {
         )}
 
         {/* Radio log — crackly cross-cut, last lines only. */}
-        {hud && hud.log.length > 0 && (
+        {hud && hud.log.length > 0 && phase !== 'decision' && phase !== 'memorial' && !ledger && (
           <div
-            className="pointer-events-none absolute bottom-[124px] left-4 z-20 rounded-xl px-3 py-2 text-xs leading-5 text-amber-100"
-            style={{ background: 'rgba(14, 26, 34, 0.62)', maxWidth: 'min(300px, 72vw)' }}
+            className="pointer-events-none absolute bottom-[196px] left-4 z-20 rounded-xl px-3 py-2 text-[11px] leading-4 text-amber-100"
+            style={{ background: 'rgba(14, 26, 34, 0.62)', maxWidth: 'min(240px, 58vw)' }}
           >
             {hud.log.map((entry, i) => (
               <div key={i}>
@@ -789,7 +802,7 @@ export default function PerfectStormPage() {
         )}
 
         {/* Phase orb clusters — bottom-right, plain circles, no overlaps. */}
-        <div className="absolute bottom-4 right-4 z-30 flex max-w-[72vw] flex-col items-end gap-2">
+        {phase !== 'decision' && phase !== 'memorial' && !ledger && (<div className="absolute bottom-4 right-4 z-30 flex max-w-[72vw] flex-col items-end gap-2">
           {stormControls && failedSystems.length > 0 && (
             <div className="flex flex-wrap justify-end gap-2">
               {failedSystems.map(([key, label]) =>
@@ -912,7 +925,7 @@ export default function PerfectStormPage() {
               </>
             )}
           </div>
-        </div>
+        </div>)}
       </div>
     </main>
   );

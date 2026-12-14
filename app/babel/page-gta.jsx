@@ -26,8 +26,8 @@ export default function BabelGTAPage() {
   const radio = useRadio();
   const touchLift = radio.minimized ? 88 : 136;
   const controlsBottom = isTouch ? touchLift : 20;
-  const msgBottom = isTouch ? touchLift + 136 : 24;
-  const missionsBottom = isTouch ? touchLift + 212 : 100;
+  const msgBottom = isTouch ? touchLift + 72 : 24;
+  const missionsBottom = isTouch ? touchLift + 228 : 100;
   const mainRef = useRef(null);
   const info = useGtaInfoFade();
   const toggleFullscreen = useCallback(() => {
@@ -187,7 +187,7 @@ export default function BabelGTAPage() {
           position: 'absolute', bottom: `calc(${missionsBottom + 76}px + env(safe-area-inset-bottom))`, left: '50%',
           transform: 'translateX(-50%)', zIndex: 11, pointerEvents: 'none',
           background: 'rgba(20,16,8,0.85)', border: '1px solid rgba(212,162,78,0.5)',
-          color: '#d4a24e', padding: '10px 20px', borderRadius: 8,
+          color: '#d4a24e', padding: '8px 14px', borderRadius: 8,
           fontSize: 14, fontWeight: 700, letterSpacing: 1, textAlign: 'center',
           boxShadow: '0 0 24px rgba(212,162,78,0.3)',
         }}>
@@ -199,8 +199,8 @@ export default function BabelGTAPage() {
       <div style={{
         position: 'absolute', bottom: `calc(${msgBottom}px + env(safe-area-inset-bottom))`, left: '50%',
         transform: 'translateX(-50%)', zIndex: 10, pointerEvents: 'none',
-        background: 'rgba(0,0,0,0.7)', color: '#fff', padding: '10px 20px',
-        borderRadius: 8, fontSize: 14, maxWidth: '90vw', textAlign: 'center',
+        background: 'rgba(0,0,0,0.7)', color: '#fff', padding: '8px 14px',
+        borderRadius: 8, fontSize: 12.5, lineHeight: 1.35, maxWidth: 'min(200px, 52vw)', textAlign: 'center',
       }}>
         {msg}
       </div>
@@ -224,7 +224,7 @@ export default function BabelGTAPage() {
         title="Ω BABEL"
         accent="#d4a24e"
         hint={isTouch
-          ? 'The tower district. Left stick to walk or drive, swipe to look — the camera eases back behind you. Tap E to enter cars and the vault door. Start a mission with the M orbs.'
+          ? 'The tower district. Left stick walks/drives, swipe looks. Tap E for cars and the vault. M orbs start missions.'
           : 'The tower district. WASD to walk or drive, drag to look — the camera eases back behind you. E enters cars and the vault door. Start a mission with the M orbs.'}
         hidden={info.infoHidden}
         onTap={info.hideInfo}

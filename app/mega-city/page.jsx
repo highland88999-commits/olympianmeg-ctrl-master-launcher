@@ -42,8 +42,8 @@ export default function MegaCityPage() {
   const radio = useRadio();
   const touchLift = radio.minimized ? 88 : 136; // px above the bottom edge
   const controlsBottom = isTouch ? touchLift : 20;
-  const msgBottom = isTouch ? touchLift + 136 : 24;
-  const missionsBottom = isTouch ? touchLift + 212 : 100;
+  const msgBottom = isTouch ? touchLift + 72 : 24;
+  const missionsBottom = isTouch ? touchLift + 228 : 100;
 
   useEffect(() => {
     const touch = 'ontouchstart' in window;
@@ -213,8 +213,8 @@ export default function MegaCityPage() {
       <div style={{
         position: 'absolute', bottom: `calc(${msgBottom}px + env(safe-area-inset-bottom))`, left: '50%',
         transform: 'translateX(-50%)', zIndex: 10, pointerEvents: 'none',
-        background: 'rgba(0,0,0,0.7)', color: '#fff', padding: '10px 20px',
-        borderRadius: 8, fontSize: 14, maxWidth: '90vw', textAlign: 'center',
+        background: 'rgba(0,0,0,0.7)', color: '#fff', padding: '8px 14px',
+        borderRadius: 8, fontSize: 12.5, lineHeight: 1.35, maxWidth: 'min(200px, 52vw)', textAlign: 'center',
       }}>
         {msg}
       </div>
@@ -234,7 +234,7 @@ export default function MegaCityPage() {
       <GtaInfoBlock
         title="Ω MEGA CITY"
         hint={isTouch
-          ? 'Left stick to walk or drive, swipe to look — the camera eases back behind you. Tap E to enter cars and the subway. Start a mission with the M orbs.'
+          ? 'Left stick walks/drives, swipe looks. Tap E for cars and subway. M orbs start missions.'
           : 'WASD to walk or drive, drag to look — the camera eases back behind you. E enters cars and the subway. Start a mission with the M orbs.'}
         hidden={info.infoHidden}
         onTap={info.hideInfo}
