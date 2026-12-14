@@ -32,6 +32,12 @@ const HUB_GLIDER_DISMOUNT_ORB_FACE = texturePath('hub-glider-dismount-orb');
 const HUB_BASEBALL_QUIT_ORB_FACE = texturePath('hub-baseball-quit-orb');
 const HUB_OMEGA_PORTAL_FACE = texturePath('hub-omega-portal');
 const HUB_HOME_BUTTON_FACE = texturePath('hub-home-button');
+
+// Hub-load background video (Merlin, Dec 14, 2026: "disconnect that for
+// now" — bandwidth on every hub load). OFF: /media/hub-sweep.mp4 is not
+// requested or played; the scene's own opaque backdrop + stars stand.
+// Re-enable by flipping this one flag to true. File and wiring stay.
+const HUB_BG_VIDEO_ENABLED = false;
 import FlightAxisStreaks from '@/components/FlightAxisStreaks';
 import HubPulseGlow from '@/components/HubPulseGlow';
 import BaseballButtonBall from '@/components/BaseballButtonBall';
@@ -220,7 +226,7 @@ function NexusHub() {
   const [cloudNoteDismissed, setCloudNoteDismissed] = useState(false);
 
   const [showIntro, setShowIntro] = useState(false);
-  const [bgVideoOk, setBgVideoOk] = useState(true);
+  const [bgVideoOk, setBgVideoOk] = useState(HUB_BG_VIDEO_ENABLED);
   const [sweepDone, setSweepDone] = useState(false);
   
   useEffect(() => {

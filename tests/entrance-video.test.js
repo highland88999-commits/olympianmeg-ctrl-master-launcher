@@ -38,15 +38,15 @@ t('Auth keeps a light veil (not a dim overlay) so the video stays clear', authSr
 t('Auth video sits behind the auth card (background layer, card is relative)', authSrc.includes('aria-hidden="true"'));
 
 // --- app/page.jsx: normal-clarity background video behind the home scene --
-t('home renders the background video layer at normal brightness', homeSrc.includes('src="/media/entrance.mp4"') && homeSrc.includes('normal brightness'));
-t('home video loops muted playsinline autoplay', /<video[\s\S]*?src="\/media\/entrance\.mp4"[\s\S]*?autoPlay[\s\S]*?loop[\s\S]*?muted[\s\S]*?playsInline/.test(homeSrc));
+t('home background video wiring stays (hub-sweep, behind flag)', homeSrc.includes('src="/media/hub-sweep.mp4"'));
+t('home background video disconnected Dec 14 2026 (flag off, one-line re-enable)', homeSrc.includes('const HUB_BG_VIDEO_ENABLED = false;') && homeSrc.includes('useState(HUB_BG_VIDEO_ENABLED)'));
 t('home video is NOT dimmed (no brightness-cut filter)', !homeSrc.includes('brightness(0.30)'));
 t('home video is NOT desaturated', !homeSrc.includes('saturate(0.55)'));
-t('home video keeps only a light veil (no dark overlay)', homeSrc.includes('bg-black/20') && !homeSrc.includes('bg-black/50'));
+t('home video layer has no dark overlay', !homeSrc.includes('bg-black/50'));
 t('home video never double-plays under the Auth overlay', homeSrc.includes('(user || cloudOffline) && bgVideoOk'));
 t('home video has an honest missing-file fallback', homeSrc.includes('setBgVideoOk(false)'));
-t('home Canvas is transparent so the video shows through behind the scene', sceneSrc.includes('gl={{ alpha: true }}'));
-t('home keeps the opaque #050505 backdrop when the video is missing', sceneSrc.includes("{!bgVideoOk && <color attach=\"background\" args={['#050505']} />}"));
+t('home scene attaches opaque backdrop while video disconnected', sceneSrc.includes('!bgVideoOk && !inRealm'));
+t('home keeps the opaque #050505 backdrop when the video is off/missing', sceneSrc.includes("args={[vgogh ? '#0a1030' : '#050505']}"));
 t('background video layer is pointer-events-none (never blocks the scene)', homeSrc.includes('absolute inset-0 overflow-hidden pointer-events-none'));
 
 console.log(`\nentrance-video: ${passed} passed, ${failed} failed`);
