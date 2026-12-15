@@ -28,10 +28,15 @@ import { BOAT_NAME, CREW } from '@/lib/perfect-storm/game';
 import {
   canLand,
   createLoop,
+  eject,
   jumpOut,
   landHeli,
+  landHint,
+  loopWaveHeightFt,
+  radioForHelp,
   repairLoop,
   sailAgain,
+  townBearing,
 } from '@/lib/perfect-storm/loop';
 import PerfectStormScene from '@/components/perfect-storm/PerfectStormScene';
 
@@ -40,24 +45,30 @@ const ACCENT = '#e8a35c';
 const BEST_KEY = 'perfect-storm-best-storms';
 
 const PHASE_LABELS = {
+  harbour: 'In the harbour — take the boat out',
   'pre-storm': 'Just before the storm — it is rolling in',
   storm: 'In the storm — navigate the waves, do not sink',
   lull: 'The storm has passed — another is behind it',
-  sinking: 'She is going down',
-  swim: 'In the water — stay afloat',
+  capsized: 'On her roof — eject or radio, fifteen seconds',
+  sinking: 'She is going down — radio the helicopter',
+  swim: 'In the water — five seconds, radio now',
   heli: 'Coast guard helicopter — fly her back to town',
-  town: 'Ashore — wait out the storm',
+  town: 'Ashore — storm still raging, get inside the bar',
+  bar: 'Inside the bar — storm passing over town',
   drowned: 'The memorial dock at dawn',
 };
 
 const OBJECTIVES = {
-  'pre-storm': 'Bow-quarter to the seas (about 35° off the bow), moderate power. Never beam-on.',
-  storm: 'Survive until it passes. Beam-on capsizes; dead head-sea pounds; running with it can broach.',
-  lull: 'Breathe, repair what broke. The next storm is worse.',
-  sinking: 'The camera follows her down.',
-  swim: 'Drown clock running. The coast guard may reach you in time — or not.',
-  heli: 'Steer west to town. Power climbs and drives; ease off to settle. Land low and slow at the pad.',
-  town: 'Wait for the storm to pass over, then sail again.',
+  harbour: 'Respawn harbour. SAIL takes the boat out past the lighthouses, into the storm. Cross heavy fish regions to fill the hold for the town.',
+  'pre-storm': 'Bow-quarter to the seas (about 35° off the bow), moderate power. Never beam-on. Compass points to town.',
+  storm: 'Survive until it passes. Waves build toward 70 feet; past her threshold, power or BOOST to make the top before it curls, bow-quarter — or she falls on her roof.',
+  lull: 'Breathe, repair what broke. Cross fish regions, follow the lighthouses. The next storm is worse.',
+  capsized: 'She landed on her roof. EJECT into the water, or press HELI to radio — fifteen seconds, then she takes you down.',
+  sinking: 'Fifteen seconds to press HELI and radio for help, or sink and drown. The camera follows her down.',
+  swim: 'You bob about five seconds and drown. Press HELI NOW — the hoist has to beat the clock.',
+  heli: 'Follow the compass to town. Nose dips as she drives forward. Over the lit pad she settles herself — LAND opens, tap it.',
+  town: 'The storm does not end until you are inside the bar. Joystick walks the dock — up forward, right right. Fish deliver at the bar door.',
+  bar: 'Inside. Storm passing over the town. Then sail again.',
   drowned: 'No distress call. No wreck. The sea kept its counsel.',
 };
 
@@ -88,6 +99,17 @@ function snapshotOf(game) {
     heliAltitude: game.heli ? game.heli.altitude : 0,
     townTimer: game.townTimer || 0,
     canLand: canLand(game),
+    landHint: landHint(game),
+    fish: Math.floor(game.fish || 0),
+    fishDelivered: Math.floor(game.fishDelivered || 0),
+    inFishRegion: !!game.inFishRegion,
+    boostCharge: game.boostCharge ?? 1,
+    boosting: !!game.boosting,
+    radioTimer: Math.ceil(game.radioTimer || 0),
+    radioCalled: !!game.radioCalled,
+    waveFt: Math.round(loopWaveHeightFt(game)),
+    townBearing: Math.round(townBearing(game)),
+    speed: game.speed || 0,
     log: Array.isArray(game.log) ? game.log.slice(-3) : [],
   };
 }
@@ -103,7 +125,7 @@ export default function PerfectStormPage() {
   const inputRef = useRef({
     fwd: 0, strafe: 0, run: false, lookDx: 0, lookDy: 0,
     steer: 0, keySteer: 0, joySteer: 0, joyThrottle: 0,
-    climb: 0, throttleDelta: 0.55,
+    climb: 0, throttleDelta: 0.55, boost: false,
     viewMode: 'third', resetHelm: false,
   });
   const keysRef = useRef(new Set());
@@ -116,6 +138,10 @@ export default function PerfectStormPage() {
   const [hud, setHud] = useState(() => snapshotOf(gameRef.current));
   const [best, setBest] = useState(0);
   const [viewMode, setViewMode] = useState('third');
+  const [peerCount, setPeerCount] = useState(0);
+  const [townFishTotal, setTownFishTotal] = useState(null);
+  const peersRef = useRef([]);
+  const deliveredSeenRef = useRef(0);
 
   // ALL information lives behind INFO: open on load, 7 s fade, then
   // tap INFO to show / tap INFO again to hide.
@@ -137,7 +163,82 @@ export default function PerfectStormPage() {
     }
   }, []);
 
+  // Multiplayer presence (Merlin): other users in this world are
+  // visible — sector 'perfect-storm', pos + heading + vehicle.
+  // Missing table / signed out = solo, zero errors (house pattern).
+  useEffect(() => {
+    let cancelled = false;
+    let client = null;
+    let timer = null;
+    (async () => {
+      try {
+        const [{ supabase }, { createPresenceClient }] = await Promise.all([
+          import('@/lib/supabase'),
+          import('@/lib/presence'),
+        ]);
+        const { data } = await supabase.auth.getSession();
+        const sessionUser = data && data.session ? data.session.user : null;
+        if (cancelled) return;
+        client = createPresenceClient(supabase, {
+          sector: 'perfect-storm',
+          userId: sessionUser ? sessionUser.id : undefined,
+          label: 'Kestrel Dawn',
+          getState: () => {
+            const g = gameRef.current;
+            return {
+              pos: { x: g.pos.x, y: g.heading, z: g.pos.z },
+              vehicle: g.phase === 'heli' ? 'heli' : g.phase === 'swim' ? 'swim' : 'boat',
+            };
+          },
+          onPeers: (peers) => {
+            if (cancelled) return;
+            peersRef.current = (peers || []).map((peer) => ({
+              id: peer.id,
+              x: peer.pos ? peer.pos.x : 0,
+              z: peer.pos ? peer.pos.z : 0,
+              heading: peer.pos ? peer.pos.y : 0,
+              vehicle: peer.vehicle || 'boat',
+            }));
+            setPeerCount(peersRef.current.length);
+          },
+        });
+        await client.join();
+        timer = setInterval(() => { if (client) void client.update(); }, 1000);
+        // Town fish total (SQL round 2) — silent if not run yet.
+        try {
+          const { data: rows } = await supabase
+            .from('perfect_storm_town')
+            .select('fish_delivered_total')
+            .eq('id', 1)
+            .limit(1);
+          if (!cancelled && rows && rows[0]) {
+            setTownFishTotal(Number(rows[0].fish_delivered_total) || 0);
+          }
+        } catch { /* table not run yet */ }
+      } catch { /* presence unavailable — solo sea */ }
+    })();
+    return () => {
+      cancelled = true;
+      if (timer) clearInterval(timer);
+      if (client) void client.leave();
+      peersRef.current = [];
+    };
+  }, []);
+
   const onHud = useCallback((game) => {
+    // Fish delivered to town → town total RPC (capped server-side).
+    const delivered = Math.floor(game.fishDelivered || 0);
+    if (delivered > deliveredSeenRef.current) {
+      const amount = delivered - deliveredSeenRef.current;
+      deliveredSeenRef.current = delivered;
+      (async () => {
+        try {
+          const { supabase } = await import('@/lib/supabase');
+          const { data } = await supabase.rpc('perfect_storm_deliver_fish', { amount });
+          if (Number.isFinite(Number(data))) setTownFishTotal(Number(data));
+        } catch { /* SQL not run yet — local count still honest */ }
+      })();
+    }
     setHud(snapshotOf(game));
     if (game.stormsSurvived > 0) {
       setBest((was) => {
@@ -173,6 +274,29 @@ export default function PerfectStormPage() {
     landHeli(gameRef.current);
     refresh();
   }, [refresh]);
+
+  const doEject = useCallback(() => {
+    eject(gameRef.current);
+    refresh();
+  }, [refresh]);
+
+  const doRadio = useCallback(() => {
+    radioForHelp(gameRef.current);
+    refresh();
+  }, [refresh]);
+
+  const holdBoost = useCallback(
+    () => ({
+      onPointerDown: (e) => {
+        e.preventDefault();
+        inputRef.current.boost = true;
+      },
+      onPointerUp: () => { inputRef.current.boost = false; },
+      onPointerLeave: () => { inputRef.current.boost = false; },
+      onPointerCancel: () => { inputRef.current.boost = false; },
+    }),
+    []
+  );
 
   const doSailAgain = useCallback(() => {
     const game = gameRef.current;
@@ -241,7 +365,7 @@ export default function PerfectStormPage() {
     syncSteer();
   }, [syncSteer]);
   useEffect(() => {
-    const handled = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', 'q', 'e', ',', '.', 'r', 'f', 'v', 'j', 'l'];
+    const handled = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', 'q', 'e', ',', '.', 'r', 'f', 'v', 'j', 'l', 'b', 'x', 'h'];
     const down = (e) => {
       const key = String(e.key || '').toLowerCase();
       if (!handled.includes(key)) return;
@@ -251,11 +375,16 @@ export default function PerfectStormPage() {
       if (key === 'v' && !e.repeat) toggleView();
       if (key === 'j' && !e.repeat) doJump();
       if (key === 'l' && !e.repeat) doLand();
+      if (key === 'b') inputRef.current.boost = true;
+      if (key === 'x' && !e.repeat) doEject();
+      if (key === 'h' && !e.repeat) doRadio();
       keysRef.current.add(key);
       applyKeys();
     };
     const up = (e) => {
-      keysRef.current.delete(String(e.key || '').toLowerCase());
+      const key = String(e.key || '').toLowerCase();
+      if (key === 'b') inputRef.current.boost = false;
+      keysRef.current.delete(key);
       applyKeys();
     };
     window.addEventListener('keydown', down);
@@ -264,7 +393,7 @@ export default function PerfectStormPage() {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
     };
-  }, [applyKeys, toggleView, doJump, doLand]);
+  }, [applyKeys, toggleView, doJump, doLand, doEject, doRadio]);
 
   const onPointerDown = (e) => {
     if (e.pointerType !== 'mouse') return;
@@ -349,7 +478,7 @@ export default function PerfectStormPage() {
 
   const phase = hud ? hud.phase : 'pre-storm';
   const onBoat = ['pre-storm', 'storm', 'lull'].includes(phase);
-  const steering = onBoat || phase === 'heli';
+  const steering = onBoat || phase === 'heli' || phase === 'swim' || phase === 'town';
   const failedSystems = SYSTEM_LABELS.filter(
     ([key]) => key !== 'engine' && hud && (hud.systems[key] ?? 1) < 0.6
   );
@@ -453,6 +582,7 @@ export default function PerfectStormPage() {
               playerRef={playerRef}
               inputRef={inputRef}
               onHud={onHud}
+              peersRef={peersRef}
             />
           </Canvas>
         </div>
@@ -537,20 +667,49 @@ export default function PerfectStormPage() {
                   </div>
                 </>
               )}
-              {phase === 'sinking' && <div>Depth {Math.round(hud.depth)} m and falling</div>}
-              {phase === 'swim' && <div>In the water {Math.round(hud.swimT)} s — hold on</div>}
-              {phase === 'heli' && (
+              {(onBoat || phase === 'capsized') && (
                 <div>
-                  Town {Math.max(0, hud.heliDistance).toFixed(0)} nm west
-                  {' · '}Altitude {pct(hud.heliAltitude)} · Power {pct(Math.abs(hud.throttle))}
-                  {hud.canLand && <span className="font-bold text-emerald-300"> · LAND NOW</span>}
+                  Waves {hud.waveFt} ft · Fish in hold {hud.fish}
+                  {hud.inFishRegion && <span className="font-bold text-emerald-300"> · HEAVY FISH REGION</span>}
+                  {' · '}Delivered {hud.fishDelivered}
+                  {townFishTotal !== null && <> · Town total {townFishTotal}</>}
                 </div>
               )}
-              {phase === 'town' && (
+              {onBoat && (
+                <div>
+                  Boost {pct(hud.boostCharge)}{hud.boosting ? ' · BOOSTING 2.5x' : ''}
+                  {peerCount > 0 && <> · {peerCount} other {peerCount === 1 ? 'sailor' : 'sailors'} in this sea</>}
+                </div>
+              )}
+              {(phase === 'capsized' || phase === 'sinking') && (
+                <div className="font-bold text-red-300">
+                  {hud.radioCalled ? 'Helicopter coming — hold on' : `Radio window ${hud.radioTimer} s — press HELI`}
+                </div>
+              )}
+              {phase === 'sinking' && <div>Depth {Math.round(hud.depth)} m and falling</div>}
+              {phase === 'swim' && (
+                <div className="font-bold text-red-300">
+                  In the water — {Math.max(0, 5 - hud.swimT).toFixed(1)} s
+                  {hud.radioCalled ? ' · hoist coming' : ' · press HELI NOW'}
+                </div>
+              )}
+              {phase === 'town' && <div>Storm still raging — walk to the bar. Fish deliver at the door.</div>}
+              {phase === 'heli' && (
+                <div>
+                  Town {Math.max(0, hud.heliDistance).toFixed(0)} nm · Compass {hud.townBearing}°
+                  {' · '}Altitude {pct(hud.heliAltitude)} · Power {pct(Math.abs(hud.throttle))}
+                  <span className={hud.canLand ? 'font-bold text-emerald-300' : 'font-bold text-amber-200'}>
+                    {' · '}{hud.landHint}
+                  </span>
+                </div>
+              )}
+              {phase === 'bar' && (
                 <div>
                   {hud.townTimer > 0
-                    ? `Storm passing over town — ${Math.ceil(hud.townTimer)} s`
+                    ? `Inside the bar — storm passing, ${Math.ceil(hud.townTimer)} s`
                     : 'Storm passed. Sail again when ready.'}
+                  {' · '}Fish delivered {hud.fishDelivered}
+                  {townFishTotal !== null && <> · Town total {townFishTotal}</>}
                 </div>
               )}
             </div>
@@ -565,9 +724,37 @@ export default function PerfectStormPage() {
             )}
             <p className="mt-2 text-[10px] leading-4 text-stone-300">
               {touchUI
-                ? 'Joystick bottom-left steers, push up/down for throttle · drag to look · VIEW switches 1st/3rd · heli UP/DOWN orbs climb and settle'
-                : 'Drag to look · Q/E steer · R/F throttle · V view · J jump · L land'}
+                ? 'Joystick bottom-left: right is right, left is left, up is up · BOOST hold for 2.5x · compass points to town · heli UP/DOWN climb and settle'
+                : 'Drag to look · Q/E steer · R/F throttle · B boost · V cockpit · J jump · X eject · H radio · L land'}
             </p>
+          </div>
+        )}
+
+        {/* Compass to town (Merlin) — instrument, always up.
+            Needle is relative bearing: town ahead = needle up,
+            town to starboard = needle right. Directions true. */}
+        {hud && phase !== 'drowned' && (
+          <div
+            data-testid="town-compass"
+            aria-label={`Compass: town bearing ${hud.townBearing} degrees, heading ${hud.heading} degrees`}
+            className="pointer-events-none absolute left-1/2 top-4 z-30 flex -translate-x-1/2 flex-col items-center justify-center rounded-full border-2 border-white/30"
+            style={{
+              width: 58, height: 58,
+              background: 'rgba(14, 26, 34, 0.72)',
+            }}
+          >
+            <div
+              aria-hidden="true"
+              style={{
+                width: 0, height: 0,
+                borderLeft: '7px solid transparent',
+                borderRight: '7px solid transparent',
+                borderBottom: '20px solid #e8a35c',
+                transform: `rotate(${((hud.townBearing - hud.heading + 540) % 360) - 180}deg)`,
+                transformOrigin: '50% 65%',
+              }}
+            />
+            <div style={{ fontSize: 8, letterSpacing: 1, marginTop: 1 }}>TOWN</div>
           </div>
         )}
 
@@ -625,7 +812,7 @@ export default function PerfectStormPage() {
               )}
             </div>
             <div className="pointer-events-auto mt-5">
-              {textOrb('SAIL AGAIN', 'Sail again', doSailAgain, { size: 84, fontSize: 12 })}
+              {textOrb('HARBOUR', 'Respawn in the harbour, take the boat, sail again', doSailAgain, { size: 84, fontSize: 12 })}
             </div>
           </div>
         )}
@@ -658,7 +845,7 @@ export default function PerfectStormPage() {
               </div>
             )}
             <div className="flex items-end justify-end gap-2">
-              {steering && (
+              {(onBoat || phase === 'heli') && (
                 <>
                   <OrbButton
                     fn="brake"
@@ -685,25 +872,48 @@ export default function PerfectStormPage() {
                 </>
               )}
               {onBoat &&
+                artOrb(
+                  hud && hud.boosting ? 'BOOST!' : `BOOST ${Math.round((hud ? hud.boostCharge : 1) * 100)}%`,
+                  'Boost — hold for 2.5x speed, recharges',
+                  '/textures/perfect-storm/orb-boost.webp',
+                  () => {},
+                  { size: 60, fontSize: 10, accent: '#7ac74f', hold: holdBoost() }
+                )}
+              {onBoat &&
                 artOrb('JUMP', 'Jump out of the ship', '/textures/perfect-storm/orb-jump.webp', doJump, {
                   size: 64,
                   fontSize: 12,
                   accent: '#e05252',
                 })}
-              {phase === 'swim' &&
-                artOrb('HELI', 'Coast guard helicopter — rescue may be coming', '/textures/perfect-storm/orb-heli.webp', () => {}, {
+              {(phase === 'capsized' || phase === 'sinking' || phase === 'swim') &&
+                artOrb(
+                  hud && hud.radioCalled ? 'HELI ✓' : `HELI ${hud ? hud.radioTimer : 15}s`,
+                  'Radio the coast guard helicopter for help',
+                  '/textures/perfect-storm/orb-heli.webp',
+                  doRadio,
+                  { size: 68, fontSize: 11, accent: '#e05252', disabled: !!(hud && hud.radioCalled) }
+                )}
+              {phase === 'capsized' &&
+                artOrb('EJECT', 'Eject from the upturned hull into the water', '/textures/perfect-storm/orb-eject.webp', doEject, {
                   size: 64,
                   fontSize: 12,
-                  disabled: true,
+                  accent: '#e8a35c',
                 })}
               {phase === 'heli' &&
-                artOrb('LAND', hud && hud.canLand ? 'Land at the harbour pad' : 'Land — get low, slow, and close to town first', '/textures/perfect-storm/orb-land.webp', doLand, {
-                  size: 68,
-                  fontSize: 12,
-                  disabled: !(hud && hud.canLand),
+                artOrb(
+                  hud && hud.canLand ? 'LAND NOW' : `LAND ${hud ? Math.ceil(hud.heliDistance) : 60}nm`,
+                  hud && hud.canLand ? 'Land at the harbour pad' : `Land — ${hud ? hud.landHint : 'follow the compass to town'}`,
+                  '/textures/perfect-storm/orb-land.webp',
+                  doLand,
+                  { size: 68, fontSize: 11, disabled: !(hud && hud.canLand) }
+                )}
+              {phase === 'harbour' &&
+                artOrb('SAIL', 'Take the boat out into the storm', '/textures/perfect-storm/orb-sail.webp', doSailAgain, {
+                  size: 76,
+                  fontSize: 13,
                 })}
-              {phase === 'town' &&
-                textOrb('SAIL AGAIN', hud && hud.townTimer > 0 ? 'Wait for the storm to pass over town' : 'Sail again', doSailAgain, {
+              {phase === 'bar' &&
+                textOrb('SAIL AGAIN', hud && hud.townTimer > 0 ? 'Wait inside the bar for the storm to pass' : 'Sail again', doSailAgain, {
                   size: 76,
                   fontSize: 11,
                   disabled: !!(hud && hud.townTimer > 0),
