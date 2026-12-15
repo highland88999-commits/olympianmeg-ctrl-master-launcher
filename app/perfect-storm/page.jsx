@@ -1,64 +1,64 @@
 // app/perfect-storm/page.jsx — THE PERFECT STORM (Olympus realm).
 //
-// One trip = one run (design §4.1): warm harbour, steam to the
-// grounds, set/soak/haul, the ice clock, the decision, the storm
-// run home, the turn, the lull, the rogue — then harbour and the
-// share ledger, or the memorial and silence. Fictional boat and
-// crew (Kestrel Dawn); rescue mode is "coming soon".
+// Merlin's loop (Dec 14, 2026): load in just before the storm, steer
+// the ship from first or third person (toggle orb), navigate the
+// waves without sinking. Survive and the storm passes — then another
+// rolls in, worse. Sink and the camera follows her into the depths
+// until you drown. Jump out and the camera stays with the swimmer
+// until drowning or coast guard rescue; rescued, you pilot the
+// helicopter back to town, land, wait out the storm, sail again.
 //
-// CONTROLS (universal, Blade Runner house pattern):
-//   · left touch stick to walk the deck (STICK_RADIUS 60)
-//   · drag anywhere on the world to look — stays where left
-//   · WASD / arrows walk, Shift run
-//   · Q / E (or , / .) steer, R / F throttle — no clash with walking
-//   · every control is a plain circle orb; fullscreen top-right,
-//     Leave top-left; info block fades at 7 s, Info orb brings it back
+// ALL page information — title, objective, readout, radio log — is
+// tied to the INFO (i) orb: shown on load, fades at 7 s, tap INFO to
+// show, tap INFO again to hide. Controls stay on screen always:
+// plain circle orbs, fullscreen top-right, Leave top-left.
 //
-// Game state lives in a ref and ticks in the scene's useFrame; this
-// page mirrors a HUD snapshot at ~4 Hz. Best landed score is
-// device-local (localStorage) — no SQL, no money tie-in.
+// Logic: lib/perfect-storm/loop.js (pure). The old fishing-trip
+// logic (lib/perfect-storm/game.js) remains in the repo, reversible.
 
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { REALM_INFO_FADE_MS } from '@/components/useRealmInfoFade';
 import { guardCanvasContext } from '@/lib/scene-context-guard';
 import { isOrbTouch } from '@/lib/blade-runner/look';
+import { BOAT_NAME, CREW } from '@/lib/perfect-storm/game';
 import {
-  BOAT_NAME,
-  CREW,
-  GROUNDS,
-  chooseGround,
-  createRun,
-  decide,
-  haulLine,
-  payout,
-  repair,
-  setLine,
-  startSteam,
-  stormPhaseAt,
-} from '@/lib/perfect-storm/game';
+  canLand,
+  createLoop,
+  jumpOut,
+  landHeli,
+  repairLoop,
+  sailAgain,
+} from '@/lib/perfect-storm/loop';
 import PerfectStormScene from '@/components/perfect-storm/PerfectStormScene';
 
 const STICK_RADIUS = 60;
 const ACCENT = '#e8a35c';
-const BEST_KEY = 'perfect-storm-best-landed';
+const BEST_KEY = 'perfect-storm-best-storms';
 
 const PHASE_LABELS = {
-  harbour: 'Gloucester harbour — warm light, last trip paid, chart on the table',
-  steam: 'Steaming to the grounds',
-  set: 'Setting the line — bait, clip, light sticks',
-  soak: 'Soaking overnight — radio watch, rest while you can',
-  haul: 'Hauling at daybreak — fish at the rail',
-  decision: 'The decision — ice clock running, three systems merging',
-  storm: 'Running the storm',
-  turn: 'The turn — broadside is the danger',
-  lull: 'Sunbreak — breathe, then listen',
-  rogue: 'The sea has gone quiet',
-  'harbour-end': 'Home — offloading at the fish plant',
-  memorial: 'The memorial dock at dawn',
+  'pre-storm': 'Just before the storm — it is rolling in',
+  storm: 'In the storm — navigate the waves, do not sink',
+  lull: 'The storm has passed — another is behind it',
+  sinking: 'She is going down',
+  swim: 'In the water — stay afloat',
+  heli: 'Coast guard helicopter — fly her back to town',
+  town: 'Ashore — wait out the storm',
+  drowned: 'The memorial dock at dawn',
+};
+
+const OBJECTIVES = {
+  'pre-storm': 'Bow-quarter to the seas (about 35° off the bow), moderate power. Never beam-on.',
+  storm: 'Survive until it passes. Beam-on capsizes; dead head-sea pounds; running with it can broach.',
+  lull: 'Breathe, repair what broke. The next storm is worse.',
+  sinking: 'The camera follows her down.',
+  swim: 'Drown clock running. The coast guard may reach you in time — or not.',
+  heli: 'Steer west to town. Power climbs and drives; ease off to settle. Land low and slow at the pad.',
+  town: 'Wait for the storm to pass over, then sail again.',
+  drowned: 'No distress call. No wreck. The sea kept its counsel.',
 };
 
 const SYSTEM_LABELS = [
@@ -69,151 +69,26 @@ const SYSTEM_LABELS = [
   ['engine', 'Engine'],
 ];
 
-const FALLBACK_GROUNDS = [
-  { key: 'georges', label: 'GEORGES', name: 'Georges Bank — close, safer, picked over' },
-  { key: 'grand', label: 'GRAND', name: 'Grand Banks — the standard trip' },
-  { key: 'flemish', label: 'FLEMISH', name: 'Flemish Cap — far, rich, alone' },
-];
-
-function groundList() {
-  try {
-    if (Array.isArray(GROUNDS) && GROUNDS.length) {
-      return GROUNDS.map((g) => {
-        if (typeof g === 'string') return { key: g, label: g.toUpperCase().slice(0, 8), name: g };
-        const key = g.key || g.id || g.name;
-        return {
-          key,
-          label: String(g.label || g.name || key).toUpperCase().slice(0, 8),
-          name: g.name || g.label || key,
-        };
-      }).filter((g) => g.key);
-    }
-    if (GROUNDS && typeof GROUNDS === 'object') {
-      const entries = Object.entries(GROUNDS);
-      if (entries.length) {
-        return entries.map(([key, g]) => ({
-          key,
-          label: String((g && (g.label || g.name)) || key).toUpperCase().slice(0, 8),
-          name: (g && g.name) || key,
-        }));
-      }
-    }
-  } catch {
-    /* fall through to the design's three grounds */
-  }
-  return FALLBACK_GROUNDS;
-}
-
-function crewNames() {
-  try {
-    if (Array.isArray(CREW) && CREW.length) {
-      return CREW.map((member) => {
-        if (typeof member === 'string') return member;
-        return member.name || member.role || 'Crew';
-      });
-    }
-  } catch {
-    /* fall through */
-  }
-  return ['Captain', 'Mate', 'Deckhands'];
-}
-
 function snapshotOf(game) {
   if (!game) return null;
-  let stormName = null;
-  try {
-    if (typeof stormPhaseAt === 'function') {
-      const value = stormPhaseAt(game);
-      const names = {
-        calm: 'Calm / workable', building: 'Building', gale: 'Gale',
-        peak: 'Peak nor\'easter', turn: 'The turn', lull: 'Lull',
-        rogue: 'Rogue window', easing: 'Easing toward the coast',
-      };
-      if (typeof value === 'string' && value) stormName = names[value] || value;
-      else if (value && typeof value.name === 'string') stormName = value.name;
-    }
-  } catch {
-    stormName = null;
-  }
   return {
     phase: game.phase,
-    holdKg: game.holdKg || 0,
-    holdCapacityKg: game.holdCapacityKg || 0,
-    ice: game.ice ?? 1,
-    iceMachineOk: game.iceMachineOk !== false,
-    fuel: game.fuel > 1 ? game.fuel / 6000 : game.fuel ?? 1, // litres in game.js
-    day: game.day || 1,
-    distanceHome: game.distanceHome || 0,
+    stormNumber: game.stormNumber,
+    stormsSurvived: game.stormsSurvived,
     stormIntensity: game.stormIntensity || 0,
-    stormName,
     hull: game.hull ?? 1,
+    flooding: game.flooding || 0,
+    throttle: game.throttle || 0,
+    heading: Math.round(game.heading || 0),
     systems: { ...(game.systems || {}) },
     crewStamina: game.crewStamina ?? 1,
-    throttle: game.throttle || 0,
-    outcome:
-      game.outcome === 'harbour-payout' ? 'payout'
-        : game.outcome === 'alive-broke' ? 'broke'
-          : game.outcome || null,
-    catchKg: game.catchKg ?? game.holdKg ?? 0,
-    freshness: game.freshness ?? game.freshnessValue ?? 1,
+    depth: game.depth || 0,
+    swimT: game.swimT || 0,
+    heliDistance: game.heli ? game.heli.distance : 0,
+    heliAltitude: game.heli ? game.heli.altitude : 0,
+    townTimer: game.townTimer || 0,
+    canLand: canLand(game),
     log: Array.isArray(game.log) ? game.log.slice(-3) : [],
-  };
-}
-
-function payoutLines(game) {
-  try {
-    if (typeof payout === 'function') {
-      const result = payout(game);
-      if (typeof result === 'number' && Number.isFinite(result)) {
-        return { lines: [`Landed value: $${Math.round(result).toLocaleString()}`], total: result };
-      }
-      if (Array.isArray(result) && result.length) {
-        return {
-          lines: result.map((row) =>
-            typeof row === 'string' ? row : `${row.label || row.name || 'Share'}: $${Math.round(row.amount || row.value || 0).toLocaleString()}`
-          ),
-          total: result.reduce((sum, row) => sum + (typeof row === 'object' ? row.amount || row.value || 0 : 0), 0),
-        };
-      }
-      if (result && typeof result === 'object' && Number.isFinite(result.gross)) {
-        const money = (v) => `$${Math.round(v).toLocaleString()}`;
-        return {
-          lines: [
-            `Catch value at the plant: ${money(result.gross)}`,
-            `Trip costs (ice, bait, fuel, days): ${money(result.costs)}`,
-            `Net: ${money(result.net)}`,
-            `Boat share: ${money(result.boatShare)}`,
-            `Crew pool: ${money(result.crewPool)} — ${money(result.perCrew)} a share`,
-            ...(Array.isArray(result.crewShares)
-              ? result.crewShares.map((c) => `${c.name} (${c.role}): ${money(c.share)}`)
-              : []),
-            'In-game score dollars only.',
-          ],
-          total: result.net,
-        };
-      }
-      if (result && typeof result === 'object') {
-        const lines = Object.entries(result)
-          .filter(([, v]) => typeof v === 'number' && Number.isFinite(v))
-          .map(([k, v]) => `${k}: $${Math.round(v).toLocaleString()}`);
-        if (lines.length) {
-          const total = result.total ?? result.net ?? result.landed ?? 0;
-          return { lines, total: typeof total === 'number' ? total : 0 };
-        }
-      }
-    }
-  } catch {
-    /* fall through to the plain ledger */
-  }
-  const landed = Math.round((game.catchKg || game.holdKg || 0) * (game.freshness ?? 1) * 9);
-  return {
-    lines: [
-      `Catch landed: ${Math.round(game.catchKg || game.holdKg || 0).toLocaleString()} kg`,
-      `Freshness: ${Math.round((game.freshness ?? 1) * 100)}%`,
-      `Gross at the plant: $${landed.toLocaleString()}`,
-      'Boat share, crew shares, trip costs settled ashore.',
-    ],
-    total: landed,
   };
 }
 
@@ -222,20 +97,13 @@ function pct(value) {
 }
 
 export default function PerfectStormPage() {
-  const grounds = useMemo(() => groundList(), []);
-  const names = useMemo(() => crewNames(), []);
-  const [mode, setMode] = useState('full');
-  const [selectedGround, setSelectedGround] = useState(
-    () => (grounds.find((g) => g.key === 'grand') || grounds[0]).key
-  );
   const gameRef = useRef(null);
-  if (!gameRef.current) {
-    gameRef.current = createRun({ mode: 'full', seed: 19911028, ground: selectedGround });
-  }
+  if (!gameRef.current) gameRef.current = createLoop({ seed: 19911028 });
   const playerRef = useRef({ x: 0, z: 6.5, yaw: 0 });
   const inputRef = useRef({
     fwd: 0, strafe: 0, run: false, lookDx: 0, lookDy: 0,
-    steer: 0, keySteer: 0, orbSteer: 0, throttleDelta: 0, actionQueue: [],
+    steer: 0, keySteer: 0, orbSteer: 0, throttleDelta: 0.55,
+    viewMode: 'third', resetHelm: false,
   });
   const keysRef = useRef(new Set());
   const dragRef = useRef({ active: false, lastX: 0, lastY: 0 });
@@ -246,10 +114,13 @@ export default function PerfectStormPage() {
   const [stick, setStick] = useState({ dx: 0, dy: 0, active: false });
   const [hud, setHud] = useState(() => snapshotOf(gameRef.current));
   const [best, setBest] = useState(0);
+  const [viewMode, setViewMode] = useState('third');
 
-  const [infoHidden, setInfoHidden] = useState(false);
+  // ALL information lives behind INFO: open on load, 7 s fade, then
+  // tap INFO to show / tap INFO again to hide.
+  const [infoOpen, setInfoOpen] = useState(true);
   useEffect(() => {
-    const fade = setTimeout(() => setInfoHidden(true), 7000);
+    const fade = setTimeout(() => setInfoOpen(false), 7000);
     return () => clearTimeout(fade);
   }, []);
   useEffect(() => {
@@ -261,115 +132,63 @@ export default function PerfectStormPage() {
     try {
       setBest(Number(window.localStorage.getItem(BEST_KEY)) || 0);
     } catch {
-      /* private mode: best score just does not persist */
+      /* private mode */
     }
   }, []);
 
   const onHud = useCallback((game) => {
     setHud(snapshotOf(game));
-  }, []);
-
-  // Device-local best landed value, recorded once per payout ending.
-  const recordedRef = useRef(null);
-  useEffect(() => {
-    if (!hud || hud.outcome !== 'payout') return;
-    const game = gameRef.current;
-    if (!game || recordedRef.current === game) return;
-    recordedRef.current = game;
-    const total = payoutLines(game).total;
-    if (total > 0) {
+    if (game.stormsSurvived > 0) {
       setBest((was) => {
-        const next = Math.max(was, Math.round(total));
-        try {
-          window.localStorage.setItem(BEST_KEY, String(next));
-        } catch {
-          /* private mode */
+        const next = Math.max(was, game.stormsSurvived);
+        if (next !== was) {
+          try {
+            window.localStorage.setItem(BEST_KEY, String(next));
+          } catch {
+            /* private mode */
+          }
         }
         return next;
       });
     }
-  }, [hud]);
+  }, []);
 
-  // Discrete actions are the logic's own functions (game.js):
-  // sail/set/haul/decide/repair. 'rest' has no function — the soak
-  // restores stamina on its own. 'turn' eases the helm round to run
-  // with the storm (scene-side heading target).
-  const sendAction = useCallback((action) => {
+  const refresh = useCallback(() => setHud(snapshotOf(gameRef.current)), []);
+
+  const toggleView = useCallback(() => {
+    setViewMode((was) => {
+      const next = was === 'third' ? 'first' : 'third';
+      inputRef.current.viewMode = next;
+      return next;
+    });
+  }, []);
+
+  const doJump = useCallback(() => {
+    jumpOut(gameRef.current);
+    refresh();
+  }, [refresh]);
+
+  const doLand = useCallback(() => {
+    landHeli(gameRef.current);
+    refresh();
+  }, [refresh]);
+
+  const doSailAgain = useCallback(() => {
     const game = gameRef.current;
-    try {
-      if (action === 'sail' && typeof startSteam === 'function') {
-        if (startSteam(game)) inputRef.current.throttleDelta += 0.7; // get her underway
-      } else if (action === 'set' && typeof setLine === 'function') setLine(game);
-      else if (action === 'haul' && typeof haulLine === 'function') haulLine(game);
-      else if (action === 'turn') {
-        inputRef.current.turnTo = ((game.waveDir ?? 270) + 180) % 360;
-      }
-    } catch {
-      /* phase guards in the logic decide what is allowed */
-    }
-    setHud(snapshotOf(game));
-  }, []);
-
-  const restart = useCallback(
-    (nextMode, groundKey) => {
-      gameRef.current = createRun({
-        mode: nextMode,
-        seed: Math.floor(Math.random() * 1000000000),
-        ground: nextMode === 'short' ? 'georges' : groundKey,
-      });
-      recordedRef.current = null;
-      playerRef.current = { x: 0, z: 6.5, yaw: 0 };
-      inputRef.current.actionQueue = [];
-      inputRef.current.turnTo = null;
+    if (sailAgain(game)) {
       inputRef.current.resetHelm = true;
-      setHud(snapshotOf(gameRef.current));
-    },
-    []
-  );
-
-  const pickGround = useCallback((groundKey) => {
-    setSelectedGround(groundKey);
-    try {
-      if (typeof chooseGround === 'function') chooseGround(gameRef.current, groundKey);
-    } catch {
-      /* the choice still rides into the next createRun */
+      inputRef.current.throttleDelta = 0.55;
+      playerRef.current = { x: 0, z: 6.5, yaw: 0 };
     }
-  }, []);
-
-  const pickMode = useCallback(
-    (nextMode) => {
-      setMode(nextMode);
-      if (nextMode === 'short') setSelectedGround('georges'); // short fishes Georges only
-      restart(nextMode, selectedGround);
-    },
-    [restart, selectedGround]
-  );
-
-  const makeDecision = useCallback((choice) => {
-    try {
-      if (typeof decide === 'function' && decide(gameRef.current, choice) && choice === 'run') {
-        inputRef.current.throttleDelta += 0.5; // power up for the run home
-      }
-    } catch {
-      /* decision overlay stays until the logic accepts a choice */
-    }
-    setHud(snapshotOf(gameRef.current));
-  }, []);
+    refresh();
+  }, [refresh]);
 
   const repairSystem = useCallback(
     (systemKey) => {
-      let handled = false;
-      try {
-        if (typeof repair === 'function') {
-          repair(gameRef.current, systemKey);
-          handled = true;
-        }
-      } catch {
-        handled = false;
-      }
-      if (!handled) sendAction(`repair-${systemKey}`);
+      repairLoop(gameRef.current, systemKey);
+      refresh();
     },
-    [sendAction]
+    [refresh]
   );
 
   const syncSteer = useCallback(() => {
@@ -408,11 +227,12 @@ export default function PerfectStormPage() {
         stageRef.current.requestFullscreen().catch(() => {});
       }
     } catch {
-      /* fullscreen is a nicety, never a blocker */
+      /* fullscreen is a nicety */
     }
   }, []);
 
-  // --- keyboard: WASD walk, Q/E steer, R/F throttle -------------------
+  // Keyboard: WASD walk (first person), Q/E steer, R/F throttle,
+  // V view toggle, J jump, L land.
   const applyKeys = useCallback(() => {
     const k = keysRef.current;
     const input = inputRef.current;
@@ -423,13 +243,16 @@ export default function PerfectStormPage() {
     syncSteer();
   }, [syncSteer]);
   useEffect(() => {
-    const handled = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', 'q', 'e', ',', '.', 'r', 'f'];
+    const handled = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', 'q', 'e', ',', '.', 'r', 'f', 'v', 'j', 'l'];
     const down = (e) => {
       const key = String(e.key || '').toLowerCase();
       if (!handled.includes(key)) return;
       e.preventDefault();
       if (key === 'r') inputRef.current.throttleDelta += 0.2;
       if (key === 'f') inputRef.current.throttleDelta -= 0.2;
+      if (key === 'v' && !e.repeat) toggleView();
+      if (key === 'j' && !e.repeat) doJump();
+      if (key === 'l' && !e.repeat) doLand();
       keysRef.current.add(key);
       applyKeys();
     };
@@ -443,9 +266,8 @@ export default function PerfectStormPage() {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
     };
-  }, [applyKeys]);
+  }, [applyKeys, toggleView, doJump, doLand]);
 
-  // --- mouse drag to look ---------------------------------------------
   const onPointerDown = (e) => {
     if (e.pointerType !== 'mouse') return;
     dragRef.current = { active: true, lastX: e.clientX, lastY: e.clientY };
@@ -461,7 +283,6 @@ export default function PerfectStormPage() {
     dragRef.current.active = false;
   };
 
-  // --- touch stick (left) + drag-to-look -------------------------------
   const onStickStart = (e) => {
     const t = e.changedTouches[0];
     if (!t || stickRef.current.id !== null) return;
@@ -524,15 +345,12 @@ export default function PerfectStormPage() {
     }
   };
 
-  const phase = hud ? hud.phase : 'harbour';
-  const atSea = ['steam', 'set', 'soak', 'haul', 'storm', 'turn', 'lull', 'rogue'].includes(phase);
-  const stormControls = ['storm', 'turn', 'lull', 'rogue'].includes(phase);
+  const phase = hud ? hud.phase : 'pre-storm';
+  const onBoat = ['pre-storm', 'storm', 'lull'].includes(phase);
+  const steering = onBoat || phase === 'heli';
   const failedSystems = SYSTEM_LABELS.filter(
     ([key]) => key !== 'engine' && hud && (hud.systems[key] ?? 1) < 0.6
   );
-  const ledger = hud && (phase === 'harbour-end' || hud.outcome === 'payout' || hud.outcome === 'broke')
-    ? payoutLines(gameRef.current)
-    : null;
 
   const textOrb = (label, ariaLabel, onClick, opts = {}) => (
     <OrbButton
@@ -543,18 +361,19 @@ export default function PerfectStormPage() {
       active={!!opts.active}
       disabled={!!opts.disabled}
       art={opts.art}
+      fn={opts.fn}
       onClick={onClick}
     >
       <span style={{ fontSize: opts.fontSize || 11, lineHeight: 1.15 }}>{label}</span>
     </OrbButton>
   );
 
-  // Yield rule (house pattern): announce the bottom-right orb cluster
-  // so the Concourse master orb lifts clear while it is up.
-  const orbsUp = phase !== 'decision' && phase !== 'memorial' && !ledger;
+  // Yield rule: announce the bottom-right cluster so the Concourse
+  // master orb lifts clear while it is up.
+  const orbsUp = phase !== 'drowned';
   useEffect(() => {
     const announce = (visible) => {
-      try { window.dispatchEvent(new CustomEvent('olympus:game-orbs', { detail: { visible, lift: 230 } })); } catch { /* bus is a courtesy */ }
+      try { window.dispatchEvent(new CustomEvent('olympus:game-orbs', { detail: { visible, lift: 230 } })); } catch { /* courtesy */ }
     };
     announce(orbsUp);
     const t1 = setTimeout(() => announce(orbsUp), 600);
@@ -584,7 +403,7 @@ export default function PerfectStormPage() {
           <Canvas
             dpr={[1, 2]}
             gl={{ antialias: false, powerPreference: 'high-performance' }}
-            camera={{ fov: 62, near: 0.1, far: 2400, position: [0, 4.1, 6.5] }}
+            camera={{ fov: 62, near: 0.1, far: 2400, position: [0, 11.5, 27] }}
             onCreated={(state) => {
               guardCanvasContext(state.gl.domElement, { label: 'THE PERFECT STORM' });
             }}
@@ -599,8 +418,8 @@ export default function PerfectStormPage() {
           </Canvas>
         </div>
 
-        {/* Touch stick — left, only once a touch has happened. */}
-        {touchUI && (
+        {/* Touch stick — first-person deck walking only. */}
+        {touchUI && viewMode === 'first' && onBoat && (
           <div
             className="absolute bottom-0 left-0 z-10 h-[45%] w-[45%]"
             style={{ touchAction: 'none' }}
@@ -621,38 +440,97 @@ export default function PerfectStormPage() {
           </div>
         )}
 
-        {/* Info block — fades 7 s after load; tap hides, Info orb returns it. */}
-        <div
-          data-testid="world-info"
-          className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col items-center px-20 pt-4 text-center"
-          style={{ opacity: infoHidden ? 0 : 1, transition: `opacity ${REALM_INFO_FADE_MS}ms ease-out` }}
-        >
-          <button
-            type="button"
-            onClick={() => setInfoHidden(true)}
-            className="pointer-events-auto flex flex-col items-center"
-            style={{ pointerEvents: infoHidden ? 'none' : 'auto', background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
-            aria-label="Hide Perfect Storm info"
+        {/* ALL page information, tied to the INFO orb. */}
+        {infoOpen && hud && phase !== 'drowned' && (
+          <div
+            data-testid="world-info"
+            className="pointer-events-none absolute left-4 top-[88px] z-20 rounded-2xl px-4 py-3 text-left"
+            style={{
+              background: 'rgba(14, 26, 34, 0.82)',
+              width: 'min(252px, 64vw)',
+              maxHeight: 348,
+              overflow: 'hidden',
+              transition: `opacity ${REALM_INFO_FADE_MS}ms ease-out`,
+            }}
           >
-            <h1 className="text-xl font-bold tracking-[0.28em] text-slate-100 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
+            <h1 className="text-base font-bold tracking-[0.24em] text-slate-100">
               THE PERFECT STORM
             </h1>
-            <p className="mt-0.5 text-xs text-stone-200 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
-              {BOAT_NAME || 'Kestrel Dawn'} — one trip, one decision, one run home
+            <p className="mt-0.5 text-[11px] text-stone-200">
+              {BOAT_NAME} — navigate the waves, do not sink
             </p>
-            <p className="mt-0.5 text-xs font-semibold text-amber-200 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
+            <p className="mt-1 text-[11px] font-semibold text-amber-200">
               {PHASE_LABELS[phase] || phase}
             </p>
-            <p className="mt-2 rounded-full px-3 py-1.5 text-[11px] text-stone-200" style={{ background: 'rgba(22, 38, 47, 0.78)' }}>
-              {touchUI
-                ? 'Left stick walks the deck · drag to look · orbs steer, throttle and work the boat'
-                : 'WASD walks the deck · drag to look · Q/E steer · R/F throttle · Shift runs'}
-              {' · Rescue mode: coming soon'}
+            <p className="mt-1 text-[11px] leading-4 text-stone-200">
+              {OBJECTIVES[phase] || ''}
             </p>
-          </button>
-        </div>
+            <div className="mt-2 text-[11px] leading-4 text-stone-100">
+              <div>
+                Storm {hud.stormNumber} · Survived {hud.stormsSurvived}
+                {best > 0 && <> · Best {best}</>}
+              </div>
+              {onBoat && (
+                <>
+                  <div>
+                    Hull {pct(hud.hull)} · Flooding {pct(hud.flooding)} · Crew {pct(hud.crewStamina)}
+                  </div>
+                  <div>
+                    Heading {hud.heading}° · Throttle {pct(Math.abs(hud.throttle))}
+                    {' · '}Sea {pct(hud.stormIntensity)}
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
+                    {SYSTEM_LABELS.map(([key, label]) => {
+                      const health = hud.systems[key] ?? 1;
+                      const colour = health < 0.35 ? '#e05252' : health < 0.65 ? '#e8a35c' : '#7ac74f';
+                      return (
+                        <span key={key} className="inline-flex items-center gap-1">
+                          <span
+                            aria-hidden="true"
+                            style={{ width: 8, height: 8, borderRadius: '50%', background: colour, display: 'inline-block' }}
+                          />
+                          {label}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+              {phase === 'sinking' && <div>Depth {Math.round(hud.depth)} m and falling</div>}
+              {phase === 'swim' && <div>In the water {Math.round(hud.swimT)} s — hold on</div>}
+              {phase === 'heli' && (
+                <div>
+                  Town {Math.max(0, hud.heliDistance).toFixed(0)} nm west
+                  {' · '}Altitude {pct(hud.heliAltitude)} · Power {pct(Math.abs(hud.throttle))}
+                  {hud.canLand && <span className="font-bold text-emerald-300"> · LAND NOW</span>}
+                </div>
+              )}
+              {phase === 'town' && (
+                <div>
+                  {hud.townTimer > 0
+                    ? `Storm passing over town — ${Math.ceil(hud.townTimer)} s`
+                    : 'Storm passed. Sail again when ready.'}
+                </div>
+              )}
+            </div>
+            {hud.log.length > 0 && (
+              <div className="mt-2 text-[11px] leading-4 text-amber-100">
+                {hud.log.map((entry, i) => (
+                  <div key={i}>
+                    <span className="font-bold">{entry.from || 'Radio'}:</span> {entry.text || ''}
+                  </div>
+                ))}
+              </div>
+            )}
+            <p className="mt-2 text-[10px] leading-4 text-stone-300">
+              {touchUI
+                ? 'Drag to look · orbs steer and throttle · VIEW switches 1st/3rd person'
+                : 'Drag to look · Q/E steer · R/F throttle · V view · J jump · L land'}
+            </p>
+          </div>
+        )}
 
-        {/* Leave orb top-left, fullscreen orb top-right, Info under it. */}
+        {/* Leave top-left; fullscreen top-right; INFO + VIEW under it. */}
         <div className="absolute left-4 top-4 z-30">
           <OrbButton href="/" fn="leave" ariaLabel="Leave The Perfect Storm" accent={ACCENT}>
             <OrbLabel>LEAVE</OrbLabel>
@@ -663,269 +541,128 @@ export default function PerfectStormPage() {
             <OrbLabel>FULL</OrbLabel>
           </OrbButton>
         </div>
-        {infoHidden && (
-          <div className="absolute right-4 top-24 z-30">
-            <OrbButton fn="info" ariaLabel="Show Perfect Storm info" accent={ACCENT} size={48} onClick={() => setInfoHidden(false)}>
-              <OrbLabel>INFO</OrbLabel>
-            </OrbButton>
-          </div>
-        )}
-
-        {/* Readout panel — text only, never a control. */}
-        {hud && phase !== 'decision' && phase !== 'memorial' && !ledger && (
-          <div
-            className="pointer-events-none absolute left-4 top-[216px] z-20 rounded-xl px-3 py-2 text-[11px] leading-4 text-stone-100"
-            style={{ background: 'rgba(14, 26, 34, 0.72)', maxWidth: 230 }}
+        <div className="absolute right-4 top-[80px] z-30">
+          <OrbButton
+            fn="info"
+            ariaLabel={infoOpen ? 'Hide Perfect Storm info' : 'Show Perfect Storm info'}
+            accent={ACCENT}
+            size={48}
+            active={infoOpen}
+            onClick={() => setInfoOpen((was) => !was)}
           >
-            <div>
-              Day {hud.day} · {hud.stormName || PHASE_LABELS[phase] || phase}
-            </div>
-            <div>
-              Hold {Math.round(hud.holdKg).toLocaleString()}
-              {hud.holdCapacityKg ? ` / ${Math.round(hud.holdCapacityKg).toLocaleString()}` : ''} kg
-              {' · '}Ice {pct(hud.ice)}
-              {!hud.iceMachineOk && <span className="font-bold text-red-300"> · ICE MACHINE DOWN</span>}
-            </div>
-            <div>
-              Fuel {pct(hud.fuel)} · Hull {pct(hud.hull)} · Crew {pct(hud.crewStamina)}
-            </div>
-            <div>
-              Distance home {Math.round(hud.distanceHome).toLocaleString()} nm
-              {' · '}Throttle {pct(Math.abs(hud.throttle))}
-              {best > 0 && <> · Best ${best.toLocaleString()}</>}
-            </div>
-            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
-              {SYSTEM_LABELS.map(([key, label]) => {
-                const health = hud.systems[key] ?? 1;
-                const colour = health < 0.35 ? '#e05252' : health < 0.65 ? '#e8a35c' : '#7ac74f';
-                return (
-                  <span key={key} className="inline-flex items-center gap-1">
-                    <span
-                      aria-hidden="true"
-                      style={{ width: 8, height: 8, borderRadius: '50%', background: colour, display: 'inline-block' }}
-                    />
-                    {label}
-                  </span>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Radio log — crackly cross-cut, last lines only. */}
-        {hud && hud.log.length > 0 && phase !== 'decision' && phase !== 'memorial' && !ledger && (
-          <div
-            className="pointer-events-none absolute bottom-[196px] left-4 z-20 rounded-xl px-3 py-2 text-[11px] leading-4 text-amber-100"
-            style={{ background: 'rgba(14, 26, 34, 0.62)', maxWidth: 'min(240px, 58vw)' }}
-          >
-            {hud.log.map((entry, i) => (
-              <div key={i}>
-                <span className="font-bold">{entry.from || 'Radio'}:</span> {entry.text || ''}
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Decision moment — partial chart, three orbs, no right answer. */}
-        {phase === 'decision' && hud && (
-          <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center px-6 text-center">
-            <div
-              className="rounded-2xl px-5 py-4 text-sm leading-6 text-stone-800"
-              style={{ background: 'rgba(216, 205, 178, 0.94)', maxWidth: 460 }}
-            >
-              <div className="font-bold tracking-widest">WEATHER CHART — RADIOFAX, 6 HOURS OLD</div>
-              <p>
-                Nor&apos;easter off Atlantic Canada. Grace pulled north into it.
-                Blocking high over the coast — the storm is backing toward home.
-                Somewhere between you and Gloucester, the three become one.
-              </p>
-              <p className="mt-1 font-semibold">
-                Hold {Math.round(hud.holdKg).toLocaleString()} kg · Ice {pct(hud.ice)}
-                {!hud.iceMachineOk && ' and falling — machine down'} · Distance home{' '}
-                {Math.round(hud.distanceHome).toLocaleString()} nm
-              </p>
-            </div>
-            <div className="pointer-events-auto mt-5 flex gap-4">
-              {textOrb('RUN HOME', 'Run for home through the storm', () => makeDecision('run'), { size: 92, fontSize: 13, art: '/textures/perfect-storm/orb-home.webp' })}
-              {textOrb('WAIT', 'Wait it out on the grounds', () => makeDecision('wait'), { size: 92, fontSize: 13 })}
-              {textOrb('ONE MORE SET', 'One more set — greed', () => makeDecision('set'), { size: 92, fontSize: 12 })}
-            </div>
-          </div>
-        )}
+            <OrbLabel>INFO</OrbLabel>
+          </OrbButton>
+        </div>
+        <div className="absolute right-4 top-[136px] z-30">
+          {textOrb(viewMode === 'third' ? '3RD' : '1ST', `Camera view: ${viewMode} person — tap to switch`, toggleView, {
+            size: 48,
+            fontSize: 11,
+          })}
+        </div>
 
         {/* Memorial ending — quiet, names, silence. */}
-        {(phase === 'memorial' || (hud && hud.outcome === 'memorial')) && (
+        {phase === 'drowned' && (
           <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center px-6 text-center">
             <div
               className="rounded-2xl px-6 py-5 text-stone-100"
-              style={{ background: 'rgba(14, 26, 34, 0.78)', maxWidth: 440 }}
+              style={{ background: 'rgba(14, 26, 34, 0.82)', maxWidth: 440 }}
             >
-              <div className="text-lg font-bold tracking-[0.25em]">{String(BOAT_NAME || 'Kestrel Dawn').toUpperCase()}</div>
+              <div className="text-lg font-bold tracking-[0.25em]">{String(BOAT_NAME).toUpperCase()}</div>
               <p className="mt-2 text-sm leading-6">
-                No distress call. No wreck. The sea kept its counsel,
-                and the harbour keeps the names.
+                {OBJECTIVES.drowned} The harbour keeps the names.
               </p>
               <div className="mt-3 text-sm leading-6">
-                {names.map((name) => (
-                  <div key={name}>{name}</div>
+                {CREW.map((member) => (
+                  <div key={member.name}>{member.name}</div>
                 ))}
               </div>
-              <p className="mt-3 text-xs italic text-stone-300">
-                The radio stays silent. — Rescue mode: coming soon
-              </p>
-            </div>
-            <div className="pointer-events-auto mt-5">
-              {textOrb('SAIL AGAIN', 'Sail again', () => restart(mode, selectedGround), { size: 84, fontSize: 12 })}
-            </div>
-          </div>
-        )}
-
-        {/* Payout / broke ending — the share ledger. */}
-        {ledger && phase !== 'memorial' && (
-          <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center px-6 text-center">
-            <div
-              className="rounded-2xl px-6 py-5 text-left text-sm leading-6 text-stone-800"
-              style={{ background: 'rgba(221, 210, 184, 0.95)', maxWidth: 440 }}
-            >
-              <div className="text-center font-bold tracking-widest">
-                {hud.outcome === 'broke' ? 'HOME, BUT BROKE' : 'SHARE LEDGER'}
-              </div>
-              {ledger.lines.map((line, i) => (
-                <div key={i}>{line}</div>
-              ))}
-              {best > 0 && <div className="mt-1 font-semibold">Best landed (this device): ${best.toLocaleString()}</div>}
-            </div>
-            <div className="pointer-events-auto mt-5">
-              {textOrb('SAIL AGAIN', 'Sail again', () => restart(mode, selectedGround), { size: 84, fontSize: 12 })}
-            </div>
-          </div>
-        )}
-
-        {/* Phase orb clusters — bottom-right, plain circles, no overlaps. */}
-        {phase !== 'decision' && phase !== 'memorial' && !ledger && (<div className="absolute bottom-4 right-4 z-30 flex max-w-[72vw] flex-col items-end gap-2">
-          {stormControls && failedSystems.length > 0 && (
-            <div className="flex flex-wrap justify-end gap-2">
-              {failedSystems.map(([key, label]) =>
-                textOrb(`FIX ${label.toUpperCase()}`, `Repair ${label}`, () => repairSystem(key), {
-                  size: 60,
-                  fontSize: 10,
-                  accent: '#e05252',
-                  art: '/textures/perfect-storm/orb-repair.webp',
-                })
+              {hud && (
+                <p className="mt-3 text-xs text-stone-300">
+                  Storms survived: {hud.stormsSurvived}
+                  {best > 0 && <> · Best {best}</>}
+                </p>
               )}
             </div>
-          )}
-          <div className="flex flex-wrap items-end justify-end gap-2">
-            {phase === 'harbour' && (
-              <>
-                {grounds.map((ground) =>
-                  textOrb(ground.label, `Choose grounds: ${ground.name}`, () => pickGround(ground.key), {
-                    size: 68,
+            <div className="pointer-events-auto mt-5">
+              {textOrb('SAIL AGAIN', 'Sail again', doSailAgain, { size: 84, fontSize: 12 })}
+            </div>
+          </div>
+        )}
+
+        {/* Controls — bottom-right plain circle orbs, always up. */}
+        {phase !== 'drowned' && (
+          <div className="absolute bottom-4 right-4 z-30 flex max-w-[76vw] flex-col items-end gap-2">
+            {onBoat && failedSystems.length > 0 && (
+              <div className="flex flex-wrap justify-end gap-2">
+                {failedSystems.map(([key, label]) =>
+                  textOrb(`FIX ${label.toUpperCase()}`, `Repair ${label}`, () => repairSystem(key), {
+                    size: 56,
                     fontSize: 10,
-                    active: selectedGround === ground.key,
-                    disabled: mode === 'short' && ground.key !== 'georges',
+                    accent: '#e05252',
+                    art: '/textures/perfect-storm/orb-repair.webp',
                   })
                 )}
-                {textOrb(mode === 'short' ? 'FULL TRIP' : 'SHORT TRIP', 'Toggle short trip mode', () =>
-                  pickMode(mode === 'short' ? 'full' : 'short'), { size: 68, fontSize: 10, active: mode === 'short' })}
-                {textOrb('SAIL', 'Sail from harbour', () => sendAction('sail'), { size: 80, fontSize: 14 })}
-              </>
+              </div>
             )}
-            {phase === 'steam' && (
-              <>
-                <OrbButton
-                  fn="brake"
-                  ariaLabel="Throttle down"
-                  accent={ACCENT}
-                  size={60}
-                  onClick={() => {
-                    inputRef.current.throttleDelta -= 0.2;
-                  }}
-                >
-                  <OrbLabel>SLOW</OrbLabel>
-                </OrbButton>
-                <OrbButton
-                  fn="gas"
-                  ariaLabel="Throttle up"
-                  accent={ACCENT}
-                  size={60}
-                  onClick={() => {
-                    inputRef.current.throttleDelta += 0.2;
-                  }}
-                >
-                  <OrbLabel>POWER</OrbLabel>
-                </OrbButton>
-                {textOrb('SET', 'Set the line', () => sendAction('set'), { size: 76, fontSize: 13, art: '/textures/perfect-storm/orb-bait.webp' })}
-              </>
-            )}
-            {phase === 'set' && (
-              <>
-                {textOrb('REST', 'Rest the crew', () => sendAction('rest'))}
-              </>
-            )}
-            {phase === 'soak' && (
-              <>
-                {textOrb('REST', 'Rest the crew', () => sendAction('rest'))}
-                {textOrb('HAUL', 'Haul the line at daybreak', () => sendAction('haul'), { size: 76, fontSize: 13, art: '/textures/perfect-storm/orb-gaff.webp' })}
-              </>
-            )}
-            {phase === 'haul' && (
-              <>
-                {textOrb('REST', 'Rest the crew', () => sendAction('rest'))}
-                {textOrb('HAUL', 'Keep hauling', () => sendAction('haul'), { size: 76, fontSize: 13, art: '/textures/perfect-storm/orb-gaff.webp' })}
-                {textOrb('SET', 'Set again tonight', () => sendAction('set'))}
-              </>
-            )}
-            {stormControls && (
-              <>
-                <OrbButton fn="steer-left" ariaLabel="Steer to port (hold)" accent={ACCENT} size={68} {...holdSteer(-1)}>
+            {steering && (
+              <div className="flex items-end justify-end gap-2">
+                <OrbButton fn="steer-left" ariaLabel="Steer to port (hold)" accent={ACCENT} size={64} {...holdSteer(-1)}>
                   <OrbLabel>PORT</OrbLabel>
                 </OrbButton>
-                <OrbButton fn="steer-right" ariaLabel="Steer to starboard (hold)" accent={ACCENT} size={68} {...holdSteer(1)}>
+                <OrbButton fn="steer-right" ariaLabel="Steer to starboard (hold)" accent={ACCENT} size={64} {...holdSteer(1)}>
                   <OrbLabel>STBD</OrbLabel>
                 </OrbButton>
-                <OrbButton
-                  fn="brake"
-                  ariaLabel="Throttle down"
-                  accent={ACCENT}
-                  size={60}
-                  onClick={() => {
-                    inputRef.current.throttleDelta -= 0.2;
-                  }}
-                >
-                  <OrbLabel>SLOW</OrbLabel>
-                </OrbButton>
-                <OrbButton
-                  fn="gas"
-                  ariaLabel="Throttle up"
-                  accent={ACCENT}
-                  size={60}
-                  onClick={() => {
-                    inputRef.current.throttleDelta += 0.2;
-                  }}
-                >
-                  <OrbLabel>POWER</OrbLabel>
-                </OrbButton>
-                {(phase === 'storm' || phase === 'rogue') &&
-                  textOrb('TURN', 'Turn to run with the storm', () => sendAction('turn'), {
-                    size: 80,
-                    fontSize: 13,
-                    accent: phase === 'storm' ? '#e05252' : ACCENT,
-                  })}
-              </>
+              </div>
             )}
-            {atSea && !stormControls && phase !== 'decision' && (
-              <>
-                <OrbButton fn="steer-left" ariaLabel="Steer to port (hold)" accent={ACCENT} size={56} {...holdSteer(-1)}>
-                  <OrbLabel>PORT</OrbLabel>
-                </OrbButton>
-                <OrbButton fn="steer-right" ariaLabel="Steer to starboard (hold)" accent={ACCENT} size={56} {...holdSteer(1)}>
-                  <OrbLabel>STBD</OrbLabel>
-                </OrbButton>
-              </>
-            )}
+            <div className="flex items-end justify-end gap-2">
+              {steering && (
+                <>
+                  <OrbButton
+                    fn="brake"
+                    ariaLabel={phase === 'heli' ? 'Power down — settle' : 'Throttle down'}
+                    accent={ACCENT}
+                    size={60}
+                    onClick={() => {
+                      inputRef.current.throttleDelta -= 0.2;
+                    }}
+                  >
+                    <OrbLabel>SLOW</OrbLabel>
+                  </OrbButton>
+                  <OrbButton
+                    fn="gas"
+                    ariaLabel={phase === 'heli' ? 'Power up — climb and drive' : 'Throttle up'}
+                    accent={ACCENT}
+                    size={60}
+                    onClick={() => {
+                      inputRef.current.throttleDelta += 0.2;
+                    }}
+                  >
+                    <OrbLabel>POWER</OrbLabel>
+                  </OrbButton>
+                </>
+              )}
+              {onBoat &&
+                textOrb('JUMP', 'Jump out of the ship', doJump, {
+                  size: 64,
+                  fontSize: 12,
+                  accent: '#e05252',
+                  fn: 'jump',
+                })}
+              {phase === 'heli' &&
+                textOrb('LAND', hud && hud.canLand ? 'Land at the harbour pad' : 'Land — get low, slow, and close to town first', doLand, {
+                  size: 68,
+                  fontSize: 12,
+                  disabled: !(hud && hud.canLand),
+                })}
+              {phase === 'town' &&
+                textOrb('SAIL AGAIN', hud && hud.townTimer > 0 ? 'Wait for the storm to pass over town' : 'Sail again', doSailAgain, {
+                  size: 76,
+                  fontSize: 11,
+                  disabled: !!(hud && hud.townTimer > 0),
+                })}
+            </div>
           </div>
-        </div>)}
+        )}
       </div>
     </main>
   );

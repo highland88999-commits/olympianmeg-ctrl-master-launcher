@@ -28,11 +28,13 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { LOOK_RAD_PER_PX, lookPitchStep } from '@/lib/blade-runner/look';
 import { EYE_HEIGHT, RUN_SPEED, WALK_SPEED, stepPosition } from '@/lib/blade-runner/world';
-import { BOAT_NAME, tick, waveHeightAt } from '@/lib/perfect-storm/game';
+import { BOAT_NAME } from '@/lib/perfect-storm/game';
+import { tickLoop, loopWaveHeightFt } from '@/lib/perfect-storm/loop';
 import { wrapFor } from '@/lib/perfect-storm/wraps';
 
 const DECK_Y = 2.35; // working-deck height above the waterline
-const HARBOUR_PHASES = ['harbour', 'harbour-end', 'memorial'];
+const HARBOUR_PHASES = ['town', 'drowned'];
+const BOAT_PHASES = ['pre-storm', 'storm', 'lull', 'sinking'];
 
 // --- wrap textures: load if present, fallback colour if not --------
 const TEX_CACHE = new Map();
@@ -111,14 +113,16 @@ function stormAmp(game) {
   // the rogue-telegraph flattening (seaFlattened in game.js).
   let amp = 0.3 + (game.stormIntensity || 0) * 5.0;
   try {
-    if (typeof waveHeightAt === 'function') {
-      const feet = waveHeightAt(game);
+    if (typeof loopWaveHeightFt === 'function') {
+      const feet = loopWaveHeightFt(game);
       if (Number.isFinite(feet)) amp = Math.max(0.18, Math.min(6.2, feet * 0.15));
     }
   } catch {
     /* keep the intensity estimate */
   }
   if (phase === 'lull') amp *= 0.55;
+  if (phase === 'swim') amp *= 0.8;
+  if (phase === 'heli' || phase === 'town') amp *= 0.45;
   return amp;
 }
 
@@ -151,11 +155,11 @@ const SEA = {
 const FOAM = new THREE.Color('#dfe8e2');
 
 function paletteKey(game) {
-  if (game.phase === 'memorial') return 'memorial';
-  if (HARBOUR_PHASES.includes(game.phase)) return 'harbour';
+  if (game.phase === 'drowned') return 'memorial';
+  if (game.phase === 'town') return 'harbour';
   if (game.phase === 'lull') return 'lull';
   const i = game.stormIntensity || 0;
-  if (i > 0.55 || game.phase === 'storm' || game.phase === 'turn' || game.phase === 'rogue') return 'storm';
+  if (i > 0.55 || game.phase === 'storm' || game.phase === 'sinking' || game.phase === 'swim') return 'storm';
   if (i > 0.25) return 'building';
   return 'calm';
 }
@@ -515,7 +519,7 @@ const CREW_COLOURS = ['#d96a1e', '#d9b41e', '#d96a1e', '#c85a28', '#d9b41e', '#d
 function stationFor(index, phase) {
   if (phase === 'haul') return [[2.2, 1.5], [2.2, 3.5], [1.4, 5.5], [-1.2, 4.2], [0.4, 7.0], [-2.0, 1.0]][index];
   if (phase === 'set') return [[0, 9.6], [-1.6, 8.4], [1.6, 8.4], [-1.7, 4.6], [0.6, 6.8], [-2.0, 1.0]][index];
-  if (phase === 'storm' || phase === 'turn' || phase === 'rogue') {
+  if (phase === 'storm' || phase === 'pre-storm' || phase === 'sinking') {
     return [[1.8, -3.4], [-1.8, -3.4], [2.2, 0.5], [-2.2, 0.5], [1.2, -4.2], [-1.2, -4.2]][index];
   }
   return [[1.6, 2.0], [-1.8, 3.0], [2.0, 6.0], [-1.4, 7.4], [0.8, -1.6], [-2.0, -0.6]][index];
@@ -551,7 +555,7 @@ function CrewFigure({ colour }) {
 }
 
 function Crew({ vis, crewRefs }) {
-  if (vis.phase === 'memorial') return null; // silence: nobody on deck
+  if (!BOAT_PHASES.includes(vis.phase)) return null; // off the boat: nobody on deck
   return (
     <group>
       {/* Captain at the wheel, seen through the glass */}
@@ -824,6 +828,88 @@ function makePoints(count, spread, height) {
   return geo;
 }
 
+
+// --- coast guard helicopter (procedural; wraps drop in by name) -----
+function Helicopter({ heliRef, rotorRef }) {
+  return (
+    <group ref={heliRef} position={[0, 12, 0]}>
+      <mesh scale={[1, 1, 1.5]}>
+        <capsuleGeometry args={[1.15, 2.4, 6, 14]} />
+        <Surf wrapKey="heli-exterior" roughness={0.45} metalness={0.25} />
+      </mesh>
+      <mesh position={[0, 0.25, -2.35]}>
+        <sphereGeometry args={[1.02, 18, 14]} />
+        <meshStandardMaterial color="#16242e" roughness={0.12} metalness={0.45} transparent opacity={0.72} />
+      </mesh>
+      <mesh position={[0, 0.35, 4.6]} rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[0.34, 0.14, 4.6, 10]} />
+        <Surf wrapKey="heli-exterior" roughness={0.5} metalness={0.25} />
+      </mesh>
+      <mesh position={[0, 0.95, 6.8]}>
+        <boxGeometry args={[0.1, 1.5, 0.8]} />
+        <Surf wrapKey="heli-exterior" roughness={0.5} />
+      </mesh>
+      <mesh position={[0, -1.35, -0.4]}>
+        <boxGeometry args={[2.3, 0.16, 3.4]} />
+        <Surf wrapKey="heli-interior" roughness={0.7} />
+      </mesh>
+      {[-1, 1].map((sideSign) => (
+        <mesh key={sideSign} position={[sideSign * 1.05, -1.72, -0.4]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.06, 0.06, 4.2, 8]} />
+          <Surf wrapKey="heli-rotor" roughness={0.45} metalness={0.4} />
+        </mesh>
+      ))}
+      <mesh position={[0, 1.32, -0.2]}>
+        <cylinderGeometry args={[0.16, 0.22, 0.55, 10]} />
+        <Surf wrapKey="heli-rotor" roughness={0.4} metalness={0.45} />
+      </mesh>
+      <group ref={rotorRef} position={[0, 1.62, -0.2]}>
+        {[0, Math.PI / 2].map((a) => (
+          <mesh key={a} rotation={[0, a, 0]}>
+            <boxGeometry args={[13.5, 0.05, 0.42]} />
+            <Surf wrapKey="heli-rotor" roughness={0.4} metalness={0.35} />
+          </mesh>
+        ))}
+      </group>
+      <mesh position={[0.9, -0.5, 1.6]}>
+        <sphereGeometry args={[0.16, 10, 8]} />
+        <meshStandardMaterial color="#ffe9a8" emissive="#ffd97a" emissiveIntensity={1.7} />
+      </mesh>
+      <pointLight position={[0, 0.5, -2]} intensity={18} distance={34} color="#ffd9a0" />
+    </group>
+  );
+}
+
+// --- the swimmer, camera stays with them ----------------------------
+function Swimmer({ swimRef }) {
+  return (
+    <group ref={swimRef} position={[0, 0, -3]}>
+      <mesh position={[0, 0.12, 0]} rotation={[0.9, 0, 0]}>
+        <capsuleGeometry args={[0.3, 0.85, 5, 12]} />
+        <Surf wrapKey="swimmer" roughness={0.8} />
+      </mesh>
+      <mesh position={[0, 0.62, -0.42]}>
+        <sphereGeometry args={[0.2, 14, 12]} />
+        <Surf wrapKey="crew" roughness={0.75} />
+      </mesh>
+      <mesh position={[0, 0.76, -0.4]}>
+        <coneGeometry args={[0.31, 0.24, 12]} />
+        <meshStandardMaterial color="#d96a1e" roughness={0.85} />
+      </mesh>
+      {[-1, 1].map((sideSign) => (
+        <mesh key={sideSign} position={[sideSign * 0.62, 0.28, -0.15]} rotation={[0, 0, sideSign * 1.15]}>
+          <capsuleGeometry args={[0.1, 0.62, 4, 8]} />
+          <Surf wrapKey="oilskins-orange" roughness={0.85} />
+        </mesh>
+      ))}
+      <mesh position={[0.55, 0.05, 0.55]}>
+        <torusGeometry args={[0.42, 0.13, 10, 22]} />
+        <Surf wrapKey="life-raft-floats" roughness={0.65} />
+      </mesh>
+    </group>
+  );
+}
+
 function SprayAndRain({ gameRef }) {
   const sprayRef = useRef(null);
   const rainRef = useRef(null);
@@ -842,7 +928,7 @@ function SprayAndRain({ gameRef }) {
     const intensity = game.stormIntensity || 0;
     const step = Math.min(dt || 0, 0.05);
     if (sprayRef.current) {
-      sprayRef.current.visible = intensity > 0.3 && !HARBOUR_PHASES.includes(game.phase);
+      sprayRef.current.visible = intensity > 0.3 && BOAT_PHASES.includes(game.phase);
       sprayRef.current.material.opacity = Math.min(0.85, intensity);
       const pos = sprayGeo.attributes.position;
       for (let i = 0; i < pos.count; i += 1) {
@@ -898,14 +984,18 @@ export default function PerfectStormScene({ gameRef, playerRef, inputRef, onHud 
   const crewRefs = useRef([]);
   const buoyRefs = useRef([]);
   const flopRefs = useRef([]);
+  const heliRef = useRef(null);
+  const rotorRef = useRef(null);
+  const swimRef = useRef(null);
+  const boatAwayRef = useRef(0);
   const lookPitchRef = useRef(0);
   const motionRef = useRef({ heave: 0, pitch: 0, roll: 0, rogueRise: 0 });
   const helmRef = useRef({ heading: null, throttle: 0 });
   const prevHeadingRef = useRef(null);
   const hudClockRef = useRef(0);
   const [vis, setVis] = useState({
-    phase: 'harbour', harbour: true, fish: false, boarded: false,
-    antennaGone: false, birdLoose: false, seaKey: 'sea-calm',
+    phase: 'pre-storm', harbour: false, fish: false, boarded: false,
+    antennaGone: false, birdLoose: false, seaKey: 'sea-building',
   });
   const visKeyRef = useRef('');
   const temps = useMemo(
@@ -961,9 +1051,7 @@ export default function PerfectStormScene({ gameRef, playerRef, inputRef, onHud 
     }
     helm.throttle = Math.max(0, Math.min(1, helm.throttle + (input.throttleDelta || 0)));
     input.throttleDelta = 0;
-    if (typeof tick === 'function') {
-      tick(game, step, { heading: helm.heading, throttle: helm.throttle });
-    }
+    tickLoop(game, step, { heading: helm.heading, throttle: helm.throttle });
 
     // 2) Universal controls on deck: drag-look stays where left,
     //    WASD/stick walk (unclamped — no barriers, even at sea).
@@ -993,20 +1081,83 @@ export default function PerfectStormScene({ gameRef, playerRef, inputRef, onHud 
     motion.heave += (heaveTarget - motion.heave) * blend;
     motion.pitch += (Math.atan(slopeZ) * 0.85 + slam - motion.pitch) * blend;
     motion.roll += (Math.atan(slopeX) * 0.8 + resonance - motion.roll) * blend;
+    // Sinking: the rig goes down and rolls as she founders. Swim: the
+    // boat drifts away and settles. Otherwise she rides the sea.
+    const depth = game.phase === 'sinking' || game.phase === 'drowned' ? (game.depth || 0) : 0;
+    const sinkY = Math.min(26, depth * 0.85);
+    if (game.phase === 'swim') boatAwayRef.current = Math.min(46, boatAwayRef.current + step * 1.6);
+    else if (BOAT_PHASES.includes(game.phase)) boatAwayRef.current = 0;
     if (rigRef.current) {
-      rigRef.current.position.y = motion.heave;
-      rigRef.current.rotation.set(motion.pitch, 0, motion.roll);
+      rigRef.current.visible = game.phase !== 'heli' && game.phase !== 'town';
+      rigRef.current.position.set(
+        boatAwayRef.current * 0.35,
+        motion.heave - sinkY - (game.phase === 'swim' ? boatAwayRef.current * 0.05 : 0),
+        -boatAwayRef.current
+      );
+      rigRef.current.rotation.set(
+        motion.pitch + sinkY * 0.012,
+        game.phase === 'swim' ? boatAwayRef.current * 0.01 : 0,
+        motion.roll + sinkY * 0.02
+      );
+    }
+    // Helicopter + swimmer placement.
+    const heliY = 5 + (game.heli ? game.heli.altitude : 0.35) * 16;
+    if (heliRef.current) {
+      heliRef.current.visible = game.phase === 'heli';
+      heliRef.current.position.set(0, heliY + Math.sin(t * 1.7) * 0.25, 0);
+      heliRef.current.rotation.set((game.throttle || 0) * 0.16, 0, Math.sin(t * 0.9) * 0.04);
+    }
+    if (rotorRef.current) rotorRef.current.rotation.y += step * 34;
+    const swimY = waveHeight(0, -3, t, amp, dir) * 0.8;
+    if (swimRef.current) {
+      swimRef.current.visible = game.phase === 'swim';
+      swimRef.current.position.set(0, swimY, -3);
+      swimRef.current.rotation.set(Math.sin(t * 0.8) * 0.12, 0, Math.sin(t * 0.63) * 0.16);
     }
 
-    // 4) Camera rides the rig: the boat pitches/rolls under you.
+    // 4) Camera. First person rides the deck (the gimbal lesson);
+    //    third person watches her from astern. Sinking follows her
+    //    into the depths either way; swim stays with the swimmer;
+    //    heli flies; town stands on the dock.
+    const camera = state.camera;
+    const third = input.viewMode === 'third';
     temps.euler.set(motion.pitch, 0, motion.roll, 'YXZ');
     temps.quat.setFromEuler(temps.euler);
-    temps.vec.set(player.x, DECK_Y + EYE_HEIGHT, player.z).applyQuaternion(temps.quat);
-    const camera = state.camera;
-    camera.position.set(temps.vec.x, temps.vec.y + motion.heave, temps.vec.z);
-    temps.euler.set(lookPitchRef.current, player.yaw, 0, 'YXZ');
-    temps.lookQuat.setFromEuler(temps.euler);
-    camera.quaternion.copy(temps.quat).multiply(temps.lookQuat);
+    if (game.phase === 'swim') {
+      if (third) {
+        camera.position.set(0, swimY + 3.4, 5.5);
+        camera.lookAt(0, swimY + 0.4, -6);
+      } else {
+        camera.position.set(0, swimY + 1.15, -2.6);
+        temps.euler.set(lookPitchRef.current, player.yaw, Math.sin(t * 0.63) * 0.1, 'YXZ');
+        camera.quaternion.setFromEuler(temps.euler);
+      }
+    } else if (game.phase === 'heli') {
+      if (third) {
+        camera.position.set(0, heliY + 4.5, 21);
+        camera.lookAt(0, heliY - 1, -30);
+      } else {
+        camera.position.set(0, heliY + 0.75, -1.4);
+        temps.euler.set(lookPitchRef.current - 0.08, player.yaw, 0, 'YXZ');
+        camera.quaternion.setFromEuler(temps.euler);
+      }
+    } else if (game.phase === 'town') {
+      camera.position.set(-7.5, 5.2, 13);
+      temps.euler.set(lookPitchRef.current, player.yaw + 0.5, 0, 'YXZ');
+      camera.quaternion.setFromEuler(temps.euler);
+    } else if (third) {
+      const yaw = player.yaw;
+      temps.vec.set(Math.sin(yaw) * 27, 11.5 - sinkY * 0.8, Math.cos(yaw) * 27);
+      camera.position.copy(temps.vec);
+      camera.position.y += motion.heave * 0.5;
+      camera.lookAt(0, 3.2 - sinkY, -8);
+    } else {
+      temps.vec.set(player.x, DECK_Y + EYE_HEIGHT, player.z).applyQuaternion(temps.quat);
+      camera.position.set(temps.vec.x, temps.vec.y + motion.heave - sinkY, temps.vec.z);
+      temps.euler.set(lookPitchRef.current, player.yaw, 0, 'YXZ');
+      temps.lookQuat.setFromEuler(temps.euler);
+      camera.quaternion.copy(temps.quat).multiply(temps.lookQuat);
+    }
 
     // 5) The world turns as she steers; harbour/buoys/island swing.
     if (envRef.current) {
@@ -1018,6 +1169,10 @@ export default function PerfectStormScene({ gameRef, playerRef, inputRef, onHud 
       const deltaDeg = ((heading - prevHeadingRef.current + 540) % 360) - 180;
       envRef.current.rotation.y -= (deltaDeg * Math.PI) / 180;
       prevHeadingRef.current = heading;
+      // Flying home: the town grows out of the murk ahead.
+      envRef.current.position.z = game.phase === 'heli'
+        ? -Math.max(0, (game.heli ? game.heli.distance : 60) - 2) * 5.5
+        : 0;
     }
     if (beamRef.current) beamRef.current.rotation.y = t * 0.45;
     // Loose stabiliser bird batters the hull once it breaks free.
@@ -1040,7 +1195,7 @@ export default function PerfectStormScene({ gameRef, playerRef, inputRef, onHud 
     // 6) Rogue wall: flattening telegraph, then the wall rises.
     if (rogueRef.current) {
       const rogue = game.rogue || {};
-      const rising = game.phase === 'rogue' && !rogue.done;
+      const rising = false; // rogue wall retired with the old trip loop
       const telegraph = game.seaFlattened || game.stormStage === 'rogue-telegraph';
       const target = rising ? 1 : telegraph && !rogue.done ? 0.22 : 0;
       motion.rogueRise += (target - motion.rogueRise) * Math.min(1, step * (rising ? 0.32 : 0.8));
@@ -1052,12 +1207,17 @@ export default function PerfectStormScene({ gameRef, playerRef, inputRef, onHud 
 
     // 7) Sky, fog, light — colour drains, ambient floor holds.
     const key = paletteKey(game);
+    const skyTarget = game.phase === 'sinking' || game.phase === 'drowned'
+      ? temps.colour.set('#0d2733')
+      : SKY[key];
     if (skyRef.current) {
-      skyRef.current.material.color.lerp(SKY[key], Math.min(1, step * 0.8));
+      skyRef.current.material.color.lerp(skyTarget, Math.min(1, step * 0.8));
     }
     if (fogRef.current) {
-      fogRef.current.color.lerp(SKY[key], Math.min(1, step * 0.8));
-      const targetDensity = 0.0016 + intensity * 0.0042;
+      fogRef.current.color.lerp(skyTarget, Math.min(1, step * 0.8));
+      const targetDensity = game.phase === 'sinking' || game.phase === 'drowned'
+        ? 0.028
+        : 0.0016 + intensity * 0.0042;
       fogRef.current.density += (targetDensity - fogRef.current.density) * Math.min(1, step);
     }
     if (ambientRef.current) {
@@ -1079,8 +1239,8 @@ export default function PerfectStormScene({ gameRef, playerRef, inputRef, onHud 
       const systems = game.systems || {};
       const nextVis = {
         phase: game.phase,
-        harbour: HARBOUR_PHASES.includes(game.phase),
-        fish: game.phase === 'haul',
+        harbour: HARBOUR_PHASES.includes(game.phase) || game.phase === 'heli',
+        fish: false,
         boarded: (systems.windows ?? 1) < 0.5,
         antennaGone: (systems.radio ?? 1) < 0.35,
         birdLoose: (systems.stabiliser ?? 1) < 0.5,
@@ -1111,6 +1271,8 @@ export default function PerfectStormScene({ gameRef, playerRef, inputRef, onHud 
       </mesh>
 
       <Ocean gameRef={gameRef} seaKey={vis.seaKey} />
+      <Helicopter heliRef={heliRef} rotorRef={rotorRef} />
+      <Swimmer swimRef={swimRef} />
       <SprayAndRain gameRef={gameRef} />
       <RogueWall rogueRef={rogueRef} />
 
