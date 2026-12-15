@@ -18,6 +18,10 @@ import {
   INCURSION_STORAGE_KEY, PORTAL_STORAGE_KEY, parseIncursion,
   parsePortalState, serializeIncursion,
 } from '@/lib/alien-predator/shared';
+import { infoVisible, nextInfoState } from '@/lib/alien-predator/hunt';
+import BackpackHud from '@/components/backpack/BackpackHud';
+import { useBackpack } from '@/lib/backpack/store';
+import { equippedWeaponEntry, itemsOfKind, weaponReticle } from '@/lib/backpack/backpack';
 
 const STICK_RADIUS = 60;
 
@@ -39,12 +43,26 @@ export default function GameShell({
   const [touchUI, setTouchUI] = useState(false);
   const [stick, setStick] = useState({ dx: 0, dy: 0, active: false });
   const [hud, setHud] = useState(() => snapshotGame(gameRef.current));
-  const [infoHidden, setInfoHidden] = useState(false);
+  // ALL text tied to INFO (Merlin Dec 15, Perfect Storm pattern):
+  // shown on load, 7000 ms fade, INFO orb toggles show/hide.
+  const [infoState, setInfoState] = useState(() => ({
+    shownAt: Date.now(), pinned: false, hidden: false,
+  }));
+  const pack = useBackpack();
+  const equipped = equippedWeaponEntry(pack);
+  const packWeapons = itemsOfKind(pack, 'weapon');
+  const equippedRef = useRef(null);
+  equippedRef.current = equipped;
   // Briefing/outcome owns the screen (Merlin phone verdict Dec 14):
   // gameplay HUD stands down until a contract is chosen / run ends.
   const briefing = !!(hud && hud.phase === 'briefing' && choices && choices.length > 0);
   const outcomeShown = !!(hud && hud.outcome);
   const hudLive = !briefing && !outcomeShown;
+  const infoShown = infoVisible({ ...infoState, now: Date.now(), hudLive });
+  const reticleStyle = equipped && weaponReticle(equipped)
+    ? weaponReticle(equipped).style : 'crosshair';
+  const reticleGlyph = reticleStyle === 'dot' ? '•'
+    : reticleStyle === 'chevron' ? '»' : '✛';
 
   const refresh = useCallback(() => {
     setHud(snapshotGame(gameRef.current));
@@ -76,10 +94,20 @@ export default function GameShell({
     return () => { clearTimeout(t1); clearTimeout(t2); announce(false); };
   }, [hudLive]);
 
+  const wasLiveRef = useRef(false);
   useEffect(() => {
-    const fade = setTimeout(() => setInfoHidden(true), 7000);
-    return () => clearTimeout(fade);
-  }, []);
+    if (hudLive && !wasLiveRef.current) {
+      setInfoState({ shownAt: Date.now(), pinned: false, hidden: false });
+    }
+    wasLiveRef.current = hudLive;
+  }, [hudLive]);
+  // Equipped backpack weapon rides into the run (combatApplies):
+  // logic reads player.backpackWeapon at fire/blade time.
+  useEffect(() => {
+    if (gameRef.current && gameRef.current.player) {
+      gameRef.current.player.backpackWeapon = equipped || null;
+    }
+  }, [equipped, hud && hud.phase]);
   useEffect(() => {
     const onTouch = () => setTouchUI(true);
     window.addEventListener('touchstart', onTouch, { once: true, passive: true });
@@ -89,6 +117,9 @@ export default function GameShell({
   // HUD mirror + portal crossing check.
   useEffect(() => {
     const id = setInterval(() => {
+      if (gameRef.current && gameRef.current.player) {
+        gameRef.current.player.backpackWeapon = equippedRef.current || null;
+      }
       refresh();
       const game = gameRef.current;
       if (!portal || !game || game.outcome || game.phase === 'briefing') return;
@@ -337,36 +368,74 @@ export default function GameShell({
           </div>
         )}
 
-        {/* Info block — fades 7 s after load; tap hides, Info orb returns it. */}
-        <div
-          data-testid="world-info"
-          className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col items-center px-20 pt-4 text-center"
-          style={{ opacity: infoHidden || !hudLive ? 0 : 1, transition: `opacity ${REALM_INFO_FADE_MS}ms ease-out` }}
-        >
-          <button
-            type="button"
-            onClick={() => setInfoHidden(true)}
-            className="pointer-events-auto flex flex-col items-center"
-            style={{ pointerEvents: infoHidden ? 'none' : 'auto', background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
-            aria-label={`Hide ${title} info`}
-          >
-            <h1 className="text-xl font-bold tracking-[0.28em] text-slate-100 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
-              {title.toUpperCase()}
-            </h1>
-            <p className="mt-0.5 text-xs text-stone-200 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">{subtitle}</p>
-            <p className="mt-2 rounded-full px-3 py-1.5 text-[11px] text-stone-200" style={{
-              background: 'rgba(10,16,20,0.82)',
+        {/* ALL text tied to INFO: title, objective, status, log,
+            countdown, backpack line. Shown on load, fades after
+            7000 ms, INFO orb shows/hides. No text panels outside
+            INFO during gameplay (Merlin Dec 15). */}
+        {infoShown && hud && (
+          <div
+            data-testid="world-info"
+            className="pointer-events-none absolute left-[80px] top-[84px] z-20 rounded-2xl px-3 py-2 text-left"
+            style={{
+              background: 'rgba(10,16,20,0.86)',
+              width: 'min(240px, calc(100vw - 150px))',
+              maxHeight: 'min(300px, calc(100dvh - 384px))',
+              overflow: 'hidden',
+              transition: `opacity ${REALM_INFO_FADE_MS}ms ease-out`,
               ...(panelArt && panelArt.info ? {
-                backgroundImage: `linear-gradient(rgba(10,16,20,0.84), rgba(10,16,20,0.84)), url(${panelArt.info})`,
+                backgroundImage: `linear-gradient(rgba(10,16,20,0.88), rgba(10,16,20,0.88)), url(${panelArt.info})`,
                 backgroundSize: 'cover',
               } : {}),
-            }}>
+            }}
+          >
+            <h1 className="text-base font-bold tracking-[0.22em] text-slate-100">
+              {title.toUpperCase()}
+            </h1>
+            <p className="mt-0.5 text-[11px] leading-4 text-stone-300">
               {touchUI
                 ? `Left stick walks · drag to look · orbs work the hunt${infoHint ? ` · ${infoHint}` : ''}`
                 : `WASD walks · drag to look · Shift runs${infoHint ? ` · ${infoHint}` : ''}`}
             </p>
-          </button>
-        </div>
+            {hud.objective && (
+              <div className="mt-2 text-[11px] leading-4 text-amber-100">
+                <div className="font-bold tracking-widest">OBJECTIVE</div>
+                <div>{hud.objective}</div>
+                {hud.countdown != null && (
+                  <div className="font-bold text-red-300">Countdown {hud.countdown}s</div>
+                )}
+              </div>
+            )}
+            {lines.length > 0 && (
+              <div className="mt-2 text-[11px] leading-4 text-stone-100">
+                {lines.map((line, i) => <div key={i}>{line}</div>)}
+              </div>
+            )}
+            <div className="mt-2 text-[11px] leading-4 text-amber-100">
+              {equipped
+                ? `Backpack: ${equipped.name} equipped — it arms your hand here.`
+                : packWeapons.length > 0
+                  ? 'Backpack: tap the pack orb to equip a weapon.'
+                  : 'Backpack: no weapons yet — forge or find one, then equip it from the pack orb.'}
+            </div>
+            {hud.log && hud.log.length > 0 && (
+              <div className="mt-2 text-[11px] leading-4 text-amber-100">
+                {hud.log.slice(-2).map((entry, i) => <div key={i}>{entry}</div>)}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Reticle law: the equipped weapon's reticle, centre screen. */}
+        {hudLive && (
+          <div
+            aria-hidden="true"
+            data-testid="weapon-reticle"
+            className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 text-lg"
+            style={{ color: accent, textShadow: '0 1px 4px rgba(0,0,0,0.9)' }}
+          >
+            {reticleGlyph}
+          </div>
+        )}
 
         <div className="absolute left-4 top-4 z-30">
           <OrbButton href="/" fn="leave" ariaLabel={`Leave ${title}`} accent={accent}>
@@ -378,50 +447,26 @@ export default function GameShell({
             <OrbLabel>FULL</OrbLabel>
           </OrbButton>
         </div>
-        {infoHidden && (
-          <div className="absolute right-4 top-24 z-30">
-            <OrbButton fn="info" ariaLabel={`Show ${title} info`} accent={accent} size={48} onClick={() => setInfoHidden(false)}>
+        {hudLive && (
+          <div className="absolute right-4 top-[80px] z-30">
+            <OrbButton
+              fn="info"
+              ariaLabel={infoShown ? `Hide ${title} info` : `Show ${title} info`}
+              accent={accent}
+              size={48}
+              active={infoShown}
+              onClick={() => setInfoState((cur) => nextInfoState({ ...cur, hudLive: true }, Date.now()))}
+            >
               <OrbLabel>INFO</OrbLabel>
             </OrbButton>
           </div>
         )}
-
-        {hudLive && hud && lines.length > 0 && (
-          <div
-            className="pointer-events-none absolute left-4 top-[152px] z-20 rounded-xl px-3 py-2 text-[11px] leading-4 text-stone-100"
-            style={{
-              background: 'rgba(10,16,20,0.82)', maxWidth: 'min(210px, 46vw)',
-              ...(panelArt && panelArt.status ? {
-                backgroundImage: `linear-gradient(rgba(10,16,20,0.86), rgba(10,16,20,0.86)), url(${panelArt.status})`,
-                backgroundSize: 'cover',
-              } : {}),
-            }}
-          >
-            {lines.map((line, i) => <div key={i}>{line}</div>)}
-          </div>
-        )}
-        {hudLive && hud && hud.objective && (
-          <div
-            className="pointer-events-none absolute right-4 top-[152px] z-20 rounded-xl px-3 py-2 text-right text-[11px] leading-4 text-amber-100"
-            style={{
-              background: 'rgba(10,16,20,0.82)', maxWidth: 'min(190px, 42vw)',
-              ...(panelArt && panelArt.objective ? {
-                backgroundImage: `linear-gradient(rgba(10,16,20,0.86), rgba(10,16,20,0.86)), url(${panelArt.objective})`,
-                backgroundSize: 'cover',
-              } : {}),
-            }}
-          >
-            <div className="font-bold tracking-widest">OBJECTIVE</div>
-            <div>{hud.objective}</div>
-            {hud.countdown != null && <div className="font-bold text-red-300">Countdown {hud.countdown}s</div>}
-          </div>
-        )}
-        {hudLive && hud && hud.log && hud.log.length > 0 && (
-          <div
-            className="pointer-events-none absolute bottom-[252px] left-[84px] z-20 rounded-xl px-3 py-2 text-[11px] leading-4 text-amber-100"
-            style={{ background: 'rgba(10,16,20,0.62)', maxWidth: 'min(150px, 38vw)' }}
-          >
-            {hud.log.map((entry, i) => <div key={i}>{entry}</div>)}
+        {/* Backpack weapons access (round 2): docked pack orb under
+            LEAVE, combatApplies — equipped weapon modifies fire/melee.
+            Hidden while briefing/outcome own the screen. */}
+        {hudLive && (
+          <div className="absolute left-4 top-[80px] z-30">
+            <BackpackHud realm={worldKey} realmLabel={title} combatApplies docked />
           </div>
         )}
 

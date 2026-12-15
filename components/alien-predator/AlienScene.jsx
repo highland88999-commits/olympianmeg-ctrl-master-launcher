@@ -10,8 +10,8 @@
 import { useEffect, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
-  CreatureModel, PortalFrame, SignBoard, SurfBox, SurfCylinder, WrapMaterial,
-  SurfPlane, usePlayerCamera,
+  CreatureModel, PortalFrame, SignBoard, SurfBox, SurfCylinder, TriDots,
+  WrapMaterial, SurfPlane, usePlayerCamera,
 } from './shared-scene';
 import { ALIEN_PORTAL, ALIEN_SOLIDS, ALIEN_STATIONS, tickAlien } from '@/lib/alien-predator/alien-logic';
 
@@ -165,6 +165,8 @@ export default function AlienScene({ gameRef, inputRef }) {
         emissive={game.power ? '#2a7a9a' : '#10181d'}
         emissiveIntensity={game.power ? 0.8 : 0.1}
       />
+      {/* Lifecycle specimen sheet on the medical wall. */}
+      <SurfBox surfaceId="ap-alien-lifecycle-sheet" position={[18.5, 3.1, -6]} size={[0.4, 3.4, 7]} />
       {/* Medical beds. */}
       {[-2.5, 0, 2.5].map((dx) => (
         <SurfBox key={dx} surfaceId="ap-alien-medical-lab" position={[14 + dx, 0.6, -8]} size={[1.8, 1.2, 3.4]} />
@@ -241,6 +243,19 @@ export default function AlienScene({ gameRef, inputRef }) {
       {game.incursion ? (
         <CreatureModel entity={game.incursion} species="predator" height={2.45} />
       ) : null}
+      {/* Hunter tri-dot lock — telegraphs drones and you alike. */}
+      {game.incursionWarn ? (() => {
+        const target = game.incursionWarn.targetId === 'player'
+          ? game.player
+          : [...game.drones, game.queen].find((x) => x.id === game.incursionWarn.targetId);
+        if (!target) return null;
+        return (
+          <TriDots
+            target={target}
+            progress={1 - game.incursionWarn.t / (game.incursionWarn.total || 1.1)}
+          />
+        );
+      })() : null}
 
       {/* Crossover portal in the hive — walk through, no tap. */}
       <PortalFrame

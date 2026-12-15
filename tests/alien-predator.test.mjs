@@ -476,3 +476,223 @@ test('graphics: menu rows + orb slices + krampus art wired', () => {
   assert.match(read('app/predator/page.jsx'), /orb-predator-cannon/);
   assert.match(read('app/alien-predator/page.jsx'), /orb-crossover-trophy/);
 });
+
+// --- Round 2 (Dec 15): three-way hunt, backpack, portals, INFO -----
+import {
+  HUNT_NUMBERS, backpackWeaponProfile, canSense, chooseTarget,
+  cloakOpacity, infoVisible, motionFor, nextInfoState, portalGlow,
+} from '../lib/alien-predator/hunt.js';
+
+test('round2 triangle: aliens hunt predators, predators hunt aliens, both hunt you', () => {
+  const drone = { id: 'drone-1', species: 'alien', x: 0, z: 0, health: 120, maxHealth: 120 };
+  const hunter = { id: 'hunter-1', species: 'predator', x: 6, z: 0, health: 220, maxHealth: 220, cloak: 0.08 };
+  const human = { id: 'player', species: 'human', x: 3, z: 0, health: 100, maxHealth: 100, armed: true };
+  // Cloak does not fool the xeno: it still chooses the hunter.
+  assert.equal(canSense(drone, hunter), true);
+  assert.equal(chooseTarget(drone, [human, hunter]).target.id, 'hunter-1');
+  // Predator: alien is ultimate prey over armed human.
+  assert.equal(chooseTarget(hunter, [human, drone]).target.id, 'drone-1');
+  // Both hunt you when you are the only prey.
+  assert.equal(chooseTarget(drone, [human]).target.id, 'player');
+  assert.equal(chooseTarget(hunter, [human]).target.id, 'player');
+  // Honour: unarmed human is walked past.
+  const unarmed = { ...human, armed: false, worthy: false };
+  assert.equal(chooseTarget(hunter, [unarmed]), null);
+  // Same species never targeted.
+  assert.equal(chooseTarget(drone, [{ ...drone, id: 'drone-2', x: 1 }]), null);
+});
+
+test('round2 aggro switching: hysteresis holds, hurt-me-last breaks through', () => {
+  const hunter = { id: 'hunter-1', species: 'predator', x: 0, z: 0, health: 220, maxHealth: 220 };
+  const near = { id: 'drone-near', species: 'alien', x: 4, z: 0, health: 120, maxHealth: 120 };
+  const far = { id: 'drone-far', species: 'alien', x: 9, z: 0, health: 120, maxHealth: 120 };
+  // Current target keeps the hunt against a marginally nearer body.
+  const held = chooseTarget(hunter, [near, far], { currentTargetId: 'drone-far' });
+  assert.equal(held.target.id, 'drone-far');
+  // Who hurt me last steals aggro immediately.
+  hunter.lastHurtBy = 'drone-near';
+  const switched = chooseTarget(hunter, [near, far], { currentTargetId: 'drone-far' });
+  assert.equal(switched.target.id, 'drone-near');
+  assert.equal(switched.reason, 'hurt-me-last');
+});
+
+test('round2 senses cancel: thermal blind to xeno, cloak opaque by speed', () => {
+  const hunter = { id: 'hunter-1', species: 'predator', x: 0, z: 0, health: 220 };
+  const drone = { id: 'drone-1', species: 'alien', x: 20, z: 0, health: 120 };
+  assert.equal(canSense(hunter, drone, { thermalOnly: true }), false);
+  assert.equal(canSense(hunter, { ...drone, x: 5 }, { thermalOnly: true }), true);
+  assert.equal(canSense(hunter, drone), true, 'eyes/EM still find it');
+  assert.ok(cloakOpacity(0) < cloakOpacity(2));
+  assert.ok(cloakOpacity(2) < cloakOpacity(7));
+  assert.ok(cloakOpacity(0, 1) > 0.5, 'water/damage flicker spikes opacity');
+});
+
+test('round2 crossover faction fight: they kill each other, bodies and score stay', () => {
+  const g = createCrossoverRun({});
+  crossoverInteract(g);
+  g.player.z = 0;
+  crossoverInteract(g);
+  assert.equal(g.phase, 'rite');
+  for (let i = 0; i < 1800; i += 1) tickCrossover(g, 0.05, {});
+  const total = g.factionKills.alien + g.factionKills.predator;
+  assert.ok(total >= 1, `faction kills happened (${JSON.stringify(g.factionKills)})`);
+  assert.ok(g.log.length > 3);
+  const snap = crossoverSnapshot(g);
+  assert.deepEqual(snap.factionKills, g.factionKills);
+});
+
+test('round2 alien incursion predator is active, not inert', () => {
+  const payload = parseIncursion(JSON.stringify(serializeIncursion(
+    { species: 'predator', health: 220, maxHealth: 220, honour: 55, infestation: 0, aggro: 0.6, state: 'duel' },
+    'crossover', 'alien',
+  )));
+  const g = createAlienRun({ contract: 'siege', incursion: payload });
+  alienInteract(g);
+  g.phase = 'hunt';
+  const start = { x: g.incursion.x, z: g.incursion.z };
+  for (let i = 0; i < 900; i += 1) tickAlien(g, 0.05, {});
+  const moved = Math.hypot(g.incursion.x - start.x, g.incursion.z - start.z);
+  assert.ok(moved > 2 || g.incursion.health < 220, 'incursion hunter moves/fights');
+  assert.ok(
+    g.drones.some((d) => d.health < d.maxHealth) || g.incursion.health < 220
+      || g.factionKills.alien + g.factionKills.predator > 0,
+    'the species actually fight in the hive',
+  );
+});
+
+test('round2 predator incursion alien hunts prey and player, cloak no shield', () => {
+  const payload = parseIncursion(JSON.stringify(serializeIncursion(
+    { species: 'alien', health: 200, maxHealth: 200, honour: 0, infestation: 0.6, aggro: 0.8, state: 'hunt' },
+    'crossover', 'predator',
+  )));
+  const g = createPredatorRun({ ground: 'jungle', incursion: payload });
+  predatorInteract(g);
+  g.phase = 'hunt';
+  g.objectiveIndex = 1;
+  g.cloak = true;
+  const preyHp = g.prey.reduce((n, x) => n + x.health, 0);
+  for (let i = 0; i < 1200; i += 1) tickPredator(g, 0.05, {});
+  assert.ok(
+    g.prey.reduce((n, x) => n + x.health, 0) < preyHp
+      || g.player.health < 160 || g.incursion.health < 200,
+    'alien fights prey/player/prey-fire in the valley',
+  );
+});
+
+test('round2 backpack weapon profile: class damage/range/reticle, melee spends no ammo', () => {
+  const rifle = {
+    kind: 'weapon', name: 'Test Rifle',
+    meta: { weaponClass: 'firearm', damage: 44, reticle: { style: 'crosshair' } },
+  };
+  const prof = backpackWeaponProfile(rifle, { damage: 34, range: 34, cone: 0.5 });
+  assert.equal(prof.damage, 44);
+  assert.equal(prof.range, 38);
+  assert.equal(prof.hand, 'ranged');
+  assert.equal(prof.spendsAmmo, true);
+  const blade = {
+    kind: 'weapon', name: 'Test Blade',
+    meta: { weaponClass: 'blade', damage: 51, reticle: { style: 'dot' } },
+  };
+  const melee = backpackWeaponProfile(blade, { damage: 34, range: 34, cone: 0.5 });
+  assert.equal(melee.hand, 'melee');
+  assert.equal(melee.range, 3.2);
+  assert.equal(melee.spendsAmmo, false);
+  assert.equal(melee.reticle, 'dot');
+  const native = backpackWeaponProfile(null, { damage: 34, range: 34, cone: 0.5 });
+  assert.equal(native.equipped, false);
+  assert.equal(native.damage, 34);
+});
+
+test('round2 backpack equip changes alien FIRE damage and ammo', () => {
+  const g = createAlienRun({ contract: 'siege' });
+  alienInteract(g);
+  g.phase = 'hunt';
+  const drone = g.drones[0];
+  drone.state = 'hunt';
+  drone.surface = 'floor';
+  drone.x = g.player.x + Math.sin(g.player.yaw) * 2.4;
+  drone.z = g.player.z + Math.cos(g.player.yaw) * 2.4;
+  g.player.backpackWeapon = {
+    kind: 'weapon', name: 'Pack Blade',
+    meta: { weaponClass: 'blade', damage: 51, reticle: { style: 'dot' } },
+  };
+  const ammo = g.player.ammo;
+  const hp = drone.health;
+  alienFire(g);
+  assert.equal(drone.health, hp - 51, 'equipped melee damage lands');
+  assert.equal(g.player.ammo, ammo, 'melee spends no ammo');
+  assert.equal(drone.lastHurtBy, 'player', 'aggro knows who hurt it');
+});
+
+test('round2 backpack melee changes predator BLADE; acid splashes close alien kill', () => {
+  const payload = parseIncursion(JSON.stringify(serializeIncursion(
+    { species: 'alien', health: 40, maxHealth: 120, honour: 0, infestation: 0.6, aggro: 0.8, state: 'hunt' },
+    'crossover', 'predator',
+  )));
+  const g = createPredatorRun({ ground: 'jungle', incursion: payload });
+  predatorInteract(g);
+  g.incursion.x = g.player.x + 1.5;
+  g.incursion.z = g.player.z;
+  g.player.backpackWeapon = {
+    kind: 'weapon', name: 'Pack Saber',
+    meta: { weaponClass: 'saber', damage: 45, reticle: { style: 'dot' } },
+  };
+  const hp = g.player.health;
+  predatorBlade(g);
+  assert.equal(g.incursion.health, 0, 'equipped saber damage kills');
+  assert.ok(g.player.health < hp, 'acid splash hurts the close killer');
+  assert.equal(g.trophies, 1);
+});
+
+test('round2 INFO gating: shown on load, 7s fade, toggle pins/hides, briefing owns screen', () => {
+  const t0 = 100000;
+  assert.equal(infoVisible({ now: t0, shownAt: t0, hudLive: true }), true);
+  assert.equal(infoVisible({ now: t0 + 6999, shownAt: t0, hudLive: true }), true);
+  assert.equal(infoVisible({ now: t0 + 7000, shownAt: t0, hudLive: true }), false);
+  assert.equal(infoVisible({ now: t0, shownAt: t0, hudLive: false }), false);
+  const hidden = nextInfoState({ shownAt: t0, pinned: false, hidden: false, hudLive: true }, t0 + 1000);
+  assert.equal(hidden.hidden, true);
+  const shown = nextInfoState(hidden, t0 + 20000);
+  assert.equal(shown.pinned, true);
+  assert.equal(infoVisible({ ...shown, now: t0 + 99999, hudLive: true }), true);
+  // Shell wiring: one INFO panel, backpack docked combatApplies.
+  const shell = read('components/alien-predator/GameShell.jsx');
+  assert.match(shell, /BackpackHud[^>]*combatApplies[^>]*docked/);
+  assert.match(shell, /data-testid="world-info"/);
+  assert.match(shell, /data-testid="weapon-reticle"/);
+  assert.ok(!shell.includes('top-[152px]'), 'no always-on status/objective panels');
+});
+
+test('round2 portal glow law: floor near, max far, never dark, pulses', () => {
+  const near = portalGlow(2, 0);
+  const far = portalGlow(80, 0);
+  assert.ok(far.intensity > near.intensity, 'ramps floor -> max moving away');
+  assert.ok(near.intensity >= HUNT_NUMBERS.portalGlowFloor * 0.8);
+  assert.ok(near.opacity > 0.3 && far.opacity > near.opacity);
+  const pulseA = portalGlow(30, 0).pulse;
+  const pulseB = portalGlow(30, 1.1).pulse;
+  assert.notEqual(pulseA.toFixed(3), pulseB.toFixed(3));
+  const scene = read('components/alien-predator/shared-scene.jsx');
+  assert.match(scene, /portalGlow\(dist, t\)/);
+  assert.match(scene, /TriDots/);
+});
+
+test('round2 movie motion reads: two xeno gaits, hiss, perch, trophy', () => {
+  const stalk = motionFor('alien', { state: 'stalk', moving: true, speed: 1.3 });
+  assert.equal(stalk.gait, 'mantis-stalk');
+  const sprint = motionFor('alien', { state: 'hunt', moving: true, speed: 6 }, 4);
+  assert.equal(sprint.gait, 'quad-sprint');
+  assert.ok(sprint.spinePitchDeg > stalk.spinePitchDeg, 'sprint hunches lower');
+  assert.equal(motionFor('alien', { state: 'hiss' }).gait, 'hiss-rise');
+  assert.equal(
+    motionFor('alien', { state: 'hunt', surface: 'ceiling', moving: true }).gait,
+    'ceiling-crawl',
+  );
+  assert.equal(motionFor('predator', { state: 'observe' }).gait, 'perch');
+  assert.equal(motionFor('predator', { state: 'trophy' }).pose, 'predator-trophy');
+  assert.ok(HUNT_NUMBERS.innerJawRange <= 1.2);
+  assert.ok(
+    HUNT_NUMBERS.predatorCasterLockSeconds >= 0.6
+      && HUNT_NUMBERS.predatorCasterLockSeconds <= 1.2,
+  );
+});

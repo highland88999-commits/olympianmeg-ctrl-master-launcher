@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
   CreatureModel, PortalFrame, SignBoard, SurfBox, SurfCylinder,
-  SurfPlane, usePlayerCamera,
+  SurfPlane, TriDots, usePlayerCamera,
 } from './shared-scene';
 import { PREDATOR_PORTAL, PREDATOR_SOLIDS, tickPredator } from '@/lib/alien-predator/predator-logic';
 
@@ -35,6 +35,15 @@ export default function PredatorScene({ gameRef, inputRef }) {
       prey.thermalTint = game.thermal && prey.health > 0 && !prey.mud
         ? (prey.armed ? '#ff5a2a' : '#ffb02a')
         : null;
+    }
+    // No heat signature: the alien stays cold in thermal, a faint
+    // green EM smudge only when it is already close.
+    if (game.incursion) {
+      const dAlien = Math.hypot(
+        game.incursion.x - game.player.x, game.incursion.z - game.player.z,
+      );
+      game.incursion.thermalTint = game.thermal && game.incursion.health > 0 && dAlien < 8
+        ? '#2a7a4a' : null;
     }
   });
   const game = gameRef.current;
@@ -133,6 +142,9 @@ export default function PredatorScene({ gameRef, inputRef }) {
         ))}
         <SurfBox surfaceId="ap-predator-camp-gear" position={[-7.5, 1.1, -2]} size={[3.4, 2.2, 2.6]} />
         <SurfBox surfaceId="ap-predator-weapon-rack" position={[7.5, 1.4, -2]} size={[3.4, 2.8, 1.2]} />
+        {/* Wrist-computer shrine + mask variants by the trophy wall. */}
+        <SurfBox surfaceId="ap-predator-wrist-computer" position={[-4.6, 1.5, -3.2]} size={[1.6, 1.1, 0.5]} emissive="#e05252" emissiveIntensity={0.4} />
+        <SurfBox surfaceId="ap-predator-mask-reference" position={[4.6, 2.8, -3.2]} size={[2.6, 2.2, 0.4]} />
         <SignBoard text="HUNTER SHIP" position={[0, 6.4, -3.8]} rotation={[0, Math.PI, 0]} width={7} accent="#c98a3a" />
       </group>
       <SignBoard
@@ -155,16 +167,21 @@ export default function PredatorScene({ gameRef, inputRef }) {
           .find((x) => x.id === game.warning.targetId);
         if (!target) return null;
         return (
-          <group position={[target.x, 2.5, target.z]}>
-            {[[0, 0.35], [0.4, -0.25], [-0.4, -0.25]].map(([dx, dy], i) => (
-              <mesh key={i} position={[dx, dy, 0]}>
-                <sphereGeometry args={[0.14, 10, 8]} />
-                <meshBasicMaterial color="#ff2a1e" toneMapped={false} />
-              </mesh>
-            ))}
-          </group>
+          <TriDots
+            target={target}
+            progress={1 - game.warning.t / (game.warning.total || 1.25)}
+          />
         );
       })() : null}
+      {/* Prey patrol camp dressing + mud trail clues (jungle). */}
+      {jungle ? (
+        <>
+          <SurfBox surfaceId="ap-predator-prey-patrol" position={[-9, 1.4, -14]} size={[5, 2.8, 0.6]} />
+          <SurfBox surfaceId="ap-predator-prey-patrol" position={[11, 1.4, -30]} size={[5, 2.8, 0.6]} rotation={[0, 0.5, 0]} />
+          <SurfPlane surfaceId="ap-predator-mud-trail-decals" position={[3.4, 0.04, -18]} size={[3.2, 26]} rotation={[-Math.PI / 2, 0, 0]} repeat={[1, 6]} />
+          <SurfPlane surfaceId="ap-predator-mud-trail-decals" position={[-3.6, 0.04, 2]} size={[3, 20]} rotation={[-Math.PI / 2, 0, 0.3]} repeat={[1, 5]} />
+        </>
+      ) : null}
 
       {/* Prey + incursion. Hunter body shown only as cloak shimmer
           marker at feet (first-person). */}

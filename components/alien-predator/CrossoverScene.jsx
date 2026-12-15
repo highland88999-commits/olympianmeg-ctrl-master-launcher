@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
   CreatureModel, PortalFrame, SignBoard, SurfBox, SurfCylinder,
-  SurfPlane, usePlayerCamera,
+  SurfPlane, TriDots, usePlayerCamera,
 } from './shared-scene';
 import {
   CROSSOVER_PORTALS, WALL_CONFIGS, tickCrossover,
@@ -73,6 +73,7 @@ export default function CrossoverScene({ gameRef, inputRef }) {
       <SurfBox surfaceId="ap-crossover-arena-traps" position={[-12, 0.5, -12]} size={[5, 1, 5]} />
       <SurfBox surfaceId="ap-crossover-arena-traps" position={[12, 0.5, -12]} size={[5, 1, 5]} />
       <SignBoard text="ICE CAMP" position={[0, 4.8, 34]} rotation={[0, Math.PI, 0]} width={6.5} accent="#9ad8e8" />
+      <SurfBox surfaceId="ap-ui-god-menu-banner" position={[0, 3.2, 37.5]} size={[12, 2.6, 0.4]} />
       <SurfBox surfaceId="ap-crossover-pyramid-entrance" position={[0, 4.5, 16]} size={[16, 9, 1.4]} />
       <SignBoard text="THE PYRAMID" position={[0, 10.2, 15.2]} rotation={[0, Math.PI, 0]} width={8} accent="#e8a35c" />
 
@@ -152,6 +153,20 @@ export default function CrossoverScene({ gameRef, inputRef }) {
       {game.hunters.map((hunter) => (
         <CreatureModel key={hunter.id} entity={hunter} species="predator" height={2.45} />
       ))}
+      {/* Hunter tri-dot locks — on drones and on you. */}
+      {game.hunters.filter((h) => h.health > 0 && h.warnT > 0).map((hunter) => {
+        const target = hunter.warnTargetId === 'player'
+          ? game.player
+          : [...game.drones, game.queen].find((x) => x.id === hunter.warnTargetId);
+        if (!target) return null;
+        return (
+          <TriDots
+            key={`dots-${hunter.id}`}
+            target={target}
+            progress={1 - hunter.warnT / 1.1}
+          />
+        );
+      })}
       <CreatureModel entity={game.queen} species="alien" height={2.5} />
 
       {/* Both rite doors. */}

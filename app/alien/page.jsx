@@ -66,16 +66,18 @@ export default function AlienPage() {
         info: '/textures/alien-predator/ap-ui-alien-info-block.jpg',
       }}
       statusLines={(h) => [
-        `Health ${h.health} · Stamina ${h.stamina}`,
-        `Ammo ${h.ammo} · Flares ${h.flares} · Medkits ${h.medkits}`,
+        `Health ${h.health} · Ammo ${h.ammo} · Flares ${h.flares} · Medkits ${h.medkits}`,
         h.tracker
           ? (h.nearestRange != null
             ? `Tracker: ${h.nearestRange.toFixed(1)} m · ${h.contacts} contact${h.contacts === 1 ? '' : 's'}`
             : 'Tracker: no movement')
           : 'Tracker: not recovered',
-        `Infestation ${h.infestation}% · Vents sealed ${h.sealedVents}`,
-        `Rescued ${h.rescued} · Kills ${h.kills} · Score ${h.score}`,
-        h.eggSac ? `Queen ${h.queenHealth} · egg-sac intact` : 'Egg-sac destroyed',
+        `Infestation ${h.infestation}% · Vents ${h.sealedVents} · Rescued ${h.rescued}`,
+        `Kills ${h.kills} · Score ${h.score} · ${h.eggSac ? `Queen ${h.queenHealth}` : 'Egg-sac destroyed'}`,
+        `Triangle kills — aliens ${h.factionKills.alien} · hunter ${h.factionKills.predator}`,
+        h.incursionHealth != null
+          ? `Hunter in the hive: ${h.incursionHealth} hp · ${h.incursionState}`
+          : 'No hunter in the hive — portal could change that',
       ]}
       portal={{
         enabled: true,

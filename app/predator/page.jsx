@@ -68,16 +68,19 @@ export default function PredatorPage() {
         info: '/textures/alien-predator/ap-ui-predator-info-block.jpg',
       }}
       statusLines={(h) => [
-        `Health ${h.health} · Cloak energy ${h.energy}`,
-        `Honour ${h.honour} · Trophies ${h.trophies}`,
-        `Mercies ${h.mercies} · Marked worthy ${h.markedWorthy}`,
+        `Health ${h.health} · Cloak energy ${h.energy} · Honour ${h.honour}`,
+        `Trophies ${h.trophies} · Mercies ${h.mercies} · Marked worthy ${h.markedWorthy}`,
         h.thermal ? `Thermal: ${h.heatContacts} heat signatures` : 'Thermal: off',
         `Prey alive ${h.preyAlive} · Marked ${h.marked} · Score ${h.score}`,
         h.warning != null ? `Three dots burning — ${h.warning.toFixed(1)}s` : 'Cannon ready',
+        `Triangle kills — alien ${h.factionKills.alien} · you ${h.factionKills.predator}`,
+        h.incursionHealth != null
+          ? `Alien here: ${h.incursionHealth} hp · no heat signature`
+          : 'No alien here — portal could change that',
       ]}
       overlay={(h) => (h.thermal ? {
         background: 'repeating-linear-gradient(0deg, rgba(20,40,120,0.20) 0 3px, rgba(255,90,40,0.10) 3px 6px)',
-        backgroundImage: 'url(/textures/alien-predator/ap-ui-thermal-hud-face.jpg)',
+        backgroundImage: 'url(/textures/alien-predator/ap-predator-thermal-overlay.jpg), url(/textures/alien-predator/ap-ui-thermal-hud-face.jpg)',
         backgroundSize: 'cover', opacity: 0.34,
         mixBlendMode: 'screen',
       } : null)}

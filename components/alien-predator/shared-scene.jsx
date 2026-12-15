@@ -11,6 +11,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { attachGlbFighter } from '@/lib/kombat/glb-fighter';
 import { alienPredatorWrapFor } from '@/lib/alien-predator/wraps';
+import { motionFor, portalGlow } from '@/lib/alien-predator/hunt';
 
 const TEX_CACHE = new Map();
 
@@ -181,26 +182,115 @@ export function SignBoard({ text, position, rotation, width = 6, accent = '#e8a3
   );
 }
 
-/** Walk-through realm portal: themed frame, dark centre, no tap needed. */
+/** Walk-through realm portal: themed frame, glowing centre, no tap
+ *  needed. GLOW LAW (round 2): brightness ramps floor -> max as the
+ *  viewer pulls away, so the door reads across the room and is
+ *  never fully dark; pulse + counter-rotating shimmer on top.
+ *  Accent is per destination. */
 export function PortalFrame({ surfaceId, position, rotationY = 0, accent = '#7ac74f', label }) {
   const shimmerRef = useRef(null);
+  const shimmer2Ref = useRef(null);
+  const lightRef = useRef(null);
+  const trimRefs = useRef([]);
+  const discRef = useRef(null);
   useFrame((state) => {
-    if (!shimmerRef.current) return;
     const t = state.clock.elapsedTime;
-    shimmerRef.current.material.opacity = 0.32 + Math.sin(t * 2.1) * 0.1;
-    shimmerRef.current.rotation.z = Math.sin(t * 0.7) * 0.04;
+    const cam = state.camera.position;
+    const dist = Math.hypot(cam.x - position[0], cam.z - position[2]);
+    const glow = portalGlow(dist, t);
+    if (shimmerRef.current) {
+      shimmerRef.current.material.opacity = glow.opacity;
+      shimmerRef.current.rotation.z = Math.sin(t * 0.7) * 0.04;
+    }
+    if (shimmer2Ref.current) {
+      shimmer2Ref.current.material.opacity = glow.opacity * 0.55;
+      shimmer2Ref.current.rotation.z = -Math.sin(t * 0.53) * 0.07;
+      const s = 1 + glow.pulse * 0.05;
+      shimmer2Ref.current.scale.set(s, s, 1);
+    }
+    if (lightRef.current) {
+      lightRef.current.intensity = 12 + glow.intensity * 22;
+      lightRef.current.distance = 20 + glow.ramp * 26;
+    }
+    for (const trim of trimRefs.current) {
+      if (trim) trim.material.opacity = 0.35 + glow.ramp * 0.5 + glow.pulse * 0.15;
+    }
+    if (discRef.current) {
+      discRef.current.material.opacity = 0.16 + glow.ramp * 0.3 + glow.pulse * 0.08;
+      const s = 1 + glow.pulse * 0.12;
+      discRef.current.scale.set(s, s, 1);
+    }
   });
+  const trim = (pos, size, i) => (
+    <mesh key={i} ref={(m) => { trimRefs.current[i] = m; }} position={pos}>
+      <boxGeometry args={size} />
+      <meshBasicMaterial color={accent} transparent opacity={0.6} toneMapped={false} />
+    </mesh>
+  );
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      <SurfBox surfaceId={surfaceId} position={[-2.1, 2.6, 0]} size={[0.7, 5.2, 0.7]} />
-      <SurfBox surfaceId={surfaceId} position={[2.1, 2.6, 0]} size={[0.7, 5.2, 0.7]} />
-      <SurfBox surfaceId={surfaceId} position={[0, 5.35, 0]} size={[4.9, 0.7, 0.7]} />
+      <SurfBox surfaceId={surfaceId} position={[-2.1, 2.6, 0]} size={[0.7, 5.2, 0.7]} emissive={accent} emissiveIntensity={0.55} />
+      <SurfBox surfaceId={surfaceId} position={[2.1, 2.6, 0]} size={[0.7, 5.2, 0.7]} emissive={accent} emissiveIntensity={0.55} />
+      <SurfBox surfaceId={surfaceId} position={[0, 5.35, 0]} size={[4.9, 0.7, 0.7]} emissive={accent} emissiveIntensity={0.55} />
+      {trim([-1.68, 2.6, 0.38], [0.14, 5.2, 0.14], 0)}
+      {trim([1.68, 2.6, 0.38], [0.14, 5.2, 0.14], 1)}
+      {trim([0, 4.92, 0.38], [3.5, 0.14, 0.14], 2)}
+      {trim([0, 0.14, 0.38], [3.5, 0.14, 0.14], 3)}
       <mesh ref={shimmerRef} position={[0, 2.6, 0]}>
         <planeGeometry args={[3.5, 5.2]} />
-        <meshBasicMaterial color={accent} transparent opacity={0.35} side={THREE.DoubleSide} depthWrite={false} />
+        <meshBasicMaterial color={accent} transparent opacity={0.45} side={THREE.DoubleSide} depthWrite={false} toneMapped={false} />
       </mesh>
-      <pointLight position={[0, 2.8, 1.2]} intensity={14} distance={16} color={accent} />
+      <mesh ref={shimmer2Ref} position={[0, 2.6, -0.22]}>
+        <planeGeometry args={[3.1, 4.7]} />
+        <meshBasicMaterial color="#eaf6ff" transparent opacity={0.22} side={THREE.DoubleSide} depthWrite={false} toneMapped={false} />
+      </mesh>
+      <mesh ref={discRef} position={[0, 0.05, 0.6]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[2.7, 28]} />
+        <meshBasicMaterial color={accent} transparent opacity={0.3} depthWrite={false} toneMapped={false} />
+      </mesh>
+      <pointLight ref={lightRef} position={[0, 2.8, 1.2]} intensity={26} distance={34} color={accent} />
       {label ? <SignBoard text={label} position={[0, 6.15, 0.45]} width={5.4} accent={accent} /> : null}
+    </group>
+  );
+}
+
+/** Three-dot caster telegraph: dots wander wide while acquiring,
+ *  converge into the triangle as the lock firms (0.6-1.2 s), jitter
+ *  dying away. The dots on the target are the dodge window. */
+export function TriDots({ target, progress = 0 }) {
+  const groupRef = useRef(null);
+  const dotRefs = useRef([]);
+  useFrame((state) => {
+    const g = groupRef.current;
+    if (!g || !target) return;
+    const t = state.clock.elapsedTime;
+    const p = Math.max(0, Math.min(1, progress));
+    g.position.set(target.x || 0, 2.1, target.z || 0);
+    const spread = 0.95 - p * 0.58; // converge to the tight triangle
+    const jitter = (1 - p) * 0.22;
+    const tri = [[0, 0.42], [0.42, -0.3], [-0.42, -0.3]];
+    tri.forEach(([dx, dy], i) => {
+      const dot = dotRefs.current[i];
+      if (!dot) return;
+      dot.position.set(
+        dx * spread + Math.sin(t * 11 + i * 2.1) * jitter,
+        dy * spread + Math.cos(t * 13 + i * 1.7) * jitter,
+        0,
+      );
+      const s = 0.8 + p * 0.55 + Math.sin(t * 16) * 0.08;
+      dot.scale.setScalar(s);
+    });
+  });
+  if (!target) return null;
+  return (
+    <group ref={groupRef}>
+      {[0, 1, 2].map((i) => (
+        <mesh key={i} ref={(m) => { dotRefs.current[i] = m; }}>
+          <sphereGeometry args={[0.13, 10, 8]} />
+          <meshBasicMaterial color="#ff2a1e" toneMapped={false} />
+        </mesh>
+      ))}
+      <pointLight intensity={5} distance={7} color="#ff2a1e" />
     </group>
   );
 }
@@ -213,6 +303,21 @@ const MODEL_IDS = {
 };
 
 function FallbackBody({ species, height }) {
+  const tailRef = useRef(null);
+  const dreadRef = useRef(null);
+  useFrame((state) => {
+    const t = state.clock.elapsedTime;
+    // Tail never rigid: travelling sway even when still.
+    if (tailRef.current) {
+      tailRef.current.rotation.y = Math.sin(t * 2.5) * 0.38;
+      tailRef.current.rotation.x = 1.15 + Math.sin(t * 1.7) * 0.14;
+    }
+    // Dreadlock secondary motion: lag and sway.
+    if (dreadRef.current) {
+      dreadRef.current.rotation.x = Math.sin(t * 1.9) * 0.13;
+      dreadRef.current.rotation.z = Math.sin(t * 1.4) * 0.09;
+    }
+  });
   const dark = species === 'alien' ? '#14181c' : species === 'predator' ? '#4a3a28' : '#3a4f7d';
   const accent = species === 'alien' ? '#2d4a42' : species === 'predator' ? '#8a6a3a' : '#6b7a8a';
   return (
@@ -227,7 +332,7 @@ function FallbackBody({ species, height }) {
       </mesh>
       {species === 'alien' ? (
         <>
-          <mesh position={[0, height * 0.34, -height * 0.42]} rotation={[1.15, 0, 0]}>
+          <mesh ref={tailRef} position={[0, height * 0.34, -height * 0.42]} rotation={[1.15, 0, 0]}>
             <coneGeometry args={[height * 0.07, height * 0.85, 10]} />
             <meshStandardMaterial color={dark} roughness={0.5} metalness={0.3} />
           </mesh>
@@ -241,12 +346,14 @@ function FallbackBody({ species, height }) {
       ) : null}
       {species === 'predator' ? (
         <>
-          {[-0.12, -0.06, 0, 0.06, 0.12].map((x) => (
-            <mesh key={x} position={[x * height, height * 0.78, -height * 0.13]} rotation={[0.28, 0, x * 1.4]}>
-              <cylinderGeometry args={[height * 0.022, height * 0.03, height * 0.42, 6]} />
-              <meshStandardMaterial color="#1c1712" roughness={0.8} />
-            </mesh>
-          ))}
+          <group ref={dreadRef} position={[0, height * 0.98, -height * 0.1]}>
+            {[-0.12, -0.06, 0, 0.06, 0.12].map((x) => (
+              <mesh key={x} position={[x * height, -height * 0.2, -height * 0.03]} rotation={[0.28, 0, x * 1.4]}>
+                <cylinderGeometry args={[height * 0.022, height * 0.03, height * 0.42, 6]} />
+                <meshStandardMaterial color="#1c1712" roughness={0.8} />
+              </mesh>
+            ))}
+          </group>
           <mesh position={[-height * 0.2, height * 0.82, height * 0.08]}>
             <boxGeometry args={[height * 0.16, height * 0.12, height * 0.34]} />
             <meshStandardMaterial color="#6b5636" roughness={0.45} metalness={0.55} />
@@ -271,6 +378,7 @@ function FallbackBody({ species, height }) {
 export function CreatureModel({ entity, species, height = 2.2, visible = true }) {
   const groupRef = useRef(null);
   const fallbackRef = useRef(null);
+  const motionRef = useRef({ pitch: 0, heightScale: 1 });
   const [ready, setReady] = useState(false);
   const handle = useMemo(
     () => attachGlbFighter({
@@ -285,15 +393,55 @@ export function CreatureModel({ entity, species, height = 2.2, visible = true })
   useFrame((state, dt) => {
     const g = groupRef.current;
     if (!g || !entity) return;
-    g.visible = visible && entity.health !== 0;
+    // Bodies stay where they fell (faction kills are visible).
+    g.visible = visible;
     if (!g.visible) return;
-    const ceiling = entity.surface === 'ceiling';
-    g.position.set(entity.x || 0, entity.y || 0, entity.z || 0);
-    g.rotation.set(ceiling ? Math.PI : 0, entity.yaw || 0, 0);
+    const dead = entity.health != null && entity.health <= 0;
+    const ceiling = entity.surface === 'ceiling' && !dead;
+    const t = state.clock.elapsedTime;
+    // Movie motion interpolation: logic owns gait/state, the scene
+    // eases root pitch + height toward the motion read (mantis
+    // stalk upright, quad sprint hunched, hiss rise, perch crouch,
+    // trophy/roar tall) so transitions glide, never pop.
+    const motion = dead ? null : motionFor(species, entity, 12);
+    const targetPitch = motion
+      ? (motion.spinePitchDeg * Math.PI / 180) * (species === 'alien' ? 0.42 : 0.3)
+      : 0;
+    const targetHeight = motion ? motion.heightScale : 1;
+    const ease = Math.min(1, dt * 5.5);
+    motionRef.current.pitch += (targetPitch - motionRef.current.pitch) * ease;
+    motionRef.current.heightScale
+      += (targetHeight - motionRef.current.heightScale) * ease;
+    const bob = entity.moving && !dead
+      ? Math.abs(Math.sin(t * (species === 'alien' ? 7 : 5))) * 0.045
+      : Math.sin(t * 1.6) * 0.012; // breathing stillness
+    g.position.set(entity.x || 0, (entity.y || 0) + bob, entity.z || 0);
+    // Head scan: slow sine, sudden snap toward sound when frozen;
+    // predator head-cock roll while perched/scanning.
+    let yawOffset = 0;
+    let roll = 0;
+    if (!dead && species === 'alien' && motion) {
+      const scan = (motion.headScanDeg || 20) * Math.PI / 180;
+      yawOffset = entity.state === 'dormant' || entity.gait === 'freeze'
+        ? Math.sign(Math.sin(t * 0.55)) * scan * 0.7
+        : Math.sin(t * 0.9) * scan * 0.35;
+    }
+    if (!dead && species === 'predator' && motion) {
+      roll = Math.sin(t * 0.7) * ((motion.headCockDeg || 0) * Math.PI / 180) * 0.35;
+    }
+    g.rotation.set(
+      ceiling ? Math.PI : motionRef.current.pitch,
+      (entity.yaw || 0) + yawOffset,
+      roll,
+    );
     const s = entity.scale || 1;
-    g.scale.setScalar(s);
+    g.scale.set(s, s * motionRef.current.heightScale, s);
+    if (fallbackRef.current) {
+      fallbackRef.current.rotation.x = dead ? -Math.PI / 2.15 : 0;
+      fallbackRef.current.position.y = dead ? height * 0.16 : 0;
+    }
     if (handle) {
-      handle.update(entity.pose || (entity.moving ? 'walk' : 'idle'), dt, state.clock.elapsedTime, {
+      handle.update(dead ? 'ko' : (entity.pose || (entity.moving ? 'walk' : 'idle')), dt, t, {
         moveDir: 1,
         actionT: entity.poseT,
       });
@@ -301,24 +449,37 @@ export function CreatureModel({ entity, species, height = 2.2, visible = true })
       if (isReady !== ready) setReady(isReady);
       if (fallbackRef.current) fallbackRef.current.visible = !isReady;
       // Cloak / thermal material treatment, cached after first pass.
-      if (isReady && (entity.cloak != null || entity.thermalTint)) {
-        if (!handle._apMats) {
-          handle._apMats = [];
-          handle.group.traverse((o) => {
-            if (o.isMesh && o.material) {
-              const mats = Array.isArray(o.material) ? o.material : [o.material];
-              for (const m of mats) handle._apMats.push(m);
+      // entity.cloak is the cloak OPACITY (still 0.08, moving 0.22,
+      // fast 0.4, flicker to 0.65); 0/null = solid.
+      if (isReady && !handle._apMats) {
+        handle._apMats = [];
+        handle.group.traverse((o) => {
+          if (o.isMesh && o.material) {
+            const mats = Array.isArray(o.material) ? o.material : [o.material];
+            for (const m of mats) {
+              if (m.emissive) {
+                m.userData.apEmissive = m.emissive.getHex();
+                m.userData.apEmissiveIntensity = m.emissiveIntensity;
+              }
+              handle._apMats.push(m);
             }
-          });
-        }
-        for (const m of handle._apMats) {
-          if (entity.cloak != null) {
-            m.transparent = entity.cloak > 0.02;
-            m.opacity = 1 - Math.min(0.88, entity.cloak);
           }
-          if (entity.thermalTint && m.emissive) {
-            m.emissive.set(entity.thermalTint);
-            m.emissiveIntensity = 0.55;
+        });
+      }
+      if (isReady && handle._apMats) {
+        const cloaked = !dead && entity.cloak != null
+          && entity.cloak > 0.01 && entity.cloak < 0.98;
+        for (const m of handle._apMats) {
+          m.transparent = cloaked;
+          m.opacity = cloaked ? entity.cloak : 1;
+          if (m.emissive) {
+            if (entity.thermalTint && !dead) {
+              m.emissive.set(entity.thermalTint);
+              m.emissiveIntensity = 0.55;
+            } else if (m.userData.apEmissive != null) {
+              m.emissive.setHex(m.userData.apEmissive);
+              m.emissiveIntensity = m.userData.apEmissiveIntensity;
+            }
           }
         }
       }
@@ -354,11 +515,39 @@ export function CreatureModel({ entity, species, height = 2.2, visible = true })
         </>
       ) : null}
       {species === 'predator' && entity.pose === 'predator-blade' ? (
-        <mesh position={[height * 0.3, height * 0.62, height * 0.34]} rotation={[1.3, 0, 0]}>
-          <boxGeometry args={[height * 0.035, height * 0.035, height * 0.5]} />
-          <meshStandardMaterial color="#b9c4c9" roughness={0.25} metalness={0.85} />
+        <group position={[height * 0.3, height * 0.62, height * 0.3]}>
+          {[-0.045, 0.045].map((dx) => (
+            <mesh key={dx} position={[dx * height, 0, height * 0.22]} rotation={[1.3, 0, 0]}>
+              <boxGeometry args={[height * 0.03, height * 0.03, height * 0.52]} />
+              <meshStandardMaterial color="#d7e2e8" roughness={0.2} metalness={0.9} emissive="#9ad8e8" emissiveIntensity={0.25} />
+            </mesh>
+          ))}
+        </group>
+      ) : null}
+      {species === 'predator' && entity.pose === 'predator-cannon-aim' ? (
+        <mesh
+          position={[-height * 0.24, height * 0.94, height * 0.12]}
+          rotation={[1.25, 0, 0]}
+          scale={[1, 1, 0.55 + Math.max(0, 1 - (entity.warnT || 0) / 1.1) * 0.7]}
+        >
+          <boxGeometry args={[height * 0.17, height * 0.13, height * 0.42]} />
+          <WrapMaterial surfaceId="ap-predator-cannon-armour" roughness={0.45} metalness={0.55} emissive="#ff5a2a" emissiveIntensity={0.35} />
         </mesh>
       ) : null}
+      {species === 'predator' && entity.cloak != null
+        && entity.cloak > 0.01 && entity.cloak < 0.9 && entity.health > 0 ? (
+          <mesh position={[0, height * 0.52, 0]}>
+            <cylinderGeometry args={[height * 0.34, height * 0.4, height * 1.04, 14, 1, true]} />
+            <WrapMaterial
+              surfaceId="ap-predator-cloak-shimmer"
+              transparent
+              opacity={0.3}
+              side={THREE.DoubleSide}
+              emissive="#9ad8e8"
+              emissiveIntensity={0.5}
+            />
+          </mesh>
+        ) : null}
     </group>
   );
 }

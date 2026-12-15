@@ -57,11 +57,10 @@ export default function AlienPredatorPage() {
       statusLines={(h) => [
         `Health ${h.health} · Ammo ${h.ammo} · Flares ${h.flares}`,
         h.conveyorOn ? `Egg conveyor RUNNING · eggs ${h.eggsLaid}` : 'Egg conveyor stopped',
-        `Hosts rescued ${h.rescued} · still held ${h.hostsLeft}`,
-        `Queen: ${h.queenState} (${h.queenHealth})`,
+        `Hosts rescued ${h.rescued} · still held ${h.hostsLeft} · Queen ${h.queenState} (${h.queenHealth})`,
         h.alliance ? 'Honour mark earned — hunters are allies' : 'No honour mark — prey to both',
-        `Pyramid shifts in ${h.shiftIn}s · Score ${h.score}`,
-        h.nearestRange != null ? `Tracker: ${h.nearestRange.toFixed(1)} m` : 'Tracker: quiet',
+        `Shifts in ${h.shiftIn}s · Score ${h.score} · ${h.nearestRange != null ? `Tracker ${h.nearestRange.toFixed(1)} m` : 'Tracker quiet'}`,
+        `Triangle kills — aliens ${h.factionKills.alien} · hunters ${h.factionKills.predator}`,
       ]}
       portal={[
         {
