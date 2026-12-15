@@ -8,6 +8,10 @@ import { getServiceClient, requireUser } from '@/lib/wallet/server';
 import { getOrCreateWallet, availableCents } from '@/lib/wallet/ledger';
 import { getLockInfo } from '@/lib/wallet/lock';
 import { getOrCreateCreditBalance } from '@/lib/billboards/credit';
+import { getBalance } from '@/lib/economy/ledger';
+import { getAetherBalance } from '@/lib/economy/aether';
+import { getSoulBalance } from '@/lib/economy/souls';
+import { loadRefineryRow } from '@/lib/economy/refinery';
 
 export const GET = apiGuard(async function GET(req) {
   const admin = await getServiceClient();
@@ -34,8 +38,26 @@ export const GET = apiGuard(async function GET(req) {
     credit = { balance_cents: 0, currency: 'cad', ready: false };
   }
 
+  // Every in-game currency, read from the SAME ledgers the profile
+  // backpack header reads (Merlin, Dec 15, 2026: the wallet showed
+  // $0.00 while his pack showed 90 gold / 18 aether because this
+  // route never read them). Display only — nothing moves. Each
+  // source is best-effort: unread = null (page shows —), never a
+  // fake zero; zero only when the ledger says zero.
+  const currencies = { gold: null, aether: null, souls: null, bars: null };
+  try { currencies.gold = await getBalance(user.id, admin); } catch { /* stays null */ }
+  try { currencies.aether = await getAetherBalance(user.id, admin); } catch { /* stays null */ }
+  try { currencies.souls = (await getSoulBalance(user.id, admin)).balance; } catch { /* stays null */ }
+  try {
+    const row = await loadRefineryRow(user.id, admin);
+    if (row && row.game_state) {
+      currencies.bars = Math.max(0, Math.floor(Number(row.game_state.bars) || 0));
+    }
+  } catch { /* stays null */ }
+
   return Response.json({
     ok: true,
+    currencies,
     wallet: {
       balance_cents: wallet.balance_cents,
       held_cents: wallet.held_cents,

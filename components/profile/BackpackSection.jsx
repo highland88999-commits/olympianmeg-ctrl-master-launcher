@@ -43,6 +43,7 @@ import OrbButton, { OrbVisual, HOLO_SHEEN } from '@/components/backpack/OrbButto
 import usePackTrophies from '@/components/backpack/usePackTrophies';
 import { trophyDetailFor } from '@/lib/backpack/trophies';
 import PortalGunCard from '@/components/PortalGunCard';
+import CurrencyTiles from '@/components/wallet/CurrencyTiles';
 
 async function authHeaders() {
   try {
@@ -58,7 +59,7 @@ const RETICLE_GLYPH = { crosshair: '✛', dot: '•', chevron: '»' };
 
 export default function BackpackSection() {
   const record = useBackpack();
-  const [balances, setBalances] = useState({ gold: null, aether: null, bars: null });
+  const [balances, setBalances] = useState({ gold: null, aether: null, bars: null, usdCents: null, cadCents: null, souls: null });
   const [signedIn, setSignedIn] = useState(false);
   // The selected orb for head / chain / Other rows (tap to
   // select -> the row's detail opens; weapons use the equipped
@@ -79,19 +80,32 @@ export default function BackpackSection() {
       }
       if (alive) setSignedIn(true);
       try {
-        const [goldRes, refRes] = await Promise.all([
+        const [goldRes, refRes, walletRes] = await Promise.all([
           fetch('/api/economy/balance', { headers, cache: 'no-store' }),
           fetch('/api/economy/refinery/state', { headers, cache: 'no-store' }),
+          fetch('/api/wallet', { headers, cache: 'no-store' }),
         ]);
         const goldData = await goldRes.json().catch(() => null);
         const refData = await refRes.json().catch(() => null);
+        const walletData = await walletRes.json().catch(() => null);
         if (!alive) return;
+        const cur = walletData && walletData.currencies ? walletData.currencies : {};
         setBalances({
-          gold: goldData && typeof goldData.gold === 'number' ? goldData.gold : null,
-          aether: refData && typeof refData.aetherBalance === 'number' ? refData.aetherBalance : null,
-          bars: refData && refData.saved && refData.saved.gameState
-            ? Math.max(0, Math.floor(Number(refData.saved.gameState.bars) || 0))
-            : null,
+          gold: typeof cur.gold === 'number' ? cur.gold
+            : goldData && typeof goldData.gold === 'number' ? goldData.gold : null,
+          aether: typeof cur.aether === 'number' ? cur.aether
+            : refData && typeof refData.aetherBalance === 'number' ? refData.aetherBalance : null,
+          bars: typeof cur.bars === 'number' ? cur.bars
+            : refData && refData.saved && refData.saved.gameState
+              ? Math.max(0, Math.floor(Number(refData.saved.gameState.bars) || 0))
+              : null,
+          souls: typeof cur.souls === 'number' ? cur.souls : null,
+          usdCents: walletData && walletData.wallet
+            && typeof walletData.wallet.available_cents === 'number'
+            ? walletData.wallet.available_cents : null,
+          cadCents: walletData && walletData.credit && walletData.credit.ready
+            && typeof walletData.credit.balance_cents === 'number'
+            ? walletData.credit.balance_cents : null,
         });
       } catch {
         // balances stay null and render as — (never a fake number)
@@ -205,36 +219,24 @@ export default function BackpackSection() {
           from the pack — the same card rides in the realm panels. */}
       <PortalGunCard />
 
-      {/* Currency header — real server balances, read live. */}
-      <div className="flex flex-wrap gap-2 mb-4" role="list" aria-label="Currency">
-        <span role="listitem" className="rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-sm">
-          🪙 <strong className="text-amber-200">{fmt(balances.gold)}</strong>{' '}
-          <span className="text-neutral-400 text-xs">gold</span>
-        </span>
-        <span role="listitem" className="rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-sm">
-          ◆ <strong className="text-cyan-200">{fmt(balances.aether)}</strong>{' '}
-          <span className="text-neutral-400 text-xs">aether</span>
-        </span>
-        <span role="listitem" className="rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-sm">
-          🧱 <strong className="text-yellow-100">{fmt(balances.bars)}</strong>{' '}
-          <span className="text-neutral-400 text-xs">gold bars</span>
-        </span>
-        <span
-          role="listitem"
-          className="rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-sm"
-          title="Souls banked in the underworld ledger — cast them at the Lake of Fire forge in Hell"
-        >
-          👻 <strong className="text-violet-200">{fmt(trophies.souls)}</strong>{' '}
-          <span className="text-neutral-400 text-xs">souls</span>
-        </span>
-        {(record.tallies.gold > 0 || record.tallies.aether > 0) && (
-          <span role="listitem" className="rounded-xl bg-purple-400/10 border border-purple-300/25 px-3 py-2 text-sm">
-            🧛 <strong className="text-purple-100">{fmt(record.tallies.gold)}</strong>{' '}
-            <span className="text-purple-200/70 text-xs">E2 gold</span>{' '}
-            ◆ <strong className="text-purple-100">{fmt(record.tallies.aether)}</strong>{' '}
-            <span className="text-purple-200/70 text-xs">E2 aether — Earth 2 field tallies</span>
-          </span>
-        )}
+      {/* Currency header — the SAME tiles /wallet renders, same
+          ledgers, so profile and wallet can never disagree
+          (Merlin, Dec 15, 2026). */}
+      <div className="mb-4">
+        <CurrencyTiles compact balances={{
+          usdCents: balances.usdCents,
+          cadCents: balances.cadCents,
+          gold: balances.gold,
+          aether: balances.aether,
+          souls: trophies.souls ?? balances.souls,
+          bars: balances.bars,
+          e2Gold: record.tallies.gold,
+          e2Aether: record.tallies.aether,
+        }} />
+        <p className="text-[11px] text-neutral-500 mt-2">
+          Full wallet, payout destinations and history live in your{' '}
+          <Link href="/wallet" className="text-amber-200 underline">Wallet</Link>.
+        </p>
       </div>
 
       {/* Style picker — the pack's frame. One orb per style (the

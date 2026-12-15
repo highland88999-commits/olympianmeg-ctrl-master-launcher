@@ -44,6 +44,7 @@ import Achievements from '@/components/profile/Achievements';
 import MyShelf from '@/components/profile/MyShelf';
 import MyGreetingShelf from '@/components/greeting-globes/MyGreetingShelf';
 import ConnectMuseButton from '@/components/muse-connector/ConnectMuseButton';
+import PressGlowStyle from '@/components/wallet/PressGlowStyle';
 
 const SUIT_COLORS = [
   '#00f2ff', '#ff2fd6', '#ffd166', '#06d6a0', '#8b5cf6',
@@ -333,8 +334,17 @@ export default function ProfilePage() {
   const showForgedPreview = !photoUrl && !profile.defaultAvatar && !!forgedAvatar;
 
   return (
-    <div className="min-h-dvh bg-[#050508] text-neutral-200">
+    <div className="profile-makeover min-h-dvh text-neutral-200" style={{
+      background:
+        'radial-gradient(1100px 520px at 50% -8%, rgba(56,189,248,0.16), transparent 62%), ' +
+        'radial-gradient(800px 420px at 88% 12%, rgba(251,191,36,0.10), transparent 60%), ' +
+        'linear-gradient(180deg, #070a18 0%, #050508 46%)',
+    }}>
+      <PressGlowStyle scope="profile-makeover" />
       <style>{`
+        .profile-makeover section {
+          box-shadow: 0 0 26px rgba(56,189,248,0.07), inset 0 0 30px rgba(143,216,255,0.04);
+        }
         .rider-glow { animation: riderPulse 3.2s ease-in-out infinite; }
         @keyframes riderPulse { 0%,100% { opacity: 0.55; } 50% { opacity: 1; } }
         @media (prefers-reduced-motion: reduce) { .rider-glow { animation: none; } }
@@ -360,7 +370,12 @@ export default function ProfilePage() {
             preview stays front and centre, and every control that shapes
             it (name, callsign, frame, colours, picture) lives here, so
             setting up a rider takes no scrolling around the page. */}
-        <section aria-label="Your rider" className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+        <section aria-label="Your rider" className="rounded-2xl border border-cyan-300/25 p-5" style={{
+          background:
+            'linear-gradient(180deg, rgba(5,8,20,0.30), rgba(5,8,20,0.90) 62%), ' +
+            'url(/textures/menus/utilities/banner.jpg) center 22% / cover no-repeat, rgba(255,255,255,0.03)',
+          boxShadow: '0 0 34px rgba(56,189,248,0.18), inset 0 0 44px rgba(56,189,248,0.08)',
+        }}>
           <h2 className="text-sm font-bold tracking-[0.3em] uppercase text-neutral-100 mb-1">Your rider</h2>
           <p className="text-xs text-neutral-500 mb-4">Your rider, everywhere in the launcher. Changes save on their own.</p>
 
@@ -489,7 +504,9 @@ export default function ProfilePage() {
         {/* Photos & videos — your gallery. Photos are added from Your rider
             above; they land here, and any photo can become your rider
             picture from its viewer. */}
-        <section aria-label="Photos and videos" className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+        <section aria-label="Photos and videos" className="rounded-2xl border border-amber-300/20 p-5" style={{
+          background: 'linear-gradient(160deg, rgba(251,191,36,0.07), transparent 55%), rgba(255,255,255,0.03)',
+        }}>
           <h2 className="text-sm font-bold tracking-[0.3em] uppercase text-neutral-100 mb-1">Photos &amp; videos</h2>
           <p className="text-xs text-neutral-500 mb-4">
             Yours, kept on this device in private browser storage. Nothing is uploaded

@@ -8,6 +8,9 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import LoadWalletCard from '@/components/billboards/LoadWalletCard';
 import PriceNoticePopup from '@/components/billboards/PriceNoticePopup';
+import CurrencyTiles from '@/components/wallet/CurrencyTiles';
+import PressGlowStyle from '@/components/wallet/PressGlowStyle';
+import { useBackpack } from '@/lib/backpack/store';
 
 async function authed(path, opts = {}) {
   const { data: { session } } = await supabase.auth.getSession();
@@ -94,6 +97,8 @@ export default function WalletPage() {
   const [credit, setCredit] = useState(null);
   const [creditTxns, setCreditTxns] = useState([]);
   const [priceNotice, setPriceNotice] = useState(null);
+  const [currencies, setCurrencies] = useState(null);
+  const pack = useBackpack();
   const [popupBusy, setPopupBusy] = useState(false);
 
   const load = useCallback(async (prog, kind) => {
@@ -105,6 +110,7 @@ export default function WalletPage() {
       setLock(s.lock || null);
       setRelease(s.payout_release || null);
       setCredit(s.credit || null);
+      setCurrencies(s.currencies || null);
       // Wallet credit history + billboard price notice: best-effort —
       // the wallet must load even when these tables are not set up.
       try {
@@ -278,14 +284,25 @@ export default function WalletPage() {
   const hasPendingOrders = pendingWithdrawals.length > 0 || (affPending || []).length > 0 || queueOrder.chip !== 'Standby';
 
   return (
-    <main style={{ maxWidth: 860, margin: '0 auto', padding: '2rem 1.2rem 5rem', color: '#e8e6df' }}>
+    <main className="wallet-makeover" style={{ maxWidth: 860, margin: '0 auto', padding: '1.2rem 1.2rem 5rem', color: '#e8e6df' }}>
+      <PressGlowStyle scope="wallet-makeover" />
+      <div style={{
+        borderRadius: 18, overflow: 'hidden', marginBottom: '1.2rem',
+        border: '1px solid rgba(251,191,36,0.4)',
+        background:
+          'linear-gradient(180deg, rgba(5,8,20,0.25), rgba(5,8,20,0.88) 78%), ' +
+          'url(/textures/menus/plutus/banner.jpeg) center 30% / cover no-repeat, #0d1226',
+        boxShadow: '0 0 34px rgba(251,191,36,0.16), inset 0 0 40px rgba(251,191,36,0.08)',
+        padding: '2.6rem 1.2rem 1.1rem',
+      }}>
       <p style={{ color: '#8b91a8', fontSize: '0.85rem', marginBottom: '0.4rem' }}>
         <Link href="/profile" style={{ color: '#38bdf8' }}>← Profile</Link>
       </p>
       <h1 style={{ fontSize: '2rem', margin: '0 0 0.4rem' }}>Wallet</h1>
-      <p style={{ color: '#8b91a8', margin: '0 0 1.6rem' }}>
-        Every program pays your cut here. Earnings accumulate until the vaults open — then withdraw to your bank.
+      <p style={{ color: '#c9cede', margin: 0, textShadow: '0 1px 8px rgba(0,0,0,0.8)' }}>
+        Every currency you hold, in one place. Earnings accumulate until the vaults open — then withdraw to your bank.
       </p>
+      </div>
 
       {error && <p style={{ color: '#f43f5e' }}>{error}</p>}
 
@@ -348,6 +365,24 @@ export default function WalletPage() {
             ) : summary.available_cents < 500 && (
               <p style={{ color: '#8b91a8', fontSize: '0.8rem', margin: '0.6rem 0 0' }}>Minimum withdrawal is $5.00.</p>
             )}
+          </div>
+
+          <h2 style={{ fontSize: '1.25rem', margin: '0 0 0.8rem' }}>All your balances</h2>
+          <div style={{ marginBottom: '1.2rem' }}>
+            <CurrencyTiles balances={{
+              usdCents: summary.available_cents,
+              cadCents: credit?.ready ? credit.balance_cents : null,
+              gold: currencies?.gold ?? null,
+              aether: currencies?.aether ?? null,
+              souls: currencies?.souls ?? null,
+              bars: currencies?.bars ?? null,
+              e2Gold: pack?.tallies?.gold ?? null,
+              e2Aether: pack?.tallies?.aether ?? null,
+            }} />
+            <p style={{ color: '#8b91a8', fontSize: '0.8rem', margin: '0.6rem 0 0' }}>
+              Same ledgers your backpack header reads. A dash means that
+              balance could not be read yet — never a fake zero.
+            </p>
           </div>
 
           <div style={{ ...card, marginBottom: '1.2rem' }}>
