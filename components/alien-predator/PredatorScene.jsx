@@ -207,6 +207,7 @@ export default function PredatorScene({ gameRef, inputRef }) {
         surfaceId="ap-crossover-portal-predator-side"
         position={[PREDATOR_PORTAL.x, 0, PREDATOR_PORTAL.z]}
         accent="#c98a3a"
+        glowSurfaceId="ap-r2-portal-glow-pyramid"
         label="CROSSOVER"
       />
     </>

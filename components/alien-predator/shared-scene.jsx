@@ -187,7 +187,9 @@ export function SignBoard({ text, position, rotation, width = 6, accent = '#e8a3
  *  viewer pulls away, so the door reads across the room and is
  *  never fully dark; pulse + counter-rotating shimmer on top.
  *  Accent is per destination. */
-export function PortalFrame({ surfaceId, position, rotationY = 0, accent = '#7ac74f', label }) {
+export function PortalFrame({ surfaceId, position, rotationY = 0, accent = '#7ac74f', label, glowSurfaceId = 'ap-r2-portal-shimmer-centre' }) {
+  const glowTex = useWrapTexture(glowSurfaceId);
+  const shimmerTex = useWrapTexture('ap-r2-portal-shimmer-centre');
   const shimmerRef = useRef(null);
   const shimmer2Ref = useRef(null);
   const lightRef = useRef(null);
@@ -238,11 +240,11 @@ export function PortalFrame({ surfaceId, position, rotationY = 0, accent = '#7ac
       {trim([0, 0.14, 0.38], [3.5, 0.14, 0.14], 3)}
       <mesh ref={shimmerRef} position={[0, 2.6, 0]}>
         <planeGeometry args={[3.5, 5.2]} />
-        <meshBasicMaterial color={accent} transparent opacity={0.45} side={THREE.DoubleSide} depthWrite={false} toneMapped={false} />
+        <meshBasicMaterial map={glowTex} color={accent} transparent opacity={0.45} side={THREE.DoubleSide} depthWrite={false} toneMapped={false} />
       </mesh>
       <mesh ref={shimmer2Ref} position={[0, 2.6, -0.22]}>
         <planeGeometry args={[3.1, 4.7]} />
-        <meshBasicMaterial color="#eaf6ff" transparent opacity={0.22} side={THREE.DoubleSide} depthWrite={false} toneMapped={false} />
+        <meshBasicMaterial map={shimmerTex} color="#eaf6ff" transparent opacity={0.22} side={THREE.DoubleSide} depthWrite={false} toneMapped={false} />
       </mesh>
       <mesh ref={discRef} position={[0, 0.05, 0.6]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[2.7, 28]} />

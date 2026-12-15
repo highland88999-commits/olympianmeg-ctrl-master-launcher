@@ -174,12 +174,14 @@ export default function CrossoverScene({ gameRef, inputRef }) {
         surfaceId="ap-crossover-portal-alien-side"
         position={[CROSSOVER_PORTALS.alien.x, 0, CROSSOVER_PORTALS.alien.z]}
         accent="#7ac74f"
+        glowSurfaceId="ap-r2-portal-glow-hive"
         label="ALIEN WORLD"
       />
       <PortalFrame
         surfaceId="ap-crossover-portal-predator-side"
         position={[CROSSOVER_PORTALS.predator.x, 0, CROSSOVER_PORTALS.predator.z]}
         accent="#c98a3a"
+        glowSurfaceId="ap-r2-portal-glow-hunter"
         label="PREDATOR WORLD"
       />
     </>

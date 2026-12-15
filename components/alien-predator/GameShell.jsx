@@ -20,6 +20,7 @@ import {
 } from '@/lib/alien-predator/shared';
 import { infoVisible, nextInfoState } from '@/lib/alien-predator/hunt';
 import BackpackHud from '@/components/backpack/BackpackHud';
+import { backpackWeaponFacePath } from '@/lib/alien-predator/wraps';
 import { useBackpack } from '@/lib/backpack/store';
 import { equippedWeaponEntry, itemsOfKind, weaponReticle } from '@/lib/backpack/backpack';
 
@@ -467,6 +468,23 @@ export default function GameShell({
         {hudLive && (
           <div className="absolute left-4 top-[80px] z-30">
             <BackpackHud realm={worldKey} realmLabel={title} combatApplies docked />
+          </div>
+        )}
+        {/* Round-2 weapon orb face: the equipped backpack weapon's
+            class face as a plain circle disc under the pack orb.
+            No text (INFO law); name rides the aria-label. */}
+        {hudLive && equipped && (
+          <div className="absolute left-4 top-[144px] z-30" role="img"
+            aria-label={`Equipped weapon: ${equipped.name}`}
+            title={`Equipped: ${equipped.name}`}
+            style={{
+              width: 48, height: 48, borderRadius: '50%', overflow: 'hidden',
+              border: `2px solid ${accent}`, pointerEvents: 'none',
+              boxShadow: '0 6px 18px rgba(0,0,0,0.45)',
+            }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={backpackWeaponFacePath(equipped)} alt="" width={48} height={48}
+              style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }} />
           </div>
         )}
 

@@ -262,6 +262,7 @@ export default function AlienScene({ gameRef, inputRef }) {
         surfaceId="ap-alien-airlock-portal"
         position={[ALIEN_PORTAL.x, 0, ALIEN_PORTAL.z]}
         accent="#7ac74f"
+        glowSurfaceId="ap-r2-portal-glow-pyramid"
         label="CROSSOVER"
       />
     </>

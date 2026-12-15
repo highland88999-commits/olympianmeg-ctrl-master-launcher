@@ -15,7 +15,8 @@ import {
   alienSnapshot, createAlienRun, tickAlien,
 } from '../lib/alien-predator/alien-logic.js';
 import {
-  ALIEN_PREDATOR_WRAPS, alienPredatorWrapFor, alienPredatorWrapKeysByGroup,
+  ALIEN_PREDATOR_WRAPS, BACKPACK_WEAPON_FACES, alienPredatorWrapFor,
+  alienPredatorWrapKeysByGroup, backpackWeaponFacePath,
 } from '../lib/alien-predator/wraps.js';
 import {
   CREATURE_TABLES, MIXAMO_BONE_MAP, createPoseDriver,
@@ -62,13 +63,15 @@ test('incursion state preservation round-trips species health/honour/infestation
   assert.equal(parsePortalState('junk').alien, 'open');
 });
 
-test('wrap registry: 72 surfaces, grouped, never white/magenta fallback', () => {
+test('wrap registry: 84 surfaces, grouped, never white/magenta fallback', () => {
   const keys = Object.keys(ALIEN_PREDATOR_WRAPS);
-  assert.equal(keys.length, 72);
+  assert.equal(keys.length, 84);
   assert.equal(alienPredatorWrapKeysByGroup('Alien World').length, 20);
   assert.equal(alienPredatorWrapKeysByGroup('Predator World').length, 20);
   assert.equal(alienPredatorWrapKeysByGroup('Crossover').length, 14);
   assert.equal(alienPredatorWrapKeysByGroup('Menus, Orbs and UI').length, 18);
+  assert.equal(alienPredatorWrapKeysByGroup('Backpack Weapons').length, 8);
+  assert.equal(alienPredatorWrapKeysByGroup('Portal Glow').length, 4);
   for (const entry of Object.values(ALIEN_PREDATOR_WRAPS)) {
     assert.ok(entry.path.startsWith('/textures/alien-predator/'));
     assert.notEqual(entry.fallback.toLowerCase(), '#ffffff');
@@ -242,7 +245,7 @@ test('every surface ID used in scenes exists in the wrap registry', () => {
     'components/alien-predator/shared-scene.jsx',
   ]) {
     const src = read(file);
-    const used = [...src.matchAll(/ap-[a-z][a-z-]*/g)].map((m) => m[0]);
+    const used = [...src.matchAll(/ap-[a-z0-9][a-z0-9-]*/g)].map((m) => m[0]);
     for (const id of used) {
       assert.ok(ALIEN_PREDATOR_WRAPS[id], `${file} uses unregistered surface ${id}`);
     }
@@ -437,7 +440,7 @@ test('crossover registration: DIONYSUS seat, locales, SEO, portals live', () => 
 // --- Graphics registration (Dec 12 return) --------------------------
 import { createHash } from 'node:crypto';
 
-test('graphics: all 72 delivered files placed at registry paths', () => {
+test('graphics: all 84 delivered files placed at registry paths', () => {
   for (const [id, entry] of Object.entries(ALIEN_PREDATOR_WRAPS)) {
     const rel = `public${entry.path}`;
     assert.ok(existsSync(rel), `${id} missing at ${rel}`);
@@ -695,4 +698,26 @@ test('round2 movie motion reads: two xeno gaits, hiss, perch, trophy', () => {
     HUNT_NUMBERS.predatorCasterLockSeconds >= 0.6
       && HUNT_NUMBERS.predatorCasterLockSeconds <= 1.2,
   );
+});
+
+test('round 2 wraps: weapon faces per class + portal glow wired', () => {
+  assert.deepEqual(Object.keys(BACKPACK_WEAPON_FACES).sort(),
+    ['blade', 'blunt', 'bow', 'cane', 'firearm', 'saber', 'spear', 'staff']);
+  for (const cls of Object.keys(BACKPACK_WEAPON_FACES)) {
+    assert.equal(backpackWeaponFacePath(cls),
+      `/textures/alien-predator/orb-pack-${cls}.webp`);
+    assert.equal(backpackWeaponFacePath({ meta: { weaponClass: cls } }),
+      `/textures/alien-predator/orb-pack-${cls}.webp`);
+  }
+  assert.equal(backpackWeaponFacePath('mystery'),
+    '/textures/alien-predator/orb-pack-blade.webp');
+  const scene = read('components/alien-predator/shared-scene.jsx');
+  assert.match(scene, /glowSurfaceId/);
+  assert.match(scene, /ap-r2-portal-shimmer-centre/);
+  assert.match(read('components/alien-predator/AlienScene.jsx'), /ap-r2-portal-glow-pyramid/);
+  assert.match(read('components/alien-predator/PredatorScene.jsx'), /ap-r2-portal-glow-pyramid/);
+  const cross = read('components/alien-predator/CrossoverScene.jsx');
+  assert.match(cross, /ap-r2-portal-glow-hive/);
+  assert.match(cross, /ap-r2-portal-glow-hunter/);
+  assert.match(read('components/alien-predator/GameShell.jsx'), /backpackWeaponFacePath\(equipped\)/);
 });
