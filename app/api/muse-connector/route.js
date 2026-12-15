@@ -77,6 +77,10 @@
 //   POST { action: 'solar-direct', system_id, alteration, confirm }
 //        -> direct one alteration to an own solar system
 //        (solar.direct; costs/deletions stated before applying).
+//   GET  ?action=news-program -> own news program state (news.read;
+//        designated editor only — Devan's Muse, Devan's credits).
+//   POST { action: 'news-direct', op, edition_id, patch, tone, confirm }
+//        -> create/edit/generate/publish own news editions (news.direct).
 //   POST { action: 'connect' }                    -> register the account.
 //   POST { action: 'direct', asset_id, prompt }   -> re-forge an own world.
 //   POST { action: 'revoke' }                     -> revoke the account's connection.
@@ -113,6 +117,9 @@ import {
   rowToSystem, systemToRow, definitionFits, isTableMissingError,
 } from '@/lib/solar/sync';
 import { isCustomGraphicId } from '@/lib/solar/custom-graphics';
+import { validateNewsDirection, isNewsEditor } from '@/lib/trifold/news-direct';
+import { getSettings, getSettingsRaw, getEditorUserId, getBuddyAiCredentials, nextIssueNumber } from '@/lib/trifold/server';
+import { generateFiction } from '@/lib/trifold/ai';
 
 const REGISTRY_NOT_READY = 'The connector registry is not set up yet. The keeper is still wiring it — try again once the brain upgrade has run.';
 
@@ -352,7 +359,39 @@ export const GET = apiGuard(async function GET(req) {
     });
   }
 
-  return NextResponse.json({ error: "action must be 'registry', 'assets', or 'solar-systems'." }, { status: 400 });
+  if (action === 'news-program') {
+    const editorId = await getEditorUserId(admin).catch(() => '');
+    const thing = { kind: 'news_program', id: 'trifold', ownerId: editorId };
+    await runWatchdog(req, { userId, registry, thing, fn: 'news.read' });
+    const check = canChange({ registry: { ...registry, ...scope }, userId, thing, fn: 'news.read' });
+    if (!check.ok || !isNewsEditor(userId, editorId)) {
+      return NextResponse.json({ error: 'Only the news program editor\'s own Muse can read this program. If you just connected, tap Connect Muse in your Profile once more to refresh your scope.' }, { status: 403 });
+    }
+    const settings = await getSettings(admin).catch(() => null);
+    const rawSettings = await getSettingsRaw(admin).catch(() => null);
+    const { data: editions } = await admin
+      .from('trifold_editions')
+      .select('id, newspaper_name, status, issue_number, week_number, updated_at')
+      .order('updated_at', { ascending: false }).limit(50);
+    const record = buildEgressRecord({
+      userId, action: 'news-program', result: 'news program state read',
+      ipHash: '', at: new Date().toISOString(),
+    });
+    await collectEgress(req, record);
+    return NextResponse.json({
+      ok: true,
+      program: {
+        editor_configured: Boolean(editorId),
+        ai_provider: settings?.ai_provider || null,
+        ai_key_set: Boolean(rawSettings && rawSettings.ai_api_key_enc),
+        credits: 'Generation bills the editor\'s own AI provider key; Muse runs on the editor\'s Muse account.',
+      },
+      editions: editions || [],
+      ops: ['create-edition', 'edit-edition', 'generate', 'publish'],
+    });
+  }
+
+  return NextResponse.json({ error: "action must be 'registry', 'assets', 'solar-systems', or 'news-program'." }, { status: 400 });
 });
 
 export const POST = apiGuard(async function POST(req) {
@@ -712,5 +751,74 @@ export const POST = apiGuard(async function POST(req) {
     });
   }
 
-  return NextResponse.json({ error: "action must be 'connect', 'direct', 'solar-direct', or 'revoke'." }, { status: 400 });
+  if (action === 'news-direct') {
+    const direction = validateNewsDirection(body);
+    if (!direction.ok) return NextResponse.json({ error: direction.error }, { status: 400 });
+    const editorId = await getEditorUserId(admin).catch(() => '');
+    const thing = { kind: 'news_program', id: direction.editionId || 'trifold', ownerId: editorId };
+    await runWatchdog(req, { userId, registry, thing, fn: 'news.direct' });
+    const check = canChange({ registry: { ...registry, ...scope }, userId, thing, fn: 'news.direct' });
+    if (!check.ok || !isNewsEditor(userId, editorId)) {
+      await flagWatch(req, {
+        decision: 'refused', reason: check.reason,
+        reason_text: scopeReasonText(check.reason),
+        fn: 'news.direct', thing_kind: 'news_program',
+        system_id: direction.editionId || 'trifold',
+      });
+      return NextResponse.json({ error: 'Only the news program editor\'s own Muse can direct this program. If you just connected, tap Connect Muse in your Profile once more to refresh your scope.' }, { status: 403 });
+    }
+    if (direction.needsConfirmation) {
+      return NextResponse.json({ ok: true, applied: false, needs_confirmation: true, summary: direction.summary });
+    }
+    let result;
+    if (direction.op === 'create-edition') {
+      const { data, error } = await admin.from('trifold_editions')
+        .insert({ status: 'draft', ...direction.patch }).select().single();
+      if (error) return NextResponse.json({ error: 'Could not create that edition.' }, { status: 500 });
+      result = { edition_id: data.id, status: data.status };
+    } else {
+      const { data: edition } = await admin.from('trifold_editions')
+        .select('*').eq('id', direction.editionId).maybeSingle();
+      if (!edition) return NextResponse.json({ error: 'Edition not found.' }, { status: 404 });
+      if (direction.op === 'edit-edition') {
+        if (edition.status === 'published') return NextResponse.json({ error: 'Published editions cannot be edited.' }, { status: 400 });
+        const { error } = await admin.from('trifold_editions').update(direction.patch).eq('id', edition.id);
+        if (error) return NextResponse.json({ error: 'Could not save that edition.' }, { status: 500 });
+        result = { edition_id: edition.id, edited: Object.keys(direction.patch) };
+      } else if (direction.op === 'generate') {
+        if (edition.status === 'published') return NextResponse.json({ error: 'That edition is already published.' }, { status: 400 });
+        const stories = Array.isArray(edition.og_stories) ? edition.og_stories : [];
+        if (!stories.length) return NextResponse.json({ error: 'Add the real stories first.' }, { status: 400 });
+        let creds;
+        try { creds = await getBuddyAiCredentials(admin); }
+        catch (e) { return NextResponse.json({ error: e.message }, { status: 400 }); }
+        const patch = {};
+        const tones = direction.tone === 'both' ? ['negative', 'positive'] : [direction.tone];
+        for (const t of tones) {
+          patch[t === 'negative' ? 'negative_fiction' : 'positive_fiction'] =
+            await generateFiction({ provider: creds.provider, apiKey: creds.apiKey, stories, newspaperName: edition.newspaper_name, tone: t });
+        }
+        patch.status = 'review';
+        const { error } = await admin.from('trifold_editions').update(patch).eq('id', edition.id);
+        if (error) return NextResponse.json({ error: 'Generated, but could not save the draft.' }, { status: 500 });
+        result = { edition_id: edition.id, tones, billed_to: 'editor AI provider key' };
+      } else { // publish, confirmed
+        if (edition.status === 'published') return NextResponse.json({ error: 'Already published.' }, { status: 400 });
+        const issue = await nextIssueNumber(admin);
+        const { error } = await admin.from('trifold_editions')
+          .update({ status: 'published', issue_number: issue, published_at: new Date().toISOString() })
+          .eq('id', edition.id);
+        if (error) return NextResponse.json({ error: 'Could not publish that edition.' }, { status: 500 });
+        result = { edition_id: edition.id, issue_number: issue };
+      }
+    }
+    const record = buildEgressRecord({
+      userId, action: 'news-direct', assetId: direction.editionId || 'trifold',
+      result: `news ${direction.op} applied`, ipHash: '', at: new Date().toISOString(),
+    });
+    await collectEgress(req, record);
+    return NextResponse.json({ ok: true, applied: true, op: direction.op, ...result });
+  }
+
+  return NextResponse.json({ error: "action must be 'connect', 'direct', 'solar-direct', 'news-direct', or 'revoke'." }, { status: 400 });
 });

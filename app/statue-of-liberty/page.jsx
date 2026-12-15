@@ -197,7 +197,7 @@ export default function StatueOfLiberty() {
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
-          padding: "10px 14px",
+          padding: "10px 76px 10px 14px",
           backgroundColor: "rgba(6,5,2,0.78)",
           backgroundImage: `url(${TILE})`,
           backgroundSize: "220px",
@@ -225,17 +225,17 @@ export default function StatueOfLiberty() {
           </button>
           <button
             onClick={() => setNight((n) => !n)}
-            style={{ ...ctlBtn, minWidth: 86 }}
-            aria-label="Toggle day and night"
+            style={ctlBtn}
+            aria-label={night ? "Switch to day" : "Switch to night"}
           >
-            {night ? <IconSun /> : <IconMoon />}{night ? "DAY" : "NIGHT"}
+            {night ? <IconSun /> : <IconMoon />}
           </button>
           <button
             onClick={downloadGlb}
-            style={{ ...ctlBtn, minWidth: 86 }}
+            style={ctlBtn}
             aria-label="Download the monument as a .glb file"
           >
-            <IconDownload />.GLB
+            <IconDownload />
           </button>
         </div>
       </div>
@@ -319,11 +319,12 @@ export default function StatueOfLiberty() {
               onClick={() => setTlIx(i)}
               style={{
                 fontFamily: "ui-monospace, Menlo, monospace",
-                fontSize: 13,
-                letterSpacing: 2,
-                padding: "8px 16px",
-                minHeight: 40,
-                borderRadius: 20,
+                fontSize: 12,
+                letterSpacing: 1,
+                padding: 0,
+                width: 56,
+                height: 56,
+                borderRadius: "50%",
                 border: tlIx === i ? "1px solid #FFD700" : "1px solid rgba(255,255,255,0.25)",
                 background: tlIx === i ? "rgba(255,215,0,0.14)" : "transparent",
                 color: tlIx === i ? "#FFD700" : "#aeb8c9",
@@ -381,22 +382,20 @@ export default function StatueOfLiberty() {
   );
 }
 
+// Plain circle orbs (circle-orb law) — icon only, label in aria.
 const ctlBtn = {
-  fontFamily: "ui-monospace, Menlo, monospace",
-  fontSize: 13,
-  letterSpacing: 1,
   color: "#FFD700",
-  background: "rgba(255,215,0,0.08)",
+  background: "rgba(20,16,4,0.72)",
   border: "1px solid rgba(255,215,0,0.5)",
-  borderRadius: 8,
-  minWidth: 44,
-  minHeight: 40,
+  borderRadius: "50%",
+  width: 48,
+  height: 48,
   cursor: "pointer",
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
-  gap: 7,
-  padding: "6px 10px",
+  padding: 0,
+  flex: "none",
 };
 
 const markerBtn = {

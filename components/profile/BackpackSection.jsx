@@ -220,7 +220,7 @@ export default function BackpackSection() {
         {!saber ? (
           <>
             <LockedSlot size={42} />
-            <Link href="/world-engine/weapons?patron=kyber" className="text-cyan-100 underline font-bold">
+            <Link href="/saber-forge" className="text-cyan-100 underline font-bold">
               Forge your first saber →
             </Link>
           </>
@@ -243,7 +243,12 @@ export default function BackpackSection() {
           </>
         )}
         {!saber && (
-          <span className="text-xs text-neutral-400">at the Kyber Smith&apos;s crystal forge</span>
+          <span className="text-xs text-neutral-400">build your own at the lightsaber forge</span>
+        )}
+        {saber && (
+          <Link href="/saber-forge" className="text-xs text-cyan-100 underline font-bold">
+            Re-forge or build another →
+          </Link>
         )}
       </div>
 

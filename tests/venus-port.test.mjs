@@ -54,7 +54,7 @@ test('every wrap-plan row resolves to a registered catalog entry with the right 
 });
 
 test('the 4 port wraps are registered exactly once each (catalog 383 -> 711 with the 42 Jupiter 1 wraps + 92 hub + Christmas wraps + 24 god-planet graphics + 89 Phase 4 named-buildings graphics + 12 solar suite interface graphics + 24 full-site-sweep graphics + 10 solar-suite wraps + 15 perfect-storm loop wraps + 16 perfect-storm round-2 wraps + 12 alien-predator round-2 wraps + 58 backpack graphics + 10 wallet graphics)', () => {
-  assert.equal(TEXTURE_DATABASE.length, 791);
+  assert.equal(TEXTURE_DATABASE.length, 867);
   const portEntries = TEXTURE_DATABASE.filter((t) => t.file && t.file.startsWith('/textures/venus-port/'));
   assert.equal(portEntries.length, 4);
   const ids = portEntries.map((t) => t.id);
@@ -155,11 +155,15 @@ test('glow: one hull tint per ship, low intensity, never washing the wrap', () =
     assert.ok(g.emissiveIntensity > 0 && g.emissiveIntensity < 1,
       `${ship} intensity ${g.emissiveIntensity} is a glow, not a wash`);
   }
-  // the tints suit the ships: Astraeus amber-orange (its reactor),
-  // Ixion track blue, Placeus warm gold.
-  assert.equal(SHIP_EXTERIOR_GLOW.astraeus.emissive, '#ff8c42');
-  assert.equal(SHIP_EXTERIOR_GLOW.ixion.emissive, '#5a8cff');
-  assert.equal(SHIP_EXTERIOR_GLOW.placeus.emissive, '#ffc46b');
+  // Dec 15 visual boost: hull tints near-white so the wrap reads
+  // true (saturated tints filtered it darker); the saturated
+  // identity colour survives as the far-halo tint.
+  assert.equal(SHIP_EXTERIOR_GLOW.astraeus.emissive, '#fff1e0');
+  assert.equal(SHIP_EXTERIOR_GLOW.ixion.emissive, '#e8f0ff');
+  assert.equal(SHIP_EXTERIOR_GLOW.placeus.emissive, '#fff6e0');
+  assert.equal(SHIP_EXTERIOR_GLOW.astraeus.halo, '#ff8c42');
+  assert.equal(SHIP_EXTERIOR_GLOW.ixion.halo, '#5a8cff');
+  assert.equal(SHIP_EXTERIOR_GLOW.placeus.halo, '#ffc46b');
   // the Ixion ring-deck's gold trim glows gold, not blue.
   assert.equal(IXION_RING_DECK_GLOW.emissive, '#c9a227');
   assert.ok(IXION_RING_DECK_GLOW.emissiveIntensity > 0 && IXION_RING_DECK_GLOW.emissiveIntensity < 1);
@@ -168,20 +172,22 @@ test('glow: one hull tint per ship, low intensity, never washing the wrap', () =
 test('glow: the port glows cool blue, the platform light is one bounded light', () => {
   assert.match(PORT_GLOW.emissive, HEX);
   assert.ok(PORT_GLOW.emissiveIntensity > 0 && PORT_GLOW.emissiveIntensity < 1);
-  assert.equal(PORT_GLOW.emissive, '#3f6fb8', 'cool steel blue — sits with the gold beacon');
+  assert.equal(PORT_GLOW.emissive, '#dfeaff', 'near-white cool (Dec 15 boost) — wrap reads true');
   assert.match(PORT_PLATFORM_LIGHT.color, HEX);
-  assert.ok(PORT_PLATFORM_LIGHT.intensity > 0 && PORT_PLATFORM_LIGHT.intensity <= 1);
-  assert.ok(PORT_PLATFORM_LIGHT.distance > 0 && PORT_PLATFORM_LIGHT.distance <= 100,
-    'reach 80 covers the platform + arm, not the dock row');
+  assert.equal(PORT_PLATFORM_LIGHT.intensity, 300, 'physical intensity (Dec 15 boost)');
+  assert.equal(PORT_PLATFORM_LIGHT.distance, 110);
 });
 
 test('glow: interiors — one ambient, one light per room, one per stair', () => {
   assert.match(INTERIOR_LIGHTING.ambient.color, HEX);
   assert.ok(INTERIOR_LIGHTING.ambient.intensity > 0 && INTERIOR_LIGHTING.ambient.intensity < 1);
   assert.equal(INTERIOR_LIGHTING.room.color, '#ffd9a0');
-  assert.ok(INTERIOR_LIGHTING.room.intensity > 0 && INTERIOR_LIGHTING.room.intensity < 1);
+  assert.equal(INTERIOR_LIGHTING.room.intensity, 20, 'physical room intensity (Dec 15 boost)');
+  assert.equal(INTERIOR_LIGHTING.room.decay, 2);
   assert.ok(INTERIOR_LIGHTING.room.distanceExtra > 0, 'room reach is room-sized');
-  assert.equal(INTERIOR_LIGHTING.stair.distance, 10, 'stair light reach is ramp-sized');
+  assert.equal(INTERIOR_LIGHTING.stair.intensity, 6);
+  assert.equal(INTERIOR_LIGHTING.stair.distance, 12, 'stair light reach is ramp-sized');
+  assert.equal(INTERIOR_LIGHTING.poolMax, 6, 'nearest-room light pool cap');
   // Astraeus 7 rooms + 0 stairs, Ixion 10 + 1, Placeus 6 + 3.
   assert.equal(shipInteriorPointLightCount('astraeus'), 7);
   assert.equal(shipInteriorPointLightCount('ixion'), 11);
@@ -380,13 +386,12 @@ import {
 import { PLANETS } from '../lib/god-orbits.js';
 
 test('port glow (stronger): the port glows clearly, wraps never wash out', () => {
-  assert.equal(PORT_GLOW.emissive, '#3f6fb8', 'cool steel blue — unchanged');
-  assert.equal(PORT_GLOW.emissiveIntensity, 0.6, 'raised from 0.35 — clearly glowing');
+  assert.equal(PORT_GLOW.emissive, '#dfeaff', 'near-white cool (Dec 15 boost)');
+  assert.equal(PORT_GLOW.emissiveIntensity, 0.6, 'clearly glowing, rides the unified ramp');
   assert.ok(PORT_GLOW.emissiveIntensity > 0 && PORT_GLOW.emissiveIntensity < 1, 'still under 1, wraps never wash out');
   assert.equal(PORT_PLATFORM_LIGHT.color, '#7fb2ff');
-  assert.equal(PORT_PLATFORM_LIGHT.intensity, 1.0, 'raised from 0.7 — the pad reads lit');
-  assert.ok(PORT_PLATFORM_LIGHT.intensity > 0 && PORT_PLATFORM_LIGHT.intensity <= 1);
-  assert.equal(PORT_PLATFORM_LIGHT.distance, 80, 'reach unchanged');
+  assert.equal(PORT_PLATFORM_LIGHT.intensity, 300, 'physical intensity (Dec 15 boost — was 1.0, ~nothing at 10 m)');
+  assert.equal(PORT_PLATFORM_LIGHT.distance, 110);
 });
 
 test('planet glow: every hub planet has a glow tint in its own colours', () => {

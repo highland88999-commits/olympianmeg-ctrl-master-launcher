@@ -4,10 +4,19 @@
 -- server-side balance in the gold/aether economy's style.
 --
 -- *** NOT RUN *** — staged only, like supabase/aether.sql was
--- before it ran. Executes when Merlin gives the SQL green light.
--- Until it runs, the afterlife routes answer setupRequired and the
+-- before it ran. Merlin green-lit this file Dec 15, 2026; it is
+-- pending the dashboard run + verify (parent agent). Until it
+-- runs, the afterlife routes answer setupRequired and the
 -- forge/guide actions pause honestly — nothing is fake-credited
--- and no soul is fake-banked.
+-- and no soul is fake-banked. Banking stays "coming soon".
+--
+-- HARDENED Dec 15, 2026 (before the run): the three
+-- security-definer functions below revoke EXECUTE from public,
+-- anon and authenticated and grant it to service_role only.
+-- Without that, Postgres grants EXECUTE to PUBLIC by default and
+-- any anon RPC caller could mint souls / forge aether / set a
+-- respawn for any user_id. Server routes use the service-role
+-- key, so nothing legitimate loses access.
 --
 -- WHY A SERVER LEDGER: Dutchman souls are device-local only (the
 -- Flying Dutchman's ghost-voyage backpack, localStorage key
@@ -279,3 +288,19 @@ begin
   return query select p_realm, v_attuned;
 end;
 $$;
+
+-- EXECUTE hardening (Dec 15, 2026): security-definer functions are
+-- service-role only. Revoke the default PUBLIC grant (and the
+-- anon/authenticated roles explicitly), then grant service_role.
+revoke execute on function public.soul_apply(uuid, integer, text, text, jsonb)
+  from public, anon, authenticated;
+revoke execute on function public.soul_forge(uuid, text, jsonb)
+  from public, anon, authenticated;
+revoke execute on function public.soul_set_respawn(uuid, text)
+  from public, anon, authenticated;
+grant execute on function public.soul_apply(uuid, integer, text, text, jsonb)
+  to service_role;
+grant execute on function public.soul_forge(uuid, text, jsonb)
+  to service_role;
+grant execute on function public.soul_set_respawn(uuid, text)
+  to service_role;

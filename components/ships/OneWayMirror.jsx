@@ -15,6 +15,10 @@
 //     outside (BackSide shows only back faces, and the opaque outer
 //     shell occludes its far wall by depth), so it never veils the
 //     mirror.
+// fog:false on both shells (Dec 15 visual boost — exterior
+// ship materials never take hub fog, like the god planets).
+// The outer shell keeps metalness 0.9: it IS a mirror, the one
+// deliberate exception to the hull metalness drop.
 // A mirror is a MATERIAL, not a wrap: no texture, ever — the
 // design brief already names the Ixion canopy a one-way mirror
 // (surface-assignments.md), and Merlin's order extends it to all
@@ -33,12 +37,12 @@ export default function OneWayMirror({ position = [0, 0, 0], rotation = [0, 0, 0
       {/* Outer shell: the dark mirror the hub sees. */}
       <mesh>
         {children}
-        <meshStandardMaterial color="#0d131a" metalness={0.9} roughness={0.12} side={THREE.FrontSide} />
+        <meshStandardMaterial color="#0d131a" metalness={0.9} roughness={0.12} side={THREE.FrontSide} fog={false} />
       </mesh>
       {/* Inner shell: the clear glass the cockpit sees out through. */}
       <mesh scale={0.99}>
         {children}
-        <meshStandardMaterial color="#9fd8ff" transparent opacity={0.12} roughness={0.1} metalness={0.1} side={THREE.BackSide} depthWrite={false} />
+        <meshStandardMaterial color="#9fd8ff" transparent opacity={0.12} roughness={0.1} metalness={0.1} side={THREE.BackSide} depthWrite={false} fog={false} />
       </mesh>
     </group>
   );

@@ -40,7 +40,8 @@ test('every hellscape gets its own copy, named and hued by its realm', () => {
   const realm = PORTAL_REALMS.find((r) => r.key === 'hell');
   assert.equal(hell.hue, realm.hue);
   const copies = allCopies();
-  assert.equal(copies.length, PORTAL_REALMS.length + 1);
+  // + Blade Runner's non-portal copy (Dec 15) + The Fields.
+  assert.equal(copies.length, PORTAL_REALMS.length + 2);
   assert.equal(new Set(copies.map((c) => c.key)).size, copies.length);
   for (const r of PORTAL_REALMS.filter((x) => x.side === 'nether')) {
     assert.equal(copyForOrigin(r.key).isHellscape, true, r.key);

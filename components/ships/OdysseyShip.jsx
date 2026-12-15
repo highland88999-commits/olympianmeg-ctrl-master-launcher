@@ -27,39 +27,44 @@ import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useDistanceGlowGroup } from '../GlowDistanceDriver';
 import { ODYSSEY_PARTS, EXHAUST_COLOR, REACTOR_COLOR, BOW_RING_COLOR } from '../../lib/ships/odyssey';
-import { SHIP_EXTERIOR_GLOW, BOOSTER_FLOW, scrollFlowTexture } from '../../lib/ships/glow';
+import { SHIP_EXTERIOR_GLOW, SHIP_POINT_LIGHTS, BOOSTER_FLOW, scrollFlowTexture } from '../../lib/ships/glow';
+import { RunningLights, FarHalo, EngineCore, useExteriorLights } from './ShipGlowFx';
 import { astraeusSurfaceForPart } from '../../lib/ships/wraps';
 import { useShipWrapTextures, wrapTextureFor } from './shipTextures';
+import { shipGlowMaskId } from '../../lib/ships/glow-art';
 import OneWayMirror from './OneWayMirror';
 
 function partMaterial(part, textures) {
   const surface = astraeusSurfaceForPart(part.id);
   const tex = wrapTextureFor(textures, 'astraeus', surface);
+  const mask = textures[shipGlowMaskId(surface)] || null;
   // Real glass (bow dome) never takes a texture — and a catalog
   // miss falls back to the plain procedural colour below.
   if (part.material === 'glass') {
-    return <meshStandardMaterial color="#9fd8ff" transparent opacity={0.35} roughness={0.1} metalness={0.1} />;
+    return <meshStandardMaterial color="#9fd8ff" transparent opacity={0.35} roughness={0.1} metalness={0.1} fog={false} />;
   }
   if (part.material === 'bow-ring') {
-    if (!tex) return <meshStandardMaterial color={BOW_RING_COLOR} emissive={BOW_RING_COLOR} emissiveIntensity={1.6} roughness={0.4} />;
-    return <meshStandardMaterial map={tex} emissiveMap={tex} color="#ffffff" emissive={BOW_RING_COLOR} emissiveIntensity={1.6} roughness={0.4} />;
+    if (!tex) return <meshStandardMaterial color={BOW_RING_COLOR} emissive={BOW_RING_COLOR} emissiveIntensity={1.6} roughness={0.4} fog={false} />;
+    return <meshStandardMaterial map={tex} emissiveMap={tex} color="#ffffff" emissive={BOW_RING_COLOR} emissiveIntensity={1.6} roughness={0.4} fog={false} />;
   }
   if (part.material === 'reactor') {
-    if (!tex) return <meshStandardMaterial color={REACTOR_COLOR} emissive={REACTOR_COLOR} emissiveIntensity={1.8} roughness={0.4} />;
-    return <meshStandardMaterial map={tex} emissiveMap={tex} color="#ffffff" emissive={REACTOR_COLOR} emissiveIntensity={1.8} roughness={0.4} />;
+    if (!tex) return <meshStandardMaterial color={REACTOR_COLOR} emissive={REACTOR_COLOR} emissiveIntensity={1.8} roughness={0.4} fog={false} />;
+    return <meshStandardMaterial map={tex} emissiveMap={tex} color="#ffffff" emissive={REACTOR_COLOR} emissiveIntensity={1.8} roughness={0.4} fog={false} />;
   }
   if (part.material === 'exhaust') {
-    if (!tex) return <meshStandardMaterial color={EXHAUST_COLOR} emissive={EXHAUST_COLOR} emissiveIntensity={2.2} transparent opacity={0.85} />;
-    return <meshStandardMaterial map={tex} emissiveMap={tex} color="#ffffff" emissive={EXHAUST_COLOR} emissiveIntensity={2.2} transparent opacity={0.85} />;
+    if (!tex) return <meshStandardMaterial color={EXHAUST_COLOR} emissive={EXHAUST_COLOR} emissiveIntensity={2.2} transparent opacity={0.85} fog={false} />;
+    return <meshStandardMaterial map={tex} emissiveMap={tex} color="#ffffff" emissive={EXHAUST_COLOR} emissiveIntensity={2.2} transparent opacity={0.85} fog={false} />;
   }
-  // HULL GLOW (Venus Port round, Dec 8): the plain hull wraps
-  // emit the ship's warm amber-orange at low intensity — the
-  // wrap is the surface, the glow is the light. The glow
-  // parts above (bow-ring, reactor, exhaust) keep their own
-  // stronger emissive; the glass dome stays real glass.
+  // HULL GLOW: the plain hull wraps emit near-white warm
+  // (Dec 15 boost — was saturated amber-orange filtering the
+  // wrap darker) so the graphic reads true, fog:false like
+  // the god planets, metalness 0.6 -> 0.3 (no env map: high
+  // metalness read near-black). The accent parts above
+  // (bow-ring, reactor, exhaust) keep their saturated emissive
+  // on the unified ramp; the glass dome stays real glass.
   const glow = SHIP_EXTERIOR_GLOW.astraeus;
-  if (!tex) return <meshStandardMaterial color="#2a2f38" emissive={glow.emissive} emissiveIntensity={glow.emissiveIntensity} roughness={0.7} metalness={0.6} />;
-  return <meshStandardMaterial map={tex} emissiveMap={tex} color="#ffffff" emissive={glow.emissive} emissiveIntensity={glow.emissiveIntensity} roughness={0.7} metalness={0.6} />;
+  if (!tex) return <meshStandardMaterial color="#2a2f38" emissive={glow.emissive} emissiveIntensity={glow.emissiveIntensity} roughness={0.7} metalness={0.3} fog={false} />;
+  return <meshStandardMaterial map={tex} emissiveMap={mask || tex} color="#ffffff" emissive={glow.emissive} emissiveIntensity={glow.emissiveIntensity} roughness={0.7} metalness={0.3} fog={false} />;
 }
 
 function OdysseyPart({ part, textures }) {
@@ -114,9 +119,29 @@ function OdysseyPart({ part, textures }) {
   );
 }
 
+// Running lights (Dec 15 boost): port red (-Z, house
+// convention) / starboard green on the forward hull and the
+// habitat ring, white strobes at the bow and engine ring, a
+// gold strip along the spine. Local units (ship is 340 long,
+// docked at scale 0.2).
+const ASTRAEUS_RUNNING_LIGHTS = [
+  { position: [-105, 10, -18], kind: 'port' },
+  { position: [-20, 30, -36], kind: 'port' },
+  { position: [-105, 10, 18], kind: 'starboard' },
+  { position: [-20, 30, 36], kind: 'starboard' },
+  { position: [-186, 0, 0], kind: 'strobe' },
+  { position: [140, 38, 0], kind: 'strobe' },
+  ...[-80, -40, 0, 40, 80, 120].map((x) => ({ position: [x, 5, 0], kind: 'gold', size: 1.4 })),
+];
+
 export default function OdysseyShip({ position = [0, 0, 0], scale = 1 }) {
   const ringRef = useRef(null);
   const groupRef = useRef(null);
+  const reactorLightRef = useRef(null);
+  const exhaustLightRef = useRef(null);
+  // Physical point lights, distance-gated + nearest-ship cap
+  // (lib/ships/glow.js exterior gate).
+  useExteriorLights('astraeus', 'ship', groupRef, [reactorLightRef, exhaustLightRef]);
   // GLOW RULE (Merlin, Dec 8): the hull glow, bow ring, reactor
   // core and exhaust all brighten with distance, up to the one
   // unified maximum — no more per-part intensities.
@@ -143,8 +168,14 @@ export default function OdysseyShip({ position = [0, 0, 0], scale = 1 }) {
           <OdysseyPart key={part.id} part={{ ...part, position: [part.position[0] + 20, part.position[1], part.position[2]] }} textures={textures} />
         ))}
       </group>
-      <pointLight color={REACTOR_COLOR} intensity={1.2} distance={160} position={[70, 0, 0]} />
-      <pointLight color={EXHAUST_COLOR} intensity={1.6} distance={200} position={[170, 0, 0]} />
+      {/* Additive cores: the reactor's orange heart and the
+          blue exhaust's bright centre (Dec 15 boost). */}
+      <EngineCore position={[72, 0, 0]} rotation={[0, 0, -Math.PI / 2]} radius={11} length={58} color={REACTOR_COLOR} opacity={0.4} phase={1.3} />
+      <EngineCore position={[170, 0, 0]} rotation={[0, 0, -Math.PI / 2]} radius={12} length={42} color={EXHAUST_COLOR} opacity={0.55} />
+      <RunningLights points={ASTRAEUS_RUNNING_LIGHTS} size={2.2} />
+      <FarHalo position={[0, 0, 0]} radius={70} color={SHIP_EXTERIOR_GLOW.astraeus.halo} />
+      <pointLight ref={reactorLightRef} color={REACTOR_COLOR} intensity={SHIP_POINT_LIGHTS.astraeus.reactor.intensity} distance={SHIP_POINT_LIGHTS.astraeus.reactor.distance} decay={2} position={[70, 0, 0]} />
+      <pointLight ref={exhaustLightRef} color={EXHAUST_COLOR} intensity={SHIP_POINT_LIGHTS.astraeus.exhaust.intensity} distance={SHIP_POINT_LIGHTS.astraeus.exhaust.distance} decay={2} position={[170, 0, 0]} />
     </group>
   );
 }

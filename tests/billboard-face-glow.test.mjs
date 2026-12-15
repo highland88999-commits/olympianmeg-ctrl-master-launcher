@@ -17,7 +17,17 @@
 // so the same graphic reads on every face from every angle with no
 // lighting or specular to wash it out — and its COLOUR rides the
 // unified ramp (colorScale), so it still matches the planets at every
-// distance. Run: node tests/billboard-face-glow.test.mjs (repo root).
+// distance.
+//
+// LATE-TEXTURE TRAP (Dec 15, 2026 — "Coca-Cola ad only on one
+// billboard face"): all 96 faces carry the banner, but the face
+// material first compiled WITHOUT a map (the banner loads async)
+// and a map assigned later is ignored by the compiled shader (no
+// needsUpdate) — the colour flipped white and left a white
+// rectangle; only a face first rendered after the load showed the
+// banner. House fix (EarthKart orb / MoonScene flag): key-remount
+// the material on texture presence, so it is created WITH the map.
+// Run: node tests/billboard-face-glow.test.mjs (repo root).
 // No browser, no network — asserts on the wired source (same grep
 // style as the hub suites) and on the shared glow math.
 //
@@ -29,6 +39,12 @@
 //   a white colour once the texture lands (dark navy until then, so
 //   an unloaded face never glows early and never reads white),
 //   toneMapped false, and fog={false}. No emissiveMap, no emissive.
+// - The image face key-remounts on texture presence
+//   (key={faceTex ? 'face-textured' : 'face-plain'}) so a late
+//   banner is never ignored by a shader compiled without a map;
+//   hover is not in the key (hovering re-colours, never remounts),
+//   and no dispose={null} blocks R3F disposing the old material
+//   (the texture is cache-owned and untouched by the remount).
 // - The face registers with the glow driver with { colorScale: true },
 //   anchored to its own mesh, and re-registers when the face texture,
 //   the video branch or the hover state flips.
@@ -68,13 +84,19 @@ t('GodTower no longer imports PLANET_SURFACE_EMISSIVE_INTENSITY (no emissive on 
 
 // --- the image face is a basic material wearing the banner's exact pixels ---
 t('image face is a basic material with map={faceTex}',
-  /<meshBasicMaterial\n\s+ref=\{faceMatRef\}\n\s+map=\{faceTex \|\| undefined\}/.test(godTower));
+  /<meshBasicMaterial\n\s+key=\{faceTex \? 'face-textured' : 'face-plain'\}\n\s+ref=\{faceMatRef\}\n\s+map=\{faceTex \|\| undefined\}/.test(godTower));
+t('image face key-remounts on texture presence (late banner never ignored)',
+  /key=\{faceTex \? 'face-textured' : 'face-plain'\}/.test(godTower));
+t('hover is not in the remount key (hovering re-colours, never remounts)',
+  !/key=\{[^}]*hovered/.test(godTower));
+t('no dispose={null} blocks R3F disposing the remounted-away material',
+  !/dispose=\{null\}/.test(godTower));
 t('image face colour is white once the texture lands, dark navy until then',
   /color=\{faceTex \? \(hovered \? '#dddddd' : '#ffffff'\) : '#0a0f1e'\}/.test(godTower));
 t('image face is unlit (toneMapped false)',
-  /<meshBasicMaterial\n\s+ref=\{faceMatRef\}[\s\S]{0,300}?toneMapped=\{false\}/.test(godTower));
+  /<meshBasicMaterial\n\s+key=\{faceTex \? 'face-textured' : 'face-plain'\}\n\s+ref=\{faceMatRef\}[\s\S]{0,300}?toneMapped=\{false\}/.test(godTower));
 t('image face ignores fog (fog={false})',
-  /<meshBasicMaterial\n\s+ref=\{faceMatRef\}[\s\S]{0,300}?fog=\{false\}/.test(godTower));
+  /<meshBasicMaterial\n\s+key=\{faceTex \? 'face-textured' : 'face-plain'\}\n\s+ref=\{faceMatRef\}[\s\S]{0,300}?fog=\{false\}/.test(godTower));
 t('image face carries no emissiveMap (the old standard-material pattern is gone)',
   !/emissiveMap=\{faceTex/.test(godTower));
 t('image face carries no emissive (the old standard-material pattern is gone)',

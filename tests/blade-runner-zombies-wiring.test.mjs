@@ -195,7 +195,7 @@ test('source wiring: page, world3d, scene, HUD', () => {
     'get zombies()',
     'get zombieSites()',
     'setTimeout(() => setInfoHidden(true), 7000)',
-    'aria-label="Show world info"',
+    "'Show world info'", // INFO orb aria label (Dec 15: plain circle orb, no invisible zone)
     '<ZombiesHud',
     'zombiesRef={zombiesRef}',
   ]) assert.ok(page.includes(needle), `page missing: ${needle}`);

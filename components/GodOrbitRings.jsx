@@ -49,6 +49,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { registerGlowMaterial } from '../lib/glow-distance';
 import { useDistanceGlowMaterial } from './GlowDistanceDriver';
+import PlanetBeacon from './PlanetBeacon';
 import { Text, Billboard } from '@react-three/drei';
 import * as THREE from 'three';
 import {
@@ -405,8 +406,14 @@ function HubOrbitItem({ item, textures }) {
         {/* Hub graphics (Dec 8, 2026): the item wrap, map AND emissiveMap
             at the existing 0.35 — the light under the wrap so it reads
             from a distance. Colour white so the graphic reads true. */}
-        <meshStandardMaterial ref={itemMatRef} map={wrapTextureForHub(textures, 'hub-orbit-item') || undefined} emissiveMap={wrapTextureForHub(textures, 'hub-orbit-item') || undefined} color="#ffffff" emissive="#ffffff" emissiveIntensity={0.35} roughness={0.6} metalness={0.1} />
+        {/* fog={false} (ships/planets glow round, Dec 15, 2026): hub
+            items ride the far rings — the hub fog ate their hulls
+            like the god planets' before Dec 9. God planets untouched. */}
+        <meshStandardMaterial ref={itemMatRef} map={wrapTextureForHub(textures, 'hub-orbit-item') || undefined} emissiveMap={wrapTextureForHub(textures, 'hub-orbit-item') || undefined} color="#ffffff" emissive="#ffffff" emissiveIntensity={0.35} roughness={0.6} metalness={0.1} fog={false} />
       </mesh>
+      {/* Far beacon (Dec 15), tinted the item's green ring colour
+          (derived tint — items carry no colour field). */}
+      <PlanetBeacon radius={size} color="#5aff8a" />
       <mesh rotation-x={Math.PI / 2}>
         <torusGeometry args={[size + 2.5, 0.5, 8, 64]} />
         {/* Hub graphics (Dec 8, 2026): the green glow band. The graphic

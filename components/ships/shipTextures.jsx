@@ -19,6 +19,7 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import { useTexture } from '@react-three/drei';
 import { texturePath } from '../../lib/textures/catalog';
+import { SHIP_GLOW_MASKS } from '../../lib/ships/glow-art';
 import {
   SHIP_WRAP_PLAN,
   shipWrapTextureId,
@@ -45,7 +46,7 @@ export function shipCatalogIds(ship, kind = 'all') {
 /** Load a ship's wrap textures once: { catalogId: THREE.Texture }.
  *  Missing paths resolve to null in the map (never a crash). */
 export function useShipWrapTextures(ship, kind = 'all') {
-  const ids = useMemo(() => shipCatalogIds(ship, kind), [ship, kind]);
+  const ids = useMemo(() => [...shipCatalogIds(ship, kind), ...Object.values(SHIP_GLOW_MASKS)], [ship, kind]);
   const urls = useMemo(
     () => ids.map((id) => texturePath(id)).filter(Boolean),
     [ids],
@@ -82,19 +83,37 @@ export function wrapTextureFor(textures, ship, surface) {
 /** A cloned texture tiled every TILE_M metres, mirrored at every
  *  edge — the Blade Runner interior tile pattern (one tile per
  *  interior part, repeating every 4 m). The clone keeps the shared
- *  load intact while the repeat stays per-mesh. */
+ *  load intact while the repeat stays per-mesh.
+ *
+ *  MEMOISED (Dec 15 visual boost): clones are cached per source
+ *  texture + tile counts, so a room's map and emissiveMap share
+ *  ONE clone (the interior emissive lift), wall segments of the
+ *  same size share, and re-renders never mint fresh GPU
+ *  textures. The cache is bounded by the wrap plan's surfaces x
+ *  the room model's distinct sizes. */
 export const SHIP_INTERIOR_TILE_M = 4;
+
+const tiledCache = new WeakMap();
 
 export function tiledTexture(tex, widthM, heightM) {
   if (!tex) return null;
-  const t = tex.clone();
-  t.wrapS = THREE.MirroredRepeatWrapping;
-  t.wrapT = THREE.MirroredRepeatWrapping;
-  t.repeat.set(
-    Math.max(1, Math.round(widthM / SHIP_INTERIOR_TILE_M)),
-    Math.max(1, Math.round(heightM / SHIP_INTERIOR_TILE_M)),
-  );
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.needsUpdate = true;
+  const rx = Math.max(1, Math.round(widthM / SHIP_INTERIOR_TILE_M));
+  const ry = Math.max(1, Math.round(heightM / SHIP_INTERIOR_TILE_M));
+  let bySize = tiledCache.get(tex);
+  if (!bySize) {
+    bySize = new Map();
+    tiledCache.set(tex, bySize);
+  }
+  const key = `${rx}x${ry}`;
+  let t = bySize.get(key);
+  if (!t) {
+    t = tex.clone();
+    t.wrapS = THREE.MirroredRepeatWrapping;
+    t.wrapT = THREE.MirroredRepeatWrapping;
+    t.repeat.set(rx, ry);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.needsUpdate = true;
+    bySize.set(key, t);
+  }
   return t;
 }

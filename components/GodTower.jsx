@@ -699,7 +699,8 @@ function TowerAdPanel({ slot, stakeTex, color, onLaunchExternal, badgeNumber, ba
   // the texture has landed (the colour is dark navy until then), so
   // a face that has not loaded never glows early. A plain effect,
   // not useDistanceGlowMaterial: that hook registers once, but
-  // this face's material remounts when the video branch flips —
+  // this face's material remounts when the video branch flips and
+  // when the face texture lands (the key-remount below) —
   // re-running on the face texture, the video-ready flag and the
   // hover state re-registers the fresh instance (and the cleanup
   // unregisters the old one when the video takes over). Hover is a
@@ -813,8 +814,24 @@ function TowerAdPanel({ slot, stakeTex, color, onLaunchExternal, badgeNumber, ba
           // would swallow 91.6% of the face at ring-2 distance
           // (~983 units). Colour is dark navy until the texture
           // lands, so an unloaded face never glows early and never
-          // reads white.
+          // reads white. Key-remount on texture presence (house
+          // pattern, EarthKart orb / MoonScene flag): the banner
+          // loads async, and a material that first compiled
+          // without a map keeps ignoring a map assigned later
+          // (no needsUpdate), so the colour flipping white left a
+          // white rectangle on every face first rendered before
+          // the load — only a face first rendered after it showed
+          // the banner ("Coca-Cola on only one face", Dec 15).
+          // The key flips plain -> textured when the texture
+          // lands, so the fresh material is created WITH the map
+          // and compiles with it. Hover is deliberately not in
+          // the key: hovering only re-colours, never remounts.
+          // The glow effect above re-runs on faceTex, so the
+          // remounted material re-registers (cleanup unregisters
+          // the old one); R3F disposes the unmounted material,
+          // and the texture itself is cache-owned, untouched.
           <meshBasicMaterial
+            key={faceTex ? 'face-textured' : 'face-plain'}
             ref={faceMatRef}
             map={faceTex || undefined}
             color={faceTex ? (hovered ? '#dddddd' : '#ffffff') : '#0a0f1e'}

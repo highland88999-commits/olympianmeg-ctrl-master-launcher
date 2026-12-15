@@ -36,7 +36,7 @@ import OneWayMirror from './OneWayMirror';
 import { shipInterior, SHIP_ARCHWAY_WIDTH_M, CONSOLE_BODY_SURFACES, shipOrbCabinet, SHIP_ORB_CABINET_WIDTH, SHIP_ORB_CABINET_HEIGHT, SHIP_ORB_CABINET_DEPTH, SHIP_ORB_CABINET_SLOT_SPACING } from '../../lib/ships/interiors';
 import { shipInteriorSections, sectionForRoom, visibleSectionsForPosition } from '../../lib/ships/sections';
 import { useShipWrapTextures, wrapTextureFor, tiledTexture } from './shipTextures';
-import { INTERIOR_LIGHTING } from '../../lib/ships/glow';
+import { INTERIOR_LIGHTING, interiorRoomLight } from '../../lib/ships/glow';
 import { texturePath } from '../../lib/textures/catalog';
 import {
   ORB_RADIUS,
@@ -203,11 +203,17 @@ function RoomWalls({ room, wallTex, windowSpec = null }) {
   };
   // The wall material for a solid piece (sill/lintel wear the same
   // wrap or plain tint as the wall segments around them).
-  const wallMat = (len, h) => (wallTex ? (
-    <meshStandardMaterial map={tiledTexture(wallTex, len, h)} color="#ffffff" roughness={0.7} metalness={0.4} />
-  ) : (
-    <meshStandardMaterial color="#2e2822" roughness={0.8} metalness={0.3} />
-  ));
+  // EMISSIVE LIFT (Dec 15 boost): emissiveMap is the SAME
+  // memoised tiled clone as the map, at the dark wrapEmissive
+  // colour, so corners never read pitch black. The distance-
+  // glow driver ramps its intensity to the 0.6 near floor.
+  const wallMat = (len, h) => {
+    if (!wallTex) {
+      return <meshStandardMaterial color="#2e2822" emissive={INTERIOR_LIGHTING.wrapEmissive} emissiveIntensity={1} roughness={0.8} metalness={0.3} />;
+    }
+    const tiled = tiledTexture(wallTex, len, h);
+    return <meshStandardMaterial map={tiled} emissiveMap={tiled} emissive={INTERIOR_LIGHTING.wrapEmissive} emissiveIntensity={1} color="#ffffff" roughness={0.7} metalness={0.3} />;
+  };
   const walls = [];
   const y = room.y0 + room.h / 2;
   // North + south walls run along x (length = room.w).
@@ -273,20 +279,25 @@ function RoomWalls({ room, wallTex, windowSpec = null }) {
   return <>{walls}</>;
 }
 
-function RoomMesh({ room, textures, shipId, catalogShipId, onExit, orbProps }) {
+function RoomMesh({ room, textures, shipId, catalogShipId, onExit, orbProps, lightRef }) {
   const floorTex = wrapTextureFor(textures, shipId, room.floor);
   const wallTex = wrapTextureFor(textures, shipId, room.wall);
   const win = shipCockpitWindow(shipId);
   const windowSpec = win && win.room === room.id ? win : null;
+  // Per-room light colour (Dec 15 boost): farm grow, food warm,
+  // med cool, cockpit dim blue, reactor orange, halls neutral.
+  const roomLight = interiorRoomLight(room.id);
+  const floorTiled = floorTex ? tiledTexture(floorTex, room.w, room.d) : null;
   return (
     <group>
-      {/* Floor — the room's floor wrap, tiled every 4 m. */}
+      {/* Floor — the room's floor wrap, tiled every 4 m, with
+          the emissive lift (same clone as map + emissiveMap). */}
       <mesh position={[room.x, room.y0 - 0.1, room.z]}>
         <boxGeometry args={[room.w, 0.2, room.d]} />
-        {floorTex ? (
-          <meshStandardMaterial map={tiledTexture(floorTex, room.w, room.d)} color="#ffffff" roughness={0.8} metalness={0.2} />
+        {floorTiled ? (
+          <meshStandardMaterial map={floorTiled} emissiveMap={floorTiled} emissive={INTERIOR_LIGHTING.wrapEmissive} emissiveIntensity={1} color="#ffffff" roughness={0.8} metalness={0.2} />
         ) : (
-          <meshStandardMaterial color="#2a2f38" roughness={0.8} metalness={0.3} />
+          <meshStandardMaterial color="#2a2f38" emissive={INTERIOR_LIGHTING.wrapEmissive} emissiveIntensity={1} roughness={0.8} metalness={0.3} />
         )}
       </mesh>
       {/* Ceiling — plain dark (the plan names no ceiling graphic). */}
@@ -294,17 +305,28 @@ function RoomMesh({ room, textures, shipId, catalogShipId, onExit, orbProps }) {
         <boxGeometry args={[room.w, 0.2, room.d]} />
         <meshStandardMaterial color="#1c1a17" roughness={0.9} metalness={0.2} />
       </mesh>
+      {/* Ceiling light strips (Dec 15 boost): thin emissive-
+          basic bars in the room's light colour, so every room
+          reads lit even where the point light falls off.
+          toneMapped:false — flagged with the running lights. */}
+      {[-room.d / 4, room.d / 4].map((dz) => (
+        <mesh key={`strip-${dz}`} position={[room.x, room.y0 + room.h - 0.05, room.z + dz]} raycast={() => null}>
+          <boxGeometry args={[room.w * 0.8, 0.06, 0.18]} />
+          <meshBasicMaterial color={roomLight.color} toneMapped={false} fog={false} />
+        </mesh>
+      ))}
       <RoomWalls room={room} wallTex={wallTex} windowSpec={windowSpec} />
       {/* Props — simple boxes, wrapped where the plan names a surface. */}
       {room.props.map((p, i) => {
         const pTex = wrapTextureFor(textures, shipId, p.surface);
+        const pTiled = pTex ? tiledTexture(pTex, Math.max(p.w, p.d), p.h) : null;
         return (
           <mesh key={`${p.kind}-${i}`} position={[room.x + p.x, room.y0 + p.h / 2, room.z + p.z]}>
             <boxGeometry args={[p.w, p.h, p.d]} />
-            {pTex ? (
-              <meshStandardMaterial map={tiledTexture(pTex, Math.max(p.w, p.d), p.h)} color="#ffffff" roughness={0.7} metalness={0.3} />
+            {pTiled ? (
+              <meshStandardMaterial map={pTiled} emissiveMap={pTiled} emissive={INTERIOR_LIGHTING.wrapEmissive} emissiveIntensity={1} color="#ffffff" roughness={0.7} metalness={0.3} />
             ) : (
-              <meshStandardMaterial color="#3a4048" roughness={0.7} metalness={0.4} />
+              <meshStandardMaterial color="#3a4048" emissive={INTERIOR_LIGHTING.wrapEmissive} emissiveIntensity={1} roughness={0.7} metalness={0.3} />
             )}
           </mesh>
         );
@@ -324,11 +346,11 @@ function RoomMesh({ room, textures, shipId, catalogShipId, onExit, orbProps }) {
           onTakeOrb={orbProps ? orbProps.onTakeOrb : null}
         />
       )}
-      {/* Warm light — the console's glow and the room's lamps.
-          One per room, reach = room width + 8 (room-sized —
-          it never lights the next room). Raised 0.4 -> 0.6
-          this round so big-room corners read. */}
-      <pointLight color={INTERIOR_LIGHTING.room.color} intensity={INTERIOR_LIGHTING.room.intensity} distance={room.w + INTERIOR_LIGHTING.room.distanceExtra} position={[room.x, room.y0 + room.h - 1, room.z]} />
+      {/* The room's light in its own colour, physical intensity
+          (Dec 15 boost — was 0.6, ~nothing across a room).
+          Reach = room width + 8. The scene pools these: only
+          the <=6 nearest rooms burn (see useFrame). */}
+      <pointLight ref={lightRef} color={roomLight.color} intensity={roomLight.intensity} distance={room.w + INTERIOR_LIGHTING.room.distanceExtra} decay={INTERIOR_LIGHTING.room.decay} position={[room.x, room.y0 + room.h - 1, room.z]} />
     </group>
   );
 }
@@ -411,6 +433,7 @@ export default function ShipInteriorScene({ shipId = 'astraeus', position = [0, 
   const firstSectionId = firstRoom ? sectionForRoom(shipId, firstRoom.id) : null;
   const sectionRefs = useRef({});
   const stairRefs = useRef({});
+  const roomLightRefs = useRef({});
   useFrame((state) => {
     // The hub camera IS the walker; the scene sits at the
     // pocket, so the local position is the camera minus the
@@ -437,6 +460,26 @@ export default function ShipInteriorScene({ shipId = 'astraeus', position = [0, 
     for (const [id, g] of Object.entries(sectionRefs.current)) {
       if (g) g.visible = visible.includes(id);
     }
+    // LIGHT POOL (Dec 15 boost): at most poolMax (6) room
+    // lights on — the nearest rooms to the walker, among the
+    // sections actually rendering. The rest visible=false, out
+    // of the shader light count (stair lights stay section-
+    // gated on top). Sorting <=10 rooms per frame is trivial.
+    const pool = [];
+    for (const section of sections) {
+      if (!visible.includes(section.id)) continue;
+      for (const roomId of section.rooms) {
+        const room = interior.rooms.find((r) => r.id === roomId);
+        const light = roomLightRefs.current[roomId];
+        if (!room || !light) continue;
+        const dx = room.x - local.x;
+        const dy = room.y0 + room.h / 2 - local.y;
+        const dz = room.z - local.z;
+        pool.push({ light, distSq: dx * dx + dy * dy + dz * dz });
+      }
+    }
+    pool.sort((a, b) => a.distSq - b.distSq);
+    pool.forEach((entry, i) => { entry.light.visible = i < INTERIOR_LIGHTING.poolMax; });
     // A stair renders when either endpoint's section renders.
     for (const stair of interior.stairs || []) {
       const g = stairRefs.current[stair.id];
@@ -461,7 +504,7 @@ export default function ShipInteriorScene({ shipId = 'astraeus', position = [0, 
           {section.rooms.map((roomId) => {
             const room = interior.rooms.find((r) => r.id === roomId);
             return room ? (
-              <RoomMesh key={room.id} room={room} textures={textures} shipId={shipId} catalogShipId={catalogShipId} onExit={onExit} orbProps={orbProps} />
+              <RoomMesh key={room.id} room={room} textures={textures} shipId={shipId} catalogShipId={catalogShipId} onExit={onExit} orbProps={orbProps} lightRef={(el) => { roomLightRefs.current[room.id] = el; }} />
             ) : null;
           })}
           {/* The memory-orb cabinet, in its room's section — it
@@ -525,10 +568,10 @@ export default function ShipInteriorScene({ shipId = 'astraeus', position = [0, 
               <boxGeometry args={[slopeLen, 0.3, stair.w]} />
               <meshStandardMaterial color="#3a4048" roughness={0.8} metalness={0.3} />
             </mesh>
-            {/* Stair light (Venus Port round, Dec 8) — the ramps
-                had no light of their own. One small warm
-                light mid-ramp, reach 10, so the climb reads. */}
-            <pointLight color={INTERIOR_LIGHTING.stair.color} intensity={INTERIOR_LIGHTING.stair.intensity} distance={INTERIOR_LIGHTING.stair.distance} position={[stair.x + stair.len / 2, yLow + stair.rise / 2 + 1.5, stair.z]} />
+            {/* Stair light — one small warm light mid-ramp so
+                the climb reads; physical intensity since the
+                Dec 15 boost (6, reach 12). */}
+            <pointLight color={INTERIOR_LIGHTING.stair.color} intensity={INTERIOR_LIGHTING.stair.intensity} distance={INTERIOR_LIGHTING.stair.distance} decay={INTERIOR_LIGHTING.stair.decay} position={[stair.x + stair.len / 2, yLow + stair.rise / 2 + 1.5, stair.z]} />
           </group>
         );
       })}

@@ -1720,13 +1720,16 @@ function NexusHub() {
         </button>
       )}
 
-      {/* SOLAR SUITE orb (Merlin, Dec 12, 2026 — Round 1): plain
+      {/* HUB SOLAR ORB (Merlin, Dec 12 + Dec 15, 2026): plain
           circle orb, right column bottom 284 — the 92 px gap
           between the home orb's top (272) and the angle-view orb
           (364), 12 px clearance above home, 24 below angle view.
-          Appears only past the hub boundary; the component stands
-          itself down inside it. */}
-      {(user || cloudOffline) && (appState === 'hub_freeroam' || appState === 'on_glider' || appState === 'on_bike') && !showEarthVehicleSelect && (
+          Dec 15: direct link on the hub — always shown in hub
+          freeroam (signed-out too, menu reads honest), tap opens
+          Create / Mars 2 / Jupiter 1 / Go to Ship. Merlin's
+          explicit exception to the master-portal rule; placement
+          reuses the solar slot, reversible. */}
+      {(appState === 'hub_freeroam' || appState === 'on_glider' || appState === 'on_bike') && !showEarthVehicleSelect && (
         <SolarSuite positionRef={solarPosRef} pastBoundary={pastHubBoundary} user={user} />
       )}
 

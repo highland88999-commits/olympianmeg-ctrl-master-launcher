@@ -38,9 +38,11 @@
 
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { SHIP_INTERIOR_POCKET, airlockPortalForEntry } from '../../lib/ships/mount';
+import { AIRLOCK_LIGHT } from '../../lib/ships/glow';
+import { useExteriorLights } from './ShipGlowFx';
 import ShipInteriorScene from './ShipInteriorScene';
 
 /** Olympus gold — the airlock neon (matches the interior exit frame). */
@@ -78,9 +80,15 @@ function ShipPortalFrame({ portal, hidden = false, onBoardShip = null }) {
     () => namePlateTexture(`${portal.interiorId} — airlock`, SHIP_PORTAL_NEON),
     [portal.interiorId],
   );
+  const groupRef = useRef(null);
+  const lightRef = useRef(null);
+  // Gold airlock light, physical intensity (Dec 15 boost),
+  // distance-gated — nearest frame only (lib exterior gate).
+  useExteriorLights(`airlock-${portal.shipId}`, 'airlock', groupRef, [lightRef]);
   const ry = Math.atan2(portal.normal.x, portal.normal.z);
   return (
     <group
+      ref={groupRef}
       position={[portal.x, portal.y0, portal.z]}
       rotation-y={ry}
       visible={!hidden}
@@ -92,17 +100,20 @@ function ShipPortalFrame({ portal, hidden = false, onBoardShip = null }) {
       {/* glow face */}
       <mesh position={[0, 2, 0.02]}>
         <planeGeometry args={[2.7, 3.7]} />
-        <meshBasicMaterial color={SHIP_PORTAL_NEON} transparent opacity={0.16} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
+        <meshBasicMaterial color={SHIP_PORTAL_NEON} transparent opacity={0.16} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} fog={false} />
       </mesh>
       {/* neon frame: 4 bars, 3 m wide x 4 m tall */}
-      <mesh position={[0, 3.95, 0.05]}><boxGeometry args={[3.2, 0.12, 0.12]} /><meshBasicMaterial color={SHIP_PORTAL_NEON} toneMapped={false} /></mesh>
-      <mesh position={[0, 0.05, 0.05]}><boxGeometry args={[3.2, 0.12, 0.12]} /><meshBasicMaterial color={SHIP_PORTAL_NEON} toneMapped={false} /></mesh>
-      <mesh position={[-1.55, 2, 0.05]}><boxGeometry args={[0.12, 4, 0.12]} /><meshBasicMaterial color={SHIP_PORTAL_NEON} toneMapped={false} /></mesh>
-      <mesh position={[1.55, 2, 0.05]}><boxGeometry args={[0.12, 4, 0.12]} /><meshBasicMaterial color={SHIP_PORTAL_NEON} toneMapped={false} /></mesh>
+      <mesh position={[0, 3.95, 0.05]}><boxGeometry args={[3.2, 0.12, 0.12]} /><meshBasicMaterial color={SHIP_PORTAL_NEON} toneMapped={false} fog={false} /></mesh>
+      <mesh position={[0, 0.05, 0.05]}><boxGeometry args={[3.2, 0.12, 0.12]} /><meshBasicMaterial color={SHIP_PORTAL_NEON} toneMapped={false} fog={false} /></mesh>
+      <mesh position={[-1.55, 2, 0.05]}><boxGeometry args={[0.12, 4, 0.12]} /><meshBasicMaterial color={SHIP_PORTAL_NEON} toneMapped={false} fog={false} /></mesh>
+      <mesh position={[1.55, 2, 0.05]}><boxGeometry args={[0.12, 4, 0.12]} /><meshBasicMaterial color={SHIP_PORTAL_NEON} toneMapped={false} fog={false} /></mesh>
+      {/* Gold spill in front of the frame (Dec 15 boost) — the
+          nearest frame only, gated in lib/ships/glow.js. */}
+      <pointLight ref={lightRef} color={AIRLOCK_LIGHT.color} intensity={AIRLOCK_LIGHT.intensity} distance={AIRLOCK_LIGHT.distance} decay={2} position={[0, 2, 1.4]} />
       {/* name plate above the frame */}
       <mesh position={[0, 4.7, 0.05]}>
         <planeGeometry args={[4.4, 0.82]} />
-        <meshBasicMaterial map={plateTex} transparent toneMapped={false} />
+        <meshBasicMaterial map={plateTex} transparent toneMapped={false} fog={false} />
       </mesh>
     </group>
   );

@@ -32,20 +32,79 @@ const DAY = {
 };
 
 const NIGHT = {
-  bg: new THREE.Color(0x060a16),
+  bg: new THREE.Color(0x101c30),
   hemiSky: new THREE.Color(0x2a3a5f),
   hemiGround: new THREE.Color(0x0c0e14),
-  hemiInt: 0.4,
+  hemiInt: 0.62,
   sunColor: new THREE.Color(0x9fb6ff),
   sunInt: 0.35,
-  groundColor: new THREE.Color(0x23282c),
-  waterColor: new THREE.Color(0x0a1830),
+  groundColor: new THREE.Color(0x39424a),
+  waterColor: new THREE.Color(0x16324e),
   stars: 1,
   torch: 55,
   flameGlow: 2.0,
 };
 
 const CENTER = new THREE.Vector3(0, 6.5, 0);
+
+// Placeholder wraps (Merlin, Dec 15 2026 — Lady Liberty needs
+// wraps; real art in the god-planets graphics package). Seeded
+// canvas paint: verdigris patina with copper streaks, pedestal
+// stone, gold-leaf flame, harbour water, plaza stone. Mirrored
+// repeat so edges never seam; drop-in replaced when art returns.
+function paintLibertyWrap(kind) {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size; canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  let seed = kind.length * 7919 + 13;
+  const rand = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+  const palettes = {
+    patina: ['#4d7a66', '#5d8a72', '#3e6656', '#7fae94', '#8a6a4a'],
+    stone: ['#8d877c', '#7c766b', '#9b958a', '#6e685f', '#a49d90'],
+    gold: ['#d9a83c', '#eec25e', '#c08f2a', '#f7dc8a', '#a87820'],
+    water: ['#2e5a7c', '#38698c', '#264e6c', '#4a7fa3', '#1f425e'],
+    plaza: ['#5c665e', '#4e584f', '#6a746a', '#434d45', '#788276'],
+  };
+  const pal = palettes[kind] || palettes.stone;
+  ctx.fillStyle = pal[0]; ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 420; i++) {
+    const x = rand() * size, y = rand() * size, r = 4 + rand() * 34;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    const c = pal[1 + Math.floor(rand() * (pal.length - 1))];
+    g.addColorStop(0, c + '55'); g.addColorStop(1, c + '00');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  if (kind === 'patina' || kind === 'stone') {
+    ctx.strokeStyle = 'rgba(30,40,34,0.18)'; ctx.lineWidth = 1;
+    for (let i = 0; i < 40; i++) {
+      const x = rand() * size;
+      ctx.beginPath(); ctx.moveTo(x, rand() * size * 0.4);
+      ctx.lineTo(x + (rand() - 0.5) * 8, size * (0.5 + rand() * 0.5)); ctx.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.MirroredRepeatWrapping;
+  tex.wrapT = THREE.MirroredRepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function applyLibertyWraps(root) {
+  const wraps = { patina: paintLibertyWrap('patina'), stone: paintLibertyWrap('stone'), gold: paintLibertyWrap('gold') };
+  root.traverse((obj) => {
+    if (!obj.isMesh) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const m of mats) {
+      if (!m || m.map) continue;
+      if (m.name === 'verdigris-copper') m.map = wraps.patina;
+      else if (m.name === 'pedestal-stone') m.map = wraps.stone;
+      else if (m.name === 'gold-flame') m.map = wraps.gold;
+      if (m.map) { m.color.set(0xffffff); m.needsUpdate = true; }
+    }
+  });
+}
 const MAX_DPR = 2;
 
 function findGoldMaterial(root) {
@@ -107,15 +166,17 @@ export function createLibertyScene(canvas, opts = {}) {
   // --- island: stone plaza disc on dark harbor water ---
   const water = new THREE.Mesh(
     new THREE.CircleGeometry(160, 48),
-    new THREE.MeshStandardMaterial({ color: DAY.waterColor.clone(), roughness: 0.85, metalness: 0.05 })
+    new THREE.MeshStandardMaterial({ map: paintLibertyWrap('water'), color: DAY.waterColor.clone(), roughness: 0.85, metalness: 0.05 })
   );
+  water.material.map.repeat.set(24, 24);
   water.rotation.x = -Math.PI / 2;
   water.position.y = -0.35;
   scene.add(water);
   const plaza = new THREE.Mesh(
     new THREE.CircleGeometry(10.5, 40),
-    new THREE.MeshStandardMaterial({ color: DAY.groundColor.clone(), roughness: 0.95, metalness: 0 })
+    new THREE.MeshStandardMaterial({ map: paintLibertyWrap('plaza'), color: DAY.groundColor.clone(), roughness: 0.95, metalness: 0 })
   );
+  plaza.material.map.repeat.set(6, 6);
   plaza.rotation.x = -Math.PI / 2;
   plaza.position.y = 0;
   scene.add(plaza);
@@ -155,6 +216,7 @@ export function createLibertyScene(canvas, opts = {}) {
       .loadAsync(blobUrl)
       .then((gltf) => {
         statue = gltf.scene;
+        applyLibertyWraps(statue);
         scene.add(statue);
         goldMat = findGoldMaterial(statue);
         if (goldMat && goldMat.emissive) {

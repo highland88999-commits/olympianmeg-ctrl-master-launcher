@@ -37,8 +37,10 @@ import { useFrame } from '@react-three/fiber';
 import { useDistanceGlowGroup } from '../GlowDistanceDriver';
 import { ROTARY_VERSIONS, POD_COUNT, podAngleAt, hallAngles } from '../../lib/ships/rotary';
 import { ixionSurfaceForMesh } from '../../lib/ships/wraps';
-import { SHIP_EXTERIOR_GLOW, IXION_RING_DECK_GLOW, BOOSTER_FLOW, scrollFlowTexture } from '../../lib/ships/glow';
+import { SHIP_EXTERIOR_GLOW, IXION_RING_DECK_GLOW, SHIP_POINT_LIGHTS, BOOSTER_FLOW, scrollFlowTexture } from '../../lib/ships/glow';
+import { RunningLights, FarHalo, useExteriorLights } from './ShipGlowFx';
 import { useShipWrapTextures, wrapTextureFor } from './shipTextures';
+import { shipGlowMaskId } from '../../lib/ships/glow-art';
 import OneWayMirror from './OneWayMirror';
 
 /** Hull disc thickness (m) — thin, so the hollow sectors between
@@ -54,15 +56,17 @@ export const IXION_HOLLOW_ARC = Math.PI / 3;
 
 function wrapMaterial(textures, surface, plain, glow = SHIP_EXTERIOR_GLOW.ixion) {
   const tex = wrapTextureFor(textures, 'ixion', surface);
-  // HULL GLOW (Venus Port round, Dec 8): the wrapped hull emits
-  // the ship's track blue at low intensity — the wrap is the
-  // surface, the glow is the light. The ring-deck passes its
-  // own gold glow, so its gold trim line glows gold, not blue.
-  // The blue track torus keeps its own stronger glow below.
-  if (!tex) return <meshStandardMaterial {...plain} emissive={glow.emissive} emissiveIntensity={glow.emissiveIntensity} />;
+  const mask = textures[shipGlowMaskId(surface)] || null;
+  // HULL GLOW: the wrapped hull emits near-white cool (Dec 15
+  // boost — was saturated track blue filtering the wrap
+  // darker), fog:false like the god planets. The ring-deck
+  // passes its own saturated gold glow, so its gold trim line
+  // stays a true accent. The blue track torus keeps its own
+  // stronger glow below.
+  if (!tex) return <meshStandardMaterial {...plain} emissive={glow.emissive} emissiveIntensity={glow.emissiveIntensity} fog={false} />;
   // The wrap carries the colour; plain's roughness/metalness/side
   // (e.g. DoubleSide on the hollow-wall arcs) still apply.
-  return <meshStandardMaterial map={tex} emissiveMap={tex} color="#ffffff" emissive={glow.emissive} emissiveIntensity={glow.emissiveIntensity} roughness={plain.roughness ?? 0.55} metalness={plain.metalness ?? 0.7} side={plain.side} />;
+  return <meshStandardMaterial map={tex} emissiveMap={mask || tex} color="#ffffff" emissive={glow.emissive} emissiveIntensity={glow.emissiveIntensity} roughness={plain.roughness ?? 0.55} metalness={plain.metalness ?? 0.35} side={plain.side} fog={false} />;
 }
 
 export default function RotaryShip({ version = 'small', position = [0, 0, 0], scale = 1, launching = false }) {
@@ -70,6 +74,11 @@ export default function RotaryShip({ version = 'small', position = [0, 0, 0], sc
   const podRefs = useRef([]);
   const elapsedRef = useRef(0);
   const groupRef = useRef(null);
+  const cockpitLightRef = useRef(null);
+  const trackLightRef = useRef(null);
+  // Physical point lights, distance-gated + nearest-ship cap.
+  // Small and long can both be docked — distinct registry ids.
+  useExteriorLights(`ixion-${version}`, 'ship', groupRef, [cockpitLightRef, trackLightRef]);
   // GLOW RULE (Merlin, Dec 8): the hull glow and the blue track
   // brighten with distance, up to the one unified maximum.
   useDistanceGlowGroup(groupRef);
@@ -111,18 +120,18 @@ export default function RotaryShip({ version = 'small', position = [0, 0, 0], sc
           interior console wears its wrap in the interior scene. */}
       <mesh position={[0, 0.8, 0]}>
         <cylinderGeometry args={[spec.cockpitRadius * 0.7, spec.cockpitRadius * 0.8, 1.2, 16]} />
-        <meshStandardMaterial color="#1c2733" roughness={0.5} metalness={0.5} />
+        <meshStandardMaterial color="#1c2733" roughness={0.5} metalness={0.3} fog={false} />
       </mesh>
       {/* Hull disc — the main body (added this round; ixion-hull). */}
       <mesh position={[0, 0, 0]}>
         <cylinderGeometry args={[spec.ringRadius, spec.ringRadius, IXION_HULL_DISC_THICKNESS, 64]} />
-        {wrapMaterial(textures, ixionSurfaceForMesh('hull'), { color: '#3a4048', roughness: 0.6, metalness: 0.6 })}
+        {wrapMaterial(textures, ixionSurfaceForMesh('hull'), { color: '#3a4048', roughness: 0.6, metalness: 0.3 })}
       </mesh>
       {/* Belly underside (added this round; ixion-belly). The four
           soft landing-light discs live in the graphic itself. */}
       <mesh position={[0, -(IXION_HULL_DISC_THICKNESS / 2 + IXION_BELLY_THICKNESS / 2), 0]}>
         <cylinderGeometry args={[spec.ringRadius * 0.92, spec.ringRadius * 0.92, IXION_BELLY_THICKNESS, 64]} />
-        {wrapMaterial(textures, ixionSurfaceForMesh('belly'), { color: '#2a2f38', roughness: 0.7, metalness: 0.6 })}
+        {wrapMaterial(textures, ixionSurfaceForMesh('belly'), { color: '#2a2f38', roughness: 0.7, metalness: 0.3 })}
       </mesh>
       {/* Four halls (spokes) from the cockpit out to the ring. */}
       {hallAngles().map((angle, i) => (
@@ -132,7 +141,7 @@ export default function RotaryShip({ version = 'small', position = [0, 0, 0], sc
           rotation={[0, -angle, 0]}
         >
           <boxGeometry args={[spec.ringRadius, 2.2, spec.hallWidth]} />
-          {wrapMaterial(textures, ixionSurfaceForMesh('hall', i), { color: '#3a4048', roughness: 0.6, metalness: 0.6 })}
+          {wrapMaterial(textures, ixionSurfaceForMesh('hall', i), { color: '#3a4048', roughness: 0.6, metalness: 0.3 })}
         </mesh>
       ))}
       {/* Hollow-wall inner faces (added this round): open arc shells
@@ -145,7 +154,7 @@ export default function RotaryShip({ version = 'small', position = [0, 0, 0], sc
         return (
           <mesh key={`hollow-${i}`} position={[0, 0, 0]}>
             <cylinderGeometry args={[spec.ringRadius, spec.ringRadius, 2.2, 32, 1, true, thetaStart, IXION_HOLLOW_ARC]} />
-            {wrapMaterial(textures, ixionSurfaceForMesh('hollow-wall'), { color: '#3a4048', roughness: 0.6, metalness: 0.6, side: THREE.DoubleSide })}
+            {wrapMaterial(textures, ixionSurfaceForMesh('hollow-wall'), { color: '#3a4048', roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide })}
           </mesh>
         );
       })}
@@ -153,7 +162,7 @@ export default function RotaryShip({ version = 'small', position = [0, 0, 0], sc
           ring-deck (ixion-ring-deck, gold trim line in the graphic). */}
       <mesh rotation={[Math.PI / 2, 0, 0]}>
         <torusGeometry args={[spec.ringRadius, 3.2, 12, 64]} />
-        {wrapMaterial(textures, ixionSurfaceForMesh('ring-deck'), { color: '#4a4f57', roughness: 0.55, metalness: 0.7 }, IXION_RING_DECK_GLOW)}
+        {wrapMaterial(textures, ixionSurfaceForMesh('ring-deck'), { color: '#4a4f57', roughness: 0.55, metalness: 0.35 }, IXION_RING_DECK_GLOW)}
       </mesh>
       {/* Blue glowing energy arcs between the pods (magnetic track).
           The wrap is the dark track beneath; the blue glow stays a
@@ -161,9 +170,9 @@ export default function RotaryShip({ version = 'small', position = [0, 0, 0], sc
       <mesh rotation={[Math.PI / 2, 0, 0]}>
         <torusGeometry args={[spec.podRadius, 0.5, 8, 64]} />
         {trackTex ? (
-          <meshStandardMaterial map={trackTex} emissiveMap={trackTex} color="#ffffff" emissive="#3f8cff" emissiveIntensity={1.6} transparent opacity={0.8} />
+          <meshStandardMaterial map={trackTex} emissiveMap={trackTex} color="#ffffff" emissive="#3f8cff" emissiveIntensity={1.6} transparent opacity={0.8} fog={false} />
         ) : (
-          <meshStandardMaterial color="#3f8cff" emissive="#3f8cff" emissiveIntensity={1.6} transparent opacity={0.8} />
+          <meshStandardMaterial color="#3f8cff" emissive="#3f8cff" emissiveIntensity={1.6} transparent opacity={0.8} fog={false} />
         )}
       </mesh>
       {/* Four propeller pods on the magnetic track — no physical connection. */}
@@ -175,23 +184,51 @@ export default function RotaryShip({ version = 'small', position = [0, 0, 0], sc
         >
           <mesh>
             <boxGeometry args={[spec.podLength, 2.4, 4]} />
-            {wrapMaterial(textures, ixionSurfaceForMesh('pod', i), { color: '#4a4f57', roughness: 0.55, metalness: 0.7 })}
+            {wrapMaterial(textures, ixionSurfaceForMesh('pod', i), { color: '#4a4f57', roughness: 0.55, metalness: 0.35 })}
           </mesh>
           <mesh position={[spec.podLength / 2, 0, 0]}>
             <coneGeometry args={[2, 5, 12]} />
-            {wrapMaterial(textures, ixionSurfaceForMesh('pod', i), { color: '#6a7078', roughness: 0.5, metalness: 0.7 })}
+            {wrapMaterial(textures, ixionSurfaceForMesh('pod', i), { color: '#6a7078', roughness: 0.5, metalness: 0.35 })}
           </mesh>
           {launching && (
             <mesh position={[-spec.podLength / 2 - 4, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
               <coneGeometry args={[2.2, 9, 12]} />
-              <meshStandardMaterial color="#ff9a3c" emissive="#ff7a1a" emissiveIntensity={2} transparent opacity={0.9} />
+              <meshStandardMaterial color="#ff9a3c" emissive="#ff7a1a" emissiveIntensity={2} transparent opacity={0.9} fog={false} />
             </mesh>
           )}
         </group>
       ))}
-      {/* Cockpit interior glow — consoles and screens. */}
-      <pointLight color="#7fd4ff" intensity={0.5} distance={spec.ringRadius * 2} position={[0, 4, 0]} />
-      <pointLight color="#3f8cff" intensity={0.5} distance={spec.podRadius * 2} position={[0, 0, 0]} />
+      {/* Additive track core — the magnetic ring's bright heart
+          (Dec 15 boost; the Ixion's engine core is its track). */}
+      <mesh rotation={[Math.PI / 2, 0, 0]} raycast={() => null}>
+        <torusGeometry args={[spec.podRadius, 0.9, 8, 64]} />
+        <meshBasicMaterial color="#3f8cff" transparent opacity={0.32} depthWrite={false} fog={false} toneMapped={false} blending={THREE.AdditiveBlending} />
+      </mesh>
+      {/* Running lights: port red / starboard green on the rim,
+          white strobe over the cockpit, gold strip around the
+          ring-deck edge. Sized from the spec so small and long
+          read the same. */}
+      <RunningLights
+        size={Math.max(0.5, spec.ringRadius * 0.035)}
+        points={[
+          { position: [-spec.ringRadius, 2, 0], kind: 'port' },
+          { position: [spec.ringRadius, 2, 0], kind: 'starboard' },
+          { position: [0, spec.cockpitRadius + 3.5, 0], kind: 'strobe' },
+          ...Array.from({ length: 8 }, (_, i) => {
+            const a = (i / 8) * Math.PI * 2;
+            return {
+              position: [Math.cos(a) * (spec.ringRadius + 3.4), 0, Math.sin(a) * (spec.ringRadius + 3.4)],
+              kind: 'gold',
+              size: Math.max(0.35, spec.ringRadius * 0.025),
+            };
+          }),
+        ]}
+      />
+      <FarHalo position={[0, 0, 0]} radius={spec.podRadius + 6} color={SHIP_EXTERIOR_GLOW.ixion.halo} />
+      {/* Cockpit interior glow + track spill — physical
+          intensities since the Dec 15 boost. */}
+      <pointLight ref={cockpitLightRef} color="#7fd4ff" intensity={SHIP_POINT_LIGHTS.ixion.cockpit.intensity} distance={SHIP_POINT_LIGHTS.ixion.cockpit.distance} decay={2} position={[0, 4, 0]} />
+      <pointLight ref={trackLightRef} color="#3f8cff" intensity={SHIP_POINT_LIGHTS.ixion.track.intensity} distance={SHIP_POINT_LIGHTS.ixion.track.distance} decay={2} position={[0, 0, 0]} />
     </group>
   );
 }

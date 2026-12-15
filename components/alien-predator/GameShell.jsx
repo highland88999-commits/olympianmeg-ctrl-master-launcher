@@ -23,6 +23,7 @@ import BackpackHud from '@/components/backpack/BackpackHud';
 import { backpackWeaponFacePath } from '@/lib/alien-predator/wraps';
 import { useBackpack } from '@/lib/backpack/store';
 import { equippedWeaponEntry, itemsOfKind, weaponReticle } from '@/lib/backpack/backpack';
+import { saberBladeColour } from '@/lib/saber-forge/saber-forge';
 
 const STICK_RADIUS = 60;
 
@@ -499,8 +500,10 @@ export default function GameShell({
             title={`Equipped: ${equipped.name}`}
             style={{
               width: 48, height: 48, borderRadius: '50%', overflow: 'hidden',
-              border: `2px solid ${accent}`, pointerEvents: 'none',
-              boxShadow: '0 6px 18px rgba(0,0,0,0.45)',
+              border: `2px solid ${saberBladeColour(equipped) || accent}`, pointerEvents: 'none',
+              boxShadow: saberBladeColour(equipped)
+                ? `0 0 16px ${saberBladeColour(equipped)}88, 0 6px 18px rgba(0,0,0,0.45)`
+                : '0 6px 18px rgba(0,0,0,0.45)',
             }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={backpackWeaponFacePath(equipped)} alt="" width={48} height={48}

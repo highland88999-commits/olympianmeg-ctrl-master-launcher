@@ -118,7 +118,10 @@ export function OrbRig({ inputRef, modeRef, orbRef, playerRef, onOrbLand, buildi
     // Look: consume the page's drag deltas. Finger-follows (the
     // Moon rig's law): drag right turns the gaze right, drag down
     // looks down. The offset PERSISTS — no recenter on release.
-    lookYawTarget.current += (input.lookDx || 0) * LOOK_RAD_PER_PX;
+    // Yaw SUBTRACTS the drag, like the walk rig (world3d.js): the
+    // three.js yaw+ is look-left, so adding inverted the drag
+    // (fixed Dec 15, 2026 — drag right looked left in the orb).
+    lookYawTarget.current -= (input.lookDx || 0) * LOOK_RAD_PER_PX;
     lookPitchTarget.current = clampLookPitch(
       lookPitchTarget.current - (input.lookDy || 0) * LOOK_RAD_PER_PX,
     );
@@ -137,7 +140,10 @@ export function OrbRig({ inputRef, modeRef, orbRef, playerRef, onOrbLand, buildi
     // so a solid orb means a camera that never goes inside a wall.
     const next = orbStep(orb, {
       fwd: input.fwd || 0,
-      turn: -(input.strafe || 0),
+      // Stick right (strafe +) turns right: orbStep turn+ is
+      // turn-right. The old negation inverted the stick (fixed
+      // Dec 15, 2026 — stick right turned the orb left).
+      turn: input.strafe || 0,
       up: !!input.up,
       down: !!input.down,
       liftOff: orb.mode === 'grounded',

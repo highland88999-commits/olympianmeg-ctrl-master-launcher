@@ -108,8 +108,14 @@ export default function MemoryVaultPanel({
   onFormingChange,
   onSlotChange,
   onRefresh,
+  onOpenChange = null,
 }) {
   const [open, setOpen] = useState(true);
+  // The page stands its mode/FIRE orbs down while the panel owns
+  // the screen (Dec 15, 2026 — the panel covered them).
+  useEffect(() => {
+    if (typeof onOpenChange === 'function') onOpenChange(open);
+  }, [open, onOpenChange]);
   const [title, setTitle] = useState('');
   const [creator, setCreator] = useState('');
   const [file, setFile] = useState(null);

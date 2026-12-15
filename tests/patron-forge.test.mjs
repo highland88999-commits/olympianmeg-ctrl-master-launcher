@@ -270,9 +270,11 @@ describe('route + page + venue source pins', () => {
     assert.ok(read('app/star-wars/data.js').includes("type: 'kyber-forge'"));
     assert.ok(read('app/star-wars/page.jsx').includes('The Kyber Smith keeps a forge'));
     assert.ok(read('app/star-wars/page.jsx').includes('/world-engine/weapons?patron=kyber'));
-    // The backpack's lightsaber slot points at the Kyber Smith too.
-    assert.ok(read('components/backpack/BackpackHud.jsx').includes('/world-engine/weapons?patron=kyber'));
-    assert.ok(read('components/profile/BackpackSection.jsx').includes('/world-engine/weapons?patron=kyber'));
+    // The backpack's lightsaber slot points at the lightsaber
+    // forge (Merlin, Dec 15, 2026: build your own saber there;
+    // the smith's commissions above remain for a surprise).
+    assert.ok(read('components/backpack/BackpackHud.jsx').includes('/saber-forge'));
+    assert.ok(read('components/profile/BackpackSection.jsx').includes('/saber-forge'));
   });
 });
 

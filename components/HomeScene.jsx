@@ -105,6 +105,7 @@ import { loadFleet, FLEET_CHANGED_EVENT } from '../lib/ships/fleet';
 import { visibleDockLayout, visibleDockShipIds, spacePortAnchor, platformAirlockPortal } from '../lib/ships/venus-port';
 import { PLANET_GLOW_SHELL_SCALE, PLANET_SURFACE_EMISSIVE_INTENSITY, VENUS_RAINBOW_RING } from '../lib/ships/glow';
 import { GlowDistanceDriver, useDistanceGlowMaterial } from './GlowDistanceDriver';
+import PlanetBeacon from './PlanetBeacon';
 import { sunColorScale, AMBIENT_FLOOR } from '../lib/glow-distance';
 import { venusPortPlatformPosition } from './ships/VenusPort';
 
@@ -155,12 +156,18 @@ function MarsBackground({ onSelect }) {
     >
       <mesh ref={marsRef} receiveShadow castShadow>
         <sphereGeometry args={[MARS_RADIUS, 64, 64]} />
-        <meshStandardMaterial ref={marsMatRef} map={marsMap || undefined} color={marsMap ? '#ffffff' : '#b33900'} emissiveMap={marsMap || undefined} emissive={marsMap ? '#ffffff' : '#b33900'} emissiveIntensity={PLANET_SURFACE_EMISSIVE_INTENSITY} roughness={0.9} metalness={0.1} />
+        {/* fog={false} (ships/planets glow round, Dec 15, 2026): the
+            hub fog was eating Mars like it ate the god planets before
+            Dec 9 — emissive + ramp + shell existed, fog came after. */}
+        <meshStandardMaterial ref={marsMatRef} map={marsMap || undefined} color={marsMap ? '#ffffff' : '#b33900'} emissiveMap={marsMap || undefined} emissive={marsMap ? '#ffffff' : '#b33900'} emissiveIntensity={PLANET_SURFACE_EMISSIVE_INTENSITY} roughness={0.9} metalness={0.1} fog={false} />
       </mesh>
+      {/* Far beacon (Dec 15): tinted the shell's own orange-red
+          (vec3(1.0, 0.3, 0.1) below = #ff4d1a). */}
+      <PlanetBeacon radius={MARS_RADIUS} color="#ff4d1a" />
 
       <pointLight color="#ff4500" intensity={0.8} distance={150} position={[0, 0, 52.5]} />
 
-      <mesh scale={[1.035, 1.035, 1.035]}>
+      <mesh scale={[1.035, 1.035, 1.035]} renderOrder={1}>
         <sphereGeometry args={[MARS_RADIUS, 64, 64]} />
         <shaderMaterial
           blending={THREE.AdditiveBlending}
@@ -300,14 +307,14 @@ function PlanetGarland({ planet }) {
         <torusGeometry args={[transform.ringRadius, 0.9, 12, 96]} />
         {/* Garland band wrap — the graphic IS green, colour white so it
             reads true. Basic material: the map itself is the light. */}
-        <meshBasicMaterial map={wrapTextureForHub(garlandTextures, 'garland-band') || undefined} color="#ffffff" />
+        <meshBasicMaterial map={wrapTextureForHub(garlandTextures, 'garland-band') || undefined} color="#ffffff" fog={false} />
       </mesh>
       {baubles.map((b, i) => (
         <mesh key={i} position={b.position}>
           <sphereGeometry args={[2.2, 16, 16]} />
           {/* Bauble wrap — one near-white graphic, tinted red/gold by the
               build (the material colour is the tint). */}
-          <meshBasicMaterial map={wrapTextureForHub(garlandTextures, b.color === '#ff2a2a' ? 'garland-bauble-red' : 'garland-bauble-gold') || undefined} color={b.color} />
+          <meshBasicMaterial map={wrapTextureForHub(garlandTextures, b.color === '#ff2a2a' ? 'garland-bauble-red' : 'garland-bauble-gold') || undefined} color={b.color} fog={false} />
         </mesh>
       ))}
       <instancedMesh
@@ -318,7 +325,7 @@ function PlanetGarland({ planet }) {
         <sphereGeometry args={[1.1, 12, 12]} />
         {/* Lights wrap — one near-white graphic, tinted per instance by
             the blink colours (instanceColor is the tint). */}
-        <meshBasicMaterial map={wrapTextureForHub(garlandTextures, 'garland-lights') || undefined} color="#ffffff" />
+        <meshBasicMaterial map={wrapTextureForHub(garlandTextures, 'garland-lights') || undefined} color="#ffffff" fog={false} />
       </instancedMesh>
     </group>
   );
@@ -338,7 +345,7 @@ function PlanetGlowShell({ radius, color }) {
   const uniforms = useMemo(() => ({ glowColor: { value: new THREE.Color(color) } }), [color]);
   useEffect(() => { uniforms.glowColor.value.set(color); }, [uniforms, color]);
   return (
-    <mesh scale={[PLANET_GLOW_SHELL_SCALE, PLANET_GLOW_SHELL_SCALE, PLANET_GLOW_SHELL_SCALE]}>
+    <mesh scale={[PLANET_GLOW_SHELL_SCALE, PLANET_GLOW_SHELL_SCALE, PLANET_GLOW_SHELL_SCALE]} renderOrder={1}>
       <sphereGeometry args={[radius, 48, 48]} />
       <shaderMaterial
         blending={THREE.AdditiveBlending}
@@ -457,12 +464,14 @@ function PlanetBody({ planet, map, ringMap, bumpMap = null, bumpScale = 0, rough
       <group rotation={[0, 0, planet.tilt || 0]}>
         <mesh ref={spinRef}>
           <sphereGeometry args={[planet.radius, 48, 48]} />
-          <meshStandardMaterial ref={matRef} map={map || undefined} bumpMap={bumpMap || undefined} bumpScale={bumpScale} color={map ? '#ffffff' : (planet.color || '#777777')} emissiveMap={map || undefined} emissive={map ? '#ffffff' : (planet.color || '#777777')} emissiveIntensity={PLANET_SURFACE_EMISSIVE_INTENSITY} roughness={roughness} metalness={0.05} />
+          {/* fog={false} (Dec 15, 2026): ring-1 + user planets ignore
+              the hub fog like the god planets have since Dec 9. */}
+          <meshStandardMaterial ref={matRef} map={map || undefined} bumpMap={bumpMap || undefined} bumpScale={bumpScale} color={map ? '#ffffff' : (planet.color || '#777777')} emissiveMap={map || undefined} emissive={map ? '#ffffff' : (planet.color || '#777777')} emissiveIntensity={PLANET_SURFACE_EMISSIVE_INTENSITY} roughness={roughness} metalness={0.05} fog={false} />
           {isJupiter && spotAnchor && (
             <group position={spotAnchor.position} quaternion={spotAnchor.quaternion}>
               <mesh ref={spotRef}>
                 <planeGeometry args={[JUPITER_SPOT_WIDTH, JUPITER_SPOT_HEIGHT]} />
-                <meshBasicMaterial map={spotTex || undefined} transparent depthWrite={false} />
+                <meshBasicMaterial map={spotTex || undefined} transparent depthWrite={false} fog={false} />
               </mesh>
             </group>
           )}
@@ -471,12 +480,13 @@ function PlanetBody({ planet, map, ringMap, bumpMap = null, bumpScale = 0, rough
           )}
         </mesh>
         {glowColor && <PlanetGlowShell radius={planet.radius} color={glowColor} />}
+        {glowColor && <PlanetBeacon radius={planet.radius} color={glowColor} />}
         {planet.rings && ringGeo && (
           <mesh geometry={ringGeo} rotation={[-Math.PI / 2, 0, 0]}>
             {planet.rings.rainbow ? (
-              <meshBasicMaterial map={rainbowTex || undefined} transparent opacity={VENUS_RAINBOW_RING.opacity} side={THREE.DoubleSide} depthWrite={false} />
+              <meshBasicMaterial map={rainbowTex || undefined} transparent opacity={VENUS_RAINBOW_RING.opacity} side={THREE.DoubleSide} depthWrite={false} fog={false} />
             ) : (
-              <meshStandardMaterial ref={ringMatRef} map={ringMap || undefined} color={ringMap ? '#ffffff' : '#b8a88f'} emissiveMap={ringMap || undefined} emissive={ringMap ? '#ffffff' : '#b8a88f'} emissiveIntensity={PLANET_SURFACE_EMISSIVE_INTENSITY} roughness={1} metalness={0} side={THREE.DoubleSide} />
+              <meshStandardMaterial ref={ringMatRef} map={ringMap || undefined} color={ringMap ? '#ffffff' : '#b8a88f'} emissiveMap={ringMap || undefined} emissive={ringMap ? '#ffffff' : '#b8a88f'} emissiveIntensity={PLANET_SURFACE_EMISSIVE_INTENSITY} roughness={1} metalness={0} side={THREE.DoubleSide} fog={false} />
             )}
           </mesh>
         )}
@@ -2660,6 +2670,20 @@ function HubScene({
     if (shipInteriorRef.current.shipId) return;
     shipInteriorRef.current.boardRequested = interiorIdForDockShip(dockShipId);
   }, []);
+
+  // HUB SOLAR ORB (Merlin, Dec 15, 2026): Go to Ship from the
+  // hub solar orb menu boards the chosen ship through the same
+  // cockpit flow as tapping the docked ship. The menu lives in
+  // SolarSuite; this scene owns boarding, so they meet on the
+  // house event bus (lib/hub/solar-orb-menu.js).
+  useEffect(() => {
+    const onGoToShip = (e) => {
+      const shipId = e && e.detail && e.detail.shipId;
+      if (shipId) onBoardShip(shipId);
+    };
+    window.addEventListener('olympus:hub-go-to-ship', onGoToShip);
+    return () => window.removeEventListener('olympus:hub-go-to-ship', onGoToShip);
+  }, [onBoardShip]);
 
   // Mars realm (Merlin, 2026-10-21): while appState is 'mars_surface'
   // the hub's visuals stand down entirely and the seeded Mars surface

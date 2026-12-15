@@ -31,6 +31,7 @@ import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import ZombiesHud from '@/components/blade-runner/ZombiesHud';
 import {
   HORNS,
+  ZOMBIE_TYPES,
   collectDrop,
   createSession,
   damagePlayer,
@@ -82,7 +83,16 @@ import { ORB_TOP_SPEED_MPS, orbSpawn, summonOrbState } from '@/lib/blade-runner/
 // the soul population control display, mounted top left on this HUD.
 import { FiveStars } from '@/components/soul-control/FiveStars';
 import { AscendedSouls } from '@/components/soul-control/AscendedSouls';
-import { loadSoulControlState, starsFor, furyFor } from '@/lib/soul-control/population';
+import { loadSoulControlState, saveSoulControlState, starsFor, furyFor } from '@/lib/soul-control/population';
+// ZOMBIE SOUL WIRING (Merlin, Dec 15, 2026 — "yes and yes"): every
+// zombie killed here arrives in the Land of the Dead and counts
+// toward soul heat (recordSoulArrival feeds the five stars /
+// Omega Fury); the player going down arrives as a 'user' soul.
+// Fury tripped or continued by a Blade Runner kill dispatches
+// the murder drones and travels to the Lake of Fire (/hell).
+import { recordSoulArrival } from '@/lib/land-of-the-dead/souls';
+import { dispatchMurderDrones } from '@/lib/soul-control/dispatch';
+import BackpackHud from '@/components/backpack/BackpackHud';
 
 // R3F scene loads client-side only (WebGL).
 // loading MUST be () => null: this component renders INSIDE the <Canvas>,
@@ -172,7 +182,7 @@ export default function BladeRunnerPage() {
   const zombiesRef = useRef({
     session: null, trigger: null, positions: {}, renderZombies: [], renderDrops: [],
     tracer: null, speedMultiplier: 1, stamina: 100, notice: '', noticeUntil: 0,
-    peers: 0, presence: 'solo', fireAt: 0, armed: true,
+    peers: 0, presence: 'solo', fireAt: 0, armed: true, downedSoulRecorded: false,
     ignoredTriggerIds: new Set(), obstacles: [], flashById: {}, lastTickMs: 0,
   });
   const presenceRef = useRef(null);
@@ -193,18 +203,32 @@ export default function BladeRunnerPage() {
 
   // WORLD-INFO OVERLAY (7-second rule): the info block at the top of
   // the stage (title + tagline + "You are in" + instructions) fades
-  // 7 seconds after entry. Tapping the block hides it early; tapping
-  // the area where it was brings it back, and it then stays until
-  // tapped again. Only the info block goes; the compass, orbs,
+  // 7 seconds after entry. The plain circle INFO orb (Dec 15, 2026,
+  // replacing the invisible tap zone that sat over the orb row)
+  // toggles it: showing it restarts the 7-second fade, hiding it is
+  // instant. The block itself is pointer-events-none — it never
+  // eats a look-drag. Only the info block goes; the compass, orbs,
   // joystick and back arrow stay.
   const [infoHidden, setInfoHidden] = useState(false);
   const infoTimerStartedRef = useRef(false);
+  const infoFadeTimerRef = useRef(null);
   useEffect(() => {
     if (!entered || infoTimerStartedRef.current) return undefined;
     infoTimerStartedRef.current = true;
-    const fade = setTimeout(() => setInfoHidden(true), 7000);
-    return () => clearTimeout(fade);
+    infoFadeTimerRef.current = setTimeout(() => setInfoHidden(true), 7000);
+    return () => clearTimeout(infoFadeTimerRef.current);
   }, [entered]);
+  const toggleInfo = useCallback(() => {
+    if (infoFadeTimerRef.current) clearTimeout(infoFadeTimerRef.current);
+    setInfoHidden((hidden) => {
+      if (hidden) {
+        // Showing again: the 7-second rule re-arms.
+        infoFadeTimerRef.current = setTimeout(() => setInfoHidden(true), 7000);
+        return false;
+      }
+      return true;
+    });
+  }, []);
   const entryCityRef = useRef('teal-city');
   const lastSaveRef = useRef(0);
 
@@ -239,9 +263,12 @@ export default function BladeRunnerPage() {
   // SOUL HEAT (Merlin, Dec 6 ~08:43): the soul population control
   // display lives top left on this HUD. Collapsed to a small chip
   // by default (gold Ω + lit stars) so it never covers the world
-  // title; tap the chip to open the full Five Stars panel.
-  // Display only — the murder-drone dispatch trigger is a
-  // separate follow-up (see lib/soul-control/dispatch.js).
+  // title; tap the chip to open the full Five Stars panel. Since
+  // Dec 15, 2026 the zombie kills feed it and a Blade Runner kill
+  // that trips/continues Omega Fury dispatches the murder drones
+  // (checkOmegaFury below). Fury latched in another realm does NOT
+  // dispatch on entry here — only a kill in this world fires it,
+  // so arriving in Blade Runner never ambushes the player.
   const [soulState, setSoulState] = useState(() => {
     try { return loadSoulControlState(); } catch { return null; }
   });
@@ -257,6 +284,14 @@ export default function BladeRunnerPage() {
   const [vaultPending, setVaultPending] = useState(false);
   const [vaultForming, setVaultForming] = useState(null);
   const [vaultSlotted, setVaultSlotted] = useState(null);
+  // Panel stand-down (Dec 15, 2026): while the soul panel, the
+  // backpack panel or the Vault panel owns the screen, the stick /
+  // mode orbs / FIRE orb stand down instead of painting under it.
+  const [packOpen, setPackOpen] = useState(false);
+  const [vaultPanelOpen, setVaultPanelOpen] = useState(false);
+  // One dispatch per fury latch: the trippedAt of the latch already
+  // dispatched from this page (re-entry guard for hold-to-fire).
+  const furyDispatchRef = useRef(null);
 
   // The kill hook (lib/land-of-the-dead/souls.js) writes the same
   // device-local store; re-read it so the chip stays live.
@@ -382,11 +417,14 @@ export default function BladeRunnerPage() {
       cityKey: cityKey || (trigger && trigger.city) || 'teal-city',
       playerIds: [ZOMBIES_PLAYER_ID],
       hornsByPlayer: { [ZOMBIES_PLAYER_ID]: hornCounts },
-      startedAtMs: Date.now(),
+      // Presence honesty: a late joiner starts on the trigger's
+      // clock, not their own arrival time.
+      startedAtMs: trigger && Number.isFinite(trigger.atMs) ? trigger.atMs : Date.now(),
     });
     if (!session) return false;
     z.session = session;
     z.trigger = trigger;
+    z.downedSoulRecorded = false;
     z.positions = {};
     z.flashById = {};
     z.armed = false;
@@ -420,6 +458,38 @@ export default function BladeRunnerPage() {
     setZombiesHud(null);
   }, []);
 
+  // OMEGA FURY (Dec 15, 2026): after a Blade Runner zombie kill,
+  // if fury is latched and this latch has not dispatched yet, the
+  // murder drones kill the user and send them to the Lake of Fire
+  // (canon — it interrupts the session). Guarded by trippedAt so
+  // hold-to-fire can never dispatch twice for one latch. The
+  // cleared state is saved before travelling, so fury does not
+  // re-trip on the next realm's first kill.
+  const checkOmegaFury = useCallback((now) => {
+    try {
+      const state = loadSoulControlState();
+      const fury = furyFor(state, now);
+      if (!fury.active) return;
+      const latch = String(fury.trippedAt || 'active');
+      if (furyDispatchRef.current === latch) return;
+      furyDispatchRef.current = latch;
+      const z = zombiesRef.current;
+      z.notice = 'OMEGA FURY — the murder drones are coming';
+      z.noticeUntil = now + 6000;
+      dispatchMurderDrones(state, {
+        origin: 'blade-runner',
+        trippedAt: fury.trippedAt,
+        killCount: fury.windowCount,
+      }).then(({ state: cleared, outcome }) => {
+        try { saveSoulControlState(cleared); } catch { /* travel anyway */ }
+        setSoulState(cleared);
+        window.location.assign((outcome && outcome.travelTo) || '/hell');
+      }).catch(() => {
+        window.location.assign('/hell');
+      });
+    } catch { /* fury check never breaks a kill */ }
+  }, []);
+
   const fireZombies = useCallback(() => {
     const z = zombiesRef.current;
     const now = Date.now();
@@ -446,9 +516,20 @@ export default function BladeRunnerPage() {
       delete z.positions[hit.zombie.id];
       z.notice = `+${result.pointsAwarded} pts${result.drop ? ` — ${HORNS[result.drop.horn].name} dropped` : ''}`;
       z.noticeUntil = now + 3500;
+      // The dead zombie arrives in the Land of the Dead and counts
+      // toward soul heat (five stars / Omega Fury).
+      try {
+        recordSoulArrival({
+          kind: 'monster',
+          name: (ZOMBIE_TYPES[hit.zombie.type] || {}).name || 'Zombie',
+          origin: 'blade-runner',
+          diedAt: now,
+        });
+      } catch { /* a soul record never breaks a kill */ }
+      checkOmegaFury(now);
     }
     syncZombiesHud();
-  }, [syncZombiesHud]);
+  }, [syncZombiesHud, checkOmegaFury]);
 
   const restartZombies = useCallback(() => {
     const z = zombiesRef.current;
@@ -515,6 +596,14 @@ export default function BladeRunnerPage() {
           for (const attack of attacksDue(z.session.zombies, z.positions, player, now)) {
             const hurt = damagePlayer(z.session, ZOMBIES_PLAYER_ID, attack.damage, { nowMs: now });
             z.session = hurt.session;
+            if (hurt.downed && !z.downedSoulRecorded) {
+              // Downed: the player's own soul arrives in the Land
+              // of the Dead, once per session (the transition only).
+              z.downedSoulRecorded = true;
+              try {
+                recordSoulArrival({ kind: 'user', origin: 'blade-runner', diedAt: now });
+              } catch { /* never break the tick */ }
+            }
             z.notice = hurt.downed ? 'You are down — game over' : `Hit for ${attack.damage}${hurt.shieldAbsorbed ? ` (shield took ${hurt.shieldAbsorbed})` : ''}`;
             z.noticeUntil = now + 2500;
             if (z.session.phase === 'ended') break;
@@ -667,7 +756,7 @@ export default function BladeRunnerPage() {
   // Inside the Vault, load its data; leaving clears the slotted copy
   // (taking it out of the slot stops the memory).
   useEffect(() => {
-    if (!insideVault) { setVaultSlotted(null); return undefined; }
+    if (!insideVault) { setVaultSlotted(null); setVaultPanelOpen(false); return undefined; }
     refreshVault();
     return undefined;
   }, [insideVault, refreshVault]);
@@ -846,6 +935,7 @@ export default function BladeRunnerPage() {
             points: z.session ? z.session.players[ZOMBIES_PLAYER_ID].points : 0,
             health: z.session ? z.session.players[ZOMBIES_PLAYER_ID].health : null,
             trigger: z.trigger,
+            startedAtMs: z.session ? z.session.startedAtMs : null,
             presence: z.presence,
             peers: z.peers,
           };
@@ -1005,6 +1095,27 @@ export default function BladeRunnerPage() {
     }
   };
 
+  // Yield rule (house pattern): announce the bottom-right mode-orb
+  // column so the Concourse master orb lifts clear of it while the
+  // world HUD is up (it sat on the ORB orb — probe Dec 15, 2026).
+  const hudLive = entered && !pickerOpen;
+  useEffect(() => {
+    const announce = (visible) => {
+      try {
+        window.dispatchEvent(new CustomEvent('olympus:game-orbs', {
+          detail: { visible, lift: 292, source: 'blade-runner' },
+        }));
+      } catch { /* bus is a courtesy */ }
+    };
+    announce(hudLive);
+    const t1 = setTimeout(() => announce(hudLive), 600);
+    const t2 = setTimeout(() => announce(hudLive), 1800);
+    return () => { clearTimeout(t1); clearTimeout(t2); announce(false); };
+  }, [hudLive]);
+  // Compass overlay owns the top of the screen: the top orb row and
+  // the backpack dock stand down under it (probe Dec 15, 2026).
+  const compassOverlayOpen = !!selectedMarker && !overlayMinimized;
+
   const modeLine = mode === 'train' && hud.trainCity
     ? `Riding the ${hud.trainCity} loop — get off at the station`
     : mode === 'fly'
@@ -1097,6 +1208,7 @@ export default function BladeRunnerPage() {
           onFormingChange={setVaultForming}
           onSlotChange={setVaultSlotted}
           onRefresh={refreshVault}
+          onOpenChange={setVaultPanelOpen}
         />
       )}
       {(!entered || pickerOpen) && (
@@ -1196,7 +1308,7 @@ export default function BladeRunnerPage() {
           to look (the look handlers live on the canvas wrapper above
           — the whole stage is the look area, and a touch starting on
           an orb belongs to that orb). */}
-      {touchUI && (
+      {touchUI && entered && !pickerOpen && !soulOpen && !packOpen && !vaultPanelOpen && (
         <div
           className="absolute bottom-0 left-0 z-10 h-[45%] w-[45%]"
           style={{ touchAction: 'none' }}
@@ -1220,20 +1332,20 @@ export default function BladeRunnerPage() {
       )}
 
       {/* HUD — plain English, nothing overlaps anything else. The info
-          block fades 7 s after entry; tap it to hide it, tap the area
-          where it was to bring it back (it then stays until tapped
-          again). The header above the stage is page chrome, not the
+          block fades 7 s after entry; the INFO orb toggles it (and
+          re-arms the fade). It sits below the orb row (top 134) and
+          narrowed clear of the backpack dock, is pointer-events-none
+          so it never eats a look-drag, and stands down while the
+          compass overlay, game over, or a panel owns the screen.
+          The header above the stage is page chrome, not the
           overlay, and stays. */}
       <div
         data-testid="world-info"
-        role="button"
-        aria-label="Hide world info"
-        title="Tap to hide"
-        onClick={() => setInfoHidden(true)}
-        className="absolute z-20 flex flex-col items-center px-4 text-center"
-        style={{ left: '50%', transform: 'translateX(-50%)', top: 118, width: 'min(640px, 94vw)', opacity: infoHidden ? 0 : 1, transition: 'opacity 0.6s ease', pointerEvents: infoHidden ? 'none' : 'auto', cursor: 'pointer' }}
+        aria-hidden={infoHidden || !!selectedMarker || soulOpen || packOpen || vaultPanelOpen || !!(zombiesHud && zombiesHud.phase === 'ended')}
+        className="pointer-events-none absolute z-20 flex flex-col items-center px-4 text-center"
+        style={{ left: 'calc(50% + 28px)', transform: 'translateX(-50%)', top: 134, width: 'min(520px, calc(100vw - 128px))', opacity: (!infoHidden && !selectedMarker && !soulOpen && !packOpen && !vaultPanelOpen && !(zombiesHud && zombiesHud.phase === 'ended')) ? 1 : 0, transition: 'opacity 0.6s ease' }}
       >
-        <h1 className="text-2xl font-bold tracking-[0.3em] text-slate-100 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
+        <h1 className="text-[22px] font-bold tracking-[0.22em] text-slate-100 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
           BLADE RUNNER
         </h1>
         <p className="mt-1 text-sm text-stone-300 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
@@ -1248,22 +1360,43 @@ export default function BladeRunnerPage() {
             : `${modeLine} · WASD or arrows to move · drag to look · Shift to run · F to fly the spinner · O to call the orb · T to board the train · walk into the red Umbrella building for zombies, E to fire`}
         </p>
       </div>
-      {entered && infoHidden && (
-        <div
-          role="button"
-          aria-label="Show world info"
-          title="Tap to show world info"
-          onClick={() => setInfoHidden(false)}
-          className="absolute z-20"
-          style={{ left: '50%', transform: 'translateX(-50%)', top: 118, width: 'min(520px, 72vw)', height: 118, cursor: 'pointer' }}
-        />
+      {/* INFO orb — plain circle, in the top orb row beside the soul
+          chip, clear of Leave / soul / EXIT. */}
+      {entered && !pickerOpen && !compassOverlayOpen && (
+        <OrbButton
+          ariaLabel={infoHidden ? 'Show world info' : 'Hide world info'}
+          accent={ACCENT}
+          size={48}
+          onClick={toggleInfo}
+          style={{ position: 'absolute', left: 214, top: 70, zIndex: 30 }}
+        >
+          <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>i</span>
+          <span style={{ fontSize: 8 }}>INFO</span>
+        </OrbButton>
       )}
 
+      {/* Backpack — docked under the Leave orb (Dec 15, 2026): the
+          horns the zombies drop live in this pack, so the pack opens
+          here. The info block is narrowed clear of this dock. */}
+      {entered && !pickerOpen && !(compassOverlayOpen && !packOpen) && (
+        <div className="absolute left-4 top-[134px] z-30">
+          <BackpackHud
+            realm="blade-runner"
+            realmLabel="Blade Runner"
+            docked
+            onOpenChange={setPackOpen}
+            displayNote="Horns from the Umbrella horde ride in this pack and apply at once."
+          />
+        </div>
+      )}
+
+      {entered && !pickerOpen && !compassOverlayOpen && (
       <div className="absolute left-4 top-[70px] z-30">
         <OrbButton href="/" ariaLabel="Leave Blade Runner" accent="#ffffff">
           <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>←</span>
         </OrbButton>
       </div>
+      )}
 
       {/* SOUL HEAT — top left (Merlin, Dec 6 ~08:43). The chip row sits
           in the top strip BESIDE the Leave orb (which ends at x=72) and
@@ -1271,8 +1404,9 @@ export default function BladeRunnerPage() {
           top-4 ends exactly at y=64, so it never covers the title. The
           open panel drops BELOW the title block (top-256) so the title
           stays visible while the panel is open. */}
-      {soulState && (
+      {soulState && entered && !pickerOpen && (
         <>
+          {!compassOverlayOpen && (
           <div className="absolute left-[80px] top-[70px] z-30 flex items-center gap-2">
             <OrbButton
               ariaLabel={soulOpen ? 'Hide soul heat' : 'Show soul heat'}
@@ -1289,6 +1423,7 @@ export default function BladeRunnerPage() {
               {'★'.repeat(starsFor(soulState).filledStars)}{'☆'.repeat(5 - starsFor(soulState).filledStars)}
             </span>
           </div>
+          )}
           {soulOpen && (
             <div
               className="pointer-events-auto absolute left-4 top-[310px] z-30 overflow-y-auto rounded-xl border shadow-2xl"
@@ -1319,7 +1454,7 @@ export default function BladeRunnerPage() {
       {/* Fullscreen orb — top-right OF the game screen (the
           standing law). In fullscreen it is the EXIT orb; boxed it
           is the FULL orb. */}
-      {fullscreen ? (
+      {entered && !pickerOpen && !compassOverlayOpen && !soulOpen && !packOpen && !vaultPanelOpen && (fullscreen ? (
         <OrbButton ariaLabel="Exit fullscreen" accent={ACCENT} onClick={() => setFullscreen(false)} style={{ position: 'absolute', right: 16, top: 70, zIndex: 30 }}>
           <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>✕</span>
           <span style={{ fontSize: 9 }}>EXIT</span>
@@ -1329,11 +1464,12 @@ export default function BladeRunnerPage() {
           <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>⛶</span>
           <span style={{ fontSize: 9 }}>FULL</span>
         </OrbButton>
-      )}
+      ))}
 
       {/* Mode orbs — bottom right, one circle per action (the orb law).
           They sit above the canvas, so a touch starting on one belongs
           to that orb: its tap fires and the look never sees the drag. */}
+      {entered && !pickerOpen && !soulOpen && !packOpen && !vaultPanelOpen && (
       <div className="absolute bottom-24 right-4 z-30 flex flex-col items-center gap-3">
         {mode === 'walk' && nearStation && (
           <OrbButton ariaLabel={`Board the train at ${nearStation.cityName}`} accent={ACCENT} onClick={() => boardTrain(nearStation)}>
@@ -1419,15 +1555,17 @@ export default function BladeRunnerPage() {
           </>
         )}
       </div>
+      )}
 
       {/* ZOMBIES HUD — status pill, FIRE / EXIT orbs, game over. */}
-      {entered && zombiesHud && (
+      {entered && !pickerOpen && zombiesHud && (
         <ZombiesHud
           hud={zombiesHud}
           mode={mode}
           onFire={fireZombies}
           onExit={endZombiesSession}
           onRestart={restartZombies}
+          controlsHidden={soulOpen || packOpen || vaultPanelOpen}
         />
       )}
       </div>

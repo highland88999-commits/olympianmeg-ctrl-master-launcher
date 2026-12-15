@@ -184,6 +184,7 @@ import {
   wrapPanelSize,
 } from '@/lib/blade-runner/textures';
 import { textureById, texturePath } from '@/lib/textures/catalog';
+import { getParticleTexture } from '@/lib/particles/sprites';
 import { createTextureCache, createTextureQueue } from '@/lib/blade-runner/interior-textures';
 // SPINNER LIGHT (Dec 6 camera+light round): the roof beacon wears the
 // Fortress beam wrap — the same construction PlutoWorld applies to its
@@ -2185,25 +2186,55 @@ function SpinnerCraft({ spinnerRef }) {
   );
 }
 
+// RAIN WRAP (Merlin, Dec 15, 2026 — "yes and yes": the rain wrap
+// round). The drops wear the catalog rain texture ('rain-drops',
+// /textures/rain/rain.jpg) through the shared 'drop' particle
+// sprite — the Perfect Storm SprayAndRain pattern: mirrored edges
+// on both axes, alphaTest so the dark stone falls away, and the
+// light animates as a slow opacity shimmer. One Rain component
+// serves all three cities (the box recentres on the camera), and
+// the drop count is unchanged (RAIN_DROPS, phone-safe).
 function Rain({ playerRef }) {
   const pointsRef = useRef(null);
+  const matRef = useRef(null);
+  const rainTex = useMemo(() => {
+    try {
+      const tex = getParticleTexture('drop');
+      if (tex) {
+        tex.wrapS = THREE.MirroredRepeatWrapping;
+        tex.wrapT = THREE.MirroredRepeatWrapping;
+      }
+      return tex;
+    } catch {
+      return null;
+    }
+  }, []);
   const positions = useMemo(() => {
+    // Seed the box around the walker so the first frame already
+    // rains where the player stands, in whichever city they picked.
+    const px = playerRef && playerRef.current ? playerRef.current.x || 0 : 0;
+    const pz = playerRef && playerRef.current ? playerRef.current.z || 0 : 0;
     const arr = new Float32Array(RAIN_DROPS * 3);
     for (let i = 0; i < RAIN_DROPS; i++) {
-      arr[i * 3] = (Math.random() - 0.5) * RAIN_BOX;
+      arr[i * 3] = px + (Math.random() - 0.5) * RAIN_BOX;
       arr[i * 3 + 1] = Math.random() * 40;
-      arr[i * 3 + 2] = (Math.random() - 0.5) * RAIN_BOX;
+      arr[i * 3 + 2] = pz + (Math.random() - 0.5) * RAIN_BOX;
     }
     return arr;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const speeds = useMemo(() => {
     const arr = new Float32Array(RAIN_DROPS);
     for (let i = 0; i < RAIN_DROPS; i++) arr[i] = 0.7 + Math.random() * 0.6;
     return arr;
   }, []);
-  useFrame(({ camera }, dt) => {
+  useFrame(({ camera, clock }, dt) => {
     const pts = pointsRef.current;
     if (!pts) return;
+    // Light animates on the rain wrap: a slow shimmer, never a strobe.
+    if (matRef.current) {
+      matRef.current.opacity = 0.55 * (0.85 + Math.sin(clock.elapsedTime * 2.7) * 0.15);
+    }
     const pos = pts.geometry.attributes.position;
     const cx = camera.position.x;
     const cz = camera.position.z;
@@ -2228,7 +2259,16 @@ function Rain({ playerRef }) {
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[positions, 3]} />
       </bufferGeometry>
-      <pointsMaterial color="#9fb8d8" size={0.28} transparent opacity={0.55} depthWrite={false} />
+      <pointsMaterial
+        ref={matRef}
+        map={rainTex || undefined}
+        color="#9fb8d8"
+        size={0.32}
+        transparent
+        opacity={0.55}
+        depthWrite={false}
+        alphaTest={0.02}
+      />
     </points>
   );
 }

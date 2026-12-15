@@ -18,8 +18,8 @@ import { FORGE_WEAPONS } from '../lib/backpack/weapons.js';
 
 const packEntries = TEXTURE_DATABASE.filter((t) => t.id.startsWith('backpack-'));
 
-test('catalog holds 791 entries, 58 backpack + 10 wallet graphics', () => {
-  assert.equal(TEXTURE_DATABASE.length, 791);
+test('catalog holds 867 entries, 58 backpack + 10 wallet graphics', () => {
+  assert.equal(TEXTURE_DATABASE.length, 867);
   assert.equal(packEntries.length, 58);
 });
 

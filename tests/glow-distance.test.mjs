@@ -4,12 +4,15 @@
 // slightly brighter. Minimum floor: nothing ever goes fully dark.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   GLOW_MIN, GLOW_MAX, GLOW_NEAR_DIST_M, GLOW_FAR_DIST_M,
   GLOW_SUN_MULTIPLIER, AMBIENT_FLOOR,
+  BEACON_MIN_SCALE_R, BEACON_DIST_FACTOR, BEACON_MAX_SCALE_R, BEACON_MAX_OPACITY,
   glowDistanceT, distanceGlowIntensity, sunColorScale,
+  beaconScale, beaconOpacity,
   ambientFloorIntensity,
-  registerGlowMaterial, unregisterGlowMaterial, registeredGlowCount,
+  registerGlowMaterial, registerGlowBeacon, unregisterGlowMaterial, registeredGlowCount,
   updateGlowDistances, clearGlowRegistry,
 } from '../lib/glow-distance.js';
 
@@ -178,4 +181,81 @@ test('registry: a colorScale entry scales a basic colour by the plain ramp (no s
   updateGlowDistances({ x: 0, y: 0, z: 10000 });
   assert.deepEqual(seen[1].map((v) => Number(v.toFixed(3))), [1.0, 1.0, 1.0]);
   clearGlowRegistry();
+});
+
+// ── Beacon sprites (ships/planets glow round, Dec 15, 2026) ──
+test('beacon numbers are the plan numbers', () => {
+  assert.equal(BEACON_MIN_SCALE_R, 2.6);
+  assert.equal(BEACON_DIST_FACTOR, 0.026);
+  assert.equal(BEACON_MAX_SCALE_R, 8);
+  assert.equal(BEACON_MAX_OPACITY, 0.35);
+});
+
+test('beaconScale: 2.6R floor, 0.026d growth, 8R cap', () => {
+  assert.equal(beaconScale(10, 0), 26, 'floor up close');
+  assert.equal(beaconScale(10, 500), 26, '0.026*500=13 still under floor');
+  assert.equal(beaconScale(10, 2000), 52, '0.026*2000 between floor and cap');
+  assert.equal(beaconScale(10, 100000), 80, 'capped at 8R');
+  assert.equal(beaconScale(45, 1965.6), Math.max(2.6 * 45, 0.026 * 1965.6));
+  assert.equal(beaconScale(0, 1000), 0);
+  assert.equal(beaconScale(NaN, 1000), 0);
+  assert.equal(beaconScale(10, NaN), 26, 'bad distance reads as the floor');
+});
+
+test('beaconOpacity: 0 up close, 0.35 far, half at ramp midpoint', () => {
+  assert.equal(beaconOpacity(0), 0);
+  assert.equal(beaconOpacity(25), 0);
+  assert.equal(beaconOpacity(250), 0.35);
+  assert.equal(beaconOpacity(10000), 0.35);
+  assert.equal(beaconOpacity(137.5), 0.175);
+});
+
+test('registry: a beacon entry scales + fades in the same driver loop', () => {
+  clearGlowRegistry();
+  const seen = [];
+  const sprite = {
+    material: { opacity: 0 },
+    scale: { set(x, y, z) { seen.push([x, y, z]); } },
+  };
+  const off = registerGlowBeacon(sprite, stubAnchor(0, 0, 0), 10);
+  assert.equal(registeredGlowCount(), 1);
+  updateGlowDistances({ x: 0, y: 0, z: 0 });
+  assert.equal(sprite.material.opacity, 0, 'invisible up close');
+  assert.deepEqual(seen[0], [26, 26, 1], 'floor scale up close');
+  updateGlowDistances({ x: 0, y: 0, z: 2000 });
+  assert.equal(sprite.material.opacity, 0.35, 'full opacity far');
+  assert.deepEqual(seen[1], [52, 52, 1], 'distance scale far');
+  // First registration wins; junk registrations are no-ops.
+  registerGlowBeacon(sprite, stubAnchor(0, 0, 9999), 99);
+  registerGlowBeacon(null, stubAnchor(0, 0, 0), 10);
+  registerGlowBeacon(sprite, stubAnchor(0, 0, 0), 0);
+  assert.equal(registeredGlowCount(), 1);
+  off();
+  assert.equal(registeredGlowCount(), 0);
+  clearGlowRegistry();
+});
+
+test('solar render: white emissive wrap, ramp x flicker, sun scale, shell, beacon, DPR', () => {
+  const src = readFileSync(new URL('../lib/solar/render.js', import.meta.url), 'utf8');
+  // Planet emissive white + emissiveMap = wrap; volcanic orange kept.
+  assert.match(src, /emissive: new THREE\.Color\(volcanic \? '#ff5a1a'/);
+  assert.match(src, /emissiveMap: emissiveTex \|\| tex/);
+  // Distance ramp composing multiplicatively with animated flicker.
+  assert.match(src, /distanceGlowIntensity\(d, 1\) \* pl\.planetGlow\.flickerMul/);
+  assert.match(src, /a\.planetGlow\.flickerMul = flickerMul/);
+  // Suns on sunColorScale.
+  assert.match(src, /multiplyScalar\(sunColorScale\(d\)\)/);
+  // Custom-graphic swap sets emissiveMap too.
+  assert.match(src, /material\.emissiveMap = tex;/);
+  // Fresnel glow shell tinted archetype colour + beacon sprite in tick.
+  assert.match(src, /makeGlowShell\(p\.radius, glowColor\)/);
+  assert.match(src, /beaconScale\(pl\.data\.radius, d\)/);
+  assert.match(src, /beaconOpacity\(d\)/);
+  assert.match(src, /depthWrite: false, depthTest: true, fog: false/);
+  // Shell renderOrder under beacon renderOrder.
+  assert.match(src, /shell\.renderOrder = 1;/);
+  assert.match(src, /beacon\.renderOrder = 2;/);
+  // DPR cap 1.75, no 2 left.
+  assert.equal((src.match(/devicePixelRatio \|\| 1, 1\.75/g) || []).length, 2);
+  assert.doesNotMatch(src, /devicePixelRatio \|\| 1, 2\)/);
 });

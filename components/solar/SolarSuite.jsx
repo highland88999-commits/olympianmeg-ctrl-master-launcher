@@ -19,6 +19,11 @@
 // missing (built ship + 500 helium, lib/ships/helium.js).
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import {
+  SOLAR_ORB_OPTIONS, GO_TO_SHIP_EVENT, goToShipAction,
+  createGateLine, shipCostLine,
+} from '@/lib/hub/solar-orb-menu';
 import { texturePath } from '@/lib/textures/catalog';
 import { STAR_TYPES, starById } from '@/lib/solar/stars';
 import {
@@ -109,6 +114,38 @@ function OrbFace({ src, glyph }) {
       </span>
       <span aria-hidden="true" style={{ position: 'relative', fontSize: 20, lineHeight: 1, textShadow: '0 1px 4px #000' }}>{glyph}</span>
     </>
+  );
+}
+
+
+// HUB SOLAR ORB MENU row (Merlin, Dec 15, 2026): one plain
+// circle orb with its label to the left, fanning into the
+// column one slot left of the hub orb (right 86) so nothing
+// overlaps the right-hand orb column or the master orb.
+function SolarMenuRow({ glyph, label, sub, bottom, onClick, testId }) {
+  return (
+    <div
+      className="ui-element pointer-events-auto"
+      style={{
+        position: 'fixed', zIndex: 71,
+        right: 'calc(env(safe-area-inset-right, 0px) + 86px)',
+        bottom: `calc(env(safe-area-inset-bottom, 0px) + ${bottom}px)`,
+        display: 'flex', alignItems: 'center', gap: 10,
+        animation: 'solar-orb-in 180ms ease-out',
+      }}
+    >
+      <div style={{ width: 170, textAlign: 'right', color: '#fff', textShadow: '0 1px 6px #000, 0 0 14px rgba(0,0,0,0.8)' }}>
+        <div style={{ fontSize: 14, fontWeight: 800, lineHeight: 1.15 }}>{label}</div>
+        {sub && <div style={{ fontSize: 11, opacity: 0.92, lineHeight: 1.2 }}>{sub}</div>}
+      </div>
+      <button
+        type="button" onClick={onClick} data-testid={testId}
+        aria-label={sub ? `${label} — ${sub}` : label} title={label}
+        style={{ ...orbButtonStyle(56), borderColor: 'rgba(103,232,249,0.8)', background: 'rgba(10,18,36,0.92)' }}
+      >
+        <span aria-hidden="true" style={{ fontSize: 22, lineHeight: 1 }}>{glyph}</span>
+      </button>
+    </div>
   );
 }
 
@@ -521,7 +558,17 @@ function TravelSequence({ travel, onArrive, onCancel }) {
 }
 
 export default function SolarSuite({ positionRef, pastBoundary, user }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+  // HUB SOLAR ORB MENU (Merlin, Dec 15, 2026): the orb is the
+  // direct link on the hub now — always shown in the hub, not
+  // only past the boundary. Tap opens the options; fleet and
+  // gate data read on tap only (bill discipline: no network,
+  // no new assets, menu is DOM over the existing orb face).
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [shipEntries, setShipEntries] = useState(null);
+  const [menuNotice, setMenuNotice] = useState('');
+  void pastBoundary;
   const [tab, setTab] = useState('create');
   const [notice, setNotice] = useState('');
   const [warpOffer, setWarpOffer] = useState(null);
@@ -551,6 +598,11 @@ export default function SolarSuite({ positionRef, pastBoundary, user }) {
   const pricing = useMemo(() => planetPickPricing(picks), [picks]);
 
   useEffect(() => {
+    if (!menuOpen) return;
+    try { setHasShip(ownsAnyShip(loadFleet())); } catch { setHasShip(false); }
+  }, [menuOpen]);
+
+  useEffect(() => {
     if (!open) return;
     try { setHasShip(ownsAnyShip(loadFleet())); } catch { setHasShip(false); }
     setSystemsStore(loadSystems());
@@ -578,7 +630,6 @@ export default function SolarSuite({ positionRef, pastBoundary, user }) {
     return { v: 1, systems: [...byId.values()] };
   };
 
-  if (!pastBoundary && !open) return null;
 
   const position = () => {
     const p = positionRef && positionRef.current;
@@ -665,22 +716,101 @@ export default function SolarSuite({ positionRef, pastBoundary, user }) {
     catch { setNotice(`Share link: ${url}`); }
   };
 
+  const closeMenu = () => { setMenuOpen(false); setShipEntries(null); setMenuNotice(''); };
+  const boardShip = (shipId) => {
+    closeMenu();
+    try {
+      window.dispatchEvent(new CustomEvent(GO_TO_SHIP_EVENT, { detail: { shipId } }));
+    } catch { /* hub scene not mounted — nothing to board */ }
+  };
+  const onMenuOption = (id) => {
+    if (id === 'create') { closeMenu(); setOpen(true); return; }
+    const opt = SOLAR_ORB_OPTIONS.find((o) => o.id === id);
+    if (opt && opt.route) { closeMenu(); router.push(opt.route); return; }
+    if (id === 'ship') {
+      let fleet = { v: 1, ships: [] };
+      try { fleet = loadFleet(); } catch { /* empty fleet stands */ }
+      const action = goToShipAction({ signedIn: !!user, fleet });
+      if (action.kind === 'board') { boardShip(action.shipId); return; }
+      if (action.kind === 'submenu') { setMenuNotice(''); setShipEntries(action.entries); return; }
+      if (action.kind === 'sign-in') {
+        setShipEntries(null);
+        setMenuNotice('Sign in to go to your ship — your fleet sails with your account.');
+        return;
+      }
+      setShipEntries(null);
+      setMenuNotice(`No ship yet. Build one at the Venus Port platform in the hub — ${shipCostLine()}, mined on Mars 2.`);
+    }
+  };
+
   return (
     <>
+      <style>{`@keyframes solar-orb-in { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } } @media (prefers-reduced-motion: reduce) { .ui-element { animation: none !important; } }`}</style>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => (menuOpen ? closeMenu() : setMenuOpen(true))}
+        aria-expanded={menuOpen}
+        data-testid="hub-solar-orb"
         className="absolute z-[70] ui-element pointer-events-auto rounded-full shadow-lg flex items-center justify-center overflow-hidden bg-transparent"
         style={{
           right: 'calc(env(safe-area-inset-right, 0px) + 18px)',
           bottom: 'calc(env(safe-area-inset-bottom, 0px) + 284px)',
           width: 56, height: 56,
         }}
-        aria-label="Solar system suite: create, bookmarks, stars"
-        title="Solar system suite"
+        aria-label="Solar orb: create a solar system, Mars 2 mining, Jupiter 1 helium, go to ship"
+        title="Solar orb"
       >
         <OrbFace src={ORB_FACE} glyph="✦" />
       </button>
+
+
+      {menuOpen && !open && (
+        <>
+          <button
+            type="button" aria-label="Close solar orb menu" data-testid="hub-solar-menu-backdrop"
+            onClick={closeMenu}
+            style={{ position: 'fixed', inset: 0, zIndex: 69, background: 'transparent', border: 0, padding: 0, cursor: 'default' }}
+          />
+          {menuNotice && (
+            <div
+              role="status" data-testid="hub-solar-menu-notice" className="ui-element"
+              style={{
+                ...cardStyle, position: 'fixed', zIndex: 71, width: 236,
+                right: 'calc(env(safe-area-inset-right, 0px) + 86px)',
+                bottom: 'calc(env(safe-area-inset-bottom, 0px) + 420px)',
+                fontSize: 13, lineHeight: 1.35,
+              }}
+            >
+              {menuNotice}
+            </div>
+          )}
+          {shipEntries ? (
+            <>
+              {shipEntries.map((entry, i) => (
+                <SolarMenuRow
+                  key={entry.shipId} glyph="⚓" label={entry.label} sub={entry.sub}
+                  bottom={352 - i * 68} testId={`hub-solar-ship-${entry.shipId}`}
+                  onClick={() => boardShip(entry.shipId)}
+                />
+              ))}
+              <SolarMenuRow
+                glyph="←" label="Back" sub="All options"
+                bottom={352 - shipEntries.length * 68} testId="hub-solar-ship-back"
+                onClick={() => setShipEntries(null)}
+              />
+            </>
+          ) : (
+            SOLAR_ORB_OPTIONS.map((opt, i) => (
+              <SolarMenuRow
+                key={opt.id} glyph={opt.glyph} label={opt.label}
+                sub={opt.id === 'create' ? createGateLine({ signedIn: !!user, gate }) : opt.sub}
+                bottom={352 - i * 68} testId={`hub-solar-option-${opt.id}`}
+                onClick={() => onMenuOption(opt.id)}
+              />
+            ))
+          )}
+        </>
+      )}
 
       {open && (
         <div className="ui-element" style={panelStyle} role="dialog" aria-modal="true" aria-label="Solar system suite">

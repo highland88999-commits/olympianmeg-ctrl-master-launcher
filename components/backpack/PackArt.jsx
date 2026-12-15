@@ -11,6 +11,7 @@
 // numbers stay text, and a missing file hides itself instead
 // of breaking the row.
 
+import { saberBladeColour } from '@/lib/saber-forge/saber-forge';
 import {
   PACK_DIVIDER,
   PACK_FRAME_EDGE,
@@ -84,6 +85,7 @@ export function CurrencyIcon({ name, size = 20 }) {
  */
 export function WeaponThumb({ entry, size = 42, selected = false }) {
   const card = packWeaponCardPath(entry);
+  const bladeColour = saberBladeColour(entry);
   const cls = entry && entry.meta && entry.meta.weaponClass;
   const face = `/textures/alien-predator/orb-pack-${WEAPON_FACE_CLASSES.includes(cls) ? cls : 'blade'}.webp`;
   const rarity = entry && entry.meta && PACK_RARITY_FRAME[entry.meta.rarity];
@@ -94,7 +96,10 @@ export function WeaponThumb({ entry, size = 42, selected = false }) {
       style={{
         position: 'relative', flexShrink: 0, width: size, height: size,
         borderRadius: card ? 10 : '50%', overflow: 'hidden', display: 'block',
-        border: selected ? '2px solid rgba(255,217,138,0.95)' : '2px solid rgba(216,178,92,0.55)',
+        border: bladeColour
+          ? `2px solid ${bladeColour}`
+          : selected ? '2px solid rgba(255,217,138,0.95)' : '2px solid rgba(216,178,92,0.55)',
+        boxShadow: bladeColour ? `0 0 12px ${bladeColour}88` : undefined,
         background: 'radial-gradient(circle at 35% 35%, rgba(255,217,138,0.30), rgba(18,16,28,0.9) 70%)',
       }}
     >

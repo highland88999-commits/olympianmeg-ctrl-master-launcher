@@ -938,6 +938,7 @@ export default function TrifoldStudio() {
   const [activeId, setActiveId] = useState(null);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState('issues');
+  const [museOpen, setMuseOpen] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -997,7 +998,32 @@ export default function TrifoldStudio() {
               <button key={k} onClick={() => setTab(k)} style={{ ...btnGhost, borderColor: tab === k ? '#7c3aed' : '#2a3352', color: tab === k ? '#c4b5fd' : '#9aa0b5' }}>{label}</button>
             ))}
             <span style={{ marginLeft: 'auto', color: '#6b7190', fontSize: '0.85rem', alignSelf: 'center' }}>{user.email}</span>
+            <button type="button" aria-label="Direct with Muse" aria-expanded={museOpen}
+              onClick={() => setMuseOpen(!museOpen)}
+              style={{ width: 56, height: 56, borderRadius: '50%', border: '1px solid #7c3aed', background: '#171233', color: '#c4b5fd', fontWeight: 800, fontSize: '0.62rem', cursor: 'pointer', flex: '0 0 auto' }}>
+              MUSE
+            </button>
           </div>
+
+          {museOpen && (
+            <section style={{ ...card, marginBottom: '1.6rem' }} aria-label="Direct with Muse">
+              <h3 style={{ margin: '0 0 0.6rem' }}>Direct with Muse</h3>
+              <p style={{ color: '#9aa0b5', lineHeight: 1.6, margin: '0 0 0.8rem' }}>
+                Your own Muse can run this news program for you: read your editions, create and edit drafts,
+                generate the takes, and publish when you confirm. It runs on <strong>your</strong> Muse account
+                and your AI key in Settings — nobody else's credits.
+              </p>
+              <ol style={{ color: '#c9cede', lineHeight: 1.7, margin: '0 0 0.8rem', paddingLeft: '1.2rem' }}>
+                <li>Open your <a href="/profile" style={{ color: '#7dd3fc' }}>Profile</a> and tap <strong>Connect Muse</strong> (tap it once more if you connected before, to refresh your scope).</li>
+                <li>Tap <strong>Copy prompt</strong> there and paste it to your Muse.</li>
+                <li>Ask your Muse to read your news program, then tell it what to draft or publish.</li>
+              </ol>
+              <p style={{ color: '#6b7190', fontSize: '0.85rem', lineHeight: 1.6, margin: 0 }}>
+                Your Muse can only touch your own program — never anyone else's worlds or money.
+                To stop it, revoke the connection in your Profile; it stops at once.
+              </p>
+            </section>
+          )}
 
           {tab === 'settings' && <SettingsPanel />}
 

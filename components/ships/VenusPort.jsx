@@ -52,7 +52,8 @@ import { SHIP_CLASSES, shipCost } from '../../lib/ships/catalog';
 import { texturePath } from '../../lib/textures/catalog';
 import { loadFleet, saveFleet, buildShip, ownsShip, notifyFleetChanged, FLEET_CHANGED_EVENT } from '../../lib/ships/fleet';
 import { platformSpawn, VENUS_PORT_ARM_LENGTH, spacePortAnchor, spacePortPlatformPosition } from '../../lib/ships/venus-port';
-import { PORT_GLOW, PORT_PLATFORM_LIGHT } from '../../lib/ships/glow';
+import { PORT_GLOW, PORT_PLATFORM_LIGHT, PORT_BEACON_LIGHT } from '../../lib/ships/glow';
+import { RunningLights, FarHalo, useExteriorLights } from './ShipGlowFx';
 import { panelFitStyle, makePanelCalculatePosition } from '../../lib/ships/html-panel';
 import { MARS_MINE_MATERIAL_IDS, materialById } from '../../lib/economy/materials';
 import { useBackpack, updateBackpack } from '../../lib/backpack/store';
@@ -72,7 +73,7 @@ const VENUS_KEY = 'venus';
 const PORT_FALLBACK_BLUE = '#1e3a5f';
 
 /** The port's wrap catalog ids, first-seen order. */
-const PORT_WRAP_IDS = ['venus-port-arm', 'venus-port-dome', 'venus-port-hab', 'venus-port-platform'];
+const PORT_WRAP_IDS = ['venus-port-arm', 'venus-port-dome', 'venus-port-hab', 'venus-port-platform', 'ships-glow-venus-port-hab-emissive', 'ships-glow-venus-port-platform-emissive'];
 
 /** Position of the port platform — the REFERENCE port's platform
  * (space port #1 on ring 4, straight ahead on -Z). Single source of
@@ -107,6 +108,11 @@ export default function VenusPort({ anchor = null, index = 0 }) {
   const buildPanelRef = useRef(null);
   const insidePanelRef = useRef(null);
   const groupRef = useRef(null);
+  const beaconLightRef = useRef(null);
+  const platformLightRef = useRef(null);
+  // Physical point lights, distance-gated + nearest-port cap
+  // (four ports mounted — only the nearest one's lights burn).
+  useExteriorLights(`venus-port-${index}`, 'port', groupRef, [beaconLightRef, platformLightRef]);
   const [fleet, setFleet] = useState(() => loadFleet());
   // The ship the last purchase spawned on the platform (this
   // session) — it stays off the dock row while it sits here.
@@ -161,15 +167,16 @@ export default function VenusPort({ anchor = null, index = 0 }) {
 
   // A wrapped port surface: the dark blue metallic graphic, or the
   // plain dark blue fallback when the texture misses.
-  // PORT GLOW (Venus Port round, Dec 8): every port surface also
-  // emits cool steel blue at low intensity — the wrap is the
-  // surface, the glow is the light — so the port reads as a
-  // glowing station, not a dark metal block. The blue sits
-  // with the gold beacon (complementary), it does not fight it.
+  // PORT GLOW: every port surface emits near-white cool (Dec 15
+  // boost — was saturated steel blue filtering the dark wrap
+  // darker), fog:false like the god planets, metalness
+  // 0.7 -> 0.3 (no env map). The gold beacon stays the
+  // saturated accent and stays a light.
   function portMaterial(surfaceId) {
     const tex = portTextures[surfaceId];
-    if (!tex) return <meshStandardMaterial color={PORT_FALLBACK_BLUE} emissive={PORT_GLOW.emissive} emissiveIntensity={PORT_GLOW.emissiveIntensity} roughness={0.55} metalness={0.7} />;
-    return <meshStandardMaterial map={tex} emissiveMap={tex} color="#ffffff" emissive={PORT_GLOW.emissive} emissiveIntensity={PORT_GLOW.emissiveIntensity} roughness={0.55} metalness={0.7} />;
+    const mask = portTextures[`ships-glow-${surfaceId}-emissive`] || null;
+    if (!tex) return <meshStandardMaterial color={PORT_FALLBACK_BLUE} emissive={PORT_GLOW.emissive} emissiveIntensity={PORT_GLOW.emissiveIntensity} roughness={0.55} metalness={0.3} fog={false} />;
+    return <meshStandardMaterial map={tex} emissiveMap={mask || tex} color="#ffffff" emissive={PORT_GLOW.emissive} emissiveIntensity={PORT_GLOW.emissiveIntensity} roughness={0.55} metalness={0.3} fog={false} />;
   }
 
   const venus = useMemo(() => PLANETS.find((p) => p.key === VENUS_KEY) || null, []);
@@ -255,24 +262,42 @@ export default function VenusPort({ anchor = null, index = 0 }) {
       </mesh>
       {/* The ship a purchase just built, spawned on the platform. */}
       {spawnedShipId && <PlatformSpawnedShip shipId={spawnedShipId} />}
-      {/* Beacon light on the platform rim — a light, never a texture. */}
+      {/* Beacon light on the platform rim — a light, never a
+          texture. fog:false + physical intensity (Dec 15
+          boost — was 0.6, ~nothing at 10 m). */}
       <mesh position={[0, VENUS_PORT_ARM_LENGTH + 6, 0]}>
         <sphereGeometry args={[1.6, 16, 16]} />
-        <meshStandardMaterial color="#ffd76a" emissive="#ffbe4a" emissiveIntensity={1.4} />
+        <meshStandardMaterial color="#ffd76a" emissive="#ffbe4a" emissiveIntensity={1.4} fog={false} />
       </mesh>
-      <pointLight color="#ffd76a" intensity={0.6} distance={60} position={[0, VENUS_PORT_ARM_LENGTH + 8, 0]} />
-      {/* Cool blue platform light (Venus Port round, Dec 8): one
-          light above the pad, so a spawned ship and the
-          platform read lit. Reach 80 covers the platform and
-          the dock arm; it does not reach the dock row. */}
-      <pointLight color={PORT_PLATFORM_LIGHT.color} intensity={PORT_PLATFORM_LIGHT.intensity} distance={PORT_PLATFORM_LIGHT.distance} position={[0, VENUS_PORT_ARM_LENGTH + 10, 0]} />
+      <pointLight ref={beaconLightRef} color={PORT_BEACON_LIGHT.color} intensity={PORT_BEACON_LIGHT.intensity} distance={PORT_BEACON_LIGHT.distance} decay={2} position={[0, VENUS_PORT_ARM_LENGTH + 8, 0]} />
+      {/* Cool blue platform light: one light above the pad, so a
+          spawned ship and the platform read lit — physical
+          intensity since the Dec 15 boost. */}
+      <pointLight ref={platformLightRef} color={PORT_PLATFORM_LIGHT.color} intensity={PORT_PLATFORM_LIGHT.intensity} distance={PORT_PLATFORM_LIGHT.distance} decay={2} position={[0, VENUS_PORT_ARM_LENGTH + 10, 0]} />
+      {/* Running lights around the platform rim (gold strip,
+          port red / starboard green opposite, white strobe at
+          the beacon) + the far halo, so the port reads as a
+          glowing station from across the hub. */}
+      <RunningLights
+        size={0.55}
+        points={[
+          ...Array.from({ length: 12 }, (_, i) => {
+            const a = (i / 12) * Math.PI * 2;
+            return { position: [Math.cos(a) * 25.4, VENUS_PORT_ARM_LENGTH + 3.9, Math.sin(a) * 25.4], kind: 'gold', size: 0.45 };
+          }),
+          { position: [-25.4, VENUS_PORT_ARM_LENGTH + 4.2, 0], kind: 'port' },
+          { position: [25.4, VENUS_PORT_ARM_LENGTH + 4.2, 0], kind: 'starboard' },
+          { position: [0, VENUS_PORT_ARM_LENGTH + 9.5, 0], kind: 'strobe' },
+        ]}
+      />
+      <FarHalo position={[0, VENUS_PORT_ARM_LENGTH + 2, 0]} radius={30} color={PORT_GLOW.halo} />
       {/* Enter the port — the dome is the door. */}
       <mesh
         position={[0, 6, 0]}
         onClick={(e) => { e.stopPropagation(); setInside(true); setPanelOpen(false); }}
       >
         <sphereGeometry args={[14, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2]} />
-        <meshStandardMaterial color="#d8b98a" roughness={0.9} metalness={0.05} transparent opacity={0.001} depthWrite={false} />
+        <meshStandardMaterial color="#d8b98a" roughness={0.9} metalness={0.05} transparent opacity={0.001} depthWrite={false} fog={false} />
       </mesh>
       {panelOpen && (
         <Html center calculatePosition={makePanelCalculatePosition(buildPanelRef, 300, 400)} position={[0, VENUS_PORT_ARM_LENGTH + 26, 0]} zIndexRange={[30, 0]}>

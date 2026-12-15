@@ -62,6 +62,15 @@ import {
   APOLLO_SKY_TEXTURE,
   paintApolloGroundCanvas,
 } from '@/lib/god-realms/apollo-landscape';
+import {
+  PORTAL_VIDEO_LOAD_STEP_MS,
+  borderGlowForDistance,
+  doorwayCoverFit,
+  playingPortalKeys,
+  portalBorderSpecForGod,
+  portalVideoUrlFor,
+} from '@/lib/god-realms/portal-media';
+import { godPlanetWrap } from '@/lib/hub-planet-wraps';
 
 // Touch stick radius, px — the Blade Runner value (page.jsx).
 const STICK_RADIUS = 60;
@@ -81,34 +90,54 @@ const SUNBEAMS = [
   { x: 0, z: -2, tilt: 0.12, turn: 2.6 },
 ];
 
-/** One standing portal doorway: neon-amber frame, shimmer, name label. */
-function ApolloPortal({ portal }) {
+/** One standing portal doorway: planet-exterior border wrap with
+ *  the house glow, the program's own concourse portal video as the
+ *  face (Merlin, Dec 15 2026), name label. The shimmer rests
+ *  underneath until the video's first frame lands. */
+function ApolloPortal({ portal, videoTex, borderTex, onFrameMaterial }) {
   const half = PORTAL_WIDTH / 2;
+  const frameMat = (key) => (mat) => { if (mat) onFrameMaterial(portal.key, key, mat); };
+  const borderProps = borderTex
+    ? { map: borderTex, emissiveMap: borderTex, emissive: '#ffffff', emissiveIntensity: 0.6, roughness: 0.45, metalness: 0.35 }
+    : { color: APOLLO_GOLD, emissive: APOLLO_GOLD, emissiveIntensity: 0.55, roughness: 0.4, metalness: 0.6 };
   return (
     <group position={[portal.x, 0, portal.z]} rotation={[0, portal.ry, 0]}>
-      {/* Plinth the doorway stands on. */}
+      {/* Plinth the doorway stands on, wearing the border wrap. */}
       <mesh position={[0, 0.09, 0]}>
         <cylinderGeometry args={[2.4, 2.6, 0.18, 24]} />
-        <meshStandardMaterial color="#8a6a20" metalness={0.5} roughness={0.5} />
+        <meshStandardMaterial ref={frameMat('plinth')} {...borderProps} />
       </mesh>
-      {/* Posts + lintel — gold, glowing from themselves. */}
+      {/* Posts + lintel — the planet exterior wrap, glowing. */}
       <mesh position={[-half, PORTAL_HEIGHT / 2, 0]}>
         <boxGeometry args={[0.35, PORTAL_HEIGHT, 0.35]} />
-        <meshStandardMaterial color={APOLLO_GOLD} emissive={APOLLO_GOLD} emissiveIntensity={0.55} roughness={0.4} metalness={0.6} />
+        <meshStandardMaterial ref={frameMat('left')} {...borderProps} />
       </mesh>
       <mesh position={[half, PORTAL_HEIGHT / 2, 0]}>
         <boxGeometry args={[0.35, PORTAL_HEIGHT, 0.35]} />
-        <meshStandardMaterial color={APOLLO_GOLD} emissive={APOLLO_GOLD} emissiveIntensity={0.55} roughness={0.4} metalness={0.6} />
+        <meshStandardMaterial ref={frameMat('right')} {...borderProps} />
       </mesh>
       <mesh position={[0, PORTAL_HEIGHT + 0.17, 0]}>
         <boxGeometry args={[PORTAL_WIDTH + 0.7, 0.35, 0.35]} />
-        <meshStandardMaterial color={APOLLO_GOLD} emissive={APOLLO_GOLD} emissiveIntensity={0.55} roughness={0.4} metalness={0.6} />
+        <meshStandardMaterial ref={frameMat('lintel')} {...borderProps} />
       </mesh>
-      {/* The shimmer you walk through — light, not a wall. */}
-      <mesh position={[0, PORTAL_HEIGHT / 2, 0]}>
-        <planeGeometry args={[PORTAL_WIDTH, PORTAL_HEIGHT]} />
-        <meshBasicMaterial color="#ffd97a" transparent opacity={0.22} side={THREE.DoubleSide} depthWrite={false} fog={false} />
+      {/* Glow disc where the doorway meets the plaza. */}
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0.03, 0]}>
+        <ringGeometry args={[2.0, 2.7, 40]} />
+        <meshBasicMaterial color={APOLLO_GOLD} transparent opacity={0.4} depthWrite={false} />
       </mesh>
+      {/* The face: the same portal video concourse shows, cover-fit
+          to the doorway. Until its first frame lands, the shimmer. */}
+      {videoTex ? (
+        <mesh position={[0, PORTAL_HEIGHT / 2, 0]}>
+          <planeGeometry args={[PORTAL_WIDTH, PORTAL_HEIGHT]} />
+          <meshBasicMaterial map={videoTex} side={THREE.DoubleSide} toneMapped={false} />
+        </mesh>
+      ) : (
+        <mesh position={[0, PORTAL_HEIGHT / 2, 0]}>
+          <planeGeometry args={[PORTAL_WIDTH, PORTAL_HEIGHT]} />
+          <meshBasicMaterial color="#ffd97a" transparent opacity={0.22} side={THREE.DoubleSide} depthWrite={false} fog={false} />
+        </mesh>
+      )}
       {/* The program's name, facing the plaza. Its own Suspense
           boundary (Dec 10): drei Text suspends while its font loads,
           and a pending font must hide ONLY this label — never the
@@ -135,6 +164,74 @@ function ApolloPortal({ portal }) {
 function ApolloRealmScene({ playerRef, inputRef, onEnterPortal }) {
   const portals = useMemo(() => apolloPortalLayout(), []);
   const enteredRef = useRef(false);
+  // Portal borders wear Apollo's planet exterior wrap — the exact
+  // generated wrap the hub planet wears (same god/colour/index).
+  const borderTex = useMemo(() => {
+    const spec = portalBorderSpecForGod('APOLLO');
+    if (!spec) return null;
+    const wrap = godPlanetWrap(spec.god, spec.color, spec.index);
+    const tex = wrap.map.clone();
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(3, 1);
+    tex.needsUpdate = true;
+    return tex;
+  }, []);
+  useEffect(() => () => { if (borderTex) borderTex.dispose(); }, [borderTex]);
+  const frameMatsRef = useRef(new Map());
+  const onFrameMaterial = useCallback((portalKey, part, mat) => {
+    frameMatsRef.current.set(`${portalKey}:${part}`, mat);
+  }, []);
+  // Portal faces: the same concourse videos, loaded SEQUENTIALLY
+  // (one at a time, metadata first — the concourse discipline;
+  // each file is 10-14 MB). Only the nearest doorways play; the
+  // rest rest paused on their first frame like concourse faces.
+  const [videoTexByKey, setVideoTexByKey] = useState({});
+  const videoElsRef = useRef(new Map());
+  useEffect(() => {
+    let cancelled = false;
+    const els = videoElsRef.current;
+    (async () => {
+      for (const portal of portals) {
+        if (cancelled) return;
+        const url = portalVideoUrlFor(portal.key);
+        if (!url) continue;
+        const el = document.createElement('video');
+        el.muted = true;
+        el.loop = true;
+        el.playsInline = true;
+        el.preload = 'metadata';
+        els.set(portal.key, el);
+        const ready = new Promise((resolve) => {
+          const done = () => resolve(true);
+          el.addEventListener('loadeddata', done, { once: true });
+          el.addEventListener('error', () => resolve(false), { once: true });
+          setTimeout(() => resolve(el.readyState >= 2), PORTAL_VIDEO_LOAD_STEP_MS);
+        });
+        el.src = url;
+        const ok = await ready;
+        if (cancelled || !ok) continue;
+        const tex = new THREE.VideoTexture(el);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const fit = doorwayCoverFit(el.videoWidth, el.videoHeight);
+        if (fit) {
+          tex.repeat.set(fit.repeat[0], fit.repeat[1]);
+          tex.offset.set(fit.offset[0], fit.offset[1]);
+        }
+        setVideoTexByKey((prev) => ({ ...prev, [portal.key]: tex }));
+      }
+    })();
+    return () => {
+      cancelled = true;
+      for (const el of els.values()) {
+        el.pause();
+        el.removeAttribute('src');
+        try { el.load(); } catch { /* already gone */ }
+      }
+      els.clear();
+    };
+  }, [portals]);
+  const playCheckRef = useRef(0);
   const lookPitchRef = useRef(0);
   // PROBE HOOK (the Blade Runner pattern — cameraRef/rigFrameRef):
   // the headless probe reads the live scene + renderer through this
@@ -199,6 +296,30 @@ function ApolloRealmScene({ playerRef, inputRef, onEnterPortal }) {
     const camera = state.camera;
     camera.position.set(p.x, EYE_HEIGHT, p.z);
     camera.rotation.set(lookPitchRef.current, p.yaw, 0, 'YXZ');
+    // Border glow: floor far, max near, light animates (pulse).
+    const pulse = 0.92 + 0.08 * Math.sin(state.clock.elapsedTime * 2.2);
+    for (const portal of portals) {
+      const d = Math.hypot(portal.x - p.x, portal.z - p.z);
+      const glow = borderGlowForDistance(d) * pulse;
+      for (const part of ['plinth', 'left', 'right', 'lintel']) {
+        const mat = frameMatsRef.current.get(`${portal.key}:${part}`);
+        if (mat) mat.emissiveIntensity = glow;
+      }
+    }
+    // Video play control, checked a few times a second: nearest
+    // doorways play, the rest rest on their first frame.
+    playCheckRef.current += clampedDt;
+    if (playCheckRef.current > 0.4) {
+      playCheckRef.current = 0;
+      const playing = playingPortalKeys(portals, p);
+      for (const [key, el] of videoElsRef.current) {
+        if (playing.has(key)) {
+          if (el.paused) el.play().catch(() => { /* first frame still shows */ });
+        } else if (!el.paused) {
+          el.pause();
+        }
+      }
+    }
   });
 
   return (
@@ -247,7 +368,13 @@ function ApolloRealmScene({ playerRef, inputRef, onEnterPortal }) {
       ))}
       {/* The 15 doorways. */}
       {portals.map((portal) => (
-        <ApolloPortal key={portal.key} portal={portal} />
+        <ApolloPortal
+          key={portal.key}
+          portal={portal}
+          videoTex={videoTexByKey[portal.key] || null}
+          borderTex={borderTex}
+          onFrameMaterial={onFrameMaterial}
+        />
       ))}
     </>
   );
@@ -469,7 +596,7 @@ export default function ApolloRealmPage() {
         {/* Info block — fades 7 s after load; tap it to hide, Info orb to bring back. */}
         <div
           data-testid="world-info"
-          className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col items-center px-4 pt-4 text-center"
+          className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col items-center px-20 pt-4 text-center"
           style={{ opacity: infoHidden ? 0 : 1, transition: `opacity ${REALM_INFO_FADE_MS}ms ease-out` }}
         >
           <button

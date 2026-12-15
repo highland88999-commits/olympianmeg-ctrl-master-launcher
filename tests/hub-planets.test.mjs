@@ -120,3 +120,44 @@ test('the Sun stays a basic material and Earth keeps its shader floor', () => {
   // Round 4 ambient floor: night side never naked black.
   assert.match(earthSrc, /col \+= dayColor \* 0\.14 \* \(1\.0 - dayMix\)/);
 });
+
+// Ships/planets glow round (Dec 15, 2026): fog was eating the
+// ring-1 planets, Mars, user planets and hub orbit items — they
+// ignore hub fog now, like the god planets have since Dec 9, and
+// wear far beacon sprites. God planets, Moon, tower bodies
+// untouched.
+test('fog:false sweep: planet surface, rings, spot, Mars, garland, hub item hull', () => {
+  const src = readFileSync('components/HomeScene.jsx', 'utf8');
+  // PlanetBody surface + Saturn ring + Venus rainbow ring + Jupiter spot.
+  assert.match(src, /emissiveIntensity=\{PLANET_SURFACE_EMISSIVE_INTENSITY\} roughness=\{roughness\} metalness=\{0\.05\} fog=\{false\}/);
+  assert.match(src, /roughness=\{1\} metalness=\{0\} side=\{THREE\.DoubleSide\} fog=\{false\}/);
+  assert.match(src, /opacity=\{VENUS_RAINBOW_RING\.opacity\} side=\{THREE\.DoubleSide\} depthWrite=\{false\} fog=\{false\}/);
+  assert.match(src, /map=\{spotTex \|\| undefined\} transparent depthWrite=\{false\} fog=\{false\}/);
+  // Mars surface.
+  assert.match(src, /emissiveIntensity=\{PLANET_SURFACE_EMISSIVE_INTENSITY\} roughness=\{0\.9\} metalness=\{0\.1\} fog=\{false\}/);
+  // Garland band + baubles + lights.
+  assert.equal((src.match(/garland-(band|bauble-red|lights)[^>]*fog=\{false\}/g) || []).length, 3);
+  // Hub orbit item hull (god planets untouched: one beacon use in
+  // the file, inside HubOrbitItem — import + single JSX use).
+  const god = readFileSync('components/GodOrbitRings.jsx', 'utf8');
+  assert.match(god, /emissiveIntensity=\{0\.35\} roughness=\{0\.6\} metalness=\{0\.1\} fog=\{false\}/);
+  assert.equal((god.match(/<PlanetBeacon/g) || []).length, 1, 'beacon only on hub items, never god planets');
+});
+
+test('beacon sprites: ring-1/user planets, Mars, hub items; shell under beacon', () => {
+  const src = readFileSync('components/HomeScene.jsx', 'utf8');
+  assert.match(src, /<PlanetBeacon radius=\{planet\.radius\} color=\{glowColor\} \/>/);
+  assert.match(src, /<PlanetBeacon radius=\{MARS_RADIUS\} color="#ff4d1a" \/>/);
+  const god = readFileSync('components/GodOrbitRings.jsx', 'utf8');
+  assert.match(god, /<PlanetBeacon radius=\{size\} color="#5aff8a" \/>/);
+  // Shell renderOrder 1 < beacon renderOrder 2.
+  assert.match(src, /PLANET_GLOW_SHELL_SCALE, PLANET_GLOW_SHELL_SCALE, PLANET_GLOW_SHELL_SCALE\]\} renderOrder=\{1\}/);
+  const beacon = readFileSync('components/PlanetBeacon.jsx', 'utf8');
+  assert.match(beacon, /renderOrder=\{2\}/);
+  assert.match(beacon, /blending=\{THREE\.AdditiveBlending\}/);
+  assert.match(beacon, /depthWrite=\{false\}/);
+  assert.match(beacon, /depthTest=\{true\}/);
+  assert.match(beacon, /fog=\{false\}/);
+  assert.match(beacon, /registerGlowBeacon\(sprite, sprite, radius\)/);
+  assert.doesNotMatch(beacon, /useFrame\(/, 'no per-planet useFrame — the driver loop owns it');
+});

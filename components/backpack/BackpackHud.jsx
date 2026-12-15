@@ -574,10 +574,10 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                 <div style={{ marginTop: 2, display: 'flex', alignItems: 'center', gap: 10 }}>
                   <LockedSlot size={42} />
                   <span>
-                  <Link href="/world-engine/weapons?patron=kyber" style={{ color: '#67e8f9', fontWeight: 700 }}>
+                  <Link href="/saber-forge" style={{ color: '#67e8f9', fontWeight: 700 }}>
                     Forge your first saber →
                   </Link>
-                  <span style={{ opacity: 0.7 }}> at the Kyber Smith&apos;s crystal forge</span>
+                  <span style={{ opacity: 0.7 }}> build your own at the lightsaber forge</span>
                   </span>
                 </div>
               ) : (
@@ -593,6 +593,14 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                   {equipped && equipped.uid === saber.uid && (
                     <span style={{ color: '#d8b25c', fontWeight: 700, flexShrink: 0 }}>Equipped</span>
                   )}
+                </div>
+              )}
+              {saber && (
+                <div style={{ marginTop: 4, fontSize: 12 }}>
+                  <Link href="/saber-forge" style={{ color: '#67e8f9', fontWeight: 700 }}>
+                    Re-forge or build another →
+                  </Link>
+                  <span style={{ opacity: 0.7 }}> at the lightsaber forge</span>
                 </div>
               )}
             </div>

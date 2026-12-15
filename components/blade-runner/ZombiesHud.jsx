@@ -12,6 +12,7 @@
 // orbs. Every art background rides under a dark overlay so text
 // stays readable; a missing file leaves the dark plate, never white.
 
+import { useEffect, useRef } from 'react';
 import OrbButton from '@/components/world/OrbButton';
 import { HORNS, HORN_KEYS } from '@/lib/blade-runner/zombies';
 import { BRZ_HORN_ICONS, BRZ_ORB_FACES, wrapForSurface } from '@/lib/blade-runner/zombies-wraps';
@@ -34,19 +35,46 @@ function Bar({ label, value, max, color }) {
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
       <span style={{ fontSize: 9, letterSpacing: 1, color: '#c9c2b2' }}>{label}</span>
-      <span style={{ width: 52, height: 7, borderRadius: 4, background: 'rgba(255,255,255,0.14)', overflow: 'hidden', display: 'inline-block' }}>
+      <span style={{ width: 34, height: 7, borderRadius: 4, background: 'rgba(255,255,255,0.14)', overflow: 'hidden', display: 'inline-block' }}>
         <span style={{ display: 'block', width: `${Math.round(frac * 100)}%`, height: '100%', background: color }} />
       </span>
-      <span style={{ fontSize: 11, fontWeight: 700, color: '#f2ead8', minWidth: 26 }}>
+      <span style={{ fontSize: 11, fontWeight: 700, color: '#f2ead8', minWidth: 22 }}>
         {value}{max ? `/${max}` : ''}
       </span>
     </span>
   );
 }
 
-export default function ZombiesHud({ hud, mode, onFire, onExit, onRestart }) {
+export default function ZombiesHud({ hud, mode, onFire, onExit, onRestart, controlsHidden = false }) {
+  // FIRE hold-to-repeat (Dec 15, 2026): press fires at once, holding
+  // keeps firing on the gun's own cooldown beat; release / leave /
+  // cancel stops it. The click that follows a pointer press is
+  // swallowed so one press never fires twice; a keyboard click
+  // (no pointer press before it) still fires once.
+  const fireTimerRef = useRef(null);
+  const pointerFiredAtRef = useRef(0);
+  const stopFireRepeat = () => {
+    if (fireTimerRef.current) {
+      clearInterval(fireTimerRef.current);
+      fireTimerRef.current = null;
+    }
+  };
+  useEffect(() => stopFireRepeat, []);
   if (!hud) return null;
-  const onFoot = mode === 'walk';
+  const onFoot = mode === 'walk' && !controlsHidden;
+  const startFireRepeat = () => {
+    pointerFiredAtRef.current = Date.now();
+    onFire();
+    stopFireRepeat();
+    fireTimerRef.current = setInterval(() => {
+      pointerFiredAtRef.current = Date.now();
+      onFire();
+    }, 360);
+  };
+  const fireClick = () => {
+    if (Date.now() - pointerFiredAtRef.current < 600) return;
+    onFire();
+  };
   const hornsHeld = HORN_KEYS.filter((k) => (hud.hornCounts[k] || 0) > 0);
   return (
     <>
@@ -68,7 +96,7 @@ export default function ZombiesHud({ hud, mode, onFire, onExit, onRestart }) {
           color: '#f2ead8',
         }}
       >
-        <div style={{ display: 'flex', justifyContent: 'center', gap: 14, flexWrap: 'wrap', alignItems: 'center' }}>
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'nowrap', alignItems: 'center', overflow: 'hidden' }}>
           <span style={{ fontSize: 12, fontWeight: 800, letterSpacing: 1, color: hud.fastRound ? RED : GOLD }}>
             {hud.phase === 'ended'
               ? 'GAME OVER'
@@ -88,13 +116,13 @@ export default function ZombiesHud({ hud, mode, onFire, onExit, onRestart }) {
             {hud.presence === 'live' ? `co-op · ${hud.peers} here` : 'solo'}
           </span>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'center', gap: 14, flexWrap: 'wrap', marginTop: 3 }}>
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'nowrap', marginTop: 3, overflow: 'hidden' }}>
           <Bar label="HP" value={hud.health} max={hud.maxHealth} color={hud.health > hud.maxHealth * 0.3 ? '#57c46b' : RED} />
           <Bar label="SHIELD" value={hud.shield} max={hud.maxShield} color="#3fa7c4" />
           <Bar label="STAM" value={hud.stamina} max={hud.maxStamina} color="#b57a1e" />
         </div>
         {(hud.notice || hornsHeld.length > 0) && (
-          <div style={{ fontSize: 11, marginTop: 3, color: '#ffd27a' }}>
+          <div style={{ fontSize: 11, marginTop: 3, color: '#ffd27a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {hud.notice}
             {hud.notice && hornsHeld.length > 0 ? ' · ' : ''}
             {hornsHeld.map((k) => (
@@ -123,7 +151,11 @@ export default function ZombiesHud({ hud, mode, onFire, onExit, onRestart }) {
           ariaLabel="Fire at the zombies"
           accent={RED}
           size={76}
-          onClick={onFire}
+          onClick={fireClick}
+          onPointerDown={startFireRepeat}
+          onPointerUp={stopFireRepeat}
+          onPointerLeave={stopFireRepeat}
+          onPointerCancel={stopFireRepeat}
           style={{ position: 'absolute', right: 92, bottom: 96, zIndex: 30 }}
         >
           <span aria-hidden="true" style={{ fontSize: 24, lineHeight: 1 }}>◎</span>
