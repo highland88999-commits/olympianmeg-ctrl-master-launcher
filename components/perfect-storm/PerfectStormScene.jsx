@@ -115,7 +115,10 @@ function stormAmp(game) {
   try {
     if (typeof loopWaveHeightFt === 'function') {
       const feet = loopWaveHeightFt(game);
-      if (Number.isFinite(feet)) amp = Math.max(0.18, Math.min(6.2, feet * 0.15));
+      // Progressively bigger seas (Merlin, Dec 14): the cap rises
+      // with the loop's wave growth so later storms stand visibly
+      // taller than the first.
+      if (Number.isFinite(feet)) amp = Math.max(0.18, Math.min(9.5, feet * 0.17));
     }
   } catch {
     /* keep the intensity estimate */
@@ -153,6 +156,7 @@ const SEA = {
   memorial: new THREE.Color('#3a525c'),
 };
 const FOAM = new THREE.Color('#dfe8e2');
+const WHITE = new THREE.Color('#b9c4d2');
 
 function paletteKey(game) {
   if (game.phase === 'drowned') return 'memorial';
@@ -300,7 +304,10 @@ for (let i = 0; i < 7; i += 1) {
 
 function Boat({ vis, birdRef }) {
   const hullGeo = useMemo(() => hullGeometry(), []);
-  const hullTex = useWrapTexture('boat-hull');
+  // Underwater she wears the sinking-hull wrap (delivered Dec 14).
+  const hullTex = useWrapTexture(
+    vis.phase === 'sinking' || vis.phase === 'drowned' ? 'sinking-hull' : 'boat-hull'
+  );
   const nameTex = useMemo(() => nameBoardTexture(), []);
   useEffect(
     () => () => {
@@ -426,6 +433,26 @@ function Boat({ vis, birdRef }) {
           </mesh>
         ))}
         <pointLight position={[0, 7.2, 0.5]} intensity={26} distance={30} color="#ffc98a" />
+        {/* Boat spotlight (Merlin, Dec 14): a real beam cutting the
+            storm ahead of the bow, visible cone, no shadows. */}
+        <spotLight
+          position={[0, 7.4, -0.4]}
+          angle={0.32}
+          penumbra={0.55}
+          intensity={900}
+          distance={95}
+          color="#ffe9c4"
+        >
+          <object3D attach="target" position={[0, -2, -46]} />
+        </spotLight>
+        <mesh position={[0, 4.4, -21]} rotation={[-Math.PI / 2 + 0.14, 0, 0]}>
+          <coneGeometry args={[7.5, 42, 20, 1, true]} />
+          <meshBasicMaterial color="#ffe9c4" transparent opacity={0.055} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} fog={false} />
+        </mesh>
+        <mesh position={[0, 7.4, -0.4]}>
+          <sphereGeometry args={[0.2, 12, 10]} />
+          <meshStandardMaterial color="#fff3d0" emissive="#ffe9c4" emissiveIntensity={2.2} />
+        </mesh>
       </group>
       {/* Outriggers + stabiliser birds in the water */}
       {[-1, 1].map((sideSign) => (
@@ -628,7 +655,7 @@ function GabledShed({ position, size, wrapKey, roofColour }) {
   );
 }
 
-function Harbour({ beamRef }) {
+function Harbour({ beamRef, padRef }) {
   const houses = [
     { z: -34, c: '#9a7a5e' }, { z: -26, c: '#7d8a94' }, { z: -18, c: '#a88a6a' },
     { z: 16, c: '#8a6a72' }, { z: 24, c: '#6e7d6a' }, { z: 32, c: '#9a8a72' },
@@ -646,6 +673,30 @@ function Harbour({ beamRef }) {
           <Surf wrapKey="dock-pilings" roughness={0.95} />
         </mesh>
       ))}
+      {/* Helipad on the dock (Merlin, Dec 14): town-landing wrap,
+          and it LIGHTS UP — glow ring + beacon, brighter as the
+          helicopter nears (animated in the scene frame loop). */}
+      <group position={[-10.5, 1.82, 20]}>
+        <mesh rotation-x={-Math.PI / 2}>
+          <circleGeometry args={[5.2, 36]} />
+          <Surf wrapKey="town-landing" roughness={0.8} />
+        </mesh>
+        <mesh ref={padRef} rotation-x={-Math.PI / 2} position={[0, 0.06, 0]}>
+          <ringGeometry args={[4.55, 5.05, 40]} />
+          <meshBasicMaterial color="#ffd97a" transparent opacity={0.55} fog={false} />
+        </mesh>
+        <mesh rotation-x={-Math.PI / 2} position={[0, 0.06, 0]}>
+          <ringGeometry args={[1.7, 2.05, 32]} />
+          <meshBasicMaterial color="#ffe9a8" transparent opacity={0.7} fog={false} />
+        </mesh>
+        <pointLight position={[0, 2.2, 0]} intensity={30} distance={34} color="#ffd97a" />
+      </group>
+      {/* Town shelter — where you wait out the storm ashore */}
+      <GabledShed position={[-18, 1.8, 20]} size={[7, 4.2, 8]} wrapKey="town-shelter" roofColour="#3e322a" />
+      <mesh position={[-14.45, 3.1, 20]} rotation={[0, Math.PI / 2, 0]}>
+        <planeGeometry args={[1.4, 1.6]} />
+        <meshStandardMaterial color="#ffca7a" emissive="#ff9a3c" emissiveIntensity={1.2} />
+      </mesh>
       {/* Harbour water edge foam strip */}
       <mesh rotation-x={-Math.PI / 2} position={[-4.2, 0.06, 0]}>
         <planeGeometry args={[1.6, 74]} />
@@ -830,7 +881,7 @@ function makePoints(count, spread, height) {
 
 
 // --- coast guard helicopter (procedural; wraps drop in by name) -----
-function Helicopter({ heliRef, rotorRef }) {
+function Helicopter({ heliRef, rotorRef, searchRef }) {
   return (
     <group ref={heliRef} position={[0, 12, 0]}>
       <mesh scale={[1, 1, 1.5]}>
@@ -876,6 +927,36 @@ function Helicopter({ heliRef, rotorRef }) {
         <meshStandardMaterial color="#ffe9a8" emissive="#ffd97a" emissiveIntensity={1.7} />
       </mesh>
       <pointLight position={[0, 0.5, -2]} intensity={18} distance={34} color="#ffd9a0" />
+      {/* Rescue crew at the door (coast-guard-crew wrap) */}
+      <group position={[1.18, -0.55, 0.7]} rotation={[0, Math.PI / 2, 0]}>
+        <mesh position={[0, 0.1, 0]}>
+          <capsuleGeometry args={[0.27, 0.62, 4, 10]} />
+          <Surf wrapKey="coast-guard-crew" roughness={0.8} />
+        </mesh>
+        <mesh position={[0, 0.78, 0]}>
+          <sphereGeometry args={[0.17, 12, 10]} />
+          <Surf wrapKey="coast-guard-crew" roughness={0.75} />
+        </mesh>
+        <mesh position={[0, 0.92, 0.02]}>
+          <coneGeometry args={[0.27, 0.2, 12]} />
+          <meshStandardMaterial color="#c85a28" roughness={0.85} />
+        </mesh>
+      </group>
+      {/* Searchlight (Merlin, Dec 14): real beam + visible cone,
+          sweeping the sea, lighting the pad on approach. */}
+      <group ref={searchRef} position={[0, -1.25, -1.9]}>
+        <spotLight angle={0.3} penumbra={0.5} intensity={1400} distance={110} color="#fff3d0">
+          <object3D attach="target" position={[0, -30, -14]} />
+        </spotLight>
+        <mesh position={[0, -15, -7]} rotation={[0.42, 0, 0]}>
+          <coneGeometry args={[8.5, 33, 20, 1, true]} />
+          <meshBasicMaterial color="#fff3d0" transparent opacity={0.07} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} fog={false} />
+        </mesh>
+        <mesh>
+          <sphereGeometry args={[0.2, 12, 10]} />
+          <meshStandardMaterial color="#fff3d0" emissive="#ffe9c4" emissiveIntensity={2.4} />
+        </mesh>
+      </group>
     </group>
   );
 }
@@ -969,6 +1050,86 @@ function SprayAndRain({ gameRef }) {
   );
 }
 
+function SkyDome({ skyRef, skyKey }) {
+  const tex = useWrapTexture(skyKey);
+  return (
+    <mesh ref={skyRef}>
+      <sphereGeometry args={[900, 28, 18]} />
+      <meshBasicMaterial
+        map={tex || undefined}
+        color="#d9a86a"
+        side={THREE.BackSide}
+        fog={false}
+      />
+    </mesh>
+  );
+}
+
+// --- lightning (Merlin, Dec 14) ---------------------------------------
+// Flash + jagged bolt, scaling with storm intensity. Brief double
+// flash, seconds between strikes — never a strobe. Ambient floor
+// holds: lightning only ever adds light.
+function Lightning({ gameRef }) {
+  const boltRef = useRef(null);
+  const flashRef = useRef(null);
+  const stateRef = useRef({ nextAt: 3, flashUntil: 0, secondAt: 0 });
+  const geometry = useMemo(() => {
+    const points = [];
+    let x = 0;
+    let y = 120;
+    while (y > 0) {
+      points.push(new THREE.Vector3(x, y, 0));
+      y -= 9 + Math.random() * 7;
+      x += (Math.random() - 0.5) * 13;
+    }
+    points.push(new THREE.Vector3(x, 0, 0));
+    const segments = [];
+    for (let i = 0; i < points.length - 1; i += 1) {
+      segments.push(points[i], points[i + 1]);
+      // A short fork branch every few joints.
+      if (i % 3 === 1) {
+        segments.push(
+          points[i],
+          new THREE.Vector3(points[i].x + (Math.random() - 0.5) * 26, points[i].y - 16, 0)
+        );
+      }
+    }
+    return new THREE.BufferGeometry().setFromPoints(segments);
+  }, []);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  useFrame((state) => {
+    const game = gameRef.current;
+    if (!game || !boltRef.current || !flashRef.current) return;
+    const t = state.clock.elapsedTime;
+    const intensity = game.stormIntensity || 0;
+    const active = intensity > 0.45
+      && ['pre-storm', 'storm', 'swim', 'heli'].includes(game.phase);
+    const s = stateRef.current;
+    if (active && t >= s.nextAt) {
+      // Strike: place the bolt off a random bearing, flash twice.
+      const bearing = Math.random() * Math.PI * 2;
+      const dist = 260 + Math.random() * 320;
+      boltRef.current.position.set(Math.sin(bearing) * dist, 0, Math.cos(bearing) * dist);
+      boltRef.current.rotation.y = bearing;
+      s.flashUntil = t + 0.14;
+      s.secondAt = t + 0.24;
+      // More frequent as the storm builds; floor keeps it safe.
+      s.nextAt = t + Math.max(2.6, 11 - intensity * 8.5) * (0.6 + Math.random() * 0.9);
+    }
+    const flashing = active && (t < s.flashUntil || (t >= s.secondAt && t < s.secondAt + 0.1));
+    boltRef.current.visible = flashing;
+    flashRef.current.intensity = flashing ? 2.6 * intensity : 0;
+  });
+  return (
+    <>
+      <lineSegments ref={boltRef} geometry={geometry} visible={false}>
+        <lineBasicMaterial color="#eaf2ff" transparent opacity={0.95} fog={false} />
+      </lineSegments>
+      <ambientLight ref={flashRef} intensity={0} color="#cfe0ff" />
+    </>
+  );
+}
+
 // --- the scene ----------------------------------------------------------
 export default function PerfectStormScene({ gameRef, playerRef, inputRef, onHud }) {
   const rigRef = useRef(null);
@@ -986,6 +1147,8 @@ export default function PerfectStormScene({ gameRef, playerRef, inputRef, onHud 
   const flopRefs = useRef([]);
   const heliRef = useRef(null);
   const rotorRef = useRef(null);
+  const searchRef = useRef(null);
+  const padRef = useRef(null);
   const swimRef = useRef(null);
   const boatAwayRef = useRef(0);
   const lookPitchRef = useRef(0);
@@ -995,7 +1158,7 @@ export default function PerfectStormScene({ gameRef, playerRef, inputRef, onHud 
   const hudClockRef = useRef(0);
   const [vis, setVis] = useState({
     phase: 'pre-storm', harbour: false, fish: false, boarded: false,
-    antennaGone: false, birdLoose: false, seaKey: 'sea-building',
+    antennaGone: false, birdLoose: false, seaKey: 'sea-building', skyKey: 'storm-wall',
   });
   const visKeyRef = useRef('');
   const temps = useMemo(
@@ -1051,7 +1214,12 @@ export default function PerfectStormScene({ gameRef, playerRef, inputRef, onHud 
     }
     helm.throttle = Math.max(0, Math.min(1, helm.throttle + (input.throttleDelta || 0)));
     input.throttleDelta = 0;
-    tickLoop(game, step, { heading: helm.heading, throttle: helm.throttle });
+    // Joystick (Merlin, Dec 14): left/right steers (input.steer),
+    // push up/down works the throttle while held.
+    if (input.joyThrottle) {
+      helm.throttle = Math.max(0, Math.min(1, helm.throttle + input.joyThrottle * step * 0.55));
+    }
+    tickLoop(game, step, { heading: helm.heading, throttle: helm.throttle, climb: input.climb || 0 });
 
     // 2) Universal controls on deck: drag-look stays where left,
     //    WASD/stick walk (unclamped — no barriers, even at sea).
@@ -1211,7 +1379,19 @@ export default function PerfectStormScene({ gameRef, playerRef, inputRef, onHud 
       ? temps.colour.set('#0d2733')
       : SKY[key];
     if (skyRef.current) {
-      skyRef.current.material.color.lerp(skyTarget, Math.min(1, step * 0.8));
+      // With a sky wrap worn, tint toward white so the art reads;
+      // without one, the phase colour carries the dome.
+      const tint = skyRef.current.material.map ? WHITE : skyTarget;
+      skyRef.current.material.color.lerp(tint, Math.min(1, step * 0.8));
+    }
+    // Searchlight sweeps; helipad glow brightens as she nears.
+    if (searchRef.current) {
+      searchRef.current.rotation.y = Math.sin(t * 0.55) * 0.5;
+    }
+    if (padRef.current) {
+      const dist = game.phase === 'heli' && game.heli ? game.heli.distance : 60;
+      const near = Math.max(0, 1 - dist / 60);
+      padRef.current.material.opacity = 0.4 + near * 0.55 + Math.sin(t * 3.2) * 0.12;
     }
     if (fogRef.current) {
       fogRef.current.color.lerp(skyTarget, Math.min(1, step * 0.8));
@@ -1245,6 +1425,11 @@ export default function PerfectStormScene({ gameRef, playerRef, inputRef, onHud 
         antennaGone: (systems.radio ?? 1) < 0.35,
         birdLoose: (systems.stabiliser ?? 1) < 0.5,
         seaKey: seaWrapKey(game),
+        skyKey: game.phase === 'sinking' || game.phase === 'drowned'
+          ? 'underwater-depths'
+          : game.phase === 'lull' || game.phase === 'town'
+            ? 'storm-lull-sky'
+            : 'storm-wall',
       };
       const visKey = JSON.stringify(nextVis);
       if (visKey !== visKeyRef.current) {
@@ -1260,25 +1445,24 @@ export default function PerfectStormScene({ gameRef, playerRef, inputRef, onHud 
       <ambientLight ref={ambientRef} intensity={0.62} />
       <hemisphereLight args={['#cfd8d4', '#2c3e46', 0.5]} />
       <directionalLight ref={sunLightRef} position={[-160, 190, -320]} intensity={1.5} color="#ffe0b0" />
-      {/* Sky dome — colour by phase, fog-proof */}
-      <mesh ref={skyRef}>
-        <sphereGeometry args={[900, 28, 18]} />
-        <meshBasicMaterial color="#d9a86a" side={THREE.BackSide} fog={false} />
-      </mesh>
+      {/* Sky dome — loop wraps by phase (storm wall rolling in,
+          lull sky, underwater depths), colour fallback, fog-proof */}
+      <SkyDome skyRef={skyRef} skyKey={vis.skyKey} />
       <mesh ref={sunRef} position={[-300, 210, -640]}>
         <circleGeometry args={[52, 36]} />
         <meshBasicMaterial color="#fff0c0" fog={false} toneMapped={false} />
       </mesh>
 
       <Ocean gameRef={gameRef} seaKey={vis.seaKey} />
-      <Helicopter heliRef={heliRef} rotorRef={rotorRef} />
+      <Lightning gameRef={gameRef} />
+      <Helicopter heliRef={heliRef} rotorRef={rotorRef} searchRef={searchRef} />
       <Swimmer swimRef={swimRef} />
       <SprayAndRain gameRef={gameRef} />
       <RogueWall rogueRef={rogueRef} />
 
       {/* The world that swings as she steers */}
       <group ref={envRef}>
-        {vis.harbour ? <Harbour beamRef={beamRef} /> : <Grounds buoyRefs={buoyRefs} />}
+        {vis.harbour ? <Harbour beamRef={beamRef} padRef={padRef} /> : <Grounds buoyRefs={buoyRefs} />}
       </group>
 
       {/* The gimbal rig: boat + crew + catch ride the sea together */}

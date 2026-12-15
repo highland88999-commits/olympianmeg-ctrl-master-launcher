@@ -102,7 +102,8 @@ export default function PerfectStormPage() {
   const playerRef = useRef({ x: 0, z: 6.5, yaw: 0 });
   const inputRef = useRef({
     fwd: 0, strafe: 0, run: false, lookDx: 0, lookDy: 0,
-    steer: 0, keySteer: 0, orbSteer: 0, throttleDelta: 0.55,
+    steer: 0, keySteer: 0, joySteer: 0, joyThrottle: 0,
+    climb: 0, throttleDelta: 0.55,
     viewMode: 'third', resetHelm: false,
   });
   const keysRef = useRef(new Set());
@@ -193,30 +194,27 @@ export default function PerfectStormPage() {
 
   const syncSteer = useCallback(() => {
     const input = inputRef.current;
-    input.steer = Math.max(-1, Math.min(1, (input.keySteer || 0) + (input.orbSteer || 0)));
+    input.steer = Math.max(-1, Math.min(1, (input.keySteer || 0) + (input.joySteer || 0)));
   }, []);
 
-  const holdSteer = useCallback(
+  // Helicopter UP/DOWN hold orbs (Merlin, Dec 14).
+  const holdClimb = useCallback(
     (value) => ({
       onPointerDown: (e) => {
         e.preventDefault();
-        inputRef.current.orbSteer = value;
-        syncSteer();
+        inputRef.current.climb = value;
       },
       onPointerUp: () => {
-        inputRef.current.orbSteer = 0;
-        syncSteer();
+        inputRef.current.climb = 0;
       },
       onPointerLeave: () => {
-        inputRef.current.orbSteer = 0;
-        syncSteer();
+        inputRef.current.climb = 0;
       },
       onPointerCancel: () => {
-        inputRef.current.orbSteer = 0;
-        syncSteer();
+        inputRef.current.climb = 0;
       },
     }),
-    [syncSteer]
+    []
   );
 
   const toggleFullscreen = useCallback(() => {
@@ -301,8 +299,11 @@ export default function PerfectStormPage() {
         dx = (dx / len) * STICK_RADIUS;
         dy = (dy / len) * STICK_RADIUS;
       }
-      inputRef.current.strafe = dx / STICK_RADIUS;
-      inputRef.current.fwd = -dy / STICK_RADIUS;
+      // Joystick steers (Merlin, Dec 14): left/right helm, push
+      // up/down works the throttle — ship and helicopter alike.
+      inputRef.current.joySteer = dx / STICK_RADIUS;
+      inputRef.current.joyThrottle = -dy / STICK_RADIUS;
+      syncSteer();
       setStick({ dx, dy, active: true });
     }
   };
@@ -312,8 +313,9 @@ export default function PerfectStormPage() {
     for (const t of Array.from(e.changedTouches)) {
       if (t.identifier !== s.id) continue;
       stickRef.current = { id: null, ox: 0, oy: 0 };
-      inputRef.current.strafe = 0;
-      inputRef.current.fwd = 0;
+      inputRef.current.joySteer = 0;
+      inputRef.current.joyThrottle = 0;
+      syncSteer();
       setStick({ dx: 0, dy: 0, active: false });
     }
   };
@@ -368,6 +370,43 @@ export default function PerfectStormPage() {
     </OrbButton>
   );
 
+  // Orb wearing its delivered loop art with the label riding over
+  // it (orb-view / orb-jump / orb-land / orb-heli, Dec 14).
+  const artOrb = (label, ariaLabel, art, onClick, opts = {}) => (
+    <OrbButton
+      key={ariaLabel}
+      ariaLabel={ariaLabel}
+      accent={opts.accent || ACCENT}
+      size={opts.size || 64}
+      disabled={!!opts.disabled}
+      style={{ position: 'relative', overflow: 'hidden' }}
+      onClick={onClick}
+      {...(opts.hold || {})}
+    >
+      <span aria-hidden="true" style={{ position: 'absolute', inset: 0, borderRadius: '50%', overflow: 'hidden', pointerEvents: 'none' }}>
+        <img
+          src={art}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+          onError={(e) => { e.currentTarget.style.display = 'none'; }}
+        />
+      </span>
+      <span
+        style={{
+          position: 'relative',
+          zIndex: 1,
+          fontSize: opts.fontSize || 11,
+          lineHeight: 1.15,
+          textShadow: '0 1px 4px rgba(0,0,0,0.9), 0 0 6px rgba(0,0,0,0.8)',
+        }}
+      >
+        {label}
+      </span>
+    </OrbButton>
+  );
+
   // Yield rule: announce the bottom-right cluster so the Concourse
   // master orb lifts clear while it is up.
   const orbsUp = phase !== 'drowned';
@@ -418,9 +457,11 @@ export default function PerfectStormPage() {
           </Canvas>
         </div>
 
-        {/* Touch stick — first-person deck walking only. */}
-        {touchUI && viewMode === 'first' && onBoat && (
+        {/* Joystick bottom-left (Merlin, Dec 14) — steers the ship
+            and the helicopter; push up/down works the throttle. */}
+        {touchUI && steering && (
           <div
+            data-testid="steer-joystick"
             className="absolute bottom-0 left-0 z-10 h-[45%] w-[45%]"
             style={{ touchAction: 'none' }}
             onTouchStart={onStickStart}
@@ -429,7 +470,7 @@ export default function PerfectStormPage() {
             onTouchCancel={onStickEnd}
           >
             <div
-              className="absolute bottom-24 left-8 h-28 w-28 rounded-full border-2 border-white/25 bg-white/5"
+              className="absolute bottom-6 left-6 h-28 w-28 rounded-full border-2 border-white/25 bg-white/5"
               style={{ touchAction: 'none' }}
             >
               <div
@@ -524,7 +565,7 @@ export default function PerfectStormPage() {
             )}
             <p className="mt-2 text-[10px] leading-4 text-stone-300">
               {touchUI
-                ? 'Drag to look · orbs steer and throttle · VIEW switches 1st/3rd person'
+                ? 'Joystick bottom-left steers, push up/down for throttle · drag to look · VIEW switches 1st/3rd · heli UP/DOWN orbs climb and settle'
                 : 'Drag to look · Q/E steer · R/F throttle · V view · J jump · L land'}
             </p>
           </div>
@@ -554,7 +595,7 @@ export default function PerfectStormPage() {
           </OrbButton>
         </div>
         <div className="absolute right-4 top-[136px] z-30">
-          {textOrb(viewMode === 'third' ? '3RD' : '1ST', `Camera view: ${viewMode} person — tap to switch`, toggleView, {
+          {artOrb(viewMode === 'third' ? '3RD' : '1ST', `Camera view: ${viewMode} person — tap to switch`, '/textures/perfect-storm/orb-view.webp', toggleView, {
             size: 48,
             fontSize: 11,
           })}
@@ -604,13 +645,15 @@ export default function PerfectStormPage() {
                 )}
               </div>
             )}
-            {steering && (
+            {/* PORT/STBD retired Dec 14 — the bottom-left joystick
+                steers now (Merlin). Heli gets UP/DOWN hold orbs. */}
+            {phase === 'heli' && (
               <div className="flex items-end justify-end gap-2">
-                <OrbButton fn="steer-left" ariaLabel="Steer to port (hold)" accent={ACCENT} size={64} {...holdSteer(-1)}>
-                  <OrbLabel>PORT</OrbLabel>
+                <OrbButton ariaLabel="Climb (hold)" accent={ACCENT} size={60} {...holdClimb(1)}>
+                  <OrbLabel>UP</OrbLabel>
                 </OrbButton>
-                <OrbButton fn="steer-right" ariaLabel="Steer to starboard (hold)" accent={ACCENT} size={64} {...holdSteer(1)}>
-                  <OrbLabel>STBD</OrbLabel>
+                <OrbButton ariaLabel="Descend (hold)" accent={ACCENT} size={60} {...holdClimb(-1)}>
+                  <OrbLabel>DOWN</OrbLabel>
                 </OrbButton>
               </div>
             )}
@@ -642,14 +685,19 @@ export default function PerfectStormPage() {
                 </>
               )}
               {onBoat &&
-                textOrb('JUMP', 'Jump out of the ship', doJump, {
+                artOrb('JUMP', 'Jump out of the ship', '/textures/perfect-storm/orb-jump.webp', doJump, {
                   size: 64,
                   fontSize: 12,
                   accent: '#e05252',
-                  fn: 'jump',
+                })}
+              {phase === 'swim' &&
+                artOrb('HELI', 'Coast guard helicopter — rescue may be coming', '/textures/perfect-storm/orb-heli.webp', () => {}, {
+                  size: 64,
+                  fontSize: 12,
+                  disabled: true,
                 })}
               {phase === 'heli' &&
-                textOrb('LAND', hud && hud.canLand ? 'Land at the harbour pad' : 'Land — get low, slow, and close to town first', doLand, {
+                artOrb('LAND', hud && hud.canLand ? 'Land at the harbour pad' : 'Land — get low, slow, and close to town first', '/textures/perfect-storm/orb-land.webp', doLand, {
                   size: 68,
                   fontSize: 12,
                   disabled: !(hud && hud.canLand),

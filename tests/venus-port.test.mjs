@@ -53,8 +53,8 @@ test('every wrap-plan row resolves to a registered catalog entry with the right 
   }
 });
 
-test('the 4 port wraps are registered exactly once each (catalog 383 -> 680 with the 42 Jupiter 1 wraps + 92 hub + Christmas wraps + 24 god-planet graphics + 89 Phase 4 named-buildings graphics + 12 solar suite interface graphics + 24 full-site-sweep graphics + 10 solar-suite wraps)', () => {
-  assert.equal(TEXTURE_DATABASE.length, 680);
+test('the 4 port wraps are registered exactly once each (catalog 383 -> 695 with the 42 Jupiter 1 wraps + 92 hub + Christmas wraps + 24 god-planet graphics + 89 Phase 4 named-buildings graphics + 12 solar suite interface graphics + 24 full-site-sweep graphics + 10 solar-suite wraps + 15 perfect-storm loop wraps)', () => {
+  assert.equal(TEXTURE_DATABASE.length, 695);
   const portEntries = TEXTURE_DATABASE.filter((t) => t.file && t.file.startsWith('/textures/venus-port/'));
   assert.equal(portEntries.length, 4);
   const ids = portEntries.map((t) => t.id);
