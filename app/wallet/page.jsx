@@ -291,7 +291,7 @@ export default function WalletPage() {
         border: '1px solid rgba(251,191,36,0.4)',
         background:
           'linear-gradient(180deg, rgba(5,8,20,0.25), rgba(5,8,20,0.88) 78%), ' +
-          'url(/textures/menus/plutus/banner.jpeg) center 30% / cover no-repeat, #0d1226',
+          'url(/textures/wallet/wallet-hero-vault.jpg) center 30% / cover no-repeat, #0d1226',
         boxShadow: '0 0 34px rgba(251,191,36,0.16), inset 0 0 40px rgba(251,191,36,0.08)',
         padding: '2.6rem 1.2rem 1.1rem',
       }}>

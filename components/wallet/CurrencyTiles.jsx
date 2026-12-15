@@ -3,10 +3,9 @@
 // components/wallet/CurrencyTiles.jsx
 // The one balance-tile grid /wallet and /profile both render
 // (Merlin, Dec 15, 2026): every currency, same tiles, same numbers,
-// so the pages can never disagree. Icon discs are placeholders
-// until the wallet graphics pack lands — the file drops in at
-// /textures/wallet/icon-*.webp and replaces the glyph with no code
-// change (onError hides the broken img, glyph shows through).
+// so the pages can never disagree. Icon discs are the delivered
+// wallet graphics (Dec 15, 2026) at /textures/wallet/icon-*.webp;
+// the glyph shows through only if an image fails to load.
 
 import { useState } from 'react';
 import { currencyTiles } from '@/lib/wallet/currencies';

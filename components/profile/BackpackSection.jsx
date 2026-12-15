@@ -156,7 +156,7 @@ export default function BackpackSection() {
       className="rounded-2xl border-2 p-5"
       style={{
         borderColor: style.trim,
-        backgroundImage: `${HOLO_SHEEN}, linear-gradient(160deg, rgba(10,10,18,0.78) 0%, rgba(10,10,18,0.90) 55%), url(${packPanelPath(style.id)})`,
+        backgroundImage: `${HOLO_SHEEN}, linear-gradient(160deg, rgba(10,10,18,0.78) 0%, rgba(10,10,18,0.90) 55%), url(${packPanelPath(style.id)}), url(/textures/wallet/backpack-panel-backdrop.jpg)`,
         backgroundSize: 'cover', backgroundPosition: 'center',
         boxShadow: `0 0 24px ${style.trim}33, 0 0 40px rgba(143,216,255,0.10) inset`,
       }}

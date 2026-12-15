@@ -479,7 +479,8 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
           style={{
             position: 'fixed', inset: 0, zIndex: 200, display: 'flex',
             alignItems: 'center', justifyContent: 'center', padding: 12,
-            background: 'radial-gradient(circle at 50% 38%, rgba(216,178,92,0.16), rgba(0,0,0,0.72) 68%)',
+            backgroundImage: 'radial-gradient(circle at 50% 38%, rgba(216,178,92,0.16), rgba(0,0,0,0.78) 68%), url(/textures/wallet/backpack-panel-backdrop.jpg)',
+            backgroundSize: 'cover', backgroundPosition: 'center',
           }}
           onClick={() => setOpen(false)}
         >

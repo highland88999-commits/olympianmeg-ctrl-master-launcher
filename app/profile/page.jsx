@@ -373,7 +373,7 @@ export default function ProfilePage() {
         <section aria-label="Your rider" className="rounded-2xl border border-cyan-300/25 p-5" style={{
           background:
             'linear-gradient(180deg, rgba(5,8,20,0.30), rgba(5,8,20,0.90) 62%), ' +
-            'url(/textures/menus/utilities/banner.jpg) center 22% / cover no-repeat, rgba(255,255,255,0.03)',
+            'url(/textures/wallet/profile-hero-rider.jpg) center 22% / cover no-repeat, rgba(255,255,255,0.03)',
           boxShadow: '0 0 34px rgba(56,189,248,0.18), inset 0 0 44px rgba(56,189,248,0.08)',
         }}>
           <h2 className="text-sm font-bold tracking-[0.3em] uppercase text-neutral-100 mb-1">Your rider</h2>

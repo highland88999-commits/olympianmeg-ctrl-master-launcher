@@ -18,8 +18,8 @@ import { FORGE_WEAPONS } from '../lib/backpack/weapons.js';
 
 const packEntries = TEXTURE_DATABASE.filter((t) => t.id.startsWith('backpack-'));
 
-test('catalog holds 781 entries, 58 of them backpack graphics', () => {
-  assert.equal(TEXTURE_DATABASE.length, 781);
+test('catalog holds 791 entries, 58 backpack + 10 wallet graphics', () => {
+  assert.equal(TEXTURE_DATABASE.length, 791);
   assert.equal(packEntries.length, 58);
 });
 
@@ -86,4 +86,20 @@ test('both panels and the portal card render the delivered art', () => {
   }
   assert.match(portal, /PACK_CARD_PORTAL/);
   assert.match(portal, /portalDevice/);
+});
+
+test('wallet graphics: 10 registered, heroes + backdrop wired', () => {
+  const wallet = TEXTURE_DATABASE.filter((t) => t.id.startsWith('wallet-'));
+  assert.equal(wallet.length, 10);
+  for (const t of wallet) {
+    const path = new URL(`../public${t.file}`, import.meta.url);
+    assert.ok(existsSync(path), t.file);
+    assert.equal(createHash('md5').update(readFileSync(path)).digest('hex'), t.md5, t.id);
+  }
+  const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  assert.match(read('app/wallet/page.jsx'), /wallet-hero-vault\.jpg/);
+  assert.match(read('app/profile/page.jsx'), /profile-hero-rider\.jpg/);
+  assert.match(read('components/backpack/BackpackHud.jsx'), /backpack-panel-backdrop\.jpg/);
+  assert.match(read('components/profile/BackpackSection.jsx'), /backpack-panel-backdrop\.jpg/);
+  assert.match(read('lib/wallet/currencies.js'), /icon-gold-coin\.webp/);
 });
