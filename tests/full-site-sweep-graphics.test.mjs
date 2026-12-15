@@ -28,8 +28,8 @@ const DINOS = ['tyrannosaurus', 'velociraptor', 'triceratops', 'pteranodon', 'st
   'parasaurolophus', 'ankylosaurus', 'dilophosaurus', 'gallimimus', 'brachiosaurus'];
 const RADIAL = ['inventory', 'map', 'settings', 'comms', 'auction', 'forge', 'telemetry', 'artemis', 'aquarium', 'about'];
 
-test('the catalog holds 695 entries (646 + 24 full-site-sweep graphics + 10 solar-suite wraps + 15 perfect-storm loop wraps)', () => {
-  assert.equal(TEXTURE_DATABASE.length, 695);
+test('the catalog holds 711 entries (646 + 24 full-site-sweep graphics + 10 solar-suite wraps + 15 perfect-storm loop wraps + 16 perfect-storm round-2 wraps)', () => {
+  assert.equal(TEXTURE_DATABASE.length, 711);
 });
 
 test('the 10 dino thumbs are registered, 1170x1170, and their files exist', () => {

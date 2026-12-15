@@ -649,13 +649,13 @@ function Swordfish({ position, rotationY, flopRef }) {
 }
 
 // --- harbour set --------------------------------------------------------
-function GabledShed({ position, size, wrapKey, roofColour }) {
+function GabledShed({ position, size, wrapKey, roofColour, emissive, emissiveIntensity = 0 }) {
   const [w, h, d] = size;
   return (
     <group position={position}>
       <mesh position={[0, h / 2, 0]}>
         <boxGeometry args={[w, h, d]} />
-        <Surf wrapKey={wrapKey} roughness={0.9} />
+        <Surf wrapKey={wrapKey} roughness={0.9} emissive={emissive} emissiveIntensity={emissiveIntensity} />
       </mesh>
       <mesh position={[0, h + h * 0.22, 0]} rotation={[0, Math.PI / 4, 0]} scale={[1, 1, d / w]}>
         <coneGeometry args={[w * 0.74, h * 0.45, 4]} />
@@ -687,6 +687,12 @@ function Harbour({ beamRef, padRef }) {
           and it LIGHTS UP — glow ring + beacon, brighter as the
           helicopter nears (animated in the scene frame loop). */}
       <group position={[-10.5, 1.82, 20]}>
+        {/* Helipad surroundings (round-2 wrap): night ground with
+            glowing edge lights around the pad disc. */}
+        <mesh rotation-x={-Math.PI / 2} position={[0, -0.02, 0]}>
+          <planeGeometry args={[15, 15]} />
+          <Surf wrapKey="helipad-surroundings-night" roughness={0.85} emissive="#7a5218" emissiveIntensity={0.5} />
+        </mesh>
         <mesh rotation-x={-Math.PI / 2}>
           <circleGeometry args={[5.2, 36]} />
           <Surf wrapKey="town-landing" roughness={0.8} />
@@ -713,8 +719,8 @@ function Harbour({ beamRef, padRef }) {
         <Surf wrapKey="harbour-water" roughness={0.5} transparent opacity={0.75} />
       </mesh>
       {/* Fish plant + bar */}
-      <GabledShed position={[-21, 1.8, -9]} size={[11, 6.5, 15]} wrapKey="harbour-dock" roofColour="#4c565e" />
-      <GabledShed position={[-19, 1.8, 7]} size={[8, 4.6, 10]} wrapKey="bar-exterior-night" roofColour="#3e322a" />
+      <GabledShed position={[-21, 1.8, -9]} size={[11, 6.5, 15]} wrapKey="harbour-dock" roofColour="#4c565e" emissive="#6a4a20" emissiveIntensity={0.22} />
+      <GabledShed position={[-19, 1.8, 7]} size={[8, 4.6, 10]} wrapKey="bar-exterior-night" roofColour="#3e322a" emissive="#8a4a16" emissiveIntensity={0.5} />
       {[3.6, 6.4, 9.2].map((z) => (
         <mesh key={z} position={[-14.95, 3.4, z]} rotation={[0, Math.PI / 2, 0]}>
           <planeGeometry args={[1.5, 1.7]} />
@@ -765,7 +771,7 @@ function Harbour({ beamRef, padRef }) {
         </mesh>
         <mesh position={[-2.2, 1.05, 0]}>
           <boxGeometry args={[1.1, 2.1, 7.5]} />
-          <Surf wrapKey="town-fish-market" roughness={0.8} />
+          <Surf wrapKey="town-fish-market" roughness={0.8} emissive="#6a4a20" emissiveIntensity={0.28} />
         </mesh>
         {[-2.6, 0, 2.6].map((z) => (
           <group key={z} position={[1.6, 0, z]}>
@@ -792,7 +798,7 @@ function Harbour({ beamRef, padRef }) {
         <group key={z} position={[-5.6, 1.8, z]}>
           <mesh position={[0, 1.7, 0]}>
             <cylinderGeometry args={[0.06, 0.08, 3.4, 8]} />
-            <Surf wrapKey="dock-lanterns" roughness={0.7} />
+            <Surf wrapKey="dock-lanterns" roughness={0.7} emissive="#8a5a20" emissiveIntensity={0.55} />
           </mesh>
           <mesh position={[0, 3.55, 0]}>
             <sphereGeometry args={[0.24, 12, 10]} />

@@ -740,7 +740,10 @@ export default function PerfectStormPage() {
             className="pointer-events-none absolute left-1/2 top-4 z-30 flex -translate-x-1/2 flex-col items-center justify-center rounded-full border-2 border-white/30"
             style={{
               width: 58, height: 58,
-              background: 'rgba(14, 26, 34, 0.72)',
+              backgroundColor: 'rgba(14, 26, 34, 0.72)',
+              backgroundImage: "url('/textures/perfect-storm/orb-compass.webp')",
+              backgroundSize: 'cover',
+              backgroundPosition: 'center',
             }}
           >
             <div
