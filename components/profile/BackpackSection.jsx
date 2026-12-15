@@ -44,6 +44,14 @@ import usePackTrophies from '@/components/backpack/usePackTrophies';
 import { trophyDetailFor } from '@/lib/backpack/trophies';
 import PortalGunCard from '@/components/PortalGunCard';
 import CurrencyTiles from '@/components/wallet/CurrencyTiles';
+import {
+  PACK_CARD_EQUIPPED, PACK_CARD_SABER, PACK_HEADER_BANNER, PACK_ICON,
+  PACK_PANEL_BY_STYLE, packPanelPath,
+} from '@/lib/backpack/art';
+import {
+  CurrencyIcon, EmptySlot, ItemIcon, KindIcon, LockedSlot, PackArtStyle,
+  PackDivider, PackFrameEdge, PackImg, WeaponThumb,
+} from '@/components/backpack/PackArt';
 
 async function authHeaders() {
   try {
@@ -148,13 +156,16 @@ export default function BackpackSection() {
       className="rounded-2xl border-2 p-5"
       style={{
         borderColor: style.trim,
-        background: `${HOLO_SHEEN}, linear-gradient(160deg, ${style.shell} 0%, rgba(10,10,18,0.92) 55%)`,
+        backgroundImage: `${HOLO_SHEEN}, linear-gradient(160deg, rgba(10,10,18,0.78) 0%, rgba(10,10,18,0.90) 55%), url(${packPanelPath(style.id)})`,
+        backgroundSize: 'cover', backgroundPosition: 'center',
         boxShadow: `0 0 24px ${style.trim}33, 0 0 40px rgba(143,216,255,0.10) inset`,
       }}
     >
+      <PackArtStyle />
+      <PackFrameEdge />
       <div className="flex flex-wrap items-start justify-between gap-3 mb-1">
-        <h2 className="text-sm font-bold tracking-[0.3em] uppercase text-neutral-100">
-          🎒 Backpack
+        <h2 className="text-sm font-bold tracking-[0.3em] uppercase text-neutral-100 flex items-center gap-2">
+          <PackImg src={PACK_ICON.backpack} size={30} round /> Backpack
         </h2>
         <span
           className="text-[11px] font-bold tracking-widest uppercase rounded-full px-2.5 py-1 border"
@@ -173,26 +184,46 @@ export default function BackpackSection() {
       {/* Equipped weapon — the one the realms fight with, set from
           any realm's backpack panel; the realm note names where
           the last equip happened. */}
-      <p className="text-sm mb-4">
-        {equipped ? (
-          <>⚔ Equipped: <strong className="text-amber-200">{equipped.name}</strong>
-            {equippedRealmLabel ? <span className="text-neutral-400"> — last equipped in {equippedRealmLabel}</span> : null}</>
-        ) : (
-          <>⚔ No weapon equipped — open the 🎒 button in any realm to equip one.</>
-        )}
-      </p>
+      <div
+        className="pack-glow-pulse rounded-xl border border-amber-200/40 px-3 py-2 mb-4"
+        style={{
+          backgroundImage: `linear-gradient(90deg, rgba(10,10,18,0.62), rgba(10,10,18,0.80)), url(${equipped ? PACK_CARD_EQUIPPED : PACK_HEADER_BANNER})`,
+          backgroundSize: 'cover', backgroundPosition: 'center',
+        }}
+      >
+        <p className="text-sm flex items-center gap-3">
+          {equipped && <WeaponThumb entry={equipped} size={42} selected />}
+          {equipped ? (
+            <span>Equipped: <strong className="text-amber-200">{equipped.name}</strong>
+              {equippedRealmLabel ? <span className="text-neutral-300"> — last equipped in {equippedRealmLabel}</span> : null}</span>
+          ) : (
+            <span>No weapon equipped — open the backpack button in any realm to equip one.</span>
+          )}
+        </p>
+      </div>
 
       {/* Lightsaber slot (Merlin, 2026-10-24): a link to the
           Kyber Smith's crystal forge until the first saber is
           created, then the saber itself lives here, with the
           same global Equip/Unequip as the realm panels — the orb
           is the control (lit = equipped, tap to change it). */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-cyan-400/10 border border-cyan-300/25 px-3 py-2 text-sm mb-4">
-        <span className="font-bold">🔦 Lightsaber</span>
+      <div
+        className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-cyan-300/25 px-3 py-2 text-sm mb-4"
+        style={{
+          backgroundImage: `linear-gradient(135deg, rgba(6,12,20,0.72), rgba(6,12,20,0.86)), url(${PACK_CARD_SABER})`,
+          backgroundSize: 'cover', backgroundPosition: 'center',
+        }}
+      >
+        <span className="font-bold flex items-center gap-2">
+          <PackImg src={PACK_ICON.saberHilt} size={26} /> Lightsaber
+        </span>
         {!saber ? (
-          <Link href="/world-engine/weapons?patron=kyber" className="text-cyan-100 underline font-bold">
-            Forge your first saber →
-          </Link>
+          <>
+            <LockedSlot size={42} />
+            <Link href="/world-engine/weapons?patron=kyber" className="text-cyan-100 underline font-bold">
+              Forge your first saber →
+            </Link>
+          </>
         ) : (
           <>
             <OrbButton
@@ -201,6 +232,7 @@ export default function BackpackSection() {
               label={saberEquipped ? `Unequip ${saber.name}` : `Equip ${saber.name}`}
               onSelect={() => updateBackpack((rec) => setActiveWeapon(rec, saberEquipped ? null : saber.uid))}
             />
+            <WeaponThumb entry={saber} size={38} selected={!!saberEquipped} />
             <span className="font-semibold text-neutral-100">{saber.name}</span>
             {typeof saber.meta.damage === 'number' && (
               <span className="text-xs text-neutral-400">dmg {saber.meta.damage}</span>
@@ -265,6 +297,7 @@ export default function BackpackSection() {
                 }}
               >
                 <OrbVisual selected={active} />
+                <PackImg src={PACK_PANEL_BY_STYLE[s.id]} size={44} style={{ borderRadius: 10 }} />
                 <span className="min-w-0">
                   <span className="block text-xs font-bold" style={{ color: s.accent }}>{s.name}</span>
                   <span className="block text-[10px] text-neutral-400">{s.blurb}</span>
@@ -277,16 +310,19 @@ export default function BackpackSection() {
 
       {/* Contents, grouped. */}
       {totalItems === 0 ? (
-        <p className="text-sm text-neutral-400">
-          Your pack is empty — for now. Hunt Earth 2, trade with its strange residents,
-          or <Link href="/world-engine/weapons" className="text-amber-200 underline">forge your first weapon</Link>.
+        <p className="text-sm text-neutral-300">
+          <EmptySlot size={52} label={(
+            <span>Your pack is empty — for now. Hunt Earth 2, trade with its strange residents,
+            or <Link href="/world-engine/weapons" className="text-amber-200 underline">forge your first weapon</Link>.</span>
+          )} />
         </p>
       ) : (
         <div className="flex flex-col gap-4">
           {groups.map((g) => (g.items.length ? (
             <div key={g.kind}>
-              <h3 className="text-[11px] tracking-[0.25em] uppercase text-neutral-400 mb-2">
-                {g.icon} {g.label}
+              <PackDivider />
+              <h3 className="text-[11px] tracking-[0.25em] uppercase text-neutral-300 mb-2 mt-2 flex items-center gap-2">
+                <KindIcon kind={g.kind} /> {g.label}
               </h3>
               <ul className="flex flex-col gap-1.5">
                 {g.items.map((e) => {
@@ -322,6 +358,9 @@ export default function BackpackSection() {
                           }}
                         />
                       )}
+                      {isWeapon
+                        ? <WeaponThumb entry={e} size={42} selected={!!isEquipped} />
+                        : <ItemIcon entry={e} size={36} />}
                       <div className="min-w-0 flex-1">
                         <span className="font-semibold text-neutral-100">{e.name}</span>
                         {e.qty > 1 && <span className="text-neutral-400 text-xs"> × {e.qty}</span>}
@@ -373,10 +412,11 @@ export default function BackpackSection() {
       )}
 
       <div className="flex flex-wrap gap-x-4 gap-y-1 mt-4 text-xs text-neutral-500">
-        <span>🦴 Fossils held: {fossils.length}</span>
-        <span>🩸 Blood sacs: {sacs}</span>
-        <Link href="/world-engine/weapons" className="text-amber-200 underline">⚒️ Visit the Weapons Forge</Link>
+        <span className="flex items-center gap-1.5"><CurrencyIcon name="fossil" /> Fossils held: {fossils.length}</span>
+        <span className="flex items-center gap-1.5"><CurrencyIcon name="bloodSac" /> Blood sacs: {sacs}</span>
+        <Link href="/world-engine/weapons" className="text-amber-200 underline">Visit the Weapons Forge</Link>
       </div>
+      <div className="mt-4"><PackFrameEdge flip /></div>
     </section>
   );
 }

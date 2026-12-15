@@ -322,8 +322,8 @@ describe('wiring — the cold-egg delete lives on the cold row only', () => {
 
   it('a cold egg row says it has gone cold instead of promising a hatch', () => {
     const hud = readSource('components/backpack/BackpackHud.jsx');
-    assert.ok(hud.includes("' · gone cold 🥚'"), 'cold rows read as gone cold');
-    assert.ok(hud.includes("' · tap to hatch 🐣'"), 'viable rows still promise the hatch');
+    assert.ok(hud.includes("' · gone cold'"), 'cold rows read as gone cold (cold-egg icon art, Dec 15)');
+    assert.ok(hud.includes("' · tap to hatch'"), 'viable rows still promise the hatch');
   });
 
   it('the delete lives in lib/earth2/hatch.js next to the hatch law', () => {

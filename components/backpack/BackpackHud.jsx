@@ -40,11 +40,18 @@ import { useBackpack, updateBackpack } from '@/lib/backpack/store';
 import { BACKPACK_KIND_GROUPS } from '@/lib/backpack/groups';
 import { dinoStateOf, eggIsCold, isEggItem } from '@/lib/earth2/breeding';
 import { trophyDetailFor } from '@/lib/backpack/trophies';
-import OrbButton, { HOLO_PANEL } from '@/components/backpack/OrbButton';
+import OrbButton from '@/components/backpack/OrbButton';
 import usePackTrophies from '@/components/backpack/usePackTrophies';
 import useEggHatch from '@/components/backpack/useEggHatch';
 import { deleteEggRecord } from '@/lib/earth2/hatch';
 import PortalGunCard from '@/components/PortalGunCard';
+import {
+  PACK_CARD_EQUIPPED, PACK_CARD_SABER, PACK_HEADER_BANNER, PACK_ICON, packPanelPath,
+} from '@/lib/backpack/art';
+import {
+  CurrencyIcon, EmptySlot, ItemIcon, KindIcon, LockedSlot, PackArtStyle,
+  PackDivider, PackFrameEdge, PackImg, WeaponThumb,
+} from '@/components/backpack/PackArt';
 
 const RETICLE_GLYPH = { crosshair: '✛', dot: '•', chevron: '»' };
 
@@ -61,26 +68,10 @@ const KIND_GROUPS = HUD_GROUP_ORDER
 // faces) until the backpack graphics package lands (Merlin,
 // Dec 15, 2026) — panel rows read as cards with a face, not a
 // plain text list.
-const WEAPON_FACE_CLASSES = ['firearm', 'bow', 'spear', 'blade', 'blunt', 'staff', 'cane', 'saber'];
-function weaponFacePath(entry) {
-  const cls = entry && entry.meta && entry.meta.weaponClass;
-  return `/textures/alien-predator/orb-pack-${WEAPON_FACE_CLASSES.includes(cls) ? cls : 'blade'}.webp`;
-}
-function WeaponFace({ entry, size = 40 }) {
-  return (
-    <span aria-hidden="true" style={{
-      flexShrink: 0, width: size, height: size, borderRadius: '50%', overflow: 'hidden',
-      border: '2px solid rgba(216,178,92,0.8)',
-      boxShadow: '0 0 14px rgba(216,178,92,0.35), inset 0 0 8px rgba(0,0,0,0.45)',
-      background: 'radial-gradient(circle at 35% 35%, rgba(255,217,138,0.35), rgba(18,16,28,0.9) 70%)',
-      display: 'block',
-    }}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={weaponFacePath(entry)} alt="" width={size} height={size}
-        style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }}
-        onError={(e) => { e.currentTarget.style.display = 'none'; }} />
-    </span>
-  );
+// Delivered backpack graphics (Dec 15, 2026): named weapon
+// cards + rarity frames + selected slot, via PackArt.
+function WeaponFace({ entry, size = 40, selected = false }) {
+  return <WeaponThumb entry={entry} size={size} selected={selected} />;
 }
 
 // PRESS GLOW for the panel's plain buttons (Merlin, Dec 15, 2026):
@@ -467,7 +458,7 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
           ...iconPosStyle,
         }}
       >
-        <span aria-hidden="true">🎒</span>
+        <PackImg src={PACK_ICON.backpack} size={38} round />
         {totalQty > 0 && (
           <span
             aria-hidden="true"
@@ -495,7 +486,8 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
           <div
             style={{
               width: 'min(94vw, 380px)', maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto',
-              background: 'linear-gradient(180deg, rgba(255,217,138,0.16) 0%, rgba(143,216,255,0.10) 22%, rgba(18,16,28,0.94) 58%, rgba(24,18,36,0.97) 100%)',
+              backgroundImage: `linear-gradient(180deg, rgba(10,10,18,0.72) 0%, rgba(10,10,18,0.84) 45%, rgba(10,10,18,0.92) 100%), url(${packPanelPath(record.style)})`,
+              backgroundSize: 'cover', backgroundPosition: 'center',
               border: '2px solid #d8b25c', borderRadius: 20,
               boxShadow: '0 0 0 1px rgba(255,255,255,0.18) inset, 0 0 44px rgba(216,178,92,0.28) inset, 0 18px 54px rgba(0,0,0,0.65), 0 0 34px rgba(143,216,255,0.22)',
               backdropFilter: 'blur(8px)',
@@ -504,11 +496,14 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
             }}
             onClick={(e) => e.stopPropagation()}
           >
+            <PackArtStyle />
+            <PackFrameEdge />
             <div
               style={{
                 display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8,
                 padding: '0.55rem 0.7rem', borderRadius: 14,
-                background: 'linear-gradient(90deg, rgba(216,178,92,0.28), rgba(143,216,255,0.16) 55%, rgba(192,132,252,0.18))',
+                backgroundImage: `linear-gradient(90deg, rgba(10,10,18,0.55), rgba(10,10,18,0.35) 55%, rgba(10,10,18,0.55)), url(${PACK_HEADER_BANNER})`,
+                backgroundSize: 'cover', backgroundPosition: 'center',
                 border: '1px solid rgba(255,217,138,0.55)',
                 boxShadow: '0 0 20px rgba(216,178,92,0.25) inset',
               }}
@@ -523,27 +518,29 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                 setOpen(false);
               } : undefined}
             >
-              <div style={{ fontWeight: 800, letterSpacing: 1 }} data-backpack-title>🎒 BACKPACK</div>
+              <div style={{ fontWeight: 800, letterSpacing: 1, display: 'flex', alignItems: 'center', gap: 8 }} data-backpack-title>
+                <PackImg src={PACK_ICON.backpack} size={30} round /> BACKPACK
+              </div>
               <button
                 type="button" onClick={() => setOpen(false)} aria-label="Close backpack"
                 {...PRESS_PROPS}
-                style={{ border: '2px solid rgba(255,217,138,0.8)', background: 'rgba(18,16,28,0.85)', color: '#fff', borderRadius: '50%', width: 40, height: 40, minWidth: 40, minHeight: 40, cursor: 'pointer', fontWeight: 800 }}
-              >✕</button>
+                style={{ border: '2px solid rgba(255,217,138,0.8)', background: 'rgba(18,16,28,0.85)', color: '#fff', borderRadius: '50%', width: 40, height: 40, minWidth: 40, minHeight: 40, cursor: 'pointer', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}
+              ><PackImg src={PACK_ICON.close} size={26} round /></button>
             </div>
 
             <div style={{ fontSize: 13, opacity: 0.85, marginTop: 6 }}>
-              🪙 {record.tallies.gold.toLocaleString('en-US')} field gold · ◆ {record.tallies.aether.toLocaleString('en-US')} field aether
+              <CurrencyIcon name="gold" /> {record.tallies.gold.toLocaleString('en-US')} field gold · <CurrencyIcon name="aether" /> {record.tallies.aether.toLocaleString('en-US')} field aether
               {trophies.souls != null && (
-                <> · 👻 {trophies.souls.toLocaleString('en-US')} {trophies.souls === 1 ? 'soul' : 'souls'}</>
+                <> · <CurrencyIcon name="soul" /> {trophies.souls.toLocaleString('en-US')} {trophies.souls === 1 ? 'soul' : 'souls'}</>
               )}
               <span style={{ opacity: 0.6 }}> — Earth 2 field tallies, not ledger balances; souls are the underworld ledger</span>
             </div>
 
-            <div style={{ fontSize: 13, marginTop: 10, padding: '0.65rem 0.75rem', borderRadius: 14, background: 'linear-gradient(135deg, rgba(216,178,92,0.24), rgba(143,216,255,0.10))', border: '1px solid rgba(255,217,138,0.6)', boxShadow: '0 0 18px rgba(216,178,92,0.22) inset' }}>
+            <div className="pack-glow-pulse" style={{ fontSize: 13, marginTop: 10, padding: '0.65rem 0.75rem', borderRadius: 14, backgroundImage: `linear-gradient(135deg, rgba(10,10,18,0.62), rgba(10,10,18,0.78)), url(${PACK_CARD_EQUIPPED})`, backgroundSize: 'cover', backgroundPosition: 'center', border: '1px solid rgba(255,217,138,0.6)' }}>
               {equipped ? (
                 <>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <WeaponFace entry={equipped} size={44} />
+                    <WeaponFace entry={equipped} size={44} selected />
                     <span style={{ minWidth: 0, flex: 1 }}>⚔ Equipped: {weaponLine(equipped)}</span>
                   </div>
                   <div style={{ opacity: 0.7, fontSize: 12, marginTop: 2 }}>
@@ -568,14 +565,19 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                 created it lives here in place of the link, with the
                 same Equip behaviour as any other weapon. Flow layout,
                 no overlap. */}
-            <div style={{ fontSize: 13, marginTop: 10, padding: '0.5rem 0.7rem', borderRadius: 10, background: 'rgba(103,232,249,0.10)', border: '1px solid rgba(103,232,249,0.35)' }}>
-              <div style={{ fontWeight: 700 }}>🔦 Lightsaber</div>
+            <div style={{ fontSize: 13, marginTop: 10, padding: '0.5rem 0.7rem', borderRadius: 10, backgroundImage: `linear-gradient(135deg, rgba(6,12,20,0.72), rgba(6,12,20,0.86)), url(${PACK_CARD_SABER})`, backgroundSize: 'cover', backgroundPosition: 'center', border: '1px solid rgba(103,232,249,0.35)' }}>
+              <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <PackImg src={PACK_ICON.saberHilt} size={26} /> Lightsaber
+              </div>
               {!saber ? (
-                <div style={{ marginTop: 2 }}>
+                <div style={{ marginTop: 2, display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <LockedSlot size={42} />
+                  <span>
                   <Link href="/world-engine/weapons?patron=kyber" style={{ color: '#67e8f9', fontWeight: 700 }}>
                     Forge your first saber →
                   </Link>
                   <span style={{ opacity: 0.7 }}> at the Kyber Smith&apos;s crystal forge</span>
+                  </span>
                 </div>
               ) : (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
@@ -585,7 +587,7 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                     label={equipped && equipped.uid === saber.uid ? `Unequip ${saber.name}` : `Equip ${saber.name}`}
                     onSelect={() => updateBackpack((rec) => setActiveWeapon(rec, equipped && equipped.uid === saber.uid ? null : saber.uid, realm))}
                   />
-                  <WeaponFace entry={saber} size={38} />
+                  <WeaponFace entry={saber} size={38} selected={!!(equipped && equipped.uid === saber.uid)} />
                   <span style={{ minWidth: 0, flex: 1 }}>{weaponLine(saber)}</span>
                   {equipped && equipped.uid === saber.uid && (
                     <span style={{ color: '#d8b25c', fontWeight: 700, flexShrink: 0 }}>Equipped</span>
@@ -599,8 +601,15 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                 profile pack. Firing closes this panel first. */}
             <PortalGunCard onClosePanel={() => setOpen(false)} />
 
-            <div style={{ fontWeight: 700, fontSize: 13, marginTop: 12 }}>⚔️ Weapons</div>
-            {weapons.length === 0 && <div style={{ fontSize: 13, opacity: 0.7 }}>No weapons yet — the Weapons Forge awaits.</div>}
+            <PackDivider />
+            <div style={{ fontWeight: 700, fontSize: 13, marginTop: 10, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <KindIcon kind="weapon" /> Weapons
+            </div>
+            {weapons.length === 0 && (
+              <div style={{ fontSize: 13, opacity: 0.85, marginTop: 6 }}>
+                <EmptySlot label="No weapons yet — the Weapons Forge awaits." />
+              </div>
+            )}
             {weapons.map((w) => {
               const isEq = equipped && equipped.uid === w.uid;
               return (
@@ -618,7 +627,7 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                     label={isEq ? `Unequip ${w.name}` : `Equip ${w.name}`}
                     onSelect={() => updateBackpack((rec) => setActiveWeapon(rec, isEq ? null : w.uid, realm))}
                   />
-                  <WeaponFace entry={w} size={38} />
+                  <WeaponFace entry={w} size={38} selected={!!isEq} />
                   <span style={{ minWidth: 0, flex: 1 }}>{weaponLine(w)}</span>
                   {isEq && (
                     <span style={{ color: '#d8b25c', fontWeight: 700, flexShrink: 0 }}>Equipped</span>
@@ -632,7 +641,10 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
               if (items.length === 0) return null;
               return (
                 <div key={g.kind} style={{ marginTop: 10 }}>
-                  <div style={{ fontWeight: 700, fontSize: 13 }}>{g.icon} {g.label}</div>
+                  <PackDivider />
+                  <div style={{ fontWeight: 700, fontSize: 13, marginTop: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <KindIcon kind={g.kind} /> {g.label}
+                  </div>
                   {items.map((it) => {
                     // DINO SUMMON (Merlin, 2026-11-03; recall
                     // 2026-11-14): a raised dino summons from the
@@ -675,7 +687,7 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                     // viable egg keeps "tap to hatch" and no button.
                     const isColdEgg = isEgg && eggIsCold(it.meta, Date.now());
                     const eggHint = eggAction === 'hatch'
-                      ? (isColdEgg ? ' · gone cold 🥚' : ' · tap to hatch 🐣')
+                      ? (isColdEgg ? ' · gone cold' : ' · tap to hatch')
                       : '';
                     const rowAction = dinoAction || eggAction;
                     // ORBS (Merlin, 2026-11-15): the orb is the
@@ -713,8 +725,9 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                             onSelect={onOrb}
                           />
                         )}
+                        <ItemIcon entry={it} size={34} coldEgg={isColdEgg} isEgg={isEgg} />
                         <span style={{ opacity: 0.85, flex: 1, minWidth: 0, ...(rowAction ? { color: '#6ee7b7', fontWeight: 700 } : {}) }}>
-                          {isDino ? '🦖 ' : ''}{it.kind === 'memory-orb' ? '🔮 ' : ''}{it.name}{isDino || it.kind === 'memory-orb' ? '' : ` × ${it.qty}`}
+                          {it.name}{isDino || it.kind === 'memory-orb' ? '' : ` × ${it.qty}`}
                           {isDino && <span style={{ display: 'block', fontSize: 11, opacity: 0.7 }}>{dinoNote}{dinoHint}</span>}
                           {it.kind === 'memory-orb' && memoryOrbByline(it) && <span style={{ display: 'block', fontSize: 11, opacity: 0.7 }}>{memoryOrbByline(it)}</span>}
                           {isEgg && eggAction && <span style={{ fontSize: 11, opacity: 0.7 }}>{eggHint}</span>}
@@ -746,7 +759,7 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                             style={deleteArmedUid === it.uid
                               ? { flexShrink: 0, height: 28, padding: '0 10px', borderRadius: 999, border: '1px solid #dc2626', background: '#dc2626', color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }
                               : { flexShrink: 0, width: 28, height: 28, borderRadius: '50%', border: '1px solid rgba(248,113,113,0.7)', background: 'transparent', color: '#fca5a5', fontSize: 14, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                          >{deleteArmedUid === it.uid ? 'Delete?' : '🗑️'}</button>
+                          >{deleteArmedUid === it.uid ? 'Delete?' : <PackImg src={PACK_ICON.trash} size={20} round />}</button>
                         )}
                       </div>
                     );
@@ -756,6 +769,9 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
             })}
 
             <div style={{ marginTop: 14 }}>
+              <PackFrameEdge flip />
+            </div>
+            <div style={{ marginTop: 10 }}>
               <Link href="/profile" style={{ color: '#d8b25c', fontWeight: 700, fontSize: 13 }}>
                 View full profile →
               </Link>

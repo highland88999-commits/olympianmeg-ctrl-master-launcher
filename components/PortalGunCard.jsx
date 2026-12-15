@@ -18,6 +18,8 @@ import { updateBackpack, useBackpack } from '@/lib/backpack/store';
 import { portalGunEarned, portalsToGun, usePortalProgress } from '@/lib/portal/progress';
 import { hasForgedPortalGunEntry, hasPortalGun, healForgedPortalGun, maybeAwardPortalGun } from '@/lib/portal/gun';
 import PortalRoom from './PortalRoom';
+import { PACK_CARD_PORTAL, PACK_ICON } from '@/lib/backpack/art';
+import { PackImg } from '@/components/backpack/PackArt';
 
 export default function PortalGunCard({ onClosePanel }) {
   const record = useBackpack();
@@ -66,11 +68,15 @@ export default function PortalGunCard({ onClosePanel }) {
     <>
       <div
         style={{
-          fontSize: 13, marginTop: 10, padding: '0.5rem 0.7rem', borderRadius: 10,
-          background: 'rgba(192,132,252,0.10)', border: '1px solid rgba(192,132,252,0.35)',
+          fontSize: 13, marginTop: 10, padding: '0.5rem 0.7rem', borderRadius: 10, color: '#fff',
+          backgroundImage: `linear-gradient(135deg, rgba(12,8,24,0.66), rgba(12,8,24,0.82)), url(${PACK_CARD_PORTAL})`,
+          backgroundSize: 'cover', backgroundPosition: 'center',
+          border: '1px solid rgba(192,132,252,0.35)',
         }}
       >
-        <div style={{ fontWeight: 700 }}>🔫 Portal Gun</div>
+        <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+          <PackImg src={PACK_ICON.portalDevice} size={28} /> Portal Gun
+        </div>
         {held ? (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 2 }}>
             <span style={{ opacity: 0.85 }}>Every realm, on demand — heaven light and hell fire, one portal.</span>
