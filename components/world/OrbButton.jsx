@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+
 // OrbButton — the ONE circle-orb control (Merlin, Nov 16, 2026 —
 // STANDING LAW: every control under a game screen is a circle orb,
 // never a rectangle; the maximize/fullscreen button sits at the very
@@ -45,8 +47,32 @@ export default function OrbButton({
   href,
   style,
   type = 'button',
+  onPointerDown = undefined,
+  onPointerUp = undefined,
+  onPointerLeave = undefined,
+  onPointerCancel = undefined,
+  onKeyDown = undefined,
+  onKeyUp = undefined,
+  onBlur = undefined,
   ...rest
 }) {
+  // PRESS GLOW (Merlin, Dec 15, 2026): every button lights up
+  // while pressed so the player can SEE what is being pressed —
+  // tap flash and hold state alike (hold orbs stay lit for the
+  // whole hold). Caller handlers still run exactly as before.
+  const [pressed, setPressed] = useState(false);
+  const pressHandlers = {
+    onPointerDown: (e) => { if (!disabled) setPressed(true); if (onPointerDown) onPointerDown(e); },
+    onPointerUp: (e) => { setPressed(false); if (onPointerUp) onPointerUp(e); },
+    onPointerLeave: (e) => { setPressed(false); if (onPointerLeave) onPointerLeave(e); },
+    onPointerCancel: (e) => { setPressed(false); if (onPointerCancel) onPointerCancel(e); },
+    onKeyDown: (e) => {
+      if (!disabled && (e.key === ' ' || e.key === 'Enter')) setPressed(true);
+      if (onKeyDown) onKeyDown(e);
+    },
+    onKeyUp: (e) => { setPressed(false); if (onKeyUp) onKeyUp(e); },
+    onBlur: (e) => { setPressed(false); if (onBlur) onBlur(e); },
+  };
   const orbStyle = {
     width: size,
     height: size,
@@ -75,7 +101,19 @@ export default function OrbButton({
     // A faced orb positions its art against itself; the caller's
     // own position (absolute, when placed) still wins below.
     ...((fn || art) ? { position: 'relative' } : null),
+    transition: 'filter 90ms ease', // press glow itself is instant
     ...style,
+    // Pressed wins over caller placement colours (never over
+    // position): white-hot ring, accent halo, filled face.
+    ...(pressed && !disabled ? {
+      border: '2px solid #ffffff',
+      background: '#ffffff',
+      color: '#160a04',
+      filter: 'brightness(1.35)',
+      boxShadow: `0 0 0 3px #ffffff, 0 0 22px ${accent}, 0 0 46px ${accent}`,
+      outline: `2px solid ${accent}`,
+      outlineOffset: 2,
+    } : null),
   };
   const label = ariaLabel || title || '';
   // fn: the button's function — its one shared graphic face (see
@@ -94,14 +132,15 @@ export default function OrbButton({
     ) : children;
   if (href) {
     return (
-      <a href={href} aria-label={label} title={title || label} style={orbStyle} {...rest}>
+      <a href={href} aria-label={label} title={title || label} style={orbStyle}
+        data-pressed={pressed || undefined} {...pressHandlers} {...rest}>
         {content}
       </a>
     );
   }
   return (
     <button type={type} aria-label={label} title={title || label} disabled={disabled}
-      style={orbStyle} {...rest}>
+      style={orbStyle} data-pressed={pressed || undefined} {...pressHandlers} {...rest}>
       {content}
     </button>
   );

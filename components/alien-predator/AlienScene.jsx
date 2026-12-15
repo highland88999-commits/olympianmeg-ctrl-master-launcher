@@ -10,8 +10,8 @@
 import { useEffect, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
-  CreatureModel, PortalFrame, SignBoard, SurfBox, SurfCylinder, TriDots,
-  WrapMaterial, SurfPlane, usePlayerCamera,
+  AcidPool, Cocoon, CombatEffects, CreatureModel, PortalFrame, SignBoard,
+  SurfBox, SurfCylinder, TriDots, WrapMaterial, SurfPlane, usePlayerCamera,
 } from './shared-scene';
 import { ALIEN_PORTAL, ALIEN_SOLIDS, ALIEN_STATIONS, tickAlien } from '@/lib/alien-predator/alien-logic';
 
@@ -209,12 +209,7 @@ export default function AlienScene({ gameRef, inputRef }) {
       {game.eggs.map((egg) => <Egg key={egg.id} egg={egg} />)}
       {game.cocooned.map((c) => (
         <group key={c.id} position={[c.x, 0, c.z]}>
-          {!c.rescued ? (
-            <mesh position={[0, 1.25, 0]}>
-              <capsuleGeometry args={[0.52, 1.25, 6, 12]} />
-              <meshStandardMaterial color="#4a3d2c" roughness={0.85} emissive="#1c1408" emissiveIntensity={0.6} />
-            </mesh>
-          ) : null}
+          {!c.rescued ? <Cocoon /> : null}
           <CreatureModel
             entity={{ id: c.id, x: c.x + 1.1, z: c.z + 0.6, y: 0, yaw: 0.4, health: 80, pose: c.rescued ? 'idle' : 'ko', moving: false }}
             species="human"
@@ -229,10 +224,7 @@ export default function AlienScene({ gameRef, inputRef }) {
         </mesh>
       ))}
       {game.hazards.map((h, i) => (
-        <mesh key={i} position={[h.x, 0.06, h.z]} rotation={[-Math.PI / 2, 0, 0]}>
-          <circleGeometry args={[h.r, 22]} />
-          <meshBasicMaterial color="#7ac74f" transparent opacity={0.42} />
-        </mesh>
+        <AcidPool key={i} hazard={h} index={i} />
       ))}
 
       {/* The cast. */}
@@ -257,6 +249,7 @@ export default function AlienScene({ gameRef, inputRef }) {
         );
       })() : null}
 
+      <CombatEffects gameRef={gameRef} />
       {/* Crossover portal in the hive — walk through, no tap. */}
       <PortalFrame
         surfaceId="ap-alien-airlock-portal"

@@ -7,10 +7,11 @@
 // opacity with water flicker. Endless ground beyond, no clamps.
 
 import { useEffect, useMemo, useState } from 'react';
+import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import {
-  CreatureModel, PortalFrame, SignBoard, SurfBox, SurfCylinder,
-  SurfPlane, TriDots, usePlayerCamera,
+  CombatEffects, CreatureModel, PortalFrame, SignBoard, SurfBox,
+  SurfCylinder, SurfPlane, TriDots, usePlayerCamera,
 } from './shared-scene';
 import { PREDATOR_PORTAL, PREDATOR_SOLIDS, tickPredator } from '@/lib/alien-predator/predator-logic';
 
@@ -47,6 +48,30 @@ export default function PredatorScene({ gameRef, inputRef }) {
     }
   });
   const game = gameRef.current;
+  // Sky with depth (Merlin, Dec 15): gradient dome + sun glow,
+  // never a flat dark void. Jungle dawn / heatwave dusk.
+  const skyTex = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 64; canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createLinearGradient(0, 0, 0, 256);
+    if (game && game.ground === 'jungle') {
+      grad.addColorStop(0, '#7fb08a');
+      grad.addColorStop(0.45, '#c8d8a8');
+      grad.addColorStop(0.72, '#f2d9a0');
+      grad.addColorStop(1, '#8a9a6a');
+    } else {
+      grad.addColorStop(0, '#4a5a7d');
+      grad.addColorStop(0.42, '#9a7a5c');
+      grad.addColorStop(0.7, '#e8a35c');
+      grad.addColorStop(1, '#6a4a34');
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 256);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }, [game && game.ground]);
   const trees = useMemo(() => Array.from({ length: 90 }, (_, i) => ({
     x: (seeded(i, 1) - 0.5) * 260,
     z: (seeded(i, 2) - 0.5) * 260 - 10,
@@ -64,8 +89,20 @@ export default function PredatorScene({ gameRef, inputRef }) {
 
   return (
     <>
-      <color attach="background" args={[jungle ? '#16241a' : '#2a2118']} />
-      <fog attach="fog" args={[jungle ? '#16241a' : '#2a2118', 55, 230]} />
+      <color attach="background" args={[jungle ? '#a8c898' : '#c8986a']} />
+      <fog attach="fog" args={[jungle ? '#b8cc9a' : '#d8a878', 70, 320]} />
+      <mesh position={[0, 0, 0]}>
+        <sphereGeometry args={[700, 24, 16]} />
+        <meshBasicMaterial map={skyTex} side={THREE.BackSide} fog={false} depthWrite={false} />
+      </mesh>
+      <mesh position={[180, 150, -420]}>
+        <sphereGeometry args={[42, 20, 14]} />
+        <meshBasicMaterial color="#ffe9b8" fog={false} transparent opacity={0.95} />
+      </mesh>
+      <mesh position={[180, 150, -425]}>
+        <sphereGeometry args={[78, 20, 14]} />
+        <meshBasicMaterial color="#ffb86a" fog={false} transparent opacity={0.32} depthWrite={false} />
+      </mesh>
       <ambientLight intensity={0.72} color={jungle ? '#b8d0a8' : '#e8c9a8'} />
       <hemisphereLight args={[jungle ? '#cfe8b8' : '#ffe0b8', '#1c2418', 0.9]} />
       <directionalLight position={[50, 70, 20]} intensity={1.15} color="#ffe9c4" />
@@ -77,7 +114,7 @@ export default function PredatorScene({ gameRef, inputRef }) {
         position={[0, -0.04, 0]}
         size={[1600, 1600]}
         rotation={[-Math.PI / 2, 0, 0]}
-        repeat={[90, 90]}
+        repeat={[260, 260]}
       />
       {jungle ? (
         <>
@@ -104,12 +141,32 @@ export default function PredatorScene({ gameRef, inputRef }) {
       ) : (
         <>
           {towers.map((t, i) => (
-            <SurfBox
-              key={i}
-              surfaceId={i % 3 ? 'ap-predator-warehouse' : 'ap-predator-city-rooftop'}
-              position={[t.x, t.h / 2, t.z]}
-              size={[t.w, t.h, t.w]}
-            />
+            <group key={i} position={[t.x, 0, t.z]}>
+              <SurfBox
+                surfaceId={i % 3 ? 'ap-predator-warehouse' : 'ap-predator-city-rooftop'}
+                position={[0, t.h / 2, 0]}
+                size={[t.w, t.h, t.w]}
+              />
+              <SurfBox
+                surfaceId="ap-predator-city-rooftop"
+                position={[0, t.h + 0.35, 0]}
+                size={[t.w + 0.7, 0.7, t.w + 0.7]}
+              />
+              {[0.32, 0.55, 0.78].map((f) => (
+                <mesh key={f} position={[0, t.h * f, t.w / 2 + 0.06]}>
+                  <planeGeometry args={[t.w * 0.78, 0.55]} />
+                  <meshBasicMaterial color="#ffd97a" transparent opacity={0.75} toneMapped={false} />
+                </mesh>
+              ))}
+              <mesh position={[0, t.h + 1.6, 0]}>
+                <cylinderGeometry args={[0.08, 0.08, 2.6, 6]} />
+                <meshStandardMaterial color="#3a4248" roughness={0.4} metalness={0.8} />
+              </mesh>
+              <mesh position={[0, t.h + 3.0, 0]}>
+                <sphereGeometry args={[0.22, 10, 8]} />
+                <meshBasicMaterial color="#ff5a3c" toneMapped={false} />
+              </mesh>
+            </group>
           ))}
           {/* Steam vents — thermal false heat. */}
           {[[-9, -12], [11, -28], [-14, 2]].map(([x, z], i) => (
@@ -122,12 +179,22 @@ export default function PredatorScene({ gameRef, inputRef }) {
       )}
 
       {PREDATOR_SOLIDS.map((s, i) => (
-        <SurfBox
-          key={i}
-          surfaceId={jungle ? 'ap-predator-waterfall-rocks' : 'ap-predator-city-alley'}
-          position={[s.x, 1.6, s.z]}
-          size={[s.w, 3.2, s.d]}
-        />
+        <group key={i} position={[s.x, 0, s.z]}>
+          <SurfBox
+            surfaceId={jungle ? 'ap-predator-waterfall-rocks' : 'ap-predator-city-alley'}
+            position={[0, 1.6, 0]}
+            size={[s.w, 3.2, s.d]}
+          />
+          <SurfBox
+            surfaceId={jungle ? 'ap-predator-jungle-canopy' : 'ap-predator-city-rooftop'}
+            position={[0, 3.35, 0]}
+            size={[s.w + 0.5, 0.3, s.d + 0.5]}
+          />
+          <mesh position={[0, 3.55, 0]}>
+            <boxGeometry args={[s.w + 0.55, 0.09, s.d + 0.55]} />
+            <meshBasicMaterial color={jungle ? '#9fe870' : '#ffb86a'} transparent opacity={0.55} toneMapped={false} />
+          </mesh>
+        </group>
       ))}
 
       {/* Hunter ship + trophy wall base. */}
@@ -186,12 +253,19 @@ export default function PredatorScene({ gameRef, inputRef }) {
       {/* Prey + incursion. Hunter body shown only as cloak shimmer
           marker at feet (first-person). */}
       {game.prey.map((prey) => (
-        <CreatureModel
-          key={prey.id}
-          entity={prey}
-          species={prey.armed ? 'marine' : 'human'}
-          height={1.78}
-        />
+        <group key={prey.id}>
+          {prey.health > 0 ? (
+            <mesh position={[prey.x, 0.06, prey.z]} rotation={[-Math.PI / 2, 0, 0]}>
+              <ringGeometry args={[0.55, 0.78, 24]} />
+              <meshBasicMaterial color={prey.armed ? '#ffb86a' : '#b8e986'} transparent opacity={0.5} depthWrite={false} toneMapped={false} />
+            </mesh>
+          ) : null}
+          <CreatureModel
+            entity={prey}
+            species={prey.armed ? 'marine' : 'human'}
+            height={1.78}
+          />
+        </group>
       ))}
       {game.incursion ? (
         <CreatureModel entity={game.incursion} species="alien" height={2.35} />
@@ -203,6 +277,7 @@ export default function PredatorScene({ gameRef, inputRef }) {
         </mesh>
       ) : null}
 
+      <CombatEffects gameRef={gameRef} />
       <PortalFrame
         surfaceId="ap-crossover-portal-predator-side"
         position={[PREDATOR_PORTAL.x, 0, PREDATOR_PORTAL.z]}

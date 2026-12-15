@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+
 // components/backpack/OrbButton.jsx
 // THE ORB — the backpack's one selection control (Merlin, 2026-11-15).
 //
@@ -41,7 +43,7 @@ export const HOLO_SHEEN =
  * picker rows are radio buttons; a button inside a button is
  * invalid HTML, so the row carries the orb as its visual).
  */
-export function OrbVisual({ selected = false, tone = 'gold' }) {
+export function OrbVisual({ selected = false, tone = 'gold', pressed = false }) {
   const glow = tone === 'cyan' ? ORB_HOLO : ORB_GOLD;
   return (
     <span
@@ -49,16 +51,18 @@ export function OrbVisual({ selected = false, tone = 'gold' }) {
       style={{
         display: 'block',
         flexShrink: 0,
-        width: 28,
-        height: 28,
+        width: pressed ? 34 : 28,
+        height: pressed ? 34 : 28,
         borderRadius: '50%',
-        border: selected ? 'none' : `2px solid ${glow}73`,
-        background: selected
+        border: pressed ? '2px solid #ffffff' : selected ? 'none' : `2px solid ${glow}73`,
+        background: selected || pressed
           ? 'conic-gradient(from 0deg, #7ef0c8, #8fd8ff, #c084fc, #ff7a1a, #7ef0c8)'
           : 'radial-gradient(circle at 35% 35%, rgba(143,216,255,0.14) 0%, transparent 70%)',
-        boxShadow: selected
-          ? `0 0 14px ${glow}cc, 0 0 28px rgba(143,216,255,0.45), inset 0 0 6px rgba(255,255,255,0.65)`
-          : 'none',
+        boxShadow: pressed
+          ? `0 0 0 3px #ffffff, 0 0 22px ${glow}, 0 0 42px ${glow}, inset 0 0 8px rgba(255,255,255,0.9)`
+          : selected
+            ? `0 0 14px ${glow}cc, 0 0 28px rgba(143,216,255,0.45), inset 0 0 6px rgba(255,255,255,0.65)`
+            : 'none',
         transition: 'box-shadow 160ms ease, background 160ms ease',
       }}
     />
@@ -74,6 +78,8 @@ export function OrbVisual({ selected = false, tone = 'gold' }) {
  *   role: 'radio' (style picker) or 'button' (everything else); aria-checked/aria-pressed set accordingly.
  */
 export default function OrbButton({ selected = false, onSelect, label, tone = 'gold', role = 'button' }) {
+  // PRESS GLOW (Merlin, Dec 15, 2026): lit while pressed/held.
+  const [pressed, setPressed] = useState(false);
   const checkedProps = role === 'radio'
     ? { role: 'radio', 'aria-checked': selected }
     : { 'aria-pressed': selected };
@@ -81,6 +87,14 @@ export default function OrbButton({ selected = false, onSelect, label, tone = 'g
     <button
       type="button"
       onClick={onSelect}
+      onPointerDown={() => setPressed(true)}
+      onPointerUp={() => setPressed(false)}
+      onPointerLeave={() => setPressed(false)}
+      onPointerCancel={() => setPressed(false)}
+      onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') setPressed(true); }}
+      onKeyUp={() => setPressed(false)}
+      onBlur={() => setPressed(false)}
+      data-pressed={pressed || undefined}
       aria-label={label}
       title={label}
       {...checkedProps}
@@ -99,7 +113,7 @@ export default function OrbButton({ selected = false, onSelect, label, tone = 'g
         cursor: 'pointer',
       }}
     >
-      <OrbVisual selected={selected} tone={tone} />
+      <OrbVisual selected={selected} tone={tone} pressed={pressed} />
     </button>
   );
 }

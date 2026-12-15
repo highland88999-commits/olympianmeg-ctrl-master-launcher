@@ -319,7 +319,7 @@ test('compass bearing to town is true: west from the grounds', () => {
   assert.equal(Math.round(townBearing(s)), 180);
 });
 
-test('mosasaurus: small chance, strikes ship and swimmer', () => {
+test('mosasaurus: 50/50 attack (Merlin Dec 15), strikes ship and swimmer', () => {
   const s = createLoop({ seed: 11 });
   s.phase = 'storm';
   s.mosasaurus = { target: 'ship', at: 0.1, struck: false };

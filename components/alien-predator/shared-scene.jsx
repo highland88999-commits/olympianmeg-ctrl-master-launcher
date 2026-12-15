@@ -165,7 +165,7 @@ export function SignBoard({ text, position, rotation, width = 6, accent = '#e8a3
     ctx.lineWidth = 6;
     ctx.strokeRect(8, 8, 496, 112);
     ctx.fillStyle = '#f2ead8';
-    ctx.font = 'bold 44px system-ui, sans-serif';
+    ctx.font = 'bold 58px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, 256, 66, 470);
@@ -251,7 +251,7 @@ export function PortalFrame({ surfaceId, position, rotationY = 0, accent = '#7ac
         <meshBasicMaterial color={accent} transparent opacity={0.3} depthWrite={false} toneMapped={false} />
       </mesh>
       <pointLight ref={lightRef} position={[0, 2.8, 1.2]} intensity={26} distance={34} color={accent} />
-      {label ? <SignBoard text={label} position={[0, 6.15, 0.45]} width={5.4} accent={accent} /> : null}
+      {label ? <SignBoard text={label} position={[0, 6.7, 0.45]} width={7.6} accent={accent} /> : null}
     </group>
   );
 }
@@ -320,8 +320,10 @@ function FallbackBody({ species, height }) {
       dreadRef.current.rotation.z = Math.sin(t * 1.4) * 0.09;
     }
   });
-  const dark = species === 'alien' ? '#14181c' : species === 'predator' ? '#4a3a28' : '#3a4f7d';
-  const accent = species === 'alien' ? '#2d4a42' : species === 'predator' ? '#8a6a3a' : '#6b7a8a';
+  // Readable bodies, never flat silhouettes (Merlin, Dec 15):
+  // lifted base tones + warm accent so prey read at distance.
+  const dark = species === 'alien' ? '#22303a' : species === 'predator' ? '#6a543a' : '#5a6f9d';
+  const accent = species === 'alien' ? '#3d6a5a' : species === 'predator' ? '#b08a4a' : '#c8a888';
   return (
     <group>
       <mesh position={[0, height * 0.52, 0]}>
@@ -381,12 +383,13 @@ export function CreatureModel({ entity, species, height = 2.2, visible = true })
   const groupRef = useRef(null);
   const fallbackRef = useRef(null);
   const motionRef = useRef({ pitch: 0, heightScale: 1 });
+  const trackRef = useRef({ x: null, z: null, speed: 0 });
   const [ready, setReady] = useState(false);
   const handle = useMemo(
     () => attachGlbFighter({
       kombatId: MODEL_IDS[species] || species,
       procSize: { x: height * 0.55, y: height, z: height * 0.55 },
-      stance: species === 'human' || species === 'marine' ? 'relaxed' : 'guard',
+      stance: 'relaxed', // arms hang by default (Merlin, Dec 15)
     }),
     [species, height],
   );
@@ -414,7 +417,18 @@ export function CreatureModel({ entity, species, height = 2.2, visible = true })
     motionRef.current.pitch += (targetPitch - motionRef.current.pitch) * ease;
     motionRef.current.heightScale
       += (targetHeight - motionRef.current.heightScale) * ease;
-    const bob = entity.moving && !dead
+    // Walk-cycle honesty (Merlin, Dec 15): measure REAL travel.
+    // Stopped means stopped — no walk cycle, no bob, whatever
+    // pose the logic last asked for.
+    const track = trackRef.current;
+    if (track.x != null && dt > 0) {
+      const inst = Math.hypot((entity.x || 0) - track.x, (entity.z || 0) - track.z) / dt;
+      track.speed += (inst - track.speed) * Math.min(1, dt * 10);
+    }
+    track.x = entity.x || 0;
+    track.z = entity.z || 0;
+    const travelling = track.speed > 0.35;
+    const bob = travelling && !dead
       ? Math.abs(Math.sin(t * (species === 'alien' ? 7 : 5))) * 0.045
       : Math.sin(t * 1.6) * 0.012; // breathing stillness
     g.position.set(entity.x || 0, (entity.y || 0) + bob, entity.z || 0);
@@ -434,8 +448,16 @@ export function CreatureModel({ entity, species, height = 2.2, visible = true })
     g.rotation.set(
       ceiling ? Math.PI : motionRef.current.pitch,
       (entity.yaw || 0) + yawOffset,
-      roll,
+      ceiling ? Math.sin(t * 1.9) * 0.07 : roll,
     );
+    // Ceiling life (Merlin, Dec 15): a ceiling xeno is never a
+    // frozen statue — it breathes, sways and micro-crawls even
+    // while dormant, so upside-down reads as hunting, not stuck.
+    if (ceiling) {
+      g.position.x += Math.sin(t * 0.7) * 0.05;
+      g.position.z += Math.cos(t * 0.53) * 0.05;
+      g.position.y += Math.sin(t * 2.3) * 0.03;
+    }
     const s = entity.scale || 1;
     g.scale.set(s, s * motionRef.current.heightScale, s);
     if (fallbackRef.current) {
@@ -443,7 +465,16 @@ export function CreatureModel({ entity, species, height = 2.2, visible = true })
       fallbackRef.current.position.y = dead ? height * 0.16 : 0;
     }
     if (handle) {
-      handle.update(dead ? 'ko' : (entity.pose || (entity.moving ? 'walk' : 'idle')), dt, t, {
+      const askedPose = entity.pose || (entity.moving ? 'walk' : 'idle');
+      const gaitPose = ['walk', 'alien-stalk', 'alien-skitter', 'alien-retreat'].includes(askedPose);
+      handle.update(
+        dead ? 'ko'
+          : ceiling && (!entity.pose || entity.pose === 'idle' || entity.pose === 'alien-freeze')
+            ? 'alien-ceiling-crawl'
+            : gaitPose && !travelling
+              ? (species === 'alien' ? 'alien-freeze' : 'idle')
+              : askedPose,
+        dt, t, {
         moveDir: 1,
         actionT: entity.poseT,
       });
@@ -460,6 +491,13 @@ export function CreatureModel({ entity, species, height = 2.2, visible = true })
             const mats = Array.isArray(o.material) ? o.material : [o.material];
             for (const m of mats) {
               if (m.emissive) {
+                // Prey readability (Merlin, Dec 15): humans carry a
+                // warm emissive floor so they never read as flat
+                // dark-blue silhouettes against the ground.
+                if (species === 'human' || species === 'marine') {
+                  m.emissive.set('#5a4632');
+                  m.emissiveIntensity = Math.max(m.emissiveIntensity || 0, 0.5);
+                }
                 m.userData.apEmissive = m.emissive.getHex();
                 m.userData.apEmissiveIntensity = m.emissiveIntensity;
               }
@@ -504,13 +542,13 @@ export function CreatureModel({ entity, species, height = 2.2, visible = true })
       ) : null}
       {species === 'alien' && entity.id === 'queen' ? (
         <>
-          <mesh position={[0, height * 1.04, -height * 0.16]} rotation={[-0.5, 0, 0]}>
-            <coneGeometry args={[height * 0.34, height * 0.55, 7]} />
-            <meshStandardMaterial color="#1e2a30" roughness={0.45} metalness={0.3} />
+          <mesh position={[0, height * 1.02, -height * 0.30]} rotation={[-1.05, 0, 0]} scale={[1.25, 1, 0.32]}>
+            <coneGeometry args={[height * 0.30, height * 0.52, 9]} />
+            <meshStandardMaterial color="#24343c" roughness={0.4} metalness={0.35} emissive="#10201c" emissiveIntensity={0.7} />
           </mesh>
           {entity.eggSac ? (
-            <mesh position={[0, height * 0.42, -height * 0.72]} rotation={[1.1, 0, 0]}>
-              <sphereGeometry args={[height * 0.34, 18, 14]} />
+            <mesh position={[0, height * 0.36, -height * 0.62]} rotation={[1.1, 0, 0]} scale={[0.9, 0.82, 1.15]}>
+              <sphereGeometry args={[height * 0.28, 18, 14]} />
               <WrapMaterial surfaceId="ap-alien-queen-eggsac" roughness={0.65} />
             </mesh>
           ) : null}
@@ -550,6 +588,215 @@ export function CreatureModel({ entity, species, height = 2.2, visible = true })
             />
           </mesh>
         ) : null}
+    </group>
+  );
+}
+
+
+// --- Combat feedback (Merlin, Dec 15, 2026) ----------------------
+// Projectiles and landed hits are VISIBLE: a tracer/bolt/beam per
+// weapon class flies from the hand to the target (or past it on a
+// miss), melee cuts a slash arc, and a landed hit bursts on the
+// target while the reticle flashes (GameShell reads hitFlash).
+// Logic owns the records (lib/alien-predator/shared.js); this pool
+// renders them every frame so a 0.3 s tracer is never missed by
+// the scenes' 500 ms re-render tick.
+const FX_POOL = 24;
+const FX_COLOURS = {
+  firearm: '#ffd97a', bow: '#b8e986', spear: '#d7e2e8',
+  saber: '#67e8f9', staff: '#c084fc', blade: '#ffffff',
+  blunt: '#ffb02a', cane: '#ffe9c4', cannon: '#ff6a3c',
+};
+const FX_UP = new THREE.Vector3(0, 1, 0);
+
+export function CombatEffects({ gameRef }) {
+  const poolRef = useRef([]);
+  const lightRef = useRef(null);
+  const temps = useMemo(() => ({
+    from: new THREE.Vector3(), to: new THREE.Vector3(),
+    head: new THREE.Vector3(), mid: new THREE.Vector3(),
+    dir: new THREE.Vector3(),
+  }), []);
+  useFrame((state) => {
+    const game = gameRef.current;
+    const effects = (game && game.combatEffects) || [];
+    let lit = false;
+    for (let i = 0; i < FX_POOL; i += 1) {
+      const group = poolRef.current[i];
+      if (!group) continue;
+      const fx = effects[i];
+      if (!fx) { group.visible = false; continue; }
+      group.visible = true;
+      const progress = Math.min(1, fx.t / Math.max(0.01, fx.ttl));
+      const fade = 1 - progress;
+      const colour = FX_COLOURS[fx.weaponClass] || '#ffd97a';
+      const melee = fx.kind === 'slash';
+      temps.from.set(fx.from.x, fx.from.y, fx.from.z);
+      temps.to.set(fx.to.x, fx.to.y, fx.to.z);
+      const dist = temps.from.distanceTo(temps.to);
+      // Head flies fast, then the effect fades where it landed.
+      const travel = melee ? 1 : Math.min(1, progress / 0.45);
+      temps.head.lerpVectors(temps.from, temps.to, travel);
+      const [beam, head, slash, burst] = group.children;
+      // Beam / tracer trail behind the head.
+      const trail = fx.weaponClass === 'saber' ? dist
+        : Math.min(dist, fx.weaponClass === 'spear' ? 1.6 : 3.2);
+      temps.dir.subVectors(temps.head, temps.from);
+      const headDist = temps.dir.length();
+      const beamLen = Math.max(0.05, Math.min(trail, headDist));
+      temps.mid.copy(temps.head).addScaledVector(
+        temps.dir.normalize(), -beamLen / 2,
+      );
+      beam.visible = !melee && headDist > 0.05;
+      beam.position.copy(temps.mid);
+      beam.quaternion.setFromUnitVectors(FX_UP, temps.dir);
+      const beamR = fx.weaponClass === 'spear' ? 0.035
+        : fx.weaponClass === 'cannon' ? 0.09 : 0.045;
+      beam.scale.set(beamR, beamLen, beamR);
+      beam.material.color.set(colour);
+      beam.material.opacity = 0.95 * fade;
+      // Projectile head / arrow / bolt tip.
+      head.visible = !melee;
+      head.position.copy(temps.head);
+      const headR = fx.weaponClass === 'cannon' ? 0.22
+        : fx.weaponClass === 'staff' ? 0.16 : 0.11;
+      head.scale.setScalar(headR * (1 + progress * 0.6));
+      head.material.color.set(colour);
+      head.material.opacity = fade;
+      // Melee slash arc, sweeping across the view.
+      slash.visible = melee;
+      if (melee) {
+        temps.mid.lerpVectors(temps.from, temps.to, 0.72);
+        slash.position.copy(temps.mid);
+        slash.lookAt(state.camera.position);
+        slash.rotateZ(-1.1 + progress * 2.4);
+        slash.scale.setScalar(0.7 + progress * 1.5);
+        slash.material.color.set(colour);
+        slash.material.opacity = 0.95 * fade;
+      }
+      // Landed-hit burst on the target.
+      burst.visible = !!fx.hit && travel >= 1;
+      if (burst.visible) {
+        burst.position.copy(temps.to);
+        burst.scale.setScalar(0.3 + progress * 1.15);
+        burst.material.opacity = 0.85 * fade;
+        if (lightRef.current && !lit) {
+          lit = true;
+          lightRef.current.position.copy(temps.to);
+          lightRef.current.intensity = 26 * fade;
+          lightRef.current.color.set(colour);
+        }
+      }
+    }
+    if (lightRef.current && !lit) lightRef.current.intensity = 0;
+  });
+  return (
+    <group>
+      <pointLight ref={lightRef} intensity={0} distance={12} color="#ffd97a" />
+      {Array.from({ length: FX_POOL }, (_, i) => (
+        <group key={i} ref={(el) => { poolRef.current[i] = el; }} visible={false}>
+          <mesh>
+            <cylinderGeometry args={[1, 1, 1, 8, 1, true]} />
+            <meshBasicMaterial transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} />
+          </mesh>
+          <mesh>
+            <sphereGeometry args={[1, 12, 10]} />
+            <meshBasicMaterial transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} />
+          </mesh>
+          <mesh>
+            <torusGeometry args={[1, 0.05, 8, 28, 2.1]} />
+            <meshBasicMaterial transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} />
+          </mesh>
+          <mesh>
+            <sphereGeometry args={[1, 16, 12]} />
+            <meshBasicMaterial color="#ff7a3c" transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/** Acid pool with depth: dark centre, bright rim, living bubbles.
+ * Never a flat green disc (Merlin, Dec 15, 2026). */
+export function AcidPool({ hazard, index = 0 }) {
+  const groupRef = useRef(null);
+  useFrame((state) => {
+    const g = groupRef.current;
+    if (!g) return;
+    const t = state.clock.elapsedTime + index * 1.7;
+    const pulse = 1 + Math.sin(t * 2.6) * 0.045;
+    g.scale.set(pulse, 1, pulse);
+    g.children.forEach((child, i) => {
+      if (child.userData.bubble) {
+        const ph = (t * 0.55 + i * 0.37) % 1;
+        child.position.y = 0.05 + ph * 0.34;
+        child.scale.setScalar(0.5 + ph * 0.9);
+        child.material.opacity = 0.75 * (1 - ph);
+      }
+      if (child.userData.rim) {
+        child.material.opacity = 0.55 + Math.sin(t * 3.4) * 0.22;
+      }
+    });
+  });
+  const r = hazard.r || 2.2;
+  return (
+    <group ref={groupRef} position={[hazard.x, 0, hazard.z]}>
+      <mesh position={[0, 0.045, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[r, 30]} />
+        <meshBasicMaterial color="#2e5c1e" transparent opacity={0.72} depthWrite={false} />
+      </mesh>
+      <mesh position={[0, 0.065, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[r * 0.72, 28]} />
+        <meshBasicMaterial color="#57a832" transparent opacity={0.62} depthWrite={false} blending={THREE.AdditiveBlending} />
+      </mesh>
+      <mesh position={[0, 0.085, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[r * 0.4, 24]} />
+        <meshBasicMaterial color="#b8e986" transparent opacity={0.55} depthWrite={false} blending={THREE.AdditiveBlending} />
+      </mesh>
+      <mesh position={[0, 0.09, 0]} rotation={[-Math.PI / 2, 0, 0]} userData={{ rim: true }}>
+        <ringGeometry args={[r * 0.92, r * 1.04, 34]} />
+        <meshBasicMaterial color="#d8ffb0" transparent opacity={0.7} depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} />
+      </mesh>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <mesh
+          key={i}
+          position={[Math.cos(i * 2.4) * r * 0.45, 0.1, Math.sin(i * 2.4) * r * 0.45]}
+          userData={{ bubble: true }}
+        >
+          <sphereGeometry args={[0.13, 10, 8]} />
+          <meshBasicMaterial color="#d8ffb0" transparent opacity={0.6} depthWrite={false} blending={THREE.AdditiveBlending} />
+        </mesh>
+      ))}
+      <pointLight position={[0, 0.7, 0]} intensity={7} distance={7} color="#7ac74f" />
+    </group>
+  );
+}
+
+/** Cocooned host in resin: wrapped, banded, seam glowing — never
+ * a bare brown capsule placeholder (Merlin, Dec 15, 2026). */
+export function Cocoon({ surfaceId = 'ap-alien-hive-resin-wall', rotation = [0, 0, 0] }) {
+  return (
+    <group rotation={rotation}>
+      <mesh position={[0, 1.18, 0]} scale={[0.92, 1, 0.92]}>
+        <capsuleGeometry args={[0.46, 1.12, 6, 14]} />
+        <WrapMaterial surfaceId={surfaceId} roughness={0.72} emissive="#2a3a1c" emissiveIntensity={0.55} />
+      </mesh>
+      {[0.55, 1.05, 1.55].map((y, i) => (
+        <mesh key={y} position={[0, y, 0]} rotation={[Math.PI / 2 + (i - 1) * 0.16, 0, (i - 1) * 0.22]}>
+          <torusGeometry args={[0.47, 0.055, 8, 20]} />
+          <meshStandardMaterial color="#3a2f22" roughness={0.8} emissive="#1c2a10" emissiveIntensity={0.6} />
+        </mesh>
+      ))}
+      <mesh position={[0, 1.18, 0.44]}>
+        <boxGeometry args={[0.07, 1.7, 0.03]} />
+        <meshBasicMaterial color="#9fe870" transparent opacity={0.75} blending={THREE.AdditiveBlending} depthWrite={false} />
+      </mesh>
+      <mesh position={[0, 2.02, 0.1]}>
+        <sphereGeometry args={[0.24, 14, 12]} />
+        <meshStandardMaterial color="#c8a888" roughness={0.65} emissive="#3a2818" emissiveIntensity={0.5} />
+      </mesh>
+      <pointLight position={[0, 1.3, 0.7]} intensity={4} distance={5} color="#9fe870" />
     </group>
   );
 }

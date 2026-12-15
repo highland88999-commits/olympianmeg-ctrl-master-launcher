@@ -157,7 +157,7 @@ describe('restore precedence and defaults', () => {
 
 describe('component wiring (code inspection, like the Concourse tests)', () => {
   it('preserves the BackpackHud API exactly: default export, same props plus docked, homeFractions, headerDeadSpaceMinimize, dino summon/recall, egg hatch, ring wear', () => {
-    assert.match(hud, /export default function BackpackHud\(\{ realm, realmLabel, combatApplies = false, displayNote = null, docked = false, homeFractions = null, headerDeadSpaceMinimize = false, onDinoSummon = null, onDinoRecall = null, onEggHatch = null, onRingWear = null, activeRingId = null \}\)/);
+    assert.match(hud, /export default function BackpackHud\(\{ realm, realmLabel, combatApplies = false, displayNote = null, docked = false, homeFractions = null, headerDeadSpaceMinimize = false, onDinoSummon = null, onDinoRecall = null, onEggHatch = null, onRingWear = null, activeRingId = null, onOpenChange = null \}\)/);
   });
 
   it('renders a 56px circle with a count badge inside it — fixed when floating, in flow when docked at home', () => {
@@ -168,7 +168,7 @@ describe('component wiring (code inspection, like the Concourse tests)', () => {
   });
 
   it('has the pointer drag engine: capture, threshold, tap-vs-drag, clamped drop', () => {
-    assert.match(hud, /onPointerDown=\{beginIconDrag\}/);
+    assert.match(hud, /beginIconDrag\(e\)/); // press glow wraps the drag engine (Dec 15)
     assert.match(hud, /setPointerCapture/);
     assert.match(hud, /isBackpackIconDrag/);
     assert.match(hud, /dragBackpackIconTopLeft/);

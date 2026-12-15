@@ -34,8 +34,10 @@ function armX(bones, role) {
 const guardBones = fakeBones();
 const guard = createPoseDriver({ kind: 'humanoid', bones: guardBones });
 guard.apply('idle', 0.05, 0, {});
-// Guard (Kombat): weapon arm R raised (z negative for R), off arm L raised.
-t('guard idle raises the arms (R z < -0.2, L z > 0.2)', armZ(guardBones, 'upperArmR') < -0.2 && armZ(guardBones, 'upperArmL') > 0.2);
+// Guard (Kombat): arms carried LOW and forward, never straight
+// out at bind T-pose height (Merlin, Dec 15, 2026). Weapon arm R
+// z is small positive (lowered), off arm L z negative (lowered).
+t('guard idle carries arms low (R z > 0, L z > 0.3 lowered sign)', armZ(guardBones, 'upperArmR') > 0 && armZ(guardBones, 'upperArmL') < -0.3);
 
 const relaxedBones = fakeBones();
 const relaxed = createPoseDriver({ kind: 'humanoid', bones: relaxedBones, stance: 'relaxed' });

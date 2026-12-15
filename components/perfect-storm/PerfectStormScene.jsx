@@ -1823,8 +1823,14 @@ export default function PerfectStormScene({ gameRef, playerRef, inputRef, onHud,
     temps.quat.setFromEuler(temps.euler);
     if (game.phase === 'swim') {
       if (third) {
-        camera.position.set(0, swimY + 3.4, 5.5);
-        camera.lookAt(0, swimY + 0.4, -6);
+        // Stick right turns the swimmer's view right in third
+        // person too (camera orbits behind the facing).
+        camera.position.set(
+          Math.sin(player.yaw) * 8.5, swimY + 3.4, -3 + Math.cos(player.yaw) * 8.5,
+        );
+        camera.lookAt(
+          -Math.sin(player.yaw) * 3, swimY + 0.4, -3 - Math.cos(player.yaw) * 3,
+        );
       } else {
         camera.position.set(0, swimY + 1.15, -2.6);
         temps.euler.set(lookPitchRef.current, player.yaw, Math.sin(t * 0.63) * 0.1, 'YXZ');

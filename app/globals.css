@@ -189,6 +189,17 @@ body.vgogh-sky-active [role="dialog"] [class*="tracking-"] {
     animation: hub-pulse-glow 30s linear infinite;
   }
 }
+/* PRESS GLOW (Merlin, Dec 15, 2026): EVERY button lights up
+   while pressed so the player can see what is being pressed —
+   tap flash and hold state alike. The shared OrbButton and the
+   backpack carry the same law in JS (inline styles win there);
+   this catches every raw button house-wide. */
+button:not(:disabled):active,
+[role="button"]:active,
+a:active {
+  filter: brightness(1.55);
+  box-shadow: 0 0 0 3px #ffffff, 0 0 22px rgba(255, 217, 138, 0.95), 0 0 44px rgba(255, 217, 138, 0.65);
+}
 @keyframes hub-pulse-glow {
   0% {
     opacity: 0;

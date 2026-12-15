@@ -42,6 +42,10 @@ export default function GameShell({
   const portalCooldownRef = useRef(0);
   const audioRef = useRef(null);
   const [touchUI, setTouchUI] = useState(false);
+  // Backpack panel owns the screen while open (Merlin, Dec 15,
+  // 2026): every gameplay control stands down so nothing paints
+  // over the panel or clips its text.
+  const [packOpen, setPackOpen] = useState(false);
   const [stick, setStick] = useState({ dx: 0, dy: 0, active: false });
   const [hud, setHud] = useState(() => snapshotGame(gameRef.current));
   // ALL text tied to INFO (Merlin Dec 15, Perfect Storm pattern):
@@ -59,6 +63,7 @@ export default function GameShell({
   const briefing = !!(hud && hud.phase === 'briefing' && choices && choices.length > 0);
   const outcomeShown = !!(hud && hud.outcome);
   const hudLive = !briefing && !outcomeShown;
+  const controlsLive = hudLive && !packOpen;
   const infoShown = infoVisible({ ...infoState, now: Date.now(), hudLive });
   const reticleStyle = equipped && weaponReticle(equipped)
     ? weaponReticle(equipped).style : 'crosshair';
@@ -351,7 +356,7 @@ export default function GameShell({
           <div className="pointer-events-none absolute inset-0 z-10" style={overlayStyle} />
         ) : null}
 
-        {touchUI && hudLive && (
+        {touchUI && controlsLive && (
           <div
             className="absolute bottom-0 left-0 z-10 h-[45%] w-[42%]"
             style={{ touchAction: 'none' }}
@@ -373,15 +378,17 @@ export default function GameShell({
             countdown, backpack line. Shown on load, fades after
             7000 ms, INFO orb shows/hides. No text panels outside
             INFO during gameplay (Merlin Dec 15). */}
-        {infoShown && hud && (
+        {infoShown && controlsLive && hud && (
           <div
             data-testid="world-info"
-            className="pointer-events-none absolute left-[80px] top-[84px] z-20 rounded-2xl px-3 py-2 text-left"
+            className="pointer-events-none absolute left-[80px] top-[84px] z-20 rounded-2xl px-2.5 py-2 text-left"
             style={{
               background: 'rgba(10,16,20,0.86)',
               width: 'min(240px, calc(100vw - 150px))',
-              maxHeight: 'min(300px, calc(100dvh - 384px))',
-              overflow: 'hidden',
+              maxHeight: 'calc(100dvh - 384px)',
+              overflowY: 'auto',
+              overflowX: 'hidden',
+              lineHeight: 1.3,
               transition: `opacity ${REALM_INFO_FADE_MS}ms ease-out`,
               ...(panelArt && panelArt.info ? {
                 backgroundImage: `linear-gradient(rgba(10,16,20,0.88), rgba(10,16,20,0.88)), url(${panelArt.info})`,
@@ -389,66 +396,79 @@ export default function GameShell({
               } : {}),
             }}
           >
-            <h1 className="text-base font-bold tracking-[0.22em] text-slate-100">
+            <h1 className="text-sm font-bold tracking-[0.22em] text-slate-100">
               {title.toUpperCase()}
             </h1>
-            <p className="mt-0.5 text-[11px] leading-4 text-stone-300">
+            <p className="mt-0.5 text-[10px] leading-[13px] text-stone-300">
               {touchUI
                 ? `Left stick walks · drag to look · orbs work the hunt${infoHint ? ` · ${infoHint}` : ''}`
                 : `WASD walks · drag to look · Shift runs${infoHint ? ` · ${infoHint}` : ''}`}
             </p>
             {hud.objective && (
-              <div className="mt-2 text-[11px] leading-4 text-amber-100">
-                <div className="font-bold tracking-widest">OBJECTIVE</div>
-                <div>{hud.objective}</div>
+              <div className="mt-1 text-[10px] leading-[13px] text-amber-100">
+                <span className="font-bold tracking-widest">OBJECTIVE </span>
+                {hud.objective}
                 {hud.countdown != null && (
-                  <div className="font-bold text-red-300">Countdown {hud.countdown}s</div>
+                  <span className="font-bold text-red-300"> · Countdown {hud.countdown}s</span>
                 )}
               </div>
             )}
             {lines.length > 0 && (
-              <div className="mt-2 text-[11px] leading-4 text-stone-100">
-                {lines.map((line, i) => <div key={i}>{line}</div>)}
+              <div className="mt-1 text-[10px] leading-[13px] text-stone-100">
+                {lines.join(' · ')}
               </div>
             )}
-            <div className="mt-2 text-[11px] leading-4 text-amber-100">
+            <div className="mt-1 text-[10px] leading-[13px] text-amber-100">
               {equipped
-                ? `Backpack: ${equipped.name} equipped — it arms your hand here.`
+                ? `Backpack: ${equipped.name} equipped.`
                 : packWeapons.length > 0
                   ? 'Backpack: tap the pack orb to equip a weapon.'
-                  : 'Backpack: no weapons yet — forge or find one, then equip it from the pack orb.'}
+                  : 'Backpack: no weapons yet — forge or find one.'}
             </div>
             {hud.log && hud.log.length > 0 && (
-              <div className="mt-2 text-[11px] leading-4 text-amber-100">
-                {hud.log.slice(-2).map((entry, i) => <div key={i}>{entry}</div>)}
+              <div className="mt-1 text-[10px] leading-[13px] text-amber-100">
+                {hud.log.slice(-1)[0]}
               </div>
             )}
           </div>
         )}
 
         {/* Reticle law: the equipped weapon's reticle, centre screen. */}
-        {hudLive && (
+        {controlsLive && (
           <div
             aria-hidden="true"
             data-testid="weapon-reticle"
-            className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 text-lg"
-            style={{ color: accent, textShadow: '0 1px 4px rgba(0,0,0,0.9)' }}
+            data-hit-flash={hud && hud.hitFlash > 0.05 ? 'true' : undefined}
+            className="pointer-events-none absolute left-1/2 top-1/2 z-10"
+            style={{
+              color: hud && hud.hitFlash > 0.05 ? '#ff6a3c' : accent,
+              fontSize: 18 + (hud && hud.hitFlash ? hud.hitFlash * 12 : 0),
+              lineHeight: 1,
+              transform: `translate(-50%, -50%) scale(${1 + (hud && hud.hitFlash ? hud.hitFlash * 0.55 : 0)})`,
+              textShadow: hud && hud.hitFlash > 0.05
+                ? '0 0 6px #ffffff, 0 0 18px #ff6a3c, 0 0 34px #ff2a1e'
+                : '0 1px 4px rgba(0,0,0,0.9)',
+            }}
           >
-            {reticleGlyph}
+            {hud && hud.hitFlash > 0.05 ? '✕' : reticleGlyph}
           </div>
         )}
 
-        <div className="absolute left-4 top-4 z-30">
-          <OrbButton href="/" fn="leave" ariaLabel={`Leave ${title}`} accent={accent}>
-            <OrbLabel>LEAVE</OrbLabel>
-          </OrbButton>
-        </div>
-        <div className="absolute right-4 top-4 z-30">
-          <OrbButton fn="fullscreen" ariaLabel="Fullscreen" accent={accent} onClick={toggleFullscreen}>
-            <OrbLabel>FULL</OrbLabel>
-          </OrbButton>
-        </div>
-        {hudLive && (
+        {!packOpen && (
+          <div className="absolute left-4 top-4 z-30">
+            <OrbButton href="/" fn="leave" ariaLabel={`Leave ${title}`} accent={accent}>
+              <OrbLabel>LEAVE</OrbLabel>
+            </OrbButton>
+          </div>
+        )}
+        {!packOpen && (
+          <div className="absolute right-4 top-4 z-30">
+            <OrbButton fn="fullscreen" ariaLabel="Fullscreen" accent={accent} onClick={toggleFullscreen}>
+              <OrbLabel>FULL</OrbLabel>
+            </OrbButton>
+          </div>
+        )}
+        {controlsLive && (
           <div className="absolute right-4 top-[80px] z-30">
             <OrbButton
               fn="info"
@@ -467,13 +487,13 @@ export default function GameShell({
             Hidden while briefing/outcome own the screen. */}
         {hudLive && (
           <div className="absolute left-4 top-[80px] z-30">
-            <BackpackHud realm={worldKey} realmLabel={title} combatApplies docked />
+            <BackpackHud realm={worldKey} realmLabel={title} combatApplies docked onOpenChange={setPackOpen} />
           </div>
         )}
         {/* Round-2 weapon orb face: the equipped backpack weapon's
             class face as a plain circle disc under the pack orb.
             No text (INFO law); name rides the aria-label. */}
-        {hudLive && equipped && (
+        {controlsLive && equipped && (
           <div className="absolute left-4 top-[144px] z-30" role="img"
             aria-label={`Equipped weapon: ${equipped.name}`}
             title={`Equipped: ${equipped.name}`}
@@ -489,19 +509,20 @@ export default function GameShell({
         )}
 
         {briefing && (
-          <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center px-6 text-center">
-            <div className="rounded-2xl px-5 py-4 text-sm leading-6 text-stone-100" style={{
-              background: 'rgba(10,16,20,0.88)', maxWidth: 480,
+          <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center px-4 py-6 text-center">
+            <div className="rounded-2xl px-5 py-4 text-sm text-stone-100" style={{
+              background: 'rgba(10,16,20,0.88)', maxWidth: 'min(480px, calc(100vw - 32px))',
+              lineHeight: 1.5, overflowWrap: 'break-word',
               ...(panelArt && panelArt.briefing ? {
                 backgroundImage: `linear-gradient(rgba(10,16,20,0.82), rgba(10,16,20,0.82)), url(${panelArt.briefing})`,
                 backgroundSize: 'cover', backgroundPosition: 'center',
               } : {}),
             }}>
               <div className="font-bold tracking-widest">{title.toUpperCase()}</div>
-              <p>{subtitle}</p>
+              <p style={{ marginTop: 6, lineHeight: 1.5 }}>{subtitle}</p>
               <p className="mt-1 text-xs text-stone-300">Choose how the hunt begins.</p>
             </div>
-            <div className="pointer-events-auto mt-5 flex flex-wrap justify-center gap-4">
+            <div className="pointer-events-auto mt-5 flex flex-wrap justify-center gap-3" style={{ maxWidth: 'calc(100vw - 24px)' }}>
               {choices.map((choice) => (
                 <OrbButton
                   key={choice.label}
@@ -555,7 +576,7 @@ export default function GameShell({
         )}
 
         {/* Action orbs — plain circles, bottom-right, no overlap. */}
-        {hudLive && (<div className="absolute bottom-6 right-4 z-30 grid grid-cols-2 gap-2">
+        {controlsLive && (<div className="absolute bottom-6 right-4 z-30 grid grid-cols-2 gap-2">
           {(actions || []).map((action) => (
             <OrbButton
               key={action.label}

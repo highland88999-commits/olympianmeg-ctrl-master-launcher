@@ -57,6 +57,50 @@ const KIND_GROUPS = HUD_GROUP_ORDER
   .map((kind) => BACKPACK_KIND_GROUPS.find((g) => g.kind === kind))
   .filter(Boolean);
 
+// Placeholder weapon-class face discs (the delivered round-2 orb
+// faces) until the backpack graphics package lands (Merlin,
+// Dec 15, 2026) — panel rows read as cards with a face, not a
+// plain text list.
+const WEAPON_FACE_CLASSES = ['firearm', 'bow', 'spear', 'blade', 'blunt', 'staff', 'cane', 'saber'];
+function weaponFacePath(entry) {
+  const cls = entry && entry.meta && entry.meta.weaponClass;
+  return `/textures/alien-predator/orb-pack-${WEAPON_FACE_CLASSES.includes(cls) ? cls : 'blade'}.webp`;
+}
+function WeaponFace({ entry, size = 40 }) {
+  return (
+    <span aria-hidden="true" style={{
+      flexShrink: 0, width: size, height: size, borderRadius: '50%', overflow: 'hidden',
+      border: '2px solid rgba(216,178,92,0.8)',
+      boxShadow: '0 0 14px rgba(216,178,92,0.35), inset 0 0 8px rgba(0,0,0,0.45)',
+      background: 'radial-gradient(circle at 35% 35%, rgba(255,217,138,0.35), rgba(18,16,28,0.9) 70%)',
+      display: 'block',
+    }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={weaponFacePath(entry)} alt="" width={size} height={size}
+        style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }}
+        onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+    </span>
+  );
+}
+
+// PRESS GLOW for the panel's plain buttons (Merlin, Dec 15, 2026):
+// white-hot ring + halo while pressed/held, cleared on release.
+function pressGlow(e) {
+  e.currentTarget.style.boxShadow = '0 0 0 3px #ffffff, 0 0 22px #ffd98a, 0 0 42px rgba(255,217,138,0.8)';
+  e.currentTarget.style.filter = 'brightness(1.55)';
+}
+function clearGlow(e) {
+  e.currentTarget.style.boxShadow = '';
+  e.currentTarget.style.filter = '';
+}
+const PRESS_PROPS = {
+  onPointerDown: pressGlow,
+  onPointerUp: clearGlow,
+  onPointerLeave: clearGlow,
+  onPointerCancel: clearGlow,
+  onBlur: clearGlow,
+};
+
 function weaponLine(entry) {
   const r = weaponReticle(entry);
   const dmg = Math.floor(Number(entry.meta && entry.meta.damage));
@@ -114,9 +158,16 @@ function weaponLine(entry) {
  *     INTO the backpack) — so an egg is tappable in EVERY realm
  *     the backpack lives in, not just Earth 2.
  */
-export default function BackpackHud({ realm, realmLabel, combatApplies = false, displayNote = null, docked = false, homeFractions = null, headerDeadSpaceMinimize = false, onDinoSummon = null, onDinoRecall = null, onEggHatch = null, onRingWear = null, activeRingId = null }) {
+export default function BackpackHud({ realm, realmLabel, combatApplies = false, displayNote = null, docked = false, homeFractions = null, headerDeadSpaceMinimize = false, onDinoSummon = null, onDinoRecall = null, onEggHatch = null, onRingWear = null, activeRingId = null, onOpenChange = null }) {
   const record = useBackpack();
   const [open, setOpen] = useState(false);
+  // The host stands its own HUD down while the panel owns the
+  // screen (Merlin, Dec 15, 2026: action orbs painted over the
+  // panel because the panel's z-index lived inside the trigger
+  // wrapper's stacking context).
+  useEffect(() => {
+    if (typeof onOpenChange === 'function') onOpenChange(open);
+  }, [open, onOpenChange]);
   // THE SHARED HATCH (Merlin, 2026-11-14): an egg hatches from
   // the backpack in EVERY realm, not just Earth 2. The hook owns
   // the picker + the cold/cap answers; a realm that passes its
@@ -395,7 +446,11 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
       <button
         ref={iconRef}
         type="button"
-        onPointerDown={beginIconDrag}
+        onPointerDown={(e) => { pressGlow(e); beginIconDrag(e); }}
+        onPointerUp={clearGlow}
+        onPointerLeave={clearGlow}
+        onPointerCancel={clearGlow}
+        onBlur={clearGlow}
         onClick={() => { if (Date.now() - suppressClickRef.current < 500) return; setOpen((v) => !v); }}
         aria-label={open ? 'Close backpack' : 'Open backpack'}
         title={equipped ? `Backpack — drag to move · equipped: ${equipped.name}` : 'Backpack — drag to move'}
@@ -432,22 +487,31 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
           aria-label="Backpack"
           style={{
             position: 'fixed', inset: 0, zIndex: 200, display: 'flex',
-            alignItems: 'center', justifyContent: 'center', padding: 16,
-            background: 'rgba(0,0,0,0.6)',
+            alignItems: 'center', justifyContent: 'center', padding: 12,
+            background: 'radial-gradient(circle at 50% 38%, rgba(216,178,92,0.16), rgba(0,0,0,0.72) 68%)',
           }}
           onClick={() => setOpen(false)}
         >
           <div
             style={{
-              width: 'min(92vw, 360px)', maxHeight: '82vh', overflowY: 'auto',
-              background: HOLO_PANEL.background, border: '2px solid #d8b25c', borderRadius: 16,
-              boxShadow: HOLO_PANEL.boxShadow, backdropFilter: 'blur(6px)',
+              width: 'min(94vw, 380px)', maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto',
+              background: 'linear-gradient(180deg, rgba(255,217,138,0.16) 0%, rgba(143,216,255,0.10) 22%, rgba(18,16,28,0.94) 58%, rgba(24,18,36,0.97) 100%)',
+              border: '2px solid #d8b25c', borderRadius: 20,
+              boxShadow: '0 0 0 1px rgba(255,255,255,0.18) inset, 0 0 44px rgba(216,178,92,0.28) inset, 0 18px 54px rgba(0,0,0,0.65), 0 0 34px rgba(143,216,255,0.22)',
+              backdropFilter: 'blur(8px)',
               padding: '1rem', color: '#fff', fontFamily: 'inherit', textAlign: 'left',
+              lineHeight: 1.45, overflowWrap: 'break-word',
             }}
             onClick={(e) => e.stopPropagation()}
           >
             <div
-              style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}
+              style={{
+                display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8,
+                padding: '0.55rem 0.7rem', borderRadius: 14,
+                background: 'linear-gradient(90deg, rgba(216,178,92,0.28), rgba(143,216,255,0.16) 55%, rgba(192,132,252,0.18))',
+                border: '1px solid rgba(255,217,138,0.55)',
+                boxShadow: '0 0 20px rgba(216,178,92,0.25) inset',
+              }}
               onClick={headerDeadSpaceMinimize ? (e) => {
                 // HEADER DEAD-SPACE MINIMIZE (Merlin, 2026-10-26):
                 // a click on the blank area of this header row
@@ -459,10 +523,11 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                 setOpen(false);
               } : undefined}
             >
-              <div style={{ fontWeight: 800 }} data-backpack-title>🎒 Backpack</div>
+              <div style={{ fontWeight: 800, letterSpacing: 1 }} data-backpack-title>🎒 BACKPACK</div>
               <button
                 type="button" onClick={() => setOpen(false)} aria-label="Close backpack"
-                style={{ border: '1px solid rgba(255,255,255,0.25)', background: 'none', color: '#fff', borderRadius: 999, width: 32, height: 32, cursor: 'pointer' }}
+                {...PRESS_PROPS}
+                style={{ border: '2px solid rgba(255,217,138,0.8)', background: 'rgba(18,16,28,0.85)', color: '#fff', borderRadius: '50%', width: 40, height: 40, minWidth: 40, minHeight: 40, cursor: 'pointer', fontWeight: 800 }}
               >✕</button>
             </div>
 
@@ -474,17 +539,21 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
               <span style={{ opacity: 0.6 }}> — Earth 2 field tallies, not ledger balances; souls are the underworld ledger</span>
             </div>
 
-            <div style={{ fontSize: 13, marginTop: 10, padding: '0.5rem 0.7rem', borderRadius: 10, background: 'rgba(216,178,92,0.12)', border: '1px solid rgba(216,178,92,0.35)' }}>
+            <div style={{ fontSize: 13, marginTop: 10, padding: '0.65rem 0.75rem', borderRadius: 14, background: 'linear-gradient(135deg, rgba(216,178,92,0.24), rgba(143,216,255,0.10))', border: '1px solid rgba(255,217,138,0.6)', boxShadow: '0 0 18px rgba(216,178,92,0.22) inset' }}>
               {equipped ? (
                 <>
-                  <div>⚔ Equipped: {weaponLine(equipped)}</div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <WeaponFace entry={equipped} size={44} />
+                    <span style={{ minWidth: 0, flex: 1 }}>⚔ Equipped: {weaponLine(equipped)}</span>
+                  </div>
                   <div style={{ opacity: 0.7, fontSize: 12, marginTop: 2 }}>
                     Last equipped in {realmLabel}
                     {' · '}
                     <button
                       type="button"
                       onClick={() => updateBackpack((rec) => setActiveWeapon(rec, null, realm))}
-                      style={{ background: 'none', border: 'none', color: '#d8b25c', cursor: 'pointer', padding: 0, fontSize: 12, textDecoration: 'underline' }}
+                      {...PRESS_PROPS}
+                      style={{ background: 'rgba(216,178,92,0.16)', border: '1px solid rgba(255,217,138,0.7)', borderRadius: 999, color: '#ffd98a', cursor: 'pointer', padding: '3px 10px', fontSize: 12, fontWeight: 700 }}
                     >Unequip</button>
                   </div>
                 </>
@@ -516,6 +585,7 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                     label={equipped && equipped.uid === saber.uid ? `Unequip ${saber.name}` : `Equip ${saber.name}`}
                     onSelect={() => updateBackpack((rec) => setActiveWeapon(rec, equipped && equipped.uid === saber.uid ? null : saber.uid, realm))}
                   />
+                  <WeaponFace entry={saber} size={38} />
                   <span style={{ minWidth: 0, flex: 1 }}>{weaponLine(saber)}</span>
                   {equipped && equipped.uid === saber.uid && (
                     <span style={{ color: '#d8b25c', fontWeight: 700, flexShrink: 0 }}>Equipped</span>
@@ -534,12 +604,21 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
             {weapons.map((w) => {
               const isEq = equipped && equipped.uid === w.uid;
               return (
-                <div key={w.uid} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, padding: '0.35rem 0' }}>
+                <div key={w.uid} style={{
+                  display: 'flex', alignItems: 'center', gap: 8, fontSize: 13,
+                  padding: '0.45rem 0.55rem', marginTop: 6, borderRadius: 14,
+                  background: isEq
+                    ? 'linear-gradient(135deg, rgba(216,178,92,0.30), rgba(143,216,255,0.14))'
+                    : 'linear-gradient(135deg, rgba(143,216,255,0.10), rgba(18,16,28,0.55))',
+                  border: isEq ? '1px solid rgba(255,217,138,0.85)' : '1px solid rgba(143,216,255,0.30)',
+                  boxShadow: isEq ? '0 0 18px rgba(216,178,92,0.30)' : '0 0 10px rgba(143,216,255,0.10) inset',
+                }}>
                   <OrbButton
                     selected={!!isEq}
                     label={isEq ? `Unequip ${w.name}` : `Equip ${w.name}`}
                     onSelect={() => updateBackpack((rec) => setActiveWeapon(rec, isEq ? null : w.uid, realm))}
                   />
+                  <WeaponFace entry={w} size={38} />
                   <span style={{ minWidth: 0, flex: 1 }}>{weaponLine(w)}</span>
                   {isEq && (
                     <span style={{ color: '#d8b25c', fontWeight: 700, flexShrink: 0 }}>Equipped</span>
@@ -619,7 +698,14 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                       : eggAction === 'hatch' ? () => hatchEgg(it)
                       : selectable ? () => setSelectedUid(selected ? null : it.uid) : undefined;
                     return (
-                      <div key={it.uid} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, padding: '0.15rem 0' }}>
+                      <div key={it.uid} style={{
+                        display: 'flex', alignItems: 'center', gap: 6, fontSize: 13,
+                        padding: '0.4rem 0.55rem', marginTop: 6, borderRadius: 14,
+                        background: selected
+                          ? 'linear-gradient(135deg, rgba(216,178,92,0.26), rgba(192,132,252,0.14))'
+                          : 'linear-gradient(135deg, rgba(143,216,255,0.08), rgba(18,16,28,0.50))',
+                        border: selected ? '1px solid rgba(255,217,138,0.8)' : '1px solid rgba(143,216,255,0.24)',
+                      }}>
                         {orbLabel && (
                           <OrbButton
                             selected={isDino ? dinoState === 'out' : selected}
@@ -645,6 +731,7 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                             : <button
                                 type="button"
                                 onClick={() => onRingWear(it.id)}
+                                {...PRESS_PROPS}
                                 aria-label={`Wear ${it.name}`}
                                 style={{ flexShrink: 0, height: 28, padding: '0 10px', borderRadius: 999, border: '1px solid #d8b25c', background: 'transparent', color: '#d8b25c', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
                               >Wear</button>
@@ -653,6 +740,7 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                           <button
                             type="button"
                             onClick={() => deleteColdEgg(it)}
+                            {...PRESS_PROPS}
                             aria-label={deleteArmedUid === it.uid ? `Confirm delete of cold ${it.name}` : `Delete cold ${it.name}`}
                             title={deleteArmedUid === it.uid ? 'Tap again to delete this cold egg' : 'Delete this cold egg'}
                             style={deleteArmedUid === it.uid

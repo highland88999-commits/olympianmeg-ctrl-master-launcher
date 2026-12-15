@@ -39,13 +39,16 @@ const valhalla = read('../app/valhalla/page.jsx');
 const erebus = read('../app/erebus/page.jsx');
 const core = read('../components/world/ControlsCore.jsx');
 
-test('OrbButton is a plain circle: 50% radius, no glow, no video, no missile-orb styling', () => {
+test('OrbButton is a plain circle: 50% radius, press glow only, no video, no missile-orb styling', () => {
   assert.match(orb, /borderRadius: '50%'/);
   assert.match(orb, /export default function OrbButton/);
   assert.match(orb, /export function OrbLabel/);
-  // No glow/video/missile-orb styling in the rendered output — the
-  // words appear only in the header comment stating the exclusion.
-  assert.doesNotMatch(orb, /boxShadow|<video|drop-shadow/);
+  // Idle orb stays plain (no video/missile-orb styling); the ONLY
+  // glow is the press feedback Merlin ordered Dec 15, 2026 —
+  // lit while pressed/held, gone on release.
+  assert.doesNotMatch(orb, /<video|drop-shadow/);
+  assert.match(orb, /PRESS GLOW/);
+  assert.match(orb, /pressed && !disabled/);
 });
 
 test('Jupiter 2 page has no raw rectangular buttons left; fullscreen lives top-right of the stage', () => {

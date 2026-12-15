@@ -8,8 +8,8 @@
 import { useEffect, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
-  CreatureModel, PortalFrame, SignBoard, SurfBox, SurfCylinder,
-  SurfPlane, TriDots, usePlayerCamera,
+  Cocoon, CombatEffects, CreatureModel, PortalFrame, SignBoard, SurfBox,
+  SurfCylinder, SurfPlane, TriDots, usePlayerCamera,
 } from './shared-scene';
 import {
   CROSSOVER_PORTALS, WALL_CONFIGS, tickCrossover,
@@ -92,10 +92,9 @@ export default function CrossoverScene({ gameRef, inputRef }) {
         <group key={host.id} position={[host.x, 0, host.z]}>
           <SurfBox surfaceId="ap-crossover-egg-altar" position={[0, 0.55, 0]} size={[2.4, 1.1, 3.6]} />
           {!host.rescued ? (
-            <mesh position={[0, 1.45, 0]} rotation={[Math.PI / 2.4, 0, 0]}>
-              <capsuleGeometry args={[0.45, 1.15, 6, 12]} />
-              <meshStandardMaterial color="#5a4a38" roughness={0.85} />
-            </mesh>
+            <group position={[0, 0.35, 0]} rotation={[Math.PI / 2.6, 0, 0]}>
+              <Cocoon surfaceId="ap-crossover-egg-altar" />
+            </group>
           ) : null}
           <CreatureModel
             entity={{
@@ -169,6 +168,7 @@ export default function CrossoverScene({ gameRef, inputRef }) {
       })}
       <CreatureModel entity={game.queen} species="alien" height={2.5} />
 
+      <CombatEffects gameRef={gameRef} />
       {/* Both rite doors. */}
       <PortalFrame
         surfaceId="ap-crossover-portal-alien-side"
