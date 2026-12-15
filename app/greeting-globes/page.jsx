@@ -1156,6 +1156,7 @@ export default function GreetingGlobesPage() {
           : `Joystick to walk · drag to look · tap a globe to step inside · tap an empty globe to make one · ${GREETING_FLOOR_PAD_HINT}`}
         fullscreen={fullscreen}
         onToggleFullscreen={toggleFullscreen}
+        columnBottom={96}
       >
         {/* CREATE orb — make a greeting globe ($1.00). */}
         <OrbButton
@@ -1163,7 +1164,7 @@ export default function GreetingGlobesPage() {
           size={56}
           ariaLabel="Make a greeting globe"
           onClick={() => openCreateCustomizer('birthday', 0)}
-          style={{ position: 'absolute', right: 14, bottom: 'calc(168px + env(safe-area-inset-bottom))', zIndex: 7, pointerEvents: 'auto' }}
+          style={{ position: 'absolute', right: 14, bottom: 'calc(240px + env(safe-area-inset-bottom))', zIndex: 7, pointerEvents: 'auto' }}
         >
           <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>🎁</span>
           <OrbLabel>CREATE</OrbLabel>
@@ -1176,7 +1177,7 @@ export default function GreetingGlobesPage() {
             size={56}
             ariaLabel={mode === 'single' ? 'Back to the world' : 'Exit the snow globe'}
             onClick={exitGlobe}
-            style={{ position: 'absolute', right: 14, bottom: 'calc(240px + env(safe-area-inset-bottom))', zIndex: 7, pointerEvents: 'auto' }}
+            style={{ position: 'absolute', right: 14, bottom: 'calc(312px + env(safe-area-inset-bottom))', zIndex: 7, pointerEvents: 'auto' }}
           >
             <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>🚪</span>
             <OrbLabel>EXIT</OrbLabel>
@@ -1191,7 +1192,7 @@ export default function GreetingGlobesPage() {
             size={56}
             ariaLabel="Read the note on this globe"
             onClick={() => setParchmentOpen((v) => !v)}
-            style={{ position: 'absolute', right: 14, bottom: 'calc(312px + env(safe-area-inset-bottom))', zIndex: 7, pointerEvents: 'auto' }}
+            style={{ position: 'absolute', right: 14, bottom: 'calc(384px + env(safe-area-inset-bottom))', zIndex: 7, pointerEvents: 'auto' }}
           >
             <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>📜</span>
             <OrbLabel>NOTE</OrbLabel>
@@ -1204,7 +1205,7 @@ export default function GreetingGlobesPage() {
             size={56}
             ariaLabel="Customize this globe"
             onClick={openCustomizer}
-            style={{ position: 'absolute', right: 14, bottom: 'calc(384px + env(safe-area-inset-bottom))', zIndex: 7, pointerEvents: 'auto' }}
+            style={{ position: 'absolute', right: 14, bottom: 'calc(456px + env(safe-area-inset-bottom))', zIndex: 7, pointerEvents: 'auto' }}
           >
             <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>✏️</span>
             <OrbLabel>EDIT</OrbLabel>
@@ -1218,7 +1219,7 @@ export default function GreetingGlobesPage() {
             size={56}
             ariaLabel="Replay the song"
             onClick={replaySong}
-            style={{ position: 'absolute', right: 14, bottom: 'calc(456px + env(safe-area-inset-bottom))', zIndex: 7, pointerEvents: 'auto' }}
+            style={{ position: 'absolute', right: 14, bottom: 'calc(528px + env(safe-area-inset-bottom))', zIndex: 7, pointerEvents: 'auto' }}
           >
             <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>🔁</span>
             <OrbLabel>SONG</OrbLabel>

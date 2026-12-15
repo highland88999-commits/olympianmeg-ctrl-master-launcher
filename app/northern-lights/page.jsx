@@ -352,7 +352,7 @@ export default function NorthernLightsPage() {
           hint="Joystick to walk · drag to look · watch the sky dance"
           fullscreen={undefined}
           onToggleFullscreen={undefined}
-          columnBottom={undefined}
+          columnBottom={96}
           topOffsetPx={116}
         />
       )}

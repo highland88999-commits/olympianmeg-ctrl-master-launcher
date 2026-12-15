@@ -189,7 +189,7 @@ export default function CandyCaneVillagePage() {
         hint="Joystick to walk · drag to look · JUMP to hop"
         fullscreen={undefined}
         onToggleFullscreen={undefined}
-        columnBottom={undefined}
+        columnBottom={96}
         topOffsetPx={116}
       />
     </div>

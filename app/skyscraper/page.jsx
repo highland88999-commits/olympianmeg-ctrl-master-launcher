@@ -243,6 +243,7 @@ export default function OmegaTower() {
                     onMove={(x, y) => { joyRef.current = { x, y }; }}
                     onJump={() => { jumpRef.current = true; }}
                     onOpenBackpack={() => setIsBackpackOpen(true)}
+                    columnBottom={96}
                     hint="Drag to look • Ride the lightcycle"
                     fullscreen={isFullscreen}
                     onToggleFullscreen={toggleFullscreen}

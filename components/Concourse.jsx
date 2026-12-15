@@ -312,7 +312,8 @@ export default function Concourse() {
   const [hockeyOut, setHockeyOut] = useState(false); // the hockey PASS/CHECK/SHOOT column owns the bottom-right
   const [soccerOut, setSoccerOut] = useState(false); // the soccer SHOOT orb owns the bottom-right
   const [enyoOut, setEnyoOut] = useState(false); // the Enyo AIM/FIRE + JUMP/RELOAD/SWAP column owns the bottom-right
-  const [gameOut, setGameOut] = useState(false); // a game action grid (Alien/Predator/Crossover/Perfect Storm) owns the bottom-right
+  const [gameOut, setGameOut] = useState(0); // max lift among game action grids owning the bottom-right
+  const [seasonalOverlayUp, setSeasonalOverlayUp] = useState(false); // Christmas greeting owns the screen
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [bgPref, setBgPref] = useState({ kind: 'default' });
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -520,9 +521,28 @@ export default function Concourse() {
   }, []);
 
   useEffect(() => {
-    const onGameOrbs = (e) => setGameOut(e?.detail?.visible ? (Number(e.detail.lift) || 230) : 0);
+    // Source-tagged lifts (overlap bundle, Dec 15, 2026): several
+    // announcers can be up at once (ControlsCore column + a game
+    // grid); the orb lifts by the MAX, and one announcer leaving
+    // never cancels another still up.
+    const lifts = new Map();
+    const onGameOrbs = (e) => {
+      const source = e?.detail?.source || 'game';
+      if (e?.detail?.visible) lifts.set(source, Number(e.detail.lift) || 230);
+      else lifts.delete(source);
+      setGameOut(lifts.size ? Math.max(...lifts.values()) : 0);
+    };
     window.addEventListener(GAME_ORBS_EVENT, onGameOrbs);
     return () => window.removeEventListener(GAME_ORBS_EVENT, onGameOrbs);
+  }, []);
+
+  // Overlap bundle (Dec 15, 2026): while the Christmas greeting
+  // owns the screen, the Orb and pins park entirely — Skip is the
+  // one visible control, nothing sits under it geometrically.
+  useEffect(() => {
+    const onOverlay = (e) => setSeasonalOverlayUp(!!e?.detail?.visible);
+    window.addEventListener('olympus:seasonal-overlay', onOverlay);
+    return () => window.removeEventListener('olympus:seasonal-overlay', onOverlay);
   }, []);
 
   const fireTile = useCallback(
@@ -769,7 +789,7 @@ export default function Concourse() {
 
   const tapGuard = () => Date.now() - suppressClickRef.current < 350;
 
-  if (!mounted || !orbFrac || !viewport.w) return null;
+  if (!mounted || !orbFrac || !viewport.w || seasonalOverlayUp) return null;
 
   const visibleTiles = TILES.filter((t) => !t.hubOnly || onHub);
   const orbPx = toPx(orbFrac);

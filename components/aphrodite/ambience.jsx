@@ -83,15 +83,20 @@ export function AphroVideoBg({ video, still, storageKey, opacity = 0.5, toggleSt
         aria-label={`Background ambience: ${LABEL[mode]}. Activate to change.`}
         title="Background ambience"
         style={{
+          // Circle-orb law (overlap bundle, Dec 15, 2026): plain
+          // 56px circle, never a rectangle/pill — Babel's VIDEO
+          // pill was the last rectangle under a game screen.
           position: 'fixed', right: 12, bottom: 'calc(5rem + env(safe-area-inset-bottom) + 12px)',
-          zIndex: 60, minWidth: 44, minHeight: 44, padding: '8px 12px',
-          borderRadius: 999, border: '1px solid rgba(244,114,182,0.4)',
+          zIndex: 60, width: 56, height: 56, padding: 0,
+          borderRadius: '50%', border: '1px solid rgba(244,114,182,0.4)',
           background: 'rgba(10,4,12,0.72)', color: '#f9a8d4',
-          fontSize: 11, letterSpacing: 2, cursor: 'pointer', backdropFilter: 'blur(6px)',
+          fontSize: 9, fontWeight: 700, letterSpacing: 1, cursor: 'pointer', backdropFilter: 'blur(6px)',
+          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1,
           ...(toggleStyle || {}),
         }}
       >
-        ✦ {LABEL[mode].toUpperCase()}
+        <span aria-hidden="true" style={{ fontSize: 13, lineHeight: 1 }}>✦</span>
+        <span>{LABEL[mode].toUpperCase()}</span>
       </button>
     </>
   );

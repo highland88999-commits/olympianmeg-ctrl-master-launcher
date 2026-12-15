@@ -1061,6 +1061,7 @@ export default function Mars2Page() {
           topOffsetPx={MARS2_COMPASS_TOP_OFFSET_PX}
           onMove={mode === "orbit" ? undefined : onMarsMove}
           onJump={mode === "walk" && !rover.active ? () => { jumpRef.current = true; sfxUi("mars2-jump"); } : undefined}
+          columnBottom={96}
           fullscreen={fullscreen} onToggleFullscreen={() => setFullscreen((f) => !f)}
           hint={mode === "fly" ? (flightAxis === "vertical" ? "AXIS VERTICAL — stick up climbs, down descends" : "AXIS HORIZONTAL — stick up goes faster · tap AXIS to climb") : undefined}
         />

@@ -249,12 +249,13 @@ export default function LandOfTheDeadPage() {
           onMove={onMove}
           onJump={() => { jumpRef.current = true; }}
           onFire={onFire}
+          columnBottom={96}
           hint="Drag to look · FIRE takes souls"
           topOffsetPx={104}
           fullscreen={fullscreen} onToggleFullscreen={() => setFullscreen(!fullscreen)}
         />
         {/* FLOOR-DROP RETURN — owned by WS-C: lib/world/floor-drop.js mounts the return here */}
-        <div id="lotd-return-anchor" style={{ position: "absolute", right: 12, bottom: 146, zIndex: 6 }}>
+        <div id="lotd-return-anchor" style={{ position: "absolute", right: 86, bottom: 162, zIndex: 6 }}>
           <LandOfTheDeadReturnOrb
             ready={floorReturn.ready}
             originLabel={floorReturn.returnLabel}

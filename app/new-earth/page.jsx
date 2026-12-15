@@ -560,7 +560,7 @@ export default function NewEarthPage() {
             onJump={mode === "walk" ? () => worldRef.current && worldRef.current.jump() : undefined}
             hint="Drag to look · stick to move · FLY to soar"
             fullscreen={fullscreen} onToggleFullscreen={() => setFullscreen(!fullscreen)}
-            columnBottom={80}
+            columnBottom={96}
           />
 
           <div className="ne-btns">

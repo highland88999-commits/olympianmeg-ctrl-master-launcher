@@ -220,7 +220,7 @@ test('Earth 3 consumes the core: no bespoke Joystick copy, JUMP from the core, f
   assert.match(earth3, /import ControlsCore from "@\/components\/world\/ControlsCore"/);
   assert.match(earth3, /<ControlsCore/);
   assert.match(earth3, /world="new-earth"/);
-  assert.match(earth3, /columnBottom=\{80\}/);
+  assert.match(earth3, /columnBottom=\{96\}/);
   assert.doesNotMatch(earth3, /function Joystick\(/);
   assert.doesNotMatch(earth3, /ne-stick|ne-knob/);
   assert.doesNotMatch(earth3, /ariaLabel="Jump" onPointerDown=\{\(\) => worldRef\.current && worldRef\.current\.jump\(\)\}/);
@@ -234,7 +234,7 @@ test('Earth 4 consumes the core: no bespoke Joystick copy, JUMP from the core, f
   assert.match(earth4, /import ControlsCore from "@\/components\/world\/ControlsCore"/);
   assert.match(earth4, /<ControlsCore/);
   assert.match(earth4, /world="earth-4"/);
-  assert.match(earth4, /columnBottom=\{80\}/);
+  assert.match(earth4, /columnBottom=\{96\}/);
   assert.doesNotMatch(earth4, /function Joystick\(/);
   assert.doesNotMatch(earth4, /e4-stick|e4-knob/);
   assert.doesNotMatch(earth4, /ariaLabel="Jump" onPointerDown=\{\(\) => worldRef\.current && worldRef\.current\.jump\(\)\}/);

@@ -78,6 +78,7 @@ export default function ChristmasOverlay() {
 
   const active = src !== null;
 
+
   // ONCE A DAY (Dec 3, 2026): a dismissal earlier today keeps the
   // greeting down. Checked HERE — in an effect, after hydration —
   // never in the initializer: the server has no storage, so an
@@ -89,6 +90,23 @@ export default function ChristmasOverlay() {
     }
     setSeedChecked(true);
   }, []);
+
+  // Overlap bundle (Dec 15, 2026): while the greeting owns the
+  // screen, announce it on the house bus so the global chrome
+  // (radio dock, Concourse orb/pins) parks instead of sitting
+  // geometrically under the Skip button / orb row on a fresh
+  // profile. The overlay is opaque fullscreen; Skip is the one
+  // visible control until dismissal, then chrome returns.
+  useEffect(() => {
+    const announce = (visible) => {
+      try {
+        window.dispatchEvent(new CustomEvent('olympus:seasonal-overlay', { detail: { visible } }));
+      } catch { /* bus is a courtesy */ }
+    };
+    announce(active);
+    const t1 = setTimeout(() => announce(active), 600);
+    return () => { clearTimeout(t1); announce(false); };
+  }, [active]);
 
   // Dismissal (Skip, natural end, load error, or the stall watchdog —
   // all call this) counts for the rest of the viewer's local day.

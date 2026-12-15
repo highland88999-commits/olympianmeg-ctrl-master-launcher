@@ -69,6 +69,7 @@ export default function HamunaptraPage() {
                 accent="#d4af37"
                 onMove={(x, y) => { joyRef.current = { x, y }; }}
                 onJump={() => { jumpRef.current = true; }}
+                columnBottom={96}
                 hint="Joystick to walk · drag to look"
                 fullscreen={isFullscreen}
                 onToggleFullscreen={toggleFullscreen}

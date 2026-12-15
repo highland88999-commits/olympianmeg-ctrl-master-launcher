@@ -115,6 +115,30 @@ export default function ControlsCore({
 
   const showHpOrbs = config.showHpOrbs && (config.hp !== null || config.orbs !== null);
 
+  // Overlap bundle (Dec 15, 2026): announce on the house bus so
+  // the radio dock parks instead of sitting under the joystick /
+  // right column on a fresh profile. Lift 0: the column itself
+  // clears the Concourse master orb by placement (jump worlds
+  // pass columnBottom 96, JUMP home bottom 162 vs master home
+  // bottom 96-152) — lifting the master orb instead would drive
+  // it into the extra-orb stacks (Krampus ADD, greeting CREATE)
+  // parked above the column. Source-tagged so simultaneous
+  // announcers never cancel each other.
+  const orbsUp = true;
+  useEffect(() => {
+    const announce = (visible) => {
+      try {
+        window.dispatchEvent(new CustomEvent('olympus:game-orbs', {
+          detail: { visible, lift: 0, source: `controls:${config.world}` },
+        }));
+      } catch { /* bus is a courtesy */ }
+    };
+    announce(orbsUp);
+    const t1 = setTimeout(() => announce(orbsUp), 600);
+    const t2 = setTimeout(() => announce(orbsUp), 1800);
+    return () => { clearTimeout(t1); clearTimeout(t2); announce(false); };
+  }, [orbsUp, config.world]);
+
   return (
     <div aria-label="World controls"
       style={{ position: 'absolute', inset: 0, zIndex: 5, pointerEvents: 'none' }}>

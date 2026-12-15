@@ -345,6 +345,36 @@ export default function RadioBar() {
   } = useRadio();
   const isMyMusic = source === SOURCES.MY_MUSIC;
 
+  // Overlap bundle (Dec 15, 2026): park the dock while a game
+  // action cluster owns the bottom of the screen (olympus:game-orbs
+  // — Perfect Storm throttle orbs, Alien/Predator grids, ControlsCore
+  // right columns) or the Christmas greeting owns the screen
+  // (olympus:seasonal-overlay, Skip button bottom-right). Parking
+  // is visual only: the stored minimized preference is untouched,
+  // the embed host stays mounted in the 1px slot (audio keeps
+  // playing), and opening the library from the Concourse Radio
+  // tile (expanded) always wins over parking.
+  const [gameSources, setGameSources] = useState(() => new Set());
+  const [overlayUp, setOverlayUp] = useState(false);
+  useEffect(() => {
+    const onGameOrbs = (e) => {
+      const source = e?.detail?.source || 'game';
+      setGameSources((prev) => {
+        const next = new Set(prev);
+        if (e?.detail?.visible) next.add(source); else next.delete(source);
+        return next;
+      });
+    };
+    const onOverlay = (e) => setOverlayUp(!!e?.detail?.visible);
+    window.addEventListener('olympus:game-orbs', onGameOrbs);
+    window.addEventListener('olympus:seasonal-overlay', onOverlay);
+    return () => {
+      window.removeEventListener('olympus:game-orbs', onGameOrbs);
+      window.removeEventListener('olympus:seasonal-overlay', onOverlay);
+    };
+  }, []);
+  const parked = minimized || ((gameSources.size > 0 || overlayUp) && !expanded);
+
   // The Concourse rehoused the radio's hub presence: its Radio tile
   // fires `olympus:concourse-open` — un-minimize and open the library.
   useEffect(() => {
@@ -366,7 +396,7 @@ export default function RadioBar() {
   // playback (Merlin's round-3 report; fixed 2026-10-23). The slot
   // is visibility:hidden, never display:none — the same rule as the
   // closed sheet below: display:none can throttle the embed's audio.
-  if (minimized) {
+  if (parked) {
     return (
       <div
         className="fixed inset-x-0 bottom-0 z-[70]"
