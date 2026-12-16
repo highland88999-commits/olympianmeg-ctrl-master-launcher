@@ -2,7 +2,7 @@
  "crons": [
   {
    "path": "/api/store/products",
-   "schedule": "*/9 * * * *"
+   "schedule": "0 * * * *"
   },
   {
    "path": "/api/hermes/cron-scrub",
@@ -18,23 +18,23 @@
   },
   {
    "path": "/api/wallet/cron/payout-queue",
-   "schedule": "*/15 * * * *"
+   "schedule": "0 * * * *"
   },
   {
    "path": "/api/payouts/cron/etransfer-queue",
-   "schedule": "*/15 * * * *"
+   "schedule": "0 * * * *"
   },
   {
    "path": "/api/payouts/cron/shakepay-queue",
-   "schedule": "*/15 * * * *"
+   "schedule": "0 * * * *"
   },
   {
    "path": "/api/payouts/cron/shakepay-fund-queue",
-   "schedule": "*/15 * * * *"
+   "schedule": "0 * * * *"
   },
   {
    "path": "/api/payouts/cron/shakepay-confirm-queue",
-   "schedule": "*/15 * * * *"
+   "schedule": "0 * * * *"
   },
   {
    "path": "/api/auction/settle-cron",
