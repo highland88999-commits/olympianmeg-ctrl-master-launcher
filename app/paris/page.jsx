@@ -1,0 +1,244 @@
+'use client';
+// Paris around the guillotine plaza (Merlin Dec 16 2026).
+// Circle orbs only, INFO 7 s fade, universal ATTACK orb, horse
+// orbs, joystick true directions, fullscreen top-right, zero
+// overlaps. GUILLOTINE orb links the existing /guillotine game.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import WalkJoystick from '@/components/world/WalkJoystick';
+import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
+import { combatHudProps, useCombatMode } from '@/components/combat/useCombatMode';
+import { useHorseMount, HorseOrbs } from '@/components/horse/HorseMount';
+import {
+  FARE, METRO_LINES, METRO_STATIONS, PARIS_RESEARCH, SEINE_POINTS,
+  parisSummary,
+} from '@/lib/paris/city';
+
+const ParisScene = dynamic(() => import('@/components/paris/ParisScene'), { ssr: false });
+const ACCENT = '#d8a83c';
+const SUMMARY = parisSummary();
+const mapX = (x) => ((x + 1750) / 3750) * 300;
+const mapZ = (z) => ((z + 1150) / 2500) * 230;
+
+export default function ParisPage() {
+  const inputRef = useRef({ x: 0, y: 0, up: 0 });
+  const modeRef = useRef('walk');
+  const fireRef = useRef(null);
+  const [mode, setMode] = useState('walk');
+  const [infoOpen, setInfoOpen] = useState(true);
+  const [infoPage, setInfoPage] = useState('city');
+  const [transitState, setTransitState] = useState(null);
+  const transitRef = useRef({ action: null, state: null, justBoarded: false });
+  const fadeRef = useRef(null);
+  const armFade = useCallback(() => {
+    if (fadeRef.current) clearTimeout(fadeRef.current);
+    fadeRef.current = setTimeout(() => setInfoOpen(false), 7000);
+  }, []);
+  useEffect(() => { document.title = 'Paris — Olympus'; armFade(); }, [armFade]);
+  useEffect(() => {
+    const id = setInterval(() => {
+      const tr = transitRef.current;
+      if (tr.justBoarded) { tr.justBoarded = false; setInfoOpen(true); armFade(); }
+      setTransitState((prev) =>
+        (JSON.stringify(prev) === JSON.stringify(tr.state) ? prev : tr.state));
+    }, 300);
+    return () => clearInterval(id);
+  }, [armFade]);
+  useEffect(() => {
+    const el = document.documentElement;
+    if (el.requestFullscreen && !document.fullscreenElement)
+      el.requestFullscreen().catch(() => {});
+  }, []);
+  const horse = useHorseMount();
+  const combat = useCombatMode({
+    realm: 'paris',
+    onFire: (profile) => (fireRef.current ? fireRef.current(profile) : { hit: false }),
+    onJump: () => {},
+  });
+  const toggleMode = () => {
+    const next = mode === 'walk' ? 'fly' : 'walk';
+    setMode(next); modeRef.current = next;
+  };
+  return (
+    <main style={{ position: 'fixed', inset: 0, background: '#0d1016', overflow: 'hidden',
+      fontFamily: 'system-ui, sans-serif', color: '#f2ead8' }}>
+      <ParisScene inputRef={inputRef} modeRef={modeRef} combatRef={combat.combatRef}
+        horseRef={horse.horseRef} transitRef={transitRef}
+        registerFire={(fn) => { fireRef.current = fn; }} />
+      <header style={{ position: 'absolute', top: 'calc(env(safe-area-inset-top,0px) + 14px)', left: 16,
+        maxWidth: 'calc(100vw - 170px)', pointerEvents: 'none', zIndex: 5,
+        textShadow: '0 1px 8px rgba(0,0,0,0.85)' }}>
+        <div style={{ fontSize: 11, letterSpacing: 4, color: ACCENT }}>OLYMPUS // EARTH 1</div>
+        <h1 style={{ margin: '4px 0 2px', fontSize: 'clamp(1.4rem,6vw,2.3rem)', letterSpacing: 6, fontWeight: 800 }}>
+          PARIS
+        </h1>
+        <div style={{ fontSize: 12 }}>Place de la Concorde · the guillotine plaza</div>
+      </header>
+      <OrbButton fn="fullscreen" accent={ACCENT} ariaLabel="Fullscreen"
+        onClick={() => { const el = document.documentElement;
+          if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+          else if (el.requestFullscreen) el.requestFullscreen().catch(() => {}); }}
+        style={{ position: 'absolute', right: 10, top: 'calc(env(safe-area-inset-top,0px) + 14px)', zIndex: 6 }}>
+        <OrbLabel>FULL</OrbLabel>
+      </OrbButton>
+      <OrbButton fn="info" accent={ACCENT} active={infoOpen} ariaLabel="Toggle info"
+        onClick={() => { setInfoOpen((v) => !v); if (!infoOpen) armFade(); }}
+        style={{ position: 'absolute', right: 76, top: 'calc(env(safe-area-inset-top,0px) + 14px)', zIndex: 6 }}>
+        <OrbLabel>INFO</OrbLabel>
+      </OrbButton>
+      {infoOpen && (
+        <section aria-label="Paris information" style={{
+          position: 'absolute', left: 12, top: 'calc(env(safe-area-inset-top,0px) + 104px)',
+          width: 'min(330px, calc(100vw - 24px))', maxHeight: 'min(400px, calc(100dvh - 480px))',
+          overflowY: 'auto', zIndex: 5, borderRadius: 16, border: `1px solid ${ACCENT}`,
+          padding: '14px 16px', background: 'rgba(10,10,14,0.92)', fontSize: 13.5, lineHeight: 1.55 }}>
+          <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+            {[['city', 'CITY'], ['map', 'MAP']].map(([page, label]) => (
+              <button key={page} type="button" aria-label={`Info ${label}`}
+                onClick={() => { setInfoPage(page); armFade(); }}
+                style={{ width: 46, height: 46, borderRadius: '50%', cursor: 'pointer',
+                  border: `2px solid ${ACCENT}`, fontWeight: 800, fontSize: 10,
+                  background: infoPage === page ? ACCENT : 'rgba(0,0,0,0.55)',
+                  color: infoPage === page ? '#160a04' : ACCENT }}>{label}</button>
+            ))}
+            {transitState && transitState.readout && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ width: 30, height: 30, borderRadius: '50%', flexShrink: 0,
+                  background: transitState.readout.colour,
+                  color: transitState.readout.service === '1' ? '#181c22' : '#fff',
+                  fontWeight: 800, display: 'inline-flex', alignItems: 'center',
+                  justifyContent: 'center' }}>
+                  {transitState.readout.service}
+                </span>
+                <span>
+                  {transitState.readout.atStation
+                    ? `At ${transitState.readout.atStation}`
+                    : `Next: ${transitState.readout.nextStation}`}
+                  <br />to {transitState.readout.terminal}
+                </span>
+              </div>
+            )}
+          </div>
+          {infoPage === 'map' ? (
+            <>
+              <svg viewBox="0 0 300 230" style={{ width: '100%', height: 230, display: 'block',
+                background: '#10141c', borderRadius: 10 }} aria-label="Métro map">
+                <polyline fill="none" stroke="#3d6d7d" strokeWidth="7" opacity="0.8"
+                  points={SEINE_POINTS.map(([x, z]) => `${mapX(x)},${mapZ(z)}`).join(' ')} />
+                {METRO_LINES.map((line) => (
+                  <polyline key={line.id} fill="none" strokeWidth="1.8" opacity="0.9"
+                    stroke={line.colour}
+                    points={line.stations.map((name) => {
+                      const st = METRO_STATIONS[name];
+                      return `${mapX(st.x)},${mapZ(st.z)}`;
+                    }).join(' ')} />
+                ))}
+                {Object.values(METRO_STATIONS).map((st) => (
+                  <circle key={st.name} r="1.6" fill="#f2ead8"
+                    cx={mapX(st.x)} cy={mapZ(st.z)} />
+                ))}
+                {transitState && typeof transitState.x === 'number' && (
+                  <circle r="4.5" fill="none" stroke="#ffffff" strokeWidth="2"
+                    cx={mapX(transitState.x)} cy={mapZ(transitState.z)} />
+                )}
+              </svg>
+              <p style={{ margin: '8px 0 0' }}>
+                The real Métro: {PARIS_RESEARCH.metroLines} lines,{' '}
+                {PARIS_RESEARCH.metroStations} stations, {PARIS_RESEARCH.metroKm} km,
+                opened {PARIS_RESEARCH.metroOpened}. Here {SUMMARY.metroLinesBuilt} lines
+                and {SUMMARY.metroStationsBuilt} stations are built to enter and ride —
+                green Guimard entrance, stairs, mezzanine, vaulted platform, train.
+                Line 6 runs on its viaduct in the west. Riding is free — {FARE.status}.
+              </p>
+            </>
+          ) : (
+            <>
+              <p style={{ margin: '0 0 8px' }}>
+                You stand in Place de la Concorde, Paris&apos;s largest square. As Place
+                de la Révolution it held the guillotine: Louis XVI on 21 January 1793,
+                Marie Antoinette that October, {PARIS_RESEARCH.concordeGuillotinings.toLocaleString()}{' '}
+                executions here in all. The Luxor Obelisk rose at its centre in 1836.
+                The scaffold to the west marks the site — the GUILLOTINE orb opens the game.
+              </p>
+              <p style={{ margin: '0 0 8px' }}>
+                Around you: {PARIS_RESEARCH.arrondissements} arrondissements in their
+                spiral, the Seine and its islands and bridges, Haussmann boulevards of
+                cream limestone under zinc roofs, café terraces, Morris columns and
+                Wallace fountains. Climb the Eiffel Tower by its leg stairs or the LIFT
+                orb, floor by floor to the tip platform. Under Denfert-Rochereau the
+                Catacombs wait — real ossuary 20 m down, remains of some{' '}
+                {(PARIS_RESEARCH.catacombsRemains / 1000000).toFixed(0)} million Parisians;
+                here the galleries run at mirror depth, entrance to exit.
+              </p>
+              <p style={{ margin: 0 }}>
+                {transitState && transitState.arrondissement
+                  ? `You are in the ${transitState.arrondissement}. `
+                  : ''}
+                {transitState && transitState.station
+                  ? `Nearest Métro: ${transitState.station}. `
+                  : ''}
+                {transitState && transitState.catacombsFeature
+                  ? `Catacombs: ${transitState.catacombsFeature}. `
+                  : ''}
+                {transitState && transitState.eiffelFloor
+                  ? `Eiffel Tower: ${transitState.eiffelFloor}. `
+                  : ''}
+                Joystick walks, drag looks, FLY rises over the zinc roofs, the horse orb
+                summons your horse. Everything solid is visible, the city streams by
+                region, and it never ends — no walls anywhere.
+              </p>
+            </>
+          )}
+        </section>
+      )}
+      <div style={{ position: 'absolute', left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 104px)', zIndex: 6 }}>
+        <WalkJoystick size={118} onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }} />
+      </div>
+      <div style={{ position: 'absolute', right: 10, bottom: 'calc(env(safe-area-inset-bottom,0px) + 236px)',
+        display: 'flex', flexDirection: 'column', gap: 10, zIndex: 6 }}>
+        <OrbButton accent={ACCENT} active={mode === 'fly'} ariaLabel="Toggle fly" onClick={toggleMode}>
+          <OrbLabel>{mode === 'fly' ? 'WALK' : 'FLY'}</OrbLabel>
+        </OrbButton>
+        {mode === 'fly' && (
+          <>
+            <OrbButton accent={ACCENT} ariaLabel="Fly up"
+              onClick={() => { inputRef.current.up = inputRef.current.up > 0 ? 0 : 1; }}>
+              <OrbLabel>UP</OrbLabel>
+            </OrbButton>
+            <OrbButton accent={ACCENT} ariaLabel="Fly down"
+              onClick={() => { inputRef.current.up = inputRef.current.up < 0 ? 0 : -1; }}>
+              <OrbLabel>DOWN</OrbLabel>
+            </OrbButton>
+          </>
+        )}
+        <OrbButton accent={ACCENT} href="/guillotine" ariaLabel="Play the guillotine game">
+          <OrbLabel>GUILLOTINE</OrbLabel>
+        </OrbButton>
+        <OrbButton accent={ACCENT} href="/" ariaLabel="Leave Paris, return to hub">
+          <OrbLabel>LEAVE</OrbLabel>
+        </OrbButton>
+      </div>
+      {transitState && (transitState.canBoard || transitState.canExit) && (
+        <OrbButton accent={ACCENT} ariaLabel={transitState.canExit ? 'Exit train' : 'Board train'}
+          onClick={() => { transitRef.current.action = transitState.canExit ? 'exit' : 'board'; }}
+          style={{ position: 'absolute', left: 16,
+            bottom: 'calc(env(safe-area-inset-bottom,0px) + 370px)', zIndex: 6 }}>
+          <OrbLabel>{transitState.canExit ? 'EXIT' : 'BOARD'}</OrbLabel>
+        </OrbButton>
+      )}
+      {transitState && transitState.canLift
+        && !(transitState.canBoard || transitState.canExit) && (
+        <OrbButton accent={ACCENT} ariaLabel={transitState.liftLabel || 'Eiffel lift'}
+          onClick={() => { transitRef.current.action = 'lift'; }}
+          style={{ position: 'absolute', left: 16,
+            bottom: 'calc(env(safe-area-inset-bottom,0px) + 370px)', zIndex: 6 }}>
+          <OrbLabel>LIFT</OrbLabel>
+        </OrbButton>
+      )}
+      <HorseOrbs horse={horse} accent={ACCENT}
+        style={{ left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 238px)' }} />
+      <AttackOrbCombat {...combatHudProps(combat, { bottom: 104, right: 16 })} />
+    </main>
+  );
+}
