@@ -146,10 +146,10 @@ export default function CrossoverScene({ gameRef, inputRef }) {
         </mesh>
       ) : null}
 
-      {game.drones.map((drone) => (
+      {game.drones.filter((d) => d.health > 0).map((drone) => (
         <CreatureModel key={drone.id} entity={drone} species="alien" height={2.35} />
       ))}
-      {game.hunters.map((hunter) => (
+      {game.hunters.filter((h) => h.health > 0).map((hunter) => (
         <CreatureModel key={hunter.id} entity={hunter} species="predator" height={2.45} />
       ))}
       {/* Hunter tri-dot locks — on drones and on you. */}

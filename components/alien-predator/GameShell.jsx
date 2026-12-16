@@ -24,6 +24,9 @@ import { backpackWeaponFacePath } from '@/lib/alien-predator/wraps';
 import { useBackpack } from '@/lib/backpack/store';
 import { equippedWeaponEntry, itemsOfKind, weaponReticle } from '@/lib/backpack/backpack';
 import { saberBladeColour } from '@/lib/saber-forge/saber-forge';
+import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
+import { useCombatMode, combatHudProps } from '@/components/combat/useCombatMode';
+import { recordSoulArrival } from '@/lib/land-of-the-dead/souls';
 
 const STICK_RADIUS = 60;
 
@@ -71,6 +74,26 @@ export default function GameShell({
   const reticleGlyph = reticleStyle === 'dot' ? '•'
     : reticleStyle === 'chevron' ? '»' : '✛';
 
+  // Universal COD combat (Merlin Dec 15): ATTACK orb owns FIRE;
+  // world fire action runs as targeting/damage. Soul events from
+  // kills drain to Land of the Dead (actual-model ghost chain).
+  const combat = useCombatMode({
+    realm: worldKey,
+    onFire: () => {
+      const fire = (actions || []).find((a) => a.label === 'FIRE' || a.label === 'CANNON');
+      if (fire) fire.run(gameRef.current);
+      drainSouls();
+      refresh();
+      return { hit: true };
+    },
+  });
+  const drainSouls = useCallback(() => {
+    const g = gameRef.current;
+    if (g && Array.isArray(g.soulEvents) && g.soulEvents.length) {
+      for (const ev of g.soulEvents.splice(0)) { try { recordSoulArrival(ev); } catch {} }
+    }
+  }, []);
+  useEffect(() => { const id = setInterval(drainSouls, 1500); return () => clearInterval(id); }, [drainSouls]);
   const refresh = useCallback(() => {
     setHud(snapshotGame(gameRef.current));
   }, [snapshotGame]);
@@ -579,8 +602,9 @@ export default function GameShell({
         )}
 
         {/* Action orbs — plain circles, bottom-right, no overlap. */}
+        {controlsLive && <AttackOrbCombat {...combatHudProps(combat, { bottom: 176, right: 12 })} />}
         {controlsLive && (<div className="absolute bottom-6 right-4 z-30 grid grid-cols-2 gap-2">
-          {(actions || []).map((action) => (
+          {(actions || []).filter((a) => a.label !== 'FIRE' && a.label !== 'CANNON').map((action) => (
             <OrbButton
               key={action.label}
               ariaLabel={action.aria || action.label}
