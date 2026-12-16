@@ -15,6 +15,7 @@ import {
   godFromRealmSlug,
   godRealmPortals,
   godRealmPortalLayout,
+  SPORTS_COMPLEX_SPORT_KEYS,
 }  from '../lib/god-realms/portal-media.js';
 import { apolloPortals } from '../lib/god-realms/apollo.js';
 import { GOD_BANDS } from '../lib/god-orbits.js';
@@ -76,7 +77,13 @@ test('all 24 god planets route to a realm, portals = concourse menu', async () =
     assert.ok(godRealmRoute(menu.god), menu.god);
     assert.equal(godFromRealmSlug(menu.god.toLowerCase()), menu.god);
     const portals = godRealmPortals(menu.god);
-    assert.deepEqual(portals.map((p) => p.key), menu.satellites, menu.god);
+    if (menu.god === 'ARES') {
+      // Dec 16: sports consolidate into the Sports Complex entrance.
+      assert.deepEqual(portals.map((p) => p.key),
+        menu.satellites.filter((k) => !SPORTS_COMPLEX_SPORT_KEYS.includes(k)), menu.god);
+    } else {
+      assert.deepEqual(portals.map((p) => p.key), menu.satellites, menu.god);
+    }
     for (const p of portals) assert.equal(p.route, `/${p.key}`);
     const layout = godRealmPortalLayout(menu.god);
     assert.equal(layout.length, portals.length);
@@ -84,4 +91,29 @@ test('all 24 god planets route to a realm, portals = concourse menu', async () =
   assert.equal(godRealmRoute('APOLLO'), '/apollo-realm');
   assert.equal(godRealmRoute('ARES'), '/god-realm/ares');
   assert.equal(godRealmRoute('NOPE'), null);
+});
+
+test('ARES: only the Sports Complex entrance, no scattered sports (Merlin, Dec 16)', async () => {
+  const fs = await import('node:fs');
+  const portals = godRealmPortals('ARES');
+  const keys = portals.map((p) => p.key);
+  for (const sport of SPORTS_COMPLEX_SPORT_KEYS) {
+    assert.ok(!keys.includes(sport), `${sport} has no scattered ARES doorway`);
+  }
+  const entrances = portals.filter((p) => p.key === 'sports-complex');
+  assert.equal(entrances.length, 1, 'exactly one Sports Complex entrance');
+  assert.equal(entrances[0].route, '/sports-complex');
+  assert.match(entrances[0].title, /All Sports/);
+  // Every sport inside the complex is reachable: complex ring
+  // lists it and its route page exists.
+  const complex = fs.readFileSync(new URL('../app/sports-complex/page.jsx', import.meta.url), 'utf8');
+  for (const sport of SPORTS_COMPLEX_SPORT_KEYS) {
+    assert.ok(complex.includes(`key: '${sport}'`), `${sport} inside the complex ring`);
+    const hasPage = ['page.jsx', 'page.tsx', 'page.js'].some((f) =>
+      fs.existsSync(new URL(`../app/${sport}/${f}`, import.meta.url)));
+    assert.ok(hasPage, `/${sport} route exists`);
+  }
+  const scene = fs.readFileSync(new URL('../components/god-realms/GodRealmPage.jsx', import.meta.url), 'utf8');
+  assert.ok(scene.includes('SportsComplexEntrance'), 'entrance building stands on ARES');
+  assert.ok(scene.includes('ALL SPORTS INSIDE'), 'entrance sign says where the sports live');
 });

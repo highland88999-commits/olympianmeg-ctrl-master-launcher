@@ -235,3 +235,13 @@ test('mosasaurus is 50/50 ship and swimmer (Merlin Dec 15)', () => {
   assert.equal(LOOP_TUNING.mosasaurusShipChance, 0.5);
   assert.equal(LOOP_TUNING.mosasaurusSwimChance, 0.5);
 });
+
+test('orb layout: no overlap, labels over art, INFO explains (Dec 16 screenshots)', () => {
+  const shell = readFileSync(new URL('../components/alien-predator/GameShell.jsx', import.meta.url), 'utf8');
+  assert.ok(shell.includes('grid-cols-3'), 'actions 3-wide grid');
+  assert.ok(shell.includes('combatBottom = 20 + actionRows * 62 + 12'), 'combat anchors above grid');
+  assert.ok(shell.includes('showPill={false}'), 'weapon pill stands down, INFO carries it');
+  assert.ok(shell.includes('ORBS '), 'INFO explains every orb');
+  const orb = readFileSync(new URL('../components/world/OrbButton.jsx', import.meta.url), 'utf8');
+  assert.ok(orb.includes('label rides OVER the art'), 'art orbs keep their label');
+});

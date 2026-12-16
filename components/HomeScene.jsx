@@ -66,6 +66,7 @@ import GodTower, { preloadHubPanelVideos, releasePanelVideoLoad } from './GodTow
 // walker in the hub + the tap-open service panel (DOM overlay).
 import DroneSwarm from './drones/DroneSwarm';
 import NanoSwarm from './nano/NanoSwarm';
+import NanoProgressOverlay from './nano/NanoProgressOverlay';
 import { NANO_DURATION_MS } from '../lib/nano-loading';
 import DronePanel from './drones/DronePanel';
 import { createFeedState, setFeedAngle, lockFeedAngle, unlockFeedAngle } from '../lib/drones/drone-agent';
@@ -2595,6 +2596,23 @@ function HubScene({
   // can release the panel-video hold once textures + intro are
   // done too.
   const [hubFirstFrame, setHubFirstFrame] = useState(false);
+  // DEFERRED HEAVY VISTA (Merlin, Dec 16 footage: hub loading
+  // struggling + reload loop): during hub_intro only sky, stars,
+  // seasonal tree/Earth, Mars, sun and the nano swarm render. The
+  // heavy groups (towers/panel videos, ports/ships, user/backdrop
+  // planets, asteroids, TIE flight, portals, moon, baseball) mount
+  // in staggered tiers after assembly so no single frame pays for
+  // the whole vista and iOS memory pressure stays down.
+  const [heavyTier, setHeavyTier] = useState(0);
+  useEffect(() => {
+    if (appState === 'hub_intro') { setHeavyTier(0); return undefined; }
+    const timers = [
+      window.setTimeout(() => setHeavyTier((t) => Math.max(t, 1)), 250),
+      window.setTimeout(() => setHeavyTier((t) => Math.max(t, 2)), 900),
+      window.setTimeout(() => setHeavyTier((t) => Math.max(t, 3)), 1700),
+    ];
+    return () => timers.forEach((id) => window.clearTimeout(id));
+  }, [appState]);
   const handleFirstFrame = useCallback(() => {
     setHubFirstFrame(true);
     onFirstFrame?.();
@@ -2714,7 +2732,9 @@ function HubScene({
   const earthSwappedForTree = treeVisible(new Date());
 
   return (
-      <Canvas shadows="soft" dpr={[1, 1.75]} gl={{ alpha: true, antialias: false, powerPreference: 'default' }} camera={{ position: [ORBIT_CENTER.x, ORBIT_CENTER.y, ORBIT_CENTER.z], fov: 52, far: 10000 }} style={{ pointerEvents: 'auto' }} onCreated={({ gl }) => {
+    <>
+      <NanoProgressOverlay active={appState === 'hub_intro' && !inRealm} />
+      <Canvas shadows="soft" dpr={appState === 'hub_intro' ? [1, 1.25] : [1, 1.75]} gl={{ alpha: true, antialias: false, powerPreference: 'default' }} camera={{ position: [ORBIT_CENTER.x, ORBIT_CENTER.y, ORBIT_CENTER.z], fov: 52, far: 10000 }} style={{ pointerEvents: 'auto' }} onCreated={({ gl }) => {
         // Pixel-ratio cap (2026-10-26 outage repair): uncapped, a
         // phone renders at its full device pixel ratio (up to 3x),
         // tripling the shaded pixels every frame on top of a heavy
@@ -2840,25 +2860,25 @@ function HubScene({
                 rings bled through the street sky — same gate the
                 Moon and NavBeacons already used. NexusEarth itself
                 stays: it IS the street. */}
-            {!['diving_to_street', 'earth_roam'].includes(appState) && <BackdropPlanets onPlanetSelect={appState === 'hub_freeroam' ? beginPlanetDive : null} />}
+            {heavyTier >= 2 && !['diving_to_street', 'earth_roam'].includes(appState) && <BackdropPlanets onPlanetSelect={appState === 'hub_freeroam' ? beginPlanetDive : null} />}
             {/* SHIPS part (Blade Runner / spacecraft push, Merlin Dec 6, 2026;
                 symmetry round, Dec 8, 2026): the space port — 4 structures,
                 evenly spaced on the last ring (ring 4). Port #1 (index 0,
                 straight ahead) carries the dock row. */}
-            {!['diving_to_street', 'earth_roam'].includes(appState) && [0, 1, 2, 3].map((i) => (
+            {heavyTier >= 2 && !['diving_to_street', 'earth_roam'].includes(appState) && [0, 1, 2, 3].map((i) => (
               <VenusPort key={`space-port-${i}`} anchor={spacePortAnchor(i)} index={i} />
             ))}
             {/* SHIPS part (ships foundation, Merlin Dec 7, 2026):
                 the dock — the three ships parked near the Venus Port
                 platform, so the player can see what they are building
                 toward. Same gate as the Venus port. */}
-            {!['diving_to_street', 'earth_roam'].includes(appState) && <ShipsDock mountedShip={mountedShip} onRequestExit={onRequestShipExit} onBoardShip={onBoardShip} onInteriorReady={onShipInteriorReady} />}
+            {heavyTier >= 2 && !['diving_to_street', 'earth_roam'].includes(appState) && <ShipsDock mountedShip={mountedShip} onRequestExit={onRequestShipExit} onBoardShip={onBoardShip} onInteriorReady={onShipInteriorReady} />}
             {/* User-forged planets on the outward spiral (Merlin, 2026-10-30) */}
-            {!['diving_to_street', 'earth_roam'].includes(appState) && <UserPlanets />}
+            {heavyTier >= 2 && !['diving_to_street', 'earth_roam'].includes(appState) && <UserPlanets />}
             {/* The planetary system's grand rainbow rings — fixed frame
                 around the planets, outside the satellite hollow. */}
-            {!['diving_to_street', 'earth_roam'].includes(appState) && <SystemRings />}
-            {!['diving_to_street', 'earth_roam'].includes(appState) && <TextureProvider onLaunchExternal={onLaunchExternal} appState={appState} hubFirstFrame={hubFirstFrame} />}
+            {heavyTier >= 1 && !['diving_to_street', 'earth_roam'].includes(appState) && <SystemRings />}
+            {heavyTier >= 1 && !['diving_to_street', 'earth_roam'].includes(appState) && <TextureProvider onLaunchExternal={onLaunchExternal} appState={appState} hubFirstFrame={hubFirstFrame} />}
             {/* Hub satellite constellation — 24 god planets on ring 3.
                 The floating video button's satellite menu is the single way
                 into programs — except APOLLO (god-planet realms, Round 1,
@@ -2866,12 +2886,12 @@ function HubScene({
                 realm. The click is gated to hub_freeroam, the same gate as
                 the ring-1 planet dives; the other 23 planets have no
                 handler, exactly as before. */}
-            {!['diving_to_street', 'earth_roam'].includes(appState) && <GodOrbitRings angleViewRef={angleViewRef} onGodSelect={['hub_freeroam', 'on_bike', 'on_glider'].includes(appState) ? onGodRealmSelect : null} />}
+            {heavyTier >= 1 && !['diving_to_street', 'earth_roam'].includes(appState) && <GodOrbitRings angleViewRef={angleViewRef} onGodSelect={['hub_freeroam', 'on_bike', 'on_glider'].includes(appState) ? onGodRealmSelect : null} />}
             {/* THE HUB PORTALS (Merlin, 2026-11-13): two horizontal
                 nanite discs — Heaven above the tower top (locked
                 until 1 Nether Realm visit), Nether below Earth.
                 Same street-level gate as the rest of the vista. */}
-            {!['diving_to_street', 'earth_roam'].includes(appState) && (
+            {heavyTier >= 3 && !['diving_to_street', 'earth_roam'].includes(appState) && (
               <HubPortals heavenUnlocked={heavenUnlocked} onPortalClick={onHubPortal} />
             )}
             {/* The Moon, the asteroid belt, and the waypoint beacons.
@@ -2879,19 +2899,19 @@ function HubScene({
                 repair): its Billboard label bled through the street
                 sky as a faint "MOON" in Merlin's footage — same gate
                 as NavBeacons below, orbit views keep it. */}
-            {!['diving_to_street', 'earth_roam'].includes(appState) && (
+            {heavyTier >= 3 && !['diving_to_street', 'earth_roam'].includes(appState) && (
               <HubMoon
                 freeroam={appState === 'hub_freeroam' || appState === 'on_bike' || appState === 'on_glider'}
                 onSelect={appState === 'hub_freeroam' || appState === 'on_bike' || appState === 'on_glider' ? onMoonClick : null}
               />
             )}
-            {!['diving_to_street', 'earth_roam'].includes(appState) && <AsteroidField />}
+            {heavyTier >= 3 && !['diving_to_street', 'earth_roam'].includes(appState) && <AsteroidField />}
             {/* Occasional twin-panel fighter fly-throughs across the
                 front vista (Merlin, 2026-10-23) — the lane, schedule
                 and clearance proof live in lib/hub-flight.js. */}
-            {!['diving_to_street', 'earth_roam'].includes(appState) && <HubTieFlight />}
+            {heavyTier >= 3 && !['diving_to_street', 'earth_roam'].includes(appState) && <HubTieFlight />}
             {/* Hide waypoint beacons at street level (they're orbit navigation aids) */}
-            {!['diving_to_street', 'earth_roam'].includes(appState) && <NavBeacons />}
+            {heavyTier >= 3 && !['diving_to_street', 'earth_roam'].includes(appState) && <NavBeacons />}
             {/* HUB BASEBALL (Merlin, Nov 26, 2026): the ball, home plate,
                 black holes and scoreboard. Same street-level gate as the
                 rest of the vista — hidden in diving_to_street/earth_roam
@@ -2899,14 +2919,14 @@ function HubScene({
                 down there). The controller mounts before
                 SequenceController so its useFrame runs first each frame:
                 'end' fires before the camera handoff reads it. */}
-            {!['diving_to_street', 'earth_roam'].includes(appState) && (
+            {heavyTier >= 3 && !['diving_to_street', 'earth_roam'].includes(appState) && (
               <Baseball
                 baseballBoard={baseballBoard}
                 baseballHudRef={baseballHudRef}
                 flightRef={baseballFlightRef}
               />
             )}
-            {!['diving_to_street', 'earth_roam'].includes(appState) && (
+            {heavyTier >= 3 && !['diving_to_street', 'earth_roam'].includes(appState) && (
               <BaseballController
                 appState={appState}
                 controlsRef={controlsRef}
@@ -2991,6 +3011,7 @@ function HubScene({
           <Bloom luminanceThreshold={0.85} luminanceSmoothing={0.2} intensity={0.6} />
         </EffectComposer>
       </Canvas>
+    </>
   );
 }
 

@@ -719,5 +719,8 @@ test('round 2 wraps: weapon faces per class + portal glow wired', () => {
   const cross = read('components/alien-predator/CrossoverScene.jsx');
   assert.match(cross, /ap-r2-portal-glow-hive/);
   assert.match(cross, /ap-r2-portal-glow-hunter/);
-  assert.match(read('components/alien-predator/GameShell.jsx'), /backpackWeaponFacePath\(equipped\)/);
+  // Dec 16, 2026 duplicate removal: the equipped face rides the
+  // ATTACK orb (combat facePath), not a second disc under PACK.
+  assert.doesNotMatch(read('components/alien-predator/GameShell.jsx'), /backpackWeaponFacePath\(equipped\)/);
+  assert.match(read('components/combat/useCombatMode.js'), /facePath/);
 });

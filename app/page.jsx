@@ -135,6 +135,31 @@ function NexusHub() {
   );
 
   const [appState, setAppState] = useState('hub_intro');
+  // RELOAD-LOOP GUARD (Merlin, Dec 16 footage: hub reloading in a
+  // loop under memory pressure): count hub boots in sessionStorage;
+  // a third boot inside 90 s without ever reaching freeroam skips
+  // the nano intro straight to freeroam (heavy vista still mounts
+  // in staggered tiers). Reaching freeroam clears the count. This
+  // never reloads anything itself — it only breaks the cycle.
+  useEffect(() => {
+    try {
+      const KEY = 'olympus:hub-boots';
+      const now = Date.now();
+      const boots = (JSON.parse(window.sessionStorage.getItem(KEY) || '[]') || [])
+        .filter((t) => now - t < 90000);
+      boots.push(now);
+      window.sessionStorage.setItem(KEY, JSON.stringify(boots));
+      if (boots.length >= 3) {
+        window.sessionStorage.removeItem(KEY);
+        setAppState('hub_freeroam');
+      }
+    } catch { /* storage unavailable — intro runs as before */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (appState !== 'hub_freeroam') return;
+    try { window.sessionStorage.removeItem('olympus:hub-boots'); } catch { /* ignore */ }
+  }, [appState]);
   // Portal room (Merlin, 2026-11-13): clicking a hub portal opens
   // the room (aurora boot, then the holographic carousel). Heaven
   // stays locked until 1 Nether Realm visit.

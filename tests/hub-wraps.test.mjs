@@ -55,7 +55,10 @@ test('every plan row carries a valid glow/tint/emissiveIntensity', () => {
     assert.equal(typeof row.glow, 'boolean', row.surface + ' glow');
     assert.equal(typeof row.tint, 'boolean', row.surface + ' tint');
     assert.ok(
-      row.emissiveIntensity === null || row.emissiveIntensity === PLANET_SURFACE_EMISSIVE_INTENSITY,
+      row.emissiveIntensity === null || row.emissiveIntensity === PLANET_SURFACE_EMISSIVE_INTENSITY
+        // Dec 16 white-flash repair: tree foliage sits at spawn inside
+        // its aura, so its emissive rides gentler than planet surfaces.
+        || (row.surface === 'tree-foliage' && row.emissiveIntensity === 0.35),
       row.surface + ' emissiveIntensity is null or 0.6',
     );
     assert.equal(row.status, 'delivered', row.surface + ' status');

@@ -35,7 +35,7 @@ import {
 } from "@/lib/mars2/build-mode";
 import { createSoundEngine } from "@/lib/sound/engine";
 import { SEED_PROFILES } from "@/lib/sound/seed-profiles";
-import { isFxEnabled } from "@/lib/fx";
+import { isFxEnabled, setFxEnabled } from "@/lib/fx";
 import { sandstormAt } from "@/lib/mars2/weather";
 import {
   MARS2_SOUND_PROFILES,
@@ -114,6 +114,23 @@ export default function Mars2Page() {
     return res;
   };
   const sfxUi = (id) => sfx(id);
+  // MUTE ORB (Merlin, Dec 16, 2026): one mute, the house pattern —
+  // toggles the persisted launcher FX setting (nexus_fx_enabled),
+  // and the sound engine's master gain follows, so wind bed, storm,
+  // engines, footsteps and stings all respect it at once.
+  const [muted, setMuted] = useState(() => (typeof window === "undefined" ? false : !isFxEnabled()));
+  const toggleMute = () => {
+    setFxEnabled(!isFxEnabled());
+    const m = !isFxEnabled();
+    setMuted(m);
+    try {
+      const eng = getSound();
+      eng.unlock();
+      setSoundUnlocked(true);
+      eng.setMuted(m);
+    } catch { /* audio unavailable */ }
+    if (!m) sfxUi("mars2-ui-tap");
+  };
   const [time, setTime] = useState(0.32);
   // Day/night (Merlin, 2026-11-14): the clock runs on REAL time
   // by default — the shared law's timeOfDay01 for the walker's
@@ -146,7 +163,7 @@ export default function Mars2Page() {
     const id = setInterval(applyRealTime, 10000);
     return () => clearInterval(id);
   }, [liveTime]);
-  const [mode, setMode] = useState("orbit"); // orbit | walk | drive | fly
+  const [mode, setMode] = useState("walk"); // walk | orbit | drive | fly — walk is the automatic load-in (Merlin, Dec 16, 2026), orbit stays one tap away
   const [roverCmd, setRoverCmd] = useState(null); // { action: 'summon' | 'dismount', nonce }
   const [rover, setRover] = useState({ active: false, speedKmh: 0 });
   // The ship (Merlin, Nov 17, 2026 — space): the same shape as
@@ -171,7 +188,25 @@ export default function Mars2Page() {
   // (iPhone Safari has none for arbitrary elements). Escape or
   // the orb drops it back. The R3F canvas resizes itself when
   // the stage changes size.
-  const [fullscreen, setFullscreen] = useState(false);
+  // Fullscreen by default (Merlin, Dec 16, 2026): the stage loads
+  // filling the screen; the orb/Escape still exits. Best-effort
+  // native fullscreen rides the first tap (iOS Safari has no
+  // element fullscreen — the fixed stage already fills it there).
+  const [fullscreen, setFullscreen] = useState(true);
+  const fullscreenRef = useRef(true);
+  fullscreenRef.current = fullscreen;
+  useEffect(() => {
+    const tryNative = () => {
+      try {
+        if (fullscreenRef.current && document.documentElement.requestFullscreen && !document.fullscreenElement) {
+          const p = document.documentElement.requestFullscreen();
+          if (p && p.catch) p.catch(() => {});
+        }
+      } catch { /* CSS stage already fills the screen */ }
+    };
+    window.addEventListener("pointerdown", tryNative, { once: true });
+    return () => window.removeEventListener("pointerdown", tryNative);
+  }, []);
   // The merged panel (Merlin, Nov 18, 2026 — phone check): the
   // hint strip + the time/mode controls are ONE panel, and it
   // collapses into a single orb top-left under the hint line.
@@ -207,8 +242,11 @@ export default function Mars2Page() {
     window.addEventListener("pointerdown", unlock, { once: true });
     window.addEventListener("keydown", unlock, { once: true });
     const onStorage = (e) => {
-      if (e.key === "nexus_fx_enabled" && soundRef.current) {
-        try { soundRef.current.setMuted(!isFxEnabled()); } catch { /* ignore */ }
+      if (e.key === "nexus_fx_enabled") {
+        setMuted(!isFxEnabled());
+        if (soundRef.current) {
+          try { soundRef.current.setMuted(!isFxEnabled()); } catch { /* ignore */ }
+        }
       }
     };
     window.addEventListener("storage", onStorage);
@@ -914,6 +952,10 @@ export default function Mars2Page() {
         <OrbLabel>BUILD</OrbLabel>
       </OrbButton>
       {/* Cross-link orbs (Merlin, Dec 8, 2026): JUPITER 1 goes to Jupiter 1, PORT goes to the hub landing facing the Venus Port (and the owned docked ships). The label reads JUPITER — the full name rides in the aria-label. */}
+      <OrbButton accent="#e07840" active={muted} onClick={toggleMute} aria-pressed={muted} ariaLabel={muted ? "Unmute Mars 2 sounds" : "Mute Mars 2 sounds"} title={muted ? "Sound off — tap to unmute" : "Sound on — tap to mute"}>
+        <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>{muted ? "🔇" : "🔊"}</span>
+        <OrbLabel>{muted ? "MUTED" : "SOUND"}</OrbLabel>
+      </OrbButton>
       <OrbButton accent="#d8b48a" onClick={() => { sfxUi("mars2-ui-tap"); router.push("/jupiter-1"); }} ariaLabel="Go to Jupiter 1">
         <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>♃</span>
         <OrbLabel>JUPITER</OrbLabel>

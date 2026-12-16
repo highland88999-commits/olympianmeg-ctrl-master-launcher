@@ -617,7 +617,10 @@ export default function Earth2Page() {
     base: compassHome
       ? { x: compassHome.x, y: 0, z: compassHome.z, yaw: 0, pitch: 0 }
       : (lastLeftSpawn ? { x: lastLeftSpawn.x, y: 0, z: lastLeftSpawn.z, yaw: lastLeftSpawn.yaw || 0, pitch: 0 } : { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }),
-    canReturn: () => walking,
+    // BASE orb (Merlin, Dec 16, 2026): spawn-to-base from anywhere
+    // in Earth 2 — the shared home-icon BASE orb shows once the gate
+    // is open, not only while already walking.
+    canReturn: () => gate === 'open',
     getPose: () => {
       const left = loadLastLeft();
       if (left) return { x: left.x, y: 0, z: left.z, yaw: left.yaw || 0, pitch: 0 };
@@ -626,10 +629,15 @@ export default function Earth2Page() {
         : { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
     },
     setPose: (pose) => {
-      if (!walking) return;
-      setTravelTo({ x: pose.x, z: pose.z, yaw: pose.yaw, nonce: Date.now() });
+      if (walking) {
+        setTravelTo({ x: pose.x, z: pose.z, yaw: pose.yaw, nonce: Date.now() });
+      } else {
+        // From the chamber/Bay: spawn at base and start walking.
+        setTravelSpawn({ x: pose.x, z: pose.z, yaw: pose.yaw || 0 });
+        setWalking(true);
+      }
     },
-  }, [walking, compassHome && compassHome.x, compassHome && compassHome.z]);
+  }, [walking, gate, compassHome && compassHome.x, compassHome && compassHome.z]);
 
   // The First Round Land Sale frame's data.
   const saleListings = useMemo(

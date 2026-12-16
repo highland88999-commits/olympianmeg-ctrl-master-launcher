@@ -124,11 +124,24 @@ export default function OrbButton({
   // file hiding itself so the caller's text shows through.
   const content = fn ? <OrbFace fn={fn} size={size}>{children}</OrbFace>
     : art ? (
-      <span aria-hidden="true" style={{ position: 'absolute', inset: 0, borderRadius: '50%', overflow: 'hidden', pointerEvents: 'none' }}>
-        <img src={art} alt="" aria-hidden="true" draggable={false}
-          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-          onError={(e) => { e.currentTarget.style.display = 'none'; }} />
-      </span>
+      <>
+        <span aria-hidden="true" style={{ position: 'absolute', inset: 0, borderRadius: '50%', overflow: 'hidden', pointerEvents: 'none' }}>
+          <img src={art} alt="" aria-hidden="true" draggable={false}
+            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+            onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+        </span>
+        {/* The label rides OVER the art (Merlin, Dec 16, 2026:
+            art-faced orbs read as unlabeled icons) — plain word on
+            a dark pill, bottom of the circle. */}
+        {children ? (
+          <span style={{
+            position: 'relative', zIndex: 1, marginTop: 'auto',
+            background: 'rgba(0,0,0,0.72)', color: '#fff', borderRadius: 999,
+            padding: '1px 6px', lineHeight: 1.25, pointerEvents: 'none',
+            maxWidth: '92%', overflow: 'hidden', whiteSpace: 'nowrap',
+          }}>{children}</span>
+        ) : null}
+      </>
     ) : children;
   if (href) {
     return (

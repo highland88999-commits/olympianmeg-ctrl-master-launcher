@@ -20,10 +20,8 @@ import {
 } from '@/lib/alien-predator/shared';
 import { infoVisible, nextInfoState } from '@/lib/alien-predator/hunt';
 import BackpackHud from '@/components/backpack/BackpackHud';
-import { backpackWeaponFacePath } from '@/lib/alien-predator/wraps';
 import { useBackpack } from '@/lib/backpack/store';
 import { equippedWeaponEntry, itemsOfKind, weaponReticle } from '@/lib/backpack/backpack';
-import { saberBladeColour } from '@/lib/saber-forge/saber-forge';
 import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { useCombatMode, combatHudProps } from '@/components/combat/useCombatMode';
 import { recordSoulArrival } from '@/lib/land-of-the-dead/souls';
@@ -116,7 +114,7 @@ export default function GameShell({
   // so the Concourse master orb lifts clear while gameplay HUD is up.
   useEffect(() => {
     const announce = (visible) => {
-      try { window.dispatchEvent(new CustomEvent('olympus:game-orbs', { detail: { visible, lift: 230 } })); } catch { /* bus is a courtesy */ }
+      try { window.dispatchEvent(new CustomEvent('olympus:game-orbs', { detail: { visible, lift: 380 } })); } catch { /* bus is a courtesy */ }
     };
     announce(hudLive);
     const t1 = setTimeout(() => announce(hudLive), 600);
@@ -341,6 +339,13 @@ export default function GameShell({
   };
 
   const lines = hud && typeof statusLines === 'function' ? statusLines(hud) : [];
+  // Orb layout (Merlin, Dec 16 screenshots: ATTACK under TORCH, AIM
+  // under WORK): action orbs sit in a 3-wide grid bottom-right and
+  // the combat cluster anchors ABOVE the grid, computed from the
+  // row count — no overlap at 390x660 or 390x844 in either state.
+  const visibleActions = (actions || []).filter((a) => a.label !== 'FIRE' && a.label !== 'CANNON');
+  const actionRows = Math.max(1, Math.ceil(visibleActions.length / 3));
+  const combatBottom = 20 + actionRows * 62 + 12;
   const overlayStyle = hud && typeof overlay === 'function' ? overlay(hud) : null;
 
   return (
@@ -449,6 +454,13 @@ export default function GameShell({
                   ? 'Backpack: tap the pack orb to equip a weapon.'
                   : 'Backpack: no weapons yet — forge or find one.'}
             </div>
+            <div className="mt-1 text-[10px] leading-[13px] text-stone-200">
+              <span className="font-bold tracking-widest">ORBS </span>
+              ATTACK opens combat: FIRE shoots (hold), AIM aims, JUMP jumps,
+              RELOAD reloads, SWAP swaps weapon.
+              {visibleActions.map((a) => ` ${a.label}: ${a.aria || a.label.toLowerCase()}.`).join('')}
+              {' '}PACK equips a backpack weapon · INFO shows/hides this · FULL fullscreen · LEAVE exits.
+            </div>
             {hud.log && hud.log.length > 0 && (
               <div className="mt-1 text-[10px] leading-[13px] text-amber-100">
                 {hud.log.slice(-1)[0]}
@@ -514,25 +526,9 @@ export default function GameShell({
             <BackpackHud realm={worldKey} realmLabel={title} combatApplies docked onOpenChange={setPackOpen} />
           </div>
         )}
-        {/* Round-2 weapon orb face: the equipped backpack weapon's
-            class face as a plain circle disc under the pack orb.
-            No text (INFO law); name rides the aria-label. */}
-        {controlsLive && equipped && (
-          <div className="absolute left-4 top-[144px] z-30" role="img"
-            aria-label={`Equipped weapon: ${equipped.name}`}
-            title={`Equipped: ${equipped.name}`}
-            style={{
-              width: 48, height: 48, borderRadius: '50%', overflow: 'hidden',
-              border: `2px solid ${saberBladeColour(equipped) || accent}`, pointerEvents: 'none',
-              boxShadow: saberBladeColour(equipped)
-                ? `0 0 16px ${saberBladeColour(equipped)}88, 0 6px 18px rgba(0,0,0,0.45)`
-                : '0 6px 18px rgba(0,0,0,0.45)',
-            }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={backpackWeaponFacePath(equipped)} alt="" width={48} height={48}
-              style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }} />
-          </div>
-        )}
+        {/* Equipped weapon shows on the ATTACK orb face + INFO line;
+            the old duplicate disc under PACK is gone (Merlin, Dec 16:
+            duplicates). */}
 
         {briefing && (
           <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center px-4 py-6 text-center">
@@ -602,20 +598,20 @@ export default function GameShell({
         )}
 
         {/* Action orbs — plain circles, bottom-right, no overlap. */}
-        {controlsLive && <AttackOrbCombat {...combatHudProps(combat, { bottom: 176, right: 12 })} />}
-        {controlsLive && (<div className="absolute bottom-6 right-4 z-30 grid grid-cols-2 gap-2">
-          {(actions || []).filter((a) => a.label !== 'FIRE' && a.label !== 'CANNON').map((action) => (
+        {controlsLive && <AttackOrbCombat {...combatHudProps(combat, { bottom: combatBottom, right: 12 })} showPill={false} />}
+        {controlsLive && (<div className="absolute bottom-5 right-3 z-30 grid grid-cols-3 gap-2">
+          {visibleActions.map((action) => (
             <OrbButton
               key={action.label}
               ariaLabel={action.aria || action.label}
               accent={accent}
-              size={60}
+              size={54}
               art={action.art}
               active={!!(action.active && hud && action.active(hud))}
               disabled={!!(action.disabled && hud && action.disabled(hud))}
               onClick={() => runAction(action)}
             >
-              <span style={{ fontSize: 11, lineHeight: 1.12 }}>{action.label}</span>
+              <span style={{ fontSize: 10, fontWeight: 800, lineHeight: 1.12 }}>{action.label}</span>
             </OrbButton>
           ))}
         </div>)}

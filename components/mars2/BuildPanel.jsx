@@ -229,7 +229,7 @@ export default function BuildPanel({
             <BuildingRow
               building={selectedBuilding} plots={plots} areas={areas}
               onUpgrade={onUpgrade} onCollect={onCollect} onAssignCrew={onAssignCrew}
-              compact={false} depotBonus={depotBonus} onBoost={onBoost} anyBoosted={anyBoosted}
+              compact={false} depotBonus={depotBonus} onBoost={onBoost} anyBoosted={anyBoosted} cardBg={cardBg}
             />
           )}
         </div>
@@ -253,7 +253,7 @@ export default function BuildPanel({
               key={b.id} building={b} plots={plots} areas={areas}
               onUpgrade={onUpgrade} onCollect={onCollect} onAssignCrew={onAssignCrew}
               onSelectPlot={onSelectPlot} selected={selectedPlotId === b.plotId}
-              depotBonus={depotBonus} onBoost={onBoost} anyBoosted={anyBoosted}
+              depotBonus={depotBonus} onBoost={onBoost} anyBoosted={anyBoosted} cardBg={cardBg}
             />
           ))}
         </div>
@@ -300,7 +300,7 @@ export default function BuildPanel({
   );
 }
 
-function BuildingRow({ building, plots, areas, onUpgrade, onCollect, onAssignCrew, onSelectPlot, selected, compact = true, depotBonus = 0, onBoost, anyBoosted = false }) {
+function BuildingRow({ building, plots, areas, onUpgrade, onCollect, onAssignCrew, onSelectPlot, selected, compact = true, depotBonus = 0, onBoost, anyBoosted = false, cardBg }) {
   const plot = (plots || []).find((p) => p.id === building.plotId);
   const area = plot && plot.areaId ? (areas || []).find((a) => a.id === plot.areaId) : null;
   const mat = area ? materialById(area.materialId) : null;

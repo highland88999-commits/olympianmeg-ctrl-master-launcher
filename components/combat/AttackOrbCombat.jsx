@@ -55,6 +55,7 @@ export default function AttackOrbCombat({
   onSwap,
   saber = null,
   onSaberAbility,
+  showPill = true,
 }) {
   const spendsAmmo = !profile || profile.spendsAmmo;
   const weaponName = (profile && profile.name) || 'Street blaster';
@@ -103,7 +104,7 @@ export default function AttackOrbCombat({
 
       {/* Weapon + ammo pill — above the cluster, clear of the
           zombies pill and the stick. */}
-      <div
+      {showPill && (<div
         data-testid="combat-weapon-pill"
         className="pointer-events-none absolute z-30"
         style={{
@@ -121,7 +122,7 @@ export default function AttackOrbCombat({
           : ` · ${profile ? profile.damage : 0} dmg`}
         {aiming ? ' · AIMING' : ''}
         {saber ? ` · ${saber.style}${saber.guarding ? ' · GUARD' : ''}${saber.exhausted ? ' · WINDED' : ''}` : ''}
-      </div>
+      </div>)}
 
       {/* Saber stamina bar — Battlefront law: swings and guard
           drain it, empty means winded. Sits under the pill. */}

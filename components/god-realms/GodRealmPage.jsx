@@ -124,6 +124,83 @@ function GodPortal({ portal, videoTex, borderTex, accent, onFrameMaterial, onTap
   );
 }
 
+// The Sports Complex entrance building on ARES (Merlin, Dec 16
+// 2026): all sports live inside the complex, so its one doorway
+// on this planet wears a stadium entrance — twin towers, arch,
+// floodlights, steps, sign — instead of reading as one more
+// scattered sport portal. Structure sits behind the portal plane
+// (local -Z) so walk-through crossing and tap targets are the
+// portal's own, unchanged.
+function SportsComplexEntrance({ portal, accent }) {
+  const gold = '#fbbf24';
+  return (
+    <group position={[portal.x, 0, portal.z]} rotation={[0, portal.ry, 0]}>
+      {/* steps up to the entrance */}
+      {[0, 1, 2].map((i) => (
+        <mesh key={i} position={[0, 0.09 + i * 0.16, 2.6 - i * 0.8]}>
+          <boxGeometry args={[9 - i * 1.2, 0.18, 0.9]} />
+          <meshStandardMaterial color="#4a3423" roughness={0.9} />
+        </mesh>
+      ))}
+      {/* twin towers flanking the doorway */}
+      {[-3.4, 3.4].map((x) => (
+        <group key={x} position={[x, 0, -0.9]}>
+          <mesh position={[0, 3.4, 0]}>
+            <boxGeometry args={[1.5, 6.8, 1.5]} />
+            <meshStandardMaterial color="#5a1f1f" emissive={accent} emissiveIntensity={0.18} roughness={0.6} metalness={0.3} />
+          </mesh>
+          <mesh position={[0, 7.1, 0]}>
+            <boxGeometry args={[1.9, 0.5, 1.9]} />
+            <meshStandardMaterial color={gold} emissive={gold} emissiveIntensity={0.45} roughness={0.4} metalness={0.6} />
+          </mesh>
+          {/* floodlight head */}
+          <mesh position={[0, 7.75, 0.4]}>
+            <boxGeometry args={[1.3, 0.55, 0.25]} />
+            <meshBasicMaterial color="#fff3c4" fog={false} />
+          </mesh>
+          <pointLight position={[0, 7.4, 1.6]} color="#ffe9a8" intensity={14} distance={20} decay={2} />
+        </group>
+      ))}
+      {/* arch beam over the doorway + sign */}
+      <mesh position={[0, 6.55, -0.9]}>
+        <boxGeometry args={[8.3, 0.85, 1.1]} />
+        <meshStandardMaterial color="#5a1f1f" emissive={accent} emissiveIntensity={0.22} roughness={0.6} metalness={0.3} />
+      </mesh>
+      <Suspense fallback={null}>
+        <Text
+          position={[0, 6.55, -0.28]}
+          fontSize={0.72}
+          color="#ffe9a8"
+          anchorX="center"
+          anchorY="middle"
+          outlineWidth={0.03}
+          outlineColor="#3a2503"
+        >
+          SPORTS COMPLEX
+        </Text>
+        <Text
+          position={[0, 5.75, -0.28]}
+          fontSize={0.42}
+          color="#f6e8da"
+          anchorX="center"
+          anchorY="middle"
+          outlineWidth={0.02}
+          outlineColor="#3a2503"
+        >
+          ALL SPORTS INSIDE
+        </Text>
+      </Suspense>
+      {/* gold banners down the towers */}
+      {[-3.4, 3.4].map((x) => (
+        <mesh key={`b${x}`} position={[x, 4.6, -0.1]}>
+          <planeGeometry args={[0.85, 3.4]} />
+          <meshBasicMaterial color={gold} transparent opacity={0.85} side={THREE.DoubleSide} fog={false} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 function GodRealmScene({ god, slug, accent, portals, playerRef, inputRef, onEnterPortal, posterHostRef }) {
   const enteredRef = useRef(false);
   const borderTex = useMemo(() => loadTex(`/textures/god-planets/${slug}-border.jpg`, [3, 1]), [slug]);
@@ -262,6 +339,9 @@ function GodRealmScene({ god, slug, accent, portals, playerRef, inputRef, onEnte
         <cylinderGeometry args={[6, 6.6, 0.5, 40]} />
         <meshStandardMaterial map={centreTex} emissiveMap={centreTex} emissive="#ffffff" emissiveIntensity={0.35} roughness={0.6} />
       </mesh>
+      {god === 'ARES' && portals.filter((p) => p.key === 'sports-complex').map((portal) => (
+        <SportsComplexEntrance key="sports-complex-entrance" portal={portal} accent={accent} />
+      ))}
       {portals.map((portal) => (
         <GodPortal
           key={portal.key}
@@ -498,6 +578,11 @@ export default function GodRealmPage({ god }) {
             <p className="mt-1 text-sm font-semibold drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]" style={{ color: accent }}>
               You are in: {god} — {menu.category}
             </p>
+            {god === 'ARES' && (
+              <p className="mt-2 rounded-full px-4 py-2 text-xs font-semibold text-amber-200" style={{ background: 'rgba(20, 11, 2, 0.75)' }}>
+                All sports live inside the Sports Complex — one stadium entrance, every game.
+              </p>
+            )}
             <p className="mt-3 rounded-full px-4 py-2 text-xs text-stone-200" style={{ background: 'rgba(20, 11, 2, 0.75)' }}>
               {touchUI
                 ? 'Left stick to move · drag to look · tap or walk through a glowing doorway'
