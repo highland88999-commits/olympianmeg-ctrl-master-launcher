@@ -86,14 +86,10 @@ function LockedScreen({ reason }) {
           <p className="mt-3 text-sm leading-relaxed text-zinc-400">
             {signedOut
               ? 'The watchtower answers only to its keeper. Sign in to approach the console.'
-              : 'This console is sealed. Only the keeper\u2019s credentials open it \u2014 there is nothing to see here.'}
+              : 'You are signed in, but not as the keeper. Sign in with Merlin\u2019s account to open the console.'}
           </p>
         </div>
-        {signedOut ? (
-          <BackButton label="Go sign in" href="/" />
-        ) : (
-          <BackButton label="Exit" />
-        )}
+        <BackButton label="Go sign in" href="/" />
       </div>
     </main>
   );
@@ -220,7 +216,13 @@ export default function AresConsole() {
         setCloudOffline(true);
         return;
       }
-      const { data: { session } } = await auth.getSession();
+      let { data: { session } } = await auth.getSession();
+      if (session) {
+        const exp = session.expires_at ? session.expires_at * 1000 : 0;
+        if (exp && exp < Date.now() + 60000) {
+          try { const r = await auth.refreshSession(); if (r.data && r.data.session) session = r.data.session; } catch {}
+        }
+      }
       if (!session) {
         // No session at all — show the locked screen with a sign-in prompt
         // instead of silently bouncing away.
