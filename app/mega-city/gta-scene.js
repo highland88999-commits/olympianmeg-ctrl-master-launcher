@@ -31,6 +31,7 @@ import { ChunkRing } from '@/lib/infinite/streaming.js';
 import { generateCityBlock, blocksInChunk, isHomeBlock } from '@/lib/gta/blocks.js';
 import { chunkGroundMesh, createCityGroundTileTexture } from '@/lib/gta/streaming.js';
 import { createWalkerEmbodiment, capsuleProcSize } from '@/lib/gta/walker-embodiment.js';
+import { buildHorseFigure, updateHorseFigure, horseSpeed } from '@/lib/horse/figure.js';
 import {
   SUBWAY as SUBWAY_CFG, createSubway, updateSubway, subwayPos,
   subwayStatus, nearestStationEntrance,
@@ -48,6 +49,7 @@ function mulberry32(seed) {
 
 export function createGTAScene(canvas, opts = {}) {
   const onEvent = opts.onEvent || (() => {});
+  const horseRef = opts.horseRef || null;
 
   // Renderer
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -403,6 +405,8 @@ export function createGTAScene(canvas, opts = {}) {
   );
   playerMesh.castShadow = true;
   scene.add(playerMesh);
+  const horseFig = buildHorseFigure(THREE);
+  scene.add(horseFig);
 
   // Wave 1 (characters everywhere): the walker IS your character —
   // the shared adapter (lib/gta/walker-embodiment.js) embodies the
@@ -741,7 +745,12 @@ export function createGTAScene(canvas, opts = {}) {
         mesh.rotation.y = v.heading;
       }
     } else {
+      // Universal horse: gait speed on foot on the street only —
+      // never in a vehicle or underground.
+      const horseMounted = horseRef && horseRef.current.status === 'mounted';
+      inp.speedOverride = horseMounted ? horseSpeed(horseRef.current, 0) : 0;
       updatePlayer(player, inp, camYaw, activeColliders, dt);
+      inp.speedOverride = 0;
     }
 
     // Camera ease-back (universal controls): centred behind the
@@ -759,9 +768,20 @@ export function createGTAScene(canvas, opts = {}) {
     // Player mesh (hidden while riding the train; hidden whenever
     // the embodied character is standing in for it)
     const ridingTrain = !!(sw && sw.mode === 'riding');
-    const embShowing = walker.update(player, dt, now / 1000, { hidden: ridingTrain });
-    playerMesh.visible = !ridingTrain && !embShowing;
-    playerMesh.position.set(player.x, player.y + 1.0, player.z);
+    const horseActive = !!(horseRef && horseRef.current.status !== 'none'
+      && !player.inVehicle && !sw);
+    const horseMounted = horseActive && horseRef.current.status === 'mounted';
+    if (horseFig) {
+      if (horseActive) updateHorseFigure(horseFig, horseRef.current,
+        { x: player.x, y: 0, z: player.z, yaw: player.heading,
+          horseYaw: player.heading,
+          speed: Math.hypot(player.vx, player.vz) }, dt);
+      else horseFig.visible = false;
+    }
+    const embShowing = walker.update(player, dt, now / 1000,
+      { hidden: ridingTrain || horseMounted });
+    playerMesh.visible = !ridingTrain && (horseMounted || !embShowing);
+    playerMesh.position.set(player.x, player.y + (horseMounted ? 2.35 : 1.0), player.z);
     playerMesh.rotation.y = player.heading;
 
     // Camera follow

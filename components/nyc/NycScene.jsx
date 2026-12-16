@@ -7,6 +7,7 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { LIBERTY_POS, NYC_LANDMARKS, SPAWN, nycChunkBuildings, nycChunksAround, nycCollide, nycZone } from '@/lib/nyc/city';
+import { buildHorseFigure, updateHorseFigure, horseSpeed, HORSE_SEAT_EYE_M } from '@/lib/horse/figure';
 
 function facadeTex(base, win, cols, rows, stoop) {
   const c = document.createElement('canvas'); c.width = 128; c.height = 256;
@@ -27,7 +28,7 @@ const SHAPE_STYLE = {
   glass: ['#5f7d94', '#bfe0f2', 8, 16, false], setback: ['#a89a84', '#40382c', 6, 14, false],
 };
 
-export default function NycScene({ inputRef, modeRef, combatRef, registerFire }) {
+export default function NycScene({ inputRef, modeRef, combatRef, registerFire, horseRef }) {
   const mountRef = useRef(null);
   useEffect(() => {
     const mount = mountRef.current; if (!mount) return undefined;
@@ -202,6 +203,7 @@ export default function NycScene({ inputRef, modeRef, combatRef, registerFire })
     });
 
     const player = { x: SPAWN.x, y: 1.7, z: SPAWN.z, yaw: SPAWN.yaw, pitch: 0.02, vy: 0 };
+    const horseFig = buildHorseFigure(THREE); scene.add(horseFig);
     let lookDrag = null;
     const el = renderer.domElement;
     el.style.touchAction = 'none';
@@ -238,7 +240,8 @@ export default function NycScene({ inputRef, modeRef, combatRef, registerFire })
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       const inp = inputRef.current || { x: 0, y: 0 };
       const fly = modeRef.current === 'fly';
-      const speed = fly ? 42 : 9;
+      const mounted = !fly && horseRef && horseRef.current.status === 'mounted';
+      const speed = fly ? 42 : horseSpeed(horseRef && horseRef.current, 9);
       const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
       const rx = Math.cos(player.yaw), rz = -Math.sin(player.yaw);
       // joystick true: right = screen right, up = forward
@@ -250,7 +253,11 @@ export default function NycScene({ inputRef, modeRef, combatRef, registerFire })
       }
       player.x = nx; player.z = nz;
       if (fly) player.y = Math.max(2, Math.min(320, player.y + (inp.up || 0) * 26 * dt));
-      else player.y = 1.7;
+      else player.y = mounted ? HORSE_SEAT_EYE_M : 1.7;
+      if (horseRef) updateHorseFigure(horseFig, horseRef.current,
+        { x: player.x, y: 0, z: player.z, yaw: player.yaw,
+          speed: Math.hypot(inp.x || 0, inp.y || 0) > 0.08 ? speed : 0 }, dt);
+      else horseFig.visible = false;
       rebuildChunks(player.x, player.z);
       // flame always rolling
       const t = now / 1000;
@@ -299,6 +306,6 @@ export default function NycScene({ inputRef, modeRef, combatRef, registerFire })
       removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp);
       renderer.dispose(); mount.removeChild(el);
     };
-  }, [inputRef, modeRef, combatRef, registerFire]);
+  }, [inputRef, modeRef, combatRef, registerFire, horseRef]);
   return <div ref={mountRef} style={{ position: 'absolute', inset: 0 }} aria-label="New York City 3D" />;
 }

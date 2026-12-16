@@ -16,6 +16,7 @@
 import { useState } from 'react';
 import { TouchControls } from '@/components/mars/MarsScene';
 import BackpackHud from '@/components/backpack/BackpackHud';
+import { HorseOrbs } from '@/components/horse/HorseMount';
 import { IcSunrise, IcSun, IcSunset, IcMoon, IcWings, IcClose, IcRoute, IcRefresh, IcMeteor } from "@/app/artemis-ui/icons";
 
 const ACCENT = "#e07840";
@@ -99,7 +100,7 @@ function MarsConsoleStyles() {
 
 export default function MarsConsole({
   profile, seed, setSeed, time, setTime, mode, onToggleMode,
-  selected, onSelect, inputRef, onExit,
+  selected, onSelect, inputRef, onExit, horse = null,
 }) {
   const [seedInput, setSeedInput] = useState(seed);
   // Minimize state for the two overlay windows (Merlin bug report,
@@ -247,6 +248,10 @@ export default function MarsConsole({
         <div className="hint">
           {mode === 'walk' ? 'STICK / WASD MOVE · DRAG LOOK' : 'STICK / WASD MOVE · ▲▼ / SPACE / C · DRAG LOOK'}
         </div>
+      )}
+      {mode === 'walk' && horse && (
+        <HorseOrbs horse={horse} accent={ACCENT}
+          style={{ left: 16, bottom: 'calc(env(safe-area-inset-bottom, 0px) + 150px)' }} />
       )}
       {mode !== 'orbit' && (
         <div className="touchwrap">

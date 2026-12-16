@@ -11,6 +11,7 @@ import dynamic from "next/dynamic";
 import { HOTSPOTS, SEASONS, ACCENT, timeLabel, timeString } from "@/lib/aethelgard/data";
 import OrbButton, { OrbLabel } from "@/components/world/OrbButton";
 import { SEED_INFO_FADE_MS } from "@/lib/planets/seed-world";
+import { useHorseMount, HorseOrbs } from "@/components/horse/HorseMount";
 
 const RainforestScene = dynamic(() => import("@/components/aethelgard/RainforestScene"), {
   ssr: false,
@@ -28,6 +29,7 @@ export default function AethelgardPage() {
   const [time, setTime] = useState(0.32);
   const [season, setSeason] = useState(1);
   const [mode, setMode] = useState("orbit");
+  const horse = useHorseMount();
   const [hotspot, setHotspot] = useState(null);
   const [focusReq, setFocusReq] = useState(null);
   const [fullscreen, setFullscreen] = useState(true);
@@ -95,6 +97,7 @@ export default function AethelgardPage() {
           focusReq={focusReq}
           onHotspot={onMarker}
           activeId={hotspot ? hotspot.id : null}
+          horseRef={horse.horseRef}
         />
 
         <header style={{
@@ -185,6 +188,10 @@ export default function AethelgardPage() {
           </section>
         )}
 
+        {mode === "walk" && (
+          <HorseOrbs horse={horse} accent={ACCENT}
+            style={{ left: 16, bottom: "calc(env(safe-area-inset-bottom, 0px) + 136px)" }} />
+        )}
         <div style={{
           position: "absolute", right: 10, bottom: "calc(env(safe-area-inset-bottom, 0px) + 16px)",
           display: "flex", gap: 10, zIndex: 6,

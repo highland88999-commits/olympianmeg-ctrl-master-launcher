@@ -41,7 +41,7 @@ function CameraGroundTracker({ posRef, mode }) {
   return null;
 }
 
-export function PlanetRealmContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, selectedId, posRef }) {
+export function PlanetRealmContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, selectedId, posRef, horseRef = null }) {
   const regional = profile.planetKey !== 'mars';
   const upgraded = isUpgradedSeedWorld(profile.planetKey);
   const animalCollidersRef = useRef([]);
@@ -83,6 +83,7 @@ export function PlanetRealmContent({ profile, timeOfDay, mode, inputRef, focusRe
         selectedId={selectedId}
         collidersAt={collidersAt}
         groundHeightAt={groundHeightAt}
+        horseRef={horseRef}
       />
       {regional && <PlanetLandscape profile={profile} dressing={upgraded} />}
       {regional && (

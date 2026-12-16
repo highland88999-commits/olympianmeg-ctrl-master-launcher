@@ -4,6 +4,8 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { formatCents } from '@/lib/persymphony/tickets';
+import { ARENA_ART } from '../../art';
+import { ArenaBand, InstrumentDisc } from '../../art.jsx';
 
 const VENUE_LABEL = {
   physical: 'In person',
@@ -41,7 +43,8 @@ export default function PerformerProfilePage({ params }) {
         {!data && !error && <p className="mt-8 text-zinc-500 text-sm">Loading…</p>}
         {data && (
           <>
-            <div className="mt-4 flex items-center gap-4">
+            <ArenaBand art={ARENA_ART.performer} className="mt-4">
+            <div className="flex items-center gap-4">
               {data.performer.avatar_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -59,6 +62,7 @@ export default function PerformerProfilePage({ params }) {
                 <h1 className="text-2xl font-black">{data.performer.display_name}</h1>
               </div>
             </div>
+            </ArenaBand>
             {data.performer.bio && (
               <p className="text-sm text-zinc-400 mt-3 whitespace-pre-line">{data.performer.bio}</p>
             )}
@@ -77,10 +81,15 @@ export default function PerformerProfilePage({ params }) {
                   <Link
                     key={s.id}
                     href={`/persymphony/tickets/${s.id}`}
-                    className="block rounded-xl border border-white/10 bg-white/[0.03] p-4 active:bg-white/[0.06]"
+                    className="block rounded-xl border border-white/10 p-4 active:bg-white/[0.06]"
+                    style={{
+                      backgroundImage: `linear-gradient(rgba(7,13,29,0.9), rgba(7,13,29,0.94)), url(${ARENA_ART.tickets})`,
+                      backgroundSize: 'cover', backgroundPosition: 'center',
+                    }}
                   >
                     <div className="flex items-start justify-between gap-3">
-                      <div>
+                      <InstrumentDisc performanceType={s.performance_type} />
+                      <div className="flex-1">
                         <p className="font-semibold">{s.title}</p>
                         <p className="text-xs text-zinc-400 mt-0.5">
                           {s.performance_type}

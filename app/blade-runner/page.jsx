@@ -101,6 +101,7 @@ import BackpackHud from '@/components/backpack/BackpackHud';
 // Alien/Predator combat records. Vehicle ram damage (19:24) rides
 // the same kill wiring: soul heat + Land of the Dead.
 import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
+import { useHorseMount, HorseOrbs } from '@/components/horse/HorseMount';
 import { combatHudProps, useCombatMode } from '@/components/combat/useCombatMode';
 import {
   combatConeRad,
@@ -307,6 +308,8 @@ export default function BladeRunnerPage() {
   const lastSaveRef = useRef(0);
 
   const [mode, setMode] = useState('walk');
+  const horse = useHorseMount();
+  const dropQueueRef = useRef([]);
   const [region, setRegion] = useState('Teal City');
   const [hud, setHud] = useState({ altitude: 0, speed: 0, trainCity: '', headingDeg: 0, x: SPAWN.x, z: SPAWN.z });
   const [nearStation, setNearStation] = useState(null);
@@ -577,6 +580,8 @@ export default function BladeRunnerPage() {
     });
     z.session = result.session;
     if (result.killed) {
+      const zpos = z.positions[zombie.id] || zombie;
+      dropQueueRef.current.push({ x: zpos.x, y: 0, z: zpos.z, creatureId: `zombie-${zombie.type || 'walker'}` });
       delete z.positions[zombie.id];
       z.notice = `${verb}+${result.pointsAwarded} pts${result.drop ? ` — ${HORNS[result.drop.horn].name} dropped` : ''}`;
       z.noticeUntil = now + 3500;
@@ -1380,6 +1385,8 @@ export default function BladeRunnerPage() {
             vaultSlottedId={vaultSlotted ? vaultSlotted.orbId : null}
             zombiesRef={zombiesRef}
             combatRef={combatRef}
+            horseRef={horse.horseRef}
+            dropQueueRef={dropQueueRef}
           />
         </Canvas>
       </div>
@@ -1765,6 +1772,11 @@ export default function BladeRunnerPage() {
       {entered && !pickerOpen && mode === 'walk' && !insideInterior
         && !soulOpen && !packOpen && !vaultPanelOpen && (
         <AttackOrbCombat {...combatHudProps(combat)} />
+      )}
+      {entered && !pickerOpen && mode === 'walk' && !insideInterior
+        && !soulOpen && !packOpen && !vaultPanelOpen && !combatOn && (
+        <HorseOrbs horse={horse} accent={ACCENT}
+          style={{ left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 232px)' }} />
       )}
       </div>
     </main>

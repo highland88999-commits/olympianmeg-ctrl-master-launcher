@@ -16,6 +16,12 @@ import { createVehicle, updateVehicle, enterVehicle, exitVehicle, nearestVehicle
 import { createWanted, commitCrime, updateWanted, updateCop, checkBusted, resetWanted } from '@/lib/gta/wanted.js';
 import { createMission, updateMission, startMission, currentObjective, MISSION_STATE, TRUMAN_MISSIONS } from '@/lib/gta/missions.js';
 import { createInput } from '@/lib/gta/input.js';
+// UNIVERSAL COMBAT (Merlin, Dec 15, 2026 19:43): pedestrian damage
+// + vehicle ram, speed-scaled, through the one combat core (Mega
+// City pattern). Kills arrive in the Land of the Dead; hits raise
+// wanted heat (hitPedestrian was already in the crime table).
+import { combatConeRad, vehicleRamDamage } from '@/lib/combat/core.js';
+import { recordSoulArrival } from '@/lib/land-of-the-dead/souls.js';
 import { easeCamYaw, shouldEaseCam, GTA_LOOK_HOLD_MS } from '@/lib/gta/camera.js';
 import { findClearSpot, buildColliders } from '@/lib/gta/collisions.js';
 import { ChunkRing } from '@/lib/infinite/streaming.js';
@@ -601,6 +607,54 @@ export function createTrumanGTAScene(canvas, opts = {}) {
     pedestrianMeshes.push(g);
   }
 
+  // Pedestrian combat state (universal ATTACK orb, Mega City
+  // pattern): 60 hp, down 20 s, then back on their feet with full
+  // health (the operator keeps walking them; mesh hides while down).
+  const pedState = new Map();
+  const pedHp = (i) => {
+    let st = pedState.get(i);
+    if (!st) { st = { hp: 60, downUntil: 0, lastRamAt: 0 }; pedState.set(i, st); }
+    return st;
+  };
+  // Shot tracer: a thin additive bolt, fades in ~160 ms.
+  const tracer = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.035, 0.035, 1, 6, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: 0xffd97a, transparent: true, opacity: 0,
+      depthWrite: false, blending: THREE.AdditiveBlending,
+    }),
+  );
+  tracer.visible = false;
+  scene.add(tracer);
+  let tracerUntil = 0;
+  function showTracer(x1, z1, x2, z2) {
+    const len = Math.max(0.1, Math.hypot(x2 - x1, z2 - z1));
+    tracer.position.set((x1 + x2) / 2, 1.35, (z1 + z2) / 2);
+    tracer.scale.set(1, len, 1);
+    tracer.rotation.set(Math.PI / 2, 0, 0);
+    tracer.rotation.y = Math.atan2(x2 - x1, z2 - z1);
+    tracer.material.opacity = 0.95;
+    tracer.visible = true;
+    tracerUntil = performance.now() + 160;
+  }
+  function damagePedestrian(i, damage, nowSec) {
+    const st = pedHp(i);
+    if (nowSec < st.downUntil) return { hit: false, killed: false };
+    st.hp -= damage;
+    commitCrime(wanted, 'hitPedestrian', nowSec);
+    if (st.hp <= 0) {
+      st.hp = 60;
+      st.downUntil = nowSec + 20;
+      try {
+        recordSoulArrival({
+          kind: 'creature', name: 'Resident', origin: 'truman', diedAt: Date.now(),
+        });
+      } catch { /* a soul record never breaks a hit */ }
+      return { hit: true, killed: true };
+    }
+    return { hit: true, killed: false };
+  }
+
   // Cops
   const cops = [];
   const copMeshes = new Map();
@@ -756,12 +810,38 @@ export function createTrumanGTAScene(canvas, opts = {}) {
       mesh.position.set(tc.x, 0, tc.z);
       mesh.rotation.y = trafficHeading(tc.dir);
     });
-    // Pedestrians on their routes (sidestepping the player).
+    // Pedestrians on their routes (sidestepping the player);
+    // a resident put down by combat/ram hides until they recover.
     for (let i = 0; i < pedestrianMeshes.length; i++) {
       const p = pedestrianAt(i, nowMs, { x: player.x, z: player.z });
       const g = pedestrianMeshes[i];
+      const st = pedState.get(i);
+      g.visible = !(st && nowMs / 1000 < st.downUntil);
       g.position.set(p.x, p.bob, p.z);
       g.rotation.y = p.heading;
+    }
+    if (tracer.visible && performance.now() > tracerUntil) tracer.visible = false;
+    // VEHICLE RAM: hitting a pedestrian with a vehicle damages
+    // them, speed-scaled, per-pedestrian cooldown (no shredding).
+    if (player.inVehicle) {
+      const ramDamage = vehicleRamDamage(Math.abs(player.inVehicle.speed || 0));
+      if (ramDamage) {
+        const nowSec = Date.now() / 1000;
+        const nowMsRam = performance.now();
+        for (let i = 0; i < TRUMAN_PEDESTRIAN_COUNT; i++) {
+          const st = pedHp(i);
+          if (nowSec < st.downUntil || nowMsRam - st.lastRamAt < 900) continue;
+          const spec = pedestrianAt(i, Date.now(), { x: player.x, z: player.z });
+          if (Math.hypot(spec.x - player.x, spec.z - player.z) <= 2.6) {
+            st.lastRamAt = nowMsRam;
+            const res = damagePedestrian(i, ramDamage, nowSec);
+            if (res.hit) {
+              showTracer(player.x, player.z, spec.x, spec.z);
+              onEvent({ type: 'pedestrian_hit', damage: ramDamage, killed: res.killed, ram: true });
+            }
+          }
+        }
+      }
     }
     // Trees sway in the breeze.
     {
@@ -928,6 +1008,41 @@ export function createTrumanGTAScene(canvas, opts = {}) {
       }
     },
     getMissions() { return missions; },
+    // UNIVERSAL COMBAT fire: hooked to the equipped weapon profile
+    // (range/cone/damage); nearest pedestrian in the cone takes
+    // it, honest tracer miss otherwise. On foot only.
+    combatFire(profile, aiming) {
+      if (player.inVehicle) return { hit: false };
+      const nowSec = Date.now() / 1000;
+      const fx = Math.sin(camYaw);
+      const fz = Math.cos(camYaw);
+      const range = profile ? profile.range : 45;
+      const cone = profile ? combatConeRad(profile, aiming) : 0.21;
+      const cosCone = Math.cos(cone);
+      let best = null;
+      for (let i = 0; i < TRUMAN_PEDESTRIAN_COUNT; i++) {
+        const st = pedState.get(i);
+        if (st && nowSec < st.downUntil) continue;
+        const spec = pedestrianAt(i, Date.now(), { x: player.x, z: player.z });
+        const dx = spec.x - player.x;
+        const dz = spec.z - player.z;
+        const d = Math.hypot(dx, dz);
+        if (d > range || d <= 0.01) continue;
+        if ((dx * fx + dz * fz) / d < cosCone) continue;
+        if (!best || d < best.d) best = { i, d, x: spec.x, z: spec.z };
+      }
+      if (!best) {
+        const missRange = profile && profile.hand === 'melee' ? 2.4 : Math.min(range, 24);
+        showTracer(player.x, player.z, player.x + fx * missRange, player.z + fz * missRange);
+        return { hit: false };
+      }
+      showTracer(player.x, player.z, best.x, best.z);
+      const res = damagePedestrian(best.i, profile ? profile.damage : 20, nowSec);
+      if (res.hit) {
+        onEvent({ type: 'pedestrian_hit', damage: profile ? profile.damage : 20, killed: res.killed, ram: false });
+      }
+      return res;
+    },
     setWalkerCharacter(id) { walker.setCharacter(id); },
     getWalkerCharacter() { return walker.characterId(); },
     input,

@@ -27,6 +27,8 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Text } from '@react-three/drei';
 import * as THREE from 'three';
 import OrbButton from '@/components/world/OrbButton';
+import { useHorseMount, HorseOrbs, HorseFigureR3F } from '@/components/horse/HorseMount';
+import { horseSpeed, HORSE_SEAT_EYE_M } from '@/lib/horse/figure';
 import PortalSuckOverlay from '@/components/concourse/PortalSuckOverlay';
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { REALM_INFO_FADE_MS } from '@/components/useRealmInfoFade';
@@ -201,7 +203,7 @@ function SportsComplexEntrance({ portal, accent }) {
   );
 }
 
-function GodRealmScene({ god, slug, accent, portals, playerRef, inputRef, onEnterPortal, posterHostRef }) {
+function GodRealmScene({ god, slug, accent, portals, playerRef, inputRef, onEnterPortal, posterHostRef, horseRef }) {
   const enteredRef = useRef(false);
   const borderTex = useMemo(() => loadTex(`/textures/god-planets/${slug}-border.jpg`, [3, 1]), [slug]);
   const skyTex = useMemo(() => loadTex(`/textures/god-planets/${slug}-sky.jpg`), [slug]);
@@ -288,7 +290,9 @@ function GodRealmScene({ god, slug, accent, portals, playerRef, inputRef, onEnte
     lookPitchRef.current = lookPitchStep(lookPitchRef.current, input.lookDy || 0);
     input.lookDx = 0;
     input.lookDy = 0;
-    const speed = input.run ? RUN_SPEED : WALK_SPEED;
+    const mounted = horseRef && horseRef.current.status === 'mounted';
+    const speed = mounted ? horseSpeed(horseRef.current, WALK_SPEED)
+      : (input.run ? RUN_SPEED : WALK_SPEED);
     const prev = { x: p.x, z: p.z };
     const stepped = stepPosition(p.x, p.z, p.yaw, input.fwd, input.strafe, clampedDt, [], speed);
     p.x = stepped.x;
@@ -304,7 +308,7 @@ function GodRealmScene({ god, slug, accent, portals, playerRef, inputRef, onEnte
       }
     }
     const camera = state.camera;
-    camera.position.set(p.x, EYE_HEIGHT, p.z);
+    camera.position.set(p.x, mounted ? HORSE_SEAT_EYE_M : EYE_HEIGHT, p.z);
     camera.rotation.set(lookPitchRef.current, p.yaw, 0, 'YXZ');
     const pulse = 0.92 + 0.08 * Math.sin(state.clock.elapsedTime * 2.2);
     for (const portal of portals) {
@@ -342,6 +346,14 @@ function GodRealmScene({ god, slug, accent, portals, playerRef, inputRef, onEnte
       {god === 'ARES' && portals.filter((p) => p.key === 'sports-complex').map((portal) => (
         <SportsComplexEntrance key="sports-complex-entrance" portal={portal} accent={accent} />
       ))}
+      {horseRef && (
+        <HorseFigureR3F horseRef={horseRef} getPlayer={() => {
+          const p = playerRef.current; const inp = inputRef.current;
+          const mag = Math.min(1, Math.hypot(inp.fwd || 0, inp.strafe || 0));
+          return { x: p.x, y: 0, z: p.z, yaw: p.yaw,
+            speed: mag * horseSpeed(horseRef.current, WALK_SPEED) };
+        }} />
+      )}
       {portals.map((portal) => (
         <GodPortal
           key={portal.key}
@@ -367,6 +379,7 @@ export default function GodRealmPage({ god }) {
     [god]
   );
   const playerRef = useRef({ x: APOLLO_SPAWN.x, z: APOLLO_SPAWN.z, yaw: APOLLO_SPAWN.yaw });
+  const horse = useHorseMount();
   useWorldPersistence({
     key: `god-realm-${slug}`, route: godRealmRoute(god) || '/', label: `${god} realm`,
     base: { x: APOLLO_SPAWN.x, y: 0, z: APOLLO_SPAWN.z, yaw: APOLLO_SPAWN.yaw, pitch: 0 },
@@ -537,6 +550,7 @@ export default function GodRealmPage({ god }) {
               inputRef={inputRef}
               onEnterPortal={onEnterPortal}
               posterHostRef={posterHostRef}
+              horseRef={horse.horseRef}
             />
           </Canvas>
         </div>
@@ -597,6 +611,10 @@ export default function GodRealmPage({ god }) {
               <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>←</span>
             </OrbButton>
           </div>
+        )}
+        {!entering && (
+          <HorseOrbs horse={horse} accent={accent}
+            style={{ right: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 96px)' }} />
         )}
         {infoHidden && !entering && (
           <div className="absolute right-4 top-4 z-30">

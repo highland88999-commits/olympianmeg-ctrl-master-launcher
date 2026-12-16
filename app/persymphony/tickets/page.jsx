@@ -5,6 +5,8 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { formatCents } from '@/lib/persymphony/tickets';
+import { ARENA_ART } from '../art';
+import { ArenaBand, InstrumentDisc } from '../art.jsx';
 
 const VENUE_LABEL = {
   physical: 'In person',
@@ -39,21 +41,30 @@ export default function TicketsMarketplace() {
   return (
     <div className="min-h-screen bg-[#070d1d] text-[#f4f6ff]">
       <div className="max-w-3xl mx-auto px-4 pt-6 pb-24">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-xs tracking-[0.2em] uppercase text-[#3a86ff]">Persymphony</p>
-            <h1 className="text-2xl font-black mt-1">Tickets</h1>
-            <p className="text-sm text-zinc-400 mt-1">
-              Live shows, straight from the performers. Every ticket is checked at the door.
-            </p>
+        {/* Hall hero: interior balconies with the crowd at its base. */}
+        <ArenaBand art={ARENA_ART.hall}>
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-xs tracking-[0.2em] uppercase text-amber-300">Persymphony</p>
+              <h1 className="text-2xl font-black mt-1">Tickets</h1>
+              <p className="text-sm text-zinc-300 mt-1">
+                Live shows, straight from the performers. Every ticket is checked at the door.
+              </p>
+            </div>
+            <Link
+              href="/persymphony/tickets/create"
+              className="shrink-0 min-h-[44px] px-4 py-2.5 rounded-lg bg-[#3a86ff] text-white text-sm font-semibold"
+            >
+              Sell tickets
+            </Link>
           </div>
-          <Link
-            href="/persymphony/tickets/create"
-            className="shrink-0 min-h-[44px] px-4 py-2.5 rounded-lg bg-[#3a86ff] text-white text-sm font-semibold"
-          >
-            Sell tickets
-          </Link>
-        </div>
+          <div aria-hidden="true" className="h-10 -mx-4 -mb-4 sm:-mx-5 sm:-mb-5 mt-3" style={{
+            backgroundImage: `url(${ARENA_ART.crowd})`, backgroundSize: 'cover', backgroundPosition: 'center bottom',
+            opacity: 0.55,
+            WebkitMaskImage: 'linear-gradient(to top, black 40%, transparent)',
+            maskImage: 'linear-gradient(to top, black 40%, transparent)',
+          }} />
+        </ArenaBand>
 
         {error && (
           <p className="mt-6 text-sm text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg p-3">
@@ -80,10 +91,15 @@ export default function TicketsMarketplace() {
               <Link
                 key={s.id}
                 href={`/persymphony/tickets/${s.id}`}
-                className="block rounded-xl border border-white/10 bg-white/[0.03] p-4 active:bg-white/[0.06]"
+                className="block rounded-xl border border-white/10 p-4 active:bg-white/[0.06]"
+                style={{
+                  backgroundImage: `linear-gradient(rgba(7,13,29,0.9), rgba(7,13,29,0.94)), url(${ARENA_ART.tickets})`,
+                  backgroundSize: 'cover', backgroundPosition: 'center',
+                }}
               >
                 <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
+                  <InstrumentDisc performanceType={s.performance_type} />
+                  <div className="min-w-0 flex-1">
                     <h2 className="font-bold truncate">{s.title}</h2>
                     <p className="text-xs text-zinc-400 mt-0.5 truncate">
                       {s.performer?.display_name || 'Performer'} · {s.performance_type}

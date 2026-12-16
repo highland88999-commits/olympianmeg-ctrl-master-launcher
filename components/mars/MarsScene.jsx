@@ -14,6 +14,8 @@ import { SharedMaterials, buildFloraGroup, buildFaunaGroup } from '@/lib/mars/me
 import { dropForKill, dropCollected, stackDrop } from '@/lib/creatures/drops';
 import { updateBackpack } from '@/lib/backpack/store';
 import { recordSoulArrival } from '@/lib/land-of-the-dead/souls';
+import { HorseFigureR3F } from '@/components/horse/HorseMount';
+import { horseSpeed, HORSE_SEAT_EYE_M } from '@/lib/horse/figure';
 
 // MARS — seeded exobiology surface (ARES surface program).
 // A faithful Olympus port of the Xenogenesis world seed generator:
@@ -65,7 +67,7 @@ function useKeys(inputRef) {
 // First-person rig shared by walk + fly. Drag on canvas to look.
 // Walk clamps to the Martian terrain via groundHeight(x, z) + EYE;
 // fly is free with a soft floor/ceiling.
-function FirstPerson({ inputRef, fly, groundHeight, persistPose = false, collidersAt = null }) {
+function FirstPerson({ inputRef, fly, groundHeight, persistPose = false, collidersAt = null, horseRef = null, poseRef = null }) {
   const { camera, gl } = useThree();
   const yaw = useRef(0.6);
   const pitch = useRef(-0.05);
@@ -153,7 +155,8 @@ function FirstPerson({ inputRef, fly, groundHeight, persistPose = false, collide
     const k = inputRef.current.keys;
     const fwd = (k.fwd ? 1 : 0) - (k.back ? 1 : 0);
     const strafe = (k.right ? 1 : 0) - (k.left ? 1 : 0);
-    const speed = fly ? 16 : 7;
+    const mounted = !fly && horseRef && horseRef.current.status === 'mounted';
+    const speed = fly ? 16 : horseSpeed(horseRef && horseRef.current, 7);
     const sin = Math.sin(yaw.current), cos = Math.cos(yaw.current);
     const p = pos.current;
     p.x += (-sin * fwd + cos * strafe) * speed * dt;
@@ -170,8 +173,10 @@ function FirstPerson({ inputRef, fly, groundHeight, persistPose = false, collide
       p.y += ((k.up ? 1 : 0) - (k.down ? 1 : 0)) * 12 * dt;
       p.y = Math.max(1.5, Math.min(90, p.y));
     } else {
-      p.y = groundHeight(p.x, p.z) + EYE;
+      p.y = groundHeight(p.x, p.z) + (mounted ? HORSE_SEAT_EYE_M : EYE);
     }
+    if (poseRef) poseRef.current = { x: p.x, y: groundHeight(p.x, p.z), z: p.z,
+      yaw: yaw.current, speed: (fwd || strafe) ? speed : 0 };
     camera.position.copy(p);
     camera.rotation.set(pitch.current, yaw.current, 0);
   });
@@ -1023,8 +1028,9 @@ function SkyFollower({ children }) {
 }
 
 // --- scene composition ---------------------------------------------------------
-function SceneContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, selectedId, persistPose = false, collidersAt = null, groundHeightAt = null, fireRef = null, onCreatureHit = null }) {
+function SceneContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, selectedId, persistPose = false, collidersAt = null, groundHeightAt = null, fireRef = null, onCreatureHit = null, horseRef = null }) {
   const orbitRef = useRef();
+  const poseRef = useRef(null);
   const sky = useMemo(() => marsSky(profile, timeOfDay), [profile, timeOfDay]);
   const world = useMemo(() => buildWorld(profile), [profile]);
   useEffect(() => () => disposeWorld(world), [world]);
@@ -1038,7 +1044,7 @@ function SceneContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, 
   const collectDrop = (d) => {
     try { updateBackpack((rec) => stackDrop(rec, d)); } catch {}
     setDrops((prev) => prev.filter((x) => x.id !== d.id));
-    if (onCreatureHit) onCreatureHit({ name: `+${d.qty} Fire Essence`, hp: 0, maxHp: 0, drop: true });
+    if (onCreatureHit) onCreatureHit({ name: `+${d.qty} ${d.element[0].toUpperCase()}${d.element.slice(1)} Essence`, hp: 0, maxHp: 0, drop: true });
   };
   // Universal weapons (Merlin, Dec 16 2026): ATTACK orb fires here —
   // nearest living creature in the facing cone takes profile damage;
@@ -1066,8 +1072,8 @@ function SceneContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, 
       if (best.hp <= 0) {
         best.alive = false;
         best.group.visible = false;
-        recordSoulArrival({ kind: 'monster', name: best.spec.name, origin: 'mars', diedAt: Date.now() });
-        const drop = dropForKill({ planet: 'mars', creatureId: best.id, seed: profile.seed });
+        recordSoulArrival({ kind: 'monster', name: best.spec.name, origin: profile.planetKey || 'mars', diedAt: Date.now() });
+        const drop = dropForKill({ planet: profile.planetKey || 'mars', creatureId: best.id, seed: profile.seed });
         setDrops((prev) => [...prev, {
           ...drop, id: `drop-${best.id}-${Date.now()}`,
           x: best.group.position.x, y: best.group.position.y + 0.8, z: best.group.position.z,
@@ -1151,10 +1157,16 @@ function SceneContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, 
       {drops.map((d) => (
         <mesh key={d.id} position={[d.x, d.y, d.z]}>
           <octahedronGeometry args={[0.42, 0]} />
-          <meshStandardMaterial color="#ff7a3c" emissive="#ff5500" emissiveIntensity={1.2} roughness={0.25} />
+          <meshStandardMaterial
+            color={{ earth: '#9a7a4a', air: '#cfe8ff', fire: '#ff7a3c', water: '#4db8ff', mercury: '#d7dde6', aether: '#c792ff' }[d.element] || '#c792ff'}
+            emissive={{ earth: '#9a7a4a', air: '#cfe8ff', fire: '#ff5500', water: '#4db8ff', mercury: '#d7dde6', aether: '#c792ff' }[d.element] || '#c792ff'}
+            emissiveIntensity={1.2} roughness={0.25} />
         </mesh>
       ))}
-      {mode !== 'orbit' && <FirstPerson key={mode} inputRef={inputRef} fly={mode === 'fly'} groundHeight={groundHeight} persistPose={persistPose} collidersAt={walkerColliders || defaultColliders} />}
+      {mode !== 'orbit' && <FirstPerson key={mode} inputRef={inputRef} fly={mode === 'fly'} groundHeight={groundHeight} persistPose={persistPose} collidersAt={walkerColliders || defaultColliders} horseRef={horseRef} poseRef={poseRef} />}
+      {mode === 'walk' && horseRef && (
+        <HorseFigureR3F horseRef={horseRef} getPlayer={() => poseRef.current} />
+      )}
     </>
   );
 }
@@ -1165,7 +1177,7 @@ function SceneContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, 
 // renders this at the origin of the hub Canvas, the same way Earth
 // renders inside the hub. Keyboard input (useKeys) rides along here so
 // both doors — this and the standalone /mars page below — get it.
-export function MarsRealmContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, selectedId, persistPose = false, collidersAt = null, groundHeightAt = null, fireRef = null, onCreatureHit = null }) {
+export function MarsRealmContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, selectedId, persistPose = false, collidersAt = null, groundHeightAt = null, fireRef = null, onCreatureHit = null, horseRef = null }) {
   useKeys(inputRef);
   return (
     <SceneContent
@@ -1173,14 +1185,14 @@ export function MarsRealmContent({ profile, timeOfDay, mode, inputRef, focusReq,
       inputRef={inputRef} focusReq={focusReq}
       onSelect={onSelect} selectedId={selectedId}
       persistPose={persistPose} collidersAt={collidersAt} groundHeightAt={groundHeightAt}
-      fireRef={fireRef} onCreatureHit={onCreatureHit}
+      fireRef={fireRef} onCreatureHit={onCreatureHit} horseRef={horseRef}
     />
   );
 }
 
 export default function MarsScene({
   profile, worldKey, timeOfDay = 0.32, mode = 'walk',
-  inputRef, focusReq, onSelect, selectedId, fireRef = null, onCreatureHit = null,
+  inputRef, focusReq, onSelect, selectedId, fireRef = null, onCreatureHit = null, horseRef = null,
 }) {
   const [ready, setReady] = useState(false);
 
@@ -1197,7 +1209,7 @@ export default function MarsScene({
           profile={profile} timeOfDay={timeOfDay} mode={mode}
           inputRef={inputRef} focusReq={focusReq}
           onSelect={onSelect} selectedId={selectedId}
-          persistPose fireRef={fireRef} onCreatureHit={onCreatureHit}
+          persistPose fireRef={fireRef} onCreatureHit={onCreatureHit} horseRef={horseRef}
         />
       </Canvas>
       {!ready && (

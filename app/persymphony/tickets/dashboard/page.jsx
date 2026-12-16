@@ -7,6 +7,8 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { formatCents, showStatusTransitions } from '@/lib/persymphony/tickets';
+import { ARENA_ART } from '../../art';
+import { ArenaBand } from '../../art.jsx';
 
 const TRANSITION_LABEL = {
   published: 'Publish',
@@ -166,9 +168,10 @@ export default function PerformerDashboard() {
   return (
     <div className="min-h-screen bg-[#070d1d] text-[#f4f6ff]">
       <div className="max-w-2xl mx-auto px-4 pt-6 pb-24">
+        <ArenaBand art={ARENA_ART.performer}>
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs tracking-[0.2em] uppercase text-[#3a86ff]">Persymphony</p>
+            <p className="text-xs tracking-[0.2em] uppercase text-amber-300">Persymphony</p>
             <h1 className="text-2xl font-black mt-1">Performer dashboard</h1>
           </div>
           <Link
@@ -178,6 +181,7 @@ export default function PerformerDashboard() {
             New show
           </Link>
         </div>
+        </ArenaBand>
 
         {error && (
           <p className="mt-6 text-sm text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg p-3">

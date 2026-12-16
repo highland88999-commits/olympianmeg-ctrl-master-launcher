@@ -100,6 +100,7 @@ import WalkJoystick from '@/components/world/WalkJoystick';
 import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { useCombatMode, combatHudProps } from '@/components/combat/useCombatMode';
 import { gaitForSpeed, gaitPhaseRate, horseGaitPose, horseSummonSpot, nextGaitSpeed, GAIT_SPEEDS } from '@/lib/horse/gait';
+import { createElementDropField } from '@/lib/creatures/drop-field';
 
 const BANNER_CLEAR = 'max(3.5rem, calc(env(safe-area-inset-top) + 3rem))';
 const BOTTOM_CLEAR = 'max(1.5rem, calc(env(safe-area-inset-bottom) + 1rem))';
@@ -621,6 +622,8 @@ export default function MiddleEarthPage() {
     }
 
     const scene = new THREE.Scene();
+    const dropField = createElementDropField(THREE, scene, 'middle-earth',
+      (d) => showToast(`+${d.qty} Earth Essence`));
     const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 2500);
     camera.rotation.order = 'YXZ';
 
@@ -681,6 +684,7 @@ export default function MiddleEarthPage() {
 
     const onOrcKilled = (orc, loot, lifeLine) => {
       sfx('middleearth-kill', { x: orc.x, z: orc.z });
+      dropField.spawn(orc.x, zone ? zone.groundHeight(orc.x, orc.z) : 0, orc.z, `orc-${orc.id || ''}`);
       let nc = recordKill(campaignRef.current, pod.id);
       // the gate may open mid-roam — wake the vale live
       if (zone && zone.hunt.boss && zone.hunt.boss.state === 'dormant' && gateOpen(nc)) {
@@ -714,6 +718,7 @@ export default function MiddleEarthPage() {
      * no mission hunt count): dragons are a hunt of their own. */
     const onDragonKilled = (dragon, loot, lifeLine) => {
       sfx('middleearth-dragon-roar', { x: dragon.x, z: dragon.z });
+      dropField.spawn(dragon.x, zone ? zone.groundHeight(dragon.x, dragon.z) : 0, dragon.z, 'dragon', true);
       healOnKill();
       /* the Hoard ring: loot from the kill doubles (materials
        * only — weapons stay one of a kind). */
@@ -836,6 +841,7 @@ export default function MiddleEarthPage() {
      * door toast runs last so the loot names are never lost. */
     const onGuardianKilled = (dragon, loot, lifeLine) => {
       sfx('middleearth-dragon-roar', { x: dragon.x, z: dragon.z });
+      dropField.spawn(dragon.x, zone ? zone.groundHeight(dragon.x, dragon.z) : 0, dragon.z, `guardian-${dragon.guardianId || ''}`, true);
       const nc = recordGuardianKill(campaignRef.current, dragon.guardianId);
       campaignRef.current = nc;
       saveCampaign(nc);
@@ -2112,6 +2118,7 @@ export default function MiddleEarthPage() {
       const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
       const t = now / 1000;
+      dropField.update(walker.pos, dt);
 
       stepHunter(hunter, dt);
       const paused = introRef.current || beatOverlayRef.current || fallenRef.current || finaleRef.current || sacrificeOverlayRef.current || sacrificeWakeRef.current || pickaxePortalOverlayRef.current || marketOverlayRef.current;
@@ -2749,6 +2756,7 @@ export default function MiddleEarthPage() {
 
     return () => {
       cancelled = true;
+      dropField.dispose();
       soundRef.current?.stopLoop(MIDDLEEARTH_AMBIENT_ID);
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);

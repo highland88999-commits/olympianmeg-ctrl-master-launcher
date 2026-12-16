@@ -29,7 +29,7 @@ test('stage canvas keeps touch-action none in every mode', () => {
 });
 
 test('first-person rig remounts per movement mode', () => {
-  assert.match(scene, /<FirstPerson key=\{mode\} inputRef=\{inputRef\} fly=\{mode === 'fly'\} jaguarRef=\{jaguarRef\} \/>/);
+  assert.match(scene, /<FirstPerson key=\{mode\} inputRef=\{inputRef\} fly=\{mode === 'fly'\} jaguarRef=\{jaguarRef\} horseRef=\{horseRef\} poseRef=\{poseRef\} \/>/);
 });
 
 test('first-person spawn reset still runs on mount', () => {

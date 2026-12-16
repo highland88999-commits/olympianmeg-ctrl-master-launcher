@@ -15,6 +15,8 @@ import { JAGUAR_DEN_COLLIDERS, resolveJaguarCollision } from '@/lib/aethelgard/j
 import OuterForest from './OuterForest';
 import { aethelgardTrunkColliders, AETHELGARD_WORLD_R } from '@/lib/aethelgard/canopy-data';
 import { collidersNear } from '@/lib/planets/seed-world';
+import { HorseFigureR3F } from '@/components/horse/HorseMount';
+import { horseSpeed, HORSE_SEAT_EYE_M } from '@/lib/horse/figure';
 
 // AETHELGARD pocket rainforest — R3F scene.
 // Modes: 'orbit' (default), 'walk' (WASD, eye 1.7), 'fly' (WASD + Space/C).
@@ -57,7 +59,7 @@ function useKeys(inputRef) {
 }
 
 // First-person rig shared by walk + fly. Drag on canvas to look.
-function FirstPerson({ inputRef, fly, jaguarRef }) {
+function FirstPerson({ inputRef, fly, jaguarRef, horseRef, poseRef }) {
   const { camera, gl } = useThree();
   const yaw = useRef(0.6);
   const pitch = useRef(-0.05);
@@ -121,7 +123,8 @@ function FirstPerson({ inputRef, fly, jaguarRef }) {
     const k = inputRef.current.keys;
     const fwd = (k.fwd ? 1 : 0) - (k.back ? 1 : 0);
     const strafe = (k.right ? 1 : 0) - (k.left ? 1 : 0);
-    const speed = fly ? 16 : 7;
+    const mounted = !fly && horseRef && horseRef.current.status === 'mounted';
+    const speed = fly ? 16 : horseSpeed(horseRef && horseRef.current, 7);
     const sin = Math.sin(yaw.current), cos = Math.cos(yaw.current);
     const p = pos.current;
     p.x += (-sin * fwd + cos * strafe) * speed * dt;
@@ -130,8 +133,10 @@ function FirstPerson({ inputRef, fly, jaguarRef }) {
       p.y += ((k.up ? 1 : 0) - (k.down ? 1 : 0)) * 12 * dt;
       p.y = Math.max(1.2, Math.min(60, p.y));
     } else {
-      p.y = EYE;
+      p.y = mounted ? HORSE_SEAT_EYE_M : EYE;
     }
+    if (poseRef) poseRef.current = { x: p.x, y: 0, z: p.z, yaw: yaw.current,
+      speed: (fwd || strafe) ? speed : 0 };
     // ENDLESS (Wave 4, Nov 18, 2026): the old WORLD_R-3 circle clamp
     // is gone — walk and fly roam on while the rainforest floor
     // streams (see Ground.jsx). The landmarks stay home.
@@ -313,8 +318,9 @@ function HotspotMarkers({ onHotspot, activeId }) {
   );
 }
 
-function SceneContent({ mode, timeOfDay, seasonIdx, inputRef, focusReq, onHotspot, activeId, jaguarRef }) {
+function SceneContent({ mode, timeOfDay, seasonIdx, inputRef, focusReq, onHotspot, activeId, jaguarRef, horseRef }) {
   const orbitRef = useRef();
+  const poseRef = useRef(null);
   const season = seasonAt(seasonIdx);
   const sky = useMemo(() => skyPalette(timeOfDay), [timeOfDay]);
 
@@ -354,14 +360,17 @@ function SceneContent({ mode, timeOfDay, seasonIdx, inputRef, focusReq, onHotspo
           <FocusRig focusReq={focusReq} orbitRef={orbitRef} />
         </>
       )}
-      {mode !== 'orbit' && <FirstPerson key={mode} inputRef={inputRef} fly={mode === 'fly'} jaguarRef={jaguarRef} />}
+      {mode !== 'orbit' && <FirstPerson key={mode} inputRef={inputRef} fly={mode === 'fly'} jaguarRef={jaguarRef} horseRef={horseRef} poseRef={poseRef} />}
+      {mode === 'walk' && horseRef && (
+        <HorseFigureR3F horseRef={horseRef} getPlayer={() => poseRef.current} />
+      )}
     </>
   );
 }
 
 export default function RainforestScene({
   mode = 'orbit', timeOfDay = 0.32, seasonIdx = 1,
-  inputRef, focusReq, onHotspot, activeId,
+  inputRef, focusReq, onHotspot, activeId, horseRef,
 }) {
   useKeys(inputRef);
   const [ready, setReady] = useState(false);
@@ -380,7 +389,7 @@ export default function RainforestScene({
         <SceneContent
           mode={mode} timeOfDay={timeOfDay} seasonIdx={seasonIdx}
           inputRef={inputRef} focusReq={focusReq}
-          onHotspot={onHotspot} activeId={activeId} jaguarRef={jaguarRef}
+          onHotspot={onHotspot} activeId={activeId} jaguarRef={jaguarRef} horseRef={horseRef}
         />
       </Canvas>
       {!ready && (

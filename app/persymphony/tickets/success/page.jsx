@@ -5,6 +5,8 @@
 import { useEffect, useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { ARENA_ART } from '../../art';
+import { ArenaBand, LyreMark } from '../../art.jsx';
 
 function SuccessInner() {
   const params = useSearchParams();
@@ -59,6 +61,10 @@ function SuccessInner() {
   return (
     <div className="min-h-screen bg-[#070d1d] text-[#f4f6ff]">
       <div className="max-w-md mx-auto px-4 pt-10 pb-24 text-center">
+        <ArenaBand art={ARENA_ART.tickets} className="mb-6">
+          <div className="flex justify-center"><LyreMark size={48} /></div>
+          <p className="text-xs tracking-[0.2em] uppercase text-amber-300 mt-2">Persymphony</p>
+        </ArenaBand>
         {state.phase === 'waiting' && (
           <>
             <p className="text-[#3a86ff] text-sm font-semibold">Payment received ✓</p>

@@ -12,6 +12,11 @@ import { WantedStars, HealthBar, Minimap, Speedometer, MissionTracker, TouchCont
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { useRadio } from '@/components/radio/RadioProvider';
 import CharacterPicker from '@/components/characters/CharacterPicker';
+// UNIVERSAL COMBAT (Merlin, Dec 15, 2026 19:43): ATTACK orb +
+// Enyo COD buttons on foot, hooked to the equipped weapon;
+// pedestrian + vehicle-ram damage live in the scene.
+import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
+import { combatHudProps, useCombatMode } from '@/components/combat/useCombatMode';
 
 export default function BabelGTAPage() {
   const canvasRef = useRef(null);
@@ -54,6 +59,10 @@ export default function BabelGTAPage() {
           setMsg('You took the car. The cops noticed.');
         } else if (e.type === 'exit_vehicle') {
           setMsg('On foot.');
+        } else if (e.type === 'pedestrian_hit') {
+          setMsg(e.killed
+            ? 'Pedestrian down. The cops noticed.'
+            : e.ram ? `You hit a pedestrian (-${e.damage}).` : `Hit (-${e.damage}). The cops noticed.`);
         } else if (e.type === 'vault_enter') {
           router.push('/miles-vault');
         } else if (e.type === 'busted') {
@@ -121,6 +130,23 @@ export default function BabelGTAPage() {
   const startMission = useCallback((id) => {
     sceneRef.current?.startMission(id);
   }, []);
+  const combat = useCombatMode({
+    realm: 'babel',
+    canFire: () => !(hud && hud.player && hud.player.inVehicle),
+    onJump: () => {
+      const inp = sceneRef.current && sceneRef.current.input;
+      if (inp && inp.touch) inp.touch.jump = true;
+    },
+    onFire: (profile, aiming) => (
+      sceneRef.current && sceneRef.current.combatFire
+        ? sceneRef.current.combatFire(profile, aiming)
+        : { hit: false }
+    ),
+  });
+  // Entering a vehicle leaves combat clean.
+  useEffect(() => {
+    if (combat.combatOn && hud && hud.player && hud.player.inVehicle) combat.setMode(false);
+  }, [combat, hud]);
   // Persistence + BASE (Dec 12 treatment): come back where you left;
   // the shared BASE orb returns to spawn. Account copy rides
   // preferences.world_state — no new SQL.
@@ -166,13 +192,16 @@ export default function BabelGTAPage() {
         <MissionTracker mission={hud?.mission} />
       </div>
 
-      {/* Character picker — walk as your character (Wave 1) */}
+      {/* Character picker — walk as your character (Wave 1).
+          Stands down in combat so the combat row owns its pixels. */}
+      {!combat.combatOn && (
       <CharacterPicker
         surface="babel"
         accent="#d4a24e"
         style={{ top: 304, right: 16 }}
         onPick={(id) => sceneRef.current?.setWalkerCharacter(id)}
       />
+      )}
 
       {/* Speedometer (driving) */}
       {hud?.vehicle && (
@@ -232,6 +261,11 @@ export default function BabelGTAPage() {
 
       {/* Touch controls */}
       <TouchControls input={sceneRef.current?.input} visible={isTouch} bottomLift={controlsBottom} />
+      {/* UNIVERSAL ATTACK orb + combat set — on foot, above the
+          touch action row. */}
+      {!(hud && hud.player && hud.player.inVehicle) && (
+        <AttackOrbCombat {...combatHudProps(combat, { bottom: controlsBottom + 76, right: 20 })} />
+      )}
     </main>
   );
 }

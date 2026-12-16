@@ -5,6 +5,8 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { formatCents } from '@/lib/persymphony/tickets';
+import { ARENA_ART } from '../../art';
+import { ArenaBand, InstrumentDisc } from '../../art.jsx';
 import { buildShareText, displayTikTokHandle, tiktokProfileUrl } from '@/lib/tiktok-attribution';
 
 const VENUE_LABEL = {
@@ -128,8 +130,15 @@ export default function TicketShowPage({ params }) {
         <Link href="/persymphony/tickets" className="text-xs text-[#3a86ff]">
           ← All tickets
         </Link>
-        <p className="text-xs tracking-[0.2em] uppercase text-[#3a86ff] mt-4">Persymphony</p>
-        <h1 className="text-3xl font-black mt-1">{show.title}</h1>
+        <ArenaBand art={ARENA_ART.tickets} className="mt-4">
+        <div className="flex items-center gap-3">
+          <InstrumentDisc performanceType={show.performance_type} size={48} />
+          <div>
+            <p className="text-xs tracking-[0.2em] uppercase text-amber-300">Persymphony</p>
+            <h1 className="text-3xl font-black mt-1">{show.title}</h1>
+          </div>
+        </div>
+        </ArenaBand>
         <p className="text-sm text-zinc-400 mt-1">
           {show.performer ? (
             <Link href={`/persymphony/performers/${show.performer.id}`} className="text-[#3a86ff]">

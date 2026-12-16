@@ -7,6 +7,7 @@ import { timeOfDay01, getDayNightPlace, requestDayNightPlace } from "@/lib/day-n
 import AttackOrbCombat from "@/components/combat/AttackOrbCombat";
 import { useCombatMode, combatHudProps } from "@/components/combat/useCombatMode";
 import { setFxEnabled, isFxEnabled } from "@/lib/fx";
+import { useHorseMount, HorseOrbs } from "@/components/horse/HorseMount";
 
 // MARS house-standard round (Merlin, Dec 16 2026): walk + fullscreen
 // by default, no page scroll, no rectangle buttons, no info wall —
@@ -56,6 +57,7 @@ export default function MarsPage() {
   const [time, setTime] = useState(0.32);
   const [liveTime, setLiveTime] = useState(true);
   const [mode, setMode] = useState("walk"); // walk default (Dec 16)
+  const horse = useHorseMount();
   const [seed, setSeed] = useState("MARS-PRIME");
   const [seedInput, setSeedInput] = useState("MARS-PRIME");
   const [selected, setSelected] = useState(null);
@@ -143,6 +145,7 @@ export default function MarsPage() {
           selectedId={selected ? selected.id : null}
           fireRef={fireRef}
           onCreatureHit={setHitHud}
+          horseRef={horse.horseRef}
         />
       </div>
 
@@ -180,6 +183,10 @@ export default function MarsPage() {
       </div>
 
       <AttackOrbCombat {...combatHudProps(combat, { bottom: 190, right: 16 })} />
+      {mode === "walk" && (
+        <HorseOrbs horse={horse} accent={ACCENT}
+          style={{ left: 16, bottom: "calc(env(safe-area-inset-bottom,0px) + 150px)" }} />
+      )}
 
       {hitHud && (
         <div style={{

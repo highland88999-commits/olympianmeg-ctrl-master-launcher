@@ -50,7 +50,7 @@ test('mars house standard: walk default, orbs, INFO, no scroll wall', () => {
   assert.ok(!page.includes('className="controls"'), 'rectangle control rows gone');
   const scene = read('components/mars/MarsScene.jsx');
   assert.ok(scene.includes('creatureWrapTexture') || read('lib/mars/meshes.js').includes('creatureWrapTexture'));
-  assert.ok(scene.includes("dropForKill({ planet: 'mars'"));
+  assert.ok(scene.includes("dropForKill({ planet: profile.planetKey || 'mars'"));
 });
 
 test('hamunaptra: orb escape, jackals, pyramid solidity, round sand', () => {

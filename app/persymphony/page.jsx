@@ -3,9 +3,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { ARENAS, getArena } from './arenas';
 import { createComposer } from './music';
+import { ARENA_ART } from './art';
+import { LyreMark } from './art.jsx';
 
-const TILE = '/textures/music-arena/panel-tile-lyre.jpg';
-const BG = '/textures/music-arena/arena-interior-balconies.jpg';
+const TILE = ARENA_ART.tile;
+const BG = ARENA_ART.hall;
 
 // Inline SVG glyph system (zero image weight) — APOLLO amber/gold treatment.
 const G = (props) => (
@@ -273,6 +275,35 @@ export default function PersymphonyPage() {
       />
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" />
 
+      {/* Stage dressing (catalog art, decorative): proscenium frame
+          at the edges, lighting beams overhead, crowd band and
+          stage floor under the controls. All pointer-transparent
+          and masked so the arena canvas stays the picture. */}
+      <div aria-hidden="true" className="absolute inset-0 pointer-events-none" style={{
+        backgroundImage: `url(${ARENA_ART.proscenium})`, backgroundSize: 'cover', backgroundPosition: 'center',
+        opacity: 0.32,
+        WebkitMaskImage: 'radial-gradient(ellipse at center, transparent 52%, black 92%)',
+        maskImage: 'radial-gradient(ellipse at center, transparent 52%, black 92%)',
+      }} />
+      <div aria-hidden="true" className="absolute top-0 left-0 right-0 h-44 pointer-events-none" style={{
+        backgroundImage: `url(${ARENA_ART.lighting})`, backgroundSize: 'cover', backgroundPosition: 'center top',
+        opacity: 0.35,
+        WebkitMaskImage: 'linear-gradient(to bottom, black, transparent)',
+        maskImage: 'linear-gradient(to bottom, black, transparent)',
+      }} />
+      <div aria-hidden="true" className="absolute bottom-0 left-0 right-0 h-20 pointer-events-none" style={{
+        backgroundImage: `url(${ARENA_ART.stageFloor})`, backgroundSize: 'cover', backgroundPosition: 'center bottom',
+        opacity: 0.5,
+        WebkitMaskImage: 'linear-gradient(to top, black, transparent)',
+        maskImage: 'linear-gradient(to top, black, transparent)',
+      }} />
+      <div aria-hidden="true" className="absolute bottom-0 left-0 right-0 h-32 pointer-events-none" style={{
+        backgroundImage: `url(${ARENA_ART.crowd})`, backgroundSize: 'cover', backgroundPosition: 'center bottom',
+        opacity: 0.45,
+        WebkitMaskImage: 'linear-gradient(to top, black 30%, transparent)',
+        maskImage: 'linear-gradient(to top, black 30%, transparent)',
+      }} />
+
       {/* Styled loading veil — the "tuning the hall" beat while the audio engine wakes. */}
       {starting && (
         <div
@@ -294,7 +325,9 @@ export default function PersymphonyPage() {
 
       {/* Header */}
       <div className="absolute left-0 right-0 p-4 sm:p-6 flex items-start justify-between gap-3 pointer-events-none" style={{ top: 'max(3.5rem, calc(env(safe-area-inset-top) + 3rem))', paddingRight: '6.5rem', boxSizing: 'border-box' }}>
-        <div>
+        <div className="flex items-center gap-3">
+          <LyreMark size={44} />
+          <div>
           <h1 className="text-white text-xl sm:text-2xl font-black tracking-widest uppercase">
             Music Arena
           </h1>
@@ -303,6 +336,7 @@ export default function PersymphonyPage() {
             {' — '}
             {arena.tagline}
           </p>
+          </div>
         </div>
         <div className="pointer-events-auto flex items-center gap-2">
           <a
@@ -326,10 +360,18 @@ export default function PersymphonyPage() {
               backgroundColor: 'rgba(8,5,2,0.96)',
             }}
           >
-            <h2 className="text-white font-bold text-lg mb-1">Choose an arena</h2>
-            <p className="text-zinc-500 text-sm mb-4">
-              Each arena has its own visuals and its own generative music.
-            </p>
+            <div className="rounded-lg px-3 py-2 mb-4 flex items-center gap-3" style={{
+              backgroundImage: `linear-gradient(rgba(5,3,1,0.45), rgba(5,3,1,0.65)), url(${ARENA_ART.ribbons})`,
+              backgroundSize: 'cover', backgroundPosition: 'center',
+            }}>
+              <LyreMark size={36} />
+              <div>
+                <h2 className="text-white font-bold text-lg">Choose an arena</h2>
+                <p className="text-zinc-300 text-sm">
+                  Each arena has its own visuals and its own generative music.
+                </p>
+              </div>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {ARENAS.map((a) => (
                 <button

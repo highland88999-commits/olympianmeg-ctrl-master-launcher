@@ -1,6 +1,7 @@
 // tests/universal-combat.test.mjs — the universal ATTACK orb +
 // Enyo COD combat system (Merlin, Dec 15, 2026 19:43) across
-// Blade Runner / Earth 2 / Jupiter 2 / Mega City, plus the
+// Blade Runner / Earth 2 / Jupiter 2 / Mega City / Truman /
+// Babel district, plus the
 // saber-forge sticky preview (19:45).
 // Run: node --test tests/universal-combat.test.mjs
 import { test } from 'node:test';
@@ -39,6 +40,8 @@ test('one component + one hook, mounted by every touched realm', () => {
     ['earth-2', read('components/earth2/Earth2World.jsx')],
     ['jupiter-2', read('components/jupiter2/Jupiter2Scene.jsx')],
     ['mega-city', read('app/mega-city/page.jsx')],
+    ['truman', read('app/truman/page.jsx')],
+    ['babel', read('app/babel/page-gta.jsx')],
   ]) {
     assert.ok(src.includes('AttackOrbCombat'), `${realm} mounts the universal HUD`);
     assert.ok(src.includes('useCombatMode'), `${realm} mounts the universal controller`);
@@ -80,6 +83,35 @@ test('mega-city: pedestrian damage + ram + wanted + souls', () => {
   assert.ok(scene.includes('showTracer'), 'shot indicator');
   const page = read('app/mega-city/page.jsx');
   assert.ok(page.includes('controlsBottom + 76'), 'cluster above touch row');
+});
+
+test('truman + babel district: pedestrian damage + ram + wanted + souls', () => {
+  for (const [realm, scenePath, pagePath] of [
+    ['truman', 'app/truman/gta-scene.js', 'app/truman/page.jsx'],
+    ['babel', 'app/babel/gta-scene.js', 'app/babel/page-gta.jsx'],
+  ]) {
+    const scene = read(scenePath);
+    assert.ok(scene.includes('combatFire(profile, aiming)'), `${realm} scene fire API`);
+    assert.ok(scene.includes('damagePedestrian'), `${realm} pedestrian hp`);
+    assert.ok(scene.includes("commitCrime(wanted, 'hitPedestrian', nowSec)"), `${realm} wanted heat`);
+    assert.ok(scene.includes(`origin: '${realm}'`), `${realm} soul arrival`);
+    assert.ok(scene.includes('vehicleRamDamage(Math.abs(player.inVehicle.speed || 0))'), `${realm} ram`);
+    assert.ok(scene.includes('showTracer'), `${realm} shot indicator`);
+    assert.ok(scene.includes('if (player.inVehicle) return { hit: false };'), `${realm} on foot only`);
+    const page = read(pagePath);
+    assert.ok(page.includes('controlsBottom + 76'), `${realm} cluster above touch row`);
+    assert.ok(page.includes('pedestrian_hit'), `${realm} hit message`);
+    assert.ok(page.includes('!combat.combatOn && ('), `${realm} picker stands down in combat`);
+  }
+  // Babel pedestrians are CGI-owned; the scene collects their
+  // meshes by name/index so the downed hide, and targets through
+  // the same operator the CGI renders from.
+  const babel = read('app/babel/gta-scene.js');
+  assert.ok(babel.includes("o.name === 'babel-pedestrian'"), 'babel collects CGI ped meshes');
+  assert.ok(babel.includes('pedestrianFor(i, Date.now())'), 'babel targets via CGI operator');
+  const truman = read('app/truman/gta-scene.js');
+  assert.ok(truman.includes('pedestrianAt(i, Date.now(), { x: player.x, z: player.z })'),
+    'truman targets via life operator, sidestep included');
 });
 
 test('blade-runner: universal seat + vehicle ram + compass/darkness intact', () => {

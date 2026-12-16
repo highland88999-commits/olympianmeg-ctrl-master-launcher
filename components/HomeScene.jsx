@@ -2537,6 +2537,7 @@ function HubScene({
   onPlanetSelect,
   planetSelectedId,
   planetPosRef,
+  horseRef,
   onLaunchExternal,
   onBikeDismount,
   onSatellitePortal,
@@ -2828,6 +2829,7 @@ function HubScene({
               focusReq={marsFocusReq}
               onSelect={onMarsSelect}
               selectedId={marsSelectedId}
+              horseRef={horseRef}
             />
           ) : inPlanet ? (
             <PlanetRealmContent
@@ -2840,6 +2842,7 @@ function HubScene({
               onSelect={onPlanetSelect}
               selectedId={planetSelectedId}
               posRef={planetPosRef}
+              horseRef={horseRef}
             />
           ) : (
           <>

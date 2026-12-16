@@ -79,6 +79,7 @@ import {
   loadProgress, saveProgress,
 } from '@/lib/jupiter2/elemental-orbs';
 import { recordSoulArrival } from '@/lib/land-of-the-dead/souls';
+import { ElementDropsR3F } from '@/components/creatures/ElementDrops';
 import { flashAt, boltFor, rainBases, stormIntensity, RAIN_COUNT, WIND, flashLightPose, boltWorldPoints } from '@/lib/jupiter2/storm';
 import { buildSpeeder, buildOblivionLever, buildMountain } from '@/lib/jupiter2/meshes';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
@@ -1255,7 +1256,7 @@ function BlasterBolt({ blasterRef }) {
 }
 
 // --- scene content -----------------------------------------------------------
-function SceneContent({ timeOfDay, mode, inputRef, speederRef, walkerRef, walkerStateRef, brainRef, creaturesRef, leverStateRef, onSelect, selectedId, onRideChange, onLever, jumpRef, orbs, blasterRef, sound }) {
+function SceneContent({ timeOfDay, mode, inputRef, speederRef, walkerRef, walkerStateRef, brainRef, creaturesRef, leverStateRef, onSelect, selectedId, onRideChange, onLever, jumpRef, orbs, blasterRef, sound, dropQueueRef }) {
   const sky = useMemo(() => jupiter2Sky(timeOfDay), [timeOfDay]);
   const groundGeo = useMemo(() => {
     // The planet itself: a sphere, displaced by the ground law —
@@ -1492,6 +1493,10 @@ function SceneContent({ timeOfDay, mode, inputRef, speederRef, walkerRef, walker
       <StormRig dayF={sky.dayF} sound={sound} />
       <Creatures onSelect={onSelect} brainRef={brainRef} creaturesRef={creaturesRef} />
       <ElementalOrbField orbs={orbs} />
+      {dropQueueRef && (
+        <ElementDropsR3F planet="jupiter-2" queueRef={dropQueueRef}
+          getPlayerPos={() => (walkerStateRef.current && walkerStateRef.current.feet) || null} />
+      )}
       <BlasterBolt blasterRef={blasterRef} />
       <primitive object={speederGroup} />
 
@@ -1604,6 +1609,7 @@ export default function Jupiter2Scene({
   // Live orbs on the deck: the ref is the truth in the tick, the
   // state is what SceneContent renders.
   const orbsRef = useRef([]);
+  const dropQueueRef = useRef([]);
   const [orbsUi, setOrbsUi] = useState([]);
   const prevFeetRef = useRef(null);
   const [notice, setNotice] = useState(null);
@@ -2093,6 +2099,8 @@ export default function Jupiter2Scene({
           try { soulName = lifeFor(c.kind, c.index, now).name; } catch { /* keep kind */ }
           recordSoulArrival({ kind: c.kind === 'demobat' ? 'creature' : 'monster', name: soulName, origin: 'jupiter-2', diedAt: now });
           if (userKill) {
+            dropQueueRef.current.push({ x: pos.x, y: pos.y, z: pos.z,
+              creatureId: `${c.kind}-${c.index}`, boss: c.kind === 'dragon' });
             const orb = createOrbDrop({ kind: c.kind, index: c.index, position: pos, nowMs: now });
             if (orb) {
               orbsRef.current = pruneOrbs([...orbsRef.current, orb], now);
@@ -2324,7 +2332,7 @@ export default function Jupiter2Scene({
           brainRef={brainRef} creaturesRef={creaturesRef} leverStateRef={leverRef}
           onSelect={onSelect} selectedId={selectedId}
           onRideChange={onRideChange} onLever={onLever} jumpRef={jumpRef}
-          orbs={orbsUi} blasterRef={blasterRef} sound={sound}
+          orbs={orbsUi} blasterRef={blasterRef} sound={sound} dropQueueRef={dropQueueRef}
         />
       </Canvas>
       {!ready && (

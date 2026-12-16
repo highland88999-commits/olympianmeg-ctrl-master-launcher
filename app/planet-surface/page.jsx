@@ -10,6 +10,7 @@ import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { combatHudProps, useCombatMode } from '@/components/combat/useCombatMode';
 import { archetypeById } from '@/lib/solar/planets';
 import { SURFACE_IDENTITY } from '@/components/planet-surface/PlanetSurfaceScene';
+import { useHorseMount, HorseOrbs } from '@/components/horse/HorseMount';
 
 const Scene = dynamic(() => import('@/components/planet-surface/PlanetSurfaceScene'), { ssr: false });
 
@@ -30,13 +31,14 @@ function Surface() {
     fadeRef.current = setTimeout(() => setInfoOpen(false), 7000);
   }, []);
   useEffect(() => { document.title = `${name} surface — Olympus`; armFade(); }, [name, armFade]);
+  const horse = useHorseMount();
   const combat = useCombatMode({ realm: `planet-${kind}`,
     onFire: (p) => (fireRef.current ? fireRef.current(p) : { hit: false }), onJump: () => {} });
   const toggleMode = () => { const n = mode === 'walk' ? 'fly' : 'walk'; setMode(n); modeRef.current = n; };
   return (
     <main style={{ position: 'fixed', inset: 0, background: '#04060e', overflow: 'hidden',
       fontFamily: 'system-ui, sans-serif', color: '#eef2f6' }}>
-      <Scene kind={kind} inputRef={inputRef} modeRef={modeRef}
+      <Scene kind={kind} inputRef={inputRef} modeRef={modeRef} horseRef={horse.horseRef}
         registerFire={(fn) => { fireRef.current = fn; }} />
       <header style={{ position: 'absolute', top: 'calc(env(safe-area-inset-top,0px) + 14px)', left: 16,
         maxWidth: 'calc(100vw - 170px)', pointerEvents: 'none', zIndex: 5,
@@ -90,6 +92,8 @@ function Surface() {
           <OrbLabel>LEAVE</OrbLabel>
         </OrbButton>
       </div>
+      <HorseOrbs horse={horse} accent={accent}
+        style={{ left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 238px)' }} />
       <AttackOrbCombat {...combatHudProps(combat, { bottom: 104, right: 16 })} />
     </main>
   );

@@ -25,6 +25,7 @@ import { equippedWeaponEntry, itemsOfKind, weaponReticle } from '@/lib/backpack/
 import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { useCombatMode, combatHudProps } from '@/components/combat/useCombatMode';
 import { recordSoulArrival } from '@/lib/land-of-the-dead/souls';
+import { ElementDropsR3F } from '@/components/creatures/ElementDrops';
 
 const STICK_RADIUS = 60;
 
@@ -85,13 +86,35 @@ export default function GameShell({
       return { hit: true };
     },
   });
+  const dropQueueRef = useRef([]);
+  const dropSeenRef = useRef(new Map());
+  const scanDrops = useCallback(() => {
+    const g = gameRef.current;
+    if (!g) return;
+    const entities = [
+      ...(Array.isArray(g.drones) ? g.drones : []),
+      ...(Array.isArray(g.hunters) ? g.hunters : []),
+      ...(g.queen ? [g.queen] : []),
+      ...(g.incursion ? [g.incursion] : []),
+    ];
+    for (const e of entities) {
+      if (!e || e.id == null || typeof e.health !== 'number') continue;
+      const prev = dropSeenRef.current.get(e.id);
+      if (prev != null && prev > 0 && e.health <= 0) {
+        dropQueueRef.current.push({ x: e.x, y: 0, z: e.z,
+          creatureId: String(e.id), boss: e.id === 'queen' });
+      }
+      dropSeenRef.current.set(e.id, e.health);
+    }
+  }, []);
   const drainSouls = useCallback(() => {
+    scanDrops();
     const g = gameRef.current;
     if (g && Array.isArray(g.soulEvents) && g.soulEvents.length) {
       for (const ev of g.soulEvents.splice(0)) { try { recordSoulArrival(ev); } catch {} }
     }
-  }, []);
-  useEffect(() => { const id = setInterval(drainSouls, 1500); return () => clearInterval(id); }, [drainSouls]);
+  }, [scanDrops]);
+  useEffect(() => { const id = setInterval(drainSouls, 400); return () => clearInterval(id); }, [drainSouls]);
   const refresh = useCallback(() => {
     setHud(snapshotGame(gameRef.current));
   }, [snapshotGame]);
@@ -378,6 +401,8 @@ export default function GameShell({
             style={{ width: '100%', height: '100%' }}
           >
             <Scene gameRef={gameRef} inputRef={inputRef} />
+            <ElementDropsR3F planet={worldKey} queueRef={dropQueueRef}
+              getPlayerPos={() => (gameRef.current && gameRef.current.player) || null} />
           </Canvas>
         </div>
 

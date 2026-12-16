@@ -17,12 +17,14 @@ import { useRadio } from '@/components/radio/RadioProvider';
 // pedestrian + vehicle-ram damage live in the scene.
 import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { combatHudProps, useCombatMode } from '@/components/combat/useCombatMode';
+import { useHorseMount, HorseOrbs } from '@/components/horse/HorseMount';
 
 export default function MegaCityPage() {
   const canvasRef = useRef(null);
   const sceneRef = useRef(null);
   const router = useRouter();
   const [hud, setHud] = useState(null);
+  const horse = useHorseMount();
   const [msg, setMsg] = useState('Welcome to Mega City.');
   const [missions, setMissions] = useState([]);
   const [isTouch, setIsTouch] = useState(false);
@@ -63,6 +65,7 @@ export default function MegaCityPage() {
     document.title = 'Mega City — GTA';
 
     const scene = createGTAScene(canvasRef.current, {
+      horseRef: horse.horseRef,
       onEvent: (e) => {
         if (e.type === 'hud') {
           setHud(e);
@@ -277,6 +280,10 @@ export default function MegaCityPage() {
           touch action row. */}
       {!(hud && hud.player && hud.player.inVehicle) && (
         <AttackOrbCombat {...combatHudProps(combat, { bottom: controlsBottom + 76, right: 20 })} />
+      )}
+      {!(hud && hud.player && hud.player.inVehicle) && !(hud && hud.subway) && (
+        <HorseOrbs horse={horse} accent="#f5b81e"
+          style={{ left: 20, bottom: `calc(${controlsBottom + 176}px + env(safe-area-inset-bottom))` }} />
       )}
 
       {/* Subway riding overlay */}

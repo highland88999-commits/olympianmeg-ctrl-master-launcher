@@ -138,6 +138,9 @@ import { fovFor, lookScale, moveSpeedScale, setSprintHeld, updateAim } from '@/l
 import { COMBAT_NUMBERS, sprintWanted } from '@/lib/blade-runner/combat';
 import { tickCombatEffects } from '@/lib/alien-predator/shared';
 import { CombatEffects } from '@/components/alien-predator/shared-scene';
+import { HorseFigureR3F } from '@/components/horse/HorseMount';
+import { ElementDropsR3F } from '@/components/creatures/ElementDrops';
+import { horseSpeed, HORSE_SEAT_EYE_M } from '@/lib/horse/figure';
 // TERRAIN (Dec 6): ground texture data + draw lists (seeded, node-safe);
 // the painters below only execute them.
 import {
@@ -3258,7 +3261,7 @@ function ProjectionLights({ world }) {
 
 // --- the scene --------------------------------------------------------------
 
-export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinnerRef, orbRef, onOrbLand, onRegion, onHud, reduced, rigFrameRef, cameraRef, interiorRef, interiorFadeRef, mountedInteriorsRef, projectionRef, cutoffRef, vaultOrbs, vaultForming, vaultSlottedId, zombiesRef, combatRef }) {
+export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinnerRef, orbRef, onOrbLand, onRegion, onHud, reduced, rigFrameRef, cameraRef, interiorRef, interiorFadeRef, mountedInteriorsRef, projectionRef, cutoffRef, vaultOrbs, vaultForming, vaultSlottedId, zombiesRef, combatRef, horseRef, dropQueueRef }) {
   const umbrella = useMemo(() => umbrellaSites(), []);
   // ZOMBIES: the seeded buildings overlapping each Umbrella site are
   // suppressed — visually (the city fabric never instances them) and
@@ -3408,9 +3411,13 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       const zState = zombiesRef && zombiesRef.current;
       const zActive = !!(zState && zState.session && zState.session.phase !== 'ended');
       const canRun = !zActive || (zState.stamina ?? 1) > 0;
-      const speed = (((input.run || input.sprinting) && canRun) ? RUN_SPEED : WALK_SPEED)
-        * (zActive ? (zState.speedMultiplier || 1) : 1)
-        * aimMoveScale;
+      const horseMounted = horseRef && horseRef.current.status === 'mounted'
+        && !(interiorRef && interiorRef.current.buildingId);
+      const speed = horseMounted
+        ? horseSpeed(horseRef.current, WALK_SPEED) * aimMoveScale
+        : (((input.run || input.sprinting) && canRun) ? RUN_SPEED : WALK_SPEED)
+          * (zActive ? (zState.speedMultiplier || 1) : 1)
+          * aimMoveScale;
       const fx = -Math.sin(playerRef.current.yaw);
       const fz = -Math.cos(playerRef.current.yaw);
       const rx = Math.cos(playerRef.current.yaw);
@@ -3542,7 +3549,8 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
           }
           playerRef.current.y = wy;
           playerRef.current.vy = vy;
-          camera.position.set(playerRef.current.x, wy + EYE_HEIGHT, playerRef.current.z);
+          camera.position.set(playerRef.current.x,
+            wy + (horseMounted ? HORSE_SEAT_EYE_M : EYE_HEIGHT), playerRef.current.z);
           camera.rotation.set(lookPitchRef.current, playerRef.current.yaw, 0, 'YXZ');
         }
       }
@@ -3809,6 +3817,20 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       {/* ZOMBIES: Umbrella buildings + horde + horn drops. Inside the
           street group, so it hides while the walker is in an interior. */}
       <ZombiesScene zombiesRef={zombiesRef} activeCityKeys={activeCityKeys} reduced={reduced} />
+      {/* Universal horse (street only) + zombie element drops. */}
+      {horseRef && (
+        <HorseFigureR3F horseRef={horseRef} getPlayer={() => {
+          if (modeRef.current !== 'walk' || (interiorRef && interiorRef.current.buildingId)) return null;
+          const p = playerRef.current; const inp = inputRef.current;
+          const mag = Math.min(1, Math.hypot(inp.fwd || 0, inp.strafe || 0));
+          return { x: p.x, y: p.y || 0, z: p.z, yaw: p.yaw,
+            speed: mag * horseSpeed(horseRef.current, WALK_SPEED) };
+        }} />
+      )}
+      {dropQueueRef && (
+        <ElementDropsR3F planet="blade-runner" queueRef={dropQueueRef}
+          getPlayerPos={() => playerRef.current} />
+      )}
       {/* Combat effects: projectile/slash/hit burst + saber in hand. */}
       {combatRef && <CombatEffects gameRef={combatRef} />}
       {/* Interior portal frames — on the street, on each

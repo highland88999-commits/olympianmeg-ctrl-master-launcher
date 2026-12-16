@@ -411,6 +411,8 @@ import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { combatHudProps, useCombatMode } from '@/components/combat/useCombatMode';
 import { combatConeRad, vehicleRamDamage } from '@/lib/combat/core';
 import { dropForKill, stackDrop } from '@/lib/creatures/drops';
+import { useHorseMount, HorseOrbs } from '@/components/horse/HorseMount';
+import { buildHorseFigure, updateHorseFigure } from '@/lib/horse/figure';
 
 // The palette's family labels (catalog category ids → the names
 // a builder reads).
@@ -813,6 +815,8 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
   // effect; ram checked on a 60 ms heartbeat while driving.
   const combatBridgeRef = useRef(null);
   const combatRamAtRef = useRef({});
+  const horse = useHorseMount();
+  const horseRef = horse.horseRef;
   const combat = useCombatMode({
     realm: 'earth-2',
     canFire: () => !drivingRef.current && !buildModeRef.current.active,
@@ -1823,6 +1827,8 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       const contextGuard = guardCanvasContext(renderer.domElement, { label: 'EARTH 2' });
 
       const scene = new THREE.Scene();
+      const horseFig = buildHorseFigure(THREE);
+      scene.add(horseFig);
       // ── The living sky (Living Planet Wave A) ──────────────
       // The dome is repainted from lib/earth2/sky.js's palette
       // as the REAL sun moves over the parcel underfoot: day
@@ -9805,6 +9811,10 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
             ? garageSpecsRef.current.get(garageInRef.current) : null;
           const walkerInGarage = !!(walkerGarage && garageGroundHeight(walkerGarage, walker.x, walker.z) != null);
           const walkCols = walkerInGarage ? [] : currentColliders().concat(dyn);
+          const horseMounted = horseRef.current.status === 'mounted'
+            && !buildModeRef.current.active && !garageInRef.current;
+          const horseScale = horseMounted
+            ? horseRef.current.gaitSpeed / (travelNow ? 26 : WALK_SPEED_MPS) : 1;
           const deckNear = bridgeHeightAt(walker.x, walker.z) != null
             || bridgeHeightAt(walker.x - Math.sin(walker.yaw) * 1.4, walker.z - Math.cos(walker.yaw) * 1.4) != null;
           const next = deckNear
@@ -9813,11 +9823,11 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
               // MINIATURE SPEED (Merlin, 2026-11-14): motion in
               // miniature mode matches normal size — the speed
               // multiplier is always 1, never the shrink scale.
-              speedScale: walkerMotionSpeedScale(), radiusM: walkerRadiusM(shrinkRef.current.scale),
+              speedScale: walkerMotionSpeedScale() * horseScale, radiusM: walkerRadiusM(shrinkRef.current.scale),
             })
             : stepWorldWalker(walker, walker.yaw, { fwd: fwdIn, strafe: strafeIn }, dt, walkCols, travelNow,
               {
-                speedScale: walkerMotionSpeedScale(), radiusM: walkerRadiusM(shrinkRef.current.scale),
+                speedScale: walkerMotionSpeedScale() * horseScale, radiusM: walkerRadiusM(shrinkRef.current.scale),
                 // WHITE ROCKS (Dec 4, 2026): the walker's ground
                 // height BEFORE this step (bridge deck, garage
                 // floor, rock top, or terrain) — the push-out skip
@@ -9964,10 +9974,17 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           if (!buildOrbit.parked && !buildOrbit.driving) {
             camera.position.set(
               walker.x,
-              eyeBase + walkerEyeM(shrinkRef.current.scale) - Math.min(depth, 1.1) * 0.3 * shrinkRef.current.scale + bob * shrinkRef.current.scale,
+              eyeBase + walkerEyeM(shrinkRef.current.scale)
+                + (horseMounted ? 1.15 : 0)
+                - Math.min(depth, 1.1) * 0.3 * shrinkRef.current.scale + bob * shrinkRef.current.scale,
               walker.z,
             );
           }
+          if (!drivingRef.current && !buildModeRef.current.active && !garageInRef.current) {
+            updateHorseFigure(horseFig, horseRef.current,
+              { x: walker.x, y: groundY, z: walker.z, yaw: walker.yaw,
+                speed: dt > 0 ? movedDist / dt : 0 }, dt);
+          } else horseFig.visible = false;
           camera.rotation.set(walker.pitch, walker.yaw, 0);
         }
         syncParcel(false);
@@ -11807,6 +11824,10 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           HOOK/SUMMON row (bottom 88), grapple coexists below. */}
       {!driving && !buildMode && (
         <AttackOrbCombat {...combatHudProps(combat, { bottom: 88, right: 12 })} />
+      )}
+      {!driving && !buildMode && (
+        <HorseOrbs horse={horse} accent="#7ddf9a"
+          style={{ left: 12, bottom: 'calc(env(safe-area-inset-bottom,0px) + 150px)' }} />
       )}
 
       {/* Touch controls: the shared walk joystick — a fixed

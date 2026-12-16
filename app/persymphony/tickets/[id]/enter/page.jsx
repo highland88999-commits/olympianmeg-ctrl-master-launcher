@@ -12,6 +12,8 @@
 //   hybrid     -> door pass + stream URL
 import { useState } from 'react';
 import Link from 'next/link';
+import { ARENA_ART } from '../../../art';
+import { ArenaBand } from '../../../art.jsx';
 
 export default function TicketEntryPage({ params }) {
   const { id } = params;
@@ -45,8 +47,10 @@ export default function TicketEntryPage({ params }) {
         <Link href={`/persymphony/tickets/${id}`} className="text-xs text-[#3a86ff]">
           ← Back to show
         </Link>
-        <p className="text-xs tracking-[0.2em] uppercase text-[#3a86ff] mt-4">Entry gate</p>
-        <h1 className="text-2xl font-black mt-1">Provide your ticket number</h1>
+        <ArenaBand art={ARENA_ART.proscenium} className="mt-4">
+          <p className="text-xs tracking-[0.2em] uppercase text-amber-300">Entry gate</p>
+          <h1 className="text-2xl font-black mt-1">Provide your ticket number</h1>
+        </ArenaBand>
 
         {!result?.ok && (
           <div className="mt-6">

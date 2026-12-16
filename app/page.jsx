@@ -97,6 +97,7 @@ import { formatCountdown } from '@/lib/earth/oblivion';
 // shared contract specifies.
 import { fetchBoard, submitFlight } from '@/lib/hub-baseball/leaderboard-client';
 import { recordHubBoot, markHubStable, HUB_STABLE_EVENT } from '@/lib/hub-reload-guard';
+import { useHorseMount } from '@/components/horse/HorseMount';
 
 const HomeScene = dynamic(() => import('@/components/HomeScene'), {
   ssr: false,
@@ -538,6 +539,8 @@ function NexusHub() {
   // console (MarsConsole) and the scene (HomeScene renders
   // MarsRealmContent in the hub Canvas).
   const marsInputRef = useRef({ keys: { fwd: false, back: false, left: false, right: false, up: false, down: false } });
+  // Universal horse for the in-hub Mars / seed-planet surfaces.
+  const surfaceHorse = useHorseMount();
   const [marsSeed, setMarsSeed] = useState('MARS-PRIME');
   const [marsTime, setMarsTime] = useState(0.32);
   const [marsMode, setMarsMode] = useState('orbit');
@@ -1904,6 +1907,7 @@ function NexusHub() {
           onSelect={selectMars}
           inputRef={marsInputRef}
           onExit={exitMars}
+          horse={surfaceHorse}
         />
       )}
 
@@ -1920,6 +1924,7 @@ function NexusHub() {
           inputRef={planetInputRef}
           onExit={exitPlanet}
           posRef={planetPosRef}
+          horse={surfaceHorse}
         />
       )}
 
@@ -2017,6 +2022,7 @@ function NexusHub() {
         onPlanetSelect={selectPlanet}
         planetSelectedId={planetSelected ? planetSelected.id : null}
         planetPosRef={planetPosRef}
+        horseRef={surfaceHorse.horseRef}
         onBikeDismount={handleBikeDismount}
         onLaunchExternal={(url, id) => {
           adWindowRef.current = window.open('', '_blank');

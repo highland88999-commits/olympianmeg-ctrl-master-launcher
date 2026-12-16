@@ -15,6 +15,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { TouchControls } from '@/components/mars/MarsScene';
 import BackpackHud from '@/components/backpack/BackpackHud';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import { HorseOrbs } from '@/components/horse/HorseMount';
 import { lifeTypeLabel } from '@/lib/planets/planet-seeds';
 import { getLandscape } from '@/lib/planets/landscape';
 import { planetMorphology, bauplanSignature } from '@/lib/planets/creatures';
@@ -70,7 +71,7 @@ function RegionReadout({ profile, posRef, accent }) {
 
 export default function PlanetConsole({
   profile, seedEntry, time, setTime, mode, onToggleMode,
-  selected, onSelect, inputRef, onExit, posRef,
+  selected, onSelect, inputRef, onExit, posRef, horse = null,
 }) {
   const landscape = useMemo(() => getLandscape(profile), [profile]);
   const bauplan = useMemo(() => bauplanSignature(planetMorphology(profile)), [profile]);
@@ -258,6 +259,10 @@ export default function PlanetConsole({
         </OrbButton>
       </div>
 
+      {mode === 'walk' && horse && (
+        <HorseOrbs horse={horse} accent={accent}
+          style={{ left: 16, bottom: 'calc(env(safe-area-inset-bottom, 0px) + 150px)' }} />
+      )}
       {mode !== 'orbit' && (
         <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
           <div style={{ pointerEvents: 'auto' }}>

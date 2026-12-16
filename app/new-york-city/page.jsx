@@ -9,6 +9,7 @@ import WalkJoystick from '@/components/world/WalkJoystick';
 import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { combatHudProps, useCombatMode } from '@/components/combat/useCombatMode';
 import { NYC_RESEARCH } from '@/lib/nyc/city';
+import { useHorseMount, HorseOrbs } from '@/components/horse/HorseMount';
 
 const NycScene = dynamic(() => import('@/components/nyc/NycScene'), { ssr: false });
 const ACCENT = '#f5b81e';
@@ -29,6 +30,7 @@ export default function NewYorkCityPage() {
     const el = document.documentElement;
     if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {});
   }, []);
+  const horse = useHorseMount();
   const combat = useCombatMode({
     realm: 'new-york-city',
     onFire: (profile) => (fireRef.current ? fireRef.current(profile) : { hit: false }),
@@ -41,7 +43,7 @@ export default function NewYorkCityPage() {
   return (
     <main style={{ position: 'fixed', inset: 0, background: '#0a1018', overflow: 'hidden',
       fontFamily: 'system-ui, sans-serif', color: '#eef2f6' }}>
-      <NycScene inputRef={inputRef} modeRef={modeRef} combatRef={combat.combatRef}
+      <NycScene inputRef={inputRef} modeRef={modeRef} combatRef={combat.combatRef} horseRef={horse.horseRef}
         registerFire={(fn) => { fireRef.current = fn; }} />
       <header style={{ position: 'absolute', top: 'calc(env(safe-area-inset-top,0px) + 14px)', left: 16,
         maxWidth: 'calc(100vw - 170px)', pointerEvents: 'none', zIndex: 5,
@@ -111,6 +113,8 @@ export default function NewYorkCityPage() {
           <OrbLabel>LEAVE</OrbLabel>
         </OrbButton>
       </div>
+      <HorseOrbs horse={horse} accent={ACCENT}
+        style={{ left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 238px)' }} />
       <AttackOrbCombat {...combatHudProps(combat, { bottom: 104, right: 16 })} />
     </main>
   );

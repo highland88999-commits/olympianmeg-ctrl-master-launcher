@@ -5,6 +5,8 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { scatterChunk, seedChunksAround } from '@/lib/planets/seed-world';
+import { buildHorseFigure, updateHorseFigure, horseSpeed, HORSE_SEAT_EYE_M } from '@/lib/horse/figure';
+import { createElementDropField } from '@/lib/creatures/drop-field';
 
 export const SURFACE_IDENTITY = {
   terran: { sky: 0x8fc4e8, ground: 0x4a7a44, canopy: 0x2e7a3a, rock: 0x7a7a72, accent: '#7ddf9a' },
@@ -18,7 +20,7 @@ export const SURFACE_IDENTITY = {
   volcanic: { sky: 0x4a3430, ground: 0x2e2220, canopy: 0x5a2e22, rock: 0x1e1614, accent: '#ff7a3c' },
 };
 
-export default function PlanetSurfaceScene({ kind, inputRef, modeRef, registerFire }) {
+export default function PlanetSurfaceScene({ kind, inputRef, modeRef, registerFire, horseRef }) {
   const mountRef = useRef(null);
   useEffect(() => {
     const mount = mountRef.current; if (!mount) return undefined;
@@ -80,6 +82,9 @@ export default function PlanetSurfaceScene({ kind, inputRef, modeRef, registerFi
     for (let i = 0; i < 24; i++) creatures.push({ x: (Math.random() - 0.5) * 220,
       z: -Math.random() * 220, a: Math.random() * 6.28, hp: 40, down: 0 });
     const player = { x: 0, y: 1.7, z: 8, yaw: 0, pitch: 0 };
+    // Universal horse + creature element drops (Dec 16 sweep).
+    const horseFig = buildHorseFigure(THREE); scene.add(horseFig);
+    const dropField = createElementDropField(THREE, scene, 'planet-surface');
     let drag = null;
     const el = renderer.domElement; el.style.touchAction = 'none';
     const onDown = (e) => { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; };
@@ -97,7 +102,8 @@ export default function PlanetSurfaceScene({ kind, inputRef, modeRef, registerFi
         const dx = c.x - player.x, dz = c.z - player.z, d = Math.hypot(dx, dz);
         if (d < bd && (dx * fx + dz * fz) / (d || 1) > 0.86) { best = c; bd = d; } }
       if (best) { best.hp -= profile.damage || 20;
-        if (best.hp <= 0) { best.down = 20; best.hp = 40; } return { hit: true }; }
+        if (best.hp <= 0) { best.down = 20; best.hp = 40;
+          dropField.spawn(best.x, 0, best.z, `surface-${kind}`); } return { hit: true }; }
       return { hit: false };
     });
     let raf = 0, last = performance.now(), diag = 0;
@@ -106,7 +112,8 @@ export default function PlanetSurfaceScene({ kind, inputRef, modeRef, registerFi
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       const inp = inputRef.current || { x: 0, y: 0 };
       const fly = modeRef.current === 'fly';
-      const sp = fly ? 36 : 8.5;
+      const mounted = !fly && horseRef && horseRef.current.status === 'mounted';
+      const sp = fly ? 36 : horseSpeed(horseRef && horseRef.current, 8.5);
       const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
       const rx = Math.cos(player.yaw), rz = -Math.sin(player.yaw);
       let nx = player.x + (fx * inp.y + rx * inp.x) * sp * dt;
@@ -117,7 +124,13 @@ export default function PlanetSurfaceScene({ kind, inputRef, modeRef, registerFi
         if (d > 0.001 && d < rr) { nx = s.x + (dx / d) * rr; nz = s.z + (dz / d) * rr; }
       }
       player.x = nx; player.z = nz;
-      player.y = fly ? Math.max(2, Math.min(240, player.y + (inp.up || 0) * 24 * dt)) : 1.7;
+      player.y = fly ? Math.max(2, Math.min(240, player.y + (inp.up || 0) * 24 * dt))
+        : (mounted ? HORSE_SEAT_EYE_M : 1.7);
+      const groundSpeed = Math.hypot(inp.x || 0, inp.y || 0) > 0.08 ? sp : 0;
+      if (horseRef) updateHorseFigure(horseFig, horseRef.current,
+        { x: player.x, y: 0, z: player.z, yaw: player.yaw, speed: groundSpeed }, dt);
+      else horseFig.visible = false;
+      dropField.update(player, dt);
       rebuild(player.x, player.z);
       beacon.position.y = 9 + Math.sin(now / 700) * 0.7;
       creatures.forEach((c, i) => {
@@ -140,7 +153,7 @@ export default function PlanetSurfaceScene({ kind, inputRef, modeRef, registerFi
     raf = requestAnimationFrame(frame);
     return () => { cancelAnimationFrame(raf); removeEventListener('resize', resize);
       removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp);
-      renderer.dispose(); mount.removeChild(el); };
-  }, [kind, inputRef, modeRef, registerFire]);
+      dropField.dispose(); renderer.dispose(); mount.removeChild(el); };
+  }, [kind, inputRef, modeRef, registerFire, horseRef]);
   return <div ref={mountRef} style={{ position: 'absolute', inset: 0 }} aria-label="Planet surface 3D" />;
 }

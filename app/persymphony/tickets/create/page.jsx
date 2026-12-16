@@ -7,6 +7,8 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import { ARENA_ART } from '../../art';
+import { ArenaBand } from '../../art.jsx';
 
 const VENUE_TYPES = [
   { id: 'physical', label: 'In person', hint: 'A real venue — address, capacity, door entry.' },
@@ -126,10 +128,12 @@ export default function CreateShowPage() {
         <Link href="/persymphony/tickets" className="text-xs text-[#3a86ff]">
           ← All tickets
         </Link>
-        <h1 className="text-2xl font-black mt-4">Create a show</h1>
-        <p className="text-sm text-zinc-400 mt-1">
-          You set the prices. Olympus takes 10% of net plus $1 per order; the card fee comes out of your share.
-        </p>
+        <ArenaBand art={ARENA_ART.tickets} className="mt-4">
+          <h1 className="text-2xl font-black">Create a show</h1>
+          <p className="text-sm text-zinc-300 mt-1">
+            You set the prices. Olympus takes 10% of net plus $1 per order; the card fee comes out of your share.
+          </p>
+        </ArenaBand>
 
         {error && (
           <p className="mt-4 text-sm text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg p-3">
