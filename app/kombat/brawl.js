@@ -54,7 +54,9 @@ function ac() {
   if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
   return audioCtx;
 }
+function blipMuted(){ try { return localStorage.getItem('kombat-muted') === '1'; } catch { return false; } }
 function blip(freq, dur = 0.08, type = 'square', vol = 0.12, slideTo = null) {
+  if (blipMuted()) return;
   const ctx = ac();
   if (!ctx) return;
   try {

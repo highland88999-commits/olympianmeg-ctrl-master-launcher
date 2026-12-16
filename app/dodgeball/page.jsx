@@ -15,9 +15,11 @@ import WalkJoystick from '@/components/world/WalkJoystick';
 import { fx, unlockFx } from '@/lib/fx';
 import { loadSportPlayer } from '@/lib/sports/player-models.js';
 import {
-  cachedMaps, woodMaps, panelMaps, dodgeballMaps, jerseyMaps,
-  makeCrowd, mulberry32, breathScale, phaseFor, rollBall,
+  cachedMaps, woodMaps, panelMaps, jerseyMaps,
+  mulberry32, phaseFor, rollBall,
 } from '@/lib/sports/cgi.js';
+import { cachePlayerBones, applyPlayerPose } from '@/lib/sports/hockey-player-look.js';
+import { computeDodgePose, ACTION_DURATIONS } from '@/lib/dodgeball/animation.js';
 import {
   createMatch, step, autoAim, incomingBallFor,
   COURT_HALF_W, COURT_HALF_D, BLOCK_DIST, ATTACK_LINE_DIST,
@@ -90,45 +92,67 @@ function makeCourtTexture() {
 
 function makePlayerMesh(team, isHuman, id = 'player') {
   const group = new THREE.Group();
-  // TRIPO RIGGED PLAYER (Merlin, 2026-11-03): Batch 9 GLB loads async;
-  // procedural fallback is fuller now — arms, legs, headband, white cloth
-  // weave tinted by the team colour (the loop still drives bodyMat.color).
   const jersey = cachedMaps('jersey-white', 20261116, (s) => jerseyMaps(s, '#ffffff'));
   const bodyMat = new THREE.MeshStandardMaterial({ map: jersey.map, bumpMap: jersey.bumpMap, bumpScale: 0.3, color: TEAM_COLORS[team], roughness: 0.7 });
-  const headMat = new THREE.MeshStandardMaterial({ color: '#e5e7eb', roughness: 0.5 });
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.75, 4, 12), bodyMat);
-  body.position.y = 0.85;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), headMat);
-  head.position.y = 1.65;
-  const visor = new THREE.Mesh(
-    new THREE.BoxGeometry(0.34, 0.12, 0.1),
-    new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.4 }),
-  );
-  visor.position.set(0, 1.68, 0.28);
-  const headband = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.045, 8, 16), bodyMat);
-  headband.position.y = 1.78;
-  headband.rotation.x = Math.PI / 2;
-  const armGeo = new THREE.CylinderGeometry(0.09, 0.08, 0.6, 8);
+  const skinMat = new THREE.MeshStandardMaterial({ color: '#d9a066', roughness: 0.6 });
   const legMat = new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.8 });
-  const legGeo = new THREE.CylinderGeometry(0.1, 0.09, 0.55, 8);
+  // Articulated fallback: shoulder/hip pivots, arms DOWN in ready stance.
   const fallback = new THREE.Group();
-  fallback.add(body, head, visor, headband);
-  for (const sx of [-1, 1]) {
-    const arm = new THREE.Mesh(armGeo, bodyMat);
-    arm.position.set(sx * 0.52, 1.05, 0);
-    arm.rotation.z = sx * -0.25;
-    const leg = new THREE.Mesh(legGeo, legMat);
-    leg.position.set(sx * 0.18, 0.28, 0);
-    fallback.add(arm, leg);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.55, 4, 12), bodyMat);
+  torso.position.y = 1.08; fallback.add(torso);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12), skinMat);
+  head.position.y = 1.72; fallback.add(head);
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.04, 8, 16), bodyMat);
+  band.position.y = 1.82; band.rotation.x = Math.PI / 2; fallback.add(band);
+  const joints = {};
+  for (const [side, sx] of [['Left', 1], ['Right', -1]]) {
+    const sh = new THREE.Group(); sh.position.set(sx * 0.4, 1.42, 0);
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.42, 8), bodyMat);
+    upper.position.y = -0.21; sh.add(upper);
+    const el = new THREE.Group(); el.position.y = -0.42;
+    const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.38, 8), skinMat);
+    fore.position.y = -0.19; el.add(fore); sh.add(el);
+    sh.rotation.z = sx * 0.18; el.rotation.x = -0.55;
+    fallback.add(sh); joints[`${side}Arm`] = sh; joints[`${side}ForeArm`] = el;
+    const hip = new THREE.Group(); hip.position.set(sx * 0.17, 0.82, 0);
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.44, 8), legMat);
+    thigh.position.y = -0.22; hip.add(thigh);
+    const knee = new THREE.Group(); knee.position.y = -0.44;
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.42, 8), skinMat);
+    shin.position.y = -0.21; knee.add(shin); hip.add(knee);
+    fallback.add(hip); joints[`${side}UpLeg`] = hip; joints[`${side}Leg`] = knee;
   }
   group.add(fallback);
-  group.userData = { bodyMat, headMat, isHuman, benched: false, phase: phaseFor(id), prevX: 0, prevZ: 0, stepPhase: 0 };
+  group.userData = { bodyMat, isHuman, phase: phaseFor(id), prevX: 0, prevZ: 0, stepPhase: 0, joints, fallback, boneCache: null, model: null };
   loadSportPlayer('dodgeball').then((model) => {
     model.userData.setTeamColor(TEAM_COLORS[team]);
     group.remove(fallback);
     group.add(model);
-  }).catch(() => { /* keep the procedural fallback */ });
+    group.userData.model = model;
+    group.userData.boneCache = cachePlayerBones(model);
+  }).catch(() => { /* keep articulated fallback */ });
   return group;
+}
+
+// Pose fallback joints from the same pure pose the GLB bones get.
+// Pose convention: arm fwd swing = z negative; fallback pivot x = fwd.
+function poseFallback(joints, pose) {
+  const b = pose.bones;
+  const setArm = (side) => {
+    const sh = joints[`${side}Arm`]; const el = joints[`${side}ForeArm`];
+    if (!sh || !el) return;
+    const [ax, , az] = b[`${side}Arm`];
+    sh.rotation.x = az; // forward/back swing
+    sh.rotation.z = (side === 'Left' ? 1 : -1) * Math.max(0.12, ax + 0.95);
+    el.rotation.x = -0.2 - b[`${side}ForeArm`][2] * 0.8;
+  };
+  setArm('Left'); setArm('Right');
+  for (const side of ['Left', 'Right']) {
+    const hip = joints[`${side}UpLeg`]; const knee = joints[`${side}Leg`];
+    if (!hip || !knee) continue;
+    hip.rotation.x = b[`${side}UpLeg`][2];
+    knee.rotation.x = -b[`${side}Leg`][2] * 0.8;
+  }
 }
 
 const fmtClock = (s) => {
@@ -151,6 +175,12 @@ export default function DodgeballPage() {
   const [lobby, setLobby] = useState(null);
   const [mode, setMode] = useState(DEFAULT_MODE);
   const [camMode, setCamMode] = useState('third'); // 'third' | 'first'
+  const [showDesign, setShowDesign] = useState(false);
+  const [showInfo, setShowInfo] = useState(false);
+  const [design, setDesign] = useState({ blue: '#3b82f6', red: '#ef4444', ball: '#dc2626', court: '#1e293b' });
+  const designRef = useRef(design);
+  useEffect(() => { designRef.current = design; try { localStorage.setItem('dodgeball-design', JSON.stringify(design)); } catch (e) {} }, [design]);
+  useEffect(() => { try { const d = JSON.parse(localStorage.getItem('dodgeball-design') || 'null'); if (d) setDesign((p) => ({ ...p, ...d })); } catch (e) {} }, []);
   const camModeRef = useRef('third');
   const [hud, setHud] = useState({
     blue: 6, red: 6, carrying: false, catchPrompt: false, blockPrompt: false,
@@ -205,7 +235,30 @@ export default function DodgeballPage() {
         for (let x = -7; x <= 7; x += 1.2) crowdSpots.push([x, rowY, sz * rowZ]);
       }
     }
-    const crowd = makeCrowd(scene, { seed: 20261116, spots: crowdSpots });
+    // Seated crowd: torso + head + thighs, varied colours, gentle bob.
+    const crowdGroup = new THREE.Group(); scene.add(crowdGroup);
+    const crowdParts = [];
+    {
+      const rng = mulberry32(20261116);
+      const palette = ['#ef4444','#3b82f6','#f59e0b','#22c55e','#a855f7','#f8fafc','#14b8a6'];
+      const skins = ['#d9a066','#b07a4a','#e8b98a','#8a5a33'];
+      for (const [x, y, z] of crowdSpots) {
+        const fan = new THREE.Group();
+        const shirt = new THREE.MeshStandardMaterial({ color: palette[Math.floor(rng()*palette.length)], roughness: .85 });
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(.42,.55,.26), shirt); torso.position.y=.45; fan.add(torso);
+        const headM = new THREE.Mesh(new THREE.SphereGeometry(.16,10,8), new THREE.MeshStandardMaterial({color:skins[Math.floor(rng()*skins.length)],roughness:.7}));
+        headM.position.y=.92; fan.add(headM);
+        for (const sx of [-1,1]) {
+          const thigh = new THREE.Mesh(new THREE.BoxGeometry(.15,.15,.45), new THREE.MeshStandardMaterial({color:'#334155',roughness:.9}));
+          thigh.position.set(sx*.12,.12,.28); fan.add(thigh);
+          const arm = new THREE.Mesh(new THREE.CylinderGeometry(.05,.045,.42,6), shirt);
+          arm.position.set(sx*.28,.45,.05); arm.rotation.z=sx*.25; fan.add(arm);
+        }
+        fan.position.set(x,y,z); fan.rotation.y = z>0?Math.PI:0;
+        crowdGroup.add(fan); crowdParts.push({fan,phase:rng()*6.28,baseY:y});
+      }
+    }
+    const crowd = { update(t){ for(const c of crowdParts) c.fan.position.y=c.baseY+Math.abs(Math.sin(t*2.2+c.phase))*.05; } };
 
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(COURT_HALF_W * 2, COURT_HALF_D * 2),
@@ -220,6 +273,8 @@ export default function DodgeballPage() {
     const mkWall = (w, d, x, z) => {
       const wall = new THREE.Mesh(new THREE.BoxGeometry(w, 1.1, d), wallMat);
       wall.position.set(x, 0.55, z);
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(w, 2.2, d), new THREE.MeshStandardMaterial({ color: '#7dd3fc', transparent: true, opacity: 0.14, roughness: 0.1 }));
+      glass.position.set(x, 2.2, z); scene.add(glass); // arena is enclosed: nobody walks out
       scene.add(wall);
       const trim = new THREE.Mesh(new THREE.BoxGeometry(w === 0.4 ? 0.5 : w, 0.08, d === 0.4 ? 0.5 : d), trimMat);
       trim.position.set(x, 1.14, z);
@@ -259,10 +314,14 @@ export default function DodgeballPage() {
     scene.add(youRing);
 
     // Balls — seeded foam panels; they spin from velocity in the loop.
-    const dodgeballTex = cachedMaps('dodgeball', 20261116, dodgeballMaps);
-    const ballMat = new THREE.MeshStandardMaterial({ map: dodgeballTex.map, bumpMap: dodgeballTex.bumpMap, bumpScale: 0.4, roughness: 0.55 });
+    // Matte foam balls (design colour), one seam ring — not beach balls.
+    const ballMat = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.95 });
+    const seamMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.9 });
     const ballMeshes = gameRef.current.balls.map(() => {
-      const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.35, 20, 14), ballMat);
+      const mesh = new THREE.Group();
+      mesh.add(new THREE.Mesh(new THREE.SphereGeometry(0.24, 20, 14), ballMat));
+      const seam = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.012, 6, 32), seamMat);
+      mesh.add(seam);
       scene.add(mesh);
       return mesh;
     });
@@ -326,7 +385,7 @@ export default function DodgeballPage() {
       const doAct = actRef.current || padAct;
       actRef.current = false;
 
-      if (startedRef.current && (state.status === 'playing' || state.status === 'rush') && you) {
+      if (startedRef.current && (state.status === 'playing' || state.status === 'rush' || state.status === 'setbreak') && you) {
         const aim = autoAim(state, you);
         step(state, dt, { mx, mz, act: doAct, aimX: aim.x, aimZ: aim.z }, Math.random);
         for (const ev of state.events) {
@@ -391,41 +450,44 @@ export default function DodgeballPage() {
       }
 
       // ---- sync meshes from state ----
-      const benchX = { blue: -COURT_HALF_W - 2.5, red: COURT_HALF_W + 2.5 };
       const benchIdx = { blue: 0, red: 0 };
       const liveIds = new Set();
       for (const p of state.players) {
         liveIds.add(p.id);
         let mesh = playerMeshes[p.id];
         if (!mesh) {
-          // A new match (lobby roster, rematch) can bring new player ids.
           mesh = makePlayerMesh(p.team, p.isHuman, p.id);
           scene.add(mesh);
           playerMeshes[p.id] = mesh;
         }
+        const ud = mesh.userData;
+        const mdx = p.x - ud.prevX; const mdz = p.z - ud.prevZ;
+        ud.prevX = p.x; ud.prevZ = p.z;
+        const pSpeed = Math.min(9, Math.hypot(mdx, mdz) / Math.max(dt, 0.001));
+        ud.stepPhase += dt * (pSpeed > 0.4 ? 3 + pSpeed * 1.5 : 0);
+        const teamCol = p.team === 'blue' ? designRef.current.blue : designRef.current.red;
         if (p.alive) {
           mesh.position.set(p.x, 0, p.z);
           mesh.rotation.y = p.facing;
-          mesh.userData.bodyMat.color.set(TEAM_COLORS[p.team]);
           mesh.visible = true;
         } else {
-          const idx = benchIdx[p.team];
-          benchIdx[p.team] += 1;
-          mesh.position.set(benchX[p.team], 0, -6 + idx * 3);
+          // Bench INSIDE the arena sideline, facing the court.
+          const idx = benchIdx[p.team]; benchIdx[p.team] += 1;
+          mesh.position.set(p.team === 'blue' ? -COURT_HALF_W + 0.55 : COURT_HALF_W - 0.55, 0, -6.5 + idx * 2.6);
           mesh.rotation.y = p.team === 'blue' ? Math.PI / 2 : -Math.PI / 2;
-          mesh.userData.bodyMat.color.set('#6b7280');
           mesh.visible = true;
         }
-        // CGI life: breathing + run bob from actual movement speed.
-        const ud = mesh.userData;
-        const mdx = p.x - ud.prevX;
-        const mdz = p.z - ud.prevZ;
-        ud.prevX = p.x;
-        ud.prevZ = p.z;
-        const pSpeed = Math.hypot(mdx, mdz) / Math.max(dt, 0.001);
-        ud.stepPhase += dt * (2 + pSpeed * 1.6);
-        mesh.scale.y = breathScale(now / 1000, ud.phase);
-        mesh.position.y = p.alive ? Math.abs(Math.sin(ud.stepPhase)) * Math.min(0.09, pSpeed * 0.02) : 0;
+        if (ud.model) ud.model.userData.setTeamColor(p.alive ? teamCol : '#6b7280');
+        else ud.bodyMat.color.set(p.alive ? teamCol : '#6b7280');
+        const action = p.action && ACTION_DURATIONS[p.action] ? p.action : null;
+        const pose = computeDodgePose({
+          speed: p.alive ? pSpeed : 0, phase: ud.stepPhase + ud.phase, time: now / 1000,
+          action, actionU: action ? p.actionT / ACTION_DURATIONS[action] : 0,
+          carrying: p.hasBall !== null, benched: !p.alive, dodgeDir: p.dodgeDir,
+        });
+        if (ud.boneCache) applyPlayerPose(ud.boneCache, pose);
+        else if (ud.joints) poseFallback(ud.joints, pose);
+        mesh.position.y = p.alive && pSpeed > 0.4 ? Math.abs(Math.sin(ud.stepPhase)) * 0.05 : 0;
       }
       for (const id of Object.keys(playerMeshes)) {
         if (!liveIds.has(id)) playerMeshes[id].visible = false;
@@ -433,7 +495,8 @@ export default function DodgeballPage() {
       for (let i = 0; i < state.balls.length; i++) {
         const b = state.balls[i];
         if (ballMeshes[i]) {
-          ballMeshes[i].position.set(b.x, b.mode === 'carried' ? 0.9 : 0.35, b.z);
+          ballMeshes[i].position.set(b.x, b.mode === 'carried' ? 1.05 : b.mode === 'flying' ? 1.15 : 0.24, b.z);
+          ballMat.color.set(designRef.current.ball);
           rollBall(ballMeshes[i], b.vx, b.vz, dt);
         }
       }
@@ -442,21 +505,31 @@ export default function DodgeballPage() {
         youRing.position.x = you.x;
         youRing.position.z = you.z;
         youRing.visible = you.alive;
+        const youMesh = playerMeshes[you.id];
+        // Smooth camera: desired pose lerped every frame, 1st/3rd and
+        // bench-spectate transitions glide instead of jumping.
+        let wantPos; let wantLook;
         if (camModeRef.current === 'first' && you.alive) {
-          // First-person: camera at the player's head, looking where they face.
-          const dirX = Math.sin(you.facing);
-          const dirZ = Math.cos(you.facing);
-          camera.position.set(you.x, 1.7, you.z);
-          camera.lookAt(you.x + dirX * 10, 1.2, you.z + dirZ * 10);
-          // Hide the player's own mesh so it doesn't block the view.
-          const youMesh = playerMeshes[you.id];
+          const dirX = Math.sin(you.facing); const dirZ = Math.cos(you.facing);
+          wantPos = new THREE.Vector3(you.x, 1.7, you.z);
+          wantLook = new THREE.Vector3(you.x + dirX * 10, 1.15, you.z + dirZ * 10);
           if (youMesh) youMesh.visible = false;
+        } else if (!you.alive) {
+          // Spectate from the bench toward the live action.
+          const focus = state.players.find((p) => p.alive && p.team === 'blue') || you;
+          wantPos = new THREE.Vector3(you.x * 0.4, 7.5, 11.5);
+          wantLook = new THREE.Vector3(focus.x * 0.6, 0.6, focus.z * 0.6);
+          if (youMesh) youMesh.visible = true;
         } else {
-          const youMesh = playerMeshes[you.id];
-          if (youMesh && you.alive) youMesh.visible = true;
-          camera.position.set(you.x * 0.55, 9.5, you.z + 8.5);
-          camera.lookAt(you.x * 0.55, 0.5, you.z - 3.5);
+          wantPos = new THREE.Vector3(you.x * 0.55, 9.5, you.z + 8.5);
+          wantLook = new THREE.Vector3(you.x * 0.55, 0.5, you.z - 3.5);
+          if (youMesh) youMesh.visible = true;
         }
+        if (!camera.userData.look) { camera.position.copy(wantPos); camera.userData.look = wantLook.clone(); }
+        const k = 1 - Math.exp(-dt * 5);
+        camera.position.lerp(wantPos, k);
+        camera.userData.look.lerp(wantLook, k);
+        camera.lookAt(camera.userData.look);
       }
 
       // ---- HUD, only when something changed ----
@@ -481,6 +554,9 @@ export default function DodgeballPage() {
         mode: state.mode,
         teamSize,
         rush: state.status === 'rush' ? Math.ceil(state.rushTimer) : 0,
+        breakSecs: state.status === 'setbreak' ? Math.ceil(state.breakTimer) : 0,
+        status: state.status,
+        actLabel: !you || !you.alive ? 'BENCH' : blockPrompt ? 'BLOCK!' : catchPrompt ? 'CATCH!' : you.hasBall !== null ? (state.balls[you.hasBall] && !state.balls[you.hasBall].activated ? 'RUN BACK!' : 'THROW') : 'DODGE',
       };
       const key = JSON.stringify(nextHud);
       if (key !== hudPrevRef.current) {
@@ -599,32 +675,34 @@ export default function DodgeballPage() {
 
   return (
     <div ref={containerRef} style={{ position: 'relative', width: '100%', height: '100dvh', overflow: 'hidden', background: '#0b1120' }}>
-      {/* Top HUD bar */}
-      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', pointerEvents: 'none' }}>
-        <div style={{ color: '#f8fafc', fontWeight: 700, fontSize: 15 }}>
-          <span style={{ color: '#60a5fa' }}>YOU {dots(hud.blue, hud.teamSize)}</span>
-          <span style={{ color: '#94a3b8', margin: '0 8px' }}>vs</span>
-          <span style={{ color: '#f87171' }}>{dots(hud.red, hud.teamSize)} FOES</span>
+      {/* Top HUD: three compact pills, never overlapping at 390px */}
+      <div style={{ position: 'absolute', top: 8, left: 8, right: 8, zIndex: 5, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6, pointerEvents: 'none' }}>
+        <div style={{ background: 'rgba(15,23,42,.85)', borderRadius: 999, padding: '6px 10px', color: '#f8fafc', fontWeight: 700, fontSize: 12, whiteSpace: 'nowrap' }}>
+          <span style={{ color: '#60a5fa' }}>YOU {hud.blue}</span>
+          <span style={{ color: '#94a3b8' }}> · </span>
+          <span style={{ color: '#f87171' }}>{hud.red} FOES</span>
         </div>
-        <div style={{ color: '#fbbf24', fontWeight: 700, fontSize: 14, fontVariantNumeric: 'tabular-nums' }}>
-          ⏱ {hud.clock} · {hud.setLabel} · {hud.points}
+        <div style={{ background: 'rgba(15,23,42,.85)', borderRadius: 999, padding: '6px 10px', color: '#fbbf24', fontWeight: 700, fontSize: 12, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+          {hud.clock} · {hud.setLabel} · {hud.points}
         </div>
-        <a href="/" style={{ color: '#94a3b8', fontSize: 13, textDecoration: 'none', pointerEvents: 'auto' }}>✕ Leave</a>
+        <a href="/" aria-label="Leave" style={{ pointerEvents: 'auto', width: 36, height: 36, borderRadius: '50%', background: 'rgba(15,23,42,.85)', color: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none', fontSize: 15, flexShrink: 0 }}>✕</a>
       </div>
-
-      {/* Message banner */}
       {hud.message && !hud.winner && (
-        <div style={{ position: 'absolute', top: 44, left: 0, right: 0, zIndex: 5, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
-          <div style={{ background: 'rgba(15, 23, 42, 0.85)', color: '#fbbf24', padding: '6px 14px', borderRadius: 999, fontSize: 14, fontWeight: 600 }}>
-            {hud.message}
-          </div>
+        <div style={{ position: 'absolute', top: 52, left: 12, right: 76, zIndex: 5, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
+          <div style={{ background: 'rgba(15, 23, 42, 0.85)', color: '#fbbf24', padding: '6px 12px', borderRadius: 999, fontSize: 13, fontWeight: 600, textAlign: 'center' }}>{hud.message}</div>
         </div>
       )}
       {out && (
-        <div style={{ position: 'absolute', top: 44, left: 0, right: 0, zIndex: 5, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
-          <div style={{ background: 'rgba(15, 23, 42, 0.85)', color: '#f8fafc', padding: '6px 14px', borderRadius: 999, fontSize: 13 }}>
-            Watching from the bench — your team fights on
+        <div style={{ position: 'absolute', top: 92, left: 12, right: 76, zIndex: 5, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
+          <div style={{ background: 'rgba(15, 23, 42, 0.85)', color: '#f8fafc', padding: '6px 12px', borderRadius: 999, fontSize: 12, textAlign: 'center' }}>
+            On the bench — a teammate catch brings you back
           </div>
+        </div>
+      )}
+      {started && hud.breakSecs > 0 && (
+        <div style={{ position: 'absolute', inset: 0, zIndex: 7, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', gap: 4 }}>
+          <div style={{ color: '#f8fafc', fontSize: 22, fontWeight: 800, textShadow: '0 2px 16px rgba(0,0,0,.8)' }}>{hud.setLabel}</div>
+          <div style={{ color: '#fbbf24', fontSize: 16, fontWeight: 700 }}>Next set in {hud.breakSecs}…</div>
         </div>
       )}
 
@@ -696,7 +774,7 @@ export default function DodgeballPage() {
                 const isHuman = slot && slot.isHuman;
                 return (
                   <div key={i} style={{ color: isHuman ? '#f8fafc' : '#475569', fontSize: 13, padding: '4px 0' }}>
-                    {slot ? (isHuman ? `● ${slot.name}` : '○ AI') : '○ Waiting...'}
+                    {slot ? (isHuman ? `● ${slot.name}` : `○ ${slot.agentName || 'AI agent'}`) : '○ Waiting...'}
                   </div>
                 );
               })}
@@ -708,7 +786,7 @@ export default function DodgeballPage() {
                 const isHuman = slot && slot.isHuman;
                 return (
                   <div key={i} style={{ color: isHuman ? '#f8fafc' : '#475569', fontSize: 13, padding: '4px 0' }}>
-                    {slot ? (isHuman ? `● ${slot.name}` : '○ AI') : '○ Waiting...'}
+                    {slot ? (isHuman ? `● ${slot.name}` : `○ ${slot.agentName || 'AI agent'}`) : '○ Waiting...'}
                   </div>
                 );
               })}
@@ -748,20 +826,37 @@ export default function DodgeballPage() {
         </div>
       )}
 
-      {/* Camera toggle: third-person / first-person */}
       {started && !hud.winner && (
-        <button
-          type="button"
-          onClick={() => setCamMode((m) => (m === 'third' ? 'first' : 'third'))}
-          style={{
-            position: 'absolute', top: 44, right: 12, zIndex: 6,
-            background: 'rgba(15, 23, 42, 0.8)', color: '#f8fafc',
-            border: '1px solid #475569', borderRadius: 999,
-            padding: '8px 14px', fontSize: 13, fontWeight: 600, cursor: 'pointer',
-          }}
-        >
-          {camMode === 'third' ? '🎥 1st Person' : '🎥 3rd Person'}
-        </button>
+        <div style={{ position: 'absolute', top: 52, right: 10, zIndex: 6, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {[
+            ['DESIGN', () => setShowDesign((v) => !v)],
+            ['INFO', () => { setShowInfo(true); setTimeout(() => setShowInfo(false), 7000); }],
+            [camMode === 'third' ? '1ST' : '3RD', () => setCamMode((m) => (m === 'third' ? 'first' : 'third'))],
+          ].map(([label, fn]) => (
+            <button key={label} type="button" onClick={fn} style={{ width: 56, height: 56, borderRadius: '50%', background: 'rgba(15,23,42,.88)', color: '#f8fafc', border: '2px solid #f59e0b', fontSize: label === 'DESIGN' ? 10 : 12, fontWeight: 800, cursor: 'pointer' }}>{label}</button>
+          ))}
+        </div>
+      )}
+      {showInfo && (
+        <div style={{ position: 'absolute', top: 120, left: 16, right: 80, zIndex: 8, background: 'rgba(15,23,42,.94)', color: '#e2e8f0', borderRadius: 16, padding: 14, fontSize: 13, lineHeight: 1.55 }}>
+          Joystick moves you — true directions. THROW when carrying, CATCH or BLOCK an incoming ball, DODGE when empty-handed.
+          Rush balls go live behind the attack line. A catch outs the thrower and returns a teammate. Center line is out. Arena is enclosed.
+        </div>
+      )}
+      {showDesign && (
+        <div style={{ position: 'absolute', top: 120, left: 16, right: 80, zIndex: 8, background: 'rgba(15,23,42,.96)', color: '#f8fafc', borderRadius: 16, padding: 14, fontSize: 13 }}>
+          <div style={{ fontWeight: 800, marginBottom: 8 }}>DESIGN</div>
+          {[['blue', 'Your kit', ['#3b82f6', '#22c55e', '#a855f7', '#f8fafc']], ['red', 'Foe kit', ['#ef4444', '#f59e0b', '#ec4899', '#111827']], ['ball', 'Foam ball', ['#dc2626', '#f59e0b', '#22c55e', '#3b82f6']]].map(([key, label, cols]) => (
+            <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+              <span style={{ width: 72 }}>{label}</span>
+              {cols.map((c) => (
+                <button key={c} type="button" aria-label={`${label} ${c}`} onClick={() => setDesign((d) => ({ ...d, [key]: c }))}
+                  style={{ width: 34, height: 34, borderRadius: '50%', background: c, border: design[key] === c ? '3px solid #fbbf24' : '2px solid #475569', cursor: 'pointer' }} />
+              ))}
+            </div>
+          ))}
+          <button type="button" onClick={() => setShowDesign(false)} style={{ marginTop: 4, background: '#f59e0b', color: '#111827', border: 'none', borderRadius: 999, padding: '8px 20px', fontWeight: 800, cursor: 'pointer' }}>DONE</button>
+        </div>
       )}
 
       {/* Controls: joystick bottom-left, THROW bottom-right */}
@@ -776,12 +871,12 @@ export default function DodgeballPage() {
             style={{
               position: 'absolute', right: 20, bottom: 32, zIndex: 6, width: 104, height: 104, borderRadius: '50%',
               border: '3px solid #f8fafc', cursor: 'pointer', fontSize: 19, fontWeight: 800,
-              background: hud.blockPrompt ? '#38bdf8' : hud.catchPrompt ? '#ef4444' : hud.carrying ? '#f59e0b' : '#94a3b8',
+              background: hud.blockPrompt ? '#38bdf8' : hud.catchPrompt ? '#ef4444' : hud.carrying ? '#f59e0b' : '#22c55e',
               color: hud.blockPrompt || hud.catchPrompt ? '#fff' : '#111827',
               transform: hud.blockPrompt || hud.catchPrompt ? 'scale(1.08)' : 'none',
             }}
           >
-            {hud.blockPrompt ? 'BLOCK!' : hud.catchPrompt ? 'CATCH!' : 'THROW'}
+            {hud.actLabel || 'THROW'}
           </button>
         </>
       )}

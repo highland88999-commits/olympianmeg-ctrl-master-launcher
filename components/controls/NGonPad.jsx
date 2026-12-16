@@ -154,12 +154,12 @@ export default function NGonPad({
     const next = {};
     pad.controls.forEach((c, i) => {
       const pos = labelPosition(i, sides, LABEL_R);
-      if (pos.anchor === 'middle') return;
+      if (pos.anchor === 'middle') { const cx = rect.left + rect.width / 2; if (cx - estW / 2 < 2) next[c.key] = 'start'; else if (cx + estW / 2 > vw - 2) next[c.key] = 'end'; return; }
       const lines = splitLabel(c.shortLabel || c.label);
       const fontSize = lines.some((l) => l.length > 9) ? 9 : 10.5;
       // font-black advance + letter-spacing, estimated wide on
       // purpose: flipping a label one frame early beats clipping it.
-      const estW = Math.max(...lines.map((l) => l.length)) * fontSize * 0.78 + 4;
+      const estW = Math.min(76, Math.max(...lines.map((l) => l.length)) * fontSize * 0.9 + 8);
       const anchorPx = rect.left + ((50 + pos.x) / 100) * rect.width;
       if (pos.anchor === 'start' && anchorPx + 4 + estW > vw - 2) next[c.key] = 'end';
       else if (pos.anchor === 'end' && anchorPx - 4 - estW < 2) next[c.key] = 'start';
@@ -352,13 +352,13 @@ export default function NGonPad({
               top: `calc(50% + ${pos.y}%)`,
               transform: `translate(${anchor === 'start' ? '4px' : anchor === 'end' ? 'calc(-100% - 4px)' : '-50%'}, -50%)`,
               textAlign: anchor === 'end' ? 'right' : anchor === 'start' ? 'left' : 'center',
-              fontSize: lines.some((l) => l.length > 9) ? 9 : 10.5,
+              fontSize: lines.some((l) => l.length > 11) ? 7.5 : lines.some((l) => l.length > 9) ? 8.5 : 10,
               lineHeight: 1.15,
               letterSpacing: '0.04em',
               color: rt.lit ? '#fca5a5' : rt.dark ? 'rgba(255,255,255,0.35)' : '#fff',
               opacity: rt.dark ? 0.6 : engaged ? 1 : 0.75,
               textShadow: '0 1px 3px rgba(0,0,0,0.9), 0 0 8px rgba(0,0,0,0.7)',
-              whiteSpace: 'nowrap',
+              whiteSpace: 'normal', maxWidth: 76, overflowWrap: 'break-word',
             }}
           >
             {lines.map((l, li) => (

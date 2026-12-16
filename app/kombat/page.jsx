@@ -41,6 +41,17 @@ import {
 // border fallback. When uploads land, resolve their URLs here and
 // pass them through — the pads take wraps with no further changes.
 const KOMBAT_WRAP = null;
+const LETTER_WRAP = { backgroundImage: 'linear-gradient(180deg,#fde68a 0%,#f59e0b 38%,#991b1b 72%,#450a0a 100%)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', filter: 'drop-shadow(0 2px 10px rgba(255,30,30,.45))' };
+function MuteOrb() {
+  const [muted, setMuted] = useState(() => { try { return localStorage.getItem('kombat-muted') === '1'; } catch { return false; } });
+  return (
+    <button type="button" aria-label={muted ? 'Unmute sound' : 'Mute sound'}
+      onClick={() => { const n = !muted; setMuted(n); try { localStorage.setItem('kombat-muted', n ? '1' : '0'); } catch {} }}
+      style={{ position: 'absolute', top: 'max(0.6rem, env(safe-area-inset-top))', right: 56, zIndex: 30, width: 40, height: 40, borderRadius: '50%', background: 'rgba(15,23,42,.88)', color: '#fff', border: '2px solid #f59e0b', fontSize: 16, cursor: 'pointer' }}>
+      {muted ? '🔇' : '🔊'}
+    </button>
+  );
+}
 
 /** Per-Powers-pad runtime state: wedge cooldown shades + Fatality.
  *  deniedIdx >= 0 flashes that special's wedge DARK — the pad's own
@@ -260,8 +271,9 @@ function FighterCell({ f, entry, ringClass, onTap }) {
           <span className="px-1 text-center text-[8px] font-black tracking-[0.25em] text-white/35">{LOCKED_LABEL}</span>
         </span>
       ) : (
-        <span className="mb-1 flex aspect-square w-full items-center justify-center rounded-md bg-white/[0.04]">
-          <span className="text-lg font-black text-white/25">{f.name.charAt(0)}</span>
+        <span className="mb-1 flex aspect-square w-full flex-col items-center justify-center gap-1 rounded-md" style={{ background: f.franchise === 'Hawkins' ? 'linear-gradient(160deg,#1e293b,#7f1d1d 70%,#f59e0b)' : 'linear-gradient(160deg,#312e81,#7f1d1d)' }}>
+          <span className="text-2xl font-black text-white/90" style={{ textShadow: '0 2px 8px rgba(0,0,0,.8)' }}>{f.name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</span>
+          <span className="px-1 text-center text-[8px] font-black tracking-[0.2em] text-white/70">{f.franchise.toUpperCase()}</span>
         </span>
       )}
       <span className={`block px-0.5 pb-0.5 ${locked ? 'text-white/40' : ''}`}>{f.name}</span>
@@ -507,6 +519,7 @@ function FightScreen({ config, onExit, onReloadArena }) {
       `}</style>
 
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
+      <MuteOrb />
 
       {/* HUD */}
       <div
@@ -703,10 +716,11 @@ function SelectScreen({ mode, setMode, onFight }) {
   );
 
   return (
-    <div className="min-h-screen bg-[#0a0a12] text-white" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))', paddingBottom: 'calc(13rem + env(safe-area-inset-bottom))' }}>
-      <div className="px-4">
+    <div className="relative h-[100dvh] overflow-hidden text-white" style={{ background: 'linear-gradient(rgba(10,10,18,.88),rgba(10,10,18,.94)), url(/images/hockey/hockey-menu-bg.webp) center/cover' }}>
+      <MuteOrb />
+      <div className="h-full overflow-y-auto px-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))', paddingBottom: 'calc(11rem + env(safe-area-inset-bottom))', WebkitOverflowScrolling: 'touch' }}>
         <div className="text-center">
-          <h1 className="text-4xl font-black tracking-tight text-red-500" style={{ textShadow: '0 0 24px rgba(255,30,30,.5)' }}>KOMBAT ARENA</h1>
+          <h1 className="text-4xl font-black tracking-tight" style={LETTER_WRAP}>KOMBAT ARENA</h1>
           <p className="mt-1 text-xs tracking-[0.3em] text-white/50">CHOOSE YOUR FIGHTER</p>
         </div>
 
@@ -951,10 +965,11 @@ function BrawlSetupScreen({ mode, setMode, onFight }) {
   const canFight = !!playerId;
 
   return (
-    <div className="min-h-screen bg-[#0a0a12] text-white" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))', paddingBottom: 'calc(13rem + env(safe-area-inset-bottom))' }}>
-      <div className="px-4">
+    <div className="relative h-[100dvh] overflow-hidden text-white" style={{ background: 'linear-gradient(rgba(10,10,18,.88),rgba(10,10,18,.94)), url(/images/hockey/hockey-menu-bg.webp) center/cover' }}>
+      <MuteOrb />
+      <div className="h-full overflow-y-auto px-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))', paddingBottom: 'calc(11rem + env(safe-area-inset-bottom))', WebkitOverflowScrolling: 'touch' }}>
         <div className="text-center">
-          <h1 className="text-4xl font-black tracking-tight text-red-500" style={{ textShadow: '0 0 24px rgba(255,30,30,.5)' }}>KOMBAT ARENA</h1>
+          <h1 className="text-4xl font-black tracking-tight" style={LETTER_WRAP}>KOMBAT ARENA</h1>
           <p className="mt-1 text-xs tracking-[0.3em] text-white/50">BRAWL MODE · EVERY FIGHTER FOR THEMSELVES</p>
         </div>
 
@@ -1365,6 +1380,7 @@ function BrawlFightScreen({ config, onExit, onReloadArena }) {
       `}</style>
 
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
+      <MuteOrb />
 
       {/* HUD */}
       <div
@@ -1395,13 +1411,10 @@ function BrawlFightScreen({ config, onExit, onReloadArena }) {
             <span className="mt-1 text-[10px] font-bold tracking-widest text-white/50">BEST OF {hud.bestOf}</span>
           </div>
         </div>
-        {hud.targetName && !hud.eliminated ? (
-          <div className="mt-1 text-center text-[11px] font-bold tracking-widest text-amber-200/90">🎯 {hud.targetName}</div>
-        ) : null}
-        {hud.eliminated ? (
-          <div className="mt-1 text-center text-[11px] font-black tracking-[0.25em] text-red-400">ELIMINATED — SPECTATING</div>
-        ) : null}
-        <div className="mt-1 flex justify-end">
+        <div className="mt-1 flex items-center justify-between gap-2">
+          <div className="min-w-0 truncate rounded-full bg-black/60 px-3 py-1 text-[11px] font-bold tracking-widest text-amber-200/90">
+            {hud.eliminated ? 'ELIMINATED — SPECTATING' : hud.targetName ? `🎯 ${hud.targetName}` : ' '}
+          </div>
           <button
             aria-label="Quit fight"
             className="flex h-9 w-9 items-center justify-center rounded-full border border-white/30 bg-black/60 text-sm text-white/80"

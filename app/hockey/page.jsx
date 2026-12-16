@@ -33,7 +33,7 @@ import {
   serializeSnapshot, applySnapshot, mergeInputs, isValidRoomCode, isStale,
   takeover, promoteGuestToHost, GUEST_SILENCE_MS, HOST_SILENCE_MS,
 } from './pvp-sync.js';
-import { cachedMaps, iceMaps, crowdMaps, netTexture, jerseyMaps, makeCrowd, hashString, breathScale, breathTilt, phaseFor } from '@/lib/sports/cgi.js';
+import { cachedMaps, iceMaps, crowdMaps, netTexture, jerseyMaps, mulberry32, hashString, breathScale, breathTilt, phaseFor } from '@/lib/sports/cgi.js';
 
 // Jerseys read at phone distance: the fabric weave + this much self-glow.
 const JERSEY_EMISSIVE = 0.3;
@@ -130,6 +130,7 @@ export default function HockeyPage() {
   // Mode: AI game (default) or player-vs-player over a room code.
   const [mode, setMode] = useState('ai');
   // PvP lobby state: idle → creating/joining → lobby → playing.
+  const [showLeave, setShowLeave] = useState(false);
   const [pvp, setPvp] = useState({ stage: 'idle', code: '', joinCode: '', error: '', banner: '', friendIn: false, myJerseyPicked: false });
   const pvpRef = useRef({ role: null, sync: null, room: null, playerId: null, guestInput: null, guestInputAt: 0, lastStateAt: 0, lastStateSend: 0, lastInputSend: 0, guestGone: false, promoted: false });
   // The local human's skater: 'you' (Blue C) solo/host, 'red-c' (Red C) guest.
@@ -540,10 +541,31 @@ export default function HockeyPage() {
     for (const sz of [-1, 1]) {
       for (let x = -17; x <= 17; x += 1.2) crowdSpots.push([x, 4.5, sz * 35]);
     }
-    const crowd = makeCrowd(scene, {
-      seed: 0xc0d, spots: crowdSpots,
-      palette: ['#832525', '#204887', '#875706', '#136c34', '#5c2f88', '#888a8b'],
-    });
+    // Seated crowd figures (torso/head/thighs/arms), not capsules.
+    const crowdParts = [];
+    {
+      const rng = mulberry32(0xc0d);
+      const palette = ['#832525', '#204887', '#875706', '#136c34', '#5c2f88', '#888a8b'];
+      const skins = ['#d9a066','#b07a4a','#e8b98a','#8a5a33'];
+      const crowdGroup = new THREE.Group(); scene.add(crowdGroup);
+      for (const [x, y, z] of crowdSpots) {
+        const fan = new THREE.Group();
+        const shirt = new THREE.MeshStandardMaterial({ color: palette[Math.floor(rng()*palette.length)], roughness: .9 });
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(.44,.58,.28), shirt); torso.position.y=.48; fan.add(torso);
+        const headM = new THREE.Mesh(new THREE.SphereGeometry(.17,10,8), new THREE.MeshStandardMaterial({color:skins[Math.floor(rng()*skins.length)],roughness:.7}));
+        headM.position.y=.98; fan.add(headM);
+        for (const sx of [-1,1]) {
+          const thigh = new THREE.Mesh(new THREE.BoxGeometry(.16,.16,.48), new THREE.MeshStandardMaterial({color:'#1f2937',roughness:.9}));
+          thigh.position.set(sx*.13,.14,.3); fan.add(thigh);
+          const arm = new THREE.Mesh(new THREE.CylinderGeometry(.05,.045,.45,6), shirt);
+          arm.position.set(sx*.3,.5,.05); arm.rotation.z=sx*.3; fan.add(arm);
+        }
+        fan.position.set(x,y,z);
+        fan.rotation.y = Math.atan2(-x,-z);
+        crowdGroup.add(fan); crowdParts.push({fan,phase:rng()*6.28,baseY:y});
+      }
+    }
+    const crowd = { update(t){ for(const c of crowdParts) c.fan.position.y=c.baseY+Math.abs(Math.sin(t*2+c.phase))*.06; }, startWave(){} };
     // Hanging scoreboard at the FAR end (order 1 — NO OVERLAP): the old
     // board hung over centre ice and swung across the screen, covering
     // the upper play area. At the far end (z = -33) it is always in the
@@ -563,16 +585,16 @@ export default function HockeyPage() {
     });
     const sbSideMat = new THREE.MeshStandardMaterial({ color: '#0a1020', roughness: 0.6 });
     const boardBox = new THREE.Mesh(
-      new THREE.BoxGeometry(8, 4, 1.2),
+      new THREE.BoxGeometry(7, 3.2, 1.2),
       [sbSideMat, sbSideMat, sbSideMat, sbSideMat, sbFaceMat, sbFaceMat]
     );
-    boardBox.position.set(0, 5.0, -(RINK_L / 2 + 3));
+    boardBox.position.set(0, 4.1, -(RINK_L / 2 + 3));
     scene.add(boardBox);
     const boardTrim = new THREE.Mesh(
-      new THREE.BoxGeometry(8.1, 0.14, 1.3),
+      new THREE.BoxGeometry(7.1, 0.14, 1.3),
       new THREE.MeshStandardMaterial({ color: '#fbbf24', emissive: '#fbbf24', emissiveIntensity: 1.2 })
     );
-    boardTrim.position.set(0, 7.05, -(RINK_L / 2 + 3));
+    boardTrim.position.set(0, 5.75, -(RINK_L / 2 + 3));
     scene.add(boardTrim);
     const cableMat = new THREE.MeshBasicMaterial({ color: '#334155' });
     for (const cx of [-2.5, 2.5]) {
@@ -667,6 +689,9 @@ export default function HockeyPage() {
           // material array, so the old traverse would silently skip it).
           if (model.userData.setTeamColor) model.userData.setTeamColor(color);
           if (model.userData.setTeamEmissive) model.userData.setTeamEmissive(color, JERSEY_EMISSIVE);
+          // Black pants, always (Merlin): pants material is index 1.
+          const pants = model.userData.teamMaterials && model.userData.teamMaterials[1];
+          if (pants) { pants.color.set('#0a0a0a'); if (pants.emissive) { pants.emissive.set('#000000'); pants.emissiveIntensity = 0; } }
         }
       }
       const shell = g.userData.shell;
@@ -747,12 +772,12 @@ export default function HockeyPage() {
     // soft glow disc under it, and fading ghost discs when it flies loose
     // and fast — the small black disc was nearly invisible on grey ice.
     const puck = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.36, 0.36, 0.15, 12),
+      new THREE.CylinderGeometry(0.19, 0.19, 0.09, 16),
       new THREE.MeshStandardMaterial({ color: '#111111', roughness: 0.6 })
     );
     scene.add(puck);
     const puckRim = new THREE.Mesh(
-      new THREE.RingGeometry(0.30, 0.36, 20),
+      new THREE.RingGeometry(0.20, 0.24, 24),
       new THREE.MeshBasicMaterial({ color: '#fbbf24', side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthTest: false })
     );
     puckRim.rotation.x = -Math.PI / 2;
@@ -760,7 +785,7 @@ export default function HockeyPage() {
     puckRim.renderOrder = 998;
     scene.add(puckRim);
     const puckGlow = new THREE.Mesh(
-      new THREE.CircleGeometry(0.55, 20),
+      new THREE.CircleGeometry(0.32, 20),
       new THREE.MeshBasicMaterial({ color: '#fbbf24', transparent: true, opacity: 0.18, depthWrite: false })
     );
     puckGlow.rotation.x = -Math.PI / 2;
@@ -769,7 +794,7 @@ export default function HockeyPage() {
     const puckGhosts = [];
     for (let gi = 0; gi < 5; gi++) {
       const ghost = new THREE.Mesh(
-        new THREE.CircleGeometry(0.36, 16),
+        new THREE.CircleGeometry(0.19, 16),
         new THREE.MeshBasicMaterial({ color: '#fbbf24', transparent: true, opacity: 0, depthWrite: false })
       );
       ghost.rotation.x = -Math.PI / 2;
@@ -779,7 +804,7 @@ export default function HockeyPage() {
     }
     const puckTrail = []; // ring buffer of recent puck positions (oldest first)
     const puckShadow = new THREE.Mesh(
-      new THREE.CircleGeometry(0.34, 16),
+      new THREE.CircleGeometry(0.2, 16),
       new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.3, depthWrite: false })
     );
     puckShadow.rotation.x = -Math.PI / 2;
@@ -1565,7 +1590,7 @@ export default function HockeyPage() {
             <div style={{ color: team === 'blue' ? '#60a5fa' : '#f87171', fontWeight: 800, fontSize: 13, marginBottom: 8 }}>
               {team === 'blue' ? '🔵 BLUE' : '🔴 RED'}{editable ? '' : ' · friend picks'}
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 72px)', gap: 10, justifyContent: 'center' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 58px)', gap: 10, justifyContent: 'center' }}>
               {HOCKEY_JERSEYS.map((j) => {
                 const taken = j.productId === otherPicked;
                 const selected = j.productId === picked;
@@ -1578,15 +1603,18 @@ export default function HockeyPage() {
                       onClick={() => pickJerseyFor(team, j.productId)}
                       title={taken ? `${j.name} — worn by the other team` : j.name}
                       style={{
-                        width: 72, height: 72, borderRadius: '50%', padding: 0,
+                        width: 58, height: 58, borderRadius: '50%', padding: 0,
                         cursor: disabled ? 'default' : 'pointer',
                         border: selected ? '3px solid #fbbf24' : '2px solid rgba(255,255,255,0.35)',
                         background: '#0f172a', overflow: 'hidden', opacity: taken ? 0.3 : 1,
                       }}
                     >
-                      <img src={j.image} alt={j.name} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                      <span style={{ display: 'flex', width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center', color: '#fbbf24', fontWeight: 800, fontSize: 15, position: 'relative' }}>
+                        {j.name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()}
+                        <img src={j.image} alt={j.name} onError={(e) => { e.currentTarget.style.display = 'none'; }} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                      </span>
                     </button>
-                    <div style={{ color: selected ? '#fbbf24' : '#cbd5e1', fontSize: 9, lineHeight: 1.2, textAlign: 'center', maxWidth: 72, overflow: 'hidden' }}>
+                    <div style={{ color: selected ? '#fbbf24' : '#cbd5e1', fontSize: 9, lineHeight: 1.2, textAlign: 'center', maxWidth: 58, overflow: 'hidden' }}>
                       {j.name.replace(' Hoodie', '')}
                     </div>
                   </div>
@@ -1603,35 +1631,46 @@ export default function HockeyPage() {
 
   return (
     <div ref={containerRef} style={{ position: 'relative', width: '100%', height: '100dvh', overflow: 'hidden', background: '#0a1628' }}>
-      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', pointerEvents: 'none' }}>
-        <div style={{ color: '#f8fafc', fontWeight: 800, fontSize: 16 }}>
-          🏒 HOCKEY <span style={{ fontWeight: 600 }}>{hud.blue}-{hud.red}</span>{' '}
-          <span style={{ fontSize: 13, color: periodColor }}>{hud.period} {hud.clock}</span>
+      <div style={{ position: 'absolute', top: 8, left: 8, right: 8, zIndex: 5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, pointerEvents: 'none' }}>
+        <div style={{ background: 'rgba(15,23,42,.88)', borderRadius: 999, padding: '7px 12px', color: '#f8fafc', fontWeight: 800, fontSize: 14, whiteSpace: 'nowrap' }}>
+          🏒 {hud.blue}-{hud.red} <span style={{ fontSize: 12, color: periodColor }}>{hud.period} {hud.clock}</span>
         </div>
-        <a href="/" style={{ color: '#94a3b8', fontSize: 13, textDecoration: 'none', pointerEvents: 'auto' }}>✕ Leave</a>
+        <button type="button" aria-label="Leave" onClick={() => setShowLeave(true)} style={{ pointerEvents: 'auto', width: 40, height: 40, borderRadius: '50%', background: 'rgba(15,23,42,.88)', color: '#f8fafc', border: '2px solid #475569', fontSize: 15, cursor: 'pointer', flexShrink: 0 }}>✕</button>
       </div>
+      {showLeave && (
+        <div style={{ position: 'absolute', inset: 0, zIndex: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(2,6,23,.72)', padding: 20 }}>
+          <div style={{ background: '#0f172a', border: '2px solid #334155', borderRadius: 20, padding: 20, textAlign: 'center', maxWidth: 320, width: '100%' }}>
+            <div style={{ color: '#f8fafc', fontWeight: 800, fontSize: 18, marginBottom: 6 }}>Leave the game?</div>
+            <div style={{ color: '#94a3b8', fontSize: 13, marginBottom: 16 }}>Your game ends here. Nothing is saved mid-period.</div>
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
+              <button type="button" onClick={() => setShowLeave(false)} style={{ background: '#16a34a', color: '#fff', border: 'none', borderRadius: 999, padding: '12px 22px', fontWeight: 800, cursor: 'pointer' }}>KEEP PLAYING</button>
+              <a href="/" style={{ background: '#dc2626', color: '#fff', borderRadius: 999, padding: '12px 22px', fontWeight: 800, textDecoration: 'none' }}>LEAVE</a>
+            </div>
+          </div>
+        </div>
+      )}
       {/* Round 5 (order 7): the toast sits at the BOTTOM, above the orbs —
           the old top:44 pill covered the header and overlapped the
           jumbotron, and a stale 'Saved!' sat there for whole games. */}
       {hud.message && !hud.winner && (
-        <div style={{ position: 'absolute', bottom: 180, left: 0, right: 0, zIndex: 5, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
+        <div style={{ position: 'absolute', top: 56, left: 12, right: 12, zIndex: 5, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
           <div style={{ background: 'rgba(15,23,42,0.85)', color: '#fbbf24', padding: '6px 14px', borderRadius: 999, fontSize: 14, fontWeight: 700 }}>{hud.message}</div>
         </div>
       )}
       {hud.youPenalty > 0 && (
-        <div style={{ position: 'absolute', top: 80, left: 0, right: 0, zIndex: 5, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
+        <div style={{ position: 'absolute', top: 100, left: 0, right: 0, zIndex: 5, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
           <div style={{ background: 'rgba(127,29,29,0.9)', color: '#fff', padding: '6px 14px', borderRadius: 999, fontSize: 13, fontWeight: 700 }}>
             ⏱️ Penalty box: {fmtClock(hud.youPenalty)}
           </div>
         </div>
       )}
       {hud.shootout && !hud.winner && (
-        <div style={{ position: 'absolute', top: 80, left: 12, zIndex: 5, background: 'rgba(15,23,42,0.85)', color: '#f8fafc', padding: '8px 12px', borderRadius: 12, fontSize: 13, fontWeight: 600 }}>
+        <div style={{ position: 'absolute', top: 100, left: 12, zIndex: 5, background: 'rgba(15,23,42,0.85)', color: '#f8fafc', padding: '8px 12px', borderRadius: 12, fontSize: 13, fontWeight: 600 }}>
           SO: 🔵 {hud.shootout.blueMade} — 🔴 {hud.shootout.redMade}
         </div>
       )}
       {pvp.banner && started && (
-        <div style={{ position: 'absolute', top: 116, left: 0, right: 0, zIndex: 5, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
+        <div style={{ position: 'absolute', top: 144, left: 0, right: 0, zIndex: 5, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
           <div style={{ background: 'rgba(15,23,42,0.9)', color: '#fbbf24', padding: '6px 14px', borderRadius: 999, fontSize: 13, fontWeight: 700 }}>{pvp.banner}</div>
         </div>
       )}
@@ -1640,10 +1679,10 @@ export default function HockeyPage() {
           are untouched inside the relative wrapper. Scrolls on a phone:
           the jersey picker is tall. */}
       {!started && !hud.winner && (
-        <div style={{ position: 'absolute', inset: 0, zIndex: 10, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, padding: 20, textAlign: 'center', overflowY: 'auto' }}>
+        <div style={{ position: 'absolute', inset: 0, zIndex: 10, display: 'flex', flexDirection: 'column', alignItems: 'center', padding: 12, textAlign: 'center', overflow: 'hidden' }}>
           <div aria-hidden="true" style={{ position: 'absolute', inset: 0, backgroundSize: 'cover', backgroundPosition: 'center', backgroundImage: 'url(/images/hockey/hockey-menu-bg.webp)' }} />
           <div aria-hidden="true" style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, rgba(0,0,0,0.72), rgba(0,0,0,0.55), rgba(0,0,0,0.88))' }} />
-          <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, textAlign: 'center', width: '100%', maxWidth: 380, paddingTop: 8 }}>
+          <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, textAlign: 'center', width: '100%', maxWidth: 380, maxHeight: '100%', overflowY: 'auto', WebkitOverflowScrolling: 'touch', background: 'rgba(2,6,23,.55)', borderRadius: 20, padding: '14px 10px 18px' }}>
           <div style={{ fontSize: 56 }}>🏒</div>
           <div style={{ color: '#f8fafc', fontSize: 28, fontWeight: 800 }}>ICE HOCKEY</div>
           <div style={{ color: '#cbd5e1', fontSize: 14, maxWidth: 340, lineHeight: 1.6 }}>
@@ -1653,8 +1692,8 @@ export default function HockeyPage() {
           </div>
           {/* Mode: AI game (default) or player-vs-player over a room code. */}
           <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" onClick={() => setMode('ai')} style={{ background: mode === 'ai' ? '#3b82f6' : '#1e293b', color: '#fff', border: mode === 'ai' ? '2px solid #fbbf24' : '2px solid #475569', borderRadius: 999, padding: '10px 18px', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>🤖 AI GAME</button>
-            <button type="button" onClick={() => setMode('pvp')} style={{ background: mode === 'pvp' ? '#3b82f6' : '#1e293b', color: '#fff', border: mode === 'pvp' ? '2px solid #fbbf24' : '2px solid #475569', borderRadius: 999, padding: '10px 18px', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>👥 PLAY A FRIEND</button>
+            <button type="button" onClick={() => setMode('ai')} style={{ background: mode === 'ai' ? 'linear-gradient(rgba(37,99,235,.82),rgba(37,99,235,.82)), url(/images/hockey/hockey-menu-bg.webp) center/cover' : 'linear-gradient(rgba(15,23,42,.85),rgba(15,23,42,.85)), url(/images/hockey/hockey-menu-bg.webp) center/cover', color: '#fff', border: mode === 'ai' ? '2px solid #fbbf24' : '2px solid #475569', borderRadius: 999, padding: '10px 18px', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>🤖 AI GAME</button>
+            <button type="button" onClick={() => setMode('pvp')} style={{ background: mode === 'pvp' ? 'linear-gradient(rgba(37,99,235,.82),rgba(37,99,235,.82)), url(/images/hockey/hockey-menu-bg.webp) center/cover' : 'linear-gradient(rgba(15,23,42,.85),rgba(15,23,42,.85)), url(/images/hockey/hockey-menu-bg.webp) center/cover', color: '#fff', border: mode === 'pvp' ? '2px solid #fbbf24' : '2px solid #475569', borderRadius: 999, padding: '10px 18px', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>👥 PLAY A FRIEND</button>
           </div>
           {mode === 'ai' && (
             <>
@@ -1733,14 +1772,14 @@ export default function HockeyPage() {
               <button
                 type="button"
                 onPointerDown={() => { audioRef.current.unlock(); passRef.current = true; }}
-                style={{ width: 72, height: 72, borderRadius: '50%', border: '2px solid #fff', cursor: 'pointer', fontSize: 13, fontWeight: 800, background: '#16a34a', color: '#fff' }}
+                style={{ width: 58, height: 58, borderRadius: '50%', border: '2px solid #fff', cursor: 'pointer', fontSize: 13, fontWeight: 800, background: '#16a34a', color: '#fff' }}
               >
                 PASS
               </button>
               <button
                 type="button"
                 onPointerDown={() => { audioRef.current.unlock(); checkRef.current = true; }}
-                style={{ width: 72, height: 72, borderRadius: '50%', border: '2px solid #fff', cursor: 'pointer', fontSize: 13, fontWeight: 800, background: '#dc2626', color: '#fff' }}
+                style={{ width: 58, height: 58, borderRadius: '50%', border: '2px solid #fff', cursor: 'pointer', fontSize: 13, fontWeight: 800, background: '#dc2626', color: '#fff' }}
               >
                 CHECK
               </button>

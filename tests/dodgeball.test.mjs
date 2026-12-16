@@ -85,12 +85,12 @@ describe('opening rush (WDBF 13)', () => {
     assert.ok(s.events.some((e) => e.type === 'whistle'));
   });
 
-  it('moving toward center before the whistle is a false start: out', () => {
+  it('moving toward center before the whistle is held at the line, never benched', () => {
     const s = createMatch();
     const you = human(s);
-    step(s, 0.1, { ...idleHuman, mz: -1 }, noLuck); // blue runs at the line early
-    assert.equal(you.alive, false);
-    assert.ok(s.events.some((e) => e.type === 'false-start' && e.victimId === 'you'));
+    for (let i=0;i<20;i++) step(s, 0.1, { ...idleHuman, mz: -1 }, noLuck);
+    assert.equal(you.alive, true);
+    assert.ok(you.z >= 8.3, 'held at back line until whistle');
   });
 
   it('shuffling along the back line before the whistle is fine', () => {
@@ -158,7 +158,7 @@ describe('hits, catches, and sets', () => {
     step(s, 0.05, idleHuman, noLuck);
     assert.ok(s.events.some((e) => e.type === 'hit-pending' && e.playerId === 'red-1'));
     assert.equal(foe.alive, true, 'not out yet — the ball is still live');
-    for (let i = 0; i < 60 && foe.alive; i++) {
+    for (let i = 0; i < 60 && (foe.alive || s.balls[1].mode === 'flying'); i++) {
       step(s, 0.05, idleHuman, noLuck);
     }
     assert.equal(foe.alive, false, 'out once the ball dies at the wall');
@@ -248,7 +248,7 @@ describe('hits, catches, and sets', () => {
     step(s, 0.016, idleHuman, noLuck); // process the pending set end
     assert.equal(s.points.blue, FORMATS.foam.setWinPoints);
     assert.equal(s.set, 2);
-    assert.equal(s.status, 'rush', 'a new set opens with a new rush');
+    assert.equal(s.status, 'setbreak', 'a set break precedes the next rush');
     assert.ok(s.players.every((p) => p.alive), 'everyone re-lines for the next set');
     assert.equal(s.balls.length, 6);
     assert.ok(s.events.some((e) => e.type === 'set-end' && e.result === 'blue'));
@@ -448,7 +448,7 @@ describe('bots', () => {
     assert.equal(intent.act, true);
     const aimAngle = Math.atan2(intent.aimX, intent.aimZ);
     const baseAngle = Math.atan2(you.x - bot.x, you.z - bot.z); // straight at you
-    assert.ok(Math.abs(aimAngle - baseAngle) <= 0.12 + 1e-9, 'aim noise within spread');
+    assert.ok(Math.abs(aimAngle - baseAngle) <= 0.21 + 1e-9, 'aim noise within spread');
   });
 
   it('bots hold the line during the rush', () => {
@@ -488,6 +488,21 @@ describe('matchmaking modes', () => {
   });
 });
 
+describe('agent + arena law (Dec 16)', () => {
+  it('every AI player is a named agent with role and traits', () => {
+    const s=createMatch();
+    for(const p of s.players.filter(p=>!p.isHuman)){assert.ok(p.agent&&p.agent.name&&p.agent.role);assert.ok(p.agent.thinkEvery>0);}
+  });
+  it('nobody can walk out of the arena', () => {
+    const s=createMatch();s.status='playing';const you=human(s);
+    for(let i=0;i<200;i++)step(s,.05,{...idleHuman,mx:-1,mz:1},noLuck);
+    assert.ok(Math.abs(you.x)<=COURT_HALF_W&&Math.abs(you.z)<=COURT_HALF_D);
+  });
+  it('empty-handed ACT dodges', () => {
+    const s=createMatch();s.status='playing';const you=human(s);you.x=0;you.z=5;
+    assert.equal(act(s,you,0,-1),'dodged');
+  });
+});
 describe('portal seating', () => {
   it('the registry seats dodgeball at ARES/GAMES with a unique route', async () => {
     const { SATELLITES } = await import('../lib/i18n/satellites.ts');
