@@ -695,6 +695,23 @@ export default function NycScene({ inputRef, modeRef, combatRef, registerFire, h
           const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, h, 5), steelM);
           spoke.position.y = h / 2 + 2; spoke.rotation.z = i * Math.PI / 6; g.add(spoke);
         }
+        // Coney Island park portal at the Wonder Wheel gate
+        // (Merlin, Dec 16 2026): glowing ring + sign south of the
+        // wheel; the NYC page shows the CONEY orb when near.
+        const portalRing = new THREE.Mesh(new THREE.TorusGeometry(5, 0.45, 8, 32),
+          new THREE.MeshBasicMaterial({ color: 0x35c4e8 }));
+        portalRing.position.set(0, 5.4, L.w / 2 + 9); g.add(portalRing);
+        const portalSignTex = canvasTex(512, 128, (ctx) => {
+          ctx.fillStyle = '#1a3a5c'; ctx.fillRect(0, 0, 512, 128);
+          ctx.fillStyle = '#ffd94d'; ctx.textAlign = 'center';
+          ctx.font = '800 54px system-ui, sans-serif';
+          ctx.fillText('CONEY ISLAND', 256, 62);
+          ctx.font = '600 34px system-ui, sans-serif'; ctx.fillStyle = '#bfeaf5';
+          ctx.fillText('amusement park portal', 256, 106);
+        });
+        const portalSign = new THREE.Mesh(new THREE.PlaneGeometry(17, 4.25),
+          new THREE.MeshBasicMaterial({ map: portalSignTex, side: THREE.DoubleSide }));
+        portalSign.position.set(0, 12.6, L.w / 2 + 9); g.add(portalSign);
       } else if (L.shape === 'hall') {
         if (spec) {
           // Walk-in hall: interior walls below (instanced), roof

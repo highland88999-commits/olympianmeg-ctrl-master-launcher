@@ -11,10 +11,10 @@ import * as THREE from 'three';
 import { useRouter } from 'next/navigation';
 
 const ATTRACTIONS = [
-  { key: 'rollercoaster', name: 'Rollercoaster', icon: '🎢', color: '#e74c3c', angle: 0 },
-  { key: 'merry-go-round', name: 'Merry-Go-Round', icon: '🎠', color: '#f472b6', angle: 90 },
-  { key: 'water-slide', name: 'Water Slide', icon: '🌊', color: '#00b4d8', angle: 180 },
-  { key: 'hall-of-mirrors', name: 'Hall of Mirrors', icon: '🪞', color: '#a855f7', angle: 270 },
+  { key: 'coney-island?ride=cyclone', name: 'Cyclone Coaster', icon: '🎢', color: '#e74c3c', angle: 0 },
+  { key: 'coney-island?ride=carousel', name: 'Carousel', icon: '🎠', color: '#f472b6', angle: 90 },
+  { key: 'coney-island?ride=water-slide', name: 'Water Slide', icon: '🌊', color: '#00b4d8', angle: 180 },
+  { key: 'coney-island?ride=hall-of-mirrors', name: 'Hall of Mirrors', icon: '🪞', color: '#a855f7', angle: 270 },
 ];
 
 export default function AttractionsComplexPage() {
