@@ -328,10 +328,10 @@ test('the database holds all 423 textures, unique ids, known statuses', () => {
   // platform — dark blue metallic)
   // + 36 Jupiter 1 graphics (registered Dec 8 ~09:00: planet 5 +
   // stations 5 + plots 4 + rigs 7 + crewdeck 3 + depot 2 + menu 10).
-  assert.equal(TEXTURE_DATABASE.length, 1205); // 1123 + 82 dec16 late+NYC mirror (Dec 16; verified 82/82)
+  assert.equal(TEXTURE_DATABASE.length, 1241); // 1205 + 36 NYC phases234/Paris (Dec 16; verified 36/36)
 
   const ids = TEXTURE_DATABASE.map((t) => t.id);
-  assert.equal(new Set(ids).size, 1205, 'ids are unique');
+  assert.equal(new Set(ids).size, 1241, 'ids are unique');
 
   for (const t of TEXTURE_DATABASE) {
     // A procedural entry (ghost-aura) has no file and no md5 —
