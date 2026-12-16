@@ -940,7 +940,7 @@ export default function Mars2Page() {
         .mars2 .stage { position: relative; margin: 10px 16px 0; border: 1px solid #5a3220; border-radius: 14px; overflow: hidden; height: min(62dvh, 560px); min-height: 320px; background: #000; }
         .mars2 .stage canvas { touch-action: none; }
         .mars2 .roverbar { position: absolute; left: 12px; top: ${12 + MARS2_COMPASS_TOP_OFFSET_PX}px; z-index: 5;
-          max-width: calc(100% - 92px);
+          max-width: min(50%, calc(100% - 92px));
           background: linear-gradient(rgba(16,7,3,0.93), rgba(16,7,3,0.93)); border: 1px solid ${ACCENT}; border-radius: 10px; padding: 10px 14px;
           font-size: 0.8rem; letter-spacing: 1px; color: #f0dcc8; }
         .mars2 .roverbar b { color: ${ACCENT}; }
@@ -1094,7 +1094,7 @@ export default function Mars2Page() {
             {showMineHint && (
               <div style={{ marginTop: 6, display: 'flex', gap: 8, alignItems: 'flex-start' }}>
                 <span>
-                  <b>⛏ NEW BUILDER?</b> The mines ride the compass up top — ⛏ IRON, ◆ SILICA, ⬡ TITAN, ❄ ICE, each with its distance. Turn until one sits under the ▼, walk at it, open BUILD inside the area. First mine in each area is free. Tap <b>i</b> on the compass for the full legend.
+                  <b>⛏ NEW BUILDER?</b> Follow a mine marker on the compass (⛏ ◆ ⬡ ❄ + distance), open BUILD inside the area — first mine free. Tap <b>i</b> for the legend.
                 </span>
                 <button
                   type="button" onClick={dismissMineHint}

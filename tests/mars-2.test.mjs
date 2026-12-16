@@ -505,7 +505,7 @@ describe('mars-2 fix round (Merlin, Nov 17, 2026 — all 10 findings)', () => {
   });
   it('the top strip cannot overlap: roverbar clears the fullscreen orb, Thule sits below it', () => {
     const page = read('app/mars-2/page.jsx');
-    assert.ok(page.includes('max-width: calc(100% - 92px)'), 'roverbar leaves room for the fullscreen orb');
+    assert.ok(page.includes('max-width: min(50%, calc(100% - 92px))'), 'roverbar leaves the right half to the Thule pill + fullscreen orb (Dec 16 overlap)');
     const scene = read('components/mars2/Mars2Scene.jsx');
     assert.ok(scene.includes('top: 96'), 'Thule pill sits in the second row, under the roverbar');
     assert.ok(!scene.includes('STICK / WASD'), 'no centred hint pill left to hide behind the roverbar');
@@ -646,7 +646,7 @@ describe('mars-2 outpost interior + red moon + sandstorms (Merlin, Nov 17, 2026)
     assert.ok(scene.includes('airlock tunnel'), 'an airlock tunnel stands outside the door');
     assert.ok(scene.includes('the portal: a glowing ring'), 'the portal ring marks the entry');
     assert.ok(scene.includes('#ff7a2a'), 'the ring glows orange');
-    assert.ok(scene.includes('torusGeometry args={[0.6, 0.06, 8, 24]}'), 'the ring is a torus (round 2: bigger, 0.6 m, framing the doorway)');
+    assert.ok(scene.includes('torusGeometry args={[0.68, 0.06, 8, 24]}'), 'the ring frames the widened doorway (0.68 m, Dec 16)');
     assert.ok(scene.includes('OUTPOST_DOOR_THETA'), 'a patch closes the wedge above the lintel');
   });
   it('outpostCollide: the walker walks in through the door, not through a wall', () => {
@@ -823,7 +823,7 @@ describe('mars-2 outpost round 2 (Merlin, Nov 17, 2026 — phone video ~23:37)',
     assert.ok(scene.includes('<Outpost profile={profile} walkerRef={walkerRef} outpostSiteOverride={outpostSiteOverride} nightFRef={nightFRef} />'), 'the outpost gets the walker ref (and the assigned site when the server has one) + the night factor (Merlin, Dec 6, 2026)');
     assert.ok(scene.includes('AIRLOCK_DOOR_OPEN_M'), 'the door opens on approach (1.5 m — tight, so it is closed at the 2.1 m spawn)');
     assert.ok(scene.includes('AIRLOCK_DOOR_OPEN_RAD'), 'the door swings open, flat to the wall');
-    assert.ok(scene.includes('torusGeometry args={[0.6, 0.06, 8, 24]}'), 'the portal ring is bigger (0.6 m) and frames the doorway');
+    assert.ok(scene.includes('torusGeometry args={[0.68, 0.06, 8, 24]}'), 'the portal ring frames the widened doorway (0.68 m, Dec 16)');
     assert.ok(scene.includes('lit lintel strip'), 'a lit lintel marks the entry after dark');
     assert.ok(scene.includes('#ffb37a'), 'the door strip + lintel glow amber');
   });
@@ -977,5 +977,44 @@ describe('mars-2 build mode (Merlin, Nov 17, 2026)', () => {
     for (const p of ['lib/economy/materials.js', 'lib/mars2/build-mode.js', 'components/mars2/BuildModeLayer.jsx', 'components/mars2/BuildPanel.jsx', 'tests/mars2-build-mode.test.mjs']) {
       assert.ok(fs.existsSync(path.join(repo, p)), `${p} must exist`);
     }
+  });
+});
+
+describe('Dec 16: entrance walks straight in, wind writing fades, HUD pile apart', () => {
+  const profile = generateMarsProfile(MARS2_SEED);
+  const site = outpostSite(profile);
+  const big = outpostLocalToWorld(-4, 0, site);
+
+  it('walk straight in from the door front, centre and off-line, slow-frame steps', () => {
+    for (const lz of [-0.6, -0.35, 0, 0.35, 0.6]) {
+      let p = outpostLocalToWorld(-11, lz, site);
+      for (let i = 0; i < 300; i++) {
+        const dx = big.x - p.x; const dz = big.z - p.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 0.05) break;
+        // 0.14 m = one walk substep at full speed; collide each step
+        p = outpostCollide(p.x + (dx / d) * 0.14, p.z + (dz / d) * 0.14, site, OUTPOST_WALKER_BODY_R_M);
+      }
+      assert.ok(Math.hypot(p.x - big.x, p.z - big.z) < 0.1,
+        `offset ${lz} local reaches the dome centre, no squeeze-right`);
+    }
+    assert.ok(OUTPOST_DOOR_CORRIDOR_HALF_M >= 0.6, 'corridor walks as wide as it looks');
+    assert.ok(OUTPOST_DOOR_HALF_ANGLE_RAD > OUTPOST_DOOR_WEDGE_RAD / 2, 'sector funnels wider than the wedge');
+  });
+
+  it('skirt and rim stop at the doorway; collision runs per substep', () => {
+    const scene = read('components/mars2/Mars2Scene.jsx');
+    assert.ok(scene.includes('-Math.PI / 2 + 0.22'), 'skirt gap centred on the door (-X)');
+    assert.ok(scene.includes('Math.PI * 2 - 0.44'), 'skirt + rim arcs leave the entrance open');
+    assert.ok(scene.includes('Collide EVERY substep'), 'per-substep collision pinned');
+  });
+
+  it('wind writing fades after 5 s, tap brings it back; labels clamp below the HUD band', () => {
+    const scene = read('components/mars2/Mars2Scene.jsx');
+    assert.ok(scene.includes('showFor5s'), 'wind pill show/fade law');
+    assert.ok(scene.includes('setTimeout(() => setShown(false), 5000)'), 'fades after 5 seconds');
+    assert.ok(scene.includes('onClick={showFor5s}'), 'tapping the area brings it back');
+    assert.ok(scene.includes("maxWidth: 'min(42%, 220px)'"), 'wind pill stays in the right zone, clear of the roverbar');
+    assert.ok(scene.includes('Math.max(232,'), 'world labels clamp below compass/roverbar/Thule/HP');
   });
 });

@@ -748,16 +748,16 @@ function AirlockDoor({ site, walkerRef, doorMat }) {
     pivot.rotation.y = angleRef.current;
   });
   return (
-    <group position={[-8.55, 0, -0.57]} ref={pivotRef}>
-      {/* the panel: 1.14 m wide, 1.74 m tall, hinged on the -Z post;
-          it spans the doorway (z -0.57..+0.57 from the hinge) */}
-      <mesh position={[0, 0.87, 0.57]}>
+    <group position={[-8.55, 0, -0.64]} ref={pivotRef}>
+      {/* the panel: 1.28 m wide, 1.74 m tall, hinged on the -Z post;
+          it spans the widened doorway (z -0.64..+0.64 from hinge) */}
+      <mesh position={[0, 0.87, 0.64]}>
         <meshStandardMaterial {...doorMat} />
-        <boxGeometry args={[0.08, 1.74, 1.14]} />
+        <boxGeometry args={[0.08, 1.74, 1.28]} />
       </mesh>
       {/* amber strip on the panel — the door reads after dark */}
-      <mesh position={[-0.05, 1.2, 0.57]}>
-        <boxGeometry args={[0.02, 0.06, 0.7]} />
+      <mesh position={[-0.05, 1.2, 0.64]}>
+        <boxGeometry args={[0.02, 0.06, 0.8]} />
         <meshBasicMaterial color="#ffb37a" />
       </mesh>
     </group>
@@ -865,15 +865,22 @@ function Outpost({ profile, walkerRef, outpostSiteOverride, nightFRef }) {
       {/* interior floor, hugging the dirt */}
       <mesh geometry={floorGeo} material={mats.floor} />
       {/* foundation skirts: the domes sit on the dirt, no daylight under the walls */}
+      {/* Big-dome skirt carries the SAME doorway gap as the shell
+          (Merlin, Dec 16: the unbroken skirt + rim ran straight
+          across the entrance at shin height — the door did not
+          read as an entrance). Cylinder theta: x=r·sinθ, z=r·cosθ,
+          so local -X (the door) is θ=-π/2; the gap is centred
+          there, wide enough for the airlock corridor. */}
       <mesh position={[-4, 0.12, 0]} material={mats.skirt}>
-        <cylinderGeometry args={[3.35, 3.45, 0.7, 32, 1, true]} />
+        <cylinderGeometry args={[3.35, 3.45, 0.7, 32, 1, true, -Math.PI / 2 + 0.22, Math.PI * 2 - 0.44]} />
       </mesh>
       <mesh position={[4, 0.12, 0]} material={mats.skirt}>
         <cylinderGeometry args={[2.55, 2.65, 0.7, 32, 1, true]} />
       </mesh>
       {/* glowing rims on the skirt tops — the outpost's feet read at night */}
-      <mesh position={[-4, 0.45, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[3.36, 0.035, 8, 48]} />
+      <mesh position={[-4, 0.45, 0]} rotation={[Math.PI / 2, 0, Math.PI + 0.22]}>
+        {/* rim arc stops at the doorway too (gap centred on -X) */}
+        <torusGeometry args={[3.36, 0.035, 8, 48, Math.PI * 2 - 0.44]} />
         <meshBasicMaterial color="#ff8a3c" />
       </mesh>
       <mesh position={[4, 0.45, 0]} rotation={[Math.PI / 2, 0, 0]}>
@@ -881,47 +888,47 @@ function Outpost({ profile, walkerRef, outpostSiteOverride, nightFRef }) {
         <meshBasicMaterial color="#ff8a3c" />
       </mesh>
       {/* airlock tunnel out of the big dome's door, facing the spawn */}
-      <mesh position={[-7.9, 0.87, -0.63]}>
+      <mesh position={[-7.9, 0.87, -0.70]}>
         <meshStandardMaterial {...redTube} />
         <boxGeometry args={[1.4, 1.74, 0.12]} />
       </mesh>
-      <mesh position={[-7.9, 0.87, 0.63]}>
+      <mesh position={[-7.9, 0.87, 0.70]}>
         <meshStandardMaterial {...redTube} />
         <boxGeometry args={[1.4, 1.74, 0.12]} />
       </mesh>
       <mesh position={[-7.9, 1.8, 0]}>
         <meshStandardMaterial {...redTube} />
-        <boxGeometry args={[1.4, 0.12, 1.38]} />
+        <boxGeometry args={[1.4, 0.12, 1.52]} />
       </mesh>
       <mesh position={[-7.9, floorY(-7.9, 0) + 0.05, 0]} material={mats.floor}>
-        <boxGeometry args={[1.4, 0.1, 1.26]} />
+        <boxGeometry args={[1.4, 0.1, 1.4]} />
       </mesh>
       {/* the portal: a glowing ring in the airlock mouth + frame posts.
           Round 2: the ring is bigger (0.6 m) so it frames the doorway
           instead of floating inside it, and a lit lintel strip marks
           the entry after dark — the portal must read as a door. */}
       <mesh position={[-8.62, 0.95, 0]} quaternion={doorQ} scale={[1, 1.4, 1]}>
-        <torusGeometry args={[0.6, 0.06, 8, 24]} />
+        <torusGeometry args={[0.68, 0.06, 8, 24]} />
         <meshBasicMaterial color="#ff7a2a" />
       </mesh>
       {/* the airlock door: closed by default, opens on approach —
           the interior is visible only from inside (or at the door). */}
       <AirlockDoor site={site} walkerRef={walkerRef} doorMat={redHull} />
-      <mesh position={[-8.62, 0.9, -0.62]}>
+      <mesh position={[-8.62, 0.9, -0.69]}>
         <meshStandardMaterial {...redMast} />
         <boxGeometry args={[0.1, 1.8, 0.1]} />
       </mesh>
-      <mesh position={[-8.62, 0.9, 0.62]}>
+      <mesh position={[-8.62, 0.9, 0.69]}>
         <meshStandardMaterial {...redMast} />
         <boxGeometry args={[0.1, 1.8, 0.1]} />
       </mesh>
       <mesh position={[-8.62, 1.8, 0]}>
         <meshStandardMaterial {...redMast} />
-        <boxGeometry args={[0.1, 0.12, 1.34]} />
+        <boxGeometry args={[0.1, 0.12, 1.48]} />
       </mesh>
       {/* lit lintel strip under the header — the doorway reads after dark */}
       <mesh position={[-8.62, 1.72, 0]}>
-        <boxGeometry args={[0.04, 0.04, 1.2]} />
+        <boxGeometry args={[0.04, 0.04, 1.34]} />
         <meshBasicMaterial color="#ffb37a" />
       </mesh>
       {/* lit windows — the domes read at night */}
@@ -1436,6 +1443,15 @@ function WalkerRig({ inputRef, mode, groundHeight, walkerRef, yawRef, pitchRef, 
         MARS_PLANET,
         groundHeight
       );
+      // Collide EVERY substep (Merlin, Dec 16): colliding once
+      // after up to 5 substeps let a slow frame carry the walker
+      // ~0.7 m in one jump — landing outside the door sector and
+      // getting ejected off the wall face unless they squeezed
+      // right. Per-substep, the corridor guides them straight in.
+      if (outpost) {
+        const c = outpostCollide(next.pos.x, next.pos.z, outpost, OUTPOST_WALKER_BODY_R_M);
+        next.pos.x = c.x; next.pos.z = c.z;
+      }
     }
     vyRef.current = next.vy;
     groundedRef.current = next.grounded;
@@ -1492,7 +1508,11 @@ function LabelProjector({ profile, roverRef, shipRef, labelRef, outpostSiteOverr
       const w = node.offsetWidth || 120;
       const h = node.offsetHeight || 17;
       const cx = Math.max(w / 2 + 6, Math.min(size.width - w / 2 - 6, sx));
-      const cy = Math.max(h / 2 + 6, Math.min(size.height - h / 2 - 6, sy));
+      // Labels clamp BELOW the HUD band (compass + roverbar/hint +
+      // Thule pill + HP, ~232 px — Merlin, Dec 16: 'ARES OUTPOST'
+      // collided with THULE WIND and the rover panel). A label
+      // whose anchor sits in the band floats at its lower edge.
+      const cy = Math.max(232, Math.min(size.height - h / 2 - 6, sy));
       node.style.transform = `translate(${cx}px, ${cy}px) translate(-50%, -50%)`;
       node.style.visibility = 'visible';
     };
@@ -1886,28 +1906,53 @@ function SceneContent({ profile, timeOfDay, mode, inputRef, roverCmd, onRoverCha
 function ThuleWindPill() {
   const [wind, setWind] = useState(() => thuleWindAt(Date.now()));
   const [storm, setStorm] = useState(() => sandstormAt(Date.now()));
+  // The writing fades out (Merlin, Dec 16): shown for 5 s on
+  // arrival and whenever its area is tapped, then it fades away
+  // leaving a faint 🌬 so the tap target stays findable. The
+  // button keeps its full hit area while faded.
+  const [shown, setShown] = useState(true);
+  const fadeTimer = useRef(null);
+  const showFor5s = () => {
+    setShown(true);
+    if (fadeTimer.current) clearTimeout(fadeTimer.current);
+    fadeTimer.current = setTimeout(() => setShown(false), 5000);
+  };
   useEffect(() => {
     const id = setInterval(() => {
       setWind(thuleWindAt(Date.now()));
       setStorm(sandstormAt(Date.now()));
     }, 1000);
-    return () => clearInterval(id);
+    showFor5s();
+    return () => { clearInterval(id); if (fadeTimer.current) clearTimeout(fadeTimer.current); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const kmh = msToKmh(wind.speed);
   const gauge = windGaugeState(kmh);
   const fill = gaugeFill01(kmh);
   return (
-    <div style={{
-      position: 'absolute', top: 96 + MARS2_COMPASS_TOP_OFFSET_PX, right: 10, zIndex: 5,
-      color: '#ffe3cc', fontSize: 11, letterSpacing: 2, textShadow: '0 1px 4px #000',
-      background: 'rgba(0,0,0,0.35)', padding: '6px 12px', borderRadius: 8,
-      pointerEvents: 'none', whiteSpace: 'nowrap',
-    }}>
-      🌬 THULE WIND {gauge.becalmed ? 'BECALMED' : `${kmh.toFixed(0)} km/h`} {windCompass(wind.bearingDeg)}{wind.gust > 0.6 ? ' · GUSTING' : ''}{storm.active ? ' · SANDSTORM' : ''}
-      <div style={{ marginTop: 4, height: 3, background: 'rgba(255,255,255,0.25)', borderRadius: 2 }} aria-label="Wind gauge">
+    <button
+      type="button"
+      onClick={showFor5s}
+      aria-label={`Thule wind ${gauge.becalmed ? 'becalmed' : `${kmh.toFixed(0)} kilometres per hour`} ${windCompass(wind.bearingDeg)} — tap to show the wind readout`}
+      title="Thule wind — tap to show"
+      style={{
+        position: 'absolute', top: 96 + MARS2_COMPASS_TOP_OFFSET_PX, right: 10, zIndex: 5,
+        maxWidth: 'min(42%, 220px)', minHeight: 44, textAlign: 'right',
+        color: '#ffe3cc', fontSize: 11, letterSpacing: 2, lineHeight: 1.35,
+        textShadow: '0 1px 4px #000', fontFamily: 'inherit',
+        background: shown ? 'rgba(0,0,0,0.35)' : 'transparent',
+        border: 'none', padding: '6px 12px', borderRadius: 8, cursor: 'pointer',
+        opacity: shown ? 1 : 0.35, transition: 'opacity 600ms ease, background 600ms ease',
+      }}
+    >
+      <span aria-hidden="true" style={{ opacity: shown ? 1 : 0, transition: 'opacity 600ms ease' }}>
+        THULE WIND {gauge.becalmed ? 'BECALMED' : `${kmh.toFixed(0)} km/h`} {windCompass(wind.bearingDeg)}{wind.gust > 0.6 ? ' · GUSTING' : ''}{storm.active ? ' · SANDSTORM' : ''}
+      </span>
+      <span aria-hidden="true"> 🌬</span>
+      <div style={{ marginTop: 4, height: 3, background: 'rgba(255,255,255,0.25)', borderRadius: 2, opacity: shown ? 1 : 0, transition: 'opacity 600ms ease' }} aria-label="Wind gauge">
         <div style={{ width: `${Math.round(fill * 100)}%`, height: '100%', background: '#ffb37a', borderRadius: 2 }} />
       </div>
-    </div>
+    </button>
   );
 }
 
@@ -1932,7 +1977,7 @@ function StormWarningBanner() {
   const ss = String(s % 60).padStart(2, '0');
   return (
     <div style={{
-      position: 'absolute', top: 172 + MARS2_COMPASS_TOP_OFFSET_PX, left: '50%', transform: 'translateX(-50%)', zIndex: 6,
+      position: 'absolute', top: 204 + MARS2_COMPASS_TOP_OFFSET_PX, left: '50%', transform: 'translateX(-50%)', zIndex: 6,
       color: '#fff3e0', fontSize: 12, fontWeight: 700, letterSpacing: 1.5,
       textShadow: '0 1px 4px #000', textAlign: 'center',
       background: 'rgba(160, 40, 0, 0.72)', padding: '8px 14px', borderRadius: 8,
@@ -1949,7 +1994,7 @@ function Mars2HpPill({ hp, maxHp }) {
   const color = pct > 0.5 ? '#ffe3cc' : pct > 0.25 ? '#ffb37a' : '#ff6a5a';
   return (
     <div style={{
-      position: 'absolute', top: 132 + MARS2_COMPASS_TOP_OFFSET_PX, right: 10, zIndex: 5,
+      position: 'absolute', top: 168 + MARS2_COMPASS_TOP_OFFSET_PX, right: 10, zIndex: 5,
       color, fontSize: 11, letterSpacing: 2, textShadow: '0 1px 4px #000',
       background: 'rgba(0,0,0,0.35)', padding: '6px 12px', borderRadius: 8,
       pointerEvents: 'none', whiteSpace: 'nowrap', fontWeight: 700,
