@@ -42,6 +42,7 @@ import { useRealmInfoFade } from '@/components/useRealmInfoFade';
 import { LandOfTheDeadReturnOrb, useLandOfTheDeadReturn } from "@/components/world/FloorDrop";
 import { fetchServerSouls, readSoulArrivals, seedSouls, WanderingSoulField } from "@/lib/land-of-the-dead/souls";
 import { copyForOrigin, readHuntState, writeHuntState, standingSouls, fireAtSpirits } from "@/lib/land-of-the-dead/spirits";
+import { recordAscension } from "@/lib/soul-control/population";
 
 // R3F scene loads client-side only (WebGL).
 const LandOfTheDeadScene = dynamic(() => import("./world3d"), {
@@ -181,10 +182,11 @@ export default function LandOfTheDeadPage() {
       setLastShot("Only ash. Face a spirit and fire again.");
       return;
     }
+    if (shot.killed) recordAscension(shot.target);
     writeHuntState(copy.key, shot.state);
     setHunt(shot.state);
     setLastShot(shot.killed
-      ? `You took the soul of ${shot.target.name}. ${shot.state.acquired} acquired beneath ${copy.label}.`
+      ? `You took the soul of ${shot.target.name} — its form ascends to Heaven. ${shot.state.acquired} acquired beneath ${copy.label}.`
       : `${shot.target.name} shudders — ${shot.hitsLeft} more hit${shot.hitsLeft === 1 ? "" : "s"}.`);
   }, [souls, hunt, copy.key, copy.label]);
 
@@ -272,9 +274,9 @@ export default function LandOfTheDeadPage() {
             onPointerDown={(e) => e.stopPropagation()}
             onClick={restoreInfo}
             className="absolute left-1/2 top-28 z-30 -translate-x-1/2 rounded-full border border-white/30 bg-black/60"
-            style={{ padding: "8px 16px", color: "#e8f2e4", fontSize: 12, letterSpacing: 2 }}
+            style={{ width: 56, height: 56, color: "#e8f2e4", fontSize: 11, letterSpacing: 1 }}
           >
-            INFO
+            i<br />INFO
           </button>
         )}
       </div>

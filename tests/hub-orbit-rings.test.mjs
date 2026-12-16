@@ -300,5 +300,5 @@ test('GodOrbitRings billboards the assembly and draws the exponential rings', ()
   // GOD-PLANET REALMS, Round 1 (Merlin, Dec 10, 2026): the rings also
   // carry the realm select — Apollo only, gated to hub_freeroam like
   // the ring-1 planet dives.
-  assert.ok(scene.includes("appState === 'hub_freeroam' ? onGodRealmSelect : null"), 'realm select gated to hub_freeroam');
+  assert.ok(/hub_freeroam.*on_bike.*on_glider.*onGodRealmSelect/.test(scene), 'realm select all god planets, hub modes');
 });

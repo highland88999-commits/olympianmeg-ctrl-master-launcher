@@ -2860,7 +2860,7 @@ function HubScene({
                 realm. The click is gated to hub_freeroam, the same gate as
                 the ring-1 planet dives; the other 23 planets have no
                 handler, exactly as before. */}
-            {!['diving_to_street', 'earth_roam'].includes(appState) && <GodOrbitRings angleViewRef={angleViewRef} onGodSelect={appState === 'hub_freeroam' ? onGodRealmSelect : null} />}
+            {!['diving_to_street', 'earth_roam'].includes(appState) && <GodOrbitRings angleViewRef={angleViewRef} onGodSelect={['hub_freeroam', 'on_bike', 'on_glider'].includes(appState) ? onGodRealmSelect : null} />}
             {/* THE HUB PORTALS (Merlin, 2026-11-13): two horizontal
                 nanite discs — Heaven above the tower top (locked
                 until 1 Nether Realm visit), Nether below Earth.

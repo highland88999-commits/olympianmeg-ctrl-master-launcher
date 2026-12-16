@@ -11,7 +11,11 @@ import {
   playingPortalKeys,
   portalBorderSpecForGod,
   portalVideoUrlFor,
-} from '../lib/god-realms/portal-media.js';
+  godRealmRoute,
+  godFromRealmSlug,
+  godRealmPortals,
+  godRealmPortalLayout,
+}  from '../lib/god-realms/portal-media.js';
 import { apolloPortals } from '../lib/god-realms/apollo.js';
 import { GOD_BANDS } from '../lib/god-orbits.js';
 
@@ -63,4 +67,21 @@ test('border spec is the planet exterior wrap identity per god', () => {
     assert.ok(portalBorderSpecForGod(b.god), b.god);
   }
   assert.equal(portalBorderSpecForGod('NOPE'), null);
+});
+
+test('all 24 god planets route to a realm, portals = concourse menu', async () => {
+  const { GOD_MENUS } = await import('../lib/god-menus.js');
+  assert.equal(GOD_MENUS.length, 24);
+  for (const menu of GOD_MENUS) {
+    assert.ok(godRealmRoute(menu.god), menu.god);
+    assert.equal(godFromRealmSlug(menu.god.toLowerCase()), menu.god);
+    const portals = godRealmPortals(menu.god);
+    assert.deepEqual(portals.map((p) => p.key), menu.satellites, menu.god);
+    for (const p of portals) assert.equal(p.route, `/${p.key}`);
+    const layout = godRealmPortalLayout(menu.god);
+    assert.equal(layout.length, portals.length);
+  }
+  assert.equal(godRealmRoute('APOLLO'), '/apollo-realm');
+  assert.equal(godRealmRoute('ARES'), '/god-realm/ares');
+  assert.equal(godRealmRoute('NOPE'), null);
 });

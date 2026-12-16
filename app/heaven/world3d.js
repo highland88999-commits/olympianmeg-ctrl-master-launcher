@@ -38,6 +38,8 @@ import {
 import DayNightRig from '@/components/DayNightRig';
 import StreamingGround from '@/components/afterlife/StreamingGround';
 import ShadeFigure from '@/components/afterlife/ShadeFigure';
+import GhostCreatureFigure from '@/components/afterlife/GhostCreatureFigure';
+import { heavenAscendedPosition } from '@/lib/land-of-the-dead/ghost-form';
 
 const STONE = '#e8e2d0';
 const PALE_STONE = '#ffffff';
@@ -671,7 +673,7 @@ export function CameraRig({playerRef, inputRef, onPortal, onRegion, reduced, onF
 
 // --- the whole scene ---------------------------------------------------------
 
-export function HeavenScene({playerRef, inputRef, onPortal, onRegion, reduced, onFloorDrop}) {
+export function HeavenScene({playerRef, inputRef, onPortal, onRegion, reduced, onFloorDrop, ascendedSouls = []}) {
   const world = useMemo(() => makeWorld(1337), []);
   return (
     <>
@@ -685,6 +687,10 @@ export function HeavenScene({playerRef, inputRef, onPortal, onRegion, reduced, o
       <WestRegion stones={world.blessedStones} drift={world.blessed} reduced={reduced} />
       <EastRegion pillars={world.goldenPillars}  drift={world.blessed}/>
       <NorthRegion pits={world.glassPonds} drift={world.blessed} reduced={reduced} />
+      {ascendedSouls.slice(0, 48).map((s, i) => { const pos = heavenAscendedPosition(i); return (
+        <group key={s.soulId || i} position={[pos.x, 0.4, pos.z]}>
+          <GhostCreatureFigure soul={s} seed={i} />
+        </group> ); })}
       <PortalArches />
       <EntryPortal />
       <Lights reduced={reduced} />

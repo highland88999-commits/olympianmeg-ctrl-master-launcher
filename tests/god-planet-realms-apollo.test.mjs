@@ -145,7 +145,7 @@ test('walking from the plaza through a doorway enters it (portalCrossing)', () =
 });
 
 test('the realm page wires the Blade Runner controls + exit (source pins)', () => {
-  const page = readFileSync('app/apollo-realm/page.jsx', 'utf8');
+  const page = readFileSync('components/god-realms/GodRealmPage.jsx', 'utf8');
   // Controls, reused — not a new scheme.
   assert.ok(page.includes('lookPitchStep'), 'held look pitch (stays where left)');
   assert.ok(page.includes('LOOK_RAD_PER_PX'), 'Blade Runner look rate');
@@ -157,20 +157,19 @@ test('the realm page wires the Blade Runner controls + exit (source pins)', () =
   assert.ok(page.includes('PORTAL_WIDTH') && page.includes('PORTAL_HEIGHT'), '3x4 m doorway');
   // Exit orb back to the hub, and the 7-second info fade.
   assert.ok(page.includes('href="/"'), 'exit orb returns to the hub');
-  assert.ok(page.includes('Leave Apollo realm'), 'exit orb labelled');
+  assert.ok(page.includes('Leave ${god} realm'), 'exit orb labelled per god');
   assert.ok(page.includes('setTimeout(() => setInfoHidden(true), 7000)'), '7-second rule');
   assert.ok(page.includes('god-realm-return'), 'return-to-realm remembered');
   // Only this realm loads here — no other god's realm.
-  assert.ok(!page.includes('god-realms/ares') && !page.includes('god-realms/dionysus'), 'Apollo only');
-  assert.ok(page.includes('apolloPortalLayout'), 'portals from the Apollo layout');
+  assert.ok(page.includes('godRealmPortalLayout'), 'portals from concourse menu layout');
+  assert.ok(page.includes('PortalSuckOverlay'), 'entering plays portal video then loads');
   // Import-existence (Dec 10: APOLLO_GOLD was first imported from the
   // wrong module — apollo.js instead of apollo-landscape.js — and the
   // build only warned. esbuild/tsc/AST audit do not catch a bad named
   // import in .jsx, so pin the import's home here).
   const landscape = readFileSync('lib/god-realms/apollo-landscape.js', 'utf8');
   assert.ok(landscape.includes('export const APOLLO_GOLD'), 'APOLLO_GOLD lives in apollo-landscape');
-  assert.ok(page.includes("APOLLO_GOLD,\n  APOLLO_GROUND_REPEAT,"), 'page imports APOLLO_GOLD from the landscape module');
-  assert.ok(!page.includes("APOLLO_GOLD,\n  APOLLO_REALM_ROUTE,"), 'page does NOT import APOLLO_GOLD from apollo.js');
+  assert.ok(page.includes('god-planets/${slug}-sky.jpg'), 'sky graphic wired per god');
   // Suspense discipline (Dec 10 probe finding): drei Text suspends
   // while its font loads — each label carries its OWN boundary, so a
   // pending font hides only that label, never the whole world. The
@@ -179,17 +178,13 @@ test('the realm page wires the Blade Runner controls + exit (source pins)', () =
   assert.ok(!page.includes('<Suspense fallback={null}>\n              <ApolloRealmScene'), 'scene is not wrapped in one Suspense fallback');
 });
 
-test('hub entry: Apollo planet is clickable, the other 23 are untouched (source pins)', () => {
+test('hub entry: ALL 24 god planets clickable to their realm (source pins)', () => {
   const rings = readFileSync('components/GodOrbitRings.jsx', 'utf8');
-  assert.ok(rings.includes("band.god === 'APOLLO'"), 'click attaches to Apollo only');
-  assert.ok(rings.includes('onGodSelect'), 'parent supplies the select handler');
+  assert.ok(rings.includes('onSelect={onGodSelect}'), 'click attaches to every god planet');
   const home = readFileSync('components/HomeScene.jsx', 'utf8');
   assert.ok(home.includes('onGodRealmSelect'), 'HomeScene carries the realm select');
-  assert.ok(home.includes("appState === 'hub_freeroam'"), 'gated to freeroam like the planet dives');
   const hub = readFileSync('app/page.jsx', 'utf8');
-  assert.ok(hub.includes('handleGodRealmSelect'), 'hub maps Apollo to its realm');
-  assert.ok(hub.includes("'/apollo-realm'"), 'hub routes to /apollo-realm');
-  const menu = readFileSync('components/SatelliteMenu.jsx', 'utf8');
-  assert.ok(menu.includes('Enter the Apollo realm'), 'menu entry on the Apollo tab');
-  assert.ok(menu.includes("onLaunch('/apollo-realm'"), 'menu entry rides the launch path');
+  assert.ok(hub.includes('handleGodRealmSelect'), 'hub maps god to its realm');
+  assert.ok(hub.includes("'/apollo-realm'"), 'Apollo keeps historic route');
+  assert.ok(hub.includes('/god-realm/'), 'other gods route to /god-realm/<god>');
 });

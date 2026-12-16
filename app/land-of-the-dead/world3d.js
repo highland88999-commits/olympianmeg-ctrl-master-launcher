@@ -72,6 +72,7 @@ import { useSceneContextGuard } from '@/components/SceneContextGuard';
 import RealmSkyDome from '@/components/RealmSkyDome';
 import StreamingGround from '@/components/afterlife/StreamingGround';
 import ShadeFigure from '@/components/afterlife/ShadeFigure';
+import GhostCreatureFigure from '@/components/afterlife/GhostCreatureFigure';
 import { makeMoonTexture } from '@/components/HubMoon';
 import { FLOOR_EMISSIVE_INTENSITY } from '@/lib/portal/realm-surfaces';
 import { floorVideoUrlForRealm, useNetherVideoTexture } from '@/lib/nether-realm/video-wraps';
@@ -325,14 +326,7 @@ function SoulFigures({ souls }) {
           position={[f.place.x, 0, f.place.z]}
           scale={[f.place.scale, f.place.scale, f.place.scale]}
         >
-          {/* Shroud + head, both in the ghost-aura wrap. The figure
-              stands 2.4 m tall with its hem on the ground. */}
-          <mesh position={[0, 1.2, 0]} material={auraMat}>
-            <coneGeometry args={[0.65, 2.2, 10]} />
-          </mesh>
-          <mesh position={[0, 2.45, 0]} material={auraMat}>
-            <sphereGeometry args={[0.2, 12, 12]} />
-          </mesh>
+          <GhostCreatureFigure soul={f.soul} seed={i} />
         </group>
       ))}
     </group>

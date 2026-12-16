@@ -1219,7 +1219,8 @@ function NexusHub() {
   // exactly as today (GodOrbitRings attaches the handler to Apollo
   // alone). Gated to hub_freeroam by the caller (HomeScene).
   const handleGodRealmSelect = useCallback((god) => {
-    if (god === 'APOLLO') router.push('/apollo-realm');
+    // All 24 god planets enter their realm (Merlin Dec 15 2026).
+    router.push(god === 'APOLLO' ? '/apollo-realm' : `/god-realm/${String(god).toLowerCase()}`);
   }, [router]);
 
   const satTubeDone = useCallback(() => {

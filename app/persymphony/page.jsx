@@ -293,7 +293,7 @@ export default function PersymphonyPage() {
       )}
 
       {/* Header */}
-      <div className="absolute left-0 right-0 p-4 sm:p-6 flex items-start justify-between pointer-events-none" style={{ top: 'max(3.5rem, calc(env(safe-area-inset-top) + 3rem))' }}>
+      <div className="absolute left-0 right-0 p-4 sm:p-6 flex items-start justify-between gap-3 pointer-events-none" style={{ top: 'max(3.5rem, calc(env(safe-area-inset-top) + 3rem))', paddingRight: '6.5rem', boxSizing: 'border-box' }}>
         <div>
           <h1 className="text-white text-xl sm:text-2xl font-black tracking-widest uppercase">
             Music Arena
@@ -360,12 +360,12 @@ export default function PersymphonyPage() {
       {/* Controls */}
       <div className="absolute bottom-0 left-0 right-0 p-4 sm:p-6 pb-[max(1rem,env(safe-area-inset-bottom))] z-10">
         <div
-          className="mx-auto max-w-3xl backdrop-blur border border-amber-400/25 rounded-xl px-4 py-3 flex flex-wrap items-center gap-x-5 gap-y-3"
+          className="mx-auto w-full max-w-3xl backdrop-blur border border-amber-400/25 rounded-xl px-3 py-3 flex flex-wrap items-center gap-x-3 gap-y-3"
           style={{
             backgroundImage: `url(${TILE})`,
             backgroundSize: '256px',
             backgroundColor: 'rgba(8,5,2,0.72)',
-            boxShadow: '0 0 32px rgba(232,185,60,0.08)',
+            boxShadow: '0 0 32px rgba(232,185,60,0.18)', boxSizing: 'border-box',
           }}
         >
           <button
@@ -388,32 +388,32 @@ export default function PersymphonyPage() {
             Arenas
           </button>
 
-          <label className="flex items-center gap-2 text-zinc-300 text-sm min-h-[44px]">
-            <span className="w-16 inline-flex items-center gap-1.5"><IconMetro />Tempo</span>
+          <label className="flex items-center gap-2 text-zinc-300 text-sm min-h-[44px] min-w-0 flex-1 basis-56">
+            <span className="w-14 shrink-0 inline-flex items-center gap-1"><IconMetro />Tempo</span>
             <input
               type="range"
               min="60"
               max="160"
               value={tempo}
               onChange={(e) => setTempo(Number(e.target.value))}
-              className="w-28 sm:w-36 accent-amber-400"
+              className="w-20 min-w-0 flex-1 sm:w-36 accent-amber-400"
               aria-label="Tempo"
             />
-            <span className="text-zinc-500 w-10 text-right">{tempo}</span>
+            <span className="text-zinc-400 w-8 shrink-0 text-right">{tempo}</span>
           </label>
 
-          <label className="flex items-center gap-2 text-zinc-300 text-sm min-h-[44px]">
-            <span className="w-16 inline-flex items-center gap-1.5"><IconSpark />Mood</span>
+          <label className="flex items-center gap-2 text-zinc-300 text-sm min-h-[44px] min-w-0 flex-1 basis-56">
+            <span className="w-14 shrink-0 inline-flex items-center gap-1"><IconSpark />Mood</span>
             <input
               type="range"
               min="0"
               max="100"
               value={Math.round(mood * 100)}
               onChange={(e) => setMood(Number(e.target.value) / 100)}
-              className="w-28 sm:w-36 accent-fuchsia-400"
+              className="w-20 min-w-0 flex-1 sm:w-36 accent-fuchsia-400"
               aria-label="Mood, calm to intense"
             />
-            <span className="text-zinc-500 w-16 text-right">
+            <span className="text-zinc-400 w-12 shrink-0 text-right">
               {mood < 0.34 ? 'Calm' : mood < 0.67 ? 'Steady' : 'Intense'}
             </span>
           </label>

@@ -1,0 +1,545 @@
+'use client';
+
+// components/god-realms/GodRealmPage.jsx — universal god-planet
+// realm (Merlin, Dec 15 2026): "same click-to-enter for ALL god
+// planets, portals incorporated based on concourse menu (each god
+// planet's portal set = its concourse menu destinations, paused
+// poster, click/enter plays video then loads)".
+//
+// ROOT CAUSE of empty Apollo portals: poster videos were DETACHED
+// elements with preload="metadata" awaited on loadeddata with a
+// 5 s timeout that SKIPPED the portal forever on timeout — on iOS
+// a detached metadata-only video may never decode a frame, so
+// every doorway stayed see-through shimmer. Fix: elements live in
+// the DOM (1px, invisible), texture is created at metadata, a
+// small seek forces frame decode, needsUpdate fires on
+// seeked/loadeddata/canplay, timeout never skips — late frames
+// still land. Posters rest PAUSED (bill discipline); entering
+// (walk-through or tap) plays the concourse suck-in video
+// fullscreen, destination preloading meanwhile, tap skips, then
+// loads. Same pattern all 24 gods; Apollo is the proof.
+//
+// Themed per god by catalogued graphics: <slug>-sky/-ground/
+// -centrepiece/-border.jpg (public/textures/god-planets).
+
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Text } from '@react-three/drei';
+import * as THREE from 'three';
+import OrbButton from '@/components/world/OrbButton';
+import PortalSuckOverlay from '@/components/concourse/PortalSuckOverlay';
+import { useWorldPersistence } from '@/components/world/WorldPersistence';
+import { REALM_INFO_FADE_MS } from '@/components/useRealmInfoFade';
+import { guardCanvasContext } from '@/lib/scene-context-guard';
+import { isOrbTouch, LOOK_RAD_PER_PX, lookPitchStep } from '@/lib/blade-runner/look';
+import { EYE_HEIGHT, RUN_SPEED, WALK_SPEED, stepPosition } from '@/lib/blade-runner/world';
+import { PORTAL_HEIGHT, PORTAL_WIDTH, portalCrossing } from '@/lib/blade-runner/interiors';
+import { APOLLO_SPAWN, APOLLO_TITLES } from '@/lib/god-realms/apollo';
+import { GOD_MENUS } from '@/lib/god-menus';
+import { GOD_BANDS } from '@/lib/god-orbits';
+import {
+  PORTAL_VIDEO_LOAD_STEP_MS,
+  borderGlowForDistance,
+  doorwayCoverFit,
+  godRealmPortalLayout,
+  godRealmRingRadius,
+  godRealmRoute,
+  portalVideoUrlFor,
+} from '@/lib/god-realms/portal-media';
+
+const STICK_RADIUS = 60;
+const GROUND_RADIUS = 400;
+const SKY_RADIUS = 800;
+
+function loadTex(url, repeat) {
+  const tex = new THREE.TextureLoader().load(url);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  if (repeat) {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeat[0], repeat[1]);
+  }
+  return tex;
+}
+
+function GodPortal({ portal, videoTex, borderTex, accent, onFrameMaterial, onTapPortal }) {
+  const half = PORTAL_WIDTH / 2;
+  const frameMat = (key) => (mat) => { if (mat) onFrameMaterial(portal.key, key, mat); };
+  const borderProps = borderTex
+    ? { map: borderTex, emissiveMap: borderTex, emissive: '#ffffff', emissiveIntensity: 0.6, roughness: 0.45, metalness: 0.35 }
+    : { color: accent, emissive: accent, emissiveIntensity: 0.55, roughness: 0.4, metalness: 0.6 };
+  const tap = (e) => { e.stopPropagation(); onTapPortal(portal); };
+  return (
+    <group position={[portal.x, 0, portal.z]} rotation={[0, portal.ry, 0]}>
+      <mesh position={[0, 0.09, 0]}>
+        <cylinderGeometry args={[2.4, 2.6, 0.18, 24]} />
+        <meshStandardMaterial ref={frameMat('plinth')} {...borderProps} />
+      </mesh>
+      <mesh position={[-half, PORTAL_HEIGHT / 2, 0]} onClick={tap}>
+        <boxGeometry args={[0.35, PORTAL_HEIGHT, 0.35]} />
+        <meshStandardMaterial ref={frameMat('left')} {...borderProps} />
+      </mesh>
+      <mesh position={[half, PORTAL_HEIGHT / 2, 0]} onClick={tap}>
+        <boxGeometry args={[0.35, PORTAL_HEIGHT, 0.35]} />
+        <meshStandardMaterial ref={frameMat('right')} {...borderProps} />
+      </mesh>
+      <mesh position={[0, PORTAL_HEIGHT + 0.17, 0]} onClick={tap}>
+        <boxGeometry args={[PORTAL_WIDTH + 0.7, 0.35, 0.35]} />
+        <meshStandardMaterial ref={frameMat('lintel')} {...borderProps} />
+      </mesh>
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0.03, 0]}>
+        <ringGeometry args={[2.0, 2.7, 40]} />
+        <meshBasicMaterial color={accent} transparent opacity={0.4} depthWrite={false} />
+      </mesh>
+      {/* Opaque backing so the doorway never reads see-through,
+          shimmer over it, paused poster frame over that. */}
+      <mesh position={[0, PORTAL_HEIGHT / 2, -0.04]} onClick={tap}>
+        <planeGeometry args={[PORTAL_WIDTH, PORTAL_HEIGHT]} />
+        <meshBasicMaterial color="#140b02" side={THREE.DoubleSide} fog={false} />
+      </mesh>
+      <mesh position={[0, PORTAL_HEIGHT / 2, -0.02]}>
+        <planeGeometry args={[PORTAL_WIDTH, PORTAL_HEIGHT]} />
+        <meshBasicMaterial color={accent} transparent opacity={0.28} side={THREE.DoubleSide} depthWrite={false} fog={false} />
+      </mesh>
+      {videoTex && (
+        <mesh position={[0, PORTAL_HEIGHT / 2, 0]} onClick={tap}>
+          <planeGeometry args={[PORTAL_WIDTH, PORTAL_HEIGHT]} />
+          <meshBasicMaterial map={videoTex} side={THREE.DoubleSide} toneMapped={false} fog={false} />
+        </mesh>
+      )}
+      <Suspense fallback={null}>
+        <Text
+          position={[0, PORTAL_HEIGHT + 1.4, 0]}
+          fontSize={1.5}
+          color="#ffe9a8"
+          anchorX="center"
+          anchorY="middle"
+          outlineWidth={0.06}
+          outlineColor="#3a2503"
+        >
+          {portal.title}
+        </Text>
+      </Suspense>
+    </group>
+  );
+}
+
+function GodRealmScene({ god, slug, accent, portals, playerRef, inputRef, onEnterPortal, posterHostRef }) {
+  const enteredRef = useRef(false);
+  const borderTex = useMemo(() => loadTex(`/textures/god-planets/${slug}-border.jpg`, [3, 1]), [slug]);
+  const skyTex = useMemo(() => loadTex(`/textures/god-planets/${slug}-sky.jpg`), [slug]);
+  const groundTex = useMemo(() => loadTex(`/textures/god-planets/${slug}-ground.jpg`, [24, 24]), [slug]);
+  const centreTex = useMemo(() => loadTex(`/textures/god-planets/${slug}-centrepiece.jpg`), [slug]);
+  useEffect(() => () => { borderTex.dispose(); skyTex.dispose(); groundTex.dispose(); centreTex.dispose(); },
+    [borderTex, skyTex, groundTex, centreTex]);
+  const frameMatsRef = useRef(new Map());
+  const onFrameMaterial = useCallback((portalKey, part, mat) => {
+    frameMatsRef.current.set(`${portalKey}:${part}`, mat);
+  }, []);
+
+  // Paused posters: attached DOM videos, sequential metadata load,
+  // seek forces decode, texture updates when frame lands. Timeout
+  // moves the queue on but NEVER skips the portal.
+  const [videoTexByKey, setVideoTexByKey] = useState({});
+  useEffect(() => {
+    let cancelled = false;
+    const els = [];
+    const host = posterHostRef.current;
+    (async () => {
+      for (const portal of portals) {
+        if (cancelled) return;
+        const url = portalVideoUrlFor(portal.key);
+        if (!url) continue;
+        const el = document.createElement('video');
+        el.muted = true;
+        el.loop = true;
+        el.playsInline = true;
+        el.preload = 'metadata';
+        el.setAttribute('aria-hidden', 'true');
+        if (host) host.appendChild(el);
+        els.push(el);
+        const tex = new THREE.VideoTexture(el);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const markReady = () => {
+          if (cancelled) return;
+          const fit = doorwayCoverFit(el.videoWidth, el.videoHeight);
+          if (fit) { tex.repeat.set(fit.repeat[0], fit.repeat[1]); tex.offset.set(fit.offset[0], fit.offset[1]); }
+          tex.needsUpdate = true;
+          setVideoTexByKey((prev) => (prev[portal.key] === tex ? prev : { ...prev, [portal.key]: tex }));
+        };
+        el.addEventListener('loadedmetadata', () => {
+          markReady();
+          try { el.currentTime = Math.min(0.1, (el.duration || 1) / 2); } catch { /* frame may already show */ }
+        });
+        el.addEventListener('seeked', markReady);
+        el.addEventListener('loadeddata', markReady);
+        el.addEventListener('canplay', markReady);
+        const step = new Promise((resolve) => {
+          const done = () => resolve();
+          el.addEventListener('canplay', done, { once: true });
+          el.addEventListener('error', done, { once: true });
+          setTimeout(done, PORTAL_VIDEO_LOAD_STEP_MS);
+        });
+        el.src = url;
+        await step;
+      }
+    })();
+    return () => {
+      cancelled = true;
+      for (const el of els) {
+        el.pause();
+        el.removeAttribute('src');
+        try { el.load(); } catch { /* gone */ }
+        el.remove();
+      }
+    };
+  }, [portals, posterHostRef]);
+
+  const lookPitchRef = useRef(0);
+  const { gl, scene, camera: sceneCamera } = useThree();
+  useEffect(() => {
+    window.__godRealm = { god, gl, scene, camera: sceneCamera };
+    return () => { delete window.__godRealm; };
+  }, [god, gl, scene, sceneCamera]);
+
+  const ringRadius = godRealmRingRadius(portals.length);
+  useFrame((state, dt) => {
+    const input = inputRef.current;
+    const p = playerRef.current;
+    const clampedDt = Math.min(dt || 0, 0.05);
+    p.yaw -= (input.lookDx || 0) * LOOK_RAD_PER_PX;
+    lookPitchRef.current = lookPitchStep(lookPitchRef.current, input.lookDy || 0);
+    input.lookDx = 0;
+    input.lookDy = 0;
+    const speed = input.run ? RUN_SPEED : WALK_SPEED;
+    const prev = { x: p.x, z: p.z };
+    const stepped = stepPosition(p.x, p.z, p.yaw, input.fwd, input.strafe, clampedDt, [], speed);
+    p.x = stepped.x;
+    p.z = stepped.z;
+    const next = { x: p.x, z: p.z };
+    if (!enteredRef.current) {
+      for (const portal of portals) {
+        if (portalCrossing(prev, next, portal) === 'enter') {
+          enteredRef.current = true;
+          onEnterPortal(portal);
+          break;
+        }
+      }
+    }
+    const camera = state.camera;
+    camera.position.set(p.x, EYE_HEIGHT, p.z);
+    camera.rotation.set(lookPitchRef.current, p.yaw, 0, 'YXZ');
+    const pulse = 0.92 + 0.08 * Math.sin(state.clock.elapsedTime * 2.2);
+    for (const portal of portals) {
+      const d = Math.hypot(portal.x - p.x, portal.z - p.z);
+      const glow = borderGlowForDistance(d) * pulse;
+      for (const part of ['plinth', 'left', 'right', 'lintel']) {
+        const mat = frameMatsRef.current.get(`${portal.key}:${part}`);
+        if (mat) mat.emissiveIntensity = glow;
+      }
+    }
+  });
+
+  return (
+    <>
+      <fogExp2 attach="fog" args={['#2a1c05', 0.0011]} />
+      <ambientLight intensity={0.95} />
+      <directionalLight position={[140, 220, -520]} intensity={1.2} color="#ffe6b0" />
+      <mesh>
+        <sphereGeometry args={[SKY_RADIUS, 32, 24]} />
+        <meshBasicMaterial map={skyTex} side={THREE.BackSide} fog={false} toneMapped={false} />
+      </mesh>
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]}>
+        <circleGeometry args={[GROUND_RADIUS, 64]} />
+        <meshStandardMaterial map={groundTex} color="#ffffff" roughness={0.85} metalness={0.05} />
+      </mesh>
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0.02, 0]}>
+        <ringGeometry args={[ringRadius - 0.8, ringRadius + 0.8, 72]} />
+        <meshBasicMaterial color={accent} transparent opacity={0.5} />
+      </mesh>
+      {/* Centrepiece dais wearing the god's centrepiece graphic. */}
+      <mesh position={[0, 0.25, 0]}>
+        <cylinderGeometry args={[6, 6.6, 0.5, 40]} />
+        <meshStandardMaterial map={centreTex} emissiveMap={centreTex} emissive="#ffffff" emissiveIntensity={0.35} roughness={0.6} />
+      </mesh>
+      {portals.map((portal) => (
+        <GodPortal
+          key={portal.key}
+          portal={portal}
+          videoTex={videoTexByKey[portal.key] || null}
+          borderTex={borderTex}
+          accent={accent}
+          onFrameMaterial={onFrameMaterial}
+          onTapPortal={(p) => { if (!enteredRef.current) { enteredRef.current = true; onEnterPortal(p); } }}
+        />
+      ))}
+    </>
+  );
+}
+
+export default function GodRealmPage({ god }) {
+  const menu = useMemo(() => GOD_MENUS.find((m) => m.god === god), [god]);
+  const band = useMemo(() => GOD_BANDS.find((b) => b.god === god), [god]);
+  const slug = String(god || '').toLowerCase();
+  const accent = band ? band.color : '#e8b64c';
+  const portals = useMemo(
+    () => godRealmPortalLayout(god, god === 'APOLLO' ? APOLLO_TITLES : {}),
+    [god]
+  );
+  const playerRef = useRef({ x: APOLLO_SPAWN.x, z: APOLLO_SPAWN.z, yaw: APOLLO_SPAWN.yaw });
+  useWorldPersistence({
+    key: `god-realm-${slug}`, route: godRealmRoute(god) || '/', label: `${god} realm`,
+    base: { x: APOLLO_SPAWN.x, y: 0, z: APOLLO_SPAWN.z, yaw: APOLLO_SPAWN.yaw, pitch: 0 },
+    getPose: () => ({ x: playerRef.current.x, y: 0, z: playerRef.current.z, yaw: playerRef.current.yaw, pitch: 0 }),
+    setPose: (pose) => { playerRef.current.x = pose.x; playerRef.current.z = pose.z; playerRef.current.yaw = pose.yaw; },
+  });
+  const inputRef = useRef({ fwd: 0, strafe: 0, run: false, lookDx: 0, lookDy: 0 });
+  const keysRef = useRef(new Set());
+  const dragRef = useRef({ active: false, lastX: 0, lastY: 0 });
+  const stickRef = useRef({ id: null, ox: 0, oy: 0 });
+  const lookTouchRef = useRef({ id: null, lastX: 0, lastY: 0 });
+  const posterHostRef = useRef(null);
+  const [touchUI, setTouchUI] = useState(false);
+  const [stick, setStick] = useState({ dx: 0, dy: 0, active: false });
+  const [infoHidden, setInfoHidden] = useState(false);
+  const [entering, setEntering] = useState(null);
+  const navigatedRef = useRef(false);
+  useEffect(() => {
+    const fade = setTimeout(() => setInfoHidden(true), 7000);
+    return () => clearTimeout(fade);
+  }, []);
+  useEffect(() => {
+    const onTouch = () => setTouchUI(true);
+    window.addEventListener('touchstart', onTouch, { once: true, passive: true });
+    return () => window.removeEventListener('touchstart', onTouch);
+  }, []);
+
+  // Entering: play the portal video (suck overlay), preload the
+  // destination meanwhile, then load. Tap skips the video.
+  const onEnterPortal = useCallback((portal) => {
+    try { window.sessionStorage.setItem('god-realm-return', godRealmRoute(god) || '/'); } catch { /* private */ }
+    try {
+      const link = document.createElement('link');
+      link.rel = 'prefetch';
+      link.href = portal.route;
+      document.head.appendChild(link);
+      fetch(portal.route, { credentials: 'same-origin' }).catch(() => {});
+    } catch { /* preload is best-effort */ }
+    setEntering(portal);
+  }, [god]);
+  const finishEnter = useCallback(() => {
+    if (!entering || navigatedRef.current) return;
+    navigatedRef.current = true;
+    window.location.href = entering.route;
+  }, [entering]);
+
+  const applyKeys = useCallback(() => {
+    const k = keysRef.current;
+    inputRef.current.fwd = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
+    inputRef.current.strafe = (k.has('d') || k.has('arrowright') ? 1 : 0) - (k.has('a') || k.has('arrowleft') ? 1 : 0);
+    inputRef.current.run = k.has('shift');
+  }, []);
+  useEffect(() => {
+    const down = (e) => {
+      const key = String(e.key || '').toLowerCase();
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(key)) {
+        e.preventDefault();
+        keysRef.current.add(key);
+        applyKeys();
+      }
+    };
+    const up = (e) => { keysRef.current.delete(String(e.key || '').toLowerCase()); applyKeys(); };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
+  }, [applyKeys]);
+
+  const onPointerDown = (e) => { if (e.pointerType === 'mouse') dragRef.current = { active: true, lastX: e.clientX, lastY: e.clientY }; };
+  const onPointerMove = (e) => {
+    if (!dragRef.current.active || e.pointerType !== 'mouse') return;
+    inputRef.current.lookDx += e.clientX - dragRef.current.lastX;
+    inputRef.current.lookDy += e.clientY - dragRef.current.lastY;
+    dragRef.current.lastX = e.clientX;
+    dragRef.current.lastY = e.clientY;
+  };
+  const onPointerUp = () => { dragRef.current.active = false; };
+  const onStickStart = (e) => {
+    const t = e.changedTouches[0];
+    if (!t || stickRef.current.id !== null) return;
+    stickRef.current = { id: t.identifier, ox: t.clientX, oy: t.clientY };
+    setStick({ dx: 0, dy: 0, active: true });
+  };
+  const onStickMove = (e) => {
+    const s = stickRef.current;
+    if (s.id === null) return;
+    for (const t of Array.from(e.changedTouches)) {
+      if (t.identifier !== s.id) continue;
+      let dx = t.clientX - s.ox;
+      let dy = t.clientY - s.oy;
+      const len = Math.hypot(dx, dy);
+      if (len > STICK_RADIUS) { dx = (dx / len) * STICK_RADIUS; dy = (dy / len) * STICK_RADIUS; }
+      inputRef.current.strafe = dx / STICK_RADIUS;
+      inputRef.current.fwd = -dy / STICK_RADIUS;
+      setStick({ dx, dy, active: true });
+    }
+  };
+  const onStickEnd = (e) => {
+    const s = stickRef.current;
+    if (s.id === null) return;
+    for (const t of Array.from(e.changedTouches)) {
+      if (t.identifier !== s.id) continue;
+      stickRef.current = { id: null, ox: 0, oy: 0 };
+      inputRef.current.strafe = 0;
+      inputRef.current.fwd = 0;
+      setStick({ dx: 0, dy: 0, active: false });
+    }
+  };
+  const onLookStart = (e) => {
+    if (isOrbTouch(e.target)) return;
+    const t = e.changedTouches[0];
+    if (!t || lookTouchRef.current.id !== null) return;
+    lookTouchRef.current = { id: t.identifier, lastX: t.clientX, lastY: t.clientY };
+  };
+  const onLookMove = (e) => {
+    const l = lookTouchRef.current;
+    if (l.id === null) return;
+    for (const t of Array.from(e.changedTouches)) {
+      if (t.identifier !== l.id) continue;
+      inputRef.current.lookDx += t.clientX - l.lastX;
+      inputRef.current.lookDy += t.clientY - l.lastY;
+      lookTouchRef.current.lastX = t.clientX;
+      lookTouchRef.current.lastY = t.clientY;
+    }
+  };
+  const onLookEnd = (e) => {
+    const l = lookTouchRef.current;
+    if (l.id === null) return;
+    for (const t of Array.from(e.changedTouches)) {
+      if (t.identifier === l.id) lookTouchRef.current = { id: null, lastX: 0, lastY: 0 };
+    }
+  };
+
+  if (!menu) return null;
+  return (
+    <main className="min-h-dvh text-white" style={{ background: '#140b02' }}>
+      <div
+        data-testid="god-realm-stage"
+        className="stage"
+        style={{ position: 'fixed', inset: 0, zIndex: 80, margin: 0, height: '100dvh', borderRadius: 0, border: 'none', overflow: 'hidden', touchAction: 'none', background: '#140b02' }}
+      >
+        {/* Attached poster-video host: iOS will not decode frames
+            for detached metadata-only videos. */}
+        <div ref={posterHostRef} aria-hidden="true" style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none', overflow: 'hidden' }} />
+        <div
+          className="absolute inset-0"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          onTouchStart={onLookStart}
+          onTouchMove={onLookMove}
+          onTouchEnd={onLookEnd}
+          onTouchCancel={onLookEnd}
+        >
+          <Canvas
+            dpr={[1, 2]}
+            gl={{ antialias: false, powerPreference: 'high-performance' }}
+            camera={{ fov: 60, near: 0.1, far: 2000, position: [APOLLO_SPAWN.x, EYE_HEIGHT, APOLLO_SPAWN.z] }}
+            onCreated={(state) => { guardCanvasContext(state.gl.domElement, { label: `${god} REALM` }); }}
+            style={{ width: '100%', height: '100%' }}
+          >
+            <GodRealmScene
+              god={god}
+              slug={slug}
+              accent={accent}
+              portals={portals}
+              playerRef={playerRef}
+              inputRef={inputRef}
+              onEnterPortal={onEnterPortal}
+              posterHostRef={posterHostRef}
+            />
+          </Canvas>
+        </div>
+
+        {touchUI && !entering && (
+          <div
+            className="absolute bottom-0 left-0 z-10 h-[45%] w-[45%]"
+            style={{ touchAction: 'none' }}
+            onTouchStart={onStickStart}
+            onTouchMove={onStickMove}
+            onTouchEnd={onStickEnd}
+            onTouchCancel={onStickEnd}
+          >
+            <div className="absolute bottom-24 left-8 h-28 w-28 rounded-full border-2 border-white/25 bg-white/5" style={{ touchAction: 'none' }}>
+              <div
+                className="absolute left-1/2 top-1/2 h-12 w-12 rounded-full bg-white/35"
+                style={{ transform: `translate(calc(-50% + ${stick.dx}px), calc(-50% + ${stick.dy}px))` }}
+              />
+            </div>
+          </div>
+        )}
+
+        <div
+          data-testid="world-info"
+          className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col items-center px-20 pt-4 text-center"
+          style={{ opacity: infoHidden || entering ? 0 : 1, transition: `opacity ${REALM_INFO_FADE_MS}ms ease-out` }}
+        >
+          <button
+            type="button"
+            onClick={() => setInfoHidden(true)}
+            className="pointer-events-auto flex flex-col items-center"
+            style={{ pointerEvents: infoHidden ? 'none' : 'auto', background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
+            aria-label={`Hide ${god} realm info`}
+          >
+            <h1 className="text-2xl font-bold tracking-[0.3em] text-slate-100 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
+              {god} REALM
+            </h1>
+            <p className="mt-1 text-sm text-stone-200 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">{menu.tagline}</p>
+            <p className="mt-1 text-sm font-semibold drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]" style={{ color: accent }}>
+              You are in: {god} — {menu.category}
+            </p>
+            <p className="mt-3 rounded-full px-4 py-2 text-xs text-stone-200" style={{ background: 'rgba(20, 11, 2, 0.75)' }}>
+              {touchUI
+                ? 'Left stick to move · drag to look · tap or walk through a glowing doorway'
+                : 'WASD or arrows to move · drag to look · Shift to run · click or walk through a glowing doorway'}
+            </p>
+          </button>
+        </div>
+
+        {!entering && (
+          <div className="absolute left-4 top-4 z-30">
+            <OrbButton href="/" ariaLabel={`Leave ${god} realm`} accent={accent}>
+              <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>←</span>
+            </OrbButton>
+          </div>
+        )}
+        {infoHidden && !entering && (
+          <div className="absolute right-4 top-4 z-30">
+            <OrbButton ariaLabel={`Show ${god} realm info`} accent={accent} size={48} onClick={() => setInfoHidden(false)}>
+              <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>i</span>
+            </OrbButton>
+          </div>
+        )}
+
+        {/* Entering: the portal video plays fullscreen, destination
+            preloading; tap anywhere skips to loading. */}
+        {entering && (
+          <div onClick={finishEnter} style={{ position: 'fixed', inset: 0, zIndex: 90 }}>
+            <PortalSuckOverlay
+              program={{ key: entering.key, title: entering.title }}
+              fromRect={null}
+              poster={null}
+              onDone={finishEnter}
+              onCancel={() => { navigatedRef.current = false; setEntering(null); window.location.reload(); }}
+            />
+            <div className="pointer-events-none absolute inset-x-0 bottom-16 z-[95] flex justify-center">
+              <span className="rounded-full px-4 py-2 text-xs text-stone-100" style={{ background: 'rgba(20,11,2,0.7)' }}>
+                Entering {entering.title}… tap to skip
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+    </main>
+  );
+}

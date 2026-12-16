@@ -218,118 +218,96 @@ function Bridge() {
 }
 
 function Cerberus() {
-  // Cerberus faces SOUTH (+Z): the user walks up from the bridge and
-  // meets the three heads first. Eyes are on the +Z (south) side.
-  // CGI rebuild (Nov 28, 2026): textured brindle hound — same
-  // position, same footprint (~5 m long, skull centres ~5.8 m up),
-  // same ONE red pointLight, same growl trigger (page.jsx). Idle
-  // life only (breathing, head sway, tail wag) — still a static guard.
+  // Rebuilt Dec 15 2026: body runs front-back (+Z heads), three
+  // necks rooted INSIDE the chest, angled up-forward, overlapping
+  // chest and skull — no disconnected necks. Brindle fur wrap.
   const fur = useMemo(() => brindleFurTexture(), []);
   const bodyRef = useRef();
   const headRefs = useRef([]);
   const tailRef = useRef();
-  const HEAD_TILT = [0.28, 0, -0.28];
   useFrame((state) => {
     const t = state.clock.elapsedTime;
-    if (bodyRef.current) {
-      bodyRef.current.scale.set(1, 1 + Math.sin(t * 1.1) * 0.02, 1);
-    }
+    if (bodyRef.current) bodyRef.current.scale.set(1, 1 + Math.sin(t * 1.1) * 0.02, 1);
     headRefs.current.forEach((h, i) => {
       if (!h) return;
-      h.rotation.z = HEAD_TILT[i] + Math.sin(t * 0.5 + i * 2.1) * 0.05;
-      h.rotation.x = Math.sin(t * 0.7 + i * 1.3) * 0.03;
+      h.rotation.y = Math.sin(t * 0.5 + i * 2.1) * 0.14;
+      h.rotation.x = Math.sin(t * 0.7 + i * 1.3) * 0.05;
     });
     if (tailRef.current) tailRef.current.rotation.y = Math.sin(t * 2) * 0.18;
   });
-  const eye = () => (
-    <>
-      <mesh position={[-0.35, 0.2, 0.8]}>
-        <sphereGeometry args={[0.16, 8, 8]} />
-        <meshBasicMaterial color="#ff2a1a" />
-      </mesh>
-      <mesh position={[0.35, 0.2, 0.8]}>
-        <sphereGeometry args={[0.16, 8, 8]} />
-        <meshBasicMaterial color="#ff2a1a" />
-      </mesh>
-    </>
-  );
   const head = (x, i) => (
-    <group
-      key={x}
-      ref={(g) => { headRefs.current[i] = g; }}
-      position={[x, 3.6, 1.1]}
-      rotation={[0, 0, HEAD_TILT[i]]}
-    >
-      {/* neck */}
-      <mesh position={[0, 0.9, 0]}>
-        <cylinderGeometry args={[0.5, 0.7, 2.2, 10]} />
-        <meshStandardMaterial map={fur} color="#ffffff" roughness={0.95} />
+    <group key={i} ref={(g) => { headRefs.current[i] = g; }} position={[x, 2.55, 1.55]}>
+      {/* neck rooted in chest, rising to skull */}
+      <mesh position={[0, 0.95, 0.35]} rotation={[0.42, 0, -x * 0.16]}>
+        <cylinderGeometry args={[0.46, 0.72, 2.5, 12]} />
+        <meshStandardMaterial map={fur} roughness={0.95} />
       </mesh>
-      {/* skull */}
-      <mesh position={[0, 2.2, 0]} scale={[1, 0.9, 1.15]}>
-        <sphereGeometry args={[0.95, 16, 12]} />
-        <meshStandardMaterial map={fur} color="#ffffff" roughness={0.95} />
-      </mesh>
-      {/* snout + jaw */}
-      <mesh position={[0, 2.0, 0.85]} rotation={[Math.PI / 2, 0, 0]}>
-        <cylinderGeometry args={[0.42, 0.55, 0.9, 10]} />
-        <meshStandardMaterial map={fur} color="#ffffff" roughness={0.95} />
-      </mesh>
-      <mesh position={[0, 1.78, 0.75]} rotation={[Math.PI / 2, 0, 0]}>
-        <cylinderGeometry args={[0.3, 0.4, 0.7, 8]} />
-        <meshStandardMaterial color="#241a12" roughness={0.95} />
-      </mesh>
-      {/* ears */}
-      {[-0.55, 0.55].map((ex) => (
-        <mesh key={ex} position={[ex, 2.95, -0.1]} rotation={[0, 0, ex > 0 ? -0.25 : 0.25]}>
-          <coneGeometry args={[0.28, 0.7, 8]} />
-          <meshStandardMaterial map={fur} color="#ffffff" roughness={0.95} />
+      <group position={[x * 0.35, 2.25, 0.95]}>
+        <mesh scale={[1, 0.9, 1.15]}>
+          <sphereGeometry args={[0.92, 18, 14]} />
+          <meshStandardMaterial map={fur} roughness={0.95} />
         </mesh>
-      ))}
-      <group position={[0, 2.2, 0]}>{eye()}</group>
+        <mesh position={[0, -0.18, 0.88]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.4, 0.56, 0.95, 12]} />
+          <meshStandardMaterial map={fur} roughness={0.95} />
+        </mesh>
+        <mesh position={[0, -0.48, 0.78]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.28, 0.4, 0.75, 10]} />
+          <meshStandardMaterial color="#241a12" roughness={0.95} />
+        </mesh>
+        {[-0.34, 0.34].map((ex) => (
+          <mesh key={ex} position={[ex, 0.22, 0.82]}>
+            <sphereGeometry args={[0.15, 10, 10]} />
+            <meshBasicMaterial color="#ff2a1a" />
+          </mesh>
+        ))}
+        {[-0.52, 0.52].map((ex) => (
+          <mesh key={ex} position={[ex, 0.78, -0.08]} rotation={[0, 0, ex > 0 ? -0.25 : 0.25]}>
+            <coneGeometry args={[0.27, 0.72, 8]} />
+            <meshStandardMaterial map={fur} roughness={0.95} />
+          </mesh>
+        ))}
+      </group>
     </group>
   );
   return (
     <group position={[GATES.x, 0, GATES.z - 8]}>
-      <pointLight position={[0, 7, -2]} color="#ff2200" intensity={14} distance={34} />
-      {/* body — barrel chest + haunches under one breathing group */}
+      <pointLight position={[0, 7, 2]} color="#ff2200" intensity={14} distance={34} />
       <group ref={bodyRef}>
-        <mesh position={[0, 2.1, 0]} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[1.15, 1.15, 4.4, 12]} />
-          <meshStandardMaterial map={fur} color="#ffffff" roughness={0.95} />
+        <mesh position={[0, 2.25, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[1.18, 1.18, 3.6, 16]} />
+          <meshStandardMaterial map={fur} roughness={0.95} />
         </mesh>
-        <mesh position={[1.6, 2.2, 0]}>
-          <sphereGeometry args={[1.25, 16, 12]} />
-          <meshStandardMaterial map={fur} color="#ffffff" roughness={0.95} />
+        <mesh position={[0, 2.45, 1.55]}>
+          <sphereGeometry args={[1.28, 18, 14]} />
+          <meshStandardMaterial map={fur} roughness={0.95} />
         </mesh>
-        <mesh position={[-1.6, 2.2, 0]}>
-          <sphereGeometry args={[1.2, 16, 12]} />
-          <meshStandardMaterial map={fur} color="#ffffff" roughness={0.95} />
+        <mesh position={[0, 2.35, -1.55]}>
+          <sphereGeometry args={[1.18, 18, 14]} />
+          <meshStandardMaterial map={fur} roughness={0.95} />
         </mesh>
       </group>
-      {/* legs + paws */}
-      {[[-1.8, -0.6], [1.8, -0.6], [-1.8, 0.6], [1.8, 0.6]].map(([x, z]) => (
+      {[[-0.78, 1.15], [0.78, 1.15], [-0.78, -1.25], [0.78, -1.25]].map(([x, z]) => (
         <group key={`${x},${z}`} position={[x, 0, z]}>
-          <mesh position={[0, 0.8, 0]}>
-            <cylinderGeometry args={[0.32, 0.36, 1.6, 10]} />
-            <meshStandardMaterial map={fur} color="#ffffff" roughness={0.95} />
+          <mesh position={[0, 0.85, 0]}>
+            <cylinderGeometry args={[0.34, 0.4, 1.7, 12]} />
+            <meshStandardMaterial map={fur} roughness={0.95} />
           </mesh>
-          <mesh position={[0, 0.18, 0.05]} scale={[1, 0.6, 1.2]}>
-            <sphereGeometry args={[0.36, 10, 8]} />
+          <mesh position={[0, 0.18, 0.08]} scale={[1, 0.6, 1.25]}>
+            <sphereGeometry args={[0.38, 12, 10]} />
             <meshStandardMaterial color="#241a12" roughness={0.95} />
           </mesh>
         </group>
       ))}
-      {/* tail (north side, away from the heads) — pivot at the rump */}
-      <group ref={tailRef} position={[0, 2.4, -1.2]}>
-        <mesh position={[0, 0, -0.9]} rotation={[Math.PI / 2 - 0.5, 0, 0]}>
-          <cylinderGeometry args={[0.12, 0.22, 2.2, 8]} />
-          <meshStandardMaterial map={fur} color="#ffffff" roughness={0.95} />
+      <group ref={tailRef} position={[0, 2.7, -2.35]}>
+        <mesh position={[0, 0.35, -0.9]} rotation={[Math.PI / 2 - 0.55, 0, 0]}>
+          <cylinderGeometry args={[0.11, 0.24, 2.3, 8]} />
+          <meshStandardMaterial map={fur} roughness={0.95} />
         </mesh>
       </group>
-      {head(-1.9, 0)}
+      {head(-1.05, 0)}
       {head(0, 1)}
-      {head(1.9, 2)}
+      {head(1.05, 2)}
     </group>
   );
 }

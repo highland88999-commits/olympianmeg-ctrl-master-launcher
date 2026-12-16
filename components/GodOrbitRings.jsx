@@ -303,9 +303,8 @@ function HubSatellite({ band, index, blendRef, textures, onSelect }) {
           GodOrbitRings below — 24 coincident tori would z-fight. */}
       {/* The satellite, fixed at its even-spacing angle */}
       <group ref={satRef} position={[R * Math.cos(angle), 0, R * Math.sin(angle)]}>
-        {/* Clickable — APOLLO ONLY (god-planet realms, Round 1): tapping
-            the Apollo planet enters its realm. The other 23 planets get
-            no onSelect, so they keep working exactly as today. The
+        {/* Clickable — ALL 24 god planets (Merlin Dec 15 2026): tapping
+            a planet enters its realm. The
             handler sits on the hull mesh, the ring-1 PlanetBody pattern
             (HomeScene.jsx): stopPropagation + pointer cursor. */}
         <mesh
@@ -564,7 +563,7 @@ export default function GodOrbitRings({ angleViewRef, onGodSelect }) {
         <meshBasicMaterial map={wrapTextureForHub(ringTextures, 'god-orbit-line') || undefined} color="#ffffff" transparent opacity={0.45} />
       </mesh>
       {GOD_BANDS.map((band, i) => (
-        <HubSatellite key={band.god} band={band} index={i} blendRef={blendRef} textures={ringTextures} onSelect={band.god === 'APOLLO' ? onGodSelect : null} />
+        <HubSatellite key={band.god} band={band} index={i} blendRef={blendRef} textures={ringTextures} onSelect={onGodSelect} />
       ))}
     </group>
   );

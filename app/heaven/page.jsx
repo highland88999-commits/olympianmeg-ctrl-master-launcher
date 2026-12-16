@@ -24,6 +24,13 @@ import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { FloorDropFallOverlay, useFloorDrop } from '@/components/world/FloorDrop';
 import { HeavenScene } from './world3d';
 import { PORTALS, SPAWN } from '@/lib/heaven/world';
+import { loadSoulControlState, saveSoulControlState, recordHeavenKill } from '@/lib/soul-control/population';
+import { heavenPayoutRates } from '@/lib/soul-control/mars2-rates';
+import { BUILD_MODE_STORAGE_KEY } from '@/lib/mars2/build-mode';
+import { updateBackpack } from '@/lib/backpack/store';
+import { addItem } from '@/lib/backpack/backpack';
+import { materialItemFor } from '@/lib/economy/materials';
+import { heavenAscendedPosition } from '@/lib/land-of-the-dead/ghost-form';
 
 const STICK_RADIUS = 60;
 
@@ -61,6 +68,30 @@ export default function HeavenPage() {
   const [reduced, setReduced] = useState(false);
   const { infoHidden, fadeInfo, restoreInfo, infoStyle } = useRealmInfoFade({ reduced });
   const [stick, setStick] = useState({ dx: 0, dy: 0, active: false });
+  const [ascendedSouls, setAscendedSouls] = useState([]);
+  const [heavenMsg, setHeavenMsg] = useState('');
+  useEffect(() => { try { setAscendedSouls(loadSoulControlState().ascended || []); } catch {} }, []);
+  const onHeavenFire = useCallback(() => {
+    const p = playerRef.current;
+    let best = -1; let bestD = 45;
+    ascendedSouls.forEach((s, i) => { const pos = heavenAscendedPosition(i); const d = Math.hypot(pos.x - p.x, pos.z - p.z); if (d < bestD) { bestD = d; best = i; } });
+    if (best < 0) { setHeavenMsg('No ascended soul in range — they roam the Clouds of the Blessed.'); return; }
+    const soul = ascendedSouls[best];
+    let build = null;
+    try { build = JSON.parse(localStorage.getItem(BUILD_MODE_STORAGE_KEY) || 'null'); } catch {}
+    const rates = heavenPayoutRates(build);
+    const res = recordHeavenKill(loadSoulControlState(), { soulId: soul.soulId, ratesByResource: rates });
+    if (!res.paid) { setHeavenMsg('Daily heaven cap reached (20% of today’s kills) — soul stays.'); return; }
+    saveSoulControlState(res.state);
+    setAscendedSouls(res.state.ascended || []);
+    try {
+      if (res.payout && res.payout.yields.length) {
+        updateBackpack((rec) => { let next = rec; for (const y of res.payout.yields) { const item = materialItemFor(y.id, y.qty, 'heaven-kill'); if (item) next = addItem(next, item); } return next; });
+      }
+    } catch {}
+    const paid = res.payout && res.payout.yields.length ? res.payout.yields.map((y) => `${y.qty} ${y.id}`).join(', ') : 'no mine output yet';
+    setHeavenMsg(`${soul.name || 'Soul'} becomes currency: ${paid} (10 minutes of mine output).`);
+  }, [ascendedSouls]);
 
   useEffect(() => {
     regionRef.current = region;
@@ -234,6 +265,7 @@ export default function HeavenPage() {
             onFloorDrop={onFloorDrop}
             onRegion={onRegion}
             reduced={reduced}
+            ascendedSouls={ascendedSouls}
           />
         </Canvas>
       </div>
@@ -309,6 +341,12 @@ export default function HeavenPage() {
         </OrbButton>
       )}
 
+      <div className="absolute bottom-28 right-5 z-30 flex flex-col items-center gap-2">
+        {heavenMsg && <p className="max-w-[220px] rounded-full bg-black/60 px-3 py-2 text-center text-xs text-amber-100">{heavenMsg}</p>}
+        <OrbButton accent="#f5c542" ariaLabel="Fire at ascended soul" onClick={onHeavenFire}>
+          <span aria-hidden="true" style={{ fontSize: 11, fontWeight: 800 }}>FIRE</span>
+        </OrbButton>
+      </div>
       <FloorDropFallOverlay phase={floorDrop.phase} depth={floorDrop.depth} />
       {vortexOverlay}
     </main>
