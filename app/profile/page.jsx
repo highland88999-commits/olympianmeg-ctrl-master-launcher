@@ -41,6 +41,7 @@ import BackpackSection from '@/components/profile/BackpackSection';
 import MyCharacters from '@/components/profile/MyCharacters';
 import MyStorefront from '@/components/profile/MyStorefront';
 import Achievements from '@/components/profile/Achievements';
+import FriendsPanel from '@/components/profile/FriendsPanel';
 import MyShelf from '@/components/profile/MyShelf';
 import MyGreetingShelf from '@/components/greeting-globes/MyGreetingShelf';
 import ConnectMuseButton from '@/components/muse-connector/ConnectMuseButton';
@@ -586,6 +587,7 @@ export default function ProfilePage() {
         <MyStorefront />
 
         {/* Achievements — Vecna Slayer milestones, Olympian Scholar, … */}
+        <FriendsPanel />
         <Achievements />
 
         {/* My Shelf — the user's own Krampus snow globes on a 3D shelf

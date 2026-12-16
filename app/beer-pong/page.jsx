@@ -152,7 +152,12 @@ export default function BeerPongPage() {
       }
       setCallOn(true);
     } catch (err) {
-      setHud((h) => ({ ...h, message: 'Camera blocked — check permissions.' }));
+      const name = err && err.name;
+      setHud((h) => ({ ...h, message:
+        name === 'NotAllowedError' ? 'Camera blocked — allow camera in your browser settings, then tap Call Cam again.'
+        : name === 'NotFoundError' ? 'No camera found on this device.'
+        : name === 'NotReadableError' ? 'Camera is busy in another app — close it and try again.'
+        : 'Camera unavailable right now — the game still works without it.' }));
     }
   };
 
@@ -621,7 +626,7 @@ export default function BeerPongPage() {
       {/* Call Cam video — one element only, shown/hidden with callOn.
           (Fix 2026-11-02: a second duplicate <video> shared this ref, so the
           stream landed on the hidden element and the PiP showed nothing.) */}
-      <video ref={videoRef} playsInline muted style={{ display: callOn ? 'block' : 'none', position: 'absolute', top: 48, right: 12, width: 110, height: 150, objectFit: 'cover', borderRadius: 12, border: '2px solid #16a34a', zIndex: 6, background: '#000' }} />
+      <video ref={videoRef} playsInline muted style={{ display: callOn ? 'block' : 'none', position: 'absolute', top: 104, right: 12, width: 110, height: 150, objectFit: 'cover', borderRadius: 12, border: '2px solid #16a34a', zIndex: 6, background: '#000' }} />
 
       {/* Call Friend picker */}
       {friendUI.open && (
@@ -648,7 +653,7 @@ export default function BeerPongPage() {
                 style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', background: 'rgba(255,255,255,0.05)', border: '1px solid #3b2d63', borderRadius: 12, padding: '10px 12px', marginBottom: 8, cursor: 'pointer', color: '#f8fafc', fontSize: 14, fontWeight: 600, textAlign: 'left' }}
               >
                 <span style={{ fontSize: 20 }}>👤</span>
-                <span>{fr.display_name || fr.username || 'Friend'}</span>
+                <span>{fr.online ? '🟢 ' : '⚪ '}{fr.display_name || fr.username || 'Friend'}{fr.online && fr.realm ? ` · in ${fr.realm}` : ''}</span>
               </button>
             ))}
             {!friendUI.loading && friendUI.sentTo && (
@@ -671,13 +676,13 @@ export default function BeerPongPage() {
       )}
 
       {hud.message && !hud.winner && (
-        <div style={{ position: 'absolute', top: 48, left: 0, right: 0, zIndex: 5, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
+        <div style={{ position: 'absolute', top: 64, left: 12, right: 12, zIndex: 5, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
           <div style={{ background: 'rgba(15,23,42,0.8)', color: '#fbbf24', padding: '6px 14px', borderRadius: 999, fontSize: 14, fontWeight: 600 }}>{hud.message}</div>
         </div>
       )}
 
       {hud.rebuttal && !hud.winner && (
-        <div style={{ position: 'absolute', top: 86, left: 0, right: 0, zIndex: 5, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
+        <div style={{ position: 'absolute', top: 104, left: 0, right: 0, zIndex: 5, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
           <div style={{ background: 'rgba(220,38,38,0.9)', color: '#fff', padding: '4px 14px', borderRadius: 999, fontSize: 12, fontWeight: 800 }}>🔥 REBUTTAL</div>
         </div>
       )}

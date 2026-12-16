@@ -11,6 +11,7 @@ import Starfield from '@/components/agora/Starfield';
 import { aphroPanel } from '@/components/aphrodite/ambience';
 import { displayNameOf } from '@/lib/agora/format';
 import FollowButton from '@/components/agora/FollowButton';
+import AddFriendButton from '@/components/friends/AddFriendButton';
 import { classifyDbError } from '@/lib/agora/social';
 
 export default function PeoplePage() {
@@ -122,8 +123,9 @@ export default function PeoplePage() {
                   <p className="mt-1.5 text-sm text-zinc-600">No bio yet.</p>
                 )}
                 </Link>
-                <div className="mt-3">
+                <div className="mt-3 flex flex-wrap gap-2">
                   <FollowButton targetId={p.user_id} viewerId={user?.id || null} compact />
+                  <AddFriendButton targetId={p.user_id} viewerId={user?.id || null} />
                 </div>
               </div>
             ))

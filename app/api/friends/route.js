@@ -12,6 +12,8 @@
 import { NextResponse } from 'next/server';
 import { getServiceClient } from '@/lib/trifold/server';
 import { apiGuard } from '@/lib/api-guard';
+import { noCache } from '@/lib/no-cache';
+import { listFriends, listPresence, withPresence } from '@/lib/friends';
 
 const VALID_STATUSES = ['pending', 'accepted', 'blocked'];
 
@@ -24,7 +26,7 @@ async function getUser(req) {
   return user || null;
 }
 
-export const GET = apiGuard(async function GET(req) {
+export const GET = noCache(apiGuard(async function GET(req) {
   const user = await getUser(req);
   if (!user) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 });
   const admin = await getServiceClient();
@@ -34,10 +36,14 @@ export const GET = apiGuard(async function GET(req) {
     .or(`requester_id.eq.${user.id},addressee_id.eq.${user.id}`)
     .order('updated_at', { ascending: false });
   if (error) return NextResponse.json({ error: 'Could not load friends.' }, { status: 500 });
-  return NextResponse.json({ ok: true, friendships: data || [] });
-});
+  // Contract fix (Dec 16): consumers (beer-pong Call Friend, battleship)
+  // read data.friends — display views + presence. Raw rows kept for compat.
+  const views = await listFriends(admin, { userId: user.id }).catch(() => []);
+  const presence = await listPresence(admin, views.map((f) => f.user_id));
+  return NextResponse.json({ ok: true, user_id: user.id, friendships: data || [], friends: withPresence(views, presence) });
+}));
 
-export const POST = apiGuard(async function POST(req) {
+export const POST = noCache(apiGuard(async function POST(req) {
   const user = await getUser(req);
   if (!user) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 });
   const body = await req.json().catch(() => ({}));
@@ -61,9 +67,9 @@ export const POST = apiGuard(async function POST(req) {
     .single();
   if (error) return NextResponse.json({ error: 'Could not send the request.' }, { status: 500 });
   return NextResponse.json({ ok: true, friendship: data });
-});
+}));
 
-export const PATCH = apiGuard(async function PATCH(req) {
+export const PATCH = noCache(apiGuard(async function PATCH(req) {
   const user = await getUser(req);
   if (!user) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 });
   const body = await req.json().catch(() => ({}));
@@ -91,9 +97,9 @@ export const PATCH = apiGuard(async function PATCH(req) {
     .single();
   if (error) return NextResponse.json({ error: 'Could not update.' }, { status: 500 });
   return NextResponse.json({ ok: true, friendship: data });
-});
+}));
 
-export const DELETE = apiGuard(async function DELETE(req) {
+export const DELETE = noCache(apiGuard(async function DELETE(req) {
   const user = await getUser(req);
   if (!user) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 });
   const { searchParams } = new URL(req.url);
@@ -112,4 +118,4 @@ export const DELETE = apiGuard(async function DELETE(req) {
   const { error } = await admin.from('friendships').delete().eq('id', friendship_id);
   if (error) return NextResponse.json({ error: 'Could not remove.' }, { status: 500 });
   return NextResponse.json({ ok: true });
-});
+}));
