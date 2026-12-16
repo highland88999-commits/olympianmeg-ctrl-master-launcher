@@ -38,6 +38,7 @@ const GRAPHICS_IDS = [
   'brz-zombie-slow-civilians', 'brz-zombie-slow-staff', 'brz-zombie-slow-heavy',
   'brz-zombie-fast-runners', 'brz-zombie-fast-alpha', 'brz-zombie-emergence',
   'brz-zombie-soul-wisp', 'brz-zombie-horde-silhouette',
+  'brz-zombie-face-civilian', 'brz-zombie-face-staff', 'brz-zombie-face-heavy', 'brz-zombie-face-runner', 'brz-zombie-face-alpha', 'brz-zombie-skin', 'brz-zombie-cloth-civilian', 'brz-zombie-cloth-staff', 'brz-zombie-cloth-heavy', 'brz-zombie-cloth-runner', 'brz-zombie-cloth-alpha', 'brz-zombie-hands',
   'brz-horn-damage', 'brz-horn-shield', 'brz-horn-health', 'brz-horn-speed',
   'brz-horn-points', 'brz-horn-stamina', 'brz-horn-backpack-icons', 'brz-horn-drop-ring',
   'brz-ui-mode-banner', 'brz-ui-menu-row', 'brz-ui-god-menu-banner', 'brz-ui-loading-art',
@@ -46,8 +47,8 @@ const GRAPHICS_IDS = [
   'brz-ui-info-block',
 ];
 
-test('wrap registry ids match the graphics package exactly (42)', () => {
-  assert.equal(BRZ_SURFACE_IDS.length, 42);
+test('wrap registry ids match the graphics package exactly (54)', () => {
+  assert.equal(BRZ_SURFACE_IDS.length, 54);
   assert.deepEqual([...BRZ_SURFACE_IDS].sort(), [...GRAPHICS_IDS].sort());
   assert.ok(BRZ_SURFACE_IDS.includes('brz-building-tower-crown'));
   assert.ok(!BRZ_SURFACE_IDS.includes('brz-building-crown'));

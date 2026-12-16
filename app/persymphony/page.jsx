@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ARENAS, getArena } from './arenas';
 import { createComposer } from './music';
 
-const TILE = '/images/apollo-shared/apollo-panel-tile.webp';
-const BG = '/images/persymphony/persymphony-bg.webp';
+const TILE = '/textures/music-arena/panel-tile-lyre.jpg';
+const BG = '/textures/music-arena/arena-interior-balconies.jpg';
 
 // Inline SVG glyph system (zero image weight) — APOLLO amber/gold treatment.
 const G = (props) => (
@@ -269,7 +269,7 @@ export default function PersymphonyPage() {
       <div
         aria-hidden="true"
         className="absolute inset-0"
-        style={{ backgroundImage: `url(${BG})`, backgroundSize: 'cover', backgroundPosition: 'center' }}
+        style={{ backgroundImage: `url(/textures/music-arena/arena-${arenaId}.jpg)`, backgroundSize: 'cover', backgroundPosition: 'center' }}
       />
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" />
 
@@ -341,6 +341,7 @@ export default function PersymphonyPage() {
                       : 'border-zinc-700 bg-zinc-900 hover:border-amber-400/50'
                   }`}
                 >
+                  <span className="block h-16 rounded-md mb-2 bg-cover bg-center" style={{ backgroundImage: `url(/textures/music-arena/arena-${a.id}.jpg)` }} aria-hidden="true" />
                   <span className="text-white font-semibold block">{a.name}</span>
                   <span className="text-zinc-500 text-xs block">{a.tagline}</span>
                 </button>

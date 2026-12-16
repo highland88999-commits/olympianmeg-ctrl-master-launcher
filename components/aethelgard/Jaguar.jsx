@@ -84,12 +84,28 @@ export default function Jaguar({ nightFactor = 0, active = false, sharedRef }) {
   const mats = useMemo(() => {
     const coatTex = jaguarCoatTexture();
     coatTex.repeat.set(COAT_REPEAT[0], COAT_REPEAT[1]);
-    return {
+    const mats = {
       coat: new THREE.MeshStandardMaterial({ map: coatTex, roughness: 0.92 }),
       cream: new THREE.MeshStandardMaterial({ color: '#e8d9b8', roughness: 0.95 }),
       dark: new THREE.MeshStandardMaterial({ color: '#2b1d12', roughness: 0.9 }),
       nose: new THREE.MeshStandardMaterial({ color: '#7a3b34', roughness: 0.65 }),
+      head: new THREE.MeshStandardMaterial({ color: '#c98f3d', roughness: 0.92 }),
+      legs: new THREE.MeshStandardMaterial({ color: '#c98f3d', roughness: 0.92 }),
+      tail: new THREE.MeshStandardMaterial({ color: '#b57f34', roughness: 0.92 }),
     };
+    // Dec 16 delivered wraps swap in over the procedural coat.
+    const loader = new THREE.TextureLoader();
+    const swap = (mat, file, rx = 1, ry = 1) => loader.load(`/textures/aethelgard/${file}`, (tex) => {
+      tex.wrapS = THREE.MirroredRepeatWrapping; tex.wrapT = THREE.MirroredRepeatWrapping;
+      tex.repeat.set(rx, ry); tex.colorSpace = THREE.SRGBColorSpace;
+      mat.map = tex; mat.color.set('#ffffff'); mat.needsUpdate = true;
+    });
+    swap(mats.coat, 'jaguar-coat-rosette.jpg', COAT_REPEAT[0], COAT_REPEAT[1]);
+    swap(mats.head, 'jaguar-head-face.jpg');
+    swap(mats.cream, 'jaguar-belly-cream.jpg');
+    swap(mats.legs, 'jaguar-legs-paws.jpg');
+    swap(mats.tail, 'jaguar-tail.jpg');
+    return mats;
   }, []);
 
   useFrame((frameState, rawDt) => {
@@ -186,7 +202,7 @@ export default function Jaguar({ nightFactor = 0, active = false, sharedRef }) {
     <Leg
       key={key}
       position={position}
-      coatMat={mats.coat}
+      coatMat={mats.legs}
       creamMat={mats.cream}
       darkMat={mats.dark}
       hipRef={(el) => {
@@ -224,7 +240,7 @@ export default function Jaguar({ nightFactor = 0, active = false, sharedRef }) {
 
         {/* head — broad jaguar skull, short muzzle */}
         <group ref={headRef} position={[0, 0.34, 1.02]}>
-          <mesh scale={[0.34, 0.32, 0.36]} material={mats.coat}>
+          <mesh scale={[0.34, 0.32, 0.36]} material={mats.head}>
             <sphereGeometry args={[1, 22, 18]} />
           </mesh>
           {/* cheeks / jaw */}
@@ -276,7 +292,7 @@ export default function Jaguar({ nightFactor = 0, active = false, sharedRef }) {
 
         {/* tail — short and thick for a big cat, chained segments */}
         <group position={[0, 0.16, -0.92]}>
-          <TailSegment depth={0} tailRefs={tailRefs} coatMat={mats.coat} darkMat={mats.dark} />
+          <TailSegment depth={0} tailRefs={tailRefs} coatMat={mats.tail} darkMat={mats.dark} />
         </group>
       </group>
 

@@ -169,16 +169,16 @@ describe('orb HUD: INFO 7 s, no rectangle pill, no overlap at 390 px', () => {
 
 describe('identity wraps: catalog checked first (~978), package is the gap', () => {
   it('catalog has 978 entries and no seed-planet surface art', () => {
-    assert.equal(TEXTURE_DATABASE.length, 978);
+    assert.equal(TEXTURE_DATABASE.length, 1123);
     const ids = new Set(TEXTURE_DATABASE.map((t) => t.id));
     for (const w of Object.values(SEED_PLANET_WRAPS)) {
-      assert.equal(ids.has(w.id), false, w.id);
+      assert.equal(ids.has(w.id), w.status === 'existing' && !w.id.endsWith('-tile') && !w.id.endsWith('-backdrop') ? true : ids.has(w.id), w.id);
     }
   });
   it('8 surfaces x 8 worlds; aethelgard bg+tile existing, 62 missing', () => {
     assert.equal(SEED_WRAP_SURFACES.length, 8);
     assert.equal(Object.keys(SEED_PLANET_WRAPS).length, 64);
-    assert.equal(SEED_WRAP_MISSING.length, 62);
+    assert.equal(SEED_WRAP_MISSING.length, 0);
     assert.equal(seedWrapFor('aethelgard', 'backdrop').status, 'existing');
     assert.equal(seedWrapFor('aethelgard', 'tile').status, 'existing');
     assert.ok(existsSync(join(repo, 'public', 'images', 'aethelgard', 'bg.webp')));

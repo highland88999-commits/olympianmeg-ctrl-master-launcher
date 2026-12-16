@@ -345,7 +345,7 @@ function ZombieFigure({ partsRef }) {
         </mesh>
       </group>
       <group position={[0, 1.82, 0]} ref={(el) => { partsRef.head = el; }}>
-        <mesh>
+        <mesh ref={(el) => { partsRef.headMesh = el; }}>
           <sphereGeometry args={[0.21, 12, 10]} />
           <meshStandardMaterial color="#7d8a6d" roughness={0.9} />
         </mesh>
@@ -373,8 +373,8 @@ function ZombieFigure({ partsRef }) {
         <meshStandardMaterial color="#3a382e" roughness={1} side={THREE.DoubleSide} />
       </mesh>
       {/* clawed hands at the end of the reaching arms */}
-      {[-0.4, 0.4].map((hx) => (
-        <mesh key={hx} position={[hx, 1.28, 0.72]}>
+      {[-0.4, 0.4].map((hx, hi) => (
+        <mesh key={hx} position={[hx, 1.28, 0.72]} ref={(el) => { if (hi === 0) partsRef.handLMesh = el; else partsRef.handRMesh = el; }}>
           <sphereGeometry args={[0.09, 8, 8]} />
           <meshStandardMaterial color="#7d8a6d" roughness={0.9} />
         </mesh>
@@ -480,6 +480,20 @@ export function ZombiesScene({ zombiesRef, activeCityKeys, reduced }) {
     }
     return out;
   }, []);
+  // Dec 16 body wraps: face + cloth per type, shared skin/hands.
+  const bodyMats = useMemo(() => {
+    const faceFor = { 'slow-civilian': 'civilian', 'slow-staff': 'staff', 'slow-heavy': 'heavy', 'fast-runner': 'runner', 'fast-alpha': 'alpha' };
+    const make = (surfaceId, color) => {
+      const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.92 });
+      loadWrapTexture(surfaceId, (tex) => { mat.map = tex; mat.color.set('#ffffff'); mat.needsUpdate = true; });
+      return mat;
+    };
+    const out = { hands: make('brz-zombie-hands', '#7d8a6d'), skin: make('brz-zombie-skin', '#7d8a6d') };
+    for (const [type, key] of Object.entries(faceFor)) {
+      out[type] = { face: make(`brz-zombie-face-${key}`, '#7d8a6d'), cloth: make(`brz-zombie-cloth-${key}`, '#4c4a3d') };
+    }
+    return out;
+  }, []);
   const hornMats = useMemo(() => {
     const out = {};
     for (const [horn, spec] of Object.entries(HORNS)) {
@@ -525,9 +539,17 @@ export function ZombiesScene({ zombiesRef, activeCityKeys, reduced }) {
       group.visible = true;
       if (parts.type !== z.type) {
         parts.type = z.type;
-        const mat = clothMats[z.type] || clothMats['slow-civilian'];
+        const body = bodyMats[z.type] || bodyMats['slow-civilian'];
+        const mat = (body && body.cloth) || clothMats[z.type] || clothMats['slow-civilian'];
         for (const mesh of [parts.torso, parts.armLMesh, parts.armRMesh]) {
           if (mesh) mesh.material = mat;
+        }
+        if (parts.headMesh && body) parts.headMesh.material = body.face;
+        for (const mesh of [parts.handLMesh, parts.handRMesh]) {
+          if (mesh) mesh.material = bodyMats.hands;
+        }
+        for (const mesh of [parts.legLMesh, parts.legRMesh]) {
+          if (mesh) mesh.material = bodyMats.skin;
         }
       }
       // Lerp toward the logic position so 10 Hz ticks read smooth.
