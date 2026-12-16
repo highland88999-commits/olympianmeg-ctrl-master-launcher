@@ -25,7 +25,8 @@ test('nano bots carry glow points, trails and assembling silhouettes', () => {
 test('heavy hub vista defers in staggered tiers until after assembly', () => {
   const src = read('components/HomeScene.jsx');
   assert.ok(src.includes('heavyTier'), 'tier state exists');
-  assert.ok(src.includes("appState === 'hub_intro' ? [1, 1.25] : [1, 1.75]"), 'intro DPR cap');
+  assert.ok(src.includes("hubLite ? [1, 1]"), 'lite DPR 1');
+  assert.ok(src.includes("[1, 1.5]"), 'freeroam DPR cap lowered');
   assert.ok(src.includes('NanoProgressOverlay'), 'progress overlay mounted');
   for (const heavy of ['<TextureProvider', '<ShipsDock', '<UserPlanets', '<BackdropPlanets', '<AsteroidField', '<HubTieFlight']) {
     const idx = src.indexOf(heavy);
@@ -36,14 +37,16 @@ test('heavy hub vista defers in staggered tiers until after assembly', () => {
 
 test('reload loop guard skips intro on repeated boots, never reloads', () => {
   const src = read('app/page.jsx');
-  assert.ok(src.includes('olympus:hub-boots'), 'boot counter key');
-  assert.ok(src.includes('boots.length >= 3'), 'third boot breaks the cycle');
+  assert.ok(src.includes('recordHubBoot'), 'localStorage boot guard wired');
+  assert.ok(src.includes('markHubStable'), 'stable freeroam clears the count');
   assert.ok(!src.includes('location.reload'), 'guard never reloads');
+  assert.ok(!src.includes('olympus:hub-boots'), 'sessionStorage latch retired');
 });
 
 test('christmas tree no longer flashes white at spawn', () => {
   const tree = read('lib/seasonal/tree.js');
-  assert.ok(tree.includes('vertexColors: true'), 'foliage vertex colours on');
+  assert.ok(tree.includes('vertexColors: false'), 'snow vertex colours off — map multiplies, they washed white');
+  assert.ok(tree.includes('ramp * 0.35'), 'foliage emissive capped under the glow ramp');
   const wraps = read('lib/hub/wraps.js');
   const row = wraps.split('\n').find((l) => l.includes("'tree-foliage'"));
   assert.ok(row && row.includes('emissiveIntensity: 0.35'), 'foliage emissive gentler');

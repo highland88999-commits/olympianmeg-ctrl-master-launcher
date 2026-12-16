@@ -87,6 +87,11 @@ export default function ChristmasOverlay() {
   useEffect(() => {
     if (overlaySeenToday(typeof window === 'undefined' ? null : window.localStorage, new Date(), OVERLAY_SEEN_KEY)) {
       setSrc(null);
+    } else if (seasonalOverlayVideo(new Date())) {
+      // Seen at PRESENT (Dec 16 reload-loop round): if Safari kills
+      // the tab while the greeting is up, the restored tab must not
+      // replay it into the same memory wall.
+      markOverlaySeen(window.localStorage, new Date(), OVERLAY_SEEN_KEY);
     }
     setSeedChecked(true);
   }, []);
@@ -216,9 +221,13 @@ export default function ChristmasOverlay() {
     >
       <video
         ref={videoRef}
-        src={src}
+        // No src until the once-a-day check passes: the SSR video
+        // used to download on EVERY load (preload auto) even when
+        // the greeting was already dismissed — pure memory/bandwidth
+        // pressure during hub assembly (Dec 16 reload-loop round).
+        src={seedChecked ? src : undefined}
         playsInline
-        preload="auto"
+        preload={seedChecked ? 'auto' : 'none'}
         onEnded={dismiss}
         onError={dismiss}
         style={{ width: '100%', height: '100%', objectFit: 'contain', background: '#000' }}

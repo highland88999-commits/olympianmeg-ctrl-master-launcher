@@ -101,8 +101,8 @@ describe('Mars2Compass component', () => {
   it('exports the strip height and the top offset the other controls share', () => {
     assert.ok(src.includes('MARS2_COMPASS_H_PX'), 'strip height exported');
     assert.ok(src.includes('MARS2_COMPASS_TOP_OFFSET_PX'), 'top offset exported');
-    assert.match(src, /MARS2_COMPASS_H_PX = 56/, 'strip is 56 px (mine distance labels)');
-    assert.match(src, /MARS2_COMPASS_TOP_OFFSET_PX = 64/, 'controls shift 64 px');
+    assert.match(src, /MARS2_COMPASS_H_PX = 72/, 'strip is 72 px (two label rows, Dec 16 overlap fix)');
+    assert.match(src, /MARS2_COMPASS_TOP_OFFSET_PX = 80/, 'controls shift 64 px');
   });
 
   it('home is green, friends are blue', () => {
@@ -177,8 +177,8 @@ describe('mine markers (Merlin, Dec 16, 2026 — first-time builders)', () => {
       const shown = layoutCompassMarkers(ms);
       assert.equal(shown.length, 4, `all four at heading ${headingDeg}`);
       for (const m of shown) {
-        assert.ok(m.displayXFrac >= 0.12 && m.displayXFrac <= 0.88,
-          `${m.name} label on the strip at heading ${headingDeg}`);
+        assert.ok(m.displayXFrac - m.labelFrac / 2 >= 0.14 && m.displayXFrac + m.labelFrac / 2 <= 0.91,
+          `${m.name} label on the strip, clear of heading/INFO, at heading ${headingDeg}`);
         if (m.offscreen) {
           assert.equal(m.edgeSide, m.relativeBearing < 0 ? 'left' : 'right');
           assert.equal(m.edgeArrow, m.relativeBearing < 0 ? '◀' : '▶');
@@ -187,9 +187,14 @@ describe('mine markers (Merlin, Dec 16, 2026 — first-time builders)', () => {
         }
         assert.match(m.distance, /^\d+ m$/, 'distance label rides the marker');
       }
-      const xs = shown.map((m) => m.displayXFrac).sort((a, b) => a - b);
-      for (let i = 1; i < xs.length; i += 1) {
-        assert.ok(xs[i] - xs[i - 1] >= 0.16, `labels queue apart at heading ${headingDeg}`);
+      // No two labels on the same row overlap (width-aware boxes).
+      for (let row = 0; row < 2; row += 1) {
+        const boxes = shown.filter((m) => m.labelRow === row)
+          .map((m) => [m.displayXFrac - m.labelFrac / 2, m.displayXFrac + m.labelFrac / 2])
+          .sort((a, b) => a[0] - b[0]);
+        for (let i = 1; i < boxes.length; i += 1) {
+          assert.ok(boxes[i][0] >= boxes[i - 1][1], `row ${row} labels apart at heading ${headingDeg}`);
+        }
       }
     }
   });

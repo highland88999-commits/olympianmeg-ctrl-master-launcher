@@ -68,6 +68,7 @@ import DroneSwarm from './drones/DroneSwarm';
 import NanoSwarm from './nano/NanoSwarm';
 import NanoProgressOverlay from './nano/NanoProgressOverlay';
 import { NANO_DURATION_MS } from '../lib/nano-loading';
+import { recordHubBoot } from '../lib/hub-reload-guard';
 import DronePanel from './drones/DronePanel';
 import { createFeedState, setFeedAngle, lockFeedAngle, unlockFeedAngle } from '../lib/drones/drone-agent';
 // OmegaHubGate + Earth2HubGate imports retired 2026-10-31 (Merlin):
@@ -2576,7 +2577,19 @@ function HubScene({
   // material if a file is missing — honest, never a fake video).
   const [payloadTex, setPayloadTex] = useState(null);
   const [kingHoleTex, setKingHoleTex] = useState(null);
+  // LITE MODE (Dec 16 reload-loop round): armed in localStorage by
+  // repeat unstable boots (lib/hub-reload-guard.js). Caps the heavy
+  // vista at tier 1, DPR 1, no shadows, no Bloom, no effect videos
+  // — the hub must survive on a phone that just crashed twice.
+  // Read in an effect so SSR/first render agree.
+  const [hubLite, setHubLite] = useState(false);
+  useEffect(() => { setHubLite(recordHubBoot().lite); }, []);
   useEffect(() => {
+    // Effect videos wait for freeroam and never load in lite mode:
+    // two autoplaying VideoTextures during assembly were pure
+    // decoder + GPU memory pressure (Dec 16 reload-loop round).
+    if (hubLite || appState === 'hub_intro') return undefined;
+    const delay = window.setTimeout(() => {
     const loadEffectVideo = (src) => {
       const vid = document.createElement("video");
       vid.src = src; vid.crossOrigin = "Anonymous"; vid.loop = true; vid.muted = true; vid.playsInline = true;
@@ -2588,7 +2601,10 @@ function HubScene({
 
     setKingHoleTex(loadEffectVideo('/chess/assets/effects/gemini_generated_video_758D2655.mp4'));
     setPayloadTex(loadEffectVideo('/gemini_generated_video_65272AD7.mp4'));
-  }, []);
+    }, 4000);
+    return () => window.clearTimeout(delay);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hubLite, appState === 'hub_intro']);
 
   // First frame, tracked for the billboard video load gate: the
   // wrapper's onFirstFrame (fireHubLoadedOnce) still fires exactly
@@ -2606,13 +2622,18 @@ function HubScene({
   const [heavyTier, setHeavyTier] = useState(0);
   useEffect(() => {
     if (appState === 'hub_intro') { setHeavyTier(0); return undefined; }
+    // Tiers spread wider (Dec 16): all three used to land inside
+    // 1.7 s of freeroam, stacking texture/video allocation into
+    // one memory spike. Lite mode caps at tier 1 (rings, towers,
+    // god planets — no ports/ships/user planets/asteroids/TIE).
+    const cap = hubLite ? 1 : 3;
     const timers = [
-      window.setTimeout(() => setHeavyTier((t) => Math.max(t, 1)), 250),
-      window.setTimeout(() => setHeavyTier((t) => Math.max(t, 2)), 900),
-      window.setTimeout(() => setHeavyTier((t) => Math.max(t, 3)), 1700),
+      window.setTimeout(() => setHeavyTier((t) => Math.min(cap, Math.max(t, 1))), 600),
+      window.setTimeout(() => setHeavyTier((t) => Math.min(cap, Math.max(t, 2))), 2200),
+      window.setTimeout(() => setHeavyTier((t) => Math.min(cap, Math.max(t, 3))), 4200),
     ];
     return () => timers.forEach((id) => window.clearTimeout(id));
-  }, [appState]);
+  }, [appState, hubLite]);
   const handleFirstFrame = useCallback(() => {
     setHubFirstFrame(true);
     onFirstFrame?.();
@@ -2734,7 +2755,7 @@ function HubScene({
   return (
     <>
       <NanoProgressOverlay active={appState === 'hub_intro' && !inRealm} />
-      <Canvas shadows="soft" dpr={appState === 'hub_intro' ? [1, 1.25] : [1, 1.75]} gl={{ alpha: true, antialias: false, powerPreference: 'default' }} camera={{ position: [ORBIT_CENTER.x, ORBIT_CENTER.y, ORBIT_CENTER.z], fov: 52, far: 10000 }} style={{ pointerEvents: 'auto' }} onCreated={({ gl }) => {
+      <Canvas shadows={hubLite ? false : 'soft'} dpr={hubLite ? [1, 1] : appState === 'hub_intro' ? [1, 1.25] : [1, 1.5]} gl={{ alpha: true, antialias: false, powerPreference: 'default' }} camera={{ position: [ORBIT_CENTER.x, ORBIT_CENTER.y, ORBIT_CENTER.z], fov: 52, far: 10000 }} style={{ pointerEvents: 'auto' }} onCreated={({ gl }) => {
         // Pixel-ratio cap (2026-10-26 outage repair): uncapped, a
         // phone renders at its full device pixel ratio (up to 3x),
         // tripling the shaded pixels every frame on top of a heavy
@@ -3007,9 +3028,11 @@ function HubScene({
           controls={controlsRef}
         />
 
-        <EffectComposer>
-          <Bloom luminanceThreshold={0.85} luminanceSmoothing={0.2} intensity={0.6} />
-        </EffectComposer>
+        {!hubLite && appState !== 'hub_intro' && (
+          <EffectComposer>
+            <Bloom luminanceThreshold={0.85} luminanceSmoothing={0.2} intensity={0.6} />
+          </EffectComposer>
+        )}
       </Canvas>
     </>
   );

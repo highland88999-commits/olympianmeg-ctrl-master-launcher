@@ -66,6 +66,7 @@ import {
   resolveDevicePrefs,
 } from '@/lib/device-prefs';
 import { CONCOURSE_BG_ART } from '@/lib/concourse-bg';
+import { landingSetupSeen, markLandingSetupSeen, HUB_STABLE_EVENT } from '@/lib/hub-reload-guard';
 import styles from './DialogUnified.module.css';
 
 // Parts 10–12: the looping nebula video shared by the onboarding
@@ -627,7 +628,7 @@ export function FintracExplanationModal({ open, step = 4, onNext, onClose, onTak
             </button>
             {isFintracStep && (
               <p className="mt-2 text-center text-[10px] text-zinc-500">
-                Skipping hides this until your next visit.
+                This shows once — reopen it anytime from the menu.
               </p>
             )}
           </div>
@@ -662,24 +663,29 @@ export function FintracExplanationHost({ onTakeTour, bgUrl }) {
   // skipped this load — see shouldAutoShowFintrac. Auto-show
   // always runs the full sequence from step 1.
   useEffect(() => {
-    if (autoShownRef.current) return;
-    // Once per browser session (Merlin Dec 16): a struggling page
-    // reload must not loop the landing setup. Menu entry still opens it.
-    try {
-      if (sessionStorage.getItem('olympus-landing-setup-shown')) { autoShownRef.current = true; return; }
-      sessionStorage.setItem('olympus-landing-setup-shown', '1');
-    } catch { /* private mode: fall through to old behaviour */ }
+    if (autoShownRef.current) return undefined;
+    // ONCE EVER (Merlin Dec 16 reload-loop round): the seen latch
+    // is in localStorage, not sessionStorage — Safari restores a
+    // killed tab as a fresh session, which reset the old latch
+    // and replayed this box every cycle. Menu entry still opens it.
+    if (landingSetupSeen()) { autoShownRef.current = true; return undefined; }
     let alive = true;
     let timer = 0;
-    // Exact timing (Merlin Dec 16): landing setup appears only
-    // after load has FINISHED, plus a 3 second gap. Never during
-    // loading, never looping (session latch above).
+    // Timing (Merlin Dec 16): appears only after load has FINISHED
+    // plus a 3 second gap. "Finished" now means the hub reached a
+    // stable freeroam (HUB_STABLE_EVENT from app/page.jsx), not
+    // merely window load — the old timer fired mid-assembly while
+    // WebGL was still allocating, feeding the memory crash. If the
+    // hub never stabilises, the box never auto-shows.
     const show = async () => {
       try {
         const { data: { session } } = await supabase.auth.getSession();
         if (!alive) return;
-        if (shouldAutoShowFintrac({ pathname, signedIn: !!session, dismissed })) {
+        if (shouldAutoShowFintrac({ pathname, signedIn: !!session, dismissed, seen: landingSetupSeen() })) {
           autoShownRef.current = true;
+          // Seen is written at OPEN: a crash with the box up must
+          // not replay it on the restored tab.
+          markLandingSetupSeen();
           setStep(1);
           setOpen(true);
         }
@@ -688,17 +694,18 @@ export function FintracExplanationHost({ onTakeTour, bgUrl }) {
       }
     };
     const arm = () => { timer = setTimeout(show, 3000); };
-    if (document.readyState === 'complete') arm();
-    else window.addEventListener('load', arm, { once: true });
+    window.addEventListener(HUB_STABLE_EVENT, arm, { once: true });
     return () => {
       alive = false;
       clearTimeout(timer);
-      window.removeEventListener('load', arm);
+      window.removeEventListener(HUB_STABLE_EVENT, arm);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const close = () => {
+    // Close/complete/skip: persisted, never auto-shows again.
+    markLandingSetupSeen();
     setOpen(false);
     setDismissed(true);
   };

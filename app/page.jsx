@@ -96,6 +96,7 @@ import { formatCountdown } from '@/lib/earth/oblivion';
 // submitFlight(token, { distanceM, eaten, player }) exactly as the
 // shared contract specifies.
 import { fetchBoard, submitFlight } from '@/lib/hub-baseball/leaderboard-client';
+import { recordHubBoot, markHubStable, HUB_STABLE_EVENT } from '@/lib/hub-reload-guard';
 
 const HomeScene = dynamic(() => import('@/components/HomeScene'), {
   ssr: false,
@@ -135,30 +136,28 @@ function NexusHub() {
   );
 
   const [appState, setAppState] = useState('hub_intro');
-  // RELOAD-LOOP GUARD (Merlin, Dec 16 footage: hub reloading in a
-  // loop under memory pressure): count hub boots in sessionStorage;
-  // a third boot inside 90 s without ever reaching freeroam skips
-  // the nano intro straight to freeroam (heavy vista still mounts
-  // in staggered tiers). Reaching freeroam clears the count. This
-  // never reloads anything itself — it only breaks the cycle.
+  // RELOAD-LOOP GUARD (Merlin, Dec 16 04:53 footage: assembling ->
+  // landing setup -> white flash -> reload, repeat). iOS kills the
+  // tab under WebGL memory pressure and restores a FRESH session,
+  // so the old sessionStorage boot count reset every cycle. The
+  // guard now lives in localStorage (lib/hub-reload-guard.js):
+  // nano intro plays on the first visit only, repeat unstable
+  // boots load straight into freeroam in lite mode, and only a
+  // freeroam that HOLDS for 6 s counts as a healthy load.
   useEffect(() => {
     try {
-      const KEY = 'olympus:hub-boots';
-      const now = Date.now();
-      const boots = (JSON.parse(window.sessionStorage.getItem(KEY) || '[]') || [])
-        .filter((t) => now - t < 90000);
-      boots.push(now);
-      window.sessionStorage.setItem(KEY, JSON.stringify(boots));
-      if (boots.length >= 3) {
-        window.sessionStorage.removeItem(KEY);
-        setAppState('hub_freeroam');
-      }
+      const { skipIntro } = recordHubBoot();
+      if (skipIntro) setAppState('hub_freeroam');
     } catch { /* storage unavailable — intro runs as before */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
-    if (appState !== 'hub_freeroam') return;
-    try { window.sessionStorage.removeItem('olympus:hub-boots'); } catch { /* ignore */ }
+    if (appState !== 'hub_freeroam') return undefined;
+    const t = window.setTimeout(() => {
+      markHubStable();
+      try { window.dispatchEvent(new CustomEvent(HUB_STABLE_EVENT)); } catch { /* ignore */ }
+    }, 6000);
+    return () => window.clearTimeout(t);
   }, [appState]);
   // Portal room (Merlin, 2026-11-13): clicking a hub portal opens
   // the room (aurora boot, then the holographic carousel). Heaven

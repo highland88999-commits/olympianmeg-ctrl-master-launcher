@@ -33,9 +33,9 @@ import { compassMarkers, compassTicks, compassPoint, mineCompassTargets, layoutC
  *  markers carry a distance label under the icon, and at 46 the
  *  label clipped against the strip's bottom edge (the same fix
  *  Blade Runner's compass took Dec 15). */
-export const MARS2_COMPASS_H_PX = 56;
+export const MARS2_COMPASS_H_PX = 72; // two label rows (Dec 16 overlap fix)
 /** How far the top controls shift down to clear the strip. */
-export const MARS2_COMPASS_TOP_OFFSET_PX = 64;
+export const MARS2_COMPASS_TOP_OFFSET_PX = 80;
 
 const ACCENT = '#e07840';
 const HOME_GREEN = '#9dffb0';
@@ -117,7 +117,7 @@ export default function Mars2Compass({
     >
       {/* Heading readout, left. */}
       <div style={{
-        position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)',
+        position: 'absolute', left: 10, top: 5,
         color: ACCENT, fontWeight: 700, whiteSpace: 'nowrap', zIndex: 2,
         textShadow: '0 1px 4px #000',
       }}>
@@ -131,7 +131,7 @@ export default function Mars2Compass({
       {/* Bearing ticks. */}
       {ticks.map((t) => (
         <div key={t.bearing} aria-hidden="true" style={{
-          position: 'absolute', left: `${t.xFrac * 100}%`, top: t.major ? 16 : 22,
+          position: 'absolute', left: `${t.xFrac * 100}%`, top: t.major ? 4 : 8,
           transform: 'translateX(-50%)', textAlign: 'center', pointerEvents: 'none',
         }}>
           <div style={{
@@ -160,9 +160,9 @@ export default function Mars2Compass({
             aria-pressed={isSelected}
             title={`${m.label} — ${m.distance} ${m.point}`}
             style={{
-              position: 'absolute', left: `${m.displayXFrac * 100}%`, top: 24,
+              position: 'absolute', left: `${m.displayXFrac * 100}%`, top: m.labelRow ? 44 : 22,
               transform: 'translateX(-50%)', zIndex: 3,
-              width: 22, height: 30, padding: 0, cursor: 'pointer',
+              width: 22, height: 27, padding: 0, cursor: 'pointer',
               background: 'transparent', border: 'none',
             }}
           >

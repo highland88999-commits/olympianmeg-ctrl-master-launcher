@@ -102,22 +102,20 @@ describe('wiring: modal, host, and menu entries', () => {
     assert.match(c, /tile\.id === 'fintrac'\) \{ fireFintracExplanation\(4\); setPortal3dOpen\(false\); return; \}/);
     assert.match(c, /<FintracExplanationHost/);
   });
-  it('modal scrolls vertically and Skip/Close dismiss for this load only', () => {
+  it('modal scrolls vertically and Skip/Close persist the seen latch (Dec 16 reload-loop round)', () => {
     const f = src('components/FintracExplanation.jsx');
     assert.match(f, /overflow-y-auto/);
     assert.match(f, /onboardingNextButtonLabel\(currentStep\)/);
     assert.match(f, /FintracExplanationModal/);
-    // Skip is React state only: no persisted dismissal anywhere
-    // (the word may appear in comments explaining exactly that).
-    for (const file of [f, src('lib/fintrac-explanation.js')]) {
-      assert.equal(file.includes('localStorage.getItem'), false);
-      assert.equal(file.includes('localStorage.setItem'), false);
-    }
+    // Seen latch lives in lib/hub-reload-guard.js (localStorage);
+    // the host marks it at open and at close, never sessionStorage.
+    assert.match(f, /markLandingSetupSeen\(\)/);
+    assert.equal(f.includes('sessionStorage.getItem'), false);
   });
   it('host auto-show is session-gated and hub-gated', () => {
     const f = src('components/FintracExplanation.jsx');
     assert.match(f, /supabase\.auth\.getSession\(\)/);
-    assert.match(f, /shouldAutoShowFintrac\(\{ pathname, signedIn: !!session, dismissed \}\)/);
+    assert.match(f, /shouldAutoShowFintrac\(\{ pathname, signedIn: !!session, dismissed, seen: landingSetupSeen\(\) \}\)/);
     assert.match(f, /window\.addEventListener\(FINTRAC_EVENT/);
   });
   it('hub Program menu no longer carries the footer entry (2026-10-28: removed from this placement)', () => {

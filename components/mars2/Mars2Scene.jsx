@@ -13,6 +13,7 @@ import BackpackHud from '@/components/backpack/BackpackHud';
 import { mars2DayFactor, outpostSite, WALKER_SPAWN, EYE_HEIGHT } from '@/lib/mars2/world';
 import {
   outpostDoorAngle, outpostCollide, outpostLocalToWorld, isShelteredAt,
+  OUTPOST_PORTAL_R_LOCAL, OUTPOST_PORTAL_X_LOCAL,
   OUTPOST_SCALE, OUTPOST_DOOR_WEDGE_RAD, OUTPOST_DOOR_THETA,
   OUTPOST_TUBE_X0_LOCAL, OUTPOST_TUBE_X1_LOCAL,
   OUTPOST_WALKER_BODY_R_M, OUTPOST_ROVER_BODY_R_M,
@@ -706,64 +707,6 @@ function DomeWindow({ cx, phi, theta, radius }) {
   );
 }
 
-// --- the airlock door --------------------------------------------------------
-// OUTPOST ROUND 2 (Merlin, Nov 17, 2026): "One should not be able to
-// see inside unless they are inside the outpost." The doorway stood
-// open — from outside, at the right angle, the lit room showed
-// straight through the airlock. The door closes that: a real panel
-// in the airlock mouth, closed by default, swinging open (inward,
-// flat against the corridor wall) when the walker comes within
-// 1.5 m, closing again when they leave. The trigger is tight on
-// purpose: the walker spawns ~2.1 m from the mouth, so a 3 m
-// trigger would leave the door standing open from the first
-// frame — and the room visible from outside, the thing this
-// door exists to stop. At 1.5 m it is closed at spawn and opens
-// as the walker steps up to it. It is visual only — the
-// collision law already blocks wall-passing, and the door opens
-// before the walker reaches it, so it never traps anyone. The
-// panel is the outpost's own red scratched hull, with an amber
-// strip so the door reads at night.
-const AIRLOCK_DOOR_OPEN_M = 1.5; // walker this close swings the door open
-const AIRLOCK_DOOR_CLOSE_M = 2.0; // ...and this far lets it close again
-// Swung exactly 90°: the panel lies flat against the corridor's
-// -Z wall, fully inside the 1.4 m corridor — any further and its
-// tip would clip through the wall.
-const AIRLOCK_DOOR_OPEN_RAD = Math.PI / 2;
-
-function AirlockDoor({ site, walkerRef, doorMat }) {
-  const pivotRef = useRef();
-  const angleRef = useRef(0);
-  const openRef = useRef(false);
-  const mouth = useMemo(() => outpostLocalToWorld(-8.62, 0, site), [site]);
-  useFrame((state, dt) => {
-    const p = walkerRef && walkerRef.current;
-    const pivot = pivotRef.current;
-    if (!p || !pivot) return;
-    const d = Math.hypot(p.x - mouth.x, p.z - mouth.z);
-    if (d < AIRLOCK_DOOR_OPEN_M) openRef.current = true;
-    else if (d > AIRLOCK_DOOR_CLOSE_M) openRef.current = false;
-    const target = openRef.current ? AIRLOCK_DOOR_OPEN_RAD : 0;
-    const cur = angleRef.current;
-    angleRef.current = cur + (target - cur) * Math.min(1, Math.max(0, dt) * 5);
-    pivot.rotation.y = angleRef.current;
-  });
-  return (
-    <group position={[-8.55, 0, -0.64]} ref={pivotRef}>
-      {/* the panel: 1.28 m wide, 1.74 m tall, hinged on the -Z post;
-          it spans the widened doorway (z -0.64..+0.64 from hinge) */}
-      <mesh position={[0, 0.87, 0.64]}>
-        <meshStandardMaterial {...doorMat} />
-        <boxGeometry args={[0.08, 1.74, 1.28]} />
-      </mesh>
-      {/* amber strip on the panel — the door reads after dark */}
-      <mesh position={[-0.05, 1.2, 0.64]}>
-        <boxGeometry args={[0.02, 0.06, 0.8]} />
-        <meshBasicMaterial color="#ffb37a" />
-      </mesh>
-    </group>
-  );
-}
-
 function Outpost({ profile, walkerRef, outpostSiteOverride, nightFRef }) {
   // The assigned site wins; without one (server unavailable) the
   // shared seeded site is the fallback — the game still loads.
@@ -812,6 +755,7 @@ function Outpost({ profile, walkerRef, outpostSiteOverride, nightFRef }) {
     floor: materialForHardware('domeFabric', profile.seed, '#d9b98a', { side: THREE.DoubleSide }),
     interior: materialForHardware('domeFabric', profile.seed, '#f5e3c2', { side: THREE.BackSide }),
     skirt: materialForHardware('hullGrey', profile.seed, '#8a6a4a', { side: THREE.DoubleSide }),
+    berm: materialForHardware('hullGrey', profile.seed, '#9a5a38', { side: THREE.DoubleSide }),
     crate: materialForHardware('hullGrey', profile.seed, '#c9a06a'),
     console: materialForHardware('brushedMetal', profile.seed, '#cfd6dd'),
     bunk: materialForHardware('domeFabric', profile.seed, '#7a9cc9'),
@@ -841,6 +785,22 @@ function Outpost({ profile, walkerRef, outpostSiteOverride, nightFRef }) {
   const doorQ = useMemo(() => new THREE.Quaternion().setFromUnitVectors(
     new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0),
   ), []);
+  // Circle portal facade (Merlin, Dec 16): a closed wall across
+  // the airlock mouth with ONE circular hole — the portal is the
+  // entrance, every other opening is shut. The circle's base sits
+  // level with the ground at the mouth (portalBaseY hugs terrain).
+  const portalBaseY = floorY(OUTPOST_PORTAL_X_LOCAL, 0);
+  const facadeGeo = useMemo(() => {
+    const shape = new THREE.Shape();
+    shape.moveTo(-0.78, 0); shape.lineTo(0.78, 0);
+    shape.lineTo(0.78, 1.92); shape.lineTo(-0.78, 1.92);
+    shape.closePath();
+    const hole = new THREE.Path();
+    hole.absarc(0, OUTPOST_PORTAL_R_LOCAL, OUTPOST_PORTAL_R_LOCAL - 0.03, 0, Math.PI * 2, true);
+    shape.holes.push(hole);
+    return new THREE.ShapeGeometry(shape, 32);
+  }, []);
+  useEffect(() => () => { facadeGeo.dispose(); }, [facadeGeo]);
   return (
     <group position={[site.x, site.y, site.z]} rotation={[0, angle, 0]} scale={OUTPOST_SCALE}>
       {/* habitat domes — the big one carries the doorway wedge.
@@ -887,6 +847,22 @@ function Outpost({ profile, walkerRef, outpostSiteOverride, nightFRef }) {
         <torusGeometry args={[2.56, 0.035, 8, 48]} />
         <meshBasicMaterial color="#ff8a3c" />
       </mesh>
+      {/* TERRAIN BERMS (Merlin, Dec 16): dirt mounded against every
+          wall base so the outpost grows out of the ground — no
+          floating platform gap under domes, airlock or pad. Open
+          cones buried below grade, flaring into the terrain. */}
+      <mesh position={[-4, -0.18, 0]} material={mats.berm}>
+        <cylinderGeometry args={[3.5, 5.1, 0.75, 32, 1, true]} />
+      </mesh>
+      <mesh position={[4, -0.18, 0]} material={mats.berm}>
+        <cylinderGeometry args={[2.7, 4.1, 0.75, 32, 1, true]} />
+      </mesh>
+      <mesh position={[-7.9, -0.22, 0]} material={mats.berm}>
+        <boxGeometry args={[2.2, 0.55, 2.7]} />
+      </mesh>
+      <mesh position={[0.4, -0.25, 0]} material={mats.berm}>
+        <boxGeometry args={[3.4, 0.5, 2.9]} />
+      </mesh>
       {/* airlock tunnel out of the big dome's door, facing the spawn */}
       <mesh position={[-7.9, 0.87, -0.70]}>
         <meshStandardMaterial {...redTube} />
@@ -903,33 +879,24 @@ function Outpost({ profile, walkerRef, outpostSiteOverride, nightFRef }) {
       <mesh position={[-7.9, floorY(-7.9, 0) + 0.05, 0]} material={mats.floor}>
         <boxGeometry args={[1.4, 0.1, 1.4]} />
       </mesh>
-      {/* the portal: a glowing ring in the airlock mouth + frame posts.
-          Round 2: the ring is bigger (0.6 m) so it frames the doorway
-          instead of floating inside it, and a lit lintel strip marks
-          the entry after dark — the portal must read as a door. */}
-      <mesh position={[-8.62, 0.95, 0]} quaternion={doorQ} scale={[1, 1.4, 1]}>
-        <torusGeometry args={[0.68, 0.06, 8, 24]} />
+      {/* THE CIRCLE PORTAL ENTRANCE (Merlin, Dec 16): a true circle,
+          base level with the ground, in a closed facade — no other
+          opening, no door panel, no floating ellipse. Walk straight
+          through the glowing disc into the airlock. */}
+      <mesh position={[OUTPOST_PORTAL_X_LOCAL, portalBaseY, 0]} rotation={[0, -Math.PI / 2, 0]} geometry={facadeGeo}>
+        <meshStandardMaterial {...redTube} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position={[OUTPOST_PORTAL_X_LOCAL - 0.03, portalBaseY + OUTPOST_PORTAL_R_LOCAL, 0]} quaternion={doorQ}>
+        <torusGeometry args={[OUTPOST_PORTAL_R_LOCAL, 0.07, 10, 40]} />
         <meshBasicMaterial color="#ff7a2a" />
       </mesh>
-      {/* the airlock door: closed by default, opens on approach —
-          the interior is visible only from inside (or at the door). */}
-      <AirlockDoor site={site} walkerRef={walkerRef} doorMat={redHull} />
-      <mesh position={[-8.62, 0.9, -0.69]}>
-        <meshStandardMaterial {...redMast} />
-        <boxGeometry args={[0.1, 1.8, 0.1]} />
+      <mesh position={[OUTPOST_PORTAL_X_LOCAL + 0.02, portalBaseY + OUTPOST_PORTAL_R_LOCAL, 0]} quaternion={doorQ}>
+        <circleGeometry args={[OUTPOST_PORTAL_R_LOCAL - 0.03, 40]} />
+        <meshBasicMaterial color="#ff9a4d" transparent opacity={0.22} side={THREE.DoubleSide} depthWrite={false} />
       </mesh>
-      <mesh position={[-8.62, 0.9, 0.69]}>
-        <meshStandardMaterial {...redMast} />
-        <boxGeometry args={[0.1, 1.8, 0.1]} />
-      </mesh>
-      <mesh position={[-8.62, 1.8, 0]}>
-        <meshStandardMaterial {...redMast} />
-        <boxGeometry args={[0.1, 0.12, 1.48]} />
-      </mesh>
-      {/* lit lintel strip under the header — the doorway reads after dark */}
-      <mesh position={[-8.62, 1.72, 0]}>
-        <boxGeometry args={[0.04, 0.04, 1.34]} />
-        <meshBasicMaterial color="#ffb37a" />
+      {/* threshold apron: portal floor meets the dirt, no step, no gap */}
+      <mesh position={[OUTPOST_PORTAL_X_LOCAL - 0.45, portalBaseY - 0.03, 0]} material={mats.berm}>
+        <boxGeometry args={[1.1, 0.08, 1.9]} />
       </mesh>
       {/* lit windows — the domes read at night */}
       <DomeWindow cx={-4} phi={1.1} theta={1.1} radius={3.22} />
@@ -1075,10 +1042,13 @@ function Outpost({ profile, walkerRef, outpostSiteOverride, nightFRef }) {
         <cylinderGeometry args={[0.9, 0.9, OUTPOST_TUBE_X1_LOCAL - OUTPOST_TUBE_X0_LOCAL, 16]} />
       </mesh>
       {/* landing pad + ring */}
-      <mesh position={[0, 0.12, 9]} material={mats.pad}>
-        <cylinderGeometry args={[5, 5, 0.24, 32]} />
+      <mesh position={[0, 0.02, 9]} material={mats.pad}>
+        <cylinderGeometry args={[5, 5.3, 0.24, 32]} />
       </mesh>
-      <mesh position={[0, 0.26, 9]} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh position={[0, -0.2, 9]} material={mats.berm}>
+        <cylinderGeometry args={[5.3, 6.6, 0.6, 32, 1, true]} />
+      </mesh>
+      <mesh position={[0, 0.15, 9]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[4.1, 4.6, 32]} />
         <meshBasicMaterial color="#ffb37a" side={THREE.DoubleSide} transparent opacity={0.8} />
       </mesh>

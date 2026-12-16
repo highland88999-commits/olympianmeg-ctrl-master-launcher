@@ -137,3 +137,19 @@ describe('API routes fall back honestly before the SQL runs', () => {
     assert.ok(scene.includes('outpostSiteOverride'), 'scene accepts the override');
   });
 });
+
+describe('Ares circle portal entrance + ground blend (Merlin, Dec 16)', () => {
+  it('portal is a true circle, base level with ground, other opening closed', () => {
+    const scene = read('components/mars2/Mars2Scene.jsx');
+    assert.ok(scene.includes('OUTPOST_PORTAL_R_LOCAL'), 'portal radius constant');
+    assert.ok(scene.includes('portalBaseY + OUTPOST_PORTAL_R_LOCAL'), 'ring centre one radius above ground = base at ground');
+    assert.ok(!scene.includes('scale={[1, 1.4, 1]}'), 'old stretched ellipse gone');
+    assert.ok(scene.includes('shape.holes.push(hole)'), 'closed facade with one circular hole');
+    assert.ok(!scene.includes('AirlockDoor'), 'door panel retired — portal is the entrance');
+  });
+  it('berms blend walls/floor/pad into the ground', () => {
+    const scene = read('components/mars2/Mars2Scene.jsx');
+    assert.ok(scene.includes('TERRAIN BERMS'), 'berm block present');
+    assert.ok((scene.match(/mats\.berm/g) || []).length >= 5, 'berms at domes, airlock, tube, pad, threshold');
+  });
+});
