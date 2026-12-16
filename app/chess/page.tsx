@@ -292,7 +292,7 @@ export default function QuantumChess() {
   useEffect(() => {
     if (!isGameOver || overFxRef.current) return;
     overFxRef.current = true;
-    if (winner && winner !== 'draw') fx.gameWin();
+    if (winner && winner !== 'draw' && winner === (playerColor || 'cyan')) fx.gameWin();
     else fx.menuClose();
     // Achievements: the user plays playerColor (cyan by default in AI mode).
     const userColor = playerColor || 'cyan';
@@ -403,7 +403,7 @@ export default function QuantumChess() {
     <main className="relative w-screen h-dvh overflow-hidden bg-[#050505]">
       {/* ARES interior art: page backdrop behind menus/HUD (3D scene keeps its own sky) */}
       <AresBackdrop src="/images/chess/chess-bg.webp" strength={0.3} />
-      <div className="absolute z-50 top-5 right-5">
+      <div className="absolute z-50 top-[76px] right-4">
         <BackButton label="EXIT MATRIX" href="/" />
       </div>
 
@@ -427,7 +427,7 @@ export default function QuantumChess() {
             currentTurn={currentTurn} playerColor={playerColor || 'cyan'} 
             isCheck={isCheck} opponentName={mode === 'ai' ? npcName : null}
             onResign={() => {
-              resignGame(playerColor);
+              resignGame(playerColor || 'cyan');
               broadcastResign();
             }}
           />
@@ -455,7 +455,7 @@ export default function QuantumChess() {
         </div>
       )}
 
-      {isGameOver && <GameOver winner={winner} onRestart={() => window.location.reload()} />}
+      {isGameOver && <GameOver winner={winner} playerColor={playerColor || 'cyan'} onRestart={() => window.location.reload()} />}
 
       <AchievementBanner
         achievementKey={celebrateKey}

@@ -92,6 +92,7 @@ export default function ChristmasLightDrivePage() {
   const [driving, setDriving] = useState(false);
   const [nearCar, setNearCar] = useState(false);
   const [speedKmh, setSpeedKmh] = useState(0);
+  const [showInfo, setShowInfo] = useState(false);
 
   const setDrivingBoth = (v) => {
     drivingRef.current = v;
@@ -117,7 +118,7 @@ export default function ChristmasLightDrivePage() {
 
     const world = buildChristmasLightDriveWorld(THREE, scene);
     const vehicle = getVehicle(CAR_ID);
-    const tuning = vehicle ? vehicle.tuning : null;
+    const tuning = { maxSpeed: 16, accel: 9, turnRate: 1.9, brakeRate: 14 }; // street caps (Merlin Dec 16), registry jet tuning hit 972 km/h
     // The car parks at the start line; the walker spawns beside it.
     const car = carRef.current;
     car.x = world.start.x;
@@ -215,7 +216,7 @@ export default function ChristmasLightDrivePage() {
         // Speed readout, in km/h from the registry's own numbers
         // (top speed at boost top, scaled down to this speed).
         if (vehicle) {
-          const kmh = Math.round((Math.abs(car.speed) / boostTopSpeed(vehicle)) * topSpeedKmh(vehicle));
+          const kmh = Math.round(Math.abs(car.speed) * 3.6); // honest m/s, cap 16 = 58 km/h
           if (kmh !== speedKmhRef.current) {
             speedKmhRef.current = kmh;
             setSpeedKmh(kmh);
@@ -325,6 +326,7 @@ export default function ChristmasLightDrivePage() {
   // while walking it turns the walker's view.
   const handlePointerDown = (e) => {
     lookDownRef.current = true;
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* noop */ }
     lastLookPos.current = { x: e.clientX, y: e.clientY };
   };
   const handlePointerMove = (e) => {
@@ -373,12 +375,18 @@ export default function ChristmasLightDrivePage() {
       {/* Back home sits below the browser-chrome zone (top 76), never
           under the floating Search pill — the unpositioned in-flow
           button used to hide under the controls overlay. */}
-      <div className="fixed left-3.5 top-[76px] z-30">
-        <BackButton label="BACK TO THE FORTRESS" href="/fortress-of-solitude" />
+      <div className="fixed left-3.5 top-[76px] z-30 flex gap-2">
+        <a href="/fortress-of-solitude" aria-label="Back to the Fortress" title="Back to the Fortress"
+          className="flex h-14 w-14 items-center justify-center rounded-full border border-[#ffe066] bg-black/70 text-[10px] font-bold text-[#ffe066]">BACK</a>
+        <button type="button" aria-label="Info" title="Info"
+          onClick={() => { setShowInfo(true); setTimeout(() => setShowInfo(false), 7000); }}
+          className="flex h-14 w-14 items-center justify-center rounded-full border border-[#ffe066] bg-black/70 text-[10px] font-bold text-[#ffe066]">INFO</button>
       </div>
+      {showInfo && <div role="status" className="fixed left-1/2 top-[140px] z-30 w-[min(92vw,360px)] -translate-x-1/2 rounded-2xl bg-black/85 p-4 text-center text-sm text-white">
+        Joystick to walk or drive, drag to look and the view eases back, near the car tap ENTER, DISMOUNT to get out, green portal returns to the Fortress.</div>}
       <div
         ref={containerRef}
-        className="absolute inset-0 z-0"
+        className="absolute inset-0 z-0" style={{ touchAction: 'none' }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
@@ -438,7 +446,7 @@ export default function ChristmasLightDrivePage() {
           <OrbButton
             fn="dismount"
             accent="#ffe066"
-            size={56}
+            size={68}
             ariaLabel="Get out of the car"
             title="Get out of the car"
             onPointerDown={handleDismount}

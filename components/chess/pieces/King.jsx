@@ -43,15 +43,15 @@ export default function King({ team, gridX, gridZ, isAlive, isSelected, cyanSkin
         <latheGeometry args={[points, 32]} />
         <meshStandardMaterial color="#121214" emissive="#ffffff" emissiveMap={activeTex || null} map={activeTex || null} emissiveIntensity={isSelected ? 2.5 : 1.2} roughness={0.4} metalness={0.1} />
       </mesh>
-      <mesh scale={[1.02, 1.02, 1.02]}>
+      <mesh scale={[1.02, 1.02, 1.02]} raycast={() => null}>
          <latheGeometry args={[points, 32]} />
          <meshBasicMaterial color={wireColor} wireframe transparent opacity={isSelected ? 0.8 : 0.25} blending={THREE.AdditiveBlending} />
       </mesh>
-      <mesh ref={asteroidRef} position={[0, 5, 0]}>
+      <mesh ref={asteroidRef} position={[0, 5, 0]} raycast={() => null}>
         <sphereGeometry args={[0.4, 16, 16]} />
         <meshBasicMaterial color={kingAsteroidTex ? "#ffffff" : "#ffd700"} map={kingAsteroidTex || null} />
       </mesh>
-      <mesh ref={blackHoleRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.2, 0]} scale={0}>
+      <mesh ref={blackHoleRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.2, 0]} scale={0} raycast={() => null}>
         <circleGeometry args={[0.5, 32]} />
         <meshBasicMaterial color={kingHoleTex ? "#ffffff" : "#000000"} map={kingHoleTex || null} />
       </mesh>

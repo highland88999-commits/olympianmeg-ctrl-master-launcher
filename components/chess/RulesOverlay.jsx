@@ -5,7 +5,7 @@ export default function RulesOverlay() {
 
   if (!isOpen) {
     return (
-      <button onClick={() => setIsOpen(true)} className="absolute top-5 left-5 z-20 px-4 py-2 text-xs font-bold tracking-widest text-zinc-400 transition-all border rounded bg-black/80 border-zinc-700 hover:text-cyan-400 hover:border-cyan-400 uppercase">
+      <button onClick={() => setIsOpen(true)} className="absolute bottom-24 right-4 z-20 min-h-[44px] px-4 py-2 text-xs font-bold tracking-widest text-zinc-400 transition-all border rounded bg-black/80 border-zinc-700 hover:text-cyan-400 hover:border-cyan-400 uppercase">
         Combat Directives (Rules)
       </button>
     );
