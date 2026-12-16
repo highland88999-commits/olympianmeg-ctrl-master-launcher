@@ -276,7 +276,21 @@ export function SystemView({ system: rawSystem, onClose, onSystemChange, owner =
   }
   return (
     <div ref={wrapRef} style={{ position: 'fixed', inset: 0, zIndex: 91000, background: '#04060e' }}>
-      <canvas ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block', touchAction: 'none' }} />
+      <canvas ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block', touchAction: 'none' }}
+        onPointerDown={(e) => { canvasRef.current._tapAt = [e.clientX, e.clientY, Date.now()]; }}
+        onPointerUp={(e) => {
+          const t = canvasRef.current && canvasRef.current._tapAt;
+          if (!t || Date.now() - t[2] > 350) return;
+          if (Math.hypot(e.clientX - t[0], e.clientY - t[1]) > 12) return; // drag = orbit
+          const scene = sceneRef.current;
+          const hit = scene && scene.pickPlanet ? scene.pickPlanet(e.clientX, e.clientY) : null;
+          if (!hit) return;
+          scene.flyTo(hit.id, 900);
+          setNotice(`Landing on ${hit.name || hit.kind}…`);
+          setTimeout(() => {
+            window.location.href = `/planet-surface?kind=${encodeURIComponent(hit.kind)}&name=${encodeURIComponent(hit.name || '')}`;
+          }, 950);
+        }} />
       <button type="button" aria-label="Close system view" title="Close" onClick={handleClose}
         style={{ ...orbButtonStyle(52), position: 'absolute', left: 16, top: 'calc(env(safe-area-inset-top, 0px) + 16px)' }}>
         <span aria-hidden="true" style={{ fontSize: 22 }}>✕</span>
