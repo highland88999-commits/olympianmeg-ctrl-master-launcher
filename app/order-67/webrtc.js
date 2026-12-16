@@ -46,6 +46,10 @@ export async function makeOffer(pc) {
 
 /** Guest side: accept the offer, produce the answer. */
 export async function makeAnswer(pc, offerSdp) {
+  if (!offerSdp) throw new Error('No offer to answer yet.');
+  if (pc.signalingState && pc.signalingState !== 'stable') {
+    throw new Error('This channel is already answering — hang up and try again.');
+  }
   await pc.setRemoteDescription({ type: 'offer', sdp: offerSdp });
   const answer = await pc.createAnswer();
   await pc.setLocalDescription(answer);
@@ -55,6 +59,12 @@ export async function makeAnswer(pc, offerSdp) {
 
 /** Host side: accept the guest's answer. */
 export async function acceptAnswer(pc, answerSdp) {
+  if (!answerSdp) throw new Error('No answer arrived yet.');
+  // Only a host waiting on its offer can accept an answer; anything else
+  // is a stale/duplicate signal and must not corrupt the connection.
+  if (pc.signalingState && pc.signalingState !== 'have-local-offer') {
+    throw new Error('That answer arrived out of turn — hang up and try again.');
+  }
   await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
 }
 

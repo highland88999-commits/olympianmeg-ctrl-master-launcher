@@ -7,6 +7,8 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import Starfield from '@/components/agora/Starfield';
 import PostCard from '@/components/agora/PostCard';
+import FollowButton from '@/components/agora/FollowButton';
+import { classifyDbError } from '@/lib/agora/social';
 import { validateProfile, sanitizeText, LIMITS } from '@/lib/agora/validation';
 import { displayNameOf } from '@/lib/agora/format';
 import { getCharacterById } from '@/lib/characters/roster';
@@ -25,6 +27,7 @@ export default function ProfilePage() {
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [cloudOffline, setCloudOffline] = useState(false);
+  const [loadError, setLoadError] = useState(null);
 
   useEffect(() => {
     if (!id) return;
@@ -39,11 +42,13 @@ export default function ProfilePage() {
       }
       const { data: { session } } = await auth.getSession();
       if (!cancelled) setUser(session?.user || null);
-      const { data: prof } = await supabase
+      const { data: prof, error: profErr } = await supabase
         .from('agora_profiles')
         .select('*')
         .eq('user_id', id)
-        .single();
+        .maybeSingle();
+      // No profile row yet is a real empty state; a failed query is not.
+      if (profErr && !cancelled) setLoadError(classifyDbError(profErr));
       if (!cancelled) {
         setProfile(prof || null);
         setName(prof?.display_name || '');
@@ -122,6 +127,16 @@ export default function ProfilePage() {
                 <p className="mt-2 whitespace-pre-wrap text-sm text-zinc-300">{profile.bio}</p>
               ) : (
                 <p className="mt-2 text-sm text-zinc-600">No bio yet.</p>
+              )}
+              <div className="mt-4">
+                <FollowButton targetId={id} viewerId={user?.id || null} />
+              </div>
+              {loadError && (
+                <p className="mt-3 text-sm text-zinc-400" role="status">
+                  {loadError === 'missing'
+                    ? 'Profiles are coming soon — their table is not switched on yet.'
+                    : 'This profile is unavailable right now.'}
+                </p>
               )}
               <div className="mt-4 flex flex-wrap gap-3">
                 <Link

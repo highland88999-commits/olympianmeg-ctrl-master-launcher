@@ -11,6 +11,9 @@ import {
 } from './maze';
 import { createLabyrinthScene } from './scene';
 import { resolveSurfaceCharacter } from '@/lib/characters/embodiment';
+import EndScreen from '@/components/games/EndScreen';
+import { buildEndScreen } from '@/lib/games/end-screen';
+import { labyrinthWrapFor } from '@/lib/labyrinth/wraps';
 
 /* ATHENA interior treatment: inline SVG chevrons for the d-pad + a portal
    glyph for the stage buttons (zero image weight; the 3D maze IS the art). */
@@ -57,6 +60,17 @@ export default function LabyrinthPage() {
   // Wave 5: the resolved profile character for the player token
   // (null = the native glowing orb, exactly as before).
   const [tokenCharacter, setTokenCharacter] = useState(null);
+  const [infoShown, setInfoShown] = useState(true);
+  const infoTimerRef = useRef(null);
+  const stageRef = useRef(null);
+
+  // INFO 7-second rule: shows on stage start, fades on its own,
+  // the INFO orb brings it back (and re-arms the fade).
+  const armInfoFade = useCallback(() => {
+    if (infoTimerRef.current) clearTimeout(infoTimerRef.current);
+    infoTimerRef.current = setTimeout(() => setInfoShown(false), 7000);
+  }, []);
+  useEffect(() => () => clearTimeout(infoTimerRef.current), []);
 
   // Build a fresh stage (logic only).
   const buildGame = useCallback((idx) => {
@@ -85,6 +99,7 @@ export default function LabyrinthPage() {
     const character = resolveSurfaceCharacter('labyrinth');
     setTokenCharacter(character);
     const scene = createLabyrinthScene(mountRef.current, gameRef.current, {
+      stageIndex,
       reducedMotion: reducedMotionRef.current,
       characterPreview: character ? character.preview : null,
       characterName: character ? character.name : null,
@@ -178,24 +193,39 @@ export default function LabyrinthPage() {
   }, [doMove]);
 
   const startStage = (idx) => {
-    buildGame(idx);
     setStageIndex(idx);
+    buildGame(idx);
     setPhase('playing');
+    setInfoShown(true);
+    armInfoFade();
+  };
+
+  const toggleFullscreen = () => {
+    try {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (stageRef.current && stageRef.current.requestFullscreen) {
+        stageRef.current.requestFullscreen().catch(() => {});
+      }
+    } catch { /* fullscreen is a nicety */ }
   };
 
   const stage = STAGES[stageIndex];
 
   const dpadBtn =
-    'w-14 h-14 rounded-full bg-violet-950/80 border border-violet-500/60 text-violet-200 text-xl font-bold active:bg-violet-700/70 select-none touch-none flex items-center justify-center';
+    'w-14 h-14 rounded-full bg-violet-950/80 border border-violet-500/60 text-violet-200 text-xl font-bold active:bg-violet-700/70 active:scale-95 active:shadow-[0_0_24px_rgba(180,120,255,0.85)] transition select-none touch-none flex items-center justify-center';
+
+  // Derived score from the stage's real numbers (flagged preview
+  // rewards only — buildEndScreen never grants anything).
+  const stageScore = Math.max(0, 400 - moves * 2 - seconds);
 
   return (
-    <div className="fixed inset-0 bg-black text-white overflow-hidden">
+    <div ref={stageRef} className="fixed inset-0 bg-black text-white overflow-hidden">
       <div ref={mountRef} className="absolute inset-0" style={{ touchAction: 'none' }} />
 
       {/* HUD */}
       {phase === 'playing' && (
         <div className="absolute left-0 right-0 z-10 pointer-events-none" style={{ top: 'max(3.5rem, calc(env(safe-area-inset-top) + 3rem))' }}>
-          <div className="flex items-center justify-between px-4 pt-4">
+          <div className="flex items-center justify-between pl-4 pr-24 pt-4">
             <div>
               <div className="text-xs tracking-widest text-violet-300 uppercase">{stage.name}</div>
               <div className="text-[11px] text-zinc-400 mt-0.5">The eye is watching</div>
@@ -205,7 +235,7 @@ export default function LabyrinthPage() {
               <div className="text-zinc-300">Time <span className="text-white font-bold">{formatTime(seconds)}</span></div>
             </div>
           </div>
-          <div className="mt-2 mx-4">
+          <div className="mt-2 ml-4 mr-24">
             <div className="text-xs text-zinc-300">
               {exitOpen ? (
                 <span className="text-green-400 font-bold">The way out is open — reach the green portal</span>
@@ -215,6 +245,33 @@ export default function LabyrinthPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Fullscreen (top-right) + INFO under it — stacked, no overlap */}
+      <div className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-20 flex flex-col items-center gap-2">
+        <button type="button" aria-label="Fullscreen" onClick={toggleFullscreen}
+          className="flex h-14 w-14 items-center justify-center rounded-full border border-violet-500/60 bg-violet-950/80 text-violet-200 transition active:scale-95 active:shadow-[0_0_24px_rgba(180,120,255,0.85)] select-none touch-manipulation">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+            <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+          </svg>
+        </button>
+        <button type="button" aria-label="Info" onClick={() => { setInfoShown(true); armInfoFade(); }}
+          className="flex h-14 w-14 items-center justify-center rounded-full border border-violet-500/60 bg-violet-950/80 text-lg font-black italic text-violet-200 transition active:scale-95 active:shadow-[0_0_24px_rgba(180,120,255,0.85)] select-none touch-manipulation">
+          i
+        </button>
+      </div>
+
+      {/* INFO panel — 7s fade, tap to dismiss, INFO orb restores */}
+      {infoShown && phase === 'playing' && (
+        <button type="button" onClick={() => setInfoShown(false)} aria-label="How to play. Tap to dismiss."
+          className="absolute left-1/2 top-[calc(max(0.75rem,env(safe-area-inset-top))+8.5rem)] z-10 w-[min(92vw,330px)] -translate-x-1/2 rounded-3xl border border-violet-500/40 px-5 py-4 text-center text-white shadow-[0_12px_32px_rgba(0,0,0,0.5)]"
+          style={{ background: labyrinthWrapFor('maze-info-block').fallback }}>
+          <span className="block text-xs font-black uppercase tracking-[0.25em] text-violet-200">The Maze</span>
+          <span className="mt-2 block text-sm leading-relaxed text-zinc-200">
+            Collect the {stage.tokens} purple tokens to open the green portal,
+            then escape. Swipe, tap the pad, or use arrow keys. The eye watches.
+          </span>
+        </button>
       )}
 
       {/* D-pad */}
@@ -250,29 +307,51 @@ export default function LabyrinthPage() {
         </Overlay>
       )}
 
-      {/* Stage complete */}
+      {/* Stage complete — universal end screen */}
       {phase === 'stageDone' && (
-        <Overlay>
-          <h2 className="text-2xl font-black tracking-widest text-green-300">STAGE CLEAR</h2>
-          <p className="text-sm text-zinc-300 mt-3">
-            {stage.name} escaped in {moves} moves, {formatTime(seconds)}.
-          </p>
-          <BigButton onClick={() => startStage(stageIndex + 1)}>
-            Enter {STAGES[stageIndex + 1].name}
-          </BigButton>
-        </Overlay>
+        <EndScreen
+          end={buildEndScreen({
+            outcome: 'complete',
+            title: 'STAGE CLEAR',
+            subtitle: `${stage.name} escaped. The next halls are darker.`,
+            score: stageScore,
+            stats: [
+              { label: 'Moves', value: moves },
+              { label: 'Time', value: formatTime(seconds) },
+              { label: 'Stage', value: `${stageIndex + 1} of ${STAGES.length}` },
+              { label: 'Score', value: stageScore },
+            ],
+            actions: [
+              { id: 'next', label: `Enter stage ${stageIndex + 2}`, primary: true, onSelect: true },
+              { id: 'home', label: 'Worlds', href: '/' },
+            ],
+          })}
+          onAction={(id) => { if (id === 'next') startStage(stageIndex + 1); }}
+        />
       )}
 
-      {/* Victory */}
+      {/* Victory — universal end screen */}
       {phase === 'victory' && (
-        <Overlay>
-          <h2 className="text-2xl font-black tracking-widest text-violet-200">THE EYE BLINKS</h2>
-          <p className="text-sm text-zinc-300 mt-3 max-w-xs">
-            All three stages escaped in {moves} moves, {formatTime(seconds)} on the final stage.
-            The labyrinth lets you go — for now.
-          </p>
-          <BigButton onClick={() => startStage(0)}>Walk it again</BigButton>
-        </Overlay>
+        <EndScreen
+          end={buildEndScreen({
+            outcome: 'victory',
+            title: 'THE EYE BLINKS',
+            subtitle: 'All three stages escaped. The labyrinth lets you go — for now.',
+            score: stageScore + 300,
+            stats: [
+              { label: 'Final moves', value: moves },
+              { label: 'Final time', value: formatTime(seconds) },
+              { label: 'Stages', value: `${STAGES.length} of ${STAGES.length}` },
+              { label: 'Score', value: stageScore + 300 },
+            ],
+            actions: [
+              { id: 'again', label: 'Walk it again', primary: true, onSelect: true },
+              { id: 'home', label: 'Worlds', href: '/' },
+              { id: 'share', label: 'Share run' },
+            ],
+          })}
+          onAction={(id) => { if (id === 'again') startStage(0); }}
+        />
       )}
       {/* Safari bottom-bar clearance */}
       <div aria-hidden="true" className="player-clear" />

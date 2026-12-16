@@ -386,7 +386,7 @@ function buildRegionalCreature(plan) {
 
 const _camPos = new THREE.Vector3();
 
-function RegionalFaunaDriver({ rigs, plans, landscape }) {
+function RegionalFaunaDriver({ rigs, plans, landscape, upgraded = false, animalCollidersRef = null }) {
   const { camera } = useThree();
   const state = useRef(plans.map((p) => ({ x: p.x, z: p.z, heading: p.phase })));
   useFrame((clock, rawDt) => {
@@ -404,6 +404,15 @@ function RegionalFaunaDriver({ rigs, plans, landscape }) {
       const dx = g.position.x - _camPos.x;
       const dz = g.position.z - _camPos.z;
       const d2 = dx * dx + dz * dz;
+      // Endless fauna (seed upgrade): a creature left far behind
+      // re-anchors ahead of the walker instead of the world going
+      // empty past the origin disc — same animal, new ground.
+      if (upgraded && d2 > 150 * 150) {
+        const ang = plan.phase + i * 2.39996;
+        plan.anchor.x = _camPos.x + Math.cos(ang) * 70;
+        plan.anchor.z = _camPos.z + Math.sin(ang) * 70;
+        st.x = plan.anchor.x; st.z = plan.anchor.z;
+      }
       const visible = d2 < 88 * 88;
       if (g.visible !== visible) g.visible = visible;
       if (!visible) continue;
@@ -442,6 +451,12 @@ function RegionalFaunaDriver({ rigs, plans, landscape }) {
       }
       g.position.set(st.x, y, st.z);
       g.rotation.y = st.heading;
+      if (animalCollidersRef && p.hover === 0) {
+        animalCollidersRef.current[i] = {
+          kind: 'animal', x: st.x, z: st.z,
+          radiusM: Math.max(0.45, p.bodyRad || 0.6), walkOver: false,
+        };
+      }
 
       // Breath + gait + life.
       const moving = Math.min(1, step / Math.max(dt, 0.001) / 2);
@@ -473,7 +488,7 @@ function RegionalFaunaDriver({ rigs, plans, landscape }) {
   return null;
 }
 
-export default function PlanetCreatures({ profile }) {
+export default function PlanetCreatures({ profile, upgraded = false, animalCollidersRef = null }) {
   const landscape = useMemo(() => getLandscape(profile), [profile]);
   const plans = useMemo(() => generatePopulation(profile, landscape), [profile, landscape]);
   const rigs = useMemo(() => plans.map((plan) => buildRegionalCreature(plan)), [plans]);
@@ -482,7 +497,7 @@ export default function PlanetCreatures({ profile }) {
       {rigs.map((rig, i) => (
         <primitive key={plans[i].id} object={rig.root} />
       ))}
-      <RegionalFaunaDriver rigs={rigs} plans={plans} landscape={landscape} />
+      <RegionalFaunaDriver rigs={rigs} plans={plans} landscape={landscape} upgraded={upgraded} animalCollidersRef={animalCollidersRef} />
     </group>
   );
 }

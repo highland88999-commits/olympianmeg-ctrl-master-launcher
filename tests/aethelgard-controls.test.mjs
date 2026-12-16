@@ -25,11 +25,11 @@ const scene = readFileSync(new URL('../components/aethelgard/RainforestScene.jsx
 const page = readFileSync(new URL('../app/aethelgard/page.jsx', import.meta.url), 'utf8');
 
 test('stage canvas keeps touch-action none in every mode', () => {
-  assert.match(page, /\.argus \.stage canvas \{ touch-action: none; \}/);
+  assert.match(page, /\.seed-stage canvas \{ touch-action: none; \}/);
 });
 
 test('first-person rig remounts per movement mode', () => {
-  assert.match(scene, /<FirstPerson key=\{mode\} inputRef=\{inputRef\} fly=\{mode === 'fly'\} \/>/);
+  assert.match(scene, /<FirstPerson key=\{mode\} inputRef=\{inputRef\} fly=\{mode === 'fly'\} jaguarRef=\{jaguarRef\} \/>/);
 });
 
 test('first-person spawn reset still runs on mount', () => {

@@ -53,6 +53,8 @@ export default function AttackOrbCombat({
   onJump,
   onReload,
   onSwap,
+  saber = null,
+  onSaberAbility,
 }) {
   const spendsAmmo = !profile || profile.spendsAmmo;
   const weaponName = (profile && profile.name) || 'Street blaster';
@@ -118,7 +120,46 @@ export default function AttackOrbCombat({
           ? (reloading ? ' · RELOADING…' : ` · ${mag}/${magSize}`)
           : ` · ${profile ? profile.damage : 0} dmg`}
         {aiming ? ' · AIMING' : ''}
+        {saber ? ` · ${saber.style}${saber.guarding ? ' · GUARD' : ''}${saber.exhausted ? ' · WINDED' : ''}` : ''}
       </div>
+
+      {/* Saber stamina bar — Battlefront law: swings and guard
+          drain it, empty means winded. Sits under the pill. */}
+      {saber && (
+        <div
+          data-testid="saber-stamina"
+          className="pointer-events-none absolute z-30"
+          style={{
+            right, bottom: bottom + 216, width: 180, height: 8,
+            background: 'rgba(10,8,12,0.82)', borderRadius: 999,
+            border: '1px solid rgba(255,255,255,0.35)', overflow: 'hidden',
+          }}
+        >
+          <div style={{
+            width: `${Math.max(0, Math.min(100, saber.stamina))}%`, height: '100%',
+            background: saber.exhausted ? RED : saber.stamina < 30 ? '#e0a83c' : CYAN,
+            transition: 'width 120ms linear',
+          }} />
+        </div>
+      )}
+
+      {/* Saber ability orbs — the crystal style's three signature
+          moves, left of the ATTACK toggle-out, cooldown seconds
+          on the face while recharging. */}
+      {saber && saber.abilities.map((a, i) => (
+        <OrbButton
+          key={a.id}
+          ariaLabel={`${a.label} ability${a.readyInMs > 0 ? `, ready in ${Math.ceil(a.readyInMs / 1000)} seconds` : ''}`}
+          accent={a.readyInMs > 0 ? '#5a5a66' : GOLD}
+          active={a.readyInMs <= 0}
+          size={56}
+          onPointerDown={() => onSaberAbility && onSaberAbility(a.id)}
+          onClick={(e) => e.preventDefault()}
+          style={{ position: 'absolute', right: right + 68 * (i + 1), bottom: bottom + 160, zIndex: 30 }}
+        >
+          <span style={{ fontSize: 9 }}>{a.readyInMs > 0 ? `${Math.ceil(a.readyInMs / 1000)}s` : a.label}</span>
+        </OrbButton>
+      ))}
 
       {/* Left FIRE — CoD while ADS: the left index fires while the
           right thumb drag-aims. Faded in only while aiming, always
@@ -149,7 +190,7 @@ export default function AttackOrbCombat({
       {/* AIM — tap-toggle ADS (Enyo law): press engages at once,
           release flips the latch; tap again to leave ADS. */}
       <OrbButton
-        ariaLabel={aiming ? 'Stop aiming' : 'Aim down sights'}
+        ariaLabel={saber ? (aiming ? 'Lower saber guard' : 'Raise saber guard — block and deflect') : (aiming ? 'Stop aiming' : 'Aim down sights')}
         aria-pressed={aiming}
         accent={aiming ? GOLD : CYAN}
         active={aiming}
@@ -160,7 +201,7 @@ export default function AttackOrbCombat({
         onClick={(e) => e.preventDefault()}
         style={{ position: 'absolute', right: right + 92, bottom, zIndex: 30 }}
       >
-        <span style={{ fontSize: 12 }}>AIM</span>
+        <span style={{ fontSize: 12 }}>{saber ? 'GUARD' : 'AIM'}</span>
       </OrbButton>
 
       {/* FIRE — hold to keep firing on the weapon's own beat. */}

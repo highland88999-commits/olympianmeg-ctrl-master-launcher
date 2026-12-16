@@ -15,13 +15,13 @@ test('stage canvas keeps touch-action none in every mode', () => {
 });
 
 test('first-person rig remounts per movement mode', () => {
-  assert.match(scene, /<FirstPerson key=\{mode\} inputRef=\{inputRef\} fly=\{mode === 'fly'\} groundHeight=\{groundHeight\} persistPose=\{persistPose\} \/>/);
+  assert.match(scene, /<FirstPerson key=\{mode\} inputRef=\{inputRef\} fly=\{mode === 'fly'\} groundHeight=\{groundHeight\} persistPose=\{persistPose\} collidersAt=\{walkerColliders\} \/>/);
 });
 
 test('walk clamps to the Martian terrain, fly stays in its band', () => {
   assert.match(scene, /p\.y = groundHeight\(p\.x, p\.z\) \+ EYE;/);
   assert.match(scene, /p\.y = Math\.max\(1\.5, Math\.min\(90, p\.y\)\);/);
-  assert.match(scene, /const groundHeight = \(x, z\) => getTerrainHeight\(x, z, profile\);/);
+  assert.match(scene, /const groundHeight = groundHeightAt \|\| \(\(x, z\) => getTerrainHeight\(x, z, profile\)\);/);
 });
 
 test('touch controls exist and write the shared movement keys', () => {

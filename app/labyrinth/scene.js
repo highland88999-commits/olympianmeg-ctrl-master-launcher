@@ -20,6 +20,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { stoneWallTexture, floorTexture } from './painters.js';
+import { labyrinthWrapFor, labyrinthStageSurfaces } from '../../lib/labyrinth/wraps.js';
 
 export const CELL = 4;
 const WALL_H = 3;
@@ -37,12 +38,49 @@ function cellToWorld(x, y, size) {
 
 export function createLabyrinthScene(container, game, options = {}) {
   const reducedMotion = !!options.reducedMotion;
+  const stageIndex = options.stageIndex || 0;
+  const stageSurfaces = labyrinthStageSurfaces(stageIndex);
   const size = game.maze.size;
   const half = ((size - 1) / 2) * CELL;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x000000);
-  scene.fog = new THREE.Fog(0x000000, 28, 80);
+  scene.background = new THREE.Color(0x05060d);
+  scene.fog = new THREE.Fog(0x05060d, 28, 80);
+
+  // --- Wrap art (lib/labyrinth/wraps.js) ---
+  // Catalog textures wire in over the procedural painters; missing
+  // package art attempts its delivery path and, until it arrives,
+  // the procedural/fallback colour simply stays. Mirrored in every
+  // edge (wrap law) and the light animates via a slow offset drift.
+  const animatedWraps = [];
+  let disposed = false;
+  function loadWrap(surfaceId, apply, repeat = 1) {
+    const wrap = labyrinthWrapFor(surfaceId);
+    if (!wrap.path) return;
+    new THREE.TextureLoader().load(
+      wrap.path,
+      (tex) => {
+        if (disposed) { tex.dispose(); return; }
+        tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping;
+        tex.repeat.set(repeat, repeat);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        animatedWraps.push(tex);
+        apply(tex);
+      },
+      undefined,
+      () => { /* art not delivered yet: fallback stays, no error state */ }
+    );
+  }
+
+  // Night sky dome wearing the shared starfield catalog wrap.
+  const skyMat = new THREE.MeshBasicMaterial({ color: 0x0a0c18, side: THREE.BackSide, fog: false });
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(160, 24, 16), skyMat);
+  scene.add(sky);
+  loadWrap('maze-sky-starfield', (tex) => {
+    skyMat.map = tex;
+    skyMat.color.set(0x8890b8);
+    skyMat.needsUpdate = true;
+  }, 3);
 
   const camera = new THREE.PerspectiveCamera(
     60,
@@ -74,10 +112,16 @@ export function createLabyrinthScene(container, game, options = {}) {
   floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
   floorTex.repeat.set(size, size);
   floorTex.colorSpace = THREE.SRGBColorSpace;
+  const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.95, metalness: 0 });
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(size * CELL + 8, size * CELL + 8),
-    new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.95, metalness: 0 })
+    floorMat
   );
+  loadWrap(stageSurfaces.floor, (tex) => {
+    floorMat.map = tex;
+    floorMat.color.set(0x8a90a8); // keep the maze dark under the wrap
+    floorMat.needsUpdate = true;
+  }, size);
   floor.rotation.x = -Math.PI / 2;
   scene.add(floor);
 
@@ -85,6 +129,21 @@ export function createLabyrinthScene(container, game, options = {}) {
   const wallTex = new THREE.CanvasTexture(stoneWallTexture(42));
   wallTex.colorSpace = THREE.SRGBColorSpace;
   const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.9, metalness: 0.05 });
+  loadWrap(stageSurfaces.wall, (tex) => {
+    wallMat.map = tex;
+    wallMat.color.set(0x7d8499); // tinted dark, never bare bright stone
+    wallMat.needsUpdate = true;
+  }, 1);
+  // Violet vein overlay creeps over deeper walls (package art;
+  // fallback is the painters' own veining until delivery).
+  if (stageIndex >= 1) {
+    loadWrap('maze-vein-overlay', (tex) => {
+      wallMat.emissiveMap = tex;
+      wallMat.emissive = new THREE.Color(0x5a2a9a);
+      wallMat.emissiveIntensity = 0.35;
+      wallMat.needsUpdate = true;
+    }, 1);
+  }
 
   const wallGeoH = new THREE.BoxGeometry(CELL + WALL_T, WALL_H, WALL_T); // N/S walls
   const wallGeoV = new THREE.BoxGeometry(WALL_T, WALL_H, CELL + WALL_T); // E/W walls
@@ -126,6 +185,10 @@ export function createLabyrinthScene(container, game, options = {}) {
       roughness: 0.3,
     })
   );
+  loadWrap('maze-player-orb', (tex) => {
+    player.material.map = tex;
+    player.material.needsUpdate = true;
+  });
   const start = cellToWorld(game.player.x, game.player.y, size);
   player.position.set(start.x, 0.6, start.z);
   scene.add(player);
@@ -209,11 +272,19 @@ export function createLabyrinthScene(container, game, options = {}) {
     return m;
   });
 
+  loadWrap('maze-token', (tex) => {
+    tokenMeshes.forEach((m) => { m.material.map = tex; m.material.needsUpdate = true; });
+  });
+
   // --- Start marker (subtle green disc) ---
   const startMark = new THREE.Mesh(
     new THREE.CircleGeometry(1.1, 32),
     new THREE.MeshBasicMaterial({ color: 0x1a5c3f, transparent: true, opacity: 0.55 })
   );
+  loadWrap('maze-start-disc', (tex) => {
+    startMark.material.map = tex;
+    startMark.material.needsUpdate = true;
+  });
   startMark.rotation.x = -Math.PI / 2;
   startMark.position.set(start.x, 0.02, start.z);
   scene.add(startMark);
@@ -236,6 +307,11 @@ export function createLabyrinthScene(container, game, options = {}) {
   exitGroup.add(exitRing, exitLight);
   exitGroup.visible = false;
   scene.add(exitGroup);
+  loadWrap('maze-exit-portal', (tex) => {
+    exitRing.material.map = tex;
+    exitRing.material.emissiveMap = tex;
+    exitRing.material.needsUpdate = true;
+  });
 
   // --- The Watching Eye (eye-tracking motif from the second source repo) ---
   const eyeGroup = new THREE.Group();
@@ -257,6 +333,10 @@ export function createLabyrinthScene(container, game, options = {}) {
   eyeGroup.add(eyeBall, pupil, eyeLight);
   eyeGroup.position.set(0, 13, 0);
   scene.add(eyeGroup);
+  loadWrap('maze-eye', (tex) => {
+    eyeBall.material.map = tex;
+    eyeBall.material.needsUpdate = true;
+  });
 
   // --- Post-processing: restrained bloom ---
   const composer = new EffectComposer(renderer);
@@ -274,7 +354,6 @@ export function createLabyrinthScene(container, game, options = {}) {
   const camDist = Math.max(16, size * CELL * 0.85);
   const camHeight = camDist * 0.95;
   const lookOffset = new THREE.Vector3(0, 0, 3.2);
-  let disposed = false;
 
   function sync() {
     const p = cellToWorld(game.player.x, game.player.y, size);
@@ -333,6 +412,13 @@ export function createLabyrinthScene(container, game, options = {}) {
       eyeGroup.position.y = 13 + Math.sin(t * 0.5) * 0.6;
     }
     eyeGroup.lookAt(player.position.x, player.position.y, player.position.z);
+
+    // Wrap law: the light on a wrap animates — slow mirrored drift.
+    if (!reducedMotion) {
+      for (let i = 0; i < animatedWraps.length; i++) {
+        animatedWraps[i].offset.y = Math.sin(t * 0.05 + i) * 0.02;
+      }
+    }
 
     // Camera: elevated follow with gentle sway (disabled in reduced motion)
     const sway = reducedMotion ? 0 : Math.sin(t * 0.25) * 1.2;

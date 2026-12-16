@@ -11,6 +11,10 @@ import Water from './Water';
 import Wildlife from './Wildlife';
 import SkyDome from './SkyDome';
 import { AncientKapok, CanopyBridge, OrchidGrove, JaguarDen } from './Landmarks';
+import { JAGUAR_DEN_COLLIDERS, resolveJaguarCollision } from '@/lib/aethelgard/jaguar';
+import OuterForest from './OuterForest';
+import { aethelgardTrunkColliders, AETHELGARD_WORLD_R } from '@/lib/aethelgard/canopy-data';
+import { collidersNear } from '@/lib/planets/seed-world';
 
 // AETHELGARD pocket rainforest — R3F scene.
 // Modes: 'orbit' (default), 'walk' (WASD, eye 1.7), 'fly' (WASD + Space/C).
@@ -53,7 +57,7 @@ function useKeys(inputRef) {
 }
 
 // First-person rig shared by walk + fly. Drag on canvas to look.
-function FirstPerson({ inputRef, fly }) {
+function FirstPerson({ inputRef, fly, jaguarRef }) {
   const { camera, gl } = useThree();
   const yaw = useRef(0.6);
   const pitch = useRef(-0.05);
@@ -131,6 +135,26 @@ function FirstPerson({ inputRef, fly }) {
     // ENDLESS (Wave 4, Nov 18, 2026): the old WORLD_R-3 circle clamp
     // is gone — walk and fly roam on while the rainforest floor
     // streams (see Ground.jsx). The landmarks stay home.
+    // SOLID (Dec 16 2026): the jaguar and its den boulders are solid
+    // to a walker — push-out only, no wall/clamp on roaming itself.
+    // Fly passes over, as flight should.
+    if (!fly) {
+      // Trees/rocks solid too (seed upgrade): home trunks + outer
+      // streamed dressing, same scatter the renderer draws; small
+      // rocks (<0.5 m) are walk-over and never reach this list.
+      const dressing = [
+        ...aethelgardTrunkColliders(p.x, p.z),
+        ...collidersNear('aethelgard', p.x, p.z)
+          .filter((it) => Math.hypot(it.x, it.z) > AETHELGARD_WORLD_R),
+      ].map((c) => ({ x: c.x, z: c.z, r: c.radiusM }));
+      const fixed = resolveJaguarCollision(p, [
+        ...(jaguarRef && jaguarRef.current ? [jaguarRef.current] : []),
+        ...JAGUAR_DEN_COLLIDERS,
+        ...dressing,
+      ]);
+      p.x = fixed.x;
+      p.z = fixed.z;
+    }
     camera.position.copy(p);
     camera.rotation.set(pitch.current, yaw.current, 0);
   });
@@ -289,7 +313,7 @@ function HotspotMarkers({ onHotspot, activeId }) {
   );
 }
 
-function SceneContent({ mode, timeOfDay, seasonIdx, inputRef, focusReq, onHotspot, activeId }) {
+function SceneContent({ mode, timeOfDay, seasonIdx, inputRef, focusReq, onHotspot, activeId, jaguarRef }) {
   const orbitRef = useRef();
   const season = seasonAt(seasonIdx);
   const sky = useMemo(() => skyPalette(timeOfDay), [timeOfDay]);
@@ -309,6 +333,7 @@ function SceneContent({ mode, timeOfDay, seasonIdx, inputRef, focusReq, onHotspo
       <SkyDome sky={sky} timeOfDay={timeOfDay} />
       <Ground dapple={sky.godRay * season.rayMul} />
       <Canopy />
+      <OuterForest />
       <Water flowSpeed={0.7 + season.rain * 0.9} />
       <Atmosphere rainLevel={season.rain} rayOpacity={sky.godRay * season.rayMul}
         fogMul={season.fogMul} dayFactor={sky.day} />
@@ -317,7 +342,7 @@ function SceneContent({ mode, timeOfDay, seasonIdx, inputRef, focusReq, onHotspo
       <AncientKapok />
       <CanopyBridge />
       <OrchidGrove bloomMul={season.bloomMul} />
-      <JaguarDen nightFactor={sky.firefly} />
+      <JaguarDen nightFactor={sky.firefly} active={mode === 'walk'} jaguarRef={jaguarRef} />
 
       <HotspotMarkers onHotspot={onHotspot} activeId={activeId} />
 
@@ -329,7 +354,7 @@ function SceneContent({ mode, timeOfDay, seasonIdx, inputRef, focusReq, onHotspo
           <FocusRig focusReq={focusReq} orbitRef={orbitRef} />
         </>
       )}
-      {mode !== 'orbit' && <FirstPerson key={mode} inputRef={inputRef} fly={mode === 'fly'} />}
+      {mode !== 'orbit' && <FirstPerson key={mode} inputRef={inputRef} fly={mode === 'fly'} jaguarRef={jaguarRef} />}
     </>
   );
 }
@@ -340,6 +365,9 @@ export default function RainforestScene({
 }) {
   useKeys(inputRef);
   const [ready, setReady] = useState(false);
+  // The jaguar's solid body circle, published by Jaguar.jsx each
+  // frame and read by the walk rig for collision push-out.
+  const jaguarRef = useRef({ x: 34.9, z: -40.8, r: 0.95 });
 
   return (
     <div style={{ width: '100%', height: '100%', position: 'relative' }}>
@@ -352,7 +380,7 @@ export default function RainforestScene({
         <SceneContent
           mode={mode} timeOfDay={timeOfDay} seasonIdx={seasonIdx}
           inputRef={inputRef} focusReq={focusReq}
-          onHotspot={onHotspot} activeId={activeId}
+          onHotspot={onHotspot} activeId={activeId} jaguarRef={jaguarRef}
         />
       </Canvas>
       {!ready && (

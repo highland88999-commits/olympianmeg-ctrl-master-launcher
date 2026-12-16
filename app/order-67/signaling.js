@@ -32,12 +32,24 @@ export { normalizeCode, isValidRoomCode };
 /** Host a call: create the waiting room. Returns the room row. */
 export async function hostCall(userId) {
   if (!userId) throw new Error('hostCall needs a signed-in user.');
-  return createRoom(supabase, {
-    game: ORDER67_GAME,
-    hostId: userId,
-    minPlayers: 2,
-    maxPlayers: 2,
-  });
+  // Room codes are random 6-char strings; a collision with a live room is
+  // rare but real. Retry a fresh code instead of failing the summons.
+  let lastErr = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      return await createRoom(supabase, {
+        game: ORDER67_GAME,
+        hostId: userId,
+        minPlayers: 2,
+        maxPlayers: 2,
+      });
+    } catch (e) {
+      lastErr = e;
+      const dup = e && (e.code === '23505' || /duplicate|unique/i.test(String(e.message || '')));
+      if (!dup) throw e;
+    }
+  }
+  throw lastErr || new Error('Could not open a channel — try again.');
 }
 
 /** Join a call by room code. Returns the room row; throws when unavailable. */
@@ -45,8 +57,15 @@ export async function joinCall(code, userId) {
   if (!userId) throw new Error('joinCall needs a signed-in user.');
   const clean = normalizeCode(code);
   if (!isValidRoomCode(clean)) throw new Error('That code does not look right — six characters, no spaces.');
+  const existing = await getRoom(supabase, clean);
+  if (existing && existing.game !== ORDER67_GAME) {
+    throw new Error('That code belongs to a different room — check the code and try again.');
+  }
   const res = await joinRoom(supabase, { code: clean, playerId: userId });
   if (res.error) throw new Error(res.error);
+  if (res.room && res.room.game !== ORDER67_GAME) {
+    throw new Error('That code belongs to a different room — check the code and try again.');
+  }
   return res.room;
 }
 
@@ -55,11 +74,17 @@ export async function publishSignalPart(code, part, sdp) {
   const room = await getRoom(supabase, normalizeCode(code));
   if (!room) throw new Error('The room is gone.');
   const next = setSignalPart(room.full_state, part, sdp);
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from(TABLE)
     .update({ full_state: next })
-    .eq('room_code', room.room_code);
+    .eq('room_code', room.room_code)
+    .select('room_code');
   if (error) throw error;
+  // RLS can silently match zero rows; a signal that never landed must be
+  // an honest failure here, not a peer waiting forever on the other side.
+  if (!data || data.length === 0) {
+    throw new Error('Your signal could not be delivered — hang up and try again.');
+  }
 }
 
 /** Read the peer's SDP part from a room row (null when not there yet). */

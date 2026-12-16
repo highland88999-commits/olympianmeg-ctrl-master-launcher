@@ -3,11 +3,13 @@ import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { mulberry32 } from '@/lib/babel/rand';
+import Jaguar from './Jaguar';
 
 // AETHELGARD landmarks — the 5 hotspots' physical features.
 // (The waterfall itself lives in Water.jsx.)
 //   bloomMul: orchid scale pop in BLOOM season
-//   nightFactor: jaguar eyes glow at night
+//   nightFactor: the jaguar's eyes glow at night (the animal
+//   itself lives in Jaguar.jsx; this file keeps the den stones)
 
 export function AncientKapok() {
   // hero tree — one massive kapok, far larger than instanced emergents
@@ -170,14 +172,9 @@ export function OrchidGrove({ bloomMul = 1 }) {
   );
 }
 
-export function JaguarDen({ nightFactor = 0 }) {
-  const eyeMat = useMemo(() => new THREE.MeshBasicMaterial({
-    color: '#ffb02e', transparent: true, opacity: 0,
-  }), []);
-  useFrame(() => {
-    eyeMat.opacity = nightFactor;
-  });
+export function JaguarDen({ nightFactor = 0, active = false, jaguarRef }) {
   return (
+    <>
     <group position={[36, 0, -42]}>
       {/* basalt overhang */}
       <mesh position={[0, 3.4, -2]} rotation={[0.25, 0.2, 0]}>
@@ -197,12 +194,11 @@ export function JaguarDen({ nightFactor = 0 }) {
           <meshStandardMaterial color="#4a6a3a" roughness={1} transparent opacity={0.9} />
         </mesh>
       ))}
-      {/* jaguar eyes in the dark */}
-      {[-0.35, 0.35].map((dx, i) => (
-        <mesh key={`e${i}`} position={[dx, 1.5, 0.4]} material={eyeMat}>
-          <sphereGeometry args={[0.14, 10, 10]} />
-        </mesh>
-      ))}
     </group>
+    {/* the jaguar itself — idle / prowl / stalk / pounce, solid body.
+        (Dec 16 2026: replaces the two floating eye spheres that were
+        the whole "jaguar" before; the eyes now sit on the animal.) */}
+    <Jaguar nightFactor={nightFactor} active={active} sharedRef={jaguarRef} />
+    </>
   );
 }

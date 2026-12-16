@@ -62,7 +62,7 @@ function useKeys(inputRef) {
 // First-person rig shared by walk + fly. Drag on canvas to look.
 // Walk clamps to the Martian terrain via groundHeight(x, z) + EYE;
 // fly is free with a soft floor/ceiling.
-function FirstPerson({ inputRef, fly, groundHeight, persistPose = false }) {
+function FirstPerson({ inputRef, fly, groundHeight, persistPose = false, collidersAt = null }) {
   const { camera, gl } = useThree();
   const yaw = useRef(0.6);
   const pitch = useRef(-0.05);
@@ -155,6 +155,14 @@ function FirstPerson({ inputRef, fly, groundHeight, persistPose = false }) {
     const p = pos.current;
     p.x += (-sin * fwd + cos * strafe) * speed * dt;
     p.z += (-cos * fwd - sin * strafe) * speed * dt;
+    // Solid world (seed-planet upgrade, Dec 16 2026): trees, rocks
+    // and animals block the walker — opt-in via collidersAt, so
+    // Mars 1 / Jupiter 1 (which pass nothing) walk exactly as before.
+    // Fly stays free above the canopy line.
+    if (!fly && collidersAt) {
+      const hit = collidersAt(p.x, p.z);
+      if (hit) { p.x = hit.x; p.z = hit.z; }
+    }
     if (fly) {
       p.y += ((k.up ? 1 : 0) - (k.down ? 1 : 0)) * 12 * dt;
       p.y = Math.max(1.5, Math.min(90, p.y));
@@ -1000,12 +1008,21 @@ function SkyFollower({ children }) {
 }
 
 // --- scene composition ---------------------------------------------------------
-function SceneContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, selectedId, persistPose = false }) {
+function SceneContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, selectedId, persistPose = false, collidersAt = null, groundHeightAt = null }) {
   const orbitRef = useRef();
   const sky = useMemo(() => marsSky(profile, timeOfDay), [profile, timeOfDay]);
   const world = useMemo(() => buildWorld(profile), [profile]);
   useEffect(() => () => disposeWorld(world), [world]);
-  const groundHeight = (x, z) => getTerrainHeight(x, z, profile);
+  const groundHeight = groundHeightAt || ((x, z) => getTerrainHeight(x, z, profile));
+  // Animal solidity rides the same opt-in: ground fauna of this
+  // scene block the walker alongside the caller's trees/rocks.
+  const walkerColliders = collidersAt ? (x, z) => {
+    const animals = world.creatures
+      .filter((c) => (c.niche === 'grazer' || c.niche === 'carnivore')
+        && Math.hypot(c.group.position.x - x, c.group.position.z - z) < 6)
+      .map((c) => ({ kind: 'animal', x: c.group.position.x, z: c.group.position.z, radiusM: 0.7 * (c.spec.scale || 1), walkOver: false }));
+    return collidersAt(x, z, animals);
+  } : null;
 
   return (
     <>
@@ -1055,7 +1072,7 @@ function SceneContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, 
           <FocusRig focusReq={focusReq} orbitRef={orbitRef} />
         </>
       )}
-      {mode !== 'orbit' && <FirstPerson key={mode} inputRef={inputRef} fly={mode === 'fly'} groundHeight={groundHeight} persistPose={persistPose} />}
+      {mode !== 'orbit' && <FirstPerson key={mode} inputRef={inputRef} fly={mode === 'fly'} groundHeight={groundHeight} persistPose={persistPose} collidersAt={walkerColliders} />}
     </>
   );
 }
@@ -1066,14 +1083,14 @@ function SceneContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, 
 // renders this at the origin of the hub Canvas, the same way Earth
 // renders inside the hub. Keyboard input (useKeys) rides along here so
 // both doors — this and the standalone /mars page below — get it.
-export function MarsRealmContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, selectedId, persistPose = false }) {
+export function MarsRealmContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, selectedId, persistPose = false, collidersAt = null, groundHeightAt = null }) {
   useKeys(inputRef);
   return (
     <SceneContent
       profile={profile} timeOfDay={timeOfDay} mode={mode}
       inputRef={inputRef} focusReq={focusReq}
       onSelect={onSelect} selectedId={selectedId}
-      persistPose={persistPose}
+      persistPose={persistPose} collidersAt={collidersAt} groundHeightAt={groundHeightAt}
     />
   );
 }

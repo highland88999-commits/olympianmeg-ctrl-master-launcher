@@ -10,12 +10,15 @@ import { supabase } from '@/lib/supabase';
 import Starfield from '@/components/agora/Starfield';
 import { aphroPanel } from '@/components/aphrodite/ambience';
 import { displayNameOf } from '@/lib/agora/format';
+import FollowButton from '@/components/agora/FollowButton';
+import { classifyDbError } from '@/lib/agora/social';
 
 export default function PeoplePage() {
   const [people, setPeople] = useState([]);
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [cloudOffline, setCloudOffline] = useState(false);
+  const [loadError, setLoadError] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -30,7 +33,7 @@ export default function PeoplePage() {
       const { data: { session } } = await auth.getSession();
       if (!cancelled) setUser(session?.user || null);
 
-      const { data: profiles } = await supabase
+      const { data: profiles, error: profErr } = await supabase
         .from('agora_profiles')
         .select('user_id, display_name, bio, updated_at')
         .order('updated_at', { ascending: false })
@@ -39,6 +42,7 @@ export default function PeoplePage() {
         .from('agora_posts')
         .select('user_id');
       if (cancelled) return;
+      if (profErr) setLoadError(classifyDbError(profErr));
       const counts = {};
       for (const p of posts || []) counts[p.user_id] = (counts[p.user_id] || 0) + 1;
       setPeople((profiles || []).map((p) => ({ ...p, postCount: counts[p.user_id] || 0 })));
@@ -77,6 +81,12 @@ export default function PeoplePage() {
             <p className="pt-4 text-center text-xs uppercase tracking-[0.3em] text-rose-300/60">
               Gathering travelers…
             </p>
+          ) : loadError ? (
+            <div className="rounded-xl border border-white/10 bg-black/50 p-10 text-center">
+              <p className="text-zinc-400">{loadError === 'missing'
+                ? 'People are coming soon — the profile table is not switched on yet.'
+                : 'The people list is unavailable right now.'}</p>
+            </div>
           ) : cloudOffline ? (
             <div className="rounded-xl border border-white/10 bg-black/50 p-10 text-center">
               <p className="text-zinc-400">Cloud features are offline — this page needs the database connection.</p>
@@ -94,12 +104,12 @@ export default function PeoplePage() {
             </div>
           ) : (
             people.map((p) => (
-              <Link
+              <div
                 key={p.user_id}
-                href={`/agora/profile/${p.user_id}`}
-                className="block rounded-xl border border-rose-500/20 p-5 transition-all hover:border-rose-400/50 hover:shadow-[0_0_28px_rgba(244,114,182,0.12)]"
+                className="rounded-xl border border-rose-500/20 p-5 transition-all hover:border-rose-400/50 hover:shadow-[0_0_28px_rgba(244,114,182,0.12)]"
                 style={aphroPanel({ backgroundColor: 'rgba(18,6,14,0.62)' })}
               >
+                <Link href={`/agora/profile/${p.user_id}`} className="block">
                 <div className="flex items-baseline justify-between gap-3">
                   <h2 className="truncate text-lg font-semibold text-white">{displayNameOf(p, 'Unnamed traveler')}</h2>
                   <span className="shrink-0 text-xs text-zinc-500">
@@ -111,7 +121,11 @@ export default function PeoplePage() {
                 ) : (
                   <p className="mt-1.5 text-sm text-zinc-600">No bio yet.</p>
                 )}
-              </Link>
+                </Link>
+                <div className="mt-3">
+                  <FollowButton targetId={p.user_id} viewerId={user?.id || null} compact />
+                </div>
+              </div>
             ))
           )}
         </div>

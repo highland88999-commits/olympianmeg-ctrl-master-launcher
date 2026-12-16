@@ -15,7 +15,7 @@ export default function CategoryTabs({ active, onChange }) {
             role="tab"
             aria-selected={isActive}
             onClick={() => onChange(t.id)}
-            className={`min-h-[44px] shrink-0 rounded-full px-4 text-sm font-medium transition-colors ${
+            className={`min-h-[44px] shrink-0 rounded-full px-4 text-sm font-medium transition-shadow active:shadow-[0_0_16px_rgba(244,114,182,0.85)] ${
               isActive
                 ? 'bg-rose-400 text-black'
                 : 'bg-white/5 text-zinc-300 hover:bg-white/10'

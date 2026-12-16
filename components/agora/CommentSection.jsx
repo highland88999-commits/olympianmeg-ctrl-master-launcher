@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { validateComment, sanitizeText, LIMITS } from '@/lib/agora/validation';
 import { timeAgo, displayNameOf } from '@/lib/agora/format';
+import { classifyDbError, nextLikeState } from '@/lib/agora/social';
 
 export default function CommentSection({ postId, initialLikeCount, initialLiked }) {
   const [comments, setComments] = useState([]);
@@ -16,6 +17,8 @@ export default function CommentSection({ postId, initialLikeCount, initialLiked 
   const [likeCount, setLikeCount] = useState(initialLikeCount || 0);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [likeBusy, setLikeBusy] = useState(false);
+  const [commentsError, setCommentsError] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -23,11 +26,15 @@ export default function CommentSection({ postId, initialLikeCount, initialLiked 
       try {
         const { data: { session } } = await supabase.auth.getSession();
         if (!cancelled) setUser(session?.user || null);
-        const { data } = await supabase
+        const { data, error: commentsErr } = await supabase
           .from('agora_comments')
           .select('id, body, created_at, user_id')
           .eq('post_id', postId)
           .order('created_at', { ascending: true });
+        if (commentsErr) {
+          if (!cancelled) { setCommentsError(classifyDbError(commentsErr)); setLoading(false); }
+          return;
+        }
         const list = data || [];
         // Batch-load display names for the comment authors.
         const ids = [...new Set(list.map((c) => c.user_id))];
@@ -66,8 +73,16 @@ export default function CommentSection({ postId, initialLikeCount, initialLiked 
       .insert({ post_id: postId, user_id: user.id, body: clean })
       .select('id, body, created_at, user_id')
       .single();
-    if (error) { setError('Could not post your comment. Try again.'); return; }
-    setComments((c) => [...c, data]);
+    if (error) { setError(classifyDbError(error) === 'missing' ? 'Comments are coming soon — their table is not switched on yet.' : 'Could not post your comment. Try again.'); return; }
+    // Attach our own display name so the new comment does not render as
+    // a stranger until reload.
+    let mine = null;
+    try {
+      const { data: prof } = await supabase.from('agora_profiles')
+        .select('user_id, display_name').eq('user_id', user.id).maybeSingle();
+      mine = prof || null;
+    } catch { /* name lookup is best-effort */ }
+    setComments((c) => [...c, { ...data, agora_profiles: mine }]);
     setBody('');
   };
 
@@ -80,39 +95,56 @@ export default function CommentSection({ postId, initialLikeCount, initialLiked 
 
   const toggleLike = async () => {
     if (!user) { setError('Sign in to like posts.'); return; }
+    if (likeBusy) return; // double-tap must not double-write
     setError('');
-    if (liked) {
-      const { error } = await supabase
-        .from('agora_likes')
-        .delete()
-        .eq('post_id', postId)
-        .eq('user_id', user.id);
-      if (!error) { setLiked(false); setLikeCount((n) => Math.max(0, n - 1)); }
-    } else {
-      const { error } = await supabase
-        .from('agora_likes')
+    setLikeBusy(true);
+    const { error } = liked
+      ? await supabase.from('agora_likes').delete()
+        .eq('post_id', postId).eq('user_id', user.id)
+      : await supabase.from('agora_likes')
         .insert({ post_id: postId, user_id: user.id });
-      if (!error) { setLiked(true); setLikeCount((n) => n + 1); }
+    setLikeBusy(false);
+    if (error) {
+      setError(classifyDbError(error) === 'missing'
+        ? 'Likes are coming soon — their table is not switched on yet.'
+        : 'Could not save your like. Try again.');
+      return;
     }
+    const next = nextLikeState({ liked, likeCount });
+    setLiked(next.liked);
+    setLikeCount(next.likeCount);
   };
 
   return (
     <div className="mt-8">
-      <button
-        onClick={toggleLike}
-        aria-pressed={liked}
-        className={`min-h-[44px] rounded-full px-5 text-sm font-semibold transition-colors ${
-          liked ? 'bg-[#3a86ff] text-white' : 'bg-white/5 text-zinc-200 hover:bg-white/10'
-        }`}
-      >
-        {liked ? '♥ Liked' : '♡ Like'} · {likeCount}
-      </button>
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={toggleLike}
+          disabled={likeBusy}
+          aria-pressed={liked}
+          aria-label={liked ? 'Unlike this post' : 'Like this post'}
+          className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full transition-shadow active:shadow-[0_0_18px_rgba(58,134,255,0.9)] disabled:opacity-60"
+        >
+          <span aria-hidden="true" className="block h-11 w-11 rounded-full border-2 text-center text-base leading-[42px]"
+            style={{ borderColor: liked ? '#3a86ff' : 'rgba(58,134,255,0.5)', background: liked ? 'rgba(58,134,255,0.9)' : 'rgba(58,134,255,0.08)', color: liked ? '#fff' : '#9dbfff' }}>
+            {liked ? '♥' : '♡'}
+          </span>
+        </button>
+        <span className="text-sm font-semibold text-zinc-200">
+          {liked ? 'Liked' : 'Like'} · {likeCount}
+        </span>
+      </div>
 
       <h2 className="mt-8 mb-4 text-lg font-semibold text-white">
         Comments ({comments.length})
       </h2>
 
-      {loading ? (
+      {commentsError ? (
+        <p className="text-sm text-zinc-400" role="status">{commentsError === 'missing'
+          ? 'Comments are coming soon — their table is not switched on yet.'
+          : 'Comments are unavailable right now.'}</p>
+      ) : loading ? (
         <p className="text-sm text-zinc-500">Loading comments…</p>
       ) : comments.length === 0 ? (
         <p className="text-sm text-zinc-500">No comments yet. Start the conversation.</p>

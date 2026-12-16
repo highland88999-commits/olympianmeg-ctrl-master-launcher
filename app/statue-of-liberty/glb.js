@@ -1,8 +1,29 @@
 // STATUE OF LIBERTY — procedural GLB export.
 // An honest, dependency-free .glb writer: the monument is built in-page as a
 // low-poly procedural mesh (no external model, no CDN), then serialized to
-// binary glTF 2.0. Pure, DOM-free — fully headless-testable. The page only
-// wraps buildStatueGlb() in a Blob download.
+// binary glTF 2.0. Pure, DOM-free — fully headless-testable. The page wraps
+// buildStatueGlb() in a Blob download; liberty3d.js loads the same bytes
+// through GLTFLoader and dresses each named material in its real wrap.
+//
+// Dec 16 2026 (Merlin, from his phone footage: "green cone, no
+// robe/crown/tablet, flame static"): the form was rebuilt so she reads
+// as Lady Liberty, and the wraps can actually show —
+//   * UVs (TEXCOORD_0) on every primitive. Before this the GLB had NO
+//     UVs at all, so every assigned wrap sampled one texel and the
+//     statue stayed a flat green cone no matter what was wired.
+//   * Robe: fluted, twisting fold ridges (not a smooth cone), a
+//     diagonal sash drape, a flared hem, a narrower waist.
+//   * Crown: a real diadem band with seven long spikes fanning in the
+//     frontal plane so they read from the harbour side.
+//   * Tablet: bigger, framed, cradled in the left arm.
+//   * Torch: handle + cup here; the FLAME is deliberately NOT in the
+//     GLB — liberty3d.js builds it as its own mesh so it can roll and
+//     flicker always (day and night), which a merged static primitive
+//     never could.
+//   * Pedestal: stepped stone on an 11-point star-fort base (Fort
+//     Wood), with a cornice and recessed panels.
+//   * Materials split per wrap surface: verdigris-copper (robe/body),
+//     liberty-crown, liberty-tablet, pedestal-stone, gold-flame (cup).
 
 const TAU = Math.PI * 2;
 
@@ -26,13 +47,33 @@ const MATERIALS = [
     metallicFactor: 0.85,
     roughnessFactor: 0.3,
   },
+  {
+    name: "liberty-crown",
+    baseColorFactor: [0.4, 0.58, 0.48, 1.0],
+    metallicFactor: 0.35,
+    roughnessFactor: 0.6,
+  },
+  {
+    name: "liberty-tablet",
+    baseColorFactor: [0.38, 0.56, 0.46, 1.0],
+    metallicFactor: 0.3,
+    roughnessFactor: 0.7,
+  },
 ];
 const MAT_COPPER = 0;
 const MAT_STONE = 1;
 const MAT_GOLD = 2;
+const MAT_CROWN = 3;
+const MAT_TABLET = 4;
+
+// Torch cup centre — liberty3d.js anchors the animated flame here.
+export const TORCH_CUP = [1.44, 12.72, 0];
+export const CROWN_SPIKE_COUNT = 7;
 
 // ---------------------------------------------------------------- primitives
-// All generators return { positions: [x,y,z,...], indices: [a,b,c,...] }.
+// All generators return { positions, uvs, indices } with one UV pair per
+// vertex, so wraps tile (mirrored repeat in the renderer) instead of
+// collapsing to a single texel.
 
 export function genBox(w, h, d) {
   const x = w / 2;
@@ -46,16 +87,19 @@ export function genBox(w, h, d) {
     -x, -y, -z, x, -y, -z, x, -y, z, -x, -y, z, // bottom
     -x, y, -z, x, y, -z, x, y, z, -x, y, z, // top
   ];
+  const uvs = [];
+  for (let f = 0; f < 6; f++) uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
   const indices = [];
   for (let f = 0; f < 6; f++) {
     const o = f * 4;
     indices.push(o, o + 1, o + 2, o, o + 2, o + 3);
   }
-  return { positions, indices };
+  return { positions, uvs, indices };
 }
 
-export function genCylinder(topR, botR, h, seg = 14) {
+export function genCylinder(topR, botR, h, seg = 14, uRepeat = 3) {
   const positions = [];
+  const uvs = [];
   const indices = [];
   const y = h / 2;
   // side wall
@@ -64,6 +108,7 @@ export function genCylinder(topR, botR, h, seg = 14) {
     const c = Math.cos(a);
     const s = Math.sin(a);
     positions.push(c * topR, y, s * topR, c * botR, -y, s * botR);
+    uvs.push((i / seg) * uRepeat, 1, (i / seg) * uRepeat, 0);
   }
   for (let i = 0; i < seg; i++) {
     const o = i * 2;
@@ -73,9 +118,11 @@ export function genCylinder(topR, botR, h, seg = 14) {
   const addCap = (r, cy, flip) => {
     const base = positions.length / 3;
     positions.push(0, cy, 0);
+    uvs.push(0.5, 0.5);
     for (let i = 0; i <= seg; i++) {
       const a = (i / seg) * TAU;
       positions.push(Math.cos(a) * r, cy, Math.sin(a) * r);
+      uvs.push(0.5 + Math.cos(a) * 0.5, 0.5 + Math.sin(a) * 0.5);
     }
     for (let i = 1; i <= seg; i++) {
       if (flip) indices.push(base, base + i + 1, base + i);
@@ -84,11 +131,59 @@ export function genCylinder(topR, botR, h, seg = 14) {
   };
   addCap(topR, y, true);
   addCap(botR, -y, false);
-  return { positions, indices };
+  return { positions, uvs, indices };
+}
+
+// Fluted cylinder — the robe. Radius ripples around the circumference
+// (fold ridges) and the ripple twists slowly up the height, so the
+// drapery falls in spiralling folds instead of a smooth cone. The
+// profile bulges at the hem and pinches at the waist via `profile`
+// (array of [t01, radiusMul] from bottom to top).
+export function genFlutedCylinder(topR, botR, h, seg = 48, folds = 9, foldAmp = 0.09, twist = 0.55) {
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+  const rows = 10;
+  const profile = [
+    [0, 1.12], [0.08, 1.04], [0.3, 0.94], [0.55, 0.86],
+    [0.78, 0.84], [0.92, 0.9], [1, 1],
+  ];
+  const profAt = (t) => {
+    for (let i = 1; i < profile.length; i++) {
+      if (t <= profile[i][0]) {
+        const [t0, m0] = profile[i - 1];
+        const [t1, m1] = profile[i];
+        return m0 + ((m1 - m0) * (t - t0)) / (t1 - t0);
+      }
+    }
+    return 1;
+  };
+  for (let row = 0; row <= rows; row++) {
+    const t = row / rows; // 0 bottom .. 1 top
+    const y = -h / 2 + t * h;
+    const baseR = (botR + (topR - botR) * t) * profAt(t);
+    for (let i = 0; i <= seg; i++) {
+      const a = (i / seg) * TAU;
+      const fold = 1 + foldAmp * Math.cos(a * folds + t * twist * TAU * 0.25)
+        * (1.15 - t * 0.55); // folds deepest at the hem
+      const r = baseR * fold;
+      positions.push(Math.cos(a) * r, y, Math.sin(a) * r);
+      uvs.push((i / seg) * 4, t * 2);
+    }
+  }
+  for (let row = 0; row < rows; row++) {
+    for (let i = 0; i < seg; i++) {
+      const o = row * (seg + 1) + i;
+      const o2 = o + seg + 1;
+      indices.push(o, o + 1, o2, o + 1, o2 + 1, o2);
+    }
+  }
+  return { positions, uvs, indices };
 }
 
 export function genSphere(r, segU = 16, segV = 12) {
   const positions = [];
+  const uvs = [];
   const indices = [];
   for (let v = 0; v <= segV; v++) {
     const ph = (v / segV) * Math.PI;
@@ -97,6 +192,7 @@ export function genSphere(r, segU = 16, segV = 12) {
     for (let u = 0; u <= segU; u++) {
       const a = (u / segU) * TAU;
       positions.push(r * sr * Math.cos(a), r * sy, r * sr * Math.sin(a));
+      uvs.push((u / segU) * 2, 1 - v / segV);
     }
   }
   for (let v = 0; v < segV; v++) {
@@ -105,11 +201,48 @@ export function genSphere(r, segU = 16, segV = 12) {
       indices.push(o, o + 1, o + segU + 1, o + 1, o + segU + 2, o + segU + 1);
     }
   }
-  return { positions, indices };
+  return { positions, uvs, indices };
 }
 
 export function genCone(r, h, seg = 12) {
-  return genCylinder(0.001, r, h, seg); // apex approximated as a tiny cap
+  return genCylinder(0.001, r, h, seg, 1); // apex approximated as a tiny cap
+}
+
+// Star-fort prism — Fort Wood's 11-point star the pedestal stands in.
+export function genStarPrism(points, outerR, innerR, h) {
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+  const ring = [];
+  for (let i = 0; i < points * 2; i++) {
+    const a = (i / (points * 2)) * TAU + Math.PI / points;
+    const r = i % 2 === 0 ? outerR : innerR;
+    ring.push([Math.cos(a) * r, Math.sin(a) * r]);
+  }
+  const y = h / 2;
+  // side walls
+  for (let i = 0; i <= ring.length; i++) {
+    const [px, pz] = ring[i % ring.length];
+    positions.push(px, y, pz, px, -y, pz);
+    uvs.push(i * 0.5, 1, i * 0.5, 0);
+  }
+  for (let i = 0; i < ring.length; i++) {
+    const o = i * 2;
+    indices.push(o, o + 2, o + 1, o + 1, o + 2, o + 3);
+  }
+  // top fan
+  const base = positions.length / 3;
+  positions.push(0, y, 0);
+  uvs.push(0.5, 0.5);
+  for (let i = 0; i <= ring.length; i++) {
+    const [px, pz] = ring[i % ring.length];
+    positions.push(px, y, pz);
+    uvs.push(0.5 + px / (outerR * 2), 0.5 + pz / (outerR * 2));
+  }
+  for (let i = 1; i <= ring.length; i++) {
+    indices.push(base, base + i + 1, base + i);
+  }
+  return { positions, uvs, indices };
 }
 
 // ---------------------------------------------------------------- transforms
@@ -174,16 +307,14 @@ export function matCylinderBetween(p0, p1) {
   const dz = p1[2] - p0[2];
   const len = Math.hypot(dx, dy, dz);
   const dir = [dx / len, dy / len, dz / len];
-  // rotate +Y onto dir
   const up = [0, 1, 0];
-  const dot = up[1] * dir[0] * 0 + dir[1]; // = dir.y
+  const dot = dir[1];
   let rot;
   if (dot > 0.99999) {
     rot = matIdentity();
   } else if (dot < -0.99999) {
     rot = matRotateZ(Math.PI);
   } else {
-    // axis = up x dir, angle = acos(dot)
     const ax = up[1] * dir[2] - up[2] * dir[1];
     const ay = up[2] * dir[0] - up[0] * dir[2];
     const az = up[0] * dir[1] - up[1] * dir[0];
@@ -195,7 +326,6 @@ export function matCylinderBetween(p0, p1) {
     const x = ax / n;
     const y = ay / n;
     const z = az / n;
-    // Rodrigues, column-major
     rot = [
       t * x * x + c,
       t * x * y + s * z,
@@ -229,84 +359,147 @@ export function transformPoint(m, p) {
 }
 
 // ---------------------------------------------------------------- statue mesh
-// A part: { geo, matrix, material }. All parts are merged per material into
-// one mesh with one primitive per material.
+// A part: { geo, matrix, material, tag }. Parts merge per material into
+// one mesh with one primitive per material. Tags name the anatomy so
+// tests can prove crown spikes / robe folds / tablet really exist.
 
 export function buildStatueParts() {
   const parts = [];
-  const add = (geo, matrix, material) => parts.push({ geo, matrix, material });
+  const add = (geo, matrix, material, tag) => parts.push({ geo, matrix, material, tag });
 
-  // ---- pedestal (stone): stepped base + column ----
-  add(genBox(4.6, 0.7, 4.6), matTranslate(0, 0.35, 0), MAT_STONE);
-  add(genBox(3.6, 0.7, 3.6), matTranslate(0, 1.05, 0), MAT_STONE);
-  add(genBox(2.6, 2.0, 2.6), matTranslate(0, 2.4, 0), MAT_STONE);
-  add(genBox(3.0, 0.35, 3.0), matTranslate(0, 3.55, 0), MAT_STONE);
-
-  // ---- robe (copper): tapered gown from pedestal to torso ----
-  add(
-    genCylinder(0.72, 1.15, 4.4, 16),
-    matTranslate(0, 5.9, 0),
-    MAT_COPPER
-  );
-  // torso
-  add(
-    genCylinder(0.55, 0.72, 1.5, 14),
-    matTranslate(0, 8.85, 0),
-    MAT_COPPER
-  );
-
-  // ---- head + crown (copper) ----
-  add(genSphere(0.5, 16, 12), matTranslate(0, 10.1, 0), MAT_COPPER);
-  add(
-    genCylinder(0.56, 0.56, 0.2, 16),
-    matTranslate(0, 10.55, 0),
-    MAT_COPPER
-  );
-  // seven spikes, fanning upward
-  for (let i = 0; i < 7; i++) {
-    const th = ((i - 3) / 3) * 0.85; // -0.85..0.85 rad around the crown
-    const px = Math.sin(th) * 0.5;
-    const pz = -Math.cos(th) * 0.5 * 0.35; // shallow depth arc
-    const tilt = 0.42; // outward lean
+  // ---- pedestal (stone): 11-point star fort + stepped column ----
+  add(genStarPrism(11, 4.4, 3.55, 0.55), matTranslate(0, 0.28, 0), MAT_STONE, 'star-fort');
+  add(genBox(4.0, 0.6, 4.0), matTranslate(0, 0.85, 0), MAT_STONE, 'pedestal-step');
+  add(genBox(3.2, 0.55, 3.2), matTranslate(0, 1.42, 0), MAT_STONE, 'pedestal-step');
+  // tapered column with a cornice
+  add(genCylinder(1.28, 1.5, 1.9, 4, 2), matMul(matTranslate(0, 2.65, 0), matRotateY(Math.PI / 4)), MAT_STONE, 'pedestal-column');
+  add(genBox(2.75, 0.32, 2.75), matTranslate(0, 3.72, 0), MAT_STONE, 'pedestal-cornice');
+  // recessed-look panels proud of the column faces
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * TAU;
     const m = matMul(
-      matTranslate(px, 10.95, pz),
-      matMul(matRotateZ(-th * 1.1), matRotateX(tilt * -Math.cos(th)))
+      matTranslate(Math.sin(a) * 1.06, 2.65, Math.cos(a) * 1.06),
+      matRotateY(a),
     );
-    add(genCone(0.07, 0.85, 8), m, MAT_COPPER);
+    add(genBox(1.15, 1.5, 0.08), m, MAT_STONE, 'pedestal-panel');
   }
 
-  // ---- left arm + tablet (copper) ----
+  // ---- robe (copper): fluted folds, flared hem, pinched waist ----
   add(
-    genCylinder(0.16, 0.19, 1, 10),
-    matCylinderBetween([-0.55, 9.2, 0], [-1.55, 7.9, 0.1]),
-    MAT_COPPER
+    genFlutedCylinder(0.62, 1.18, 4.5, 56, 9, 0.1, 0.55),
+    matTranslate(0, 6.05, 0),
+    MAT_COPPER,
+    'robe-folds',
   );
+  // hem flare ring where the robe meets the pedestal
+  add(genCylinder(1.3, 1.52, 0.34, 28, 4), matTranslate(0, 3.98, 0), MAT_COPPER, 'robe-hem');
+  // torso, narrower than the robe so the waist reads
   add(
-    genBox(0.62, 0.85, 0.1),
-    matMul(matTranslate(-1.62, 7.75, 0.12), matRotateZ(0.25)),
-    MAT_COPPER
+    genFlutedCylinder(0.5, 0.64, 1.55, 40, 7, 0.06, 0.3),
+    matTranslate(0, 8.95, 0),
+    MAT_COPPER,
+    'torso',
+  );
+  // diagonal sash drape across the torso (her stola fold)
+  add(
+    genBox(0.34, 1.9, 0.16),
+    matMul(matTranslate(0.08, 8.95, 0.5), matMul(matRotateZ(0.62), matRotateX(-0.12))),
+    MAT_COPPER,
+    'robe-sash',
+  );
+  // shoulder drape over the left shoulder
+  add(
+    genSphere(0.42, 14, 10),
+    matMul(matTranslate(-0.42, 9.55, 0.05), matScale(1, 0.72, 1)),
+    MAT_COPPER,
+    'shoulder-drape',
   );
 
-  // ---- right arm raised + torch (copper) ----
+  // ---- head + crown ----
   add(
-    genCylinder(0.16, 0.19, 1, 10),
-    matCylinderBetween([0.55, 9.2, 0], [1.25, 11.4, 0]),
-    MAT_COPPER
+    genSphere(0.46, 18, 14),
+    matMul(matTranslate(0, 10.18, 0), matScale(0.92, 1.08, 0.98)),
+    MAT_COPPER,
+    'head',
+  );
+  // nose — small, so the face has a front
+  add(genCone(0.07, 0.24, 8), matMul(matTranslate(0, 10.14, 0.46), matRotateX(Math.PI / 2.3)), MAT_COPPER, 'nose');
+  // hair mass behind the diadem
+  add(
+    genSphere(0.47, 14, 10),
+    matMul(matTranslate(0, 10.34, -0.12), matScale(1, 0.9, 0.9)),
+    MAT_CROWN,
+    'hair',
+  );
+  // diadem band — wide and proud so the crown reads at distance
+  add(genCylinder(0.56, 0.52, 0.34, 20, 3), matTranslate(0, 10.62, 0), MAT_CROWN, 'crown-diadem');
+  // seven spikes fanning in the frontal plane (the harbour view),
+  // long enough to silhouette against the sky
+  for (let i = 0; i < CROWN_SPIKE_COUNT; i++) {
+    const th = ((i - 3) / 3) * 0.95; // -0.95..0.95 rad fan
+    const px = Math.sin(th) * 0.52;
+    const py = 10.78 + Math.cos(th) * 0.12;
+    const pz = -Math.cos(th) * 0.14;
+    const m = matMul(
+      matTranslate(px, py + 0.42, pz),
+      matMul(matRotateZ(-th), matRotateX(-0.1)),
+    );
+    add(genCone(0.085, 1.05, 8), m, MAT_CROWN, 'crown-spike');
+  }
+
+  // ---- left arm cradling the tablet ----
+  add(
+    genCylinder(0.15, 0.18, 1, 10),
+    matCylinderBetween([-0.5, 9.45, 0], [-1.28, 8.55, 0.18]),
+    MAT_COPPER,
+    'left-arm',
+  );
+  add(
+    genCylinder(0.13, 0.15, 1, 10),
+    matCylinderBetween([-1.28, 8.55, 0.18], [-1.52, 7.95, 0.3]),
+    MAT_COPPER,
+    'left-forearm',
+  );
+  // tablet — big, framed, tilted up toward the harbour
+  const tabletM = matMul(
+    matTranslate(-1.62, 8.05, 0.3),
+    matMul(matRotateZ(0.22), matRotateX(-0.16)),
+  );
+  add(genBox(0.88, 1.14, 0.11), tabletM, MAT_TABLET, 'tablet');
+  add(
+    genBox(0.72, 0.98, 0.05),
+    matMul(tabletM, matTranslate(0, 0, 0.07)),
+    MAT_TABLET,
+    'tablet-face',
+  );
+
+  // ---- right arm raised + torch ----
+  add(
+    genCylinder(0.15, 0.18, 1, 10),
+    matCylinderBetween([0.5, 9.45, 0], [1.08, 10.6, 0]),
+    MAT_COPPER,
+    'right-arm',
+  );
+  add(
+    genCylinder(0.13, 0.15, 1, 10),
+    matCylinderBetween([1.08, 10.6, 0], [1.38, 11.75, 0]),
+    MAT_COPPER,
+    'right-forearm',
   );
   // torch handle
   add(
-    genCylinder(0.1, 0.1, 1, 10),
-    matCylinderBetween([1.25, 11.4, 0], [1.42, 12.5, 0]),
-    MAT_COPPER
+    genCylinder(0.09, 0.11, 1, 10),
+    matCylinderBetween([1.38, 11.75, 0], [1.44, 12.55, 0]),
+    MAT_COPPER,
+    'torch-handle',
   );
-  // torch cup (wider at top)
+  // torch cup (gold) — the flame itself is animated in liberty3d.js
   add(
-    genCylinder(0.26, 0.12, 0.38, 12),
-    matTranslate(1.44, 12.65, 0),
-    MAT_COPPER
+    genCylinder(0.3, 0.13, 0.42, 14, 2),
+    matTranslate(TORCH_CUP[0], TORCH_CUP[1], TORCH_CUP[2]),
+    MAT_GOLD,
+    'torch-cup',
   );
-  // flame (gold)
-  add(genCone(0.19, 0.7, 10), matTranslate(1.44, 13.2, 0), MAT_GOLD);
 
   return parts;
 }
@@ -326,7 +519,6 @@ function computeNormals(positions, indices) {
     const acx = positions[c] - positions[a];
     const acy = positions[c + 1] - positions[a + 1];
     const acz = positions[c + 2] - positions[a + 2];
-    // face normal = ab x ac
     const nx = aby * acz - abz * acy;
     const ny = abz * acx - abx * acz;
     const nz = abx * acy - aby * acx;
@@ -352,8 +544,8 @@ function computeNormals(positions, indices) {
 }
 
 function mergeParts(parts) {
-  // one { positions, indices } per material
-  const groups = MATERIALS.map(() => ({ positions: [], indices: [] }));
+  // one { positions, uvs, indices } per material
+  const groups = MATERIALS.map(() => ({ positions: [], uvs: [], indices: [] }));
   for (const part of parts) {
     const g = groups[part.material];
     const base = g.positions.length / 3;
@@ -362,6 +554,7 @@ function mergeParts(parts) {
       const p = transformPoint(part.matrix, [gp[i], gp[i + 1], gp[i + 2]]);
       g.positions.push(p[0], p[1], p[2]);
     }
+    for (const uv of part.geo.uvs) g.uvs.push(uv);
     for (const idx of part.geo.indices) g.indices.push(base + idx);
   }
   return groups;
@@ -371,8 +564,7 @@ function mergeParts(parts) {
 export function buildStatueGlb() {
   const groups = mergeParts(buildStatueParts());
 
-  // per-primitive accessors: POSITION, NORMAL, INDICES
-  const binParts = []; // Uint8Arrays, appended in accessor order
+  const binParts = [];
   const bufferViews = [];
   const accessors = [];
   let byteOffset = 0;
@@ -391,7 +583,6 @@ export function buildStatueGlb() {
       max,
     });
     byteOffset += byteLength;
-    // pad to 4 bytes
     const pad = (4 - (byteLength % 4)) % 4;
     if (pad > 0) {
       bufferViews.push({ buffer: 0, byteOffset, byteLength: pad });
@@ -406,6 +597,7 @@ export function buildStatueGlb() {
     if (g.positions.length === 0) continue;
     const pos = new Float32Array(g.positions);
     const nor = computeNormals(g.positions, g.indices);
+    const uv = new Float32Array(g.uvs);
     const use32 = pos.length / 3 > 65535;
     const idx = use32
       ? new Uint32Array(g.indices)
@@ -422,10 +614,12 @@ export function buildStatueGlb() {
     pushAccessor(pos, 5126, pos.length / 3, "VEC3", Array.from(min), Array.from(max));
     const norIx = accessors.length;
     pushAccessor(nor, 5126, nor.length / 3, "VEC3");
+    const uvIx = accessors.length;
+    pushAccessor(uv, 5126, uv.length / 2, "VEC2");
     const idxIx = accessors.length;
     pushAccessor(idx, use32 ? 5125 : 5123, idx.length, "SCALAR");
     primitives.push({
-      attributes: { POSITION: posIx, NORMAL: norIx },
+      attributes: { POSITION: posIx, NORMAL: norIx, TEXCOORD_0: uvIx },
       indices: idxIx,
       material: m,
       mode: 4,
@@ -456,20 +650,18 @@ export function buildStatueGlb() {
   const binTotal = byteOffset;
 
   const totalLength =
-    12 + // header
+    12 +
     8 +
     jsonBytes.length +
-    jsonPad + // JSON chunk
+    jsonPad +
     8 +
-    binTotal; // BIN chunk (already 4-aligned)
+    binTotal;
 
   const out = new Uint8Array(totalLength);
   const view = new DataView(out.buffer);
-  // header
   view.setUint32(0, 0x46546c67, true); // "glTF"
   view.setUint32(4, 2, true);
   view.setUint32(8, totalLength, true);
-  // JSON chunk
   let o = 12;
   view.setUint32(o, jsonBytes.length + jsonPad, true);
   view.setUint32(o + 4, 0x4e4f534a, true); // "JSON"
@@ -477,7 +669,6 @@ export function buildStatueGlb() {
   out.set(jsonBytes, o);
   out.fill(0x20, o + jsonBytes.length, o + jsonBytes.length + jsonPad);
   o += jsonBytes.length + jsonPad;
-  // BIN chunk
   view.setUint32(o, binTotal, true);
   view.setUint32(o + 4, 0x004e4942, true); // "BIN\0"
   o += 8;

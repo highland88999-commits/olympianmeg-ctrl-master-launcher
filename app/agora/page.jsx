@@ -11,6 +11,7 @@ import PostCard from '@/components/agora/PostCard';
 import AphroIcon from '@/components/aphrodite/icons';
 import { AphroVideoBg, aphroPanel } from '@/components/aphrodite/ambience';
 import { PAGE_SIZE, pageOffset } from '@/lib/agora/format';
+import { classifyDbError, followingIdsFromRows } from '@/lib/agora/social';
 import { timeOfDay01, getDayNightPlace, requestDayNightPlace, dayNightFor } from '@/lib/day-night';
 import { AGORA_SEED, AGORA_WORLD_NAME } from '@/lib/agora/world';
 
@@ -66,6 +67,18 @@ function LoadingSkeleton() {
   );
 }
 
+// Circle orb + label under it — the control shape under a game screen.
+function MarketOrb({ label, active, onClick }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={active} aria-label={label}
+      className="flex min-h-[44px] min-w-[44px] shrink-0 flex-col items-center gap-1 rounded-full px-1 transition-shadow active:shadow-[0_0_18px_rgba(251,191,36,0.9)]">
+      <span aria-hidden="true" className="block h-11 w-11 rounded-full border-2"
+        style={{ borderColor: active ? '#fbbf24' : 'rgba(251,191,36,0.45)', background: active ? 'rgba(251,191,36,0.9)' : 'rgba(251,191,36,0.08)' }} />
+      <span className={`text-[10px] font-semibold uppercase tracking-wide ${active ? 'text-amber-300' : 'text-zinc-400'}`}>{label}</span>
+    </button>
+  );
+}
+
 export default function AgoraFeed() {
   const [posts, setPosts] = useState([]);
   const [category, setCategory] = useState('all');
@@ -74,6 +87,9 @@ export default function AgoraFeed() {
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState(null);
   const [cloudOffline, setCloudOffline] = useState(false);
+  const [feedError, setFeedError] = useState(null); // null | 'missing' | 'error'
+  const [scope, setScope] = useState('all'); // all | following
+  const [followNote, setFollowNote] = useState('');
 
   // THE MARKET — day/night + walk mode for the 3D stage above
   // the feed. The clock runs on REAL time by default (the shared
@@ -132,16 +148,40 @@ export default function AgoraFeed() {
     return () => sub.subscription.unsubscribe();
   }, []);
 
-  const load = useCallback(async (cat, pg, append) => {
+  const load = useCallback(async (cat, pg, append, scp, viewerId) => {
     setLoading(true);
     try {
+      let authorIds = null;
+      if (scp === 'following') {
+        if (!viewerId) { setFollowNote('Sign in to see posts from people you follow.'); setPosts([]); setHasMore(false); setLoading(false); return; }
+        const { data: rows, error: followErr } = await supabase
+          .from('agora_follows').select('following_id').eq('follower_id', viewerId);
+        if (followErr) {
+          setFollowNote(classifyDbError(followErr) === 'missing'
+            ? 'Following is coming soon — the follow table is not switched on yet.'
+            : 'Your following list is unavailable right now.');
+          setPosts([]); setHasMore(false); setLoading(false); return;
+        }
+        authorIds = followingIdsFromRows(rows);
+        setFollowNote(authorIds.length ? '' : 'You are not following anyone yet — visit People to find travelers.');
+        if (!authorIds.length) { setPosts([]); setHasMore(false); setLoading(false); return; }
+      } else setFollowNote('');
       let query = supabase
         .from('agora_posts')
         .select('id, title, body, category, like_count, comment_count, created_at, user_id')
         .order('created_at', { ascending: false })
         .range(pageOffset(pg), pageOffset(pg) + PAGE_SIZE);
       if (cat !== 'all') query = query.eq('category', cat);
-      const { data } = await query;
+      if (authorIds) query = query.in('user_id', authorIds);
+      const { data, error } = await query;
+      if (error) {
+        // A failed query is NOT an empty square: missing table = staged
+        // SQL not run yet; anything else = unavailable right now.
+        setFeedError(classifyDbError(error));
+        setPosts((prev) => (append ? prev : []));
+        setHasMore(false); setLoading(false); return;
+      }
+      setFeedError(null);
       const raw = data || [];
       const list = raw.slice(0, PAGE_SIZE);
       // Batch-load author display names.
@@ -166,16 +206,17 @@ export default function AgoraFeed() {
     setLoading(false);
   }, []);
 
+  const viewerId = user?.id || null;
   useEffect(() => {
     if (cloudOffline) { setLoading(false); return; }
     setPage(1);
-    load(category, 1, false);
-  }, [category, load, cloudOffline]);
+    load(category, 1, false, scope, viewerId);
+  }, [category, scope, viewerId, load, cloudOffline]);
 
   const showMore = () => {
     const next = page + 1;
     setPage(next);
-    load(category, next, true);
+    load(category, next, true, scope, viewerId);
   };
 
   return (
@@ -219,37 +260,11 @@ export default function AgoraFeed() {
             {timeString(marketTime)} · {timeLabel(marketTime)}{marketLiveTime ? ' · LIVE' : ' · MANUAL'}{marketClock ? ` · ${marketClock}` : ''}
           </span>
           {[['Dawn', 0.26], ['Day', 0.5], ['Dusk', 0.72], ['Night', 0.95]].map(([label, t]) => (
-            <button
-              key={label}
-              onClick={() => setManualMarketTime(t)}
-              aria-label={`Set market time to ${label}`}
-              className="inline-flex min-h-[36px] items-center rounded-full bg-white/10 px-4 text-xs font-semibold text-zinc-200 hover:bg-white/15"
-            >
-              {label}
-            </button>
+            <MarketOrb key={label} label={label} active={!marketLiveTime && Math.abs(marketTime - t) < 0.01} onClick={() => setManualMarketTime(t)} />
           ))}
-          <button
-            onClick={resumeMarketLiveTime}
-            aria-pressed={marketLiveTime}
-            className={`inline-flex min-h-[36px] items-center rounded-full px-4 text-xs font-semibold ${marketLiveTime ? 'bg-amber-400 text-black' : 'bg-white/10 text-zinc-200 hover:bg-white/15'}`}
-          >
-            REAL TIME
-          </button>
-          <span className="mx-1 hidden h-5 w-px bg-white/10 sm:block" aria-hidden="true" />
-          <button
-            onClick={() => setMarketMode((m) => (m === 'walk' ? 'orbit' : 'walk'))}
-            aria-pressed={marketMode === 'walk'}
-            className={`inline-flex min-h-[36px] items-center rounded-full px-4 text-xs font-semibold ${marketMode === 'walk' ? 'bg-amber-400 text-black' : 'bg-white/10 text-zinc-200 hover:bg-white/15'}`}
-          >
-            {marketMode === 'walk' ? 'WALKING' : 'WALK'}
-          </button>
-          <button
-            onClick={() => setMarketMode('orbit')}
-            aria-pressed={marketMode === 'orbit'}
-            className={`inline-flex min-h-[36px] items-center rounded-full px-4 text-xs font-semibold ${marketMode === 'orbit' ? 'bg-amber-400 text-black' : 'bg-white/10 text-zinc-200 hover:bg-white/15'}`}
-          >
-            ORBIT
-          </button>
+          <MarketOrb label="REAL TIME" active={marketLiveTime} onClick={resumeMarketLiveTime} />
+          <MarketOrb label="WALK" active={marketMode === 'walk'} onClick={() => setMarketMode('walk')} />
+          <MarketOrb label="ORBIT" active={marketMode === 'orbit'} onClick={() => setMarketMode('orbit')} />
         </div>
       </div>
       <div className="relative z-10 mx-auto max-w-3xl px-4 pb-24 pt-10">
@@ -313,14 +328,26 @@ export default function AgoraFeed() {
           )}
         </div>
 
+        <div className="mb-4 flex items-center gap-2" role="group" aria-label="Feed scope">
+          <MarketOrb label="Everyone" active={scope === 'all'} onClick={() => setScope('all')} />
+          <MarketOrb label="Following" active={scope === 'following'} onClick={() => setScope('following')} />
+          {followNote && <p className="min-w-0 flex-1 text-sm text-zinc-400" role="status">{followNote}</p>}
+        </div>
+
         {cloudOffline ? (
           <div className="rounded-xl border border-white/10 bg-black/50 p-10 text-center">
             <p className="text-zinc-400">Cloud features are offline — this page needs the database connection.</p>
             <p className="mt-2 text-sm text-zinc-600">The feed will load once the database is connected.</p>
           </div>
+        ) : feedError ? (
+          <div className="rounded-xl border border-white/10 bg-black/50 p-10 text-center">
+            <p className="text-zinc-400">{feedError === 'missing'
+              ? 'The town square is coming soon — its tables are not switched on yet.'
+              : 'The feed is unavailable right now. Try again in a moment.'}</p>
+          </div>
         ) : posts.length === 0 && !loading ? (
           <div className="rounded-xl border border-white/10 bg-black/50 p-10 text-center">
-            <p className="text-zinc-400">Nothing here yet. Be the first to start a conversation.</p>
+            <p className="text-zinc-400">{scope === 'following' ? 'No posts from people you follow yet.' : 'Nothing here yet. Be the first to start a conversation.'}</p>
             {user && (
               <Link href="/agora/new" className="mt-4 inline-flex items-center gap-2 text-rose-300 underline hover:text-rose-200">
                 <AphroIcon name="pen" size={15} /> Write the first post

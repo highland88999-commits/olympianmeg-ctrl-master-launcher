@@ -344,10 +344,48 @@ function ZombieFigure({ partsRef }) {
           <meshStandardMaterial color="#4c4a3d" roughness={0.95} />
         </mesh>
       </group>
-      <mesh position={[0, 1.82, 0]} ref={(el) => { partsRef.head = el; }}>
-        <boxGeometry args={[0.36, 0.42, 0.38]} />
-        <meshStandardMaterial color="#7d8a6d" roughness={0.9} />
+      <group position={[0, 1.82, 0]} ref={(el) => { partsRef.head = el; }}>
+        <mesh>
+          <sphereGeometry args={[0.21, 12, 10]} />
+          <meshStandardMaterial color="#7d8a6d" roughness={0.9} />
+        </mesh>
+        {/* jaw hanging slack, hair cap, brow ridge — a face, not a box */}
+        <mesh position={[0, -0.16, 0.1]} rotation={[0.5, 0, 0]}>
+          <boxGeometry args={[0.2, 0.08, 0.2]} />
+          <meshStandardMaterial color="#6d7a5d" roughness={0.95} />
+        </mesh>
+        <mesh position={[0, 0.1, -0.03]}>
+          <sphereGeometry args={[0.215, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2.2]} />
+          <meshStandardMaterial color="#2a241d" roughness={1} />
+        </mesh>
+        <mesh position={[0, 0.05, 0.19]}>
+          <boxGeometry args={[0.26, 0.06, 0.05]} />
+          <meshStandardMaterial color="#5d6a4d" roughness={0.95} />
+        </mesh>
+      </group>
+      {/* shoulders + torn coat skirt over the hips */}
+      <mesh position={[0, 1.56, 0]}>
+        <boxGeometry args={[0.78, 0.2, 0.4]} />
+        <meshStandardMaterial color="#454337" roughness={0.95} />
       </mesh>
+      <mesh position={[0, 0.82, 0]} rotation={[0.06, 0, 0.04]}>
+        <cylinderGeometry args={[0.34, 0.44, 0.42, 8, 1, true]} />
+        <meshStandardMaterial color="#3a382e" roughness={1} side={THREE.DoubleSide} />
+      </mesh>
+      {/* clawed hands at the end of the reaching arms */}
+      {[-0.4, 0.4].map((hx) => (
+        <mesh key={hx} position={[hx, 1.28, 0.72]}>
+          <sphereGeometry args={[0.09, 8, 8]} />
+          <meshStandardMaterial color="#7d8a6d" roughness={0.9} />
+        </mesh>
+      ))}
+      {/* feet, dragging */}
+      {[-0.16, 0.16].map((fx) => (
+        <mesh key={fx} position={[fx, 0.05, 0.08]}>
+          <boxGeometry args={[0.2, 0.1, 0.34]} />
+          <meshStandardMaterial color="#1e1c18" roughness={1} />
+        </mesh>
+      ))}
       <mesh position={[-0.09, 1.86, 0.2]}>
         <sphereGeometry args={[0.035, 6, 6]} />
         <meshBasicMaterial color={UMBRELLA_RED} toneMapped={false} />
@@ -503,7 +541,17 @@ export function ZombiesScene({ zombiesRef, activeCityKeys, reduced }) {
       group.position.y = reduced ? 0 : Math.abs(Math.sin(phase)) * (fast ? 0.09 : 0.045);
       group.rotation.y = z.yaw + Math.PI; // figure forward is +z local
       const scale = z.scale || 1;
-      group.scale.setScalar(scale);
+      // Proper forms per type: heavy is a wall, alpha looms,
+      // runners lean thin, staff stands straighter. Variant by id
+      // so no two shamblers are clones.
+      const variant = ((String(z.id).split('').reduce((n, ch) => n + ch.charCodeAt(0), 0)) % 5) / 5;
+      const build = z.type === 'slow-heavy' ? [1.45, 1.08, 1.3]
+        : z.type === 'fast-alpha' ? [1.25, 1.18, 1.15]
+        : z.type.startsWith('fast') ? [0.82, 1.02, 0.85]
+        : z.type === 'slow-staff' ? [0.95, 1.05, 0.95]
+        : [0.92 + variant * 0.2, 0.94 + variant * 0.12, 1];
+      group.scale.set(scale * build[0], scale * build[1], scale * build[2]);
+      group.rotation.x = z.type.startsWith('fast') ? 0.22 : 0.1 + variant * 0.08; // shamble hunch / runner lean
       const swing = reduced ? 0 : Math.sin(phase) * (fast ? 0.85 : 0.5);
       if (parts.legL) parts.legL.rotation.x = swing;
       if (parts.legR) parts.legR.rotation.x = -swing;
@@ -512,7 +560,13 @@ export function ZombiesScene({ zombiesRef, activeCityKeys, reduced }) {
       if (parts.torso) parts.torso.rotation.z = reduced ? 0 : Math.sin(phase * 0.5) * 0.07;
       if (parts.head) parts.head.rotation.z = reduced ? 0 : Math.sin(phase * 0.5 + 1) * 0.14;
       // Hit flash: brief scale pop handled by the page's flash stamp.
-      if (z.flash && Date.now() - z.flash < 110) group.scale.setScalar(scale * 1.07);
+      if (z.flash && Date.now() - z.flash < 110) group.scale.multiplyScalar(1.07);
+      // Attack lunge: arms rake down in turn as they close in.
+      if (!reduced && parts.armL && parts.armR) {
+        const rake = Math.sin(phase * 1.7) * 0.45;
+        parts.armL.rotation.x += rake;
+        parts.armR.rotation.x -= rake;
+      }
       // Soul wisp rises and fades for ~700 ms after a hit flash.
       if (parts.wisp) {
         const age = z.flash ? Date.now() - z.flash : Infinity;

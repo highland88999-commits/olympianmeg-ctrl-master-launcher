@@ -1,11 +1,23 @@
 // liberty3d.js — the real 3D Statue of Liberty monument.
 //
 // Loads the module's own procedural monument (glb.js) through three.js'
-// GLTFLoader from a blob URL — zero network, zero downloaded assets.
-// OrbitControls replaces the 2D drag-to-orbit; hotspot markers are HTML
-// buttons positioned each frame via project(). Day/night is a smooth
-// lighting mix: the torch flame becomes a localized point light after dark,
-// and the verdigris copper keeps its texture under it (lighting rule).
+// GLTFLoader from a blob URL, then dresses every named material in its
+// REAL wrap from the texture catalog (god-planets bundle, Dec 15 2026):
+// robe patina, crown, tablet, torch, pedestal stone, harbour water and
+// harbour sky — all local files, mirrored on every edge, light animated
+// (water scrolls, sky drifts, flame rolls). CHECKED Dec 16 2026: the
+// wraps were on disk and cataloged but NOT wired — this scene still
+// painted seeded canvas placeholders, and the GLB carried no UVs, so
+// no texture could show at all (Merlin's footage: a flat green cone).
+// Both are fixed: glb.js emits TEXCOORD_0 and proper form (folded
+// robe, seven crown spikes, framed tablet), and this module loads the
+// catalog wraps, falling back to the canvas paint only if a file fails.
+// The torch flame is its own mesh here — always rolling and flickering,
+// day and night, never static. OrbitControls replaces the 2D
+// drag-to-orbit; hotspot markers are HTML buttons positioned each
+// frame via project(). Day/night is a smooth lighting mix: the torch
+// becomes a localized point light after dark, and the verdigris
+// copper keeps its texture under it (lighting rule).
 //
 // createLibertyScene(canvas, { reducedMotion }) ->
 //   { ready, setNight(bool), zoomBy(d), project(anchorId), render(dt), resize(w,h), dispose() }
@@ -14,7 +26,7 @@ import * as THREE from 'three';
 import { guardCanvasContext } from '../../lib/scene-context-guard.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { buildStatueGlb } from './glb.js';
+import { buildStatueGlb, TORCH_CUP } from './glb.js';
 import { HOTSPOT_ANCHORS_3D } from './liberty.js';
 
 const DAY = {
@@ -25,7 +37,7 @@ const DAY = {
   sunColor: new THREE.Color(0xfff1da),
   sunInt: 1.7,
   groundColor: new THREE.Color(0x4c554e),
-  waterColor: new THREE.Color(0x3d6a8a),
+  waterColor: new THREE.Color(0xe8f2f8), // tint over the real harbour wrap, kept near-white by day
   stars: 0,
   torch: 0,
   flameGlow: 0.12,
@@ -39,7 +51,7 @@ const NIGHT = {
   sunColor: new THREE.Color(0x9fb6ff),
   sunInt: 0.35,
   groundColor: new THREE.Color(0x39424a),
-  waterColor: new THREE.Color(0x16324e),
+  waterColor: new THREE.Color(0x54687f),
   stars: 1,
   torch: 55,
   flameGlow: 2.0,
@@ -47,11 +59,10 @@ const NIGHT = {
 
 const CENTER = new THREE.Vector3(0, 6.5, 0);
 
-// Placeholder wraps (Merlin, Dec 15 2026 — Lady Liberty needs
-// wraps; real art in the god-planets graphics package). Seeded
-// canvas paint: verdigris patina with copper streaks, pedestal
-// stone, gold-leaf flame, harbour water, plaza stone. Mirrored
-// repeat so edges never seam; drop-in replaced when art returns.
+// Fallback wraps only: seeded canvas paint (verdigris patina,
+// pedestal stone, gold flame, harbour water, plaza stone), shown
+// until each real catalog wrap loads — and kept if a file ever
+// fails, so she is never bare. Mirrored repeat so edges never seam.
 function paintLibertyWrap(kind) {
   const size = 256;
   const canvas = document.createElement('canvas');
@@ -91,19 +102,70 @@ function paintLibertyWrap(kind) {
   return tex;
 }
 
+// The real wraps, by catalog id -> local file (lib/textures/catalog.js,
+// god-planets bundle). Material name -> wrap file.
+export const LIBERTY_WRAPS = {
+  'verdigris-copper': '/textures/god-planets/liberty-robe.jpg',
+  'liberty-crown': '/textures/god-planets/liberty-crown.jpg',
+  'liberty-tablet': '/textures/god-planets/liberty-tablet.jpg',
+  'pedestal-stone': '/textures/god-planets/liberty-pedestal.jpg',
+  'gold-flame': '/textures/god-planets/liberty-torch.jpg',
+  'harbour-water': '/textures/god-planets/liberty-harbour-water.jpg',
+  'harbour-sky': '/textures/god-planets/liberty-harbour-sky.jpg',
+};
+
+const wrapLoader = new THREE.TextureLoader();
+
+// Load one catalog wrap: mirrored every edge (wrap rule), sRGB,
+// anisotropy for the grazing harbour view. onReady(tex) swaps it in;
+// onFail keeps whatever fallback is already showing.
+function loadLibertyWrap(file, onReady) {
+  wrapLoader.load(
+    file,
+    (tex) => {
+      tex.wrapS = THREE.MirroredRepeatWrapping;
+      tex.wrapT = THREE.MirroredRepeatWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      onReady(tex);
+    },
+    undefined,
+    () => { /* fallback paint stays — never a bare statue */ },
+  );
+}
+
 function applyLibertyWraps(root) {
-  const wraps = { patina: paintLibertyWrap('patina'), stone: paintLibertyWrap('stone'), gold: paintLibertyWrap('gold') };
+  const fallbacks = {
+    'verdigris-copper': paintLibertyWrap('patina'),
+    'liberty-crown': paintLibertyWrap('patina'),
+    'liberty-tablet': paintLibertyWrap('patina'),
+    'pedestal-stone': paintLibertyWrap('stone'),
+    'gold-flame': paintLibertyWrap('gold'),
+  };
+  const byName = {};
   root.traverse((obj) => {
     if (!obj.isMesh) return;
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
     for (const m of mats) {
-      if (!m || m.map) continue;
-      if (m.name === 'verdigris-copper') m.map = wraps.patina;
-      else if (m.name === 'pedestal-stone') m.map = wraps.stone;
-      else if (m.name === 'gold-flame') m.map = wraps.gold;
-      if (m.map) { m.color.set(0xffffff); m.needsUpdate = true; }
+      if (!m || !fallbacks[m.name]) continue;
+      if (!m.map) {
+        m.map = fallbacks[m.name];
+        m.color.set(0xffffff);
+        m.needsUpdate = true;
+      }
+      (byName[m.name] = byName[m.name] || []).push(m);
     }
   });
+  for (const [name, file] of Object.entries(LIBERTY_WRAPS)) {
+    if (!byName[name]) continue; // water/sky dress scene meshes, below
+    loadLibertyWrap(file, (tex) => {
+      for (const m of byName[name]) {
+        m.map = tex;
+        m.color.set(0xffffff);
+        m.needsUpdate = true;
+      }
+    });
+  }
 }
 const MAX_DPR = 2;
 
@@ -160,7 +222,7 @@ export function createLibertyScene(canvas, opts = {}) {
   scene.add(sun);
   // the one localized light source: the torch flame, lit only at night
   const torchLight = new THREE.PointLight(0xffb347, 0, 22, 1.8);
-  torchLight.position.set(1.44, 13.4, 0);
+  torchLight.position.set(TORCH_CUP[0], TORCH_CUP[1] + 0.7, TORCH_CUP[2]);
   scene.add(torchLight);
 
   // --- island: stone plaza disc on dark harbor water ---
@@ -180,6 +242,55 @@ export function createLibertyScene(canvas, opts = {}) {
   plaza.rotation.x = -Math.PI / 2;
   plaza.position.y = 0;
   scene.add(plaza);
+
+  // --- harbour sky dome + real harbour water (catalog wraps) ---
+  // The sky wrap rides a BackSide dome; day/night tints it through
+  // applyMix. Until it loads (or if it fails) the flat bg colour shows.
+  const skyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(260, 32, 18),
+    new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false }),
+  );
+  skyDome.visible = false;
+  scene.add(skyDome);
+  loadLibertyWrap(LIBERTY_WRAPS['harbour-sky'], (tex) => {
+    skyDome.material.map = tex;
+    skyDome.material.needsUpdate = true;
+    skyDome.visible = true;
+  });
+  loadLibertyWrap(LIBERTY_WRAPS['harbour-water'], (tex) => {
+    tex.repeat.set(24, 24);
+    water.material.map = tex;
+    water.material.needsUpdate = true;
+  });
+
+  // --- the torch flame: ALWAYS rolling, day and night ---
+  // Its own mesh (never merged into the static GLB): a teardrop pair
+  // wearing the liberty-torch wrap, texture scrolling upward while
+  // the whole flame rolls, leans and breathes. Merlin: flame static
+  // is a bug; this one never sits still.
+  const flameGroup = new THREE.Group();
+  flameGroup.position.set(TORCH_CUP[0], TORCH_CUP[1] + 0.18, TORCH_CUP[2]);
+  const flameMat = new THREE.MeshStandardMaterial({
+    map: paintLibertyWrap('gold'),
+    emissive: 0xff9a3c,
+    emissiveIntensity: 0.55,
+    roughness: 0.35,
+    metalness: 0.1,
+  });
+  const flameOuter = new THREE.Mesh(new THREE.SphereGeometry(0.24, 18, 14), flameMat);
+  flameOuter.scale.set(1, 2.1, 1);
+  flameOuter.position.y = 0.42;
+  const flameTip = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.55, 14), flameMat);
+  flameTip.position.y = 1.02;
+  flameGroup.add(flameOuter, flameTip);
+  scene.add(flameGroup);
+  loadLibertyWrap(LIBERTY_WRAPS['gold-flame'], (tex) => {
+    tex.repeat.set(2, 1.6);
+    flameMat.map = tex;
+    flameMat.emissiveMap = tex;
+    flameMat.needsUpdate = true;
+  });
+  let flameClock = 0;
 
   // --- stars (night only) ---
   const starGeo = new THREE.BufferGeometry();
@@ -248,6 +359,9 @@ export function createLibertyScene(canvas, opts = {}) {
     stars.material.opacity = L(DAY.stars, NIGHT.stars);
     stars.visible = m > 0.02;
     if (goldMat && goldMat.emissive) goldMat.emissiveIntensity = L(DAY.flameGlow, NIGHT.flameGlow);
+    // sky dome dims into night; the flame never goes out
+    skyDome.material.color.setScalar(L(1, 0.32));
+    flameMat.emissiveIntensity = L(0.55, 1.9);
   }
   applyMix(0);
 
@@ -285,6 +399,22 @@ export function createLibertyScene(canvas, opts = {}) {
 
   function render(dt) {
     if (contextGuard.isLost()) return; // frozen while the context is gone
+    // Flame roll + harbour life: light on a wrap animates (wrap rule).
+    flameClock += dt;
+    const ft = flameClock;
+    flameGroup.rotation.y = ft * 2.6; // the roll — always turning
+    flameGroup.rotation.z = Math.sin(ft * 3.1) * 0.09;
+    flameGroup.rotation.x = Math.cos(ft * 2.3) * 0.07;
+    const flicker = 1 + Math.sin(ft * 11.3) * 0.05 + Math.sin(ft * 23.7) * 0.035;
+    flameOuter.scale.set(2 - flicker, 2.1 * flicker, 2 - flicker);
+    flameTip.rotation.y = -ft * 4.2; // counter-roll in the tip
+    flameTip.scale.set(1, flicker, 1);
+    if (flameMat.map) flameMat.map.offset.y = -(ft * 0.55 % 1);
+    if (water.material.map) {
+      water.material.map.offset.x = (ft * 0.006) % 1;
+      water.material.map.offset.y = (ft * 0.004) % 1;
+    }
+    skyDome.rotation.y = ft * 0.004;
     controls.update();
     if (Math.abs(nightMix - nightTarget) > 0.0005) {
       nightMix += (nightTarget - nightMix) * Math.min(1, dt * 3.5);

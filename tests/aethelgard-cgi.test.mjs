@@ -250,7 +250,7 @@ describe('CGI is wired into the scene', () => {
     assert.match(canopy, /canopySway\(/);
     assert.match(canopy, /aethelgardWindAt\(/);
     assert.match(canopy, /alphaTest=\{0\.35\}/);
-    assert.match(canopy, /AETHELGARD_LEAF_CARD_COUNT/);
+    assert.match(canopy, /aethelgardCanopyData/); // layout extracted Dec 16 2026 for trunk collision
   });
 
   it('Ground wears the floor maps and dapple patches (no flat disc)', () => {
@@ -298,7 +298,7 @@ describe('CGI is wired into the scene', () => {
 describe('mechanics still work — nothing that worked may break', () => {
   it('orbit / walk / fly rigs, touch controls, focus and hotspots are intact', () => {
     assert.match(scene, /<OrbitControls ref=\{orbitRef\} makeDefault/);
-    assert.match(scene, /<FirstPerson key=\{mode\} inputRef=\{inputRef\} fly=\{mode === 'fly'\} \/>/);
+    assert.match(scene, /<FirstPerson key=\{mode\} inputRef=\{inputRef\} fly=\{mode === 'fly'\} jaguarRef=\{jaguarRef\} \/>/);
     assert.match(scene, /<FocusRig focusReq=\{focusReq\} orbitRef=\{orbitRef\} \/>/);
     assert.match(scene, /mode !== 'orbit' && <TouchControls inputRef=\{inputRef\} fly=\{mode === 'fly'\} \/>/);
     assert.match(scene, /<HotspotMarkers onHotspot=\{onHotspot\} activeId=\{activeId\} \/>/);

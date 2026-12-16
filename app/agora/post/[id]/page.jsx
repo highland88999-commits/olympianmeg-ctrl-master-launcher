@@ -9,6 +9,7 @@ import Starfield from '@/components/agora/Starfield';
 import CommentSection from '@/components/agora/CommentSection';
 import { categoryName } from '@/lib/agora/categories';
 import { timeAgo, displayNameOf } from '@/lib/agora/format';
+import { classifyDbError } from '@/lib/agora/social';
 
 export default function PostDetail() {
   const params = useParams();
@@ -21,6 +22,7 @@ export default function PostDetail() {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [cloudOffline, setCloudOffline] = useState(false);
+  const [loadError, setLoadError] = useState(null);
 
   useEffect(() => {
     if (!id) return;
@@ -39,8 +41,9 @@ export default function PostDetail() {
         .from('agora_posts')
         .select('*')
         .eq('id', id)
-        .single();
-      if (error || !p) { if (!cancelled) { setNotFound(true); setLoading(false); } return; }
+        .maybeSingle();
+      if (error) { if (!cancelled) { setLoadError(classifyDbError(error)); setLoading(false); } return; }
+      if (!p) { if (!cancelled) { setNotFound(true); setLoading(false); } return; }
       if (!cancelled) setPost(p);
       const { data: prof } = await supabase
         .from('agora_profiles')
@@ -54,7 +57,7 @@ export default function PostDetail() {
           .select('post_id')
           .eq('post_id', id)
           .eq('user_id', session.user.id)
-          .single();
+          .maybeSingle();
         setLiked(!!like);
       }
       if (!cancelled) setLoading(false);
@@ -77,6 +80,17 @@ export default function PostDetail() {
     return (
       <main className="min-h-dvh bg-[#070d1d] p-10 text-center text-white">
         <p className="text-zinc-400">Cloud features are offline — this page needs the database connection.</p>
+        <Link href="/agora" className="mt-4 inline-block text-cyan-300 underline">Back to the feed</Link>
+      </main>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <main className="min-h-dvh bg-[#070d1d] p-10 text-center text-white">
+        <p className="text-zinc-400">{loadError === 'missing'
+          ? 'Posts are coming soon — their table is not switched on yet.'
+          : 'This post is unavailable right now.'}</p>
         <Link href="/agora" className="mt-4 inline-block text-cyan-300 underline">Back to the feed</Link>
       </main>
     );

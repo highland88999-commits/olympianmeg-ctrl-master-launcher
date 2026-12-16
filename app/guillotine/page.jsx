@@ -2,7 +2,11 @@
 // Port of highland88999-commits/Guillotine. Cinematic flow: tap to begin,
 // tap to approach the machine, then examine its parts and work the winch:
 // press-and-hold the winch wheel to raise the blade (it ratchets), then tap
-// the raised blade to let it drop onto a fresh-cut log. Timber only.
+// the raised blade to let it drop onto a fresh-cut log.
+// Head Chop game (Merlin's queue): swap the log for your cartoon head —
+// the blade drops at an unknown moment, yank your head out in time or it
+// pops off with a star burst and respawns. Playful, no gore. Rewards are
+// derived + flagged on the universal end screen, never granted here.
 "use client";
 
 import { useEffect, useRef, useState } from 'react';
@@ -14,6 +18,9 @@ import { grantAchievement } from '@/lib/achievements/award';
 import AchievementBanner from '@/components/achievements/AchievementBanner';
 import { createMachine, STATES } from './stateMachine.js';
 import { createGuillotineScene, PART_LABELS } from './scene.js';
+import { createHeadGame, HEAD_PHASES } from './headGame.js';
+import EndScreen from '@/components/games/EndScreen';
+import { buildEndScreen } from '@/lib/games/end-screen';
 
 const RING_C = 2 * Math.PI * 52; // progress ring circumference (r=52)
 
@@ -48,6 +55,20 @@ export default function GuillotinePage() {
   const [bannerDismissed, setBannerDismissed] = useState(false);
 
   const [celebrateKey, setCelebrateKey] = useState(null); // achievement celebration
+  // Head Chop game state.
+  const headGameRef = useRef(null);
+  const headRafRef = useRef(0);
+  const infoTimerRef = useRef(null);
+  const stageRef = useRef(null);
+  const [mode, setMode] = useState('log'); // 'log' | 'head'
+  const [headHud, setHeadHud] = useState(null);
+  const [headEnd, setHeadEnd] = useState(null);
+  const [infoShown, setInfoShown] = useState(false);
+
+  const armInfoFade = () => {
+    if (infoTimerRef.current) clearTimeout(infoTimerRef.current);
+    infoTimerRef.current = setTimeout(() => setInfoShown(false), 7000);
+  };
 
   // Fire-and-forget achievement grant. Signed-in users only (guests earn
   // nothing server-side); the banner shows only when the server confirms
@@ -121,6 +142,8 @@ export default function GuillotinePage() {
       onZoomComplete: () => {
         machine.zoomComplete();
         setPhase(machine.getState());
+        setInfoShown(true);
+        armInfoFade();
         fx.checkpoint(); // at the machine: soft chime
       },
       onSplit: () => {
@@ -132,6 +155,8 @@ export default function GuillotinePage() {
     });
     sceneRef.current = scene;
     return () => {
+      cancelAnimationFrame(headRafRef.current);
+      clearTimeout(infoTimerRef.current);
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
       cancelAnimationFrame(animRafRef.current);
@@ -203,6 +228,7 @@ export default function GuillotinePage() {
   };
 
   const handleCanvasDown = (e) => {
+    if (mode === 'head') return; // head game is orb-driven
     const machine = machineRef.current;
     const scene = sceneRef.current;
     if (!machine || !scene) return;
@@ -225,6 +251,7 @@ export default function GuillotinePage() {
   };
 
   const handleCanvasUp = (e) => {
+    if (mode === 'head') { holdingRef.current = false; downPosRef.current = null; return; }
     const machine = machineRef.current;
     const scene = sceneRef.current;
     holdingRef.current = false;
@@ -266,16 +293,145 @@ export default function GuillotinePage() {
     startLoop();
   };
 
+  // ── Head Chop game ──────────────────────────────────────────────
+  const syncHeadHud = () => {
+    if (headGameRef.current) setHeadHud(headGameRef.current.getState());
+  };
+
+  const finishHeadGame = () => {
+    const game = headGameRef.current;
+    if (!game) return;
+    const st = game.getState();
+    const victory = game.outcome() === 'victory';
+    if (victory) fx.gameWin(); else fx.death();
+    setHeadEnd(buildEndScreen({
+      outcome: victory ? 'victory' : 'defeat',
+      title: victory ? 'HEAD SAVED!' : 'HEAD OFF!',
+      subtitle: victory
+        ? `You yanked your head out ${st.escapes} of ${st.rounds} times. It stays on — mostly.`
+        : `Chopped ${st.chops} times, escaped ${st.escapes}. Good news: it always grows back.`,
+      score: st.score,
+      stats: [
+        { label: 'Escapes', value: st.escapes },
+        { label: 'Chops', value: st.chops },
+        { label: 'Best streak', value: st.bestStreak },
+        { label: 'Flinches', value: st.flinches },
+        { label: 'Fastest yank', value: st.fastestYank == null ? '—' : `${st.fastestYank.toFixed(2)}s` },
+        { label: 'Score', value: st.score },
+      ],
+      actions: [
+        { id: 'again', label: 'Chop again', primary: true, onSelect: true },
+        { id: 'home', label: 'Worlds', href: '/' },
+        { id: 'share', label: 'Share run' },
+      ],
+    }));
+  };
+
+  const runHeadLoop = () => {
+    cancelAnimationFrame(headRafRef.current);
+    let last = performance.now();
+    const tick = (now) => {
+      const game = headGameRef.current;
+      const scene = sceneRef.current;
+      if (!game || !scene) return;
+      const dt = (now - last) / 1000;
+      last = now;
+      const events = game.update(dt);
+      const st = game.getState();
+      if (st.phase === HEAD_PHASES.FALLING) {
+        const progress = 1 - st.windowLeft / st.windowTotal;
+        scene.setLift(1 - Math.pow(Math.max(0, Math.min(1, progress)), 2));
+      }
+      for (const ev of events) {
+        if (ev === 'drop') fx.warn();
+        else if (ev === 'chopped') { scene.setLift(0); scene.triggerChop(); }
+        else if (ev === 'respawned') { scene.respawnHead(); fx.checkpoint(); }
+        else if (ev === 'round') { scene.resetSubject(); scene.setLift(1); }
+        else if (ev === 'done') { syncHeadHud(); finishHeadGame(); return; }
+      }
+      syncHeadHud();
+      if (st.phase !== HEAD_PHASES.READY && st.phase !== HEAD_PHASES.DONE) {
+        headRafRef.current = requestAnimationFrame(tick);
+      }
+    };
+    headRafRef.current = requestAnimationFrame(tick);
+  };
+
+  const enterHeadMode = () => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    headGameRef.current = createHeadGame();
+    setHeadEnd(null);
+    setPartId(null);
+    setMode('head');
+    scene.setSubject('head');
+    scene.setLift(1);
+    syncHeadHud();
+    setInfoShown(true);
+    armInfoFade();
+    fx.menuOpen();
+  };
+
+  const exitHeadMode = () => {
+    const scene = sceneRef.current;
+    cancelAnimationFrame(headRafRef.current);
+    setHeadEnd(null);
+    setMode('log');
+    if (scene) {
+      scene.setSubject('log');
+      scene.resetLog();
+      scene.setLift(0);
+    }
+    fx.menuClose();
+  };
+
+  const startHeadRound = () => {
+    const game = headGameRef.current;
+    const scene = sceneRef.current;
+    if (!game || !scene) return;
+    scene.resetSubject();
+    scene.setLift(1);
+    game.start();
+    syncHeadHud();
+    fx.tap();
+    runHeadLoop();
+  };
+
+  const yankHead = () => {
+    const game = headGameRef.current;
+    const scene = sceneRef.current;
+    if (!game || !scene) return;
+    const result = game.yank();
+    if (result === 'escaped') {
+      scene.triggerEscape();
+      fx.victory();
+    } else if (result === 'flinched') {
+      scene.triggerEscape();
+      fx.error();
+    }
+    syncHeadHud();
+  };
+
+  const toggleFullscreen = () => {
+    fx.tap();
+    try {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (stageRef.current && stageRef.current.requestFullscreen) {
+        stageRef.current.requestFullscreen().catch(() => {});
+      }
+    } catch { /* fullscreen is a nicety */ }
+  };
+
   const copy = COPY[phase] || COPY[STATES.IDLE];
   const part = partId ? PART_LABELS[partId] : null;
   const showOverlay = phase === STATES.IDLE || phase === STATES.APPROACH;
-  const showHint = phase === STATES.INSIDE;
+  const showHint = phase === STATES.INSIDE && mode === 'log';
   const showRing = phase === STATES.RAISING;
   const showDrop = phase === STATES.READY;
   const showBanner = phase === STATES.SPLIT && !bannerDismissed;
 
   return (
-    <div className="fixed inset-0 bg-[#0a0705] overflow-hidden select-none" style={{ touchAction: 'none' }}>
+    <div ref={stageRef} className="fixed inset-0 bg-[#0a0705] overflow-hidden select-none" style={{ touchAction: 'none' }}>
       <canvas
         ref={canvasRef}
         className="absolute inset-0 w-full h-full block outline-none"
@@ -410,6 +566,116 @@ export default function GuillotinePage() {
             Admire the machine
           </AresButton>
         </div>
+      )}
+
+      {/* Fullscreen (top-right) + INFO under it — stacked, no overlap */}
+      <div className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-30 flex flex-col items-center gap-2">
+        <button type="button" aria-label="Fullscreen" onClick={toggleFullscreen}
+          className="flex h-14 w-14 items-center justify-center rounded-full border border-amber-400/50 bg-black/70 text-amber-100 transition active:scale-95 active:shadow-[0_0_24px_rgba(255,200,100,0.85)] select-none touch-manipulation">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+            <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+          </svg>
+        </button>
+        <button type="button" aria-label="Info" onClick={() => { fx.tap(); setInfoShown(true); armInfoFade(); }}
+          className="flex h-14 w-14 items-center justify-center rounded-full border border-amber-400/50 bg-black/70 text-lg font-black italic text-amber-100 transition active:scale-95 active:shadow-[0_0_24px_rgba(255,200,100,0.85)] select-none touch-manipulation">
+          i
+        </button>
+      </div>
+
+      {/* INFO panel — 7s fade, tap to dismiss, INFO orb restores */}
+      {infoShown && phase === STATES.INSIDE && !headEnd && (
+        <button type="button" onClick={() => setInfoShown(false)} aria-label="How it works. Tap to dismiss."
+          className="absolute left-1/2 top-[calc(max(0.75rem,env(safe-area-inset-top))+8.5rem)] z-20 w-[min(92vw,340px)] -translate-x-1/2 rounded-3xl border border-amber-400/40 bg-black/80 px-5 py-4 text-center text-amber-50 shadow-[0_12px_32px_rgba(0,0,0,0.55)]">
+          <span className="block text-xs font-black uppercase tracking-[0.25em] text-amber-200">
+            {mode === 'head' ? 'Head Chop' : 'The Guillotine'}
+          </span>
+          <span className="mt-2 block text-sm leading-relaxed text-zinc-200">
+            {mode === 'head'
+              ? 'Your cartoon head is in. The blade drops when you least expect it — hit YANK to pull out in time. Too slow and it pops off, rolls around dizzy, and respawns. Ten rounds.'
+              : 'Hold the winch wheel to raise the blade, tap the blade to drop it on the log. Or tap HEAD CHOP and put your own cartoon head in instead.'}
+          </span>
+        </button>
+      )}
+
+      {/* Mode toggle orb — bottom-left, clear of centre controls */}
+      {phase === STATES.INSIDE && !headEnd && (
+        <div className="absolute bottom-[calc(1.25rem+env(safe-area-inset-bottom))] left-4 z-30">
+          <button type="button" onClick={mode === 'head' ? exitHeadMode : enterHeadMode}
+            aria-label={mode === 'head' ? 'Back to the log' : 'Play Head Chop'}
+            className="flex flex-col items-center select-none touch-manipulation active:scale-95 transition-transform">
+            <span aria-hidden="true" className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-amber-300/70 bg-[#3a2410] text-amber-100 shadow-[0_8px_20px_rgba(0,0,0,0.5)] active:shadow-[0_0_26px_rgba(255,210,120,0.9)]">
+              {mode === 'head' ? (
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3.5" />
+                </svg>
+              ) : (
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                  <circle cx="12" cy="10" r="6" /><path d="M9 21c0-2 1.3-3 3-3s3 1 3 3" />
+                </svg>
+              )}
+            </span>
+            <span className="mt-1 max-w-[76px] text-center text-[10px] font-bold uppercase leading-tight tracking-widest text-amber-100" style={{ textShadow: '0 1px 4px rgba(0,0,0,0.8)' }}>
+              {mode === 'head' ? 'Log mode' : 'Head chop'}
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* Head Chop HUD + controls */}
+      {mode === 'head' && headHud && !headEnd && (
+        <>
+          <div className="pointer-events-none absolute left-1/2 top-[max(0.75rem,env(safe-area-inset-top))] z-20 -translate-x-1/2">
+            <div className="flex items-center gap-3 whitespace-nowrap rounded-full bg-black/60 px-4 py-2 text-sm font-black text-amber-50">
+              <span>Round {Math.min(headHud.round, headHud.rounds)}/{headHud.rounds}</span>
+              <span className="text-emerald-300">Saved {headHud.escapes}</span>
+              <span className="text-rose-300">Chopped {headHud.chops}</span>
+              <span>{headHud.score}</span>
+            </div>
+          </div>
+
+          <div className="absolute bottom-[calc(1.25rem+env(safe-area-inset-bottom))] left-1/2 z-30 flex -translate-x-1/2 flex-col items-center">
+            <div aria-live="polite" className="mb-3 max-w-[300px] text-center text-sm font-bold text-amber-50" style={{ textShadow: '0 1px 8px rgba(0,0,0,0.9)' }}>
+              {headHud.phase === HEAD_PHASES.READY && 'Head in. Blade up. Ready when you are.'}
+              {headHud.phase === HEAD_PHASES.WAITING && 'Steady… steady…'}
+              {headHud.phase === HEAD_PHASES.FALLING && 'YANK!'}
+              {headHud.phase === HEAD_PHASES.ESCAPED && `Saved! +${headHud.lastPoints}`}
+              {headHud.phase === HEAD_PHASES.CHOPPED && `Pop! Head off — respawning in ${Math.ceil(headHud.respawnLeft)}…`}
+              {headHud.phase === HEAD_PHASES.FLINCHED && 'Flinched! The blade never moved. Again.'}
+            </div>
+            {headHud.phase === HEAD_PHASES.READY && (
+              <button type="button" onClick={startHeadRound} aria-label="Start the round"
+                className="flex flex-col items-center select-none touch-manipulation active:scale-95 transition-transform">
+                <span aria-hidden="true" className="flex h-[84px] w-[84px] items-center justify-center rounded-full border-2 border-amber-300 bg-[#5a3410] text-amber-50 shadow-[0_0_22px_rgba(255,190,90,0.5)] active:shadow-[0_0_34px_rgba(255,220,140,0.95)]">
+                  <svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+                </span>
+                <span className="mt-1 text-[11px] font-bold uppercase tracking-widest text-amber-100">Start</span>
+              </button>
+            )}
+            {(headHud.phase === HEAD_PHASES.WAITING || headHud.phase === HEAD_PHASES.FALLING) && (
+              <button type="button" onPointerDown={(e) => { e.preventDefault(); yankHead(); }} aria-label="Yank your head out"
+                className="flex flex-col items-center select-none touch-none active:scale-95 transition-transform">
+                <span aria-hidden="true" className={`flex h-[92px] w-[92px] items-center justify-center rounded-full border-2 text-lg font-black tracking-widest text-white ${headHud.phase === HEAD_PHASES.FALLING ? 'border-rose-200 bg-[#8a1e2e] shadow-[0_0_36px_rgba(255,90,110,0.9)]' : 'border-amber-300/80 bg-[#5a2418] shadow-[0_0_22px_rgba(255,170,90,0.55)]'} active:shadow-[0_0_40px_rgba(255,230,160,1)]`}>
+                  YANK
+                </span>
+              </button>
+            )}
+          </div>
+        </>
+      )}
+
+      {/* Head Chop end screen — universal, derived rewards flagged */}
+      {headEnd && (
+        <EndScreen
+          end={headEnd}
+          onAction={(id) => {
+            if (id === 'again') {
+              headGameRef.current = createHeadGame();
+              setHeadEnd(null);
+              if (sceneRef.current) { sceneRef.current.resetSubject(); sceneRef.current.setLift(1); }
+              syncHeadHud();
+            }
+          }}
+        />
       )}
 
       {reducedMotion && (

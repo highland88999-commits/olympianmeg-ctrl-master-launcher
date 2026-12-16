@@ -1,10 +1,11 @@
 'use client';
 
 // STATUE OF LIBERTY — interactive monument exhibit, now in 3D.
-// The monument is a fully procedural three.js model (no model files, no CDN):
-// drag to orbit, scroll or pinch to zoom, tap the + markers for facts,
-// toggle day and night, and walk the 1876 → 1886 → 1986 timeline.
-// Zero network calls.
+// The monument is a fully procedural three.js model (no model files, no CDN)
+// wearing her real catalog wraps (robe patina, crown, tablet, torch,
+// pedestal, harbour water/sky — local files only): drag to orbit, scroll
+// or pinch to zoom, tap the + markers for facts, toggle day and night,
+// and walk the 1876 → 1886 → 1986 timeline. The torch flame rolls always.
 
 import { useEffect, useRef, useState } from "react";
 import { HOTSPOTS, TIMELINE } from "./liberty.js";

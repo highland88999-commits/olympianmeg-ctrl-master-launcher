@@ -30,6 +30,11 @@ import { aimTapEnd, createAimState, setAimInput, setFiring } from '@/lib/enyo/ai
 import { backpackWeaponFacePath } from '@/lib/alien-predator/wraps';
 import { hitFlash } from '@/lib/alien-predator/shared';
 import { equippedWeaponEntry, itemsOfKind, setActiveWeapon } from '@/lib/backpack/backpack';
+import {
+  abilityReadyInMs, createSaberState, saberAbility, saberExhausted,
+  saberGuardTick, saberParryReady, saberScaledProfile, saberStyleFor,
+  saberSwing, settleSaber,
+} from '@/lib/combat/saber';
 import { getBackpackRecord, updateBackpack, useBackpack } from '@/lib/backpack/store';
 
 export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}) {
@@ -40,6 +45,7 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}
   const [combatOn, setCombatOn] = useState(false);
   const [hud, setHud] = useState({
     aiming: false, mag: COMBAT_NUMBERS.magSize, reloading: false, hitFlash: 0,
+    saber: null,
   });
   const hudJsonRef = useRef('');
   const onFireRef = useRef(onFire);
@@ -66,17 +72,40 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}
     ramLastHitById: {},
     ramCheckedAt: 0,
     onVehicleRam: null,
+    saber: createSaberState(),
+    fireDownAt: 0,
+    airborne: false,
   });
 
   const syncHud = useCallback(() => {
     const c = combatRef.current;
     const now = Date.now();
     c.magazine = settleReload(c.magazine, now);
+    const liveEntry = equippedWeaponEntry(getBackpackRecord());
+    const isSaber = !!(liveEntry && liveEntry.meta && liveEntry.meta.weaponClass === 'saber');
+    let saberSnap = null;
+    if (isSaber) {
+      settleSaber(c.saber, now);
+      saberGuardTick(c.saber, !!c.aim.aiming, now);
+      const style = saberStyleFor(liveEntry);
+      saberSnap = {
+        style: style.name,
+        stamina: Math.round(c.saber.stamina),
+        exhausted: saberExhausted(c.saber, now),
+        guarding: !!c.aim.aiming,
+        combo: c.saber.comboStep,
+        abilities: style.abilities.map((a) => ({
+          id: a.id, label: a.label, kind: a.kind,
+          readyInMs: abilityReadyInMs(c.saber, a, now),
+        })),
+      };
+    }
     const snap = {
       aiming: !!c.aim.aiming,
       mag: c.magazine.mag,
       reloading: isReloading(c.magazine, now),
       hitFlash: Math.round(hitFlash(c) * 20) / 20,
+      saber: saberSnap,
     };
     const json = JSON.stringify(snap);
     if (json !== hudJsonRef.current) {
@@ -103,13 +132,26 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}
     }
     c.lastFireAt = now;
     setFiring(c.aim, true); // firing cancels the sprint (Enyo law)
+    let fireProfile = liveProfile;
     if (liveProfile.weaponClass === 'saber') {
+      // Battlefront saber law: combo chain on taps, heavy on a
+      // held FIRE, leaping strike airborne, parry riposte right
+      // after a blocked clash; stamina gates every swing.
+      const heldMs = c.fireDownAt ? now - c.fireDownAt : 0;
+      const kind = saberParryReady(c.saber, now) ? 'parry'
+        : c.airborne ? 'jump'
+        : heldMs >= 380 && !c.heavySpent ? 'heavy' : 'light';
+      if (kind === 'heavy') c.heavySpent = true;
+      const swing = saberSwing(c.saber, kind, now);
+      if (!swing.ok) { syncHud(); return false; }
+      fireProfile = saberScaledProfile(liveProfile, { scale: swing.scale, kind });
       c.swingAtMs = now;
       c.player.saberSwingAt = c.time;
+      c.player.saberMove = kind;
     }
     let result = null;
     try {
-      result = onFireRef.current ? onFireRef.current(liveProfile, c.aim.aiming, liveEntry) : null;
+      result = onFireRef.current ? onFireRef.current(fireProfile, c.aim.aiming, liveEntry) : null;
     } catch { result = null; }
     const hit = result === true || !!(result && result.hit);
     if (hit) c.lastHitAt = c.time;
@@ -120,6 +162,8 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}
   const stopFire = useCallback(() => {
     const c = combatRef.current;
     c.fireHeld = false;
+    c.fireDownAt = 0;
+    c.heavySpent = false;
     if (c.fireTimer) { clearInterval(c.fireTimer); c.fireTimer = null; }
     setFiring(c.aim, false);
   }, []);
@@ -128,6 +172,8 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}
     const c = combatRef.current;
     if (!c.on || c.fireHeld) return;
     c.fireHeld = true;
+    c.fireDownAt = Date.now();
+    c.heavySpent = false;
     fireOnce();
     if (c.fireTimer) clearInterval(c.fireTimer);
     c.fireTimer = setInterval(() => fireOnce(), 60);
@@ -182,8 +228,40 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}
 
   const jump = useCallback(() => {
     if (!combatRef.current.on) return;
+    combatRef.current.airborne = true;
+    setTimeout(() => { combatRef.current.airborne = false; }, 900);
     if (onJumpRef.current) onJumpRef.current();
   }, []);
+
+  // Saber ability orb: style ability through the same host fire
+  // path with a scaled profile (throw/dash/spin/push/...).
+  const saberAbilityFire = useCallback((abilityId) => {
+    const c = combatRef.current;
+    if (!c.on) return false;
+    if (canFireRef.current && !canFireRef.current()) return false;
+    const now = Date.now();
+    const liveEntry = equippedWeaponEntry(getBackpackRecord());
+    if (!liveEntry || !liveEntry.meta || liveEntry.meta.weaponClass !== 'saber') return false;
+    const style = saberStyleFor(liveEntry);
+    const cast = saberAbility(c.saber, style, abilityId, now);
+    if (!cast.ok) { syncHud(); return false; }
+    const a = cast.ability;
+    c.swingAtMs = now;
+    c.player.saberSwingAt = c.time;
+    c.player.saberMove = a.kind;
+    c.lastFireAt = now;
+    if (a.damageScale > 0 && onFireRef.current) {
+      const liveProfile = combatProfile(liveEntry);
+      const fireProfile = saberScaledProfile(liveProfile, {
+        scale: a.damageScale, rangeM: a.rangeM, coneRad: a.coneRad, kind: a.kind,
+      });
+      let result = null;
+      try { result = onFireRef.current(fireProfile, c.aim.aiming, liveEntry); } catch { result = null; }
+      if (result === true || (result && result.hit)) c.lastHitAt = c.time;
+    }
+    syncHud();
+    return true;
+  }, [syncHud]);
 
   const reload = useCallback(() => {
     const c = combatRef.current;
@@ -247,6 +325,7 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}
     stopFire,
     fireOnce,
     jump,
+    saberAbilityFire,
     reload,
     swap,
     syncHud,
@@ -272,6 +351,8 @@ export function combatHudProps(combat, anchor = {}) {
     onFireDown: combat.startFire,
     onFireUp: combat.stopFire,
     onJump: combat.jump,
+    saber: combat.hud.saber,
+    onSaberAbility: combat.saberAbilityFire,
     onReload: combat.reload,
     onSwap: combat.swap,
     ...anchor,

@@ -3,6 +3,11 @@
 // as a Palpatine-style hologram. Signaling rides the OASIS room pattern
 // (6-char codes, ~2s polling); media is peer-to-peer WebRTC.
 //
+// Honest states, always: connecting / still connecting / failed /
+// permission / no device / busy / unsupported each say what they are.
+// A dead link never pulses "Connecting…" forever — monitorPeerConnection
+// plus a post-handshake watchdog call it, out loud.
+//
 // "Summon test hologram" loops your own camera through the hologram shader
 // so the effect works with no peer at all.
 
@@ -30,6 +35,7 @@ import {
   makeOffer,
   makeAnswer,
   acceptAnswer,
+  monitorPeerConnection,
   closePeerConnection,
   stopStream,
 } from './webrtc';
@@ -38,6 +44,15 @@ import {
   BACKDROP_NONE,
   BACKDROP_STORAGE_KEY,
   normalizeBackdropSelection,
+  backdropImageUrl,
+  isCompactPhase,
+  mediaErrorKind,
+  mediaErrorMessage,
+  CALL_STILL_CONNECTING_MS,
+  CALL_CONNECT_TIMEOUT_MS,
+  LINK_FAILURE_MESSAGE,
+  LINK_LOST_MESSAGE,
+  STILL_CONNECTING_MESSAGE,
 } from '@/lib/order-67';
 
 const CSS = `
@@ -49,16 +64,42 @@ const CSS = `
 @media (prefers-reduced-motion: reduce) { .o67-waiting { animation: none; } }
 `;
 
-const MEDIA_CONSTRAINTS = {
-  audio: true,
-  video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
-};
-
 const REALM_LABEL = {
   ares: 'ARES', apollo: 'APOLLO', hermes: 'HERMES', hephaestus: 'HEPHAESTUS',
   athena: 'ATHENA', artemis: 'ARTEMIS', hestia: 'HESTIA', dionysus: 'DIONYSUS',
   plutus: 'PLUTUS', aphrodite: 'APHRODITE',
 };
+
+// Circle orb + label under it — the control shape under a game screen.
+// Plain circle, press-glow while pressed, 44px+ target, no overlaps.
+function Orb({ label, onClick, active = false, danger = false, disabled = false, big = false, children }) {
+  const size = big ? 88 : 56;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-pressed={active}
+      aria-label={label}
+      className="flex min-h-[44px] min-w-[44px] shrink-0 flex-col items-center gap-1 rounded-full px-1 transition-shadow active:shadow-[0_0_22px_rgba(70,200,255,0.95)] disabled:opacity-50"
+    >
+      <span
+        aria-hidden="true"
+        className="flex items-center justify-center rounded-full border-2 text-white"
+        style={{
+          width: size, height: size,
+          borderColor: danger ? 'rgba(248,113,113,0.8)' : active ? '#67e8f9' : 'rgba(103,232,249,0.5)',
+          background: danger ? 'rgba(239,68,68,0.18)' : active ? 'rgba(34,211,238,0.35)' : 'rgba(8,20,32,0.72)',
+        }}
+      >
+        {children}
+      </span>
+      <span className={`max-w-[76px] text-center text-[10px] font-bold uppercase leading-tight tracking-wide ${danger ? 'text-red-300' : 'text-cyan-100'}`}>
+        {label}
+      </span>
+    </button>
+  );
+}
 
 export default function Order67Page() {
   const canvasRef = useRef(null);
@@ -68,25 +109,36 @@ export default function Order67Page() {
   const pcRef = useRef(null);
   const localStreamRef = useRef(null);
   const unwatchRef = useRef(null);
+  const unmonitorRef = useRef(null);
+  const watchdogRef = useRef([]);
   const answeredRef = useRef(false);
   const offeredRef = useRef(false);
   const roomCodeRef = useRef('');
   const mountedRef = useRef(true);
+  const callGenRef = useRef(0); // bumped on teardown; stale async work checks it
+  const phaseRef = useRef('idle');
+  const mutedRef = useRef(false);
+  const camOffRef = useRef(false);
+  const facingRef = useRef('user');
 
-  const [phase, setPhase] = useState('idle'); // idle | hosting | joining | in-call | solo
+  const [phase, setPhaseState] = useState('idle'); // idle | hosting | joining | in-call | solo
   const [status, setStatus] = useState('Your throne room awaits.');
   const [busy, setBusy] = useState(false);
   const [roomCode, setRoomCodeState] = useState('');
   const [joinCode, setJoinCode] = useState('');
   const [muted, setMuted] = useState(false);
+  const [camOff, setCamOff] = useState(false);
+  const [speakerOn, setSpeakerOn] = useState(true);
+  const [facing, setFacing] = useState('user');
   const [backdrop, setBackdropState] = useState(BACKDROP_NONE);
-  const [cloudError, setCloudError] = useState(null); // null | 'no-session' | 'no-db' | 'no-migration' | 'no-camera'
+  const [cloudError, setCloudError] = useState(null); // null | 'no-session' | 'no-db' | 'no-migration' | media kind
   const [copied, setCopied] = useState(null); // null | 'code' | 'link'
+  const [headerOpen, setHeaderOpen] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
 
-  const setRoomCode = (c) => {
-    roomCodeRef.current = c;
-    setRoomCodeState(c);
-  };
+  const setPhase = (p) => { phaseRef.current = p; setPhaseState(p); };
+  const setRoomCode = (c) => { roomCodeRef.current = c; setRoomCodeState(c); };
+  const compact = isCompactPhase(phase);
 
   // ---------- throne room lifecycle ----------
   useEffect(() => {
@@ -94,6 +146,7 @@ export default function Order67Page() {
     const reduced = typeof window !== 'undefined'
       && window.matchMedia
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setReducedMotion(!!reduced);
     const scene = createThroneRoom(canvasRef.current, { reducedMotion: !!reduced });
     sceneRef.current = scene;
     try {
@@ -101,10 +154,12 @@ export default function Order67Page() {
       setBackdropState(saved);
       scene.setBackdrop(saved);
     } catch { /* private mode — void it is */ }
-
     return () => {
       mountedRef.current = false;
+      callGenRef.current += 1;
       if (unwatchRef.current) unwatchRef.current();
+      if (unmonitorRef.current) unmonitorRef.current();
+      watchdogRef.current.forEach(clearTimeout);
       closePeerConnection(pcRef.current);
       stopStream(localStreamRef.current);
       scene.dispose();
@@ -112,75 +167,63 @@ export default function Order67Page() {
     };
   }, []);
 
+  useEffect(() => {
+    sceneRef.current?.setFraming?.(compact ? 'call' : 'idle');
+    if (!compact) setHeaderOpen(false);
+  }, [compact]);
+
   const chooseBackdrop = (realm) => {
     const clean = normalizeBackdropSelection(realm);
     setBackdropState(clean);
-    try {
-      window.localStorage.setItem(BACKDROP_STORAGE_KEY, clean);
-    } catch { /* ignore */ }
+    try { window.localStorage.setItem(BACKDROP_STORAGE_KEY, clean); } catch { /* ignore */ }
     sceneRef.current?.setBackdrop(clean);
   };
 
-  // ---------- helpers ----------
-  const getUserId = async () => {
-    let session;
-    try {
-      ({ data: { session } } = await supabase.auth.getSession());
-    } catch {
-      setCloudError('no-db');
-      return null;
-    }
-    if (!session?.user?.id) {
-      setCloudError('no-session');
-      return null;
-    }
-    return session.user.id;
+  // ---------- link health: failed/disconnected/watchdog, said out loud ----------
+  const clearLinkHealth = () => {
+    if (unmonitorRef.current) { unmonitorRef.current(); unmonitorRef.current = null; }
+    watchdogRef.current.forEach(clearTimeout);
+    watchdogRef.current = [];
   };
 
-  const getLocalStream = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia(MEDIA_CONSTRAINTS);
-      return stream;
-    } catch (e) {
-      const name = e && e.name;
-      if (name === 'NotAllowedError' || name === 'SecurityError') {
-        setCloudError('no-camera');
-      } else {
-        setStatus('Could not reach your camera and mic — the throne room still works.');
-      }
-      return null;
-    }
+  const watchLinkHealth = (pc, onFail) => {
+    clearLinkHealth();
+    unmonitorRef.current = monitorPeerConnection(pc, {
+      onFailed: () => onFail(LINK_FAILURE_MESSAGE),
+      onDisconnected: () => onFail(LINK_LOST_MESSAGE),
+      onConnected: () => {
+        watchdogRef.current.forEach(clearTimeout);
+        watchdogRef.current = [];
+      },
+    });
   };
 
-  const handleCallError = (e) => {
-    if (isMissingMigrationError(e)) {
-      setCloudError('no-migration');
-      setStatus('The database needs one update first.');
-    } else {
-      setStatus(e?.message ? String(e.message) : 'Something interrupted the summons.');
-    }
-    setPhase('idle');
+  // After the SDP handshake both sides arm this: media that never lands
+  // (strict NAT, no TURN) becomes an honest failure, not eternal pulsing.
+  const armLinkWatchdog = (pc) => {
+    watchdogRef.current.forEach(clearTimeout);
+    const gen = callGenRef.current;
+    watchdogRef.current = [
+      setTimeout(() => {
+        if (callGenRef.current !== gen || !mountedRef.current) return;
+        if (phaseRef.current !== 'in-call' && pc.connectionState !== 'connected') {
+          setStatus(STILL_CONNECTING_MESSAGE);
+        }
+      }, CALL_STILL_CONNECTING_MS),
+      setTimeout(() => {
+        if (callGenRef.current !== gen || !mountedRef.current) return;
+        if (phaseRef.current !== 'in-call' && pc.connectionState !== 'connected') {
+          hangUp(LINK_FAILURE_MESSAGE);
+        }
+      }, CALL_CONNECT_TIMEOUT_MS),
+    ];
   };
 
-  const onRemoteStream = (stream) => {
-    if (!mountedRef.current) return;
-    const el = remoteVideoRef.current;
-    if (el) {
-      el.srcObject = stream;
-      el.play().catch(() => {});
-    }
-    sceneRef.current?.setStream(el);
-    sceneRef.current?.setProjecting(true);
-    sceneRef.current?.showHologram();
-    setPhase('in-call');
-    setStatus('Your peer materializes.');
-  };
-
+  // ---------- teardown (hang up, error, peer ended — one path) ----------
   const hangUp = (msg) => {
-    if (unwatchRef.current) {
-      unwatchRef.current();
-      unwatchRef.current = null;
-    }
+    callGenRef.current += 1;
+    clearLinkHealth();
+    if (unwatchRef.current) { unwatchRef.current(); unwatchRef.current = null; }
     if (roomCodeRef.current) endCall(roomCodeRef.current);
     closePeerConnection(pcRef.current);
     pcRef.current = null;
@@ -193,11 +236,89 @@ export default function Order67Page() {
     sceneRef.current?.setProjecting(false);
     answeredRef.current = false;
     offeredRef.current = false;
-    setMuted(false);
+    mutedRef.current = false; setMuted(false);
+    camOffRef.current = false; setCamOff(false);
+    setSpeakerOn(true);
     setRoomCode('');
     setJoinCode('');
     setPhase('idle');
     setStatus(msg || 'The channel closes.');
+  };
+
+  const handleCallError = (e) => {
+    if (isMissingMigrationError(e)) {
+      hangUp('The database needs one update first.');
+      setCloudError('no-migration');
+    } else {
+      hangUp(e?.message ? String(e.message) : 'Something interrupted the summons.');
+    }
+  };
+
+  // ---------- helpers ----------
+  const getUserId = async () => {
+    let session;
+    try {
+      ({ data: { session } } = await supabase.auth.getSession());
+    } catch {
+      setCloudError('no-db');
+      return null;
+    }
+    if (!session?.user?.id) { setCloudError('no-session'); return null; }
+    return session.user.id;
+  };
+
+  const applyLocalTrackStates = (stream) => {
+    if (!stream) return;
+    stream.getAudioTracks().forEach((t) => { t.enabled = !mutedRef.current; });
+    stream.getVideoTracks().forEach((t) => { t.enabled = !camOffRef.current; });
+  };
+
+  const attachLocal = (stream) => {
+    localStreamRef.current = stream;
+    applyLocalTrackStates(stream);
+    const el = localVideoRef.current; // always mounted — never a null ref
+    if (el) { el.srcObject = stream; el.play().catch(() => {}); }
+  };
+
+  const getLocalStream = async () => {
+    const hasMedia = typeof navigator !== 'undefined'
+      && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+    if (!hasMedia) { setCloudError('unsupported'); return null; }
+    try {
+      return await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: { facingMode: facingRef.current, width: { ideal: 640 }, height: { ideal: 480 } },
+      });
+    } catch (e) {
+      const kind = mediaErrorKind(e, hasMedia);
+      if (kind === 'no-device') {
+        // Maybe a mic exists but no camera: voice-only beats no call,
+        // said plainly so nobody expects a hologram of a voice.
+        try {
+          const voice = await navigator.mediaDevices.getUserMedia({ audio: true });
+          setStatus('No camera found — voice only. Your peer will hear you, not see you.');
+          return voice;
+        } catch (e2) {
+          setCloudError(mediaErrorKind(e2, hasMedia));
+          return null;
+        }
+      }
+      setCloudError(kind);
+      return null;
+    }
+  };
+
+  const onRemoteStream = (stream) => {
+    if (!mountedRef.current) return;
+    watchdogRef.current.forEach(clearTimeout);
+    watchdogRef.current = [];
+    const el = remoteVideoRef.current;
+    if (el) { el.srcObject = stream; el.play().catch(() => {}); }
+    sceneRef.current?.setStream(el);
+    sceneRef.current?.setProjecting(true);
+    sceneRef.current?.showHologram();
+    setPhase('in-call');
+    setStatus('Your peer materializes.');
   };
 
   // ---------- host flow: EXECUTE ORDER 67 ----------
@@ -205,70 +326,70 @@ export default function Order67Page() {
     if (busy || phase !== 'idle') return;
     setBusy(true);
     setCloudError(null);
+    const gen = callGenRef.current;
     try {
       const userId = await getUserId();
       if (!userId) return;
       setStatus('Waking your camera…');
       const stream = await getLocalStream();
-      if (!stream) return;
-      localStreamRef.current = stream;
-      if (localVideoRef.current) {
-        localVideoRef.current.srcObject = stream;
-        localVideoRef.current.play().catch(() => {});
-      }
+      if (!stream || callGenRef.current !== gen) { if (stream) stopStream(stream); return; }
+      attachLocal(stream);
       setStatus('Opening your channel…');
       const room = await hostCall(userId);
+      if (callGenRef.current !== gen) { endCall(room.room_code); return; }
       setRoomCode(room.room_code);
 
       const pc = createPeerConnection(onRemoteStream);
       pcRef.current = pc;
       stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+      watchLinkHealth(pc, (msg) => hangUp(msg));
 
       setPhase('hosting');
       setStatus('Broadcasting your summons…');
       const sdp = await makeOffer(pc);
+      if (callGenRef.current !== gen) return; // hung up mid-offer: stay hung up
       if (!sdp) throw new Error('Could not prepare the call — try again.');
       await publishSignalPart(room.room_code, 'offer', sdp);
-      if (!mountedRef.current) return;
+      if (callGenRef.current !== gen || !mountedRef.current) return;
       setStatus('Channel open — share the code.');
 
       unwatchRef.current = watchCall(room.room_code, (r) => {
-        if (!mountedRef.current) return;
-        if (r.status === 'finished') {
-          hangUp('Your peer ended the call.');
-          return;
-        }
+        if (!mountedRef.current || callGenRef.current !== gen) return;
+        if (r.status === 'finished') { hangUp('Your peer ended the call.'); return; }
         if (!answeredRef.current) {
           const answer = readSignalPart(r, 'answer');
           if (answer) {
             answeredRef.current = true;
             setStatus('Your peer answers…');
-            acceptAnswer(pc, answer).catch(() => {
-              setStatus('The answer would not land — hang up and try again.');
-            });
+            acceptAnswer(pc, answer)
+              .then(() => armLinkWatchdog(pc))
+              .catch(() => hangUp('The answer would not land — try again.'));
           }
         }
       });
     } catch (e) {
-      handleCallError(e);
+      if (callGenRef.current === gen) handleCallError(e);
     } finally {
       if (mountedRef.current) setBusy(false);
     }
   };
 
   // ---------- guest flow: join by code ----------
-  const answerSummons = async (room, pc, code) => {
+  const answerSummons = async (room, pc, code, gen) => {
     const offer = readSignalPart(room, 'offer');
     if (!offer || offeredRef.current) return;
     offeredRef.current = true;
     try {
       setStatus('Answering the summons…');
       const sdp = await makeAnswer(pc, offer);
+      if (callGenRef.current !== gen) return;
       if (!sdp) throw new Error('Could not prepare the answer — try again.');
       await publishSignalPart(code, 'answer', sdp);
-      if (mountedRef.current) setStatus('Connecting…');
+      if (callGenRef.current !== gen || !mountedRef.current) return;
+      setStatus('Connecting…');
+      armLinkWatchdog(pc);
     } catch (e) {
-      handleCallError(e);
+      if (callGenRef.current === gen) handleCallError(e);
     }
   };
 
@@ -281,42 +402,38 @@ export default function Order67Page() {
     }
     setBusy(true);
     setCloudError(null);
+    const gen = callGenRef.current;
     try {
       const userId = await getUserId();
       if (!userId) return;
       setStatus('Waking your camera…');
       const stream = await getLocalStream();
-      if (!stream) return;
-      localStreamRef.current = stream;
-      if (localVideoRef.current) {
-        localVideoRef.current.srcObject = stream;
-        localVideoRef.current.play().catch(() => {});
-      }
+      if (!stream || callGenRef.current !== gen) { if (stream) stopStream(stream); return; }
+      attachLocal(stream);
       setPhase('joining');
       setStatus('Entering the channel…');
       const room = await joinCall(clean, userId);
+      if (callGenRef.current !== gen) return;
       setRoomCode(clean);
 
       const pc = createPeerConnection(onRemoteStream);
       pcRef.current = pc;
       stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+      watchLinkHealth(pc, (msg) => hangUp(msg));
 
       unwatchRef.current = watchCall(clean, (r) => {
-        if (!mountedRef.current) return;
-        if (r.status === 'finished') {
-          hangUp('The channel closed.');
-          return;
-        }
-        answerSummons(r, pc, clean);
+        if (!mountedRef.current || callGenRef.current !== gen) return;
+        if (r.status === 'finished') { hangUp('The channel closed.'); return; }
+        answerSummons(r, pc, clean, gen);
       });
-      // the offer may already be waiting
-      const current = await fetchRoom(clean);
-      if (current && mountedRef.current) {
-        setStatus('The summons is here — answering…');
-        await answerSummons(current, pc, clean);
+      const current = room || await fetchRoom(clean);
+      if (current && mountedRef.current && callGenRef.current === gen) {
+        if (readSignalPart(current, 'offer')) setStatus('The summons is here — answering…');
+        else setStatus('Waiting for your peer to open the channel…');
+        await answerSummons(current, pc, clean, gen);
       }
     } catch (e) {
-      handleCallError(e);
+      if (callGenRef.current === gen) handleCallError(e);
     } finally {
       if (mountedRef.current) setBusy(false);
     }
@@ -331,54 +448,98 @@ export default function Order67Page() {
       setStatus('Waking your camera…');
       const stream = await getLocalStream();
       if (!stream) return;
-      localStreamRef.current = stream;
-      if (localVideoRef.current) {
-        localVideoRef.current.srcObject = stream;
-        localVideoRef.current.play().catch(() => {});
-      }
-      sceneRef.current?.setStream(localVideoRef.current, { mirror: true });
+      attachLocal(stream);
+      sceneRef.current?.setStream(localVideoRef.current, { mirror: facingRef.current === 'user' });
       sceneRef.current?.setProjecting(true);
       sceneRef.current?.showHologram();
       setPhase('solo');
-      setStatus('Behold — you, as a hologram.');
+      setStatus(stream.getVideoTracks().length
+        ? 'Behold — you, as a hologram.'
+        : 'Voice only — no camera, so no hologram to behold.');
     } finally {
       if (mountedRef.current) setBusy(false);
     }
   };
 
-  const endSolo = () => {
-    stopStream(localStreamRef.current);
-    localStreamRef.current = null;
-    if (localVideoRef.current) localVideoRef.current.srcObject = null;
-    sceneRef.current?.clearStream();
-    sceneRef.current?.hideHologram();
-    sceneRef.current?.setProjecting(false);
-    setPhase('idle');
-    setStatus('The test hologram fades.');
-  };
+  const endSolo = () => hangUp('The test hologram fades.');
 
+  // ---------- in-call controls ----------
   const toggleMute = () => {
-    const stream = localStreamRef.current;
-    if (!stream) return;
     const next = !muted;
-    stream.getAudioTracks().forEach((t) => { t.enabled = !next; });
+    mutedRef.current = next;
     setMuted(next);
+    applyLocalTrackStates(localStreamRef.current);
   };
 
-  const inCall = phase === 'in-call';
-
-  // ---------- share: copy code / copy link ----------
-  const shareUrlFor = (code) => {
-    if (typeof window === 'undefined' || !code) return '';
-    return `${window.location.origin}/order-67?code=${encodeURIComponent(code)}`;
+  const toggleCamera = () => {
+    const stream = localStreamRef.current;
+    if (!stream || !stream.getVideoTracks().length) {
+      setStatus('No camera on this call — voice only.');
+      return;
+    }
+    const next = !camOff;
+    camOffRef.current = next;
+    setCamOff(next);
+    applyLocalTrackStates(stream);
   };
+
+  const toggleSpeaker = () => {
+    const next = !speakerOn;
+    setSpeakerOn(next);
+    if (remoteVideoRef.current) remoteVideoRef.current.muted = !next;
+    setStatus(next ? 'Speaker on.' : 'Speaker off — you will not hear your peer.');
+  };
+
+  const switchCamera = async () => {
+    const stream = localStreamRef.current;
+    if (!stream || !stream.getVideoTracks().length) {
+      setStatus('No camera to flip on this call.');
+      return;
+    }
+    const nextFacing = facingRef.current === 'user' ? 'environment' : 'user';
+    let fresh = null;
+    try {
+      fresh = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: nextFacing, width: { ideal: 640 }, height: { ideal: 480 } },
+      });
+    } catch {
+      setStatus('Could not switch camera — the current one stays live.');
+      return;
+    }
+    // Keep the old stream until the new one is live, then swap the track
+    // in place: replaceTrack needs no renegotiation mid-call.
+    const newTrack = fresh.getVideoTracks()[0];
+    const oldTrack = stream.getVideoTracks()[0];
+    try {
+      const sender = pcRef.current?.getSenders?.().find((s) => s.track && s.track.kind === 'video');
+      if (sender && newTrack) await sender.replaceTrack(newTrack);
+    } catch {
+      stopStream(fresh);
+      setStatus('Could not switch camera — the current one stays live.');
+      return;
+    }
+    const audio = stream.getAudioTracks();
+    if (oldTrack) { stream.removeTrack(oldTrack); oldTrack.stop(); }
+    if (newTrack) stream.addTrack(newTrack);
+    facingRef.current = nextFacing;
+    setFacing(nextFacing);
+    applyLocalTrackStates(stream);
+    attachLocal(stream);
+    if (phaseRef.current === 'solo') {
+      sceneRef.current?.setStream(localVideoRef.current, { mirror: nextFacing === 'user' });
+    }
+    void audio;
+    setStatus(nextFacing === 'user' ? 'Front camera.' : 'Back camera.');
+  };
+
+  // ---------- share: native sheet, clipboard fallback ----------
+  const shareUrlFor = (code) => `https://olympusverse.com/order-67?code=${encodeURIComponent(code || '')}`;
 
   const copyText = async (text, kind) => {
     if (!text) return;
     try {
       await navigator.clipboard.writeText(text);
     } catch {
-      // fallback for older browsers: temp textarea
       try {
         const ta = document.createElement('textarea');
         ta.value = text;
@@ -394,14 +555,72 @@ export default function Order67Page() {
     setTimeout(() => setCopied((c) => (c === kind ? null : c)), 1800);
   };
 
+  const shareGuestInvite = async (code) => {
+    const url = shareUrlFor(code);
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'Order 67 — holographic call', text: `Join my holographic call: ${code}`, url });
+        return;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return; // dismissed: silent, by design
+      }
+    }
+    await copyText(url, 'link');
+  };
+
   // ---------- deep link: ?code=ABC123 auto-fills the join field ----------
   useEffect(() => {
     try {
-      const params = new URLSearchParams(window.location.search);
-      const c = normalizeCode(params.get('code') || '');
-      if (isValidRoomCode(c)) setJoinCode(c);
+      const q = new URLSearchParams(window.location.search);
+      const c = normalizeCode(q.get('code') || '');
+      if (isValidRoomCode(c)) {
+        setJoinCode(c);
+        setStatus('Code ready — sign in, then tap JOIN.');
+      }
     } catch { /* ignore */ }
   }, []);
+
+  const renderRealmChips = () => (
+    <div className="o67-chip-scroll flex gap-2 overflow-x-auto px-1 pb-1" role="radiogroup" aria-label="Realm backdrop">
+      {[{ key: BACKDROP_NONE, label: 'VOID' }].concat(
+        BACKDROP_REALMS.map((r) => ({ key: r, label: REALM_LABEL[r] }))
+      ).map((opt) => {
+        const active = backdrop === opt.key;
+        return (
+          <button
+            key={opt.key}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            aria-label={`${opt.label} backdrop`}
+            onClick={() => chooseBackdrop(opt.key)}
+            className="flex min-h-[44px] min-w-[44px] shrink-0 flex-col items-center gap-1 rounded-full px-1 transition-shadow active:shadow-[0_0_18px_rgba(70,200,255,0.95)]"
+          >
+            <span
+              aria-hidden="true"
+              className="block h-11 w-11 overflow-hidden rounded-full border-2 bg-black"
+              style={{ borderColor: active ? '#67e8f9' : 'rgba(255,255,255,0.25)' }}
+            >
+              {opt.key !== BACKDROP_NONE && (
+                <img
+                  src={backdropImageUrl(opt.key) || `/images/menu/banners/banner-${opt.key}.webp`}
+                  alt=""
+                  className="h-full w-full object-cover"
+                  onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                />
+              )}
+            </span>
+            <span className={`text-[9px] font-bold tracking-wide ${active ? 'text-cyan-200' : 'text-zinc-400'}`}>
+              {opt.label}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const inCall = phase === 'in-call';
+  const live = compact;
 
   return (
     <main className="o67-mono relative h-dvh w-full overflow-hidden bg-black text-cyan-100 select-none">
@@ -413,41 +632,86 @@ export default function Order67Page() {
       {/* hidden remote video: feeds the hologram texture (audio still plays) */}
       <video ref={remoteVideoRef} playsInline autoPlay className="pointer-events-none absolute h-px w-px opacity-0" aria-hidden="true" />
 
-      {/* header */}
-      <header className="absolute inset-x-0 top-0 z-20 flex items-start justify-between px-4 pt-[max(1rem,env(safe-area-inset-top))]">
-        <BackButton label="EXIT" href="/" />
-        <div className="text-right">
-          <h1 className="text-lg font-black tracking-[0.3em] text-white" style={{ textShadow: '0 0 14px rgba(70,200,255,0.6)' }}>
-            HOLOGRAPHIC CALLS
-          </h1>
-          <p className="mt-0.5 text-[10px] tracking-[0.25em] text-cyan-300/70">HOLOGRAPHIC P2P CALLS</p>
-        </div>
-      </header>
+      {/* self-view: always mounted (no null-ref bug), centered above the
+          control cluster, hidden until a channel is live */}
+      <video
+        ref={localVideoRef}
+        playsInline autoPlay muted
+        aria-label="Your camera preview"
+        className="absolute left-1/2 z-20 aspect-[4/3] w-28 rounded-xl border border-cyan-300/40 bg-black object-cover"
+        style={{
+          bottom: 'calc(12.5rem + env(safe-area-inset-bottom))',
+          transform: `translateX(-50%)${facing === 'user' ? ' scaleX(-1)' : ''}`,
+          opacity: live && !camOff ? 1 : 0,
+          pointerEvents: 'none',
+        }}
+      />
 
-      {/* status line */}
-      <div className="pointer-events-none absolute inset-x-0 top-24 z-20 flex justify-center px-6">
-        <p className={`text-center text-xs tracking-[0.2em] text-cyan-200/90 ${phase === 'hosting' || phase === 'joining' ? 'o67-waiting' : ''}`}>
-          {status}
-        </p>
-      </div>
+      {/* header: full when idle, slim bar mid-call */}
+      {!compact ? (
+        <header className="absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-3 px-4 pt-[max(1rem,env(safe-area-inset-top))]">
+          <BackButton label="EXIT" href="/" />
+          <div className="min-w-0 text-right">
+            <h1 className="truncate text-base font-black tracking-[0.18em] text-white sm:text-lg sm:tracking-[0.3em]" style={{ textShadow: '0 0 14px rgba(70,200,255,0.6)' }}>
+              HOLOGRAPHIC CALLS
+            </h1>
+            <p className="mt-0.5 text-[10px] tracking-[0.25em] text-cyan-300/70">HOLOGRAPHIC P2P CALLS</p>
+          </div>
+        </header>
+      ) : (
+        <header className="absolute inset-x-0 top-0 z-20 px-4 pt-[max(0.5rem,env(safe-area-inset-top))]">
+          <div className="flex items-center justify-between gap-3">
+            <BackButton label="EXIT" href="/" />
+            <p className="min-w-0 flex-1 truncate text-center text-[11px] tracking-[0.18em] text-cyan-200" role="status">
+              {status}
+            </p>
+            <button
+              type="button"
+              aria-label={headerOpen ? 'Collapse header' : 'Expand header'}
+              aria-expanded={headerOpen}
+              onClick={() => setHeaderOpen((o) => !o)}
+              className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full transition-shadow active:shadow-[0_0_18px_rgba(70,200,255,0.95)]"
+            >
+              <span aria-hidden="true" className="block h-11 w-11 rounded-full border-2 border-cyan-300/50 bg-black/60 text-center text-sm leading-[42px] text-cyan-200">
+                {headerOpen ? '−' : '+'}
+              </span>
+            </button>
+          </div>
+          {headerOpen && (
+            <div className="mt-2 rounded-2xl border border-cyan-300/20 bg-black/80 p-3 backdrop-blur-md">
+              <p className="mb-2 text-center text-[9px] tracking-[0.35em] text-cyan-300/60">PROJECTED REALM BACKDROP</p>
+              {renderRealmChips()}
+            </div>
+          )}
+        </header>
+      )}
+
+      {/* status line (idle only; mid-call it lives in the slim bar) */}
+      {!compact && (
+        <div className="pointer-events-none absolute inset-x-0 top-24 z-20 flex justify-center px-6">
+          <p className="text-center text-xs tracking-[0.2em] text-cyan-200/90" role="status">{status}</p>
+        </div>
+      )}
 
       {/* idle: the summons */}
       {phase === 'idle' && !cloudError && (
         <div className="absolute inset-x-0 bottom-44 z-20 flex flex-col items-center gap-3 px-6">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute left-1/2 top-1/2 -z-10 h-[420px] w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-full"
-            style={{ background: 'radial-gradient(circle, rgba(212,175,55,0.10) 0%, rgba(20,184,166,0.05) 45%, transparent 70%)' }}
+            className={`pointer-events-none absolute left-1/2 top-1/2 -z-10 h-[420px] w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-full ${reducedMotion ? 'bg-gradient-to-br from-cyan-500/70 to-transparent opacity-20' : ''}`}
+            style={reducedMotion ? undefined : { background: 'radial-gradient(circle, rgba(212,175,55,0.10) 0%, rgba(20,184,166,0.05) 45%, transparent 70%)' }}
           />
-          <button
-            onClick={executeOrder67}
-            disabled={busy}
-            className="min-h-[56px] rounded-2xl border border-cyan-300/70 bg-cyan-400/15 px-10 text-base font-black tracking-[0.3em] text-white backdrop-blur-md transition hover:bg-cyan-400/25 active:scale-[0.98] disabled:opacity-50"
-            style={{ boxShadow: '0 0 28px rgba(70,200,255,0.25)' }}
-          >
-            {busy ? 'SUMMONING…' : (<><CrownIcon size={17} className="mr-2 inline-block -mt-1 text-amber-300" />EXECUTE ORDER 67</>)}
-          </button>
-          <div className="flex w-full max-w-xs items-center gap-2">
+          {!reducedMotion && (
+            <video
+              aria-hidden="true" muted loop autoPlay playsInline
+              src="/videos/menu-background.mp4"
+              className="o67-vortex-video pointer-events-none absolute left-1/2 top-1/2 -z-10 h-[420px] w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-full object-cover opacity-25"
+            />
+          )}
+          <Orb label={busy ? 'Summoning…' : 'Execute Order 67'} big disabled={busy} onClick={executeOrder67}>
+            <CrownIcon size={30} className="text-amber-300" />
+          </Orb>
+          <div className="flex w-full max-w-xs items-end justify-center gap-2">
             <input
               value={joinCode}
               onChange={(e) => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
@@ -456,33 +720,26 @@ export default function Order67Page() {
               aria-label="Room code"
               maxLength={6}
               autoComplete="off" autoCapitalize="characters" spellCheck={false}
-              className="min-h-[44px] flex-1 rounded-xl border border-white/15 bg-black/50 px-4 text-center text-base tracking-[0.4em] text-white placeholder:text-zinc-600 focus:border-cyan-300/60 focus:outline-none backdrop-blur-md"
+              className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-white/15 bg-black/50 px-4 text-center text-base tracking-[0.4em] text-white placeholder:text-zinc-600 focus:border-cyan-300/60 focus:outline-none backdrop-blur-md"
             />
-            <button
-              onClick={joinByCode}
-              disabled={busy}
-              className="min-h-[44px] rounded-xl border border-white/20 bg-black/50 px-5 text-xs font-bold tracking-[0.2em] text-cyan-200 backdrop-blur-md transition hover:border-cyan-300/60 disabled:opacity-50"
-            >
-              <DoorIcon size={14} className="mr-2 inline-block -mt-0.5 text-cyan-200" />JOIN
-            </button>
+            <Orb label="Join" disabled={busy} onClick={joinByCode}>
+              <DoorIcon size={20} className="text-cyan-200" />
+            </Orb>
           </div>
-          <button
-            onClick={summonTestHologram}
-            disabled={busy}
-            className="min-h-[44px] px-4 text-[11px] tracking-[0.25em] text-cyan-300/70 underline-offset-4 hover:text-cyan-200 hover:underline disabled:opacity-50"
-          >
-            <PortalIcon size={14} className="mr-2 inline-block -mt-0.5 text-cyan-300/80" />SUMMON TEST HOLOGRAM
-          </button>
+          <Orb label="SUMMON TEST HOLOGRAM" disabled={busy} onClick={summonTestHologram}>
+            <PortalIcon size={20} className="text-cyan-300" />
+          </Orb>
         </div>
       )}
 
-      {/* cloud errors: honest, actionable */}
+      {/* cloud / media errors: honest, actionable */}
       {phase === 'idle' && cloudError && (
         <div className="absolute inset-x-0 bottom-44 z-20 flex flex-col items-center gap-3 px-8 text-center">
           {cloudError === 'no-session' && (
             <>
               <p className="max-w-xs text-xs leading-relaxed text-zinc-300">
                 Calls need you signed in — the signal server has to know who is calling whom.
+                Sign in, then tap JOIN or Execute Order 67.
               </p>
               <BackButton label="GO SIGN IN" href="/" />
             </>
@@ -500,133 +757,97 @@ export default function Order67Page() {
               then summon again.
             </p>
           )}
-          {cloudError === 'no-camera' && (
+          {['permission', 'no-device', 'busy', 'unsupported', 'unknown'].includes(cloudError) && (
             <>
               <p className="max-w-xs text-xs leading-relaxed text-zinc-300">
-                Your camera and mic are blocked — allow access in the browser to place calls.
-                The throne room and backdrops still work.
+                {mediaErrorMessage(cloudError)} The throne room and backdrops still work.
               </p>
-              <button
-                onClick={() => { setCloudError(null); setStatus('Your throne room awaits.'); }}
-                className="min-h-[44px] rounded-xl border border-white/20 bg-black/50 px-6 text-xs tracking-[0.2em] text-cyan-200"
-              >
-                <CrownIcon size={14} className="mr-2 inline-block -mt-0.5 text-amber-300/80" />BACK TO THE THRONE
-              </button>
+              <Orb label="Back to the throne" onClick={() => { setCloudError(null); setStatus('Your throne room awaits.'); }}>
+                <CrownIcon size={20} className="text-amber-300" />
+              </Orb>
             </>
+          )}
+          {(cloudError === 'no-db' || cloudError === 'no-migration') && (
+            <Orb label="Try again" onClick={() => { setCloudError(null); setStatus('Your throne room awaits.'); }}>
+              <ArrowUpIcon size={20} className="text-cyan-200" />
+            </Orb>
           )}
         </div>
       )}
 
       {/* hosting: share the code */}
       {phase === 'hosting' && (
-        <div className="absolute inset-x-0 bottom-44 z-20 flex flex-col items-center gap-3 px-6">
+        <div className="absolute inset-x-0 bottom-24 z-20 flex flex-col items-center gap-2 px-6">
           <p className="text-[10px] tracking-[0.3em] text-cyan-300/70">YOUR CHANNEL CODE</p>
           <p className="o67-waiting text-5xl font-black tracking-[0.35em] text-white" style={{ textShadow: '0 0 24px rgba(70,200,255,0.7)' }}>
             {roomCode}
           </p>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => copyText(roomCode, 'code')}
-              className="min-h-[44px] rounded-xl border border-cyan-300/50 bg-cyan-400/15 px-5 text-xs font-bold tracking-[0.2em] text-cyan-100 backdrop-blur-md transition hover:bg-cyan-400/25 active:scale-[0.98]"
-            >
-              {copied === 'code' ? 'COPIED ✓' : 'COPY CODE'}
-            </button>
-            <button
-              onClick={() => copyText(shareUrlFor(roomCode), 'link')}
-              className="min-h-[44px] rounded-xl border border-white/20 bg-black/50 px-5 text-xs font-bold tracking-[0.2em] text-cyan-200 backdrop-blur-md transition hover:border-cyan-300/60 active:scale-[0.98]"
-            >
-              {copied === 'link' ? 'COPIED ✓' : 'COPY LINK'}
-            </button>
+          <div className="flex items-start justify-center gap-2">
+            <Orb label={copied === 'code' ? 'Copied ✓' : 'Copy code'} onClick={() => copyText(roomCode, 'code')}>
+              <span aria-hidden="true" className="text-sm font-black">⧉</span>
+            </Orb>
+            <Orb label={copied === 'link' ? 'Copied ✓' : 'SHARE INVITE'} onClick={() => shareGuestInvite(roomCode)}>
+              <PortalIcon size={20} className="text-cyan-200" />
+            </Orb>
+            <Orb label="Close channel" danger onClick={() => hangUp('The channel closes.')}>
+              <PhoneOffIcon size={20} className="text-red-300" />
+            </Orb>
           </div>
           <p className="max-w-[260px] text-center text-[11px] leading-relaxed text-zinc-400">
             Anyone with the code or link can join — no friend list needed.
-            They enter it on their own throne room screen, or tap the link.
           </p>
-          <button
-            onClick={() => hangUp('The channel closes.')}
-            className="min-h-[44px] rounded-xl border border-red-400/40 bg-black/50 px-8 text-xs font-bold tracking-[0.25em] text-red-300 backdrop-blur-md transition hover:bg-red-400/10"
-          >
-            <PhoneOffIcon size={13} className="mr-2 inline-block -mt-0.5" />CLOSE CHANNEL
-          </button>
         </div>
       )}
 
       {/* joining: brief transit state */}
       {phase === 'joining' && (
-        <div className="absolute inset-x-0 bottom-44 z-20 flex flex-col items-center gap-3 px-6">
+        <div className="absolute inset-x-0 bottom-24 z-20 flex flex-col items-center gap-2 px-6">
           <p className="o67-waiting text-2xl font-black tracking-[0.3em] text-white">{roomCode}</p>
-          <button
-            onClick={() => hangUp('You step back.')}
-            className="min-h-[44px] rounded-xl border border-white/20 bg-black/50 px-8 text-xs tracking-[0.25em] text-zinc-300"
-          >
-            <ArrowUpIcon size={13} className="mr-2 inline-block -mt-0.5 text-zinc-400" />STEP BACK
-          </button>
+          <Orb label="Step back" onClick={() => hangUp('You step back.')}>
+            <ArrowUpIcon size={20} className="text-zinc-300" />
+          </Orb>
         </div>
       )}
 
-      {/* in call / solo: local preview + controls */}
+      {/* in call / solo: the orb cluster */}
       {(inCall || phase === 'solo') && (
-        <>
-          <video
-            ref={localVideoRef}
-            playsInline autoPlay muted
-            className="absolute bottom-40 right-4 z-20 aspect-[4/3] w-28 rounded-xl border border-cyan-300/40 bg-black object-cover"
-            style={{ transform: 'scaleX(-1)' }}
-            aria-label="Your camera preview"
-          />
-          <div className="absolute inset-x-0 bottom-40 z-20 flex items-center justify-center gap-3 px-6">
-            <button
-              onClick={toggleMute}
-              className={`min-h-[44px] rounded-xl border px-6 text-xs font-bold tracking-[0.2em] backdrop-blur-md transition ${
-                muted
-                  ? 'border-amber-300/60 bg-amber-400/15 text-amber-200'
-                  : 'border-white/20 bg-black/50 text-cyan-200 hover:border-cyan-300/60'
-              }`}
-            >
-              {muted ? (<><MicIcon size={13} className="mr-2 inline-block -mt-0.5" />UNMUTE</>) : (<><MicIcon size={13} className="mr-2 inline-block -mt-0.5" />MUTE</>)}
-            </button>
-            <button
-              onClick={() => (phase === 'solo' ? endSolo() : hangUp())}
-              className="min-h-[44px] rounded-xl border border-red-400/50 bg-red-500/15 px-8 text-xs font-black tracking-[0.25em] text-red-200 backdrop-blur-md transition hover:bg-red-500/25"
-            >
-              {phase === 'solo' ? (<><PhoneOffIcon size={13} className="mr-2 inline-block -mt-0.5" />END DEMO</>) : (<><PhoneOffIcon size={13} className="mr-2 inline-block -mt-0.5" />HANG UP</>)}
-            </button>
-          </div>
-        </>
+        <div className="absolute inset-x-0 bottom-24 z-20 flex items-start justify-center gap-1 px-2">
+          <Orb label={muted ? 'UNMUTE' : 'MUTE'} active={muted} onClick={toggleMute}>
+            <MicIcon size={20} className={muted ? 'text-amber-300' : 'text-cyan-200'} />
+          </Orb>
+          <Orb label="SPEAKER" active={speakerOn} onClick={toggleSpeaker}>
+            <span aria-hidden="true" className="text-base">{speakerOn ? '🔊' : '🔇'}</span>
+          </Orb>
+          <Orb label={camOff ? 'CAM ON' : 'CAM OFF'} active={camOff} onClick={toggleCamera}>
+            <span aria-hidden="true" className="text-base">{camOff ? '🚫' : '🎥'}</span>
+          </Orb>
+          <Orb label="FLIP" onClick={switchCamera}>
+            <span aria-hidden="true" className="text-base">🔄</span>
+          </Orb>
+          <Orb
+            label={phase === 'solo' ? 'End demo' : 'HANG UP'}
+            danger
+            onClick={() => (phase === 'solo' ? endSolo() : hangUp())}
+          >
+            <PhoneOffIcon size={20} className="text-red-300" />
+          </Orb>
+        </div>
       )}
 
-      {/* bottom control panel: realm backdrop picker */}
-      <div className="absolute inset-x-0 bottom-0 z-20 border-t border-cyan-300/15 bg-black/70 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-md">
-        <p className="mb-2 text-center text-[9px] tracking-[0.35em] text-cyan-300/60">
-          PROJECTED REALM BACKDROP
-        </p>
-        <div className="o67-chip-scroll flex gap-2 overflow-x-auto px-1 pb-1" role="radiogroup" aria-label="Realm backdrop">
-          {[{ key: BACKDROP_NONE, label: 'VOID' }].concat(
-            BACKDROP_REALMS.map((r) => ({ key: r, label: REALM_LABEL[r] }))
-          ).map((opt) => {
-            const active = backdrop === opt.key;
-            return (
-              <button
-                key={opt.key}
-                role="radio"
-                aria-checked={active}
-                onClick={() => chooseBackdrop(opt.key)}
-                className={`min-h-[44px] shrink-0 rounded-full border px-4 text-[11px] font-bold tracking-[0.18em] transition ${
-                  active
-                    ? 'border-cyan-300/80 bg-cyan-400/20 text-white'
-                    : 'border-white/15 bg-black/40 text-zinc-400 hover:border-cyan-300/40 hover:text-cyan-200'
-                }`}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
+      {/* bottom panel: realm backdrop picker (idle only; mid-call it
+          lives in the expandable header drawer) */}
+      {!compact && (
+        <div className="absolute inset-x-0 bottom-0 z-20 border-t border-cyan-300/15 bg-black/70 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-md">
+          <p className="mb-2 text-center text-[9px] tracking-[0.35em] text-cyan-300/60">
+            PROJECTED REALM BACKDROP
+          </p>
+          {renderRealmChips()}
+          <p className="mt-2 text-center text-[9px] leading-relaxed text-zinc-500">
+            Peer-to-peer: video and audio travel directly between the two phones.
+            The signal server only sees room codes — never your media.
+          </p>
         </div>
-        <p className="mt-2 text-center text-[9px] leading-relaxed text-zinc-500">
-          Peer-to-peer: video and audio travel directly between the two phones.
-          The signal server only sees room codes — never your media.
-        </p>
-      </div>
+      )}
 
       {/* Safari bottom-bar clearance */}
       <div aria-hidden="true" className="player-clear shrink-0" />
