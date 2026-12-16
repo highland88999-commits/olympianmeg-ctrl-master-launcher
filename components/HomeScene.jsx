@@ -65,6 +65,8 @@ import GodTower, { preloadHubPanelVideos, releasePanelVideoLoad } from './GodTow
 // Streaming drones (Merlin, Dec 6, 2026): the 4-drone swarm above the
 // walker in the hub + the tap-open service panel (DOM overlay).
 import DroneSwarm from './drones/DroneSwarm';
+import NanoSwarm from './nano/NanoSwarm';
+import { NANO_DURATION_MS } from '../lib/nano-loading';
 import DronePanel from './drones/DronePanel';
 import { createFeedState, setFeedAngle, lockFeedAngle, unlockFeedAngle } from '../lib/drones/drone-agent';
 // OmegaHubGate + Earth2HubGate imports retired 2026-10-31 (Merlin):
@@ -1090,16 +1092,18 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
       return;
     }
     if (launchState === 'hub_intro') {
-      // Spawn in the middle: the camera sits at the constellation's center,
-      // ringed by the 10 god bands, and makes one full slow revolution —
-      // every satellite and the ad-tower field get their moment — ending
-      // dead-ahead on the parked TRON bike (-Z) for a clean freeroam handoff.
+      // NANO ASSEMBLY (Merlin, Dec 16 2026): the 14 s orbit round is
+      // retired. The camera waits AT the spawn/landing spot while red
+      // + silver nanobots crawl over the scene silhouettes and fit
+      // into place (NanoSwarm, lib/nano-loading.js), then dissolve
+      // into the final materials. Any input skips straight to
+      // freeroam; the landing edge below re-seats the exact spawn
+      // pose, so the handoff is identical to before.
       const time = state.clock.elapsedTime;
-      camera.position.set(ORBIT_CENTER.x, ORBIT_CENTER.y, ORBIT_CENTER.z);
-      camera.rotation.order = 'YXZ';
-      camera.rotation.set(0, -time * ((Math.PI * 2) / 14), 0);
+      camera.position.set(HUB_LANDING_POS[0], HUB_LANDING_POS[1], HUB_LANDING_POS[2]);
+      camera.lookAt(HUB_LANDING_LOOKAT[0], HUB_LANDING_LOOKAT[1], HUB_LANDING_LOOKAT[2]);
 
-      if (time > 14 || controls.current.moveX !== 0 || controls.current.moveY !== 0 || controls.current.lookDeltaX !== 0 || controls.current.keyW || controls.current.keyS || controls.current.keyA || controls.current.keyD) {
+      if (time * 1000 > NANO_DURATION_MS + 250 || controls.current.moveX !== 0 || controls.current.moveY !== 0 || controls.current.lookDeltaX !== 0 || controls.current.keyW || controls.current.keyS || controls.current.keyA || controls.current.keyD) {
         setLaunchState('hub_freeroam');
       }
     } 
@@ -2319,14 +2323,14 @@ function TextureProvider({ onLaunchExternal, appState, hubFirstFrame }) {
   // once when all three hold — tower textures loaded (textures
   // non-null), first frame rendered (hubFirstFrame, via
   // FirstFrameReporter → onFirstFrame), and the intro rotation
-  // over (appState !== 'hub_intro' — the rotation ends on time >
-  // 14 s or any user input, and the sun-base exit path lands in
+  // over (appState !== 'hub_intro' — the nano assembly ends on
+  // its timer or any user input, and the sun-base exit path lands in
   // hub_freeroam too). One-way latch in GodTower: calling release
   // again is a no-op, and a user already in freeroam releases on
   // the first pass — never re-held. Deliberately NOT gated on the
   // manifest / paused / solo fetches above: they have no timeout
   // and no completion flag, so waiting on them could stall the
-  // gate forever. NOTE the timing: the 14 s rotation usually ends
+  // gate forever. NOTE the timing: the nano assembly usually ends
   // while the entrance/tutorial overlays are still up, so this
   // gate is typically already satisfied before the user sees the
   // hub — that is the order as given (loaded + rotation ended),
@@ -2768,6 +2772,8 @@ function HubScene({
             ambient floor keeps surfaces that never glow from ever
             rendering pitch black. */}
         <GlowDistanceDriver />
+        {/* Nano assembly bots — hub_intro only, zero freeroam cost. */}
+        {!inRealm && <NanoSwarm active={appState === 'hub_intro'} />}
         <ambientLight intensity={AMBIENT_FLOOR} color="#ffffff" />
 
         <Suspense fallback={null}>

@@ -18,6 +18,7 @@ import { useEffect, useRef, useState } from 'react';
 import { portalHasVideo } from '@/lib/portal-videos';
 import { stallDecision } from '@/lib/portal-suck.js';
 import { getSwirlDataUrl } from './PortalFlatGrid';
+import NanoOverlay from '@/components/nano/NanoOverlay';
 
 const ZOOM_MS = 480; // the suck-in, from the grid slot to fullscreen
 const NO_VIDEO_BEAT_MS = 1200; // swirl fullscreen, then travel engages
@@ -210,6 +211,9 @@ export default function PortalSuckOverlay({ program, fromRect, poster, onDone, o
           </div>
         </div>
       )}
+      {/* Nanobots crawl in from the edges and plate the arch over
+          the video, then dissolve into it (Merlin, Dec 16). */}
+      <NanoOverlay />
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-center pb-8">
         <span className="text-[13px] font-bold tracking-[0.25em] text-zinc-100 drop-shadow-[0_0_12px_rgba(0,0,0,0.9)]">
           {program.title.toUpperCase()}
