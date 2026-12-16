@@ -1,14 +1,16 @@
 'use client';
-// New York City around Lady Liberty (Merlin Dec 16 2026).
-// Circle orbs only, INFO 7 s fade, universal ATTACK orb, joystick
-// true directions, fullscreen top-right, zero overlaps.
+// New York City accurate mirror around Lady Liberty (Merlin
+// Dec 16 2026). Circle orbs only, INFO 7 s fade, universal ATTACK
+// orb, horse orbs, joystick true directions, fullscreen top-right,
+// zero overlaps.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import WalkJoystick from '@/components/world/WalkJoystick';
 import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { combatHudProps, useCombatMode } from '@/components/combat/useCombatMode';
-import { NYC_RESEARCH } from '@/lib/nyc/city';
+import { NYC_BOROUGHS, NYC_RESEARCH } from '@/lib/nyc/city';
+import { SUBWAY_STATIONS, builtStations } from '@/lib/nyc/subway';
 import { useHorseMount, HorseOrbs } from '@/components/horse/HorseMount';
 
 const NycScene = dynamic(() => import('@/components/nyc/NycScene'), { ssr: false });
@@ -52,7 +54,7 @@ export default function NewYorkCityPage() {
         <h1 style={{ margin: '4px 0 2px', fontSize: 'clamp(1.4rem,6vw,2.3rem)', letterSpacing: 4, fontWeight: 800 }}>
           NEW YORK CITY
         </h1>
-        <div style={{ fontSize: 12 }}>Liberty harbour · Manhattan grid · endless boroughs</div>
+        <div style={{ fontSize: 12 }}>Five boroughs · 1811 grid · Liberty harbour</div>
       </header>
       <OrbButton fn="fullscreen" accent={ACCENT} ariaLabel="Fullscreen"
         onClick={() => { const el = document.documentElement;
@@ -69,20 +71,29 @@ export default function NewYorkCityPage() {
       {infoOpen && (
         <section aria-label="New York information" style={{
           position: 'absolute', left: 12, top: 'calc(env(safe-area-inset-top,0px) + 104px)',
-          width: 'min(330px, calc(100vw - 24px))', maxHeight: 'min(400px, calc(100dvh - 300px))',
+          width: 'min(330px, calc(100vw - 24px))', maxHeight: 'min(420px, calc(100dvh - 300px))',
           overflowY: 'auto', zIndex: 5, borderRadius: 16, border: `1px solid ${ACCENT}`,
           padding: '14px 16px', background: 'rgba(8,12,18,0.92)', fontSize: 13.5, lineHeight: 1.55 }}>
           <p style={{ margin: '0 0 8px' }}>
-            Real New York has about {(NYC_RESEARCH.buildingsTotal / 1000000).toFixed(2)} million
-            buildings — most of them low brownstones and walkups. Only {NYC_RESEARCH.over100ft.toLocaleString()} pass
-            100 feet. This city follows the 1811 Manhattan grid: 12 avenues, cross streets,
-            long narrow blocks, downtown and midtown tower clusters, Central Park, Brooklyn
-            across the East River, and Lady Liberty in the harbour, flame always rolling.
+            A mirror of the real city: {NYC_BOROUGHS.map((b) => b.name).join(', ')} in
+            their real places, {NYC_RESEARCH.population.toLocaleString()} people, about{' '}
+            {(NYC_RESEARCH.buildingsTotal / 1000000).toFixed(2)} million buildings — most of
+            them low. Only {NYC_RESEARCH.over100ft.toLocaleString()} pass 100 feet, so the
+            towers cluster downtown and midtown over a low carpet, the way the real skyline does.
+          </p>
+          <p style={{ margin: '0 0 8px' }}>
+            Manhattan follows the 1811 grid — 12 avenues, long narrow blocks, Broadway
+            cutting diagonally through it, Central Park carved out between 59th and 110th.
+            Brooklyn brownstones, Queens brick, Bronx art-deco and Staten Island houses
+            each keep their own streets. Bridges are walkable, the orange ferry runs
+            Battery to St. George past Lady Liberty, flame always rolling.
           </p>
           <p style={{ margin: 0 }}>
-            Joystick walks, drag looks, FLY rises over the skyline. Buildings are solid.
-            Landmarks: One World Trade Center, Empire State, Chrysler, Flatiron,
-            Brooklyn Bridge. The city streams by region and never ends.
+            The real subway has {NYC_RESEARCH.subwayStations} stations; its full graph is
+            mapped here ({SUBWAY_STATIONS.length} stations, {builtStations().length} in the
+            first build set) and riding it comes next. Joystick walks, drag looks, FLY
+            rises over the skyline, the horse orb summons your horse. Buildings are
+            solid, the city streams by region, and it never ends — no walls anywhere.
           </p>
         </section>
       )}
