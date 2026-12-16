@@ -14,6 +14,8 @@ import { resolveSurfaceCharacter } from '@/lib/characters/embodiment';
 import EndScreen from '@/components/games/EndScreen';
 import { buildEndScreen } from '@/lib/games/end-screen';
 import { labyrinthWrapFor } from '@/lib/labyrinth/wraps';
+import { labyrinthStageScore } from '@/lib/labyrinth/reward';
+import { supabase } from '@/lib/supabase';
 
 /* ATHENA interior treatment: inline SVG chevrons for the d-pad + a portal
    glyph for the stage buttons (zero image weight; the 3D maze IS the art). */
@@ -61,6 +63,9 @@ export default function LabyrinthPage() {
   // (null = the native glowing orb, exactly as before).
   const [tokenCharacter, setTokenCharacter] = useState(null);
   const [infoShown, setInfoShown] = useState(true);
+  const [credit, setCredit] = useState(null); // {state:'pending'|'granted'|'signed-out'|'capped'|'failed', gold}
+  const runIdRef = useRef(null);
+  const creditedRunRef = useRef(null);
   const infoTimerRef = useRef(null);
   const stageRef = useRef(null);
 
@@ -100,6 +105,7 @@ export default function LabyrinthPage() {
     setTokenCharacter(character);
     const scene = createLabyrinthScene(mountRef.current, gameRef.current, {
       stageIndex,
+      darkness: STAGES[stageIndex]?.darkness || 0,
       reducedMotion: reducedMotionRef.current,
       characterPreview: character ? character.preview : null,
       characterName: character ? character.name : null,
@@ -119,9 +125,33 @@ export default function LabyrinthPage() {
     setExitOpen(g.exit.open);
     setSeconds(elapsedSeconds(g));
     if (g.won) {
-      setSeconds(elapsedSeconds(g));
+      const secs = elapsedSeconds(g);
+      setSeconds(secs);
       if (stageIndex >= STAGES.length - 1) setPhase('victory');
       else setPhase('stageDone');
+      // Crediting happens (Merlin Dec 16): server computes gold from the
+      // flagged derived rate, idempotent per run — retries credit once.
+      const runId = runIdRef.current;
+      if (runId && creditedRunRef.current !== runId) {
+        creditedRunRef.current = runId;
+        setCredit({ state: 'pending' });
+        (async () => {
+          try {
+            const token = (await supabase.auth.getSession()).data?.session?.access_token;
+            if (!token) { setCredit({ state: 'signed-out' }); return; }
+            const res = await fetch('/api/labyrinth/complete', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+              body: JSON.stringify({ stage: stageIndex, moves: g.moves, seconds: secs, run_id: runId }),
+            });
+            const j = await res.json().catch(() => ({}));
+            if (j.ok) setCredit({ state: 'granted', gold: j.credited, already: j.alreadyCredited });
+            else if (j.reason === 'daily_cap') setCredit({ state: 'capped' });
+            else if (j.reason === 'signed_out') setCredit({ state: 'signed-out' });
+            else setCredit({ state: 'failed' });
+          } catch { setCredit({ state: 'failed' }); }
+        })();
+      }
     }
   }, [stageIndex]);
 
@@ -193,6 +223,8 @@ export default function LabyrinthPage() {
   }, [doMove]);
 
   const startStage = (idx) => {
+    runIdRef.current = `lb-${idx}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    setCredit(null);
     setStageIndex(idx);
     buildGame(idx);
     setPhase('playing');
@@ -216,7 +248,15 @@ export default function LabyrinthPage() {
 
   // Derived score from the stage's real numbers (flagged preview
   // rewards only — buildEndScreen never grants anything).
-  const stageScore = Math.max(0, 400 - moves * 2 - seconds);
+  const stageScore = labyrinthStageScore({ stageIndex, moves, seconds });
+  const creditRewards = credit?.state === 'granted' && credit.gold > 0
+    ? [{ id: 'gold', label: 'Gold credited', amount: credit.gold, granted: true, status: 'granted' }]
+    : [];
+  const creditNote = credit?.state === 'pending' ? 'Crediting your gold…'
+    : credit?.state === 'signed-out' ? 'Sign in to bank stage gold.'
+    : credit?.state === 'capped' ? 'Daily maze gold cap reached — stage still clear.'
+    : credit?.state === 'failed' ? 'Gold credit did not go through — your clear still counts.'
+    : null;
 
   return (
     <div ref={stageRef} className="fixed inset-0 bg-black text-white overflow-hidden">
@@ -224,24 +264,15 @@ export default function LabyrinthPage() {
 
       {/* HUD */}
       {phase === 'playing' && (
-        <div className="absolute left-0 right-0 z-10 pointer-events-none" style={{ top: 'max(3.5rem, calc(env(safe-area-inset-top) + 3rem))' }}>
-          <div className="flex items-center justify-between pl-4 pr-24 pt-4">
-            <div>
-              <div className="text-xs tracking-widest text-violet-300 uppercase">{stage.name}</div>
-              <div className="text-[11px] text-zinc-400 mt-0.5">The eye is watching</div>
-            </div>
-            <div className="text-right text-sm">
-              <div className="text-zinc-300">Moves <span className="text-white font-bold">{moves}</span></div>
-              <div className="text-zinc-300">Time <span className="text-white font-bold">{formatTime(seconds)}</span></div>
-            </div>
-          </div>
-          <div className="mt-2 ml-4 mr-24">
-            <div className="text-xs text-zinc-300">
-              {exitOpen ? (
-                <span className="text-green-400 font-bold">The way out is open — reach the green portal</span>
-              ) : (
-                <>Collect the purple tokens: <span className="text-violet-300 font-bold">{tokensLeft} left</span></>
-              )}
+        <div className="absolute left-3 right-24 z-10 pointer-events-none" style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}>
+          <div className="inline-block max-w-full rounded-2xl border border-violet-500/40 bg-black/65 px-3 py-2">
+            <div className="truncate text-[11px] font-bold tracking-widest text-violet-300 uppercase">{stage.name}</div>
+            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-zinc-300">
+              <span>Moves <b className="text-white">{moves}</b></span>
+              <span>Time <b className="text-white">{formatTime(seconds)}</b></span>
+              {exitOpen
+                ? <span className="font-bold text-green-400">Portal open — escape!</span>
+                : <span>Tokens <b className="text-violet-300">{tokensLeft} left</b></span>}
             </div>
           </div>
         </div>
@@ -264,19 +295,19 @@ export default function LabyrinthPage() {
       {/* INFO panel — 7s fade, tap to dismiss, INFO orb restores */}
       {infoShown && phase === 'playing' && (
         <button type="button" onClick={() => setInfoShown(false)} aria-label="How to play. Tap to dismiss."
-          className="absolute left-1/2 top-[calc(max(0.75rem,env(safe-area-inset-top))+8.5rem)] z-10 w-[min(92vw,330px)] -translate-x-1/2 rounded-3xl border border-violet-500/40 px-5 py-4 text-center text-white shadow-[0_12px_32px_rgba(0,0,0,0.5)]"
+          className="absolute left-3 right-24 top-[calc(max(0.75rem,env(safe-area-inset-top))+5.25rem)] z-10 max-w-[330px] rounded-2xl border border-violet-500/40 px-4 py-3 text-left text-white shadow-[0_12px_32px_rgba(0,0,0,0.5)]"
           style={{ background: labyrinthWrapFor('maze-info-block').fallback }}>
           <span className="block text-xs font-black uppercase tracking-[0.25em] text-violet-200">The Maze</span>
-          <span className="mt-2 block text-sm leading-relaxed text-zinc-200">
-            Collect the {stage.tokens} purple tokens to open the green portal,
-            then escape. Swipe, tap the pad, or use arrow keys. The eye watches.
+          <span className="mt-1 block text-xs leading-relaxed text-zinc-200">
+            Collect {stage.tokens} purple tokens, escape through the green portal.
+            Swipe or tap the pad. The eye watches. Tap to dismiss.
           </span>
         </button>
       )}
 
       {/* D-pad */}
       {phase === 'playing' && (
-        <div className="absolute bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-10">
+        <div className="absolute bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-10">
           <div className="grid grid-cols-3 gap-2">
             <div />
             <button aria-label="Move up" className={dpadBtn} onPointerDown={() => doMove(0, -1)}><ChevronUp /></button>
@@ -285,19 +316,29 @@ export default function LabyrinthPage() {
             <button aria-label="Move down" className={dpadBtn} onPointerDown={() => doMove(0, 1)}><ChevronDown /></button>
             <button aria-label="Move right" className={dpadBtn} onPointerDown={() => doMove(1, 0)}><ChevronRight /></button>
           </div>
-          <div className="text-center text-[11px] text-zinc-500 mt-2">Tap the pad, swipe, or use arrow keys</div>
         </div>
       )}
 
       {/* Intro overlay */}
       {phase === 'intro' && (
         <Overlay>
-          <h1 className="text-3xl font-black tracking-widest text-violet-200">3D MAZE</h1>
+          <img src={labyrinthWrapFor('maze-landing-hero').path} alt=""
+            className="mb-4 h-28 w-full rounded-xl object-cover"
+            onError={(e) => { e.currentTarget.src = labyrinthWrapFor('maze-banner').path; }} />
+          <h1 className="text-3xl font-black tracking-widest"
+            style={{ backgroundImage: `url(${labyrinthWrapFor('maze-title-letters').path}), linear-gradient(180deg,#e9d5ff,#7c3aed)`, backgroundSize: 'cover', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>3D MAZE</h1>
           <p className="text-sm text-zinc-300 mt-3 max-w-xs">
-            A dark maze, a watching eye. Collect the {stage.tokens} purple tokens,
-            then escape through the green portal.
+            A dark maze, a watching eye. Collect the purple tokens,
+            then escape through the green portal. Stage gold banks to your wallet.
           </p>
-          <p className="text-xs text-zinc-500 mt-2">Three stages. The maze grows darker as you go.</p>
+          <p className="text-xs text-zinc-400 mt-2">Nine stages. The maze grows darker as you go.</p>
+          <div className="mt-3 grid grid-cols-3 gap-1.5 text-[10px] text-zinc-400">
+            {STAGES.map((st, i) => (
+              <span key={st.name} className="rounded-lg border border-violet-500/30 bg-violet-950/50 px-1.5 py-1">
+                {i + 1}. {st.name.split('— ')[1]}
+              </span>
+            ))}
+          </div>
           {tokenCharacter && (
             <p className="text-xs text-teal-300 mt-3">
               Walking as <span className="font-bold">{tokenCharacter.name}</span> — your profile character is your token in the maze.
@@ -313,8 +354,9 @@ export default function LabyrinthPage() {
           end={buildEndScreen({
             outcome: 'complete',
             title: 'STAGE CLEAR',
-            subtitle: `${stage.name} escaped. The next halls are darker.`,
+            subtitle: `${stage.name} escaped. The next halls are darker.${creditNote ? ` ${creditNote}` : ''}`,
             score: stageScore,
+            rewards: creditRewards,
             stats: [
               { label: 'Moves', value: moves },
               { label: 'Time', value: formatTime(seconds) },
@@ -322,7 +364,7 @@ export default function LabyrinthPage() {
               { label: 'Score', value: stageScore },
             ],
             actions: [
-              { id: 'next', label: `Enter stage ${stageIndex + 2}`, primary: true, onSelect: true },
+              { id: 'next', label: `Enter stage ${stageIndex + 2}`, primary: true, onSelect: () => startStage(stageIndex + 1) },
               { id: 'home', label: 'Worlds', href: '/' },
             ],
           })}
@@ -336,8 +378,9 @@ export default function LabyrinthPage() {
           end={buildEndScreen({
             outcome: 'victory',
             title: 'THE EYE BLINKS',
-            subtitle: 'All three stages escaped. The labyrinth lets you go — for now.',
+            subtitle: `All nine stages escaped. The eye blinks.${creditNote ? ` ${creditNote}` : ''}`,
             score: stageScore + 300,
+            rewards: creditRewards,
             stats: [
               { label: 'Final moves', value: moves },
               { label: 'Final time', value: formatTime(seconds) },
@@ -345,9 +388,9 @@ export default function LabyrinthPage() {
               { label: 'Score', value: stageScore + 300 },
             ],
             actions: [
-              { id: 'again', label: 'Walk it again', primary: true, onSelect: true },
+              { id: 'again', label: 'Walk it again', primary: true, onSelect: () => startStage(0) },
               { id: 'home', label: 'Worlds', href: '/' },
-              { id: 'share', label: 'Share run' },
+              { id: 'share', label: 'Share run', onSelect: () => { try { navigator.share?.({ title: '3D Maze', text: 'I escaped all nine stages of the Labyrinth on Olympus.', url: window.location.href }); } catch { /* share is a nicety */ } } },
             ],
           })}
           onAction={(id) => { if (id === 'again') startStage(0); }}

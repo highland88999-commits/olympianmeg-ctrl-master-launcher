@@ -45,7 +45,10 @@ export function createLabyrinthScene(container, game, options = {}) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x05060d);
-  scene.fog = new THREE.Fog(0x05060d, 28, 80);
+  // Deeper stages darker (options.darkness 0..0.88): fog closes in,
+  // ambient/moon dim — floor kept, nothing fully dark (glow law).
+  const darkness = Math.min(0.9, Math.max(0, options.darkness || 0));
+  scene.fog = new THREE.Fog(0x05060d, 28 - darkness * 14, 80 - darkness * 38);
 
   // --- Wrap art (lib/labyrinth/wraps.js) ---
   // Catalog textures wire in over the procedural painters; missing
@@ -99,8 +102,8 @@ export function createLabyrinthScene(container, game, options = {}) {
   container.appendChild(renderer.domElement);
 
   // --- Lights ---
-  scene.add(new THREE.AmbientLight(0x334, 0.9));
-  const moon = new THREE.DirectionalLight(0x445577, 0.5);
+  scene.add(new THREE.AmbientLight(0x334, 0.9 - darkness * 0.55));
+  const moon = new THREE.DirectionalLight(0x445577, 0.5 - darkness * 0.3);
   moon.position.set(-10, 20, 8);
   scene.add(moon);
 
@@ -314,24 +317,34 @@ export function createLabyrinthScene(container, game, options = {}) {
   });
 
   // --- The Watching Eye (eye-tracking motif from the second source repo) ---
+  // Proper watching eye, small and high over the far corner — it was a
+  // huge red sphere dead-centre at camera height blocking the maze
+  // (Merlin footage Dec 16). White sclera, violet iris, black pupil;
+  // the whole eye turns to track the player.
   const eyeGroup = new THREE.Group();
   const eyeBall = new THREE.Mesh(
-    new THREE.SphereGeometry(2.1, 32, 32),
+    new THREE.SphereGeometry(0.85, 32, 32),
     new THREE.MeshStandardMaterial({
-      color: 0xd8d8d8,
-      emissive: 0x881111,
-      emissiveIntensity: 0.9,
+      color: 0xf2ead8,
+      emissive: 0x331111,
+      emissiveIntensity: 0.35,
       roughness: 0.15,
     })
   );
+  const iris = new THREE.Mesh(
+    new THREE.SphereGeometry(0.42, 24, 24),
+    new THREE.MeshStandardMaterial({ color: 0x6a2a9a, emissive: 0x3a0a5a, emissiveIntensity: 0.7, roughness: 0.2 })
+  );
+  iris.position.z = 0.58;
   const pupil = new THREE.Mesh(
-    new THREE.SphereGeometry(0.8, 24, 24),
+    new THREE.SphereGeometry(0.2, 24, 24),
     new THREE.MeshBasicMaterial({ color: 0x000000 })
   );
-  pupil.position.z = 1.55;
-  const eyeLight = new THREE.PointLight(0xff2222, 12, 16, 1.8);
-  eyeGroup.add(eyeBall, pupil, eyeLight);
-  eyeGroup.position.set(0, 13, 0);
+  pupil.position.z = 0.82;
+  const eyeLight = new THREE.PointLight(0xff4444, 5, 12, 1.8);
+  eyeGroup.add(eyeBall, iris, pupil, eyeLight);
+  const eyeHome = { x: half + 3, y: 11, z: -half - 3 };
+  eyeGroup.position.set(eyeHome.x, eyeHome.y, eyeHome.z);
   scene.add(eyeGroup);
   loadWrap('maze-eye', (tex) => {
     eyeBall.material.map = tex;
@@ -409,7 +422,7 @@ export function createLabyrinthScene(container, game, options = {}) {
         exitRing.scale.set(s, s, 1);
       }
       // Eye idle float + track the player
-      eyeGroup.position.y = 13 + Math.sin(t * 0.5) * 0.6;
+      eyeGroup.position.y = eyeHome.y + Math.sin(t * 0.5) * 0.4;
     }
     eyeGroup.lookAt(player.position.x, player.position.y, player.position.z);
 

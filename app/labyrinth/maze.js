@@ -111,11 +111,47 @@ export function distancesFrom(maze, gx, gy) {
   return dist;
 }
 
+// Nine procedural stages (Dec 16, Merlin: more levels). Each deeper
+// stage is larger, carries more tokens, and is darker (darkness 0..1
+// drives fog/ambient in scene.js — never fully dark, glow floor law).
 export const STAGES = [
-  { name: 'Stage 1 — The Outer Rings', size: 7, tokens: 3, seed: 1101 },
-  { name: 'Stage 2 — The Deep Halls', size: 11, tokens: 3, seed: 2202 },
-  { name: 'Stage 3 — The Black Bloom', size: 15, tokens: 3, seed: 3303 },
+  { name: 'Stage 1 — The Outer Rings', size: 7, tokens: 3, seed: 1101, darkness: 0 },
+  { name: 'Stage 2 — The Deep Halls', size: 11, tokens: 3, seed: 2202, darkness: 0.12 },
+  { name: 'Stage 3 — The Black Bloom', size: 15, tokens: 4, seed: 3303, darkness: 0.24 },
+  { name: 'Stage 4 — The Violet Veins', size: 17, tokens: 4, seed: 4404, darkness: 0.36 },
+  { name: 'Stage 5 — The Sunken Choir', size: 19, tokens: 5, seed: 5505, darkness: 0.48 },
+  { name: 'Stage 6 — The Eye\'s Parlour', size: 21, tokens: 5, seed: 6606, darkness: 0.58 },
+  { name: 'Stage 7 — The Starless Galleries', size: 23, tokens: 6, seed: 7707, darkness: 0.68 },
+  { name: 'Stage 8 — The Undertow', size: 25, tokens: 6, seed: 8808, darkness: 0.78 },
+  { name: 'Stage 9 — The Blink', size: 27, tokens: 7, seed: 9909, darkness: 0.88 },
 ];
+
+/**
+ * Shortest possible winning route (start -> every token -> exit), exact
+ * via BFS distances + token-order permutations (<=7 tokens). The credit
+ * route uses this server-side: a claimed win in fewer moves is impossible.
+ */
+export function minRouteMoves(game) {
+  const points = [[0, 0], ...game.tokens.map((t) => [t.x, t.y]), [game.exit.x, game.exit.y]];
+  const dists = points.map(([x, y]) => distancesFrom(game.maze, x, y));
+  const d = (i, j) => dists[i][points[j][1]][points[j][0]];
+  const idx = game.tokens.map((_, i) => i + 1);
+  let best = Infinity;
+  const permute = (arr, rest) => {
+    if (!rest.length) {
+      let total = d(0, arr[0]);
+      for (let i = 1; i < arr.length; i++) total += d(arr[i - 1], arr[i]);
+      total += d(arr[arr.length - 1], points.length - 1);
+      if (total < best) best = total;
+      return;
+    }
+    for (let i = 0; i < rest.length; i++) {
+      permute([...arr, rest[i]], rest.filter((_, j) => j !== i));
+    }
+  };
+  permute([], idx);
+  return best;
+}
 
 /**
  * Create a playable stage: maze + player start + token positions + exit.
