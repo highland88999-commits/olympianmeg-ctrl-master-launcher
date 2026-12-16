@@ -17,12 +17,13 @@ import {
 } from './physics';
 import { createRenderer } from './render';
 import { AresBackdrop, AresButton, AresIcon, AresPanel, ARES } from '@/components/ares/ares-chrome';
+import { pinballWrapCss } from '@/lib/pinball/wraps';
 
 const FX_COLORS = {
   bumper: '#00ffcc',
   sling: '#ffc233',
   target: '#ffc233',
-  levelup: '#ff2fd6',
+  levelup: '#ff4d7a', // rose — magenta in-world means "wrap me"
   drain: '#ff5a5a',
   ballsave: '#00ffcc',
   gate: '#7a5cff',
@@ -334,12 +335,13 @@ export default function OmegaPinballPage() {
     <>
     <div
       ref={wrapRef}
-      className="fixed inset-0 flex flex-col items-center justify-center bg-black text-white overflow-hidden select-none"
+      className="fixed inset-0 flex flex-col items-center justify-center text-white overflow-hidden select-none"
+      style={{ background: pinballWrapCss('cabinet'), backgroundSize: 'cover' }}
     >
       {/* ARES interior art: page backdrop behind menus/HUD (never over gameplay) */}
       <AresBackdrop src="/images/omega-pinball/omega-pinball-bg.webp" strength={0.4} />
       {/* HUD */}
-      <div className="absolute left-0 right-0 z-10 flex items-start justify-between px-4 pt-3 pointer-events-none" style={{ top: 'max(3.5rem, calc(env(safe-area-inset-top) + 3rem))' }}>
+      <div className="absolute left-3 right-3 z-10 flex items-start justify-between rounded-full px-5 py-2 pointer-events-none" style={{ top: 'max(3.5rem, calc(env(safe-area-inset-top) + 3rem))', background: 'rgba(13,10,36,0.72)', backdropFilter: 'blur(6px)', border: '1px solid rgba(58,224,255,0.35)' }}>
         <div>
           <div className="text-[10px] uppercase tracking-widest text-cyan-300/70">Score</div>
           <div className="text-2xl font-black tabular-nums text-white">{formatScore(score)}</div>
@@ -377,18 +379,11 @@ export default function OmegaPinballPage() {
               onPointerCancel={() => holdPlunger(false)}
               onContextMenu={(e) => e.preventDefault()}
               aria-label="Hold to charge plunger, release to launch"
-              className="pointer-events-auto min-h-[64px] rounded-xl border-2 border-rose-400 bg-rose-500/20 px-6 font-black uppercase tracking-widest text-rose-200 active:bg-rose-500/50 inline-flex items-center gap-2"
+              className="pointer-events-auto flex h-[84px] w-[84px] flex-col items-center justify-center gap-1 rounded-full border-2 border-rose-400 font-black uppercase tracking-widest text-rose-200 active:bg-rose-500/50"
+              style={{ background: `conic-gradient(rgba(255,194,51,0.55) ${Math.round(charge * 360)}deg, rgba(244,63,94,0.20) 0deg)` }}
             >
-              <AresIcon name="rocket" className="h-5 w-5" />
-              Hold to launch
-              {charge > 0 && (
-                <span className="ml-2 inline-block h-3 w-24 overflow-hidden rounded bg-white/10 align-middle">
-                  <span
-                    className="block h-full bg-gradient-to-r from-rose-400 to-amber-300"
-                    style={{ width: `${Math.round(charge * 100)}%` }}
-                  />
-                </span>
-              )}
+              <AresIcon name="rocket" className="h-6 w-6" />
+              <span className="text-[9px] leading-none">Launch</span>
             </button>
           )}
         </div>
@@ -396,9 +391,9 @@ export default function OmegaPinballPage() {
 
       {/* Intro overlay */}
       {phase === 'intro' && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/85 px-6 text-center overflow-hidden">
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#0d0a24]/85 px-6 text-center overflow-hidden">
           <img
-            src="/images/omega-pinball/omega-pinball-bg.webp"
+            src="/textures/pinball/backglass.jpg" onError={(e) => { e.currentTarget.src = '/images/omega-pinball/omega-pinball-bg.webp'; }}
             alt=""
             aria-hidden="true"
             draggable={false}
@@ -435,9 +430,9 @@ export default function OmegaPinballPage() {
 
       {/* Game over / victory */}
       {(phase === 'gameover' || phase === 'victory') && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/85 px-6 text-center overflow-hidden">
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#0d0a24]/85 px-6 text-center overflow-hidden">
           <img
-            src="/images/omega-pinball/omega-pinball-bg.webp"
+            src="/textures/pinball/backglass.jpg" onError={(e) => { e.currentTarget.src = '/images/omega-pinball/omega-pinball-bg.webp'; }}
             alt=""
             aria-hidden="true"
             draggable={false}

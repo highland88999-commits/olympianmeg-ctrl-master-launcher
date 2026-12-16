@@ -52,11 +52,13 @@ test('only the nearest doorways play, within range', () => {
 });
 
 test('border glow ramps floor to max, nothing fully dark', () => {
-  assert.equal(borderGlowForDistance(100), BORDER_GLOW_FLOOR);
-  assert.equal(borderGlowForDistance(0), BORDER_GLOW_MAX);
+  // Glow law (Dec 8): floor up close, max moving AWAY.
+  assert.equal(borderGlowForDistance(0), BORDER_GLOW_FLOOR);
+  assert.equal(borderGlowForDistance(1000), BORDER_GLOW_MAX);
   assert.ok(BORDER_GLOW_FLOOR > 0);
-  const mid = borderGlowForDistance(30);
+  const mid = borderGlowForDistance(120);
   assert.ok(mid > BORDER_GLOW_FLOOR && mid < BORDER_GLOW_MAX);
+  assert.ok(borderGlowForDistance(200) > borderGlowForDistance(50));
 });
 
 test('border spec is the planet exterior wrap identity per god', () => {

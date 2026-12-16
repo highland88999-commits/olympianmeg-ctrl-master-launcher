@@ -48,6 +48,12 @@ import {
   godRealmRoute,
   portalVideoUrlFor,
 } from '@/lib/god-realms/portal-media';
+import {
+  GOD_REALM_LIGHTING,
+  godGlowForDistance,
+  godGlowWrap,
+  godHaloOpacity,
+} from '@/lib/god-realms/glow';
 
 const STICK_RADIUS = 60;
 const GROUND_RADIUS = 400;
@@ -57,14 +63,33 @@ function loadTex(url, repeat) {
   const tex = new THREE.TextureLoader().load(url);
   tex.colorSpace = THREE.SRGBColorSpace;
   if (repeat) {
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
+    // Wrap rule: mirrored in every edge, never a visible seam.
+    tex.wrapS = THREE.MirroredRepeatWrapping;
+    tex.wrapT = THREE.MirroredRepeatWrapping;
     tex.repeat.set(repeat[0], repeat[1]);
   }
   return tex;
 }
 
-function GodPortal({ portal, videoTex, borderTex, accent, onFrameMaterial, onTapPortal }) {
+// Procedural halo sprite (radial light bleed, accent-tinted in
+// code) — the fallback until glow/halo.jpg lands; additive, so
+// it can never read white/magenta/black.
+function makeHaloTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(128, 128, 8, 128, 128, 128);
+  grad.addColorStop(0, 'rgba(255,255,255,0.9)');
+  grad.addColorStop(0.45, 'rgba(255,255,255,0.35)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function GodPortal({ portal, videoTex, borderTex, accent, onFrameMaterial, onTapPortal, shimmerTex, haloTex, thresholdTex, columnTex }) {
   const half = PORTAL_WIDTH / 2;
   const frameMat = (key) => (mat) => { if (mat) onFrameMaterial(portal.key, key, mat); };
   const borderProps = borderTex
@@ -75,7 +100,27 @@ function GodPortal({ portal, videoTex, borderTex, accent, onFrameMaterial, onTap
     <group position={[portal.x, 0, portal.z]} rotation={[0, portal.ry, 0]}>
       <mesh position={[0, 0.09, 0]}>
         <cylinderGeometry args={[2.4, 2.6, 0.18, 24]} />
-        <meshStandardMaterial ref={frameMat('plinth')} {...borderProps} />
+        <meshStandardMaterial ref={frameMat('plinth')} {...(columnTex
+          ? { map: columnTex, emissiveMap: columnTex, emissive: '#ffffff', emissiveIntensity: 0.6, roughness: 0.5, metalness: 0.2 }
+          : borderProps)} />
+      </mesh>
+      {/* Threshold disc + halo: the arch glow treatment, same
+          for every doorway in every god realm. */}
+      {thresholdTex && (
+        <mesh rotation-x={-Math.PI / 2} position={[0, 0.02, 0]}>
+          <circleGeometry args={[2.7, 40]} />
+          <meshBasicMaterial map={thresholdTex} color={accent} transparent opacity={0.55} depthWrite={false} />
+        </mesh>
+      )}
+      {haloTex && (
+        <sprite position={[0, PORTAL_HEIGHT / 2, -0.6]} scale={[10, 10, 1]}>
+          <spriteMaterial ref={frameMat('halo')} map={haloTex} color={accent} transparent opacity={0.2} depthWrite={false} blending={THREE.AdditiveBlending} fog={false} />
+        </sprite>
+      )}
+      {/* Portal arch trim over the lintel, on the glow ramp. */}
+      <mesh position={[0, PORTAL_HEIGHT + 0.17, 0.1]} onClick={tap}>
+        <torusGeometry args={[half + 0.35, 0.16, 10, 32, Math.PI]} />
+        <meshStandardMaterial ref={frameMat('arch')} {...borderProps} />
       </mesh>
       <mesh position={[-half, PORTAL_HEIGHT / 2, 0]} onClick={tap}>
         <boxGeometry args={[0.35, PORTAL_HEIGHT, 0.35]} />
@@ -101,7 +146,7 @@ function GodPortal({ portal, videoTex, borderTex, accent, onFrameMaterial, onTap
       </mesh>
       <mesh position={[0, PORTAL_HEIGHT / 2, -0.02]}>
         <planeGeometry args={[PORTAL_WIDTH, PORTAL_HEIGHT]} />
-        <meshBasicMaterial color={accent} transparent opacity={0.28} side={THREE.DoubleSide} depthWrite={false} fog={false} />
+        <meshBasicMaterial map={shimmerTex || undefined} color={accent} transparent opacity={0.28} side={THREE.DoubleSide} depthWrite={false} fog={false} blending={THREE.AdditiveBlending} />
       </mesh>
       {videoTex && (
         <mesh position={[0, PORTAL_HEIGHT / 2, 0]} onClick={tap}>
@@ -209,8 +254,31 @@ function GodRealmScene({ god, slug, accent, portals, playerRef, inputRef, onEnte
   const skyTex = useMemo(() => loadTex(`/textures/god-planets/${slug}-sky.jpg`), [slug]);
   const groundTex = useMemo(() => loadTex(`/textures/god-planets/${slug}-ground.jpg`, [24, 24]), [slug]);
   const centreTex = useMemo(() => loadTex(`/textures/god-planets/${slug}-centrepiece.jpg`), [slug]);
+  // Shared glow graphics (lib/god-realms/glow.js): catalogued
+  // shared-* wraps, one set for all 24 realms, accent-tinted.
+  const shimmerTex = useMemo(() => loadTex(godGlowWrap('shimmer').path, [1, 2]), []);
+  const plazaTex = useMemo(() => loadTex(godGlowWrap('plaza-ring').path, [8, 8]), []);
+  const thresholdTex = useMemo(() => loadTex(godGlowWrap('threshold').path), []);
+  const mistTex = useMemo(() => loadTex(godGlowWrap('mist').path, [6, 6]), []);
+  const starTex = useMemo(() => loadTex(godGlowWrap('starfield').path, [3, 1]), []);
+  const columnTex = useMemo(() => loadTex(godGlowWrap('column-marble').path, [3, 1]), []);
+  const pathTex = useMemo(() => loadTex(godGlowWrap('path-stone').path, [10, 10]), []);
+  const haloTex = useMemo(() => makeHaloTexture(), []);
+  const mistRef = useRef(null);
+  const starRef = useRef(null);
+  const centreMatRef = useRef(null);
+  const poolMatRef = useRef(null);
+  const fogColor = useMemo(
+    () => `#${new THREE.Color(accent).lerp(new THREE.Color('#000000'), 0.86).getHexString()}`,
+    [accent]
+  );
   useEffect(() => () => { borderTex.dispose(); skyTex.dispose(); groundTex.dispose(); centreTex.dispose(); },
     [borderTex, skyTex, groundTex, centreTex]);
+  useEffect(() => () => {
+    shimmerTex.dispose(); plazaTex.dispose(); thresholdTex.dispose();
+    mistTex.dispose(); starTex.dispose(); columnTex.dispose();
+    pathTex.dispose(); haloTex.dispose();
+  }, [shimmerTex, plazaTex, thresholdTex, mistTex, starTex, columnTex, pathTex, haloTex]);
   const frameMatsRef = useRef(new Map());
   const onFrameMaterial = useCallback((portalKey, part, mat) => {
     frameMatsRef.current.set(`${portalKey}:${part}`, mat);
@@ -310,38 +378,73 @@ function GodRealmScene({ god, slug, accent, portals, playerRef, inputRef, onEnte
     const camera = state.camera;
     camera.position.set(p.x, mounted ? HORSE_SEAT_EYE_M : EYE_HEIGHT, p.z);
     camera.rotation.set(lookPitchRef.current, p.yaw, 0, 'YXZ');
-    const pulse = 0.92 + 0.08 * Math.sin(state.clock.elapsedTime * 2.2);
+    // Glow law: floor up close, max moving away, one brightness.
+    // The wrap light animates by scrolling the mirrored shimmer —
+    // emissive itself stays exactly on the shared ramp.
+    shimmerTex.offset.y = (state.clock.elapsedTime * 0.03) % 1;
+    if (mistRef.current) mistRef.current.rotation.y = state.clock.elapsedTime * 0.008;
+    if (starRef.current) starRef.current.rotation.y = state.clock.elapsedTime * 0.004;
+    const centreD = Math.hypot(p.x, p.z);
+    if (centreMatRef.current) centreMatRef.current.emissiveIntensity = borderGlowForDistance(centreD);
+    if (poolMatRef.current) poolMatRef.current.opacity = godHaloOpacity(centreD) * 0.8;
     for (const portal of portals) {
       const d = Math.hypot(portal.x - p.x, portal.z - p.z);
-      const glow = borderGlowForDistance(d) * pulse;
-      for (const part of ['plinth', 'left', 'right', 'lintel']) {
+      const glow = borderGlowForDistance(d);
+      for (const part of ['plinth', 'left', 'right', 'lintel', 'arch']) {
         const mat = frameMatsRef.current.get(`${portal.key}:${part}`);
         if (mat) mat.emissiveIntensity = glow;
       }
+      const haloMat = frameMatsRef.current.get(`${portal.key}:halo`);
+      if (haloMat) haloMat.opacity = godHaloOpacity(d);
     }
   });
 
   return (
     <>
-      <fogExp2 attach="fog" args={['#2a1c05', 0.0011]} />
-      <ambientLight intensity={0.95} />
-      <directionalLight position={[140, 220, -520]} intensity={1.2} color="#ffe6b0" />
+      <fogExp2 attach="fog" args={[fogColor, GOD_REALM_LIGHTING.fogDensity]} />
+      {/* Graphic lighting rig, one for all 24: ambient floor
+          (nothing fully dark) + accent hemisphere + warm key +
+          accent rim from behind the portal ring. */}
+      <ambientLight intensity={GOD_REALM_LIGHTING.ambient} />
+      <hemisphereLight args={[accent, GOD_REALM_LIGHTING.hemisphereGround, GOD_REALM_LIGHTING.hemisphereSky]} />
+      <directionalLight position={[140, 220, -520]} intensity={GOD_REALM_LIGHTING.key} color={GOD_REALM_LIGHTING.keyColor} />
+      <directionalLight position={[-140, 120, 520]} intensity={GOD_REALM_LIGHTING.rim} color={accent} />
       <mesh>
         <sphereGeometry args={[SKY_RADIUS, 32, 24]} />
         <meshBasicMaterial map={skyTex} side={THREE.BackSide} fog={false} toneMapped={false} />
       </mesh>
+      <group ref={starRef}>
+        <mesh>
+          <sphereGeometry args={[SKY_RADIUS - 12, 32, 24]} />
+          <meshBasicMaterial map={starTex} side={THREE.BackSide} fog={false} transparent opacity={0.32} depthWrite={false} blending={THREE.AdditiveBlending} />
+        </mesh>
+      </group>
       <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]}>
         <circleGeometry args={[GROUND_RADIUS, 64]} />
         <meshStandardMaterial map={groundTex} color="#ffffff" roughness={0.85} metalness={0.05} />
       </mesh>
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0.015, 0]}>
+        <ringGeometry args={[7, Math.max(8, ringRadius - 2.5), 72]} />
+        <meshBasicMaterial map={pathTex} transparent opacity={0.3} depthWrite={false} />
+      </mesh>
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.02, 0]}>
         <ringGeometry args={[ringRadius - 0.8, ringRadius + 0.8, 72]} />
-        <meshBasicMaterial color={accent} transparent opacity={0.5} />
+        <meshBasicMaterial map={plazaTex} color={accent} transparent opacity={0.65} depthWrite={false} />
+      </mesh>
+      <group ref={mistRef}>
+        <mesh rotation-x={-Math.PI / 2} position={[0, 0.06, 0]}>
+          <circleGeometry args={[190, 48]} />
+          <meshBasicMaterial map={mistTex} transparent opacity={0.15} depthWrite={false} />
+        </mesh>
+      </group>
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0.04, 0]}>
+        <circleGeometry args={[15, 48]} />
+        <meshBasicMaterial ref={poolMatRef} map={haloTex} color={accent} transparent opacity={0.2} depthWrite={false} blending={THREE.AdditiveBlending} />
       </mesh>
       {/* Centrepiece dais wearing the god's centrepiece graphic. */}
       <mesh position={[0, 0.25, 0]}>
         <cylinderGeometry args={[6, 6.6, 0.5, 40]} />
-        <meshStandardMaterial map={centreTex} emissiveMap={centreTex} emissive="#ffffff" emissiveIntensity={0.35} roughness={0.6} />
+        <meshStandardMaterial ref={centreMatRef} map={centreTex} emissiveMap={centreTex} emissive="#ffffff" emissiveIntensity={godGlowForDistance(0)} roughness={0.6} />
       </mesh>
       {god === 'ARES' && portals.filter((p) => p.key === 'sports-complex').map((portal) => (
         <SportsComplexEntrance key="sports-complex-entrance" portal={portal} accent={accent} />
@@ -363,6 +466,10 @@ function GodRealmScene({ god, slug, accent, portals, playerRef, inputRef, onEnte
           accent={accent}
           onFrameMaterial={onFrameMaterial}
           onTapPortal={(p) => { if (!enteredRef.current) { enteredRef.current = true; onEnterPortal(p); } }}
+          shimmerTex={shimmerTex}
+          haloTex={haloTex}
+          thresholdTex={thresholdTex}
+          columnTex={columnTex}
         />
       ))}
     </>
