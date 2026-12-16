@@ -13,7 +13,7 @@ import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
-  NANO_DURATION_MS, NANO_RED, NANO_SILVER,
+  NANO_DURATION_MS, NANO_COLOURS,
   botStateAt, buildSwarm, hubNanoTargets, nanoBotCount, nanoEnv, nanoRng,
 } from '@/lib/nano-loading';
 import { EARTH_CENTER, EARTH_RADIUS, MARS_CENTER, MARS_RADIUS } from '@/lib/god-orbits';
@@ -58,13 +58,14 @@ export default function NanoSwarm({ active }) {
       sunRadius: 16,
       towers: GOD_TOWER_SPOTS.map((s) => [s.pos[0], s.pos[1] - 23, s.pos[2]]),
     }, rng);
-    return buildSwarm(targets, HUB_LANDING_POS, rng, 30);
+    // Spawn shell sits out in the scene, never on the camera:
+    // bots stream past at tiny scale instead of filling the screen.
+    return buildSwarm(targets, [HUB_LANDING_POS[0], HUB_LANDING_POS[1] + 6, HUB_LANDING_POS[2] - 55], rng, 22);
   }, []);
   const texture = useMemo(plateTexture, []);
   const colours = useMemo(() => {
-    const red = new THREE.Color(NANO_RED);
-    const silver = new THREE.Color(NANO_SILVER);
-    return swarm.map((b) => (b.red ? red : silver));
+    const byKind = Object.fromEntries(Object.entries(NANO_COLOURS).map(([k, v]) => [k, new THREE.Color(v)]));
+    return swarm.map((b) => byKind[b.kind] || byKind.red);
   }, [swarm]);
 
   useFrame(() => {
@@ -83,7 +84,7 @@ export default function NanoSwarm({ active }) {
       const s = botStateAt(swarm[i], t, NANO_DURATION_MS);
       dummy.position.set(s.pos[0], s.pos[1], s.pos[2]);
       dummy.rotation.set(swarm[i].phase, swarm[i].phase * 1.3, 0);
-      const sc = Math.max(0.0001, s.scale * 1.15);
+      const sc = Math.max(0.0001, s.scale * 0.6);
       dummy.scale.set(sc, sc, sc * 0.32);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);

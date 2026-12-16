@@ -9,7 +9,7 @@
 
 import { useEffect, useRef } from 'react';
 import {
-  NANO_PORTAL_MS, NANO_RED, NANO_SILVER,
+  NANO_PORTAL_MS, NANO_COLOURS,
   botStateAt, buildPortalSwarm, nanoBotCount, nanoEnv, nanoRng,
 } from '@/lib/nano-loading';
 
@@ -19,7 +19,7 @@ export default function NanoOverlay() {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
-    const count = Math.min(900, nanoBotCount(nanoEnv()));
+    const count = Math.min(450, nanoBotCount(nanoEnv()));
     if (!count) return undefined;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = window.innerWidth;
@@ -38,9 +38,9 @@ export default function NanoOverlay() {
       for (const bot of swarm) {
         const s = botStateAt(bot, t, NANO_PORTAL_MS);
         if (s.alpha <= 0.01 || s.scale <= 0.01) continue;
-        const size = 5.5 * s.scale;
+        const size = 16 * s.scale; // tiny bots, s.scale now ~0.16-0.38
         g.globalAlpha = Math.min(1, s.alpha);
-        g.fillStyle = bot.red ? NANO_RED : NANO_SILVER;
+        g.fillStyle = NANO_COLOURS[bot.kind] || NANO_COLOURS.red;
         g.save();
         g.translate(s.pos[0], s.pos[1]);
         g.rotate(bot.phase + (s.fitted ? 0 : t * 0.002));

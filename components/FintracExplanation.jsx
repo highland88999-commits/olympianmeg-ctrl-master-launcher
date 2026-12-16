@@ -663,8 +663,18 @@ export function FintracExplanationHost({ onTakeTour, bgUrl }) {
   // always runs the full sequence from step 1.
   useEffect(() => {
     if (autoShownRef.current) return;
+    // Once per browser session (Merlin Dec 16): a struggling page
+    // reload must not loop the landing setup. Menu entry still opens it.
+    try {
+      if (sessionStorage.getItem('olympus-landing-setup-shown')) { autoShownRef.current = true; return; }
+      sessionStorage.setItem('olympus-landing-setup-shown', '1');
+    } catch { /* private mode: fall through to old behaviour */ }
     let alive = true;
-    (async () => {
+    let timer = 0;
+    // Exact timing (Merlin Dec 16): landing setup appears only
+    // after load has FINISHED, plus a 3 second gap. Never during
+    // loading, never looping (session latch above).
+    const show = async () => {
       try {
         const { data: { session } } = await supabase.auth.getSession();
         if (!alive) return;
@@ -676,8 +686,15 @@ export function FintracExplanationHost({ onTakeTour, bgUrl }) {
       } catch {
         /* never break the shell */
       }
-    })();
-    return () => { alive = false; };
+    };
+    const arm = () => { timer = setTimeout(show, 3000); };
+    if (document.readyState === 'complete') arm();
+    else window.addEventListener('load', arm, { once: true });
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+      window.removeEventListener('load', arm);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

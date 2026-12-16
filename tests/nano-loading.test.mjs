@@ -43,13 +43,16 @@ assert.ok(far[1].delay < 0.1, 'near fits first');
 
 // Red/silver mix, red-dominant.
 const reds = swarm.filter((b) => b.red).length / swarm.length;
-assert.ok(reds > 0.45 && reds < 0.72, `red share ${reds}`);
+assert.ok(reds > 0.25 && reds < 0.45, `red share ${reds}`);
 
+// Tiny bots, four colours (gold/red/silver/blue).
+assert.ok(swarm.every((b) => b.size < 0.4), 'bots are tiny');
+for (const k of ['red','silver','gold','blue']) assert.ok(swarm.some((b) => b.kind === k), k);
 // Device tiers + reduced-motion fallback.
 assert.equal(nanoBotCount({ reducedMotion: true }), 0);
-assert.equal(nanoBotCount({ deviceMemory: 2, hardwareConcurrency: 8 }), 700);
-assert.equal(nanoBotCount({ deviceMemory: 8, hardwareConcurrency: 8, devicePixelRatio: 2 }), 2400);
-assert.equal(nanoBotCount({}), 1400);
+assert.equal(nanoBotCount({ deviceMemory: 2, hardwareConcurrency: 8 }), 350);
+assert.equal(nanoBotCount({ deviceMemory: 8, hardwareConcurrency: 8, devicePixelRatio: 2 }), 1200);
+assert.equal(nanoBotCount({}), 700);
 
 // Portal swarm: starts on screen edges, targets inside viewport.
 const portal = buildPortalSwarm(300, 390, 844, nanoRng(11));
