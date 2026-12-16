@@ -335,6 +335,7 @@ function createFlybyAudio() {
 export default function HubTieFlight() {
   const groupRef = useRef(null);
   const shipsRef = useRef([]);
+  const shipMatsRef = useRef([]);
   const trailsRef = useRef([]);
   const trailBuffersRef = useRef([]);
   const clockRef = useRef(null);
@@ -405,6 +406,7 @@ export default function HubTieFlight() {
 
         const glowTex = makeGlowTexture();
         const ships = [];
+        const shipMats = [];
         for (let i = 0; i < SHIP_COUNT; i++) {
           // Outer wrap: position + flight orientation from the module.
           const ship = new THREE.Group();
@@ -420,6 +422,22 @@ export default function HubTieFlight() {
             if (o.isMesh) {
               o.castShadow = false;
               o.receiveShadow = false;
+              // God-planet glow visibility (Merlin Dec 16): fog off,
+              // emissive = own wrap, near-white floor, metalness down
+              // so fighters read at any distance like god planets.
+              const mats = Array.isArray(o.material) ? o.material : [o.material];
+              for (const m of mats) {
+                if (!m) continue;
+                m.fog = false;
+                if ('emissive' in m) {
+                  if (m.map && !m.emissiveMap) m.emissiveMap = m.map;
+                  m.emissive.set(0xf2f5fa);
+                  m.emissiveIntensity = 0.6;
+                }
+                if ('metalness' in m) m.metalness = Math.min(m.metalness ?? 0.2, 0.25);
+                m.needsUpdate = true;
+                shipMats.push(m);
+              }
             }
           });
           inner.add(model);
@@ -440,10 +458,29 @@ export default function HubTieFlight() {
           glow.scale.setScalar(9.5);
           glow.position.set(0, 0, -halfDepth - 2);
           ship.add(glow);
+          // Far halo + wingtip beacons (god-planet beacon law):
+          // readable across the hub, fog-free, gentle pulse.
+          const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+            map: glowTex, color: '#7fb8ff', blending: THREE.AdditiveBlending,
+            depthWrite: false, transparent: true, opacity: 0.34, fog: false,
+          }));
+          halo.scale.setScalar(34);
+          ship.add(halo);
+          for (const sx of [-1, 1]) {
+            const beacon = new THREE.Sprite(new THREE.SpriteMaterial({
+              map: glowTex, color: sx < 0 ? '#ff4455' : '#44ff88',
+              blending: THREE.AdditiveBlending, depthWrite: false,
+              transparent: true, opacity: 0.95, fog: false,
+            }));
+            beacon.scale.setScalar(5.5);
+            beacon.position.set(sx * FIGHTER_WINGSPAN * 0.5, 0, 0);
+            ship.add(beacon);
+          }
           groupRef.current.add(ship);
           ships.push(ship);
         }
         shipsRef.current = ships;
+        shipMatsRef.current = shipMats;
       } catch {
         // Best-effort dressing: a failed load just means no fly-throughs.
       }
@@ -514,6 +551,13 @@ export default function HubTieFlight() {
     if (!ships.length) return;
 
     const cam = state.camera.position;
+    // Glow ramp floor 0.6 -> max 1.0 pulling away (glow law).
+    {
+      let nearest = Infinity;
+      for (const f of _shipFrames) nearest = Math.min(nearest, Math.hypot(f.x - cam.x, f.y - cam.y, f.z - cam.z));
+      const ramp = 0.6 + 0.4 * Math.min(1, Math.max(0, (nearest - 60) / 320));
+      for (const m of shipMatsRef.current) if ('emissiveIntensity' in m) m.emissiveIntensity = ramp;
+    }
     const halfDepth = halfDepthRef.current;
 
     for (let i = 0; i < ships.length; i++) {
