@@ -10,7 +10,14 @@
 //   · a marker per friend with a placed outpost, BLUE — tapping
 //     one opens a minimizable overlay naming whose outpost it is,
 //     with its distance and bearing, and a GUIDE switch that pins
-//     it as the active guidance target.
+//     it as the active guidance target;
+//   · a marker per MINING AREA (Merlin, Dec 16, 2026 — first-time
+//     builders could not find the mines): ⛏ IRON rust, ◆ SILICA
+//     violet, ⬡ TITAN silver, ❄ ICE blue, each with its distance
+//     on the strip, ALWAYS shown — outside the window it clamps
+//     to that edge with a ◀/▶ turn arrow. Tapping one opens the
+//     same overlay + GUIDE. The ⓘ INFO orb on the strip explains
+//     every marker in a legend overlay.
 // The strip shows 120° of bearing either side of the heading and
 // wraps like a carousel. Everything below it — roverbar, Thule
 // pill, HP pill, build panel, fullscreen orb — sits
@@ -19,23 +26,37 @@
 // component only renders them. The math lives in lib/mars2/compass.js.
 
 'use client';
-import { useMemo } from 'react';
-import { compassMarkers, compassTicks, compassPoint } from '@/lib/mars2/compass';
+import { useMemo, useState } from 'react';
+import { compassMarkers, compassTicks, compassPoint, mineCompassTargets, layoutCompassMarkers } from '@/lib/mars2/compass';
 
-/** The compass strip's height. */
-export const MARS2_COMPASS_H_PX = 46;
+/** The compass strip's height. 56 since Dec 16, 2026: mine
+ *  markers carry a distance label under the icon, and at 46 the
+ *  label clipped against the strip's bottom edge (the same fix
+ *  Blade Runner's compass took Dec 15). */
+export const MARS2_COMPASS_H_PX = 56;
 /** How far the top controls shift down to clear the strip. */
-export const MARS2_COMPASS_TOP_OFFSET_PX = 54;
+export const MARS2_COMPASS_TOP_OFFSET_PX = 64;
 
 const ACCENT = '#e07840';
 const HOME_GREEN = '#9dffb0';
 const FRIEND_BLUE = '#7fd4ff';
+
+function markerColor(m) {
+  if (!m) return ACCENT;
+  if (m.kind === 'mine') return m.color || '#ffd24d';
+  return m.kind === 'home' ? HOME_GREEN : FRIEND_BLUE;
+}
+function markerGlyph(m) {
+  if (m.kind === 'mine') return m.icon || '⛏';
+  return '⬢';
+}
 
 export default function Mars2Compass({
   headingDeg = 0,
   position = null,
   home = null,
   friends = [],
+  miningAreas = [],
   guidanceId = null,
   selectedMarker = null,
   overlayMinimized = false,
@@ -55,8 +76,9 @@ export default function Mars2Compass({
         name: f.display_name || f.username || 'Friend', userId: f.user_id, x: f.x, z: f.z,
       });
     }
+    for (const t of mineCompassTargets(miningAreas)) list.push(t);
     return list;
-  }, [home, friends]);
+  }, [home, friends, miningAreas]);
 
   const markers = useMemo(() => {
     if (!position) return [];
@@ -65,7 +87,19 @@ export default function Mars2Compass({
 
   const ticks = useMemo(() => compassTicks(headingDeg, 60, 15, 45), [headingDeg]);
 
+  // Display layout: mines always shown (edge-clamped with a turn
+  // arrow when behind/outside the window), labels queued apart so
+  // nothing stacks. Home/friends still hide offscreen.
+  const stripMarkers = useMemo(() => layoutCompassMarkers(markers), [markers]);
+  const mineMarkers = useMemo(() => markers.filter((m) => m.kind === 'mine'), [markers]);
+  const [infoOpen, setInfoOpen] = useState(false);
+
   const guided = guidanceId ? markers.find((m) => m.id === guidanceId) || null : null;
+  // The overlay reads the LIVE marker (distance/bearing as you
+  // walk), not the snapshot from the tap.
+  const liveSelected = selectedMarker
+    ? markers.find((m) => m.id === selectedMarker.id) || selectedMarker
+    : null;
   const point = compassPoint(headingDeg);
   const headingText = `${point} · ${Math.round((((headingDeg % 360) + 360) % 360))}°`;
 
@@ -97,7 +131,7 @@ export default function Mars2Compass({
       {/* Bearing ticks. */}
       {ticks.map((t) => (
         <div key={t.bearing} aria-hidden="true" style={{
-          position: 'absolute', left: `${t.xFrac * 100}%`, top: t.major ? 14 : 20,
+          position: 'absolute', left: `${t.xFrac * 100}%`, top: t.major ? 16 : 22,
           transform: 'translateX(-50%)', textAlign: 'center', pointerEvents: 'none',
         }}>
           <div style={{
@@ -109,10 +143,12 @@ export default function Mars2Compass({
           )}
         </div>
       ))}
-      {/* Outpost markers — map pins, green home / blue friends. */}
-      {markers.filter((m) => !m.offscreen).map((m) => {
-        const isHome = m.kind === 'home';
-        const color = isHome ? HOME_GREEN : FRIEND_BLUE;
+      {/* Markers — home/friend diamonds, mine icons with distance.
+          Mines are always on the strip: outside the window they
+          clamp to that edge and wear a ◀/▶ turn arrow. */}
+      {stripMarkers.map((m) => {
+        const isMine = m.kind === 'mine';
+        const color = markerColor(m);
         const isGuided = guided && guided.id === m.id;
         const isSelected = selectedMarker && selectedMarker.id === m.id;
         return (
@@ -120,27 +156,37 @@ export default function Mars2Compass({
             key={m.id}
             type="button"
             onClick={() => onSelectMarker && onSelectMarker(m)}
-            aria-label={`${m.label}, ${m.distance} ${m.point}`}
+            aria-label={`${m.label}, ${m.distance} ${m.point}${m.edgeSide ? `, turn ${m.edgeSide}` : ''}`}
             aria-pressed={isSelected}
             title={`${m.label} — ${m.distance} ${m.point}`}
             style={{
-              position: 'absolute', left: `${m.xFrac * 100}%`, top: 22,
+              position: 'absolute', left: `${m.displayXFrac * 100}%`, top: 24,
               transform: 'translateX(-50%)', zIndex: 3,
-              width: 22, height: 22, padding: 0, cursor: 'pointer',
+              width: 22, height: 30, padding: 0, cursor: 'pointer',
               background: 'transparent', border: 'none',
             }}
           >
+            {isMine ? (
+              <span aria-hidden="true" style={{
+                display: 'block', fontSize: 14, lineHeight: 1, color,
+                textShadow: isGuided ? `0 0 10px ${color}, 0 1px 4px #000` : `0 0 6px ${color}, 0 1px 4px #000`,
+                outline: isSelected ? '2px solid #fff' : 'none', outlineOffset: 1, borderRadius: 4,
+              }}>
+                {m.edgeArrow ? `${m.edgeArrow}${m.icon}` : m.icon}
+              </span>
+            ) : (
+              <span aria-hidden="true" style={{
+                display: 'block', width: 12, height: 12, margin: '2px auto 0',
+                background: color, transform: 'rotate(45deg)',
+                border: isSelected ? '2px solid #fff' : `1px solid ${color}`,
+                boxShadow: isGuided ? `0 0 10px 2px ${color}` : `0 0 6px ${color}`,
+              }} />
+            )}
             <span aria-hidden="true" style={{
-              display: 'block', width: 12, height: 12, margin: '2px auto 0',
-              background: color, transform: 'rotate(45deg)',
-              border: isSelected ? '2px solid #fff' : `1px solid ${color}`,
-              boxShadow: isGuided ? `0 0 10px 2px ${color}` : `0 0 6px ${color}`,
-            }} />
-            <span aria-hidden="true" style={{
-              display: 'block', fontSize: 9, color, marginTop: 1,
-              textShadow: '0 1px 4px #000', whiteSpace: 'nowrap',
+              display: 'block', fontSize: 9, color, marginTop: 2,
+              textShadow: '0 1px 4px #000', whiteSpace: 'nowrap', fontWeight: isMine ? 700 : 400,
             }}>
-              {isHome ? 'HOME' : m.name}
+              {m.kind === 'home' ? 'HOME' : isMine ? `${m.name} ${m.distance}` : m.name}
             </span>
           </button>
         );
@@ -148,14 +194,14 @@ export default function Mars2Compass({
       {/* Guidance line — the active target, with its distance. */}
       {guided && (
         <div style={{
-          position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
-          color: guided.kind === 'home' ? HOME_GREEN : FRIEND_BLUE,
+          position: 'absolute', right: 46, top: '50%', transform: 'translateY(-50%)',
+          color: markerColor(guided),
           fontWeight: 700, whiteSpace: 'nowrap', zIndex: 2, display: 'flex', gap: 8, alignItems: 'center',
         }}>
           <span>→ {guided.label.length > 14 ? `${guided.label.slice(0, 12)}…` : guided.label} · {guided.distance} {guided.point}</span>
           <button
             type="button" onClick={() => onClearGuide && onClearGuide()}
-            aria-label="Stop guiding to this outpost"
+            aria-label="Stop guiding to this marker"
             style={{
               background: 'transparent', border: `1px solid ${ACCENT}`, color: '#f0dcc8',
               borderRadius: 999, width: 20, height: 20, fontSize: 11, lineHeight: 1,
@@ -164,6 +210,23 @@ export default function Mars2Compass({
           >✕</button>
         </div>
       )}
+      {/* INFO orb — the legend: what every marker means. A plain
+          circle, top-right of the strip, clear of the guidance
+          line (which parks left of it). */}
+      <button
+        type="button"
+        onClick={() => setInfoOpen((o) => !o)}
+        aria-label="Compass information — what the markers mean"
+        aria-pressed={infoOpen}
+        title="What the compass markers mean"
+        style={{
+          position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', zIndex: 4,
+          width: 30, height: 30, borderRadius: '50%', padding: 0, cursor: 'pointer',
+          background: infoOpen ? ACCENT : 'rgba(16,7,3,0.9)',
+          border: `1px solid ${ACCENT}`, color: infoOpen ? '#160a04' : '#f0dcc8',
+          fontSize: 13, fontWeight: 700, lineHeight: 1,
+        }}
+      >i</button>
     </div>
 
       {/* Friend / home overlay — a SIBLING of the strip, not a child:
@@ -172,47 +235,51 @@ export default function Mars2Compass({
           instead. Minimizable, pinned header outside the body (the
           overlay-minimize law: the minimize button never scrolls
           away, and nothing force-reopens it). */}
-      {selectedMarker && !overlayMinimized && (
+      {liveSelected && !overlayMinimized && (
         <div
           role="dialog"
-          aria-label={`${selectedMarker.label} — outpost details`}
+          aria-label={`${liveSelected.label} — marker details`}
           style={{
             position: 'absolute', top: MARS2_COMPASS_TOP_OFFSET_PX + 8, left: '50%',
             transform: 'translateX(-50%)', zIndex: 8, width: 'min(320px, 92%)',
             background: 'linear-gradient(rgba(16,7,3,0.97), rgba(16,7,3,0.97))',
-            border: `1px solid ${selectedMarker.kind === 'home' ? HOME_GREEN : FRIEND_BLUE}`,
+            border: `1px solid ${markerColor(liveSelected)}`,
             borderRadius: 12, padding: '10px 12px', color: '#f0dcc8',
             boxShadow: '0 8px 24px rgba(0,0,0,0.5)',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-            <b style={{ color: selectedMarker.kind === 'home' ? HOME_GREEN : FRIEND_BLUE, letterSpacing: 2, fontSize: 12 }}>
-              {selectedMarker.kind === 'home' ? '⬢ HOME' : '⬢ FRIEND'}
+            <b style={{ color: markerColor(liveSelected), letterSpacing: 2, fontSize: 12 }}>
+              {markerGlyph(liveSelected)} {liveSelected.kind === 'home' ? 'HOME' : liveSelected.kind === 'mine' ? 'MINING AREA' : 'FRIEND'}
             </b>
             <span style={{ display: 'flex', gap: 6 }}>
               <button
                 type="button" onClick={() => onMinimizeOverlay && onMinimizeOverlay()}
-                aria-label="Minimize outpost details"
+                aria-label="Minimize marker details"
                 style={{ background: 'transparent', border: `1px solid ${ACCENT}`, color: '#f0dcc8', borderRadius: 999, width: 24, height: 24, fontSize: 12, lineHeight: 1, cursor: 'pointer', padding: 0 }}
               >—</button>
               <button
                 type="button" onClick={() => onCloseOverlay && onCloseOverlay()}
-                aria-label="Close outpost details"
+                aria-label="Close marker details"
                 style={{ background: 'transparent', border: `1px solid ${ACCENT}`, color: '#f0dcc8', borderRadius: 999, width: 24, height: 24, fontSize: 12, lineHeight: 1, cursor: 'pointer', padding: 0 }}
               >✕</button>
             </span>
           </div>
           <div style={{ marginTop: 6, lineHeight: 1.6, fontSize: 12 }}>
-            <div style={{ fontSize: 14, fontWeight: 700 }}>{selectedMarker.label}</div>
+            <div style={{ fontSize: 14, fontWeight: 700 }}>{liveSelected.label}</div>
             <div style={{ color: '#c99a78' }}>
-              {selectedMarker.distance} away · bearing {Math.round(selectedMarker.bearing)}° {selectedMarker.point}
+              {liveSelected.distance} away · bearing {Math.round(liveSelected.bearing)}° {liveSelected.point}
             </div>
-            <div style={{ color: '#c99a78' }}>Follow the compass marker to travel there.</div>
+            <div style={{ color: '#c99a78' }}>
+              {liveSelected.kind === 'mine'
+                ? `Follow the ${liveSelected.icon} marker to the ${liveSelected.resource} ground, open BUILD inside the area, and stake your mine — your first mine in each area is free.`
+                : 'Follow the compass marker to travel there.'}
+            </div>
           </div>
           <div style={{ marginTop: 8, display: 'flex', gap: 8 }}>
             <button
               type="button"
-              onClick={() => (guided ? onClearGuide && onClearGuide() : onGuide && onGuide(selectedMarker))}
+              onClick={() => (guided ? onClearGuide && onClearGuide() : onGuide && onGuide(liveSelected))}
               aria-pressed={!!guided}
               style={{
                 background: guided ? ACCENT : 'transparent', color: guided ? '#160a04' : '#f0dcc8',
@@ -226,22 +293,58 @@ export default function Mars2Compass({
         </div>
       )}
       {/* Minimized overlay chip — the name stays visible, one tap reopens. */}
-      {selectedMarker && overlayMinimized && (
+      {liveSelected && overlayMinimized && (
         <button
           type="button"
           onClick={() => onExpandOverlay && onExpandOverlay()}
-          aria-label={`Expand outpost details for ${selectedMarker.label}`}
+          aria-label={`Expand marker details for ${liveSelected.label}`}
           style={{
             position: 'absolute', top: MARS2_COMPASS_TOP_OFFSET_PX + 8, left: '50%',
             transform: 'translateX(-50%)', zIndex: 8,
             background: 'linear-gradient(rgba(16,7,3,0.97), rgba(16,7,3,0.97))',
-            border: `1px solid ${selectedMarker.kind === 'home' ? HOME_GREEN : FRIEND_BLUE}`,
+            border: `1px solid ${markerColor(liveSelected)}`,
             color: '#f0dcc8', borderRadius: 999, padding: '6px 12px',
             fontSize: 11, letterSpacing: 1, cursor: 'pointer', whiteSpace: 'nowrap',
           }}
         >
-          ⬢ {selectedMarker.label} ▲
+          {markerGlyph(liveSelected)} {liveSelected.label} ▲
         </button>
+      )}
+      {/* INFO legend — sibling of the strip like the marker
+          overlay, so the strip never clips it. */}
+      {infoOpen && (
+        <div
+          role="dialog"
+          aria-label="Compass information"
+          style={{
+            position: 'absolute', top: MARS2_COMPASS_TOP_OFFSET_PX + 8, left: '50%',
+            transform: 'translateX(-50%)', zIndex: 9, width: 'min(340px, 92%)',
+            background: 'linear-gradient(rgba(16,7,3,0.97), rgba(16,7,3,0.97))',
+            border: `1px solid ${ACCENT}`, borderRadius: 12, padding: '10px 12px',
+            color: '#f0dcc8', boxShadow: '0 8px 24px rgba(0,0,0,0.5)',
+            maxHeight: '70dvh', overflowY: 'auto',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <b style={{ color: ACCENT, letterSpacing: 2, fontSize: 12 }}>COMPASS — FINDING THE MINES</b>
+            <button
+              type="button" onClick={() => setInfoOpen(false)}
+              aria-label="Close compass information"
+              style={{ background: 'transparent', border: `1px solid ${ACCENT}`, color: '#f0dcc8', borderRadius: 999, width: 24, height: 24, fontSize: 12, lineHeight: 1, cursor: 'pointer', padding: 0, flexShrink: 0 }}
+            >✕</button>
+          </div>
+          <div style={{ marginTop: 6, lineHeight: 1.6, fontSize: 12, color: '#e8d5c0' }}>
+            <div>The four mining areas always ride the compass, each with its distance. Turn until a marker sits under the centre ▼, then walk straight at it.</div>
+            {mineMarkers.map((m) => (
+              <div key={m.id} style={{ marginTop: 4 }}>
+                <span style={{ color: m.color, fontWeight: 700 }}>{m.icon} {m.name}</span>
+                {' — '}{m.label.split(' — ')[0]}, {m.resource.toLowerCase()}, {m.distance} {m.point} from here.
+              </div>
+            ))}
+            <div style={{ marginTop: 6 }}>A marker pinned to the edge with ◀ or ▶ is outside your view — turn that way and it slides onto the strip. Tap any marker, then GUIDE ME THERE, to pin it while you travel.</div>
+            <div style={{ marginTop: 6 }}>Inside a mining area, open BUILD and stake your mine — your first mine in each area is free. The green ◆ is home; blue diamonds are friends&apos; outposts.</div>
+          </div>
+        </div>
       )}
     </>
   );

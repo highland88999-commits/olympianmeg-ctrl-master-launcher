@@ -17,6 +17,8 @@ import { fileURLToPath } from 'node:url';
 import {
   wrapDeg, bearingBetween, relativeBearing, distanceBetween,
   formatDistance, compassPoint, compassMarkers, compassTicks,
+  MINE_MARKER_STYLES, mineCompassTargets, clampCompassXFrac,
+  layoutCompassMarkers,
 } from '../lib/mars2/compass.js';
 
 const repo = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -99,8 +101,8 @@ describe('Mars2Compass component', () => {
   it('exports the strip height and the top offset the other controls share', () => {
     assert.ok(src.includes('MARS2_COMPASS_H_PX'), 'strip height exported');
     assert.ok(src.includes('MARS2_COMPASS_TOP_OFFSET_PX'), 'top offset exported');
-    assert.match(src, /MARS2_COMPASS_H_PX = 46/, 'strip is 46 px');
-    assert.match(src, /MARS2_COMPASS_TOP_OFFSET_PX = 54/, 'controls shift 54 px');
+    assert.match(src, /MARS2_COMPASS_H_PX = 56/, 'strip is 56 px (mine distance labels)');
+    assert.match(src, /MARS2_COMPASS_TOP_OFFSET_PX = 64/, 'controls shift 64 px');
   });
 
   it('home is green, friends are blue', () => {
@@ -110,8 +112,8 @@ describe('Mars2Compass component', () => {
 
   it('tapping a marker names the outpost in a minimizable overlay', () => {
     assert.ok(src.includes('onSelectMarker'), 'marker tap selects');
-    assert.ok(src.includes('aria-label="Minimize outpost details"'), 'minimize control');
-    assert.ok(src.includes('aria-label="Close outpost details"'), 'close control');
+    assert.ok(src.includes('aria-label="Minimize marker details"'), 'minimize control');
+    assert.ok(src.includes('aria-label="Close marker details"'), 'close control');
     assert.ok(src.includes('overlayMinimized'), 'minimized chip state');
     assert.ok(src.includes('GUIDE ME THERE'), 'guide action');
   });
@@ -143,5 +145,80 @@ describe('Mars2Compass component', () => {
     assert.ok(core.includes('topOffsetPx'), 'offset prop exists');
     const page = read('app/mars-2/page.jsx');
     assert.ok(page.includes('topOffsetPx={MARS2_COMPASS_TOP_OFFSET_PX}'), 'page passes the offset');
+  });
+});
+
+describe('mine markers (Merlin, Dec 16, 2026 — first-time builders)', () => {
+  const areas = [
+    { id: 'iron-flats', name: 'Iron Flats', materialId: 'iron-ore', x: 0, z: -58 },
+    { id: 'silica-dunes', name: 'Silica Dunes', materialId: 'silicon', x: 55, z: 0 },
+    { id: 'titanium-ridge', name: 'Titanium Ridge', materialId: 'titanium-ore', x: 0, z: 56 },
+    { id: 'ice-cap', name: 'Ice Cap', materialId: 'water-ice', x: -54, z: 0 },
+  ];
+
+  it('one target per area, distinct icon and colour per resource', () => {
+    const t = mineCompassTargets(areas);
+    assert.equal(t.length, 4);
+    assert.equal(new Set(t.map((x) => x.icon)).size, 4, 'four distinct icons');
+    assert.equal(new Set(t.map((x) => x.color)).size, 4, 'four distinct colours');
+    assert.ok(!t.some((x) => x.color === '#9dffb0' || x.color === '#7fd4ff'),
+      'no mine wears home green or friend blue');
+    assert.deepEqual(t.map((x) => x.name), ['IRON', 'SILICA', 'TITAN', 'ICE']);
+    assert.ok(t.every((x) => x.kind === 'mine' && x.id.startsWith('mine-')));
+    assert.equal(Object.keys(MINE_MARKER_STYLES).length, 4);
+  });
+
+  it('all four mines show from any heading — behind ones edge-clamp with a turn arrow', () => {
+    for (const headingDeg of [0, 90, 180, 270, 37]) {
+      const ms = compassMarkers({
+        headingDeg, position: { x: 0, z: 0 },
+        targets: mineCompassTargets(areas), halfWidthDeg: 60,
+      });
+      const shown = layoutCompassMarkers(ms);
+      assert.equal(shown.length, 4, `all four at heading ${headingDeg}`);
+      for (const m of shown) {
+        assert.ok(m.displayXFrac >= 0.12 && m.displayXFrac <= 0.88,
+          `${m.name} label on the strip at heading ${headingDeg}`);
+        if (m.offscreen) {
+          assert.equal(m.edgeSide, m.relativeBearing < 0 ? 'left' : 'right');
+          assert.equal(m.edgeArrow, m.relativeBearing < 0 ? '◀' : '▶');
+        } else {
+          assert.equal(m.edgeArrow, null);
+        }
+        assert.match(m.distance, /^\d+ m$/, 'distance label rides the marker');
+      }
+      const xs = shown.map((m) => m.displayXFrac).sort((a, b) => a - b);
+      for (let i = 1; i < xs.length; i += 1) {
+        assert.ok(xs[i] - xs[i - 1] >= 0.16, `labels queue apart at heading ${headingDeg}`);
+      }
+    }
+  });
+
+  it('a dead-ahead mine sits at the centre; home/friends still hide offscreen', () => {
+    const targets = [
+      ...mineCompassTargets([areas[0]]),
+      { id: 'home', kind: 'home', label: 'HOME', x: 0, z: 100 },
+    ];
+    const ms = compassMarkers({ headingDeg: 0, position: { x: 0, z: 0 }, targets, halfWidthDeg: 60 });
+    const shown = layoutCompassMarkers(ms);
+    assert.equal(shown.length, 1, 'home behind hides, mine ahead shows');
+    assert.equal(shown[0].displayXFrac, 0.5);
+    assert.equal(clampCompassXFrac(2), 0.88);
+    assert.equal(clampCompassXFrac(-1), 0.12);
+  });
+
+  it('component + page wiring: miningAreas prop, INFO legend, first-time hint', () => {
+    const src = read('components/mars2/Mars2Compass.jsx');
+    assert.ok(src.includes('miningAreas'), 'compass takes the mining areas');
+    assert.ok(src.includes('mineCompassTargets'), 'mine targets built');
+    assert.ok(src.includes('layoutCompassMarkers'), 'edge-clamp layout used');
+    assert.ok(src.includes('Compass information — what the markers mean'), 'INFO orb');
+    assert.ok(src.includes('FINDING THE MINES'), 'INFO legend explains the mines');
+    assert.ok(src.includes('${m.name} ${m.distance}'), 'distance on the strip label');
+    const page = read('app/mars-2/page.jsx');
+    assert.ok(page.includes('miningAreas={areas}'), 'page passes the areas');
+    assert.ok(page.includes('NEW BUILDER?'), 'first-time hint');
+    assert.ok(page.includes('mars2:mine-compass-hint:v1'), 'hint dismissal persists');
+    assert.ok(page.includes('showMineHint'), 'hint hides once a mine exists');
   });
 });

@@ -374,6 +374,21 @@ export default function Mars2Page() {
   const [selectedMarker, setSelectedMarker] = useState(null);
   const [overlayMinimized, setOverlayMinimized] = useState(false);
   const [guidanceId, setGuidanceId] = useState(null);
+  // First-time builder hint (Merlin, Dec 16, 2026): until a mine
+  // exists or the hint is dismissed, the roverbar teaches the
+  // compass mine markers. Starts hidden, the effect below reads
+  // the dismissal — no flash for returning builders.
+  const [mineHintDismissed, setMineHintDismissed] = useState(true);
+  useEffect(() => {
+    try { setMineHintDismissed(window.localStorage.getItem('mars2:mine-compass-hint:v1') === 'dismissed'); }
+    catch { setMineHintDismissed(false); }
+  }, []);
+  const dismissMineHint = () => {
+    setMineHintDismissed(true);
+    try { window.localStorage.setItem('mars2:mine-compass-hint:v1', 'dismissed'); } catch {}
+  };
+  const hasMine = (buildState.buildings || []).some((b) => b.kind === 'mine');
+  const showMineHint = !mineHintDismissed && !hasMine;
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -967,6 +982,7 @@ export default function Mars2Page() {
           position={pose ? { x: pose.x, z: pose.z } : null}
           home={homeSite}
           friends={friendsOutposts}
+          miningAreas={areas}
           guidanceId={guidanceId}
           selectedMarker={selectedMarker}
           overlayMinimized={overlayMinimized}
@@ -1075,6 +1091,18 @@ export default function Mars2Page() {
         {(!fullscreen || panelMinimized) && (
           <div className="roverbar" aria-live="polite" style={{ backgroundImage: infobarBg ? `url(${infobarBg})` : undefined, backgroundSize: 'cover' }}>
             {statusLine}
+            {showMineHint && (
+              <div style={{ marginTop: 6, display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                <span>
+                  <b>⛏ NEW BUILDER?</b> The mines ride the compass up top — ⛏ IRON, ◆ SILICA, ⬡ TITAN, ❄ ICE, each with its distance. Turn until one sits under the ▼, walk at it, open BUILD inside the area. First mine in each area is free. Tap <b>i</b> on the compass for the full legend.
+                </span>
+                <button
+                  type="button" onClick={dismissMineHint}
+                  aria-label="Dismiss the mine-finding hint"
+                  style={{ background: 'transparent', border: `1px solid ${ACCENT}`, color: '#f0dcc8', borderRadius: 999, width: 22, height: 22, fontSize: 11, lineHeight: 1, cursor: 'pointer', padding: 0, flexShrink: 0 }}
+                >✕</button>
+              </div>
+            )}
           </div>
         )}
         {/* The vehicle menu: rover + ship orbs with their own
