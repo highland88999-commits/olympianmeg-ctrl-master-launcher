@@ -1,0 +1,279 @@
+'use client';
+
+// components/combat/useCombatMode.js — the universal combat
+// controller (Merlin, Dec 15, 2026 19:43: the COD controls inside
+// the orb are a universal thing). One hook every realm mounts
+// beside AttackOrbCombat: it owns combat on/off, Enyo's aim
+// stance machine (lib/enyo/aim.js as-is), the magazine, hold-to-
+// fire pacing, AIM tap-toggle, SWAP/RELOAD/JUMP and the HUD
+// snapshot. The host realm owns targeting + damage through
+// onFire(profile, aiming) -> { hit } (or a boolean), and reads
+// combatRef for stance scales / effect records / saber viewmodel.
+//
+// The equipped weapon is read live from the backpack, so the
+// ATTACK orb always wears the current weapon class face and FIRE
+// is hooked to that weapon type (lib/combat/core.js profile).
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  COMBAT_NUMBERS,
+  combatProfile,
+  createMagazine,
+  fireIntervalMs,
+  isReloading,
+  nextWeaponUid,
+  settleReload,
+  spendRound,
+  startReload,
+} from '@/lib/combat/core';
+import { aimTapEnd, createAimState, setAimInput, setFiring } from '@/lib/enyo/aim';
+import { backpackWeaponFacePath } from '@/lib/alien-predator/wraps';
+import { hitFlash } from '@/lib/alien-predator/shared';
+import { equippedWeaponEntry, itemsOfKind, setActiveWeapon } from '@/lib/backpack/backpack';
+import { getBackpackRecord, updateBackpack, useBackpack } from '@/lib/backpack/store';
+
+export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}) {
+  const backpackRecord = useBackpack();
+  const entry = equippedWeaponEntry(backpackRecord);
+  const weapons = itemsOfKind(backpackRecord, 'weapon');
+  const profile = combatProfile(entry);
+  const [combatOn, setCombatOn] = useState(false);
+  const [hud, setHud] = useState({
+    aiming: false, mag: COMBAT_NUMBERS.magSize, reloading: false, hitFlash: 0,
+  });
+  const hudJsonRef = useRef('');
+  const onFireRef = useRef(onFire);
+  onFireRef.current = onFire;
+  const canFireRef = useRef(canFire);
+  canFireRef.current = canFire;
+  const onJumpRef = useRef(onJump);
+  onJumpRef.current = onJump;
+
+  const combatRef = useRef({
+    on: false,
+    aim: createAimState(),
+    latched: false,
+    magazine: createMagazine(),
+    fireHeld: false,
+    fireTimer: null,
+    lastFireAt: 0,
+    swingAtMs: -1e9,
+    combatEffects: [],
+    combatEffectSeq: 0,
+    time: 0,
+    lastHitAt: null,
+    player: { backpackWeapon: null, saberSwingAt: null },
+    ramLastHitById: {},
+    ramCheckedAt: 0,
+    onVehicleRam: null,
+  });
+
+  const syncHud = useCallback(() => {
+    const c = combatRef.current;
+    const now = Date.now();
+    c.magazine = settleReload(c.magazine, now);
+    const snap = {
+      aiming: !!c.aim.aiming,
+      mag: c.magazine.mag,
+      reloading: isReloading(c.magazine, now),
+      hitFlash: Math.round(hitFlash(c) * 20) / 20,
+    };
+    const json = JSON.stringify(snap);
+    if (json !== hudJsonRef.current) {
+      hudJsonRef.current = json;
+      setHud(snap);
+    }
+  }, []);
+
+  // One shot: interval gate + ammo spend here, targeting in the
+  // host. A landed hit stamps the reticle marker.
+  const fireOnce = useCallback(() => {
+    const c = combatRef.current;
+    if (!c.on) return false;
+    if (canFireRef.current && !canFireRef.current()) return false;
+    const now = Date.now();
+    const liveEntry = equippedWeaponEntry(getBackpackRecord());
+    const liveProfile = combatProfile(liveEntry);
+    if (now - c.lastFireAt < fireIntervalMs(liveProfile)) return false;
+    c.magazine = settleReload(c.magazine, now);
+    if (liveProfile.spendsAmmo) {
+      const spent = spendRound(c.magazine, now);
+      c.magazine = spent.magazine;
+      if (!spent.fired) { syncHud(); return false; }
+    }
+    c.lastFireAt = now;
+    setFiring(c.aim, true); // firing cancels the sprint (Enyo law)
+    if (liveProfile.weaponClass === 'saber') {
+      c.swingAtMs = now;
+      c.player.saberSwingAt = c.time;
+    }
+    let result = null;
+    try {
+      result = onFireRef.current ? onFireRef.current(liveProfile, c.aim.aiming, liveEntry) : null;
+    } catch { result = null; }
+    const hit = result === true || !!(result && result.hit);
+    if (hit) c.lastHitAt = c.time;
+    syncHud();
+    return true;
+  }, [syncHud]);
+
+  const stopFire = useCallback(() => {
+    const c = combatRef.current;
+    c.fireHeld = false;
+    if (c.fireTimer) { clearInterval(c.fireTimer); c.fireTimer = null; }
+    setFiring(c.aim, false);
+  }, []);
+
+  const startFire = useCallback(() => {
+    const c = combatRef.current;
+    if (!c.on || c.fireHeld) return;
+    c.fireHeld = true;
+    fireOnce();
+    if (c.fireTimer) clearInterval(c.fireTimer);
+    c.fireTimer = setInterval(() => fireOnce(), 60);
+  }, [fireOnce]);
+
+  const setMode = useCallback((on) => {
+    const c = combatRef.current;
+    if (on) {
+      c.on = true;
+      c.player.backpackWeapon = equippedWeaponEntry(getBackpackRecord());
+      setCombatOn(true);
+    } else {
+      c.on = false;
+      c.latched = false;
+      c.aim = createAimState();
+      c.player.backpackWeapon = null;
+      c.player.saberSwingAt = null;
+      if (c.fireTimer) { clearInterval(c.fireTimer); c.fireTimer = null; }
+      c.fireHeld = false;
+      setCombatOn(false);
+    }
+    syncHud();
+  }, [syncHud]);
+
+  const toggle = useCallback(() => {
+    setMode(!combatRef.current.on);
+  }, [setMode]);
+
+  // AIM tap-toggle (Enyo): press engages, release flips the latch.
+  const aimDown = useCallback(() => {
+    setAimInput(combatRef.current.aim, true);
+    syncHud();
+  }, [syncHud]);
+  const aimUp = useCallback(() => {
+    const c = combatRef.current;
+    const r = aimTapEnd(c.latched);
+    c.latched = r.latched;
+    setAimInput(c.aim, r.aiming);
+    syncHud();
+  }, [syncHud]);
+  const aimCancel = useCallback(() => {
+    const c = combatRef.current;
+    c.latched = false;
+    setAimInput(c.aim, false);
+    syncHud();
+  }, [syncHud]);
+  // Desktop right-mouse hold: release returns to the latch.
+  const aimHoldEnd = useCallback(() => {
+    setAimInput(combatRef.current.aim, combatRef.current.latched);
+    syncHud();
+  }, [syncHud]);
+
+  const jump = useCallback(() => {
+    if (!combatRef.current.on) return;
+    if (onJumpRef.current) onJumpRef.current();
+  }, []);
+
+  const reload = useCallback(() => {
+    const c = combatRef.current;
+    if (!c.on) return;
+    const now = Date.now();
+    c.magazine = startReload(settleReload(c.magazine, now), now);
+    syncHud();
+  }, [syncHud]);
+
+  const swap = useCallback(() => {
+    const c = combatRef.current;
+    if (!c.on) return;
+    const record = getBackpackRecord();
+    const current = equippedWeaponEntry(record);
+    const nextUid = nextWeaponUid(itemsOfKind(record, 'weapon'), current ? current.uid : null);
+    if (!nextUid) return;
+    try {
+      updateBackpack((rec) => setActiveWeapon(rec, nextUid, realm));
+    } catch { /* pack unavailable — keep the current weapon */ }
+    c.magazine = createMagazine();
+    c.player.backpackWeapon = equippedWeaponEntry(getBackpackRecord());
+    syncHud();
+  }, [realm, syncHud]);
+
+  // Keep the saber viewmodel entry live; heartbeat for reload
+  // settle + hit-marker decay + stance changes the rig resolves.
+  useEffect(() => {
+    if (combatRef.current.on) combatRef.current.player.backpackWeapon = entry;
+  }, [entry]);
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (combatRef.current.on) {
+        // Hosts with a rig tick combat.time per frame; the
+        // heartbeat keeps the hit marker honest without one.
+        combatRef.current.time += 0.1;
+        syncHud();
+      }
+    }, 100);
+    return () => clearInterval(id);
+  }, [syncHud]);
+  useEffect(() => () => {
+    const c = combatRef.current;
+    if (c.fireTimer) clearInterval(c.fireTimer);
+  }, []);
+
+  return {
+    combatOn,
+    hud,
+    profile,
+    entry,
+    weapons,
+    facePath: entry ? backpackWeaponFacePath(entry) : backpackWeaponFacePath('firearm'),
+    combatRef,
+    toggle,
+    setMode,
+    aimDown,
+    aimUp,
+    aimCancel,
+    aimHoldEnd,
+    startFire,
+    stopFire,
+    fireOnce,
+    jump,
+    reload,
+    swap,
+    syncHud,
+  };
+}
+
+/** Props bundle for <AttackOrbCombat {...combat.hudProps} />. */
+export function combatHudProps(combat, anchor = {}) {
+  return {
+    combatOn: combat.combatOn,
+    aiming: combat.hud.aiming,
+    profile: combat.profile,
+    facePath: combat.facePath,
+    mag: combat.hud.mag,
+    magSize: COMBAT_NUMBERS.magSize,
+    reloading: combat.hud.reloading,
+    hitFlash: combat.hud.hitFlash,
+    canSwap: combat.weapons.length > 0,
+    onToggleCombat: combat.toggle,
+    onAimDown: combat.aimDown,
+    onAimUp: combat.aimUp,
+    onAimCancel: combat.aimCancel,
+    onFireDown: combat.startFire,
+    onFireUp: combat.stopFire,
+    onJump: combat.jump,
+    onReload: combat.reload,
+    onSwap: combat.swap,
+    ...anchor,
+  };
+}

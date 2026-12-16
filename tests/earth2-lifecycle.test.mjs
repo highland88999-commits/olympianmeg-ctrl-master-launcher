@@ -155,7 +155,7 @@ describe('the E2-0680 streamer set (Merlin’s “exploded shards” glance)', (
 // ---------------------------------------------------------------------------
 describe('dino kill rules — straight to the Land of the Dead (scene wiring)', () => {
   it('a hunter kill hides the body at once, and the carcass branch keeps it hidden', () => {
-    const shoot = scene.slice(scene.indexOf('function shootDino(a)'));
+    const shoot = scene.slice(scene.indexOf('function shootDino(a, shots = 1)'));
     assert.ok(shoot.includes('a.root.visible = false;'), 'the kill must hide the body at once');
     const branch = scene.slice(scene.indexOf("if (a.state === 'carcass') {"));
     assert.ok(branch.includes('a.root.visible = false;'), 'the carcass branch must keep the body hidden');
@@ -166,7 +166,7 @@ describe('dino kill rules — straight to the Land of the Dead (scene wiring)', 
     assert.ok(kill.includes('prey.root.visible = false;'), 'a predator kill must hide the body at once');
   });
   it('the kill still routes the soul and the respawn clock through the lifecycle', () => {
-    const shoot = scene.slice(scene.indexOf('function shootDino(a)'));
+    const shoot = scene.slice(scene.indexOf('function shootDino(a, shots = 1)'));
     assert.ok(shoot.includes('lifecycle.kill(a.id, clock.elapsedTime, a.root.position)'),
       'the soul still goes through lifecycle.kill');
     assert.ok(shoot.includes('spawnBones(boneDropPoint(a.root.position, walker, rng), carcass)'), 'the bones still spawn at the kill — clear of the body (dino death round, Dec 7, 2026)');

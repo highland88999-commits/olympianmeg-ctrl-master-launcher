@@ -129,6 +129,15 @@ import { OrbModel, OrbRig } from './OrbCraft';
 // mode's 3D seat (building, zombie figures, horn drops, tracer).
 import { umbrellaSites } from '@/lib/blade-runner/zombies';
 import { ZombiesScene } from '@/components/blade-runner/ZombiesScene';
+// COMBAT (Dec 15, 2026): Enyo's aim stance machine + the Alien/
+// Predator combat-effect renderer (projectile/slash/hit burst +
+// saber viewmodel) ride the street; the page owns the state in
+// combatRef, the rig applies stance scales/FOV/jump per frame and
+// reports vehicle position for ram damage.
+import { fovFor, lookScale, moveSpeedScale, setSprintHeld, updateAim } from '@/lib/enyo/aim';
+import { COMBAT_NUMBERS, sprintWanted } from '@/lib/blade-runner/combat';
+import { tickCombatEffects } from '@/lib/alien-predator/shared';
+import { CombatEffects } from '@/components/alien-predator/shared-scene';
 // TERRAIN (Dec 6): ground texture data + draw lists (seeded, node-safe);
 // the painters below only execute them.
 import {
@@ -709,9 +718,9 @@ function Ground({ world }) {
             map={streetTex.get(city.key)}
             emissiveMap={streetTex.get(city.key)}
             emissive="#ffffff"
-            emissiveIntensity={0.15}
+            emissiveIntensity={0.3}
             roughness={0.18}
-            metalness={0.6}
+            metalness={0.25}
           />
         </mesh>
       ))}
@@ -3249,7 +3258,7 @@ function ProjectionLights({ world }) {
 
 // --- the scene --------------------------------------------------------------
 
-export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinnerRef, orbRef, onOrbLand, onRegion, onHud, reduced, rigFrameRef, cameraRef, interiorRef, interiorFadeRef, mountedInteriorsRef, projectionRef, cutoffRef, vaultOrbs, vaultForming, vaultSlottedId, zombiesRef }) {
+export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinnerRef, orbRef, onOrbLand, onRegion, onHud, reduced, rigFrameRef, cameraRef, interiorRef, interiorFadeRef, mountedInteriorsRef, projectionRef, cutoffRef, vaultOrbs, vaultForming, vaultSlottedId, zombiesRef, combatRef }) {
   const umbrella = useMemo(() => umbrellaSites(), []);
   // ZOMBIES: the seeded buildings overlapping each Umbrella site are
   // suppressed — visually (the city fabric never instances them) and
@@ -3349,7 +3358,40 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       scene.fog.density = insideFog ? 0.0004 : FOG_DENSITY;
     }
 
+    // Combat effect records tick per frame (0.3 s tracers must
+    // never wait on a 10 Hz logic tick); the combat clock is
+    // seconds, the shared renderer's convention.
+    const combat = combatRef && combatRef.current;
+    if (combat) {
+      combat.time += clampedDt;
+      tickCombatEffects(combat, clampedDt);
+    }
+
     if (mode === 'walk') {
+      // COMBAT stance (Enyo aim.js): sprint from the stick pushed
+      // past 0.92 forward (or Shift), firing cancels it inside the
+      // machine; ADS slows the look + the feet and zooms the FOV.
+      const combatOn = !!(combat && combat.on && !(interiorRef && interiorRef.current.buildingId));
+      let aimLookScale = 1;
+      let aimMoveScale = 1;
+      if (combat) {
+        if (combatOn) {
+          setSprintHeld(combat.aim, sprintWanted({
+            fwd: input.fwd || 0, strafe: input.strafe || 0, run: !!input.run,
+          }));
+          updateAim(combat.aim, clampedDt);
+          aimLookScale = lookScale(combat.aim);
+          aimMoveScale = moveSpeedScale(combat.aim);
+        }
+        input.sprinting = combatOn && combat.aim.sprinting;
+        const targetFov = combatOn
+          ? fovFor({ adsFov: COMBAT_NUMBERS.adsFov }, combat.aim.blend, COMBAT_NUMBERS.hipFov)
+          : COMBAT_NUMBERS.hipFov;
+        if (Math.abs(camera.fov - targetFov) > 0.01) {
+          camera.fov = targetFov;
+          camera.updateProjectionMatrix();
+        }
+      }
       // Look: consume the accumulated drag delta. Yaw turns the
       // walker; pitch is the held look-up/down (lookPitchStep,
       // hub ±84°, stays where left). FINGER-FOLLOWS (Merlin,
@@ -3357,8 +3399,8 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       // right, so yaw SUBTRACTS — the three.js rig's yaw+ is
       // look-left (Nov 16 universal law, pinned in
       // tests/drag-look-direction.test.mjs).
-      playerRef.current.yaw -= (input.lookDx || 0) * 0.0035;
-      lookPitchRef.current = lookPitchStep(lookPitchRef.current, input.lookDy || 0);
+      playerRef.current.yaw -= (input.lookDx || 0) * 0.0035 * aimLookScale;
+      lookPitchRef.current = lookPitchStep(lookPitchRef.current, (input.lookDy || 0) * aimLookScale);
       input.lookDx = 0;
       input.lookDy = 0;
       // ZOMBIES horns: the speed horn multiplies walk/run speed and
@@ -3366,8 +3408,9 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       const zState = zombiesRef && zombiesRef.current;
       const zActive = !!(zState && zState.session && zState.session.phase !== 'ended');
       const canRun = !zActive || (zState.stamina ?? 1) > 0;
-      const speed = (input.run && canRun ? RUN_SPEED : WALK_SPEED)
-        * (zActive ? (zState.speedMultiplier || 1) : 1);
+      const speed = (((input.run || input.sprinting) && canRun) ? RUN_SPEED : WALK_SPEED)
+        * (zActive ? (zState.speedMultiplier || 1) : 1)
+        * aimMoveScale;
       const fx = -Math.sin(playerRef.current.yaw);
       const fz = -Math.cos(playerRef.current.yaw);
       const rx = Math.cos(playerRef.current.yaw);
@@ -3483,7 +3526,13 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
           const ground = roofHeightAt(next.x, next.z, allBuildings, playerRef.current.y ?? 0);
           let wy = playerRef.current.y ?? 0;
           let vy = playerRef.current.vy ?? 0;
-          if (wy > ground) {
+          // COMBAT JUMP (Enyo JUMP_V): grounded impulse only — the
+          // gravity below carries the arc, roofs included.
+          if (input.jumpQueued) {
+            input.jumpQueued = false;
+            if (wy <= ground + 0.01 && vy === 0) vy = COMBAT_NUMBERS.jumpVelocityMps;
+          }
+          if (wy > ground || vy > 0) {
             vy -= 22 * clampedDt;
             wy += vy * clampedDt;
             if (wy <= ground) { wy = ground; vy = 0; }
@@ -3610,7 +3659,15 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       playerRef.current.x = next.x;
       playerRef.current.z = next.z;
       playerRef.current.yaw = next.yaw;
+      // VEHICLE RAM: report the spinner for collision damage.
+      if (combat && combat.onVehicleRam) {
+        combat.onVehicleRam({ x: next.x, y: next.y, z: next.z, speed: next.speed });
+      }
     } else if (mode === 'orb') {
+      if (combat && combat.onVehicleRam && orbRef && orbRef.current) {
+        const o = orbRef.current;
+        combat.onVehicleRam({ x: o.x, y: o.y, z: o.z, speed: o.speed });
+      }
       // The OrbRig owns the camera in orb mode (first person inside
       // the bubble); this frame only feeds the HUD below.
     }
@@ -3697,7 +3754,7 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
   return (
     <>
     <group ref={streetGroupRef}>
-      <ambientLight color="#25324a" intensity={0.55} />
+      <ambientLight color="#3a4a6b" intensity={1.0} />
       <directionalLight color="#8fb0d8" intensity={0.5} position={[120, 260, -80]} />
       {/* Render cutoff: a city's light mounts only with the city. */}
       {world.cities.map((city) => (
@@ -3752,6 +3809,8 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       {/* ZOMBIES: Umbrella buildings + horde + horn drops. Inside the
           street group, so it hides while the walker is in an interior. */}
       <ZombiesScene zombiesRef={zombiesRef} activeCityKeys={activeCityKeys} reduced={reduced} />
+      {/* Combat effects: projectile/slash/hit burst + saber in hand. */}
+      {combatRef && <CombatEffects gameRef={combatRef} />}
       {/* Interior portal frames — on the street, on each
           building's sign face. They hide with the street while inside. */}
       {/* Render cutoff: a portal frame mounts only with its city — it

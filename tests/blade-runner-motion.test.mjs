@@ -128,8 +128,8 @@ test('HUD mode label reads from MODE_LABEL with the string mode', () => {
 
 test('walk look accumulates yaw from lookDx and the camera follows it', () => {
   assert.ok(
-    sceneSrc.includes('playerRef.current.yaw += (input.lookDx || 0) * 0.0035;'),
-    'walk branch adds the drag delta to the yaw',
+    sceneSrc.includes('playerRef.current.yaw -= (input.lookDx || 0) * 0.0035 * aimLookScale;'),
+    'walk branch subtracts the drag delta (finger-follows; ADS look scale Dec 15)',
   );
   assert.ok(
     sceneSrc.includes('input.lookDx = 0;'),

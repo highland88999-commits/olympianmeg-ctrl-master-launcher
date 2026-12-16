@@ -145,7 +145,9 @@ export default function ZombiesHud({ hud, mode, onFire, onExit, onRestart, contr
       </div>
 
       {/* FIRE — plain circle orb, only while zombies are active and
-          the player is on foot. Sits left of the mode-orb column. */}
+          the player is on foot. Sits left of the ATTACK orb (Dec 15,
+          2026); in combat mode this orb stands down and the combat
+          FIRE takes over (controlsHidden). */}
       {hud.active && onFoot && (
         <OrbButton
           ariaLabel="Fire at the zombies"
@@ -156,7 +158,7 @@ export default function ZombiesHud({ hud, mode, onFire, onExit, onRestart, contr
           onPointerUp={stopFireRepeat}
           onPointerLeave={stopFireRepeat}
           onPointerCancel={stopFireRepeat}
-          style={{ position: 'absolute', right: 92, bottom: 96, zIndex: 30 }}
+          style={{ position: 'absolute', right: 100, bottom: 96, zIndex: 30 }}
         >
           <span aria-hidden="true" style={{ fontSize: 24, lineHeight: 1 }}>◎</span>
           <span style={{ fontSize: 10 }}>FIRE</span>
@@ -171,7 +173,7 @@ export default function ZombiesHud({ hud, mode, onFire, onExit, onRestart, contr
           size={52}
           art={BRZ_ORB_FACES.base}
           onClick={onExit}
-          style={{ position: 'absolute', right: 104, bottom: 184, zIndex: 30 }}
+          style={{ position: 'absolute', right: 112, bottom: 184, zIndex: 30 }}
         />
       )}
 

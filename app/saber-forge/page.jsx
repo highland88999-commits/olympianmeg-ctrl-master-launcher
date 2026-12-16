@@ -256,13 +256,22 @@ export default function SaberForgePage() {
   return (
     <main
       style={{
-        minHeight: '100dvh', color: INK, padding: '18px 16px 110px',
+        // Sticky preview (Merlin, Dec 15, 2026 forge footage): the
+        // page is a fixed-height column — header + preview bench
+        // pinned at the top, the parts menu below scrolls on its
+        // own, so the preview never scrolls away while choosing.
+        height: '100dvh', display: 'flex', flexDirection: 'column',
+        overflow: 'hidden', boxSizing: 'border-box',
+        color: INK, padding: '18px 16px 0',
         background: `linear-gradient(180deg, rgba(4,8,14,0.88), rgba(4,8,14,0.96)), url(${SABER_FORGE_ART.backdrop}), url(${PACK_CARD_SABER})`,
         backgroundSize: 'cover', backgroundPosition: 'center',
       }}
     >
-      <div style={{ maxWidth: 560, margin: '0 auto' }}>
-        <header style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+      <div style={{
+        maxWidth: 560, margin: '0 auto', width: '100%', flex: 1, minHeight: 0,
+        display: 'flex', flexDirection: 'column',
+      }}>
+        <header style={{ display: 'flex', alignItems: 'center', gap: 14, flexShrink: 0 }}>
           <Link
             href="/"
             aria-label="Leave the lightsaber forge"
@@ -285,10 +294,11 @@ export default function SaberForgePage() {
           </div>
         </header>
 
-        {/* Preview bench. */}
+        {/* Preview bench — pinned: never scrolls away. */}
         <div
+          data-testid="saber-forge-preview-bench"
           style={{
-            marginTop: 16, borderRadius: 20, padding: '10px 12px 4px',
+            marginTop: 16, borderRadius: 20, padding: '10px 12px 4px', flexShrink: 0,
             border: `1px solid ${accent}66`,
             background: `radial-gradient(circle at 50% 30%, ${accent}26, rgba(6,10,16,0.92) 68%), url(${SABER_FORGE_ART.bench})`,
             backgroundSize: 'cover', backgroundPosition: 'center',
@@ -302,6 +312,14 @@ export default function SaberForgePage() {
           </p>
         </div>
 
+        {/* Parts menu — scrolls independently under the preview. */}
+        <div
+          data-testid="saber-forge-menu"
+          style={{
+            flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain',
+            paddingBottom: 110, scrollbarWidth: 'thin',
+          }}
+        >
         <label style={{ display: 'block', marginTop: 16, fontSize: 12, letterSpacing: '0.22em', color: DIM }}>
           NAME YOUR SABER
           <input
@@ -500,6 +518,7 @@ export default function SaberForgePage() {
             </Link>{' '}
             still forge at the Weapons Forge.
           </p>
+        </div>
         </div>
       </div>
     </main>

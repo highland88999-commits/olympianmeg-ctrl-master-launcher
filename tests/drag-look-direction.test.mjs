@@ -165,7 +165,7 @@ test('applyLook (world + babel) and applyWorldLook (Earth 2): drag right looks r
 
 test('Blade Runner: walk / train / fly yaw SUBTRACT the drag (finger-follows)', () => {
   const src = read('app/blade-runner/world3d.js');
-  assert.ok(src.includes('playerRef.current.yaw -= (input.lookDx || 0) * 0.0035;'), 'walk: drag right decreases yaw (look right)');
+  assert.ok(src.includes('playerRef.current.yaw -= (input.lookDx || 0) * 0.0035 * aimLookScale;'), 'walk: drag right decreases yaw (look right; ADS look scale Dec 15)');
   assert.ok(!src.includes('playerRef.current.yaw += (input.lookDx || 0) * 0.0035;'), 'walk: the inverted yaw += is gone');
   assert.ok(src.includes('trainLookRef.current -= (input.lookDx || 0) * 0.0035;'), 'train ride: drag right decreases the look offset');
   assert.ok(!src.includes('trainLookRef.current += (input.lookDx || 0) * 0.0035;'), 'train ride: the inverted += is gone');

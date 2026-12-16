@@ -328,10 +328,10 @@ test('the database holds all 423 textures, unique ids, known statuses', () => {
   // platform — dark blue metallic)
   // + 36 Jupiter 1 graphics (registered Dec 8 ~09:00: planet 5 +
   // stations 5 + plots 4 + rigs 7 + crewdeck 3 + depot 2 + menu 10).
-  assert.equal(TEXTURE_DATABASE.length, 423);
+  assert.equal(TEXTURE_DATABASE.length, 978); // 867 + 111 god-planets (Dec 15; 24 exteriors superseded in place)
 
   const ids = TEXTURE_DATABASE.map((t) => t.id);
-  assert.equal(new Set(ids).size, 423, 'ids are unique');
+  assert.equal(new Set(ids).size, 978, 'ids are unique');
 
   for (const t of TEXTURE_DATABASE) {
     // A procedural entry (ghost-aura) has no file and no md5 —
@@ -361,10 +361,10 @@ test('the database holds all 423 textures, unique ids, known statuses', () => {
   // on them (wraps wired in lib/ships/wraps.js) — and the 4 Venus
   // Port wraps, registered so this round can build on them (wraps
   // wired in lib/ships/venus-port.js).
-  assert.equal(texturesByStatus('current').length, 353);
+  assert.equal(texturesByStatus('current').length, 833);
 
   assert.equal(texturesByStatus('alternate').length, 2);
-  assert.equal(texturesByStatus('unassigned').length, 32);
+  assert.equal(texturesByStatus('unassigned').length, 143); // +111 god-planets awaiting surface wiring
 });
 
 test('every database file is in the tree and byte-identical to its catalog md5 (and to Merlin\'s original where one exists)', () => {

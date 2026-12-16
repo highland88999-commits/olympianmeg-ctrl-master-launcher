@@ -40,7 +40,7 @@ test('rain: catalog drop sprite, mirrored both axes, alphaTest, shimmer', () => 
 });
 
 test('zombie kill -> Land of the Dead arrival named by type, origin blade-runner', () => {
-  assert.match(page, /recordSoulArrival\(\{\s*kind: 'monster',\s*name: \(ZOMBIE_TYPES\[hit\.zombie\.type\] \|\| \{\}\)\.name \|\| 'Zombie',\s*origin: 'blade-runner',/);
+  assert.match(page, /recordSoulArrival\(\{\s*kind: 'monster',\s*name: \(ZOMBIE_TYPES\[zombie\.type\] \|\| \{\}\)\.name \|\| 'Zombie',\s*origin: 'blade-runner',/);
   for (const t of Object.values(ZOMBIE_TYPES)) assert.ok(t.name, 'every type names its soul');
   // Player downed -> user arrival, once per session.
   assert.match(page, /hurt\.downed && !z\.downedSoulRecorded/);
@@ -102,7 +102,7 @@ test('overlaps: panels stand controls down; pill capped single-line', () => {
   assert.match(page, /touchUI && entered && !pickerOpen && !soulOpen && !packOpen && !vaultPanelOpen/, 'stick stands down');
   assert.match(page, /olympus:game-orbs/, 'Concourse orb yields to the mode column');
   assert.match(page, /compassOverlayOpen/, 'top row stands down under compass overlay');
-  assert.match(page, /controlsHidden=\{soulOpen \|\| packOpen \|\| vaultPanelOpen\}/);
+  assert.match(page, /controlsHidden=\{soulOpen \|\| packOpen \|\| vaultPanelOpen \|\| combatOn\}/);
   assert.match(hud, /controlsHidden = false/);
   assert.match(hud, /const onFoot = mode === 'walk' && !controlsHidden;/);
   assert.match(hud, /width: 34/, 'bars narrower');

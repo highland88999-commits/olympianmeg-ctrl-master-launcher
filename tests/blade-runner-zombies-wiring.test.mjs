@@ -191,7 +191,7 @@ test('source wiring: page, world3d, scene, HUD', () => {
     'mergeTrigger(z.trigger, incoming, now)',
     'updateBackpack((rec) => addItem(rec, got.backpackItem))',
     'siteAtPortal(umbrellaSites(), player)',
-    "if (key === 'e') fireZombies();",
+    "if (key === 'e') { if (combatRef.current.on) combat.fireOnce(); else fireZombies(); }",
     'get zombies()',
     'get zombieSites()',
     'setTimeout(() => setInfoHidden(true), 7000)',

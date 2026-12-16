@@ -149,7 +149,7 @@ describe('jupiter-2 creature panel', () => {
     assert.ok(j2.includes("mode === 'walk' && !selected"), 'page JUMP hides while selected');
     const scene = read('../components/jupiter2/Jupiter2Scene.jsx');
     assert.ok(scene.includes('!riding && onFire && !panelOpen'), 'scene FIRE hides while panelOpen');
-    assert.ok(scene.includes('{!selectedId && (') && scene.includes('BackpackHud'), 'BACKPACK hides while selected');
+    assert.ok(scene.includes('{!selectedId && !combat.combatOn && (') && scene.includes('BackpackHud'), 'BACKPACK hides while selected');
   });
 });
 

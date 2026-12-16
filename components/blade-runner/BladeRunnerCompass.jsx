@@ -31,11 +31,13 @@
 import { useMemo } from 'react';
 import { compassMarkers, compassTicks, compassPoint } from '@/lib/mars2/compass';
 import { bladeRunnerCompassTargets, brCompassMarkerColor } from '@/lib/blade-runner/compass-targets';
+import { clampCompassXFrac, deconflictCompassMarkers } from '@/lib/blade-runner/combat';
 
-/** The compass strip's height. */
-export const BR_COMPASS_H_PX = 46;
+/** The compass strip's height. 56 since Dec 15, 2026: at 46 the
+ *  marker labels clipped ~2 px against the strip's bottom edge. */
+export const BR_COMPASS_H_PX = 56;
 /** How far the top controls shift down to clear the strip. */
-export const BR_COMPASS_TOP_OFFSET_PX = 54;
+export const BR_COMPASS_TOP_OFFSET_PX = 64;
 
 const ACCENT = '#00e5ff';
 const MARKER_KIND_LABEL = {
@@ -75,6 +77,13 @@ export default function BladeRunnerCompass({
     return compassMarkers({ headingDeg, position, targets, halfWidthDeg: 60 });
   }, [headingDeg, position, targets]);
 
+  // Deconfliction (Dec 15, 2026): WALLACE stands at the Gold City
+  // centre, so its pin and the GOLD diamond share a bearing from
+  // everywhere and their labels sat on each other. Colliding
+  // markers yield — building pin over city diamond, nearer over
+  // farther (lib/blade-runner/combat.js).
+  const stripMarkers = useMemo(() => deconflictCompassMarkers(markers), [markers]);
+
   const ticks = useMemo(() => compassTicks(headingDeg, 60, 15, 45), [headingDeg]);
 
   const guided = guidanceId ? markers.find((m) => m.id === guidanceId) || null : null;
@@ -103,13 +112,13 @@ export default function BladeRunnerCompass({
       </div>
       {/* Centre caret — dead ahead. */}
       <div aria-hidden="true" style={{
-        position: 'absolute', left: '50%', top: 2, transform: 'translateX(-50%)',
+          position: 'absolute', left: '50%', top: 3, transform: 'translateX(-50%)',
         color: ACCENT, fontSize: 10, lineHeight: 1, zIndex: 2,
       }}>▼</div>
       {/* Bearing ticks. */}
       {ticks.map((t) => (
         <div key={t.bearing} aria-hidden="true" style={{
-          position: 'absolute', left: `${t.xFrac * 100}%`, top: t.major ? 14 : 20,
+          position: 'absolute', left: `${t.xFrac * 100}%`, top: t.major ? 16 : 22,
           transform: 'translateX(-50%)', textAlign: 'center', pointerEvents: 'none',
         }}>
           <div style={{
@@ -124,7 +133,7 @@ export default function BladeRunnerCompass({
       {/* City markers — diamonds, cyan teal / gold / orange.
           Building markers — ROUND pins in their city's colour, with
           the building name. Different shape, never confused. */}
-      {markers.filter((m) => !m.offscreen).map((m) => {
+      {stripMarkers.map((m) => {
         const color = brCompassMarkerColor(m);
         const isBuilding = m.kind === 'building';
         const isGuided = guided && guided.id === m.id;
@@ -138,7 +147,8 @@ export default function BladeRunnerCompass({
             aria-pressed={isSelected}
             title={`${m.label} — ${m.distance} ${m.point}`}
             style={{
-              position: 'absolute', left: `${m.xFrac * 100}%`, top: 22,
+              // Edge clamp: the whole label stays on the strip.
+              position: 'absolute', left: `${clampCompassXFrac(m.xFrac) * 100}%`, top: 26,
               transform: 'translateX(-50%)', zIndex: 3,
               width: 22, height: 22, padding: 0, cursor: 'pointer',
               background: 'transparent', border: 'none',

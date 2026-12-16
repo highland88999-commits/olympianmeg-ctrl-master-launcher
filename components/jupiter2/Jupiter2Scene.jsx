@@ -90,6 +90,14 @@ import { useOrbDock } from '@/components/world/useOrbDock';
 // the store (useBackpack / equippedWeaponEntry), the Hollow
 // Earth / Middle-earth pattern.
 import BackpackHud from '@/components/backpack/BackpackHud';
+// UNIVERSAL COMBAT (Merlin, Dec 15, 2026 19:43): the ATTACK orb +
+// Enyo COD buttons, one system every realm mounts. On foot it
+// replaces the old FIRE orb; FIRE is hooked to the equipped
+// weapon type, the bolt + hit marker are the shot/hit indicators,
+// and the speeder rams creatures for speed-scaled damage.
+import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
+import { combatHudProps, useCombatMode } from '@/components/combat/useCombatMode';
+import { combatConeRad, vehicleRamDamage } from '@/lib/combat/core';
 import { useBackpack } from '@/lib/backpack/store';
 import { equippedWeaponEntry, equippedDamageForSlot, weaponHand } from '@/lib/backpack/backpack';
 import { JUPITER2_ORB_SIZES } from '@/lib/jupiter2/hud-layout';
@@ -1527,7 +1535,7 @@ export function Jupiter2RealmContent(props) {
 
 export default function Jupiter2Scene({
   timeOfDay = 0.32, mode = 'walk', inputRef, onSelect, selectedId, jumpRef, shootRef = null,
-  stageSize = null, exclusions = null, sound = null,
+  stageSize = null, exclusions = null, sound = null, onCombatChange = null,
 }) {
   const [ready, setReady] = useState(false);
   const speederRef = useRef(createSpeederState());
@@ -1738,21 +1746,26 @@ export default function Jupiter2Scene({
   // 'user' — so the brain tick records the kill and drops the
   // elemental orb exactly like a blaster kill. The cyan bolt draws
   // through blasterRef, the same line the speeder shot wears.
-  const fireOnFoot = () => {
+  const fireOnFoot = (profile = null, aiming = false) => {
     const sp = speederRef.current;
     if (sp.summoned && sp.mounted) return { ok: false, reason: 'riding' };
     const now = Date.now();
     const equipped = equippedRef.current;
     const hand = equipped ? weaponHand(equipped) : null;
-    if (!equipped || !hand) {
+    // Universal combat path: the profile carries damage/range/cone
+    // (unequipped = the native street blaster, never a dead orb).
+    // Legacy F-key path keeps the old spec + no-weapon notice.
+    if (!profile && (!equipped || !hand)) {
       showNotice('⚔ NO WEAPON EQUIPPED — OPEN THE BACKPACK');
       return { ok: false, reason: 'no-weapon' };
     }
-    const melee = hand === 'melee';
-    const dmg = equippedDamageForSlot(equipped, hand) ?? 20;
-    const range = melee ? 2.4 : 40;
-    const arcCos = Math.cos(melee ? 1.22 : 0.21);
-    const cooldownMs = melee ? 450 : 800;
+    const melee = profile ? profile.hand === 'melee' : hand === 'melee';
+    const dmg = profile ? profile.damage : (equippedDamageForSlot(equipped, hand) ?? 20);
+    const range = profile ? profile.range : (melee ? 2.4 : 40);
+    const arcCos = profile
+      ? Math.cos(combatConeRad(profile, aiming))
+      : Math.cos(melee ? 1.22 : 0.21);
+    const cooldownMs = profile ? 0 : (melee ? 450 : 800); // hook paces universal fire
     if (now - lastFootStrikeRef.current < cooldownMs) return { ok: false, reason: 'cooldown' };
     lastFootStrikeRef.current = now;
     const feet = walkerStateRef.current.feet;
@@ -1817,6 +1830,59 @@ export default function Jupiter2Scene({
     const sp = speederRef.current;
     return (sp.summoned && sp.mounted) ? fireBlaster() : fireOnFoot();
   };
+
+  // UNIVERSAL COMBAT: ATTACK orb + Enyo set on foot. The bolt
+  // (blasterRef.lastShot) is the shot indicator; the hook stamps
+  // the hit marker from fireOnFoot's hit result.
+  const combat = useCombatMode({
+    realm: 'jupiter-2',
+    canFire: () => !(speederRef.current.summoned && speederRef.current.mounted),
+    onJump: () => { if (jumpRef) jumpRef.current = true; },
+    onFire: (profile, aiming) => fireOnFoot(profile, aiming),
+  });
+  useEffect(() => {
+    if (onCombatChange) onCombatChange(combat.combatOn);
+  }, [combat.combatOn, onCombatChange]);
+  // Riding or a creature panel leaves combat clean.
+  useEffect(() => {
+    if (combat.combatOn && (riding || selectedId || mode === 'orbit')) combat.setMode(false);
+  }, [combat, riding, selectedId, mode]);
+
+  // SPEEDER RAM (Dec 15, 2026): hitting a monster/demobat with the
+  // speeder damages it, speed-scaled, per-creature cooldown. The
+  // brain tick records the kill + soul arrival like any user kill.
+  useEffect(() => {
+    const id = setInterval(() => {
+      const sp = speederRef.current;
+      if (!sp.summoned || !sp.mounted) return;
+      const damage = vehicleRamDamage(Math.abs(sp.speed || 0));
+      if (!damage) return;
+      const creatures = creaturesRef.current;
+      if (!creatures) return;
+      const ground = spherePointFromDeck(sp.x, sp.z);
+      const now = Date.now();
+      const c = combat.combatRef.current;
+      const all = [
+        ...creatures.monsters.map((cr) => ({ ...cr, map: 'monsters' })),
+        ...creatures.bats.map((cr) => ({ ...cr, map: 'bats' })),
+      ];
+      for (const cr of all) {
+        const entry = (brainRef.current[cr.map] || {})[cr.id];
+        if (!entry || entry.dead || entry.hp <= 0) continue;
+        if (now - (c.ramLastHitById[cr.id] || 0) < 900) continue;
+        const p = cr.group.position;
+        const d = Math.hypot(p.x - ground.x, p.y - ground.y, p.z - ground.z);
+        if (d > 3.2) continue;
+        c.ramLastHitById[cr.id] = now;
+        const res = applyBlasterHit(entry, damage);
+        entry.hp = res.hp;
+        entry.lastStriker = 'user';
+        showNotice(`🛸 RAM! -${damage} HP`);
+      }
+    }, 60);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ── the deck trade (Merlin, Nov 16 ~01:16) ──
   // Buys spend orbs from the wallet (any mix, storm → dragon →
@@ -2326,7 +2392,12 @@ export default function Jupiter2Scene({
           {notice.text}
         </div>
       )}
-      {mode !== 'orbit' && <Jupiter2TouchControls inputRef={inputRef} riding={riding} onShoot={fireBlaster} onFire={fireOnFoot} panelOpen={!!selectedId} orbDock={dock} />}
+      {mode !== 'orbit' && <Jupiter2TouchControls inputRef={inputRef} riding={riding} onShoot={fireBlaster} onFire={null} panelOpen={!!selectedId} orbDock={dock} />}
+      {/* UNIVERSAL ATTACK orb + combat set — on foot, prime slot
+          where FIRE sat (bottom 12 / right 12). */}
+      {mode !== 'orbit' && !riding && !selectedId && (
+        <AttackOrbCombat {...combatHudProps(combat, { bottom: 12, right: 12 })} />
+      )}
       {/* speeder summon / dismount / deck trade — FREE-FLOATING orbs
           now (Merlin, Nov 16 ~02:35 — the Hollow Earth mirror): the
           top-left column container is GONE. Each orb drags on its
@@ -2408,7 +2479,7 @@ export default function Jupiter2Scene({
               88 + 76 + 12 gap = bottom 176); draggable from there,
               its spot persists per user. Hidden while a creature
               panel owns the bottom of the stage, like JUMP. */}
-          {!selectedId && (
+          {!selectedId && !combat.combatOn && (
             <div style={{ position: 'absolute', right: 12, bottom: 176, zIndex: 10 }}>
               <BackpackHud realm="jupiter-2" realmLabel="Jupiter 2" combatApplies docked />
             </div>

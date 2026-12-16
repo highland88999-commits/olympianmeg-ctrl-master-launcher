@@ -93,6 +93,25 @@ import { loadSoulControlState, saveSoulControlState, starsFor, furyFor } from '@
 import { recordSoulArrival } from '@/lib/land-of-the-dead/souls';
 import { dispatchMurderDrones } from '@/lib/soul-control/dispatch';
 import BackpackHud from '@/components/backpack/BackpackHud';
+// ATTACK ORB + ENYO COMBAT (Merlin, Dec 15, 2026 19:23): the bottom-
+// right ATTACK orb wears the equipped weapon's class face and kicks
+// in Enyo's COD combat buttons (AIM/FIRE/JUMP/RELOAD/SWAP). Weapon
+// profile from the one bridge (backpackWeaponProfile via combat.js),
+// stance machine is Enyo's lib/enyo/aim.js as-is, effects are the
+// Alien/Predator combat records. Vehicle ram damage (19:24) rides
+// the same kill wiring: soul heat + Land of the Dead.
+import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
+import { combatHudProps, useCombatMode } from '@/components/combat/useCombatMode';
+import {
+  combatConeRad,
+  combatProfile,
+  combatShotEndpoint,
+  combatShotOrigin,
+  saberGuardBlocks,
+  vehicleRamHits,
+} from '@/lib/blade-runner/combat';
+import { pushCombatEffect } from '@/lib/alien-predator/shared';
+import { equippedWeaponEntry } from '@/lib/backpack/backpack';
 
 // R3F scene loads client-side only (WebGL).
 // loading MUST be () => null: this component renders INSIDE the <Canvas>,
@@ -188,6 +207,61 @@ export default function BladeRunnerPage() {
   const presenceRef = useRef(null);
   const [zombiesHud, setZombiesHud] = useState(null);
   const zombiesHudJsonRef = useRef('');
+  // COMBAT MODE (Dec 15, 2026): the UNIVERSAL attack-orb system
+  // (components/combat/useCombatMode.js + AttackOrbCombat.jsx) —
+  // ATTACK toggles Enyo's COD buttons, hooked to the equipped
+  // weapon type. This page owns only targeting/damage (onFire
+  // below) and the vehicle ram; stance/magazine/swap live in the
+  // hook. combatRef.player.backpackWeapon feeds the saber
+  // viewmodel — set only while combat is on.
+  const [insideInterior, setInsideInterior] = useState(false);
+  const applyZombieDamageRef = useRef(null);
+  const combat = useCombatMode({
+    realm: 'blade-runner',
+    canFire: () => modeRef.current === 'walk' && !interiorRef.current.buildingId,
+    onJump: () => { inputRef.current.jumpQueued = true; },
+    onFire: (profile, aiming) => {
+      const c = combatRef.current;
+      const player = playerRef.current;
+      const z = zombiesRef.current;
+      const origin = combatShotOrigin(player);
+      const hit = z.session && z.session.phase !== 'ended'
+        ? pickFireTarget(z.session.zombies, z.positions, player, {
+          rangeM: profile.range,
+          coneRad: combatConeRad(profile, aiming),
+        })
+        : null;
+      if (!hit) {
+        // Honest miss: the shot flies past, nothing pretends.
+        pushCombatEffect(c, {
+          weaponClass: profile.weaponClass || 'firearm',
+          from: origin,
+          to: combatShotEndpoint(player, profile.hand === 'melee' ? 2.4 : Math.min(profile.range, 24)),
+          hit: false,
+          colour: profile.bladeColour,
+          bladeLength: profile.bladeLengthM,
+        });
+        return { hit: false };
+      }
+      const me = z.session.players[ZOMBIES_PLAYER_ID];
+      const damage = playerHitDamage(me.hornCounts, profile.damage);
+      pushCombatEffect(c, {
+        weaponClass: profile.weaponClass || 'firearm',
+        from: origin,
+        to: { x: hit.x, y: ((player.y) || 0) + 1.35, z: hit.z },
+        hit: true,
+        damage,
+        targetId: hit.zombie.id,
+        colour: profile.bladeColour,
+        bladeLength: profile.bladeLengthM,
+      });
+      if (applyZombieDamageRef.current) applyZombieDamageRef.current(hit.zombie, damage, Date.now());
+      return { hit: true };
+    },
+  });
+  const combatRef = combat.combatRef;
+  const combatOn = combat.combatOn;
+  const equippedProfile = combat.profile;
 
   // WORLD PERSISTENCE (shared player-state record): base is the Teal
   // station spawn; return-to-base only on foot on the street, never
@@ -490,6 +564,95 @@ export default function BladeRunnerPage() {
     } catch { /* fury check never breaks a kill */ }
   }, []);
 
+  // One kill path for every weapon: fire, combat fire and vehicle
+  // ram all land here, so points/drops/soul heat/Omega Fury can
+  // never drift between them.
+  const applyZombieDamage = useCallback((zombie, damage, now, verb = '') => {
+    const z = zombiesRef.current;
+    if (!z.session || z.session.phase === 'ended') return null;
+    z.flashById[zombie.id] = now;
+    const result = damageZombie(z.session, zombie.id, damage, {
+      playerId: ZOMBIES_PLAYER_ID,
+      nowMs: now,
+    });
+    z.session = result.session;
+    if (result.killed) {
+      delete z.positions[zombie.id];
+      z.notice = `${verb}+${result.pointsAwarded} pts${result.drop ? ` — ${HORNS[result.drop.horn].name} dropped` : ''}`;
+      z.noticeUntil = now + 3500;
+      try {
+        recordSoulArrival({
+          kind: 'monster',
+          name: (ZOMBIE_TYPES[zombie.type] || {}).name || 'Zombie',
+          origin: 'blade-runner',
+          diedAt: now,
+        });
+      } catch { /* a soul record never breaks a kill */ }
+      checkOmegaFury(now);
+    } else if (verb) {
+      z.notice = `${verb}-${damage} hp`;
+      z.noticeUntil = now + 1800;
+    }
+    syncZombiesHud();
+    return result;
+  }, [syncZombiesHud, checkOmegaFury]);
+
+  // VEHICLE RAM (Merlin, Dec 15 19:24): the rig calls this per
+  // frame while flying the spinner / riding the orb; speed-scaled
+  // damage, per-creature cooldown, hit burst + marker, kills feed
+  // the same soul wiring. Throttled here so the session work runs
+  // at most every 60 ms however fast the rig frames.
+  const onVehicleRam = useCallback((vehicle) => {
+    const z = zombiesRef.current;
+    if (!z.session || z.session.phase === 'ended') return;
+    const now = Date.now();
+    const c = combatRef.current;
+    if (now - c.ramCheckedAt < 60) return;
+    c.ramCheckedAt = now;
+    const creatures = z.session.zombies.map((zb) => {
+      const pos = z.positions[zb.id] || zb;
+      return { id: zb.id, x: pos.x, z: pos.z, zombie: zb };
+    });
+    const hits = vehicleRamHits({
+      vehicle, creatures, lastHitById: c.ramLastHitById, nowMs: now,
+    });
+    for (const hit of hits) {
+      c.ramLastHitById[hit.id] = now;
+      const creature = creatures.find((cr) => cr.id === hit.id);
+      pushCombatEffect(c, {
+        weaponClass: 'cannon',
+        from: { x: vehicle.x, y: (vehicle.y || 0) + 1, z: vehicle.z },
+        to: { x: hit.x, y: 1.1, z: hit.z },
+        hit: true,
+        damage: hit.damage,
+        targetId: hit.id,
+      });
+      if (creature) applyZombieDamage(creature.zombie, hit.damage, now, 'RAM! ');
+    }
+    if (hits.length) combat.syncHud();
+  }, [applyZombieDamage, combat]);
+
+  useEffect(() => {
+    combatRef.current.onVehicleRam = onVehicleRam;
+  }, [onVehicleRam]);
+
+  useEffect(() => {
+    applyZombieDamageRef.current = applyZombieDamage;
+  }, [applyZombieDamage]);
+
+  // Leaving the street (interior / vehicle / train) leaves combat
+  // mode clean — no latched aim waiting on return.
+  useEffect(() => {
+    if (!entered) return undefined;
+    const id = setInterval(() => {
+      if (combatRef.current.on
+        && (modeRef.current !== 'walk' || interiorRef.current.buildingId)) {
+        combat.setMode(false);
+      }
+    }, 100);
+    return () => clearInterval(id);
+  }, [entered, combat, combatRef]);
+
   const fireZombies = useCallback(() => {
     const z = zombiesRef.current;
     const now = Date.now();
@@ -505,31 +668,9 @@ export default function BladeRunnerPage() {
       return;
     }
     z.tracer = { x1: player.x, z1: player.z, x2: hit.x, z2: hit.z, atMs: now };
-    z.flashById[hit.zombie.id] = now;
     const me = z.session.players[ZOMBIES_PLAYER_ID];
-    const result = damageZombie(z.session, hit.zombie.id, playerHitDamage(me.hornCounts), {
-      playerId: ZOMBIES_PLAYER_ID,
-      nowMs: now,
-    });
-    z.session = result.session;
-    if (result.killed) {
-      delete z.positions[hit.zombie.id];
-      z.notice = `+${result.pointsAwarded} pts${result.drop ? ` — ${HORNS[result.drop.horn].name} dropped` : ''}`;
-      z.noticeUntil = now + 3500;
-      // The dead zombie arrives in the Land of the Dead and counts
-      // toward soul heat (five stars / Omega Fury).
-      try {
-        recordSoulArrival({
-          kind: 'monster',
-          name: (ZOMBIE_TYPES[hit.zombie.type] || {}).name || 'Zombie',
-          origin: 'blade-runner',
-          diedAt: now,
-        });
-      } catch { /* a soul record never breaks a kill */ }
-      checkOmegaFury(now);
-    }
-    syncZombiesHud();
-  }, [syncZombiesHud, checkOmegaFury]);
+    applyZombieDamage(hit.zombie, playerHitDamage(me.hornCounts), now);
+  }, [applyZombieDamage]);
 
   const restartZombies = useCallback(() => {
     const z = zombiesRef.current;
@@ -594,6 +735,20 @@ export default function BladeRunnerPage() {
         moveZombies(z.session.zombies, z.positions, target, dt, z.obstacles);
         if (onFootStreet && (player.y || 0) < 4) {
           for (const attack of attacksDue(z.session.zombies, z.positions, player, now)) {
+            // Saber guard: a swing inside the window turns a frontal
+            // strike aside for no damage (Alien/Predator law).
+            const cState = combatRef.current;
+            const atkPos = z.positions[attack.zombie.id] || attack.zombie;
+            if (cState.on
+              && combatProfile(equippedWeaponEntry(getBackpackRecord())).weaponClass === 'saber'
+              && saberGuardBlocks({
+                player, zombieX: atkPos.x, zombieZ: atkPos.z,
+                swingAtMs: cState.swingAtMs, nowMs: now,
+              })) {
+              z.notice = 'Guard turned the strike aside';
+              z.noticeUntil = now + 1800;
+              continue;
+            }
             const hurt = damagePlayer(z.session, ZOMBIES_PLAYER_ID, attack.damage, { nowMs: now });
             z.session = hurt.session;
             if (hurt.downed && !z.downedSoulRecorded) {
@@ -622,7 +777,7 @@ export default function BladeRunnerPage() {
           }
         }
         const me = z.session.players[ZOMBIES_PLAYER_ID];
-        const running = !!(inputRef.current.run && (inputRef.current.fwd || inputRef.current.strafe));
+        const running = !!((inputRef.current.run || inputRef.current.sprinting) && (inputRef.current.fwd || inputRef.current.strafe));
         me.stamina = stepStamina(me.stamina, me.maxStamina, running, dt);
         z.stamina = me.stamina;
         z.speedMultiplier = playerStats(me.hornCounts).speedMultiplier;
@@ -717,6 +872,8 @@ export default function BladeRunnerPage() {
     const id = setInterval(() => {
       const inVault = interiorRef.current.buildingId === VAULT_BUILDING_ID;
       setInsideVault((prev) => (prev === inVault ? prev : inVault));
+      const inside = !!interiorRef.current.buildingId;
+      setInsideInterior((prev) => (prev === inside ? prev : inside));
       if (modeRef.current !== 'walk') {
         setNearStation(null);
         return;
@@ -945,6 +1102,17 @@ export default function BladeRunnerPage() {
           return startZombiesSession({ trigger, cityKey: cityKey || 'teal-city' });
         },
         fireZombies() { fireZombies(); },
+        get combat() {
+          const c = combatRef.current;
+          return {
+            on: c.on, aiming: c.aim.aiming, sprinting: c.aim.sprinting,
+            blend: c.aim.blend, mag: c.magazine.mag,
+            weapon: combatProfile(equippedWeaponEntry(getBackpackRecord())),
+            effects: c.combatEffects.length,
+          };
+        },
+        toggleCombat() { combat.toggle(); },
+        fireCombat() { combat.fireOnce(); },
         teleport(x, z, yaw, y) {
           playerRef.current.x = x;
           playerRef.current.z = z;
@@ -961,7 +1129,7 @@ export default function BladeRunnerPage() {
         landOrb() { landOrb(); },
       };
     } catch { /* probe hook is best-effort */ }
-  }, [boardTrain, summonSpinner, landSpinner, summonOrb, landOrb, pickerOpen, startZombiesSession, fireZombies]);
+  }, [boardTrain, summonSpinner, landSpinner, summonOrb, landOrb, pickerOpen, startZombiesSession, fireZombies, combat]);
 
   // --- keyboard -------------------------------------------------------------
   const applyKeys = useCallback(() => {
@@ -988,7 +1156,10 @@ export default function BladeRunnerPage() {
       else if (key === 'f' && modeRef.current === 'fly') landSpinner();
       if (key === 'o' && modeRef.current === 'walk') summonOrb();
       else if (key === 'o' && modeRef.current === 'orb') landOrb();
-      if (key === 'e') fireZombies();
+      if (key === 'e') { if (combatRef.current.on) combat.fireOnce(); else fireZombies(); }
+      if (key === 'r' && combatRef.current.on) combat.reload();
+      if (key === 'q' && combatRef.current.on) combat.swap();
+      if (key === ' ' && combatRef.current.on && modeRef.current === 'walk' && !e.repeat) combat.jump();
       if (key === 't' && modeRef.current === 'walk' && nearStation) boardTrain(nearStation);
       else if (key === 't' && modeRef.current === 'train') getOffTrain();
     };
@@ -1002,7 +1173,7 @@ export default function BladeRunnerPage() {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
     };
-  }, [applyKeys, summonSpinner, landSpinner, summonOrb, landOrb, boardTrain, getOffTrain, nearStation, pickerOpen, fireZombies]);
+  }, [applyKeys, summonSpinner, landSpinner, summonOrb, landOrb, boardTrain, getOffTrain, nearStation, pickerOpen, fireZombies, combat]);
 
   // --- mouse drag to look (desktop) -----------------------------------------
   // Touch drags go through onLookStart/Move/End below (attached to the
@@ -1013,6 +1184,10 @@ export default function BladeRunnerPage() {
   // both hold where left (lib/look-hold.js).
   const onPointerDown = (e) => {
     if (e.pointerType !== 'mouse') return;
+    // Desktop combat (Enyo): left button fires while combat is on,
+    // right button holds ADS. The drag-look still runs underneath.
+    if (combatRef.current.on && e.button === 0) combat.startFire();
+    if (combatRef.current.on && e.button === 2) combat.aimDown();
     dragRef.current = { active: true, lastX: e.clientX, lastY: e.clientY };
     e.currentTarget.setPointerCapture(e.pointerId);
   };
@@ -1023,7 +1198,12 @@ export default function BladeRunnerPage() {
     dragRef.current.lastX = e.clientX;
     dragRef.current.lastY = e.clientY;
   };
-  const onPointerUp = () => {
+  const onPointerUp = (e) => {
+    if (e && e.pointerType === 'mouse' && combatRef.current.on) {
+      if (e.button === 0) combat.stopFire();
+      // Right-mouse ADS is a hold: release returns to the latch.
+      if (e.button === 2) combat.aimHoldEnd();
+    }
     dragRef.current.active = false;
   };
 
@@ -1103,7 +1283,13 @@ export default function BladeRunnerPage() {
     const announce = (visible) => {
       try {
         window.dispatchEvent(new CustomEvent('olympus:game-orbs', {
-          detail: { visible, lift: 292, source: 'blade-runner' },
+          detail: {
+            visible,
+            // The ATTACK orb + mode column above it (walk) and the
+            // combat cluster stand taller than the old 292 column.
+            lift: combatOn ? 380 : mode === 'walk' ? (nearStation ? 452 : 384) : 292,
+            source: 'blade-runner',
+          },
         }));
       } catch { /* bus is a courtesy */ }
     };
@@ -1111,7 +1297,7 @@ export default function BladeRunnerPage() {
     const t1 = setTimeout(() => announce(hudLive), 600);
     const t2 = setTimeout(() => announce(hudLive), 1800);
     return () => { clearTimeout(t1); clearTimeout(t2); announce(false); };
-  }, [hudLive]);
+  }, [hudLive, combatOn, mode, nearStation]);
   // Compass overlay owns the top of the screen: the top orb row and
   // the backpack dock stand down under it (probe Dec 15, 2026).
   const compassOverlayOpen = !!selectedMarker && !overlayMinimized;
@@ -1122,7 +1308,7 @@ export default function BladeRunnerPage() {
       ? `Flying the spinner — ${hud.altitude} m up, ${hud.speed} km/h (top ${Math.round(SPINNER_TOP_SPEED_MPS * 3.6)} km/h)`
       : mode === 'orb'
         ? `Riding the orb — ${hud.altitude} m up, ${hud.speed} km/h (top ${Math.round(ORB_TOP_SPEED_MPS * 3.6)} km/h)`
-        : 'On foot in the rain — walk to a glowing station ring to ride the train';
+        : `On foot in the rain — ATTACK orb opens combat (${equippedProfile.name || 'street blaster'}); walk to a glowing station ring to ride the train`;
 
   return (
     <main className="min-h-dvh text-white" style={{ background: '#0d1420' }}>
@@ -1162,6 +1348,7 @@ export default function BladeRunnerPage() {
         onTouchMove={onLookMove}
         onTouchEnd={onLookEnd}
         onTouchCancel={onLookEnd}
+        onContextMenu={(e) => { if (combatRef.current.on) e.preventDefault(); }}
       >
         <Canvas
           dpr={[1, 2]}
@@ -1192,6 +1379,7 @@ export default function BladeRunnerPage() {
             vaultForming={vaultForming}
             vaultSlottedId={vaultSlotted ? vaultSlotted.orbId : null}
             zombiesRef={zombiesRef}
+            combatRef={combatRef}
           />
         </Canvas>
       </div>
@@ -1469,8 +1657,11 @@ export default function BladeRunnerPage() {
       {/* Mode orbs — bottom right, one circle per action (the orb law).
           They sit above the canvas, so a touch starting on one belongs
           to that orb: its tap fires and the look never sees the drag. */}
-      {entered && !pickerOpen && !soulOpen && !packOpen && !vaultPanelOpen && (
-      <div className="absolute bottom-24 right-4 z-30 flex flex-col items-center gap-3">
+      {entered && !pickerOpen && !soulOpen && !packOpen && !vaultPanelOpen && !combatOn && (
+      <div
+        className="absolute right-4 z-30 flex flex-col items-center gap-3"
+        style={{ bottom: mode === 'walk' && !insideInterior ? 180 : 96 }}
+      >
         {mode === 'walk' && nearStation && (
           <OrbButton ariaLabel={`Board the train at ${nearStation.cityName}`} accent={ACCENT} onClick={() => boardTrain(nearStation)}>
             <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>🚆</span>
@@ -1565,8 +1756,15 @@ export default function BladeRunnerPage() {
           onFire={fireZombies}
           onExit={endZombiesSession}
           onRestart={restartZombies}
-          controlsHidden={soulOpen || packOpen || vaultPanelOpen}
+          controlsHidden={soulOpen || packOpen || vaultPanelOpen || combatOn}
         />
+      )}
+
+      {/* ATTACK orb + Enyo combat buttons — always on foot on the
+          street (not only zombies); panels stand it down. */}
+      {entered && !pickerOpen && mode === 'walk' && !insideInterior
+        && !soulOpen && !packOpen && !vaultPanelOpen && (
+        <AttackOrbCombat {...combatHudProps(combat)} />
       )}
       </div>
     </main>

@@ -94,7 +94,8 @@ test('user light constants: warm lantern, one light that follows the walker', ()
   assert.ok(USER_LIGHT_BR_MAX > 0 && USER_LIGHT_BR_DIST > 0);
   // Blade Runner has no day/night cycle, so its user light is
   // always on — the intensity is a constant, not night-gated.
-  assert.equal(USER_LIGHT_BR_MAX, 10);
+  assert.equal(USER_LIGHT_BR_MAX, 20); // raised Dec 15, 2026 (darkness round)
+  assert.equal(USER_LIGHT_BR_DIST, 30);
 });
 
 // ── the pools: nearest sources inside 70 m ──────────────────────────

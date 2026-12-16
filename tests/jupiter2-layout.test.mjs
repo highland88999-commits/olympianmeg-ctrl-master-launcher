@@ -270,13 +270,14 @@ describe('FIRE fires the equipped backpack weapon', () => {
   it('the FIRE orb is wired: reticle face, dock, walking only, user kill', () => {
     assert.ok(scene.includes('fn="fire"'));
     assert.ok(scene.includes("bind('fire'"));
-    assert.ok(scene.includes('onFire={fireOnFoot}'));
+    assert.ok(scene.includes('onFire={null}'), 'universal ATTACK orb replaces the FIRE orb (Dec 15)');
+    assert.ok(scene.includes('<AttackOrbCombat'));
     assert.ok(scene.includes('{!riding && onFire && !panelOpen && ('));
-    assert.ok(scene.includes('const fireOnFoot = () => {'));
+    assert.ok(scene.includes('const fireOnFoot = (profile = null, aiming = false) => {'));
     // A FIRE kill records lastStriker 'user' — the brain tick drops
     // the elemental orb for it, exactly like a blaster kill.
-    assert.equal(count(scene, /lastStriker = 'user'/g), 2);
-    assert.ok(scene.includes("showNotice('⚔ NO WEAPON EQUIPPED — OPEN THE BACKPACK')"));
+    assert.equal(count(scene, /lastStriker = 'user'/g), 3); // + speeder ram (Dec 15)
+    // Unequipped now fires the native blaster — no dead orb (Dec 15).
   });
 
   it('the reticle face exists (rocket checked: not a reticle)', () => {

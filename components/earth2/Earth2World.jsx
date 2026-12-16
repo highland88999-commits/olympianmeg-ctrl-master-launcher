@@ -402,6 +402,14 @@ import {
 import { activeClaimFor } from '@/lib/building/rights';
 import { buildModeGate, myBuildFor } from '@/lib/earth2/build-store';
 import WalkJoystick from '@/components/world/WalkJoystick';
+// UNIVERSAL COMBAT (Merlin, Dec 15, 2026 19:43): ATTACK orb +
+// Enyo COD buttons, hooked to the equipped weapon; dino damage
+// through the hunt's own shootDino/lifecycle (souls included),
+// vehicle ram speed-scaled. The scene effect fills
+// combatBridgeRef; the HUD lives here with the other orbs.
+import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
+import { combatHudProps, useCombatMode } from '@/components/combat/useCombatMode';
+import { combatConeRad, vehicleRamDamage } from '@/lib/combat/core';
 
 // The palette's family labels (catalog category ids → the names
 // a builder reads).
@@ -800,6 +808,45 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
   const grappleEquipped = isGrappleEquipped(equippedWeaponEntry(backpackRecord));
   const grappleOwned = isGrappleOwned(backpackRecord);
   const grappleAvailable = grappleEquipped || grappleOwned;
+  // UNIVERSAL COMBAT (Dec 15, 2026): bridge filled by the scene
+  // effect; ram checked on a 60 ms heartbeat while driving.
+  const combatBridgeRef = useRef(null);
+  const combatRamAtRef = useRef({});
+  const combat = useCombatMode({
+    realm: 'earth-2',
+    canFire: () => !drivingRef.current && !buildModeRef.current.active,
+    onJump: () => { inputRef.current.jumpQueued = true; },
+    onFire: (profile, aiming) => (
+      combatBridgeRef.current
+        ? combatBridgeRef.current.fire(profile, aiming)
+        : { hit: false }
+    ),
+  });
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (combatBridgeRef.current) combatBridgeRef.current.ram();
+    }, 60);
+    return () => clearInterval(id);
+  }, []);
+  // Combat mode collapses the concourse panels to their orbs so
+  // the combat set never fights a menu for the same pixels
+  // (grapple HOOK + SUMMON row below stays live throughout).
+  useEffect(() => {
+    if (!combat.combatOn) return;
+    setPanelLayout((prev) => {
+      const next = { ...prev };
+      for (const id of Object.keys(next)) next[id] = { ...next[id], collapsed: true };
+      return next;
+    });
+  }, [combat.combatOn]);
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (combat.combatOn && (drivingRef.current || buildModeRef.current.active)) {
+        combat.setMode(false);
+      }
+    }, 250);
+    return () => clearInterval(id);
+  }, [combat]);
   const fossilPack = useMemo(
     () => fossilItemsFromRecord(backpackRecord),
     [backpackRecord]
@@ -5330,12 +5377,14 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       // the exchange UI already waits. Guns fire only outside
       // build mode (handleTap returns before reaching here in
       // build mode), and only when the gunplay unlock is open.
-      function shootDino(a) {
+      function shootDino(a, shots = 1) {
         if (!a || a.state === 'carcass' || a.alive === false) return;
         // Hit points (Merlin, 2026-11-02): dinosaurs take multiple
         // shots — 3–8 by size, 2 for the tiny ones — never one-shot.
+        // Universal combat weapons deal ceil(damage/20) shots (the
+        // native 20-damage blaster is exactly one shot, as before).
         if (a.hp == null) a.hp = dinoHitPoints(a.entry);
-        a.hp -= 1;
+        a.hp -= Math.max(1, Math.round(shots) || 1);
         // Hit feedback on EVERY shot: burst at the shoulder, the
         // shot's crack — the gun's feel, kill or not.
         const hitAt = a.root.position.clone();
@@ -5389,6 +5438,62 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         if (a.beh) setBehaviourMode(a.beh, 'idle', Infinity);
         noticeRef.current(`🎯 ${a.entry.name} down — its bones will fossilise. Carry them to Hammond at the museum.`);
       }
+
+      // UNIVERSAL COMBAT bridge: targeting over the live animals,
+      // damage through shootDino (burst + tracer + lifecycle kill
+      // + soul arrival), honest tracer miss. Vehicle ram shares
+      // the same damage path, speed-scaled with a cooldown.
+      combatBridgeRef.current = {
+        fire(profile, aiming) {
+          if (drivingRef.current || buildModeRef.current.active) return { hit: false };
+          const fx = Math.sin(walker.yaw);
+          const fz = Math.cos(walker.yaw);
+          const range = profile ? profile.range : 45;
+          const cone = profile ? combatConeRad(profile, aiming) : 0.21;
+          const cosCone = Math.cos(cone);
+          let best = null;
+          for (const a of animals) {
+            if (!a || a.flyer || a.state === 'carcass' || a.alive === false) continue;
+            const dx = a.root.position.x - walker.x;
+            const dz = a.root.position.z - walker.z;
+            const d = Math.hypot(dx, dz);
+            if (d > range || d <= 0.01) continue;
+            if ((dx * fx + dz * fz) / d < cosCone) continue;
+            if (!best || d < best.d) best = { a, d };
+          }
+          if (!best) {
+            const missRange = profile && profile.hand === 'melee' ? 2.4 : Math.min(range, 24);
+            const to = new THREE.Vector3(
+              walker.x + fx * missRange,
+              heightAt(walker.x + fx * missRange, walker.z + fz * missRange) + 1.2,
+              walker.z + fz * missRange,
+            );
+            spawnTracer(gunMuzzle(), to, 0xffd27a);
+            sfxShot();
+            return { hit: false };
+          }
+          shootDino(best.a, Math.ceil((profile ? profile.damage : 20) / 20));
+          return { hit: true };
+        },
+        ram() {
+          const id = drivingRef.current;
+          if (!id) return;
+          const st = vehicleStatesRef.current && vehicleStatesRef.current[id];
+          if (!st || (st.alt || 0) > 2.5) return;
+          const damage = vehicleRamDamage(Math.abs(st.speed || 0));
+          if (!damage) return;
+          const nowMs = Date.now();
+          for (const a of animals) {
+            if (!a || a.flyer || a.state === 'carcass' || a.alive === false) continue;
+            if (nowMs - (combatRamAtRef.current[a.id] || 0) < 900) continue;
+            const d = Math.hypot(a.root.position.x - st.x, a.root.position.z - st.z);
+            if (d > 3.2) continue;
+            combatRamAtRef.current[a.id] = nowMs;
+            noticeRef.current(`🚗 RAM! ${a.entry.name} hit by your vehicle.`);
+            shootDino(a, Math.ceil(damage / 20));
+          }
+        },
+      };
 
       function updateMosquito(mq, t, dt) {
         const pos = mq.group.position;
@@ -11663,6 +11768,12 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           <span aria-hidden="true">🚗</span>
           <span className="text-[8px] font-black tracking-[0.18em] text-sky-100">SUMMON</span>
         </button>
+      )}
+
+      {/* UNIVERSAL ATTACK orb + combat set — on foot, above the
+          HOOK/SUMMON row (bottom 88), grapple coexists below. */}
+      {!driving && !buildMode && (
+        <AttackOrbCombat {...combatHudProps(combat, { bottom: 88, right: 12 })} />
       )}
 
       {/* Touch controls: the shared walk joystick — a fixed

@@ -379,12 +379,12 @@ export function GtaInfoBlock({ title, hint, hidden, onTap, accent = '#ffd700' })
 
 /** Mission select as a row of plain circle orbs (full mission name
  *  and reward stay in the aria label + title). */
-export function GtaMissionOrbs({ missions, onStart, bottom, accent = '#ffffff' }) {
+export function GtaMissionOrbs({ missions, onStart, bottom, left = 16, accent = '#ffffff' }) {
   const list = (missions || []).filter(m => m.state !== 'active');
   if (!list.length) return null;
   return (
     <div style={{
-      position: 'absolute', left: 16, zIndex: 10,
+      position: 'absolute', left, zIndex: 10,
       bottom: `calc(${bottom}px + env(safe-area-inset-bottom))`,
       display: 'flex', gap: 10,
     }}>

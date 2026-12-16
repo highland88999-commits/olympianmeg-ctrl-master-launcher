@@ -116,8 +116,8 @@ test('compassMarkers: distances read in km past 1 km', () => {
 test('wiring: the strip reuses the shared Mars 2 compass math', () => {
   assert.ok(stripSrc.includes("from '@/lib/mars2/compass'"), 'one shared implementation, no second copy');
   assert.ok(stripSrc.includes('bladeRunnerCompassTargets'), 'targets come from lib/blade-runner/compass-targets');
-  assert.ok(stripSrc.includes('BR_COMPASS_H_PX = 46'), 'the 46 px strip, as Mars 2');
-  assert.ok(stripSrc.includes('BR_COMPASS_TOP_OFFSET_PX = 54'), 'top controls drop 54 px, as Mars 2 / Earth 2');
+  assert.ok(stripSrc.includes('BR_COMPASS_H_PX = 56'), 'the 56 px strip (Dec 15 label-clip fix)');
+  assert.ok(stripSrc.includes('BR_COMPASS_TOP_OFFSET_PX = 64'), 'top controls drop 64 px, clear of the strip');
 });
 
 test('wiring: the strip carries heading + markers + overlay + GUIDE', () => {

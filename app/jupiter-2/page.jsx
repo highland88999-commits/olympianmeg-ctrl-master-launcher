@@ -60,6 +60,7 @@ export default function Jupiter2Page() {
   // load); a missing graphic falls back to the banner already there.
   const creaturePanelBg = texturePath(jupiter2PanelSurface('creature'));
   const jumpRef = useRef(false);
+  const [combatOn, setCombatOn] = useState(false); // universal combat: JUMP stands down (combat set carries its own)
   // SOUNDS (Merlin, Dec 4, 2026 — site-wide sounds round): the
   // shared engine with Jupiter 2's profiles — storm bed, thunder,
   // monster roars, bat screeches, speeder loop, blaster, orb
@@ -271,7 +272,7 @@ export default function Jupiter2Page() {
         .jupiter2 .panel h2 { margin: 0 0 6px; font-size: 1.05rem; letter-spacing: 2px; color: ${ACCENT}; }
         .jupiter2 .panel p { margin: 0 0 6px; font-size: 0.88rem; line-height: 1.5; color: #f0dcc8; }
         .jupiter2 .panel .meta { font-size: 0.78rem; letter-spacing: 1px; color: #c99a78; text-transform: uppercase; }
-        .jupiter2 .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 14px 20px; }
+        .jupiter2 .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 14px 20px 14px 84px; } /* left clears the fixed BASE orb at 390x660 */
         .jupiter2 .ctl { display: flex; align-items: center; gap: 10px; font-size: 0.8rem; letter-spacing: 1px; color: #c99a78; }
         .jupiter2 input[type="range"] { width: 150px; accent-color: ${ACCENT}; }
         .jupiter2 button { min-height: 44px; min-width: 44px; padding: 10px 16px; border-radius: 8px; border: 1px solid #5a3220; background: #1c0d06; color: #f6e8da; font-size: 0.8rem; letter-spacing: 1px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
@@ -308,6 +309,7 @@ export default function Jupiter2Page() {
           stageSize={stageSize}
           exclusions={exclusions}
           sound={soundFacadeRef.current}
+          onCombatChange={setCombatOn}
         />
         {/* FULLSCREEN orb — the maximize button sits at the very top
             right OF the game screen (Merlin, Nov 16 — standing law),
@@ -338,7 +340,7 @@ export default function Jupiter2Page() {
             at bottom 12 and the BACKPACK orb above it at bottom 176,
             all right-aligned at 12 px, 12 px gaps. Bottom-right,
             the Moon's button, Jupiter colours. */}
-        {mode === 'walk' && !selected && (
+        {mode === 'walk' && !selected && !combatOn && (
           <OrbButton fn="jump" ariaLabel="Jump" size={76}
             {...dock.bind('jump', {
               onPointerDown: () => { jumpRef.current = true; sfxUi("jupiter2-jump"); },

@@ -107,7 +107,7 @@ test('SHOOT orb has its own spot: left of JUMP, below BOOST, riding only, wired 
   // Wired: the scene passes fireBlaster down as onShoot, fireOnFoot
   // down as onFire (FIRE orb, walking mode), and panelOpen so the
   // FIRE orb hides while a creature panel is open.
-  assert.match(j2scene, /<Jupiter2TouchControls inputRef=\{inputRef\} riding=\{riding\} onShoot=\{fireBlaster\} onFire=\{fireOnFoot\} panelOpen=\{!!selectedId\} orbDock=\{dock\} \/>/);
+  assert.match(j2scene, /<Jupiter2TouchControls inputRef=\{inputRef\} riding=\{riding\} onShoot=\{fireBlaster\} onFire=\{null\} panelOpen=\{!!selectedId\} orbDock=\{dock\} \/>/);
   assert.match(j2scene, /export function Jupiter2TouchControls\(\{ inputRef, riding, onShoot, onFire, panelOpen, orbDock \}\)/);
 });
 
