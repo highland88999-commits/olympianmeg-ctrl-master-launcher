@@ -410,6 +410,7 @@ import WalkJoystick from '@/components/world/WalkJoystick';
 import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { combatHudProps, useCombatMode } from '@/components/combat/useCombatMode';
 import { combatConeRad, vehicleRamDamage } from '@/lib/combat/core';
+import { dropForKill, stackDrop } from '@/lib/creatures/drops';
 
 // The palette's family labels (catalog category ids → the names
 // a builder reads).
@@ -4047,6 +4048,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         roughness: BLOOD_ROUGHNESS,
       });
       const bones = []; // { group, drops, carcass, baseY } — dino kill bone piles (Merlin, 2026-10-31)
+      const elementDrops = []; // Earth Essence drops (Dec 16 2026) — walk over to collect + stack
       const bursts = []; // { points, vels, life }
       const tracers = []; // { mesh, life } — visible gun tracers, muzzle to hit
       const swarmBats = [];
@@ -5433,6 +5435,20 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           spawnBones(boneDropPoint(a.root.position, walker, rng), carcass);
         }
         a.deathPos = { x: a.root.position.x, z: a.root.position.z };
+        // Element drop (Merlin, Dec 16 2026): Earth 2 life drops
+        // Earth Essence beside the bones — walk over to collect,
+        // stacks in the backpack. Ghost chain above is untouched.
+        {
+          const drop = dropForKill({ planet: 'earth-2', creatureId: a.id });
+          const mesh = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.34, 0),
+            new THREE.MeshStandardMaterial({ color: 0x8a6a42, emissive: 0x5a3c14, emissiveIntensity: 0.9, roughness: 0.3 }),
+          );
+          const at = boneDropPoint(a.root.position, walker, rng);
+          mesh.position.set(at.x + 0.8, heightAt(at.x, at.z) + 0.7, at.z);
+          scene.add(mesh);
+          elementDrops.push({ mesh, drop, baseY: mesh.position.y });
+        }
         a.huntTarget = null;
         a.fleeFrom = null;
         if (a.beh) setBehaviourMode(a.beh, 'idle', Infinity);
@@ -5446,14 +5462,17 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       combatBridgeRef.current = {
         fire(profile, aiming) {
           if (drivingRef.current || buildModeRef.current.active) return { hit: false };
-          const fx = Math.sin(walker.yaw);
-          const fz = Math.cos(walker.yaw);
+          // Forward is (-sin, -cos) in this world — the old
+          // (+sin, +cos) fired every shot BEHIND the walker, so
+          // the creature in front was never hit (Dec 16 fix).
+          const fx = -Math.sin(walker.yaw);
+          const fz = -Math.cos(walker.yaw);
           const range = profile ? profile.range : 45;
           const cone = profile ? combatConeRad(profile, aiming) : 0.21;
           const cosCone = Math.cos(cone);
           let best = null;
           for (const a of animals) {
-            if (!a || a.flyer || a.state === 'carcass' || a.alive === false) continue;
+            if (!a || a.state === 'carcass' || a.alive === false) continue;
             const dx = a.root.position.x - walker.x;
             const dz = a.root.position.z - walker.z;
             const d = Math.hypot(dx, dz);
@@ -10282,6 +10301,20 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           const dx = b.group.position.x - walker.x;
           const dz = b.group.position.z - walker.z;
           if (dx * dx + dz * dz < 2.6 * 2.6) collectBones(b);
+        }
+        // Element drops bob; walking over one collects + stacks it.
+        for (let i = elementDrops.length - 1; i >= 0; i--) {
+          const d = elementDrops[i];
+          d.mesh.position.y = d.baseY + Math.sin(t * 2.6 + i * 1.9) * 0.09;
+          d.mesh.rotation.y += dt * 2.2;
+          const dx = d.mesh.position.x - walker.x;
+          const dz = d.mesh.position.z - walker.z;
+          if (dx * dx + dz * dz < 1.8 * 1.8) {
+            elementDrops.splice(i, 1);
+            scene.remove(d.mesh);
+            try { updateBackpack((rec) => stackDrop(rec, d.drop)); } catch { /* pack unavailable */ }
+            noticeRef.current(`🪨 +${d.drop.qty} Earth Essence — stacked in your backpack.`);
+          }
         }
         for (let i = bursts.length - 1; i >= 0; i--) {
           const b = bursts[i];

@@ -11,6 +11,9 @@ import { getParticleTexture } from '@/lib/particles/sprites';
 import BackpackHud from '@/components/backpack/BackpackHud';
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { SharedMaterials, buildFloraGroup, buildFaunaGroup } from '@/lib/mars/meshes';
+import { dropForKill, dropCollected, stackDrop } from '@/lib/creatures/drops';
+import { updateBackpack } from '@/lib/backpack/store';
+import { recordSoulArrival } from '@/lib/land-of-the-dead/souls';
 
 // MARS — seeded exobiology surface (ARES surface program).
 // A faithful Olympus port of the Xenogenesis world seed generator:
@@ -438,6 +441,7 @@ function buildWorld(profile) {
 
     const creatureObj = {
       id: `${niche}_${index}`,
+      hp: 100, maxHp: 100, alive: true,
       niche,
       spec,
       group: built.group,
@@ -801,7 +805,7 @@ function MarsStars({ profile, opacity }) {
 // --- fauna behavior + basin droplets -----------------------------------------
 const _next = new THREE.Vector3();
 
-function FaunaDriver({ world, profile }) {
+function FaunaDriver({ world, profile, dropsRef, onCollectDrop, camRef }) {
   const grazers = useMemo(
     () => world.creatures.filter((c) => c.niche === 'grazer'),
     [world]
@@ -809,6 +813,16 @@ function FaunaDriver({ world, profile }) {
   useFrame((state, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
     const t = state.clock.elapsedTime;
+    if (camRef) {
+      camRef.current.pos.copy(state.camera.position);
+      state.camera.getWorldDirection(camRef.current.dir);
+    }
+    // Element drops: walk over to collect (stacks in backpack).
+    if (dropsRef && dropsRef.current.length) {
+      const cam = state.camera.position;
+      const near = dropsRef.current.filter((d) => dropCollected(d, cam, 1.8));
+      if (near.length && onCollectDrop) near.forEach(onCollectDrop);
+    }
 
     // Levitating mercury droplets bob on their phase.
     for (let i = 0; i < world.drops.length; i++) {
@@ -818,6 +832,7 @@ function FaunaDriver({ world, profile }) {
 
     for (let i = 0; i < world.creatures.length; i++) {
       const c = world.creatures[i];
+      if (!c.alive) continue;
       const pos = c.group.position;
 
       if (c.niche === 'airborne') {
@@ -1008,7 +1023,7 @@ function SkyFollower({ children }) {
 }
 
 // --- scene composition ---------------------------------------------------------
-function SceneContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, selectedId, persistPose = false, collidersAt = null, groundHeightAt = null }) {
+function SceneContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, selectedId, persistPose = false, collidersAt = null, groundHeightAt = null, fireRef = null, onCreatureHit = null }) {
   const orbitRef = useRef();
   const sky = useMemo(() => marsSky(profile, timeOfDay), [profile, timeOfDay]);
   const world = useMemo(() => buildWorld(profile), [profile]);
@@ -1016,6 +1031,67 @@ function SceneContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, 
   const groundHeight = groundHeightAt || ((x, z) => getTerrainHeight(x, z, profile));
   // Animal solidity rides the same opt-in: ground fauna of this
   // scene block the walker alongside the caller's trees/rocks.
+  const [drops, setDrops] = useState([]);
+  const dropsRef = useRef([]);
+  dropsRef.current = drops;
+  const camRef = useRef({ pos: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, -1) });
+  const collectDrop = (d) => {
+    try { updateBackpack((rec) => stackDrop(rec, d)); } catch {}
+    setDrops((prev) => prev.filter((x) => x.id !== d.id));
+    if (onCreatureHit) onCreatureHit({ name: `+${d.qty} Fire Essence`, hp: 0, maxHp: 0, drop: true });
+  };
+  // Universal weapons (Merlin, Dec 16 2026): ATTACK orb fires here —
+  // nearest living creature in the facing cone takes profile damage;
+  // death drops Mars' element (fire), walk over to collect.
+  useEffect(() => {
+    if (!fireRef) return undefined;
+    fireRef.current = (profile2) => {
+      const range = profile2 && profile2.range ? profile2.range : 45;
+      const dmg = profile2 && profile2.damage ? profile2.damage : 20;
+      const { pos, dir } = camRef.current;
+      let best = null, bestDist = Infinity;
+      for (const c of world.creatures) {
+        if (!c.alive) continue;
+        const dx = c.group.position.x - pos.x;
+        const dy = c.group.position.y - pos.y;
+        const dz = c.group.position.z - pos.z;
+        const dist = Math.hypot(dx, dy, dz);
+        if (dist > range || dist < 0.5) continue;
+        if ((dx * dir.x + dy * dir.y + dz * dir.z) / dist < 0.86) continue;
+        if (dist < bestDist) { bestDist = dist; best = c; }
+      }
+      if (!best) return { hit: false };
+      best.hp = Math.max(0, best.hp - dmg);
+      if (onCreatureHit) onCreatureHit({ name: best.spec.name, hp: best.hp, maxHp: best.maxHp });
+      if (best.hp <= 0) {
+        best.alive = false;
+        best.group.visible = false;
+        recordSoulArrival({ kind: 'monster', name: best.spec.name, origin: 'mars', diedAt: Date.now() });
+        const drop = dropForKill({ planet: 'mars', creatureId: best.id, seed: profile.seed });
+        setDrops((prev) => [...prev, {
+          ...drop, id: `drop-${best.id}-${Date.now()}`,
+          x: best.group.position.x, y: best.group.position.y + 0.8, z: best.group.position.z,
+        }]);
+      }
+      return { hit: true };
+    };
+    return () => { if (fireRef) fireRef.current = null; };
+  });
+  // Solid ground fauna by default on standalone Mars (Dec 16):
+  // creatures block the walker, camera never ends up inside one.
+  const defaultColliders = (x, z) => {
+    for (const c of world.creatures) {
+      if (!c.alive || (c.niche !== 'grazer' && c.niche !== 'carnivore')) continue;
+      const dx = x - c.group.position.x, dz = z - c.group.position.z;
+      const r = 1.1 * (c.spec.scale || 1) + 0.45;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < r * r && d2 > 0.0001) {
+        const d = Math.sqrt(d2);
+        return { x: c.group.position.x + (dx / d) * r, z: c.group.position.z + (dz / d) * r };
+      }
+    }
+    return null;
+  };
   const walkerColliders = collidersAt ? (x, z) => {
     const animals = world.creatures
       .filter((c) => (c.niche === 'grazer' || c.niche === 'carnivore')
@@ -1061,7 +1137,7 @@ function SceneContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, 
         />
       ))}
 
-      <FaunaDriver world={world} profile={profile} />
+      <FaunaDriver world={world} profile={profile} dropsRef={dropsRef} onCollectDrop={collectDrop} camRef={camRef} />
       <SelectionTracker world={world} selectedId={selectedId} />
 
       {mode === 'orbit' && (
@@ -1072,7 +1148,13 @@ function SceneContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, 
           <FocusRig focusReq={focusReq} orbitRef={orbitRef} />
         </>
       )}
-      {mode !== 'orbit' && <FirstPerson key={mode} inputRef={inputRef} fly={mode === 'fly'} groundHeight={groundHeight} persistPose={persistPose} collidersAt={walkerColliders} />}
+      {drops.map((d) => (
+        <mesh key={d.id} position={[d.x, d.y, d.z]}>
+          <octahedronGeometry args={[0.42, 0]} />
+          <meshStandardMaterial color="#ff7a3c" emissive="#ff5500" emissiveIntensity={1.2} roughness={0.25} />
+        </mesh>
+      ))}
+      {mode !== 'orbit' && <FirstPerson key={mode} inputRef={inputRef} fly={mode === 'fly'} groundHeight={groundHeight} persistPose={persistPose} collidersAt={walkerColliders || defaultColliders} />}
     </>
   );
 }
@@ -1083,7 +1165,7 @@ function SceneContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, 
 // renders this at the origin of the hub Canvas, the same way Earth
 // renders inside the hub. Keyboard input (useKeys) rides along here so
 // both doors — this and the standalone /mars page below — get it.
-export function MarsRealmContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, selectedId, persistPose = false, collidersAt = null, groundHeightAt = null }) {
+export function MarsRealmContent({ profile, timeOfDay, mode, inputRef, focusReq, onSelect, selectedId, persistPose = false, collidersAt = null, groundHeightAt = null, fireRef = null, onCreatureHit = null }) {
   useKeys(inputRef);
   return (
     <SceneContent
@@ -1091,13 +1173,14 @@ export function MarsRealmContent({ profile, timeOfDay, mode, inputRef, focusReq,
       inputRef={inputRef} focusReq={focusReq}
       onSelect={onSelect} selectedId={selectedId}
       persistPose={persistPose} collidersAt={collidersAt} groundHeightAt={groundHeightAt}
+      fireRef={fireRef} onCreatureHit={onCreatureHit}
     />
   );
 }
 
 export default function MarsScene({
-  profile, worldKey, timeOfDay = 0.32, mode = 'orbit',
-  inputRef, focusReq, onSelect, selectedId,
+  profile, worldKey, timeOfDay = 0.32, mode = 'walk',
+  inputRef, focusReq, onSelect, selectedId, fireRef = null, onCreatureHit = null,
 }) {
   const [ready, setReady] = useState(false);
 
@@ -1114,7 +1197,7 @@ export default function MarsScene({
           profile={profile} timeOfDay={timeOfDay} mode={mode}
           inputRef={inputRef} focusReq={focusReq}
           onSelect={onSelect} selectedId={selectedId}
-          persistPose
+          persistPose fireRef={fireRef} onCreatureHit={onCreatureHit}
         />
       </Canvas>
       {!ready && (
@@ -1123,22 +1206,13 @@ export default function MarsScene({
           justifyContent: 'center', color: '#ffa658', letterSpacing: 3, fontSize: 12,
         }}>SYNTHESIZING MARS…</div>
       )}
-      {mode !== 'orbit' && (
-        <div style={{
-          position: 'absolute', top: 10, left: '50%', transform: 'translateX(-50%)',
-          color: '#ffe3cc', fontSize: 11, letterSpacing: 2, textShadow: '0 1px 4px #000',
-          background: 'rgba(0,0,0,0.35)', padding: '6px 14px', borderRadius: 8,
-          pointerEvents: 'none', whiteSpace: 'nowrap',
-        }}>
-          {mode === 'walk' ? 'STICK / WASD MOVE · DRAG LOOK' : 'STICK / WASD MOVE · ▲▼ / SPACE / C · DRAG LOOK'}
-        </div>
-      )}
+      {/* Writing lives behind INFO on the page (Dec 16) — no hint bar. */}
       {mode !== 'orbit' && <TouchControls inputRef={inputRef} fly={mode === 'fly'} />}
       {/* The backpack, standalone Mars door — top-left inside this
           scene's own container, clear of the top-centre hint bar. */}
-      <div style={{ position: 'absolute', top: 10, left: 10, zIndex: 5 }}>
-        <BackpackHud realm="mars" realmLabel="Mars" docked
-          displayNote="Mars keeps its own arms — the pack rides along." />
+      <div style={{ position: 'absolute', top: 150, left: 12, zIndex: 5 }}>
+        <BackpackHud realm="mars" realmLabel="Mars" combatApplies docked
+          displayNote="Fire Essence from Mars life stacks here." />
       </div>
     </div>
   );

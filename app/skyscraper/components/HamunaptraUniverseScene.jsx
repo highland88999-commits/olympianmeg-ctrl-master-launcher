@@ -36,6 +36,34 @@ import { createWalker, stepWalker, walkerCamera } from '../../../lib/world/walk-
 import { dragLookStep } from '../../../lib/world/controls-core.js';
 import { dampLookAngle } from '../../../lib/planet-walker.js';
 import { SANDSTONE_IMAGE } from '../../../lib/hamunaptra/sand-texture.js';
+import { dropForKill, dropCollected, stackDrop } from '../../../lib/creatures/drops.js';
+import { updateBackpack } from '../../../lib/backpack/store.js';
+
+// Pyramids (Merlin, Dec 16 2026): 3 of 4 sides solid, the south
+// side is the entrance — walk in, gold hidden inside is collectible.
+export const PYRAMIDS = [
+  { x: -1500, z: -3000 }, { x: 0, z: -3500 }, { x: 1500, z: -3000 },
+];
+export const PYRAMID_HALF = 566; // 800-radius 4-cone rotated 45°
+export const PYRAMID_DOOR_HALF = 110;
+export function pyramidSolidPush(x, z) {
+  for (const p of PYRAMIDS) {
+    const dx = x - p.x, dz = z - p.z;
+    if (Math.abs(dx) >= PYRAMID_HALF || Math.abs(dz) >= PYRAMID_HALF) continue;
+    if (dz > 0 && Math.abs(dx) < PYRAMID_DOOR_HALF) continue; // entrance side open
+    const pushW = PYRAMID_HALF + dx, pushE = PYRAMID_HALF - dx;
+    const pushN = PYRAMID_HALF + dz, pushS = PYRAMID_HALF - dz;
+    const m = Math.min(pushW, pushE, pushN, pushS);
+    if (m === pushW) return { x: p.x - PYRAMID_HALF, z };
+    if (m === pushE) return { x: p.x + PYRAMID_HALF, z };
+    if (m === pushN) return { x, z: p.z - PYRAMID_HALF };
+    return { x, z: p.z + PYRAMID_HALF };
+  }
+  return null;
+}
+const GOLD_PILES = PYRAMIDS.flatMap((p, pi) => [0, 1, 2].map((i) => ({
+  id: `gold-${pi}-${i}`, x: p.x + (i - 1) * 220, z: p.z + (i % 2 ? 140 : -160),
+})));
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 
 const SAND_COLOR = "#c2b280";
@@ -76,7 +104,7 @@ function applyTrueScaleUV(geometry, scaleX, scaleY) {
     }
 }
 
-export default function HamunaptraUniverseScene({ moveRef, jumpRef, persistPose = false } = {}) {
+export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, persistPose = false } = {}) {
     const { gl } = useThree();
 
     // 🚀 GAME STATE
@@ -84,6 +112,12 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, persistPose 
     const [kills, setKills] = useState(0);
     const [anubisHp, setAnubisHp] = useState(100);
     const [gameOver, setGameOver] = useState(false);
+    const [gold, setGold] = useState(0);
+    const [takenGold, setTakenGold] = useState(() => new Set());
+    const [lastHit, setLastHit] = useState(null); // {name, hp, maxHp}
+    const [drops, setDrops] = useState([]); // element drops on the sand
+    const dropsRef = useRef([]);
+    dropsRef.current = drops;
 
     // ────────────────────────────────────────────────
     // TEXTURES
@@ -117,7 +151,29 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, persistPose 
     
     // Minion Geometry (Instanced)
     const minionGeo = useMemo(() => { const g = new THREE.CapsuleGeometry(10, 30, 4, 8); g.translate(0, 25, 0); return g; }, []);
-    const minionMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#222222", roughness: 1 }), []);
+    const minionMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#1a1512", roughness: 0.85 }), []);
+    // Army of Anubis (Merlin, Dec 16 2026): proper jackal warriors —
+    // instanced body/head/snout/ears/skirt/spear, animated per frame.
+    const jackal = useMemo(() => ({
+        headGeo: new THREE.BoxGeometry(13, 15, 16),
+        snoutGeo: new THREE.ConeGeometry(6, 26, 4),
+        earGeo: new THREE.ConeGeometry(4.5, 30, 4),
+        skirtGeo: new THREE.ConeGeometry(17, 34, 8),
+        spearGeo: new THREE.CylinderGeometry(1.4, 1.4, 95, 6),
+        goldMat: new THREE.MeshStandardMaterial({ color: '#d4af37', roughness: 0.35, metalness: 0.8 }),
+        darkMat: new THREE.MeshStandardMaterial({ color: '#100d0b', roughness: 0.9 }),
+    }), []);
+    const jackalRefs = useRef({});
+    // Round sand sprite — square points were the bug (no map).
+    const sandSprite = useMemo(() => {
+        const c = document.createElement('canvas'); c.width = c.height = 64;
+        const g = c.getContext('2d');
+        const grad = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+        grad.addColorStop(0, 'rgba(255,240,210,1)');
+        grad.addColorStop(1, 'rgba(255,240,210,0)');
+        g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
+        const tex = new THREE.CanvasTexture(c); return tex;
+    }, []);
 
     // ────────────────────────────────────────────────
     // ENEMY AI ENGINE & MEMORY
@@ -270,11 +326,10 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, persistPose 
     // ────────────────────────────────────────────────
     // COMBAT HIT DETECTION
     // ────────────────────────────────────────────────
-    const hitMinion = (e) => {
-        e.stopPropagation();
-        const id = e.instanceId;
-        if (id !== undefined && enemies[id].active) {
-            enemies[id].hp -= 50; // 2 shots to kill
+    const damageMinion = (id, dmg) => {
+        if (id !== undefined && enemies[id] && enemies[id].active) {
+            enemies[id].hp -= dmg;
+            setLastHit({ name: 'Anubis Warrior', hp: Math.max(0, enemies[id].hp), maxHp: 100 });
             if (enemies[id].hp <= 0) {
                 enemies[id].active = false;
                 // The Land of the Dead (Merlin, Nov 16 ~04:17): a
@@ -282,7 +337,11 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, persistPose 
                 // the kill count and wave advance below are untouched.
                 // Guarded by `enemies[id].active` at the top of
                 // hitMinion, so this fires once per minion.
-                recordSoulArrival({ kind: 'monster', name: 'Minion', origin: 'skyscraper', diedAt: Date.now() });
+                recordSoulArrival({ kind: 'monster', name: 'Anubis Warrior', origin: 'hamunaptra', diedAt: Date.now() });
+                // Element drop (fire — Hamunaptra's planet element),
+                // walk over it to collect + stack in the backpack.
+                const drop = dropForKill({ planet: 'hamunaptra', creatureId: `warrior-${id}` });
+                setDrops(prev => [...prev, { ...drop, id: `drop-${id}-${Date.now()}`, x: enemies[id].pos.x, z: enemies[id].pos.z }]);
                 setKills(prev => {
                     const newKills = prev + 1;
                     if (newKills === 20) setWave(2);
@@ -294,20 +353,79 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, persistPose 
                 dummy.updateMatrix();
                 minionsRef.current.setMatrixAt(id, dummy.matrix);
                 minionsRef.current.instanceMatrix.needsUpdate = true;
+                hideWarrior(id);
+                return true;
             }
+            return true;
         }
+        return false;
     };
+    const hitMinion = (e) => { e.stopPropagation(); damageMinion(e.instanceId, 50); };
+    // Hide every jackal part of a dead/not-yet-spawned warrior.
+    const hideWarrior = (id) => {
+        dummy.position.set(0, -1000, 0); dummy.rotation.set(0, 0, 0); dummy.updateMatrix();
+        ['head', 'snout', 'skirt', 'spear'].forEach(k => {
+            const m = jackalRefs.current[k]; if (m) { m.setMatrixAt(id, dummy.matrix); m.instanceMatrix.needsUpdate = true; }
+        });
+        const ears = jackalRefs.current.ears;
+        if (ears) { ears.setMatrixAt(id * 2, dummy.matrix); ears.setMatrixAt(id * 2 + 1, dummy.matrix); ears.instanceMatrix.needsUpdate = true; }
+    };
+    useEffect(() => {
+        for (let i = 0; i < minionCount; i++) if (!enemies[i].active) hideWarrior(i);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
-    const hitAnubis = (e) => {
-        e.stopPropagation();
+    const damageAnubis = (dmg) => {
         if (wave === 3 && anubisHp > 0) {
             setAnubisHp(prev => {
-                const nhp = Math.max(0, prev - 10);
-                if (nhp === 0) { setGameOver(true); setWave(4); }
+                const nhp = Math.max(0, prev - dmg);
+                setLastHit({ name: 'Anubis', hp: nhp, maxHp: 100 });
+                if (nhp === 0) {
+                    setGameOver(true); setWave(4);
+                    const drop = dropForKill({ planet: 'hamunaptra', creatureId: 'anubis', boss: true });
+                    const a = anubisRef.current;
+                    setDrops(d => [...d, { ...drop, id: `drop-anubis-${Date.now()}`, x: a ? a.position.x : 0, z: a ? a.position.z : 0 }]);
+                }
                 return nhp;
             });
+            return true;
         }
+        return false;
     };
+    const hitAnubis = (e) => { e.stopPropagation(); damageAnubis(10); };
+
+    // Universal gun (Merlin, Dec 16 2026): the page's ATTACK orb
+    // fires through here — nearest warrior in the facing cone takes
+    // the profile's damage (scene units run ~20x metres).
+    useEffect(() => {
+        if (!fireRef) return undefined;
+        fireRef.current = (profile) => {
+            const w = walkerRef.current;
+            const range = (profile && profile.range ? profile.range : 45) * 20;
+            const dmg = profile && profile.damage ? profile.damage : 20;
+            const fx = -Math.sin(w.yaw), fz = -Math.cos(w.yaw);
+            let best = -1, bestDist = Infinity;
+            enemies.forEach((en, i) => {
+                if (!en.active) return;
+                const dx = en.pos.x - w.pos.x, dz = en.pos.z - w.pos.z;
+                const dist = Math.hypot(dx, dz);
+                if (dist > range || dist < 1) return;
+                if ((dx * fx + dz * fz) / dist < 0.86) return;
+                if (dist < bestDist) { bestDist = dist; best = i; }
+            });
+            if (best >= 0) return { hit: damageMinion(best, dmg) };
+            if (wave === 3 && anubisRef.current) {
+                const a = anubisRef.current.position;
+                const dx = a.x - w.pos.x, dz = a.z - w.pos.z;
+                const dist = Math.hypot(dx, dz);
+                if (dist <= range && dist > 1 && (dx * fx + dz * fz) / dist >= 0.8) {
+                    return { hit: damageAnubis(dmg) };
+                }
+            }
+            return { hit: false };
+        };
+        return () => { if (fireRef) fireRef.current = null; };
+    });
 
     // ────────────────────────────────────────────────
     // GAME LOOP
@@ -342,6 +460,24 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, persistPose 
             groundHeight: hamunaptraGroundHeight,
             bounds: { kind: 'box', max: 9000 },
         });
+        // Pyramids solid on 3 sides, entrance side open (Dec 16).
+        const push = pyramidSolidPush(walker.pos.x, walker.pos.z);
+        if (push) { walker.pos.x = push.x; walker.pos.z = push.z; }
+        // Hidden gold inside the pyramids — walk over to collect.
+        for (const pile of GOLD_PILES) {
+            if (!takenGold.has(pile.id) && dropCollected(pile, walker.pos, 110)) {
+                setTakenGold(prev => new Set(prev).add(pile.id));
+                setGold(g => g + 25);
+            }
+        }
+        // Element drops — walk over to collect into the backpack stack.
+        if (dropsRef.current.length) {
+            const near = dropsRef.current.filter(d => dropCollected(d, walker.pos, 90));
+            if (near.length) {
+                near.forEach(d => { try { updateBackpack((rec) => stackDrop(rec, d)); } catch {} });
+                setDrops(prev => prev.filter(d => !near.includes(d)));
+            }
+        }
         const cam = walkerCamera(walker, { eye: HAMUNAPTRA_EYE, groundHeight: hamunaptraGroundHeight });
         camYRef.current += (cam.y - camYRef.current) * Math.min(1, dt * 10);
         if (Math.abs(cam.y - camYRef.current) < 0.01) camYRef.current = cam.y;
@@ -384,9 +520,32 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, persistPose 
                     dummy.lookAt(camPos.x, dummy.position.y, camPos.z);
                     dummy.updateMatrix();
                     minionsRef.current.setMatrixAt(i, dummy.matrix);
+                    // Jackal parts ride the same pose (head, snout,
+                    // tall ears, skirt, spear) — run bob + spear sway.
+                    const yaw = Math.atan2(camPos.x - enemy.pos.x, camPos.z - enemy.pos.z);
+                    const bob = dummy.position.y;
+                    const sway = Math.sin(time * 15 + i) * 0.18;
+                    const setPart = (ref, idx, ox, oy, oz, rx = 0) => {
+                        const m = jackalRefs.current[ref];
+                        if (!m) return;
+                        dummy.position.set(
+                            enemy.pos.x + Math.sin(yaw) * oz + Math.cos(yaw) * ox,
+                            oy + bob,
+                            enemy.pos.z + Math.cos(yaw) * oz - Math.sin(yaw) * ox);
+                        dummy.rotation.set(rx, yaw, 0);
+                        dummy.updateMatrix();
+                        m.setMatrixAt(idx, dummy.matrix);
+                    };
+                    setPart('head', i, 0, 62, 0);
+                    setPart('snout', i, 0, 58, 16, Math.PI / 2);
+                    setPart('ears', i * 2, -6, 82, 0);
+                    setPart('ears', i * 2 + 1, 6, 82, 0);
+                    setPart('skirt', i, 0, 20, 0);
+                    setPart('spear', i, 16, 55, 6, sway);
                 }
             });
             minionsRef.current.instanceMatrix.needsUpdate = true;
+            Object.values(jackalRefs.current).forEach(m => { if (m) m.instanceMatrix.needsUpdate = true; });
         }
 
         // --- ANUBIS BOSS AI ---
@@ -437,11 +596,20 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, persistPose 
                 14–70, so the wave counter drops below both instead
                 of under them. */}
             <Html position={[0, 0, 0]} center style={{ position: 'fixed', top: '76px', width: '100vw', textAlign: 'center', pointerEvents: 'none' }}>
-                <div style={{ color: '#fff', fontSize: '24px', fontWeight: 'bold', textShadow: '2px 2px 0 #000' }}>
-                    {wave === 1 && `WAVE 1: MINIONS (${kills}/20)`}
-                    {wave === 2 && `WAVE 2: SWARM (${kills}/60)`}
-                    {wave === 3 && <div style={{ color: '#ff0000' }}>ANUBIS HP: {anubisHp}/100</div>}
+                <div style={{ color: '#fff', fontSize: '13px', letterSpacing: '1px', fontWeight: 'bold', textShadow: '1px 1px 0 #000', maxWidth: '86vw', margin: '0 auto' }}>
+                    {wave === 1 && `WAVE 1: ANUBIS WARRIORS (${kills}/20)`}
+                    {wave === 2 && `WAVE 2: THE ARMY (${kills}/60)`}
+                    {wave === 3 && <div style={{ color: '#ff5544' }}>ANUBIS HP: {anubisHp}/100</div>}
                     {wave === 4 && <div style={{ color: '#00ffaa' }}>THE CURSE IS BROKEN</div>}
+                    <div style={{ color: '#ffd76a', marginTop: 2 }}>⛃ {gold} GOLD{gold < 225 ? ' · MORE HIDDEN IN THE PYRAMIDS' : ''}</div>
+                    {lastHit && lastHit.hp > 0 && (
+                        <div style={{ width: 150, margin: '4px auto 0' }}>
+                            <div style={{ fontSize: 10 }}>{lastHit.name} {lastHit.hp}/{lastHit.maxHp}</div>
+                            <div style={{ height: 5, background: 'rgba(0,0,0,0.6)', borderRadius: 3 }}>
+                                <div style={{ height: '100%', width: `${(lastHit.hp / lastHit.maxHp) * 100}%`, background: '#ff5544', borderRadius: 3 }} />
+                            </div>
+                        </div>
+                    )}
                 </div>
             </Html>
 
@@ -464,6 +632,36 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, persistPose 
                 <mesh position={[0, 0, -500]} rotation={[0, Math.PI/4, 0]} material={wallMat} geometry={pyramidGeo} dispose={null} />
                 <mesh position={[1500, 0, 0]} rotation={[0, Math.PI/4, 0]} material={wallMat} geometry={pyramidGeo} dispose={null} />
             </group>
+
+            {/* Pyramid entrances (south side) + hidden gold inside */}
+            {PYRAMIDS.map((p, i) => (
+                <group key={`door-${i}`}>
+                    <mesh position={[p.x, 105, p.z + PYRAMID_HALF - 26]} dispose={null}>
+                        <boxGeometry args={[PYRAMID_DOOR_HALF * 2, 210, 40]} />
+                        <meshStandardMaterial color="#0a0603" roughness={1} />
+                    </mesh>
+                    <mesh position={[p.x, 222, p.z + PYRAMID_HALF - 20]} dispose={null}>
+                        <boxGeometry args={[PYRAMID_DOOR_HALF * 2 + 36, 22, 30]} />
+                        <meshStandardMaterial color="#d4af37" roughness={0.4} metalness={0.7} />
+                    </mesh>
+                    <pointLight position={[p.x, 130, p.z]} color="#ffbf40" intensity={900} distance={900} decay={1.4} />
+                </group>
+            ))}
+            {GOLD_PILES.filter(pile => !takenGold.has(pile.id)).map(pile => (
+                <group key={pile.id} position={[pile.x, 0, pile.z]}>
+                    <mesh position={[0, 26, 0]} dispose={null}>
+                        <coneGeometry args={[62, 52, 10]} />
+                        <meshStandardMaterial color="#e8b93c" emissive="#8a5c00" emissiveIntensity={0.55} roughness={0.3} metalness={0.85} />
+                    </mesh>
+                    <pointLight position={[0, 70, 0]} color="#ffd76a" intensity={350} distance={420} decay={1.5} />
+                </group>
+            ))}
+            {drops.map(d => (
+                <mesh key={d.id} position={[d.x, 34, d.z]} dispose={null}>
+                    <octahedronGeometry args={[22, 0]} />
+                    <meshStandardMaterial color="#ff7a3c" emissive="#ff5500" emissiveIntensity={1.1} roughness={0.25} />
+                </mesh>
+            ))}
 
             {/* The Castle */}
             <group position={[1000, 100, -1000]}>
@@ -488,6 +686,11 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, persistPose 
                 fires. The drag-look would otherwise hit every
                 minion the finger crosses. */}
             <instancedMesh ref={minionsRef} args={[minionGeo, minionMat, minionCount]} onClick={(e) => { if (e.delta > 12) return; hitMinion(e); }} dispose={null} castShadow />
+            <instancedMesh ref={el => { jackalRefs.current.head = el; }} args={[jackal.headGeo, jackal.darkMat, minionCount]} dispose={null} />
+            <instancedMesh ref={el => { jackalRefs.current.snout = el; }} args={[jackal.snoutGeo, jackal.darkMat, minionCount]} dispose={null} />
+            <instancedMesh ref={el => { jackalRefs.current.ears = el; }} args={[jackal.earGeo, jackal.darkMat, minionCount * 2]} dispose={null} />
+            <instancedMesh ref={el => { jackalRefs.current.skirt = el; }} args={[jackal.skirtGeo, jackal.goldMat, minionCount]} dispose={null} />
+            <instancedMesh ref={el => { jackalRefs.current.spear = el; }} args={[jackal.spearGeo, jackal.goldMat, minionCount]} dispose={null} />
 
             {/* Boss: Anubis */}
             <group ref={anubisRef} position={[0, -2000, 0]} onClick={(e) => { if (e.delta > 12) return; hitAnubis(e); }}>
@@ -513,7 +716,7 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, persistPose 
                 <bufferGeometry>
                     <bufferAttribute attach="attributes-position" count={stormCount} array={stormData} itemSize={3} />
                 </bufferGeometry>
-                <pointsMaterial color={SAND_COLOR} size={15} transparent opacity={0.6} fog={true} />
+                <pointsMaterial color={SAND_COLOR} size={15} map={sandSprite} alphaTest={0.01} depthWrite={false} transparent opacity={0.6} fog={true} />
             </points>
         </group>
     );

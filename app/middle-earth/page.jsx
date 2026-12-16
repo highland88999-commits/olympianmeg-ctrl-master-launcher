@@ -97,6 +97,9 @@ import {
 import { createKeyInput, attachDragLook } from '@/lib/world/walk-input';
 import { firstConnectedPad, newlyPressedButtons, pressedButtonSet, triggerRisingEdge, triggerValue, GAMEPAD_BUTTONS } from '@/lib/gamepad';
 import WalkJoystick from '@/components/world/WalkJoystick';
+import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
+import { useCombatMode, combatHudProps } from '@/components/combat/useCombatMode';
+import { gaitForSpeed, gaitPhaseRate, horseGaitPose, horseSummonSpot, nextGaitSpeed, GAIT_SPEEDS } from '@/lib/horse/gait';
 
 const BANNER_CLEAR = 'max(3.5rem, calc(env(safe-area-inset-top) + 3rem))';
 const BOTTOM_CLEAR = 'max(1.5rem, calc(env(safe-area-inset-bottom) + 1rem))';
@@ -133,6 +136,15 @@ export default function MiddleEarthPage() {
   /* The zone's strike, so the on-screen Strike button can call it:
    * assigned inside the zone effect, reset to a noop on cleanup. */
   const strikeRef = useRef(() => {});
+  // UNIVERSAL ATTACK ORB (Merlin, Dec 16): the old Strike button is
+  // retired; the perfected universal orb (combo/heavy/guard/saber
+  // abilities) drives the same strike path with its profile, so
+  // what the UI says is what the weapon does.
+  const combat = useCombatMode({
+    realm: 'middle-earth',
+    onFire: (profile) => strikeRef.current(profile),
+    onJump: () => { touchRef.current.jump = true; },
+  });
   /* Mission-card tuck, round 2: the tuck is a function of the mission
    * clock (the one clock proven to advance in real play), not a
    * one-shot timer — the round-1 timer never landed in production
@@ -269,6 +281,16 @@ export default function MiddleEarthPage() {
    * React mirrors of rideRef/mountPromptRef, for the buttons. */
   const [mountPrompt, setMountPrompt] = useState(null); // { id, name } | null
   const [mounted, setMounted] = useState(null); // { id, name } | null
+  // Camera: 3rd person default (Merlin, Dec 16), toggle to 1st.
+  const [viewMode, setViewMode] = useState('third');
+  const viewModeRef = useRef('third');
+  useEffect(() => { viewModeRef.current = viewMode; }, [viewMode]);
+  // Dragon HP bar (Merlin, Dec 16): last dragon/guardian struck.
+  const [dragonHud, setDragonHud] = useState(null);
+  const dragonHudTimer = useRef(null);
+  // Horse gait speed control (walk/trot/gallop), frame-loop truth.
+  const gaitSpeedRef = useRef(GAIT_SPEEDS.gallop);
+  const [gaitLabel, setGaitLabel] = useState('gallop');
   /* GONDOR + MORDOR (Merlin, Nov 27): the duel bar, the
    * interior chip, the one generic proximity prompt (chests /
    * forge / lava lake share it — one orb, dynamic label), and
@@ -1200,6 +1222,26 @@ export default function MiddleEarthPage() {
       showToast(`🚶 Dismounted — ${horse.name} waits where you left it.`);
     };
     rideApiRef.current = {
+      // SUMMON HORSE (Merlin, Dec 16): nearest horse comes to the
+      // rider's side on solid terrain and mounts — any zone, no
+      // hunting for a placed horse first.
+      summon: () => {
+        if (rideRef.current || !zone.horses || !zone.horses.length) return;
+        let best = null; let bd = Infinity;
+        for (const hh of zone.horses) {
+          const d = Math.hypot(hh.x - walker.pos.x, hh.z - walker.pos.z);
+          if (d < bd) { bd = d; best = hh; }
+        }
+        if (!best) return;
+        const spot = horseSummonSpot({ x: walker.pos.x, z: walker.pos.z, yaw: walker.yaw });
+        const settled = { x: spot.x, z: spot.z };
+        resolveColliders(settled, zone.colliders.filter((c) => c !== best.collider));
+        clampBounds(settled, zone.bounds);
+        best.x = settled.x; best.z = settled.z;
+        if (best.collider) { best.collider.x = settled.x; best.collider.z = settled.z; }
+        if (best.group) best.group.position.set(settled.x, zone.groundHeight(settled.x, settled.z), settled.z);
+        mountHorse(best);
+      },
       mountPrompted: () => {
         const id = mountPromptRef.current;
         if (!id) return;
@@ -1599,7 +1641,7 @@ export default function MiddleEarthPage() {
      * on every touch-down, so looking around attacked by accident.
      * The hero's own numbers drive the strike (characters.js
      * PLAYABLE); a ranged shot is loud — the zone hears it. */
-    const onTap = () => {
+    const onTap = (profile = null) => {
       if (introRef.current || sacrificeOverlayRef.current || sacrificeWakeRef.current || pickaxePortalOverlayRef.current || marketOverlayRef.current || !hunter.alive || !zone) return;
       setShowStrikeHint(false);
       const h = heroRef.current;
@@ -1609,10 +1651,12 @@ export default function MiddleEarthPage() {
       if (boss && boss.state === 'combat') targets.push(boss);
       const morgoth = zone.hunt.morgoth;
       if (morgoth && morgoth.state === 'combat') targets.push(morgoth);
-      const ranged = weaponRef.current === 'ranged';
+      const ranged = profile
+        ? (profile.weaponClass === 'firearm' || profile.weaponClass === 'bow')
+        : weaponRef.current === 'ranged';
       const spec = ranged
-        ? { range: h.ranged.range, arcCos: Math.cos(0.21), cooldown: h.ranged.cooldown }
-        : { range: BLADE.range, arcCos: BLADE.arcCos, cooldown: BLADE.cooldown };
+        ? { range: (profile && profile.range) || h.ranged.range, arcCos: Math.cos((profile && profile.cone) || 0.21), cooldown: h.ranged.cooldown }
+        : { range: (profile && profile.range) || BLADE.range, arcCos: profile && profile.cone ? Math.cos(profile.cone) : BLADE.arcCos, cooldown: BLADE.cooldown };
       // Motion plays on any strike the hand is READY for — hit or
       // miss (a swing at air still swings; the old code only moved
       // on a hit, so whiffed blows looked frozen). Damage, range,
@@ -1645,7 +1689,7 @@ export default function MiddleEarthPage() {
           }));
         }
       }
-      if (!hit) return;
+      if (!hit) return { hit: false };
       if (ranged) zone.hunt.noteLoud(walker.pos.x, walker.pos.z);
       // The equipped backpack weapon arms its hand when it fits:
       // its rating replaces the hero's native number, else native.
@@ -1654,7 +1698,9 @@ export default function MiddleEarthPage() {
         : (equippedDamageForSlot(equippedRef.current, 'melee') ?? h.meleeDmg);
       /* the Tyrant's ring: the wearer's strikes hit half again
        * as hard — blade, bow, staff, and saber alike. */
-      const dmg = Math.max(1, Math.round(baseDmg * ringFx().dmgDealtMult));
+      // Universal profile damage is the truth the orb pill shows
+      // (saber combo/heavy/ability scaling included).
+      const dmg = Math.max(1, Math.round((profile && profile.damage ? profile.damage : baseDmg) * ringFx().dmgDealtMult));
       /* Life line (operators.js) on the strike-result toast —
        * tap is still strike, the toast only reports it. Orcs
        * and Saruman have no name label to carry it (orcs wear
@@ -1681,6 +1727,7 @@ export default function MiddleEarthPage() {
         /* A guardian: the same dragon damage + loot, but the kill
          * is persistent — never the roaming respawn path. */
         const loot = damageDragon(hit, dmg, lootRngRef.current);
+        setDragonHud({ name: hit.name || 'Guardian', hp: Math.max(0, hit.hp), maxHp: hit.maxHp });
         if (loot) {
           zone.hunt.noteKill(walker.pos.x, walker.pos.z);
           zone.hunt.markGuardianDead(hit);
@@ -1690,6 +1737,7 @@ export default function MiddleEarthPage() {
         }
       } else if (hit.isDragon) {
         const loot = damageDragon(hit, dmg, lootRngRef.current);
+        setDragonHud({ name: hit.name || 'Dragon', hp: Math.max(0, hit.hp), maxHp: hit.maxHp });
         if (loot) {
           zone.hunt.noteKill(walker.pos.x, walker.pos.z);
           zone.hunt.markDragonDead(hit);
@@ -1713,6 +1761,7 @@ export default function MiddleEarthPage() {
           showToast(orcLifeFor(hit, Date.now(), { respawnS }).line);
         }
       }
+      return { hit: true };
     };
     strikeRef.current = onTap;
     detachers.push(attachDragLook(canvas, {
@@ -2112,10 +2161,10 @@ export default function MiddleEarthPage() {
            * rider is never pushed off their own horse; every
            * other collider still stops the horse dead, like any
            * solid thing. The boss's Voice slows the gallop too. */
-          let rideSpeed = RIDE_SPEED_MPS;
+          let rideSpeed = gaitSpeedRef.current;
           if (boss && boss.state === 'combat') {
             const d = Math.hypot(walker.pos.x - boss.x, walker.pos.z - boss.z);
-            rideSpeed = RIDE_SPEED_MPS * bossSlowFactor(boss, d);
+            rideSpeed = gaitSpeedRef.current * bossSlowFactor(boss, d);
           }
           keys.consumeJump();
           touchRef.current.jump = false; // no jumping from the saddle
@@ -2321,12 +2370,22 @@ export default function MiddleEarthPage() {
        * keeps the camera from snapping up or down on mount/dismount */
       const seatY = seatHeightRef.current * rideBlendRef.current;
       const headY = zone.groundHeight(walker.pos.x, walker.pos.z) + seatY + (h2 ? h2.height * 0.9 : 1.6);
-      const cam = followCameraPose({
-        x: walker.pos.x, z: walker.pos.z, yaw: walker.yaw, pitch: walker.pitch,
-        headY, groundHeight: zone.groundHeight,
-      });
-      camera.position.set(cam.cx, cam.cy, cam.cz);
-      camera.lookAt(cam.lookX, cam.lookY, cam.lookZ);
+      if (viewModeRef.current === 'first') {
+        // FIRST PERSON: eye at the head, hero body hidden.
+        camera.position.set(walker.pos.x, headY, walker.pos.z);
+        const fx = Math.sin(walker.yaw) * Math.cos(walker.pitch);
+        const fz = Math.cos(walker.yaw) * Math.cos(walker.pitch);
+        camera.lookAt(walker.pos.x + fx, headY + Math.sin(walker.pitch), walker.pos.z + fz);
+        if (playerFig) playerFig.group.visible = false;
+      } else {
+        if (playerFig) playerFig.group.visible = true;
+        const cam = followCameraPose({
+          x: walker.pos.x, z: walker.pos.z, yaw: walker.yaw, pitch: walker.pitch,
+          headY, groundHeight: zone.groundHeight,
+        });
+        camera.position.set(cam.cx, cam.cy, cam.cz);
+        camera.lookAt(cam.lookX, cam.lookY, cam.lookZ);
+      }
       /* the ridden horse's gallop pose, computed with the hero
        * pose below (pure math) and applied to the horse body after
        * zone.update() — the zone's figure update owns the body
@@ -2380,7 +2439,7 @@ export default function MiddleEarthPage() {
           meStepAcc = 0;
         }
         if (speed > 0.5) walkPhaseRef.current += dt * heroPhaseRate(speed);
-        if (ride && speed > 0.5) ridePhaseRef.current += dt * gallopPhaseRate(speed);
+        if (ride && speed > 0.5) ridePhaseRef.current += dt * gaitPhaseRate(speed);
         let swingP = 0;
         if (playerSwingRef.current > 0) {
           playerSwingRef.current = Math.max(0, playerSwingRef.current - dt);
@@ -2398,7 +2457,7 @@ export default function MiddleEarthPage() {
            * swings from the saddle — the walk pose already
            * carries the swing, so the blend would thin it by the
            * blend factor; add that share back on top. */
-          gallopPose = horseGallopPose({ speed: ride ? speed : 0, phase: ridePhaseRef.current });
+          gallopPose = horseGaitPose({ speed: ride ? speed : 0, phase: ridePhaseRef.current });
           const seatPose = heroSeatPose({
             speed: ride ? speed : 0, phase: ridePhaseRef.current, horseBobY: gallopPose.bobY,
           });
@@ -3274,6 +3333,12 @@ export default function MiddleEarthPage() {
               <div style={styles.bossOuter}><div style={{ ...styles.bossInner, background: '#ff3a1a', width: `${(morgothHud.hp / morgothHud.maxHp) * 100}%` }} /></div>
             </div>
           )}
+          {dragonHud && dragonHud.hp > 0 && (
+            <div style={styles.bossBar} data-testid="dragon-hp-bar">
+              <div style={styles.bossName}>🐉 {dragonHud.name} · {dragonHud.hp}/{dragonHud.maxHp}</div>
+              <div style={styles.bossOuter}><div style={{ ...styles.bossInner, background: '#ff7a2a', width: `${Math.max(0, (dragonHud.hp / dragonHud.maxHp) * 100)}%` }} /></div>
+            </div>
+          )}
           {morgothHud && morgothHud.state === 'ready' && (
             <div style={styles.bossHint}>🌋 Morgoth stirs — approach, blade in hand.</div>
           )}
@@ -3327,10 +3392,33 @@ export default function MiddleEarthPage() {
               sprint — parked mid-right, clear of the weapon orbs
               below it and the top bar above it */}
           {!intro && !fallen && (
+            <AttackOrbCombat {...combatHudProps(combat, { bottom: 190, right: 16 })} />
+          )}
+          {!intro && !fallen && (
             <div style={styles.actionCol}>
-              <button style={styles.strikeBtn} onClick={() => strikeRef.current()} aria-label="Strike">
-                ⚔<span style={styles.strikeLabel}>Strike</span>
+              <button style={styles.actionBtn}
+                onClick={() => setViewMode((v) => (v === 'third' ? 'first' : 'third'))}
+                aria-label={viewMode === 'third' ? 'Switch to first person' : 'Switch to third person'}>
+                👁<span style={styles.actionLabel}>{viewMode === 'third' ? '1ST' : '3RD'}</span>
               </button>
+              <button style={styles.actionBtn}
+                onClick={() => {
+                  if (mounted) { if (rideApiRef.current) rideApiRef.current.dismount(); }
+                  else if (rideApiRef.current) rideApiRef.current.summon();
+                }}
+                aria-label={mounted ? 'Dismount horse' : 'Summon horse'}>
+                🐎<span style={styles.actionLabel}>{mounted ? 'OFF' : 'HORSE'}</span>
+              </button>
+              {mounted && (
+                <button style={styles.actionBtn}
+                  onClick={() => {
+                    gaitSpeedRef.current = nextGaitSpeed(gaitSpeedRef.current);
+                    setGaitLabel(gaitForSpeed(gaitSpeedRef.current));
+                  }}
+                  aria-label={`Horse gait ${gaitLabel} — tap to change speed`}>
+                  »<span style={styles.actionLabel}>{gaitLabel.toUpperCase()}</span>
+                </button>
+              )}
               <button style={styles.actionBtn}
                 onPointerDown={() => { touchRef.current.jump = true; }}
                 aria-label="Jump">
@@ -3348,7 +3436,7 @@ export default function MiddleEarthPage() {
           )}
 
           {showStrikeHint && !intro && !fallen && (
-            <div style={styles.strikeHint}>Tap the world to strike · drag to look · left stick to walk</div>
+            <div style={styles.strikeHint}>ATTACK orb to fight · drag to look · left stick to walk</div>
           )}
 
           {/* the move stick, parked bottom-left in thumb reach —
