@@ -18,6 +18,13 @@ import { buildEndScreen } from '@/lib/games/end-screen';
 import { createGame, step, scoreOf, WORLD } from '@/lib/trampoline/engine';
 import { TRAMPOLINE_WRAPS, trampolineWrapFor } from '@/lib/trampoline/wraps';
 import { fx, unlockFx } from '@/lib/fx';
+import { trampolineGoldFor, TRAMPOLINE_REWARD_FLAGGED } from '@/lib/trampoline/reward';
+import {
+  fetchTrampolineBoard,
+  submitTrampolineScore,
+  getSavedTrampolineName,
+  saveTrampolineName,
+} from '@/lib/trampoline/leaderboard';
 
 const VIEW_H = 34; // metres of world visible vertically
 const KIND_SURFACE = {
@@ -84,6 +91,11 @@ export default function TrampolinePage() {
   const [end, setEnd] = useState(null);
   const [infoShown, setInfoShown] = useState(true);
   const [seed, setSeed] = useState(1);
+  const [board, setBoard] = useState({ source: 'local', entries: [], offline: true });
+  const [name, setName] = useState('');
+  const [shareNote, setShareNote] = useState('');
+  const runIdRef = useRef('');
+  const endRef = useRef(null);
 
   // Preload wrap art; missing art simply never arrives and the
   // procedural fallback colours below carry the scene.
@@ -95,6 +107,8 @@ export default function TrampolinePage() {
       img.onerror = () => { imagesRef.current[id] = null; };
       img.src = wrap.path;
     }
+    setName(getSavedTrampolineName());
+    fetchTrampolineBoard(5).then(setBoard);
     const unlock = () => unlockFx();
     window.addEventListener('pointerdown', unlock, { once: true });
     return () => window.removeEventListener('pointerdown', unlock);
@@ -108,6 +122,8 @@ export default function TrampolinePage() {
   useEffect(() => { armInfoFade(); return () => clearTimeout(infoTimerRef.current); }, [armInfoFade]);
 
   const startRun = useCallback((nextSeed) => {
+    runIdRef.current = `run-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    setShareNote('');
     gameRef.current = createGame(nextSeed);
     inputRef.current = { left: false, right: false };
     setHud({ height: 0, stars: 0, bounces: 0 });
@@ -121,28 +137,76 @@ export default function TrampolinePage() {
   const finishRun = useCallback((game) => {
     const victory = game.phase === 'victory';
     if (victory) fx.gameWin(); else fx.death();
-    setEnd(buildEndScreen({
+    const peak = Math.floor(game.peakY);
+    const score = scoreOf(game);
+    const previewGold = trampolineGoldFor({ peak, stars: game.starsCollected });
+    const build = (rewards, note) => buildEndScreen({
       outcome: victory ? 'victory' : 'defeat',
       title: victory ? 'SKY GATE!' : 'DOWN YOU GO',
       subtitle: victory
         ? 'You bounced all the way to the sky gate. The clouds are impressed.'
-        : `You peaked at ${Math.floor(game.peakY)}m. The trampolines believe in you — bounce again.`,
-      score: scoreOf(game),
+        : `You peaked at ${peak}m. The trampolines believe in you — bounce again.`,
+      score,
       stats: [
-        { label: 'Peak height', value: `${Math.floor(game.peakY)}m` },
+        { label: 'Peak height', value: `${peak}m` },
         { label: 'Stars', value: game.starsCollected },
         { label: 'Bounces', value: game.bounces },
         { label: 'Time', value: `${Math.floor(game.time / 60)}:${String(Math.floor(game.time % 60)).padStart(2, '0')}` },
-        { label: 'Score', value: scoreOf(game) },
+        { label: 'Score', value: score.toLocaleString('en-US') },
         { label: 'Sky gate', value: `${WORLD.goalHeight}m` },
       ],
+      rewards: previewGold > 0 ? [{
+        id: 'trampoline-gold',
+        label: 'Gold',
+        amount: rewards && rewards.amount != null ? rewards.amount : previewGold,
+        iconSurface: 'end-reward-gold',
+        granted: !!(rewards && rewards.granted),
+        status: rewards && rewards.granted ? 'granted' : 'derived-preview',
+        note: note || TRAMPOLINE_REWARD_FLAGGED.note,
+      }] : [],
       actions: [
         { id: 'again', label: 'Bounce again', primary: true, onSelect: true },
+        { id: 'share', label: 'Share run', onSelect: true },
         { id: 'home', label: 'Worlds', href: '/' },
-        { id: 'share', label: 'Share run' }, // no handler yet -> honest coming soon
       ],
-    }));
+    });
+    endRef.current = { peak, score, victory, stars: game.starsCollected };
+    setEnd(build(null, 'Crediting your gold…'));
     setPhase('ended');
+    // Server credit: amount computed server-side, idempotent per run.
+    (async () => {
+      try {
+        const res = await fetch('/api/trampoline/complete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            peak, stars: game.starsCollected, bounces: game.bounces,
+            seconds: Math.floor(game.time), victory, run_id: runIdRef.current,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok && data.credited > 0) {
+          setEnd(build({ amount: data.credited, granted: true }));
+        } else if (res.ok && data.ok && data.alreadyCredited) {
+          setEnd(build({ amount: previewGold, granted: true }));
+        } else {
+          const notes = {
+            signed_out: 'Sign in to bank gold from your runs.',
+            daily_cap: 'Daily gold cap reached — preview only for this run.',
+            implausible_run: 'This run could not be verified for credit.',
+          };
+          setEnd(build(null, notes[data.reason] || 'Gold credit unavailable right now — preview only.'));
+        }
+      } catch {
+        setEnd(build(null, 'Gold credit unavailable right now — preview only.'));
+      }
+    })();
+    // Leaderboard: global when connected, on-device honestly labelled.
+    const cleanName = (getSavedTrampolineName() || 'Bouncer').trim().slice(0, 24) || 'Bouncer';
+    submitTrampolineScore({
+      username: cleanName, peak, stars: game.starsCollected,
+      bounces: game.bounces, seconds: Math.floor(game.time), victory,
+    }).then(() => fetchTrampolineBoard(5).then(setBoard));
   }, []);
 
   // Game loop + canvas draw.
@@ -216,7 +280,20 @@ export default function TrampolinePage() {
     } catch { /* fullscreen is a nicety */ }
   };
 
-  const onEndAction = (id) => {
+  const onEndAction = async (id) => {
+    if (id === 'share') {
+      const e = endRef.current || {};
+      const text = e.victory
+        ? `I bounced to the sky gate in Trampoline Climb — ${e.peak}m, ${e.stars} stars, score ${Number(e.score || 0).toLocaleString('en-US')}!`
+        : `I peaked at ${e.peak}m in Trampoline Climb — ${e.stars} stars, score ${Number(e.score || 0).toLocaleString('en-US')}. Beat that!`;
+      const url = 'https://olympusverse.com/trampoline';
+      try {
+        if (navigator.share) { await navigator.share({ title: 'Trampoline Climb', text, url }); setShareNote('Shared!'); }
+        else if (navigator.clipboard) { await navigator.clipboard.writeText(`${text} ${url}`); setShareNote('Copied — paste it anywhere.'); }
+        else setShareNote(url);
+      } catch { /* share sheet dismissed — no note needed */ }
+      return;
+    }
     if (id === 'again') {
       const next = seed + 1;
       setSeed(next);
@@ -231,12 +308,12 @@ export default function TrampolinePage() {
 
       {/* Fullscreen (top-right) + INFO under it — stacked, no overlap */}
       <div className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-20 flex flex-col items-center gap-2">
-        <Orb label="Fullscreen" onClick={toggleFullscreen}>
+        <Orb label="Fullscreen" face="tramp-orb-fullscreen" onClick={toggleFullscreen}>
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
             <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
           </svg>
         </Orb>
-        <Orb label="Info" sub="Info" onClick={() => { fx.tap(); setInfoShown(true); armInfoFade(); }}>
+        <Orb label="Info" sub="Info" face="tramp-orb-info" onClick={() => { fx.tap(); setInfoShown(true); armInfoFade(); }}>
           <span className="text-xl font-black italic">i</span>
         </Orb>
       </div>
@@ -244,7 +321,13 @@ export default function TrampolinePage() {
       {/* HUD — clear of back (left) and the orb stack (right) */}
       {phase === 'playing' && (
         <div className="pointer-events-none absolute left-1/2 top-[max(0.75rem,env(safe-area-inset-top))] z-10 -translate-x-1/2">
-          <div className="flex items-center gap-3 rounded-full bg-black/45 px-4 py-2 text-sm font-black text-white">
+          <div
+            className="flex items-center gap-3 whitespace-nowrap rounded-full px-4 py-2 text-sm font-black text-white"
+            style={{
+              background: `url(${trampolineWrapFor('tramp-hud-pill').path}) center/cover, rgba(10,24,42,0.72)`,
+              fontVariantNumeric: 'tabular-nums', letterSpacing: 0,
+            }}
+          >
             <span>{hud.height}m</span>
             <span aria-label={`${hud.stars} stars`}>★ {hud.stars}</span>
             <span className="text-white/70">gate {WORLD.goalHeight}m</span>
@@ -257,23 +340,79 @@ export default function TrampolinePage() {
         <button
           type="button"
           onClick={() => setInfoShown(false)}
-          className="absolute left-1/2 top-[calc(max(0.75rem,env(safe-area-inset-top))+4.25rem)] z-10 w-[min(92vw,340px)] -translate-x-1/2 rounded-3xl border border-white/40 px-5 py-4 text-center text-white shadow-[0_12px_32px_rgba(0,0,0,0.35)]"
-          style={{ background: trampolineWrapFor('tramp-info-block').fallback }}
+          className={`absolute left-1/2 z-10 -translate-x-1/2 border border-white/40 text-center text-white shadow-[0_12px_32px_rgba(0,0,0,0.35)] ${phase === 'playing'
+            ? 'top-[calc(max(0.75rem,env(safe-area-inset-top))+3.4rem)] w-[min(86vw,320px)] rounded-full px-4 py-1.5'
+            : 'top-[calc(max(0.75rem,env(safe-area-inset-top))+4.25rem)] w-[min(92vw,340px)] rounded-3xl px-5 py-4'}`}
+          style={{ background: `url(${trampolineWrapFor('tramp-info-block').path}) center/cover, ${trampolineWrapFor('tramp-info-block').fallback}` }}
           aria-label="How to play. Tap to dismiss."
         >
-          <span className="block text-xs font-black uppercase tracking-[0.25em]">Trampoline Climb</span>
-          <span className="mt-2 block text-sm leading-relaxed">
-            Every landing bounces. Steer with the orbs, grab stars, ride gold
-            mats and springs, and reach the sky gate at {WORLD.goalHeight}m.
-            Fall too far below your peak and the run ends. Sides wrap around.
-          </span>
+          {phase === 'playing' ? (
+            <span className="block truncate text-xs font-bold">
+              Steer with the orbs · grab stars · gate at {WORLD.goalHeight}m
+            </span>
+          ) : (
+            <>
+              <span className="block text-xs font-black uppercase tracking-[0.25em]">Trampoline Climb</span>
+              <span className="mt-2 block text-sm leading-relaxed">
+                Every landing bounces. Steer with the orbs, grab stars, ride gold
+                mats and springs, and reach the sky gate at {WORLD.goalHeight}m.
+                Fall too far below your peak and the run ends. Sides wrap around.
+              </span>
+            </>
+          )}
         </button>
+      )}
+
+      {shareNote && phase === 'ended' && (
+        <div className="absolute left-1/2 top-[calc(max(0.75rem,env(safe-area-inset-top))+0.25rem)] z-40 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/60 px-4 py-1.5 text-sm font-bold text-white">
+          {shareNote}
+        </div>
+      )}
+
+      {/* Leaderboard — global when connected, on-device labelled */}
+      {phase === 'intro' && (
+        <div
+          className="absolute bottom-[calc(1rem+env(safe-area-inset-bottom))] left-3 z-20 w-[168px] rounded-2xl border border-white/35 px-3 py-2.5 text-white shadow-[0_10px_28px_rgba(0,0,0,0.35)]"
+          style={{ background: `url(${trampolineWrapFor('tramp-board-panel').path}) center/cover, rgba(16,36,58,0.88)` }}
+        >
+          <div className="text-[10px] font-black uppercase tracking-[0.2em] text-amber-200">
+            {board.offline ? 'On-device board' : 'Global board'}
+          </div>
+          {board.entries.length === 0 ? (
+            <div className="mt-1 text-xs text-white/80">No runs yet — be first.</div>
+          ) : (
+            <ol className="mt-1 space-y-0.5 text-xs font-bold" style={{ fontVariantNumeric: 'tabular-nums' }}>
+              {board.entries.slice(0, 5).map((e, i) => (
+                <li key={i} className="flex items-baseline gap-1.5">
+                  <span className="text-amber-200">{i + 1}</span>
+                  <span className="min-w-0 flex-1 truncate">{e.username}</span>
+                  <span>{e.peak}m</span>
+                </li>
+              ))}
+            </ol>
+          )}
+          <input
+            value={name}
+            onChange={(e) => { setName(e.target.value.slice(0, 24)); saveTrampolineName(e.target.value.slice(0, 24)); }}
+            placeholder="Your name"
+            aria-label="Leaderboard name"
+            className="mt-2 w-full rounded-full border border-white/35 bg-black/35 px-3 py-1 text-xs font-bold text-white placeholder:text-white/60"
+          />
+        </div>
       )}
 
       {/* Intro */}
       {phase === 'intro' && (
         <div className="absolute inset-x-0 bottom-[calc(7.5rem+env(safe-area-inset-bottom))] z-20 flex flex-col items-center px-6 text-center">
-          <h1 className="text-4xl font-black uppercase tracking-[0.14em] text-white" style={{ textShadow: '0 3px 18px rgba(20,50,90,0.65)' }}>
+          <h1
+            className="text-4xl font-black uppercase tracking-[0.14em]"
+            style={{
+              backgroundImage: `url(${trampolineWrapFor('tramp-letter-wrap').path}), linear-gradient(180deg,#ffffff,#bfe0f5 55%,#f5b93f)`,
+              backgroundSize: 'cover, 100% 100%',
+              WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent',
+              filter: 'drop-shadow(0 3px 10px rgba(20,50,90,0.65))',
+            }}
+          >
             Trampoline
           </h1>
           <p className="mt-2 max-w-[320px] text-sm font-semibold text-white" style={{ textShadow: '0 1px 8px rgba(20,50,90,0.8)' }}>
@@ -335,7 +474,7 @@ function draw(canvas, game, images, squash) {
   sky.addColorStop(1, altitude > 0.6 ? '#c98a6a' : '#cfe6f5');
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, w, h);
-  const skyImg = images[altitude > 0.6 ? 'tramp-sky-dusk' : 'tramp-sky-day'];
+  const skyImg = images[altitude > 0.85 ? 'tramp-sky-sunset' : altitude > 0.6 ? 'tramp-sky-dusk' : 'tramp-sky-day'];
   if (skyImg) {
     ctx.globalAlpha = 0.85;
     ctx.drawImage(skyImg, 0, 0, w, h);
@@ -436,7 +575,10 @@ function draw(canvas, game, images, squash) {
 }
 
 function drawPlatform(ctx, plat, x, y, pw, images) {
-  const img = images[KIND_SURFACE[plat.kind]];
+  const surface = plat.kind === 'platform-stone' && plat.y > 190
+    ? 'tramp-platform-gold'
+    : KIND_SURFACE[plat.kind];
+  const img = images[surface];
   const isTramp = plat.kind === 'trampoline' || plat.kind === 'gold' || plat.kind === 'ground';
   if (isTramp) {
     // Frame legs + mat ellipse.
@@ -478,6 +620,15 @@ function drawPlatform(ctx, plat, x, y, pw, images) {
   if (img) ctx.drawImage(img, x, y - 4, pw, ph + 8);
   else { ctx.fillStyle = KIND_COLOR[plat.kind]; ctx.fillRect(x, y - 4, pw, ph + 8); }
   ctx.restore();
+  if (plat.kind === 'cloud' && images['tramp-cloud-edge']) {
+    ctx.save();
+    ctx.globalAlpha = 0.85;
+    ctx.beginPath();
+    ctx.ellipse(x + pw / 2, y + ph, pw / 2, ph * 0.55, 0, 0, Math.PI);
+    ctx.clip();
+    ctx.drawImage(images['tramp-cloud-edge'], x, y + ph * 0.4, pw, ph);
+    ctx.restore();
+  }
   if (plat.kind === 'spring') {
     ctx.strokeStyle = '#e8ecf2';
     ctx.lineWidth = 3;

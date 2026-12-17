@@ -94,7 +94,9 @@ export default function EndScreen({ end, onAction }) {
 
           <h2
             className="text-[26px] font-black uppercase leading-tight tracking-[0.18em]"
-            style={{ color: victory ? '#ffe9b0' : '#dbe4f5', textShadow: victory ? '0 0 18px rgba(255,190,70,0.55)' : '0 0 14px rgba(120,150,220,0.4)' }}
+            style={victory
+              ? { backgroundImage: `url(${endWrapFor('end-letter-wrap').path}), linear-gradient(180deg,#fff3c4,#f5b93f 60%,#c99636)`, backgroundSize: 'cover, 100% 100%', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }
+              : { color: '#dbe4f5', textShadow: '0 0 14px rgba(120,150,220,0.4)' }}
           >
             {end.title}
           </h2>
@@ -104,9 +106,10 @@ export default function EndScreen({ end, onAction }) {
           {end.stats.length > 0 && (
             <div className="mt-5 grid grid-cols-2 gap-2">
               {end.stats.map((s) => (
-                <div key={s.label} className="rounded-2xl bg-black/45 px-3 py-2.5">
-                  <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-400">{s.label}</div>
-                  <div className="mt-0.5 truncate text-lg font-black text-white">{s.value}</div>
+                <div key={s.label} className="relative min-w-0 overflow-hidden rounded-2xl px-3 py-2.5" style={{ background: endWrapFor('end-stat-card').fallback }}>
+                  <WrapImg surfaceId="end-stat-card" className="absolute inset-0 h-full w-full object-cover" opacity={0.5} />
+                  <div className="relative text-[10px] font-bold uppercase tracking-[0.18em] text-zinc-300">{s.label}</div>
+                  <div className="relative mt-0.5 break-words text-lg font-black leading-tight text-white" style={{ fontVariantNumeric: 'tabular-nums', letterSpacing: 0 }}>{s.value}</div>
                 </div>
               ))}
             </div>
@@ -114,7 +117,9 @@ export default function EndScreen({ end, onAction }) {
 
           {/* Rewards — derived previews are labelled, never faked */}
           {end.rewards.length > 0 && (
-            <div className="mt-4 rounded-2xl bg-black/45 px-4 py-3">
+            <div className="relative mt-4 overflow-hidden rounded-2xl px-4 py-3" style={{ background: endWrapFor('end-reward-card').fallback }}>
+              <WrapImg surfaceId="end-reward-card" className="absolute inset-0 h-full w-full object-cover" opacity={0.5} />
+              <div className="relative">
               <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-400">
                 {end.hasPreviewRewards ? 'Rewards preview' : 'Rewards'}
               </div>
@@ -124,15 +129,22 @@ export default function EndScreen({ end, onAction }) {
                     <span aria-hidden="true" className="relative inline-flex h-7 w-7 overflow-hidden rounded-full" style={{ background: endWrapFor(r.iconSurface).fallback }}>
                       <WrapImg surfaceId={r.iconSurface} className="h-full w-full object-cover" />
                     </span>
-                    +{r.amount} {r.label}
+                    <span style={{ fontVariantNumeric: 'tabular-nums', letterSpacing: 0 }}>+{r.amount.toLocaleString('en-US')}</span> {r.label}
                   </span>
                 ))}
               </div>
-              {end.hasPreviewRewards && (
-                <p className="mt-2 text-[11px] leading-snug text-zinc-400">
-                  Derived from this run — not credited yet. Crediting is coming soon.
+              {end.rewards.some((r) => r.granted) && (
+                <p className="mt-2 text-[11px] font-bold leading-snug text-amber-200">
+                  Credited to your wallet.
                 </p>
               )}
+              {end.hasPreviewRewards && (
+                <p className="mt-2 text-[11px] leading-snug text-zinc-300">
+                  {(end.rewards.find((r) => !r.granted && r.note) || {}).note
+                    || 'Derived from this run — not credited for this run.'}
+                </p>
+              )}
+              </div>
             </div>
           )}
 
@@ -155,7 +167,9 @@ export default function EndScreen({ end, onAction }) {
                     >
                       <WrapImg surfaceId={endActionFace(a.id)} className="absolute inset-0 h-full w-full object-cover" opacity={0.85} />
                       <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="relative">
-                        {a.id === 'next' || a.id === 'continue'
+                        {a.id === 'share'
+                          ? <path d="M12 3v12M7 8l5-5 5 5M5 15v6h14v-6" />
+                          : a.id === 'next' || a.id === 'continue'
                           ? <path d="M5 12h14M13 6l6 6-6 6" />
                           : a.id === 'home' || a.id === 'worlds' || a.id === 'exit'
                             ? <path d="M4 11l8-7 8 7M6 10v10h12V10" />
