@@ -9,7 +9,8 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { NODE_LOGIC, LIVE_INFRA, DATA_CLAIMS, RECOMMENDATION } from '../../lib/data-management/logic.js';
+import { NODE_LOGIC, LIVE_INFRA, DATA_CLAIMS, RECOMMENDATION, ROADMAP, BACKUP_STATUS, formatBytes, storagePercent } from '../../lib/data-management/logic.js';
+import { supabase } from '@/lib/supabase';
 import { dataWrap } from '../../lib/data-management/wraps.js';
 
 const TITLE = 'PROJECT OLYMPUS // MISSION CONTROL';
@@ -17,11 +18,11 @@ const STORAGE_KEY = 'mission-control.deck.v1';
 const NODE_COUNT = 60;
 
 const DECKS = [
-  '01 // HOME DECK',
-  '02 // THE ENGINE CELLS',
-  '03 // SPIDERWEB GRID',
-  '04 // HYDRO SYSTEM',
-  '05 // SYNAPSE OS',
+  '01 // YOUR DATA',
+  '02 // PHONE NODES',
+  '03 // THE DOME',
+  '04 // WATER',
+  '05 // THE MESH',
 ];
 
 /* ATHENA interior treatment: inline SVG glyph set for the deck buttons.
@@ -118,6 +119,9 @@ const CSS = `
 .mc-linkorbs { display: flex; gap: 14px; flex-wrap: wrap; margin: 0 0 20px; }
 .mc-linkorb { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 76px; text-decoration: none; }
 .mc-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 1px; white-space: nowrap; }
+.mc-meter { height: 18px; border: 1px solid rgba(0,243,255,0.4); border-radius: 999px; overflow: hidden; background: rgba(0,0,0,0.45); margin: 8px 0; }
+.mc-meterfill { height: 100%; background: linear-gradient(90deg, #00f2ff, #00ff66); }
+.mc-nodemap { width: 100%; height: auto; display: block; margin: 0 0 20px; background: rgba(1,10,20,0.6); border: 1px solid rgba(0,243,255,0.2); border-radius: 6px; }
 .mc-badge.live { color: #00ff66; } .mc-badge.blueprint { color: #ffaa00; } .mc-badge.simulation { color: #00f2ff; } .mc-badge.optimistic { color: #ff7ab0; }
 `;
 
@@ -193,6 +197,9 @@ export default function MissionControlPage() {
   const [deck, setDeck] = useState(0);
   const [nodes, setNodes] = useState(() => Array.from({ length: NODE_COUNT }, () => 'ok'));
   const [booted, setBooted] = useState(false); // loading veil: fades once first paint lands
+  const [storage, setStorage] = useState(null); // null=loading, {error} or quota
+  const [dataMsg, setDataMsg] = useState('');
+  const [confirmLocalDelete, setConfirmLocalDelete] = useState(false);
   const startX = useRef(0);
 
   useEffect(() => {
@@ -242,6 +249,58 @@ export default function MissionControlPage() {
     };
   }, []);
 
+  const authHeaders = async () => {
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      return token ? { Authorization: `Bearer ${token}` } : null;
+    } catch { return null; }
+  };
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const headers = await authHeaders();
+      if (!headers) { if (alive) setStorage({ error: 'Sign in to see your real storage meter.' }); return; }
+      try {
+        const res = await fetch('/api/fortress/quota', { headers });
+        const body = await res.json().catch(() => ({}));
+        if (!alive) return;
+        if (!res.ok) setStorage({ error: body.error || 'Storage meter is unavailable right now.' });
+        else setStorage(body);
+      } catch { if (alive) setStorage({ error: 'Storage meter is unavailable right now.' }); }
+    })();
+    return () => { alive = false; };
+  }, []);
+  const exportMyData = async () => {
+    setDataMsg('Gathering your data…');
+    const headers = await authHeaders();
+    const grab = async (url) => {
+      if (!headers) return { note: 'not signed in' };
+      try { const r = await fetch(url, { headers }); return await r.json().catch(() => ({ error: 'unreadable' })); }
+      catch { return { error: 'unavailable' }; }
+    };
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      note: 'Your Olympus profile, storage position and vault file list. Vault file contents download from the Fortress.',
+      profile: await grab('/api/profiles/me'),
+      storage: await grab('/api/fortress/quota'),
+      vaultFiles: await grab('/api/fortress/vault/list'),
+      thisDevice: { deck },
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'my-olympus-data.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+    setDataMsg(headers ? 'Export downloaded.' : 'Export downloaded (this device only — sign in for account data).');
+  };
+  const deleteLocalData = () => {
+    try { window.localStorage.removeItem(STORAGE_KEY); } catch { /* noop */ }
+    setConfirmLocalDelete(false);
+    setDeck(0);
+    setDataMsg('This page\'s saved spot on this device is deleted.');
+  };
   const switchPage = (i) => {
     const n = Math.max(0, Math.min(DECKS.length - 1, i));
     setDeck(n);
@@ -296,8 +355,8 @@ export default function MissionControlPage() {
       <div className="mc-shell">
         <header className="mc-header">
           <div>
-            <h1>PROJECT OLYMPUS</h1>
-            <div style={{ fontSize: '0.8rem', color: '#00f2ff' }}>HOLOGRAPHIC DIAGNOSTIC DECK v4.26</div>
+            <h1>YOUR DATA</h1>
+            <div style={{ fontSize: '0.8rem', color: '#00f2ff' }}>PLAIN AND SIMPLE — WHAT IS LIVE, WHAT IS A PLAN</div>
           </div>
           <div className="mc-status">
             STATUS: <span>BLUEPRINT // NOT BUILT</span><br />
@@ -326,7 +385,7 @@ export default function MissionControlPage() {
           <div className="mc-carousel" style={{ transform: `translateX(-${deck * 20}%)` }}>
 
             <section className="mc-page">
-              <h2>System Diagnostics &amp; I/O Blueprint</h2>
+              <h2>Your data, plain and simple</h2>
               <div className="mc-honest" role="note">
                 <strong>Honest label — blueprint, not live infrastructure.</strong>{' '}
                 Yes, Merlin: the logic is each node is a <strong>phone-sized computational device</strong> —
@@ -354,6 +413,47 @@ export default function MissionControlPage() {
                 ))}
               </div>
               <p>{RECOMMENDATION}</p>
+              <h3>Your storage (real meter)</h3>
+              {storage === null ? <p>Loading your storage…</p> : storage.error ? <p>{storage.error}</p> : (
+                <div>
+                  <p style={{ marginBottom: 4 }}>{formatBytes(storage.usedBytes)} used of {formatBytes(storage.quotaBytes)} ({storage.tierLabel || storage.tier})</p>
+                  <div className="mc-meter" role="img" aria-label={`Storage ${Math.round(storagePercent(storage.usedBytes, storage.quotaBytes) || 0)} percent used`}>
+                    <div className="mc-meterfill" style={{ width: `${storagePercent(storage.usedBytes, storage.quotaBytes) || 0}%` }} />
+                  </div>
+                </div>
+              )}
+              <h3>Export or delete your data</h3>
+              <div className="mc-linkorbs">
+                <span className="mc-orbwrap"><button type="button" aria-label="Export my data" className="mc-orb" onClick={exportMyData}>{DECK_GLYPHS[4]}</button><span className="mc-orblabel">Export mine</span></span>
+                <span className="mc-orbwrap"><button type="button" aria-label="Delete this page data on this device" className="mc-orb" onClick={() => setConfirmLocalDelete(true)}>{GlyphFault}</button><span className="mc-orblabel">Delete local</span></span>
+                <a className="mc-linkorb" href="/fortress-of-solitude"><span className="mc-orb">{DECK_GLYPHS[0]}</span><span className="mc-orblabel">Delete vault files</span></a>
+                <a className="mc-linkorb" href="/privacy"><span className="mc-orb">{DECK_GLYPHS[1]}</span><span className="mc-orblabel">Privacy</span></a>
+              </div>
+              {confirmLocalDelete && (
+                <div className="mc-honest" role="alertdialog" aria-label="Confirm delete local data">
+                  Delete this page's saved spot on this device? Your account and vault files are not touched.{' '}
+                  <button type="button" className="mc-orb" aria-label="Yes, delete local data" onClick={deleteLocalData}>{GlyphReset}</button>{' '}
+                  <button type="button" className="mc-orb" aria-label="Cancel delete" onClick={() => setConfirmLocalDelete(false)}>{DECK_GLYPHS[0]}</button>
+                </div>
+              )}
+              <p>Account deletion is not a button here yet — building it properly is on the roadmap below, not faked. Vault files delete one by one in the Fortress, so nothing goes by accident.</p>
+              {dataMsg && <p role="status">{dataMsg}</p>}
+              <h3>Backups, honestly</h3>
+              <p>{BACKUP_STATUS.vault} {BACKUP_STATUS.database} {BACKUP_STATUS.note}</p>
+              <h3>Roadmap — no invented dates</h3>
+              <DataTable heads={['When', 'What']} rows={ROADMAP.map((r) => [r.when, r.items.join(' · ')])} />
+              <h3>Node map (future mesh)</h3>
+              <svg className="mc-nodemap" viewBox="0 0 360 170" role="img" aria-label="Map of the future mesh: intake nodes feed compute nodes, which feed storage nodes, all phone-sized">
+                {[['INTAKE', 60], ['COMPUTE', 180], ['STORAGE', 300]].map(([label, cx]) => (
+                  <g key={label}>
+                    {[35, 85, 135].map((cy) => <rect key={cy} x={cx - 13} y={cy - 22} width="26" height="44" rx="6" fill="#0a2a44" stroke="#00f2ff" />)}
+                    <text x={cx} y="165" fill="#9adfe8" fontSize="11" textAnchor="middle">{label}</text>
+                  </g>
+                ))}
+                <path d="M78 85 H162 M198 85 H282" stroke="#00ff66" strokeWidth="2" fill="none" />
+                <path d="M60 35 C140 5 220 5 300 35" stroke="#ffaa00" strokeWidth="1.5" fill="none" strokeDasharray="4 4" />
+              </svg>
+              <p>Phone-node explainer: each box is one phone-sized, screenless computer. Intake nodes sort the work, compute nodes do the work, storage nodes keep the results. If one dies, its neighbours pick up its jobs. The dashed line is the mesh talking to itself. This map is the plan — those nodes do not exist yet.</p>
               <h3>Accuracy audit — every claim</h3>
               <div className="mc-tablewrap"><table className="mc-table">
                 <thead><tr><th className="mc-th">Claim</th><th className="mc-th">Status</th><th className="mc-th">Evidence</th></tr></thead>
@@ -369,7 +469,7 @@ export default function MissionControlPage() {
             </section>
 
             <section className="mc-page">
-              <h2>02 // Custom Compute Cells</h2>
+              <h2>02 // Phone-sized nodes</h2>
               <p>Each node is a <strong>phone-sized computational device</strong>: phone footprint, phone-class power (about 25 W at design load), but no screen, no consumer operating system. Instead of fragile consumer smartphones, Project Olympus uses specialized, screenless <strong>Intelligent Compute Cells</strong> — the phone form factor, rebuilt as pure compute. Every unit is cast within a sealed, thermally conductive aluminum housing that acts as a direct chassis mount and heat sink.</p>
               <div className="mc-grid">
                 <MetricCard t="Node Form" v="PHONE-SIZED" s="One screenless compute cell per phone footprint (blueprint)" />
@@ -402,7 +502,7 @@ export default function MissionControlPage() {
             </section>
 
             <section className="mc-page">
-              <h2>03 // Structural Tensegrity Dome</h2>
+              <h2>03 // The dome (future)</h2>
               <p>Project Olympus abandons rigid, fracture-prone architecture. The entire facility is suspended off the ground using a pre-stressed tensegrity system that functions like a mechanical spiderweb. When external forces alter the envelope, the structural nodes oscillate and distribute kinetic energy evenly across the entire frame.</p>
               <div className="mc-grid">
                 <MetricCard t="Structural Core" v="TI-GRADE 5" s="Titanium compression struts for lightweight durability" />
@@ -414,7 +514,7 @@ export default function MissionControlPage() {
             </section>
 
             <section className="mc-page">
-              <h2>04 // Closed-Loop Cooling &amp; Purification</h2>
+              <h2>04 // Water: cool and clean (future)</h2>
               <p><strong>Treatment plant logic (blueprint):</strong> the data centre cools and cleans simultaneously. Water treatment and high-performance computing are joined into a single process. Server waste heat is recycled to power the purification of incoming water, creating a clean cycle that keeps the system performing efficiently.</p>
               <div className="mc-grid">
                 <MetricCard t="Coolant Medium" v="PROPYLENE GLYCOL" s="Non-toxic fluid mix to prevent sub-zero line freezing" />
@@ -425,7 +525,7 @@ export default function MissionControlPage() {
             </section>
 
             <section className="mc-page">
-              <h2>05 // Synapse Cluster Architecture</h2>
+              <h2>05 // The mesh (future)</h2>
               <p><strong>Distributed mesh (blueprint):</strong> phone-sized nodes, no single master. The entire facility is designed to run on a custom, stripped-down operating system. To eliminate data congestion and network bottlenecks, the one-million-node cluster is split into three equal, dedicated tiers that run concurrently.</p>
               <div className="mc-grid">
                 <MetricCard t="Queue Intake (1/3 Base)" v="333,333 NODES" s="Handles data organization and task distribution" />

@@ -30,3 +30,17 @@ test('math flagged: exaflops optimistic, storage consistent', () => {
   assert.equal(DATA_CLAIMS.find(c=>/exaflops/.test(c.claim)).status, 'optimistic');
   assert.equal(1000000 * 1, 1000000); // 1M x 1TB = 1 exabyte decimal
 });
+
+import { ROADMAP, BACKUP_STATUS, formatBytes, storagePercent } from '../lib/data-management/logic.js';
+test('roadmap live/next/future, no invented ETA', () => {
+  assert.deepEqual(ROADMAP.map(r => r.when), ['Live now', 'Building next', 'Future']);
+  assert.ok(!/20(27|28|29)/.test(JSON.stringify(ROADMAP)));
+  assert.match(page, /Roadmap — no invented dates/);
+});
+test('export/delete/storage/backup/node map present, plain English', () => {
+  for (const t of ['Export mine', 'Delete local', 'Your storage (real meter)', 'Backups, honestly', 'Node map', 'Phone-node explainer', 'YOUR DATA']) assert.ok(page.includes(t), t);
+  assert.equal(BACKUP_STATUS.lastBackup, null);
+  assert.equal(formatBytes(1073741824), '1.0 GB');
+  assert.equal(storagePercent(50, 200), 25);
+  assert.equal(storagePercent(1, 0), null);
+});
