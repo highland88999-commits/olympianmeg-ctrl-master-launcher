@@ -15,6 +15,7 @@ import {
   skyDome, makeClouds, makeFloodlights, makeCrowd, makeContactShadow,
   breathScale, breathTilt, phaseFor, rollBall, squashY,
 } from '@/lib/sports/cgi.js';
+import { wireRacketWrap } from '@/lib/sports/racket-wraps.js';
 
 export default function TennisPage() {
   const containerRef = useRef(null);
@@ -55,6 +56,10 @@ export default function TennisPage() {
       [-d.W / 2 - 6, d.L / 2 + 6], [d.W / 2 + 6, d.L / 2 + 6],
     ]);
     const bleacherMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.9 });
+    const wrapLoader = new THREE.TextureLoader();
+    wireRacketWrap(THREE, wrapLoader, bleacherMat, 'tennis-bleacher-front');
+    const seatMat = new THREE.MeshStandardMaterial({ color: '#1d4ed8', roughness: 0.8 });
+    wireRacketWrap(THREE, wrapLoader, seatMat, 'tennis-seat-back');
     const crowdSpots = [];
     for (const sz of [-1, 1]) {
       for (const [rowZ, rowY, rowH] of [[d.L / 2 + 5.5, 0.6, 0.6], [d.L / 2 + 7, 1.4, 1.4]]) {
@@ -66,7 +71,7 @@ export default function TennisPage() {
         }
       }
     }
-    const crowd = makeCrowd(scene, { seed: 20261114, spots: crowdSpots });
+    const crowd = makeCrowd(scene, { seed: 20261114, spots: crowdSpots, seated: true, seatMat }); // seated crowd, thighs/shins/seat shells (Merlin, Dec 16)
 
     // Court (seeded hardcourt + mow-striped surround, colour/bump pairs)
     const hardcourt = cachedMaps('hardcourt', 20261114, hardcourtMaps);
@@ -113,6 +118,7 @@ export default function TennisPage() {
     );
     tape.position.set(0, d.NET_H + 0.01, 0);
     scene.add(tape);
+    wireRacketWrap(THREE, wrapLoader, tape.material, 'tennis-net-tape');
     for (const sx of [-1, 1]) {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, d.NET_H + 0.2, 8), new THREE.MeshStandardMaterial({ color: '#888' }));
       post.position.set(sx * d.W / 2, (d.NET_H + 0.2) / 2, 0);

@@ -726,7 +726,7 @@ export default function HockeyPage() {
       // design-less and only set it after the GLB promise settled, and on
       // Merlin's phone the shell rendered "?" plates. No shell is ever
       // created without its design again.
-      const shell = makeJerseyShell({ teamColor: teamColorFor(p.team), number: p.number || 0, isGoalie, design: jerseyDesignById(jerseysRef.current[p.team]) });
+      const shell = makeJerseyShell({ teamColor: teamColorFor(p.team), number: p.number || 0, isGoalie, bodyShape: 'rounded', design: jerseyDesignById(jerseysRef.current[p.team]) }); // proper body, hoodie wraps chest/sides/sleeves, no box torso (Merlin, Dec 16)
       g.add(shell.group);
       g.userData.shell = shell;
       scene.add(g);

@@ -316,12 +316,14 @@ test('round5 jersey shell: front draws the number + stripes, back reads straight
   assert.ok(!back.calls.some((c) => c[0] === 'scale' && c[1] === -1), 'no mirror flip on the back');
 });
 
-test('round5 jersey shell: torso + sleeves + hem, goalie scaled up', () => {
+test('round5 jersey shell: rounded proper body (Dec 16), goalie scaled up', () => {
   const shell = makeJerseyShell({ teamColor: '#7c3aed', number: 77, isGoalie: false });
-  assert.equal(shell.group.children.length, 6, 'torso + 2 sleeves + 2 cuffs + hem');
-  const torso = shell.group.children[0];
-  assert.equal(torso.geometry.parameters.width, JERSEY_SHELL.torso.w, 'torso width');
-  assert.equal(torso.material.length, 6, 'front + back canvas faces, plain sides');
+  let boxes = 0;
+  shell.group.traverse((o) => { if (o.isMesh && o.geometry.type === 'BoxGeometry') boxes++; });
+  assert.equal(boxes, 0, 'no box torso/sleeves/cuffs/hem');
+  const names = shell.group.children.map((c) => c.name);
+  assert.ok(names.includes('jersey-torso-rounded'), 'rounded torso');
+  assert.ok(names.includes('jersey-chest-wrap') && names.includes('jersey-back-wrap'), 'hoodie chest + number back wraps');
   assert.equal(shell.number, 77, 'roster number kept');
   shell.setColor('#0891b2');
   assert.equal(shell.teamColor, '#0891b2', 're-tint works');

@@ -13,6 +13,7 @@ import {
   paddleFaceMaps, jerseyMaps, makeCrowd, makeContactShadow,
   breathScale, breathTilt, phaseFor, rollBall,
 } from '@/lib/sports/cgi.js';
+import { wireRacketWrap } from '@/lib/sports/racket-wraps.js';
 
 export default function TableTennisPage() {
   const containerRef = useRef(null);
@@ -59,6 +60,8 @@ export default function TableTennisPage() {
       scene.add(wall);
     }
     const stripMat = new THREE.MeshBasicMaterial({ color: '#e2e8f0' });
+    const wrapLoader = new THREE.TextureLoader();
+    wireRacketWrap(THREE, wrapLoader, stripMat, 'table-light-strip');
     for (const z of [-3, 0, 3]) {
       const strip = new THREE.Mesh(new THREE.BoxGeometry(8, 0.08, 0.5), stripMat);
       strip.position.set(0, 5.4, z);
@@ -69,10 +72,9 @@ export default function TableTennisPage() {
       ['#1e40af', -4, -9.9, 0, 0], ['#92400e', 4, -9.9, 0, 1.4],
       ['#166534', -4, 9.9, Math.PI, 2.1], ['#7c2d12', 4, 9.9, Math.PI, 2.9],
     ]) {
-      const banner = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.8, 3),
-        new THREE.MeshStandardMaterial({ color, roughness: 0.8, side: THREE.DoubleSide })
-      );
+      const bannerMat = new THREE.MeshStandardMaterial({ color, roughness: 0.8, side: THREE.DoubleSide });
+      wireRacketWrap(THREE, wrapLoader, bannerMat, 'table-banner'); // tinted per banner colour
+      const banner = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 3), bannerMat);
       banner.position.set(x, 3.4, z);
       banner.rotation.y = ry;
       banner.userData.phase = phase;
@@ -81,6 +83,9 @@ export default function TableTennisPage() {
       banners.push(banner);
     }
     const bleacherMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.9 });
+    wireRacketWrap(THREE, wrapLoader, bleacherMat, 'table-bleacher-front');
+    const seatMat = new THREE.MeshStandardMaterial({ color: '#b91c1c', roughness: 0.8 });
+    wireRacketWrap(THREE, wrapLoader, seatMat, 'table-seat-back');
     const crowdSpots = [];
     for (const sx of [-1, 1]) {
       for (const [rowX, rowY, rowH] of [[4.5, 0.5, 0.5], [5.6, 1.3, 1.3]]) {
@@ -90,7 +95,7 @@ export default function TableTennisPage() {
         for (let z = -3; z <= 3; z += 1.1) crowdSpots.push([sx * rowX, rowY, z]);
       }
     }
-    const crowd = makeCrowd(scene, { seed: 20261115, spots: crowdSpots });
+    const crowd = makeCrowd(scene, { seed: 20261115, spots: crowdSpots, seated: true, seatMat }); // seated crowd, thighs/shins/seat shells (Merlin, Dec 16)
 
     // Floor — seeded wood planks
     const floor = new THREE.Mesh(
@@ -145,6 +150,7 @@ export default function TableTennisPage() {
     );
     netTape.position.set(0, 0.76 + d.NET_H + 0.005, 0);
     scene.add(netTape);
+    wireRacketWrap(THREE, wrapLoader, netTape.material, 'table-net-tape');
 
     // Players: procedural figures (jersey weave, head, arm) holding their
     // paddle — the paddle is the hand, the figure is the player. Faces the
