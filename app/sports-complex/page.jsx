@@ -69,7 +69,12 @@ import {
   OMEGA_STAND_FILL_POS, OMEGA_STAND_FILL_TARGET,
   isOnSafeGround,
   podiumHeight,
+  OMEGA_GATE_HALF_W, OMEGA_STAND_R,
+  omegaStandSegments, omegaStandColliders,
+  OMEGA_LABEL_W, OMEGA_LABEL_H, OMEGA_GLYPH_SIZE,
+  omegaLabelDistanceOpacity,
 } from '@/lib/sports/omega';
+import { wireComplexWrap } from '@/lib/sports/complex-wraps';
 import { createLavaAudio } from './audio';
 import {
   cachedMaps, grassMaps, trackMaps, stoneMaps, metalMaps, goldMaps,
@@ -215,6 +220,13 @@ export default function SportsComplexPage() {
   const enteredRef = useRef(false);
   const suppressedRef = useRef(null); // { key } after an Esc cancel, until the walker steps away
   const [lavaToast, setLavaToast] = useState(null);
+  const [infoShown, setInfoShown] = useState(false);
+  const infoTimerRef = useRef(null);
+  const showInfo = () => {
+    setInfoShown(true);
+    if (infoTimerRef.current) clearTimeout(infoTimerRef.current);
+    infoTimerRef.current = setTimeout(() => setInfoShown(false), 7000);
+  };
   const toastTimerRef = useRef(null);
   const lavaRespawnsRef = useRef(0);
   const walkerRef = useRef(null);
@@ -290,6 +302,13 @@ export default function SportsComplexPage() {
     renderer.setSize(container.clientWidth, container.clientHeight);
     container.appendChild(renderer.domElement);
     const camera = new THREE.PerspectiveCamera(60, container.clientWidth / container.clientHeight, 0.1, 600);
+    const wrapLoaderEarly = new THREE.TextureLoader();
+    // Camera true (Dec 16): drag-look owns the canvas; no page scroll,
+    // no text selection, no callout stealing the swipe.
+    renderer.domElement.style.touchAction = 'none';
+    renderer.domElement.style.userSelect = 'none';
+    renderer.domElement.style.webkitUserSelect = 'none';
+    renderer.domElement.style.webkitTouchCallout = 'none';
 
     // The walker (universal walking controls, lib/world — the same
     // primitives the training ground uses; no per-world control copy).
@@ -438,9 +457,11 @@ export default function SportsComplexPage() {
     // Crosses the lava from the spawn clearing (z 64) to the island's
     // south edge (z 38), then on to the podium. Edge stones + lava-light
     // strips along both sides, so the crossing reads at night.
+    const pathMat = new THREE.MeshStandardMaterial({ map: stone.map, bumpMap: stone.bumpMap, bumpScale: 0.5, roughness: 0.9 });
+    wireComplexWrap(THREE, wrapLoaderEarly, pathMat, 'complex-stone-path');
     const path = new THREE.Mesh(
       new THREE.BoxGeometry(OMEGA_PATH_HALF_W * 2, 0.6, OMEGA_PATH_Z1 - OMEGA_PATH_Z0 + 2),
-      new THREE.MeshStandardMaterial({ map: stone.map, bumpMap: stone.bumpMap, bumpScale: 0.5, roughness: 0.9 })
+      pathMat
     );
     path.position.set(0, -0.3, (OMEGA_PATH_Z0 + OMEGA_PATH_Z1) / 2);
     scene.add(path);
@@ -501,24 +522,58 @@ export default function SportsComplexPage() {
     // wear the brighter speckle (brightCrowdMaps) and the warm south fill
     // light — no colour multiplier (a 3.5x multiplier measured only ~2.5x
     // in the render and left the stands dark navy).
+    const glowTex = radialGlowTexture();
     const crowd = cachedMaps('brightcrowd', 0xc0d, brightCrowdMaps);
     crowd.map.repeat.set(6, 1);
     crowd.bumpMap.repeat.set(6, 1);
     const standMat = new THREE.MeshStandardMaterial({ map: crowd.map, bumpMap: crowd.bumpMap, bumpScale: 0.4, roughness: 0.95 });
-    for (let s = 0; s < 4; s++) {
-      const a = (s / 4) * Math.PI * 2;
-      const stand = new THREE.Mesh(new THREE.BoxGeometry(30, 3.5, 4), standMat);
-      stand.position.set(Math.cos(a) * 36, 1.75, Math.sin(a) * 36);
+    // Stands split around the south gate (Dec 16): the south stand
+    // used to sit dead across the stone-path entrance and the walker
+    // passed through a solid crowd wall. Segments come from
+    // omegaStandSegments(); colliders ride them in the frame loop.
+    const wrapLoader = wrapLoaderEarly;
+    for (const seg of omegaStandSegments()) {
+      const sx = seg.x; const sz = seg.z;
+      const stand = new THREE.Mesh(new THREE.BoxGeometry(seg.len, 3.5, 4), standMat);
+      stand.position.set(sx, 1.75, sz);
       stand.lookAt(0, 1.75, 0);
       scene.add(stand);
-      const standBase = new THREE.Mesh(
-        new THREE.BoxGeometry(30, 0.6, 4.6),
-        new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.85 })
-      );
-      standBase.position.set(Math.cos(a) * 36, 0.3, Math.sin(a) * 36);
+      const baseMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.85 });
+      wireComplexWrap(THREE, wrapLoader, baseMat, 'complex-stand-front');
+      const standBase = new THREE.Mesh(new THREE.BoxGeometry(seg.len, 0.6, 4.6), baseMat);
+      standBase.position.set(sx, 0.3, sz);
       standBase.lookAt(0, 0.3, 0);
       scene.add(standBase);
     }
+    // Gate arch over the path entrance: two stone pillars + lintel +
+    // gold Omega, so the way in reads from the spawn. Opening is
+    // OMEGA_GATE_HALF_W either side of the path centre line.
+    const gateMat = new THREE.MeshStandardMaterial({ map: stone.map, bumpMap: stone.bumpMap, bumpScale: 0.4, roughness: 0.85 });
+    wireComplexWrap(THREE, wrapLoader, gateMat, 'complex-gate-stone');
+    for (const side of [-1, 1]) {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.4, 7, 1.4), gateMat);
+      pillar.position.set(side * (OMEGA_GATE_HALF_W + 0.7), 3.5, OMEGA_STAND_R);
+      scene.add(pillar);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.5, 1.9), gateMat);
+      cap.position.set(side * (OMEGA_GATE_HALF_W + 0.7), 7.2, OMEGA_STAND_R);
+      scene.add(cap);
+    }
+    const lintel = new THREE.Mesh(
+      new THREE.BoxGeometry((OMEGA_GATE_HALF_W + 1.4) * 2, 1.1, 1.5), gateMat);
+    lintel.position.set(0, 7.9, OMEGA_STAND_R);
+    scene.add(lintel);
+    const gateOmega = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: omegaSpriteTexture('#ffd700'), transparent: true, depthWrite: false,
+    }));
+    gateOmega.scale.set(3.2, 3.2, 1);
+    gateOmega.position.set(0, 9.6, OMEGA_STAND_R);
+    scene.add(gateOmega);
+    const gateGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTex, color: 0xffd700, transparent: true, opacity: 0.3, depthWrite: false,
+    }));
+    gateGlow.scale.set(8, 8, 1);
+    gateGlow.position.set(0, 8.4, OMEGA_STAND_R);
+    scene.add(gateGlow);
 
     // ---- Floodlight towers (brushed steel + glow halos) ----
     const steel = cachedMaps('steel', 0x3e1, (seed) => metalMaps(seed, '#334155'));
@@ -526,7 +581,6 @@ export default function SportsComplexPage() {
     const towerMat = new THREE.MeshStandardMaterial({ map: steel.map, bumpMap: steel.bumpMap, bumpScale: 0.3, roughness: 0.6, metalness: 0.6 });
     const headMat = new THREE.MeshStandardMaterial({ map: headSteel.map, bumpMap: headSteel.bumpMap, bumpScale: 0.3, roughness: 0.5, metalness: 0.5 });
     const coneMat = new THREE.MeshBasicMaterial({ color: '#fef9c3', transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false });
-    const glowTex = radialGlowTexture();
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
       const x = Math.cos(a) * 38;
@@ -767,7 +821,7 @@ export default function SportsComplexPage() {
       const omega = new THREE.Sprite(new THREE.SpriteMaterial({
         map: omegaSpriteTexture(omegaColor), transparent: true, depthWrite: false,
       }));
-      omega.scale.set(3.4, 3.4, 1);
+      omega.scale.set(OMEGA_GLYPH_SIZE, OMEGA_GLYPH_SIZE, 1);
       const toward = Math.hypot(x, z) || 1;
       omega.position.set(x - (x / toward) * 0.9, 2.6, z - (z / toward) * 0.9);
       scene.add(omega);
@@ -782,7 +836,7 @@ export default function SportsComplexPage() {
       const label = new THREE.Sprite(new THREE.SpriteMaterial({
         map: nameSpriteTexture(sport), transparent: true, depthWrite: false,
       }));
-      label.scale.set(6, 1.125, 1);
+      label.scale.set(OMEGA_LABEL_W, OMEGA_LABEL_H, 1);
       label.position.set(x, 5.4, z);
       scene.add(label);
       // Stone pedestal with white chalk ring
@@ -930,7 +984,13 @@ export default function SportsComplexPage() {
         stepWalker(walker, { fwd, strafe, sprint: !!keys.state.sprint, jump: keys.consumeJump() }, dt, {
           speed: 10,
           groundHeight: (x, z) => podiumHeight(x, z),
-          colliders: [{ x: 0, z: 0, r: 2.9 }, ...portals.map((p) => ({ x: p.x, z: p.z, r: 2 }))],
+          colliders: [
+            { x: 0, z: 0, r: 2.9 },
+            ...portals.map((p) => ({ x: p.x, z: p.z, r: 2 })),
+            ...omegaStandColliders(),
+            { x: -(OMEGA_GATE_HALF_W + 0.7), z: OMEGA_STAND_R, r: 1.1 },
+            { x: OMEGA_GATE_HALF_W + 0.7, z: OMEGA_STAND_R, r: 1.1 },
+          ],
           bounds: { max: WALK_BOUND },
           snapY: true,
           eye: WALK_EYE,
@@ -951,9 +1011,9 @@ export default function SportsComplexPage() {
         walker.grounded = true;
         lavaRespawnsRef.current += 1;
         lavaAudio.splash();
-        setLavaToast('The lava claims you — back to the stone path.');
+        setLavaToast('Lava! You respawn at the stone path — nothing lost. Walk back in through the gate.');
         if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-        toastTimerRef.current = setTimeout(() => setLavaToast(null), 2500);
+        toastTimerRef.current = setTimeout(() => setLavaToast(null), 4000);
       }
       // Proximity videos: play when the walker comes close, pause
       // when they walk away (hysteresis, so it never flutters).
@@ -963,15 +1023,16 @@ export default function SportsComplexPage() {
       for (const p of portals) {
         const d = Math.hypot(walker.pos.x - p.x, walker.pos.z - p.z);
         const pillS = omegaPillScale(d);
-        if (p.label) p.label.scale.set(6 * pillS, 1.125 * pillS, 1);
-        if (p.omega) p.omega.scale.set(3.4 * pillS, 3.4 * pillS, 1);
+        if (p.label) p.label.scale.set(OMEGA_LABEL_W * pillS, OMEGA_LABEL_H * pillS, 1);
+        if (p.omega) p.omega.scale.set(OMEGA_GLYPH_SIZE * pillS, OMEGA_GLYPH_SIZE * pillS, 1);
         // Name-pill header fade: the scale cap alone cannot keep the
         // label off the DOM header at ~8 m, so the label fades out
         // while its projected top would cover the header (the Ω glyph
         // never reaches the header, so it never fades).
         if (p.label) {
-          labelTopV.set(p.x, 5.4 + (1.125 * pillS) / 2, p.z).project(camera);
-          p.label.material.opacity = omegaLabelOpacity(((1 - labelTopV.y) / 2) * container.clientHeight);
+          labelTopV.set(p.x, 5.4 + (OMEGA_LABEL_H * pillS) / 2, p.z).project(camera);
+          p.label.material.opacity = omegaLabelOpacity(((1 - labelTopV.y) / 2) * container.clientHeight)
+            * omegaLabelDistanceOpacity(d);
         }
         const st = videoState[p.key];
         const v = videoElsByKey[p.key];
@@ -1096,7 +1157,7 @@ export default function SportsComplexPage() {
   });
 
   return (
-    <div ref={containerRef} style={{ position: 'relative', width: '100%', height: '100dvh', overflow: 'hidden', background: '#160a05' }}>
+    <div ref={containerRef} style={{ position: 'relative', width: '100%', height: '100dvh', overflow: 'hidden', background: '#160a05', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none', touchAction: 'none' }}>
       <style>{`.hub-btn { transition: transform 120ms ease, opacity 120ms ease; } .hub-btn:active { transform: scale(0.94); opacity: 0.8; }`}</style>
       {!ready && (
         <div style={{ position: 'absolute', inset: 0, zIndex: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#160a05', pointerEvents: 'none' }}>
@@ -1106,14 +1167,14 @@ export default function SportsComplexPage() {
         </div>
       )}
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', pointerEvents: 'none' }}>
-        <div style={{ color: '#f8fafc', fontWeight: 800, fontSize: 18 }}>{"Ω OMEGA OLYMPIA'S"}</div>
+        <div style={{ fontWeight: 800, fontSize: 18, background: 'linear-gradient(180deg,#fde68a,#f59e0b 55%,#b45309)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>{"Ω OMEGA OLYMPIA'S"}</div>
         <a href="/" style={{ color: '#94a3b8', fontSize: 13, textDecoration: 'none', pointerEvents: 'auto', paddingRight: 76 }}>✕ Leave</a>
       </div>
       {/* Fullscreen orb — the very top right (circle-orb law). */}
       <OrbButton fn={isFullscreen ? 'fullscreen-exit' : 'fullscreen'} accent={ACCENT}
         ariaLabel={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
         onClick={toggleFullscreen}
-        style={{ position: 'absolute', right: 14, top: 14, zIndex: 9, pointerEvents: 'auto' }}>
+        style={{ position: 'absolute', right: 14, top: 84, zIndex: 9, pointerEvents: 'auto' }}>
         <OrbLabel>{isFullscreen ? 'EXIT' : 'FULL'}</OrbLabel>
       </OrbButton>
       {/* Hint pill — fades after 5 s (universal controls timing).
@@ -1125,7 +1186,7 @@ export default function SportsComplexPage() {
             zIndex: 8, maxWidth: 'calc(100% - 130px)', textAlign: 'center',
             background: 'rgba(0,0,0,0.65)', border: `1px solid ${ACCENT}`,
             borderRadius: 999, padding: '7px 14px', fontSize: 12, letterSpacing: 0.5,
-            color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+            color: '#fff', whiteSpace: 'normal', lineHeight: 1.35,
             opacity: hintFading ? 0 : 1, transition: 'opacity 500ms ease',
             pointerEvents: 'none',
           }}>
@@ -1140,10 +1201,30 @@ export default function SportsComplexPage() {
             zIndex: 8, maxWidth: 'calc(100% - 130px)', textAlign: 'center',
             background: 'rgba(69,10,10,0.85)', border: '1px solid #ef4444',
             borderRadius: 999, padding: '7px 14px', fontSize: 12, letterSpacing: 0.5,
-            color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+            color: '#fff', whiteSpace: 'normal', lineHeight: 1.35,
             pointerEvents: 'none',
           }}>
           {lavaToast}
+        </div>
+      )}
+      {/* INFO orb — all page information behind it, 7 s (Dec 16). */}
+      <OrbButton fn="info" accent={ACCENT} ariaLabel="About this place"
+        onClick={showInfo}
+        style={{ position: 'absolute', right: 14, top: 148, zIndex: 9, pointerEvents: 'auto' }}>
+        <OrbLabel>INFO</OrbLabel>
+      </OrbButton>
+      {infoShown && (
+        <div role="status" style={{
+          position: 'absolute', left: '50%', top: 96, transform: 'translateX(-50%)',
+          zIndex: 8, width: 'min(340px, calc(100% - 150px))', textAlign: 'center',
+          background: 'rgba(0,0,0,0.72)', border: `1px solid ${ACCENT}`,
+          borderRadius: 16, padding: '10px 14px', fontSize: 13, lineHeight: 1.45,
+          color: '#fff', pointerEvents: 'none',
+        }}>
+          Walk the stone path, through the gate arch, into Omega Olympia's.
+          Each glowing Ω is a sport — walk through it or tap it to enter.
+          Fall in the lava and you respawn at the stone path, nothing lost.
+          Drag to look, joystick to walk.
         </div>
       )}
       {/* Joystick — fixed bottom-left (universal walking controls). */}
