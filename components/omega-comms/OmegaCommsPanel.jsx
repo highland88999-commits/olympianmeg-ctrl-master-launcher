@@ -17,8 +17,8 @@ import P2PChatFeed from "./P2PChatFeed";
 import SquadChatFeed from "./SquadChatFeed";
 import "./omega-comms.css";
 
-export default function OmegaCommsPanel({ supabase, repoId, currentUser }) {
-  const [activeTab, setActiveTab] = useState("global");
+export default function OmegaCommsPanel({ supabase, repoId, currentUser, initialTab = "global", initialTo = null }) {
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [setupMissing, setSetupMissing] = useState(false);
 
   const handleSetupMissing = useCallback(() => setSetupMissing(true), []);
@@ -60,7 +60,7 @@ export default function OmegaCommsPanel({ supabase, repoId, currentUser }) {
           ) : (
             <>
               {activeTab === "global" && <GlobalChatFeed {...feedProps} />}
-              {activeTab === "p2p" && <P2PChatFeed {...feedProps} />}
+              {activeTab === "p2p" && <P2PChatFeed {...feedProps} initialTo={initialTo} />}
               {activeTab === "squads" && <SquadChatFeed {...feedProps} />}
             </>
           )}

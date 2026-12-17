@@ -22,7 +22,7 @@ import {
 } from "@/lib/omega-comms/core";
 import { useUsernames } from "./useUsernames";
 
-export default function P2PChatFeed({ supabase, repoId, currentUser, onSetupMissing }) {
+export default function P2PChatFeed({ supabase, repoId, currentUser, onSetupMissing, initialTo = null }) {
   const [contacts, setContacts] = useState([]);
   const [activeContact, setActiveContact] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -48,8 +48,13 @@ export default function P2PChatFeed({ supabase, repoId, currentUser, onSetupMiss
       }
       if (data) {
         const found = deriveContacts(data, currentUser.id);
-        setContacts(found);
-        ensure(found.map((c) => c.id));
+        // Deep link from an Agora profile Message orb: open that
+        // friend's thread even with no history yet.
+        const all = initialTo && initialTo !== currentUser.id && !found.some((c) => c.id === initialTo)
+          ? [{ id: initialTo }, ...found] : found;
+        setContacts(all);
+        ensure(all.map((c) => c.id));
+        if (initialTo && initialTo !== currentUser.id) setActiveContact({ id: initialTo });
       }
     };
     fetchContacts();

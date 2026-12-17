@@ -26,7 +26,8 @@ import {
   validateItem,
 } from '@/lib/miles-vault/vault';
 
-const OWNER_EMAIL = 'olympiannexus@gmail.com';
+import { isOwnerEmail } from '@/lib/owner';
+import { ownerPinToken, ownerPinHeaders } from '@/components/owner/OwnerPinBar';
 
 /** Session key for the PIN screen (mirrors ARES' 'ares-unlocked'). */
 const PIN_SESSION_KEY = 'miles-vault-unlocked';
@@ -90,6 +91,19 @@ export default function MilesVaultPage() {
         return;
       }
       try { sessionStorage.setItem(PIN_SESSION_KEY, '1'); } catch {}
+      // Mint the server PIN token the keeper gate verifies (owner session).
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session?.access_token) {
+          const r2 = await fetch('/api/owner/pin', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+            body: JSON.stringify({ passcode: value }),
+          });
+          const d2 = await r2.json().catch(() => ({}));
+          if (r2.ok && d2.pinToken) sessionStorage.setItem('owner-pin-token', d2.pinToken);
+        }
+      } catch {}
       setPinChecked(true);
     } catch {
       setPinError('Could not reach the gate. Check your connection and try again.');
@@ -112,13 +126,13 @@ export default function MilesVaultPage() {
           setStatus('need-auth');
           return;
         }
-        if ((session.user.email || '').toLowerCase() !== OWNER_EMAIL) {
+        if (!isOwnerEmail(session.user.email)) {
           setStatus('need-keeper');
           return;
         }
         // Keeper gate: server-side proof this account may open the vault.
         const res = await fetch('/api/miles-vault/gate', {
-          headers: { Authorization: `Bearer ${session.access_token}` },
+          headers: { Authorization: `Bearer ${session.access_token}`, ...ownerPinHeaders() },
         });
         if (res.status === 401) {
           setStatus('need-auth');
@@ -126,6 +140,11 @@ export default function MilesVaultPage() {
         }
         if (res.status === 403) {
           setStatus('need-keeper');
+          return;
+        }
+        if (res.status === 401 && !ownerPinToken()) {
+          try { sessionStorage.removeItem(PIN_SESSION_KEY); } catch {}
+          setPinChecked(false); // knock again — this time it mints the token
           return;
         }
         if (!res.ok) throw new Error('keeper gate failed');

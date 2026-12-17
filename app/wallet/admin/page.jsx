@@ -15,13 +15,14 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import OwnerPinBar, { ownerPinHeaders } from '@/components/owner/OwnerPinBar';
 
 async function authed(path, opts = {}) {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.access_token) throw new Error('Sign in first.');
   const res = await fetch(path, {
     ...opts,
-    headers: { ...(opts.headers || {}), Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
+    headers: { ...(opts.headers || {}), Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json', ...ownerPinHeaders() },
   });
   const data = await res.json().catch(() => ({}));
   if (!data.ok) throw new Error(data.error || 'Request failed.');
@@ -170,6 +171,7 @@ export default function WalletAdminPage() {
             ? `Released ${ts(released)} — the queue processes itself: oldest earnings first, pausing honestly if platform funds run short.`
             : 'One explicit confirmation from you, then the queue runs itself. The lock must also have lifted (Dec 11) before anything processes.'}
         </p>
+        <OwnerPinBar label="Payout PIN lock" />
         {!released && (
           <button onClick={releaseChristmasQueue} disabled={releasing}
             style={{ padding: '0.8rem 1.8rem', borderRadius: 10, border: 'none', background: '#fbbf24', color: '#0b0e1a', fontWeight: 800, fontSize: '1rem', cursor: 'pointer' }}>

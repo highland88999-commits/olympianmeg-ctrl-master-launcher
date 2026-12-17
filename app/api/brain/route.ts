@@ -5,7 +5,8 @@ import { createClient } from '@supabase/supabase-js';
 import fs from 'fs';
 import path from 'path';
 
-const MASTER_OWNER_EMAIL = 'olympiannexus@gmail.com';
+import { isOwnerEmail } from '@/lib/owner';
+import { verifyOwnerPinToken, ownerPinTokenFromRequest } from '@/lib/owner-pin';
 const MANIFEST_REL_PATH = 'public/muse_provision_manifest.txt';
 
 // Known core tables across Nexus Vortex / Olympus
@@ -35,9 +36,8 @@ async function verifyMasterOwner(req: Request) {
   );
 
   const { data: { user }, error } = await supabaseUserClient.auth.getUser();
-  if (error || !user || user.email?.toLowerCase() !== MASTER_OWNER_EMAIL) {
-    return null;
-  }
+  if (error || !user || !isOwnerEmail(user.email)) return null;
+  if (!verifyOwnerPinToken(ownerPinTokenFromRequest(req), user.email)) return null; // brain dump: PIN too
   return user;
 }
 
@@ -46,7 +46,7 @@ export async function GET(req: Request) {
     const owner = await verifyMasterOwner(req);
     if (!owner) {
       return NextResponse.json(
-        { error: 'ACCESS DENIED: Master Brain Reader belongs exclusively to olympiannexus@gmail.com.' },
+        { error: 'ACCESS DENIED: Master Brain Reader is Merlin-only and PIN-locked.' },
         { status: 403 }
       );
     }
@@ -95,7 +95,7 @@ export async function POST(req: Request) {
     const owner = await verifyMasterOwner(req);
     if (!owner) {
       return NextResponse.json(
-        { error: 'ACCESS DENIED: Only olympiannexus@gmail.com can append to the Muse Manifest.' },
+        { error: 'ACCESS DENIED: Only Merlin, PIN unlocked, can append to the Muse Manifest.' },
         { status: 403 }
       );
     }

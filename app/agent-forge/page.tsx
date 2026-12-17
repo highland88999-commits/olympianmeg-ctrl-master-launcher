@@ -6,7 +6,8 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import MuseEngineChat from '@/components/muse/MuseEngineChat';
 
-const MASTER_OWNER_EMAIL = 'olympiannexus@gmail.com';
+import { isOwnerEmail } from '@/lib/owner';
+import OwnerPinBar, { ownerPinHeaders } from '@/components/owner/OwnerPinBar';
 
 // Wraps (graphics package: agent-forge-graphics map). Art lands at
 // public/textures/agent-forge/<id>.jpg; until it does, the dark overlay
@@ -72,7 +73,7 @@ export default function AgentForgeAndBrainConsole() {
   const [newPathInput, setNewPathInput] = useState('');
   const [statusBanner, setStatusBanner] = useState('');
 
-  const isMasterOwner = session?.user?.email?.toLowerCase() === MASTER_OWNER_EMAIL;
+  const isMasterOwner = isOwnerEmail(session?.user?.email);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -199,13 +200,13 @@ export default function AgentForgeAndBrainConsole() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${session.access_token}`
+          Authorization: `Bearer ${session.access_token}`, ...ownerPinHeaders()
         },
         body: JSON.stringify({ filePaths: manifestText.split('\n').filter(Boolean) })
       });
 
       const res = await fetch('/api/brain', {
-        headers: { Authorization: `Bearer ${session.access_token}` }
+        headers: { Authorization: `Bearer ${session.access_token}`, ...ownerPinHeaders() }
       });
       const data = await res.json();
       setBrainSnapshot(data);
@@ -237,7 +238,7 @@ export default function AgentForgeAndBrainConsole() {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${session.access_token}`
+        Authorization: `Bearer ${session.access_token}`, ...ownerPinHeaders()
       },
       body: JSON.stringify({ filePaths: updatedLines })
     });
@@ -301,7 +302,7 @@ export default function AgentForgeAndBrainConsole() {
             PRIVATE AGENT GENERATOR
           </button>
 
-          {/* STRICT OWNER GATE: Only visible & accessible to olympiannexus@gmail.com */}
+          {/* Owner gate: either of Merlin's accounts; brain API also PIN-locked */}
           {isMasterOwner && (
             <button
               onClick={() => setActiveTab('brain')}
@@ -501,6 +502,8 @@ export default function AgentForgeAndBrainConsole() {
           TAB 2: MASTER BRAIN READER & MUSE MANIFEST (STRICTLY OLYMPIANNEXUS@GMAIL.COM)
          ===================================================================== */}
       {activeTab === 'brain' && isMasterOwner && (
+        <div className="flex-1 min-h-0 flex flex-col">
+        <div className="px-4 pt-3"><OwnerPinBar label="Brain PIN lock" /></div>
         <div className="flex-1 min-h-0 min-w-0 grid grid-cols-1 lg:grid-cols-12 overflow-y-auto lg:overflow-hidden overflow-x-hidden p-3 sm:p-6 gap-3 sm:gap-6 bg-[#040208]">
           {/* LEFT: SUPABASE SQL BRAIN READER */}
           <div className="lg:col-span-7 min-w-0 min-h-[60dvh] lg:min-h-0 flex flex-col border border-fuchsia-500/40 rounded-xl bg-zinc-950/80 p-3 sm:p-5 overflow-hidden" style={wrapTile('agent-forge-brain-panel')}>
@@ -510,7 +513,7 @@ export default function AgentForgeAndBrainConsole() {
                   SUPABASE SQL BRAIN READER
                 </h2>
                 <p className="text-[10px] text-zinc-400">
-                  OWNER VERIFIED: {MASTER_OWNER_EMAIL}
+                  OWNER VERIFIED: {session.user.email}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2 min-w-0">
@@ -592,6 +595,7 @@ export default function AgentForgeAndBrainConsole() {
               className="flex-1 min-h-[40dvh] lg:min-h-0 w-full min-w-0 bg-black/90 border border-zinc-800 rounded-lg p-3 sm:p-4 font-mono text-base sm:text-xs text-cyan-300 leading-relaxed outline-none resize-none custom-scrollbar"
             />
           </div>
+        </div>
         </div>
       )}
       <MuseEngineChat

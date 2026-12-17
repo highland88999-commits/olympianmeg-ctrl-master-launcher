@@ -19,7 +19,8 @@ import { createClient } from '@supabase/supabase-js';
 
 export const dynamic = 'force-dynamic';
 
-const OWNER_EMAIL = 'olympiannexus@gmail.com';
+import { isOwnerEmail } from '@/lib/owner';
+import { verifyOwnerPinToken, ownerPinTokenFromRequest } from '@/lib/owner-pin';
 
 export async function GET(request) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -46,9 +47,11 @@ export async function GET(request) {
     return NextResponse.json({ error: 'invalid token' }, { status: 401 });
   }
 
-  const email = (data.user.email || '').toLowerCase();
-  if (email !== OWNER_EMAIL) {
+  if (!isOwnerEmail(data.user.email)) {
     return NextResponse.json({ error: 'not the vault owner' }, { status: 403 });
+  }
+  if (!verifyOwnerPinToken(ownerPinTokenFromRequest(request), data.user.email)) {
+    return NextResponse.json({ error: 'pin required', code: 'pin_required' }, { status: 401 });
   }
 
   return NextResponse.json({ ok: true });

@@ -7,12 +7,13 @@
 export const dynamic = 'force-dynamic';
 
 import { apiGuard } from '@/lib/api-guard';
-import { getServiceClient, requireOwner } from '@/lib/wallet/server';
+import { getServiceClient, requireOwner, requireOwnerPin } from '@/lib/wallet/server';
 
 export const POST = apiGuard(async function POST(req) {
   const admin = await getServiceClient();
   if (!admin) throw new Error('The wallet service is not connected yet.');
   const owner = await requireOwner(req, admin);
+  requireOwnerPin(req, owner); // money moves: PIN too
 
   let body = {};
   try { body = await req.json(); } catch { /* optional note */ }

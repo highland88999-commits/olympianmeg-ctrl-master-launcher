@@ -19,6 +19,7 @@ import { apiGuard } from '@/lib/api-guard';
 import { getServiceClient } from '@/lib/economy/supabase';
 import { getUserFromRequest } from '@/lib/economy/auth';
 import { isConnectOwner } from '@/lib/connect';
+import { verifyOwnerPinToken, ownerPinTokenFromRequest } from '@/lib/owner-pin';
 import { getStripe, executePayoutRun } from '@/lib/connect/server';
 
 export const POST = apiGuard(async function POST(req) {
@@ -34,6 +35,9 @@ export const POST = apiGuard(async function POST(req) {
     body = await req.json();
   } catch { /* empty body = dry run */ }
   const confirm = body.confirm === true;
+  if (confirm && !verifyOwnerPinToken(ownerPinTokenFromRequest(req), auth.user.email)) {
+    return Response.json({ ok: false, error: 'Enter your PIN to run payouts.', code: 'pin_required' }, { status: 401 });
+  }
   const run_key = typeof body.run_key === 'string' && body.run_key.trim()
     ? body.run_key.trim().slice(0, 64)
     : randomUUID();

@@ -22,6 +22,9 @@ import { OMEGA_COMMS_REPO_ID, usernameMapFromProfiles } from "@/lib/omega-comms/
 import OmegaCommsPanel from "@/components/omega-comms/OmegaCommsPanel";
 
 export default function OmegaCommsPage() {
+  const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+  const initialTab = params?.get('tab') === 'p2p' ? 'p2p' : 'global';
+  const initialTo = params?.get('to') || null;
   // phase: loading | signed-out | ready
   const [phase, setPhase] = useState("loading");
   const [currentUser, setCurrentUser] = useState(null);
@@ -97,7 +100,7 @@ export default function OmegaCommsPage() {
       )}
 
       {phase === "ready" && currentUser && (
-        <OmegaCommsPanel supabase={supabase} repoId={OMEGA_COMMS_REPO_ID} currentUser={currentUser} />
+        <OmegaCommsPanel supabase={supabase} repoId={OMEGA_COMMS_REPO_ID} currentUser={currentUser} initialTab={initialTab} initialTo={initialTo} />
       )}
     </main>
   );

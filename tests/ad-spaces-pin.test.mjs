@@ -42,7 +42,7 @@ t('wrong / empty / non-string PINs fail', () => {
 });
 t('one PIN hash home: molly gate exports it, ad pin reuses it', () => {
   assert.ok(src('../lib/molly/gate.js').includes('export const MOLLY_GATE_HASH'));
-  assert.ok(src('../lib/billboards/pin.js').includes("from '../molly/gate.js'"));
+  assert.ok(src('../lib/owner-pin.js').includes("from './molly/gate.js'"));
   assert.ok(!src('../app/api/molly/gate/route.js').includes('731c883e'));
 });
 
