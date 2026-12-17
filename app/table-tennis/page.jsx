@@ -20,6 +20,7 @@ export default function TableTennisPage() {
   const gameRef = useRef(null);
   const joyRef = useRef({ x: 0, y: 0 });
   const actRef = useRef(false);
+  const aimRef = useRef(0);
   const [started, setStarted] = useState(false);
   const [hud, setHud] = useState({ scoreText: '', message: '', winner: null });
   const hudPrevRef = useRef('');
@@ -50,6 +51,7 @@ export default function TableTennisPage() {
     const wood = woodMaps(20261115); // fresh texture: repeat is per-texture
     const hallPanels = cachedMaps('hallPanels', 20261115, (s) => panelMaps(s, '#1b2a44'));
     const wallMat = new THREE.MeshStandardMaterial({ map: hallPanels.map, bumpMap: hallPanels.bumpMap, bumpScale: 0.4, roughness: 0.9 });
+    // wrapLoader defined below with light strips; wall wrap wired there.
     for (const [w, h, x, z, ry] of [
       [20, 6, 0, -10, 0], [20, 6, 0, 10, Math.PI],
       [20, 6, -10, 0, Math.PI / 2], [20, 6, 10, 0, -Math.PI / 2],
@@ -62,6 +64,7 @@ export default function TableTennisPage() {
     const stripMat = new THREE.MeshBasicMaterial({ color: '#e2e8f0' });
     const wrapLoader = new THREE.TextureLoader();
     wireRacketWrap(THREE, wrapLoader, stripMat, 'table-light-strip');
+    wireRacketWrap(THREE, wrapLoader, wallMat, 'table-hall-wall');
     for (const z of [-3, 0, 3]) {
       const strip = new THREE.Mesh(new THREE.BoxGeometry(8, 0.08, 0.5), stripMat);
       strip.position.set(0, 5.4, z);
@@ -113,6 +116,7 @@ export default function TableTennisPage() {
       new THREE.BoxGeometry(d.W, 0.05, d.L),
       new THREE.MeshStandardMaterial({ map: tableTopTex.map, bumpMap: tableTopTex.bumpMap, bumpScale: 0.4, roughness: 0.35 })
     );
+    wireRacketWrap(THREE, wrapLoader, tableTop.material, 'table-top-surface');
     tableTop.position.y = 0.76;
     scene.add(tableTop);
     const lineMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
@@ -158,44 +162,73 @@ export default function TableTennisPage() {
     const mkPlayer = (color, isYou) => {
       const g = new THREE.Group();
       const jersey = cachedMaps(`jersey-${color}`, 20261115, (s) => jerseyMaps(s, color));
-      const body = new THREE.Mesh(
-        new THREE.CapsuleGeometry(0.26, 0.55, 4, 10),
-        new THREE.MeshStandardMaterial({ map: jersey.map, bumpMap: jersey.bumpMap, bumpScale: 0.3, roughness: 0.7 })
-      );
-      body.position.y = 0.95;
-      const head = new THREE.Mesh(
-        new THREE.SphereGeometry(0.19, 12, 10),
-        new THREE.MeshStandardMaterial({ color: '#e8b98a', roughness: 0.6 })
-      );
-      head.position.y = 1.62;
-      const arm = new THREE.Mesh(
-        new THREE.BoxGeometry(0.09, 0.09, 0.5),
-        new THREE.MeshStandardMaterial({ map: jersey.map, roughness: 0.7 })
-      );
-      arm.position.set(0.12, 1.12, -0.18);
-      arm.rotation.x = 0.5;
+      const jerseyMat = new THREE.MeshStandardMaterial({ map: jersey.map, bumpMap: jersey.bumpMap, bumpScale: 0.3, roughness: 0.7 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: '#e8b98a', roughness: 0.6 });
+      // Tapered torso + shoulders (proper body, Dec 16 — no capsule blob)
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.16, 0.62, 12), jerseyMat);
+      torso.position.y = 1.08;
+      torso.scale.z = 0.72;
+      const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), jerseyMat);
+      shoulders.position.y = 1.38; shoulders.scale.set(1.25, 0.55, 0.75);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 12), skinMat);
+      head.position.y = 1.66;
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.175, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.45),
+        new THREE.MeshStandardMaterial({ color, roughness: 0.7 }));
+      cap.position.y = 1.68;
+      // Shorts + legs + shoes
+      const shorts = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.21, 0.28, 12),
+        new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.85 }));
+      shorts.position.y = 0.72; shorts.scale.z = 0.75;
       const legMat = new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.8 });
-      for (const lx of [-0.12, 0.12]) {
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.55, 8), legMat);
-        leg.position.set(lx, 0.28, 0);
-        g.add(leg);
+      for (const lx of [-0.11, 0.11]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.58, 8), skinMat);
+        leg.position.set(lx, 0.32, 0);
+        const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.24),
+          new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.6 }));
+        shoe.position.set(lx, 0.035, -0.04);
+        g.add(leg, shoe);
       }
-      // Paddle (rubber face + wooden handle) held out toward the table.
+      // Arms: shoulder pivots with upper + forearm; paddle arm swings.
+      const mkArm = (side) => {
+        const shoulder = new THREE.Group();
+        shoulder.position.set(side * 0.27, 1.38, 0);
+        const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.05, 0.34, 8), jerseyMat);
+        upper.position.y = -0.17;
+        const elbow = new THREE.Group();
+        elbow.position.y = -0.34;
+        const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.32, 8), skinMat);
+        fore.position.y = -0.16;
+        elbow.add(fore);
+        shoulder.add(upper, elbow);
+        shoulder.userData.elbow = elbow;
+        g.add(shoulder);
+        return shoulder;
+      };
+      const armR = mkArm(1);   // paddle arm
+      const armL = mkArm(-1);  // balance arm
+      armR.rotation.x = -0.9; armR.userData.elbow.rotation.x = -0.5;
+      armL.rotation.x = -0.35; armL.rotation.z = 0.35; armL.userData.elbow.rotation.x = -0.7;
+      // Paddle in the right hand: wrapped front/back rubber + handle.
       const paddle = new THREE.Group();
-      const rubber = cachedMaps(`paddle-${color}`, 20261115, (s) => paddleFaceMaps(s, isYou ? '#dc2626' : '#1f2937'));
-      const blade = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.09, 0.09, 0.02, 12),
-        new THREE.MeshStandardMaterial({ map: rubber.map, bumpMap: rubber.bumpMap, bumpScale: 0.3, roughness: 0.55 })
-      );
+      const frontMat = new THREE.MeshStandardMaterial({ color: isYou ? '#dc2626' : '#111827', roughness: 0.55 });
+      wireRacketWrap(THREE, wrapLoader, frontMat, isYou ? 'table-paddle-front' : 'table-paddle-back');
+      const blade = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.022, 18), frontMat);
       blade.rotation.x = Math.PI / 2;
-      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.12), new THREE.MeshStandardMaterial({ color: '#8b4513' }));
-      handle.position.z = 0.1;
+      const handleMat = new THREE.MeshStandardMaterial({ color: '#8b4513', roughness: 0.7 });
+      wireRacketWrap(THREE, wrapLoader, handleMat, 'table-paddle-handle');
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.13, 0.035), handleMat);
+      handle.position.y = -0.14;
       paddle.add(blade, handle);
-      paddle.position.set(0.12, 1.0, -0.32);
+      paddle.position.set(0, -0.34, -0.02);
+      paddle.rotation.x = 0.4;
+      armR.userData.elbow.add(paddle);
       const shadow = makeContactShadow(0.45);
       shadow.position.y = 0.015;
-      g.add(body, head, arm, paddle, shadow);
+      g.add(torso, shoulders, head, cap, shorts, shadow);
       g.userData.paddle = paddle;
+      g.userData.armR = armR;
+      g.userData.armL = armL;
+      g.userData.swingT = 0;
       if (!isYou) g.rotation.y = Math.PI;
       scene.add(g);
       return g;
@@ -208,10 +241,22 @@ export default function TableTennisPage() {
     // Ball — white celluloid with seam; spins in the loop.
     const tableBall = cachedMaps('tableBall', 20261115, tableBallMaps);
     const ball = new THREE.Mesh(
-      new THREE.SphereGeometry(0.035, 12, 10),
+      new THREE.SphereGeometry(0.052, 14, 12),
       new THREE.MeshStandardMaterial({ map: tableBall.map, bumpMap: tableBall.bumpMap, bumpScale: 0.2, roughness: 0.35 })
     );
+    wireRacketWrap(THREE, wrapLoader, ball.material, 'table-ball-skin');
     scene.add(ball);
+    // Ball trail: fading ghosts so a fast ball stays readable.
+    const trail = [];
+    for (let i = 0; i < 10; i++) {
+      const ghost = new THREE.Mesh(
+        new THREE.SphereGeometry(0.045 - i * 0.003, 10, 8),
+        new THREE.MeshBasicMaterial({ color: '#fde68a', transparent: true, opacity: 0.32 - i * 0.03, depthWrite: false })
+      );
+      scene.add(ghost);
+      trail.push(ghost);
+    }
+    const trailHist = [];
 
     const onResize = () => {
       renderer.setSize(container.clientWidth, container.clientHeight);
@@ -233,7 +278,7 @@ export default function TableTennisPage() {
       const state = gameRef.current;
 
       if (startedRef.current && state.status === 'rally') {
-        stepRacket(state, dt, { mx: joyRef.current.x, mz: -joyRef.current.y, act: actRef.current }, Math.random);
+        stepRacket(state, dt, { mx: joyRef.current.x, mz: -joyRef.current.y, act: actRef.current, aimX: aimRef.current }, Math.random);
         actRef.current = false;
         for (const ev of state.events) {
           if (ev.type === 'point') msgRef.current = ev.winner === 'you' ? 'Point!' : 'Their point.';
@@ -259,10 +304,29 @@ export default function TableTennisPage() {
       aiPlayer.scale.y = breathScale(t, aiPhase);
       youPlayer.rotation.z = breathTilt(t, youPhase);
       aiPlayer.rotation.z = breathTilt(t, aiPhase);
-      const youNear = Math.max(0, 1 - Math.abs(state.ball.z - state.you.z) / 1.0) * (state.ball.z > 0 ? 1 : 0);
-      const aiNear = Math.max(0, 1 - Math.abs(state.ball.z - state.ai.z) / 1.0) * (state.ball.z < 0 ? 1 : 0);
-      youPlayer.userData.paddle.rotation.x = -0.45 * youNear;
-      aiPlayer.userData.paddle.rotation.x = -0.45 * aiNear;
+      // Swing: arm whips through on swing/hit events, settles to ready.
+      for (const ev of state.events) {
+        if (ev.type === 'swing' || ev.type === 'hit') {
+          const who = ev.hitter === 'you' ? youPlayer : aiPlayer;
+          who.userData.swingT = 0.32;
+        }
+      }
+      for (const pl of [youPlayer, aiPlayer]) {
+        if (pl.userData.swingT > 0) pl.userData.swingT -= dt;
+        const sw = pl.userData.swingT > 0 ? Math.sin((0.32 - pl.userData.swingT) / 0.32 * Math.PI) : 0;
+        pl.userData.armR.rotation.x = -0.9 - sw * 1.15;
+        pl.userData.armR.userData.elbow.rotation.x = -0.5 + sw * 0.65;
+        pl.userData.armL.rotation.x = -0.35 + sw * 0.4;
+        pl.rotation.y = (pl === aiPlayer ? Math.PI : 0) + sw * (pl === aiPlayer ? 0.35 : -0.35);
+      }
+      // Trail history
+      trailHist.unshift({ x: state.ball.x, y: state.ball.y, z: state.ball.z });
+      if (trailHist.length > 40) trailHist.pop();
+      trail.forEach((ghost, i) => {
+        const h = trailHist[Math.min(trailHist.length - 1, (i + 1) * 3)];
+        if (h) ghost.position.set(h.x, h.y, h.z);
+        ghost.visible = state.status === 'rally';
+      });
       const netPos = netGeo.attributes.position;
       const netBase = net.userData.base;
       for (let i = 0; i < netPos.count; i++) {
@@ -273,8 +337,9 @@ export default function TableTennisPage() {
       for (const b of banners) b.rotation.y = b.userData.baseY + Math.sin(t * 1.2 + b.userData.phase) * 0.06;
       rollBall(ball, state.ball.vx, state.ball.vz, dt);
 
-      camera.position.set(state.you.x * 0.6, 2.6, state.you.z + 2.2);
-      camera.lookAt(0, 0.8, -0.5);
+      // Table view: whole table + both players always in frame.
+      camera.position.set(state.you.x * 0.35, 3.1, 4.6);
+      camera.lookAt(0, 0.72, -0.35);
 
       const nextHud = { scoreText: formatScore(state), message: msgRef.current, winner: state.winner };
       const key = JSON.stringify(nextHud);
@@ -302,11 +367,20 @@ export default function TableTennisPage() {
   }, []);
 
   return (
-    <div ref={containerRef} style={{ position: 'relative', width: '100%', height: '100dvh', overflow: 'hidden', background: '#0f172a' }}>
+    <div ref={containerRef}
+      onPointerDown={(e) => {
+        // Tap where you want it: paddle swings, aim follows tap side.
+        if (!started || hud.winner) return;
+        if (e.target.closest('button') || e.target.closest('a')) return;
+        aimRef.current = Math.max(-1, Math.min(1, (e.clientX / window.innerWidth) * 2 - 1));
+        actRef.current = true;
+      }}
+      style={{ position: 'relative', width: '100%', height: '100dvh', overflow: 'hidden', background: '#0f172a', userSelect: 'none', WebkitUserSelect: 'none', touchAction: 'none' }}>
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', pointerEvents: 'none' }}>
-        <div style={{ color: '#f8fafc', fontWeight: 800, fontSize: 18 }}>🏓 TABLE TENNIS <span style={{ fontSize: 14 }}>{hud.scoreText}</span></div>
-        <a href="/" style={{ color: '#94a3b8', fontSize: 13, textDecoration: 'none', pointerEvents: 'auto' }}>✕ Leave</a>
+        <div style={{ color: '#f8fafc', fontWeight: 800, fontSize: 18 }}>🏓 TABLE TENNIS</div>
+        <a href="/" style={{ color: '#94a3b8', fontSize: 13, textDecoration: 'none', pointerEvents: 'auto', paddingRight: 76 }}>✕ Leave</a>
       </div>
+      <div style={{ position: 'absolute', top: 44, left: 12, zIndex: 5, pointerEvents: 'none', background: 'rgba(15,23,42,0.85)', color: '#f8fafc', padding: '5px 12px', borderRadius: 999, fontSize: 15, fontWeight: 800 }}>{hud.scoreText || '0–0'}</div>
       {hud.message && !hud.winner && (
         <div style={{ position: 'absolute', top: 44, left: 0, right: 0, zIndex: 5, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
           <div style={{ background: 'rgba(15,23,42,0.8)', color: '#fbbf24', padding: '6px 14px', borderRadius: 999, fontSize: 14, fontWeight: 600 }}>{hud.message}</div>
@@ -319,7 +393,7 @@ export default function TableTennisPage() {
           <div style={{ position: 'relative', zIndex: 1, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 20, textAlign: 'center' }}>
             <div style={{ fontSize: 56 }}>🏓</div>
             <div style={{ color: '#f8fafc', fontSize: 28, fontWeight: 800 }}>TABLE TENNIS</div>
-            <div style={{ color: '#cbd5e1', fontSize: 15, maxWidth: 320 }}>Fast singles vs AI. First to 11, win by 2. Tap HIT to return.</div>
+            <div style={{ color: '#cbd5e1', fontSize: 15, maxWidth: 320 }}>Fast singles vs AI. First to 11, win by 2. Tap where you want the ball — paddle swings there.</div>
             <button type="button" onClick={() => setStarted(true)} style={{ marginTop: 8, background: '#f97316', color: '#fff', border: 'none', borderRadius: 999, padding: '14px 40px', fontSize: 18, fontWeight: 800, cursor: 'pointer' }}>PLAY</button>
           </div>
         </div>
@@ -342,7 +416,7 @@ export default function TableTennisPage() {
           </div>
           <button
             type="button"
-            onPointerDown={(e) => { actRef.current = true; e.currentTarget.style.transform = 'scale(0.92)'; }}
+            onPointerDown={(e) => { actRef.current = true; aimRef.current = joyRef.current.x; e.currentTarget.style.transform = 'scale(0.92)'; }}
             onPointerUp={(e) => { e.currentTarget.style.transform = ''; }}
             onPointerLeave={(e) => { e.currentTarget.style.transform = ''; }}
             style={{ position: 'absolute', right: 20, bottom: 32, zIndex: 6, width: 96, height: 96, borderRadius: '50%', border: '3px solid #fff', cursor: 'pointer', fontSize: 18, fontWeight: 800, background: '#f97316', color: '#fff', transition: 'transform 90ms ease' }}
