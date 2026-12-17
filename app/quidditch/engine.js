@@ -28,7 +28,10 @@ export const SNITCH_JINK_R = 12; // seeker closeness that triggers a jink
 
 export const BLUDGER_SPEED = 27;
 export const BLUDGER_HIT_R = 2.2;
-export const STUN_TIME = 2;
+export const STUN_TIME = 3; // Merlin Dec 16: hit knocks you to the ground 3 s
+export const BROOM_HITS_TO_DESTROY = 4; // Merlin: 3-5 hits destroys broom — picked 4, FLAGGED for his ratify
+export const RIVAL_TURN_MULT = 0.72; // balance: rival was winning in seconds
+export const RIVAL_CATCH_R = 2.0;
 
 export const SNITCH_POINTS = 150;
 export const QUAFFLE_POINTS = 10;
@@ -68,6 +71,8 @@ function makeSeeker(r, zSide) {
     yaw: zSide > 0 ? Math.PI : 0, // face the middle
     pitch: 0,
     stunT: 0,
+    groundedT: 0,
+    bludgerHits: 0,
     diveT: 0,
     diveCd: 0,
   };
@@ -83,6 +88,7 @@ export function createGame(seed = (Math.random() * 0xffffffff) >>> 0) {
     countdownT: COUNTDOWN_MS / 1000,
     time: 0,
     winner: null,
+    loseReason: null,
     player: makeSeeker(r, 1),
     rival: {
       ...makeSeeker(r, -1),
@@ -145,9 +151,12 @@ function stepPlayer(g, dt, input) {
   const p = g.player;
   if (p.stunT > 0) {
     p.stunT -= dt;
-    // Stunned: controls locked, broom wallows.
-    p.speed += (6 - p.speed) * Math.min(1, dt * 3);
-    flyForward(p, dt);
+    p.groundedT = Math.max(0, p.stunT);
+    // Knocked to the ground: fall to the pitch, lie there, then remount.
+    p.speed += (0 - p.speed) * Math.min(1, dt * 4);
+    p.pos.y += (MIN_Y - p.pos.y) * Math.min(1, dt * 3.2);
+    p.pitch += (0 - p.pitch) * Math.min(1, dt * 3);
+    if (p.stunT <= 0) { p.groundedT = 0; p.speed = SEEKER_SPEED * 0.45; p.pos.y = Math.max(p.pos.y, 6); }
     return;
   }
   const diving = !!input.dive && p.diveCd <= 0 && p.diveT <= 0;
@@ -182,9 +191,9 @@ function stepRival(g, dt) {
   // sometimes picks a wrong line.
   r.thinkT -= dt;
   if (r.thinkT <= 0) {
-    r.thinkT = 0.35;
+    r.thinkT = 0.55;
     r.aim = { x: s.pos.x, y: s.pos.y, z: s.pos.z };
-    if (g.rng() < 0.18) {
+    if (g.rng() < 0.3) {
       // Wrong turn: offset the aim sideways.
       const off = 6 + g.rng() * 5;
       const side = g.rng() < 0.5 ? -1 : 1;
@@ -193,8 +202,8 @@ function stepRival(g, dt) {
     }
   }
   // Slightly worse turning than the player — beatable, never rubber-banded.
-  steerToward(r, r.aim, dt, TURN_RATE * 0.85);
-  r.speed += (SEEKER_SPEED - r.speed) * Math.min(1, dt * (SEEKER_ACCEL / SEEKER_SPEED));
+  steerToward(r, r.aim, dt, TURN_RATE * RIVAL_TURN_MULT);
+  r.speed += (SEEKER_SPEED * 0.94 - r.speed) * Math.min(1, dt * (SEEKER_ACCEL / SEEKER_SPEED));
   flyForward(r, dt);
 }
 
@@ -288,7 +297,12 @@ function stepBludgers(g, dt) {
     // Hit: stun the player, bludger backs off to cooldown.
     if ((b.state === 'homing' || b.state === 'telegraph') && p.stunT <= 0) {
       if (dist3(b.pos, p.pos) < BLUDGER_HIT_R) {
+        p.bludgerHits = (p.bludgerHits || 0) + 1;
         p.stunT = STUN_TIME;
+        p.groundedT = STUN_TIME;
+        if (p.bludgerHits >= BROOM_HITS_TO_DESTROY) {
+          g.phase = 'lost'; g.winner = 'rival'; g.loseReason = 'broom-destroyed';
+        }
         b.state = 'cooldown';
         b.t = 2.5;
         // Knock the bludger away so it doesn't multi-hit.
@@ -340,7 +354,7 @@ export function stepGame(g, dt, input = {}) {
     g.score.you += SNITCH_POINTS;
     return g;
   }
-  if (dist3(g.rival.pos, g.snitch.pos) < SNITCH_CATCH_R) {
+  if (dist3(g.rival.pos, g.snitch.pos) < RIVAL_CATCH_R) {
     g.phase = 'lost';
     g.winner = 'rival';
     g.score.rival += SNITCH_POINTS;

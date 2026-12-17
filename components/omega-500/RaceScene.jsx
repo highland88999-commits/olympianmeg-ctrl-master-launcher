@@ -22,6 +22,7 @@ import {
   subscribeVehicleModel,
 } from '@/lib/earth/vehicle-model';
 import { DISPLAY_UNITS_PER_METRE } from '@/lib/earth/placements';
+import { trackWorld } from '@/lib/omega-500/worlds';
 
 /** Deterministic car colour for the boxy fallback (GLB failed to load). */
 function carColor(id) {
@@ -144,7 +145,7 @@ function TrackMesh({ track, line }) {
   return (
     <group>
       <mesh geometry={ribbon}>
-        <meshStandardMaterial color="#2b2b30" roughness={0.95} side={THREE.DoubleSide} />
+        <meshStandardMaterial color={trackWorld(track.id).surfaceColor} roughness={track.surface === 'ice' ? 0.25 : 0.95} metalness={track.surface === 'ice' ? 0.1 : 0} side={THREE.DoubleSide} />
       </mesh>
       <mesh geometry={edgeL}>
         <meshStandardMaterial color="#f5f5f5" roughness={0.8} side={THREE.DoubleSide} />
@@ -171,6 +172,116 @@ function TrackMesh({ track, line }) {
       <mesh position={[0, -0.05, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[groundR, 48]} />
         <meshStandardMaterial color={track.theme.ground} roughness={1} />
+      </mesh>
+    </group>
+  );
+}
+
+
+/** World scenery (Merlin Dec 16): each track reflects its world —
+ *  dino herds at sunset, harbour cranes, canyon walls, city towers,
+ *  ice shards, vortex rings... Deterministic placements outside the
+ *  walls, never on the racing surface, no barriers added. */
+function SceneryProp({ kind, accent }) {
+  const M = ({ c, e = 0 }) => <meshStandardMaterial color={c} emissive={c} emissiveIntensity={e} roughness={0.85} />;
+  if (kind === 'dinos') return (<group>
+    <mesh position={[0, 3.2, 0]} scale={[2.6, 1.5, 1.2]}><sphereGeometry args={[1.6, 10, 8]} /><M c="#6a7a4a" /></mesh>
+    <mesh position={[3.4, 5.2, 0]} rotation={[0, 0, -0.7]}><cylinderGeometry args={[0.35, 0.55, 4.4, 7]} /><M c="#75855a" /></mesh>
+    <mesh position={[5.2, 6.6, 0]} scale={[1.2, 0.7, 0.7]}><sphereGeometry args={[0.6, 8, 6]} /><M c="#7d8f62" /></mesh>
+    <mesh position={[-4.4, 2.6, 0]} rotation={[0, 0, 1.15]}><coneGeometry args={[0.7, 5.5, 7]} /><M c="#5f7042" /></mesh>
+    {[[-1.8, 0.9], [1.8, 0.9], [-1.8, -0.9], [1.8, -0.9]].map(([x, z], i) => (
+      <mesh key={i} position={[x, 1.3, z]}><cylinderGeometry args={[0.42, 0.5, 2.6, 7]} /><M c="#66784a" /></mesh>))}
+  </group>);
+  if (kind === 'city') return (<group>
+    <mesh position={[0, 14, 0]}><boxGeometry args={[12, 28, 12]} /><M c="#3a4256" /></mesh>
+    <mesh position={[0, 29, 0]}><boxGeometry args={[8, 2, 8]} /><M c={accent} e={0.5} /></mesh>
+    {[-3, 0, 3].map((x) => [6, 12, 18, 24].map((y) => (
+      <mesh key={`${x}-${y}`} position={[x, y, 6.05]}><planeGeometry args={[1.6, 2]} /><M c="#ffd98a" e={0.8} /></mesh>)))}
+  </group>);
+  if (kind === 'harbour') return (<group>
+    <mesh position={[0, 9, 0]}><boxGeometry args={[1.2, 18, 1.2]} /><M c="#8a4a2a" /></mesh>
+    <mesh position={[6, 17.4, 0]}><boxGeometry args={[14, 1, 1]} /><M c="#a85a34" /></mesh>
+    <mesh position={[11, 12, 0]}><boxGeometry args={[0.25, 10, 0.25]} /><M c="#333333" /></mesh>
+    <mesh position={[0, 0.4, 7]} scale={[3.2, 0.7, 1]}><sphereGeometry args={[2.2, 10, 6]} /><M c="#2a5a7a" /></mesh>
+    <mesh position={[0, 2.4, 7]}><boxGeometry args={[4, 2.4, 2.6]} /><M c="#e8e8e8" /></mesh>
+  </group>);
+  if (kind === 'canyon' || kind === 'mountains' || kind === 'coast') return (<group>
+    <mesh position={[0, 7, 0]}><coneGeometry args={[11, 15, 7]} /><M c={kind === 'canyon' ? '#9a4a2a' : kind === 'coast' ? '#5a6a72' : '#6a7684'} /></mesh>
+    {kind === 'mountains' && <mesh position={[0, 13.4, 0]}><coneGeometry args={[3.6, 4.4, 7]} /><M c="#ffffff" /></mesh>}
+    <mesh position={[8, 4.5, 3]}><coneGeometry args={[7, 9, 6]} /><M c={kind === 'canyon' ? '#b05a34' : '#7a8894'} /></mesh>
+  </group>);
+  if (kind === 'ice') return (<group>
+    <mesh position={[0, 4, 0]} rotation={[0.15, 0, 0.1]}><coneGeometry args={[2.4, 8.5, 5]} /><M c="#cfeeff" e={0.25} /></mesh>
+    <mesh position={[3.4, 2.6, 1]} rotation={[-0.2, 0, -0.25]}><coneGeometry args={[1.6, 5.5, 5]} /><M c="#a8dcf8" e={0.2} /></mesh>
+    <mesh position={[-3, 0.7, 0]} scale={[1.6, 0.5, 1]}><sphereGeometry args={[2.4, 10, 6]} /><M c="#ffffff" /></mesh>
+  </group>);
+  if (kind === 'vortex') return (<group>
+    {[0, 1, 2].map((i) => (
+      <mesh key={i} position={[0, 4 + i * 3.4, 0]} rotation={[Math.PI / 2.4, i * 0.7, 0]}>
+        <torusGeometry args={[4.6 - i * 0.9, 0.32, 8, 32]} /><M c={accent} e={0.9} /></mesh>))}
+  </group>);
+  if (kind === 'grandstand') return (<group>
+    <mesh position={[0, 5, 0]} rotation={[-0.35, 0, 0]}><boxGeometry args={[26, 9, 3]} /><M c="#4a5568" /></mesh>
+    <mesh position={[0, 10.6, -1]}><boxGeometry args={[27, 0.7, 7]} /><M c={accent} e={0.35} /></mesh>
+    {[-9, -3, 3, 9].map((x) => (
+      <mesh key={x} position={[x, 6.4, 1.8]}><planeGeometry args={[4.4, 2.2]} /><M c={accent} e={0.55} /></mesh>))}
+  </group>);
+  if (kind === 'floodlights' || kind === 'night') return (<group>
+    <mesh position={[0, 8, 0]}><cylinderGeometry args={[0.35, 0.5, 16, 7]} /><M c="#2a3242" /></mesh>
+    <mesh position={[0, 16.6, 0]}><boxGeometry args={[5.4, 2, 0.6]} /><M c="#fff7cc" e={1.4} /></mesh>
+    <mesh position={[0, 3.2, 3]}><coneGeometry args={[2.2, 6.4, 8]} /><M c="#16241c" /></mesh>
+  </group>);
+  if (kind === 'columns' || kind === 'plaza') return (<group>
+    {[-5, 0, 5].map((x) => (<group key={x}>
+      <mesh position={[x, 5, 0]}><cylinderGeometry args={[0.85, 1, 10, 10]} /><M c="#e8e2d4" /></mesh>
+      <mesh position={[x, 10.4, 0]}><boxGeometry args={[2.3, 0.8, 2.3]} /><M c="#d8cfba" /></mesh>
+    </group>))}
+    <mesh position={[0, 11.4, 0]}><boxGeometry args={[14, 1, 3]} /><M c={accent} e={0.25} /></mesh>
+  </group>);
+  if (kind === 'vines' || kind === 'wheat') return (<group>
+    {[-6, -2, 2, 6].map((x) => (<group key={x}>
+      <mesh position={[x, 1.1, 0]}><boxGeometry args={[0.35, 2.2, 9]} /><M c="#5a4632" /></mesh>
+      <mesh position={[x, 2.1, 0]} scale={[1, 0.75, 2.6]}><sphereGeometry args={[1.5, 8, 6]} /><M c={kind === 'vines' ? '#4a7a2e' : '#d8a83a'} /></mesh>
+    </group>))}
+  </group>);
+  // pines (default countryside)
+  return (<group>
+    <mesh position={[0, 1.4, 0]}><cylinderGeometry args={[0.35, 0.5, 2.8, 7]} /><M c="#5a4230" /></mesh>
+    <mesh position={[0, 5.4, 0]}><coneGeometry args={[2.6, 6.4, 8]} /><M c="#2e5a34" /></mesh>
+    <mesh position={[3.6, 4, 1.5]}><coneGeometry args={[1.9, 4.8, 8]} /><M c="#38683e" /></mesh>
+  </group>);
+}
+
+function TrackScenery({ track, line }) {
+  const world = trackWorld(track.id);
+  const props = useMemo(() => {
+    const out = [];
+    const N = world.scenery === 'dinos' ? 26 : 40;
+    for (let i = 0; i < N; i++) {
+      const s = (i / N) * line.totalM + (i % 5) * 17;
+      const p = sampleAt(line, s);
+      const side = i % 2 === 0 ? 1 : -1;
+      const off = side * (track.widthM / 2 + 16 + (i % 4) * 9);
+      const nx = -p.tz; const nz = p.tx;
+      out.push({
+        x: p.x + nx * off, z: p.z + nz * off,
+        rot: Math.atan2(p.tx, p.tz) + (side > 0 ? -0.5 : 0.5),
+        scale: 0.85 + ((i * 37) % 10) / 18,
+      });
+    }
+    return out;
+  }, [line, track, world.scenery]);
+  return (
+    <group>
+      {props.map((pr, i) => (
+        <group key={i} position={[pr.x, 0, pr.z]} rotation={[0, pr.rot, 0]} scale={pr.scale}>
+          <SceneryProp kind={world.scenery} accent={world.accent} />
+        </group>
+      ))}
+      {/* Sun / moon disc in the world's light */}
+      <mesh position={[260, 95, -420]}>
+        <sphereGeometry args={[26, 20, 14]} />
+        <meshBasicMaterial color={world.sun} fog={false} />
       </mesh>
     </group>
   );
@@ -302,6 +413,7 @@ export default function RaceScene({ race, inputRef, onHud, onFinish }) {
       <ambientLight intensity={0.75} />
       <directionalLight position={[80, 120, 40]} intensity={1.4} />
       <TrackMesh track={track} line={race.line} />
+      <TrackScenery track={track} line={race.line} />
       {race.racers.map((racer, i) => (
         <RaceCarMesh
           key={racer.vehicle.id}

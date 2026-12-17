@@ -16,6 +16,7 @@ import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import WalkJoystick from '@/components/world/WalkJoystick';
 import { ENTRY, GATE, RIDES, SPAWN, nearestRide, rideById } from '@/lib/coney-island/park';
 import { wrapById } from '@/lib/coney-island/wraps';
+import { COASTER_LAPS_PER_RIDE, coasterLapState, coasterSpeedKmh } from '@/lib/coney-island/coaster';
 
 const ACCENT = '#e63946';
 
@@ -126,7 +127,8 @@ export default function ConeyIslandPage() {
   const mountRef = useRef(null);
   const inputRef = useRef({ x: 0, y: 0 });
   const rideRef = useRef(null); // ride id while mounted
-  const hudRef = useRef({ nearId: null });
+  const hudRef = useRef({ nearId: null, coaster: null });
+  const [coasterHud, setCoasterHud] = useState(null);
   const [infoOpen, setInfoOpen] = useState(true);
   const [nearId, setNearId] = useState(null);
   const [ridingId, setRidingId] = useState(null);
@@ -140,11 +142,17 @@ export default function ConeyIslandPage() {
     const id = setInterval(() => {
       const n = hudRef.current.nearId;
       setNearId((prev) => (prev === n ? prev : n));
+      const c = hudRef.current.coaster;
+      setCoasterHud((prev) => (JSON.stringify(prev) === JSON.stringify(c) ? prev : c));
+      if (c && c.finished && rideRef.current === 'cyclone') {
+        rideRef.current = null; setRidingId(null); // 3 laps done: brakes, step off
+      }
     }, 250);
     return () => clearInterval(id);
   }, []);
   const mountRide = () => {
     if (!nearId) return;
+    if (nearId === 'cyclone' && hudRef.current.resetCoaster) hudRef.current.resetCoaster();
     rideRef.current = nearId; setRidingId(nearId); setInfoOpen(false);
   };
   const dismount = () => { rideRef.current = null; setRidingId(null); };
@@ -346,11 +354,27 @@ export default function ConeyIslandPage() {
       const cars = [];
       for (let i = 0; i < 4; i++) {
         const car = new THREE.Group();
-        box(car, 1.9, 0.9, 2.6, trainMat, 0, 0.55, 0);
-        box(car, 1.7, 0.7, 0.5, mat('#1a3a5c'), 0, 1.15, -0.7);
+        box(car, 1.9, 0.55, 2.6, trainMat, 0, 0.42, 0); // body tub
+        box(car, 1.7, 0.28, 0.9, mat('#fdf6e0'), 0, 0.78, 0.72); // nose deck
+        box(car, 1.6, 0.75, 0.28, mat('#1a3a5c'), 0, 1.0, -1.02); // seat back
+        box(car, 1.5, 0.18, 0.7, mat('#274b73'), 0, 0.72, -0.55); // seat cushion
+        const lapBar = cyl(car, 0.07, 0.07, 1.5, mat('#c9a227', { metalness: 0.8, roughness: 0.3 }), 0, 1.02, 0.05, 8);
+        lapBar.rotation.z = Math.PI / 2; // lap bar across the seat
+        for (const wx of [-0.72, 0.72]) for (const wz of [-0.85, 0.85]) {
+          const wheel = cyl(car, 0.3, 0.3, 0.16, mat('#22262e', { metalness: 0.6 }), wx, 0.08, wz, 12);
+          wheel.rotation.z = Math.PI / 2;
+        }
         g.add(car); cars.push(car);
       }
+      // Station platform + brake run beside the low straight.
+      box(g, 16, 0.7, 4.5, mat('#8a6a48'), -26, 1.6, 8.5);
+      box(g, 16, 0.25, 5.2, mat('#c0392b'), -26, 5.4, 8.5);
+      for (const px of [-33, -26, -19]) cyl(g, 0.22, 0.22, 5.4, mat('#1a3a5c'), px, 2.7, 10.4, 8);
+      sign(g, 'CYCLONE STATION', '3 laps per ride', 10, -26, 4.2, 10.75, '#fdf6e0', '#c0392b');
       let trainT = 0.12;
+      let lapsTravelled = 0;
+      let lastTrainT = trainT;
+      hudRef.current.resetCoaster = () => { lapsTravelled = 0; lastTrainT = trainT; hudRef.current.coaster = { lap: 1, speedKmh: 0, finished: false }; };
       const placeCar = (car, t) => {
         const p = curve.getPoint(((t % 1) + 1) % 1);
         const ahead = curve.getPoint((((t + 0.012) % 1) + 1) % 1);
@@ -359,18 +383,29 @@ export default function ConeyIslandPage() {
         return p;
       };
       anims.cyclone = {
-        update(t, dt) {
+        update(t, dt, riding) {
           const p = curve.getPoint(trainT);
           const speed = Math.max(0.016, 0.075 - p.y * 0.0021); // gravity: fast low, slow on climbs
           trainT = (trainT + speed * dt) % 1;
+          if (riding) {
+            let delta = trainT - lastTrainT;
+            if (delta < 0) delta += 1;
+            lapsTravelled += delta;
+            const st = coasterLapState(lapsTravelled);
+            hudRef.current.coaster = { lap: st.lap, speedKmh: coasterSpeedKmh(speed), finished: st.finished };
+          }
+          lastTrainT = trainT;
           cars.forEach((car, i) => placeCar(car, trainT - i * 0.014));
         },
         cam() {
-          const p = curve.getPoint(trainT);
-          const ahead = curve.getPoint((trainT + 0.035) % 1);
+          // Seat view: sit in the second car, front car + lap bar in
+          // frame below, bright park all around — no cone, no block,
+          // no dark void.
+          const seat = curve.getPoint(((trainT - 0.014) % 1 + 1) % 1);
+          const ahead = curve.getPoint((trainT + 0.04) % 1);
           return {
-            pos: V(ride.x + p.x, p.y + 1.9, ride.z + p.z),
-            look: V(ride.x + ahead.x, ahead.y + 1.2, ride.z + ahead.z),
+            pos: V(ride.x + seat.x, seat.y + 1.75, ride.z + seat.z),
+            look: V(ride.x + ahead.x, ahead.y + 1.05, ride.z + ahead.z),
           };
         },
       };
@@ -761,7 +796,7 @@ export default function ConeyIslandPage() {
 
   return (
     <main style={{ position: 'fixed', inset: 0, background: '#87c9ee', overflow: 'hidden',
-      fontFamily: 'system-ui, sans-serif', color: '#12283f' }}>
+      fontFamily: 'system-ui, sans-serif', color: '#12283f', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' }} onContextMenu={(e) => e.preventDefault()}>
       <div ref={mountRef} style={{ position: 'absolute', inset: 0 }} aria-label="Coney Island 3D park" />
       <header style={{ position: 'absolute', top: 'calc(env(safe-area-inset-top,0px) + 14px)', left: 16,
         maxWidth: 'calc(100vw - 170px)', pointerEvents: 'none', zIndex: 5,
@@ -814,6 +849,15 @@ export default function ConeyIslandPage() {
           padding: '7px 16px', fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap',
           maxWidth: 'calc(100vw - 190px)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {ridingRide ? `Riding: ${ridingRide.name}` : nearRide.name}
+        </div>
+      )}
+      {ridingId === 'cyclone' && coasterHud && (
+        <div aria-live="polite" style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)',
+          top: 'calc(env(safe-area-inset-top,0px) + 86px)', zIndex: 5, pointerEvents: 'none',
+          background: 'rgba(18,40,63,0.88)', border: '1px solid #ffd94d', borderRadius: 999,
+          padding: '7px 18px', fontSize: 15, fontWeight: 800, color: '#fff', whiteSpace: 'nowrap',
+          fontVariantNumeric: 'tabular-nums', letterSpacing: 1 }}>
+          LAP {coasterHud.lap}/{COASTER_LAPS_PER_RIDE} · {coasterHud.speedKmh} km/h
         </div>
       )}
       {!ridingId && (

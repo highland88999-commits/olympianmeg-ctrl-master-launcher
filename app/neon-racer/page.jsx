@@ -16,6 +16,7 @@ import {
   WORLD,
 } from './game';
 import { createRenderer } from './render';
+import { joystickFromDelta, shipDeltaFromJoystick, joystickFromKeys, screenPointToShipTarget, JOYSTICK_RADIUS_PX } from '@/lib/neon-racer/controls';
 import { fx, unlockFx, setFxEnabled, isFxEnabled } from '@/lib/fx';
 // Race feedback routes through the central FX library (lib/fx.js): matched
 // sound+haptic pairs, one launcher-wide "Sound & vibration" setting.
@@ -33,6 +34,10 @@ export default function NeonRacerPage() {
   // audioRef removed: race feedback now goes through lib/fx
   const keysRef = useRef(new Set());
   const dragRef = useRef(null);
+  const joyRef = useRef({ x: 0, y: 0 });
+  const joyBaseRef = useRef(null);
+  const joyKnobRef = useRef(null);
+  const joyPointerRef = useRef(null);
   const reducedMotionRef = useRef(false);
 
   const scoreRef = useRef(null);
@@ -44,7 +49,7 @@ export default function NeonRacerPage() {
   // Shield glyph (inline SVG, cyan) — the HUD shields read as neon
   // hardware now, not emoji. Matches the NrIcon set below.
   const SHIELD_SVG =
-    '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="display:inline-block;vertical-align:-4px;margin-right:2px"><path d="M12 2 L20 5 V11 C20 16 16.5 20.5 12 22 C7.5 20.5 4 16 4 11 V5 Z"/></svg>';
+    '<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="display:inline-block;vertical-align:-4px;margin-right:2px"><path d="M12 2 L20 5 V11 C20 16 16.5 20.5 12 22 C7.5 20.5 4 16 4 11 V5 Z"/></svg>';
 
   const [phase, setPhase] = useState('ready'); // ready | playing | won | lost
   const [finalScore, setFinalScore] = useState(0);
@@ -127,11 +132,7 @@ export default function NeonRacerPage() {
 
     const screenToWorld = (px, py) => {
       const rect = container.getBoundingClientRect();
-      const u = cssUnit(rect.width, rect.height);
-      return {
-        x: (px - rect.left - rect.width / 2) / u,
-        y: (rect.height / 2 - (py - rect.top)) / u,
-      };
+      return screenPointToShipTarget(px, py, rect, cssUnit(rect.width, rect.height));
     };
 
     const frame = (now) => {
@@ -139,16 +140,14 @@ export default function NeonRacerPage() {
       last = now;
 
       if (game.phase === 'playing') {
-        // Keyboard steering.
-        const keys = keysRef.current;
-        const spd = 16 * dt;
-        let dx = 0;
-        let dy = 0;
-        if (keys.has('arrowleft') || keys.has('a')) dx -= spd;
-        if (keys.has('arrowright') || keys.has('d')) dx += spd;
-        if (keys.has('arrowup') || keys.has('w')) dy += spd;
-        if (keys.has('arrowdown') || keys.has('s')) dy -= spd;
-        if (dx || dy) setShipTarget(game, game.ship.tx + dx, game.ship.ty + dy);
+        // True-direction steering (controls.js): joystick + keyboard,
+        // right goes right, up is up — camera mirror accounted for.
+        const kj = joystickFromKeys(keysRef.current);
+        const joy = (joyRef.current.x || joyRef.current.y) ? joyRef.current : kj;
+        if (joy.x || joy.y) {
+          const d = shipDeltaFromJoystick(joy, dt);
+          setShipTarget(game, game.ship.tx + d.dx, game.ship.ty + d.dy);
+        }
 
         updateGame(game, dt);
 
@@ -203,6 +202,7 @@ export default function NeonRacerPage() {
     // --- input -------------------------------------------------------------
     const onPointerDown = (e) => {
       if (game.phase !== 'playing') return;
+      if (e.target.closest && e.target.closest('[data-control]')) return;
       const w = screenToWorld(e.clientX, e.clientY);
       dragRef.current = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
       setShipTarget(game, w.x, w.y);
@@ -283,17 +283,17 @@ export default function NeonRacerPage() {
         {/* HUD */}
         {phase !== 'ready' && (
           <div className="absolute left-0 right-0 z-10 pointer-events-none" style={{ top: 'max(3.5rem, calc(env(safe-area-inset-top) + 3rem))' }}>
-            <div className="flex items-start justify-between px-4 pt-4">
-              <div>
+            <div className="flex items-start px-3 pt-3 gap-2">
+              <div className="flex-1 min-w-0">
                 <div className="text-[11px] tracking-widest text-cyan-300/70 uppercase">Score</div>
-                <div ref={scoreRef} className="text-3xl font-black text-cyan-300 tabular-nums" style={{ textShadow: '0 0 12px rgba(0,229,255,.6)' }}>0</div>
+                <div ref={scoreRef} className="text-2xl font-black text-cyan-300 tabular-nums whitespace-nowrap" style={{ textShadow: '0 0 12px rgba(0,229,255,.6)' }}>0</div>
                 <div ref={levelRef} className="text-xs tracking-widest text-fuchsia-300/80 mt-1">SPEED 1</div>
               </div>
-              <div className="text-center">
+              <div className="flex-1 min-w-0 text-center">
                 <div className="text-[11px] tracking-widest text-cyan-300/70 uppercase">Time left</div>
-                <div ref={timeRef} className="text-3xl font-black text-white tabular-nums">{MISSION_SECONDS}s</div>
+                <div ref={timeRef} className="text-2xl font-black text-white tabular-nums whitespace-nowrap">{MISSION_SECONDS}s</div>
               </div>
-              <div className="text-right">
+              <div className="flex-1 min-w-0 text-right">
                 <div className="text-[11px] tracking-widest text-cyan-300/70 uppercase">Shields</div>
                 <div ref={shieldsRef} className="text-2xl leading-8 text-cyan-300" style={{ textShadow: '0 0 12px rgba(0,229,255,.6)' }} dangerouslySetInnerHTML={{ __html: SHIELD_SVG.repeat(3) }} />
               </div>
@@ -301,15 +301,47 @@ export default function NeonRacerPage() {
           </div>
         )}
 
-        {/* Mute */}
+        {/* Joystick (true directions) + FIRE + mute — circle orbs */}
         {phase === 'playing' && (
-          <button
-            onClick={toggleMute}
-            aria-label={muted ? 'Unmute sound' : 'Mute sound'}
-            className="absolute bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-20 w-11 h-11 rounded-full border border-cyan-400/40 bg-black/60 text-cyan-300 flex items-center justify-center"
-          >
-            <NrIcon name={muted ? 'soundOff' : 'soundOn'} size={20} />
-          </button>
+          <>
+            <div
+              data-control="joystick"
+              ref={joyBaseRef}
+              aria-label="Steer joystick"
+              className="absolute z-20 w-32 h-32 rounded-full border-2 border-cyan-400/50 bg-black/45"
+              style={{ left: 16, bottom: 'calc(1rem + env(safe-area-inset-bottom))', touchAction: 'none' }}
+              onPointerDown={(e) => { e.preventDefault(); joyPointerRef.current = e.pointerId; e.currentTarget.setPointerCapture(e.pointerId); }}
+              onPointerMove={(e) => {
+                if (joyPointerRef.current !== e.pointerId || !joyBaseRef.current) return;
+                const r = joyBaseRef.current.getBoundingClientRect();
+                const joy = joystickFromDelta(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2), JOYSTICK_RADIUS_PX);
+                joyRef.current = joy;
+                if (joyKnobRef.current) joyKnobRef.current.style.transform = `translate(calc(-50% + ${joy.x * JOYSTICK_RADIUS_PX}px), calc(-50% + ${joy.y * JOYSTICK_RADIUS_PX}px))`;
+              }}
+              onPointerUp={() => { joyPointerRef.current = null; joyRef.current = { x: 0, y: 0 }; if (joyKnobRef.current) joyKnobRef.current.style.transform = 'translate(-50%,-50%)'; }}
+              onPointerCancel={() => { joyPointerRef.current = null; joyRef.current = { x: 0, y: 0 }; if (joyKnobRef.current) joyKnobRef.current.style.transform = 'translate(-50%,-50%)'; }}
+              onContextMenu={(e) => e.preventDefault()}
+            >
+              <div ref={joyKnobRef} className="absolute left-1/2 top-1/2 w-14 h-14 rounded-full border border-cyan-300 bg-cyan-400/30 flex items-center justify-center text-[9px] font-black tracking-widest text-cyan-100" style={{ transform: 'translate(-50%,-50%)', pointerEvents: 'none' }}>STEER</div>
+            </div>
+            <button
+              data-control="fire"
+              onPointerDown={(e) => { e.preventDefault(); if (gameRef.current) fireBullet(gameRef.current); }}
+              aria-label="Fire"
+              className="absolute z-20 w-20 h-20 rounded-full border-2 border-fuchsia-400/70 bg-fuchsia-500/25 text-fuchsia-100 text-xs font-black tracking-widest"
+              style={{ right: 16, bottom: 'calc(1rem + env(safe-area-inset-bottom))', touchAction: 'none' }}
+              onContextMenu={(e) => e.preventDefault()}
+            >FIRE</button>
+            <button
+              data-control="mute"
+              onClick={toggleMute}
+              aria-label={muted ? 'Unmute sound' : 'Mute sound'}
+              className="absolute z-20 w-11 h-11 rounded-full border border-cyan-400/40 bg-black/60 text-cyan-300 flex items-center justify-center"
+              style={{ right: 16, bottom: 'calc(6.5rem + env(safe-area-inset-bottom))' }}
+            >
+              <NrIcon name={muted ? 'soundOff' : 'soundOn'} size={20} />
+            </button>
+          </>
         )}
 
         {/* Intro overlay — lighter than before so the idling CGI ship
@@ -338,7 +370,7 @@ export default function NeonRacerPage() {
               onClick={cycleAmbience}
               aria-label={`Ambience: ${ambience}. Activate to change.`}
               title={`Ambience: ${ambience} (Video → Still → Off)`}
-              className="absolute top-4 right-4 z-20 min-h-[44px] px-3 rounded-full bg-black/60 border border-white/20 text-[10px] font-bold tracking-widest uppercase text-zinc-300 hover:border-fuchsia-400/60"
+              className="absolute top-4 right-4 z-20 w-14 h-14 rounded-full bg-black/60 border border-white/20 text-[10px] font-bold tracking-widest uppercase text-zinc-300 hover:border-fuchsia-400/60"
             >
               {ambience === 'video' ? 'Video' : ambience === 'still' ? 'Still' : 'Off'}
             </button>
@@ -346,13 +378,13 @@ export default function NeonRacerPage() {
             <div className="text-xs tracking-[0.4em] text-fuchsia-400 uppercase mb-3">Deep Space Survival</div>
             <h1 className="text-5xl font-black tracking-widest text-cyan-300 mb-4" style={{ textShadow: '0 0 24px rgba(0,229,255,.7)' }}>NEON RACER</h1>
             <p className="text-zinc-300 max-w-sm text-sm leading-6 mb-2">
-              Drag to steer your ship. Tap to shoot. Thread the pink rings for light-speed.
+              Joystick steers — right is right, up is up. FIRE shoots, tap also shoots. Thread the pink rings for light-speed.
               Grab gold shards for points. Dodge the rocks.
             </p>
             <p className="text-zinc-400 text-sm mb-6">Survive {MISSION_SECONDS} seconds. You have 3 shields.</p>
             <button
               onClick={begin}
-              className="px-10 py-4 border-2 border-fuchsia-500 text-fuchsia-400 text-xl font-bold tracking-widest hover:bg-fuchsia-500/20 transition-colors flex items-center gap-3"
+              className="w-32 h-32 rounded-full border-2 border-fuchsia-500 text-fuchsia-300 text-sm font-black tracking-widest hover:bg-fuchsia-500/20 transition-colors flex flex-col items-center justify-center gap-1 text-center"
               style={{ boxShadow: '0 0 18px rgba(255,61,240,.5)' }}
             >
               <NrIcon name="play" size={22} />
@@ -378,7 +410,7 @@ export default function NeonRacerPage() {
             <p className="text-5xl font-black text-amber-300 my-4 tabular-nums">{finalScore}</p>
             <button
               onClick={begin}
-              className="px-10 py-4 border-2 border-cyan-400 text-cyan-300 text-xl font-bold tracking-widest hover:bg-cyan-400/20 transition-colors flex items-center gap-3"
+              className="w-32 h-32 rounded-full border-2 border-cyan-400 text-cyan-300 text-sm font-black tracking-widest hover:bg-cyan-400/20 transition-colors flex flex-col items-center justify-center gap-1 text-center"
               style={{ boxShadow: '0 0 18px rgba(0,229,255,.5)' }}
             >
               <NrIcon name="replay" size={22} />
@@ -403,7 +435,7 @@ export default function NeonRacerPage() {
             <p className="text-5xl font-black text-amber-300 my-4 tabular-nums">{finalScore}</p>
             <button
               onClick={begin}
-              className="px-10 py-4 border-2 border-red-400 text-red-300 text-xl font-bold tracking-widest hover:bg-red-400/20 transition-colors flex items-center gap-3"
+              className="w-32 h-32 rounded-full border-2 border-red-400 text-red-300 text-sm font-black tracking-widest hover:bg-red-400/20 transition-colors flex flex-col items-center justify-center gap-1 text-center"
               style={{ boxShadow: '0 0 18px rgba(255,49,49,.5)' }}
             >
               <NrIcon name="replay" size={22} />

@@ -25,6 +25,8 @@ import {
 import { ensureVehicleModel } from '@/lib/earth/vehicle-model';
 import WalkJoystick from '@/components/world/WalkJoystick';
 import { mergeRaceInputs, steerFromJoystick } from '@/lib/omega-500/input';
+import { trackWorld } from '@/lib/omega-500/worlds';
+import { omegaWrapCss } from '@/lib/omega-500/wraps';
 
 const RaceScene = dynamic(() => import('@/components/omega-500/RaceScene'), {
   ssr: false,
@@ -35,9 +37,9 @@ const CARS = raceCars();
 
 function StatBox({ label, value }) {
   return (
-    <div className="min-w-[86px] flex-1 rounded-lg bg-white/5 px-3 py-2 text-center">
+    <div className="min-w-0 rounded-lg bg-white/5 px-1 py-1.5 text-center overflow-hidden">
       <div className="text-[10px] tracking-widest text-white/50">{label}</div>
-      <div className="text-lg font-bold leading-tight text-white">{value}</div>
+      <div className="text-sm font-bold leading-tight text-white whitespace-nowrap tabular-nums">{value}</div>
     </div>
   );
 }
@@ -87,7 +89,7 @@ function HoldButton({ label, onHold, active, className }) {
   return (
     <button
       type="button"
-      className={`select-none rounded-xl font-bold ${
+      className={`select-none rounded-full font-black tracking-widest ${
         active ? 'bg-yellow-400 text-black' : 'bg-white/10 text-white'
       } ${className || 'flex-1 px-3 py-4 text-lg'}`}
       style={{ touchAction: 'none' }}
@@ -243,22 +245,34 @@ export default function Omega500Page() {
     setScreen('menu');
   }, [resetInputs]);
 
+  // Selection must not reset scrolling (Merlin Dec 16): keep the
+  // page exactly where his thumb left it across the re-render.
+  const preserveScroll = useCallback((fn) => {
+    const y = typeof window !== 'undefined' ? window.scrollY : 0;
+    fn();
+    if (typeof window !== 'undefined') {
+      requestAnimationFrame(() => window.scrollTo(0, y));
+    }
+  }, []);
+  const selectTrack = useCallback((id) => preserveScroll(() => setTrackId(id)), [preserveScroll]);
+  const selectCar = useCallback((id) => preserveScroll(() => setCarId(id)), [preserveScroll]);
+
   const selectedTrack = getTrack(trackId);
   const selectedCar = CARS.find((c) => c.id === carId) || CARS[0];
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-3 pb-10 pt-4">
+    <div className="mx-auto w-full max-w-5xl px-3 pb-10 pt-4 select-none" style={{ WebkitTouchCallout: 'none', WebkitUserSelect: 'none', userSelect: 'none' }} onContextMenu={(e) => e.preventDefault()}>
       <div className="mb-3 flex items-center gap-3">
         <BackButton />
         <div>
-          <h1 className="text-3xl font-black tracking-wide text-yellow-300">OMEGA 500</h1>
+          <h1 className="text-3xl font-black tracking-wide" style={{ backgroundImage: 'linear-gradient(180deg,#fff3b0,#ffd23f 45%,#b57e00)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>OMEGA 500</h1>
           <p className="text-sm text-white/60">Nine cars. Twenty tracks. Five hundred miles.</p>
         </div>
       </div>
 
       {screen === 'menu' && (
-        <div>
-          <h2 className="mb-2 mt-4 text-lg font-bold text-white">1. Pick a track</h2>
+        <div className="rounded-2xl p-3" style={{ backgroundImage: omegaWrapCss('menu-panel'), backgroundSize: 'cover' }}>
+          <h2 className="mb-2 mt-2 text-lg font-black tracking-wide text-sky-200">1. Pick a track</h2>
           <div className="mb-3 flex flex-wrap gap-2">
             {RACE_DISTANCES.map((d) => (
               <button
@@ -284,7 +298,7 @@ export default function Omega500Page() {
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => setTrackId(t.id)}
+                  onClick={() => selectTrack(t.id)}
                   className={`rounded-xl border p-3 text-left ${
                     selected ? 'border-yellow-400 bg-yellow-400/10' : 'border-white/10 bg-white/5'
                   }`}
@@ -300,12 +314,13 @@ export default function Omega500Page() {
                   </div>
                   <div className="text-xs text-white/50">{t.blurb}</div>
                   <div className="text-xs text-white/40">{t.banking} · {t.surface}</div>
+                  <div className="mt-1 text-xs font-bold" style={{ color: trackWorld(t.id).accent }}>{trackWorld(t.id).label}</div>
                 </button>
               );
             })}
           </div>
 
-          <h2 className="mb-2 mt-6 text-lg font-bold text-white">2. Pick a car</h2>
+          <h2 className="mb-2 mt-6 text-lg font-black tracking-wide text-red-200">2. Pick a car</h2>
           <p className="mb-2 text-sm text-white/50">
             The real Earth 1 models — same cars, same tuning. The Lamborghini Aventador is still the fastest.
           </p>
@@ -318,7 +333,7 @@ export default function Omega500Page() {
                 <button
                   key={c.id}
                   type="button"
-                  onClick={() => setCarId(c.id)}
+                  onClick={() => selectCar(c.id)}
                   className={`rounded-xl border p-3 text-left ${
                     selected ? 'border-yellow-400 bg-yellow-400/10' : 'border-white/10 bg-white/5'
                   }`}
@@ -336,13 +351,21 @@ export default function Omega500Page() {
             })}
           </div>
 
-          <button
-            type="button"
-            onClick={startRace}
-            className="mt-6 w-full rounded-xl bg-yellow-400 py-4 text-xl font-black tracking-wide text-black"
-          >
-            START RACE — {selectedTrack ? selectedTrack.name : ''} · {selectedCar ? selectedCar.name : ''}
-          </button>
+          <div className="mt-6 flex items-center justify-center gap-4">
+            <button
+              type="button"
+              onClick={startRace}
+              aria-label="Start race"
+              className="h-32 w-32 shrink-0 rounded-full border-4 border-yellow-200 bg-yellow-400 text-lg font-black tracking-widest text-black"
+              style={{ backgroundImage: omegaWrapCss('start-orb'), backgroundSize: 'cover' }}
+            >
+              START
+            </button>
+            <div className="min-w-0 text-left">
+              <div className="font-black text-white">{selectedTrack ? selectedTrack.name : ''}</div>
+              <div className="text-sm text-white/60">{selectedCar ? selectedCar.name : ''} · {distance} miles</div>
+            </div>
+          </div>
           <p className="mt-2 text-center text-sm text-white/50">
             You start 9th on the grid. 8 AI drivers, same cars. First across the line after{' '}
             {selectedTrack ? lapsForTrack(selectedTrack, distance) : ''} laps wins.
@@ -359,7 +382,7 @@ export default function Omega500Page() {
 
       {(screen === 'race' || screen === 'results') && race && (
         <div>
-          <div className="mb-2 flex flex-wrap gap-2">
+          <div className="mb-2 grid grid-cols-4 gap-1.5">
             <StatBox label="POSITION" value={hud ? `P${hud.position}/9` : 'P9/9'} />
             <StatBox
               label="LAP"
@@ -369,10 +392,10 @@ export default function Omega500Page() {
             <StatBox label="LAST LAP" value={hud ? fmtTime(hud.lastLapMs) : '--:--.---'} />
             <StatBox label="BEST LAP" value={hud ? fmtTime(hud.bestLapMs) : '--:--.---'} />
             <StatBox label="SPEED" value={hud ? `${hud.speedMph} mph` : '0 mph'} />
-            <div className="min-w-[86px] flex-1 rounded-lg bg-white/5 px-3 py-2 text-center">
+            <div className="min-w-0 rounded-lg bg-white/5 px-1 py-1.5 text-center overflow-hidden">
               <div className="text-[10px] tracking-widest text-white/50">BOOST</div>
               <div className="mt-1 flex justify-center">
-                <BoostRing value={hud ? hud.boost : 100} size={48} color="#facc15" />
+                <BoostRing value={hud ? hud.boost : 100} size={34} color="#facc15" />
               </div>
             </div>
           </div>
@@ -392,7 +415,7 @@ export default function Omega500Page() {
 
           <div
             className="w-full overflow-hidden rounded-xl border border-white/10 bg-black"
-            style={{ height: 'min(62vh, 560px)' }}
+            style={{ height: 'min(50vh, 520px)', touchAction: 'none' }}
           >
             {screen === 'race' && (
               <RaceScene
@@ -436,25 +459,28 @@ export default function Omega500Page() {
                         label="BOOST"
                         active={touchState.boost}
                         onHold={(v) => setTouch('boost', v)}
-                        className="w-20 px-3 py-6 text-base"
+                        className="h-20 w-20 text-xs"
                       />
                     </div>
                     <HoldButton
                       label="▲ GAS"
                       active={touchState.gas}
                       onHold={(v) => setTouch('gas', v)}
-                      className="w-28 px-3 py-10 text-xl"
+                      className="h-28 w-28 text-lg"
                     />
                   </div>
                 </div>
               )}
-              <button
-                type="button"
-                onClick={quitRace}
-                className="mt-2 w-full rounded-xl bg-white/10 py-3 font-bold text-white"
-              >
-                QUIT RACE
-              </button>
+              <div className="mt-2 flex justify-center">
+                <button
+                  type="button"
+                  onClick={quitRace}
+                  aria-label="Quit race"
+                  className="h-[72px] w-[72px] rounded-full border border-red-400/60 bg-red-500/20 text-xs font-black tracking-widest text-red-200"
+                >
+                  QUIT
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -467,31 +493,31 @@ export default function Omega500Page() {
             {results.map((r) => (
               <div
                 key={r.carId}
-                className={`flex items-center justify-between gap-2 px-3 py-2 text-sm ${
+                className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 px-3 py-2 text-sm ${
                   r.isPlayer ? 'bg-yellow-400/15 font-bold text-yellow-200' : 'bg-white/5 text-white'
                 }`}
               >
                 <span className="w-10">P{r.position}</span>
-                <span className="flex-1">{r.name}{r.isPlayer ? ' (YOU)' : ''}</span>
-                <span className="text-white/70">Best {fmtTime(r.bestLapMs)}</span>
-                <span className="w-24 text-right text-white/70">
+                <span className="min-w-[130px] flex-1 break-words">{r.name}{r.isPlayer ? ' (YOU)' : ''}</span>
+                <span className="text-white/70 whitespace-nowrap tabular-nums">Best {fmtTime(r.bestLapMs)}</span>
+                <span className="ml-auto text-right text-white/70 whitespace-nowrap tabular-nums">
                   {r.finished ? fmtTime(r.finishMs) : r.gap}
                 </span>
               </div>
             ))}
           </div>
-          <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+          <div className="mt-4 flex flex-row justify-center gap-4">
             <button
               type="button"
               onClick={startRace}
-              className="flex-1 rounded-xl bg-yellow-400 py-3 font-black text-black"
+              className="mx-auto h-28 w-28 rounded-full bg-yellow-400 px-2 text-sm font-black tracking-widest text-black"
             >
               RACE AGAIN
             </button>
             <button
               type="button"
               onClick={quitRace}
-              className="flex-1 rounded-xl bg-white/10 py-3 font-bold text-white"
+              className="mx-auto h-28 w-28 rounded-full border border-white/30 bg-white/10 px-2 text-xs font-black tracking-widest text-white"
             >
               CHANGE TRACK / CAR
             </button>

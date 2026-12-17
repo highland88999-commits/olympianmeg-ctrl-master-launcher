@@ -18,6 +18,8 @@ import {
 } from './engine.js';
 import { createQuidditchRenderer } from './quidditch3d.js';
 import { CHARACTERS } from '@/lib/characters/roster';
+import WalkJoystick from '@/components/world/WalkJoystick';
+import { BROOM_HITS_TO_DESTROY } from './engine.js';
 import {
   LANDING_CHARACTER_KEY,
 } from '@/lib/fintrac-explanation';
@@ -38,7 +40,7 @@ export default function QuidditchPage() {
   const [hud, setHud] = useState({
     speed: 0, you: 0, rival: 0, time: 0,
     snitchDist: 999, snitchArrow: '↑', stunned: false, diveCd: 0, diveReady: true,
-    diveFrac: 1, quaffleYou: 0, quaffleRival: 0, rivalDist: 999, bludger: null,
+    diveFrac: 1, quaffleYou: 0, quaffleRival: 0, rivalDist: 999, bludger: null, hits: 0, loseReason: null,
   });
   const [countdown, setCountdown] = useState(3);
   const [characterPreview, setCharacterPreview] = useState(null);
@@ -64,7 +66,7 @@ export default function QuidditchPage() {
         if (g.phase === 'playing' && phase !== 'playing') setPhase('playing');
         if (g.phase === 'won' || g.phase === 'lost') {
           setPhase(g.phase);
-          setHud((h) => ({ ...h, you: g.score.you, rival: g.score.rival, time: g.time }));
+          setHud((h) => ({ ...h, you: g.score.you, rival: g.score.rival, time: g.time, hits: g.player.bludgerHits || 0, loseReason: g.loseReason || null }));
           return; // loop rests until rematch restarts it
         }
         // Indicators: every number here is exposed by the engine —
@@ -87,7 +89,7 @@ export default function QuidditchPage() {
           quaffleYou: g.score.quaffleYou,
           quaffleRival: g.score.quaffleRival,
           rivalDist: dist3(g.player.pos, g.rival.pos),
-          bludger: threatening[0] || null,
+          bludger: threatening[0] || null, hits: g.player.bludgerHits || 0, loseReason: g.loseReason || null,
         });
         loopRaf.current = requestAnimationFrame(loop);
       }
@@ -103,6 +105,11 @@ export default function QuidditchPage() {
   // Rider's selected character rides the broom.
   useEffect(() => {
     (async () => {
+      try {
+        const lsId = window.localStorage.getItem('olympus.profileCharacterId');
+        const lsChar = CHARACTERS.find((c) => c.id === lsId);
+        if (lsChar) { setCharacterPreview(lsChar.preview); return; }
+      } catch { /* fall through to account prefs */ }
       try {
         const { data: { session } } = await supabase.auth.getSession();
         const token = session?.access_token;
@@ -158,7 +165,7 @@ export default function QuidditchPage() {
     setHud({
       speed: 0, you: 0, rival: 0, time: 0,
       snitchDist: 999, snitchArrow: '↑', stunned: false, diveCd: 0, diveReady: true,
-      diveFrac: 1, quaffleYou: 0, quaffleRival: 0, rivalDist: 999, bludger: null,
+      diveFrac: 1, quaffleYou: 0, quaffleRival: 0, rivalDist: 999, bludger: null, hits: 0, loseReason: null,
     });
     startLoop();
   }, [startLoop]);
@@ -168,6 +175,7 @@ export default function QuidditchPage() {
   useEffect(() => {
     const onDown = (e) => {
       if (phase !== 'playing') return;
+      if (e.target && e.target.closest && e.target.closest('[data-control]')) return;
       const x = e.clientX ?? (e.touches && e.touches[0] && e.touches[0].clientX);
       const y = e.clientY ?? (e.touches && e.touches[0] && e.touches[0].clientY);
       if (x == null || y == null) return;
@@ -223,7 +231,7 @@ export default function QuidditchPage() {
 
   if (webglFailed) {
     return (
-      <main style={styles.page}>
+      <main style={styles.page} onContextMenu={(e) => e.preventDefault()}>
         <div style={styles.center}>
           <p style={styles.kicker}>Quidditch</p>
           <p style={styles.sub}>This game needs WebGL, which your browser has disabled.</p>
@@ -251,6 +259,7 @@ export default function QuidditchPage() {
             <div style={styles.hudLabel}>You</div>
             <div style={styles.hudBig}>{hud.you}</div>
             <div style={styles.hudSub}>Quaffle {hud.quaffleYou}</div>
+            <div style={styles.hudSub}>Broom {'●'.repeat(Math.max(0, BROOM_HITS_TO_DESTROY - hud.hits))}{'○'.repeat(Math.min(BROOM_HITS_TO_DESTROY, hud.hits))}</div>
           </div>
           <div style={{ textAlign: 'center' }}>
             <div style={styles.hudLabel}>{mm}:{ss}</div>
@@ -296,7 +305,7 @@ export default function QuidditchPage() {
 
       {/* Stun flash */}
       {phase === 'playing' && hud.stunned && (
-        <div style={styles.stunFlash} aria-live="assertive">STUNNED!</div>
+        <div style={styles.stunFlash} aria-live="assertive">KNOCKED DOWN!</div>
       )}
 
       {/* DIVE button — the cooldown ring fills around it */}
@@ -344,8 +353,8 @@ export default function QuidditchPage() {
       {/* Defeat */}
       {phase === 'lost' && (
         <div style={styles.center}>
-          <p style={styles.kicker}>Snitch taken</p>
-          <h1 style={styles.h1}>The rival Seeker got it first</h1>
+          <p style={styles.kicker}>{hud.loseReason === 'broom-destroyed' ? `${BROOM_HITS_TO_DESTROY} bludger hits` : 'Snitch taken'}</p>
+          <h1 style={styles.h1}>{hud.loseReason === 'broom-destroyed' ? 'Your broom was destroyed' : 'The rival Seeker got it first'}</h1>
           <p style={styles.sub}>Final score — You {hud.you} · Rival {hud.rival}</p>
           <button type="button" style={styles.cta} onClick={rematch}>Rematch</button>
           <p style={styles.hint}>
@@ -356,9 +365,15 @@ export default function QuidditchPage() {
         </div>
       )}
 
+      {phase === 'playing' && (
+        <div data-control="joystick" style={{ position: 'absolute', left: 16, bottom: 'calc(84px + env(safe-area-inset-bottom))', zIndex: 6, touchAction: 'none' }}>
+          <WalkJoystick size={124} onMove={(x, y) => { inputRef.current.yaw = x; inputRef.current.pitch = y; }} />
+          <div style={{ textAlign: 'center', fontSize: 10, fontWeight: 900, letterSpacing: 2, color: '#ffd75e', marginTop: 2 }}>STEER</div>
+        </div>
+      )}
       {/* Steering hint */}
       {phase === 'playing' && (
-        <p style={styles.steerHint}>Drag to steer — up climbs, down dives · hold DIVE for a burst</p>
+        <p style={styles.steerHint}>Joystick steers — right is right, up climbs · hold DIVE for a burst</p>
       )}
     </main>
   );
@@ -368,13 +383,13 @@ const styles = {
   page: {
     position: 'fixed', inset: 0, background: '#000', color: '#E0E0E0',
     fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif', overflow: 'hidden',
-    userSelect: 'none', WebkitUserSelect: 'none', touchAction: 'none',
+    userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none', touchAction: 'none',
   },
   canvas: { position: 'absolute', inset: 0 },
   hud: {
     position: 'absolute', top: 0, left: 0, right: 0,
     display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
-    padding: 'calc(12px + env(safe-area-inset-top)) 16px 0',
+    padding: 'calc(12px + env(safe-area-inset-top)) 12px 0', gap: '8px',
     pointerEvents: 'none', textShadow: '0 2px 8px #000',
   },
   hudLabel: { fontSize: '10px', letterSpacing: '3px', textTransform: 'uppercase', color: '#ffd75e' },

@@ -101,7 +101,7 @@ export function createQuidditchRenderer(mount) {
   // Hoops: 3 torus on poles at each end.
   const hoopGeo = new THREE.TorusGeometry(2.2, 0.28, 10, 28);
   const poleGeo = new THREE.CylinderGeometry(0.28, 0.34, 14, 8);
-  const hoopMat = new THREE.MeshLambertMaterial({ color: 0xffd75e, emissive: 0xffd75e, emissiveIntensity: 0.35 });
+  const hoopMat = new THREE.MeshStandardMaterial({ color: 0xffd75e, emissive: 0xffc233, emissiveIntensity: 1.5, roughness: 0.3, metalness: 0.6 }); // god-planet glow POIs
   const poleMat = new THREE.MeshLambertMaterial({ color: 0x9aa3b2 });
   for (const ez of [-1, 1]) {
     for (let i = -1; i <= 1; i++) {
@@ -109,6 +109,11 @@ export function createQuidditchRenderer(mount) {
       const hoop = new THREE.Mesh(hoopGeo, hoopMat);
       hoop.position.set(i * 7, h, ez * (PITCH_HALF_L - 4));
       scene.add(hoop);
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(2.65, 0.34, 8, 28),
+        new THREE.MeshBasicMaterial({ color: 0xffc233, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }));
+      halo.position.copy(hoop.position); scene.add(halo);
+      const poi = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xffd75e, transparent: true, opacity: 0.4, depthWrite: false }));
+      poi.scale.set(9, 9, 1); poi.position.copy(hoop.position); scene.add(poi);
       const pole = new THREE.Mesh(poleGeo, poleMat);
       pole.position.set(i * 7, h / 2 - 1, ez * (PITCH_HALF_L - 4));
       scene.add(pole);
@@ -153,22 +158,47 @@ export function createQuidditchRenderer(mount) {
     }
   }
 
-  // --- The player: broom + character badge ---
+
+  // Proper rider (Merlin Dec 16: blue capsule gone): robe, head,
+  // arms to the broom, scarf — chosen character badge rides above.
+  function makeRider(robeColor, trimColor) {
+    const g = new THREE.Group();
+    const robe = new THREE.Mesh(new THREE.ConeGeometry(0.62, 1.5, 12),
+      new THREE.MeshStandardMaterial({ color: robeColor, roughness: 0.8, emissive: robeColor, emissiveIntensity: 0.18 }));
+    robe.position.y = -0.1; robe.rotation.x = 0.5; g.add(robe);
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.55, 6, 12),
+      new THREE.MeshStandardMaterial({ color: robeColor, roughness: 0.75 }));
+    torso.position.set(0, 0.55, 0.12); torso.rotation.x = 0.45; g.add(torso);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 10),
+      new THREE.MeshStandardMaterial({ color: 0xe8b48c, roughness: 0.65 }));
+    head.position.set(0, 1.12, 0.32); g.add(head);
+    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.11, 8, 16),
+      new THREE.MeshStandardMaterial({ color: trimColor, emissive: trimColor, emissiveIntensity: 0.35, roughness: 0.7 }));
+    scarf.position.set(0, 0.92, 0.26); scarf.rotation.x = Math.PI / 2.4; g.add(scarf);
+    for (const sx of [-1, 1]) {
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.62, 4, 8),
+        new THREE.MeshStandardMaterial({ color: robeColor, roughness: 0.8 }));
+      arm.position.set(sx * 0.42, 0.42, 0.55); arm.rotation.x = 1.15; arm.rotation.z = sx * 0.35; g.add(arm);
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.6, 4, 8),
+        new THREE.MeshStandardMaterial({ color: 0x2a2a33, roughness: 0.85 }));
+      leg.position.set(sx * 0.34, -0.42, 0.28); leg.rotation.x = 1.3; g.add(leg);
+    }
+    return g;
+  }
+
+  // --- The player: broom + rider + character badge ---
   const broomGeo = new THREE.CylinderGeometry(0.09, 0.13, 3.4, 8);
   broomGeo.rotateX(Math.PI / 2);
-  const broomMat = new THREE.MeshLambertMaterial({ color: 0x7a5230 });
+  const broomMat = new THREE.MeshStandardMaterial({ color: 0x8a5f36, roughness: 0.55, emissive: 0x3a2408, emissiveIntensity: 0.5 });
   const broom = new THREE.Mesh(broomGeo, broomMat);
   scene.add(broom);
   const badgeSprite = new THREE.Sprite(
     new THREE.SpriteMaterial({ transparent: true, depthWrite: false })
   );
-  badgeSprite.scale.set(1.6, 1.6, 1);
+  badgeSprite.scale.set(1.25, 1.25, 1);
   badgeSprite.visible = false;
   scene.add(badgeSprite);
-  const fallbackRider = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.4, 0.8, 6, 12),
-    new THREE.MeshBasicMaterial({ color: 0x35d0ff })
-  );
+  const fallbackRider = makeRider(0x1d2a5a, 0xffd75e);
   scene.add(fallbackRider);
   let characterUrl = null;
 
@@ -181,8 +211,7 @@ export function createQuidditchRenderer(mount) {
         const tex = makeCharacterTexture(img);
         badgeSprite.material.map = tex;
         badgeSprite.material.needsUpdate = true;
-        badgeSprite.visible = true;
-        fallbackRider.visible = false;
+        badgeSprite.visible = true; // badge above the rider; rider model stays (no capsule)
       } catch { /* capsule stands */ }
     };
     img.onerror = () => { /* capsule stands */ };
@@ -192,10 +221,7 @@ export function createQuidditchRenderer(mount) {
   // --- The rival: red broom + red rider ---
   const rivalBroom = new THREE.Mesh(broomGeo, new THREE.MeshLambertMaterial({ color: 0x5a3a20 }));
   scene.add(rivalBroom);
-  const rivalRider = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.4, 0.8, 6, 12),
-    new THREE.MeshBasicMaterial({ color: 0xff4d5e })
-  );
+  const rivalRider = makeRider(0x5a1d24, 0xff8a94);
   scene.add(rivalRider);
 
   // --- The Golden Snitch: gold ball + flapping wings + glow ---
@@ -215,7 +241,7 @@ export function createQuidditchRenderer(mount) {
   const snitchGlow = new THREE.Sprite(
     new THREE.SpriteMaterial({ color: 0xffd75e, transparent: true, opacity: 0.35, depthWrite: false })
   );
-  snitchGlow.scale.set(2.4, 2.4, 1);
+  snitchGlow.scale.set(4.2, 4.2, 1);
   snitch.add(snitchGlow);
   scene.add(snitch);
 
@@ -250,7 +276,7 @@ export function createQuidditchRenderer(mount) {
     riderMesh.position.set(f.pos.x, f.pos.y + 0.75 + bobY, f.pos.z);
     riderMesh.rotation.y = f.yaw;
     if (badgeMesh) {
-      badgeMesh.position.set(f.pos.x, f.pos.y + 0.85 + bobY, f.pos.z);
+      badgeMesh.position.set(f.pos.x, f.pos.y + 2.15 + bobY, f.pos.z);
     }
   }
 
