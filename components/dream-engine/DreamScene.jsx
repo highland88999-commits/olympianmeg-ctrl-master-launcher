@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { WRAP_VARIANTS, wrapCycleAt, dreamBreathAt, wrapPhaseFor } from '@/lib/dream-engine/wrap-cycle';
 
 const TMP_COLOR = new THREE.Color();
 const TMP_COLOR2 = new THREE.Color();
@@ -43,6 +44,64 @@ function PBR({ obj, role = 'main', roughMul = 1, metalMul = 1, transparent = fal
       opacity={opacity}
     />
   );
+}
+
+
+// Procedural wrap variants (painted versions arrive via graphics bundle).
+const PATTERN_TEX = {};
+function patternTexture(pattern) {
+  if (PATTERN_TEX[pattern]) return PATTERN_TEX[pattern];
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d');
+  x.fillStyle = '#ffffff'; x.fillRect(0, 0, 128, 128);
+  const rnd = (n) => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
+  if (pattern === 'veined') {
+    x.strokeStyle = 'rgba(70,60,110,0.55)'; x.lineWidth = 2;
+    for (let i = 0; i < 9; i++) { x.beginPath(); let px = rnd(i) * 128, py = 0; x.moveTo(px, py);
+      while (py < 128) { py += 16; px += (rnd(i * 9 + py) - 0.5) * 36; x.lineTo(px, py); } x.stroke(); }
+  } else if (pattern === 'starlit') {
+    for (let i = 0; i < 90; i++) { x.fillStyle = `rgba(255,240,190,${0.35 + rnd(i) * 0.65})`;
+      x.beginPath(); x.arc(rnd(i * 3) * 128, rnd(i * 7) * 128, 0.8 + rnd(i * 5) * 1.8, 0, 7); x.fill(); }
+    x.fillStyle = 'rgba(120,100,200,0.18)'; x.fillRect(0, 0, 128, 128);
+  } else if (pattern === 'spectrum') {
+    const grad = x.createLinearGradient(0, 0, 128, 128);
+    ['#ffd9ec', '#c8f4ff', '#e6ffd9', '#fff3c8', '#e2d9ff'].forEach((col, i) => grad.addColorStop(i / 4, col));
+    x.globalAlpha = 0.55; x.fillStyle = grad; x.fillRect(0, 0, 128, 128); x.globalAlpha = 1;
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(2, 2);
+  PATTERN_TEX[pattern] = tex; return tex;
+}
+// Crossfade two wrap textures inside the standard material shader.
+function installWrapBlend(material) {
+  if (material.userData.wrapUniforms) return material.userData.wrapUniforms;
+  const uniforms = {
+    uWrapA: { value: patternTexture(WRAP_VARIANTS[0].pattern) },
+    uWrapB: { value: patternTexture(WRAP_VARIANTS[1].pattern) },
+    uWrapBlend: { value: 0 },
+  };
+  material.userData.wrapUniforms = uniforms;
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uWrapA;\nuniform sampler2D uWrapB;\nuniform float uWrapBlend;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        #ifdef USE_MAP
+          vec4 wrapTex = mix(texture2D(uWrapA, vMapUv), texture2D(uWrapB, vMapUv), uWrapBlend);
+          diffuseColor.rgb *= wrapTex.rgb;
+        #endif`);
+  };
+  material.map = patternTexture(WRAP_VARIANTS[0].pattern);
+  material.needsUpdate = true;
+  return uniforms;
+}
+function variantColor(base, variant, out) {
+  out.copy(base);
+  const hsl = { h: 0, s: 0, l: 0 }; out.getHSL(hsl);
+  out.setHSL((hsl.h + variant.hueShift + 1) % 1, hsl.s,
+    THREE.MathUtils.clamp(hsl.l * variant.lightMul, 0.02, 0.96));
+  return out;
 }
 
 function roleTargets(obj, role, out) {
@@ -435,7 +494,7 @@ function ObjectParts({ obj, register }) {
   }
 }
 
-function DreamObject({ obj }) {
+function DreamObject({ obj, wrapCycle = true }) {
   const group = useRef(null);
   const mats = useRef(new Set());
   const phase = useMemo(() => (obj._i || 0) * 1.37, [obj._i]);
@@ -460,7 +519,27 @@ function DreamObject({ obj }) {
     // Melt material colors toward the scene's current values.
     const k = 1 - Math.exp(-dt * 2.6);
     mats.current.forEach((m) => {
-      roleTargets(obj, m.userData.role || 'main', targets);
+      const role = m.userData.role || 'main';
+      roleTargets(obj, role, targets);
+      if (wrapCycle && WRAP_VARIANTS.length > 1) {
+        // Blend/fade to the next wrap on the dream-flow breathing timer.
+        const phaseOff = wrapPhaseFor(obj._i || 0, role);
+        const cyc = wrapCycleAt(t, phaseOff);
+        const vFrom = WRAP_VARIANTS[cyc.from]; const vTo = WRAP_VARIANTS[cyc.to];
+        const uniforms = installWrapBlend(m);
+        uniforms.uWrapA.value = patternTexture(vFrom.pattern);
+        uniforms.uWrapB.value = patternTexture(vTo.pattern);
+        uniforms.uWrapBlend.value = cyc.blend;
+        variantColor(targets.color, vFrom, TMP_COLOR);
+        variantColor(targets.color, vTo, TMP_COLOR2);
+        targets.color.copy(TMP_COLOR).lerp(TMP_COLOR2, cyc.blend);
+        const breath = dreamBreathAt(t, phaseOff);
+        targets.intensity *= (vFrom.emissiveMul + (vTo.emissiveMul - vFrom.emissiveMul) * cyc.blend)
+          * (0.9 + breath * 0.25);
+      } else if (m.userData.wrapUniforms) {
+        m.userData.wrapUniforms.uWrapBlend.value = 0;
+        m.userData.wrapUniforms.uWrapA.value = patternTexture(WRAP_VARIANTS[0].pattern);
+      }
       m.color.lerp(targets.color, k);
       m.emissive.lerp(targets.emissive, k);
       m.emissiveIntensity += (targets.intensity - m.emissiveIntensity) * k;
@@ -827,14 +906,14 @@ function CameraRig({ rig }) {
   return null;
 }
 
-export default function DreamScene({ scene, rig, projectionUrl = null, showScreen = true }) {
+export default function DreamScene({ scene, rig, projectionUrl = null, showScreen = true, wrapCycle = true }) {
   const env = scene.environment;
   return (<>
     <Environment env={env} />
     <Ground env={env} />
     <Particles env={env} />
     {scene.objects.map((obj, i) => (
-      <DreamObject key={`${obj.type}-${i}`} obj={obj} />
+      <DreamObject key={`${obj.type}-${i}`} obj={{ ...obj, _i: i }} wrapCycle={wrapCycle} />
     ))}
     {projectionUrl && showScreen ? <ProjectionScreen videoUrl={projectionUrl} /> : null}
     <CameraRig rig={rig} />

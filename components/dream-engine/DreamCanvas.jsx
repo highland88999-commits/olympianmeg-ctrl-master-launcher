@@ -5,7 +5,7 @@
 import { Canvas } from '@react-three/fiber';
 import DreamScene from './DreamScene';
 
-export default function DreamCanvas({ scene, rig, projectionUrl = null, showScreen = true }) {
+export default function DreamCanvas({ scene, rig, projectionUrl = null, showScreen = true, wrapCycle = true }) {
   return (
     <Canvas
       dpr={[1, 2]}
@@ -13,7 +13,7 @@ export default function DreamCanvas({ scene, rig, projectionUrl = null, showScre
       gl={{ antialias: true, powerPreference: 'high-performance' }}
       style={{ background: '#0b1026' }}
     >
-      <DreamScene scene={scene} rig={rig} projectionUrl={projectionUrl} showScreen={showScreen} />
+      <DreamScene scene={scene} rig={rig} projectionUrl={projectionUrl} showScreen={showScreen} wrapCycle={wrapCycle} />
     </Canvas>
   );
 }

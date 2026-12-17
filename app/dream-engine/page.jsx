@@ -43,6 +43,7 @@ export default function DreamEnginePage() {
   const [showInfo, setShowInfo] = useState(false);
   const [lexQuery, setLexQuery] = useState('');
   const [fullscreen, setFullscreen] = useState(false);
+  const [wrapCycle, setWrapCycle] = useState(true);
   const rig = useRef({ mode: 'walk', joyX: 0, joyY: 0 });
   const joyBase = useRef(null);
   const joyKnob = useRef(null);
@@ -114,7 +115,7 @@ export default function DreamEnginePage() {
 
   return (
     <main className="de-root">
-      <div className="de-canvas"><DreamCanvas scene={scene} rig={rig} /></div>
+      <div className="de-canvas"><DreamCanvas scene={scene} rig={rig} wrapCycle={wrapCycle} /></div>
 
       <header className="de-topbar">
         <Link href="/" className="de-back" aria-label="Back to the hub">‹</Link>
@@ -125,6 +126,7 @@ export default function DreamEnginePage() {
             <Orb label="ORBIT" glyph="◉" active={mode === 'orbit'} onClick={() => setMode('orbit')} />
             <Orb label="SOUND" glyph="♪" onClick={() => { const n = playSceneSounds(scene); setNote(n.length ? `Dream sounds: ${n.join(', ')}.` : 'No sounds in this dream yet.'); }} />
             <Orb label="NEW" glyph="↺" onClick={newDream} />
+            <Orb label="WRAPS" glyph="◐" active={wrapCycle} onClick={() => { setWrapCycle((w) => !w); setNote(wrapCycle ? 'Wrap cycling off — every part keeps its first wrap.' : 'Wrap cycling on — each part blends to its next wrap on the dream-flow breath.'); }} />
           </>}
           <Orb label="INFO" glyph="i" active={showInfo} onClick={() => setShowInfo((s) => !s)} />
           <Orb label="FULL" glyph="⛶" active={fullscreen} onClick={toggleFullscreen} />
@@ -151,6 +153,7 @@ export default function DreamEnginePage() {
             <li>{COVERAGE.words} words ({COVERAGE.forms} forms with plurals and translations)</li>
             <li>{COVERAGE.archetypes} 3D shapes · {COVERAGE.materials} materials/textures · {COVERAGE.colors} colours</li>
             <li>{COVERAGE.sounds} synth sounds · {COVERAGE.sizeWords} size words</li>
+            <li>Every object part carries 4 wraps that blend into each other on a 9-second dream-flow breath — WRAPS orb turns it off</li>
           </ul>
           <p>Try: “a giant red dragon over a crystal castle, three golden keys, violet sky” —
             then direct it: “add a waterfall”, “remove the dragon”, “make the sky gold”, “bigger”.</p>
