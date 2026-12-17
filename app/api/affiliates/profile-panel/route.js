@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 import { apiGuard } from '@/lib/api-guard';
 import { getServiceClient } from '@/lib/economy/supabase';
 import { getUserFromRequest } from '@/lib/economy/auth';
-import { AFF_MIN_PAYOUT_CENTS, payoutProgress, formatCents } from '@/lib/affiliates';
+import { AFF_MIN_PAYOUT_CENTS, payoutProgress, formatCents, isMissingAffiliateTable } from '@/lib/affiliates';
 
 export const GET = apiGuard(async function GET(req) {
   const admin = await getServiceClient();
@@ -29,7 +29,7 @@ export const GET = apiGuard(async function GET(req) {
     .eq('user_id', auth.user.id)
     .limit(1);
   if (oErr) {
-    if (oErr.code === '42P01') return Response.json({ ok: true, mine: false });
+    if (isMissingAffiliateTable(oErr)) return Response.json({ ok: true, mine: false });
     throw oErr;
   }
   if (!owned || owned.length === 0) return Response.json({ ok: true, mine: false });
@@ -40,7 +40,12 @@ export const GET = apiGuard(async function GET(req) {
     .select('code')
     .eq('user_id', auth.user.id)
     .maybeSingle();
-  if (cErr) throw cErr;
+  // Tables not provisioned yet: hide the panel (no dead button), the
+  // /affiliates page carries the honest "not connected yet" message.
+  if (cErr) {
+    if (isMissingAffiliateTable(cErr)) return Response.json({ ok: true, mine: false });
+    throw cErr;
+  }
 
   let referred_count = 0;
   let balance_cents = 0;

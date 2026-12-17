@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { StillBackdrop } from '@/components/ambience/AmbienceBackdrop';
+import { wrapBackground } from '@/lib/affiliates/wraps';
 
 // Inline SVG glyph system (zero image weight) — PLUTUS batch.
 const PATHS = {
@@ -54,6 +55,7 @@ export default function AffiliatesPage() {
   const [copied, setCopied] = useState(false);
   const [connect, setConnect] = useState(null);
   const [payoutBusy, setPayoutBusy] = useState(false);
+  const [connectError, setConnectError] = useState('');
 
   const load = () => {
     setError('');
@@ -64,12 +66,14 @@ export default function AffiliatesPage() {
         setData(d);
       })
       .catch((e) => setError(e.message));
+    setConnectError('');
     authedFetch('/api/connect/status')
       .then((r) => r.json())
       .then((d) => {
         if (d.ok) setConnect(d);
+        else setConnectError(d.error || 'Could not check payout status.');
       })
-      .catch(() => {});
+      .catch(() => setConnectError('Could not check payout status.'));
   };
 
   useEffect(load, []);
@@ -79,8 +83,10 @@ export default function AffiliatesPage() {
     setError('');
     try {
       const r = await authedFetch('/api/affiliates/code', { method: 'POST' });
-      const d = await r.json();
-      if (!d.ok) throw new Error(d.error || 'Could not create your affiliate link.');
+      const d = await r.json().catch(() => null);
+      if (!d || !d.ok) {
+        throw new Error((d && d.error) || 'Could not create your affiliate link. Please try again.');
+      }
       load();
     } catch (e) {
       setError(e.message);
@@ -103,6 +109,17 @@ export default function AffiliatesPage() {
     }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const shareLink = async () => {
+    if (!data?.link) return;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'Join Olympus', text: 'Join me on Olympus', url: data.link });
+        return;
+      } catch { /* cancelled — fall through to copy */ }
+    }
+    copyLink();
   };
 
   const setupPayouts = async () => {
@@ -151,7 +168,14 @@ export default function AffiliatesPage() {
         />
 
         {error && (
-          <p className="mt-6 text-sm text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg p-3">{error}</p>
+          <div role="alert" className="mt-6 text-sm text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg p-3" style={wrapBackground('setup-pending')}>
+            <p>{error}</p>
+            {!data && (
+              <button onClick={load} className="mt-2 min-h-[44px] px-4 rounded-lg border border-red-300/50 text-red-200 font-semibold">
+                Try again
+              </button>
+            )}
+          </div>
         )}
 
         {!data && !error && (
@@ -172,7 +196,7 @@ export default function AffiliatesPage() {
         )}
 
         {data && !data.is_affiliate && (
-          <div className="mt-8 rounded-xl border border-[#3a86ff]/30 bg-[#3a86ff]/5 p-6 text-center">
+          <div className="mt-8 rounded-xl border border-[#3a86ff]/30 p-6 text-center" style={wrapBackground('become-hero')}>
             <p className="text-sm text-zinc-300">You don&apos;t have an affiliate link yet.</p>
             <button
               onClick={become}
@@ -200,7 +224,7 @@ export default function AffiliatesPage() {
               <p className="mt-2 text-5xl font-black text-emerald-300">{data.balance_display}</p>
               <p className="mt-2 text-xs text-zinc-500">
                 {data.threshold.reached
-                  ? 'Threshold reached — connect a payout account below so you’re ready for the Dec 11 unlock.'
+                  ? 'Threshold reached — connect a payout account below. Your balance stays locked to your account until payouts run; nothing moves on its own.'
                   : `${data.threshold.threshold_display} minimum payout`}
               </p>
               <div className="mt-4 flex items-center justify-center gap-6 text-sm">
@@ -240,23 +264,27 @@ export default function AffiliatesPage() {
               </div>
               <p className="mt-2 text-[11px] text-zinc-500">
                 Balances accrue as your referrals buy. True net = sale minus
-                Stripe fees minus real product costs. 🔒 All wallets accumulate
-                until the Dec 11 unlock — then balances pay out through the
-                Christmas queue. Nothing moves on its own before then.
+                Stripe fees minus real product costs. 🔒 Your balance is locked
+                to your account — it moves only when you move, use, or
+                accumulate it, or when a payout run you qualify for is made.
+                Nothing is paid out automatically.
               </p>
             </div>
 
             {/* Payouts */}
             <div className="mt-4 rounded-xl border border-zinc-800 p-4" style={panelTile}>
               <p className="text-xs uppercase tracking-[0.18em] text-zinc-500">Payouts</p>
-              {!connect && (
+              {!connect && !connectError && (
                 <p className="mt-2 text-sm text-zinc-500">Checking payout status…</p>
+              )}
+              {connectError && (
+                <p role="alert" className="mt-2 text-sm text-red-300">{connectError}</p>
               )}
               {connect && connect.connect_status === 'none' && (
                 <>
                   <p className="mt-2 text-sm text-zinc-400">
-                    Connect a payout account now — on Dec 11 your accumulating
-                    balance pays out straight to your bank via Stripe.
+                    Connect a payout account now so your accumulating balance
+                    can pay out straight to your bank via Stripe when payouts run.
                   </p>
                   <button
                     onClick={setupPayouts}
@@ -309,8 +337,8 @@ export default function AffiliatesPage() {
               )}
             </div>
 
-            <div className="mt-4 rounded-xl border border-zinc-800 p-4" style={panelTile}>
-              <p className="text-xs uppercase tracking-[0.18em] text-zinc-500">Your referral link</p>
+            <div className="mt-4 rounded-xl border border-zinc-800 p-4" style={wrapBackground('share-card')}>
+              <p className="text-xs uppercase tracking-[0.18em] text-zinc-400">Your referral link</p>
               <p className="mt-2 text-sm break-all text-[#f4f6ff] font-mono">{data.link}</p>
               <button
                 onClick={copyLink}
@@ -319,11 +347,19 @@ export default function AffiliatesPage() {
                 <Glyph d={copied ? PATHS.check : PATHS.copy} />
                 {copied ? 'Copied ✓' : 'Copy link'}
               </button>
+              <button
+                onClick={shareLink}
+                className="mt-3 ml-2 min-h-[44px] px-5 rounded-lg bg-amber-300/15 border border-amber-300/60 text-amber-200 text-sm font-bold"
+              >
+                Share link
+              </button>
             </div>
 
             <h2 className="mt-8 text-sm font-bold uppercase tracking-[0.18em] text-zinc-400">Commission history</h2>
             {data.commissions.length === 0 ? (
-              <p className="mt-3 text-sm text-zinc-500">No commissions yet. Share your link to start earning.</p>
+              <div className="mt-3 rounded-xl border border-zinc-800 p-5 text-center" style={wrapBackground('empty-commissions')}>
+                <p className="text-sm text-zinc-300">No commissions yet. Share your link to start earning.</p>
+              </div>
             ) : (
               <ul className="mt-3 space-y-2">
                 {data.commissions.map((c) => (

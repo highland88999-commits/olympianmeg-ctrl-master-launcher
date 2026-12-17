@@ -1,6 +1,7 @@
 // app/api/billboards/upload-url/route.js
 // Billboard Manager — signed upload URL into the billboard-creatives
-// bucket. MERLIN ONLY. POST { billboardNumber, fileName, contentType,
+// bucket. MERLIN ONLY, PIN token required (x-ad-pin-token, the same
+// PIN lock as the queue). POST { billboardNumber, fileName, contentType,
 // fileSize } -> { uploadUrl, path, publicUrl }.
 // The browser PUTs the file bytes directly to Supabase Storage; the
 // service key never leaves the server. Uploading stages nothing live:
@@ -13,6 +14,7 @@ import { NextResponse } from 'next/server';
 import { getUserFromRequest } from '@/lib/economy/auth';
 import { getServiceClient } from '@/lib/economy/supabase';
 import { isOwnerEmail } from '@/lib/owner';
+import { adPinTokenFromRequest, verifyAdPinToken } from '@/lib/billboards/pin';
 import {
   isValidBillboardNumber,
   creativeKindForMime,
@@ -31,6 +33,9 @@ export async function POST(req) {
   const auth = await getUserFromRequest(req);
   if (auth.error || !isOwnerEmail(auth.user?.email)) {
     return NextResponse.json({ ok: false, error: 'Not found.' }, { status: 404 });
+  }
+  if (!verifyAdPinToken(adPinTokenFromRequest(req), auth.user.email)) {
+    return NextResponse.json({ ok: false, error: 'pin_required' }, { status: 401 });
   }
   const admin = await getServiceClient();
   if (!admin) {

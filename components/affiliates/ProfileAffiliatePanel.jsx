@@ -11,6 +11,7 @@ export default function ProfileAffiliatePanel({ username }) {
   const [panel, setPanel] = useState(null); // null = unknown/hidden
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -34,25 +35,49 @@ export default function ProfileAffiliatePanel({ username }) {
 
   const become = async () => {
     setBusy(true);
+    setError('');
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.access_token) return;
+      if (!session?.access_token) {
+        setError('Sign in to become an affiliate.');
+        return;
+      }
       const r = await fetch('/api/affiliates/code', {
         method: 'POST',
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
-      const d = await r.json();
-      if (d.ok) {
-        const r2 = await fetch(
-          `/api/affiliates/profile-panel?username=${encodeURIComponent(username)}`,
-          { headers: { Authorization: `Bearer ${session.access_token}` } }
-        );
-        const d2 = await r2.json();
-        if (d2.ok && d2.mine) setPanel(d2);
+      const d = await r.json().catch(() => null);
+      if (!d || !d.ok) {
+        // Honest failure — never a silent dead button.
+        throw new Error((d && d.error) || 'Could not create your affiliate link. Please try again.');
       }
+      const r2 = await fetch(
+        `/api/affiliates/profile-panel?username=${encodeURIComponent(username)}`,
+        { headers: { Authorization: `Bearer ${session.access_token}` } }
+      );
+      const d2 = await r2.json().catch(() => null);
+      if (d2 && d2.ok && d2.mine && d2.is_affiliate) {
+        setPanel(d2);
+      } else if (d.link) {
+        // Code minted but the panel refresh lagged: show the real link.
+        setPanel((p) => ({ ...p, is_affiliate: true, link: d.link }));
+      } else {
+        throw new Error('Your link was created but could not be loaded. Refresh to see it.');
+      }
+    } catch (e) {
+      setError(e.message || 'Could not create your affiliate link. Please try again.');
     } finally {
       setBusy(false);
     }
+  };
+
+  const shareLink = async () => {
+    if (!panel.link) return;
+    if (navigator.share) {
+      try { await navigator.share({ title: 'Join Olympus', url: panel.link }); return; }
+      catch { /* user cancelled — fall through to copy */ }
+    }
+    copyLink();
   };
 
   const copyLink = async () => {
@@ -100,6 +125,11 @@ export default function ProfileAffiliatePanel({ username }) {
           >
             {busy ? 'Creating…' : 'Become an affiliate'}
           </button>
+          {error && (
+            <p role="alert" style={{ margin: 0, flexBasis: '100%', fontSize: '0.82rem', color: '#fca5a5' }}>
+              {error}
+            </p>
+          )}
         </div>
       </section>
     );
@@ -162,6 +192,9 @@ export default function ProfileAffiliatePanel({ username }) {
           </code>
           <button type="button" onClick={copyLink} className="pf-btn" style={{ minHeight: 44 }}>
             {copied ? 'Copied ✓' : 'Copy link'}
+          </button>
+          <button type="button" onClick={shareLink} className="pf-btn gold" style={{ minHeight: 44 }}>
+            Share link
           </button>
         </div>
 

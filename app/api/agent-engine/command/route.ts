@@ -25,7 +25,13 @@ import { searchPlaces } from '@/lib/geo';
 import { CUSTOM_PRODUCTS, placementsFor } from '@/lib/store/custom-products';
 import { listCreationRecords, getCreationRecord } from '@/lib/store/custom-creations';
 import { notifyMerlin } from '@/lib/muse/server';
+import { isOwnerEmail } from '@/lib/owner';
 
+// Notification recipient (primary account). The GATE is lib/owner's
+// shared list — both of Merlin's accounts — same as the hub menu row
+// and the console page. This route used to check only the primary
+// email, so on his other account the console would have opened (once
+// the page gate was fixed) but every command would have 401'd.
 const MASTER_OWNER_EMAIL = 'olympiannexus@gmail.com';
 const GEMINI_MODEL = 'gemini-2.5-flash';
 const MAX_STEPS = 6;
@@ -55,7 +61,7 @@ async function verifyMasterOwner(req: Request) {
     { global: { headers: { Authorization: authHeader } } }
   );
   const { data: { user }, error } = await supabaseUserClient.auth.getUser();
-  if (error || !user || user.email?.toLowerCase() !== MASTER_OWNER_EMAIL) return null;
+  if (error || !user || !isOwnerEmail(user.email)) return null;
   return user;
 }
 

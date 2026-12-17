@@ -53,3 +53,28 @@ for (const w of CONEY_WRAPS) {
 assert.equal(wrapById('carousel-canopy').pattern, 'stripes');
 
 console.log(`coney-island: ${RIDES.length} rides, ${CONEY_WRAPS.length} wraps, entry $${ENTRY.priceUsd} gated off — all ok`);
+
+// Water-slide plaza (Dec 16 eve): six world slides, open U-flume,
+// sane speed, downhill-only paths, wraps registered.
+import { WATER_SLIDES, FLUME, MAX_SPEED_KMH, slideById, slidePathPoints, slideSeconds, slideSpeedKmh } from '../lib/coney-island/water-slides.js';
+assert.equal(WATER_SLIDES.length, 6, 'six slides to choose');
+assert.equal(new Set(WATER_SLIDES.map((s) => s.id)).size, 6);
+assert.ok(new Set(WATER_SLIDES.map((s) => s.lengthM)).size >= 5, 'different lengths');
+assert.ok(new Set(WATER_SLIDES.map((s) => s.world)).size === 6, 'different worlds');
+assert.equal(FLUME.openTop, true, 'U-shaped open flume, never enclosed');
+assert.ok(FLUME.wallHeight > FLUME.waterDepth, 'water sits inside the U');
+for (const s of WATER_SLIDES) {
+  assert.ok(wrapById(s.wrap), `${s.id} flume wrap registered`);
+  assert.ok(wrapById(s.envWrap), `${s.id} environment wrap registered`);
+  const pts = slidePathPoints(s);
+  for (let i = 1; i < pts.length; i++)
+    assert.ok(pts[i].y <= pts[i - 1].y + 1e-9, `${s.id} water flows downhill only`);
+  assert.ok(Math.abs(pts[0].y - s.heightM) < 0.01, `${s.id} starts at advertised height`);
+  const top = slideSpeedKmh(s.heightM, s);
+  assert.ok(top <= MAX_SPEED_KMH && top >= 15, `${s.id} sane top speed ${top} km/h`);
+  assert.equal(slideSpeedKmh(0, s), 0, 'no drop, no speed');
+  assert.ok(slideSeconds(s) >= 5 && slideSeconds(s) <= 40, `${s.id} ride time sane`);
+}
+assert.ok(wrapById('slide-water-flow') && wrapById('slide-splash-spray') && wrapById('slide-picker-panel'));
+assert.equal(slideById('nope').id, WATER_SLIDES[0].id, 'unknown slide falls back');
+console.log(`water-slides: ${WATER_SLIDES.length} slides, open U-flume, max ${MAX_SPEED_KMH} km/h — all ok`);

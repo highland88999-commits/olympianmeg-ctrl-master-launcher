@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { OrbitControls, Html } from '@react-three/drei';
+import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { mulberry32, hashString, surfaceMaps } from '@/lib/earth4/creature-textures';
 import { getParticleTexture } from '@/lib/particles/sprites';
@@ -22,6 +22,7 @@ import {
   awningSwayRad, windCompass,
 } from '@/lib/agora/weather';
 import { lifeFor, crowdCount, CROWD_KINDS } from '@/lib/agora/operators';
+import { labelOpacity, clampLabelCentre, visibleLabelKeys } from '@/lib/agora/labels';
 import StreamingGround from '@/components/infinite/StreamingGround';
 
 // AGORA — THE MARKET CITY (Merlin, Nov 15, 2026). The CGI
@@ -180,12 +181,6 @@ function Fountain({ dayF }) {
       <mesh position={[0, 2.6, 0]} material={marble}>
         <sphereGeometry args={[0.45, 12, 12]} />
       </mesh>
-      <Html position={[0, 4.2, 0]} center distanceFactor={50} style={{ pointerEvents: 'none' }}>
-        <div style={{
-          fontSize: 11, letterSpacing: 3, whiteSpace: 'nowrap',
-          color: '#fff3d6', textShadow: '0 1px 6px #000', fontWeight: 700,
-        }}>THE FOUNTAIN</div>
-      </Html>
     </group>
   );
 }
@@ -287,12 +282,6 @@ function Temple({ dayF }) {
         <boxGeometry args={[12.5, 0.8, 15]} />
       </mesh>
       <mesh position={[0, 7.9, frontZ + 4.5]} geometry={pedimentGeo} material={terracotta} />
-      <Html position={[0, 12.5, 0]} center distanceFactor={60} style={{ pointerEvents: 'none' }}>
-        <div style={{
-          fontSize: 11, letterSpacing: 3, whiteSpace: 'nowrap',
-          color: '#fff3d6', textShadow: '0 1px 6px #000', fontWeight: 700,
-        }}>THE TEMPLE</div>
-      </Html>
     </group>
   );
 }
@@ -408,12 +397,145 @@ function OliveTrees() {
 // striped awning in the stall's own colour that breathes with
 // the Meltemi, produce piled on the counter, amphorae at the
 // side. The awning sway is a pure function of the live wind.
+
+// Trade goods piled on a stall counter (Dec 16 upgrade): each
+// trade reads as itself — fruit pyramids, bread loaves, fish on
+// ice, flower buckets, pottery rows, olive bowls — in crates
+// wearing the new crate wrap. Shared geometries, per-stall
+// produce materials; the vendor behind it works the counter.
+function StallGoods({ site, mats, produce }) {
+  const crate = (x, z, ry = 0) => (
+    <mesh position={[x, 1.22, z]} rotation={[0, ry, 0]} material={mats.crate}>
+      <boxGeometry args={[0.95, 0.24, 0.7]} />
+    </mesh>
+  );
+  const pyramid = (cx, cz, mat, r = 0.13) => (
+    <group position={[cx, 1.34, cz]}>
+      {[[-0.2, -0.14], [0.02, -0.16], [0.24, -0.12], [-0.1, 0.1], [0.14, 0.12]].map(([x, z], i) => (
+        <mesh key={i} position={[x, 0.1, z]} material={mat}>
+          <sphereGeometry args={[r, 10, 8]} />
+        </mesh>
+      ))}
+      {[[-0.08, -0.04], [0.14, 0.0]].map(([x, z], i) => (
+        <mesh key={`t${i}`} position={[x, 0.1 + r * 1.55, z]} material={mat}>
+          <sphereGeometry args={[r, 10, 8]} />
+        </mesh>
+      ))}
+      <mesh position={[0.03, 0.1 + r * 3.0, -0.02]} material={mat}>
+        <sphereGeometry args={[r, 10, 8]} />
+      </mesh>
+    </group>
+  );
+  if (site.trade === 'bread') {
+    return (
+      <group>
+        {crate(-0.85, 0.15)}{crate(0.75, -0.1, 0.15)}
+        {[-1.1, -0.85, -0.6, 0.5, 0.75, 1.0].map((x, i) => (
+          <mesh key={i} position={[x, 1.46, i < 3 ? 0.15 : -0.1]}
+            rotation={[0, i * 0.35, Math.PI / 2]} material={i % 2 ? produce.b : produce.a}>
+            <capsuleGeometry args={[0.11, 0.3, 4, 8]} />
+          </mesh>
+        ))}
+      </group>
+    );
+  }
+  if (site.trade === 'fish') {
+    return (
+      <group>
+        {/* ice bed */}
+        <mesh position={[0, 1.24, 0]} material={mats.ice}>
+          <boxGeometry args={[2.9, 0.16, 1.0]} />
+        </mesh>
+        {[-1.05, -0.55, -0.05, 0.45, 0.95].map((x, i) => (
+          <group key={i} position={[x, 1.4, (i % 2 ? -0.2 : 0.18)]} rotation={[0, (i - 2) * 0.22, 0]}>
+            <mesh scale={[1, 0.45, 0.55]} material={i % 2 ? produce.b : produce.a}>
+              <sphereGeometry args={[0.3, 10, 8]} />
+            </mesh>
+            <mesh position={[-0.36, 0, 0]} rotation={[0, 0, Math.PI / 2]} material={produce.b}>
+              <coneGeometry args={[0.13, 0.24, 6]} />
+            </mesh>
+          </group>
+        ))}
+      </group>
+    );
+  }
+  if (site.trade === 'flowers') {
+    return (
+      <group>
+        {[-1.05, -0.35, 0.35, 1.05].map((x, i) => (
+          <group key={i} position={[x, 1.1, i % 2 ? -0.22 : 0.22]}>
+            <mesh position={[0, 0.22, 0]} material={mats.clay}>
+              <cylinderGeometry args={[0.2, 0.15, 0.44, 10]} />
+            </mesh>
+            {[-0.09, 0, 0.09].map((dx, j) => (
+              <group key={j} position={[dx, 0.44, (j - 1) * 0.07]} rotation={[dx * 1.6, 0, -dx * 2.2]}>
+                <mesh position={[0, 0.2, 0]} material={mats.stem}>
+                  <cylinderGeometry args={[0.018, 0.018, 0.42, 5]} />
+                </mesh>
+                <mesh position={[0, 0.45, 0]} material={(i + j) % 2 ? produce.b : produce.a}>
+                  <sphereGeometry args={[0.1, 8, 7]} />
+                </mesh>
+              </group>
+            ))}
+          </group>
+        ))}
+      </group>
+    );
+  }
+  if (site.trade === 'pottery') {
+    return (
+      <group>
+        {crate(-0.9, 0.2, -0.1)}
+        {[-1.15, -0.9, -0.65, -0.15, 0.35, 0.85, 1.25].map((x, i) => (
+          <group key={i} position={[x, 1.1, i < 3 ? 0.2 : (i % 2 ? -0.28 : 0.3)]}>
+            <mesh position={[0, 0.26, 0]} material={i % 2 ? produce.b : produce.a}>
+              <sphereGeometry args={[0.2, 12, 10]} />
+            </mesh>
+            <mesh position={[0, 0.52, 0]} material={i % 2 ? produce.b : produce.a}>
+              <cylinderGeometry args={[0.07, 0.11, 0.2, 8]} />
+            </mesh>
+          </group>
+        ))}
+      </group>
+    );
+  }
+  if (site.trade === 'olives') {
+    return (
+      <group>
+        {[-1.0, -0.33, 0.33, 1.0].map((x, i) => (
+          <group key={i} position={[x, 1.1, i % 2 ? -0.24 : 0.24]}>
+            <mesh position={[0, 0.1, 0]} material={mats.clay}>
+              <cylinderGeometry args={[0.3, 0.18, 0.2, 12]} />
+            </mesh>
+            <mesh position={[0, 0.24, 0]} scale={[1, 0.45, 1]} material={i % 2 ? produce.b : produce.a}>
+              <sphereGeometry args={[0.26, 10, 8]} />
+            </mesh>
+          </group>
+        ))}
+        {crate(0, -0.05, 0.08)}
+      </group>
+    );
+  }
+  // oranges, lemons, figs: fruit pyramids in crates
+  return (
+    <group>
+      {crate(-0.95, 0.18)}{crate(0.05, -0.22, -0.08)}{crate(1.0, 0.15, 0.1)}
+      {pyramid(-0.95, 0.18, produce.a)}
+      {pyramid(0.05, -0.22, produce.b)}
+      {pyramid(1.0, 0.15, produce.a)}
+    </group>
+  );
+}
+
 function Stalls() {
   const sites = useMemo(() => stallSites(), []);
   const mats = useMemo(() => ({
     wood: materialForAgora('oliveWood', AGORA_SEED),
     marble: materialForAgora('marble', AGORA_SEED),
     clay: materialForAgora('terracotta', AGORA_SEED, '#c07850'),
+    crate: materialForAgora('crate', AGORA_SEED),
+    ice: new THREE.MeshStandardMaterial({ color: '#cfe8f2', roughness: 0.35 }),
+    stem: new THREE.MeshStandardMaterial({ color: '#4a7d2e', roughness: 0.9 }),
   }), []);
   const awningMats = useMemo(() => sites.map((s) => materialForAgora('awning', AGORA_SEED, s.awning, { side: THREE.DoubleSide })), [sites]);
   const awningRefs = useRef([]);
@@ -457,12 +579,8 @@ function Stalls() {
               <boxGeometry args={[4, 0.06, 2.2]} />
             </mesh>
           </group>
-          {/* produce piled on the counter */}
-          {[-1.1, -0.35, 0.4, 1.15].map((px, j) => (
-            <mesh key={j} position={[px, 1.28, (j % 2 ? -0.25 : 0.25)]} material={j % 2 ? produceMats[i].b : produceMats[i].a}>
-              <sphereGeometry args={[0.28, 10, 8]} />
-            </mesh>
-          ))}
+          {/* the trade's own goods on the counter */}
+          <StallGoods site={s} mats={mats} produce={produceMats[i]} />
           {/* amphorae at the side */}
           <mesh position={[-1.9, 0.45, 0.9]} material={mats.clay}>
             <sphereGeometry args={[0.32, 12, 10]} />
@@ -476,12 +594,6 @@ function Stalls() {
           <mesh position={[1.9, 0.85, -0.9]} material={mats.clay}>
             <cylinderGeometry args={[0.09, 0.13, 0.3, 8]} />
           </mesh>
-          <Html position={[0, 3.4, 0]} center distanceFactor={46} style={{ pointerEvents: 'none' }}>
-            <div style={{
-              fontSize: 11, letterSpacing: 2, whiteSpace: 'nowrap',
-              color: '#fff3d6', textShadow: '0 1px 6px #000', fontWeight: 700,
-            }}>{s.label}</div>
-          </Html>
         </group>
       ))}
     </group>
@@ -503,6 +615,7 @@ function StreetLamps({ dayF }) {
   const poleMat = useMemo(() => new THREE.MeshStandardMaterial({
     color: '#2a2d33', roughness: 0.6, metalness: 0.5,
   }), []);
+  const bronzeMat = useMemo(() => materialForAgora('bronze', AGORA_SEED), []);
   const headMat = useMemo(() => new THREE.MeshStandardMaterial({
     color: '#fff2cc', emissive: '#ffb35a', emissiveIntensity: 0.25,
   }), []);
@@ -523,8 +636,8 @@ function StreetLamps({ dayF }) {
           <mesh position={[0, STREET_LAMP_HEIGHT + 0.25, 0]} material={headMat}>
             <sphereGeometry args={[0.32, 12, 10]} />
           </mesh>
-          {/* cap */}
-          <mesh position={[0, STREET_LAMP_HEIGHT + 0.58, 0]} material={poleMat}>
+          {/* cap — aged bronze wrap */}
+          <mesh position={[0, STREET_LAMP_HEIGHT + 0.58, 0]} material={bronzeMat}>
             <coneGeometry args={[0.42, 0.32, 8]} />
           </mesh>
           {s.realLight && (
@@ -587,6 +700,8 @@ function Crowd() {
   const groupRefs = useRef([]);
   const wingLRefs = useRef([]);
   const wingRRefs = useRef([]);
+  const armLRefs = useRef([]);
+  const armRRefs = useRef([]);
   // Shared surface maps: cloth weave (skin family) for tunics and
   // skin, feather for the gulls — one cached pair each.
   const clothMaps = useMemo(() => surfaceMaps('skin', 'agora-cloth'), []);
@@ -614,10 +729,9 @@ function Crowd() {
       color: HAIR_COLORS[Math.floor(rnd() * HAIR_COLORS.length)], roughness: 0.95,
     });
   }), [members]);
-  const apronMat = useMemo(() => new THREE.MeshStandardMaterial({
-    map: clothMaps.map, bumpMap: clothMaps.bumpMap, bumpScale: clothMaps.bumpScale,
-    color: '#f2ead8', roughness: 0.95,
-  }), [clothMaps]);
+  // Vendor aprons wear the new linen wrap.
+  const apronMat = useMemo(() => materialForAgora('linen', AGORA_SEED, '#f2ead8'), []);
+  const basketMat = useMemo(() => materialForAgora('crate', AGORA_SEED, '#c8a06a'), []);
   const gullMat = useMemo(() => new THREE.MeshStandardMaterial({
     map: featherMaps.map, bumpMap: featherMaps.bumpMap, bumpScale: featherMaps.bumpScale,
     color: '#f2f2ee', roughness: 0.9, side: THREE.DoubleSide,
@@ -629,12 +743,12 @@ function Crowd() {
     tunicMats.forEach((m) => m && m.dispose());
     skinMats.forEach((m) => m && m.dispose());
     hairMats.forEach((m) => m && m.dispose());
-    apronMat.dispose();
+    // apron/basket materials are shared wrap-cache entries — kept.
     gullMat.dispose();
     gullWingGeo.dispose();
     eyeMat.dispose();
     beakMat.dispose();
-  }, [tunicMats, skinMats, hairMats, apronMat, gullMat, gullWingGeo, eyeMat, beakMat]);
+  }, [tunicMats, skinMats, hairMats, gullMat, gullWingGeo, eyeMat, beakMat]);
   useFrame(() => {
     const now = Date.now();
     const t = now / 1000;
@@ -644,6 +758,18 @@ function Crowd() {
       const life = lifeFor(members[i].kind, members[i].index, now);
       g.position.set(life.x, life.y + (life.bob || 0), life.z);
       g.rotation.y = life.heading;
+      if (members[i].kind !== 'gull') {
+        // Living arms (Dec 16): shoppers swing as they stroll and
+        // reach while browsing; vendors raise a hawking arm
+        // (gesture) and work the goods with the other.
+        const swing = life.armSwing || 0;
+        const gesture = life.gesture || 0;
+        const al = armLRefs.current[i];
+        const ar = armRRefs.current[i];
+        if (al) al.rotation.x = swing * 0.55 - gesture * 0.5;
+        if (ar) ar.rotation.x = -swing * 0.55 - gesture * 2.4;
+        if (ar) ar.rotation.z = -0.25 - gesture * 0.5;
+      }
       if (members[i].kind === 'gull') {
         const flap = Math.sin(t * 6 + i) * 0.45;
         const wl = wingLRefs.current[i];
@@ -688,13 +814,22 @@ function Crowd() {
               <mesh position={[0, 0.85, 0]} material={tunicMats[i]}>
                 <capsuleGeometry args={[0.32, 0.85, 6, 10]} />
               </mesh>
-              {/* arms suggested at the sides */}
-              <mesh position={[-0.38, 1.15, 0.02]} rotation={[0, 0, 0.25]} material={tunicMats[i]}>
-                <capsuleGeometry args={[0.07, 0.5, 4, 8]} />
-              </mesh>
-              <mesh position={[0.38, 1.15, 0.02]} rotation={[0, 0, -0.25]} material={tunicMats[i]}>
-                <capsuleGeometry args={[0.07, 0.5, 4, 8]} />
-              </mesh>
+              {/* arms on shoulder pivots — they swing, reach and hawk */}
+              <group ref={(el) => { armLRefs.current[i] = el; }} position={[-0.36, 1.42, 0.02]} rotation={[0, 0, 0.25]}>
+                <mesh position={[0, -0.3, 0]} material={tunicMats[i]}>
+                  <capsuleGeometry args={[0.07, 0.5, 4, 8]} />
+                </mesh>
+                {m.kind === 'shopper' && (
+                  <mesh position={[0, -0.72, 0.05]} material={basketMat}>
+                    <cylinderGeometry args={[0.2, 0.14, 0.26, 9]} />
+                  </mesh>
+                )}
+              </group>
+              <group ref={(el) => { armRRefs.current[i] = el; }} position={[0.36, 1.42, 0.02]} rotation={[0, 0, -0.25]}>
+                <mesh position={[0, -0.3, 0]} material={tunicMats[i]}>
+                  <capsuleGeometry args={[0.07, 0.5, 4, 8]} />
+                </mesh>
+              </group>
               {/* head */}
               <mesh position={[0, 1.72, 0]} material={skinMats[i]}>
                 <sphereGeometry args={[0.24, 12, 10]} />
@@ -847,8 +982,70 @@ function WalkerRig({ inputRef, mode, walkerRef, yawRef, pitchRef }) {
   return null;
 }
 
+
+// --- screen-space market labels --------------------------------------
+// Merlin, Dec 16: labels were huge, clipped and overlapping.
+// drei Html distanceFactor is gone (it scales by 1/distance —
+// gigantic close up, clipped at the frame edge). Labels are
+// small constant-size pills projected every frame, clamped
+// inside the stage clear of the top pills and the walk stick,
+// faded with distance (lib/agora/labels.js), and de-overlapped:
+// temple first, fountain next, then nearest stalls — a label
+// that would sit on another hides instead.
+function marketLabelAnchors() {
+  const anchors = [
+    { key: 'temple', text: 'THE TEMPLE', x: TEMPLE_POSITION.x, y: TEMPLE_RISE + 11.5, z: TEMPLE_POSITION.z, priority: 0 },
+    { key: 'fountain', text: 'THE FOUNTAIN', x: FOUNTAIN_POSITION.x, y: 4.4, z: FOUNTAIN_POSITION.z, priority: 1 },
+  ];
+  for (const site of stallSites()) {
+    anchors.push({
+      key: `stall-${site.trade}`, text: site.label,
+      x: site.x, y: 3.3, z: site.z, priority: 2,
+    });
+  }
+  return anchors;
+}
+
+function LabelProjector({ labelRef }) {
+  const { camera, size } = useThree();
+  const anchors = useMemo(marketLabelAnchors, []);
+  const tmp = useMemo(() => new THREE.Vector3(), []);
+  useFrame(() => {
+    const nodes = labelRef.current.nodes || {};
+    const items = [];
+    for (const a of anchors) {
+      const node = nodes[a.key];
+      if (!node) continue;
+      tmp.set(a.x, a.y, a.z);
+      const dist = camera.position.distanceTo(tmp);
+      const opacity = labelOpacity(dist);
+      tmp.project(camera);
+      if (tmp.z > 1 || tmp.z < -1 || opacity <= 0.02) {
+        node.style.visibility = 'hidden';
+        continue;
+      }
+      const sx = (tmp.x * 0.5 + 0.5) * size.width;
+      const sy = (-tmp.y * 0.5 + 0.5) * size.height;
+      const w = node.offsetWidth || 70;
+      const h = node.offsetHeight || 18;
+      const c = clampLabelCentre(sx, sy, w, h, size.width, size.height);
+      items.push({ key: a.key, x: c.x, y: c.y, w, h, opacity, priority: a.priority, dist });
+    }
+    items.sort((p, q) => (p.priority - q.priority) || (p.dist - q.dist));
+    const show = visibleLabelKeys(items);
+    for (const item of items) {
+      const node = nodes[item.key];
+      if (!show.has(item.key)) { node.style.visibility = 'hidden'; continue; }
+      node.style.transform = `translate(${item.x}px, ${item.y}px) translate(-50%, -50%)`;
+      node.style.opacity = String(item.opacity);
+      node.style.visibility = 'visible';
+    }
+  });
+  return null;
+}
+
 // --- scene composition ---------------------------------------------------------
-function SceneContent({ timeOfDay, mode, inputRef }) {
+function SceneContent({ timeOfDay, mode, inputRef, labelRef }) {
   const orbitRef = useRef();
   const walkerRef = useRef(new THREE.Vector3(WALKER_SPAWN.x, EYE_HEIGHT, WALKER_SPAWN.z));
   const yawRef = useRef(0); // spawn faces the square (north, -Z)
@@ -857,7 +1054,10 @@ function SceneContent({ timeOfDay, mode, inputRef }) {
 
   return (
     <>
-      <DayNightRig sun moon shade="earth" fogDensity={0.0035} />
+      {/* timeOfDay MUST reach the rig: without it the Day preset
+          moved only the label while the sky stayed on the real
+          clock — a dark sky at "DAY" (Merlin, Dec 16). */}
+      <DayNightRig sun moon shade="earth" fogDensity={0.0035} timeOfDay={timeOfDay} />
       <AgoraStars opacity={1 - dayF} walkerRef={walkerRef} />
       <AgoraGround />
       <Fountain dayF={dayF} />
@@ -869,6 +1069,7 @@ function SceneContent({ timeOfDay, mode, inputRef }) {
       <StreetLamps dayF={dayF} />
       <Crowd />
       <AgoraWeather dayF={dayF} />
+      <LabelProjector labelRef={labelRef} />
 
       {mode === 'orbit' && (
         <OrbitControls ref={orbitRef} makeDefault enableDamping dampingFactor={0.08}
@@ -913,6 +1114,8 @@ export default function AgoraScene({
 }) {
   useKeys(inputRef);
   const [ready, setReady] = useState(false);
+  const labelRef = useRef({ nodes: {} });
+  const labelAnchors = useMemo(marketLabelAnchors, []);
 
   return (
     <div style={{ width: '100%', height: '100%', position: 'relative' }}>
@@ -924,9 +1127,22 @@ export default function AgoraScene({
       >
         <SceneContent
           key={worldKey || AGORA_SEED}
-          timeOfDay={timeOfDay} mode={mode} inputRef={inputRef}
+          timeOfDay={timeOfDay} mode={mode} inputRef={inputRef} labelRef={labelRef}
         />
       </Canvas>
+      {labelAnchors.map(({ key, text }) => (
+        <div key={key}
+          ref={(el) => { labelRef.current.nodes[key] = el; }}
+          style={{
+            position: 'absolute', left: 0, top: 0, zIndex: 4, pointerEvents: 'none',
+            fontSize: 10, letterSpacing: 1.5, whiteSpace: 'nowrap', fontWeight: 700,
+            color: '#fff3d6', textShadow: '0 1px 4px #000',
+            background: 'rgba(20,12,4,0.45)', padding: '3px 8px', borderRadius: 999,
+            visibility: 'hidden', willChange: 'transform, opacity',
+          }}>
+          {text}
+        </div>
+      ))}
       {!ready && (
         <div style={{
           position: 'absolute', inset: 0, display: 'flex', alignItems: 'center',

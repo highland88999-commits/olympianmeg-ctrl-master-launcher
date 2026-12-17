@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import { GOOGLE_PROVIDER, mapGoogleSignInError } from '@/lib/auth/google-errors';
+import { captureRefFromUrl, bindPendingReferral } from '@/lib/affiliates/ref-client';
 
 // Auth.jsx — Simplified for beginners (2026-10-19).
 // Design rule: a 7-year-old must be able to register.
@@ -24,39 +25,14 @@ export default function Auth({ onLogin }) {
   const [resending, setResending] = useState(false);
   const [showResend, setShowResend] = useState(false);
 
-  // Sends a stashed ?ref=CODE to the server for binding.
-  const bindPendingReferral = async (accessToken) => {
-    let code = '';
-    try {
-      code = localStorage.getItem('pending_aff_ref') || '';
-    } catch { return; }
-    if (!code || !accessToken) return;
-    try {
-      const r = await fetch('/api/affiliates/bind', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ code }),
-      });
-      const d = await r.json().catch(() => ({}));
-      if (d && (d.ok || d.already)) {
-        try { localStorage.removeItem('pending_aff_ref'); } catch { /* ignore */ }
-      }
-    } catch { /* ignore */ }
-  };
-
+  // Referral capture/bind lives in lib/affiliates/ref-client.js, mounted
+  // globally by ReferralCapture; this panel keeps the same shared calls as
+  // a backup for sign-ins that happen right here.
   useEffect(() => {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const ref = (params.get('ref') || '').trim();
-      if (ref) localStorage.setItem('pending_aff_ref', ref);
-    } catch { /* ignore */ }
-
+    captureRefFromUrl();
     try {
       const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-        if (event === 'SIGNED_IN' && session?.access_token) {
+        if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session?.access_token) {
           bindPendingReferral(session.access_token);
         }
       });

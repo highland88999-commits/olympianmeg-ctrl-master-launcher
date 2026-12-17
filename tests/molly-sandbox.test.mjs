@@ -36,7 +36,10 @@ test('gate route only exports POST and never logs', () => {
   assert.match(route, /export async function POST/);
   assert.doesNotMatch(route, /export (const|function|async function) GET/);
   assert.doesNotMatch(route, /console\.log/);
-  assert.match(route, /[0-9a-f]{64}/); // a hash lives here, never a passcode
+  // Dec 16 2026: the one PIN hash moved to lib/molly/gate.js so the
+  // Ad Spaces PIN lock reuses the same check — hash there, never a passcode.
+  assert.match(read('lib/molly/gate.js'), /MOLLY_GATE_HASH =\s*'[0-9a-f]{64}'/);
+  assert.match(route, /MOLLY_GATE_HASH/);
 });
 
 test('Concourse carries an ARES tile (id molly) that opens /ares', () => {

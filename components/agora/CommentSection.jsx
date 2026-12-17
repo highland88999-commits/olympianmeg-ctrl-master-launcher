@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabase';
 import { validateComment, sanitizeText, LIMITS } from '@/lib/agora/validation';
 import { timeAgo, displayNameOf } from '@/lib/agora/format';
 import { classifyDbError, nextLikeState } from '@/lib/agora/social';
+import { loadAuthorNames } from '@/lib/agora/authors';
 
 export default function CommentSection({ postId, initialLikeCount, initialLiked }) {
   const [comments, setComments] = useState([]);
@@ -37,15 +38,7 @@ export default function CommentSection({ postId, initialLikeCount, initialLiked 
         }
         const list = data || [];
         // Batch-load display names for the comment authors.
-        const ids = [...new Set(list.map((c) => c.user_id))];
-        let nameMap = {};
-        if (ids.length) {
-          const { data: profiles } = await supabase
-            .from('agora_profiles')
-            .select('user_id, display_name')
-            .in('user_id', ids);
-          for (const p of profiles || []) nameMap[p.user_id] = p;
-        }
+        const nameMap = await loadAuthorNames(supabase, list.map((c) => c.user_id));
         if (!cancelled) {
           setComments(list.map((c) => ({ ...c, agora_profiles: nameMap[c.user_id] || null })));
           setLoading(false);
@@ -78,9 +71,8 @@ export default function CommentSection({ postId, initialLikeCount, initialLiked 
     // a stranger until reload.
     let mine = null;
     try {
-      const { data: prof } = await supabase.from('agora_profiles')
-        .select('user_id, display_name').eq('user_id', user.id).maybeSingle();
-      mine = prof || null;
+      const names = await loadAuthorNames(supabase, [user.id]);
+      mine = names[user.id] || null;
     } catch { /* name lookup is best-effort */ }
     setComments((c) => [...c, { ...data, agora_profiles: mine }]);
     setBody('');

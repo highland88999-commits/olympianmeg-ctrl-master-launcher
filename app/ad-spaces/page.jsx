@@ -1,7 +1,17 @@
 // app/ad-spaces/page.jsx — the Billboard Manager. MERLIN ONLY.
-// Owner-only: the page renders a locked screen unless the queue API
-// proves ownership, and every write route is owner-gated server-side.
+// Owner-only + PIN: the page renders a locked screen unless the
+// queue API proves ownership (either of Merlin's accounts — the
+// Dec 16 lockout fix in lib/owner.js), then asks for his PIN (the
+// same PIN as ARES, verified server-side at /api/billboards/pin;
+// the signed token rides on every manager read/write and the
+// routes re-verify it each call — no client-only unlock).
 // NOT seated in the portal registry (owner-only pattern, like /console).
+//
+// Two doors, plainly: THIS is Merlin's private ad suite — he wires
+// house ads and sends the queue to the builder here, free. The
+// PUBLIC door is /request-billboard (PLUTUS menu): anyone signed in
+// requests a billboard there, Merlin approves, and they pay monthly
+// from wallet credit. The public never reaches this page.
 //
 // Workflow (staged queue + Send, the Portal Menu Graphics pattern):
 // - Top: the fortune-cookie slip — billboard numbers 1–96. Tap a
@@ -30,8 +40,10 @@ import { satelliteForBillboard, findOwnershipConflict } from '@/lib/billboards/v
 import { manifestHoldings } from '@/lib/billboards/overrides';
 import { SIZE_NOTICE, checkCreativeFit, fitRejectMessage, probeCreativeDimensions } from '@/lib/billboards/creative-fit';
 import { GOD_MENUS } from '@/lib/god-menus';
+import { adSpacesWrapStyle } from '@/lib/billboards/wraps';
 
 const DRAFT_KEY = 'olympus.adSpacesDrafts.v1';
+const PIN_TOKEN_KEY = 'olympus.adSpacesPinToken.v1'; // tab-only, like the ARES pin wall
 const MANIFEST_URL = '/billboards/manifest.json';
 
 function blankEntry() {
@@ -64,8 +76,12 @@ function loadDrafts() {
 }
 
 export default function AdSpacesPage() {
-  const [gate, setGate] = useState('checking'); // checking | locked | not-ready | open
+  const [gate, setGate] = useState('checking'); // checking | locked | pin | not-ready | open
   const [token, setToken] = useState(null);
+  const [pinToken, setPinToken] = useState(null);
+  const [pin, setPin] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [pinBusy, setPinBusy] = useState(false);
   const [rows, setRows] = useState([]);
   const [manifest, setManifest] = useState(null);
   const [selected, setSelected] = useState(1);
@@ -93,17 +109,56 @@ export default function AdSpacesPage() {
     });
   };
 
-  const refreshQueue = async (authToken) => {
+  const authHeaders = (authToken, pinTok) => ({
+    ...(authToken ? { authorization: `Bearer ${authToken}` } : {}),
+    ...(pinTok ? { 'x-ad-pin-token': pinTok } : {}),
+  });
+
+  const refreshQueue = async (authToken, pinTok = pinToken) => {
     const res = await fetch('/api/billboards/queue', {
-      headers: authToken ? { authorization: `Bearer ${authToken}` } : {},
+      headers: authHeaders(authToken, pinTok),
     });
     const data = await res.json().catch(() => null);
+    if (data?.pinRequired) {
+      setGate('pin');
+      return false;
+    }
     if (data?.ok) {
       setRows(data.rows || []);
       return true;
     }
     if (data?.error === 'not_ready') setGate('not-ready');
     return false;
+  };
+
+  const submitPin = async (event) => {
+    event.preventDefault();
+    setPinError('');
+    setPinBusy(true);
+    try {
+      const res = await fetch('/api/billboards/pin', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+        body: JSON.stringify({ passcode: pin }),
+      });
+      const data = await res.json().catch(() => null);
+      setPin('');
+      if (!res.ok || !data?.pinToken) {
+        setPinError(data?.error || 'That PIN did not open it.');
+        return;
+      }
+      try { sessionStorage.setItem(PIN_TOKEN_KEY, data.pinToken); } catch {}
+      setPinToken(data.pinToken);
+      const opened = await refreshQueue(token, data.pinToken);
+      if (opened) {
+        setGate('open');
+        refreshManifest();
+      }
+    } catch {
+      setPinError('The door did not answer. Try again.');
+    } finally {
+      setPinBusy(false);
+    }
   };
 
   const refreshManifest = async () => {
@@ -129,12 +184,22 @@ export default function AdSpacesPage() {
           return;
         }
         setToken(session.access_token);
+        let storedPin = null;
+        try { storedPin = sessionStorage.getItem(PIN_TOKEN_KEY); } catch {}
+        if (storedPin) setPinToken(storedPin);
         const res = await fetch('/api/billboards/queue', {
-          headers: { authorization: `Bearer ${session.access_token}` },
+          headers: {
+            authorization: `Bearer ${session.access_token}`,
+            ...(storedPin ? { 'x-ad-pin-token': storedPin } : {}),
+          },
         });
         const data = await res.json().catch(() => null);
         if (res.status === 404 || (data && !data.owner)) {
           setGate('locked');
+          return;
+        }
+        if (data?.pinRequired) {
+          setGate('pin');
           return;
         }
         if (data?.error === 'not_ready') {
@@ -157,10 +222,12 @@ export default function AdSpacesPage() {
   const queueCall = async (action, params = {}) => {
     const res = await fetch('/api/billboards/queue', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      headers: { 'content-type': 'application/json', ...authHeaders(token, pinToken) },
       body: JSON.stringify({ action, ...params }),
     });
-    return res.json().catch(() => ({ ok: false, error: 'The queue did not answer.' }));
+    const data = await res.json().catch(() => ({ ok: false, error: 'The queue did not answer.' }));
+    if (data?.error === 'pin_required') setGate('pin');
+    return data;
   };
 
   const perNumber = useMemo(() => {
@@ -217,7 +284,7 @@ export default function AdSpacesPage() {
       if (!fit.ok) throw new Error(fitRejectMessage(dims.width, dims.height, fit));
       const up = await fetch('/api/billboards/upload-url', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+        headers: { 'content-type': 'application/json', ...authHeaders(token, pinToken) },
         body: JSON.stringify({
           billboardNumber: selected,
           fileName: file.name,
@@ -328,11 +395,42 @@ export default function AdSpacesPage() {
 
   if (gate === 'locked') {
     return (
-      <main className="min-h-dvh bg-black px-4 py-10 text-zinc-100">
-        <div className="mx-auto max-w-3xl rounded-2xl border border-white/10 bg-zinc-900/60 p-6 text-center">
+      <main className="min-h-dvh bg-black px-4 py-10 text-zinc-100" style={adSpacesWrapStyle('ad-spaces-backdrop')}>
+        <div className="mx-auto max-w-3xl rounded-2xl border border-white/10 bg-zinc-900/60 p-6 text-center" style={adSpacesWrapStyle('ad-spaces-pin-seal')}>
           <p className="text-[10px] tracking-[0.35em] text-violet-300/70">PRIVATE</p>
           <h1 className="mt-4 text-lg font-black tracking-[0.25em] text-white">AD SPACES ARE SEALED</h1>
-          <p className="mt-3 text-sm leading-relaxed text-zinc-400">The billboard manager is Merlin&apos;s tool only. Sign in with his account and knock again.</p>
+          <p className="mt-3 text-sm leading-relaxed text-zinc-300">This is Merlin&apos;s private billboard manager — his tool only, behind his account and his PIN.</p>
+          <p className="mt-3 text-sm leading-relaxed text-zinc-400">Want your own ad on a tower billboard? That door is public:</p>
+          <a href="/request-billboard" className="mt-3 inline-block min-h-[44px] rounded-xl border border-amber-400/50 bg-amber-500/20 px-5 py-3 text-xs font-bold tracking-[0.15em] text-amber-200">REQUEST A BILLBOARD →</a>
+        </div>
+      </main>
+    );
+  }
+
+  if (gate === 'pin') {
+    return (
+      <main className="min-h-dvh bg-black px-4 py-10 text-zinc-100" style={adSpacesWrapStyle('ad-spaces-backdrop')}>
+        <div className="mx-auto max-w-md rounded-2xl border border-white/10 bg-zinc-900/60 p-6" style={adSpacesWrapStyle('ad-spaces-pin-seal')}>
+          <p className="text-center text-[10px] tracking-[0.35em] text-violet-300/70">PRIVATE · MERLIN ONLY</p>
+          <h1 className="mt-3 text-center text-lg font-black tracking-[0.25em] text-white">AD SPACES</h1>
+          <p className="mt-3 text-center text-sm leading-relaxed text-zinc-300">Your account opened the first lock. Enter your PIN — the same one as ARES — to open the manager.</p>
+          <form onSubmit={submitPin} className="mt-5 flex flex-col gap-3">
+            <label htmlFor="ad-spaces-pin" className="text-xs font-bold tracking-[0.15em] text-zinc-300">PIN</label>
+            <input
+              id="ad-spaces-pin"
+              type="password"
+              autoComplete="off"
+              inputMode="numeric"
+              value={pin}
+              onChange={(e) => setPin(e.target.value)}
+              placeholder="Enter your PIN"
+              className="min-h-[44px] rounded-xl border border-white/15 bg-black/60 px-4 py-3 text-base text-white"
+            />
+            {pinError && <p className="text-sm text-red-300">{pinError}</p>}
+            <button type="submit" disabled={pinBusy || !pin} className="min-h-[44px] rounded-xl border border-amber-400/50 bg-amber-500/20 px-4 py-3 text-xs font-bold tracking-[0.15em] text-amber-200 disabled:opacity-50">
+              {pinBusy ? 'Checking…' : 'OPEN THE MANAGER'}
+            </button>
+          </form>
         </div>
       </main>
     );
@@ -350,11 +448,12 @@ export default function AdSpacesPage() {
   }
 
   return (
-    <main className="min-h-dvh bg-black px-4 pb-16 pt-[max(1.25rem,env(safe-area-inset-top))] text-zinc-100">
-      <header className="mx-auto max-w-3xl">
-        <p className="text-[10px] tracking-[0.35em] text-amber-300/70">PRIVATE · MERLIN ONLY</p>
+    <main className="min-h-dvh bg-black px-4 pb-16 pt-[max(1.25rem,env(safe-area-inset-top))] text-zinc-100" style={adSpacesWrapStyle('ad-spaces-backdrop')}>
+      <header className="mx-auto max-w-3xl rounded-2xl border border-white/10 bg-zinc-900/60 p-4" style={adSpacesWrapStyle('ad-spaces-header-banner')}>
+        <p className="text-[10px] tracking-[0.35em] text-amber-300/70">PRIVATE · MERLIN ONLY · PIN LOCKED</p>
         <h1 className="mt-1 text-2xl font-black tracking-[0.2em] text-white">AD SPACES</h1>
-        <p className="mt-1 text-xs text-zinc-500">Pick a billboard number, fill its ads, queue them, then send the queue to the builder for wiring.</p>
+        <p className="mt-1 text-xs text-zinc-300">Your private ad suite: pick a billboard number, fill its ads, queue them, then send the queue to the builder for wiring. House ads here are free and never pay.</p>
+        <p className="mt-1 text-xs text-zinc-400">The public door is separate — <a href="/request-billboard" className="font-bold text-amber-300 underline">Request a Billboard</a>: advertisers ask there, you approve, they pay monthly from wallet credit.</p>
       </header>
 
       {notice && (
@@ -362,7 +461,7 @@ export default function AdSpacesPage() {
       )}
 
       {/* Fortune-cookie slip: the preset billboard numbers 1–96. */}
-      <section className="mx-auto mt-4 max-w-3xl rounded-2xl border border-amber-200/30 bg-[#fdf6e3] p-3 text-zinc-900">
+      <section className="mx-auto mt-4 max-w-3xl rounded-2xl border border-amber-200/30 bg-[#fdf6e3] p-3 text-zinc-900" style={adSpacesWrapStyle('ad-spaces-slip', 'linear-gradient(180deg, rgba(253,246,227,0.88) 0%, rgba(253,246,227,0.78) 100%)')}>
         <p className="px-1 text-[10px] font-bold tracking-[0.3em] text-zinc-500">YOUR NUMBERS · TAP ONE TO EDIT IT</p>
         <div className="mt-2 flex flex-wrap gap-2">
           {Array.from({ length: 96 }, (_, i) => i + 1).map((n) => {
@@ -390,7 +489,7 @@ export default function AdSpacesPage() {
       </section>
 
       {/* Selected billboard editor. */}
-      <section className="mx-auto mt-4 max-w-3xl rounded-2xl border border-white/10 bg-zinc-900/60 p-4">
+      <section className="mx-auto mt-4 max-w-3xl rounded-2xl border border-white/10 bg-zinc-900/60 p-4" style={adSpacesWrapStyle('ad-spaces-panel')}>
         <h2 className="text-base font-black tracking-[0.15em] text-white">BILLBOARD {selected} · {GOD_MENUS[satelliteForBillboard(selected)]?.god || ''} SATELLITE</h2>
         <p className="mt-1 text-xs text-zinc-400">
           {liveEntriesForSelected.length > 0
@@ -524,7 +623,7 @@ export default function AdSpacesPage() {
       </section>
 
       {/* Queue + Send. */}
-      <section className="mx-auto mt-4 max-w-3xl rounded-2xl border border-white/10 bg-zinc-900/60 p-4">
+      <section className="mx-auto mt-4 max-w-3xl rounded-2xl border border-white/10 bg-zinc-900/60 p-4" style={adSpacesWrapStyle('ad-spaces-panel')}>
         <h2 className="text-base font-black tracking-[0.15em] text-white">QUEUE</h2>
         <p className="mt-1 text-xs leading-relaxed text-zinc-400">
           Queued ads are NOT live yet. The hub keeps showing its previous creative until you send the queue and the builder wires it into the site.
@@ -599,7 +698,7 @@ export default function AdSpacesPage() {
       </section>
 
       {/* Pricing reference — owner-only note, not a checkout. */}
-      <section className="mx-auto mt-4 max-w-3xl rounded-2xl border border-white/10 bg-zinc-900/60 p-4">
+      <section className="mx-auto mt-4 max-w-3xl rounded-2xl border border-white/10 bg-zinc-900/60 p-4" style={adSpacesWrapStyle('ad-spaces-panel')}>
         <h2 className="text-base font-black tracking-[0.15em] text-white">PRICING</h2>
         <p className="mt-1 text-xs leading-relaxed text-zinc-400">
           For reference — billing is not wired into this manager yet. Rotating face: $10 CAD/month. Solo billboard: $25 CAD/month.

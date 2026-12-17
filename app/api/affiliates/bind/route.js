@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 import { apiGuard } from '@/lib/api-guard';
 import { getServiceClient } from '@/lib/economy/supabase';
 import { getUserFromRequest } from '@/lib/economy/auth';
-import { normalizeAffiliateCode, isWellFormedAffiliateCode } from '@/lib/affiliates';
+import { normalizeAffiliateCode, isWellFormedAffiliateCode, isMissingAffiliateTable } from '@/lib/affiliates';
 
 export const POST = apiGuard(async function POST(req) {
   const admin = await getServiceClient();
@@ -36,7 +36,7 @@ export const POST = apiGuard(async function POST(req) {
     .eq('referred_user_id', auth.user.id)
     .maybeSingle();
   if (exErr) {
-    if (exErr.code === '42P01') throw new Error('The affiliate service is not connected yet.');
+    if (isMissingAffiliateTable(exErr)) throw new Error('The affiliate service is not connected yet.');
     throw exErr;
   }
   if (existing) return Response.json({ ok: true, already: true });
@@ -46,7 +46,10 @@ export const POST = apiGuard(async function POST(req) {
     .select('user_id')
     .eq('code', code)
     .maybeSingle();
-  if (cErr) throw cErr;
+  if (cErr) {
+    if (isMissingAffiliateTable(cErr)) throw new Error('The affiliate service is not connected yet.');
+    throw cErr;
+  }
   if (!codeRow?.user_id) {
     return Response.json({ ok: false, error: 'That referral code was not found.' }, { status: 404 });
   }

@@ -3,9 +3,14 @@
 // pattern). MERLIN ONLY for writes; reads split by caller:
 //   GET without auth  -> sent batches only (the builder's read path;
 //                        ad content is destined for public display)
-//   GET with owner auth -> every row (staged + sent, the manager view)
-//   POST (owner only) -> stage / unstage / clear-staged / send /
+//   GET owner + PIN   -> every row (staged + sent, the manager view)
+//   GET owner, no PIN -> sent only + pinRequired (the manager asks
+//                        for Merlin's PIN before showing staged rows)
+//   POST (owner + PIN) -> stage / unstage / clear-staged / send /
 //                        clear-live
+// PIN lock (Dec 16 2026): the same PIN as ARES, verified server-side
+// via the signed x-ad-pin-token from POST /api/billboards/pin
+// (lib/billboards/pin.js). Account alone no longer opens the suite.
 // The manager NEVER writes live billboards: staging here only flips
 // rows between staged and sent. Live = the repo manifest
 // (public/billboards/manifest.json), written by the builder via the
@@ -22,6 +27,7 @@ import { NextResponse } from 'next/server';
 import { getUserFromRequest } from '@/lib/economy/auth';
 import { getServiceClient } from '@/lib/economy/supabase';
 import { isOwnerEmail } from '@/lib/owner';
+import { adPinTokenFromRequest, verifyAdPinToken } from '@/lib/billboards/pin';
 import {
   isValidBillboardNumber,
   validateAdEntry,
@@ -48,6 +54,9 @@ async function requireOwner(req) {
   const auth = await getUserFromRequest(req);
   if (auth.error) return { error: NextResponse.json({ ok: false, error: 'Not found.' }, { status: 404 }) };
   if (!isOwnerEmail(auth.user?.email)) return { error: notFound() };
+  if (!verifyAdPinToken(adPinTokenFromRequest(req), auth.user.email)) {
+    return { error: NextResponse.json({ ok: false, error: 'pin_required' }, { status: 401 }) };
+  }
   return { user: auth.user };
 }
 
@@ -108,9 +117,16 @@ export async function GET(req) {
   // anyone else gets the sent-only builder view.
   const authHeader = req.headers.get('authorization') || '';
   let owner = false;
+  let pinRequired = false;
   if (authHeader.startsWith('Bearer ')) {
     const auth = await getUserFromRequest(req);
-    owner = !auth.error && isOwnerEmail(auth.user?.email);
+    if (!auth.error && isOwnerEmail(auth.user?.email)) {
+      // Owner account proven; the staged (manager) view still needs
+      // the PIN token. Without it the answer is the public sent-only
+      // view plus pinRequired, so the page can ask for the PIN.
+      if (verifyAdPinToken(adPinTokenFromRequest(req), auth.user.email)) owner = true;
+      else pinRequired = true;
+    }
   }
   let query = admin.from(TABLE).select('*').order('created_at', { ascending: true });
   if (!owner) query = query.eq('status', 'sent');
@@ -122,7 +138,7 @@ export async function GET(req) {
     }
     return NextResponse.json({ ok: false, error: 'Could not read the queue.' }, { status: 502 });
   }
-  return NextResponse.json({ ok: true, owner, rows: (data || []).map(publicRow) });
+  return NextResponse.json({ ok: true, owner: owner || pinRequired, pinRequired, rows: (data || []).map(publicRow) });
 }
 
 export async function POST(req) {

@@ -7,12 +7,16 @@ export const dynamic = 'force-dynamic';
 import { apiGuard } from '@/lib/api-guard';
 import { getServiceClient } from '@/lib/economy/supabase';
 import { getUserFromRequest } from '@/lib/economy/auth';
-import { makeAffiliateCode } from '@/lib/affiliates';
+import { makeAffiliateCode, isMissingAffiliateTable } from '@/lib/affiliates';
 
 async function mintUniqueCode(admin, tries = 8) {
   for (let i = 0; i < tries; i++) {
     const code = makeAffiliateCode();
-    const { data } = await admin.from('aff_codes').select('code').eq('code', code).limit(1);
+    const { data, error } = await admin.from('aff_codes').select('code').eq('code', code).limit(1);
+    if (error) {
+      if (isMissingAffiliateTable(error)) throw new Error('The affiliate service is not connected yet.');
+      throw error;
+    }
     if (!data || data.length === 0) return code;
   }
   throw new Error('Could not mint a unique affiliate code.');
@@ -33,7 +37,7 @@ export const POST = apiGuard(async function POST(req) {
     .eq('user_id', auth.user.id)
     .maybeSingle();
   if (exErr) {
-    if (exErr.code === '42P01') throw new Error('The affiliate service is not connected yet.');
+    if (isMissingAffiliateTable(exErr)) throw new Error('The affiliate service is not connected yet.');
     throw exErr;
   }
   let code = existing?.code || null;
@@ -42,14 +46,20 @@ export const POST = apiGuard(async function POST(req) {
     const { error: insErr } = await admin
       .from('aff_codes')
       .upsert({ code, user_id: auth.user.id }, { onConflict: 'user_id', ignoreDuplicates: true });
-    if (insErr) throw insErr;
+    if (insErr) {
+      if (isMissingAffiliateTable(insErr)) throw new Error('The affiliate service is not connected yet.');
+      throw insErr;
+    }
     // Lost a race: someone else inserted first — read the winner.
     const { data: raced } = await admin
       .from('aff_codes')
       .select('code')
       .eq('user_id', auth.user.id)
       .maybeSingle();
-    code = raced?.code || code;
+    // Never claim success for a code that did not land — that is the
+    // "button does nothing" failure: ok:true, then no link on reload.
+    if (!raced?.code) throw new Error('Could not create your affiliate link. Please try again.');
+    code = raced.code;
   }
 
   const origin = new URL(req.url).origin;

@@ -4,9 +4,16 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import { isOwnerEmail } from '@/lib/owner';
 import MuseEngineChat from '@/components/muse/MuseEngineChat';
 
-const MASTER_OWNER_EMAIL = 'olympiannexus@gmail.com';
+// Owner gate: the shared lib/owner list (BOTH of Merlin's accounts).
+// This page used to check only olympiannexus@gmail.com while the hub
+// menu row keys off lib/owner — so signed in on his other account the
+// row showed, he clicked, and the page silently bounced him to the hub.
+// The command API re-checks the same list server-side; this client
+// check only decides what renders. Non-owners now get an honest gate
+// screen instead of a mystery redirect.
 
 // Phase 1: Merlin's personal master agent. Always present, full engine toolset.
 const MERLIN_AGENT = {
@@ -15,6 +22,40 @@ const MERLIN_AGENT = {
   agent_role: 'Master Agent',
   help_style: 'Full engine toolset',
 };
+
+// The engine's real toolset — mirrors TOOL_DECLS in
+// app/api/agent-engine/command/route.ts (a test keeps the two in step).
+// Read tools run free; write tools never execute without Merlin's
+// explicit per-action APPROVE in this console.
+const ENGINE_TOOLS = [
+  { name: 'brain_read', kind: 'read', note: 'Read the 12 core Brain tables' },
+  { name: 'telemetry_summary', kind: 'read', note: 'Summarize recent telemetry' },
+  { name: 'place_search', kind: 'read', note: 'Geocode a place name' },
+  { name: 'manifest_read', kind: 'read', note: 'Read the provision manifest' },
+  { name: 'fetch_url', kind: 'read', note: 'Fetch a public web page' },
+  { name: 'store_list_templates', kind: 'read', note: 'List store product templates' },
+  { name: 'store_list_creations', kind: 'read', note: 'List store creations' },
+  { name: 'store_get_creation', kind: 'read', note: 'Inspect one store creation' },
+  { name: 'store_create_product', kind: 'approval', note: 'Create a real store product' },
+  { name: 'store_buy_link', kind: 'approval', note: 'Mint a checkout link' },
+] as const;
+
+// Wraps (graphics package: agent-engine-graphics map). Art lands at
+// public/textures/agent-engine/<id>.jpg; until it does, the dark
+// overlay gradient alone renders exactly the old flat colours, so a
+// missing file never breaks the console. Magenta in-world means
+// "wrap me" — the master-agent card's fuchsia accent is the wrap
+// target, replaced by the engine-core art below.
+const wrapCover = (id: string) => ({
+  backgroundImage: `linear-gradient(rgba(5,5,8,0.82), rgba(5,5,8,0.9)), url(/textures/agent-engine/${id}.jpg)`,
+  backgroundSize: 'cover',
+  backgroundPosition: 'center',
+});
+const wrapTile = (id: string) => ({
+  backgroundImage: `linear-gradient(rgba(5,5,8,0.88), rgba(5,5,8,0.94)), url(/textures/agent-engine/${id}.jpg)`,
+  backgroundSize: '512px 512px',
+  backgroundRepeat: 'repeat',
+});
 
 type LogEntry = {
   kind: 'user' | 'agent' | 'tool';
@@ -39,6 +80,10 @@ function AgentEngineConsole() {
   const searchParams = useSearchParams();
   const [session, setSession] = useState<any>(null);
   const [mounted, setMounted] = useState(false);
+  // 'checking' until the first session read resolves, then 'owner' or
+  // 'sealed' (signed out, or signed in on a non-owner account).
+  const [gate, setGate] = useState<'checking' | 'owner' | 'sealed'>('checking');
+  const [gateEmail, setGateEmail] = useState<string | null>(null);
 
   // --- AGENT ROSTER STATE ---
   const [engineAgents, setEngineAgents] = useState<any[]>([]);
@@ -61,25 +106,35 @@ function AgentEngineConsole() {
 
   const log: LogEntry[] = logs[selectedKey] || [];
 
-  // --- SESSION GATE: Merlin only in Phase 1 ---
+  // --- SESSION GATE: Merlin only in Phase 1 (both of his accounts) ---
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (!session || session.user?.email?.toLowerCase() !== MASTER_OWNER_EMAIL) {
-        router.push('/');
+    let cancelled = false;
+    const applySession = (session: any) => {
+      if (cancelled) return;
+      const email = session?.user?.email || null;
+      setGateEmail(email);
+      if (!session || !isOwnerEmail(email)) {
+        setSession(null);
+        setGate('sealed');
         return;
       }
       setSession(session);
+      setGate('owner');
       setMounted(true);
       fetchEngineAgents(session.access_token);
-    });
+    };
+    supabase.auth.getSession().then(({ data: { session } }) => applySession(session));
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!session || session.user?.email?.toLowerCase() !== MASTER_OWNER_EMAIL) router.push('/');
-      else setSession(session);
+      applySession(session);
     });
 
-    return () => subscription.unsubscribe();
-  }, [router]);
+    return () => {
+      cancelled = true;
+      subscription.unsubscribe();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // --- QUERY PARAM: ?agent=merlin preselects Merlin's agent ---
   useEffect(() => {
@@ -200,12 +255,48 @@ function AgentEngineConsole() {
     setLogs((prev) => ({ ...prev, [key]: [...(prev[key] || []), entry] }));
   };
 
-  if (!mounted || !session) return <div className="w-screen h-screen bg-[#050508]" />;
+  if (gate === 'checking' || (gate === 'owner' && (!mounted || !session))) {
+    return (
+      <div className="w-screen h-[100dvh] bg-[#050508] text-white font-mono flex items-center justify-center">
+        <span className="text-xs tracking-[0.3em] text-cyan-400 uppercase animate-pulse">
+          Agent Engine — checking your key…
+        </span>
+      </div>
+    );
+  }
+
+  if (gate === 'sealed') {
+    return (
+      <div className="w-screen h-[100dvh] bg-[#050508] text-white font-mono flex items-center justify-center p-6">
+        <div className="max-w-md w-full border border-cyan-500/30 rounded-xl bg-zinc-950/80 p-6 flex flex-col gap-4" style={wrapCover('agent-engine-gate-seal')}>
+          <span className="text-lg font-black tracking-[0.25em] text-cyan-400 uppercase">
+            Olympus // Agent Engine
+          </span>
+          <p className="text-xs text-zinc-300 leading-relaxed">
+            This console is Merlin&apos;s alone — it commands agents that can read the
+            Brain and, with his approval, change the store. It does not open for
+            other accounts.
+          </p>
+          <p className="text-[11px] text-zinc-500 leading-relaxed">
+            {gateEmail
+              ? `You are signed in as ${gateEmail}, which is not an owner account. Sign in on the hub with an owner account, then come back.`
+              : 'You are not signed in. Sign in on the hub with an owner account, then come back.'}
+          </p>
+          <button
+            onClick={() => router.push('/')}
+            className="px-4 py-2 text-xs font-bold tracking-widest uppercase border rounded bg-black/80 border-zinc-700 text-zinc-300 hover:text-cyan-300 hover:border-cyan-400"
+          >
+            Back to hub
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="w-screen h-[100dvh] bg-[#050508] text-white font-mono flex flex-col overflow-hidden select-none">
+    <div className="w-screen h-[100dvh] bg-[#050508] text-white font-mono flex flex-col overflow-hidden select-none" style={wrapCover('agent-engine-backdrop')}>
       {/* TOP HEADER BAR */}
-      <header className="flex flex-wrap items-center justify-between px-6 py-4 bg-zinc-950/90 border-b border-cyan-500/30 z-20">
+      <header className="flex flex-wrap items-center justify-between px-6 py-4 bg-zinc-950/90 border-b border-cyan-500/30 z-20" style={wrapCover('agent-engine-header-banner')}>
         <div className="flex items-center gap-4">
           <span className="text-lg font-black tracking-[0.25em] text-cyan-400 uppercase">
             OLYMPUS // AGENT ENGINE
@@ -227,7 +318,7 @@ function AgentEngineConsole() {
 
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
         {/* LEFT COLUMN: AGENT ROSTER */}
-        <div className="lg:col-span-4 border-r border-zinc-800 bg-zinc-950/60 p-6 flex flex-col gap-6 overflow-y-auto custom-scrollbar">
+        <div className="lg:col-span-4 border-r border-zinc-800 bg-zinc-950/60 p-6 flex flex-col gap-6 overflow-y-auto custom-scrollbar" style={wrapTile('agent-engine-roster-panel')}>
           {/* PINNED: MERLIN'S MASTER AGENT */}
           <div className="flex flex-col gap-2">
             <span className="text-[10px] tracking-widest text-zinc-500 uppercase">
@@ -235,6 +326,7 @@ function AgentEngineConsole() {
             </span>
             <div
               onClick={() => setSelectedKey('merlin')}
+              style={wrapCover('agent-engine-master-core')}
               className={`p-3 rounded-lg border cursor-pointer transition-all ${
                 selectedKey === 'merlin'
                   ? 'bg-fuchsia-950/40 border-fuchsia-400 shadow-[0_0_15px_rgba(255,0,255,0.15)]'
@@ -265,6 +357,7 @@ function AgentEngineConsole() {
               <div
                 key={ag.id}
                 onClick={() => setSelectedKey(String(ag.id))}
+                style={wrapTile('agent-engine-agent-card')}
                 className={`p-3 rounded-lg border cursor-pointer transition-all ${
                   selectedKey === String(ag.id)
                     ? 'bg-cyan-950/40 border-cyan-400 shadow-[0_0_15px_rgba(0,255,255,0.15)]'
@@ -281,10 +374,35 @@ function AgentEngineConsole() {
               </div>
             ))}
           </div>
+
+          {/* ENGINE STATUS + REAL TOOLSET (mirrors the command API) */}
+          <div className="flex flex-col gap-2">
+            <span className="text-[10px] tracking-widest text-zinc-500 uppercase">
+              Engine status
+            </span>
+            <div className="p-3 rounded-lg border border-zinc-800 bg-black/40 text-[11px] text-zinc-400 leading-relaxed">
+              <div>Console: <span className="text-emerald-400">open</span> · signed in as {session.user.email}</div>
+              <div>Agents commandable here: <span className="text-zinc-200">{engineAgents.length + 1}</span> (Merlin&apos;s master agent + {engineAgents.length} engine-enabled)</div>
+              <div>Command endpoint: <span className="text-zinc-200">/api/agent-engine/command</span></div>
+              <div>Writes: <span className="text-amber-300">approval-gated</span> — nothing changes without your APPROVE, and execution notifies you.</div>
+            </div>
+            <span className="text-[10px] tracking-widest text-zinc-500 uppercase mt-2">
+              Tools ({ENGINE_TOOLS.length})
+            </span>
+            {ENGINE_TOOLS.map((t) => (
+              <div key={t.name} className="flex items-baseline justify-between gap-3 px-3 py-2 rounded border border-zinc-800 bg-black/40">
+                <span className="text-[11px] text-zinc-200">{t.name}</span>
+                <span className="text-[10px] text-zinc-500 text-right">{t.note}</span>
+                <span className={`text-[9px] uppercase tracking-widest ${t.kind === 'approval' ? 'text-amber-300' : 'text-emerald-400'}`}>
+                  {t.kind === 'approval' ? 'approve first' : 'read'}
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
 
         {/* RIGHT COLUMN: ENGINE CONSOLE */}
-        <div className="lg:col-span-8 flex flex-col bg-[#030306] overflow-hidden">
+        <div className="lg:col-span-8 flex flex-col bg-[#030306] overflow-hidden" style={wrapTile('agent-engine-console-panel')}>
           <div className="p-4 bg-zinc-950/80 border-b border-zinc-800 flex justify-between items-center">
             <div>
               <h2 className="text-sm font-bold text-cyan-400 uppercase tracking-widest">
@@ -298,7 +416,7 @@ function AgentEngineConsole() {
 
           <div ref={logScrollRef} className="flex-1 p-6 overflow-y-auto custom-scrollbar flex flex-col gap-4">
             {log.length === 0 && (
-              <div className="m-auto text-center max-w-md p-6 border border-zinc-800/80 rounded-xl bg-zinc-950/40">
+              <div className="m-auto text-center max-w-md p-6 border border-zinc-800/80 rounded-xl bg-zinc-950/40" style={wrapCover('agent-engine-empty-emblem')}>
                 <div className="text-xs text-cyan-400 uppercase tracking-widest mb-2">
                   {selectedAgent.agent_name} ONLINE
                 </div>
@@ -341,7 +459,7 @@ function AgentEngineConsole() {
 
             {confirmations.map((c) => (
               <div key={c.confirmKey} className="flex justify-start">
-                <div className="max-w-[85%] p-4 rounded-xl text-xs leading-relaxed bg-amber-950/40 border border-amber-400/50">
+                <div className="max-w-[85%] p-4 rounded-xl text-xs leading-relaxed bg-amber-950/40 border border-amber-400/50" style={wrapCover('agent-engine-approval-seal')}>
                   <div className="text-amber-300 tracking-widest uppercase mb-2">
                     ⚠ APPROVAL REQUIRED · {String(c.tool).replace(/_/g, ' ')}
                   </div>

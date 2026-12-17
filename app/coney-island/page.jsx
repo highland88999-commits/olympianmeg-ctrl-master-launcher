@@ -17,6 +17,10 @@ import WalkJoystick from '@/components/world/WalkJoystick';
 import { ENTRY, GATE, RIDES, SPAWN, nearestRide, rideById } from '@/lib/coney-island/park';
 import { wrapById } from '@/lib/coney-island/wraps';
 import { COASTER_LAPS_PER_RIDE, coasterLapState, coasterSpeedKmh } from '@/lib/coney-island/coaster';
+import { WATER_SLIDES, FLUME, slideById, slidePathPoints, slideSeconds, slideSpeedKmh } from '@/lib/coney-island/water-slides';
+import { CHARACTERS } from '@/lib/characters/roster';
+import { supabase } from '@/lib/supabase';
+import { LANDING_CHARACTER_KEY } from '@/lib/fintrac-explanation';
 
 const ACCENT = '#e63946';
 
@@ -100,6 +104,50 @@ function sign(parent, title, sub, w, x, y, z, bg = '#fdf6e0', fg = '#1a3a5c', ry
     new THREE.MeshBasicMaterial({ map: signTexture(title, sub, bg, fg), side: THREE.DoubleSide }));
   m.position.set(x, y, z); m.rotation.y = ry; parent.add(m); return m;
 }
+// Circular badge from a character preview PNG (RGB-on-black,
+// feathered circular clip — Quidditch/Christmas treatment) so the
+// chosen hub character sits on the slide mat.
+function makeCharacterTexture(img) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  g.save();
+  g.beginPath(); g.arc(128, 128, 124, 0, Math.PI * 2); g.clip();
+  g.drawImage(img, 0, 0, 256, 256);
+  g.restore();
+  g.strokeStyle = '#ffd94d'; g.lineWidth = 7;
+  g.beginPath(); g.arc(128, 128, 120, 0, Math.PI * 2); g.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+// Seated slider: torso leaned back, legs stretched forward on the
+// mat, arms braced at the sides — a body sitting IN the flume,
+// never a standing capsule. Badge sprite = chosen character.
+function makeSeatedSlider(shirt, badgeTex) {
+  const group = new THREE.Group();
+  const matMesh = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.09, 1.7), mat('#ffd94d', { roughness: 0.5 }));
+  matMesh.position.y = 0.06; group.add(matMesh);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.27, 0.5, 4, 10), mat(shirt, { roughness: 0.6 }));
+  torso.position.set(0, 0.62, -0.32); torso.rotation.x = -0.38; group.add(torso);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), mat('#e8b48c', { roughness: 0.65 }));
+  head.position.set(0, 1.18, -0.52); group.add(head);
+  for (const sx of [-0.17, 0.17]) { // legs stretched forward
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.85, 4, 8), mat('#1a3a5c'));
+    leg.rotation.x = Math.PI / 2 - 0.12; leg.position.set(sx, 0.24, 0.28); group.add(leg);
+  }
+  for (const sx of [-0.42, 0.42]) { // arms braced on the flume walls
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.55, 4, 8), mat(shirt));
+    arm.rotation.z = sx > 0 ? 0.85 : -0.85; arm.rotation.x = 0.35;
+    arm.position.set(sx, 0.55, -0.2); group.add(arm);
+  }
+  if (badgeTex) {
+    const badge = new THREE.Sprite(new THREE.SpriteMaterial({ map: badgeTex, transparent: true }));
+    badge.scale.set(0.85, 0.85, 1); badge.position.set(0, 1.75, -0.52); group.add(badge);
+    group.userData.badge = badge;
+  }
+  return group;
+}
 function rideSign(parent, ride) {
   // Entrance board on the south (midway) side of each ride.
   const z = ride.z + ride.radius * 0.82;
@@ -127,8 +175,42 @@ export default function ConeyIslandPage() {
   const mountRef = useRef(null);
   const inputRef = useRef({ x: 0, y: 0 });
   const rideRef = useRef(null); // ride id while mounted
-  const hudRef = useRef({ nearId: null, coaster: null });
+  const hudRef = useRef({ nearId: null, coaster: null, slide: null });
+  const slideRef = useRef('olympus-gold'); // chosen water slide
+  const badgeTexRef = useRef(null);
   const [coasterHud, setCoasterHud] = useState(null);
+  const [slideHud, setSlideHud] = useState(null);
+  const [slideId, setSlideId] = useState('olympus-gold');
+  const [characterPreview, setCharacterPreview] = useState(null);
+  const pickSlide = (id) => { slideRef.current = id; setSlideId(id); };
+  // Chosen hub character (Christmas/Quidditch chain): device mirror
+  // first, then account prefs. Badge only — figure sits regardless.
+  useEffect(() => {
+    (async () => {
+      try {
+        const lsId = window.localStorage.getItem('olympus.profileCharacterId');
+        const lsChar = CHARACTERS.find((c) => c.id === lsId);
+        if (lsChar) { setCharacterPreview(lsChar.preview); return; }
+      } catch { /* fall through */ }
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const token = session && session.access_token;
+        if (!token) return;
+        const res = await fetch('/api/ui-state', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+        if (!res.ok) return;
+        const body = await res.json().catch(() => null);
+        const prefs = (body && body.preferences) || {};
+        const character = CHARACTERS.find((c) => c.id === prefs[LANDING_CHARACTER_KEY]) || null;
+        if (character) setCharacterPreview(character.preview);
+      } catch { /* badge stays hidden */ }
+    })();
+  }, []);
+  useEffect(() => {
+    if (!characterPreview) return;
+    const img = new Image();
+    img.onload = () => { badgeTexRef.current = makeCharacterTexture(img); };
+    img.src = characterPreview;
+  }, [characterPreview]);
   const [infoOpen, setInfoOpen] = useState(true);
   const [nearId, setNearId] = useState(null);
   const [ridingId, setRidingId] = useState(null);
@@ -144,6 +226,8 @@ export default function ConeyIslandPage() {
       setNearId((prev) => (prev === n ? prev : n));
       const c = hudRef.current.coaster;
       setCoasterHud((prev) => (JSON.stringify(prev) === JSON.stringify(c) ? prev : c));
+      const s = hudRef.current.slide;
+      setSlideHud((prev) => (JSON.stringify(prev) === JSON.stringify(s) ? prev : s));
       if (c && c.finished && rideRef.current === 'cyclone') {
         rideRef.current = null; setRidingId(null); // 3 laps done: brakes, step off
       }
@@ -468,47 +552,212 @@ export default function ConeyIslandPage() {
       };
     }
 
-    // ---- Water slide ---------------------------------------------
+    // ---- Water-slide plaza: SIX world slides, open U-flumes -----
+    // Merlin Dec 16 eve: more slides, different lengths, world-
+    // inspired environments, actual water, U-shaped OPEN flume —
+    // never a fully enclosed tube. One shared tower, six themed
+    // flumes spiralling it, flowing water ribbon in every channel,
+    // glow rails (god-planet treatment), spray + splash pools,
+    // seated character on the mat, camera behind/above seeing the
+    // flume and the environment. Picker orbs choose the slide.
     {
       const ride = rideById('water-slide');
       const g = new THREE.Group(); g.position.set(ride.x, 0, ride.z); world.add(g);
       rideSign(world, ride);
-      cyl(g, 1.1, 1.5, 22, mat('#e8e4da'), 0, 11, 0, 12);
-      cyl(g, 4.6, 4.6, 0.6, mat('#2e7fb8'), 0, 22.2, 0, 18);
-      const pts = [];
-      for (let i = 0; i <= 40; i++) {
-        const t = i / 40;
-        const a = t * Math.PI * 5.2;
-        const r = 4 + t * 8;
-        pts.push(V(Math.cos(a) * r, 22 - t * 20.5, Math.sin(a) * r));
+      sign(g, 'WATER SLIDES', '6 slides · pick one + RIDE', 9, 0, 6.4, 16.5, '#0e3a5c', '#7fe8ff');
+      // Shared tower: themed segment bands, stairs, top platform.
+      cyl(g, 1.6, 2.3, 25, mat('#e8e4da'), 0, 12.5, 0, 14);
+      WATER_SLIDES.forEach((s, i) => {
+        cyl(g, 2.05, 2.05, 1.1, mat(s.flume, { emissive: s.accent, emissiveIntensity: 0.35 }),
+          0, 3 + i * 3.9, 0, 14);
+      });
+      cyl(g, 5.2, 5.2, 0.7, mat('#0e3a5c'), 0, 25.2, 0, 20);
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.85, 12, 10),
+        mat('#7fe8ff', { emissive: '#1a9ac4', emissiveIntensity: 1.4 }));
+      beacon.position.y = 26.6; g.add(beacon);
+      for (let i = 0; i < 26; i++) { // stair treads spiralling the tower
+        const a = i * 0.52;
+        box(g, 1.7, 0.18, 0.8, mat('#8a6a48'), Math.cos(a) * 2.9, 0.6 + i * 0.94, Math.sin(a) * 2.9, -a);
       }
-      pts.push(V(15, 1, 7), V(18, 0.7, 11));
-      const curve = new THREE.CatmullRomCurve3(pts);
-      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 120, 1.05, 10),
-        new THREE.MeshStandardMaterial({ map: wrapTexture('water-slide-tube', 16, 1),
-          transparent: true, opacity: 0.88, roughness: 0.25 }));
-      g.add(tube);
-      const pool = cyl(g, 7.5, 7.5, 0.9,
-        new THREE.MeshStandardMaterial({ map: wrapTexture('splash-pool', 4, 4), roughness: 0.2 }),
-        18, 0.45, 12, 24);
-      pool.position.y = 0.45;
-      const raft = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.34, 8, 16), mat('#ffd94d'));
-      raft.rotation.x = Math.PI / 2; g.add(raft);
-      let slideT = 0;
+      // Open U-channel ribbon along a curve: cross-section is a U
+      // (raised walls, dipped middle), top always open to the sky.
+      const uChannel = (curve, material, halfW, wallH, lift) => {
+        const N = 110;
+        const cross = [[-1, 1], [-0.55, 0.14], [0, 0], [0.55, 0.14], [1, 1]];
+        const pos = []; const uv = []; const idx = [];
+        for (let i = 0; i <= N; i++) {
+          const t = i / N;
+          const p = curve.getPoint(t);
+          const tan = curve.getTangent(t);
+          const side = V(-tan.z, 0, tan.x).normalize();
+          for (const [cx, cy] of cross) {
+            pos.push(p.x + side.x * cx * halfW, p.y + cy * wallH + lift, p.z + side.z * cx * halfW);
+            uv.push(t * 24, (cx + 1) / 2);
+          }
+          if (i < N) for (let k = 0; k < cross.length - 1; k++) {
+            const a = i * cross.length + k; const b = a + cross.length;
+            idx.push(a, b, a + 1, b, b + 1, a + 1);
+          }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        geo.setIndex(idx); geo.computeVertexNormals();
+        return new THREE.Mesh(geo, material);
+      };
+      const waterTex = wrapTexture('slide-water-flow', 1, 1);
+      const slides = WATER_SLIDES.map((s, si) => {
+        const phase = (si / WATER_SLIDES.length) * Math.PI * 2;
+        const pts = slidePathPoints(s).map((p) => {
+          const c = Math.cos(phase); const sn = Math.sin(phase);
+          return V(p.x * c - p.z * sn, p.y, p.x * sn + p.z * c);
+        });
+        const curve = new THREE.CatmullRomCurve3(pts);
+        // Flume: wrapped U-channel, glossy wet fibreglass.
+        const flumeMesh = uChannel(curve, new THREE.MeshStandardMaterial({
+          map: wrapTexture(s.wrap, 1, 1), color: s.flume, roughness: 0.28,
+          metalness: 0.08, side: THREE.DoubleSide,
+          emissive: s.accent, emissiveIntensity: 0.22 }), FLUME.halfWidth, FLUME.wallHeight, 0);
+        g.add(flumeMesh);
+        // Actual water: flowing ribbon inside the channel, animated.
+        const water = uChannel(curve, new THREE.MeshStandardMaterial({
+          map: waterTex, color: s.water, transparent: true, opacity: 0.82,
+          roughness: 0.12, metalness: 0.1, side: THREE.DoubleSide,
+          emissive: s.glow, emissiveIntensity: 0.28 }),
+          FLUME.halfWidth * 0.72, FLUME.wallHeight * 0.3, FLUME.waterDepth);
+        g.add(water);
+        // Glow rails along both U walls (god-planet glow treatment).
+        for (const sx of [-1, 1]) {
+          const railPts = [];
+          for (let i = 0; i <= 60; i++) {
+            const t = i / 60;
+            const p = curve.getPoint(t); const tan = curve.getTangent(t);
+            const side = V(-tan.z, 0, tan.x).normalize();
+            railPts.push(V(p.x + side.x * sx * FLUME.halfWidth,
+              p.y + FLUME.wallHeight + 0.05, p.z + side.z * sx * FLUME.halfWidth));
+          }
+          const rail = new THREE.Mesh(
+            new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPts), 90, 0.07, 6),
+            mat(s.glow, { emissive: s.glow, emissiveIntensity: 1.15, roughness: 0.3 }));
+          g.add(rail);
+        }
+        // Supports + start platform + environment dressing + pool.
+        for (let i = 4; i < 40; i += 5) {
+          const p = curve.getPoint(i / 44);
+          if (p.y > 2.4) cyl(g, 0.16, 0.22, p.y, mat('#5d6a78', { metalness: 0.5 }), p.x, p.y / 2, p.z, 7);
+        }
+        const start = curve.getPoint(0);
+        cyl(g, 1.9, 1.9, 0.35, mat(s.accent), start.x, start.y - 0.25, start.z, 14);
+        sign(g, s.name.toUpperCase(), `${s.lengthM} m · ${s.heightM} m tall`, 5.4,
+          start.x * 1.35, start.y + 1.6, start.z * 1.35, '#0e3a5c', s.glow,
+          Math.atan2(start.x, start.z));
+        const end = curve.getPoint(1);
+        const pool = cyl(g, 4.4, 4.7, 0.95, new THREE.MeshStandardMaterial({
+          map: wrapTexture('splash-pool', 3, 3), color: s.water, roughness: 0.15,
+          emissive: s.glow, emissiveIntensity: 0.18 }), end.x, 0.48, end.z, 22);
+        pool.position.y = 0.48;
+        const foam = new THREE.Mesh(new THREE.TorusGeometry(3.9, 0.32, 8, 26),
+          new THREE.MeshStandardMaterial({ map: wrapTexture('slide-splash-spray', 6, 1),
+            transparent: true, opacity: 0.9, roughness: 0.4 }));
+        foam.rotation.x = Math.PI / 2; foam.position.set(end.x, 1.0, end.z); g.add(foam);
+        // Environment backdrop panel behind the pool + themed props.
+        const envMat = new THREE.MeshStandardMaterial({ map: wrapTexture(s.envWrap, 2, 1),
+          roughness: 0.85, emissive: s.accent, emissiveIntensity: 0.14 });
+        const back = box(g, 11, 6.5, 0.6, envMat, end.x * 1.32, 3.25, end.z * 1.32);
+        back.rotation.y = Math.atan2(end.x, end.z);
+        for (let k = 0; k < 5; k++) { // spires / palms / crystals by theme colour
+          const a = phase + k * 0.5 - 1;
+          const px = end.x + Math.cos(a) * 6.4; const pz = end.z + Math.sin(a) * 6.4;
+          if (s.id === 'jungle-falls') {
+            cyl(g, 0.16, 0.26, 4.6, mat('#6e4a2a'), px, 2.3, pz, 7);
+            const crown = new THREE.Mesh(new THREE.ConeGeometry(1.9, 2.2, 8), mat('#1fae6b'));
+            crown.position.set(px, 5.4, pz); g.add(crown);
+          } else {
+            const spire = new THREE.Mesh(new THREE.ConeGeometry(0.9, 3.4 + k * 0.7, 6),
+              mat(s.accent, { emissive: s.glow, emissiveIntensity: 0.3, roughness: 0.5 }));
+            spire.position.set(px, 1.7 + k * 0.35, pz); g.add(spire);
+          }
+        }
+        // Spray: points arcing at the pool entry, animated in update.
+        const sprayGeo = new THREE.BufferGeometry();
+        const sprayPos = new Float32Array(90 * 3);
+        sprayGeo.setAttribute('position', new THREE.BufferAttribute(sprayPos, 3));
+        const spray = new THREE.Points(sprayGeo, new THREE.PointsMaterial({
+          color: s.water, size: 0.22, transparent: true, opacity: 0.85 }));
+        spray.position.set(end.x, 0.9, end.z); g.add(spray);
+        // Ambient seated rider looping this slide.
+        const rider = makeSeatedSlider(s.flume, null);
+        g.add(rider);
+        return { s, curve, rider, spray, sprayPos, phase, progress: (si * 0.17) % 1 };
+      });
+      // The player's seated character (badge = chosen hub character).
+      const playerSlider = makeSeatedSlider('#e63946', null);
+      playerSlider.visible = false; g.add(playerSlider);
+      let playerProgress = 0;
+      let wasRiding = false;
+      const placeOnCurve = (obj, curve, t) => {
+        const p = curve.getPoint(Math.min(t, 1));
+        const ahead = curve.getPoint(Math.min(t + 0.02, 1));
+        obj.position.set(p.x, p.y + FLUME.waterDepth + 0.05, p.z);
+        obj.lookAt(ride.x + ahead.x, ahead.y + FLUME.waterDepth, ride.z + ahead.z);
+        return p;
+      };
       anims['water-slide'] = {
         update(t, dt, riding) {
-          slideT = (slideT + dt / (riding ? 7 : 11)) % 1.25; // slide, splash pause, repeat
-          const tt = Math.min(slideT, 1);
-          const p = curve.getPoint(tt);
-          raft.position.set(p.x, p.y + 0.2, p.z);
+          waterTex.offset.x = -(t * 0.9) % 1; // water rushes downhill
+          beacon.material.emissiveIntensity = 1.1 + Math.sin(t * 3) * 0.5;
+          for (const sl of slides) {
+            const drop = sl.s.heightM - sl.curve.getPoint(Math.min(sl.progress, 1)).y;
+            const v = Math.max(2.2, slideSpeedKmh(drop, sl.s) / 3.6);
+            sl.progress = (sl.progress + (v * dt) / sl.s.lengthM) % 1.18; // splash pause
+            placeOnCurve(sl.rider, sl.curve, Math.min(sl.progress, 1));
+            sl.rider.visible = !(riding && slideRef.current === sl.s.id);
+            // Spray burst while a rider is in the splash zone.
+            const splash = sl.progress > 0.94;
+            for (let i = 0; i < 90; i++) {
+              const a = (i / 90) * Math.PI * 2;
+              const h = splash ? Math.abs(Math.sin(t * 7 + i)) * 2.4 : Math.abs(Math.sin(t * 2 + i)) * 0.5;
+              sl.sprayPos[i * 3] = Math.cos(a) * (1 + (i % 5) * 0.5);
+              sl.sprayPos[i * 3 + 1] = h;
+              sl.sprayPos[i * 3 + 2] = Math.sin(a) * (1 + (i % 5) * 0.5);
+            }
+            sl.spray.geometry.attributes.position.needsUpdate = true;
+          }
+          if (riding) {
+            const sl = slides.find((x) => x.s.id === slideRef.current) || slides[0];
+            if (!wasRiding) playerProgress = 0; // fresh run from the top
+            const drop = sl.s.heightM - sl.curve.getPoint(Math.min(playerProgress, 1)).y;
+            const kmh = slideSpeedKmh(drop, sl.s);
+            const v = Math.max(2.4, kmh / 3.6);
+            playerProgress = Math.min(1.12, playerProgress + (v * dt) / sl.s.lengthM);
+            if (playerProgress >= 1.12) playerProgress = 0; // splash, climb again
+            playerSlider.visible = true;
+            if (badgeTexRef.current && !playerSlider.userData.badge) {
+              const badge = new THREE.Sprite(new THREE.SpriteMaterial({
+                map: badgeTexRef.current, transparent: true }));
+              badge.scale.set(0.85, 0.85, 1); badge.position.set(0, 1.75, -0.52);
+              playerSlider.add(badge); playerSlider.userData.badge = badge;
+            }
+            placeOnCurve(playerSlider, sl.curve, Math.min(playerProgress, 1));
+            hudRef.current.slide = { name: sl.s.name, kmh, lengthM: sl.s.lengthM,
+              splash: playerProgress >= 1 };
+          } else {
+            playerSlider.visible = false;
+            hudRef.current.slide = null;
+          }
+          wasRiding = riding;
         },
         cam() {
-          const tt = Math.min(slideT, 1);
-          const p = curve.getPoint(tt);
-          const ahead = curve.getPoint(Math.min(tt + 0.05, 1));
+          // Behind + above the seated character: character, open
+          // flume, water and the themed environment all in frame.
+          const sl = slides.find((x) => x.s.id === slideRef.current) || slides[0];
+          const tt = Math.min(playerProgress, 1);
+          const p = sl.curve.getPoint(tt);
+          const behind = sl.curve.getPoint(Math.max(0, tt - 0.035));
+          const ahead = sl.curve.getPoint(Math.min(tt + 0.09, 1));
           return {
-            pos: V(ride.x + p.x, p.y + 1.15, ride.z + p.z),
-            look: V(ride.x + ahead.x, ahead.y + 0.4, ride.z + ahead.z),
+            pos: V(ride.x + behind.x * 1.06, behind.y + 2.6, ride.z + behind.z * 1.06),
+            look: V(ride.x + ahead.x, ahead.y + 0.7, ride.z + ahead.z),
           };
         },
       };
@@ -844,11 +1093,38 @@ export default function ConeyIslandPage() {
       )}
       {(ridingRide || nearRide) && (
         <div aria-live="polite" style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)',
-          bottom: 'calc(env(safe-area-inset-bottom,0px) + 236px)', zIndex: 5, pointerEvents: 'none',
+          bottom: `calc(env(safe-area-inset-bottom,0px) + ${!ridingId && nearId === 'water-slide' ? 292 : 236}px)`,
+          zIndex: 5, pointerEvents: 'none',
           background: 'rgba(253,246,224,0.94)', border: `1px solid ${ACCENT}`, borderRadius: 999,
           padding: '7px 16px', fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap',
+          fontVariantNumeric: 'tabular-nums',
           maxWidth: 'calc(100vw - 190px)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          {ridingRide ? `Riding: ${ridingRide.name}` : nearRide.name}
+          {ridingRide ? `Riding: ${ridingRide.name}`
+            : nearId === 'water-slide'
+              ? `${slideById(slideId).name} · ${slideById(slideId).lengthM} m · ~${slideSeconds(slideById(slideId))} s`
+              : nearRide.name}
+        </div>
+      )}
+      {ridingId === 'water-slide' && slideHud && (
+        <div aria-live="polite" style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)',
+          top: 'calc(env(safe-area-inset-top,0px) + 86px)', zIndex: 5, pointerEvents: 'none',
+          background: 'rgba(14,58,92,0.9)', border: '1px solid #7fe8ff', borderRadius: 999,
+          padding: '7px 18px', fontSize: 15, fontWeight: 800, color: '#fff', whiteSpace: 'nowrap',
+          fontVariantNumeric: 'tabular-nums', letterSpacing: 1 }}>
+          {slideHud.splash ? 'SPLASH!' : `${slideHud.name} · ${slideHud.kmh} km/h`}
+        </div>
+      )}
+      {!ridingId && nearId === 'water-slide' && (
+        <div aria-label="Choose a water slide" style={{ position: 'absolute', left: '50%',
+          transform: 'translateX(-50%)', bottom: 'calc(env(safe-area-inset-bottom,0px) + 236px)',
+          zIndex: 6, display: 'flex', gap: 6 }}>
+          {WATER_SLIDES.map((s) => (
+            <OrbButton key={s.id} size={46} accent={s.glow} active={slideId === s.id}
+              ariaLabel={`${s.name}, ${s.lengthM} metres, ${s.heightM} metres tall, about ${slideSeconds(s)} seconds`}
+              onClick={() => pickSlide(s.id)}>
+              <OrbLabel>{s.short}</OrbLabel>
+            </OrbButton>
+          ))}
         </div>
       )}
       {ridingId === 'cyclone' && coasterHud && (

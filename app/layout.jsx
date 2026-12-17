@@ -7,6 +7,7 @@ import RadioBar from '@/components/radio/RadioBar';
 import BroadcastListener from '@/components/broadcast/BroadcastListener';
 import NativeBridge from '@/components/NativeBridge';
 import BugReportButton from '@/components/BugReportButton';
+import ReferralCapture from '@/components/affiliates/ReferralCapture';
 import RealmCalloutGuard from '@/components/RealmCalloutGuard';
 import WorldPersistence from '@/components/world/WorldPersistence';
 import MusePortal from '@/components/MusePortal';
@@ -131,6 +132,9 @@ export default function RootLayout({ children }) {
             (auto-detects full-viewport game canvases; chat/forms/inputs
             keep working). Mounted once — every realm inherits it. */}
         <RealmCalloutGuard />
+        {/* Affiliate ?ref= capture + bind on any landing page/session
+            (renders nothing) — the Auth panel alone lost referrals. */}
+        <ReferralCapture />
         {/* Return-to-base BASE orb: renders only when a 3D world has
             registered its pose adapter (spawn persistence sweep). */}
         <WorldPersistence />

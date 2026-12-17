@@ -8,6 +8,36 @@ import MuseEngineChat from '@/components/muse/MuseEngineChat';
 
 const MASTER_OWNER_EMAIL = 'olympiannexus@gmail.com';
 
+// Wraps (graphics package: agent-forge-graphics map). Art lands at
+// public/textures/agent-forge/<id>.jpg; until it does, the dark overlay
+// gradient alone renders exactly the old flat colours, so a missing file
+// never breaks the console. Magenta in-world means "wrap me" — the brain
+// tab's fuchsia panels are the wrap target, covered by the brain-panel art.
+const wrapCover = (id: string) => ({
+  backgroundImage: `linear-gradient(rgba(5,5,8,0.82), rgba(5,5,8,0.9)), url(/textures/agent-forge/${id}.jpg)`,
+  backgroundSize: 'cover',
+  backgroundPosition: 'center',
+});
+const wrapTile = (id: string) => ({
+  backgroundImage: `linear-gradient(rgba(5,5,8,0.88), rgba(5,5,8,0.94)), url(/textures/agent-forge/${id}.jpg)`,
+  backgroundSize: '512px 512px',
+  backgroundRepeat: 'repeat',
+});
+
+// Agent replies carry full realm links (guide duty) — render them tappable.
+function renderLinkedText(text: string) {
+  const parts = String(text).split(/(https?:\/\/[^\s)]+)/g);
+  return parts.map((part, i) =>
+    /^https?:\/\//.test(part) ? (
+      <a key={i} href={part} className="text-cyan-300 underline break-all">
+        {part}
+      </a>
+    ) : (
+      <React.Fragment key={i}>{part}</React.Fragment>
+    )
+  );
+}
+
 const INITIAL_CREATED_FILES = [
   'app/api/agents/command/route.ts',
   'app/api/brain/route.ts',
@@ -32,6 +62,8 @@ export default function AgentForgeAndBrainConsole() {
 
   const [chatInput, setChatInput] = useState('');
   const [chatLoading, setChatLoading] = useState(false);
+  const [chatError, setChatError] = useState('');
+  const [forgeNotice, setForgeNotice] = useState('');
 
   // --- OWNER-ONLY BRAIN & MUSE MANIFEST STATE (olympiannexus@gmail.com) ---
   const [brainSnapshot, setBrainSnapshot] = useState<any | null>(null);
@@ -98,6 +130,13 @@ export default function AgentForgeAndBrainConsole() {
         })
       });
       const data = await res.json();
+      if (!res.ok || data.error) {
+        setForgeNotice(data.error || `Agent could not be created (HTTP ${res.status}).`);
+      } else if (data.warning) {
+        setForgeNotice(data.warning);
+      } else {
+        setForgeNotice('');
+      }
       if (data.agent) {
         const updated = [data.agent, ...agents];
         setAgents(updated);
@@ -115,6 +154,7 @@ export default function AgentForgeAndBrainConsole() {
     if (!chatInput.trim() || !selectedAgent || !session) return;
     const msg = chatInput;
     setChatInput('');
+    setChatError('');
     setChatLoading(true);
 
     try {
@@ -130,12 +170,18 @@ export default function AgentForgeAndBrainConsole() {
           message: msg
         })
       });
-      const data = await res.json();
-      if (data.memory_log) {
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) {
+        setChatError(data.error || `The agent could not answer (HTTP ${res.status}). Your message was not saved.`);
+        setChatInput(msg);
+      } else if (data.memory_log) {
         const updatedAgent = { ...selectedAgent, memory_log: data.memory_log };
         setSelectedAgent(updatedAgent);
         setAgents(prev => prev.map(a => a.id === updatedAgent.id ? updatedAgent : a));
       }
+    } catch (e: any) {
+      setChatError(`The agent could not be reached (${e?.message || 'network error'}). Your message was not saved.`);
+      setChatInput(msg);
     } finally {
       setChatLoading(false);
     }
@@ -228,25 +274,25 @@ export default function AgentForgeAndBrainConsole() {
     URL.revokeObjectURL(url);
   };
 
-  if (!mounted || !session) return <div className="w-screen h-screen bg-[#050508]" />;
+  if (!mounted || !session) return <div className="w-full h-[100dvh] bg-[#050508]" />;
 
   return (
-    <div className="w-screen h-[100dvh] bg-[#050508] text-white font-mono flex flex-col overflow-hidden select-none">
+    <div className="w-full max-w-full h-[100dvh] bg-[#050508] text-white font-mono flex flex-col overflow-x-hidden overflow-y-hidden select-none" style={wrapCover('agent-forge-backdrop')}>
       {/* TOP HEADER BAR */}
-      <header className="flex flex-wrap items-center justify-between px-6 py-4 bg-zinc-950/90 border-b border-cyan-500/30 z-20">
-        <div className="flex items-center gap-4">
-          <span className="text-lg font-black tracking-[0.25em] text-cyan-400 uppercase">
+      <header className="flex flex-wrap items-center justify-between gap-2 px-3 py-3 sm:px-6 sm:py-4 bg-zinc-950/90 border-b border-cyan-500/30 z-20 min-w-0" style={wrapCover('agent-forge-header-banner')}>
+        <div className="flex flex-wrap items-center gap-2 sm:gap-4 min-w-0 max-w-full">
+          <span className="text-sm sm:text-lg font-black tracking-[0.12em] sm:tracking-[0.25em] text-cyan-400 uppercase break-words">
             OLYMPUS // AGENT FORGE
           </span>
-          <span className="text-[10px] px-2.5 py-1 rounded bg-cyan-500/10 border border-cyan-500/40 text-cyan-300">
+          <span className="text-[10px] px-2.5 py-1 rounded bg-cyan-500/10 border border-cyan-500/40 text-cyan-300 max-w-full truncate">
             NODE: {session.user.email}
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto min-w-0">
           <button
             onClick={() => setActiveTab('forge')}
-            className={`px-4 py-2 text-xs font-bold tracking-widest uppercase rounded border transition-all ${
+            className={`flex-1 sm:flex-none min-w-0 px-2 sm:px-4 py-2 text-[10px] sm:text-xs font-bold tracking-widest uppercase rounded border transition-all ${
               activeTab === 'forge'
                 ? 'bg-cyan-500 text-black border-cyan-400 shadow-[0_0_15px_rgba(0,255,255,0.4)]'
                 : 'bg-black/60 text-zinc-400 border-zinc-700 hover:text-white'
@@ -259,7 +305,7 @@ export default function AgentForgeAndBrainConsole() {
           {isMasterOwner && (
             <button
               onClick={() => setActiveTab('brain')}
-              className={`px-4 py-2 text-xs font-bold tracking-widest uppercase rounded border transition-all ${
+              className={`flex-1 sm:flex-none min-w-0 px-2 sm:px-4 py-2 text-[10px] sm:text-xs font-bold tracking-widest uppercase rounded border transition-all ${
                 activeTab === 'brain'
                   ? 'bg-fuchsia-500 text-black border-fuchsia-400 shadow-[0_0_20px_rgba(255,0,255,0.5)]'
                   : 'bg-fuchsia-950/30 text-fuchsia-400 border-fuchsia-500/50 hover:bg-fuchsia-500/20'
@@ -271,7 +317,7 @@ export default function AgentForgeAndBrainConsole() {
 
           <button
             onClick={() => router.push('/')}
-            className="px-4 py-2 text-xs font-bold tracking-widest text-zinc-400 uppercase border rounded bg-black/80 border-zinc-700 hover:text-red-400 hover:border-red-400"
+            className="flex-1 sm:flex-none min-w-0 px-2 sm:px-4 py-2 text-[10px] sm:text-xs font-bold tracking-widest text-zinc-400 uppercase border rounded bg-black/80 border-zinc-700 hover:text-red-400 hover:border-red-400"
           >
             EXIT HUB
           </button>
@@ -282,9 +328,9 @@ export default function AgentForgeAndBrainConsole() {
           TAB 1: UNIVERSAL PRIVATE AGENT GENERATOR (OPEN TO EVERY USER)
          ===================================================================== */}
       {activeTab === 'forge' && (
-        <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+        <div className="flex-1 min-h-0 min-w-0 grid grid-cols-1 lg:grid-cols-12 overflow-y-auto lg:overflow-hidden overflow-x-hidden">
           {/* LEFT COLUMN: CREATE & SELECT PRIVATE AGENTS */}
-          <div className="lg:col-span-4 border-r border-zinc-800 bg-zinc-950/60 p-6 flex flex-col gap-6 overflow-y-auto custom-scrollbar">
+          <div className="lg:col-span-4 min-w-0 border-b lg:border-b-0 lg:border-r border-zinc-800 bg-zinc-950/60 p-3 sm:p-6 flex flex-col gap-4 sm:gap-6 lg:overflow-y-auto custom-scrollbar" style={wrapTile('agent-forge-roster-panel')}>
             <form onSubmit={handleCreateAgent} className="flex flex-col gap-3 p-4 rounded-xl bg-black/60 border border-cyan-500/30">
               <div className="text-xs font-bold tracking-widest text-cyan-400 uppercase border-b border-zinc-800 pb-2">
                 + Synthesize Personal Agent
@@ -299,7 +345,7 @@ export default function AgentForgeAndBrainConsole() {
                 value={agentName}
                 onChange={e => setAgentName(e.target.value)}
                 required
-                className="w-full p-2.5 text-xs bg-zinc-950 border border-zinc-700 rounded text-white focus:border-cyan-400 outline-none"
+                className="w-full p-2.5 text-base sm:text-xs bg-zinc-950 border border-zinc-700 rounded text-white focus:border-cyan-400 outline-none"
               />
 
               <input
@@ -308,7 +354,7 @@ export default function AgentForgeAndBrainConsole() {
                 value={agentRole}
                 onChange={e => setAgentRole(e.target.value)}
                 required
-                className="w-full p-2.5 text-xs bg-zinc-950 border border-zinc-700 rounded text-white focus:border-cyan-400 outline-none"
+                className="w-full p-2.5 text-base sm:text-xs bg-zinc-950 border border-zinc-700 rounded text-white focus:border-cyan-400 outline-none"
               />
 
               <textarea
@@ -317,7 +363,7 @@ export default function AgentForgeAndBrainConsole() {
                 value={helpStyle}
                 onChange={e => setHelpStyle(e.target.value)}
                 required
-                className="w-full p-2.5 text-xs bg-zinc-950 border border-zinc-700 rounded text-white focus:border-cyan-400 outline-none resize-none"
+                className="w-full p-2.5 text-base sm:text-xs bg-zinc-950 border border-zinc-700 rounded text-white focus:border-cyan-400 outline-none resize-none"
               />
 
               <button
@@ -328,6 +374,12 @@ export default function AgentForgeAndBrainConsole() {
                 {creating ? 'SYNTHESIZING MATRIX...' : 'SPAWN PRIVATE AGENT'}
               </button>
             </form>
+
+            {forgeNotice && (
+              <div className="text-[11px] leading-relaxed text-amber-200 bg-amber-950/40 border border-amber-500/40 rounded p-3 break-words">
+                {forgeNotice}
+              </div>
+            )}
 
             {/* USER'S PRIVATE AGENT ROSTER */}
             <div className="flex flex-col gap-2">
@@ -343,15 +395,16 @@ export default function AgentForgeAndBrainConsole() {
                 <div
                   key={ag.id}
                   onClick={() => setSelectedAgent(ag)}
-                  className={`p-3 rounded-lg border cursor-pointer transition-all ${
+                  style={wrapTile('agent-forge-agent-card')}
+                  className={`p-3 rounded-lg border cursor-pointer transition-all min-w-0 ${
                     selectedAgent?.id === ag.id
                       ? 'bg-cyan-950/40 border-cyan-400 shadow-[0_0_15px_rgba(0,255,255,0.15)]'
                       : 'bg-black/40 border-zinc-800 hover:border-zinc-600'
                   }`}
                 >
-                  <div className="flex justify-between items-center">
-                    <span className="text-sm font-bold text-white uppercase">{ag.agent_name}</span>
-                    <span className="text-[10px] text-cyan-400 uppercase">{ag.agent_role}</span>
+                  <div className="flex flex-wrap justify-between items-center gap-x-2 min-w-0">
+                    <span className="text-sm font-bold text-white uppercase break-words min-w-0">{ag.agent_name}</span>
+                    <span className="text-[10px] text-cyan-400 uppercase break-words min-w-0">{ag.agent_role}</span>
                   </div>
                   <p className="text-[10px] text-zinc-400 mt-1 truncate">
                     Style: &ldquo;{ag.help_style}&rdquo;
@@ -362,23 +415,23 @@ export default function AgentForgeAndBrainConsole() {
           </div>
 
           {/* RIGHT COLUMN: ACTIVE PRIVATE AGENT CONSOLE */}
-          <div className="lg:col-span-8 flex flex-col bg-[#030306] overflow-hidden">
+          <div className="lg:col-span-8 min-w-0 min-h-[75dvh] lg:min-h-0 flex flex-col bg-[#030306] overflow-hidden" style={wrapTile('agent-forge-console-panel')}>
             {selectedAgent ? (
               <>
-                <div className="p-4 bg-zinc-950/80 border-b border-zinc-800 flex justify-between items-center">
+                <div className="p-3 sm:p-4 bg-zinc-950/80 border-b border-zinc-800 flex flex-wrap justify-between items-center gap-2 min-w-0">
                   <div>
-                    <h2 className="text-sm font-bold text-cyan-400 uppercase tracking-widest">
+                    <h2 className="text-sm font-bold text-cyan-400 uppercase tracking-widest break-words">
                       {selectedAgent.agent_name} // {selectedAgent.agent_role}
                     </h2>
-                    <p className="text-[10px] text-zinc-400 mt-0.5">
+                    <p className="text-[10px] text-zinc-400 mt-0.5 break-words">
                       CALIBRATED TO YOUR STYLE: {selectedAgent.help_style}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex-1 p-6 overflow-y-auto custom-scrollbar flex flex-col gap-4">
+                <div className="flex-1 min-h-0 min-w-0 p-3 pr-[4.75rem] sm:p-6 sm:pr-[4.75rem] overflow-y-auto overflow-x-hidden custom-scrollbar flex flex-col gap-4">
                   {(selectedAgent.memory_log || []).length === 0 && (
-                    <div className="m-auto text-center max-w-md p-6 border border-zinc-800/80 rounded-xl bg-zinc-950/40">
+                    <div className="m-auto text-center max-w-md w-full p-4 sm:p-6 border border-zinc-800/80 rounded-xl bg-zinc-950/40" style={wrapCover('agent-forge-empty-emblem')}>
                       <div className="text-xs text-cyan-400 uppercase tracking-widest mb-2">
                         {selectedAgent.agent_name} ONLINE
                       </div>
@@ -394,13 +447,13 @@ export default function AgentForgeAndBrainConsole() {
                       className={`flex ${entry.role === 'user' ? 'justify-end' : 'justify-start'}`}
                     >
                       <div
-                        className={`max-w-[85%] p-4 rounded-xl text-xs leading-relaxed whitespace-pre-wrap ${
+                        className={`max-w-[92%] sm:max-w-[85%] min-w-0 p-3 sm:p-4 rounded-xl text-xs leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere] ${
                           entry.role === 'user'
                             ? 'bg-cyan-950/40 border border-cyan-500/40 text-cyan-100'
                             : 'bg-zinc-900/90 border border-zinc-700 text-zinc-200'
                         }`}
                       >
-                        {entry.text}
+                        {renderLinkedText(entry.text)}
                       </div>
                     </div>
                   ))}
@@ -412,26 +465,31 @@ export default function AgentForgeAndBrainConsole() {
                   )}
                 </div>
 
-                <div className="p-4 bg-zinc-950 border-t border-zinc-800 flex gap-3">
+                {chatError && (
+                  <div className="mx-3 sm:mx-4 mb-2 text-[11px] leading-relaxed text-red-200 bg-red-950/40 border border-red-500/40 rounded p-3 break-words">
+                    {chatError}
+                  </div>
+                )}
+                <div className="p-3 pr-[4.75rem] sm:p-4 sm:pr-[4.75rem] bg-zinc-950 border-t border-zinc-800 flex gap-2 sm:gap-3 min-w-0">
                   <input
                     type="text"
                     value={chatInput}
                     onChange={e => setChatInput(e.target.value)}
                     onKeyDown={e => e.key === 'Enter' && handleSendMessage()}
                     placeholder={`Ask ${selectedAgent.agent_name} for help...`}
-                    className="flex-1 p-3 text-xs bg-black border border-zinc-700 rounded-lg text-white focus:border-cyan-400 outline-none"
+                    className="flex-1 min-w-0 p-3 text-base sm:text-xs bg-black border border-zinc-700 rounded-lg text-white focus:border-cyan-400 outline-none"
                   />
                   <button
                     onClick={handleSendMessage}
                     disabled={chatLoading}
-                    className="px-6 py-3 text-xs font-bold tracking-widest uppercase bg-cyan-400 text-black rounded-lg hover:bg-white transition-all"
+                    className="shrink-0 px-4 sm:px-6 py-3 text-xs font-bold tracking-widest uppercase bg-cyan-400 text-black rounded-lg hover:bg-white transition-all"
                   >
                     TRANSMIT
                   </button>
                 </div>
               </>
             ) : (
-              <div className="m-auto text-center text-xs text-zinc-500">
+              <div className="m-auto text-center text-xs text-zinc-500 p-6" style={wrapCover('agent-forge-empty-emblem')}>
                 Spawn or select a personal agent on the left to begin.
               </div>
             )}
@@ -443,9 +501,9 @@ export default function AgentForgeAndBrainConsole() {
           TAB 2: MASTER BRAIN READER & MUSE MANIFEST (STRICTLY OLYMPIANNEXUS@GMAIL.COM)
          ===================================================================== */}
       {activeTab === 'brain' && isMasterOwner && (
-        <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 overflow-hidden p-6 gap-6 bg-[#040208]">
+        <div className="flex-1 min-h-0 min-w-0 grid grid-cols-1 lg:grid-cols-12 overflow-y-auto lg:overflow-hidden overflow-x-hidden p-3 sm:p-6 gap-3 sm:gap-6 bg-[#040208]">
           {/* LEFT: SUPABASE SQL BRAIN READER */}
-          <div className="lg:col-span-7 flex flex-col border border-fuchsia-500/40 rounded-xl bg-zinc-950/80 p-5 overflow-hidden">
+          <div className="lg:col-span-7 min-w-0 min-h-[60dvh] lg:min-h-0 flex flex-col border border-fuchsia-500/40 rounded-xl bg-zinc-950/80 p-3 sm:p-5 overflow-hidden" style={wrapTile('agent-forge-brain-panel')}>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-4">
               <div>
                 <h2 className="text-sm font-black tracking-widest text-fuchsia-400 uppercase">
@@ -455,18 +513,18 @@ export default function AgentForgeAndBrainConsole() {
                   OWNER VERIFIED: {MASTER_OWNER_EMAIL}
                 </p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2 min-w-0">
                 <button
                   onClick={triggerBrainRead}
                   disabled={brainLoading}
-                  className="px-4 py-2 text-xs font-bold tracking-widest uppercase bg-fuchsia-500 text-black rounded hover:bg-white transition-all"
+                  className="px-3 sm:px-4 py-2 text-[10px] sm:text-xs font-bold tracking-widest uppercase bg-fuchsia-500 text-black rounded hover:bg-white transition-all"
                 >
                   {brainLoading ? 'READING BRAIN...' : '⚡ READ BRAIN & SYNC COPY'}
                 </button>
                 {brainSnapshot && (
                   <button
                     onClick={downloadBrainCopyJson}
-                    className="px-3 py-2 text-xs font-bold tracking-widest uppercase border border-cyan-400 text-cyan-400 rounded hover:bg-cyan-400 hover:text-black transition-all"
+                    className="px-3 py-2 text-[10px] sm:text-xs font-bold tracking-widest uppercase border border-cyan-400 text-cyan-400 rounded hover:bg-cyan-400 hover:text-black transition-all"
                   >
                     DOWNLOAD BRAIN (.JSON)
                   </button>
@@ -480,7 +538,7 @@ export default function AgentForgeAndBrainConsole() {
               </div>
             )}
 
-            <div className="flex-1 mt-3 bg-black/90 border border-zinc-800 rounded-lg p-4 overflow-y-auto custom-scrollbar font-mono text-[11px] text-emerald-400">
+            <div className="flex-1 min-h-0 min-w-0 mt-3 bg-black/90 border border-zinc-800 rounded-lg p-3 sm:p-4 overflow-y-auto overflow-x-hidden custom-scrollbar font-mono text-[11px] text-emerald-400">
               {brainSnapshot ? (
                 <pre className="whitespace-pre-wrap break-words">
                   {JSON.stringify(brainSnapshot, null, 2)}
@@ -494,8 +552,8 @@ export default function AgentForgeAndBrainConsole() {
           </div>
 
           {/* RIGHT: MUSE PROVISION FILE MANIFEST (.TXT) */}
-          <div className="lg:col-span-5 flex flex-col border border-cyan-500/40 rounded-xl bg-zinc-950/80 p-5 overflow-hidden">
-            <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
+          <div className="lg:col-span-5 min-w-0 min-h-[60dvh] lg:min-h-0 flex flex-col border border-cyan-500/40 rounded-xl bg-zinc-950/80 p-3 sm:p-5 overflow-hidden" style={wrapTile('agent-forge-manifest-panel')}>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-4 min-w-0">
               <div>
                 <h2 className="text-sm font-black tracking-widest text-cyan-400 uppercase">
                   MUSE PROVISION MANIFEST (.TXT)
@@ -506,19 +564,19 @@ export default function AgentForgeAndBrainConsole() {
               </div>
               <button
                 onClick={downloadMuseTxt}
-                className="px-4 py-2 text-xs font-bold tracking-widest uppercase bg-cyan-400 text-black rounded hover:bg-white transition-all"
+                className="px-3 sm:px-4 py-2 text-[10px] sm:text-xs font-bold tracking-widest uppercase bg-cyan-400 text-black rounded hover:bg-white transition-all"
               >
                 DOWNLOAD .TXT
               </button>
             </div>
 
-            <form onSubmit={handleAddFilePathToManifest} className="flex gap-2 my-3">
+            <form onSubmit={handleAddFilePathToManifest} className="flex gap-2 my-3 min-w-0">
               <input
                 type="text"
                 placeholder="e.g., app/components/EarthConsole.tsx"
                 value={newPathInput}
                 onChange={e => setNewPathInput(e.target.value)}
-                className="flex-1 p-2.5 text-xs bg-black border border-zinc-700 rounded text-white focus:border-cyan-400 outline-none"
+                className="flex-1 min-w-0 p-2.5 text-base sm:text-xs bg-black border border-zinc-700 rounded text-white focus:border-cyan-400 outline-none"
               />
               <button
                 type="submit"
@@ -531,7 +589,7 @@ export default function AgentForgeAndBrainConsole() {
             <textarea
               value={manifestText}
               onChange={e => setManifestText(e.target.value)}
-              className="flex-1 w-full bg-black/90 border border-zinc-800 rounded-lg p-4 font-mono text-xs text-cyan-300 leading-relaxed outline-none resize-none custom-scrollbar"
+              className="flex-1 min-h-[40dvh] lg:min-h-0 w-full min-w-0 bg-black/90 border border-zinc-800 rounded-lg p-3 sm:p-4 font-mono text-base sm:text-xs text-cyan-300 leading-relaxed outline-none resize-none custom-scrollbar"
             />
           </div>
         </div>

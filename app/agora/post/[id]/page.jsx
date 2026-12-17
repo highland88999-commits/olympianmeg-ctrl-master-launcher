@@ -10,6 +10,7 @@ import CommentSection from '@/components/agora/CommentSection';
 import { categoryName } from '@/lib/agora/categories';
 import { timeAgo, displayNameOf } from '@/lib/agora/format';
 import { classifyDbError } from '@/lib/agora/social';
+import { loadAuthorNames } from '@/lib/agora/authors';
 
 export default function PostDetail() {
   const params = useParams();
@@ -49,8 +50,12 @@ export default function PostDetail() {
         .from('agora_profiles')
         .select('display_name, bio')
         .eq('user_id', p.user_id)
-        .single();
-      if (!cancelled) setAuthor(prof || null);
+        .maybeSingle();
+      // Name falls back to the main Olympus profile (Dec 16).
+      const names = await loadAuthorNames(supabase, [p.user_id]);
+      if (!cancelled) {
+        setAuthor({ ...(prof || {}), display_name: names[p.user_id]?.display_name || prof?.display_name || null });
+      }
       if (session?.user && !cancelled) {
         const { data: like } = await supabase
           .from('agora_likes')

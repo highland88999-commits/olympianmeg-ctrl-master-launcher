@@ -3,6 +3,24 @@ export const dynamic = 'force-dynamic';
 
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { buildGuidePrompt, extractGeminiText, geminiFailureMessage } from '@/lib/agent-forge/guide';
+
+// Same proven Gemini pattern as lib/muse/responder.js: v1beta endpoint,
+// key in the x-goog-api-key header (never in the URL).
+const GEMINI_MODEL = 'gemini-3.8-flash';
+
+async function callGemini(apiKey: string, prompt: string) {
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }] }),
+    }
+  );
+  const data = await res.json().catch(() => null);
+  return { status: res.status, ok: res.ok, data, text: extractGeminiText(data) };
+}
 
 function getAuthenticatedClient(req: Request) {
   const authHeader = req.headers.get('Authorization');
@@ -59,6 +77,7 @@ export async function POST(req: Request) {
       }
 
       let generatedSystemPrompt = `You are ${agentName}, a private personal agent inside the Olympus Universe. Your role is: ${agentRole}. The user specifically asked to be helped in this exact manner: "${helpStyle}". Always adapt your tone, structure, pacing, and problem-solving approach to match how this user asks for help.`;
+      let synthesisWarning: string | null = null;
 
       if (API_KEY) {
         try {
@@ -66,22 +85,17 @@ export async function POST(req: Request) {
           Role: ${agentRole}
           How the user wants to be helped: "${helpStyle}"
           Write directly in second-person ("You are..."). Keep it under 150 words and make it hyper-responsive to the user's preferred help style.`;
-
-          const res = await fetch(
-            `https://generativelanguage.googleapis.com/v1/models/gemini-2.5-flash:generateContent?key=${API_KEY}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: synthesisPrompt }] }] })
-            }
-          );
-          const geminiData = await res.json();
-          const synthesized = geminiData?.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (synthesized) generatedSystemPrompt = synthesized.trim();
-        } catch (e) {
-          console.warn('Fallback to direct template prompt.');
+          const { ok, status, data, text } = await callGemini(API_KEY, synthesisPrompt);
+          if (ok && text) generatedSystemPrompt = text;
+          else synthesisWarning = geminiFailureMessage(status, data);
+        } catch (e: any) {
+          synthesisWarning = `Agent created with the standard prompt — prompt synthesis could not reach the provider (${e?.message || 'network error'}).`;
         }
+      } else {
+        synthesisWarning = 'Agent created with the standard prompt — GEMINI_API_KEY is not configured on the server, so chat will not answer until it is set.';
       }
+      // Guide duty rides on every agent, synthesized prompt or template.
+      generatedSystemPrompt = `${generatedSystemPrompt}\n\n${buildGuidePrompt()}`;
 
       const { data: newAgent, error: insertErr } = await supabase
         .from('user_agents')
@@ -97,7 +111,7 @@ export async function POST(req: Request) {
         .single();
 
       if (insertErr) throw insertErr;
-      return NextResponse.json({ agent: newAgent });
+      return NextResponse.json({ agent: newAgent, warning: synthesisWarning });
     }
 
     // ------------------------------------------------------------------------
@@ -122,20 +136,36 @@ export async function POST(req: Request) {
       const history = Array.isArray(agent.memory_log) ? agent.memory_log.slice(-10) : [];
       const formattedHistory = history.map((h: any) => `${h.role.toUpperCase()}: ${h.text}`).join('\n');
 
-      const fullPrompt = `${agent.system_prompt}\n\n--- RECENT MEMORY ---\n${formattedHistory}\n\nUSER REQUEST: ${message}`;
+      // Guide block is appended at chat time too, so agents forged before it
+      // existed still answer as Olympus guides with real links.
+      const fullPrompt = `${agent.system_prompt}\n\n${buildGuidePrompt()}\n\n--- RECENT MEMORY ---\n${formattedHistory}\n\nUSER REQUEST: ${message}`;
 
-      let replyText = 'Agent uplink offline. Verify GEMINI_API_KEY.';
-      if (API_KEY) {
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1/models/gemini-2.5-flash:generateContent?key=${API_KEY}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: fullPrompt }] }] })
-          }
+      if (!API_KEY) {
+        return NextResponse.json(
+          { error: 'This agent cannot answer yet — GEMINI_API_KEY is not configured on the server. Your message was not saved.' },
+          { status: 503 }
         );
-        const data = await res.json();
-        replyText = data?.candidates?.[0]?.content?.parts?.[0]?.text || 'No response synthesized.';
+      }
+      let replyText = '';
+      try {
+        const { ok, status, data, text } = await callGemini(API_KEY, fullPrompt);
+        if (!ok || !text) {
+          // Root cause of the old synthesized-empty bug: the error
+          // body was never checked, so every provider refusal (bad key,
+          // quota, blocked prompt) collapsed into that one fake reply and
+          // was even saved to memory. Now the real reason is returned and
+          // nothing is persisted.
+          return NextResponse.json(
+            { error: geminiFailureMessage(status, data) },
+            { status: 502 }
+          );
+        }
+        replyText = text;
+      } catch (e: any) {
+        return NextResponse.json(
+          { error: `The agent's uplink could not be reached (${e?.message || 'network error'}). Your message was not saved — try again.` },
+          { status: 502 }
+        );
       }
 
       const updatedMemory = [

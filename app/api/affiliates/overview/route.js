@@ -8,7 +8,7 @@ import { apiGuard } from '@/lib/api-guard';
 import { getServiceClient } from '@/lib/economy/supabase';
 import { getUserFromRequest } from '@/lib/economy/auth';
 import { isAffiliateOwner } from '@/lib/affiliates/server';
-import { AFF_MIN_PAYOUT_CENTS, payoutProgress, formatCents, walletSummary } from '@/lib/affiliates';
+import { AFF_MIN_PAYOUT_CENTS, payoutProgress, formatCents, walletSummary, isMissingAffiliateTable } from '@/lib/affiliates';
 
 const SOURCE_LABELS = {
   tickets: 'PerSymphony tickets',
@@ -38,12 +38,13 @@ export const GET = apiGuard(async function GET(req) {
     .eq('user_id', userId)
     .maybeSingle();
   if (cErr) {
-    if (cErr.code === '42P01') throw new Error('The affiliate service is not connected yet.');
+    if (isMissingAffiliateTable(cErr)) throw new Error('The affiliate service is not connected yet.');
     throw cErr;
   }
 
   let referredCount = 0;
   let commissions = [];
+  let walletRows = [];
   if (codeRow?.code) {
     const { count, error: rErr } = await admin
       .from('aff_referrals')
@@ -64,11 +65,21 @@ export const GET = apiGuard(async function GET(req) {
       source_label: SOURCE_LABELS[r.source] || r.source,
       commission_display: formatCents(r.commission_cents),
     }));
+    // Balance/lifetime/paid aggregate over the WHOLE ledger, not just the
+    // 100-row history page above — summing the page undercounts anyone
+    // with more than 100 commissions (a wrong, smaller balance).
+    const { data: allRows, error: aErr } = await admin
+      .from('aff_commissions')
+      .select('commission_cents, status')
+      .eq('affiliate_user_id', userId)
+      .limit(20000);
+    if (aErr) throw aErr;
+    walletRows = allRows || [];
   }
 
   // Wallet view over the ledger (pure helper — balance = accrued only;
   // pending_cost rows never inflate it).
-  const { balance_cents, lifetime_cents, paid_cents, pending_count } = walletSummary(commissions);
+  const { balance_cents, lifetime_cents, paid_cents, pending_count } = walletSummary(walletRows);
   const progress = payoutProgress({ balance_cents });
   const origin = new URL(req.url).origin;
 

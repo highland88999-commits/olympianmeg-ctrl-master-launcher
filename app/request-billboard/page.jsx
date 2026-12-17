@@ -12,6 +12,12 @@
 //   staged ad from the manager and the builder wires it live.
 // Nothing here publishes to a live billboard on its own.
 //
+// Two doors, plainly: THIS is the public door (PLUTUS menu) — anyone
+// signed in requests, Merlin approves, they pay monthly from wallet
+// credit. Merlin's private ad suite (/ad-spaces, account + PIN
+// locked) is separate and is not linked from here; his house ads
+// are wired there free and never pay.
+//
 // Prices (settled rule, Merlin 2026-10-27): base $10 CAD/month
 // rotating face-slot, $25 CAD/month whole billboard solo, paid from
 // wallet credit. At 1,000,000 registered users prices become $50/$200
@@ -32,6 +38,7 @@ import { supabase } from '@/lib/supabase';
 import LoadWalletCard from '@/components/billboards/LoadWalletCard';
 import PriceNoticePopup from '@/components/billboards/PriceNoticePopup';
 import { SIZE_NOTICE, checkCreativeFit, fitRejectMessage, probeCreativeDimensions } from '@/lib/billboards/creative-fit';
+import { adSpacesWrapStyle } from '@/lib/billboards/wraps';
 
 const BASE = { rotating: 1000, solo: 2500 };
 const MILLION = { rotating: 5000, solo: 20000 };
@@ -271,13 +278,16 @@ export default function RequestBillboardPage() {
   const showUpcoming = Boolean(priceState?.noticeThresholdReached) && priceState?.tier !== 'million';
 
   return (
-    <main style={{ maxWidth: 720, margin: '0 auto', padding: '1.2rem', color: '#e8e6df' }}>
-      <h1 style={{ fontSize: '1.6rem', marginBottom: '0.4rem' }}>Request a Billboard</h1>
+    <main style={{ maxWidth: 720, margin: '0 auto', padding: '1.2rem', color: '#e8e6df', minHeight: '100dvh', ...adSpacesWrapStyle('request-billboard-backdrop') }}>
+      <div style={{ border: '1px solid #2a3352', borderRadius: 14, padding: '1rem 1.2rem', marginBottom: '1rem', background: '#0d1226', ...adSpacesWrapStyle('request-billboard-banner') }}>
+      <h1 style={{ fontSize: '1.6rem', margin: '0 0 0.4rem' }}>Request a Billboard</h1>
       <p style={{ color: '#8b91a8', lineHeight: 1.55, margin: '0 0 0.6rem' }}>
         Put your company on a tower billboard. Upload your creative, name your company,
         and paste the link the billboard should open. Merlin reviews every request, and
-        nothing goes live without his approval.
+        nothing goes live without his approval. This is the public door — Merlin
+        reviews in his private manager, and his own house ads never pay.
       </p>
+      </div>
       <p style={{ color: '#e8e6df', lineHeight: 1.55, margin: '0 0 0.6rem' }}>
         Rotating face-slot: <strong>{fmt(livePrices.rotating)} per month</strong> ·
         Whole billboard, solo: <strong>{fmt(livePrices.solo)} per month</strong> —
@@ -325,7 +335,7 @@ export default function RequestBillboardPage() {
 
       {signedIn && !notReady && (
         <>
-          <form onSubmit={submitRequest} style={{ border: '1px solid #2a3352', borderRadius: 14, padding: '1.2rem', marginBottom: '1.2rem', background: '#0d1226' }}>
+          <form onSubmit={submitRequest} style={{ border: '1px solid #2a3352', borderRadius: 14, padding: '1.2rem', marginBottom: '1.2rem', background: '#0d1226', ...adSpacesWrapStyle('request-billboard-panel') }}>
             <h2 style={{ margin: '0 0 0.8rem', fontSize: '1.15rem' }}>Your ad</h2>
             <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'end', marginBottom: '0.8rem' }}>
               <input
@@ -358,13 +368,13 @@ export default function RequestBillboardPage() {
               <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
                 <button
                   type="button" onClick={() => setPlan('rotating')}
-                  style={{ flex: 1, padding: '0.7rem', borderRadius: 8, border: '1px solid #2a3352', background: plan === 'rotating' ? '#fbbf24' : '#0b0e1a', color: plan === 'rotating' ? '#0b0e1a' : '#e8e6df', fontWeight: 700, cursor: 'pointer' }}
+                  style={{ flex: 1, padding: '0.7rem', borderRadius: 8, border: '1px solid #2a3352', background: plan === 'rotating' ? '#fbbf24' : '#0b0e1a', ...(plan === 'rotating' ? {} : adSpacesWrapStyle('billboard-plan-rotating')), color: plan === 'rotating' ? '#0b0e1a' : '#e8e6df', fontWeight: 700, cursor: 'pointer' }}
                 >
                   Rotating face-slot — {fmt(livePrices.rotating)}/mo
                 </button>
                 <button
                   type="button" onClick={() => setPlan('solo')}
-                  style={{ flex: 1, padding: '0.7rem', borderRadius: 8, border: '1px solid #2a3352', background: plan === 'solo' ? '#fbbf24' : '#0b0e1a', color: plan === 'solo' ? '#0b0e1a' : '#e8e6df', fontWeight: 700, cursor: 'pointer' }}
+                  style={{ flex: 1, padding: '0.7rem', borderRadius: 8, border: '1px solid #2a3352', background: plan === 'solo' ? '#fbbf24' : '#0b0e1a', ...(plan === 'solo' ? {} : adSpacesWrapStyle('billboard-plan-solo')), color: plan === 'solo' ? '#0b0e1a' : '#e8e6df', fontWeight: 700, cursor: 'pointer' }}
                 >
                   Whole billboard, solo — {fmt(livePrices.solo)}/mo
                 </button>
@@ -387,7 +397,7 @@ export default function RequestBillboardPage() {
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', marginBottom: '1.2rem' }}>
               {requests.map((r) => (
-                <div key={r.id} style={{ border: '1px solid #2a3352', borderRadius: 12, padding: '0.9rem', background: '#0d1226' }}>
+                <div key={r.id} style={{ border: '1px solid #2a3352', borderRadius: 12, padding: '0.9rem', background: '#0d1226', ...adSpacesWrapStyle('request-billboard-panel') }}>
                   <div style={{ fontWeight: 700 }}>{r.companyName}</div>
                   <div style={{ color: '#8b91a8', fontSize: '0.85rem' }}>
                     {r.plan === 'solo' ? 'Whole billboard, solo' : 'Rotating face-slot'} · {statusLabel(r.status)}
@@ -413,7 +423,7 @@ export default function RequestBillboardPage() {
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', marginBottom: '1.2rem' }}>
               {subscriptions.map((s) => (
-                <div key={s.id} style={{ border: '1px solid #2a3352', borderRadius: 12, padding: '0.9rem', background: '#0d1226' }}>
+                <div key={s.id} style={{ border: '1px solid #2a3352', borderRadius: 12, padding: '0.9rem', background: '#0d1226', ...adSpacesWrapStyle('request-billboard-panel') }}>
                   <div style={{ fontWeight: 700 }}>{s.companyName} — billboard {s.billboardNumber}</div>
                   <div style={{ color: '#8b91a8', fontSize: '0.85rem' }}>
                     {s.plan === 'solo' ? 'Whole billboard, solo' : 'Rotating face-slot'} · {fmt(s.priceCents)}/mo · {s.status}

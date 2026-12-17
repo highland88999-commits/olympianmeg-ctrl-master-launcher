@@ -12,6 +12,7 @@ import AphroIcon from '@/components/aphrodite/icons';
 import { AphroVideoBg, aphroPanel } from '@/components/aphrodite/ambience';
 import { PAGE_SIZE, pageOffset } from '@/lib/agora/format';
 import { classifyDbError, followingIdsFromRows } from '@/lib/agora/social';
+import { loadAuthorNames } from '@/lib/agora/authors';
 import { timeOfDay01, getDayNightPlace, requestDayNightPlace, dayNightFor } from '@/lib/day-night';
 import { AGORA_SEED, AGORA_WORLD_NAME } from '@/lib/agora/world';
 
@@ -185,15 +186,11 @@ export default function AgoraFeed() {
       const raw = data || [];
       const list = raw.slice(0, PAGE_SIZE);
       // Batch-load author display names.
-      const ids = [...new Set(list.map((p) => p.user_id))];
-      let nameMap = {};
-      if (ids.length) {
-        const { data: profiles } = await supabase
-          .from('agora_profiles')
-          .select('user_id, display_name')
-          .in('user_id', ids);
-        for (const p of profiles || []) nameMap[p.user_id] = p;
-      }
+      // Author names resolve Agora profile -> main Olympus
+      // profile -> handle (lib/agora/authors.js), so a poster
+      // with no Agora profile row still reads by their real
+      // profile name, never "Someone".
+      const nameMap = await loadAuthorNames(supabase, list.map((p) => p.user_id));
       const enriched = list.map((p) => ({ ...p, agora_profiles: nameMap[p.user_id] || null }));
       setPosts((prev) => (append ? [...prev, ...enriched] : enriched));
       setHasMore(raw.length > PAGE_SIZE);
@@ -240,7 +237,7 @@ export default function AgoraFeed() {
             </p>
           </div>
         </div>
-        <div className="relative overflow-hidden rounded-2xl border border-amber-400/25 bg-black" style={{ height: 'min(62dvh, 560px)', minHeight: 320 }}>
+        <div className="relative overflow-hidden rounded-2xl border border-amber-400/25 bg-black" style={{ height: 'min(52dvh, 560px)', minHeight: 300 }}>
           <AgoraScene
             worldKey={AGORA_SEED}
             timeOfDay={marketTime}
@@ -248,26 +245,34 @@ export default function AgoraFeed() {
             inputRef={marketInputRef}
           />
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="text-xs uppercase tracking-[0.2em] text-zinc-500">Time</span>
-          <input
-            type="range" min="0" max="1000" value={Math.round(marketTime * 1000)}
-            onChange={(e) => setManualMarketTime(Number(e.target.value) / 1000)}
-            aria-label="Time of day in the market"
-            className="w-36 accent-amber-400"
-          />
-          <span className="text-xs font-semibold tabular-nums text-white">
-            {timeString(marketTime)} · {timeLabel(marketTime)}{marketLiveTime ? ' · LIVE' : ' · MANUAL'}{marketClock ? ` · ${marketClock}` : ''}
-          </span>
-          {[['Dawn', 0.26], ['Day', 0.5], ['Dusk', 0.72], ['Night', 0.95]].map(([label, t]) => (
-            <MarketOrb key={label} label={label} active={!marketLiveTime && Math.abs(marketTime - t) < 0.01} onClick={() => setManualMarketTime(t)} />
-          ))}
-          <MarketOrb label="REAL TIME" active={marketLiveTime} onClick={resumeMarketLiveTime} />
-          <MarketOrb label="WALK" active={marketMode === 'walk'} onClick={() => setMarketMode('walk')} />
-          <MarketOrb label="ORBIT" active={marketMode === 'orbit'} onClick={() => setMarketMode('orbit')} />
+        {/* Two deliberate rows (Dec 16): time slider + readout,
+            then the orbs in one scrollable row. The right gutter
+            keeps both rows clear of the fixed VIDEO orb
+            (56px at right-12) on phones — nothing overlaps it. */}
+        <div className="mt-3 space-y-2 pr-[72px] sm:pr-0">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="shrink-0 text-xs uppercase tracking-[0.2em] text-zinc-500">Time</span>
+            <input
+              type="range" min="0" max="1000" value={Math.round(marketTime * 1000)}
+              onChange={(e) => setManualMarketTime(Number(e.target.value) / 1000)}
+              aria-label="Time of day in the market"
+              className="min-w-0 flex-1 accent-amber-400 sm:max-w-44"
+            />
+            <span className="shrink-0 text-xs font-semibold tabular-nums text-white">
+              {timeString(marketTime)} · {timeLabel(marketTime)}{marketLiveTime ? ' · LIVE' : ' · MANUAL'}{marketClock ? ` · ${marketClock}` : ''}
+            </span>
+          </div>
+          <div className="flex items-start gap-2 overflow-x-auto pb-1">
+            {[['Dawn', 0.26], ['Day', 0.5], ['Dusk', 0.72], ['Night', 0.95]].map(([label, t]) => (
+              <MarketOrb key={label} label={label} active={!marketLiveTime && Math.abs(marketTime - t) < 0.01} onClick={() => setManualMarketTime(t)} />
+            ))}
+            <MarketOrb label="REAL TIME" active={marketLiveTime} onClick={resumeMarketLiveTime} />
+            <MarketOrb label="WALK" active={marketMode === 'walk'} onClick={() => setMarketMode('walk')} />
+            <MarketOrb label="ORBIT" active={marketMode === 'orbit'} onClick={() => setMarketMode('orbit')} />
+          </div>
         </div>
       </div>
-      <div className="relative z-10 mx-auto max-w-3xl px-4 pb-24 pt-10">
+      <div className="relative z-10 mx-auto max-w-3xl pb-24 pl-4 pr-[76px] pt-10 sm:px-4">
         {/* Header art: town-square banner in a rose-gold frame */}
         <header className="mb-6 overflow-hidden rounded-2xl border border-rose-400/25 shadow-[0_0_40px_rgba(244,114,182,0.12)]">
           <div className="relative">

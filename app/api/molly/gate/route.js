@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { checkMollyPasscode } from '@/lib/molly/gate';
+import { checkMollyPasscode, MOLLY_GATE_HASH } from '@/lib/molly/gate';
 
 // Molly's door (server-side only).
 //
@@ -12,9 +12,6 @@ import { checkMollyPasscode } from '@/lib/molly/gate';
 // sandbox behind it holds no secrets by design (the real Molly stays
 // sealed in her own private repo), so there is nothing valuable to steal
 // past it.
-const MOLLY_GATE_HASH =
-  '731c883e561fe35d7c33b5c97f6e6d35ffda8f7b22e3fb64058a0b47ee4bd42a';
-
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function POST(req) {

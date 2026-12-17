@@ -8,7 +8,7 @@ import { apiGuard } from '@/lib/api-guard';
 import { getServiceClient } from '@/lib/economy/supabase';
 import { getUserFromRequest } from '@/lib/economy/auth';
 import { isAffiliateOwner, AFF_OWNER_EMAIL } from '@/lib/affiliates/server';
-import { formatCents } from '@/lib/affiliates';
+import { formatCents, AFF_MIN_PAYOUT_CENTS, isMissingAffiliateTable } from '@/lib/affiliates';
 
 export const GET = apiGuard(async function GET(req) {
   const admin = await getServiceClient();
@@ -24,7 +24,7 @@ export const GET = apiGuard(async function GET(req) {
     .order('created_at', { ascending: true })
     .limit(2000);
   if (cErr) {
-    if (cErr.code === '42P01') throw new Error('The affiliate service is not connected yet.');
+    if (isMissingAffiliateTable(cErr)) throw new Error('The affiliate service is not connected yet.');
     throw cErr;
   }
 
@@ -32,13 +32,19 @@ export const GET = apiGuard(async function GET(req) {
     .from('aff_commissions')
     .select('affiliate_user_id, commission_cents, status')
     .limit(20000);
-  if (mErr) throw mErr;
+  if (mErr) {
+    if (isMissingAffiliateTable(mErr)) throw new Error('The affiliate service is not connected yet.');
+    throw mErr;
+  }
 
   const { data: referrals, error: rErr } = await admin
     .from('aff_referrals')
     .select('affiliate_user_id')
     .limit(20000);
-  if (rErr) throw rErr;
+  if (rErr) {
+    if (isMissingAffiliateTable(rErr)) throw new Error('The affiliate service is not connected yet.');
+    throw rErr;
+  }
 
   const byUser = new Map();
   for (const c of codes || []) {
@@ -94,6 +100,14 @@ export const GET = apiGuard(async function GET(req) {
 
   const total_liability_cents = affiliates.reduce((s, r) => s + r.accrued_cents, 0);
   const total_pending = affiliates.reduce((s, r) => s + r.pending_count, 0);
+  const total_lifetime_cents = affiliates.reduce((s, r) => s + r.lifetime_cents, 0);
+  const total_paid_cents = affiliates.reduce((s, r) => s + r.paid_cents, 0);
+  const total_referred = affiliates.reduce((s, r) => s + r.referred_count, 0);
+  // Payouts owed = balances at/over the payout threshold. Wallet lock law:
+  // this is a liability readout only — money moves solely when the user
+  // moves/uses/accumulates it or Merlin runs the manual payout run.
+  const owed = affiliates.filter((r) => r.accrued_cents >= AFF_MIN_PAYOUT_CENTS);
+  const payouts_owed_cents = owed.reduce((s, r) => s + r.accrued_cents, 0);
 
   return Response.json({
     ok: true,
@@ -102,6 +116,15 @@ export const GET = apiGuard(async function GET(req) {
     total_liability_cents,
     total_liability_display: formatCents(total_liability_cents),
     total_pending_count: total_pending,
+    total_lifetime_cents,
+    total_lifetime_display: formatCents(total_lifetime_cents),
+    total_paid_cents,
+    total_paid_display: formatCents(total_paid_cents),
+    total_referred,
+    payouts_owed_count: owed.length,
+    payouts_owed_cents,
+    payouts_owed_display: formatCents(payouts_owed_cents),
+    payout_threshold_display: formatCents(AFF_MIN_PAYOUT_CENTS),
     affiliates: affiliates.sort((a, b) => b.accrued_cents - a.accrued_cents),
   });
 });

@@ -6,12 +6,15 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
+import { wrapBackground } from '@/lib/affiliates/wraps';
 
 export default function AffiliateAdminPage() {
   const [data, setData] = useState(null);
   const [denied, setDenied] = useState(false);
+  const [error, setError] = useState('');
 
-  useEffect(() => {
+  const load = () => {
+    setError('');
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (!session?.access_token) {
         setDenied(true);
@@ -25,13 +28,18 @@ export default function AffiliateAdminPage() {
             setDenied(true);
             return;
           }
-          const d = await r.json();
-          if (!d.ok) throw new Error(d.error || 'Could not load.');
+          const d = await r.json().catch(() => null);
+          if (!d || !d.ok) {
+            throw new Error((d && d.error) || 'Could not load the liability dashboard.');
+          }
           setData(d);
         })
-        .catch(() => setDenied(true));
-    });
-  }, []);
+        // A load failure is NOT "Not found" — only the owner gate says that.
+        .catch((e) => setError(e.message || 'Could not load the liability dashboard.'));
+    }).catch(() => setError('Could not check your session.'));
+  };
+
+  useEffect(load, []);
 
   if (denied) {
     return (
@@ -46,8 +54,18 @@ export default function AffiliateAdminPage() {
       <div className="max-w-5xl mx-auto px-4 pt-6 pb-24">
         <p className="text-xs tracking-[0.2em] uppercase text-[#3a86ff]">Plutus · Owner only</p>
         <h1 className="text-2xl font-black mt-1">Affiliate liability</h1>
+        <div aria-hidden="true" className="mt-4 h-16 rounded-2xl border border-red-400/20" style={wrapBackground('liability-banner')} />
 
-        {!data && <p className="mt-8 text-sm text-zinc-500">Loading…</p>}
+        {error && (
+          <div role="alert" className="mt-6 text-sm text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg p-3">
+            <p>{error}</p>
+            <button onClick={load} className="mt-2 min-h-[44px] px-4 rounded-lg border border-red-300/50 text-red-200 font-semibold">
+              Try again
+            </button>
+          </div>
+        )}
+
+        {!data && !error && <p className="mt-8 text-sm text-zinc-500">Loading…</p>}
 
         {data && (
           <>
@@ -70,7 +88,30 @@ export default function AffiliateAdminPage() {
                 </p>
                 <p className="text-[11px] uppercase tracking-wider text-zinc-500 mt-1">With balance</p>
               </div>
+              <div className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-4 text-center">
+                <p className="text-2xl font-black text-amber-300">{data.payouts_owed_display}</p>
+                <p className="text-[11px] uppercase tracking-wider text-zinc-500 mt-1">
+                  Payouts owed ({data.payouts_owed_count} at {data.payout_threshold_display}+)
+                </p>
+              </div>
+              <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 text-center">
+                <p className="text-2xl font-black">{data.total_referred}</p>
+                <p className="text-[11px] uppercase tracking-wider text-zinc-500 mt-1">People referred</p>
+              </div>
+              <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 text-center">
+                <p className="text-2xl font-black text-zinc-200">{data.total_lifetime_display}</p>
+                <p className="text-[11px] uppercase tracking-wider text-zinc-500 mt-1">Lifetime earned</p>
+              </div>
+              <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 text-center">
+                <p className="text-2xl font-black text-zinc-400">{data.total_paid_display}</p>
+                <p className="text-[11px] uppercase tracking-wider text-zinc-500 mt-1">Paid out</p>
+              </div>
             </div>
+            <p className="mt-3 text-[11px] text-zinc-500">
+              Wallet lock: balances accrue to each affiliate and move only when
+              they move, use, or accumulate them, or when you run payouts.
+              Nothing here pays out automatically.
+            </p>
 
             <h2 className="mt-8 text-sm font-bold uppercase tracking-[0.18em] text-zinc-400">
               All affiliates
