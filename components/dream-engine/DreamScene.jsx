@@ -223,6 +223,213 @@ function ObjectParts({ obj, register }) {
         <mesh position={[0, 1.7, 0]}><circleGeometry args={[1.32, 36]} />{M('mirror', { roughMul: 0.1, metalMul: 2 })}</mesh>
         <mesh position={[0, 0.15, 0]}><boxGeometry args={[1.1, 0.3, 0.5]} />{M('dark')}</mesh>
       </>);
+    case 'house':
+      return (<>
+        <mesh position={[0, 1.1, 0]}><boxGeometry args={[2.6, 2.2, 2.4]} />{M('main')}</mesh>
+        <mesh position={[0, 2.9, 0]} rotation={[0, Math.PI / 4, 0]}><coneGeometry args={[2.15, 1.5, 4]} />{M('dark')}</mesh>
+        <mesh position={[0, 0.85, 1.22]}><boxGeometry args={[0.65, 1.7, 0.08]} />{M('dark')}</mesh>
+        <mesh position={[-0.8, 1.45, 1.22]}><boxGeometry args={[0.55, 0.55, 0.08]} />{M('glow')}</mesh>
+        <mesh position={[0.8, 1.45, 1.22]}><boxGeometry args={[0.55, 0.55, 0.08]} />{M('glow')}</mesh>
+      </>);
+    case 'castle':
+      return (<>
+        <mesh position={[0, 1.5, 0]}><boxGeometry args={[3.6, 3, 3.2]} />{M('main')}</mesh>
+        {[[-1.8,-1.6],[1.8,-1.6],[-1.8,1.6],[1.8,1.6]].map(([x,z],i)=>(
+          <group key={i} position={[x,0,z]}>
+            <mesh position={[0,2.2,0]}><cylinderGeometry args={[0.65,0.75,4.4,10]} />{M('main')}</mesh>
+            <mesh position={[0,5,0]}><coneGeometry args={[0.95,1.3,10]} />{M('dark')}</mesh>
+          </group>))}
+        <mesh position={[0, 1, 1.62]}><boxGeometry args={[1, 2, 0.1]} />{M('dark')}</mesh>
+        <mesh position={[0, 3.6, 0]}><sphereGeometry args={[0.2, 8, 8]} />{M('glow')}</mesh>
+      </>);
+    case 'boat':
+      return (<>
+        <mesh position={[0, 0.55, 0]} rotation={[0, 0, 0]}><boxGeometry args={[3.6, 0.9, 1.5]} />{M('main')}</mesh>
+        <mesh position={[2, 0.7, 0]} rotation={[0, 0, -0.5]}><coneGeometry args={[0.75, 1.4, 4]} />{M('dark')}</mesh>
+        <mesh position={[0, 2.3, 0]}><cylinderGeometry args={[0.09, 0.12, 3.4, 8]} />{M('dark')}</mesh>
+        <mesh position={[0.75, 2.5, 0]} rotation={[0, 0, 0.15]}><planeGeometry args={[1.5, 2.4]} />{M('soft', { transparent: true, opacity: 0.92 })}</mesh>
+      </>);
+    case 'book':
+      return (<>
+        <mesh position={[0, 1.1, 0]} rotation={[-0.25, 0.3, 0]}><boxGeometry args={[1.7, 2.3, 0.35]} />{M('main')}</mesh>
+        <mesh position={[0.08, 1.1, 0.12]} rotation={[-0.25, 0.3, 0]}><boxGeometry args={[1.5, 2.1, 0.3]} />{M('soft')}</mesh>
+        <mesh position={[0, 2.45, 0]}><sphereGeometry args={[0.16, 8, 8]} />{M('glow')}</mesh>
+      </>);
+    case 'key':
+      return (<>
+        <mesh position={[0, 2.5, 0]}><torusGeometry args={[0.65, 0.16, 8, 24]} />{M('main', { metalMul: 1.4 })}</mesh>
+        <mesh position={[0, 1.2, 0]}><cylinderGeometry args={[0.14, 0.14, 1.9, 8]} />{M('main', { metalMul: 1.4 })}</mesh>
+        <mesh position={[0.35, 0.55, 0]}><boxGeometry args={[0.55, 0.22, 0.18]} />{M('main', { metalMul: 1.4 })}</mesh>
+        <mesh position={[0.3, 0.95, 0]}><boxGeometry args={[0.45, 0.2, 0.18]} />{M('main', { metalMul: 1.4 })}</mesh>
+      </>);
+    case 'eye':
+      return (<>
+        <mesh position={[0, 1.6, 0]} scale={[1.35, 0.85, 0.7]}><sphereGeometry args={[1.1, 20, 14]} />{M('soft')}</mesh>
+        <mesh position={[0, 1.6, 0.68]}><circleGeometry args={[0.48, 24]} />{M('main')}</mesh>
+        <mesh position={[0, 1.6, 0.72]}><circleGeometry args={[0.22, 20]} />{M('dark')}</mesh>
+        <mesh position={[0.14, 1.78, 0.76]}><circleGeometry args={[0.07, 10]} />{M('glow')}</mesh>
+      </>);
+    case 'moon':
+      return (<>
+        <mesh position={[0, 2, 0]}><sphereGeometry args={[1.5, 24, 18]} />{M('main')}</mesh>
+        <mesh position={[0.75, 2.25, 0.7]}><sphereGeometry args={[1.25, 20, 14]} />{M('dark', { transparent: true, opacity: 0.55 })}</mesh>
+      </>);
+    case 'sun':
+      return (<>
+        <mesh position={[0, 2.2, 0]}><sphereGeometry args={[1.35, 24, 18]} />{M('glow')}</mesh>
+        {Array.from({ length: 8 }, (_, i) => {
+          const a = (i / 8) * Math.PI * 2;
+          return (<mesh key={i} position={[Math.cos(a) * 2, 2.2 + Math.sin(a) * 2, 0]} rotation={[0, 0, a - Math.PI / 2]}>
+            <coneGeometry args={[0.24, 1.1, 6]} />{M('glow')}</mesh>);
+        })}
+      </>);
+    case 'star':
+      return (<>
+        <mesh position={[0, 2, 0]}><octahedronGeometry args={[1.15]} />{M('glow')}</mesh>
+        <mesh position={[0, 2, 0]} rotation={[0, Math.PI / 4, 0]} scale={[1, 1.5, 1]}><octahedronGeometry args={[0.8]} />{M('glow')}</mesh>
+      </>);
+    case 'heart':
+      return (<>
+        <mesh position={[-0.55, 2.15, 0]}><sphereGeometry args={[0.72, 16, 12]} />{M('main')}</mesh>
+        <mesh position={[0.55, 2.15, 0]}><sphereGeometry args={[0.72, 16, 12]} />{M('main')}</mesh>
+        <mesh position={[0, 1.15, 0]} rotation={[Math.PI, 0, 0]}><coneGeometry args={[1.15, 1.9, 16]} />{M('main')}</mesh>
+      </>);
+    case 'chair':
+      return (<>
+        <mesh position={[0, 1, 0]}><boxGeometry args={[1.3, 0.18, 1.2]} />{M('main')}</mesh>
+        <mesh position={[0, 2, -0.52]}><boxGeometry args={[1.3, 2, 0.16]} />{M('main')}</mesh>
+        {[[-0.55,-0.5],[0.55,-0.5],[-0.55,0.5],[0.55,0.5]].map(([x,z],i)=>(
+          <mesh key={i} position={[x,0.45,z]}><cylinderGeometry args={[0.09,0.09,0.95,8]} />{M('dark')}</mesh>))}
+      </>);
+    case 'table':
+      return (<>
+        <mesh position={[0, 1.35, 0]}><boxGeometry args={[2.6, 0.18, 1.6]} />{M('main')}</mesh>
+        {[[-1.15,-0.65],[1.15,-0.65],[-1.15,0.65],[1.15,0.65]].map(([x,z],i)=>(
+          <mesh key={i} position={[x,0.62,z]}><cylinderGeometry args={[0.1,0.1,1.25,8]} />{M('dark')}</mesh>))}
+        <mesh position={[0, 1.65, 0]}><sphereGeometry args={[0.2, 10, 10]} />{M('glow')}</mesh>
+      </>);
+    case 'lamp':
+      return (<>
+        <mesh position={[0, 1.5, 0]}><cylinderGeometry args={[0.09, 0.14, 3, 8]} />{M('dark')}</mesh>
+        <mesh position={[0, 3.25, 0]}><sphereGeometry args={[0.42, 14, 12]} />{M('glow')}</mesh>
+        <mesh position={[0, 0.08, 0]}><cylinderGeometry args={[0.4, 0.48, 0.16, 12]} />{M('dark')}</mesh>
+      </>);
+    case 'sword':
+      return (<>
+        <mesh position={[0, 2.2, 0]}><boxGeometry args={[0.22, 2.6, 0.06]} />{M('mirror', { metalMul: 1.6, roughMul: 0.4 })}</mesh>
+        <mesh position={[0, 3.75, 0]}><coneGeometry args={[0.16, 0.55, 4]} />{M('mirror')}</mesh>
+        <mesh position={[0, 0.85, 0]}><boxGeometry args={[1, 0.16, 0.22]} />{M('main', { metalMul: 1.4 })}</mesh>
+        <mesh position={[0, 0.4, 0]}><cylinderGeometry args={[0.1, 0.12, 0.8, 8]} />{M('dark')}</mesh>
+      </>);
+    case 'crown':
+      return (<>
+        <mesh position={[0, 1.2, 0]}><cylinderGeometry args={[1.15, 1.3, 0.85, 14, 1, true]} />{M('main', { metalMul: 1.5 })}</mesh>
+        {Array.from({ length: 6 }, (_, i) => {
+          const a = (i / 6) * Math.PI * 2;
+          return (<group key={i} position={[Math.cos(a) * 1.12, 1.95, Math.sin(a) * 1.12]}>
+            <mesh><coneGeometry args={[0.24, 0.75, 6]} />{M('main', { metalMul: 1.5 })}</mesh>
+            <mesh position={[0, 0.48, 0]}><sphereGeometry args={[0.13, 8, 8]} />{M('glow')}</mesh>
+          </group>);
+        })}
+      </>);
+    case 'flower':
+      return (<>
+        <mesh position={[0, 0.9, 0]}><cylinderGeometry args={[0.07, 0.1, 1.8, 7]} />{M('dark')}</mesh>
+        {Array.from({ length: 6 }, (_, i) => {
+          const a = (i / 6) * Math.PI * 2;
+          return (<mesh key={i} position={[Math.cos(a) * 0.55, 2, Math.sin(a) * 0.55]} scale={[1, 0.45, 1]}>
+            <sphereGeometry args={[0.42, 12, 10]} />{M('main')}</mesh>);
+        })}
+        <mesh position={[0, 2.05, 0]}><sphereGeometry args={[0.32, 12, 10]} />{M('glow')}</mesh>
+      </>);
+    case 'cloud':
+      return (<>
+        {[[0,1.8,0,1.25],[-1.1,1.55,0.2,0.9],[1.1,1.6,-0.15,0.95],[0.4,2.25,-0.3,0.85],[-0.5,1.35,0.5,0.75]].map(([x,y,z,r],i)=>(
+          <mesh key={i} position={[x,y,z]} scale={[1.25,0.72,1]}><sphereGeometry args={[r,16,12]} />{M('soft', { transparent: true, opacity: 0.94 })}</mesh>))}
+      </>);
+    case 'creature':
+      return (<>
+        <mesh position={[0, 1.05, 0]} scale={[1.35, 0.9, 0.85]}><sphereGeometry args={[0.95, 16, 12]} />{M('main')}</mesh>
+        <mesh position={[1.25, 1.55, 0]}><sphereGeometry args={[0.55, 14, 12]} />{M('main')}</mesh>
+        <mesh position={[1.05, 2.15, 0.28]}><coneGeometry args={[0.16, 0.5, 6]} />{M('dark')}</mesh>
+        <mesh position={[1.05, 2.15, -0.28]}><coneGeometry args={[0.16, 0.5, 6]} />{M('dark')}</mesh>
+        <mesh position={[1.72, 1.45, 0.2]}><sphereGeometry args={[0.09, 8, 8]} />{M('glow')}</mesh>
+        <mesh position={[1.72, 1.45, -0.2]}><sphereGeometry args={[0.09, 8, 8]} />{M('glow')}</mesh>
+        {[[-0.7,-0.4],[0.7,-0.4],[-0.7,0.4],[0.7,0.4]].map(([x,z],i)=>(
+          <mesh key={i} position={[x,0.35,z]}><cylinderGeometry args={[0.14,0.17,0.75,8]} />{M('dark')}</mesh>))}
+        <mesh position={[-1.35, 1.35, 0]} rotation={[0, 0, 0.8]}><cylinderGeometry args={[0.09, 0.14, 1, 7]} />{M('dark')}</mesh>
+      </>);
+    case 'vehicle':
+      return (<>
+        <mesh position={[0, 0.75, 0]}><boxGeometry args={[3.4, 0.85, 1.6]} />{M('main', { metalMul: 1.3, roughMul: 0.6 })}</mesh>
+        <mesh position={[-0.15, 1.45, 0]}><boxGeometry args={[1.8, 0.7, 1.45]} />{M('mirror', { roughMul: 0.3 })}</mesh>
+        {[[-1.15,-0.82],[1.15,-0.82],[-1.15,0.82],[1.15,0.82]].map(([x,z],i)=>(
+          <mesh key={i} position={[x,0.42,z]} rotation={[Math.PI/2,0,0]}><cylinderGeometry args={[0.42,0.42,0.24,14]} />{M('dark')}</mesh>))}
+        <mesh position={[1.72, 0.85, 0.45]}><sphereGeometry args={[0.14, 8, 8]} />{M('glow')}</mesh>
+        <mesh position={[1.72, 0.85, -0.45]}><sphereGeometry args={[0.14, 8, 8]} />{M('glow')}</mesh>
+      </>);
+    case 'figure':
+      return (<>
+        <mesh position={[0, 2.55, 0]}><sphereGeometry args={[0.42, 14, 12]} />{M('soft')}</mesh>
+        <mesh position={[0, 1.55, 0]}><cylinderGeometry args={[0.34, 0.48, 1.5, 10]} />{M('main')}</mesh>
+        <mesh position={[-0.62, 1.7, 0]} rotation={[0, 0, 0.5]}><cylinderGeometry args={[0.11, 0.13, 1.1, 7]} />{M('main')}</mesh>
+        <mesh position={[0.62, 1.7, 0]} rotation={[0, 0, -0.5]}><cylinderGeometry args={[0.11, 0.13, 1.1, 7]} />{M('main')}</mesh>
+        <mesh position={[-0.24, 0.45, 0]}><cylinderGeometry args={[0.14, 0.16, 0.95, 7]} />{M('dark')}</mesh>
+        <mesh position={[0.24, 0.45, 0]}><cylinderGeometry args={[0.14, 0.16, 0.95, 7]} />{M('dark')}</mesh>
+      </>);
+    case 'tent':
+      return (<>
+        <mesh position={[0, 1.15, 0]} rotation={[0, Math.PI / 4, 0]}><coneGeometry args={[1.9, 2.3, 4]} />{M('main')}</mesh>
+        <mesh position={[0, 0.75, 1.18]}><boxGeometry args={[0.8, 1.5, 0.08]} />{M('dark')}</mesh>
+        <mesh position={[0, 2.6, 0]}><sphereGeometry args={[0.14, 8, 8]} />{M('glow')}</mesh>
+      </>);
+    case 'lighthouse':
+      return (<>
+        <mesh position={[0, 2.6, 0]}><cylinderGeometry args={[0.75, 1.05, 5.2, 12]} />{M('soft')}</mesh>
+        <mesh position={[0, 3.4, 0]}><cylinderGeometry args={[0.88, 0.96, 0.9, 12]} />{M('main')}</mesh>
+        <mesh position={[0, 5.6, 0]}><cylinderGeometry args={[0.62, 0.62, 0.8, 10]} />{M('glow')}</mesh>
+        <mesh position={[0, 6.35, 0]}><coneGeometry args={[0.85, 0.8, 10]} />{M('dark')}</mesh>
+      </>);
+    case 'rainbow':
+      return (<>
+        {[2.6, 2.25, 1.9].map((r, i) => (
+          <mesh key={r} position={[0, 0.2, -i * 0.12]}><torusGeometry args={[r, 0.17, 8, 32, Math.PI]} />{M(i === 1 ? 'glow' : 'main', { transparent: true, opacity: 0.85 })}</mesh>
+        ))}
+      </>);
+    case 'egg':
+      return (<mesh position={[0, 1.15, 0]} scale={[0.85, 1.15, 0.85]}><sphereGeometry args={[1, 20, 16]} />{M('soft')}</mesh>);
+    case 'guitar':
+      return (<>
+        <mesh position={[0, 0.95, 0]} scale={[1, 1.15, 0.45]}><sphereGeometry args={[0.85, 16, 12]} />{M('main')}</mesh>
+        <mesh position={[0, 1.75, 0]} scale={[0.8, 0.9, 0.4]}><sphereGeometry args={[0.68, 16, 12]} />{M('main')}</mesh>
+        <mesh position={[0.45, 2.9, 0]} rotation={[0, 0, -0.28]}><boxGeometry args={[0.24, 1.9, 0.16]} />{M('dark')}</mesh>
+        <mesh position={[0, 1.25, 0.42]}><circleGeometry args={[0.3, 18]} />{M('dark')}</mesh>
+      </>);
+    case 'piano':
+      return (<>
+        <mesh position={[0, 1.25, 0]}><boxGeometry args={[2.8, 0.55, 1.7]} />{M('main')}</mesh>
+        <mesh position={[0, 1.62, 0.72]}><boxGeometry args={[2.5, 0.16, 0.42]} />{M('soft')}</mesh>
+        <mesh position={[-0.7, 2.05, -0.45]} rotation={[-0.5, 0, 0]}><boxGeometry args={[1.7, 0.14, 1.3]} />{M('dark')}</mesh>
+        {[[-1.2,-0.6],[1.2,-0.6],[0,0.65]].map(([x,z],i)=>(
+          <mesh key={i} position={[x,0.48,z]}><cylinderGeometry args={[0.1,0.13,1,8]} />{M('dark')}</mesh>))}
+      </>);
+    case 'windmill':
+      return (<>
+        <mesh position={[0, 2.4, 0]}><cylinderGeometry args={[0.95, 1.35, 4.8, 10]} />{M('main')}</mesh>
+        <mesh position={[0, 5.2, 0]}><coneGeometry args={[1.25, 1.1, 10]} />{M('dark')}</mesh>
+        {[0, 1, 2, 3].map((i) => {
+          const a = (i / 4) * Math.PI * 2 + 0.4;
+          return (<mesh key={i} position={[Math.cos(a) * 1.55, 4.7 + Math.sin(a) * 1.55, 0.85]} rotation={[0, 0, a]}>
+            <boxGeometry args={[2.3, 0.5, 0.08]} />{M('soft')}</mesh>);
+        })}
+      </>);
+    case 'waterfall':
+      return (<>
+        <mesh position={[-1.7, 2.2, 0]}><boxGeometry args={[1.2, 4.4, 1.6]} />{M('dark')}</mesh>
+        <mesh position={[1.7, 2.2, 0]}><boxGeometry args={[1.2, 4.4, 1.6]} />{M('dark')}</mesh>
+        <mesh position={[0, 2.1, 0.15]}><planeGeometry args={[2.2, 4.2]} />{M('main', { transparent: true, opacity: 0.82, roughMul: 0.3 })}</mesh>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.08, 0.9]}><circleGeometry args={[1.9, 24]} />{M('glow', { transparent: true, opacity: 0.65 })}</mesh>
+      </>);
     default:
       return (<mesh position={[0, 1, 0]}><boxGeometry args={[1, 2, 1]} />{M('main')}</mesh>);
   }

@@ -12,6 +12,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { LEXICON, lookupWord, searchLexicon } from '@/lib/dream-engine/lexicon/index';
+import { MATERIALS } from '@/lib/dream-engine/lexicon/materials';
+import { ARCH_FALLBACK, arScaleFor } from '@/lib/dream-engine/ar-scale';
 
 // ---------------------------------------------------------------------------
 // The 24 dream-object types, ported from components/dream-engine/DreamScene.jsx
@@ -52,6 +55,10 @@ const TYPE_STYLE = {
   candle: ['#f5e6c8', '#ff9a3c'], mirror: ['#dfe8ff', '#7dd7ff'],
 };
 
+function entryStyle(entry) {
+  const surf = MATERIALS[entry?.material] || {};
+  return [surf.color || '#6a5acd', surf.emissive || '#3b2a8f'];
+}
 function makeMats(color, emissive) {
   const c = new THREE.Color(color);
   const e = new THREE.Color(emissive);
@@ -96,9 +103,10 @@ function scaled(geoMesh, sx, sy, sz) {
   return geoMesh;
 }
 
-function buildDreamObject(type) {
+function buildDreamObject(rawType, entry = null) {
   initGeo();
-  const [color, emissive] = TYPE_STYLE[type] || ['#6a5acd', '#3b2a8f'];
+  const type = ARCH_FALLBACK[rawType] || rawType;
+  const [color, emissive] = entry ? entryStyle(entry) : (TYPE_STYLE[type] || ['#6a5acd', '#3b2a8f']);
   const M = makeMats(color, emissive);
   const g = new THREE.Group();
   const add = (m) => { g.add(m); return m; };
@@ -139,7 +147,7 @@ function buildDreamObject(type) {
       { const dg = new THREE.Group(); dg.position.set(-0.68, 0, 0.1); dg.rotation.y = 0.55;
         const panel = scaled(mesh(GEO.box, M.main, 0.68, 1.5, 0), 1.35, 3, 0.12); dg.add(panel);
         dg.add(scaled(mesh(GEO.sphere, M.glow, 1.15, 1.5, 0.12), 0.09, 0.09, 0.09)); g.add(dg); }
-      { const glow = mesh(GEO.plane, new THREE.MeshStandardMaterial({ color: new THREE.Color(emissive), emissive: new THREE.Color(emissive), emissiveIntensity: 0.9, transparent: true, opacity: 0.35 }), 0, 1.5, -0.25);
+      { const glow = mesh(GEO.plane, new THREE.MeshStandardMaterial({ color: new THREE.Color(emissive), emissive: new THREE.Color(emissive), emissiveIntensity: 0.9, transparent: true, opacity: 0.35, side: THREE.DoubleSide }), 0, 1.5, -0.25);
         glow.scale.set(1.5, 3, 1); add(glow); }
       break;
     case 'monolith': bx(1.2, 4.5, 0.45, 0, 2.25, 0); break;
@@ -187,7 +195,7 @@ function buildDreamObject(type) {
     case 'gate':
       cy(0.32, 0.4, 3.8, -1.6, 1.9, 0, 'main', 10); cy(0.32, 0.4, 3.8, 1.6, 1.9, 0, 'main', 10);
       bx(4.1, 0.45, 0.6, 0, 4, 0, 'dark');
-      { const veil = mesh(GEO.plane, new THREE.MeshStandardMaterial({ color: new THREE.Color(emissive), emissive: new THREE.Color(emissive), emissiveIntensity: 0.9, transparent: true, opacity: 0.4 }), 0, 1.9, 0);
+      { const veil = mesh(GEO.plane, new THREE.MeshStandardMaterial({ color: new THREE.Color(emissive), emissive: new THREE.Color(emissive), emissiveIntensity: 0.9, transparent: true, opacity: 0.4, side: THREE.DoubleSide }), 0, 1.9, 0);
         veil.scale.set(2.9, 3.6, 1); add(veil); }
       sp(0.16, -1.6, 4, 0, 'glow', 8, 8); sp(0.16, 1.6, 4, 0, 'glow', 8, 8);
       break;
@@ -204,7 +212,7 @@ function buildDreamObject(type) {
         add(mesh(GEO.octa, M.glow, 0, 1.15, 0)).scale.setScalar(0.3); }
       break;
     case 'water-plane': {
-      const w = mesh(new THREE.CircleGeometry(3, 28), new THREE.MeshStandardMaterial({ color: new THREE.Color(color), emissive: new THREE.Color(emissive), emissiveIntensity: 0.4, roughness: 0.25, metalness: 0.8, transparent: true, opacity: 0.85 }), 0, 0.06, 0);
+      const w = mesh(new THREE.CircleGeometry(3, 28), new THREE.MeshStandardMaterial({ color: new THREE.Color(color), emissive: new THREE.Color(emissive), emissiveIntensity: 0.4, roughness: 0.25, metalness: 0.8, transparent: true, opacity: 0.85, side: THREE.DoubleSide }), 0, 0.06, 0);
       w.rotation.x = -Math.PI / 2; add(w); break; }
     case 'mountain':
       cn(2.6, 4.2, 0, 2, 0, 'main', 7); cn(1.05, 1.5, 0, 3.55, 0, 'soft', 7);
@@ -366,7 +374,7 @@ function WebXRARView({ session, pickerRef, overlayHost, onExit, onFatal }) {
     const resizeSelected = (dir) => {
       const s = rt.selected;
       if (!s) return;
-      s.grp.scale.setScalar(THREE.MathUtils.clamp(s.grp.scale.x + dir * 0.15, 0.1, 2.5));
+      s.grp.scale.setScalar(THREE.MathUtils.clamp(s.grp.scale.x + dir * 0.06, 0.04, 0.9));
     };
     rt.resizeSelected = resizeSelected;
 
@@ -386,11 +394,12 @@ function WebXRARView({ session, pickerRef, overlayHost, onExit, onFatal }) {
     const placeObject = async () => {
       if (rt.dead || !reticle.visible || !rt.latestFrame) return;
       const t = pickerRef.current || 'crystal';
-      const grp = buildDreamObject(t);
-      grp.scale.setScalar(0.5);
+      const entry = lookupWord(t) || LEXICON.find((e) => e.archetype === t);
+      const grp = buildDreamObject(entry?.archetype || t, entry);
+      grp.scale.setScalar(arScaleFor(entry));
       grp.position.copy(reticle.position);
       grp.userData = {
-        type: t, name: TYPE_NAMES[t] || t,
+        type: t, name: entry?.word || TYPE_NAMES[t] || t,
         phase: Math.random() * 6, baseY: reticle.position.y, spin: true, anchored: false,
       };
       scene.add(grp);
@@ -593,18 +602,16 @@ function WebXRARView({ session, pickerRef, overlayHost, onExit, onFatal }) {
       {/* DOM overlay UI: shown where the browser grants dom-overlay, harmless elsewhere. */}
       <div style={{ position: 'absolute', inset: 0, zIndex: 5, pointerEvents: 'none' }}>
         <div style={{ position: 'absolute', top: 0, left: 0, right: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', pointerEvents: 'auto' }}>
-          <div style={{ color: '#fff', fontWeight: 800, fontSize: 15, textShadow: '0 1px 6px #000' }}>🥽 B.A.R.F. AR</div>
-          <button type="button" onClick={exitAR} style={{ background: 'rgba(15,23,42,0.75)', color: '#fff', border: '1px solid #475569', borderRadius: 999, padding: '8px 16px', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
-            ✕ Exit AR
-          </button>
+          <ExitOrb onClick={exitAR} />
+          <div style={{ color: '#fff', fontWeight: 800, fontSize: 15, textShadow: '0 1px 6px #000', paddingRight: 76 }}>Dream AR</div>
         </div>
         {hint && (
-          <div style={{ position: 'absolute', top: 52, left: 0, right: 0, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
+          <div style={{ position: 'absolute', top: 84, left: 0, right: 0, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
             <div style={{ background: 'rgba(15,23,42,0.8)', color: '#e9d5ff', padding: '8px 16px', borderRadius: 999, fontSize: 13, fontWeight: 600, maxWidth: '90%', textAlign: 'center' }}>{hint}</div>
           </div>
         )}
         {selName && (
-          <div style={{ position: 'absolute', bottom: 86, left: 0, right: 0, display: 'flex', justifyContent: 'center', pointerEvents: 'auto' }}>
+          <div style={{ position: 'absolute', bottom: 128, left: 0, right: 84, display: 'flex', justifyContent: 'center', pointerEvents: 'auto' }}>
             <div style={{ background: 'rgba(15,23,42,0.85)', border: '1px solid #475569', borderRadius: 16, padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 12 }}>
               <span style={{ color: '#f8fafc', fontWeight: 700, fontSize: 14 }}>{selName}</span>
               <button type="button" onClick={() => rtRef.current && rtRef.current.resizeSelected(-1)} style={{ background: '#334155', color: '#fff', border: 'none', borderRadius: 999, width: 34, height: 34, fontSize: 18, fontWeight: 800, cursor: 'pointer' }}>−</button>
@@ -613,29 +620,45 @@ function WebXRARView({ session, pickerRef, overlayHost, onExit, onFatal }) {
             </div>
           </div>
         )}
-        <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, padding: '10px 8px calc(10px + env(safe-area-inset-bottom))', background: 'linear-gradient(0deg, rgba(5,3,12,0.85), transparent)', pointerEvents: 'auto' }}>
-          <div style={{ color: '#c4b5fd', fontSize: 11, fontWeight: 700, textAlign: 'center', marginBottom: 6 }}>AIM THE RING AT A SURFACE, TAP TO PLACE ↓</div>
-          <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4, scrollbarWidth: 'none' }}>
-            {ALL_TYPES.map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setPicker(t)}
-                style={{
-                  flex: '0 0 auto', width: 56, height: 56, borderRadius: 14, fontSize: 24,
-                  background: pickType === t ? '#8b5cf6' : 'rgba(30,27,50,0.8)',
-                  border: pickType === t ? '2px solid #c4b5fd' : '1px solid #475569',
-                  cursor: 'pointer',
-                }}
-                aria-label={TYPE_NAMES[t]}
-              >
-                {TYPE_EMOJI[t]}
-              </button>
-            ))}
-          </div>
-        </div>
+        <LexiconTray value={pickType} onPick={setPicker} />
       </div>
     </div>
+  );
+}
+
+function LexiconTray({ value, onPick }) {
+  const [q, setQ] = useState('');
+  const results = searchLexicon(q, 30);
+  return (
+    <div style={{ position:'absolute', bottom:0, left:0, right:0, zIndex:6, padding:'8px 84px calc(8px + env(safe-area-inset-bottom)) 10px', background:'linear-gradient(0deg, rgba(5,3,12,0.88), transparent)' }}>
+      <div style={{ display:'flex', alignItems:'center', gap:10 }}>
+        <input value={q} onChange={(e)=>setQ(e.target.value)} placeholder="Search 647 words…"
+          style={{ flex:'0 1 180px', minWidth:110, padding:'9px 12px', borderRadius:999, border:'1px solid #475569', background:'rgba(15,23,42,0.85)', color:'#fff', fontSize:13, outline:'none' }} />
+        <span style={{ color:'#c4b5fd', fontSize:11, fontWeight:700 }}>TAP SPACE TO PLACE · TRUE SIZE</span>
+      </div>
+      <div style={{ display:'flex', gap:10, overflowX:'auto', padding:'8px 2px 2px', scrollbarWidth:'none' }}>
+        {results.map((e) => (
+          <span key={e.word} style={{ flex:'0 0 auto', display:'flex', flexDirection:'column', alignItems:'center', gap:2, width:56 }}>
+            <button type="button" onClick={() => onPick(e.word)} aria-label={e.word}
+              style={{ width:50, height:50, borderRadius:'50%', fontSize:21, cursor:'pointer',
+                background: value === e.word ? 'radial-gradient(circle at 35% 30%,#ffd98a,#b97e2e)' : 'radial-gradient(circle at 35% 30%,#4a3a8f,#1c1444)',
+                color:'#ffe9b0', border:'1px solid rgba(255,217,138,0.6)', padding:0 }}>
+              {TYPE_EMOJI[ARCH_FALLBACK[e.archetype] || e.archetype] || '✦'}
+            </button>
+            <span style={{ fontSize:9, color:'#e9d5ff', maxWidth:56, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{e.word}</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+function ExitOrb({ onClick }) {
+  return (
+    <span style={{ display:'flex', flexDirection:'column', alignItems:'center', gap:2, width:52 }}>
+      <button type="button" onClick={onClick} aria-label="Exit AR"
+        style={{ width:46, height:46, borderRadius:'50%', border:'1px solid rgba(255,217,138,0.6)', background:'radial-gradient(circle at 35% 30%,#4a3a8f,#1c1444)', color:'#ffe9b0', fontSize:17, cursor:'pointer', padding:0 }}>✕</button>
+      <span style={{ fontSize:8.5, letterSpacing:'.12em', color:'#e9d5ff' }}>EXIT</span>
+    </span>
   );
 }
 
@@ -702,6 +725,19 @@ export default function DreamARPage() {
         ? 'Turn your phone to look around — dream objects float in your room.'
         : 'Motion sensors off — drag to look around instead.');
     setTimeout(() => setHint(''), 5000);
+  };
+
+  const enableMotion = async () => {
+    try {
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        const res = await DeviceOrientationEvent.requestPermission();
+        if (res === 'granted') { setGyroOn(true); setHint('Motion on — turn your phone to look around.'); }
+        else setHint('Motion refused — drag to look around instead.');
+      } else if (typeof DeviceOrientationEvent !== 'undefined') {
+        setGyroOn(true); setHint('Motion on — turn your phone to look around.');
+      } else setHint('No motion sensors here — drag to look around.');
+    } catch (e) { setHint('Motion unavailable — drag to look around instead.'); }
+    setTimeout(() => setHint(''), 4000);
   };
 
   const stopAR = () => {
@@ -779,11 +815,10 @@ export default function DreamARPage() {
     startTypes.forEach((t, i) => {
       const grp = buildDreamObject(t);
       const ang = (i / startTypes.length) * Math.PI * 2 + 0.4;
-      const dist = 3.5 + (i % 3) * 1.8;
-      grp.position.set(Math.sin(ang) * dist, 1.2 + (i % 2) * 1.1, -Math.cos(ang) * dist);
+      const dist = 3.2 + (i % 3) * 0.9;
+      grp.position.set(Math.sin(ang) * dist, 0.15, -Math.cos(ang) * dist);
       grp.rotation.y = -ang;
-      const s = 0.8 + (i % 3) * 0.35;
-      grp.scale.setScalar(s);
+      grp.scale.setScalar(arScaleFor(lookupWord(t)));
       grp.userData = { type: t, name: TYPE_NAMES[t], phase: i * 1.7, baseY: grp.position.y, spin: i % 2 === 0 };
       scene.add(grp);
       dreamObjs.push(grp);
@@ -847,15 +882,16 @@ export default function DreamARPage() {
       const dir = new THREE.Vector3();
       camera.getWorldDirection(dir);
       const t = stateRef.current?.pickerType || 'crystal';
-      const grp = buildDreamObject(t);
-      grp.position.copy(camera.position).addScaledVector(dir, 4);
-      grp.position.y = Math.max(0.8, grp.position.y);
-      grp.scale.setScalar(1);
-      grp.userData = { type: t, name: TYPE_NAMES[t], phase: Math.random() * 6, baseY: grp.position.y, spin: true };
+      const entry = lookupWord(t);
+      const grp = buildDreamObject(entry?.archetype || t, entry);
+      grp.position.copy(camera.position).addScaledVector(dir, 2.8);
+      grp.position.y = Math.max(0.1, Math.min(grp.position.y - 0.6, 1.2));
+      grp.scale.setScalar(arScaleFor(entry));
+      grp.userData = { type: t, name: entry?.word || TYPE_NAMES[t] || t, phase: Math.random() * 6, baseY: grp.position.y, spin: true };
       scene.add(grp);
       dreamObjs.push(grp);
-      setSelected({ type: t, name: TYPE_NAMES[t], ref: grp });
-      setHint(`${TYPE_NAMES[t]} placed — tap it to resize.`);
+      setSelected({ type: t, name: entry?.word || TYPE_NAMES[t] || t, ref: grp });
+      setHint(`${entry?.word || TYPE_NAMES[t] || t} placed — tap it to resize.`);
       setTimeout(() => setHint(''), 3000);
     };
     canvas.addEventListener('pointerdown', onPointerDown);
@@ -901,7 +937,7 @@ export default function DreamARPage() {
       // Dreamlike drift: bob + slow spin.
       for (const g of dreamObjs) {
         const u = g.userData;
-        g.position.y = u.baseY + Math.sin(t * 0.7 + u.phase) * 0.25;
+        g.position.y = u.baseY + Math.sin(t * 0.7 + u.phase) * 0.06;
         if (u.spin) g.rotation.y += 0.003;
       }
 
@@ -936,7 +972,7 @@ export default function DreamARPage() {
     const s = selected?.ref;
     if (!s) return;
     const cur = s.scale.x;
-    s.scale.setScalar(THREE.MathUtils.clamp(cur + dir * 0.25, 0.3, 4));
+    s.scale.setScalar(THREE.MathUtils.clamp(cur + dir * 0.08, 0.05, 1.1));
   };
 
   return (
@@ -968,6 +1004,7 @@ export default function DreamARPage() {
               <button type="button" onClick={() => enterAR(false)} style={{ marginTop: 6, background: '#8b5cf6', color: '#fff', border: 'none', borderRadius: 999, padding: '14px 36px', fontSize: 17, fontWeight: 800, cursor: 'pointer' }}>
                 Enter AR
               </button>
+              <div style={{ color:'#94a3b8', fontSize:12.5, maxWidth:320 }}>Camera and motion permission are asked when you enter. Objects appear at true room size.</div>
               {xrSupported && (
                 <button type="button" onClick={() => enterAR(true)} style={{ background: 'transparent', color: '#94a3b8', border: '1px solid #475569', borderRadius: 999, padding: '10px 22px', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
                   Use look-around mode instead
@@ -998,22 +1035,29 @@ export default function DreamARPage() {
         <>
           {/* Top bar */}
           <div style={{ position: 'absolute', top: 0, left: 0, right: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', zIndex: 5 }}>
-            <div style={{ color: '#fff', fontWeight: 800, fontSize: 15, textShadow: '0 1px 6px #000' }}>🥽 Dream AR {gyroOn ? '' : '(drag to look)'}</div>
-            <button type="button" onClick={stopAR} style={{ background: 'rgba(15,23,42,0.75)', color: '#fff', border: '1px solid #475569', borderRadius: 999, padding: '8px 16px', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
-              ✕ Exit AR
-            </button>
+            <ExitOrb onClick={stopAR} />
+            <div style={{ color: '#fff', fontWeight: 800, fontSize: 15, textShadow: '0 1px 6px #000', paddingRight: 76 }}>Dream AR {gyroOn ? '' : '(drag to look)'}</div>
           </div>
 
           {/* Hint toast */}
           {hint && (
-            <div style={{ position: 'absolute', top: 52, left: 0, right: 0, display: 'flex', justifyContent: 'center', zIndex: 5, pointerEvents: 'none' }}>
+            <div style={{ position: 'absolute', top: 84, left: 0, right: 0, display: 'flex', justifyContent: 'center', zIndex: 5, pointerEvents: 'none' }}>
               <div style={{ background: 'rgba(15,23,42,0.8)', color: '#e9d5ff', padding: '8px 16px', borderRadius: 999, fontSize: 13, fontWeight: 600, maxWidth: '90%', textAlign: 'center' }}>{hint}</div>
             </div>
           )}
 
+          {!gyroOn && (
+            <div style={{ position:'absolute', top:128, left:12, zIndex:6 }}>
+              <span style={{ display:'flex', flexDirection:'column', alignItems:'center', gap:2, width:58 }}>
+                <button type="button" onClick={enableMotion} aria-label="Enable motion"
+                  style={{ width:50, height:50, borderRadius:'50%', border:'1px solid rgba(255,217,138,0.7)', background:'radial-gradient(circle at 35% 30%,#ffd98a,#b97e2e)', color:'#1a1030', fontSize:19, cursor:'pointer', padding:0 }}>◎</button>
+                <span style={{ fontSize:8.5, letterSpacing:'.1em', color:'#fff', textShadow:'0 1px 4px #000' }}>MOTION</span>
+              </span>
+            </div>
+          )}
           {/* Selected object panel */}
           {selected && (
-            <div style={{ position: 'absolute', bottom: 86, left: 0, right: 0, display: 'flex', justifyContent: 'center', zIndex: 5 }}>
+            <div style={{ position: 'absolute', bottom: 128, left: 0, right: 84, display: 'flex', justifyContent: 'center', zIndex: 5 }}>
               <div style={{ background: 'rgba(15,23,42,0.85)', border: '1px solid #475569', borderRadius: 16, padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 12 }}>
                 <span style={{ color: '#f8fafc', fontWeight: 700, fontSize: 14 }}>{TYPE_EMOJI[selected.type]} {selected.name}</span>
                 <button type="button" onClick={() => resizeSelected(-1)} style={{ background: '#334155', color: '#fff', border: 'none', borderRadius: 999, width: 34, height: 34, fontSize: 18, fontWeight: 800, cursor: 'pointer' }}>−</button>
@@ -1023,28 +1067,7 @@ export default function DreamARPage() {
             </div>
           )}
 
-          {/* Object picker */}
-          <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, zIndex: 5, padding: '10px 8px calc(10px + env(safe-area-inset-bottom))', background: 'linear-gradient(0deg, rgba(5,3,12,0.85), transparent)' }}>
-            <div style={{ color: '#c4b5fd', fontSize: 11, fontWeight: 700, textAlign: 'center', marginBottom: 6 }}>TAP EMPTY SPACE TO PLACE ↓</div>
-            <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4, scrollbarWidth: 'none' }}>
-              {ALL_TYPES.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => { setPickerType(t); setHint(`${TYPE_NAMES[t]} picked — tap empty space to place it.`); setTimeout(() => setHint(''), 2500); }}
-                  style={{
-                    flex: '0 0 auto', width: 56, height: 56, borderRadius: 14, fontSize: 24,
-                    background: pickerType === t ? '#8b5cf6' : 'rgba(30,27,50,0.8)',
-                    border: pickerType === t ? '2px solid #c4b5fd' : '1px solid #475569',
-                    cursor: 'pointer',
-                  }}
-                  aria-label={TYPE_NAMES[t]}
-                >
-                  {TYPE_EMOJI[t]}
-                </button>
-              ))}
-            </div>
-          </div>
+          <LexiconTray value={pickerType} onPick={(w) => { setPickerType(w); setHint(`${w} picked — tap empty space to place it at true size.`); setTimeout(() => setHint(''), 2500); }} />
         </>
       )}
     </div>

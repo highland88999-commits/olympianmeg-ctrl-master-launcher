@@ -21,6 +21,7 @@ import {
   GROUND_TYPES,
   PARTICLE_TYPES,
 } from '@/lib/dream-engine/schema';
+import { parseDream, directDream } from '@/lib/dream-engine/parser';
 
 const GEMINI_MODEL = 'gemini-3.8-flash';
 const MAX_PROMPT_CHARS = 1200;
@@ -215,21 +216,17 @@ export async function POST(req) {
     return NextResponse.json({ error: 'Directing needs the current scene.' }, { status: 400 });
   }
 
-  const { scene, error, attempts } = await callInterpreter({ prompt, instruction, currentScene });
-
-  if (!scene) {
-    // Graceful degradation: the sandbox still opens on the default dreamscape,
-    // and the UI tells the dreamer the Interpreter is unavailable.
-    return NextResponse.json({
-      scene: normalizeScene(DEFAULT_SCENE),
-      fallback: true,
-      error,
-      message:
-        error === 'no_key'
-          ? 'The Interpreter is asleep (no Gemini key on the server). Showing the threshold dreamscape.'
-          : `The Interpreter could not shape that dream [${(attempts && attempts.length ? attempts.join(' > ') : error) || 'unknown'}]. Showing the threshold dreamscape — try again.`,
-    });
+  // Local lexicon first: fully functional with no key and no web.
+  // Gemini enhancement only when explicitly requested (body.enhance).
+  if (body?.enhance === true) {
+    const { scene, error, attempts } = await callInterpreter({ prompt, instruction, currentScene });
+    if (scene) return NextResponse.json({ scene, fallback: false, enhanced: true });
+    const local = instruction ? directDream(instruction, currentScene) : parseDream(prompt);
+    return NextResponse.json({ scene: local.scene, fallback: false, local: true,
+      matched: local.matched, unknown: local.unknown, coverage: local.coverage,
+      message: `Enhancement unavailable (${error || 'unknown'}); built locally instead.` });
   }
-
-  return NextResponse.json({ scene, fallback: false });
+  const local = instruction ? directDream(instruction, currentScene) : parseDream(prompt);
+  return NextResponse.json({ scene: local.scene, fallback: false, local: true,
+    matched: local.matched, unknown: local.unknown, coverage: local.coverage, note: local.note });
 }
