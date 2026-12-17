@@ -57,3 +57,7 @@ Either way the contract is the same: provision → store the session/container i
 in `container_ref` → flip status to `running` when the runtime reports healthy
 → hand the launch route a real stream endpoint. Until that decision lands,
 everything above stays honest and waiting.
+
+## Update 2026-12-17 — cheapest-server prep (staged, not provisioned)
+
+Chosen: OVHcloud VPS-2 Beauharnois, from $11.64 CAD/mo, under $40 CAD. Full comparison, runbook and ready-to-run stack in `ops/cloud-phone/` (redroid + ws-scrcpy-web + Caddy). Status: ready, awaiting Merlin yes to provision. No spend, no signup.

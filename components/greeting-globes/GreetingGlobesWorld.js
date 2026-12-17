@@ -87,6 +87,47 @@ function makePlaqueTexture(THREE, line1, line2) {
   return new THREE.CanvasTexture(canvas);
 }
 
+// Fallback disc art (Merlin, Dec 17, 2026): a globe with no
+// photo/video used to show a blank cream circle — empty art.
+// The disc now carries a designed gradient in the occasion's
+// colours with the recipient's initials, so it is never blank
+// or black. A real photo/video texture replaces it on load.
+export function makeFallbackDiscTexture(THREE, recipientName, palette) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const sky = (palette && palette.sky) || '#ffe9a8';
+  const accent = (palette && palette.accent) || '#b8860b';
+  const g = ctx.createRadialGradient(96, 84, 12, 128, 128, 150);
+  g.addColorStop(0, sky);
+  g.addColorStop(0.62, accent);
+  g.addColorStop(1, '#241a08');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = 'rgba(255,243,214,0.85)';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(128, 128, 112, 0, Math.PI * 2);
+  ctx.stroke();
+  const parts = String(recipientName || '').trim().split(/\s+/).filter(Boolean);
+  const initials = parts.length
+    ? parts.slice(0, 2).map((w) => w[0]).join('').toUpperCase()
+    : '◆';
+  ctx.fillStyle = '#fff7e0';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0,0,0,0.55)';
+  ctx.shadowBlur = 10;
+  ctx.font = '900 84px Georgia, serif';
+  ctx.fillText(initials, 128, 122);
+  ctx.shadowBlur = 0;
+  ctx.font = '700 22px Georgia, serif';
+  ctx.fillStyle = 'rgba(255,243,214,0.92)';
+  ctx.fillText('✦ ✦ ✦', 128, 196);
+  return new THREE.CanvasTexture(canvas);
+}
+
 function makeTitleTexture(THREE, title) {
   // The hall's title band: sized to fit the words — no cutoff words
   // (the Krampus title rule, Dec 2 ~05:31).
@@ -574,7 +615,11 @@ function buildFallingPoints(THREE, kit) {
  */
 export function buildGreetingGlobeMesh(THREE, opts) {
   const { position, faceX, faceZ, globe, glowTexture } = opts;
-  const kit = sceneKitFor(globe.category, globe.variant || 0);
+  const kit = sceneKitFor(globe.category, globe.variant || 0) || {
+    key: globe.category || 'greeting', label: 'Greeting', scene: 'stage',
+    palette: { sky: '#ffe9a8', ground: '#fff3d6', accent: '#b8860b', glow: 0xffd700 },
+    fall: 'snow', fallColor: 0xffffff, fallSpeed: 0.15, fallDensity: 1, variant: 0,
+  };
   const group = new THREE.Group();
   group.position.set(position.x, 0, position.z);
 
@@ -627,7 +672,10 @@ export function buildGreetingGlobeMesh(THREE, opts) {
   // loads keeps its disc).
   const disc = new THREE.Mesh(
     new THREE.CircleGeometry(0.32, 24),
-    new THREE.MeshBasicMaterial({ color: 0xfff3d6, transparent: true, opacity: 0.92, side: THREE.DoubleSide }),
+    new THREE.MeshBasicMaterial({
+      map: makeFallbackDiscTexture(THREE, globe.recipientName || kit.label, kit.palette),
+      transparent: true, opacity: 0.96, side: THREE.DoubleSide,
+    }),
   );
   disc.position.set(0, BASE_H + GLOBE_R, 0);
   disc.rotation.y = yaw;

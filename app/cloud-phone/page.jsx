@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { CLOUD_PHONE_CATALOG, CATALOG_SOURCES } from "@/lib/cloud-phone/catalog";
 import AchievementBanner from "@/components/achievements/AchievementBanner";
+import { CLOUD_PHONE_SERVER, APP_ACCESS } from "@/lib/cloud-phone/server-choice";
 
 /**
  * Cloud Phone — one thin client on the user's phone; every app runs as the
@@ -415,6 +416,33 @@ export default function CloudPhonePage() {
           ))}
         </div>
 
+
+        {/* Architecture + honest limits + chosen server (2026-12-17 prep).
+            Solid card, no wrap art behind text: no ghost/double-text. */}
+        <section style={{ ...card, padding: "1rem 1.1rem", marginBottom: "1.5rem" }} aria-label="How Cloud Phone works and its limits">
+          <h2 style={{ fontSize: "1.1rem", fontWeight: 800, margin: "0 0 0.6rem" }}>Every app, one window — honestly</h2>
+          <p style={{ color: "#9fb0c9", fontSize: "0.9rem", lineHeight: 1.65, margin: "0 0 0.75rem" }}>
+            Your apps run in your own Android on our server and stream here as a picture;
+            your taps go back the same way. Whatever provider an app comes from, if it has
+            an Android, web, or PWA version, it can live here.
+          </p>
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
+            {APP_ACCESS.map((a) => (
+              <div key={a.kind} style={{ display: "flex", gap: "0.6rem", alignItems: "flex-start" }}>
+                <span aria-hidden="true" style={{ flexShrink: 0, fontWeight: 800, color: a.works ? "#34d399" : "#fbbf24" }}>{a.works ? "✓" : "✕"}</span>
+                <span style={{ fontSize: "0.88rem", lineHeight: 1.55, color: "#cbd5e1", minWidth: 0 }}>
+                  <strong>{a.kind}:</strong> {a.note}
+                </span>
+              </div>
+            ))}
+          </div>
+          <div style={{ marginTop: "0.9rem", borderTop: "1px solid rgba(147,197,253,0.16)", paddingTop: "0.8rem", fontSize: "0.88rem", lineHeight: 1.65, color: "#9fb0c9" }}>
+            <div><strong style={{ color: "#e8eef7" }}>Chosen server:</strong> {CLOUD_PHONE_SERVER.provider} {CLOUD_PHONE_SERVER.plan}, {CLOUD_PHONE_SERVER.region} — {CLOUD_PHONE_SERVER.vcpu} vCPU / {CLOUD_PHONE_SERVER.ramGb} GB RAM / {CLOUD_PHONE_SERVER.diskGb} GB {CLOUD_PHONE_SERVER.diskType}, {CLOUD_PHONE_SERVER.bandwidth}.</div>
+            <div><strong style={{ color: "#e8eef7" }}>Cost:</strong> from ${CLOUD_PHONE_SERVER.priceFromCadMonthly.toFixed(2)} CAD/mo (checked 2026-12-17; month-to-month ≈ ${CLOUD_PHONE_SERVER.approxCadMonthlyAtUsRate.toFixed(2)} CAD) — under $40 CAD/mo. No GPU at this price: everyday apps fine at 720p, 3D games slow.</div>
+            <div><strong style={{ color: "#fbbf24" }}>Setup status:</strong> {CLOUD_PHONE_SERVER.status}. Nothing has been bought or provisioned yet.</div>
+          </div>
+        </section>
+
         {/* Storage meter */}
         <div style={{ ...card, padding: "1rem 1.1rem", marginBottom: "1.5rem" }}>
           <div style={{ display: "flex", alignItems: "baseline", gap: "0.6rem" }}>
@@ -551,7 +579,7 @@ export default function CloudPhonePage() {
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))",
+                gridTemplateColumns: "repeat(auto-fill, minmax(min(240px, 100%), 1fr))",
                 gap: "0.75rem",
               }}
             >

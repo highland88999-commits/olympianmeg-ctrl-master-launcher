@@ -30,12 +30,12 @@ export const GET = apiGuard(async function GET(req) {
   // CAD credit for services (billboard ads) — a SEPARATE balance from
   // the earnings wallet above and from gold/aether. Missing tables
   // answer ready:false (the wallet shows "being set up"), never an error.
-  let credit = { balance_cents: 0, currency: 'cad', ready: false };
+  let credit = { balance_cents: 0, currency: 'cad', ready: false, reason: 'Wallet credit is being set up — your CAD balance will show here once it is ready.' };
   try {
     const row = await getOrCreateCreditBalance(admin, user.id);
-    credit = { balance_cents: Math.round(Number(row.balance_cents) || 0), currency: 'cad', ready: true };
+    credit = { balance_cents: Math.round(Number(row.balance_cents) || 0), currency: 'cad', ready: true, reason: null };
   } catch {
-    credit = { balance_cents: 0, currency: 'cad', ready: false };
+    credit = { balance_cents: 0, currency: 'cad', ready: false, reason: 'Wallet credit is being set up — your CAD balance will show here once it is ready.' };
   }
 
   // Every in-game currency, read from the SAME ledgers the profile
@@ -45,19 +45,28 @@ export const GET = apiGuard(async function GET(req) {
   // source is best-effort: unread = null (page shows —), never a
   // fake zero; zero only when the ledger says zero.
   const currencies = { gold: null, aether: null, souls: null, bars: null };
-  try { currencies.gold = await getBalance(user.id, admin); } catch { /* stays null */ }
-  try { currencies.aether = await getAetherBalance(user.id, admin); } catch { /* stays null */ }
-  try { currencies.souls = (await getSoulBalance(user.id, admin)).balance; } catch { /* stays null */ }
+  // Plain-words reason beside every dash (Dec 17, 2026): a null
+  // balance says WHY it could not be read, never a bare dash
+  // and never a fake zero.
+  const currencyReasons = { gold: null, aether: null, souls: null, bars: null };
+  try { currencies.gold = await getBalance(user.id, admin); } catch { currencyReasons.gold = 'Gold ledger could not be read just now.'; }
+  try { currencies.aether = await getAetherBalance(user.id, admin); } catch { currencyReasons.aether = 'Aether ledger could not be read just now.'; }
+  try { currencies.souls = (await getSoulBalance(user.id, admin)).balance; } catch { currencyReasons.souls = 'Souls ledger could not be read just now.'; }
   try {
     const row = await loadRefineryRow(user.id, admin);
     if (row && row.game_state) {
       currencies.bars = Math.max(0, Math.floor(Number(row.game_state.bars) || 0));
+    } else {
+      // No refinery save yet = no bars refined yet. That is a
+      // real zero the ledger can stand behind, not a dash.
+      currencies.bars = 0;
     }
-  } catch { /* stays null */ }
+  } catch { currencyReasons.bars = 'Refinery bars could not be read just now.'; }
 
   return Response.json({
     ok: true,
     currencies,
+    currency_reasons: currencyReasons,
     wallet: {
       balance_cents: wallet.balance_cents,
       held_cents: wallet.held_cents,

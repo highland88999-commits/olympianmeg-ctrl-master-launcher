@@ -98,6 +98,7 @@ export default function WalletPage() {
   const [creditTxns, setCreditTxns] = useState([]);
   const [priceNotice, setPriceNotice] = useState(null);
   const [currencies, setCurrencies] = useState(null);
+  const [currencyReasons, setCurrencyReasons] = useState(null);
   const pack = useBackpack();
   const [popupBusy, setPopupBusy] = useState(false);
 
@@ -111,6 +112,7 @@ export default function WalletPage() {
       setRelease(s.payout_release || null);
       setCredit(s.credit || null);
       setCurrencies(s.currencies || null);
+      setCurrencyReasons(s.currency_reasons || null);
       // Wallet credit history + billboard price notice: best-effort —
       // the wallet must load even when these tables are not set up.
       try {
@@ -333,7 +335,7 @@ export default function WalletPage() {
             <div style={{ color: '#8b91a8', fontSize: '0.85rem', letterSpacing: '0.06em' }}>
               {lock?.locked ? '🔒 ACCUMULATING BALANCE' : 'AVAILABLE BALANCE'}
             </div>
-            <div style={{ fontSize: '3rem', fontWeight: 800, color: '#34d399', margin: '0.3rem 0' }}>
+            <div style={{ fontSize: '3rem', fontWeight: 800, color: '#34d399', margin: '0.3rem 0', fontVariantNumeric: 'tabular-nums' }}>
               {fmt(summary.available_cents)}
             </div>
             <div style={{ display: 'flex', gap: '1.6rem', justifyContent: 'center', color: '#8b91a8', fontSize: '0.9rem' }}>
@@ -368,8 +370,17 @@ export default function WalletPage() {
           </div>
 
           <h2 style={{ fontSize: '1.25rem', margin: '0 0 0.8rem' }}>All your balances</h2>
-          <div style={{ marginBottom: '1.2rem' }}>
-            <CurrencyTiles balances={{
+          <div style={{
+            marginBottom: '1.2rem', borderRadius: 14, padding: '0.9rem',
+            border: '1px solid #2a3352',
+            background:
+              'linear-gradient(180deg, rgba(5,8,20,0.66), rgba(5,8,20,0.9)), ' +
+              'url(/textures/profile/wallet-tiles-panel.jpg) center / cover no-repeat, #0d1226',
+          }}>
+            <CurrencyTiles reasons={{
+              ...(currencyReasons || {}),
+              cad: credit?.ready ? null : (credit?.reason || 'Wallet credit is being set up.'),
+            }} balances={{
               usdCents: summary.available_cents,
               cadCents: credit?.ready ? credit.balance_cents : null,
               gold: currencies?.gold ?? null,
@@ -392,7 +403,7 @@ export default function WalletPage() {
               earnings balance above — it is not gold, not aether, and not cashable.
             </p>
             <p style={{ margin: '0 0 0.6rem' }}>
-              {credit?.ready ? <>Balance: <strong>{fmt(credit.balance_cents)} CAD</strong></> : 'Wallet credit is being set up.'}
+              {credit?.ready ? <>Balance: <strong style={{ fontVariantNumeric: 'tabular-nums' }}>{fmt(credit.balance_cents)} CAD</strong></> : (credit?.reason || 'Wallet credit is being set up — your CAD balance will show here once it is ready.')}
             </p>
             {creditTxns.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>

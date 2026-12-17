@@ -1,13 +1,26 @@
-// app/console/page.jsx — the in-house console. MERLIN ONLY.
+// app/console/page.jsx — the in-house console. MERLIN ONLY, exact accounts.
 // His private throne-room view: the Muse portal inbox (read + reply, replies
 // land in the visitor's portal chat) and the review/approval queues
 // (HERMES directory submissions). The gate is enforced server-side in
-// app/api/muse/console — this page just renders the locked screen when the
-// API says no.
+// app/api/muse/console: either of Merlin's owner accounts (lib/owner.js
+// union) PLUS the owner PIN (same ARES PIN, server-verified every call).
+// This page renders what the API says: sealed (wrong/no account — shows
+// masked signed-in vs masked required accounts), PIN (right account, PIN
+// not yet entered), or open. Exact owner emails never ship to the browser.
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import OwnerPinBar, { ownerPinHeaders, clearOwnerPinToken } from '@/components/owner/OwnerPinBar';
+import { consoleWrap } from '@/lib/console/wraps';
+
+// Masked fallbacks only (server sends the authoritative masked lists).
+const REQUIRED_MASKED_FALLBACK = ['ol***@gmail.com', 'hi***@gmail.com'];
+function maskLocal(email) {
+  const e = String(email || '').trim().toLowerCase();
+  const at = e.indexOf('@');
+  return at < 1 ? null : `${e.slice(0, Math.min(2, at))}***${e.slice(at)}`;
+}
 
 const POLL_MS = 15000;
 
@@ -21,7 +34,8 @@ function fmtWhen(iso) {
 }
 
 export default function ConsolePage() {
-  const [gate, setGate] = useState('checking'); // checking | locked | open
+  const [gate, setGate] = useState('checking'); // checking | sealed | pin | open
+  const [gateInfo, setGateInfo] = useState({ signedIn: null, required: REQUIRED_MASKED_FALLBACK });
   const [token, setToken] = useState(null);
   const [tab, setTab] = useState('inbox');
   const [threads, setThreads] = useState([]);
@@ -33,17 +47,44 @@ export default function ConsolePage() {
   const [notice, setNotice] = useState('');
   const scrollRef = useRef(null);
 
-  const callConsole = async (action, params = {}) => {
+  const applyGateRefusal = (data) => {
+    setGateInfo({
+      signedIn: data?.signed_in_masked || null,
+      required: Array.isArray(data?.required_masked) && data.required_masked.length
+        ? data.required_masked : REQUIRED_MASKED_FALLBACK,
+    });
+    if (data?.code === 'pin_required') {
+      clearOwnerPinToken(); // stale/other-account token: ask fresh
+      setGate('pin');
+    } else {
+      setGate('sealed');
+    }
+  };
+
+  const callConsole = async (action, params = {}, accessToken = token) => {
     const res = await fetch('/api/muse/console', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ access_token: token, action, ...params }),
+      headers: { 'content-type': 'application/json', ...ownerPinHeaders() },
+      body: JSON.stringify({ access_token: accessToken, action, ...params }),
     });
+    const data = await res.json().catch(() => null);
     if (res.status === 401 || res.status === 403) {
-      setGate('locked');
+      applyGateRefusal(data);
       return null;
     }
-    return res.json();
+    return data;
+  };
+
+  const probe = async (accessToken) => {
+    const data = await callConsole('list_threads', {}, accessToken);
+    if (data?.ok) {
+      setThreads(data.threads || []);
+      setGate('open');
+    } else if (!data) {
+      // callConsole already set sealed/pin from the refusal
+    } else {
+      setGate('sealed');
+    }
   };
 
   // Gate check on mount.
@@ -52,30 +93,18 @@ export default function ConsolePage() {
       try {
         const { data: { session } } = await supabase.auth.getSession();
         if (!session?.access_token) {
-          setGate('locked');
+          setGateInfo({ signedIn: null, required: REQUIRED_MASKED_FALLBACK });
+          setGate('sealed');
           return;
         }
         setToken(session.access_token);
-        const res = await fetch('/api/muse/console', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ access_token: session.access_token, action: 'list_threads' }),
-        });
-        if (res.status === 401 || res.status === 403) {
-          setGate('locked');
-          return;
-        }
-        const data = await res.json();
-        if (data?.ok) {
-          setThreads(data.threads || []);
-          setGate('open');
-        } else {
-          setGate('locked');
-        }
+        setGateInfo((g) => ({ ...g, signedIn: maskLocal(session.user?.email) }));
+        await probe(session.access_token);
       } catch {
-        setGate('locked');
+        setGate('sealed');
       }
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const refreshThreads = async () => {
@@ -172,16 +201,48 @@ export default function ConsolePage() {
     );
   }
 
-  if (gate === 'locked') {
+  if (gate === 'sealed' || gate === 'pin') {
+    const isPin = gate === 'pin';
     return (
-      <main className="flex min-h-dvh items-center justify-center bg-black px-6">
-        <div className="max-w-sm text-center">
-          <p className="text-4xl" aria-hidden="true">🔒</p>
-          <h1 className="mt-4 text-lg font-black tracking-[0.25em] text-white">THE CONSOLE IS SEALED</h1>
-          <p className="mt-3 text-sm leading-relaxed text-zinc-400">
-            This is Merlin&apos;s private throne-room view — the inbox, the approvals, everything
-            needing his eyes. Sign in with his account and knock again.
+      <main
+        className="flex min-h-dvh items-center justify-center bg-black px-4 py-10"
+        style={consoleWrap('sealed-backdrop', 0.78)}
+      >
+        <div
+          className="w-full max-w-sm rounded-3xl border border-white/10 px-5 py-7 text-center"
+          style={consoleWrap('seal-panel', 0.86)}
+        >
+          <p className="text-4xl" aria-hidden="true">{isPin ? '🗝️' : '🔒'}</p>
+          <h1 className="mt-4 text-lg font-black tracking-[0.25em] text-white">
+            {isPin ? 'ONE MORE LOCK' : 'THE CONSOLE IS SEALED'}
+          </h1>
+          <p className="mt-3 text-sm leading-relaxed text-zinc-300">
+            {isPin
+              ? 'Right account. Enter your PIN and the console opens.'
+              : "This is Merlin's private throne-room view — the inbox, the approvals, everything needing his eyes. It opens only for his exact accounts, plus his PIN."}
           </p>
+          <div className="mt-5 space-y-2 text-left text-xs leading-relaxed">
+            <p className="break-words rounded-xl border border-white/10 bg-black/50 px-3 py-2.5 text-zinc-300">
+              <span className="font-bold tracking-widest text-zinc-500">SIGNED IN AS&nbsp;&nbsp;</span>
+              {gateInfo.signedIn || 'nobody — no account signed in'}
+            </p>
+            <p className="break-words rounded-xl border border-white/10 bg-black/50 px-3 py-2.5 text-zinc-300">
+              <span className="font-bold tracking-widest text-zinc-500">OPENS FOR&nbsp;&nbsp;</span>
+              {gateInfo.required.join('  ·  ')}
+              <span className="text-zinc-500"> + PIN</span>
+            </p>
+          </div>
+          {isPin ? (
+            <div className="mt-4 flex justify-center">
+              <OwnerPinBar label="Console PIN lock" onUnlock={() => { setGate('checking'); probe(token); }} />
+            </div>
+          ) : (
+            <p className="mt-5 text-xs leading-relaxed text-zinc-500">
+              {gateInfo.signedIn
+                ? 'That account does not open this door. Switch to one of the accounts above and knock again.'
+                : 'Sign in with one of the accounts above and knock again.'}
+            </p>
+          )}
         </div>
       </main>
     );
@@ -190,10 +251,20 @@ export default function ConsolePage() {
   const active = threads.find((t) => t.id === activeId);
 
   return (
-    <main className="min-h-dvh bg-black px-4 pb-16 pt-[max(1.25rem,env(safe-area-inset-top))] text-zinc-100">
-      <header className="mx-auto max-w-3xl">
+    <main
+      className="min-h-dvh bg-black px-4 pb-16 pt-[max(1.25rem,env(safe-area-inset-top))] text-zinc-100"
+      style={consoleWrap('console-backdrop', 0.9)}
+    >
+      <header className="mx-auto max-w-3xl rounded-3xl border border-white/10 px-4 py-4" style={consoleWrap('header-panel', 0.88)}>
         <p className="text-[10px] tracking-[0.35em] text-violet-300/70">PRIVATE</p>
-        <h1 className="mt-1 text-2xl font-black tracking-[0.2em] text-white">CONSOLE</h1>
+        <h1
+          className="mt-1 text-2xl font-black tracking-[0.2em] text-white"
+          style={{
+            backgroundImage: 'linear-gradient(180deg,#e9e2ff,#a78bfa 55%,#6d28d9), url(/textures/console/letter-wrap.jpg)',
+            backgroundSize: 'cover', backgroundPosition: 'center',
+            WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent',
+          }}
+        >CONSOLE</h1>
         <p className="mt-1 text-xs text-zinc-500">Everything needing your eyes, in one throne-room view.</p>
         <div className="mt-4 flex gap-2" role="tablist" aria-label="Console sections">
           {[
@@ -236,7 +307,7 @@ export default function ConsolePage() {
 
       {tab === 'inbox' && (
         <section className="mx-auto mt-4 grid max-w-3xl gap-3 sm:grid-cols-[1fr_1.4fr]">
-          <div className="flex max-h-[60dvh] flex-col gap-2 overflow-y-auto">
+          <div className="flex max-h-[60dvh] flex-col gap-2 overflow-y-auto rounded-2xl border border-white/10 p-2" style={consoleWrap('inbox-panel', 0.9)}>
             {threads.length === 0 && (
               <p className="rounded-xl border border-white/10 p-4 text-xs text-zinc-500">
                 No conversations yet — the portal is out there waiting.
@@ -273,7 +344,7 @@ export default function ConsolePage() {
             ))}
           </div>
 
-          <div className="flex max-h-[60dvh] min-h-[24rem] flex-col overflow-hidden rounded-2xl border border-white/10 bg-zinc-950/80">
+          <div className="flex max-h-[60dvh] min-h-[24rem] flex-col overflow-hidden rounded-2xl border border-white/10 bg-zinc-950/80" style={consoleWrap('thread-panel', 0.92)}>
             {!active ? (
               <p className="flex flex-1 items-center justify-center p-6 text-center text-xs text-zinc-500">
                 Pick a conversation on the left.
@@ -343,7 +414,7 @@ export default function ConsolePage() {
       )}
 
       {tab === 'approvals' && (
-        <section className="mx-auto mt-4 max-w-3xl">
+        <section className="mx-auto mt-4 max-w-3xl rounded-2xl border border-white/10 p-3" style={consoleWrap('approvals-panel', 0.9)}>
           <h2 className="mb-2 text-[10px] font-bold tracking-[0.3em] text-zinc-500">HERMES DIRECTORY — AWAITING REVIEW</h2>
           {listings.length === 0 && (
             <p className="rounded-xl border border-white/10 p-4 text-xs text-zinc-500">

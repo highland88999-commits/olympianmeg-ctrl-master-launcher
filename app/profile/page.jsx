@@ -7,9 +7,10 @@
 // Honesty rules:
 // - Photos/videos are stored FOR REAL on this device in IndexedDB.
 //   Nothing is uploaded anywhere. The page says so in plain words.
-// - No telemetry, no phone-home. Everything local — except "My Creations",
-//   which fetches your forged items from your signed-in account (the page
-//   says that too).
+// - No telemetry, no phone-home. Everything local — except "My Creations"
+//   (your forged items from your signed-in account) and the account
+//   identity read (your actual name/avatar from your account profile,
+//   Dec 17, 2026) plus avatar sync when you pick a profile photo.
 // - Reduced motion: glow pulse is disabled under prefers-reduced-motion.
 // - Plain-English labels. Touch targets >= 44px. Page scrolls with
 //   Safari bottom-bar clearance.
@@ -46,6 +47,8 @@ import MyShelf from '@/components/profile/MyShelf';
 import MyGreetingShelf from '@/components/greeting-globes/MyGreetingShelf';
 import ConnectMuseButton from '@/components/muse-connector/ConnectMuseButton';
 import PressGlowStyle from '@/components/wallet/PressGlowStyle';
+import { supabase } from '@/lib/supabase';
+import { resolveDisplayName, resolveAvatarSource, initialsOf } from '@/lib/profile-identity';
 
 const SUIT_COLORS = [
   '#00f2ff', '#ff2fd6', '#ffd166', '#06d6a0', '#8b5cf6',
@@ -62,31 +65,28 @@ const GLOW_COLORS = [
 
 const FRAME_LABELS = { ring: 'Ring', hex: 'Hex', none: 'None' };
 
-// Stylized rider portrait: helmet + visor + shoulders, tinted live.
-function RiderPortrait({ suit, helmet, glow, label }) {
+// Designed monogram fallback (Dec 17, 2026): when no photo,
+// forged character, default, or account avatar exists, the
+// frame shows initials on a lit gradient with the rider's
+// colours — never blank, black, or garbage.
+function MonogramAvatar({ name, suit, helmet, glow }) {
   return (
-    <svg viewBox="0 0 200 200" role="img" aria-label={label || 'Rider preview'}
-      className="w-full h-full block">
-      {/* shoulders */}
-      <path d="M38 200 C38 158 66 140 100 140 C134 140 162 158 162 200 Z" fill={suit} />
-      <path d="M58 176 Q100 162 142 176" fill="none" stroke={glow} strokeWidth="3"
-        strokeLinecap="round" opacity="0.9" className="rider-glow" />
-      <path d="M70 190 Q100 180 130 190" fill="none" stroke={glow} strokeWidth="2"
-        strokeLinecap="round" opacity="0.55" className="rider-glow" />
-      {/* helmet */}
-      <ellipse cx="100" cy="86" rx="46" ry="50" fill={helmet} />
-      <ellipse cx="84" cy="62" rx="16" ry="10" fill="#ffffff" opacity="0.10" />
-      <rect x="97" y="38" width="6" height="16" rx="3" fill={glow} className="rider-glow" />
-      {/* visor */}
-      <path d="M60 78 Q100 66 140 78 L133 104 Q100 94 67 104 Z" fill="#070b14" />
-      <path d="M76 74 L96 102" stroke={glow} strokeWidth="5" strokeLinecap="round"
-        opacity="0.6" className="rider-glow" />
-      <path d="M104 70 L118 96" stroke={glow} strokeWidth="3" strokeLinecap="round"
-        opacity="0.35" className="rider-glow" />
-      {/* helmet side lights */}
-      <circle cx="58" cy="92" r="4" fill={glow} className="rider-glow" />
-      <circle cx="142" cy="92" r="4" fill={glow} className="rider-glow" />
-    </svg>
+    <div
+      role="img"
+      aria-label={name ? `${name} monogram` : 'Rider monogram'}
+      className="w-full h-full grid place-items-center"
+      style={{
+        background:
+          `radial-gradient(circle at 35% 28%, ${glow}55, transparent 62%), ` +
+          `linear-gradient(160deg, ${suit} 0%, ${helmet} 58%, #050508 100%), ` +
+          'url(/textures/profile/avatar-monogram-backdrop.jpg) center / cover no-repeat',
+      }}
+    >
+      <span className="text-6xl font-black tracking-widest text-white"
+        style={{ textShadow: `0 0 22px ${glow}, 0 3px 12px rgba(0,0,0,0.8)` }}>
+        {initialsOf(name)}
+      </span>
+    </div>
   );
 }
 
@@ -110,7 +110,13 @@ function AvatarFrame({ frame, glow, size, children, label }) {
     );
   }
   return (
-    <div aria-label={label} style={{ ...s, borderRadius: '50%', border: `3px solid ${glow}`, padding: 3, background: '#0a0a12' }}>
+    <div aria-label={label} style={{
+      ...s, borderRadius: '50%', border: `3px solid ${glow}`, padding: 3,
+      background:
+        `radial-gradient(circle at 50% 30%, ${glow}33, transparent 65%), ` +
+        'url(/textures/profile/avatar-frame-wrap.jpg) center / cover no-repeat, #0a0a12',
+      boxShadow: `0 0 26px ${glow}44, inset 0 0 18px rgba(0,0,0,0.55)`,
+    }}>
       <div style={{ width: '100%', height: '100%', borderRadius: '50%', overflow: 'hidden' }}>
         {children}
       </div>
@@ -170,6 +176,14 @@ export default function ProfilePage() {
     setForgedState(meta && meta.state ? meta.state : 'loaded');
   }, []);
   const [viewerId, setViewerId] = useState(null);
+  // Account identity (Dec 17, 2026): the signed-in account's own
+  // profile row + auth user, so the panel shows the actual name
+  // (Merlin) instead of "Unnamed rider" when the device-local
+  // rider name is empty, and the account avatar can stand in.
+  const [accountProfile, setAccountProfile] = useState(null);
+  const [authUser, setAuthUser] = useState(null);
+  const [avatarSyncNote, setAvatarSyncNote] = useState('');
+  const [uploadError, setUploadError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef(null);
@@ -189,6 +203,26 @@ export default function ProfilePage() {
     return () => {
       if (saveTimer.current) clearTimeout(saveTimer.current);
     };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (cancelled || !session || !session.user) return;
+        setAuthUser(session.user);
+        const res = await fetch('/api/profiles/me', {
+          headers: { Authorization: 'Bearer ' + session.access_token },
+          cache: 'no-store',
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!cancelled && res.ok && data.profiles && data.profiles.personal) {
+          setAccountProfile(data.profiles.personal);
+        }
+      } catch { /* device-local profile still renders honestly */ }
+    })();
+    return () => { cancelled = true; };
   }, []);
 
   // Revoke object URLs on unmount.
@@ -257,10 +291,57 @@ export default function ProfilePage() {
     listMediaItems().then(setMedia).catch(() => {});
   }, []);
 
+  // Avatar upload/change (Dec 17, 2026): a photo picked as the
+  // rider picture also uploads to the account (existing
+  // /api/profiles/upload-url path) and PATCHes avatar_url, so
+  // profile, Agora and people all show the same face. Honest
+  // note either way — device-only when signed out or on error.
+  const syncAvatarToAccount = useCallback(async (file) => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session || !session.access_token) {
+        setAvatarSyncNote('Saved on this device. Sign in and pick it again to sync it to your account everywhere.');
+        return;
+      }
+      const auth = { Authorization: 'Bearer ' + session.access_token };
+      const upRes = await fetch('/api/profiles/upload-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...auth },
+        body: JSON.stringify({ kind: 'avatar', contentType: file.type, sizeBytes: file.size }),
+      });
+      const up = await upRes.json().catch(() => ({}));
+      if (!upRes.ok || !up.uploadUrl) throw new Error(up.error || 'The avatar upload could not start.');
+      const put = await fetch(up.uploadUrl, {
+        method: 'PUT',
+        body: file,
+        headers: { 'Content-Type': file.type },
+      });
+      if (!put.ok) throw new Error('The avatar file did not upload. Try again.');
+      const patchRes = await fetch('/api/profiles/me', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...auth },
+        body: JSON.stringify({ type: 'personal', avatar_url: up.publicUrl }),
+      });
+      const patched = await patchRes.json().catch(() => ({}));
+      if (!patchRes.ok || patched.ok === false) {
+        throw new Error(patched.error || 'The avatar uploaded but could not be saved to your profile.');
+      }
+      setAccountProfile((prev) => ({ ...(prev || {}), avatar_url: up.publicUrl }));
+      setAvatarSyncNote('Avatar saved to your account — it now shows on your profile, Agora and people pages.');
+    } catch (err) {
+      setAvatarSyncNote(
+        'Avatar saved on this device, but account sync failed: '
+        + (err && err.message ? err.message : 'unknown error')
+        + ' Pick the photo again to retry.'
+      );
+    }
+  }, []);
+
   const onFiles = useCallback(async (e) => {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
     setUploading(true);
+    setUploadError('');
     try {
       for (const f of files) {
         // eslint-disable-next-line no-await-in-loop
@@ -279,6 +360,16 @@ export default function ProfilePage() {
         } catch { /* pool registration must never break uploads */ }
       }
       refreshMedia();
+      const firstPhoto = files.find((f) => (f.type || '').startsWith('image/'));
+      if (firstPhoto) {
+        setAvatarSyncNote('Photo added below — open it and tap “Use as profile photo” to make it your avatar everywhere.');
+      }
+    } catch (err) {
+      setUploadError(
+        'That file could not be added: '
+        + (err && err.message ? err.message : 'unknown error')
+        + ' Nothing was saved — try another photo.'
+      );
     } finally {
       setUploading(false);
       e.target.value = '';
@@ -328,11 +419,27 @@ export default function ProfilePage() {
   // then a picked default avatar (or your profile character), then the
   // drawn rider in your colours. Picking any one clears the others, so
   // at most one picture source is ever set.
-  const previewImage = photoUrl || profile.defaultAvatar || null;
+  const accountAvatarUrl = accountProfile && accountProfile.avatar_url
+    ? accountProfile.avatar_url : null;
+  const previewImage = photoUrl || profile.defaultAvatar || accountAvatarUrl || null;
 
   // A forged character has no image — its preview is the live
   // MiniViewport render of the creation's generation_params.
   const showForgedPreview = !photoUrl && !profile.defaultAvatar && !!forgedAvatar;
+
+  // Actual name first (device pick -> account profile -> username
+  // -> auth metadata); "Unnamed rider" only when none exists.
+  const identity = resolveDisplayName({
+    localName: profile.displayName,
+    accountProfile,
+    authUser,
+  });
+  const avatarSource = resolveAvatarSource({
+    photoUrl,
+    forgedAvatar: showForgedPreview ? forgedAvatar : null,
+    defaultAvatar: profile.defaultAvatar,
+    accountAvatarUrl,
+  });
 
   return (
     <div className="profile-makeover min-h-dvh text-neutral-200" style={{
@@ -392,10 +499,13 @@ export default function ProfilePage() {
                 ) : previewImage ? (
                   <Image src={previewImage} alt="Your rider" width={360} height={360} unoptimized className="w-full h-full object-cover" />
                 ) : (
-                  <RiderPortrait suit={profile.suitColor} helmet={profile.helmetColor} glow={profile.bikeGlow} label="Rider preview" />
+                  <MonogramAvatar name={identity.name} suit={profile.suitColor} helmet={profile.helmetColor} glow={profile.bikeGlow} />
                 )}
               </AvatarFrame>
-              <div className="text-lg font-bold truncate mt-3 max-w-[180px] mx-auto">{profile.displayName || 'Unnamed rider'}</div>
+              <div className="text-lg font-bold truncate mt-3 max-w-[180px] mx-auto">{identity.name}</div>
+              {identity.source !== 'device' && identity.source !== 'fallback' && (
+                <div className="text-[11px] text-neutral-500">from your account profile</div>
+              )}
               <div className="text-sm text-neutral-400 tracking-widest uppercase">
                 {profile.callsign ? `“${profile.callsign}”` : 'No callsign yet'}
               </div>
@@ -411,7 +521,7 @@ export default function ProfilePage() {
                 </label>
                 <input id="displayName" type="text" maxLength={60} value={profile.displayName}
                   onChange={(e) => patch({ displayName: e.target.value })}
-                  placeholder="What should the launcher call you?" className={inputCls} />
+                  placeholder={identity.source === 'fallback' ? 'What should the launcher call you?' : identity.name} className={inputCls} />
               </div>
               <div>
                 <label htmlFor="callsign" className="text-[11px] tracking-[0.25em] uppercase text-neutral-400 block mb-1.5">
@@ -469,6 +579,14 @@ export default function ProfilePage() {
               className="min-h-[44px] px-5 rounded-lg bg-cyan-300/90 text-black text-sm font-bold tracking-widest uppercase hover:bg-cyan-200 disabled:opacity-50">
               {uploading ? 'Adding…' : 'Add photos / videos'}
             </button>
+            {uploadError && <p className="text-xs text-red-300 mt-2" role="alert">{uploadError}</p>}
+            {avatarSyncNote && <p className="text-xs text-cyan-200/90 mt-2" role="status">{avatarSyncNote}</p>}
+            {avatarSource === 'account' && (
+              <p className="text-[11px] text-neutral-500 mt-2">Showing your account avatar — the same picture Agora and people see.</p>
+            )}
+            {avatarSource === 'monogram' && (
+              <p className="text-[11px] text-neutral-500 mt-2">Showing your monogram — add a photo, pick a default, or forge a character to replace it.</p>
+            )}
             <div className="mt-5">
               <DefaultAvatarPicker
                 value={profile.defaultAvatar || null}
@@ -634,7 +752,16 @@ export default function ProfilePage() {
             <div className="flex flex-wrap gap-2">
               {viewer.kind === 'photo' && (
                 <button type="button"
-                  onClick={() => { patch({ profilePhotoId: viewer.id, defaultAvatar: null, forgedAvatarId: null }); setViewerId(null); }}
+                  onClick={async () => {
+                    patch({ profilePhotoId: viewer.id, defaultAvatar: null, forgedAvatarId: null });
+                    setViewerId(null);
+                    const full = await getMediaItem(viewer.id).catch(() => null);
+                    if (full && full.blob) {
+                      const blob = full.blob;
+                      const file = new Blob([blob], { type: blob.type || full.mime || 'image/jpeg' });
+                      syncAvatarToAccount(file);
+                    }
+                  }}
                   className="min-h-[44px] px-4 rounded-lg bg-cyan-300/90 text-black text-sm font-bold hover:bg-cyan-200">
                   {profile.profilePhotoId === viewer.id ? 'This is your profile photo ✓' : 'Use as profile photo'}
                 </button>

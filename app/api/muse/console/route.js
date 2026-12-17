@@ -1,9 +1,15 @@
 // app/api/muse/console/route.js — the in-house console backend.
 //
-// MERLIN ONLY. Every action verifies the caller's Supabase session belongs to
-// the owner (same gate as the Babel Keeper seal and the ARES lock). 401 for
-// missing/invalid tokens, 403 for signed-in non-owners. No sensitive data ever
-// leaves this route for anyone else.
+// MERLIN ONLY, exact accounts + PIN. Every action verifies the caller's
+// Supabase session belongs to one of Merlin's owner accounts (lib/owner.js
+// union — both accounts open it) AND carries a valid owner PIN token
+// (lib/owner-pin.js, same ARES PIN, server-verified on every call, bound
+// to the signed-in owner email). 401 missing/invalid token or PIN
+// (code 'pin_required' when the account is right but the PIN is not),
+// 403 signed-in non-owner. Gate refusals carry masked emails only —
+// which account knocked vs which accounts are required — so the sealed
+// screen can say so without ever printing an exact address. No sensitive
+// data ever leaves this route for anyone else.
 //
 // POST { access_token, action, ...params }
 // Actions:
@@ -18,12 +24,15 @@ export const dynamic = 'force-dynamic';
 
 import { apiGuard } from '@/lib/api-guard';
 import { getAdminClient } from '@/lib/muse/server';
-import { verifyOwnerSession } from '@/lib/owner';
+import { verifyOwnerSession, maskEmail, maskedOwnerEmails } from '@/lib/owner';
+import { verifyOwnerPinToken, ownerPinTokenFromRequest } from '@/lib/owner-pin';
 import { listingExpiryIso } from '@/lib/hermes/listings';
 
-async function requireMerlin(accessToken) {
-  const { user } = await verifyOwnerSession(accessToken);
-  return user;
+function gateInfo(signedInEmail) {
+  return {
+    signed_in_masked: maskEmail(signedInEmail),
+    required_masked: maskedOwnerEmails(),
+  };
 }
 
 async function listThreads(admin) {
@@ -61,11 +70,20 @@ export const POST = apiGuard(async function POST(req) {
   }
   const accessToken = typeof body?.access_token === 'string' ? body.access_token : null;
   if (!accessToken) {
-    return Response.json({ ok: false, error: 'Sign in first.' }, { status: 401 });
+    return Response.json({ ok: false, error: 'Sign in first.', ...gateInfo(null) }, { status: 401 });
   }
-  const merlin = await requireMerlin(accessToken);
+  const { user: merlin, email: knockedEmail } = await verifyOwnerSession(accessToken);
   if (!merlin) {
-    return Response.json({ ok: false, error: 'This console is private.' }, { status: 403 });
+    return Response.json(
+      { ok: false, error: 'This console is private.', ...gateInfo(knockedEmail) },
+      { status: 403 },
+    );
+  }
+  if (!verifyOwnerPinToken(ownerPinTokenFromRequest(req), merlin.email)) {
+    return Response.json(
+      { ok: false, code: 'pin_required', error: 'Enter your PIN to unlock this.', ...gateInfo(merlin.email) },
+      { status: 401 },
+    );
   }
 
   const admin = getAdminClient();

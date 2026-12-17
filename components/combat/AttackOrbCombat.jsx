@@ -73,8 +73,11 @@ export default function AttackOrbCombat({
         onClick={onToggleCombat}
         style={{ position: 'absolute', right, bottom, zIndex: 30 }}
       >
-        <span aria-hidden="true" style={{ fontSize: 22, lineHeight: 1 }}>◎</span>
-        <span style={{ fontSize: 10 }}>ATTACK</span>
+        {/* Label only (Dec 17, 2026): the reticle glyph beside the word
+            overflowed the art pill (nowrap, maxWidth 92%) and
+            ATTACK clipped. The face art is the icon; the word
+            alone fits the 72 px orb with room to spare. */}
+        <span style={{ fontSize: 10, letterSpacing: 0.5, lineHeight: 1, whiteSpace: 'nowrap' }}>ATTACK</span>
       </OrbButton>
     );
   }
@@ -272,7 +275,7 @@ export default function AttackOrbCombat({
         onClick={onToggleCombat}
         style={{ position: 'absolute', right, bottom: bottom + 160, zIndex: 30 }}
       >
-        <span style={{ fontSize: 9 }}>ATTACK</span>
+        <span style={{ fontSize: 8, letterSpacing: 0.4, lineHeight: 1, whiteSpace: 'nowrap' }}>ATTACK</span>
       </OrbButton>
     </>
   );

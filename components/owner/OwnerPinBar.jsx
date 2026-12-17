@@ -8,11 +8,14 @@ const KEY = 'owner-pin-token';
 export function ownerPinToken() {
   try { return sessionStorage.getItem(KEY) || sessionStorage.getItem('ad-pin-token') || ''; } catch { return ''; }
 }
+export function clearOwnerPinToken() {
+  try { sessionStorage.removeItem(KEY); sessionStorage.removeItem('ad-pin-token'); } catch {}
+}
 export function ownerPinHeaders() {
   const t = ownerPinToken();
   return t ? { 'x-owner-pin-token': t } : {};
 }
-export default function OwnerPinBar({ label = 'PIN lock' }) {
+export default function OwnerPinBar({ label = 'PIN lock', onUnlock = null }) {
   const [unlocked, setUnlocked] = useState(false);
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
@@ -31,7 +34,7 @@ export default function OwnerPinBar({ label = 'PIN lock' }) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) { setError(data.error || 'That PIN did not open it.'); setPin(''); return; }
       try { sessionStorage.setItem(KEY, data.pinToken); } catch {}
-      setUnlocked(true); setPin('');
+      setUnlocked(true); setPin(''); if (onUnlock) onUnlock();
     } catch { setError('Could not reach the PIN gate.'); }
     finally { setBusy(false); }
   }

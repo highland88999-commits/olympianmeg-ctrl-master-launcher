@@ -23,6 +23,7 @@ import Link from 'next/link';
 import { buildGreetingGlobeMesh, makeGlowTexture } from '@/components/greeting-globes/GreetingGlobesWorld';
 import { GLOBE_R, BASE_H } from '@/lib/krampus/halls';
 import { categoryByKey } from '@/lib/greeting-globes/categories';
+import { supabase } from '@/lib/supabase';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -82,6 +83,7 @@ function makeWoodTexture(THREE) {
 export default function MyGreetingShelf() {
   const containerRef = useRef(null);
   const [globes, setGlobes] = useState(null);
+  const [shelfState, setShelfState] = useState('loading'); // loading | signed-out | ready | error
   const [copied, setCopied] = useState('');
   const [reported, setReported] = useState('');
 
@@ -89,12 +91,28 @@ export default function MyGreetingShelf() {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch('/api/greeting-globes/shelf', { cache: 'no-store' });
+        // Bearer token required by the API — without it a signed-in
+        // owner's shelf always came back empty (Dec 17, 2026).
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session || !session.access_token) {
+          if (!cancelled) { setGlobes([]); setShelfState('signed-out'); }
+          return;
+        }
+        const res = await fetch('/api/greeting-globes/shelf', {
+          cache: 'no-store',
+          headers: { Authorization: 'Bearer ' + session.access_token },
+        });
         const data = await res.json().catch(() => null);
-        if (!cancelled && res.ok && data && Array.isArray(data.globes)) setGlobes(data.globes);
-        else if (!cancelled) setGlobes([]);
+        if (cancelled) return;
+        if (res.ok && data && Array.isArray(data.globes)) {
+          setGlobes(data.globes);
+          setShelfState('ready');
+        } else {
+          setGlobes([]);
+          setShelfState(res.status === 401 ? 'signed-out' : 'error');
+        }
       } catch {
-        if (!cancelled) setGlobes([]);
+        if (!cancelled) { setGlobes([]); setShelfState('error'); }
       }
     })();
     return () => { cancelled = true; };
@@ -146,6 +164,22 @@ export default function MyGreetingShelf() {
       });
       // The shelf globe sits on the board: lift the group so its
       // base rests on the shelf top.
+      // The buyer's photo on the disc when there is one; without
+      // a photo the builder's gradient + initials disc stays —
+      // never a blank cream circle.
+      if (globe.photoUrl) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          try {
+            const tex = new THREE.CanvasTexture(img);
+            built.disc.material.map = tex;
+            built.disc.material.color.set(0xffffff);
+            built.disc.material.needsUpdate = true;
+          } catch { /* fallback disc stays */ }
+        };
+        img.src = globe.photoUrl;
+      }
       built.group.position.y = 0.41 - BASE_H;
       built.group.scale.setScalar(0.85);
       scene.add(built.group);
@@ -215,8 +249,18 @@ export default function MyGreetingShelf() {
         The globes you bought, and the ones friends shared with you — $1.00 each, shareable with a friend.
       </p>
       <div ref={containerRef} style={{ width: '100%', height: 160, borderRadius: 12, overflow: 'hidden', background: '#2b2118' }} />
-      {!globes && <p style={{ fontSize: 13, color: '#c8d2e8', textAlign: 'center' }}>Loading your globes…</p>}
-      {globes && globes.length === 0 && (
+      {shelfState === 'loading' && <p style={{ fontSize: 13, color: '#c8d2e8', textAlign: 'center' }} role="status">Loading your globes…</p>}
+      {shelfState === 'signed-out' && (
+        <p style={{ fontSize: 13, color: '#c8d2e8', textAlign: 'center' }}>
+          Sign in to see the greeting globes on your shelf.
+        </p>
+      )}
+      {shelfState === 'error' && (
+        <p style={{ fontSize: 13, color: '#fcd9a8', textAlign: 'center' }}>
+          Your greeting shelf could not be loaded just now — refresh to try again.
+        </p>
+      )}
+      {shelfState === 'ready' && globes && globes.length === 0 && (
         <p style={{ fontSize: 13, color: '#c8d2e8', textAlign: 'center' }}>
           No greeting globes yet — <Link href="/greeting-globes" style={{ color: '#ffd97a' }}>make one in the world</Link> for $1.00, or open one a friend shared with you.
         </p>
@@ -228,6 +272,16 @@ export default function MyGreetingShelf() {
             const label = category ? category.label : globe.category;
             return (
               <div key={globe.id} style={{ width: 180, background: '#0d1526', border: '1px solid #b8860b', borderRadius: 12, padding: 10, color: '#fff' }}>
+                <div aria-hidden="true" style={{
+                  height: 64, borderRadius: 8, marginBottom: 8, display: 'grid', placeItems: 'center',
+                  background: globe.photoUrl
+                    ? `center / cover no-repeat url(${globe.photoUrl})`
+                    : 'radial-gradient(circle at 35% 30%, rgba(255,217,122,0.55), rgba(138,109,59,0.9) 72%), linear-gradient(160deg, #3a2a12, #141021)',
+                  color: '#fff7e0', fontSize: 22, fontWeight: 900, letterSpacing: '0.08em',
+                  textShadow: '0 2px 10px rgba(0,0,0,0.7)',
+                }}>
+                  {globe.photoUrl ? '' : String(globe.recipientName || label || '◆').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}
+                </div>
                 <p style={{ margin: '0 0 2px', fontSize: 13, fontWeight: 800 }}>{globe.recipientName || label}</p>
                 <p style={{ margin: '0 0 8px', fontSize: 12, color: '#c8d2e8' }}>{label} · Design {(globe.variant || 0) + 1}{globe.paid ? '' : ' · Unpaid'}</p>
                 {globe.shareToken ? (

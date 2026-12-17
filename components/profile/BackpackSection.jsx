@@ -68,7 +68,9 @@ const RETICLE_GLYPH = { crosshair: '✛', dot: '•', chevron: '»' };
 export default function BackpackSection() {
   const record = useBackpack();
   const [balances, setBalances] = useState({ gold: null, aether: null, bars: null, usdCents: null, cadCents: null, souls: null });
-  const [signedIn, setSignedIn] = useState(false);
+  const [signedIn, setSignedIn] = useState(null); // null = checking (never flash "signed out")
+  const [balancesLoading, setBalancesLoading] = useState(true);
+  const [balanceReasons, setBalanceReasons] = useState(null);
   // The selected orb for head / chain / Other rows (tap to
   // select -> the row's detail opens; weapons use the equipped
   // state itself as their selection, so they need none).
@@ -83,7 +85,7 @@ export default function BackpackSection() {
     (async () => {
       const headers = await authHeaders();
       if (!headers) {
-        if (alive) setSignedIn(false);
+        if (alive) { setSignedIn(false); setBalancesLoading(false); }
         return;
       }
       if (alive) setSignedIn(true);
@@ -98,6 +100,15 @@ export default function BackpackSection() {
         const walletData = await walletRes.json().catch(() => null);
         if (!alive) return;
         const cur = walletData && walletData.currencies ? walletData.currencies : {};
+        const reasons = walletData && walletData.currency_reasons ? walletData.currency_reasons : {};
+        setBalanceReasons({
+          ...reasons,
+          cad: walletData && walletData.credit && walletData.credit.ready
+            ? null
+            : (walletData && walletData.credit && walletData.credit.reason)
+              || 'Wallet credit is being set up — CAD will show once it is ready.',
+          usd: walletData && walletData.wallet ? null : 'Earnings could not be read just now.',
+        });
         setBalances({
           gold: typeof cur.gold === 'number' ? cur.gold
             : goldData && typeof goldData.gold === 'number' ? goldData.gold : null,
@@ -116,7 +127,18 @@ export default function BackpackSection() {
             ? walletData.credit.balance_cents : null,
         });
       } catch {
-        // balances stay null and render as — (never a fake number)
+        // balances stay null and render as — with the reason
+        // (never a fake number, never a bare dash)
+        if (alive) setBalanceReasons({
+          usd: 'Balances could not be read just now — refresh to try again.',
+          cad: 'Balances could not be read just now — refresh to try again.',
+          gold: 'Balances could not be read just now — refresh to try again.',
+          aether: 'Balances could not be read just now — refresh to try again.',
+          souls: 'Balances could not be read just now — refresh to try again.',
+          bars: 'Balances could not be read just now — refresh to try again.',
+        });
+      } finally {
+        if (alive) setBalancesLoading(false);
       }
     })();
     return () => { alive = false; };
@@ -176,9 +198,11 @@ export default function BackpackSection() {
       </div>
       <p className="text-xs text-neutral-400 mb-4">
         Your pack follows you into every realm. Forged weapons live here; your currency
-        rides in the header. {signedIn
-          ? 'Saved to your account — it meets you on any device you sign in on.'
-          : 'You are signed out, so this pack lives on this device only.'}
+        rides in the header. {signedIn === null
+          ? 'Checking your sign-in…'
+          : signedIn
+            ? 'Saved to your account — it meets you on any device you sign in on.'
+            : 'You are signed out, so this pack lives on this device only.'}
       </p>
 
       {/* Equipped weapon — the one the realms fight with, set from
@@ -260,7 +284,11 @@ export default function BackpackSection() {
           ledgers, so profile and wallet can never disagree
           (Merlin, Dec 15, 2026). */}
       <div className="mb-4">
-        <CurrencyTiles compact balances={{
+        <CurrencyTiles compact loading={balancesLoading} reasons={signedIn === false ? {
+          usd: 'Sign in to see your balances.', cad: 'Sign in to see your balances.',
+          gold: 'Sign in to see your balances.', aether: 'Sign in to see your balances.',
+          souls: 'Sign in to see your balances.', bars: 'Sign in to see your balances.',
+        } : balanceReasons} balances={{
           usdCents: balances.usdCents,
           cadCents: balances.cadCents,
           gold: balances.gold,

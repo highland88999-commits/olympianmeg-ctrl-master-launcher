@@ -32,6 +32,8 @@ const HUB_GLIDER_DISMOUNT_ORB_FACE = texturePath('hub-glider-dismount-orb');
 const HUB_BASEBALL_QUIT_ORB_FACE = texturePath('hub-baseball-quit-orb');
 const HUB_OMEGA_PORTAL_FACE = texturePath('hub-omega-portal');
 const HUB_HOME_BUTTON_FACE = texturePath('hub-home-button');
+const HUB_MESSAGE_ORB_FACE = texturePath('hub-message-orb');
+const HUB_MESSAGE_INFO_ORB_FACE = texturePath('hub-message-info-orb');
 
 // Hub-load background video (Merlin, Dec 14, 2026: "disconnect that for
 // now" — bandwidth on every hub load). OFF: /media/hub-sweep.mp4 is not
@@ -1040,6 +1042,21 @@ function NexusHub() {
   const [baseballNear, setBaseballNear] = useState(false);
   const [baseballFlight, setBaseballFlight] = useState(null); // { distanceM, maxDistanceM } | null
   const [baseballBoard, setBaseballBoard] = useState(null);
+  // Floating messages (Dec 17, 2026): the message ring in hub space
+  // (components/hub/HubMessages.jsx) plus its INFO card. Both controls
+  // are plain circle orbs in the right column — no rectangles, no
+  // baseball, no green. INFO follows the house pattern: it fades
+  // after 7 s, a tap on the INFO orb brings it back.
+  const [hubMessagesOn, setHubMessagesOn] = useState(true);
+  const [hubMessagesInfo, setHubMessagesInfo] = useState(false);
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('olympus:hub-messages', { detail: { visible: hubMessagesOn } }));
+  }, [hubMessagesOn]);
+  useEffect(() => {
+    if (!hubMessagesInfo) return undefined;
+    const t = setTimeout(() => setHubMessagesInfo(false), 7000);
+    return () => clearTimeout(t);
+  }, [hubMessagesInfo]);
   // Settings-open flag, fed by the ConcourseSettings sheet's house
   // event (olympus:concourse-settings, { open }). The sheet's open
   // state lives in components/Concourse.jsx, which this page cannot
@@ -1746,6 +1763,62 @@ function NexusHub() {
             <path d="M23 6 L28 6 L28 11" fill="none" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
+      )}
+
+      {/* Floating messages orbs (Dec 17, 2026): plain circle orbs,
+          right column above the angle-view orb (top 420): messages
+          toggle at bottom 432, INFO at bottom 500 — 12 px clearances,
+          no overlap at 390 wide. Glyphs stay under the registered
+          wrap faces as fallbacks. */}
+      {(user || cloudOffline) && appState === 'hub_freeroam' && !showEarthVehicleSelect && !settingsDialogOpen && (
+        <button
+          type="button"
+          onClick={() => setHubMessagesOn((v) => !v)}
+          className="absolute z-[70] ui-element pointer-events-auto rounded-full border-2 border-zinc-400/70 bg-zinc-950/90 shadow-lg flex items-center justify-center overflow-hidden"
+          style={{ right: 'calc(env(safe-area-inset-right, 0px) + 18px)', bottom: 'calc(env(safe-area-inset-bottom, 0px) + 432px)', width: 56, height: 56, opacity: hubMessagesOn ? 1 : 0.55, ...chromeHiddenStyle }}
+          aria-label={hubMessagesOn ? 'Hide messages' : 'Show messages'}
+          aria-pressed={hubMessagesOn}
+          title="Messages"
+        >
+          <span aria-hidden="true" style={{ position: 'absolute', inset: 0, borderRadius: '50%', overflow: 'hidden', pointerEvents: 'none' }}>
+            <img src={HUB_MESSAGE_ORB_FACE || undefined} alt="" aria-hidden="true" draggable={false}
+              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+              onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+          </span>
+          <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true" style={{ display: 'block' }}>
+            <rect x="3" y="5" width="22" height="14" rx="4" fill="none" stroke="#ffffff" strokeWidth="2" />
+            <path d="M9 19 L9 24 L15 19" fill="none" stroke="#ffffff" strokeWidth="2" strokeLinejoin="round" />
+          </svg>
+        </button>
+      )}
+      {(user || cloudOffline) && appState === 'hub_freeroam' && !showEarthVehicleSelect && !settingsDialogOpen && (
+        <button
+          type="button"
+          onClick={() => setHubMessagesInfo((v) => !v)}
+          className="absolute z-[70] ui-element pointer-events-auto rounded-full border-2 border-zinc-400/70 bg-zinc-950/90 shadow-lg flex items-center justify-center overflow-hidden"
+          style={{ right: 'calc(env(safe-area-inset-right, 0px) + 18px)', bottom: 'calc(env(safe-area-inset-bottom, 0px) + 500px)', width: 56, height: 56, ...chromeHiddenStyle }}
+          aria-label="About the messages"
+          aria-pressed={hubMessagesInfo}
+          title="INFO"
+        >
+          <span aria-hidden="true" style={{ position: 'absolute', inset: 0, borderRadius: '50%', overflow: 'hidden', pointerEvents: 'none' }}>
+            <img src={HUB_MESSAGE_INFO_ORB_FACE || undefined} alt="" aria-hidden="true" draggable={false}
+              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+              onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+          </span>
+          <span className="text-white text-[11px] font-bold tracking-widest" aria-hidden="true">INFO</span>
+        </button>
+      )}
+      {hubMessagesInfo && appState === 'hub_freeroam' && (
+        <div
+          role="status"
+          className="absolute z-[70] pointer-events-none rounded-2xl border border-cyan-500/40 bg-zinc-950/95 px-4 py-3 shadow-lg"
+          style={{ right: 'calc(env(safe-area-inset-right, 0px) + 86px)', bottom: 'calc(env(safe-area-inset-bottom, 0px) + 500px)', maxWidth: 'min(260px, calc(100vw - 110px))', ...chromeHiddenStyle }}
+        >
+          <p className="text-[12px] leading-relaxed text-zinc-100">
+            Messages people have shared float in a ring here — the newest twelve per ring. Tap the message orb to hide or show them.
+          </p>
+        </div>
       )}
 
       {/* HUB SOLAR ORB (Merlin, Dec 12 + Dec 15, 2026): plain

@@ -30,6 +30,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import Link from 'next/link';
 import { GLOBE_R, BASE_H, SHELF_SPACING, plaqueLabel, globeShareParam } from '@/lib/krampus/halls';
+import { supabase } from '@/lib/supabase';
 
 const PHOTO_MAX_PX = 256;
 
@@ -298,23 +299,33 @@ function buildShelfScene(THREE, scene, globes) {
 export default function MyShelf() {
   const containerRef = useRef(null);
   const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   const [globes, setGlobes] = useState([]);
   const [copied, setCopied] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/krampus/self-globe/mine', { cache: 'no-store' })
-      .then((r) => r.json().catch(() => null))
-      .then((data) => {
-        if (cancelled || !data) return;
+    // The API reads the Bearer token (getUserFromRequest) — this
+    // fetch used to send none, so a signed-in owner was always
+    // told to sign in and their globes never showed (Dec 17).
+    (async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const headers = session && session.access_token
+          ? { Authorization: 'Bearer ' + session.access_token }
+          : {};
+        const r = await fetch('/api/krampus/self-globe/mine', { cache: 'no-store', headers });
+        const data = await r.json().catch(() => null);
+        if (cancelled) return;
+        if (!data) { setLoadError(true); setLoaded(true); return; }
         setSignedIn(!!data.signedIn);
         setGlobes(Array.isArray(data.globes) ? data.globes : []);
         setLoaded(true);
-      })
-      .catch(() => {
-        if (!cancelled) setLoaded(true);
-      });
+      } catch {
+        if (!cancelled) { setLoadError(true); setLoaded(true); }
+      }
+    })();
     return () => { cancelled = true; };
   }, []);
 
@@ -414,7 +425,12 @@ export default function MyShelf() {
   };
 
   return (
-    <section aria-label="My shelf" className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+    <section aria-label="My shelf" className="rounded-2xl border border-white/10 p-5" style={{
+      background:
+        'linear-gradient(160deg, rgba(200,16,46,0.10), transparent 55%), ' +
+        'linear-gradient(180deg, rgba(10,5,8,0.72), rgba(10,5,8,0.92)), ' +
+        'url(/textures/profile/shelf-backdrop.jpg) center / cover no-repeat, rgba(255,255,255,0.03)',
+    }}>
       <h2 className="text-sm font-bold tracking-[0.3em] uppercase text-neutral-100 mb-1">My shelf</h2>
       <p className="text-xs text-neutral-500 mb-4">
         Your snow globes, on your shelf — left to right in the order you claimed them.
@@ -429,7 +445,15 @@ export default function MyShelf() {
         aria-label={globes.length ? `Your shelf with ${globes.length} snow globe${globes.length === 1 ? '' : 's'}` : 'Your shelf, waiting for its first snow globe'}
       />
 
-      {loaded && globes.length === 0 && (
+      {!loaded && (
+        <p className="text-sm text-neutral-500 mt-4" role="status">Loading your shelf…</p>
+      )}
+      {loaded && loadError && globes.length === 0 && (
+        <p className="text-sm text-amber-200/90 mt-4">
+          Your shelf could not be loaded just now — your globes are safe; refresh to try again.
+        </p>
+      )}
+      {loaded && !loadError && globes.length === 0 && (
         <p className="text-sm text-neutral-400 mt-4">
           {signedIn
             ? 'No globes on your shelf yet — claim an empty globe in the Krampus world and it will appear here.'

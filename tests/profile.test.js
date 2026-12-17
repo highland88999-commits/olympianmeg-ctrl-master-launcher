@@ -210,9 +210,13 @@ t('DEFAULT_AVATARS ids are unique',
 {
   const page = readFileSync('app/profile/page.jsx', 'utf8');
   const code = stripComments(page);
-  t('page: no fetch', !/fetch\(/.test(code));
+  // Dec 17, 2026: the page reads the signed-in account's own
+  // profile (name/avatar sync) — fetch stays on own /api/profiles
+  // routes only, supabase only for the auth session. Still no
+  // telemetry, no external URLs, media stays on-device.
+  t('page: fetch only own profile API', !/fetch\(\s*['"](?!\/api\/profiles)/.test(code));
   t('page: no telemetry/phone-home', !/central_telemetry|phone.?home/i.test(code));
-  t('page: no supabase', !/supabase/i.test(code));
+  t('page: supabase auth session only', !/supabase\.(from|storage|rpc)/.test(code));
   t('page: no external URLs', !/https?:\/\//.test(code));
   t('page: reduced-motion respected', /prefers-reduced-motion/.test(page));
   t('page: safari bottom clearance',

@@ -1,5 +1,5 @@
 // Auction House — pure logic: categories, countdowns, bid increments,
-// watchlist helpers. No network, no seeded demo data. Prices and minimum
+// watchlist helpers. No network; house showcase pieces are labelled HOUSE and never biddable. Prices and minimum
 // bids mirror the server rules in lib/auction/helpers.js; the server is the
 // source of truth and its error messages are shown verbatim.
 
@@ -186,4 +186,120 @@ export function friendlyAuctionError(message) {
     return 'Your wallet does not have enough available balance for this.';
   }
   return msg;
+}
+
+// --- house showcase (honest floor seeding) ----------------------------------
+// When no real listings are live the floor shows these Olympus HOUSE
+// pieces so the room is not empty. They are NOT listings: no seller, no
+// bids, no price, nothing to buy — the card says so plainly. The moment
+// a real listing exists in a category, real listings replace them.
+export const HOUSE_SHOWCASE = Object.freeze([
+  { id: 'house-gavel', house: true, category: 'object', title: 'The House Gavel', blurb: 'Olympus house piece — the gavel that opens every sale. Showcase only, not for sale.' },
+  { id: 'house-world', house: true, category: 'world', title: 'House World — First Forge', blurb: 'Forged by the house to show what a world lot looks like. Showcase only, not for sale.' },
+  { id: 'house-weapon', house: true, category: 'weapon', title: 'House Blade', blurb: 'A house-forged weapon on display. Your forged weapons list beside it. Showcase only.' },
+  { id: 'house-vehicle', house: true, category: 'vehicle', title: 'House Speeder', blurb: 'House vehicle on the floor for scale. Showcase only, not for sale.' },
+  { id: 'house-character', house: true, category: 'character', title: 'The Auctioneer', blurb: 'The house auctioneer, on display. Showcase only, not for sale.' },
+  { id: 'house-weather', house: true, category: 'weather', title: 'House Storm', blurb: 'A bottled house weather system. Showcase only, not for sale.' },
+]);
+
+export function houseShowcaseFor(category) {
+  if (!category || category === 'all') return [...HOUSE_SHOWCASE];
+  return HOUSE_SHOWCASE.filter((h) => h.category === category);
+}
+
+// --- ambience treatments (visibly different per mode, testable) -------------
+// The shared AmbienceBackdrop cycles video -> still -> off; these are the
+// auction room's own light/fog treatment per mode so the modes read
+// differently even before/without the backdrop art.
+export const AMBIENCE_TREATMENTS = Object.freeze({
+  video: Object.freeze({ label: 'Video', overlay: 'radial-gradient(ellipse at 50% 0%, rgba(245,158,11,0.20), rgba(10,8,5,0.55) 70%)', fog: 'rgba(245,158,11,0.10)', headerFilter: 'saturate(1.15) brightness(1.05)' }),
+  still: Object.freeze({ label: 'Still', overlay: 'radial-gradient(ellipse at 50% 0%, rgba(56,189,248,0.14), rgba(5,8,14,0.62) 72%)', fog: 'rgba(56,189,248,0.08)', headerFilter: 'saturate(0.85) brightness(0.92) hue-rotate(-12deg)' }),
+  off: Object.freeze({ label: 'Off', overlay: 'linear-gradient(rgba(10,8,5,0.96), rgba(10,8,5,0.98))', fog: 'rgba(0,0,0,0)', headerFilter: 'grayscale(0.55) brightness(0.72)' }),
+});
+
+export function ambienceTreatment(mode) {
+  return AMBIENCE_TREATMENTS[mode] || AMBIENCE_TREATMENTS.still;
+}
+
+// --- presence (real viewers only; null = unknown, never invented) -----------
+export const PRESENCE_FRESH_MS = 90 * 1000;
+
+export function countFreshViewers(rows, nowMs) {
+  if (!Array.isArray(rows)) return null;
+  const seen = new Set();
+  for (const r of rows) {
+    const t = new Date(r?.last_seen || r?.updated_at || 0).getTime();
+    if (Number.isFinite(t) && nowMs - t <= PRESENCE_FRESH_MS && r?.user_id) seen.add(String(r.user_id));
+  }
+  return seen.size;
+}
+
+export function presenceLabel(watching) {
+  if (watching === null || watching === undefined || !Number.isFinite(Number(watching))) return null;
+  const n = Math.max(0, Math.round(Number(watching)));
+  return n === 1 ? '1 watching now' : `${n} watching now`;
+}
+
+// --- sell picker: every forge creation, both owner accounts ------------------
+// Root cause of "forge creations don't show": the picker queried only
+// /api/profiles/<signed-in-id>/creations (one account, world_engine_assets
+// only), so creations forged under Merlin's other account — and saber-forge
+// creations, which live in the backpack record, not world_engine_assets —
+// never appeared. /api/auction/my-creations now unions the owner accounts;
+// saber creations merge in here from the backpack record.
+export const PICKER_CATEGORIES = Object.freeze([
+  { value: 'all', label: 'All' },
+  { value: 'world', label: 'Worlds' },
+  { value: 'character', label: 'Characters' },
+  { value: 'creature', label: 'Creatures' },
+  { value: 'weapon', label: 'Weapons' },
+  { value: 'vehicle', label: 'Vehicles' },
+  { value: 'weather', label: 'Weather' },
+  { value: 'object', label: 'Objects' },
+  { value: 'asset_link', label: 'Linked assets' },
+]);
+
+/** A backpack saber-forge item as a picker creation (minted to a real
+ *  asset row at list time; until then it carries no asset id). */
+export function saberToCreation(item) {
+  if (!item || item?.meta?.source !== 'saber-forge') return null;
+  return {
+    id: `saber:${item.uid || item.id}`,
+    display_name: item.name || 'Forged saber',
+    category: 'weapon',
+    asset_url: null,
+    generation_params: { source: 'saber-forge', saberForge: item.meta.saberForge || null, backpack_uid: item.uid || item.id },
+    is_listed: false,
+    source: 'saber-forge',
+    backpack_uid: item.uid || item.id,
+    saber_design: item.meta.saberForge || null,
+  };
+}
+
+/** Merge server creations + backpack sabers, dropping sabers already
+ *  minted to an asset row (generation_params.backpack_uid) and listed lots. */
+export function mergeCreations(serverCreations, backpackItems) {
+  const server = (Array.isArray(serverCreations) ? serverCreations : []).filter((c) => c && !c.is_listed);
+  const minted = new Set(server.map((c) => c?.generation_params?.backpack_uid).filter(Boolean).map(String));
+  const sabers = (Array.isArray(backpackItems) ? backpackItems : [])
+    .map(saberToCreation)
+    .filter((c) => c && !minted.has(String(c.backpack_uid)));
+  const seen = new Set();
+  return [...sabers, ...server].filter((c) => {
+    const k = String(c.id);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+export function sellFormEnabled({ loading, creations }) {
+  return !loading && Array.isArray(creations) && creations.length > 0;
+}
+
+/** datetime-local min value (local time, no seconds) for "now". */
+export function endsMinValue(nowMs) {
+  const d = new Date(nowMs);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }

@@ -22,6 +22,7 @@ import { sanitizeEarthMappedHex } from '@/lib/earth/mapping-progress';
 import { sanitizeCheatCodeChecks } from '@/lib/social-media-cheat-code/tracking';
 import { sanitizeOrbDockMap } from '@/lib/world/orb-dock';
 import { sanitizePlayerState } from '@/lib/world/player-state';
+import { sanitizeCalendarPrefs } from '@/lib/calendar/prefs';
 import { REGISTRY_TABLE, mergeRegistryHex } from '@/lib/earth/global-registry';
 
 function pickMuseFab(prefs) {
@@ -261,6 +262,20 @@ export const POST = noCache(
         return NextResponse.json({ error: 'world_state record is too large.' }, { status: 400 });
       }
       patch.world_state = sane;
+    }
+    if ('calendar' in prefs) {
+      // Calendar account prefs (Dec 17): country/region, holiday
+      // layers, background choice, and subscribe-by-URL sync sources
+      // (Google/Apple/Outlook .ics links — no OAuth). Sanitized by
+      // lib/calendar/prefs; junk URLs are dropped, never stored.
+      const sane = sanitizeCalendarPrefs(prefs.calendar);
+      if (!sane) {
+        return NextResponse.json({ error: 'calendar must be an object of calendar preferences.' }, { status: 400 });
+      }
+      if (JSON.stringify(sane).length > 32768) {
+        return NextResponse.json({ error: 'calendar record is too large.' }, { status: 400 });
+      }
+      patch.calendar = sane;
     }
     if ('landing_perspective' in prefs) {
       // Onboarding landing setup (Merlin, 2026-10-29): the camera

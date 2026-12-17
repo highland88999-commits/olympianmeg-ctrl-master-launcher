@@ -402,6 +402,7 @@ import {
 import { activeClaimFor } from '@/lib/building/rights';
 import { buildModeGate, myBuildFor } from '@/lib/earth2/build-store';
 import WalkJoystick from '@/components/world/WalkJoystick';
+import OrbButton from '@/components/world/OrbButton';
 // UNIVERSAL COMBAT (Merlin, Dec 15, 2026 19:43): ATTACK orb +
 // Enyo COD buttons, hooked to the equipped weapon; dino damage
 // through the hunt's own shootDino/lifecycle (souls included),
@@ -479,7 +480,10 @@ const CLIMATE_LABEL = {
 // box-drag pattern: press the header (never a button on it),
 // move, drop — the header handle always stays reachable, so a
 // panel can never be lost off-screen.
-const PANEL_LS_KEY = 'earth2:panels:v1';
+// v2 (Dec 17, 2026): compact INFO-gated layout — old parked
+// positions could sit over the INFO/fullscreen orbs and the
+// bottom controls, so defaults reset once.
+const PANEL_LS_KEY = 'earth2:panels:v2';
 const PANEL_IDS = ['parcel', 'actions', 'build'];
 
 function loadPanelLayout() {
@@ -500,10 +504,14 @@ function defaultPanelPos(id) {
     // Wide screens: top-right, beside the parcel panel, like the
     // old HUD row. Narrow screens can't fit both across, so the
     // controls stack under the parcel panel instead of over it.
-    return vw >= 660 ? { x: Math.max(8, vw - 308), y: topLine } : { x: 10, y: 176 };
+    // Wide: top-right but BELOW the INFO/fullscreen orb row.
+    // Narrow: under the parcel panel, clear of the bottom orbs.
+    return vw >= 660 ? { x: Math.max(8, vw - 308), y: topLine + 64 } : { x: 10, y: 300 };
   }
   if (id === 'build') return { x: Math.max(8, Math.round((vw - 470) / 2)), y: Math.max(10, vh - 560) };
-  return { x: 10, y: topLine };
+  // Below the backpack/INFO/fullscreen orb row (topLine..+56),
+  // never under the backpack orb at x78.
+  return { x: 10, y: topLine + 64 };
 }
 
 // A panel may roam almost anywhere, but its header — the handle
@@ -885,6 +893,38 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
   };
   const togglePanel = (id) => {
     setPanelLayout((prev) => ({ ...prev, [id]: { ...prev[id], collapsed: !prev[id].collapsed } }));
+  };
+
+  // INFO + FULLSCREEN orbs (Dec 17, 2026 — 7-second rule): the
+  // parcel readout + CONTROLS panel show on entry, fade behind
+  // the INFO orb after 7 s, and INFO tap restores them (re-arming
+  // the fade); a second tap hides at once. No standing info wall.
+  // Fullscreen is the plain circle orb at the top-right, under
+  // the compass strip (which owns the top 46 px).
+  const [infoHidden, setInfoHidden] = useState(false);
+  const infoFadeTimerRef = useRef(null);
+  useEffect(() => {
+    infoFadeTimerRef.current = setTimeout(() => setInfoHidden(true), 7000);
+    return () => clearTimeout(infoFadeTimerRef.current);
+  }, []);
+  const toggleInfo = () => {
+    if (infoFadeTimerRef.current) clearTimeout(infoFadeTimerRef.current);
+    setInfoHidden((hidden) => {
+      if (hidden) infoFadeTimerRef.current = setTimeout(() => setInfoHidden(true), 7000);
+      return !hidden;
+    });
+  };
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  useEffect(() => {
+    const onChange = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+  const toggleFullscreen = () => {
+    try {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+    } catch { /* fullscreen unavailable (e.g. iPhone Safari) — stage is already fixed inset-0 */ }
   };
 
   // ── Build mode (Building Phase 2) ─────────────────────────────
@@ -10819,12 +10859,13 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           states persist per device (earth2:panels:v1). Panels
           take pointer events only on their own box — the rest
           of the screen belongs to the world. */}
+      {!infoHidden && (<>
       <E2Panel
         layout={panelLayout.parcel}
         onMove={(pos) => movePanel('parcel', pos)}
         onToggle={() => togglePanel('parcel')}
         orb={EARTH2_PANEL_ORBS.parcel}
-        panelClass={`w-[320px] max-w-[calc(100vw-1rem)] rounded-[2rem] border bg-black/55 text-zinc-100 backdrop-blur-sm ${hud && hud.mine ? 'border-sky-300/50' : 'border-amber-300/30'}`}
+        panelClass={`w-[min(320px,calc(100vw-9.5rem))] rounded-[2rem] border bg-black/55 text-zinc-100 backdrop-blur-sm ${hud && hud.mine ? 'border-sky-300/50' : 'border-amber-300/30'}`}
         headerClass="px-3.5 pt-2.5"
         bodyClass="px-3.5 pb-2.5 pt-1"
         header={(
@@ -10864,9 +10905,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
                   {envHud.tempC != null ? <> · {Math.round(envHud.tempC)}°C</> : null}
                 </div>
               )}
-              <div className="mt-1 text-[10px] leading-snug text-zinc-500">
-                Display only — no rent, no buying on foot. The chamber panels keep those jobs.
-              </div>
+              <div className="text-[10px] leading-snug text-zinc-500">Display only on foot — chamber panels keep rent/buying.</div>
             </>
           ) : hud && hud.wild ? (
             <div className="text-sm text-zinc-300">🌊 Open wilderness — beyond the parcel lands. No land to claim out here, just sea and wild ground as far as you roam.</div>
@@ -10880,9 +10919,9 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         onMove={(pos) => movePanel('actions', pos)}
         onToggle={() => togglePanel('actions')}
         orb={EARTH2_PANEL_ORBS.actions}
-        panelClass="w-[292px] max-w-[calc(100vw-1rem)] rounded-[2rem] border border-amber-200/40 bg-black/55 text-zinc-100 backdrop-blur-sm"
+        panelClass="w-[min(292px,calc(100vw-1rem))] rounded-[2rem] border border-amber-200/40 bg-black/55 text-zinc-100 backdrop-blur-sm"
         headerClass="px-3.5 pt-2.5"
-        bodyClass="flex flex-col gap-2 px-3.5 pb-3 pt-1"
+        bodyClass="flex max-h-[28dvh] flex-col gap-1.5 overflow-y-auto px-3.5 pb-3 pt-1 sm:max-h-[40dvh]"
         header={(
           <span className="text-[10px] font-black tracking-[0.25em] text-amber-200">
             🎛️ CONTROLS
@@ -10992,6 +11031,23 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         </button>
       </E2Panel>
 
+      </>)}
+
+      {/* INFO + FULLSCREEN — plain circle orbs, top-right under
+          the compass strip; fullscreen outermost (standing law).
+          INFO restores the parcel/CONTROLS panels for 7 s. */}
+      <OrbButton fn="info" ariaLabel={infoHidden ? 'Show controls and parcel info' : 'Hide controls and parcel info'}
+        aria-pressed={!infoHidden} accent="#f5c86b" size={56} onClick={toggleInfo}
+        style={{ position: 'absolute', right: 76, top: E2_COMPASS_TOP_OFFSET_PX + 10, zIndex: 30 }}>
+        <span style={{ fontSize: 8, letterSpacing: 0.5, lineHeight: 1, whiteSpace: 'nowrap' }}>INFO</span>
+      </OrbButton>
+      <OrbButton fn={isFullscreen ? 'fullscreen-exit' : 'fullscreen'}
+        ariaLabel={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+        accent="#f5c86b" size={56} onClick={toggleFullscreen}
+        style={{ position: 'absolute', right: 12, top: E2_COMPASS_TOP_OFFSET_PX + 10, zIndex: 30 }}>
+        <span style={{ fontSize: 8, letterSpacing: 0.5, lineHeight: 1, whiteSpace: 'nowrap' }}>{isFullscreen ? 'EXIT' : 'FULL'}</span>
+      </OrbButton>
+
       {/* BACKPACK HOME (Merlin, 2026-10-26): the pack's own slot
           next to the main control buttons — the top-left orb
           cluster — rendered at top level so it stays on screen
@@ -11019,7 +11075,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         <button
           type="button"
           onClick={() => stealEggRef.current()}
-          className="pointer-events-auto absolute left-1/2 top-[3.5rem] z-30 -translate-x-1/2 rounded-full border border-emerald-300/50 bg-emerald-500/25 px-4 py-2 text-[13px] font-bold text-emerald-100 backdrop-blur-sm transition hover:bg-emerald-500/40"
+          className="pointer-events-auto absolute left-1/2 top-[8rem] z-30 -translate-x-1/2 rounded-full border border-emerald-300/50 bg-emerald-500/25 px-4 py-2 text-[13px] font-bold text-emerald-100 backdrop-blur-sm transition hover:bg-emerald-500/40"
         >
           🥚 Steal {stealPrompt.species} egg
           {stealPrompt.dangerous ? ' ⚠️' : ''}
@@ -11706,16 +11762,15 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           up." Floating and self-supporting pieces are exempt by
           the same law that exempts them on the ground. */}
       {buildMode && (
-        <div className="pointer-events-auto absolute bottom-3 right-3 z-20 flex flex-col items-center gap-1 rounded-[1.5rem] border border-white/15 bg-black/55 px-2 py-2 backdrop-blur">
-          <span className="text-[9px] font-black tracking-[0.22em] text-zinc-400">LEVEL</span>
-          <span className="text-sm font-black text-zinc-100" aria-live="polite">{levelLabel(buildLevel)}</span>
-          <div className="flex gap-1">
+        <div className="pointer-events-auto absolute bottom-3 right-3 z-20 flex flex-col items-center gap-1.5">
+          <span className="rounded-full border border-white/15 bg-black/55 px-2.5 py-1 text-[9px] font-black tracking-[0.22em] text-zinc-300 backdrop-blur">LEVEL {levelLabel(buildLevel)}</span>
+          <div className="flex gap-1.5">
             <button
               type="button"
               aria-label="Level down"
               disabled={buildLevel <= 0}
               onClick={() => setBuildLevelBoth(buildLevel - 1)}
-              className="h-11 w-11 rounded-xl border border-white/20 bg-white/5 text-lg font-black text-zinc-100 transition hover:bg-white/15 disabled:opacity-30"
+              className="h-11 w-11 rounded-full border border-white/25 bg-black/55 text-lg font-black text-zinc-100 backdrop-blur transition hover:bg-white/15 disabled:opacity-30"
             >
               ▼
             </button>
@@ -11724,7 +11779,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
               aria-label="Level up"
               disabled={buildLevel >= BUILD_MAX_LEVEL}
               onClick={() => setBuildLevelBoth(buildLevel + 1)}
-              className="h-11 w-11 rounded-xl border border-white/20 bg-white/5 text-lg font-black text-zinc-100 transition hover:bg-white/15 disabled:opacity-30"
+              className="h-11 w-11 rounded-full border border-white/25 bg-black/55 text-lg font-black text-zinc-100 backdrop-blur transition hover:bg-white/15 disabled:opacity-30"
             >
               ▲
             </button>

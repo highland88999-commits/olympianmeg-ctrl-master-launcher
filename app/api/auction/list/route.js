@@ -17,6 +17,7 @@ import { NextResponse } from 'next/server';
 import { apiGuard } from '@/lib/api-guard';
 import { getAdminClient, getUserFromRequest } from '@/lib/world-engine/server';
 import { validateListInput } from '@/lib/auction/helpers';
+import { resolveSellerAccountIds } from '@/lib/auction/owner-accounts';
 
 export const POST = apiGuard(async function POST(req) {
   const auth = await getUserFromRequest(req);
@@ -41,7 +42,12 @@ export const POST = apiGuard(async function POST(req) {
     .eq('id', input.asset_id)
     .maybeSingle();
   if (assetErr || !asset) return NextResponse.json({ error: 'Item not found.' }, { status: 404 });
-  if (asset.user_id !== user.id) {
+  // Ownership: your own account — or, for Merlin, either owner account
+  // (creations forged under his other account list from this one; the
+  // listing's seller_id is the signed-in account, so sale money lands
+  // there). General users can only ever list their own items.
+  const accountIds = await resolveSellerAccountIds(admin, user);
+  if (!accountIds.includes(String(asset.user_id))) {
     return NextResponse.json({ error: 'This item is not yours.' }, { status: 403 });
   }
 

@@ -13,6 +13,7 @@ import { EffectComposer, Bloom } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { useRouter } from 'next/navigation';
 import GodOrbitRings from './GodOrbitRings';
+import HubMessages from './hub/HubMessages';
 import { texturePath } from '@/lib/textures/catalog';
 import { useHubWrapTextures, wrapTextureForHub } from './hub/hubTextures';
 import HubPortals from './HubPortals';
@@ -2910,6 +2911,7 @@ function HubScene({
                 realm. The click is gated to hub_freeroam, the same gate as
                 the ring-1 planet dives; the other 23 planets have no
                 handler, exactly as before. */}
+            {heavyTier >= 1 && !['diving_to_street', 'earth_roam'].includes(appState) && <HubMessages />}
             {heavyTier >= 1 && !['diving_to_street', 'earth_roam'].includes(appState) && <GodOrbitRings angleViewRef={angleViewRef} onGodSelect={['hub_freeroam', 'on_bike', 'on_glider'].includes(appState) ? onGodRealmSelect : null} />}
             {/* THE HUB PORTALS (Merlin, 2026-11-13): two horizontal
                 nanite discs — Heaven above the tower top (locked

@@ -29,6 +29,47 @@ async function authHeader() {
     : null;
 }
 
+// Roster card portrait: the preview renders are full-body
+// T-pose shots, so the card crops to a head-and-shoulders
+// portrait (top-anchored, zoomed) over a designed gradient —
+// and if a preview file is missing, initials on the gradient
+// stand in. Never a T-pose, never blank (Dec 17, 2026).
+function RosterPortrait({ character }) {
+  const [broken, setBroken] = useState(false);
+  const initials = String(character.name || '◆').trim().split(/\s+/).slice(0, 2)
+    .map((w) => w[0]).join('').toUpperCase();
+  return (
+    <span
+      className="relative block aspect-[4/5] overflow-hidden"
+      style={{
+        background:
+          'radial-gradient(circle at 50% 28%, rgba(103,232,249,0.35), transparent 62%), ' +
+          'linear-gradient(180deg, #1b2440 0%, #0a0a12 88%), ' +
+          'url(/textures/profile/roster-card-backdrop.jpg) center / cover no-repeat',
+      }}
+    >
+      {broken ? (
+        <span className="absolute inset-0 grid place-items-center text-4xl font-black tracking-widest text-cyan-100"
+          style={{ textShadow: '0 2px 14px rgba(0,0,0,0.8)' }}>
+          {initials}
+        </span>
+      ) : (
+        <Image
+          src={character.preview}
+          alt={character.name}
+          width={512}
+          height={512}
+          onError={() => setBroken(true)}
+          className="w-full h-full object-cover"
+          style={{ objectPosition: '50% 12%', transform: 'scale(1.55)', transformOrigin: '50% 18%' }}
+        />
+      )}
+      <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-10"
+        style={{ background: 'linear-gradient(180deg, transparent, rgba(5,5,8,0.85))' }} />
+    </span>
+  );
+}
+
 export default function MyCharacters() {
   const [userId, setUserId] = useState(null);
   const [loaded, setLoaded] = useState(false);
@@ -126,7 +167,12 @@ export default function MyCharacters() {
   const selected = getCharacterById(selectedId);
 
   return (
-    <section aria-label="Characters" className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+    <section aria-label="Characters" className="rounded-2xl border border-white/10 p-5" style={{
+      background:
+        'linear-gradient(160deg, rgba(139,92,246,0.10), transparent 55%), ' +
+        'linear-gradient(180deg, rgba(5,8,20,0.72), rgba(5,8,20,0.92)), ' +
+        'url(/textures/profile/characters-panel.jpg) center / cover no-repeat, rgba(255,255,255,0.03)',
+    }}>
       <h2 className="text-sm font-bold tracking-[0.3em] uppercase text-neutral-100 mb-1">Characters</h2>
       <p className="text-xs text-neutral-500 mb-4">
         Characters from the Olympus roster, free for every account. Set one as your
@@ -150,18 +196,10 @@ export default function MyCharacters() {
                 background: active ? 'rgba(103,232,249,0.08)' : 'rgba(0,0,0,0.3)',
               }}
             >
-              <span className="block aspect-square overflow-hidden">
-                <Image
-                  src={c.preview}
-                  alt={c.name}
-                  width={512}
-                  height={512}
-                  className="w-full h-full object-cover"
-                />
-              </span>
+              <RosterPortrait character={c} />
               <span className="block px-3 py-2.5">
                 <span className="block text-sm font-semibold text-neutral-100 truncate">{c.name}</span>
-                <span className="block text-[11px] text-neutral-500 tracking-widest uppercase">
+                <span className="block text-[11px] text-neutral-500 tracking-widest uppercase" style={{ fontVariantNumeric: 'tabular-nums' }}>
                   Roster #{c.queueNumber}
                 </span>
               </span>

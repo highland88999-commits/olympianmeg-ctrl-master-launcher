@@ -157,19 +157,17 @@ describe('the wiring — the preview and the download share one builder', () => 
     assert.ok(download.includes('buildCreationMesh'), 'the download uses the same builder');
   });
 
-  it('every creation card carries a Download button (one shared card, all six categories)', () => {
+  it('every creation card carries a Download button (one shared card, all eight categories)', () => {
     const cards = readFileSync('components/profile/MyCreations.jsx', 'utf8');
     assert.ok(cards.includes('⬇ Download'), 'the card has a Download button');
     assert.ok(cards.includes("await import('@/lib/world-engine/creation-download')"), 'the download module loads on tap');
     assert.ok(cards.includes('handleDownload'), 'the card wires the tap to the download');
-    for (const category of ['world', 'character', 'weapon', 'vehicle', 'weather', 'object']) {
-      assert.ok(cards.includes(`category: '${category}'`), `the ${category} section exists`);
+    // Sections live in lib/profile-creations.js (Dec 17, 2026):
+    // every forge category — creature and asset_link included —
+    // has a section, so no creation is hidden from the profile.
+    const sections = readFileSync('lib/profile-creations.js', 'utf8');
+    for (const category of ['world', 'character', 'creature', 'weapon', 'vehicle', 'weather', 'object', 'asset_link']) {
+      assert.ok(sections.includes(`category: '${category}'`), `the ${category} section exists`);
     }
-    // One shared CreationCard renders every section — so one
-    // button site covers all six categories, and asset_link has
-    // no section (and no card) today: Uplink assets are not
-    // surfaced in My Creations. That is a product gap, stated
-    // in the report — not a missing button.
-    assert.equal(cards.includes("category: 'asset_link'"), false);
   });
 });

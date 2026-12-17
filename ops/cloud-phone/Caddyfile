@@ -1,0 +1,7 @@
+# TLS (automatic) + basic auth in front of the streamer. WebCodecs needs https.
+{$CLOUD_PHONE_DOMAIN} {
+    basic_auth {
+        {$CLOUD_PHONE_USER} {$CLOUD_PHONE_PASSWORD_HASH}
+    }
+    reverse_proxy 127.0.0.1:8000
+}

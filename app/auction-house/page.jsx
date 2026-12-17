@@ -24,7 +24,15 @@ import {
   medallionPalette,
   hashString,
   friendlyAuctionError,
+  houseShowcaseFor,
+  ambienceTreatment,
+  presenceLabel,
+  PICKER_CATEGORIES,
+  mergeCreations,
+  sellFormEnabled,
+  endsMinValue,
 } from './auction.js';
+import { auctionWrapStyle } from '@/lib/auction/wraps';
 import { formatSpeciesBytes } from '@/lib/auction/species';
 
 // Inline SVG glyph system (zero image weight) — PLUTUS batch.
@@ -76,9 +84,16 @@ function Glyph({ d, className, outline }) {
 // Shared obsidian panel texture under a dark amber wash.
 const cardTile = {
   backgroundImage:
-    'linear-gradient(rgba(14,10,4,0.88), rgba(14,10,4,0.88)), url(/images/plutus-shared/panel-tile.webp)',
-  backgroundSize: 'auto, 220px',
+    'linear-gradient(rgba(14,10,4,0.88), rgba(14,10,4,0.88)), url(/textures/auction/lot-card.jpg), linear-gradient(150deg,#1c1406,#0a0805)',
+  backgroundSize: 'auto, cover, cover',
 };
+const tabular = { fontVariantNumeric: 'tabular-nums' };
+// Plain circle orb (Merlin's circle-orb law): icon controls are circles.
+const orbCls =
+  'w-11 h-11 rounded-full border border-amber-500/40 bg-black/50 text-amber-200 inline-flex items-center justify-center shrink-0 hover:bg-amber-500/20 transition-colors';
+// Labelled actions are pills (rounded-full), never rectangles.
+const pillCls =
+  'min-h-[44px] px-5 rounded-full border text-xs font-bold uppercase tracking-widest inline-flex items-center justify-center gap-2 transition-colors';
 
 function Medallion({ lotId, size = 96 }) {
   const [c1, c2] = medallionPalette(lotId);
@@ -165,7 +180,7 @@ function StatusPill({ status }) {
   };
   const [label, cls] = map[status] || map.live;
   return (
-    <span className={`text-[10px] font-bold tracking-widest px-2 py-1 rounded border ${cls}`}>
+    <span className={`text-[10px] font-bold tracking-widest px-2 py-1 rounded-full border ${cls}`}>
       {label}
     </span>
   );
@@ -184,7 +199,7 @@ function LotCard({ listing, nowMs, watched, onOpen, onWatch }) {
           <button
             onClick={() => onWatch(listing.id)}
             aria-label={watched ? 'Remove from watchlist' : 'Add to watchlist'}
-            className={`p-1 ${watched ? 'text-amber-400' : 'text-zinc-600 hover:text-amber-300'}`}
+            className={`${orbCls} ${watched ? 'text-amber-400 border-amber-400/70' : 'text-zinc-400'}`}
           >
             <Glyph d={PATHS.star} outline={!watched} className="w-6 h-6" />
           </button>
@@ -192,7 +207,7 @@ function LotCard({ listing, nowMs, watched, onOpen, onWatch }) {
       </div>
       <div>
         <div className="text-[10px] uppercase tracking-widest text-amber-500/70">
-          {categoryLabel(listing.category)}
+          {listing.house ? 'HOUSE · ' : ''}{categoryLabel(listing.category)}
         </div>
         <h3 className="text-white font-bold mt-1 leading-snug">{listingTitle(listing)}</h3>
         {buyNow && (
@@ -206,20 +221,20 @@ function LotCard({ listing, nowMs, watched, onOpen, onWatch }) {
           <div className="text-[10px] uppercase text-zinc-500">
             {current > 0 ? 'Current bid' : 'Starting bid'}
           </div>
-          <div className="text-amber-300 font-black text-lg">
+          <div className="text-amber-300 font-black text-lg" style={tabular}>
             {formatUsdCents(current > 0 ? current : listing.starting_bid_cents)}
           </div>
         </div>
         <div className="text-right">
           <div className="text-[10px] uppercase text-zinc-500">Closes in</div>
-          <div className="text-zinc-200 font-mono text-sm">
+          <div className="text-zinc-200 font-mono text-sm" style={tabular}>
             {listing.ends_at ? formatCountdown(msUntilClose(listing, nowMs)) : 'No end date'}
           </div>
         </div>
       </div>
       <button
         onClick={() => onOpen(listing.id)}
-        className="mt-1 w-full py-2 rounded bg-amber-500/15 border border-amber-500/40 text-amber-200 text-sm font-bold uppercase tracking-widest hover:bg-amber-500/30 transition-colors inline-flex items-center justify-center gap-2"
+        className={`mt-1 w-full ${pillCls} bg-amber-500/15 border-amber-500/40 text-amber-200 hover:bg-amber-500/30`}
       >
         <Glyph d={PATHS.eye} />
         View lot
@@ -380,7 +395,7 @@ function LotDetail({ listing, nowMs, session, watched, onWatch, onClose, onChang
       aria-label={listingTitle(listing)}
     >
       <div
-        className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-zinc-950 border border-amber-500/40 rounded-xl p-6"
+        className="w-full max-w-lg max-h-[92dvh] overflow-y-auto bg-zinc-950 border border-amber-500/40 rounded-xl p-6" style={auctionWrapStyle('modal-panel')}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">
@@ -404,19 +419,19 @@ function LotDetail({ listing, nowMs, session, watched, onWatch, onClose, onChang
               <h2 className="text-white text-xl font-black mt-1 leading-snug">{listingTitle(listing)}</h2>
             </div>
           </div>
-          <button onClick={onClose} aria-label="Close" className="text-zinc-500 hover:text-white p-1 leading-none shrink-0">
-            <Glyph d={PATHS.close} className="w-6 h-6" />
+          <button onClick={onClose} aria-label="Close" className={orbCls}>
+            <Glyph d={PATHS.close} className="w-5 h-5" />
           </button>
         </div>
 
         <div className="mt-4 flex items-center gap-3 flex-wrap">
           <StatusPill status={status} />
-          <span className="text-zinc-400 font-mono text-sm">
+          <span className="text-zinc-400 font-mono text-sm" style={tabular}>
             {listing.ends_at ? formatCountdown(msUntilClose(listing, nowMs)) : 'No end date'}
           </span>
           <button
             onClick={() => onWatch(listing.id)}
-            className={`ml-auto text-sm font-bold uppercase tracking-widest px-3 py-1.5 rounded border inline-flex items-center gap-2 ${
+            className={`ml-auto ${pillCls} ${
               watched
                 ? 'border-amber-400/60 text-amber-300 bg-amber-500/10'
                 : 'border-zinc-700 text-zinc-400 hover:border-amber-500/50 hover:text-amber-200'
@@ -458,7 +473,7 @@ function LotDetail({ listing, nowMs, session, watched, onWatch, onClose, onChang
             No bids yet. {current <= 0 && `The opening bid is ${formatUsdCents(listing.starting_bid_cents)}.`}
           </p>
         ) : (
-          <ol className="mt-2 space-y-1.5 max-h-40 overflow-y-auto pr-1">
+          <ol className="mt-2 space-y-1.5">
             {bids.map((b, i) => (
               <li key={i} className="flex justify-between items-center text-sm bg-black/40 border border-zinc-800/60 rounded px-3 py-1.5">
                 <span className="text-zinc-300">{maskBidder(b.bidder_id, myId)}</span>
@@ -504,7 +519,7 @@ function LotDetail({ listing, nowMs, session, watched, onWatch, onClose, onChang
               <button
                 type="submit"
                 disabled={bidBusy}
-                className="px-5 py-2.5 rounded bg-amber-500/25 border border-amber-400/60 text-amber-100 text-sm font-bold uppercase tracking-widest hover:bg-amber-500/40 disabled:opacity-50 transition-colors"
+                className={`${pillCls} bg-amber-500/25 border-amber-400/60 text-amber-100 hover:bg-amber-500/40 disabled:opacity-50`}
               >
                 {bidBusy ? 'Placing…' : 'Place bid'}
               </button>
@@ -559,7 +574,7 @@ function LotDetail({ listing, nowMs, session, watched, onWatch, onClose, onChang
         {session && buyNow && buyStep === 'idle' && (
           <button
             onClick={() => setBuyStep('confirm')}
-            className="mt-4 w-full py-3 rounded bg-sky-500/15 border border-sky-400/50 text-sky-200 text-sm font-bold uppercase tracking-widest hover:bg-sky-500/30 transition-colors"
+            className={`mt-4 w-full ${pillCls} bg-sky-500/15 border-sky-400/50 text-sky-200 hover:bg-sky-500/30`}
           >
             Buy now for {formatUsdCents(listing.buy_now_price_cents)}
           </button>
@@ -600,13 +615,13 @@ function LotDetail({ listing, nowMs, session, watched, onWatch, onClose, onChang
             <div className="mt-3 flex gap-2">
               <button
                 onClick={confirmBuy}
-                className="flex-1 py-2.5 rounded bg-sky-500/25 border border-sky-400/60 text-sky-100 text-sm font-bold uppercase tracking-widest hover:bg-sky-500/40 transition-colors"
+                className={`flex-1 ${pillCls} bg-sky-500/25 border-sky-400/60 text-sky-100 hover:bg-sky-500/40`}
               >
                 Confirm purchase
               </button>
               <button
                 onClick={() => { setBuyStep('idle'); setBuyMsg(null); }}
-                className="px-4 py-2.5 rounded border border-zinc-700 text-zinc-400 text-sm font-bold uppercase tracking-widest hover:border-zinc-500 hover:text-zinc-200 transition-colors"
+                className={`${pillCls} border-zinc-700 text-zinc-400 hover:border-zinc-500 hover:text-zinc-200`}
               >
                 Cancel
               </button>
@@ -656,12 +671,24 @@ function SellModal({ session, onClose, onChanged }) {
         return;
       }
       try {
-        const res = await fetch(`/api/profiles/${encodeURIComponent(myId)}/creations?limit=100`);
+        // Owner-union picker: creations forged under either of Merlin's
+        // accounts (general users: their own), all categories, plus
+        // saber-forge creations from the backpack record — those never
+        // lived in world_engine_assets, which is why they never showed.
+        const { data: { session: s } } = await supabase.auth.getSession();
+        const res = await fetch('/api/auction/my-creations?limit=100', {
+          headers: s?.access_token ? { Authorization: `Bearer ${s.access_token}` } : {},
+        });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.ok) {
           setLoadError(data.error || 'Could not load your creations.');
         } else {
-          setCreations((data.creations || []).filter((c) => !c.is_listed));
+          let packItems = [];
+          try {
+            const raw = window.localStorage.getItem('olympus:backpack:v1');
+            packItems = JSON.parse(raw || '{}')?.items || [];
+          } catch { packItems = []; }
+          setCreations(mergeCreations(data.creations || [], packItems));
         }
       } catch {
         setLoadError('Could not load your creations.');
@@ -693,7 +720,27 @@ function SellModal({ session, onClose, onChanged }) {
       setMsg({ kind: 'error', text: 'Choose one of your creations to list.' });
       return;
     }
-    const body = { asset_id: selected.id, listing_type: listingType };
+    let assetId = selected.id;
+    if (selected.source === 'saber-forge') {
+      // A saber lives in the backpack; mint it to a real asset row first
+      // (same insert the World Engine forge uses), then list that row.
+      const { data: minted, error: mintErr } = await supabase
+        .from('world_engine_assets')
+        .insert([{
+          user_id: myId,
+          display_name: selected.display_name,
+          category: 'weapon',
+          generation_params: selected.generation_params,
+        }])
+        .select('id')
+        .single();
+      if (mintErr || !minted?.id) {
+        setMsg({ kind: 'error', text: 'Could not register your saber with the house. Try again.' });
+        return;
+      }
+      assetId = minted.id;
+    }
+    const body = { asset_id: assetId, listing_type: listingType };
     if (listingType === 'auction' || listingType === 'both') {
       const cents = dollarsToCents(startBid);
       if (!Number.isFinite(cents)) {
@@ -759,7 +806,7 @@ function SellModal({ session, onClose, onChanged }) {
       aria-label="Sell an item"
     >
       <div
-        className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-zinc-950 border border-amber-500/40 rounded-xl p-6"
+        className="w-full max-w-2xl max-h-[92dvh] overflow-y-auto bg-zinc-950 border border-amber-500/40 rounded-xl p-6" style={auctionWrapStyle('modal-panel')}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">
@@ -770,8 +817,8 @@ function SellModal({ session, onClose, onChanged }) {
               List one of your forged creations. The price you set is frozen on the listing — buyers always pay the listing's price.
             </p>
           </div>
-          <button onClick={onClose} aria-label="Close" className="text-zinc-500 hover:text-white p-1 leading-none shrink-0">
-            <Glyph d={PATHS.close} className="w-6 h-6" />
+          <button onClick={onClose} aria-label="Close" className={orbCls}>
+            <Glyph d={PATHS.close} className="w-5 h-5" />
           </button>
         </div>
 
@@ -787,7 +834,7 @@ function SellModal({ session, onClose, onChanged }) {
             <p className="text-zinc-400 text-xs mt-1">Bidders will see it on the floor right away.</p>
             <button
               onClick={onClose}
-              className="mt-3 px-5 py-2 rounded bg-amber-500/25 border border-amber-400/60 text-amber-100 text-sm font-bold uppercase tracking-widest hover:bg-amber-500/40 transition-colors"
+              className={`mt-3 ${pillCls} bg-amber-500/25 border-amber-400/60 text-amber-100 hover:bg-amber-500/40`}
             >
               Done
             </button>
@@ -802,13 +849,21 @@ function SellModal({ session, onClose, onChanged }) {
             ) : loadError ? (
               <p className="mt-2 text-red-300 text-sm">{loadError}</p>
             ) : creations.length === 0 ? (
-              <p className="mt-2 text-zinc-500 text-sm">
-                Nothing available to list — every creation you have is already listed, or you have not forged anything yet.
-              </p>
+              <div className="mt-2 rounded-2xl border border-dashed border-amber-500/30 p-4 text-center" style={auctionWrapStyle('sell-panel')}>
+                <p className="text-zinc-300 text-sm">
+                  You have no creation to sell yet — the listing form below stays off until you
+                  forge one. Everything you forge (World Engine or Saber Forge, on either of
+                  your accounts) shows up here to list.
+                </p>
+                <div className="mt-3 flex flex-wrap justify-center gap-2">
+                  <a href="/forge" className={`${pillCls} border-amber-400/60 text-amber-100 bg-amber-500/15 hover:bg-amber-500/30`}>Forge a creation</a>
+                  <a href="/saber-forge" className={`${pillCls} border-sky-400/50 text-sky-100 bg-sky-500/10 hover:bg-sky-500/25`}>Saber Forge</a>
+                </div>
+              </div>
             ) : (
               <>
                 <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Filter creations by category">
-                  {CATEGORIES.map((c) => (
+                  {PICKER_CATEGORIES.map((c) => (
                     <button
                       key={c.value}
                       type="button"
@@ -823,7 +878,7 @@ function SellModal({ session, onClose, onChanged }) {
                     </button>
                   ))}
                 </div>
-                <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-64 overflow-y-auto pr-1">
+                <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {visibleCreations.map((c) => (
                     <button
                       key={c.id}
@@ -843,6 +898,11 @@ function SellModal({ session, onClose, onChanged }) {
                       <div className="text-zinc-100 text-xs font-bold truncate">
                         {c.display_name || 'Untitled creation'}
                       </div>
+                      {(c.source === 'saber-forge' || c.from_other_account) && (
+                        <div className="text-[10px] text-sky-300/90">
+                          {c.source === 'saber-forge' ? 'Saber Forge' : 'Your other account'}
+                        </div>
+                      )}
                     </button>
                   ))}
                 </div>
@@ -854,6 +914,7 @@ function SellModal({ session, onClose, onChanged }) {
 
             <h3 className="mt-6 text-xs uppercase tracking-widest text-zinc-500">2 · Listing details</h3>
             <form onSubmit={submit} className="mt-2 space-y-3">
+              <fieldset disabled={!sellFormEnabled({ loading, creations })} className="space-y-3 disabled:opacity-50">
               <div>
                 <label htmlFor="sell-type" className="text-xs uppercase tracking-widest text-zinc-400">Sale type</label>
                 <select
@@ -910,9 +971,12 @@ function SellModal({ session, onClose, onChanged }) {
                   id="sell-ends"
                   type="datetime-local"
                   value={endsAt}
+                  min={endsMinValue(Date.now())}
                   onChange={(e) => setEndsAt(e.target.value)}
-                  className="mt-1 w-full bg-black/60 border border-zinc-700 rounded px-3 py-2.5 text-white focus:border-amber-400/70 focus:outline-none"
+                  style={{ colorScheme: 'dark', ...tabular }}
+                  className="mt-1 w-full min-h-[48px] bg-black/60 border border-amber-500/40 rounded-full px-4 py-2.5 text-base text-white focus:border-amber-400/70 focus:outline-none"
                 />
+                <p className="mt-1 text-xs text-zinc-500">Tap to pick the day and time the auction closes. Leave blank for open-ended.</p>
               </div>
 
               <div>
@@ -949,18 +1013,39 @@ function SellModal({ session, onClose, onChanged }) {
               <button
                 type="submit"
                 disabled={busy || !selected}
-                className="w-full py-3 rounded bg-amber-500/25 border border-amber-400/60 text-amber-100 text-sm font-bold uppercase tracking-widest hover:bg-amber-500/40 disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-2"
+                className={`w-full ${pillCls} bg-amber-500/25 border-amber-400/60 text-amber-100 hover:bg-amber-500/40 disabled:opacity-50`}
               >
                 <Glyph d={PATHS.tag} />
                 {busy ? 'Listing…' : 'List this item'}
               </button>
-              {!selected && (
+              {!selected && creations.length > 0 && (
                 <p className="text-xs text-zinc-500 text-center">Pick a creation above first.</p>
               )}
+              </fieldset>
             </form>
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+// House showcase card: labelled HOUSE, no price/bids — not a listing.
+function HouseCard({ piece }) {
+  return (
+    <div className="border border-amber-500/25 rounded-lg p-4 flex flex-col gap-3" style={auctionWrapStyle('house-card')}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="w-20 h-20 rounded-full border border-amber-500/30 bg-black/40 shrink-0 flex items-center justify-center">
+          <Medallion lotId={piece.id} size={64} />
+        </div>
+        <span className="text-[10px] font-bold tracking-widest px-2 py-1 rounded-full border bg-amber-500/20 text-amber-200 border-amber-500/50">HOUSE</span>
+      </div>
+      <div>
+        <div className="text-[10px] uppercase tracking-widest text-amber-500/70">{categoryLabel(piece.category)} · House showcase</div>
+        <h3 className="text-white font-bold mt-1 leading-snug">{piece.title}</h3>
+        <p className="mt-1 text-zinc-400 text-sm">{piece.blurb}</p>
+      </div>
+      <p className="mt-auto text-[11px] uppercase tracking-widest text-zinc-500">Showcase only — not for sale, no bids</p>
     </div>
   );
 }
@@ -990,7 +1075,7 @@ function LandTilesPanel() {
       </p>
       <a
         href="/earth-2"
-        className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded border border-emerald-400/60 text-emerald-100 text-xs font-bold uppercase tracking-widest hover:bg-emerald-500/20 transition-colors"
+        className={`mt-5 ${pillCls} border-emerald-400/60 text-emerald-100 hover:bg-emerald-500/20`}
       >
         <Glyph d={PATHS.tag} className="w-3.5 h-3.5" />
         Go to the Earth 2 chamber
@@ -1107,7 +1192,7 @@ function SpeciesPanel() {
             setLoadError('');
             loadSpecies();
           }}
-          className="mt-4 px-5 py-2 rounded border border-amber-400/60 text-amber-100 text-xs font-bold uppercase tracking-widest hover:bg-amber-500/20 transition-colors"
+          className={`mt-4 ${pillCls} border-amber-400/60 text-amber-100 hover:bg-amber-500/20`}
         >
           Try again
         </button>
@@ -1252,6 +1337,9 @@ export default function AuctionHousePage() {
   const [refreshTick, setRefreshTick] = useState(0);
   const [session, setSession] = useState(null);
   const [bgMode, cycleBg] = useAmbience('auction-house-bg');
+  const [watching, setWatching] = useState(null); // null = unknown, never invented
+  const [infoShown, setInfoShown] = useState(true);
+  const infoTimerRef = useRef(null);
   const openLotRef = useRef(null);
 
   const loadListings = async (cat) => {
@@ -1304,8 +1392,33 @@ export default function AuctionHousePage() {
       }
     };
     window.addEventListener('keydown', onKey);
+    // INFO wall fades after 7s (house rule); the INFO orb restores it.
+    infoTimerRef.current = setTimeout(() => setInfoShown(false), 7000);
+    // Real presence: heartbeat (signed-in) + poll the honest count.
+    let cancelled = false;
+    const presenceTick = async () => {
+      try {
+        const { data: { session: s } } = await supabase.auth.getSession();
+        if (s?.access_token) {
+          await fetch('/api/auction/presence', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${s.access_token}` },
+          }).catch(() => {});
+        }
+        const res = await fetch('/api/auction/presence');
+        const data = await res.json().catch(() => ({}));
+        if (!cancelled) setWatching(data?.ok ? data.watching : null);
+      } catch {
+        if (!cancelled) setWatching(null);
+      }
+    };
+    presenceTick();
+    const pt = setInterval(presenceTick, 30000);
     return () => {
+      cancelled = true;
       clearInterval(t);
+      clearInterval(pt);
+      if (infoTimerRef.current) clearTimeout(infoTimerRef.current);
       window.removeEventListener('keydown', onKey);
     };
   }, []);
@@ -1333,19 +1446,48 @@ export default function AuctionHousePage() {
   return (
     <main className="min-h-dvh bg-[#0a0805] text-zinc-200 px-4 py-8 md:px-8 relative">
       <AmbienceBackdrop basePath="/images/auction-house" bgMode={bgMode} />
+      {/* Per-mode light/fog treatment — modes visibly differ (video/still/off). */}
+      <div aria-hidden="true" className="fixed inset-0 -z-[5] pointer-events-none transition-all duration-700"
+        style={{ background: ambienceTreatment(bgMode).overlay, boxShadow: `inset 0 0 180px 60px ${ambienceTreatment(bgMode).fog}` }} />
+      <button
+        type="button"
+        aria-label="Fullscreen"
+        onClick={() => {
+          try {
+            if (document.fullscreenElement) document.exitFullscreen();
+            else document.documentElement.requestFullscreen();
+          } catch { /* fullscreen unavailable */ }
+        }}
+        className={`${orbCls} fixed top-3 right-3 z-40`}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+      </button>
       <div className="max-w-6xl mx-auto relative">
         <header className="text-center">
           <div className="text-[11px] uppercase tracking-[0.3em] text-amber-500/80">The Gavel Room</div>
           <h1 className="text-3xl md:text-4xl font-black text-amber-100 mt-2 tracking-wide">AUCTION HOUSE</h1>
-          <p className="text-zinc-400 text-sm mt-2 max-w-xl mx-auto">
-            Real creations from the World Engine forge, sold by their makers. Bid in the auction
-            or buy now — every sale moves real money.
-          </p>
+          <div className={`transition-opacity duration-700 ${infoShown ? 'opacity-100' : 'opacity-0 pointer-events-none h-0 overflow-hidden'}`} aria-hidden={!infoShown}>
+            <p className="text-zinc-400 text-sm mt-2 max-w-xl mx-auto">
+              Real creations from the World Engine forge, sold by their makers. Bid in the auction
+              or buy now — every sale moves real money.
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label={infoShown ? 'Hide house info' : 'Show house info'}
+            onClick={() => {
+              if (infoTimerRef.current) clearTimeout(infoTimerRef.current);
+              setInfoShown((v) => !v);
+            }}
+            className={`${orbCls} mt-3 text-[10px] font-black tracking-widest`}
+          >
+            INFO
+          </button>
           <img
             src="/images/auction-house/header.webp"
             alt=""
             aria-hidden="true"
-            className="mt-6 h-32 md:h-44 w-full object-cover rounded-2xl border border-amber-500/30 shadow-[0_0_50px_rgba(245,158,11,0.12)]"
+            className="mt-6 h-32 md:h-44 w-full object-cover rounded-2xl border border-amber-500/30 shadow-[0_0_50px_rgba(245,158,11,0.12)] transition-all duration-700" style={{ filter: ambienceTreatment(bgMode).headerFilter }}
           />
           <div className="mt-4 flex justify-center gap-2 flex-wrap">
             <button
@@ -1386,8 +1528,13 @@ export default function AuctionHousePage() {
               {c.label}
             </button>
           ))}
-          <span className="ml-2 self-center text-xs text-zinc-500">
-            Watching {watchedCount}
+          {presenceLabel(watching) && (
+            <span className="ml-2 self-center text-xs text-emerald-300 rounded-full border border-emerald-500/40 px-3 py-1" style={{ ...auctionWrapStyle('presence-plaque'), ...tabular }}>
+              {presenceLabel(watching)}
+            </span>
+          )}
+          <span className="ml-2 self-center text-xs text-zinc-500" style={tabular}>
+            Your watchlist {watchedCount}
           </span>
         </nav>
 
@@ -1414,24 +1561,34 @@ export default function AuctionHousePage() {
             <p className="mt-1 text-zinc-400 text-sm">{loadError}</p>
             <button
               onClick={refresh}
-              className="mt-4 px-5 py-2 rounded border border-amber-400/60 text-amber-100 text-xs font-bold uppercase tracking-widest hover:bg-amber-500/20 transition-colors"
+              className={`mt-4 ${pillCls} border-amber-400/60 text-amber-100 hover:bg-amber-500/20`}
             >
               Try again
             </button>
           </div>
         ) : listings.length === 0 ? (
-          <div className="mt-8 rounded-2xl border border-dashed border-amber-500/30 p-10 text-center" style={cardTile} role="status">
-            <Glyph d={PATHS.gavel} className="w-8 h-8 mx-auto text-amber-500/50" />
-            <p className="mt-3 text-amber-100/80 font-bold tracking-[0.2em] uppercase text-sm">The floor is quiet</p>
-            <p className="mt-1 text-zinc-500 text-sm">No live listings in this category yet — be the first to consign one.</p>
-            <button
-              onClick={() => setSellOpen(true)}
-              className="mt-4 px-5 py-2 rounded border border-amber-400/60 text-amber-100 text-xs font-bold uppercase tracking-widest hover:bg-amber-500/20 transition-colors inline-flex items-center gap-2"
-            >
-              <Glyph d={PATHS.tag} className="w-3.5 h-3.5" />
-              Sell an item
-            </button>
-          </div>
+          <>
+            <div className="mt-8 rounded-2xl border border-dashed border-amber-500/30 p-8 text-center" style={auctionWrapStyle('floor-panel')} role="status">
+              <Glyph d={PATHS.gavel} className="w-8 h-8 mx-auto text-amber-500/50" />
+              <p className="mt-3 text-amber-100/80 font-bold tracking-[0.2em] uppercase text-sm">The floor is quiet</p>
+              <p className="mt-1 text-zinc-400 text-sm max-w-xl mx-auto">
+                No live listings in this category yet — be the first to consign one. Until then,
+                the house pieces below are on showcase (labelled HOUSE, not for sale, no bids).
+              </p>
+              <button
+                onClick={() => setSellOpen(true)}
+                className={`mt-4 ${pillCls} border-amber-400/60 text-amber-100 hover:bg-amber-500/20`}
+              >
+                <Glyph d={PATHS.tag} className="w-3.5 h-3.5" />
+                Sell an item
+              </button>
+            </div>
+            <section className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" aria-label="House showcase">
+              {houseShowcaseFor(category).map((piece) => (
+                <HouseCard key={piece.id} piece={piece} />
+              ))}
+            </section>
+          </>
         ) : (
           <section className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" aria-label="Lots">
             {listings.map((listing) => (

@@ -19,15 +19,11 @@ import AddToHubButton from '@/components/world-engine/AddToHubButton';
 import PortalRoom from '@/components/PortalRoom';
 import { FORGED_PORTAL_GUN_OPENING } from '@/lib/portal/gun';
 import { supabase } from '@/lib/supabase';
+import { CREATION_SECTIONS as SECTIONS, totalCreations, creationsSettled } from '@/lib/profile-creations';
 
-const SECTIONS = [
-  { category: 'world', title: 'My Worlds', noun: 'worlds', sector: 'architect', builder: 'World Builder' },
-  { category: 'character', title: 'My Characters', noun: 'characters', sector: 'characters', builder: 'Character Builder' },
-  { category: 'weapon', title: 'My Weapons', noun: 'weapons', sector: 'weapons', builder: 'Weapon Builder' },
-  { category: 'vehicle', title: 'My Vehicles', noun: 'vehicles', sector: 'vehicles', builder: 'Vehicle Builder' },
-  { category: 'weather', title: 'My Weather', noun: 'weather', sector: 'weather', builder: 'Weather Builder' },
-  { category: 'object', title: 'My Objects', noun: 'objects', sector: 'objects', builder: 'Object Builder' },
-];
+// Sections: lib/profile-creations.js — every forge category
+// (incl. creature + asset_link) has a home; the old six-section
+// list hid those creations entirely (Merlin, Dec 17, 2026).
 
 const PER_SECTION = 48;
 const LISTING_LIMIT = 100;
@@ -61,6 +57,18 @@ async function apiCall(path, { method = 'GET', body } = {}) {
 }
 
 async function getCreations(userId, category) {
+  // Signed-in: the authed union query (own account; Merlin: both owner
+  // accounts, lib/auction/owner-accounts.js) so forge creations made
+  // under either account list here and count in the header. Same query
+  // the auction sell picker uses — one source, no drift.
+  const auth = await authHeader();
+  if (auth) {
+    const res = await fetch('/api/auction/my-creations?limit=200', { headers: auth });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.ok !== false && Array.isArray(data.creations)) {
+      return data.creations.filter((c) => c.category === category).slice(0, PER_SECTION);
+    }
+  }
   const res = await fetch(
     '/api/profiles/' + encodeURIComponent(userId) + '/creations?category=' +
     encodeURIComponent(category) + '&limit=' + PER_SECTION
@@ -586,7 +594,7 @@ function CategorySection({ def, items, loading, error, listingByAsset, busyByAss
           </Link>
         )}
         {!loading && !error && items.length > 0 && (
-          <span className="text-[11px] text-neutral-500">{items.length}</span>
+          <span className="text-[11px] text-neutral-500" style={{ fontVariantNumeric: 'tabular-nums' }}>{items.length}</span>
         )}
       </div>
       {loading ? (
@@ -760,8 +768,20 @@ export default function MyCreations() {
   }, [setBusy, userId, refreshCategory, itemsByCategory]);
 
   return (
-    <section aria-label="My creations" className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
-      <h2 className="text-sm font-bold tracking-[0.3em] uppercase text-neutral-100 mb-1">My Creations</h2>
+    <section aria-label="My creations" className="rounded-2xl border border-white/10 p-5" style={{
+      background:
+        'linear-gradient(160deg, rgba(56,189,248,0.08), transparent 55%), ' +
+        'linear-gradient(180deg, rgba(5,8,20,0.72), rgba(5,8,20,0.92)), ' +
+        'url(/textures/profile/creations-panel.jpg) center / cover no-repeat, rgba(255,255,255,0.03)',
+    }}>
+      <h2 className="text-sm font-bold tracking-[0.3em] uppercase text-neutral-100 mb-1">
+        My Creations
+        {authState === 'signed-in' && creationsSettled(loadingByCategory, errorByCategory) && (
+          <span className="ml-2 text-cyan-300" style={{ fontVariantNumeric: 'tabular-nums' }}>
+            ({totalCreations(itemsByCategory)})
+          </span>
+        )}
+      </h2>
       <p className="text-xs text-neutral-500 mb-5">
         Everything you have forged in the World Engine, saved to your account.
         Rename anything, list it for sale on the Auction House, or send it to

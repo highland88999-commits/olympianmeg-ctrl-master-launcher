@@ -38,8 +38,8 @@ function TileIcon({ tile }) {
   );
 }
 
-export default function CurrencyTiles({ balances, compact = false }) {
-  const tiles = currencyTiles(balances);
+export default function CurrencyTiles({ balances, reasons, loading = false, compact = false }) {
+  const tiles = currencyTiles(balances, reasons);
   return (
     <div
       role="list" aria-label="All currency balances"
@@ -73,11 +73,13 @@ export default function CurrencyTiles({ balances, compact = false }) {
                 overflowWrap: 'anywhere', lineHeight: 1.2,
               }}
             >
-              {tile.value ?? '—'}
+              {loading ? '…' : tile.value ?? '—'}
             </div>
-            {!compact && (
+            {tile.value == null && !loading && tile.reason ? (
+              <div style={{ fontSize: '0.72rem', color: '#fcd9a8', lineHeight: 1.35 }}>{tile.reason}</div>
+            ) : !compact ? (
               <div style={{ fontSize: '0.72rem', color: '#8b91a8', lineHeight: 1.35 }}>{tile.note}</div>
-            )}
+            ) : null}
           </div>
         </div>
       ))}
