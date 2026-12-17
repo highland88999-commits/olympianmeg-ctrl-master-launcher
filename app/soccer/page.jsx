@@ -15,7 +15,9 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import WalkJoystick from '@/components/world/WalkJoystick';
 import { useRadio } from '@/components/radio/RadioProvider';
-import { createSoccer, stepSoccer, kickoff, attackGoalZ, PITCH_W, PITCH_L, GOAL_W, FORMAT_SHORT } from '@/lib/sports/soccer.js';
+import { createSoccer, stepSoccer, kickoff, attackGoalZ, PITCH_W, PITCH_L, GOAL_W, FORMAT_SHORT, BALL_RADIUS } from '@/lib/sports/soccer.js';
+import { screenToWorldInput, ballCameraAnchor, chargePower, bannerExpired } from '@/lib/sports/soccer-input.js';
+import { soccerWrap } from '@/lib/sports/soccer-wraps.js';
 import { loadSportPlayer } from '@/lib/sports/player-models.js';
 import { makeProceduralSoccerPlayer, applyProceduralSoccerPose } from '@/lib/sports/soccer-player-look.js';
 import { computeRunPose, goaliePoseSoccer, advanceRunPhase } from '@/lib/sports/soccer-animation.js';
@@ -59,7 +61,19 @@ export default function SoccerPage() {
   const containerRef = useRef(null);
   const gameRef = useRef(null);
   const joyRef = useRef({ x: 0, y: 0 });
-  const actRef = useRef(false);
+  // SHOOT hold-to-charge (Merlin, Dec 16): press starts the meter,
+  // release fires with the charged power + joystick aim.
+  const actRef = useRef(null); // { power } pending shot, consumed by engine step
+  const shootHoldRef = useRef(null); // performance.now() at press
+  const [shootPower, setShootPower] = useState(null); // 0..1 while holding, for the meter
+  const [brokenKits, setBrokenKits] = useState(() => new Set()); // hoodie images that 403 (Veins)
+  useEffect(() => {
+    if (shootPower == null) return undefined;
+    const id = setInterval(() => {
+      if (shootHoldRef.current != null) setShootPower(chargePower(performance.now() - shootHoldRef.current));
+    }, 50);
+    return () => clearInterval(id);
+  }, [shootPower != null]); // eslint-disable-line react-hooks/exhaustive-deps
   // PASS / CROSS / SLIDE (Soccer Round): same one-tap refs as SHOOT —
   // set on pointer-down, consumed by the next engine step, then cleared.
   const passRef = useRef(false);
@@ -387,18 +401,20 @@ export default function SoccerPage() {
     // Crowd (Soccer Round 2): real figures on the stand tops, not just
     // the speckle — the same makeCrowd pattern as hockey. ~150 figures,
     // two rows per side, stand tops at y 5.
+    // Seated crowd (Merlin, Dec 16): stepped rows on the stands,
+    // figures seated facing the pitch — not capsules standing on top.
     const crowdSpots = [];
     for (const sx of [-1, 1]) {
-      for (const rx of [PITCH_W / 2 + 4, PITCH_W / 2 + 8]) {
-        for (let z = -(PITCH_L / 2 + 2); z <= PITCH_L / 2 + 2; z += 3) crowdSpots.push([sx * rx, 5.5, z]);
+      for (const [rx, ry] of [[PITCH_W / 2 + 3.6, 5.15], [PITCH_W / 2 + 6.2, 5.95], [PITCH_W / 2 + 8.8, 6.75]]) {
+        for (let z = -(PITCH_L / 2 + 2); z <= PITCH_L / 2 + 2; z += 3) crowdSpots.push([sx * rx, ry, z]);
       }
     }
     for (const sz of [-1, 1]) {
-      for (const rz of [PITCH_L / 2 + 4, PITCH_L / 2 + 8]) {
-        for (let x = -20; x <= 20; x += 3) crowdSpots.push([x, 5.5, sz * rz]);
+      for (const [rz, ry] of [[PITCH_L / 2 + 3.6, 5.15], [PITCH_L / 2 + 6.2, 5.95], [PITCH_L / 2 + 8.8, 6.75]]) {
+        for (let x = -20; x <= 20; x += 3) crowdSpots.push([x, ry, sz * rz]);
       }
     }
-    const crowd = makeCrowd(scene, { seed: 0xc0d, spots: crowdSpots });
+    const crowd = makeCrowd(scene, { seed: 0xc0d, spots: crowdSpots, seated: true });
 
     // Hanging scoreboard at the FAR end (NO OVERLAP): it is always in
     // the background, beyond the far net, never over the play. It hangs
@@ -521,6 +537,10 @@ export default function SoccerPage() {
         tex.colorSpace = THREE.SRGBColorSpace;
         crestTexCache.set(design.productId, tex);
         applyKits();
+      }, undefined, () => {
+        // Missing graphic (Veins in the Mountains 403s): keep the
+        // monogram/topographic fallback, never a broken texture.
+        crestTexCache.set(design.productId, mono);
       });
       return mono;
     }
@@ -535,7 +555,10 @@ export default function SoccerPage() {
           jerseyMat.color.set(color);
           jerseyMat.emissive.set(color);
           jerseyMat.emissiveIntensity = JERSEY_EMISSIVE;
-          const fabric = kitFabricFor(p.team, color);
+          // Hoodie wrap (hockey-style): the design image wraps the
+          // procedural torso; fabric weave until it lands / if missing.
+          const designTex = p.role === 'gk' ? null : crestTextureFor(p.team);
+          const fabric = designTex || kitFabricFor(p.team, color);
           if (fabric) { jerseyMat.map = fabric; jerseyMat.needsUpdate = true; }
         } else {
           // GLB: a single material IS the kit — tint + glow it all.
@@ -583,7 +606,7 @@ export default function SoccerPage() {
         // which is why the bodies read as dark figures with a dot.
         const shell = makeJerseyShell({
           teamColor: p.role === 'gk' ? GOALIE_KIT_COLOR : teamColorFor(p.team),
-          number: p.number, isGoalie,
+          number: p.number, isGoalie, bodyShape: 'rounded',
         });
         shell.setDesign(p.role === 'gk' ? null : kitDesignById(kitsRef.current[p.team]));
         g.add(shell.group);
@@ -618,17 +641,32 @@ export default function SoccerPage() {
     // rolls with its travel instead of spinning on a fixed axis.
     const soccerBall = cachedMaps('soccerBall', 0xba11, soccerBallMaps);
     const ball = new THREE.Mesh(
-      new THREE.SphereGeometry(0.4, 24, 18),
+      new THREE.SphereGeometry(BALL_RADIUS, 24, 18),
       new THREE.MeshStandardMaterial({ map: soccerBall.map, bumpMap: soccerBall.bumpMap, bumpScale: 0.3, roughness: 0.35 })
     );
     scene.add(ball);
     const ballShadow = new THREE.Mesh(
-      new THREE.CircleGeometry(0.45, 20),
+      new THREE.CircleGeometry(BALL_RADIUS * 1.25, 20),
       new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.28, depthWrite: false })
     );
     ballShadow.rotation.x = -Math.PI / 2;
     ballShadow.position.y = 0.02;
     scene.add(ballShadow);
+    // Wraps (Dec 16 bundle): art drops in at public/textures/soccer/;
+    // until it lands (or if it 404s) the procedural maps stay.
+    const loadWrap = (id, apply) => {
+      const w = soccerWrap(id);
+      if (!w) return;
+      new THREE.TextureLoader().load(w.path, (tex) => {
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        apply(tex);
+      }, undefined, () => { /* fallback stays */ });
+    };
+    loadWrap('pitch-grass', (tex) => { tex.repeat.set(6, 10); pitch.material.map = tex; pitch.material.needsUpdate = true; });
+    loadWrap('ball-panels', (tex) => { ball.material.map = tex; ball.material.needsUpdate = true; });
+    loadWrap('crowd-stand', (tex) => { tex.repeat.set(6, 1); standMat.map = tex; standMat.needsUpdate = true; });
     const prevBall = { x: 0, z: 0 };
     const rollAxis = new THREE.Vector3();
     const prevPlayerPos = {};
@@ -646,32 +684,34 @@ export default function SoccerPage() {
     let last = performance.now();
     let cancelled = false;
     const msgRef = { current: '' };
+    const msgAtRef = { current: 0 };
+    const setMsg = (m) => { msgRef.current = m; msgAtRef.current = performance.now(); };
     const audio = audioRef.current;
 
     // React to engine events: messages, SFX, the goal cinematic + wave.
     // The PvP guest calls the same function on host snapshots.
     const reactToEvents = (events, st, now) => {
       for (const ev of events) {
-        if (ev.type === 'goal') msgRef.current = ev.team === 'blue' ? 'GOAL!' : 'They scored.';
-        if (ev.type === 'half') msgRef.current = 'Second half — ends changed';
-        if (ev.type === 'foul') msgRef.current = 'Foul! Free kick.';
-        if (ev.type === 'offside') msgRef.current = 'Offside!';
-        if (ev.type === 'penalty') msgRef.current = 'Penalty!';
-        if (ev.type === 'corner') msgRef.current = 'Corner';
-        if (ev.type === 'throwin') msgRef.current = 'Throw-in';
-        if (ev.type === 'goalkick') msgRef.current = 'Goal kick';
-        if (ev.type === 'freekick') msgRef.current = 'Free kick';
-        if (ev.type === 'kickoff') msgRef.current = '';
-        if (ev.type === 'card') msgRef.current = ev.color === 'red' ? 'Red card — sent off!' : 'Yellow card';
-        if (ev.type === 'abandoned') msgRef.current = 'Match abandoned — too few players.';
-        if (ev.type === 'win') msgRef.current = st.winner === 'blue' ? 'YOU WIN!' : st.winner === 'tie' ? 'DRAW' : 'They win.';
+        if (ev.type === 'goal') setMsg(ev.team === 'blue' ? 'GOAL!' : 'They scored.');
+        if (ev.type === 'half') setMsg('Second half — ends changed');
+        if (ev.type === 'foul') setMsg('Foul! Free kick.');
+        if (ev.type === 'offside') setMsg('Offside!');
+        if (ev.type === 'penalty') setMsg('Penalty!');
+        if (ev.type === 'corner') setMsg('Corner');
+        if (ev.type === 'throwin') setMsg('Throw-in');
+        if (ev.type === 'goalkick') setMsg('Goal kick');
+        if (ev.type === 'freekick') setMsg('Free kick');
+        if (ev.type === 'kickoff') setMsg('');
+        if (ev.type === 'card') setMsg(ev.color === 'red' ? 'Red card — sent off!' : 'Yellow card');
+        if (ev.type === 'abandoned') setMsg('Match abandoned — too few players.');
+        if (ev.type === 'win') setMsg(st.winner === 'blue' ? 'YOU WIN!' : st.winner === 'tie' ? 'DRAW' : 'They win.');
         // Sound effects + animations, keyed off the same events.
         if (ev.type === 'shot') {
           lastShooterRef.current = ev.playerId;
           audio.kick();
         }
         if (ev.type === 'pass' || ev.type === 'cross') audio.kick();
-        if (ev.type === 'save') { msgRef.current = 'Saved!'; audio.saveThump(); }
+        if (ev.type === 'save') { setMsg('Saved!'); audio.saveThump(); }
         if (ev.type === 'goal') {
           audio.goalHorn();
           // Goal cinematic + crowd wave.
@@ -711,14 +751,21 @@ export default function SoccerPage() {
       // event, so the handler below never clears it).
       if (frame.lastGame !== state) {
         frame.lastGame = state;
-        msgRef.current = '';
+        setMsg('');
       }
 
       const pvpState = pvpRef.current;
       const isPvp = !!pvpState.role;
       const isHost = pvpState.role === 'host' || !isPvp;
+      // True directions (Merlin, Dec 16): convert joystick screen
+      // space by the camera's view sign, so right/up are true in
+      // both halves and for the PvP guest. Aim rides the joystick.
+      const viewS = you ? (Math.sign(attackGoalZ(state, you.team)) || -1) : -1;
+      const world = screenToWorldInput(joyRef.current, viewS);
+      const pendingShot = actRef.current;
       const localInput = {
-        mx: joyRef.current.x, mz: -joyRef.current.y, act: actRef.current,
+        mx: world.mx, mz: world.mz, aim: world.aim,
+        act: !!pendingShot, power: pendingShot ? pendingShot.power : undefined,
         pass: passRef.current, cross: crossRef.current, slide: slideRef.current,
       };
 
@@ -729,6 +776,7 @@ export default function SoccerPage() {
           if (pvpState.sync && now - pvpState.lastInputSend > 100) {
             pvpState.lastInputSend = now;
             pvpState.sync.sendInput({ ...localInput, at: Date.now() });
+            actRef.current = null;
           }
           // Host gone silent for 4 s: promote ourselves to host from
           // the last snapshot; the host's striker becomes AI.
@@ -759,7 +807,7 @@ export default function SoccerPage() {
           } else {
             stepSoccer(state, dt, localInput, Math.random);
           }
-          actRef.current = false;
+          actRef.current = null;
           passRef.current = false;
           crossRef.current = false;
           slideRef.current = false;
@@ -771,7 +819,7 @@ export default function SoccerPage() {
           // The guest never drives kickoff — the host's snapshots move it.
           if (isHost || !isPvp) kickoff(state);
           frame.koTimer = 0;
-          msgRef.current = '';
+          setMsg('');
         }
       }
 
@@ -845,14 +893,14 @@ export default function SoccerPage() {
       }
       // The engine places the ball (dribble touches ahead of the carrier),
       // so render it where the engine says — no page-side offset.
-      ball.position.set(state.ball.x, 0.4, state.ball.z);
+      ball.position.set(state.ball.x, BALL_RADIUS, state.ball.z);
       // Roll the ball along its travel direction; shadow tracks it.
       const bdx = ball.position.x - prevBall.x;
       const bdz = ball.position.z - prevBall.z;
       const bdist = Math.hypot(bdx, bdz);
       if (bdist > 0.001) {
         rollAxis.set(bdz, 0, -bdx).normalize();
-        ball.rotateOnWorldAxis(rollAxis, bdist / 0.4);
+        ball.rotateOnWorldAxis(rollAxis, bdist / BALL_RADIUS);
       }
       prevBall.x = ball.position.x;
       prevBall.z = ball.position.z;
@@ -869,8 +917,11 @@ export default function SoccerPage() {
       // never moved, so second-half shots flew at/behind it and read as
       // going the wrong way.
       if (you) {
-        let tx = you.x * 0.7;
-        let tz = you.z * 0.7;
+        // Camera follows the BALL (Merlin, Dec 16), biased toward
+        // the human so he stays in frame.
+        const anchor = ballCameraAnchor(state.ball, you, PITCH_W, PITCH_L);
+        let tx = anchor.x;
+        let tz = anchor.z;
         let viewS = Math.sign(attackGoalZ(state, you.team)) || -1;
         // Goal cinematic: hold the camera on the goal end for the full
         // 3.6 s so the scoreboard + animation stay in frame instead of
@@ -892,6 +943,9 @@ export default function SoccerPage() {
       // The crowd idles every frame (bob + lean, and the wave when it runs).
       crowd.update(now / 1000);
 
+      // Banner expiry (the stuck 'Free kick' fix): messages clear
+      // themselves; only the result banner stays.
+      if (bannerExpired(msgAtRef.current, now, msgRef.current)) msgRef.current = '';
       const mins = Math.floor(Math.max(0, state.clock) / 60);
       const secs = Math.floor(Math.max(0, state.clock) % 60).toString().padStart(2, '0');
       const nextHud = { blue: state.score.blue, red: state.score.red, half: state.half, clock: `${mins}:${secs}`, message: msgRef.current, winner: state.winner };
@@ -1057,7 +1111,13 @@ export default function SoccerPage() {
                         background: '#0f172a', overflow: 'hidden', opacity: taken ? 0.3 : 1,
                       }}
                     >
-                      <img src={k.image} alt={k.name} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                      {brokenKits.has(k.productId) ? (
+                        <span aria-label={k.name} style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'radial-gradient(circle at 50% 38%, #164e63, #0b2536 70%)', color: '#7dd8ff', fontWeight: 800, fontSize: 20 }}>
+                          {k.name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()}
+                        </span>
+                      ) : (
+                        <img src={k.image} alt={k.name} onError={() => setBrokenKits((prev) => new Set(prev).add(k.productId))} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                      )}
                     </button>
                     <div style={{ color: selected ? '#fbbf24' : '#cbd5e1', fontSize: 9, lineHeight: 1.2, textAlign: 'center', maxWidth: 72, overflow: 'hidden' }}>
                       {k.name.replace(' Hoodie', '')}
@@ -1073,7 +1133,7 @@ export default function SoccerPage() {
   );
 
   return (
-    <div ref={containerRef} style={{ position: 'relative', width: '100%', height: '100dvh', overflow: 'hidden', background: '#0a1f0a' }}>
+    <div ref={containerRef} onContextMenu={(e) => e.preventDefault()} style={{ position: 'relative', width: '100%', height: '100dvh', overflow: 'hidden', background: '#0a1f0a', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' }}>
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', pointerEvents: 'none' }}>
         <div style={{ color: '#f8fafc', fontWeight: 800, fontSize: 16 }}>⚽ SOCCER <span style={{ fontWeight: 600 }}>{hud.blue}-{hud.red}</span> <span style={{ fontSize: 13, color: '#94a3b8' }}>H{hud.half} {hud.clock}</span> <span style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>{FORMAT_SHORT}</span></div>
         <a href="/" style={{ color: '#94a3b8', fontSize: 13, textDecoration: 'none', pointerEvents: 'auto', padding: '8px 10px', margin: '-8px -10px' }}>✕ Leave</a>
@@ -1092,13 +1152,15 @@ export default function SoccerPage() {
         // Menu art wrap (Merlin, 2026-11-01): generated floodlit-stadium
         // backdrop + readability scrim; the intro card and every control
         // below are untouched. Scrolls on a phone: the kit picker is tall.
-        <div style={{ position: 'absolute', inset: 0, zIndex: 10, overflowY: 'auto' }}>
-          <div aria-hidden="true" style={{ position: 'absolute', inset: 0, backgroundImage: 'url(/images/soccer/soccer-menu-bg.webp)', backgroundSize: 'cover', backgroundPosition: 'center' }} />
-          <div aria-hidden="true" style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, rgba(5,15,5,0.72), rgba(5,15,5,0.55) 50%, rgba(5,15,5,0.88))' }} />
+        <div style={{ position: 'absolute', inset: 0, zIndex: 10, overflowY: 'auto', overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch', touchAction: 'pan-y', background: '#04140a' }}>
+          {/* Fixed backdrop: the menu scrolls OVER a still stadium,
+              never revealing the pitch behind it (Merlin, Dec 16). */}
+          <div aria-hidden="true" style={{ position: 'fixed', inset: 0, backgroundImage: 'url(/images/soccer/soccer-menu-bg.webp)', backgroundSize: 'cover', backgroundPosition: 'center' }} />
+          <div aria-hidden="true" style={{ position: 'fixed', inset: 0, background: 'linear-gradient(to bottom, rgba(5,15,5,0.72), rgba(5,15,5,0.55) 50%, rgba(5,15,5,0.88))' }} />
           <div style={{ position: 'relative', zIndex: 1, minHeight: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 20, textAlign: 'center' }}>
           <div style={{ fontSize: 56 }}>⚽</div>
           <div style={{ color: '#f8fafc', fontSize: 28, fontWeight: 800 }}>SOCCER</div>
-          <div style={{ color: '#cbd5e1', fontSize: 15, maxWidth: 320 }}>7-a-side, two 10-minute halves per Olympus Cup rules. You're the striker — dribble with the joystick, tap SHOOT in range.</div>
+          <div style={{ color: '#cbd5e1', fontSize: 15, maxWidth: 320 }}>7-a-side, two 10-minute halves per Olympus Cup rules. You're the striker — dribble with the joystick, hold SHOOT to charge, release to strike. Aim with the joystick.</div>
           <div style={{ display: 'flex', gap: 10 }}>
             <button type="button" onClick={() => setMode('ai')} style={{ background: mode === 'ai' ? '#16a34a' : '#1e293b', color: '#fff', border: mode === 'ai' ? '2px solid #fbbf24' : '2px solid #475569', borderRadius: 999, padding: '10px 18px', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>🤖 AI GAME</button>
             <button type="button" onClick={() => setMode('pvp')} style={{ background: mode === 'pvp' ? '#16a34a' : '#1e293b', color: '#fff', border: mode === 'pvp' ? '2px solid #fbbf24' : '2px solid #475569', borderRadius: 999, padding: '10px 18px', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>👥 PLAY A FRIEND</button>
@@ -1167,16 +1229,28 @@ export default function SoccerPage() {
           <div style={{ position: 'absolute', left: 16, bottom: 24, zIndex: 6 }}>
             <WalkJoystick onMove={(x, y) => { joyRef.current = { x, y }; }} size={120} />
           </div>
-          <button
-            type="button"
-            onPointerDown={(e) => { actRef.current = true; e.currentTarget.style.transform = 'scale(0.94)'; }}
-            onPointerUp={(e) => { e.currentTarget.style.transform = ''; }}
-            onPointerCancel={(e) => { e.currentTarget.style.transform = ''; }}
-            onPointerLeave={(e) => { e.currentTarget.style.transform = ''; }}
-            style={{ position: 'absolute', right: 20, bottom: 32, zIndex: 6, width: 104, height: 104, borderRadius: '50%', border: '3px solid #fff', cursor: 'pointer', fontSize: 18, fontWeight: 800, background: '#16a34a', color: '#fff', transition: PRESS_TRANSITION, touchAction: 'manipulation' }}
-          >
-            SHOOT
-          </button>
+          {/* Hold SHOOT: power meter ring fills around the orb,
+              release strikes with that power (aim = joystick). */}
+          <div style={{ position: 'absolute', right: 14, bottom: 26, zIndex: 6, width: 116, height: 116 }}>
+            <svg width="116" height="116" style={{ position: 'absolute', inset: 0, transform: 'rotate(-90deg)', pointerEvents: 'none' }} aria-hidden="true">
+              <circle cx="58" cy="58" r="54" fill="none" stroke="rgba(255,255,255,0.25)" strokeWidth="6" />
+              <circle cx="58" cy="58" r="54" fill="none" stroke={shootPower != null && shootPower > 0.85 ? '#ef4444' : '#fbbf24'} strokeWidth="6" strokeLinecap="round"
+                strokeDasharray={2 * Math.PI * 54} strokeDashoffset={2 * Math.PI * 54 * (1 - (shootPower || 0))} />
+            </svg>
+            <button
+              type="button" aria-label="Hold to charge a shot, release to shoot"
+              onPointerDown={(e) => { shootHoldRef.current = performance.now(); setShootPower(chargePower(0)); e.currentTarget.style.transform = 'scale(0.94)'; }}
+              onPointerUp={(e) => {
+                if (shootHoldRef.current != null) actRef.current = { power: chargePower(performance.now() - shootHoldRef.current) };
+                shootHoldRef.current = null; setShootPower(null); e.currentTarget.style.transform = '';
+              }}
+              onPointerCancel={(e) => { shootHoldRef.current = null; setShootPower(null); e.currentTarget.style.transform = ''; }}
+              onPointerLeave={(e) => { e.currentTarget.style.transform = ''; }}
+              style={{ position: 'absolute', left: 6, top: 6, width: 104, height: 104, borderRadius: '50%', border: '3px solid #fff', cursor: 'pointer', fontSize: 18, fontWeight: 800, background: '#16a34a', backgroundImage: `url(${soccerWrap('shoot-orb').path})`, backgroundSize: 'cover', color: '#fff', transition: PRESS_TRANSITION, touchAction: 'none', fontVariantNumeric: 'tabular-nums' }}
+            >
+              {shootPower != null ? `${Math.round(shootPower * 100)}%` : 'SHOOT'}
+            </button>
+          </div>
           {/* PASS / CROSS / SLIDE (Soccer Round): plain circle orbs in a
           right column above SHOOT — SHOOT bottom 32 (104 tall, top edge
           bottom 136), PASS bottom 146, CROSS bottom 220, SLIDE bottom
@@ -1189,7 +1263,7 @@ export default function SoccerPage() {
             onPointerUp={(e) => { e.currentTarget.style.transform = ''; }}
             onPointerCancel={(e) => { e.currentTarget.style.transform = ''; }}
             onPointerLeave={(e) => { e.currentTarget.style.transform = ''; }}
-            style={{ position: 'absolute', right: 20, bottom: 146, zIndex: 6, width: 64, height: 64, borderRadius: '50%', border: '3px solid #fff', cursor: 'pointer', fontSize: 13, fontWeight: 800, background: '#2563eb', color: '#fff', transition: PRESS_TRANSITION, touchAction: 'manipulation' }}
+            style={{ position: 'absolute', right: 20, bottom: 146, zIndex: 6, width: 64, height: 64, borderRadius: '50%', border: '3px solid #fff', cursor: 'pointer', fontSize: 13, fontWeight: 800, background: '#2563eb', backgroundImage: `url(${soccerWrap('pass-orb').path})`, backgroundSize: 'cover', color: '#fff', transition: PRESS_TRANSITION, touchAction: 'manipulation' }}
           >
             PASS
           </button>
@@ -1199,7 +1273,7 @@ export default function SoccerPage() {
             onPointerUp={(e) => { e.currentTarget.style.transform = ''; }}
             onPointerCancel={(e) => { e.currentTarget.style.transform = ''; }}
             onPointerLeave={(e) => { e.currentTarget.style.transform = ''; }}
-            style={{ position: 'absolute', right: 20, bottom: 220, zIndex: 6, width: 64, height: 64, borderRadius: '50%', border: '3px solid #fff', cursor: 'pointer', fontSize: 12, fontWeight: 800, background: '#7c3aed', color: '#fff', transition: PRESS_TRANSITION, touchAction: 'manipulation' }}
+            style={{ position: 'absolute', right: 20, bottom: 220, zIndex: 6, width: 64, height: 64, borderRadius: '50%', border: '3px solid #fff', cursor: 'pointer', fontSize: 12, fontWeight: 800, background: '#7c3aed', backgroundImage: `url(${soccerWrap('cross-orb').path})`, backgroundSize: 'cover', color: '#fff', transition: PRESS_TRANSITION, touchAction: 'manipulation' }}
           >
             CROSS
           </button>
@@ -1209,7 +1283,7 @@ export default function SoccerPage() {
             onPointerUp={(e) => { e.currentTarget.style.transform = ''; }}
             onPointerCancel={(e) => { e.currentTarget.style.transform = ''; }}
             onPointerLeave={(e) => { e.currentTarget.style.transform = ''; }}
-            style={{ position: 'absolute', right: 20, bottom: 294, zIndex: 6, width: 64, height: 64, borderRadius: '50%', border: '3px solid #fff', cursor: 'pointer', fontSize: 13, fontWeight: 800, background: '#0d9488', color: '#fff', transition: PRESS_TRANSITION, touchAction: 'manipulation' }}
+            style={{ position: 'absolute', right: 20, bottom: 294, zIndex: 6, width: 64, height: 64, borderRadius: '50%', border: '3px solid #fff', cursor: 'pointer', fontSize: 13, fontWeight: 800, background: '#0d9488', backgroundImage: `url(${soccerWrap('slide-orb').path})`, backgroundSize: 'cover', color: '#fff', transition: PRESS_TRANSITION, touchAction: 'manipulation' }}
           >
             SLIDE
           </button>
