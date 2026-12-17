@@ -22,6 +22,7 @@ export default function PublisherStudio() {
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
   const [cloudOffline, setCloudOffline] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(true);
 
   useEffect(() => {
     (async () => {
@@ -110,6 +111,16 @@ export default function PublisherStudio() {
         }
     }
     loadOrCreateDraft();
+    // Author alias defaults to the user's actual profile name.
+    (async () => {
+      if (authorInput.value) return;
+      let name = currentUser.user_metadata?.display_name || currentUser.user_metadata?.full_name || '';
+      try {
+        const { data: prof } = await supabase.from('profiles').select('*').eq('id', currentUser.id).single();
+        name = prof?.alias || prof?.display_name || prof?.username || name;
+      } catch {}
+      if (name && !authorInput.value) authorInput.value = name;
+    })();
 
     async function saveDraft() {
         const currentState = getEditorState();
@@ -172,7 +183,7 @@ export default function PublisherStudio() {
         // never blocked. Cancel returns to the editor (the draft was already
         // saved above); confirm proceeds exactly as before.
         if (needsWalletNudge(priceInput.value, walletInput.value)) {
-            const ok = confirm("No payout address on file — your 97% will have nowhere to go until you add one. Publish anyway?");
+            const ok = confirm("Priced books pay 97% to your Olympus wallet (Olympus 3% + $1 transaction fee). No settlement address is needed for wallet payout. Publish?");
             if (!ok) return;
         }
 
@@ -224,18 +235,18 @@ export default function PublisherStudio() {
         .status-indicator { font-family: monospace; font-size: 0.8rem; color: #888; }
         .video-hero { position: relative; width: 100%; height: 15vh; min-height: 120px; display: flex; justify-content: center; align-items: center; border-bottom: 1px solid rgba(255, 215, 0, 0.3); overflow: hidden; flex-shrink: 0; }
         .hero-video { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 100%; height: 100%; object-fit: cover; opacity: 0.6; z-index: 2; }
-        .workspace { display: flex; flex-grow: 1; overflow: hidden; position: relative; z-index: 10; }
-        .sidebar { width: 380px; padding: 1.5rem; background: rgba(12, 12, 18, 0.8); height: 100%; overflow-y: auto; border-right: 1px solid rgba(8, 247, 254, 0.2); }
-        .forge-section { background: rgba(5, 5, 8, 0.6); border: 1px solid rgba(8, 247, 254, 0.15); border-radius: 6px; padding: 1.2rem; margin-bottom: 1.5rem; box-shadow: inset 0 0 15px rgba(0,0,0,0.5); }
-        .section-title { font-family: var(--font-orbitron), sans-serif; font-size: 0.9rem; color: var(--neon-cyan); margin-bottom: 1rem; border-bottom: 1px solid rgba(8,247,254,0.2); padding-bottom: 5px; }
+        .workspace { display: flex; flex-grow: 1; min-height: 0; overflow: hidden; position: relative; z-index: 10; }
+        .sidebar { width: min(380px, 92vw); flex: none; padding: 1.5rem; background-image: linear-gradient(rgba(12,12,18,0.92),rgba(12,12,18,0.96)), url('/textures/alexandria/studio-panel.jpg'); background-size: cover; height: 100%; overflow-y: auto; overflow-x: hidden; box-sizing: border-box; transition: margin-left .3s ease; } .sidebar.collapsed { margin-left: calc(-1 * min(380px, 92vw)); } .panel-toggle { flex: none; align-self: flex-start; margin: .75rem 0 0 .75rem; width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--neon-cyan); color: var(--neon-cyan); background-image: linear-gradient(rgba(5,5,8,0.85),rgba(5,5,8,0.9)), url('/textures/alexandria/button-wrap.jpg'); background-size: cover; cursor: pointer; font-size: 1.1rem; z-index: 30; } border-right: 1px solid rgba(8, 247, 254, 0.2); }
+        .forge-section { background-image: linear-gradient(rgba(5,5,8,0.86),rgba(5,5,8,0.92)), url('/textures/alexandria/section-panel.jpg'); background-size: cover; border: 1px solid rgba(8, 247, 254, 0.15); border-radius: 6px; padding: 1.2rem; margin-bottom: 1.5rem; box-shadow: inset 0 0 15px rgba(0,0,0,0.5); }
+        .section-title { background-image: linear-gradient(180deg,#bffcff,#00f2ff 55%,#0a7d8c), url('/textures/alexandria/letter-wrap.jpg'); background-size: cover; -webkit-background-clip: text; background-clip: text; color: transparent; font-family: var(--font-orbitron), sans-serif; font-size: 0.9rem; color: var(--neon-cyan); margin-bottom: 1rem; border-bottom: 1px solid rgba(8,247,254,0.2); padding-bottom: 5px; }
         .form-group { margin-bottom: 1rem; }
         .form-group label { display: block; font-size: 0.7rem; text-transform: uppercase; color: #888; margin-bottom: 0.4rem; font-family: monospace; }
         .form-group input, .form-group select, .form-group textarea { width: 100%; background: #000; border: 1px solid #333; padding: 0.7rem; color: #fff; border-radius: 4px; font-size: 0.9rem; font-family: inherit; }
         .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
         .parser-box { border: 1px dashed var(--neon-cyan); padding: 1.5rem; text-align: center; border-radius: 4px; cursor: pointer; background: rgba(8,247,254,0.05); }
         .cover-preview-box { width: 100%; aspect-ratio: 2/3; border: 1px dashed #444; border-radius: 4px; display: flex; justify-content: center; align-items: center; text-align: center; color: #555; background-size: cover; background-position: center; font-family: monospace; cursor: pointer; }
-        .action-btn { background: transparent; border: 1px solid var(--neon-gold); color: var(--neon-gold); padding: 1rem; width: 100%; font-size: 1rem; font-weight: bold; cursor: pointer; font-family: var(--font-orbitron), sans-serif; letter-spacing: 2px; }
-        .editor-container { flex-grow: 1; display: flex; flex-direction: column; padding: 1.5rem; }
+        .action-btn { background-image: linear-gradient(rgba(40,30,0,0.82),rgba(20,14,0,0.9)), url('/textures/alexandria/mint-button.jpg'); background-size: cover; border: 1px solid var(--neon-gold); color: var(--neon-gold); padding: 1rem .6rem; width: 100%; max-width: 100%; box-sizing: border-box; font-size: clamp(.82rem, 4vw, 1rem); font-weight: bold; cursor: pointer; font-family: var(--font-orbitron), sans-serif; letter-spacing: 1px; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; border-radius: 8px; }
+        .editor-container { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; padding: 1.5rem; box-sizing: border-box; } @media (max-width: 720px) { .workspace { flex-direction: column; overflow-y: auto; } .sidebar { width: 100%; max-height: 62dvh; height: auto; border-right: none; border-bottom: 1px solid rgba(8,247,254,0.2); transition: max-height .3s ease, padding .3s ease; } .sidebar.collapsed { margin-left: 0; max-height: 0; padding-top: 0; padding-bottom: 0; overflow: hidden; border-bottom: none; } .editor-container { min-height: 55dvh; padding: 1rem; } .doc-title-input { width: min(300px, 42vw); } header { flex-wrap: wrap; gap: 8px; padding: 12px 14px; } .grid-2 { grid-template-columns: 1fr; } }
         .editor-wrapper { background: #0a0a0c; border: 1px solid rgba(8, 247, 254, 0.2); border-radius: 6px; flex-grow: 1; display: flex; flex-direction: column; overflow: hidden; }
         .ql-toolbar.ql-snow { background: #111; border: none !important; border-bottom: 1px solid rgba(8, 247, 254, 0.2) !important; padding: 12px !important; }
         .ql-container.ql-snow { border: none !important; flex-grow: 1; font-family: var(--font-rajdhani), sans-serif; font-size: 1.15rem; color: #fff; background: rgba(0,0,0,0.4); }
@@ -269,14 +280,15 @@ export default function PublisherStudio() {
         </div>
 
         <div className="workspace">
-            <div className="sidebar">
+            <button type="button" className="panel-toggle" aria-expanded={panelOpen} aria-label={panelOpen ? 'Collapse studio panel' : 'Expand studio panel'} onClick={() => setPanelOpen(v => !v)}>{panelOpen ? '‹' : '›'}</button>
+            <div className={panelOpen ? 'sidebar' : 'sidebar collapsed'} aria-hidden={!panelOpen}>
               <div className="forge-section">
                   <div className="section-title">1. CORE MATRIX</div>
                   <div className="grid-2">
                     <div className="form-group"><label>Author Alias</label><input type="text" id="input-author" placeholder="Merlin Ambros" /></div>
-                    <div className="form-group"><label>List Price (BTC)</label><input type="text" id="input-price" placeholder="₿ 0.00020" /></div>
+                    <div className="form-group"><label>List Price (USD, blank = Free)</label><input type="text" inputMode="decimal" id="input-price" placeholder="$0.00" /><div style={{fontFamily:'monospace',fontSize:'0.72rem',color:'#9fb7bd',lineHeight:1.5,marginTop:'0.35rem'}}>You keep 97% · Olympus 3% + $1 transaction fee · paid to your Olympus wallet</div></div>
                   </div>
-                  <div className="form-group"><label>Settlement Address</label><input type="text" id="input-wallet" placeholder="bc1qxy..." /></div>
+                  <div className="form-group"><label>Settlement Address (optional)</label><input type="text" id="input-wallet" placeholder="Optional — wallet payout is default" /></div>
               </div>
 
               <div className="forge-section">
