@@ -21,6 +21,7 @@ import { mulberry32 } from '@/lib/fortress/pluto';
 import { wireWrapTexture } from '@/lib/hub/wrap-textures';
 import { buildFortressReturnPortal } from '@/components/fortress/ReturnPortal';
 import { yawFacing } from '@/lib/fortress/return-portal';
+import { wireDriveWrap } from '@/lib/christmas-light-drive/wraps';
 
 /** Layout seed — the arches, poles and trees sit in the same places every visit. */
 const DRIVE_SEED = 20261201;
@@ -62,6 +63,9 @@ export function buildChristmasLightDriveWorld(THREE, scene) {
   // per wrap so each graphic loads once.
   const wrapLoader = new THREE.TextureLoader();
   const wireWrap = (material, surface) => wireWrapTexture(THREE, wrapLoader, material, surface);
+  // Dec 16 upgrade wraps (lit houses, dressed trees, poles, dashes,
+  // sky): plain fallback colour first, art drops in from the bundle.
+  const wireNew = (material, id) => wireDriveWrap(THREE, wrapLoader, material, id, (t) => disposables.push(t));
 
   // ——— Light: night ambient, a cold moon, warm pools at the start. ———
   group.add(new THREE.AmbientLight(0x8fa8cc, 0.7));
@@ -97,7 +101,7 @@ export function buildChristmasLightDriveWorld(THREE, scene) {
   disposables.push(skyTex);
   const sky = new THREE.Mesh(
     makeGeo(new THREE.SphereGeometry(320, 24, 16)),
-    makeMat({ map: skyTex, side: THREE.BackSide, fog: false }),
+    (() => { const m = makeMat({ map: skyTex, side: THREE.BackSide, fog: false }); wireNew(m, 'night-sky'); return m; })(),
   );
   track(sky);
 
@@ -169,7 +173,8 @@ export function buildChristmasLightDriveWorld(THREE, scene) {
     track(edge);
   }
   const dashGeo = makeGeo(new THREE.PlaneGeometry(0.35, 2.2));
-  const dashMat = makeMat({ color: 0xf5f5f5, roughness: 0.8, metalness: 0 });
+  const dashMat = makeMat({ color: 0xf5f5f5, roughness: 0.8, metalness: 0, emissive: 0x888888, emissiveIntensity: 0.35 });
+  wireNew(dashMat, 'road-dash');
   for (let i = 0; i < 48; i++) {
     const a = (i / 48) * Math.PI * 2;
     const p = roadPoint(a);
@@ -223,10 +228,12 @@ export function buildChristmasLightDriveWorld(THREE, scene) {
   // ——— Light arches over the road: two poles + a half-torus top
   // strung with bulbs. The arch group is turned so its plane sits
   // across the road (normal along the road tangent). ———
-  const poleMat = makeMat({ color: 0x2a2a2a, roughness: 0.6, metalness: 0.4 });
+  const poleMat = makeMat({ color: 0x1d3a2a, roughness: 0.6, metalness: 0.4, emissive: 0x664411, emissiveIntensity: 0.35 });
+  wireNew(poleMat, 'arch-pole');
   const archPoleGeo = makeGeo(new THREE.CylinderGeometry(0.12, 0.15, 3.4, 8));
   const archTopGeo = makeGeo(new THREE.TorusGeometry(ROAD_HALF_WIDTH - 0.25, 0.1, 6, 24, Math.PI));
-  const archTopMat = makeMat({ color: 0x333333, roughness: 0.6, metalness: 0.4 });
+  const archTopMat = makeMat({ color: 0x1d3a2a, roughness: 0.6, metalness: 0.4, emissive: 0x664411, emissiveIntensity: 0.35 });
+  wireNew(archTopMat, 'arch-pole');
   function makeArch(a, gold) {
     const c = roadPoint(a);
     const radialX = Math.cos(a);
@@ -311,6 +318,20 @@ export function buildChristmasLightDriveWorld(THREE, scene) {
   const trunkGeo = makeGeo(new THREE.CylinderGeometry(0.25, 0.35, 1.6, 8));
   const pineGeoA = makeGeo(new THREE.ConeGeometry(2.2, 3.4, 8));
   const pineGeoB = makeGeo(new THREE.ConeGeometry(1.6, 2.8, 8));
+  const treePositions = [];
+  const baubleGeo = makeGeo(new THREE.SphereGeometry(0.24, 12, 10));
+  const baubleMats = [0xd81f2a, 0xffc400, 0x2266dd].map((c) => {
+    const m = makeMat({ color: c, roughness: 0.22, metalness: 0.85, emissive: c, emissiveIntensity: 0.45 });
+    wireNew(m, 'tree-bauble');
+    return m;
+  });
+  const tinselGoldMat = makeMat({ color: 0xffd23f, roughness: 0.3, metalness: 0.9, emissive: 0xcc8800, emissiveIntensity: 0.8 });
+  wireNew(tinselGoldMat, 'tree-tinsel-gold');
+  const tinselSilverMat = makeMat({ color: 0xe8f2ff, roughness: 0.3, metalness: 0.9, emissive: 0x8899bb, emissiveIntensity: 0.8 });
+  wireNew(tinselSilverMat, 'tree-tinsel-silver');
+  const topperGeo = makeGeo(new THREE.OctahedronGeometry(0.42));
+  const topperMat = makeMat({ color: 0xffe066, roughness: 0.25, metalness: 0.6, emissive: 0xffc400, emissiveIntensity: 2.0 });
+  wireNew(topperMat, 'tree-star');
   for (let i = 0; i < 26; i++) {
     const a = (i / 26) * Math.PI * 2 + rand() * 0.3;
     const inside = i % 2 === 0;
@@ -330,18 +351,120 @@ export function buildChristmasLightDriveWorld(THREE, scene) {
     const coneB = new THREE.Mesh(pineGeoB, pineMat);
     coneB.position.y = 5.0;
     tree.add(coneB);
-    for (let b = 0; b < 4; b++) {
-      const ba = rand() * Math.PI * 2;
-      const br = 0.9 + rand() * 0.9;
-      const by = 2.2 + rand() * 3.4;
+    // Dressed tree (Merlin Dec 16: balls, tinsel, lights): a spiral
+    // string of coloured lights winding up the cones...
+    for (let b = 0; b < 12; b++) {
+      const t = b / 11;
+      const ba = t * Math.PI * 4 + rand() * 0.3;
+      const br = 1.85 - t * 1.25;
       const bulb = new THREE.Mesh(bulbGeo, bulbMats[bulbIndex % bulbMats.length]);
       bulbIndex += 1;
-      bulb.position.set(Math.cos(ba) * br, by, Math.sin(ba) * br);
+      bulb.position.set(Math.cos(ba) * br, 1.9 + t * 4.3, Math.sin(ba) * br);
       tree.add(bulb);
     }
+    // ...shiny Christmas balls (baubles) hung on the branches...
+    for (let b = 0; b < 6; b++) {
+      const ba = rand() * Math.PI * 2;
+      const by = 2.1 + rand() * 3.6;
+      const br = Math.max(0.45, 2.0 - (by - 1.9) * 0.3);
+      const ball = new THREE.Mesh(baubleGeo, baubleMats[b % baubleMats.length]);
+      ball.position.set(Math.cos(ba) * br, by, Math.sin(ba) * br);
+      tree.add(ball);
+    }
+    // ...tinsel garlands ringed around the cones (gold + silver)...
+    for (const [ty, tr, tm] of [[2.6, 1.95, tinselGoldMat], [4.1, 1.45, tinselSilverMat], [5.4, 0.95, tinselGoldMat]]) {
+      const ring = new THREE.Mesh(makeGeo(new THREE.TorusGeometry(tr, 0.07, 6, 28)), tm);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = ty;
+      tree.add(ring);
+    }
+    // ...and a glowing star on top.
+    const star = new THREE.Mesh(topperGeo, topperMat);
+    star.position.y = 6.75;
+    tree.add(star);
+    treePositions.push({ x, z, r: 2.6 * s });
     track(tree);
     colliders.push({ x, z, r: 1.4 * s });
   }
+
+
+  // ——— Lit houses (Merlin Dec 16: the dark houses are lit): cottages
+  // inside and outside the ring facing the road — warm lit walls,
+  // glowing windows, snowy roofs, wreath doors, eave light strings.
+  // Nothing dark: every wall and window carries emissive. ———
+  const houseWallMats = [0xf2d8a8, 0xe8b8a0, 0xb8d0e8, 0xc8e0b8].map((c) => {
+    const m = makeMat({ color: c, roughness: 0.85, metalness: 0, emissive: c, emissiveIntensity: 0.38 });
+    wireNew(m, 'house-wall');
+    return m;
+  });
+  const houseRoofMat = makeMat({ color: 0xeaf2ff, roughness: 0.9, metalness: 0, emissive: 0x445577, emissiveIntensity: 0.35 });
+  wireNew(houseRoofMat, 'house-roof-snow');
+  const houseWindowMat = makeMat({ color: 0xffd98a, roughness: 0.4, metalness: 0, emissive: 0xffb840, emissiveIntensity: 2.4 });
+  wireNew(houseWindowMat, 'house-window-lit');
+  const houseDoorMat = makeMat({ color: 0xa01824, roughness: 0.7, metalness: 0, emissive: 0x661018, emissiveIntensity: 0.6 });
+  wireNew(houseDoorMat, 'house-door-wreath');
+  const eaveMat = makeMat({ color: 0xffe8b0, roughness: 0.5, metalness: 0, emissive: 0xffcc66, emissiveIntensity: 1.6 });
+  wireNew(eaveMat, 'house-eave-lights');
+  const wreathMat = makeMat({ color: 0x1d6b2f, roughness: 0.9, metalness: 0, emissive: 0x0d4418, emissiveIntensity: 0.7 });
+  const houseBodyGeo = makeGeo(new THREE.BoxGeometry(7, 4.2, 6));
+  const houseRoofGeo = makeGeo(new THREE.ConeGeometry(5.4, 2.8, 4));
+  const houseWindowGeo = makeGeo(new THREE.PlaneGeometry(1.1, 1.4));
+  const houseDoorGeo = makeGeo(new THREE.PlaneGeometry(1.2, 2.4));
+  const wreathGeo = makeGeo(new THREE.TorusGeometry(0.42, 0.14, 8, 18));
+  const chimneyGeo = makeGeo(new THREE.BoxGeometry(0.9, 1.8, 0.9));
+  function makeHouse(a, d, i) {
+    let x = Math.cos(a) * d;
+    let z = Math.sin(a) * d;
+    // Nudge clear of any dressed tree so houses never swallow one.
+    for (const t of treePositions) {
+      if (Math.hypot(x - t.x, z - t.z) < t.r + 5) { x += 7; z += 7; }
+    }
+    const house = new THREE.Group();
+    house.position.set(x, 0, z);
+    house.rotation.y = -a + (d < ROAD_R ? Math.PI / 2 : -Math.PI / 2); // front (+z) faces the road
+    const body = new THREE.Mesh(houseBodyGeo, houseWallMats[i % houseWallMats.length]);
+    body.position.y = 2.1;
+    house.add(body);
+    const roof = new THREE.Mesh(houseRoofGeo, houseRoofMat);
+    roof.rotation.y = Math.PI / 4;
+    roof.scale.set(1.18, 1, 1.02);
+    roof.position.y = 5.6;
+    house.add(roof);
+    const chimney = new THREE.Mesh(chimneyGeo, houseWallMats[(i + 1) % houseWallMats.length]);
+    chimney.position.set(2.2, 6.2, 0.8);
+    house.add(chimney);
+    // Lit windows + wreath door on the road-facing front (+z local).
+    for (const wx of [-2.2, 2.2]) {
+      const win = new THREE.Mesh(houseWindowGeo, houseWindowMat);
+      win.position.set(wx, 2.5, 3.03);
+      house.add(win);
+    }
+    const winTop = new THREE.Mesh(houseWindowGeo, houseWindowMat);
+    winTop.position.set(0, 3.4, 3.03);
+    winTop.scale.setScalar(0.8);
+    house.add(winTop);
+    const door = new THREE.Mesh(houseDoorGeo, houseDoorMat);
+    door.position.set(0, 1.2, 3.03);
+    house.add(door);
+    const wreath = new THREE.Mesh(wreathGeo, wreathMat);
+    wreath.position.set(0, 1.75, 3.14);
+    house.add(wreath);
+    // Eave light string across the front, coloured bulbs.
+    for (let b = 0; b < 7; b++) {
+      const bulb = new THREE.Mesh(bulbGeo, bulbMats[bulbIndex % bulbMats.length]);
+      bulbIndex += 1;
+      bulb.position.set(-3.3 + b * 1.1, 4.35 - Math.sin((b / 6) * Math.PI) * 0.25, 3.2);
+      house.add(bulb);
+    }
+    const eaveBar = new THREE.Mesh(makeGeo(new THREE.BoxGeometry(7.2, 0.09, 0.09)), eaveMat);
+    eaveBar.position.set(0, 4.42, 3.2);
+    house.add(eaveBar);
+    track(house);
+    colliders.push({ x, z, r: 5.2 });
+    return house;
+  }
+  for (let i = 0; i < 10; i++) makeHouse((i / 10) * Math.PI * 2 + 0.31, 112 + (i % 3) * 6, i);
+  for (let i = 0; i < 6; i++) makeHouse((i / 6) * Math.PI * 2 + 0.85, 64, i + 10);
 
   // ——— Falling snow over the drive (always — it is a Christmas drive). ———
   const snowRand = mulberry32(20261203);
