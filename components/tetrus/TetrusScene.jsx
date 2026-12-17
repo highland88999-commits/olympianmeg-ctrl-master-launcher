@@ -7,10 +7,27 @@
 // dark behind the well, and golden lights of the freed children rising
 // out of the pit on every cleared floor.
 
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ghostY, absoluteCells, GRID_COLORS, PIECES } from '@/app/tetrus/engine';
+import { wireTetrusWrap } from '@/lib/tetrus/wraps';
+
+/** Apply a wrap to every material under a group by mesh name. */
+function useWrap(groupRef, mapping) {
+  useEffect(() => {
+    const g = groupRef.current;
+    if (!g) return undefined;
+    const loader = new THREE.TextureLoader();
+    const textures = [];
+    for (const [name, id] of Object.entries(mapping)) {
+      const mesh = g.getObjectByName(name);
+      if (mesh && mesh.material) wireTetrusWrap(THREE, loader, mesh.material, id, (t) => textures.push(t));
+    }
+    return () => textures.forEach((t) => t.dispose());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+}
 
 const dummy = new THREE.Object3D();
 const tmpColor = new THREE.Color();
@@ -42,6 +59,7 @@ function CameraRig({ stateRef }) {
 /** Bronze frame, obsidian glass walls and pit floor for the well. */
 function Well({ stateRef }) {
   const groupRef = useRef(null);
+  useWrap(groupRef, { floor: 'tetrus-pit-floor', glass: 'tetrus-well-glass', frame: 'tetrus-bronze-frame', pillar: 'tetrus-bronze-frame', rim: 'tetrus-lid-seal' });
   const builtFor = useRef('');
   useFrame(() => {
     const s = stateRef.current;
@@ -62,7 +80,7 @@ function Well({ stateRef }) {
   return (
     <group ref={groupRef}>
       {/* pit floor */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.03, 0]}>
+      <mesh name="floor" rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.03, 0]}>
         <planeGeometry args={[5.6, 5.6]} />
         <meshStandardMaterial color="#0a0714" roughness={0.85} metalness={0.35} />
       </mesh>
@@ -87,13 +105,13 @@ function Well({ stateRef }) {
       </mesh>
       {/* corner pillars */}
       {[[-2.56, -2.56], [2.56, -2.56], [-2.56, 2.56], [2.56, 2.56]].map(([x, z], i) => (
-        <mesh key={i} position={[x, 7, z]}>
+        <mesh key={i} name={i === 0 ? 'pillar' : undefined} position={[x, 7, z]}>
           <cylinderGeometry args={[0.09, 0.13, 14, 8]} />
           <meshStandardMaterial color="#6e5320" emissive="#3a2a08" emissiveIntensity={0.5} roughness={0.35} metalness={0.85} />
         </mesh>
       ))}
       {/* molten rim */}
-      <mesh position={[0, 14.05, 0]}>
+      <mesh name="rim" position={[0, 14.05, 0]}>
         <boxGeometry args={[5.5, 0.1, 5.5]} />
         <meshStandardMaterial color="#1a0f02" emissive="#ff9d2e" emissiveIntensity={1.5} roughness={0.4} metalness={0.6} />
       </mesh>
@@ -104,6 +122,13 @@ function Well({ stateRef }) {
 /** The sealing lid: a gold plane that gathers as the level progresses. */
 function LidGlow({ stateRef }) {
   const ref = useRef(null);
+  useEffect(() => {
+    const m = ref.current;
+    if (!m) return undefined;
+    const textures = [];
+    wireTetrusWrap(THREE, new THREE.TextureLoader(), m.material, 'tetrus-lid-seal', (t) => textures.push(t));
+    return () => textures.forEach((t) => t.dispose());
+  }, []);
   useFrame(({ clock }) => {
     const s = stateRef.current;
     const m = ref.current;
@@ -125,6 +150,13 @@ function LidGlow({ stateRef }) {
 
 function LockedBlocks({ stateRef }) {
   const meshRef = useRef(null);
+  useEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh) return undefined;
+    const textures = [];
+    wireTetrusWrap(THREE, new THREE.TextureLoader(), mesh.material, 'tetrus-stone-face', (t) => textures.push(t));
+    return () => textures.forEach((t) => t.dispose());
+  }, []);
   const builtVersion = useRef(-1);
   const count = useMemo(() => 6 * 5 * 14, []);
   useFrame(() => {
@@ -161,6 +193,16 @@ function LockedBlocks({ stateRef }) {
 
 function ActivePiece({ stateRef }) {
   const groupRef = useRef(null);
+  useEffect(() => {
+    const g = groupRef.current;
+    if (!g) return undefined;
+    const loader = new THREE.TextureLoader();
+    const textures = [];
+    g.children.slice(0, 4).forEach((mesh) => {
+      if (mesh.material) wireTetrusWrap(THREE, loader, mesh.material, 'tetrus-stone-face', (t) => textures.push(t));
+    });
+    return () => textures.forEach((t) => t.dispose());
+  }, []);
   const matsRef = useRef([]);
   useFrame(() => {
     const s = stateRef.current;
@@ -216,6 +258,7 @@ function ActivePiece({ stateRef }) {
  */
 function Kronos({ stateRef }) {
   const ref = useRef(null);
+  useWrap(ref, { torso: 'tetrus-kronos-silhouette', head: 'tetrus-kronos-silhouette', chain: 'tetrus-chains' });
   const eyesRef = useRef(null);
   useFrame(({ clock }) => {
     const s = stateRef.current;
@@ -240,12 +283,12 @@ function Kronos({ stateRef }) {
   return (
     <group ref={ref} position={[0, -9.4, -13]}>
       {/* torso — a mountain of shadow */}
-      <mesh position={[0, 2.2, 0]}>
+      <mesh name="torso" position={[0, 2.2, 0]}>
         <coneGeometry args={[4.6, 9, 7]} />
         <meshStandardMaterial color="#07050d" roughness={0.95} metalness={0.1} />
       </mesh>
       {/* head */}
-      <mesh position={[0, 7.4, 0.4]}>
+      <mesh name="head" position={[0, 7.4, 0.4]}>
         <sphereGeometry args={[1.55, 20, 16]} />
         <meshStandardMaterial color="#0a0714" roughness={0.9} metalness={0.15} />
       </mesh>
@@ -276,7 +319,7 @@ function Kronos({ stateRef }) {
       </mesh>
       {/* chains across the chest */}
       {[-0.5, 0.35, 1.2].map((y, i) => (
-        <mesh key={i} position={[0, 3.4 + y, 2.6 - Math.abs(y) * 0.5]} rotation={[0.2, 0, i % 2 ? 0.5 : -0.5]}>
+        <mesh key={i} name={i === 0 ? 'chain' : undefined} position={[0, 3.4 + y, 2.6 - Math.abs(y) * 0.5]} rotation={[0.2, 0, i % 2 ? 0.5 : -0.5]}>
           <torusGeometry args={[2.1, 0.13, 6, 24, Math.PI * 1.15]} />
           <meshStandardMaterial {...chainMat} />
         </mesh>
@@ -293,6 +336,13 @@ function Kronos({ stateRef }) {
  */
 function ChildLights({ stateRef }) {
   const meshRef = useRef(null);
+  useEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh) return undefined;
+    const textures = [];
+    wireTetrusWrap(THREE, new THREE.TextureLoader(), mesh.material, 'tetrus-child-light', (t) => textures.push(t));
+    return () => textures.forEach((t) => t.dispose());
+  }, []);
   const poolRef = useRef([]);
   const seenRef = useRef(0);
   const count = 140;
