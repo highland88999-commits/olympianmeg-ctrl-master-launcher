@@ -9,6 +9,8 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { NODE_LOGIC, LIVE_INFRA, DATA_CLAIMS, RECOMMENDATION } from '../../lib/data-management/logic.js';
+import { dataWrap } from '../../lib/data-management/wraps.js';
 
 const TITLE = 'PROJECT OLYMPUS // MISSION CONTROL';
 const STORAGE_KEY = 'mission-control.deck.v1';
@@ -56,14 +58,11 @@ const CSS = `
 .mc-wave { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; opacity: 0.7; }
 .mc-holo { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; background: linear-gradient(rgba(18,16,16,0) 50%, rgba(0,0,0,0.25) 50%), linear-gradient(90deg, rgba(255,0,0,0.06), rgba(0,255,0,0.02), rgba(0,0,255,0.06)); background-size: 100% 4px, 6px 100%; }
 .mc-shell { position: relative; z-index: 3; display: flex; flex-direction: column; height: 100dvh; width: 100vw; padding: 20px; box-sizing: border-box; }
-.mc-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #00f2ff; padding-bottom: 10px; margin-bottom: 16px;
+.mc-header { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: center; border-bottom: 2px solid #00f2ff; padding-bottom: 10px; margin-bottom: 16px;
   background: linear-gradient(rgba(2,8,19,0.55), rgba(2,8,19,0.75)), url('/images/data-management/header.webp') center / cover no-repeat; }
 .mc-header h1 { font-family: system-ui, 'Segoe UI', sans-serif; font-weight: 900; letter-spacing: 3px; color: #00f2ff; font-size: 1.8rem; margin: 0; }
 .mc-status { font-size: 0.9rem; color: #ffaa00; text-align: right; }
 .mc-status span { color: #00ff66; animation: mcPulse 1.5s infinite; }
-.mc-nav { display: flex; justify-content: center; gap: 10px; margin-bottom: 16px; overflow-x: auto; padding-bottom: 5px; }
-.mc-navbtn { background: rgba(0,243,255,0.05); border: 1px solid #00f2ff; color: #00f2ff; padding: 10px 16px; font-family: system-ui, 'Segoe UI', sans-serif; font-weight: 700; cursor: pointer; transition: all 0.3s ease; clip-path: polygon(0 0, 90% 0, 100% 100%, 10% 100%); min-height: 44px; white-space: nowrap; }
-.mc-navbtn:hover, .mc-navbtn.active { background: #00f2ff; color: #020813; box-shadow: 0 0 15px #00f2ff; }
 .mc-viewport { flex: 1; overflow: hidden; position: relative; border: 1px solid rgba(0,243,255,0.2); border-radius: 4px; min-height: 0; }
 .mc-carousel { display: flex; height: 100%; width: 500%; transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .mc-page { width: 20%; height: 100%; overflow-y: auto; padding: 30px; padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); box-sizing: border-box; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); background: rgba(2,16,32,0.45); scrollbar-width: thin; scrollbar-color: #00f2ff transparent; }
@@ -72,7 +71,7 @@ const CSS = `
 .mc-page h2 { font-family: system-ui, 'Segoe UI', sans-serif; color: #00f2ff; margin: 0 0 20px; text-transform: uppercase; letter-spacing: 2px; border-left: 4px solid #ff0055; padding-left: 10px; }
 .mc-page h3 { font-family: system-ui, 'Segoe UI', sans-serif; color: #00f2ff; margin: 24px 0 12px; }
 .mc-page p { font-size: 1.05rem; line-height: 1.6; margin: 0 0 20px; text-align: justify; }
-.mc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; margin-bottom: 25px; }
+.mc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 20px; margin-bottom: 25px; }
 .mc-card { border: 1px solid rgba(0,243,255,0.15); padding: 20px; position: relative; border-radius: 2px;
   background: linear-gradient(rgba(2,12,24,0.55), rgba(2,12,24,0.62)), url('/images/data-management/panel-tile.webp'); }
 .mc-card::before { content: ''; position: absolute; top: 0; left: 0; width: 10px; height: 10px; border-top: 2px solid #00f2ff; border-left: 2px solid #00f2ff; }
@@ -89,11 +88,6 @@ const CSS = `
 .mc-dot.warn { background-color: #ffaa00; box-shadow: 0 0 4px #ffaa00; animation: none; }
 .mc-dot.fault { background-color: #ff2255; box-shadow: 0 0 8px #ff2255; animation: none; }
 .mc-legend { font-size: 0.9rem; color: #00f2ff; margin-bottom: 20px; }
-.mc-rowbtns { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0 20px; }
-.mc-ghostbtn { background: transparent; border: 1px solid #00f2ff; color: #00f2ff; font-family: inherit; font-size: 0.85rem; padding: 10px 16px; cursor: pointer; border-radius: 3px; min-height: 44px; }
-.mc-ghostbtn:hover { background: rgba(0,243,255,0.12); }
-.mc-navbtn, .mc-ghostbtn { display: inline-flex; align-items: center; gap: 8px; }
-.mc-navbtn svg, .mc-ghostbtn svg { flex: none; }
 .mc-boot { position: fixed; inset: 0; z-index: 60; background: #020813; display: flex;
   flex-direction: column; align-items: center; justify-content: center; gap: 16px;
   color: #00f2ff; font-size: 0.75rem; letter-spacing: 4px; text-transform: uppercase;
@@ -107,7 +101,24 @@ const CSS = `
   font-size: 0.85rem; letter-spacing: 2px; text-transform: uppercase; }
 @keyframes mcPulse { 0%,100% { opacity: 0.6; } 50% { opacity: 1; text-shadow: 0 0 8px #00ff66; } }
 @keyframes mcFlicker { 0%,100% { opacity: 1; } 45% { opacity: 0.8; } 50% { opacity: 0.3; } 55% { opacity: 1; } }
-@media (max-width: 768px) { .mc-shell { padding: 10px; } .mc-header h1 { font-size: 1.3rem; } .mc-page { padding: 15px; padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); } .mc-card .v { font-size: 1.5rem; } }
+@media (max-width: 768px) { .mc-shell { padding: 10px; } .mc-header h1 { font-size: 1.15rem; letter-spacing: 1px; } .mc-status { text-align: left; } .mc-page { padding: 15px; padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); } .mc-card .v { font-size: 1.5rem; } .mc-nodes { grid-template-columns: repeat(10, 1fr); } .mc-page p { text-align: left; } }
+.mc-honest { border: 1px solid rgba(255,170,0,0.55); background: rgba(42,28,2,0.72); color: #ffd27a; border-radius: 6px; padding: 14px 16px; margin: 0 0 20px; line-height: 1.55; font-size: 0.95rem; }
+.mc-honest strong { color: #ffaa00; text-transform: uppercase; letter-spacing: 1px; }
+.mc-orbnav { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; margin-bottom: 6px; }
+.mc-orbwrap { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 64px; }
+.mc-orb { width: 56px; height: 56px; border-radius: 50%; border: 1px solid #00f2ff; background: rgba(0,243,255,0.07); color: #00f2ff; cursor: pointer; display: flex; align-items: center; justify-content: center; flex: none; }
+.mc-orb.active { background: #00f2ff; color: #020813; box-shadow: 0 0 15px #00f2ff; }
+.mc-orb:active { box-shadow: 0 0 18px #00f2ff; }
+.mc-orblabel { font-size: 0.62rem; letter-spacing: 1px; text-transform: uppercase; color: #9adfe8; text-align: center; line-height: 1.2; }
+.mc-deckname { text-align: center; font-size: 0.8rem; letter-spacing: 2px; color: #00f2ff; margin: 0 0 12px; text-transform: uppercase; }
+.mc-phoneviz { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-end; margin: 0 0 20px; }
+.mc-phone { width: 74px; height: 150px; border: 2px solid #00f2ff; border-radius: 14px; background: linear-gradient(160deg, #0a2a44, #04101f); position: relative; flex: none; }
+.mc-phone::after { content: ''; position: absolute; left: 50%; bottom: 10px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #00ff66; box-shadow: 0 0 8px #00ff66; }
+.mc-phonecap { font-size: 0.82rem; color: #9adfe8; max-width: 340px; line-height: 1.55; }
+.mc-linkorbs { display: flex; gap: 14px; flex-wrap: wrap; margin: 0 0 20px; }
+.mc-linkorb { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 76px; text-decoration: none; }
+.mc-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 1px; white-space: nowrap; }
+.mc-badge.live { color: #00ff66; } .mc-badge.blueprint { color: #ffaa00; } .mc-badge.simulation { color: #00f2ff; } .mc-badge.optimistic { color: #ff7ab0; }
 `;
 
 const HOME_CARDS = [
@@ -289,19 +300,22 @@ export default function MissionControlPage() {
             <div style={{ fontSize: '0.8rem', color: '#00f2ff' }}>HOLOGRAPHIC DIAGNOSTIC DECK v4.26</div>
           </div>
           <div className="mc-status">
-            AUTONOMY STATE: <span>ACTIVE // NET-ZERO</span><br />
-            LOCATION: STURGEON COUNTY, AB
+            STATUS: <span>BLUEPRINT // NOT BUILT</span><br />
+            DESIGN SITE: STURGEON COUNTY, AB
           </div>
         </header>
 
-        <nav className="mc-nav" aria-label="Decks">
+        <nav className="mc-orbnav" aria-label="Decks">
           {DECKS.map((label, i) => (
-            <button key={label} type="button" className={'mc-navbtn' + (deck === i ? ' active' : '')} onClick={() => switchPage(i)}>
-              {DECK_GLYPHS[i]}
-              <span>{label}</span>
-            </button>
+            <span key={label} className="mc-orbwrap">
+              <button type="button" aria-label={label} aria-pressed={deck === i} className={'mc-orb' + (deck === i ? ' active' : '')} onClick={() => switchPage(i)}>
+                {DECK_GLYPHS[i]}
+              </button>
+              <span className="mc-orblabel">{label.split('//')[1].trim()}</span>
+            </span>
           ))}
         </nav>
+        <p className="mc-deckname">{DECKS[deck]}</p>
 
         <div
           className="mc-viewport"
@@ -313,7 +327,42 @@ export default function MissionControlPage() {
 
             <section className="mc-page">
               <h2>System Diagnostics &amp; I/O Blueprint</h2>
-              <p>Welcome to Project Olympus. This blueprint details an autonomous, high-density computing platform that operates completely independent of external grid reliance. By integrating 1,000,000 screenless custom compute cells directly into a physical structural matrix, we eliminate the division between energy transport, structural weight, and processing load.</p>
+              <div className="mc-honest" role="note">
+                <strong>Honest label — blueprint, not live infrastructure.</strong>{' '}
+                Yes, Merlin: the logic is each node is a <strong>phone-sized computational device</strong> —
+                a screenless compute cell about one phone footprint — a million of them in a distributed
+                mesh, inside a treatment plant that cools and cleans at the same time. None of that
+                facility is built yet. Live Olympus today runs on Supabase (accounts/database), Vercel
+                (hosting) and Backblaze B2 (Fortress vault files). Numbers below are design targets.
+              </div>
+              <div className="mc-phoneviz">
+                <div className="mc-phone" role="img" aria-label="One phone-sized screenless compute cell" />
+                <p className="mc-phonecap">
+                  One node = one {NODE_LOGIC.form}. {NODE_LOGIC.footprint}.{' '}
+                  {NODE_LOGIC.count.toLocaleString()} of them form the mesh: {NODE_LOGIC.mesh}.{' '}
+                  The building is a {NODE_LOGIC.treatment}.
+                </p>
+              </div>
+              <h3>Live today vs blueprint</h3>
+              <DataTable heads={['System', 'Role', 'Status']} rows={LIVE_INFRA.map((r) => [r.name, r.role, r.status])} />
+              <div className="mc-linkorbs">
+                {[['/fortress-of-solitude', 'Fortress vault'], ['/vault', 'Vault'], ['/cloud-phone', 'Cloud phone']].map(([href, label]) => (
+                  <a key={href} className="mc-linkorb" href={href}>
+                    <span className="mc-orb" style={{ background: dataWrap('data-panel-tile').fallback }}>{DECK_GLYPHS[0]}</span>
+                    <span className="mc-orblabel">{label}</span>
+                  </a>
+                ))}
+              </div>
+              <p>{RECOMMENDATION}</p>
+              <h3>Accuracy audit — every claim</h3>
+              <div className="mc-tablewrap"><table className="mc-table">
+                <thead><tr><th className="mc-th">Claim</th><th className="mc-th">Status</th><th className="mc-th">Evidence</th></tr></thead>
+                <tbody>{DATA_CLAIMS.map((c) => (
+                  <tr className="mc-tr" key={c.claim}><td className="mc-td">{c.claim}</td>
+                  <td className="mc-td"><span className={'mc-badge ' + c.status}>{c.status}</span></td>
+                  <td className="mc-td">{c.evidence}</td></tr>))}
+                </tbody></table></div>
+              <p>Welcome to Project Olympus. This blueprint details an autonomous, high-density computing platform designed to operate independent of external grid reliance. By integrating 1,000,000 phone-sized screenless compute cells directly into a physical structural matrix, we eliminate the division between energy transport, structural weight, and processing load.</p>
               <div className="mc-grid">{HOME_CARDS.map((c) => <MetricCard key={c.t} {...c} />)}</div>
               <h3>Input/Output Operational Pipeline</h3>
               <DataTable heads={['Phase', 'Input Resources', 'Processing Mechanism', 'Output/Product', 'Regulated Feedback']} rows={HOME_TABLE} />
@@ -321,16 +370,17 @@ export default function MissionControlPage() {
 
             <section className="mc-page">
               <h2>02 // Custom Compute Cells</h2>
-              <p>Instead of relying on fragile, consumer-grade smartphones with volatile screens and bloated operating systems, Project Olympus uses specialized, screenless <strong>Intelligent Compute Cells</strong>. Every unit is cast within a sealed, thermally conductive aluminum housing that acts as a direct chassis mount and heat sink.</p>
+              <p>Each node is a <strong>phone-sized computational device</strong>: phone footprint, phone-class power (about 25 W at design load), but no screen, no consumer operating system. Instead of fragile consumer smartphones, Project Olympus uses specialized, screenless <strong>Intelligent Compute Cells</strong> — the phone form factor, rebuilt as pure compute. Every unit is cast within a sealed, thermally conductive aluminum housing that acts as a direct chassis mount and heat sink.</p>
               <div className="mc-grid">
-                <MetricCard t="Memory Profile" v="16 GB LPDDR5X" s="Dedicated ultra-low latency RAM per individual blade" />
+                <MetricCard t="Node Form" v="PHONE-SIZED" s="One screenless compute cell per phone footprint (blueprint)" />
+                <MetricCard t="Memory Profile" v="16 GB LPDDR5X" s="Dedicated ultra-low latency RAM per individual cell (target)" />
                 <MetricCard t="Flash Array" v="1 TB NVMe SSD" s="High-speed physical storage layer per node" />
               </div>
               <h3>Micro-LED Interactive Node Simulation</h3>
               <p>The exterior of each cell is fitted with an IP68-rated, silicone-encapsulated LED indicator node. Tap any node to cycle its state, or run a fault drill to see how the deck reports.</p>
-              <div className="mc-rowbtns">
-                <button type="button" className="mc-ghostbtn" onClick={injectFault}>{GlyphFault}<span>Run fault drill</span></button>
-                <button type="button" className="mc-ghostbtn" onClick={clearFaults}>{GlyphReset}<span>Reset all nodes</span></button>
+              <div className="mc-linkorbs">
+                <span className="mc-orbwrap"><button type="button" aria-label="Run fault drill" className="mc-orb" onClick={injectFault}>{GlyphFault}</button><span className="mc-orblabel">Fault drill</span></span>
+                <span className="mc-orbwrap"><button type="button" aria-label="Reset all nodes" className="mc-orb" onClick={clearFaults}>{GlyphReset}</button><span className="mc-orblabel">Reset nodes</span></span>
               </div>
               {warnCount + faultCount === 0 ? (
                 <div className="mc-nominal" role="status">
@@ -365,7 +415,7 @@ export default function MissionControlPage() {
 
             <section className="mc-page">
               <h2>04 // Closed-Loop Cooling &amp; Purification</h2>
-              <p>Water treatment and high-performance computing are joined into a single process. Server waste heat is recycled to power the purification of incoming water, creating a clean cycle that keeps the system performing efficiently.</p>
+              <p><strong>Treatment plant logic (blueprint):</strong> the data centre cools and cleans simultaneously. Water treatment and high-performance computing are joined into a single process. Server waste heat is recycled to power the purification of incoming water, creating a clean cycle that keeps the system performing efficiently.</p>
               <div className="mc-grid">
                 <MetricCard t="Coolant Medium" v="PROPYLENE GLYCOL" s="Non-toxic fluid mix to prevent sub-zero line freezing" />
                 <MetricCard t="Primary Filter Class" v="GRAPHENE-OXIDE" s="Molecular-level filtration for ultimate purity" />
@@ -376,7 +426,7 @@ export default function MissionControlPage() {
 
             <section className="mc-page">
               <h2>05 // Synapse Cluster Architecture</h2>
-              <p>The entire facility runs on a custom, stripped-down operating system. To eliminate data congestion and network bottlenecks, the one-million-node cluster is split into three equal, dedicated tiers that run concurrently.</p>
+              <p><strong>Distributed mesh (blueprint):</strong> phone-sized nodes, no single master. The entire facility is designed to run on a custom, stripped-down operating system. To eliminate data congestion and network bottlenecks, the one-million-node cluster is split into three equal, dedicated tiers that run concurrently.</p>
               <div className="mc-grid">
                 <MetricCard t="Queue Intake (1/3 Base)" v="333,333 NODES" s="Handles data organization and task distribution" />
                 <MetricCard t="Core Processing (1/3 Base)" v="333,334 NODES" s="Dedicated completely to heavy parallel computation" />
