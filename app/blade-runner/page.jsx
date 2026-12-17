@@ -21,6 +21,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import AROrb from '@/components/ar/AROrb';
 import dynamic from 'next/dynamic';
 import { Canvas } from '@react-three/fiber';
 import { useSceneContextGuard } from '@/components/SceneContextGuard';
@@ -1779,6 +1780,7 @@ export default function BladeRunnerPage() {
           style={{ left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 232px)' }} />
       )}
       </div>
-    </main>
+          <AROrb href="/blade-runner/ar" />
+</main>
   );
 }

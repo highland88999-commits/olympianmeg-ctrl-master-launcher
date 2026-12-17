@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import * as THREE from 'three';
 import { arRoomHeight } from '@/lib/ar/registry';
+import AROrb from '@/components/ar/AROrb';
 
 function mats(color, emissive) {
   const c = new THREE.Color(color); const e = new THREE.Color(emissive);
@@ -225,7 +226,7 @@ export default function UniversalAR({ realm }) {
   const videoRef = useRef(null);
   const stateRef = useRef({ yaw: 0, pitch: -0.08, placed: [], scene: null, camera: null, pending: null });
   const [camOn, setCamOn] = useState(false);
-  const [camNote, setCamNote] = useState('Tap CAMERA to open your room window.');
+  const [camNote, setCamNote] = useState('Tap the AR orb top-right to open your room window.');
   const [motionOn, setMotionOn] = useState(false);
   const [infoOn, setInfoOn] = useState(true);
   const [count, setCount] = useState(0);
@@ -250,6 +251,15 @@ export default function UniversalAR({ realm }) {
     }
     setInfoOn(true);
   };
+
+  const stopCamera = () => {
+    const v = videoRef.current;
+    if (v && v.srcObject) { v.srcObject.getTracks().forEach((tr) => tr.stop()); v.srcObject = null; }
+    setCamOn(false);
+    setCamNote('AR off — plain sky. Tap the AR orb top-right to turn your room back on.');
+    setInfoOn(true);
+  };
+  const toggleAR = () => { if (camOn) stopCamera(); else startCamera(); };
 
   const startMotion = async () => {
     try {
@@ -443,10 +453,7 @@ export default function UniversalAR({ realm }) {
           </div>
           <div style={{ fontSize: 12, opacity: 0.92, textShadow: '0 1px 4px #000' }}>{realm.tagline}</div>
         </div>
-        <div style={{ pointerEvents: 'auto' }}>
-          <Orb label="FULL" icon="⛶" accent={realm.accent}
-            onClick={() => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.(); }} />
-        </div>
+        <div style={{ width: 56, flex: '0 0 auto' }} />
       </div>
       {infoOn && (
         <div style={{
@@ -468,7 +475,7 @@ export default function UniversalAR({ realm }) {
         position: 'absolute', right: 12, top: '38%', display: 'flex',
         flexDirection: 'column', gap: 10,
       }}>
-        <Orb label="CAMERA" icon="◎" accent={realm.accent} onClick={startCamera} />
+        <Orb label="FULL" icon="⛶" accent={realm.accent} onClick={() => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.(); }} />
         <Orb label="MOTION" icon="✦" accent={realm.accent} onClick={startMotion} />
         <Orb label="INFO" icon="i" accent={realm.accent} onClick={() => setInfoOn(true)} />
         <Orb label="CLEAR" icon="✕" accent={realm.accent} onClick={clearAll} />
@@ -486,6 +493,7 @@ export default function UniversalAR({ realm }) {
           <Orb label="ALL AR" icon="Ω" accent={realm.accent} href="/ar" />
         </div>
       </div>
+      <AROrb on={camOn} onClick={toggleAR} />
     </main>
   );
 }

@@ -30,6 +30,7 @@
 // placed and breathing for inspection (2026-10-22).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import AROrb from '@/components/ar/AROrb';
 import dynamic from 'next/dynamic';
 import { supabase } from '@/lib/supabase';
 import { OWNER_EMAIL } from '@/lib/owner';
@@ -2284,6 +2285,7 @@ export default function Earth2Page() {
           compassFriends={compassFriends}
         />
       )}
-    </main>
+          <AROrb href="/earth-2/ar" />
+</main>
   );
 }

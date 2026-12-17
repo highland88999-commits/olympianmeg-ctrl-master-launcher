@@ -52,10 +52,17 @@ test('routes and component exist, circle orbs, honest framing', () => {
   assert.match(c, /getUserMedia/);
   assert.match(c, /deviceorientation/);
   assert.match(c, /7000/); // INFO fades after 7 s
+  assert.match(c, /AROrb on=\{camOn\} onClick=\{toggleAR\}/);
+  const orb = fs.readFileSync(path.join(root, 'components/ar/AROrb.jsx'), 'utf8');
+  assert.match(orb, />AR<\/text>/);
+  assert.match(orb, /position: 'fixed', top, right/);
+  for (const [page, href] of [['app/earth-2/page.jsx','/earth-2/ar'],['app/blade-runner/page.jsx','/blade-runner/ar'],['app/hollow-earth/page.jsx','/monsterverse/ar']])
+    assert.ok(fs.readFileSync(path.join(root, page), 'utf8').includes(`AROrb href="${href}"`), page);
 });
 
-test('wraps: 32 across universal + three focus realms', () => {
-  assert.equal(AR_ALL_WRAPS.length, 32);
-  assert.equal(new Set(AR_ALL_WRAPS.map((w) => w.id)).size, 32);
+test('wraps: 33 across universal + three focus realms', () => {
+  assert.equal(AR_ALL_WRAPS.length, 33);
+  assert.equal(new Set(AR_ALL_WRAPS.map((w) => w.id)).size, 33);
+  assert.ok(AR_ALL_WRAPS.some((w) => w.id === 'ar-toggle-orb'));
   for (const w of AR_ALL_WRAPS) assert.match(w.prompt, /original art only/);
 });

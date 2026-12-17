@@ -34,6 +34,7 @@
 // JUMP, the backpack launcher and the fullscreen orb.
 
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import AROrb from '@/components/ar/AROrb';
 import * as THREE from 'three';
 import { guardCanvasContext } from '../../lib/scene-context-guard.js';
 import { buildWorld } from './zone';
@@ -2428,6 +2429,7 @@ export default function HollowEarthPage() {
       <div style={{ position: 'absolute', left: 12, bottom: BOTTOM_CLEAR, zIndex: 6 }}>
         <WalkJoystick size={118} onMove={(x, y) => { joyRef.current.x = x; joyRef.current.y = y; }} />
       </div>
-    </div>
+          <AROrb href="/monsterverse/ar" />
+</div>
   );
 }
