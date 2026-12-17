@@ -10,7 +10,17 @@ import * as THREE from 'three';
 import WalkJoystick from '@/components/world/WalkJoystick';
 import { createVolleyball, stepVolleyball, serveBall, stepServe, beginServe, SERVE_WINDOW, SET_PAUSE, COURT_W, COURT_L, NET_H } from '@/lib/sports/volleyball.js';
 import { loadSportPlayer } from '@/lib/sports/player-models.js';
-import { cachedMaps, sandMaps, netTexture, volleyballMaps, breathScale, breathTilt, phaseFor } from '@/lib/sports/cgi.js';
+import { cachedMaps, sandMaps, netTexture, volleyballMaps, phaseFor } from '@/lib/sports/cgi.js';
+import { cachePlayerBones, applyPlayerPose } from '@/lib/sports/hockey-player-look.js';
+import { computeVolleyPose, VOLLEY_ACTION_DURATIONS } from '@/lib/sports/volleyball-animation.js';
+import { volleyballWrap, wireVolleyballWrap } from '@/lib/sports/volleyball-wraps.js';
+import {
+  makeVolleyRoomCode, normalizeVolleyRoomCode, volleyInviteUrl,
+  parseVolleyRoom, createVolleyLobby, joinVolleyLobby,
+  toggleVolleyReady, volleyLobbySummary,
+} from '@/lib/sports/volleyball-pvp.js';
+import { fetchFriends } from '@/lib/friends';
+import { supabase } from '@/lib/supabase';
 
 const TEAM_COLORS = { blue: '#3b82f6', red: '#ef4444' };
 
@@ -29,8 +39,16 @@ export default function VolleyballPage() {
   const gameRef = useRef(null);
   const joyRef = useRef({ x: 0, y: 0 });
   const actRef = useRef(false);
+  const spikeRef = useRef(false);
+  const [lobby, setLobby] = useState(null);
+  const [lobbyOpen, setLobbyOpen] = useState(false);
+  const [joinCode, setJoinCode] = useState('');
+  const [friends, setFriends] = useState([]);
+  const [lobbyNote, setLobbyNote] = useState('');
+  const [infoShown, setInfoShown] = useState(true);
+  const infoTimerRef = useRef(null);
   const [started, setStarted] = useState(false);
-  const [hud, setHud] = useState({ blue: 0, red: 0, setsBlue: 0, setsRed: 0, set: 1, message: '', prompt: '', winner: null });
+  const [hud, setHud] = useState({ blue: 0, red: 0, setsBlue: 0, setsRed: 0, set: 1, message: '', prompt: '', winner: null, spikeReady: false, volleys: 0 });
   const hudPrevRef = useRef('');
   const startedRef = useRef(false);
 
@@ -38,20 +56,73 @@ export default function VolleyballPage() {
 
   useEffect(() => { startedRef.current = started; }, [started]);
 
+  const armInfoFade = () => {
+    if (infoTimerRef.current) clearTimeout(infoTimerRef.current);
+    infoTimerRef.current = setTimeout(() => setInfoShown(false), 7000);
+  };
+  useEffect(() => {
+    armInfoFade();
+    const room = parseVolleyRoom(window.location.search);
+    if (room) {
+      setLobby(joinVolleyLobby(createVolleyLobby(room, 'Host'), 'You'));
+      setLobbyOpen(true);
+      setLobbyNote(`Joined room ${room} from invite link.`);
+    }
+    return () => clearTimeout(infoTimerRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const openLobby = async () => {
+    setLobbyOpen(true);
+    if (!lobby) setLobby(createVolleyLobby(makeVolleyRoomCode(), 'You'));
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session && session.access_token;
+      if (!token) { setLobbyNote('Sign in to see friends here — the invite link still works.'); return; }
+      const data = await fetchFriends(token);
+      setFriends(data.friends || []);
+    } catch { setLobbyNote('Friends list unavailable right now — the invite link still works.'); }
+  };
+  const shareInvite = async (code) => {
+    const url = volleyInviteUrl(code, window.location.origin);
+    try {
+      if (navigator.share) { await navigator.share({ title: 'Volleyball', text: `Join my volleyball room ${code}`, url }); setLobbyNote('Invite shared!'); }
+      else if (navigator.clipboard) { await navigator.clipboard.writeText(url); setLobbyNote('Invite link copied.'); }
+      else setLobbyNote(url);
+    } catch { /* dismissed */ }
+  };
+
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return undefined;
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#87ceeb');
+    scene.background = new THREE.Color('#f2a65a'); // sunset, unified with landing art
+    scene.fog = new THREE.Fog(0xe88a5a, 40, 130);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
     container.appendChild(renderer.domElement);
     const camera = new THREE.PerspectiveCamera(55, container.clientWidth / container.clientHeight, 0.1, 200);
 
-    scene.add(new THREE.AmbientLight(0xffffff, 0.7));
-    const sun = new THREE.DirectionalLight(0xffffff, 0.8);
-    sun.position.set(10, 20, 10);
+    scene.add(new THREE.AmbientLight(0xffd9b0, 0.75));
+    const sun = new THREE.DirectionalLight(0xffb36b, 1.15);
+    sun.position.set(-14, 9, -18); // low sunset sun over the ocean
+    // Sunset sky dome: gradient canvas now, wrap art when it lands.
+    const skyCanvas = document.createElement('canvas');
+    skyCanvas.width = 64; skyCanvas.height = 256;
+    const skyCtx = skyCanvas.getContext('2d');
+    const skyGrad = skyCtx.createLinearGradient(0, 0, 0, 256);
+    skyGrad.addColorStop(0, '#3a4a8a');
+    skyGrad.addColorStop(0.45, '#c95a7a');
+    skyGrad.addColorStop(0.72, '#f2a65a');
+    skyGrad.addColorStop(1, '#ffd98f');
+    skyCtx.fillStyle = skyGrad;
+    skyCtx.fillRect(0, 0, 64, 256);
+    const skyMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(skyCanvas), side: THREE.BackSide, fog: false });
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(90, 24, 16), skyMat);
+    scene.add(skyDome);
+    const wrapLoader = new THREE.TextureLoader();
+    wireVolleyballWrap(THREE, wrapLoader, skyMat, 'volley-sky-sunset');
     scene.add(sun);
 
     // Sand court — CGI grain + wind ripples in a seeded colour/bump pair.
@@ -64,8 +135,10 @@ export default function VolleyballPage() {
     );
     sand.rotation.x = -Math.PI / 2;
     scene.add(sand);
+    wireVolleyballWrap(THREE, wrapLoader, sand.material, 'volley-sand');
     // Court lines
     const lineMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+    wireVolleyballWrap(THREE, wrapLoader, lineMat, 'volley-court-line');
     const mkLine = (w, d, x, z) => {
       const line = new THREE.Mesh(new THREE.BoxGeometry(w, 0.02, d), lineMat);
       line.position.set(x, 0.01, z);
@@ -98,17 +171,19 @@ export default function VolleyballPage() {
     );
     netTape.position.set(0, NET_H, 0);
     scene.add(netTape);
+    wireVolleyballWrap(THREE, wrapLoader, netTape.material, 'volley-net-tape');
 
     // Environment — ocean beyond the far baseline, beach umbrellas at the
     // corners. The camera looks toward -z from behind you, so the sea
     // sits in the background of play.
     const ocean = new THREE.Mesh(
       new THREE.PlaneGeometry(120, 40),
-      new THREE.MeshStandardMaterial({ color: '#0ea5e9', roughness: 0.25, metalness: 0.15 })
+      new THREE.MeshStandardMaterial({ color: '#2a7a9a', roughness: 0.2, metalness: 0.2, emissive: '#7a3a1a', emissiveIntensity: 0.35 })
     );
     ocean.rotation.x = -Math.PI / 2;
     ocean.position.set(0, -0.05, -(COURT_L / 2 + 24));
     scene.add(ocean);
+    wireVolleyballWrap(THREE, wrapLoader, ocean.material, 'volley-ocean');
     const umbrellaColors = ['#ef4444', '#facc15', '#22c55e', '#3b82f6'];
     const umbrellaPoleMat = new THREE.MeshStandardMaterial({ color: '#92400e', roughness: 0.7 });
     [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz], i) => {
@@ -139,6 +214,13 @@ export default function VolleyballPage() {
       loadSportPlayer('volleyball').then((model) => {
         model.userData.setTeamColor(TEAM_COLORS[p.team]);
         g.add(model);
+        g.userData.bones = cachePlayerBones(model);
+        g.userData.phase = phaseFor(p.id);
+        g.userData.action = null;
+        g.userData.actionAt = 0;
+        wireVolleyballWrap(THREE, wrapLoader,
+          (model.userData.teamMaterials || [])[0],
+          p.team === 'blue' ? 'volley-jersey-blue' : 'volley-jersey-red');
       }).catch(() => {
         const body = new THREE.Mesh(
           new THREE.CapsuleGeometry(0.35, 0.7, 4, 10),
@@ -151,6 +233,14 @@ export default function VolleyballPage() {
         );
         head.position.y = 1.65;
         g.add(body, head);
+        // Fallback arms hang down-forward — never a T-pose.
+        for (const sx of [-1, 1]) {
+          const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.5, 4, 8), bodyMats[p.team]);
+          arm.position.set(sx * 0.45, 1.05, 0.12);
+          arm.rotation.z = sx * 0.5;
+          arm.rotation.x = -0.5;
+          g.add(arm);
+        }
       });
     }
     // Highlight ring for you
@@ -209,13 +299,20 @@ export default function VolleyballPage() {
       }
 
       if (startedRef.current && state.status === 'rally' && you) {
-        stepVolleyball(state, dt, { mx: joyRef.current.x, mz: -joyRef.current.y, act: actRef.current }, Math.random);
+        stepVolleyball(state, dt, { mx: joyRef.current.x, mz: -joyRef.current.y, act: actRef.current, spike: spikeRef.current }, Math.random);
         actRef.current = false;
+        spikeRef.current = false;
         for (const ev of state.events) {
-          if (ev.type === 'point') msgRef.current = ev.team === 'blue' ? 'Point!' : 'Their point.';
-          if (ev.type === 'fault') msgRef.current = ev.team === 'blue' ? 'Too many touches!' : 'Their fault — point!';
-          if (ev.type === 'set') msgRef.current = `Set ${ev.set}: ${ev.winner === 'blue' ? 'yours!' : 'theirs.'}`;
+          // Banner shows briefly, then clears — never stuck all rally.
+          if (ev.type === 'point') { msgRef.current = ev.team === 'blue' ? 'Point!' : 'Their point.'; msgRef.at = now; }
+          if (ev.type === 'fault') { msgRef.current = ev.team === 'blue' ? 'Too many touches!' : 'Their fault — point!'; msgRef.at = now; }
+          if (ev.type === 'set') { msgRef.current = `Set ${ev.set}: ${ev.winner === 'blue' ? 'yours!' : 'theirs.'}`; msgRef.at = now; }
+          if (ev.type === 'spike') { msgRef.current = ev.team === 'blue' ? 'SPIKE!' : 'Their spike!'; msgRef.at = now; }
           if (ev.type === 'win') msgRef.current = '';
+          if ((ev.type === 'hit' || ev.type === 'spike') && playerMeshes[ev.playerId]) {
+            playerMeshes[ev.playerId].userData.action = ev.type === 'spike' ? 'spike' : (ev.kind || 'bump');
+            playerMeshes[ev.playerId].userData.actionAt = now;
+          }
         }
       } else if (startedRef.current && state.status === 'serve') {
         // Serve window: the human server taps HIT to serve; AI serves after a
@@ -227,7 +324,14 @@ export default function VolleyballPage() {
         if (!doServe && actRef.current && humanServing) doServe = true;
         if (!doServe && !humanServing && state.serveTimer >= 1.2) doServe = true;
         actRef.current = false;
-        if (doServe) serveBall(state);
+        if (doServe) {
+          serveBall(state);
+          const srv = state.players.find((pl) => pl.id === state.lastServer[state.serving]);
+          if (srv && playerMeshes[srv.id]) {
+            playerMeshes[srv.id].userData.action = 'serve';
+            playerMeshes[srv.id].userData.actionAt = now;
+          }
+        }
       } else if (startedRef.current && state.status === 'setbreak') {
         // Brief breather between sets, then the set winner serves first
         if (!frame.setTimer) frame.setTimer = now;
@@ -243,20 +347,28 @@ export default function VolleyballPage() {
         if (m) {
           m.position.set(p.x, 0, p.z);
           m.rotation.y = p.team === 'blue' ? Math.PI : 0;
-          // Idle life: standing players breathe (scale + sway on the
-          // facing axis); moving players stand tall.
+          // Real motion, no T-pose: ready stance, run cycle, bump/set/
+          // spike/serve actions from engine events, jump on spike.
           const prev = prevVolleyPos[p.id];
           const speed = prev && dt > 0 ? Math.hypot(p.x - prev.x, p.z - prev.z) / dt : 0;
           prevVolleyPos[p.id] = { x: p.x, z: p.z };
-          const vt = now / 1000;
-          const vphase = phaseFor(p.id);
-          if (speed < 0.8) {
-            m.scale.y = breathScale(vt, vphase);
-            m.rotation.x = breathTilt(vt, vphase);
-          } else {
-            m.scale.y = 1;
-            m.rotation.x = 0;
+          m.userData.runPhase = (m.userData.runPhase || 0) + speed * dt * 2.4;
+          let action = m.userData.action || null;
+          let actionU = 0;
+          if (action) {
+            const dur = (VOLLEY_ACTION_DURATIONS[action] || 0.45) * 1000;
+            actionU = (now - (m.userData.actionAt || now)) / dur;
+            if (actionU >= 1) { action = null; m.userData.action = null; actionU = 0; }
           }
+          if (m.userData.bones) {
+            applyPlayerPose(m.userData.bones, computeVolleyPose({
+              speed, phase: m.userData.runPhase, time: now / 1000, action, actionU,
+            }));
+          }
+          // Jump arc for spike/serve contacts.
+          m.position.y = (action === 'spike' || action === 'serve')
+            ? Math.sin(Math.PI * Math.min(1, actionU)) * 0.55
+            : 0;
         }
       }
       if (you) {
@@ -289,6 +401,8 @@ export default function VolleyballPage() {
         camera.lookAt(0, 1, 0);
       }
 
+      if (msgRef.current && msgRef.at && now - msgRef.at > 2200) msgRef.current = '';
+
       // Serve / set prompts
       let prompt = '';
       if (state.status === 'serve') {
@@ -303,7 +417,7 @@ export default function VolleyballPage() {
         prompt = `Set ${state.set} — get ready!`;
       }
 
-      const nextHud = { blue: state.score.blue, red: state.score.red, setsBlue: state.sets.blue, setsRed: state.sets.red, set: state.set, message: msgRef.current, prompt, winner: state.winner };
+      const nextHud = { blue: state.score.blue, red: state.score.red, setsBlue: state.sets.blue, setsRed: state.sets.red, set: state.set, message: msgRef.current, prompt, winner: state.winner, spikeReady: !!state.spikeReady, volleys: state.volleys || 0 };
       const key = JSON.stringify(nextHud);
       if (key !== hudPrevRef.current) {
         hudPrevRef.current = key;
@@ -323,11 +437,39 @@ export default function VolleyballPage() {
   }, []);
 
   return (
-    <div ref={containerRef} style={{ position: 'relative', width: '100%', height: '100dvh', overflow: 'hidden', background: '#87ceeb' }}>
-      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', pointerEvents: 'none' }}>
-        <div style={{ color: '#1e293b', fontWeight: 800, fontSize: 18 }}>🏐 VOLLEYBALL <span style={{ fontSize: 14, fontWeight: 600 }}>{hud.blue} - {hud.red}</span> <span style={{ fontSize: 12, fontWeight: 600, color: '#64748b' }}>Set {hud.set} · Sets {hud.setsBlue}-{hud.setsRed}</span></div>
-        <a href="/" style={{ color: '#475569', fontSize: 13, textDecoration: 'none', pointerEvents: 'auto', padding: '8px 10px', margin: '-8px -10px' }}>✕ Leave</a>
+    <div ref={containerRef} style={{ position: 'relative', width: '100%', height: '100dvh', overflow: 'hidden', background: '#f2a65a', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none' }}>
+      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '10px 84px 10px 12px', pointerEvents: 'none' }}>
+        <div
+          style={{
+            fontWeight: 800, fontSize: 17, whiteSpace: 'nowrap', overflow: 'hidden',
+            fontVariantNumeric: 'tabular-nums', letterSpacing: 0,
+            background: `url(${volleyballWrap('volley-hud-pill').path}) center/cover, rgba(16,28,46,0.78)`,
+            color: '#fff', borderRadius: 999, padding: '7px 14px',
+          }}
+        >
+          VOLLEYBALL {hud.blue} - {hud.red}
+          <span style={{ fontSize: 12, fontWeight: 600, color: '#fcd9a8' }}> · Set {hud.set} · Sets {hud.setsBlue}-{hud.setsRed}{hud.volleys > 0 ? ` · Volley ${hud.volleys}` : ''}</span>
+        </div>
+        <a href="/" aria-label="Leave" style={{ flex: '0 0 auto', width: 44, height: 44, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(16,28,46,0.78)', color: '#fff', fontSize: 16, textDecoration: 'none', pointerEvents: 'auto' }}>✕</a>
       </div>
+      <button
+        type="button"
+        aria-label="Info"
+        onClick={() => { setInfoShown(true); armInfoFade(); }}
+        style={{ position: 'absolute', right: 14, top: 64, zIndex: 6, width: 48, height: 48, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.7)', background: `url(${volleyballWrap('volley-hud-pill').path}) center/cover, rgba(16,28,46,0.85)`, color: '#fff', fontWeight: 900, fontStyle: 'italic', cursor: 'pointer' }}
+      >
+        i
+      </button>
+      {infoShown && started && !hud.winner && (
+        <button
+          type="button"
+          onClick={() => setInfoShown(false)}
+          aria-label="How to play. Tap to dismiss."
+          style={{ position: 'absolute', top: 58, left: '50%', transform: 'translateX(-50%)', zIndex: 5, maxWidth: 'min(86vw,340px)', border: '1px solid rgba(255,255,255,0.4)', borderRadius: 999, padding: '7px 16px', background: 'rgba(16,28,46,0.82)', color: '#fff', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', cursor: 'pointer' }}
+        >
+          Bump, set, attack — after 3 volleys the SPIKE orb appears
+        </button>
+      )}
       {hud.message && !hud.winner && (
         <div style={{ position: 'absolute', top: 44, left: 0, right: 0, zIndex: 5, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
           <div style={{ background: 'rgba(15,23,42,0.8)', color: '#fbbf24', padding: '6px 14px', borderRadius: 999, fontSize: 14, fontWeight: 600 }}>{hud.message}</div>
@@ -348,9 +490,64 @@ export default function VolleyballPage() {
           <div aria-hidden="true" style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, rgba(15,23,42,0.65), rgba(15,23,42,0.45), rgba(15,23,42,0.8))' }} />
           <div style={{ position: 'relative', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 20, textAlign: 'center' }}>
           <div style={{ fontSize: 56 }}>🏐</div>
-          <div style={{ color: '#f8fafc', fontSize: 28, fontWeight: 800 }}>BEACH VOLLEYBALL</div>
+          <div style={{
+            fontSize: 30, fontWeight: 900, letterSpacing: '0.06em',
+            backgroundImage: `url(${volleyballWrap('volley-letter-wrap').path}), linear-gradient(180deg,#fff3c4,#f2a65a 60%,#c95a7a)`,
+            backgroundSize: 'cover, 100% 100%', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent',
+            filter: 'drop-shadow(0 3px 10px rgba(60,20,40,0.7))',
+          }}>BEACH VOLLEYBALL</div>
           <div style={{ color: '#e2e8f0', fontSize: 15, maxWidth: 320 }}>You + AI vs 2 AI. Best of 3 sets — 21/21/15, win by 2. Move with the joystick, tap HIT when the ball is close, and tap HIT to serve within 8 seconds.</div>
-          <button type="button" {...pressable} onClick={() => setStarted(true)} style={{ marginTop: 8, background: '#0284c7', color: '#fff', border: 'none', borderRadius: 999, padding: '14px 40px', fontSize: 18, fontWeight: 800, cursor: 'pointer', transition: PRESS_TRANSITION }}>PLAY</button>
+          <button type="button" {...pressable} onClick={() => setStarted(true)} style={{ marginTop: 8, background: '#0284c7', color: '#fff', border: 'none', borderRadius: 999, padding: '14px 40px', fontSize: 18, fontWeight: 800, cursor: 'pointer', transition: PRESS_TRANSITION }}>PLAY vs AI</button>
+          <button type="button" {...pressable} onClick={openLobby} style={{ background: 'rgba(16,28,46,0.85)', color: '#fcd9a8', border: '2px solid rgba(252,217,168,0.8)', borderRadius: 999, padding: '12px 32px', fontSize: 16, fontWeight: 800, cursor: 'pointer', transition: PRESS_TRANSITION }}>FRIEND MATCH</button>
+          {lobbyOpen && lobby && (
+            <div style={{
+              width: 'min(92vw,360px)', borderRadius: 20, border: '1px solid rgba(255,255,255,0.4)',
+              background: `url(${volleyballWrap('volley-lobby-panel').path}) center/cover, rgba(16,36,58,0.94)`,
+              color: '#fff', padding: '14px 16px', textAlign: 'left', fontSize: 14,
+            }}>
+              <div style={{ fontWeight: 900, letterSpacing: '0.12em', color: '#fcd9a8' }}>ROOM {lobby.code}</div>
+              <div style={{ marginTop: 6, lineHeight: 1.45 }}>{volleyLobbySummary(lobby)}</div>
+              {friends.length > 0 && (
+                <div style={{ marginTop: 8, display: 'grid', gap: 4 }}>
+                  {friends.slice(0, 5).map((f) => (
+                    <div key={f.user_id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: '50%', background: f.online ? '#4ade80' : '#64748b', flex: '0 0 auto' }} />
+                      <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.display_name || f.username || 'Friend'}</span>
+                      <span style={{ fontSize: 12, color: '#cbd5e1' }}>{f.online ? (f.realm || 'online') : 'offline'}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" {...pressable} onClick={() => shareInvite(lobby.code)} style={{ background: '#f2a65a', color: '#2a1503', border: 'none', borderRadius: 999, padding: '9px 18px', fontWeight: 800, cursor: 'pointer', transition: PRESS_TRANSITION }}>Invite friend</button>
+                <button type="button" {...pressable} onClick={() => setLobby(toggleVolleyReady(lobby, lobby.guest && lobby.guest.name === 'You' ? 'guest' : 'host'))} style={{ background: 'rgba(255,255,255,0.14)', color: '#fff', border: '1px solid rgba(255,255,255,0.5)', borderRadius: 999, padding: '9px 18px', fontWeight: 800, cursor: 'pointer', transition: PRESS_TRANSITION }}>Ready</button>
+                <button type="button" {...pressable} onClick={() => setStarted(true)} style={{ background: '#0284c7', color: '#fff', border: 'none', borderRadius: 999, padding: '9px 18px', fontWeight: 800, cursor: 'pointer', transition: PRESS_TRANSITION }}>Start match</button>
+              </div>
+              <div style={{ marginTop: 10, display: 'flex', gap: 8 }}>
+                <input
+                  value={joinCode}
+                  onChange={(e) => setJoinCode(e.target.value.toUpperCase().slice(0, 6))}
+                  placeholder="Join code"
+                  aria-label="Join room code"
+                  style={{ flex: 1, minWidth: 0, borderRadius: 999, border: '1px solid rgba(255,255,255,0.45)', background: 'rgba(0,0,0,0.35)', color: '#fff', padding: '8px 14px', fontWeight: 700, letterSpacing: '0.2em' }}
+                />
+                <button
+                  type="button"
+                  {...pressable}
+                  onClick={() => {
+                    const code = normalizeVolleyRoomCode(joinCode);
+                    if (!code) { setLobbyNote('That code does not look right — 6 letters/numbers.'); return; }
+                    setLobby(joinVolleyLobby(createVolleyLobby(code, 'Host'), 'You'));
+                    setLobbyNote(`Joined room ${code}.`);
+                  }}
+                  style={{ background: 'rgba(255,255,255,0.14)', color: '#fff', border: '1px solid rgba(255,255,255,0.5)', borderRadius: 999, padding: '8px 16px', fontWeight: 800, cursor: 'pointer', transition: PRESS_TRANSITION }}
+                >
+                  Join
+                </button>
+              </div>
+              {lobbyNote && <div style={{ marginTop: 8, color: '#fcd9a8', fontSize: 13 }}>{lobbyNote}</div>}
+            </div>
+          )}
           </div>
         </div>
       )}
@@ -378,10 +575,23 @@ export default function VolleyballPage() {
             onPointerUp={(e) => { e.currentTarget.style.transform = ''; }}
             onPointerCancel={(e) => { e.currentTarget.style.transform = ''; }}
             onPointerLeave={(e) => { e.currentTarget.style.transform = ''; }}
-            style={{ position: 'absolute', right: 20, bottom: 32, zIndex: 6, width: 104, height: 104, borderRadius: '50%', border: '3px solid #fff', cursor: 'pointer', fontSize: 19, fontWeight: 800, background: '#0284c7', color: '#fff', transition: PRESS_TRANSITION, touchAction: 'manipulation' }}
+            style={{ position: 'absolute', right: 20, bottom: 32, zIndex: 6, width: 104, height: 104, borderRadius: '50%', border: '3px solid #fff', cursor: 'pointer', fontSize: 19, fontWeight: 800, background: `url(${volleyballWrap('volley-orb-hit').path}) center/cover, #0284c7`, color: '#fff', textShadow: '0 1px 6px rgba(0,0,0,0.8)', transition: PRESS_TRANSITION, touchAction: 'manipulation' }}
           >
             HIT
           </button>
+          {hud.spikeReady && (
+            <button
+              type="button"
+              aria-label="Spike"
+              onPointerDown={(e) => { actRef.current = true; spikeRef.current = true; e.currentTarget.style.transform = 'scale(0.92)'; }}
+              onPointerUp={(e) => { e.currentTarget.style.transform = ''; }}
+              onPointerCancel={(e) => { e.currentTarget.style.transform = ''; }}
+              onPointerLeave={(e) => { e.currentTarget.style.transform = ''; }}
+              style={{ position: 'absolute', right: 36, bottom: 152, zIndex: 7, width: 92, height: 92, borderRadius: '50%', border: '3px solid #ffd76a', cursor: 'pointer', fontSize: 17, fontWeight: 900, letterSpacing: '0.06em', background: `url(${volleyballWrap('volley-orb-spike').path}) center/cover, #dc2626`, color: '#fff', textShadow: '0 1px 6px rgba(0,0,0,0.85)', boxShadow: '0 0 28px rgba(255,120,40,0.85)', transition: PRESS_TRANSITION, touchAction: 'manipulation' }}
+            >
+              SPIKE
+            </button>
+          )}
         </>
       )}
     </div>
