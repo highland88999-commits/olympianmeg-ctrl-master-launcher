@@ -409,13 +409,13 @@ describe('keepsake round 2 — view toggle, menu fit, footer clearance', () => {
     assert.ok(/aria-label="Interior view/.test(globe), 'interior orb');
     assert.ok(/useState\('exterior'\)/.test(globe), 'exterior is the default');
     assert.ok(/setView\('exterior'\)/.test(globe) && /setView\('interior'\)/.test(globe), 'toggle wires both views');
-    assert.ok(/Inside the globe/.test(globe) && /Outside the globe/.test(globe), 'current view named');
+    assert.ok(/label="Inside"/.test(globe) && /label="Outside"/.test(globe), 'view orbs labelled beneath');
   });
 
   it('the menu fits a 320px phone: border-box panel, wrapped small Snow row', () => {
     const globe = read('components/keepsake/KeepsakeGlobe.jsx');
     assert.ok(/boxSizing: 'border-box'/.test(globe), 'panel padding counted inside its width');
-    assert.ok(/width: 'min\(320px, calc\(100vw - 32px\)\)'/.test(globe), 'panel width rule kept');
+    assert.ok(/width: 'min\(320px, calc\(100vw - 164px\)\)'/.test(globe), 'panel width rule kept');
     assert.ok(/SMALL_ORB/.test(globe), 'Snow & motion orbs shrunk to 44px');
     // 4 x 44px orbs + 3 x 10px gaps + label fits the 292px inner width.
     assert.ok(4 * 44 + 3 * 10 + 60 <= 320 - 28, 'row arithmetic fits the panel');

@@ -24,15 +24,34 @@
 // match scorer in lib/job-board/match.js. Until then the built-ins
 // stand in and the page still works against the API.
 //
-// Laws: plain English throughout, normal flow layout (no-overlap),
-// thumb-friendly buttons at phone widths. The circle-orb law is for
-// game screens only — this is a utility, so normal buttons are fine.
+// Same suite as Business Services / Education / Housing: guided
+// finder, shortlist (full snapshots, so saves survive a new search),
+// compare up to 3, application tracker + checklist with user-set
+// deadline reminders (.ics), saved searches with honest in-page NEW
+// alerts, expandable cards. Postings state no closing date in this
+// data, so a deadline is always the user's own date from the source
+// posting — never invented. Shortlist, compare, tracker and saved
+// searches live in this browser only; account sync would need SQL
+// and Merlin's word.
+//
+// Laws: plain English, no overlap, circle orbs for every action
+// (glyph inside, label beneath), sources collapsed behind INFO,
+// ghost-safe single opaque keyed views.
 
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { resumeTemplateToText } from '@/lib/job-board/resume.js';
+import {
+  FINDER_QUESTIONS, finderToSearch, matchJobs,
+  SHORTLIST_KEY, LEGACY_SAVED_KEY, COMPARE_KEY, SAVED_SEARCHES_KEY, TRACKER_KEY,
+  MAX_COMPARE, toggleShortlist, toggleCompare,
+  makeSavedSearch, checkSavedSearch, searchSignature,
+  TRACKER_STAGES, toggleTracker, updateTrackerEntry, checklistFor,
+  deadlineLabel, deadlineIcs,
+} from '@/lib/job-board/interactive.js';
+import { wrapBackground } from '@/lib/job-board/wraps.js';
 
 // --- constants ------------------------------------------------------------
 
@@ -60,7 +79,6 @@ const JOB_TYPES = [
 ];
 
 const MAX_RESUME_BYTES = 5 * 1024 * 1024;
-const SAVED_KEY = 'olympus:job-board:saved';
 const RESUME_KEY = 'olympus:job-board:resume';
 
 // --- category graphics ---
@@ -188,6 +206,46 @@ function jobLocationLabel(job) {
   return parts.length ? parts.join(', ') : 'Location not listed';
 }
 
+function loadJson(key, fallback) {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch { return fallback; }
+}
+function saveJson(key, value) {
+  try { window.localStorage.setItem(key, JSON.stringify(value)); } catch { /* ignore */ }
+}
+
+// --- circle orb action --------------------------------------------------------
+// Plain circle orb, glyph inside, label beneath — every action.
+
+function Orb({ label, glyph, onClick, href, active, disabled, 'data-testid': testId, ariaLabel }) {
+  const orbStyle = active ? styles.orbActive : styles.orb;
+  const inner = href ? (
+    <a href={href} target="_blank" rel="noopener noreferrer" data-testid={testId} aria-label={ariaLabel || label} style={orbStyle}>
+      {glyph}
+    </a>
+  ) : (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      data-testid={testId}
+      aria-label={ariaLabel || label}
+      aria-pressed={active != null ? Boolean(active) : undefined}
+      style={{ ...orbStyle, opacity: disabled ? 0.45 : 1 }}
+    >
+      {glyph}
+    </button>
+  );
+  return (
+    <span style={styles.orbWrap}>
+      {inner}
+      <span style={styles.orbLabel}>{label}</span>
+    </span>
+  );
+}
+
 // --- page -----------------------------------------------------------------
 
 export default function JobBoardPage() {
@@ -221,7 +279,19 @@ export default function JobBoardPage() {
   const [searchError, setSearchError] = useState('');
   const [hasSearched, setHasSearched] = useState(false);
 
-  const [savedIds, setSavedIds] = useState([]);
+  const [showInfo, setShowInfo] = useState(false);
+  const [shortlist, setShortlist] = useState([]);
+  const [legacySavedIds, setLegacySavedIds] = useState([]);
+  const [compare, setCompare] = useState([]);
+  const [compareFull, setCompareFull] = useState(false);
+  const [savedSearches, setSavedSearches] = useState([]);
+  const [newIds, setNewIds] = useState([]);
+  const [alertNote, setAlertNote] = useState('');
+  const [tracker, setTracker] = useState([]);
+  const [expandedId, setExpandedId] = useState(null);
+  const [finderStep, setFinderStep] = useState(0);
+  const [finderAnswers, setFinderAnswers] = useState({});
+  const [finderDone, setFinderDone] = useState(false);
   const matchRef = useRef(null); // scoreJob from lib/job-board/match.js, when present
   const geoRef = useRef(null); // geocodePlace from lib/job-board/geo.js, when present
   const builtImportRef = useRef(false); // ?resume=built import runs once
@@ -274,8 +344,11 @@ export default function JobBoardPage() {
   // Saved jobs + remembered resume, from this device only.
   useEffect(() => {
     try {
-      const saved = JSON.parse(window.localStorage.getItem(SAVED_KEY) || '[]');
-      if (Array.isArray(saved)) setSavedIds(saved);
+      setShortlist(loadJson(SHORTLIST_KEY, []));
+      setLegacySavedIds(loadJson(LEGACY_SAVED_KEY, []));
+      setCompare(loadJson(COMPARE_KEY, []));
+      setSavedSearches(loadJson(SAVED_SEARCHES_KEY, []));
+      setTracker(loadJson(TRACKER_KEY, []));
       const stored = window.localStorage.getItem(RESUME_KEY);
       if (stored) {
         const parsed = JSON.parse(stored);
@@ -390,9 +463,11 @@ export default function JobBoardPage() {
       setJobs(list);
       setJobSources(Array.isArray(data.sources) ? data.sources : []);
       setHasSearched(true);
+      return list;
     } catch (e) {
       setSearchError('Job search is not live yet — the sources are still being connected. Your resume and filters stay on this page; try again once the board is wired up.');
       setJobs([]);
+      return [];
     } finally {
       setSearching(false);
     }
@@ -628,10 +703,135 @@ export default function JobBoardPage() {
 
   // --- saved jobs ---------------------------------------------------------------
 
-  const toggleSave = useCallback((jobId) => {
-    setSavedIds((prev) => {
-      const next = prev.includes(jobId) ? prev.filter((id) => id !== jobId) : [...prev, jobId];
-      try { window.localStorage.setItem(SAVED_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+  const isSaved = useCallback(
+    (id) => shortlist.some((j) => j.id === id) || legacySavedIds.includes(id),
+    [shortlist, legacySavedIds],
+  );
+
+  const toggleSave = useCallback((job) => {
+    setShortlist((prev) => {
+      const next = toggleShortlist(prev, job);
+      saveJson(SHORTLIST_KEY, next);
+      return next;
+    });
+    setLegacySavedIds((prev) => {
+      if (!prev.includes(job.id)) return prev;
+      const next = prev.filter((id) => id !== job.id);
+      saveJson(LEGACY_SAVED_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const toggleCompareId = useCallback((jobId) => {
+    setCompare((prev) => {
+      const { compare: next, refused } = toggleCompare(prev, jobId);
+      setCompareFull(refused);
+      saveJson(COMPARE_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const toggleTrack = useCallback((job) => {
+    setTracker((prev) => {
+      const next = toggleTracker(prev, job);
+      saveJson(TRACKER_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const patchTracker = useCallback((jobId, patch) => {
+    setTracker((prev) => {
+      const next = updateTrackerEntry(prev, jobId, patch);
+      saveJson(TRACKER_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const downloadDeadline = useCallback((entry) => {
+    const ics = deadlineIcs(entry);
+    if (!ics) return;
+    const blob = new Blob([ics], { type: 'text/calendar' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `job-deadline-${entry.id}.ics`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, []);
+
+  // --- guided finder ----------------------------------------------------------
+
+  const answerFinder = useCallback((questionId, value) => {
+    const answers = { ...finderAnswers, [questionId]: value };
+    setFinderAnswers(answers);
+    if (finderStep < FINDER_QUESTIONS.length - 1) {
+      setFinderStep(finderStep + 1);
+      return;
+    }
+    setFinderDone(true);
+    const search = finderToSearch(answers);
+    setCategory(search.category);
+    setJobType(search.jobType);
+    setRemoteOnly(search.remoteOnly);
+    setRadiusId(search.radiusId);
+    setMinSalary(search.minSalary);
+    runSearch(search);
+    document.getElementById('job-board-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [finderAnswers, finderStep, runSearch]);
+
+  const restartFinder = useCallback(() => {
+    setFinderAnswers({});
+    setFinderStep(0);
+    setFinderDone(false);
+  }, []);
+
+  // --- saved searches -----------------------------------------------------------
+
+  const currentCriteria = useCallback(() => ({
+    keyword, category, jobType, radiusId, minSalary, remoteOnly,
+    place: centre && centre.label ? centre.label : '',
+  }), [keyword, category, jobType, radiusId, minSalary, remoteOnly, centre]);
+
+  const saveCurrentSearch = useCallback(() => {
+    const criteria = currentCriteria();
+    setSavedSearches((prev) => {
+      if (prev.some((sv) => searchSignature(sv.criteria) === searchSignature(criteria))) return prev;
+      const next = [makeSavedSearch(criteria, jobs.map((j) => j.id)), ...prev];
+      saveJson(SAVED_SEARCHES_KEY, next);
+      return next;
+    });
+    setAlertNote('Search saved. Run it again here any time — postings you have not seen will be flagged NEW. No email or push alerts; this page only.');
+  }, [currentCriteria, jobs]);
+
+  const runSavedSearch = useCallback(async (saved) => {
+    const c = saved.criteria || {};
+    setKeyword(c.keyword || '');
+    setCategory(c.category || '');
+    setJobType(c.jobType || '');
+    setRadiusId(c.radiusId || '25');
+    setMinSalary(c.minSalary || '');
+    setRemoteOnly(Boolean(c.remoteOnly));
+    const list = await runSearch({
+      keyword: c.keyword || '', category: c.category || '', jobType: c.jobType || '',
+      radiusId: c.radiusId || '25', minSalary: c.minSalary || '', remoteOnly: Boolean(c.remoteOnly),
+    });
+    const { newIds: fresh, updated } = checkSavedSearch(saved, list || []);
+    setNewIds(fresh);
+    setSavedSearches((prev) => {
+      const next = prev.map((sv) => (sv.id === saved.id ? updated : sv));
+      saveJson(SAVED_SEARCHES_KEY, next);
+      return next;
+    });
+    setAlertNote(fresh.length
+      ? `${fresh.length} new posting${fresh.length === 1 ? '' : 's'} since you last ran “${saved.name}” — flagged NEW below.`
+      : `No new postings since you last ran “${saved.name}”.`);
+    document.getElementById('job-board-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [runSearch]);
+
+  const deleteSavedSearch = useCallback((id) => {
+    setSavedSearches((prev) => {
+      const next = prev.filter((sv) => sv.id !== id);
+      saveJson(SAVED_SEARCHES_KEY, next);
       return next;
     });
   }, []);
@@ -661,6 +861,31 @@ export default function JobBoardPage() {
     [resume, scoredJobs],
   );
 
+  const compareJobs = useMemo(
+    () => compare.map((id) => shortlist.find((j) => j.id === id) || tracker.find((j) => j.id === id) || jobs.find((j) => j.id === id)).filter(Boolean),
+    [compare, shortlist, tracker, jobs],
+  );
+  const finderQuestion = FINDER_QUESTIONS[finderStep];
+  const finderMatches = useMemo(
+    () => (finderDone ? matchJobs(finderAnswers, jobs) : []),
+    [finderDone, finderAnswers, jobs],
+  );
+
+  const jobRowProps = (job) => ({
+    job,
+    centre,
+    radiusId,
+    saved: isSaved(job.id),
+    onToggleSave: () => toggleSave(job),
+    inCompare: compare.includes(job.id),
+    onToggleCompare: () => toggleCompareId(job.id),
+    tracked: tracker.some((t) => t.id === job.id),
+    onToggleTrack: () => toggleTrack(job),
+    expanded: expandedId === job.id,
+    onToggleExpand: () => setExpandedId(expandedId === job.id ? null : job.id),
+    isNew: newIds.includes(job.id),
+  });
+
   const centreLabel = radiusId === 'anywhere' ? 'Anywhere' : `Near ${centre.label}`;
   const radius = RADIUS_OPTIONS.find((r) => r.id === radiusId) || RADIUS_OPTIONS[2];
 
@@ -677,6 +902,7 @@ export default function JobBoardPage() {
             <h1 style={styles.title}>Job Board</h1>
             <p style={styles.byline}>by Omega</p>
           </div>
+          <Orb label="Info" glyph="i" active={showInfo} onClick={() => setShowInfo(!showInfo)} data-testid="job-board-info" ariaLabel="About the Job Board and its sources" />
           <p style={styles.sourceCount}>
             {sources === null && !sourcesError
               ? 'Searching live sources…'
@@ -685,6 +911,80 @@ export default function JobBoardPage() {
                 : `Searching ${liveSourceCount} live source${liveSourceCount === 1 ? '' : 's'}`}
           </p>
         </header>
+
+        {showInfo ? (
+          <section key="info" style={{ ...styles.card, ...wrapBackground('sources-panel') }} aria-label="About the Job Board and its sources" data-testid="job-board-info-panel">
+            <h2 style={styles.h2}>About the Job Board</h2>
+            <p style={styles.note}>
+              Every board the Job Board searches. Only live sources return
+              real openings, and Apply always opens the source&rsquo;s own
+              posting — the board never takes your application and never
+              invents a job, a wage or a closing date.
+            </p>
+            <p style={styles.note}>
+              Your shortlist, compare picks, application tracker and saved
+              searches live in this browser only. Saved-search alerts flag
+              NEW postings on this page when you run the search again —
+              no email, text or push. Deadline reminders use a date you
+              set from the posting itself.
+            </p>
+            {sourcesError ? <p role="status" style={styles.error}>{sourcesError}</p> : null}
+            {sources === null && !sourcesError ? <p style={styles.note}>Loading sources…</p> : null}
+            {(sources || []).map((src) => (
+              <div key={src.id} style={styles.sourceRow} data-testid={`source-${src.id}`}>
+                <span
+                  aria-label={src.status === 'live' ? 'live' : 'staged'}
+                  style={src.status === 'live' ? styles.dotLive : styles.dotStaged}
+                />
+                <div style={styles.sourceBody}>
+                  <strong>{src.name}</strong>
+                  <span style={styles.sourceKind}>{src.kind ? ` — ${src.kind}` : ''}</span>
+                  {src.status === 'staged' && src.gap ? (
+                    <p style={styles.sourceGap}>Not live yet: {src.gap}</p>
+                  ) : null}
+                  {src.status === 'live' && src.notes ? (
+                    <p style={styles.sourceNote}>{src.notes}</p>
+                  ) : null}
+                </div>
+                {src.url ? <Orb label="Visit" glyph="↗" href={src.url} ariaLabel={`Visit ${src.name}`} /> : null}
+              </div>
+            ))}
+          </section>
+        ) : null}
+
+        {/* Guided finder */}
+        <section key="finder" style={{ ...styles.card, ...wrapBackground('finder-hero') }} aria-label="Guided finder" data-testid="guided-finder">
+          <h2 style={styles.h2}>Find work that fits</h2>
+          {finderDone ? (
+            <div>
+              <p style={styles.note}>
+                Finder done — {finderMatches.length} of the current results fit
+                your answers. Reasons are shown on each job. Pay floors only
+                drop postings that actually state pay; unstated pay is never
+                treated as zero.
+              </p>
+              <div style={styles.orbRow}>
+                <Orb label="Start over" glyph="↺" onClick={restartFinder} data-testid="finder-restart" />
+              </div>
+            </div>
+          ) : (
+            <div>
+              <p style={styles.note}>Step {finderStep + 1} of {FINDER_QUESTIONS.length}: {finderQuestion.prompt}</p>
+              <div style={styles.orbRow}>
+                {finderQuestion.options.map((opt) => (
+                  <Orb
+                    key={opt.value || 'any'}
+                    label={opt.label}
+                    glyph="◎"
+                    active={finderAnswers[finderQuestion.id] === opt.value}
+                    onClick={() => answerFinder(finderQuestion.id, opt.value)}
+                    data-testid={`finder-${finderQuestion.id}-${opt.value || 'any'}`}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
 
         {/* Resume */}
         <section style={styles.card} aria-label="Your resume">
@@ -716,13 +1016,9 @@ export default function JobBoardPage() {
             placeholder="Paste your resume here…"
             style={styles.textarea}
           />
-          <div style={styles.row}>
-            <button type="button" data-testid="parse-resume" onClick={parseResumeText} disabled={resumeBusy} style={styles.buttonPrimary}>
-              {resumeBusy ? 'Reading resume…' : 'Read my resume'}
-            </button>
-            {resume ? (
-              <button type="button" onClick={clearResume} style={styles.buttonGhost}>Clear resume</button>
-            ) : null}
+          <div style={styles.orbRow}>
+            <Orb label={resumeBusy ? 'Reading…' : 'Read resume'} glyph="▤" onClick={parseResumeText} disabled={resumeBusy} data-testid="parse-resume" />
+            {resume ? <Orb label="Clear resume" glyph="✕" onClick={clearResume} /> : null}
           </div>
           <label style={styles.checkRow}>
             <input
@@ -746,13 +1042,9 @@ export default function JobBoardPage() {
               Don&rsquo;t have a resume? Build one with our Resume Builder —
               it saves on this device, and you can send it straight back here.
             </p>
-            <a
-              href="/resume?return=/job-board"
-              data-testid="build-resume-link"
-              style={{ ...styles.buttonGhost, display: 'inline-block', textDecoration: 'none' }}
-            >
-              Build a resume
-            </a>
+            <div style={styles.orbRow}>
+              <Orb label="Build resume" glyph="✎" href="/resume?return=/job-board" data-testid="build-resume-link" ariaLabel="Build a resume" />
+            </div>
           </div>
 
           {resume ? (
@@ -822,12 +1114,10 @@ export default function JobBoardPage() {
         <section style={styles.card} aria-label="Where to search">
           <h2 style={styles.h2}>Where to search</h2>
           <p style={styles.centreLabel} data-testid="centre-label">{centreLabel}</p>
-          <div style={styles.row}>
-            <button type="button" data-testid="use-my-location" onClick={useMyLocation} style={styles.buttonPrimary}>
-              Use my location
-            </button>
+          <div style={styles.orbRow}>
+            <Orb label="My location" glyph="⌖" onClick={useMyLocation} data-testid="use-my-location" ariaLabel="Use my location" />
             {centre.from !== 'default' ? (
-              <button type="button" onClick={resetCentre} style={styles.buttonGhost}>Back to Redwater, AB</button>
+              <Orb label="Redwater" glyph="⌂" onClick={resetCentre} ariaLabel="Back to Redwater, AB" />
             ) : null}
           </div>
           {geoError ? <p role="status" style={styles.note}>{geoError}</p> : null}
@@ -843,24 +1133,22 @@ export default function JobBoardPage() {
                 placeholder="e.g. Edmonton, AB or T0A 2W0"
                 style={{ ...styles.input, flex: 1 }}
               />
-              <button type="button" data-testid="apply-place" onClick={applyPlace} style={styles.button}>Go</button>
+              <Orb label="Go" glyph="◎" onClick={applyPlace} data-testid="apply-place" ariaLabel="Use this place" />
             </span>
           </label>
           {placeNote ? <p role="status" style={styles.note}>{placeNote}</p> : null}
           <fieldset style={styles.fieldset}>
             <legend style={styles.legend}>How far from there?</legend>
-            <div style={styles.chipRow}>
+            <div style={styles.orbRow}>
               {RADIUS_OPTIONS.map((opt) => (
-                <button
+                <Orb
                   key={opt.id}
-                  type="button"
-                  data-testid={`radius-${opt.id}`}
+                  label={opt.label}
+                  glyph="◎"
+                  active={radiusId === opt.id}
                   onClick={() => changeRadius(opt.id)}
-                  aria-pressed={radiusId === opt.id}
-                  style={radiusId === opt.id ? styles.chipActive : styles.chip}
-                >
-                  {opt.label}
-                </button>
+                  data-testid={`radius-${opt.id}`}
+                />
               ))}
             </div>
           </fieldset>
@@ -915,18 +1203,14 @@ export default function JobBoardPage() {
           {category ? (
             <p style={styles.note}>
               Category: <strong>{(categories.find((c) => c.id === category) || {}).label || category}</strong>
-              {' '}<button type="button" onClick={() => { setCategory(''); if (hasSearched) runSearch({ category: '' }); }} style={styles.linkButton}>clear</button>
+              {' '}<Orb label="Clear" glyph="✕" onClick={() => { setCategory(''); if (hasSearched) runSearch({ category: '' }); }} ariaLabel="Clear category" />
             </p>
           ) : null}
-          <button
-            type="button"
-            data-testid="search-button"
-            onClick={() => runSearch()}
-            disabled={searching}
-            style={styles.buttonPrimary}
-          >
-            {searching ? 'Searching…' : 'Search'}
-          </button>
+          <div style={styles.orbRow}>
+            <Orb label={searching ? 'Searching…' : 'Search'} glyph="⌕" onClick={() => runSearch()} disabled={searching} data-testid="search-button" />
+            <Orb label="Save search" glyph="🔔" onClick={saveCurrentSearch} data-testid="job-board-save-search" ariaLabel="Save this search for new-posting alerts on this page" />
+          </div>
+          {alertNote ? <p role="status" style={styles.note}>{alertNote}</p> : null}
           {searchError ? <p role="alert" style={styles.error}>{searchError}</p> : null}
         </section>
 
@@ -935,6 +1219,9 @@ export default function JobBoardPage() {
           <h2 style={styles.h2}>
             {hasSearched ? `${jobs.length} job${jobs.length === 1 ? '' : 's'}` : 'Results'}
           </h2>
+          {compareFull ? (
+            <p role="status" style={styles.note}>Compare holds {MAX_COMPARE} jobs — remove one below to add another.</p>
+          ) : null}
           {jobSources.length ? (
             <p style={styles.note}>
               {jobSources.map((s) => `${s.id}: ${s.count != null ? `${s.count} found` : s.error || s.status}`).join(' · ')}
@@ -946,16 +1233,7 @@ export default function JobBoardPage() {
               <h3 style={styles.h3}>Matches for you</h3>
               <p style={styles.note}>Ranked by how well each opening fits your resume.</p>
               {matchesForYou.map(({ job, score, reasons }) => (
-                <JobRow
-                  key={job.id}
-                  job={job}
-                  score={score}
-                  reasons={reasons}
-                  centre={centre}
-                  radiusId={radiusId}
-                  saved={savedIds.includes(job.id)}
-                  onToggleSave={() => toggleSave(job.id)}
-                />
+                <JobRow key={job.id} {...jobRowProps(job)} score={score} reasons={reasons} />
               ))}
             </div>
           ) : null}
@@ -971,16 +1249,7 @@ export default function JobBoardPage() {
           ) : null}
           <div data-testid="results-list">
             {restJobs.map(({ job, score, reasons }) => (
-              <JobRow
-                key={job.id}
-                job={job}
-                score={resume ? score : null}
-                reasons={resume ? reasons : []}
-                centre={centre}
-                radiusId={radiusId}
-                saved={savedIds.includes(job.id)}
-                onToggleSave={() => toggleSave(job.id)}
-              />
+              <JobRow key={job.id} {...jobRowProps(job)} score={resume ? score : null} reasons={resume ? reasons : []} />
             ))}
           </div>
         </section>
@@ -991,53 +1260,147 @@ export default function JobBoardPage() {
           <p style={styles.note}>Tap a category to search it.</p>
           <div style={styles.catGrid}>
             {categories.map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                data-testid={`category-${cat.id}`}
-                onClick={() => searchCategory(cat.id)}
-                style={category === cat.id ? styles.catActive : styles.cat}
-              >
-                {categoryImageSrc(cat.id) ? (
-                  <img src={categoryImageSrc(cat.id)} alt="" data-testid={`category-image-${cat.id}`} style={styles.catImg} />
-                ) : null}
+              <span key={cat.id} style={styles.catOrbWrap}>
+                <button
+                  type="button"
+                  data-testid={`category-${cat.id}`}
+                  onClick={() => searchCategory(cat.id)}
+                  aria-pressed={category === cat.id}
+                  aria-label={cat.label}
+                  style={category === cat.id ? styles.catOrbActive : styles.catOrb}
+                >
+                  {categoryImageSrc(cat.id) ? (
+                    <img src={categoryImageSrc(cat.id)} alt="" data-testid={`category-image-${cat.id}`} style={styles.catOrbImg} />
+                  ) : (
+                    <span aria-hidden="true">Ω</span>
+                  )}
+                </button>
                 <span style={styles.catLabel}>{cat.label}</span>
-                <span style={styles.catSub}>{(cat.subcategories || []).slice(0, 3).map((s) => (typeof s === 'string' ? s : s.label)).join(' · ')}</span>
-              </button>
+                <span style={styles.catSub}>{(cat.subcategories || []).slice(0, 3).map((x) => (typeof x === 'string' ? x : x.label)).join(' · ')}</span>
+              </span>
             ))}
           </div>
         </section>
 
-        {/* Sources */}
-        <section style={styles.card} aria-label="Sources">
-          <h2 style={styles.h2}>Sources</h2>
-          <p style={styles.note}>
-            Every board the Job Board searches. Only live sources are listed
-            — each one returns real openings.
-          </p>
-          {sourcesError ? <p role="status" style={styles.error}>{sourcesError}</p> : null}
-          {sources === null && !sourcesError ? <p style={styles.note}>Loading sources…</p> : null}
-          {(sources || []).map((src) => (
-            <div key={src.id} style={styles.sourceRow} data-testid={`source-${src.id}`}>
-              <span
-                aria-label={src.status === 'live' ? 'live' : 'staged'}
-                style={src.status === 'live' ? styles.dotLive : styles.dotStaged}
-              />
-              <div style={styles.sourceBody}>
-                <strong>{src.name}</strong>
-                <span style={styles.sourceKind}>{src.kind ? ` — ${src.kind}` : ''}</span>
-                {src.status === 'staged' && src.gap ? (
-                  <p style={styles.sourceGap}>Not live yet: {src.gap}</p>
-                ) : null}
-                {src.status === 'live' && src.notes ? (
-                  <p style={styles.sourceNote}>{src.notes}</p>
-                ) : null}
+        {/* Saved searches */}
+        {savedSearches.length ? (
+          <section key="saved-searches" style={{ ...styles.card, ...wrapBackground('alerts-panel') }} aria-label="Saved searches" data-testid="saved-searches-panel">
+            <h2 style={styles.h2}>Saved searches</h2>
+            <p style={styles.note}>
+              Run one again and postings you have not seen are flagged NEW.
+              Alerts live on this page only — no email, text or push.
+            </p>
+            {savedSearches.map((saved) => (
+              <div key={saved.id} style={styles.sourceRow} data-testid={`saved-search-${saved.id}`}>
+                <div style={styles.sourceBody}>
+                  <strong>{saved.name}</strong>
+                  <p style={styles.sourceNote}>Last checked {new Date(saved.lastCheckedAt).toLocaleDateString('en-CA')}</p>
+                </div>
+                <Orb label="Run" glyph="▶" onClick={() => runSavedSearch(saved)} disabled={searching} data-testid={`run-saved-${saved.id}`} />
+                <Orb label="Delete" glyph="✕" onClick={() => deleteSavedSearch(saved.id)} data-testid={`delete-saved-${saved.id}`} />
               </div>
-              {src.url ? (
-                <a href={src.url} target="_blank" rel="noopener noreferrer" style={styles.linkButton}>Visit</a>
-              ) : null}
+            ))}
+          </section>
+        ) : null}
+
+        {/* Shortlist */}
+        <section key="shortlist" style={{ ...styles.card, ...wrapBackground('shortlist-panel') }} aria-label="Your shortlist" data-testid="shortlist-panel">
+          <h2 style={styles.h2}>Your shortlist ({shortlist.length})</h2>
+          <p style={styles.note}>Saved on this device, so they survive a new search.</p>
+          {shortlist.length === 0 ? (
+            <div style={{ ...styles.empty, ...wrapBackground('empty-shortlist') }} data-testid="empty-shortlist">
+              <p style={styles.note}>Nothing saved yet — tap Save on a job and it waits here.</p>
             </div>
-          ))}
+          ) : (
+            <div data-testid="shortlist-list">
+              {shortlist.map((job) => (
+                <JobRow key={job.id} {...jobRowProps(job)} score={null} reasons={[]} />
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Compare */}
+        {compareJobs.length ? (
+          <section key="compare" style={{ ...styles.card, ...wrapBackground('compare-panel') }} aria-label="Compare jobs" data-testid="compare-panel">
+            <h2 style={styles.h2}>Compare ({compareJobs.length} of {MAX_COMPARE})</h2>
+            <div style={{ ...styles.compareGrid, gridTemplateColumns: `repeat(${compareJobs.length}, minmax(0, 1fr))` }}>
+              {compareJobs.map((job) => (
+                <div key={job.id} style={styles.compareCol} data-testid={`compare-${job.id}`}>
+                  <strong style={styles.compareTitle}>{job.title}</strong>
+                  <p style={styles.jobMeta}>{job.company || 'Company not listed'}</p>
+                  <p style={styles.jobMeta}>{jobLocationLabel(job)}</p>
+                  <p style={styles.jobMeta}>{[job.type, formatSalary(job.salary), relativePosted(job.postedAt)].filter(Boolean).join(' · ') || 'Details not listed'}</p>
+                  <Orb label="Remove" glyph="✕" onClick={() => toggleCompareId(job.id)} data-testid={`compare-remove-${job.id}`} />
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {/* Application tracker */}
+        <section key="tracker" style={{ ...styles.card, ...wrapBackground('tracker-panel') }} aria-label="Application tracker" data-testid="tracker-panel">
+          <h2 style={styles.h2}>Application tracker ({tracker.length})</h2>
+          <p style={styles.note}>
+            Track jobs from interested to offer. Postings here state no
+            closing date, so set your deadline from the posting itself —
+            the reminder file puts it in your phone calendar.
+          </p>
+          {tracker.length === 0 ? (
+            <p style={styles.note}>Nothing tracked yet — tap Track on a job to start its checklist.</p>
+          ) : tracker.map((entry) => {
+            const items = checklistFor(entry);
+            const done = items.filter((i) => entry.checks && entry.checks[i.id]).length;
+            const dl = deadlineLabel(entry.deadline);
+            return (
+              <article key={entry.id} style={styles.job} data-testid={`tracker-${entry.id}`}>
+                <h3 style={styles.jobTitle}>{entry.title}</h3>
+                <p style={styles.jobMeta}>{[entry.company, jobLocationLabel(entry)].filter(Boolean).join(' · ')}</p>
+                {dl ? <p style={styles.reasons}>{dl}</p> : null}
+                <div style={styles.orbRow} role="tablist" aria-label={`Stage for ${entry.title}`}>
+                  {TRACKER_STAGES.map((stage) => (
+                    <Orb
+                      key={stage.id}
+                      label={stage.label}
+                      glyph="◎"
+                      active={entry.stage === stage.id}
+                      onClick={() => patchTracker(entry.id, { stage: stage.id })}
+                      data-testid={`stage-${entry.id}-${stage.id}`}
+                    />
+                  ))}
+                </div>
+                <div style={{ ...styles.checklistBox, ...wrapBackground('checklist-panel') }}>
+                  <p style={styles.note}>Application checklist — {done} of {items.length} done</p>
+                  {items.map((item) => (
+                    <label key={item.id} style={styles.checkRow}>
+                      <input
+                        type="checkbox"
+                        data-testid={`check-${entry.id}-${item.id}`}
+                        checked={Boolean(entry.checks && entry.checks[item.id])}
+                        onChange={(e) => patchTracker(entry.id, { checks: { ...(entry.checks || {}), [item.id]: e.target.checked } })}
+                      />
+                      <span>{item.label}</span>
+                    </label>
+                  ))}
+                </div>
+                <label style={styles.fieldLabel}>
+                  Closing date from the posting (your date — never guessed)
+                  <input
+                    type="date"
+                    data-testid={`deadline-${entry.id}`}
+                    value={entry.deadline || ''}
+                    onChange={(e) => patchTracker(entry.id, { deadline: e.target.value || null })}
+                    style={styles.input}
+                  />
+                </label>
+                <div style={styles.orbRow}>
+                  {entry.url ? <Orb label="Apply" glyph="↗" href={entry.url} data-testid={`tracker-apply-${entry.id}`} ariaLabel={`Apply on ${entry.source || 'source site'}`} /> : null}
+                  <Orb label="Reminder" glyph="🔔" onClick={() => downloadDeadline(entry)} disabled={!entry.deadline} data-testid={`reminder-${entry.id}`} ariaLabel="Download calendar reminder" />
+                  <Orb label="Stop tracking" glyph="✕" onClick={() => toggleTrack(entry)} data-testid={`untrack-${entry.id}`} />
+                </div>
+              </article>
+            );
+          })}
         </section>
       </div>
     </main>
@@ -1046,7 +1409,7 @@ export default function JobBoardPage() {
 
 // --- one job row ------------------------------------------------------------
 
-function JobRow({ job, score, reasons, centre, radiusId, saved, onToggleSave }) {
+function JobRow({ job, score, reasons, centre, radiusId, saved, onToggleSave, inCompare, onToggleCompare, tracked, onToggleTrack, expanded, onToggleExpand, isNew }) {
   const distKm = job.location && job.location.lat != null && centre && centre.lat != null
     ? haversineKm(centre, job.location)
     : null;
@@ -1067,6 +1430,7 @@ function JobRow({ job, score, reasons, centre, radiusId, saved, onToggleSave }) 
         <div style={styles.jobMain}>
       <div style={styles.jobTop}>
         <h3 style={styles.jobTitle}>{job.title}</h3>
+        {isNew ? <span style={styles.badgeNew} data-testid="new-badge">NEW</span> : null}
         {score != null ? (
           <span style={score >= 70 ? styles.badgeHigh : score >= 40 ? styles.badgeMid : styles.badgeLow} data-testid="match-score">
             {score}% match
@@ -1085,7 +1449,22 @@ function JobRow({ job, score, reasons, centre, radiusId, saved, onToggleSave }) 
       <p style={styles.jobMeta}>
         {[posted, salary, job.category].filter(Boolean).join(' · ')}
       </p>
-      {job.description ? <p style={styles.jobDesc}>{job.description.slice(0, 220)}{job.description.length > 220 ? '…' : ''}</p> : null}
+      {job.description ? (
+        <p style={styles.jobDesc}>
+          {expanded ? job.description : `${job.description.slice(0, 220)}${job.description.length > 220 ? '…' : ''}`}
+        </p>
+      ) : null}
+      {expanded ? (
+        <div style={styles.expandedBox} data-testid={`expanded-${job.id}`}>
+          <p style={styles.jobMeta}>
+            {[job.type, job.category, job.source ? `via ${job.source}` : null, posted, salary].filter(Boolean).join(' · ') || 'No extra details listed'}
+          </p>
+          <p style={styles.note}>
+            Apply opens the source&rsquo;s own posting. Track it to get the
+            application checklist and set your deadline from the posting.
+          </p>
+        </div>
+      ) : null}
       {job.attribution ? (
         <p style={styles.attribution}>
           {typeof job.attribution === 'object' && job.attribution.url ? (
@@ -1097,25 +1476,12 @@ function JobRow({ job, score, reasons, centre, radiusId, saved, onToggleSave }) 
           )}
         </p>
       ) : null}
-      <div style={styles.row}>
-        <a
-          href={job.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          data-testid="apply-link"
-          style={styles.buttonPrimary}
-        >
-          Apply on {job.source || 'source site'}
-        </a>
-        <button
-          type="button"
-          data-testid="save-job"
-          onClick={onToggleSave}
-          aria-pressed={saved}
-          style={saved ? styles.buttonSaved : styles.buttonGhost}
-        >
-          {saved ? '★ Saved' : '☆ Save'}
-        </button>
+      <div style={styles.orbRow}>
+        {job.url ? <Orb label="Apply" glyph="↗" href={job.url} data-testid="apply-link" ariaLabel={`Apply on ${job.source || 'source site'}`} /> : null}
+        <Orb label={saved ? 'Saved' : 'Save'} glyph={saved ? '★' : '☆'} active={saved} onClick={onToggleSave} data-testid="save-job" ariaLabel={saved ? 'Remove from shortlist' : 'Save to shortlist'} />
+        <Orb label="Compare" glyph="⚖" active={inCompare} onClick={onToggleCompare} data-testid={`compare-toggle-${job.id}`} />
+        <Orb label={tracked ? 'Tracking' : 'Track'} glyph="✓" active={tracked} onClick={onToggleTrack} data-testid={`track-${job.id}`} ariaLabel={tracked ? 'Stop tracking' : 'Track application'} />
+        <Orb label={expanded ? 'Close' : 'Details'} glyph={expanded ? '▴' : '▾'} active={expanded} onClick={onToggleExpand} data-testid={`details-${job.id}`} />
       </div>
         </div>
       </div>
@@ -1165,39 +1531,54 @@ const styles = {
   row: { display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 4 },
   grid2: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 },
   checkRow: { display: 'flex', gap: 8, alignItems: 'center', fontSize: 14, margin: '8px 0', cursor: 'pointer' },
-  buttonPrimary: {
-    display: 'inline-block', background: `linear-gradient(180deg, ${GOLD_SOFT}, ${GOLD})`, color: '#201600',
-    border: 'none', borderRadius: 10, padding: '11px 18px', fontSize: 15, fontWeight: 700,
-    cursor: 'pointer', textDecoration: 'none', textAlign: 'center',
+  orbRow: { display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'flex-start', marginTop: 8 },
+  orbWrap: { display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 4, width: 76 },
+  orb: {
+    width: 56, height: 56, borderRadius: '50%', flexShrink: 0,
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    background: 'radial-gradient(circle at 35% 30%, #2c2c52, #171730 70%)',
+    color: GOLD_SOFT, border: `2px solid ${INDIGO_LINE}`,
+    fontSize: 22, fontWeight: 700, cursor: 'pointer', textDecoration: 'none',
+    boxSizing: 'border-box', padding: 0,
   },
-  button: {
-    background: INDIGO_LINE, color: TEXT, border: `1px solid ${INDIGO_LINE}`,
-    borderRadius: 10, padding: '10px 16px', fontSize: 15, fontWeight: 600, cursor: 'pointer',
+  orbActive: {
+    width: 56, height: 56, borderRadius: '50%', flexShrink: 0,
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    background: 'radial-gradient(circle at 35% 30%, #fff3c4, #ffd700 45%, #c9962e 80%)',
+    color: '#201600', border: `2px solid ${GOLD_SOFT}`,
+    fontSize: 22, fontWeight: 900, cursor: 'pointer', textDecoration: 'none',
+    boxSizing: 'border-box', padding: 0, boxShadow: '0 0 14px rgba(255, 200, 60, 0.35)',
   },
-  buttonGhost: {
-    background: 'transparent', color: TEXT, border: `1px solid ${INDIGO_LINE}`,
-    borderRadius: 10, padding: '10px 16px', fontSize: 15, fontWeight: 600, cursor: 'pointer',
-  },
-  buttonSaved: {
-    background: '#3a2f10', color: GOLD_SOFT, border: `1px solid ${GOLD}`,
-    borderRadius: 10, padding: '10px 16px', fontSize: 15, fontWeight: 700, cursor: 'pointer',
-  },
-  linkButton: { background: 'none', border: 'none', color: GOLD_SOFT, fontSize: 14, fontWeight: 600, cursor: 'pointer', textDecoration: 'underline', padding: 0 },
+  orbLabel: { fontSize: 12, color: MUTED, textAlign: 'center', lineHeight: 1.25, maxWidth: 76, overflowWrap: 'anywhere' },
   centreLabel: { margin: '0 0 10px', fontSize: 17, fontWeight: 700, color: TEXT },
   fieldset: { border: `1px solid ${INDIGO_LINE}`, borderRadius: 10, padding: 12, margin: '12px 0 0' },
   legend: { fontSize: 14, fontWeight: 600, padding: '0 6px' },
-  chipRow: { display: 'flex', flexWrap: 'wrap', gap: 8 },
-  chip: { background: '#0d0d1f', color: TEXT, border: `1px solid ${INDIGO_LINE}`, borderRadius: 999, padding: '9px 14px', fontSize: 14, cursor: 'pointer' },
-  chipActive: { background: GOLD, color: '#201600', border: `1px solid ${GOLD_SOFT}`, borderRadius: 999, padding: '9px 14px', fontSize: 14, fontWeight: 700, cursor: 'pointer' },
   resumeBox: { borderTop: `1px solid ${INDIGO_LINE}`, marginTop: 16, paddingTop: 4 },
-  catGrid: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 },
-  cat: { background: '#0d0d1f', border: `1px solid ${INDIGO_LINE}`, borderRadius: 12, padding: 12, textAlign: 'left', cursor: 'pointer', color: TEXT },
-  catActive: { background: '#3a2f10', border: `1px solid ${GOLD}`, borderRadius: 12, padding: 12, textAlign: 'left', cursor: 'pointer', color: TEXT },
-  catLabel: { display: 'block', fontSize: 15, fontWeight: 700 },
-  // Category graphic, full width of the card above the label. Fixed 3:2
-  // aspect (the art is 900x600) so the grid never shifts as images load.
-  catImg: { display: 'block', width: '100%', height: 'auto', aspectRatio: '3 / 2', objectFit: 'cover', borderRadius: 8, marginBottom: 8 },
-  catSub: { display: 'block', fontSize: 12, color: MUTED, marginTop: 4, lineHeight: 1.4 },
+  catGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 14 },
+  catOrbWrap: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, textAlign: 'center' },
+  catOrb: {
+    width: 84, height: 84, borderRadius: '50%', overflow: 'hidden', flexShrink: 0,
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    background: '#0d0d1f', color: GOLD_SOFT, border: `2px solid ${INDIGO_LINE}`,
+    fontSize: 28, fontWeight: 900, cursor: 'pointer', padding: 0, boxSizing: 'border-box',
+  },
+  catOrbActive: {
+    width: 84, height: 84, borderRadius: '50%', overflow: 'hidden', flexShrink: 0,
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    background: '#3a2f10', color: GOLD_SOFT, border: `2px solid ${GOLD}`,
+    fontSize: 28, fontWeight: 900, cursor: 'pointer', padding: 0, boxSizing: 'border-box',
+    boxShadow: '0 0 14px rgba(255, 200, 60, 0.35)',
+  },
+  catOrbImg: { width: '100%', height: '100%', objectFit: 'cover', display: 'block' },
+  catLabel: { display: 'block', fontSize: 13, fontWeight: 700, lineHeight: 1.25 },
+  catSub: { display: 'block', fontSize: 11, color: MUTED, lineHeight: 1.35 },
+  empty: { border: `1px dashed ${INDIGO_LINE}`, borderRadius: 12, padding: 18, textAlign: 'center' },
+  compareGrid: { display: 'grid', gap: 12 },
+  compareCol: { border: `1px solid ${INDIGO_LINE}`, borderRadius: 12, padding: 12, minWidth: 0, overflowWrap: 'anywhere' },
+  compareTitle: { display: 'block', fontSize: 15, lineHeight: 1.35 },
+  checklistBox: { border: `1px solid ${INDIGO_LINE}`, borderRadius: 12, padding: 12, margin: '10px 0' },
+  expandedBox: { borderTop: `1px dashed ${INDIGO_LINE}`, marginTop: 8, paddingTop: 4 },
+  badgeNew: { background: '#7c2d12', color: '#ffb020', borderRadius: 999, padding: '4px 10px', fontSize: 13, fontWeight: 900, whiteSpace: 'nowrap' },
   sourceRow: { display: 'flex', gap: 10, alignItems: 'flex-start', padding: '10px 0', borderTop: `1px solid ${INDIGO_LINE}` },
   sourceBody: { flex: 1, fontSize: 14, lineHeight: 1.45 },
   sourceKind: { color: MUTED },

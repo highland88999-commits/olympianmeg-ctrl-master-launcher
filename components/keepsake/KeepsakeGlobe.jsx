@@ -17,6 +17,22 @@ import { supabase } from '@/lib/supabase';
 import { createKeepsakeScene, loadImage, loadVideo } from '@/lib/keepsake/scene';
 import { SAMPLES, DEFAULT_SAMPLE, sampleByKey } from '@/lib/keepsake/samples';
 import { ZOOM_T_DEFAULT } from '@/lib/keepsake/camera';
+import { SEASONS, BASES, seasonOf, baseOf, normalizeKeepsakePrefs, shareState } from '@/lib/keepsake/upgrade';
+import { wrapBackground } from '@/lib/keepsake/wraps';
+
+const PREFS_KEY = 'olympus:keepsake:prefs:v1';
+
+// Circle orb with its label beneath — every control, no guessing.
+function LabeledOrb({ label, children, width = 68 }) {
+  return (
+    <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 4, width }}>
+      {children}
+      <span style={{ fontSize: 11, color: 'rgba(245,239,224,0.85)', textAlign: 'center', lineHeight: 1.2, maxWidth: width, overflowWrap: 'anywhere' }}>
+        {label}
+      </span>
+    </span>
+  );
+}
 
 // ROUND 2 (Nov 17, 2026): videos up to 2 minutes are keepsakes too.
 // 500 MB covers a 2-minute phone clip at 1080p (and most 4K HEVC
@@ -116,6 +132,27 @@ export default function KeepsakeGlobe({
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState('exterior');
   const [zoom, setZoom] = useState(Math.round(ZOOM_T_DEFAULT * 100));
+  const [seasonId, setSeasonId] = useState('snow');
+  const [baseId, setBaseId] = useState('wood');
+  const [signedIn, setSignedIn] = useState(null);
+
+  useEffect(() => {
+    try {
+      const prefs = normalizeKeepsakePrefs(JSON.parse(window.localStorage.getItem(PREFS_KEY) || '{}'));
+      setSeasonId(prefs.season);
+      setBaseId(prefs.base);
+    } catch { /* defaults stand */ }
+    supabase.auth.getSession()
+      .then(({ data }) => setSignedIn(Boolean(data?.session)))
+      .catch(() => setSignedIn(false));
+  }, []);
+
+  const persistPrefs = useCallback((next) => {
+    try { window.localStorage.setItem(PREFS_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+  }, []);
+
+  useEffect(() => { sceneRef.current?.setSeason?.(seasonOf(seasonId)); }, [seasonId]);
+  useEffect(() => { sceneRef.current?.setBase?.(baseOf(baseId)); }, [baseId]);
 
   const showNotice = useCallback((text) => {
     setNotice(text);
@@ -463,6 +500,14 @@ export default function KeepsakeGlobe({
     }
   }, [shareUrl, showNotice]);
 
+  const nativeShare = useCallback(async () => {
+    if (!shareUrl) return;
+    try {
+      if (navigator.share) await navigator.share({ title: title || 'Keepsake', url: shareUrl });
+      else await copyShare();
+    } catch { /* user closed the share sheet */ }
+  }, [shareUrl, title, copyShare]);
+
   const toggleFullscreen = useCallback(() => {
     try {
       if (document.fullscreenElement) document.exitFullscreen();
@@ -509,20 +554,24 @@ export default function KeepsakeGlobe({
       <div
         style={{
           position: 'absolute', top: 12, left: '50%', transform: 'translateX(-50%)', zIndex: 5,
-          maxWidth: '50vw', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+          maxWidth: 'calc(100vw - 230px)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
           color: '#f0d493', fontSize: 17, letterSpacing: '0.08em',
         }}
       >
         {title || 'Keepsake'}
       </div>
-      <button
-        type="button"
-        aria-label="Fullscreen"
-        onClick={toggleFullscreen}
-        style={{ ...ORB, width: 48, height: 48, position: 'absolute', top: 10, right: 14, zIndex: 5, fontSize: 20 }}
-      >
-        ⛶
-      </button>
+      <span style={{ position: 'absolute', top: 96, right: 10, zIndex: 5 }}>
+        <LabeledOrb label="Fullscreen" width={64}>
+          <button
+            type="button"
+            aria-label="Fullscreen"
+            onClick={toggleFullscreen}
+            style={{ ...ORB, width: 48, height: 48, fontSize: 20 }}
+          >
+            ⛶
+          </button>
+        </LabeledOrb>
+      </span>
 
       {/* notice pill */}
       {notice && (
@@ -578,7 +627,14 @@ export default function KeepsakeGlobe({
         />
       </div>
 
+      <span style={{ position: 'absolute', left: 16, bottom: 52, width: 120, zIndex: 5, textAlign: 'center', fontSize: 11, color: 'rgba(245,239,224,0.85)' }}>
+        Move
+      </span>
+
       {/* gold orb menu — bottom-right */}
+      <span style={{ position: 'absolute', right: 16, bottom: 52, width: 76, zIndex: 6, textAlign: 'center', fontSize: 11, color: 'rgba(245,239,224,0.85)' }}>
+        Controls
+      </span>
       <button
         type="button"
         aria-label="Keepsake controls"
@@ -598,30 +654,36 @@ export default function KeepsakeGlobe({
       {menuOpen && (
         <div
           style={{
-            position: 'absolute', right: 16, bottom: 164, zIndex: 6, width: 'min(320px, calc(100vw - 32px))',
+            position: 'absolute', right: 16, bottom: 164, zIndex: 6,
+            width: 'min(320px, calc(100vw - 164px))', minWidth: 200,
             boxSizing: 'border-box',
-            borderRadius: 24, background: 'rgba(12, 10, 5, 0.92)', border: '1px solid rgba(201, 162, 77, 0.65)',
+            ...wrapBackground('panel-backdrop'),
+            borderRadius: 24, border: '1px solid rgba(201, 162, 77, 0.65)',
             padding: '14px 14px 16px', boxShadow: '0 10px 32px rgba(0,0,0,0.6)',
-            maxHeight: '62vh', overflowY: 'auto',
+            maxHeight: 'calc(100dvh - 300px)', overflowY: 'auto',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
             <span style={{ color: '#f0d493', fontSize: 15, letterSpacing: '0.08em' }}>KEEPSAKE</span>
-            <button type="button" aria-label="Close controls" onClick={() => setMenuOpen(false)} style={{ ...ORB, width: 36, height: 36, fontSize: 16 }}>
-              ✕
-            </button>
+            <LabeledOrb label="Close" width={52}>
+              <button type="button" aria-label="Close controls" onClick={() => setMenuOpen(false)} style={{ ...ORB, width: 36, height: 36, fontSize: 16 }}>
+                ✕
+              </button>
+            </LabeledOrb>
           </div>
 
           {!isView && (
             <>
               <div style={{ fontSize: 13, color: 'rgba(245, 239, 224, 0.75)', marginBottom: 6 }}>Photo or video</div>
               <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 12 }}>
-                <button type="button" aria-label="Upload a photo or video" title="Upload a photo or video" onClick={() => fileRef.current?.click()} style={ORB}>
-                  📷
-                </button>
+                <LabeledOrb label="Upload">
+                  <button type="button" aria-label="Upload a photo or video" title="Upload a photo or video" onClick={() => fileRef.current?.click()} style={ORB}>
+                    📷
+                  </button>
+                </LabeledOrb>
                 {SAMPLES.map((s) => (
+                  <LabeledOrb key={s.key} label={s.label}>
                   <button
-                    key={s.key}
                     type="button"
                     aria-label={`${s.label} scene`}
                     title={s.label}
@@ -637,33 +699,36 @@ export default function KeepsakeGlobe({
                   >
                     {s.label}
                   </button>
+                  </LabeledOrb>
                 ))}
                 <input ref={fileRef} type="file" accept="image/*,video/*" style={{ display: 'none' }} onChange={onPickFile} />
               </div>
 
-              <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-                <input
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 12 }}>
+                <label style={{ fontSize: 13, color: 'rgba(245,239,224,0.85)' }}>
+                  Title
+                  <input
                   value={title}
                   onChange={(e) => setTitle(e.target.value.slice(0, 60))}
-                  placeholder="Title"
-                  aria-label="Keepsake title"
-                  style={{
-                    flex: 1, minWidth: 0, padding: '9px 12px', borderRadius: 999,
-                    border: '1px solid rgba(201, 162, 77, 0.55)', background: 'rgba(255,255,255,0.06)',
-                    color: '#f5efe0', fontSize: 14, outline: 'none',
-                  }}
-                />
-                <input
+                  placeholder="Name this keepsake"
+                  aria-label="Title"
+                  style={{ display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 4, padding: '9px 12px', borderRadius: 999, border: '1px solid rgba(201,162,77,0.55)', background: 'rgba(255,255,255,0.06)', color: '#f5efe0', fontSize: 14, outline: 'none' }}
+                  />
+                </label>
+                <label style={{ fontSize: 13, color: 'rgba(245,239,224,0.85)' }}>
+                  Message on the plaque
+                  <input
                   value={plaque}
                   onChange={(e) => setPlaque(e.target.value.slice(0, 40))}
-                  placeholder="Plaque"
-                  aria-label="Plaque text"
+                  placeholder="Words engraved on the base"
+                  aria-label="Message on the plaque"
                   style={{
                     flex: 1, minWidth: 0, padding: '9px 12px', borderRadius: 999,
                     border: '1px solid rgba(201, 162, 77, 0.55)', background: 'rgba(255,255,255,0.06)',
                     color: '#f5efe0', fontSize: 14, outline: 'none',
                   }}
-                />
+                  />
+                </label>
               </div>
             </>
           )}
@@ -673,6 +738,7 @@ export default function KeepsakeGlobe({
               like every other control here. */}
           <div style={{ fontSize: 13, color: 'rgba(245, 239, 224, 0.75)', marginBottom: 6 }}>View</div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
+            <LabeledOrb label="Outside">
             <button
               type="button"
               aria-label="Exterior view — outside the globe"
@@ -686,6 +752,8 @@ export default function KeepsakeGlobe({
             >
               🌐
             </button>
+            </LabeledOrb>
+            <LabeledOrb label="Inside">
             <button
               type="button"
               aria-label="Interior view — inside the globe"
@@ -699,16 +767,17 @@ export default function KeepsakeGlobe({
             >
               🌀
             </button>
-            <span style={{ fontSize: 13, color: 'rgba(245, 239, 224, 0.8)' }}>
-              {view === 'interior' ? 'Inside the globe' : 'Outside the globe'}
-            </span>
+            </LabeledOrb>
           </div>
 
           <div style={{ fontSize: 13, color: 'rgba(245, 239, 224, 0.75)', marginBottom: 6 }}>Snow &amp; motion</div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 10, flexWrap: 'wrap' }}>
-            <button type="button" aria-label="Shake the snow" title="Shake" onClick={() => sceneRef.current?.shake(1)} style={SMALL_ORB}>
-              ❄
-            </button>
+            <LabeledOrb label="Shake" width={56}>
+              <button type="button" aria-label="Shake the snow" title="Shake" onClick={() => sceneRef.current?.shake(1)} style={SMALL_ORB}>
+                ❄
+              </button>
+            </LabeledOrb>
+            <LabeledOrb label="Phone shake" width={56}>
             <button
               type="button"
               aria-label="Enable phone shake"
@@ -718,13 +787,54 @@ export default function KeepsakeGlobe({
             >
               📳
             </button>
-            <button type="button" aria-label="Less snow" title="Less snow" onClick={() => setSnowfall((v) => Math.max(0, v - 1))} style={SMALL_ORB}>
-              −
-            </button>
-            <button type="button" aria-label="More snow" title="More snow" onClick={() => setSnowfall((v) => Math.min(2, v + 1))} style={SMALL_ORB}>
-              +
-            </button>
+            </LabeledOrb>
+            <LabeledOrb label="Less" width={56}>
+              <button type="button" aria-label="Less snow" title="Less snow" onClick={() => setSnowfall((v) => Math.max(0, v - 1))} style={SMALL_ORB}>
+                −
+              </button>
+            </LabeledOrb>
+            <LabeledOrb label="More" width={56}>
+              <button type="button" aria-label="More snow" title="More snow" onClick={() => setSnowfall((v) => Math.min(2, v + 1))} style={SMALL_ORB}>
+                +
+              </button>
+            </LabeledOrb>
             <span style={{ fontSize: 13, color: 'rgba(245, 239, 224, 0.8)' }}>{snowfallLabel}</span>
+          </div>
+
+          <div style={{ fontSize: 13, color: 'rgba(245, 239, 224, 0.75)', marginBottom: 6 }}>Seasonal particles</div>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginBottom: 12, flexWrap: 'wrap' }}>
+            {SEASONS.map((season) => (
+              <LabeledOrb key={season.id} label={season.label} width={60}>
+                <button
+                  type="button"
+                  aria-label={season.label}
+                  aria-pressed={seasonId === season.id}
+                  data-testid={`keepsake-season-${season.id}`}
+                  onClick={() => { setSeasonId(season.id); persistPrefs({ season: season.id, base: baseId }); }}
+                  style={{ ...SMALL_ORB, border: seasonId === season.id ? '2px solid #f0d493' : SMALL_ORB.border, background: seasonId === season.id ? 'rgba(201,162,77,0.35)' : SMALL_ORB.background }}
+                >
+                  {season.glyph}
+                </button>
+              </LabeledOrb>
+            ))}
+          </div>
+
+          <div style={{ fontSize: 13, color: 'rgba(245, 239, 224, 0.75)', marginBottom: 6 }}>Globe base</div>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginBottom: 12, flexWrap: 'wrap' }}>
+            {BASES.map((base) => (
+              <LabeledOrb key={base.id} label={base.label} width={60}>
+                <button
+                  type="button"
+                  aria-label={base.label}
+                  aria-pressed={baseId === base.id}
+                  data-testid={`keepsake-base-${base.id}`}
+                  onClick={() => { setBaseId(base.id); persistPrefs({ season: seasonId, base: base.id }); }}
+                  style={{ ...SMALL_ORB, border: baseId === base.id ? '2px solid #f0d493' : SMALL_ORB.border, background: baseId === base.id ? 'rgba(201,162,77,0.35)' : SMALL_ORB.background }}
+                >
+                  {base.glyph}
+                </button>
+              </LabeledOrb>
+            ))}
           </div>
 
           {/* Zoom — a slider, not a button: outside it pulls the orbit
@@ -744,11 +854,17 @@ export default function KeepsakeGlobe({
           </div>
 
           <div style={{ fontSize: 13, color: 'rgba(245, 239, 224, 0.75)', marginBottom: 6 }}>Keep &amp; share</div>
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: shareUrl ? 10 : 0 }}>
-            <button type="button" aria-label="Save a PNG snapshot" title="Save PNG" onClick={savePng} style={ORB}>
-              💾
-            </button>
+          <p style={{ fontSize: 13, color: 'rgba(245,239,224,0.85)', margin: '0 0 8px', lineHeight: 1.45 }} data-testid="keepsake-share-state">
+            {shareState({ isView, signedIn, saving, shareUrl }).label}
+          </p>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginBottom: shareUrl ? 10 : 0, flexWrap: 'wrap' }}>
+            <LabeledOrb label="Save PNG">
+              <button type="button" aria-label="Save a PNG snapshot" title="Save PNG" onClick={savePng} style={ORB}>
+                💾
+              </button>
+            </LabeledOrb>
             {!isView && (
+              <LabeledOrb label={saving ? 'Saving…' : 'Save & share'}>
               <button
                 type="button"
                 aria-label="Save and share this keepsake"
@@ -759,17 +875,25 @@ export default function KeepsakeGlobe({
               >
                 🔗
               </button>
+              </LabeledOrb>
+            )}
+            {shareUrl && (
+              <LabeledOrb label="Share">
+                <button type="button" aria-label="Share this keepsake" title="Share" onClick={nativeShare} style={ORB}>
+                  ↗
+                </button>
+              </LabeledOrb>
             )}
             {isView && (
-              <a
-                href="/keepsake"
-                style={{
-                  display: 'inline-flex', alignItems: 'center', padding: '10px 16px', borderRadius: 999,
-                  background: '#c9a24d', color: '#241a05', textDecoration: 'none', fontSize: 14, fontWeight: 600,
-                }}
-              >
-                Make your own keepsake
-              </a>
+              <LabeledOrb label="Make your own">
+                <a
+                  href="/keepsake"
+                  aria-label="Make your own keepsake"
+                  style={{ ...ORB, textDecoration: 'none' }}
+                >
+                  ✦
+                </a>
+              </LabeledOrb>
             )}
           </div>
           {shareUrl && (
@@ -785,9 +909,11 @@ export default function KeepsakeGlobe({
                   color: '#f5efe0', fontSize: 13, outline: 'none',
                 }}
               />
-              <button type="button" aria-label="Copy share link" title="Copy link" onClick={copyShare} style={{ ...ORB, width: 44, height: 44, fontSize: 18 }}>
-                📋
-              </button>
+              <LabeledOrb label="Copy link" width={60}>
+                <button type="button" aria-label="Copy share link" title="Copy link" onClick={copyShare} style={{ ...ORB, width: 44, height: 44, fontSize: 18 }}>
+                  📋
+                </button>
+              </LabeledOrb>
             </div>
           )}
         </div>
