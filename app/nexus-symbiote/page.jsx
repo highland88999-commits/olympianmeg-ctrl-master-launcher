@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createEngine } from "./symbiote-engine";
 import { paintFeed, SCENES, FEED_W, FEED_H } from "./demo-feed";
 import { wrapBackground, orbFace } from "@/lib/nexus-symbiote/wraps";
+import { videoMuted, soundNote, createDemoSynth } from "@/lib/nexus-symbiote/sound";
 
 /**
  * Nexus Symbiote — a handheld "particle symbiote" that turns any moving
@@ -46,6 +47,8 @@ const IconDownload = () => (<Ic><path d="M12 4v12M7 11l5 5 5-5" /><path d="M4 20
 const IconFull = () => (<Ic gold><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></Ic>);
 const IconSmall = () => (<Ic gold><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /></Ic>);
 const IconInfo = () => (<Ic gold><circle cx="12" cy="12" r="9" /><path d="M12 11v5" /><circle cx="12" cy="8" r="1.2" fill="#ffd97a" stroke="none" /></Ic>);
+const IconSound = () => (<Ic gold><path d="M4 10v4h4l5 4V6l-5 4H4z" fill="currentColor" stroke="none" /><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" /></Ic>);
+const IconMute = () => (<Ic><path d="M4 10v4h4l5 4V6l-5 4H4z" fill="currentColor" stroke="none" /><path d="M16 9l6 6M22 9l-6 6" /></Ic>);
 const IconBack = () => (<Ic gold><path d="M15 5l-7 7 7 7" /></Ic>);
 const IconSpin = () => (
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#e8b93c" strokeWidth="3"
@@ -78,6 +81,11 @@ export default function NexusSymbiotePage() {
   // the moment an upload lands (a ref read in render never re-renders).
   const [sourceKind, setSourceKind] = useState("demo");
   const [maximized, setMaximized] = useState(false);
+  // Sound ON by default: uploaded clips play with their own audio.
+  // iOS may still block unmuted play until a tap — soundBlocked says so
+  // plainly and the Sound orb tap is that gesture.
+  const [soundOn, setSoundOn] = useState(true);
+  const [soundBlocked, setSoundBlocked] = useState(false);
 
   const matrixRef = useRef(null);
   const rainRef = useRef(null);
@@ -93,6 +101,8 @@ export default function NexusSymbiotePage() {
   const handheldRef = useRef(null);
   const nativeFsRef = useRef(false);
   const chunksRef = useRef([]);
+  const soundOnRef = useRef(true);
+  const synthRef = useRef(null);
 
   // ---------- matrix rain on the landing ----------
   useEffect(() => {
@@ -224,6 +234,13 @@ export default function NexusSymbiotePage() {
     engineRef.current?.setEffects(fx);
   }, [fx]);
 
+  useEffect(() => {
+    soundOnRef.current = soundOn;
+    const video = videoRef.current;
+    if (video) video.muted = videoMuted(sourceKind, soundOn);
+    synthRef.current?.setOn(soundOn && sourceKind === "demo");
+  }, [soundOn, sourceKind]);
+
   const setSource = (kind) => {
     sourceRef.current = { kind };
     setSourceKind(kind);
@@ -277,7 +294,38 @@ export default function NexusSymbiotePage() {
     const video = videoRef.current;
     if (!q.length || !video) return;
     video.src = q[qIdxRef.current];
-    video.play().catch(() => {});
+    video.muted = videoMuted("upload", soundOnRef.current);
+    video.volume = 1;
+    video.play()
+      .then(() => setSoundBlocked(false))
+      .catch(() => {
+        // iOS blocked unmuted play: keep the picture running muted and
+        // say so — one tap on Sound brings the audio in.
+        video.muted = true;
+        setSoundBlocked(soundOnRef.current);
+        video.play().catch(() => {});
+      });
+  };
+
+  // The Sound orb tap IS the iOS gesture: unmute + play inside it.
+  const toggleSound = () => {
+    const next = !soundOn;
+    setSoundOn(next);
+    soundOnRef.current = next;
+    const video = videoRef.current;
+    if (!synthRef.current) synthRef.current = createDemoSynth();
+    synthRef.current?.resume();
+    synthRef.current?.setOn(next && sourceRef.current.kind === "demo");
+    if (video) {
+      video.muted = videoMuted(sourceRef.current.kind, next);
+      if (next && sourceRef.current.kind === "upload") {
+        video.volume = 1;
+        video.play()
+          .then(() => setSoundBlocked(false))
+          .catch(() => setSoundBlocked(true));
+      }
+    }
+    if (!next) setSoundBlocked(false);
   };
 
   const handleFiles = (e) => {
@@ -310,6 +358,7 @@ export default function NexusSymbiotePage() {
         audio: micOn,
       });
       video.srcObject = stream;
+      video.muted = true; // mic is record-only, never played back
       await video.play();
       setSource("camera");
       setCamOn(true);
@@ -381,6 +430,13 @@ export default function NexusSymbiotePage() {
       if (micOn && video.srcObject) {
         const audio = video.srcObject.getAudioTracks();
         if (audio.length) stream.addTrack(audio[0]);
+      } else if (sourceRef.current.kind === "upload" && video.captureStream) {
+        // the clip's own sound goes into the recording too
+        try {
+          video.captureStream().getAudioTracks().forEach((t) => stream.addTrack(t));
+        } catch { /* picture-only recording, stated in About */ }
+      } else if (sourceRef.current.kind === "demo" && synthRef.current) {
+        synthRef.current.stream().getAudioTracks().forEach((t) => stream.addTrack(t));
       }
       const rec = new MediaRecorder(stream);
       rec.ondataavailable = (e) => {
@@ -432,6 +488,7 @@ export default function NexusSymbiotePage() {
         .nx-orb-label { font-size:9px; font-weight:700; letter-spacing:1px; text-transform:uppercase; color:#c9f5e9; text-align:center; line-height:1.1; }
         .nx-full-orb .nx-orb { width:48px; height:48px; background-color:rgba(2,18,13,.92); }
         .nx-full-orb .nx-orb-label { background:#02120d; border-radius:999px; padding:1px 7px; border:1px solid rgba(255,217,122,.4); color:#ffd97a; }
+        .nx-sound-note { text-align:center; font-size:.62rem; letter-spacing:1px; color:#c9f5e9; background:#02120d; border:1px solid rgba(0,255,204,.25); border-radius:999px; padding:4px 10px; margin:2px 6px 4px; }
         .nx-waking { position:absolute; inset:0; z-index:4; display:flex; flex-direction:column; gap:10px; align-items:center; justify-content:center; background:#040301; color:#e8b93c; font-size:.68rem; letter-spacing:3px; }
         /* About is a single opaque keyed view — no translucent ghost text. */
         .nx-about { position:absolute; inset:0; z-index:10; background-color:#080604; border-radius:inherit; padding:26px 22px; overflow:auto; font-size:.78rem; line-height:1.55; }
@@ -445,7 +502,7 @@ export default function NexusSymbiotePage() {
       <div
         className="nx-landing"
         style={wrapBackground("landing-plate", 0.9)}
-        onClick={() => setEntered(true)}
+        onClick={() => { if (!synthRef.current) synthRef.current = createDemoSynth(); synthRef.current?.resume(); synthRef.current?.setOn(soundOnRef.current); setEntered(true); }}
         role="button"
         aria-label="Enter Nexus Symbiote"
         tabIndex={0}
@@ -504,8 +561,14 @@ export default function NexusSymbiotePage() {
               <Orb icon={recState === "ready" ? <IconDownload /> : <IconRec />}
                 label={recState === "idle" ? "Record" : recState === "recording" ? "Stop" : "Save"}
                 active={recState === "recording"} wrapId="record-orb" onClick={toggleRecord} />
+              <Orb icon={soundOn ? <IconSound /> : <IconMute />}
+                label={soundOn ? "Sound" : "Muted"} active={soundOn} gold
+                wrapId={soundOn ? "sound-orb" : "mute-orb"}
+                ariaLabel={soundOn ? "Sound on — tap to mute" : "Sound off — tap to unmute"}
+                onClick={toggleSound} />
               <Orb icon={<IconInfo />} label="What is this?" gold ariaLabel="What is this?" onClick={() => setShowAbout(true)} />
             </div>
+            <div className="nx-sound-note" role="status">{soundNote(sourceKind, soundOn, soundBlocked)}</div>
           </div>
 
           {showAbout && (
@@ -526,7 +589,12 @@ export default function NexusSymbiotePage() {
                 <strong>Upload</strong> plays one of your own video files
                 through it. <strong>Cam</strong> uses your camera.
                 <strong>Vortex / Pulse / Ripple</strong> bend the cloud.
-                <strong>Record</strong> saves what you see as a video file.
+                <strong>Record</strong> saves what you see as a video file,
+                with your clip's sound in it. <strong>Sound</strong> is on
+                by default — your clip plays with its own audio; the demo
+                hums softly. Your phone may ask for one tap first (that is
+                the Sound orb). Camera sound is never played back, so there
+                is no feedback squeal; the mic still records.
                 The <strong>Full</strong> orb top-right makes the video fill
                 your screen; <strong>Small</strong> brings it back to this
                 handheld frame, exactly as it loaded.
@@ -557,7 +625,7 @@ export default function NexusSymbiotePage() {
       <video
         ref={videoRef}
         playsInline
-        muted={!micOn}
+        muted={videoMuted(sourceKind, soundOn)}
         style={{ display: "none" }}
         onEnded={() => {
           const q = queueRef.current;

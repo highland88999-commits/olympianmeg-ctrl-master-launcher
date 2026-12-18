@@ -57,9 +57,9 @@ describe('orbs and ghost-free views', () => {
 });
 
 describe('wrap package', () => {
-  it('12 wraps, unique ids, planned paths, full/small orb medallions', () => {
-    assert.equal(SYMBIOTE_WRAPS.length, 12);
-    assert.equal(new Set(SYMBIOTE_WRAPS.map((w) => w.id)).size, 12);
+  it('14 wraps, unique ids, planned paths, full/small orb medallions', () => {
+    assert.equal(SYMBIOTE_WRAPS.length, 14);
+    assert.equal(new Set(SYMBIOTE_WRAPS.map((w) => w.id)).size, 14);
     for (const w of SYMBIOTE_WRAPS) {
       assert.match(w.planned_path, /^public\/textures\/nexus-symbiote\/.+\.jpg$/);
       assert.ok(w.prompt.length > 40 && !/magenta/i.test(w.prompt));
