@@ -15,6 +15,7 @@ import SubmitDrawer from '@/components/hermes/SubmitDrawer';
 import OnlineMall from '@/components/hermes/OnlineMall';
 import { HermesBackdrop } from '@/components/hermes-ui/HermesUi';
 import { approvePaidSession } from '../api/hermes/_approve.js';
+import { withMuseStore } from '@/lib/muse-referral/referral.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -65,7 +66,11 @@ export default async function HermesPage({ searchParams }) {
     }
   }
 
-  const listings = await getListings();
+  // The Muse Store is a house storefront (Merlin, Dec 17 2026): nearest
+  // slot in the 3D mall, doorway in, back-wall portal walks through to
+  // the /muse-referral experience. Free and labelled house — never
+  // dressed up as a paid tenant. Same listing in the flat directory.
+  const listings = withMuseStore(await getListings());
 
   return (
     <main className="relative min-h-dvh w-full bg-black text-white overflow-x-hidden">

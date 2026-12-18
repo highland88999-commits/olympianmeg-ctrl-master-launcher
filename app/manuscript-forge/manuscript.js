@@ -12,7 +12,7 @@ export function makeId() {
 }
 
 export function createDoc(title = '', author = '') {
-  return { title, author, chapters: [createChapter('Chapter 1')] };
+  return { title, author, wordGoal: 0, cover: null, priceUsd: '', walletAddress: '', chapters: [createChapter('Chapter 1')] };
 }
 
 export function createChapter(title = 'New chapter', body = '') {
@@ -131,7 +131,7 @@ export function importTextFile(text, filename = 'import.txt') {
           body: chunk.split('\n').map((line) => `<p>${line.trim()}</p>`).join(''),
         }))
       : [createChapter('Chapter 1')];
-  return { title, author: '', chapters };
+  return { title, author: '', wordGoal: 0, cover: null, priceUsd: '', walletAddress: '', chapters };
 }
 
 // ---- Persistence helpers (storage-agnostic; the view passes localStorage) ----
@@ -147,6 +147,12 @@ export function deserializeDoc(json) {
     return {
       title: String(doc.title || ''),
       author: String(doc.author || ''),
+      wordGoal: Math.max(0, Math.floor(Number(doc.wordGoal) || 0)),
+      cover: doc.cover && typeof doc.cover === 'object' && doc.cover.file
+        ? { id: String(doc.cover.id || ''), name: String(doc.cover.name || ''), file: String(doc.cover.file) }
+        : null,
+      priceUsd: String(doc.priceUsd || ''),
+      walletAddress: String(doc.walletAddress || ''),
       chapters: doc.chapters
         .filter((c) => c && typeof c === 'object')
         .map((c) => ({
@@ -167,4 +173,82 @@ export function downloadFilename(doc, ext) {
     .replace(/^-+|-+$/g, '')
     .slice(0, 60) || 'manuscript';
   return `${slug}.${ext}`;
+}
+
+
+// ---- Alexandria chain (Dec 17 2026) ----
+// End to end: Manuscript Forge (write, on this device) -> Publish orb ->
+// Supabase `manuscripts` row (same shape Publisher Studio mints) ->
+// Alexandria library shelves it -> /alexandria/artifact reader opens it.
+// Terms are Merlin's settled Alexandria terms, stated on the page:
+// author 97% / Olympus 3% + $1 transaction fee, paid to Olympus wallet.
+
+export const ALEXANDRIA_TERMS = Object.freeze({ authorShare: 0.97, olympusShare: 0.03, transactionFeeUsd: 1 });
+
+export function reorderChapter(doc, fromIndex, toIndex) {
+  const n = doc.chapters.length;
+  const from = Math.floor(Number(fromIndex));
+  const to = Math.floor(Number(toIndex));
+  if (!Number.isFinite(from) || !Number.isFinite(to) || from < 0 || to < 0 || from >= n || to >= n || from === to) return doc;
+  const chapters = [...doc.chapters];
+  const [moved] = chapters.splice(from, 1);
+  chapters.splice(to, 0, moved);
+  return { ...doc, chapters };
+}
+
+export function goalProgress(doc) {
+  const goal = Math.max(0, Math.floor(Number(doc.wordGoal) || 0));
+  const words = totalWords(doc);
+  return { goal, words, remaining: Math.max(0, goal - words), percent: goal > 0 ? Math.min(100, Math.round((words / goal) * 100)) : 0 };
+}
+
+/** Plain-English split of one sale at a price, or null when free/invalid. */
+export function saleSplit(priceUsd) {
+  const price = Number(priceUsd);
+  if (!Number.isFinite(price) || price <= 0) return null;
+  const round = (v) => Math.round(v * 100) / 100;
+  return {
+    price: round(price),
+    author: round(price * ALEXANDRIA_TERMS.authorShare),
+    olympus: round(price * ALEXANDRIA_TERMS.olympusShare),
+    transactionFee: ALEXANDRIA_TERMS.transactionFeeUsd,
+  };
+}
+
+export function publishProblems(doc) {
+  const problems = [];
+  if (!String(doc.title || '').trim()) problems.push('Give the book a title.');
+  if (!String(doc.author || '').trim()) problems.push('Add an author name.');
+  if (totalWords(doc) === 0) problems.push('Write something first — every chapter is empty.');
+  const price = String(doc.priceUsd || '').trim();
+  if (price && (!Number.isFinite(Number(price)) || Number(price) < 0)) problems.push('Price must be a plain USD amount, or blank for free.');
+  return problems;
+}
+
+/** Chapter HTML joined the way the Alexandria reader paginates it. */
+export function alexandriaContent(doc) {
+  const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return doc.chapters.map((c) => `<h2>${esc(c.title)}</h2>\n${c.body || '<p></p>'}`).join('\n');
+}
+
+/**
+ * The exact row Publisher Studio inserts into `manuscripts`, so a Forge
+ * book shelves and reads identically. price_btc is the legacy column that
+ * now stores a plain USD string (Alexandria round, Dec 16); blank = free.
+ * cover_url carries the chosen catalog wrap path; the reader shows it.
+ */
+export function buildAlexandriaPayload(doc, publisherId) {
+  const price = String(doc.priceUsd || '').trim();
+  return {
+    publisher_id: publisherId,
+    title: String(doc.title || '').trim(),
+    author: String(doc.author || '').trim(),
+    price_btc: price ? String(Number(price)) : '',
+    wallet_address: String(doc.walletAddress || '').trim(),
+    content: alexandriaContent(doc),
+    cover_url: doc.cover && doc.cover.file ? doc.cover.file : null,
+    shape: 'book',
+    glow_class: 'glow-gold',
+    hex_color: '#f59e0b',
+  };
 }

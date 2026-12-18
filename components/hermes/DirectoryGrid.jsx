@@ -60,13 +60,18 @@ export default function DirectoryGrid({ links }) {
                 {link.name}
               </h3>
               <p className="text-xs text-zinc-500 font-mono mt-1 truncate">{link.root_domain}</p>
+              {link.house && (
+                <p className="text-[11px] text-cyan-300 mt-1">
+                  House store · {link.price_label || 'Free'} · walk through it in the 3D mall above
+                </p>
+              )}
               {formatExpiry(link.expires_at) && (
                 <p className="text-[11px] text-zinc-600 mt-1">
                   Paid through {formatExpiry(link.expires_at)}
                 </p>
               )}
               <span className="mt-3 text-xs text-zinc-400 group-hover:text-zinc-200">
-                Visit site <span aria-hidden="true">↗</span>
+                {link.house ? 'Enter the Muse Store' : 'Visit site'} <span aria-hidden="true">↗</span>
                 <span className="sr-only">(opens in a new tab)</span>
               </span>
             </a>

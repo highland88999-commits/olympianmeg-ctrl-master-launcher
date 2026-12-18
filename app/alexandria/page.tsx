@@ -255,11 +255,16 @@ export default function Alexandria() {
         const displayPrice = escapeHtml(isFree ? 'Free'
           : /^\d+(\.\d{1,2})?$/.test(priceRaw.trim()) ? `$${Number(priceRaw).toFixed(2)}` : priceRaw);
         const targetUrl = `/alexandria/artifact?id=${safeId}`;
+        // Cover wrap chosen in Manuscript Forge / Publisher Studio: show it
+        // on the shelf card (the reader already used cover_url; the library
+        // ignored it, so chosen covers never appeared where books are picked).
+        const coverRaw = String(book.cover_url || '');
+        const coverUrl = /^(https:\/\/|\/)/.test(coverRaw) ? coverRaw.replace(/["'()\\\s]/g, '') : '';
 
         const article = document.createElement('article');
         article.className = 'book-card';
         article.innerHTML = `
-          <div class="book-cover ${glowClass}" id="${coverId}" data-url="${targetUrl}" role="button" tabindex="0" aria-label="Open ${title} by ${author}" style="--cover-hex:${hex}"><span class="cover-fallback"><span class="cover-fallback-title">${title}</span><span class="cover-fallback-author">${author}</span></span></div>
+          <div class="book-cover ${glowClass}" id="${coverId}" data-url="${targetUrl}" role="button" tabindex="0" aria-label="Open ${title} by ${author}" style="--cover-hex:${hex}${coverUrl ? `;background-image:linear-gradient(rgba(5,5,8,0.18),rgba(5,5,8,0.5)),url(${coverUrl});background-size:cover;background-position:center` : ''}"><span class="cover-fallback"><span class="cover-fallback-title">${title}</span><span class="cover-fallback-author">${author}</span></span></div>
           <div class="book-body">
             <h2 class="book-title ${orbitron.className}">${title}</h2>
             <div class="book-author">${author}</div>
@@ -469,6 +474,7 @@ export default function Alexandria() {
               </div>
               <nav className="nav-group" aria-label="Alexandria sections">
                 <button className={`nav-btn ${orbitron.className}`} style={{ borderColor: 'var(--neon-magenta)', color: 'var(--neon-magenta)' }} onClick={() => window.scrollToPage('studio')}><GlyphStudio />Studio</button>
+                <button className={`nav-btn ${orbitron.className}`} style={{ borderColor: 'var(--neon-gold)', color: 'var(--neon-gold)' }} onClick={() => router.push('/manuscript-forge')}><GlyphStudio />Manuscript Forge</button>
                 <button className={`nav-btn ${orbitron.className}`} onClick={() => window.scrollToPage('vault')}><GlyphVault />Vault</button>
                 <button className={`nav-btn ${orbitron.className}`} onClick={() => router.push('/')} style={{ borderColor: '#ff3366', color: '#ff3366' }}><GlyphHome />Home</button>
               </nav>
