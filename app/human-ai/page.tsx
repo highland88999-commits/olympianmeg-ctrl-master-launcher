@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation';
 import { BackButton } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import MarkdownRenderer from '@/components/human-ai/MarkdownRenderer';
+import { HUMAN_AI_LANGUAGES } from '@/lib/human-ai/languages.js';
+import { wrapBackground } from '@/lib/human-ai/wraps.js';
 
 /* ATHENA interior treatment: inline SVG glyph set (zero image weight).
    Geometry only — no logos, no faces, no text inside the glyphs. */
@@ -73,13 +75,7 @@ export default function HumanAI() {
   const [sandboxContent, setSandboxContent] = useState('');
   const [mode, setMode] = useState<'chat' | 'council'>('chat');
 
-  const languages = [
-    { code: 'en', name: 'English' },
-    { code: 'es', name: 'Español' },
-    { code: 'fr', name: 'Français' },
-    { code: 'zh', name: '中文' },
-    { code: 'hi', name: 'हिन्दी' }
-  ];
+  const languages = HUMAN_AI_LANGUAGES;
 
   useEffect(() => {
     // The shared supabase client throws when the database connection isn't
@@ -118,7 +114,7 @@ export default function HumanAI() {
         const res = await fetch('/api/council', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ task: submitted })
+          body: JSON.stringify({ task: submitted, language })
         });
         const data = await res.json();
         if (!res.ok) {
@@ -156,7 +152,7 @@ export default function HumanAI() {
         if (!res.ok) {
           setMessages(prev => [...prev, { role: 'ai', text: data.error, isError: true }]);
         } else {
-          setMessages(prev => [...prev, { role: 'ai', text: data.text }]);
+          setMessages(prev => [...prev, { role: 'ai', text: data.text, note: data.note }]);
         }
         success = true; 
       } catch (err) {
@@ -278,15 +274,15 @@ export default function HumanAI() {
                   onClick={() => setMode('chat')}
                   role="tab"
                   aria-selected={mode === 'chat'}
-                ><GlyphChat />CHAT</button>
+                ><GlyphChat /><span className="orb-label">CHAT</span></button>
                 <button
                   className={`mode-tab${mode === 'council' ? ' active' : ''}`}
                   onClick={() => setMode('council')}
                   role="tab"
                   aria-selected={mode === 'council'}
-                ><GlyphCouncil />COUNCIL</button>
+                ><GlyphCouncil /><span className="orb-label">COUNCIL</span></button>
               </div>
-              <button className="export-btn" onClick={exportChat} disabled={messages.length === 0}><GlyphExport />EXPORT LOG</button>
+              <span className="orb-wrap"><button className="export-btn orb-btn" onClick={exportChat} disabled={messages.length === 0} aria-label="Export log"><GlyphExport size={18} /></button><span className="orb-label">EXPORT</span></span>
               <span className="hai-lang-wrap">
                 <GlyphGlobe />
                 <select className="lang-selector" value={language} onChange={(e) => setLanguage(e.target.value)}>
@@ -305,7 +301,7 @@ export default function HumanAI() {
               {messages.map((msg, idx) => (
                 <div key={idx} className={`message-wrapper ${msg.role === 'council' ? 'ai' : msg.role}`}>
                   {msg.role === 'council' && msg.council ? (
-                    <div className="council-verdict">
+                    <div className="council-verdict" style={wrapBackground('council-hero')}>
                       <div className="council-note">{msg.council.note ?? 'LIVE COUNCIL — Muse + Gemini deliberation'}</div>
                       {msg.council.verdicts.map(v => (
                         <div key={v.agent} className="verdict-card">
@@ -327,6 +323,7 @@ export default function HumanAI() {
                     </div>
                   ) : (
                     <div className={`message-bubble ${msg.isError ? 'error-block' : ''}`}>
+                      {msg.note ? <div className="council-note">{msg.note}</div> : null}
                       {msg.role === 'ai' && !msg.isError ? (
                         <MarkdownRenderer content={msg.text} onPreview={setSandboxContent} />
                       ) : (
@@ -348,7 +345,7 @@ export default function HumanAI() {
               onKeyDown={(e) => e.key === 'Enter' && sendMessage()}
               placeholder={mode === 'council' ? 'Present a task to the Council...' : 'Initiate sequence...'}
             />
-            <button onClick={sendMessage}><GlyphTransmit />TRANSMIT</button>
+            <span className="orb-wrap"><button className="orb-btn transmit-orb" onClick={sendMessage} aria-label="Transmit"><GlyphTransmit size={20} /></button><span className="orb-label">TRANSMIT</span></span>
           </div>
         </div>
 
@@ -356,7 +353,7 @@ export default function HumanAI() {
           <div className="sandbox-panel">
             <div className="sandbox-header">
               <span>LIVE PREVIEW ENVIRONMENT</span>
-              <button onClick={() => setSandboxContent('')}><GlyphClose /> CLOSE</button>
+              <span className="orb-wrap"><button className="orb-btn" onClick={() => setSandboxContent('')} aria-label="Close preview"><GlyphClose size={16} /></button><span className="orb-label">CLOSE</span></span>
             </div>
             <iframe 
               className="sandbox-frame" 

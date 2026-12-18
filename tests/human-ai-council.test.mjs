@@ -84,11 +84,11 @@ const bothDown = await evaluateHarvest('Build a weekly meal planner', {
   muse: async () => { throw new Error('boom'); },
   gemini: async () => '',
 });
-t('both down yields approved=false', bothDown.approved === false);
-t('both down verdicts are down messages, not fabrications',
-  bothDown.verdicts.every(v => v.live === false && /offline right now/i.test(v.verdict)));
-t('both down note says council offline', bothDown.note === 'COUNCIL OFFLINE — both voices unavailable');
-t('both down consensus says could not convene', /could not convene/i.test(bothDown.consensus));
+t('both down still deliberates locally, never dead-ends', bothDown.approved === true);
+t('both down verdicts are labelled local seats, not fabrications',
+  bothDown.verdicts.every(v => v.live === false && v.local === true && /offline right now/i.test(v.verdict) && /Local council seat/.test(v.verdict)));
+t('both down note says local council', bothDown.note === 'LOCAL COUNCIL — live voices offline, honest on-device seats');
+t('both down consensus admits live voices offline', /live Council could not convene/i.test(bothDown.consensus) && /not live AI verdicts/.test(bothDown.consensus));
 
 // --- Production wiring: the real voices are the orb Muse backend + chat engine -
 const consensusSrc = read('lib/human-ai/consensus.js');
@@ -146,10 +146,30 @@ t('mobile header keeps tabs, export, language in DOM order',
   /header-controls[\s\S]*?mode-tabs[\s\S]*?export-btn[\s\S]*?hai-lang-wrap[\s\S]*?lang-selector/.test(pageSrc));
 t('mobile input-area carries safe-area bottom padding',
   /\.input-area\s*\{[^}]*env\(safe-area-inset-bottom\)/.test(mobileBlock));
-t('desktop header-controls row unchanged (no wrap on desktop)',
-  /\.header-controls\s*\{\s*display:\s*flex;\s*gap:\s*15px;\s*align-items:\s*center;\s*\}/.test(cssSrc));
+t('header-controls wraps instead of clipping the right edge',
+  /\.header-controls\s*\{[^}]*flex-wrap:\s*wrap/.test(cssSrc));
+t('input can shrink (min-width 0) so TRANSMIT never cuts off',
+  /\.input-area input\s*\{[^}]*min-width:\s*0/.test(cssSrc));
+t('right safe-area padding on header and input area',
+  (cssSrc.match(/env\(safe-area-inset-right\)/g) || []).length >= 2);
+t('actions are circle orbs with labels beneath',
+  /\.orb-btn/.test(cssSrc) && /border-radius:\s*50%/.test(cssSrc) && /orb-label/.test(pageSrc));
 t('export-btn disabled state untouched (greyed with zero messages is by design)',
   /\.export-btn:disabled\s*\{[^}]*opacity:\s*0\.3/.test(cssSrc));
+
+// --- Languages, local fallback, wraps -------------------------------------------
+const { HUMAN_AI_LANGUAGES, languageName } = await import('../lib/human-ai/languages.js');
+t('many languages offered', HUMAN_AI_LANGUAGES.length >= 40);
+t('language names resolve', languageName('fr') === 'Français' && languageName('xx') === 'English');
+t('page uses the shared language list', /HUMAN_AI_LANGUAGES/.test(pageSrc));
+t('council request carries the language', /task: submitted, language/.test(pageSrc));
+const { localChatReply } = await import('../lib/human-ai/local.js');
+const local = localChatReply('How do I start?', 'fr');
+t('local chat reply labelled, never faked as live', local.local === true && /Local mode/.test(local.text) && /Français/.test(local.text));
+const chatRoute = read('app/api/chat/route.js');
+t('chat route falls back locally without a key', /localChatReply/.test(chatRoute) && !/503/.test(chatRoute));
+const { HUMAN_AI_WRAPS } = await import('../lib/human-ai/wraps.js');
+t('10 human-ai wraps registered', HUMAN_AI_WRAPS.length === 10 && HUMAN_AI_WRAPS.every(w => w.planned_path.startsWith('public/textures/human-ai/')));
 
 // --- summary --------------------------------------------------------------------------
 console.log(`\nhuman-ai-council: ${passed} passed, ${failed} failed`);

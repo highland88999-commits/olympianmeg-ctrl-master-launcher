@@ -104,11 +104,11 @@ test('page maps exactly the real section + type ids to images — nothing else',
   assert.ok(!pageSetIds('TYPE_IMAGE_IDS').has('other'), "'other' must not map to an image");
 });
 
-test('section tabs wear their graphic above the label', () => {
+test('section orbs wear their graphic above the label', () => {
   assert.match(PAGE_SRC, /sectionImageSrc\(s\.id\) \? \(\s*<img src=\{sectionImageSrc\(s\.id\)\} alt="" data-testid=\{`section-image-\$\{s\.id\}`\} style=\{styles\.sectionImg\} \/>/,
     'tab img with section-image-<id> testid');
-  assert.match(PAGE_SRC, /sectionImg: \{[^}]*aspectRatio: '3 \/ 2'[^}]*\}/,
-    'sectionImg keeps the 3:2 aspect so the tabs never shift on load');
+  assert.match(PAGE_SRC, /sectionImg: \{[^}]*aspectRatio: '1 \/ 1'[^}]*\}/,
+    'sectionImg keeps the 1:1 orb aspect so the section orbs never shift on load');
   assert.match(PAGE_SRC, /<span>\{s\.label\}<\/span>/,
     'section label is still real text');
 });

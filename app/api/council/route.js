@@ -17,6 +17,7 @@ export const POST = apiGuard(async function POST(req) {
   }
 
   const task = typeof body?.task === 'string' ? body.task : '';
+  const language = typeof body?.language === 'string' ? body.language : 'en';
   if (!task.trim()) {
     return NextResponse.json(
       { error: 'Present a task for the Council to deliberate.' },
@@ -35,7 +36,7 @@ export const POST = apiGuard(async function POST(req) {
   }
 
   try {
-    const result = await evaluateHarvest(task);
+    const result = await evaluateHarvest(task, {}, language);
     return NextResponse.json(result);
   } catch (error) {
     console.error('Council Error:', error);

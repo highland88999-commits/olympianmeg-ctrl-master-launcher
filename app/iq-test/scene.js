@@ -10,6 +10,8 @@ import { guardCanvasContext } from '../../lib/scene-context-guard.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { pieceRole } from './puzzle.js';
+import { wrapForRole } from './wraps.js';
 
 // Restrained bloom: the original ran strength 1.2 / threshold 0.2, which
 // washed the tiles out. Only the brightest neon edges bloom now.
@@ -63,6 +65,47 @@ function setTileEmissive(group, intensity) {
       child.material.emissiveIntensity = intensity;
     }
   });
+}
+
+const roleTextureCache = {};
+function roleTexture(role) {
+  if (roleTextureCache[role]) return roleTextureCache[role];
+  const wrap = wrapForRole(role);
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = wrap ? wrap.fallback_base : '#000000';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = wrap ? wrap.fallback_accent : '#444444';
+  ctx.lineWidth = 10;
+  ctx.globalAlpha = 0.55;
+  if (role === 'corner') {
+    // Corner bracket motif.
+    ctx.beginPath();
+    ctx.moveTo(28, 96); ctx.lineTo(28, 28); ctx.lineTo(96, 28);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(228, 160); ctx.lineTo(228, 228); ctx.lineTo(160, 228);
+    ctx.stroke();
+  } else if (role === 'edge') {
+    // Straight edge bar motif.
+    ctx.beginPath();
+    ctx.moveTo(28, 40); ctx.lineTo(228, 40);
+    ctx.stroke();
+    ctx.globalAlpha = 0.25;
+    ctx.beginPath();
+    ctx.moveTo(28, 216); ctx.lineTo(228, 216);
+    ctx.stroke();
+  } else {
+    // Centre diamond motif.
+    ctx.beginPath();
+    ctx.moveTo(128, 48); ctx.lineTo(208, 128); ctx.lineTo(128, 208); ctx.lineTo(48, 128);
+    ctx.closePath();
+    ctx.stroke();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  roleTextureCache[role] = texture;
+  return texture;
 }
 
 export function createIqScene(canvas, opts) {
@@ -120,7 +163,7 @@ export function createIqScene(canvas, opts) {
   const ring = new THREE.Mesh(
     new THREE.TorusGeometry(n * STEP * 0.95, 0.12, 12, 90),
     new THREE.MeshBasicMaterial({
-      color: 0xff00ff,
+      color: 0x8a2be2,
       wireframe: true,
       transparent: true,
       opacity: 0.22,
@@ -179,10 +222,15 @@ export function createIqScene(canvas, opts) {
     group.add(
       makeTriangle([-HALF + g, -HALF + g, 0], [-HALF + g, HALF - g, 0], [-g, 0, 0], edgeColor(e.left))
     );
+    // Piece wrap reflects its role (corner / edge / centre) — a hint,
+    // never the exact slot. Procedural motif today; painted role art
+    // from the iq-test package drops in at wrapForRole(role).planned_path.
+    const role = pieceRole(tile.id, n);
     const back = new THREE.Mesh(
       new THREE.PlaneGeometry(PIECE - g, PIECE - g),
-      new THREE.MeshBasicMaterial({ color: 0x000000 })
+      new THREE.MeshBasicMaterial({ map: roleTexture(role) })
     );
+    back.userData.role = role;
     back.position.z = -0.05;
     group.add(back);
     group.userData = {

@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextResponse } from 'next/server';
 import { runHumanAI, checkIntent } from '@/lib/human-ai/engine';
+import { localChatReply } from '@/lib/human-ai/local';
 import { apiGuard } from '@/lib/api-guard';
 
 export const POST = apiGuard(async function POST(req) {
@@ -18,19 +19,17 @@ export const POST = apiGuard(async function POST(req) {
     return NextResponse.json({ error: 'Say something first.' }, { status: 400 });
   }
 
-  if (!process.env.GEMINI_API_KEY) {
-    return NextResponse.json(
-      { error: 'The chat service is not connected yet. Check back soon.' },
-      { status: 503 }
-    );
-  }
-
   const ethicsCheck = checkIntent(prompt);
   if (!ethicsCheck.allowed) {
     return NextResponse.json(
       { error: `[HUMAN AI INTERVENTION]: ${ethicsCheck.reason}` },
       { status: 403 }
     );
+  }
+
+  // No provider key: honest local answer instead of a dead end.
+  if (!process.env.GEMINI_API_KEY) {
+    return NextResponse.json(localChatReply(prompt, language));
   }
 
   try {
@@ -47,9 +46,7 @@ export const POST = apiGuard(async function POST(req) {
       );
     }
 
-    return NextResponse.json(
-      { error: 'The chat service stumbled. Try again in a moment.' },
-      { status: 500 }
-    );
+    // Provider stumbled: local fallback, labelled, never a dead end.
+    return NextResponse.json(localChatReply(prompt, language));
   }
 });

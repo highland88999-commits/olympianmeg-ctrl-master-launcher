@@ -255,7 +255,8 @@ export default function IqTestPage() {
               <span className="iqt-line"><GlyphRotate /> Tap a tile to rotate it · Drag a tile onto another tile to swap</span>
             </p>
             <p className="text-xs text-white/40 tracking-wide mt-1">
-              Match every glowing edge to its neighbor to solve
+              Match every glowing edge to its neighbor to solve. One solution only —
+              each piece wrap hints its role: corner, edge or centre.
             </p>
           </div>
         </>
@@ -273,7 +274,8 @@ export default function IqTestPage() {
               belongs. Tap rotates, drag swaps.
             </p>
             <p className="text-xs text-white/40 text-center mt-2">
-              A puzzle score — not an IQ measure.
+              A puzzle score — not an IQ measure. Every puzzle has exactly one
+              solution, solver-checked. Piece wraps hint corner, edge or centre.
             </p>
             <div className="flex flex-col gap-3 mt-6">
               {Object.entries(DIFFICULTIES).map(([key, d]) => (
