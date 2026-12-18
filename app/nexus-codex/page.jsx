@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { splitChapters, bookStats } from './lib/codex.js';
+import { wrapBackground } from '@/lib/nexus-codex/wraps';
 
 const NOISE = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 0.72 0 0 0 0 0.42 0 0 0 0.07 0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E";
 
@@ -45,6 +46,26 @@ export default function NexusCodexPage() {
   const [reduceMotion, setReduceMotion] = useState(false);
 
   useEffect(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem('nexus-codex-draft') || 'null');
+      if (saved && typeof saved.manuscript === 'string') {
+        setTitle(saved.title || ''); setAuthor(saved.author || ''); setManuscript(saved.manuscript);
+      }
+    } catch {}
+  }, []);
+  useEffect(() => {
+    try { window.localStorage.setItem('nexus-codex-draft', JSON.stringify({ title, author, manuscript })); } catch {}
+  }, [title, author, manuscript]);
+
+  const downloadManuscript = () => {
+    const blob = new Blob([`${title}\n${author}\n\n${manuscript}`], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `${(title || 'manuscript').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.txt`;
+    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  };
+
+  useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
     setReduceMotion(mq.matches);
@@ -74,14 +95,17 @@ export default function NexusCodexPage() {
         .codex-carousel { scroll-snap-type: x mandatory; scroll-behavior: ${reduceMotion ? 'auto' : 'smooth'}; }
         .codex-page { scroll-snap-align: start; }
         @media (prefers-reduced-motion: reduce) { .codex-carousel { scroll-behavior: auto; } }
-        @media (max-width: 900px) {
-          .codex-layout { flex-direction: column !important; }
-          .codex-editor, .codex-preview { width: 100% !important; max-height: none !important; }
-          .codex-preview { height: 70vh !important; }
+        .codex-layout { flex-direction: column; }
+        .codex-editor, .codex-preview { width: 100%; max-width: 100%; box-sizing: border-box; }
+        .codex-preview { height: 70dvh; }
+        @media (min-width: 901px) {
+          .codex-layout { flex-direction: row; }
+          .codex-editor { width: 380px; max-height: 78vh; }
+          .codex-preview { height: 78vh; }
         }
       `}</style>
 
-      <header style={{ ...styles.header, position: 'relative', overflow: 'hidden', borderRadius: 12, padding: '36px 16px',
+      <header style={{ ...styles.header, position: 'relative', overflow: 'hidden', borderRadius: 12, padding: '36px 104px 36px 16px',
         backgroundImage: 'url(/images/nexus-codex/codex-bg.webp)', backgroundSize: 'cover', backgroundPosition: 'center 30%',
         border: '1px solid rgba(249,115,22,0.25)' }}>
         <div aria-hidden="true" style={{ position: 'absolute', inset: 0,
@@ -90,7 +114,7 @@ export default function NexusCodexPage() {
         <p style={styles.kicker}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}><Glyph size={16}>{IC.book}</Glyph>Nexus Codex</span></p>
         <h1 style={styles.h1}>Artifact Writer</h1>
         <p style={styles.sub}>
-          Draft a manuscript on the left; the Codex binds it into a paged artifact on the right.
+          Write above; the Codex binds it into pages below. Your draft saves on this device as you type.
           Everything stays on this device — no accounts, no cloud, nothing leaves the page.
         </p>
         </div>
@@ -98,7 +122,7 @@ export default function NexusCodexPage() {
 
       <div className="codex-layout" style={styles.layout}>
         {/* Editor */}
-        <section className="codex-editor" style={styles.editor} aria-label="Manuscript editor">
+        <section className="codex-editor" style={{ ...styles.editor, ...wrapBackground('editor-panel') }} aria-label="Manuscript editor">
           <div style={styles.field}>
             <label style={styles.label} htmlFor="cx-title">Manuscript title</label>
             <input id="cx-title" style={styles.input} value={title} maxLength={120}
@@ -132,15 +156,15 @@ export default function NexusCodexPage() {
         <section className="codex-preview" style={styles.previewWrap} aria-label="Live artifact preview">
           <div className="codex-carousel" style={styles.carousel}>
             {/* Cover page */}
-            <div className="codex-page" id="codex-page-0" style={{ ...styles.page, ...styles.cover }}>
+            <div className="codex-page" id="codex-page-0" style={{ ...styles.bookPage, ...styles.cover, ...wrapBackground('cover-plate', 0.9) }}>
               <p style={styles.coverKicker}>Nexus Codex Artifact</p>
               <h2 style={styles.coverTitle}>{stats.title}</h2>
               <p style={styles.coverAuthor}>{displayAuthor}</p>
               <p style={styles.coverMeta}>{stats.chapters} {stats.chapters === 1 ? 'page' : 'pages'} · bound locally</p>
             </div>
             {chapters.map((chapter, i) => (
-              <article className="codex-page" id={`codex-page-${i + 1}`} key={i} style={styles.page}>
-                <div style={styles.pageInner}>
+              <article className="codex-page" id={`codex-page-${i + 1}`} key={i} style={styles.bookPage}>
+                <div style={{ ...styles.pageInner, ...wrapBackground('page-paper') }}>
                   <p style={styles.pageNum}>Page {i + 1} of {chapters.length}</p>
                   <p style={styles.chapterText}>{chapter}</p>
                   <footer style={styles.pageFooter}>NEXUS CODEX · {stats.title.toUpperCase()}</footer>
@@ -154,10 +178,21 @@ export default function NexusCodexPage() {
       <footer style={styles.footer}>
         <p>The Artifact Writer is the authoring side of the Codex — the Alexandria module is the reader.
         Works offline. Clear the manuscript to start blank.</p>
-        <button type="button" style={{ ...styles.clearBtn, display: 'inline-flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}
-          onClick={() => { setTitle(''); setAuthor(''); setManuscript(''); }}>
-          <Glyph>{IC.trash}</Glyph>Clear manuscript
-        </button>
+        <div style={styles.orbRow}>
+          <button type="button" style={styles.orbBtn} onClick={downloadManuscript} aria-label="Download manuscript">
+            <span style={styles.orbFace}>↓</span><span>Download</span>
+          </button>
+          <a href="/manuscript-forge" style={styles.orbBtn} aria-label="Open Manuscript Forge">
+            <span style={{ ...styles.orbFace, borderColor: '#00f2ff', color: '#00f2ff' }}>✒</span><span>Forge</span>
+          </a>
+          <a href="/alexandria" style={styles.orbBtn} aria-label="Open Alexandria">
+            <span style={{ ...styles.orbFace, borderColor: '#ffd700', color: '#ffd700' }}>☀</span><span>Alexandria</span>
+          </a>
+          <button type="button" style={styles.orbBtn}
+            onClick={() => { setTitle(''); setAuthor(''); setManuscript(''); }} aria-label="Clear manuscript">
+            <span style={styles.orbFace}><Glyph>{IC.trash}</Glyph></span><span>Clear</span>
+          </button>
+        </div>
       </footer>
 
       {/* Safari bottom-bar clearance */}
@@ -171,35 +206,35 @@ const styles = {
   page: {
     minHeight: '100dvh', background: '#050507', color: '#E0E0E0',
     fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif',
-    padding: '24px 16px 48px', boxSizing: 'border-box',
+    padding: '24px 14px 48px', boxSizing: 'border-box', overflowX: 'hidden',
   },
   header: { maxWidth: '1100px', margin: '0 auto 20px', textAlign: 'center' },
   kicker: { letterSpacing: '6px', textTransform: 'uppercase', color: '#ffd700', fontSize: '12px', margin: '0 0 8px' },
   h1: { fontSize: 'clamp(1.8rem, 5vw, 3rem)', margin: '0 0 10px', letterSpacing: '3px', color: '#fff' },
   sub: { color: '#9aa', fontSize: '0.95rem', maxWidth: '640px', margin: '0 auto', lineHeight: 1.6 },
-  layout: { display: 'flex', gap: '16px', maxWidth: '1100px', margin: '0 auto', alignItems: 'stretch' },
+  layout: { display: 'flex', gap: '16px', maxWidth: '1100px', margin: '0 auto', alignItems: 'stretch', minWidth: 0 },
   editor: {
-    width: '380px', flexShrink: 0, backgroundColor: 'rgba(16,12,8,0.92)',
+    flexShrink: 0, minWidth: 0, backgroundColor: 'rgba(16,12,8,0.92)',
     backgroundImage: `url("${NOISE}")`, backgroundSize: '140px 140px',
     border: '1px solid rgba(249,115,22,0.28)',
     borderRadius: '10px', padding: '18px', maxHeight: '78vh', overflowY: 'auto', boxSizing: 'border-box',
   },
-  previewWrap: { flexGrow: 1, minWidth: 0, height: '78vh' },
+  previewWrap: { flexGrow: 1, minWidth: 0, overflow: 'hidden' },
   carousel: {
     display: 'flex', width: '100%', height: '100%', overflowX: 'auto', overflowY: 'hidden',
     border: '1px solid rgba(255,215,0,0.22)', borderRadius: '10px', background: '#08080c',
   },
-  page: { minWidth: '100%', height: '100%', display: 'flex', justifyContent: 'center', overflowY: 'auto', padding: '40px 24px', boxSizing: 'border-box' },
+  bookPage: { flex: '0 0 100%', width: '100%', maxWidth: '100%', height: '100%', display: 'flex', justifyContent: 'center', overflowY: 'auto', overflowX: 'hidden', padding: '28px 14px', boxSizing: 'border-box' },
   cover: { flexDirection: 'column', alignItems: 'center', textAlign: 'center', background: 'radial-gradient(ellipse at center, rgba(255,180,80,0.10), #050507 70%)' },
   coverKicker: { letterSpacing: '4px', color: '#ffd700', fontSize: '11px', textTransform: 'uppercase' },
   coverTitle: { fontSize: 'clamp(1.6rem, 4vw, 2.6rem)', color: '#fff', margin: '16px 0', letterSpacing: '2px', lineHeight: 1.2 },
   coverAuthor: { letterSpacing: '5px', textTransform: 'uppercase', color: '#ffb066', fontSize: '1rem' },
   coverMeta: { color: '#777', fontSize: '0.8rem', marginTop: '24px' },
-  pageInner: { maxWidth: '560px', width: '100%', margin: 'auto', backgroundColor: 'rgba(16,12,8,0.92)',
+  pageInner: { maxWidth: '560px', width: '100%', minWidth: 0, margin: 'auto', overflowWrap: 'anywhere', backgroundColor: 'rgba(16,12,8,0.92)',
     backgroundImage: `url("${NOISE}")`, backgroundSize: '140px 140px',
     border: '1px solid rgba(249,115,22,0.18)', borderRadius: '8px', padding: '40px 32px', boxSizing: 'border-box' },
   pageNum: { textAlign: 'center', color: '#666', fontSize: '0.72rem', letterSpacing: '3px', textTransform: 'uppercase', margin: '0 0 24px' },
-  chapterText: { whiteSpace: 'pre-wrap', lineHeight: 1.9, color: '#ddd', fontSize: '1.05rem', margin: 0 },
+  chapterText: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', wordBreak: 'break-word', lineHeight: 1.9, color: '#ddd', fontSize: '1.05rem', margin: 0 },
   pageFooter: { marginTop: '40px', paddingTop: '16px', borderTop: '1px solid rgba(255,255,255,0.08)', textAlign: 'center', color: '#666', fontSize: '0.68rem', letterSpacing: '3px' },
   field: { marginBottom: '14px' },
   label: { display: 'block', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '1px', color: '#888', marginBottom: '6px' },
@@ -207,7 +242,10 @@ const styles = {
   textarea: { width: '100%', background: '#000', border: '1px solid #333', color: '#ddd', borderRadius: '6px', padding: '12px', fontSize: '0.9rem', minHeight: '320px', resize: 'vertical', boxSizing: 'border-box', fontFamily: 'inherit', lineHeight: 1.6 },
   stats: { display: 'flex', gap: '18px', fontSize: '0.82rem', color: '#999', margin: '12px 0' },
   pageNav: { display: 'flex', flexWrap: 'wrap', gap: '8px' },
-  pageBtn: { minWidth: '44px', minHeight: '44px', border: '1px solid rgba(249,115,22,0.45)', background: 'transparent', color: '#fdba74', borderRadius: '6px', cursor: 'pointer', fontSize: '0.9rem' },
+  pageBtn: { width: '48px', height: '48px', borderRadius: '50%', border: '2px solid rgba(249,115,22,0.65)', background: 'rgba(20,14,6,0.94)', color: '#fdba74', cursor: 'pointer', fontSize: '0.95rem', fontWeight: 700 },
+  orbRow: { display: 'flex', gap: '18px', flexWrap: 'wrap', justifyContent: 'center', marginTop: '14px' },
+  orbBtn: { background: 'none', border: 0, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '5px', color: '#f5efe6', fontSize: '11.5px', fontWeight: 700, textDecoration: 'none', padding: 2 },
+  orbFace: { width: '58px', height: '58px', borderRadius: '50%', display: 'grid', placeItems: 'center', fontSize: '22px', border: '2px solid #f97316', color: '#fdba74', background: 'rgba(20,14,6,0.94)' },
   footer: { maxWidth: '1100px', margin: '24px auto 0', textAlign: 'center', color: '#777', fontSize: '0.82rem', lineHeight: 1.6 },
   clearBtn: { marginTop: '12px', minHeight: '44px', padding: '10px 24px', background: 'transparent', border: '1px solid #f97316', color: '#fdba74', borderRadius: '6px', cursor: 'pointer', fontSize: '0.9rem', textTransform: 'uppercase', letterSpacing: '1px' },
 };

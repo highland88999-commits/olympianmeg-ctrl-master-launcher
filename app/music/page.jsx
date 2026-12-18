@@ -104,9 +104,10 @@ import { buildAuthorizeUrl as buildDropboxAuthorizeUrl, redirectUriFor as dropbo
 const MUSIC_CSS = `
 .mu-root{--bg:transparent;--surface:transparent;--surface2:rgba(255,255,255,.06);--text:#f5efe6;--muted:#cfc8bd;--line:rgba(255,255,255,.28);--accent:#e94e1b;--accent2:#111111;--green:#7ee2a8;--radius:18px;--player-bg:#111110;--player-text:#fff8f0;box-sizing:border-box;margin:0;background:transparent;color:var(--text);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webkit-font-smoothing:antialiased;min-height:100vh;text-shadow:0 1px 10px rgba(0,0,0,.55)}
 .mu-bg{position:fixed;inset:0;z-index:0;overflow:hidden;background:#0a1030}
-.mu-bgPoster{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.mu-bgPoster{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;opacity:.5}
 .mu-frost{position:fixed;inset:0;z-index:0;background:url(/textures/fortress/frost-floor-walls.jpg) center/cover no-repeat;opacity:.12;mix-blend-mode:screen;pointer-events:none}
-.mu-bgVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.mu-bgVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;opacity:.5}
+.mu-bg::after{content:'';position:absolute;inset:0;background:rgba(6,8,24,.62)}
 @media (prefers-reduced-motion: reduce){.mu-bgVideo{display:none}}
 .mu-powerSaving .mu-bgVideo{animation-play-state:paused}
 .mu-powerSaving *{animation-play-state:paused !important}
@@ -116,7 +117,7 @@ const MUSIC_CSS = `
 .mu-root button,.mu-root input,.mu-root textarea,.mu-root select{font:inherit}
 .mu-root button{min-height:44px}
 .mu-wrap{max-width:760px;margin:0 auto;padding:20px 18px 0}
-.mu-toprow{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
+.mu-toprow{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;padding-right:72px}
 .mu-eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:var(--accent)}
 .mu-wrap h1{font-family:Georgia,'Times New Roman',serif;font-size:44px;line-height:.95;letter-spacing:-.02em;margin:8px 0 8px;font-weight:900;text-align:center}
 .mu-wrap h1 em{font-style:normal;color:var(--accent)}
@@ -132,11 +133,11 @@ const MUSIC_CSS = `
 @media(max-width:640px){.mu-wrap h1{font-size:36px}.mu-pipeline{grid-template-columns:1fr}.mu-arrow{transform:rotate(90deg);justify-self:center}}
 .mu-tools{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}
 @media(max-width:640px){.mu-tools{grid-template-columns:1fr}}
-.mu-tool{background:transparent;border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+.mu-tool{background:rgba(10,16,48,.94);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
 .mu-tool h3{margin:0 0 4px;font-size:15px;text-align:center}
 .mu-tool p{margin:0 0 12px;color:var(--muted);font-size:13px;line-height:1.5;text-align:center}
 .mu-field{display:flex;gap:8px}
-.mu-field input,.mu-field textarea{flex:1;min-width:0;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:12px;padding:12px 12px;color:var(--text)}
+.mu-field input,.mu-field textarea{flex:1;min-width:0;background:rgba(0,0,0,.82);border:1px solid var(--line);border-radius:12px;padding:12px 12px;color:var(--text)}
 .mu-field input::placeholder,.mu-field textarea::placeholder{color:var(--muted)}
 .mu-field textarea{width:100%;min-height:86px;resize:vertical}
 .mu-btn{border:0;border-radius:999px;padding:0 16px;font-weight:700;cursor:pointer;background:var(--accent);color:white;white-space:nowrap}
@@ -144,9 +145,9 @@ const MUSIC_CSS = `
 .mu-btn.mu-ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
 .mu-smallNote{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.5}
 .mu-searchBar{display:flex;gap:8px;margin:20px 0 10px;align-items:center}
-.mu-searchBar input{flex:1;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:999px;padding:13px 16px;color:var(--text)}
+.mu-searchBar input{flex:1;background:rgba(0,0,0,.82);border:1px solid var(--line);border-radius:999px;padding:13px 16px;color:var(--text)}
 .mu-searchBar input::placeholder{color:var(--muted)}
-.mu-catSlider{position:sticky;top:0;z-index:30;display:flex;gap:14px;overflow-x:auto;padding:10px 4px 8px;margin:0 -4px;background:linear-gradient(rgba(10,16,48,.88),rgba(10,16,48,.88)),url(/textures/fortress/frost-floor-walls.jpg) center/cover;border-bottom:1px solid var(--line);backdrop-filter:blur(6px);scrollbar-width:none}
+.mu-catSlider{position:sticky;top:0;z-index:30;display:flex;gap:14px;overflow-x:auto;padding:10px 4px 8px;margin:0 -4px;background:linear-gradient(rgba(10,16,48,.88),rgba(10,16,48,.88)),url(/textures/fortress/frost-floor-walls.jpg) center/cover;border-bottom:1px solid var(--line);scrollbar-width:none}
 .mu-catSlider::-webkit-scrollbar{display:none}
 .mu-catSlider .mu-orbAction{flex:0 0 auto}
 @media(max-width:480px){.mu-catSlider{gap:4px;padding:10px 2px 8px}.mu-catSlider .mu-orbCaption{font-size:11px}}
@@ -157,7 +158,7 @@ const MUSIC_CSS = `
 .mu-discoHead{font-size:13px;font-weight:800;margin:16px 4px 6px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 .mu-discoNote{font-size:13px;color:var(--muted);line-height:1.55;margin:4px 4px 10px}
 .mu-list{margin-top:8px;display:flex;flex-direction:column;gap:8px}
-.mu-track{display:flex;align-items:center;gap:8px;background:transparent;border:1px solid var(--line);border-radius:16px;padding:10px 12px}
+.mu-track{display:flex;align-items:center;gap:8px;background:rgba(10,16,48,.94);border:1px solid var(--line);border-radius:16px;padding:10px 12px}
 .mu-track .mu-art{width:44px;height:44px;flex-basis:44px;font-size:16px}
 .mu-track.mu-playing{border-color:var(--accent);outline:2px solid color-mix(in srgb, var(--accent) 25%, transparent)}
 .mu-art{width:52px;height:52px;border-radius:12px;flex:0 0 52px;display:grid;place-items:center;font-weight:800;color:white;font-size:18px;letter-spacing:-.02em}
@@ -165,7 +166,7 @@ const MUSIC_CSS = `
 .mu-trackInfo strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
 .mu-trackInfo span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:12px;margin-top:2px}
 .mu-badge{font-size:10px;letter-spacing:.06em;text-transform:uppercase;font-weight:800;padding:4px 6px;border-radius:999px;background:transparent;border:1px solid var(--line)}
-.mu-empty{border:1.5px dashed var(--line);border-radius:16px;padding:28px 18px;text-align:center;color:var(--muted);background:transparent}
+.mu-empty{border:1.5px dashed var(--line);border-radius:16px;padding:28px 18px;text-align:center;color:var(--muted);background:rgba(10,16,48,.94)}
 .mu-empty strong{color:var(--text);display:block;font-size:16px;margin-bottom:6px}
 .mu-player{position:sticky;bottom:calc(104px + env(safe-area-inset-bottom, 0px));z-index:40;max-width:736px;margin:18px auto calc(104px + env(safe-area-inset-bottom, 0px));background:linear-gradient(rgba(17,17,16,.88),rgba(17,17,16,.88)),url(/textures/fortress/frost-floor-walls.jpg) center/cover;color:var(--player-text);border-radius:20px;padding:14px 14px 10px;box-shadow:0 16px 40px rgba(0,0,0,.28)}
 .mu-player.mu-minimized{padding:10px 12px}
@@ -190,12 +191,12 @@ const MUSIC_CSS = `
 .mu-volumeWrap input{flex:1;accent-color:var(--accent);max-width:130px}
 .mu-queueBtn{margin-left:auto;display:flex;align-items:center;gap:7px;background:rgba(128,128,128,.14);border:1px solid rgba(128,128,128,.18);color:inherit;border-radius:999px;padding:0 12px;min-height:38px;font-size:12px;font-weight:700;cursor:pointer}
 .mu-queueCount{background:var(--accent);color:#fff;min-width:20px;height:20px;border-radius:999px;display:grid;place-items:center;font-size:11px;padding:0 5px}
-.mu-queueSection{margin-top:18px;background:transparent;border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+.mu-queueSection{margin-top:18px;background:rgba(10,16,48,.94);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
 .mu-queueHead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .mu-queueHead h3{margin:0;font-size:16px}
 .mu-queueHead p{margin:4px 0 0;color:var(--muted);font-size:13px;line-height:1.45}
 .mu-queueActions{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;margin-top:12px}
-.mu-nowPlaying{display:flex;gap:12px;align-items:center;background:transparent;border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:14px}
+.mu-nowPlaying{display:flex;gap:12px;align-items:center;background:rgba(10,16,48,.94);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:14px}
 .mu-qList{margin-top:10px;display:flex;flex-direction:column;gap:6px}
 .mu-qItem{display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--line);border-radius:12px;background:transparent}
 .mu-qItem .mu-num{font-size:11px;font-weight:800;color:var(--muted);width:18px;text-align:center;flex:0 0 18px}
@@ -209,7 +210,7 @@ const MUSIC_CSS = `
 .mu-ytBox.mu-open{display:block}
 .mu-ytBox iframe{width:100%;height:200px;border:0;display:block}
 .mu-footerSpacer{height:36px}
-.mu-how{margin-top:22px;background:transparent;border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+.mu-how{margin-top:22px;background:rgba(10,16,48,.94);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
 .mu-how h3{margin:0 0 8px;text-align:center}
 .mu-how ol{margin:0;padding-left:18px;color:var(--muted);font-size:13px;line-height:1.7}
 .mu-toast{position:fixed;top:14px;left:50%;transform:translateX(-50%) translateY(-80px);background:#111;color:#fff;padding:12px 16px;border-radius:999px;font-size:13px;font-weight:600;z-index:50;transition:.3s;max-width:90vw;text-align:center}
@@ -231,7 +232,7 @@ const MUSIC_CSS = `
 .mu-onboardCard h2{margin:6px 0 8px;font-size:22px;text-align:center}
 .mu-onboardCard p{margin:0 0 14px;color:var(--muted);font-size:13px;line-height:1.5;text-align:center}
 .mu-serviceList{display:flex;flex-direction:column;gap:8px}
-.mu-serviceRow{display:flex;align-items:center;gap:12px;background:transparent;border:1px solid var(--line);border-radius:14px;padding:12px}
+.mu-serviceRow{display:flex;align-items:center;gap:12px;background:rgba(10,16,48,.94);border:1px solid var(--line);border-radius:14px;padding:12px}
 .mu-onboardCta{display:flex;justify-content:center;margin-top:14px}
 .mu-serviceInfo{flex:1;min-width:0}
 .mu-serviceInfo strong{display:block;font-size:14px}
@@ -2461,9 +2462,9 @@ export default function MusicPage() {
             ['drive', 'Drive', '☁', 'DRIVE'],
             ['search', 'Search', '🔎', 'FIND'],
             ['more', 'More', '⋯', 'MORE'],
-          ].map(([key, label, glyph, short]) => (
+          ].map(([key, label, glyph]) => (
             <button key={key} type="button" className="mu-orbAction" onClick={() => jumpToCategory(key)}>
-              <OrbButton size={56} accent="#e94e1b" bg="transparent" ariaLabel={label}><span style={{ fontSize: 18 }}>{glyph}</span><OrbLabel>{short}</OrbLabel></OrbButton>
+              <OrbButton size={56} accent="#e94e1b" bg="rgba(10,16,48,.94)" ariaLabel={label}><span style={{ fontSize: 20 }}>{glyph}</span></OrbButton>
               <span className="mu-orbCaption">{label}</span>
             </button>
           ))}
