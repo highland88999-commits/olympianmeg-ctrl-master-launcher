@@ -20,10 +20,11 @@ attribute vec3 position;
 attribute vec3 color;
 varying vec3 vC;
 uniform vec2 uScale;
+uniform float uPoint;
 void main() {
   vC = color;
   float depth = clamp(position.z * 0.12 - 0.15, -0.95, 0.95);
-  gl_PointSize = 1.5 + max(position.z, 0.0) * 0.35;
+  gl_PointSize = (1.5 + max(position.z, 0.0) * 0.35) * uPoint;
   gl_Position = vec4(position.xy * uScale, depth, 1.0);
 }
 `;
@@ -130,6 +131,7 @@ export function createEngine(canvas) {
   const locPos = gl.getAttribLocation(program, "position");
   const locCol = gl.getAttribLocation(program, "color");
   const locScale = gl.getUniformLocation(program, "uScale");
+  const locPoint = gl.getUniformLocation(program, "uPoint");
 
   function resize() {
     const w = canvas.clientWidth || 300;
@@ -143,6 +145,8 @@ export function createEngine(canvas) {
     // cloud fills the viewport width while keeping the feed's aspect ratio.
     const fit = 1 / ((SAMPLE_W / 2) * 0.14 / 12);
     gl.uniform2f(locScale, fit, fit * aspect);
+    // Bigger frame (maximized) gets bigger points, same cloud.
+    gl.uniform1f(locPoint, Math.min(2.6, Math.max(1, canvas.height / 900)));
   }
   resize();
 
@@ -205,6 +209,7 @@ export function createEngine(canvas) {
     setFeedSource(fn) {
       drawFrame = fn;
     },
+    resize,
     setEffects(fx) {
       effects = { ...fx };
     },

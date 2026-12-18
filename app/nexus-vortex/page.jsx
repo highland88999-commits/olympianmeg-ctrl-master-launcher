@@ -6,6 +6,7 @@ import { RocketIcon, RotateIcon } from "@/lib/hermes-icons";
 import { SATELLITES } from "@/lib/i18n/satellites";
 import { prettifyKey } from "@/lib/tour/itinerary";
 import { pickVortexWraps } from "@/lib/vortex/wraps";
+import { wrapBackground } from "@/lib/nexus-vortex/wraps";
 import { VORTEX_RIDE_MS } from './lib/tube.js';
 import VortexTubeRide from './components/VortexTubeRide.jsx';
 import { supabase } from "@/lib/supabase";
@@ -27,7 +28,11 @@ import {
 // Every registered program is a destination, except the vortex
 // itself — flying to yourself is a circle.
 const DESTINATIONS = SATELLITES.filter((s) => s.key !== 'nexus-vortex')
-  .map((s) => ({ key: s.key, route: s.route, name: prettifyKey(s.key) }));
+  .map((s) => ({ key: s.key, route: s.route, name: prettifyKey(s.key) }))
+  .sort((a, b) => a.name.localeCompare(b.name));
+
+const initials = (name) =>
+  name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 
 export default function NexusVortexPage() {
   const router = useRouter();
@@ -75,7 +80,7 @@ export default function NexusVortexPage() {
       ? DESTINATIONS.filter((d) =>
           d.name.toLowerCase().includes(q) || d.key.toLowerCase().includes(q))
       : DESTINATIONS;
-    return pool.slice(0, 8);
+    return pool; // every program — the list scrolls, nothing hides
   }, [query]);
 
   const beginFlight = useCallback((dest) => {
@@ -118,7 +123,10 @@ export default function NexusVortexPage() {
         <div style={styles.intro}>
           <p style={styles.kicker}>Nexus Vortex</p>
           <h1 style={styles.h1}>Where to?</h1>
-          <p style={styles.sub}>Choose a destination — or let the vortex decide.</p>
+          <p style={styles.sub}>
+            Fast travel for all of Olympus. Pick any program and the vortex
+            flies you there — or let the vortex decide.
+          </p>
           <input
             type="search"
             value={query}
@@ -127,22 +135,28 @@ export default function NexusVortexPage() {
             aria-label="Search destinations"
             style={styles.search}
           />
-          <div style={styles.list} role="listbox" aria-label="Destinations">
+          <p style={styles.count} role="status">
+            {query.trim()
+              ? `${matches.length} of ${DESTINATIONS.length} programs match`
+              : `All ${DESTINATIONS.length} programs — scroll the orbs, or search`}
+          </p>
+          <div style={{ ...styles.list, ...wrapBackground('orb-well', 0.96) }} role="listbox" aria-label="Destinations">
             {matches.map((d) => (
               <button key={d.key} type="button" role="option" aria-selected="false"
-                onClick={() => beginFlight(d)} style={styles.row}>
-                <span>{d.name}</span>
-                <span aria-hidden="true" style={styles.rowArrow}>→</span>
+                onClick={() => beginFlight(d)} style={styles.orbWrap}
+                aria-label={`Fly to ${d.name}`}>
+                <span style={styles.orb} aria-hidden="true">{initials(d.name)}</span>
+                <span style={styles.orbLabel}>{d.name}</span>
               </button>
             ))}
             {matches.length === 0 && (
               <p style={styles.noMatch}>No program matches that — try another word.</p>
             )}
           </div>
-          <button type="button" style={{ ...styles.cta, marginTop: 18 }} onClick={surpriseMe}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
-              <span aria-hidden="true">🎲</span>Surprise me
-            </span>
+          <button type="button" style={{ ...styles.orbWrap, marginTop: 14 }} onClick={surpriseMe}
+            aria-label="Surprise me — random destination">
+            <span style={{ ...styles.orb, ...styles.orbGold }} aria-hidden="true">🎲</span>
+            <span style={styles.orbLabel}>Surprise me</span>
           </button>
           <p style={styles.hint}>The tube spins around you — you stay steady, facing forward.</p>
         </div>
@@ -167,16 +181,14 @@ export default function NexusVortexPage() {
           <p style={styles.portalP}>
             The vortex held steady all the way. Step through when you're ready.
           </p>
-          <button type="button" style={styles.cta} onClick={stepThrough}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
-              <RocketIcon size={18} />Step through
-            </span>
+          <button type="button" style={styles.orbWrap} onClick={stepThrough} aria-label="Step through">
+            <span style={{ ...styles.orb, ...styles.orbGold }} aria-hidden="true"><RocketIcon size={20} /></span>
+            <span style={styles.orbLabel}>Step through</span>
           </button>
           <p style={styles.hint}>
-            <button type="button" onClick={pickAnother} style={styles.linkBtn}>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-                <RotateIcon size={14} />Fly somewhere else
-              </span>
+            <button type="button" onClick={pickAnother} style={styles.orbWrap} aria-label="Fly somewhere else">
+              <span style={styles.orb} aria-hidden="true"><RotateIcon size={18} /></span>
+              <span style={styles.orbLabel}>Fly elsewhere</span>
             </button>
           </p>
         </div>
@@ -194,48 +206,54 @@ const styles = {
   },
   intro: {
     position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column',
-    alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '24px',
+    alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '24px 16px',
     background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.35) 30%, rgba(0,0,0,0.8) 100%), url(/images/nexus-vortex/bg.webp)',
     backgroundSize: 'auto, cover', backgroundPosition: 'center',
   },
   kicker: { letterSpacing: '6px', textTransform: 'uppercase', color: '#ffd700', fontSize: '12px', margin: '0 0 10px' },
   h1: { fontSize: 'clamp(2rem, 6vw, 3.4rem)', margin: '0 0 12px', letterSpacing: '4px', color: '#fff' },
-  sub: { color: '#9aa', fontSize: '1rem', margin: '0 0 24px', lineHeight: 1.6 },
+  sub: { color: '#c8ccd4', fontSize: '0.98rem', margin: '0 0 18px', lineHeight: 1.55, maxWidth: '420px' },
   hint: { color: '#555', fontSize: '0.8rem', marginTop: '16px' },
-  cta: {
-    minHeight: '52px', padding: '0 36px', background: 'transparent', border: '2px solid #ffd700',
-    color: '#ffd700', borderRadius: '999px', cursor: 'pointer', fontSize: '1.05rem',
-    letterSpacing: '2px', textTransform: 'uppercase',
-  },
   search: {
     width: 'min(92vw, 380px)', padding: '12px 18px', marginBottom: '12px',
-    background: 'rgba(0,0,0,0.55)', border: '1px solid rgba(255,215,0,0.35)',
+    background: '#05060a', border: '1px solid rgba(255,215,0,0.35)',
     borderRadius: '999px', color: '#fff', fontSize: '1rem', outline: 'none',
   },
+  count: { color: '#ffd700', fontSize: '0.82rem', letterSpacing: '1px', margin: '0 0 10px' },
+  // Opaque scrolling well: orbs never ghost over the backdrop mid-scroll.
   list: {
-    width: 'min(92vw, 380px)', maxHeight: '38vh', overflowY: 'auto',
-    display: 'flex', flexDirection: 'column', gap: '6px',
+    width: 'min(94vw, 420px)', maxHeight: '42vh', overflowY: 'auto',
+    display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(76px, 1fr))',
+    gap: '10px 4px', padding: '14px 10px', borderRadius: '24px',
+    background: '#05060a', border: '1px solid rgba(255,215,0,0.28)',
+    WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain',
   },
-  row: {
-    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-    width: '100%', padding: '12px 16px', background: 'rgba(0,0,0,0.55)',
-    border: '1px solid rgba(255,255,255,0.12)', borderRadius: '12px',
-    color: '#E0E0E0', fontSize: '0.95rem', cursor: 'pointer', textAlign: 'left',
+  orbWrap: {
+    background: 'none', border: 'none', padding: '2px 0', cursor: 'pointer',
+    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px',
+    fontFamily: 'inherit', WebkitTapHighlightColor: 'transparent',
   },
-  rowArrow: { color: '#ffd700', fontSize: '1.1rem' },
-  noMatch: { color: '#777', fontSize: '0.9rem', textAlign: 'center', margin: '12px 0' },
-  linkBtn: {
-    background: 'none', border: 'none', color: '#9aa', fontSize: '0.85rem',
-    cursor: 'pointer', textDecoration: 'underline', padding: '4px',
+  orb: {
+    width: '54px', height: '54px', borderRadius: '50%', flex: 'none',
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    background: 'radial-gradient(circle at 50% 35%, #1c2440, #05060a 72%)',
+    border: '1px solid rgba(255,215,0,0.55)', color: '#ffd700',
+    fontSize: '0.95rem', fontWeight: 700, letterSpacing: '1px',
+    boxShadow: 'inset 0 0 14px rgba(0,0,0,0.8)',
   },
+  orbGold: { border: '2px solid #ffd700', boxShadow: '0 0 16px rgba(255,215,0,0.45)' },
+  orbLabel: {
+    fontSize: '0.68rem', lineHeight: 1.15, color: '#e8e4d8', textAlign: 'center',
+    maxWidth: '84px', overflowWrap: 'anywhere',
+  },
+  noMatch: { color: '#9aa', fontSize: '0.9rem', textAlign: 'center', margin: '12px 0', gridColumn: '1 / -1' },
   portal: {
     position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
-    width: 'min(92vw, 480px)',
-    background: 'linear-gradient(rgba(4,4,8,0.94), rgba(4,4,8,0.94)), url(/images/nexus-vortex/bg.webp)',
-    backgroundSize: 'auto, cover', backgroundPosition: 'center',
-    border: '2px solid #ffd700', borderRadius: '10px', padding: '36px 28px', textAlign: 'center',
+    width: 'min(92vw, 480px)', background: '#040408',
+    border: '2px solid #ffd700', borderRadius: '24px', padding: '36px 28px', textAlign: 'center',
     boxShadow: '0 0 40px rgba(212,175,55,.25)',
+    display: 'flex', flexDirection: 'column', alignItems: 'center',
   },
   portalH: { color: '#fff', fontSize: '1.5rem', margin: '0 0 12px', letterSpacing: '2px' },
-  portalP: { color: '#9aa', fontSize: '0.92rem', lineHeight: 1.7, margin: '0 0 24px' },
+  portalP: { color: '#c8ccd4', fontSize: '0.92rem', lineHeight: 1.7, margin: '0 0 24px' },
 };

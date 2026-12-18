@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createEngine } from "./symbiote-engine";
 import { paintFeed, SCENES, FEED_W, FEED_H } from "./demo-feed";
+import { wrapBackground, orbFace } from "@/lib/nexus-symbiote/wraps";
 
 /**
  * Nexus Symbiote — a handheld "particle symbiote" that turns any moving
@@ -22,7 +23,6 @@ import { paintFeed, SCENES, FEED_W, FEED_H } from "./demo-feed";
 
 const MATRIX_GLYPHS = "アカサタナハマヤラワ0123456789$#*+=<>/\\|";
 
-const TILE = "/images/apollo-shared/apollo-panel-tile.webp";
 const BG = "/images/nexus-symbiote/nexus-symbiote-bg.webp";
 
 // Inline SVG glyph system (zero image weight) — APOLLO amber/gold treatment.
@@ -43,6 +43,8 @@ const IconRipple = () => (<Ic><circle cx="12" cy="12" r="2.5" /><circle cx="12" 
 const IconPlay = () => (<Ic><path d="M8 5v14l11-7z" fill="currentColor" stroke="none" /></Ic>);
 const IconRec = () => (<Ic><circle cx="12" cy="12" r="6" fill="#ff5f5f" stroke="none" /></Ic>);
 const IconDownload = () => (<Ic><path d="M12 4v12M7 11l5 5 5-5" /><path d="M4 20h16" /></Ic>);
+const IconFull = () => (<Ic gold><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></Ic>);
+const IconSmall = () => (<Ic gold><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /></Ic>);
 const IconInfo = () => (<Ic gold><circle cx="12" cy="12" r="9" /><path d="M12 11v5" /><circle cx="12" cy="8" r="1.2" fill="#ffd97a" stroke="none" /></Ic>);
 const IconBack = () => (<Ic gold><path d="M15 5l-7 7 7 7" /></Ic>);
 const IconSpin = () => (
@@ -50,6 +52,16 @@ const IconSpin = () => (
     strokeLinecap="round" aria-hidden="true" style={{ animation: "nxspin 0.9s linear infinite" }}>
     <path d="M12 3a9 9 0 1 0 9 9" />
   </svg>
+);
+
+// Plain circle orb, label beneath — never a rectangle, never text inside.
+const Orb = ({ icon, label, active, gold, onClick, wrapId, ariaLabel }) => (
+  <button type="button" className="nx-orb-wrap" onClick={onClick}
+    aria-label={ariaLabel || label} aria-pressed={active ? true : undefined}>
+    <span className={`nx-orb${active ? " active" : ""}${gold ? " gold" : ""}`}
+      style={wrapId ? orbFace(wrapId) : undefined}>{icon}</span>
+    <span className="nx-orb-label">{label}</span>
+  </button>
 );
 
 export default function NexusSymbiotePage() {
@@ -62,6 +74,10 @@ export default function NexusSymbiotePage() {
   const [facing, setFacing] = useState("user");
   const [fx, setFx] = useState({ vortex: false, pulse: false, ripple: false });
   const [sceneName, setSceneName] = useState(SCENES[0].name);
+  // Source kind is STATE, not just a ref: the label must flip to YOUR CLIP
+  // the moment an upload lands (a ref read in render never re-renders).
+  const [sourceKind, setSourceKind] = useState("demo");
+  const [maximized, setMaximized] = useState(false);
 
   const matrixRef = useRef(null);
   const rainRef = useRef(null);
@@ -74,6 +90,8 @@ export default function NexusSymbiotePage() {
   const qIdxRef = useRef(0);
   const reducedMotion = useRef(false);
   const recorderRef = useRef(null);
+  const handheldRef = useRef(null);
+  const nativeFsRef = useRef(false);
   const chunksRef = useRef([]);
 
   // ---------- matrix rain on the landing ----------
@@ -206,6 +224,53 @@ export default function NexusSymbiotePage() {
     engineRef.current?.setEffects(fx);
   }, [fx]);
 
+  const setSource = (kind) => {
+    sourceRef.current = { kind };
+    setSourceKind(kind);
+  };
+
+  // ---------- maximize / minimize ----------
+  // Maximize fills the viewport (native fullscreen where the browser
+  // allows it, CSS fill everywhere else — iPhone Safari included).
+  // Minimize drops the .max class and the handheld returns to its exact
+  // loading shape: same width, same radius, same 3/4 screen.
+  const toggleMaximize = async () => {
+    if (maximized) {
+      setMaximized(false);
+      nativeFsRef.current = false;
+      if (document.fullscreenElement) {
+        try { await document.exitFullscreen(); } catch { /* already out */ }
+      }
+      return;
+    }
+    setMaximized(true);
+    const el = handheldRef.current;
+    if (el && el.requestFullscreen) {
+      try {
+        await el.requestFullscreen();
+        nativeFsRef.current = true;
+      } catch { /* CSS fill still maximizes */ }
+    }
+  };
+
+  useEffect(() => {
+    const onFs = () => {
+      if (!document.fullscreenElement && nativeFsRef.current) {
+        nativeFsRef.current = false;
+        setMaximized(false);
+      }
+    };
+    document.addEventListener("fullscreenchange", onFs);
+    return () => document.removeEventListener("fullscreenchange", onFs);
+  }, []);
+
+  // Refit the point cloud to the new frame on maximize/minimize.
+  useEffect(() => {
+    if (!entered) return;
+    const raf = requestAnimationFrame(() => engineRef.current?.resize?.());
+    return () => cancelAnimationFrame(raf);
+  }, [maximized, entered]);
+
   // ---------- feed sources ----------
   const playNextUpload = () => {
     const q = queueRef.current;
@@ -221,7 +286,7 @@ export default function NexusSymbiotePage() {
     stopCamera();
     queueRef.current = files.map((f) => URL.createObjectURL(f));
     qIdxRef.current = 0;
-    sourceRef.current = { kind: "upload" };
+    setSource("upload");
     setCamOn(false);
     playNextUpload();
   };
@@ -246,7 +311,7 @@ export default function NexusSymbiotePage() {
       });
       video.srcObject = stream;
       await video.play();
-      sourceRef.current = { kind: "camera" };
+      setSource("camera");
       setCamOn(true);
     } catch {
       // camera unavailable — stay on the demo feed
@@ -258,7 +323,7 @@ export default function NexusSymbiotePage() {
   const toggleCamera = () => {
     if (camOn) {
       stopCamera();
-      sourceRef.current = { kind: "demo" };
+      setSource("demo");
       setCamOn(false);
     } else {
       startCamera();
@@ -281,7 +346,7 @@ export default function NexusSymbiotePage() {
 
   const useDemo = () => {
     stopCamera();
-    sourceRef.current = { kind: "demo" };
+    setSource("demo");
     setCamOn(false);
     if (videoRef.current) {
       videoRef.current.removeAttribute("src");
@@ -332,47 +397,54 @@ export default function NexusSymbiotePage() {
 
   const toggleFx = (key) => setFx((p) => ({ ...p, [key]: !p[key] }));
 
-  const btn = (active) =>
-    `nx-btn${active ? " active" : ""}`;
-
   return (
     <div className="nx-root">
       <style>{`
         .nx-root { background:#000; color:#fff; min-height:100dvh; font-family:'Courier New',monospace; display:flex; align-items:center; justify-content:center; overflow:hidden; position:relative; }
         .nx-root::before { content:""; position:fixed; inset:0; background:url(${BG}) center/cover; opacity:0.26; pointer-events:none; }
-        .nx-handheld { position:relative; z-index:1; }
         @keyframes nxspin { to { transform: rotate(360deg); } }
-        .nx-landing { position:fixed; inset:0; z-index:50; background:#000; display:flex; flex-direction:column; align-items:center; justify-content:center; cursor:pointer; transition:opacity .5s; }
-        .nx-landing.hidden { opacity:0; pointer-events:none; }
+        /* Landing is one opaque view; it unmounts on enter — no fade ghost. */
+        .nx-landing { position:fixed; inset:0; z-index:50; background:#000; display:flex; flex-direction:column; align-items:center; justify-content:center; cursor:pointer; }
         .nx-landing canvas { position:absolute; inset:0; width:100%; height:100%; }
         .nx-brand { position:relative; text-align:center; padding:0 1rem; }
         .nx-brand h1 { font-size:clamp(1.4rem,6vw,2.2rem); letter-spacing:8px; color:#00ffcc; text-shadow:0 0 18px rgba(0,255,204,.8); margin:0 0 .6rem; }
         .nx-brand p { font-size:.7rem; letter-spacing:5px; opacity:.7; margin:0 0 1.4rem; }
         .nx-brand .tap { font-size:.8rem; letter-spacing:3px; color:#fff; opacity:.85; animation:nx-blink 1.6s infinite; }
         @keyframes nx-blink { 0%,100%{opacity:.85} 50%{opacity:.3} }
-        .nx-handheld { position:relative; width:min(360px,94vw); background-color:#080808; background-image:url(${TILE}); background-size:200px; border-radius:40px; border:1px solid rgba(232,185,60,.35); padding:14px; display:flex; flex-direction:column; box-shadow:0 0 40px rgba(0,0,0,.9), 0 0 60px rgba(232,185,60,.07); overflow:hidden; z-index:1; }
+        /* THE LOADING SHAPE — minimize returns to exactly this frame. */
+        .nx-handheld { position:relative; width:min(360px,94vw); background-color:#080808; border-radius:40px; border:1px solid rgba(232,185,60,.35); padding:14px; display:flex; flex-direction:column; box-shadow:0 0 40px rgba(0,0,0,.9), 0 0 60px rgba(232,185,60,.07); overflow:hidden; z-index:1; }
+        /* Maximized: the same handheld, stretched to the whole viewport. */
+        .nx-handheld.max { position:fixed; inset:0; width:100dvw; height:100dvh; border-radius:0; padding:10px; z-index:55; }
         .nx-rain { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; opacity:.5; z-index:1; }
-        .nx-screen { width:100%; aspect-ratio:3/4; background:#000; border-radius:20px; position:relative; overflow:hidden; margin-bottom:12px; border:1px solid #1a1a1a; z-index:2; }
+        .nx-screen { width:100%; aspect-ratio:3/4; flex:none; background:#000; border-radius:20px; position:relative; overflow:hidden; margin-bottom:12px; border:1px solid rgba(0,255,204,.25); z-index:2; }
+        .nx-handheld.max .nx-screen { flex:1 1 auto; aspect-ratio:auto; min-height:0; border-radius:14px; margin-bottom:8px; }
         .nx-screen canvas { width:100%; height:100%; display:block; }
-        .nx-scene { position:absolute; left:8px; bottom:6px; font-size:.6rem; letter-spacing:2px; color:#00ffcc; opacity:.8; z-index:3; background:rgba(0,0,0,.55); padding:2px 8px; border-radius:6px; }
-        .nx-panel { position:relative; z-index:3; display:flex; flex-direction:column; gap:6px; }
-        .nx-row { display:flex; gap:6px; }
-        .nx-btn { flex:1; background:rgba(5,5,5,.95); border:1px solid #333; color:#00ffcc; padding:11px 2px; border-radius:8px; font-size:10px; font-weight:700; cursor:pointer; text-transform:uppercase; letter-spacing:1px; font-family:inherit; min-height:44px; display:flex; align-items:center; justify-content:center; gap:6px; text-align:center; }
-        .nx-btn:hover { border-color:rgba(232,185,60,.55); }
-        .nx-waking { position:absolute; inset:0; z-index:4; display:flex; flex-direction:column; gap:10px; align-items:center; justify-content:center; background:linear-gradient(rgba(4,3,1,.78), rgba(4,3,1,.82)), url(${BG}); background-size:cover; background-position:center; color:#e8b93c; font-size:.68rem; letter-spacing:3px; }
-        .nx-btn.active { background:#00ffcc; color:#000; box-shadow:0 0 10px rgba(0,255,204,.7); }
-        .nx-btn.gold { border-color:#ffd700; color:#ffd700; width:100%; padding:12px; }
-        .nx-btn.gold.active { background:#ffd700; color:#000; }
-        .nx-btn:disabled { opacity:.45; cursor:default; }
-        .nx-about { position:absolute; inset:0; z-index:10; background-color:rgba(6,4,2,.97); background-image:url(${TILE}); background-size:200px; border-radius:40px; padding:26px 22px; overflow:auto; font-size:.78rem; line-height:1.55; }
+        .nx-scene { position:absolute; left:8px; bottom:8px; font-size:.6rem; letter-spacing:2px; color:#00ffcc; z-index:3; background:#02120d; padding:3px 9px; border-radius:999px; border:1px solid rgba(0,255,204,.35); }
+        .nx-full-orb { position:absolute; top:8px; right:8px; z-index:5; }
+        .nx-panel { position:relative; z-index:3; display:flex; flex-direction:column; gap:4px; border-radius:24px; padding:10px 6px 6px; border:1px solid rgba(232,185,60,.22); }
+        .nx-row { display:flex; gap:2px; justify-content:space-around; }
+        /* Plain circle orbs, label beneath. */
+        .nx-orb-wrap { background:none; border:none; padding:2px 0; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:3px; font-family:inherit; -webkit-tap-highlight-color:transparent; }
+        .nx-orb { width:52px; height:52px; border-radius:50%; border:1px solid rgba(0,255,204,.45); color:#00ffcc; background-color:#050505; display:flex; align-items:center; justify-content:center; box-shadow:inset 0 0 12px rgba(0,0,0,.75); }
+        .nx-orb.gold { border-color:rgba(255,217,122,.65); color:#ffd97a; }
+        .nx-orb.active { background-color:#00ffcc; color:#000; box-shadow:0 0 14px rgba(0,255,204,.75); }
+        .nx-orb:active { transform:scale(.94); box-shadow:0 0 16px rgba(0,255,204,.9); }
+        .nx-orb-label { font-size:9px; font-weight:700; letter-spacing:1px; text-transform:uppercase; color:#c9f5e9; text-align:center; line-height:1.1; }
+        .nx-full-orb .nx-orb { width:48px; height:48px; background-color:rgba(2,18,13,.92); }
+        .nx-full-orb .nx-orb-label { background:#02120d; border-radius:999px; padding:1px 7px; border:1px solid rgba(255,217,122,.4); color:#ffd97a; }
+        .nx-waking { position:absolute; inset:0; z-index:4; display:flex; flex-direction:column; gap:10px; align-items:center; justify-content:center; background:#040301; color:#e8b93c; font-size:.68rem; letter-spacing:3px; }
+        /* About is a single opaque keyed view — no translucent ghost text. */
+        .nx-about { position:absolute; inset:0; z-index:10; background-color:#080604; border-radius:inherit; padding:26px 22px; overflow:auto; font-size:.78rem; line-height:1.55; }
         .nx-about h2 { color:#00ffcc; font-size:1rem; letter-spacing:3px; margin:0 0 .8rem; }
-        .nx-about p { margin:0 0 .7rem; opacity:.9; }
-        .nx-about .close { margin-top:1rem; }
+        .nx-about p { margin:0 0 .7rem; color:#f2ead8; }
+        .nx-about .close-row { display:flex; justify-content:center; margin-top:1rem; }
         @media (prefers-reduced-motion: reduce) { .nx-brand .tap { animation:none; } }
       `}</style>
 
+      {!entered && (
       <div
-        className={`nx-landing${entered ? " hidden" : ""}`}
+        className="nx-landing"
+        style={wrapBackground("landing-plate", 0.9)}
         onClick={() => setEntered(true)}
         role="button"
         aria-label="Enter Nexus Symbiote"
@@ -386,11 +458,14 @@ export default function NexusSymbiotePage() {
           <div className="tap">TAP TO WAKE IT</div>
         </div>
       </div>
+      )}
 
       {entered && (
-        <div className="nx-handheld">
+        <div ref={handheldRef} key="handheld"
+          className={`nx-handheld${maximized ? " max" : ""}`}
+          style={wrapBackground("handheld-shell", 0.96)}>
           <canvas ref={rainRef} className="nx-rain" aria-hidden="true" />
-          <div className="nx-screen">
+          <div className="nx-screen" style={wrapBackground("screen-frame", 0.97)}>
             <canvas ref={mainRef} aria-label="Symbiote particle cloud" />
             {camLoading && (
               <div className="nx-waking" role="status">
@@ -399,61 +474,42 @@ export default function NexusSymbiotePage() {
               </div>
             )}
             <div className="nx-scene">
-              {sourceRef.current.kind === "demo" ? `DEMO · ${sceneName}` : sourceRef.current.kind === "camera" ? "LIVE CAMERA" : "YOUR CLIP"}
+              {sourceKind === "demo" ? `DEMO · ${sceneName}` : sourceKind === "camera" ? "LIVE CAMERA" : "YOUR CLIP"}
+            </div>
+            <div className="nx-full-orb">
+              <Orb icon={maximized ? <IconSmall /> : <IconFull />}
+                label={maximized ? "Small" : "Full"} gold
+                wrapId={maximized ? "small-orb" : "full-orb"}
+                ariaLabel={maximized ? "Minimize back to the handheld frame" : "Maximize the video fullscreen"}
+                onClick={toggleMaximize} />
             </div>
           </div>
-          <div className="nx-panel">
+          <div className="nx-panel" style={wrapBackground("panel-plate", 0.96)}>
             <div className="nx-row">
-              <label htmlFor="nx-upload" className={btn(false)}>
-                <IconUpload />Upload
+              <label htmlFor="nx-upload" className="nx-orb-wrap" aria-label="Upload your clip">
+                <span className="nx-orb" style={orbFace("upload-orb")}><IconUpload /></span>
+                <span className="nx-orb-label">Upload</span>
               </label>
-              <button className={btn(camOn)} onClick={toggleCamera}>
-                <IconCam />Cam
-              </button>
-              <button className={btn(false)} onClick={flipCamera} aria-label="Flip camera">
-                <IconFlip />Flip
-              </button>
-              <button className={btn(micOn)} onClick={toggleMic}>
-                <IconMic />Mic
-              </button>
+              <Orb icon={<IconCam />} label="Cam" active={camOn} wrapId="cam-orb" onClick={toggleCamera} />
+              <Orb icon={<IconFlip />} label="Flip" ariaLabel="Flip camera" onClick={flipCamera} />
+              <Orb icon={<IconMic />} label="Mic" active={micOn} onClick={toggleMic} />
             </div>
             <div className="nx-row">
-              <button
-                className={btn(fx.vortex)}
-                onClick={() => toggleFx("vortex")}
-              >
-                <IconVortex />Vortex
-              </button>
-              <button
-                className={btn(fx.pulse)}
-                onClick={() => toggleFx("pulse")}
-              >
-                <IconPulse />Pulse
-              </button>
-              <button
-                className={btn(fx.ripple)}
-                onClick={() => toggleFx("ripple")}
-              >
-                <IconRipple />Ripple
-              </button>
+              <Orb icon={<IconVortex />} label="Vortex" active={fx.vortex} wrapId="fx-orb" onClick={() => toggleFx("vortex")} />
+              <Orb icon={<IconPulse />} label="Pulse" active={fx.pulse} wrapId="fx-orb" onClick={() => toggleFx("pulse")} />
+              <Orb icon={<IconRipple />} label="Ripple" active={fx.ripple} wrapId="fx-orb" onClick={() => toggleFx("ripple")} />
+              <Orb icon={<IconPlay />} label="Demo" active={sourceKind === "demo"} ariaLabel="Demo feed" onClick={useDemo} />
             </div>
             <div className="nx-row">
-              <button className={btn(false)} onClick={useDemo}>
-                <IconPlay />Demo feed
-              </button>
-              <button className={btn(recState === "recording")} onClick={toggleRecord}>
-                {recState === "idle" && (<><IconRec />Record</>)}
-                {recState === "recording" && (<><IconRec />Stop</>)}
-                {recState === "ready" && (<><IconDownload />Download</>)}
-              </button>
+              <Orb icon={recState === "ready" ? <IconDownload /> : <IconRec />}
+                label={recState === "idle" ? "Record" : recState === "recording" ? "Stop" : "Save"}
+                active={recState === "recording"} wrapId="record-orb" onClick={toggleRecord} />
+              <Orb icon={<IconInfo />} label="What is this?" gold ariaLabel="What is this?" onClick={() => setShowAbout(true)} />
             </div>
-            <button className="nx-btn gold" onClick={() => setShowAbout(true)}>
-              <IconInfo />What is this?
-            </button>
           </div>
 
           {showAbout && (
-            <div className="nx-about" role="dialog" aria-label="About Nexus Symbiote">
+            <div className="nx-about" key="about" role="dialog" aria-label="About Nexus Symbiote" style={wrapBackground("about-plate", 0.97)}>
               <h2>POINT-CLOUD ART</h2>
               <p>
                 The symbiote turns any moving image into a living cloud of
@@ -471,17 +527,17 @@ export default function NexusSymbiotePage() {
                 through it. <strong>Cam</strong> uses your camera.
                 <strong>Vortex / Pulse / Ripple</strong> bend the cloud.
                 <strong>Record</strong> saves what you see as a video file.
+                The <strong>Full</strong> orb top-right makes the video fill
+                your screen; <strong>Small</strong> brings it back to this
+                handheld frame, exactly as it loaded.
               </p>
               <p>
                 Everything runs on your device. No accounts, no uploads to
                 anyone, no tracking.
               </p>
-              <button
-                className="nx-btn gold close"
-                onClick={() => setShowAbout(false)}
-              >
-                <IconBack />Back to the symbiote
-              </button>
+              <div className="close-row">
+                <Orb icon={<IconBack />} label="Back" gold ariaLabel="Back to the symbiote" onClick={() => setShowAbout(false)} />
+              </div>
               {/* Safari bottom-bar clearance */}
               <div aria-hidden="true" className="player-clear shrink-0" />
             </div>
