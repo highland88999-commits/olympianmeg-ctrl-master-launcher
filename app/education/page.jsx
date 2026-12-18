@@ -7,6 +7,17 @@
 // invents an institution, and it never takes the application: Visit
 // always opens the institution's own site in a new tab.
 //
+// Interactive suite (lib/education/interactive.js), same as Business
+// Services: a guided finder (step questions -> matched schools with
+// reasons), a saved shortlist, side-by-side compare of up to 3,
+// per-school application checklists, and deadline reminders.
+// Shortlist/compare/checklists/reminders persist in this browser's
+// localStorage only — there is no account table for this directory,
+// so nothing is claimed to sync. The directory states NO application
+// deadlines, fees or admission rules, so none are invented: a
+// reminder is a date the user found on the institution's official
+// site and set themselves, exportable as a calendar (.ics) file.
+//
 // Data comes from the contracted API routes:
 //   GET  /api/education/sources        -> the source registry (array)
 //   GET  /api/education/search?...     -> { results[], sources[] }; takes
@@ -24,15 +35,17 @@
 // curriculum, so they show for any field you pick — the page says so
 // next to the field picker. College Scorecard joins the search once its
 // free key is set on the server; until then US coverage is the bundled
-// universities.
+// universities. Staged sources are shown with their exact gap.
 //
 // Below the search, the original Education space is kept: Miles'
 // embark referral at the top of that section, and the Olympus learning
 // links (lessons, Alexandria, Playbook, IQ Test, Meet the Gods, News).
 //
-// Laws: plain English throughout, normal flow layout (no-overlap),
-// thumb-friendly buttons at phone widths. The circle-orb law is for
-// game screens only — this is a utility, so normal buttons are fine.
+// Laws: plain English, normal flow layout (no-overlap at 390px),
+// tabular digits, expandable cards instead of a wall of text, plain
+// circle orbs with labels beneath for every action. Single opaque
+// view per section, keyed on change, no transitions — text can never
+// ghost-double during a step, tab or results change.
 
 'use client';
 
@@ -40,6 +53,27 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { LEVELS, levelImageSrc, BACKGROUND_IMAGE_SRC } from '@/lib/education/levels.js';
 import { FIELDS, fieldForKeywords, fieldById } from '@/lib/education/fields.js';
+import {
+  COMPARE_MAX,
+  FINDER_QUESTIONS,
+  addReminder,
+  applicationChecklist,
+  buildReminderICS,
+  checklistProgress,
+  compareEntries,
+  daysUntil,
+  isValidISODate,
+  makeReminder,
+  matchEntries,
+  pruneEntries,
+  pruneReminders,
+  removeReminder,
+  sortedReminders,
+  toggleChecklistItem,
+  toggleCompareEntry,
+  toggleEntry,
+} from '@/lib/education/interactive.js';
+import { wrapBackground } from '@/lib/education/wraps.js';
 
 // --- constants ------------------------------------------------------------
 
@@ -58,7 +92,11 @@ const RADIUS_OPTIONS = [
   { id: 'anywhere', km: null, scope: 'anywhere', label: 'Abroad / anywhere' },
 ];
 
-const SAVED_KEY = 'olympus:education:saved';
+const SHORTLIST_KEY = 'olympus:education:shortlist';
+const COMPARE_KEY = 'olympus:education:compare';
+const CHECKLIST_KEY = 'olympus:education:checklists';
+const REMINDERS_KEY = 'olympus:education:reminders';
+const LEGACY_SAVED_KEY = 'olympus:education:saved';
 
 // Miles' affiliate referral code — set to his real code once confirmed.
 const MILES_REFERRAL_CODE = 'MILES';
@@ -110,6 +148,22 @@ const OLYMPUS_OPTIONS = [
 
 // --- small pure helpers ---------------------------------------------------
 
+function loadJSON(key, fallback) {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch { return fallback; }
+}
+function saveJSON(key, value) {
+  try { window.localStorage.setItem(key, JSON.stringify(value)); } catch { /* ignore */ }
+}
+
+function todayISO() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 function haversineKm(a, b) {
   if (!a || !b || a.lat == null || b.lat == null) return null;
   const R = 6371;
@@ -142,6 +196,44 @@ function levelLabel(id) {
   return found ? found.label : id;
 }
 
+// --- circle orb action ------------------------------------------------------
+// Plain circle orb, glyph inside, label beneath — every action on the
+// page. No rectangles.
+
+function Orb({ label, glyph, onClick, href, active, disabled, 'data-testid': testId, ariaLabel }) {
+  const orbStyle = active ? styles.orbActive : styles.orb;
+  const inner = href ? (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      data-testid={testId}
+      aria-label={ariaLabel || label}
+      style={orbStyle}
+    >
+      {glyph}
+    </a>
+  ) : (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      data-testid={testId}
+      aria-label={ariaLabel || label}
+      aria-pressed={active != null ? Boolean(active) : undefined}
+      style={{ ...orbStyle, opacity: disabled ? 0.45 : 1 }}
+    >
+      {glyph}
+    </button>
+  );
+  return (
+    <span style={styles.orbWrap}>
+      {inner}
+      <span style={styles.orbLabel}>{label}</span>
+    </span>
+  );
+}
+
 // --- page -----------------------------------------------------------------
 
 export default function EducationPage() {
@@ -168,7 +260,12 @@ export default function EducationPage() {
   const [searchError, setSearchError] = useState('');
   const [hasSearched, setHasSearched] = useState(false);
 
-  const [savedIds, setSavedIds] = useState([]);
+  const [shortlist, setShortlist] = useState([]);
+  const [compare, setCompare] = useState([]);
+  const [checklists, setChecklists] = useState({});
+  const [reminders, setReminders] = useState([]);
+  const [compareFull, setCompareFull] = useState(false);
+  const [today, setToday] = useState('');
   const [copied, setCopied] = useState(false);
   const geoRef = useRef(null); // geocodePlace from lib/education/geo.js, when present
 
@@ -205,15 +302,31 @@ export default function EducationPage() {
     return () => { alive = false; };
   }, []);
 
-  // Saved entries, from this device only.
+  // Shortlist / compare / checklists / reminders, from this browser only.
   useEffect(() => {
-    try {
-      const saved = JSON.parse(window.localStorage.getItem(SAVED_KEY) || '[]');
-      if (Array.isArray(saved)) setSavedIds(saved);
-    } catch {
-      /* private mode / no storage — the page still works */
-    }
+    setShortlist(pruneEntries(loadJSON(SHORTLIST_KEY, [])));
+    setCompare(pruneEntries(loadJSON(COMPARE_KEY, [])).slice(0, COMPARE_MAX));
+    setChecklists(loadJSON(CHECKLIST_KEY, {}));
+    setReminders(pruneReminders(loadJSON(REMINDERS_KEY, [])));
+    setToday(todayISO());
   }, []);
+
+  // Legacy saved ids (pre-suite builds stored ids only): when a search
+  // returns one of them, snapshot it into the shortlist so it is not lost.
+  useEffect(() => {
+    if (!results.length) return;
+    const legacy = loadJSON(LEGACY_SAVED_KEY, []);
+    if (!Array.isArray(legacy) || !legacy.length) return;
+    setShortlist((prev) => {
+      const have = new Set(prev.map((e) => e.id));
+      const add = results.filter((e) => legacy.includes(e.id) && !have.has(e.id));
+      if (!add.length) return prev;
+      const next = pruneEntries([...prev, ...add]);
+      saveJSON(SHORTLIST_KEY, next);
+      saveJSON(LEGACY_SAVED_KEY, legacy.filter((id) => !add.some((e) => e.id === id)));
+      return next;
+    });
+  }, [results]);
 
   const liveSourceCount = useMemo(
     () => (sources || []).filter((s) => s.status === 'live').length,
@@ -275,9 +388,11 @@ export default function EducationPage() {
       setResults(list);
       setResultSources(Array.isArray(data.sources) ? data.sources : []);
       setHasSearched(true);
+      return list;
     } catch (e) {
       setSearchError('Education search is not live yet — the sources are still being connected. Your filters stay on this page; try again once it is wired up.');
       setResults([]);
+      return [];
     } finally {
       setSearching(false);
     }
@@ -359,15 +474,58 @@ export default function EducationPage() {
     if (hasSearched) runSearch({ centre: { ...DEFAULT_CENTRE, from: 'default' } });
   }, [hasSearched, runSearch]);
 
-  // --- saved entries ---------------------------------------------------------------
+  // --- shortlist / compare / checklist / reminders ---------------------------
 
-  const toggleSave = useCallback((entryId) => {
-    setSavedIds((prev) => {
-      const next = prev.includes(entryId) ? prev.filter((id) => id !== entryId) : [...prev, entryId];
-      try { window.localStorage.setItem(SAVED_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+  const toggleSave = useCallback((entry) => {
+    setShortlist((prev) => {
+      const next = toggleEntry(prev, entry);
+      saveJSON(SHORTLIST_KEY, next);
       return next;
     });
   }, []);
+
+  const toggleComparePick = useCallback((entry) => {
+    setCompare((prev) => {
+      const { list, full } = toggleCompareEntry(prev, entry);
+      setCompareFull(full);
+      saveJSON(COMPARE_KEY, list);
+      return list;
+    });
+  }, []);
+
+  const toggleCheck = useCallback((entryId, itemId) => {
+    setChecklists((prev) => {
+      const next = toggleChecklistItem(prev, entryId, itemId);
+      saveJSON(CHECKLIST_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const saveReminder = useCallback((entry, date, label) => {
+    const reminder = makeReminder(entry, date, label);
+    if (!reminder) return false;
+    setReminders((prev) => {
+      const next = addReminder(prev, reminder);
+      saveJSON(REMINDERS_KEY, next);
+      return next;
+    });
+    return true;
+  }, []);
+
+  const deleteReminder = useCallback((id) => {
+    setReminders((prev) => {
+      const next = removeReminder(prev, id);
+      saveJSON(REMINDERS_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const cardProps = {
+    shortlist, compare, checklists,
+    onToggleSave: toggleSave, onToggleCompare: toggleComparePick,
+    onToggleCheck: toggleCheck, onSaveReminder: saveReminder,
+    centre, radiusId,
+  };
 
   // --- Miles referral ---------------------------------------------------------------
 
@@ -407,16 +565,28 @@ export default function EducationPage() {
           </p>
         </header>
 
+        <GuidedFinder
+          {...cardProps}
+          searching={searching}
+          onFind={async (answers) => {
+            const lvl = answers.level === 'all' ? '' : answers.level;
+            const fld = answers.field === 'all' ? '' : answers.field;
+            const rad = answers.distance || 'anywhere';
+            setLevel(lvl);
+            setField(fld);
+            setRadiusId(rad);
+            return runSearch({ level: lvl, field: fld, radiusId: rad, keyword: '' });
+          }}
+        />
+
         {/* Location + radius */}
         <section style={styles.card} aria-label="Where to search">
           <h2 style={styles.h2}>Where to search</h2>
           <p style={styles.centreLabel} data-testid="centre-label">{centreLabel}</p>
-          <div style={styles.row}>
-            <button type="button" data-testid="use-my-location" onClick={useMyLocation} style={styles.buttonPrimary}>
-              Use my location
-            </button>
+          <div style={styles.orbRow}>
+            <Orb label="Use my location" glyph="◎" data-testid="use-my-location" onClick={useMyLocation} />
             {centre.from !== 'default' ? (
-              <button type="button" onClick={resetCentre} style={styles.buttonGhost}>Back to Redwater, AB</button>
+              <Orb label="Back to Redwater, AB" glyph="⌂" onClick={resetCentre} />
             ) : null}
           </div>
           {geoError ? <p role="status" style={styles.note}>{geoError}</p> : null}
@@ -432,7 +602,7 @@ export default function EducationPage() {
                 placeholder="e.g. Edmonton, AB or T0A 2W0"
                 style={{ ...styles.input, flex: 1 }}
               />
-              <button type="button" data-testid="apply-place" onClick={applyPlace} style={styles.button}>Go</button>
+              <Orb label="Go" glyph="→" data-testid="apply-place" onClick={applyPlace} />
             </span>
           </label>
           {placeNote ? <p role="status" style={styles.note}>{placeNote}</p> : null}
@@ -462,7 +632,7 @@ export default function EducationPage() {
             Keywords
             <input
               data-testid="search-keywords"
-              type="text"
+              type="search"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } }}
@@ -500,6 +670,10 @@ export default function EducationPage() {
           </div>
           <p style={styles.note}>
             K-12 schools teach the full curriculum, so they show for any field you pick.
+            Save anything that fits to your shortlist, compare up to {COMPARE_MAX} side
+            by side, and tick off each school’s checklist as you read its official
+            site. Your shortlist, checklists and reminders are kept in this browser
+            only — they do not sync to an account.
           </p>
           {level ? (
             <p style={styles.note}>
@@ -513,20 +687,27 @@ export default function EducationPage() {
               {' '}<button type="button" onClick={() => { setField(''); if (hasSearched) runSearch({ field: '' }); }} style={styles.linkButton}>clear</button>
             </p>
           ) : null}
-          <button
-            type="button"
-            data-testid="search-button"
-            onClick={() => runSearch()}
-            disabled={searching}
-            style={styles.buttonPrimary}
-          >
-            {searching ? 'Searching…' : 'Search'}
-          </button>
+          <div style={styles.orbRow}>
+            <Orb
+              label={searching ? 'Searching…' : 'Search'}
+              glyph="⌕"
+              data-testid="search-button"
+              onClick={() => runSearch()}
+              disabled={searching}
+              active
+            />
+          </div>
           {searchError ? <p role="alert" style={styles.error}>{searchError}</p> : null}
         </section>
 
-        {/* Results */}
-        <section style={styles.card} aria-label="Results" id="education-results">
+        {/* Results — single opaque view, keyed so a new search replaces
+            the old text outright instead of painting over it. */}
+        <section
+          key={`results-${hasSearched}-${results.length}-${searching}`}
+          style={styles.card}
+          aria-label="Results"
+          id="education-results"
+        >
           <h2 style={styles.h2}>
             {hasSearched ? `${results.length} result${results.length === 1 ? '' : 's'}` : 'Results'}
           </h2>
@@ -537,24 +718,49 @@ export default function EducationPage() {
           ) : null}
 
           {!hasSearched && !searching ? (
-            <p style={styles.note}>Search above, or pick a level below, to see real schools and programs from the live sources.</p>
+            <p style={styles.note}>Answer the finder above, search, or pick a level below, to see real schools and programs from the live sources.</p>
           ) : null}
           {hasSearched && results.length === 0 && !searching && !searchError ? (
-            <p style={styles.note}>Nothing matched — try widening the distance, clearing the level or field, or a different keyword.</p>
+            <div style={{ ...styles.empty, ...wrapBackground('empty-results') }} data-testid="empty-results">
+              <p style={styles.note}>Nothing matched — try widening the distance, clearing the level or field, or a different keyword.</p>
+            </div>
           ) : null}
           <div data-testid="results-list">
             {results.map((entry) => (
-              <ResultRow
-                key={entry.id}
-                entry={entry}
-                centre={centre}
-                radiusId={radiusId}
-                saved={savedIds.includes(entry.id)}
-                onToggleSave={() => toggleSave(entry.id)}
-              />
+              <ResultCard key={entry.id} entry={entry} {...cardProps} />
             ))}
           </div>
         </section>
+
+        {/* Shortlist */}
+        <section style={{ ...styles.card, ...wrapBackground('shortlist-panel') }} aria-label="Your shortlist">
+          <h2 style={styles.h2} data-testid="shortlist-count">
+            Your shortlist ({shortlist.length})
+          </h2>
+          {shortlist.length === 0 ? (
+            <div style={{ ...styles.empty, ...wrapBackground('empty-shortlist') }} data-testid="empty-shortlist">
+              <p style={styles.note}>
+                Nothing saved yet. Tap the Save orb on any school and it will
+                wait for you here — in this browser only.
+              </p>
+            </div>
+          ) : (
+            <div data-testid="shortlist-list">
+              {shortlist.map((entry) => (
+                <ResultCard key={entry.id} entry={entry} {...cardProps} />
+              ))}
+            </div>
+          )}
+          {compareFull ? (
+            <p style={styles.resNote} data-testid="compare-full">
+              Compare holds {COMPARE_MAX} at a time — remove one to add another.
+            </p>
+          ) : null}
+        </section>
+
+        <ComparePanel compare={compare} onToggleCompare={toggleComparePick} />
+
+        <RemindersPanel reminders={reminders} today={today} onDelete={deleteReminder} />
 
         {/* Browse by level */}
         <section style={styles.card} aria-label="Browse by level">
@@ -567,6 +773,7 @@ export default function EducationPage() {
                 type="button"
                 data-testid={`level-${lvl.id}`}
                 onClick={() => searchLevel(lvl.id)}
+                aria-pressed={level === lvl.id}
                 style={level === lvl.id ? styles.levelActive : styles.level}
               >
                 {levelImageSrc(lvl.id) ? (
@@ -605,7 +812,7 @@ export default function EducationPage() {
                 ) : null}
               </div>
               {src.url ? (
-                <a href={src.url} target="_blank" rel="noopener noreferrer" style={styles.linkButton}>Visit</a>
+                <Orb label="Visit" glyph="↗" href={src.url} ariaLabel={`Visit ${src.name}`} />
               ) : null}
             </div>
           ))}
@@ -622,13 +829,14 @@ export default function EducationPage() {
             <p style={styles.note}>
               New here? Create your account through Miles&apos; referral link and start your journey with the family.
             </p>
-            <button
-              type="button"
-              onClick={embark}
-              style={styles.buttonPrimary}
-            >
-              {copied ? 'Link copied ✓' : 'Create account'}
-            </button>
+            <div style={styles.orbRowCenter}>
+              <Orb
+                label={copied ? 'Link copied ✓' : 'Create account'}
+                glyph="Ω"
+                onClick={embark}
+                active
+              />
+            </div>
           </div>
 
           <div style={styles.olympusGrid}>
@@ -646,9 +854,211 @@ export default function EducationPage() {
   );
 }
 
-// --- one result row ------------------------------------------------------------
+// --- guided finder -----------------------------------------------------------
 
-function ResultRow({ entry, centre, radiusId, saved, onToggleSave }) {
+function GuidedFinder({ onFind, searching, ...cardProps }) {
+  const [step, setStep] = useState(0);
+  const [answers, setAnswers] = useState({});
+  const [done, setDone] = useState(false);
+  const [matches, setMatches] = useState([]);
+  const question = FINDER_QUESTIONS[step];
+
+  const pick = async (value) => {
+    const next = { ...answers, [question.id]: value };
+    setAnswers(next);
+    if (step + 1 >= FINDER_QUESTIONS.length) {
+      setDone(true);
+      const list = await onFind(next);
+      setMatches(matchEntries(next, list).slice(0, 8));
+    } else {
+      setStep(step + 1);
+    }
+  };
+  const restart = () => { setAnswers({}); setStep(0); setDone(false); setMatches([]); };
+
+  return (
+    <section style={{ ...styles.card, ...wrapBackground('finder-hero') }} aria-label="Guided finder" data-testid="guided-finder">
+      <h2 style={styles.h2}>Not sure where to start?</h2>
+      <p style={styles.note}>
+        Answer {FINDER_QUESTIONS.length} short questions and we will match you with
+        the schools that fit — with the reason for each match.
+      </p>
+      <div style={styles.orbRow} aria-hidden="true">
+        {FINDER_QUESTIONS.map((q, i) => (
+          <span
+            key={q.id}
+            style={done || i < step ? styles.stepOrbDone : i === step ? styles.stepOrbActive : styles.stepOrb}
+          >
+            {i + 1}
+          </span>
+        ))}
+      </div>
+      {/* One step view at a time, keyed by step: the old question is
+          unmounted before the new one paints — no ghost double-text. */}
+      {!done && question ? (
+        <div key={`finder-step-${question.id}`} data-testid={`finder-step-${question.id}`}>
+          <p style={styles.finderPrompt}>
+            Step {step + 1} of {FINDER_QUESTIONS.length} — {question.prompt}
+          </p>
+          <div style={styles.chipRow}>
+            {question.options.map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                data-testid={`finder-${question.id}-${o.value}`}
+                onClick={() => pick(o.value)}
+                aria-pressed={answers[question.id] === o.value}
+                style={answers[question.id] === o.value ? styles.chipActive : styles.chip}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+          <div style={styles.orbRow}>
+            {step > 0 ? <Orb label="Back" glyph="←" onClick={() => setStep(step - 1)} /> : null}
+            {step > 0 ? <Orb label="Start over" glyph="↺" onClick={restart} /> : null}
+          </div>
+        </div>
+      ) : null}
+      {done ? (
+        <div key="finder-results" data-testid="finder-results">
+          <p style={styles.finderPrompt}>
+            {searching ? 'Searching…' : `${matches.length} best matches for you`}
+          </p>
+          {!searching && matches.length === 0 ? (
+            <p style={styles.note}>Nothing in the directory fits those answers yet — try a wider distance or any level. Preschool has no entries yet; licensed child-care data is still staged (see Sources).</p>
+          ) : matches.map(({ entry, reasons }) => (
+            <div key={entry.id}>
+              <p style={styles.reasons} data-testid={`finder-reasons-${entry.id}`}>
+                {reasons.join(' ')}
+              </p>
+              <ResultCard entry={entry} {...cardProps} />
+            </div>
+          ))}
+          <div style={styles.orbRow}>
+            <Orb label="Answer again" glyph="↺" onClick={restart} />
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+// --- compare -----------------------------------------------------------------
+
+function ComparePanel({ compare, onToggleCompare }) {
+  const { entries, rows } = useMemo(() => compareEntries(compare), [compare]);
+  return (
+    <section style={{ ...styles.card, ...wrapBackground('compare-panel') }} aria-label="Compare saved schools" data-testid="compare-panel">
+      <h2 style={styles.h2}>Compare side by side ({entries.length} of {COMPARE_MAX})</h2>
+      {entries.length < 2 ? (
+        <p style={styles.note}>
+          Tap the Compare orb on two or three schools and they will line up
+          here, field by field. Anything this directory does not state —
+          deadlines and fees included — is marked “not stated” rather than
+          guessed.
+        </p>
+      ) : (
+        <div style={styles.tableScroll}>
+          <table style={styles.table} data-testid="compare-table">
+            <thead>
+              <tr>
+                <th style={styles.th} scope="col"> </th>
+                {entries.map((e) => (
+                  <th key={e.id} style={styles.th} scope="col">
+                    {e.name}
+                    <div style={styles.orbRow}>
+                      <Orb label="Official site" glyph="↗" href={e.url} ariaLabel={`Official site of ${e.name}`} />
+                      <Orb label="Remove" glyph="×" onClick={() => onToggleCompare(e)} />
+                    </div>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.label}>
+                  <th style={styles.rowHead} scope="row">{row.label}</th>
+                  {row.values.map((v, i) => (
+                    <td key={entries[i].id} style={styles.td}>{v}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// --- deadline reminders --------------------------------------------------------
+
+function RemindersPanel({ reminders, today, onDelete }) {
+  const facts = useMemo(() => (today ? sortedReminders(reminders, today) : []), [reminders, today]);
+  const downloadICS = (reminder) => {
+    const blob = new Blob([buildReminderICS(reminder)], { type: 'text/calendar' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${reminder.id}.ics`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+  return (
+    <section style={{ ...styles.card, ...wrapBackground('deadline-panel') }} aria-label="Deadline reminders" data-testid="reminders-panel">
+      <h2 style={styles.h2}>Your deadline reminders ({facts.length})</h2>
+      <p style={styles.note}>
+        This directory states no application deadlines, so we never invent
+        one. Find the date on the school’s official site, open its card,
+        and set your own reminder — it is kept in this browser only, and
+        you can save it to your own calendar with its calendar file. This
+        page sends no notifications.
+      </p>
+      {facts.length === 0 ? (
+        <p style={styles.note}>No reminders set yet.</p>
+      ) : facts.map((reminder) => {
+        const days = daysUntil(reminder, today);
+        const when = reminder.status === 'passed'
+          ? `Passed ${Math.abs(days)} day${Math.abs(days) === 1 ? '' : 's'} ago`
+          : reminder.status === 'today'
+            ? 'Today'
+            : `In ${days} day${days === 1 ? '' : 's'}`;
+        return (
+          <article key={reminder.id} style={styles.deadline} data-testid={`reminder-${reminder.id}`}>
+            <p style={styles.deadlineTop}>
+              <span style={reminder.status === 'passed' ? styles.badgePassed : styles.badgeSoon}>{when}</span>
+              <strong style={styles.deadlineDate}>{reminder.date}</strong>
+              <span>{reminder.name}</span>
+            </p>
+            <p style={styles.resultMeta}>{reminder.label}</p>
+            <div style={styles.orbRow}>
+              <Orb
+                label="Add to my calendar (.ics)"
+                glyph="▦"
+                data-testid={`ics-${reminder.id}`}
+                onClick={() => downloadICS(reminder)}
+              />
+              <Orb label="Official site" glyph="↗" href={reminder.url} ariaLabel={`Official site of ${reminder.name}`} />
+              <Orb label="Delete reminder" glyph="×" data-testid={`delete-reminder-${reminder.id}`} onClick={() => onDelete(reminder.id)} />
+            </div>
+          </article>
+        );
+      })}
+    </section>
+  );
+}
+
+// --- one result card (expandable) --------------------------------------------
+
+function ResultCard({
+  entry, centre, radiusId, shortlist, compare, checklists,
+  onToggleSave, onToggleCompare, onToggleCheck, onSaveReminder,
+}) {
+  const [open, setOpen] = useState(false);
+  const [reminderDate, setReminderDate] = useState('');
+  const [reminderLabel, setReminderLabel] = useState('');
+  const [reminderNote, setReminderNote] = useState('');
   const distKm = entry.location && entry.location.lat != null && centre && centre.lat != null
     ? haversineKm(centre, entry.location)
     : null;
@@ -661,6 +1071,22 @@ function ResultRow({ entry, centre, radiusId, saved, onToggleSave }) {
   const fieldLabels = (entry.fields || [])
     .map((f) => (FIELDS.find((x) => x.id === f) || {}).label || f)
     .filter(Boolean);
+  const saved = shortlist.some((e) => e.id === entry.id);
+  const comparing = compare.some((e) => e.id === entry.id);
+  const progress = checklistProgress(checklists, entry);
+
+  const setReminder = () => {
+    if (!isValidISODate(reminderDate)) {
+      setReminderNote('Pick the date you found on the official site first.');
+      return;
+    }
+    if (onSaveReminder(entry, reminderDate, reminderLabel)) {
+      setReminderNote(`Reminder set for ${reminderDate} — see Your deadline reminders below.`);
+      setReminderDate('');
+      setReminderLabel('');
+    }
+  };
+
   return (
     <article style={styles.result} data-testid={`result-${entry.id}`}>
       <div style={styles.resultMedia}>
@@ -676,33 +1102,101 @@ function ResultRow({ entry, centre, radiusId, saved, onToggleSave }) {
             {locationLabel(entry)}
             {distance ? ` (${distance})` : ''}
           </p>
-          <p style={styles.resultMeta}>
-            {[fieldLabels.join(', ')].filter(Boolean).join(' · ')}
-          </p>
+          {fieldLabels.length ? (
+            <p style={styles.resultMeta}>{fieldLabels.join(', ')}</p>
+          ) : null}
           {entry.programs && entry.programs.length ? (
             <p style={styles.resultDesc}>{entry.programs.slice(0, 4).join(' · ')}</p>
           ) : null}
-          {entry.description ? <p style={styles.resultDesc}>{entry.description}</p> : null}
-          <div style={styles.row}>
-            <a
+          <div style={styles.orbRow}>
+            <Orb
+              label={open ? 'Hide details' : `Details${progress.done > 0 ? ` (${progress.done}/${progress.total})` : ''}`}
+              glyph={open ? '−' : '+'}
+              data-testid={`expand-${entry.id}`}
+              onClick={() => setOpen(!open)}
+              active={open}
+            />
+            <Orb
+              label={saved ? 'Saved ✓' : 'Save'}
+              glyph={saved ? '★' : '☆'}
+              data-testid={`save-${entry.id}`}
+              onClick={() => onToggleSave(entry)}
+              active={saved}
+            />
+            <Orb
+              label={comparing ? 'Comparing ✓' : 'Compare'}
+              glyph="⇄"
+              data-testid={`compare-${entry.id}`}
+              onClick={() => onToggleCompare(entry)}
+              active={comparing}
+            />
+            <Orb
+              label="Visit official site"
+              glyph="↗"
               href={entry.url}
-              target="_blank"
-              rel="noopener noreferrer"
               data-testid="visit-link"
-              style={styles.buttonPrimary}
-            >
-              Visit official site
-            </a>
-            <button
-              type="button"
-              data-testid="save-result"
-              onClick={onToggleSave}
-              aria-pressed={saved}
-              style={saved ? styles.buttonSaved : styles.buttonGhost}
-            >
-              {saved ? '★ Saved' : '☆ Save'}
-            </button>
+              ariaLabel={`Visit official site of ${entry.name}`}
+            />
           </div>
+          {open ? (
+            <div key={`details-${entry.id}`} data-testid={`details-${entry.id}`}>
+              {entry.description ? <p style={styles.resultDesc}>{entry.description}</p> : null}
+              {entry.programs && entry.programs.length > 4 ? (
+                <p style={styles.resultMeta}>All programs listed: {entry.programs.join(' · ')}</p>
+              ) : null}
+              <div style={{ ...styles.checklist, ...wrapBackground('checklist-panel') }}>
+                <p style={styles.checklistTitle}>
+                  Before you apply — {progress.done} of {progress.total} checked
+                  {progress.done === progress.total ? ' ✓' : ''}
+                </p>
+                <p style={styles.checklistNote}>
+                  A reading checklist from this directory’s own data — the
+                  institution decides eligibility, fees and deadlines, not
+                  this list.
+                </p>
+                {applicationChecklist(entry).map((item) => {
+                  const checked = Boolean(checklists[entry.id] && checklists[entry.id][item.id]);
+                  return (
+                    <label key={item.id} style={styles.checkRow}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => onToggleCheck(entry.id, item.id)}
+                        data-testid={`check-${entry.id}-${item.id}`}
+                        style={styles.checkbox}
+                      />
+                      <span style={checked ? styles.checkDone : undefined}>{item.label}</span>
+                    </label>
+                  );
+                })}
+                <label style={styles.fieldLabel}>
+                  Set a deadline reminder (date from the official site)
+                  <span style={styles.row}>
+                    <input
+                      type="date"
+                      value={reminderDate}
+                      onChange={(e) => setReminderDate(e.target.value)}
+                      data-testid={`reminder-date-${entry.id}`}
+                      style={{ ...styles.input, flex: 1, marginTop: 0 }}
+                    />
+                    <Orb label="Set reminder" glyph="◷" data-testid={`set-reminder-${entry.id}`} onClick={setReminder} />
+                  </span>
+                </label>
+                <label style={styles.fieldLabel}>
+                  Reminder note (optional)
+                  <input
+                    type="text"
+                    value={reminderLabel}
+                    onChange={(e) => setReminderLabel(e.target.value)}
+                    placeholder="e.g. Fall application deadline"
+                    data-testid={`reminder-label-${entry.id}`}
+                    style={styles.input}
+                  />
+                </label>
+                {reminderNote ? <p role="status" style={styles.checklistNote}>{reminderNote}</p> : null}
+              </div>
+            </div>
+          ) : null}
         </div>
       </div>
     </article>
@@ -720,12 +1214,12 @@ const TEXT = '#f2f0ff';
 const MUTED = '#b9b4d6';
 
 const styles = {
-  page: { background: INDIGO_BG, color: TEXT, minHeight: '100vh', padding: '16px 12px 48px', fontFamily: "system-ui, -apple-system, 'Segoe UI', sans-serif", position: 'relative' },
+  page: { background: INDIGO_BG, color: TEXT, minHeight: '100vh', padding: '16px 12px 48px', fontFamily: "system-ui, -apple-system, 'Segoe UI', sans-serif", position: 'relative', fontVariantNumeric: 'tabular-nums' },
   // Page background graphic, fixed behind the content (the dark page
   // background above stays underneath as the fallback). Dimmed so the
   // cards and text stay fully legible; cards are opaque.
   bgImg: { position: 'fixed', inset: 0, width: '100%', height: '100%', objectFit: 'cover', zIndex: 0, opacity: 0.35, pointerEvents: 'none' },
-  wrap: { maxWidth: 720, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16, position: 'relative', zIndex: 1 },
+  wrap: { maxWidth: 720, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16, position: 'relative', zIndex: 1, minWidth: 0 },
   header: { display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
   mark: {
     width: 52, height: 52, borderRadius: '50%', flexShrink: 0,
@@ -737,70 +1231,107 @@ const styles = {
   title: { margin: 0, fontSize: 30, lineHeight: 1.1, color: GOLD_SOFT },
   byline: { margin: '2px 0 0', color: MUTED, fontSize: 14 },
   sourceCount: { marginLeft: 'auto', color: GOLD_SOFT, fontSize: 13, fontWeight: 600 },
-  card: { background: INDIGO_CARD, border: `1px solid ${INDIGO_LINE}`, borderRadius: 14, padding: 16 },
+  card: { background: INDIGO_CARD, border: `1px solid ${INDIGO_LINE}`, borderRadius: 14, padding: 16, minWidth: 0 },
   h2: { margin: '0 0 8px', fontSize: 20, color: GOLD_SOFT },
-  h3: { margin: '16px 0 8px', fontSize: 16, color: TEXT },
   note: { margin: '0 0 12px', color: MUTED, fontSize: 14, lineHeight: 1.5 },
   error: { margin: '12px 0 0', color: '#ffb4a2', fontSize: 14, lineHeight: 1.5 },
+  resNote: { margin: '8px 0 0', color: '#ffcf99', fontSize: 13, lineHeight: 1.45 },
   input: { width: '100%', boxSizing: 'border-box', background: '#0d0d1f', color: TEXT, border: `1px solid ${INDIGO_LINE}`, borderRadius: 10, padding: '10px 12px', fontSize: 15, marginTop: 4 },
   fieldLabel: { display: 'block', fontSize: 14, fontWeight: 600, marginBottom: 10 },
   row: { display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 4 },
   grid2: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 },
-  buttonPrimary: {
-    display: 'inline-block', background: `linear-gradient(180deg, ${GOLD_SOFT}, ${GOLD})`, color: '#201600',
-    border: 'none', borderRadius: 10, padding: '11px 18px', fontSize: 15, fontWeight: 700,
-    cursor: 'pointer', textDecoration: 'none', textAlign: 'center',
+  // Circle orbs: plain circle, glyph inside, label beneath.
+  orbRow: { display: 'flex', gap: 14, alignItems: 'flex-start', flexWrap: 'wrap', marginTop: 10 },
+  orbRowCenter: { display: 'flex', gap: 14, alignItems: 'flex-start', flexWrap: 'wrap', marginTop: 10, justifyContent: 'center' },
+  orbWrap: { display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 4, maxWidth: 96 },
+  orb: {
+    width: 52, height: 52, borderRadius: '50%', flexShrink: 0,
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    background: '#0d0d1f', color: GOLD_SOFT, border: `1px solid ${INDIGO_LINE}`,
+    fontSize: 20, fontWeight: 700, cursor: 'pointer', textDecoration: 'none',
+    boxSizing: 'border-box', padding: 0,
   },
-  button: {
-    background: INDIGO_LINE, color: TEXT, border: `1px solid ${INDIGO_LINE}`,
-    borderRadius: 10, padding: '10px 16px', fontSize: 15, fontWeight: 600, cursor: 'pointer',
+  orbActive: {
+    width: 52, height: 52, borderRadius: '50%', flexShrink: 0,
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    background: `linear-gradient(180deg, ${GOLD_SOFT}, ${GOLD})`, color: '#201600',
+    border: `2px solid ${GOLD_SOFT}`,
+    fontSize: 20, fontWeight: 800, cursor: 'pointer', textDecoration: 'none',
+    boxSizing: 'border-box', padding: 0,
   },
-  buttonGhost: {
-    background: 'transparent', color: TEXT, border: `1px solid ${INDIGO_LINE}`,
-    borderRadius: 10, padding: '10px 16px', fontSize: 15, fontWeight: 600, cursor: 'pointer',
+  orbLabel: { fontSize: 11, lineHeight: 1.25, color: MUTED, textAlign: 'center', overflowWrap: 'break-word' },
+  stepOrb: {
+    width: 34, height: 34, borderRadius: '50%', flexShrink: 0,
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    border: `1px solid ${INDIGO_LINE}`, color: MUTED, fontSize: 14, fontWeight: 700, background: '#0d0d1f',
   },
-  buttonSaved: {
-    background: '#3a2f10', color: GOLD_SOFT, border: `1px solid ${GOLD}`,
-    borderRadius: 10, padding: '10px 16px', fontSize: 15, fontWeight: 700, cursor: 'pointer',
+  stepOrbActive: {
+    width: 34, height: 34, borderRadius: '50%', flexShrink: 0,
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    border: `2px solid ${GOLD_SOFT}`, color: '#201600', fontSize: 14, fontWeight: 800, background: GOLD,
+  },
+  stepOrbDone: {
+    width: 34, height: 34, borderRadius: '50%', flexShrink: 0,
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    border: `1px solid ${GOLD}`, color: GOLD_SOFT, fontSize: 14, fontWeight: 700, background: '#262640',
   },
   linkButton: { background: 'none', border: 'none', color: GOLD_SOFT, fontSize: 14, fontWeight: 600, cursor: 'pointer', textDecoration: 'underline', padding: 0 },
   centreLabel: { margin: '0 0 10px', fontSize: 17, fontWeight: 700, color: TEXT },
-  fieldset: { border: `1px solid ${INDIGO_LINE}`, borderRadius: 10, padding: 12, margin: '12px 0 0' },
+  fieldset: { border: `1px solid ${INDIGO_LINE}`, borderRadius: 10, padding: 12, margin: '12px 0 0', minWidth: 0 },
   legend: { fontSize: 14, fontWeight: 600, padding: '0 6px' },
   chipRow: { display: 'flex', flexWrap: 'wrap', gap: 8 },
-  chip: { background: '#0d0d1f', color: TEXT, border: `1px solid ${INDIGO_LINE}`, borderRadius: 999, padding: '9px 14px', fontSize: 14, cursor: 'pointer' },
-  chipActive: { background: GOLD, color: '#201600', border: `1px solid ${GOLD_SOFT}`, borderRadius: 999, padding: '9px 14px', fontSize: 14, fontWeight: 700, cursor: 'pointer' },
+  chip: { background: '#0d0d1f', color: TEXT, border: `1px solid ${INDIGO_LINE}`, borderRadius: 999, padding: '9px 14px', fontSize: 14, cursor: 'pointer', maxWidth: '100%' },
+  chipActive: { background: GOLD, color: '#201600', border: `1px solid ${GOLD_SOFT}`, borderRadius: 999, padding: '9px 14px', fontSize: 14, fontWeight: 700, cursor: 'pointer', maxWidth: '100%' },
+  finderPrompt: { margin: '0 0 10px', fontSize: 16, fontWeight: 700, lineHeight: 1.4 },
+  reasons: { margin: '14px 0 0', color: GOLD_SOFT, fontSize: 13, lineHeight: 1.5 },
+  empty: { border: `1px dashed ${INDIGO_LINE}`, borderRadius: 10, padding: '14px 14px 2px', marginTop: 8 },
   levelGrid: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 },
-  level: { background: '#0d0d1f', border: `1px solid ${INDIGO_LINE}`, borderRadius: 12, padding: 12, textAlign: 'left', cursor: 'pointer', color: TEXT },
-  levelActive: { background: '#3a2f10', border: `1px solid ${GOLD}`, borderRadius: 12, padding: 12, textAlign: 'left', cursor: 'pointer', color: TEXT },
+  level: { background: '#0d0d1f', border: `1px solid ${INDIGO_LINE}`, borderRadius: 12, padding: 12, textAlign: 'left', cursor: 'pointer', color: TEXT, minWidth: 0 },
+  levelActive: { background: '#3a2f10', border: `1px solid ${GOLD}`, borderRadius: 12, padding: 12, textAlign: 'left', cursor: 'pointer', color: TEXT, minWidth: 0 },
   levelLabel: { display: 'block', fontSize: 15, fontWeight: 700 },
   // Level graphic, full width of the card above the label. Fixed 3:2
   // aspect (the art is 900x600) so the grid never shifts as images load.
   levelImg: { display: 'block', width: '100%', height: 'auto', aspectRatio: '3 / 2', objectFit: 'cover', borderRadius: 8, marginBottom: 8 },
   levelSub: { display: 'block', fontSize: 12, color: MUTED, marginTop: 4, lineHeight: 1.4 },
   sourceRow: { display: 'flex', gap: 10, alignItems: 'flex-start', padding: '10px 0', borderTop: `1px solid ${INDIGO_LINE}` },
-  sourceBody: { flex: 1, fontSize: 14, lineHeight: 1.45 },
+  sourceBody: { flex: 1, minWidth: 0, fontSize: 14, lineHeight: 1.45 },
   sourceKind: { color: MUTED },
   sourceGap: { margin: '4px 0 0', color: '#ffcf99', fontSize: 13 },
   sourceNote: { margin: '4px 0 0', color: GOLD_SOFT, fontSize: 13 },
   dotLive: { width: 12, height: 12, borderRadius: '50%', background: '#3ddc84', marginTop: 4, flexShrink: 0 },
   dotStaged: { width: 12, height: 12, borderRadius: '50%', background: '#ffb020', marginTop: 4, flexShrink: 0 },
-  result: { borderTop: `1px solid ${INDIGO_LINE}`, padding: '14px 0 6px' },
+  result: { borderTop: `1px solid ${INDIGO_LINE}`, padding: '14px 0 10px' },
   resultTop: { display: 'flex', gap: 10, alignItems: 'flex-start', justifyContent: 'space-between' },
-  resultTitle: { margin: 0, fontSize: 16, lineHeight: 1.35, flex: 1 },
+  resultTitle: { margin: 0, fontSize: 16, lineHeight: 1.35, flex: 1, minWidth: 0, overflowWrap: 'break-word' },
   levelBadge: { background: '#3a2f10', color: GOLD_SOFT, borderRadius: 999, padding: '4px 10px', fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap' },
-  resultMeta: { margin: '6px 0 0', color: MUTED, fontSize: 14, lineHeight: 1.45 },
-  resultDesc: { margin: '8px 0 10px', color: TEXT, fontSize: 14, lineHeight: 1.5 },
+  resultMeta: { margin: '6px 0 0', color: MUTED, fontSize: 14, lineHeight: 1.45, overflowWrap: 'break-word' },
+  resultDesc: { margin: '8px 0 10px', color: TEXT, fontSize: 14, lineHeight: 1.5, overflowWrap: 'break-word' },
   // Thumb row: the level thumb sits left of the title/meta column,
   // in normal flow — it never overlaps anything, it just widens the
   // card's first row by its own 72 px.
   resultMedia: { display: 'flex', gap: 10, alignItems: 'flex-start' },
   resultMain: { flex: 1, minWidth: 0 },
   resultThumb: { width: 72, height: 48, objectFit: 'cover', borderRadius: 8, flexShrink: 0 },
+  checklist: { border: `1px solid ${INDIGO_LINE}`, borderRadius: 10, padding: 12, marginTop: 12 },
+  checklistTitle: { margin: '0 0 4px', fontSize: 14, fontWeight: 700, color: GOLD_SOFT },
+  checklistNote: { margin: '0 0 10px', color: MUTED, fontSize: 12, lineHeight: 1.45 },
+  checkRow: { display: 'flex', gap: 10, alignItems: 'flex-start', padding: '7px 0', fontSize: 14, lineHeight: 1.45, cursor: 'pointer' },
+  checkbox: { width: 20, height: 20, flexShrink: 0, marginTop: 1, accentColor: GOLD },
+  checkDone: { color: MUTED, textDecoration: 'line-through' },
+  tableScroll: { overflowX: 'auto', maxWidth: '100%' },
+  table: { borderCollapse: 'collapse', width: '100%', minWidth: 520, fontSize: 13, lineHeight: 1.45 },
+  th: { textAlign: 'left', verticalAlign: 'top', padding: '8px 10px', borderBottom: `1px solid ${INDIGO_LINE}`, color: GOLD_SOFT, minWidth: 150 },
+  rowHead: { textAlign: 'left', verticalAlign: 'top', padding: '8px 10px', borderBottom: `1px solid ${INDIGO_LINE}`, color: MUTED, fontWeight: 600, minWidth: 110 },
+  td: { verticalAlign: 'top', padding: '8px 10px', borderBottom: `1px solid ${INDIGO_LINE}`, color: TEXT, overflowWrap: 'break-word' },
+  deadline: { borderTop: `1px solid ${INDIGO_LINE}`, padding: '12px 0 6px' },
+  deadlineTop: { display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', margin: 0, fontSize: 14, lineHeight: 1.4 },
+  deadlineDate: { color: GOLD_SOFT },
+  badgeSoon: { background: GOLD, color: '#201600', borderRadius: 999, padding: '3px 10px', fontSize: 12, fontWeight: 800, whiteSpace: 'nowrap' },
+  badgePassed: { background: '#262640', color: MUTED, borderRadius: 999, padding: '3px 10px', fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap' },
   referral: { border: `1px solid ${GOLD}`, borderRadius: 12, background: 'rgba(212, 160, 23, 0.06)', padding: 14, marginBottom: 12, textAlign: 'center' },
   referralKicker: { margin: '0 0 8px', fontSize: 11, fontWeight: 900, letterSpacing: '0.3em', textTransform: 'uppercase', color: GOLD_SOFT },
   olympusGrid: { display: 'grid', gap: 10, gridTemplateColumns: '1fr 1fr' },
-  olympusCard: { display: 'block', background: '#0d0d1f', border: `1px solid ${INDIGO_LINE}`, borderRadius: 12, padding: 14, textDecoration: 'none', color: TEXT },
+  olympusCard: { display: 'block', background: '#0d0d1f', border: `1px solid ${INDIGO_LINE}`, borderRadius: 12, padding: 14, textDecoration: 'none', color: TEXT, minWidth: 0 },
   olympusTag: { display: 'inline-block', fontSize: 10, fontWeight: 900, letterSpacing: '0.25em', textTransform: 'uppercase', color: '#7dd3fc', border: '1px solid rgba(125, 211, 252, 0.3)', borderRadius: 999, padding: '2px 8px', marginBottom: 8 },
   olympusName: { display: 'block', fontSize: 15, fontWeight: 700, color: TEXT },
   olympusDesc: { display: 'block', fontSize: 12, color: MUTED, marginTop: 4, lineHeight: 1.45 },

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { highlight } from './highlight.js';
 import {
   insertIndent,
@@ -18,8 +18,11 @@ import {
   saveActiveId,
   blankTab,
   MAX_TABS,
+  MAX_TAB_CHARS,
 } from './storage.js';
 import { sanitizeFilename, triggerDownload } from './download.js';
+import { TEMPLATES, buildPreviewDoc, canRun, makeRunToken } from './run.js';
+import { wrapBackground } from './wraps.js';
 import MuseEngineChat from '@/components/muse/MuseEngineChat';
 
 const LANGUAGES = [
@@ -45,16 +48,26 @@ const WELCOME = [
 ].join('\n');
 
 const CSS = `
-.forge-mono { font-family: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace; font-size: 14px; line-height: 1.6; }
-.forge-scroll { overflow: auto; }
-.forge-code-row { display: flex; width: max-content; min-width: 100%; min-height: 100%; }
-.forge-gutter { position: sticky; left: 0; z-index: 2; user-select: none; text-align: right; padding: 12px 10px 12px 14px; color: #3d4455; background: #0a0a10; border-right: 1px solid rgba(255,255,255,0.06); }
-.forge-code-wrap { position: relative; flex: 1; }
-.forge-pre, .forge-ta { margin: 0; padding: 12px 16px; white-space: pre; tab-size: 4; border: 0; }
-.forge-pre { min-height: 100%; color: #d6deeb; }
-.forge-ta { position: absolute; inset: 0; width: 100%; height: 100%; background: transparent; color: transparent; caret-color: #00d2ff; resize: none; overflow: hidden; outline: none; }
-.forge-ta::selection { background: rgba(0, 210, 255, 0.25); }
-.forge-wrap-on .forge-pre, .forge-wrap-on .forge-ta { white-space: pre-wrap; word-break: break-word; }
+.forge-mono { font-family: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace; font-size: 14px; line-height: 1.6; letter-spacing: 0; word-spacing: 0; -webkit-text-size-adjust: 100%; }
+/* Ghost double-text fix: the TEXTAREA is the only scroll container.
+   The highlighted <pre> and the gutter sit behind/beside it and are
+   translated by the textarea's exact scroll offsets on every scroll
+   event, so the coloured layer can never drift from the caret layer.
+   Both layers share identical font metrics, padding and wrapping. */
+.forge-editor { display: flex; align-items: stretch; }
+.forge-gutter { position: relative; overflow: hidden; flex: 0 0 52px; user-select: none; text-align: right; color: #3d4455; background: #0a0a10; border-right: 1px solid rgba(255,255,255,0.06); }
+.forge-gutter-inner { padding: 12px 10px 12px 6px; will-change: transform; }
+.forge-code-wrap { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+.forge-pre, .forge-ta { margin: 0; padding: 12px 16px; white-space: pre; tab-size: 4; border: 0; box-sizing: border-box; }
+.forge-pre { position: absolute; top: 0; left: 0; min-width: 100%; min-height: 100%; color: #d6deeb; pointer-events: none; will-change: transform; }
+.forge-ta { position: absolute; inset: 0; width: 100%; height: 100%; background: transparent; color: transparent; caret-color: #ffb066; resize: none; overflow: auto; outline: none; }
+.forge-ta::selection { background: rgba(249,115,22,0.28); }
+.forge-wrap-on .forge-pre { width: 100%; white-space: pre-wrap; overflow-wrap: break-word; }
+.forge-wrap-on .forge-ta { white-space: pre-wrap; overflow-wrap: break-word; }
+.forge-orb-wrap { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; max-width: 92px; }
+.forge-orb { width: 48px; height: 48px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.55); color: #fdba74; border: 1px solid rgba(255,255,255,0.14); cursor: pointer; box-sizing: border-box; padding: 0; }
+.forge-orb-on { background: linear-gradient(180deg, #fbbf24, #ea580c); color: #1a0f05; border: 2px solid #fcd34d; }
+.forge-orb-label { font-size: 11px; line-height: 1.25; color: #a1a1aa; text-align: center; overflow-wrap: break-word; }
 .tok-kw { color: #c792ea; }
 .tok-str { color: #9ece6a; }
 .tok-com { color: #5c6773; font-style: italic; }
@@ -87,8 +100,6 @@ const CSS = `
 .forge-pulse { animation: forge-pulse 1.6s ease-in-out infinite; }
 @keyframes forge-pulse { 0%,100% { opacity: 0.55; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .forge-pulse { animation: none; } }
-.forge-ta { caret-color: #ffb066; }
-.forge-ta::selection { background: rgba(249,115,22,0.28); }
 `;
 
 /* ---------- forge ambience: video -> still -> off, persisted ---------- */
@@ -131,7 +142,30 @@ const IC = {
   close: <path d="M6 6l12 12M18 6L6 18" />,
   flame: <path d="M12 2c1 4-4 6-4 11a4 4 0 0 0 8 0c0-2-1-3-1-3s3 1 3 5a6 6 0 0 1-12 0C6 8 12 6 12 2z" />,
   video: <><rect x="3" y="6" width="13" height="12" rx="2" /><path d="M16 10l5-3v10l-5-3" /></>,
+  play: <path d="M7 4l13 8-13 8z" />,
+  eye: <><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z" /><circle cx="12" cy="12" r="3" /></>,
+  upload: <><path d="M12 15V3m0 0L8 7m4-4l4 4" /><path d="M4 21h16" /></>,
+  template: <><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 10h16M10 10v10" /></>,
 };
+
+// Plain circle orb, glyph inside, label beneath — every Forge action.
+function Orb({ label, icon, onClick, active, testId, ariaLabel }) {
+  return (
+    <span className="forge-orb-wrap">
+      <button
+        type="button"
+        onClick={onClick}
+        data-testid={testId}
+        aria-label={ariaLabel || label}
+        aria-pressed={active != null ? Boolean(active) : undefined}
+        className={'forge-orb' + (active ? ' forge-orb-on' : '')}
+      >
+        <Glyph size={19}>{icon}</Glyph>
+      </button>
+      <span className="forge-orb-label">{label}</span>
+    </span>
+  );
+}
 
 function ForgeBackdrop({ amb }) {
   if (amb === 'off') return null;
@@ -166,7 +200,14 @@ export default function ForgePage() {
   const [toast, setToast] = useState(null);
   const [amb, cycleAmb] = useAmbience();
   const [selTick, setSelTick] = useState(0);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [preview, setPreview] = useState(null); // { doc, token, name }
+  const [consoleLines, setConsoleLines] = useState([]);
   const taRef = useRef(null);
+  const preRef = useRef(null);
+  const gutterRef = useRef(null);
+  const fileRef = useRef(null);
+  const frameRef = useRef(null);
   const saveTimer = useRef(null);
   const toastTimer = useRef(null);
 
@@ -219,6 +260,71 @@ export default function ForgePage() {
     setToast(msg);
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), 2200);
+  };
+
+  // Console output from the sandboxed preview iframe (token-checked).
+  useEffect(() => {
+    const onMessage = (e) => {
+      if (!preview || !e.data || e.data.forgeRun !== preview.token) return;
+      if (frameRef.current && e.source !== frameRef.current.contentWindow) return;
+      setConsoleLines((prev) => [...prev.slice(-99), { level: e.data.level || 'log', text: String(e.data.text || '') }]);
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [preview]);
+
+  // Keep the highlighted layer + gutter glued to the textarea scroll.
+  const syncScroll = useCallback(() => {
+    const ta = taRef.current;
+    if (!ta) return;
+    if (preRef.current) {
+      preRef.current.style.transform = 'translate(' + (-ta.scrollLeft) + 'px,' + (-ta.scrollTop) + 'px)';
+    }
+    if (gutterRef.current) {
+      gutterRef.current.style.transform = 'translateY(' + (-ta.scrollTop) + 'px)';
+    }
+  }, []);
+
+  const runPreview = () => {
+    if (!activeTab) return;
+    if (!canRun(activeTab.lang)) {
+      showToast(activeTab.lang + ' cannot run in the browser forge yet — JavaScript, HTML and CSS can');
+      return;
+    }
+    const token = makeRunToken();
+    setConsoleLines([]);
+    setPreview({
+      doc: buildPreviewDoc(activeTab.lang, activeTab.content, token),
+      token,
+      name: activeTab.name + activeTab.ext,
+      lang: activeTab.lang,
+    });
+  };
+
+  const addTabWith = (name, lang, content) => {
+    if (tabs.length >= MAX_TABS) {
+      showToast('Tab limit reached (' + MAX_TABS + ')');
+      return false;
+    }
+    const t = blankTab(name, lang);
+    t.content = content.slice(0, MAX_TAB_CHARS);
+    setTabs((prev) => [...prev, t]);
+    setActiveId(t.id);
+    return true;
+  };
+
+  const importFile = async (file) => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const dot = file.name.lastIndexOf('.');
+      const base = dot > 0 ? file.name.slice(0, dot) : file.name;
+      if (addTabWith(base.slice(0, 80) || 'imported', guessLanguage(file.name), text)) {
+        showToast('Imported ' + file.name + (text.length > MAX_TAB_CHARS ? ' (trimmed to the tab limit)' : ''));
+      }
+    } catch {
+      showToast('Could not read that file');
+    }
   };
 
   const updateContent = (next) => {
@@ -450,81 +556,89 @@ export default function ForgePage() {
               </button>
             </div>
           ))}
-          <button
-            onClick={newTab}
-            className="forge-btn ml-1 mb-1 px-3 py-1.5 rounded-lg border border-white/10 text-zinc-400 hover:text-white hover:border-orange-500/40 text-sm"
-            aria-label="New file"
-          >
-            <Glyph size={14}>{IC.plus}</Glyph> New
-          </button>
+          <span className="ml-2 mb-1">
+            <Orb label="New" icon={IC.plus} onClick={newTab} testId="forge-new" ariaLabel="New file" />
+          </span>
         </div>
       </div>
 
-      {/* Toolbar */}
-      <div className="forge-panel px-4 sm:px-6 py-2 flex flex-wrap items-center gap-2 border-y border-orange-500/20">
-        <label className="text-xs text-zinc-500 uppercase tracking-widest" htmlFor="forge-lang">
-          Language
-        </label>
-        <select
-          id="forge-lang"
-          value={activeTab ? activeTab.lang : 'text'}
-          onChange={(e) => changeLanguage(e.target.value)}
-          className="bg-black/60 border border-white/10 rounded-lg px-3 py-2 text-sm outline-none focus:border-orange-500/50"
-        >
-          {LANGUAGES.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.label}
-            </option>
-          ))}
-        </select>
-        <button
-          onClick={() => setWrap((w) => !w)}
-          className={
-            'forge-btn px-3 py-2 rounded-lg border text-sm ' +
-            (wrap
-              ? 'border-orange-500/50 text-orange-300'
-              : 'border-white/10 text-zinc-400 hover:text-white')
-          }
-          aria-pressed={wrap}
-        >
-          <Glyph>{IC.wrap}</Glyph>
-          Wrap: {wrap ? 'on' : 'off'}
-        </button>
-        <button
-          onClick={() => setFindOpen((o) => !o)}
-          className={
-            'forge-btn px-3 py-2 rounded-lg border text-sm ' +
-            (findOpen
-              ? 'border-orange-500/50 text-orange-300'
-              : 'border-white/10 text-zinc-400 hover:text-white')
-          }
-          aria-pressed={findOpen}
-        >
-          <Glyph>{IC.search}</Glyph>
-          Find &amp; replace
-        </button>
+      {/* Toolbar — circle orbs, labels beneath */}
+      <div className="px-4 sm:px-6 py-2 flex flex-wrap items-start gap-x-4 gap-y-2 border-y border-orange-500/20" style={wrapBackground('toolbar-panel')}>
+        <span className="forge-orb-wrap">
+          <label className="text-xs text-zinc-500 uppercase tracking-widest" htmlFor="forge-lang">
+            Language
+          </label>
+          <select
+            id="forge-lang"
+            value={activeTab ? activeTab.lang : 'text'}
+            onChange={(e) => changeLanguage(e.target.value)}
+            className="bg-black/60 border border-white/10 rounded-lg px-3 py-2 text-sm outline-none focus:border-orange-500/50"
+          >
+            {LANGUAGES.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.label}
+              </option>
+            ))}
+          </select>
+        </span>
+        <Orb
+          label={activeTab && activeTab.lang === 'javascript' ? 'Run' : 'Preview'}
+          icon={activeTab && activeTab.lang === 'javascript' ? IC.play : IC.eye}
+          onClick={runPreview}
+          active={Boolean(preview)}
+          testId="forge-run"
+          ariaLabel="Run or preview this file in a sandboxed frame"
+        />
+        <Orb label="Templates" icon={IC.template} onClick={() => setTemplatesOpen((o) => !o)} active={templatesOpen} testId="forge-templates" />
+        <Orb label="Import file" icon={IC.upload} onClick={() => fileRef.current && fileRef.current.click()} testId="forge-import" />
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".js,.mjs,.html,.htm,.css,.json,.md,.markdown,.py,.txt,text/*"
+          className="hidden"
+          aria-label="Import a file into a new tab"
+          onChange={(e) => {
+            importFile(e.target.files && e.target.files[0]);
+            e.target.value = '';
+          }}
+        />
+        <Orb label={wrap ? 'Wrap on' : 'Wrap off'} icon={IC.wrap} onClick={() => setWrap((w) => !w)} active={wrap} testId="forge-wrap" />
+        <Orb label="Find & replace" icon={IC.search} onClick={() => setFindOpen((o) => !o)} active={findOpen} testId="forge-find" />
         <div className="flex-1" />
-        <button
+        <Orb
+          label={amb === 'video' ? 'Video' : amb === 'still' ? 'Still' : 'Off'}
+          icon={IC.video}
           onClick={cycleAmb}
-          className="forge-btn px-3 py-2 rounded-lg border border-white/10 text-zinc-400 hover:text-white text-sm"
-          aria-label="Cycle background ambience: video, still, off"
-          title="Background ambience"
-        >
-          <Glyph>{IC.video}</Glyph>
-          {amb === 'video' ? 'Video' : amb === 'still' ? 'Still' : 'Off'}
-        </button>
-        <button
-          onClick={saveToDevice}
-          className="forge-btn px-4 py-2 rounded-lg bg-gradient-to-r from-amber-400 via-orange-500 to-amber-600 text-black font-semibold text-sm hover:shadow-[0_0_15px_rgba(249,115,22,0.45)]"
-        >
-          <Glyph>{IC.download}</Glyph>
-          Save to device
-        </button>
+          ariaLabel="Cycle background ambience: video, still, off"
+        />
+        <Orb label="Save to device" icon={IC.download} onClick={saveToDevice} active testId="forge-save" />
       </div>
+
+      {/* Templates panel */}
+      {templatesOpen && (
+        <div key="forge-templates-panel" className="px-4 sm:px-6 py-3 border-b border-orange-500/20" style={wrapBackground('templates-panel')} data-testid="forge-templates-panel">
+          <p className="text-sm text-zinc-300 mb-2">Start from a template — it opens in a new tab, nothing is overwritten.</p>
+          <div className="flex flex-wrap gap-2">
+            {TEMPLATES.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                data-testid={'forge-template-' + t.id}
+                onClick={() => {
+                  if (addTabWith(t.name, t.lang, t.content)) setTemplatesOpen(false);
+                }}
+                className="px-3 py-2 rounded-full border border-white/15 text-sm text-zinc-200 hover:border-orange-500/50"
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Find & replace panel */}
       {findOpen && (
-        <div className="forge-panel px-4 sm:px-6 py-3 border-b border-orange-500/20 flex flex-wrap items-center gap-2">
+        <div key="forge-find-panel" className="px-4 sm:px-6 py-3 border-b border-orange-500/20 flex flex-wrap items-start gap-3" style={wrapBackground('find-panel')}>
           <input
             autoFocus
             value={findQuery}
@@ -549,34 +663,10 @@ export default function ForgePage() {
           <span className="text-xs text-zinc-500 tabular-nums" aria-live="polite">
             {matches.length === 0 ? 'no matches' : shownIndex + ' of ' + matches.length}
           </span>
-          <button
-            onClick={() => gotoMatch(matchIndex - 1)}
-            className="forge-btn px-3 py-2 rounded-lg border border-white/10 text-sm hover:border-orange-500/40"
-            aria-label="Previous match"
-          >
-            <Glyph>{IC.up}</Glyph>
-          </button>
-          <button
-            onClick={() => gotoMatch(matchIndex + 1)}
-            className="forge-btn px-3 py-2 rounded-lg border border-white/10 text-sm hover:border-orange-500/40"
-            aria-label="Next match"
-          >
-            <Glyph>{IC.down}</Glyph>
-          </button>
-          <button
-            onClick={doReplace}
-            className="forge-btn px-3 py-2 rounded-lg border border-white/10 text-sm hover:border-orange-500/40"
-          >
-            <Glyph>{IC.swap}</Glyph>
-            Replace
-          </button>
-          <button
-            onClick={doReplaceAll}
-            className="forge-btn px-3 py-2 rounded-lg border border-white/10 text-sm hover:border-orange-500/40"
-          >
-            <Glyph>{IC.swapAll}</Glyph>
-            Replace all
-          </button>
+          <Orb label="Previous" icon={IC.up} onClick={() => gotoMatch(matchIndex - 1)} ariaLabel="Previous match" />
+          <Orb label="Next" icon={IC.down} onClick={() => gotoMatch(matchIndex + 1)} ariaLabel="Next match" />
+          <Orb label="Replace" icon={IC.swap} onClick={doReplace} />
+          <Orb label="Replace all" icon={IC.swapAll} onClick={doReplaceAll} />
           <label className="flex items-center gap-1 text-xs text-zinc-400">
             <input
               type="checkbox"
@@ -593,50 +683,93 @@ export default function ForgePage() {
             />
             Whole word
           </label>
-          <button
-            onClick={() => setFindOpen(false)}
-            className="forge-btn px-3 py-2 rounded-lg border border-white/10 text-sm text-zinc-500 hover:text-white"
-            aria-label="Close find and replace"
-          >
-            <Glyph>{IC.close}</Glyph>
-            Close
-          </button>
+          <Orb label="Close" icon={IC.close} onClick={() => setFindOpen(false)} ariaLabel="Close find and replace" />
         </div>
       )}
 
-      {/* Editor */}
-      <div className={'forge-bed flex-1 min-h-[50vh] forge-scroll ' + (wrap ? 'forge-wrap-on' : '')}>
-        <div className="forge-code-row">
-          <div className="forge-gutter forge-mono" aria-hidden="true">
+      {/* Editor — single keyed view per tab+language: switching tab or
+          language unmounts the old layers before the new ones paint, so
+          text can never ghost-double across a transition. */}
+      <div
+        key={(activeTab ? activeTab.id : 'none') + '-' + (activeTab ? activeTab.lang : 'text') + '-' + (wrap ? 'wrap' : 'nowrap')}
+        className={'forge-bed forge-editor flex-1 min-h-[50vh] ' + (wrap ? 'forge-wrap-on' : '')}
+        data-testid="forge-editor"
+      >
+        <div className="forge-gutter forge-mono" aria-hidden="true" style={wrapBackground('gutter')}>
+          <div className="forge-gutter-inner" ref={gutterRef}>
             {Array.from({ length: lineCount }, (_, i) => (
               <div key={i}>{i + 1}</div>
             ))}
           </div>
-          <div className="forge-code-wrap">
-            <pre
-              className="forge-pre forge-mono"
-              aria-hidden="true"
-              dangerouslySetInnerHTML={{ __html: highlighted }}
-            />
-            <textarea
-              ref={taRef}
-              value={content}
-              onChange={(e) => updateContent(e.target.value)}
-              onKeyDown={onEditorKeyDown}
-              onSelect={() => setSelTick((t) => t + 1)}
-              wrap={wrap ? 'soft' : 'off'}
-              spellCheck={false}
-              autoCapitalize="off"
-              autoCorrect="off"
-              className="forge-ta forge-mono"
-              aria-label="Code editor"
-            />
-          </div>
+        </div>
+        <div className="forge-code-wrap">
+          <pre
+            ref={preRef}
+            className="forge-pre forge-mono"
+            aria-hidden="true"
+            data-testid="forge-highlight"
+            dangerouslySetInnerHTML={{ __html: highlighted }}
+          />
+          <textarea
+            ref={taRef}
+            value={content}
+            onChange={(e) => updateContent(e.target.value)}
+            onKeyDown={onEditorKeyDown}
+            onScroll={syncScroll}
+            onSelect={() => setSelTick((t) => t + 1)}
+            wrap={wrap ? 'soft' : 'off'}
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+            className="forge-ta forge-mono"
+            aria-label="Code editor"
+          />
         </div>
       </div>
 
+      {/* Run / preview panel — sandboxed iframe, console bridged back */}
+      {preview && (
+        <section key="forge-preview" className="border-t border-orange-500/30" style={wrapBackground('preview-panel')} aria-label="Run preview" data-testid="forge-preview-panel">
+          <div className="px-4 sm:px-6 py-2 flex flex-wrap items-start gap-4">
+            <p className="text-sm text-zinc-200 pt-3">
+              {preview.lang === 'javascript' ? 'Running' : 'Previewing'} <span className="font-mono">{preview.name}</span>
+              <span className="text-zinc-500"> — sandboxed, it cannot touch this page or your files.</span>
+            </p>
+            <div className="flex-1" />
+            <Orb label="Run again" icon={IC.play} onClick={runPreview} testId="forge-run-again" />
+            <Orb label="Close preview" icon={IC.close} onClick={() => setPreview(null)} testId="forge-close-preview" />
+          </div>
+          <iframe
+            ref={frameRef}
+            title={'Forge preview of ' + preview.name}
+            sandbox="allow-scripts"
+            srcDoc={preview.doc}
+            className="w-full bg-[#0a0a10] border-y border-white/10"
+            style={{ height: '38vh', minHeight: 220 }}
+            data-testid="forge-preview-frame"
+          />
+          <div className="px-4 sm:px-6 py-3" style={wrapBackground('console-panel')} data-testid="forge-console">
+            <p className="text-xs uppercase tracking-widest text-zinc-500 mb-1">Console</p>
+            {consoleLines.length === 0 ? (
+              <p className="text-sm text-zinc-500">No console output yet. console.log in your code lands here.</p>
+            ) : (
+              <div className="font-mono text-sm leading-relaxed max-h-40 overflow-auto">
+                {consoleLines.map((line, i) => (
+                  <div
+                    key={i}
+                    className={line.level === 'error' ? 'text-red-300' : line.level === 'warn' ? 'text-amber-300' : 'text-emerald-200'}
+                  >
+                    {line.text}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
       {/* Status bar */}
-      <footer className="forge-panel px-4 sm:px-6 py-2 border-t border-orange-500/20 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-500">
+      <footer className="px-4 sm:px-6 py-2 border-t border-orange-500/20 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-500" style={wrapBackground('status-bar')}>
         <span className="tabular-nums">
           {stats.lines} {stats.lines === 1 ? 'line' : 'lines'} · {stats.words}{' '}
           {stats.words === 1 ? 'word' : 'words'} · {stats.chars} characters

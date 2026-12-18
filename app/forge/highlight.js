@@ -214,7 +214,10 @@ const JSON_RE =
 
 export function tokenizeJson(code) {
   return walk(code, JSON_RE, (m) => {
-    if (m[1]) return m[2] ? { t: 'key', v: m[1] } : { t: 'str', v: m[1] };
+    // Key token carries its colon too (m[0]) so highlighted text is
+    // character-for-character the source — a dropped colon shifts the
+    // overlay against the textarea and ghosts every following line.
+    if (m[1]) return m[2] ? { t: 'key', v: m[0] } : { t: 'str', v: m[1] };
     if (m[3]) return { t: 'num', v: m[3] };
     return { t: 'const', v: m[4] };
   });

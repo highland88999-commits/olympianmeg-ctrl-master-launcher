@@ -32,8 +32,11 @@ import {
   LIGHTNING_COUNTS, LIGHTNING_INTENSITIES, lightningMeterFor,
 } from '@/lib/greeting-globes/categories';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import GlobePreview from '@/components/greeting-globes/GlobePreview';
+import { wrapBackground } from '@/lib/greeting-globes/wraps';
 
 const SECTIONS = [
+  { key: 'preview', label: 'VIEW', icon: '🔮' },
   { key: 'note', label: 'NOTE', icon: '📜' },
   { key: 'look', label: 'LOOK', icon: '🎨' },
   { key: 'video', label: 'VIDEO', icon: '🎬' },
@@ -86,7 +89,7 @@ export default function GreetingGlobeCustomizer(props) {
 
   return (
     <div role="dialog" aria-label="Customize this globe" style={{ position: 'absolute', inset: 0, zIndex: 22, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(2,4,10,0.72)', padding: 16 }}>
-      <div style={{ width: 'min(440px, 100%)', maxHeight: '86dvh', overflow: 'auto', background: backdrop, border: '1px solid #b8860b', borderRadius: 16, padding: 20, color: '#fff' }}>
+      <div style={{ width: 'min(440px, 100%)', maxHeight: '86dvh', overflow: 'auto', background: backdrop, backgroundColor: '#10182e', border: '1px solid #b8860b', userSelect: 'none', WebkitUserSelect: 'none', borderRadius: 16, padding: 20, color: '#fff' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
           <h2 style={{ margin: 0, fontSize: 18 }}>{isNew ? 'Make a greeting globe' : 'Customize your globe'}</h2>
           <span style={{ display: 'flex', gap: 4 }}>
@@ -120,6 +123,13 @@ export default function GreetingGlobeCustomizer(props) {
             </button>
           ))}
         </div>
+
+        {activeSection === 'preview' && (
+          <div key="preview">
+            <h3 style={{ margin: '0 0 8px', fontSize: 12, letterSpacing: 2, color: '#ffd97a' }}>PREVIEW — THE ACTUAL GLOBE</h3>
+            <GlobePreview draft={draft} />
+          </div>
+        )}
 
         {activeSection === 'note' && (
           <div>
@@ -358,14 +368,22 @@ export default function GreetingGlobeCustomizer(props) {
           </div>
         )}
 
-        <button type="button" onClick={onSave} disabled={busy}
-          style={{ width: '100%', padding: '12px 0', borderRadius: 999, border: 'none', background: busy ? '#5a4305' : '#b8860b', color: '#fff', fontSize: 15, fontWeight: 800, letterSpacing: 1, cursor: busy ? 'wait' : 'pointer', marginTop: 14, marginBottom: 10 }}>
-          {busy ? 'SAVING…' : isNew ? 'SAVE — THEN PAY $1.00' : 'SAVE MY GLOBE'}
-        </button>
-        <button type="button" onClick={onClose}
-          style={{ width: '100%', padding: '8px 0', border: 'none', background: 'transparent', color: '#fff', fontSize: 13, cursor: 'pointer' }}>
-          Close
-        </button>
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 26, marginTop: 16 }}>
+          <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
+            <button type="button" onClick={onSave} disabled={busy} aria-label={isNew ? 'Save, then pay $1.00' : 'Save my globe'}
+              style={{ ...wrapBackground('save-orb'), width: 62, height: 62, borderRadius: '50%', border: '2px solid #ffd97a', color: '#fff', fontSize: 22, cursor: busy ? 'wait' : 'pointer' }}>
+              <span aria-hidden="true">{busy ? '…' : '⬇'}</span>
+            </button>
+            <span style={{ fontSize: 9, letterSpacing: 1.2, color: '#ffe9b0', fontWeight: 700 }}>{busy ? 'SAVING' : isNew ? 'SAVE · $1.00' : 'SAVE'}</span>
+          </span>
+          <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
+            <button type="button" onClick={onClose} aria-label="Close the customizer"
+              style={{ width: 62, height: 62, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.55)', background: 'rgba(5,9,20,0.92)', color: '#fff', fontSize: 22, cursor: 'pointer' }}>
+              <span aria-hidden="true">×</span>
+            </button>
+            <span style={{ fontSize: 9, letterSpacing: 1.2, color: '#ffe9b0', fontWeight: 700 }}>CLOSE</span>
+          </span>
+        </div>
         {msg && (
           <p role="status" style={{ margin: '12px 0 0', fontSize: 13, color: '#ffd97a', textAlign: 'center' }}>{msg}</p>
         )}

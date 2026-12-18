@@ -806,7 +806,7 @@ export default function GreetingGlobesPage() {
     setCustomMsg('');
     setSpellSuggestions([]);
     setSpellMsg('');
-    setCustomSection('note');
+    setCustomSection('preview');
     setCustomMinimized(false);
     setCustomOpen(true);
   };
@@ -851,7 +851,7 @@ export default function GreetingGlobesPage() {
     setCustomMsg('');
     setSpellSuggestions([]);
     setSpellMsg('');
-    setCustomSection('note');
+    setCustomSection('preview');
     setCustomMinimized(false);
     setCustomOpen(true);
   };
@@ -1233,7 +1233,7 @@ export default function GreetingGlobesPage() {
           background. The base button (📜) toggles it open and shut;
           the × closes it too. */}
       {parchmentOpen && insideGlobe && insideGlobe.custom && insideGlobe.custom.noteText && (
-        <div role="dialog" aria-label={`Note on ${insideGlobe.name || 'this'} globe`} style={{ position: 'absolute', left: 16, right: 16, bottom: 'calc(96px + env(safe-area-inset-bottom))', zIndex: 21, maxHeight: '55dvh', overflow: 'auto', borderRadius: 16, border: '1px solid #b8860b', background: parchmentBgColor(insideGlobe.custom), padding: 18, boxShadow: '0 8px 32px rgba(0,0,0,0.6)' }}>
+        <div key={`${insideGlobe.key || insideGlobe.name}-${insideGlobe.custom.noteText}`} role="dialog" aria-label={`Note on ${insideGlobe.name || 'this'} globe`} style={{ position: 'absolute', left: 16, right: 16, bottom: 'calc(96px + env(safe-area-inset-bottom))', zIndex: 21, maxHeight: '55dvh', overflow: 'auto', borderRadius: 16, border: '1px solid #b8860b', background: parchmentBgColor(insideGlobe.custom), padding: 18, boxShadow: '0 8px 32px rgba(0,0,0,0.6)', userSelect: 'none', WebkitUserSelect: 'none' }}>
           {insideGlobe.custom.noteBgImageUrl && (
             <img src={insideGlobe.custom.noteBgImageUrl} alt="" aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: 0.25, pointerEvents: 'none' }} />
           )}
@@ -1247,9 +1247,7 @@ export default function GreetingGlobesPage() {
             fontWeight: (NOTE_FONTS[insideGlobe.custom.noteFont] || NOTE_FONTS.krampus).weight,
             fontSize: NOTE_SIZES[insideGlobe.custom.noteSize] || NOTE_SIZES.m,
             textAlign: insideGlobe.custom.noteAlign || 'center',
-            color: 'transparent', WebkitTextFillColor: 'transparent',
-            WebkitTextStroke: `1.2px ${parchmentOutline}`,
-            textShadow: '0 0 6px rgba(0,0,0,0.25)',
+            color: parchmentOutline,
           }}>
             {insideGlobe.custom.noteText}
           </p>
@@ -1274,15 +1272,17 @@ export default function GreetingGlobesPage() {
               <span style={{ fontSize: 12, color: '#5a0e0e' }}>Sign in or sign up to save this globe to your shelf — and to make one of your own for $1.00.</span>
             )}
             {canSaveToShelf && (
-              <button type="button" onClick={saveToShelf}
-                style={{ padding: '9px 16px', borderRadius: 999, border: '1px solid #b8860b', background: 'transparent', color: '#5a0e0e', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
-                Save to my shelf
-              </button>
+              <OrbButton accent="#b8860b" size={52} ariaLabel="Save to my shelf" onClick={saveToShelf} style={{ pointerEvents: 'auto', flexShrink: 0 }}>
+                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⬇</span>
+                <OrbLabel>SHELF</OrbLabel>
+              </OrbButton>
             )}
-            <button type="button" onClick={reportGlobe}
-              style={{ marginLeft: 'auto', border: 'none', background: 'transparent', color: '#5a0e0e', fontSize: 12, cursor: 'pointer', textDecoration: 'underline' }}>
-              Report this globe
-            </button>
+            <span style={{ marginLeft: 'auto' }}>
+              <OrbButton accent="#8a3324" size={52} ariaLabel="Report this globe" onClick={reportGlobe} style={{ pointerEvents: 'auto', flexShrink: 0 }}>
+                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⚑</span>
+                <OrbLabel>REPORT</OrbLabel>
+              </OrbButton>
+            </span>
           </div>
         </div>
       )}
