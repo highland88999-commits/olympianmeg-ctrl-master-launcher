@@ -70,7 +70,7 @@ export const PROCESS = [
 export const FAQS = [
   {
     q: 'How much does a project cost?',
-    a: 'It depends on scope, and I won’t pretend otherwise. Small sites start in the low thousands; larger builds are quoted after the first conversation. You’ll get a fixed written quote before any work begins — no hourly meter running in the dark.',
+    a: 'Plain numbers, in Canadian dollars: starter sites $750–$1,500, business sites and apps $2,500–$5,000, custom 3D and commerce quoted, care plans $49–$149 a month, consulting $75 an hour. Monthly payment plans are fine. You get a fixed written quote before any work begins — no hourly meter running in the dark.',
   },
   {
     q: 'How long does a typical build take?',
@@ -90,11 +90,61 @@ export const FAQS = [
   },
   {
     q: 'How do we start?',
-    a: 'Fill in the inquiry form below. It stays on your device — nothing is sent anywhere until you decide to send it. I’ll reply within two business days.',
+    a: 'Fill in the inquiry form below. It composes on your device, then the Send orb opens your own mail app addressed to olympiannexus@gmail.com — nothing is sent until you press send there. I’ll reply within two business days.',
   },
 ];
 
-export const LIVE_PROJECTS = [
-  { label: 'nexusvortex.ca', url: 'https://nexusvortex.ca' },
-  { label: 'thevortex.world', url: 'https://thevortex.world' },
+// Friendlier pricing Merlin approved Dec 19, 2026. CAD throughout.
+// No checkout here — inquiry form below, fixed written quote first.
+export const PRICING = [
+  {
+    id: 'starter',
+    orb: 'starter-orb',
+    label: 'Starter',
+    price: '$750–$1,500',
+    unit: 'CAD, one-time',
+    body: 'A clean, fast website for a small business: your pages, your contact details, built by hand and easy to change later.',
+  },
+  {
+    id: 'business',
+    orb: 'business-orb',
+    label: 'Business',
+    price: '$2,500–$5,000',
+    unit: 'CAD, one-time',
+    body: 'A fuller site or web app: bookings, accounts, dashboards, automation — the working parts your business actually runs on.',
+  },
+  {
+    id: 'custom',
+    orb: 'custom-orb',
+    label: 'Custom / 3D / Commerce',
+    price: 'Quoted',
+    unit: 'CAD, fixed in writing',
+    body: 'Interactive 3D, storefronts and checkout, or something nobody has built before. Scoped first, then one fixed number.',
+  },
+  {
+    id: 'care',
+    orb: 'care-orb',
+    label: 'Care & Consulting',
+    price: '$49–$149/mo · $75/hr',
+    unit: 'CAD',
+    body: 'Care plans keep your site updated, backed up and watched. Consulting is straight answers by the hour, no upsell.',
+  },
+];
+
+export const PRICING_TERMS = [
+  'Monthly payment plans are welcome — spread it out, no penalty.',
+  'Fixed written quote before work begins. Deposit, then milestones.',
+  'You own the code when it is done. No lock-in, no ransom hosting.',
+];
+
+// Proof is Olympus itself — this site. Real places, tap and walk in.
+export const SHOWCASE = [
+  { id: 'concourse', label: 'Concourse', href: '/?concourse=1', body: 'The portal hall that opens every Olympus program.' },
+  { id: 'new-york-city', label: 'New York', href: '/new-york-city', body: 'A walkable mirror of the city — subway, traffic, landmarks.' },
+  { id: 'paris', label: 'Paris', href: '/paris', body: 'Haussmann boulevards, métro, catacombs, the Eiffel Tower.' },
+  { id: 'store', label: 'Store', href: '/store', body: 'Commerce with server-side pricing and verified payments.' },
+  { id: 'music', label: 'Music', href: '/music', body: 'Every streaming service and your own library in one place.' },
+  { id: 'alexandria', label: 'Alexandria', href: '/alexandria', body: 'A publishing house: write, publish, sell, keep 97%.' },
+  { id: 'ares', label: 'ARES', href: '/ares', body: 'The agent defence system watching over Olympus.' },
+  { id: 'agora', label: 'Agora', href: '/agora', body: 'The social square: posts, people, friends, market stalls.' },
 ];

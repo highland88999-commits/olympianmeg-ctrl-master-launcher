@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { SERVICES, PROCESS, FAQS, LIVE_PROJECTS } from './content';
-import { validateInquiry, buildInquiry } from './inquiry';
+import { SERVICES, PROCESS, FAQS, PRICING, PRICING_TERMS, SHOWCASE } from './content';
+import { b2bWrapStyle, b2bWrapAccent } from '../../lib/olympus-b2b/wraps';
+import { validateInquiry, buildInquiry, buildMailto, INQUIRY_EMAIL } from './inquiry';
 import { createParticles, stepParticles, particleCountForWidth } from './particles';
 
 const SERVICE_OPTIONS = ['Web Builds', '3D Experiences', 'Automation & Tooling', 'Commerce & Checkout', 'Security Hardening', 'Technical Consulting', 'Something Else'];
@@ -26,11 +27,35 @@ function Glyph({ d, className }) {
 }
 
 // Shared obsidian panel texture under a dark teal wash.
+// Fully opaque plates — translucent blur over the fixed art was the
+// ghost double-text Merlin saw while scrolling.
 const cardTile = {
+  backgroundColor: '#040a0d',
   backgroundImage:
-    'linear-gradient(rgba(4,10,13,0.9), rgba(4,10,13,0.9)), url(/images/plutus-shared/panel-tile.webp)',
+    'linear-gradient(rgba(4,10,13,0.97), rgba(4,10,13,0.97)), url(/images/plutus-shared/panel-tile.webp)',
   backgroundSize: 'auto, 200px',
 };
+
+function Orb({ label, glyph, accent, onClick, type, href }) {
+  const face = (
+    <>
+      <span
+        aria-hidden="true"
+        className="w-16 h-16 rounded-full border flex items-center justify-center transition active:scale-95"
+        style={{ borderColor: accent, color: accent, background: '#040a0d', boxShadow: `0 0 18px ${accent}55` }}
+      >
+        <Glyph d={glyph} className="w-7 h-7" />
+      </span>
+      <span className="text-[11px] font-bold tracking-widest uppercase text-zinc-300">{label}</span>
+    </>
+  );
+  const cls = 'inline-flex flex-col items-center gap-1.5 min-w-[72px]';
+  return href ? (
+    <a href={href} className={cls}>{face}</a>
+  ) : (
+    <button type={type || 'button'} onClick={onClick} className={cls}>{face}</button>
+  );
+}
 
 function Seal() {
   return (
@@ -155,13 +180,13 @@ export default function OlympusB2BPage() {
         </div>
       )}
 
-      <div className="relative z-10 w-[90%] max-w-5xl mx-auto py-12 md:py-20">
+      <div className="relative z-10 w-[92%] max-w-5xl mx-auto py-12 md:py-20" style={{ paddingRight: 8 }}>
         {/* Header */}
-        <header className="text-center mb-16 md:mb-24">
+        <header className="text-center mb-16 md:mb-24 rounded-3xl border border-cyan-500/20 px-5 py-10" style={b2bWrapStyle('hero-plate')}>
           <div className="flex justify-center">
             <Seal />
           </div>
-          <h1 className="text-4xl md:text-6xl font-black tracking-[0.15em] uppercase">Business Services</h1>
+          <h1 className="text-4xl md:text-6xl font-black tracking-[0.15em] uppercase" style={{ color: b2bWrapAccent('letter-wrap') }}>Business Services</h1>
           <p className="mt-3 text-cyan-300 tracking-[0.35em] text-xs md:text-sm font-bold">WEB BUILDS · 3D · AUTOMATION</p>
           <p className="mt-6 text-zinc-400 max-w-2xl mx-auto leading-relaxed">
             Software built for businesses, by one developer, with no agency overhead. Hand-built websites,
@@ -175,13 +200,44 @@ export default function OlympusB2BPage() {
           <h2 className="text-center text-xl md:text-2xl font-black tracking-[0.25em] uppercase text-cyan-300 mb-8">What I build</h2>
           <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
             {SERVICES.map((s) => (
-              <article key={s.id} className="border border-cyan-500/20 rounded-2xl p-6 backdrop-blur-sm" style={cardTile}>
+              <article key={s.id} className="border border-cyan-500/20 rounded-2xl p-6" style={{ ...cardTile, ...b2bWrapStyle('service-card') }}>
                 <p className="font-mono text-xs text-fuchsia-400 mb-2">{s.label.toUpperCase()}</p>
                 <h3 className="text-lg font-bold mb-2">{s.title}</h3>
                 <p className="text-zinc-400 text-sm leading-relaxed">{s.body}</p>
               </article>
             ))}
           </div>
+        </section>
+
+        {/* Pricing — plain CAD numbers, no checkout, quote first */}
+        <section aria-label="Pricing" className="mb-16 md:mb-24">
+          <h2 className="text-center text-xl md:text-2xl font-black tracking-[0.25em] uppercase text-amber-300 mb-3">Plain pricing</h2>
+          <p className="text-center text-zinc-400 text-sm mb-8 max-w-xl mx-auto">
+            Canadian dollars. No agency overhead, no hourly meter in the dark — a fixed written quote before any work begins.
+          </p>
+          <div className="grid gap-5 md:grid-cols-2">
+            {PRICING.map((t) => (
+              <article key={t.id} className="border border-amber-500/25 rounded-2xl p-6" style={{ ...cardTile, ...b2bWrapStyle('pricing-card') }}>
+                <div className="flex items-start gap-4">
+                  <span aria-hidden="true" className="w-12 h-12 shrink-0 rounded-full border flex items-center justify-center font-black" style={{ borderColor: b2bWrapAccent(t.orb), color: b2bWrapAccent(t.orb), background: '#040a0d' }}>Ω</span>
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-lg">{t.label}</h3>
+                    <p className="text-2xl font-black text-amber-300" style={{ fontVariantNumeric: 'tabular-nums' }}>{t.price}</p>
+                    <p className="text-xs tracking-widest text-zinc-500 uppercase">{t.unit}</p>
+                  </div>
+                </div>
+                <p className="text-zinc-400 text-sm leading-relaxed mt-3">{t.body}</p>
+              </article>
+            ))}
+          </div>
+          <ul className="mt-6 space-y-2 max-w-2xl mx-auto">
+            {PRICING_TERMS.map((t) => (
+              <li key={t} className="flex gap-2.5 text-sm text-zinc-300">
+                <Glyph d={PATHS.check} className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
+                <span>{t}</span>
+              </li>
+            ))}
+          </ul>
         </section>
 
         {/* Process */}
@@ -213,7 +269,9 @@ export default function OlympusB2BPage() {
                     className="w-full text-left px-5 py-4 flex items-center justify-between gap-4 min-h-[56px]"
                   >
                     <span className="font-bold">{f.q}</span>
-                    <Glyph d={open ? PATHS.chevronDown : PATHS.chevronRight} className="w-5 h-5 shrink-0 text-cyan-300" />
+                    <span aria-hidden="true" className="w-9 h-9 shrink-0 rounded-full border border-cyan-400/60 bg-black flex items-center justify-center">
+                      <Glyph d={open ? PATHS.chevronDown : PATHS.chevronRight} className="w-5 h-5 text-cyan-300" />
+                    </span>
                   </button>
                   {open && <p className="px-5 pb-5 text-zinc-400 text-sm leading-relaxed">{f.a}</p>}
                 </div>
@@ -226,9 +284,9 @@ export default function OlympusB2BPage() {
         <section aria-label="Start a project" className="mb-16 md:mb-24 max-w-2xl mx-auto">
           <h2 className="text-center text-xl md:text-2xl font-black tracking-[0.25em] uppercase text-cyan-300 mb-3">Start a project</h2>
           <p className="text-center text-zinc-500 text-sm mb-8">
-            This form composes your inquiry on your device. Nothing is sent anywhere until you decide to send it.
+            This form composes your inquiry on your device. Send opens your mail app addressed to {INQUIRY_EMAIL} — nothing goes anywhere until you press send there.
           </p>
-          <form onSubmit={compose} className="border border-fuchsia-500/20 rounded-2xl p-6 md:p-8 space-y-4" style={cardTile}>
+          <form onSubmit={compose} className="border border-fuchsia-500/20 rounded-2xl p-6 md:p-8 space-y-4" style={{ ...cardTile, ...b2bWrapStyle('inquiry-plate') }}>
             <div className="grid gap-4 md:grid-cols-2">
               <div>
                 <label htmlFor="b2b-name" className="block text-xs font-bold tracking-widest text-zinc-400 mb-2">YOUR NAME / COMPANY</label>
@@ -255,32 +313,39 @@ export default function OlympusB2BPage() {
             {formErrors.length > 0 && (
               <p role="alert" className="text-red-400 text-sm">Please fill in every field before composing your inquiry.</p>
             )}
-            <button type="submit" className="w-full bg-gradient-to-r from-cyan-400 to-fuchsia-500 text-black font-black tracking-widest uppercase py-4 rounded-lg hover:brightness-110 transition min-h-[56px] inline-flex items-center justify-center gap-2.5">
-              <Glyph d={PATHS.mail} className="w-5 h-5 shrink-0" />
-              Compose my inquiry
-            </button>
+            <div className="flex justify-center pt-1">
+              <Orb type="submit" label="Compose" glyph={PATHS.mail} accent={b2bWrapAccent('compose-orb')} />
+            </div>
           </form>
 
           {inquiry && (
-            <div className="mt-6 bg-black/80 border border-cyan-500/40 rounded-2xl p-6">
+            <div className="mt-6 bg-black border border-cyan-500/40 rounded-2xl p-6">
               <h3 className="font-bold mb-2">Your inquiry — ready when you are</h3>
-              <p className="text-zinc-500 text-sm mb-4">Copy it and send it however you like. Nothing has been transmitted.</p>
+              <p className="text-zinc-500 text-sm mb-4">Send opens your mail app addressed to {INQUIRY_EMAIL}. Or copy it and send it however you like. Nothing has been transmitted yet.</p>
               <pre className="whitespace-pre-wrap font-mono text-xs md:text-sm text-zinc-300 bg-black border border-zinc-800 rounded-lg p-4 max-h-72 overflow-y-auto">{inquiry}</pre>
-              <button onClick={copyInquiry} className="mt-4 w-full md:w-auto px-8 py-3 border border-cyan-400 text-cyan-300 font-bold tracking-widest uppercase rounded-lg hover:bg-cyan-400 hover:text-black transition min-h-[52px] inline-flex items-center justify-center gap-2">
-                <Glyph d={copied ? PATHS.check : PATHS.copy} />
-                {copied ? 'Copied' : 'Copy to clipboard'}
-              </button>
+              <div className="mt-4 flex justify-center gap-6">
+                <Orb href={buildMailto(form)} label="Send" glyph={PATHS.send} accent={b2bWrapAccent('compose-orb')} />
+                <Orb onClick={copyInquiry} label={copied ? 'Copied' : 'Copy'} glyph={copied ? PATHS.check : PATHS.copy} accent={b2bWrapAccent('copy-orb')} />
+              </div>
             </div>
           )}
         </section>
 
-        {/* Live projects */}
-        <section aria-label="Live projects" className="text-center mb-16">
-          <h2 className="font-mono text-sm tracking-[0.3em] text-cyan-300 mb-6">[ LIVE PROJECTS ]</h2>
-          <div className="flex flex-wrap justify-center gap-4">
-            {LIVE_PROJECTS.map((p) => (
-              <a key={p.url} href={p.url} target="_blank" rel="noopener noreferrer" className="font-mono text-sm px-8 py-4 border border-cyan-400/70 text-cyan-300 uppercase tracking-widest rounded hover:bg-cyan-400 hover:text-black transition min-h-[52px] inline-flex items-center">
-                {p.label}
+        {/* Proof is Olympus itself — no outside websites listed */}
+        <section aria-label="Olympus itself is the proof" className="mb-16 rounded-3xl border border-amber-500/20 px-5 py-10" style={b2bWrapStyle('showcase-plate')}>
+          <h2 className="text-center text-xl md:text-2xl font-black tracking-[0.25em] uppercase text-amber-300 mb-3">This site is the proof</h2>
+          <p className="text-center text-zinc-400 text-sm mb-8 max-w-xl mx-auto">
+            No client logos, no borrowed screenshots. Olympus itself — hundreds of programs, walkable cities,
+            commerce, publishing, agents — is what one developer built. Tap in and look around.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {SHOWCASE.map((p) => (
+              <a key={p.id} href={p.href} className="flex items-center gap-4 border border-cyan-500/20 rounded-2xl p-4" style={cardTile}>
+                <span aria-hidden="true" className="w-12 h-12 shrink-0 rounded-full border border-amber-400/70 bg-black flex items-center justify-center font-black text-amber-300">Ω</span>
+                <span className="min-w-0">
+                  <span className="block font-bold">{p.label}</span>
+                  <span className="block text-zinc-400 text-sm leading-snug">{p.body}</span>
+                </span>
               </a>
             ))}
           </div>

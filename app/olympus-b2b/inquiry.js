@@ -1,4 +1,6 @@
 // Olympus B2B — inquiry composer (pure, device-local, no network).
+// Merlin Dec 19, 2026: B2B emails go to this exact inbox.
+export const INQUIRY_EMAIL = 'olympiannexus@gmail.com';
 
 export const MAX_FIELD = 200;
 export const MAX_DETAILS = 2000;
@@ -36,6 +38,13 @@ export function buildInquiry({ name, contact, service, details }) {
     d,
     '',
     '---',
-    'Send this to Olympus B2B to start the conversation.',
+    `Send this to ${INQUIRY_EMAIL} to start the conversation.`,
   ].join('\n');
+}
+
+// Mailto payload routing — opens the visitor's own mail app addressed
+// to INQUIRY_EMAIL. Nothing is sent by the site itself.
+export function buildMailto(form) {
+  const subject = `Olympus B2B inquiry — ${clean(form.service, MAX_FIELD) || 'Project'}`;
+  return `mailto:${INQUIRY_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(buildInquiry(form))}`;
 }
