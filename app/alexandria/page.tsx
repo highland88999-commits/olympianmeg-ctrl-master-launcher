@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import * as THREE from 'three';
 import { guardCanvasContext } from '../../lib/scene-context-guard.js';
+import { mergeHouseBooks } from '@/lib/alexandria/house-books';
 import { orbitron, rajdhani } from '@/app/fonts';
 
 
@@ -133,6 +134,11 @@ export default function Alexandria() {
     async function fetchBooks() {
       const { data, error } = await supabase.from('manuscripts').select('*');
       if (error || !data) {
+        // House books (free, finished Olympus artifacts) still shelve
+        // even if the manuscript query fails — the shelf is never empty
+        // of The Survivors Playbook.
+        masterLibrary = mergeHouseBooks([]);
+        if (masterLibrary.length) { applyFiltersAndRender(); return; }
         // Honest failure, not a silent blank shelf: the query can fail
         // when the table is missing, the connection is down, or the
         // reader is not allowed to see it.
@@ -141,7 +147,7 @@ export default function Alexandria() {
         }
         return;
       }
-      masterLibrary = data;
+      masterLibrary = mergeHouseBooks(data);
       applyFiltersAndRender();
     }
 
@@ -150,7 +156,7 @@ export default function Alexandria() {
       const sortMethod = document.getElementById('sortDropdown')?.value || 'newest';
 
       filteredLibrary = masterLibrary.filter(b =>
-        b.title?.toLowerCase().includes(query) || b.author?.toLowerCase().includes(query)
+        b.title?.toLowerCase().includes(query) || b.author?.toLowerCase().includes(query) || String(b.category || '').toLowerCase().includes(query)
       );
       filteredLibrary.sort((a, b) => {
         if (sortMethod === 'newest') return new Date(b.created_at) - new Date(a.created_at);
@@ -254,7 +260,7 @@ export default function Alexandria() {
         // string in price_btc; show those as-is, plain numbers as USD.
         const displayPrice = escapeHtml(isFree ? 'Free'
           : /^\d+(\.\d{1,2})?$/.test(priceRaw.trim()) ? `$${Number(priceRaw).toFixed(2)}` : priceRaw);
-        const targetUrl = `/alexandria/artifact?id=${safeId}`;
+        const targetUrl = book.reader_url || `/alexandria/artifact?id=${safeId}`;
         // Cover wrap chosen in Manuscript Forge / Publisher Studio: show it
         // on the shelf card (the reader already used cover_url; the library
         // ignored it, so chosen covers never appeared where books are picked).
@@ -267,7 +273,7 @@ export default function Alexandria() {
           <div class="book-cover ${glowClass}" id="${coverId}" data-url="${targetUrl}" role="button" tabindex="0" aria-label="Open ${title} by ${author}" style="--cover-hex:${hex}${coverUrl ? `;background-image:linear-gradient(rgba(5,5,8,0.18),rgba(5,5,8,0.5)),url(${coverUrl});background-size:cover;background-position:center` : ''}"><span class="cover-fallback"><span class="cover-fallback-title">${title}</span><span class="cover-fallback-author">${author}</span></span></div>
           <div class="book-body">
             <h2 class="book-title ${orbitron.className}">${title}</h2>
-            <div class="book-author">${author}</div>
+            <div class="book-author">${author}${book.category ? ` · ${escapeHtml(book.category)}` : ''}</div>
             <div class="book-foot">
               <span class="book-price">${displayPrice}</span>
               <button class="book-btn ${orbitron.className}" data-url="${targetUrl}" style="border-color:${hex};color:${hex};">${BOOK_GLYPH_HTML}<span>Read</span></button>
