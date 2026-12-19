@@ -9,7 +9,8 @@
 // - Attendance shows REAL presence peers only — no fake crowd.
 // - LIVE only on a real WebRTC connection (small room, cap in
 //   lib/persephone/viewport.js). Big audiences need an ingest server.
-// - Tickets: existing Stripe checkout, prices $25/$75/$150 unchanged.
+// - Tickets: the ARTIST picks the price (free allowed) in PerSymphony;
+//   Persephone sets no price and sells no house tiers.
 // - House cut: 10% of net + $1 per order + card fee (settled rule).
 // - Payouts: preference only here; bank details live with Stripe.
 

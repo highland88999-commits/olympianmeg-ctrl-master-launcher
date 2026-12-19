@@ -50,7 +50,7 @@ export default function CreateShowPage() {
     stream_url: '',
     status: 'published',
   });
-  const [tiers, setTiers] = useState([{ name: 'General', price: '20', quantity: '100' }]);
+  const [tiers, setTiers] = useState([{ name: 'General', price: '', quantity: '' }]);
 
   useEffect(() => {
     supabase.auth
@@ -75,6 +75,16 @@ export default function CreateShowPage() {
     setError('');
     setSaving(true);
     try {
+      // The artist picks the price: the field must be typed on purpose.
+      // Empty is not free — free is typing 0.
+      for (const [i, t] of tiers.entries()) {
+        if (String(t.price).trim() === '' || !Number.isFinite(Number(t.price)) || Number(t.price) < 0) {
+          throw new Error(`Tier ${i + 1}: set your ticket price — 0 means free.`);
+        }
+        if (String(t.quantity).trim() === '' || !Number.isInteger(Number(t.quantity)) || Number(t.quantity) < 1) {
+          throw new Error(`Tier ${i + 1}: set how many tickets.`);
+        }
+      }
       const tierRows = tiers.map((t) => ({
         name: t.name.trim(),
         price_cents: Math.round(Number(t.price) * 100),
@@ -249,7 +259,7 @@ export default function CreateShowPage() {
               {tiers.map((t, i) => (
                 <div key={i} className="grid grid-cols-[1fr_84px_84px_40px] gap-2 items-center">
                   <input value={t.name} onChange={(e) => setTier(i, 'name', e.target.value)} placeholder="Tier name" aria-label="Tier name" className={inputCls} />
-                  <input value={t.price} onChange={(e) => setTier(i, 'price', e.target.value)} placeholder="$" inputMode="decimal" aria-label="Price in dollars" className={inputCls} />
+                  <input value={t.price} onChange={(e) => setTier(i, 'price', e.target.value)} placeholder="Your price $" inputMode="decimal" aria-label="Your ticket price in dollars" className={inputCls} />
                   <input value={t.quantity} onChange={(e) => setTier(i, 'quantity', e.target.value)} placeholder="Qty" inputMode="numeric" aria-label="Quantity" className={inputCls} />
                   <button
                     type="button"
@@ -263,7 +273,7 @@ export default function CreateShowPage() {
                 </div>
               ))}
             </div>
-            <p className="text-[11px] text-zinc-600 mt-1">Price in dollars, e.g. 20 = $20.00.</p>
+            <p className="text-[11px] text-zinc-600 mt-1">Your price, your call — type it in dollars. 0 means free.</p>
           </div>
 
           <label className={labelCls}>

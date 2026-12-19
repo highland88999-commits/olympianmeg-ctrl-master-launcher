@@ -6,7 +6,7 @@ import {
   viewportChannel,
 } from '../lib/persephone/viewport.js';
 import { PERSEPHONE_WRAPS } from '../lib/persephone/wraps.js';
-import { TICKETS } from '../lib/persephone/tickets.js';
+import { parseArtistPriceCents, validateArtistTicket, getLegacyTicket } from '../lib/persephone/tickets.js';
 import { splitLedger } from '../lib/persephone/ledger.js';
 
 let n = 0;
@@ -39,8 +39,15 @@ ok(canAcceptViewer(MAX_VIEWERS - 1) && !canAcceptViewer(MAX_VIEWERS), 'viewer ca
 ok(viewerStateCopy('full', ev).includes(String(MAX_VIEWERS)), 'full copy states cap');
 ok(viewerStateCopy('waiting', ev).includes("hasn't gone live"), 'waiting copy honest');
 
-// Ticket prices untouched (Merlin's settled tiers)
-assert.deepEqual(TICKETS.map((t) => t.priceCents), [2500, 7500, 15000]); n += 1;
+// The artist picks the price — no house catalog, no imposed tiers.
+ok(parseArtistPriceCents('') === null, 'empty price is not silently free');
+ok(parseArtistPriceCents('0') === 0, 'artist can choose free');
+ok(parseArtistPriceCents('12.50') === 1250, 'artist price parses to cents');
+ok(parseArtistPriceCents('-5') === null, 'negative price rejected');
+ok(validateArtistTicket({ name: 'General', priceCents: 0, qty: 2 }).ok, 'free artist ticket valid');
+ok(validateArtistTicket({ name: 'General', priceCents: 3333, qty: 2 }).totalCents === 6666, 'total uses artist price');
+ok(!validateArtistTicket({ name: 'General', priceCents: -1, qty: 1 }).ok, 'negative artist price invalid');
+ok(getLegacyTicket('ga') && !('priceCents' in getLegacyTicket('ga')), 'legacy id carries no price');
 
 // House cut settled rule: 10% of net + $1/order
 const split = splitLedger({ grossCents: 100000, stripeFeesCents: 3200, costsCents: 20000, transactions: 40 });
