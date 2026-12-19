@@ -43,6 +43,9 @@ import MyCharacters from '@/components/profile/MyCharacters';
 import MyStorefront from '@/components/profile/MyStorefront';
 import Achievements from '@/components/profile/Achievements';
 import FriendsPanel from '@/components/profile/FriendsPanel';
+import OasisAvatarSection from '@/components/profile/OasisAvatarSection';
+import PublicProfile from '@/components/profile/PublicProfile';
+import { PROFILE_SECTIONS } from '@/lib/profile/unified';
 import MyShelf from '@/components/profile/MyShelf';
 import MyGreetingShelf from '@/components/greeting-globes/MyGreetingShelf';
 import ConnectMuseButton from '@/components/muse-connector/ConnectMuseButton';
@@ -162,6 +165,15 @@ const inputCls =
 
 export default function ProfilePage() {
   const [profile, setProfile] = useState(null);
+  const [publicView, setPublicView] = useState(null);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get('user') || q.get('username')) {
+      setPublicView({ userId: q.get('user'), username: q.get('username'), business: q.get('v') === 'business' });
+    }
+  }, []);
+
+
   const [saveState, setSaveState] = useState('idle'); // idle | saving | saved
   const [media, setMedia] = useState([]);
   const [urls, setUrls] = useState({});
@@ -404,6 +416,7 @@ export default function ProfilePage() {
     patch({ suitColor: pick(SUIT_COLORS), helmetColor: pick(HELMET_COLORS), bikeGlow: pick(GLOW_COLORS) });
   }, [patch]);
 
+  if (publicView) return <PublicProfile {...publicView} />;
   if (!profile) {
     return (
       <div className="min-h-dvh bg-[#050508] text-neutral-200 flex items-center justify-center">
@@ -474,18 +487,27 @@ export default function ProfilePage() {
       </div>
 
       <main className="max-w-3xl mx-auto px-4 pt-6 pb-10 flex flex-col gap-6">
+        <nav aria-label="Profile sections" className="flex gap-3 overflow-x-auto pb-1 pr-20">
+          {PROFILE_SECTIONS.map((sec) => (
+            <a key={sec.id} href={`#${sec.id}`} className="flex flex-col items-center gap-1 shrink-0">
+              <span className="w-12 h-12 rounded-full border border-cyan-300/50 bg-cyan-950/60 text-cyan-200 font-black flex items-center justify-center">{sec.label[0]}</span>
+              <span className="text-[10px] uppercase tracking-widest text-neutral-300">{sec.label}</span>
+            </a>
+          ))}
+        </nav>
+        <OasisAvatarSection />
         {/* Your rider — the whole avatar setup in one panel: the live
             preview stays front and centre, and every control that shapes
             it (name, callsign, frame, colours, picture) lives here, so
             setting up a rider takes no scrolling around the page. */}
-        <section aria-label="Your rider" className="rounded-2xl border border-cyan-300/25 p-5" style={{
+        <section id="identity" aria-label="Name and colours" className="rounded-2xl border border-cyan-300/25 p-5" style={{
           background:
             'linear-gradient(180deg, rgba(5,8,20,0.30), rgba(5,8,20,0.90) 62%), ' +
             'url(/textures/wallet/profile-hero-rider.jpg) center 22% / cover no-repeat, rgba(255,255,255,0.03)',
           boxShadow: '0 0 34px rgba(56,189,248,0.18), inset 0 0 44px rgba(56,189,248,0.08)',
         }}>
-          <h2 className="text-sm font-bold tracking-[0.3em] uppercase text-neutral-100 mb-1">Your rider</h2>
-          <p className="text-xs text-neutral-500 mb-4">Your rider, everywhere in the launcher. Changes save on their own.</p>
+          <h2 className="text-sm font-bold tracking-[0.3em] uppercase text-neutral-100 mb-1">Name &amp; colours</h2>
+          <p className="text-xs text-neutral-500 mb-4">Your name and colours on the same one profile. Your Oasis avatar above is your face everywhere.</p>
 
           <div className="flex flex-col sm:flex-row gap-5">
             <div className="shrink-0 mx-auto sm:mx-0 text-center">
@@ -679,11 +701,11 @@ export default function ProfilePage() {
             field finds, the live currency header, and its chosen
             style. Account-persisted via /api/ui-state when signed
             in; device-local when not (the section says which). */}
-        <BackpackSection />
+        <div id="wallet" className="scroll-mt-24"><BackpackSection /></div>
 
         {/* My Creations — server-backed forge items (the one section that
             talks to the network: your creations live on your account). */}
-        <MyCreations />
+        <div id="creations" className="scroll-mt-24"><MyCreations /></div>
 
         {/* Connect Muse — the one in-Olympus step of the connector
             setup (Merlin, Nov 27, 2026): register the account here
@@ -705,7 +727,7 @@ export default function ProfilePage() {
         <MyStorefront />
 
         {/* Achievements — Vecna Slayer milestones, Olympian Scholar, … */}
-        <FriendsPanel />
+        <div id="friends" className="scroll-mt-24"><FriendsPanel /></div>
         <Achievements />
 
         {/* My Shelf — the user's own Krampus snow globes on a 3D shelf
@@ -713,7 +735,7 @@ export default function ProfilePage() {
             Christmas balls and a stocking; a globe claimed in the
             Krampus world appears here, left to right in claim order,
             with a copy-share-link control under each globe. */}
-        <MyShelf />
+        <div id="shelf" className="scroll-mt-24"><MyShelf /></div>
 
         {/* My Greeting Shelf — the user's bought + received greeting
             globes (Greeting Globes, Dec 2, 2026): $1.00 each,
