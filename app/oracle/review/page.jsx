@@ -1,13 +1,14 @@
 // app/oracle/review/page.jsx
-// ORACLE review queue — Merlin's private surface. MERLIN-LOGIN-GATED:
-// visible UI checks the session, but the REAL enforcement is server-side
-// (requireReviewer: account check on every review API route).
+// ORACLE review queue — Merlin's private surface. Both Merlin accounts
+// plus the owner PIN; real enforcement is server-side on every call.
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
-import { ORACLE_NAME, ORACLE_STATUSES, oracleStatusLabel, oracleOriginLabel } from '@/lib/oracle/constants';
+import { ORACLE_NAME, oracleStatusLabel, oracleOriginLabel } from '@/lib/oracle/constants';
+import { oracleWrapStyle } from '@/lib/oracle/wraps';
+import OracleOrb from '@/components/oracle/OracleOrb';
+import OwnerPinBar, { ownerPinHeaders } from '@/components/owner/OwnerPinBar';
 
 function money(cents) {
   return `$${(Number(cents || 0) / 100).toFixed(2)}`;
@@ -18,10 +19,15 @@ async function authed(path, opts = {}) {
   if (!session?.access_token) throw new Error('Sign in first.');
   const res = await fetch(path, {
     ...opts,
-    headers: { ...(opts.headers || {}), Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
+    headers: { ...(opts.headers || {}), Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json', ...ownerPinHeaders() },
   });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok || json.ok === false) throw new Error(json.error || 'Something went wrong.');
+  if (!res.ok || json.ok === false) {
+    const e = new Error(json.error || 'Something went wrong.');
+    e.code = json.code || null;
+    e.status = res.status;
+    throw e;
+  }
   return json;
 }
 
@@ -29,10 +35,12 @@ export default function OracleReview() {
   const [rows, setRows] = useState([]);
   const [totals, setTotals] = useState(null);
   const [filter, setFilter] = useState('pending');
-  const [state, setState] = useState('loading');
+  const [state, setState] = useState('loading'); // loading|done|denied|pin|error
+  const [errorText, setErrorText] = useState('');
   const [notes, setNotes] = useState({});
   const [slugs, setSlugs] = useState({});
   const [busy, setBusy] = useState(null);
+  const [msg, setMsg] = useState(null);
 
   const load = useCallback(async (f) => {
     setState('loading');
@@ -42,62 +50,88 @@ export default function OracleReview() {
       setTotals(json.totals || null);
       setState('done');
     } catch (err) {
-      setState(err.message.includes('Only') || err.message.includes('allowed') ? 'denied' : 'error');
+      setErrorText(err.message);
+      setState(err.code === 'pin_required' ? 'pin' : err.status === 403 ? 'denied' : /Sign in first/.test(err.message) ? 'signin' : 'error');
     }
   }, []);
 
   useEffect(() => { load(filter); }, [load, filter]);
 
   async function act(id, action) {
+    if (action === 'decline' && !(notes[id] || '').trim()) {
+      setMsg({ ok: false, text: 'Give a short reason first — the requester sees your note.' });
+      return;
+    }
     setBusy(id + action);
+    setMsg(null);
     try {
-      await authed(`/api/oracle/requests/${id}`, {
+      const json = await authed(`/api/oracle/requests/${id}`, {
         method: 'PATCH',
-        body: JSON.stringify({
-          action,
-          note: notes[id] || '',
-          program_slug: slugs[id] || '',
-        }),
+        body: JSON.stringify({ action, note: notes[id] || '', program_slug: slugs[id] || '' }),
       });
+      setMsg({ ok: true, text: `"${json.request.title}" is now ${oracleStatusLabel(json.request.status)}.` });
       load(filter);
     } catch (err) {
-      alert(err.message);
+      setMsg({ ok: false, text: err.message });
+      if (err.code === 'pin_required') setState('pin');
     } finally {
       setBusy(null);
     }
   }
 
+  const filterOrbs = [
+    { value: 'pending', label: 'Pending', glyph: '◔' },
+    { value: 'approved', label: 'Approved', glyph: '✓' },
+    { value: 'built', label: 'Built', glyph: 'Ω' },
+    { value: 'declined', label: 'Declined', glyph: '✕' },
+    { value: '', label: 'All', glyph: '☰' },
+  ];
+
   return (
     <main style={styles.page}>
-      <div style={styles.wrap}>
-        <Link href="/oracle" style={styles.link}>← {ORACLE_NAME}</Link>
+      <div style={{ ...styles.wrap, ...oracleWrapStyle('review-plate') }}>
+        <OracleOrb label={ORACLE_NAME} glyph="←" wrap="mine-orb" href="/oracle" size={56} />
         <h1 style={styles.h1}>Review queue</h1>
-        {totals && (
+        <OwnerPinBar label="Review PIN" onUnlock={() => load(filter)} />
+        {totals && state === 'done' && (
           <div style={styles.totals}>
             <span>Pending <b>{totals.pending}</b></span>
             <span>Approved <b>{totals.approved}</b></span>
+            <span>Declined <b>{totals.declined}</b></span>
             <span>Built <b>{totals.built}</b></span>
             <span>Open bounties <b>{money(totals.bounty_cents)}</b></span>
           </div>
         )}
         <div style={styles.filters}>
-          {['', ...ORACLE_STATUSES].map((s) => (
-            <button key={s || 'all'} onClick={() => setFilter(s)}
-              style={filter === s ? styles.fActive : styles.fBtn}>
-              {s ? oracleStatusLabel(s) : 'All'}
-            </button>
+          {filterOrbs.map((f) => (
+            <span key={f.label} style={filter === f.value ? styles.filterOn : undefined}>
+              <OracleOrb label={f.label} glyph={f.glyph} wrap="review-plate" size={52} onClick={() => setFilter(f.value)} />
+            </span>
           ))}
         </div>
-        {state === 'loading' && <p style={styles.note}>Loading…</p>}
-        {state === 'denied' && <p style={styles.note}>This queue is Merlin&apos;s eyes only.</p>}
-        {state === 'error' && <p style={styles.note}>Could not load the queue.</p>}
-        {state === 'done' && rows.length === 0 && <p style={styles.note}>Nothing here.</p>}
+        {msg && <p style={msg.ok ? styles.ok : styles.err}>{msg.text}</p>}
+        {state === 'loading' && <p style={styles.note}>Loading the queue…</p>}
+        {state === 'pin' && <p style={styles.note}>Enter your PIN above to open the queue.</p>}
+        {state === 'denied' && <p style={styles.note}>This queue is Merlin&apos;s eyes only. Sign in with a Merlin account.</p>}
+        {state === 'signin' && (
+          <div>
+            <p style={styles.note}>You are signed out. Sign in with a Merlin account, then enter the PIN.</p>
+            <OracleOrb label="Sign in" glyph="Ω" wrap="built-orb" href="/?concourse=1" />
+          </div>
+        )}
+        {state === 'error' && (
+          <div>
+            <p style={styles.err}>{errorText || 'Could not load the queue.'}</p>
+            <OracleOrb label="Retry" glyph="↻" wrap="mine-orb" onClick={() => load(filter)} />
+          </div>
+        )}
+        {state === 'done' && rows.length === 0 && <p style={styles.note}>Nothing here in this view.</p>}
         <ul style={styles.list}>
           {rows.map((r) => (
             <li key={r.id} style={styles.item}>
               <div style={styles.top}>
                 <b>{r.title}</b>
-                <span style={{ display: 'flex', gap: 6 }}>
+                <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   <span style={styles.originBadge}>{oracleOriginLabel(r.origin)}</span>
                   <span style={styles.badge}>{oracleStatusLabel(r.status)}</span>
                 </span>
@@ -114,24 +148,23 @@ export default function OracleReview() {
                 <span>{new Date(r.created_at).toLocaleString()}</span>
                 {r.requester_contact && <span>Contact: {r.requester_contact}</span>}
               </div>
-              {r.reviewer_note && <p style={styles.prevNote}>Note: {r.reviewer_note}</p>}
-              <input style={styles.input} placeholder="Reviewer note (optional)"
-                value={notes[r.id] || ''} onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })} />
+              {r.reviewer_note && <p style={styles.prevNote}>Your note: {r.reviewer_note}</p>}
+              {(r.status === 'pending' || r.status === 'approved') && (
+                <input style={styles.input} placeholder={r.status === 'pending' ? 'Note to requester (required to decline)' : 'Note to requester (optional)'}
+                  value={notes[r.id] || ''} onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })} />
+              )}
               <div style={styles.actions}>
                 {r.status === 'pending' && (
                   <>
-                    <button style={styles.approve} disabled={busy} onClick={() => act(r.id, 'approve')}>
-                      {busy === r.id + 'approve' ? '…' : 'Approve'}</button>
-                    <button style={styles.decline} disabled={busy} onClick={() => act(r.id, 'decline')}>
-                      {busy === r.id + 'decline' ? '…' : 'Decline'}</button>
+                    <OracleOrb label={busy === r.id + 'approve' ? 'Working…' : 'Approve'} glyph="✓" wrap="built-orb" size={56} disabled={!!busy} onClick={() => act(r.id, 'approve')} />
+                    <OracleOrb label={busy === r.id + 'decline' ? 'Working…' : 'Decline'} glyph="✕" wrap="review-plate" size={56} disabled={!!busy} onClick={() => act(r.id, 'decline')} />
                   </>
                 )}
                 {r.status === 'approved' && (
                   <>
-                    <input style={{ ...styles.input, maxWidth: 220 }} placeholder="program slug (e.g. neon-garden)"
+                    <input style={{ ...styles.input, maxWidth: 240, marginTop: 0 }} placeholder="program slug (e.g. neon-garden)"
                       value={slugs[r.id] || ''} onChange={(e) => setSlugs({ ...slugs, [r.id]: e.target.value })} />
-                    <button style={styles.approve} disabled={busy} onClick={() => act(r.id, 'build')}>
-                      {busy === r.id + 'build' ? '…' : 'Mark built + link'}</button>
+                    <OracleOrb label={busy === r.id + 'build' ? 'Working…' : 'Mark built'} glyph="Ω" wrap="built-orb" size={56} disabled={!!busy} onClick={() => act(r.id, 'build')} />
                   </>
                 )}
               </div>
@@ -144,26 +177,24 @@ export default function OracleReview() {
 }
 
 const styles = {
-  page: { minHeight: '100vh', background: '#070b18', color: '#e8ecf8', padding: '40px 20px 120px', fontFamily: 'system-ui, -apple-system, sans-serif' },
-  wrap: { maxWidth: 860, margin: '0 auto' },
-  h1: { fontSize: 30, margin: '12px 0 16px' },
-  link: { color: '#8fa8ff', fontSize: 13, textDecoration: 'none' },
-  note: { color: '#8fa2d9', fontSize: 14 },
-  totals: { display: 'flex', gap: 20, flexWrap: 'wrap', fontSize: 13, color: '#9aa7cf', background: 'rgba(120,140,220,0.07)', border: '1px solid rgba(140,160,230,0.15)', borderRadius: 12, padding: '10px 16px', marginBottom: 16 },
-  filters: { display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 },
-  fBtn: { background: 'transparent', border: '1px solid rgba(140,160,230,0.25)', color: '#b9c4e4', borderRadius: 20, padding: '6px 14px', fontSize: 12, cursor: 'pointer' },
-  fActive: { background: '#3b5bff', border: '1px solid #3b5bff', color: '#fff', borderRadius: 20, padding: '6px 14px', fontSize: 12, cursor: 'pointer' },
+  page: { minHeight: '100vh', background: '#05070f', color: '#e8ecf8', padding: '32px 16px 180px', fontFamily: 'system-ui, -apple-system, sans-serif', boxSizing: 'border-box' },
+  wrap: { maxWidth: 860, margin: '0 auto', border: '1px solid rgba(251,113,133,0.4)', borderRadius: 18, padding: 22 },
+  h1: { fontSize: 30, margin: '10px 0 14px' },
+  note: { color: '#e2e8fa', fontSize: 14, lineHeight: 1.6 },
+  ok: { color: '#7ee2a8', fontSize: 14 },
+  err: { color: '#ffb3b3', fontSize: 14, lineHeight: 1.6 },
+  totals: { display: 'flex', gap: 18, flexWrap: 'wrap', fontSize: 13, color: '#e2e8fa', background: '#1c0a10', border: '1px solid rgba(251,113,133,0.35)', borderRadius: 12, padding: '10px 16px', margin: '12px 0' },
+  filters: { display: 'flex', gap: 8, flexWrap: 'wrap', margin: '10px 0 16px' },
+  filterOn: { outline: '2px solid #ffd97a', outlineOffset: 4, borderRadius: 16 },
   list: { listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 12 },
-  item: { background: 'rgba(16,22,48,0.8)', border: '1px solid rgba(140,160,230,0.16)', borderRadius: 14, padding: 16 },
-  top: { display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center' },
-  badge: { fontSize: 11, background: 'rgba(255,200,90,0.14)', color: '#ffcf7a', borderRadius: 20, padding: '3px 10px', whiteSpace: 'nowrap' },
-  originBadge: { fontSize: 11, background: 'rgba(140,170,255,0.14)', color: '#9db4ff', borderRadius: 20, padding: '3px 10px', whiteSpace: 'nowrap' },
-  desc: { fontSize: 13, color: '#9aa7cf', margin: '8px 0', whiteSpace: 'pre-wrap' },
-  costs: { fontSize: 13, color: '#ffcf7a', background: 'rgba(255,200,90,0.07)', border: '1px solid rgba(255,200,90,0.2)', borderRadius: 10, padding: '8px 12px', margin: '8px 0' },
-  meta: { display: 'flex', gap: 16, fontSize: 12, color: '#8fa2d9', flexWrap: 'wrap' },
-  prevNote: { fontSize: 12, color: '#b9c4e4', fontStyle: 'italic' },
-  input: { background: '#0b1026', border: '1px solid rgba(140,160,230,0.25)', borderRadius: 10, padding: '8px 12px', color: '#e8ecf8', fontSize: 13, width: '100%', boxSizing: 'border-box', marginTop: 10 },
-  actions: { display: 'flex', gap: 10, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' },
-  approve: { background: 'linear-gradient(135deg, #2f9e63, #37c978)', border: 'none', borderRadius: 10, padding: '8px 18px', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' },
-  decline: { background: 'transparent', border: '1px solid rgba(255,140,140,0.4)', borderRadius: 10, padding: '8px 18px', color: '#ff9d9d', fontSize: 13, cursor: 'pointer' },
+  item: { background: '#170a0e', border: '1px solid rgba(251,113,133,0.3)', borderRadius: 14, padding: 16 },
+  top: { display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', flexWrap: 'wrap' },
+  badge: { fontSize: 11, background: '#33270a', color: '#ffcf7a', borderRadius: 20, padding: '3px 10px', whiteSpace: 'nowrap' },
+  originBadge: { fontSize: 11, background: '#16244d', color: '#9db4ff', borderRadius: 20, padding: '3px 10px', whiteSpace: 'nowrap' },
+  desc: { fontSize: 13, color: '#e2e8fa', margin: '8px 0', lineHeight: 1.6, whiteSpace: 'pre-wrap' },
+  costs: { fontSize: 13, color: '#ffe1a3', background: '#241a05', border: '1px solid rgba(255,200,90,0.45)', borderRadius: 10, padding: '8px 12px', margin: '8px 0', lineHeight: 1.6 },
+  meta: { display: 'flex', gap: 14, fontSize: 12, color: '#d8b7bf', flexWrap: 'wrap' },
+  prevNote: { fontSize: 12, color: '#e2e8fa', fontStyle: 'italic' },
+  input: { background: '#0b1026', border: '1px solid rgba(251,113,133,0.45)', borderRadius: 10, padding: '11px 12px', color: '#e8ecf8', fontSize: 16, width: '100%', boxSizing: 'border-box', marginTop: 10 },
+  actions: { display: 'flex', gap: 14, marginTop: 12, flexWrap: 'wrap', alignItems: 'flex-start' },
 };

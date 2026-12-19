@@ -78,6 +78,12 @@ export default function HumanAI() {
   const languages = HUMAN_AI_LANGUAGES;
 
   useEffect(() => {
+    // Deep-link prefill (e.g. Program Requests "Talk to Muse" carries a
+    // draft in ?ask=). Prefill only — nothing sends until the user taps.
+    try {
+      const ask = new URLSearchParams(window.location.search).get('ask');
+      if (ask) setInput(ask.slice(0, 2000));
+    } catch {}
     // The shared supabase client throws when the database connection isn't
     // configured. Catch that (and any auth failure) and say so honestly
     // instead of crashing into the error boundary.
