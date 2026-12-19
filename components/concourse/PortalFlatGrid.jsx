@@ -268,6 +268,46 @@ function FlatPortalFace({ item, slotIndex, registerVideo }) {
   );
 }
 
+// The sign-in portal face (Merlin, Dec 19, 2026): a graphic that
+// could pass for a portal video — glowing arch, swirling light,
+// slow shimmer — but there is NO video here and tapping plays
+// none. It opens the sign-in / sign-out panel directly.
+function AuthPortalFace() {
+  return (
+    <span
+      data-face
+      data-auth-portal-face
+      aria-hidden="true"
+      className="relative mx-auto block aspect-square w-full max-w-[148px] overflow-hidden rounded-full border-2 bg-[#0a0618]"
+      style={{ borderColor: '#ffd97a', boxShadow: '0 0 22px rgba(255,217,122,0.4)' }}
+    >
+      <style>{`@keyframes auth-portal-swirl { from { transform: rotate(0deg) scale(1.15); } to { transform: rotate(360deg) scale(1.15); } }
+@keyframes auth-portal-shimmer { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .auth-portal-anim { animation: none !important; } }`}</style>
+      <span
+        className="auth-portal-anim absolute inset-0"
+        style={{
+          background:
+            'conic-gradient(from 0deg, rgba(255,217,122,.85), rgba(34,211,238,.55), rgba(10,6,24,.95), rgba(167,139,250,.6), rgba(255,217,122,.85))',
+          animation: 'auth-portal-swirl 14s linear infinite',
+        }}
+      />
+      <span
+        className="auth-portal-anim absolute inset-[16%] rounded-full"
+        style={{
+          background:
+            'radial-gradient(circle at 50% 68%, rgba(255,244,214,.98), rgba(255,217,122,.75) 38%, rgba(34,211,238,.35) 62%, rgba(10,6,24,.92) 82%)',
+          boxShadow: 'inset 0 0 24px rgba(255,217,122,.8), 0 0 26px rgba(255,217,122,.55)',
+          animation: 'auth-portal-shimmer 3.2s ease-in-out infinite',
+        }}
+      />
+      <span className="absolute inset-0 flex items-center justify-center text-4xl text-amber-50" style={{ textShadow: '0 0 14px rgba(255,217,122,.95)' }}>
+        Ω
+      </span>
+    </span>
+  );
+}
+
 export default function PortalFlatGrid({ pageItems, onTap, paused }) {
   // Live grid videos by program key — the tab-hidden pause and the
   // suck-in pause below walk this map; a face registers on mount,
@@ -322,11 +362,15 @@ export default function PortalFlatGrid({ pageItems, onTap, paused }) {
           className="group block w-full focus:outline-none"
           aria-label={`Enter ${item.title}`}
         >
-          <FlatPortalFace
-            item={item}
-            slotIndex={i}
-            registerVideo={registerVideo}
-          />
+          {item.authPortal ? (
+            <AuthPortalFace />
+          ) : (
+            <FlatPortalFace
+              item={item}
+              slotIndex={i}
+              registerVideo={registerVideo}
+            />
+          )}
           {/* The name in BOLD underneath — where the portal goes. */}
           <span className="mt-2 block truncate px-0.5 text-center text-[12px] font-bold tracking-wide text-zinc-100 group-hover:text-amber-100">
             {item.title}

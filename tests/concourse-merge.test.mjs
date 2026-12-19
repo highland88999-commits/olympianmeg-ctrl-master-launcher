@@ -56,12 +56,12 @@ const onDiskVideos = readdirSync(join(repo, 'public/videos/portals'))
   .sort();
 
 describe('the Concourse action items (lib/concourse-actions.js)', () => {
-  it('is exactly the 14 non-duplicate, non-self-referential tiles, in tile order', () => {
+  it('is exactly the 15 cards (sign-in portal + 14 tiles), in tile order', () => {
     assert.deepEqual(
       CONCOURSE_ACTION_ITEMS.map((i) => i.key),
-      ['hub', 'tour', 'intro', 'guide', 'night', 'bike', 'muse', 'phone', 'radio', 'alerts', 'settings', 'bug', 'fintrac', 'ares']
+      ['account', 'hub', 'tour', 'intro', 'guide', 'night', 'bike', 'muse', 'phone', 'radio', 'alerts', 'settings', 'bug', 'fintrac', 'ares']
     );
-    assert.equal(CONCOURSE_ACTION_ITEMS.length, 14);
+    assert.equal(CONCOURSE_ACTION_ITEMS.length, 15);
   });
 
   it('every item has a key, a tile id, a title and the Concourse section', () => {
@@ -73,8 +73,8 @@ describe('the Concourse action items (lib/concourse-actions.js)', () => {
     assert.match(SECTION_HUES.CONCOURSE, /^#[0-9a-f]{6}$/i);
   });
 
-  it('every item wears its own portal video — file on disk AND key wired', () => {
-    for (const item of CONCOURSE_ACTION_ITEMS) {
+  it('every item wears its own portal video — file on disk AND key wired (sign-in portal excepted: no video by design)', () => {
+    for (const item of CONCOURSE_ACTION_ITEMS.filter((i) => !i.noVideo)) {
       assert.ok(onDiskVideos.includes(item.key), `${item.key}.mp4 is placed`);
       assert.ok(portalHasVideo(item.key), `${item.key} is wired in PORTAL_VIDEO_KEYS`);
     }

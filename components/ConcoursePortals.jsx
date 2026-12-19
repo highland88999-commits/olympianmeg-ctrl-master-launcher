@@ -89,6 +89,8 @@ import {
   HUB_ONLY_CONCOURSE_TILE_IDS,
 } from '@/lib/concourse-actions';
 import PortalFlatGrid from './concourse/PortalFlatGrid';
+import AuthPortalPanel from './concourse/AuthPortalPanel';
+import { isAuthPortalItem, authPortalTitle, authPortalSubtitle } from '@/lib/concourse-auth/auth-portal';
 import PortalSuckOverlay from './concourse/PortalSuckOverlay';
 import PortalEnterOverlay from './portal/PortalEnterOverlay';
 import { useRiderPrefs } from '@/lib/use-rider-prefs';
@@ -334,6 +336,9 @@ export default function ConcoursePortals({
   // the notifications menu; its Announcements portal button hosts
   // every past keeper broadcast for replay.
   const [notifOpen, setNotifOpen] = useState(false);
+  // Sign-in portal panel (Dec 19, 2026): opens directly on tap,
+  // no video; closing it returns to this Concourse menu.
+  const [authOpen, setAuthOpen] = useState(false);
   const [hasUnread, markAnnouncementsSeen] = useAnnouncementUnread();
   // A drag swallows the tap that follows it (panel flip, pin hold).
   const suppressClickRef = useRef(0);
@@ -479,9 +484,12 @@ export default function ConcoursePortals({
   // as the old tile grid's hubOnly tiles did.
   const concourseItems = useMemo(
     () => CONCOURSE_ACTION_ITEMS.filter(
-      (item) => onHub || !HUB_ONLY_CONCOURSE_TILE_IDS.includes(item.tileId)
-    ),
-    [onHub]
+        (item) => onHub || !HUB_ONLY_CONCOURSE_TILE_IDS.includes(item.tileId)
+      )
+      .map((item) => (isAuthPortalItem(item)
+        ? { ...item, title: authPortalTitle(sessionEmail), subtitle: authPortalSubtitle(sessionEmail) }
+        : item)),
+    [onHub, sessionEmail]
   );
 
   // The wall: one section at a time — ALL shows ALL portals — or,
@@ -539,12 +547,13 @@ export default function ConcoursePortals({
     const onKey = (e) => {
       if (e.key !== 'Escape') return;
       if (entering) return;
-      if (sucking) setSucking(null);
+      if (authOpen) setAuthOpen(false);
+      else if (sucking) setSucking(null);
       else handleClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, entering, sucking, handleClose]);
+  }, [open, entering, sucking, authOpen, handleClose]);
 
   // A section tab picks the grid's section; ALL shows every portal.
   const changeSection = (s) => {
@@ -602,6 +611,12 @@ export default function ConcoursePortals({
   // A Concourse card under reduced motion runs its action at once.
   const handlePortalTap = useCallback((program, rect) => {
     if (Date.now() - suppressClickRef.current < CLICK_SUPPRESS_MS) return;
+    // Sign-in portal: looks like a portal video, plays none —
+    // the sign-in / sign-out panel opens directly (Dec 19, 2026).
+    if (isAuthPortalItem(program)) {
+      setAuthOpen(true);
+      return;
+    }
     const reduced =
       typeof window !== 'undefined' &&
       window.matchMedia &&
@@ -728,7 +743,7 @@ export default function ConcoursePortals({
     const btn = e.target.closest('[data-item-key]');
     if (!btn) return;
     const item = concourseItems.find((it) => it.key === btn.getAttribute('data-item-key'));
-    if (!item) return;
+    if (!item || isAuthPortalItem(item)) return; // sign-in portal never pins
     const hold = {
       pointerId: e.pointerId,
       startX: e.clientX,
@@ -1075,7 +1090,7 @@ export default function ConcoursePortals({
           <p className="text-center text-xs leading-relaxed text-zinc-500">
             {panel === 'portals'
               ? 'Tap a portal to be sucked in — its video plays, then the portal takes you through.'
-              : 'Tap a tile to open it — hold a tile 2s to pin it out on the hub. Swipe ← → to switch panels. Drag the Orb → put it anywhere. It stays where you leave it.'}
+              : 'Sign In portal opens sign-in/out directly, no video. Tap a tile to open it — hold a tile 2s to pin it out on the hub. Swipe ← → to switch panels. Drag the Orb → put it anywhere. It stays where you leave it.'}
           </p>
         </div>
         </div>
@@ -1084,6 +1099,10 @@ export default function ConcoursePortals({
       {/* Notifications (Merlin, 2026-10-29): the bell's menu, whose
           Announcements portal button hosts every past broadcast. */}
       <AnnouncementsMenu open={notifOpen} onClose={() => setNotifOpen(false)} onSeen={markAnnouncementsSeen} />
+
+      {/* Sign-in portal panel: no video, straight to sign-in/out;
+          closing returns to this Concourse menu. */}
+      {authOpen && <AuthPortalPanel onClose={() => setAuthOpen(false)} />}
 
       {/* The suck-in: tap a grid portal and its video zooms to
           fullscreen; when the video finishes, the portal system
