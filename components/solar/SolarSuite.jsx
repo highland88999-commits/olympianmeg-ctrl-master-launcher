@@ -26,6 +26,7 @@ import {
 } from '@/lib/hub/solar-orb-menu';
 import { texturePath } from '@/lib/textures/catalog';
 import { STAR_TYPES, starById } from '@/lib/solar/stars';
+import { starTextureFor } from '@/lib/stars/textures';
 import {
   BASE_INTERIOR_OPTIONS, createSystem, findFreeSpace,
   loadSystems, saveSystems, loadBookmarks, saveBookmarks,
@@ -913,12 +914,33 @@ export default function SolarSuite({ positionRef, pastBoundary, user }) {
 
                     <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 10 }}>
                       <div style={{ fontWeight: 800 }}>1 · Pick your star</div>
-                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                        {STAR_TYPES.map((s) => (
-                          <button key={s.id} type="button" style={chipStyle(starType === s.id)} onClick={() => setStarType(s.id)}>
-                            <span aria-hidden="true" style={{ color: s.color }}>●</span> {s.name} · {s.heliumCost} helium
-                          </button>
-                        ))}
+                      {/* Star type cards (Merlin Dec 19): titled wrap
+                          preview per type, selected ring + check clear.
+                          Created star wears this exact texture. */}
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(104px, 1fr))', gap: 10 }}>
+                        {STAR_TYPES.map((s) => {
+                          const tex = starTextureFor(s.id);
+                          const picked = starType === s.id;
+                          return (
+                            <button key={s.id} type="button" aria-pressed={picked} onClick={() => setStarType(s.id)}
+                              style={{ ...cardStyle, textAlign: 'center', cursor: 'pointer', color: '#e8f2ff', padding: 10,
+                                borderColor: picked ? '#ffd76a' : 'rgba(103,232,249,0.3)',
+                                borderWidth: picked ? 2 : 1,
+                                boxShadow: picked ? '0 0 0 2px rgba(255,215,106,0.45)' : 'none' }}>
+                              <span aria-hidden="true" style={{
+                                display: 'block', width: 64, height: 64, margin: '0 auto', borderRadius: '50%',
+                                backgroundColor: s.color,
+                                backgroundImage: tex ? `url(${tex.file})` : undefined,
+                                backgroundSize: 'cover', backgroundPosition: 'center',
+                                boxShadow: 'inset -14px -8px 20px rgba(0,0,0,0.55)',
+                              }} />
+                              <span style={{ display: 'block', fontWeight: 800, fontSize: 13, marginTop: 8 }}>
+                                {tex ? tex.title : s.name}{picked ? ' ✓' : ''}
+                              </span>
+                              <span style={{ display: 'block', fontSize: 12, opacity: 0.9 }}>{s.heliumCost} helium</span>
+                            </button>
+                          );
+                        })}
                       </div>
                       <div style={{ fontSize: 13, opacity: 0.9 }}>
                         You have {helium} helium. This star costs {star.heliumCost} and generates {heliumFromStar(star.id)} helium a minute once born.
@@ -1164,7 +1186,7 @@ export default function SolarSuite({ positionRef, pastBoundary, user }) {
                 <div style={{ fontWeight: 800 }}>Star types</div>
                 {STAR_TYPES.map((s) => (
                   <div key={s.id} style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 14 }}>
-                    <span aria-hidden="true" style={{ width: 20, height: 20, borderRadius: '50%', background: s.color, flex: '0 0 auto' }} />
+                    <span aria-hidden="true" style={{ width: 34, height: 34, borderRadius: '50%', flex: '0 0 auto', backgroundColor: s.color, backgroundImage: starTextureFor(s.id) ? `url(${starTextureFor(s.id).file})` : undefined, backgroundSize: 'cover', backgroundPosition: 'center', boxShadow: 'inset -8px -5px 12px rgba(0,0,0,0.55)' }} />
                     <span style={{ flex: 1 }}>{s.name} · {s.temp}</span>
                     <span>{s.heliumCost} helium to birth</span>
                     <span style={{ opacity: 0.85 }}>makes {heliumFromStar(s.id)}/min</span>

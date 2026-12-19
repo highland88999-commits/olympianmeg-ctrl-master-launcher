@@ -155,12 +155,12 @@ test('rotary: four pods, four halls, pods orbit clockwise and keep fixed orienta
 
 // ── Stars ────────────────────────────────────────────────────────
 
-test('stars: six choices, proposed helium scale, most expensive is 500', () => {
-  assert.equal(STAR_TYPES.length, 6);
+test('stars: nine choices, proposed helium scale, most expensive is 650 (O, derived)', () => {
+  assert.equal(STAR_TYPES.length, 9);
   assert.equal(starCost('red-dwarf'), 50);
   assert.equal(starCost('yellow'), 100);
   assert.equal(starCost('blue-giant'), 500);
-  assert.equal(mostExpensiveStarCost(), 500);
+  assert.equal(mostExpensiveStarCost(), 650);
   assert.equal(cheapestStarCost(), 50);
   // Bigger and hotter costs more: costs rise with the list order.
   const costs = STAR_TYPES.map((s) => s.heliumCost);
@@ -249,15 +249,15 @@ test('helium: each star generates its own helium', () => {
   assert.equal(heliumFromSystem([]), 0);
 });
 
-test('helium: the gate to leave the hub — ship AND 500 helium', () => {
-  assert.equal(LEAVE_HUB_HELIUM, 500);
-  assert.deepEqual(canLeaveHub({ hasShip: false, helium: 500 }), {
-    ok: false, hasShip: false, helium: 500, needed: 500, missingShip: true, missingHelium: 0,
+test('helium: the gate to leave the hub — ship AND 650 helium (O star, derived)', () => {
+  assert.equal(LEAVE_HUB_HELIUM, 650);
+  assert.deepEqual(canLeaveHub({ hasShip: false, helium: 650 }), {
+    ok: false, hasShip: false, helium: 650, needed: 650, missingShip: true, missingHelium: 0,
   });
-  assert.deepEqual(canLeaveHub({ hasShip: true, helium: 499 }), {
-    ok: false, hasShip: true, helium: 499, needed: 500, missingShip: false, missingHelium: 1,
+  assert.deepEqual(canLeaveHub({ hasShip: true, helium: 649 }), {
+    ok: false, hasShip: true, helium: 649, needed: 650, missingShip: false, missingHelium: 1,
   });
-  assert.equal(canLeaveHub({ hasShip: true, helium: 500 }).ok, true);
+  assert.equal(canLeaveHub({ hasShip: true, helium: 650 }).ok, true);
   assert.equal(canLeaveHub({ hasShip: true, helium: 900 }).ok, true);
 });
 

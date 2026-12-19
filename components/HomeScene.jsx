@@ -638,7 +638,7 @@ function SunBackground({ onSelect, freeroam, sunPullRef }) {
   
   useEffect(() => {
     let isMounted = true;
-    new THREE.TextureLoader().load('/IMG_0035.jpeg', tex => {
+    new THREE.TextureLoader().load('/textures/stars/g-yellow-sun.jpg', tex => { // G — Yellow Sun texture (Merlin Dec 19)
         tex.colorSpace = THREE.SRGBColorSpace;
         if (isMounted) setSunMap(tex);
     }, undefined, () => {

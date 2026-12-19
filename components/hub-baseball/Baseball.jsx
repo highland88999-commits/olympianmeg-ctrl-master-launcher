@@ -232,25 +232,9 @@ function homePlateShape(w, h) {
 function BlueGiantStar() {
   const starRef = useRef();
   const [sunMap, setSunMap] = useState(null);
-  const glowTex = useMemo(() => {
-    const size = 256;
-    const c = document.createElement('canvas');
-    c.width = c.height = size;
-    const g = c.getContext('2d');
-    const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-    grad.addColorStop(0.0, 'rgba(190, 220, 255, 1)');
-    grad.addColorStop(0.22, 'rgba(120, 170, 255, 0.6)');
-    grad.addColorStop(0.5, 'rgba(70, 120, 255, 0.2)');
-    grad.addColorStop(1.0, 'rgba(40, 80, 255, 0)');
-    g.fillStyle = grad;
-    g.fillRect(0, 0, size, size);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
-  }, []);
   useEffect(() => {
     let isMounted = true;
-    new THREE.TextureLoader().load('/IMG_0035.jpeg', (tex) => {
+    new THREE.TextureLoader().load('/textures/stars/b-blue-giant.jpg', (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
       if (isMounted) setSunMap(tex);
     }, undefined, () => {
@@ -260,9 +244,8 @@ function BlueGiantStar() {
     });
     return () => {
       isMounted = false;
-      glowTex.dispose();
     };
-  }, [glowTex]);
+  }, []);
   useFrame((state, delta) => {
     if (starRef.current) starRef.current.rotation.y += delta * 0.01;
   });
@@ -271,28 +254,8 @@ function BlueGiantStar() {
     <group position={[BLUE_STAR_POS[0], BLUE_STAR_POS[1], BLUE_STAR_POS[2]]}>
       <mesh ref={starRef}>
         <sphereGeometry args={[BLUE_STAR_RADIUS, 64, 64]} />
-        <meshBasicMaterial map={sunMap} color="#9dbfff" toneMapped={false} />
+        <meshBasicMaterial map={sunMap} color="#ffffff" toneMapped={false} />
       </mesh>
-      <mesh scale={[1.1, 1.1, 1.1]}>
-        <sphereGeometry args={[BLUE_STAR_RADIUS, 64, 64]} />
-        <meshBasicMaterial color="#5aa2ff" transparent opacity={0.4} blending={THREE.AdditiveBlending} toneMapped={false} />
-      </mesh>
-      <mesh scale={[1.3, 1.3, 1.3]}>
-        <sphereGeometry args={[BLUE_STAR_RADIUS, 64, 64]} />
-        <meshBasicMaterial color="#2d6cdf" transparent opacity={0.15} blending={THREE.AdditiveBlending} toneMapped={false} />
-      </mesh>
-      {/* Light bleed: camera-facing halo, luminous from every angle */}
-      <sprite scale={[520, 520, 1]}>
-        <spriteMaterial
-          map={glowTex}
-          color="#bcd8ff"
-          transparent
-          opacity={0.9}
-          blending={THREE.AdditiveBlending}
-          depthWrite={false}
-          toneMapped={false}
-        />
-      </sprite>
     </group>
   );
 }
@@ -355,7 +318,6 @@ export default function Baseball({ baseballBoard = null, baseballHudRef = null, 
   useEffect(() => {
     return () => {
       ballTex.dispose();
-      glowTex.dispose();
       boardTex.dispose();
     };
   }, [ballTex, glowTex, boardTex]);
