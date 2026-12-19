@@ -106,12 +106,12 @@ t('sql drops policies before recreating (idempotent)', low.includes('drop policy
 // --- page wiring (app/phone-home/page.tsx) ----------------------------------
 const page = readFileSync(path.join(repoRoot, 'app/phone-home/page.tsx'), 'utf8');
 t('page imports ContactsTab', page.includes("from './contacts-tab'"));
-t('page has a Contacts footer tab', page.includes('>Contacts</span>'));
-t('carousel track is 6 pages wide', page.includes('w-[600%]'));
-t('carousel translate uses sixths', page.includes('currentPage * (100 / 6)'));
-t('all six sections are sixths', (page.match(/<section className="w-1\/6 h-full/g) || []).length === 6);
+t('page has a Contacts nav orb', page.includes("label: 'Contacts'"));
+t('no carousel track (one panel at a time)', !page.includes('w-[600%]'));
+t('no carousel translate', !page.includes('translateX'));
+t('panels render one at a time by currentPage', (page.match(/currentPage === \d/g) || []).length >= 6);
 t('no w-1/5 sections remain', !page.includes('w-1/5 h-full'));
-t('swipe reaches page 5', page.includes('currentPage < 5)'));
+t('nav orbs reach every panel', page.includes('PANELS.map'));
 t('page 5 renders ContactsTab with the session user', page.includes('<ContactsTab userId={session.user.id}'));
 t('contacts tap-to-call goes through startTwilioCall', page.includes('onCall={startTwilioCall}'));
 t('startTwilioCall is the shared Twilio flow', page.includes('const startTwilioCall = async (to: string)'));
@@ -120,7 +120,7 @@ t('startTwilioCall jumps to the dialer page', page.includes('setCurrentPage(2);'
 t('startTwilioCall connects through the device', page.includes('twilioDevice.connect({ params: { To: target } })'));
 t('startTwilioCall never fakes a call state', !/setTwilioCall\(\{\s*state/i.test(page));
 t('dialer button keeps hang-up toggle', page.includes('twilioCall.disconnect()'));
-t('page keeps safe-area clearance', page.includes('env(safe-area-inset-bottom)'));
+t('page keeps bottom clearance', page.includes('pb-[132px]'));
 
 // --- component source checks (app/phone-home/contacts-tab.tsx) -------------
 const comp = readFileSync(path.join(repoRoot, 'app/phone-home/contacts-tab.tsx'), 'utf8');

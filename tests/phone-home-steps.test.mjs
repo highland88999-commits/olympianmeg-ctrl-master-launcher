@@ -131,14 +131,14 @@ const page = readFileSync(path.join(repoRoot, 'app/phone-home/page.tsx'), 'utf8'
 t('page has Steps card heading', page.includes('>Steps</h2>'));
 t('page has Log steps button', page.includes('Log steps'));
 t('page shows Your total', page.includes('Your total'));
-t('page labels global as universal', page.includes('total — universal'));
+t('page labels global as universal', page.includes("l: 'Everyone'"));
 t('page has honest offline state', page.includes('Saved on this device'));
-t('page notes manual-entry for now', page.includes('Manual entry for now'));
+t('page notes manual-entry for now', page.includes('automatic phone sync is coming soon'));
 t('page reads the global view', page.includes("from('global_step_totals')"));
 t('page upserts on (user_id, step_date)', page.includes("onConflict: 'user_id,step_date'"));
 t('page drains queue on load', page.includes('readQueue(localStorage)'));
-t('page has a Steps footer tab', page.includes('>Steps</span>'));
-t('page keeps safe-area clearance', page.includes('env(safe-area-inset-bottom)'));
+t('page has a Steps nav orb', page.includes("label: 'Steps'"));
+t('page keeps bottom clearance', page.includes('pb-[132px]'));
 t('page has no currency anywhere', !/(\$|token|coin|credit)/i.test(page.match(/PAGE 4: Steps[\s\S]*?section>/)?.[0] ?? ''));
 
 // --- stub source checks -----------------------------------------------------

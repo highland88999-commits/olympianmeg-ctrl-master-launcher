@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { Device } from '@twilio/voice-sdk';
-import { Phone, PhoneOff, MessageSquare, Radio, Video, Delete, Footprints, Users } from 'lucide-react';
+import { Phone, PhoneOff, MessageSquare, Radio, Video, Delete, Footprints, Users, X, Copy, Check } from 'lucide-react';
 import {
   todayKey, clampSteps, totalSteps, findTodayEntry,
   mergeQueueEntry, readQueue, writeQueue,
@@ -12,14 +12,8 @@ import {
 } from '@/lib/phone-home/steps';
 import TravelAdvisoryBanner from './advisory-banner';
 import ContactsTab from './contacts-tab';
-import { BackButton } from '@/components/ui';
-import {
-  HermesBackdrop,
-  HermesPanelTexture,
-  HermesLoader,
-  useAmbience,
-  AmbienceToggle,
-} from '@/components/hermes-ui/HermesUi';
+import { HermesBackdrop, HermesLoader, useAmbience } from '@/components/hermes-ui/HermesUi';
+import { phoneHomeWrapStyle, phoneHomeWrapAccent } from '@/lib/phone-home/wraps';
 import { PhoneIcon, VideoIcon, SendIcon, StepsIcon, ChatIcon } from '@/lib/hermes-icons';
 
 export default function GlassCommsApp() {
@@ -71,9 +65,11 @@ export default function GlassCommsApp() {
   const [stepsQueued, setStepsQueued] = useState(0);
   const [stepsBusy, setStepsBusy] = useState(false);
   const [stepsNote, setStepsNote] = useState('');
+  const [dialerNote, setDialerNote] = useState('Checking real-number calling…');
+  const [peerNote, setPeerNote] = useState('');
+  const [textNote, setTextNote] = useState('');
+  const [copied, setCopied] = useState(false);
 
-  const touchStartX = useRef<number | null>(null);
-  const touchEndX = useRef<number | null>(null);
 
   useEffect(() => {
     let messageChannel: any;
@@ -105,8 +101,9 @@ export default function GlassCommsApp() {
         const device = new Device(data.token, { codecPreferences: ['opus', 'pcmu'] as any[] });
         await device.register();
         setTwilioDevice(device);
+        setDialerNote('Real-number calling is ready.');
       } catch (error) {
-        console.error('Twilio matrix handshake failed', error);
+        setDialerNote('Real-number calling is not set up yet — peer Audio, Video and Text still work.');
       }
 
       messageChannel = supabase
@@ -194,21 +191,10 @@ export default function GlassCommsApp() {
     };
   }, [router]);
 
-  const handleTouchStart = (e: React.TouchEvent) => { touchStartX.current = e.targetTouches[0].clientX; };
-  const handleTouchMove = (e: React.TouchEvent) => { touchEndX.current = e.targetTouches[0].clientX; };
-  const handleTouchEnd = () => {
-    if (!touchStartX.current || !touchEndX.current) return;
-    const diff = touchStartX.current - touchEndX.current;
-    if (diff > 60 && currentPage < 5) setCurrentPage((prev) => prev + 1); 
-    if (diff < -60 && currentPage > 0) setCurrentPage((prev) => prev - 1); 
-    touchStartX.current = null;
-    touchEndX.current = null;
-  };
-
   const toggleCall = async () => {
     if (!inCall) {
       if (!roomCode) {
-        alert('Enter a Peer Node Hash.');
+        setPeerNote('Paste the other person\'s Phone Home code first.');
         return;
       }
       try {
@@ -238,7 +224,7 @@ export default function GlassCommsApp() {
         }
         setInCall(true);
       } catch (e) {
-        console.error('Audio Init failed:', e);
+        setPeerNote('Microphone blocked or call failed — check permission and try again.');
       }
     } else {
       localStream.current?.getTracks().forEach((track) => track.stop());
@@ -253,16 +239,19 @@ export default function GlassCommsApp() {
     const text = draft.trim();
     if (!text || !textPeer.trim() || !session) return;
     setDraft('');
-    setMessages((prev) => [...prev, { sender: 'You', text }]);
+    setTextNote('');
     try {
-      await supabase.from('sgc_messages').insert({
+      const { error } = await supabase.from('sgc_messages').insert({
         sender_id: session.user.id,
         recipient_identifier: textPeer.trim(),
         content: text,
         message_type: 'sms',
       });
-    } catch (e) {
-      console.error('Text send failed:', e);
+      if (error) throw error;
+      setMessages((prev) => [...prev, { sender: 'You', text }]);
+    } catch {
+      setTextNote('Text did not send — check the code and your connection.');
+      setDraft(text);
     }
   };
 
@@ -386,17 +375,20 @@ export default function GlassCommsApp() {
       try {
         const call = await twilioDevice.connect({ params: { To: target } });
         setTwilioCall(call);
-        call.on('disconnect', () => setTwilioCall(null));
-      } catch (e) {
-        console.error('Twilio call failed:', e);
+        setDialerNote('Calling…');
+        call.on('disconnect', () => { setTwilioCall(null); setDialerNote('Call ended.'); });
+      } catch {
+        setDialerNote('Call failed — number kept in the dialer.');
       }
+    } else {
+      setDialerNote('Real-number calling is not set up yet — number kept here, nothing dialled.');
     }
   };
 
   const toggleVideoCall = async () => {
     if (!inVideoCall) {
       if (!videoRoomCode) {
-        alert('Enter a target Peer Node Hash.');
+        setPeerNote('Paste the other person\'s Phone Home code first.');
         return;
       }
       try {
@@ -427,7 +419,7 @@ export default function GlassCommsApp() {
         }
         setInVideoCall(true);
       } catch (e) {
-        console.error('Video Init failed:', e);
+        setPeerNote('Camera/microphone blocked or call failed — check permission and try again.');
       }
     } else {
       localVideoStream.current?.getTracks().forEach((track) => track.stop());
@@ -458,7 +450,7 @@ export default function GlassCommsApp() {
           Audio, video, and text calling all run through the mesh, which can't
           connect until the database is set up.
         </p>
-        <BackButton label="EXIT MATRIX" href="/" />
+        <button onClick={() => router.push('/')} className="flex flex-col items-center gap-1"><span className="w-14 h-14 rounded-full border border-white/30 bg-[#0a1024] flex items-center justify-center"><X className="w-5 h-5" /></span><span className="text-[9px] uppercase tracking-widest">Exit</span></button>
       </main>
     );
   }
@@ -470,298 +462,240 @@ export default function GlassCommsApp() {
       </div>
     );
 
-  return (
-    <main 
-      className="min-h-dvh w-full flex flex-col items-center justify-between relative text-slate-300 select-none overflow-hidden bg-black [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
-      onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} onTouchEnd={handleTouchEnd}
-    >
-      <div className="absolute z-50 top-5 right-5">
-        <BackButton label="EXIT MATRIX" href="/" />
+  const PANELS = [
+    { label: 'Audio', icon: Radio, wrap: 'audio-orb' },
+    { label: 'Video', icon: Video, wrap: 'video-orb' },
+    { label: 'Dial', icon: Phone, wrap: 'dial-orb' },
+    { label: 'Text', icon: MessageSquare, wrap: 'text-orb' },
+    { label: 'Steps', icon: Footprints, wrap: 'steps-plate' },
+    { label: 'Contacts', icon: Users, wrap: 'contacts-orb' },
+  ];
+  const orb = (active: boolean, accent: string) =>
+    `w-12 h-12 shrink-0 rounded-full border-2 flex items-center justify-center transition active:scale-95 ${active ? 'bg-[#16213f]' : 'bg-[#070d1f]'}`;
+  const panelCls = 'w-full rounded-3xl border border-white/20 p-4 flex flex-col items-center gap-3 shadow-2xl';
+  const inputCls = 'w-full bg-[#050914] border border-white/25 rounded-xl px-4 py-3 text-base text-center text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-200';
+  const copyCode = async () => {
+    try { await navigator.clipboard.writeText(session.user.id); setCopied(true); setTimeout(() => setCopied(false), 2000); }
+    catch { setPeerNote('Copy blocked — long-press your code to copy it.'); }
+  };
+  const myCode = (
+    <div className="w-full flex items-center gap-3 rounded-2xl border border-white/15 bg-[#050914] px-3 py-2">
+      <div className="flex-1 min-w-0 text-left">
+        <p className="text-[9px] uppercase tracking-widest text-slate-400">Your Phone Home code — share it to be reached</p>
+        <p className="text-[11px] text-slate-200 truncate select-all">{session.user.id}</p>
       </div>
+      <button onClick={copyCode} className="flex flex-col items-center gap-0.5 shrink-0" aria-label="Copy your code">
+        <span className={orb(false, '#ffd97a')} style={{ borderColor: '#ffd97a' }}>{copied ? <Check className="w-5 h-5 text-emerald-300" /> : <Copy className="w-5 h-5 text-amber-200" />}</span>
+        <span className="text-[8px] uppercase tracking-widest text-slate-300">{copied ? 'Copied' : 'Copy'}</span>
+      </button>
+    </div>
+  );
 
+  return (
+    <main className="h-dvh w-full flex flex-col relative text-slate-200 select-none overflow-hidden bg-black">
       {ambience === 'video' ? (
-        <BackgroundVideo />
+        <video autoPlay loop muted playsInline preload="metadata" poster="/images/phone-home/bg-still.webp"
+          className="absolute inset-0 w-full h-full object-cover z-0 pointer-events-none opacity-50">
+          <source src="/assets/phone-home/background.mp4" type="video/mp4" />
+        </video>
       ) : ambience === 'still' ? (
-        <HermesBackdrop src="/images/phone-home/bg-still.webp" imgOpacity={0.6} zIndex={0} />
+        <HermesBackdrop src="/images/phone-home/bg-still.webp" imgOpacity={0.45} zIndex={0} />
       ) : null}
+      <div aria-hidden="true" className="absolute inset-0 z-[1] bg-black/55 pointer-events-none" />
 
-      <header className="w-full max-w-md pt-8 px-6 flex justify-between items-center z-10 bg-gradient-to-b from-black/80 to-transparent pb-4">
-        <div className="flex items-center gap-2">
-          <span className={`w-1.5 h-1.5 rounded-full ${meshStatus === 'SUBSCRIBED' ? 'bg-amber-300 animate-pulse shadow-[0_0_8px_rgba(252,211,77,0.9)]' : 'bg-red-400'}`} />
-          <span className="text-[10px] tracking-widest uppercase text-amber-100/90 drop-shadow-md">{meshStatus === 'SUBSCRIBED' ? 'Mesh Active' : 'Mesh Offline'}</span>
-        </div>
-        <AmbienceToggle mode={ambience} onCycle={cycleAmbience} />
-      </header>
+      <div className="relative z-10 flex flex-col h-full w-full max-w-md mx-auto px-4 pt-3 pb-[132px]">
+        {/* Header: Exit orb | title | Background orb — separate, never overlapping */}
+        <header className="flex items-start justify-between gap-2 shrink-0">
+          <button onClick={() => router.push('/')} className="flex flex-col items-center gap-1 w-16" aria-label="Exit Phone Home">
+            <span className={orb(false, '#fb7185')} style={{ borderColor: '#fb7185' }}><X className="w-5 h-5 text-rose-200" /></span>
+            <span className="text-[9px] uppercase tracking-widest">Exit</span>
+          </button>
+          <div className="flex-1 min-w-0 text-center pt-1">
+            <h1 className="text-xl font-light tracking-[0.25em] uppercase text-slate-50">Phone Home</h1>
+            <p className="text-[10px] uppercase tracking-widest mt-1">
+              <span className={`inline-block w-1.5 h-1.5 rounded-full mr-1.5 align-middle ${meshStatus === 'SUBSCRIBED' ? 'bg-emerald-300' : 'bg-red-400'}`} />
+              {meshStatus === 'SUBSCRIBED' ? 'Connected' : 'Connecting…'}
+            </p>
+          </div>
+          <button onClick={() => (cycleAmbience as () => void)()} className="flex flex-col items-center gap-1 w-16" aria-label="Cycle background">
+            <span className={orb(false, '#7dd3fc')} style={{ borderColor: '#7dd3fc' }}><Video className="w-5 h-5 text-sky-200" /></span>
+            <span className="text-[9px] uppercase tracking-widest">{ambience === 'video' ? 'Video bg' : ambience === 'still' ? 'Still bg' : 'Bg off'}</span>
+          </button>
+        </header>
 
-      <TravelAdvisoryBanner />
+        {/* Advisory: own row, dismissible, in flow */}
+        <TravelAdvisoryBanner />
 
-      <div className="w-full max-w-md flex-1 relative overflow-hidden flex z-10">
-        <div 
-          className="w-[600%] h-full flex transition-transform duration-300 ease-out"
-          style={{ transform: `translateX(-${currentPage * (100 / 6)}%)` }}
-        >
-          {/* PAGE 0: WebRTC Audio */}
-          <section className="w-1/6 h-full flex flex-col items-center justify-center px-6 gap-6">
-            <div className="relative w-full rounded-3xl border border-white/15 bg-black/40 backdrop-blur-3xl p-6 flex flex-col items-center gap-6 shadow-2xl">
-              <HermesPanelTexture opacity={0.05} />
-              <Radio className="w-12 h-12 text-slate-300 stroke-1 animate-pulse" />
-              <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
+        {/* ONE panel at a time, full width, scrolls inside itself */}
+        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden py-3" key={currentPage}>
+          {currentPage === 0 && (
+            <section className={panelCls} style={phoneHomeWrapStyle('audio-plate')}>
+              <Radio className="w-10 h-10 text-sky-200 stroke-1" />
               <div className="text-center">
-                <h2 className="text-sm font-light tracking-widest uppercase text-slate-100">Audio Node</h2>
-                <p className="text-[11px] text-slate-400 font-light mt-1">Direct Link</p>
+                <h2 className="text-sm tracking-widest uppercase text-slate-50">Audio call</h2>
+                <p className="text-[11px] text-slate-300 mt-1">Peer to peer — paste their code, tap Call. They must have Phone Home open.</p>
               </div>
-              <input
-                type="text"
-                placeholder="Peer Node Hash"
-                value={roomCode}
-                onChange={(e) => setRoomCode(e.target.value)}
-                className="w-full bg-black/40 border border-white/15 rounded-xl px-4 py-2.5 text-xs text-center text-slate-200 placeholder-slate-500 focus:outline-none focus:border-slate-300 transition"
-              />
-              <button
-                onClick={toggleCall}
-                className={`w-full py-3 rounded-2xl border text-xs tracking-widest uppercase transition bg-black/30 backdrop-blur-md ${
-                  inCall ? 'border-red-500/50 text-red-300' : 'border-white/20 text-slate-200 hover:border-slate-300'
-                }`}
-              >
-                {inCall ? 'Terminate' : (<><PhoneIcon size={13} className="mr-2 inline-block -mt-0.5 text-amber-300/90" />Initialize Audio</>)}
+              <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
+              {myCode}
+              <input type="text" placeholder="Their Phone Home code" value={roomCode} onChange={(e) => setRoomCode(e.target.value)} className={inputCls} />
+              {peerNote && <p className="text-[11px] text-amber-200 text-center">{peerNote}</p>}
+              <button onClick={toggleCall} className="flex flex-col items-center gap-1" aria-label={inCall ? 'End audio call' : 'Start audio call'}>
+                <span className="w-16 h-16 rounded-full border-2 flex items-center justify-center bg-[#070d1f] active:scale-95 transition" style={{ borderColor: inCall ? '#f87171' : phoneHomeWrapAccent('audio-orb') }}>
+                  {inCall ? <PhoneOff className="w-6 h-6 text-red-300" /> : <Phone className="w-6 h-6 text-sky-200" />}
+                </span>
+                <span className="text-[9px] uppercase tracking-widest">{inCall ? 'End call' : 'Call'}</span>
               </button>
-            </div>
-          </section>
+              {inCall && <p className="text-[11px] text-emerald-300">In call — tap End call to hang up.</p>}
+            </section>
+          )}
 
-          {/* PAGE 1: WebRTC Video */}
-          <section className="w-1/6 h-full flex flex-col items-center justify-center px-6 gap-6">
-            <div className="relative w-full rounded-3xl border border-white/15 bg-black/40 backdrop-blur-3xl p-4 flex flex-col items-center gap-4 shadow-2xl">
-              <HermesPanelTexture opacity={0.05} />
-              <div className="relative w-full aspect-video bg-black/80 rounded-xl border border-white/10 overflow-hidden flex items-center justify-center">
-                 {!inVideoCall && <Video className="w-8 h-8 text-slate-500 animate-pulse" />}
-                 <video ref={remoteVideoRef} autoPlay playsInline className="absolute inset-0 w-full h-full object-cover" />
-                 <video ref={localVideoRef} autoPlay playsInline muted className="absolute bottom-2 right-2 w-20 aspect-video object-cover rounded-lg border border-white/20 bg-black shadow-lg z-10" />
+          {currentPage === 1 && (
+            <section className={panelCls} style={phoneHomeWrapStyle('video-plate')}>
+              <div className="text-center">
+                <h2 className="text-sm tracking-widest uppercase text-slate-50">Video call</h2>
+                <p className="text-[11px] text-slate-300 mt-1">Peer to peer — paste their code, tap Call. They must have Phone Home open.</p>
               </div>
-              <input
-                type="text"
-                placeholder="Target Peer Hash"
-                value={videoRoomCode}
-                onChange={(e) => setVideoRoomCode(e.target.value)}
-                className="w-full bg-black/40 border border-white/15 rounded-xl px-4 py-2.5 text-xs text-center text-slate-200 placeholder-slate-500 focus:outline-none focus:border-slate-300 transition tracking-widest"
-              />
-              <button
-                onClick={toggleVideoCall}
-                className={`w-full py-3 rounded-2xl border text-xs tracking-widest uppercase transition bg-black/30 backdrop-blur-md ${
-                  inVideoCall ? 'border-red-500/50 text-red-300' : 'border-white/20 text-slate-200 hover:border-slate-300'
-                }`}
-              >
-                {inVideoCall ? 'Terminate' : (<><VideoIcon size={13} className="mr-2 inline-block -mt-0.5 text-amber-300/90" />Initialize Video</>)}
+              <div className="relative w-full aspect-video bg-black rounded-2xl border border-white/20 overflow-hidden">
+                {!inVideoCall && <Video className="w-8 h-8 text-slate-500 absolute inset-0 m-auto" />}
+                <video ref={remoteVideoRef} autoPlay playsInline className="absolute inset-0 w-full h-full object-cover" />
+                <video ref={localVideoRef} autoPlay playsInline muted className="absolute bottom-2 right-2 w-20 aspect-video object-cover rounded-lg border border-white/30 bg-black" />
+              </div>
+              {myCode}
+              <input type="text" placeholder="Their Phone Home code" value={videoRoomCode} onChange={(e) => setVideoRoomCode(e.target.value)} className={inputCls} />
+              {peerNote && <p className="text-[11px] text-amber-200 text-center">{peerNote}</p>}
+              <button onClick={toggleVideoCall} className="flex flex-col items-center gap-1" aria-label={inVideoCall ? 'End video call' : 'Start video call'}>
+                <span className="w-16 h-16 rounded-full border-2 flex items-center justify-center bg-[#070d1f] active:scale-95 transition" style={{ borderColor: inVideoCall ? '#f87171' : phoneHomeWrapAccent('video-orb') }}>
+                  {inVideoCall ? <PhoneOff className="w-6 h-6 text-red-300" /> : <Video className="w-6 h-6 text-violet-200" />}
+                </span>
+                <span className="text-[9px] uppercase tracking-widest">{inVideoCall ? 'End call' : 'Call'}</span>
               </button>
-            </div>
-          </section>
+            </section>
+          )}
 
-          {/* PAGE 2: Twilio PSTN Dialer */}
-          <section className="w-1/6 h-full flex flex-col items-center justify-between px-6 py-4">
-            <div className="w-full flex flex-col items-center mt-2 rounded-2xl bg-black/20 backdrop-blur-md border border-white/10 p-4">
-              <span className="text-[10px] uppercase tracking-widest text-slate-400 mb-2">PSTN Trunk Gateway</span>
-              <div className="h-12 flex items-center justify-center">
-                <p className="text-3xl font-extralight tracking-widest text-slate-100">
-                  {dialString || <span className="text-slate-500 font-thin tracking-normal">Enter Number</span>}
+          {currentPage === 2 && (
+            <section className={panelCls} style={phoneHomeWrapStyle('dialer-plate')}>
+              <div className="text-center w-full">
+                <h2 className="text-sm tracking-widest uppercase text-slate-50">Dial a real number</h2>
+                <p className="text-[11px] text-amber-200 mt-1">{dialerNote}</p>
+                <p className="text-3xl font-extralight tracking-widest text-slate-50 mt-2 min-h-[40px] break-all">
+                  {dialString || <span className="text-slate-500 text-xl">Enter number</span>}
                 </p>
               </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-y-4 gap-x-6 w-full max-w-[280px]">
-              {[ { n: '1', l: '' }, { n: '2', l: 'ABC' }, { n: '3', l: 'DEF' }, { n: '4', l: 'GHI' }, { n: '5', l: 'JKL' }, { n: '6', l: 'MNO' }, { n: '7', l: 'PQRS' }, { n: '8', l: 'TUV' }, { n: '9', l: 'WXYZ' }, { n: '*', l: '' }, { n: '0', l: '+' }, { n: '#', l: '' }].map((btn) => (
-                <button
-                  key={btn.n}
-                  onClick={() => setDialString((prev) => prev + btn.n)}
-                  className="w-16 h-16 rounded-full border border-white/20 bg-black/30 backdrop-blur-xl flex flex-col items-center justify-center hover:border-slate-200 hover:bg-white/5 active:scale-95 transition-all shadow-lg"
-                >
-                  <span className="text-xl font-light text-slate-100">{btn.n}</span>
-                  {btn.l && <span className="text-[7px] tracking-widest text-slate-400">{btn.l}</span>}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex items-center justify-center gap-6 w-full max-w-[280px] mb-4">
-              <div className="w-14" />
-              <button 
-                onClick={async () => {
-                  if (twilioCall) {
-                    twilioCall.disconnect();
-                    setTwilioCall(null);
-                  } else {
-                    await startTwilioCall(dialString);
-                  }
-                }}
-                className={`w-16 h-16 rounded-full border bg-black/40 backdrop-blur-xl flex items-center justify-center transition active:scale-95 shadow-lg ${
-                  twilioCall ? 'border-red-500/50 text-red-300' : 'border-white/30 text-slate-100 hover:border-slate-100'
-                }`}
-              >
-                {twilioCall ? <PhoneOff className="w-6 h-6 stroke-1" /> : <Phone className="w-6 h-6 stroke-1" />}
-              </button>
-              {dialString ? (
-                <button 
-                  onClick={() => setDialString((prev) => prev.slice(0, -1))}
-                  className="w-14 h-14 flex items-center justify-center text-slate-400 hover:text-slate-200 transition bg-black/20 backdrop-blur-md rounded-full border border-white/5"
-                >
-                  <Delete className="w-5 h-5 stroke-1" />
-                </button>
-              ) : <div className="w-14" />}
-            </div>
-          </section>
-
-          {/* PAGE 3: Text */}
-          <section className="w-1/6 h-full flex flex-col px-6 py-4">
-            <div className="relative w-full flex-1 min-h-0 rounded-3xl border border-white/15 bg-black/40 backdrop-blur-3xl p-4 flex flex-col gap-3 shadow-2xl">
-              <HermesPanelTexture opacity={0.05} />
-              <div className="text-center">
-                <h2 className="text-sm font-light tracking-widest uppercase text-slate-100">Text Mesh</h2>
-                <p className="text-[11px] text-slate-400 font-light mt-1">Direct to a peer node</p>
+              <div className="grid grid-cols-3 gap-2.5 w-full max-w-[240px]">
+                {[{ n: '1', l: '' }, { n: '2', l: 'ABC' }, { n: '3', l: 'DEF' }, { n: '4', l: 'GHI' }, { n: '5', l: 'JKL' }, { n: '6', l: 'MNO' }, { n: '7', l: 'PQRS' }, { n: '8', l: 'TUV' }, { n: '9', l: 'WXYZ' }, { n: '*', l: '' }, { n: '0', l: '+' }, { n: '#', l: '' }].map((btn) => (
+                  <button key={btn.n} onClick={() => setDialString((prev) => (prev.length < 20 ? prev + btn.n : prev))}
+                    className="w-[68px] h-[52px] mx-auto rounded-full border border-white/30 bg-[#070d1f] flex flex-col items-center justify-center active:scale-95 transition" aria-label={`Dial ${btn.n}`}>
+                    <span className="text-lg font-light text-slate-50 leading-none">{btn.n}</span>
+                    {btn.l && <span className="text-[7px] tracking-widest text-slate-400">{btn.l}</span>}
+                  </button>
+                ))}
               </div>
-              <input
-                type="text"
-                placeholder="Peer Node Hash"
-                value={textPeer}
-                onChange={(e) => setTextPeer(e.target.value)}
-                className="w-full bg-black/40 border border-white/15 rounded-xl px-4 py-2.5 text-xs text-center text-slate-200 placeholder-slate-500 focus:outline-none focus:border-slate-300 transition"
-              />
-              <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-2 pr-1">
+              <div className="flex items-start justify-center gap-8 w-full">
+                <span className="w-16" aria-hidden="true" />
+                <button onClick={async () => { if (twilioCall) { twilioCall.disconnect(); setTwilioCall(null); } else { await startTwilioCall(dialString); } }}
+                  className="flex flex-col items-center gap-1" aria-label={twilioCall ? 'Hang up' : 'Call number'}>
+                  <span className="w-16 h-16 rounded-full border-2 flex items-center justify-center bg-[#070d1f] active:scale-95 transition" style={{ borderColor: twilioCall ? '#f87171' : phoneHomeWrapAccent('dial-orb') }}>
+                    {twilioCall ? <PhoneOff className="w-6 h-6 text-red-300" /> : <Phone className="w-6 h-6 text-amber-200" />}
+                  </span>
+                  <span className="text-[9px] uppercase tracking-widest">{twilioCall ? 'Hang up' : 'Call'}</span>
+                </button>
+                {dialString ? (
+                  <button onClick={() => setDialString((prev) => prev.slice(0, -1))} className="flex flex-col items-center gap-1 w-16" aria-label="Delete last digit">
+                    <span className={orb(false, '#94a3b8')} style={{ borderColor: '#94a3b8' }}><Delete className="w-5 h-5 text-slate-200" /></span>
+                    <span className="text-[9px] uppercase tracking-widest">Delete</span>
+                  </button>
+                ) : <span className="w-16" aria-hidden="true" />}
+              </div>
+            </section>
+          )}
+
+          {currentPage === 3 && (
+            <section className={`${panelCls} h-full`} style={phoneHomeWrapStyle('text-plate')}>
+              <div className="text-center shrink-0">
+                <h2 className="text-sm tracking-widest uppercase text-slate-50">Text</h2>
+                <p className="text-[11px] text-slate-300 mt-1">Direct to another Phone Home code — not SMS.</p>
+              </div>
+              {myCode}
+              <input type="text" placeholder="Their Phone Home code" value={textPeer} onChange={(e) => setTextPeer(e.target.value)} className={`${inputCls} shrink-0`} />
+              <div className="flex-1 min-h-[80px] w-full overflow-y-auto flex flex-col gap-2">
                 {messages.length === 0 ? (
-                  <div className="text-center mt-8 px-4 flex flex-col items-center gap-3">
-                    <ChatIcon size={22} className="text-amber-300/50" />
-                    <p className="text-[11px] text-slate-500 leading-relaxed">No messages yet —<br />texts from peer nodes appear here.</p>
+                  <p className="text-[11px] text-slate-400 text-center mt-6">No messages yet — texts from other Phone Home users appear here.</p>
+                ) : messages.map((m, i) => (
+                  <div key={m.id ?? `local-${i}`} className="rounded-xl border border-white/15 bg-[#050914] px-3 py-2">
+                    <span className="text-[9px] uppercase tracking-widest text-slate-400">{m.sender}</span>
+                    <p className="text-sm text-slate-100 break-words mt-0.5">{m.text}</p>
                   </div>
-                ) : (
-                  messages.map((m, i) => (
-                    <div key={m.id ?? `local-${i}`} className="rounded-xl border border-white/10 bg-black/30 px-3 py-2">
-                      <span className="text-[9px] uppercase tracking-widest text-slate-500">{m.sender}</span>
-                      <p className="text-xs text-slate-200 break-words mt-0.5">{m.text}</p>
-                    </div>
-                  ))
-                )}
+                ))}
               </div>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  placeholder="Write a message"
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
+              {textNote && <p className="text-[11px] text-amber-200 text-center shrink-0">{textNote}</p>}
+              <div className="flex items-start gap-3 w-full shrink-0">
+                <input type="text" placeholder="Write a message" value={draft} onChange={(e) => setDraft(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter') sendText(); }}
-                  className="flex-1 min-w-0 bg-black/40 border border-white/15 rounded-xl px-4 py-2.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-slate-300 transition"
-                />
-                <button
-                  onClick={sendText}
-                  className="px-5 py-2.5 rounded-xl border border-white/20 bg-black/30 text-xs tracking-widest uppercase text-slate-200 hover:border-slate-300 transition inline-flex items-center gap-2"
-                >
-                  <SendIcon size={13} className="text-amber-300/90" />
-                  Send
+                  className="flex-1 min-w-0 bg-[#050914] border border-white/25 rounded-xl px-4 py-3 text-base text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-200" />
+                <button onClick={sendText} className="flex flex-col items-center gap-1 shrink-0" aria-label="Send text">
+                  <span className={orb(false, phoneHomeWrapAccent('text-orb'))} style={{ borderColor: phoneHomeWrapAccent('text-orb') }}><MessageSquare className="w-5 h-5 text-emerald-200" /></span>
+                  <span className="text-[9px] uppercase tracking-widest">Send</span>
                 </button>
               </div>
-            </div>
-          </section>
+            </section>
+          )}
 
-          {/* PAGE 4: Steps */}
-          <section className="w-1/6 h-full flex flex-col items-center justify-center px-6 gap-6 overflow-y-auto py-4">
-            <div className="relative w-full rounded-3xl border border-white/15 bg-black/40 backdrop-blur-3xl p-6 flex flex-col items-center gap-5 shadow-2xl">
-              <HermesPanelTexture opacity={0.05} />
-              <Footprints className="w-10 h-10 text-slate-300 stroke-1" />
+          {currentPage === 4 && (
+            <section className={panelCls} style={phoneHomeWrapStyle('steps-plate')}>
+              <Footprints className="w-10 h-10 text-amber-200 stroke-1" />
               <div className="text-center">
-                <h2 className="text-sm font-light tracking-widest uppercase text-slate-100">Steps</h2>
-                <p className="text-[11px] text-slate-400 font-light mt-1">Manual entry for now — phone sync arrives with the mobile phase.</p>
+                <h2 className="text-sm tracking-widest uppercase text-slate-50">Steps</h2>
+                <p className="text-[11px] text-slate-300 mt-1">Type today&apos;s steps — automatic phone sync is coming soon.</p>
               </div>
-
               <div className="w-full grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-xl border border-white/10 bg-black/30 px-2 py-3">
-                  <p className="text-lg font-light text-slate-100 tabular-nums">
-                    {todaySteps === null ? '—' : todaySteps.toLocaleString()}
-                  </p>
-                  <p className="text-[9px] uppercase tracking-widest text-slate-500 mt-1">Today</p>
-                </div>
-                <div className="rounded-xl border border-white/10 bg-black/30 px-2 py-3">
-                  <p className="text-lg font-light text-slate-100 tabular-nums">
-                    {yourTotal === null ? '—' : yourTotal.toLocaleString()}
-                  </p>
-                  <p className="text-[9px] uppercase tracking-widest text-slate-500 mt-1">Your total</p>
-                </div>
-                <div className="rounded-xl border border-white/10 bg-black/30 px-2 py-3">
-                  <p className="text-lg font-light text-slate-100 tabular-nums">
-                    {globalTotal === null ? '—' : globalTotal.toLocaleString()}
-                  </p>
-                  <p className="text-[9px] uppercase tracking-widest text-slate-500 mt-1">Everyone&apos;s total — universal</p>
-                </div>
+                {[
+                  { v: todaySteps, l: 'Today' },
+                  { v: yourTotal, l: 'Your total' },
+                  { v: globalTotal, l: 'Everyone' },
+                ].map((s) => (
+                  <div key={s.l} className="rounded-xl border border-white/15 bg-[#050914] px-2 py-3">
+                    <p className="text-lg font-light text-slate-50 tabular-nums">{s.v === null ? '—' : s.v.toLocaleString()}</p>
+                    <p className="text-[9px] uppercase tracking-widest text-slate-400 mt-1">{s.l}</p>
+                  </div>
+                ))}
               </div>
               {globalWalkers !== null && globalWalkers > 0 && (
-                <p className="text-[10px] text-slate-500 font-light -mt-3">
-                  {globalWalkers.toLocaleString()} {globalWalkers === 1 ? 'person' : 'people'} walking
-                </p>
+                <p className="text-[11px] text-slate-400">{globalWalkers.toLocaleString()} {globalWalkers === 1 ? 'person' : 'people'} walking</p>
               )}
-
-              <div className="w-full flex gap-2">
-                <input
-                  type="number"
-                  min={0}
-                  step={1}
-                  inputMode="numeric"
-                  placeholder="Today's steps"
-                  value={stepInput}
-                  onChange={(e) => setStepInput(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') logSteps(); }}
-                  className="flex-1 min-w-0 bg-black/40 border border-white/15 rounded-xl px-4 py-2.5 text-xs text-center text-slate-200 placeholder-slate-500 focus:outline-none focus:border-slate-300 transition tabular-nums"
-                />
-                <button
-                  onClick={logSteps}
-                  disabled={stepsBusy}
-                  className="px-5 py-2.5 rounded-xl border border-white/20 bg-black/30 text-xs tracking-widest uppercase text-slate-200 hover:border-slate-300 transition disabled:opacity-50"
-                >
-                  {stepsBusy ? 'Saving' : (<><StepsIcon size={13} className="mr-2 inline-block -mt-0.5 text-amber-300/90" />Log steps</>)}
+              <div className="flex items-start gap-3 w-full">
+                <input type="number" min={0} step={1} inputMode="numeric" placeholder="Today's steps" value={stepInput}
+                  onChange={(e) => setStepInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') logSteps(); }}
+                  className="flex-1 min-w-0 bg-[#050914] border border-white/25 rounded-xl px-4 py-3 text-base text-center text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-200 tabular-nums" />
+                <button onClick={logSteps} disabled={stepsBusy} className="flex flex-col items-center gap-1 shrink-0 disabled:opacity-50" aria-label="Log steps">
+                  <span className={orb(false, '#fbbf24')} style={{ borderColor: '#fbbf24' }}><Footprints className="w-5 h-5 text-amber-200" /></span>
+                  <span className="text-[9px] uppercase tracking-widest">{stepsBusy ? 'Saving' : 'Log'}</span>
                 </button>
               </div>
+              {stepsQueued > 0 && <p className="text-[11px] text-amber-200 text-center">{stepsQueued} {stepsQueued === 1 ? 'entry' : 'entries'} saved on this device — will sync when the connection returns.</p>}
+              {stepsNote && <p className="text-[11px] text-slate-400 text-center">{stepsNote}</p>}
+            </section>
+          )}
 
-              {stepsQueued > 0 && (
-                <p className="text-[10px] text-amber-200/80 font-light text-center">
-                  {stepsQueued} {stepsQueued === 1 ? 'entry' : 'entries'} saved on this device — will sync when the connection returns.
-                </p>
-              )}
-              {stepsNote && (
-                <p className="text-[10px] text-slate-500 font-light text-center px-2">{stepsNote}</p>
-              )}
-            </div>
-          </section>
-
-          {/* PAGE 5: Contacts */}
-          <section className="w-1/6 h-full flex flex-col items-center justify-center px-6 gap-6 overflow-y-auto py-4">
-            <ContactsTab userId={session.user.id} onCall={startTwilioCall} />
-          </section>
+          {currentPage === 5 && <ContactsTab userId={session.user.id} onCall={startTwilioCall} />}
         </div>
-      </div>
 
-      <footer className="w-full max-w-md pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] px-8 flex justify-around border-t border-white/15 z-10 bg-gradient-to-t from-black/90 to-black/20 backdrop-blur-sm">
-        <button onClick={() => setCurrentPage(0)} className={`flex min-h-[44px] flex-col items-center gap-1.5 transition duration-300 ${currentPage === 0 ? 'text-amber-200 scale-110' : 'text-slate-500'}`}>
-          <Radio className="w-5 h-5 stroke-1" />
-          <span className="text-[9px] uppercase tracking-widest">Audio</span>
-        </button>
-        <button onClick={() => setCurrentPage(1)} className={`flex min-h-[44px] flex-col items-center gap-1.5 transition duration-300 ${currentPage === 1 ? 'text-amber-200 scale-110' : 'text-slate-500'}`}>
-          <Video className="w-5 h-5 stroke-1" />
-          <span className="text-[9px] uppercase tracking-widest">Video</span>
-        </button>
-        <button onClick={() => setCurrentPage(2)} className={`flex min-h-[44px] flex-col items-center gap-1.5 transition duration-300 ${currentPage === 2 ? 'text-amber-200 scale-110' : 'text-slate-500'}`}>
-          <Phone className="w-5 h-5 stroke-1" />
-          <span className="text-[9px] uppercase tracking-widest">Dialer</span>
-        </button>
-        <button onClick={() => setCurrentPage(3)} className={`flex min-h-[44px] flex-col items-center gap-1.5 transition duration-300 ${currentPage === 3 ? 'text-amber-200 scale-110' : 'text-slate-500'}`}>
-          <MessageSquare className="w-5 h-5 stroke-1" />
-          <span className="text-[9px] uppercase tracking-widest">Text</span>
-        </button>
-        <button onClick={() => setCurrentPage(4)} className={`flex min-h-[44px] flex-col items-center gap-1.5 transition duration-300 ${currentPage === 4 ? 'text-amber-200 scale-110' : 'text-slate-500'}`}>
-          <Footprints className="w-5 h-5 stroke-1" />
-          <span className="text-[9px] uppercase tracking-widest">Steps</span>
-        </button>
-        <button onClick={() => setCurrentPage(5)} className={`flex min-h-[44px] flex-col items-center gap-1.5 transition duration-300 ${currentPage === 5 ? 'text-amber-200 scale-110' : 'text-slate-500'}`}>
-          <Users className="w-5 h-5 stroke-1" />
-          <span className="text-[9px] uppercase tracking-widest">Contacts</span>
-        </button>
-      </footer>
-      {/* Radio-bar clearance: lifts the tab nav above the fixed radio bar + transport strip */}
-      <div aria-hidden="true" className="player-clear" />
+        {/* Bottom circle-orb nav, labels beneath, own row */}
+        <nav className="shrink-0 grid grid-cols-6 gap-1 pt-2 border-t border-white/20" aria-label="Phone Home panels">
+          {PANELS.map((p, i) => {
+            const Icon = p.icon;
+            const accent = phoneHomeWrapAccent(p.wrap);
+            return (
+              <button key={p.label} onClick={() => { setCurrentPage(i); setPeerNote(''); }}
+                className="flex flex-col items-center gap-1 py-1" aria-label={`${p.label} panel`} aria-current={currentPage === i}>
+                <span className={orb(currentPage === i, accent)} style={{ borderColor: accent, boxShadow: currentPage === i ? `0 0 14px ${accent}66` : 'none' }}>
+                  <Icon className="w-5 h-5" style={{ color: accent }} />
+                </span>
+                <span className={`text-[8px] uppercase tracking-wider ${currentPage === i ? 'text-slate-50' : 'text-slate-400'}`}>{p.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
     </main>
   );
 }
-
-

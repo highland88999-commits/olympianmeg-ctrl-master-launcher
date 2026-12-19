@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { phoneHomeWrapStyle } from '@/lib/phone-home/wraps';
 import {
   ADVISORY_KEY,
   ADVISORY_COPY,
@@ -60,11 +61,12 @@ export default function TravelAdvisoryBanner() {
   if (state !== 'visible') return null;
 
   return (
-    <div className="w-full max-w-md px-6 z-10">
+    <div className="w-full shrink-0 pt-2">
       <div
         role="note"
         aria-label="Travel and emergency advisory"
-        className="mt-2 rounded-xl border border-white/15 bg-black/50 backdrop-blur-md px-4 py-3 flex items-start gap-3"
+        className="rounded-2xl border border-amber-300/40 px-3 py-2 flex items-center gap-3"
+        style={phoneHomeWrapStyle('warning-plate')}
       >
         <p className="flex-1 text-[11px] leading-relaxed text-slate-300">
           {ADVISORY_COPY}
@@ -73,10 +75,10 @@ export default function TravelAdvisoryBanner() {
           type="button"
           onClick={handleDismiss}
           aria-label="Dismiss advisory"
-          className="shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/15 text-[10px] uppercase tracking-widest text-slate-400 hover:text-slate-100 hover:border-slate-300 transition-colors"
+          className="shrink-0 flex flex-col items-center gap-0.5"
         >
-          <X className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Dismiss</span>
+          <span className="w-10 h-10 rounded-full border-2 border-amber-300 bg-[#070d1f] flex items-center justify-center"><X className="w-4 h-4 text-amber-200" aria-hidden="true" /></span>
+          <span className="text-[8px] uppercase tracking-widest text-slate-300">Dismiss</span>
         </button>
       </div>
     </div>
