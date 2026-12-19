@@ -108,15 +108,20 @@ export default function TicketsPanel() {
             <h3 className="text-lg text-[#e8d9b0]">{t.name}</h3>
             <p className="mt-1 text-sm text-[#8a7f66] leading-relaxed flex-1">{t.blurb}</p>
             <p className="mt-3 text-2xl text-[#ffd700]">{formatCents(t.priceCents)}</p>
-            <button
-              type="button"
-              disabled={cardPayments === false || buying !== null}
-              onClick={() => buy(t)}
-              className="mt-4 rounded-xl bg-[#ffd700] px-4 py-3 text-sm font-bold tracking-widest text-black uppercase
-                disabled:opacity-40 disabled:cursor-not-allowed hover:brightness-110 transition"
-            >
-              {buying === t.id ? 'Opening checkout…' : `Buy — ${formatCents(t.priceCents)}`}
-            </button>
+            <span className="mt-4 inline-flex flex-col items-center gap-1 self-center">
+              <button
+                type="button"
+                disabled={cardPayments === false || buying !== null}
+                onClick={() => buy(t)}
+                aria-label={`Buy ${t.name} for ${formatCents(t.priceCents)}`}
+                className="h-16 w-16 rounded-full border-2 border-[#ffd700] bg-[#0e0b07] text-xl text-[#ffd700] active:scale-95 disabled:opacity-40"
+              >
+                {buying === t.id ? '…' : '▭'}
+              </button>
+              <span className="text-[11px] font-bold uppercase tracking-widest text-[#e8d9b0]">
+                Buy · {formatCents(t.priceCents)}
+              </span>
+            </span>
           </div>
         ))}
       </div>

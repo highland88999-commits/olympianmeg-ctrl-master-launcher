@@ -1,13 +1,17 @@
 // app/persephone/page.jsx
 // PERSEPHONE — queen of the underworld's concert hall.
-// A 3D underworld-club hall, real tickets (Stripe), an honest broadcast
-// room, the 10%-of-net house ledger, and artist payout preferences.
+// Plain model (Merlin, Dec 19 2026): the streamer streams video INTO
+// the Viewport (the stage screen), viewers are sent an event link and
+// watch THROUGH the Viewport. Three steps each side, big circle orbs,
+// no jargon left unexplained.
 //
-// Honesty rules for this module (see components for details):
-// - Attendance shows REAL presence peers only; otherwise it says the doors
-//   are open and you're first — no fake crowd.
-// - The broadcast room is clearly labeled "not streaming yet" — no fake LIVE.
-// - Ticketing uses the repo's existing Stripe checkout pattern.
+// Honesty rules:
+// - Attendance shows REAL presence peers only — no fake crowd.
+// - LIVE only on a real WebRTC connection (small room, cap in
+//   lib/persephone/viewport.js). Big audiences need an ingest server.
+// - Tickets: existing Stripe checkout, prices $25/$75/$150 unchanged.
+// - House cut: 10% of net + $1 per order + card fee (settled rule).
+// - Payouts: preference only here; bank details live with Stripe.
 
 'use client';
 
@@ -19,52 +23,35 @@ import TicketsPanel from '@/components/persephone/TicketsPanel';
 import BroadcastRoom from '@/components/persephone/BroadcastRoom';
 import LedgerPanel from '@/components/persephone/LedgerPanel';
 import PayoutMethodPanel from '@/components/persephone/PayoutMethodPanel';
+import { StreamerStudio } from '@/components/persephone/Viewport';
+import { VIEWPORT_PLAIN } from '@/lib/persephone/viewport';
+import { persephoneWrapStyle } from '@/lib/persephone/wraps';
 
-// The 3D hall never renders on the server (WebGL + browser APIs).
 const HallScene = dynamic(() => import('@/components/persephone/HallScene'), {
   ssr: false,
   loading: () => (
     <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#070305] gap-4">
-      <svg width="36" height="36" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="animate-spin">
-        <circle cx="12" cy="12" r="9" stroke="rgba(255,215,0,0.18)" strokeWidth="2.5" />
-        <path d="M21 12a9 9 0 0 0-9-9" stroke="#ffd700" strokeWidth="2.5" strokeLinecap="round" />
-      </svg>
-      <p className="text-sm tracking-[0.3em] uppercase text-[#8a7f66]">Raising the hall…</p>
+      <p className="text-sm tracking-[0.3em] uppercase text-[#a89a78]">Raising the hall…</p>
     </div>
   ),
 });
 
-// --- DIONYSUS interior treatment: icon set (no text buttons on this page) ---
-const PERSEPHONE_BG = '/images/persephone/bg.webp';
-const PERSEPHONE_TILE = '/images/shared/obsidian-gold-tile.webp';
-const PERSEPHONE_GLYPHS = {
-  crown: 'M3 8l4 4 5-6 5 6 4-4-1.5 10h-15z',
-  ticket: 'M4 7h16a1 1 0 0 1 1 1v2a2 2 0 0 0 0 4v2a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-2a2 2 0 0 0 0-4V8a1 1 0 0 1 1-1zm3.5 4h9V9.5h-9z',
-  broadcast: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0-5a9 9 0 0 1 6.4 2.6l-1.4 1.4A7 7 0 0 0 12 5a7 7 0 0 0-5 2L5.6 5.6A9 9 0 0 1 12 3zM11 14h2v7h-2z',
-  ledger: 'M6 2h9l4 4v16H6zm8 1.5V7h3.5zM8.5 12h7v1.5h-7zm0 4h7v1.5h-7z',
-  coin: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16zm-1 3h2v2.2a3 3 0 0 1 0 5.6V15h-2v-1.1a3 3 0 0 1 0-5.6z',
-};
-function PersephoneIcon({ name, size = 20 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="shrink-0 text-[#ffd700]/80">
-      <path d={PERSEPHONE_GLYPHS[name]} />
-    </svg>
-  );
-}
-function SectionMark({ icon, children }) {
-  return (
-    <div className="flex items-center gap-3 mb-5">
-      <span
-        className="inline-flex items-center justify-center w-10 h-10 rounded-full border border-[#ffd700]/40 bg-black/60"
-        style={{ backgroundImage: `url(${PERSEPHONE_TILE})`, backgroundSize: '64px 64px', backgroundBlendMode: 'overlay' }}
-      >
-        <PersephoneIcon name={icon} size={20} />
-      </span>
-      <h2 className="text-xs font-bold tracking-[0.35em] uppercase text-[#8a7f66]">{children}</h2>
-      <span aria-hidden="true" className="flex-1 h-px bg-gradient-to-r from-[#ffd700]/30 to-transparent" />
-    </div>
-  );
-}
+const SECTIONS = [
+  { id: 'viewport', label: 'Go live', glyph: '●', accent: '#ff5a5a' },
+  { id: 'hall', label: 'Hall', glyph: '♛', accent: '#ffd700' },
+  { id: 'tickets', label: 'Tickets', glyph: '▭', accent: '#38bdf8' },
+  { id: 'running-order', label: 'Lineup', glyph: '≡', accent: '#ffb347' },
+  { id: 'ledger', label: 'House cut', glyph: '§', accent: '#ffd97a' },
+  { id: 'payouts', label: 'Payouts', glyph: '◈', accent: '#34d399' },
+];
+
+const RELATED = [
+  { href: '/persymphony', label: 'PerSymphony', glyph: '♪' },
+  { href: '/persymphony/tickets', label: 'Shows', glyph: '▭' },
+  { href: '/persymphony/tickets/create', label: 'Sell tickets', glyph: '+' },
+  { href: '/music', label: 'Music', glyph: '♫' },
+  { href: '/live-recordings', label: 'Recordings', glyph: '▶' },
+];
 
 export default function PersephonePage() {
   const [peers, setPeers] = useState([]);
@@ -73,75 +60,101 @@ export default function PersephonePage() {
   return (
     <main
       className="relative min-h-dvh w-full bg-[#070305] text-[#e8d9b0]"
-      style={{ paddingBottom: 'calc(4.5rem + env(safe-area-inset-bottom))' }}
+      style={{ paddingBottom: 'calc(6rem + env(safe-area-inset-bottom))' }}
     >
-      {/* Ambient backdrop: underworld hall art, fixed behind the scrolling page */}
-      <div aria-hidden="true" className="fixed inset-0 bg-cover bg-center opacity-30 pointer-events-none" style={{ backgroundImage: `url(${PERSEPHONE_BG})` }} />
-      <div aria-hidden="true" className="fixed inset-0 bg-gradient-to-b from-[#070305]/60 via-[#070305]/45 to-[#070305]/80 pointer-events-none" />
-      <div className="relative">
-      {/* header */}
-      <header className="px-6 pt-10 pb-6 text-center max-w-3xl mx-auto">
-        <p className="text-[11px] tracking-[0.45em] uppercase text-[#8a7f66]">Queen of the underworld presents</p>
-        <h1 className="mt-3 text-5xl sm:text-6xl font-light tracking-[0.3em] text-[#ffd700] flex items-center justify-center gap-4">
-          <PersephoneIcon name="crown" size={34} />
-          CONCERT HALL
-        </h1>
-        <div className="mt-5 h-px w-28 mx-auto bg-gradient-to-r from-transparent via-[#ffd700]/60 to-transparent" />
-        <p className="mt-5 text-[#a89a78] leading-relaxed">
-          A concert hall in the dark below — gold on black, embers in the air,
-          and the decks on the underworld stage. Come down, take a ticket, stay for the set.
-        </p>
-      </header>
+      <div className="mx-auto max-w-3xl px-4">
+        <header className="mt-6 rounded-2xl border border-[#3a2f1a] p-6 text-center" style={persephoneWrapStyle('hero-plate')}>
+          <p className="text-[11px] uppercase tracking-[0.45em] text-[#a89a78]">Queen of the underworld presents</p>
+          <h1 className="mt-2 text-4xl font-light tracking-[0.2em] text-[#ffd700] sm:text-5xl">PERSEPHONE</h1>
+          <p className="mt-1 text-sm uppercase tracking-[0.35em] text-[#cbbd96]">Concert Hall</p>
+          <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-[#e8d9b0]">{VIEWPORT_PLAIN}</p>
+          <div className="mt-5 grid gap-3 text-left sm:grid-cols-2">
+            <div className="rounded-xl bg-black/70 p-4">
+              <p className="text-xs font-black uppercase tracking-widest text-[#ff8a8a]">Streamer — 3 steps</p>
+              <ol className="mt-2 space-y-1 text-sm">
+                <li>1. Create your event below.</li>
+                <li>2. Send viewers the event link.</li>
+                <li>3. Tap Go Live — you are on the stage screen.</li>
+              </ol>
+            </div>
+            <div className="rounded-xl bg-black/70 p-4">
+              <p className="text-xs font-black uppercase tracking-widest text-[#7dd3fc]">Viewer — 3 steps</p>
+              <ol className="mt-2 space-y-1 text-sm">
+                <li>1. Open the event link you were sent.</li>
+                <li>2. Wait for the streamer to go live.</li>
+                <li>3. Watch through the Viewport.</li>
+              </ol>
+            </div>
+          </div>
+        </header>
 
-      {/* the hall */}
-      <section aria-label="The concert hall" className="px-4 sm:px-6 max-w-5xl mx-auto">
-        <div className="relative w-full overflow-hidden rounded-2xl border border-[#3a2f1a]" style={{ height: '62vh', minHeight: 380 }}>
-          <HallScene peers={peers} />
-          <div className="pointer-events-none absolute top-0 left-0 right-0 p-4">
-            <p className="inline-block bg-black/60 backdrop-blur-sm px-3 py-2 text-[10px] tracking-[0.3em] uppercase text-[#ffd700]/90 border-l-2 border-[#ffd700]/70">
-              The hall — walk around with your eyes
+        <nav aria-label="Persephone sections" className="mt-6 flex flex-wrap justify-center gap-4">
+          {SECTIONS.map((s) => (
+            <span key={s.id} className="inline-flex flex-col items-center gap-1">
+              <a
+                href={`#${s.id}`}
+                aria-label={s.label}
+                className="flex h-14 w-14 items-center justify-center rounded-full border-2 bg-[#0e0b07] text-lg active:scale-95"
+                style={{ borderColor: s.accent, color: s.accent }}
+              >
+                {s.glyph}
+              </a>
+              <span className="text-[10px] font-bold uppercase tracking-widest">{s.label}</span>
+            </span>
+          ))}
+        </nav>
+
+        <section id="viewport" className="mt-8 scroll-mt-6">
+          <StreamerStudio />
+        </section>
+
+        <section id="hall" aria-label="The concert hall" className="mt-10 scroll-mt-6">
+          <h2 className="text-2xl font-light tracking-[0.2em] text-[#ffd700]">THE HALL</h2>
+          <div className="relative mt-4 w-full overflow-hidden rounded-2xl border border-[#3a2f1a]" style={{ height: '52vh', minHeight: 340 }}>
+            <HallScene peers={peers} />
+            <p className="absolute left-3 top-3 rounded-full bg-black px-3 py-1 text-[10px] uppercase tracking-[0.25em] text-[#ffd700]">
+              Real people in the hall, counted live
             </p>
           </div>
-        </div>
-        <div className="mt-4">
-          <AttendanceBar onPeers={handlePeers} />
-        </div>
-        <p className="mt-2 text-xs text-[#6a6050] leading-relaxed">
-          The figures in the hall are real people who walked in — counted live, never invented.
-        </p>
-      </section>
+          <div className="mt-4">
+            <AttendanceBar onPeers={handlePeers} />
+          </div>
+        </section>
 
-      {/* tickets */}
-      <div className="mt-12 px-4 sm:px-6 max-w-5xl mx-auto">
-        <SectionMark icon="ticket">Tickets</SectionMark>
-        <TicketsPanel />
-      </div>
+        <section id="tickets" className="mt-10 scroll-mt-6 rounded-2xl border border-[#3a2f1a] p-5" style={persephoneWrapStyle('ticket-card')}>
+          <TicketsPanel />
+        </section>
 
-      {/* broadcast room */}
-      <div className="mt-12 px-4 sm:px-6 max-w-5xl mx-auto">
-        <SectionMark icon="broadcast">Broadcast room</SectionMark>
-        <BroadcastRoom />
-      </div>
+        <section id="running-order" className="mt-10 scroll-mt-6 rounded-2xl border border-[#3a2f1a] p-5" style={persephoneWrapStyle('running-order-plate')}>
+          <BroadcastRoom />
+        </section>
 
-      {/* ledger */}
-      <div className="mt-12 px-4 sm:px-6 max-w-5xl mx-auto">
-        <SectionMark icon="ledger">House ledger</SectionMark>
-        <LedgerPanel />
-      </div>
+        <section id="ledger" className="mt-10 scroll-mt-6 rounded-2xl border border-[#3a2f1a] p-5" style={persephoneWrapStyle('ledger-plate')}>
+          <LedgerPanel />
+        </section>
 
-      {/* payout */}
-      <div className="mt-12 px-4 sm:px-6 max-w-5xl mx-auto">
-        <SectionMark icon="coin">Artist payouts</SectionMark>
-        <PayoutMethodPanel />
-      </div>
+        <section id="payouts" className="mt-10 scroll-mt-6">
+          <PayoutMethodPanel />
+        </section>
 
-      <footer className="mt-14 text-center">
-        {/* Client-side nav: a plain anchor would full-reload the page and kill
-            the radio embed. Link keeps the root layout (and the music) alive. */}
-        <Link href="/" className="text-sm text-[#5a5f68] hover:text-[#8a8f98] tracking-widest uppercase">
-          ← Back to the hub
-        </Link>
-      </footer>
+        <section aria-label="Related Olympus programs" className="mt-10">
+          <h2 className="text-center text-sm uppercase tracking-[0.35em] text-[#a89a78]">More shows in Olympus</h2>
+          <div className="mt-4 flex flex-wrap justify-center gap-5">
+            {RELATED.map((r) => (
+              <span key={r.href} className="inline-flex flex-col items-center gap-1">
+                <Link href={r.href} aria-label={r.label}
+                  className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#a78bfa] bg-[#0e0b07] text-lg text-[#a78bfa] active:scale-95">
+                  {r.glyph}
+                </Link>
+                <span className="text-[10px] font-bold uppercase tracking-widest">{r.label}</span>
+              </span>
+            ))}
+          </div>
+        </section>
+
+        <footer className="mt-10 text-center">
+          <Link href="/" className="text-sm uppercase tracking-widest text-[#a89a78]">← Back to the hub</Link>
+        </footer>
       </div>
     </main>
   );

@@ -2,13 +2,11 @@
 // The artist broadcast room for PERSEPHONE.
 //
 // HONESTY CONTRACT — read before touching this file:
-// - Full WebRTC broadcast infrastructure (ingest, SFU, viewer delivery)
-//   is NOT built in this pass. There is no streaming pipeline behind this UI.
-// - So: NOTHING here is labeled "LIVE". Slots are QUEUED. The room is a
-//   running-order + rehearsal checklist, and it says so on screen.
-// - When streaming gets wired up, the states to add are:
-//     'queued' -> 'soundcheck' (real local preview) -> 'live' (real ingest).
-//   Do not add a 'live' state until a real ingest endpoint confirms it.
+// - Streaming is REAL but small-room: WebRTC peer-to-peer into the
+//   Viewport (components/persephone/Viewport.jsx), cap MAX_VIEWERS.
+//   No ingest/SFU server exists — big audiences are a future build.
+// - Slots here stay QUEUED (running order). LIVE only ever shows in the
+//   Viewport studio when a real peer connection carries real media.
 // - FX NOTE: the set-start stage wash lives in lib/fx.js as fx.stageWash().
 //   Call it ONLY from the 'live' branch once real ingest confirms — never
 //   from 'soundcheck' or any state that isn't a confirmed stream. No FX
@@ -109,10 +107,10 @@ export default function BroadcastRoom() {
       {/* the honesty banner — never remove while streaming is unwired */}
       <div className="mt-3 rounded-xl border border-[#5a4a1a] bg-[#141007] px-4 py-3" role="note">
         <p className="text-sm text-[#e8d9b0] leading-relaxed">
-          <span className="font-bold text-[#ffd700]">Not streaming yet.</span>{' '}
-          This room holds the running order and the rehearsal checklist. There is no broadcast
-          pipeline behind it — nothing here goes out to an audience, and nothing is marked live.
-          Streaming is a future build (WebRTC ingest + viewer delivery).
+          <span className="font-bold text-[#ffd700]">Streaming is real, small-room.</span>{' '}
+          Go live from the Viewport studio above: viewers open your event link and watch
+          through the stage screen, connected straight to you (up to 8 viewers).
+          This room below holds the running order and pre-show picks.
         </p>
       </div>
 
@@ -151,22 +149,20 @@ export default function BroadcastRoom() {
         <button
           type="button"
           onClick={addSlot}
-          className="rounded-xl border border-[#ffd700]/60 px-5 py-3 text-sm tracking-widest uppercase text-[#ffd700] hover:bg-[#ffd700]/10 transition"
+          className="h-14 w-14 shrink-0 rounded-full border-2 border-[#ffd700] bg-[#0e0b07] text-lg text-[#ffd700] active:scale-95"
         >
-          Queue set
+          +
         </button>
       </div>
       {notice && <p className="mt-2 text-sm text-[#d8a8a8]" role="alert">{notice}</p>}
 
       {/* Pre-show ambience — explicit user pick from their shared uploads.
           Explicit selection = explicit share. Nothing is auto-shared, and
-          with no broadcast pipeline yet this plays nowhere — it is saved
-          for when streaming lands. */}
+          with no broadcast pipeline yet this plays nowhere — it is saved on this device. */}
       <h3 className="mt-8 text-sm tracking-[0.3em] uppercase text-[#8a7f66]">Pre-show ambience</h3>
       <p className="mt-2 text-sm text-[#a89a78] leading-relaxed">
-        Pick music from your uploads to play before the show. Your pick is saved
-        on this device only — there is no broadcast pipeline yet, so it plays
-        nowhere today.
+        Pick music from your uploads for before the show. Your pick is saved
+        on this device; play it through your stream source when you go live.
         {poolAudioCount > 0 && (
           <span className="text-[#6a6050]"> ({poolAudioCount} audio upload{poolAudioCount === 1 ? '' : 's'} available)</span>
         )}
@@ -211,9 +207,9 @@ export default function BroadcastRoom() {
           <button
             type="button"
             onClick={() => setPickerOpen(true)}
-            className="w-full min-h-[48px] rounded-xl border border-[#ffd700]/60 px-5 text-sm tracking-widest uppercase text-[#ffd700] hover:bg-[#ffd700]/10"
+            className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#ffd700] bg-[#0e0b07] text-xl text-[#ffd700] active:scale-95"
           >
-            Choose from your uploads
+            ♪
           </button>
         )}
       </div>
@@ -226,13 +222,13 @@ export default function BroadcastRoom() {
         />
       )}
 
-      <h3 className="mt-8 text-sm tracking-[0.3em] uppercase text-[#8a7f66]">Before the stream exists — the rehearsal checklist</h3>
+      <h3 className="mt-8 text-sm tracking-[0.3em] uppercase text-[#8a7f66]">Soundcheck checklist</h3>
       <ul className="mt-3 space-y-2 text-sm text-[#a89a78] leading-relaxed list-disc pl-5">
         <li>Decks and mixer patched into the booth — both platters spin clean.</li>
         <li>Stage wash aimed at the decks, not the crowd&apos;s eyes.</li>
         <li>Speaker stacks tested at show volume — no rattling columns.</li>
         <li>Running order confirmed with every act on it.</li>
-        <li>When streaming lands: soundcheck becomes a real local preview, and &quot;live&quot; only lights up once the ingest server answers.</li>
+        <li>Preview yourself in the Viewport studio first — LIVE only lights up on a real connection.</li>
       </ul>
     </section>
   );
