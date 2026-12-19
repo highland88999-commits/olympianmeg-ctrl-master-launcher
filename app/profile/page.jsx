@@ -645,7 +645,7 @@ export default function ProfilePage() {
         {/* Photos & videos — your gallery. Photos are added from Your rider
             above; they land here, and any photo can become your rider
             picture from its viewer. */}
-        <section aria-label="Photos and videos" className="rounded-2xl border border-amber-300/20 p-5" style={{
+        <section id="photos" aria-label="Photos and videos" className="scroll-mt-24 rounded-2xl border border-amber-300/20 p-5" style={{
           background: 'linear-gradient(160deg, rgba(251,191,36,0.07), transparent 55%), rgba(255,255,255,0.03)',
         }}>
           <h2 className="text-sm font-bold tracking-[0.3em] uppercase text-neutral-100 mb-1">Photos &amp; videos</h2>
@@ -713,22 +713,22 @@ export default function ProfilePage() {
             and paste it to Muse. No key anywhere — Supabase is the
             gatekeeper (key placement dropped Nov 27 ~04:15); the
             prompt is copyable in-app (Nov 27 ~04:16). */}
-        <ConnectMuseButton />
+        <div id="connect-Muse" className="scroll-mt-24"><ConnectMuseButton /></div>
 
         {/* Characters — the platform roster from the Olympus 3D
             generator. Pick one as your profile character; the pick is
             stored on your account (device-local until the character
             column's platform update lands). Signed-in only. */}
-        <MyCharacters />
+        <div id="characters" className="scroll-mt-24"><MyCharacters /></div>
 
         {/* My Storefront — the creator's public Omega Store page (their
             Custom Designer products for sale), plus design/marketplace
             links. Renders only when signed in. */}
-        <MyStorefront />
+        <div id="storefront" className="scroll-mt-24"><MyStorefront /></div>
 
         {/* Achievements — Vecna Slayer milestones, Olympian Scholar, … */}
         <div id="friends" className="scroll-mt-24"><FriendsPanel /></div>
-        <Achievements />
+        <div id="achievements" className="scroll-mt-24"><Achievements /></div>
 
         {/* My Shelf — the user's own Krampus snow globes on a 3D shelf
             (Merlin, Dec 2 ~01:30): wooden shelves, red velvet behind,
@@ -741,7 +741,7 @@ export default function ProfilePage() {
             globes (Greeting Globes, Dec 2, 2026): $1.00 each,
             shareable with a friend; a shared globe saved from a
             link lands here too, with a copy-share-link control. */}
-        <MyGreetingShelf />
+        <div id="greeting-globes" className="scroll-mt-24"><MyGreetingShelf /></div>
 
         <p className="text-[11px] text-neutral-600 text-center px-6">
           This profile lives in your browser on this device. It travels with you
