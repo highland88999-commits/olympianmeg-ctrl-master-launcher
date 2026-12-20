@@ -349,11 +349,11 @@ describe('page wiring: weather', () => {
     assert.ok(weatherSrc.includes('No location has been guessed'));
   });
 
-  it('has a persisted °C/°F toggle', () => {
+  it('has persisted °C/°F circle orbs', () => {
     assert.ok(weatherSrc.includes('olympus:weather:prefs:v1'));
-    assert.ok(weatherSrc.includes('offLabel="°C"'));
-    assert.ok(weatherSrc.includes('onLabel="°F"'));
-    assert.ok(weatherSrc.includes('checked={unit === "imperial"}'));
+    assert.ok(weatherSrc.includes('glyph="°C"'));
+    assert.ok(weatherSrc.includes('glyph="°F"'));
+    assert.ok(weatherSrc.includes('selected={unit === "imperial"}'));
     assert.ok(weatherSrc.includes('localStorage.setItem(PREFS_KEY'));
   });
 
