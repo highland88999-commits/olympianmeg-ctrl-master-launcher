@@ -193,6 +193,9 @@ import {
   shouldSwapToAdult,
   allyMoveDecision,
   allyAttackTarget,
+  companionRenderLengthM,
+  companionKeepOutM,
+  companionFormationTarget,
 } from '@/lib/earth2/breeding';
 import { hatchPrecheck, hatchEggRecord, isLandownerFor } from '@/lib/earth2/hatch';
 import { fossilConditionById } from '@/lib/earth2/fossils';
@@ -1854,7 +1857,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       // DPR 2, MSAA included) is memory the models need more.
       // 1.75 -> 1.5 (Dec 3, 2026 tab-kill round): ~8 MB of
       // framebuffer back on a 390x844 phone, for the same scene.
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25)); // Dec 20 crash: iOS WebContent OOM white-reload — 1.5x framebuffer + 800 m streaming was too much
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       mount.appendChild(renderer.domElement);
       renderer.domElement.style.display = 'block';
@@ -3528,7 +3531,8 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         // (the diorama rule — builds on owned parcels read 0.25×
         // to everyone); a summoned dino renders at full size.
         const t = growthT(bornAtMs, Date.now());
-        const baseScale = uniformScaleAt(t, adultScaleM) / adultScaleM;
+        const renderLen = companionRenderLengthM(t, adultScaleM, species);
+        const baseScale = renderLen / adultScaleM;
         root.scale.setScalar(mode === 'home' ? baseScale * PARCEL_SHRINK_SCALE : baseScale);
         // Apply rig bone scales for proportional growth.
         if (skeleton) {
@@ -3544,7 +3548,10 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         if (mode === 'home') {
           root.position.set(homeX, heightAt(homeX, homeZ), homeZ);
         } else {
-          root.position.set(walker.x + 2, heightAt(walker.x + 2, walker.z + 2), walker.z + 2);
+          // Formation slot side/back 6-10 m — never inside camera.
+          const slotIdx = allies.filter((a) => a.mode !== 'home').length;
+          const slot = companionFormationTarget(slotIdx, renderLen, walker.x, walker.z, walker.yaw);
+          root.position.set(slot.x, heightAt(slot.x, slot.z), slot.z);
         }
         scene.add(track(root));
         alliesGroup.add(root);
@@ -3747,7 +3754,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
                 computeLegSwingAxes(spin, adultRoles);
                 ally.roles = adultRoles;
                 ally.bind = bindQuats(adultRoles);
-                ally.root.scale.setScalar(ally.mode === 'home' ? PARCEL_SHRINK_SCALE : 1); // adult at full scale (miniature at home)
+                ally.root.scale.setScalar((companionRenderLengthM(1, ally.adultScaleM, ally.species) / ally.adultScaleM) * (ally.mode === 'home' ? PARCEL_SHRINK_SCALE : 1)); // adult companion scale (raptor 75%, T-Rex capped imposing)
                 if (ally.blob) ally.blob.position.y = 0.05 / ally.root.scale.x;
                 ally.skeleton = findSkeleton(adultScene);
                 noticeRef.current(`🦖 Your ${entry.name} is fully grown — an ally for life.`);
@@ -3756,7 +3763,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           } else {
             const t = growthT(ally.bornAt, now);
             const homeScale = ally.mode === 'home' ? PARCEL_SHRINK_SCALE : 1;
-            ally.root.scale.setScalar((uniformScaleAt(t, ally.adultScaleM) / ally.adultScaleM) * homeScale);
+            ally.root.scale.setScalar((companionRenderLengthM(t, ally.adultScaleM, ally.species) / ally.adultScaleM) * homeScale);
             // The blob rides the root's scale: keep its world lift
             // at ~5 cm as the dino grows.
             if (ally.blob) ally.blob.position.y = 0.05 / ally.root.scale.x;
@@ -3820,15 +3827,19 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
             }
             continue;
           }
-          // Follow the walker per the breeding law.
-          const decision = allyMoveDecision(ax, az, walker.x, walker.z);
+          // Follow a spaced formation slot side/back of the
+          // walker — never the walker point (camera collision).
+          const followIdx = allies.filter((a) => a.mode !== 'home' && a.alive).indexOf(ally);
+          const renderLen = companionRenderLengthM(growthT(ally.bornAt, Date.now()), ally.adultScaleM, ally.species);
+          const slot = companionFormationTarget(Math.max(0, followIdx), renderLen, walker.x, walker.z, walker.yaw);
+          const decision = allyMoveDecision(ax, az, slot.x, slot.z);
           if (decision === 'idle') {
             if (ally.state !== 'idle') relaxLegs(ally);
             ally.state = 'idle';
             continue;
           }
-          const dx = walker.x - ax;
-          const dz = walker.z - az;
+          const dx = slot.x - ax;
+          const dz = slot.z - az;
           const d = Math.hypot(dx, dz) || 1;
           const speed = decision === 'return' ? 9 : 5; // hurry back, else trot
           const step = Math.min(d, speed * dt);
@@ -3841,6 +3852,19 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
           ally.root.rotation.y += dyaw * Math.min(1, dt * 9);
           allyGaitStep(ally, step);
+          // Keep-out: body never crosses into camera/player.
+          {
+            const kx = ally.root.position.x - walker.x;
+            const kz = ally.root.position.z - walker.z;
+            const kd = Math.hypot(kx, kz);
+            const keep = companionKeepOutM(renderLen);
+            if (kd < keep) {
+              const ux = kd > 0.01 ? kx / kd : Math.cos(walker.yaw);
+              const uz = kd > 0.01 ? kz / kd : -Math.sin(walker.yaw);
+              const px = walker.x + ux * keep, pz = walker.z + uz * keep;
+              ally.root.position.set(px, heightAt(px, pz), pz);
+            }
+          }
           ally.state = decision;
         }
       }
@@ -9204,6 +9228,15 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       }
 
       async function runStreamLoad(unit) {
+        // Dec 20 crash: queued loads ran even after release /
+        // crossing the release radius (fast bike), decoding a
+        // backlog nobody was near — memory spike, white reload.
+        const st0 = streamState.get(unit.key);
+        if (!st0 || st0.status !== 'loading') return;
+        if (streamDistance(unit, walker.x, walker.z) > STREAM_RADII[unit.kind].release) {
+          streamState.delete(unit.key);
+          return;
+        }
         let record = null;
         try {
           record = await placeStreamUnit(unit);
@@ -9331,7 +9364,9 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           if (drivingRef.current && u.key === `vehicle:${drivingRef.current}`) continue;
           releaseStreamUnit(u);
         }
-        for (const u of actions.load) {
+        // Cap new loads per evaluation (nearest first) so a
+        // fast crossing never queues a decode backlog.
+        for (const u of actions.load.slice(0, 6)) {
           streamState.set(u.key, { status: 'loading', record: null });
           loadChain = loadChain.then(() => runStreamLoad(u));
         }
@@ -10688,6 +10723,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
             vehStackByRoot.set(plates[i].l.obj, Math.min(level, 3));
           }
         }
+        const placedLabels = [];
         for (const l of labels) {
           if (!l.obj.visible) { l.el.style.display = 'none'; continue; }
           const d = Math.hypot(l.obj.position.x - walker.x, l.obj.position.z - walker.z);
@@ -10705,9 +10741,21 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
             stackLevel = vehStack.get(l) || 0;
             if (stackLevel >= 3) { l.el.style.display = 'none'; continue; }
           }
+          // Dino/all labels de-collide too (Dec 20: Diplodocus
+          // plates smeared into one line): stack below nearer
+          // labels already placed this frame, hide past 3.
+          const sx = (labelV.x * 0.5 + 0.5) * w;
+          const sy = (-labelV.y * 0.5 + 0.5) * h;
+          for (const p of placedLabels) {
+            if (Math.abs(p.x - sx) < 130 && Math.abs(p.y - sy) < 30) stackLevel++;
+          }
+          if (stackLevel >= 3) { l.el.style.display = 'none'; continue; }
+          placedLabels.push({ x: sx, y: sy + stackLevel * 16 });
           l.el.style.display = '';
-          if (l.kind === 'vehicle') {
-            const op = stackLevel === 0 ? '' : '0.55';
+          {
+            // Fade with distance; stacked labels dimmer.
+            const fade = Math.max(0.25, Math.min(1, 1.15 - d / l.maxDist));
+            const op = String(Math.round(fade * (stackLevel ? 0.6 : 1) * 100) / 100);
             if (l.el.style.opacity !== op) l.el.style.opacity = op;
           }
           const halfLabel = Math.min(90, Math.max(44, (l.el.offsetWidth || 88) / 2));
@@ -11117,9 +11165,17 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           </div>
         )}
         {allyHud.length > 0 && (
-          <p className="rounded-lg border border-sky-300/30 bg-sky-400/15 px-2.5 py-1.5 text-[11px] font-semibold leading-snug text-sky-100">
-            🦖 Allies: {allyHud.map((a) => a.species).join(', ')}
-          </p>
+          <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-lg border border-sky-300/30 bg-sky-400/15 px-2.5 py-1.5 text-[11px] font-semibold leading-snug text-sky-100">
+            <span>🦖 Allies:</span>
+            {allyHud.map((a) => (
+              <span key={a.id} className="inline-flex items-center gap-1">
+                {a.species}
+                <button type="button" aria-label={`Dismiss ${a.species} to backpack`} title={`Dismiss ${a.species}`}
+                  onClick={() => { const it = (backpackRecord.items || []).find((i) => i.kind === 'dino' && i.meta && i.meta.species === a.species && i.meta.state === 'out'); if (it && recallDinoRef.current) recallDinoRef.current(it); }}
+                  className="flex h-7 w-7 items-center justify-center rounded-full border border-sky-200/60 bg-sky-400/25 text-[10px] font-black active:scale-95">✕</button>
+              </span>
+            ))}
+          </div>
         )}
         {deathFlash && (
           <div className="pointer-events-none fixed inset-0 z-50 bg-red-600" aria-hidden="true" />

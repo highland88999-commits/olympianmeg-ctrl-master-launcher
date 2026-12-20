@@ -632,7 +632,19 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                 <EmptySlot label="No weapons yet — the Weapons Forge awaits." />
               </div>
             )}
-            {weapons.map((w) => {
+            {(() => {
+              // Dedupe display: identical weapons stack ×N; saber
+              // and portal gun already have their own cards above.
+              const seen = new Map();
+              for (const w of weapons) {
+                if (saber && w.uid === saber.uid) continue;
+                if (w.id === 'portal-gun' || /portal gun/i.test(w.name || '')) continue;
+                const k = `${w.name}|${w.meta && w.meta.weaponClass}|${w.meta && w.meta.damage}`;
+                if (seen.has(k)) seen.get(k).count += 1;
+                else seen.set(k, { w, count: 1 });
+              }
+              return [...seen.values()];
+            })().map(({ w, count }) => {
               const isEq = equipped && equipped.uid === w.uid;
               return (
                 <div key={w.uid} style={{
@@ -650,7 +662,7 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                     onSelect={() => updateBackpack((rec) => setActiveWeapon(rec, isEq ? null : w.uid, realm))}
                   />
                   <WeaponFace entry={w} size={38} selected={!!isEq} />
-                  <span style={{ minWidth: 0, flex: 1 }}>{weaponLine(w)}</span>
+                  <span style={{ minWidth: 0, flex: 1, overflowWrap: 'anywhere' }}>{weaponLine(w)}{count > 1 ? ` ×${count}` : ''}</span>
                   {isEq && (
                     <span style={{ color: '#d8b25c', fontWeight: 700, flexShrink: 0 }}>Equipped</span>
                   )}

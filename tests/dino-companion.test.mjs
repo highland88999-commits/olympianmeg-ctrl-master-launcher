@@ -149,11 +149,10 @@ describe('companion size (Merlin, 2026-11-29 — much smaller)', () => {
     assert.ok(mod.includes('companionLengthAt(growthT(bornAt, Date.now()), adultScaleM)'), 'stride + bite lunge use the companion length');
   });
 
-  it('wild dinos and Earth 2 allies never take the companion cap', () => {
+  it('Earth 2 companions take Merlin Dec 20 size law, wild dinos do not', () => {
     const e2 = read('components/earth2/Earth2World.jsx');
-    assert.ok(e2.includes('uniformScaleAt(t, adultScaleM)'), 'allies still grow to the wild size');
-    assert.ok(!e2.includes('companionLengthAt'), 'the cap never reaches Earth 2');
-    assert.ok(!e2.includes('COMPANION_ADULT_LENGTH_M'), 'the cap constant never reaches Earth 2');
+    assert.ok(e2.includes('companionRenderLengthM(t, adultScaleM, species)'), 'allies use companion render length');
+    assert.ok(!e2.includes('companionLengthAt'), 'other-realm cap never reaches Earth 2');
   });
 });
 
