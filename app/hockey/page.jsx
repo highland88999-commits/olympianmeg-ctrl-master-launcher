@@ -34,6 +34,7 @@ import {
   takeover, promoteGuestToHost, GUEST_SILENCE_MS, HOST_SILENCE_MS,
 } from './pvp-sync.js';
 import { cachedMaps, iceMaps, crowdMaps, netTexture, jerseyMaps, mulberry32, hashString, breathScale, breathTilt, phaseFor } from '@/lib/sports/cgi.js';
+import { bodyYaw, headSwivel, hockeyCameraAnchor, offFrameIndicator } from '@/lib/sports/hockey-round7.js';
 
 // Jerseys read at phone distance: the fabric weave + this much self-glow.
 const JERSEY_EMISSIVE = 0.3;
@@ -156,6 +157,9 @@ export default function HockeyPage() {
   useEffect(() => { if (applyJerseysRef.current) applyJerseysRef.current(); }, [jerseys]);
   const hudPrevRef = useRef('');
   const startedRef = useRef(false);
+  // Round 7: red off-frame indicator for the human (DOM, driven directly
+  // from the frame loop — no React re-render per frame).
+  const youIndicatorRef = useRef(null);
 
   if (!gameRef.current) gameRef.current = createHockey();
   useEffect(() => { startedRef.current = started; }, [started]);
@@ -651,6 +655,8 @@ export default function HockeyPage() {
     const prevSpeed = {};
     const stopUntil = {};
     const goalieSaveU = {};
+    const headSwivelState = {}; // playerId -> smoothed head swivel (rad)
+    const bodyYawState = {}; // playerId -> smoothed body yaw (rad)
     // Jerseys (orders 2 + 7): the team colours come from the picked
     // hoodie designs, the jersey fabric is the seeded weave, and every
     // player wears a real jersey shell (round 5) — torso + sleeves +
@@ -1122,14 +1128,31 @@ export default function HockeyPage() {
           m.position.set(p.x, 0, p.z);
           m.visible = true;
         }
-        // Face the play
-        const targetZ = p.team === 'blue' ? -GOAL_LINE_Z : GOAL_LINE_Z;
-        m.rotation.y = Math.atan2(0 - p.x, targetZ - p.z);
-        // Idle life: standing skaters breathe; moving ones stand tall.
-        // (rotation.y faces the play, so the sway goes on rotation.x.)
-        // A checked player falls instead: down fast, flat, then back up.
+        // Round 7: bodies yaw to their VELOCITY heading (smooth), goalie
+        // tracks the puck, idle skaters face the puck ready. The old code
+        // faced "the play" (a fixed target point), so players glided
+        // sideways/backwards across the ice.
         const prev = prevHockeyPos[p.id];
-        const speed = prev && dt > 0 ? Math.hypot(p.x - prev.x, p.z - prev.z) / dt : 0;
+        const velX0 = prev && dt > 0 ? (p.x - prev.x) / dt : (p.vx || 0);
+        const velZ0 = prev && dt > 0 ? (p.z - prev.z) / dt : (p.vz || 0);
+        const speed = Math.hypot(velX0, velZ0);
+        if (bodyYawState[p.id] === undefined) bodyYawState[p.id] = m.rotation.y || 0;
+        bodyYawState[p.id] = p.penalty > 0
+          ? bodyYaw({ current: bodyYawState[p.id], x: m.position.x, z: m.position.z, puck: state.puck, dt })
+          : bodyYaw({ current: bodyYawState[p.id], vx: velX0, vz: velZ0, x: p.x, z: p.z, puck: state.puck, isGoalie: p.role === 'G', dt });
+        m.rotation.y = bodyYawState[p.id];
+        // Round 7: head swivel toward the puck (movement when carrying),
+        // clamped ±60°. Applied to the GLB neck/head bones after the pose
+        // below, and to the fallback head group here.
+        headSwivelState[p.id] = headSwivel({
+          current: headSwivelState[p.id] || 0, bodyYaw: m.rotation.y,
+          x: p.x, z: p.z, puck: state.puck, vx: velX0, vz: velZ0,
+          carrying: state.puck.holder === p.id, dt,
+        });
+        const fallbackHead = m.userData.model && m.userData.model.userData && m.userData.model.userData.head;
+        if (fallbackHead) fallbackHead.rotation.y = headSwivelState[p.id];
+        // Idle life: standing skaters breathe; moving ones stand tall.
+        // A checked player falls instead: down fast, flat, then back up.
         prevHockeyPos[p.id] = { x: p.x, z: p.z };
         const ht = now / 1000;
         const hphase = phaseFor(p.id);
@@ -1217,6 +1240,11 @@ export default function HockeyPage() {
               backwards, stopping, stopDir, shot, celebrate, time: ht,
             }));
           }
+          // Round 7: swivel the head bones, THEN re-anchor the helmet so
+          // it turns with the head.
+          const sw = headSwivelState[p.id] || 0;
+          if (m.userData.bones.bones.Neck) m.userData.bones.bones.Neck.rotation.y += sw * 0.4;
+          if (m.userData.bones.bones.Head) m.userData.bones.bones.Head.rotation.y += sw * 0.6;
           updateAttachmentAnchors(m, m.userData.attach);
         }
         // Stick motion: wind-up while the human holds SHOOT, strike on the
@@ -1306,11 +1334,19 @@ export default function HockeyPage() {
       // Height/back/ahead/fov lerp between the follow rig and the wide
       // cinematic rig, so the goal cut is a smooth pull-back, not a jump.
       if (you) {
-        const anyPenalty = state.players.some((p) => p.penalty > 0);
-        const anchor = anyPenalty ? state.puck : you;
-        let tx = anchor.x;
-        let tz = anchor.z;
-        let rig = HOCKEY_CAMERA_FOLLOW;
+        // Round 7: the camera anchors on the PUCK during gameplay (the
+        // old code followed the human; the puck was often off-frame).
+        // hockeyCameraAnchor biases toward the human when close so he
+        // stays framed; far apart the puck wins and the red edge
+        // indicator points back to him. The rig widens a touch with the
+        // separation. Goal cinematic + net keep-out untouched below.
+        const camAnchor = hockeyCameraAnchor(state.puck, you.penalty > 0 ? null : you);
+        let tx = camAnchor.x;
+        let tz = camAnchor.z;
+        const widen = Math.min(3.5, Math.max(0, camAnchor.spread - 6) * 0.22);
+        let rig = widen > 0
+          ? { ...HOCKEY_CAMERA_FOLLOW, height: HOCKEY_CAMERA_FOLLOW.height + widen * 0.7, back: HOCKEY_CAMERA_FOLLOW.back + widen }
+          : HOCKEY_CAMERA_FOLLOW;
         // Goal cinematic (order 6): hold the camera on the goal end for
         // the full 3.6 s so the jumbotron + animation stay in frame
         // instead of sliding away with the faceoff reset. Blue scores at
@@ -1335,6 +1371,35 @@ export default function HockeyPage() {
         camera.position.set(ax + keepOutXRef.current, rh.height, az + rh.back);
         camera.lookAt(ax, 0, az - rh.ahead);
         if (Math.abs(camera.fov - rh.fov) > 0.01) { camera.fov = rh.fov; camera.updateProjectionMatrix(); }
+      }
+
+      // Round 7: red off-frame indicator — when the human leaves the
+      // frame (camera is on the puck now), a red edge marker points to
+      // where he is on the ice, with his distance from the puck.
+      if (youIndicatorRef.current) {
+        const el = youIndicatorRef.current;
+        let ind = null;
+        if (you && you.penalty <= 0 && startedRef.current && !goalAnimRef.current) {
+          const v = new THREE.Vector3(you.x, 1, you.z).project(camera);
+          const pt = {
+            x: ((v.x + 1) / 2) * container.clientWidth,
+            y: ((1 - v.y) / 2) * container.clientHeight,
+            behind: v.z > 1,
+          };
+          ind = offFrameIndicator(pt, container.clientWidth, container.clientHeight,
+            Math.hypot(you.x - state.puck.x, you.z - state.puck.z));
+        }
+        if (ind) {
+          el.style.display = 'flex';
+          el.style.left = `${ind.x}px`;
+          el.style.top = `${ind.y}px`;
+          el.firstChild.style.transform = `rotate(${ind.angle}deg)`;
+          el.lastChild.textContent = `${ind.dist}m`;
+          el.dataset.angle = String(ind.angle);
+          el.dataset.dist = String(ind.dist);
+        } else {
+          el.style.display = 'none';
+        }
       }
 
       // The crowd idles every frame (bob + lean, and the wave when it runs).
@@ -1517,6 +1582,8 @@ export default function HockeyPage() {
               // "?" monogram Merlin's phone showed). The round-5 probe never
               // read this — that is the hole his phone fell through.
               design: g.userData.shell.design ? g.userData.shell.design.name : null,
+              artLoaded: !!g.userData.shell.artLoaded,
+              hood: !!g.userData.shell.hood,
             } : { present: false };
             out.push({
               id: p.id, team: p.team, role: p.role, model: kind,
@@ -1526,6 +1593,8 @@ export default function HockeyPage() {
               shell: shellInfo,
               crest: !!g.userData.crest,
               bonePose,
+              yaw: +g.rotation.y.toFixed(3),
+              headSwivel: +(headSwivelState[p.id] || 0).toFixed(3),
               feetY: +box.min.y.toFixed(3), headY: +box.max.y.toFixed(3),
               heightPx: Math.round(Math.abs(feet.y - head.y)),
               heightPct: +((Math.abs(feet.y - head.y) / container.clientHeight) * 100).toFixed(1),
@@ -1611,7 +1680,7 @@ export default function HockeyPage() {
                     >
                       <span style={{ display: 'flex', width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center', color: '#fbbf24', fontWeight: 800, fontSize: 15, position: 'relative' }}>
                         {j.name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()}
-                        <img src={j.image} alt={j.name} onError={(e) => { e.currentTarget.style.display = 'none'; }} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                        <img src={j.localImage || j.image} alt={j.name} onError={(e) => { e.currentTarget.style.display = 'none'; }} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
                       </span>
                     </button>
                     <div style={{ color: selected ? '#fbbf24' : '#cbd5e1', fontSize: 9, lineHeight: 1.2, textAlign: 'center', maxWidth: 58, overflow: 'hidden' }}>
@@ -1654,7 +1723,7 @@ export default function HockeyPage() {
           jumbotron, and a stale 'Saved!' sat there for whole games. */}
       {hud.message && !hud.winner && (
         <div style={{ position: 'absolute', top: 56, left: 12, right: 12, zIndex: 5, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
-          <div style={{ background: 'rgba(15,23,42,0.85)', color: '#fbbf24', padding: '6px 14px', borderRadius: 999, fontSize: 14, fontWeight: 700 }}>{hud.message}</div>
+          <div style={{ background: 'rgba(15,23,42,0.85)', color: '#fbbf24', padding: '6px 14px', borderRadius: 999, fontSize: 14, fontWeight: 700, maxWidth: 'calc(100vw - 24px)', textAlign: 'center', whiteSpace: 'normal' }}>{hud.message}</div>
         </div>
       )}
       {hud.youPenalty > 0 && (
@@ -1760,6 +1829,12 @@ export default function HockeyPage() {
             gameRef.current = createHockey(); prevStatusRef.current = 'faceoff'; stoppageMusicRef.current = { startedByUs: false }; resumeWatchUntilRef.current = 0; setHud({ blue: 0, red: 0, period: 'P1', clock: '3:00', message: '', winner: null, shootout: null, youPenalty: 0 }); setStarted(true);
           }} style={{ marginTop: 8, background: '#3b82f6', color: '#fff', border: 'none', borderRadius: 999, padding: '14px 34px', fontSize: 18, fontWeight: 800, cursor: 'pointer' }}>REMATCH</button>
           </div>
+        </div>
+      )}
+      {started && !hud.winner && (
+        <div ref={youIndicatorRef} data-testid="you-indicator" style={{ position: 'absolute', left: 0, top: 0, zIndex: 7, display: 'none', flexDirection: 'column', alignItems: 'center', gap: 1, transform: 'translate(-50%, -50%)', pointerEvents: 'none' }}>
+          <div style={{ width: 34, height: 34, borderRadius: '50%', background: '#dc2626', border: '2px solid #fff', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, fontWeight: 900, lineHeight: 1 }}>▲</div>
+          <div style={{ background: 'rgba(127,29,29,0.92)', color: '#fff', borderRadius: 999, padding: '1px 7px', fontSize: 11, fontWeight: 800 }}>0m</div>
         </div>
       )}
       {started && !hud.winner && (
