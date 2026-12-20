@@ -44,7 +44,7 @@ import {
 } from '@/lib/characters/embodiment';
 import { isCharacterId } from '@/lib/characters/roster';
 
-export default function CharacterPicker({ surface, onPick, accent = '#ffffff', style, embedded = false }) {
+export default function CharacterPicker({ surface, onPick, accent = '#ffffff', style, embedded = false, variant = 'panel' }) {
   const [open, setOpen] = useState(false);
   const [overrideId, setOverrideId] = useState(null);
   const [profileId, setProfileId] = useState(null);
@@ -144,7 +144,13 @@ export default function CharacterPicker({ surface, onPick, accent = '#ffffff', s
         aria-expanded={open}
         aria-label="Choose your character"
         onClick={() => { if (!open) refresh(false); setOpen(!open); }}
-        style={{
+        style={variant === 'orb' ? {
+          // Orb law (Merlin Dec 20 2026): plain circle, label beneath —
+          // the CHARACTER rectangle is gone on orb surfaces.
+          display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
+          padding: 0, background: 'transparent', border: 'none',
+          color: '#fff', fontSize: 12, cursor: 'pointer', boxSizing: 'border-box',
+        } : {
           display: 'flex', alignItems: 'center', gap: 8,
           padding: '7px 12px', background: 'rgba(0,0,0,0.7)',
           border: `1px solid ${border}`, borderRadius: 8,
@@ -154,22 +160,37 @@ export default function CharacterPicker({ surface, onPick, accent = '#ffffff', s
           boxSizing: 'border-box',
         }}
       >
-        {displayEmb && displayEmb.preview ? (
-          <img
-            src={displayEmb.preview} alt=""
-            style={{ width: 22, height: 22, borderRadius: 6, objectFit: 'cover', display: 'block', flexShrink: 0 }}
-          />
-        ) : null}
-        {!embedded && (
-          <span style={{ fontWeight: 700, letterSpacing: 1, color: accent }}>CHARACTER</span>
+        {variant === 'orb' ? (
+          <>
+            <span style={{ width: 56, height: 56, borderRadius: '50%', border: `2px solid ${border}`, background: 'rgba(0,0,0,0.7)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              {displayEmb && displayEmb.preview ? (
+                <img src={displayEmb.preview} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+              ) : <span aria-hidden="true" style={{ fontSize: 20 }}>✦</span>}
+            </span>
+            <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1, color: accent, textShadow: '1px 1px 0 #000', whiteSpace: 'nowrap' }}>
+              {displayEmb ? displayEmb.name : 'CHARACTER'}
+            </span>
+          </>
+        ) : (
+          <>
+            {displayEmb && displayEmb.preview ? (
+              <img
+                src={displayEmb.preview} alt=""
+                style={{ width: 22, height: 22, borderRadius: 6, objectFit: 'cover', display: 'block', flexShrink: 0 }}
+              />
+            ) : null}
+            {!embedded && (
+              <span style={{ fontWeight: 700, letterSpacing: 1, color: accent }}>CHARACTER</span>
+            )}
+            <span style={{
+              whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+              flex: '1 1 auto', minWidth: 0, textAlign: 'left',
+            }}>
+              {displayEmb ? displayEmb.name : 'Native figure'}
+            </span>
+            <span aria-hidden="true" style={{ opacity: 0.7, flexShrink: 0 }}>{open ? '▴' : '▾'}</span>
+          </>
         )}
-        <span style={{
-          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-          flex: '1 1 auto', minWidth: 0, textAlign: 'left',
-        }}>
-          {displayEmb ? displayEmb.name : 'Native figure'}
-        </span>
-        <span aria-hidden="true" style={{ opacity: 0.7, flexShrink: 0 }}>{open ? '▴' : '▾'}</span>
       </button>
 
       {open && (
@@ -186,7 +207,7 @@ export default function CharacterPicker({ surface, onPick, accent = '#ffffff', s
             background: 'rgba(8,9,13,0.94)', border: `1px solid ${border}`,
             borderRadius: 12, padding: 10,
           } : {
-            position: 'absolute', top: 'calc(100% + 8px)', right: 0,
+            position: 'absolute', top: 'calc(100% + 8px)', ...(variant === 'orb' ? { left: 0 } : { right: 0 }),
             width: 'min(330px, 86vw)', maxHeight: '52vh', overflowY: 'auto',
             background: 'rgba(8,9,13,0.94)', border: `1px solid ${border}`,
             borderRadius: 12, padding: 10,

@@ -31,7 +31,7 @@ export default function RadialMenu({ openPortalOverlay, openBackpack, toggleMap,
     // stick spans bottom 14-138, so the 90 px orb homes with
     // its bottom edge at 152 (innerHeight - 242).
     useEffect(() => {
-        setPos({ x: 20, y: window.innerHeight - 242 });
+        setPos({ x: 14, y: window.innerHeight - 262 });
         setIsClient(true);
     }, []);
 

@@ -15,7 +15,8 @@ import GuidanceArrow from './GuidanceArrow';
 // step (full swipe = 180 degrees, 20/s finger tracking, 0.8/s
 // ease-back) replaces the bespoke document touch/mouse look.
 import { dragLookStep, dampDragLook, recenterLookOffset } from '@/lib/world/controls-core';
-import { lookOffsetFromHeading } from '@/lib/planet-walker'; 
+import { lookOffsetFromHeading } from '@/lib/planet-walker';
+import { stickTargets, stepVelocity, steerYaw, isWallHitName, WALK_ACCEL, BIKE_ACCEL, BIKE_BRAKE, BIKE_MAX_SPEED } from '@/lib/skyscraper/movement';
 
 // WAVE 2 (characters-everywhere) — social embodiment: the player
 // and their hub_room peers stand in this world as their profile
@@ -108,7 +109,7 @@ const Lightcycle = memo(({ bikeRef, onMount, color, animState, isActive, riderHo
         )}
 
         {animState !== 'DRIVING' && (
-            <Html position={[0, 2, 0]} center zIndexRange={[100, 0]}>
+            <Html position={[1.9, 2.4, 0]} center zIndexRange={[100, 0]}>
                 {/* MOUNT is a plain circle orb (orb law), wearing
                     the shared tron-mount face — the old rectangle
                     label is gone. Same tap target, same onMount. */}
@@ -479,12 +480,22 @@ export default function NexusEngine({
         // zone keeps a resting thumb from drifting the walker.
         // The joystick steers the bike while driving (the drag
         // looks aside there, it never steers).
+        // Forward truth (Merlin Dec 20 2026): stick up = forward,
+        // right = right, in BOTH states, dt-based (lib/skyscraper/
+        // movement). The old per-frame accumulation made speed a
+        // frame-rate lottery; velocity is now m/s toward a target.
         const joy = (joyRef && joyRef.current) || { x: 0, y: 0 };
-        if (hasEntered && !isDead && (animState === 'FREE_ROAM' || animState === 'DRIVING')
-            && (Math.abs(joy.x) > 0.08 || Math.abs(joy.y) > 0.08)) {
-            velocity.current.z += (joy.y || 0) * 0.1;
-            if (animState === 'FREE_ROAM') velocity.current.x += (joy.x || 0) * 0.1;
-            if (animState === 'DRIVING') bikeSteer.current -= (joy.x || 0) * 0.04;
+        if (hasEntered && !isDead && (animState === 'FREE_ROAM' || animState === 'DRIVING')) {
+            const driving = animState === 'DRIVING';
+            const t = stickTargets(joy, driving);
+            const accel = driving
+                ? (Math.abs(t.z) > Math.abs(velocity.current.z) ? BIKE_ACCEL : BIKE_BRAKE)
+                : WALK_ACCEL;
+            velocity.current.z = stepVelocity(velocity.current.z, t.z, accel, dt);
+            velocity.current.x = stepVelocity(velocity.current.x, t.x, WALK_ACCEL, dt);
+            if (driving && Math.abs(t.steer) > 0.08) {
+                bikeSteer.current = steerYaw(bikeSteer.current, t.steer, dt);
+            }
         }
 
         // JUMP (ControlsCore orb, edge): a small hop in FREE_ROAM.
@@ -512,9 +523,9 @@ export default function NexusEngine({
             // the bike a 12 cm toy, the rider 0.35 m, and the
             // chase camera 0.3 m behind the bike — inside it.
             currentScaleRef.current = THREE.MathUtils.lerp(currentScaleRef.current, 1.0, 0.1);
-            if (!isFreeRoam) {
+            if (!isFreeRoam && Math.abs(joy.x || 0) < 0.08) {
                 const snap = Math.round(bikeSteer.current / (Math.PI / 2)) * (Math.PI / 2);
-                bikeSteer.current = THREE.MathUtils.lerp(bikeSteer.current, snap, 0.15);
+                bikeSteer.current = THREE.MathUtils.lerp(bikeSteer.current, snap, 1 - Math.exp(-3 * dt));
             }
 
             yawQuat.setFromAxisAngle(worldUp, bikeSteer.current);
@@ -597,12 +608,17 @@ export default function NexusEngine({
             let forwardHits = [];
             try { forwardHits = raycaster.intersectObjects(allMeshes, false); } catch { forwardHits = []; }
             
+            // The bike must never wall itself: its own meshes (wheels,
+            // body, invisible mount box, rider) sat inside the 2.5 m
+            // forward ray and zeroed the speed every frame — forward
+            // simply never worked. Exclude the whole bike subtree.
+            const ownUuids = new Set();
+            if (currentMeshRef.current) currentMeshRef.current.traverse((o) => ownUuids.add(o.uuid));
             const wallHit = forwardHits.find(h => {
-                if (!h.object.isMesh) return false;
+                if (!h.object.isMesh || ownUuids.has(h.object.uuid)) return false;
                 const objName = h.object.name || "";
-                if (objName.startsWith('PORTAL_') || objName.startsWith('IGNORE_') || objName.includes('Sparkles')) return false;
                 if (objName.startsWith('DRIVE_Tunnel')) return Math.abs(h.normal.dot(localUp)) < 0.6;
-                return !objName.startsWith('DRIVE_');
+                return isWallHitName(objName);
             });
 
             if (wallHit && wallHit.distance < 2.5 && velocity.current.z > 0) velocity.current.z = 0; 
@@ -624,9 +640,7 @@ export default function NexusEngine({
                 }
             }
 
-            const driveSpeed = 280; 
-            currentPosRef.current.addScaledVector(localForward, velocity.current.z * (driveSpeed / 25));
-            velocity.current.multiplyScalar(0.93); 
+            currentPosRef.current.addScaledVector(localForward, velocity.current.z * dt);
     
             if (currentFloor === 0 && !isUnder) applySkyscraperCollision({ position: currentPosRef.current });
     
@@ -643,15 +657,15 @@ export default function NexusEngine({
                 selfHandleNow.update('drive', dt, state.clock.elapsedTime, {});
             }
 
-            const speedFactor = Math.abs(velocity.current.z);
-            const dynamicZOffset = -6 - (speedFactor * 2.5);
-            const dynamicYOffset = 2 + (speedFactor * 0.6);
+            const speedFactor = Math.min(1, Math.abs(velocity.current.z) / BIKE_MAX_SPEED);
+            const dynamicZOffset = -7 - (speedFactor * 4);
+            const dynamicYOffset = 2.4 + (speedFactor * 1.2);
 
             tempVec1.copy(localForward).multiplyScalar(dynamicZOffset * currentScaleRef.current);
             camOffset.copy(localUp).multiplyScalar(dynamicYOffset * currentScaleRef.current).add(tempVec1);
             targetCamPos.copy(currentPosRef.current).add(camOffset);
             
-            camera.position.lerp(targetCamPos, 0.2);
+            camera.position.lerp(targetCamPos, 1 - Math.exp(-6 * dt));
             tempVec1.copy(localForward).multiplyScalar(10);
             lookTarget.copy(currentPosRef.current).add(tempVec1);
             camera.up.lerp(localUp, 0.2); 
@@ -710,10 +724,8 @@ export default function NexusEngine({
             vRight.set(Math.cos(eulerY), 0, -Math.sin(eulerY)).normalize();
             
             // 🚀 MOVE PLAYER COORDINATES
-            playerPos.current.addScaledVector(vDir, velocity.current.z);
-            playerPos.current.addScaledVector(vRight, velocity.current.x);
-            
-            velocity.current.multiplyScalar(0.85);
+            playerPos.current.addScaledVector(vDir, velocity.current.z * dt);
+            playerPos.current.addScaledVector(vRight, velocity.current.x * dt);
 
             if (currentFloor === 0) {
                 // ENDLESS (Wave 4, Nov 18, 2026): the old ±1950 box clamp
@@ -763,7 +775,7 @@ export default function NexusEngine({
             }
 
             // 🚀 ANIMATE THE AVATAR
-            if (Math.abs(velocity.current.z) > 0.1 || Math.abs(velocity.current.x) > 0.1) {
+            if (Math.abs(velocity.current.z) > 0.35 || Math.abs(velocity.current.x) > 0.35) {
                 const moveAngle = Math.atan2(velocity.current.x, velocity.current.z);
                 playerEuler.current.y = eulerY + moveAngle;
             }
@@ -786,7 +798,7 @@ export default function NexusEngine({
                 nativeAvatarRef.current.visible = !(selfHandle && selfHandle.isReady());
             }
             if (selfHandle && selfHandle.isReady()) {
-                const selfMoving = Math.abs(velocity.current.z) > 0.1 || Math.abs(velocity.current.x) > 0.1;
+                const selfMoving = Math.abs(velocity.current.z) > 0.35 || Math.abs(velocity.current.x) > 0.35;
                 selfHandle.update(selfMoving ? 'walk' : 'idle', dt, state.clock.elapsedTime, { moveDir: selfMoving ? 1 : 0 });
             }
 
@@ -798,7 +810,7 @@ export default function NexusEngine({
             tempVec3.set(0, 1.4 + hopRef.current.y, 3.5); // 1.4m high, 3.5m back
             tempVec3.applyEuler(currentEuler.current);
             targetCamPos.copy(playerPos.current).add(tempVec3);
-            camera.position.lerp(targetCamPos, 0.3);
+            camera.position.lerp(targetCamPos, 1 - Math.exp(-8 * dt));
         }
 
         if (animState === 'PULLING_IN') {
@@ -870,8 +882,13 @@ export default function NexusEngine({
                             if (animState === 'FREE_ROAM') {
                                 activeBike.current = 'surface';
                                 setAnimState('DRIVING');
-                                bikeSteer.current = currentEuler.current.y; 
-                                camera.position.copy(parkedPos.current);
+                                bikeSteer.current = currentEuler.current.y;
+                                velocity.current.set(0, 0, 0);
+                                camera.position.set(
+                                    parkedPos.current.x + Math.sin(currentEuler.current.y) * 7,
+                                    parkedPos.current.y + 2.4,
+                                    parkedPos.current.z + Math.cos(currentEuler.current.y) * 7
+                                );
                             }
                         }} 
                     />
@@ -888,7 +905,12 @@ export default function NexusEngine({
                                     activeBike.current = 'underworld';
                                     setAnimState('DRIVING');
                                     bikeSteer.current = currentEuler.current.y;
-                                    camera.position.copy(underworldParkedPos.current);
+                                    velocity.current.set(0, 0, 0);
+                                    camera.position.set(
+                                        underworldParkedPos.current.x + Math.sin(currentEuler.current.y) * 7,
+                                        underworldParkedPos.current.y + 2.4,
+                                        underworldParkedPos.current.z + Math.cos(currentEuler.current.y) * 7
+                                    );
                                 }
                             }} 
                         />

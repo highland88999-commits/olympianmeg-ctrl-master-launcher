@@ -4,7 +4,6 @@ import dynamic from 'next/dynamic';
 import Script from 'next/script';
 import { Canvas } from '@react-three/fiber';
 import { useSceneContextGuard } from '@/components/SceneContextGuard';
-import { useProgress } from '@react-three/drei';
 import { createClient } from '@supabase/supabase-js';
 
 import RadialMenu from './components/RadialMenu';
@@ -46,18 +45,11 @@ export default function OmegaTower() {
   // recoverable FEED LOST fallback if a context stays gone.
   const sceneGuard = useSceneContextGuard({ label: 'SKYSCRAPER' });
     const [isMobile, setIsMobile] = useState(true);
-    const [hasEntered, setHasEntered] = useState(false);
-    const [showLanding, setShowLanding] = useState(true); 
-    // Landing-gate video fallback (scout flaw 5, 2026-11-14): if the intro
-    // video fails to load, the gate must still show its title + prompt on
-    // the black background instead of a dead black screen.
-    const [videoFailed, setVideoFailed] = useState(false);
-    const { progress } = useProgress(); 
-    
-    const [forceUnlock, setForceUnlock] = useState(false);
-    useEffect(() => { const timer = setTimeout(() => setForceUnlock(true), 4000); return () => clearTimeout(timer); }, []);
-
-    const isLoaded = progress >= 95 || forceUnlock;
+    // NO intro (Merlin Dec 20 2026): the old landing gate played an
+    // intro video reading JUMANJI under SKYSCRAPER. Gone entirely —
+    // no video, no poster, no tap gate; the world loads clean and
+    // straight in, controls live from the first frame.
+    const hasEntered = true;
 
     const [currentFloor, setCurrentFloor] = useState(0); 
     const [animState, setAnimState] = useState('FREE_ROAM');
@@ -207,7 +199,10 @@ export default function OmegaTower() {
             )}
 
             {!user && hasEntered && (
-                <button onClick={() => setShowAuthModal(true)} style={{ position: 'absolute', top: '80px', right: '20px', zIndex: 8000, background: 'rgba(0, 255, 255, 0.15)', border: '1px solid #00ffff', color: '#00ffff', padding: '10px 20px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', letterSpacing: '2px', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name="user" size={16} /> SYSTEM LOGIN</button>
+                <div style={{ position: 'absolute', top: '84px', right: '14px', zIndex: 8000, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                    <button aria-label="System login" onClick={() => setShowAuthModal(true)} style={{ width: 56, height: 56, borderRadius: '50%', background: 'rgba(0, 255, 255, 0.15)', border: '2px solid #00ffff', color: '#00ffff', cursor: 'pointer', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><AphroIcon name="user" size={20} /></button>
+                    <span style={{ color: '#00ffff', fontSize: 9, fontWeight: 'bold', letterSpacing: '1px', textShadow: '1px 1px 0 #000' }}>LOGIN</span>
+                </div>
             )}
 
             {/* WAVE 2: walk as your character — the pick defaults to
@@ -218,8 +213,9 @@ export default function OmegaTower() {
                 <CharacterPicker
                     surface="skyscraper"
                     accent="#00f0ff"
+                    variant="orb"
                     onPick={setWalkerPick}
-                    style={{ top: '70px', left: '20px', zIndex: 8000 }}
+                    style={{ top: '70px', left: '14px', zIndex: 8000 }}
                 />
             )}
             
@@ -249,7 +245,7 @@ export default function OmegaTower() {
                     onToggleFullscreen={toggleFullscreen}
                 >
                     {animState === 'DRIVING' && (
-                        <div style={{ position: 'absolute', bottom: '150px', left: '50%', transform: 'translateX(-50%)', display: 'flex', gap: '20px', pointerEvents: 'auto' }}>
+                        <div style={{ position: 'absolute', bottom: '168px', left: '50%', transform: 'translateX(-50%)', display: 'flex', gap: '20px', pointerEvents: 'auto' }}>
                             <OrbButton fn="dismount" accent="#ff0044" size={56} ariaLabel="Dismount the lightcycle" onClick={() => setAnimState('FREE_ROAM')}>
                                 <OrbLabel>OFF</OrbLabel>
                             </OrbButton>
@@ -349,31 +345,6 @@ export default function OmegaTower() {
             )}
 
             {hasEntered && <RadialMenu openPortalOverlay={setPortalUrl} openBackpack={setIsBackpackOpen} toggleMap={() => setIsMapOpen(!isMapOpen)} openSettings={setIsSettingsOpen} />}
-
-            {showLanding && (
-                <div onClick={() => isLoaded && (setHasEntered(true), setTimeout(() => setShowLanding(false), 1000))} style={{ position: 'absolute', inset: 0, zIndex: 50, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#000', opacity: hasEntered ? 0 : 1, transition: 'opacity 1s ease', cursor: isLoaded ? 'pointer' : 'wait' }}>
-                    {!videoFailed && (
-                        <video autoPlay loop muted playsInline onError={() => setVideoFailed(true)} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: 1 }}>
-                            <source src="/media/skyscraper/uqokyy.mp4" type="video/mp4" />
-                        </video>
-                    )}
-                    {/* Landing copy (scout flaw 5, 2026-11-14): the gate was a
-                        video with zero DOM text — a text probe (and any
-                        visitor whose video stalls) saw a blank black page
-                        with no title and no idea to tap. The tower now
-                        announces itself and tells the visitor what to do;
-                        the video stays as the backdrop, the words stay
-                        legible over it. */}
-                    <div style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: '24px', pointerEvents: 'none' }}>
-                        <div style={{ fontSize: 'clamp(2rem, 10vw, 4rem)', fontWeight: 900, color: '#fff', letterSpacing: '10px', textShadow: '0 0 24px rgba(0,240,255,0.8), 2px 2px 0 #000', lineHeight: 1 }}>SKYSCRAPER</div>
-                        <div style={{ fontSize: 'clamp(0.7rem, 3vw, 0.95rem)', color: '#00f0ff', letterSpacing: '6px', marginTop: '12px', textShadow: '0 0 12px rgba(0,240,255,0.8), 1px 1px 0 #000' }}>OMEGA TOWER &middot; NEXUS VORTEX</div>
-                        <div style={{ marginTop: '32px', fontSize: 'clamp(0.85rem, 3.5vw, 1.1rem)', fontWeight: 'bold', color: isLoaded ? '#00f0ff' : '#88a0b5', letterSpacing: '4px', textShadow: '0 0 12px rgba(0,240,255,0.6), 1px 1px 0 #000', animation: isLoaded ? 'skyscraper-enter-pulse 1.6s ease-in-out infinite' : 'none' }}>
-                            {isLoaded ? 'TAP TO ENTER' : `LOADING ${Math.round(progress)}%`}
-                        </div>
-                    </div>
-                    <style>{`@keyframes skyscraper-enter-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }`}</style>
-                </div>
-            )}
 
             <div style={{ position: 'absolute', inset: 0, zIndex: 0 }}>
                 {/* 🚀 Changed near plane to 0.1 to prevent logarithmicDepthBuffer crashing on mobile GPUs */}
