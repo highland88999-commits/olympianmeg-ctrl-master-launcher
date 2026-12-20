@@ -233,7 +233,7 @@ export default function NotificationsWindow({ concourse = false } = {}) {
             data-ui="notifications-badge"
             className="absolute top-0.5 right-0.5 min-w-[20px] h-5 px-1 rounded-full bg-red-500 text-white text-[11px] font-extrabold flex items-center justify-center"
           >
-            {unread > 99 ? '99+' : unread}
+            {unread}
           </span>
         )}
       </button>

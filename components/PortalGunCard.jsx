@@ -80,16 +80,18 @@ export default function PortalGunCard({ onClosePanel }) {
         {held ? (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 2 }}>
             <span style={{ opacity: 0.85 }}>Every realm, on demand — heaven light and hell fire, one portal.</span>
-            <button
-              type="button"
-              onClick={fire}
-              style={{
-                background: '#c084fc', color: '#1a1026', border: 'none', borderRadius: 999,
-                padding: '0.25rem 0.9rem', fontWeight: 700, cursor: 'pointer', flexShrink: 0,
-              }}
-            >
-              Fire
-            </button>
+            <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0 }}>
+              <button
+                type="button" aria-label="Fire portal gun"
+                onClick={fire}
+                style={{
+                  width: 44, height: 44, borderRadius: '50%',
+                  background: '#c084fc', color: '#1a1026', border: '2px solid rgba(255,255,255,0.7)',
+                  fontWeight: 800, cursor: 'pointer', padding: 0, fontSize: 16,
+                }}
+              >◎</button>
+              <span style={{ fontSize: 9, fontWeight: 700, color: '#c084fc' }}>Fire</span>
+            </span>
           </div>
         ) : (
           <div style={{ marginTop: 2, opacity: 0.85 }}>

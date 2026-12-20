@@ -236,7 +236,8 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
   // When docked and at home, the button sets pointerEvents auto
   // so it stays tappable inside rows that are pointer-events-none
   // (e.g. Star Wars' zoneTop).
-  const iconKeys = backpackIconKeys(docked || homeFractions != null);
+  const fixedHome = docked || homeFractions != null;
+  const iconKeys = backpackIconKeys(fixedHome);
   const [iconFrac, setIconFrac] = useState(null);
   const [dragPx, setDragPx] = useState(null);
   const [viewport, setViewport] = useState(null);
@@ -290,12 +291,17 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
       const raw = localStorage.getItem(iconKeys.storage);
       local = raw ? JSON.parse(raw) : null;
     } catch {}
-    const resolved = docked
-      ? resolveBackpackIconPosition({ local })
+    // FIXED HOME (Merlin, Dec 20 2026): a docked/home mount NEVER
+    // floats — a previously dragged/parked spot used to throw the
+    // orb over Concourse tiles and realm panels. Stored spots are
+    // ignored for homed mounts; the orb lives in its home slot.
+    const resolved = fixedHome
+      ? (homeFractions
+        ? resolveBackpackIconPosition({ fallback: homeFractions })
+        : null)
       : resolveBackpackIconPosition({
         local,
-        fallback: homeFractions
-          || defaultBackpackIconFractions(window.innerWidth, window.innerHeight, BACKPACK_ICON_SIZE),
+        fallback: defaultBackpackIconFractions(window.innerWidth, window.innerHeight, BACKPACK_ICON_SIZE),
       });
     setIconFrac(resolved);
     let cancelled = false;
@@ -311,7 +317,7 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
         const res = await fetch('/api/ui-state', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
         const data = await res.json().catch(() => null);
         const server = resolveBackpackIconPosition({ server: data && data.preferences ? data.preferences[iconKeys.uiState] : null });
-        if (!cancelled && server) setIconFrac(server);
+        if (!cancelled && server && !fixedHome) setIconFrac(server);
       } catch {
         // offline — the device copy stands
       }
@@ -331,6 +337,7 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
   // is clamped live, so the circle stays fully on screen.
   // touch-none so a touch-drag never fights page scroll.
   const beginIconDrag = (e) => {
+    if (fixedHome) return; // home slot is fixed — never floats over panels
     if (e.isPrimary === false) return;
     if (e.button != null && e.button !== 0) return;
     const el = iconRef.current;
@@ -444,13 +451,13 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
         onBlur={clearGlow}
         onClick={() => { if (Date.now() - suppressClickRef.current < 500) return; setOpen((v) => !v); }}
         aria-label={open ? 'Close backpack' : 'Open backpack'}
-        title={equipped ? `Backpack — drag to move · equipped: ${equipped.name}` : 'Backpack — drag to move'}
+        title={equipped ? `Backpack · equipped: ${equipped.name}` : 'Backpack'}
         style={{
           position: (dragPx || iconPx) ? 'fixed' : (docked ? 'relative' : 'fixed'),
           zIndex: 150,
           width: BACKPACK_ICON_SIZE, height: BACKPACK_ICON_SIZE, borderRadius: '50%',
           border: '2px solid #d8b25c', background: 'rgba(18,16,28,0.85)',
-          color: '#fff', cursor: dragPx ? 'grabbing' : 'grab', fontSize: 24,
+          color: '#fff', cursor: 'pointer', fontSize: 24,
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           boxShadow: '0 10px 30px rgba(0,0,0,0.5), 0 0 22px rgba(216,178,92,0.22)',
           touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none',
@@ -458,17 +465,20 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
           ...iconPosStyle,
         }}
       >
-        <PackImg src={PACK_ICON.backpack} size={38} round />
+        <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1 }}>
+          <PackImg src={PACK_ICON.backpack} size={32} round />
+          <span style={{ fontSize: 8, fontWeight: 800, letterSpacing: 1, color: '#ffd98a' }}>PACK</span>
+        </span>
         {totalQty > 0 && (
           <span
             aria-hidden="true"
             style={{
               position: 'absolute', top: -4, right: -4,
-              minWidth: 20, height: 20, padding: '0 4px', borderRadius: '50%',
+              minWidth: 20, height: 20, padding: '0 5px', borderRadius: 999, whiteSpace: 'nowrap',
               background: '#d8b25c', color: '#1a1426', fontSize: 11, fontWeight: 800,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
             }}
-          >{totalQty > 99 ? '99+' : totalQty}</span>
+          >{totalQty}</span>
         )}
       </button>
 
@@ -547,12 +557,15 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                   <div style={{ opacity: 0.7, fontSize: 12, marginTop: 2 }}>
                     Last equipped in {realmLabel}
                     {' · '}
-                    <button
-                      type="button"
-                      onClick={() => updateBackpack((rec) => setActiveWeapon(rec, null, realm))}
-                      {...PRESS_PROPS}
-                      style={{ background: 'rgba(216,178,92,0.16)', border: '1px solid rgba(255,217,138,0.7)', borderRadius: 999, color: '#ffd98a', cursor: 'pointer', padding: '3px 10px', fontSize: 12, fontWeight: 700 }}
-                    >Unequip</button>
+                    <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', verticalAlign: 'middle', marginLeft: 6 }}>
+                      <button
+                        type="button" aria-label="Unequip weapon"
+                        onClick={() => updateBackpack((rec) => setActiveWeapon(rec, null, realm))}
+                        {...PRESS_PROPS}
+                        style={{ width: 40, height: 40, borderRadius: '50%', background: 'rgba(216,178,92,0.16)', border: '2px solid rgba(255,217,138,0.8)', color: '#ffd98a', cursor: 'pointer', fontSize: 16, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}
+                      >✕</button>
+                      <span style={{ fontSize: 9, fontWeight: 700, color: '#ffd98a' }}>Unequip</span>
+                    </span>
                   </div>
                 </>
               ) : 'No weapon equipped.'}
@@ -755,7 +768,7 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                                 onClick={() => onRingWear(it.id)}
                                 {...PRESS_PROPS}
                                 aria-label={`Wear ${it.name}`}
-                                style={{ flexShrink: 0, height: 28, padding: '0 10px', borderRadius: 999, border: '1px solid #d8b25c', background: 'transparent', color: '#d8b25c', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                                style={{ flexShrink: 0, width: 40, height: 40, borderRadius: '50%', border: '2px solid #d8b25c', background: 'transparent', color: '#d8b25c', fontSize: 10, fontWeight: 800, cursor: 'pointer', padding: 0 }}
                               >Wear</button>
                         )}
                         {isColdEgg && (

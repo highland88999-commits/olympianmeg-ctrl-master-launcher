@@ -238,7 +238,7 @@ export default function MarsConsole({
           <button onClick={applySeed} aria-label="Apply seed"><IcMeteor /><span>APPLY</span></button>
           <button onClick={randomSeed} aria-label="Random seed"><IcRefresh /><span>RANDOM</span></button>
           <button className="returnbtn" onClick={onExit} aria-label="Return to orbit">RETURN TO ORBIT</button>
-          <BackpackHud realm="mars" realmLabel="Mars"
+          <BackpackHud realm="mars" realmLabel="Mars" docked
             displayNote="Mars keeps its own arms — the pack rides along." />
         </div>
       </div>

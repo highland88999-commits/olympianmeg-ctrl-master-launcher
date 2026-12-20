@@ -38,7 +38,7 @@ const repo = join(here, '..');
 const read = (p) => readFileSync(join(repo, p), 'utf8');
 
 const DOCKED_MOUNTS = [
-  ['hub (Concourse row)', 'components/Concourse.jsx', /<BackpackHud realm="hub"[^/]*docked/],
+  ['hub (Concourse row)', 'components/ConcoursePortals.jsx', /<BackpackHud realm="hub"[^/]*docked/],
   ['Enyo deploy screen', 'app/enyo/page.jsx', /<BackpackHud\n\s+realm="enyo" docked/],
   ['Enyo in-game (mute cluster)', 'app/enyo/page.jsx', /<BackpackHud\n\s+realm="enyo" docked/],
   ['Enyo pause screen', 'app/enyo/page.jsx', /<BackpackHud\n\s+realm="enyo" docked/],
@@ -96,13 +96,21 @@ describe('out of scope mounts keep exactly today\'s behaviour', () => {
     assert.doesNotMatch(mount[0], /docked/);
   });
 
-  it('Mars/Planet console mounts (hub page) do not pass docked', () => {
+  it('Mars/Planet console mounts dock fixed (Dec 20: never float over panels)', () => {
     for (const file of ['components/MarsConsole.jsx', 'components/PlanetConsole.jsx']) {
       const src = read(file);
       const mounts = src.match(/<BackpackHud realm="(mars|planet)"[^/]*\/>/g) || [];
       assert.equal(mounts.length, 1, `${file} keeps exactly one mount`);
-      assert.doesNotMatch(mounts[0], /docked/);
+      assert.match(mounts[0], /docked/);
     }
+  });
+
+  it('fixed home: docked mounts ignore parked spots, badge is exact', () => {
+    const hud = read('components/backpack/BackpackHud.jsx');
+    assert.match(hud, /if \(fixedHome\) return;/);
+    assert.match(hud, /server && !fixedHome/);
+    assert.doesNotMatch(hud, /99\+/);
+    assert.match(hud, />PACK<\/span>/);
   });
 });
 

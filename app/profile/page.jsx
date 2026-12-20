@@ -699,7 +699,7 @@ export default function ProfilePage() {
             field finds, the live currency header, and its chosen
             style. Account-persisted via /api/ui-state when signed
             in; device-local when not (the section says which). */}
-        <div id="wallet" className="scroll-mt-24"><BackpackSection /></div>
+        <div id="backpack" className="scroll-mt-24"><BackpackSection /></div>
 
         {/* My Creations — server-backed forge items (the one section that
             talks to the network: your creations live on your account). */}
