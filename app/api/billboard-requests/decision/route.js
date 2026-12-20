@@ -3,7 +3,7 @@
 // artifact (same review token as the feed route). POST
 // { id, decision: 'approved'|'rejected', billboardNumber? }.
 // Approving assigns the billboard number the ad is approved for
-// (required, 1–44). Only pending rows can be decided; approved rows
+// (required, 1–96). Only pending rows can be decided; approved rows
 // wait for the user's wallet-credit subscription, rejected rows are
 // terminal. Deciding never publishes to a live billboard on its own.
 
@@ -33,7 +33,7 @@ export async function POST(req) {
   if (decision === 'approved') {
     assigned = Number(body?.billboardNumber);
     if (!isValidBillboardNumber(assigned)) {
-      return NextResponse.json({ ok: false, error: 'Approval needs a billboard number from 1 to 44.' }, { status: 400 });
+      return NextResponse.json({ ok: false, error: 'Approval needs a billboard number from 1 to 96.' }, { status: 400 });
     }
   }
   const { data: row, error: readErr } = await admin.from('billboard_requests')

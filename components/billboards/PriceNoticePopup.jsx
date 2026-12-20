@@ -32,7 +32,7 @@ export default function PriceNoticePopup({ notice, busy, onKeep, onCancelAll }) 
         </p>
         <ul style={{ color: '#e8e6df', lineHeight: 1.7, margin: '0 0 0.8rem' }}>
           <li>Rotating face-slot: <strong>$10 CAD/month → $50 CAD/month</strong></li>
-          <li>Whole billboard, solo: <strong>$25 CAD/month → $200 CAD/month</strong></li>
+          <li>Whole billboard, solo: <strong>$100 CAD/month → $200 CAD/month</strong></li>
         </ul>
         <p style={{ color: '#cbd5e1', lineHeight: 1.55, margin: '0 0 0.8rem' }}>
           The new price applies only if you keep your subscription — nobody is silently

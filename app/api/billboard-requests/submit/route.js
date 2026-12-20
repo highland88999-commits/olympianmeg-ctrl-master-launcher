@@ -50,7 +50,7 @@ export async function POST(req) {
   let preferred = null;
   if (body?.preferredNumber !== null && body?.preferredNumber !== undefined && body?.preferredNumber !== '') {
     preferred = Number(body.preferredNumber);
-    if (!isValidBillboardNumber(preferred)) reasons.push('Preferred billboard number must be from 1 to 44.');
+    if (!isValidBillboardNumber(preferred)) reasons.push('Preferred billboard number must be from 1 to 96.');
   }
   if (reasons.length > 0) return NextResponse.json({ ok: false, error: reasons[0], reasons }, { status: 400 });
 

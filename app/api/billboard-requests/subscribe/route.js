@@ -9,7 +9,7 @@
 //      (active or paused subscription, solo or rotating) on the
 //      assigned billboard's satellite. Violation → 409 + plain message.
 //   4. Wallet credit must cover one month at the LIVE tier price
-//      (base $10 rotating / $25 solo CAD; million tier $50/$200 once
+//      (base $10 rotating / $100 solo CAD; million tier $50/$200 once
 //      registered users reach 1,000,000 — the tier comes from the
 //      cached price state, never from the client). Short → 402 +
 //      shortfall, and the UI prompts Load Wallet. No card is ever

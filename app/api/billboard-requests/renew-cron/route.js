@@ -18,7 +18,7 @@ export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { serviceClient, isMissingTable } from '@/lib/billboards/request-server';
 import { getOrCreateCreditBalance, debitCadBalance } from '@/lib/billboards/credit';
-import { priceForPlan } from '@/lib/billboards/pricing';
+import { renewalPriceForPlan } from '@/lib/billboards/pricing';
 import { getPriceState } from '@/lib/billboards/price-check';
 import { addOneMonth, renewalDue } from '@/lib/billboards/subscriptions';
 
@@ -47,7 +47,9 @@ export async function GET(req) {
   let skipped = 0;
   for (const sub of subs || []) {
     try {
-      const price = priceForPlan(sub.plan, priceState.tier);
+      // Grandfathered: existing subscriptions renew at the price
+      // they signed up at (base tier); million tier overrides.
+      const price = renewalPriceForPlan(sub.plan, priceState.tier, sub.price_cents);
       if (price === null) { skipped += 1; continue; }
       if (sub.status === 'active' && !renewalDue(sub, now)) continue;
       let creditRow;

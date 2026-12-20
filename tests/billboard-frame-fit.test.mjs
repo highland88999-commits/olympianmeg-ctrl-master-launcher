@@ -1,10 +1,9 @@
 // tests/billboard-frame-fit.test.mjs
-// Billboard frame fit (Merlin, 2026-10-31): the creative fills the
-// WHOLE frame edge to edge inside the border rim — hub tower panels
-// (face 12.64×7.0, canvas 1264×700) are landscape 16:9, and user
-// uploads must fit it (enforced at both upload points, with the size
-// stated up front). Street monuments (face 28.0×15.75) went 16:9 on
-// Merlin's Nov 13 call — one frame spec serves every surface now.
+// Billboard graphic size (Merlin, Dec 19 2026: match the billboard
+// size as they are today). Tower face today is one tall screen:
+// canvas 1264×2733. Uploads must fit that tall shape (enforced at
+// both upload points, size stated up front); the old landscape
+// 16:9 spec is retired.
 // Run: node tests/billboard-frame-fit.test.mjs (from the repo root).
 // No browser, no network — asserts on the pure fit helpers and on the
 // wired source (same grep style as the hub suites).
@@ -29,38 +28,36 @@ function t(name, cond) {
 }
 const src = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
-// --- frame spec: one 16:9 aspect, min 640×360, recommended 1280×720 ---
-t('frame aspect is 16:9', Math.abs(FRAME_ASPECT - 16 / 9) < 1e-12);
-t('frame minimum is 640×360', FRAME_MIN_W === 640 && FRAME_MIN_H === 360);
-t('frame recommended is 1280×720', FRAME_REC_W === 1280 && FRAME_REC_H === 720);
+// --- frame spec: tall 1264:2733, min 632×1367, recommended 1264×2733 ---
+t('frame aspect is 1264:2733 tall', Math.abs(FRAME_ASPECT - 1264 / 2733) < 1e-12);
+t('frame minimum is 632×1367', FRAME_MIN_W === 632 && FRAME_MIN_H === 1367);
+t('frame recommended is 1264×2733', FRAME_REC_W === 1264 && FRAME_REC_H === 2733);
 
-// --- aspect rule: exact 16:9 passes; portrait/square/4:7 fail ---
-t('exact 16:9 passes', checkCreativeFit(1280, 720).ok);
-t('recommended 1280×720 passes', checkCreativeFit(1280, 720).ok);
-t('brochure reel 1248×704 passes (16:9 within tolerance)', checkCreativeFit(1248, 704).ok);
-t('portrait 9:16 fails aspect', !checkCreativeFit(720, 1280).aspectOk);
+// --- aspect rule: exact tall passes; landscape/square fail ---
+t('exact tall face passes', checkCreativeFit(1264, 2733).ok);
+t('half-size tall passes', checkCreativeFit(632, 1367).ok);
+t('old landscape 1280×720 fails aspect', !checkCreativeFit(1280, 720).aspectOk);
 t('square 1:1 fails aspect', !checkCreativeFit(1080, 1080).aspectOk);
-t('portrait 4:7 fails aspect', !checkCreativeFit(400, 700).aspectOk);
-t('zero dims fail', !checkCreativeFit(0, 720).ok && !checkCreativeFit(1280, 0).ok);
+t('short portrait 720×1280 fails aspect', !checkCreativeFit(720, 1280).aspectOk);
+t('zero dims fail', !checkCreativeFit(0, 2733).ok && !checkCreativeFit(1264, 0).ok);
 
-// --- pixel rule: below the 640×360 minimum fails even at exact aspect ---
-t('exact aspect but too small fails pixels', !checkCreativeFit(320, 180).pixelsOk && !checkCreativeFit(320, 180).ok);
-t('639 wide fails pixels', !checkCreativeFit(639, 360).pixelsOk);
-t('359 tall fails pixels', !checkCreativeFit(640, 359).pixelsOk);
-t('pixels helper agrees with check', fitsFramePixels(640, 360) && !fitsFramePixels(639, 360));
-t('aspect helper agrees with check', fitsFrameAspect(1280, 720) && !fitsFrameAspect(720, 1280));
+// --- pixel rule: below the 632×1367 minimum fails even at exact aspect ---
+t('exact aspect but too small fails pixels', !checkCreativeFit(316, 684).pixelsOk && !checkCreativeFit(316, 684).ok);
+t('631 wide fails pixels', !checkCreativeFit(631, 1367).pixelsOk);
+t('1366 tall fails pixels', !checkCreativeFit(632, 1366).pixelsOk);
+t('pixels helper agrees with check', fitsFramePixels(632, 1367) && !fitsFramePixels(631, 1367));
+t('aspect helper agrees with check', fitsFrameAspect(1264, 2733) && !fitsFrameAspect(2733, 1264));
 
 // --- messages state the size plainly ---
-t('size notice states 16:9', SIZE_NOTICE.includes('16:9'));
-t('size notice states minimum 640×360', SIZE_NOTICE.includes('640×360'));
-t('size notice states recommended 1280×720', SIZE_NOTICE.includes('1280×720'));
+t('size notice states exact 1264×2733', SIZE_NOTICE.includes('1264×2733'));
+t('size notice states minimum 632×1367', SIZE_NOTICE.includes('632×1367'));
 t('aspect rejection names the size and the file size',
-  fitRejectMessage(720, 1280).includes('16:9') &&
-  fitRejectMessage(720, 1280).includes('640×360') &&
-  fitRejectMessage(720, 1280).includes('720×1280'));
+  fitRejectMessage(1280, 720).includes('1264×2733') &&
+  fitRejectMessage(1280, 720).includes('632×1367') &&
+  fitRejectMessage(1280, 720).includes('1280×720'));
 t('pixel rejection names the minimum and the file size',
-  fitRejectMessage(320, 180).includes('640×360') &&
-  fitRejectMessage(320, 180).includes('320×180'));
+  fitRejectMessage(316, 684).includes('632×1367') &&
+  fitRejectMessage(316, 684).includes('316×684'));
 
 // --- wired source: hub face fills the whole frame, edge to edge ---
 // One tall screen per side (3-1 conversion, hub symmetry round Dec 8, 2026):

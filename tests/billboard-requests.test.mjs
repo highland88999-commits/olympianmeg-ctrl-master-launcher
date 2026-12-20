@@ -3,8 +3,10 @@
 // Run: node tests/billboard-requests.test.mjs (from the repo root).
 //
 // Rules under test:
-// - Settled price rule: base $10 rotating / $25 solo CAD; EXACTLY ONE
-//   override — at 1,000,000 registered users prices become $50/$200.
+// - Price rule: base $10 shared rotating / $100 solo CAD (Merlin
+//   Dec 19 2026, solo up from $25; existing solo subscriptions
+//   grandfathered at sign-up price). EXACTLY ONE override — at
+//   1,000,000 registered users prices become $50/$200.
 //   The notice fires at 990,000 users. No other triggers.
 // - Ownership cap: one billboard per satellite per advertiser; solo
 //   and rotating both count; paused counts; cancelled does not.
@@ -28,6 +30,7 @@ import {
   priceTierForUserCount,
   noticeThresholdReached,
   priceForPlan,
+  renewalPriceForPlan,
   isValidPlan,
   formatCad,
 } from '../lib/billboards/pricing.js';
@@ -58,9 +61,19 @@ function check(name, fn) {
 }
 
 // --- settled price rule ---
-check('base prices are $10 rotating / $25 solo CAD', () => {
+check('base prices are $10 shared / $100 solo CAD', () => {
   assert.equal(BILLBOARD_BASE_PRICES.rotating.cents, 1000);
-  assert.equal(BILLBOARD_BASE_PRICES.solo.cents, 2500);
+  assert.equal(BILLBOARD_BASE_PRICES.solo.cents, 10000);
+  assert.equal(BILLBOARD_BASE_PRICES.solo.cad, '$100');
+});
+
+check('existing solo subscriptions keep sign-up price (grandfathered)', () => {
+  assert.equal(renewalPriceForPlan('solo', 'base', 2500), 2500); // old $25 solo stays $25
+  assert.equal(renewalPriceForPlan('solo', 'base', 10000), 10000);
+  assert.equal(renewalPriceForPlan('solo', 'base', null), 10000); // no stored price = new price
+  assert.equal(renewalPriceForPlan('rotating', 'base', 1000), 1000);
+  assert.equal(renewalPriceForPlan('solo', 'million', 2500), 20000); // million override still applies
+  assert.equal(renewalPriceForPlan('bogus', 'base', 2500), null);
 });
 
 check('million prices are $50 rotating / $200 solo CAD', () => {
@@ -89,7 +102,7 @@ check('notice threshold reached exactly at 990,000', () => {
 
 check('priceForPlan follows the tier, never a scattered literal', () => {
   assert.equal(priceForPlan('rotating', 'base'), 1000);
-  assert.equal(priceForPlan('solo', 'base'), 2500);
+  assert.equal(priceForPlan('solo', 'base'), 10000);
   assert.equal(priceForPlan('rotating', 'million'), 5000);
   assert.equal(priceForPlan('solo', 'million'), 20000);
   assert.equal(priceForPlan('rotating'), 1000); // default is the base tier
@@ -102,15 +115,17 @@ check('priceForPlan follows the tier, never a scattered literal', () => {
 });
 
 // --- satellite mapping ---
-check('satellite order matches the 11 god towers', () => {
+check('satellite order matches the 24 god towers', () => {
   assert.deepEqual(SATELLITE_ORDER, [
     'ARES', 'APOLLO', 'HERMES', 'HEPHAESTUS', 'ATHENA', 'ARTEMIS',
-    'HESTIA', 'DIONYSUS', 'PLUTUS', 'APHRODITE', 'UTILITIES',
+    'HESTIA', 'DIONYSUS', 'PLUTUS', 'APHRODITE', 'UTILITIES', 'HADES',
+    'HELHEIM', 'YOMI', 'ANNWN', 'DUAT', 'MICTLAN', 'XIBALBA', 'HELL',
+    'NARAKA', 'DIYU', 'KUR', 'NAV', 'ORUN',
   ]);
 });
 
-check('all 44 billboard numbers map to the right satellite', () => {
-  for (let n = 1; n <= 44; n++) {
+check('all 96 billboard numbers map to the right satellite', () => {
+  for (let n = 1; n <= 96; n++) {
     const expected = SATELLITE_ORDER[Math.floor((n - 1) / 4)];
     assert.equal(satelliteNameForBillboard(n), expected, `billboard ${n}`);
   }
@@ -118,8 +133,9 @@ check('all 44 billboard numbers map to the right satellite', () => {
   assert.equal(satelliteIndexForBillboard(4), 0);
   assert.equal(satelliteIndexForBillboard(5), 1);
   assert.equal(satelliteIndexForBillboard(44), 10);
+  assert.equal(satelliteIndexForBillboard(96), 23);
   assert.equal(satelliteIndexForBillboard(0), null);
-  assert.equal(satelliteIndexForBillboard(45), null);
+  assert.equal(satelliteIndexForBillboard(97), null);
   assert.equal(satelliteIndexForBillboard(1.5), null);
 });
 
@@ -144,7 +160,7 @@ check('cap counts rotating face-slots and paused subscriptions too', () => {
 check('cap allows different satellites and frees cancelled ones', () => {
   const held = [{ billboardNumber: 5, status: 'active' }];
   assert.equal(capCheck(held, 9), null); // HERMES tower, not APOLLO
-  assert.equal(capCheck(held, 44), null);
+  assert.equal(capCheck(held, 96), null);
   const cancelled = [{ billboardNumber: 5, status: 'cancelled' }];
   assert.equal(capCheck(cancelled, 8), null);
   assert.equal(capCheck([], 1), null);

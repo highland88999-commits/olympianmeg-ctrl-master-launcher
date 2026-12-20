@@ -3,16 +3,17 @@
 // by paying the next month from wallet credit. The subscription must
 // belong to the caller and be `paused`. Short credit → 402 +
 // shortfall (Load Wallet prompt), never a card charge. On success the
-// subscription is active for one month from now at the LIVE tier price
-// for its plan (base $10/$25; million tier $50/$200 after 1,000,000
-// registered users, from the cached price state).
+// subscription is active for one month from now at its grandfathered
+// price (the price it signed up at; new solo requests are $100 CAD,
+// Merlin 2026-12-19). Million tier $50/$200 after 1,000,000
+// registered users still overrides, from the cached price state.
 
 export const dynamic = 'force-dynamic';
 
 import { NextResponse } from 'next/server';
 import { serviceClient, authedUser, isMissingTable, publicSubscription } from '@/lib/billboards/request-server';
 import { getOrCreateCreditBalance, debitCadBalance } from '@/lib/billboards/credit';
-import { priceForPlan } from '@/lib/billboards/pricing';
+import { renewalPriceForPlan } from '@/lib/billboards/pricing';
 import { getPriceState } from '@/lib/billboards/price-check';
 import { addOneMonth } from '@/lib/billboards/subscriptions';
 
@@ -42,7 +43,7 @@ export async function POST(req) {
     return NextResponse.json({ ok: false, error: `That subscription is ${sub.status}, not paused.` }, { status: 409 });
   }
   const priceState = await getPriceState(admin);
-  const price = priceForPlan(sub.plan, priceState.tier);
+  const price = renewalPriceForPlan(sub.plan, priceState.tier, sub.price_cents);
   if (price === null) return NextResponse.json({ ok: false, error: 'That subscription has an unknown plan.' }, { status: 409 });
   let creditRow;
   try {
