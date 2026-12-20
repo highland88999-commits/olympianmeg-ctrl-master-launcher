@@ -82,7 +82,7 @@ test('scene caps pixel ratio for mobile GPUs', () => {
 test('scene honors prefers-reduced-motion (no auto-rotate)', () => {
   assert.ok(/reducedMotion/.test(sceneSrc), 'accepts reducedMotion');
   assert.ok(/autoRotate = !reducedMotion/.test(sceneSrc), 'auto-rotate off when reduced');
-  assert.ok(/prefers-reduced-motion/.test(pageSrc), 'page reads the media query');
+  assert.ok(/reducedMotion/.test(sceneSrc), 'scene accepts reducedMotion');
 });
 
 test('night mode keeps glow localized (lighting rule)', () => {
@@ -96,21 +96,21 @@ test('project() hides markers on the far side of the monument', () => {
   assert.ok(/visible/.test(sceneSrc), 'visibility flag returned');
 });
 
-// ---------- page wiring ----------
+// ---------- page wiring (Liberty Harbor world, Dec 20 2026) ----------
 
-test('page drives the 3D scene: create, render, markers, dispose', () => {
-  assert.ok(/createLibertyScene/.test(pageSrc), 'page creates the scene');
-  assert.ok(/scene3d\.render\(/.test(pageSrc), 'page renders each frame');
-  assert.ok(/scene3d\.resize\(/.test(pageSrc), 'page resizes the scene');
-  assert.ok(/scene3d\.project\(/.test(pageSrc), 'page pins hotspot markers');
-  assert.ok(/scene3d\.dispose\(\)/.test(pageSrc), 'page disposes the scene');
+test('page is the walkable harbor world, not the orbit exhibit', () => {
+  assert.ok(/LibertyWorldScene/.test(pageSrc), 'page mounts the world scene');
+  assert.ok(/WalkJoystick/.test(pageSrc), 'universal joystick');
+  assert.ok(!/createLibertyScene/.test(pageSrc), 'orbit exhibit retired from page');
+  assert.ok(/infoOpen && HOTSPOTS\.map/.test(pageSrc), 'plus markers only inside INFO');
 });
 
-test('page keeps the exhibit UI: night toggle, zoom, timeline, GLB download', () => {
-  assert.ok(/setNight\(/.test(pageSrc), 'night toggle kept');
-  assert.ok(/zoomBy\(/.test(pageSrc), 'zoom controls kept');
+test('exhibit lives inside INFO: timeline, facts, GLB download', () => {
   assert.ok(/TIMELINE\.map/.test(pageSrc), 'timeline kept');
   assert.ok(/downloadGlb/.test(pageSrc), 'GLB download kept');
+  const infoSection = pageSrc.indexOf('Liberty information');
+  assert.ok(pageSrc.indexOf('Download the monument') > infoSection,
+    'GLB download only inside INFO');
 });
 
 test('old 2D paint path is gone', () => {

@@ -1,434 +1,357 @@
 'use client';
+// Statue of Liberty — LIBERTY HARBOR world (Merlin, Dec 20 2026).
+// Clean world first: you spawn on Liberty Island and walk. New
+// York stands across the harbor, our ferry crosses the water, the
+// amusement park lives on its own shore. The + markers, the
+// timeline exhibit and the .GLB download live ONLY inside INFO —
+// hit INFO and the plus symbols appear on her; tap a plus or the
+// part itself to expand its story. Minimap shows every point of
+// interest and your heading. Circle orbs only, INFO 7 s fade,
+// fullscreen top-right, Middle-earth horse summon.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import WalkJoystick from '@/components/world/WalkJoystick';
+import { useHorseMount, HorseOrbs } from '@/components/horse/HorseMount';
+import { HOTSPOTS, TIMELINE } from './liberty';
+import { buildStatueGlb } from './glb';
+import { LAND, POIS, toMinimap, headingAngle } from '@/lib/liberty/world';
 
-// STATUE OF LIBERTY — interactive monument exhibit, now in 3D.
-// The monument is a fully procedural three.js model (no model files, no CDN)
-// wearing her real catalog wraps (robe patina, crown, tablet, torch,
-// pedestal, harbour water/sky — local files only): drag to orbit, scroll
-// or pinch to zoom, tap the + markers for facts, toggle day and night,
-// and walk the 1876 → 1886 → 1986 timeline. The torch flame rolls always.
-
-import { useEffect, useRef, useState } from "react";
-import { HOTSPOTS, TIMELINE } from "./liberty.js";
-import { buildStatueGlb } from "./glb.js";
-import { createLibertyScene } from "./liberty3d.js";
-
-const TILE = "/images/apollo-shared/apollo-panel-tile.webp";
-const BG = "/images/statue-of-liberty/statue-of-liberty-bg.webp";
-
-// Inline SVG glyph system (zero image weight) — gold treatment matches the exhibit.
-const Ic = ({ children }) => (
-  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
-    strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
-    style={{ flex: "none" }}>
-    {children}
-  </svg>
+const LibertyWorldScene = dynamic(
+  () => import('@/components/liberty/LibertyWorldScene'),
+  { ssr: false },
 );
-const IconMinus = () => (<Ic><path d="M6 12h12" /></Ic>);
-const IconPlus = () => (<Ic><path d="M12 6v12M6 12h12" /></Ic>);
-const IconSun = () => (<Ic><circle cx="12" cy="12" r="4.5" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1" /></Ic>);
-const IconMoon = () => (<Ic><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" /></Ic>);
-const IconDownload = () => (<Ic><path d="M12 4v12M7 11l5 5 5-5" /><path d="M4 20h16" /></Ic>);
-const IconClose = () => (<Ic><path d="M6 6l12 12M18 6 6 18" /></Ic>);
-const IconSpin = () => (
-  <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#FFD700" strokeWidth="3"
-    strokeLinecap="round" aria-hidden="true" style={{ animation: "libspin 1s linear infinite" }}>
-    <path d="M12 3a9 9 0 1 0 9 9" />
-  </svg>
-);
+const ACCENT = '#ffd700';
+const MAP_W = 138;
+const MAP_H = 150;
 
-export default function StatueOfLiberty() {
-  const canvasRef = useRef(null);
-  const wrapRef = useRef(null);
-  const sceneRef = useRef(null);
+export default function StatueOfLibertyPage() {
+  const inputRef = useRef({ x: 0, y: 0 });
+  const stateRef = useRef({
+    action: null,
+    infoOpen: false,
+    skyMode: 'auto',
+    project: null,
+    ui: { mode: 'walk', x: 0, z: 26, yaw: 0, ready: false },
+  });
   const markerRefs = useRef({});
-  const [night, setNight] = useState(false);
-  const [active, setActive] = useState(null); // hotspot id
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [active, setActive] = useState(null);
   const [tlIx, setTlIx] = useState(1);
-  const [monumentReady, setMonumentReady] = useState(false);
-  const [monumentFailed, setMonumentFailed] = useState(false);
-  const reducedRef = useRef(false);
+  const [skyMode, setSkyMode] = useState('auto');
+  const [ui, setUi] = useState(stateRef.current.ui);
+  const [glbStatus, setGlbStatus] = useState('');
+  const fadeRef = useRef(null);
+  const horse = useHorseMount();
 
-  useEffect(() => {
-    reducedRef.current =
-      typeof window !== "undefined" &&
-      window.matchMedia &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const armFade = useCallback(() => {
+    if (fadeRef.current) clearTimeout(fadeRef.current);
+    fadeRef.current = setTimeout(() => {
+      setInfoOpen(false);
+      stateRef.current.infoOpen = false;
+      setActive(null);
+    }, 7000);
   }, []);
 
+  const toggleInfo = () => {
+    const next = !infoOpen;
+    setInfoOpen(next);
+    stateRef.current.infoOpen = next;
+    if (next) armFade();
+    else setActive(null);
+  };
+
+  useEffect(() => { document.title = 'Statue of Liberty — Olympus'; }, []);
+
+  // Poll scene truth (minimap, contextual orbs, tap-a-part) and pin
+  // the + markers — rendered only while INFO is open.
   useEffect(() => {
-    if (sceneRef.current) sceneRef.current.setNight(night);
-  }, [night ]);
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const wrap = wrapRef.current;
-    if (!canvas || !wrap) return;
-
-    const scene3d = createLibertyScene(canvas, { reducedMotion: reducedRef.current });
-    sceneRef.current = scene3d;
-    scene3d.setNight(night);
-    scene3d.ready.then((ok) => {
-      if (ok) setMonumentReady(true);
-      else setMonumentFailed(true);
-    });
-
-    const resize = () => {
-      const r = wrap.getBoundingClientRect();
-      scene3d.resize(r.width, r.height);
-    };
-    resize();
-    window.addEventListener("resize", resize);
-
     let raf = 0;
-    let last = performance.now();
-    const onVis = () => {
-      if (document.hidden) last = performance.now();
-    };
-    document.addEventListener("visibilitychange", onVis);
-
-    const frame = (now) => {
+    const frame = () => {
       raf = requestAnimationFrame(frame);
-      const dt = Math.min(0.1, (now - last) / 1000);
-      last = now;
-      scene3d.render(dt);
-      // pin the HTML hotspot markers to their 3D anchors
-      for (const hsp of HOTSPOTS) {
-        const el = markerRefs.current[hsp.id];
-        if (!el) continue;
-        const p = scene3d.project(hsp.id);
-        if (!p || !p.visible) {
-          el.style.display = "none";
-        } else {
-          el.style.display = "flex";
-          el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`;
+      const st = stateRef.current;
+      if (st.infoOpen && st.project) {
+        for (const hsp of HOTSPOTS) {
+          const el = markerRefs.current[hsp.id];
+          if (!el) continue;
+          const p = st.project(hsp.id);
+          if (!p || !p.visible) {
+            el.style.display = 'none';
+          } else {
+            el.style.display = 'flex';
+            el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`;
+          }
         }
       }
     };
     raf = requestAnimationFrame(frame);
+    const id = setInterval(() => {
+      const st = stateRef.current;
+      if (st.ui.poiTap) {
+        setActive(st.ui.poiTap);
+        st.ui.poiTap = null;
+        armFade();
+      }
+      setUi((prev) => (JSON.stringify(prev) === JSON.stringify(st.ui) ? prev : { ...st.ui }));
+    }, 180);
+    return () => { cancelAnimationFrame(raf); clearInterval(id); };
+  }, [armFade]);
 
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("resize", resize);
-      document.removeEventListener("visibilitychange", onVis);
-      scene3d.dispose();
-      sceneRef.current = null;
-    };
-  }, []);
-
-  const zoomBy = (d) => {
-    if (sceneRef.current) sceneRef.current.zoomBy(d);
-  };
-
-  const [glbStatus, setGlbStatus] = useState("");
   const downloadGlb = () => {
     try {
       const bytes = buildStatueGlb();
-      const blob = new Blob([bytes], { type: "model/gltf-binary" });
+      const blob = new Blob([bytes], { type: 'model/gltf-binary' });
       const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
+      const a = document.createElement('a');
       a.href = url;
-      a.download = "statue-of-liberty.glb";
+      a.download = 'statue-of-liberty.glb';
       document.body.appendChild(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
-      setGlbStatus("saved ✓");
-      setTimeout(() => setGlbStatus(""), 2500);
+      setGlbStatus('saved ✓');
     } catch (e) {
-      setGlbStatus("export failed");
-      setTimeout(() => setGlbStatus(""), 2500);
+      setGlbStatus('export failed');
     }
+    setTimeout(() => setGlbStatus(''), 2500);
+    armFade();
+  };
+
+  const cycleSky = () => {
+    const next = skyMode === 'auto' ? 'day' : skyMode === 'day' ? 'night' : 'auto';
+    setSkyMode(next);
+    stateRef.current.skyMode = next;
   };
 
   const spot = HOTSPOTS.find((h) => h.id === active) || null;
+  const playerMap = toMinimap(ui.x || 0, ui.z || 0);
+  const boatMap = toMinimap(ui.boatX ?? 70, ui.boatZ ?? 30);
+  const headingDeg = (headingAngle(ui.yaw || 0) * 180) / Math.PI;
 
   return (
-    <>
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "#04060f",
-        color: "#eef2f7",
-        fontFamily: "Georgia, 'Times New Roman', serif",
-        overflow: "hidden",
-        userSelect: "none",
-        WebkitUserSelect: "none",
-      }}
-    >
-      <div ref={wrapRef} style={{ position: "absolute", inset: 0 }}>
-        <canvas ref={canvasRef} style={{ display: "block", width: "100%", height: "100%" }} />
-        {/* 3D hotspot markers, pinned to the monument each frame */}
-        {HOTSPOTS.map((hsp) => (
-          <button
-            key={hsp.id}
-            ref={(el) => {
-              markerRefs.current[hsp.id] = el;
-            }}
-            onClick={() => setActive(hsp.id)}
-            aria-label={`Fact: ${hsp.title}`}
-            style={markerBtn}
-          >
-            +
-          </button>
-        ))}
-        {!monumentReady && (
-          <div style={{
-            ...loadingVeil,
-            backgroundImage: `linear-gradient(rgba(4,6,15,0.82), rgba(4,6,15,0.88)), url(${BG})`,
-            backgroundSize: "cover",
-            backgroundPosition: "center",
-            flexDirection: "column",
-            gap: 16,
-          }}>
-            <IconSpin />
-            {monumentFailed
-              ? "THE MONUMENT COULD NOT BE RAISED ON THIS DEVICE."
-              : "RAISING THE MONUMENT…"}
-          </div>
-        )}
-      </div>
+    <main style={{
+      position: 'fixed', inset: 0, background: '#0a1018', overflow: 'hidden',
+      fontFamily: 'system-ui, sans-serif', color: '#eef2f7',
+    }}>
+      <LibertyWorldScene inputRef={inputRef} horseRef={horse.horseRef} stateRef={stateRef} />
 
-      {/* header */}
-      <div
+      {/* + markers: ONLY while INFO is open (Merlin's rule) */}
+      {infoOpen && HOTSPOTS.map((hsp) => (
+        <button
+          key={hsp.id}
+          ref={(el) => { markerRefs.current[hsp.id] = el; }}
+          onClick={() => { setActive(hsp.id); armFade(); }}
+          aria-label={`Fact: ${hsp.title}`}
+          style={{
+            position: 'absolute', top: 0, left: 0, width: 38, height: 38,
+            borderRadius: '50%', display: 'none', alignItems: 'center',
+            justifyContent: 'center', background: 'rgba(5,10,18,0.72)',
+            border: `2px solid ${ACCENT}`, color: ACCENT, fontSize: 19,
+            fontWeight: 800, cursor: 'pointer', zIndex: 4, padding: 0,
+          }}
+        >
+          +
+        </button>
+      ))}
+
+      <header style={{
+        position: 'absolute', top: 'calc(env(safe-area-inset-top,0px) + 12px)', left: 14,
+        maxWidth: 'calc(100vw - 170px)', pointerEvents: 'none', zIndex: 5,
+        textShadow: '0 1px 8px rgba(0,0,0,0.85)',
+      }}>
+        <div style={{ fontSize: 11, letterSpacing: 4, color: ACCENT }}>OLYMPUS // EARTH 1</div>
+        <h1 style={{ margin: '3px 0 2px', fontSize: 'clamp(1.25rem,5.4vw,2rem)', letterSpacing: 4, fontWeight: 800 }}>
+          LIBERTY HARBOR
+        </h1>
+        <div style={{ fontSize: 12 }}>
+          {ui.mode === 'boat'
+            ? `Olympus Ferry${ui.dockLabel ? ` · near ${ui.dockLabel}` : ''}`
+            : ui.atPark ? 'Amusement Park shore'
+              : (ui.z || 0) < -200 ? 'New York' : 'Liberty Island'}
+          {ui.clock ? ` · ${ui.clock}` : ''}
+        </div>
+      </header>
+
+      {/* Minimap: land, points of interest, ferry, your heading */}
+      <svg
+        width={MAP_W} height={MAP_H} viewBox={`0 0 ${MAP_W} ${MAP_H}`}
+        aria-label="Harbor minimap"
         style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          padding: "10px 76px 10px 14px",
-          backgroundColor: "rgba(6,5,2,0.78)",
-          backgroundImage: `url(${TILE})`,
-          backgroundSize: "220px",
-          borderBottom: "1px solid rgba(255,215,0,0.35)",
-          boxShadow: "0 0 24px rgba(255,215,0,0.06)",
-          zIndex: 5,
+          position: 'absolute', left: 12,
+          top: 'calc(env(safe-area-inset-top,0px) + 104px)', zIndex: 5,
+          background: 'rgba(8,14,24,0.78)', borderRadius: 14,
+          border: '1px solid rgba(255,215,0,0.45)',
         }}
       >
-        <div
-          style={{
-            fontFamily: "ui-monospace, Menlo, monospace",
-            letterSpacing: 3,
-            fontSize: 13,
-            color: "#FFD700",
-          }}
-        >
-          LIBERTY · HARBOR EXHIBIT
-        </div>
-        <div style={{ display: "flex", gap: 8 }}>
-          <button onClick={() => zoomBy(-0.2)} style={ctlBtn} aria-label="Zoom out">
-            <IconMinus />
-          </button>
-          <button onClick={() => zoomBy(0.2)} style={ctlBtn} aria-label="Zoom in">
-            <IconPlus />
-          </button>
-          <button
-            onClick={() => setNight((n) => !n)}
-            style={ctlBtn}
-            aria-label={night ? "Switch to day" : "Switch to night"}
-          >
-            {night ? <IconSun /> : <IconMoon />}
-          </button>
-          <button
-            onClick={downloadGlb}
-            style={ctlBtn}
-            aria-label="Download the monument as a .glb file"
-          >
-            <IconDownload />
-          </button>
-        </div>
-      </div>
+        <rect x="0" y="0" width={MAP_W} height={MAP_H} fill="#14334d" rx="14" />
+        {LAND.map((land) => {
+          const c = toMinimap(land.x, land.z);
+          const rx = (land.r / 760) * MAP_W;
+          const ry = (land.r / 1020) * MAP_H;
+          return (
+            <ellipse
+              key={land.id} cx={c.u * MAP_W} cy={c.v * MAP_H} rx={rx} ry={ry}
+              fill={land.id === 'new-york' ? '#5c6068' : land.id === 'coney-island' ? '#9a7a54' : '#4a6b46'}
+              stroke="rgba(255,255,255,0.35)" strokeWidth="0.7"
+            />
+          );
+        })}
+        {POIS.map((poi) => {
+          const p = toMinimap(poi.x, poi.z);
+          return (
+            <g key={poi.id}>
+              <circle cx={p.u * MAP_W} cy={p.v * MAP_H} r="3"
+                fill={poi.kind === 'statue' ? '#ffd700' : poi.kind === 'park' ? '#ff9ac8' : poi.kind === 'city' ? '#ffffff' : '#4ac8d8'}
+                stroke="#0a1018" strokeWidth="0.8" />
+              <text x={p.u * MAP_W + 5} y={p.v * MAP_H + 3} fontSize="7.5"
+                fill="#eef2f7" style={{ textShadow: '0 1px 2px #000' }}>
+                {poi.kind === 'statue' ? 'Liberty' : poi.kind === 'city' ? 'New York'
+                  : poi.kind === 'park' ? 'Park' : 'Dock'}
+              </text>
+            </g>
+          );
+        })}
+        <circle cx={boatMap.u * MAP_W} cy={boatMap.v * MAP_H} r="3.4"
+          fill="#d84a2a" stroke="#ffffff" strokeWidth="1" />
+        <g transform={`translate(${playerMap.u * MAP_W} ${playerMap.v * MAP_H}) rotate(${headingDeg})`}>
+          <polygon points="0,-7 4.6,5 0,2.4 -4.6,5" fill="#ffd700" stroke="#0a1018" strokeWidth="0.9" />
+        </g>
+      </svg>
 
-      {/* hotspot fact card */}
-      {spot && (
-        <div
-          style={{
-            position: "absolute",
-            left: 14,
-            right: 14,
-            bottom: 118,
-            zIndex: 6,
-            backgroundColor: "rgba(8,6,3,0.94)",
-            backgroundImage: `url(${TILE})`,
-            backgroundSize: "220px",
-            border: "1px solid rgba(255,215,0,0.5)",
-            borderRadius: 10,
-            padding: "16px 18px",
-            maxWidth: 520,
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "baseline",
-            }}
-          >
-            <div
+      <OrbButton fn="fullscreen" accent={ACCENT} ariaLabel="Fullscreen"
+        onClick={() => {
+          const el = document.documentElement;
+          if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+          else if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+        }}
+        style={{ position: 'absolute', right: 10, top: 'calc(env(safe-area-inset-top,0px) + 12px)', zIndex: 6 }}>
+        <OrbLabel>FULL</OrbLabel>
+      </OrbButton>
+      <OrbButton fn="info" accent={ACCENT} active={infoOpen} ariaLabel="Toggle info"
+        onClick={toggleInfo}
+        style={{ position: 'absolute', right: 76, top: 'calc(env(safe-area-inset-top,0px) + 12px)', zIndex: 6 }}>
+        <OrbLabel>INFO</OrbLabel>
+      </OrbButton>
+
+      {/* INFO exhibit: timeline + facts + GLB live in here only */}
+      {infoOpen && (
+        <section aria-label="Liberty information" style={{
+          position: 'absolute', right: 12,
+          top: 'calc(env(safe-area-inset-top,0px) + 84px)',
+          width: 'min(320px, calc(100vw - 24px))',
+          maxHeight: 'min(430px, calc(100dvh - 330px))', overflowY: 'auto', zIndex: 6,
+          borderRadius: 16, border: `1px solid ${ACCENT}`, padding: '14px 16px',
+          background: 'rgba(8,10,16,0.94)', fontSize: 13.5, lineHeight: 1.55,
+        }}>
+          <p style={{ margin: '0 0 10px' }}>
+            You spawned on Liberty Island. Walk her shore, summon the horse,
+            or take the Olympus Ferry from Liberty Dock — New York across
+            the harbor, the amusement park on its own shore. Tap a{' '}
+            <strong style={{ color: ACCENT }}>+</strong> on Liberty, or the
+            part of her itself, for its story.
+          </p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+            {HOTSPOTS.map((hsp) => (
+              <button key={hsp.id} type="button" aria-label={`Fact: ${hsp.title}`}
+                onClick={() => { setActive(hsp.id); armFade(); }}
+                style={{
+                  width: 52, height: 52, borderRadius: '50%', cursor: 'pointer',
+                  border: `2px solid ${ACCENT}`, fontWeight: 800, fontSize: 8.5,
+                  background: active === hsp.id ? ACCENT : 'rgba(0,0,0,0.55)',
+                  color: active === hsp.id ? '#160a04' : ACCENT, padding: 2,
+                }}>
+                {hsp.title.replace('The ', '').toUpperCase()}
+              </button>
+            ))}
+          </div>
+          {spot && (
+            <p style={{ margin: '0 0 12px' }}>
+              <strong style={{ color: ACCENT }}>{spot.title}. </strong>{spot.body}
+            </p>
+          )}
+          <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+            {TIMELINE.map((e, i) => (
+              <button key={e.year} type="button" aria-label={`Timeline ${e.year}`}
+                onClick={() => { setTlIx(i); armFade(); }}
+                style={{
+                  width: 52, height: 52, borderRadius: '50%', cursor: 'pointer',
+                  border: `2px solid ${ACCENT}`, fontWeight: 800, fontSize: 11,
+                  background: tlIx === i ? ACCENT : 'rgba(0,0,0,0.55)',
+                  color: tlIx === i ? '#160a04' : ACCENT,
+                }}>
+                {e.year}
+              </button>
+            ))}
+            <button type="button" aria-label="Download the monument as a .glb file"
+              onClick={downloadGlb}
               style={{
-                fontFamily: "ui-monospace, Menlo, monospace",
-                color: "#FFD700",
-                letterSpacing: 2,
-                fontSize: 14,
-              }}
-            >
-              {spot.title.toUpperCase()}
-            </div>
-            <button
-              onClick={() => setActive(null)}
-              style={{
-                background: "none",
-                border: "none",
-                color: "#8f9bb3",
-                fontSize: 18,
-                cursor: "pointer",
-                display: "inline-flex",
-                padding: 6,
-              }}
-              aria-label="Close"
-            >
-              <IconClose />
+                width: 52, height: 52, borderRadius: '50%', cursor: 'pointer',
+                border: `2px solid ${ACCENT}`, fontWeight: 800, fontSize: 10,
+                background: 'rgba(0,0,0,0.55)', color: ACCENT,
+              }}>
+              .GLB
             </button>
           </div>
-          <p style={{ margin: "10px 0 0", lineHeight: 1.75, fontSize: 14.5, color: "#d5dbe6" }}>
-            {spot.body}
+          <p style={{ margin: 0 }}>
+            <strong style={{ color: ACCENT }}>
+              {TIMELINE[tlIx].year} — {TIMELINE[tlIx].title}.{' '}
+            </strong>
+            {TIMELINE[tlIx].body}
+            {glbStatus ? <span style={{ color: ACCENT }}> {glbStatus}</span> : null}
           </p>
-        </div>
+        </section>
       )}
 
-      {/* timeline */}
-      <div
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          bottom: 0,
-          zIndex: 5,
-          backgroundColor: "rgba(6,5,2,0.88)",
-          backgroundImage: `url(${TILE})`,
-          backgroundSize: "220px",
-          borderTop: "1px solid rgba(255,215,0,0.35)",
-          padding: "10px 14px calc(10px + env(safe-area-inset-bottom))",
-        }}
-      >
-        <div style={{ display: "flex", gap: 8, justifyContent: "center", marginBottom: 8 }}>
-          {TIMELINE.map((e, i) => (
-            <button
-              key={e.year}
-              onClick={() => setTlIx(i)}
-              style={{
-                fontFamily: "ui-monospace, Menlo, monospace",
-                fontSize: 12,
-                letterSpacing: 1,
-                padding: 0,
-                width: 56,
-                height: 56,
-                borderRadius: "50%",
-                border: tlIx === i ? "1px solid #FFD700" : "1px solid rgba(255,255,255,0.25)",
-                background: tlIx === i ? "rgba(255,215,0,0.14)" : "transparent",
-                color: tlIx === i ? "#FFD700" : "#aeb8c9",
-                cursor: "pointer",
-              }}
-            >
-              {e.year}
-            </button>
-          ))}
-        </div>
-        <div style={{ textAlign: "center", maxWidth: 560, margin: "0 auto" }}>
-          <span
-            style={{
-              fontFamily: "ui-monospace, Menlo, monospace",
-              color: "#FFD700",
-              fontSize: 12,
-              letterSpacing: 3,
-            }}
-          >
-            {TIMELINE[tlIx].year} — {TIMELINE[tlIx].title.toUpperCase()}
-          </span>
-          <p style={{ margin: "6px 0 0", fontSize: 13, lineHeight: 1.6, color: "#c3ccd9" }}>
-            {TIMELINE[tlIx].body}
-          </p>
-        </div>
+      <div style={{ position: 'absolute', left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 104px)', zIndex: 6 }}>
+        <WalkJoystick size={118} onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }} />
+      </div>
+      {ui.mode !== 'boat' && (
+        <HorseOrbs horse={horse} accent={ACCENT}
+          style={{ left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 238px)' }} />
+      )}
+
+      <div style={{
+        position: 'absolute', right: 10,
+        bottom: 'calc(env(safe-area-inset-bottom,0px) + 162px)',
+        display: 'flex', flexDirection: 'column', gap: 10, zIndex: 6,
+      }}>
+        {ui.nearBoat && (
+          <OrbButton accent={ACCENT} active size={72} ariaLabel="Board the Olympus Ferry"
+            onClick={() => { stateRef.current.action = 'board'; }}>
+            <OrbLabel>BOARD</OrbLabel>
+          </OrbButton>
+        )}
+        {ui.mode === 'boat' && ui.canDisembark && (
+          <OrbButton accent={ACCENT} active size={72} ariaLabel="Step ashore"
+            onClick={() => { stateRef.current.action = 'disembark'; }}>
+            <OrbLabel>ASHORE</OrbLabel>
+          </OrbButton>
+        )}
+        {ui.atPark && (
+          <OrbButton accent="#ff9ac8" size={72} href="/coney-island" ariaLabel="Enter the amusement park rides">
+            <OrbLabel>RIDES</OrbLabel>
+          </OrbButton>
+        )}
+        <OrbButton accent={ACCENT} ariaLabel={`Sky ${skyMode} — tap to change`}
+          onClick={cycleSky}>
+          <OrbLabel>{skyMode === 'auto' ? 'AUTO' : skyMode === 'day' ? 'DAY' : 'NIGHT'}</OrbLabel>
+        </OrbButton>
+        <OrbButton accent={ACCENT} href="/" ariaLabel="Leave Liberty Harbor, return to hub">
+          <OrbLabel>LEAVE</OrbLabel>
+        </OrbButton>
       </div>
 
-      <div
-        style={{
-          position: "absolute",
-          top: 62,
-          left: 0,
-          right: 0,
-          textAlign: "center",
-          zIndex: 4,
-          pointerEvents: "none",
-          fontFamily: "ui-monospace, Menlo, monospace",
-          fontSize: 11,
-          letterSpacing: 3,
-          color: "rgba(255,255,255,0.55)",
-        }}
-      >
-        DRAG TO ORBIT · TAP + MARKERS FOR FACTS
-        {glbStatus && (
-          <span style={{ marginLeft: 12, color: "#FFD700" }}>
-            {glbStatus}
-          </span>
-        )}
-      </div>
-    </div>
-    {/* Safari bottom-bar clearance: blank space under the fixed monument viewport */}
-    <div aria-hidden="true" style={{ height: 'calc(4.5rem + env(safe-area-inset-bottom))' }} />
-    <style>{`@keyframes libspin { to { transform: rotate(360deg); } }`}</style>
-    </>
+      {ui.mode === 'boat' && !ui.canDisembark && (
+        <div style={{
+          position: 'absolute', left: '50%', transform: 'translateX(-50%)',
+          bottom: 'calc(env(safe-area-inset-bottom,0px) + 104px)', zIndex: 5,
+          background: 'rgba(8,10,16,0.82)', border: `1px solid ${ACCENT}`,
+          borderRadius: 999, padding: '7px 14px', fontSize: 12, pointerEvents: 'none',
+          whiteSpace: 'nowrap',
+        }}>
+          Joystick steers the ferry — slow down at a dock to step ashore
+        </div>
+      )}
+    </main>
   );
 }
-
-// Plain circle orbs (circle-orb law) — icon only, label in aria.
-const ctlBtn = {
-  color: "#FFD700",
-  background: "rgba(20,16,4,0.72)",
-  border: "1px solid rgba(255,215,0,0.5)",
-  borderRadius: "50%",
-  width: 48,
-  height: 48,
-  cursor: "pointer",
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  padding: 0,
-  flex: "none",
-};
-
-const markerBtn = {
-  position: "absolute",
-  top: 0,
-  left: 0,
-  width: 36,
-  height: 36,
-  borderRadius: "50%",
-  display: "none",
-  alignItems: "center",
-  justifyContent: "center",
-  background: "rgba(5,10,18,0.7)",
-  border: "2px solid #FFD700",
-  color: "#FFD700",
-  fontSize: 18,
-  fontWeight: "bold",
-  cursor: "pointer",
-  zIndex: 3,
-  padding: 0,
-};
-
-const loadingVeil = {
-  position: "absolute",
-  inset: 0,
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  background: "#04060f",
-  color: "#FFD700",
-  fontFamily: "ui-monospace, Menlo, monospace",
-  fontSize: 13,
-  letterSpacing: 4,
-  zIndex: 2,
-};

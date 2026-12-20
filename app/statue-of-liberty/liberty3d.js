@@ -63,7 +63,7 @@ const CENTER = new THREE.Vector3(0, 6.5, 0);
 // pedestal stone, gold flame, harbour water, plaza stone), shown
 // until each real catalog wrap loads — and kept if a file ever
 // fails, so she is never bare. Mirrored repeat so edges never seam.
-function paintLibertyWrap(kind) {
+export function paintLibertyWrap(kind) {
   const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size; canvas.height = size;
@@ -119,7 +119,7 @@ const wrapLoader = new THREE.TextureLoader();
 // Load one catalog wrap: mirrored every edge (wrap rule), sRGB,
 // anisotropy for the grazing harbour view. onReady(tex) swaps it in;
 // onFail keeps whatever fallback is already showing.
-function loadLibertyWrap(file, onReady) {
+export function loadLibertyWrap(file, onReady) {
   wrapLoader.load(
     file,
     (tex) => {
@@ -134,7 +134,7 @@ function loadLibertyWrap(file, onReady) {
   );
 }
 
-function applyLibertyWraps(root) {
+export function applyLibertyWraps(root) {
   const fallbacks = {
     'verdigris-copper': paintLibertyWrap('patina'),
     'liberty-crown': paintLibertyWrap('patina'),
