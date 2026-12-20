@@ -21,6 +21,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import MiniViewport from '@/components/world-engine/MiniViewport';
 import StreetLevel from '@/components/communiverse/StreetLevel';
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { supabase } from '@/lib/supabase';
 import { mintWorldSeed } from '@/lib/world-engine/world-seed';
 
@@ -170,20 +171,8 @@ export default function WorldPage() {
         {state === 'ok' && world && (
           <>
             <div className="flex flex-wrap gap-2" role="tablist" aria-label="View">
-              <button
-                type="button" role="tab" aria-selected={mode === 'orbit'}
-                onClick={() => setMode('orbit')}
-                className={'min-h-[44px] px-4 rounded-lg border text-sm ' + (mode === 'orbit' ? 'border-cyan-300/70 bg-cyan-300/10 text-white' : 'border-white/15 text-neutral-300 hover:bg-white/10')}
-              >
-                🪐 Orbit
-              </button>
-              <button
-                type="button" role="tab" aria-selected={mode === 'street'}
-                onClick={() => setMode('street')}
-                className={'min-h-[44px] px-4 rounded-lg border text-sm ' + (mode === 'street' ? 'border-cyan-300/70 bg-cyan-300/10 text-white' : 'border-white/15 text-neutral-300 hover:bg-white/10')}
-              >
-                🚶 Street level
-              </button>
+              <OrbButton accent="#22d3ee" active={mode === 'orbit'} ariaLabel="Orbit view" onClick={() => setMode('orbit')}><OrbLabel>ORBIT</OrbLabel></OrbButton>
+              <OrbButton accent="#22d3ee" active={mode === 'street'} ariaLabel="Street level walk" onClick={() => setMode('street')}><OrbLabel>WALK</OrbLabel></OrbButton>
               {isOwner && <span className="ml-auto self-center text-[11px] tracking-[0.2em] uppercase text-amber-300/90">You own this world</span>}
             </div>
 
@@ -191,7 +180,7 @@ export default function WorldPage() {
               {mode === 'orbit' ? (
                 <MiniViewport category="world" params={world.generation_params || {}} />
               ) : (
-                <StreetLevel params={world.generation_params || {}} />
+                <StreetLevel params={world.generation_params || {}} storageKey={id} />
               )}
             </div>
 

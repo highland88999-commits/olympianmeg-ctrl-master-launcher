@@ -13,6 +13,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { WRAP_VARIANTS, wrapCycleAt, dreamBreathAt, wrapPhaseFor } from '@/lib/dream-engine/wrap-cycle';
+import { moveVector, easeLookOffset, dragLook } from '@/lib/world/user-world-controls';
 
 const TMP_COLOR = new THREE.Color();
 const TMP_COLOR2 = new THREE.Color();
@@ -815,6 +816,7 @@ function CameraRig({ rig }) {
   const { camera, gl } = useThree();
   const pos = useRef(new THREE.Vector3(0, 1.7, 9));
   const yaw = useRef(0);
+  const lookOffset = useRef(0);
   const pitch = useRef(-0.04);
   const keys = useRef(new Set());
   const orbitTheta = useRef(0.6);
@@ -834,8 +836,8 @@ function CameraRig({ rig }) {
         orbitTheta.current -= dx * 0.005;
         orbitPhi.current = THREE.MathUtils.clamp(orbitPhi.current - dy * 0.005, 0.25, 1.45);
       } else {
-        yaw.current -= dx * 0.0042;
-        pitch.current = THREE.MathUtils.clamp(pitch.current - dy * 0.0042, -1.25, 1.25);
+        const look = dragLook(lookOffset.current, pitch.current, dx, dy, 0.0042, 1.25);
+        lookOffset.current = look.offset; pitch.current = look.pitch;
       }
     };
     const up = () => { drag.current = null; };
@@ -878,11 +880,11 @@ function CameraRig({ rig }) {
       const len = Math.hypot(ix, iz);
       if (len > 1) { ix /= len; iz /= len; }
       const speed = k.has('ShiftLeft') || k.has('ShiftRight') ? 11 : 5.2;
-      const sin = Math.sin(yaw.current);
-      const cos = Math.cos(yaw.current);
-      // forward = (-sin yaw, 0, -cos yaw); right = (cos yaw, 0, -sin yaw)
-      const mx = (-sin * iz + cos * ix) * speed;
-      const mz = (-cos * iz - sin * ix) * speed;
+      const camYaw = yaw.current + lookOffset.current;
+      const mv = moveVector(camYaw, ix, iz);
+      const mx = mv.x * speed;
+      const mz = mv.z * speed;
+      lookOffset.current = easeLookOffset(lookOffset.current, step, Math.hypot(ix, iz) > 0.08);
       vel.current.x = THREE.MathUtils.damp(vel.current.x, mx, 8, step);
       vel.current.z = THREE.MathUtils.damp(vel.current.z, mz, 8, step);
       pos.current.x += vel.current.x * step;
@@ -893,9 +895,9 @@ function CameraRig({ rig }) {
       TARGET_POS.copy(pos.current);
       const cp = Math.cos(pitch.current);
       TARGET_LOOK.set(
-        pos.current.x - Math.sin(yaw.current) * cp,
+        pos.current.x - Math.sin(yaw.current + lookOffset.current) * cp,
         pos.current.y + Math.sin(pitch.current),
-        pos.current.z - Math.cos(yaw.current) * cp
+        pos.current.z - Math.cos(yaw.current + lookOffset.current) * cp
       );
     }
     const k2 = 1 - Math.exp(-step * (mode === 'orbit' ? 2.2 : 18));

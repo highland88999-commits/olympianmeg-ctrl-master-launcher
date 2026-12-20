@@ -14,6 +14,8 @@ import { parseDream, directDream } from '@/lib/dream-engine/parser';
 import { COVERAGE, searchLexicon } from '@/lib/dream-engine/lexicon/index';
 import { playSceneSounds } from '@/lib/dream-engine/sound';
 import MuseEngineChat from '@/components/muse/MuseEngineChat';
+import WalkJoystick from '@/components/world/WalkJoystick';
+import { USER_WORLD_INFO_FADE_MS } from '@/lib/world/user-world-controls';
 
 const DreamCanvas = dynamic(() => import('@/components/dream-engine/DreamCanvas'), {
   ssr: false,
@@ -128,7 +130,7 @@ export default function DreamEnginePage() {
             <Orb label="NEW" glyph="↺" onClick={newDream} />
             <Orb label="WRAPS" glyph="◐" active={wrapCycle} onClick={() => { setWrapCycle((w) => !w); setNote(wrapCycle ? 'Wrap cycling off — every part keeps its first wrap.' : 'Wrap cycling on — each part blends to its next wrap on the dream-flow breath.'); }} />
           </>}
-          <Orb label="INFO" glyph="i" active={showInfo} onClick={() => setShowInfo((s) => !s)} />
+          <Orb label="INFO" glyph="i" active={showInfo} onClick={() => { setShowInfo((v) => !v); if (!showInfo) setTimeout(() => setShowInfo(false), USER_WORLD_INFO_FADE_MS); }} />
           <Orb label="FULL" glyph="⛶" active={fullscreen} onClick={toggleFullscreen} />
         </div>
       </header>
@@ -213,10 +215,8 @@ export default function DreamEnginePage() {
       )}
 
       {phase === 'dreaming' && mode === 'walk' && (
-        <div ref={joyBase} className="de-joy"
-          onPointerDown={(e) => { draggingJoy.current = true; joyBase.current?.setPointerCapture?.(e.pointerId); joyMove(e); }}
-          onPointerMove={joyMove} onPointerUp={joyEnd} onPointerCancel={joyEnd} onPointerLeave={joyEnd}>
-          <div ref={joyKnob} className="de-joy-knob" />
+        <div style={{ position: 'absolute', left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 104px)', zIndex: 12 }}>
+          <WalkJoystick size={118} onMove={(x, y) => { rig.current.joyX = x; rig.current.joyY = -y; }} />
         </div>
       )}
 

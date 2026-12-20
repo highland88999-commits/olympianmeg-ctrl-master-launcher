@@ -20,6 +20,9 @@ import * as THREE from 'three';
 import { guardCanvasContext } from '@/lib/scene-context-guard';
 import { lifeSeedFromParams } from '@/lib/world-engine/life-seed';
 import { buildFloraSpecimen, buildFaunaSpecimen } from '@/lib/world-engine/life-render';
+import UserWorldControls from '@/components/world/UserWorldControls';
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import { moveVector, easeLookOffset, dragLook } from '@/lib/world/user-world-controls';
 
 // Terrain palettes mirror lib/world-engine/world-builder.js PALETTES:
 // [low, mid, high, accent].
@@ -65,10 +68,11 @@ function makeNoise2D(seed) {
   return (x, y) => noise(x, y) * 0.6 + noise(x * 2.13, y * 2.13) * 0.28 + noise(x * 4.31, y * 4.31) * 0.12;
 }
 
-export default function StreetLevel({ params }) {
+export default function StreetLevel({ params, storageKey = 'world' }) {
   const mountRef = useRef(null);
   const keysRef = useRef({ fwd: false, back: false, left: false, right: false });
-  const padRef = useRef({ fwd: false, back: false, left: false, right: false });
+  const padRef = useRef({ x: 0, y: 0 });
+  const baseRef = useRef(null);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -187,15 +191,18 @@ export default function StreetLevel({ params }) {
     }
 
     // --- first-person walk: drag to look, keys/pad to move ---
-    const state = { x: 0, z: 14, yaw: Math.PI, pitch: 0 };
+    const state = { x: 0, z: 14, yaw: Math.PI, pitch: 0, lookOffset: 0 };
+    try { const r = JSON.parse(window.localStorage.getItem('uwc:street:' + storageKey) || 'null');
+      if (r && Number.isFinite(r.x) && Number.isFinite(r.z)) { state.x = r.x; state.z = r.z; if (Number.isFinite(r.yaw)) state.yaw = r.yaw; } } catch (err) {}
+    baseRef.current = () => { state.x = 0; state.z = 14; state.yaw = Math.PI; state.lookOffset = 0; state.pitch = 0; };
     let dragging = false, lastX = 0, lastY = 0;
     const el = renderer.domElement;
     el.style.touchAction = 'none';
     const onDown = (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; };
     const onMove = (e) => {
       if (!dragging) return;
-      state.yaw -= (e.clientX - lastX) * 0.005;
-      state.pitch = Math.max(-1.1, Math.min(1.1, state.pitch - (e.clientY - lastY) * 0.005));
+      const look = dragLook(state.lookOffset, state.pitch, e.clientX - lastX, e.clientY - lastY);
+      state.lookOffset = look.offset; state.pitch = look.pitch;
       lastX = e.clientX; lastY = e.clientY;
     };
     const onUp = () => { dragging = false; };
@@ -216,11 +223,15 @@ export default function StreetLevel({ params }) {
       const dt = Math.min(clock.getDelta(), 0.05);
       const keys = keysRef.current, pad = padRef.current;
       const speed = 10 * dt;
-      const sin = Math.sin(state.yaw), cos = Math.cos(state.yaw);
-      if (keys.fwd || pad.fwd) { state.x += -sin * speed; state.z += -cos * speed; }
-      if (keys.back || pad.back) { state.x += sin * speed; state.z += cos * speed; }
-      if (keys.left || pad.left) { state.x += -cos * speed; state.z += sin * speed; }
-      if (keys.right || pad.right) { state.x += cos * speed; state.z += -sin * speed; }
+      const camYaw = state.yaw + state.lookOffset;
+      const joyX = pad.x + (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+      const joyY = pad.y + (keys.fwd ? 1 : 0) - (keys.back ? 1 : 0);
+      const mv = moveVector(camYaw, joyX, joyY);
+      state.x += mv.x * speed; state.z += mv.z * speed;
+      const moving = Math.hypot(joyX, joyY) > 0.08;
+      state.lookOffset = easeLookOffset(state.lookOffset, dt, moving);
+      if (moving) { try { window.localStorage.setItem('uwc:street:' + storageKey, JSON.stringify({ x: state.x, z: state.z, yaw: state.yaw })); } catch (err) {} }
+      const sin = Math.sin(camYaw), cos = Math.cos(camYaw);
       const lim = SIZE / 2 - 6;
       state.x = Math.max(-lim, Math.min(lim, state.x));
       state.z = Math.max(-lim, Math.min(lim, state.z));
@@ -253,36 +264,21 @@ export default function StreetLevel({ params }) {
       renderer.dispose();
       if (el.parentNode === container) container.removeChild(el);
     };
-  }, [params]);
-
-  const padBtn = (key, label, className) => (
-    <button
-      type="button"
-      aria-label={label}
-      className={'min-h-[44px] min-w-[44px] rounded-lg bg-black/55 border border-white/25 text-white text-lg backdrop-blur ' + (className || '')}
-      onPointerDown={(e) => { e.preventDefault(); padRef.current[key] = true; }}
-      onPointerUp={() => { padRef.current[key] = false; }}
-      onPointerLeave={() => { padRef.current[key] = false; }}
-      onPointerCancel={() => { padRef.current[key] = false; }}
-    >
-      {label}
-    </button>
-  );
+  }, [params, storageKey]);
 
   return (
     <div className="relative w-full h-full">
       <div ref={mountRef} className="absolute inset-0" />
-      <div className="absolute bottom-3 right-3 grid grid-cols-3 gap-1.5 w-[148px]">
-        <span />
-        {padBtn('fwd', '↑')}
-        <span />
-        {padBtn('left', '←')}
-        {padBtn('back', '↓')}
-        {padBtn('right', '→')}
+      <UserWorldControls
+        accent="#22d3ee"
+        info="Street level of this world. Joystick walks true — push right to go right, up to go forward. Swipe to look; the view eases back to centre while you move. BASE returns to the landing spot. Your place is saved on this device."
+        onJoystick={(x, y) => { padRef.current = { x, y }; }}
+      />
+      <div style={{ position: 'absolute', right: 12, bottom: 'calc(env(safe-area-inset-bottom,0px) + 104px)', zIndex: 30 }}>
+        <OrbButton accent="#22d3ee" ariaLabel="Return to base landing spot" onClick={() => baseRef.current && baseRef.current()}>
+          <OrbLabel>BASE</OrbLabel>
+        </OrbButton>
       </div>
-      <p className="absolute bottom-3 left-3 text-[11px] text-white/70 bg-black/45 rounded px-2 py-1 backdrop-blur">
-        Drag to look · WASD / arrows / pad to walk
-      </p>
     </div>
   );
 }

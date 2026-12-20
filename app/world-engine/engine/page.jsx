@@ -1,26 +1,18 @@
-// World Engine — 3D engine page: live canvas + circle-orb HUD +
-// library. Walk mode: the Walk orb (or V) dispatches a
-// 'world-engine:toggle-walk' event the engine listens for; the
-// engine answers with 'world-engine:walk-mode' and this page swaps
-// its label. Orbit stays the default.
-//
-// Merlin Dec 19, 2026: HUD is plain circle orbs with labels
-// beneath (Dashboard / Hub / Walk / Generate / Add to Solar
-// System), panels full-width and opaque, master-orb clearance on
-// the right, account/aether panel compact under its own orb.
-// Entering a solar-suite planet that holds a creation lands here
-// with ?seed=… so you walk the generated world itself.
+// World Engine — 3D engine page: live canvas + credit HUD + library.
+// Walk mode: the "🚶 Walk" / "🔄 Orbit" button (or V) dispatches a
+// 'world-engine:toggle-walk' event the engine listens for; the engine
+// answers with 'world-engine:walk-mode' and this page swaps its label
+// and footer hint. Orbit stays the default.
 'use client';
 
 import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
-import CreditsPanel from '@/components/world-engine/CreditsPanel';
 import NeuralBackpack from '@/components/world-engine/NeuralBackpack';
 import AddToSolarSystemButton from '@/components/world-engine/AddToSolarSystemButton';
+import UserWorldControls from '@/components/world/UserWorldControls';
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { useEngineStore } from '@/lib/world-engine/useEngineStore';
-import { readSeed, withSeed } from '@/lib/world-engine/world-seed';
-import { orbFace } from '@/lib/world-engine/wraps';
+import { readSeed } from '@/lib/world-engine/world-seed';
 import { ENGINE_CONTROLS_HINT, ENGINE_WALK_HINT } from '@/lib/world-engine/datasheets/engine';
 
 const WorldCanvas = dynamic(() => import('@/components/world-engine/WorldCanvas'), {
@@ -32,67 +24,24 @@ const WorldCanvas = dynamic(() => import('@/components/world-engine/WorldCanvas'
   ),
 });
 
-function Orb({ href, onClick, face, glyph, label, pressed }) {
-  const inner = (
-    <>
-      <span
-        aria-hidden="true"
-        style={{
-          width: 56, height: 56, borderRadius: '50%', display: 'flex',
-          alignItems: 'center', justifyContent: 'center', fontSize: 20,
-          border: `2px solid ${pressed ? '#7ee787' : 'rgba(0,255,204,0.65)'}`,
-          color: '#fff', ...orbFace(face),
-        }}
-      >
-        {glyph}
-      </span>
-      <span style={{
-        fontSize: 11, fontWeight: 700, letterSpacing: 0.4, color: '#e8f2ff',
-        background: 'rgba(3,6,10,0.85)', borderRadius: 999, padding: '2px 8px',
-        whiteSpace: 'nowrap',
-      }}>
-        {label}
-      </span>
-    </>
-  );
-  const style = {
-    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
-    background: 'none', border: 'none', cursor: 'pointer', padding: 0,
-    textDecoration: 'none', pointerEvents: 'auto',
-  };
-  if (href) return <Link href={href} style={style} aria-label={label}>{inner}</Link>;
-  return (
-    <button type="button" onClick={onClick} style={style} aria-label={label} aria-pressed={pressed}>
-      {inner}
-    </button>
-  );
-}
-
 export default function EnginePage() {
   const [mode, setMode] = useState('orbit');
-  const [showAccount, setShowAccount] = useState(false);
+
+  // ADD TO HUB (Merlin, Nov 27, 2026 — Part 14): the world open in
+  // this engine goes to the hub's orbit rings. Its identity is its
+  // seed (lib/world-engine/world-seed.js) when it has one, else the
+  // unsaved draft. NOTE — circle-orb tension, flagged not hidden:
+  // this is a game screen, where the orb law governs controls, but
+  // this page's existing controls are already rectangular pills
+  // (Dashboard, Walk/Orbit), not orbs — so the Part 12 unified
+  // rectangular .btn follows the page as it is, rather than breaking
+  // either rule silently. Merlin's call whether this page goes orbs.
   const world = useEngineStore((s) => s.world);
-  const setWorldParams = useEngineStore((s) => s.setWorldParams);
   const worldSeed = readSeed(world || {});
-
-  // Planet entry: ?seed=… walks that generated world.
-  useEffect(() => {
-    try {
-      const seed = new URLSearchParams(window.location.search).get('seed');
-      if (seed && seed !== readSeed(useEngineStore.getState().world || {})) {
-        setWorldParams(withSeed(useEngineStore.getState().world || {}, seed));
-      }
-    } catch {
-      // no seed in the link — the saved draft stands
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const engineItem = {
+  const engineHubItem = {
     id: worldSeed ? 'world-seed:' + worldSeed : 'world-draft',
     kind: 'world',
     name: worldSeed ? 'World ' + worldSeed : 'My world',
-    seed: worldSeed || undefined,
     source: 'world-engine:engine',
   };
 
@@ -112,76 +61,45 @@ export default function EnginePage() {
 
   return (
     <>
-      <main className="relative h-dvh w-full overflow-hidden bg-black text-white">
-        <div className="absolute inset-0 z-0">
-          <WorldCanvas />
-        </div>
+    <main className="relative h-dvh w-full overflow-hidden bg-black text-white">
+      <div className="absolute inset-0 z-0">
+        <WorldCanvas />
+      </div>
 
-        {/* HUD: orbs only, right side clear of the master portal. */}
-        <div
-          className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-2"
-          style={{
-            paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
-            paddingLeft: '0.75rem',
-            paddingRight: '6.5rem',
-          }}
-        >
-          <div className="flex items-start gap-3">
-            <Orb href="/world-engine/dashboard" face="dashboard-orb" glyph="▦" label="Dashboard" />
-            <Orb href="/" face="hub-orb" glyph="⌂" label="Hub" />
-          </div>
-          <div className="flex items-start gap-3">
-            <Orb
-              onClick={toggleWalk}
-              face="walk-orb"
-              glyph={mode === 'walk' ? '⟳' : '🚶'}
-              label={mode === 'walk' ? 'Orbit' : 'Walk'}
-              pressed={mode === 'walk'}
-            />
-            <Orb href="/world-engine/architect" face="generate-orb" glyph="✦" label="Generate" />
-            <span className="pointer-events-auto">
-              <AddToSolarSystemButton item={engineItem} />
-            </span>
-          </div>
-        </div>
+      <UserWorldControls
+        accent="#00ffcc"
+        info={mode === 'walk'
+          ? 'Walking your world. Joystick walks true — push right to go right, up to go forward. Swipe to look; the view eases back to centre while you move. BASE returns to where you landed. Your place is saved on this device.'
+          : 'Orbiting your world. Drag to look around it, pinch or scroll to zoom. Tap WALK to land and walk it with the universal controls.'}
+        showJoystick={mode === 'walk'}
+        onJoystick={(x, y) => window.dispatchEvent(new CustomEvent('world-engine:joystick', { detail: { x, y } }))}
+      />
+      <div style={{ position: 'absolute', left: 12, top: 'calc(env(safe-area-inset-top,0px) + 14px)', zIndex: 30, display: 'flex', gap: 10 }}>
+        <OrbButton accent="#00ffcc" href="/world-engine/dashboard" ariaLabel="Back to dashboard"><OrbLabel>DASH</OrbLabel></OrbButton>
+        <OrbButton accent="#00ffcc" active={mode === 'walk'} ariaLabel={mode === 'walk' ? 'Orbit view' : 'Walk this world'} onClick={toggleWalk}>
+          <OrbLabel>{mode === 'walk' ? 'ORBIT' : 'WALK'}</OrbLabel>
+        </OrbButton>
+        {mode === 'walk' && (
+          <OrbButton accent="#00ffcc" ariaLabel="Return to base spawn"
+            onClick={() => window.dispatchEvent(new CustomEvent('world-engine:base'))}><OrbLabel>BASE</OrbLabel></OrbButton>
+        )}
+      </div>
+      <div style={{ position: 'absolute', right: 12, bottom: 'calc(env(safe-area-inset-bottom,0px) + 104px)', zIndex: 30 }}>
+        <AddToSolarSystemButton item={engineHubItem} />
+      </div>
+      
+      <div style={{ position: 'absolute', right: 12, bottom: 'calc(env(safe-area-inset-bottom,0px) + 196px)', zIndex: 30 }}>
+        <NeuralBackpack />
+      </div>
 
-        {/* Account / aether: compact, toggled by its orb, never
-            under the master portal. */}
-        <div
-          className="absolute z-20 flex flex-col items-start gap-2"
-          style={{
-            left: '0.75rem',
-            bottom: 'calc(7rem + env(safe-area-inset-bottom))',
-            maxWidth: 'min(320px, calc(100vw - 7.5rem))',
-          }}
-        >
-          {showAccount && <CreditsPanel />}
-          <Orb
-            onClick={() => setShowAccount((v) => !v)}
-            face="credits-plate"
-            glyph="◉"
-            label="Account"
-            pressed={showAccount}
-          />
-        </div>
-
-        <div
-          className="pointer-events-auto absolute z-20"
-          style={{
-            left: '0.75rem',
-            bottom: 'calc(1rem + env(safe-area-inset-bottom))',
-          }}
-        >
-          <NeuralBackpack />
-        </div>
-
-        <div className="pointer-events-none absolute bottom-6 right-24 z-10 hidden md:block">
-          <p className="font-mono text-[10px] text-gray-300 tracking-widest text-right leading-relaxed bg-black/70 rounded-lg px-2 py-1">
-            {mode === 'walk' ? ENGINE_WALK_HINT : ENGINE_CONTROLS_HINT}
-          </p>
-        </div>
-      </main>
-      <div aria-hidden="true" className="player-clear" />
+      <div className="pointer-events-none absolute bottom-6 right-6 z-10 hidden md:block">
+        <p className="font-mono text-[10px] text-gray-500 tracking-widest text-right leading-relaxed">
+          {mode === 'walk' ? ENGINE_WALK_HINT : ENGINE_CONTROLS_HINT}
+        </p>
+      </div>
+    </main>
+    {/* Safari bottom-bar clearance: blank space under the fixed 3D viewport */}
+    <div aria-hidden="true" className="player-clear" />
     </>
   );
 }
