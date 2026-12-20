@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { formatCents } from '@/lib/persymphony/tickets';
+import { DEMO_SHOW } from '@/lib/persymphony/demo-show';
 import { ARENA_ART } from '../art';
 import { ArenaBand, InstrumentDisc } from '../art.jsx';
 
@@ -74,13 +75,33 @@ export default function TicketsMarketplace() {
         {shows === null && !error && <p className="mt-8 text-zinc-500 text-sm">Loading shows…</p>}
         {shows && shows.length === 0 && (
           <p className="mt-8 text-zinc-500 text-sm">
-            No shows on sale yet. Check back soon — or be the first to{' '}
+            No real shows on sale yet — try the free demo show below, or be the first to{' '}
             <Link href="/persymphony/tickets/create" className="text-[#3a86ff] underline">
               sell tickets
             </Link>
             .
           </p>
         )}
+
+        <Link
+          href="/persymphony/demo"
+          className="mt-6 block rounded-xl border border-amber-400/50 bg-amber-400/[0.06] p-4 active:bg-amber-400/10"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="font-bold truncate">{DEMO_SHOW.title}</h2>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                {DEMO_SHOW.artist} · recorded Creative Commons concert — see what a show looks like
+              </p>
+            </div>
+            <span className="shrink-0 text-[11px] font-black tracking-widest px-2 py-1 rounded-full bg-amber-400 text-black">
+              DEMO
+            </span>
+          </div>
+          <p className="text-xs text-zinc-400 mt-3">
+            <span className="text-white font-semibold">Free</span> demo ticket · not a live artist
+          </p>
+        </Link>
 
         <div className="mt-6 grid gap-3">
           {(shows || []).map((s) => {
