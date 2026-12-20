@@ -36,23 +36,23 @@ function AxGlyph({ size = 14, children }) {
     </svg>
   );
 }
-const GlyphBook = () => (
-  <AxGlyph><path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2Z" /><path d="M12 6v14" /></AxGlyph>
+const GlyphBook = ({ size = 14 }) => (
+  <AxGlyph size={size}><path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2Z" /><path d="M12 6v14" /></AxGlyph>
 );
-const GlyphStudio = () => (
-  <AxGlyph><path d="M4 8h9 M17 8h3 M4 16h3 M11 16h9" /><circle cx="15" cy="8" r="2" /><circle cx="9" cy="16" r="2" /></AxGlyph>
+const GlyphStudio = ({ size = 14 }) => (
+  <AxGlyph size={size}><path d="M4 8h9 M17 8h3 M4 16h3 M11 16h9" /><circle cx="15" cy="8" r="2" /><circle cx="9" cy="16" r="2" /></AxGlyph>
 );
-const GlyphVault = () => (
-  <AxGlyph><rect x="5" y="10.5" width="14" height="9.5" rx="2" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /><circle cx="12" cy="15.2" r="1.4" /></AxGlyph>
+const GlyphVault = ({ size = 14 }) => (
+  <AxGlyph size={size}><rect x="5" y="10.5" width="14" height="9.5" rx="2" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /><circle cx="12" cy="15.2" r="1.4" /></AxGlyph>
 );
-const GlyphHome = () => (
-  <AxGlyph><path d="M4 11 L12 4 L20 11" /><path d="M6.5 9.5V20H17.5V9.5" /></AxGlyph>
+const GlyphHome = ({ size = 14 }) => (
+  <AxGlyph size={size}><path d="M4 11 L12 4 L20 11" /><path d="M6.5 9.5V20H17.5V9.5" /></AxGlyph>
 );
-const GlyphChevronL = () => (
-  <AxGlyph><path d="M14.5 5.5 L8 12 L14.5 18.5" /></AxGlyph>
+const GlyphChevronL = ({ size = 14 }) => (
+  <AxGlyph size={size}><path d="M14.5 5.5 L8 12 L14.5 18.5" /></AxGlyph>
 );
-const GlyphChevronR = () => (
-  <AxGlyph><path d="M9.5 5.5 L16 12 L9.5 18.5" /></AxGlyph>
+const GlyphChevronR = ({ size = 14 }) => (
+  <AxGlyph size={size}><path d="M9.5 5.5 L16 12 L9.5 18.5" /></AxGlyph>
 );
 // Same book glyph as a raw string for the innerHTML-rendered book buttons.
 const BOOK_GLYPH_HTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2Z"/><path d="M12 6v14"/></svg>';
@@ -114,7 +114,7 @@ export default function Alexandria() {
       const vw = window.innerWidth;
       if (pageName === 'studio') carousel.scrollTo({ left: 0, behavior: 'smooth' });
       else if (pageName === 'library') carousel.scrollTo({ left: vw, behavior: 'smooth' });
-      else if (pageName === 'vault') carousel.scrollTo({ left: vw * 2, behavior: 'smooth' });
+      else if (pageName === 'vault' || pageName === 'shelf') window.location.href = '/profile#reader-shelf';
     };
 
     // Start on the library pane.
@@ -193,6 +193,33 @@ export default function Alexandria() {
     });
     on(document.getElementById('searchInput'), 'input', applyFiltersAndRender);
     on(document.getElementById('sortDropdown'), 'change', applyFiltersAndRender);
+
+    // Save a book to Your reading shelf in the one profile. Writes the
+    // same device keys the shelf reads, so it shows under Saved at once.
+    const saveToShelf = (btn) => {
+      const id = btn.getAttribute('data-save-id');
+      const title = btn.getAttribute('data-save-title') || 'Untitled';
+      const author = btn.getAttribute('data-save-author') || 'Unknown';
+      try {
+        let marks = [];
+        try { marks = JSON.parse(localStorage.getItem('reader_vault_bookmarks_v1') || '[]'); } catch { marks = []; }
+        if (!marks.some((b) => String(b.id) === String(id))) marks.push({ id, title, author });
+        localStorage.setItem('reader_vault_bookmarks_v1', JSON.stringify(marks));
+        let vault = null;
+        try { vault = JSON.parse(localStorage.getItem('reader-vault') || 'null'); } catch { vault = null; }
+        if (vault && vault.vault && Array.isArray(vault.vault.saved)
+            && !vault.vault.saved.some((b) => String(b.id) === String(id))) {
+          vault.vault.saved.push({ id, title, author });
+          localStorage.setItem('reader-vault', JSON.stringify(vault));
+        }
+        const lbl = btn.parentElement && btn.parentElement.querySelector('.book-orb-label span'); if (lbl) lbl.textContent = 'Saved';
+        btn.setAttribute('aria-pressed', 'true');
+      } catch { const lbl2 = btn.parentElement && btn.parentElement.querySelector('.book-orb-label span'); if (lbl2) lbl2.textContent = 'Save failed'; }
+    };
+    on(gridRef.current, 'click', (e) => {
+      const saveBtn = e.target.closest('[data-save-id]');
+      if (saveBtn) { e.stopPropagation(); saveToShelf(saveBtn); }
+    });
 
     // Open a book when its cover or button is activated (click or keyboard).
     const openBook = (el) => {
@@ -276,7 +303,14 @@ export default function Alexandria() {
             <div class="book-author">${author}${book.category ? ` · ${escapeHtml(book.category)}` : ''}</div>
             <div class="book-foot">
               <span class="book-price">${displayPrice}</span>
-              <button class="book-btn ${orbitron.className}" data-url="${targetUrl}" style="border-color:${hex};color:${hex};">${BOOK_GLYPH_HTML}<span>Read</span></button>
+              <span class="book-actions">
+                <button class="book-orb read ${orbitron.className}" data-url="${targetUrl}" style="border-color:${hex};color:${hex};" aria-label="Read ${title}">${BOOK_GLYPH_HTML}</button>
+                <span class="book-orb-label">Read</span>
+              </span>
+              <span class="book-actions">
+                <button class="book-orb save ${orbitron.className}" data-save-id="${safeId}" data-save-title="${title}" data-save-author="${author}" aria-label="Save ${title} to your reading shelf" aria-pressed="false">⚑</button>
+                <span class="book-orb-label"><span>Save</span></span>
+              </span>
             </div>
           </div>
         `;
@@ -386,7 +420,6 @@ export default function Alexandria() {
         .carousel-container::-webkit-scrollbar { display: none; }
         .carousel-page { min-width: 100vw; width: 100vw; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; display: flex; flex-direction: column; align-items: center; overflow-y: auto; overflow-x: hidden; position: relative; -webkit-overflow-scrolling: touch; box-sizing: border-box; padding-bottom: calc(2rem + env(safe-area-inset-bottom)); }
         #page-studio { background: rgba(5, 5, 8, 0.95); border-right: 2px solid var(--neon-magenta); }
-        #page-vault { background: rgba(5, 5, 8, 0.95); border-left: 2px solid var(--neon-cyan); }
 
         .hologram-wrapper { width: 100%; height: 100%; min-height: 0; display: flex; flex-direction: column; position: relative; background: var(--bg-obsidian); }
         .hologram-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 15px 5%; padding-top: calc(15px + env(safe-area-inset-top)); background: rgba(12, 12, 18, 0.9); border-bottom: 1px solid rgba(8, 247, 254, 0.2); font-size: clamp(0.7rem, 2vw, 0.9rem); letter-spacing: 2px; z-index: 20; }
@@ -398,7 +431,21 @@ export default function Alexandria() {
         .search-input { flex: 1 1 160px; text-overflow: ellipsis; min-width: 0; min-height: 44px; padding: 0.65rem 1rem; background: #0a0a0c; border: 1px solid #333; border-radius: 6px; color: var(--neon-cyan); font-family: monospace; font-size: 16px; }
         .search-input::placeholder { color: #5a6a70; }
         .sort-select { min-height: 44px; background: #0a0a0c; border: 1px solid #333; color: var(--neon-cyan); padding: 0.65rem 0.75rem; border-radius: 6px; font-size: 0.8rem; }
-        .nav-group { display: flex; gap: 10px; flex-wrap: wrap; }
+        .nav-group { display: flex; gap: 12px; flex-wrap: wrap; padding-right: 84px; }
+        .nav-orb-wrap { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+        .nav-orb { width: 52px; height: 52px; border-radius: 50%; border: 1.5px solid var(--neon-cyan); color: var(--neon-cyan); background-image: linear-gradient(rgba(5,5,8,0.78),rgba(5,5,8,0.86)), url('/textures/alexandria/button-wrap.jpg'); background-size: cover; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+        .nav-orb:active { box-shadow: 0 0 16px rgba(8,247,254,0.6); }
+        .nav-orb-label { font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: #cfe8ec; }
+        .book-actions { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+        .book-orb { width: 52px; height: 52px; border-radius: 50%; border: 1.5px solid var(--neon-cyan); color: var(--neon-cyan); background-image: linear-gradient(rgba(5,5,8,0.78),rgba(5,5,8,0.86)), url('/textures/alexandria/button-wrap.jpg'); background-size: cover; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; font-size: 17px; }
+        .book-orb:active { box-shadow: 0 0 16px rgba(8,247,254,0.6); }
+        .book-orb-label { font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: #cfe8ec; }
+        .nav-orb.studio { background-image: linear-gradient(rgba(5,5,8,0.72),rgba(5,5,8,0.84)), url('/textures/alexandria/orb-studio.jpg'); }
+        .nav-orb.write { background-image: linear-gradient(rgba(5,5,8,0.72),rgba(5,5,8,0.84)), url('/textures/alexandria/orb-write.jpg'); }
+        .nav-orb.shelf { background-image: linear-gradient(rgba(5,5,8,0.72),rgba(5,5,8,0.84)), url('/textures/alexandria/orb-my-shelf.jpg'); }
+        .nav-orb.home { background-image: linear-gradient(rgba(5,5,8,0.72),rgba(5,5,8,0.84)), url('/textures/alexandria/orb-home.jpg'); }
+        .book-orb.read { background-image: linear-gradient(rgba(5,5,8,0.72),rgba(5,5,8,0.84)), url('/textures/alexandria/orb-read.jpg'); }
+        .book-orb.save { background-image: linear-gradient(rgba(5,5,8,0.72),rgba(5,5,8,0.84)), url('/textures/alexandria/orb-save-shelf.jpg'); }
         .nav-btn { background-image: linear-gradient(rgba(5,5,8,0.82),rgba(5,5,8,0.88)), url('/textures/alexandria/button-wrap.jpg'); background-size: cover; border: 1px solid var(--neon-cyan); color: var(--neon-cyan); min-height: 44px; padding: 0.65rem 1.1rem; border-radius: 6px; font-weight: bold; cursor: pointer; transition: background 0.25s, color 0.25s, box-shadow 0.25s; font-size: 0.8rem; letter-spacing: 1px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
         .nav-btn:hover { background: var(--neon-cyan); color: #000; box-shadow: 0 0 15px rgba(8, 247, 254, 0.4); }
         .nav-btn:focus-visible, .page-btn:focus-visible, .book-btn:focus-visible, .search-input:focus-visible, .sort-select:focus-visible, .book-cover:focus-visible { outline: 2px solid var(--neon-cyan); outline-offset: 2px; }
@@ -479,10 +526,10 @@ export default function Alexandria() {
                 </select>
               </div>
               <nav className="nav-group" aria-label="Alexandria sections">
-                <button className={`nav-btn ${orbitron.className}`} style={{ borderColor: 'var(--neon-magenta)', color: 'var(--neon-magenta)' }} onClick={() => window.scrollToPage('studio')}><GlyphStudio />Studio</button>
-                <button className={`nav-btn ${orbitron.className}`} style={{ borderColor: 'var(--neon-gold)', color: 'var(--neon-gold)' }} onClick={() => router.push('/manuscript-forge')}><GlyphStudio />Manuscript Forge</button>
-                <button className={`nav-btn ${orbitron.className}`} onClick={() => window.scrollToPage('vault')}><GlyphVault />Vault</button>
-                <button className={`nav-btn ${orbitron.className}`} onClick={() => router.push('/')} style={{ borderColor: '#ff3366', color: '#ff3366' }}><GlyphHome />Home</button>
+                <span className="nav-orb-wrap"><button className="nav-orb studio" style={{ borderColor: 'var(--neon-magenta)', color: 'var(--neon-magenta)' }} onClick={() => window.scrollToPage('studio')} aria-label="Publisher studio"><GlyphStudio size={20} /></button><span className="nav-orb-label">Studio</span></span>
+                <span className="nav-orb-wrap"><button className="nav-orb write" style={{ borderColor: 'var(--neon-gold)', color: 'var(--neon-gold)' }} onClick={() => router.push('/manuscript-forge')} aria-label="Write a book in Manuscript Forge"><GlyphBook size={20} /></button><span className="nav-orb-label">Write</span></span>
+                <span className="nav-orb-wrap"><button className="nav-orb shelf" onClick={() => router.push('/profile#reader-shelf')} aria-label="Your reading shelf in your profile"><GlyphVault size={20} /></button><span className="nav-orb-label">My Shelf</span></span>
+                <span className="nav-orb-wrap"><button className="nav-orb home" onClick={() => router.push('/')} style={{ borderColor: '#ff3366', color: '#ff3366' }} aria-label="Home"><GlyphHome size={20} /></button><span className="nav-orb-label">Home</span></span>
               </nav>
             </header>
 
@@ -493,8 +540,8 @@ export default function Alexandria() {
             </div>
 
             <section className="hero-text-section">
-              <h1 className={orbitron.className}>The Indestructible<br />Archive</h1>
-              <p>Bound geometries generated from the Nexus Codex. Direct, decentralized distribution — every book a world of its own.</p>
+              <h1 className={orbitron.className}>Alexandria<br />Library</h1>
+              <p>Find a book, read it here, and save it to your reading shelf in your profile. Authors keep 97% of every sale.</p>
             </section>
 
             <main className="library-container">
@@ -507,21 +554,12 @@ export default function Alexandria() {
             </main>
           </div>
 
-          <div className="carousel-page" id="page-vault" aria-label="Reader vault">
-            <div className="hologram-wrapper">
-              <div className={`hologram-header ${orbitron.className}`} style={{ color: 'var(--neon-cyan)' }}>
-                <button className={`nav-btn ${orbitron.className}`} onClick={() => window.scrollToPage('library')}><GlyphBook />Back to Library</button>
-                <span>Reader Vault</span>
-              </div>
-              <iframe id="iframe-vault" className="hologram-frame" src="/vault" title="Reader Vault"></iframe>
-            </div>
-          </div>
         </div>
 
         <div className="global-footer">
-          <span>Hardcopy publisher contracts welcome · Authors keep 97% · Olympus 3% + $1 per sale</span>
+          <span>Authors keep 97% · Olympus 3% + $1 per sale · Saved books live on your reading shelf</span>
         </div>
-        <div className="swipe-hint" id="swipeHint">← Swipe to explore Studio and Vault →</div>
+        <div className="swipe-hint" id="swipeHint">← Swipe for the Publisher Studio · My Shelf is in your profile</div>
       </div>
     </>
   );

@@ -48,6 +48,7 @@ import PublicProfile from '@/components/profile/PublicProfile';
 import { PROFILE_SECTIONS } from '@/lib/profile/unified';
 import MyShelf from '@/components/profile/MyShelf';
 import MyGreetingShelf from '@/components/greeting-globes/MyGreetingShelf';
+import ReaderShelf from '@/components/profile/ReaderShelf';
 import ConnectMuseButton from '@/components/muse-connector/ConnectMuseButton';
 import PressGlowStyle from '@/components/wallet/PressGlowStyle';
 import { supabase } from '@/lib/supabase';
@@ -742,6 +743,11 @@ export default function ProfilePage() {
             shareable with a friend; a shared globe saved from a
             link lands here too, with a copy-share-link control. */}
         <div id="greeting-globes" className="scroll-mt-24"><MyGreetingShelf /></div>
+
+        {/* Your reading shelf — the Alexandria Reader Vault as a
+            section of the one profile (Merlin, Dec 19). Same device
+            data, plain words, Browse/Saved inside the shelf. */}
+        <div id="reader-shelf" className="scroll-mt-24"><ReaderShelf /></div>
 
         <p className="text-[11px] text-neutral-600 text-center px-6">
           This profile lives in your browser on this device. It travels with you

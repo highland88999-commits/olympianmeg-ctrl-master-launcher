@@ -218,7 +218,7 @@ export default function PublisherStudio() {
             document.getElementById('terminal-overlay').style.display = 'none';
             return alert("Publishing failed — your book was not saved. Check your connection and try again.");
         }
-        document.getElementById('term-text').innerHTML = `> SUCCESS. CODEX BOUND.<br><span style="color:#0f0;">ARTIFACT IS NOW LIVE IN ALEXANDRIA.</span><br><br><a href="/alexandria" onclick="if(window.parent&&window.parent.scrollToPage){event.preventDefault();window.parent.scrollToPage('library');}" style="color:var(--neon-cyan);">Open the Library &rarr;</a>`;
+        document.getElementById('term-text').innerHTML = `> Done. Your book is now in the Alexandria library.<br><span style="color:#0f0;">Readers can find it, read it, and save it to their shelf.</span><br><br><a href="/alexandria" onclick="if(window.parent&&window.parent.scrollToPage){event.preventDefault();window.parent.scrollToPage('library');}" style="color:var(--neon-cyan);">Open the Library &rarr;</a>`;
     };
   }
 
@@ -333,7 +333,7 @@ export default function PublisherStudio() {
 
               <div className="forge-section" style={{borderColor: 'var(--neon-gold)', background: 'rgba(255,215,0,0.05)'}}>
                   <div className="section-title" style={{color: 'var(--neon-gold)'}}>4. THE SYNTHESIZER</div>
-                  <button className="action-btn" id="initBtn">MINT TO ALEXANDRIA</button>
+                  <button className="action-btn" id="initBtn">Publish to Alexandria</button>
               </div>
             </div>
 

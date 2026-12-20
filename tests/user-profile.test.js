@@ -1,37 +1,26 @@
-// tests/user-profile.test.js
-// Headless tests for the Reader Vault module. Run: node tests/user-profile.test.js
-// (from the repo root). No browser, no network.
+// tests/user-profile.test.js — Reader shelf in the ONE profile.
+// Run: node tests/user-profile.test.js (from repo root).
 import { readFileSync } from 'fs';
-
-const src = readFileSync('app/user-profile/page.jsx', 'utf8');
-
-let passed = 0;
-let failed = 0;
-function t(name, cond) {
-  if (cond) { passed++; }
-  else { failed++; console.error(`FAIL: ${name}`); }
-}
-
-// --- content ---
-t('renders the Reader Vault header', /Reader Vault/.test(src));
-t('has reader alias editing', /Reader alias/.test(src));
-t('has reader bio editing', /Reader bio/.test(src));
-t('has avatar upload', /Upload profile picture/.test(src));
-t('has all three vault tabs with honest labels', /label: 'Library'/.test(src) && /label: 'Borrowed'/.test(src) && /label: 'Saved'/.test(src));
-t('can add artifacts', /\+ Add/.test(src));
-t('borrowed tab tracks due dates, not rentals', /Due back in/.test(src) && /Due in \(days\)/.test(src));
-t('no fake ownership or rental claims', !/Permanent Asset/.test(src) && !/Time-Locked Rental/.test(src) && !/Active Rentals/.test(src) && !/left on rental/.test(src));
-t('profile and vault persist locally', /reader-vault/.test(src));
-t('hero is a local canvas starfield', /getContext\('2d'\)/.test(src));
-
-// --- audit: telemetry, secrets, and external requests must not ship ---
-t('no central_telemetry', !/central_telemetry/.test(src));
-t('no ipify', !/ipify/.test(src));
-t('no supabase client or auth flow', !/supabase/i.test(src));
-t('no hardcoded tracking keys', !/logBrainAction|track_ping|nexus_visitor_id|createClient|eyJhbGciOi/.test(src));
-t('no file.garden video', !/file\.garden/.test(src));
-t('no external URLs at all', !/https?:\/\//.test(src));
-t('no source contact email', !/stakeme10000/.test(src));
-
+const shelf = readFileSync('components/profile/ReaderShelf.jsx', 'utf8');
+const lib = readFileSync('lib/profile/reader-shelf.js', 'utf8');
+const redirect = readFileSync('app/user-profile/page.jsx', 'utf8');
+const vault = readFileSync('app/vault/page.tsx', 'utf8');
+let passed = 0, failed = 0;
+const t = (name, cond) => { if (cond) passed++; else { failed++; console.error(`FAIL: ${name}`); } };
+t('old route redirects to one profile', /ProfileRedirect/.test(redirect));
+t('vault redirects to reading shelf', /ProfileRedirect/.test(vault));
+t('plain heading', /Your reading shelf/.test(shelf));
+t('reading name editing', /Reading name/.test(shelf));
+t('about you editing', /About you/.test(shelf));
+t('avatar upload', /Upload profile picture/.test(shelf));
+t('all shelf tabs plain', /label: 'Library'/.test(lib) && /label: 'Borrowed'/.test(lib) && /label: 'Saved'/.test(lib));
+t('browse inside shelf', /Browse/.test(shelf) && /Search the library/.test(shelf));
+t('can add books', /Add book/.test(shelf));
+t('borrowed due dates plain', /Due back in/.test(lib) && /Due back in \(days\)/.test(shelf));
+t('remove has undo', /Undo/.test(shelf));
+t('no jargon', !/Anonymous Node|Network Alias|Bio Matrix|INITIALIZE CODEX|Reader Vault/.test(shelf));
+t('data keys preserved', /'reader-vault'/.test(lib) && /reader_vault_bookmarks_v1/.test(lib));
+t('private by default stated', /private unless you share/.test(shelf));
+t('no external URLs', !/https?:\/\//.test(shelf));
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

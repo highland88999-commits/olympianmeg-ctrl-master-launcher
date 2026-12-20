@@ -25,6 +25,8 @@ export default function ArtifactReader() {
   const [page, setPage] = useState(0);
   const [selectorOpen, setSelectorOpen] = useState(false);
   const [fontIx, setFontIx] = useState(1);
+  const [shelfSaved, setShelfSaved] = useState(false);
+  const [bookId, setBookId] = useState('');
   const pageRef = useRef(0);
 
   // Reader pages: house book = its 23 pages exactly (cover is page 1).
@@ -34,6 +36,13 @@ export default function ArtifactReader() {
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
     const codexId = urlParams.get('id');
+    if (codexId) {
+      setBookId(codexId);
+      try {
+        const marks = JSON.parse(localStorage.getItem('reader_vault_bookmarks_v1') || '[]');
+        if (marks.some((b) => String(b.id) === String(codexId))) setShelfSaved(true);
+      } catch (e) {}
+    }
     const houseBook = codexId ? houseBookById(codexId) : null;
     if (houseBook) {
       // Free house artifact: loads AS the Alexandria reader, no sign-in,
@@ -134,6 +143,26 @@ export default function ArtifactReader() {
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  // Save this book to Your reading shelf in the one profile.
+  const saveToShelf = () => {
+    if (!bookId) return;
+    const entry = { id: String(bookId), title: meta.title || 'Untitled', author: meta.author || 'Unknown' };
+    try {
+      let marks = [];
+      try { marks = JSON.parse(localStorage.getItem('reader_vault_bookmarks_v1') || '[]'); } catch (e) { marks = []; }
+      if (!marks.some((b) => String(b.id) === entry.id)) marks.push(entry);
+      localStorage.setItem('reader_vault_bookmarks_v1', JSON.stringify(marks));
+      let vault = null;
+      try { vault = JSON.parse(localStorage.getItem('reader-vault') || 'null'); } catch (e) { vault = null; }
+      if (vault && vault.vault && Array.isArray(vault.vault.saved)
+          && !vault.vault.saved.some((b) => String(b.id) === entry.id)) {
+        vault.vault.saved.push(entry);
+        localStorage.setItem('reader-vault', JSON.stringify(vault));
+      }
+      setShelfSaved(true);
+    } catch (e) {}
+  };
+
   const cycleFont = () => {
     const n = (fontIx + 1) % FONT_SCALES.length;
     setFontIx(n);
@@ -202,6 +231,14 @@ export default function ArtifactReader() {
             <div className="orb-wrap">
               <button className="orb gold" onClick={() => goTo(0)} aria-label="Back to start" style={playbookWrapStyle('cover-plate')}>|◀</button>
               <span className="orb-label">Start</span>
+            </div>
+            <div className="orb-wrap">
+              <button className="orb" onClick={saveToShelf} aria-label="Save this book to your reading shelf" aria-pressed={shelfSaved}>⚑</button>
+              <span className="orb-label">{shelfSaved ? 'Saved' : 'Save'}</span>
+            </div>
+            <div className="orb-wrap">
+              <a className="orb" href="/profile#reader-shelf" aria-label="Your reading shelf" style={{ textDecoration: 'none' }}>▤</a>
+              <span className="orb-label">My Shelf</span>
             </div>
           </div>
         )}

@@ -266,6 +266,7 @@ export default function ManuscriptForgePage() {
             {words.toLocaleString()} words &middot; ~{readingMinutes(words)} min read &middot; {savedAt ? 'saved on this device' : 'unsaved'}
           </div>
           <Orb label="Alexandria" icon={IC.book} wrap="alexandria-orb" size={44} href="/alexandria" title="Open the Alexandria library" />
+          <Orb label="My Shelf" icon={IC.book} wrap="alexandria-orb" size={44} href="/profile#reader-shelf" title="Your reading shelf in your profile" />
         </header>
 
         <div className="flex-1 flex flex-col md:flex-row min-h-0">
