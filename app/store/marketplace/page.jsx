@@ -7,11 +7,13 @@
 // goes through the record-priced custom buy route (see
 // components/store/CreationCard.jsx); prices are always re-derived
 // server-side from the creation record.
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { HermesLoader } from '@/components/hermes-ui/HermesUi';
 import ShareButton from '@/components/store/ShareButton';
 import CreationCard from '@/components/store/CreationCard';
+import StoreOrb from '@/components/store/StoreOrb';
+import { wrapBackground } from '@/lib/store/wraps';
 import {
   marketplaceShareUrl,
   marketplaceShareTitle,
@@ -22,35 +24,32 @@ function MarketplaceInner() {
   const [creations, setCreations] = useState(null);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        const res = await fetch('/api/store/creations?limit=100', { cache: 'no-store' });
-        const data = await res.json();
-        if (!alive) return;
-        if (!res.ok || !data.ok) {
-          setCreations([]);
-          setError('Could not load the marketplace right now. Please try again later.');
-          return;
-        }
-        setCreations(data.creations || []);
-      } catch {
-        if (alive) {
-          setCreations([]);
-          setError('Could not reach the store right now. Please try again later.');
-        }
+  const load = useCallback(async () => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 12000);
+    try {
+      const res = await fetch('/api/store/creations?limit=100', { cache: 'no-store', signal: ctrl.signal });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setCreations([]);
+        setError('Could not load the marketplace right now. Tap Retry.');
+        return;
       }
-    })();
-    return () => { alive = false; };
+      setError('');
+      setCreations(data.creations || []);
+    } catch {
+      setCreations([]);
+      setError('The marketplace took too long to answer. Tap Retry.');
+    } finally { clearTimeout(timer); }
   }, []);
+  useEffect(() => { load(); }, [load]);
 
   return (
     <div
       className="min-h-dvh bg-[#06070d] text-white"
       style={{ paddingBottom: 'max(5.5rem, calc(env(safe-area-inset-bottom) + 4.5rem))' }}
     >
-      <header className="sticky top-0 z-50 border-b border-amber-300/20 bg-[#06070d]/90 backdrop-blur">
+      <header className="sticky top-0 z-50 border-b border-amber-300/20 bg-[#06070d]">
         <div className="relative mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
           <Link href="/store" className="text-sm text-slate-300 hover:text-white">← Store</Link>
           <h1 className="text-lg font-bold tracking-wide">Creator Marketplace</h1>
@@ -65,15 +64,22 @@ function MarketplaceInner() {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-8">
-        <p className="mb-6 max-w-2xl text-sm text-slate-400">
+        <div className="mb-6 rounded-xl border border-white/15 p-4" style={wrapBackground('marketplace-hero')}>
+        <div style={{display:'flex',gap:14,flexWrap:'wrap'}}>
+          <StoreOrb glyph="🛒" label="Store" href="/store" />
+          <StoreOrb glyph="✏️" label="Design yours" href="/store/custom" />
+          <StoreOrb glyph="↻" label="Retry" onClick={() => { setCreations(null); load(); }} />
+        </div>
+        <p className="mt-3 max-w-2xl text-sm text-slate-300">
           Every design here was made by a member of the community in the{' '}
           <Link href="/store/custom" className="text-amber-300 underline">Custom Designer</Link>.
           Each sale pays the creator their markup — the price you see is the price you pay,
-          printed on demand and made when you order.
+          printed on demand and made when you order. Card checkout opens fully once payment setup finishes (pending ID, paying Monday).
         </p>
+        </div>
 
         {error && (
-          <div className="mb-6 rounded-xl border border-red-400/50 bg-red-400/10 px-4 py-4 text-sm text-red-200">
+          <div className="mb-6 rounded-xl border border-red-400/50 bg-[#2a0f0f] px-4 py-4 text-sm text-red-200">
             {error}
           </div>
         )}
@@ -81,15 +87,10 @@ function MarketplaceInner() {
         {creations === null ? (
           <HermesLoader label="Loading the marketplace" />
         ) : creations.length === 0 && !error ? (
-          <div className="rounded-xl border border-white/15 bg-white/5 px-4 py-6 text-sm text-slate-300">
+          <div className="rounded-xl border border-white/15 bg-[#120d26] px-4 py-6 text-sm text-slate-300">
             <p>No community creations yet — be the first.</p>
             <p className="mt-3">
-              <Link
-                href="/store/custom"
-                className="inline-flex items-center justify-center rounded-xl bg-amber-300 px-4 py-3 font-semibold text-black transition hover:bg-amber-200"
-              >
-                Design your own product
-              </Link>
+              <StoreOrb glyph="✏️" label="Design yours" href="/store/custom" />
             </p>
           </div>
         ) : (

@@ -26,7 +26,7 @@ import { NextResponse } from 'next/server';
 import { apiGuard } from '@/lib/api-guard';
 import { listCreationRecords } from '@/lib/store/custom-creations';
 import { creationCardsFromRecords, publicCreatorLabel } from '@/lib/store/creator-pages';
-import { getCatalog, getProductImage } from '@/lib/store-printful';
+import { peekCatalog, getProductImage } from '@/lib/store-printful';
 import { getServiceClient } from '@/lib/economy/supabase';
 
 export const dynamic = 'force-dynamic';
@@ -65,7 +65,7 @@ async function catalogImagesById(neededIds) {
   const byId = new Map();
   const pending = new Set();
   try {
-    const cards = await getCatalog();
+    const cards = peekCatalog() || []; // never block marketplace on harvest
     for (const card of cards || []) {
       if (!card || !card.id) continue;
       const bare = String(card.id).replace(/^pf_/, '');

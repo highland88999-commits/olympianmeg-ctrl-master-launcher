@@ -17,6 +17,7 @@
 //     canonical store URL (lib/store/share.js), like every other
 //     product in the store.
 import { useEffect, useState } from 'react';
+import { wrapBackground } from '@/lib/store/wraps';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { HermesPanelTexture } from '@/components/hermes-ui/HermesUi';
@@ -101,7 +102,7 @@ export default function CreationCard({ creation, showCreator = true }) {
   };
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-white/5">
+    <div className="flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#120d26]">
       <Link href={creation.storePath} aria-label={`View ${creation.name} in the store`}>
         {/* Kaleidoscope stage (Merlin, 2026-10-20): same treatment as the
             catalog cards — image inset on a kaleidoscope in the
@@ -116,7 +117,7 @@ export default function CreationCard({ creation, showCreator = true }) {
               loading="lazy"
             />
           ) : (
-            <div className="flex aspect-square h-full w-full items-center justify-center rounded-xl bg-black/40 text-5xl shadow-2xl">
+            <div className="flex aspect-square h-full w-full items-center justify-center rounded-xl bg-black text-5xl shadow-2xl">
               🧥
             </div>
           )}

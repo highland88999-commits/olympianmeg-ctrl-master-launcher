@@ -51,6 +51,8 @@
 //                creation record), including the creator's one-time
 //                first copy at the base price, and View in Store.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import StoreOrb from '@/components/store/StoreOrb';
+import { wrapBackground } from '@/lib/store/wraps';
 import Link from 'next/link';
 import {
   CUSTOM_PRODUCTS,
@@ -608,16 +610,17 @@ export default function CustomProductPage() {
       />
       <div className="mx-auto max-w-2xl px-4 pt-6">
         {/* header */}
-        <div className="mb-6 flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-2xl font-bold">Design Your Own</h1>
-            <p className="mt-1 text-sm text-slate-400">
-              Pick a product, upload your graphic, place it, and we&apos;ll make it real.
-            </p>
+        <div className="mb-6 rounded-xl border border-white/15 p-4" style={wrapBackground('custom-hero')}>
+          <h1 className="text-2xl font-bold">Design Your Own</h1>
+          <p className="mt-1 text-sm text-slate-300">
+            Pick a product, upload your graphic, place it, and we&apos;ll make it real.
+            Card checkout opens fully once payment setup finishes (pending ID, paying Monday) — designing and listing work now.
+          </p>
+          <div style={{display:'flex',gap:14,flexWrap:'wrap',marginTop:12}}>
+            <StoreOrb glyph="🛒" label="Store" href="/store" />
+            <StoreOrb glyph="🏪" label="Marketplace" href="/store/marketplace" />
+            <StoreOrb glyph="💰" label="Sell yours" href="/store/marketplace" />
           </div>
-          <Link href="/store" className="shrink-0 rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-300">
-            ← Store
-          </Link>
         </div>
 
         {/* steps */}
@@ -625,8 +628,8 @@ export default function CustomProductPage() {
           {STEPS.map((s, i) => (
             <div key={s} className={cx(
               'min-w-0 flex-1 rounded-lg px-2 py-2 text-center text-xs font-semibold uppercase tracking-wider',
-              i === step ? 'bg-amber-400/20 text-amber-300' :
-              i < step ? 'bg-white/10 text-slate-300' : 'bg-white/5 text-slate-500'
+              i === step ? 'bg-[#3a2c08] text-amber-300' :
+              i < step ? 'bg-[#14241a] text-slate-300' : 'bg-[#0d1a14] text-slate-500'
             )}>
               {i + 1}. {s}
             </div>
@@ -634,7 +637,7 @@ export default function CustomProductPage() {
         </div>
 
         {error && (
-          <div className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+          <div className="mb-4 rounded-xl border border-red-500/30 bg-[#2a0f0f] px-4 py-3 text-sm text-red-200">
             {error}
           </div>
         )}
@@ -651,8 +654,8 @@ export default function CustomProductPage() {
                   className={cx(
                     'rounded-xl border px-3 py-3 text-left transition-colors',
                     p.key === productKey
-                      ? 'border-amber-400 bg-amber-400/10'
-                      : 'border-white/15 bg-white/5 hover:border-white/30'
+                      ? 'border-amber-400 bg-[#2a2008]'
+                      : 'border-white/15 bg-[#0d1a14] hover:border-white/30'
                   )}
                 >
                   <div className="text-2xl">{p.emoji}</div>
@@ -673,7 +676,7 @@ export default function CustomProductPage() {
               onClick={() => pickFileFor(firstKey)}
               className={cx(
                 'cursor-pointer rounded-2xl border-2 border-dashed p-10 text-center transition-colors',
-                dragOver ? 'border-amber-400 bg-amber-400/10' : 'border-white/20 bg-white/5'
+                dragOver ? 'border-amber-400 bg-[#2a2008]' : 'border-white/20 bg-[#0d1a14]'
               )}
             >
               {primaryDesign ? (
@@ -742,7 +745,7 @@ export default function CustomProductPage() {
                       onClick={() => setActiveKey(p.key)}
                       className={cx(
                         'flex-1 rounded-lg border px-3 py-2 text-left',
-                        isActive ? 'border-amber-400 bg-amber-400/10' : 'border-white/15 bg-white/5'
+                        isActive ? 'border-amber-400 bg-[#2a2008]' : 'border-white/15 bg-[#0d1a14]'
                       )}
                     >
                       <div className="text-sm font-semibold">{p.label}</div>
@@ -755,14 +758,14 @@ export default function CustomProductPage() {
 
             {/* per-placement graphic choice for non-primary placements */}
             {multi && activePlacement && activePlacement.key !== firstKey && (
-              <div className="mb-4 rounded-xl border border-white/15 bg-white/5 p-4">
+              <div className="mb-4 rounded-xl border border-white/15 bg-[#0d1a14] p-4">
                 <div className="text-sm font-semibold text-slate-200">{activePlacement.label} graphic</div>
                 <div className="mt-3 grid grid-cols-2 gap-2">
                   <button
                     onClick={() => setReuse((prev) => ({ ...prev, [activePlacement.key]: firstKey }))}
                     className={cx(
                       'rounded-lg border px-3 py-2 text-sm',
-                      activeIsReuse ? 'border-amber-400 bg-amber-400/10 text-amber-200' : 'border-white/15 text-slate-300'
+                      activeIsReuse ? 'border-amber-400 bg-[#2a2008] text-amber-200' : 'border-white/15 text-slate-300'
                     )}
                   >
                     Same as {labelOf(firstKey).toLowerCase()}
@@ -775,7 +778,7 @@ export default function CustomProductPage() {
                     })}
                     className={cx(
                       'rounded-lg border px-3 py-2 text-sm',
-                      !activeIsReuse ? 'border-amber-400 bg-amber-400/10 text-amber-200' : 'border-white/15 text-slate-300'
+                      !activeIsReuse ? 'border-amber-400 bg-[#2a2008] text-amber-200' : 'border-white/15 text-slate-300'
                     )}
                   >
                     Different graphic
@@ -789,7 +792,7 @@ export default function CustomProductPage() {
                     onClick={() => pickFileFor(activePlacement.key)}
                     className={cx(
                       'mt-3 cursor-pointer rounded-xl border-2 border-dashed p-6 text-center transition-colors',
-                      dragOver ? 'border-amber-400 bg-amber-400/10' : 'border-white/20 bg-white/5'
+                      dragOver ? 'border-amber-400 bg-[#2a2008]' : 'border-white/20 bg-[#0d1a14]'
                     )}
                   >
                     <div className="text-3xl">🎨</div>
@@ -905,7 +908,7 @@ export default function CustomProductPage() {
                 exported print file). On the hoodie these live on the
                 front record, so they apply once to the front+pocket
                 pair; the back has its own. */}
-            <div className="mt-5 rounded-xl border border-white/15 bg-white/5 p-4">
+            <div className="mt-5 rounded-xl border border-white/15 bg-[#0d1a14] p-4">
               <div className="text-sm font-semibold text-slate-200">Design settings</div>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button
@@ -915,7 +918,7 @@ export default function CustomProductPage() {
                   className={cx(
                     'rounded-lg border px-3 py-2 text-sm disabled:opacity-40',
                     designSettings(activeDesign).flipX
-                      ? 'border-amber-400 bg-amber-400/10 text-amber-200'
+                      ? 'border-amber-400 bg-[#2a2008] text-amber-200'
                       : 'border-white/15 text-slate-300'
                   )}
                 >
@@ -928,7 +931,7 @@ export default function CustomProductPage() {
                   className={cx(
                     'rounded-lg border px-3 py-2 text-sm disabled:opacity-40',
                     designSettings(activeDesign).flipY
-                      ? 'border-amber-400 bg-amber-400/10 text-amber-200'
+                      ? 'border-amber-400 bg-[#2a2008] text-amber-200'
                       : 'border-white/15 text-slate-300'
                   )}
                 >
@@ -969,7 +972,7 @@ export default function CustomProductPage() {
                       className={cx(
                         'rounded-lg border px-2 py-2 text-sm disabled:opacity-40',
                         designSettings(activeDesign).fill === mode
-                          ? 'border-amber-400 bg-amber-400/10 text-amber-200'
+                          ? 'border-amber-400 bg-[#2a2008] text-amber-200'
                           : 'border-white/15 text-slate-300'
                       )}
                     >
@@ -1030,7 +1033,7 @@ export default function CustomProductPage() {
             </div>
             {/* markup — the creator sets their cut before the creation
                 goes into the store (Merlin's creator marketplace) */}
-            <div className="mt-5 rounded-xl border border-white/15 bg-white/5 p-4">
+            <div className="mt-5 rounded-xl border border-white/15 bg-[#0d1a14] p-4">
               <div className="text-sm font-semibold text-slate-200">Sell it in the store</div>
               <p className="mt-1 text-xs text-slate-400">
                 Your creation goes into the store at the base price plus your markup.
@@ -1115,7 +1118,7 @@ export default function CustomProductPage() {
                 className="mx-auto mt-4 w-full max-w-sm rounded-2xl border border-white/15"
               />
             ) : (
-              <div className="mx-auto mt-4 flex aspect-square w-full max-w-sm items-center justify-center rounded-2xl border border-white/15 bg-white/5 text-slate-500">
+              <div className="mx-auto mt-4 flex aspect-square w-full max-w-sm items-center justify-center rounded-2xl border border-white/15 bg-[#0d1a14] text-slate-500">
                 Mockup on its way — check the store in a minute.
               </div>
             )}
@@ -1134,7 +1137,7 @@ export default function CustomProductPage() {
                 size="lg"
               />
               {/* pricing breakdown — all figures server-computed at creation */}
-              <div className="space-y-1 rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-left text-sm">
+              <div className="space-y-1 rounded-xl border border-white/15 bg-[#0d1a14] px-4 py-3 text-left text-sm">
                 <div className="flex justify-between text-slate-400">
                   <span>Base price</span><span>CA${result.baselinePriceCad ?? product.priceCad}</span>
                 </div>

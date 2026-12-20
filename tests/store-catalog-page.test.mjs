@@ -1,0 +1,14 @@
+import assert from 'node:assert';
+import { clampPage, filterCards, pageCards } from '../lib/store/catalog-page.js';
+import { STORE_WRAPS } from '../lib/store/wraps.js';
+assert.deepEqual(clampPage(-5,999),{offset:0,limit:100});
+assert.deepEqual(clampPage('x','y'),{offset:0,limit:60});
+const cards=[{name:'Gold Hoodie',category:'Hoodies'},{name:'Blue Mug',category:'Mugs'},{name:'Gold Mug',category:'Mugs'}];
+assert.equal(filterCards(cards,{search:'gold'}).length,2);
+assert.equal(filterCards(cards,{category:'Mugs'}).length,2);
+assert.equal(filterCards(cards,{search:'gold',category:'Mugs'}).length,1);
+const p=pageCards(cards,0,2); assert.equal(p.hasMore,true); assert.equal(p.nextOffset,2); assert.equal(p.total,3);
+assert.equal(pageCards(cards,2,2).hasMore,false);
+assert.equal(STORE_WRAPS.length,14);
+assert.equal(new Set(STORE_WRAPS.map(w=>w.id)).size,14);
+console.log('store-catalog-page ok');

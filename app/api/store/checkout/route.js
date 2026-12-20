@@ -34,7 +34,7 @@ import { NextResponse } from 'next/server';
 import { getUserFromRequest as getGoldUser } from '@/lib/economy/auth';
 import { getServiceClient } from '@/lib/economy/supabase';
 import { applyGoldCheckout } from '@/lib/economy/checkout';
-import { getCatalog, getProductVariants } from '@/lib/store-printful';
+import { getProductCard, getProductVariants } from '@/lib/store-printful';
 import { encodeStoreCogsLines } from '@/lib/affiliates/costs';
 import { hoodieDiscountCapForOrder, MAX_QTY_PER_LINE } from '@/lib/gold/store-discount';
 import { apiGuard } from '@/lib/api-guard';
@@ -85,8 +85,8 @@ async function resolveLine(productId, productName, size) {
   }
   const syncId = m[1];
 
-  const cards = await getCatalog();
-  const card = (cards || []).find((c) => c && c.id === `pf_${syncId}`);
+  // Direct lookup (cache or one detail call) — never the full harvest.
+  const card = await getProductCard(syncId);
   if (!card) {
     const e = new Error('That product is not available right now.');
     e.status = 400;
