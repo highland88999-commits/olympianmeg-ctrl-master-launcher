@@ -45,7 +45,7 @@ export default function CurrencyTiles({ balances, reasons, loading = false, comp
       role="list" aria-label="All currency balances"
       style={{
         display: 'grid', gap: '0.6rem',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(min(160px, 100%), 1fr))',
       }}
     >
       {tiles.map((tile) => (
@@ -63,7 +63,7 @@ export default function CurrencyTiles({ balances, reasons, loading = false, comp
         >
           <TileIcon tile={tile} />
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: '0.68rem', letterSpacing: '0.12em', textTransform: 'uppercase', color: '#8b91a8' }}>
+            <div style={{ fontSize: '0.68rem', letterSpacing: '0.08em', textTransform: 'uppercase', color: '#8b91a8', overflowWrap: 'anywhere', lineHeight: 1.3 }}>
               {tile.label} · {tile.unit}
             </div>
             <div

@@ -15,10 +15,18 @@ import { useBackpack } from '@/lib/backpack/store';
 async function authed(path, opts = {}) {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.access_token) throw new Error('Sign in to view your wallet.');
-  const res = await fetch(path, {
-    ...opts,
-    headers: { ...(opts.headers || {}), Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
-  });
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 12000);
+  let res;
+  try {
+    res = await fetch(path, {
+      ...opts, signal: ctrl.signal,
+      headers: { ...(opts.headers || {}), Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
+    });
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw new Error('The wallet took too long to answer. Nothing moved — try again.');
+    throw e;
+  } finally { clearTimeout(timer); }
   const data = await res.json().catch(() => ({}));
   if (!data.ok) throw new Error(data.error || 'Request failed.');
   return data;
@@ -54,7 +62,13 @@ const PENDING_STATUS = {
 const PENDING_STATUSES = Object.keys(PENDING_STATUS);
 
 function Countdown({ ms }) {
-  const m = Math.max(0, Math.round(Number(ms) || 0));
+  const [left, setLeft] = useState(ms);
+  useEffect(() => {
+    setLeft(ms);
+    const t = setInterval(() => setLeft((v) => Math.max(0, (Number(v) || 0) - 1000)), 1000);
+    return () => clearInterval(t);
+  }, [ms]);
+  const m = Math.max(0, Math.round(Number(left) || 0));
   const d = Math.floor(m / 86400000);
   const h = String(Math.floor((m % 86400000) / 3600000)).padStart(2, '0');
   const mi = String(Math.floor((m % 3600000) / 60000)).padStart(2, '0');
@@ -286,7 +300,7 @@ export default function WalletPage() {
   const hasPendingOrders = pendingWithdrawals.length > 0 || (affPending || []).length > 0 || queueOrder.chip !== 'Standby';
 
   return (
-    <main className="wallet-makeover" style={{ maxWidth: 860, margin: '0 auto', padding: '1.2rem 1.2rem 5rem', color: '#e8e6df' }}>
+    <main className="wallet-makeover" style={{ maxWidth: 860, margin: '0 auto', padding: '1.2rem 1.2rem 7rem', color: '#e8e6df' }}>
       <PressGlowStyle scope="wallet-makeover" />
       <div style={{
         borderRadius: 18, overflow: 'hidden', marginBottom: '1.2rem',
@@ -306,7 +320,19 @@ export default function WalletPage() {
       </p>
       </div>
 
-      {error && <p style={{ color: '#f43f5e' }}>{error}</p>}
+      {error && !loading && (
+        <div style={{ ...card, marginBottom: '1.2rem', textAlign: 'center' }}>
+          <p style={{ color: '#fda4af', margin: '0 0 0.8rem' }}>{error}</p>
+          <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+            <button type="button" onClick={() => load(programFilter, kindFilter)}
+              style={{ width: 64, height: 64, borderRadius: '50%', border: '2px solid #38bdf8', background: '#0b0e1a', color: '#38bdf8', fontWeight: 800, cursor: 'pointer' }}>↻</button>
+            <span style={{ fontSize: '0.75rem', color: '#8b91a8' }}>Retry</span>
+          </span>
+          {/sign in/i.test(error) && (
+            <p style={{ margin: '0.8rem 0 0' }}><Link href="/?concourse=1" style={{ color: '#38bdf8' }}>Sign in from the Concourse portal</Link></p>
+          )}
+        </div>
+      )}
 
       {lock?.locked && (
         <div style={{
@@ -352,9 +378,9 @@ export default function WalletPage() {
               disabled={lock?.locked || summary.available_cents < 500}
               title={lock?.locked ? `Withdrawals unlock ${lock?.locked_until_label || 'Dec 11'}` : undefined}
               style={{
-                marginTop: '1rem', padding: '0.8rem 2.2rem', borderRadius: 10, border: 'none',
+                marginTop: '1rem', width: 84, height: 84, borderRadius: '50%', border: 'none', padding: '0.4rem',
                 background: (!lock?.locked && summary.available_cents >= 500) ? '#34d399' : '#2a3352',
-                color: '#0b0e1a', fontWeight: 800, fontSize: '1rem',
+                color: '#0b0e1a', fontWeight: 800, fontSize: '0.72rem', lineHeight: 1.15,
                 cursor: (!lock?.locked && summary.available_cents >= 500) ? 'pointer' : 'not-allowed',
               }}
             >
@@ -436,7 +462,7 @@ export default function WalletPage() {
                   style={{ padding: '0.7rem', borderRadius: 8, border: '1px solid #2a3352', background: '#0b0e1a', color: '#e8e6df', fontSize: '1rem', width: 220 }}
                 />
                 <button type="submit" disabled={busy}
-                  style={{ padding: '0.7rem 1.4rem', borderRadius: 8, border: 'none', background: '#38bdf8', color: '#0b0e1a', fontWeight: 800, cursor: 'pointer' }}>
+                  style={{ width: 64, height: 64, borderRadius: '50%', border: 'none', background: '#38bdf8', color: '#0b0e1a', fontWeight: 800, cursor: 'pointer' }}>
                   {busy ? '…' : 'Save'}
                 </button>
               </div>
@@ -469,7 +495,7 @@ export default function WalletPage() {
                 />
               </label>
               <button type="submit" disabled={busy}
-                style={{ padding: '0.7rem 1.4rem', borderRadius: 8, border: 'none', background: '#38bdf8', color: '#0b0e1a', fontWeight: 800, cursor: 'pointer' }}>
+                style={{ width: 64, height: 64, borderRadius: '50%', border: 'none', background: '#38bdf8', color: '#0b0e1a', fontWeight: 800, cursor: 'pointer' }}>
                 {busy ? '…' : 'Save'}
               </button>
             </div>
@@ -494,7 +520,7 @@ export default function WalletPage() {
               <button type="submit" disabled={busy || lock?.locked || summary.available_cents < 500 || !interacSaved}
                 title={lock?.locked ? `Withdrawals unlock ${lock?.locked_until_label || 'Dec 11'}` : !interacSaved ? 'Save your Interac email above first' : undefined}
                 style={{
-                  padding: '0.7rem 1.4rem', borderRadius: 8, border: 'none',
+                  width: 76, height: 76, borderRadius: '50%', border: 'none', padding: '0.3rem', fontSize: '0.68rem', lineHeight: 1.15,
                   background: (!lock?.locked && summary.available_cents >= 500 && interacSaved) ? '#34d399' : '#2a3352',
                   color: '#0b0e1a', fontWeight: 800,
                   cursor: (!lock?.locked && summary.available_cents >= 500 && interacSaved) ? 'pointer' : 'not-allowed',
@@ -608,11 +634,11 @@ export default function WalletPage() {
                   />
                 </label>
                 <button type="submit" disabled={busy}
-                  style={{ padding: '0.7rem 1.4rem', borderRadius: 8, border: 'none', background: '#34d399', color: '#0b0e1a', fontWeight: 800, cursor: 'pointer' }}>
+                  style={{ width: 72, height: 72, borderRadius: '50%', border: 'none', background: '#34d399', color: '#0b0e1a', fontWeight: 800, fontSize: '0.7rem', lineHeight: 1.15, cursor: 'pointer' }}>
                   {busy ? '…' : 'Confirm request'}
                 </button>
                 <button type="button" onClick={() => setShowWithdraw(false)}
-                  style={{ padding: '0.7rem 1rem', borderRadius: 8, border: '1px solid #2a3352', background: 'transparent', color: '#8b91a8', cursor: 'pointer' }}>
+                  style={{ width: 64, height: 64, borderRadius: '50%', border: '1px solid #2a3352', background: 'transparent', color: '#8b91a8', cursor: 'pointer' }}>
                   Cancel
                 </button>
               </div>

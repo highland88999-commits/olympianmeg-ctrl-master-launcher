@@ -5,8 +5,10 @@ export const dynamic = 'force-dynamic';
 
 import { apiGuard } from '@/lib/api-guard';
 import { getServiceClient, requireOwner, emailForUserId } from '@/lib/wallet/server';
+import { queueError } from '@/lib/wallet/admin-errors';
 
 export const GET = apiGuard(async function GET(req) {
+  try {
   const admin = await getServiceClient();
   if (!admin) throw new Error('The wallet service is not connected yet.');
   await requireOwner(req, admin);
@@ -24,12 +26,24 @@ export const GET = apiGuard(async function GET(req) {
     items.push({ ...w, user_email: await emailForUserId(admin, w.user_id) });
   }
 
-  const { data: release } = await admin
+  const { data: release, error: releaseError } = await admin
     .from('payout_releases')
     .select('released_at')
     .order('released_at', { ascending: false })
     .limit(1)
     .maybeSingle();
 
-  return Response.json({ ok: true, queue: items, christmas_released: release?.released_at || null });
+  return Response.json({
+    ok: true, queue: items,
+    christmas_released: release?.released_at || null,
+    // Honest: if the release record could not be read, say so
+    // instead of silently showing "not released".
+    release_warning: releaseError
+      ? 'The Christmas release record could not be read, so its state above may be stale.'
+      : null,
+  });
+  } catch (err) {
+    const { status, error } = queueError(err);
+    return Response.json({ ok: false, error }, { status });
+  }
 });

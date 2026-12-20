@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import OwnerPinBar, { ownerPinHeaders } from '@/components/owner/OwnerPinBar';
+import { walletWrapStyle } from '@/lib/wallet/wraps';
 
 async function authed(path, opts = {}) {
   const { data: { session } } = await supabase.auth.getSession();
@@ -55,6 +56,7 @@ export default function WalletAdminPage() {
   const [connectId, setConnectId] = useState('');
   const [note, setNote] = useState('');
   const [released, setReleased] = useState(null);
+  const [releaseWarning, setReleaseWarning] = useState(null);
   const [releasing, setReleasing] = useState(false);
   // Sign-in gate (2026-11-14): the queue UI — including the Christmas
   // release — renders only for a signed-in session. Signed-out
@@ -67,9 +69,11 @@ export default function WalletAdminPage() {
     setError('');
     try {
       const r = await authed('/api/wallet/admin/queue');
-      setQueue(r.queue);
+      setQueue(r.queue || []);
       setReleased(r.christmas_released || null);
+      setReleaseWarning(r.release_warning || null);
     } catch (e) {
+      setQueue([]);
       setError(e.message);
     }
     setLoading(false);
@@ -154,27 +158,30 @@ export default function WalletAdminPage() {
   }
 
   return (
-    <main style={{ maxWidth: 900, margin: '0 auto', padding: '2rem 1.2rem 5rem', color: '#e8e6df' }}>
+    <main style={{ maxWidth: 900, margin: '0 auto', padding: '2rem 1.2rem 7rem', color: '#e8e6df' }}>
+      <div style={{ ...walletWrapStyle('admin-hero.jpg'), borderRadius: 16, padding: '1.4rem 1.2rem', marginBottom: '1.2rem', border: '1px solid rgba(251,191,36,0.4)' }}>
       <h1 style={{ fontSize: '1.8rem', margin: '0 0 0.4rem' }}>Payout queue</h1>
       <p style={{ color: '#8b91a8', margin: '0 0 1.4rem' }}>
         Approve releases money. <strong style={{ color: '#fbbf24' }}>Mark completed only after the payout really left.</strong>
       </p>
+      </div>
 
       <div style={{
         ...card, marginBottom: '1.2rem',
         borderColor: released ? 'rgba(52,211,153,0.5)' : 'rgba(251,191,36,0.5)',
-        background: 'linear-gradient(180deg, rgba(251,191,36,0.06), transparent 60%), #0d1226',
+        ...walletWrapStyle('admin-release-panel.jpg'),
       }}>
         <h3 style={{ margin: '0 0 0.4rem', color: '#fbbf24' }}>🔒 Christmas queue release</h3>
         <p style={{ color: '#8b91a8', fontSize: '0.85rem', margin: '0 0 0.9rem' }}>
           {released
             ? `Released ${ts(released)} — the queue processes itself: oldest earnings first, pausing honestly if platform funds run short.`
-            : 'One explicit confirmation from you, then the queue runs itself. The lock must also have lifted (Dec 11) before anything processes.'}
+            : 'One explicit confirmation from you, then the queue runs itself. The lock must also have lifted (Dec 11, 2027) before anything processes. Do not release until the FINTRAC step is done.'}
         </p>
         <OwnerPinBar label="Payout PIN lock" />
+        {releaseWarning && <p style={{ color: '#fcd9a8', fontSize: '0.82rem' }}>{releaseWarning}</p>}
         {!released && (
           <button onClick={releaseChristmasQueue} disabled={releasing}
-            style={{ padding: '0.8rem 1.8rem', borderRadius: 10, border: 'none', background: '#fbbf24', color: '#0b0e1a', fontWeight: 800, fontSize: '1rem', cursor: 'pointer' }}>
+            style={{ width: 88, height: 88, borderRadius: '50%', border: 'none', background: '#fbbf24', color: '#0b0e1a', fontWeight: 800, fontSize: '0.7rem', lineHeight: 1.15, padding: '0.4rem', cursor: releasing ? 'wait' : 'pointer' }}>
             {releasing ? '…' : 'Release the Christmas queue'}
           </button>
         )}
@@ -193,9 +200,17 @@ export default function WalletAdminPage() {
         </label>
       </div>
 
-      {error && <p style={{ color: '#f43f5e' }}>{error}</p>}
       {loading ? (
-        <p style={{ color: '#8b91a8' }}>Loading…</p>
+        <p style={{ color: '#8b91a8' }}>Loading the queue…</p>
+      ) : error ? (
+        <div style={{ ...card, textAlign: 'center' }}>
+          <p style={{ color: '#fda4af', margin: '0 0 0.8rem' }}>{error}</p>
+          <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+            <button type="button" onClick={load}
+              style={{ width: 64, height: 64, borderRadius: '50%', border: '2px solid #38bdf8', background: '#0b0e1a', color: '#38bdf8', fontWeight: 800, cursor: 'pointer' }}>↻</button>
+            <span style={{ fontSize: '0.75rem', color: '#8b91a8' }}>Retry</span>
+          </span>
+        </div>
       ) : queue.length === 0 ? (
         <p style={{ ...card, color: '#8b91a8' }}>Queue is empty. Nothing awaiting release.</p>
       ) : (
@@ -235,7 +250,7 @@ export default function WalletAdminPage() {
 
 function btn(color, enabled) {
   return {
-    padding: '0.6rem 1rem', borderRadius: 8, border: `1px solid ${color}88`,
+    width: 68, height: 68, borderRadius: '50%', padding: '0.3rem', lineHeight: 1.15, border: `1px solid ${color}88`,
     background: enabled ? `${color}22` : 'transparent', color: enabled ? color : '#5b6178',
     fontWeight: 700, cursor: enabled ? 'pointer' : 'not-allowed', fontSize: '0.85rem',
   };

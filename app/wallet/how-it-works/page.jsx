@@ -2,6 +2,7 @@
 // The Doomsday tutorial: banner -> tutorial -> boom, they're in.
 // Four steps, Loki-green, clean. Server component, no client JS needed.
 import Link from 'next/link';
+import { walletWrapStyle } from '@/lib/wallet/wraps';
 
 const STEPS = [
   {
@@ -16,13 +17,13 @@ const STEPS = [
   },
   {
     n: '03',
-    title: 'Doomsday — Dec 11',
-    body: 'The financial system releases. Withdrawals unlock for everyone at once, and the payout queue starts moving — oldest earnings first, fully automatic.',
+    title: 'Doomsday — Dec 11, 2027',
+    body: 'Withdrawals unlock for everyone at once on December 11, 2027, and the payout queue starts moving — oldest earnings first. Until then earnings only accumulate; nothing leaves a wallet early.',
   },
   {
     n: '04',
     title: "Boom — you're in",
-    body: 'Tap withdraw, join the queue, and the money moves to your bank. Every state is timestamped and honest: requested, queued, processing, completed. Never a fake state.',
+    body: 'Tap withdraw, join the queue, and the money moves to your bank. Minimum withdrawal $5. Fees are shown in full on every transaction: gross, Stripe fee, and the $1 platform fee when you make money. Every state is timestamped and honest: requested, queued, processing, completed. Never a fake state.',
   },
 ];
 
@@ -54,7 +55,7 @@ export default function HowItWorks() {
         minHeight: '100vh',
         background: '#03130b',
         color: '#a7f3d0',
-        padding: '3rem 1.25rem 5rem',
+        padding: '3rem 1.25rem 7rem',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
@@ -96,7 +97,7 @@ export default function HowItWorks() {
                 border: '1px solid rgba(52,211,153,0.25)',
                 borderRadius: 12,
                 padding: '1.25rem 1.4rem',
-                background: 'rgba(52,211,153,0.05)',
+                ...walletWrapStyle(['how-step-earn.jpg','how-step-accumulate.jpg','how-step-doomsday.jpg','how-step-withdraw.jpg'][Number(s.n) - 1] || 'how-hero.jpg'),
               }}
             >
               <div
@@ -118,23 +119,16 @@ export default function HowItWorks() {
           ))}
         </ol>
 
-        <Link
-          href="/wallet"
-          style={{
-            display: 'block',
-            textAlign: 'center',
-            marginTop: '2.5rem',
-            background: '#34d399',
-            color: '#03130b',
-            fontWeight: 800,
-            fontSize: '1.05rem',
-            borderRadius: 12,
-            padding: '0.9rem',
-            textDecoration: 'none',
-          }}
-        >
-          View wallet →
-        </Link>
+        <div style={{ display: 'flex', gap: '1.2rem', justifyContent: 'center', marginTop: '2.5rem' }}>
+          <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+            <Link href="/wallet" aria-label="View wallet" style={{ width: 72, height: 72, borderRadius: '50%', background: '#34d399', color: '#03130b', fontWeight: 800, display: 'grid', placeItems: 'center', textDecoration: 'none', fontSize: '1.2rem' }}>◉</Link>
+            <span style={{ fontSize: '0.78rem', color: '#8fd6ae' }}>Wallet</span>
+          </span>
+          <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+            <Link href="/profile" aria-label="View profile" style={{ width: 72, height: 72, borderRadius: '50%', border: '2px solid #34d399', color: '#34d399', fontWeight: 800, display: 'grid', placeItems: 'center', textDecoration: 'none', fontSize: '1.2rem' }}>◎</Link>
+            <span style={{ fontSize: '0.78rem', color: '#8fd6ae' }}>Profile</span>
+          </span>
+        </div>
         <p style={{ textAlign: 'center', color: '#4a7d5f', fontSize: '0.85rem', marginTop: '1rem' }}>
           Withdrawals unlock for everyone on December 11, 2027.
         </p>
