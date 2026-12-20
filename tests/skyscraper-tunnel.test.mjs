@@ -10,7 +10,7 @@ test('curve starts/ends at tube mouths, length sane',()=>{
 test('inside frame sits inside shell, outside on shell',()=>{
   for(const u of [0.05,0.3,0.55,0.8]){
     const i=tunnelFrame(u,'inside'), o=tunnelFrame(u,'outside');
-    assert.ok(Math.abs(len(i.pos.map((v,k)=>v-i.axis[k]))-(TUNNEL_RADIUS-1.2))<0.01);
+    assert.ok(Math.abs(len(i.pos.map((v,k)=>v-i.axis[k]))-0.6)<0.01); // deck at ground-level axis, never underground
     assert.ok(Math.abs(len(o.pos.map((v,k)=>v-o.axis[k]))-(TUNNEL_RADIUS+0.6))<0.01);
     assert.ok(Math.abs(len(i.tangent)-1)<1e-6);
     // rider up: inside points to axis, outside away
@@ -36,4 +36,33 @@ test('ride: climbs, gravity bleeds, exits clean at end',()=>{
 test('lateral clamps inside shell',()=>{
   assert.equal(tunnelFrame(0.3,'inside',99).lateral,10);
   assert.equal(tunnelFrame(0.3,'outside',-99).lateral,-9);
+});
+
+test('entrance funnel: wide centre lane captures inside before mouth',()=>{
+  const o=TUNNELS[0].origin;
+  for(const dx of [-15,-8,0,8,15]){
+    const c=tunnelCapture([o[0]+dx,o[1]+1.5,o[2]-30],[0.2,0,1]);
+    assert.equal(c.mode,'inside',`dx ${dx}`); assert.equal(c.lateral,Math.max(-10,Math.min(10,dx)));
+  }
+  // offset shell approach still outside; wrong way still none
+  assert.equal(tunnelCapture([o[0]+15,o[1]+8,o[2]+60],[0,0,1]).mode,'outside');
+  assert.equal(tunnelCapture([o[0],o[1]+1.5,o[2]-30],[0,0,-1]),null);
+});
+test('inside full loop sim: capture to clean exit, never underground, camera in tube',()=>{
+  const o=TUNNELS[0].origin;
+  const cap=tunnelCapture([o[0]+6,o[1]+1.5,o[2]-20],[0,0,1]);
+  assert.equal(cap.mode,'inside');
+  let s={u:cap.u,speed:24}; let lateral=cap.lateral; let steps=0;
+  while(!s.exit && steps<60*180){
+    s=tunnelStep(s,1/60,1); steps++;
+    lateral*=Math.exp(-2.2/60); // funnel centring, no steer
+    const fr=tunnelFrame(s.u,'inside',lateral);
+    const worldY=o[1]+fr.pos[1];
+    assert.ok(worldY>o[1]-2.5,`underground at u=${s.u} y=${worldY}`);
+    // camera 8.5 back +3 up from deck stays inside radius
+    const camOff=Math.hypot(fr.pos[1]-fr.axis[1]+3*fr.up[1],fr.pos[0]-fr.axis[0]+3*fr.up[0]);
+    assert.ok(camOff<TUNNEL_RADIUS,`camera out of tube u=${s.u}`);
+    assert.ok(s.speed>=8&&s.speed<=48);
+  }
+  assert.equal(s.exit,'end'); assert.ok(steps>60*20,'ride is a ride, not a teleport');
 });

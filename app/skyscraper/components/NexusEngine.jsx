@@ -526,6 +526,10 @@ export default function NexusEngine({
             const stepped = tunnelStep(tr, dt, throttle === 0 ? 0.6 : throttle);
             tr.u = stepped.u; tr.speed = stepped.speed;
             tr.lateral += (joy.x || 0) * dt * 9;
+            // Entrance funnel centres the rider on the inside deck.
+            if (tr.mode === 'inside' && tr.u < 0.04 && Math.abs(joy.x || 0) < 0.15) {
+                tr.lateral *= Math.exp(-2.2 * dt);
+            }
             const fr = tunnelFrame(tr.u, tr.mode, tr.lateral);
             tr.lateral = fr.lateral;
             const isUnderT = tr.tunnel === 'underworld';
@@ -691,12 +695,12 @@ export default function NexusEngine({
             currentPosRef.current.addScaledVector(localForward, velocity.current.z * dt);
             // Tunnel capture: approach/mount position picks the
             // surface — centre lane inside, shell outside.
-            if (!tunnelRef.current && velocity.current.z > 3 && Date.now() > tunnelCooldownRef.current) {
+            if (!tunnelRef.current && velocity.current.z > 1.5 && Date.now() > tunnelCooldownRef.current) {
                 const cap = tunnelCapture(
                     [currentPosRef.current.x, currentPosRef.current.y, currentPosRef.current.z],
                     [localForward.x, localForward.y, localForward.z]);
                 if (cap && ((cap.tunnel === 'underworld') === isUnder)) {
-                    tunnelRef.current = { ...cap, speed: Math.max(12, velocity.current.z), lateral: 0 };
+                    tunnelRef.current = { ...cap, speed: Math.max(12, velocity.current.z), lateral: cap.lateral || 0 };
                     if (onTunnelMode) onTunnelMode(cap.mode);
                 }
             }

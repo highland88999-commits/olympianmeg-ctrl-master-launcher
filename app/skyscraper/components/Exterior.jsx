@@ -94,7 +94,8 @@ const NeonTunnel = memo(({ startPos, color, isUnderworld }) => {
     const tubeGeo = useMemo(() => {
         const curve = new THREE.CatmullRomCurve3([
             new THREE.Vector3(0, 0, 0),
-            new THREE.Vector3(0, 0, 300),
+            new THREE.Vector3(0, 4, 180),
+            new THREE.Vector3(60, 60, 380),
             new THREE.Vector3(150, 150, 450),
             new THREE.Vector3(450, 300, 450),
             new THREE.Vector3(600, 150, 300),
@@ -111,15 +112,57 @@ const NeonTunnel = memo(({ startPos, color, isUnderworld }) => {
         color: color, wireframe: true, transparent: true, opacity: 0.08
     }), [color]);
 
+    // Inside deck: a ribbon through the tube centre at ground level
+    // (axis y=0 is the ground) so the inside ride has a floor the
+    // rider can see, with glowing edge strips. Merlin Dec 20:
+    // outside worked amazing, inside dropped him underground.
+    const deckGeo = useMemo(() => {
+        const curve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 4, 180),
+            new THREE.Vector3(60, 60, 380), new THREE.Vector3(150, 150, 450), new THREE.Vector3(450, 300, 450),
+            new THREE.Vector3(600, 150, 300), new THREE.Vector3(600, 0, -100)
+        ], false, 'catmullrom', 0.5);
+        const pts = curve.getPoints(120);
+        const pos = [], idx = [];
+        pts.forEach((pt, i) => {
+            const tan = curve.getTangent(i / 120);
+            let side = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0));
+            if (side.length() < 0.05) side.set(1, 0, 0); side.normalize();
+            const radial = new THREE.Vector3().crossVectors(side, tan).normalize();
+            const c = pt.clone().addScaledVector(radial, -0.75);
+            const l = c.clone().addScaledVector(side, -9);
+            const r = c.clone().addScaledVector(side, 9);
+            pos.push(l.x, l.y, l.z, r.x, r.y, r.z);
+            if (i > 0) { const a = (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+        });
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setIndex(idx); g.computeVertexNormals();
+        return g;
+    }, []);
+
     return (
         <group position={startPos}>
             {/* Entrance lanes (Merlin Dec 20): centre = ride INSIDE,
                 offset onto the shell = ride OUTSIDE. */}
             <Text font="/fonts/DejaVuSans.ttf" position={[0, 19, -6]} fontSize={3.2} color={color} anchorX="center">TUNNEL · INSIDE ↓</Text>
             <Text font="/fonts/DejaVuSans.ttf" position={[24, 10, -6]} fontSize={2.6} color="#ffffff" anchorX="center">OUTSIDE →</Text>
-            <mesh rotation={[0, 0, 0]} position={[0, 8, -4]} dispose={null}>
+            <mesh rotation={[0, 0, 0]} position={[0, 0, -4]} dispose={null}>
                 <torusGeometry args={[13, 0.35, 10, 48]} />
                 <meshBasicMaterial color={color} transparent opacity={0.65} />
+            </mesh>
+            {/* Guide funnel rails converging into the inside lane. */}
+            <mesh position={[-19.5, 0.35, -28]} rotation={[0, -0.264, 0]} dispose={null}>
+                <boxGeometry args={[0.5, 0.7, 52]} />
+                <meshBasicMaterial color={color} transparent opacity={0.8} />
+            </mesh>
+            <mesh position={[19.5, 0.35, -28]} rotation={[0, 0.264, 0]} dispose={null}>
+                <boxGeometry args={[0.5, 0.7, 52]} />
+                <meshBasicMaterial color={color} transparent opacity={0.8} />
+            </mesh>
+            <Text font="/fonts/DejaVuSans.ttf" position={[0, 3.5, -34]} fontSize={2.8} color={color} anchorX="center">▼ INSIDE LANE ▼</Text>
+            <mesh name="IGNORE_TunnelDeck" geometry={deckGeo} dispose={null}>
+                <meshStandardMaterial color="#0a0f16" roughness={0.85} metalness={0.2} side={THREE.DoubleSide} emissive={color} emissiveIntensity={0.06} />
             </mesh>
             <mesh name="DRIVE_Tunnel" geometry={tubeGeo} material={tubeMat} dispose={null} />
             <mesh name="IGNORE_TunnelWire" geometry={tubeGeo} material={wireMat} dispose={null} />
