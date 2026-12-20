@@ -90,25 +90,23 @@ t('en: sec.tools.name present', !!en['sec.tools.name']);
 t('en: sat.tools.title + subtitle present', !!en['sat.tools.title'] && !!en['sat.tools.subtitle']);
 t('en: every TOOLS satellite has a title', TOOLS.every((s) => !!en['sat.' + s.key + '.title']));
 
-// ---- hub page: lists every true tool ----
-t('hub defines launchPocketUniverse(route, targetPos)', /function launchPocketUniverse\(route, targetPos\)/.test(hub));
-t('hub launches through launchPocketUniverse', /onClick=\{\(\) => launchPocketUniverse\(route/.test(hub));
-t('hub lists all 14 tools', EXPECTED_TOOLS.every((k) => hub.includes("'" + k + "'")));
-t('hub cards resolve routes from the registry', /SATELLITES\.find\(\(s\) => s\.key === key\)/.test(hub));
+// ---- hub page: lists every true tool (registry in lib/tools/registry.js) ----
+const hubRegistry = readFileSync('lib/tools/registry.js', 'utf8');
+t('hub launches tool routes', /router\.push\(t\.route\)/.test(hub));
+t('hub lists all 15 tools', EXPECTED_TOOLS.every((k) => hubRegistry.includes("key:'" + k + "'")));
+t('hub cards resolve routes from the registry', /lib\/tools\/registry/.test(hub));
 t('hub has a plain-English description per tool',
-  EXPECTED_TOOLS.every((k) => new RegExp("'" + k + "': '[^']{20,}'").test(hub)));
-t('hub has a filter input', /type="search"/.test(hub) && /Filter tools/.test(hub));
+  EXPECTED_TOOLS.every((k) => new RegExp("key:'" + k + "'[^}]*purpose:'[^']{20,}'").test(hubRegistry)));
+t('hub has a filter input', /type="search"/.test(hub) && /Search tools/.test(hub));
 t('hub links back to the launcher',
-  // Phase 2b: pages use the shared BackButton (router.back, launcher fallback)
-  // instead of a raw router.push('/').
   /router\.push\('\/'\)/.test(hub) || /<BackButton/.test(hub));
-t('hub groups cards (Build/Write/Organize/Connect)', /'Build'/.test(hub) && /'Connect & Guard'/.test(hub));
+t('hub groups cards (Build/Write/Organize/Connect)', /name:'Build'/.test(hubRegistry) && /name:'Connect & Guard'/.test(hubRegistry));
 
 // ---- hub: quality bar ----
 const hubCode = hub.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
 t('hub makes zero external requests', !/https?:\/\//.test(hubCode) && !/fetch\(/.test(hubCode));
 t('hub uses system fonts only', !/fonts\.googleapis|@font-face/.test(hubCode));
-t('hub cards are real buttons with labels', /<button[\s\S]*?className="tools-card"[\s\S]*?aria-label/.test(hub));
+t('hub launch orbs are real buttons with labels', /<button[^>]*className=\{'tl-orb'/.test(hub) && /aria-label=\{label\}/.test(hub));
 t('hub copy has no invented slogans or hype words',
   !/empire|multiverse|revolution|ultimate|premium|best-in-class/i.test(hubCode));
 
