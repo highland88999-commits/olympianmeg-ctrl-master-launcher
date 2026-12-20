@@ -113,6 +113,22 @@ import { GlowDistanceDriver, useDistanceGlowMaterial } from './GlowDistanceDrive
 import PlanetBeacon from './PlanetBeacon';
 import { sunColorScale, AMBIENT_FLOOR } from '../lib/glow-distance';
 import { venusPortPlatformPosition } from './ships/VenusPort';
+import HubTouchGlow, { dispatchHubTouch } from './hub/HubTouchGlow';
+import { HUB_SPAWN_POS, HUB_SPAWN_LOOKAT, ORBIT_LOCK_SPIN, hubOrbitState, rotateAboutHub, hubNormalStick, orbitLockBrokenBy, nearestPortWithin } from '../lib/hub-spawn-orbit';
+import { spacePortPlatformPosition } from '../lib/ships/venus-port';
+import { ORBIT_CENTER as HUB_CENTER } from '../lib/god-orbits';
+
+function OrbitPortsGroup({ children }) {
+  const ref = useRef();
+  useFrame(() => { if (ref.current) ref.current.rotation.y = hubOrbitState.angle; });
+  return (
+    <group position={[HUB_CENTER.x, HUB_CENTER.y, HUB_CENTER.z]}>
+      <group ref={ref}>
+        <group position={[-HUB_CENTER.x, -HUB_CENTER.y, -HUB_CENTER.z]}>{children}</group>
+      </group>
+    </group>
+  );
+}
 
 function MarsBackground({ onSelect }) {
   const marsRef = useRef();
@@ -1103,8 +1119,8 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
       // freeroam; the landing edge below re-seats the exact spawn
       // pose, so the handoff is identical to before.
       const time = state.clock.elapsedTime;
-      camera.position.set(HUB_LANDING_POS[0], HUB_LANDING_POS[1], HUB_LANDING_POS[2]);
-      camera.lookAt(HUB_LANDING_LOOKAT[0], HUB_LANDING_LOOKAT[1], HUB_LANDING_LOOKAT[2]);
+      camera.position.set(HUB_SPAWN_POS[0], HUB_SPAWN_POS[1], HUB_SPAWN_POS[2]);
+      camera.lookAt(HUB_SPAWN_LOOKAT[0], HUB_SPAWN_LOOKAT[1], HUB_SPAWN_LOOKAT[2]);
 
       if (time * 1000 > NANO_DURATION_MS + 250 || controls.current.moveX !== 0 || controls.current.moveY !== 0 || controls.current.lookDeltaX !== 0 || controls.current.keyW || controls.current.keyS || controls.current.keyA || controls.current.keyD) {
         setLaunchState('hub_freeroam');
@@ -1134,8 +1150,9 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
         // owned docked ships when there are any — instead of the
         // default landing spot. A bad URL or a missing fleet never
         // breaks the landing: the default spot stands.
-        let landingPos = HUB_LANDING_POS;
-        let landingLookAt = HUB_LANDING_LOOKAT;
+        let landingPos = HUB_SPAWN_POS;
+        let landingLookAt = HUB_SPAWN_LOOKAT;
+        hubOrbitState.locked = true; hubOrbitState.angle = 0;
         let landingFov = HUB_LANDING_FOV;
         try {
           if (typeof window !== 'undefined'
@@ -1661,8 +1678,31 @@ function SequenceController({ launchState, setLaunchState, portalTex, payloadTex
         shipInteriorRef.current.fadeLift = boardFadeLift;
       }
 
-      const moveX = controls.current.moveX + (controls.current.keyD - controls.current.keyA);
-      const moveY = controls.current.moveY + (controls.current.keyS - controls.current.keyW);
+      const stick = hubNormalStick(controls.current.moveX, controls.current.moveY);
+      const moveX = stick.moveX + (controls.current.keyD - controls.current.keyA);
+      const moveY = stick.moveY + (controls.current.keyS - controls.current.keyW);
+      // ORBIT LOCK (Merlin Dec 20): locked in orbit with the assigned
+      // Venus port, facing hub centre, until first stick/key input.
+      if (hubOrbitState.locked) {
+        if (orbitLockBrokenBy(controls.current)) {
+          hubOrbitState.locked = false;
+          if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('olympus:orbit-lock', { detail: { locked: false } }));
+        } else {
+          const d = -ORBIT_LOCK_SPIN * Math.min(delta, 0.05);
+          hubOrbitState.angle += d;
+          const np = rotateAboutHub(camera.position, d);
+          camera.position.set(np.x, np.y, np.z);
+          camera.lookAt(HUB_CENTER.x, HUB_CENTER.y, HUB_CENTER.z);
+        }
+      } else if (typeof window !== 'undefined') {
+        const plats = [0,1,2,3].map((i) => rotateAboutHub(spacePortPlatformPosition(i), hubOrbitState.angle));
+        const near = nearestPortWithin(camera.position, plats);
+        const nearIdx = near ? near.index : null;
+        if (nearIdx !== hubOrbitState.nearPort) {
+          hubOrbitState.nearPort = nearIdx;
+          window.dispatchEvent(new CustomEvent('olympus:orbit-lock', { detail: { locked: false, nearPort: nearIdx } }));
+        }
+      }
       
       if (moveX !== 0 || moveY !== 0) {
         const speed = delta * FREE_FLY_SPEED;
@@ -2819,6 +2859,7 @@ function HubScene({
         {!inRealm && <NanoSwarm active={appState === 'hub_intro'} />}
         <ambientLight intensity={AMBIENT_FLOOR} color="#ffffff" />
 
+        <group onClick={(e) => { if (e.point) dispatchHubTouch(e.point); }}>
         <Suspense fallback={null}>
           {inMars ? (
             <MarsRealmContent
@@ -2890,14 +2931,19 @@ function HubScene({
                 symmetry round, Dec 8, 2026): the space port — 4 structures,
                 evenly spaced on the last ring (ring 4). Port #1 (index 0,
                 straight ahead) carries the dock row. */}
-            {heavyTier >= 2 && !['diving_to_street', 'earth_roam'].includes(appState) && [0, 1, 2, 3].map((i) => (
-              <VenusPort key={`space-port-${i}`} anchor={spacePortAnchor(i)} index={i} />
-            ))}
+            {heavyTier >= 2 && !['diving_to_street', 'earth_roam'].includes(appState) && (
+              <OrbitPortsGroup>
+                {[0, 1, 2, 3].map((i) => (
+                  <VenusPort key={`space-port-${i}`} anchor={spacePortAnchor(i)} index={i} />
+                ))}
+                <ShipsDock mountedShip={mountedShip} onRequestExit={onRequestShipExit} onBoardShip={onBoardShip} onInteriorReady={onShipInteriorReady} />
+              </OrbitPortsGroup>
+            )}
+            <HubTouchGlow />
             {/* SHIPS part (ships foundation, Merlin Dec 7, 2026):
                 the dock — the three ships parked near the Venus Port
                 platform, so the player can see what they are building
                 toward. Same gate as the Venus port. */}
-            {heavyTier >= 2 && !['diving_to_street', 'earth_roam'].includes(appState) && <ShipsDock mountedShip={mountedShip} onRequestExit={onRequestShipExit} onBoardShip={onBoardShip} onInteriorReady={onShipInteriorReady} />}
             {/* User-forged planets on the outward spiral (Merlin, 2026-10-30) */}
             {heavyTier >= 2 && !['diving_to_street', 'earth_roam'].includes(appState) && <UserPlanets />}
             {/* The planetary system's grand rainbow rings — fixed frame
@@ -3038,6 +3084,7 @@ function HubScene({
             <Bloom luminanceThreshold={0.85} luminanceSmoothing={0.2} intensity={0.6} />
           </EffectComposer>
         )}
+        </group>
       </Canvas>
     </>
   );

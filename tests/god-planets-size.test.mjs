@@ -38,8 +38,8 @@ test('every satellite-derived dimension scales in ratio (x3 from 45)', () => {
   assert.ok(RINGS.includes('SAT_RADIUS + 20.58'), 'collider clearance scales in ratio');
   assert.ok(RINGS.includes('SAT_RADIUS + 28.38, 4.8'), 'accent ring scales in ratio');
   assert.ok(RINGS.includes('SAT_RADIUS + 87'), 'label offset scales in ratio');
-  assert.ok(RINGS.includes('fontSize={87}'), 'label font scales in ratio');
-  assert.ok(RINGS.includes('outlineWidth={2.76}'), 'label outline scales in ratio');
+  assert.ok(RINGS.includes('WrappedGlowLabel'), 'wrapped glowing label (Merlin Dec 20)');
+  assert.ok(RINGS.includes('height={150}'), 'label height readable at distance');
   assert.ok(RINGS.includes('LABEL_REF_DIST = 687'), 'label full-size distance scales in ratio');
   assert.ok(RINGS.includes('LABEL_FADE_NEAR = 114'), 'label fade-near scales in ratio');
   assert.ok(RINGS.includes('LABEL_FADE_FULL = 366'), 'label fade-full scales in ratio');

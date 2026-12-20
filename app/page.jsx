@@ -62,6 +62,7 @@ import { summonCar } from '@/components/EarthSupercar';
 import EarthVehicleSelect from '@/components/EarthVehicleSelect';
 import { DEFAULT_CRAFT_ID } from '@/lib/earth/vehicles';
 import WalkJoystick from '@/components/world/WalkJoystick';
+import { hubOrbitState } from '@/lib/hub-spawn-orbit';
 import { fx, unlockFx } from '@/lib/fx';
 import { shadowRealmUrl } from '@/app/shadow-realm/launch';
 import { prettifyKey } from '@/lib/tour/itinerary';
@@ -345,6 +346,15 @@ function NexusHub() {
 
   const [activeSatTarget, setActiveSatTarget] = useState(GOD_TOWER_SPOTS[0].pos);
   const [flightAxis, setFlightAxis] = useState('horizontal');
+  const [orbitNearPort, setOrbitNearPort] = useState(null);
+  const [orbitLocked, setOrbitLocked] = useState(true);
+  const [tapHintOn, setTapHintOn] = useState(true);
+  useEffect(() => {
+    const onOrbit = (e) => { setOrbitLocked(!!(e.detail && e.detail.locked)); setOrbitNearPort(e.detail && typeof e.detail.nearPort === 'number' ? e.detail.nearPort : null); };
+    window.addEventListener('olympus:orbit-lock', onOrbit);
+    return () => window.removeEventListener('olympus:orbit-lock', onOrbit);
+  }, []);
+  useEffect(() => { const t = setTimeout(() => setTapHintOn(false), 7000); return () => clearTimeout(t); }, []);
   // FLIGHT AXIS toggle (Merlin, 2026-11-13): once the user taps the
   // visible toggle, the toggle owns the axis for the session — this ref
   // tells lib/use-tilt.js to stop auto-flipping the axis from the
@@ -1585,8 +1595,8 @@ function NexusHub() {
         <button
           type="button"
           onClick={toggleFlightAxis}
-          className="absolute left-1/2 -translate-x-1/2 z-[70] ui-element pointer-events-auto flex items-center gap-2 rounded-full border border-cyan-500/40 bg-zinc-950/90 pl-3 pr-4 py-1.5 shadow-lg backdrop-blur-md"
-          style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 18px)', ...(HUB_FLIGHT_AXIS_PILL_BG ? { backgroundImage: `url(${HUB_FLIGHT_AXIS_PILL_BG})`, backgroundSize: 'cover', backgroundPosition: 'center' } : {}), ...chromeHiddenStyle }}
+          className="absolute left-1/2 -translate-x-1/2 z-[70] ui-element pointer-events-auto flex flex-col items-center justify-center rounded-full border border-cyan-500/40 bg-zinc-950/90 shadow-lg backdrop-blur-md"
+          style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 18px)', width: 64, height: 64, ...(HUB_FLIGHT_AXIS_PILL_BG ? { backgroundImage: `url(${HUB_FLIGHT_AXIS_PILL_BG})`, backgroundSize: 'cover', backgroundPosition: 'center' } : {}), ...chromeHiddenStyle }}
           aria-pressed={flightAxis === 'vertical'}
           aria-label={`Flight axis: ${flightAxisLabel(flightAxis)}. Tap to switch to ${flightAxis === 'vertical' ? 'horizontal' : 'vertical'} movement.`}
           title="Switch flight axis"
@@ -1597,10 +1607,7 @@ function NexusHub() {
               never the button's own shadow; same clock as the hub icon. */}
           <HubPulseGlow />
           <FlightAxisStreaks axis={flightAxis} />
-          <span className="flex flex-col items-start leading-none">
-            <span className="text-[8px] font-bold tracking-[0.2em] text-cyan-400/80 uppercase">Flight axis</span>
-            <span className="text-[11px] font-bold tracking-wider text-white uppercase">{flightAxisLabel(flightAxis)}</span>
-          </span>
+          <span className="text-[8px] font-bold tracking-wider text-white uppercase leading-none">{flightAxis === 'vertical' ? 'VERT' : 'HORIZ'}</span>
         </button>
       )}
 
@@ -1638,6 +1645,7 @@ function NexusHub() {
           title="Swing"
         >
           <BaseballButtonBall />
+          <span className="absolute -bottom-4 left-1/2 -translate-x-1/2 text-[9px] font-bold tracking-widest text-white" style={{ textShadow: '0 1px 4px #000' }}>SWING</span>
         </button>
       )}
 
@@ -1780,6 +1788,7 @@ function NexusHub() {
           aria-pressed={hubMessagesOn}
           title="Messages"
         >
+          <span className="absolute -bottom-4 left-1/2 -translate-x-1/2 text-[9px] font-bold tracking-widest text-white" style={{ textShadow: '0 1px 4px #000' }}>CHAT</span>
           <span aria-hidden="true" style={{ position: 'absolute', inset: 0, borderRadius: '50%', overflow: 'hidden', pointerEvents: 'none' }}>
             <img src={HUB_MESSAGE_ORB_FACE || undefined} alt="" aria-hidden="true" draggable={false}
               style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
@@ -1794,7 +1803,7 @@ function NexusHub() {
       {(user || cloudOffline) && appState === 'hub_freeroam' && !showEarthVehicleSelect && !settingsDialogOpen && (
         <button
           type="button"
-          onClick={() => setHubMessagesInfo((v) => !v)}
+          onClick={() => { setHubMessagesInfo((v) => !v); setTapHintOn(true); setTimeout(() => setTapHintOn(false), 7000); }}
           className="absolute z-[70] ui-element pointer-events-auto rounded-full border-2 border-zinc-400/70 bg-zinc-950/90 shadow-lg flex items-center justify-center overflow-hidden"
           style={{ right: 'calc(env(safe-area-inset-right, 0px) + 18px)', bottom: 'calc(env(safe-area-inset-bottom, 0px) + 500px)', width: 56, height: 56, ...chromeHiddenStyle }}
           aria-label="About the messages"
@@ -1834,6 +1843,19 @@ function NexusHub() {
         <SolarSuite positionRef={solarPosRef} pastBoundary={pastHubBoundary} user={user} />
       )}
 
+      {!orbitLocked && orbitNearPort !== null && appState === 'hub_freeroam' && (
+        <button
+          type="button"
+          onClick={() => { hubOrbitState.locked = true; setOrbitLocked(true); setOrbitNearPort(null); }}
+          className="absolute z-[70] ui-element pointer-events-auto rounded-full border-2 border-amber-300/80 bg-zinc-950/90 shadow-lg flex items-center justify-center"
+          style={{ left: 'calc(env(safe-area-inset-left, 0px) + 18px)', bottom: 'calc(env(safe-area-inset-bottom, 0px) + 148px)', width: 56, height: 56, ...chromeHiddenStyle }}
+          aria-label={`Re-lock orbit with Venus Port ${orbitNearPort + 1}`}
+          title="Re-lock orbit"
+        >
+          <span className="text-amber-200 text-[10px] font-bold tracking-wider">LOCK</span>
+          <span className="absolute -bottom-4 left-1/2 -translate-x-1/2 text-[9px] font-bold tracking-widest text-white whitespace-nowrap" style={{ textShadow: '0 1px 4px #000' }}>ORBIT</span>
+        </button>
+      )}
       {/* HUB BASEBALL QUIT orb: same spot as SWING, shown only
           during the flight — the two never show together. Still
           96 px (SWING is now 56 px — the resize order was the
@@ -2014,7 +2036,7 @@ function NexusHub() {
           hint's right end against the orb's left edge live at 390/320
           in the live locale; if a locale ever closes the gap, the
           hint stands down while the orb is up. */}
-      {(user || cloudOffline) && appState === 'hub_freeroam' && !showEarthVehicleSelect && (
+      {tapHintOn && (user || cloudOffline) && appState === 'hub_freeroam' && !showEarthVehicleSelect && (
         <div className="absolute left-1/2 -translate-x-1/2 z-40 pointer-events-none" style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 63px)', ...chromeHiddenStyle }}>
           <div className="text-[10px] tracking-[0.25em] uppercase text-cyan-300/70 bg-black/40 px-4 py-2 rounded-full border border-cyan-500/20" style={HUB_TAP_HINT_PILL_BG ? { backgroundImage: `url(${HUB_TAP_HINT_PILL_BG})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
             {t('earth.tapHint')}

@@ -56,6 +56,11 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { venusPortPlatformPosition } from './VenusPort';
+import WrappedGlowLabel from '../hub/WrappedGlowLabel';
+import { dispatchHubTouch } from '../hub/HubTouchGlow';
+import { spacePortPlatformPosition } from '../../lib/ships/venus-port';
+import { ownsShip } from '../../lib/ships/fleet';
+import { shipById } from '../../lib/ships/catalog';
 import { dockLayout } from '../../lib/ships/dock';
 import { interiorIdForDockShip } from '../../lib/ships/mount';
 import { loadFleet, FLEET_CHANGED_EVENT } from '../../lib/ships/fleet';
@@ -89,11 +94,17 @@ export default function ShipsDock({ mountedShip = null, onRequestExit = null, on
   }, []);
 
   const layout = useMemo(() => {
-    // The dock rides with the reference port (port #1): its platform
-    // + its anchor are the layout's inputs.
-    const platform = venusPortPlatformPosition();
-    const anchor = spacePortAnchor(0);
-    return dockLayout(platform, anchor.position, visibleDockShipIds(fleet, platformShipId));
+    // Merlin Dec 20: ships spawn at EACH Venus port — every class
+    // docked at all four ports, labelled owned / not built. Owned
+    // tap boards; unowned tap opens that port's build panel.
+    const rows = [];
+    for (let i = 0; i < 4; i++) {
+      const anchor = spacePortAnchor(i);
+      for (const entry of dockLayout(spacePortPlatformPosition(i), anchor.position, null)) {
+        rows.push({ ...entry, portIndex: i, owned: ownsShip(fleet, entry.shipId) });
+      }
+    }
+    return rows;
   }, [fleet, platformShipId]);
 
   // The platform ship's portal, in hub world coords — the same
@@ -111,10 +122,11 @@ export default function ShipsDock({ mountedShip = null, onRequestExit = null, on
   // platform portal still renders, so the early return must not
   // fire while a platform ship sits waiting.
   if (layout.length === 0 && platformPortals.length === 0) return null;
+  const portalLayout = layout.filter((e) => e.owned && e.portIndex === 0);
 
   return (
     <group>
-      <ShipInteriors layout={layout} mountedShip={mountedShip} onRequestExit={onRequestExit} onBoardShip={onBoardShip} onInteriorReady={onInteriorReady} extraPortals={platformPortals} />
+      <ShipInteriors layout={portalLayout} mountedShip={mountedShip} onRequestExit={onRequestExit} onBoardShip={onBoardShip} onInteriorReady={onInteriorReady} extraPortals={platformPortals} />
       {layout.map((entry) => {
         const pos = [entry.position.x, entry.position.y, entry.position.z];
         // The wrapper group carries the dock position, the lateral
@@ -125,20 +137,28 @@ export default function ShipsDock({ mountedShip = null, onRequestExit = null, on
         const insideThisShip = mountedShip !== null && interiorIdForDockShip(entry.shipId) === mountedShip;
         return (
           <group
-            key={entry.shipId}
+            key={`${entry.portIndex}-${entry.shipId}`}
             position={pos}
             rotation={[0, entry.rotationY, 0]}
             scale={entry.scale}
             visible={!insideThisShip}
             onClick={(e) => {
               e.stopPropagation();
-              if (onBoardShip) onBoardShip(entry.shipId);
+              dispatchHubTouch(e.point, entry.owned ? '#7dd3fc' : '#ffd76a');
+              if (entry.owned) { if (onBoardShip) onBoardShip(entry.shipId); }
+              else if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('olympus:venus-port-build', { detail: { portIndex: entry.portIndex, shipId: entry.shipId } }));
             }}
           >
             {entry.shipId === 'astraeus' && <OdysseyShip position={[0, 0, 0]} scale={1} />}
             {entry.shipId === 'ixion-small' && <RotaryShip version="small" position={[0, 0, 0]} scale={1} />}
             {entry.shipId === 'ixion-long' && <RotaryShip version="long" position={[0, 0, 0]} scale={1} />}
             {entry.shipId === 'placeus' && <PlaceusShip position={[0, 0, 0]} scale={1} />}
+            <WrappedGlowLabel
+              text={`${(shipById(entry.shipId) || {}).className || entry.shipId} ${entry.owned ? '· OWNED' : '· NOT BUILT'}`}
+              color={entry.owned ? '#7dd3fc' : '#ffd76a'}
+              height={90}
+              position={[0, 150, 0]}
+            />
           </group>
         );
       })}

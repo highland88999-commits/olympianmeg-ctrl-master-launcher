@@ -52,6 +52,8 @@ import { SHIP_CLASSES, shipCost } from '../../lib/ships/catalog';
 import { texturePath } from '../../lib/textures/catalog';
 import { loadFleet, saveFleet, buildShip, ownsShip, notifyFleetChanged, FLEET_CHANGED_EVENT } from '../../lib/ships/fleet';
 import { platformSpawn, VENUS_PORT_ARM_LENGTH, spacePortAnchor, spacePortPlatformPosition } from '../../lib/ships/venus-port';
+import WrappedGlowLabel from '../hub/WrappedGlowLabel';
+import { dispatchHubTouch } from '../hub/HubTouchGlow';
 import { PORT_GLOW, PORT_PLATFORM_LIGHT, PORT_BEACON_LIGHT } from '../../lib/ships/glow';
 import { RunningLights, FarHalo, useExteriorLights } from './ShipGlowFx';
 import { panelFitStyle, makePanelCalculatePosition } from '../../lib/ships/html-panel';
@@ -132,8 +134,10 @@ export default function VenusPort({ anchor = null, index = 0 }) {
   useEffect(() => {
     const onFleetChanged = () => setFleet(loadFleet());
     window.addEventListener(FLEET_CHANGED_EVENT, onFleetChanged);
-    return () => window.removeEventListener(FLEET_CHANGED_EVENT, onFleetChanged);
-  }, []);
+    const onBuild = (e) => { if (e.detail && e.detail.portIndex === index) { setPanelOpen(true); setInside(false); } };
+    window.addEventListener('olympus:venus-port-build', onBuild);
+    return () => { window.removeEventListener(FLEET_CHANGED_EVENT, onFleetChanged); window.removeEventListener('olympus:venus-port-build', onBuild); };
+  }, [index]);
   const backpackRecord = useBackpack();
 
   // The port's four wraps, one load (the ship wrap pattern —
@@ -255,7 +259,7 @@ export default function VenusPort({ anchor = null, index = 0 }) {
       {/* The platform — click it to build your ship. */}
       <mesh
         position={[0, VENUS_PORT_ARM_LENGTH + 2, 0]}
-        onClick={(e) => { e.stopPropagation(); setPanelOpen(true); setInside(false); }}
+        onClick={(e) => { e.stopPropagation(); dispatchHubTouch(e.point, '#ffd76a'); setPanelOpen(true); setInside(false); }}
       >
         <cylinderGeometry args={[26, 26, 3, 32]} />
         {portMaterial('venus-port-platform')}
@@ -291,10 +295,13 @@ export default function VenusPort({ anchor = null, index = 0 }) {
         ]}
       />
       <FarHalo position={[0, VENUS_PORT_ARM_LENGTH + 2, 0]} radius={30} color={PORT_GLOW.halo} />
+      {/* Wrapped glowing port name (Merlin Dec 20): letters filled
+          with the port platform graphic, readable at distance. */}
+      <WrappedGlowLabel text={`VENUS PORT ${index + 1}`} texture={portTextures['venus-port-platform'] || null} color="#ffd76a" height={64} position={[0, VENUS_PORT_ARM_LENGTH + 58, 0]} />
       {/* Enter the port — the dome is the door. */}
       <mesh
         position={[0, 6, 0]}
-        onClick={(e) => { e.stopPropagation(); setInside(true); setPanelOpen(false); }}
+        onClick={(e) => { e.stopPropagation(); dispatchHubTouch(e.point, '#ffd76a'); setInside(true); setPanelOpen(false); }}
       >
         <sphereGeometry args={[14, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2]} />
         <meshStandardMaterial color="#d8b98a" roughness={0.9} metalness={0.05} transparent opacity={0.001} depthWrite={false} fog={false} />

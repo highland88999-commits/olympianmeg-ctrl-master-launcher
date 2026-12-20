@@ -50,6 +50,8 @@ import { useFrame } from '@react-three/fiber';
 import { registerGlowMaterial } from '../lib/glow-distance';
 import { useDistanceGlowMaterial } from './GlowDistanceDriver';
 import PlanetBeacon from './PlanetBeacon';
+import WrappedGlowLabel from './hub/WrappedGlowLabel';
+import { dispatchHubTouch } from './hub/HubTouchGlow';
 import { Text, Billboard } from '@react-three/drei';
 import * as THREE from 'three';
 import {
@@ -201,12 +203,7 @@ function HubSatellite({ band, index, blendRef, textures, onSelect }) {
       st.scale = scale;
       label.scale.setScalar(scale);
     }
-    const text = textRef.current;
-    if (text && Math.abs(opacity - st.opacity) > 0.02) {
-      st.opacity = opacity;
-      text.fillOpacity = opacity;
-      text.outlineOpacity = opacity;
-    }
+    st.opacity = opacity;
     const vis = opacity > 0.02;
     if (label.visible !== vis) label.visible = vis;
   });
@@ -308,7 +305,7 @@ function HubSatellite({ band, index, blendRef, textures, onSelect }) {
             handler sits on the hull mesh, the ring-1 PlanetBody pattern
             (HomeScene.jsx): stopPropagation + pointer cursor. */}
         <mesh
-          onClick={onSelect ? (e) => { e.stopPropagation(); onSelect(band.god); } : undefined}
+          onClick={(e) => { e.stopPropagation(); dispatchHubTouch(e.point, band.color); if (onSelect) onSelect(band.god); }}
           onPointerOver={onSelect ? (e) => { e.stopPropagation(); document.body.style.cursor = 'pointer'; } : undefined}
           onPointerOut={onSelect ? () => { document.body.style.cursor = ''; } : undefined}
         >
@@ -352,19 +349,12 @@ function HubSatellite({ band, index, blendRef, textures, onSelect }) {
         {/* God-name marker — scale-capped and faded by camera distance
             (see the useFrame above), so it can never fill the viewport
             at close range or clip through Earth unreadably. */}
-        <Billboard ref={labelRef} position={[0, SAT_RADIUS + 87, 0]}>
-          <Text
-            ref={textRef}
-            fontSize={87}
-            color={band.color}
-            anchorX="center"
-            anchorY="middle"
-            outlineWidth={2.76}
-            outlineColor="#000000"
-          >
-            {band.label}
-          </Text>
-        </Billboard>
+        {/* Wrapped glowing name (Merlin Dec 20): letters filled with
+            this planet's own graphic, glow halo, same distance
+            scale/fade tuning as the planet label always had. */}
+        <group ref={labelRef} position={[0, SAT_RADIUS + 87, 0]}>
+          <WrappedGlowLabel text={band.label} texture={realTex || wrap.map} color={band.color} height={150} />
+        </group>
         {/* No number under the satellite (Merlin, 2026-10-20): the
             ad numbering moved onto the billboard inventory itself —
             every god-tower panel now wears its own badge from the
