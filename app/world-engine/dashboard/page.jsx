@@ -7,6 +7,7 @@
 
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { orbFace, wrapBackground } from '@/lib/world-engine/wraps';
 
 function Glyph({ size = 15, children }) {
   return (
@@ -41,6 +42,7 @@ const MODULE_ICONS = {
   '/world-engine/uplink': IC.upload,
   '/world-engine/studio': IC.sparkles,
   '/world-engine/engine': IC.cpu,
+  '/solar-suite': IC.globe,
 };
 
 const MODULES = [
@@ -53,13 +55,14 @@ const MODULES = [
   { title: 'Asset Uplink', route: '/world-engine/uplink', desc: 'Bring in external 3D assets by URL', accent: '#00ff00', graphic: '/images/world-engine/dashboard/asset-uplink.jpg' },
   { title: 'Hologram Studio', route: '/world-engine/studio', desc: 'Design glowing text holograms and export them', accent: '#a78bfa', graphic: '/images/world-engine/dashboard/hologram-studio.jpg' },
   { title: '3D Engine', route: '/world-engine/engine', desc: 'Walk through your generated world live', accent: '#ffffff', graphic: '/images/world-engine/dashboard/engine-3d.jpg' },
+  { title: 'Your Solar System', route: '/solar-suite', desc: 'Place your creations on planets in your own solar system', accent: '#ffd76a', graphic: '/images/world-engine/dashboard/engine-3d.jpg' },
 ];
 
 export default function WorldEngineDashboard() {
   const router = useRouter();
 
   return (
-    <main className="relative min-h-dvh bg-black text-white font-mono p-6 md:p-10 overflow-hidden">
+    <main className="relative min-h-dvh bg-black text-white font-mono overflow-x-hidden" style={{ padding: 'max(1.5rem, env(safe-area-inset-top)) 1rem calc(7rem + env(safe-area-inset-bottom))' }}>
       <style>{`.we-dash-still { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
 .we-dash-still img { width: 100%; height: 100%; object-fit: cover; opacity: 0.2; }
 .we-dash-scrim { position: fixed; inset: 0; z-index: 0; pointer-events: none;
@@ -84,16 +87,23 @@ export default function WorldEngineDashboard() {
             <p className="text-[#ffd700] text-[10px] tracking-[0.4em] uppercase mb-2">World Engine</p>
             <h1 className="text-3xl font-bold tracking-[0.2em]">Choose a builder</h1>
           </div>
-          <div className="flex gap-3">
-            <Link href="/world-engine/credits" className="we-link border border-gray-700 px-4 py-2 text-xs font-bold tracking-widest hover:border-[#f97316] hover:text-[#fdba74] transition-all">
-              <Glyph size={14}>{IC.coins}</Glyph>Credits
-            </Link>
-            <Link href="/world-engine/settings" className="we-link border border-gray-700 px-4 py-2 text-xs font-bold tracking-widest hover:border-[#f97316] hover:text-[#fdba74] transition-all">
-              <Glyph size={14}>{IC.gear}</Glyph>Settings
-            </Link>
-            <Link href="/" className="we-link border border-gray-700 px-4 py-2 text-xs font-bold tracking-widest hover:border-white transition-all">
-              <Glyph size={14}>{IC.back}</Glyph>Launcher
-            </Link>
+          <div className="flex gap-4" style={{ paddingRight: '4.5rem' }}>
+            {[
+              { href: '/world-engine/credits', face: 'credits-plate', glyph: '◉', label: 'Credits' },
+              { href: '/world-engine/settings', face: 'dashboard-orb', glyph: '⚙', label: 'Settings' },
+              { href: '/', face: 'hub-orb', glyph: '⌂', label: 'Hub' },
+            ].map((o) => (
+              <Link key={o.href} href={o.href} aria-label={o.label}
+                className="flex flex-col items-center gap-1">
+                <span aria-hidden="true" style={{
+                  width: 52, height: 52, borderRadius: '50%', display: 'flex',
+                  alignItems: 'center', justifyContent: 'center', fontSize: 18,
+                  border: '2px solid rgba(255,215,106,0.65)', color: '#fff',
+                  ...orbFace(o.face),
+                }}>{o.glyph}</span>
+                <span className="text-[11px] font-bold text-white bg-black/80 rounded-full px-2 py-0.5">{o.label}</span>
+              </Link>
+            ))}
           </div>
         </header>
 
@@ -102,8 +112,8 @@ export default function WorldEngineDashboard() {
             <button
               key={m.route}
               onClick={() => router.push(m.route)}
-              className="group text-left border border-gray-800 bg-gray-950/60 p-0 overflow-hidden transition-all hover:-translate-y-1"
-              style={{ '--accent': m.accent }}
+              className="group text-left border border-gray-800 p-0 overflow-hidden transition-all hover:-translate-y-1"
+              style={{ '--accent': m.accent, ...wrapBackground('builder-tile') }}
               onMouseOver={(e) => (e.currentTarget.style.borderColor = m.accent)}
               onMouseOut={(e) => (e.currentTarget.style.borderColor = '')}
             >

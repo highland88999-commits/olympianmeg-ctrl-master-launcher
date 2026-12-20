@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import MiniViewport from '@/components/world-engine/MiniViewport';
-import AddToHubButton from '@/components/world-engine/AddToHubButton';
+import AddToSolarSystemButton from '@/components/world-engine/AddToSolarSystemButton';
 import PortalRoom from '@/components/PortalRoom';
 import { FORGED_PORTAL_GUN_OPENING } from '@/lib/portal/gun';
 import { supabase } from '@/lib/supabase';
@@ -483,7 +483,7 @@ function CreationCard({ asset, listingId, busy, onRename, onList, onUnlist, onTo
                 sends this creation straight to the hub's orbit rings
                 — same button and behaviour as in the World Engine.
                 Part 12 unified style (.btn: see-through, silver). */}
-            <AddToHubButton
+            <AddToSolarSystemButton
               item={{ id: String(asset.id), kind: asset.category, name: asset.display_name || 'Untitled ' + asset.category, source: 'profile' }}
               className="min-h-[44px] px-3 rounded-lg text-xs font-bold"
             />

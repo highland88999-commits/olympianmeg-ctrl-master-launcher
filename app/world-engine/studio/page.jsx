@@ -18,7 +18,7 @@ import {
   buildHologramSchema,
 } from '@/lib/world-engine/datasheets/studio';
 import HologramPreview from '@/components/world-engine/HologramPreview';
-import AddToHubButton from '@/components/world-engine/AddToHubButton';
+import AddToSolarSystemButton from '@/components/world-engine/AddToSolarSystemButton';
 import { scratchedTextureUrl } from '@/lib/portal/scratched-textures';
 
 // MAGENTA scratched-metal wrap (Merlin, 2026-11-15): the studio's
@@ -160,7 +160,7 @@ export default function StudioPage() {
                       (STUDIO_SAVE_RULES), so that is the kind that
                       orbits. Sends this hologram straight to the
                       hub's rings — Part 12 unified style. */}
-                  <AddToHubButton
+                  <AddToSolarSystemButton
                     item={{ id: 'hologram:' + (text.slice(0, 40) || 'untitled'), kind: 'object', name: 'Hologram: ' + (text.slice(0, 40) || 'untitled'), source: 'world-engine:studio' }}
                     className="px-4 py-1 text-xs font-bold"
                   />

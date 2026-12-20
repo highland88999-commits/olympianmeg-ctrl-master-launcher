@@ -9,6 +9,10 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useEngineStore } from '@/lib/world-engine/useEngineStore';
+import AddToSolarSystemButton from '@/components/world-engine/AddToSolarSystemButton';
+import { loadSystems } from '@/lib/solar/systems';
+import { placementForCreation } from '@/lib/solar/world-placements';
+import { orbFace, wrapBackground } from '@/lib/world-engine/wraps';
 
 const CATEGORY_LABELS = {
   world: 'World',
@@ -70,12 +74,29 @@ export default function NeuralBackpack() {
 
   return (
     <>
-      <button
-        onClick={() => setIsOpen(!isOpen)}
-        className="pointer-events-auto border border-[#00ffcc] bg-black/80 p-3 text-xs font-mono text-[#00ffcc] hover:bg-[#00ffcc] hover:text-black transition-all z-40 relative"
-      >
-        {isOpen ? 'CLOSE LIBRARY [ TAB ]' : 'MY LIBRARY [ TAB ]'}
-      </button>
+      <span className="pointer-events-auto relative z-40 flex flex-col items-center gap-1">
+        <button
+          type="button"
+          onClick={() => setIsOpen(!isOpen)}
+          aria-label={isOpen ? 'Close library' : 'My library'}
+          aria-expanded={isOpen}
+          style={{
+            width: 56, height: 56, borderRadius: '50%', cursor: 'pointer',
+            border: '2px solid rgba(167,139,250,0.8)', color: '#fff', fontSize: 20,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            ...orbFace('library-orb'),
+          }}
+        >
+          <span aria-hidden="true">{isOpen ? '✕' : '▤'}</span>
+        </button>
+        <span style={{
+          fontSize: 11, fontWeight: 700, color: '#e8f2ff',
+          background: 'rgba(3,6,10,0.85)', borderRadius: 999, padding: '2px 8px',
+          whiteSpace: 'nowrap',
+        }}>
+          {isOpen ? 'Close' : 'Library'}
+        </span>
+      </span>
 
       <div
         className={`pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-black/60 backdrop-blur-sm transition-opacity duration-300 ${
@@ -83,7 +104,8 @@ export default function NeuralBackpack() {
         }`}
       >
         <div
-          className={`relative flex h-[80vh] w-[90vw] max-w-5xl flex-col border border-gray-700 bg-gray-950 p-6 shadow-2xl transition-transform duration-300 ${
+          style={wrapBackground('library-plate')}
+          className={`relative flex h-[80dvh] w-[min(94vw,64rem)] flex-col border border-gray-700 p-4 sm:p-6 shadow-2xl transition-transform duration-300 ${
             isOpen ? 'scale-100' : 'scale-95'
           }`}
         >
@@ -102,9 +124,19 @@ export default function NeuralBackpack() {
             ) : assets.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
                 <p className="font-mono text-sm text-gray-400 tracking-widest">Your library is empty.</p>
-                <p className="text-xs text-gray-600 max-w-sm">
+                <p className="text-xs text-gray-400 max-w-sm">
                   Generate something in any builder and it will be saved here automatically.
+                  Then place it on a planet in your solar system.
                 </p>
+                <a href="/world-engine/architect" className="flex flex-col items-center gap-1" aria-label="Generate a world">
+                  <span aria-hidden="true" style={{
+                    width: 56, height: 56, borderRadius: '50%', display: 'flex',
+                    alignItems: 'center', justifyContent: 'center', fontSize: 20,
+                    border: '2px solid rgba(255,154,60,0.8)', color: '#fff',
+                    ...orbFace('generate-orb'),
+                  }}>✦</span>
+                  <span className="text-[11px] font-bold text-white">Generate</span>
+                </a>
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -126,12 +158,41 @@ export default function NeuralBackpack() {
                         {new Date(item.created_at).toLocaleDateString()} · {item.asset_url === 'procedural_generation' ? 'AI generated' : 'Linked asset'}
                       </p>
                     </div>
-                    <button
-                      onClick={() => injectToWorld(item)}
-                      className="mt-auto w-full border border-gray-700 bg-transparent py-2 font-mono text-xs text-gray-300 transition-all hover:border-[#00ffcc] hover:bg-[#00ffcc] hover:text-black hover:font-bold"
-                    >
-                      LOAD INTO ENGINE
-                    </button>
+                    {(() => {
+                      const placed = placementForCreation(loadSystems().systems, String(item.id));
+                      return placed ? (
+                        <p className="font-mono text-[11px] text-[#7ee787] mb-3">
+                          ☀ Placed on a planet in your solar system
+                        </p>
+                      ) : null;
+                    })()}
+                    <div className="mt-auto flex items-start gap-4">
+                      <span className="flex flex-col items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => injectToWorld(item)}
+                          aria-label="Load into engine"
+                          style={{
+                            width: 52, height: 52, borderRadius: '50%', cursor: 'pointer',
+                            border: '2px solid rgba(0,255,204,0.7)', color: '#fff', fontSize: 18,
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            ...orbFace('walk-orb'),
+                          }}
+                        >
+                          <span aria-hidden="true">▶</span>
+                        </button>
+                        <span className="text-[11px] font-bold text-white">Load</span>
+                      </span>
+                      <AddToSolarSystemButton
+                        item={{
+                          id: String(item.id),
+                          kind: item.category,
+                          name: item.name || 'My creation',
+                          seed: item.generation_params && item.generation_params.seed,
+                          source: 'world-engine:library',
+                        }}
+                      />
+                    </div>
                   </div>
                 ))}
               </div>

@@ -21,7 +21,7 @@ import { updateBackpack } from '@/lib/backpack/store';
 import { costFor } from '@/lib/world-engine/economy';
 import { executeForgeSynthesis, mintForgeWeapon } from '@/lib/world-engine/forge-agent';
 import { mintWorldSeed, readSeed, stampSeed } from '@/lib/world-engine/world-seed';
-import AddToHubButton from '@/components/world-engine/AddToHubButton';
+import AddToSolarSystemButton from '@/components/world-engine/AddToSolarSystemButton';
 import MiniViewport from '@/components/world-engine/MiniViewport';
 import ResourceToolkit from '@/components/world-engine/ResourceToolkit';
 import MuseEngineChat from '@/components/muse/MuseEngineChat';
@@ -432,13 +432,13 @@ export default function ForgeSector({ config }) {
                 silver text/border). Before the first save it sends
                 the live draft; after Generate/Load it sends the
                 saved creation by its row id. */}
-            <AddToHubButton
+            <AddToSolarSystemButton
               item={hubItem}
               className="mt-2 w-full py-3 text-sm font-bold tracking-widest uppercase"
             />
             <p className="text-[11px] text-gray-500">
               {savedAsset
-                ? 'Add to Hub sends this saved creation to the hub\u2019s orbit rings.'
+                ? 'Add to Solar System places this saved creation on a planet in your solar system.'
                 : 'Add to Hub sends your current draft to the hub\u2019s orbit rings — generate first to save it under its own name.'}
             </p>
           </div>

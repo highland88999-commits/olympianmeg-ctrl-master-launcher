@@ -49,14 +49,14 @@ export default function CreditsPanel() {
 
   if (loading) {
     return (
-      <div className="border border-[#00ffcc] bg-black/90 p-4 font-mono text-[#00ffcc] text-sm min-w-[250px]">
+      <div className="border border-[#00ffcc] bg-black p-4 font-mono text-[#00ffcc] text-sm w-[min(300px,calc(100vw-7.5rem))]">
         <span className="animate-pulse">Checking session...</span>
       </div>
     );
   }
 
   return (
-    <div className="border border-[#00ffcc] bg-black/80 backdrop-blur-md p-5 font-mono text-[#00ffcc] min-w-[280px]">
+    <div className="border border-[#00ffcc] bg-black p-5 font-mono text-[#00ffcc] w-[min(300px,calc(100vw-7.5rem))]">
       <div className="border-b border-[#00ffcc]/50 pb-2 mb-3 flex justify-between items-center">
         <span className="text-xs font-bold tracking-widest">WORLD ENGINE</span>
         <div className={`h-2 w-2 rounded-full ${session ? 'bg-[#00ffcc]' : 'bg-red-500'}`} />
