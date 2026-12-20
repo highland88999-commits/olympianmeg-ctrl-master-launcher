@@ -43,6 +43,7 @@ export const GET = apiGuard(async function GET(req) {
   }
 
   let referredCount = 0;
+  let salesCount = 0;
   let commissions = [];
   let walletRows = [];
   if (codeRow?.code) {
@@ -52,6 +53,15 @@ export const GET = apiGuard(async function GET(req) {
       .eq('affiliate_user_id', userId);
     if (rErr) throw rErr;
     referredCount = count || 0;
+
+    // Exact count of sales that paid this person (the history list below
+    // is capped at 100, so counting it would undercount big earners).
+    const { count: sCount, error: sErr } = await admin
+      .from('aff_commissions')
+      .select('id', { count: 'exact', head: true })
+      .eq('affiliate_user_id', userId);
+    if (sErr) throw sErr;
+    salesCount = sCount || 0;
 
     const { data: rows, error: mErr } = await admin
       .from('aff_commissions')
@@ -90,6 +100,7 @@ export const GET = apiGuard(async function GET(req) {
     code: codeRow?.code || null,
     link: codeRow?.code ? `${origin}/?ref=${encodeURIComponent(codeRow.code)}` : null,
     referred_count: referredCount,
+    sales_count: salesCount,
     balance_cents,
     balance_display: formatCents(balance_cents),
     lifetime_cents,

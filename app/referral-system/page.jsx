@@ -1,189 +1,208 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+// Invite friends, earn when they buy — plain English (Merlin, Dec 19 2026).
+// This page is the front door to the real invite system in /affiliates:
+// same join, same link, same numbers, said in everyday words. Below that,
+// the old "build this for my business" sketch stays, also in plain words:
+// an example price, a simple money checker, and a form to ask us.
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
+import { wrapPlate } from '@/lib/referral-system/wraps';
 import {
   validateInquiry, buildInquiryRow, queueInquiry, queuedInquiryCount,
   buildInquiryMailto, INQUIRY_EMAIL,
 } from './inquiry';
 
 const CSS = `
-.rs-root { min-height: 100dvh; background: #030305 url(/images/referral-system/bg.webp) center/cover; color: #fff; overflow: hidden; position: relative;
-  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
-.rs-bg { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
-.rs-veil { position: fixed; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center;
-  background: #030305 url(/images/referral-system/bg.webp) center/cover; pointer-events: none; }
-.rs-scan { position: fixed; inset: 0; z-index: 2; pointer-events: none; opacity: 0.35;
-  background: linear-gradient(rgba(18,16,16,0) 50%, rgba(0,0,0,0.25) 50%),
-             linear-gradient(90deg, rgba(255,0,0,0.06), rgba(0,255,0,0.02), rgba(0,0,255,0.06));
-  background-size: 100% 4px, 3px 100%; }
-.rs-carousel { position: relative; z-index: 3; height: 100dvh; overflow: hidden; display: flex; align-items: center; }
-.rs-track { display: flex; width: 300vw; height: 100%; transition: transform 0.6s cubic-bezier(0.25,1,0.5,1); }
-.rs-slide { width: 100vw; height: 100%; display: flex; align-items: center; justify-content: center; padding: 20px; box-sizing: border-box; }
-.rs-panel { width: 100%; max-width: 700px; max-height: 85dvh; overflow-y: auto; scrollbar-width: none;
-  background-color: rgba(5,10,20,0.55);
-  background-image: linear-gradient(rgba(5,10,20,0.4), rgba(5,10,20,0.4)), url(/images/plutus-shared/panel-tile.webp);
-  background-size: auto, 200px;
-  border: 1px solid rgba(0,243,255,0.3); border-radius: 15px;
-  padding: 40px; backdrop-filter: blur(12px); text-align: center;
-  display: flex; flex-direction: column; gap: 22px;
-  box-shadow: 0 0 30px rgba(0,243,255,0.1), inset 0 0 20px rgba(0,243,255,0.05); }
-.rs-panel::-webkit-scrollbar { display: none; }
-.rs-h1 { font-size: 2.2rem; margin: 0; color: #00f2ff; text-shadow: 0 0 15px rgba(0,243,255,0.6);
-  text-transform: uppercase; letter-spacing: 3px; font-weight: 900; }
-.rs-h2 { font-size: 1.5rem; color: #FFD700; margin: 0; text-transform: uppercase; letter-spacing: 2px;
-  text-shadow: 0 0 10px rgba(255,215,0,0.4); font-weight: 700; }
-.rs-sub { font-size: 1rem; line-height: 1.6; color: #cceeff; margin: 0 auto; max-width: 560px; }
-.rs-pillar { background: rgba(0,0,0,0.4); border-left: 3px solid #00f2ff; padding: 15px; text-align: left; border-radius: 0 8px 8px 0; }
-.rs-pillar h3 { margin: 0 0 5px 0; font-size: 1.05rem; color: #00f2ff; letter-spacing: 1px; }
-.rs-pillar p { margin: 0; font-size: 0.9rem; color: #ddd; line-height: 1.5; }
-.rs-price { font-size: 3rem; font-weight: 900; color: #fff;
-  text-shadow: 0 0 20px rgba(0,243,255,0.7), 0 0 40px rgba(10,68,255,0.5); letter-spacing: 2px; margin: 6px 0; }
-.rs-price small { font-size: 1.1rem; color: #FFD700; font-weight: 700; }
-.rs-btn { background: rgba(0,15,30,0.6); border: 1px solid #00f2ff; color: #00f2ff; padding: 14px 18px;
-  font-size: 0.9rem; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; border-radius: 6px;
-  cursor: pointer; transition: all 0.25s ease; min-height: 48px; width: 100%;
-  display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
-.rs-btn:hover { background: #00f2ff; color: #000; box-shadow: 0 0 20px rgba(0,243,255,0.5); }
-.rs-btn.gold { border-color: #FFD700; color: #FFD700; background: rgba(30,22,0,0.5); }
-.rs-btn.gold:hover { background: #FFD700; color: #000; box-shadow: 0 0 20px rgba(255,215,0,0.5); }
-.rs-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.rs-field label { display: block; text-align: left; font-size: 0.72rem; text-transform: uppercase;
-  letter-spacing: 1px; color: #9fd8e8; margin-bottom: 6px; }
-.rs-field input { width: 100%; box-sizing: border-box; background: #050a12; border: 1px solid rgba(0,243,255,0.35);
-  color: #fff; padding: 12px; border-radius: 6px; font-size: 1rem; outline: none; }
-.rs-field input:focus { border-color: #00f2ff; box-shadow: 0 0 12px rgba(0,243,255,0.25); }
-.rs-kpi { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.rs-kpi div { background: rgba(0,0,0,0.45); border: 1px solid rgba(255,215,0,0.35); border-radius: 8px; padding: 12px 6px; }
-.rs-kpi b { display: block; color: #FFD700; font-size: 1.25rem; }
-.rs-kpi span { font-size: 0.68rem; color: #9fb3c8; text-transform: uppercase; letter-spacing: 1px; }
-.rs-dots { position: absolute; bottom: calc(26px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 10;
-  display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; }
-.rs-hint { color: #00f2ff; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 2px;
-  animation: rs-pulse 2s infinite; }
-@keyframes rs-pulse { 0%,100% { opacity: 0.4; } 50% { opacity: 1; } }
-.rs-dotrow { display: flex; gap: 14px; }
-.rs-dot { width: 12px; height: 12px; border: 1px solid #00f2ff; border-radius: 50%; transition: 0.3s; }
-.rs-dot.active { background: #00f2ff; box-shadow: 0 0 10px #00f2ff; }
-.rs-note { font-size: 0.75rem; color: #8aa0b4; line-height: 1.5; }
-.rs-divider { border-top: 1px dashed rgba(0,243,255,0.3); padding-top: 20px; margin-top: 4px; }
-.rs-field textarea { width: 100%; box-sizing: border-box; background: #050a12; border: 1px solid rgba(0,243,255,0.35);
-  color: #fff; padding: 12px; border-radius: 6px; font-size: 1rem; outline: none; min-height: 96px; resize: vertical;
-  font-family: inherit; }
-.rs-field textarea:focus { border-color: #00f2ff; box-shadow: 0 0 12px rgba(0,243,255,0.25); }
-.rs-field .rs-err { color: #ff8a8a; font-size: 0.72rem; text-align: left; margin-top: 4px; }
-.rs-status { font-size: 0.82rem; line-height: 1.6; border-radius: 8px; padding: 12px 14px; text-align: left; }
-.rs-status.sent { background: rgba(0,243,255,0.1); border: 1px solid rgba(0,243,255,0.5); color: #c8fbff; }
-.rs-status.queued { background: rgba(255,215,0,0.07); border: 1px solid rgba(255,215,0,0.45); color: #ffe9a8; }
-.rs-status a { color: #00f2ff; }
-.rs-toast { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%); z-index: 20;
-  background: rgba(0,243,255,0.92); color: #000; font-weight: 700; padding: 10px 18px; border-radius: 8px; font-size: 0.85rem; }
-@media (max-width: 600px) {
-  .rs-h1 { font-size: 1.6rem; }
-  .rs-panel { padding: 26px 16px; width: 95%; gap: 16px; }
-  .rs-grid2 { grid-template-columns: 1fr; }
-  .rs-kpi { grid-template-columns: 1fr; }
-}
+.rs-root { min-height: 100dvh; background: #050a14 url(/images/referral-system/bg.webp) center/cover fixed;
+  color: #fff; font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+.rs-wrap { max-width: 680px; margin: 0 auto; padding: 28px 16px 140px; display: flex; flex-direction: column; gap: 18px; box-sizing: border-box; }
+.rs-plate { border: 1px solid rgba(255,217,122,0.35); border-radius: 18px; padding: 24px 20px;
+  box-shadow: 0 10px 34px rgba(0,0,0,0.55); }
+.rs-h1 { font-size: 2rem; line-height: 1.15; margin: 0 0 10px; font-weight: 900; color: #ffd97a; }
+.rs-h2 { font-size: 1.3rem; margin: 0 0 10px; font-weight: 800; color: #ffd97a; }
+.rs-sub { font-size: 1.02rem; line-height: 1.6; color: #e8f2ff; margin: 0; }
+.rs-small { font-size: 0.88rem; line-height: 1.55; color: #b9c9dd; margin: 10px 0 0; }
+.rs-steps { display: flex; flex-direction: column; gap: 14px; margin-top: 6px; }
+.rs-step { display: flex; gap: 14px; align-items: flex-start; }
+.rs-stepnum { flex: 0 0 38px; width: 38px; height: 38px; border-radius: 50%; border: 2px solid #ffd97a;
+  color: #ffd97a; font-weight: 900; display: flex; align-items: center; justify-content: center; font-size: 1.05rem; }
+.rs-step b { display: block; font-size: 1.02rem; margin-bottom: 2px; }
+.rs-step p { margin: 0; color: #cfdff2; line-height: 1.55; font-size: 0.95rem; }
+.rs-orbs { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; margin-top: 18px; }
+.rs-orbwrap { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 84px; }
+.rs-orb { width: 68px; height: 68px; border-radius: 50%; border: 2px solid #ffd97a; background: #0d1a2e;
+  color: #ffd97a; font-size: 1.35rem; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  text-decoration: none; box-sizing: border-box; padding: 0; }
+.rs-orb:active, .rs-orb:hover { background: #ffd97a; color: #141006; box-shadow: 0 0 22px rgba(255,217,122,0.65); }
+.rs-orb:disabled { opacity: 0.45; cursor: default; }
+.rs-orblabel { font-size: 0.78rem; color: #e8f2ff; text-align: center; line-height: 1.25; }
+.rs-linkbox { background: #03070f; border: 1px solid rgba(125,211,252,0.5); border-radius: 12px;
+  padding: 14px; font-size: 0.95rem; word-break: break-all; color: #c8fbff; margin-top: 12px; }
+.rs-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 6px; }
+.rs-stat { background: #03070f; border: 1px solid rgba(52,211,153,0.4); border-radius: 14px; padding: 16px 10px; text-align: center; }
+.rs-stat b { display: block; font-size: 1.6rem; color: #6ee7b7; font-variant-numeric: tabular-nums; }
+.rs-stat span { font-size: 0.82rem; color: #b9c9dd; }
+.rs-bar { height: 12px; border-radius: 999px; background: #12233a; overflow: hidden; margin-top: 12px; }
+.rs-barfill { height: 100%; background: #34d399; border-radius: 999px; }
+.rs-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+.rs-field label { display: block; font-size: 0.85rem; color: #cfdff2; margin-bottom: 6px; }
+.rs-field input, .rs-field textarea { width: 100%; box-sizing: border-box; background: #03070f;
+  border: 1px solid rgba(125,211,252,0.45); color: #fff; padding: 12px; border-radius: 10px;
+  font-size: 1rem; outline: none; font-family: inherit; }
+.rs-field textarea { min-height: 96px; resize: vertical; }
+.rs-field input:focus, .rs-field textarea:focus { border-color: #ffd97a; }
+.rs-err { color: #ff9a9a; font-size: 0.82rem; margin-top: 4px; }
+.rs-price { font-size: 2.4rem; font-weight: 900; color: #fff; margin: 4px 0; }
+.rs-price small { font-size: 1rem; color: #ffd97a; }
+.rs-status { font-size: 0.95rem; line-height: 1.6; border-radius: 12px; padding: 14px; margin-top: 14px; }
+.rs-status.sent { background: #06281c; border: 1px solid #34d399; color: #d1fae5; }
+.rs-status.queued { background: #2a2006; border: 1px solid #fbbf24; color: #fef3c7; }
+.rs-status a { color: #7dd3fc; }
+.rs-toast { position: fixed; bottom: 110px; left: 50%; transform: translateX(-50%); z-index: 30;
+  background: #ffd97a; color: #141006; font-weight: 800; padding: 12px 20px; border-radius: 999px;
+  font-size: 0.92rem; max-width: 88vw; text-align: center; }
+@media (max-width: 520px) { .rs-grid2 { grid-template-columns: 1fr; } .rs-h1 { font-size: 1.65rem; } }
 `;
-
-const NODES = 110;
-
-// Inline SVG glyph system (zero image weight) — PLUTUS batch.
-const PATHS = {
-  copy: 'M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z',
-  send: 'M2.01 21 23 12 2.01 3 2 10l15 2-15 2z',
-};
-
-function Glyph({ d }) {
-  return (
-    <svg viewBox="0 0 24 24" width={17} height={17} fill="currentColor" aria-hidden="true" style={{ flexShrink: 0 }}>
-      <path d={d} />
-    </svg>
-  );
-}
-
-function useNodeField(canvasRef, slide, onReady) {
-  const slideRef = useRef(slide);
-  slideRef.current = slide;
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    let raf = 0;
-    let w = 0, h = 0;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const resize = () => {
-      w = window.innerWidth; h = window.innerHeight;
-      canvas.width = w * dpr; canvas.height = h * dpr;
-      canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-    resize();
-    window.addEventListener('resize', resize);
-    const pts = Array.from({ length: NODES }, () => ({
-      x: Math.random() * w, y: Math.random() * h,
-      vx: (Math.random() - 0.5) * 0.45, vy: (Math.random() - 0.5) * 0.45,
-      r: 1 + Math.random() * 2.2, tw: Math.random() * Math.PI * 2,
-    }));
-    let t = 0;
-    let painted = false;
-    const draw = () => {
-      if (!painted) { painted = true; if (onReady) onReady(); }
-      t += 0.016;
-      ctx.clearRect(0, 0, w, h);
-      const shift = slideRef.current * w * 0.35;
-      for (const p of pts) {
-        p.x += p.vx; p.y += p.vy; p.tw += 0.03;
-        if (p.x < -20) p.x = w + 20; if (p.x > w + 20) p.x = -20;
-        if (p.y < -20) p.y = h + 20; if (p.y > h + 20) p.y = -20;
-        const a = 0.35 + Math.sin(p.tw) * 0.25;
-        ctx.beginPath();
-        ctx.arc(p.x - shift, p.y, p.r, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(0,243,255,' + a.toFixed(3) + ')';
-        ctx.fill();
-      }
-      ctx.lineWidth = 1;
-      for (let i = 0; i < pts.length; i++) {
-        for (let j = i + 1; j < pts.length; j++) {
-          const a = pts[i], b = pts[j];
-          const dx = a.x - b.x, dy = a.y - b.y;
-          if (dx * dx + dy * dy < 150 * 150) {
-            ctx.strokeStyle = 'rgba(10,68,255,0.28)';
-            ctx.beginPath();
-            ctx.moveTo(a.x - shift, a.y);
-            ctx.lineTo(b.x - shift, b.y);
-            ctx.stroke();
-          }
-        }
-      }
-      raf = requestAnimationFrame(draw);
-    };
-    raf = requestAnimationFrame(draw);
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', resize); };
-  }, [canvasRef]);
-}
 
 const money = (n) =>
   n.toLocaleString('en-CA', { style: 'currency', currency: 'CAD', maximumFractionDigits: 0 });
 
+function Orb({ icon, label, onClick, href, disabled }) {
+  const inner = (
+    <>
+      {href ? (
+        <Link className="rs-orb" href={href} aria-label={label}>{icon}</Link>
+      ) : (
+        <button type="button" className="rs-orb" onClick={onClick} disabled={disabled} aria-label={label}>{icon}</button>
+      )}
+      <span className="rs-orblabel">{label}</span>
+    </>
+  );
+  return <div className="rs-orbwrap">{inner}</div>;
+}
+
 export default function ReferralSystemPage() {
-  const canvasRef = useRef(null);
-  const [slide, setSlide] = useState(0);
-  const [dragging, setDragging] = useState(false);
-  const [startX, setStartX] = useState(0);
-  const [offset, setOffset] = useState(0);
   const [toast, setToast] = useState('');
+  // Your invite link + numbers (the real system, same as /affiliates)
+  const [me, setMe] = useState({ state: 'loading', data: null, error: '' });
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setMe((m) => ({ ...m, state: 'loading', error: '' }));
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) { setMe({ state: 'signed-out', data: null, error: '' }); return; }
+      const r = await fetch('/api/affiliates/overview', {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      const d = await r.json().catch(() => null);
+      if (!d || !d.ok) throw new Error((d && d.error) || 'We could not load your numbers. Please try again.');
+      setMe({ state: 'ready', data: d, error: '' });
+    } catch (e) {
+      setMe({ state: 'error', data: null, error: e.message || 'We could not load your numbers.' });
+    }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setToast(''), 2600);
+    return () => clearTimeout(id);
+  }, [toast]);
+
+  const join = async () => {
+    setBusy(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) { setMe({ state: 'signed-out', data: null, error: '' }); return; }
+      const r = await fetch('/api/affiliates/code', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      const d = await r.json().catch(() => null);
+      if (!d || !d.ok) throw new Error((d && d.error) || 'We could not make your link. Please try again.');
+      setToast('Your link is ready — send it to your friends.');
+      await load();
+    } catch (e) {
+      setMe({ state: 'error', data: null, error: e.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copyLink = async () => {
+    const link = me.data?.link;
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+      setToast('Link copied — paste it anywhere.');
+    } catch {
+      setToast('Copy was blocked — press and hold the link to copy it.');
+    }
+  };
+
+  const shareLink = async () => {
+    const link = me.data?.link;
+    if (!link) return;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'Join Olympus', text: 'Join me on Olympus', url: link });
+        return;
+      } catch { /* they closed the share sheet — copy instead */ }
+    }
+    copyLink();
+  };
+
+  // --- Money checker for your own business (numbers stay on this phone) ---
   const [avg, setAvg] = useState(85);
   const [reward, setReward] = useState(10);
-  const [referrers, setReferrers] = useState(40);
-  const [conv, setConv] = useState(25);
-  const trackRef = useRef(null);
+  const [helpers, setHelpers] = useState(40);
+  const [buyShare, setBuyShare] = useState(25);
 
-  // --- Inquiry form ("Request this build") ---------------------------------
-  // Tries the cloud table first (supabase/referral-inquiries.sql, queued —
-  // not yet run). Missing table or no network -> the entry is saved on this
-  // device and the UI says exactly that, with a mailto fallback. It never
-  // claims an inquiry was sent when it was only stored locally.
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem('referral-calc') || 'null');
+      if (saved) {
+        setAvg(saved.avg ?? 85); setReward(saved.reward ?? 10);
+        setHelpers(saved.helpers ?? saved.referrers ?? 40);
+        setBuyShare(saved.buyShare ?? saved.conv ?? 25);
+      }
+    } catch { /* fresh start */ }
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('referral-calc', JSON.stringify({ avg, reward, helpers, buyShare }));
+    } catch { /* storage unavailable */ }
+  }, [avg, reward, helpers, buyShare]);
+
+  const sales = helpers * (buyShare / 100);
+  const payHelpers = sales * avg * (reward / 100);
+  const salesMoney = sales * avg;
+  const youKeep = salesMoney - payHelpers;
+
+  const copyNumbers = async () => {
+    const text =
+      'Invite program — my numbers\n' +
+      'Average sale: ' + money(avg) + '\n' +
+      'Share I pay my helpers: ' + reward + '%\n' +
+      'Helpers each month: ' + helpers + '\n' +
+      'How many people buy: ' + buyShare + '%\n' +
+      'I would pay my helpers: ' + money(payHelpers) + ' a month\n' +
+      'Sales they bring in: ' + money(salesMoney) + ' a month\n' +
+      'I keep: ' + money(youKeep) + ' a month\n';
+    try {
+      await navigator.clipboard.writeText(text);
+      setToast('Numbers copied — paste them anywhere.');
+    } catch {
+      setToast('Copy was blocked by the browser.');
+    }
+  };
+
+  // --- Ask us to build it --------------------------------------------------
   const [iqName, setIqName] = useState('');
   const [iqEmail, setIqEmail] = useState('');
   const [iqCompany, setIqCompany] = useState('');
@@ -191,77 +210,10 @@ export default function ReferralSystemPage() {
   const [iqErrors, setIqErrors] = useState([]);
   const [iqState, setIqState] = useState('idle'); // idle | sending | sent | queued
   const [iqQueued, setIqQueued] = useState(0);
-  const [ready, setReady] = useState(false); // first canvas frame painted
 
   useEffect(() => {
     try { setIqQueued(queuedInquiryCount(window.localStorage)); } catch { /* ignore */ }
   }, []);
-
-  useNodeField(canvasRef, slide, () => setReady(true));
-
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(window.localStorage.getItem('referral-calc') || 'null');
-      if (saved) {
-        setAvg(saved.avg ?? 85); setReward(saved.reward ?? 10);
-        setReferrers(saved.referrers ?? 40); setConv(saved.conv ?? 25);
-      }
-    } catch { /* fresh start */ }
-  }, []);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem('referral-calc', JSON.stringify({ avg, reward, referrers, conv }));
-    } catch { /* storage unavailable */ }
-  }, [avg, reward, referrers, conv]);
-
-  useEffect(() => {
-    if (!toast) return;
-    const id = setTimeout(() => setToast(''), 2200);
-    return () => clearTimeout(id);
-  }, [toast]);
-
-  const go = (i) => setSlide(Math.max(0, Math.min(2, i)));
-  const hints = [
-    'Swipe to inspect the architecture',
-    'Swipe for deployment protocols',
-    'Run the numbers, then deploy',
-  ];
-
-  const onStart = (x) => { setDragging(true); setStartX(x); if (trackRef.current) trackRef.current.style.transition = 'none'; };
-  const onMove = (x) => { if (!dragging) return; setOffset(((x - startX) / window.innerWidth) * 100); };
-  const onEnd = (x) => {
-    if (!dragging) return;
-    setDragging(false);
-    if (trackRef.current) trackRef.current.style.transition = 'transform 0.6s cubic-bezier(0.25,1,0.5,1)';
-    const diff = x - startX;
-    if (diff < -50) go(slide + 1);
-    else if (diff > 50) go(slide - 1);
-    setOffset(0);
-  };
-
-  const sales = referrers * (conv / 100);
-  const payout = sales * avg * (reward / 100);
-  const revenue = sales * avg;
-  const margin = revenue - payout;
-
-  const copyBrief = async () => {
-    const brief =
-      'REFERRAL PROGRAM BRIEF\n' +
-      'Average order value: ' + money(avg) + '\n' +
-      'Referrer reward: ' + reward + '%\n' +
-      'Active referrers: ' + referrers + '\n' +
-      'Expected conversion: ' + conv + '%\n' +
-      'Projected monthly payouts: ' + money(payout) + '\n' +
-      'Projected monthly revenue: ' + money(revenue) + '\n' +
-      'Projected margin: ' + money(margin) + '\n';
-    try {
-      await navigator.clipboard.writeText(brief);
-      setToast('Brief copied — paste it into your launch doc.');
-    } catch {
-      setToast('Copy blocked by the browser — long-press to copy manually.');
-    }
-  };
 
   const sendInquiry = async (e) => {
     e.preventDefault();
@@ -279,11 +231,8 @@ export default function ReferralSystemPage() {
       setIqState('sent');
       setIqName(''); setIqEmail(''); setIqCompany(''); setIqMessage('');
     } catch {
-      // Cloud insert failed (table not live yet, or offline) — keep the
-      // inquiry on this device instead of dropping it, and say so plainly.
-      try {
-        setIqQueued(queueInquiry(window.localStorage, row));
-      } catch { /* storage unavailable */ }
+      // It did not reach us — keep it on this phone and say so plainly.
+      try { setIqQueued(queueInquiry(window.localStorage, row)); } catch { /* storage unavailable */ }
       setIqState('queued');
     }
   };
@@ -292,200 +241,256 @@ export default function ReferralSystemPage() {
     name: iqName || '—', email: iqEmail || '—', company: iqCompany, message: iqMessage || '—',
   });
 
+  const d = me.data;
+
   return (
-    <>
     <main className="rs-root">
       <style>{CSS}</style>
-      <canvas ref={canvasRef} className="rs-bg" aria-hidden="true" />
-      {!ready && (
-        <div className="rs-veil" role="status" aria-label="Loading background">
-          <div className="rs-hint">Reading the network…</div>
-        </div>
-      )}
-      <div className="rs-scan" aria-hidden="true" />
+      <div className="rs-wrap">
+        <section className="rs-plate" style={wrapPlate('hero-plate')}>
+          <h1 className="rs-h1">Invite friends. Earn when they buy.</h1>
+          <p className="rs-sub">
+            You get your own link. Send it to your friends. When someone joins
+            Olympus with your link and buys something, you earn money.
+            That is the whole idea — no fees to join.
+          </p>
+        </section>
 
-      <div
-        className="rs-carousel"
-        onTouchStart={(e) => onStart(e.touches[0].clientX)}
-        onTouchMove={(e) => onMove(e.touches[0].clientX)}
-        onTouchEnd={(e) => onEnd(e.changedTouches[0].clientX)}
-        onMouseDown={(e) => { if (!e.target.closest('button,input,a')) onStart(e.pageX); }}
-        onMouseMove={(e) => onMove(e.pageX)}
-        onMouseUp={(e) => onEnd(e.pageX)}
-        onMouseLeave={() => { if (dragging) { setDragging(false); setOffset(0); } }}
-      >
-        <div
-          ref={trackRef}
-          className="rs-track"
-          style={{ transform: 'translateX(' + (-slide * 100 + offset) + 'vw)' }}
-        >
-          {/* SLIDE 1 */}
-          <div className="rs-slide">
-            <div className="rs-panel">
-              <h1 className="rs-h1">Command Your Legion</h1>
-              <p className="rs-sub">
-                Deploy an autonomous, decentralized sales force. Build referral nodes branded
-                to your company&apos;s look and turn your audience into an incentivized,
-                hyper-active sales channel.
-              </p>
-              <p className="rs-note">
-                Concept brief &amp; ROI estimator — a planning sketch, not a live product.
-                Payout automation is not built; this page runs the numbers, it does not pay anyone.
-              </p>
-              <div style={{ borderTop: '1px dashed rgba(0,243,255,0.3)', paddingTop: 20 }}>
-                <h2 className="rs-h2" style={{ color: '#00f2ff', fontSize: '1.2rem' }}>Total Autonomy (planned)</h2>
-                <p className="rs-sub" style={{ fontSize: '0.9rem' }}>
-                  In the planned build, the goal would be zero administrative overhead: you set
-                  the rewards, and automated payouts would route to referrers on verification,
-                  with no 30-day accounting delays. None of that exists yet — this page is an
-                  estimator, not a payment system.
-                </p>
-              </div>
+        <section className="rs-plate" style={wrapPlate('steps-plate')}>
+          <h2 className="rs-h2">How it works</h2>
+          <div className="rs-steps">
+            <div className="rs-step">
+              <div className="rs-stepnum">1</div>
+              <div><b>Get your link</b>
+                <p>Sign in and tap Join. Your link is made right away, free.</p></div>
+            </div>
+            <div className="rs-step">
+              <div className="rs-stepnum">2</div>
+              <div><b>Send it to friends</b>
+                <p>Text it, post it, share it anywhere. Anyone who signs up with
+                  your link is counted as yours from then on.</p></div>
+            </div>
+            <div className="rs-step">
+              <div className="rs-stepnum">3</div>
+              <div><b>Earn when they buy</b>
+                <p>Every time they buy something in Olympus, you earn a share.
+                  Not just the first time — every time.</p></div>
             </div>
           </div>
+        </section>
 
-          {/* SLIDE 2 */}
-          <div className="rs-slide">
-            <div className="rs-panel">
-              <h2 className="rs-h2">The Architecture</h2>
-              <p className="rs-sub">More than a tracking link — an operational advantage.</p>
-              <div className="rs-pillar">
-                <h3>Frictionless Payouts (planned)</h3>
-                <p>Not built yet. In the planned system, automated payout routing would let you
-                  choose exactly how much to pay your sales force, with payouts released
-                  instantly upon verification. Today, this page only estimates the numbers.</p>
+        <section className="rs-plate" style={wrapPlate('your-link-plate')}>
+          <h2 className="rs-h2">Your link</h2>
+          {me.state === 'loading' && <p className="rs-sub">Loading your link…</p>}
+          {me.state === 'signed-out' && (
+            <>
+              <p className="rs-sub">Sign in first, then you can get your link.</p>
+              <div className="rs-orbs">
+                <Orb icon="➜" label="Sign in" href="/?concourse=1" />
               </div>
-              <div className="rs-pillar">
-                <h3>Immersive Brand Elevation</h3>
-                <p>Custom web environments and holographic visual interfaces, so the
-                  referral program feels like an exclusive, high-tier network.</p>
+            </>
+          )}
+          {me.state === 'error' && (
+            <>
+              <p className="rs-sub">{me.error}</p>
+              <div className="rs-orbs">
+                <Orb icon="↻" label="Try again" onClick={load} />
               </div>
-              <div className="rs-pillar">
-                <h3>True Viral Distribution</h3>
-                <p>Optimized for mobile scaling. Referrers deploy their unique links
-                  seamlessly across their social circles.</p>
+            </>
+          )}
+          {me.state === 'ready' && d && !d.is_affiliate && (
+            <>
+              <p className="rs-sub">You do not have a link yet. Tap Join and we will make one for you.</p>
+              <div className="rs-orbs">
+                <Orb icon="＋" label={busy ? 'Making…' : 'Join'} onClick={join} disabled={busy} />
               </div>
+            </>
+          )}
+          {me.state === 'ready' && d && d.is_affiliate && (
+            <>
+              <p className="rs-sub">This is your link. Send it to anyone you like.</p>
+              <div className="rs-linkbox">{d.link}</div>
+              <div className="rs-orbs">
+                <Orb icon="⧉" label="Copy link" onClick={copyLink} />
+                <Orb icon="➤" label="Share link" onClick={shareLink} />
+                <Orb icon="$" label="Money page" href="/affiliates" />
+              </div>
+            </>
+          )}
+        </section>
+
+        {me.state === 'ready' && d && d.is_affiliate && (
+          <section className="rs-plate" style={wrapPlate('numbers-plate')}>
+            <h2 className="rs-h2">Your numbers</h2>
+            <div className="rs-stats">
+              <div className="rs-stat"><b>{d.referred_count}</b><span>People who joined</span></div>
+              <div className="rs-stat"><b>{d.sales_count ?? (d.commissions ? d.commissions.length : 0)}</b><span>Sales that paid you</span></div>
+              <div className="rs-stat"><b>{d.balance_display}</b><span>You have earned</span></div>
+              <div className="rs-stat"><b>{d.paid_display}</b><span>Paid to you so far</span></div>
+            </div>
+            <p className="rs-small">
+              All together you have earned {d.lifetime_display}.
+              {d.pending_count > 0 && ` ${d.pending_count} sale${d.pending_count === 1 ? '' : 's'} still being checked — not counted yet.`}
+            </p>
+            <div className="rs-bar" aria-hidden="true">
+              <div className="rs-barfill" style={{ width: `${d.threshold.percent}%` }} />
+            </div>
+            <p className="rs-small">
+              {d.threshold.reached
+                ? `You have reached ${d.threshold.threshold_display} — you can be paid. Set up where the money goes on the Money page.`
+                : `You need ${d.threshold.threshold_display} before you can be paid. You are ${d.threshold.percent}% of the way there.`}
+            </p>
+          </section>
+        )}
+
+        <section className="rs-plate" style={wrapPlate('earn-plate')}>
+          <h2 className="rs-h2">What you earn</h2>
+          <p className="rs-sub">
+            You earn <b>10% of Olympus&apos;s cut</b> of each sale. In plain
+            words: if Olympus keeps $10 on a sale, you get $1.
+          </p>
+          <p className="rs-small">
+            The seller or artist always keeps their full share — your money
+            only ever comes out of Olympus&apos;s part. On a few things Olympus
+            takes no cut at all, and those pay nothing. You cannot earn money
+            from your own buys.
+          </p>
+        </section>
+
+        <section className="rs-plate" style={wrapPlate('paid-plate')}>
+          <h2 className="rs-h2">Getting paid</h2>
+          <p className="rs-sub">
+            Your money adds up in your account and stays locked to you.
+            The smallest payout is <b>$20</b>.
+          </p>
+          <p className="rs-small">
+            Nothing is paid out on its own. When you reach $20, set up where
+            the money goes on the Money page, and it is sent to your bank
+            when payouts run.
+          </p>
+          <div className="rs-orbs">
+            <Orb icon="$" label="Money page" href="/affiliates" />
+          </div>
+        </section>
+
+        <section className="rs-plate" style={wrapPlate('levels-plate')}>
+          <h2 className="rs-h2">No levels</h2>
+          <p className="rs-sub">
+            There are no levels to climb and no ranks to unlock. Everyone
+            earns the same rate from day one, whether they bring one friend
+            or a hundred.
+          </p>
+        </section>
+
+        <section className="rs-plate" style={wrapPlate('business-plate')}>
+          <h2 className="rs-h2">Want this for your own business?</h2>
+          <p className="rs-sub">
+            We can build the same kind of invite program for your shop or
+            your audience — your look, your rewards, your people sharing
+            your link.
+          </p>
+          <div className="rs-price">$3,500 <small>CAD, example price</small></div>
+          <p className="rs-small">
+            That is an example one-time price to give you an idea. Nothing on
+            this page is for sale and there is no checkout — ask us below and
+            we will give you a real price for your project.
+          </p>
+          <p className="rs-small"><b>Check the money first.</b> Put in your own numbers:</p>
+          <div className="rs-grid2">
+            <div className="rs-field">
+              <label htmlFor="rs-avg">Average sale ($)</label>
+              <input id="rs-avg" type="number" min="0" value={avg}
+                onChange={(e) => setAvg(Math.max(0, Number(e.target.value) || 0))} />
+            </div>
+            <div className="rs-field">
+              <label htmlFor="rs-reward">Share you pay your helpers (%)</label>
+              <input id="rs-reward" type="number" min="0" max="100" value={reward}
+                onChange={(e) => setReward(Math.min(100, Math.max(0, Number(e.target.value) || 0)))} />
+            </div>
+            <div className="rs-field">
+              <label htmlFor="rs-helpers">Helpers sharing your link, each month</label>
+              <input id="rs-helpers" type="number" min="0" value={helpers}
+                onChange={(e) => setHelpers(Math.max(0, Number(e.target.value) || 0))} />
+            </div>
+            <div className="rs-field">
+              <label htmlFor="rs-buy">How many people buy (%)</label>
+              <input id="rs-buy" type="number" min="0" max="100" value={buyShare}
+                onChange={(e) => setBuyShare(Math.min(100, Math.max(0, Number(e.target.value) || 0)))} />
             </div>
           </div>
+          <div className="rs-stats" aria-live="polite">
+            <div className="rs-stat"><b>{money(payHelpers)}</b><span>You pay your helpers, a month</span></div>
+            <div className="rs-stat"><b>{money(salesMoney)}</b><span>Sales they bring in, a month</span></div>
+            <div className="rs-stat"><b>{money(youKeep)}</b><span>You keep, a month</span></div>
+          </div>
+          <div className="rs-orbs">
+            <Orb icon="⧉" label="Copy numbers" onClick={copyNumbers} />
+          </div>
+          <p className="rs-small">
+            These are rough guesses to help you plan, not a promise. Your
+            numbers stay on this phone — nothing is sent anywhere.
+          </p>
+        </section>
 
-          {/* SLIDE 3 */}
-          <div className="rs-slide">
-            <div className="rs-panel">
-              <h2 className="rs-h2">Example Pricing Model</h2>
-              <div className="rs-price">$3,500 <small>CAD</small></div>
-              <p className="rs-sub" style={{ fontSize: '0.85rem' }}>
-                An example one-time setup price for a hypothetical custom build: environment
-                build, interface styling, database integration, and payout automation.
-                This is a pricing sketch — nothing on this page is for sale and no purchase
-                path exists.
-              </p>
+        <section className="rs-plate" style={wrapPlate('ask-plate')}>
+          <h2 className="rs-h2">Ask us to build it</h2>
+          <p className="rs-sub">Tell us about your project and we will come back with a real price.</p>
+          {iqState === 'sent' ? (
+            <div className="rs-status sent" role="status">
+              Got it — thank you. We will reply to the email you gave us,
+              usually within a couple of days.
+            </div>
+          ) : (
+            <form onSubmit={sendInquiry} noValidate>
               <div className="rs-grid2">
                 <div className="rs-field">
-                  <label htmlFor="rs-avg">Avg. order value ($)</label>
-                  <input id="rs-avg" type="number" min="0" value={avg}
-                    onChange={(e) => setAvg(Math.max(0, Number(e.target.value) || 0))} />
+                  <label htmlFor="rs-iq-name">Your name</label>
+                  <input id="rs-iq-name" type="text" value={iqName}
+                    onChange={(e) => setIqName(e.target.value)} autoComplete="name" />
+                  {iqErrors.includes('name') && <p className="rs-err">Please add your name.</p>}
                 </div>
                 <div className="rs-field">
-                  <label htmlFor="rs-reward">Referrer reward (%)</label>
-                  <input id="rs-reward" type="number" min="0" max="100" value={reward}
-                    onChange={(e) => setReward(Math.min(100, Math.max(0, Number(e.target.value) || 0)))} />
-                </div>
-                <div className="rs-field">
-                  <label htmlFor="rs-ref">Active referrers / month</label>
-                  <input id="rs-ref" type="number" min="0" value={referrers}
-                    onChange={(e) => setReferrers(Math.max(0, Number(e.target.value) || 0))} />
-                </div>
-                <div className="rs-field">
-                  <label htmlFor="rs-conv">Conversion rate (%)</label>
-                  <input id="rs-conv" type="number" min="0" max="100" value={conv}
-                    onChange={(e) => setConv(Math.min(100, Math.max(0, Number(e.target.value) || 0)))} />
+                  <label htmlFor="rs-iq-email">Email</label>
+                  <input id="rs-iq-email" type="email" value={iqEmail}
+                    onChange={(e) => setIqEmail(e.target.value)} autoComplete="email" />
+                  {iqErrors.includes('email') && <p className="rs-err">That email does not look right.</p>}
                 </div>
               </div>
-              <div className="rs-kpi" aria-live="polite">
-                <div><b>{money(payout)}</b><span>Referrer payouts / mo</span></div>
-                <div><b>{money(revenue)}</b><span>Referred revenue / mo</span></div>
-                <div><b>{money(margin)}</b><span>Margin after payouts</span></div>
+              <div className="rs-field" style={{ marginTop: 12 }}>
+                <label htmlFor="rs-iq-company">Company (only if you have one)</label>
+                <input id="rs-iq-company" type="text" value={iqCompany}
+                  onChange={(e) => setIqCompany(e.target.value)} autoComplete="organization" />
               </div>
-              <button className="rs-btn gold" onClick={copyBrief}><Glyph d={PATHS.copy} />Copy program brief</button>
-              <p className="rs-note">
-                Estimates only — run your own margin math before launch. Your numbers stay on
-                this device; nothing is uploaded anywhere. Payout automation is not built —
-                this page is an ROI estimator, not a payment system.
-              </p>
-
-              <div className="rs-divider">
-                <h2 className="rs-h2" style={{ fontSize: '1.15rem' }}>Request this build</h2>
-                <p className="rs-sub" style={{ fontSize: '0.85rem' }}>
-                  The $3,500 CAD figure above is an example sketch, not a checkout. Tell us
-                  about your project and we&apos;ll come back with a real quote.
-                </p>
-                {iqState === 'sent' ? (
-                  <div className="rs-status sent" role="status">
-                    Inquiry received. We&apos;ll reply to the email you gave us — usually
-                    within a couple of days.
-                  </div>
-                ) : (
-                  <form onSubmit={sendInquiry} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                    <div className="rs-grid2">
-                      <div className="rs-field">
-                        <label htmlFor="rs-iq-name">Your name</label>
-                        <input id="rs-iq-name" type="text" value={iqName}
-                          onChange={(e) => setIqName(e.target.value)} autoComplete="name" />
-                        {iqErrors.includes('name') && <p className="rs-err">Please add your name.</p>}
-                      </div>
-                      <div className="rs-field">
-                        <label htmlFor="rs-iq-email">Email</label>
-                        <input id="rs-iq-email" type="email" value={iqEmail}
-                          onChange={(e) => setIqEmail(e.target.value)} autoComplete="email" />
-                        {iqErrors.includes('email') && <p className="rs-err">That email doesn&apos;t look right.</p>}
-                      </div>
-                    </div>
-                    <div className="rs-field">
-                      <label htmlFor="rs-iq-company">Company <span style={{ opacity: 0.6 }}>(optional)</span></label>
-                      <input id="rs-iq-company" type="text" value={iqCompany}
-                        onChange={(e) => setIqCompany(e.target.value)} autoComplete="organization" />
-                    </div>
-                    <div className="rs-field">
-                      <label htmlFor="rs-iq-message">What are you building?</label>
-                      <textarea id="rs-iq-message" value={iqMessage}
-                        onChange={(e) => setIqMessage(e.target.value)}
-                        placeholder="A few lines about your audience, your product, and what you want the referral program to do." />
-                      {iqErrors.includes('message') && <p className="rs-err">Add a line or two so we know what to quote.</p>}
-                    </div>
-                    <button type="submit" className="rs-btn gold" disabled={iqState === 'sending'}>
-                      {iqState === 'sending' ? 'Sending…' : (<><Glyph d={PATHS.send} />Send inquiry</>)}
-                    </button>
-                    {iqState === 'queued' && (
-                      <div className="rs-status queued" role="status">
-                        Saved on this device — the inquiry database isn&apos;t live yet, so it
-                        hasn&apos;t reached us. {iqQueued > 0 && `(${iqQueued} saved.) `}
-                        <a href={inquiryMailto}>Open it in your email app</a> to send it to {INQUIRY_EMAIL} instead.
-                      </div>
-                    )}
-                    <p className="rs-note">
-                      Only your inquiry is stored — the calculator numbers above never leave this device.
-                    </p>
-                  </form>
-                )}
+              <div className="rs-field" style={{ marginTop: 12 }}>
+                <label htmlFor="rs-iq-message">What are you building?</label>
+                <textarea id="rs-iq-message" value={iqMessage}
+                  onChange={(e) => setIqMessage(e.target.value)}
+                  placeholder="A few lines about your audience, what you sell, and what you want the invite program to do." />
+                {iqErrors.includes('message') && <p className="rs-err">Add a line or two so we know what to price.</p>}
               </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="rs-dots" aria-hidden="true">
-          <div className="rs-hint">{hints[slide]}</div>
-          <div className="rs-dotrow">
-            {[0, 1, 2].map((i) => (
-              <div key={i} className={'rs-dot' + (i === slide ? ' active' : '')} />
-            ))}
-          </div>
-        </div>
+              <div className="rs-orbs">
+                <div className="rs-orbwrap">
+                  <button type="submit" className="rs-orb" disabled={iqState === 'sending'} aria-label="Send">
+                    {iqState === 'sending' ? '…' : '➤'}
+                  </button>
+                  <span className="rs-orblabel">{iqState === 'sending' ? 'Sending…' : 'Send'}</span>
+                </div>
+              </div>
+              {iqState === 'queued' && (
+                <div className="rs-status queued" role="status">
+                  Saved on this device — it hasn&apos;t reached us yet, because
+                  the inbox for this form is not live.
+                  {iqQueued > 0 && ` (${iqQueued} saved.) `}
+                  <a href={inquiryMailto}>Open it in your email app</a> to send
+                  it to {INQUIRY_EMAIL} instead.
+                </div>
+              )}
+              <p className="rs-small">Only this message is stored. The numbers above never leave this phone.</p>
+            </form>
+          )}
+        </section>
       </div>
-
       {toast && <div className="rs-toast" role="status">{toast}</div>}
     </main>
-    {/* Safari bottom-bar clearance: blank space under the fixed carousel viewport */}
-    <div aria-hidden="true" className="player-clear" />
-    </>
   );
 }
