@@ -21,6 +21,11 @@ import { createGuillotineScene, PART_LABELS } from './scene.js';
 import { createHeadGame, HEAD_PHASES } from './headGame.js';
 import EndScreen from '@/components/games/EndScreen';
 import { buildEndScreen } from '@/lib/games/end-screen';
+import {
+  GUILLOTINE_LEADER, GUILLOTINE_STORAGE_KEY, beheadingBoard,
+  mergeBeheadings, sanitizeBeheadings,
+} from '@/lib/guillotine/leaderboard';
+import { loadAccountSync, saveAccountSync } from '@/lib/account-sync';
 
 const RING_C = 2 * Math.PI * 52; // progress ring circumference (r=52)
 
@@ -64,6 +69,32 @@ export default function GuillotinePage() {
   const [headHud, setHeadHud] = useState(null);
   const [headEnd, setHeadEnd] = useState(null);
   const [infoShown, setInfoShown] = useState(false);
+  // Most-beheadings board (Merlin Dec 20): King Louis the IV
+  // leads; the player's all-time chop count persists device +
+  // account (max-wins, never lowered by a stale device).
+  const [beheadings, setBeheadings] = useState(0);
+  const [boardShown, setBoardShown] = useState(false);
+  const beheadingsRef = useRef(0);
+  const recordBeheading = () => {
+    const next = sanitizeBeheadings(beheadingsRef.current) + 1;
+    beheadingsRef.current = next;
+    setBeheadings(next);
+    try { localStorage.setItem(GUILLOTINE_STORAGE_KEY, String(next)); } catch {}
+    saveAccountSync('guillotine', { beheadings: next, updatedAt: Date.now() });
+  };
+  useEffect(() => {
+    let local = 0;
+    try { local = sanitizeBeheadings(localStorage.getItem(GUILLOTINE_STORAGE_KEY)); } catch {}
+    beheadingsRef.current = local;
+    setBeheadings(local);
+    loadAccountSync('guillotine').then((bundle) => {
+      if (!bundle) return;
+      const merged = mergeBeheadings(beheadingsRef.current, bundle.beheadings);
+      beheadingsRef.current = merged;
+      setBeheadings(merged);
+      try { localStorage.setItem(GUILLOTINE_STORAGE_KEY, String(merged)); } catch {}
+    }).catch(() => {});
+  }, []);
 
   const armInfoFade = () => {
     if (infoTimerRef.current) clearTimeout(infoTimerRef.current);
@@ -344,7 +375,9 @@ export default function GuillotinePage() {
       }
       for (const ev of events) {
         if (ev === 'drop') fx.warn();
-        else if (ev === 'chopped') { scene.setLift(0); scene.triggerChop(); }
+        else if (ev === 'chopped') {
+          scene.setLift(0); scene.triggerChop(); recordBeheading();
+        }
         else if (ev === 'respawned') { scene.respawnHead(); fx.checkpoint(); }
         else if (ev === 'round') { scene.resetSubject(); scene.setLift(1); }
         else if (ev === 'done') { syncHeadHud(); finishHeadGame(); return; }
@@ -661,6 +694,47 @@ export default function GuillotinePage() {
             )}
           </div>
         </>
+      )}
+
+      {/* Most-beheadings board (Dec 20): BOARD orb + panel */}
+      {phase === STATES.INSIDE && !headEnd && (
+        <div className="absolute bottom-[calc(1.25rem+env(safe-area-inset-bottom))] right-4 z-30">
+          <button type="button" onClick={() => { fx.tap(); setBoardShown((v) => !v); }}
+            aria-label="Most beheadings leaderboard"
+            className="flex flex-col items-center select-none touch-manipulation active:scale-95 transition-transform">
+            <span aria-hidden="true" className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-amber-300/70 bg-[#3a2410] text-amber-100 shadow-[0_8px_20px_rgba(0,0,0,0.5)] active:shadow-[0_0_26px_rgba(255,210,120,0.9)]">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                <path d="M4 21h16M6 21V10M12 21V4M18 21v-7" />
+              </svg>
+            </span>
+            <span className="mt-1 max-w-[76px] text-center text-[10px] font-bold uppercase leading-tight tracking-widest text-amber-100" style={{ textShadow: '0 1px 4px rgba(0,0,0,0.8)' }}>
+              Board
+            </span>
+          </button>
+        </div>
+      )}
+      {boardShown && phase === STATES.INSIDE && !headEnd && (
+        <div className="absolute left-1/2 top-[calc(max(0.75rem,env(safe-area-inset-top))+8.5rem)] z-20 w-[min(92vw,340px)] -translate-x-1/2 rounded-3xl border border-amber-400/40 bg-black/85 px-5 py-4 text-amber-50 shadow-[0_12px_32px_rgba(0,0,0,0.55)]">
+          <div className="text-center text-xs font-black uppercase tracking-[0.25em] text-amber-200">
+            Most beheadings
+          </div>
+          <ol className="mt-3 space-y-2">
+            {beheadingBoard(beheadings).map((row) => (
+              <li key={row.name} className="flex items-baseline justify-between gap-3">
+                <span className={row.you ? 'font-black text-amber-200' : 'font-bold'}>
+                  {row.rank}. {row.name}{row.rank === 1 ? ' 👑' : ''}
+                </span>
+                <span className="font-black tabular-nums">
+                  {row.beheadings.toLocaleString()}
+                </span>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-3 text-center text-xs leading-relaxed text-zinc-300">
+            {GUILLOTINE_LEADER.note} Your count is saved on this
+            device and synced to your account when signed in.
+          </p>
+        </div>
       )}
 
       {/* Head Chop end screen — universal, derived rewards flagged */}

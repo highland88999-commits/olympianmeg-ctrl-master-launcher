@@ -51,6 +51,17 @@ export default function ParisPage() {
       el.requestFullscreen().catch(() => {});
   }, []);
   const horse = useHorseMount();
+  const [skyMode, setSkyMode] = useState('auto'); // auto | day | night
+  const skyRef = useRef('auto');
+  const cycleSky = () => {
+    const next = skyMode === 'auto' ? 'day' : skyMode === 'day' ? 'night' : 'auto';
+    setSkyMode(next); skyRef.current = next;
+  };
+  // Stable identity (Merlin Dec 20 snap-back root cause): an inline
+  // registerFire changed every render, ParisScene's effect listed
+  // it as a dependency, so the whole scene rebuilt — player reset
+  // to spawn — on every transit-state update.
+  const registerFire = useCallback((fn) => { fireRef.current = fn; }, []);
   const combat = useCombatMode({
     realm: 'paris',
     onFire: (profile) => (fireRef.current ? fireRef.current(profile) : { hit: false }),
@@ -64,8 +75,8 @@ export default function ParisPage() {
     <main style={{ position: 'fixed', inset: 0, background: '#0d1016', overflow: 'hidden',
       fontFamily: 'system-ui, sans-serif', color: '#f2ead8' }}>
       <ParisScene inputRef={inputRef} modeRef={modeRef} combatRef={combat.combatRef}
-        horseRef={horse.horseRef} transitRef={transitRef}
-        registerFire={(fn) => { fireRef.current = fn; }} />
+        horseRef={horse.horseRef} transitRef={transitRef} skyRef={skyRef}
+        registerFire={registerFire} />
       <header style={{ position: 'absolute', top: 'calc(env(safe-area-inset-top,0px) + 14px)', left: 16,
         maxWidth: 'calc(100vw - 170px)', pointerEvents: 'none', zIndex: 5,
         textShadow: '0 1px 8px rgba(0,0,0,0.85)' }}>
@@ -217,7 +228,11 @@ export default function ParisPage() {
             </OrbButton>
           </>
         )}
-        <OrbButton accent={ACCENT} href="/guillotine" ariaLabel="Play the guillotine game">
+        <OrbButton accent={ACCENT} active={skyMode !== 'auto'}
+          ariaLabel={`Sky ${skyMode} — tap to cycle auto, day, night`} onClick={cycleSky}>
+          <OrbLabel>{skyMode === 'auto' ? 'AUTO' : skyMode === 'day' ? 'DAY' : 'NIGHT'}</OrbLabel>
+        </OrbButton>
+        <OrbButton accent={ACCENT} size={72} href="/guillotine" ariaLabel="Play the guillotine game">
           <OrbLabel>GUILLOTINE</OrbLabel>
         </OrbButton>
         <OrbButton accent={ACCENT} href="/" ariaLabel="Leave Paris, return to hub">

@@ -62,7 +62,8 @@ export function createGuillotineScene(canvas, options = {}) {
   const { reducedMotion = false, onZoomComplete = () => {}, onSplit = () => {} } = options;
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x0a0705, 0.001);
+  // Daylight plaza (Merlin Dec 20: light the whole world up).
+  scene.fog = new THREE.FogExp2(0xd8e4ec, 0.00045);
 
   const camera = new THREE.PerspectiveCamera(60, 1, 0.001, 8000);
   camera.position.set(0, 230, 1000);
@@ -75,13 +76,13 @@ export function createGuillotineScene(canvas, options = {}) {
   const contextGuard = guardCanvasContext(canvas, { label: 'GUILLOTINE' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = 1.25;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
   // RESTRAINED bloom (lighting rule): strength 0.75, radius 0.45, threshold 0.8.
-  const bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.75, 0.45, 0.8);
+  const bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.25, 0.45, 0.85);
   composer.addPass(bloomPass);
 
   const controls = new OrbitControls(camera, canvas);
@@ -116,12 +117,7 @@ export function createGuillotineScene(canvas, options = {}) {
   scene.add(new THREE.Mesh(new THREE.SphereGeometry(3500, 48, 24), skyMat));
 
   const floorMat = new THREE.MeshStandardMaterial({
-    map: floorTex,
-    emissive: 0xffffff,
-    emissiveMap: floorTex,
-    emissiveIntensity: 0.1,
-    roughness: 0.35,
-    metalness: 0.85,
+    map: floorTex, roughness: 0.9, metalness: 0.02,
   });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), floorMat);
   floor.rotation.x = -Math.PI / 2;
@@ -129,8 +125,20 @@ export function createGuillotineScene(canvas, options = {}) {
 
   // ── The machine ──────────────────────────────────────────────────────
   const machine = new THREE.Group();
-  const obsidianMat = new THREE.MeshStandardMaterial({ color: 0x0b0b10, roughness: 0.6, metalness: 0.9 });
-  const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.85, metalness: 0.05 });
+  // Real wraps (Dec 20): weathered timber uprights/deck, steel
+  // blade — catalog art mirrored every edge over canvas fallback.
+  const wrapTex = (url) => {
+    const t = new THREE.TextureLoader().load(url);
+    t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  const obsidianMat = new THREE.MeshStandardMaterial({
+    map: wrapTex('/textures/blade-runner/ruin-weathered-wood.jpg'),
+    color: 0xb99a72, roughness: 0.85, metalness: 0.05 });
+  const woodMat = new THREE.MeshStandardMaterial({
+    map: wrapTex('/textures/blade-runner/ruin-weathered-wood.jpg'),
+    color: 0xc7a87c, roughness: 0.85, metalness: 0.05 });
 
   // Platform + oak deck.
   const platform = new THREE.Mesh(new THREE.BoxGeometry(400, 20, 250), obsidianMat);
@@ -155,7 +163,7 @@ export function createGuillotineScene(canvas, options = {}) {
   machine.add(crossbar);
 
   // Collar (two-part block the blade rests on).
-  const collarMat = new THREE.MeshStandardMaterial({ color: 0x14141a, roughness: 0.8, metalness: 0.2 });
+  const collarMat = new THREE.MeshStandardMaterial({ color: 0x8a6f4a, roughness: 0.85, metalness: 0.05 });
   const collarBottom = new THREE.Mesh(new THREE.BoxGeometry(160, 50, 60), collarMat);
   collarBottom.position.set(0, 70, 0);
   machine.add(collarBottom);
@@ -167,7 +175,7 @@ export function createGuillotineScene(canvas, options = {}) {
   const bladeGroup = new THREE.Group();
   const weight = new THREE.Mesh(
     new THREE.BoxGeometry(156, 60, 20),
-    new THREE.MeshStandardMaterial({ color: 0x111115, metalness: 0.8, roughness: 0.5 })
+    new THREE.MeshStandardMaterial({ color: 0x4c545e, metalness: 0.85, roughness: 0.45 })
   );
   weight.position.set(0, 40, 0);
   bladeGroup.add(weight);
@@ -182,13 +190,8 @@ export function createGuillotineScene(canvas, options = {}) {
   });
   bladeGeo.center();
   const bladeMat = new THREE.MeshStandardMaterial({
-    map: energyTex,
-    emissiveMap: energyTex,
-    emissive: 0xff44cc,
-    emissiveIntensity: 1.2, // restrained; bloom threshold keeps the glow local
-    color: 0xff66dd,
-    metalness: 1.0,
-    roughness: 0.15,
+    map: wrapTex('/textures/blade-runner/ruin-steel-plates.jpg'),
+    color: 0xd6dde6, metalness: 0.9, roughness: 0.32,
   });
   const bladeMesh = new THREE.Mesh(bladeGeo, bladeMat);
   bladeMesh.position.set(0, -10, 0);
@@ -240,6 +243,7 @@ export function createGuillotineScene(canvas, options = {}) {
   // Torso + legs stretched along the bench, feet kicked up a little.
   const torso = new THREE.Mesh(new THREE.CapsuleGeometry(34, 95, 6, 14), shirtMat);
   torso.rotation.z = Math.PI / 2;
+  torso.scale.set(1, 1, 0.82); // prone on the bench, back up
   torso.position.set(165, LOG_Y, 0);
   charGroup.add(torso);
   const legs = new THREE.Mesh(new THREE.CapsuleGeometry(26, 110, 6, 12), pantsMat);
@@ -267,6 +271,32 @@ export function createGuillotineScene(canvas, options = {}) {
   neck.rotation.z = Math.PI / 2;
   neck.position.set(72, LOG_Y, 0);
   charGroup.add(neck);
+  // Lunette boards (Dec 20, facing the right way): the two-part
+  // board the neck rests in, hole around the neck, blade path
+  // directly above it. Body prone on the bench to the right,
+  // head through the lunette toward the basket on the left.
+  const lunetteMat = new THREE.MeshStandardMaterial({
+    map: wrapTex('/textures/blade-runner/ruin-weathered-wood.jpg'),
+    color: 0xa8825c, roughness: 0.85 });
+  for (const ly of [LOG_Y - 26, LOG_Y + 26]) {
+    const board = new THREE.Mesh(new THREE.BoxGeometry(16, 34, 96), lunetteMat);
+    board.position.set(52, ly, 0);
+    charGroup.add(board);
+  }
+  // The basket, under the head side, where the head falls.
+  const basket = new THREE.Group();
+  const basketMat = new THREE.MeshStandardMaterial({
+    color: 0x9a7a4a, roughness: 0.95, side: THREE.DoubleSide });
+  const basketWall = new THREE.Mesh(
+    new THREE.CylinderGeometry(58, 44, 62, 14, 1, true), basketMat);
+  basketWall.position.y = 31;
+  const basketBase = new THREE.Mesh(new THREE.CircleGeometry(44, 14), basketMat);
+  basketBase.rotation.x = -Math.PI / 2; basketBase.position.y = 2;
+  const basketRim = new THREE.Mesh(new THREE.TorusGeometry(58, 5, 8, 22), basketMat);
+  basketRim.rotation.x = Math.PI / 2; basketRim.position.y = 62;
+  basket.add(basketWall, basketBase, basketRim);
+  basket.position.set(-118, 28, 0);
+  charGroup.add(basket);
 
   // The head itself: sphere + hair cap + face on +z.
   const headGroup = new THREE.Group();
@@ -311,6 +341,11 @@ export function createGuillotineScene(canvas, options = {}) {
     headGroup.add(cheek);
   }
   const HEAD_HOME = new THREE.Vector3(18, LOG_Y, 0);
+  // Prone, face DOWN through the lunette (Dec 20): face (+z local)
+  // rotates to -y, crown toward the basket (-x side reads from
+  // the crowd), neck under the blade at x=52..72.
+  const HEAD_PRONE = new THREE.Euler(Math.PI / 2, 0, -0.35);
+  headGroup.rotation.copy(HEAD_PRONE);
   headGroup.position.copy(HEAD_HOME);
   charGroup.add(headGroup);
   charGroup.visible = false;
@@ -400,22 +435,20 @@ export function createGuillotineScene(canvas, options = {}) {
     sawMat.opacity = 0.95;
   }
 
-  // ── Lighting ─────────────────────────────────────────────────────────
-  scene.add(new THREE.AmbientLight(0x0a0a18, 1.5));
-  const rimLightGold = new THREE.DirectionalLight(0xffd700, 2.5);
-  rimLightGold.position.set(-300, 600, 300);
+  // ── Lighting: full daylight (Dec 20) ────────────────────────────────
+  scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x9a8a6a, 1.35));
+  scene.add(new THREE.AmbientLight(0xfff4e0, 0.55));
+  const rimLightGold = new THREE.DirectionalLight(0xfff0d0, 2.6);
+  rimLightGold.position.set(-500, 900, 450);
   scene.add(rimLightGold);
-  const coreLightPink = new THREE.PointLight(0xff44cc, 400, 1200);
-  coreLightPink.position.set(0, 300, 150);
-  scene.add(coreLightPink);
-  const coreLightCyan = new THREE.PointLight(0x00ffff, 400, 1200);
-  coreLightCyan.position.set(0, 300, -150);
-  scene.add(coreLightCyan);
+  const fillLight = new THREE.DirectionalLight(0xd8e8ff, 0.7);
+  fillLight.position.set(600, 400, -500);
+  scene.add(fillLight);
   // Restrained impact flash (never a white-out).
   const impactLight = new THREE.PointLight(0xffffff, 0, 1500);
   impactLight.position.set(0, 160, 50);
   scene.add(impactLight);
-  const bladeGlow = new THREE.PointLight(0xff44cc, 300, 600);
+  const bladeGlow = new THREE.PointLight(0xfff2d8, 60, 600);
   bladeGlow.position.set(0, 100, 0);
   bladeGroup.add(bladeGlow);
 
@@ -517,12 +550,10 @@ export function createGuillotineScene(canvas, options = {}) {
     elapsed += dt;
     const t = reducedMotion ? 0 : elapsed;
 
-    if (!reducedMotion) energyTex.offset.y = t * 0.4;
 
     // Winch wheel spins while winding.
     if (raising && !reducedMotion) {
       leverGroup.rotation.x += dt * 4;
-      bladeMat.emissiveIntensity = 1.2 + lift * 0.8;
     }
 
     // Split animation: halves tip outward and settle.
@@ -559,13 +590,20 @@ export function createGuillotineScene(canvas, options = {}) {
       if (headAnim === 'chopped') {
         headVel.y -= 900 * dt;
         headGroup.position.addScaledVector(headVel, dt);
-        headGroup.rotation.z -= dt * 6;
-        headGroup.rotation.x += dt * 2.2;
-        if (headGroup.position.y < 64) { // bounce on the deck
-          headGroup.position.y = 64;
-          headVel.y = Math.abs(headVel.y) * 0.45;
-          headVel.x *= 0.8;
-          headVel.z *= 0.8;
+        headGroup.rotation.z -= dt * 3;
+        // Falls into the basket (x=-118, rim y=90) and settles.
+        const inBasket = Math.hypot(headGroup.position.x + 118,
+          headGroup.position.z) < 52;
+        const floorY = inBasket ? 96 : 64;
+        if (headGroup.position.y < floorY) {
+          headGroup.position.y = floorY;
+          headVel.y = Math.abs(headVel.y) * 0.3;
+          headVel.x *= 0.55;
+          headVel.z *= 0.55;
+          if (inBasket) { // settle toward basket centre
+            headGroup.position.x += (-118 - headGroup.position.x) * 0.12;
+            headGroup.position.z += (0 - headGroup.position.z) * 0.12;
+          }
         }
         // Body wiggles, arms wave — cartoon, not grim.
         torso.rotation.x = Math.sin(t * 18) * 0.08;
@@ -574,7 +612,7 @@ export function createGuillotineScene(canvas, options = {}) {
         const e = Math.min(1, headT / 0.45);
         const back = 1 - Math.pow(1 - e, 3);
         headGroup.position.set(HEAD_HOME.x + back * 150, LOG_Y + Math.sin(e * Math.PI) * 26, 0);
-        headGroup.rotation.z = -back * 0.35;
+        headGroup.rotation.set(Math.PI / 2 - back * 0.9, 0, -0.35 - back * 0.2);
         if (e >= 1) headAnim = 'escaped-hold';
       } else if (headAnim === 'respawning') {
         const e = Math.min(1, headT / 0.55);
@@ -586,7 +624,7 @@ export function createGuillotineScene(canvas, options = {}) {
         headGroup.scale.setScalar(Math.max(0.01, e) * pop);
         if (e >= 1) {
           headGroup.position.copy(HEAD_HOME);
-          headGroup.rotation.set(0, 0, 0);
+          headGroup.rotation.copy(HEAD_PRONE);
           headGroup.scale.setScalar(1);
           eyes.forEach((eye) => { eye.visible = true; });
           xEyes.visible = false;
@@ -758,7 +796,8 @@ export function createGuillotineScene(canvas, options = {}) {
       if (subject !== 'head') return;
       headAnim = 'chopped';
       headT = 0;
-      headVel.set(-190 - Math.random() * 90, 330, 150 + Math.random() * 90);
+      // Toward the basket, a cartoon hop — not across the plaza.
+      headVel.set(-150 - Math.random() * 40, 240, (Math.random() - 0.5) * 60);
       eyes.forEach((eye) => { eye.visible = false; });
       xEyes.visible = true;
       burstStars(HEAD_HOME.x, LOG_Y + 16, 30);
@@ -786,7 +825,7 @@ export function createGuillotineScene(canvas, options = {}) {
       headAnim = 'home';
       headT = 0;
       headGroup.position.copy(HEAD_HOME);
-      headGroup.rotation.set(0, 0, 0);
+      headGroup.rotation.copy(HEAD_PRONE);
       headGroup.scale.setScalar(1);
       eyes.forEach((eye) => { eye.visible = true; });
       xEyes.visible = false;

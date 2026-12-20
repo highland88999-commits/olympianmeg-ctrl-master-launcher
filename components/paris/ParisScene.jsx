@@ -31,6 +31,10 @@ import {
   updateParisTraffic,
 } from '@/lib/paris/city';
 import { buildHorseFigure, updateHorseFigure, horseSpeed, HORSE_SEAT_EYE_M } from '@/lib/horse/figure';
+import {
+  dayNightFor, applyDayNightRig, dateMsForSolarTime,
+  getDayNightPlace, requestDayNightPlace, fieldStars, starVector,
+} from '@/lib/day-night';
 
 // Catalog paths whose art has returned AND been verified against
 // the paris-graphics map. Empty until the pack comes back.
@@ -58,7 +62,7 @@ const CAR_COLOURS = [0xd8d8dc, 0x2c3138, 0x7a1e1e, 0x24406e, 0x5a6068, 0xe8e4da,
 const PED_COLOURS = [0xb84a3a, 0x2c4a7a, 0x3a7a4a, 0xd8c84a, 0x7a3a6e, 0xe8e0d0, 0x3a3a42, 0xc47a3a];
 const CREAM_TINTS = [0xffffff, 0xf2e6cc, 0xe8dcc0, 0xf7efdd, 0xdfd0ae];
 
-export default function ParisScene({ inputRef, modeRef, combatRef, registerFire, horseRef, transitRef }) {
+export default function ParisScene({ inputRef, modeRef, combatRef, registerFire, horseRef, transitRef, skyRef }) {
   const mountRef = useRef(null);
   useEffect(() => {
     const mount = mountRef.current; if (!mount) return undefined;
@@ -69,9 +73,40 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
     scene.background = new THREE.Color(0xa8c8e4);
     scene.fog = new THREE.Fog(0xa8c8e4, 420, 2800);
     const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 7000);
-    scene.add(new THREE.HemisphereLight(0xd8e8ff, 0x5a5040, 1.2));
+    const hemi = new THREE.HemisphereLight(0xd8e8ff, 0x5a5040, 1.2);
+    scene.add(hemi);
     const sun = new THREE.DirectionalLight(0xfff0d0, 2.0);
     sun.position.set(-600, 750, 350); scene.add(sun);
+    const moonLight = new THREE.DirectionalLight(0xbcccf0, 0);
+    scene.add(moonLight);
+    // Day/night (Merlin Dec 20): the shared Earth-2 sky law
+    // (lib/day-night) — true local sun/moon, Sydney fallback,
+    // AUTO/DAY/NIGHT orb override. Stars + moon disc ride the
+    // camera so the sky never ends.
+    requestDayNightPlace();
+    const starGeo = new THREE.BufferGeometry();
+    {
+      const place0 = getDayNightPlace();
+      const pts = fieldStars()
+        .map((st) => starVector(st, Date.now(), place0.lat, place0.lon))
+        .filter((v) => v.altDeg > 2);
+      const arr = new Float32Array(pts.length * 3);
+      pts.forEach((p, i) => {
+        arr[i * 3] = p.x * 3200; arr[i * 3 + 1] = p.y * 3200;
+        arr[i * 3 + 2] = p.z * 3200;
+      });
+      starGeo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+    }
+    const starMat = new THREE.PointsMaterial({
+      color: 0xffffff, size: 2.2, sizeAttenuation: false,
+      transparent: true, opacity: 0, depthWrite: false, fog: false,
+    });
+    const stars = new THREE.Points(starGeo, starMat);
+    stars.frustumCulled = false; scene.add(stars);
+    const moonDisc = new THREE.Mesh(new THREE.SphereGeometry(90, 20, 14),
+      new THREE.MeshBasicMaterial({ color: 0xe8ecf4, fog: false }));
+    moonDisc.visible = false; scene.add(moonDisc);
+    let skyNight = 0;
     const underLight = new THREE.PointLight(0xffe2b8, 0, 95, 1.6);
     scene.add(underLight);
     const world = new THREE.Group(); scene.add(world);
@@ -240,6 +275,7 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
     const leafMat = new THREE.MeshLambertMaterial({ color: 0x4a7d3c });
     const trunkMat = new THREE.MeshLambertMaterial({ color: 0x5a4632 });
     const glowMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const lampMat = new THREE.MeshBasicMaterial({ color: 0xcfd4d8 });
     const zebraMat = new THREE.MeshLambertMaterial({ color: 0xece8da });
 
     const boxGeo = new THREE.BoxGeometry(1, 1, 1); boxGeo.translate(0, 0.5, 0);
@@ -584,7 +620,7 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(b.kind === 'lamp' ? 0.3 : b.w, b.h, b.kind === 'lamp' ? 0.3 : b.d);
       }, (b) => FURNITURE_COLOURS[b.kind] || 0x2e4a3e);
-      instanced(nearGroup, sphereGeo, glowMat,
+      instanced(nearGroup, sphereGeo, lampMat,
         streetItems.filter((b) => b.kind === 'lamp'), (b) => {
           dummy.position.set(b.x, parisGroundHeight(b.x, b.z) + b.h + 0.35, b.z);
           dummy.rotation.set(0, 0, 0); dummy.scale.set(0.6, 0.6, 0.6);
@@ -1369,7 +1405,7 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
         const skipCollision = fly && player.y - parisGroundHeight(player.x, player.z) > 25;
         const next = skipCollision
           ? { x: player.x + delta.x, z: player.z + delta.z }
-          : parisMove(player, delta, 0.4, solids);
+          : parisMove(player, delta, mounted ? 0.85 : 0.4, solids);
         player.x = next.x; player.z = next.z;
 
         // Level transitions.
@@ -1467,8 +1503,9 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
       if (horseRef) updateHorseFigure(horseFig, horseRef.current,
         { x: player.x, y: parisGroundHeight(player.x, player.z), z: player.z,
           yaw: player.yaw,
-          speed: Math.hypot(inp.x || 0, inp.y || 0) > 0.08
-            && level === 'surface' ? 8 : 0 }, dt);
+          speed: mounted
+            ? Math.hypot(inp.x || 0, inp.y || 0) * horseSpeed(horseRef.current, 8)
+            : 0 }, dt);
       else horseFig.visible = false;
       horseFig.visible = level === 'surface';
 
@@ -1477,7 +1514,49 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
         || (level === 'riding' && trainFloorY(riding.train) < 0);
       scene.fog.near = underground ? 10 : 420;
       scene.fog.far = underground ? 175 : 2800;
-      scene.background.setHex(underground ? 0x16130e : 0xa8c8e4);
+      if (underground) {
+        scene.background.setHex(0x16130e);
+        scene.fog.color.setHex(0x16130e);
+        stars.visible = false; moonDisc.visible = false;
+      } else {
+        // Refresh the sky ~2x/sec: real sun/moon for the walker's
+        // place (Sydney fallback), DAY/NIGHT orb forces solar
+        // noon/midnight through the same law.
+        if (now - (frame.skyAt || 0) > 500) {
+          frame.skyAt = now;
+          const place = getDayNightPlace();
+          const mode = skyRef ? skyRef.current : 'auto';
+          const when = mode === 'day'
+            ? dateMsForSolarTime(0.5, place.lat, place.lon)
+            : mode === 'night'
+              ? dateMsForSolarTime(0, place.lat, place.lon)
+              : Date.now();
+          const dn = dayNightFor(when, place.lat, place.lon);
+          skyNight = dn.night;
+          applyDayNightRig(
+            { sunLight: sun, moonLight, hemiLight: hemi,
+              fog: scene.fog, background: scene.background },
+            dn.palette, dn.sunVec, dn.moon, dn.moonVec);
+          // Ambient floor: Paris never goes fully dark.
+          hemi.intensity = Math.max(0.32, hemi.intensity);
+          starMat.opacity = dn.night * 0.9;
+          stars.visible = dn.night > 0.03;
+          moonDisc.visible = dn.night > 0.05 && dn.moon.altDeg > -2;
+          moonDisc.position.set(
+            player.x + dn.moonVec.x * 3000,
+            Math.max(120, dn.moonVec.y * 3000),
+            player.z + dn.moonVec.z * 3000);
+          // Lamps + lit windows wake at night.
+          lampMat.color.setHex(dn.night > 0.25 ? 0xffd98a : 0xcfd4d8);
+          haussmannMat.emissive = haussmannMat.emissive || new THREE.Color(0);
+          haussmannMat.emissive.setRGB(
+            dn.night * 0.16, dn.night * 0.11, dn.night * 0.04);
+          if (transit) transit.sky = {
+            mode, night: dn.night, clock: dn.clock, phase: dn.phase,
+          };
+        }
+        stars.position.set(player.x, 0, player.z);
+      }
       farGroup.visible = !underground;
       underLight.intensity = underground ? 240 : 0;
       underLight.position.set(player.x, player.y + 2.4, player.z);
@@ -1662,6 +1741,10 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
       window.removeEventListener('pointerup', onUp);
       renderer.dispose(); mount.removeChild(el);
     };
-  }, [inputRef, modeRef, combatRef, registerFire, horseRef, transitRef]);
+    // Refs only: rebuilding this scene resets the player to spawn
+    // (the Dec 20 snap-back glitch), so no prop identity may ever
+    // retrigger the effect.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return <div ref={mountRef} style={{ position: 'absolute', inset: 0 }} aria-label="Paris 3D" />;
 }

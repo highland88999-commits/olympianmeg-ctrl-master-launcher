@@ -11,23 +11,24 @@ function seededRandom(seed) {
   };
 }
 
-// Dusk sky: amber horizon under a teal nebula, with stars.
+// Daylight sky (Merlin Dec 20: "light that whole world up"):
+// morning blue over a warm horizon, soft clouds, no stars.
 export function paintSky(ctx, w, h) {
   const g = ctx.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, '#05030a');
-  g.addColorStop(0.5, '#0a1420');
-  g.addColorStop(0.72, '#3a2412'); // amber dusk band
-  g.addColorStop(0.82, '#120b06');
-  g.addColorStop(1, '#060504');
+  g.addColorStop(0, '#5f9fd8');
+  g.addColorStop(0.45, '#9cc4e8');
+  g.addColorStop(0.72, '#dcebf2');
+  g.addColorStop(0.82, '#f2e4c4'); // warm horizon
+  g.addColorStop(1, '#cbb98f');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
 
   const rand = seededRandom(20260928);
   const blobs = [
-    [0.3, 0.3, 0.26, '0,220,255', 0.09],
-    [0.68, 0.42, 0.3, '255,68,204', 0.07],
-    [0.5, 0.62, 0.24, '255,160,80', 0.08],
-    [0.86, 0.18, 0.2, '120,80,255', 0.07],
+    [0.3, 0.3, 0.26, '255,255,255', 0.35],
+    [0.68, 0.42, 0.3, '255,250,238', 0.3],
+    [0.5, 0.62, 0.24, '255,236,200', 0.28],
+    [0.86, 0.18, 0.2, '255,255,255', 0.32],
   ];
   for (const [bx, by, br, rgb, a] of blobs) {
     const rg = ctx.createRadialGradient(w * bx, h * by, 0, w * bx, h * by, w * br);
@@ -37,11 +38,11 @@ export function paintSky(ctx, w, h) {
     ctx.fillRect(0, 0, w, h);
   }
 
-  for (let i = 0; i < 380; i++) {
+  for (let i = 0; i < 90; i++) {
     const x = rand() * w;
-    const y = rand() * h * 0.7;
-    const r = rand() * 1.4 + 0.3;
-    const a = (0.25 + rand() * 0.75).toFixed(2);
+    const y = rand() * h * 0.55;
+    const r = 6 + rand() * 22;
+    const a = (0.05 + rand() * 0.12).toFixed(2);
     ctx.fillStyle = `rgba(255,255,255,${a})`;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -49,9 +50,11 @@ export function paintSky(ctx, w, h) {
   }
 }
 
-// Flowing magenta energy bands for the blade (mirrored-repeat wrapped).
+// Brushed steel bands for the blade (Merlin Dec 20: magenta means
+// "wrap me" — the blade wears actual steel now, catalog wrap on
+// top; this canvas is the fallback). Mirrored-repeat wrapped.
 export function paintEnergy(ctx, w, h) {
-  ctx.fillStyle = '#1a0212';
+  ctx.fillStyle = '#8d97a3';
   ctx.fillRect(0, 0, w, h);
 
   const rand = seededRandom(9090);
@@ -61,13 +64,13 @@ export function paintEnergy(ctx, w, h) {
     const bright = rand() > 0.5;
     const g = ctx.createLinearGradient(x, 0, x + bw, 0);
     if (bright) {
-      g.addColorStop(0, 'rgba(255,68,204,0)');
-      g.addColorStop(0.5, 'rgba(255,220,245,0.85)');
-      g.addColorStop(1, 'rgba(255,68,204,0)');
+      g.addColorStop(0, 'rgba(230,238,246,0)');
+      g.addColorStop(0.5, 'rgba(240,246,252,0.9)');
+      g.addColorStop(1, 'rgba(230,238,246,0)');
     } else {
-      g.addColorStop(0, 'rgba(200,40,140,0)');
-      g.addColorStop(0.5, 'rgba(230,90,180,0.4)');
-      g.addColorStop(1, 'rgba(200,40,140,0)');
+      g.addColorStop(0, 'rgba(70,80,92,0)');
+      g.addColorStop(0.5, 'rgba(84,94,106,0.45)');
+      g.addColorStop(1, 'rgba(70,80,92,0)');
     }
     ctx.fillStyle = g;
     ctx.fillRect(x, 0, bw, h);
@@ -76,21 +79,21 @@ export function paintEnergy(ctx, w, h) {
   for (let i = 0; i < 8; i++) {
     const y = rand() * h;
     const bh = 3 + rand() * 8;
-    ctx.fillStyle = `rgba(255,170,220,${(0.08 + rand() * 0.12).toFixed(2)})`;
+    ctx.fillStyle = `rgba(210,220,230,${(0.08 + rand() * 0.12).toFixed(2)})`;
     ctx.fillRect(0, y, w, bh);
   }
 }
 
-// Dark metallic hex-plate floor.
+// Pale plaza stone floor, sunlit (Dec 20 daylight).
 export function paintFloor(ctx, w, h) {
-  ctx.fillStyle = '#0b0a0d';
+  ctx.fillStyle = '#b8ab90';
   ctx.fillRect(0, 0, w, h);
 
   const rand = seededRandom(31337);
   const r = 30;
   const dx = r * 1.5;
   const dy = r * Math.sqrt(3);
-  ctx.strokeStyle = 'rgba(230,170,190,0.14)';
+  ctx.strokeStyle = 'rgba(90,78,58,0.35)';
   ctx.lineWidth = 2;
 
   let row = 0;
@@ -113,14 +116,14 @@ export function paintFloor(ctx, w, h) {
 
   for (let i = 0; i < 900; i++) {
     const a = (0.03 + rand() * 0.08).toFixed(2);
-    ctx.fillStyle = `rgba(220,190,200,${a})`;
+    ctx.fillStyle = `rgba(80,68,50,${a})`;
     ctx.fillRect(rand() * w, rand() * h, 1.5, 1.5);
   }
 }
 
 // Warm wood grain for the deck, log, and stand.
 export function paintWood(ctx, w, h) {
-  ctx.fillStyle = '#3a2413';
+  ctx.fillStyle = '#7a5a36';
   ctx.fillRect(0, 0, w, h);
 
   const rand = seededRandom(5050);

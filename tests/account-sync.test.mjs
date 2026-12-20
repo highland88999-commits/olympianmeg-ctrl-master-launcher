@@ -44,9 +44,9 @@ const JOURNAL_COPY =
   'Mood, weather, tags, photo and stickers sync to your account when signed in; this device keeps a copy.';
 
 describe('account-sync allowlist + size cap', () => {
-  it('allowlist is exactly the six wired apps', () => {
+  it('allowlist is exactly the wired apps', () => {
     assert.deepEqual([...ACCOUNT_SYNC_KEYS], [
-      'notepad', 'calendar', 'business-services', 'education', 'housing', 'job-board',
+      'notepad', 'calendar', 'business-services', 'education', 'housing', 'job-board', 'guillotine',
     ]);
     for (const key of ACCOUNT_SYNC_KEYS) assert.equal(isAccountSyncKey(key), true);
     for (const key of ['journal', 'resume', '', null, 42, 'NOTEPAD']) {
