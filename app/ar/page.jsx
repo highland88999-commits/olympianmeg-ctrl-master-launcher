@@ -2,6 +2,7 @@
 // /ar — every realm that has an AR mode, one tap each.
 import Link from 'next/link';
 import { AR_REALMS } from '@/lib/ar/registry';
+import HubArQr from '@/components/hub/HubArQr';
 
 export default function ARIndexPage() {
   return (
@@ -15,6 +16,7 @@ export default function ARIndexPage() {
           Plain truth: your phone cannot pin objects to real surfaces yet,
           so they sit at fixed distances in your view.
         </p>
+        <div style={{ margin: '18px 0' }}><HubArQr /></div>
         <p style={{ opacity: 0.75 }}>{AR_REALMS.length} realms wired. Adding a realm is one registry entry.</p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(240px,100%),1fr))', gap: 14, marginTop: 18 }}>
           {AR_REALMS.map((r) => (

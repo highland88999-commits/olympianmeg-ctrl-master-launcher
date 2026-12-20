@@ -38,6 +38,7 @@ import DefaultAvatarPicker from '@/components/profile/DefaultAvatarPicker';
 import ForgedAvatarPicker from '@/components/profile/ForgedAvatarPicker';
 import MiniViewport from '@/components/world-engine/MiniViewport';
 import MyCreations from '@/components/profile/MyCreations';
+import HubArQr from '@/components/hub/HubArQr';
 import BackpackSection from '@/components/profile/BackpackSection';
 import MyCharacters from '@/components/profile/MyCharacters';
 import MyStorefront from '@/components/profile/MyStorefront';
@@ -711,6 +712,9 @@ export default function ProfilePage() {
             gatekeeper (key placement dropped Nov 27 ~04:15); the
             prompt is copyable in-app (Nov 27 ~04:16). */}
         <div id="connect-Muse" className="scroll-mt-24"><ConnectMuseButton /></div>
+
+        {/* AR hub in the sky — scan QR, look at sky (Merlin Dec 20) */}
+        <div id="ar-hub" className="scroll-mt-24"><HubArQr /></div>
 
         {/* Characters — the platform roster from the Olympus 3D
             generator. Pick one as your profile character; the pick is
