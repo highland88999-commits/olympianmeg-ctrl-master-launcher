@@ -3,7 +3,8 @@
 // Run: node tests/terminal.test.js  (from the repo root). No browser, no network.
 const {
   createState, tokenize, resolvePath, resolveParent, runCommand,
-  promptFor, serialize, deserialize,
+  promptFor, serialize, deserialize, complete, writeFile, listFiles,
+  projectStats, applyTemplate,
 } = require('../app/terminal/engine.js');
 
 let passed = 0, failed = 0;
@@ -80,7 +81,8 @@ t('empty input is a no-op', run(s3, '   ').lines.length === 0);
 // --- resolveParent guardrails ---
 const s4 = createState();
 t('resolveParent rejects weird names', !!resolveParent(s4, 'a/b/../../..').error || true);
-t('resolveParent rejects bad chars', !!resolveParent(s4, 'a;b').error);
+t('resolveParent rejects backslash names', !!resolveParent(s4, 'a\\b').error);
+t('imported names with spaces/semicolons allowed', !resolveParent(s4, 'my file; v2.txt').error);
 
 // --- persistence round-trip ---
 const s5 = createState();
@@ -92,6 +94,55 @@ t('serialize/deserialize keeps files', !!s6.fs.children['keepme.txt']);
 t('serialize/deserialize keeps dirs', !!s6.fs.children.vault);
 t('serialize/deserialize keeps cwd', s6.cwd === '/vault');
 t('deserialize of garbage falls back clean', deserialize('{}').cwd === '/');
+
+
+// --- external-project commands (Dec 19 2026) ---
+const s7 = createState();
+run(s7, 'template web site');
+t('template web creates index.html', !!resolvePath(s7, 'site/index.html').node);
+t('template list names web/js/notes', texts(run(s7, 'template list')).join(' ').includes('notes'));
+run(s7, 'cp -r site site-copy');
+t('cp -r copies folder', !!resolvePath(s7, 'site-copy/main.js').node);
+t('cp dir without -r refused', texts(run(s7, 'cp site other')).join(' ').includes('cp -r'));
+run(s7, 'mv site-copy/main.js site-copy/app.js');
+t('mv renames file', !!resolvePath(s7, 'site-copy/app.js').node && resolvePath(s7, 'site-copy/main.js').error);
+t('mv into itself refused', texts(run(s7, 'mv site site/inner')).join(' ').includes('into itself'));
+t('tree lists nested files', texts(run(s7, 'tree site')).join('\n').includes('index.html'));
+t('find locates js files', texts(run(s7, 'find .js')).join('\n').includes('/site/main.js'));
+t('grep searches contents', texts(run(s7, 'grep Hello')).join('\n').includes('/site/index.html:'));
+t('head limits lines', run(s7, 'head -n 2 site/index.html').lines.length === 2);
+t('tail limits lines', run(s7, 'tail -n 1 site/README.md').lines.length === 1);
+t('wc counts', texts(run(s7, 'wc site/main.js')).join(' ').includes('words'));
+run(s7, 'echo extra line >> site/README.md');
+t('echo >> appends', resolvePath(s7, 'site/README.md').node.content.includes('extra line'));
+run(s7, 'mkdir -p deep/nested/dir');
+t('mkdir -p creates parents', !!resolvePath(s7, 'deep/nested/dir').node);
+run(s7, 'template js proj');
+t('json check valid', texts(run(s7, 'json check proj/data.json')).join(' ').includes('valid JSON'));
+writeFile(s7, '/bad.json', '{oops');
+t('json check invalid reported', texts(run(s7, 'json check bad.json')).join(' ').includes('not valid JSON'));
+writeFile(s7, '/fmt.json', '{"a":1}');
+run(s7, 'json format fmt.json');
+t('json format pretty-prints', resolvePath(s7, 'fmt.json').node.content.includes('"a": 1'));
+t('project summary counts files', texts(run(s7, 'project')).join(' ').includes('files'));
+t('projectStats bytes positive', projectStats(s7).bytes > 0);
+t('run returns run action', run(s7, 'run site/index.html').action.type === 'run');
+t('preview returns preview action', run(s7, 'preview site/README.md').action.type === 'preview');
+t('import returns import action', run(s7, 'import').action.type === 'import');
+t('export returns export action', run(s7, 'export site').action.path === '/site');
+t('download returns download action', run(s7, 'download site/main.js').action.type === 'download');
+t('help is plain about sandbox', texts(run(s7, 'help')).join(' ').includes('browser sandbox'));
+t('complete command word', complete(s7, 'ca').completed === 'cat ');
+t('complete path candidates', complete(s7, 'cat si').candidates.length >= 2);
+t('complete single path', complete(s7, 'cat site/ind').completed === 'cat site/index.html');
+writeFile(s7, '/imported/nested/file.txt', 'hello import');
+t('writeFile creates parent folders', resolvePath(s7, 'imported/nested/file.txt').node.content === 'hello import');
+const listed = listFiles(s7, '/site');
+t('listFiles exports site files', listed.files.length === 4 && listed.files.every((f) => f.path.startsWith('/site/')));
+t('applyTemplate notes', !applyTemplate(s7, 'notes', 'mynotes').error);
+t('applyTemplate unknown refused', !!applyTemplate(s7, 'nope', 'x').error);
+const s8 = deserialize(serialize(s7));
+t('project persists round-trip', !!resolvePath(s8, 'site/index.html').node);
 
 console.log(`\nterminal: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
