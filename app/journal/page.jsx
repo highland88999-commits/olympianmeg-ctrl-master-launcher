@@ -18,11 +18,13 @@
 //
 // Parchment chronicle (Dec 17): covers, parchment tones, fonts,
 // page layouts, stickers/wraps — all customizable and persisted on
-// this device. Mood/weather/tags/photos ride device-side keyed by
-// entry id (the table has no columns for them; SQL needs Merlin's
-// green light) and export carries everything. Streak calendar,
-// daily prompt, search across tags/mood/weather, circle orbs for
-// every action, subtitle kept clear of the master portal.
+// this device. Mood, weather, tags, photo and stickers sync to your
+// account when signed in; this device keeps a copy (Dec 20 — account
+// columns in supabase/journal-meta-columns.sql; until that SQL runs
+// the API answers metaStored:false and the device copy carries them).
+// Export carries everything. Streak calendar, daily prompt, search
+// across tags/mood/weather, circle orbs for every action, subtitle
+// kept clear of the master portal.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -192,7 +194,30 @@ export default function JournalPage() {
           setNotice((data && data.error) || "Your journal could not be loaded.");
           return;
         }
-        setEntries(Array.isArray(data.entries) ? data.entries : []);
+        const loaded = Array.isArray(data.entries) ? data.entries : [];
+        setEntries(loaded);
+        // Account meta merges over the device copy, field by field:
+        // a non-empty account field wins; an empty one keeps the
+        // device value, so meta written before the account columns
+        // existed is never wiped before its next edit syncs it up.
+        if (data.metaStored) {
+          setMetaById((prev) => {
+            const next = { ...prev };
+            for (const entry of loaded) {
+              if (!entry || !entry.id) continue;
+              const device = normalizeMeta(prev[entry.id] || {});
+              next[entry.id] = normalizeMeta({
+                mood: entry.mood || device.mood,
+                weather: entry.weather || device.weather,
+                tags: Array.isArray(entry.tags) && entry.tags.length ? entry.tags : device.tags,
+                photo: entry.photo || device.photo,
+                stickers: Array.isArray(entry.stickers) && entry.stickers.length ? entry.stickers : device.stickers,
+              });
+            }
+            saveJson(META_KEY, next);
+            return next;
+          });
+        }
         setActiveIndex(0);
         setPhase("ready");
       } catch {
@@ -227,9 +252,13 @@ export default function JournalPage() {
     setBusy(true);
     setNotice("");
     try {
+      const meta = {
+        mood: draftMood, weather: draftWeather, tags: parseTags(draftTags),
+        photo: draftPhoto, stickers: draftStickers,
+      };
       const res = await authedFetch("/api/journal", {
         method: "POST",
-        body: JSON.stringify({ title: title.trim() || null, body }),
+        body: JSON.stringify({ title: title.trim() || null, body, meta }),
       });
       const data = res ? await res.json().catch(() => null) : null;
       if (data && data.setupRequired) {
@@ -241,10 +270,12 @@ export default function JournalPage() {
         return;
       }
       if (data.entry && data.entry.id) {
-        saveMeta(data.entry.id, {
-          mood: draftMood, weather: draftWeather, tags: parseTags(draftTags),
-          photo: draftPhoto, stickers: draftStickers,
-        });
+        // Device copy either way: the fallback when metaStored is
+        // false (account columns not landed yet), a mirror when true.
+        saveMeta(data.entry.id, meta);
+        if (data.metaStored === false) {
+          setNotice("Entry saved. Mood, weather, tags, photo and stickers are kept on this device until account sync setup finishes.");
+        }
       }
       setTitle("");
       setBody("");
@@ -265,9 +296,10 @@ export default function JournalPage() {
     setBusy(true);
     setNotice("");
     try {
+      const meta = normalizeMeta(draft.meta || metaById[id] || {});
       const res = await authedFetch("/api/journal", {
         method: "PATCH",
-        body: JSON.stringify({ id, title: draft.title, body: draft.body }),
+        body: JSON.stringify({ id, title: draft.title, body: draft.body, meta }),
       });
       const data = res ? await res.json().catch(() => null) : null;
       if (data && data.setupRequired) {
@@ -277,6 +309,10 @@ export default function JournalPage() {
       if (!res || !res.ok || !data || !data.ok) {
         setNotice((data && data.error) || "That edit could not be saved.");
         return false;
+      }
+      saveMeta(id, meta);
+      if (data.metaStored === false) {
+        setNotice("Edit saved. Mood, weather, tags, photo and stickers are kept on this device until account sync setup finishes.");
       }
       await loadEntries();
       return true;
@@ -593,7 +629,7 @@ export default function JournalPage() {
                 />
               </label>
               <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold">
-                Photo (kept on this device)
+                Photo
                 <input
                   type="file"
                   accept="image/*"
@@ -609,8 +645,7 @@ export default function JournalPage() {
                 <Orb label={busy ? "Saving…" : "Add entry"} glyph="✎" onClick={handleCreate}
                   disabled={busy || !body.trim()} testId="journal-add" />
                 <span className="text-xs opacity-70">
-                  Date and time stamp automatically. Mood, weather, tags,
-                  photo and stickers stay on this device; export carries them.
+                  Date and time stamp automatically. Mood, weather, tags, photo and stickers sync to your account when signed in; this device keeps a copy.
                 </span>
               </div>
             </section>

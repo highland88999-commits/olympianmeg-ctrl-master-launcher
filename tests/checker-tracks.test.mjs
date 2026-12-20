@@ -174,7 +174,8 @@ ok('demo track exists, is free, and is a short loop of the family', () => {
 ok('page ships no reel video (placeholder slot only)', () => {
   const page = readFileSync(new URL('../app/checker-tracks/page.jsx', import.meta.url), 'utf8');
   assert.ok(!page.includes('.mp4'), 'page references no video file');
-  assert.ok(page.includes('TRAILER — COMING SOON'), 'trailer placeholder present');
+  assert.ok(page.includes('TRAILER — AWAITING LICENCE'), 'trailer placeholder present');
+  assert.ok(page.includes('Mike Vos Kakis'), 'trailer credit names Mike Vos Kakis');
   // Free window (Nov 25, 2026 – Feb 25, 2027): no payments are taken, so
   // the page wires none — no eligibility check, no checkout, no price,
   // no subscribe button. All 11 tracks are free; the note says so.

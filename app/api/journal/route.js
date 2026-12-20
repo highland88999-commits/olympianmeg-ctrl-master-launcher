@@ -1,8 +1,15 @@
 // app/api/journal/route.js — the Journal API (Merlin, 2026-10-22).
-//   GET    /api/journal?q=&order=desc|asc  -> { ok: true, entries, order }
-//   POST   /api/journal { title?, body }   -> { ok: true, entry }   (201)
-//   PATCH  /api/journal { id, title?, body? } -> { ok: true, entry }
+//   GET    /api/journal?q=&order=desc|asc  -> { ok: true, entries, order, metaStored }
+//   POST   /api/journal { title?, body, meta? }   -> { ok: true, entry, metaStored } (201)
+//   PATCH  /api/journal { id, title?, body?, meta? } -> { ok: true, entry, metaStored }
 //   DELETE /api/journal?id=<uuid>          -> { ok: true }
+//
+// meta is { mood, weather, tags, photo, stickers } (Dec 20): it syncs
+// to the account columns from supabase/journal-meta-columns.sql and
+// the page keeps a device copy. Until that SQL runs, writes retry
+// without the meta fields and answer metaStored:false — the entry
+// still saves, the device copy carries the metadata, nothing is
+// fake-saved.
 //
 // Mirrors the per-user pattern of app/api/ui-state/route.js: the caller
 // is resolved from the Supabase bearer token (getUserFromRequest) and
@@ -25,15 +32,23 @@ import { getServiceClient } from '@/lib/economy/supabase';
 import { apiGuard } from '@/lib/api-guard';
 import { noCache } from '@/lib/no-cache';
 import {
+  JOURNAL_META_FIELDS,
   normalizeOrder,
   buildSearchOrFilter,
   sanitizeEntryInput,
+  isMissingColumnError,
   isMissingTableError,
 } from '@/lib/journal/entries';
 
 const TABLE = 'journal_entries';
-const COLUMNS = 'id, title, body, created_at, updated_at';
+const BASE_COLUMNS = 'id, title, body, created_at, updated_at';
+const COLUMNS = `${BASE_COLUMNS}, mood, weather, tags, photo, stickers`;
 const LIST_LIMIT = 500;
+
+// Once the meta columns are seen they never go away, so a positive
+// probe is cached for the life of this server instance; a negative
+// probe is re-checked on every write until the SQL lands.
+let metaColumnsKnown = false;
 
 function setupPending() {
   return NextResponse.json(
@@ -52,6 +67,34 @@ async function requireUserAndDb(req) {
   return { user: auth.user, admin };
 }
 
+function withoutMeta(value) {
+  const out = { ...value };
+  for (const field of JOURNAL_META_FIELDS) delete out[field];
+  return out;
+}
+
+/**
+ * Are the meta columns there yet? Probed with a read BEFORE any
+ * write, so a missing column can never half-apply an insert/update
+ * that then needs a retry. Returns true/false, or 'setup' when the
+ * whole table is absent.
+ */
+async function metaColumnsAvailable(admin, userId) {
+  if (metaColumnsKnown) return true;
+  const { error } = await admin
+    .from(TABLE)
+    .select('mood')
+    .eq('user_id', userId)
+    .limit(1);
+  if (!error) {
+    metaColumnsKnown = true;
+    return true;
+  }
+  if (isMissingColumnError(error)) return false;
+  if (isMissingTableError(error)) return 'setup';
+  throw error;
+}
+
 export const GET = noCache(
   apiGuard(async function GET(req) {
     const ctx = await requireUserAndDb(req);
@@ -62,20 +105,31 @@ export const GET = noCache(
     const order = normalizeOrder(params.get('order'));
     const orFilter = buildSearchOrFilter(params.get('q'));
 
-    let query = admin
-      .from(TABLE)
-      .select(COLUMNS)
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: order === 'asc' })
-      .limit(LIST_LIMIT);
-    if (orFilter) query = query.or(orFilter);
+    const runQuery = (columns) => {
+      let query = admin
+        .from(TABLE)
+        .select(columns)
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: order === 'asc' })
+        .limit(LIST_LIMIT);
+      if (orFilter) query = query.or(orFilter);
+      return query;
+    };
 
-    const { data, error } = await query;
+    let { data, error } = await runQuery(COLUMNS);
+    let metaStored = true;
+    if (error && isMissingColumnError(error)) {
+      // Meta columns not landed yet: list without them, device copy wins.
+      ({ data, error } = await runQuery(BASE_COLUMNS));
+      metaStored = false;
+    } else if (!error) {
+      metaColumnsKnown = true;
+    }
     if (error) {
       if (isMissingTableError(error)) return setupPending();
       throw error;
     }
-    return NextResponse.json({ ok: true, entries: data || [], order });
+    return NextResponse.json({ ok: true, entries: data || [], order, metaStored });
   })
 );
 
@@ -89,18 +143,24 @@ export const POST = noCache(
     const clean = sanitizeEntryInput(payload);
     if (!clean.ok) return NextResponse.json({ error: clean.error }, { status: 400 });
 
-    // Only the sanitised title/body plus the caller's own id are
+    const metaStored = await metaColumnsAvailable(admin, user.id);
+    if (metaStored === 'setup') return setupPending();
+
+    // Only the sanitised title/body/meta plus the caller's own id are
     // inserted — created_at/updated_at come from the DB defaults.
+    // Without the meta columns the meta fields are dropped here and
+    // the page's device copy carries them (metaStored:false).
+    const row = metaStored ? clean.value : withoutMeta(clean.value);
     const { data, error } = await admin
       .from(TABLE)
-      .insert({ user_id: user.id, title: clean.value.title, body: clean.value.body })
-      .select(COLUMNS)
+      .insert({ user_id: user.id, ...row })
+      .select(metaStored ? COLUMNS : BASE_COLUMNS)
       .single();
     if (error) {
       if (isMissingTableError(error)) return setupPending();
       throw error;
     }
-    return NextResponse.json({ ok: true, entry: data }, { status: 201 });
+    return NextResponse.json({ ok: true, entry: data, metaStored }, { status: 201 });
   })
 );
 
@@ -117,20 +177,24 @@ export const PATCH = noCache(
     const clean = sanitizeEntryInput(payload, { partial: true });
     if (!clean.ok) return NextResponse.json({ error: clean.error }, { status: 400 });
 
-    const patch = { ...clean.value, updated_at: new Date().toISOString() };
+    const metaStored = await metaColumnsAvailable(admin, user.id);
+    if (metaStored === 'setup') return setupPending();
+
+    const value = metaStored ? clean.value : withoutMeta(clean.value);
+    const patch = { ...value, updated_at: new Date().toISOString() };
     const { data, error } = await admin
       .from(TABLE)
       .update(patch)
       .eq('id', id)
       .eq('user_id', user.id)
-      .select(COLUMNS)
+      .select(metaStored ? COLUMNS : BASE_COLUMNS)
       .maybeSingle();
     if (error) {
       if (isMissingTableError(error)) return setupPending();
       throw error;
     }
     if (!data) return NextResponse.json({ error: 'That entry is not yours to edit.' }, { status: 404 });
-    return NextResponse.json({ ok: true, entry: data });
+    return NextResponse.json({ ok: true, entry: data, metaStored });
   })
 );
 

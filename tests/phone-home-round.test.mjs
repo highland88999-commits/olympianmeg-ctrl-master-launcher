@@ -39,7 +39,8 @@ test('exit and background are separate orbs, no EXIT MATRIX overlap', () => {
 test('honest wiring labels', () => {
   assert.ok(page.includes('Real-number calling is not set up yet'));
   assert.ok(page.includes('not SMS'));
-  assert.ok(page.includes('automatic phone sync is coming soon'));
+  assert.ok(page.includes('Type steps, or tap Count and walk with phone in hand — browser counts motion, no Health app access.'));
+  assert.ok(page.includes('Count my steps'));
   assert.ok(page.includes('Your Phone Home code'));
   assert.ok(page.includes('Text did not send'));
   assert.ok(!page.includes('PSTN Trunk Gateway'));

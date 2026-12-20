@@ -11,9 +11,8 @@
 // Services: a guided finder (step questions -> matched schools with
 // reasons), a saved shortlist, side-by-side compare of up to 3,
 // per-school application checklists, and deadline reminders.
-// Shortlist/compare/checklists/reminders persist in this browser's
-// localStorage only — there is no account table for this directory,
-// so nothing is claimed to sync. The directory states NO application
+// Saved on this device and synced to your account when signed in
+// (account-sync bundle, Dec 20). The directory states NO application
 // deadlines, fees or admission rules, so none are invented: a
 // reminder is a date the user found on the institution's official
 // site and set themselves, exportable as a calendar (.ics) file.
@@ -74,6 +73,7 @@ import {
   toggleEntry,
 } from '@/lib/education/interactive.js';
 import { wrapBackground } from '@/lib/education/wraps.js';
+import { loadAccountSync, saveAccountSync, mergeSuiteBundle } from '@/lib/account-sync.js';
 
 // --- constants ------------------------------------------------------------
 
@@ -156,7 +156,39 @@ function loadJSON(key, fallback) {
 }
 function saveJSON(key, value) {
   try { window.localStorage.setItem(key, JSON.stringify(value)); } catch { /* ignore */ }
+  pushSyncBundle();
 }
+// Account sync (Dec 20): the suite's localStorage keys ride one
+// account bundle. Saved on this device and synced to your account when signed in.
+// Pushes start only after a successful load-merge, so a local subset
+// can never overwrite the account bundle sight-unseen.
+const SYNC_BUNDLE_KEYS = [SHORTLIST_KEY, COMPARE_KEY, CHECKLIST_KEY, REMINDERS_KEY, LEGACY_SAVED_KEY];
+let accountSyncReady = false;
+function bundleSnapshot() {
+  const bundle = {};
+  for (const key of SYNC_BUNDLE_KEYS) {
+    bundle[key] = loadJSON(key, key === CHECKLIST_KEY ? {} : []);
+  }
+  return bundle;
+}
+function pushSyncBundle() {
+  if (accountSyncReady) saveAccountSync('education', bundleSnapshot());
+}
+async function loadSyncBundle(applyMerged) {
+  accountSyncReady = false;
+  const server = await loadAccountSync('education');
+  if (server === null) return; // signed out / setup pending: device only
+  const merged = mergeSuiteBundle(bundleSnapshot(), server);
+  for (const key of SYNC_BUNDLE_KEYS) {
+    try {
+      window.localStorage.setItem(key, JSON.stringify(merged[key] ?? (key === CHECKLIST_KEY ? {} : [])));
+    } catch { /* ignore */ }
+  }
+  applyMerged(merged);
+  accountSyncReady = true;
+  saveAccountSync('education', merged);
+}
+
 
 function todayISO() {
   const d = new Date();
@@ -302,13 +334,20 @@ export default function EducationPage() {
     return () => { alive = false; };
   }, []);
 
-  // Shortlist / compare / checklists / reminders, from this browser only.
+  // Shortlist / compare / checklists / reminders: device copy first,
+  // then the account bundle merges in (union) when signed in.
   useEffect(() => {
     setShortlist(pruneEntries(loadJSON(SHORTLIST_KEY, [])));
     setCompare(pruneEntries(loadJSON(COMPARE_KEY, [])).slice(0, COMPARE_MAX));
     setChecklists(loadJSON(CHECKLIST_KEY, {}));
     setReminders(pruneReminders(loadJSON(REMINDERS_KEY, [])));
     setToday(todayISO());
+    loadSyncBundle((merged) => {
+      setShortlist(pruneEntries(merged[SHORTLIST_KEY]));
+      setCompare(pruneEntries(merged[COMPARE_KEY]).slice(0, COMPARE_MAX));
+      setChecklists(merged[CHECKLIST_KEY] && typeof merged[CHECKLIST_KEY] === 'object' ? merged[CHECKLIST_KEY] : {});
+      setReminders(pruneReminders(merged[REMINDERS_KEY]));
+    });
   }, []);
 
   // Legacy saved ids (pre-suite builds stored ids only): when a search
@@ -672,8 +711,7 @@ export default function EducationPage() {
             K-12 schools teach the full curriculum, so they show for any field you pick.
             Save anything that fits to your shortlist, compare up to {COMPARE_MAX} side
             by side, and tick off each school’s checklist as you read its official
-            site. Your shortlist, checklists and reminders are kept in this browser
-            only — they do not sync to an account.
+            site. Saved on this device and synced to your account when signed in.
           </p>
           {level ? (
             <p style={styles.note}>
@@ -741,7 +779,7 @@ export default function EducationPage() {
             <div style={{ ...styles.empty, ...wrapBackground('empty-shortlist') }} data-testid="empty-shortlist">
               <p style={styles.note}>
                 Nothing saved yet. Tap the Save orb on any school and it will
-                wait for you here — in this browser only.
+                wait for you here. Saved on this device and synced to your account when signed in.
               </p>
             </div>
           ) : (
@@ -1011,8 +1049,9 @@ function RemindersPanel({ reminders, today, onDelete }) {
       <p style={styles.note}>
         This directory states no application deadlines, so we never invent
         one. Find the date on the school’s official site, open its card,
-        and set your own reminder — it is kept in this browser only, and
-        you can save it to your own calendar with its calendar file. This
+        and set your own reminder — saved on this device and synced to
+        your account when signed in — and you can save it to your own
+        calendar with its calendar file. This
         page sends no notifications.
       </p>
       {facts.length === 0 ? (

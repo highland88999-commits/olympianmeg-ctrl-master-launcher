@@ -94,7 +94,7 @@ export default function PostDetail() {
     return (
       <main className="min-h-dvh bg-[#070d1d] p-10 text-center text-white">
         <p className="text-zinc-400">{loadError === 'missing'
-          ? 'Posts are coming soon — their table is not switched on yet.'
+          ? 'The posts table is not switched on yet — try again shortly.'
           : 'This post is unavailable right now.'}</p>
         <Link href="/agora" className="mt-4 inline-block text-cyan-300 underline">Back to the feed</Link>
       </main>

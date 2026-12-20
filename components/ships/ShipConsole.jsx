@@ -21,7 +21,7 @@
 // createSystem in lib/solar/systems.js, fleet in
 // lib/ships/fleet.js, Mars-2 resources in lib/economy/materials.js
 // + the backpack, pod claims in lib/ships/pods.js). Buttons whose
-// backend awaits Merlin's decisions get an honest "coming soon" —
+// backend awaits Merlin's decisions get an honest empty doorway —
 // never fake data, never invented suppliers, clinics or apps.
 // The Create button surfaces createSystem's honest boundary error
 // where the warp prompt is still design-only — never a fake warp.
@@ -435,7 +435,7 @@ export default function ShipConsole({
       return (
         <div>
           <button type="button" onClick={() => openView('food')} style={BACK_STYLE}>← Back</button>
-          <p style={{ fontSize: 12, opacity: 0.85 }}>Order groceries &amp; takeout — coming soon.</p>
+          <p style={{ fontSize: 12, opacity: 0.85 }}>Order groceries &amp; takeout.</p>
           <p style={{ fontSize: 13 }}>Orders go through the real apps to your real door — payment and delivery run through the app&apos;s own checkout, never through this console. Merlin picks which grocery and takeout apps list first — until he does, there is nothing honest to list here, and no app is invented. Delivery addresses attach to your Olympus account, never visible to anyone else, kept only if you choose.</p>
         </div>
       );
@@ -479,7 +479,7 @@ export default function ShipConsole({
       return (
         <div>
           <button type="button" onClick={() => openView('menu')} style={BACK_STYLE}>← Back</button>
-          <p style={{ fontSize: 12, opacity: 0.85 }}>Shop medical supplies — coming soon.</p>
+          <p style={{ fontSize: 12, opacity: 0.85 }}>Shop medical supplies.</p>
           <p style={{ fontSize: 13 }}>The shop will sell real-world medical supplies from existing businesses, mailed to your door. Merlin picks the supplier list first — until he does, there is nothing honest to list here, and no supplier is invented.</p>
         </div>
       );
@@ -514,7 +514,7 @@ export default function ShipConsole({
       return (
         <div>
           <button type="button" onClick={() => openView('menu')} style={BACK_STYLE}>← Back</button>
-          <p style={{ fontSize: 12, opacity: 0.85 }}>Therapy — $5/hour. Coming soon.</p>
+          <p style={{ fontSize: 12, opacity: 0.85 }}>Therapy — $5/hour.</p>
           <p style={{ fontSize: 13 }}>
             Sessions run on your own Muse account or Olympus&apos;s Gemini account — Merlin picks which account is offered first, and how the $5/hour is charged. Your choice every time: keep the notes on your account, or forget everything when you close. Until he picks, this doorway stays honest and empty.
           </p>

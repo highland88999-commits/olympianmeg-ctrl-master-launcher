@@ -27,9 +27,10 @@
 // names the copy under it, tints the orbs with its own hue, and
 // keeps its own acquired count + taken spirits on this device. The
 // arrivals pool is shared — everything killed anywhere is sent
-// here. Banking acquired souls into the server balance ledger is
-// coming soon: supabase/souls.sql is staged, not run (Merlin's SQL
-// green light gates it), so nothing here fake-credits a balance.
+// here. Acquired souls bank into the server soul balance on each
+// kill when signed in (POST /api/land-of-the-dead/bank; souls SQL
+// ran Dec 15) — the server credits only the unbanked delta, so
+// nothing here fake-credits a balance.
 //
 // The way back is the floor drop: worker C owns the return UI —
 // lib/world/floor-drop.js mounts it at the anchor below. This page
@@ -43,6 +44,7 @@ import { LandOfTheDeadReturnOrb, useLandOfTheDeadReturn } from "@/components/wor
 import { fetchServerSouls, readSoulArrivals, seedSouls, WanderingSoulField } from "@/lib/land-of-the-dead/souls";
 import { copyForOrigin, readHuntState, writeHuntState, standingSouls, fireAtSpirits } from "@/lib/land-of-the-dead/spirits";
 import { recordAscension } from "@/lib/soul-control/population";
+import { supabase } from "@/lib/supabase";
 
 // R3F scene loads client-side only (WebGL).
 const LandOfTheDeadScene = dynamic(() => import("./world3d"), {
@@ -176,6 +178,35 @@ export default function LandOfTheDeadPage() {
   // FIRE: kill spirits, acquire souls. One press, one hit on the
   // nearest spirit you are looking at; a kill acquires its soul
   // into this copy's device-local count.
+  // Bank acquired souls into the server soul balance (signed in
+  // only). The server reads the ledger's already-banked total for
+  // this copy and credits only the delta, so calling this on every
+  // kill is safe. Signed out (401 / no session) the souls stay in
+  // this copy's device-local count and the note says so plainly.
+  const bankSouls = useCallback(async (acquired) => {
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data?.session?.access_token || null;
+      if (!token) {
+        setLastShot((prev) => `${prev} Sign in to bank acquired souls to your soul balance.`);
+        return;
+      }
+      const res = await fetch("/api/land-of-the-dead/bank", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ copyKey: copy.key, acquired }),
+      });
+      if (res.status === 401) {
+        setLastShot((prev) => `${prev} Sign in to bank acquired souls to your soul balance.`);
+        return;
+      }
+      const out = await res.json().catch(() => null);
+      if (res.ok && out && out.banked > 0) {
+        setLastShot((prev) => `${prev} Banked to your soul balance.`);
+      }
+    } catch { /* banking is best-effort; the local count stands */ }
+  }, [copy.key]);
+
   const onFire = useCallback(() => {
     const shot = fireAtSpirits({ player: poseRef.current, souls, state: hunt });
     if (!shot.target) {
@@ -188,7 +219,8 @@ export default function LandOfTheDeadPage() {
     setLastShot(shot.killed
       ? `You took the soul of ${shot.target.name} — its form ascends to Heaven. ${shot.state.acquired} acquired beneath ${copy.label}.`
       : `${shot.target.name} shudders — ${shot.hitsLeft} more hit${shot.hitsLeft === 1 ? "" : "s"}.`);
-  }, [souls, hunt, copy.key, copy.label]);
+    if (shot.killed) bankSouls(shot.state.acquired);
+  }, [souls, hunt, copy.key, copy.label, bankSouls]);
 
   return (
     <main className="lotd" onPointerDown={fadeInfo}>
@@ -288,7 +320,7 @@ export default function LandOfTheDeadPage() {
           GRAVITY 9.81 m/s² · WALK 6 m/s · JUMP 3.0 m/s (APEX 0.46 m, HANG 0.61 s)<br />
           NO WALLS, NO EDGES — WALK AS FAR AS YOU LIKE · THE GROUND STREAMS ON WITHOUT END<br />
           THE DEAD KEEP ARRIVING — {arrivals} ARRIVED · THE FIELDS HOLD THEM ALL<br />
-          THIS COPY LIES BENEATH {copy.label.toUpperCase()} · {hunt.acquired} SOUL{hunt.acquired === 1 ? "" : "S"} ACQUIRED HERE · BANKING ACQUIRED SOULS: COMING SOON
+          THIS COPY LIES BENEATH {copy.label.toUpperCase()} · {hunt.acquired} SOUL{hunt.acquired === 1 ? "" : "S"} ACQUIRED HERE · ACQUIRED SOULS BANK TO YOUR SOUL BALANCE WHEN SIGNED IN
         </div>
         <div className="places">
           <div className="row">

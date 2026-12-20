@@ -66,7 +66,7 @@ export default function CommentSection({ postId, initialLikeCount, initialLiked 
       .insert({ post_id: postId, user_id: user.id, body: clean })
       .select('id, body, created_at, user_id')
       .single();
-    if (error) { setError(classifyDbError(error) === 'missing' ? 'Comments are coming soon — their table is not switched on yet.' : 'Could not post your comment. Try again.'); return; }
+    if (error) { setError(classifyDbError(error) === 'missing' ? 'The comments table is not switched on yet — try again shortly.' : 'Could not post your comment. Try again.'); return; }
     // Attach our own display name so the new comment does not render as
     // a stranger until reload.
     let mine = null;
@@ -98,7 +98,7 @@ export default function CommentSection({ postId, initialLikeCount, initialLiked 
     setLikeBusy(false);
     if (error) {
       setError(classifyDbError(error) === 'missing'
-        ? 'Likes are coming soon — their table is not switched on yet.'
+        ? 'The likes table is not switched on yet — try again shortly.'
         : 'Could not save your like. Try again.');
       return;
     }
@@ -134,7 +134,7 @@ export default function CommentSection({ postId, initialLikeCount, initialLiked 
 
       {commentsError ? (
         <p className="text-sm text-zinc-400" role="status">{commentsError === 'missing'
-          ? 'Comments are coming soon — their table is not switched on yet.'
+          ? 'The comments table is not switched on yet — try again shortly.'
           : 'Comments are unavailable right now.'}</p>
       ) : loading ? (
         <p className="text-sm text-zinc-500">Loading comments…</p>

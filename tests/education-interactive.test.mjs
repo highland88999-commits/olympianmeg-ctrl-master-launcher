@@ -173,8 +173,8 @@ describe('page wiring', () => {
     assert.ok(!PAGE.includes('buttonPrimary'), 'no rectangle primary buttons left');
     assert.ok(!PAGE.includes('buttonGhost'), 'no rectangle ghost buttons left');
   });
-  it('honest: no invented deadlines, browser-only stated', () => {
+  it('honest: no invented deadlines, account sync stated', () => {
     assert.ok(PAGE.includes('states no application deadlines'));
-    assert.ok(PAGE.includes('kept in this browser'));
+    assert.ok(PAGE.includes('Saved on this device and synced to your account when signed in.'));
   });
 });

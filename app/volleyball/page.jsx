@@ -41,6 +41,7 @@ export default function VolleyballPage() {
   const actRef = useRef(false);
   const spikeRef = useRef(false);
   const [lobby, setLobby] = useState(null);
+  const [lobbyRole, setLobbyRole] = useState('host'); // my seat: host created, guest joined
   const [lobbyOpen, setLobbyOpen] = useState(false);
   const [joinCode, setJoinCode] = useState('');
   const [friends, setFriends] = useState([]);
@@ -48,6 +49,11 @@ export default function VolleyballPage() {
   const [infoShown, setInfoShown] = useState(true);
   const infoTimerRef = useRef(null);
   const [started, setStarted] = useState(false);
+  const lobbyChannelRef = useRef(null);
+  const lobbyClientIdRef = useRef(null);
+  if (!lobbyClientIdRef.current) {
+    lobbyClientIdRef.current = `v-${Math.random().toString(36).slice(2, 10)}`;
+  }
   const [hud, setHud] = useState({ blue: 0, red: 0, setsBlue: 0, setsRed: 0, set: 1, message: '', prompt: '', winner: null, spikeReady: false, volleys: 0 });
   const hudPrevRef = useRef('');
   const startedRef = useRef(false);
@@ -64,6 +70,7 @@ export default function VolleyballPage() {
     armInfoFade();
     const room = parseVolleyRoom(window.location.search);
     if (room) {
+      setLobbyRole('guest');
       setLobby(joinVolleyLobby(createVolleyLobby(room, 'Host'), 'You'));
       setLobbyOpen(true);
       setLobbyNote(`Joined room ${room} from invite link.`);
@@ -72,9 +79,98 @@ export default function VolleyballPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Lobby realtime: Supabase broadcast channel volley-<code> carries
+  // presence (who is in the room) and ready-state sync between the
+  // two phones. The rally itself still plays vs AI with the friend
+  // slot reserved — only the lobby syncs live, nothing faked.
+  const myLobbyRole = lobbyRole;
+  useEffect(() => {
+    if (!lobby || !lobby.code) return undefined;
+    const code = lobby.code;
+    const role = myLobbyRole;
+    let channel = null;
+    const applyRemote = (remoteRole, name, ready) => {
+      if (remoteRole !== 'host' && remoteRole !== 'guest') return;
+      setLobby((cur) => {
+        if (!cur || cur.code !== code) return cur;
+        if (remoteRole === 'guest') {
+          const guest = { name: name || (cur.guest && cur.guest.name) || 'Friend', ready: !!ready };
+          if (cur.guest && cur.guest.name === guest.name && cur.guest.ready === guest.ready) return cur;
+          return { ...cur, guest };
+        }
+        if (cur.host.ready === !!ready) return cur;
+        return { ...cur, host: { ...cur.host, ready: !!ready } };
+      });
+    };
+    try {
+      channel = supabase.channel(`volley-${code}`, {
+        config: {
+          broadcast: { self: false },
+          presence: { key: lobbyClientIdRef.current },
+        },
+      });
+      channel.on('broadcast', { event: 'ready' }, ({ payload }) => {
+        if (payload && payload.clientId !== lobbyClientIdRef.current) {
+          applyRemote(payload.role, payload.name, payload.ready);
+        }
+      });
+      channel.on('presence', { event: 'sync' }, () => {
+        const state = channel.presenceState();
+        for (const entries of Object.values(state)) {
+          for (const entry of entries || []) {
+            if (entry && entry.clientId !== lobbyClientIdRef.current) {
+              applyRemote(entry.role, entry.name, entry.ready);
+            }
+          }
+        }
+      });
+      channel.subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          lobbyChannelRef.current = channel;
+          channel.track({
+            clientId: lobbyClientIdRef.current,
+            role,
+            name: role === 'guest' ? 'Friend' : 'Host',
+            ready: false,
+          });
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          setLobbyNote('Lobby live sync unavailable right now — the invite link still works.');
+        }
+      });
+    } catch {
+      setLobbyNote('Lobby live sync unavailable right now — the invite link still works.');
+    }
+    return () => {
+      if (lobbyChannelRef.current === channel) lobbyChannelRef.current = null;
+      if (channel) { try { supabase.removeChannel(channel); } catch { /* already gone */ } }
+    };
+    // Re-subscribe only when the room or my seat in it changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lobby && lobby.code, myLobbyRole]);
+
+  // My ready toggle goes out on the channel (broadcast + presence).
+  const myReady = lobby
+    ? (myLobbyRole === 'guest' ? !!(lobby.guest && lobby.guest.ready) : !!lobby.host.ready)
+    : false;
+  useEffect(() => {
+    const channel = lobbyChannelRef.current;
+    if (!channel || !lobby) return;
+    const payload = {
+      clientId: lobbyClientIdRef.current,
+      role: myLobbyRole,
+      name: myLobbyRole === 'guest' ? 'Friend' : lobby.host.name,
+      ready: myReady,
+    };
+    try {
+      channel.send({ type: 'broadcast', event: 'ready', payload });
+      channel.track(payload);
+    } catch { /* channel closing — presence sync will settle it */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myReady, myLobbyRole]);
+
   const openLobby = async () => {
     setLobbyOpen(true);
-    if (!lobby) setLobby(createVolleyLobby(makeVolleyRoomCode(), 'You'));
+    if (!lobby) { setLobbyRole('host'); setLobby(createVolleyLobby(makeVolleyRoomCode(), 'You')); }
     try {
       const { data: { session } } = await supabase.auth.getSession();
       const token = session && session.access_token;
@@ -520,7 +616,7 @@ export default function VolleyballPage() {
               )}
               <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button type="button" {...pressable} onClick={() => shareInvite(lobby.code)} style={{ background: '#f2a65a', color: '#2a1503', border: 'none', borderRadius: 999, padding: '9px 18px', fontWeight: 800, cursor: 'pointer', transition: PRESS_TRANSITION }}>Invite friend</button>
-                <button type="button" {...pressable} onClick={() => setLobby(toggleVolleyReady(lobby, lobby.guest && lobby.guest.name === 'You' ? 'guest' : 'host'))} style={{ background: 'rgba(255,255,255,0.14)', color: '#fff', border: '1px solid rgba(255,255,255,0.5)', borderRadius: 999, padding: '9px 18px', fontWeight: 800, cursor: 'pointer', transition: PRESS_TRANSITION }}>Ready</button>
+                <button type="button" {...pressable} onClick={() => setLobby(toggleVolleyReady(lobby, lobbyRole))} style={{ background: 'rgba(255,255,255,0.14)', color: '#fff', border: '1px solid rgba(255,255,255,0.5)', borderRadius: 999, padding: '9px 18px', fontWeight: 800, cursor: 'pointer', transition: PRESS_TRANSITION }}>Ready</button>
                 <button type="button" {...pressable} onClick={() => setStarted(true)} style={{ background: '#0284c7', color: '#fff', border: 'none', borderRadius: 999, padding: '9px 18px', fontWeight: 800, cursor: 'pointer', transition: PRESS_TRANSITION }}>Start match</button>
               </div>
               <div style={{ marginTop: 10, display: 'flex', gap: 8 }}>
@@ -537,6 +633,7 @@ export default function VolleyballPage() {
                   onClick={() => {
                     const code = normalizeVolleyRoomCode(joinCode);
                     if (!code) { setLobbyNote('That code does not look right — 6 letters/numbers.'); return; }
+                    setLobbyRole('guest');
                     setLobby(joinVolleyLobby(createVolleyLobby(code, 'Host'), 'You'));
                     setLobbyNote(`Joined room ${code}.`);
                   }}

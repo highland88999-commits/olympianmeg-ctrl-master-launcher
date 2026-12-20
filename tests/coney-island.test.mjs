@@ -11,7 +11,7 @@ import { CONEY_WRAPS, wrapById } from '../lib/coney-island/wraps.js';
 // Entry: $2 later, NOT charging while we build (Merlin Dec 16).
 assert.equal(ENTRY.priceUsd, 2);
 assert.equal(ENTRY.charging, false, 'no payment gate until built/worth it');
-assert.match(ENTRY.sign, /coming soon, free while we build/);
+assert.equal(ENTRY.sign, 'Entry $2 — free until Merlin switches charging on');
 
 // Core rides all present, incl. new Wonder Wheel + bumper/drop/swing.
 const ids = RIDES.map((r) => r.id);

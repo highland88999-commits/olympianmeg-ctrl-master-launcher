@@ -296,14 +296,12 @@ function LibrarySheet() {
       <div className="flex gap-1.5 px-3 pt-2" role="group" aria-label="Choose library section">
         {pill('everything', 'Everything')}
         {pill('station', `Station (${stationCount})`)}
-        {pill('vault', vaultCount > 0 ? `Full Vault (${vaultCount})` : 'Full Vault — coming soon')}
+        {pill('vault', `Full Vault (${vaultCount})`)}
       </div>
 
       {section === 'vault' && vaultCount === 0 ? (
         <p className="px-6 py-8 text-center text-sm leading-relaxed text-white/60">
-          The Full Vault playlist is still being built from Merlin&apos;s other music
-          libraries. It&apos;ll show up here on its own when it&apos;s ready —
-          nothing to do.
+          The Full Vault is empty — no tracks in it yet.
         </p>
       ) : (
         <div className="custom-scrollbar mt-1 min-h-0 flex-1 overflow-y-auto px-1.5" role="listbox" aria-label="Radio library — tap a song to play it">

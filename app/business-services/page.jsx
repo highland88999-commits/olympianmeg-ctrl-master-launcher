@@ -15,9 +15,8 @@
 // Interactive layer (lib/business-services/interactive.js): a guided
 // finder (step questions -> matched resources with reasons), a saved
 // shortlist, side-by-side compare, per-resource eligibility checklists
-// and a deadlines panel. Shortlist/checklist/compare persist in this
-// browser's localStorage only — there is no account table for this
-// directory, so nothing is claimed to sync. Deadline reminders are
+// and a deadlines panel. Saved on this device and synced to your
+// account when signed in (account-sync bundle, Dec 20). Deadline reminders are
 // in-page plus a downloadable calendar (.ics) file per stated date;
 // no notification permission is requested and no date is invented —
 // resources with no stated date say so.
@@ -57,6 +56,7 @@ import {
   toggleId,
 } from '@/lib/business-services/interactive.js';
 import { wrapBackground } from '@/lib/business-services/wraps.js';
+import { loadAccountSync, saveAccountSync, mergeSuiteBundle } from '@/lib/account-sync.js';
 
 // --- category graphics ---
 
@@ -88,7 +88,39 @@ function loadJSON(key, fallback) {
 }
 function saveJSON(key, value) {
   try { window.localStorage.setItem(key, JSON.stringify(value)); } catch { /* ignore */ }
+  pushSyncBundle();
 }
+// Account sync (Dec 20): the suite's localStorage keys ride one
+// account bundle. Saved on this device and synced to your account when signed in.
+// Pushes start only after a successful load-merge, so a local subset
+// can never overwrite the account bundle sight-unseen.
+const SYNC_BUNDLE_KEYS = [SHORTLIST_KEY, COMPARE_KEY, CHECKLIST_KEY];
+let accountSyncReady = false;
+function bundleSnapshot() {
+  const bundle = {};
+  for (const key of SYNC_BUNDLE_KEYS) {
+    bundle[key] = loadJSON(key, key === CHECKLIST_KEY ? {} : []);
+  }
+  return bundle;
+}
+function pushSyncBundle() {
+  if (accountSyncReady) saveAccountSync('business-services', bundleSnapshot());
+}
+async function loadSyncBundle(applyMerged) {
+  accountSyncReady = false;
+  const server = await loadAccountSync('business-services');
+  if (server === null) return; // signed out / setup pending: device only
+  const merged = mergeSuiteBundle(bundleSnapshot(), server);
+  for (const key of SYNC_BUNDLE_KEYS) {
+    try {
+      window.localStorage.setItem(key, JSON.stringify(merged[key] ?? (key === CHECKLIST_KEY ? {} : [])));
+    } catch { /* ignore */ }
+  }
+  applyMerged(merged);
+  accountSyncReady = true;
+  saveAccountSync('business-services', merged);
+}
+
 
 function todayISO() {
   const d = new Date();
@@ -112,6 +144,11 @@ export default function BusinessServicesPage() {
     setCompare(pruneIds(loadJSON(COMPARE_KEY, [])).slice(0, COMPARE_MAX));
     setChecklists(loadJSON(CHECKLIST_KEY, {}));
     setToday(todayISO());
+    loadSyncBundle((merged) => {
+      setShortlist(pruneIds(merged[SHORTLIST_KEY]));
+      setCompare(pruneIds(merged[COMPARE_KEY]).slice(0, COMPARE_MAX));
+      setChecklists(merged[CHECKLIST_KEY] && typeof merged[CHECKLIST_KEY] === 'object' ? merged[CHECKLIST_KEY] : {});
+    });
   }, []);
 
   const shown = useMemo(
@@ -200,8 +237,7 @@ export default function BusinessServicesPage() {
           <p style={styles.note}>
             Save anything that fits to your shortlist, compare up to {COMPARE_MAX} side
             by side, and tick off each program’s checklist as you read its
-            official page. Your shortlist and checklists are kept in this
-            browser only — they do not sync to an account.
+            official page. Saved on this device and synced to your account when signed in.
           </p>
         </section>
 
@@ -341,7 +377,7 @@ export default function BusinessServicesPage() {
             <div style={{ ...styles.empty, ...wrapBackground('empty-shortlist') }} data-testid="empty-shortlist">
               <p style={styles.note}>
                 Nothing saved yet. Tap “Save” on any resource and it will wait
-                for you here — in this browser only.
+                for you here. Saved on this device and synced to your account when signed in.
               </p>
             </div>
           ) : (

@@ -30,9 +30,10 @@
 // deadline reminders (.ics), saved searches with honest in-page NEW
 // alerts, expandable cards. Postings state no closing date in this
 // data, so a deadline is always the user's own date from the source
-// posting — never invented. Shortlist, compare, tracker and saved
-// searches live in this browser only; account sync would need SQL
-// and Merlin's word.
+// posting — never invented. Saved on this device and synced to your
+// account when signed in (account-sync bundle, Dec 20). A remembered
+// resume is NOT in the bundle — it stays on this device, off by
+// default, exactly as its toggle says.
 //
 // Laws: plain English, no overlap, circle orbs for every action
 // (glyph inside, label beneath), sources collapsed behind INFO,
@@ -52,6 +53,7 @@ import {
   deadlineLabel, deadlineIcs,
 } from '@/lib/job-board/interactive.js';
 import { wrapBackground } from '@/lib/job-board/wraps.js';
+import { loadAccountSync, saveAccountSync, mergeSuiteBundle } from '@/lib/account-sync.js';
 
 // --- constants ------------------------------------------------------------
 
@@ -214,7 +216,39 @@ function loadJson(key, fallback) {
 }
 function saveJson(key, value) {
   try { window.localStorage.setItem(key, JSON.stringify(value)); } catch { /* ignore */ }
+  pushSyncBundle();
 }
+// Account sync (Dec 20): the suite's localStorage keys ride one
+// account bundle. Saved on this device and synced to your account when signed in.
+// Pushes start only after a successful load-merge, so a local subset
+// can never overwrite the account bundle sight-unseen.
+const SYNC_BUNDLE_KEYS = [SHORTLIST_KEY, LEGACY_SAVED_KEY, COMPARE_KEY, SAVED_SEARCHES_KEY, TRACKER_KEY];
+let accountSyncReady = false;
+function bundleSnapshot() {
+  const bundle = {};
+  for (const key of SYNC_BUNDLE_KEYS) {
+    bundle[key] = loadJson(key, []);
+  }
+  return bundle;
+}
+function pushSyncBundle() {
+  if (accountSyncReady) saveAccountSync('job-board', bundleSnapshot());
+}
+async function loadSyncBundle(applyMerged) {
+  accountSyncReady = false;
+  const server = await loadAccountSync('job-board');
+  if (server === null) return; // signed out / setup pending: device only
+  const merged = mergeSuiteBundle(bundleSnapshot(), server);
+  for (const key of SYNC_BUNDLE_KEYS) {
+    try {
+      window.localStorage.setItem(key, JSON.stringify(merged[key] ?? []));
+    } catch { /* ignore */ }
+  }
+  applyMerged(merged);
+  accountSyncReady = true;
+  saveAccountSync('job-board', merged);
+}
+
 
 // --- circle orb action --------------------------------------------------------
 // Plain circle orb, glyph inside, label beneath — every action.
@@ -341,7 +375,8 @@ export default function JobBoardPage() {
     return () => { alive = false; };
   }, []);
 
-  // Saved jobs + remembered resume, from this device only.
+  // Saved jobs (device copy first, account bundle merges in) +
+  // remembered resume (this device only, never synced).
   useEffect(() => {
     try {
       setShortlist(loadJson(SHORTLIST_KEY, []));
@@ -349,6 +384,13 @@ export default function JobBoardPage() {
       setCompare(loadJson(COMPARE_KEY, []));
       setSavedSearches(loadJson(SAVED_SEARCHES_KEY, []));
       setTracker(loadJson(TRACKER_KEY, []));
+      loadSyncBundle((merged) => {
+        setShortlist(Array.isArray(merged[SHORTLIST_KEY]) ? merged[SHORTLIST_KEY] : []);
+        setLegacySavedIds(Array.isArray(merged[LEGACY_SAVED_KEY]) ? merged[LEGACY_SAVED_KEY] : []);
+        setCompare(Array.isArray(merged[COMPARE_KEY]) ? merged[COMPARE_KEY] : []);
+        setSavedSearches(Array.isArray(merged[SAVED_SEARCHES_KEY]) ? merged[SAVED_SEARCHES_KEY] : []);
+        setTracker(Array.isArray(merged[TRACKER_KEY]) ? merged[TRACKER_KEY] : []);
+      });
       const stored = window.localStorage.getItem(RESUME_KEY);
       if (stored) {
         const parsed = JSON.parse(stored);
@@ -923,7 +965,8 @@ export default function JobBoardPage() {
             </p>
             <p style={styles.note}>
               Your shortlist, compare picks, application tracker and saved
-              searches live in this browser only. Saved-search alerts flag
+              searches: saved on this device and synced to your account when
+              signed in. Saved-search alerts flag
               NEW postings on this page when you run the search again —
               no email, text or push. Deadline reminders use a date you
               set from the posting itself.
@@ -1306,7 +1349,7 @@ export default function JobBoardPage() {
         {/* Shortlist */}
         <section key="shortlist" style={{ ...styles.card, ...wrapBackground('shortlist-panel') }} aria-label="Your shortlist" data-testid="shortlist-panel">
           <h2 style={styles.h2}>Your shortlist ({shortlist.length})</h2>
-          <p style={styles.note}>Saved on this device, so they survive a new search.</p>
+          <p style={styles.note}>Saved on this device and synced to your account when signed in, so they survive a new search.</p>
           {shortlist.length === 0 ? (
             <div style={{ ...styles.empty, ...wrapBackground('empty-shortlist') }} data-testid="empty-shortlist">
               <p style={styles.note}>Nothing saved yet — tap Save on a job and it waits here.</p>

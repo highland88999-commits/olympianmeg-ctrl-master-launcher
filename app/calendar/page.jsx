@@ -16,6 +16,7 @@ import {
   sanitizeCalendarPrefs, defaultCalendarPrefs,
 } from "@/lib/calendar/prefs";
 import { CALENDAR_BACKGROUNDS, backgroundById } from "@/lib/calendar/backgrounds";
+import { loadAccountSync, saveAccountSync, mergeCalendarBundle } from "@/lib/account-sync";
 
 /**
  * Calendar — month / day / daily-planner, one active view at a time.
@@ -27,9 +28,14 @@ import { CALENDAR_BACKGROUNDS, backgroundById } from "@/lib/calendar/backgrounds
  * and there are no opacity transitions to stack.
  *
  * Data honesty:
- * - Events + planner tasks: per-account localStorage on this device.
- * - Sync sources + holiday/background prefs: account preferences
- *   (/api/ui-state `calendar` key) when signed in, local copy otherwise.
+ * - Events + planner tasks + prefs: saved on this device and synced
+ *   to your account when signed in (account-sync `calendar` bundle,
+ *   Dec 20 — a newer server stamp wins whole, otherwise events/tasks
+ *   union by id; the device copy is always kept).
+ * - Sync sources + holiday/background prefs also ride account
+ *   preferences (/api/ui-state `calendar` key) when signed in.
+ * - A custom background upload stays on this device (IndexedDB blob,
+ *   not part of the sync bundle).
  * - Google/Apple/Outlook sync is subscribe-by-URL (.ics), one-way
  *   read-only. No OAuth is claimed or faked.
  * - Reminders fire in-page while open + VALARM in .ics exports.
@@ -49,6 +55,7 @@ const tasksKey = (uid) => `olympus:calendar:tasks:${uid || "guest"}`;
 const prefsKey = (uid) => `olympus:calendar:prefs:${uid || "guest"}`;
 const sourcesKey = (uid) => `olympus:calendar:sources:${uid || "guest"}`;
 const createdCountKey = (uid) => `olympus:calendar:created-count:${uid || "guest"}`;
+const syncStampKey = (uid) => `olympus:calendar:sync-stamp:${uid || "guest"}`;
 
 function loadJson(key, fallback) {
   try {
@@ -224,6 +231,8 @@ export default function CalendarPage() {
   const undoTimerRef = useRef(null);
   const prefsSaveTimerRef = useRef(null);
   const loadedRef = useRef(false);
+  const syncReadyRef = useRef(false);
+  const lastSyncedRef = useRef("");
 
   // --- auth + load ----------------------------------------------------------
   useEffect(() => {
@@ -241,14 +250,19 @@ export default function CalendarPage() {
   useEffect(() => {
     if (!uidReady) return;
     loadedRef.current = false;
-    setEvents(loadJson(eventsKey(uid), {}));
-    setTasks(sanitizeTasksMap(loadJson(tasksKey(uid), {})));
+    syncReadyRef.current = false;
+    const localEvents = loadJson(eventsKey(uid), {});
+    const localTasks = sanitizeTasksMap(loadJson(tasksKey(uid), {}));
+    setEvents(localEvents);
+    setTasks(localTasks);
     const localPrefs = sanitizeCalendarPrefs(loadJson(prefsKey(uid), {})) || defaultCalendarPrefs();
     const localSources = loadJson(sourcesKey(uid), []);
     setPrefs(localPrefs);
     setSources(Array.isArray(localSources) ? localSources : []);
-    setPrefsNote(uid ? "" : "Signed out: preferences and sync links stay on this device only.");
+    setPrefsNote(uid ? "" : "Saved on this device and synced to your account when signed in.");
     let alive = true;
+    let effectivePrefs = localPrefs;
+    let effectiveSources = Array.isArray(localSources) ? localSources : [];
     (async () => {
       try {
         const rec = await readUpload(uid);
@@ -266,13 +280,13 @@ export default function CalendarPage() {
             if (alive && acct) {
               const sane = sanitizeCalendarPrefs(acct);
               if (sane) {
+                effectivePrefs = sane;
+                const fileOnly = effectiveSources.filter((s) => !s.url);
+                const mergedSources = [...sane.sources];
+                for (const s of fileOnly) if (!mergedSources.some((m) => m.id === s.id)) mergedSources.push(s);
+                effectiveSources = mergedSources;
                 setPrefs(sane);
-                setSources((prev) => {
-                  const fileOnly = prev.filter((s) => !s.url);
-                  const merged = [...sane.sources];
-                  for (const s of fileOnly) if (!merged.some((m) => m.id === s.id)) merged.push(s);
-                  return merged;
-                });
+                setSources(mergedSources);
                 setPrefsNote("Sync links and preferences are saved to your account.");
               }
             } else if (alive) {
@@ -281,10 +295,64 @@ export default function CalendarPage() {
           }
         } catch { if (alive) setPrefsNote("Could not load account preferences; using this device's copy."); }
       }
+      // Account-sync bundle: events + tasks + prefs. null = signed
+      // out / setup pending / unreachable — device copy only, and no
+      // pushes until a load succeeds.
+      if (uid && alive) {
+        const server = await loadAccountSync("calendar");
+        if (alive && server !== null) {
+          const localBundle = {
+            events: loadJson(eventsKey(uid), {}),
+            tasks: sanitizeTasksMap(loadJson(tasksKey(uid), {})),
+            prefs: { ...effectivePrefs, sources: effectiveSources.filter((s) => s.url) },
+            updatedAt: Number(loadJson(syncStampKey(uid), 0)) || 0,
+          };
+          const merged = mergeCalendarBundle(localBundle, server);
+          const appliedEvents = merged.events || {};
+          const appliedTasks = sanitizeTasksMap(merged.tasks || {});
+          const appliedPrefs = sanitizeCalendarPrefs(merged.prefs) || effectivePrefs;
+          const fileOnly = effectiveSources.filter((s) => !s.url);
+          const appliedSources = [...(appliedPrefs.sources || [])];
+          for (const s of fileOnly) if (!appliedSources.some((m) => m.id === s.id)) appliedSources.push(s);
+          setEvents(appliedEvents);
+          setTasks(appliedTasks);
+          setPrefs(appliedPrefs);
+          setSources(appliedSources);
+          saveJson(eventsKey(uid), appliedEvents);
+          saveJson(tasksKey(uid), appliedTasks);
+          saveJson(prefsKey(uid), { ...appliedPrefs, sources: appliedSources.filter((s) => s.url) });
+          saveJson(sourcesKey(uid), appliedSources);
+          saveJson(syncStampKey(uid), merged.updatedAt || 0);
+          lastSyncedRef.current = JSON.stringify({
+            events: appliedEvents,
+            tasks: appliedTasks,
+            prefs: { ...appliedPrefs, sources: appliedSources.filter((s) => s.url) },
+          });
+          syncReadyRef.current = true;
+        }
+      }
       if (alive) loadedRef.current = true;
     })();
     return () => { alive = false; };
   }, [uid, uidReady]);
+
+  // Push the account-sync bundle on change (debounced in the lib).
+  // The merged-on-load state is marked last-synced, so only real
+  // changes after load push, each with a fresh updatedAt stamp.
+  useEffect(() => {
+    if (!uid || !uidReady || !loadedRef.current || !syncReadyRef.current) return;
+    const bundle = {
+      events,
+      tasks,
+      prefs: { ...prefs, sources: sources.filter((s) => s.url) },
+    };
+    const json = JSON.stringify(bundle);
+    if (json === lastSyncedRef.current) return;
+    lastSyncedRef.current = json;
+    const stamp = Date.now();
+    saveJson(syncStampKey(uid), stamp);
+    saveAccountSync("calendar", { ...bundle, updatedAt: stamp });
+  }, [events, tasks, prefs, sources, uid, uidReady]);
 
   useEffect(() => { if (uidReady && loadedRef.current) saveJson(eventsKey(uid), events); }, [events, uid, uidReady]);
   useEffect(() => { if (uidReady && loadedRef.current) saveJson(tasksKey(uid), tasks); }, [tasks, uid, uidReady]);
@@ -1061,7 +1129,7 @@ export default function CalendarPage() {
             <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap", padding: "0.5rem 0", borderTop: "1px solid rgba(148,163,184,0.18)" }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 700 }}>My events</div>
-                <div style={small}>{sourceCounts.personal} events added by you on this device</div>
+                <div style={small}>{sourceCounts.personal} events added by you</div>
               </div>
               <button onClick={deleteAllPersonal} style={confirmId === "all-personal" ? dangerBtn : ghostBtn}
                 disabled={sourceCounts.personal === 0}>
@@ -1304,7 +1372,7 @@ export default function CalendarPage() {
                   <button onClick={addTask} style={btn} disabled={!taskDraft.title.trim()}>Add task</button>
                 </div>
                 <div style={{ ...small, marginTop: "0.6rem" }}>
-                  Tasks are saved per account on this device. Reminders pop up here while
+                  Saved on this device and synced to your account when signed in. Reminders pop up here while
                   the calendar is open and are included as alarms in the .ics export —
                   Olympus has no push notifications yet, so none are promised.
                 </div>
@@ -1350,7 +1418,7 @@ export default function CalendarPage() {
         </div>
 
         <div style={{ ...small, textAlign: "center", marginTop: "0.4rem" }}>
-          Events and planner tasks live on this device under your account.
+          Saved on this device and synced to your account when signed in.
           {prefsNote ? ` ${prefsNote}` : ""}
         </div>
       </div>

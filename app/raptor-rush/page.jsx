@@ -288,7 +288,7 @@ export default function RaptorRushPage() {
       setTopScores(scores);
       if (error) {
         setScoresNote(missing
-          ? 'The shared scoreboard is coming soon — your best is saved on this device.'
+          ? 'The scoreboard table is not switched on yet — try again shortly. Your best is saved on this device.'
           : 'Scores are unavailable right now.');
       } else {
         setScoresNote('');
@@ -448,7 +448,7 @@ export default function RaptorRushPage() {
       setSaveNote(guest
         ? 'Sign in to join the shared board — your best is saved on this device.'
         : missing
-          ? 'The shared scoreboard is coming soon — your best is saved on this device.'
+          ? 'The scoreboard table is not switched on yet — try again shortly. Your best is saved on this device.'
           : 'Could not save — try again.');
     }
   }, [saving, saved, playerName, match]);
@@ -462,7 +462,7 @@ export default function RaptorRushPage() {
       if (!alive) return;
       setRoomScores(scores);
       setRoomNote(error
-        ? (missing ? 'The party board is coming soon — scores land on this device for now.' : 'Party board unavailable right now.')
+        ? (missing ? 'The party board table is not switched on yet — try again shortly. Scores land on this device for now.' : 'Party board unavailable right now.')
         : '');
     };
     load();

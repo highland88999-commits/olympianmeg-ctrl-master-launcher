@@ -87,10 +87,10 @@ export default function CartDrawer({ open, lines, totalCents, cardAvailable, onC
             <button
               onClick={() => onCheckout('card')}
               disabled={!cardAvailable}
-              title={cardAvailable ? 'Pay by card' : 'Card payments are not connected yet'}
+              title={cardAvailable ? 'Pay by card' : 'Card checkout opens after ID + Stripe setup Monday'}
               className="mt-3 min-h-[48px] w-full rounded-xl bg-cyan-300 text-base font-bold text-black transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
             >
-              {cardAvailable ? 'Pay by card' : 'Card payments coming soon'}
+              {cardAvailable ? 'Pay by card' : 'Card checkout opens after ID + Stripe setup Monday'}
             </button>
             <button
               onClick={() => onCheckout('request')}

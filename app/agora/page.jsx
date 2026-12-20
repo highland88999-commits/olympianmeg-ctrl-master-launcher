@@ -159,7 +159,7 @@ export default function AgoraFeed() {
           .from('agora_follows').select('following_id').eq('follower_id', viewerId);
         if (followErr) {
           setFollowNote(classifyDbError(followErr) === 'missing'
-            ? 'Following is coming soon — the follow table is not switched on yet.'
+            ? 'The follow table is not switched on yet — try again shortly.'
             : 'Your following list is unavailable right now.');
           setPosts([]); setHasMore(false); setLoading(false); return;
         }
@@ -347,7 +347,7 @@ export default function AgoraFeed() {
         ) : feedError ? (
           <div className="rounded-xl border border-white/10 bg-black/50 p-10 text-center">
             <p className="text-zinc-400">{feedError === 'missing'
-              ? 'The town square is coming soon — its tables are not switched on yet.'
+              ? 'The town square tables are not switched on yet — try again shortly.'
               : 'The feed is unavailable right now. Try again in a moment.'}</p>
           </div>
         ) : posts.length === 0 && !loading ? (

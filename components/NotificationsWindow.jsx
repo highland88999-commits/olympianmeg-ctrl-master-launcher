@@ -381,7 +381,7 @@ export default function NotificationsWindow({ concourse = false } = {}) {
               {/* Achievements — the viewer's own earned achievements, each
                   linked to the program where it was earned (or the ledger
                   when the program has no route). No placeholder: an empty
-                  section means nothing earned yet, not "coming soon". */}
+                  section means nothing earned yet, not a placeholder. */}
               <section aria-label="Achievements">
                 <h3 className="text-[11px] font-bold tracking-[0.2em] uppercase text-[#9dbfff]/70 mb-2">
                   Achievements

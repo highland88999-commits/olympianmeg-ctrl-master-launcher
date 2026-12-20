@@ -1,9 +1,9 @@
 'use client';
 // components/agora/FollowButton.jsx — follow/unfollow a traveler.
 //
-// Backend: public.agora_follows (supabase/agora-follows.sql, staged).
-// Until that SQL runs, the table is missing and this control says
-// "coming soon" plainly — it never fakes a follow or a count.
+// Backend: public.agora_follows (supabase/agora-follows.sql, running).
+// If the table is ever missing, this control says FOLLOW · OFFLINE
+// plainly — it never fakes a follow or a count.
 // House laws: plain circle orb, press-glow while pressed, 44px target,
 // label under the orb so nothing overlaps at 390px.
 
@@ -85,14 +85,14 @@ export default function FollowButton({ targetId, viewerId, compact = false }) {
   const label = {
     self: 'YOU',
     'sign-in': 'SIGN IN TO FOLLOW',
-    'coming-soon': 'FOLLOW · COMING SOON',
+    offline: 'FOLLOW · OFFLINE',
     loading: '…',
     follow: 'FOLLOW',
     following: 'FOLLOWING',
   }[state];
   const lit = state === 'following';
   const disabled = busy || state === 'self' || state === 'sign-in'
-    || state === 'coming-soon' || state === 'loading';
+    || state === 'offline' || state === 'loading';
 
   return (
     <div className="flex flex-col items-start gap-1">
@@ -102,7 +102,7 @@ export default function FollowButton({ targetId, viewerId, compact = false }) {
           onClick={toggle}
           disabled={disabled}
           aria-pressed={lit}
-          aria-label={state === 'coming-soon' ? 'Follow — coming soon' : label}
+          aria-label={state === 'offline' ? 'Follow — offline' : label}
           className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full transition-shadow active:shadow-[0_0_18px_rgba(244,114,182,0.9)] disabled:opacity-60"
         >
           <span
@@ -127,7 +127,7 @@ export default function FollowButton({ targetId, viewerId, compact = false }) {
           )}
           {backendReady === false && !compact && (
             <span className="block text-xs text-zinc-500">
-              Following arrives once the follow table is switched on.
+              The follow table is not switched on yet — try again shortly.
             </span>
           )}
         </span>

@@ -22,8 +22,6 @@ import {
 import { CartIcon } from '@/lib/hermes-icons';
 import ShareButton from '@/components/store/ShareButton';
 import KaleidoStage from '@/components/store/KaleidoStage';
-import StoreOrb from '@/components/store/StoreOrb';
-import { wrapBackground } from '@/lib/store/wraps';
 import {
   productShareUrl,
   categoryShareUrl,
@@ -77,10 +75,9 @@ function ProductCard({ product, onBuy, buying, gold, setGold, rewardMode, onRede
     <div
       ref={cardRef}
       id={productAnchorId(product.id)}
-      className={`flex scroll-mt-32 flex-col overflow-hidden rounded-2xl border ${
+      className={`flex scroll-mt-32 flex-col overflow-hidden rounded-2xl border bg-white/5 ${
         highlighted ? 'border-amber-300/70 ring-2 ring-amber-300/60' : 'border-white/10'
       }`}
-      style={wrapBackground('product-card')}
     >
       {/* Kaleidoscope stage (Merlin, 2026-10-20): the product image sits
           inset on a slowly turning kaleidoscope in the product's own
@@ -147,11 +144,19 @@ function ProductCard({ product, onBuy, buying, gold, setGold, rewardMode, onRede
             Pay with gold (100 gold = $1)
           </label>
         )}
-        <div style={{display:'flex',justifyContent:'center',paddingTop:4}}>
-          <StoreOrb glyph="🛒" disabled={buying || (!rewardMode && !checkoutOpen)}
-            label={rewardMode ? (buying ? 'Redeeming' : 'Redeem') : !checkoutOpen ? 'Coming soon' : buying ? 'Starting' : 'Buy'}
-            onClick={() => (rewardMode ? onRedeem(product, isApparel ? size : '') : onBuy(product, isApparel ? size : ''))} />
-        </div>
+        <button
+          type="button"
+          disabled={buying || (!rewardMode && !checkoutOpen)}
+          onClick={() => (rewardMode ? onRedeem(product, isApparel ? size : '') : onBuy(product, isApparel ? size : ''))}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-300 px-4 py-3 font-semibold text-black transition hover:bg-amber-200 disabled:opacity-50"
+        >
+          <CartIcon size={16} />
+          {rewardMode
+            ? (buying ? 'Redeeming…' : 'Redeem free hoodie')
+            : !checkoutOpen
+              ? 'Card checkout opens after ID + Stripe setup Monday'
+              : (buying ? 'Starting checkout…' : 'Buy now')}
+        </button>
       </div>
     </div>
   );
@@ -166,7 +171,7 @@ function ProductCard({ product, onBuy, buying, gold, setGold, rewardMode, onRede
 // header (which is 61px tall) so it stays in reach while scrolling.
 function CategoryBar({ tabs, selected, onSelect }) {
   return (
-    <div className="sticky top-[61px] z-30 -mx-4 mb-6 bg-[#06070d] px-4 pt-1">
+    <div className="sticky top-[61px] z-30 -mx-4 mb-6 bg-[#06070d]/90 px-4 pt-1 backdrop-blur">
       <div
         className="flex gap-2 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         role="tablist"
@@ -184,7 +189,7 @@ function CategoryBar({ tabs, selected, onSelect }) {
               className={`min-h-[44px] shrink-0 rounded-full px-4 text-sm font-medium transition-colors ${
                 isActive
                   ? 'bg-amber-300 text-black'
-                  : 'bg-[#141a2e] text-zinc-300 hover:bg-[#1c2440]'
+                  : 'bg-white/5 text-zinc-300 hover:bg-white/10'
               }`}
             >
               {t}
@@ -201,12 +206,6 @@ function StoreInner() {
   const [ambience, cycleAmbience] = useAmbience('store-bg', 'video');
   const [products, setProducts] = useState(null);
   const [notice, setNotice] = useState('');
-  const [loadError, setLoadError] = useState('');
-  const [hasMore, setHasMore] = useState(false);
-  const [nextOffset, setNextOffset] = useState(0);
-  const [total, setTotal] = useState(null);
-  const [search, setSearch] = useState('');
-  const [loadingMore, setLoadingMore] = useState(false);
   const [buyingId, setBuyingId] = useState(null);
   const [useGold, setUseGold] = useState(false);
   const [error, setError] = useState('');
@@ -240,39 +239,24 @@ function StoreInner() {
     return () => { alive = false; };
   }, [rewardMode]);
 
-  // Fast first page + honest timeout/retry (Dec 19 hang fix): the old
-  // fetch waited on a ~150-page Printful harvest with no timeout, so
-  // "Loading the store" could sit for minutes. Now: 12s timeout,
-  // first 60 render, More orb pages the rest, Retry orb on failure.
-  const loadPage = useCallback(async (offset, append) => {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 12000);
-    try {
-      const res = await fetch(`/api/store/products?offset=${offset}&limit=60`, { cache: 'no-store', signal: ctrl.signal });
-      const data = await res.json();
-      if (!res.ok || data.configured === false) {
-        if (!append) { setProducts([]); setLoadError(data.notice || 'Could not load the store right now.'); }
-        else setLoadError(data.notice || 'Could not load more right now.');
-        return;
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const res = await fetch('/api/store/products', { cache: 'no-store' });
+        const data = await res.json();
+        if (!alive) return;
+        setProducts(data.products || []);
+        if (!data.configured) setNotice(data.notice || 'The store is not connected yet.');
+      } catch {
+        if (alive) {
+          setProducts([]);
+          setNotice('Could not reach the store right now. Please try again later.');
+        }
       }
-      setLoadError('');
-      setProducts((prev) => {
-        const incoming = data.products || [];
-        if (!append) return incoming;
-        const seen = new Set((prev || []).map((x) => x.id));
-        return [...(prev || []), ...incoming.filter((x) => !seen.has(x.id))];
-      });
-      setHasMore(!!data.hasMore);
-      setNextOffset(data.nextOffset || offset + (data.products || []).length);
-      setTotal(data.total != null ? data.total : null);
-      if (data.notice) setNotice(data.notice);
-    } catch {
-      if (!append) { setProducts([]); setLoadError('The store took too long to answer. Tap Retry.'); }
-      else setLoadError('Could not load more right now. Tap More to try again.');
-    } finally { clearTimeout(timer); setLoadingMore(false); }
+    })();
+    return () => { alive = false; };
   }, []);
-
-  useEffect(() => { loadPage(0, false); }, [loadPage]);
 
   // Share deep links (Merlin, 2026-10-13): every product and category in
   // the store is shareable; the shared URL is /store?product=pf_<id> or
@@ -338,8 +322,7 @@ function StoreInner() {
   ];
 
   const groups = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const list = (products || []).filter((p) => !q || p.name.toLowerCase().includes(q) || (p.category||'').toLowerCase().includes(q));
+    const list = products || [];
     const byCat = new Map();
     for (const p of list) {
       const cat = (p && p.category) || 'More';
@@ -355,7 +338,7 @@ function StoreInner() {
       if (!CATEGORY_ORDER.includes(cat)) ordered.push({ title: cat, items });
     }
     return ordered;
-  }, [products, search]);
+  }, [products]);
 
   const onBuy = useCallback(async (product, size) => {
     setError('');
@@ -504,7 +487,7 @@ function StoreInner() {
       ) : null}
 
       {/* Header */}
-      <header className="sticky top-0 z-50 border-b border-amber-300/20 bg-[#06070d]">
+      <header className="sticky top-0 z-50 border-b border-amber-300/20 bg-[#06070d]/90 backdrop-blur">
         {/* merchant banner art behind the header row */}
         <div
           aria-hidden="true"
@@ -534,22 +517,22 @@ function StoreInner() {
 
       <main className="mx-auto max-w-6xl px-4 py-8">
         {checkoutState === 'success' && (
-          <div className="mb-6 rounded-xl border border-emerald-400/50 bg-[#0a2418] px-4 py-4 text-sm text-emerald-200">
+          <div className="mb-6 rounded-xl border border-emerald-400/50 bg-emerald-400/10 px-4 py-4 text-sm text-emerald-200">
             Payment received — your order is confirmed. Watch for a shipping update soon.
           </div>
         )}
         {checkoutState === 'cancelled' && (
-          <div className="mb-6 rounded-xl border border-yellow-400/50 bg-[#2a2008] px-4 py-4 text-sm text-yellow-200">
+          <div className="mb-6 rounded-xl border border-yellow-400/50 bg-yellow-400/10 px-4 py-4 text-sm text-yellow-200">
             Checkout was cancelled — no charge was made.
           </div>
         )}
         {notice && (
-          <div className="mb-6 rounded-xl border border-white/15 bg-[#101426] px-4 py-4 text-sm text-slate-300">
+          <div className="mb-6 rounded-xl border border-white/15 bg-white/5 px-4 py-4 text-sm text-slate-300">
             {notice}
           </div>
         )}
         {error && (
-          <div className="mb-6 rounded-xl border border-red-400/50 bg-[#2a0f0f] px-4 py-4 text-sm text-red-200">
+          <div className="mb-6 rounded-xl border border-red-400/50 bg-red-400/10 px-4 py-4 text-sm text-red-200">
             {error}
           </div>
         )}
@@ -565,7 +548,7 @@ function StoreInner() {
         {!rewardMode && (
           <Link
             href="/store/marketplace"
-            className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-amber-300/25 bg-[#1a1408] px-4 py-3 text-sm text-slate-200 transition hover:border-amber-300/50"
+            className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-amber-300/25 bg-amber-300/5 px-4 py-3 text-sm text-slate-200 transition hover:border-amber-300/50"
           >
             <span>
               <span className="font-semibold text-amber-300">Creator Marketplace</span>
@@ -575,26 +558,8 @@ function StoreInner() {
           </Link>
         )}
 
-        {!rewardMode && (
-          <div className="mb-6 rounded-xl border border-white/15 p-4" style={wrapBackground('hero-plate')}>
-            <div style={{display:'flex',gap:14,flexWrap:'wrap',alignItems:'flex-start'}}>
-              <StoreOrb glyph="🏪" label="Marketplace" href="/store/marketplace" />
-              <StoreOrb glyph="✏️" label="Design yours" href="/store/custom" />
-              <StoreOrb glyph="↻" label="Retry" onClick={() => { setProducts(null); loadPage(0,false); }} />
-            </div>
-            <input value={search} onChange={(e)=>setSearch(e.target.value)} placeholder="Search the store"
-              aria-label="Search the store"
-              className="mt-4 block w-full rounded-lg border border-white/15 bg-black px-3 py-3 text-white" />
-            <p className="mt-3 text-sm text-slate-300">
-              {products === null ? 'Loading the first shelf…' :
-                `${products.length} loaded${total ? ` of ${total}` : ''}${hasMore ? ' — tap More for the rest' : ''}.`}
-              {' '}Card checkout opens fully once payment setup finishes (pending ID, paying Monday) — gold and browsing work now, nothing is charged by mistake.
-            </p>
-          </div>
-        )}
-
         {rewardMode && (
-          <div className="mb-6 rounded-xl border border-amber-400/50 bg-[#2a2008] px-4 py-4">
+          <div className="mb-6 rounded-xl border border-amber-400/50 bg-amber-400/10 px-4 py-4">
             <div className="text-sm font-bold uppercase tracking-widest text-amber-300">🏂 Luge reward — your free hoodie</div>
             <p className="mt-1 text-sm text-slate-300">
               Complete all 20 courses with the Complete Arsenal in your garage and this hoodie is free —
@@ -607,7 +572,7 @@ function StoreInner() {
           rewardEligibility === null ? (
             <HermesLoader label="Checking your progress" />
           ) : rewardEligibility.error === 'auth' ? (
-            <div className="rounded-xl border border-white/15 bg-[#101426] px-4 py-4 text-sm text-slate-300">
+            <div className="rounded-xl border border-white/15 bg-white/5 px-4 py-4 text-sm text-slate-300">
               Sign in to redeem your hoodie.{' '}
               <Link href="/luge" className="text-amber-300 underline">Head to Luge</Link>{' '}
               to sign in with your account, then come back here.
@@ -617,12 +582,12 @@ function StoreInner() {
           ) : !rewardEligibility.provisioned ? (
             <p className="text-sm text-slate-300">{rewardEligibility.notice}</p>
           ) : rewardEligibility.alreadyRedeemed ? (
-            <div className="rounded-xl border border-white/15 bg-[#101426] px-4 py-4 text-sm text-slate-300">
+            <div className="rounded-xl border border-white/15 bg-white/5 px-4 py-4 text-sm text-slate-300">
               This account already claimed its free hoodie — one per rider.
               Merlin confirms every claim by hand before anything ships.
             </div>
           ) : !rewardEligibility.eligible ? (
-            <div className="rounded-xl border border-white/15 bg-[#101426] px-4 py-4 text-sm text-slate-300">
+            <div className="rounded-xl border border-white/15 bg-white/5 px-4 py-4 text-sm text-slate-300">
               <p className="mb-2">The hoodie unlocks when you conquer every course with the full Arsenal:</p>
               <ul className="list-inside list-disc space-y-1">
                 <li>Courses conquered: {rewardEligibility.coursesCompleted} of {rewardEligibility.coursesTotal}</li>
@@ -642,15 +607,8 @@ function StoreInner() {
           )
         ) : products === null ? (
           <HermesLoader label="Loading the store" />
-        ) : loadError && products.length === 0 ? (
-          <div className="rounded-xl border border-white/15 p-6 text-center" style={wrapBackground('error-plate')}>
-            <p className="mb-4 text-sm text-slate-200">{loadError}</p>
-            <StoreOrb glyph="↻" label="Retry" onClick={() => { setProducts(null); loadPage(0,false); }} />
-          </div>
         ) : products.length === 0 && !notice ? (
-          <div className="rounded-xl border border-white/15 p-6" style={wrapBackground('empty-plate')}>
-            <p className="text-sm text-slate-300">Nothing listed yet — check back soon.</p>
-          </div>
+          <p className="text-sm text-slate-400">Nothing listed yet — check back soon.</p>
         ) : (
           <>
             {(selectedCategory === 'All'
@@ -659,16 +617,6 @@ function StoreInner() {
             ).map((g) => (
               <Section key={g.title} title={g.title} items={g.items} />
             ))}
-            {search && groups.length === 0 && (
-              <p className="text-sm text-slate-300">Nothing loaded matches “{search}” yet{hasMore ? ' — tap More to load the rest of the store.' : '.'}</p>
-            )}
-            {hasMore && (
-              <div style={{display:'flex',justifyContent:'center',padding:'12px 0 4px'}}>
-                <StoreOrb glyph="＋" label={loadingMore ? 'Loading' : 'More'} disabled={loadingMore}
-                  onClick={() => { setLoadingMore(true); loadPage(nextOffset, true); }} />
-              </div>
-            )}
-            {loadError && products.length > 0 && <p className="mt-3 text-sm text-red-200">{loadError}</p>}
           </>
         )}
 

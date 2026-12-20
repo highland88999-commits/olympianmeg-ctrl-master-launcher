@@ -17,10 +17,10 @@
 //
 // Laws: plain English, no overlap, circle orbs for every action
 // (glyph inside, label beneath), sources wall collapsed behind INFO,
-// single opaque keyed panels (no ghost double-text). Shortlist,
-// compare, saved searches and checklists live in this browser only —
-// stated on the page. Alerts are in-page only: no email/text/push is
-// faked. Account sync would need SQL + Merlin's word.
+// single opaque keyed panels (no ghost double-text). Saved on this
+// device and synced to your account when signed in (account-sync
+// bundle, Dec 20). Alerts are in-page only: no email/text/push is
+// faked.
 
 'use client';
 
@@ -34,6 +34,7 @@ import {
   SHORTLIST_KEY, LEGACY_SAVED_KEY, COMPARE_KEY, SAVED_SEARCHES_KEY, CHECKLIST_KEY,
 } from '@/lib/housing/interactive.js';
 import { wrapBackground } from '@/lib/housing/wraps.js';
+import { loadAccountSync, saveAccountSync, mergeSuiteBundle } from '@/lib/account-sync.js';
 
 // Redwater, AB — Merlin's town, the default search centre.
 const DEFAULT_CENTRE = { lat: 53.9489, lon: -113.1067, label: 'Redwater, AB' };
@@ -114,7 +115,39 @@ function loadJson(key, fallback) {
 }
 function saveJson(key, value) {
   try { window.localStorage.setItem(key, JSON.stringify(value)); } catch { /* ignore */ }
+  pushSyncBundle();
 }
+// Account sync (Dec 20): the suite's localStorage keys ride one
+// account bundle. Saved on this device and synced to your account when signed in.
+// Pushes start only after a successful load-merge, so a local subset
+// can never overwrite the account bundle sight-unseen.
+const SYNC_BUNDLE_KEYS = [SHORTLIST_KEY, LEGACY_SAVED_KEY, COMPARE_KEY, SAVED_SEARCHES_KEY, CHECKLIST_KEY];
+let accountSyncReady = false;
+function bundleSnapshot() {
+  const bundle = {};
+  for (const key of SYNC_BUNDLE_KEYS) {
+    bundle[key] = loadJson(key, key === CHECKLIST_KEY ? {} : []);
+  }
+  return bundle;
+}
+function pushSyncBundle() {
+  if (accountSyncReady) saveAccountSync('housing', bundleSnapshot());
+}
+async function loadSyncBundle(applyMerged) {
+  accountSyncReady = false;
+  const server = await loadAccountSync('housing');
+  if (server === null) return; // signed out / setup pending: device only
+  const merged = mergeSuiteBundle(bundleSnapshot(), server);
+  for (const key of SYNC_BUNDLE_KEYS) {
+    try {
+      window.localStorage.setItem(key, JSON.stringify(merged[key] ?? (key === CHECKLIST_KEY ? {} : [])));
+    } catch { /* ignore */ }
+  }
+  applyMerged(merged);
+  accountSyncReady = true;
+  saveAccountSync('housing', merged);
+}
+
 
 // --- circle orb action --------------------------------------------------------
 // Plain circle orb, glyph inside, label beneath — every action.
@@ -196,13 +229,20 @@ export default function HousingPage() {
     return () => { alive = false; };
   }, []);
 
-  // --- browser-only suite state ----------------------------------------------
+  // --- suite state: device copy first, account bundle merges in ------------
   useEffect(() => {
     setShortlist(loadJson(SHORTLIST_KEY, []));
     setLegacySavedIds(loadJson(LEGACY_SAVED_KEY, []));
     setCompare(loadJson(COMPARE_KEY, []));
     setSavedSearches(loadJson(SAVED_SEARCHES_KEY, []));
     setChecklists(loadJson(CHECKLIST_KEY, {}));
+    loadSyncBundle((merged) => {
+      setShortlist(Array.isArray(merged[SHORTLIST_KEY]) ? merged[SHORTLIST_KEY] : []);
+      setLegacySavedIds(Array.isArray(merged[LEGACY_SAVED_KEY]) ? merged[LEGACY_SAVED_KEY] : []);
+      setCompare(Array.isArray(merged[COMPARE_KEY]) ? merged[COMPARE_KEY] : []);
+      setSavedSearches(Array.isArray(merged[SAVED_SEARCHES_KEY]) ? merged[SAVED_SEARCHES_KEY] : []);
+      setChecklists(merged[CHECKLIST_KEY] && typeof merged[CHECKLIST_KEY] === 'object' ? merged[CHECKLIST_KEY] : {});
+    });
   }, []);
 
   const isSaved = useCallback(
@@ -463,8 +503,9 @@ export default function HousingPage() {
               Housing searches real listing sources and shows what they return.
               Nothing here is invented: if a source gives no price or no link,
               the card says so. View always opens the source’s own page.
-              Your shortlist, compare picks, saved searches and checklists
-              live in this browser only. Saved-search alerts are on this
+              Your shortlist, compare picks, saved searches and checklists:
+              saved on this device and synced to your account when signed in.
+              Saved-search alerts are on this
               page only — a NEW badge when you run the search again — no
               email, text or push alert is sent.
             </p>
@@ -672,7 +713,7 @@ export default function HousingPage() {
         {/* Shortlist */}
         <section key="shortlist" style={{ ...styles.card, ...wrapBackground('shortlist-panel') }} aria-label="Your shortlist" data-testid="shortlist-panel">
           <h2 style={styles.h2}>Your shortlist ({shortlist.length})</h2>
-          <p style={styles.note}>Saved in this browser only. A saved place stays here even after a new search.</p>
+          <p style={styles.note}>Saved on this device and synced to your account when signed in. A saved place stays here even after a new search.</p>
           {shortlist.length === 0 ? (
             <div style={{ ...styles.empty, ...wrapBackground('empty-shortlist') }} data-testid="empty-shortlist">
               <p style={styles.note}>Nothing saved yet — tap Save on any place and it waits for you here.</p>

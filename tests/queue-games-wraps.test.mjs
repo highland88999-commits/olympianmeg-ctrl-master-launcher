@@ -164,8 +164,10 @@ test('end screen: fake grants are re-flagged, real stats only, honest actions', 
   });
   assert.deepEqual(end.stats, [{ label: 'Moves', value: '42' }]);
   assert.equal(end.rewards[0].granted, false);
-  const share = end.actions.find((a) => a.id === 'share');
-  assert.equal(share.comingSoon, true);
+  // Handler-less actions are hidden, never rendered dead.
+  assert.equal(end.actions.find((a) => a.id === 'share'), undefined);
+  assert.ok(end.actions.find((a) => a.id === 'again'), 'onSelect:true action kept');
+  assert.ok(end.actions.find((a) => a.id === 'home'), 'href action kept');
   assert.equal(end.actions.filter((a) => a.primary).length, 1);
   assert.equal(end.title, 'DEFEAT');
 });

@@ -70,8 +70,8 @@ test('PvP lobby: codes, invite link, join, ready, honest summary', () => {
   lobby = toggleVolleyReady(lobby, 'host');
   lobby = toggleVolleyReady(lobby, 'guest');
   assert.match(volleyLobbySummary(lobby), /Devan ready/);
-  assert.match(volleyLobbySummary(lobby), /Realtime rally sync coming soon/);
-  assert.equal(lobby.realtime, false);
+  assert.match(volleyLobbySummary(lobby), /Lobby presence syncs live; rally plays vs AI with friend slot reserved\./);
+  assert.equal(lobby.realtime, true);
 });
 
 test('wraps + page: sunset unify, banner expiry, spike orb, lobby', () => {

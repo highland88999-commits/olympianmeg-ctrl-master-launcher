@@ -529,7 +529,7 @@ export default function CheckerTracksPage() {
             }}
           >
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 bg-black/70 p-2 text-center">
-              <div className="text-sm font-black tracking-widest text-white">TRAILER — COMING SOON</div>
+              <div className="text-sm font-black tracking-widest text-white">TRAILER — AWAITING LICENCE</div>
               <p className="text-xs text-white/70">
                 The checkered tunnel reel by Mike Vos Kakis (UON Visuals) will play here
                 once it is received and licensed.

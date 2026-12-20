@@ -1,6 +1,6 @@
-// POST /api/friends/presence { realm } — heartbeat. Table staged in
-// supabase/friends-presence.sql (Merlin green light); until it runs this
-// answers honest 503 coming-soon, clients treat presence as best-effort.
+// POST /api/friends/presence { realm } — heartbeat. Table in
+// supabase/friends-presence.sql (now running); if it is ever missing
+// this answers an honest 503, clients treat presence as best-effort.
 export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { getUserFromRequest } from '@/lib/economy/auth';
@@ -11,12 +11,12 @@ export const POST = noCache(apiGuard(async function POST(req) {
   const auth = await getUserFromRequest(req);
   if (auth.error) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const admin = await getServiceClient();
-  if (!admin) return NextResponse.json({ error: 'Presence is coming soon.' }, { status: 503 });
+  if (!admin) return NextResponse.json({ error: 'Presence table is not switched on yet — try again shortly.' }, { status: 503 });
   const body = await req.json().catch(() => ({}));
   const realm = typeof body.realm === 'string' ? body.realm.slice(0, 60) : null;
   const { error } = await admin.from('user_presence').upsert(
     { user_id: auth.user.id, last_seen: new Date().toISOString(), realm },
     { onConflict: 'user_id' });
-  if (error) return NextResponse.json({ error: 'Presence is coming soon.' }, { status: 503 });
+  if (error) return NextResponse.json({ error: 'Presence table is not switched on yet — try again shortly.' }, { status: 503 });
   return NextResponse.json({ ok: true });
 }));

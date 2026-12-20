@@ -1090,7 +1090,7 @@ function LandTilesPanel() {
 // reads its catalogue from /api/auction/species (live free counts and
 // whether each file is actually in the vault yet) and buys through
 // /api/auction/species/download, which mints the signed URL. Anatomy
-// shows as coming soon until its files land in the vault — the API
+// shows as not-in-vault until its files land in the vault — the API
 // flips it live on its own, no code change.
 function SpeciesPanel() {
   const [data, setData] = useState(null);
@@ -1237,7 +1237,7 @@ function SpeciesPanel() {
         {data.datasets.map((dataset) => (
           <article
             key={dataset.id}
-            className={`rounded-2xl border p-5 ${dataset.status === 'coming-soon' ? 'border-zinc-800 bg-zinc-950/60' : 'border-amber-500/25 bg-zinc-950/80'}`}
+            className={`rounded-2xl border p-5 ${dataset.status === 'files-pending' ? 'border-zinc-800 bg-zinc-950/60' : 'border-amber-500/25 bg-zinc-950/80'}`}
             style={cardTile}
           >
             <div className="flex items-start justify-between gap-4 flex-wrap">
@@ -1248,9 +1248,9 @@ function SpeciesPanel() {
                   {dataset.rows.toLocaleString('en-US')} species · {dataset.sheets} sheets · {dataset.coverage}
                 </p>
               </div>
-              {dataset.status === 'coming-soon' && (
+              {dataset.status === 'files-pending' && (
                 <span className="shrink-0 rounded-full border border-zinc-700 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-zinc-400">
-                  Coming soon
+                  Files not in vault yet
                 </span>
               )}
             </div>

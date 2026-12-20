@@ -4,15 +4,15 @@
 // screen. One component every game ends on: outcome title, the run's
 // real stats, flagged derived-reward previews, and next actions as
 // plain circle orbs (house law: circle orbs, press-glow, zero
-// overlaps at 390px, honest coming-soon).
+// overlaps at 390px).
 //
 // Usage:
 //   const end = buildEndScreen({ outcome, title, subtitle, stats,
 //     score, actions: [{ id:'again', label:'Play again', primary:true }] });
 //   <EndScreen end={end} onAction={(id) => ...} />
 // Actions with an href render as links; actions with neither handler
-// nor href were already flagged comingSoon by buildEndScreen and
-// render disabled with a "coming soon" tag — never a lying button.
+// nor href were already filtered out by buildEndScreen — they are
+// hidden, never rendered as a dead button.
 //
 // Wrap art comes from lib/games/end-wraps.js; missing art wears its
 // procedural fallback colour (the <img> hides itself on error), so
@@ -162,7 +162,6 @@ export default function EndScreen({ end, onAction }) {
                         background: face.fallback,
                         borderColor: a.primary ? 'rgba(255,215,106,0.9)' : 'rgba(255,255,255,0.35)',
                         boxShadow: a.primary ? '0 0 18px rgba(255,200,80,0.45)' : '0 6px 16px rgba(0,0,0,0.45)',
-                        opacity: a.comingSoon ? 0.55 : 1,
                       }}
                     >
                       <WrapImg surfaceId={endActionFace(a.id)} className="absolute inset-0 h-full w-full object-cover" opacity={0.85} />
@@ -179,19 +178,9 @@ export default function EndScreen({ end, onAction }) {
                     <span className="mt-1.5 block max-w-[84px] text-[11px] font-bold uppercase leading-tight tracking-wider text-zinc-100">
                       {a.label}
                     </span>
-                    {a.comingSoon && (
-                      <span className="mt-0.5 block text-[9px] font-bold uppercase tracking-widest text-zinc-400">coming soon</span>
-                    )}
                   </>
                 );
                 const cls = 'group flex w-[84px] flex-col items-center select-none touch-manipulation active:scale-95 [&:active_span:first-child]:shadow-[0_0_26px_rgba(255,220,130,0.85)]';
-                if (a.comingSoon) {
-                  return (
-                    <button key={a.id} type="button" disabled aria-disabled="true" className={`${cls} cursor-not-allowed`} aria-label={`${a.label} — coming soon`}>
-                      {orb}
-                    </button>
-                  );
-                }
                 if (a.href) {
                   return (
                     <a key={a.id} href={a.href} className={cls} aria-label={a.label}>

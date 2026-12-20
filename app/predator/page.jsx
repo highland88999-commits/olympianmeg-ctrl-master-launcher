@@ -3,7 +3,8 @@
 // app/predator/page.jsx — PREDATOR: Hunt mode. You are the hunter.
 // Study cloaked with thermal, mimic to isolate, three-dot fair
 // warning, trophies or mercy, elder judgement at the ship.
-// Hunted mirror mode: coming soon (recorded follow-up).
+// HUNTED choice: an alien incursion is present from the first
+// second and hunts you — you are the prey.
 
 import GameShell from '@/components/alien-predator/GameShell';
 import PredatorScene from '@/components/alien-predator/PredatorScene';
@@ -42,6 +43,21 @@ const CHOICES = [
     aria: 'Heatwave city hunt',
     create: () => { const g = createPredatorRun({ ground: 'city' }); predatorInteract(g); return g; },
   },
+  {
+    label: 'HUNTED',
+    aria: 'Hunted — an alien is already here and you are the prey',
+    // The incursion alien (same shape the portal crossing carries,
+    // alien defaults: 100 hp, honour 0, infestation 0.6, aggro 0.25)
+    // stalks the prey and you; cloak will not fool it.
+    create: () => {
+      const g = createPredatorRun({
+        ground: 'jungle',
+        incursion: { species: 'alien', health: 100, maxHealth: 100, honour: 0, infestation: 0.6, aggro: 0.25 },
+      });
+      predatorInteract(g);
+      return g;
+    },
+  },
 ];
 
 export default function PredatorPage() {
@@ -50,7 +66,7 @@ export default function PredatorPage() {
       worldKey="predator"
       route="/predator"
       title="Predator"
-      subtitle="Hunt with honour — cloak, thermal, trophies. Hunted mode: coming soon"
+      subtitle="Hunt with honour — or pick HUNTED and be the prey."
       accent="#c98a3a"
       background="#16241a"
       base={PREDATOR_BASE}

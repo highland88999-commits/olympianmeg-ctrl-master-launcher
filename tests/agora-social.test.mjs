@@ -31,7 +31,7 @@ t('classify: missing vs error vs none',
 
 // --- follow button states: honesty matrix ---
 t('self cannot follow self', followButtonState({ viewerId: 'a', targetId: 'a', following: false, backendReady: true }) === 'self');
-t('missing backend is coming-soon, even signed in', followButtonState({ viewerId: 'a', targetId: 'b', following: false, backendReady: false }) === 'coming-soon');
+t('missing backend is offline, even signed in', followButtonState({ viewerId: 'a', targetId: 'b', following: false, backendReady: false }) === 'offline');
 t('signed out is sign-in', followButtonState({ viewerId: null, targetId: 'b', following: false, backendReady: true }) === 'sign-in');
 t('unknown follow state loads, never guesses', followButtonState({ viewerId: 'a', targetId: 'b', following: null, backendReady: true }) === 'loading');
 t('not following -> follow', followButtonState({ viewerId: 'a', targetId: 'b', following: false, backendReady: true }) === 'follow');
@@ -62,10 +62,10 @@ t('idempotent (drop policy if exists covers creates)',
 // --- source honesty: no fake data, errors never render as empty ---
 const feed = src('../app/agora/page.jsx');
 t('feed checks query error (not fake-empty)', feed.includes('classifyDbError(error)') && feed.includes('feedError'));
-t('feed has following scope wired to agora_follows', feed.includes("from('agora_follows')") && feed.includes('Following is coming soon'));
+t('feed has following scope wired to agora_follows', feed.includes("from('agora_follows')") && feed.includes('The follow table is not switched on yet — try again shortly.'));
 t('feed market controls are circle orbs', feed.includes('MarketOrb') && feed.includes('rounded-full'));
 const follow = src('../components/agora/FollowButton.jsx');
-t('follow button says coming soon when table missing', follow.includes('COMING SOON') && follow.includes('isMissingTableError'));
+t('follow button says offline when table missing', follow.includes('FOLLOW · OFFLINE') && follow.includes('Follow — offline') && follow.includes('isMissingTableError'));
 t('follow button is a circle orb with press-glow', follow.includes('rounded-full') && follow.includes('active:shadow'));
 const comments = src('../components/agora/CommentSection.jsx');
 t('like toggle guards double-tap + surfaces errors', comments.includes('likeBusy') && comments.includes('Could not save your like'));

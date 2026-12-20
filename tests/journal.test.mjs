@@ -144,7 +144,10 @@ describe('API contract: app/api/journal/route.js', () => {
   it('every query is explicitly scoped to the caller', () => {
     const eqCount = (routeSrc.match(/\.eq\('user_id', user\.id\)/g) || []).length;
     assert.ok(eqCount >= 3, `GET/PATCH/DELETE scoped (found ${eqCount})`);
-    assert.ok(routeSrc.includes('insert({ user_id: user.id, title: clean.value.title, body: clean.value.body })'));
+    // Dec 20: row is the sanitised title/body/meta (meta dropped when
+    // the account columns have not landed — metaStored:false).
+    assert.ok(routeSrc.includes('insert({ user_id: user.id, ...row })'));
+    assert.ok(routeSrc.includes('const row = metaStored ? clean.value : withoutMeta(clean.value);'));
     assert.ok(routeSrc.includes(".eq('id', id)"));
   });
 

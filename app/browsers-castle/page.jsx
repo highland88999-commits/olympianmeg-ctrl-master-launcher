@@ -1012,18 +1012,10 @@ export default function BrowsersCastlePage() {
           ))}
         </section>
 
-        {/* Desktop builds — honest placeholders */}
+        {/* Desktop builds — honest note, no dead buttons */}
         <section style={{ ...panelStyle, textAlign: "center" }} aria-label="Desktop downloads">
           <h3 style={panelTitleStyle}>Desktop apps</h3>
-          <p style={panelTextStyle}>The Mac and Windows versions of the castle aren&apos;t built yet.</p>
-          <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
-            <button disabled style={{ ...buttonStyle, opacity: 0.45, cursor: "not-allowed" }} aria-disabled="true">
-              Mac — coming soon
-            </button>
-            <button disabled style={{ ...buttonStyle, opacity: 0.45, cursor: "not-allowed" }} aria-disabled="true">
-              Windows — coming soon
-            </button>
-          </div>
+          <p style={panelTextStyle}>No Mac/Windows build exists — castle runs in your browser here.</p>
         </section>
 
         <footer style={{ marginTop: 28, color: "#5a6378", fontSize: 12, textAlign: "center", lineHeight: 1.6 }}>

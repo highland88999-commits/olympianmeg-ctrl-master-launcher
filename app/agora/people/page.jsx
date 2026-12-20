@@ -94,7 +94,7 @@ export default function PeoplePage() {
           ) : loadError ? (
             <div className="rounded-xl border border-white/10 bg-black/50 p-10 text-center">
               <p className="text-zinc-400">{loadError === 'missing'
-                ? 'People are coming soon — the profile table is not switched on yet.'
+                ? 'The profile table is not switched on yet — try again shortly.'
                 : 'The people list is unavailable right now.'}</p>
             </div>
           ) : cloudOffline ? (

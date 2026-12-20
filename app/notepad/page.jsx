@@ -4,12 +4,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { noteTitle, noteFileName, shareUrl } from "@/lib/notepad/share";
 import { wrapBackground, orbFace } from "@/lib/notepad/wraps";
+import { loadAccountSync, saveAccountSync, mergeNotes } from "@/lib/account-sync";
 
 /**
- * Notepad — notes live on this device, keyed to the signed-in account.
- * Sharing is external and server-free: the share link carries the note in
- * its fragment (#n=...), which browsers never send to a server. Anyone
- * holding the link can read the note — stated plainly before sharing.
+ * Notepad — saved on this device and synced to your account when
+ * signed in (account-sync bundle, Dec 20; device copy always kept,
+ * merge by note id with the newer edit winning).
+ * Sharing is external: the share link carries the note in its
+ * fragment (#n=...), which browsers never send to a server, and
+ * sharing stores no extra copy. Anyone holding the link can read
+ * the note — stated plainly before sharing.
  */
 
 function storeKey(uid) {
@@ -102,6 +106,7 @@ export default function NotepadPage() {
   const [showInfo, setShowInfo] = useState(false);
   const [deleted, setDeleted] = useState(null); // {note, index}
   const [saveOk, setSaveOk] = useState(true);
+  const syncReadyRef = useRef(false);
   const statusTimer = useRef(null);
   const infoTimer = useRef(null);
   const undoTimer = useRef(null);
@@ -122,12 +127,35 @@ export default function NotepadPage() {
   }, []);
 
   useEffect(() => {
-    if (uidReady) setNotes(loadNotes(uid));
+    if (!uidReady) return;
+    setNotes(loadNotes(uid));
+    syncReadyRef.current = false;
+    if (!uid) return;
+    let alive = true;
+    (async () => {
+      const server = await loadAccountSync("notepad");
+      // null = signed out / setup pending / unreachable: device copy
+      // only, and no pushes (a local subset must never overwrite the
+      // account bundle sight-unseen).
+      if (!alive || server === null) return;
+      const merged = mergeNotes(
+        loadNotes(uid),
+        Array.isArray(server.notes) ? server.notes : []
+      );
+      setNotes(merged);
+      persistNotes(uid, merged);
+      syncReadyRef.current = true;
+      saveAccountSync("notepad", { notes: merged });
+    })();
+    return () => { alive = false; };
   }, [uid, uidReady]);
 
   useEffect(() => {
     if (!uidReady) return;
     setSaveOk(persistNotes(uid, notes));
+    if (uid && syncReadyRef.current) {
+      saveAccountSync("notepad", { notes });
+    }
   }, [notes, uid, uidReady]);
 
   const filtered = useMemo(() => {
@@ -261,7 +289,7 @@ export default function NotepadPage() {
             />
             <div style={{ marginTop: "0.6rem", fontSize: "0.8rem", color: "#9fb0c9" }}>
               {editing.body.trim()
-                ? (saveOk ? "Saved on this device as you type." : "This device blocked saving — download the note to keep it.")
+                ? (saveOk ? "Saved on this device and synced to your account when signed in." : "This device blocked saving — download the note to keep it.")
                 : "Empty notes are thrown away when you go back."}
             </div>
           </>
@@ -284,9 +312,10 @@ export default function NotepadPage() {
                 fontSize: "0.88rem", lineHeight: 1.55, marginBottom: "0.8rem", color: "#dbeafe",
                 ...wrapBackground("list-card", 0.97),
               }}>
-                Notes live on this device, under your account. Tap <strong>Share</strong> on any note
-                to send it outside Olympus — the link itself carries the note, so anyone holding
-                the link can read it. No copy is kept on a server.
+                Saved on this device and synced to your account when signed in.
+                Tap <strong>Share</strong> on any note to send it outside Olympus —
+                the link itself carries the note, so anyone holding the link can
+                read it, and sharing stores no extra copy.
               </div>
             )}
             <input
@@ -399,7 +428,7 @@ export default function NotepadPage() {
               </div>
               <div style={{ fontSize: "0.86rem", lineHeight: 1.55, color: "#cbd5e1", marginBottom: "0.9rem", paddingRight: "5.2rem" }}>
                 The link itself carries this note — anyone holding it can read it.
-                Nothing is stored on a server.
+                Sharing stores no extra copy on a server.
                 {shareInfo && shareInfo.tooLong
                   ? " This note is long, so some apps may cut the link; Copy text or Save file is safer."
                   : ""}

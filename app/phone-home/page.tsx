@@ -56,7 +56,8 @@ export default function GlassCommsApp() {
   const [textPeer, setTextPeer] = useState('');
   const [draft, setDraft] = useState('');
 
-  // Steps counter: manual entry for now; phone health sync lands in the mobile phase.
+  // Steps counter: typed entry, or browser motion counting while
+  // this page is open (no Health app access).
   const [stepInput, setStepInput] = useState('');
   const [todaySteps, setTodaySteps] = useState<number | null>(null);
   const [yourTotal, setYourTotal] = useState<number | null>(null);
@@ -65,6 +66,8 @@ export default function GlassCommsApp() {
   const [stepsQueued, setStepsQueued] = useState(0);
   const [stepsBusy, setStepsBusy] = useState(false);
   const [stepsNote, setStepsNote] = useState('');
+  const [countingSteps, setCountingSteps] = useState(false);
+  const motionHandlerRef = useRef<((e: DeviceMotionEvent) => void) | null>(null);
   const [dialerNote, setDialerNote] = useState('Checking real-number calling…');
   const [peerNote, setPeerNote] = useState('');
   const [textNote, setTextNote] = useState('');
@@ -312,6 +315,57 @@ export default function GlassCommsApp() {
       );
     }
   };
+
+  // Browser step counting: DeviceMotion peaks while this page is
+  // open, added straight into the steps input. iOS needs the motion
+  // permission asked from the tap itself. No Health app access —
+  // the count is only as good as the phone in your hand.
+  const stopStepCounting = () => {
+    if (motionHandlerRef.current) {
+      window.removeEventListener('devicemotion', motionHandlerRef.current);
+      motionHandlerRef.current = null;
+    }
+    setCountingSteps(false);
+  };
+  const toggleStepCounting = async () => {
+    if (countingSteps) { stopStepCounting(); return; }
+    try {
+      const DME = window.DeviceMotionEvent as any;
+      if (!DME) { setStepsNote('This browser has no motion sensor access — type your steps instead.'); return; }
+      if (typeof DME.requestPermission === 'function') {
+        const grant = await DME.requestPermission();
+        if (grant !== 'granted') { setStepsNote('Motion permission was not granted — type your steps instead.'); return; }
+      }
+    } catch {
+      setStepsNote('Motion permission was not granted — type your steps instead.');
+      return;
+    }
+    let armed = true;
+    let lastStepAt = 0;
+    const onMotion = (e: DeviceMotionEvent) => {
+      const a = e.accelerationIncludingGravity;
+      if (!a || a.x == null || a.y == null || a.z == null) return;
+      const mag = Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
+      const now = Date.now();
+      // A step is a peak: magnitude surges past ~11.5 m/s^2 (rest is
+      // ~9.81), then must settle back under 10.5 before the next one
+      // counts, at most one step per 300 ms.
+      if (armed && mag > 11.5 && now - lastStepAt >= 300) {
+        armed = false;
+        lastStepAt = now;
+        setStepInput((prev) => String((parseInt(prev, 10) || 0) + 1));
+      } else if (mag < 10.5) {
+        armed = true;
+      }
+    };
+    motionHandlerRef.current = onMotion;
+    window.addEventListener('devicemotion', onMotion);
+    setCountingSteps(true);
+    setStepsNote('Counting — walk with the phone in hand, then tap Stop and Log.');
+  };
+  useEffect(() => () => {
+    if (motionHandlerRef.current) window.removeEventListener('devicemotion', motionHandlerRef.current);
+  }, []);
 
   const logSteps = async () => {
     if (!session || stepsBusy) return;
@@ -645,7 +699,7 @@ export default function GlassCommsApp() {
               <Footprints className="w-10 h-10 text-amber-200 stroke-1" />
               <div className="text-center">
                 <h2 className="text-sm tracking-widest uppercase text-slate-50">Steps</h2>
-                <p className="text-[11px] text-slate-300 mt-1">Type today&apos;s steps — automatic phone sync is coming soon.</p>
+                <p className="text-[11px] text-slate-300 mt-1">Type steps, or tap Count and walk with phone in hand — browser counts motion, no Health app access.</p>
               </div>
               <div className="w-full grid grid-cols-3 gap-2 text-center">
                 {[
@@ -669,6 +723,10 @@ export default function GlassCommsApp() {
                 <button onClick={logSteps} disabled={stepsBusy} className="flex flex-col items-center gap-1 shrink-0 disabled:opacity-50" aria-label="Log steps">
                   <span className={orb(false, '#fbbf24')} style={{ borderColor: '#fbbf24' }}><Footprints className="w-5 h-5 text-amber-200" /></span>
                   <span className="text-[9px] uppercase tracking-widest">{stepsBusy ? 'Saving' : 'Log'}</span>
+                </button>
+                <button onClick={toggleStepCounting} className="flex w-16 flex-col items-center gap-1 shrink-0" aria-label="Count my steps" aria-pressed={countingSteps}>
+                  <span className={orb(countingSteps, '#34d399')} style={{ borderColor: '#34d399', boxShadow: countingSteps ? '0 0 14px #34d39966' : 'none' }}><Footprints className="w-5 h-5 text-emerald-200" /></span>
+                  <span className="text-center text-[9px] uppercase leading-tight tracking-widest">{countingSteps ? 'Stop' : 'Count my steps'}</span>
                 </button>
               </div>
               {stepsQueued > 0 && <p className="text-[11px] text-amber-200 text-center">{stepsQueued} {stepsQueued === 1 ? 'entry' : 'entries'} saved on this device — will sync when the connection returns.</p>}
