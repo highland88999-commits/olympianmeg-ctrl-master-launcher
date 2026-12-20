@@ -28,6 +28,19 @@ import {
   addCustomColor,
   sanitizeCustomColors,
 } from "@/lib/light-particle/colors.js";
+import {
+  BUILTIN_PRESETS,
+  sanitizePreset,
+  sanitizePresetList,
+  upsertPreset,
+  encodePresetCode,
+  decodePresetCode,
+  presetShareUrl,
+  parsePresetFromSearch,
+  shapePoint,
+  applyCamera,
+  thumbnailPoints,
+} from "@/lib/light-particle/presets.js";
 import MuseEngineChat from '@/components/muse/MuseEngineChat';
 
 const BG = "/images/light-particle-engine/light-particle-engine-bg.webp";
@@ -113,6 +126,24 @@ export default function LightParticleEnginePage() {
   const [seed, setSeed] = useState(1337);
   const [booted, setBooted] = useState(false); // styled loading veil while the lab warms up
   const [panelOpen, setPanelOpen] = useState(true);
+  // Presets: a named look = shape + count + colour + motion + camera,
+  // exact. Built-ins are Merlin's footage products; his own saves live
+  // on this device. Shape "emitter" is the classic lab; torus/ribbon/
+  // sphere draw a formation of `count` particles through the camera.
+  const [shape, setShape] = useState("emitter");
+  const [count, setCount] = useState(1600);
+  const [waveAmp, setWaveAmp] = useState(0.18);
+  const [waveFreq, setWaveFreq] = useState(4);
+  const [spin, setSpin] = useState(0.35);
+  const [camYaw, setCamYaw] = useState(0);
+  const [camPitch, setCamPitch] = useState(18);
+  const [camZoom, setCamZoom] = useState(1);
+  const [savedPresets, setSavedPresets] = useState([]);
+  const [activePresetId, setActivePresetId] = useState("");
+  const [presetName, setPresetName] = useState("");
+  const [shareCode, setShareCode] = useState("");
+  const [importCode, setImportCode] = useState("");
+  const [presetNote, setPresetNote] = useState("");
 
   // Recording: formats are probed from the device itself on mount —
   // the picker only ever offers what this browser can really make.
@@ -170,8 +201,9 @@ export default function LightParticleEnginePage() {
       emitterType, fieldKind, rate, speed, life, paused, seed,
       colorMode: engineMode, hue: effHue, spread: effSpread,
       saturation: effSaturation, lightness: effLightness,
+      shape, count, waveAmp, waveFreq, spin, camYaw, camPitch, camZoom,
     };
-  }, [emitterType, fieldKind, rate, speed, life, paused, seed, engineMode, effHue, effSpread, effSaturation, effLightness]);
+  }, [emitterType, fieldKind, rate, speed, life, paused, seed, engineMode, effHue, effSpread, effSaturation, effLightness, shape, count, waveAmp, waveFreq, spin, camYaw, camPitch, camZoom]);
 
   // Saved custom colours live on this device.
   useEffect(() => {
@@ -194,6 +226,116 @@ export default function LightParticleEnginePage() {
     setCustomColors(next);
     try { window.localStorage.setItem("lpe-custom-colors", JSON.stringify(next)); } catch { /* honest: swatch still shows this visit */ }
   }
+
+  // The exact look on screen right now, as a preset.
+  function currentPreset(name) {
+    return sanitizePreset({
+      name: name || presetName || "My preset",
+      shape, count,
+      color: { mode: colorMode, hue: effHue, saturation: effSaturation, lightness: effLightness, spread: effSpread },
+      motion: { emitterType, fieldKind, rate, speed, life, seed, waveAmp, waveFreq, spin },
+      camera: { yaw: camYaw, pitch: camPitch, zoom: camZoom },
+    });
+  }
+
+  // Tap-load: every parameter lands exactly as saved — shape, count,
+  // colour, motion and camera. A palette only stays selected when its
+  // values match the preset exactly; otherwise custom carries the
+  // exact numbers so nothing is silently overridden.
+  function loadPreset(input) {
+    const p = sanitizePreset(input);
+    if (!p) { setPresetNote("That preset could not be read. Nothing changed."); return false; }
+    setShape(p.shape);
+    setCount(p.count);
+    const pal = paletteById(p.color.mode);
+    const palExact = pal && pal.hue === p.color.hue && pal.saturation === p.color.saturation
+      && pal.lightness === p.color.lightness && pal.spread === p.color.spread;
+    setHue(p.color.hue);
+    setSaturation(p.color.saturation);
+    setLightness(p.color.lightness);
+    setSpread(p.color.spread);
+    setColorMode(palExact ? pal.id : "custom");
+    setEmitterType(p.motion.emitterType);
+    setFieldKind(p.motion.fieldKind);
+    setRate(p.motion.rate);
+    setSpeed(p.motion.speed);
+    setLife(p.motion.life);
+    setSeed(p.motion.seed);
+    setWaveAmp(p.motion.waveAmp);
+    setWaveFreq(p.motion.waveFreq);
+    setSpin(p.motion.spin);
+    setCamYaw(p.camera.yaw);
+    setCamPitch(p.camera.pitch);
+    setCamZoom(p.camera.zoom);
+    setActivePresetId(p.id);
+    setPresetName(p.name);
+    setShareCode(encodePresetCode(p));
+    simRef.current?.reseed(p.motion.seed);
+    setPresetNote(`Loaded "${p.name}" — ${p.shape}, ${p.count} particles, exact colour, motion and camera.`);
+    return true;
+  }
+
+  function savePreset() {
+    const p = currentPreset(presetName.trim() || `My preset ${savedPresets.length + 1}`);
+    const next = upsertPreset(savedPresets, p);
+    setSavedPresets(next);
+    setActivePresetId(p.id);
+    setPresetName(p.name);
+    setShareCode(encodePresetCode(p));
+    try { window.localStorage.setItem("lpe-presets", JSON.stringify(next)); } catch { /* honest below */ }
+    setPresetNote(`Saved "${p.name}" to your gallery on this device. Tap it any time to load it exactly.`);
+  }
+
+  function deletePreset(id) {
+    const next = savedPresets.filter((p) => p.id !== id);
+    setSavedPresets(next);
+    try { window.localStorage.setItem("lpe-presets", JSON.stringify(next)); } catch { /* gallery still updates this visit */ }
+    setPresetNote("Removed from your gallery.");
+  }
+
+  async function copyText(text, okNote) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setPresetNote(okNote);
+      return true;
+    } catch {
+      setPresetNote("Copy was blocked here — the code below is yours to select and copy by hand.");
+      return false;
+    }
+  }
+
+  async function copyShareLink() {
+    const p = currentPreset(presetName.trim() || "My preset");
+    const url = presetShareUrl(window.location.origin, p);
+    setShareCode(encodePresetCode(p));
+    if (typeof navigator !== "undefined" && navigator.share) {
+      try {
+        await navigator.share({ title: `Light Particle Engine — ${p.name}`, url });
+        setPresetNote("Share sheet opened. Whoever opens the link gets this exact look.");
+        return;
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+    }
+    await copyText(url, "Share link copied. Whoever opens it gets this exact look.");
+  }
+
+  function importPreset() {
+    const p = decodePresetCode(importCode);
+    if (!p) { setPresetNote("That code or link did not read as a preset. Check it and try again — nothing changed."); return; }
+    if (loadPreset(p)) setImportCode("");
+  }
+
+  // Saved presets + a shared ?preset= link load on arrival.
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem("lpe-presets");
+      if (raw) setSavedPresets(sanitizePresetList(JSON.parse(raw)));
+    } catch { /* storage unavailable: gallery is built-ins this visit */ }
+    const shared = parsePresetFromSearch(window.location.search);
+    if (shared) loadPreset(shared);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     document.title = "Light Particle Engine";
@@ -263,7 +405,9 @@ export default function LightParticleEnginePage() {
       const p = paramsRef.current;
       const w = canvas.clientWidth, h = canvas.clientHeight;
       sim.t += dt;
-      sim.emitAcc += p.rate * dt;
+      // Formation shapes (torus/ribbon/sphere) are the look; the
+      // emitter rests so it cannot bury the shape. Bursts still fly.
+      sim.emitAcc += (p.shape && p.shape !== "emitter" ? 0 : p.rate) * dt;
       const emitter = emitterAt(w, h);
       while (sim.emitAcc >= 1 && sim.particles.length < 4000) {
         sim.emitAcc -= 1;
@@ -303,6 +447,31 @@ export default function LightParticleEnginePage() {
         ctx.beginPath(); ctx.arc(f.x, f.y, 46, 0, Math.PI * 2); ctx.fill();
       }
 
+      if (p.shape && p.shape !== "emitter") {
+        const n = Math.max(50, Math.min(4000, Math.floor(p.count || 1600)));
+        const scale = Math.min(w, h) * 0.37 * (p.camZoom || 1);
+        const cx = w / 2;
+        const cy = h * 0.44;
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        for (let i = 0; i < n; i++) {
+          const pt3 = applyCamera(
+            shapePoint(p.shape, i, n, sim.t, { waveAmp: p.waveAmp, waveFreq: p.waveFreq, spin: p.spin }),
+            { yaw: p.camYaw, pitch: p.camPitch },
+          );
+          const depth = Math.max(0.25, Math.min(1, 0.62 + pt3.z * 0.45));
+          const hue = ((p.hue + (pt3.u - 0.5) * (p.spread ?? 60)) % 360 + 360) % 360;
+          const x = cx + pt3.x * scale;
+          const y = cy - pt3.y * scale;
+          const r = 1.15 * depth + 0.35;
+          ctx.fillStyle = `hsla(${hue},${p.saturation ?? 95}%,${p.lightness ?? 60}%,${0.16 * depth})`;
+          ctx.beginPath(); ctx.arc(x, y, r * 3.1, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = `hsla(${hue},100%,${Math.min(92, (p.lightness ?? 60) + 26)}%,${0.92 * depth})`;
+          ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
+
       for (const pt of sim.particles) {
         const c = particleColor(pt, p.colorMode);
         const fade = Math.max(0, pt.life / pt.maxLife);
@@ -338,7 +507,8 @@ export default function LightParticleEnginePage() {
         const fps = Math.round((sim.frames * 1000) / (now - sim.lastFpsT));
         sim.frames = 0;
         sim.lastFpsT = now;
-        setStats({ count: sim.particles.length, fps });
+        const formation = p.shape && p.shape !== "emitter" ? Math.floor(p.count || 0) : 0;
+        setStats({ count: sim.particles.length + formation, fps });
       }
       if (!reduced) requestAnimationFrame(frame);
     }
@@ -588,7 +758,89 @@ export default function LightParticleEnginePage() {
             </Orb>
           </div>
 
+          <div style={{ marginBottom: 16 }}>
+            <div style={lbl}>Preset gallery — tap to load exactly</div>
+            <div style={{ display: "flex", gap: 12, overflowX: "auto", paddingBottom: 6, WebkitOverflowScrolling: "touch" }}>
+              {[...BUILTIN_PRESETS, ...savedPresets].map((preset) => (
+                <div key={preset.id} style={{ flex: "none", width: 104, textAlign: "center" }}>
+                  <button type="button" aria-label={`Load preset ${preset.name}`}
+                    aria-pressed={activePresetId === preset.id}
+                    onClick={() => loadPreset(preset)}
+                    style={{
+                      width: 88, height: 88, borderRadius: "50%", cursor: "pointer", padding: 0,
+                      overflow: "hidden", background: "#020409",
+                      border: activePresetId === preset.id ? "2px solid #f3d98b" : "1px solid rgba(232,185,60,0.45)",
+                      boxShadow: activePresetId === preset.id ? "0 0 14px 2px rgba(232,185,60,0.65)" : "none",
+                      touchAction: "manipulation",
+                    }}>
+                    <svg viewBox="0 0 100 100" width="88" height="88" aria-hidden="true">
+                      {thumbnailPoints(preset, 150).map((pt, i) => (
+                        <circle key={i} cx={pt.cx} cy={pt.cy} r={pt.r}
+                          fill={`hsl(${pt.hue},${preset.color.saturation}%,${Math.min(88, preset.color.lightness + 18)}%)`}
+                          opacity={0.45 + Math.max(0, Math.min(0.55, (pt.depth + 1) * 0.3))} />
+                      ))}
+                    </svg>
+                  </button>
+                  <div style={{ fontSize: 10, letterSpacing: 0.6, color: "#f3d98b", marginTop: 4, lineHeight: 1.3, textShadow: "0 1px 3px rgba(0,0,0,0.95)" }}>{preset.name}</div>
+                  <div style={{ fontSize: 9, color: "#cbb877", textTransform: "uppercase", letterSpacing: 0.8 }}>{preset.shape} · {preset.count}</div>
+                  {!BUILTIN_PRESETS.some((b) => b.id === preset.id) && (
+                    <button type="button" aria-label={`Delete preset ${preset.name}`}
+                      onClick={() => deletePreset(preset.id)}
+                      style={{ marginTop: 2, background: "none", border: "none", color: "#ffb3c0", fontSize: 10, cursor: "pointer", fontFamily: "inherit", padding: 2 }}>
+                      delete
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginTop: 8 }}>
+              <div style={{ flex: "1 1 150px" }}>
+                <div style={lbl}>Preset name</div>
+                <input type="text" value={presetName} style={sel} aria-label="Preset name"
+                  placeholder="Name this look"
+                  onChange={(e) => setPresetName(e.target.value)} />
+              </div>
+              <Orb label="Save preset" ariaLabel="Save current look as a named preset" wrapId="save-orb" size={52} onClick={savePreset}>
+                <IconSave />
+              </Orb>
+              <Orb label="Copy share link" ariaLabel="Copy share link for this exact preset" wrapId="burst-orb" size={52} onClick={copyShareLink}>
+                <IconBurst />
+              </Orb>
+              <Orb label="Copy code" ariaLabel="Copy preset code" wrapId="color-orb" size={52}
+                onClick={() => { const code = encodePresetCode(currentPreset(presetName.trim() || "My preset")); setShareCode(code); copyText(code, "Preset code copied. Paste it into Import code on any device."); }}>
+                <IconSliders />
+              </Orb>
+            </div>
+            {shareCode && (
+              <div style={{ marginTop: 8 }}>
+                <div style={lbl}>Preset code — export / share</div>
+                <input type="text" readOnly value={shareCode} style={sel} aria-label="Preset code"
+                  onFocus={(e) => e.currentTarget.select()} />
+              </div>
+            )}
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginTop: 8 }}>
+              <div style={{ flex: "1 1 150px" }}>
+                <div style={lbl}>Import code or link</div>
+                <input type="text" value={importCode} style={sel} aria-label="Import preset code"
+                  placeholder="Paste LPE1.… code or share link"
+                  onChange={(e) => setImportCode(e.target.value)} />
+              </div>
+              <Orb label="Import code" ariaLabel="Import preset from code" wrapId="panel-orb" size={52} onClick={importPreset}>
+                <IconPlay />
+              </Orb>
+            </div>
+            {presetNote && <div style={{ ...note, marginTop: 8 }} role="status">{presetNote}</div>}
+          </div>
+
           <div style={fieldGrid}>
+            <div><div style={lbl}>Shape</div>
+              <select style={sel} value={shape} aria-label="Shape"
+                onChange={(e) => { setShape(e.target.value); setActivePresetId(""); }}>
+                <option value="emitter">Emitter (classic)</option>
+                <option value="torus">Wave torus</option>
+                <option value="ribbon">Wave ribbon</option>
+                <option value="sphere">Sphere</option>
+              </select></div>
             <div><div style={lbl}>Emitter</div>
               <select style={sel} value={emitterType} onChange={(e) => setEmitterType(e.target.value)} aria-label="Emitter">
                 <option value="point">Point</option><option value="fountain">Fountain</option>
@@ -612,6 +864,24 @@ export default function LightParticleEnginePage() {
                 </div>
                 <input type="range" min={min} max={max} step="any" value={v} style={{ width: "100%" }}
                   onChange={(e) => setV(Number(e.target.value))} aria-label={label} />
+              </div>
+            ))}
+            {[
+              ["Particles", count, setCount, 50, 4000, ""],
+              ["Wave", waveAmp, setWaveAmp, 0, 0.6, ""],
+              ["Wave speed", waveFreq, setWaveFreq, 0.5, 12, ""],
+              ["Spin", spin, setSpin, -2, 2, ""],
+              ["Camera yaw", camYaw, setCamYaw, -180, 180, "°"],
+              ["Camera pitch", camPitch, setCamPitch, -85, 85, "°"],
+              ["Camera zoom", camZoom, setCamZoom, 0.4, 2.5, "×"],
+            ].map(([label, v, setV, min, max, unit]) => (
+              <div key={label}>
+                <div style={{ ...lbl, display: "flex", justifyContent: "space-between" }}>
+                  <span>{label}</span>
+                  <span style={{ fontVariantNumeric: "tabular-nums" }}>{Number(v).toFixed(label === "Particles" || unit === "°" ? 0 : 2)}{unit}</span>
+                </div>
+                <input type="range" min={min} max={max} step="any" value={v} style={{ width: "100%" }}
+                  onChange={(e) => { setV(Number(e.target.value)); setActivePresetId(""); }} aria-label={label} />
               </div>
             ))}
             <div><div style={lbl}>Seed</div>
@@ -801,7 +1071,7 @@ export default function LightParticleEnginePage() {
       )}
 
       <MuseEngineChat engine="light-particle-engine" title="Light Particle Engine"
-        context={{ emitterType, fieldKind, colorMode, rate, speed, life, paused, seed, particleCount: stats.count, fps: stats.fps, panelOpen, recordState }} accent="#22d3ee" />
+        context={{ emitterType, fieldKind, colorMode, rate, speed, life, paused, seed, shape, count, activePresetId, particleCount: stats.count, fps: stats.fps, panelOpen, recordState }} accent="#22d3ee" />
     </div>
   );
 }
