@@ -26,6 +26,9 @@ import AddToSolarSystemButton from '@/components/world-engine/AddToSolarSystemBu
 import MiniViewport from '@/components/world-engine/MiniViewport';
 import ResourceToolkit from '@/components/world-engine/ResourceToolkit';
 import MuseEngineChat from '@/components/muse/MuseEngineChat';
+import GraphicsPanel from '@/components/world-engine/GraphicsPanel';
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import { clampGraphics } from '@/lib/world-engine/graphics';
 
 export default function ForgeSector({ config }) {
   const { sectorName, tagline, category, accent, sliders, showAssetUrl, promptLabel, promptPlaceholder, presets, creaturePresets } = config;
@@ -47,6 +50,12 @@ export default function ForgeSector({ config }) {
   const [isSynthesizing, setIsSynthesizing] = useState(false);
   const [notice, setNotice] = useState(null);
   const [savedName, setSavedName] = useState(null);
+  const [infoOpen, setInfoOpen] = useState(true);
+  useEffect(() => {
+    if (!infoOpen) return undefined;
+    const t = setTimeout(() => setInfoOpen(false), 7000);
+    return () => clearTimeout(t);
+  }, [infoOpen]);
 
   // ADD TO HUB item (see draftIdRef above): the saved row when there
   // is one, else the live draft. Computed here — after creationName
@@ -164,6 +173,12 @@ export default function ForgeSector({ config }) {
       // fills fields the AI left out — the forged look stays the AI's;
       // the seed becomes the world's identity and its re-derivation key.
       let finalParams = aiData.parameters;
+      // The graphics look the user dialled in by hand saves with the
+      // world — AI params never silently reset their wraps/biome/time.
+      if (category === 'world') {
+        const hand = clampGraphics(useEngineStore.getState().world || {});
+        finalParams = { ...finalParams, ...hand };
+      }
       if (category === 'world' && !readSeed(finalParams)) {
         finalParams = stampSeed(finalParams, mintWorldSeed());
       }
@@ -246,7 +261,7 @@ export default function ForgeSector({ config }) {
   const getNested = (obj, path) => path.split('.').reduce((o, k) => (o ? o[k] : undefined), obj);
 
   return (
-    <main className="min-h-dvh bg-black text-white p-6 md:p-8 pb-24 font-mono">
+    <main className="min-h-dvh bg-black text-white p-6 md:p-8 pb-44 font-mono">
       <div className="max-w-6xl mx-auto flex flex-col gap-8">
         <header className="border-b pb-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4" style={{ borderColor: accent }}>
           <div>
@@ -255,8 +270,20 @@ export default function ForgeSector({ config }) {
             </h1>
             <p className="text-xs text-gray-400 mt-1">{tagline}</p>
           </div>
-          <OrbControlLink href="/world-engine/dashboard" label="Back to dashboard" accent={accent} className="self-start md:self-center" />
+          <div className="flex gap-2 self-start md:self-center">
+            <OrbButton accent={accent} active={infoOpen} ariaLabel="Toggle info" onClick={() => setInfoOpen((v) => !v)}>
+              <OrbLabel>INFO</OrbLabel>
+            </OrbButton>
+            <OrbControlLink href="/world-engine/dashboard" label="Back to dashboard" accent={accent} />
+          </div>
         </header>
+        {infoOpen && (
+          <section className="border border-gray-800 bg-black/90 p-4 text-sm text-gray-300 leading-relaxed">
+            {category === 'world'
+              ? 'Pick a preset or dial the graphics yourself — biome, time, quality and catalog wraps are free and save with your world. AI generation costs the exact price shown below. The preview planet and the walkable world wear the same look.'
+              : 'Presets and manual sliders are free. AI generation costs the exact price shown below.'}
+          </section>
+        )}
 
         {notice && (
           <div className="border p-3 rounded text-sm" style={{ borderColor: `${accent}55`, backgroundColor: `${accent}11`, color: '#e5e5e5' }}>
@@ -352,21 +379,22 @@ export default function ForgeSector({ config }) {
               </div>
             )}
 
+            {category === 'world' && (
+              <GraphicsPanel params={params} setParams={setParams} accent={accent} />
+            )}
+
             {presets && presets.length > 0 && (
               <div className="pt-4 border-t border-gray-800 flex flex-col gap-2">
                 <span className="text-[10px] text-gray-500 uppercase tracking-widest">Start from a preset — free</span>
                 <div className="flex flex-wrap gap-2">
                   {presets.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => applyPreset(preset)}
-                      title={preset.description}
-                      className="border border-gray-700 bg-black/50 hover:text-white transition-all px-3 py-2 text-xs font-bold tracking-wide"
-                      style={{ color: accent }}
-                    >
-                      {preset.name}
-                    </button>
+                    <span key={preset.id} className="flex flex-col items-center gap-1 w-[72px]">
+                      <OrbButton accent={accent} size={56} ariaLabel={`Preset ${preset.name}`}
+                        title={preset.description} onClick={() => applyPreset(preset)}>
+                        <OrbLabel>{preset.name.split(' ')[0].toUpperCase()}</OrbLabel>
+                      </OrbButton>
+                      <span className="text-[10px] text-gray-400 text-center leading-tight">{preset.name}</span>
+                    </span>
                   ))}
                 </div>
                 <p className="text-[11px] text-gray-500">
@@ -385,16 +413,13 @@ export default function ForgeSector({ config }) {
                 <span className="text-[10px] text-gray-500 uppercase tracking-widest">Start from a creature — free</span>
                 <div className="flex flex-wrap gap-2">
                   {creaturePresets.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => applyCreaturePreset(preset)}
-                      title={preset.description}
-                      className="border border-gray-700 bg-black/50 hover:text-white transition-all px-3 py-2 text-xs font-bold tracking-wide"
-                      style={{ color: accent }}
-                    >
-                      {preset.name}
-                    </button>
+                    <span key={preset.id} className="flex flex-col items-center gap-1 w-[72px]">
+                      <OrbButton accent={accent} size={56} ariaLabel={`Preset ${preset.name}`}
+                        title={preset.description} onClick={() => applyCreaturePreset(preset)}>
+                        <OrbLabel>{preset.name.split(' ')[0].toUpperCase()}</OrbLabel>
+                      </OrbButton>
+                      <span className="text-[10px] text-gray-400 text-center leading-tight">{preset.name}</span>
+                    </span>
                   ))}
                 </div>
                 <p className="text-[11px] text-gray-500">
@@ -408,16 +433,13 @@ export default function ForgeSector({ config }) {
               changes are free and never leave your browser.
             </p>
 
-            <button
-              onClick={handleSynthesis}
-              disabled={isSynthesizing}
-              className="mt-2 w-full border bg-white/5 hover:text-black transition-all py-3 text-sm font-bold tracking-widest uppercase disabled:opacity-50 disabled:cursor-not-allowed"
-              style={{ borderColor: accent, color: accent }}
-              onMouseOver={(e) => { e.currentTarget.style.backgroundColor = accent; e.currentTarget.style.color = '#000'; }}
-              onMouseOut={(e) => { e.currentTarget.style.backgroundColor = ''; e.currentTarget.style.color = accent; }}
-            >
-              {isSynthesizing ? 'Generating...' : 'Generate with AI'}
-            </button>
+            <span className="mt-2 flex flex-col items-center gap-1">
+              <OrbButton accent={accent} size={72} disabled={isSynthesizing}
+                ariaLabel="Generate with AI" onClick={handleSynthesis}>
+                <OrbLabel>{isSynthesizing ? '…' : 'MAKE'}</OrbLabel>
+              </OrbButton>
+              <span className="text-[11px] text-gray-400">{isSynthesizing ? 'Generating…' : 'Generate with AI'}</span>
+            </span>
 
             {/* ADD TO HUB (Merlin, Nov 27, 2026 — Part 14): sends the
                 current creation straight to the hub's orbit rings —
@@ -463,14 +485,10 @@ export default function ForgeSector({ config }) {
                       <span className="text-gray-500"> — {new Date(row.created_at).toLocaleDateString()}</span>
                     )}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => loadSavedItem(row)}
-                    className="shrink-0 border border-gray-700 bg-black/50 hover:text-white transition-all px-3 py-1 text-xs font-bold tracking-wide"
-                    style={{ color: accent }}
-                  >
-                    Load
-                  </button>
+                  <OrbButton accent={accent} size={48} ariaLabel={`Load ${row.display_name || row.name || 'saved creation'}`}
+                    onClick={() => loadSavedItem(row)}>
+                    <OrbLabel>LOAD</OrbLabel>
+                  </OrbButton>
                 </li>
               ))}
             </ul>

@@ -58,7 +58,7 @@ export default function MiniViewport({ category, params }) {
     controls.autoRotate = true;
     controls.autoRotateSpeed = 2.0;
 
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
     scene.add(ambientLight);
 
     const dirLight = new THREE.DirectionalLight(0xffffff, 2);
@@ -167,6 +167,9 @@ export default function MiniViewport({ category, params }) {
     // Weather systems set their own sky.
     if (category === 'weather' && typeof mesh.userData.skyColor === 'number') {
       scene.background = new THREE.Color(mesh.userData.skyColor);
+    } else if (category === 'world') {
+      const times = { dawn: 0x4a3a5e, day: 0x2e5a8a, dusk: 0x3a2a52, night: 0x0a1230 };
+      scene.background = new THREE.Color(times[params?.timeOfDay] || times.day);
     } else {
       scene.background = null;
     }

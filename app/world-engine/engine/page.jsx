@@ -74,7 +74,7 @@ export default function EnginePage() {
         showJoystick={mode === 'walk'}
         onJoystick={(x, y) => window.dispatchEvent(new CustomEvent('world-engine:joystick', { detail: { x, y } }))}
       />
-      <div style={{ position: 'absolute', left: 12, top: 'calc(env(safe-area-inset-top,0px) + 14px)', zIndex: 30, display: 'flex', gap: 10 }}>
+      <div style={{ position: 'absolute', left: 12, top: 'calc(env(safe-area-inset-top,0px) + 14px)', zIndex: 30, display: 'flex', gap: 6 }}>
         <OrbButton accent="#00ffcc" href="/world-engine/dashboard" ariaLabel="Back to dashboard"><OrbLabel>DASH</OrbLabel></OrbButton>
         <OrbButton accent="#00ffcc" active={mode === 'walk'} ariaLabel={mode === 'walk' ? 'Orbit view' : 'Walk this world'} onClick={toggleWalk}>
           <OrbLabel>{mode === 'walk' ? 'ORBIT' : 'WALK'}</OrbLabel>

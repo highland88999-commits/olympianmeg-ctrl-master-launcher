@@ -75,7 +75,8 @@ export default function MuseEngineChat({ engine, title, context, accent = '#00f0
           onClick={() => setOpen(true)}
           aria-label="Ask Muse"
           style={{
-            position: 'fixed', right: 20, bottom: 20, zIndex: 2147483000,
+            position: 'fixed', right: 20, zIndex: 2147483000,
+            bottom: 'calc(env(safe-area-inset-bottom, 0px) + 104px)',
             width: 60, height: 60, borderRadius: '50%',
             background: `linear-gradient(135deg, ${accent}, ${accent}88)`,
             border: `2px solid ${accent}`,
@@ -91,7 +92,8 @@ export default function MuseEngineChat({ engine, title, context, accent = '#00f0
       {open && (
         <div
           style={{
-            position: 'fixed', right: 20, bottom: 20, zIndex: 2147483000,
+            position: 'fixed', right: 20, zIndex: 2147483000,
+            bottom: 'calc(env(safe-area-inset-bottom, 0px) + 104px)',
             width: 'min(380px, calc(100vw - 40px))', height: 'min(520px, calc(100vh - 100px))',
             display: 'flex', flexDirection: 'column',
             background: 'rgba(8, 14, 24, 0.97)',

@@ -54,13 +54,13 @@ export default function UserWorldControls({
       {info && (
         <OrbButton fn="info" accent={accent} active={infoOpen} ariaLabel="Toggle info"
           onClick={() => { setInfoOpen((v) => !v); if (!infoOpen) armFade(); }}
-          style={{ position: 'absolute', right: 76, top: 'calc(env(safe-area-inset-top,0px) + 14px)', zIndex: 30 }}>
+          style={{ position: 'absolute', right: 72, top: 'calc(env(safe-area-inset-top,0px) + 14px)', zIndex: 30 }}>
           <OrbLabel>INFO</OrbLabel>
         </OrbButton>
       )}
       {showMute && (
         <OrbButton accent={accent} active={muted} ariaLabel={muted ? 'Unmute sound' : 'Mute sound'} onClick={toggleMute}
-          style={{ position: 'absolute', right: info ? 142 : 76, top: 'calc(env(safe-area-inset-top,0px) + 14px)', zIndex: 30 }}>
+          style={{ position: 'absolute', right: info ? 134 : 72, top: 'calc(env(safe-area-inset-top,0px) + 14px)', zIndex: 30 }}>
           <OrbLabel>{muted ? 'MUTED' : 'SOUND'}</OrbLabel>
         </OrbButton>
       )}

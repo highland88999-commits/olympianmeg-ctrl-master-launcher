@@ -4,6 +4,8 @@
 // (openartai.pxf.io/c/...). It now links straight to the tools' own sites.
 'use client';
 
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+
 export default function ResourceToolkit() {
   const tools = [
     { name: 'OpenArt AI', url: 'https://openart.ai/' },
@@ -16,17 +18,15 @@ export default function ResourceToolkit() {
   return (
     <div className="mt-8 border border-[#FFD700] bg-black p-4">
       <h3 className="mb-3 text-xs font-bold tracking-widest text-[#FFD700]">External tools</h3>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-3">
         {tools.map((tool) => (
-          <a
-            key={tool.name}
-            href={tool.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="border border-gray-700 bg-transparent px-3 py-1 text-[10px] uppercase text-gray-400 transition-all hover:border-[#FFD700] hover:text-[#FFD700]"
-          >
-            {tool.name} &nearr;
-          </a>
+          <span key={tool.name} className="flex flex-col items-center gap-1 w-[76px]">
+            <OrbButton accent="#FFD700" size={56} href={tool.url} target="_blank" rel="noopener noreferrer"
+              ariaLabel={`${tool.name} (opens in a new tab)`}>
+              <OrbLabel>{'\u2197'}</OrbLabel>
+            </OrbButton>
+            <span className="text-[10px] text-gray-400 text-center leading-tight">{tool.name}</span>
+          </span>
         ))}
       </div>
     </div>

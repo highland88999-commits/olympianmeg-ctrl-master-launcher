@@ -325,6 +325,19 @@ describe('engine sheet', () => {
         rotationSpeed: 0.005, terrainType: env.terrainType, weatherType: env.weatherType,
         precipitationIntensity: env.precipitationIntensity, windSpeed: env.windSpeed,
         objectDensity: env.objectDensity,
+        // Graphics options (Dec 20): scenes without graphics fields
+        // clamp to the graphics defaults.
+        biome: 'meadow', timeOfDay: 'day', quality: 'high',
+        vegetationDensity: 0.7, waterLevel: 0.45, mountainHeight: 0.6,
+        fogDensity: 0.25, lightIntensity: 1,
+        wraps: {
+          terrain: '/textures/solar-suite/solar-meadow-grass.jpg',
+          sky: '/textures/battleship/battleship-ocean-skybox.jpg',
+          water: '/textures/ocean/ocean.jpg',
+          vegetation: '/textures/calendar/calendar-bg-pine-forest.jpg',
+          rock: '/textures/rock/granite.jpg',
+          building: '/textures/rock/stone.jpg',
+        },
       }, s.id);
     }
   });
