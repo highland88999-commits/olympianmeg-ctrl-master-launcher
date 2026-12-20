@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { WEAPONS } from '@/lib/babel/duat-arena';
+import { elementSpec, attackerBearing } from '@/lib/babel/duat-elements';
 import { pushOutOfCircles } from '@/lib/babel/arena-collide';
 import { prefersReducedMotion } from '@/lib/babel/walk';
 import { useDuatArena } from './DuatArena';
@@ -85,6 +86,10 @@ export default function DuatCombat({ gameRef, inputRef, walkMode }) {
   const holder = useRef(null); // inner group: bob + swing animation offsets
   const perWeapon = useRef({}); // sword/blaster/bow/staff sub-groups
   const tipMat = useRef(null); // blaster muzzle material (emissive flash)
+  const staffOrbMat = useRef(null);
+  const projRefs = useRef([]); // rendered projectile pool (core+arcs)
+  const impactRefs = useRef([]);
+  const impacts = useRef([]);
   const swingT = useRef(0); // seconds left in the swing animation
   const flashT = useRef(0); // seconds left in the muzzle flash
   const bobPhase = useRef(0);
@@ -171,6 +176,8 @@ export default function DuatCombat({ gameRef, inputRef, walkMode }) {
       proj.pos = { x: inp.pos.x + fx * 1.0, y: 1.6, z: inp.pos.z + fz * 1.0 };
       proj.vel = { x: fx * W.speed, z: fz * W.speed };
       proj.damage = W.damage;
+      proj.element = w === 'staff' ? (p.element || 'fire') : null;
+      proj.born = performance.now();
       proj.radius = 0.5;
       proj.aoe = W.aoe || 0; // staff splash
       proj.life = W.range / W.speed; // seconds
@@ -306,6 +313,14 @@ export default function DuatCombat({ gameRef, inputRef, walkMode }) {
       }
     }
 
+    // Element status: burn ticks, ice slows (speed restored after).
+    { const nowMs = performance.now();
+      for (const e of g.enemies || []) {
+        if (e.state === 'dying') continue;
+        if (e.burnUntil && nowMs < e.burnUntil) { e._burnAcc = (e._burnAcc||0) + dt*6; if (e._burnAcc >= 1) { applyDamage(g,e,1); e._burnAcc -= 1; } }
+        if (e._baseSpeed === undefined) e._baseSpeed = e.speed;
+        e.speed = (e.slowUntil && nowMs < e.slowUntil) ? e._baseSpeed * 0.45 : e._baseSpeed;
+      } }
     // 3. Projectiles: move, age, collide with enemies, splash for staff.
     const projs = g.projectiles;
     if (projs && projs.length) {
@@ -327,8 +342,20 @@ export default function DuatCombat({ gameRef, inputRef, walkMode }) {
           }
         }
         if (hit || pr.life <= 0) {
+          impacts.current.push({ x: pr.pos.x, z: pr.pos.z, t: 0, element: pr.element });
+          if (impacts.current.length > 12) impacts.current.shift();
           if (hit) {
             applyDamage(g, hit, pr.damage);
+            if (pr.element === 'fire') { hit.burnUntil = performance.now() + 3000; }
+            if (pr.element === 'ice') { hit.slowUntil = performance.now() + 3000; }
+            if (pr.element === 'lightning') {
+              let chained = 0;
+              for (const e of enemies) { if (e !== hit && e.state !== 'dying' && chained < 3 && Math.hypot(e.pos.x-hit.pos.x,e.pos.z-hit.pos.z) < 9) { applyDamage(g, e, pr.damage * 0.5); chained++; } }
+            }
+            if (pr.element === 'void') {
+              for (const e of enemies) { const dx = pr.pos.x-e.pos.x, dz = pr.pos.z-e.pos.z, d = Math.hypot(dx,dz);
+                if (d > 0.1 && d < 10 && e.state !== 'dying') { e.pos.x += dx/d*2.2; e.pos.z += dz/d*2.2; } }
+            }
             if (pr.aoe > 0) {
               for (const e of enemies) {
                 if (e === hit || e.state === 'rising' || e.state === 'dying')
@@ -344,11 +371,32 @@ export default function DuatCombat({ gameRef, inputRef, walkMode }) {
       }
     }
 
+    // Rendered projectile pool sync: core orb + halo + lightning arcs.
+    { const list = g.projectiles || [];
+      for (let i = 0; i < projRefs.current.length; i++) {
+        const grp = projRefs.current[i]; if (!grp) continue;
+        const pr = list[i];
+        grp.visible = !!pr;
+        if (!pr) continue;
+        grp.position.set(pr.pos.x, pr.pos.y || 1.6, pr.pos.z);
+        grp.rotation.y = Math.atan2(-pr.vel.x, -pr.vel.z);
+        const spec = pr.element ? elementSpec(pr.element) : null;
+        const core = grp.children[0], halo = grp.children[1];
+        if (core) { core.material.color.set(spec ? spec.core : '#d8cfae'); core.material.emissive.set(spec ? spec.core : '#8a7a4a'); }
+        if (halo) { halo.material.color.set(spec ? spec.glow : '#d8cfae'); const sc = 1 + Math.sin(state.clock.elapsedTime*18+i)*0.18; halo.scale.set(sc,sc,sc); }
+        for (let a = 2; a < grp.children.length; a++) { const arc = grp.children[a]; arc.visible = !!spec; arc.rotation.z = state.clock.elapsedTime*9 + a*2.1; arc.rotation.x = a*1.3; if (spec) arc.material.color.set(spec.arc); }
+      }
+      for (let i = impacts.current.length-1; i >= 0; i--) { impacts.current[i].t += dt; if (impacts.current[i].t > 0.45) impacts.current.splice(i,1); }
+      for (let i = 0; i < impactRefs.current.length; i++) { const m = impactRefs.current[i]; if (!m) continue; const im = impacts.current[i];
+        m.visible = !!im; if (!im) continue; const k = im.t/0.45; m.position.set(im.x,1.4,im.z); const sc = 0.4+k*2.6; m.scale.set(sc,sc,sc);
+        m.material.opacity = 0.75*(1-k); m.material.color.set(im.element ? elementSpec(im.element).glow : '#ffe9b0'); }
+      if (staffOrbMat.current && p) { const spec = elementSpec(p.element||'fire'); staffOrbMat.current.color.set(spec.core); staffOrbMat.current.emissive.set(spec.core); }
+    }
     // 4. Incoming player damage (ENEMIES pushes { damage } here).
     const hits = g.pendingPlayerHits;
     if (hits && hits.length && p && !p.dead) {
-      let total = 0;
-      for (const h of hits) total += h.damage || 0;
+      let total = 0; let firstFrom = null;
+      for (const h of hits) { total += h.damage || 0; if (!firstFrom && h.from) firstFrom = h.from; }
       hits.length = 0; // consumed either way
       const now = performance.now();
       if (total > 0 && now > (p.iframesUntil || 0)) {
@@ -358,7 +406,7 @@ export default function DuatCombat({ gameRef, inputRef, walkMode }) {
         // outside the R3F Canvas — raw divs / react-dom portals inside Canvas
         // throw "not part of the THREE namespace").
         try {
-          window.dispatchEvent(new CustomEvent(DUAT_PLAYER_HIT_EVENT));
+          window.dispatchEvent(new CustomEvent(DUAT_PLAYER_HIT_EVENT, { detail: { bearing: inp ? attackerBearing(inp.pos, inp.yaw, firstFrom) : 0 } }));
         } catch {
           // best-effort; hp still applied
         }
@@ -453,30 +501,47 @@ export default function DuatCombat({ gameRef, inputRef, walkMode }) {
             </mesh>
           </group>
 
-          {/* STAFF — rod + glowing orb */}
+          {/* STAFF — SHORT rod (Merlin Dec 20) + elemental orb of power */}
           <group ref={(m) => { perWeapon.current.staff = m; }}>
-            <mesh position={[0, 0.12, -0.45]} rotation={[0.35, 0, 0]}>
-              <cylinderGeometry args={[0.035, 0.045, 1.5, 10]} />
+            <mesh position={[0, 0.02, -0.34]} rotation={[0.5, 0, 0]}>
+              <cylinderGeometry args={[0.032, 0.042, 0.72, 10]} />
               <meshStandardMaterial color="#6a4426" roughness={0.75} />
             </mesh>
-            <mesh position={[0, 0.12 + 0.75 * Math.cos(0.35), -0.45 - 0.75 * Math.sin(0.35)]}>
-              <sphereGeometry args={[0.1, 16, 16]} />
-              <meshStandardMaterial
-                color="#ffd97a" emissive="#ffbe3c" emissiveIntensity={1.6}
-              />
+            <mesh position={[0, 0.34, -0.52]}>
+              <sphereGeometry args={[0.13, 18, 18]} />
+              <meshStandardMaterial ref={(m)=>{staffOrbMat.current=m||null;}}
+                color="#ff7a1a" emissive="#ff7a1a" emissiveIntensity={2.2} />
             </mesh>
-            {[-0.09, 0.09].map((px) => (
-              <mesh
-                key={px}
-                position={[px, 0.12 + 0.75 * Math.cos(0.35) - 0.08, -0.45 - 0.75 * Math.sin(0.35)]}
-              >
-                <coneGeometry args={[0.02, 0.14, 6]} />
+            {[0,1,2].map((a) => (
+              <mesh key={a} position={[0, 0.34, -0.52]} rotation={[a*1.05, a*0.7, 0]}>
+                <torusGeometry args={[0.19, 0.012, 6, 24, 4.2]} />
+                <meshBasicMaterial color="#fff3b0" transparent opacity={0.9} />
+              </mesh>
+            ))}
+            {[-0.1, 0.1].map((px) => (
+              <mesh key={px} position={[px, 0.24, -0.52]}>
+                <coneGeometry args={[0.02, 0.16, 6]} />
                 <meshStandardMaterial color="#8a5a2a" metalness={0.7} roughness={0.4} />
               </mesh>
             ))}
           </group>
         </group>
       </group>
+      {/* actual visible projectiles: core + halo + lightning arcs */}
+      {Array.from({ length: MAX_PROJECTILES }).map((_, i) => (
+        <group key={i} visible={false} ref={(m) => { projRefs.current[i] = m; }}>
+          <mesh><sphereGeometry args={[0.22, 16, 16]} /><meshStandardMaterial color="#ff7a1a" emissive="#ff7a1a" emissiveIntensity={2.4} /></mesh>
+          <mesh><sphereGeometry args={[0.38, 14, 14]} /><meshBasicMaterial color="#ffd23c" transparent opacity={0.28} depthWrite={false} /></mesh>
+          {[0,1,2].map((a)=>(<mesh key={a}><torusGeometry args={[0.34,0.025,6,20,4.4]} /><meshBasicMaterial color="#ffffff" transparent opacity={0.95} /></mesh>))}
+          <mesh position={[0,0,0.55]} rotation={[Math.PI/2,0,0]}><coneGeometry args={[0.16,1.1,10]} /><meshBasicMaterial color="#ffd23c" transparent opacity={0.35} depthWrite={false} /></mesh>
+        </group>
+      ))}
+      {Array.from({ length: 12 }).map((_, i) => (
+        <mesh key={`imp${i}`} visible={false} ref={(m) => { impactRefs.current[i] = m; }}>
+          <sphereGeometry args={[0.5, 14, 14]} />
+          <meshBasicMaterial color="#ffe9b0" transparent opacity={0.7} depthWrite={false} />
+        </mesh>
+      ))}
     </>
   );
 }
@@ -493,6 +558,8 @@ export function DuatFireControls({ walkMode }) {
   const gameRef = useDuatArena();
   const [showFire, setShowFire] = useState(false);
   const [redFlash, setRedFlash] = useState(false);
+  const [bearing, setBearing] = useState(0);
+  const firePid = useRef(null); const fireTimer = useRef(null);
   const flashTimer = useRef(null);
   const [staticFlash] = useState(() => {
     try {
@@ -521,7 +588,8 @@ export function DuatFireControls({ walkMode }) {
 
   // Hit feedback from the in-Canvas combat loop.
   useEffect(() => {
-    const onHit = () => {
+    const onHit = (e) => {
+      setBearing((e && e.detail && e.detail.bearing) || 0);
       setRedFlash(true);
       if (flashTimer.current) clearTimeout(flashTimer.current);
       flashTimer.current = setTimeout(() => setRedFlash(false), 400);
@@ -533,14 +601,20 @@ export function DuatFireControls({ walkMode }) {
     };
   }, []);
 
+  const fireOnce = () => { try { window.dispatchEvent(new CustomEvent(DUAT_ATTACK_REQUEST_EVENT)); } catch { /* best-effort */ } };
+  const stopFire = () => { firePid.current = null; if (fireTimer.current) { clearInterval(fireTimer.current); fireTimer.current = null; } };
   const onFire = (e) => {
     e.preventDefault();
-    try {
-      window.dispatchEvent(new CustomEvent(DUAT_ATTACK_REQUEST_EVENT));
-    } catch {
-      // best-effort
-    }
+    if (firePid.current !== null) return;
+    firePid.current = e.pointerId;
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* courtesy */ }
+    fireOnce();
+    fireTimer.current = setInterval(fireOnce, 180); // hold-repeat
   };
+  useEffect(() => { const stop = () => stopFire();
+    window.addEventListener('pointerup', stop); window.addEventListener('pointercancel', stop); window.addEventListener('blur', stop);
+    return () => { window.removeEventListener('pointerup', stop); window.removeEventListener('pointercancel', stop); window.removeEventListener('blur', stop); stopFire(); };
+  }, []);
 
   return (
     <>
@@ -550,7 +624,7 @@ export function DuatFireControls({ walkMode }) {
           data-ui
           type="button"
           aria-label="Fire weapon"
-          onPointerDown={onFire}
+          onPointerDown={onFire} onPointerUp={stopFire} onPointerCancel={stopFire} onLostPointerCapture={stopFire} onContextMenu={(e)=>{e.preventDefault();stopFire();}}
           className="fixed z-30 w-16 h-16 rounded-full border-2 border-amber-400/70 bg-black/60 text-amber-300 text-xs font-black tracking-[0.2em] uppercase active:scale-95 touch-none select-none"
           style={{ right: '1rem', bottom: 'calc(12.5rem + env(safe-area-inset-bottom))' }}
         >
@@ -559,6 +633,10 @@ export function DuatFireControls({ walkMode }) {
       )}
 
       {/* hit feedback — screen-edge red flash; static under reduced motion */}
+      {redFlash && (
+        <div aria-hidden style={{ position:'fixed', left:'50%', top:'38%', zIndex:41, pointerEvents:'none',
+          transform:`translate(-50%,-50%) rotate(${bearing}rad) translateY(-70px)`, color:'#ff5a3c', fontSize:30, textShadow:'0 0 10px #000' }}>▲</div>
+      )}
       {redFlash && (
         <>
           {!staticFlash && (

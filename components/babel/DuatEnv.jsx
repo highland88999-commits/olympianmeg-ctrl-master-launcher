@@ -175,8 +175,11 @@ export default function DuatEnv({ gameRef, walkMode }) {
     if (!Array.isArray(g.colliders)) g.colliders = [];
     const added = BASE_COLLIDERS.map((c) => ({ ...c }));
     g.colliders.push(...added);
+    const ir = g.inputRef && g.inputRef.current;
+    if (ir) { ir.colliders = g.colliders; }
     const prevRiver = g.riverCheck;
     g.riverCheck = makeRiverBlocker(RIVER);
+    if (ir) ir.riverCheck = g.riverCheck;
     return () => {
       const gg = gameRef && gameRef.current;
       if (!gg) return;

@@ -37,6 +37,7 @@ import {
   playersStub,
 } from '@/lib/babel/duat-arena';
 import { mulberry32 } from '@/lib/babel/rand';
+import { STAFF_ELEMENTS, STAFF_ELEMENT_KEYS } from '@/lib/babel/duat-elements';
 
 export const DUAT_ARENA_EVENT = 'DUAT_ARENA_EVENT';
 export const DUAT_ARENA_RESET_EVENT = 'duat-arena-reset';
@@ -84,6 +85,7 @@ function makeInitialGameState() {
       hp: 100,
       hpMax: 100,
       weapon: 'sword',
+      element: 'fire',
       attackCdUntil: 0,
       iframesUntil: 0,
       kills: 0,
@@ -475,6 +477,8 @@ function snapshotHud(gameRef) {
     kills: g.player.kills,
     phase: g.matchPhase,
     weapon: g.player.weapon,
+    element: g.player.element || 'fire',
+    nearPortal: !!g.nearPortal,
     dead: g.player.dead,
     peersAlive: peers.some((pe) => pe && !pe.dead && pe.hp > 0),
     bossName: g.boss ? g.boss.name : null,
@@ -497,10 +501,11 @@ function weaponBlurb(key) {
 
 const hudBar = {
   position: 'fixed',
-  top: 'calc(env(safe-area-inset-top, 0px) + 10px)',
+  // Clear of FULL/INFO (right) and DISTRICT/TOWER (left) orbs.
+  top: 'calc(env(safe-area-inset-top, 0px) + 64px)',
   left: '50%',
   transform: 'translateX(-50%)',
-  width: 'min(94vw, 430px)',
+  width: 'min(58vw, 300px)',
   background: 'rgba(12, 9, 4, 0.78)',
   border: '1px solid rgba(245, 185, 66, 0.45)',
   borderRadius: 12,
@@ -530,6 +535,10 @@ function restartArena() {
 export function DuatHUD() {
   const gameRef = useDuatArena();
   const [snap, setSnap] = useState(() => snapshotHud(gameRef));
+  const [menuOpen, setMenuOpen] = useState(true);
+  const [menuFading, setMenuFading] = useState(false);
+  const [pendingWeapon, setPendingWeapon] = useState(null);
+  const [pendingElement, setPendingElement] = useState(null);
 
   useEffect(() => {
     const id = setInterval(() => setSnap(snapshotHud(gameRef)), 250);
@@ -546,11 +555,17 @@ export function DuatHUD() {
   );
   const showWaitQueue =
     snap.dead && snap.peersAlive && snap.phase !== 'victory' && snap.phase !== 'defeat';
-  const showWeaponPicker = snap.phase === 'idle';
+  const showWeaponPicker = menuOpen;
 
-  const setWeapon = (key) => {
+  const chosenWeapon = pendingWeapon || snap.weapon;
+  const chosenElement = pendingElement || snap.element;
+  const setWeapon = (key) => setPendingWeapon(key);
+  // SELECT confirms, menu fades into the WEAPON orb (Merlin Dec 20).
+  const confirmWeapon = () => {
     const g = gameRef && gameRef.current;
-    if (g && g.matchPhase === 'idle') g.player.weapon = key;
+    if (g) { g.player.weapon = chosenWeapon; g.player.element = chosenElement; }
+    setMenuFading(true);
+    setTimeout(() => { setMenuOpen(false); setMenuFading(false); }, 350);
   };
 
   return (
@@ -636,10 +651,13 @@ export function DuatHUD() {
           style={{
             position: 'fixed',
             left: '50%',
-            transform: 'translateX(-50%)',
             bottom: 'calc(env(safe-area-inset-bottom, 0px) + 7.5rem)',
             width: 'min(94vw, 430px)',
             zIndex: 55,
+            opacity: menuFading ? 0 : 1,
+            transform: `translateX(-50%) scale(${menuFading ? 0.72 : 1})`,
+            transition: 'opacity .35s ease, transform .35s ease',
+            pointerEvents: menuFading ? 'none' : 'auto',
           }}
         >
           <div
@@ -653,7 +671,7 @@ export function DuatHUD() {
             }}
           >
             <div style={{ marginBottom: 8, opacity: 0.9 }}>
-              Choose your weapon, then step into the pyramid doorway.
+              Choose your weapon — staff orbs carry an element — then SELECT.
             </div>
             <div
               style={{
@@ -664,7 +682,7 @@ export function DuatHUD() {
             >
               {Object.keys(WEAPONS).map((key) => {
                 const w = WEAPONS[key];
-                const active = snap.weapon === key;
+                const active = chosenWeapon === key;
                 return (
                   <button
                     key={key}
@@ -688,8 +706,40 @@ export function DuatHUD() {
                 );
               })}
             </div>
+            {chosenWeapon === 'staff' && (
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 10 }}>
+                {STAFF_ELEMENT_KEYS.map((k) => { const e = STAFF_ELEMENTS[k]; const on = chosenElement === k; return (
+                  <button key={k} data-ui type="button" aria-label={`${e.name} orb — ${e.blurb}`}
+                    onClick={() => setPendingElement(k)}
+                    style={{ width: 52, height: 52, borderRadius: '50%', cursor: 'pointer',
+                      border: on ? `3px solid ${e.glow}` : '1px solid rgba(245,185,66,.5)',
+                      background: `radial-gradient(circle at 35% 35%, ${e.glow}, ${e.core} 55%, #1a1206)`,
+                      color: '#fff', fontSize: 9, fontWeight: 800, textShadow: '0 1px 3px #000' }}>{e.name.toUpperCase()}</button>); })}
+              </div>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'center', marginTop: 12 }}>
+              <button data-ui type="button" onClick={confirmWeapon} aria-label="Select weapon"
+                style={{ width: 72, height: 72, borderRadius: '50%', cursor: 'pointer',
+                  border: '2px solid #f5b942', background: 'radial-gradient(circle at 35% 30%, #ffe9b0, #b97f1e 70%)',
+                  color: '#241703', fontSize: 12, fontWeight: 900, letterSpacing: 1 }}>SELECT</button>
+            </div>
           </div>
         </div>
+      )}
+      {!menuOpen && (
+        <button data-ui type="button" aria-label="Weapon menu" onClick={() => { setPendingWeapon(null); setPendingElement(null); setMenuOpen(true); }}
+          style={{ position: 'fixed', right: 16, bottom: 'calc(env(safe-area-inset-bottom, 0px) + 12.5rem)', zIndex: 56,
+            width: 64, height: 64, borderRadius: '50%', cursor: 'pointer', border: '2px solid rgba(245,185,66,.8)',
+            background: 'rgba(12,9,4,.82)', color: '#f5d98b', fontSize: 10, fontWeight: 900 }}>WEAPON</button>
+      )}
+      {/* crosshair */}
+      <div aria-hidden style={{ position: 'fixed', left: '50%', top: '50%', transform: 'translate(-50%,-50%)', zIndex: 54, pointerEvents: 'none', color: 'rgba(255,233,176,.9)', fontSize: 18, textShadow: '0 0 6px #000' }}>+</div>
+      {snap.nearPortal && snap.phase === 'idle' && (
+        <button data-ui type="button" aria-label="Enter portal to The District"
+          onClick={() => { window.location.assign('/babel/district'); }}
+          style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 'calc(env(safe-area-inset-bottom, 0px) + 15rem)', zIndex: 56,
+            width: 76, height: 76, borderRadius: '50%', cursor: 'pointer', border: '2px solid #7ef0d4',
+            background: 'radial-gradient(circle at 35% 30%, #d8fff4, #0e7a68 72%)', color: '#04231d', fontSize: 10, fontWeight: 900 }}>ENTER<br/>DISTRICT</button>
       )}
 
       {/* wait-queue overlay — co-op only (single-player goes to defeat) */}

@@ -221,7 +221,7 @@ function stepAttack(g, e, now, pp) {
     if (Math.hypot(dx, dz) < e.attackRange + 0.5) {
       // COMBAT worker owns player HP/iframes and consumes this array.
       if (!Array.isArray(g.pendingPlayerHits)) g.pendingPlayerHits = [];
-      g.pendingPlayerHits.push({ damage: e.damage, at: performance.now() });
+      g.pendingPlayerHits.push({ damage: e.damage, at: performance.now(), from: { x: e.pos.x, z: e.pos.z } });
     }
   }
 
@@ -278,10 +278,10 @@ function makeMats() {
       transparent: true, // needed for rise fade-in + death fade-out
       ...(extra || {}),
     });
-  const bronze = std(0x6b4a1f, 0.65, 0.35);
+  const bronze = std(0x6b4a1f, 0.65, 0.35, { emissive: new THREE.Color(0x3a2005), emissiveIntensity: 0.55 });
   const darkBronze = std(0x3a2410, 0.7, 0.3);
   const gold = std(0xc9a227, 0.4, 0.6);
-  const chitin = std(0x17120e, 0.55, 0.25);
+  const chitin = std(0x2a1c10, 0.55, 0.25, { emissive: new THREE.Color(0x401a05), emissiveIntensity: 0.7 });
   const amber = std(0x201408, 0.4, 0.1, {
     emissive: new THREE.Color(0xffa726),
     emissiveIntensity: 2.0,
@@ -547,6 +547,8 @@ function EnemyModel({ enemy, reducedRef }) {
   const anubisLegs = useRef([]);
   const armR = useRef();
   const armL = useRef();
+  const hpBar = useRef();
+  const telegraph = useRef();
   const mats = useMemo(() => makeMats(), []);
 
   useFrame(({ clock }) => {
@@ -595,6 +597,9 @@ function EnemyModel({ enemy, reducedRef }) {
       r.material.opacity = 0.5 * (1 - pt);
     }
 
+    if (hpBar.current) { const f = Math.max(0, Math.min(1, e.hp / Math.max(1,e.hpMax))); hpBar.current.scale.x = Math.max(0.001,f); hpBar.current.visible = e.state !== 'dying'; }
+    if (telegraph.current) { const atk = e.state === 'attack'; telegraph.current.visible = atk;
+      if (atk) { const k = Math.min(1,e.stateT/0.25); const sc = (e.type==='scorpion'?4.4:2.4)*(0.4+k*0.6); telegraph.current.scale.set(sc,sc,sc); telegraph.current.material.opacity = 0.25+k*0.6; } }
     // Anubis: swing the khopesh arm with the lunge.
     if (armR.current) armR.current.rotation.x = -0.3 - l * 1.4;
 
@@ -608,11 +613,21 @@ function EnemyModel({ enemy, reducedRef }) {
 
   return (
     <group ref={group}>
+      <group scale={enemy.type === 'scorpion' ? 1.3 : 1.08}>
       {enemy.type === 'scorpion' ? (
         <ScorpionGeometry mats={mats} legGroups={legGroups} />
       ) : (
         <AnubisGeometry mats={mats} armR={armR} armL={armL} legRefs={anubisLegs} />
       )}
+      </group>
+      {/* HP bar + attack telegraph ring */}
+      <group position={[0, enemy.type==='scorpion'?4.4:2.95, 0]}>
+        <mesh><boxGeometry args={[1.5,0.14,0.05]} /><meshBasicMaterial color="#2a0d08" transparent opacity={0.85} /></mesh>
+        <mesh ref={hpBar} position={[0,0,0.04]}><boxGeometry args={[1.44,0.09,0.05]} /><meshBasicMaterial color={enemy.type==='scorpion'?'#ff3b2f':'#ffb03a'} /></mesh>
+      </group>
+      <mesh ref={telegraph} position={[0,0.08,0]} rotation={[-Math.PI/2,0,0]} visible={false}>
+        <torusGeometry args={[1,0.07,8,36]} /><meshBasicMaterial color="#ff3b2f" transparent opacity={0.6} depthWrite={false} />
+      </mesh>
       {/* sand-puff rings */}
       {[0, 1, 2].map((i) => (
         <mesh

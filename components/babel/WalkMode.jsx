@@ -9,6 +9,8 @@ import {
   applyLook,
   prefersReducedMotion,
 } from '@/lib/babel/walk';
+import { pushOutOfCircles } from '@/lib/babel/arena-collide';
+import { slideMove } from '@/lib/babel/duat-elements';
 
 // BABEL walk mode — first-person walker. The page shell owns input:
 // it writes key/joystick/look deltas into `inputRef`, this component
@@ -66,7 +68,13 @@ export default function WalkMode({ view, inputRef, orbitCamera, spawnOverride })
     const fwd = (inp.keys.fwd ? 1 : 0) - (inp.keys.back ? 1 : 0) - inp.joy.y;
     const strafe = (inp.keys.right ? 1 : 0) - (inp.keys.left ? 1 : 0) + inp.joy.x;
     const next = stepWalker(inp.pos, inp.yaw, { fwd, strafe }, dt);
-    const clamped = clampWalker(next, view);
+    // Solid pyramid/tower/obelisks: axis-separated slide + push-out in
+    // the SAME frame the camera moves (combat collision ran before the
+    // step, so the camera could end the frame inside the pyramid).
+    const cols = Array.isArray(inp.colliders) ? inp.colliders : [];
+    let resolved = cols.length ? slideMove(inp.pos, next, cols, pushOutOfCircles) : next;
+    if (typeof inp.riverCheck === 'function') resolved = inp.riverCheck(resolved.x, resolved.z);
+    const clamped = clampWalker(resolved, view);
     const moving = Math.hypot(clamped.x - inp.pos.x, clamped.z - inp.pos.z) > 1e-5;
     inp.pos = clamped;
 

@@ -21,6 +21,45 @@ import StreamingGround from '@/components/infinite/StreamingGround';
 // the DOM overlays (DuatHUD, DuatToasts, DuatFireControls) are mounted at
 // page level in app/babel/page.jsx, where the single DuatArenaProvider also
 // lives (context flows into the Canvas).
+
+// Glowing arch portal set into the pyramid's spawn-facing (south) face.
+// South face plane sits near z=-15.3; arch stands just proud of it at
+// z=-14.6 facing spawn (+z). Near-flag drives the ENTER DISTRICT orb.
+function PyramidPortal({ gameRef, inputRef }) {
+  const swirl = useRef(); const glow = useRef();
+  const labelTex = useMemo(() => {
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas'); c.width = 512; c.height = 96;
+    const x = c.getContext('2d'); x.fillStyle = 'rgba(4,20,18,0.85)'; x.fillRect(0,0,512,96);
+    x.font = '900 44px sans-serif'; x.textAlign = 'center'; x.fillStyle = '#a8ffe9';
+    x.shadowColor = '#2ee6c8'; x.shadowBlur = 16; x.fillText('THE DISTRICT', 256, 62);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  }, []);
+  useFrame((state) => {
+    const t = state.clock.elapsedTime;
+    if (swirl.current) { swirl.current.rotation.z = t * 0.7; swirl.current.material.opacity = 0.55 + Math.sin(t*2.2)*0.15; }
+    if (glow.current) glow.current.material.opacity = 0.35 + Math.sin(t*2.2)*0.12;
+    const g = gameRef && gameRef.current; const inp = inputRef && inputRef.current;
+    if (g && inp && inp.pos) g.nearPortal = Math.hypot(inp.pos.x - 0, inp.pos.z + 12) < 7;
+  });
+  return (
+    <group position={[0, 0, -14.6]}>
+      <mesh position={[0, 4.2, 0]}><torusGeometry args={[3.4, 0.32, 10, 40, Math.PI]} />
+        <meshStandardMaterial color="#0e7a68" emissive="#2ee6c8" emissiveIntensity={1.6} /></mesh>
+      {[-3.4, 3.4].map((x) => (<mesh key={x} position={[x, 2.1, 0]}>
+        <cylinderGeometry args={[0.32, 0.42, 4.2, 10]} />
+        <meshStandardMaterial color="#0e7a68" emissive="#2ee6c8" emissiveIntensity={1.2} /></mesh>))}
+      <mesh ref={glow} position={[0, 3.4, -0.15]}><circleGeometry args={[3.25, 36]} />
+        <meshBasicMaterial color="#2ee6c8" transparent opacity={0.4} depthWrite={false} /></mesh>
+      <mesh ref={swirl} position={[0, 3.4, 0.02]}><torusGeometry args={[2.1, 0.55, 10, 36, 4.6]} />
+        <meshBasicMaterial color="#d8fff4" transparent opacity={0.6} depthWrite={false} /></mesh>
+      {labelTex && (<mesh position={[0, 8.6, 0.2]}><planeGeometry args={[7.5, 1.4]} />
+        <meshBasicMaterial map={labelTex} transparent depthWrite={false} /></mesh>)}
+      <pointLight position={[0, 4, 2.5]} intensity={30} distance={22} color="#2ee6c8" />
+    </group>
+  );
+}
+
 function DuatArenaStage({ inputRef, walkMode }) {
   const gameRef = useDuatArena();
   const sand = useTexture('/textures/babel/FloorDuat/sandstone.jpg');
@@ -31,7 +70,7 @@ function DuatArenaStage({ inputRef, walkMode }) {
   const sandTex = useMemo(() => {
     const t = sand.clone();
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(30, 30);
+    t.repeat.set(90, 90);
     t.colorSpace = THREE.SRGBColorSpace;
     t.needsUpdate = true;
     return t;
@@ -83,13 +122,19 @@ function DuatArenaStage({ inputRef, walkMode }) {
           <meshStandardMaterial map={sandTex} roughness={1} />
         </mesh>
         {/* endless desert past the plane (fog far is 260 m) */}
-        <StreamingGround material={chunkGroundMat} tileM={400 / 30} y={-0.02} radius={2} />
+        <StreamingGround material={chunkGroundMat} tileM={400 / 90} y={-0.02} radius={2} />
 
         {/* the great pyramid */}
         <mesh position={[0, 24, -45]} rotation={[0, Math.PI / 4, 0]} castShadow>
           <coneGeometry args={[42, 48, 4]} />
           <meshStandardMaterial map={wallTex} roughness={0.95} />
         </mesh>
+        {/* stepped base + edge trim: tower/pyramid depth at spawn */}
+        {[34,30.5].map((r,i)=>(<mesh key={r} position={[0,0.35+i*0.7,-45]} rotation={[0,Math.PI/4,0]}>
+          <cylinderGeometry args={[r,r+1.5,0.7,4]} /><meshStandardMaterial map={wallTex} roughness={0.95} /></mesh>))}
+        {/* PORTAL on pyramid face at spawn (Merlin Dec 20): glowing arch,
+            exact destination The District; ENTER orb appears when near. */}
+        <PyramidPortal gameRef={gameRef} inputRef={inputRef} />
         {/* capstone glint */}
         <mesh position={[0, 49.5, -45]} rotation={[0, Math.PI / 4, 0]}>
           <coneGeometry args={[3, 3.5, 4]} />

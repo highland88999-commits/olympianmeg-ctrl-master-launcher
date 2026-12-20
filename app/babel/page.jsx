@@ -23,6 +23,7 @@ import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { useRealmInfoFade } from '@/components/useRealmInfoFade';
 import AphroIcon from '@/components/aphrodite/icons';
+import { stickVector, stickShouldReset } from '@/lib/babel/duat-elements';
 import { AphroVideoBg, aphroPanel } from '@/components/aphrodite/ambience';
 
 const SCENES = {
@@ -51,32 +52,40 @@ function Joystick({ inputRef }) {
     if (knobRef.current) knobRef.current.style.transform = `translate(${dx}px, ${dy}px)`;
   };
 
+  const reset = () => { pid.current = null; inputRef.current.joy = { x: 0, y: 0 }; setKnob(0, 0); };
+  // Freeze fix (Dec 20): iOS can swallow pointerup when a second finger
+  // hits FIRE / a system gesture interrupts — the stick then stayed
+  // pinned at the edge and the walker drove itself into the pyramid.
+  // Every loss path resets: window up/cancel, lost capture, blur,
+  // tab-hide, context menu, and any move reporting no buttons held.
+  useEffect(() => {
+    const onWin = (e) => { if (stickShouldReset(e.type, e.buttons) && (e.pointerId === undefined || e.pointerId === pid.current)) reset(); };
+    const onVis = () => { if (document.hidden) reset(); };
+    window.addEventListener('pointerup', onWin); window.addEventListener('pointercancel', onWin);
+    window.addEventListener('blur', onWin); window.addEventListener('contextmenu', onWin);
+    document.addEventListener('visibilitychange', onVis);
+    return () => { window.removeEventListener('pointerup', onWin); window.removeEventListener('pointercancel', onWin);
+      window.removeEventListener('blur', onWin); window.removeEventListener('contextmenu', onWin);
+      document.removeEventListener('visibilitychange', onVis); reset(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const onDown = (e) => {
     if (pid.current !== null) return;
     pid.current = e.pointerId;
     const r = baseRef.current.getBoundingClientRect();
     center.current = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* capture is a courtesy */ }
+    const v = stickVector(e.clientX - center.current.x, e.clientY - center.current.y, R);
+    inputRef.current.joy = { x: v.x, y: v.y }; setKnob(v.knobX, v.knobY);
     e.preventDefault();
   };
   const onMove = (e) => {
     if (e.pointerId !== pid.current) return;
-    let dx = e.clientX - center.current.x;
-    let dy = e.clientY - center.current.y;
-    const len = Math.hypot(dx, dy);
-    if (len > R) {
-      dx = (dx / len) * R;
-      dy = (dy / len) * R;
-    }
-    inputRef.current.joy = { x: dx / R, y: dy / R };
-    setKnob(dx, dy);
+    if (stickShouldReset('pointermove', e.buttons)) { reset(); return; }
+    const v = stickVector(e.clientX - center.current.x, e.clientY - center.current.y, R);
+    inputRef.current.joy = { x: v.x, y: v.y }; setKnob(v.knobX, v.knobY);
   };
-  const onUp = (e) => {
-    if (e.pointerId !== pid.current) return;
-    pid.current = null;
-    inputRef.current.joy = { x: 0, y: 0 };
-    setKnob(0, 0);
-  };
+  const onUp = (e) => { if (e.pointerId === pid.current) reset(); };
 
   return (
     <div
@@ -86,6 +95,8 @@ function Joystick({ inputRef }) {
       onPointerMove={onMove}
       onPointerUp={onUp}
       onPointerCancel={onUp}
+      onLostPointerCapture={onUp}
+      onContextMenu={(e) => { e.preventDefault(); reset(); }}
       className="absolute left-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] w-28 h-28 rounded-full border border-amber-500/40 bg-black/50 backdrop-blur-sm z-10"
       style={{ touchAction: 'none' }}
       aria-label="Walk joystick"
@@ -341,6 +352,7 @@ export default function BabelPage() {
   };
   const onPointerMove = (e) => {
     if (e.pointerId !== dragId.current) return;
+    if (stickShouldReset('pointermove', e.buttons)) { dragId.current = null; return; }
     inputRef.current.look.dx += e.clientX - dragLast.current.x;
     inputRef.current.look.dy += e.clientY - dragLast.current.y;
     dragLast.current = { x: e.clientX, y: e.clientY };
