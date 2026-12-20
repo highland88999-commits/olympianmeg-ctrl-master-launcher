@@ -14,6 +14,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { TRIFOLD_AI_PROVIDERS } from '@/lib/trifold/ai';
 import { TRIFOLD_NAME, TRIFOLD_LENSES } from '@/lib/trifold/constants';
+import { trifoldWrapStyle } from '@/lib/trifold/wraps';
+import TrifoldNav, { TrifoldOrb } from '@/components/trifold/TrifoldNav';
 
 const LENS_KEYS = TRIFOLD_LENSES.map((l) => l.key); // ['og','negative','positive']
 
@@ -170,7 +172,7 @@ function SignIn({ onDone }) {
       setSent(true);
     } catch (err) { setError(err.message); }
   }
-  if (sent) return <p style={{ color: '#9aa0b5' }}>Check your email for the sign-in link, then come back here.</p>;
+  if (sent) return <p style={{ color: '#cbbd8a' }}>Check your email for the sign-in link, then come back here.</p>;
   return (
     <form onSubmit={go} style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
       <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="editor@example.com"
@@ -227,13 +229,13 @@ function StripeConnectSection() {
   return (
     <div style={card}>
       <h3 style={{ margin: '0 0 0.5rem' }}>Stripe Connect — cash withdrawals</h3>
-      <p style={{ color: '#9aa0b5', fontSize: '0.9rem', margin: '0 0 0.8rem' }}>
+      <p style={{ color: '#cbbd8a', fontSize: '0.9rem', margin: '0 0 0.8rem' }}>
         Your $4.99 per subscriber lands in your in-house wallet automatically — no Stripe
         account needed to earn. Connect Stripe only when you want to withdraw cash to
         your bank. You'll finish Stripe's identity verification on Stripe's site, then
         come back here.
       </p>
-      {state === 'checking' && <p style={{ color: '#6b7190' }}>Checking status…</p>}
+      {state === 'checking' && <p style={{ color: '#b8a97a' }}>Checking status…</p>}
       {state === 'not-deployed' && (
         <p style={{ color: '#fbbf24' }}>Stripe onboarding arrives with the next deploy.</p>
       )}
@@ -285,11 +287,11 @@ function SettingsPanel({ onSaved }) {
   return (
     <div style={{ display: 'grid', gap: '1.2rem' }}>
       <div style={card}>
-        {(!s && !msg) && <p style={{ color: '#6b7190' }}>Loading settings…</p>}
+        {(!s && !msg) && <p style={{ color: '#b8a97a' }}>Loading settings…</p>}
         {(s || msg) && (
           <form onSubmit={save} style={{ display: 'grid', gap: '0.8rem', maxWidth: 480 }}>
             <h3 style={{ margin: 0 }}>Your AI key</h3>
-            <p style={{ color: '#9aa0b5', fontSize: '0.9rem', margin: 0 }}>
+            <p style={{ color: '#cbbd8a', fontSize: '0.9rem', margin: 0 }}>
               Connect <strong>your own</strong> AI account. The key is encrypted on our server and never shown back to anyone — not even you.
               {s?.ai_key_configured ? ' ✓ Key on file.' : ' No key on file yet.'}
             </p>
@@ -305,7 +307,7 @@ function SettingsPanel({ onSaved }) {
               <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" style={input} />
             </label>
             <div><button type="submit" disabled={busy} style={btnPrimary}>{busy ? 'Saving…' : 'Save settings'}</button></div>
-            {msg && <p style={{ color: '#9aa0b5', margin: 0 }}>{msg}</p>}
+            {msg && <p style={{ color: '#cbbd8a', margin: 0 }}>{msg}</p>}
           </form>
         )}
       </div>
@@ -342,24 +344,24 @@ function OgUpload({ editionId, ogFileUrl, ogFileType, onUploaded }) {
 
   return (
     <div style={card}>
-      <h3 style={{ margin: '0 0 0.5rem' }}>📰 This week's newspaper</h3>
-      <p style={{ color: '#9aa0b5', fontSize: '0.9rem', margin: '0 0 0.8rem' }}>
+      <h3 style={{ margin: '0 0 0.5rem' }}>This week's newspaper</h3>
+      <p style={{ color: '#cbbd8a', fontSize: '0.9rem', margin: '0 0 0.8rem' }}>
         Upload the real paper (PDF, image, or text file). <strong>Summarize or link the stories below — never repost full articles.</strong>{' '}
         The original stays attached so readers can see the source.
       </p>
       <div style={{ display: 'flex', gap: '0.8rem', alignItems: 'center', flexWrap: 'wrap' }}>
         <input ref={fileRef} type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.txt,.md"
           onChange={handleFile} disabled={busy}
-          style={{ color: '#9aa0b5', fontSize: '0.88rem' }} />
-        {busy && <span style={{ color: '#c4b5fd' }}>Uploading…</span>}
+          style={{ color: '#cbbd8a', fontSize: '0.88rem' }} />
+        {busy && <span style={{ color: '#f6e27a' }}>Uploading…</span>}
       </div>
       {ogFileUrl && (
         <div style={{ marginTop: '1rem', display: 'flex', gap: '1rem', alignItems: 'flex-start', flexWrap: 'wrap' }}>
           {ogFileType === 'image' && (
-            <img src={ogFileUrl} alt="Uploaded newspaper original" style={{ maxWidth: 220, borderRadius: 8, border: '1px solid #2a3352' }} />
+            <img src={ogFileUrl} alt="Uploaded newspaper original" style={{ maxWidth: 220, borderRadius: 8, border: '1px solid #d4af3744' }} />
           )}
           {ogFileType === 'pdf' && (
-            <div style={{ width: 220, height: 140, borderRadius: 8, border: '1px solid #2a3352', background: '#0b0e1a', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '2rem' }}>📄</div>
+            <div style={{ width: 220, height: 140, borderRadius: 8, border: '1px solid #d4af3744', background: '#070502', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '2rem' }}>📄</div>
           )}
           <div style={{ fontSize: '0.9rem' }}>
             <div style={{ color: '#34d399', marginBottom: '0.4rem' }}>✓ Original attached ({ogFileType || 'file'})</div>
@@ -367,7 +369,7 @@ function OgUpload({ editionId, ogFileUrl, ogFileType, onUploaded }) {
           </div>
         </div>
       )}
-      {msg && <p style={{ color: '#9aa0b5', fontSize: '0.9rem', margin: '0.8rem 0 0' }}>{msg}</p>}
+      {msg && <p style={{ color: '#cbbd8a', fontSize: '0.9rem', margin: '0.8rem 0 0' }}>{msg}</p>}
     </div>
   );
 }
@@ -385,14 +387,14 @@ function StoryComposer({ stories, onChange }) {
   return (
     <div style={card}>
       <h3 style={{ margin: '0 0 0.5rem' }}>Real stories ({stories.length})</h3>
-      <p style={{ color: '#9aa0b5', fontSize: '0.9rem', margin: '0 0 0.8rem' }}>
+      <p style={{ color: '#cbbd8a', fontSize: '0.9rem', margin: '0 0 0.8rem' }}>
         Your own words — titles + short summaries. These feed the fiction takes and the OG pages.
       </p>
       <div style={{ display: 'grid', gap: '0.7rem' }}>
         {stories.map((s, i) => (
-          <div key={i} style={{ border: '1px solid #232a45', borderRadius: 10, padding: '0.8rem', background: '#0b0e1a' }}>
+          <div key={i} style={{ border: '1px solid #232a45', borderRadius: 10, padding: '0.8rem', background: '#070502' }}>
             <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', marginBottom: '0.5rem' }}>
-              <span style={{ color: '#c9cede', fontWeight: 700, fontSize: '0.85rem' }}>{i + 1}</span>
+              <span style={{ color: '#e8d9a0', fontWeight: 700, fontSize: '0.85rem' }}>{i + 1}</span>
               <span style={{ marginLeft: 'auto', display: 'flex', gap: '0.3rem' }}>
                 <button onClick={() => move(i, -1)} disabled={i === 0} style={btnTiny} title="Move up">↑</button>
                 <button onClick={() => move(i, 1)} disabled={i === stories.length - 1} style={btnTiny} title="Move down">↓</button>
@@ -453,10 +455,10 @@ function FictionTakes({ draft, setDraft, editionId, onChange }) {
 function BlockCard({ block, onUpdate, onRemove, onMove, first, last }) {
   const [editing, setEditing] = useState(false);
   return (
-    <div style={{ border: '1px solid #232a45', borderRadius: 10, padding: '0.8rem', background: '#0b0e1a' }}>
+    <div style={{ border: '1px solid #232a45', borderRadius: 10, padding: '0.8rem', background: '#070502' }}>
       <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginBottom: '0.5rem' }}>
         <span style={kindTag}>{block.kind === 'text' ? '📝 Text' : block.kind === 'image' ? '🖼 Image' : '🎬 Video'}</span>
-        {block.source === 'ai' && <span style={{ ...kindTag, background: '#1e1b4b', color: '#c4b5fd' }}>✨ AI</span>}
+        {block.source === 'ai' && <span style={{ ...kindTag, background: '#1e1b4b', color: '#f6e27a' }}>✨ AI</span>}
         <span style={{ marginLeft: 'auto', display: 'flex', gap: '0.3rem' }}>
           <button onClick={() => onMove(-1)} disabled={first} style={btnTiny} title="Move up">↑</button>
           <button onClick={() => onMove(1)} disabled={last} style={btnTiny} title="Move down">↓</button>
@@ -473,7 +475,7 @@ function BlockCard({ block, onUpdate, onRemove, onMove, first, last }) {
           </>
         ) : (
           <>
-            <p style={{ color: '#c9cede', fontSize: '0.9rem', whiteSpace: 'pre-wrap', margin: '0 0 0.5rem', lineHeight: 1.6 }}>
+            <p style={{ color: '#e8d9a0', fontSize: '0.9rem', whiteSpace: 'pre-wrap', margin: '0 0 0.5rem', lineHeight: 1.6 }}>
               {(block.text || '').slice(0, 400)}{(block.text || '').length > 400 ? '…' : ''}
             </p>
             <button onClick={() => setEditing(true)} style={btnSmall}>Edit text</button>
@@ -597,7 +599,7 @@ function PageLayoutEditor({ draft, setDraft, editionId, layoutLive }) {
       {/* page count + lens tabs */}
       <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-          <span style={{ color: '#9aa0b5', fontSize: '0.9rem' }}>Pages per paper:</span>
+          <span style={{ color: '#cbbd8a', fontSize: '0.9rem' }}>Pages per paper:</span>
           <button onClick={() => setPageCount(n - 1)} disabled={n <= 1} style={btnTiny}>−</button>
           <strong style={{ minWidth: 28, textAlign: 'center' }}>{n}</strong>
           <button onClick={() => setPageCount(n + 1)} disabled={n >= 40} style={btnTiny}>+</button>
@@ -605,7 +607,7 @@ function PageLayoutEditor({ draft, setDraft, editionId, layoutLive }) {
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
           {TRIFOLD_LENSES.map((l) => (
             <button key={l.key} onClick={() => { setLensKey(l.key); setPageIdx(0); }}
-              style={{ ...btnGhost, borderColor: lensKey === l.key ? '#7c3aed' : '#2a3352', color: lensKey === l.key ? '#c4b5fd' : '#9aa0b5' }}>
+              style={{ ...btnGhost, borderColor: lensKey === l.key ? '#d4af37' : '#d4af3744', color: lensKey === l.key ? '#f6e27a' : '#cbbd8a' }}>
               {l.name} {l.fiction && <span style={fictionTag}>FICTION</span>}
             </button>
           ))}
@@ -617,10 +619,10 @@ function PageLayoutEditor({ draft, setDraft, editionId, layoutLive }) {
         <button onClick={() => setPageIdx((i) => Math.max(0, i - 1))} disabled={pageIdx === 0} style={btnSmall}>← Prev</button>
         {Array.from({ length: n }, (_, i) => (
           <button key={i} onClick={() => setPageIdx(i)}
-            style={{ ...btnTiny, ...(pageIdx === i ? { borderColor: '#7c3aed', color: '#c4b5fd' } : {}) }}>{i + 1}</button>
+            style={{ ...btnTiny, ...(pageIdx === i ? { borderColor: '#d4af37', color: '#f6e27a' } : {}) }}>{i + 1}</button>
         ))}
         <button onClick={() => setPageIdx((i) => Math.min(n - 1, i + 1))} disabled={pageIdx >= n - 1} style={btnSmall}>Next →</button>
-        <span style={{ color: '#6b7190', fontSize: '0.85rem', marginLeft: '0.5rem' }}>
+        <span style={{ color: '#b8a97a', fontSize: '0.85rem', marginLeft: '0.5rem' }}>
           {lensInfo.name} · page {pageIdx + 1} of {n}
         </span>
       </div>
@@ -641,7 +643,7 @@ function PageLayoutEditor({ draft, setDraft, editionId, layoutLive }) {
             first={i === 0} last={i === blocks.length - 1} />
         ))}
         {blocks.length === 0 && (
-          <p style={{ color: '#6b7190', fontSize: '0.9rem', margin: 0 }}>
+          <p style={{ color: '#b8a97a', fontSize: '0.9rem', margin: 0 }}>
             Page {pageIdx + 1} is empty — add blocks below, or leave it: empty pages are auto-built from your text when you save.
           </p>
         )}
@@ -652,12 +654,12 @@ function PageLayoutEditor({ draft, setDraft, editionId, layoutLive }) {
         <h4 style={{ margin: '0 0 0.8rem' }}>Add to {lensInfo.name} · page {pageIdx + 1}</h4>
         <div style={{ display: 'grid', gap: '1rem' }}>
           <div>
-            <div style={{ color: '#9aa0b5', fontSize: '0.85rem', marginBottom: '0.4rem' }}>📝 Text block</div>
+            <div style={{ color: '#cbbd8a', fontSize: '0.85rem', marginBottom: '0.4rem' }}>📝 Text block</div>
             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
               <input value={hint} onChange={(e) => setHint(e.target.value)} placeholder="Optional hint for the AI (e.g. “focus on the AI-lab fire”)"
                 style={{ ...input, maxWidth: 340 }} />
-              <button onClick={aiWrite} disabled={busy} style={btnSmall}>{busy === 'ai' ? 'Writing…' : '✨ Write with AI'}</button>
-              <button onClick={() => setPasteOpen((v) => !v)} style={btnSmall}>✍ Paste text</button>
+              <button onClick={aiWrite} disabled={busy} style={btnSmall}>{busy === 'ai' ? 'Writing…' : 'Write with AI'}</button>
+              <button onClick={() => setPasteOpen((v) => !v)} style={btnSmall}>Paste text</button>
             </div>
             {pasteOpen && (
               <div style={{ marginTop: '0.5rem' }}>
@@ -668,28 +670,28 @@ function PageLayoutEditor({ draft, setDraft, editionId, layoutLive }) {
             )}
           </div>
           <div>
-            <div style={{ color: '#9aa0b5', fontSize: '0.85rem', marginBottom: '0.4rem' }}>🖼 Image block</div>
+            <div style={{ color: '#cbbd8a', fontSize: '0.85rem', marginBottom: '0.4rem' }}>🖼 Image block</div>
             <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-              <label style={{ color: '#9aa0b5', fontSize: '0.85rem' }}>Page
+              <label style={{ color: '#cbbd8a', fontSize: '0.85rem' }}>Page
                 <select value={imgPage} onChange={(e) => setImgPage(Number(e.target.value))} style={{ ...input, width: 'auto', marginLeft: '0.4rem', padding: '0.4rem 0.6rem' }}>
                   {Array.from({ length: n }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
                 </select>
               </label>
               <input type="file" accept=".jpg,.jpeg,.png,.webp,.gif" onChange={(e) => uploadFile(e, 'image')}
-                disabled={busy === 'upload'} style={{ color: '#9aa0b5', fontSize: '0.88rem' }} />
-              {busy === 'upload' && <span style={{ color: '#c4b5fd', fontSize: '0.85rem' }}>Uploading…</span>}
+                disabled={busy === 'upload'} style={{ color: '#cbbd8a', fontSize: '0.88rem' }} />
+              {busy === 'upload' && <span style={{ color: '#f6e27a', fontSize: '0.85rem' }}>Uploading…</span>}
             </div>
           </div>
           <div>
-            <div style={{ color: '#9aa0b5', fontSize: '0.85rem', marginBottom: '0.4rem' }}>🎬 Video block — upload or paste a link</div>
+            <div style={{ color: '#cbbd8a', fontSize: '0.85rem', marginBottom: '0.4rem' }}>🎬 Video block — upload or paste a link</div>
             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
               <input value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)}
                 placeholder="YouTube / Vimeo link, or a direct video file URL" style={{ ...input, maxWidth: 380 }} />
               <button onClick={addVideoLink} style={btnSmall}>Add video link</button>
               <input type="file" accept=".mp4,.webm,.mov" onChange={(e) => uploadFile(e, 'video')}
-                disabled={busy === 'upload'} style={{ color: '#9aa0b5', fontSize: '0.88rem' }} />
+                disabled={busy === 'upload'} style={{ color: '#cbbd8a', fontSize: '0.88rem' }} />
             </div>
-            <p style={{ color: '#6b7190', fontSize: '0.8rem', margin: '0.4rem 0 0' }}>
+            <p style={{ color: '#b8a97a', fontSize: '0.8rem', margin: '0.4rem 0 0' }}>
               YouTube and Vimeo links embed in the reader; direct files play natively.
             </p>
           </div>
@@ -716,13 +718,13 @@ function IssuePreview({ draft }) {
 
   return (
     <div style={{ display: 'grid', gap: '1rem' }}>
-      <p style={{ color: '#6b7190', fontSize: '0.85rem', margin: 0 }}>
+      <p style={{ color: '#b8a97a', fontSize: '0.85rem', margin: 0 }}>
         What readers will see — empty pages fall back to the auto-built layout from your text.
       </p>
       <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
         {TRIFOLD_LENSES.map((l) => (
           <button key={l.key} onClick={() => { setLensKey(l.key); setPageIdx(0); }}
-            style={{ ...btnGhost, borderColor: lensKey === l.key ? '#7c3aed' : '#2a3352', color: lensKey === l.key ? '#c4b5fd' : '#9aa0b5' }}>
+            style={{ ...btnGhost, borderColor: lensKey === l.key ? '#d4af37' : '#d4af3744', color: lensKey === l.key ? '#f6e27a' : '#cbbd8a' }}>
             {l.name} {l.fiction && <span style={fictionTag}>FICTION</span>}
           </button>
         ))}
@@ -731,18 +733,18 @@ function IssuePreview({ draft }) {
         <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'baseline', marginBottom: '1rem', flexWrap: 'wrap' }}>
           <h2 style={{ margin: 0 }}>{lensInfo.name}</h2>
           {lensInfo.fiction && <span style={fictionTag}>FICTION</span>}
-          <span style={{ color: '#6b7190', fontSize: '0.85rem' }}>{lensInfo.blurb}</span>
+          <span style={{ color: '#b8a97a', fontSize: '0.85rem' }}>{lensInfo.blurb}</span>
         </div>
-        {blocks.length === 0 && <p style={{ color: '#6b7190' }}>Nothing on this page yet.</p>}
+        {blocks.length === 0 && <p style={{ color: '#b8a97a' }}>Nothing on this page yet.</p>}
         {blocks.map((b) => (
           <div key={b.id} style={{ marginBottom: '1.2rem' }}>
             {b.kind === 'text' && b.text.split(/\n\s*\n+/).map((p, i) => (
-              <p key={i} style={{ color: '#e8e6df', lineHeight: 1.7, margin: '0 0 0.8rem' }}>{p}</p>
+              <p key={i} style={{ color: '#f3e9c8', lineHeight: 1.7, margin: '0 0 0.8rem' }}>{p}</p>
             ))}
             {b.kind === 'image' && b.url && (
               <figure style={{ margin: 0 }}>
                 <img src={b.url} alt={b.caption || ''} style={{ maxWidth: '100%', borderRadius: 10 }} />
-                {b.caption && <figcaption style={{ color: '#8b91a8', fontSize: '0.85rem', marginTop: '0.4rem' }}>{b.caption}</figcaption>}
+                {b.caption && <figcaption style={{ color: '#cbbd8a', fontSize: '0.85rem', marginTop: '0.4rem' }}>{b.caption}</figcaption>}
               </figure>
             )}
             {b.kind === 'video' && (b.embed_url
@@ -750,20 +752,20 @@ function IssuePreview({ draft }) {
                 <div>
                   <iframe src={b.embed_url} title={b.caption || 'Video'} width="100%" height="315"
                     style={{ border: 'none', borderRadius: 10 }} allowFullScreen />
-                  {b.caption && <p style={{ color: '#8b91a8', fontSize: '0.85rem' }}>{b.caption}</p>}
+                  {b.caption && <p style={{ color: '#cbbd8a', fontSize: '0.85rem' }}>{b.caption}</p>}
                 </div>
               )
               : b.url && (
                 <div>
                   <video src={b.url} controls style={{ maxWidth: '100%', borderRadius: 10 }} />
-                  {b.caption && <p style={{ color: '#8b91a8', fontSize: '0.85rem' }}>{b.caption}</p>}
+                  {b.caption && <p style={{ color: '#cbbd8a', fontSize: '0.85rem' }}>{b.caption}</p>}
                 </div>
               ))}
           </div>
         ))}
         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '1.2rem' }}>
           <button onClick={() => setPageIdx((i) => Math.max(0, i - 1))} disabled={pageIdx === 0} style={btnSmall}>← Prev</button>
-          <span style={{ color: '#8b91a8', fontSize: '0.85rem' }}>Page {pageIdx + 1} of {n}</span>
+          <span style={{ color: '#cbbd8a', fontSize: '0.85rem' }}>Page {pageIdx + 1} of {n}</span>
           <button onClick={() => setPageIdx((i) => Math.min(n - 1, i + 1))} disabled={pageIdx >= n - 1} style={btnSmall}>Next →</button>
         </div>
       </div>
@@ -872,18 +874,20 @@ function EditionEditor({ edition, onChange, onPublish, onNotify, busy }) {
   return (
     <div style={{ display: 'grid', gap: '1.2rem' }}>
       <div>
-        <h3 style={{ margin: '0 0 0.4rem' }}>{edition.newspaper_name} <span style={{ color: '#6b7190', fontWeight: 400 }}>({edition.newspaper_region})</span></h3>
-        <p style={{ color: '#8b91a8', margin: '0 0 0.8rem' }}>
+        <h3 style={{ margin: '0 0 0.4rem' }}>{edition.newspaper_name} <span style={{ color: '#b8a97a', fontWeight: 400 }}>({edition.newspaper_region})</span></h3>
+        <p style={{ color: '#cbbd8a', margin: '0 0 0.8rem' }}>
           Status: <strong>{edition.status}</strong> · {stories.length} real stories
         </p>
-        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-          {[['compose', '✍ Compose'], ['layout', '📰 Page layout'], ['preview', '👁 Preview']].map(([k, label]) => (
-            <button key={k} onClick={() => setSubTab(k)}
-              style={{ ...btnGhost, borderColor: subTab === k ? '#7c3aed' : '#2a3352', color: subTab === k ? '#c4b5fd' : '#9aa0b5' }}>
-              {label}
-            </button>
-          ))}
+        <div style={{ display: 'flex', gap: '1.1rem', flexWrap: 'wrap' }}>
+          <TrifoldOrb label="1 COMPOSE" sub="1 · Compose" wrapId="compose-orb" active={subTab === 'compose'} onClick={() => setSubTab('compose')} />
+          <TrifoldOrb label="2 LAYOUT" sub="2 · Page layout" wrapId="layout-orb" active={subTab === 'layout'} onClick={() => setSubTab('layout')} />
+          <TrifoldOrb label="3 PREVIEW" sub="3 · Preview" wrapId="preview-orb" active={subTab === 'preview'} onClick={() => setSubTab('preview')} />
         </div>
+        <p style={{ color: '#cbbd8a', margin: '0.8rem 0 0', lineHeight: 1.6 }}>
+          {subTab === 'compose' && 'Step 1: add this week\'s newspaper and real stories, then write or draft the Ruin and Radiant fiction takes.'}
+          {subTab === 'layout' && 'Step 2: arrange each lens into pages — text, pictures, and video blocks in reading order.'}
+          {subTab === 'preview' && 'Step 3: read it exactly as readers will. Happy? Save the draft, submit your version, or publish below.'}
+        </p>
       </div>
 
       {warn && <div style={warnCard}>{warn}</div>}
@@ -905,7 +909,7 @@ function EditionEditor({ edition, onChange, onPublish, onNotify, busy }) {
       <div style={{ display: 'flex', gap: '0.8rem', flexWrap: 'wrap', alignItems: 'center' }}>
         <button onClick={saveDraft} disabled={busy || saving} style={btnPrimary}>{saving ? 'Saving…' : 'Save draft'}</button>
         <button onClick={() => generate('both')} disabled={genBusy || busy} style={btnGhost}>
-          {genBusy === 'both' ? 'Writing both…' : '✨ Draft both takes'}
+          {genBusy === 'both' ? 'Writing both…' : 'Draft both takes'}
         </button>
         {edition.status !== 'published' && edition.status !== 'devan_submitted' && (
           <button onClick={submitMine} disabled={busy || saving} style={btnTeal} title="Hand your version to the Tuesday 3AM checkpoint — it prefers your version over the AI's.">
@@ -916,10 +920,10 @@ function EditionEditor({ edition, onChange, onPublish, onNotify, busy }) {
           <button onClick={publishIssue} disabled={busy} style={btnGold}>Publish issue</button>
         )}
         {edition.status === 'published' && (
-          <button onClick={onNotify} disabled={busy} style={btnGold}>📧 Email subscribers</button>
+          <button onClick={onNotify} disabled={busy} style={btnGold}>Email subscribers</button>
         )}
       </div>
-      <p style={{ color: '#6b7190', fontSize: '0.85rem', margin: 0 }}>
+      <p style={{ color: '#b8a97a', fontSize: '0.85rem', margin: 0 }}>
         Review everything before publishing — the machine drafts, you decide.
         {edition.status !== 'published' && ' "Submit my version" hands your cut to the Tuesday checkpoint, which prefers it over any AI version.'}
         {' '}Publishing assigns the next issue number and makes it public.
@@ -980,45 +984,43 @@ export default function TrifoldStudio() {
   const active = editions.find((e) => e.id === activeId);
 
   return (
-    <main style={{ maxWidth: 900, margin: '0 auto', padding: '2.5rem 1.25rem 4rem', color: '#e8e6df' }}>
+    <main style={{ maxWidth: 900, margin: '0 auto', padding: '6.5rem 1.25rem 7rem', color: '#f3e9c8', backgroundColor: '#070502', ...trifoldWrapStyle('studio-plate') }}>
+      <TrifoldNav current="studio" />
       <h1 style={{ margin: '0 0 0.3rem' }}>{TRIFOLD_NAME} studio</h1>
-      <p style={{ color: '#8b91a8', margin: '0 0 2rem' }}>Editor only. Drafts never leak to the public side.</p>
+      <p style={{ color: '#cbbd8a', margin: '0 0 0.6rem', lineHeight: 1.6 }}>Editor only — this is Devan's desk. Drafts never leak to the public side.</p>
+      <p style={{ color: '#e8d9a0', margin: '0 0 2rem', lineHeight: 1.7 }}><strong>How an issue gets made:</strong> 1 Compose the real stories and fiction takes · 2 Lay out the pages · 3 Preview exactly what readers see · 4 Save, submit, or publish.</p>
 
-      {!checked && <p style={{ color: '#6b7190' }}>Loading…</p>}
+      {!checked && <p style={{ color: '#b8a97a' }}>Loading…</p>}
       {checked && !user && (
-        <div style={{ border: '1px solid #2a3352', borderRadius: 12, padding: '1.6rem', background: '#0d1226' }}>
-          <h3 style={{ margin: '0 0 0.8rem' }}>Editor sign-in</h3>
+        <div style={{ border: '1px solid #d4af3755', borderRadius: 16, padding: '1.6rem', backgroundColor: '#0d0a04', ...trifoldWrapStyle('studio-signin-plate') }}>
+          <h3 style={{ margin: '0 0 0.6rem' }}>Editor sign-in</h3>
+          <p style={{ color: '#cbbd8a', lineHeight: 1.6, margin: '0 0 1rem' }}>Only the editor account can open the studio. Enter that email and we send a sign-in link — no password to remember. Readers don't need this page: <a href="/trifold/archive" style={{ color: '#d4af37' }}>read past issues here</a>.</p>
           <SignIn />
         </div>
       )}
       {checked && user && (
         <>
-          <div style={{ display: 'flex', gap: '0.6rem', marginBottom: '1.6rem' }}>
-            {[['issues', 'Issues'], ['settings', 'Settings']].map(([k, label]) => (
-              <button key={k} onClick={() => setTab(k)} style={{ ...btnGhost, borderColor: tab === k ? '#7c3aed' : '#2a3352', color: tab === k ? '#c4b5fd' : '#9aa0b5' }}>{label}</button>
-            ))}
-            <span style={{ marginLeft: 'auto', color: '#6b7190', fontSize: '0.85rem', alignSelf: 'center' }}>{user.email}</span>
-            <button type="button" aria-label="Direct with Muse" aria-expanded={museOpen}
-              onClick={() => setMuseOpen(!museOpen)}
-              style={{ width: 56, height: 56, borderRadius: '50%', border: '1px solid #7c3aed', background: '#171233', color: '#c4b5fd', fontWeight: 800, fontSize: '0.62rem', cursor: 'pointer', flex: '0 0 auto' }}>
-              MUSE
-            </button>
+          <div style={{ display: 'flex', gap: '1.1rem', marginBottom: '1.6rem', flexWrap: 'wrap', alignItems: 'flex-start' }}>
+            <TrifoldOrb label="ISSUES" sub="Issues" wrapId="layout-orb" active={tab === 'issues'} onClick={() => setTab('issues')} />
+            <TrifoldOrb label="SETTINGS" sub="Settings" wrapId="studio-orb" active={tab === 'settings'} onClick={() => setTab('settings')} />
+            <TrifoldOrb label="MUSE" sub="Direct with Muse" wrapId="compose-orb" active={museOpen} onClick={() => setMuseOpen(!museOpen)} />
+            <span style={{ marginLeft: 'auto', color: '#b8a97a', fontSize: '0.85rem', alignSelf: 'center', overflowWrap: 'anywhere' }}>Signed in as {user.email}</span>
           </div>
 
           {museOpen && (
             <section style={{ ...card, marginBottom: '1.6rem' }} aria-label="Direct with Muse">
               <h3 style={{ margin: '0 0 0.6rem' }}>Direct with Muse</h3>
-              <p style={{ color: '#9aa0b5', lineHeight: 1.6, margin: '0 0 0.8rem' }}>
+              <p style={{ color: '#cbbd8a', lineHeight: 1.6, margin: '0 0 0.8rem' }}>
                 Your own Muse can run this news program for you: read your editions, create and edit drafts,
                 generate the takes, and publish when you confirm. It runs on <strong>your</strong> Muse account
                 and your AI key in Settings — nobody else's credits.
               </p>
-              <ol style={{ color: '#c9cede', lineHeight: 1.7, margin: '0 0 0.8rem', paddingLeft: '1.2rem' }}>
+              <ol style={{ color: '#e8d9a0', lineHeight: 1.7, margin: '0 0 0.8rem', paddingLeft: '1.2rem' }}>
                 <li>Open your <a href="/profile" style={{ color: '#7dd3fc' }}>Profile</a> and tap <strong>Connect Muse</strong> (tap it once more if you connected before, to refresh your scope).</li>
                 <li>Tap <strong>Copy prompt</strong> there and paste it to your Muse.</li>
                 <li>Ask your Muse to read your news program, then tell it what to draft or publish.</li>
               </ol>
-              <p style={{ color: '#6b7190', fontSize: '0.85rem', lineHeight: 1.6, margin: 0 }}>
+              <p style={{ color: '#b8a97a', fontSize: '0.85rem', lineHeight: 1.6, margin: 0 }}>
                 Your Muse can only touch your own program — never anyone else's worlds or money.
                 To stop it, revoke the connection in your Profile; it stops at once.
               </p>
@@ -1028,22 +1030,22 @@ export default function TrifoldStudio() {
           {tab === 'settings' && <SettingsPanel />}
 
           {tab === 'issues' && (
-            <div style={{ display: 'grid', gridTemplateColumns: '220px 1fr', gap: '1.5rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,240px),1fr))', gap: '1.5rem' }}>
               <div>
                 {editions.map((e) => (
                   <button key={e.id} onClick={() => setActiveId(e.id)}
                     style={{ display: 'block', width: '100%', textAlign: 'left', marginBottom: '0.5rem', padding: '0.7rem 0.9rem', borderRadius: 10, cursor: 'pointer',
-                      border: `1px solid ${activeId === e.id ? '#7c3aed' : '#232a45'}`, background: '#0d1226', color: '#e8e6df' }}>
+                      border: `1px solid ${activeId === e.id ? '#f6e27a' : '#d4af3744'}`, background: '#0d0a04', color: '#f3e9c8' }}>
                     <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>{e.status === 'published' ? `#${e.issue_number}` : '(draft)'} {e.newspaper_name}</div>
-                    <div style={{ fontSize: '0.78rem', color: e.status === 'published' ? '#34d399' : '#fbbf24' }}>{e.status}</div>
+                    <div style={{ fontSize: '0.78rem', color: e.status === 'published' ? '#f6e27a' : '#cbbd8a' }}>{e.status}</div>
                   </button>
                 ))}
-                {editions.length === 0 && <p style={{ color: '#6b7190', fontSize: '0.9rem' }}>No issues yet — the weekly cron drafts one every Monday.</p>}
+                {editions.length === 0 && <p style={{ color: '#b8a97a', fontSize: '0.9rem' }}>No issues yet — the weekly cron drafts one every Monday.</p>}
               </div>
               <div>
                 {active
                   ? <EditionEditor edition={active} onChange={refresh} onPublish={publish} onNotify={notify} busy={busy} />
-                  : <p style={{ color: '#6b7190' }}>Pick an issue.</p>}
+                  : <p style={{ color: '#b8a97a' }}>Pick an issue.</p>}
               </div>
             </div>
           )}
@@ -1056,17 +1058,17 @@ export default function TrifoldStudio() {
 // ---------------------------------------------------------------------------
 // styles
 // ---------------------------------------------------------------------------
-const card = { border: '1px solid #2a3352', borderRadius: 12, padding: '1.2rem', background: '#0d1226' };
+const card = { border: '1px solid #d4af3755', borderRadius: 16, padding: '1.2rem', backgroundColor: '#0d0a04', backgroundImage: 'linear-gradient(180deg, rgba(10,8,3,0.94), rgba(10,8,3,0.9)), url(/textures/trifold/studio-desk-plate.jpg)', backgroundSize: 'cover', backgroundPosition: 'center' };
 const warnCard = { border: '1px solid #92400e', borderRadius: 10, padding: '0.9rem 1.1rem', background: '#1c1410', color: '#fbbf24', fontSize: '0.9rem' };
-const input = { padding: '0.7rem 1rem', borderRadius: 10, border: '1px solid #2a3352', background: '#0b0e1a', color: '#e8e6df', width: '100%', boxSizing: 'border-box' };
-const label = { display: 'grid', gap: '0.35rem', fontSize: '0.88rem', color: '#9aa0b5' };
-const textarea = { width: '100%', boxSizing: 'border-box', padding: '0.9rem', borderRadius: 10, border: '1px solid #2a3352', background: '#0b0e1a', color: '#e8e6df', fontFamily: 'inherit', fontSize: '0.92rem', lineHeight: 1.6 };
-const btnPrimary = { padding: '0.7rem 1.4rem', borderRadius: 10, border: 'none', background: 'linear-gradient(135deg,#7c3aed,#4f46e5)', color: '#fff', fontWeight: 700, cursor: 'pointer' };
-const btnTeal = { padding: '0.7rem 1.4rem', borderRadius: 10, border: 'none', background: 'linear-gradient(135deg,#0d9488,#0f766e)', color: '#fff', fontWeight: 700, cursor: 'pointer' };
-const btnGold = { padding: '0.7rem 1.4rem', borderRadius: 10, border: 'none', background: 'linear-gradient(135deg,#b45309,#92400e)', color: '#fff', fontWeight: 700, cursor: 'pointer' };
-const btnGhost = { padding: '0.7rem 1.2rem', borderRadius: 10, border: '1px solid #2a3352', background: 'transparent', color: '#9aa0b5', cursor: 'pointer' };
-const btnSmall = { padding: '0.4rem 0.8rem', borderRadius: 8, border: '1px solid #2a3352', background: '#0d1226', color: '#c4b5fd', cursor: 'pointer', fontSize: '0.82rem' };
-const btnTiny = { padding: '0.25rem 0.55rem', borderRadius: 6, border: '1px solid #2a3352', background: '#0d1226', color: '#9aa0b5', cursor: 'pointer', fontSize: '0.8rem' };
+const input = { padding: '0.7rem 1rem', borderRadius: 10, border: '1px solid #d4af3744', background: '#070502', color: '#f3e9c8', width: '100%', boxSizing: 'border-box' };
+const label = { display: 'grid', gap: '0.35rem', fontSize: '0.88rem', color: '#cbbd8a' };
+const textarea = { width: '100%', boxSizing: 'border-box', padding: '0.9rem', borderRadius: 10, border: '1px solid #d4af3744', background: '#070502', color: '#f3e9c8', fontFamily: 'inherit', fontSize: '0.92rem', lineHeight: 1.6 };
+const btnPrimary = { padding: '0.7rem 1.4rem', borderRadius: 10, border: 'none', background: 'linear-gradient(135deg,#f6e27a,#b8860b)', color: '#140f02', fontWeight: 700, cursor: 'pointer' };
+const btnTeal = { padding: '0.7rem 1.4rem', borderRadius: 10, border: 'none', background: 'linear-gradient(135deg,#f6e27a,#b8860b)', color: '#140f02', fontWeight: 700, cursor: 'pointer' };
+const btnGold = { padding: '0.7rem 1.4rem', borderRadius: 10, border: 'none', background: 'linear-gradient(135deg,#f6e27a,#b8860b)', color: '#140f02', fontWeight: 700, cursor: 'pointer' };
+const btnGhost = { padding: '0.7rem 1.2rem', borderRadius: 10, border: '1px solid #d4af3744', background: 'transparent', color: '#cbbd8a', cursor: 'pointer' };
+const btnSmall = { padding: '0.45rem 0.9rem', borderRadius: 999, border: '1px solid #d4af3744', background: '#0d0a04', color: '#f6e27a', cursor: 'pointer', fontSize: '0.82rem' };
+const btnTiny = { width: 36, height: 36, borderRadius: '50%', display: 'inline-grid', placeItems: 'center', padding: 0, border: '1px solid #d4af3744', background: '#0d0a04', color: '#cbbd8a', cursor: 'pointer', fontSize: '0.8rem' };
 const btnTinyDanger = { ...btnTiny, color: '#fda4af' };
 const kindTag = { fontSize: '0.68rem', fontWeight: 800, letterSpacing: '0.06em', background: '#1e293b', color: '#94a3b8', borderRadius: 4, padding: '0.15rem 0.45rem' };
 const fictionTag = { fontSize: '0.62rem', fontWeight: 800, letterSpacing: '0.08em', background: '#f43f5e', color: '#fff', borderRadius: 4, padding: '0.12rem 0.4rem', marginLeft: '0.4rem' };

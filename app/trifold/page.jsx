@@ -15,6 +15,7 @@ import {
   TRIFOLD_TRIAL_DAYS,
 } from '@/lib/trifold/constants';
 import { trifoldWrapStyle, storyWrapStyle } from '@/lib/trifold/wraps';
+import TrifoldNav from '@/components/trifold/TrifoldNav';
 
 const GOLD='#d4af37';
 const plate={backgroundColor:'#0d0a04',border:'1px solid #d4af3755',borderRadius:16};
@@ -22,9 +23,9 @@ function Orb({href,label,sub,onClick}){const inner=(<><span style={{width:64,hei
 
 function LensCard({ lens }) {
   const colors = {
-    og: { border: '#38bdf8', glow: 'rgba(56,189,248,0.15)', badge: null },
-    negative: { border: '#f43f5e', glow: 'rgba(244,63,94,0.12)', badge: 'FICTION' },
-    positive: { border: '#34d399', glow: 'rgba(52,211,153,0.12)', badge: 'FICTION' },
+    og: { border: '#d4af37', glow: 'rgba(212,175,55,0.15)', badge: null },
+    negative: { border: '#b8860b', glow: 'rgba(184,134,11,0.14)', badge: 'FICTION' },
+    positive: { border: '#f6e27a', glow: 'rgba(246,226,122,0.14)', badge: 'FICTION' },
   }[lens.key];
   const art = {
     og: '/textures/trifold/lens-og.jpg',
@@ -43,7 +44,7 @@ function LensCard({ lens }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.6rem' }}>
         <h3 style={{ margin: 0, fontSize: '1.15rem', color: colors.border }}>{lens.name}</h3>
         {colors.badge && (
-          <span style={{ fontSize: '0.65rem', fontWeight: 800, letterSpacing: '0.08em', background: colors.border, color: '#0b0e1a', borderRadius: 4, padding: '0.15rem 0.45rem' }}>
+          <span style={{ fontSize: '0.65rem', fontWeight: 800, letterSpacing: '0.08em', background: colors.border, color: '#140f02', borderRadius: 4, padding: '0.15rem 0.45rem' }}>
             {colors.badge}
           </span>
         )}
@@ -85,14 +86,12 @@ function TrialForm() {
         onChange={(e) => setEmail(e.target.value)}
         placeholder="you@example.com"
         aria-label="Email for free trial"
-        style={{ padding: '0.8rem 1rem', borderRadius: 10, border: '1px solid #2a3352', background: '#0d0a04', color: '#f3e9c8', minWidth: 220, maxWidth:'100%', fontSize: '1rem' }}
+        style={{ padding: '0.8rem 1rem', borderRadius: 10, border: '1px solid #d4af3766', background: '#0d0a04', color: '#f3e9c8', minWidth: 220, maxWidth:'100%', fontSize: '1rem' }}
       />
-      <button
-        type="submit"
-        disabled={busy}
-        style={{ padding: '0.8rem 1.6rem', borderRadius: 10, border: 'none', background: 'linear-gradient(135deg,#f6e27a,#b8860b)', color: '#140f02', fontWeight: 900, fontSize: '1rem', cursor: busy ? 'wait' : 'pointer', opacity: busy ? 0.7 : 1 }}
-      >
-        {busy ? 'Starting…' : `Start ${TRIFOLD_TRIAL_LABEL} trial`}
+      <button type="submit" disabled={busy} aria-label={`Start ${TRIFOLD_TRIAL_LABEL} trial`}
+        style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 4, background: 'none', border: 'none', cursor: busy ? 'wait' : 'pointer', padding: 0 }}>
+        <span style={{ width: 72, height: 72, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'radial-gradient(circle at 35% 30%,#f6e27a,#b8860b 65%,#6b4e00)', color: '#140f02', fontWeight: 900, fontSize: '0.72rem', border: '2px solid #f6e27a', boxShadow: '0 4px 18px rgba(212,175,55,0.35)', opacity: busy ? 0.7 : 1 }}>{busy ? '…' : 'START'}</span>
+        <span style={{ fontSize: '0.78rem', color: '#e8d9a0' }}>{busy ? 'Starting…' : `Start ${TRIFOLD_TRIAL_LABEL} trial`}</span>
       </button>
       {error && <p style={{ width: '100%', color: '#fda4af', margin: '0.4rem 0 0' }}>{error}</p>}
     </form>
@@ -119,6 +118,7 @@ export default function TrifoldLanding() {
 
   return (
     <main style={{ maxWidth: 880, margin: '0 auto', padding: '6.5rem 1.25rem 7rem', color: '#f3e9c8', backgroundColor:'#070502', ...trifoldWrapStyle('backdrop') }}>
+      <TrifoldNav current="home" />
       {/* HERO */}
       <header style={{ textAlign: 'center', marginBottom: '3rem', position: 'relative', borderRadius: 18, overflow: 'hidden', padding: '3rem 1.5rem', backgroundColor:'#0d0a04', ...trifoldWrapStyle('masthead','linear-gradient(180deg, rgba(10,8,3,0.72), rgba(10,8,3,0.94))') }}>
         <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(10,8,3,0.35), rgba(10,8,3,0.75))' }} aria-hidden="true" />
