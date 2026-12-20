@@ -225,6 +225,9 @@ import {
   grappleButtonAction,
   grappleHookStep,
   grapplePullStep,
+  grappleThrowSlot,
+  wingsuitUnlocked,
+  wingsuitStep,
 } from '@/lib/earth2/grapple';
 import { cgiForWeapon, loadWeaponGroup } from '@/lib/weapons/cgi';
 import { EARTH2_STEP_STRIDE } from '@/lib/earth2/sounds';
@@ -6865,7 +6868,17 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         rope: null, ropeUntil: 0, ropeBorn: 0,
         hookHead: null, // the visible hook at the rope's far end
         standY: null,         // when set, the walker stands on this height (a perch)
+        // DUAL TETHERS (Merlin delegated Dec 20 2026): second hook
+        // fires while the first pulls; on catch, pull alternates to
+        // it with momentum kept.
+        altFlying: false, altHookX: 0, altHookY: 0, altHookZ: 0,
+        altHookVX: 0, altHookVY: 0, altHookVZ: 0, altTarget: null,
+        altRope: null, altHead: null,
       };
+      // WINGSUIT (Merlin delegated Dec 20 2026): one hour in-world
+      // unlocks; slight forward tilt glide from height.
+      const wingsuit = { playtime: 0, saveAt: 0, gliding: false, told: false };
+      try { wingsuit.playtime = Number(window.localStorage.getItem('earth2-playtime-sec')) || 0; } catch { /* device only */ }
       // Rope temps: the cylinder's axis is +Y; each frame it is
       // stretched between the walker's hand and the hook/anchor.
       const _ropeUp = new THREE.Vector3(0, 1, 0);
@@ -6928,6 +6941,70 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         grapple.rope.quaternion.setFromUnitVectors(_ropeUp, _ropeDir);
         if (grapple.hookHead) grapple.hookHead.position.set(bx, by, bz);
       }
+      function hideAltRope() {
+        if (grapple.altRope) { scene.remove(grapple.altRope); grapple.altRope.geometry.dispose(); grapple.altRope.material.dispose(); grapple.altRope = null; }
+        if (grapple.altHead) { scene.remove(grapple.altHead); grapple.altHead.geometry.dispose(); grapple.altHead.material.dispose(); grapple.altHead = null; }
+      }
+      function showAltRope() {
+        hideAltRope();
+        grapple.altRope = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 6, 1, true), new THREE.MeshBasicMaterial({ color: 0x6ee7ff }));
+        grapple.altRope.frustumCulled = false; scene.add(grapple.altRope);
+        grapple.altHead = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), new THREE.MeshBasicMaterial({ color: 0x6ee7ff }));
+        grapple.altHead.frustumCulled = false; scene.add(grapple.altHead);
+        updateAltRope();
+      }
+      function updateAltRope() {
+        if (!grapple.altRope) return;
+        const ax = walker.x, ay = (grapple.standY ?? heightAt(walker.x, walker.z)) + 1.5, az = walker.z;
+        const bx = grapple.altHookX, by = grapple.altHookY, bz = grapple.altHookZ;
+        const dx = bx - ax, dy = by - ay, dz = bz - az;
+        const len = Math.hypot(dx, dy, dz) || 0.001;
+        grapple.altRope.position.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2);
+        grapple.altRope.scale.set(1, len, 1);
+        _ropeDir.set(dx / len, dy / len, dz / len);
+        grapple.altRope.quaternion.setFromUnitVectors(_ropeUp, _ropeDir);
+        if (grapple.altHead) grapple.altHead.position.set(bx, by, bz);
+      }
+      function throwAltTether(aimDir, target) {
+        const dir = aimDir ? new THREE.Vector3(aimDir.x, aimDir.y, aimDir.z).normalize() : new THREE.Vector3();
+        if (!aimDir) camera.getWorldDirection(dir);
+        grapple.altHookX = walker.x;
+        grapple.altHookY = (grapple.standY ?? heightAt(walker.x, walker.z)) + walkerEyeM(shrinkRef.current.scale);
+        grapple.altHookZ = walker.z;
+        grapple.altHookVX = dir.x * GRAPPLE_HOOK_SPEED_MPS;
+        grapple.altHookVY = dir.y * GRAPPLE_HOOK_SPEED_MPS;
+        grapple.altHookVZ = dir.z * GRAPPLE_HOOK_SPEED_MPS;
+        grapple.altTarget = target || null;
+        grapple.altFlying = true;
+        showAltRope();
+        noticeRef.current('🪝 Second tether away…');
+        return 'alt-thrown';
+      }
+      function attachAltTether(ax, ay, az) {
+        grapple.altFlying = false;
+        hideAltRope();
+        grapple.anchorX = ax; grapple.anchorY = ay; grapple.anchorZ = az;
+        grapple.attached = true; grapple.pulling = true;
+        // momentum kept — alternating swing, not a dead stop
+        updateGrappleRope();
+        noticeRef.current('🪝 Second tether caught — alternating!');
+      }
+      function stepAltHook(dt) {
+        const prev = { x: grapple.altHookX, y: grapple.altHookY, z: grapple.altHookZ };
+        const next = grappleHookStep({ x: prev.x, y: prev.y, z: prev.z, vx: grapple.altHookVX, vy: grapple.altHookVY, vz: grapple.altHookVZ }, dt);
+        grapple.altHookX = next.x; grapple.altHookY = next.y; grapple.altHookZ = next.z;
+        if (Math.hypot(next.x - walker.x, next.z - walker.z) > GRAPPLE_RANGE_M) {
+          grapple.altFlying = false; hideAltRope();
+          noticeRef.current('🪝 Second tether too far — first still holds.');
+          return;
+        }
+        if (grapple.altTarget && grappleReachedTarget(prev, next, grapple.altTarget)) {
+          attachAltTether(grapple.altTarget.x, grapple.altTarget.y, grapple.altTarget.z); return;
+        }
+        const gy = heightAt(next.x, next.z);
+        if (next.y <= gy + 0.1 && prev.y > gy) { attachAltTether(next.x, Math.max(gy, next.y), next.z); return; }
+        updateAltRope();
+      }
       // GRAPPLE — ARM, THEN TAP AN OBJECT (Merlin, 2026-11-13):
       // the 🪝 button arms the gun; the next tap on the scene
       // fires the hook at the tapped object (aimDir — the unit
@@ -6944,12 +7021,17 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         // segment raycast misses it. A camera-aimed throw has no
         // point: null, and the arrival check stays off.
         grapple.target = target || null;
-        // Tap mid-pull: cut the rope, drop where you are.
+        // DUAL TETHERS: tap mid-pull fires the second hook; tap
+        // again while it flies cuts both loose.
         if (grapple.pulling) {
+          if (grappleThrowSlot({ pulling: true, altFlying: grapple.altFlying }) === 'alt') {
+            return throwAltTether(aimDir, target);
+          }
           grapple.pulling = false;
           grapple.velX = 0; grapple.velZ = 0;
           grapple.attached = false;
-          grapple.standY = null;
+          grapple.altFlying = false;
+          hideAltRope();
           hideGrappleRope();
           noticeRef.current('🪝 Released.');
           return 'released';
@@ -9922,6 +10004,28 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
             }
             if (grapple.rope) updateGrappleRope();
           }
+          if (grapple.altFlying) stepAltHook(dt);
+          // WINGSUIT: in-world hour accumulates while here; glide
+          // from height with slight forward tilt once unlocked.
+          wingsuit.playtime += dt;
+          if (performance.now() > wingsuit.saveAt) {
+            wingsuit.saveAt = performance.now() + 5000;
+            try { window.localStorage.setItem('earth2-playtime-sec', String(Math.floor(wingsuit.playtime))); } catch { /* device only */ }
+            if (!wingsuit.told && wingsuitUnlocked(wingsuit.playtime)) {
+              wingsuit.told = true;
+              noticeRef.current('🪽 Wingsuit unlocked — one hour in-world. Glide from height!');
+            }
+          }
+          if (!grapple.pulling && wingsuitUnlocked(wingsuit.playtime)
+              && grapple.standY != null && grapple.standY > heightAt(walker.x, walker.z) + 4) {
+            if (!wingsuit.gliding) { wingsuit.gliding = true; noticeRef.current('🪽 Wingsuit glide'); }
+            const g = wingsuitStep({ x: walker.x, z: walker.z, altY: grapple.standY, yaw: walker.yaw }, dt);
+            walker.x = g.x; walker.z = g.z; grapple.standY = g.altY;
+            if (grapple.standY <= heightAt(walker.x, walker.z) + 0.3) {
+              grapple.standY = null; wingsuit.gliding = false;
+              noticeRef.current('🪽 Landed.');
+            }
+          } else if (wingsuit.gliding && grapple.pulling) wingsuit.gliding = false;
           // THE KINETIC PULL — the logic of motion. The walker
           // accelerates toward the anchor; the world's colliders
           // still push back (can't pass through); landing on a
