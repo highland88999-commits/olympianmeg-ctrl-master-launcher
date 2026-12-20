@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import {
   rotationPlanes,
   rotateND,
@@ -368,9 +369,9 @@ export default function HyperionPage() {
           <input type="color" value={ui.tint} onChange={(e) => set("tint", e.target.value)}
             style={styles.color} aria-label="Core tint" />
         )}
-        <button style={styles.btn} onClick={() => set("playing", !ui.playing)}>
-          {ui.playing ? <IconPause /> : <IconPlay />}{ui.playing ? "Pause" : "Play"}
-        </button>
+        <OrbButton accent="#f3d98b" ariaLabel={ui.playing ? "Pause" : "Play"} onClick={() => set("playing", !ui.playing)} style={{ alignSelf: 'center' }}>
+          {ui.playing ? <IconPause /> : <IconPlay />}<OrbLabel>{ui.playing ? "PAUSE" : "PLAY"}</OrbLabel>
+        </OrbButton>
       </div>
 
       <div style={styles.sonic}>

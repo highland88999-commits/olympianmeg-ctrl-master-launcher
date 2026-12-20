@@ -8,6 +8,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import OrbControlLink from '@/components/ui/OrbControlLink';
 import Link from 'next/link';
 import MiniViewport from '@/components/world-engine/MiniViewport';
 
@@ -66,9 +67,7 @@ export default function CommuniversePage() {
     <div className="min-h-dvh bg-[#050508] text-neutral-200">
       <div className="sticky top-0 z-20 bg-[#050508]/90 backdrop-blur border-b border-white/10">
         <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
-          <Link href="/" className="min-h-[44px] inline-flex items-center px-3 rounded-lg border border-white/15 text-sm text-neutral-300 hover:bg-white/10">
-            ← All satellites
-          </Link>
+          <OrbControlLink href="/" label="All satellites" accent="#7dd3fc" />
           <div className="text-right">
             <div className="text-[10px] tracking-[0.3em] uppercase text-cyan-300/80">Community universe</div>
             <h1 className="text-lg font-bold tracking-widest">COMMUNIVERSE</h1>

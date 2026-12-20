@@ -20,19 +20,27 @@ function shortId(id) {
 
 export default function AchievementsPage() {
   const [data, setData] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    setFailed(false);
     (async () => {
       try {
-        const res = await fetch('/api/achievements');
-        if (!res.ok) return;
+        // Timeout: a hung request must land on the honest error
+        // state below, never on "Loading…" forever (all-links sweep).
+        const res = await fetch('/api/achievements', { signal: AbortSignal.timeout(10000) });
+        if (!res.ok) throw new Error(`achievements ${res.status}`);
         const d = await res.json();
-        if (!cancelled && d.ok) setData(d);
-      } catch { /* offline */ }
+        if (cancelled) return;
+        if (d.ok) setData(d); else setFailed(true);
+      } catch {
+        if (!cancelled) setFailed(true);
+      }
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [attempt]);
 
   const rows = [];
   if (data) {
@@ -63,7 +71,19 @@ export default function AchievementsPage() {
     <main className="min-h-screen bg-[#050508] text-neutral-200 px-4 py-8 max-w-2xl mx-auto">
       <h1 className="text-xl font-black tracking-[0.25em] uppercase text-center">Achievements</h1>
       <p className="text-center text-[12px] text-neutral-500 mt-1 mb-6">Every legend across Olympus, newest first.</p>
-      {!data && <p className="text-center text-neutral-500 text-sm">Loading…</p>}
+      {!data && !failed && <p className="text-center text-neutral-500 text-sm">Loading…</p>}
+      {!data && failed && (
+        <div className="text-center">
+          <p className="text-neutral-400 text-sm">The ledger could not be loaded right now.</p>
+          <button
+            type="button"
+            onClick={() => setAttempt((a) => a + 1)}
+            className="mt-3 rounded-full border border-amber-300/40 px-4 py-2 text-[12px] font-bold tracking-widest text-amber-100"
+          >
+            TRY AGAIN
+          </button>
+        </div>
+      )}
       {data && rows.length === 0 && (
         <p className="text-center text-neutral-500 text-sm">No achievements yet. Be the first.</p>
       )}

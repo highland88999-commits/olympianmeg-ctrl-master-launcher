@@ -195,6 +195,11 @@ export default function ParisPage() {
       <div style={{ position: 'absolute', left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 104px)', zIndex: 6 }}>
         <WalkJoystick size={118} onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }} />
       </div>
+      {/* Mode column stands down in combat (mega-city pattern): the
+          combat cluster anchored at bottom 162 spans up to ~378 and
+          would sit on this column (bottom 236+). Leaving combat via
+          the ATTACK toggle-out brings the column back. */}
+      {!combat.combatOn && (
       <div style={{ position: 'absolute', right: 10, bottom: 'calc(env(safe-area-inset-bottom,0px) + 236px)',
         display: 'flex', flexDirection: 'column', gap: 10, zIndex: 6 }}>
         <OrbButton accent={ACCENT} active={mode === 'fly'} ariaLabel="Toggle fly" onClick={toggleMode}>
@@ -219,6 +224,7 @@ export default function ParisPage() {
           <OrbLabel>LEAVE</OrbLabel>
         </OrbButton>
       </div>
+      )}
       {transitState && (transitState.canBoard || transitState.canExit) && (
         <OrbButton accent={ACCENT} ariaLabel={transitState.canExit ? 'Exit train' : 'Board train'}
           onClick={() => { transitRef.current.action = transitState.canExit ? 'exit' : 'board'; }}
@@ -238,7 +244,8 @@ export default function ParisPage() {
       )}
       <HorseOrbs horse={horse} accent={ACCENT}
         style={{ left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 238px)' }} />
-      <AttackOrbCombat {...combatHudProps(combat, { bottom: 104, right: 16 })} />
+      {/* bottom 162: 104 sat on the Concourse master orb (96-152). */}
+      <AttackOrbCombat {...combatHudProps(combat, { bottom: 162, right: 16 })} />
     </main>
   );
 }

@@ -23,16 +23,19 @@ import {
 } from '@/lib/concourse-auth/auth-portal';
 import { authWrapStyle, authWrapAccent } from '@/lib/concourse-auth/wraps';
 
-function Orb({ label, glyph, accent, onClick, disabled, busy, submit }) {
+function Orb({ label, glyph, accent, onClick, disabled, busy, submit, size = 64 }) {
   return (
-    <span className="flex w-[76px] flex-col items-center gap-1">
+    <span className="flex flex-col items-center gap-1" style={{ width: size + 20 }}>
       <button
         type={submit ? 'submit' : 'button'}
         onClick={onClick}
         disabled={disabled}
         aria-label={label}
-        className="flex h-16 w-16 items-center justify-center rounded-full border-2 text-[22px] text-zinc-50 transition active:scale-95 disabled:opacity-40"
+        className="flex items-center justify-center rounded-full border-2 text-zinc-50 transition active:scale-95 disabled:opacity-40"
         style={{
+          width: size,
+          height: size,
+          fontSize: size > 56 ? 22 : 18,
           borderColor: accent,
           background: `radial-gradient(circle at 35% 30%, ${accent}55, #0a0618 72%)`,
           boxShadow: `0 0 16px ${accent}44`,
@@ -314,26 +317,18 @@ export default function AuthPortalPanel({ onClose }) {
                 <Orb label="Concourse" glyph="←" accent="#ffd97a" onClick={onClose} />
               </div>
             </form>
-            <div className="flex flex-col items-center gap-2 text-xs">
+            <div className="flex flex-wrap items-start justify-center gap-3">
               {showResend && (
-                <button type="button" onClick={handleResend} disabled={loading} className="text-cyan-300 underline disabled:opacity-50">
-                  Didn&apos;t get the email? Send it again
-                </button>
+                <Orb size={48} glyph="↻" accent="#67e8f9" label="Didn't get the email? Send it again" disabled={loading} onClick={handleResend} />
               )}
               {mode === 'login' && (
                 <>
-                  <button type="button" onClick={() => switchMode('signup')} className="text-zinc-300">
-                    New here? <span className="underline">Create an account</span>
-                  </button>
-                  <button type="button" onClick={() => switchMode('reset')} className="text-zinc-400">
-                    Forgot your password?
-                  </button>
+                  <Orb size={48} glyph="⇄" accent="#d4d4d8" label="New here? Create an account" onClick={() => switchMode('signup')} />
+                  <Orb size={48} glyph="?" accent="#a1a1aa" label="Forgot your password?" onClick={() => switchMode('reset')} />
                 </>
               )}
               {mode !== 'login' && (
-                <button type="button" onClick={() => switchMode('login')} className="text-zinc-300">
-                  Already have an account? <span className="underline">Sign in</span>
-                </button>
+                <Orb size={48} glyph="⇄" accent="#d4d4d8" label="Already have an account? Sign in" onClick={() => switchMode('login')} />
               )}
             </div>
           </div>

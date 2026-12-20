@@ -2,7 +2,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, Suspense } from 'react';
-import Link from 'next/link';
+import OrbControlLink from '@/components/ui/OrbControlLink';
 import { useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { CREDIT_TIERS, formatBalance } from '@/lib/world-engine/economy';
@@ -100,9 +100,7 @@ function CreditsInner() {
       <div className="max-w-3xl mx-auto flex flex-col gap-8">
         <header className="border-b border-[#00f0ff] pb-4 flex justify-between items-center">
           <h1 className="text-2xl font-bold text-[#00f0ff] tracking-widest">Aether credits</h1>
-          <Link href="/world-engine/dashboard" className="text-xs text-gray-400 hover:text-[#00ffcc] transition-colors">
-            &larr; Back to dashboard
-          </Link>
+          <OrbControlLink href="/world-engine/dashboard" label="Back to dashboard" accent="#00ffcc" />
         </header>
 
         {notice && (

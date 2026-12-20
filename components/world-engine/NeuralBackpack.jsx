@@ -99,8 +99,9 @@ export default function NeuralBackpack() {
       </span>
 
       <div
-        className={`pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-black/60 backdrop-blur-sm transition-opacity duration-300 ${
-          isOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        aria-hidden={!isOpen}
+        className={`fixed inset-0 z-30 flex items-center justify-center bg-black/80 backdrop-blur-sm transition-[opacity,visibility] duration-300 ${
+          isOpen ? 'visible opacity-100 pointer-events-auto' : 'invisible opacity-0 pointer-events-none'
         }`}
       >
         <div

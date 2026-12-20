@@ -6,7 +6,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import Link from 'next/link';
+import OrbControlLink from '@/components/ui/OrbControlLink';
 import { supabase } from '@/lib/supabase';
 
 const DEFAULTS = { quality: 'high', audio_enabled: true, particle_limit: 5000, density_cap: 1.0 };
@@ -26,12 +26,24 @@ export default function SettingsPage() {
       // browser logs the failed request as a console error even though
       // the page correctly falls back to defaults. maybeSingle returns
       // { data: null, error: null } for zero rows — silent, no 406.
-      const { data, error } = await supabase
-        .from('world_engine_settings')
-        .select('quality, audio_enabled, particle_limit, density_cap')
-        .maybeSingle();
-      if (!error && data) setSettings({ ...DEFAULTS, ...data });
-      setLoading(false);
+      try {
+        const query = supabase
+          .from('world_engine_settings')
+          .select('quality, audio_enabled, particle_limit, density_cap')
+          .maybeSingle();
+        // Timeout: never sit on "Loading settings..." forever if the
+        // request hangs (all-links sweep) — defaults + honest notice.
+        const { data, error } = await Promise.race([
+          query,
+          new Promise((_, reject) => setTimeout(() => reject(new Error('settings load timed out')), 8000)),
+        ]);
+        if (!error && data) setSettings({ ...DEFAULTS, ...data });
+        else if (error) setNotice('Could not load your saved settings — showing defaults.');
+      } catch {
+        setNotice('Could not load your saved settings — showing defaults.');
+      } finally {
+        setLoading(false);
+      }
     })();
   }, []);
 
@@ -72,9 +84,7 @@ export default function SettingsPage() {
       <div className="max-w-3xl mx-auto flex flex-col gap-8">
         <header className="border-b border-[#00f0ff] pb-4 flex justify-between items-center">
           <h1 className="text-2xl font-bold text-[#00f0ff] tracking-widest">Settings</h1>
-          <Link href="/world-engine/dashboard" className="text-xs text-gray-400 hover:text-[#00ffcc] transition-colors">
-            &larr; Back to dashboard
-          </Link>
+          <OrbControlLink href="/world-engine/dashboard" label="Back to dashboard" accent="#00ffcc" />
         </header>
 
         {notice && (

@@ -14,6 +14,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import OrbControlLink from '@/components/ui/OrbControlLink';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { useEngineStore } from '@/lib/world-engine/useEngineStore';
@@ -254,15 +255,7 @@ export default function ForgeSector({ config }) {
             </h1>
             <p className="text-xs text-gray-400 mt-1">{tagline}</p>
           </div>
-          <Link
-            href="/world-engine/dashboard"
-            className="border border-gray-700 bg-black/50 hover:text-white transition-all px-4 py-2 text-xs font-bold tracking-wider"
-            style={{ '--tw': 1 }}
-            onMouseOver={(e) => (e.currentTarget.style.borderColor = accent)}
-            onMouseOut={(e) => (e.currentTarget.style.borderColor = '')}
-          >
-            &larr; Back to dashboard
-          </Link>
+          <OrbControlLink href="/world-engine/dashboard" label="Back to dashboard" accent={accent} className="self-start md:self-center" />
         </header>
 
         {notice && (

@@ -2,8 +2,13 @@
 // Nexus universe radio — persistent collapsible audio control for the launcher shell.
 //
 // Three states, one paradigm:
-//   COLLAPSED (default) — slim bottom bar: current track + play/pause + next.
+//   COLLAPSED           — slim bottom bar: current track + play/pause + next.
 //                         One tap on the track expands the library.
+//                         (Not the first-visit default any more: the bar
+//                         overlapped page controls on 91 probed routes,
+//                         so a first visit starts MINIMIZED and the
+//                         Concourse Radio tile brings it out — a stored
+//                         preference always wins. See RadioProvider.)
 //   EXPANDED            — radio library opens UPWARD above the bar as a
 //                         scrollable sheet (bottom-sheet behavior on mobile):
 //                         tap any song to play it; full transport (previous,

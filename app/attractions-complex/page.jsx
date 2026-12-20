@@ -7,14 +7,15 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import * as THREE from 'three';
 import { useRouter } from 'next/navigation';
 
 const ATTRACTIONS = [
-  { key: 'coney-island?ride=cyclone', name: 'Cyclone Coaster', icon: '🎢', color: '#e74c3c', angle: 0 },
-  { key: 'coney-island?ride=carousel', name: 'Carousel', icon: '🎠', color: '#f472b6', angle: 90 },
-  { key: 'coney-island?ride=water-slide', name: 'Water Slide', icon: '🌊', color: '#00b4d8', angle: 180 },
-  { key: 'coney-island?ride=hall-of-mirrors', name: 'Hall of Mirrors', icon: '🪞', color: '#a855f7', angle: 270 },
+  { key: 'rollercoaster', name: 'Rollercoaster', icon: '🎢', color: '#e74c3c', angle: 0 },
+  { key: 'merry-go-round', name: 'Merry-Go-Round', icon: '🎠', color: '#f472b6', angle: 90 },
+  { key: 'water-slide', name: 'Water Slide', icon: '🌊', color: '#00b4d8', angle: 180 },
+  { key: 'hall-of-mirrors', name: 'Hall of Mirrors', icon: '🪞', color: '#a855f7', angle: 270 },
 ];
 
 export default function AttractionsComplexPage() {
@@ -297,7 +298,9 @@ export default function AttractionsComplexPage() {
       )}
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', pointerEvents: 'none' }}>
         <div style={{ color: '#f8fafc', fontWeight: 800, fontSize: 18, textShadow: '0 0 18px rgba(168,85,247,0.8)' }}>🎡 ATTRACTIONS COMPLEX</div>
-        <a href="/" style={{ color: '#94a3b8', fontSize: 13, textDecoration: 'none', pointerEvents: 'auto' }}>✕ Leave</a>
+        <OrbButton fn="leave" href="/" accent={'#94a3b8'} ariaLabel="Leave" style={{ pointerEvents: 'auto' }}>
+          <OrbLabel>LEAVE</OrbLabel>
+        </OrbButton>
       </div>
       <div style={{ position: 'absolute', bottom: 16, left: 0, right: 0, zIndex: 5, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
         <div style={{ color: '#e9d5ff', fontSize: 13, background: 'rgba(20,10,40,0.75)', padding: '8px 16px', borderRadius: 999, border: '1px solid rgba(168,85,247,0.4)' }}>

@@ -131,7 +131,13 @@ function storeSourceLS(source) {
 
 export function RadioProvider({ children }) {
   const [shuffle, setShuffle] = useState(() => (typeof window === 'undefined' ? true : readLS(LS_SHUFFLE, true)));
-  const [minimized, setMinimized] = useState(() => (typeof window === 'undefined' ? false : readLS(LS_MINIMIZED, false)));
+  // Default MINIMIZED on a first visit (all-links sweep, Dec 20, 2026):
+  // the slim bar overlapped page controls on 91 of 336 probed routes.
+  // A stored preference always wins (readLS fallback only fires when
+  // the key is absent); the Concourse Radio tile un-minimizes and
+  // opens the library (RadioBar's olympus:concourse-open handler),
+  // and that choice is what gets stored from then on.
+  const [minimized, setMinimized] = useState(() => (typeof window === 'undefined' ? true : readLS(LS_MINIMIZED, true)));
   const [expanded, setExpanded] = useState(false);
   // Collaborate invite: retired with the ENCOM ritual — the station is now an
   // album, not a collaborative playlist. The card stays dormant (never shown);

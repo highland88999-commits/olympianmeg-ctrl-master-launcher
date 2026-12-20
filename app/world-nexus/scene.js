@@ -111,6 +111,7 @@ export function createWorld(canvas, cb = {}) {
   scene.add(coreLight);
 
   // ---- stars ----
+  let nexusStars;
   {
     const N = 700;
     const pos = new Float32Array(N * 3);
@@ -124,7 +125,7 @@ export function createWorld(canvas, cb = {}) {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const nexusStars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xaFC4e8, size: 1.4, sizeAttenuation: false, fog: false }));
+    nexusStars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xaFC4e8, size: 1.4, sizeAttenuation: false, fog: false }));
     nexusStars.name = 'nexus-stars';
     scene.add(nexusStars);
   }

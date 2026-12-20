@@ -219,8 +219,9 @@ export default function TrumanPage() {
       <TouchControls input={sceneRef.current?.input} visible={isTouch} bottomLift={controlsBottom} />
       {/* UNIVERSAL ATTACK orb + combat set — on foot, above the
           touch action row. */}
+      {/* Floor 162: pre-touch controlsBottom is 20, which put ATTACK at 96 — exactly on the Concourse master orb (96-152). On touch the lift already clears it. */}
       {!(hud && hud.player && hud.player.inVehicle) && (
-        <AttackOrbCombat {...combatHudProps(combat, { bottom: controlsBottom + 76, right: 20 })} />
+        <AttackOrbCombat {...combatHudProps(combat, { bottom: Math.max(controlsBottom + 76, 162), right: 20 })} />
       )}
 
     </main>

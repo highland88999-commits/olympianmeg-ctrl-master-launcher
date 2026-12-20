@@ -370,7 +370,7 @@ function DescentRig({ lat, lon, onDone }) {
 const hudBtn = {
   padding: '10px 14px',
   borderRadius: 12,
-  background: 'rgba(5,8,16,0.55)',
+  background: 'rgba(5,8,16,0.85)',
   border: '1px solid rgba(255,255,255,0.25)',
   backdropFilter: 'blur(8px)',
   color: '#f5f2ea',
@@ -515,7 +515,7 @@ function StreetHud({
         <div
           style={{
             padding: '8px 14px', borderRadius: 12,
-            background: 'rgba(5,8,16,0.55)', border: '1px solid rgba(255,215,0,0.3)',
+            background: 'rgba(5,8,16,0.85)', border: '1px solid rgba(255,215,0,0.3)',
             backdropFilter: 'blur(8px)', color: '#f5f2ea', fontSize: 13, letterSpacing: '0.14em',
           }}
         >
@@ -524,7 +524,7 @@ function StreetHud({
         <div
           style={{
             padding: '8px 14px', borderRadius: 12,
-            background: 'rgba(5,8,16,0.55)', border: '1px solid rgba(255,215,0,0.3)',
+            background: 'rgba(5,8,16,0.85)', border: '1px solid rgba(255,215,0,0.3)',
             backdropFilter: 'blur(8px)', color: '#ffd700', fontSize: 14, fontWeight: 700,
           }}
           title="Liquid gold — 1,000 per bar"
@@ -885,7 +885,7 @@ export default function ArgoPage() {
       {/* Header — hidden at street level (the street HUD takes over) */}
       {!streetActive && (
       <div className="absolute left-0 right-0 flex items-start justify-between p-4 sm:p-5 pointer-events-none" style={{ top: 'max(3.5rem, calc(env(safe-area-inset-top) + 3rem))' }}>
-        <div className="relative overflow-hidden bg-black/60 backdrop-blur-sm px-4 py-3 border-l-2 border-amber-400/80 max-w-[78vw]">
+        <div className="relative overflow-hidden bg-black/80 backdrop-blur-sm px-4 py-3 border-l-2 border-amber-400/80 max-w-[78vw]">
           <HermesPanelTexture opacity={0.12} />
           <div className="text-[10px] sm:text-[11px] tracking-[0.3em] uppercase text-amber-300/90">
             Fleet Command

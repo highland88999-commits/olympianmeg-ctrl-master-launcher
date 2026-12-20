@@ -13,7 +13,6 @@ import { NYC_BOROUGHS, NYC_RESEARCH } from '@/lib/nyc/city';
 import { SUBWAY_LINES, SUBWAY_STATIONS, TRUNK_COLOURS, builtStations } from '@/lib/nyc/subway';
 import { FARE } from '@/lib/nyc/subway-ride';
 import { useHorseMount, HorseOrbs } from '@/components/horse/HorseMount';
-import { nearNycPortal } from '@/lib/coney-island/park';
 
 const NycScene = dynamic(() => import('@/components/nyc/NycScene'), { ssr: false });
 const ACCENT = '#f5b81e';
@@ -46,10 +45,6 @@ export default function NewYorkCityPage() {
     if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {});
   }, []);
   const horse = useHorseMount();
-  // Coney Island gate: the Wonder Wheel landmark in Brooklyn is the
-  // portal into the amusement park (Merlin, Dec 16 2026).
-  const nearConey = !!(transitState && typeof transitState.x === 'number'
-    && nearNycPortal(transitState.x, transitState.z));
   const combat = useCombatMode({
     realm: 'new-york-city',
     onFire: (profile) => (fireRef.current ? fireRef.current(profile) : { hit: false }),
@@ -172,8 +167,7 @@ export default function NewYorkCityPage() {
                 Find a green-iron subway entrance with globe lamps, walk down through the
                 turnstiles, and ride — BOARD and EXIT orbs appear at the platform. Joystick
                 walks, drag looks, FLY rises over the skyline, the horse orb summons your
-                horse. Down in Brooklyn the Wonder Wheel gate at Coney Island
-                portals into the amusement park — walk up and tap CONEY. Everything solid is visible, the city streams by region, and it never
+                horse. Everything solid is visible, the city streams by region, and it never
                 ends — no walls anywhere.
               </p>
             </>
@@ -183,6 +177,11 @@ export default function NewYorkCityPage() {
       <div style={{ position: 'absolute', left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 104px)', zIndex: 6 }}>
         <WalkJoystick size={118} onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }} />
       </div>
+      {/* Mode column stands down in combat (mega-city pattern): the
+          combat cluster anchored at bottom 162 spans up to ~378 and
+          would sit on this column (bottom 236+). Leaving combat via
+          the ATTACK toggle-out brings the column back. */}
+      {!combat.combatOn && (
       <div style={{ position: 'absolute', right: 10, bottom: 'calc(env(safe-area-inset-bottom,0px) + 236px)',
         display: 'flex', flexDirection: 'column', gap: 10, zIndex: 6 }}>
         <OrbButton accent={ACCENT} active={mode === 'fly'} ariaLabel="Toggle fly" onClick={toggleMode}>
@@ -207,13 +206,6 @@ export default function NewYorkCityPage() {
           <OrbLabel>LEAVE</OrbLabel>
         </OrbButton>
       </div>
-      {nearConey && !(transitState && (transitState.canBoard || transitState.canExit)) && (
-        <OrbButton accent={ACCENT} href="/coney-island"
-          ariaLabel="Enter Coney Island amusement park through the Wonder Wheel gate"
-          style={{ position: 'absolute', left: 16,
-            bottom: 'calc(env(safe-area-inset-bottom,0px) + 304px)', zIndex: 6 }}>
-          <OrbLabel>CONEY</OrbLabel>
-        </OrbButton>
       )}
       {transitState && (transitState.canBoard || transitState.canExit) && (
         <OrbButton accent={ACCENT} ariaLabel={transitState.canExit ? 'Exit train' : 'Board train'}
@@ -225,7 +217,8 @@ export default function NewYorkCityPage() {
       )}
       <HorseOrbs horse={horse} accent={ACCENT}
         style={{ left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 238px)' }} />
-      <AttackOrbCombat {...combatHudProps(combat, { bottom: 104, right: 16 })} />
+      {/* bottom 162: 104 sat on the Concourse master orb (96-152). */}
+      <AttackOrbCombat {...combatHudProps(combat, { bottom: 162, right: 16 })} />
     </main>
   );
 }

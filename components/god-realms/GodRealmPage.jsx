@@ -719,9 +719,15 @@ export default function GodRealmPage({ god }) {
             </OrbButton>
           </div>
         )}
+        {/* bottom 162, not 96: 96 is the Concourse master orb's home
+              (bottom 96-152, right 18) — HORSE sat exactly on it in all
+              24 god realms + Apollo (all-links sweep). 162 clears the
+              master orb by 10px, same slot ControlsCore's JUMP uses;
+              the left side is the joystick, so the column stays right.
+              The master orb itself is never moved (standing law). */}
         {!entering && (
           <HorseOrbs horse={horse} accent={accent}
-            style={{ right: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 96px)' }} />
+            style={{ right: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 162px)' }} />
         )}
         {infoHidden && !entering && (
           <div className="absolute right-4 top-4 z-30">

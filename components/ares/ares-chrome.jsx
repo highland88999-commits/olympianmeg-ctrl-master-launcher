@@ -57,7 +57,7 @@ export function AresBackdrop({ src, strength = 0.42, scrimTop = 0.82, scrimBotto
 export function AresPanel({ className = '', style = {}, children, tileOpacity = 0.32 }) {
   return (
     <div
-      className={`relative overflow-hidden rounded-xl border border-red-900/40 bg-black/60 backdrop-blur-sm ${className}`}
+      className={`relative overflow-hidden rounded-xl border border-red-900/40 bg-black/85 backdrop-blur-sm ${className}`}
       style={style}
     >
       <div

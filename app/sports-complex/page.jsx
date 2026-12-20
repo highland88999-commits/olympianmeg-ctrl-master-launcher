@@ -1168,7 +1168,9 @@ export default function SportsComplexPage() {
       )}
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', pointerEvents: 'none' }}>
         <div style={{ fontWeight: 800, fontSize: 18, background: 'linear-gradient(180deg,#fde68a,#f59e0b 55%,#b45309)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>{"Ω OMEGA OLYMPIA'S"}</div>
-        <a href="/" style={{ color: '#94a3b8', fontSize: 13, textDecoration: 'none', pointerEvents: 'auto', paddingRight: 76 }}>✕ Leave</a>
+        <OrbButton fn="leave" href="/" accent={ACCENT} ariaLabel="Leave" style={{ pointerEvents: 'auto', marginRight: 64 }}>
+          <OrbLabel>LEAVE</OrbLabel>
+        </OrbButton>
       </div>
       {/* Fullscreen orb — the very top right (circle-orb law). */}
       <OrbButton fn={isFullscreen ? 'fullscreen-exit' : 'fullscreen'} accent={ACCENT}

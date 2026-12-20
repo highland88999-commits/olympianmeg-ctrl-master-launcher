@@ -28,7 +28,7 @@ const CSS = `
 .wx-mono { font-family: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace; }
 .wx-frame {
   position: relative; border-radius: 16px; overflow: hidden;
-  background: rgba(15, 15, 25, 0.45); backdrop-filter: blur(12px);
+  background: rgba(15, 15, 25, 0.8); backdrop-filter: blur(12px);
   border: 1px solid rgba(249, 115, 22, 0.45);
   box-shadow: 0 0 20px rgba(249,115,22,0.25), inset 0 0 20px rgba(255,215,0,0.08), 0 0 50px rgba(249,115,22,0.08);
   transition: box-shadow 0.3s ease-in-out;
@@ -258,7 +258,7 @@ export default function WasteExtractionPage() {
         <p className="mt-4 text-xs text-white/55 text-center max-w-xl">{feed.desc}</p>
 
         {/* control deck */}
-        <div className="wx-tex mt-5 w-full max-w-3xl rounded-xl border border-[rgba(249,115,22,0.25)] bg-black/60 backdrop-blur p-4">
+        <div className="wx-tex mt-5 w-full max-w-3xl rounded-xl border border-[rgba(249,115,22,0.25)] bg-black/80 backdrop-blur p-4">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {FEEDS.map((f) => (
               <button

@@ -6,6 +6,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import * as THREE from 'three';
 import WalkJoystick from '@/components/world/WalkJoystick';
 import { createRacket, stepRacket, serveRacket, courtDims, formatScore } from '@/lib/sports/tennis.js';
@@ -390,7 +391,9 @@ export default function TennisPage() {
       style={{ position: 'relative', width: '100%', height: '100dvh', overflow: 'hidden', background: '#1a4d1a', userSelect: 'none', WebkitUserSelect: 'none', touchAction: 'none' }}>
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', pointerEvents: 'none' }}>
         <div style={{ color: '#f8fafc', fontWeight: 800, fontSize: 18 }}>🎾 TENNIS</div>
-        <a href="/" style={{ color: '#94a3b8', fontSize: 13, textDecoration: 'none', pointerEvents: 'auto', paddingRight: 76 }}>✕ Leave</a>
+        <OrbButton fn="leave" href="/" accent={'#94a3b8'} ariaLabel="Leave" style={{ pointerEvents: 'auto', marginRight: 64 }}>
+          <OrbLabel>LEAVE</OrbLabel>
+        </OrbButton>
       </div>
       <div style={{ position: 'absolute', top: 44, left: 12, zIndex: 5, pointerEvents: 'none', background: 'rgba(15,23,42,0.85)', color: '#f8fafc', padding: '5px 12px', borderRadius: 999, fontSize: 14, fontWeight: 800 }}>{hud.scoreText || '0–0 · 0–0 · 0–0'}</div>
       {hud.message && !hud.winner && (

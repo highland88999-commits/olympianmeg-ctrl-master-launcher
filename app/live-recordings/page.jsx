@@ -33,6 +33,16 @@ import {
 const ACCEPT = ['video/mp4', 'video/quicktime', 'video/webm'];
 const MAX_BYTES = 100 * 1024 * 1024;
 
+// A hung Supabase request must land on the honest error/empty states
+// below, never on "Loading recordings…" forever (all-links sweep:
+// the probe's network path hung and the loader never resolved).
+function withTimeout(promise, ms = 10000) {
+  return Promise.race([
+    Promise.resolve(promise),
+    new Promise((_, reject) => setTimeout(() => reject(new Error('request timed out')), ms)),
+  ]);
+}
+
 // --- DIONYSUS interior treatment: SVG glyph system + styled loading ---
 const LR_BG = '/images/live-recordings/bg.webp';
 const LR_TILE = '/images/shared/magenta-marble-tile.webp';
@@ -142,14 +152,14 @@ export default function LiveRecordingsPage() {
     setLoading(true);
     setError('');
     try {
-      const { data: { session } } = await supabase.auth.getSession();
+      const { data: { session } } = await withTimeout(supabase.auth.getSession());
       setUser(session?.user || null);
 
       // Viewer language: the signed-in user's profile column wins over
       // the guest localStorage value (already set as the initial state).
       if (session?.user?.id) {
         try {
-          const mine = await fetchMyPersonalProfile(session.user.id);
+          const mine = await withTimeout(fetchMyPersonalProfile(session.user.id));
           if (mine && mine.preferred_language) {
             setViewerLang(resolvePreferredLanguage({
               profileLang: mine.preferred_language,
@@ -159,33 +169,37 @@ export default function LiveRecordingsPage() {
         } catch { /* keep the guest/local default */ }
       }
 
-      const { data, error: qerr } = await supabase
+      const { data, error: qerr } = await withTimeout(supabase
         .from('live_recordings')
         .select('id,user_id,title,video_url,thumbnail_url,tiktok_handle,created_at,view_count,likes_count')
         .order('created_at', { ascending: false })
-        .limit(100);
+        .limit(100));
       if (qerr) throw qerr;
       const list = sortNewestFirst(data || []);
       setRows(list);
+      // The feed itself is loaded — profile/likes enrichment below
+      // must not keep the loader up if it is slow.
+      setLoading(false);
 
       // Poster identity: display name + current handle fallback, from the
       // personal profile rows (public.user_profiles).
       const userIds = [...new Set(list.map((r) => r.user_id))];
       if (userIds.length) {
-        const { data: profs } = await supabase
+        const { data: profs } = await withTimeout(supabase
           .from('user_profiles')
           .select('user_id,display_name,username')
           .in('user_id', userIds)
-          .eq('type', 'personal');
+          .eq('type', 'personal')).catch(() => ({ data: [] }));
         const map = {};
         // Try to also get current tiktok_handle; tolerate missing column.
         let withHandles = profs || [];
         try {
-          const { data: hd } = await supabase
+          if (!withHandles.length) throw new Error('no profiles to enrich');
+          const { data: hd } = await withTimeout(supabase
             .from('user_profiles')
             .select('user_id,tiktok_handle')
             .in('user_id', userIds)
-            .eq('type', 'personal');
+            .eq('type', 'personal'));
           const hm = {};
           (hd || []).forEach((h) => { hm[h.user_id] = h.tiktok_handle; });
           withHandles = (profs || []).map((p) => ({ ...p, tiktok_handle: hm[p.user_id] }));
@@ -195,10 +209,10 @@ export default function LiveRecordingsPage() {
       }
 
       if (session?.user) {
-        const { data: likes } = await supabase
+        const { data: likes } = await withTimeout(supabase
           .from('recording_likes')
           .select('recording_id')
-          .eq('user_id', session.user.id);
+          .eq('user_id', session.user.id)).catch(() => ({ data: [] }));
         setMyLikes(new Set((likes || []).map((l) => l.recording_id)));
       }
     } catch (e) {
@@ -380,7 +394,14 @@ export default function LiveRecordingsPage() {
           )}
 
           {loading && <LrLoader text="Loading recordings…" />}
-          {error && <p className="lr-err">{error}</p>}
+          {error && (
+            <div>
+              <p className="lr-err">{error}</p>
+              {!loading && (
+                <button type="button" className="lr-btn" onClick={load}>Try again</button>
+              )}
+            </div>
+          )}
           {!loading && !error && rows.length === 0 && (
             <div className="lr-panel">
               <p className="lr-big">No recordings yet.</p>

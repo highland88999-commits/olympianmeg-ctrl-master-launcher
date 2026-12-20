@@ -1696,10 +1696,10 @@ export function createWorld(canvas, cb) {
   // The hemisphere is kept: the day/night refresh drives its
   // intensity from the shared law's palette.
   const hemiLight = new THREE.HemisphereLight(0xbfe3ff, 0x6fae5f, 0.85);
-  world.add(hemiLight);
+  scene.add(hemiLight);
   const sunLight = new THREE.DirectionalLight(0xfff2dd, 1.6);
   sunLight.position.set(220, 320, 140);
-  world.add(sunLight);
+  scene.add(sunLight);
 
   // Day/night (Merlin, 2026-11-14): ask once for the walker's
   // place (real location when granted, Sydney when not — the

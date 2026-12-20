@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { IcBolt, IcCloudRain, IcPause, IcPlay } from "@/app/artemis-ui/icons";
 import {
   mulberry32,
@@ -250,9 +251,9 @@ export default function LightningBoltPage() {
         <button style={{ ...btn, flex: 1, minWidth: 130 }} onClick={() => setRainOn(!rainOn)} aria-pressed={rainOn}>
           <IcCloudRain /><span>RAIN {rainOn ? "ON" : "OFF"}</span>
         </button>
-        <button style={btn} onClick={() => setPaused(!paused)} aria-label={paused ? "Resume" : "Pause"}>
-          {paused ? <IcPlay /> : <IcPause />}<span>{paused ? "Resume" : "Pause"}</span>
-        </button>
+        <OrbButton accent="#9adcff" ariaLabel={paused ? "Resume" : "Pause"} onClick={() => setPaused(!paused)} style={{ alignSelf: 'center' }}>
+          {paused ? <IcPlay /> : <IcPause />}<OrbLabel>{paused ? "RESUME" : "PAUSE"}</OrbLabel>
+        </OrbButton>
         <div style={{ ...btn, display: "flex", alignItems: "center", gap: 10, flex: 2, minWidth: 200 }}>
           <span style={lbl}>Fury</span>
           <input type="range" min={0.1} max={1} step={0.01} value={intensity}

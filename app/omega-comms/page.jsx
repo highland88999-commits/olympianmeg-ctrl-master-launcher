@@ -16,7 +16,7 @@
 // the parent's call. The page is reachable at /omega-comms today.
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { BackButton } from "@/components/ui";
 import { supabase } from "@/lib/supabase";
 import { OMEGA_COMMS_REPO_ID, usernameMapFromProfiles } from "@/lib/omega-comms/core";
 import OmegaCommsPanel from "@/components/omega-comms/OmegaCommsPanel";
@@ -76,9 +76,7 @@ export default function OmegaCommsPage() {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col gap-4 px-4 py-5 sm:px-6">
       <div className="flex flex-wrap items-center gap-3">
-        <Link href="/" className="page-back">
-          ← Back
-        </Link>
+        <BackButton label="Back" href="/" />
         <div className="min-w-0">
           <h1 className="text-xl font-bold tracking-wide text-white">Omega Comms</h1>
           <p className="text-sm text-white/60">

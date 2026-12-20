@@ -1,93 +1,184 @@
-// Excalibur — "the sword in the stone" pocket universe.
-// Port of highland88999-commits/Excalibur. Cinematic flow: tap to begin,
-// tap to approach the stone, then touch-and-hold the sword to prove your
-// worth. On success the sword rises and the champion banner appears.
 "use client";
 
-import { useEffect, useRef, useState } from 'react';
-import { BackButton } from '@/components/ui';
-import { AresButton } from '@/components/ares/ares-chrome';
+// Excalibur — CAMELOT (Merlin, Dec 19 2026): open-world Camelot,
+// Knights of the Round Table. Walk the courtyard with the true
+// joystick, swipe to look (eases back), meet Arthur's knights and
+// Merlin, hold the PULL orb at the stone to draw Excalibur —
+// knighted on the spot, sword into the backpack (300% damage,
+// shoots lightning at distance through the universal ATTACK orb,
+// here and in every realm). INFO fades after 7 s, FULL top-right,
+// plain circle orbs with labels, no overlaps.
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import ControlsCore from '@/components/world/ControlsCore';
+import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
+import { useCombatMode, combatHudProps } from '@/components/combat/useCombatMode';
+import BackpackHud from '@/components/backpack/BackpackHud';
 import { fx, unlockFx } from '@/lib/fx';
 import { supabase } from '@/lib/supabase';
 import { grantAchievement } from '@/lib/achievements/award';
 import AchievementBanner from '@/components/achievements/AchievementBanner';
+import { equippedWeaponEntry } from '@/lib/backpack/backpack';
+import { updateBackpack, useBackpack } from '@/lib/backpack/store';
+import {
+  KNIGHT_STORAGE_KEY,
+  KNIGHT_TITLE,
+  grantExcalibur,
+  hasExcalibur,
+  isExcaliburEntry,
+  knightRecord,
+  parseKnightRecord,
+} from '@/lib/excalibur/core';
+import { playKnighting, startPullRumble } from '@/lib/excalibur/sound';
 import { createMachine, STATES } from './stateMachine.js';
-import { createExcaliburScene } from './scene.js';
+import { createCamelotScene } from './scene.js';
 
-const RING_C = 2 * Math.PI * 52; // progress ring circumference (r=52)
-
-const COPY = {
-  [STATES.IDLE]: { title: 'SWORD IN THE STONE', sub: 'Tap to begin' },
-  [STATES.APPROACH]: { title: 'SWORD IN THE STONE', sub: 'Tap to approach the stone' },
-  [STATES.ENTERING]: { title: '', sub: '' },
-  [STATES.INSIDE]: { title: '', sub: 'Touch the sword and hold on to prove your worth' },
-  [STATES.PULLING]: { title: '', sub: 'Hold on…' },
-  [STATES.CHAMPION]: { title: 'The sword is yours', sub: 'The champion has arrived.' },
+const ACCENT = '#c9a227';
+const orb = {
+  width: 56, height: 56, borderRadius: '50%', display: 'flex',
+  flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+  background: 'rgba(24,18,4,0.78)', border: `1px solid ${ACCENT}`,
+  color: '#ffe9a8', fontSize: 9, letterSpacing: 1, fontWeight: 700,
+  cursor: 'pointer', textDecoration: 'none', zIndex: 12,
+  WebkitTapHighlightColor: 'transparent', touchAction: 'manipulation',
 };
 
 export default function ExcaliburPage() {
   const canvasRef = useRef(null);
-  const mountRef = useRef(null);
   const sceneRef = useRef(null);
   const machineRef = useRef(null);
+  const moveRef = useRef({ x: 0, y: 0 });
+  const jumpRef = useRef(false);
   const holdingRef = useRef(false);
   const pullRafRef = useRef(0);
-  const ringFgRef = useRef(null);
-  const lastPctRef = useRef(-1);
+  const rumbleRef = useRef(null);
+  const knightedRef = useRef(false);
 
-  const [phase, setPhase] = useState(STATES.IDLE);
-  const [reducedMotion, setReducedMotion] = useState(false);
-  const [bannerDismissed, setBannerDismissed] = useState(false);
+  const backpackRecord = useBackpack();
+  const hasSword = hasExcalibur(backpackRecord);
+  const swordEquipped = isExcaliburEntry(equippedWeaponEntry(backpackRecord));
 
-  const [celebrateKey, setCelebrateKey] = useState(null); // achievement celebration
+  const [phase, setPhase] = useState(STATES.EXPLORING);
+  const [knighted, setKnighted] = useState(false);
+  const [nearStone, setNearStone] = useState(false);
+  const [nearNpc, setNearNpc] = useState(null);
+  const [pullPct, setPullPct] = useState(0);
+  const [banner, setBanner] = useState(false);
+  const [info, setInfo] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [hp, setHp] = useState(100);
+  const [celebrateKey, setCelebrateKey] = useState(null);
 
-  // Fire-and-forget achievement grant. Signed-in users only (guests earn
-  // nothing server-side); the banner shows only when the server confirms
-  // a fresh award (awarded=false means already held — no repeat celebration).
-  const getToken = async () => {
+  const combat = useCombatMode({
+    realm: 'excalibur',
+    onFire: (profile) => (sceneRef.current ? sceneRef.current.fire(profile) : { hit: false }),
+    onJump: () => { jumpRef.current = true; },
+  });
+
+  // Fire-and-forget achievement grant (existing wiring, kept):
+  // signed-in only, banner only on a fresh server-confirmed award.
+  const award = useCallback((key) => {
+    (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        const token = data?.session?.access_token || null;
+        const r = await grantAchievement(key, async () => token);
+        if (r && r.awarded) setCelebrateKey((cur) => cur ?? key);
+      } catch { /* guests earn nothing server-side */ }
+    })();
+  }, []);
+
+  const persistKnighting = useCallback(() => {
+    // Title: device copy now, account copy via the backpack entry
+    // (meta.title) which the store syncs to the profile.
     try {
-      const { data } = await supabase.auth.getSession();
-      return data?.session?.access_token || null;
-    } catch { return null; }
-  };
-  const award = (key) => {
-    grantAchievement(key, getToken).then((r) => {
-      if (r && r.awarded) setCelebrateKey((cur) => cur ?? key);
-    }).catch(() => {});
-  };
-  // NOTE: there is no duel mode in this game — the sword-pull IS the worth
-  // trial, so the plan's "duel win" maps to drawing the sword (CHAMPION).
-  // Worthy + Stone Shaker both fire on a successful pull; High King counts
-  // consecutive successful pulls (a failed pull resets the streak).
+      localStorage.setItem(KNIGHT_STORAGE_KEY, JSON.stringify(knightRecord(Date.now())));
+    } catch { /* private mode: the pack still carries it */ }
+    updateBackpack((rec) => grantExcalibur(rec).record);
+  }, []);
 
   useEffect(() => {
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    setReducedMotion(mq.matches);
-    // unlock FX on first gesture (deep links may land here without the hub)
     const unlock = () => unlockFx();
     window.addEventListener('pointerdown', unlock, { once: true });
     window.addEventListener('keydown', unlock, { once: true });
-    const machine = createMachine();
+    let deviceKnight = null;
+    try {
+      deviceKnight = parseKnightRecord(localStorage.getItem(KNIGHT_STORAGE_KEY));
+    } catch { /* private mode */ }
+    const startsKnighted = !!deviceKnight;
+    knightedRef.current = startsKnighted;
+    setKnighted(startsKnighted);
+    const machine = createMachine({ knighted: startsKnighted });
     machineRef.current = machine;
-    const scene = createExcaliburScene(canvasRef.current, {
-      reducedMotion: mq.matches,
-      onZoomComplete: () => {
-        machine.zoomComplete();
+    setPhase(machine.getState());
+    const scene = createCamelotScene(canvasRef.current, {
+      moveRef,
+      jumpRef,
+      reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+      onNearStone: (near) => {
+        setNearStone(near);
+        machine.setNearStone(near);
         setPhase(machine.getState());
-        fx.checkpoint(); // arrived at the stone: soft chime
       },
+      onNearNpc: (npc) => setNearNpc(npc),
+      onCeremonyDone: () => {
+        machine.ceremonyDone();
+        setPhase(machine.getState());
+        setBanner(true);
+      },
+      onPlayerHp: (value) => setHp(value),
     });
     sceneRef.current = scene;
+    if (startsKnighted) scene.setKnighted(true);
+    const onFullscreenChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFullscreenChange);
     return () => {
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
       cancelAnimationFrame(pullRafRef.current);
+      if (rumbleRef.current) rumbleRef.current.stop();
       scene.dispose();
       sceneRef.current = null;
     };
   }, []);
 
-  // Worthiness loop: runs only while pulling.
+  // The pack is the authority: if the account sync lands after
+  // mount holding Excalibur, the traveller is knighted — stone
+  // stands empty, title shows, no pull needed.
+  useEffect(() => {
+    if (hasSword && !knightedRef.current) {
+      knightedRef.current = true;
+      setKnighted(true);
+      if (machineRef.current) {
+        machineRef.current.markKnighted();
+        setPhase(machineRef.current.getState());
+      }
+      if (sceneRef.current) sceneRef.current.setKnighted(true);
+      try {
+        if (!parseKnightRecord(localStorage.getItem(KNIGHT_STORAGE_KEY))) {
+          localStorage.setItem(KNIGHT_STORAGE_KEY, JSON.stringify(knightRecord(Date.now())));
+        }
+      } catch { /* private mode */ }
+    }
+  }, [hasSword]);
+
+  useEffect(() => {
+    if (sceneRef.current) sceneRef.current.setSwordEquipped(swordEquipped);
+  }, [swordEquipped]);
+
+  useEffect(() => {
+    if (!info) return undefined;
+    const id = setTimeout(() => setInfo(false), 7000);
+    return () => clearTimeout(id);
+  }, [info]);
+
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen();
+  };
+
+  // ── The pull ─────────────────────────────────────────────────
   const stopPullLoop = () => cancelAnimationFrame(pullRafRef.current);
   const startPullLoop = () => {
     stopPullLoop();
@@ -100,19 +191,19 @@ export default function ExcaliburPage() {
       last = now;
       const next = machine.update(dt, holdingRef.current);
       const w = machine.getWorthiness();
-      scene.setWorthiness(w);
-      const pct = Math.round(w * 100);
-      if (pct !== lastPctRef.current) {
-        lastPctRef.current = pct;
-        if (ringFgRef.current) {
-          ringFgRef.current.style.strokeDashoffset = String(RING_C * (1 - w));
-        }
-      }
-      if (next === STATES.CHAMPION) {
-        scene.triggerChampion();
-        scene.setPulling(false);
-        setPhase(STATES.CHAMPION);
-        fx.gameWin(); // the sword is yours: full fanfare
+      scene.setPulling(next === STATES.PULLING, w);
+      if (rumbleRef.current) rumbleRef.current.set(w);
+      setPullPct(Math.round(w * 100));
+      if (next === STATES.CEREMONY) {
+        holdingRef.current = false;
+        if (rumbleRef.current) { rumbleRef.current.stop(); rumbleRef.current = null; }
+        knightedRef.current = true;
+        setKnighted(true);
+        setPhase(next);
+        persistKnighting();
+        scene.triggerCeremony();
+        playKnighting();
+        fx.gameWin();
         award('excalibur-worthy');
         award('excalibur-stone-shaker');
         try {
@@ -120,202 +211,194 @@ export default function ExcaliburPage() {
           const streak = (Number(localStorage.getItem(STREAK_KEY)) || 0) + 1;
           localStorage.setItem(STREAK_KEY, String(streak));
           if (streak >= 5) award('excalibur-high-king');
-        } catch { /* private mode: streak just doesn't persist */ }
-        return; // loop ends
+        } catch { /* private mode */ }
+        return;
       }
       if (next !== STATES.PULLING) {
-        scene.setPulling(false);
+        if (rumbleRef.current) { rumbleRef.current.stop(); rumbleRef.current = null; }
+        scene.setPulling(false, 0);
+        setPullPct(0);
         setPhase(next);
-        fx.menuClose(); // worthiness faded: soft settle back to the stone
+        fx.menuClose();
         try { localStorage.setItem('olympus:achievements:streak:excalibur', '0'); } catch { /* private mode */ }
-        return; // worthiness decayed to zero -> back inside
+        return;
       }
       pullRafRef.current = requestAnimationFrame(tick);
     };
     pullRafRef.current = requestAnimationFrame(tick);
   };
 
-  const handleOverlayTap = () => {
+  const pullDown = (e) => {
+    e.preventDefault();
     const machine = machineRef.current;
-    const scene = sceneRef.current;
-    if (!machine || !scene) return;
-    const before = machine.getState();
-    machine.tap();
-    const after = machine.getState();
-    if (after !== before) {
-      if (after === STATES.ENTERING) scene.beginZoom();
-      fx.tap(); // intro advance: tiny tick
-      setPhase(after);
-    }
+    if (!machine || machine.getState() !== STATES.AT_STONE) return;
+    machine.beginPull();
+    holdingRef.current = true;
+    setPhase(STATES.PULLING);
+    setPullPct(0);
+    rumbleRef.current = startPullRumble();
+    fx.tap();
+    startPullLoop();
+  };
+  const pullUp = () => { holdingRef.current = false; };
+
+  const reclaim = () => {
+    persistKnighting();
+    fx.gameWin();
+    setBanner(true);
   };
 
-  const handleCanvasDown = (e) => {
-    const machine = machineRef.current;
-    const scene = sceneRef.current;
-    if (!machine || !scene || machine.getState() !== STATES.INSIDE) return;
-    const x = e.clientX ?? (e.touches && e.touches[0] && e.touches[0].clientX);
-    const y = e.clientY ?? (e.touches && e.touches[0] && e.touches[0].clientY);
-    if (x == null || y == null) return;
-    if (scene.hitSword(x, y)) {
-      machine.beginPull();
-      scene.setPulling(true);
-      holdingRef.current = true;
-      lastPctRef.current = -1;
-      setPhase(STATES.PULLING);
-      fx.tap(); // gripped the sword: tiny tick
-      startPullLoop();
-    }
-  };
-
-  const handleRelease = () => {
-    holdingRef.current = false;
-  };
-
-  const copy = COPY[phase] || COPY[STATES.IDLE];
-  const showOverlay = phase === STATES.IDLE || phase === STATES.APPROACH;
-  const showHint = phase === STATES.INSIDE;
-  const showRing = phase === STATES.PULLING;
-  const showBanner = phase === STATES.CHAMPION && !bannerDismissed;
+  const showPull = !knighted && nearStone
+    && (phase === STATES.AT_STONE || phase === STATES.PULLING);
+  const showReclaim = knighted && !hasSword && nearStone;
+  const npcLine = nearNpc
+    ? (nearNpc.id === 'merlin' && knighted ? nearNpc.knightedLine : nearNpc.line)
+    : null;
 
   return (
-    <div ref={mountRef} className="fixed inset-0 bg-[#010103] overflow-hidden select-none" style={{ touchAction: 'none' }}>
+    <div style={{ position: 'fixed', inset: 0, background: '#87bfe8', overflow: 'hidden' }}>
       <canvas
         ref={canvasRef}
-        className="absolute inset-0 w-full h-full block outline-none"
-        onPointerDown={handleCanvasDown}
-        onPointerUp={handleRelease}
-        onPointerCancel={handleRelease}
-        onPointerLeave={handleRelease}
-        aria-label="Excalibur, the sword in the stone. An interactive 3D scene."
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', touchAction: 'none' }}
+        aria-label="Camelot. Open world: the Round Table, the knights, and Excalibur in the stone."
       />
 
-      {/* Back */}
-      <BackButton label="Worlds" />
+      <a href="/" style={{ ...orb, position: 'absolute', top: 12, left: 12 }} aria-label="Leave Camelot for the worlds hub">
+        <span style={{ fontSize: 17 }}>🏰</span><span>ESCAPE</span>
+      </a>
 
-      {/* Intro overlay */}
-      {showOverlay && (
+      {/* INFO + backpack, top-left stack below the back orb. */}
+      <div style={{ position: 'absolute', top: 84, left: 12, display: 'flex', flexDirection: 'column', gap: 10, zIndex: 12 }}>
+        <button type="button" style={orb} aria-label="Toggle information"
+          aria-pressed={info} onClick={() => setInfo((v) => !v)}>
+          <span style={{ fontSize: 17 }}>i</span><span>INFO</span>
+        </button>
+        <BackpackHud realm="excalibur" realmLabel="Camelot" combatApplies docked
+          displayNote="Excalibur: 300% damage, shoots lightning at distance." />
+      </div>
+
+      {/* Title + HP, top-centre, clear of the fullscreen orb. */}
+      <div style={{
+        position: 'absolute', top: 12, left: '50%', transform: 'translateX(-50%)',
+        zIndex: 11, pointerEvents: 'none', textAlign: 'center',
+        background: 'rgba(24,18,4,0.72)', border: `1px solid ${ACCENT}`,
+        borderRadius: 999, padding: '6px 16px', color: '#ffe9a8',
+        fontSize: 12, letterSpacing: 1.5, fontWeight: 700, whiteSpace: 'nowrap',
+      }}>
+        {knighted ? `⚔ ${KNIGHT_TITLE.toUpperCase()}` : 'CAMELOT'} · HP {hp}
+      </div>
+
+      {info && (
+        <div role="note" style={{
+          position: 'absolute', top: 56, left: '50%', transform: 'translateX(-50%)',
+          width: 'min(340px, 74vw)', zIndex: 11, pointerEvents: 'none',
+          background: 'rgba(24,18,4,0.85)', border: `1px solid ${ACCENT}`,
+          borderRadius: 14, padding: '10px 14px', color: '#f7ead0',
+          fontSize: 13, lineHeight: 1.45, textAlign: 'center',
+        }}>
+          <b style={{ letterSpacing: 2 }}>CAMELOT</b><br />
+          Joystick to walk · swipe to look. Arthur and the Knights of
+          the Round Table hold court north; Merlin waits by the stone.
+          {knighted
+            ? ' Excalibur is yours: 300% damage, lightning at distance — ATTACK orb. Raiders patrol beyond the walls.'
+            : ' Stand at the stone and hold PULL to draw Excalibur and be knighted.'}
+        </div>
+      )}
+
+      {npcLine && !info && (
+        <div role="note" style={{
+          position: 'absolute', top: 56, left: '50%', transform: 'translateX(-50%)',
+          width: 'min(340px, 74vw)', zIndex: 11, pointerEvents: 'none',
+          background: 'rgba(16,20,36,0.85)', border: '1px solid rgba(160,200,255,0.6)',
+          borderRadius: 14, padding: '10px 14px', color: '#e6f0ff',
+          fontSize: 13, lineHeight: 1.45, textAlign: 'center',
+        }}>
+          <b style={{ letterSpacing: 1.5 }}>{nearNpc.name}</b><br />“{npcLine}”
+        </div>
+      )}
+
+      {banner && (
+        <div style={{
+          position: 'absolute', top: '22%', left: 0, right: 0, zIndex: 20,
+          textAlign: 'center', pointerEvents: 'none', padding: '0 20px',
+        }}>
+          <div style={{
+            fontSize: 'clamp(1.3rem, 5.5vw, 2.4rem)', letterSpacing: '0.22em',
+            color: '#fff7dd', textShadow: '0 0 18px rgba(201,162,39,0.95), 0 2px 10px rgba(0,0,0,0.7)',
+            fontWeight: 800,
+          }}>
+            ⚔ KNIGHTED ⚔
+          </div>
+          <div style={{ marginTop: 8, color: '#ffe9a8', fontSize: 14, letterSpacing: 1.5, textShadow: '0 1px 6px rgba(0,0,0,0.8)' }}>
+            {KNIGHT_TITLE} — Excalibur is in your backpack, equipped.
+            300% damage · lightning at distance.
+          </div>
+          <button type="button" onClick={() => setBanner(false)}
+            style={{ ...orb, width: 72, height: 72, margin: '16px auto 0', pointerEvents: 'auto', fontSize: 10 }}>
+            <span style={{ fontSize: 20 }}>⚔</span><span>RISE</span>
+          </button>
+        </div>
+      )}
+
+      {showPull && (
         <button
-          onClick={handleOverlayTap}
-          className="absolute inset-0 z-20 flex flex-col items-center justify-center text-center excalibur-landing cursor-pointer"
-          style={{ touchAction: 'manipulation' }}
-          aria-label={copy.sub}
+          type="button"
+          aria-label="Hold to pull Excalibur from the stone"
+          onPointerDown={pullDown}
+          onPointerUp={pullUp}
+          onPointerCancel={pullUp}
+          onPointerLeave={pullUp}
+          onContextMenu={(e) => e.preventDefault()}
+          style={{
+            position: 'absolute', left: 18, bottom: 216, zIndex: 14,
+            width: 84, height: 84, borderRadius: '50%',
+            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+            background: `conic-gradient(rgba(102,217,255,0.85) ${pullPct * 3.6}deg, rgba(24,18,4,0.85) 0deg)`,
+            border: `2px solid ${ACCENT}`, color: '#ffffff',
+            fontSize: 11, letterSpacing: 1.5, fontWeight: 800,
+            cursor: 'pointer', touchAction: 'none',
+            WebkitTapHighlightColor: 'transparent',
+            textShadow: '0 1px 4px rgba(0,0,0,0.9)',
+          }}
         >
-          {/* ARES interior art: mythic backdrop behind the intro menu */}
-          <span aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-            <img
-              src="/images/excalibur/excalibur-bg.webp"
-              alt=""
-              draggable={false}
-              className="h-full w-full object-cover opacity-55"
-            />
-            <span
-              className="absolute inset-0"
-              style={{ background: 'linear-gradient(180deg, rgba(1,1,3,0.25) 0%, rgba(1,1,3,0.88) 100%)' }}
-            />
-          </span>
-          <span className="excalibur-title relative text-white px-5">{copy.title}</span>
-          <span className="excalibur-ticker relative mt-6">{copy.sub}</span>
+          <span style={{ fontSize: 24 }}>⚔</span>
+          <span>{phase === STATES.PULLING ? `${pullPct}%` : 'PULL'}</span>
+          <span style={{ fontSize: 8 }}>{phase === STATES.PULLING ? 'HOLD ON' : 'HOLD'}</span>
         </button>
       )}
 
-      {/* Inside hint */}
-      {showHint && (
-        <div className="absolute bottom-[12%] left-0 right-0 z-20 text-center pointer-events-none px-6">
-          <span className="excalibur-hint">{copy.sub}</span>
-        </div>
+      {showReclaim && (
+        <button
+          type="button"
+          aria-label="Reclaim Excalibur from the stone"
+          onClick={reclaim}
+          style={{
+            position: 'absolute', left: 18, bottom: 216, zIndex: 14,
+            width: 84, height: 84, borderRadius: '50%',
+            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+            background: 'rgba(24,18,4,0.85)', border: `2px solid ${ACCENT}`,
+            color: '#ffe9a8', fontSize: 10, letterSpacing: 1.2, fontWeight: 800,
+            cursor: 'pointer', touchAction: 'manipulation',
+            WebkitTapHighlightColor: 'transparent',
+          }}
+        >
+          <span style={{ fontSize: 24 }}>⚔</span><span>RECLAIM</span>
+        </button>
       )}
 
-      {/* Worthiness progress ring */}
-      {showRing && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center pointer-events-none">
-          <div className="relative w-[132px] h-[132px]">
-            <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
-              <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(0,242,255,0.15)" strokeWidth="8" />
-              <circle
-                ref={ringFgRef}
-                cx="60" cy="60" r="52" fill="none"
-                stroke="#00f2ff" strokeWidth="8" strokeLinecap="round"
-                strokeDasharray={RING_C}
-                strokeDashoffset={RING_C}
-                style={{ filter: 'drop-shadow(0 0 6px #00f2ff)', transition: 'stroke-dashoffset 80ms linear' }}
-              />
-            </svg>
-            <span className="absolute inset-0 flex items-center justify-center text-cyan-100 text-xs tracking-[0.25em] uppercase">
-              Worthiness
-            </span>
-          </div>
-          <span className="excalibur-hint mt-4">{copy.sub}</span>
-        </div>
-      )}
+      <AttackOrbCombat {...combatHudProps(combat, { bottom: 190, right: 16 })} />
 
-      {/* Champion banner */}
-      {showBanner && (
-        <div className="absolute top-[10%] left-0 right-0 z-20 text-center px-6 pointer-events-none">
-          <div className="excalibur-banner">{copy.title}</div>
-          <div className="excalibur-hint mt-3">{copy.sub}</div>
-          <AresButton
-            icon="sword"
-            tone="gold"
-            onClick={() => setBannerDismissed(true)}
-            className="pointer-events-auto mt-5"
-            style={{ touchAction: 'manipulation' }}
-          >
-            Admire the blade
-          </AresButton>
-        </div>
-      )}
+      <ControlsCore
+        world="excalibur"
+        accent={ACCENT}
+        onMove={(x, y) => { moveRef.current = { x, y }; }}
+        onJump={() => { jumpRef.current = true; }}
+        columnBottom={96}
+        hint="Joystick to walk · swipe to look"
+        fullscreen={isFullscreen}
+        onToggleFullscreen={toggleFullscreen}
+      />
 
-      {reducedMotion && (
-        <div className="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-20 text-[10px] tracking-widest uppercase text-zinc-500 pointer-events-none">
-          Calm mode
-        </div>
-      )}
-
-      <style>{`
-        .excalibur-landing {
-          background:
-            radial-gradient(ellipse 60% 45% at 50% 38%, rgba(0,242,255,0.10), transparent 70%),
-            radial-gradient(ellipse 45% 35% at 72% 70%, rgba(255,0,255,0.08), transparent 70%),
-            radial-gradient(ellipse 50% 40% at 28% 72%, rgba(90,40,255,0.10), transparent 70%),
-            linear-gradient(rgba(1,1,3,0.55), rgba(1,1,3,0.92));
-        }
-        .excalibur-title {
-          font-size: clamp(2rem, 9vw, 4rem);
-          letter-spacing: 0.35em;
-          text-indent: 0.35em;
-          text-shadow: 0 0 18px rgba(0,242,255,0.8), 0 0 46px rgba(255,0,255,0.5);
-          animation: excalibur-float 4.5s ease-in-out infinite;
-        }
-        .excalibur-ticker {
-          font-size: clamp(0.85rem, 3.5vw, 1.15rem);
-          letter-spacing: 0.3em;
-          text-indent: 0.3em;
-          color: #ff7ae0;
-          text-shadow: 0 0 12px rgba(255,0,255,0.7);
-          animation: excalibur-pulse 1.6s ease-in-out infinite;
-        }
-        .excalibur-hint {
-          font-size: clamp(0.8rem, 3.2vw, 1.1rem);
-          letter-spacing: 0.25em;
-          text-indent: 0.25em;
-          color: #aef6ff;
-          text-shadow: 0 0 12px rgba(0,242,255,0.8);
-          animation: excalibur-hintfade 9s forwards;
-        }
-        .excalibur-banner {
-          font-size: clamp(1.2rem, 5vw, 2.2rem);
-          letter-spacing: 0.3em;
-          text-indent: 0.3em;
-          color: #eaffff;
-          text-shadow: 0 0 16px rgba(0,242,255,0.9), 0 0 44px rgba(255,255,255,0.5);
-        }
-        @keyframes excalibur-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
-        @keyframes excalibur-pulse { 0%,100% { opacity: 0.45; } 50% { opacity: 1; } }
-        @keyframes excalibur-hintfade { 0%,70% { opacity: 1; } 100% { opacity: 0.35; } }
-        @media (prefers-reduced-motion: reduce) {
-          .excalibur-title, .excalibur-ticker { animation: none; }
-        }
-      `}</style>
       <AchievementBanner
         achievementKey={celebrateKey}
         show={!!celebrateKey}

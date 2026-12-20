@@ -6,7 +6,7 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
+import OrbControlLink from '@/components/ui/OrbControlLink';
 import { supabase } from '@/lib/supabase';
 // Design values live in the Hologram Studio datasheet
 // (lib/world-engine/datasheets/studio.js) — the single source of truth.
@@ -91,9 +91,7 @@ export default function StudioPage() {
             <h1 className="text-2xl md:text-3xl font-bold text-[#a78bfa] tracking-widest">HOLOGRAM STUDIO</h1>
             <p className="text-xs text-gray-400 mt-1">Design glowing text holograms, preview them in live 3D, and export them as 3D-ready schemas.</p>
           </div>
-          <Link href="/world-engine/dashboard" className="border border-gray-700 bg-black/50 hover:border-[#a78bfa] hover:text-[#a78bfa] transition-all px-4 py-2 text-xs font-bold tracking-wider">
-            &larr; Back to dashboard
-          </Link>
+          <OrbControlLink href="/world-engine/dashboard" label="Back to dashboard" accent="#a78bfa" className="self-start md:self-center" />
         </header>
 
         {notice && (

@@ -11,6 +11,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import * as THREE from 'three';
 import { createRunItStraight, startRound, stepRunIt, tapYou, LANE_W, LANE_L, MAX_SPEED } from '@/lib/sports/run-it-straight.js';
 import { loadSportPlayer } from '@/lib/sports/player-models.js';
@@ -506,7 +507,9 @@ export default function RunItStraightPage() {
     <div ref={containerRef} style={{ position: 'relative', width: '100%', height: '100dvh', overflow: 'hidden', background: '#0f1a0f' }}>
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', pointerEvents: 'none' }}>
         <div style={{ color: '#f8fafc', fontWeight: 800, fontSize: 16 }}>💥 RUN IT STRAIGHT <span style={{ fontSize: 14 }}>{hud.you}-{hud.ai}</span></div>
-        <a href="/" style={{ color: '#94a3b8', fontSize: 13, textDecoration: 'none', pointerEvents: 'auto' }}>✕ Leave</a>
+        <OrbButton fn="leave" href="/" accent={'#94a3b8'} ariaLabel="Leave" style={{ pointerEvents: 'auto' }}>
+          <OrbLabel>LEAVE</OrbLabel>
+        </OrbButton>
       </div>
       {hud.message && !hud.winner && (hud.phase === 'run' || hud.phase === 'clash') && (
         <div style={{ position: 'absolute', top: 44, left: 0, right: 0, zIndex: 5, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>

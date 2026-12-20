@@ -11,6 +11,38 @@ import { captureRefFromUrl, bindPendingReferral } from '@/lib/affiliates/ref-cli
 // - Email is the fallback, kept simple.
 // - No TikTok prompt, no extra steps. Get them inside first.
 
+// AuthOrb — a plain circle orb with its full label beneath it
+// (Merlin's circle-orb law: controls are circle orbs, never
+// rectangles; no glowing orb visuals). Same shape as the Concourse
+// sign-in panel's orbs so the two auth surfaces read as one.
+function AuthOrb({ label, glyph, accent = '#00f2ff', filled = false, small = false, submit = false, disabled, onClick }) {
+  const size = small ? 48 : 64;
+  return (
+    <button
+      type={submit ? 'submit' : 'button'}
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      className={`mx-auto flex ${small ? 'w-24' : 'w-[104px]'} flex-col items-center gap-1.5 transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-50`}
+    >
+      <span
+        aria-hidden="true"
+        className="flex items-center justify-center rounded-full border-2 text-[22px]"
+        style={{
+          width: size,
+          height: size,
+          borderColor: accent,
+          background: filled ? accent : 'rgba(0,0,0,0.55)',
+          color: filled ? '#000' : accent,
+        }}
+      >
+        {glyph}
+      </span>
+      <span className="text-center text-[11px] font-bold uppercase leading-tight tracking-wider text-zinc-100">{label}</span>
+    </button>
+  );
+}
+
 export default function Auth({ onLogin }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -170,17 +202,17 @@ export default function Auth({ onLogin }) {
         </p>
 
         {/* GOOGLE FIRST — the 7-year-old path: one tap, no typing */}
-        <button
-          type="button"
-          onClick={handleGoogleSignIn}
+        <AuthOrb
+          filled
+          label={googleLoading ? 'Connecting...' : 'Continue with Google'}
           disabled={googleLoading || loading}
-          className="w-full p-4 bg-[#00f2ff] text-black font-['Orbitron'] font-bold text-sm tracking-widest uppercase rounded-lg hover:bg-[#00d4e0] active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-3 shadow-[0_0_25px_rgba(0,242,255,0.3)]"
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z" />
-          </svg>
-          {googleLoading ? 'Connecting...' : 'Continue with Google'}
-        </button>
+          onClick={handleGoogleSignIn}
+          glyph={(
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z" />
+            </svg>
+          )}
+        />
 
         {/* Divider */}
         <div className="flex items-center gap-3 my-5" aria-hidden="true">
@@ -198,7 +230,7 @@ export default function Auth({ onLogin }) {
             onChange={(e) => setEmail(e.target.value)}
             required
             autoComplete="email"
-            className="w-full p-3 bg-black/60 border border-zinc-700 text-white rounded-lg outline-none text-center focus:border-[#00f2ff] transition-all placeholder:text-zinc-500"
+            className="w-full p-3 bg-black/60 border border-zinc-700 text-white rounded-full outline-none text-center focus:border-[#00f2ff] transition-all placeholder:text-zinc-500"
           />
           {mode !== 'reset' && (
             <input
@@ -209,7 +241,7 @@ export default function Auth({ onLogin }) {
               required
               minLength={6}
               autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-              className="w-full p-3 bg-black/60 border border-zinc-700 text-white rounded-lg outline-none text-center focus:border-[#00f2ff] transition-all placeholder:text-zinc-500"
+              className="w-full p-3 bg-black/60 border border-zinc-700 text-white rounded-full outline-none text-center focus:border-[#00f2ff] transition-all placeholder:text-zinc-500"
             />
           )}
 
@@ -217,50 +249,41 @@ export default function Auth({ onLogin }) {
           {message && <div className="text-[#00ff88] text-xs text-center min-h-[20px]">{message}</div>}
 
           {showResend && (
-            <button
-              type="button"
-              onClick={handleResendVerification}
+            <AuthOrb
+              small
+              glyph="↻"
+              label={resending ? 'Sending...' : "Didn't get the email? Send it again"}
               disabled={resending}
-              className="text-[#00f2ff] text-xs underline disabled:opacity-50"
-            >
-              {resending ? 'Sending...' : "Didn't get the email? Send it again"}
-            </button>
+              onClick={handleResendVerification}
+            />
           )}
 
-          <button
-            type="submit"
+          <AuthOrb
+            submit
+            glyph="⚿"
+            accent="#d4d4d8"
             disabled={loading}
-            className="w-full p-3 bg-transparent border border-zinc-500 text-zinc-200 font-['Orbitron'] font-bold text-sm tracking-widest uppercase rounded-lg hover:border-[#00f2ff] hover:text-[#00f2ff] active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {loading ? 'Please wait...' : (
+            label={loading ? 'Please wait...' : (
               mode === 'login' ? 'Log in' :
               mode === 'signup' ? 'Create account' :
               'Send reset link'
             )}
-          </button>
+          />
         </form>
 
         {/* Simple mode switcher */}
-        <div className="flex flex-col items-center gap-2 mt-5 text-xs">
+        <div className="mt-5 flex flex-wrap items-start justify-center gap-3">
           {mode === 'signup' && (
-            <button onClick={() => switchMode('login')} className="text-zinc-400 hover:text-[#00f2ff] transition-colors">
-              Already have an account? <span className="underline">Log in</span>
-            </button>
+            <AuthOrb small glyph="⇄" accent="#a1a1aa" label="Already have an account? Log in" onClick={() => switchMode('login')} />
           )}
           {mode === 'login' && (
             <>
-              <button onClick={() => switchMode('signup')} className="text-zinc-400 hover:text-[#00f2ff] transition-colors">
-                New here? <span className="underline">Create an account</span>
-              </button>
-              <button onClick={() => switchMode('reset')} className="text-zinc-500 hover:text-zinc-300 transition-colors">
-                Forgot your password?
-              </button>
+              <AuthOrb small glyph="⇄" accent="#a1a1aa" label="New here? Create an account" onClick={() => switchMode('signup')} />
+              <AuthOrb small glyph="?" accent="#71717a" label="Forgot your password?" onClick={() => switchMode('reset')} />
             </>
           )}
           {mode === 'reset' && (
-            <button onClick={() => switchMode('login')} className="text-zinc-400 hover:text-[#00f2ff] transition-colors">
-              <span className="underline">Back to log in</span>
-            </button>
+            <AuthOrb small glyph="←" accent="#a1a1aa" label="Back to log in" onClick={() => switchMode('login')} />
           )}
         </div>
       </div>

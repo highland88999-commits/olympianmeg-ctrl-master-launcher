@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { SnowIcon, PlayIcon, PauseIcon, ArrowDownIcon, OrbitIcon } from "@/lib/hermes-icons";
 import {
   buildHeightMap,
@@ -354,12 +355,9 @@ export default function PlanetXPage() {
             <SnowIcon size={14} />Snow: {panel.snow ? "on" : "off"}
           </span>
         </button>
-        <button style={styles.btn} onClick={() => set("playing", !panel.playing)}>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-            {panel.playing ? <PauseIcon size={12} /> : <PlayIcon size={12} />}
-            {panel.playing ? "Pause" : "Play"}
-          </span>
-        </button>
+        <OrbButton accent="#ffffff" ariaLabel={panel.playing ? "Pause" : "Play"} onClick={() => set("playing", !panel.playing)} style={{ alignSelf: 'center' }}>
+          {panel.playing ? <PauseIcon size={12} /> : <PlayIcon size={12} />}<OrbLabel>{panel.playing ? "PAUSE" : "PLAY"}</OrbLabel>
+        </OrbButton>
         {panel.mode === "orbit" && (
           <button style={styles.cta} onClick={() => window.planetx && window.planetx.descend()}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>

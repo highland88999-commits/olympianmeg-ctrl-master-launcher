@@ -393,7 +393,9 @@ export default function MallExperience({ listings = [] }) {
       {/* Top bar: title left, Leave right under the fullscreen orb. */}
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 6, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', pointerEvents: 'none' }}>
         <div style={{ color: '#f8fafc', fontWeight: 800, fontSize: 18, letterSpacing: 2 }}>HERMES MALL</div>
-        <a href="/" style={{ color: '#94a3b8', fontSize: 13, textDecoration: 'none', pointerEvents: 'auto', marginTop: 62 }}>✕ Leave</a>
+        <OrbButton fn="leave" href="/" accent={MALL_ACCENT} ariaLabel="Leave" style={{ pointerEvents: 'auto', marginTop: 62 }}>
+          <OrbLabel>LEAVE</OrbLabel>
+        </OrbButton>
       </div>
 
       {/* Notice toast — under the hint pill, gone after 4 s. */}

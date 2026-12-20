@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import {
   mulberry32, spawnEmber, spawnSparks, stepFire, fireColor, flameHeight,
 } from "./engine.js";
@@ -243,9 +244,9 @@ export default function PrometheusPage() {
           }}>
           <Glyph size={17}>{IC.hammer}</Glyph>STRIKE THE ANVIL
         </button>
-        <button style={btn} onClick={() => setPaused(!paused)}>
-          <Glyph size={15}>{paused ? IC.play : IC.pause}</Glyph>{paused ? "Resume" : "Pause"}
-        </button>
+        <OrbButton accent="#ffb066" ariaLabel={paused ? "Resume" : "Pause"} onClick={() => setPaused(!paused)} style={{ alignSelf: 'center' }}>
+          <Glyph size={15}>{paused ? IC.play : IC.pause}</Glyph><OrbLabel>{paused ? "RESUME" : "PAUSE"}</OrbLabel>
+        </OrbButton>
         <div style={{ ...btn, display: "flex", alignItems: "center", gap: 10, flex: 2, minWidth: 220 }}>
           <span style={lbl}>Heat</span>
           <input type="range" min={0.05} max={1} step={0.01} value={heat} style={{ flex: 1 }} aria-label="Heat"

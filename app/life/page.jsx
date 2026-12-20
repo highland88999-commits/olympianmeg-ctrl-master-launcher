@@ -123,7 +123,7 @@ export default function LifePage() {
       <div className="absolute left-0 right-0 flex items-start justify-between p-4 sm:p-5 pointer-events-none" style={{ top: 'max(3.5rem, calc(env(safe-area-inset-top) + 3rem))' }}>
         <div
           key={zoomTick}
-          className="relative overflow-hidden bg-black/60 backdrop-blur-sm px-4 py-3 border-l-2 border-cyan-400/80 max-w-[78vw]"
+          className="relative overflow-hidden bg-black/80 backdrop-blur-sm px-4 py-3 border-l-2 border-cyan-400/80 max-w-[78vw]"
         >
           <div aria-hidden="true" className="absolute inset-0 opacity-25 pointer-events-none" style={panelTileStyle()} />
           <div className="relative">
@@ -185,7 +185,7 @@ export default function LifePage() {
           )}
           {/* PILOT mode: blockers, boosts, shields — difficulty ramps */}
           {game && game.playing && (
-            <div className="flex items-center gap-3 bg-black/60 backdrop-blur-sm px-3 py-2 border border-white/15 rounded text-[10px] sm:text-[11px] tracking-[0.2em] uppercase">
+            <div className="flex items-center gap-3 bg-black/80 backdrop-blur-sm px-3 py-2 border border-white/15 rounded text-[10px] sm:text-[11px] tracking-[0.2em] uppercase">
               <span className="text-neutral-300">
                 Score <span className="text-amber-300 font-bold">{game.score}</span>
               </span>

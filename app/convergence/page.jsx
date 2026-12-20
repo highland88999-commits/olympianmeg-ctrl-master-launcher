@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { bandLevels, demoSignal } from "./engine.js";
 import { createFieldScene } from "./field3d.js";
 
@@ -184,7 +185,9 @@ export default function ConvergencePage() {
           <IconMic />{mode === "mic" ? "MIC LIVE" : micLoading ? "LISTENING…" : "USE MIC"}
         </button>
         <button style={btn} onClick={useDemo} disabled={mode === "demo"}><IconWave />DEMO SIGNAL</button>
-        <button style={btn} onClick={() => setPaused(!paused)}>{paused ? <IconPlay /> : <IconPause />}{paused ? "Resume" : "Pause"}</button>
+        <OrbButton accent="#f3d98b" ariaLabel={paused ? "Resume" : "Pause"} onClick={() => setPaused(!paused)} style={{ alignSelf: 'center' }}>
+          {paused ? <IconPlay /> : <IconPause />}<OrbLabel>{paused ? "RESUME" : "PAUSE"}</OrbLabel>
+        </OrbButton>
         <div style={{ ...btn, display: "flex", alignItems: "center", gap: 10, flex: 1, minWidth: 180 }}>
           <span style={lbl}>Particles</span>
           <input type="range" min={100} max={2000} step={50} value={count} style={{ flex: 1 }} aria-label="Particle count"

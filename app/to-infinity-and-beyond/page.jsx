@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { PlayIcon, PauseIcon, BoltIcon } from "@/lib/hermes-icons";
 import {
   makeStars,
@@ -188,12 +189,9 @@ export default function InfinityDrivePage() {
         <div style={styles.hint}>Drag to steer · Throttle below to change warp</div>
       </div>
       <div style={styles.dock}>
-        <button style={styles.btn} onClick={() => setUi({ ...ui, playing: !ui.playing })}>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-            {ui.playing ? <PauseIcon size={13} /> : <PlayIcon size={13} />}
-            {ui.playing ? "Pause" : "Play"}
-          </span>
-        </button>
+        <OrbButton accent="#ffffff" ariaLabel={ui.playing ? "Pause" : "Play"} onClick={() => setUi({ ...ui, playing: !ui.playing })} style={{ alignSelf: 'center' }}>
+          {ui.playing ? <PauseIcon size={13} /> : <PlayIcon size={13} />}<OrbLabel>{ui.playing ? "PAUSE" : "PLAY"}</OrbLabel>
+        </OrbButton>
         <label style={styles.row}>Warp
           <input
             type="range" min="1" max={MAX_WARP} step="0.1" value={ui.warp}
