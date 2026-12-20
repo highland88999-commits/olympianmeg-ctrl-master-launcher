@@ -114,7 +114,7 @@ test('section orbs wear their graphic above the label', () => {
 });
 
 test('every listing row wears its type thumb, falling back to its section; unmapped shows none', () => {
-  assert.match(PAGE_SRC, /const thumbSrc = listingImageSrc\(listing\);/,
+  assert.match(PAGE_SRC, /const thumbSrc = listing\.photo \|\| listingImageSrc\(listing\);/,
     'ListingRow derives its thumb from the listing');
   assert.match(PAGE_SRC, /if \(listing\.type && TYPE_IMAGE_IDS\.has\(listing\.type\)\) \{\s*return `\/images\/housing\/types\/\$\{listing\.type\}\.webp`;/,
     'thumb prefers the type graphic');

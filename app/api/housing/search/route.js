@@ -59,7 +59,7 @@ export async function GET(request) {
   const { listings, statuses } = await fetchAllLive({
     location: placeLabel, lat: centre?.lat ?? null, lon: centre?.lon ?? null,
     radiusKm: typeof radiusKm === 'number' && Number.isFinite(radiusKm) ? radiusKm : 25,
-    limit: limit * 2, sources, country,
+    limit: limit * 2, sources, country, section,
   });
   let out = dedupeListings(listings);
 
@@ -91,19 +91,35 @@ export async function GET(request) {
       return t === type;
     });
   }
+  // Radius filter, widening automatically: a small town (Redwater) has
+  // no rentals of its own in the feed, so 25 km honestly finds none —
+  // instead of a dead 0, widen 50 → 100 → 250 km until real places
+  // appear, and report the widening so the page can say so plainly.
+  let widenedToKm = null;
   if (centre && radiusKm != null && radiusKm !== 'any') {
-    const radius = radiusKm === 'province' || radiusKm === 'country'
-      ? null
-      : radiusKm;
-    out = filterByRadius(out, centre, radius);
-    // filterByRadius keeps no-coord listings (distance null); a numeric
-    // radius drops only listings whose measured distance exceeds it.
-    if (radius != null && Number.isFinite(radius)) {
-      out = out.filter((l) => l.distanceKm == null || l.distanceKm <= radius);
+    const base = radiusKm === 'province' || radiusKm === 'country' ? null : radiusKm;
+    const steps = base == null || !Number.isFinite(base)
+      ? [null]
+      : [base, ...[50, 100, 250].filter((r) => r > base)];
+    for (const radius of steps) {
+      let trial = filterByRadius(out, centre, radius);
+      if (radius != null && Number.isFinite(radius)) {
+        trial = trial.filter((l) => l.distanceKm == null || l.distanceKm <= radius);
+      }
+      if (trial.length > 0 || radius === steps[steps.length - 1]) {
+        out = trial;
+        if (radius != null && base != null && radius > base) widenedToKm = radius;
+        break;
+      }
     }
   }
 
   out = out.slice(0, limit);
 
-  return Response.json({ listings: out, sources: statuses });
+  return Response.json({
+    listings: out,
+    sources: statuses,
+    place: placeLabel || null,
+    ...(widenedToKm ? { widenedToKm } : {}),
+  });
 }

@@ -36,8 +36,12 @@ import {
 import { wrapBackground } from '@/lib/housing/wraps.js';
 import { loadAccountSync, saveAccountSync, mergeSuiteBundle } from '@/lib/account-sync.js';
 
-// Redwater, AB — Merlin's town, the default search centre.
-const DEFAULT_CENTRE = { lat: 53.9489, lon: -113.1067, label: 'Redwater, AB' };
+// Edmonton, AB — the default rental city (RentFaster carries thousands
+// of real Edmonton rentals; Redwater itself has none in any feed, which
+// is why the old default honestly returned 0). Redwater stays one tap
+// away and the search widens to Edmonton automatically from there.
+const DEFAULT_CENTRE = { lat: 53.5461, lon: -113.4938, label: 'Edmonton, AB' };
+const REDWATER_CENTRE = { lat: 53.9489, lon: -113.1067, label: 'Redwater, AB' };
 
 const RADIUS_OPTIONS = [
   { id: '5', label: '5 km' },
@@ -84,7 +88,9 @@ function formatDistance(km) {
 
 function formatPrice(price) {
   if (!price || price.min == null) return null;
-  const money = `$${Math.round(price.min).toLocaleString('en-CA')}`;
+  const money = price.max != null && price.max > price.min
+    ? `$${Math.round(price.min).toLocaleString('en-CA')}–$${Math.round(price.max).toLocaleString('en-CA')}`
+    : `$${Math.round(price.min).toLocaleString('en-CA')}`;
   if (price.unit === 'monthly') return `${money}/mo`;
   if (price.unit === 'nightly') return `${money}/night`;
   return money;
@@ -180,7 +186,7 @@ function Orb({ label, glyph, onClick, href, active, disabled, 'data-testid': tes
 }
 
 export default function HousingPage() {
-  const [section, setSection] = useState('real-estate');
+  const [section, setSection] = useState('rentals');
   const [query, setQuery] = useState('');
   const [placeInput, setPlaceInput] = useState('');
   const [centre, setCentre] = useState({ ...DEFAULT_CENTRE, from: 'default' });
@@ -191,6 +197,7 @@ export default function HousingPage() {
   const [type, setType] = useState('');
   const [listings, setListings] = useState([]);
   const [listingSources, setListingSources] = useState([]);
+  const [widenedToKm, setWidenedToKm] = useState(null);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
   const [hasSearched, setHasSearched] = useState(false);
@@ -317,6 +324,7 @@ export default function HousingPage() {
       const found = Array.isArray(data.listings) ? data.listings : [];
       setListings(found);
       setListingSources(Array.isArray(data.sources) ? data.sources : []);
+      setWidenedToKm(data.widenedToKm || null);
       return found;
     } catch {
       setSearchError('The search did not come back — check your connection and try again.');
@@ -344,6 +352,14 @@ export default function HousingPage() {
     setFinderDone(true);
     runSearch({ section: applied.section, beds: applied.beds, maxPrice: applied.maxPrice, radiusId: applied.radiusId });
   }, [finderAnswers, finderStep, runSearch]);
+
+  // Default view is real Edmonton rentals, not an empty prompt.
+  const autoRanRef = useRef(false);
+  useEffect(() => {
+    if (autoRanRef.current) return;
+    autoRanRef.current = true;
+    runSearch({ section: 'rentals', centre: { ...DEFAULT_CENTRE, from: 'default' }, radiusId: '25' });
+  }, [runSearch]);
 
   const restartFinder = useCallback(() => {
     setFinderAnswers({});
@@ -417,7 +433,7 @@ export default function HousingPage() {
         setCentre(next);
         if (hasSearched) runSearch({ centre: next });
       },
-      () => setGeoError('Location is off or was not shared — no problem, the search stays on Redwater, AB until you type a place.'),
+      () => setGeoError('Location is off or was not shared — no problem, the search stays on Edmonton, AB until you type a place.'),
       { timeout: 8000, maximumAge: 600000 },
     );
   }, [hasSearched, runSearch]);
@@ -432,7 +448,7 @@ export default function HousingPage() {
   }, [placeInput, hasSearched, runSearch]);
 
   const resetCentre = useCallback(() => {
-    const next = { ...DEFAULT_CENTRE, from: 'default' };
+    const next = { ...REDWATER_CENTRE, from: 'manual' };
     setCentre(next);
     setPlaceInput('');
     if (hasSearched) runSearch({ centre: next });
@@ -537,8 +553,9 @@ export default function HousingPage() {
           {finderDone ? (
             <>
               <p style={styles.note}>
-                Finder done — results below are sorted for your answers, with the
-                reason on each card. Budget caps are plain guideposts
+                {listings.length
+                  ? 'Finder done — results below are sorted for your answers, with the reason on each card.'
+                  : 'Finder done — nothing matched those answers yet; the source line under Results says exactly what each source returned. Try widening the distance or budget.'} Budget caps are plain guideposts
                 {budgetCap(finderAnswers.need, finderAnswers.budget) != null
                   ? ` (yours: $${budgetCap(finderAnswers.need, finderAnswers.budget).toLocaleString('en-CA')})`
                   : ''}, not market promises.
@@ -691,7 +708,15 @@ export default function HousingPage() {
           </h2>
           {listingSources.length ? (
             <p style={styles.note}>
-              {listingSources.map((s) => `${s.id}: ${s.count != null ? `${s.count} found` : s.error || s.status}`).join(' · ')}
+              {listingSources.map((s) => {
+                const name = s.name || s.id;
+                if (s.status === 'error') return `${name}: not answering (${s.error || 'error'})`;
+                if (s.status === 'staged') return `${name}: not connected yet — ${s.gap || 'needs setup'}`;
+                const total = s.total != null && s.total > s.count ? ` of ${s.total.toLocaleString('en-CA')}` : '';
+                const city = s.city ? ` in ${s.city}${s.cityExact === false ? ' (nearest city with listings)' : ''}` : '';
+                return `${name}: ${s.count} shown${total}${city}`;
+              }).join(' · ')}
+              {widenedToKm ? ` · Distance widened to ${widenedToKm} km automatically — nothing was listed closer.` : ''}
             </p>
           ) : null}
           {compareFull ? (
@@ -702,7 +727,7 @@ export default function HousingPage() {
           ) : null}
           {hasSearched && matched.length === 0 && !searching && !searchError ? (
             <div style={{ ...styles.empty, ...wrapBackground('empty-results') }} data-testid="empty-results">
-              <p style={styles.note}>Nothing matched — try widening the distance, clearing the price range, or dropping the bedroom minimum.</p>
+              <p style={styles.note}>Nothing matched. The source line above says what each source returned — try clearing the price range or bedroom minimum, or pick Rentals near Edmonton.</p>
             </div>
           ) : null}
           <div data-testid="results-list">
@@ -758,9 +783,9 @@ function ListingCard({ listing, reasons, isNew, saved, inCompare, expanded, chec
   const posted = relativePosted(listing.postedAt);
   const where = locationLine(listing);
   const distance = listing.distanceKm != null ? formatDistance(listing.distanceKm) : null;
-  const thumbSrc = listingImageSrc(listing);
+  const thumbSrc = listing.photo || listingImageSrc(listing);
   const specs = [
-    listing.beds != null ? `${listing.beds} bd` : null,
+    listing.beds != null ? (listing.bedsMax != null && listing.bedsMax > listing.beds ? `${listing.beds}–${listing.bedsMax} bd` : `${listing.beds} bd`) : null,
     listing.baths != null ? `${listing.baths} ba` : null,
     listing.sqft != null ? `${listing.sqft.toLocaleString('en-CA')} sqft` : null,
   ].filter(Boolean).join(' · ');
@@ -782,10 +807,11 @@ function ListingCard({ listing, reasons, isNew, saved, inCompare, expanded, chec
         </div>
       </div>
       {specs ? <p style={styles.listingMeta}>{specs}</p> : null}
-      {where ? <p style={styles.listingMeta}>{where}{distance ? ` — ${distance}` : ''}</p> : null}
+      {listing.address ? <p style={styles.listingMeta}>{listing.address}{where ? `, ${where}` : ''}{distance ? ` — ${distance}` : ''}</p>
+        : where ? <p style={styles.listingMeta}>{where}{distance ? ` — ${distance}` : ''}</p> : null}
       {reasons && reasons.length ? <p style={styles.reasonLine}>{reasons.join(' · ')}</p> : null}
       <p style={styles.listingMeta}>
-        {listing.source}
+        {listing.attribution?.label || listing.source}
         {posted ? ` · ${posted}` : ''}
       </p>
       <div style={styles.orbRow}>
@@ -831,7 +857,7 @@ function ListingCard({ listing, reasons, isNew, saved, inCompare, expanded, chec
 // --- styles -------------------------------------------------------------------
 
 const styles = {
-  page: { minHeight: '100vh', background: '#0b0b12', color: '#f3f1e8', padding: '16px 12px 48px', position: 'relative' },
+  page: { minHeight: '100vh', background: '#0b0b12', color: '#f3f1e8', padding: '84px 12px 48px', position: 'relative' }, // top clearance: master orb band never overlaps the header
   bgImg: { position: 'fixed', inset: 0, width: '100%', height: '100%', objectFit: 'cover', zIndex: 0, opacity: 0.35, pointerEvents: 'none' },
   wrap: { maxWidth: 720, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16, position: 'relative', zIndex: 1 },
   header: { display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' },

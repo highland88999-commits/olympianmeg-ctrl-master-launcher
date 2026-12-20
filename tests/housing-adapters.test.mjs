@@ -9,6 +9,7 @@ import { parseRedfinPayload, isRedfinConfigured } from '../lib/housing/adapters/
 import { parseOverpassPayload, buildOverpassQuery } from '../lib/housing/adapters/osm-stays.js';
 import { normalizeListing } from '../lib/housing/adapters/common.js';
 import { dedupeListings } from '../lib/housing/adapters/index.js';
+import { parseRentFasterPayload, resolveRentFasterCity } from '../lib/housing/adapters/rentfaster.js';
 
 const FIX = (name) => readFileSync(new URL(`./fixtures/housing/${name}`, import.meta.url), 'utf8');
 
@@ -106,4 +107,28 @@ test('dedupeListings: same URL twice renders once', () => {
   const a = normalizeListing({ id: 'a', source: 'osm-stays', section: 'temporary', title: 'A', url: 'https://example.com/a' });
   const b = normalizeListing({ id: 'b', source: 'osm-stays', section: 'temporary', title: 'B', url: 'https://example.com/a' });
   assert.equal(dedupeListings([a, b]).length, 1);
+});
+
+test('rentfaster: parses real Edmonton feed shape, drops $1 junk', () => {
+  const listings = parseRentFasterPayload(JSON.parse(FIX('rentfaster.json')));
+  assert.equal(listings.length, 1);
+  const l = listings[0];
+  checkShape(l, 'rentfaster', 'rentals');
+  assert.equal(l.price.min, 1460); assert.equal(l.price.max, 2005);
+  assert.equal(l.price.currency, 'CAD'); assert.equal(l.price.unit, 'monthly');
+  assert.equal(l.beds, 1); assert.equal(l.bedsMax, 2); assert.equal(l.baths, 1);
+  assert.equal(l.address, '10020 101A Avenue');
+  assert.equal(l.location.city, 'Edmonton'); assert.equal(l.location.lat, 53.54);
+  assert.equal(l.url, 'https://www.rentfaster.ca/properties/10020-101a-avenue-edmonton-687497');
+  assert.ok(l.photo.startsWith('https://'));
+  assert.equal(l.postedAt, '2025-10-30');
+  assert.equal(l.attribution.label, 'Listings by RentFaster.ca');
+  assert.ok(!('phone' in l));
+});
+
+test('rentfaster: city resolve exact, nearest, default Edmonton', () => {
+  assert.equal(resolveRentFasterCity({ location: 'Edmonton, AB' }).id, 2);
+  assert.equal(resolveRentFasterCity({ location: 'Redwater', lat: 53.9489, lon: -113.1067 }).name, 'Edmonton');
+  assert.equal(resolveRentFasterCity({}).name, 'Edmonton');
+  assert.equal(resolveRentFasterCity({ location: 'Calgary' }).exact, true);
 });

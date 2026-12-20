@@ -6,10 +6,10 @@ import {
   SOURCE_REGISTRY, getSourceRegistry, liveSources, stagedSources, sourceById,
 } from '../lib/housing/sources.js';
 
-test('registry: 20 sources, 1 live, 19 staged without keys', () => {
-  assert.equal(SOURCE_REGISTRY.length, 20);
-  assert.equal(liveSources({}).length, 1);
-  assert.equal(liveSources({})[0].id, 'osm-stays');
+test('registry: 21 sources, 2 live, 19 staged without keys', () => {
+  assert.equal(SOURCE_REGISTRY.length, 21);
+  assert.equal(liveSources({}).length, 2); // RentFaster rentals + OSM stays, both keyless
+  assert.deepEqual(liveSources({}).map((x) => x.id), ['rentfaster', 'osm-stays']);
   assert.equal(stagedSources({}).length, 19);
 });
 
@@ -43,7 +43,7 @@ test('registry: Redfin flips live when RAPIDAPI_KEY is set, staged without it', 
   assert.equal(on.status, 'live');
   assert.ok(on.notes, 'live note');
   assert.equal(on.gap, undefined);
-  assert.equal(liveSources({ RAPIDAPI_KEY: 'test-key-not-real' }).length, 2);
+  assert.equal(liveSources({ RAPIDAPI_KEY: 'test-key-not-real' }).length, 3);
 });
 
 test('registry: sections split the board three ways', () => {
