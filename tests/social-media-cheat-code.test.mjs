@@ -263,30 +263,43 @@ describe('room component — function + look + per-visit prompt', () => {
     assert.ok(room.includes("setView"));
     assert.ok(room.includes('3rd person'));
     assert.ok(room.includes('1st person'));
-    assert.ok(room.includes('Gatekeeper of this room'));
-    assert.ok(room.includes('Choose gatekeeper'));
+    assert.ok(room.includes('Gatekeeper'));
+    assert.ok(room.includes('gatekeeper'));
     // No walking controls exist: no joystick, no movement keys.
     assert.ok(!room.includes('Joystick') && !room.includes('onMove'));
   });
 
-  it('obsidian + deep red veins + rock frame + glassy thin borders + silver words', () => {
+  it('obsidian + deep red veins + opaque wrap plates + silver words (Dec 19 wrap pass)', () => {
     assert.ok(room.includes('#0a0908')); // obsidian
     assert.ok(room.includes('#7f1d1d') || room.includes('#991b1b')); // deep red veins
-    assert.ok(room.includes('rgba(255,255,255,0.04)') || room.includes('rgba(255,255,255,0.03)')); // see-through panels
+    assert.ok(room.includes('wrapPlate')); // opaque wrap plates
+    assert.ok(!room.includes('backdrop-blur')); // no ghost double text
     assert.ok(room.includes("SILVER")); // silver text scale
     assert.ok(!room.includes('amber-300') && !room.includes('bg-amber-400')); // no amber UI left
   });
 
-  it('controls sit fixed in the middle of each room (plaque, controls, tags)', () => {
-    const plaque = room.indexOf('Piece plaque');
-    const controls = room.indexOf('Controls — FIXED in the middle');
-    const tags = room.indexOf("The piece's tags");
-    assert.ok(plaque > 0 && controls > plaque && tags > controls);
+  it('ONE piece card at a time, circle orbs with labels (Dec 19 wrap pass)', () => {
+    assert.ok(room.includes('ONE piece card at a time'));
+    assert.ok(!room.includes('rotateY')); // no peeking cover-flow neighbours
+    for (const label of ['label="Copy"', 'label={done', 'label="Prev"', 'label="Next"', 'label="Copy all"']) {
+      assert.ok(room.includes(label), label);
+    }
+    assert.ok(room.includes('rounded-full')); // plain circle orbs
+    assert.ok(room.includes('pb-40')); // master portal / radio clearance
+  });
+
+  it('wrap registry holds 12 surfaces with planned paths', async () => {
+    const { CHEAT_CODE_WRAPS } = await import('../lib/social-media-cheat-code/wraps.js');
+    assert.equal(CHEAT_CODE_WRAPS.length, 12);
+    for (const w of CHEAT_CODE_WRAPS) {
+      assert.ok(w.planned_path.startsWith('public/textures/social-media-cheat-code/'), w.id);
+      assert.ok(!/magenta/i.test(w.prompt), w.id);
+    }
   });
 
   it('the per-visit prompt is tap-to-dismiss with NO saved dismissal', () => {
-    assert.ok(room.includes('Copy a room and drop it into your next social post.'));
-    assert.ok(room.includes('Tap to dismiss'));
+    assert.ok(room.includes('Copy a piece and drop it into your next social post.'));
+    assert.ok(room.includes('Dismiss this message'));
     assert.ok(room.includes('promptDismissed'));
     // The prompt's dismissal must never touch storage: no LS key,
     // no ui-state write mentioning the prompt.
