@@ -251,7 +251,21 @@ export function MissionTracker({ mission }) {
 // City passes a radio-aware lift so the action button can never collide
 // with the Nexus Radio dock chip / collapsed bar (demo fix, 2026-10-15).
 // The safe-area inset is always added on top of the lift.
-export function TouchControls({ input, onAction, visible, bottomLift = 20 }) {
+export function TouchControls({ input, onAction, onCamDrag, visible, bottomLift = 20 }) {
+  // The stick binds ITSELF once rendered (Dec 20 phone verdict: the
+  // pages looked the element up in their mount effect, before
+  // isTouch flipped true and the stick existed — bindTouch never
+  // ran, dead stick in Truman / Mega City / Babel district).
+  const joyRef = useRef(null);
+  const camDragRef = useRef(onCamDrag);
+  camDragRef.current = onCamDrag;
+  useEffect(() => {
+    if (!visible || !input || !input.bindTouch || !joyRef.current) return undefined;
+    const bound = input.bindTouch(joyRef.current, (dx, dy) => {
+      if (camDragRef.current) camDragRef.current(dx, dy);
+    });
+    return () => bound.cleanup();
+  }, [visible, input]);
   // Yield rule (house pattern): announce the bottom-right buttons so
   // the Concourse master orb lifts clear while they are up.
   useEffect(() => {
@@ -277,14 +291,28 @@ export function TouchControls({ input, onAction, visible, bottomLift = 20 }) {
       {/* Joystick */}
       <div
         id="gta-joystick"
+        ref={joyRef}
+        role="application"
+        aria-label="Move stick"
         style={{
           position: 'absolute', left: 20,
           bottom: `calc(${lift}px + env(safe-area-inset-bottom))`,
           width: 120, height: 120, borderRadius: '50%',
           background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.2)',
-          touchAction: 'none',
+          touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none',
         }}
-      />
+      >
+        <div
+          data-gta-joy-knob="1"
+          style={{
+            position: 'absolute', left: '50%', top: '50%',
+            width: 52, height: 52, marginLeft: -26, marginTop: -26,
+            borderRadius: '50%', pointerEvents: 'none',
+            background: 'rgba(255,255,255,0.18)',
+            border: '1px solid rgba(255,255,255,0.45)',
+          }}
+        />
+      </div>
       {/* Buttons */}
       <div style={{
         position: 'absolute', right: 20,
@@ -293,12 +321,12 @@ export function TouchControls({ input, onAction, visible, bottomLift = 20 }) {
       }}>
         <button
           style={btn}
-          onTouchStart={(e) => { e.stopPropagation(); input.touch.jump = true; input.touch.handbrake = true; }}
+          onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); if (input) { input.touch.jump = true; input.touch.handbrake = true; } }}
           aria-label="Jump / handbrake"
         ><span style={{ fontSize: 10, letterSpacing: 0.5 }}>JUMP</span></button>
         <button
           style={btn}
-          onTouchStart={(e) => { e.stopPropagation(); input.touch.action = true; if (onAction) onAction(); }}
+          onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); if (input) input.touch.action = true; if (onAction) onAction(); }}
           aria-label="Interact — enter / exit vehicle"
         ><span style={{ fontSize: 9, letterSpacing: 0.3 }}>INTERACT</span></button>
       </div>

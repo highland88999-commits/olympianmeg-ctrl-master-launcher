@@ -92,37 +92,33 @@ export default function TrumanPage() {
       };
     } catch { /* probe hook is best-effort */ }
 
-    let dragging = false, lx = 0, ly = 0;
-    const onDown = (e) => { dragging = true; lx = e.clientX; ly = e.clientY; };
+    let dragging = false, dragId = null, lx = 0, ly = 0;
+    const onDown = (e) => {
+      if (dragging) return;
+      dragging = true; dragId = e.pointerId; lx = e.clientX; ly = e.clientY;
+    };
     const onMove = (e) => {
-      if (!dragging) return;
+      if (!dragging || e.pointerId !== dragId) return;
       scene.setCamYaw(scene.getCamYaw() - (e.clientX - lx) * 0.005);
       scene.setCamPitch(scene.getCamPitch() + (e.clientY - ly) * 0.003);
       lx = e.clientX; ly = e.clientY;
     };
-    const onUp = () => { dragging = false; };
+    const onUp = (e) => { if (e.pointerId === dragId) { dragging = false; dragId = null; } };
     canvasRef.current.addEventListener('pointerdown', onDown);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
 
-    let touchCleanup = null;
-    if ('ontouchstart' in window) {
-      const joyEl = document.getElementById('gta-joystick');
-      if (joyEl) {
-        const bound = scene.input.bindTouch(joyEl, (dx, dy) => {
-          scene.setCamYaw(scene.getCamYaw() - dx * 0.008);
-          if (dy) scene.setCamPitch(scene.getCamPitch() + dy * 0.004);
-        });
-        touchCleanup = bound.cleanup;
-      }
-    }
+    // Joystick binds itself inside TouchControls once rendered
+    // (the old getElementById here ran before isTouch flipped
+    // true and the stick existed — dead stick, Dec 20 verdict).
 
     return () => {
       scene.destroy();
       canvasRef.current?.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
-      if (touchCleanup) touchCleanup();
+      window.removeEventListener('pointercancel', onUp);
     };
   }, []);
 
@@ -224,7 +220,12 @@ export default function TrumanPage() {
         onTap={info.hideInfo}
       />
 
-      <TouchControls input={sceneRef.current?.input} visible={isTouch} bottomLift={controlsBottom} />
+      <TouchControls input={sceneRef.current?.input} visible={isTouch} bottomLift={controlsBottom}
+        onCamDrag={(dx, dy) => {
+          const sc = sceneRef.current; if (!sc) return;
+          sc.setCamYaw(sc.getCamYaw() - dx * 0.008);
+          if (dy) sc.setCamPitch(sc.getCamPitch() + dy * 0.004);
+        }} />
       {/* UNIVERSAL ATTACK orb + combat set — on foot, above the
           touch action row. */}
       {/* Floor 162: pre-touch controlsBottom is 20, which put ATTACK at 96 — exactly on the Concourse master orb (96-152). On touch the lift already clears it. */}
