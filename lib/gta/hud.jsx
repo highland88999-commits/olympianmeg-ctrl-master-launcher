@@ -30,7 +30,7 @@ export function HealthBar({ health }) {
 }
 
 // Minimap: top-down canvas showing player, vehicles, cops, mission marker
-export function Minimap({ player, vehicles, cops, missionMarker, worldSize = 400 }) {
+export function Minimap({ player, vehicles, cops, missionMarker, pois, worldSize = 400 }) {
   const canvasRef = useRef(null);
   const size = 140;
 
@@ -40,7 +40,12 @@ export function Minimap({ player, vehicles, cops, missionMarker, worldSize = 400
     const ctx = canvas.getContext('2d');
     const scale = size / worldSize;
 
-    // Background
+    // Circular map (Merlin Dec 20): clip everything to the disc.
+    ctx.clearRect(0, 0, size, size);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, size / 2 - 1, 0, 7);
+    ctx.clip();
     ctx.fillStyle = 'rgba(10,14,20,0.85)';
     ctx.fillRect(0, 0, size, size);
 
@@ -49,6 +54,18 @@ export function Minimap({ player, vehicles, cops, missionMarker, worldSize = 400
       y: size / 2 + (z - player.z) * scale,
     });
 
+    // Labelled points of interest — dots alone meant nothing.
+    ctx.font = '700 8px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    for (const poi of pois || []) {
+      const p = toMap(poi.x, poi.z);
+      const cx = Math.max(14, Math.min(size - 14, p.x));
+      const cy = Math.max(12, Math.min(size - 8, p.y));
+      ctx.fillStyle = '#ffd700';
+      ctx.beginPath(); ctx.arc(cx, cy - 4, 2.5, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      ctx.fillText(String(poi.name || '').split(' ')[0], cx, cy + 6);
+    }
     // Mission marker
     if (missionMarker) {
       const m = toMap(missionMarker.x, missionMarker.z);
@@ -87,17 +104,22 @@ export function Minimap({ player, vehicles, cops, missionMarker, worldSize = 400
     ctx.closePath(); ctx.fill();
     ctx.restore();
 
-    // Border
-    ctx.strokeStyle = 'rgba(255,255,255,0.2)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(0.5, 0.5, size - 1, size - 1);
+    ctx.restore();
+    // Border ring + YOU label
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(size / 2, size / 2, size / 2 - 1, 0, 7); ctx.stroke();
+    ctx.font = '800 8px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff';
+    ctx.fillText('YOU', size / 2, size / 2 + 16);
   });
 
   return (
     <canvas
       ref={canvasRef}
       width={size} height={size}
-      style={{ borderRadius: 8, border: '1px solid rgba(255,255,255,0.15)' }}
+      style={{ borderRadius: '50%', display: 'block' }}
       aria-label="Minimap"
     />
   );
@@ -208,8 +230,8 @@ export function MissionTracker({ mission }) {
   const obj = mission.objectives[mission.currentObjective];
   return (
     <div style={{
-      background: 'rgba(0,0,0,0.6)', borderLeft: '3px solid #facc15',
-      padding: '8px 12px', borderRadius: '0 8px 8px 0',
+      background: 'rgba(0,0,0,0.72)', border: '1px solid rgba(250,204,21,0.65)',
+      padding: '7px 14px', borderRadius: 999,
       maxWidth: 'min(260px, calc(100vw - 196px))',
     }}>
       <div style={{ fontSize: 12, fontWeight: 700, color: '#facc15', letterSpacing: 1 }}>{mission.title}</div>
@@ -273,12 +295,12 @@ export function TouchControls({ input, onAction, visible, bottomLift = 20 }) {
           style={btn}
           onTouchStart={(e) => { e.stopPropagation(); input.touch.jump = true; input.touch.handbrake = true; }}
           aria-label="Jump / handbrake"
-        >⤒</button>
+        ><span style={{ fontSize: 10, letterSpacing: 0.5 }}>JUMP</span></button>
         <button
           style={btn}
           onTouchStart={(e) => { e.stopPropagation(); input.touch.action = true; if (onAction) onAction(); }}
-          aria-label="Enter / exit vehicle"
-        >E</button>
+          aria-label="Interact — enter / exit vehicle"
+        ><span style={{ fontSize: 9, letterSpacing: 0.3 }}>INTERACT</span></button>
       </div>
     </>
   );

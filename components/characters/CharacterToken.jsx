@@ -54,7 +54,7 @@ export default function CharacterToken({
           <img src={e.preview} alt={e.name} className="h-full w-full object-cover" loading="lazy" />
         </span>
         {showName && (
-          <span className="mt-1 block max-w-full truncate text-center text-[11px] font-semibold text-neutral-200">
+          <span className="mt-1 block max-w-full break-words text-center text-[11px] font-semibold leading-tight text-neutral-200">
             {e.name}
           </span>
         )}
@@ -89,7 +89,7 @@ export default function CharacterToken({
         </span>
         {showName && (
           <span className="block px-3 py-2.5">
-            <span className="block truncate text-sm font-semibold text-neutral-100">{e.name}</span>
+            <span className="block break-words text-sm font-semibold leading-tight text-neutral-100">{e.name}</span>
             <span className="block text-[11px] uppercase tracking-widest text-neutral-500">
               Roster #{e.queueNumber}
             </span>

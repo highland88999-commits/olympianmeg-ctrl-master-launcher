@@ -22,7 +22,14 @@ export default function TrumanPage() {
   const sceneRef = useRef(null);
   const router = useRouter();
   const [hud, setHud] = useState(null);
-  const [msg, setMsg] = useState('Welcome to Truman. Everything is perfect. WASD to walk, E to enter cars.');
+  const [msg, setMsg] = useState('Welcome to Truman. Everything is perfect. WASD to walk, INTERACT to enter cars.');
+  const [msgVisible, setMsgVisible] = useState(true);
+  const msgTimer = useRef(null);
+  const showMsg = useCallback((text) => {
+    setMsg(text); setMsgVisible(true);
+    if (msgTimer.current) clearTimeout(msgTimer.current);
+    msgTimer.current = setTimeout(() => setMsgVisible(false), 7000);
+  }, []);
   const [missions, setMissions] = useState([]);
   const [isTouch, setIsTouch] = useState(false);
   // Radio-aware bottom lift (the Mega City demo fix, applied here
@@ -30,7 +37,6 @@ export default function TrumanPage() {
   const radio = useRadio();
   const touchLift = radio.minimized ? 88 : 136;
   const controlsBottom = isTouch ? touchLift : 20;
-  const msgBottom = isTouch ? touchLift + 72 : 24;
   const missionsBottom = isTouch ? touchLift + 228 : 100;
   const mainRef = useRef(null);
   const info = useGtaInfoFade();
@@ -45,7 +51,7 @@ export default function TrumanPage() {
     const touch = 'ontouchstart' in window;
     setIsTouch(touch);
     if (touch) {
-      setMsg('Welcome to Truman. Everything is perfect. Left stick to walk, swipe to look — tap E to enter cars.');
+      showMsg('Welcome to Truman. Everything is perfect. Left stick to walk, swipe to look — tap INTERACT to enter cars.');
     }
     document.title = 'Truman — GTA';
 
@@ -54,23 +60,23 @@ export default function TrumanPage() {
         if (e.type === 'hud') {
           setHud(e);
         } else if (e.type === 'enter_vehicle') {
-          setMsg('You took the car. That wasn\'t in the script.');
+          showMsg('You took the car. That wasn\'t in the script.');
         } else if (e.type === 'exit_vehicle') {
-          setMsg('On foot.');
+          showMsg('On foot.');
         } else if (e.type === 'pedestrian_hit') {
-          setMsg(e.killed
+          showMsg(e.killed
             ? 'A resident is down. The cameras noticed.'
             : e.ram ? `You hit a resident (-${e.damage}).` : `Hit (-${e.damage}). The cameras noticed.`);
         } else if (e.type === 'busted') {
-          setMsg(`Caught! Back to the start. Money: $${e.money}`);
+          showMsg(`Caught! Back to the start. Money: $${e.money}`);
         } else if (e.type === 'mission_start') {
-          setMsg(`${e.mission.title}: ${e.mission.briefing}`);
+          showMsg(`${e.mission.title}: ${e.mission.briefing}`);
         } else if (e.type === 'mission_complete') {
-          setMsg(`Done! +$${e.reward}. Total: $${e.money}`);
+          showMsg(`Done! +$${e.reward}. Total: $${e.money}`);
         } else if (e.type === 'mission_failed') {
-          setMsg(`Failed: ${e.reason}`);
+          showMsg(`Failed: ${e.reason}`);
         } else if (e.type === 'objective_complete') {
-          setMsg(`Done: ${e.objective.label}`);
+          showMsg(`Done: ${e.objective.label}`);
         }
       },
     });
@@ -159,11 +165,11 @@ export default function TrumanPage() {
       <div style={{ position: 'absolute', top: 16, left: 16, zIndex: 10, display: 'flex', flexDirection: 'column', gap: 8, pointerEvents: 'none' }}>
         <WantedStars stars={hud?.wanted || 0} />
         <HealthBar health={hud?.player?.health || 100} />
-        <div style={{ color: '#4ade80', fontWeight: 700, fontSize: 16 }}>${hud?.money || 0}</div>
+        <div style={{ color: '#4ade80', fontWeight: 700, fontSize: 13, background: 'rgba(0,0,0,0.55)', borderRadius: 999, padding: '3px 10px' }}>Town money ${hud?.money || 0}{(hud?.money || 0) === 0 ? ' — earn it on missions' : ''}</div>
       </div>
 
       <div style={{ position: 'absolute', top: 152, right: 16, zIndex: 10, pointerEvents: 'none' }}>
-        {hud && <Minimap player={hud.player} vehicles={hud.vehicles} cops={hud.cops} missionMarker={hud.missionMarker} worldSize={500} />}
+        {hud && <Minimap player={hud.player} vehicles={hud.vehicles} cops={hud.cops} missionMarker={hud.missionMarker} pois={hud.pois} worldSize={500} />}
       </div>
 
       <div style={{ position: 'absolute', top: 158, left: 16, zIndex: 10, pointerEvents: 'none' }}>
@@ -175,7 +181,8 @@ export default function TrumanPage() {
       {!combat.combatOn && (
       <CharacterPicker
         surface="truman"
-        style={{ top: 304, right: 16 }}
+        variant="orb"
+        style={{ top: 300, right: 20 }}
         onPick={(id) => sceneRef.current?.setWalkerCharacter(id)}
       />
       )}
@@ -187,31 +194,32 @@ export default function TrumanPage() {
       )}
 
       <div style={{
-        position: 'absolute', bottom: `calc(${msgBottom}px + env(safe-area-inset-bottom))`, left: '50%',
-        transform: 'translateX(-50%)', zIndex: 10, pointerEvents: 'none',
-        background: 'rgba(0,0,0,0.7)', color: '#fff', padding: '8px 14px',
-        borderRadius: 8, fontSize: 12.5, lineHeight: 1.35, maxWidth: 'min(200px, 52vw)', textAlign: 'center',
+        position: 'absolute', top: 150, left: '50%',
+        transform: 'translateX(-50%)', zIndex: 12, pointerEvents: 'none',
+        background: 'rgba(0,0,0,0.72)', color: '#fff', padding: '7px 14px',
+        borderRadius: 999, fontSize: 12.5, lineHeight: 1.35, maxWidth: 'min(250px, 58vw)', textAlign: 'center',
+        opacity: msgVisible ? 1 : 0, transition: 'opacity 600ms ease-out',
       }}>
         {msg}
       </div>
 
       {/* Missions: plain circle orbs */}
-      <GtaMissionOrbs missions={missions} onStart={startMission} bottom={missionsBottom} />
+      <GtaMissionOrbs missions={missions} onStart={startMission} bottom={missionsBottom} left={88} />
 
       {/* Treatment orbs: fullscreen top-right, INFO below it,
           EXIT under the left HUD column — plain circles, no glow,
           nothing overlaps (Dec 12). */}
       <GtaOrb label="FULL" ariaLabel="Fullscreen" onClick={toggleFullscreen}
         style={{ position: 'absolute', top: 16, right: 16, zIndex: 30 }} />
-      <GtaOrb label="INFO" ariaLabel="Show world info" onClick={info.restoreInfo}
+      <GtaOrb label="INFO" ariaLabel="Show world info" onClick={() => { info.restoreInfo(); setMsgVisible(true); }}
         style={{ position: 'absolute', top: 84, right: 16, zIndex: 30 }} />
       <GtaOrb label="EXIT" ariaLabel="Exit Truman" onClick={() => router.push('/')}
         style={{ position: 'absolute', top: 90, left: 16, zIndex: 30 }} />
       <GtaInfoBlock
         title="Ω TRUMAN"
         hint={isTouch
-          ? 'The perfect town. Left stick walks/drives, swipe looks. Tap E for cars. M orbs start missions.'
-          : 'The perfect town. WASD to walk or drive, drag to look — the camera eases back behind you. E enters cars. Start a mission with the M orbs.'}
+          ? 'The perfect town. Left stick walks/drives, swipe looks. INTERACT for cars, JUMP to jump. M orbs start missions.'
+          : 'The perfect town. WASD to walk or drive, drag to look — the camera eases back behind you. E / INTERACT enters cars. Start a mission with the M orbs.'}
         hidden={info.infoHidden}
         onTap={info.hideInfo}
       />

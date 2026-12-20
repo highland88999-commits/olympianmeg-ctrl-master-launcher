@@ -207,7 +207,7 @@ export default function CharacterPicker({ surface, onPick, accent = '#ffffff', s
             background: 'rgba(8,9,13,0.94)', border: `1px solid ${border}`,
             borderRadius: 12, padding: 10,
           } : {
-            position: 'absolute', top: 'calc(100% + 8px)', ...(variant === 'orb' ? { left: 0 } : { right: 0 }),
+            position: 'absolute', top: 'calc(100% + 8px)', right: 0,
             width: 'min(330px, 86vw)', maxHeight: '52vh', overflowY: 'auto',
             background: 'rgba(8,9,13,0.94)', border: `1px solid ${border}`,
             borderRadius: 12, padding: 10,
@@ -241,7 +241,7 @@ export default function CharacterPicker({ surface, onPick, accent = '#ffffff', s
           </button>
 
           <div style={{
-            display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(62px, 1fr))', gap: 6,
+            display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(76px, 1fr))', gap: 6,
           }}>
             {listEmbodiments().map((e) => (
               <CharacterToken

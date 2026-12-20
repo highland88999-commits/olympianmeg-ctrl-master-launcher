@@ -24,6 +24,7 @@ import { combatConeRad, vehicleRamDamage } from '@/lib/combat/core.js';
 import { recordSoulArrival } from '@/lib/land-of-the-dead/souls.js';
 import { easeCamYaw, shouldEaseCam, GTA_LOOK_HOLD_MS } from '@/lib/gta/camera.js';
 import { findClearSpot, buildColliders } from '@/lib/gta/collisions.js';
+import { clampCameraDistance, treeColliders } from '@/lib/truman/camera-collide.js';
 import { ChunkRing } from '@/lib/infinite/streaming.js';
 import { generateTownBlock, blocksInChunk, isHomeBlock } from '@/lib/gta/blocks.js';
 import { chunkGroundMesh, createTownGroundTileTexture } from '@/lib/gta/streaming.js';
@@ -155,7 +156,7 @@ export function createTrumanGTAScene(canvas, opts = {}) {
   sun.shadow.camera.top = 80; sun.shadow.camera.bottom = -80;
   scene.add(sun);
   scene.add(sun.target); // shadow frustum follows the player (see updateTimeOfDay)
-  const hemi = new THREE.HemisphereLight(0xcde7ff, 0x4a5a3a, 0.7);
+  const hemi = new THREE.HemisphereLight(0xcde7ff, 0x4a5a3a, 0.95);
   scene.add(hemi);
 
   // Sun + moon discs (unlit sprites) and the night stars. They ride
@@ -460,9 +461,10 @@ export function createTrumanGTAScene(canvas, opts = {}) {
   const groundTileMat = new THREE.MeshStandardMaterial({ map: groundTileTex, roughness: 0.95 });
   const streamGroup = new THREE.Group();
   scene.add(streamGroup);
-  let activeColliders = townData.colliders.slice();
+  const treeCols = treeColliders(treeData.leafBase);
+  let activeColliders = townData.colliders.concat(treeCols);
   function rebuildColliders() {
-    activeColliders = townData.colliders.slice();
+    activeColliders = townData.colliders.concat(treeCols);
     for (const v of streamRing.loaded.values()) activeColliders.push(...v.colliders);
   }
   const streamRing = new ChunkRing({
@@ -540,7 +542,12 @@ export function createTrumanGTAScene(canvas, opts = {}) {
     new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.6 })
   );
   playerMesh.castShadow = true;
+  if (playerMesh.material && playerMesh.material.emissive) {
+    playerMesh.material.emissive = new THREE.Color(0x14532d);
+  }
   scene.add(playerMesh);
+  // No extra real light (scene light pin): rim read comes from
+  // capsule emissive + the hemisphere floor below.
 
   // Wave 1 (characters everywhere): the walker IS your character —
   // shared adapter (lib/gta/walker-embodiment.js); the capsule
@@ -798,8 +805,10 @@ export function createTrumanGTAScene(canvas, opts = {}) {
         player.inVehicle ? player.inVehicle.heading : player.heading, dt);
     }
 
-    playerMesh.position.set(player.x, player.y + 1.0, player.z);
+    const gait = player.moving ? Math.abs(Math.sin(nowMs / 130)) * 0.09 : 0;
+    playerMesh.position.set(player.x, player.y + 1.0 + gait, player.z);
     playerMesh.rotation.y = player.heading;
+    playerMesh.rotation.z = player.moving ? Math.sin(nowMs / 130) * 0.05 : 0;
     // Embodied character stands in for the capsule while ready
     playerMesh.visible = !walker.update(player, dt, now / 1000, {});
 
@@ -880,7 +889,9 @@ export function createTrumanGTAScene(canvas, opts = {}) {
     const px = targetX - Math.sin(camYaw) * Math.cos(camPitch) * camDist;
     const pz = targetZ - Math.cos(camYaw) * Math.cos(camPitch) * camDist;
     const py = 2 + Math.sin(camPitch) * camDist;
-    camera.position.lerp(new THREE.Vector3(px, py, pz), 0.15);
+    const camSafe = clampCameraDistance(
+      { x: targetX, z: targetZ }, { x: px, z: pz }, activeColliders);
+    camera.position.lerp(new THREE.Vector3(camSafe.x, py, camSafe.z), 0.35);
     camera.lookAt(targetX, 1.5, targetZ);
 
     const seen = cops.some(c => {
@@ -951,6 +962,7 @@ export function createTrumanGTAScene(canvas, opts = {}) {
       missionMarker: activeMission ? currentObjective(activeMission) : null,
       vehicles: vehicles.filter(v => !v.driver),
       cops: cops.filter((_, i) => i < wanted.stars),
+      pois: TRUMAN_POIS,
     });
   }
 
