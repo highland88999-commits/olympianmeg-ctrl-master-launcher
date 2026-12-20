@@ -167,9 +167,11 @@ test('page exists, is a client component, and exports nothing but the default pa
   assert.ok(src.startsWith("'use client'"), 'page is a client component');
   assert.ok(src.includes("from '../../lib/social-assistance/data'"), 'page imports the data module');
   assert.ok(src.includes('data-testid="social-assistance-page"'), 'page has its test id');
-  assert.ok(src.includes('data-testid="jurisdiction-picker"'), 'jurisdiction picker has its test id');
+  assert.ok(src.includes('data-testid="country-picker"'), 'country picker has its test id');
+  assert.ok(src.includes('data-testid="region-picker"'), 'province/state picker has its test id');
+  assert.ok(src.includes('data-testid="city-picker"'), 'city/town picker has its test id');
   assert.ok(src.includes('data-testid="program-card"'), 'program cards have their test id');
   assert.ok(!/export const/.test(src), 'page exports no extra const (route-module rule)');
-  assert.ok(src.includes("DEFAULT_JURISDICTION = 'alberta'"), 'page defaults to Alberta');
+  assert.ok(src.includes("useState('canada')") && src.includes("useState('alberta')"), 'page defaults to Canada / Alberta');
   assert.ok(src.includes('DISCLAIMER'), 'page renders the disclaimer');
 });
