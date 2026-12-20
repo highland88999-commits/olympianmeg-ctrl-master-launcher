@@ -291,12 +291,12 @@ export default function OlympusEclipsePage() {
         .ecl-bar{position:absolute;bottom:0;left:0;right:0;z-index:10;
           background-image:linear-gradient(rgba(2,6,14,.9), rgba(2,6,14,.9)), url(/images/olympus-eclipse/tile.webp);
           background-size:auto,170px;
-          border-top:1px solid rgba(0,242,255,.3);padding:12px 16px;display:flex;flex-wrap:wrap;
+          border-top:1px solid rgba(0,242,255,.3);padding:12px 92px 12px 16px;display:flex;flex-wrap:wrap;
           padding-bottom:calc(4.5rem+env(safe-area-inset-bottom));
           gap:10px;align-items:center;justify-content:center}
-        .ecl-btn{background:rgba(0,0,0,.5);border:1px solid #00f2ff;color:#00f2ff;padding:10px 16px;
-          cursor:pointer;font-size:.7rem;letter-spacing:2px;font-family:inherit;min-height:44px;border-radius:4px;
-          display:inline-flex;align-items:center;gap:7px}
+        .ecl-btn{background:rgba(0,0,0,.5);border:1px solid #00f2ff;color:#00f2ff;padding:4px;
+          cursor:pointer;font-size:.58rem;letter-spacing:1px;font-family:inherit;width:60px;height:60px;border-radius:50%;
+          display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center;flex:none}
         .ecl-btn:hover{background:#00f2ff;color:#000}
         .ecl-btn.on{background:#00f2ff;color:#000}
         .ecl-track{flex:1 1 220px;min-width:180px;height:10px;background:#06121f;border:1px solid rgba(0,242,255,.3);

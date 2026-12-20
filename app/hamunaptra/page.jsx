@@ -106,7 +106,7 @@ export default function HamunaptraPage() {
                 </div>
             )}
 
-            <AttackOrbCombat {...combatHudProps(combat, { bottom: 190, right: 16 })} />
+            <AttackOrbCombat {...combatHudProps(combat, { bottom: 262, right: 16 })} />
 
             <ControlsCore
                 world="hamunaptra"

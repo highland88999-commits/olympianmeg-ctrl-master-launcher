@@ -544,12 +544,17 @@ export default function KeepsakeGlobe({
       {/* top bar */}
       <a
         href="/"
+        aria-label="Back to hub"
         style={{
           position: 'absolute', top: 14, left: 16, zIndex: 5, color: '#f0d493',
-          textDecoration: 'none', fontSize: 15, letterSpacing: '0.04em',
+          textDecoration: 'none', fontSize: 11, fontWeight: 800, letterSpacing: '0.04em',
+          width: 56, height: 56, borderRadius: '50%', border: '2px solid #f0d493',
+          background: 'rgba(0,0,0,0.55)', display: 'flex', flexDirection: 'column',
+          alignItems: 'center', justifyContent: 'center', gap: 1,
         }}
       >
-        ← Hub
+        <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>←</span>
+        Hub
       </a>
       <div
         style={{
@@ -632,7 +637,7 @@ export default function KeepsakeGlobe({
       </span>
 
       {/* gold orb menu — bottom-right */}
-      <span style={{ position: 'absolute', right: 16, bottom: 52, width: 76, zIndex: 6, textAlign: 'center', fontSize: 11, color: 'rgba(245,239,224,0.85)' }}>
+      <span style={{ position: 'absolute', right: 16, bottom: 144, width: 76, zIndex: 6, textAlign: 'center', fontSize: 11, color: 'rgba(245,239,224,0.85)' }}>
         Controls
       </span>
       <button
@@ -640,7 +645,7 @@ export default function KeepsakeGlobe({
         aria-label="Keepsake controls"
         onClick={() => setMenuOpen((v) => !v)}
         style={{
-          ...ORB, width: 76, height: 76, position: 'absolute', right: 16, bottom: 76, zIndex: 6,
+          ...ORB, width: 76, height: 76, position: 'absolute', right: 16, bottom: 168, zIndex: 6,
           fontSize: 30,
           background: 'radial-gradient(circle at 35% 30%, #f7e3a1, #b98c2e 65%, #8a6a1f)',
           color: '#241a05', border: '2px solid #f0d493',
@@ -654,7 +659,7 @@ export default function KeepsakeGlobe({
       {menuOpen && (
         <div
           style={{
-            position: 'absolute', right: 16, bottom: 164, zIndex: 6,
+            position: 'absolute', right: 16, bottom: 256, zIndex: 6,
             width: 'min(320px, calc(100vw - 164px))', minWidth: 200,
             boxSizing: 'border-box',
             ...wrapBackground('panel-backdrop'),

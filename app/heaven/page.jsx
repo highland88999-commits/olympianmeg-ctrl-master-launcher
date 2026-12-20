@@ -341,7 +341,7 @@ export default function HeavenPage() {
         </OrbButton>
       )}
 
-      <div className="absolute bottom-28 right-5 z-30 flex flex-col items-center gap-2">
+      <div className="absolute bottom-44 right-5 z-30 flex flex-col items-center gap-2">
         {heavenMsg && <p className="max-w-[220px] rounded-full bg-black/60 px-3 py-2 text-center text-xs text-amber-100">{heavenMsg}</p>}
         <OrbButton accent="#f5c542" ariaLabel="Fire at ascended soul" onClick={onHeavenFire}>
           <span aria-hidden="true" style={{ fontSize: 11, fontWeight: 800 }}>FIRE</span>

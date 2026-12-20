@@ -1155,7 +1155,7 @@ export default function SoccerPage() {
         // Menu art wrap (Merlin, 2026-11-01): generated floodlit-stadium
         // backdrop + readability scrim; the intro card and every control
         // below are untouched. Scrolls on a phone: the kit picker is tall.
-        <div style={{ position: 'absolute', inset: 0, zIndex: 10, overflowY: 'auto', overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch', touchAction: 'pan-y', background: '#04140a' }}>
+        <div style={{ position: 'absolute', inset: 0, zIndex: 10, overflowY: 'auto', overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch', touchAction: 'pan-y', background: '#04140a', paddingBottom: 190, paddingRight: 92 }}>
           {/* Fixed backdrop: the menu scrolls OVER a still stadium,
               never revealing the pitch behind it (Merlin, Dec 16). */}
           <div aria-hidden="true" style={{ position: 'fixed', inset: 0, backgroundImage: 'url(/images/soccer/soccer-menu-bg.webp)', backgroundSize: 'cover', backgroundPosition: 'center' }} />

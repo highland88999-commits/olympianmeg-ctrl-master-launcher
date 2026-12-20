@@ -74,7 +74,11 @@ const RadioContext = createContext(null);
 const SPOTIFY_CLIENT_ID = process.env.NEXT_PUBLIC_SPOTIFY_CLIENT_ID || '';
 
 const LS_SHUFFLE = 'nexus.radio.shuffle';
-const LS_MINIMIZED = 'nexus.radio.minimized';
+// Key bumped Dec 20, 2026 (all-links sweep leftovers): the old key
+// holds an auto-written open=0 for existing visitors, so everyone
+// starts minimized ONCE under the new key; any choice made after
+// (Concourse tile / minimize orb) is stored here and respected.
+const LS_MINIMIZED = 'nexus.radio.minimized.v2';
 
 function readLS(key, fallback) {
   try {

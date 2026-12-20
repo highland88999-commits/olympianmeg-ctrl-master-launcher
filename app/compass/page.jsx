@@ -19,7 +19,6 @@
 // Enable compass button, inside a user gesture. No sensor = said plainly.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { formatCoords, getUserPosition } from "@/lib/geo";
 import {
   CARDINAL_16,
@@ -33,6 +32,7 @@ import {
   smoothHeading,
 } from "@/lib/compass/navigation";
 import { compassWrap } from "@/lib/compass/wraps";
+import OrbButton, { OrbLabel } from "@/components/world/OrbButton";
 import {
   buildGeocodingUrl,
   normalizeGeocodingResults,
@@ -451,9 +451,10 @@ export default function CompassPage() {
 
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 pr-16 sm:px-6 sm:pr-16">
         <header className="flex flex-wrap items-center gap-x-4 gap-y-3">
-          <Link href="/" className="page-back">
-            ← Hub
-          </Link>
+          <span className="flex flex-col items-center gap-1">
+            <OrbButton href="/" accent="#f5c86b" ariaLabel="Back to hub"><span aria-hidden="true">←</span></OrbButton>
+            <OrbLabel>Hub</OrbLabel>
+          </span>
           <div className="min-w-0">
             <h1 className="text-2xl font-bold tracking-tight">🧭 Compass</h1>
             <p className="text-sm text-slate-400">
@@ -471,20 +472,12 @@ export default function CompassPage() {
             ["dial", "Dial"],
             ["target", "Target"],
           ].map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={view === key}
-              onClick={() => setView(key)}
-              className={`rounded-full px-4 py-2 text-sm font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${
-                view === key
-                  ? "bg-amber-300 text-amber-950"
-                  : "border border-white/20 bg-slate-950/60 text-slate-200"
-              }`}
-            >
-              {label}
-            </button>
+            <span key={key} className="flex flex-col items-center gap-1">
+              <OrbButton accent="#f5c86b" active={view === key} role="tab" aria-selected={view === key} ariaLabel={`${label} view`} onClick={() => setView(key)}>
+                <span aria-hidden="true">{key === "dial" ? "🧭" : "🎯"}</span>
+              </OrbButton>
+              <OrbLabel>{label}</OrbLabel>
+            </span>
           ))}
         </div>
 

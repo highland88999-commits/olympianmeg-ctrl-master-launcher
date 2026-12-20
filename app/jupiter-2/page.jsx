@@ -348,7 +348,7 @@ export default function Jupiter2Page() {
               // the moment the press becomes a drag.
               onDragStart: () => { jumpRef.current = false; },
             })}
-            style={dock.styleFor('jump', { right: 12, bottom: 88 })}>
+            style={dock.styleFor('jump', { right: 12, bottom: 168 })}>
             <span style={{ fontSize: 15 }}>JUMP</span>
           </OrbButton>
         )}

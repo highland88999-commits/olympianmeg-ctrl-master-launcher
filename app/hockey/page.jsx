@@ -1682,7 +1682,7 @@ export default function HockeyPage() {
         <div style={{ position: 'absolute', inset: 0, zIndex: 10, display: 'flex', flexDirection: 'column', alignItems: 'center', padding: 12, textAlign: 'center', overflow: 'hidden' }}>
           <div aria-hidden="true" style={{ position: 'absolute', inset: 0, backgroundSize: 'cover', backgroundPosition: 'center', backgroundImage: 'url(/images/hockey/hockey-menu-bg.webp)' }} />
           <div aria-hidden="true" style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, rgba(0,0,0,0.72), rgba(0,0,0,0.55), rgba(0,0,0,0.88))' }} />
-          <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, textAlign: 'center', width: '100%', maxWidth: 380, maxHeight: '100%', overflowY: 'auto', WebkitOverflowScrolling: 'touch', background: 'rgba(2,6,23,.55)', borderRadius: 20, padding: '14px 10px 18px' }}>
+          <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, textAlign: 'center', width: '100%', maxWidth: 380, maxHeight: '100%', overflowY: 'auto', WebkitOverflowScrolling: 'touch', background: 'rgba(2,6,23,.55)', borderRadius: 20, padding: '14px 92px 190px 10px' }}>
           <div style={{ fontSize: 56 }}>🏒</div>
           <div style={{ color: '#f8fafc', fontSize: 28, fontWeight: 800 }}>ICE HOCKEY</div>
           <div style={{ color: '#cbd5e1', fontSize: 14, maxWidth: 340, lineHeight: 1.6 }}>

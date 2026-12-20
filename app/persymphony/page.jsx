@@ -5,6 +5,7 @@ import { ARENAS, getArena } from './arenas';
 import { createComposer } from './music';
 import { ARENA_ART } from './art';
 import { LyreMark } from './art.jsx';
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 
 const TILE = ARENA_ART.tile;
 const BG = ARENA_ART.hall;
@@ -461,14 +462,13 @@ export default function PersymphonyPage() {
             </span>
           </label>
 
-          <button
-            onClick={() => setMuted((m) => !m)}
-            className="min-h-[44px] px-4 rounded-lg border border-zinc-700 text-zinc-200 text-sm hover:border-amber-400/60 inline-flex items-center gap-2"
-            aria-pressed={muted}
-          >
-            {muted ? <IconMute /> : <IconVolume />}
-            {muted ? 'Unmute' : 'Mute'}
-          </button>
+          <span className="flex flex-col items-center gap-1">
+            <OrbButton accent="#fbbf24" active={!muted} aria-pressed={muted}
+              ariaLabel={muted ? 'Unmute' : 'Mute'} onClick={() => setMuted((m) => !m)}>
+              {muted ? <IconMute /> : <IconVolume />}
+            </OrbButton>
+            <OrbLabel>{muted ? 'Unmute' : 'Mute'}</OrbLabel>
+          </span>
         </div>
         {!playing && (
           <p className="text-center text-zinc-500 text-xs mt-2">

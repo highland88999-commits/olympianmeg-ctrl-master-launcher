@@ -14,6 +14,11 @@
 }
 
 body {
+  /* Scroll-under clearance: document pages can always scroll their
+     last control clear of the fixed master orb (bottom 96-152) and
+     the minimized radio dock. Fixed-height game shells use their
+     own internal layout and are unaffected visually. */
+  padding-bottom: calc(11rem + env(safe-area-inset-bottom, 0px));
   color: var(--foreground);
   background: var(--background);
   margin: 0;
@@ -57,20 +62,24 @@ canvas, .no-select {
   -webkit-backdrop-filter: blur(8px);
 }
 .page-back {
-  min-height: 44px;
-  min-width: 44px;
-  flex-shrink: 0; /* never let a flex row squeeze the pill — the nowrap label would spill out of it (Battleship profile, 2026-10-20) */
+  /* Plain circle orb (Circle Orb Controls Law) — was a rectangle pill. */
+  height: 56px;
+  width: 56px;
+  flex-shrink: 0;
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 8px 12px;
+  padding: 4px;
+  text-align: center;
+  line-height: 1.1;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 10px;
+  border-radius: 50%;
   background: transparent;
   color: #d4d4d8;
-  font-size: 0.8rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   cursor: pointer;
   white-space: nowrap;

@@ -890,13 +890,13 @@ const TETRUS_CSS = `
 .tetrus-info-card { position: absolute; top: 62px; left: 12px; right: 84px; z-index: 40; border: 1px solid #f5b93f; border-radius: 14px; background-image: url('/textures/tetrus/tetrus-banner.jpg'), linear-gradient(180deg, rgba(16,10,34,0.97), rgba(8,5,20,0.97)); background-size: cover, 100% 100%; color: #f3e9d2; padding: 12px 14px; font-size: 15px; line-height: 1.45; box-shadow: 0 12px 36px rgba(0,0,0,0.6); }
 .tetrus-loading { display: flex; height: 100%; align-items: center; justify-content: center; color: #f5b93f; font-family: 'Orbitron', sans-serif; letter-spacing: 0.1em; }
 /* intro */
-.tetrus-intro { max-width: 720px; margin: 8px auto 0; display: flex; flex-direction: column; gap: 18px; width: 100%; }
+.tetrus-intro { max-width: 720px; margin: 8px auto 0; padding-right: 76px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; width: 100%; }
 .tetrus-intro-hero { border: 1px solid #6e5320; border-radius: 18px; padding: 24px 20px; background-image: url('/textures/tetrus/tetrus-hud-panel.jpg'), linear-gradient(180deg, rgba(36,22,64,0.88), rgba(8,5,20,0.94)); background-size: cover, 100% 100%; box-shadow: 0 18px 50px rgba(0,0,0,0.55); text-align: center; }
 .tetrus-hero-icon { color: #ff9d2e; filter: drop-shadow(0 0 12px rgba(255,157,46,0.65)); }
 .tetrus-hero-title { font-family: 'Orbitron', sans-serif; font-size: clamp(22px, 5vw, 32px); letter-spacing: 0.12em; margin: 10px 0 8px; color: #ffe9a8; }
 .tetrus-hero-text { color: #d9cba6; font-size: 17px; line-height: 1.55; margin: 0 auto 16px; max-width: 56ch; }
 .tetrus-mode-row { display: flex; gap: 14px; justify-content: center; margin: 4px 0 18px; }
-.tetrus-mode-orb { width: 138px; height: 138px; border-radius: 50%; border: 2px solid #4a3a17; background-image: url('/textures/tetrus/tetrus-orb-face.jpg'), linear-gradient(180deg, #241839, #0d0820); background-size: cover, 100% 100%; color: #cbbd97; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 12px; font-family: 'Rajdhani', sans-serif; }
+.tetrus-mode-orb { width: 118px; height: 118px; border-radius: 50%; border: 2px solid #4a3a17; background-image: url('/textures/tetrus/tetrus-orb-face.jpg'), linear-gradient(180deg, #241839, #0d0820); background-size: cover, 100% 100%; color: #cbbd97; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 12px; font-family: 'Rajdhani', sans-serif; }
 .tetrus-mode-orb:active { transform: scale(0.96); }
 .tetrus-mode-on { border-color: #f5b93f; color: #ffe9a8; box-shadow: 0 0 22px rgba(245,185,63,0.45); }
 .tetrus-mode-name { font-family: 'Orbitron', sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 0.08em; }

@@ -11005,13 +11005,15 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           type="button"
           aria-pressed={travel}
           onClick={() => setTravel((v) => !v)}
-          className={`rounded-full border px-3.5 py-2 text-[12px] font-bold backdrop-blur-sm transition ${
+          aria-label={`Travel pace ${travel ? 'on' : 'off'}`}
+          className={`flex h-14 w-14 flex-col items-center justify-center rounded-full border text-[9px] font-black backdrop-blur-sm transition active:scale-95 ${
             travel
               ? 'border-amber-300/60 bg-amber-400/30 text-amber-100'
               : 'border-white/25 bg-black/55 text-white hover:bg-black/75'
           }`}
         >
-          🏃 TRAVEL {travel ? 'ON' : 'OFF'}
+          <span aria-hidden="true" className="text-base leading-none">🏃</span>
+          TRAVEL {travel ? 'ON' : 'OFF'}
         </button>
         <p className="hidden rounded-lg border border-white/10 bg-black/45 px-2.5 py-1.5 text-[11px] leading-snug text-zinc-300 sm:block">
           WASD / arrows to walk · drag to look · Shift = travel pace ·
@@ -11025,9 +11027,11 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         <button
           type="button"
           onClick={() => { if (typeof onExit === 'function') onExit(); }}
-          className="rounded-full border border-white/25 bg-black/55 px-3.5 py-2 text-[12px] font-bold text-white backdrop-blur-sm transition hover:bg-black/75"
+          aria-label="Leave the planet"
+          className="flex h-14 w-14 flex-col items-center justify-center rounded-full border border-white/25 bg-black/55 text-[9px] font-black text-white backdrop-blur-sm transition hover:bg-black/75 active:scale-95"
         >
-          ✕ Leave the planet
+          <span aria-hidden="true" className="text-base leading-none">✕</span>
+          LEAVE
         </button>
       </E2Panel>
 
@@ -11878,7 +11882,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       {/* UNIVERSAL ATTACK orb + combat set — on foot, above the
           HOOK/SUMMON row (bottom 88), grapple coexists below. */}
       {!driving && !buildMode && (
-        <AttackOrbCombat {...combatHudProps(combat, { bottom: 88, right: 12 })} />
+        <AttackOrbCombat {...combatHudProps(combat, { bottom: 168, right: 12 })} />
       )}
       {!driving && !buildMode && (
         <HorseOrbs horse={horse} accent="#7ddf9a"

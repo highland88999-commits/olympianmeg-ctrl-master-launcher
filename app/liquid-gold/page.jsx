@@ -29,6 +29,7 @@ import { fx } from '@/lib/fx';
 import { supabase } from '@/lib/supabase';
 import { toStoredState, toEngineState } from '@/lib/economy/refinery-shared';
 import { ECONOMY } from '@/lib/economy/config';
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 
 const UPGRADES = [
   { kind: 'pump', icon: '⛽', name: 'Pump', blurb: 'Faster pour rate' },
@@ -483,57 +484,45 @@ export default function LiquidGoldPage() {
             </div>
 
             {/* Controls */}
-            <div className="flex flex-wrap gap-3">
-              <button
-                onPointerDown={startPour}
-                onPointerUp={stopPour}
-                onPointerLeave={stopPour}
-                onPointerCancel={stopPour}
-                onContextMenu={(e) => e.preventDefault()}
-                className={`min-w-0 flex-1 touch-none select-none rounded-2xl px-5 py-4 text-lg font-black tracking-wide transition active:scale-95 ${
-                  st.pouring
-                    ? 'bg-gradient-to-b from-red-400 to-red-600 text-white shadow-[0_0_24px_rgba(239,68,68,0.45)]'
-                    : 'bg-gradient-to-b from-emerald-400 to-emerald-600 text-white shadow-[0_0_24px_rgba(16,185,129,0.35)]'
-                }`}
-              >
-                {st.pouring ? '🫗 POURING…' : '▶ HOLD TO POUR'}
-              </button>
-              <button
-                onClick={onSurge}
-                disabled={!canSurge(st)}
-                className="min-w-0 flex-1 rounded-2xl bg-gradient-to-b from-fuchsia-400 to-purple-600 px-5 py-4 text-lg font-black tracking-wide text-white transition enabled:active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {surgeActive ? `⚡ SURGING ${Math.ceil(st.surgeUntil - st.now)}s` : readyIn > 0 ? `⚡ SURGE (${Math.ceil(readyIn)}s)` : '⚡ SURGE ×3'}
-              </button>
+            <div className="flex flex-wrap items-start justify-center gap-8">
+              <span className="flex flex-col items-center gap-1">
+                <OrbButton size={96} accent={st.pouring ? '#f87171' : '#34d399'} active={st.pouring}
+                  ariaLabel={st.pouring ? 'Pouring' : 'Hold to pour'}
+                  onPointerDown={startPour} onPointerUp={stopPour}
+                  onPointerLeave={stopPour} onPointerCancel={stopPour}
+                  onContextMenu={(e) => e.preventDefault()}>
+                  <span aria-hidden="true" className="text-2xl">{st.pouring ? '🫗' : '▶'}</span>
+                </OrbButton>
+                <OrbLabel>{st.pouring ? 'Pouring…' : 'Hold to pour'}</OrbLabel>
+              </span>
+              <span className="flex flex-col items-center gap-1">
+                <OrbButton size={96} accent="#e879f9" active={surgeActive} disabled={!canSurge(st)}
+                  ariaLabel={surgeActive ? `Surging ${Math.ceil(st.surgeUntil - st.now)} seconds` : readyIn > 0 ? `Surge ready in ${Math.ceil(readyIn)} seconds` : 'Surge times three'}
+                  onClick={onSurge}>
+                  <span aria-hidden="true" className="text-2xl">⚡</span>
+                </OrbButton>
+                <OrbLabel>{surgeActive ? `Surging ${Math.ceil(st.surgeUntil - st.now)}s` : readyIn > 0 ? `Surge ${Math.ceil(readyIn)}s` : 'Surge ×3'}</OrbLabel>
+              </span>
             </div>
 
             {/* Conversion output — the pick */}
             <div className="rounded-2xl border border-white/10 bg-black/30 p-4">
               <div className="text-[11px] font-bold uppercase tracking-widest text-white/50">Refine into</div>
               <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Conversion output">
-                <button
-                  onClick={() => onSetOutput('bars')}
-                  aria-pressed={output === 'bars'}
-                  className={`min-w-0 flex-1 rounded-xl px-4 py-3 font-black transition active:scale-95 ${
-                    output === 'bars'
-                      ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-black shadow-[0_0_18px_rgba(245,158,11,0.4)]'
-                      : 'border border-white/15 bg-white/5 text-white/70 hover:bg-white/10'
-                  }`}
-                >
-                  🧱 GOLD BARS
-                </button>
-                <button
-                  onClick={() => onSetOutput('aether')}
-                  aria-pressed={output === 'aether'}
-                  aria-label="Convert batches to aether"
-                  className={`min-w-0 flex-1 rounded-xl px-4 py-3 font-black transition active:scale-95 ${
-                    output === 'aether'
-                      ? 'bg-gradient-to-b from-cyan-300 to-cyan-500 text-black shadow-[0_0_18px_rgba(34,211,238,0.4)]'
-                      : 'border border-white/15 bg-white/5 text-white/70 hover:bg-white/10'
-                  }`}
-                >
-                  ◆ AETHER
-                </button>
+                <span className="flex flex-col items-center gap-1">
+                  <OrbButton accent="#fbbf24" active={output === 'bars'} aria-pressed={output === 'bars'}
+                    ariaLabel="Refine into gold bars" onClick={() => onSetOutput('bars')}>
+                    <span aria-hidden="true">🧱</span>
+                  </OrbButton>
+                  <OrbLabel>Gold bars</OrbLabel>
+                </span>
+                <span className="flex flex-col items-center gap-1">
+                  <OrbButton accent="#22d3ee" active={output === 'aether'} aria-pressed={output === 'aether'}
+                    ariaLabel="Convert batches to aether" onClick={() => onSetOutput('aether')}>
+                    <span aria-hidden="true">◆</span>
+                  </OrbButton>
+                  <OrbLabel>Aether</OrbLabel>
+                </span>
               </div>
               <p className="mt-2 text-xs leading-relaxed text-white/50">
                 {output === 'bars'
@@ -559,14 +548,14 @@ export default function LiquidGoldPage() {
                       <div className="font-bold">{u.icon} {u.name} <span className="text-amber-300">Lv {level}</span></div>
                       <div className="text-xs text-white/50">{u.blurb}</div>
                     </div>
-                    <button
-                      onClick={() => onBuy(u.kind)}
-                      disabled={!afford}
-                      aria-label={`Buy ${u.name} level ${level + 1} for ${cost} bars`}
-                      className="shrink-0 rounded-xl bg-gradient-to-b from-amber-300 to-amber-500 px-4 py-2 font-black text-black transition enabled:active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      BUY — {cost} 🧱
-                    </button>
+                    <span className="flex shrink-0 flex-col items-center gap-1">
+                      <OrbButton accent="#fbbf24" active={afford} disabled={!afford}
+                        ariaLabel={`Buy ${u.name} level ${level + 1} for ${cost} bars`}
+                        onClick={() => onBuy(u.kind)}>
+                        <span aria-hidden="true">🧱</span>
+                      </OrbButton>
+                      <OrbLabel>Buy {cost}</OrbLabel>
+                    </span>
                   </div>
                   <div className="mt-2 flex gap-1">
                     {Array.from({ length: Math.min(10, level) }).map((_, i) => (
@@ -580,12 +569,12 @@ export default function LiquidGoldPage() {
               A bar&rsquo;s metal is worth {barValue(st)} credits on the old exchange — in the refinery it is worth more:
               it <em>is</em> the money here. Bars buy upgrades; aether is the currency that leaves the building.
             </div>
-            <button
-              onClick={onReset}
-              className="rounded-xl border border-white/10 px-4 py-2 text-sm text-white/50 transition hover:bg-white/5 hover:text-white/80"
-            >
-              ↺ Reset refinery
-            </button>
+            <span className="flex flex-col items-center gap-1 self-center">
+              <OrbButton accent="#a1a1aa" ariaLabel="Reset refinery" onClick={onReset}>
+                <span aria-hidden="true">↺</span>
+              </OrbButton>
+              <OrbLabel>Reset</OrbLabel>
+            </span>
           </section>
         </div>
       </div>

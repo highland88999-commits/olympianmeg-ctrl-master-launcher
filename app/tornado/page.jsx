@@ -297,6 +297,6 @@ const styles = {
   label: { color: "#ffb08a", fontSize: "0.72rem", letterSpacing: 2 },
   slider: { width: "100%", accentColor: "#ff5522" },
   btnRow: { display: "flex", gap: 10 },
-  btn: { display: "inline-flex", alignItems: "center", gap: 8, padding: "10px 18px", fontSize: "0.75rem", cursor: "pointer", background: "transparent", color: "#ffb08a", border: "1px solid rgba(255,80,20,0.4)", letterSpacing: 2, borderRadius: 6, fontFamily: "inherit", fontWeight: "bold" },
+  btn: { display: "inline-flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2, width: 60, height: 60, padding: 4, fontSize: "0.6rem", cursor: "pointer", background: "rgba(0,0,0,0.45)", color: "#ffb08a", border: "1px solid rgba(255,80,20,0.4)", letterSpacing: 1, borderRadius: "50%", fontFamily: "inherit", fontWeight: "bold", textAlign: "center", flex: "none" },
   btnOn: { background: "rgba(255,80,20,0.18)", color: "#ff8855", borderColor: "#ff5522" },
 };

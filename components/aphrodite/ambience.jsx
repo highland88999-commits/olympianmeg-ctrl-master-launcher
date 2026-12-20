@@ -86,7 +86,7 @@ export function AphroVideoBg({ video, still, storageKey, opacity = 0.5, toggleSt
           // Circle-orb law (overlap bundle, Dec 15, 2026): plain
           // 56px circle, never a rectangle/pill — Babel's VIDEO
           // pill was the last rectangle under a game screen.
-          position: 'fixed', right: 12, bottom: 'calc(5rem + env(safe-area-inset-bottom) + 12px)',
+          position: 'fixed', right: 12, bottom: 'calc(10.5rem + env(safe-area-inset-bottom) + 12px)',
           zIndex: 60, width: 56, height: 56, padding: 0,
           borderRadius: '50%', border: '1px solid rgba(244,114,182,0.4)',
           background: 'rgba(10,4,12,0.72)', color: '#f9a8d4',

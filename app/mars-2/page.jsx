@@ -997,7 +997,7 @@ export default function Mars2Page() {
         .mars2 .world h3 { margin: 0 0 4px; font-size: 0.95rem; letter-spacing: 3px; color: ${ACCENT}; }
         .mars2 .world .biome { color: #e8b48a; font-size: 0.85rem; letter-spacing: 1px; margin-bottom: 10px; }
         .mars2 .vitals { font-size: 0.82rem; color: #c99a78; letter-spacing: 1px; line-height: 1.7; }
-        .mars2 .fs-controls { position: absolute; left: 10px; right: 10px; bottom: calc(150px + env(safe-area-inset-bottom, 0px)); z-index: 6;
+        .mars2 .fs-controls { position: absolute; left: 10px; right: 10px; bottom: calc(168px + env(safe-area-inset-bottom, 0px)); z-index: 6;
           display: flex; flex-direction: column; gap: 10px; align-items: center; pointer-events: auto;
           background: linear-gradient(rgba(16,7,3,0.93), rgba(16,7,3,0.93)); border: 1px solid ${ACCENT}; border-radius: 14px; padding: 10px 12px; }
         .mars2 .fs-controls .fs-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; width: 100%; }
@@ -1204,7 +1204,7 @@ export default function Mars2Page() {
           fixed stage covers this part of the page. */}
       {!fullscreen && (
         <>
-          <div className="controls">
+          <div className="controls" style={{ paddingRight: 92 }}>
             {timeSlider}
             {timeOrbs}
           </div>

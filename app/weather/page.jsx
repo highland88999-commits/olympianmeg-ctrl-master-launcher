@@ -1,38 +1,27 @@
 "use client";
 
-// /weather — global Weather for the UTILITIES menu (Merlin, 2026-10-22;
-// wrap package + layout repair Dec 19 2026).
-// Open-Meteo supplies both geocoding and forecasts: free, global,
-// CORS-open, no API key, so requests happen client-side. True data
-// only: the feed has no official severe-weather alerts, and the page
-// says so plainly instead of inventing any.
+// /weather — global Weather for the UTILITIES menu (Merlin, 2026-10-22).
+// Open-Meteo supplies both geocoding and forecasts: it is free, global,
+// CORS-open, and needs no API key, so all requests happen client-side.
 //
-// Location: permission is never demanded on open. If the browser
-// already granted it, weather loads for the device position; if not,
-// search works for anywhere on Earth and the My Location orb asks.
-// Denial never blocks the program and no location is guessed.
-// The API response stays metric and converts only for display, so
-// the °C/°F orbs are instant and honest (rain converts mm <-> in too).
-//
-// Layout (footage repair): every section incl. the background wears
-// an opaque wrap plate (no ghost double-text), controls are plain
-// circle orbs with labels beneath, the 7-day condition gets its own
-// wide row (nowrap + ellipsis — never letter-by-letter), "Your
-// location" appears once, and bottom padding clears the master orb.
+// On open, the shared geo layer resolves the user's position once per
+// session. Denial never blocks the program: the global place search
+// stays front and center and can load weather for anywhere on Earth.
+// The API response is kept in metric units and converted only for
+// display, which makes the °C/°F toggle instant and honest.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import ToggleSwitch from "@/components/journal/ToggleSwitch";
+import OrbButton, { OrbLabel } from "@/components/world/OrbButton";
 import { formatCoords, getUserPosition } from "@/lib/geo";
 import { degreesToCardinal16 } from "@/lib/compass/navigation";
 import { describeWeatherCode } from "@/lib/weather/codes";
-import { weatherWrapStyle } from "@/lib/weather/wraps";
 import {
   buildForecastUrl,
   buildGeocodingUrl,
   formatDayLabel,
   formatHourLabel,
   formatLocalTime,
-  formatPrecipitation,
   formatPressure,
   formatTemperature,
   formatWindSpeed,
@@ -43,14 +32,6 @@ import {
 } from "@/lib/weather/forecast";
 
 const PREFS_KEY = "olympus:weather:prefs:v1";
-
-// Official alert services, only where the country is known for sure.
-const ALERT_SERVICES = {
-  Canada: { name: "Environment Canada alerts", url: "https://weather.gc.ca/" },
-  "United States": { name: "National Weather Service alerts", url: "https://www.weather.gov/" },
-  "United Kingdom": { name: "Met Office warnings", url: "https://www.metoffice.gov.uk/" },
-  Australia: { name: "Bureau of Meteorology warnings", url: "https://www.bom.gov.au/" },
-};
 
 function readUnitPreference() {
   try {
@@ -93,103 +74,24 @@ function searchPlaceFromResult(result) {
   };
 }
 
-// Plain circle orb, label beneath (circle-orb law). `face` is a wrap
-// id; the glyph/text stays real DOM so it reads before art lands.
-function Orb({ glyph, label, ariaLabel, onClick, href, face = "orb-face", selected = false }) {
-  const inner = (
-    <>
-      <span
-        aria-hidden="true"
-        style={{
-          ...weatherWrapStyle(face, 0.55),
-          width: 62,
-          height: 62,
-          borderRadius: "50%",
-          border: selected ? "3px solid #f5c542" : "2px solid rgba(125,211,252,0.65)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          fontSize: glyph.length > 2 ? 17 : 24,
-          fontWeight: 800,
-          color: "#f2f8ff",
-          boxShadow: selected
-            ? "0 0 18px rgba(245,197,66,0.55)"
-            : "0 4px 14px rgba(0,0,0,0.45)",
-        }}
-      >
-        {glyph}
-      </span>
-      <span style={{ fontSize: 12, fontWeight: 700, color: "#dbeafe", textAlign: "center", lineHeight: 1.15 }}>
-        {label}
-      </span>
-    </>
-  );
-  const style = {
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    gap: 5,
-    width: 84,
-    background: "none",
-    border: "none",
-    cursor: "pointer",
-    padding: 2,
-    textDecoration: "none",
-    WebkitTapHighlightColor: "transparent",
-  };
-  if (href) {
-    return (
-      <Link href={href} aria-label={ariaLabel || label} style={style}>
-        {inner}
-      </Link>
-    );
-  }
-  return (
-    <button type="button" onClick={onClick} aria-label={ariaLabel || label} aria-pressed={selected || undefined} style={style}>
-      {inner}
-    </button>
-  );
-}
-
 function MetricCard({ label, value, detail }) {
   return (
-    <div
-      style={{
-        ...weatherWrapStyle("metric-plate", 0.93),
-        border: "1px solid rgba(125,211,252,0.28)",
-        borderRadius: 16,
-        padding: "12px 14px",
-        minWidth: 0,
-        display: "flex",
-        flexDirection: "column",
-        gap: 3,
-      }}
-    >
-      <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1, textTransform: "uppercase", color: "#93c5fd" }}>
+    <div className="flex min-w-0 flex-col gap-1 rounded-xl border border-white/10 bg-slate-950/30 p-4">
+      <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
         {label}
       </span>
-      <span style={{ fontSize: 18, fontWeight: 800, color: "#ffffff", overflowWrap: "break-word" }}>{value}</span>
-      {detail && <span style={{ fontSize: 12, color: "#bfdbfe", overflowWrap: "break-word" }}>{detail}</span>}
+      <span className="break-words text-lg font-semibold text-slate-50">{value}</span>
+      {detail && <span className="break-words text-xs text-slate-400">{detail}</span>}
     </div>
   );
 }
-
-const plate = (id, extra = {}) => ({
-  ...weatherWrapStyle(id, 0.92),
-  border: "1px solid rgba(125,211,252,0.3)",
-  borderRadius: 20,
-  padding: 18,
-  ...extra,
-});
 
 export default function WeatherPage() {
   const [unit, setUnit] = useState("metric");
   const [devicePlace, setDevicePlace] = useState(null);
   const [displayPlace, setDisplayPlace] = useState(null);
-  // idle = not asked yet (search works), loading, ready, unavailable
-  const [locationState, setLocationState] = useState("idle");
+  const [locationState, setLocationState] = useState("loading");
   const [forecast, setForecast] = useState(null);
-  const [fetchedAt, setFetchedAt] = useState(null);
   const [weatherState, setWeatherState] = useState("idle");
   const [weatherError, setWeatherError] = useState("");
   const [query, setQuery] = useState("");
@@ -213,6 +115,7 @@ export default function WeatherPage() {
       setWeatherError("That place does not have valid coordinates.");
       return;
     }
+
     setWeatherState("loading");
     setWeatherError("");
     setForecast(null);
@@ -224,7 +127,6 @@ export default function WeatherPage() {
       if (!normalized) throw new Error("Open-Meteo returned an incomplete forecast");
       if (weatherRequestRef.current !== requestId) return;
       setForecast(normalized);
-      setFetchedAt(new Date());
       setWeatherState("ready");
     } catch {
       if (weatherRequestRef.current !== requestId) return;
@@ -233,38 +135,24 @@ export default function WeatherPage() {
     }
   }, []);
 
-  const adoptDevicePosition = useCallback((position) => {
-    const place = devicePlaceFromPosition(position);
-    setDevicePlace(place);
-    setLocationState("ready");
-    if (!userSelectedPlaceRef.current) setDisplayPlace(place);
-  }, []);
-
-  // On open: only auto-load if permission was already granted — never
-  // raise the prompt uninvited. Search is always available either way.
   useEffect(() => {
     let alive = true;
     (async () => {
-      try {
-        const status = await navigator.permissions?.query({ name: "geolocation" });
-        if (!alive || !status) return;
-        if (status.state === "granted") {
-          setLocationState("loading");
-          const position = await getUserPosition();
-          if (!alive) return;
-          if (position) adoptDevicePosition(position);
-          else setLocationState("unavailable");
-        } else if (status.state === "denied") {
-          setLocationState("unavailable");
-        }
-      } catch {
-        /* permissions API unsupported — stay idle, orb asks on tap */
+      const position = await getUserPosition();
+      if (!alive) return;
+      if (!position) {
+        setLocationState("unavailable");
+        return;
       }
+      const place = devicePlaceFromPosition(position);
+      setDevicePlace(place);
+      setLocationState("ready");
+      if (!userSelectedPlaceRef.current) setDisplayPlace(place);
     })();
     return () => {
       alive = false;
     };
-  }, [adoptDevicePosition]);
+  }, []);
 
   useEffect(() => {
     if (displayPlace) loadForecast(displayPlace);
@@ -283,6 +171,7 @@ export default function WeatherPage() {
       setSearchState("idle");
       return;
     }
+
     setSearchState("loading");
     const timeoutId = setTimeout(async () => {
       const requestId = ++searchRequestRef.current;
@@ -327,12 +216,15 @@ export default function WeatherPage() {
       setLocationState("unavailable");
       return;
     }
+    const place = devicePlaceFromPosition(position);
     userSelectedPlaceRef.current = false;
-    adoptDevicePosition(position);
-    setDisplayPlace(devicePlaceFromPosition(position));
+    setDevicePlace(place);
+    setDisplayPlace(place);
+    setLocationState("ready");
   }
 
-  function changeUnit(nextUnit) {
+  function changeUnit(showImperial) {
+    const nextUnit = showImperial ? "imperial" : "metric";
     setUnit(nextUnit);
     saveUnitPreference(nextUnit);
   }
@@ -341,69 +233,29 @@ export default function WeatherPage() {
   const currentDescription = current ? describeWeatherCode(current.weatherCode) : null;
   const hourly = forecast ? next24Hours(forecast) : [];
   const daily = forecast?.daily || [];
-  const today = daily[0] || null;
-  const alertService = displayPlace?.country ? ALERT_SERVICES[displayPlace.country] : null;
-  const fetchedLabel = fetchedAt
-    ? fetchedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-    : "";
 
   return (
-    <main style={{ minHeight: "100dvh", color: "#eaf4ff", position: "relative", overflowX: "hidden" }}>
-      {/* Background wrap, fixed behind everything */}
-      <div
-        aria-hidden="true"
-        style={{
-          ...weatherWrapStyle("backdrop", 0.82),
-          position: "fixed",
-          inset: 0,
-          zIndex: 0,
-        }}
-      />
-      <div
-        style={{
-          position: "relative",
-          zIndex: 1,
-          width: "100%",
-          maxWidth: 1024,
-          margin: "0 auto",
-          padding: "20px 16px 150px",
-          display: "flex",
-          flexDirection: "column",
-          gap: 18,
-          boxSizing: "border-box",
-        }}
-      >
-        <header style={{ ...plate("hero-plate"), paddingRight: 112 }}>
-          <div style={{ display: "flex", alignItems: "flex-start", gap: 14, flexWrap: "wrap" }}>
-            <Orb glyph="Ω" label="Hub" href="/" />
-            <div style={{ minWidth: 0, flex: "1 1 200px" }}>
-              <h1
-                style={{
-                  backgroundImage:
-                    "linear-gradient(90deg, #7dd3fc 0%, #f5c542 55%, #a5f3fc 100%), url(/textures/weather/letter-wrap.jpg)",
-                  backgroundSize: "cover",
-                  backgroundPosition: "center",
-                  WebkitBackgroundClip: "text",
-                  backgroundClip: "text",
-                  color: "transparent",
-                  fontSize: 34,
-                  fontWeight: 900,
-                  margin: "2px 0 4px",
-                  lineHeight: 1.1,
-                }}
-              >
-                Weather
-              </h1>
-              <p style={{ margin: 0, fontSize: 14, color: "#cfe6ff" }}>
-                Real current conditions and forecasts for your location — or anywhere on Earth.
-              </p>
-            </div>
+    <main className="min-h-[100dvh] bg-[#081426] text-slate-100">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6">
+        <header className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          <span className="flex flex-col items-center gap-1">
+            <OrbButton href="/" accent="#7dd3fc" ariaLabel="Back to hub"><span aria-hidden="true">←</span></OrbButton>
+            <OrbLabel>Hub</OrbLabel>
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-2xl font-bold tracking-tight">🌤️ Weather</h1>
+            <p className="text-sm text-slate-400">
+              Current conditions and forecasts for your location — or anywhere on Earth.
+            </p>
           </div>
         </header>
 
-        <section aria-label="Find a place" style={plate("search-plate")}>
-          <label style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1, textTransform: "uppercase", color: "#93c5fd" }}>
+        <section
+          aria-label="Find a place"
+          className="flex flex-col gap-4 rounded-2xl border border-white/10 bg-white/5 p-5"
+        >
+          <label className="flex flex-col gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
               Search global locations
             </span>
             <input
@@ -412,230 +264,195 @@ export default function WeatherPage() {
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search a city, town, or place…"
               autoComplete="off"
-              style={{
-                width: "100%",
-                minWidth: 0,
-                boxSizing: "border-box",
-                borderRadius: 14,
-                border: "1px solid rgba(125,211,252,0.45)",
-                background: "rgba(3,10,24,0.92)",
-                color: "#f2f8ff",
-                padding: "13px 14px",
-                fontSize: 16,
-                outline: "none",
-              }}
+              className="w-full min-w-0 rounded-lg border border-white/15 bg-slate-950/60 px-3 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
             />
           </label>
 
           {searchState === "loading" && (
-            <p role="status" style={{ margin: "12px 0 0", fontSize: 14, color: "#bfdbfe" }}>
+            <p className="text-sm text-slate-400" role="status">
               Searching places…
             </p>
           )}
           {searchState === "error" && (
-            <p style={{ margin: "12px 0 0", fontSize: 14, color: "#fecaca" }}>
+            <p className="rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">
               Place search could not be completed. Try again in a moment.
             </p>
           )}
           {searchState === "empty" && (
-            <p style={{ margin: "12px 0 0", fontSize: 14, color: "#bfdbfe" }}>
+            <p className="text-sm text-slate-400">
               No places found for “{query.trim()}”. Try a different spelling or a nearby city.
             </p>
           )}
           {searchResults.length > 0 && (
-            <ul aria-label="Place search results" style={{ listStyle: "none", margin: "12px 0 0", padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+            <ul aria-label="Place search results" className="flex flex-col gap-2">
               {searchResults.map((result) => (
-                <li
-                  key={result.id}
-                  style={{
-                    ...weatherWrapStyle("metric-plate", 0.94),
-                    border: "1px solid rgba(125,211,252,0.3)",
-                    borderRadius: 16,
-                    padding: "8px 8px 8px 14px",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 10,
-                  }}
-                >
-                  <span style={{ minWidth: 0, flex: 1 }}>
-                    <span style={{ display: "block", fontSize: 15, fontWeight: 700, color: "#ffffff", overflowWrap: "break-word" }}>
+                <li key={result.id}>
+                  <button
+                    type="button"
+                    onClick={() => selectSearchResult(result)}
+                    className="flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-white/10 bg-slate-950/40 px-3 py-2.5 text-left transition hover:border-sky-300/40 hover:bg-sky-400/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                  >
+                    <span className="min-w-0 flex-1 break-words text-sm font-semibold text-slate-100">
                       {result.label}
                     </span>
-                    <span style={{ display: "block", fontSize: 12, color: "#93c5fd" }}>
+                    <span className="text-xs text-slate-400">
                       {formatCoords(result.latitude, result.longitude)}
                     </span>
-                  </span>
-                  <Orb glyph="➜" label="Show" ariaLabel={`Show weather for ${result.label}`} onClick={() => selectSearchResult(result)} />
+                  </button>
                 </li>
               ))}
             </ul>
           )}
 
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 14, marginTop: 16, alignItems: "flex-start" }}>
-            <Orb
-              glyph="◎"
-              label="My Location"
-              ariaLabel="Use my location"
-              face="location-orb"
-              onClick={useMyLocation}
-              selected={displayPlace?.source === "device"}
+          <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
+            <span className="flex flex-col items-center gap-1">
+              <OrbButton accent="#38bdf8" active ariaLabel="Use my location" onClick={useMyLocation}>
+                <span aria-hidden="true">📍</span>
+              </OrbButton>
+              <OrbLabel>My location</OrbLabel>
+            </span>
+            <ToggleSwitch
+              label="Units"
+              offLabel="°C"
+              onLabel="°F"
+              checked={unit === "imperial"}
+              onToggle={changeUnit}
             />
-            <Orb glyph="°C" label="Celsius" face="units-orb" selected={unit === "metric"} onClick={() => changeUnit("metric")} />
-            <Orb glyph="°F" label="Fahrenheit" face="units-orb" selected={unit === "imperial"} onClick={() => changeUnit("imperial")} />
-            {displayPlace && (
-              <Orb glyph="↻" label="Refresh" onClick={() => loadForecast(displayPlace)} />
-            )}
           </div>
 
-          {locationState === "idle" && !displayPlace && (
-            <p style={{ margin: "12px 0 0", fontSize: 14, color: "#bfdbfe" }}>
-              Tap My Location to use your device position, or search any place above.
-            </p>
-          )}
           {locationState === "loading" && (
-            <p role="status" style={{ margin: "12px 0 0", fontSize: 14, color: "#bfdbfe" }}>
+            <p className="text-sm text-slate-400" role="status">
               Finding your location…
             </p>
           )}
           {locationState === "unavailable" && (
-            <p style={{ margin: "12px 0 0", fontSize: 14, lineHeight: 1.5, color: "#fde68a" }}>
-              Your location is unavailable or permission was denied. No location has been guessed — search above loads weather for any place. To allow it later, change location permission in your browser settings and reload.
+            <p className="rounded-lg border border-amber-300/30 bg-amber-400/10 px-3 py-2 text-sm leading-relaxed text-amber-100">
+              Your location is unavailable or permission was denied. No location has been guessed — use the search above to load weather for any place.
+            </p>
+          )}
+          {locationState === "ready" && devicePlace && (
+            <p className="text-sm text-slate-400">
+              Device position ready: {formatCoords(devicePlace.latitude, devicePlace.longitude)}
             </p>
           )}
         </section>
 
+        {!displayPlace && locationState === "loading" && (
+          <section aria-label="Loading weather" className="flex flex-col gap-3">
+            <div className="h-36 animate-pulse rounded-2xl bg-white/10" />
+            <div className="h-28 animate-pulse rounded-2xl bg-white/5" />
+          </section>
+        )}
+
         {displayPlace && weatherState === "loading" && (
-          <section aria-label="Loading weather" style={plate("current-plate")}>
-            <p role="status" style={{ margin: 0, fontSize: 15, color: "#bfdbfe" }}>
-              Loading weather for {displayPlace.label}…
-            </p>
+          <section aria-label="Loading weather" className="flex flex-col gap-3">
+            <div className="h-44 animate-pulse rounded-2xl bg-white/10" />
+            <div className="h-32 animate-pulse rounded-2xl bg-white/5" />
+            <div className="h-56 animate-pulse rounded-2xl bg-white/5" />
           </section>
         )}
 
         {displayPlace && weatherState === "error" && (
-          <section style={plate("alert-plate")}>
-            <h2 style={{ margin: "0 0 6px", fontSize: 18, color: "#ffffff" }}>Weather unavailable</h2>
-            <p style={{ margin: "0 0 12px", fontSize: 14, lineHeight: 1.5, color: "#fde68a" }}>{weatherError}</p>
-            <Orb glyph="↻" label="Retry weather" onClick={() => loadForecast(displayPlace)} />
+          <section className="flex flex-col gap-3 rounded-2xl border border-red-400/30 bg-red-500/10 p-6">
+            <h2 className="text-lg font-semibold text-red-100">Weather unavailable</h2>
+            <p className="text-sm leading-relaxed text-red-200">{weatherError}</p>
+            <div>
+              <span className="flex flex-col items-center gap-1">
+                <OrbButton accent="#fca5a5" ariaLabel="Retry weather" onClick={() => loadForecast(displayPlace)}>
+                  <span aria-hidden="true">↻</span>
+                </OrbButton>
+                <OrbLabel>Retry</OrbLabel>
+              </span>
+            </div>
           </section>
         )}
 
         {forecast && current && currentDescription && weatherState === "ready" && (
           <>
-            <section aria-label="Current weather" style={plate("current-plate")}>
-              <h2 style={{ margin: 0, fontSize: 22, fontWeight: 900, color: "#ffffff", overflowWrap: "break-word" }}>
-                {displayPlace?.label || "Selected place"}
-              </h2>
-              <p style={{ margin: "5px 0 0", fontSize: 13, color: "#bfdbfe" }}>
-                {displayPlace ? formatCoords(displayPlace.latitude, displayPlace.longitude) : ""}
-                {forecast.timezone ? ` · ${forecast.timezone}` : ""}
-              </p>
-              <p style={{ margin: "3px 0 0", fontSize: 13, color: "#93c5fd" }}>
-                Place local time {formatLocalTime(current.time)}
-                {fetchedLabel ? ` · updated ${fetchedLabel} your time` : ""}
-              </p>
+            <section
+              aria-label="Current weather"
+              className="flex flex-col gap-5 rounded-2xl border border-white/10 bg-white/5 p-5 sm:p-6"
+            >
+              <div className="flex flex-wrap items-start gap-x-5 gap-y-3">
+                <div className="min-w-0 flex-1">
+                  <h2 className="break-words text-xl font-bold text-slate-50">
+                    {displayPlace?.label || "Selected place"}
+                  </h2>
+                  <p className="mt-1 text-sm text-slate-400">
+                    {displayPlace
+                      ? formatCoords(displayPlace.latitude, displayPlace.longitude)
+                      : ""}
+                    {forecast.timezone ? ` · ${forecast.timezone}` : ""}
+                  </p>
+                  <p className="mt-1 text-sm text-slate-400">
+                    Local time {formatLocalTime(current.time)}
+                  </p>
+                </div>
+                <span className="rounded-full border border-sky-300/30 bg-sky-400/10 px-3 py-1 text-xs font-semibold text-sky-200">
+                  {displayPlace?.source === "device" ? "Your location" : "Searched place"}
+                </span>
+              </div>
 
-              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 18, marginTop: 16 }}>
-                <span aria-hidden="true" style={{ fontSize: 64, lineHeight: 1 }}>
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
+                <span aria-hidden="true" className="text-6xl leading-none">
                   {currentDescription.icon}
                 </span>
-                <div style={{ minWidth: 0 }}>
-                  <p style={{ margin: 0, fontSize: 56, fontWeight: 900, lineHeight: 1, color: "#ffffff", fontVariantNumeric: "tabular-nums" }}>
+                <div className="min-w-0">
+                  <p className="text-5xl font-bold tracking-tight text-white sm:text-6xl">
                     {formatTemperature(current.temperatureC, unit)}
                   </p>
-                  <p style={{ margin: "6px 0 0", fontSize: 17, fontWeight: 700, color: "#eaf4ff" }}>
+                  <p className="mt-1 text-base font-medium text-slate-200">
                     {currentDescription.label}
                   </p>
-                  <p style={{ margin: "2px 0 0", fontSize: 14, color: "#bfdbfe" }}>
+                  <p className="text-sm text-slate-400">
                     Feels like {formatTemperature(current.apparentTemperatureC, unit)}
                   </p>
                 </div>
               </div>
 
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
-                  gap: 10,
-                  marginTop: 18,
-                }}
-              >
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 <MetricCard label="Humidity" value={current.humidity === null ? "—" : `${Math.round(current.humidity)}%`} />
                 <MetricCard
                   label="Wind"
                   value={formatWindSpeed(current.windSpeedKmh, unit)}
-                  detail={[
-                    current.windDirectionDegrees === null
-                      ? null
-                      : `From ${degreesToCardinal16(current.windDirectionDegrees)} · ${Math.round(current.windDirectionDegrees)}°`,
-                    current.windGustsKmh === null ? null : `Gusts ${formatWindSpeed(current.windGustsKmh, unit)}`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ") || undefined}
+                  detail={current.windDirectionDegrees === null ? undefined : `From ${degreesToCardinal16(current.windDirectionDegrees)} · ${Math.round(current.windDirectionDegrees)}°`}
                 />
                 <MetricCard label="Pressure" value={formatPressure(current.surfacePressureHpa, unit)} />
-                <MetricCard label="Precipitation" value={formatPrecipitation(current.precipitationMm, unit)} detail="last hour" />
-                {today && (
-                  <MetricCard
-                    label="Sunrise / Sunset"
-                    value={`${formatLocalTime(today.sunrise)} / ${formatLocalTime(today.sunset)}`}
-                    detail={today.uvIndexMax === null ? undefined : `UV max ${Math.round(today.uvIndexMax)} today`}
-                  />
-                )}
+                <MetricCard
+                  label="Precipitation"
+                  value={current.precipitationMm === null ? "—" : `${current.precipitationMm} mm`}
+                />
+                <MetricCard
+                  label="Coordinates"
+                  value={displayPlace ? formatCoords(displayPlace.latitude, displayPlace.longitude) : "—"}
+                />
               </div>
             </section>
 
-            <section aria-label="Official alerts" style={plate("alert-plate")}>
-              <h2 style={{ margin: "0 0 6px", fontSize: 17, fontWeight: 900, color: "#ffffff" }}>
-                Severe-weather alerts
-              </h2>
-              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: "#fde68a" }}>
-                This forecast feed does not include official alerts or warnings, so none are shown here — never guessed.
-                {alertService ? (
-                  <>
-                    {" "}For warnings where you are, check{" "}
-                    <a href={alertService.url} target="_blank" rel="noreferrer" style={{ color: "#fcd34d", fontWeight: 800 }}>
-                      {alertService.name}
-                    </a>
-                    .
-                  </>
-                ) : (
-                  " For warnings, check your local weather authority."
-                )}
-              </p>
-            </section>
-
-            <section aria-label="Next 24 hours" style={plate("hourly-plate")}>
-              <h2 style={{ margin: "0 0 12px", fontSize: 18, fontWeight: 900, color: "#ffffff" }}>Next 24 hours</h2>
-              <div style={{ overflowX: "auto", paddingBottom: 6, WebkitOverflowScrolling: "touch" }}>
-                <div style={{ display: "flex", gap: 10, minWidth: "min-content" }}>
+            <section aria-label="Next 24 hours" className="flex flex-col gap-3">
+              <h2 className="text-lg font-bold text-slate-50">Next 24 hours</h2>
+              <div className="overflow-x-auto pb-2">
+                <div className="flex min-w-full gap-3">
                   {hourly.map((hour) => {
                     const description = describeWeatherCode(hour.weatherCode);
                     return (
                       <article
                         key={hour.time}
-                        style={{
-                          ...weatherWrapStyle("metric-plate", 0.94),
-                          border: "1px solid rgba(125,211,252,0.3)",
-                          borderRadius: 16,
-                          padding: "12px 8px",
-                          width: 104,
-                          flex: "0 0 auto",
-                          textAlign: "center",
-                          display: "flex",
-                          flexDirection: "column",
-                          alignItems: "center",
-                          gap: 6,
-                          boxSizing: "border-box",
-                        }}
+                        className="flex w-28 shrink-0 flex-col items-center gap-2 rounded-2xl border border-white/10 bg-white/5 p-3 text-center"
                       >
-                        <time style={{ fontSize: 12, fontWeight: 800, color: "#dbeafe" }}>{formatHourLabel(hour.time)}</time>
-                        <span aria-hidden="true" style={{ fontSize: 30, lineHeight: 1 }}>{description.icon}</span>
-                        <span style={{ fontSize: 17, fontWeight: 900, color: "#ffffff", fontVariantNumeric: "tabular-nums" }}>
+                        <time className="text-xs font-semibold text-slate-300">
+                          {formatHourLabel(hour.time)}
+                        </time>
+                        <span aria-hidden="true" className="text-3xl leading-none">
+                          {description.icon}
+                        </span>
+                        <span className="text-base font-bold text-white">
                           {formatTemperature(hour.temperatureC, unit)}
                         </span>
-                        <span style={{ fontSize: 11, lineHeight: 1.25, color: "#bfdbfe", minHeight: 28 }}>{description.label}</span>
-                        <span style={{ fontSize: 11, fontWeight: 700, color: "#7dd3fc" }}>
+                        <span className="min-h-8 break-words text-[11px] leading-tight text-slate-400">
+                          {description.label}
+                        </span>
+                        <span className="text-[11px] text-sky-300">
                           {hour.precipitationProbability === null
                             ? "— rain"
                             : `${Math.round(hour.precipitationProbability)}% rain`}
@@ -647,82 +464,35 @@ export default function WeatherPage() {
               </div>
             </section>
 
-            <section aria-label="Seven-day forecast" style={plate("daily-plate")}>
-              <h2 style={{ margin: "0 0 12px", fontSize: 18, fontWeight: 900, color: "#ffffff" }}>7-day forecast</h2>
-              <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 10 }}>
+            <section aria-label="Seven-day forecast" className="flex flex-col gap-3">
+              <h2 className="text-lg font-bold text-slate-50">7-day forecast</h2>
+              <ul className="flex flex-col gap-3">
                 {daily.map((day) => {
                   const description = describeWeatherCode(day.weatherCode);
                   return (
                     <li
                       key={day.date}
-                      style={{
-                        ...weatherWrapStyle("metric-plate", 0.94),
-                        border: "1px solid rgba(125,211,252,0.3)",
-                        borderRadius: 16,
-                        padding: "12px 14px",
-                        display: "grid",
-                        gridTemplateColumns: "minmax(0, 1fr) auto",
-                        gridTemplateAreas: '"date temps" "condition precip"',
-                        columnGap: 14,
-                        rowGap: 5,
-                        alignItems: "center",
-                      }}
+                      className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-2xl border border-white/10 bg-white/5 px-4 py-3"
                     >
-                      <time style={{ gridArea: "date", fontSize: 15, fontWeight: 900, color: "#ffffff", whiteSpace: "nowrap" }}>
+                      <time className="w-28 shrink-0 text-sm font-semibold text-slate-100">
                         {formatDayLabel(day.date)}
                       </time>
-                      <span
-                        style={{
-                          gridArea: "temps",
-                          fontSize: 15,
-                          color: "#bfdbfe",
-                          whiteSpace: "nowrap",
-                          fontVariantNumeric: "tabular-nums",
-                          textAlign: "right",
-                        }}
-                      >
-                        {formatTemperature(day.lowC, unit)} /{" "}
-                        <strong style={{ color: "#ffffff" }}>{formatTemperature(day.highC, unit)}</strong>
-                      </span>
-                      <span
-                        title={description.label}
-                        style={{
-                          gridArea: "condition",
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 9,
-                          minWidth: 0,
-                          fontSize: 15,
-                          color: "#eaf4ff",
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                        }}
-                      >
-                        <span aria-hidden="true" style={{ fontSize: 26, lineHeight: 1, flex: "0 0 auto" }}>
+                      <span className="flex min-w-0 flex-1 items-center gap-3">
+                        <span aria-hidden="true" className="text-3xl leading-none">
                           {description.icon}
                         </span>
-                        <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                        <span className="min-w-0 break-words text-sm text-slate-200">
                           {description.label}
                         </span>
                       </span>
-                      <span
-                        style={{
-                          gridArea: "precip",
-                          fontSize: 13,
-                          fontWeight: 800,
-                          color: "#7dd3fc",
-                          whiteSpace: "nowrap",
-                          textAlign: "right",
-                          fontVariantNumeric: "tabular-nums",
-                        }}
-                      >
+                      <span className="text-sm text-sky-300">
                         {day.precipitationProbability === null
                           ? "—"
                           : `${Math.round(day.precipitationProbability)}% precip.`}
-                        {day.precipitationMm !== null && day.precipitationMm > 0
-                          ? ` · ${formatPrecipitation(day.precipitationMm, unit)}`
-                          : ""}
+                      </span>
+                      <span className="text-sm text-slate-300">
+                        {formatTemperature(day.lowC, unit)} /{" "}
+                        <strong className="text-white">{formatTemperature(day.highC, unit)}</strong>
                       </span>
                     </li>
                   );
@@ -732,21 +502,19 @@ export default function WeatherPage() {
           </>
         )}
 
-        {!displayPlace && locationState !== "loading" && (
-          <section style={{ ...plate("current-plate"), textAlign: "center", paddingRight: 104 }}>
-            <h2 style={{ margin: "0 0 6px", fontSize: 18, fontWeight: 900, color: "#ffffff" }}>
-              Search to see the weather
-            </h2>
-            <p style={{ margin: "0 auto", maxWidth: 560, fontSize: 14, lineHeight: 1.55, color: "#bfdbfe" }}>
-              Search for any city or place above — or tap My Location — and its current
-              conditions, next 24 hours, and 7-day forecast will appear here.
+        {!displayPlace && locationState === "unavailable" && (
+          <section className="rounded-2xl border border-dashed border-white/15 p-6 text-center">
+            <h2 className="text-lg font-semibold text-slate-100">Search to see the weather</h2>
+            <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-slate-400">
+              Your device position is off, but global weather is still available. Search
+              for any city or place above and its current conditions, next 24 hours,
+              and 7-day forecast will appear here.
             </p>
           </section>
         )}
 
-        <footer style={{ fontSize: 12, color: "#93c5fd", paddingRight: 112 }}>
-          Weather, forecasts, and place search by Open-Meteo. Times are the place&apos;s local time;
-          the updated stamp is your device time.
+        <footer className="text-xs text-slate-500">
+          Weather, forecasts, and place search by Open-Meteo.
         </footer>
       </div>
     </main>
