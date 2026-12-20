@@ -15,6 +15,8 @@ import { aphroPanel } from '@/components/aphrodite/ambience';
 import CharacterPicker from '@/components/characters/CharacterPicker';
 import ControlsCore from '@/components/world/ControlsCore';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import { useBackpack, updateBackpack } from '@/lib/backpack/store';
+import { equippedWeaponEntry, itemsOfKind, setActiveWeapon } from '@/lib/backpack/backpack';
 
 // APHRODITE light touch (per directive): icon glyphs on the page-level
 // buttons + shared panel texture on the two modal panels. Nothing structural.
@@ -68,7 +70,8 @@ export default function OmegaTower() {
     const [isExcaliburUnlocked, setIsExcaliburUnlocked] = useState(false);
     const [showExcaliburModal, setShowExcaliburModal] = useState(false);
 
-    const [inventoryData, setInventoryData] = useState([]);
+    const packRecord = useBackpack();
+    const [tunnelMode, setTunnelMode] = useState(null);
     const [activePlot, setActivePlot] = useState(null); 
     const [showMilesModal, setShowMilesModal] = useState(false);
     const [inMilesRoom, setInMilesRoom] = useState(false);
@@ -113,16 +116,6 @@ export default function OmegaTower() {
         return () => subscription.unsubscribe();
     }, []);
 
-    const mockInventory = useMemo(() => [
-        { id: 1, name: "OMEGA CORE", qty: 1, url: "/media/skyscraper/Astronaut.glb" },
-        { id: 2, name: "CYBER BLADE", qty: 3, url: "/media/skyscraper/DamagedHelmet.gltf" }
-    ], []);
-
-    useEffect(() => {
-        if (isBackpackOpen && user) {
-            setInventoryData(mockInventory);
-        }
-    }, [isBackpackOpen, user, mockInventory]);
 
     const handleRespawn = () => {
         setIsDead(false);
@@ -179,21 +172,41 @@ export default function OmegaTower() {
                 shared ControlsCore owns the fixed stick now. */}
 
             {isBackpackOpen && (
-                <div style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: '85vw', maxWidth: '800px', height: '75vh', backdropFilter: 'blur(10px)', zIndex: 6000, borderRadius: '12px', border: '2px solid #00f0ff', boxShadow: '0 0 50px rgba(0,240,255,0.2)', display: 'flex', flexDirection: 'column', padding: '20px', ...aphroPanel({ backgroundColor: 'rgba(8,3,10,0.95)' }) }}>
+                <div style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 'min(92vw, 560px)', height: 'min(78dvh, 640px)', backdropFilter: 'blur(10px)', zIndex: 6000, borderRadius: '12px', border: '2px solid #00f0ff', boxShadow: '0 0 50px rgba(0,240,255,0.2)', display: 'flex', flexDirection: 'column', padding: '20px', ...aphroPanel({ backgroundColor: 'rgba(8,3,10,0.95)' }) }}>
                     <div style={{ paddingBottom: '15px', borderBottom: '1px solid #00f0ff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
                         <h2 style={{ color: '#00f0ff', margin: 0, fontSize: '20px', letterSpacing: '4px', textShadow: '1px 1px 0 #000, -1px -1px 0 #000', display: 'flex', alignItems: 'center', gap: 10 }}><AphroIcon name="backpack" size={22} /> NEURAL BACKPACK</h2>
-                        <button aria-label="Close backpack" onClick={() => setIsBackpackOpen(false)} style={{ background: 'transparent', border: 'none', color: '#ff00ff', cursor: 'pointer', display: 'flex', padding: 10 }}><AphroIcon name="x" size={26} /></button>
+                        <OrbButton fn="close" accent="#ff00ff" size={56} ariaLabel="Close backpack" onClick={() => setIsBackpackOpen(false)}><OrbLabel>CLOSE</OrbLabel></OrbButton>
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '20px', overflowY: 'auto', flex: 1, paddingRight: '10px' }}>
-                        {inventoryData.length > 0 ? inventoryData.map((item) => (
-                            <div key={item.id} style={{ background: 'rgba(0,0,0,0.6)', border: '1px solid rgba(0,240,255,0.3)', borderRadius: '8px', padding: '15px', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
-                                <model-viewer src={item.url} auto-rotate camera-controls shadow-intensity="1" style={{ width: '100%', height: '160px', background: 'radial-gradient(circle, #222 0%, #000 100%)', borderRadius: '6px', marginBottom: '15px' }}></model-viewer>
-                                <div style={{ color: '#00f0ff', fontWeight: 'bold', fontSize: '0.9rem', letterSpacing: '1px' }}>{item.name}</div>
-                                <div style={{ color: '#88a0b5', fontSize: '0.75rem', marginTop: '5px' }}>QTY: {item.qty}</div>
-                            </div>
-                        )) : (
-                            <div style={{ gridColumn: '1 / -1', textAlign: 'center', color: '#88a0b5', padding: '50px 0', fontWeight: 'bold', letterSpacing: '2px' }}>BACKPACK EMPTY.</div>
-                        )}
+                    <div style={{ overflowY: 'auto', flex: 1, paddingRight: '4px' }}>
+                        {!user && <div style={{ color: '#88a0b5', fontSize: 12, marginBottom: 12 }}>Signed out — this is your device pack. Sign in and it follows your account.</div>}
+                        {(() => {
+                            const weapons = itemsOfKind(packRecord, 'weapon');
+                            const equipped = equippedWeaponEntry(packRecord);
+                            const others = (packRecord.items || []).filter((e) => e.kind !== 'weapon');
+                            if (!weapons.length && !others.length) return <div style={{ textAlign: 'center', color: '#88a0b5', padding: '40px 0', fontWeight: 'bold', letterSpacing: '2px' }}>BACKPACK EMPTY — earn gear in the realms and it lands here.</div>;
+                            return (<>
+                                {weapons.map((item) => {
+                                    const isEq = equipped && equipped.uid === item.uid;
+                                    return (
+                                    <div key={item.uid} style={{ display: 'flex', alignItems: 'center', gap: 12, background: 'rgba(0,0,0,0.6)', border: `1px solid ${isEq ? '#39ff14' : 'rgba(0,240,255,0.3)'}`, borderRadius: '10px', padding: '12px', marginBottom: 10 }}>
+                                        <div style={{ flex: 1, minWidth: 0 }}>
+                                            <div style={{ color: '#00f0ff', fontWeight: 'bold', fontSize: '0.9rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.name}</div>
+                                            <div style={{ color: '#88a0b5', fontSize: '0.75rem' }}>{isEq ? 'EQUIPPED' : 'Weapon'} · QTY {item.qty}</div>
+                                        </div>
+                                        <OrbButton fn="equip" accent={isEq ? '#39ff14' : '#00f0ff'} size={56} active={!!isEq}
+                                            ariaLabel={isEq ? `Unequip ${item.name}` : `Equip ${item.name}`}
+                                            onClick={() => updateBackpack((rec) => setActiveWeapon(rec, isEq ? null : item.uid, 'skyscraper'))}>
+                                            <OrbLabel>{isEq ? 'OFF' : 'EQUIP'}</OrbLabel>
+                                        </OrbButton>
+                                    </div>);
+                                })}
+                                {others.map((item) => (
+                                    <div key={item.uid} style={{ display: 'flex', justifyContent: 'space-between', background: 'rgba(0,0,0,0.45)', border: '1px solid rgba(0,240,255,0.18)', borderRadius: '10px', padding: '12px', marginBottom: 8, color: '#cfe8ff', fontSize: '0.85rem' }}>
+                                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.name}</span><span>×{item.qty}</span>
+                                    </div>
+                                ))}
+                            </>);
+                        })()}
                     </div>
                 </div>
             )}
@@ -220,7 +233,11 @@ export default function OmegaTower() {
             )}
             
             {isGhostMode && (
-                <button onClick={() => setIsGhostMode(false)} style={{ position: 'absolute', top: '20px', left: '20px', zIndex: 8000, background: 'rgba(255, 0, 0, 0.15)', border: '1px solid #ff0000', color: '#ff0000', padding: '10px 20px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', letterSpacing: '2px', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name="ghost" size={16} /> EXIT GHOST PROTOCOL</button>
+                <div style={{ position: 'absolute', top: '156px', left: '14px', zIndex: 8000 }}>
+                    <OrbButton fn="ghost" accent="#ff0044" size={56} active ariaLabel="Exit ghost protocol" onClick={() => setIsGhostMode(false)}>
+                        <OrbLabel>GHOST</OrbLabel>
+                    </OrbButton>
+                </div>
             )}
 
             {/* Page hint pill gone (camera+bike round): the
@@ -232,12 +249,31 @@ export default function OmegaTower() {
                 orbs (DISMOUNT + GRID/FREE) ride as children,
                 bottom-centre at 150 px — clear of the fixed stick
                 (its top edge sits at bottom 138). */}
+            {tunnelMode && (
+                <div role="status" style={{ position: 'absolute', top: '54px', left: '50%', transform: 'translateX(-50%)', zIndex: 8000, background: 'rgba(0,0,0,0.72)', border: '1px solid #00f0ff', borderRadius: 999, padding: '7px 16px', color: '#00f0ff', fontSize: 12, fontWeight: 'bold', letterSpacing: '2px', pointerEvents: 'none', whiteSpace: 'nowrap' }}>
+                    TUNNEL · {tunnelMode === 'inside' ? 'INSIDE' : 'OUTSIDE'}
+                </div>
+            )}
+            {isSettingsOpen && (
+                <div style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%,-50%)', width: 'min(92vw,420px)', zIndex: 6000, border: '2px solid #00f0ff', borderRadius: 12, padding: 20, ...aphroPanel({ backgroundColor: 'rgba(8,3,10,0.96)' }) }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                        <h2 style={{ color: '#00f0ff', margin: 0, fontSize: 18, letterSpacing: '3px' }}>SETTINGS</h2>
+                        <OrbButton fn="close" accent="#ff00ff" size={56} ariaLabel="Close settings" onClick={() => setIsSettingsOpen(false)}><OrbLabel>CLOSE</OrbLabel></OrbButton>
+                    </div>
+                    <div style={{ display: 'flex', gap: 18, justifyContent: 'center', flexWrap: 'wrap' }}>
+                        <OrbButton fn="orbit" accent={isFreeRoam ? '#39ff14' : '#00ffff'} size={64} active={isFreeRoam} ariaLabel="Toggle grid lock or free roam" onClick={() => setIsFreeRoam(!isFreeRoam)}><OrbLabel>{isFreeRoam ? 'FREE' : 'GRID'}</OrbLabel></OrbButton>
+                        <OrbButton fn="ghost" accent="#ff0044" size={64} active={isGhostMode} ariaLabel="Toggle ghost protocol" onClick={() => setIsGhostMode(!isGhostMode)}><OrbLabel>GHOST</OrbLabel></OrbButton>
+                        <OrbButton fn="quality" accent="#ffd700" size={64} active={!isMobile} ariaLabel="Toggle graphics quality" onClick={() => setIsMobile(!isMobile)}><OrbLabel>{isMobile ? 'LITE' : 'FULL'}</OrbLabel></OrbButton>
+                    </div>
+                    <p style={{ color: '#88a0b5', fontSize: 12, textAlign: 'center', marginTop: 16 }}>GRID locks the lightcycle to the city grid. GHOST drops you to the underworld. LITE/FULL is graphics quality.</p>
+                </div>
+            )}
             {hasEntered && (
                 <ControlsCore
                     world="skyscraper"
                     accent="#00f0ff"
                     onMove={(x, y) => { joyRef.current = { x, y }; }}
-                    onJump={() => { jumpRef.current = true; }}
+                    onJump={animState === 'DRIVING' ? undefined : () => { jumpRef.current = true; }}
                     onOpenBackpack={() => setIsBackpackOpen(true)}
                     columnBottom={96}
                     hint="Drag to look • Ride the lightcycle"
@@ -365,7 +401,7 @@ export default function OmegaTower() {
                                 setShowRestrictedModal={setShowRestrictedModal}
                                 supabase={supabase} user={user}
                                 walkerCharacterId={walkerPick}
-                                joyRef={joyRef} jumpRef={jumpRef}
+                                joyRef={joyRef} jumpRef={jumpRef} onTunnelMode={setTunnelMode}
                             />
                         </Suspense>
                     </MapProvider>

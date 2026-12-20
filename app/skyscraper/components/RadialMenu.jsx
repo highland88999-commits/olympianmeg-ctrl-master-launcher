@@ -222,7 +222,7 @@ export default function RadialMenu({ openPortalOverlay, openBackpack, toggleMap,
                                 )}
 
                                 {isOpen && (
-                                    <div style={{ position: 'absolute', bottom: '-22px', left: '50%', transform: `translateX(-50%) rotate(${-ringRotation}rad)`, background: 'rgba(0,10,20,0.95)', color: ringColor, fontSize: '11px', padding: '4px 8px', borderRadius: '4px', border: `1px solid ${ringColor}88`, whiteSpace: 'nowrap', fontWeight: 'bold' }}>
+                                    <div style={{ position: 'absolute', bottom: '5px', left: '50%', transform: `translateX(-50%) rotate(${-ringRotation}rad)`, background: 'rgba(0,10,20,0.9)', color: ringColor, fontSize: '9px', padding: '2px 6px', maxWidth: '74px', overflow: 'hidden', textOverflow: 'ellipsis', borderRadius: '4px', border: `1px solid ${ringColor}88`, whiteSpace: 'nowrap', fontWeight: 'bold' }}>
                                         {item.name}
                                     </div>
                                 )}

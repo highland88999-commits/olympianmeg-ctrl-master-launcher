@@ -51,12 +51,12 @@ export default function StreetLights({ gridSize = 40, blockSize = 100 }) {
             {/* Draw Call 1: All metal posts */}
             <instancedMesh ref={postRef} args={[null, null, lightCount]}>
                 <cylinderGeometry args={[0.2, 0.4, 12, 8]} />
-                <meshStandardMaterial color="#111111" metalness={0.8} roughness={0.2} />
+                <meshStandardMaterial color="#1a222c" metalness={0.8} roughness={0.3} emissive="#00ffff" emissiveIntensity={0.06} />
             </instancedMesh>
             
             {/* Draw Call 2: All glowing neon bulbs */}
             <instancedMesh ref={bulbRef} args={[null, null, lightCount]}>
-                <sphereGeometry args={[1, 16, 16]} />
+                <sphereGeometry args={[0.55, 12, 12]} />
                 {/* Emissive basic material interacts perfectly with the Bloom post-processor */}
                 <meshBasicMaterial color="#00ffff" />
             </instancedMesh>

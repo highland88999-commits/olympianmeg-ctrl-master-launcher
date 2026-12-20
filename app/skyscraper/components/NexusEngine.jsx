@@ -17,6 +17,7 @@ import GuidanceArrow from './GuidanceArrow';
 import { dragLookStep, dampDragLook, recenterLookOffset } from '@/lib/world/controls-core';
 import { lookOffsetFromHeading } from '@/lib/planet-walker';
 import { stickTargets, stepVelocity, steerYaw, isWallHitName, WALK_ACCEL, BIKE_ACCEL, BIKE_BRAKE, BIKE_MAX_SPEED } from '@/lib/skyscraper/movement';
+import { tunnelCapture, tunnelFrame, tunnelStep } from '@/lib/skyscraper/tunnel';
 
 // WAVE 2 (characters-everywhere) — social embodiment: the player
 // and their hub_room peers stand in this world as their profile
@@ -67,11 +68,12 @@ const applySkyscraperCollision = (objOrCamera) => {
 
 const Lightcycle = memo(({ bikeRef, onMount, color, animState, isActive, riderHost, riderReady, riderFallbackGeo, riderFallbackMat }) => (
     <group ref={bikeRef} onPointerDown={onMount}>
-        <mesh position={[0, 0.5, -1.2]} rotation={[0, 0, Math.PI/2]}><cylinderGeometry args={[0.5, 0.5, 0.2, 32]} /><meshStandardMaterial color="#050505" metalness={0.8} roughness={0.5} /></mesh>
+        <mesh position={[0, 0.5, -1.2]} rotation={[0, 0, Math.PI/2]}><cylinderGeometry args={[0.5, 0.5, 0.2, 32]} /><meshStandardMaterial color="#141c26" metalness={0.7} roughness={0.45} emissive={color} emissiveIntensity={0.08} /></mesh>
         <mesh position={[0, 0.5, -1.2]} rotation={[0, 0, Math.PI/2]}><torusGeometry args={[0.5, 0.05, 16, 64]} /><meshStandardMaterial color={color} emissive={color} emissiveIntensity={2} /></mesh>
-        <mesh position={[0, 0.5, 1.2]} rotation={[0, 0, Math.PI/2]}><cylinderGeometry args={[0.5, 0.5, 0.2, 32]} /><meshStandardMaterial color="#050505" metalness={0.8} roughness={0.5} /></mesh>
+        <mesh position={[0, 0.5, 1.2]} rotation={[0, 0, Math.PI/2]}><cylinderGeometry args={[0.5, 0.5, 0.2, 32]} /><meshStandardMaterial color="#141c26" metalness={0.7} roughness={0.45} emissive={color} emissiveIntensity={0.08} /></mesh>
         <mesh position={[0, 0.5, 1.2]} rotation={[0, 0, Math.PI/2]}><torusGeometry args={[0.5, 0.05, 16, 64]} /><meshStandardMaterial color={color} emissive={color} emissiveIntensity={2} /></mesh>
-        <mesh position={[0, 0.5, 0]}><boxGeometry args={[0.4, 0.4, 2.0]} /><meshStandardMaterial color="#0a0a0f" metalness={0.9} roughness={0.2} /></mesh>
+        <mesh position={[0, 0.5, 0]}><boxGeometry args={[0.46, 0.42, 2.1]} /><meshStandardMaterial color="#18222e" metalness={0.75} roughness={0.3} emissive={color} emissiveIntensity={0.12} /></mesh>
+        <mesh position={[0, 0.62, -1.05]}><sphereGeometry args={[0.14, 12, 12]} /><meshBasicMaterial color="#eafcff" /></mesh>
         <mesh position={[0, 0.7, -0.2]}><boxGeometry args={[0.4, 0.2, 1.2]} /><meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.5} transparent opacity={0.6} /></mesh>
         <pointLight position={[0, 0.5, 0]} color={color} intensity={2} distance={10} />
 
@@ -113,7 +115,7 @@ const Lightcycle = memo(({ bikeRef, onMount, color, animState, isActive, riderHo
                 {/* MOUNT is a plain circle orb (orb law), wearing
                     the shared tron-mount face — the old rectangle
                     label is gone. Same tap target, same onMount. */}
-                <div onPointerDown={onMount} style={{ width: '64px', height: '64px', borderRadius: '50%', border: `2px solid ${color}`, backgroundImage: 'url(/images/shadow-realm/ui/tron-mount.webp)', backgroundSize: 'cover', backgroundPosition: 'center', backgroundColor: 'rgba(0,0,0,0.55)', boxShadow: `0 0 10px ${color}66`, pointerEvents: 'auto', cursor: 'pointer', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', paddingBottom: '6px' }}>
+                <div role="button" aria-label="Mount the lightcycle" onPointerDown={onMount} style={{ width: '64px', height: '64px', borderRadius: '50%', border: `2px solid ${color}`, backgroundImage: 'url(/images/shadow-realm/ui/tron-mount.webp)', backgroundSize: 'cover', backgroundPosition: 'center', backgroundColor: 'rgba(0,0,0,0.55)', boxShadow: `0 0 10px ${color}66`, pointerEvents: 'auto', cursor: 'pointer', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', paddingBottom: '6px' }}>
                     <span style={{ color: '#fff', fontSize: '9px', fontWeight: 'bold', letterSpacing: '1px', textShadow: '1px 1px 0 #000' }}>MOUNT</span>
                 </div>
             </Html>
@@ -126,7 +128,7 @@ export default function NexusEngine({
     currentFloor, setCurrentFloor, animState, setAnimState, controlMode, isMobile,
     hasEntered, isMapOpen, setIsMapOpen, isFreeRoam, isGhostMode, setActivePlot,
     inMilesRoom, setInMilesRoom, setShowMilesModal, setShowRestrictedModal,
-    isDead, supabase, user, walkerCharacterId, joyRef, jumpRef
+    isDead, supabase, user, walkerCharacterId, joyRef, jumpRef, onTunnelMode
 }) {
     const { camera, scene, gl } = useThree();
     
@@ -181,6 +183,8 @@ export default function NexusEngine({
     const lookTarget = useMemo(() => new THREE.Vector3(), []);
 
     const raycaster = useMemo(() => new THREE.Raycaster(), []);
+    const tunnelRef = useRef(null); // {tunnel,origin,u,mode,speed,lateral}
+    const tunnelCooldownRef = useRef(0);
     const activeBike = useRef('surface');
     
     const bikeRef = useRef();
@@ -341,7 +345,8 @@ export default function NexusEngine({
             const dx = e.clientX - d.x;
             const dy = e.clientY - d.y;
             if (animStateRef.current === 'DRIVING') {
-                driveLookTargetRef.current = dragLookStep(driveLookTargetRef.current, dx, dy, w);
+                const dl = dragLookStep(driveLookTargetRef.current, dx, dy, w);
+                driveLookTargetRef.current = { yaw: Math.max(-0.65, Math.min(0.65, dl.yaw)), pitch: Math.max(-0.35, Math.min(0.35, dl.pitch)) };
             } else if (animStateRef.current === 'FREE_ROAM') {
                 const next = dragLookStep({ yaw: targetEuler.current.y, pitch: targetEuler.current.x }, dx, dy, w);
                 targetEuler.current.y = next.yaw;
@@ -511,7 +516,50 @@ export default function NexusEngine({
             if (hopRef.current.y <= 0) { hopRef.current.y = 0; hopRef.current.v = 0; }
         }
 
-        if (animState === 'DRIVING') {
+        if (animState === 'DRIVING' && tunnelRef.current) {
+            // RISING TUNNEL RIDE (Merlin Dec 20): inside or outside
+            // surface by approach; path-following, gravity on the
+            // climb, camera behind centred on the rider's up.
+            wasDriving.current = true;
+            const tr = tunnelRef.current;
+            const throttle = Math.max(-1, Math.min(1, joy.y || 0));
+            const stepped = tunnelStep(tr, dt, throttle === 0 ? 0.6 : throttle);
+            tr.u = stepped.u; tr.speed = stepped.speed;
+            tr.lateral += (joy.x || 0) * dt * 9;
+            const fr = tunnelFrame(tr.u, tr.mode, tr.lateral);
+            tr.lateral = fr.lateral;
+            const isUnderT = tr.tunnel === 'underworld';
+            const posRef = isUnderT ? underworldParkedPos : parkedPos;
+            const quatRef = isUnderT ? underworldBikeQuat : bikeQuat;
+            const meshRef = isUnderT ? underworldBikeRef : bikeRef;
+            posRef.current.set(tr.origin[0] + fr.pos[0], tr.origin[1] + fr.pos[1], tr.origin[2] + fr.pos[2]);
+            tempVec1.set(fr.up[0], fr.up[1], fr.up[2]).normalize();
+            tempVec2.set(-fr.tangent[0], -fr.tangent[1], -fr.tangent[2]).normalize(); // local +z
+            tempVec3.crossVectors(tempVec1, tempVec2).normalize(); // local +x
+            rotMatrix.makeBasis(tempVec3, tempVec1, tempVec2);
+            quatRef.current.setFromRotationMatrix(rotMatrix);
+            if (meshRef.current) {
+                meshRef.current.position.copy(posRef.current);
+                meshRef.current.quaternion.copy(quatRef.current);
+                meshRef.current.scale.setScalar(1);
+            }
+            if (selfHandleNow && selfHandleNow.isReady()) selfHandleNow.update('drive', dt, state.clock.elapsedTime, {});
+            targetCamPos.copy(posRef.current)
+                .addScaledVector(tempVec2, 8.5).addScaledVector(tempVec1, 3.0);
+            camera.position.lerp(targetCamPos, 1 - Math.exp(-7 * dt));
+            camera.up.lerp(tempVec1, 0.25).normalize();
+            lookTarget.copy(posRef.current)
+                .addScaledVector(tempVec2, -12).addScaledVector(tempVec1, 1.0);
+            camera.lookAt(lookTarget);
+            if (stepped.exit) {
+                tunnelRef.current = null;
+                tunnelCooldownRef.current = Date.now() + 3000;
+                if (onTunnelMode) onTunnelMode(null);
+                velocity.current.set(0, 0, Math.max(6, tr.speed * 0.7));
+                bikeSteer.current = Math.atan2(-fr.tangent[0], -fr.tangent[2]);
+                camera.up.set(0, 1, 0);
+            }
+        } else if (animState === 'DRIVING') {
             wasDriving.current = true;
             const isUnder = activeBike.current === 'underworld';
             const currentScaleRef = isUnder ? underworldBikeScale : bikeScale;
@@ -641,6 +689,17 @@ export default function NexusEngine({
             }
 
             currentPosRef.current.addScaledVector(localForward, velocity.current.z * dt);
+            // Tunnel capture: approach/mount position picks the
+            // surface — centre lane inside, shell outside.
+            if (!tunnelRef.current && velocity.current.z > 3 && Date.now() > tunnelCooldownRef.current) {
+                const cap = tunnelCapture(
+                    [currentPosRef.current.x, currentPosRef.current.y, currentPosRef.current.z],
+                    [localForward.x, localForward.y, localForward.z]);
+                if (cap && ((cap.tunnel === 'underworld') === isUnder)) {
+                    tunnelRef.current = { ...cap, speed: Math.max(12, velocity.current.z), lateral: 0 };
+                    if (onTunnelMode) onTunnelMode(cap.mode);
+                }
+            }
     
             if (currentFloor === 0 && !isUnder) applySkyscraperCollision({ position: currentPosRef.current });
     
@@ -882,12 +941,13 @@ export default function NexusEngine({
                             if (animState === 'FREE_ROAM') {
                                 activeBike.current = 'surface';
                                 setAnimState('DRIVING');
-                                bikeSteer.current = currentEuler.current.y;
+                                tempEuler.setFromQuaternion(bikeQuat.current, 'YXZ');
+                                bikeSteer.current = tempEuler.y;
                                 velocity.current.set(0, 0, 0);
                                 camera.position.set(
-                                    parkedPos.current.x + Math.sin(currentEuler.current.y) * 7,
+                                    parkedPos.current.x + Math.sin(tempEuler.y) * 7,
                                     parkedPos.current.y + 2.4,
-                                    parkedPos.current.z + Math.cos(currentEuler.current.y) * 7
+                                    parkedPos.current.z + Math.cos(tempEuler.y) * 7
                                 );
                             }
                         }} 
@@ -904,12 +964,13 @@ export default function NexusEngine({
                                 if (animState === 'FREE_ROAM') {
                                     activeBike.current = 'underworld';
                                     setAnimState('DRIVING');
-                                    bikeSteer.current = currentEuler.current.y;
+                                    tempEuler.setFromQuaternion(underworldBikeQuat.current, 'YXZ');
+                                    bikeSteer.current = tempEuler.y;
                                     velocity.current.set(0, 0, 0);
                                     camera.position.set(
-                                        underworldParkedPos.current.x + Math.sin(currentEuler.current.y) * 7,
+                                        underworldParkedPos.current.x + Math.sin(tempEuler.y) * 7,
                                         underworldParkedPos.current.y + 2.4,
-                                        underworldParkedPos.current.z + Math.cos(currentEuler.current.y) * 7
+                                        underworldParkedPos.current.z + Math.cos(tempEuler.y) * 7
                                     );
                                 }
                             }} 
@@ -926,6 +987,7 @@ export default function NexusEngine({
                 takes over when ready */}
             {!isDead && animState === 'FREE_ROAM' && (
                 <group ref={avatarWalkingRef}>
+                     <pointLight position={[0, 1.7, 0]} color="#9fd8ff" intensity={1.1} distance={6} />
                      <group ref={nativeAvatarRef}>
                          <mesh geometry={avatarGeo} material={avatarMat} position={[0, 1, 0]} />
                      </group>

@@ -108,11 +108,19 @@ const NeonTunnel = memo(({ startPos, color, isUnderworld }) => {
     }), [isUnderworld]);
 
     const wireMat = useMemo(() => new THREE.MeshBasicMaterial({
-        color: color, wireframe: true, transparent: true, opacity: 0.15
+        color: color, wireframe: true, transparent: true, opacity: 0.08
     }), [color]);
 
     return (
         <group position={startPos}>
+            {/* Entrance lanes (Merlin Dec 20): centre = ride INSIDE,
+                offset onto the shell = ride OUTSIDE. */}
+            <Text font="/fonts/DejaVuSans.ttf" position={[0, 19, -6]} fontSize={3.2} color={color} anchorX="center">TUNNEL · INSIDE ↓</Text>
+            <Text font="/fonts/DejaVuSans.ttf" position={[24, 10, -6]} fontSize={2.6} color="#ffffff" anchorX="center">OUTSIDE →</Text>
+            <mesh rotation={[0, 0, 0]} position={[0, 8, -4]} dispose={null}>
+                <torusGeometry args={[13, 0.35, 10, 48]} />
+                <meshBasicMaterial color={color} transparent opacity={0.65} />
+            </mesh>
             <mesh name="DRIVE_Tunnel" geometry={tubeGeo} material={tubeMat} dispose={null} />
             <mesh name="IGNORE_TunnelWire" geometry={tubeGeo} material={wireMat} dispose={null} />
         </group>
@@ -474,6 +482,38 @@ const Plot = memo(({ gridX, gridZ, spanX = 1, spanZ = 1, name, mapName, mapColor
 });
 Plot.displayName = 'Plot';
 
+// Labelled city life near spawn: who they are, in the world.
+const CITY_NPCS = [
+    { name: 'MARA · GUIDE', pos: [6, -479.9, 22], color: '#00f0ff' },
+    { name: 'JUN · MECHANIC', pos: [-7, -479.9, 12], color: '#ffd700' },
+    { name: 'VESK · COURIER', pos: [10, -479.9, -2], color: '#39ff14' },
+    { name: 'ORA · KEEPER', pos: [-10, -479.9, -8], color: '#ff00ff' },
+];
+const CityNpcs = memo(() => {
+    const refs = useRef([]);
+    useFrame(({ clock }) => {
+        const t = clock.elapsedTime;
+        refs.current.forEach((g, i) => {
+            if (!g) return;
+            g.position.y = CITY_NPCS[i].pos[1] + Math.abs(Math.sin(t * 1.6 + i * 1.7)) * 0.12;
+            g.rotation.y = Math.sin(t * 0.35 + i * 2.1) * 0.7;
+        });
+    });
+    return (<group>{CITY_NPCS.map((n, i) => (
+        <group key={n.name} ref={(el) => { refs.current[i] = el; }} position={n.pos}>
+            <mesh position={[0, 0.95, 0]} dispose={null}>
+                <capsuleGeometry args={[0.34, 1.05, 4, 10]} />
+                <meshStandardMaterial color="#10161f" emissive={n.color} emissiveIntensity={0.22} roughness={0.6} />
+            </mesh>
+            <mesh position={[0, 1.78, 0]} dispose={null}>
+                <sphereGeometry args={[0.24, 14, 14]} />
+                <meshStandardMaterial color="#1a222c" emissive={n.color} emissiveIntensity={0.3} />
+            </mesh>
+            <Text font="/fonts/DejaVuSans.ttf" position={[0, 2.45, 0]} fontSize={0.42} color={n.color} anchorX="center">{n.name}</Text>
+        </group>))}</group>);
+});
+CityNpcs.displayName = 'CityNpcs';
+
 export default function Exterior({ 
     currentFloor, setCurrentFloor, animState, setAnimState, setActivePlot, 
     inMilesRoom, setInMilesRoom, setShowMilesModal, isGhostMode, isDead, setShowRestrictedModal,
@@ -623,6 +663,13 @@ export default function Exterior({
             <TowerCrownBeacon />
 
             <EternalFlame position={[0, -479.9, 120]} />
+            <CityNpcs />
+            {/* Destination: the tower entrance reads from spawn. */}
+            <Text font="/fonts/DejaVuSans.ttf" position={[0, -462, -4]} fontSize={5} color="#00f0ff" anchorX="center">OMEGA TOWER</Text>
+            <mesh position={[0, -468, -4.5]} dispose={null}>
+                <cylinderGeometry args={[0.35, 0.35, 22, 10]} />
+                <meshBasicMaterial color="#00f0ff" transparent opacity={0.55} />
+            </mesh>
             <pointLight position={[100, -450, 100]} color="#00ffff" intensity={2} distance={800} decay={1.5} />
             <pointLight position={[-100, -450, 100]} color="#ff00ff" intensity={2} distance={800} decay={1.5} />
 

@@ -12,9 +12,9 @@ export default function ProceduralRoads({ gridSize = 40, blockSize = 100, roadWi
     // One dash tile is 40 m; the repeat runs the full 4000 m road.
     const roadMat = useMemo(() => materialForSkyscraper('road', 'omega-city', '#ffffff', {
         repeat: { x: 100, y: 1 },
-        emissiveIntensity: 0.8,
+        emissiveIntensity: 0.45,
         transparent: true,
-        opacity: 0.8,
+        opacity: 0.55,
         depthWrite: false,
     }), []);
 
