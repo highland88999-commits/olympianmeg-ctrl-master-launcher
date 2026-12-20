@@ -220,6 +220,8 @@ import {
   isGrappleOwned,
   grappleOwnedUid,
   grappleRangeDecision,
+  grapplePickTarget,
+  grappleDistanceLabel,
   grappleButtonAction,
   grappleHookStep,
   grapplePullStep,
@@ -8174,27 +8176,39 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         // promises only what the flying hook can catch — even at
         // point-blank, where the old distance skip threw away the
         // very surface the user was touching (Dec 5, 2026).
+        // TARGET PICK (Merlin Dec 20 footage): nearest of mesh hit
+        // and terrain crossing wins — a far landform past 200 m must
+        // never refuse a reachable tree/ground. Thin trunks get
+        // assist rays in a small cone around the tap.
         const hits = raycaster.intersectObjects(scene.children, true);
-        let point = grappleTapPoint(hits);
-        if (!point) {
-          // Open ground: march the ray against the terrain the
-          // walker's feet read (the same ground the flying hook
-          // checks) — the terrain mesh itself may not raycast.
-          for (let t = 1; t <= GRAPPLE_RANGE_M; t += 1) {
-            const x = eye.x + dir.x * t;
-            const y = eye.y + dir.y * t;
-            const z = eye.z + dir.z * t;
-            const gy = heightAt(x, z);
-            if (y <= gy + 0.1) { point = { x, y: gy, z }; break; }
+        let meshPoint = grappleTapPoint(hits);
+        if (!meshPoint || Math.hypot(meshPoint.x-eye.x, meshPoint.y-eye.y, meshPoint.z-eye.z) > GRAPPLE_RANGE_M) {
+          for (const [ox, oy] of [[0.012,0],[-0.012,0],[0,0.012],[0,-0.012],[0.02,0.02],[-0.02,-0.02]]) {
+            raycaster.setFromCamera({ x: ndc.x + ox, y: ndc.y + oy }, camera);
+            const cand = grappleTapPoint(raycaster.intersectObjects(scene.children, true));
+            if (cand) {
+              const d = Math.hypot(cand.x-eye.x, cand.y-eye.y, cand.z-eye.z);
+              if (d <= GRAPPLE_RANGE_M && (!meshPoint || d < Math.hypot(meshPoint.x-eye.x, meshPoint.y-eye.y, meshPoint.z-eye.z))) meshPoint = cand;
+            }
           }
+          raycaster.setFromCamera(ndc, camera);
         }
+        let terrainPoint = null;
+        for (let t = 0.5; t <= GRAPPLE_RANGE_M; t += 0.5) {
+          const x = eye.x + dir.x * t;
+          const y = eye.y + dir.y * t;
+          const z = eye.z + dir.z * t;
+          const gy = heightAt(x, z);
+          if (y <= gy + 0.1) { terrainPoint = { x, y: gy, z }; break; }
+        }
+        const pick = grapplePickTarget(meshPoint, terrainPoint, eye);
+        const point = pick.point;
         if (!point) {
-          noticeRef.current('🪝 Nothing to grab there.');
-          return; // stay armed — tap another object
+          noticeRef.current(`\u{1FA9D} Nothing to grab there \u2014 ${grappleDistanceLabel(pick.dist)}.`);
+          return; // stay armed \u2014 tap another object
         }
-        const dist = Math.hypot(point.x - eye.x, point.y - eye.y, point.z - eye.z);
-        if (grappleRangeDecision(dist) === 'too-far') {
-          noticeRef.current('🪝 Too far — get closer.');
+        if (pick.decision === 'too-far') {
+          noticeRef.current(`\u{1FA9D} Too far \u2014 ${grappleDistanceLabel(pick.dist)}. Get closer.`);
           return; // stay armed
         }
         const status = startGrappleThrow({
@@ -9533,7 +9547,10 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         if (inp.look.dx !== 0 || inp.look.dy !== 0) {
           const l = applyWorldLook(walker.yaw, walker.pitch, inp.look.dx, inp.look.dy);
           walker.yaw = l.yaw;
-          walker.pitch = l.pitch;
+          // Armed grapple: aiming, not looking down — pitch floor so
+          // the tap never drops the camera onto flat green ground.
+          walker.pitch = grappleArmedRef.current
+            ? Math.max(-0.85, Math.min(0.85, l.pitch)) : l.pitch;
           inp.look.dx = 0;
           inp.look.dy = 0;
         }
@@ -10014,7 +10031,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           if (!buildOrbit.parked && !buildOrbit.driving) {
             camera.position.set(
               walker.x,
-              eyeBase + walkerEyeM(shrinkRef.current.scale)
+              Math.max(eyeBase + walkerEyeM(shrinkRef.current.scale), heightAt(walker.x, walker.z) + 0.45 * shrinkRef.current.scale)
                 + (horseMounted ? 1.15 : 0)
                 - Math.min(depth, 1.1) * 0.3 * shrinkRef.current.scale + bob * shrinkRef.current.scale,
               walker.z,
@@ -10573,6 +10590,10 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           if (d > l.maxDist) { l.el.style.display = 'none'; continue; }
           l.obj.getWorldPosition(labelV);
           labelV.y += l.h;
+          // Behind-camera labels project mirrored/clipped — hide them.
+          const toLabel = labelV.clone().sub(camera.position);
+          const camDir = new THREE.Vector3(); camera.getWorldDirection(camDir);
+          if (toLabel.dot(camDir) <= 0) { l.el.style.display = 'none'; continue; }
           labelV.project(camera);
           if (labelV.z > 1 || labelV.z < -1) { l.el.style.display = 'none'; continue; }
           let stackLevel = 0;
@@ -10585,8 +10606,9 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
             const op = stackLevel === 0 ? '' : '0.55';
             if (l.el.style.opacity !== op) l.el.style.opacity = op;
           }
-          const x = (labelV.x * 0.5 + 0.5) * w;
-          const y = (-labelV.y * 0.5 + 0.5) * h + stackLevel * 16;
+          const halfLabel = Math.min(90, Math.max(44, (l.el.offsetWidth || 88) / 2));
+          const x = Math.max(halfLabel + 4, Math.min(w - halfLabel - 4, (labelV.x * 0.5 + 0.5) * w));
+          const y = Math.max(28, Math.min(h - 8, (-labelV.y * 0.5 + 0.5) * h + stackLevel * 16));
           l.el.style.transform = `translate(-50%, -100%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
           // Life line: refresh ~once a second from lifeFor, only
           // while the label is on screen — and write the DOM only
@@ -11834,7 +11856,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
             } else if (action === 'arm') {
               grappleArmedRef.current = true;
               setGrappleArmed(true);
-              noticeRef.current('🪝 Grapple ready — tap an object to hook it.');
+              noticeRef.current(`🪝 Grapple ready — tap a tree, rock or ground within ${GRAPPLE_RANGE_M} m.`);
             } else if (action === 'disarm') {
               grappleArmedRef.current = false;
               setGrappleArmed(false);
@@ -11849,8 +11871,8 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
               : 'border-amber-300/60 bg-amber-400/25'
           }`}
         >
-          <span aria-hidden="true">🪝</span>
-          <span className="text-[8px] font-black tracking-[0.18em] text-amber-100">{grappleArmed ? 'ARMED' : 'HOOK'}</span>
+          <span aria-hidden="true" className="text-[20px] leading-none">🪝</span>
+          <span className="mt-0.5 text-[9px] font-black leading-none tracking-normal text-amber-100">{grappleArmed ? 'ARMED' : 'HOOK'}</span>
         </button>
       )}
 

@@ -215,9 +215,10 @@ describe('hook button flow (scene wiring)', () => {
   });
   it('a sky tap or a too-far tap keeps the gun armed', () => {
     const fn = scene.slice(scene.indexOf('function fireGrappleAtTap(e)'));
-    assert.ok(fn.includes('Nothing to grab there.'), 'sky tap must say so');
-    assert.ok(fn.includes('Too far — get closer.'), 'too-far tap must say so');
-    assert.ok(fn.includes("grappleRangeDecision(dist) === 'too-far'"), 'range must gate the tap');
+    assert.ok(fn.includes('Nothing to grab there'), 'sky tap must say so');
+    assert.ok(fn.includes('Too far'), 'too-far tap must say so');
+    assert.ok(fn.includes("pick.decision === 'too-far'"), 'range must gate the tap');
+    assert.ok(fn.includes('grappleDistanceLabel(pick.dist)'), 'distance readout shown');
   });
   it('the scene reports live hook state to the button and stands down on teardown', () => {
     assert.ok(scene.includes('grappleStateRef.current = () => ({'), 'scene must report hook state');
