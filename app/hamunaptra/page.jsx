@@ -7,6 +7,7 @@ import ControlsCore from '../../components/world/ControlsCore';
 import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { useCombatMode, combatHudProps } from '@/components/combat/useCombatMode';
 import BackpackHud from '@/components/backpack/BackpackHud';
+import PowerupHud from '@/components/powerups/PowerupHud';
 
 // Hamunaptra (Dec 2, 2026; house-standard round Dec 16, 2026):
 // universal ATTACK orb + backpack, ESCAPE is a circle orb (was a
@@ -92,20 +93,22 @@ export default function HamunaptraPage() {
 
             {info && (
                 <div role="note" style={{
-                    position: 'absolute', top: 12, left: '50%', transform: 'translateX(-50%)',
-                    width: 'min(320px, 72vw)', zIndex: 11, pointerEvents: 'none',
+                    position: 'absolute', top: 76, left: '50%', transform: 'translateX(-50%)',
+                    width: 'min(320px, 62vw)', zIndex: 11, pointerEvents: 'none',
                     background: 'rgba(16,10,2,0.82)', border: '1px solid rgba(212,175,55,0.6)',
                     borderRadius: 14, padding: '10px 14px', color: '#f3e2b8',
                     fontSize: 13, lineHeight: 1.45, textAlign: 'center',
                 }}>
                     <b style={{ letterSpacing: 2 }}>HAMUNAPTRA</b><br />
-                    Joystick to walk · drag to look · ATTACK orb fires your
-                    backpack weapon. The Army of Anubis drops Fire Essence —
-                    walk over it to collect. Pyramids are solid on three
-                    sides; enter from the south, gold is hidden inside.
+                    Joystick to walk · drag to look · ATTACK orb fires.
+                    The Army fights at range — dodge their fire bolts.
+                    Kills drop Fire Essence and powerups (regen, shield,
+                    damage) that carry to other realms. Enter pyramids
+                    from the south; gold is hidden inside.
                 </div>
             )}
 
+            <PowerupHud top={248} />
             <AttackOrbCombat {...combatHudProps(combat, { bottom: 262, right: 16 })} />
 
             <ControlsCore
@@ -114,7 +117,7 @@ export default function HamunaptraPage() {
                 onMove={(x, y) => { joyRef.current = { x, y }; }}
                 onJump={() => { jumpRef.current = true; }}
                 columnBottom={96}
-                hint="Joystick to walk · drag to look"
+                hint={null}
                 fullscreen={isFullscreen}
                 onToggleFullscreen={toggleFullscreen}
             />

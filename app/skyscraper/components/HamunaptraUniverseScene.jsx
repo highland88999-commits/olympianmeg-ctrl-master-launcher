@@ -38,6 +38,11 @@ import { dampLookAngle } from '../../../lib/planet-walker.js';
 import { SANDSTONE_IMAGE } from '../../../lib/hamunaptra/sand-texture.js';
 import { dropForKill, dropCollected, stackDrop } from '../../../lib/creatures/drops.js';
 import { updateBackpack } from '../../../lib/backpack/store.js';
+import { rollPowerupDrop, POWERUP_TYPES, regenPerSec, speedMultiplier } from '../../../lib/powerups/powerups.js';
+import { grantPowerupDrop, absorbWithShield, getPowerups } from '../../../lib/powerups/store.js';
+// Ranged army (Merlin Dec 20): scene units ~20x metres. Warriors
+// hold 20-30 m (400-600u), shoot dodgeable projectiles, never melee.
+const RANGE_MIN=400, RANGE_MAX=600, ENEMY_SCALE=0.55;
 
 // Pyramids (Merlin, Dec 16 2026): 3 of 4 sides solid, the south
 // side is the entrance — walk in, gold hidden inside is collectible.
@@ -116,6 +121,12 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
     const [takenGold, setTakenGold] = useState(() => new Set());
     const [lastHit, setLastHit] = useState(null); // {name, hp, maxHp}
     const [drops, setDrops] = useState([]); // element drops on the sand
+    const [powerDrops, setPowerDrops] = useState([]);
+    const powerDropsRef = useRef([]); powerDropsRef.current = powerDrops;
+    const [playerHp, setPlayerHp] = useState(100);
+    const playerHpRef = useRef(100);
+    const projectilesRef = useRef([]); // {pos,vel,life}
+    const projMeshRef = useRef();
     const dropsRef = useRef([]);
     dropsRef.current = drops;
 
@@ -151,7 +162,7 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
     
     // Minion Geometry (Instanced)
     const minionGeo = useMemo(() => { const g = new THREE.CapsuleGeometry(10, 30, 4, 8); g.translate(0, 25, 0); return g; }, []);
-    const minionMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#1a1512", roughness: 0.85 }), []);
+    const minionMat = useMemo(() => new THREE.MeshStandardMaterial({ map: sandTex, color: "#8a6f4d", emissive: "#4a2c10", emissiveIntensity: 0.55, roughness: 0.85 }), [sandTex]);
     // Army of Anubis (Merlin, Dec 16 2026): proper jackal warriors —
     // instanced body/head/snout/ears/skirt/spear, animated per frame.
     const jackal = useMemo(() => ({
@@ -160,20 +171,11 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
         earGeo: new THREE.ConeGeometry(4.5, 30, 4),
         skirtGeo: new THREE.ConeGeometry(17, 34, 8),
         spearGeo: new THREE.CylinderGeometry(1.4, 1.4, 95, 6),
-        goldMat: new THREE.MeshStandardMaterial({ color: '#d4af37', roughness: 0.35, metalness: 0.8 }),
-        darkMat: new THREE.MeshStandardMaterial({ color: '#100d0b', roughness: 0.9 }),
-    }), []);
+        goldMat: new THREE.MeshStandardMaterial({ color: '#d4af37', emissive: '#7a5200', emissiveIntensity: 0.65, roughness: 0.35, metalness: 0.8 }),
+        darkMat: new THREE.MeshStandardMaterial({ map: sandTex, color: '#7a6248', emissive: '#3d240e', emissiveIntensity: 0.6, roughness: 0.9 }),
+    }), [sandTex]);
     const jackalRefs = useRef({});
-    // Round sand sprite — square points were the bug (no map).
-    const sandSprite = useMemo(() => {
-        const c = document.createElement('canvas'); c.width = c.height = 64;
-        const g = c.getContext('2d');
-        const grad = g.createRadialGradient(32, 32, 2, 32, 32, 30);
-        grad.addColorStop(0, 'rgba(255,240,210,1)');
-        grad.addColorStop(1, 'rgba(255,240,210,0)');
-        g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
-        const tex = new THREE.CanvasTexture(c); return tex;
-    }, []);
+    // Sand particles wear the catalog sand texture (sandTex) directly.
 
     // ────────────────────────────────────────────────
     // ENEMY AI ENGINE & MEMORY
@@ -188,12 +190,12 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
             // Wave 1 = indices 0-19. Wave 2 = indices 20-59.
             const isActive = i < 20; 
             const angle = Math.random() * Math.PI * 2;
-            const radius = 800 + Math.random() * 1000;
+            const radius = 2000 + Math.random() * 600; // >=100m spawn law
             data.push({
                 active: isActive,
                 hp: 100,
                 pos: new THREE.Vector3(Math.cos(angle) * radius, 0, Math.sin(angle) * radius),
-                vel: new THREE.Vector3()
+                vel: new THREE.Vector3(), shootAt: 2 + Math.random() * 3, strafe: Math.random() < 0.5 ? 1 : -1
             });
         }
         return data;
@@ -311,7 +313,7 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
     // ────────────────────────────────────────────────
     // SANDSTORM ENGINE
     // ────────────────────────────────────────────────
-    const stormCount = 5000;
+    const stormCount = 2500;
     const stormRef = useRef();
     const stormData = useMemo(() => {
         const pos = new Float32Array(stormCount * 3);
@@ -342,6 +344,8 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
                 // walk over it to collect + stack in the backpack.
                 const drop = dropForKill({ planet: 'hamunaptra', creatureId: `warrior-${id}` });
                 setDrops(prev => [...prev, { ...drop, id: `drop-${id}-${Date.now()}`, x: enemies[id].pos.x, z: enemies[id].pos.z }]);
+                const pu = rollPowerupDrop();
+                if (pu) setPowerDrops(prev => [...prev, { id: `pu-${id}-${Date.now()}`, type: pu, x: enemies[id].pos.x, z: enemies[id].pos.z }]);
                 setKills(prev => {
                     const newKills = prev + 1;
                     if (newKills === 20) setWave(2);
@@ -454,7 +458,7 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
         if (jumpRef) jumpRef.current = false;
         stepWalker(walker, { fwd, strafe, jump }, dt, {
             eye: HAMUNAPTRA_EYE,
-            speed: HAMUNAPTRA_WALK_SPEED,
+            speed: HAMUNAPTRA_WALK_SPEED * speedMultiplier(getPowerups()),
             gravity: HAMUNAPTRA_GRAVITY,
             jumpV: HAMUNAPTRA_JUMP_V,
             groundHeight: hamunaptraGroundHeight,
@@ -477,6 +481,15 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
                 near.forEach(d => { try { updateBackpack((rec) => stackDrop(rec, d)); } catch {} });
                 setDrops(prev => prev.filter(d => !near.includes(d)));
             }
+        }
+        if (powerDropsRef.current.length) {
+            const near = powerDropsRef.current.filter(d => dropCollected(d, walker.pos, 90));
+            if (near.length) { near.forEach(d => grantPowerupDrop(d.type)); setPowerDrops(prev => prev.filter(d => !near.includes(d))); }
+        }
+        const regen = regenPerSec(getPowerups());
+        if (regen > 0 && playerHpRef.current < 100) {
+            playerHpRef.current = Math.min(100, playerHpRef.current + regen * dt);
+            setPlayerHp(Math.round(playerHpRef.current));
         }
         const cam = walkerCamera(walker, { eye: HAMUNAPTRA_EYE, groundHeight: hamunaptraGroundHeight });
         camYRef.current += (cam.y - camYRef.current) * Math.min(1, dt * 10);
@@ -510,13 +523,28 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
                 if (enemy.active) {
                     targetDir.subVectors(camPos, enemy.pos);
                     targetDir.y = 0;
-                    if (targetDir.lengthSq() > 2500) {
+                    const dist = targetDir.length();
+                    if (dist > 1) {
                         targetDir.normalize();
-                        enemy.pos.addScaledVector(targetDir, 350 * delta); // Run speed
+                        if (dist > RANGE_MAX) enemy.pos.addScaledVector(targetDir, 320 * delta);
+                        else if (dist < RANGE_MIN) enemy.pos.addScaledVector(targetDir, -300 * delta);
+                        else { // strafe orbit at firing range
+                            enemy.pos.x += -targetDir.z * enemy.strafe * 90 * delta;
+                            enemy.pos.z += targetDir.x * enemy.strafe * 90 * delta;
+                            if (Math.random() < delta * 0.08) enemy.strafe *= -1;
+                        }
+                    }
+                    enemy.shootAt -= delta;
+                    if (enemy.shootAt <= 0 && dist >= RANGE_MIN - 60 && dist <= RANGE_MAX + 80) {
+                        enemy.shootAt = 2.4 + Math.random() * 1.8;
+                        const from = enemy.pos.clone(); from.y = 42;
+                        const to = new THREE.Vector3(walker.pos.x, 42, walker.pos.z);
+                        const vel = to.sub(from).normalize().multiplyScalar(700); // 35 m/s, dodgeable
+                        projectilesRef.current.push({ pos: from, vel, life: 2.2 });
                     }
                     dummy.position.copy(enemy.pos);
                     // Bobbing run animation
-                    dummy.position.y = Math.abs(Math.sin(time * 15 + i)) * 10;
+                    dummy.position.y = Math.abs(Math.sin(time * 15 + i)) * 6; dummy.scale.setScalar(ENEMY_SCALE);
                     dummy.lookAt(camPos.x, dummy.position.y, camPos.z);
                     dummy.updateMatrix();
                     minionsRef.current.setMatrixAt(i, dummy.matrix);
@@ -529,10 +557,10 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
                         const m = jackalRefs.current[ref];
                         if (!m) return;
                         dummy.position.set(
-                            enemy.pos.x + Math.sin(yaw) * oz + Math.cos(yaw) * ox,
-                            oy + bob,
-                            enemy.pos.z + Math.cos(yaw) * oz - Math.sin(yaw) * ox);
-                        dummy.rotation.set(rx, yaw, 0);
+                            enemy.pos.x + (Math.sin(yaw) * oz + Math.cos(yaw) * ox) * ENEMY_SCALE,
+                            oy * ENEMY_SCALE + bob,
+                            enemy.pos.z + (Math.cos(yaw) * oz - Math.sin(yaw) * ox) * ENEMY_SCALE);
+                        dummy.rotation.set(rx, yaw, 0); dummy.scale.setScalar(ENEMY_SCALE);
                         dummy.updateMatrix();
                         m.setMatrixAt(idx, dummy.matrix);
                     };
@@ -553,19 +581,67 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
             const aPos = anubisRef.current.position;
             targetDir.subVectors(camPos, aPos);
             targetDir.y = 0;
-            if (targetDir.lengthSq() > 10000) {
+            const bDist = targetDir.length();
+            if (bDist > 1) {
                 targetDir.normalize();
-                aPos.addScaledVector(targetDir, 450 * delta); // Very fast
+                if (bDist > RANGE_MAX) aPos.addScaledVector(targetDir, 380 * delta);
+                else if (bDist < RANGE_MIN) aPos.addScaledVector(targetDir, -340 * delta);
                 anubisRef.current.lookAt(camPos.x, aPos.y, camPos.z);
             }
-            aPos.y = Math.abs(Math.sin(time * 8)) * 20; // Aggressive stomp
+            anubisRef.current.scale.setScalar(0.7);
+            aPos.y = Math.abs(Math.sin(time * 8)) * 12;
+            if (!anubisRef.current.userData.shootAt) anubisRef.current.userData.shootAt = 2;
+            anubisRef.current.userData.shootAt -= delta;
+            if (anubisRef.current.userData.shootAt <= 0 && bDist <= RANGE_MAX + 80) {
+                anubisRef.current.userData.shootAt = 1.8;
+                for (const off of [-0.12, 0, 0.12]) {
+                    const from = aPos.clone(); from.y = 80;
+                    const to = new THREE.Vector3(walker.pos.x, 42, walker.pos.z);
+                    const vel = to.sub(from).normalize().applyAxisAngle(new THREE.Vector3(0,1,0), off).multiplyScalar(760);
+                    projectilesRef.current.push({ pos: from, vel, life: 2.2 });
+                }
+            }
         } else if (wave === 4 && anubisRef.current) {
             // Sink into sand
             anubisRef.current.position.y -= delta * 50;
             anubisRef.current.rotation.x -= delta;
         }
+        // Enemy projectiles: visible, dodgeable, shield absorbs first.
+        if (projectilesRef.current.length) {
+            const keep = [];
+            for (const pr of projectilesRef.current) {
+                pr.life -= delta; pr.pos.addScaledVector(pr.vel, delta);
+                const dx = pr.pos.x - walker.pos.x, dz = pr.pos.z - walker.pos.z;
+                if (Math.hypot(dx, dz) < 55 && pr.pos.y < 90) {
+                    const r = absorbWithShield(8);
+                    if (r.hpDamage > 0) {
+                        playerHpRef.current = Math.max(0, playerHpRef.current - r.hpDamage);
+                        setPlayerHp(Math.round(playerHpRef.current));
+                        if (playerHpRef.current <= 0) { // respawn at base, army pushed back >=100m
+                            walker.pos.x = 0; walker.pos.z = 1000; playerHpRef.current = 100; setPlayerHp(100);
+                            enemies.forEach(en => { const a = Math.random() * Math.PI * 2; en.pos.set(Math.cos(a) * 2200, 0, 1000 + Math.sin(a) * 2200); });
+                        }
+                    }
+                    continue;
+                }
+                if (pr.life > 0 && pr.pos.y > -20) keep.push(pr);
+            }
+            projectilesRef.current = keep;
+        }
+        if (projMeshRef.current) {
+            projectilesRef.current.slice(0, 80).forEach((pr, i) => {
+                dummy.position.copy(pr.pos); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(1);
+                dummy.updateMatrix(); projMeshRef.current.setMatrixAt(i, dummy.matrix);
+            });
+            for (let i = projectilesRef.current.length; i < 80; i++) {
+                dummy.position.set(0, -1000, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
+                projMeshRef.current.setMatrixAt(i, dummy.matrix);
+            }
+            projMeshRef.current.instanceMatrix.needsUpdate = true;
+        }
     });
 
+    // (projectiles stepped inside useFrame above via ref mesh sync below)
     const Torches = useMemo(() => {
         const positions = [
             [-200, 20, 200], [200, 20, 200], // Tunnel Entrance
@@ -587,21 +663,29 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
     return (
         <group>
             {/* Blinding Sandstorm Fog */}
-            <fogExp2 attach="fog" args={[SAND_COLOR, 0.0015]} />
-            <ambientLight intensity={0.2} color="#ffffff" />
-            <directionalLight position={[1000, 2000, 1000]} intensity={1.5} color={SAND_COLOR} castShadow />
+            <color attach="background" args={["#1c1208"]} />
+            <fogExp2 attach="fog" args={["#3a2812", 0.00042]} />
+            <ambientLight intensity={0.65} color="#ffe6bd" />
+            <hemisphereLight args={["#ffd9a0", "#4a3418", 0.7]} />
+            <directionalLight position={[1000, 2000, 1000]} intensity={2.4} color={SAND_COLOR} castShadow />
 
             {/* UI HUD — top 76px, not 20px: the ControlsCore hint
                 pill sits top 12–~46 and the fullscreen orb top
                 14–70, so the wave counter drops below both instead
                 of under them. */}
-            <Html position={[0, 0, 0]} center style={{ position: 'fixed', top: '76px', width: '100vw', textAlign: 'center', pointerEvents: 'none' }}>
-                <div style={{ color: '#fff', fontSize: '13px', letterSpacing: '1px', fontWeight: 'bold', textShadow: '1px 1px 0 #000', maxWidth: '86vw', margin: '0 auto' }}>
+            <Html position={[0, 0, 0]} center style={{ position: 'fixed', top: '150px', left: 0, width: '100vw', textAlign: 'center', pointerEvents: 'none' }}>
+                <div style={{ color: '#fff', fontSize: '13px', letterSpacing: '1px', fontWeight: 'bold', background: 'rgba(16,10,2,0.82)', border: '1px solid rgba(212,175,55,0.55)', borderRadius: 12, padding: '6px 12px', maxWidth: 'min(340px,86vw)', margin: '0 auto' }}>
                     {wave === 1 && `WAVE 1: ANUBIS WARRIORS (${kills}/20)`}
                     {wave === 2 && `WAVE 2: THE ARMY (${kills}/60)`}
                     {wave === 3 && <div style={{ color: '#ff5544' }}>ANUBIS HP: {anubisHp}/100</div>}
                     {wave === 4 && <div style={{ color: '#00ffaa' }}>THE CURSE IS BROKEN</div>}
                     <div style={{ color: '#ffd76a', marginTop: 2 }}>⛃ {gold} GOLD{gold < 225 ? ' · MORE HIDDEN IN THE PYRAMIDS' : ''}</div>
+                    <div style={{ width: 170, margin: '5px auto 0' }}>
+                            <div style={{ fontSize: 10, color: '#9fe8b0' }}>YOU {playerHp}/100</div>
+                            <div style={{ height: 6, background: 'rgba(0,0,0,0.6)', borderRadius: 3 }}>
+                                <div style={{ height: '100%', width: `${playerHp}%`, background: '#3dff8a', borderRadius: 3 }} />
+                            </div>
+                        </div>
                     {lastHit && lastHit.hp > 0 && (
                         <div style={{ width: 150, margin: '4px auto 0' }}>
                             <div style={{ fontSize: 10 }}>{lastHit.name} {lastHit.hp}/{lastHit.maxHp}</div>
@@ -653,7 +737,9 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
                         <coneGeometry args={[62, 52, 10]} />
                         <meshStandardMaterial color="#e8b93c" emissive="#8a5c00" emissiveIntensity={0.55} roughness={0.3} metalness={0.85} />
                     </mesh>
-                    <pointLight position={[0, 70, 0]} color="#ffd76a" intensity={350} distance={420} decay={1.5} />
+                    <pointLight position={[0, 70, 0]} color="#ffd76a" intensity={500} distance={520} decay={1.5} />
+                    <mesh position={[0, 260, 0]} dispose={null}><cylinderGeometry args={[7, 7, 520, 8]} />
+                        <meshBasicMaterial color="#ffd76a" transparent opacity={0.35} depthWrite={false} /></mesh>
                 </group>
             ))}
             {drops.map(d => (
@@ -698,11 +784,11 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
                     <>
                         <mesh position={[0, 75, 0]} dispose={null} castShadow>
                             <capsuleGeometry args={[20, 100, 4, 8]} />
-                            <meshStandardMaterial color="#111" metalness={0.8} />
+                            <meshStandardMaterial map={sandTex} color="#8a6f4d" emissive="#5a3008" emissiveIntensity={0.7} metalness={0.4} />
                         </mesh>
                         <mesh position={[0, 160, 20]} rotation={[Math.PI/2, 0, 0]} dispose={null} castShadow>
                             <coneGeometry args={[25, 80, 4]} />
-                            <meshStandardMaterial color="#000" />
+                            <meshStandardMaterial map={sandTex} color="#7a6248" emissive="#4a2408" emissiveIntensity={0.7} />
                         </mesh>
                         {/* Red Glowing Eyes */}
                         <pointLight position={[10, 160, 40]} color="#ff0000" intensity={500} distance={100} />
@@ -711,12 +797,23 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
                 )}
             </group>
 
+            {powerDrops.map(d => (
+                <group key={d.id} position={[d.x, 40, d.z]}>
+                    <mesh dispose={null}><octahedronGeometry args={[26, 0]} />
+                        <meshStandardMaterial color={POWERUP_TYPES[d.type].color} emissive={POWERUP_TYPES[d.type].color} emissiveIntensity={1.4} roughness={0.2} /></mesh>
+                    <pointLight color={POWERUP_TYPES[d.type].color} intensity={300} distance={380} decay={1.5} />
+                </group>
+            ))}
+            <instancedMesh ref={projMeshRef} args={[undefined, undefined, 80]} dispose={null} frustumCulled={false}>
+                <sphereGeometry args={[9, 10, 10]} />
+                <meshStandardMaterial color="#ffb347" emissive="#ff7700" emissiveIntensity={2.2} />
+            </instancedMesh>
             {/* 🚀 HIGH VELOCITY SANDSTORM ENGINE */}
             <points ref={stormRef}>
                 <bufferGeometry>
                     <bufferAttribute attach="attributes-position" count={stormCount} array={stormData} itemSize={3} />
                 </bufferGeometry>
-                <pointsMaterial color={SAND_COLOR} size={15} map={sandSprite} alphaTest={0.01} depthWrite={false} transparent opacity={0.6} fog={true} />
+                <pointsMaterial color="#e0bc7e" size={10} map={sandTex} alphaTest={0.01} depthWrite={false} transparent opacity={0.38} fog={true} />
             </points>
         </group>
     );

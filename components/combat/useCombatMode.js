@@ -36,6 +36,8 @@ import {
   saberSwing, settleSaber,
 } from '@/lib/combat/saber';
 import { getBackpackRecord, updateBackpack, useBackpack } from '@/lib/backpack/store';
+import { getPowerups } from '@/lib/powerups/store';
+import { damageMultiplier } from '@/lib/powerups/powerups';
 
 export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}) {
   const backpackRecord = useBackpack();
@@ -149,7 +151,11 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}
       c.player.saberSwingAt = c.time;
       c.player.saberMove = kind;
     }
-    let result = null;
+          // Cross-realm powerups: Damage Up / Ammo Cache multiply every
+      // ATTACK realm's profile damage (Merlin Dec 20 2026).
+      const puMult = damageMultiplier(getPowerups());
+      if (puMult !== 1 && fireProfile.damage) fireProfile = { ...fireProfile, damage: fireProfile.damage * puMult };
+let result = null;
     try {
       result = onFireRef.current ? onFireRef.current(fireProfile, c.aim.aiming, liveEntry) : null;
     } catch { result = null; }
