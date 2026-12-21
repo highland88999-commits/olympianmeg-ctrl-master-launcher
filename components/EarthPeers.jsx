@@ -62,7 +62,9 @@
 // characters.
 
 import { useEffect, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
+import { markerFor, markerGlyph, markerOpacity } from '@/lib/social/presence-social';
+import { fetchFriends } from '@/lib/friends';
 import * as THREE from 'three';
 import { createPresenceClient } from '@/lib/presence';
 import { supabase } from '@/lib/supabase';
@@ -127,6 +129,23 @@ function buildNameSprite(label) {
   return { sprite, texture };
 }
 
+function buildMarkerSprite(glyph, friend) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128; canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.beginPath(); ctx.arc(64, 64, 52, 0, Math.PI * 2);
+  ctx.fillStyle = friend ? 'rgba(6,60,40,0.85)' : 'rgba(4,40,60,0.85)'; ctx.fill();
+  ctx.lineWidth = 7; ctx.strokeStyle = friend ? '#34d399' : '#22d3ee'; ctx.stroke();
+  ctx.font = 'bold 72px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffffff'; ctx.fillText(glyph, 64, 68);
+  const texture = new THREE.CanvasTexture(canvas);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false }));
+  sprite.scale.set(1.6 * UPM, 1.6 * UPM, 1);
+  sprite.position.y = 4.3 * UPM; // above the name tag, never overlapping it
+  sprite.renderOrder = 11;
+  return { sprite, texture };
+}
+
 function disposeFlame(flame) {
   if (!flame) return;
   flame.group.traverse((o) => {
@@ -155,6 +174,10 @@ export default function EarthPeers() {
   const parentRef = useRef();
   const clientRef = useRef(null);
   const entriesRef = useRef(new Map()); // key -> entry
+  const meRef = useRef(null);
+  const friendIdsRef = useRef(new Set());
+  const gl = useThree((st) => st.gl);
+  const camera = useThree((st) => st.camera);
 
   useEffect(() => {
     let cancelled = false;
@@ -166,6 +189,12 @@ export default function EarthPeers() {
       try {
         const { data } = await supabase.auth.getSession();
         userId = data && data.session ? data.session.user.id : null;
+        meRef.current = userId;
+        if (data && data.session) {
+          fetchFriends(data.session.access_token)
+            .then((f) => { friendIdsRef.current = new Set((f.friends || []).map((x) => x.user_id)); })
+            .catch(() => {});
+        }
       } catch { /* guest path */ }
       if (cancelled) return;
       const client = createPresenceClient(supabase, {
@@ -202,10 +231,24 @@ export default function EarthPeers() {
               const { sprite, texture } = buildNameSprite(peer.label || 'Traveler');
               const craftGroup = new THREE.Group();
               group.add(craftGroup, sprite);
+              // Plus/check marker (Merlin Dec 20): plus invites
+              // friendship, check = friends, own/guest = nothing.
+              const marker = markerFor({
+                meId: meRef.current, peerId: key,
+                friendship: friendIdsRef.current.has(key) ? { status: 'accepted' } : null,
+              });
+              let markerSprite = null; let markerTexture = null;
+              if (marker !== 'none') {
+                const built = buildMarkerSprite(markerGlyph(marker), marker === 'check');
+                markerSprite = built.sprite; markerTexture = built.texture;
+                markerSprite.userData.socialUserId = key;
+                markerSprite.userData.socialLabel = peer.label || 'Traveler';
+                group.add(markerSprite);
+              }
               parent.add(group);
               e = {
                 key, group, craftGroup,
-                nameSprite: sprite, nameTexture: texture,
+                nameSprite: sprite, nameTexture: texture, markerSprite, markerTexture,
                 display: at, lastFix: at, moving: false,
                 craftId: null, flame: null,
                 speedMps: 0, fixAtMs: nowMs, prevFix: null, prevFixAtMs: 0,
@@ -247,6 +290,8 @@ export default function EarthPeers() {
             disposeFlame(e.flame);
             e.nameTexture.dispose();
             e.nameSprite.material.dispose();
+            if (e.markerTexture) e.markerTexture.dispose();
+            if (e.markerSprite) e.markerSprite.material.dispose();
             parent.remove(e.group);
           }
         },
@@ -264,10 +309,45 @@ export default function EarthPeers() {
         disposeFlame(e.flame);
         e.nameTexture.dispose();
         e.nameSprite.material.dispose();
+        if (e.markerTexture) e.markerTexture.dispose();
+        if (e.markerSprite) e.markerSprite.material.dispose();
       }
       entriesRef.current.clear();
     };
   }, []);
+
+  // Tap a plus/check marker -> holographic player card (SocialLayer).
+  useEffect(() => {
+    const el = gl && gl.domElement;
+    if (!el) return undefined;
+    let downAt = 0; let downX = 0; let downY = 0;
+    const onDown = (ev) => { downAt = performance.now(); downX = ev.clientX; downY = ev.clientY; };
+    const onUp = (ev) => {
+      if (performance.now() - downAt > 350) return;
+      if (Math.hypot(ev.clientX - downX, ev.clientY - downY) > 12) return;
+      const sprites = [];
+      for (const [, e] of entriesRef.current.entries()) {
+        if (e.markerSprite && e.markerSprite.visible) sprites.push(e.markerSprite);
+      }
+      if (!sprites.length) return;
+      const rect = el.getBoundingClientRect();
+      const ndc = new THREE.Vector2(
+        ((ev.clientX - rect.left) / rect.width) * 2 - 1,
+        -((ev.clientY - rect.top) / rect.height) * 2 + 1
+      );
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(ndc, camera);
+      const hit = ray.intersectObjects(sprites, false)[0];
+      if (hit) {
+        window.dispatchEvent(new CustomEvent('olympus:social-card', {
+          detail: { userId: hit.object.userData.socialUserId, label: hit.object.userData.socialLabel, realm: 'Earth 1' },
+        }));
+      }
+    };
+    el.addEventListener('pointerdown', onDown);
+    el.addEventListener('pointerup', onUp);
+    return () => { el.removeEventListener('pointerdown', onDown); el.removeEventListener('pointerup', onUp); };
+  }, [gl, camera]);
 
   useFrame((state, rawDt) => {
     const parent = parentRef.current;
@@ -326,6 +406,12 @@ export default function EarthPeers() {
       const groundR = facetR != null ? Math.max(surfR, facetR) : surfR;
       const p = latLonToVec3(lat, lon, groundR + hoverM * UPM);
       e.group.position.set(p.x, p.y, p.z);
+      if (e.markerSprite) {
+        const distM = earthDistanceM(carState.mounted ? carState.lat : roamState.lat,
+          carState.mounted ? carState.lon : roamState.lon, e.display.lat, e.display.lon);
+        e.markerSprite.material.opacity = markerOpacity(distM);
+        e.markerSprite.visible = e.markerSprite.material.opacity > 0;
+      }
       const frame = tangentFrame(lat, lon);
       const fwd = headingVector(frame, yawDeg);
       const normal = new THREE.Vector3(frame.normal.x, frame.normal.y, frame.normal.z);

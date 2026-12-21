@@ -12,6 +12,7 @@ import RealmCalloutGuard from '@/components/RealmCalloutGuard';
 import WorldPersistence from '@/components/world/WorldPersistence';
 import MusePortal from '@/components/MusePortal';
 import Concourse from '@/components/Concourse';
+import SocialLayer from '@/components/social/SocialLayer';
 import JsonLd from '@/components/JsonLd';
 import ChristmasOverlay from '@/components/ChristmasOverlay';
 import { LanguageProvider } from '@/lib/i18n';
@@ -164,6 +165,9 @@ export default function RootLayout({ children }) {
           {/* The Concourse: one glass holoframe housing every hub
               floater (Orb + tiles + pins). See components/Concourse.jsx. */}
           <Concourse />
+          {/* Social presence (Dec 20): Facebook-style banners down from
+              the top, Messages inbox, holographic player card. */}
+          <SocialLayer />
         </RadioProvider>
         </LanguageProvider>
       </body>
