@@ -22,6 +22,7 @@ import { normalizeBackMode, BACK_MODE_STORAGE_KEY } from '@/lib/skyscraper/movem
 import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { useCombatMode, combatHudProps } from '@/components/combat/useCombatMode';
 import { nextCombo, builtinWeaponFor, isBuiltinStrike, builtinStrikeDamage, handlingProfile } from '@/lib/combat/martial-arts';
+import { useThanosSnap, ThanosSnapOrb } from '@/components/combat/ThanosSnap';
 import { collectSuperSpeed, drainSuperSpeed, superSpeedState, SUPER_SPEED_RESPAWN_MS } from '@/lib/powerups/superspeed';
 import { getPowerups } from '@/lib/powerups/store';
 import { speedMultiplier } from '@/lib/powerups/powerups';
@@ -254,6 +255,15 @@ export default function OmegaTower() {
     // the effective pick — surface override > profile character —
     // and NexusEngine embodies it; undefined until the picker does)
     const [walkerPick, setWalkerPick] = useState(undefined);
+
+    // Thanos snap (Merlin Dec 20 night): gauntlet SNAP orb when
+    // the walker is Thanos — half the characters in this world
+    // dust, soul heat 40/10 still rules (excess protected,
+    // zero allowance fizzles, 40th kill = Omega Fury).
+    const thanosSnap = useThanosSnap({
+        walkerPick, dummies, setDummies, companions,
+        dismissCompanion, engineStateRef, combatVisualRef, pushFx,
+    });
 
     // Shared controls (camera+bike round): the fixed joystick feeds
     // joyRef, the JUMP orb sets jumpRef, and NexusEngine reads both.
@@ -542,6 +552,7 @@ export default function OmegaTower() {
             {hasEntered && animState === 'FREE_ROAM' && (
                 <AttackOrbCombat {...combatHudProps(combat, { bottom: 96, right: 86 })} />
             )}
+            <ThanosSnapOrb snapState={thanosSnap} visible={hasEntered && animState === 'FREE_ROAM' && currentFloor === 0} />
             {transport && transport.phase === 'suck' && (
                 <PortalSuckOverlay program={transport.program}
                     fromRect={{ left: window.innerWidth / 2 - 60, top: window.innerHeight / 2 - 60, width: 120, height: 120 }}
@@ -577,7 +588,7 @@ export default function OmegaTower() {
                                 joyRef={joyRef} jumpRef={jumpRef} onTunnelMode={setTunnelMode} companions={companions} backMode={backMode}
                                 speedMult={speedMult} onCollectSuperSpeed={collectSuperSpeedOrb} superSpeedReadyAt={ssReadyAt}
                                 combatVisualRef={combatVisualRef} dummies={currentFloor === 0 ? dummies : []}
-                                strikeEffects={strikeEffects} engineStateRef={engineStateRef} onPortalTransport={startPortalTransport}
+                                strikeEffects={strikeEffects} dustEffects={thanosSnap.dustEffects} engineStateRef={engineStateRef} onPortalTransport={startPortalTransport}
                             />
                         </Suspense>
                     </MapProvider>

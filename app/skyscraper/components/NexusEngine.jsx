@@ -149,13 +149,66 @@ const Lightcycle = memo(({ bikeRef, onMount, color, animState, isActive, riderHo
 ));
 Lightcycle.displayName = 'Lightcycle';
 
+// Thanos snap dust (Merlin Dec 20 night): a snapped character
+// dissolves into drifting ash — points seeded through a
+// humanoid volume, rising and fading over ~2.6 s.
+function DustBurst({ pos, at }) {
+    const pointsRef = useRef();
+    const matRef = useRef();
+    const { geometry, velocities } = useMemo(() => {
+        const N = 90;
+        const positions = new Float32Array(N * 3);
+        const velocities = new Float32Array(N * 3);
+        let a = (Number(at) || 1) >>> 0;
+        const rand = () => {
+            a |= 0; a = (a + 0x6D2B79F5) | 0;
+            let t = Math.imul(a ^ (a >>> 15), 1 | a);
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+        for (let i = 0; i < N; i++) {
+            const h = rand() * 1.9; // through the body, feet to head
+            const r = 0.42 * (1 - h / 2.6);
+            const th = rand() * Math.PI * 2;
+            positions[i * 3] = Math.cos(th) * r * rand();
+            positions[i * 3 + 1] = h;
+            positions[i * 3 + 2] = Math.sin(th) * r * rand();
+            velocities[i * 3] = (rand() - 0.5) * 0.55 + 0.35; // drift away
+            velocities[i * 3 + 1] = 0.25 + rand() * 0.5; // ash rises
+            velocities[i * 3 + 2] = (rand() - 0.5) * 0.55;
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        return { geometry, velocities };
+    }, [at]);
+    useEffect(() => () => geometry.dispose(), [geometry]);
+    useFrame((_, dt) => {
+        const age = (Date.now() - at) / 1000;
+        if (matRef.current) matRef.current.opacity = Math.max(0, 0.95 * (1 - age / 2.6));
+        const attr = geometry.getAttribute('position');
+        if (!attr) return;
+        const step = Math.min(dt, 0.05);
+        for (let i = 0; i < attr.count; i++) {
+            attr.array[i * 3] += velocities[i * 3] * step;
+            attr.array[i * 3 + 1] += velocities[i * 3 + 1] * step;
+            attr.array[i * 3 + 2] += velocities[i * 3 + 2] * step;
+        }
+        attr.needsUpdate = true;
+    });
+    return (
+        <points ref={pointsRef} position={pos} geometry={geometry}>
+            <pointsMaterial ref={matRef} color="#b8a88f" size={0.055} transparent opacity={0.95} depthWrite={false} />
+        </points>
+    );
+}
+
 export default function NexusEngine({
     currentFloor, setCurrentFloor, animState, setAnimState, controlMode, isMobile,
     hasEntered, isMapOpen, setIsMapOpen, isFreeRoam, isGhostMode, setActivePlot,
     inMilesRoom, setInMilesRoom, setShowMilesModal, setShowRestrictedModal,
     isDead, supabase, user, walkerCharacterId, joyRef, jumpRef, onTunnelMode, companions = [], backMode = 'turn-run',
     speedMult = 1, onCollectSuperSpeed = null, superSpeedReadyAt = 0, combatVisualRef = null,
-    dummies = [], strikeEffects = [], engineStateRef = null, onPortalTransport = null
+    dummies = [], strikeEffects = [], dustEffects = [], engineStateRef = null, onPortalTransport = null
 }) {
     const { camera, scene, gl } = useThree();
     
@@ -1433,6 +1486,8 @@ export default function NexusEngine({
                     )}
                 </group>
             ))}
+            {/* Thanos snap dust bursts */}
+            {dustEffects.map((b) => <DustBurst key={b.id} pos={b.pos} at={b.at} />)}
             <FloorLoader currentFloor={currentFloor} setCurrentFloor={setCurrentFloor} isMobile={isMobile} />
             {isMapOpen && currentFloor === 0 && <MiniMap onClose={() => setIsMapOpen(false)} />}
         </>
