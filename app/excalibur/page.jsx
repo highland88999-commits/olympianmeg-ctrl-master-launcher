@@ -370,7 +370,7 @@ export default function ExcaliburPage() {
       )}
 
       {!inCeremony && (
-        <AttackOrbCombat {...combatHudProps(combat, { bottom: 190, right: 16 })} />
+        <AttackOrbCombat {...combatHudProps(combat, { bottom: 190, right: 16 })} showJump={false} />
       )}
 
       <ControlsCore
