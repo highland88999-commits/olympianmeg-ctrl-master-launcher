@@ -29,6 +29,14 @@ import { emptyBackpackRecord, equippedWeaponEntry } from '../lib/backpack/backpa
 import { backpackWeaponProfile } from '../lib/alien-predator/hunt.js';
 import { combatProfile } from '../lib/combat/core.js';
 import { createMachine, STATES } from '../app/excalibur/stateMachine.js';
+import {
+  CEREMONY_PHASES,
+  ceremonyPlan,
+  ceremonyStateAt,
+  ceremonyTotalSeconds,
+  swordCreep,
+  swordFreeAtSeconds,
+} from '../lib/excalibur/ceremony.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
@@ -94,7 +102,12 @@ test('universal bridge: equipped Excalibur is 3x + ranged lightning everywhere',
 
 test('title: device record round-trips, junk rejected, pack is authority', () => {
   const rec = knightRecord(123456);
+  assert.equal(rec.title, 'Defender of Camelot and all its subsidiaries');
   assert.equal(rec.title, KNIGHT_TITLE);
+  // Legacy title records migrate on read, never un-knight.
+  const legacy = parseKnightRecord(JSON.stringify({ v: 1, title: 'Knight of the Round Table', knightedAt: 99 }));
+  assert.equal(legacy.title, KNIGHT_TITLE);
+  assert.equal(legacy.knightedAt, 99);
   assert.deepEqual(parseKnightRecord(JSON.stringify(rec)), rec);
   assert.equal(parseKnightRecord('not json'), null);
   assert.equal(parseKnightRecord('{"title":"Peasant"}'), null);
@@ -105,31 +118,71 @@ test('title: device record round-trips, junk rejected, pack is authority', () =>
   assert.equal(isKnighted(emptyBackpackRecord(), null), false);
 });
 
-test('state machine: explore -> stone -> pull -> ceremony -> knighted', () => {
+test('state machine: click hilt -> ceremony -> knighted; reclaim short', () => {
   const m = createMachine();
   assert.equal(m.getState(), STATES.EXPLORING);
-  assert.equal(m.beginPull(), STATES.EXPLORING, 'no pull away from the stone');
+  assert.equal(m.beginCeremony('reclaim'), STATES.EXPLORING, 'no reclaim before knighting');
   m.setNearStone(true);
   assert.equal(m.getState(), STATES.AT_STONE);
   m.setNearStone(false);
   assert.equal(m.getState(), STATES.EXPLORING);
-  m.setNearStone(true);
-  m.beginPull();
-  assert.equal(m.getState(), STATES.PULLING);
-  // Release early: worthiness decays back to at-stone.
-  m.update(0.1, true);
-  assert.ok(m.getWorthiness() > 0);
-  for (let i = 0; i < 200 && m.getState() === STATES.PULLING; i += 1) m.update(0.1, false);
-  assert.equal(m.getState(), STATES.AT_STONE);
-  // Hold it out: ceremony, then knighted.
-  m.beginPull();
-  for (let i = 0; i < 200 && m.getState() === STATES.PULLING; i += 1) m.update(0.1, true);
-  assert.equal(m.getState(), STATES.CEREMONY);
-  assert.equal(m.getWorthiness(), 1);
-  m.ceremonyDone();
-  assert.equal(m.getState(), STATES.KNIGHTED);
+  // Hilt is clickable from wherever it can be seen.
+  assert.equal(m.beginCeremony('full'), STATES.CEREMONY);
+  assert.equal(m.getCeremonyKind(), 'full');
+  assert.equal(m.beginCeremony('full'), STATES.CEREMONY, 'never double-starts');
+  assert.equal(m.markKnighted(), STATES.CEREMONY, 'sync cannot cut the scene');
+  assert.equal(m.ceremonyDone(), STATES.KNIGHTED);
+  assert.equal(m.getCeremonyKind(), null);
+  assert.equal(m.beginCeremony('full'), STATES.KNIGHTED, 'no second knighting');
+  // Knight missing the sword: short reclaim ceremony.
+  assert.equal(m.beginCeremony('reclaim'), STATES.CEREMONY);
+  assert.equal(m.getCeremonyKind(), 'reclaim');
+  assert.equal(m.ceremonyDone(), STATES.KNIGHTED);
   // Already-knighted arrival starts knighted.
   assert.equal(createMachine({ knighted: true }).getState(), STATES.KNIGHTED);
+});
+
+test('ceremony clock: phases in order, ends done, never traps', () => {
+  const full = ceremonyPlan('full').map((p) => p.id);
+  assert.deepEqual(full, [
+    CEREMONY_PHASES.APPROACH, CEREMONY_PHASES.GRAB, CEREMONY_PHASES.STRAIN,
+    CEREMONY_PHASES.FREE, CEREMONY_PHASES.PROCESSION, CEREMONY_PHASES.KNEEL,
+    CEREMONY_PHASES.DUBBING, CEREMONY_PHASES.RISE,
+  ]);
+  const reclaim = ceremonyPlan('reclaim').map((p) => p.id);
+  assert.deepEqual(reclaim, [
+    CEREMONY_PHASES.APPROACH, CEREMONY_PHASES.GRAB,
+    CEREMONY_PHASES.STRAIN, CEREMONY_PHASES.FREE,
+  ], 'reclaim is the short pull, no procession');
+  assert.ok(ceremonyTotalSeconds('reclaim') < ceremonyTotalSeconds('full') / 2);
+  assert.equal(ceremonyStateAt('full', 0).phase, CEREMONY_PHASES.APPROACH);
+  assert.equal(ceremonyStateAt('full', -5).phase, CEREMONY_PHASES.APPROACH, 'junk clamps');
+  const total = ceremonyTotalSeconds('full');
+  assert.equal(ceremonyStateAt('full', total).done, true);
+  assert.equal(ceremonyStateAt('full', total + 999).phase, CEREMONY_PHASES.DONE);
+  // Phase T stays inside 0..1 across the whole clock.
+  for (let t = 0; t <= total; t += 0.37) {
+    const st = ceremonyStateAt('full', t);
+    assert.ok(st.phaseT >= 0 && st.phaseT <= 1, `t=${t}`);
+  }
+  // Grant moment = end of strain, before the free/raise beat.
+  const freeAt = swordFreeAtSeconds('full');
+  assert.equal(ceremonyStateAt('full', freeAt - 0.01).phase, CEREMONY_PHASES.STRAIN);
+  assert.equal(ceremonyStateAt('full', freeAt + 0.01).phase, CEREMONY_PHASES.FREE);
+});
+
+test('sword creep: hard resistance, then the worthy ease', () => {
+  assert.equal(swordCreep(0), 0);
+  assert.ok(swordCreep(0.35) < 0.1, 'barely moves under strain');
+  assert.ok(Math.abs(swordCreep(0.7) - 0.18) < 1e-9);
+  assert.ok(swordCreep(0.85) > 0.5, 'then it slides');
+  assert.equal(swordCreep(1), 1);
+  assert.equal(swordCreep(2), 1, 'clamped');
+  let prev = 0;
+  for (let t = 0; t <= 1.001; t += 0.05) {
+    assert.ok(swordCreep(t) >= prev, 'monotonic');
+    prev = swordCreep(t);
+  }
 });
 
 test('targeting + chain: cone/range pick, chain arcs at half damage', () => {
@@ -172,7 +225,7 @@ test('roster + wraps registry', () => {
   assert.equal(wrapById('nope'), null);
 });
 
-test('page wiring: universal controls, INFO 7s, PULL orb, grant on ceremony', () => {
+test('page wiring: universal controls, INFO 7s, hilt ceremony, SKIP, grant', () => {
   const page = read('app/excalibur/page.jsx');
   assert.ok(page.includes('ControlsCore'), 'true joystick core');
   assert.ok(page.includes('AttackOrbCombat') && page.includes('useCombatMode'), 'universal ATTACK orb');
@@ -180,11 +233,20 @@ test('page wiring: universal controls, INFO 7s, PULL orb, grant on ceremony', ()
   assert.ok(page.includes('BackpackHud'), 'backpack follows into Camelot');
   assert.ok(page.includes('7000'), 'INFO 7 s fade');
   assert.ok(page.includes('PULL'), 'pull orb');
+  assert.ok(page.includes('SKIP'), 'skip orb — ceremony never traps');
+  assert.ok(page.includes('onHiltTap'), 'clicking the hilt starts the scene');
+  assert.ok(page.includes('onSwordDrawn'), 'grant at the drawn moment');
   assert.ok(page.includes('grantExcalibur'), 'ceremony grants the sword');
+  assert.ok(page.includes('KNIGHT_TITLE'), 'Defender title in the banner');
   assert.ok(page.includes('KNIGHT_STORAGE_KEY'), 'title persisted on device');
   const scene = read('app/excalibur/scene.js');
   assert.ok(scene.includes('recenterLookOffset'), 'swipe look eases back (shared helper)');
   assert.ok(scene.includes('dragLookStep'));
   assert.ok(scene.includes('lightningChain') && scene.includes('playLightning'));
   assert.ok(scene.includes('KNIGHTS'), 'knights round the table');
+  assert.ok(scene.includes('hiltHit'), 'hilt tap target');
+  assert.ok(scene.includes('poseCeremony'), 'ceremony scene poses');
+  assert.ok(scene.includes('playChoirSwell'), 'choir swell on grab/free');
+  assert.ok(scene.includes('crackMat'), 'cracks of light in the stone');
+  assert.ok(scene.includes('lightBeam'), 'heavenly light beam');
 });

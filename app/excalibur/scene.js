@@ -2,9 +2,12 @@
 // Dec 19 2026). First-person walker: castle courtyard, the Round
 // Table with Arthur + twelve knights, Merlin by the stone,
 // tournament tents, training lists, and Mordred's raiders
-// patrolling beyond the walls for the ATTACK orb. Pull the sword
-// from the stone (page owns the hold + grant) and the ceremony
-// plays here: blade rises, lightning strikes, knights kneel.
+// patrolling beyond the walls for the ATTACK orb. The hilt
+// sticks out of the stone; clicking it plays the ceremony scene
+// (Merlin, Dec 20 2026): the traveller walks up, grabs the hilt,
+// physically pulls the sword free as light answers, walks to the
+// knights, and Arthur knights them Defender of Camelot and all
+// its subsidiaries. Page owns grant/persistence + SKIP orb.
 //
 // Universal controls: joystick move (page's ControlsCore feeds
 // moveRef), swipe/drag look with ease-back to heading (the shared
@@ -32,7 +35,18 @@ import {
   pickTarget,
 } from '../../lib/excalibur/core.js';
 import { wrapById } from '../../lib/excalibur/wraps.js';
-import { playLightning } from '../../lib/excalibur/sound.js';
+import { playChoirSwell, playLightning } from '../../lib/excalibur/sound.js';
+import {
+  ARTHUR_MEET,
+  CEREMONY_PHASES,
+  KNEEL_SPOT,
+  STONE_STAND,
+  ceremonyStateAt,
+  ceremonyTotalSeconds,
+  easeInOut,
+  swordCreep,
+  swordFreeAtSeconds,
+} from '../../lib/excalibur/ceremony.js';
 
 export const SPAWN = Object.freeze({ x: 0, z: 34, yaw: 0 });
 export const STONE_POS = Object.freeze({ x: 0, z: 0 });
@@ -117,6 +131,10 @@ const mat = (color, opts = {}) => new THREE.MeshStandardMaterial({
 function buildFigure({ colour, accent, wizard = false, raider = false }) {
   const group = new THREE.Group();
   const body = new THREE.Group();
+  let armL = null;
+  let armR = null;
+  let legL = null;
+  let legR = null;
   group.add(body);
   const cloth = mat(colour);
   const trim = mat(accent);
@@ -132,6 +150,7 @@ function buildFigure({ colour, accent, wizard = false, raider = false }) {
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.85, 8), mat(0x3a3f4a));
       leg.position.set(side * 0.16, 0.43, 0);
       body.add(leg);
+      if (side < 0) legL = leg; else legR = leg;
     }
     const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.38, 0.85, 12), cloth);
     torso.position.y = 1.28;
@@ -145,6 +164,7 @@ function buildFigure({ colour, accent, wizard = false, raider = false }) {
     arm.position.set(side * 0.44, 1.32, 0);
     arm.rotation.z = side * 0.18;
     body.add(arm);
+    if (side < 0) armL = arm; else armR = arm;
   }
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 16, 12), skin);
   head.position.y = 1.92;
@@ -184,7 +204,7 @@ function buildFigure({ colour, accent, wizard = false, raider = false }) {
     body.add(sword);
   }
   if (raider) body.rotation.x = 0.06; // hunched menace
-  return { group, body };
+  return { group, body, armL, armR, legL, legR };
 }
 
 function buildSword(scale = 1) {
@@ -227,6 +247,8 @@ export function createCamelotScene(canvas, options = {}) {
     reducedMotion = false,
     onNearStone = () => {},
     onNearNpc = () => {},
+    onHiltTap = () => {},
+    onSwordDrawn = () => {},
     onCeremonyDone = () => {},
     onPlayerHp = () => {},
   } = options;
@@ -389,13 +411,94 @@ export function createCamelotScene(canvas, options = {}) {
   scene.add(stoneGroup);
   addSolid(STONE_POS.x, STONE_POS.z, 1.9);
 
+  // The hilt sticks out of the stone (Merlin, Dec 20 2026):
+  // blade buried, guard at the stone's crown, grip + pommel
+  // above it, waiting for a hand. Clicking the hilt starts the
+  // ceremony.
+  const STONE_SWORD_Y = 1.72;
   const stoneSword = buildSword(1.15);
-  stoneSword.group.position.set(STONE_POS.x, 1.62, STONE_POS.z);
-  stoneSword.group.rotation.z = 0.06;
+  stoneSword.group.position.set(STONE_POS.x, STONE_SWORD_Y, STONE_POS.z);
+  stoneSword.group.rotation.set(Math.PI, 0, 0.05);
   scene.add(stoneSword.group);
   const swordGlow = new THREE.PointLight(0x66d9ff, 14, 16);
   swordGlow.position.set(STONE_POS.x, 2.4, STONE_POS.z);
   scene.add(swordGlow);
+  // Generous invisible tap target around the hilt (phone fingers).
+  const hiltHit = new THREE.Mesh(
+    new THREE.SphereGeometry(0.68, 10, 8),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
+  hiltHit.position.set(STONE_POS.x, 2.02, STONE_POS.z);
+  scene.add(hiltHit);
+
+  // Cracks of light across the stone, revealed as the pull
+  // strains: jagged additive lines radiating from the blade slot.
+  const crackMat = new THREE.LineBasicMaterial({
+    color: 0xffe9a8, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  {
+    let crackSeed = 19631225;
+    const crand = () => {
+      crackSeed = (crackSeed * 1664525 + 1013904223) >>> 0;
+      return crackSeed / 4294967296;
+    };
+    for (let c = 0; c < 8; c += 1) {
+      const a = (c / 8) * Math.PI * 2 + crand() * 0.5;
+      const pts = [];
+      let r = 0.12;
+      let y = 1.78;
+      let ang = a;
+      for (let step = 0; step < 5; step += 1) {
+        pts.push(new THREE.Vector3(
+          STONE_POS.x + Math.cos(ang) * r * 1.2,
+          y,
+          STONE_POS.z + Math.sin(ang) * r,
+        ));
+        r += 0.24 + crand() * 0.18;
+        y -= 0.16 + crand() * 0.14;
+        ang += (crand() - 0.5) * 0.55;
+      }
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      scene.add(new THREE.Line(geo, crackMat));
+    }
+  }
+
+  // Heavenly light beam over the stone (the legend's beat,
+  // original staging): additive shaft, fades in on the grab,
+  // full gold as the sword comes free.
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0xffe9a8, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const lightBeam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.85, 2.5, 30, 20, 1, true),
+    beamMat,
+  );
+  lightBeam.position.set(STONE_POS.x, 16.5, STONE_POS.z);
+  scene.add(lightBeam);
+
+  // Sparkles drifting in the beam.
+  const SPARKLE_COUNT = 140;
+  const sparklePos = new Float32Array(SPARKLE_COUNT * 3);
+  const sparkleSeed = new Float32Array(SPARKLE_COUNT);
+  for (let i = 0; i < SPARKLE_COUNT; i += 1) {
+    const a = Math.random() * Math.PI * 2;
+    const r = Math.random() * 2.1;
+    sparklePos[i * 3] = STONE_POS.x + Math.cos(a) * r;
+    sparklePos[i * 3 + 1] = Math.random() * 7;
+    sparklePos[i * 3 + 2] = STONE_POS.z + Math.sin(a) * r;
+    sparkleSeed[i] = Math.random() * Math.PI * 2;
+  }
+  const sparkleGeo = new THREE.BufferGeometry();
+  sparkleGeo.setAttribute('position', new THREE.BufferAttribute(sparklePos, 3));
+  const sparkleMat = new THREE.PointsMaterial({
+    color: 0xfff2c8, size: 0.09, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  const sparkles = new THREE.Points(sparkleGeo, sparkleMat);
+  scene.add(sparkles);
 
   // ── The Round Table + knights ────────────────────────────────
   const table = new THREE.Mesh(
@@ -425,7 +528,11 @@ export function createCamelotScene(canvas, options = {}) {
     label.position.set(x, 2.95, z);
     scene.add(label);
     addSolid(x, z, 0.65);
-    return { ...knight, x, z, group: fig.group, body: fig.body, phase: i * 0.7 };
+    return {
+      ...knight, x, z, group: fig.group, body: fig.body,
+      armL: fig.armL, armR: fig.armR, phase: i * 0.7,
+      homeRotY: fig.group.rotation.y,
+    };
   });
 
   const merlinFig = buildFigure({ ...MERLIN_NPC, wizard: true });
@@ -437,6 +544,22 @@ export function createCamelotScene(canvas, options = {}) {
   scene.add(merlinLabel);
   addSolid(3.1, 2.6, 0.65);
   const merlinNpc = { ...MERLIN_NPC, x: 3.1, z: 2.6, group: merlinFig.group, body: merlinFig.body, phase: 0 };
+
+  // The traveller's visible character, shown only during the
+  // ceremony (play is first-person): deep blue + gold, no shield
+  // until knighted — the sword is the point.
+  const hero = buildFigure({ colour: '#27408b', accent: '#c9a227' });
+  hero.group.visible = false;
+  scene.add(hero.group);
+  const heroSword = buildSword(0.95);
+  heroSword.group.visible = false;
+  scene.add(heroSword.group);
+  // Arthur's dubbing sword, shown only for the shoulder taps.
+  const arthurSword = buildSword(0.9);
+  arthurSword.group.visible = false;
+  scene.add(arthurSword.group);
+  const arthur = knightNpcs[0];
+  const arthurHome = { x: arthur.x, z: arthur.z, rotY: arthur.homeRotY };
 
   // ── Training dummies (the lists, west) ───────────────────────
   const dummyMat = new THREE.MeshStandardMaterial({ map: wrapTexture('training-dummy', 1, 1), roughness: 1 });
@@ -517,10 +640,8 @@ export function createCamelotScene(canvas, options = {}) {
   let dragging = false;
   let dragLast = null;
   const keys = new Set();
-  let knighted = false;
-  let pulling = false;
-  let worthiness = 0;
-  let ceremonyAt = 0; // performance.now() start, 0 = not running
+  let swordInStone = true;
+  let ceremony = null; // { kind, startAt, from, drawn, choirGrab }
   let kneelUntil = 0;
   let nearStone = false;
   let nearNpcId = null;
@@ -533,9 +654,30 @@ export function createCamelotScene(canvas, options = {}) {
     return { x: -Math.sin(yaw), z: -Math.cos(yaw) };
   }
 
+  let tapStart = null;
   function onPointerDown(e) {
     dragging = true;
     dragLast = { x: e.clientX, y: e.clientY };
+    tapStart = { x: e.clientX, y: e.clientY, at: performance.now() };
+  }
+  const raycaster = new THREE.Raycaster();
+  function onPointerUp(e) {
+    dragging = false;
+    dragLast = null;
+    if (!tapStart || ceremony || !swordInStone) { tapStart = null; return; }
+    const moved = Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y);
+    const heldMs = performance.now() - tapStart.at;
+    tapStart = null;
+    if (moved > 14 || heldMs > 450) return;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const ndc = new THREE.Vector2(
+      ((e.clientX - rect.left) / rect.width) * 2 - 1,
+      -((e.clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    raycaster.setFromCamera(ndc, camera);
+    const hits = raycaster.intersectObjects([hiltHit, stoneSword.group], true);
+    if (hits.length) onHiltTap();
   }
   function onPointerMove(e) {
     if (!dragging || !dragLast) return;
@@ -544,10 +686,6 @@ export function createCamelotScene(canvas, options = {}) {
     dragLast = { x: e.clientX, y: e.clientY };
     look = dragLookStep(look, dx, dy, canvas.clientWidth || window.innerWidth);
     look.yaw = Math.max(-2.4, Math.min(2.4, look.yaw));
-  }
-  function onPointerUp() {
-    dragging = false;
-    dragLast = null;
   }
   function onKeyDown(e) { keys.add(e.key.toLowerCase()); }
   function onKeyUp(e) { keys.delete(e.key.toLowerCase()); }
@@ -581,6 +719,304 @@ export function createCamelotScene(canvas, options = {}) {
     return false;
   }
 
+  // ── The ceremony scene ───────────────────────────────────────
+  // Click hilt -> walk up -> grab (light + choir answer) ->
+  // strain (body effort, cracks of light, resistance) -> the
+  // ease (sword slides free, beam, sparkles) -> procession to
+  // the knights -> kneel -> Arthur dubs -> rise, knights bow.
+  // Clock + phases: lib/excalibur/ceremony.js. SKIP (page orb)
+  // and a failsafe past total+2s both land in finishCeremony —
+  // no trap, ever.
+  const camLook = new THREE.Vector3(STONE_POS.x, 1.8, STONE_POS.z);
+  const camPosTarget = new THREE.Vector3();
+  const camLookTarget = new THREE.Vector3();
+  const clamp01 = (v) => Math.min(1, Math.max(0, v));
+  const lerpN = (a, b, t) => a + (b - a) * t;
+
+  function heroWalkPose(nowMs, moving) {
+    const swing = moving && !reducedMotion ? Math.sin(nowMs / 135) : 0;
+    hero.group.position.y = moving && !reducedMotion ? Math.abs(Math.sin(nowMs / 135)) * 0.07 : 0;
+    if (hero.legL) hero.legL.rotation.x = swing * 0.55;
+    if (hero.legR) hero.legR.rotation.x = -swing * 0.55;
+    hero.body.position.y = 0;
+    hero.body.rotation.x = moving ? 0.06 : 0;
+    return swing;
+  }
+  function armsPose(fig, lPos, rPos, lRotX, rRotX) {
+    if (fig.armL) { fig.armL.position.set(lPos[0], lPos[1], lPos[2]); fig.armL.rotation.x = lRotX; }
+    if (fig.armR) { fig.armR.position.set(rPos[0], rPos[1], rPos[2]); fig.armR.rotation.x = rRotX; }
+  }
+  const ARM_DOWN_L = [-0.44, 1.32, 0];
+  const ARM_DOWN_R = [0.44, 1.32, 0];
+
+  function finishCeremony() {
+    if (!ceremony) return;
+    const { kind } = ceremony;
+    if (!ceremony.drawn) {
+      ceremony.drawn = true;
+      onSwordDrawn();
+    }
+    ceremony = null;
+    swordInStone = false;
+    stoneSword.group.visible = false;
+    hero.group.visible = false;
+    heroSword.group.visible = false;
+    arthurSword.group.visible = false;
+    beamMat.opacity = 0;
+    sparkleMat.opacity = 0;
+    crackMat.opacity = 0;
+    swordGlow.intensity = 6;
+    const end = kind === 'reclaim' ? STONE_STAND : KNEEL_SPOT;
+    player.x = end.x;
+    player.z = end.z;
+    player.y = 0;
+    player.vy = 0;
+    player.yaw = end.yaw;
+    look = { yaw: 0, pitch: 0 };
+    kneelUntil = performance.now() + 4200; // knights bow
+    onCeremonyDone();
+  }
+
+  function poseCeremony(nowMs, dt) {
+    const elapsed = (nowMs - ceremony.startAt) / 1000;
+    const kind = ceremony.kind;
+    if (elapsed > ceremonyTotalSeconds(kind) + 2) { finishCeremony(); return; }
+    const { phase, phaseT, done } = ceremonyStateAt(kind, elapsed);
+    if (done) { finishCeremony(); return; }
+    const P = CEREMONY_PHASES;
+
+    if (!ceremony.drawn && elapsed >= swordFreeAtSeconds(kind)) {
+      ceremony.drawn = true;
+      onSwordDrawn();
+      playChoirSwell(3.6);
+      playLightning(2);
+      spawnBolt(
+        { x: STONE_POS.x, y: 42, z: STONE_POS.z },
+        { x: STONE_POS.x, y: 2.6, z: STONE_POS.z },
+        0xffffff,
+      );
+    }
+    if (phase === P.GRAB && !ceremony.choirGrab) {
+      ceremony.choirGrab = true;
+      playChoirSwell(2.6);
+    }
+
+    // Beam + sparkles follow the action (stone, then the hero).
+    const beamOverHero = phase === P.PROCESSION || phase === P.KNEEL
+      || phase === P.DUBBING || phase === P.RISE;
+    const beamX = beamOverHero ? hero.group.position.x : STONE_POS.x;
+    const beamZ = beamOverHero ? hero.group.position.z : STONE_POS.z;
+    lightBeam.position.x = beamX;
+    lightBeam.position.z = beamZ;
+    sparkles.position.set(beamX - STONE_POS.x, 0, beamZ - STONE_POS.z);
+    if (sparkleMat.opacity > 0.01 && !reducedMotion) {
+      const pos = sparkleGeo.attributes.position;
+      for (let i = 0; i < SPARKLE_COUNT; i += 1) {
+        let y = pos.getY(i) + dt * (0.35 + 0.3 * Math.sin(sparkleSeed[i]));
+        if (y > 7.5) y = 0.1;
+        pos.setY(i, y);
+      }
+      pos.needsUpdate = true;
+    }
+
+    if (phase === P.APPROACH) {
+      const t = easeInOut(phaseT);
+      const x = lerpN(ceremony.from.x, STONE_STAND.x, t);
+      const z = lerpN(ceremony.from.z, STONE_STAND.z, t);
+      hero.group.position.set(x, 0, z);
+      const dx = STONE_STAND.x - ceremony.from.x;
+      const dz = STONE_STAND.z - ceremony.from.z;
+      hero.group.rotation.y = Math.atan2(dx, dz);
+      const swing = heroWalkPose(nowMs, phaseT < 0.97);
+      armsPose(hero, ARM_DOWN_L, ARM_DOWN_R, swing * 0.5, -swing * 0.5);
+      stoneSword.group.visible = true;
+      stoneSword.group.position.set(STONE_POS.x, STONE_SWORD_Y, STONE_POS.z);
+      beamMat.opacity = 0.05 * phaseT;
+      sparkleMat.opacity = 0.25 * phaseT;
+      camPosTarget.set(6.8, 3.4, 10.5);
+      camLookTarget.set(0, 1.6, 1.2);
+    } else if (phase === P.GRAB) {
+      const t = easeInOut(phaseT);
+      hero.group.position.set(STONE_STAND.x, 0, STONE_STAND.z);
+      hero.group.rotation.y = Math.PI; // face the stone (north)
+      heroWalkPose(nowMs, false);
+      hero.body.rotation.x = 0.2 * t; // lean in
+      armsPose(
+        hero,
+        [lerpN(-0.44, -0.15, t), lerpN(1.32, 1.74, t), lerpN(0, 0.44, t)],
+        [lerpN(0.44, 0.15, t), lerpN(1.32, 1.74, t), lerpN(0, 0.44, t)],
+        0.95 * t, 0.95 * t,
+      );
+      beamMat.opacity = lerpN(0.05, 0.17, t);
+      sparkleMat.opacity = lerpN(0.25, 0.55, t);
+      swordGlow.intensity = lerpN(14, 34, t);
+      camPosTarget.set(4.8, 2.7, 7.2);
+      camLookTarget.set(0, 1.8, 0.7);
+    } else if (phase === P.STRAIN) {
+      const creep = swordCreep(phaseT);
+      const effort = reducedMotion ? 0 : Math.sin(phaseT * Math.PI * 3.2);
+      hero.group.position.set(STONE_STAND.x, 0, STONE_STAND.z);
+      hero.group.rotation.y = Math.PI;
+      heroWalkPose(nowMs, false);
+      // Body strain: lean in, heave back, knees dip — easing as
+      // the sword gives.
+      hero.body.rotation.x = 0.22 - effort * 0.16 * (1 - creep * 0.7);
+      hero.body.position.y = -0.07 * (0.5 + 0.5 * effort) * (1 - creep * 0.6);
+      if (hero.legL) hero.legL.rotation.x = -0.35;
+      if (hero.legR) hero.legR.rotation.x = 0.3;
+      armsPose(hero, [-0.15, 1.74, 0.44], [0.15, 1.74, 0.44], 0.95, 0.95);
+      const tremble = reducedMotion ? 0 : (1 - creep) * 0.02;
+      stoneSword.group.visible = true;
+      stoneSword.group.position.set(
+        STONE_POS.x + (Math.random() - 0.5) * tremble,
+        STONE_SWORD_Y + creep * 1.02,
+        STONE_POS.z + (Math.random() - 0.5) * tremble,
+      );
+      stoneSword.bladeMat.emissiveIntensity = 0.85 + creep * 1.9;
+      crackMat.opacity = creep * 0.95;
+      swordGlow.intensity = 34 + creep * 66;
+      beamMat.opacity = 0.17 + creep * 0.2;
+      sparkleMat.opacity = 0.55 + creep * 0.45;
+      camPosTarget.set(4.4, 2.6, 6.6);
+      camLookTarget.set(0, 1.85, 0.6);
+    } else if (phase === P.FREE) {
+      const t = easeInOut(phaseT);
+      hero.group.position.set(STONE_STAND.x, 0, STONE_STAND.z);
+      hero.group.rotation.y = Math.PI;
+      heroWalkPose(nowMs, false);
+      hero.body.rotation.x = lerpN(0.1, -0.06, t); // stands tall
+      armsPose(
+        hero,
+        ARM_DOWN_L,
+        [lerpN(0.15, 0.52, t), lerpN(1.74, 2.0, t), lerpN(0.44, 0.12, t)],
+        lerpN(0.95, 0, t), lerpN(0.95, 0.25, t),
+      );
+      // Sword slides the last of the way and rises in hand.
+      stoneSword.group.visible = phaseT < 0.92;
+      stoneSword.group.position.set(
+        lerpN(STONE_POS.x, STONE_STAND.x + 0.52, t),
+        lerpN(STONE_SWORD_Y + 1.02, 2.85, t),
+        lerpN(STONE_POS.z, STONE_STAND.z - 0.12, t),
+      );
+      stoneSword.group.rotation.x = lerpN(Math.PI, 0, t);
+      stoneSword.bladeMat.emissiveIntensity = 2.7;
+      crackMat.opacity = 0.95 * (1 - t);
+      swordGlow.intensity = 100 - t * 40;
+      beamMat.opacity = 0.37;
+      sparkleMat.opacity = 1;
+      camPosTarget.set(5.6, 3.5, 8.4);
+      camLookTarget.set(0, 2.1, 1);
+    } else if (phase === P.PROCESSION) {
+      const t = easeInOut(phaseT);
+      const x = lerpN(STONE_STAND.x, KNEEL_SPOT.x, t);
+      const z = lerpN(STONE_STAND.z, KNEEL_SPOT.z, t);
+      hero.group.position.set(x, 0, z);
+      hero.group.rotation.y = Math.PI; // north, to the knights
+      const swing = heroWalkPose(nowMs, phaseT < 0.97);
+      armsPose(hero, ARM_DOWN_L, [0.52, 1.62, 0.14], swing * 0.5, 0.25);
+      stoneSword.group.visible = false;
+      heroSword.group.visible = true;
+      heroSword.group.position.set(x + 0.52, 1.95 + hero.group.position.y, z - 0.14);
+      heroSword.group.rotation.set(0.12, 0, -0.08);
+      // Arthur steps out to meet the traveller; knights turn.
+      arthur.group.position.set(
+        lerpN(arthurHome.x, ARTHUR_MEET.x, t), 0,
+        lerpN(arthurHome.z, ARTHUR_MEET.z, t),
+      );
+      arthur.group.rotation.y = lerpN(arthurHome.rotY, 0, t);
+      arthur.body.position.y = reducedMotion ? 0 : Math.abs(Math.sin(nowMs / 150)) * 0.05 * (phaseT < 0.97 ? 1 : 0);
+      for (const npc of knightNpcs) {
+        if (npc.id === 'arthur') continue;
+        const face = Math.atan2(KNEEL_SPOT.x - npc.x, KNEEL_SPOT.z - npc.z);
+        npc.group.rotation.y = lerpN(npc.homeRotY, face, t);
+      }
+      beamMat.opacity = 0.2;
+      sparkleMat.opacity = 0.6;
+      camPosTarget.set(x + 7.2, 3.6, z + 4.5);
+      camLookTarget.set(x, 1.5, z - 1);
+    } else if (phase === P.KNEEL || phase === P.DUBBING) {
+      const kneelT = phase === P.KNEEL ? easeInOut(phaseT) : 1;
+      hero.group.position.set(KNEEL_SPOT.x, 0, KNEEL_SPOT.z);
+      hero.group.rotation.y = Math.PI;
+      heroWalkPose(nowMs, false);
+      hero.body.position.y = -0.55 * kneelT;
+      hero.body.rotation.x = 0.34 * kneelT; // bowed head
+      if (hero.legL) hero.legL.rotation.x = -0.9 * kneelT;
+      if (hero.legR) hero.legR.rotation.x = 0.45 * kneelT;
+      armsPose(hero, [-0.3, 0.98, 0.42], [0.3, 0.98, 0.42], 0.7, 0.7);
+      heroSword.group.visible = true;
+      heroSword.group.position.set(KNEEL_SPOT.x, lerpN(1.95, 1.02, kneelT), KNEEL_SPOT.z - 0.55);
+      heroSword.group.rotation.set(lerpN(0.12, Math.PI, kneelT), 0, 0);
+      arthur.group.position.set(ARTHUR_MEET.x, 0, ARTHUR_MEET.z);
+      arthur.group.rotation.y = 0;
+      if (phase === P.DUBBING) {
+        // Three taps: left shoulder, right shoulder, head.
+        const tapAt = [0.28, 0.55, 0.82];
+        const tapPos = [
+          [-0.3, 1.58, KNEEL_SPOT.z - 0.28],
+          [0.3, 1.58, KNEEL_SPOT.z - 0.28],
+          [0, 1.78, KNEEL_SPOT.z - 0.3],
+        ];
+        let swordPos = [0.52, 2.55, ARTHUR_MEET.z + 0.35];
+        let swordRotX = 0.25;
+        for (let i = 0; i < 3; i += 1) {
+          const local = clamp01(1 - Math.abs(phaseT - tapAt[i]) / 0.13);
+          const e = easeInOut(local);
+          swordPos = [
+            lerpN(swordPos[0], tapPos[i][0], e),
+            lerpN(swordPos[1], tapPos[i][1], e),
+            lerpN(swordPos[2], tapPos[i][2], e),
+          ];
+          swordRotX = lerpN(swordRotX, -1.05, e);
+        }
+        arthurSword.group.visible = true;
+        arthurSword.group.position.set(swordPos[0], swordPos[1], swordPos[2]);
+        arthurSword.group.rotation.set(swordRotX, 0, 0);
+        armsPose(arthur, ARM_DOWN_L, [0.5, 1.85, 0.3], 0, 0.8);
+        beamMat.opacity = 0.3;
+        sparkleMat.opacity = 0.85;
+      } else {
+        arthurSword.group.visible = false;
+        armsPose(arthur, ARM_DOWN_L, ARM_DOWN_R, 0, 0);
+        beamMat.opacity = 0.22;
+        sparkleMat.opacity = 0.65;
+      }
+      camPosTarget.set(6.6, 3.1, KNEEL_SPOT.z + 5.2);
+      camLookTarget.set(0, 1.45, KNEEL_SPOT.z - 0.9);
+    } else if (phase === P.RISE) {
+      const t = easeInOut(phaseT);
+      hero.group.position.set(KNEEL_SPOT.x, 0, KNEEL_SPOT.z);
+      hero.group.rotation.y = Math.PI;
+      heroWalkPose(nowMs, false);
+      hero.body.position.y = -0.55 * (1 - t);
+      hero.body.rotation.x = 0.34 * (1 - t) - 0.05 * t;
+      if (hero.legL) hero.legL.rotation.x = -0.9 * (1 - t);
+      if (hero.legR) hero.legR.rotation.x = 0.45 * (1 - t);
+      armsPose(
+        hero, ARM_DOWN_L,
+        [lerpN(0.3, 0.52, t), lerpN(0.98, 2.0, t), lerpN(0.42, 0.12, t)],
+        lerpN(0.7, 0, t), lerpN(0.7, 0.25, t),
+      );
+      heroSword.group.visible = true;
+      heroSword.group.position.set(KNEEL_SPOT.x + 0.52 * t, lerpN(1.02, 2.85, t), KNEEL_SPOT.z - lerpN(0.55, 0.12, t));
+      heroSword.group.rotation.set(lerpN(Math.PI, 0, t), 0, 0);
+      arthurSword.group.visible = phaseT < 0.4;
+      armsPose(arthur, ARM_DOWN_L, ARM_DOWN_R, 0, 0);
+      kneelUntil = nowMs + 4200; // knights bow as you rise
+      beamMat.opacity = lerpN(0.3, 0.08, t);
+      sparkleMat.opacity = lerpN(0.85, 0.2, t);
+      camPosTarget.set(6.2, 3.4, KNEEL_SPOT.z + 6);
+      camLookTarget.set(0, 1.7, KNEEL_SPOT.z - 0.8);
+    }
+
+    // Cinematic camera: smooth dolly between phase framings,
+    // portrait-safe distances, always looking at the action.
+    const blend = 1 - Math.exp(-dt * 2.4);
+    camera.position.lerp(camPosTarget, blend);
+    camLook.lerp(camLookTarget, blend);
+    camera.lookAt(camLook);
+  }
+
   function loop() {
     if (disposed) return;
     rafId = requestAnimationFrame(loop);
@@ -589,11 +1025,13 @@ export function createCamelotScene(canvas, options = {}) {
     const now = performance.now();
     const t = reducedMotion ? 0 : now / 1000;
 
+    if (ceremony) poseCeremony(now, dt);
+
     // Movement: joystick (true analog) + WASD fallback. Heading
     // eases toward travel direction while pushed, so the stick
     // steers; look offset eases back to heading on release.
-    let strafe = moveRef.current ? moveRef.current.x || 0 : 0;
-    let fwd = moveRef.current ? moveRef.current.y || 0 : 0;
+    let strafe = !ceremony && moveRef.current ? moveRef.current.x || 0 : 0;
+    let fwd = !ceremony && moveRef.current ? moveRef.current.y || 0 : 0;
     if (keys.has('w') || keys.has('arrowup')) fwd += 1;
     if (keys.has('s') || keys.has('arrowdown')) fwd -= 1;
     if (keys.has('a') || keys.has('arrowleft')) strafe -= 1;
@@ -637,10 +1075,12 @@ export function createCamelotScene(canvas, options = {}) {
       }
     }
 
-    camera.position.set(player.x, EYE_Y + player.y, player.z);
-    camera.rotation.order = 'YXZ';
-    camera.rotation.y = player.yaw + look.yaw;
-    camera.rotation.x = look.pitch;
+    if (!ceremony) {
+      camera.position.set(player.x, EYE_Y + player.y, player.z);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = player.yaw + look.yaw;
+      camera.rotation.x = look.pitch;
+    }
 
     // Stone proximity + NPC greetings (edge-triggered callbacks).
     const stoneDist = Math.hypot(player.x - STONE_POS.x, player.z - STONE_POS.z);
@@ -661,44 +1101,39 @@ export function createCamelotScene(canvas, options = {}) {
       onNearNpc(nearestNpc);
     }
 
-    // Stone sword: tremble + creep upward while pulled; ceremony
-    // rise; gone once knighted (it is in your hand / backpack).
-    if (!knighted && !ceremonyAt) {
-      stoneSword.group.visible = true;
-      const tremble = pulling && !reducedMotion ? worthiness * 0.05 : 0;
-      stoneSword.group.position.set(
-        STONE_POS.x + (Math.random() - 0.5) * tremble,
-        1.62 + worthiness * 0.55,
-        STONE_POS.z + (Math.random() - 0.5) * tremble,
-      );
-      stoneSword.bladeMat.emissiveIntensity = 0.85 + worthiness * 1.6
-        + (reducedMotion ? 0 : Math.sin(t * 2.4) * 0.18);
-      swordGlow.intensity = 14 + worthiness * 46;
-    }
-    if (ceremonyAt) {
-      const elapsed = (now - ceremonyAt) / 1000;
-      const rise = Math.min(1, elapsed / 2.2);
-      const eased = 1 - Math.pow(1 - rise, 3);
-      stoneSword.group.visible = elapsed < 4.4;
-      stoneSword.group.position.y = 2.17 + eased * 3.4;
-      stoneSword.group.rotation.y = reducedMotion ? 0 : elapsed * 2.4;
-      stoneSword.bladeMat.emissiveIntensity = 2.6;
-      swordGlow.intensity = 90;
-      if (elapsed >= 4.4) {
-        ceremonyAt = 0;
-        knighted = true;
-        stoneSword.group.visible = false;
+    // The hilt in the stone, idle: gentle glow pulse inviting
+    // the click. During the ceremony poseCeremony owns it.
+    if (!ceremony) {
+      stoneSword.group.visible = swordInStone;
+      if (swordInStone) {
+        stoneSword.group.position.set(STONE_POS.x, STONE_SWORD_Y, STONE_POS.z);
+        stoneSword.group.rotation.set(Math.PI, 0, 0.05);
+        stoneSword.bladeMat.emissiveIntensity = 0.85
+          + (reducedMotion ? 0 : Math.sin(t * 2.4) * 0.22);
+        swordGlow.intensity = 14 + (reducedMotion ? 0 : Math.sin(t * 2.4) * 4);
+      } else {
         swordGlow.intensity = 6;
-        onCeremonyDone();
       }
+      beamMat.opacity *= Math.pow(0.001, dt);
+      sparkleMat.opacity *= Math.pow(0.001, dt);
+      crackMat.opacity *= Math.pow(0.001, dt);
     }
 
     // Knights idle sway; kneel through the ceremony aftermath.
     const kneeling = now < kneelUntil;
     for (const npc of knightNpcs) {
+      if (ceremony && npc.id === 'arthur') continue; // poseCeremony owns him
       const sway = reducedMotion ? 0 : Math.sin(t * 1.3 + npc.phase) * 0.03;
       npc.body.position.y = kneeling ? -0.52 : Math.abs(sway) * 0.4;
       npc.body.rotation.x = kneeling ? 0.38 : sway;
+      if (!ceremony) {
+        // Drift back to the Round Table after a ceremony.
+        npc.group.rotation.y += (npc.homeRotY - npc.group.rotation.y) * Math.min(1, dt * 1.6);
+        if (npc.id === 'arthur') {
+          npc.group.position.x += (arthurHome.x - npc.group.position.x) * Math.min(1, dt * 1.6);
+          npc.group.position.z += (arthurHome.z - npc.group.position.z) * Math.min(1, dt * 1.6);
+        }
+      }
     }
     merlinNpc.body.rotation.y = reducedMotion ? 0 : Math.sin(t * 0.7) * 0.14;
     for (let i = 0; i < banners.length; i += 1) {
@@ -706,7 +1141,8 @@ export function createCamelotScene(canvas, options = {}) {
     }
 
     // Targets: respawn, raider patrol/chase/swing, hit flash.
-    for (const target of targets) {
+    // Frozen during the ceremony — no attacks mid-scene.
+    for (const target of ceremony ? [] : targets) {
       if (target.hp <= 0) {
         if (now >= target.respawnAt) {
           target.hp = target.maxHp;
@@ -835,33 +1271,49 @@ export function createCamelotScene(canvas, options = {}) {
       if (primary && damageTarget(primary, damage, now)) kills += 1;
       return { hit: !!primary, kills, chained: 0 };
     },
-    setPulling(active, w = 0) {
-      pulling = !!active;
-      worthiness = Math.max(0, Math.min(1, w));
+    /** Start the ceremony scene (hilt clicked / PULL orb).
+     *  kind 'full' = pull + procession + Arthur knights you;
+     *  'reclaim' = short pull for an already-knighted traveller.
+     *  Returns false if a ceremony is already running or the
+     *  stone stands empty — never double-starts, never traps. */
+    startCeremony(kind = 'full') {
+      if (ceremony || !swordInStone) return false;
+      // Approach start: where the traveller stands, clamped to
+      // 9 m from the stone so the walk-up always reads as a walk.
+      const dx = player.x - STONE_POS.x;
+      const dz = player.z - STONE_POS.z;
+      const dist = Math.hypot(dx, dz);
+      const clamp = dist > 9 ? 9 / dist : 1;
+      ceremony = {
+        kind: kind === 'reclaim' ? 'reclaim' : 'full',
+        startAt: performance.now(),
+        from: {
+          x: STONE_POS.x + dx * clamp,
+          z: STONE_POS.z + dz * clamp,
+        },
+        drawn: false,
+        choirGrab: false,
+      };
+      hero.group.visible = true;
+      hero.group.position.set(ceremony.from.x, 0, ceremony.from.z);
+      handSword.group.visible = false;
+      camLook.set(STONE_POS.x, 1.8, STONE_POS.z);
+      return true;
     },
-    setWorthiness(w) {
-      worthiness = Math.max(0, Math.min(1, w));
+    /** SKIP orb: land the ceremony's end state immediately
+     *  (sword drawn + grant fired, player placed, knights bow). */
+    skipCeremony() {
+      finishCeremony();
     },
-    /** Play the knighting ceremony (sword rises, sky strikes,
-     *  knights kneel). onCeremonyDone fires when it settles. */
-    triggerCeremony() {
-      if (ceremonyAt || knighted) return;
-      ceremonyAt = performance.now();
-      kneelUntil = ceremonyAt + 5200;
-      spawnBolt(
-        { x: STONE_POS.x, y: 42, z: STONE_POS.z },
-        { x: STONE_POS.x, y: 2.6, z: STONE_POS.z },
-        0xffffff,
-      );
-      playLightning(3);
+    isCeremonyRunning() {
+      return !!ceremony;
     },
-    /** Already knighted on arrival: stone stands empty. */
-    setKnighted(value) {
-      knighted = !!value;
-      if (knighted && !ceremonyAt) {
-        stoneSword.group.visible = false;
-        swordGlow.intensity = 6;
-      }
+    /** Is Excalibur waiting in the stone? Page drives this from
+     *  knighted + backpack state (empty once drawn; back in the
+     *  stone for a knight whose sword is missing — RECLAIM). */
+    setSwordInStone(value) {
+      swordInStone = !!value;
+      if (!ceremony) stoneSword.group.visible = swordInStone;
     },
     setSwordEquipped(equipped) {
       handSword.group.visible = !!equipped;

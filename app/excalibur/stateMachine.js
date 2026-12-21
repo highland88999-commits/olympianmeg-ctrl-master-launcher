@@ -1,32 +1,28 @@
 // stateMachine.js — pure interaction state machine for Camelot
-// (Merlin, Dec 19 2026: open world, pull the sword, get knighted).
+// (Merlin, Dec 19-20 2026: open world; click the hilt in the
+// stone and the ceremony scene plays — walk up, grab, pull the
+// sword free, walk to the knights, Arthur knights you Defender
+// of Camelot and all its subsidiaries).
 // No DOM, no three.js: fully unit-testable in Node.
 //
-// Flow: exploring --(near stone)--> atStone --beginPull--> pulling
-//       --worthiness reaches 1--> ceremony --ceremonyDone--> knighted
-// Worthiness builds while the PULL orb is held, decays on release;
-// decaying to zero returns to atStone. A traveller who arrives
-// already knighted starts in `knighted` (the stone stands empty;
-// RECLAIM is a page-level grant, not a state here).
-
-import { PULL_HOLD_SECONDS } from '../../lib/excalibur/core.js';
+// Flow: exploring/at-stone --beginCeremony('full')--> ceremony
+//       --ceremonyDone--> knighted
+//       knighted --beginCeremony('reclaim')--> ceremony
+//       --ceremonyDone--> knighted (short pull, no re-knighting)
+// The ceremony clock itself lives in lib/excalibur/ceremony.js;
+// this machine only owns which interaction state the page is in.
+// A traveller who arrives already knighted starts in `knighted`.
 
 export const STATES = Object.freeze({
   EXPLORING: 'exploring',
   AT_STONE: 'at-stone',
-  PULLING: 'pulling',
   CEREMONY: 'ceremony',
   KNIGHTED: 'knighted',
 });
 
-// Seconds of continuous holding to draw the sword; seconds for
-// full decay on release (the old cinematic's numbers, kept).
-export const HOLD_SECONDS = PULL_HOLD_SECONDS;
-export const DECAY_SECONDS = 8;
-
 export function createMachine({ knighted = false } = {}) {
   let state = knighted ? STATES.KNIGHTED : STATES.EXPLORING;
-  let worthiness = knighted ? 1 : 0;
+  let ceremonyKind = null;
 
   function set(next) {
     state = next;
@@ -35,55 +31,49 @@ export function createMachine({ knighted = false } = {}) {
 
   return {
     getState: () => state,
-    getWorthiness: () => worthiness,
+    getCeremonyKind: () => ceremonyKind,
 
-    // The walker stepped into / out of pull range of the stone.
+    // The walker stepped into / out of pull range of the stone
+    // (drives the PULL orb; the hilt itself is clickable from
+    // wherever it can be seen — the scene walks you up).
     setNearStone(near) {
       if (state === STATES.EXPLORING && near) return set(STATES.AT_STONE);
       if (state === STATES.AT_STONE && !near) return set(STATES.EXPLORING);
       return state;
     },
 
-    // PULL orb pressed while standing at the stone.
-    beginPull() {
-      if (state === STATES.AT_STONE) {
-        worthiness = 0;
-        return set(STATES.PULLING);
+    // Hilt clicked (or PULL orb tapped). Full ceremony only for
+    // the unknighted; reclaim only for a knight. Anything else
+    // is a no-op — the scene can never double-start.
+    beginCeremony(kind = 'full') {
+      if (kind === 'reclaim') {
+        if (state !== STATES.KNIGHTED) return state;
+      } else if (state !== STATES.EXPLORING && state !== STATES.AT_STONE) {
+        return state;
       }
-      return state;
+      ceremonyKind = kind === 'reclaim' ? 'reclaim' : 'full';
+      return set(STATES.CEREMONY);
     },
 
-    // Called every frame while pulling. `holding` = orb still held.
-    // Returns the new state (ceremony at full worthiness, back to
-    // atStone when worthiness decays away).
-    update(dt, holding) {
-      if (state !== STATES.PULLING) return state;
-      const safeDt = Math.max(0, Math.min(dt, 0.1));
-      if (holding) {
-        worthiness = Math.min(1, worthiness + safeDt / HOLD_SECONDS);
-        if (worthiness >= 1) return set(STATES.CEREMONY);
-      } else {
-        worthiness = Math.max(0, worthiness - safeDt / DECAY_SECONDS);
-        if (worthiness <= 0) return set(STATES.AT_STONE);
-      }
-      return state;
-    },
-
-    // The knighting ceremony finished (sword risen, knights knelt).
+    // The ceremony scene finished (or was skipped): knighted,
+    // sword in the backpack either way.
     ceremonyDone() {
-      if (state === STATES.CEREMONY) return set(STATES.KNIGHTED);
+      if (state === STATES.CEREMONY) {
+        ceremonyKind = null;
+        return set(STATES.KNIGHTED);
+      }
       return state;
     },
 
-    // Arrived (or became) knighted outside the pull flow — e.g.
-    // the backpack sync lands after mount and holds the sword.
+    // Arrived (or became) knighted outside the ceremony flow —
+    // e.g. the backpack sync lands after mount holding the sword.
     markKnighted() {
-      worthiness = 1;
+      if (state === STATES.CEREMONY) return state;
       return set(STATES.KNIGHTED);
     },
 
     reset() {
-      worthiness = 0;
+      ceremonyKind = null;
       return set(STATES.EXPLORING);
     },
   };

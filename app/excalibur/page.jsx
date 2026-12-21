@@ -1,13 +1,17 @@
 "use client";
 
-// Excalibur — CAMELOT (Merlin, Dec 19 2026): open-world Camelot,
-// Knights of the Round Table. Walk the courtyard with the true
-// joystick, swipe to look (eases back), meet Arthur's knights and
-// Merlin, hold the PULL orb at the stone to draw Excalibur —
-// knighted on the spot, sword into the backpack (300% damage,
-// shoots lightning at distance through the universal ATTACK orb,
-// here and in every realm). INFO fades after 7 s, FULL top-right,
-// plain circle orbs with labels, no overlaps.
+// Excalibur — CAMELOT (Merlin, Dec 19-20 2026): open-world
+// Camelot, Knights of the Round Table. Walk the courtyard with
+// the true joystick, swipe to look (eases back), meet Arthur's
+// knights and Merlin. The hilt sticks out of the stone: click it
+// (or tap PULL at the stone) and the ceremony scene plays —
+// your character walks up, grabs the hilt, physically pulls the
+// sword free as light and choir answer, walks to the knights,
+// and King Arthur knights you Defender of Camelot and all its
+// subsidiaries. Sword into the backpack (300% damage, shoots
+// lightning at distance through the universal ATTACK orb, here
+// and in every realm). SKIP orb always ends the scene safely.
+// INFO fades after 7 s, FULL top-right, plain circle orbs.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ControlsCore from '@/components/world/ControlsCore';
@@ -29,7 +33,7 @@ import {
   knightRecord,
   parseKnightRecord,
 } from '@/lib/excalibur/core';
-import { playKnighting, startPullRumble } from '@/lib/excalibur/sound';
+import { playKnighting } from '@/lib/excalibur/sound';
 import { createMachine, STATES } from './stateMachine.js';
 import { createCamelotScene } from './scene.js';
 
@@ -42,6 +46,16 @@ const orb = {
   cursor: 'pointer', textDecoration: 'none', zIndex: 12,
   WebkitTapHighlightColor: 'transparent', touchAction: 'manipulation',
 };
+const bigOrb = {
+  position: 'absolute', left: 18, bottom: 216, zIndex: 14,
+  width: 84, height: 84, borderRadius: '50%',
+  display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+  background: 'rgba(24,18,4,0.85)', border: `2px solid ${ACCENT}`,
+  color: '#ffe9a8', fontSize: 11, letterSpacing: 1.5, fontWeight: 800,
+  cursor: 'pointer', touchAction: 'manipulation',
+  WebkitTapHighlightColor: 'transparent',
+  textShadow: '0 1px 4px rgba(0,0,0,0.9)',
+};
 
 export default function ExcaliburPage() {
   const canvasRef = useRef(null);
@@ -49,21 +63,21 @@ export default function ExcaliburPage() {
   const machineRef = useRef(null);
   const moveRef = useRef({ x: 0, y: 0 });
   const jumpRef = useRef(false);
-  const holdingRef = useRef(false);
-  const pullRafRef = useRef(0);
-  const rumbleRef = useRef(null);
   const knightedRef = useRef(false);
+  const hasSwordRef = useRef(false);
+  const ceremonyKindRef = useRef(null);
 
   const backpackRecord = useBackpack();
   const hasSword = hasExcalibur(backpackRecord);
+  hasSwordRef.current = hasSword;
   const swordEquipped = isExcaliburEntry(equippedWeaponEntry(backpackRecord));
 
   const [phase, setPhase] = useState(STATES.EXPLORING);
   const [knighted, setKnighted] = useState(false);
   const [nearStone, setNearStone] = useState(false);
   const [nearNpc, setNearNpc] = useState(null);
-  const [pullPct, setPullPct] = useState(0);
   const [banner, setBanner] = useState(false);
+  const [bannerKind, setBannerKind] = useState('full');
   const [info, setInfo] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [hp, setHp] = useState(100);
@@ -97,6 +111,26 @@ export default function ExcaliburPage() {
     updateBackpack((rec) => grantExcalibur(rec).record);
   }, []);
 
+  // Hilt clicked / PULL / RECLAIM tapped: start the scene. Full
+  // ceremony for the unknighted; short reclaim pull for a knight
+  // whose sword is not in the pack. Scene + machine both guard
+  // double-starts.
+  const beginCeremony = useCallback(() => {
+    const machine = machineRef.current;
+    const scene = sceneRef.current;
+    if (!machine || !scene) return;
+    const kind = knightedRef.current ? 'reclaim' : 'full';
+    if (kind === 'reclaim' && hasSwordRef.current) return;
+    if (!scene.startCeremony(kind)) return;
+    ceremonyKindRef.current = kind;
+    machine.beginCeremony(kind);
+    setPhase(STATES.CEREMONY);
+    setBanner(false);
+    fx.tap();
+  }, []);
+  const beginCeremonyRef = useRef(beginCeremony);
+  beginCeremonyRef.current = beginCeremony;
+
   useEffect(() => {
     const unlock = () => unlockFx();
     window.addEventListener('pointerdown', unlock, { once: true });
@@ -118,43 +152,63 @@ export default function ExcaliburPage() {
       onNearStone: (near) => {
         setNearStone(near);
         machine.setNearStone(near);
-        setPhase(machine.getState());
+        if (machine.getState() !== STATES.CEREMONY) setPhase(machine.getState());
       },
       onNearNpc: (npc) => setNearNpc(npc),
+      onHiltTap: () => beginCeremonyRef.current(),
+      onSwordDrawn: () => {
+        // The sword comes free: grant + title persist now, so
+        // even a skip or a closed tab after this keeps them.
+        persistKnighting();
+        playKnighting();
+        fx.gameWin();
+        if (ceremonyKindRef.current === 'full') {
+          award('excalibur-worthy');
+          award('excalibur-stone-shaker');
+          try {
+            const STREAK_KEY = 'olympus:achievements:streak:excalibur';
+            const streak = (Number(localStorage.getItem(STREAK_KEY)) || 0) + 1;
+            localStorage.setItem(STREAK_KEY, String(streak));
+            if (streak >= 5) award('excalibur-high-king');
+          } catch { /* private mode */ }
+        }
+      },
       onCeremonyDone: () => {
         machine.ceremonyDone();
+        knightedRef.current = true;
+        setKnighted(true);
         setPhase(machine.getState());
+        setBannerKind(ceremonyKindRef.current || 'full');
+        ceremonyKindRef.current = null;
         setBanner(true);
       },
       onPlayerHp: (value) => setHp(value),
     });
     sceneRef.current = scene;
-    if (startsKnighted) scene.setKnighted(true);
     const onFullscreenChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener('fullscreenchange', onFullscreenChange);
     return () => {
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
       document.removeEventListener('fullscreenchange', onFullscreenChange);
-      cancelAnimationFrame(pullRafRef.current);
-      if (rumbleRef.current) rumbleRef.current.stop();
       scene.dispose();
       sceneRef.current = null;
     };
-  }, []);
+  }, [award, persistKnighting]);
 
   // The pack is the authority: if the account sync lands after
   // mount holding Excalibur, the traveller is knighted — stone
-  // stands empty, title shows, no pull needed.
+  // stands empty, title shows, no ceremony needed.
   useEffect(() => {
     if (hasSword && !knightedRef.current) {
       knightedRef.current = true;
       setKnighted(true);
       if (machineRef.current) {
         machineRef.current.markKnighted();
-        setPhase(machineRef.current.getState());
+        if (machineRef.current.getState() !== STATES.CEREMONY) {
+          setPhase(machineRef.current.getState());
+        }
       }
-      if (sceneRef.current) sceneRef.current.setKnighted(true);
       try {
         if (!parseKnightRecord(localStorage.getItem(KNIGHT_STORAGE_KEY))) {
           localStorage.setItem(KNIGHT_STORAGE_KEY, JSON.stringify(knightRecord(Date.now())));
@@ -162,6 +216,14 @@ export default function ExcaliburPage() {
       } catch { /* private mode */ }
     }
   }, [hasSword]);
+
+  // Sword in the stone: waiting for the unknighted, back in the
+  // stone for a knight missing it (RECLAIM), gone once drawn.
+  useEffect(() => {
+    if (sceneRef.current) {
+      sceneRef.current.setSwordInStone(!knighted || !hasSword);
+    }
+  }, [knighted, hasSword]);
 
   useEffect(() => {
     if (sceneRef.current) sceneRef.current.setSwordEquipped(swordEquipped);
@@ -178,80 +240,10 @@ export default function ExcaliburPage() {
     else document.documentElement.requestFullscreen();
   };
 
-  // ── The pull ─────────────────────────────────────────────────
-  const stopPullLoop = () => cancelAnimationFrame(pullRafRef.current);
-  const startPullLoop = () => {
-    stopPullLoop();
-    let last = performance.now();
-    const tick = (now) => {
-      const machine = machineRef.current;
-      const scene = sceneRef.current;
-      if (!machine || !scene) return;
-      const dt = (now - last) / 1000;
-      last = now;
-      const next = machine.update(dt, holdingRef.current);
-      const w = machine.getWorthiness();
-      scene.setPulling(next === STATES.PULLING, w);
-      if (rumbleRef.current) rumbleRef.current.set(w);
-      setPullPct(Math.round(w * 100));
-      if (next === STATES.CEREMONY) {
-        holdingRef.current = false;
-        if (rumbleRef.current) { rumbleRef.current.stop(); rumbleRef.current = null; }
-        knightedRef.current = true;
-        setKnighted(true);
-        setPhase(next);
-        persistKnighting();
-        scene.triggerCeremony();
-        playKnighting();
-        fx.gameWin();
-        award('excalibur-worthy');
-        award('excalibur-stone-shaker');
-        try {
-          const STREAK_KEY = 'olympus:achievements:streak:excalibur';
-          const streak = (Number(localStorage.getItem(STREAK_KEY)) || 0) + 1;
-          localStorage.setItem(STREAK_KEY, String(streak));
-          if (streak >= 5) award('excalibur-high-king');
-        } catch { /* private mode */ }
-        return;
-      }
-      if (next !== STATES.PULLING) {
-        if (rumbleRef.current) { rumbleRef.current.stop(); rumbleRef.current = null; }
-        scene.setPulling(false, 0);
-        setPullPct(0);
-        setPhase(next);
-        fx.menuClose();
-        try { localStorage.setItem('olympus:achievements:streak:excalibur', '0'); } catch { /* private mode */ }
-        return;
-      }
-      pullRafRef.current = requestAnimationFrame(tick);
-    };
-    pullRafRef.current = requestAnimationFrame(tick);
-  };
-
-  const pullDown = (e) => {
-    e.preventDefault();
-    const machine = machineRef.current;
-    if (!machine || machine.getState() !== STATES.AT_STONE) return;
-    machine.beginPull();
-    holdingRef.current = true;
-    setPhase(STATES.PULLING);
-    setPullPct(0);
-    rumbleRef.current = startPullRumble();
-    fx.tap();
-    startPullLoop();
-  };
-  const pullUp = () => { holdingRef.current = false; };
-
-  const reclaim = () => {
-    persistKnighting();
-    fx.gameWin();
-    setBanner(true);
-  };
-
-  const showPull = !knighted && nearStone
-    && (phase === STATES.AT_STONE || phase === STATES.PULLING);
-  const showReclaim = knighted && !hasSword && nearStone;
-  const npcLine = nearNpc
+  const inCeremony = phase === STATES.CEREMONY;
+  const showPull = !knighted && nearStone && !inCeremony;
+  const showReclaim = knighted && !hasSword && nearStone && !inCeremony;
+  const npcLine = nearNpc && !inCeremony
     ? (nearNpc.id === 'merlin' && knighted ? nearNpc.knightedLine : nearNpc.line)
     : null;
 
@@ -260,7 +252,7 @@ export default function ExcaliburPage() {
       <canvas
         ref={canvasRef}
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', touchAction: 'none' }}
-        aria-label="Camelot. Open world: the Round Table, the knights, and Excalibur in the stone."
+        aria-label="Camelot. Open world: the Round Table, the knights, and the hilt of Excalibur in the stone. Click the hilt to pull the sword and be knighted."
       />
 
       <a href="/" style={{ ...orb, position: 'absolute', top: 12, left: 12 }} aria-label="Leave Camelot for the worlds hub">
@@ -285,10 +277,10 @@ export default function ExcaliburPage() {
         borderRadius: 999, padding: '6px 16px', color: '#ffe9a8',
         fontSize: 12, letterSpacing: 1.5, fontWeight: 700, whiteSpace: 'nowrap',
       }}>
-        {knighted ? `⚔ ${KNIGHT_TITLE.toUpperCase()}` : 'CAMELOT'} · HP {hp}
+        {knighted ? '⚔ DEFENDER OF CAMELOT' : 'CAMELOT'} · HP {hp}
       </div>
 
-      {info && (
+      {info && !inCeremony && (
         <div role="note" style={{
           position: 'absolute', top: 56, left: '50%', transform: 'translateX(-50%)',
           width: 'min(340px, 74vw)', zIndex: 11, pointerEvents: 'none',
@@ -301,7 +293,7 @@ export default function ExcaliburPage() {
           the Round Table hold court north; Merlin waits by the stone.
           {knighted
             ? ' Excalibur is yours: 300% damage, lightning at distance — ATTACK orb. Raiders patrol beyond the walls.'
-            : ' Stand at the stone and hold PULL to draw Excalibur and be knighted.'}
+            : ' The hilt sticks out of the stone — click it, and the ceremony begins.'}
         </div>
       )}
 
@@ -327,7 +319,7 @@ export default function ExcaliburPage() {
             color: '#fff7dd', textShadow: '0 0 18px rgba(201,162,39,0.95), 0 2px 10px rgba(0,0,0,0.7)',
             fontWeight: 800,
           }}>
-            ⚔ KNIGHTED ⚔
+            ⚔ {bannerKind === 'reclaim' ? 'RECLAIMED' : 'KNIGHTED'} ⚔
           </div>
           <div style={{ marginTop: 8, color: '#ffe9a8', fontSize: 14, letterSpacing: 1.5, textShadow: '0 1px 6px rgba(0,0,0,0.8)' }}>
             {KNIGHT_TITLE} — Excalibur is in your backpack, equipped.
@@ -343,27 +335,13 @@ export default function ExcaliburPage() {
       {showPull && (
         <button
           type="button"
-          aria-label="Hold to pull Excalibur from the stone"
-          onPointerDown={pullDown}
-          onPointerUp={pullUp}
-          onPointerCancel={pullUp}
-          onPointerLeave={pullUp}
-          onContextMenu={(e) => e.preventDefault()}
-          style={{
-            position: 'absolute', left: 18, bottom: 216, zIndex: 14,
-            width: 84, height: 84, borderRadius: '50%',
-            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-            background: `conic-gradient(rgba(102,217,255,0.85) ${pullPct * 3.6}deg, rgba(24,18,4,0.85) 0deg)`,
-            border: `2px solid ${ACCENT}`, color: '#ffffff',
-            fontSize: 11, letterSpacing: 1.5, fontWeight: 800,
-            cursor: 'pointer', touchAction: 'none',
-            WebkitTapHighlightColor: 'transparent',
-            textShadow: '0 1px 4px rgba(0,0,0,0.9)',
-          }}
+          aria-label="Pull Excalibur from the stone — starts the knighting ceremony"
+          onClick={beginCeremony}
+          style={bigOrb}
         >
           <span style={{ fontSize: 24 }}>⚔</span>
-          <span>{phase === STATES.PULLING ? `${pullPct}%` : 'PULL'}</span>
-          <span style={{ fontSize: 8 }}>{phase === STATES.PULLING ? 'HOLD ON' : 'HOLD'}</span>
+          <span>PULL</span>
+          <span style={{ fontSize: 8 }}>TAP THE HILT</span>
         </button>
       )}
 
@@ -371,22 +349,29 @@ export default function ExcaliburPage() {
         <button
           type="button"
           aria-label="Reclaim Excalibur from the stone"
-          onClick={reclaim}
-          style={{
-            position: 'absolute', left: 18, bottom: 216, zIndex: 14,
-            width: 84, height: 84, borderRadius: '50%',
-            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-            background: 'rgba(24,18,4,0.85)', border: `2px solid ${ACCENT}`,
-            color: '#ffe9a8', fontSize: 10, letterSpacing: 1.2, fontWeight: 800,
-            cursor: 'pointer', touchAction: 'manipulation',
-            WebkitTapHighlightColor: 'transparent',
-          }}
+          onClick={beginCeremony}
+          style={{ ...bigOrb, fontSize: 10, letterSpacing: 1.2 }}
         >
           <span style={{ fontSize: 24 }}>⚔</span><span>RECLAIM</span>
         </button>
       )}
 
-      <AttackOrbCombat {...combatHudProps(combat, { bottom: 190, right: 16 })} />
+      {inCeremony && (
+        <button
+          type="button"
+          aria-label="Skip the ceremony"
+          onClick={() => { if (sceneRef.current) sceneRef.current.skipCeremony(); }}
+          style={bigOrb}
+        >
+          <span style={{ fontSize: 24 }}>⏭</span>
+          <span>SKIP</span>
+          <span style={{ fontSize: 8 }}>CEREMONY</span>
+        </button>
+      )}
+
+      {!inCeremony && (
+        <AttackOrbCombat {...combatHudProps(combat, { bottom: 190, right: 16 })} />
+      )}
 
       <ControlsCore
         world="excalibur"
