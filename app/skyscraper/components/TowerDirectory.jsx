@@ -1,0 +1,58 @@
+'use client';
+import React, { useMemo, useState } from 'react';
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import { DIRECTORY, floorName, groupedFloors, searchDirectory } from '@/lib/skyscraper/tower-directory';
+
+// Phase 1 anti-trap: lobby directory/search/fast-travel for every
+// categorized route. GO = fast-travel to the program itself.
+// RIDE = elevator journey to its floor hall. Recent/favourites
+// device-local. Only this panel loads — never 336 worlds.
+export default function TowerDirectory({ currentFloor, setCurrentFloor, setAnimState }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const [recent, setRecent] = useState(() => { try { return JSON.parse(localStorage.getItem('tower.recent') || '[]'); } catch { return []; } });
+  const results = useMemo(() => searchDirectory(q, 80), [q]);
+  const go = (e) => {
+    const next = [e.route, ...recent.filter((r) => r !== e.route)].slice(0, 6);
+    setRecent(next); try { localStorage.setItem('tower.recent', JSON.stringify(next)); } catch {}
+    window.location.assign(e.route);
+  };
+  const ride = (floor) => { setOpen(false); if (floor !== currentFloor) { setCurrentFloor(floor); setAnimState('ELEVATOR_MOVING'); } };
+  return (<>
+    <div style={{ position: 'absolute', top: 84, left: 14, zIndex: 8000 }}>
+      <OrbButton fn="map" accent="#ffaa00" size={56} ariaLabel="Tower directory, search every program" onClick={() => setOpen(true)}><OrbLabel>DIRECTORY</OrbLabel></OrbButton>
+    </div>
+    {open && (
+      <div style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%,-50%)', width: 'min(94vw,520px)', height: 'min(82dvh,680px)', zIndex: 9000, border: '2px solid #ffaa00', borderRadius: 12, background: 'rgba(10,6,0,0.96)', display: 'flex', flexDirection: 'column', padding: 16, color: '#fff' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h2 style={{ margin: 0, color: '#ffaa00', letterSpacing: 3, fontSize: 18 }}>TOWER DIRECTORY</h2>
+          <OrbButton fn="close" accent="#ff00ff" size={56} ariaLabel="Close directory" onClick={() => setOpen(false)}><OrbLabel>CLOSE</OrbLabel></OrbButton>
+        </div>
+        <p style={{ color: '#c9b48a', fontSize: 12, margin: '6px 0' }}>{DIRECTORY.length} programs addressed. GO fast-travels. RIDE takes the elevator to its floor. Hub portal lives inside the Eternal Flame.</p>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search any program…" aria-label="Search programs"
+          style={{ width: '100%', padding: 12, borderRadius: 999, border: '1px solid #ffaa00', background: '#000', color: '#fff', fontSize: 16 }} />
+        {!q && recent.length > 0 && <div style={{ fontSize: 12, color: '#88a0b5', marginTop: 8 }}>Recent: {recent.join(' · ')}</div>}
+        <div style={{ overflowY: 'auto', flex: 1, marginTop: 10 }}>
+          {!q && groupedFloors().map(({ group, floors }) => (
+            <div key={group}>
+              <div style={{ color: '#ffaa00', letterSpacing: 2, fontSize: 12, margin: '14px 0 6px' }}>{group.toUpperCase()}</div>
+              {floors.map((f) => (
+                <div key={f.floor} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+                  <div style={{ flex: 1, minWidth: 0 }}><b>{f.floor === 0 ? 'G' : f.floor}</b> · {f.name}{f.underConstruction ? ' · under construction' : ''}{f.floor === currentFloor ? ' · YOU ARE HERE' : ''}</div>
+                  <OrbButton fn="orbit" accent="#00ffff" size={48} ariaLabel={`Ride elevator to ${f.name}`} onClick={() => ride(f.floor)}><OrbLabel>RIDE</OrbLabel></OrbButton>
+                </div>))}
+            </div>))}
+          {q && results.map((e) => (
+            <div key={e.route} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 'bold', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.name}</div>
+                <div style={{ color: '#88a0b5', fontSize: 12 }}>Floor {e.floor} · {floorName(e.floor)} · {e.type} · {e.route}</div>
+              </div>
+              <OrbButton fn="portal" accent="#39ff14" size={48} ariaLabel={`Go to ${e.name}`} onClick={() => go(e)}><OrbLabel>GO</OrbLabel></OrbButton>
+              <OrbButton fn="orbit" accent="#00ffff" size={48} ariaLabel={`Ride to floor ${e.floor}`} onClick={() => ride(e.floor)}><OrbLabel>RIDE</OrbLabel></OrbButton>
+            </div>))}
+          {q && results.length === 0 && <p style={{ color: '#88a0b5' }}>No program matches “{q}”. Try a world, tool, or god name.</p>}
+        </div>
+      </div>)}
+  </>);
+}

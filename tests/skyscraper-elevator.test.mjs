@@ -12,10 +12,10 @@ test('menu offers GROUND first, built floors honest, current marked', () => {
   const d = elevatorDestinations(1);
   assert.equal(d[0].floor, 0);
   assert.match(d[0].label, /GROUND/);
-  assert.equal(d.length, 201);
+  assert.equal(d.length, 101); // Phase 1 tower: Ground + 100
   assert.equal(d.find((x) => x.floor === 1).current, true);
   assert.equal(d.find((x) => x.floor === 4).built, true);
-  assert.match(d.find((x) => x.floor === 5).label, /UNDER CONSTRUCTION/);
+  assert.match(d.find((x) => x.floor === 70).label, /UNDER CONSTRUCTION/);
   assert.equal(elevatorDestinations(0)[0].current, true);
 });
 
@@ -46,7 +46,7 @@ test('every state machine path ends in FREE_ROAM (no trap)', () => {
 test('ride time scales with span, capped; same floor no ride', () => {
   assert.equal(elevatorRideMs(1, 1), 0);
   assert.ok(elevatorRideMs(1, 2) < elevatorRideMs(1, 4));
-  assert.ok(elevatorRideMs(0, 200) <= 4200);
+  assert.ok(elevatorRideMs(0, 100) <= 3600);
   assert.equal(elevatorRideMs(4, 0), elevatorRideMs(0, 4));
 });
 
@@ -76,7 +76,7 @@ test('wiring: elevator states run before Floor 4 yield; menu has GROUND+cancel',
   assert.ok(nexus.includes('elevatorArrivalPose(currentFloor)'));
   assert.ok(nexus.includes('PULL_TIMEOUT_MS'));
   const menu = read('app/skyscraper/components/FloorMenu.jsx');
-  assert.ok(menu.includes('elevatorDestinations'));
+  assert.ok(menu.includes('searchDestinations'));
   assert.ok(menu.includes("setAnimState('PUSHING_OUT')"), 'cancel exits menu');
   const loader = read('app/skyscraper/components/FloorLoader.jsx');
   assert.ok(loader.includes('currentFloor === 4'), 'Floor 4 DOM game not rendered in Canvas');

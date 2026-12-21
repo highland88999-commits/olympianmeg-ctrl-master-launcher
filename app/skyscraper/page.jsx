@@ -8,6 +8,7 @@ import { createClient } from '@supabase/supabase-js';
 
 import RadialMenu from './components/RadialMenu';
 import FloorMenu from './components/FloorMenu';
+import TowerDirectory from './components/TowerDirectory';
 import Telemetry from './components/Telemetry';
 import { MapProvider } from './components/MapContext';
 import AphroIcon from '@/components/aphrodite/icons';
@@ -147,6 +148,7 @@ export default function OmegaTower() {
             
             <Telemetry />
             <FloorMenu animState={animState} setAnimState={setAnimState} currentFloor={currentFloor} setCurrentFloor={setCurrentFloor} />
+            <TowerDirectory currentFloor={currentFloor} setCurrentFloor={setCurrentFloor} setAnimState={setAnimState} />
 
 
             {showRespawnPrompt && (
@@ -396,7 +398,7 @@ export default function OmegaTower() {
 
             <div style={{ position: 'absolute', inset: 0, zIndex: 0 }}>
                 {/* 🚀 Changed near plane to 0.1 to prevent logarithmicDepthBuffer crashing on mobile GPUs */}
-                <Canvas dpr={[1, 1.5]} camera={{ position: [0, -478.3, 30], fov: isMobile ? 85 : 75, near: 0.1, far: 15000 }} gl={{ antialias: !isMobile, alpha: true, powerPreference: "high-performance", logarithmicDepthBuffer: true }} onCreated={sceneGuard.onCreated}>
+                <Canvas dpr={[1, 1.25]} camera={{ position: [0, -476.4, 155], fov: isMobile ? 85 : 75, near: 0.1, far: 15000 }} gl={{ antialias: !isMobile, alpha: true, powerPreference: "high-performance", logarithmicDepthBuffer: true }} onCreated={sceneGuard.onCreated}>
                     <MapProvider>
                         <Suspense fallback={null}>
                             <NexusEngine 

@@ -133,7 +133,9 @@ export default function NexusEngine({
     const { camera, scene, gl } = useThree();
     
     // 🚀 THIRD-PERSON COORDINATE TRACKING
-    const playerPos = useRef(new THREE.Vector3(0, -478.3, 30));
+    // Phase 1 spawn: Arrival Plaza facing ground Eternal Flame
+    // (z120) foreground, OMEGA TOWER behind it — one view.
+    const playerPos = useRef(new THREE.Vector3(0, -478.3, 148));
     const playerEuler = useRef(new THREE.Euler(0, 0, 0, 'YXZ'));
     const avatarWalkingRef = useRef();
     
@@ -496,13 +498,13 @@ export default function NexusEngine({
                 currentEuler.current.copy(targetEuler.current);
                 setAnimState('FREE_ROAM');
             }
-        } else if (animState === 'ELEVATOR_MOVING') {
+        } else if (animState === 'ELEVATOR_MOVING' || animState === 'ELEVATOR_SKIP') {
             // The ride ends: the floor has swapped in the
             // background, so step out at the arrival pose
             // (interior floor or GROUND outside) and let the
             // push-out return the camera.
             const rideMs = elevatorRideMs(elevatorFromFloor.current, currentFloor);
-            if (Date.now() - elevatorStartedAt.current > rideMs) {
+            if (animState === 'ELEVATOR_SKIP' || Date.now() - elevatorStartedAt.current > rideMs) {
                 const pose = elevatorArrivalPose(currentFloor);
                 playerPos.current.set(pose.player[0], pose.player[1], pose.player[2]);
                 targetEuler.current.set(0, pose.yaw, 0, 'YXZ');

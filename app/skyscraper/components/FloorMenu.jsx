@@ -1,60 +1,60 @@
 'use client';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
-import { elevatorDestinations } from '@/lib/skyscraper/elevator';
+import { searchDestinations } from '@/lib/skyscraper/elevator';
 
-// Elevator destination menu. Merlin Dec 20 2026: "Is the elevator
-// working?" The ride worked, but this menu trapped the rider —
-// no GROUND destination and no cancel, so once in, the only way
-// out was another floor. Now: GROUND first, current floor marked,
-// CLOSE orb cancels back out to the floor you called from.
+// Phase 1 elevator picker: grouped destinations, search inside
+// picker, current marked, under-construction labelled, CLOSE
+// cancels, SKIP orb during ride. GROUND always first group.
 export default function FloorMenu({ animState, setAnimState, currentFloor, setCurrentFloor }) {
-    const destinations = useMemo(
-        () => elevatorDestinations(currentFloor),
-        [currentFloor]
-    );
+    const [q, setQ] = useState('');
+    const destinations = useMemo(() => searchDestinations(q, currentFloor), [q, currentFloor]);
+    const groups = useMemo(() => {
+        const g = {};
+        destinations.forEach((d) => { (g[d.group] = g[d.group] || []).push(d); });
+        return Object.entries(g);
+    }, [destinations]);
 
+    if (animState === 'ELEVATOR_MOVING') {
+        return (
+            <div style={{ position: 'fixed', bottom: 168, left: '50%', transform: 'translateX(-50%)', zIndex: 6000 }}>
+                <OrbButton fn="skip" accent="#ffaa00" size={64} ariaLabel="Skip elevator ride, arrive now"
+                    onClick={() => setAnimState('ELEVATOR_SKIP')}><OrbLabel>SKIP</OrbLabel></OrbButton>
+            </div>
+        );
+    }
     if (animState !== 'UI_ACTIVE') return null;
 
     const selectFloor = (floorNum) => {
         if (floorNum === currentFloor) return;
-        // Swap the pocket universe in the background, then warp.
         setCurrentFloor(floorNum);
         setAnimState('ELEVATOR_MOVING');
     };
 
-    const cancel = () => setAnimState('PUSHING_OUT');
-
     return (
-        <div style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 'min(340px, 85vw)', height: 'min(520px, 70vh)', border: '2px solid #00ffff', boxShadow: '0 0 25px rgba(0, 255, 255, 0.6), inset 0 0 15px rgba(0, 255, 255, 0.3)', borderRadius: '12px', display: 'flex', flexDirection: 'column', background: 'rgba(0, 15, 30, 0.92)', zIndex: 6000, pointerEvents: 'auto', overflow: 'hidden' }}>
-            <h2 style={{ textAlign: 'center', color: '#00ffff', margin: '18px 0 4px 0', fontSize: '22px', letterSpacing: '3px', textShadow: '0 0 10px #00ffff' }}>
-                SELECT DESTINATION
-            </h2>
-            <div style={{ textAlign: 'center', color: '#88a0b5', fontSize: '12px', letterSpacing: '2px', marginBottom: '8px' }}>
+        <div style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 'min(360px, 92vw)', height: 'min(560px, 78dvh)', border: '2px solid #00ffff', boxShadow: '0 0 25px rgba(0,255,255,0.6)', borderRadius: 12, display: 'flex', flexDirection: 'column', background: 'rgba(0,15,30,0.94)', zIndex: 6000, pointerEvents: 'auto', overflow: 'hidden', padding: 14 }}>
+            <h2 style={{ textAlign: 'center', color: '#00ffff', margin: '4px 0', fontSize: 20, letterSpacing: 3 }}>SELECT DESTINATION</h2>
+            <div style={{ textAlign: 'center', color: '#88a0b5', fontSize: 12, letterSpacing: 2 }}>
                 {currentFloor === 0 ? 'YOU ARE ON THE GROUND' : `YOU ARE ON FLOOR ${currentFloor}`}
             </div>
-
-            <ul style={{ flexGrow: 1, overflowY: 'auto', margin: '6px 12px 10px 12px', padding: 0, listStyle: 'none', borderTop: '1px solid rgba(0, 255, 255, 0.4)', borderBottom: '1px solid rgba(0, 255, 255, 0.4)', transform: 'translateZ(0)' }}>
-                {destinations.map((d) => (
-                    <li
-                        key={d.floor}
-                        onClick={() => selectFloor(d.floor)}
-                        aria-disabled={d.current}
-                        style={{
-                            padding: '14px', textAlign: 'center', fontSize: '17px',
-                            cursor: d.current ? 'default' : 'pointer',
-                            color: d.current ? '#39ff14' : (d.built ? '#fff' : '#88a0b5'),
-                            borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
-                            background: d.current ? 'rgba(57,255,20,0.12)' : 'rgba(0, 0, 0, 0.4)',
-                        }}
-                    >
-                        {d.label}{d.current ? ' · YOU ARE HERE' : ''}
-                    </li>
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search floors, gods, worlds…" aria-label="Search destinations"
+                style={{ width: '100%', padding: 11, marginTop: 10, borderRadius: 999, border: '1px solid #00ffff', background: '#000', color: '#fff', fontSize: 16 }} />
+            <div style={{ flexGrow: 1, overflowY: 'auto', marginTop: 8 }}>
+                {groups.map(([group, list]) => (
+                    <div key={group}>
+                        <div style={{ color: '#ffaa00', letterSpacing: 2, fontSize: 12, margin: '12px 0 4px' }}>{group.toUpperCase()}</div>
+                        {list.map((d) => (
+                            <div key={d.floor} onClick={() => selectFloor(d.floor)} aria-disabled={d.current}
+                                style={{ padding: 12, textAlign: 'center', fontSize: 15, cursor: d.current ? 'default' : 'pointer', color: d.current ? '#39ff14' : (d.underConstruction ? '#88a0b5' : '#fff'), borderBottom: '1px solid rgba(255,255,255,0.1)', background: d.current ? 'rgba(57,255,20,0.12)' : 'rgba(0,0,0,0.4)' }}>
+                                {d.label}{d.current ? ' · YOU ARE HERE' : ''}
+                            </div>
+                        ))}
+                    </div>
                 ))}
-            </ul>
-
-            <div style={{ display: 'flex', justifyContent: 'center', padding: '4px 0 14px 0' }}>
-                <OrbButton fn="close" accent="#ff00ff" size={56} ariaLabel="Cancel elevator, step back out" onClick={cancel}>
+                {destinations.length === 0 && <p style={{ color: '#88a0b5', textAlign: 'center' }}>No floor matches “{q}”.</p>}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 10 }}>
+                <OrbButton fn="close" accent="#ff00ff" size={56} ariaLabel="Cancel elevator, step back out" onClick={() => setAnimState('PUSHING_OUT')}>
                     <OrbLabel>CLOSE</OrbLabel>
                 </OrbButton>
             </div>

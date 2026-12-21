@@ -1,65 +1,74 @@
 'use client';
 import React, { useState, useEffect } from 'react';
-import * as THREE from 'three';
 import { Text } from '@react-three/drei';
+import EternalFlame from './EternalFlame';
+import { floorName, roomsOnFloor, isUnderConstruction } from '@/lib/skyscraper/tower-directory';
 
-// THE SLIP: If a floor file doesn't exist, this generates instead of crashing
-const UnderConstructionFloor = ({ floorNum }) => {
+// Phase 1 halls are light shells only: name, portal frames for
+// this floor's rooms, directory orb (DOM) does GO/RIDE. The
+// tower never embeds 336 worlds in one scene (memory law).
+// Legacy floors 1-3 keep their scenes; Floor 4 DOM overlay;
+// Floor 99 crown flame; Floor 100 Miles' Planet shell.
+function HallShell({ floorNum }) {
+    const rooms = roomsOnFloor(floorNum).slice(0, 12);
+    const name = floorName(floorNum);
     return (
         <group>
-            {/* Dark Concrete Floor */}
             <mesh rotation-x={-Math.PI / 2} position-y={0}>
                 <planeGeometry args={[60, 60]} />
-                <meshStandardMaterial color="#050505" roughness={0.9} />
+                <meshStandardMaterial color="#07070d" roughness={0.85} />
             </mesh>
-            
-            {/* Holographic Wireframe Grid */}
-            <gridHelper args={[60, 20, 0xff0044, 0x220011]} position={[0, 0.05, 0]} />
-
-            {/* Glowing Warning Text */}
-            <Text font="/fonts/DejaVuSans.ttf" position={[0, 8, -25]} fontSize={4} color="#ff0044" letterSpacing={0.1}>
-                FLOOR {floorNum}
+            <gridHelper args={[60, 20, 0xffaa00, 0x221100]} position={[0, 0.05, 0]} />
+            <Text font="/fonts/DejaVuSans.ttf" position={[0, 9, -24]} fontSize={3.2} color="#ffd700" anchorX="center">
+                {floorNum === 100 ? "MILES' PLANET" : `FLOOR ${floorNum}`}
             </Text>
-            <Text font="/fonts/DejaVuSans.ttf" position={[0, 4, -25]} fontSize={1.5} color="#00ffff" letterSpacing={0.2}>
-                POCKET UNIVERSE UNDER CONSTRUCTION
+            <Text font="/fonts/DejaVuSans.ttf" position={[0, 5.8, -24]} fontSize={1.7} color="#00ffff" anchorX="center">
+                {name.toUpperCase()}
             </Text>
+            <Text font="/fonts/DejaVuSans.ttf" position={[0, 3.6, -24]} fontSize={1.05} color="#88a0b5" anchorX="center">
+                {floorNum === 100 ? 'TOP FLOOR · INHERITANCE FLOOR · CONTENT BY MERLIN'
+                    : isUnderConstruction(floorNum) ? 'UNDER CONSTRUCTION · DIRECTORY STILL WORKS'
+                    : 'OPEN DIRECTORY · GO FAST-TRAVELS · RIDE JOURNEYS'}
+            </Text>
+            {rooms.map((r, i) => {
+                const x = -22 + (i % 6) * 8.8;
+                const z = -14 + Math.floor(i / 6) * 12;
+                return (
+                    <group key={r.route} position={[x, 0, z]}
+                        onPointerDown={(e) => { e.stopPropagation(); window.location.assign(r.route); }}>
+                        <mesh position={[0, 3.4, 0]}>
+                            <torusGeometry args={[2.6, 0.18, 10, 36]} />
+                            <meshBasicMaterial color="#00ffff" transparent opacity={0.75} />
+                        </mesh>
+                        <Text font="/fonts/DejaVuSans.ttf" position={[0, 7.2, 0]} fontSize={0.85} color="#ffffff" anchorX="center" maxWidth={8}>
+                            {r.name.toUpperCase()}
+                        </Text>
+                    </group>
+                );
+            })}
+            {floorNum === 99 && <EternalFlame position={[0, 0, -8]} scale={1.35} label="HUB" />}
         </group>
     );
-};
+}
 
 export default function FloorLoader({ currentFloor, setCurrentFloor, isMobile }) {
     const [FloorComponent, setFloorComponent] = useState(null);
     const [hasError, setHasError] = useState(false);
+    const legacy = [1, 2, 3].includes(currentFloor);
 
     useEffect(() => {
-        if (currentFloor === 0) return; // Floor 0 is handled by Exterior.jsx
-        if (currentFloor === 4) return; // Floor 4 is a DOM game — page overlay owns it (a <div> inside the R3F Canvas cannot render, and it had no exit)
-
+        if (!legacy) return;
         let isMounted = true;
-        setFloorComponent(null);
-        setHasError(false);
-
-        // Attempt to dynamically import the target floor
+        setFloorComponent(null); setHasError(false);
         import(`./Floor${currentFloor}`)
-            .then((module) => {
-                if (isMounted) setFloorComponent(() => module.default);
-            })
-            .catch((err) => {
-                console.warn(`[SYSTEM LOG] Floor ${currentFloor} not found. Rerouting to construction void.`);
-                if (isMounted) setHasError(true);
-            });
-
+            .then((m) => { if (isMounted) setFloorComponent(() => m.default); })
+            .catch(() => { if (isMounted) setHasError(true); });
         return () => { isMounted = false; };
-    }, [currentFloor]);
+    }, [currentFloor, legacy]);
 
     if (currentFloor === 0 || currentFloor === 4) return null;
-    
-    // Failsafe Triggered
-    if (hasError) return <UnderConstructionFloor floorNum={currentFloor} />;
-    
-    // Still loading the file
-    if (!FloorComponent) return null; 
-
-    // File found, render the actual floor at elevation 0
+    if (!legacy) return <HallShell floorNum={currentFloor} />;
+    if (hasError) return <HallShell floorNum={currentFloor} />;
+    if (!FloorComponent) return null;
     return <FloorComponent elevation={0} isMobile={isMobile} setCurrentFloor={setCurrentFloor} />;
 }
