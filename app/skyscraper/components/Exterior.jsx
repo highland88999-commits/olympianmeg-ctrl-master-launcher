@@ -5,6 +5,7 @@ import { useVideoTexture, Clouds, Cloud, Text, Sparkles, Billboard } from '@reac
 import { useFrame } from '@react-three/fiber';
 
 import EternalFlame from './EternalFlame';
+import PlazaChristmasTree from './PlazaChristmasTree';
 import SignText from './SignText';
 import ProceduralRoads from './ProceduralRoads';
 import StreetLights from './StreetLights';
@@ -716,6 +717,10 @@ export default function Exterior({
             <TowerCrownBeacon />
 
             <EternalFlame position={[0, -479.9, 120]} />
+            {/* Merlin Dec 20 night: copy of our Christmas tree in
+                the plaza, left of the flame inside the spawn frame
+                (lib/skyscraper/plaza-tree.js placement law). */}
+            <PlazaChristmasTree />
             <CityNpcs />
             {/* Destination: the tower entrance reads from spawn. */}
             <SignText position={[0, -462, -4]} fontSize={5} color="#00f0ff">OMEGA TOWER</SignText>
