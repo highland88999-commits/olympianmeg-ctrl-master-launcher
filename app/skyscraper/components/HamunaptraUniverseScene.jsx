@@ -115,7 +115,7 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
     // 🚀 GAME STATE
     const [wave, setWave] = useState(1);
     const [kills, setKills] = useState(0);
-    const [anubisHp, setAnubisHp] = useState(100);
+    const [anubisHp, setAnubisHp] = useState(320); // boss tier (damage law)
     const [gameOver, setGameOver] = useState(false);
     const [gold, setGold] = useState(0);
     const [takenGold, setTakenGold] = useState(() => new Set());
@@ -193,7 +193,7 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
             const radius = 2000 + Math.random() * 600; // >=100m spawn law
             data.push({
                 active: isActive,
-                hp: 100,
+                hp: 60, // standard tier (damage law)
                 pos: new THREE.Vector3(Math.cos(angle) * radius, 0, Math.sin(angle) * radius),
                 vel: new THREE.Vector3(), shootAt: 2 + Math.random() * 3, strafe: Math.random() < 0.5 ? 1 : -1
             });
@@ -331,7 +331,7 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
     const damageMinion = (id, dmg) => {
         if (id !== undefined && enemies[id] && enemies[id].active) {
             enemies[id].hp -= dmg;
-            setLastHit({ name: 'Anubis Warrior', hp: Math.max(0, enemies[id].hp), maxHp: 100 });
+            setLastHit({ name: 'Anubis Warrior', hp: Math.max(0, enemies[id].hp), maxHp: 60 });
             if (enemies[id].hp <= 0) {
                 enemies[id].active = false;
                 // The Land of the Dead (Merlin, Nov 16 ~04:17): a
@@ -364,7 +364,7 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
         }
         return false;
     };
-    const hitMinion = (e) => { e.stopPropagation(); damageMinion(e.instanceId, 50); };
+    const hitMinion = (e) => { e.stopPropagation(); damageMinion(e.instanceId, 20); };
     // Hide every jackal part of a dead/not-yet-spawned warrior.
     const hideWarrior = (id) => {
         dummy.position.set(0, -1000, 0); dummy.rotation.set(0, 0, 0); dummy.updateMatrix();
@@ -383,7 +383,7 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
         if (wave === 3 && anubisHp > 0) {
             setAnubisHp(prev => {
                 const nhp = Math.max(0, prev - dmg);
-                setLastHit({ name: 'Anubis', hp: nhp, maxHp: 100 });
+                setLastHit({ name: 'Anubis', hp: nhp, maxHp: 320 });
                 if (nhp === 0) {
                     setGameOver(true); setWave(4);
                     const drop = dropForKill({ planet: 'hamunaptra', creatureId: 'anubis', boss: true });
@@ -396,7 +396,7 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
         }
         return false;
     };
-    const hitAnubis = (e) => { e.stopPropagation(); damageAnubis(10); };
+    const hitAnubis = (e) => { e.stopPropagation(); damageAnubis(20); };
 
     // Universal gun (Merlin, Dec 16 2026): the page's ATTACK orb
     // fires through here — nearest warrior in the facing cone takes
@@ -516,7 +516,7 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
         if (minionsRef.current && (wave === 1 || wave === 2)) {
             // Activate Wave 2
             if (wave === 2) {
-                for(let i=20; i<60; i++) { if (enemies[i].hp === 100) enemies[i].active = true; }
+                for(let i=20; i<60; i++) { if (enemies[i].hp === 60) enemies[i].active = true; }
             }
 
             enemies.forEach((enemy, i) => {
@@ -677,7 +677,7 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
                 <div style={{ color: '#fff', fontSize: '13px', letterSpacing: '1px', fontWeight: 'bold', background: 'rgba(16,10,2,0.82)', border: '1px solid rgba(212,175,55,0.55)', borderRadius: 12, padding: '6px 12px', maxWidth: 'min(340px,86vw)', margin: '0 auto' }}>
                     {wave === 1 && `WAVE 1: ANUBIS WARRIORS (${kills}/20)`}
                     {wave === 2 && `WAVE 2: THE ARMY (${kills}/60)`}
-                    {wave === 3 && <div style={{ color: '#ff5544' }}>ANUBIS HP: {anubisHp}/100</div>}
+                    {wave === 3 && <div style={{ color: '#ff5544' }}>ANUBIS HP: {anubisHp}/320</div>}
                     {wave === 4 && <div style={{ color: '#00ffaa' }}>THE CURSE IS BROKEN</div>}
                     <div style={{ color: '#ffd76a', marginTop: 2 }}>⛃ {gold} GOLD{gold < 225 ? ' · MORE HIDDEN IN THE PYRAMIDS' : ''}</div>
                     <div style={{ width: 170, margin: '5px auto 0' }}>

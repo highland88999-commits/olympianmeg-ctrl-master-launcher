@@ -38,6 +38,7 @@ import {
 import { getBackpackRecord, updateBackpack, useBackpack } from '@/lib/backpack/store';
 import { getPowerups } from '@/lib/powerups/store';
 import { damageMultiplier } from '@/lib/powerups/powerups';
+import { POWERUP_MULT_CAP } from '@/lib/combat/damage-law';
 
 export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}) {
   const backpackRecord = useBackpack();
@@ -107,6 +108,7 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}
       mag: c.magazine.mag,
       reloading: isReloading(c.magazine, now),
       hitFlash: Math.round(hitFlash(c) * 20) / 20,
+    damagePop: c.damagePop && Date.now() - c.damagePop.atMs < 900 ? c.damagePop : null,
       saber: saberSnap,
     };
     const json = JSON.stringify(snap);
@@ -153,14 +155,21 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}
     }
           // Cross-realm powerups: Damage Up / Ammo Cache multiply every
       // ATTACK realm's profile damage (Merlin Dec 20 2026).
-      const puMult = damageMultiplier(getPowerups());
+      const puMult = Math.min(POWERUP_MULT_CAP, damageMultiplier(getPowerups()));
       if (puMult !== 1 && fireProfile.damage) fireProfile = { ...fireProfile, damage: fireProfile.damage * puMult };
 let result = null;
     try {
       result = onFireRef.current ? onFireRef.current(fireProfile, c.aim.aiming, liveEntry) : null;
     } catch { result = null; }
     const hit = result === true || !!(result && result.hit);
-    if (hit) c.lastHitAt = c.time;
+    if (hit) {
+      c.lastHitAt = c.time;
+      // Damage number pop: hosts may report the landed amount
+      // ({hit, damage, killed}); fall back to the profile's.
+      const amount = result && Number.isFinite(result.damage)
+        ? Math.round(result.damage) : Math.round(fireProfile.damage || 0);
+      if (amount > 0) c.damagePop = { amount, killed: !!(result && result.killed), atMs: now };
+    }
     syncHud();
     return true;
   }, [syncHud]);
@@ -258,12 +267,21 @@ let result = null;
     c.lastFireAt = now;
     if (a.damageScale > 0 && onFireRef.current) {
       const liveProfile = combatProfile(liveEntry);
-      const fireProfile = saberScaledProfile(liveProfile, {
+      let fireProfile = saberScaledProfile(liveProfile, {
         scale: a.damageScale, rangeM: a.rangeM, coneRad: a.coneRad, kind: a.kind,
       });
+      // Powerup parity: abilities carry the same capped
+      // multiplier as FIRE (damage-law audit Dec 20).
+      const puMult = Math.min(POWERUP_MULT_CAP, damageMultiplier(getPowerups()));
+      if (puMult !== 1 && fireProfile.damage) fireProfile = { ...fireProfile, damage: fireProfile.damage * puMult };
       let result = null;
       try { result = onFireRef.current(fireProfile, c.aim.aiming, liveEntry); } catch { result = null; }
-      if (result === true || (result && result.hit)) c.lastHitAt = c.time;
+      if (result === true || (result && result.hit)) {
+        c.lastHitAt = c.time;
+        const amount = result && Number.isFinite(result.damage)
+          ? Math.round(result.damage) : Math.round(fireProfile.damage || 0);
+        if (amount > 0) c.damagePop = { amount, killed: !!(result && result.killed), atMs: now };
+      }
     }
     syncHud();
     return true;
@@ -349,6 +367,7 @@ export function combatHudProps(combat, anchor = {}) {
     magSize: COMBAT_NUMBERS.magSize,
     reloading: combat.hud.reloading,
     hitFlash: combat.hud.hitFlash,
+    damagePop: combat.hud.damagePop,
     canSwap: combat.weapons.length > 0,
     onToggleCombat: combat.toggle,
     onAimDown: combat.aimDown,

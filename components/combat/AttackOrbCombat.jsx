@@ -43,6 +43,7 @@ export default function AttackOrbCombat({
   magSize = 12,
   reloading = false,
   hitFlash = 0,
+  damagePop = null,
   canSwap = false,
   onToggleCombat,
   onAimDown,
@@ -105,6 +106,27 @@ export default function AttackOrbCombat({
         {flash > 0.05 ? '✕' : reticle}
       </div>
 
+      {/* Damage number — pops above the reticle on a landed hit,
+          gold + bigger on a kill. Pointer-transparent, clear of
+          the reticle glyph itself. */}
+      {damagePop && (
+        <div
+          aria-hidden="true"
+          data-testid="combat-damage-pop"
+          className="pointer-events-none absolute z-20"
+          style={{
+            left: '50%', top: 'calc(50% - 54px)',
+            transform: 'translateX(-50%)',
+            color: damagePop.killed ? GOLD : '#ffffff',
+            fontSize: damagePop.killed ? 26 : 20,
+            fontWeight: 900, lineHeight: 1,
+            textShadow: '0 2px 6px rgba(0,0,0,0.95), 0 0 14px rgba(255,106,60,0.55)',
+          }}
+        >
+          {damagePop.amount}{damagePop.killed ? ' ✕' : ''}
+        </div>
+      )}
+
       {/* Weapon + ammo pill — above the cluster, clear of the
           zombies pill and the stick. */}
       {showPill && (<div
@@ -120,9 +142,10 @@ export default function AttackOrbCombat({
         }}
       >
         {weaponName}
+        {` · ${profile ? Math.round(profile.damage) : 0} dmg`}
         {spendsAmmo
           ? (reloading ? ' · RELOADING…' : ` · ${mag}/${magSize}`)
-          : ` · ${profile ? profile.damage : 0} dmg`}
+          : ''}
         {aiming ? ' · AIMING' : ''}
         {saber ? ` · ${saber.style}${saber.guarding ? ' · GUARD' : ''}${saber.exhausted ? ' · WINDED' : ''}` : ''}
       </div>)}
