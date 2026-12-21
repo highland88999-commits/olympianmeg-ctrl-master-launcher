@@ -16,8 +16,9 @@ import { aphroPanel } from '@/components/aphrodite/ambience';
 import CharacterPicker from '@/components/characters/CharacterPicker';
 import ControlsCore from '@/components/world/ControlsCore';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import BackpackHud from '@/components/backpack/BackpackHud';
 import { useBackpack, updateBackpack } from '@/lib/backpack/store';
-import { equippedWeaponEntry, itemsOfKind, setActiveWeapon } from '@/lib/backpack/backpack';
+import { dinoIdOf, setDinoItemState, DINO_STATE_OUT, DINO_STATE_PACK } from '@/lib/earth2/breeding';
 
 // APHRODITE light touch (per directive): icon glyphs on the page-level
 // buttons + shared panel texture on the two modal panels. Nothing structural.
@@ -74,6 +75,25 @@ export default function OmegaTower() {
     const [showExcaliburModal, setShowExcaliburModal] = useState(false);
 
     const packRecord = useBackpack();
+    // Companions JOIN/dismiss (normal backpack): dinos already
+    // 'out' join the formation on entry; JOIN/DISMISS in the pack
+    // flips the record and the formation list together.
+    const [companions, setCompanions] = useState([]);
+    const companionsSeeded = useRef(false);
+    useEffect(() => {
+        if (companionsSeeded.current || !packRecord || !packRecord.items) return;
+        companionsSeeded.current = true;
+        setCompanions(packRecord.items.filter((it) => it.kind === 'dino' && it.meta && it.meta.state === 'out'));
+    }, [packRecord]);
+    const joinCompanion = (item) => {
+        updateBackpack((rec) => ({ ...rec, items: setDinoItemState(rec.items || [], dinoIdOf(item), DINO_STATE_OUT, undefined, true) }));
+        setCompanions((prev) => prev.some((c) => c.uid === item.uid) ? prev : [...prev, item]);
+        const c = document.querySelector('[aria-label="Close backpack"]'); if (c) c.click();
+    };
+    const dismissCompanion = (item) => {
+        updateBackpack((rec) => ({ ...rec, items: setDinoItemState(rec.items || [], dinoIdOf(item), DINO_STATE_PACK, undefined, false) }));
+        setCompanions((prev) => prev.filter((c) => c.uid !== item.uid));
+    };
     const [tunnelMode, setTunnelMode] = useState(null);
     const [activePlot, setActivePlot] = useState(null); 
     const [showMilesModal, setShowMilesModal] = useState(false);
@@ -175,46 +195,6 @@ export default function OmegaTower() {
             {/* Floating joystick gone (camera+bike round): the
                 shared ControlsCore owns the fixed stick now. */}
 
-            {isBackpackOpen && (
-                <div style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 'min(92vw, 560px)', height: 'min(78dvh, 640px)', backdropFilter: 'blur(10px)', zIndex: 6000, borderRadius: '12px', border: '2px solid #00f0ff', boxShadow: '0 0 50px rgba(0,240,255,0.2)', display: 'flex', flexDirection: 'column', padding: '20px', ...aphroPanel({ backgroundColor: 'rgba(8,3,10,0.95)' }) }}>
-                    <div style={{ paddingBottom: '15px', borderBottom: '1px solid #00f0ff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-                        <h2 style={{ color: '#00f0ff', margin: 0, fontSize: '20px', letterSpacing: '4px', textShadow: '1px 1px 0 #000, -1px -1px 0 #000', display: 'flex', alignItems: 'center', gap: 10 }}><AphroIcon name="backpack" size={22} /> NEURAL BACKPACK</h2>
-                        <OrbButton fn="close" accent="#ff00ff" size={56} ariaLabel="Close backpack" onClick={() => setIsBackpackOpen(false)}><OrbLabel>CLOSE</OrbLabel></OrbButton>
-                    </div>
-                    <div style={{ overflowY: 'auto', flex: 1, paddingRight: '4px' }}>
-                        {!user && <div style={{ color: '#88a0b5', fontSize: 12, marginBottom: 12 }}>Signed out — this is your device pack. Sign in and it follows your account.</div>}
-                        {(() => {
-                            const weapons = itemsOfKind(packRecord, 'weapon');
-                            const equipped = equippedWeaponEntry(packRecord);
-                            const others = (packRecord.items || []).filter((e) => e.kind !== 'weapon');
-                            if (!weapons.length && !others.length) return <div style={{ textAlign: 'center', color: '#88a0b5', padding: '40px 0', fontWeight: 'bold', letterSpacing: '2px' }}>BACKPACK EMPTY — earn gear in the realms and it lands here.</div>;
-                            return (<>
-                                {weapons.map((item) => {
-                                    const isEq = equipped && equipped.uid === item.uid;
-                                    return (
-                                    <div key={item.uid} style={{ display: 'flex', alignItems: 'center', gap: 12, background: 'rgba(0,0,0,0.6)', border: `1px solid ${isEq ? '#39ff14' : 'rgba(0,240,255,0.3)'}`, borderRadius: '10px', padding: '12px', marginBottom: 10 }}>
-                                        <div style={{ flex: 1, minWidth: 0 }}>
-                                            <div style={{ color: '#00f0ff', fontWeight: 'bold', fontSize: '0.9rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.name}</div>
-                                            <div style={{ color: '#88a0b5', fontSize: '0.75rem' }}>{isEq ? 'EQUIPPED' : 'Weapon'} · QTY {item.qty}</div>
-                                        </div>
-                                        <OrbButton fn="equip" accent={isEq ? '#39ff14' : '#00f0ff'} size={56} active={!!isEq}
-                                            ariaLabel={isEq ? `Unequip ${item.name}` : `Equip ${item.name}`}
-                                            onClick={() => updateBackpack((rec) => setActiveWeapon(rec, isEq ? null : item.uid, 'skyscraper'))}>
-                                            <OrbLabel>{isEq ? 'OFF' : 'EQUIP'}</OrbLabel>
-                                        </OrbButton>
-                                    </div>);
-                                })}
-                                {others.map((item) => (
-                                    <div key={item.uid} style={{ display: 'flex', justifyContent: 'space-between', background: 'rgba(0,0,0,0.45)', border: '1px solid rgba(0,240,255,0.18)', borderRadius: '10px', padding: '12px', marginBottom: 8, color: '#cfe8ff', fontSize: '0.85rem' }}>
-                                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.name}</span><span>×{item.qty}</span>
-                                    </div>
-                                ))}
-                            </>);
-                        })()}
-                    </div>
-                </div>
-            )}
-
             {!user && hasEntered && (
                 <div style={{ position: 'absolute', top: '84px', right: '14px', zIndex: 8000, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
                     <button aria-label="System login" onClick={() => setShowAuthModal(true)} style={{ width: 56, height: 56, borderRadius: '50%', background: 'rgba(0, 255, 255, 0.15)', border: '2px solid #00ffff', color: '#00ffff', cursor: 'pointer', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><AphroIcon name="user" size={20} /></button>
@@ -278,7 +258,6 @@ export default function OmegaTower() {
                     accent="#00f0ff"
                     onMove={(x, y) => { joyRef.current = { x, y }; }}
                     onJump={animState === 'DRIVING' ? undefined : () => { jumpRef.current = true; }}
-                    onOpenBackpack={() => setIsBackpackOpen(true)}
                     columnBottom={96}
                     hint="Drag to look • Ride the lightcycle"
                     fullscreen={isFullscreen}
@@ -295,6 +274,14 @@ export default function OmegaTower() {
                         </div>
                     )}
                 </ControlsCore>
+            )}
+
+            {hasEntered && (
+                <div style={{ position: 'absolute', right: 14, bottom: 'calc(228px + env(safe-area-inset-bottom))', zIndex: 8000 }}>
+                    <BackpackHud realm="skyscraper" realmLabel="the Omega Tower" combatApplies docked
+                        onDinoSummon={joinCompanion} onDinoRecall={dismissCompanion}
+                        onOpenChange={setIsBackpackOpen} />
+                </div>
             )}
 
             {showRestrictedModal && (
@@ -395,7 +382,7 @@ export default function OmegaTower() {
                 </div>
             )}
 
-            {hasEntered && <RadialMenu openPortalOverlay={setPortalUrl} openBackpack={setIsBackpackOpen} toggleMap={() => setIsMapOpen(!isMapOpen)} openSettings={setIsSettingsOpen} />}
+            {hasEntered && <RadialMenu openPortalOverlay={setPortalUrl} openBackpack={() => { const b = document.querySelector('[aria-label="Open backpack"]'); if (b) b.click(); }} toggleMap={() => setIsMapOpen(!isMapOpen)} openSettings={setIsSettingsOpen} />}
 
             <div style={{ position: 'absolute', inset: 0, zIndex: 0 }}>
                 {/* 🚀 Changed near plane to 0.1 to prevent logarithmicDepthBuffer crashing on mobile GPUs */}
@@ -416,7 +403,7 @@ export default function OmegaTower() {
                                 setShowRestrictedModal={setShowRestrictedModal}
                                 supabase={supabase} user={user}
                                 walkerCharacterId={walkerPick}
-                                joyRef={joyRef} jumpRef={jumpRef} onTunnelMode={setTunnelMode}
+                                joyRef={joyRef} jumpRef={jumpRef} onTunnelMode={setTunnelMode} companions={companions}
                             />
                         </Suspense>
                     </MapProvider>

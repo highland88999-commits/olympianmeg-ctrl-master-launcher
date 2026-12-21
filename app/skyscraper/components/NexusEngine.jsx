@@ -15,8 +15,9 @@ import GuidanceArrow from './GuidanceArrow';
 // step (full swipe = 180 degrees, 20/s finger tracking, 0.8/s
 // ease-back) replaces the bespoke document touch/mouse look.
 import { dragLookStep, dampDragLook, recenterLookOffset } from '@/lib/world/controls-core';
-import { lookOffsetFromHeading } from '@/lib/planet-walker';
-import { stickTargets, stepVelocity, steerYaw, isWallHitName, WALK_ACCEL, BIKE_ACCEL, BIKE_BRAKE, BIKE_MAX_SPEED } from '@/lib/skyscraper/movement';
+import { stickTargets, stepVelocity, steerYaw, isWallHitName, walkStep, WALK_ACCEL, BIKE_ACCEL, BIKE_BRAKE, BIKE_MAX_SPEED } from '@/lib/skyscraper/movement';
+import { companionFormationTarget, companionRenderLengthM } from '@/lib/earth2/breeding';
+import { EARTH2_MODEL_BY_SLUG } from '@/lib/earth2/models';
 import { tunnelCapture, tunnelFrame, tunnelStep } from '@/lib/skyscraper/tunnel';
 import { elevatorRideMs, elevatorArrivalPose, pullFactor, PULL_TIMEOUT_MS } from '@/lib/skyscraper/elevator';
 
@@ -128,7 +129,7 @@ export default function NexusEngine({
     currentFloor, setCurrentFloor, animState, setAnimState, controlMode, isMobile,
     hasEntered, isMapOpen, setIsMapOpen, isFreeRoam, isGhostMode, setActivePlot,
     inMilesRoom, setInMilesRoom, setShowMilesModal, setShowRestrictedModal,
-    isDead, supabase, user, walkerCharacterId, joyRef, jumpRef, onTunnelMode
+    isDead, supabase, user, walkerCharacterId, joyRef, jumpRef, onTunnelMode, companions = []
 }) {
     const { camera, scene, gl } = useThree();
     
@@ -156,6 +157,16 @@ export default function NexusEngine({
     const driveLookTargetRef = useRef({ yaw: 0, pitch: 0 });
     const driveLookCurrentRef = useRef({ yaw: 0, pitch: 0 });
     const hopRef = useRef({ y: 0, v: 0 }); // JUMP hop (FREE_ROAM only)
+    // Walking heading law: heading turns to movement, camera
+    // eases behind it; swipe-look is a temporary offset only.
+    const headingRef = useRef(0);
+    const walkAnchorRef = useRef({ anchorHeading: null, anchorRel: null });
+    const walkVelRef = useRef({ x: 0, z: 0 });
+    const walkModeRef = useRef('idle');
+    const lookOffsetTargetRef = useRef({ yaw: 0, pitch: 0 });
+    const lookOffsetCurrentRef = useRef({ yaw: 0, pitch: 0 });
+    const companionGroupRef = useRef();
+    const companionMeshesRef = useRef({});
     const prevFloorRef = useRef(currentFloor);
     const animStateRef = useRef(animState);
     animStateRef.current = animState;
@@ -353,9 +364,11 @@ export default function NexusEngine({
                 const dl = dragLookStep(driveLookTargetRef.current, dx, dy, w);
                 driveLookTargetRef.current = { yaw: Math.max(-0.65, Math.min(0.65, dl.yaw)), pitch: Math.max(-0.35, Math.min(0.35, dl.pitch)) };
             } else if (animStateRef.current === 'FREE_ROAM') {
-                const next = dragLookStep({ yaw: targetEuler.current.y, pitch: targetEuler.current.x }, dx, dy, w);
-                targetEuler.current.y = next.yaw;
-                targetEuler.current.x = next.pitch;
+                const next = dragLookStep(lookOffsetTargetRef.current, dx, dy, w);
+                lookOffsetTargetRef.current = {
+                    yaw: Math.max(-2.6, Math.min(2.6, next.yaw)),
+                    pitch: Math.max(-0.9, Math.min(0.9, next.pitch)),
+                };
             }
             lookDragRef.current = { x: e.clientX, y: e.clientY };
         };
@@ -464,7 +477,7 @@ export default function NexusEngine({
                 type: 'broadcast', event: 'player_move',
                 // WAVE 2: `char` carries our effective pick so peers
                 // embody us as our character (null = native capsule)
-                payload: { id: sessionToken, authId: user ? user.id : null, char: walkerCharRef.current || null, x: playerPos.current.x, y: playerPos.current.y, z: playerPos.current.z, ry: currentEuler.current.y }
+                payload: { id: sessionToken, authId: user ? user.id : null, char: walkerCharRef.current || null, x: playerPos.current.x, y: playerPos.current.y, z: playerPos.current.z, ry: headingRef.current }
             });
             lastBroadcast.current = Date.now();
         }
@@ -509,6 +522,9 @@ export default function NexusEngine({
                 playerPos.current.set(pose.player[0], pose.player[1], pose.player[2]);
                 targetEuler.current.set(0, pose.yaw, 0, 'YXZ');
                 currentEuler.current.set(0, pose.yaw, 0, 'YXZ');
+                headingRef.current = pose.yaw;
+                lookOffsetTargetRef.current = { yaw: 0, pitch: 0 };
+                lookOffsetCurrentRef.current = { yaw: 0, pitch: 0 };
                 targetCamPos.set(pose.camera[0], pose.camera[1], pose.camera[2]);
                 setAnimState('PUSHING_OUT');
             }
@@ -521,26 +537,21 @@ export default function NexusEngine({
         // angle toward the drag target at 20/s; after a drag-look,
         // ease the target back to the drag-start heading at 0.8/s.
         if (animState === 'FREE_ROAM') {
-            if (lookRecenterRef.current) {
-                const eased = recenterLookOffset(
-                    { yaw: lookOffsetFromHeading(targetEuler.current.y, lookAnchorRef.current.yaw), pitch: targetEuler.current.x - lookAnchorRef.current.pitch },
-                    dt
-                );
-                targetEuler.current.y = lookAnchorRef.current.yaw + eased.yaw;
-                targetEuler.current.x = lookAnchorRef.current.pitch + eased.pitch;
+            // Swipe-look offset eases back to heading on release.
+            if (lookRecenterRef.current && !lookDragRef.current) {
+                const eased = recenterLookOffset(lookOffsetTargetRef.current, dt);
+                lookOffsetTargetRef.current = eased;
                 if (Math.abs(eased.yaw) < 0.005 && Math.abs(eased.pitch) < 0.005) {
-                    targetEuler.current.y = lookAnchorRef.current.yaw;
-                    targetEuler.current.x = lookAnchorRef.current.pitch;
+                    lookOffsetTargetRef.current = { yaw: 0, pitch: 0 };
                     lookRecenterRef.current = false;
                 }
             }
-            const look = dampDragLook(
-                { yaw: currentEuler.current.y, pitch: currentEuler.current.x },
-                { yaw: targetEuler.current.y, pitch: targetEuler.current.x },
-                dt
+            lookOffsetCurrentRef.current = dampDragLook(
+                lookOffsetCurrentRef.current, lookOffsetTargetRef.current, dt
             );
-            currentEuler.current.y = look.yaw;
-            currentEuler.current.x = look.pitch;
+            currentEuler.current.y = headingRef.current + lookOffsetCurrentRef.current.yaw;
+            currentEuler.current.x = lookOffsetCurrentRef.current.pitch;
+            targetEuler.current.copy(currentEuler.current);
         }
 
         // Shared joystick (ControlsCore): the fixed stick feeds
@@ -556,11 +567,11 @@ export default function NexusEngine({
         if (hasEntered && !isDead && (animState === 'FREE_ROAM' || animState === 'DRIVING')) {
             const driving = animState === 'DRIVING';
             const t = stickTargets(joy, driving);
-            const accel = driving
-                ? (Math.abs(t.z) > Math.abs(velocity.current.z) ? BIKE_ACCEL : BIKE_BRAKE)
-                : WALK_ACCEL;
-            velocity.current.z = stepVelocity(velocity.current.z, t.z, accel, dt);
-            velocity.current.x = stepVelocity(velocity.current.x, t.x, WALK_ACCEL, dt);
+            if (driving) {
+                const accel = Math.abs(t.z) > Math.abs(velocity.current.z) ? BIKE_ACCEL : BIKE_BRAKE;
+                velocity.current.z = stepVelocity(velocity.current.z, t.z, accel, dt);
+                velocity.current.x = stepVelocity(velocity.current.x, t.x, WALK_ACCEL, dt);
+            }
             if (driving && Math.abs(t.steer) > 0.08) {
                 bikeSteer.current = steerYaw(bikeSteer.current, t.steer, dt);
             }
@@ -837,6 +848,9 @@ export default function NexusEngine({
                 const qRef = activeBike.current === 'underworld' ? underworldBikeQuat : bikeQuat;
                 
                 tempEuler.setFromQuaternion(qRef.current, 'YXZ');
+                headingRef.current = tempEuler.y;
+                lookOffsetTargetRef.current = { yaw: 0, pitch: 0 };
+                lookOffsetCurrentRef.current = { yaw: 0, pitch: 0 };
                 currentEuler.current.set(0, tempEuler.y, 0, 'YXZ');
                 targetEuler.current.copy(currentEuler.current);
 
@@ -845,13 +859,22 @@ export default function NexusEngine({
                 playerPos.current.set(pRef.current.x, targetNormalY, pRef.current.z);
             }
 
-            const eulerY = currentEuler.current.y;
-            vDir.set(-Math.sin(eulerY), 0, -Math.cos(eulerY)).normalize();
-            vRight.set(Math.cos(eulerY), 0, -Math.sin(eulerY)).normalize();
-            
-            // 🚀 MOVE PLAYER COORDINATES
-            playerPos.current.addScaledVector(vDir, velocity.current.z * dt);
-            playerPos.current.addScaledVector(vRight, velocity.current.x * dt);
+            // Walking law: heading turns smoothly to movement,
+            // camera auto-adjusts behind heading; stick down
+            // backpedals slower facing forward (no 180 flip).
+            const walked = walkStep(
+                { heading: headingRef.current, ...walkAnchorRef.current }, joy, dt
+            );
+            headingRef.current = walked.heading;
+            walkAnchorRef.current = { anchorHeading: walked.anchorHeading, anchorRel: walked.anchorRel };
+            walkModeRef.current = walked.mode;
+            const blend = 1 - Math.exp(-10 * dt);
+            walkVelRef.current.x += (walked.vx - walkVelRef.current.x) * blend;
+            walkVelRef.current.z += (walked.vz - walkVelRef.current.z) * blend;
+            playerPos.current.x += walkVelRef.current.x * dt;
+            playerPos.current.z += walkVelRef.current.z * dt;
+            currentEuler.current.y = headingRef.current + lookOffsetCurrentRef.current.yaw;
+            currentEuler.current.x = lookOffsetCurrentRef.current.pitch;
 
             if (currentFloor === 0) {
                 // ENDLESS (Wave 4, Nov 18, 2026): the old ±1950 box clamp
@@ -911,10 +934,7 @@ export default function NexusEngine({
             }
 
             // 🚀 ANIMATE THE AVATAR
-            if (Math.abs(velocity.current.z) > 0.35 || Math.abs(velocity.current.x) > 0.35) {
-                const moveAngle = Math.atan2(velocity.current.x, velocity.current.z);
-                playerEuler.current.y = eulerY + moveAngle;
-            }
+            playerEuler.current.y = headingRef.current;
 
             if (avatarWalkingRef.current) {
                 avatarWalkingRef.current.position.copy(playerPos.current);
@@ -934,8 +954,26 @@ export default function NexusEngine({
                 nativeAvatarRef.current.visible = !(selfHandle && selfHandle.isReady());
             }
             if (selfHandle && selfHandle.isReady()) {
-                const selfMoving = Math.abs(velocity.current.z) > 0.35 || Math.abs(velocity.current.x) > 0.35;
-                selfHandle.update(selfMoving ? 'walk' : 'idle', dt, state.clock.elapsedTime, { moveDir: selfMoving ? 1 : 0 });
+                const selfMoving = Math.hypot(walkVelRef.current.x, walkVelRef.current.z) > 0.35;
+                selfHandle.update(selfMoving ? 'walk' : 'idle', dt, state.clock.elapsedTime, { moveDir: walkModeRef.current === 'backpedal' ? -1 : 1 });
+            }
+
+            // Companions JOIN formation: side/back slots, never
+            // stacked in camera (Earth 2 formation law).
+            if (companionGroupRef.current) {
+                const groundY = currentFloor === 0 ? playerPos.current.y - 1.6 : 0;
+                companions.forEach((item, i) => {
+                    const mesh = companionMeshesRef.current[item.uid];
+                    if (!mesh) return;
+                    const species = item.meta && item.meta.species;
+                    const entry = species ? EARTH2_MODEL_BY_SLUG.get(species) : null;
+                    const len = companionRenderLengthM(1, entry ? entry.scaleM : 2, species);
+                    const target = companionFormationTarget(i, len, playerPos.current.x, playerPos.current.z, headingRef.current);
+                    mesh.position.x += (target.x - mesh.position.x) * (1 - Math.exp(-3 * dt));
+                    mesh.position.z += (target.z - mesh.position.z) * (1 - Math.exp(-3 * dt));
+                    mesh.position.y = groundY + Math.abs(Math.sin(state.clock.elapsedTime * 4 + i)) * 0.05;
+                    mesh.rotation.y = headingRef.current;
+                });
             }
 
             // 🚀 SMOOTH 3RD PERSON CAMERA TRAILING
@@ -950,6 +988,33 @@ export default function NexusEngine({
         }
 
     });
+
+    // Companion models: load each joined dino GLB once, scale
+    // to companion render length, fallback capsule while loading.
+    const [companionObjects, setCompanionObjects] = useState({});
+    useEffect(() => {
+        let cancelled = false;
+        companions.forEach((item) => {
+            if (companionObjects[item.uid]) return;
+            const species = item.meta && item.meta.species;
+            const entry = species ? EARTH2_MODEL_BY_SLUG.get(species) : null;
+            if (!entry || !entry.file) return;
+            import('three/examples/jsm/loaders/GLTFLoader.js').then(({ GLTFLoader }) => {
+                new GLTFLoader().load(entry.file, (gltf) => {
+                    if (cancelled) return;
+                    const obj = gltf.scene;
+                    const box = new THREE.Box3().setFromObject(obj);
+                    const size = new THREE.Vector3(); box.getSize(size);
+                    const len = companionRenderLengthM(1, entry.scaleM, species);
+                    const scale = len / Math.max(size.x, size.z, 0.001);
+                    obj.scale.setScalar(scale);
+                    obj.position.y = -box.min.y * scale;
+                    setCompanionObjects((prev) => prev[item.uid] ? prev : { ...prev, [item.uid]: obj });
+                }, undefined, () => {});
+            }).catch(() => {});
+        });
+        return () => { cancelled = true; };
+    }, [companions]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Floor-drop portal: the tap targets in the Exterior and the
     // walk-on trigger above share this one drop — teleport to the
@@ -1046,6 +1111,15 @@ export default function NexusEngine({
                 </group>
             )}
             
+            <group ref={companionGroupRef}>
+                {companions.map((item) => (
+                    <group key={item.uid} ref={(el) => { if (el) companionMeshesRef.current[item.uid] = el; }}>
+                        {companionObjects[item.uid]
+                            ? <primitive object={companionObjects[item.uid]} />
+                            : <mesh position={[0, 0.6, 0]}><capsuleGeometry args={[0.3, 0.8, 4, 8]} /><meshStandardMaterial color="#7ee787" emissive="#1d5c2e" emissiveIntensity={0.4} /></mesh>}
+                    </group>
+                ))}
+            </group>
             <FloorLoader currentFloor={currentFloor} setCurrentFloor={setCurrentFloor} isMobile={isMobile} />
             {isMapOpen && currentFloor === 0 && <MiniMap onClose={() => setIsMapOpen(false)} />}
         </>

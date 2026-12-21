@@ -166,13 +166,24 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
   const eggHatch = useEggHatch({});
   const hatchEgg = onEggHatch || eggHatch.hatch;
   const equipped = equippedWeaponEntry(record);
-  const weapons = itemsOfKind(record, 'weapon');
+  const weaponsAll = itemsOfKind(record, 'weapon');
   const saber = lightsaberEntry(record);
   const totalQty = record.items.reduce((n, e) => n + e.qty, 0);
   // The selected orb for head / chain / Other rows (tap to
   // select -> the row's detail opens; weapons and dinos use
   // their own state — equipped / out — as their selection).
   const [selectedUid, setSelectedUid] = useState(null);
+  const [packQuery, setPackQuery] = useState('');
+  const [packCategory, setPackCategory] = useState('all');
+  const q = packQuery.trim().toLowerCase();
+  const matchesPack = (entry, category) => {
+    if (packCategory !== 'all' && packCategory !== category) return false;
+    if (!q) return true;
+    return `${entry.name || ''} ${entry.kind || ''} ${entry.meta && entry.meta.species ? entry.meta.species : ''}`.toLowerCase().includes(q);
+  };
+  const categoryOfKind = (kind) => kind === 'dino' ? 'companions'
+    : (kind === 'material' || kind === 'consumable') ? 'resources' : 'gear';
+  const weapons = weaponsAll.filter((w) => matchesPack(w, 'weapons'));
   // COLD-EGG DELETE (Merlin, 2026-11-17): a cold egg will never
   // hatch and the pack had no way to clear it — it sat in the
   // pack forever. A cold egg's row carries a small trash button:
@@ -572,6 +583,21 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
               <div style={{ opacity: 0.85, fontSize: 12, marginTop: 4 }}>{combatNote}</div>
             </div>
 
+            <div style={{ marginTop: 12 }}>
+              <input value={packQuery} onChange={(e) => setPackQuery(e.target.value)}
+                placeholder="Search backpack…" aria-label="Search backpack"
+                style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 999, border: '1px solid rgba(255,217,138,0.55)', background: 'rgba(0,0,0,0.55)', color: '#fff', fontSize: 14 }} />
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+                {[['all','All'],['weapons','Weapons'],['companions','Companions'],['resources','Resources'],['gear','Gear']].map(([id,label]) => (
+                  <button key={id} type="button" aria-pressed={packCategory===id} onClick={() => setPackCategory(id)}
+                    style={{ minHeight: 36, padding: '6px 12px', borderRadius: 999, cursor: 'pointer', fontWeight: 700, fontSize: 12,
+                      border: '1px solid rgba(255,217,138,0.65)',
+                      background: packCategory===id ? '#d8b25c' : 'rgba(0,0,0,0.5)',
+                      color: packCategory===id ? '#1a1426' : '#ffd98a' }}>{label}</button>
+                ))}
+              </div>
+            </div>
+
             {/* Lightsaber slot (Merlin, 2026-10-24): before the user
                 owns a saber this is a link to the crystal forge —
                 the Kyber Smith's commissions on the forge
@@ -579,7 +605,7 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                 created it lives here in place of the link, with the
                 same Equip behaviour as any other weapon. Flow layout,
                 no overlap. */}
-            <div style={{ fontSize: 13, marginTop: 10, padding: '0.5rem 0.7rem', borderRadius: 10, backgroundImage: `linear-gradient(135deg, rgba(6,12,20,0.72), rgba(6,12,20,0.86)), url(${PACK_CARD_SABER})`, backgroundSize: 'cover', backgroundPosition: 'center', border: '1px solid rgba(103,232,249,0.35)' }}>
+            {matchesPack(saber || { name: 'Lightsaber' }, 'weapons') && (<div style={{ fontSize: 13, marginTop: 10, padding: '0.5rem 0.7rem', borderRadius: 10, backgroundImage: `linear-gradient(135deg, rgba(6,12,20,0.72), rgba(6,12,20,0.86)), url(${PACK_CARD_SABER})`, backgroundSize: 'cover', backgroundPosition: 'center', border: '1px solid rgba(103,232,249,0.35)' }}>
               <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
                 <PackImg src={PACK_ICON.saberHilt} size={26} /> Lightsaber
               </div>
@@ -616,18 +642,18 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                   <span style={{ opacity: 0.7 }}> at the lightsaber forge</span>
                 </div>
               )}
-            </div>
+            </div>)}
 
             {/* Portal Gun (Merlin, 2026-11-13): earned at 10 portals,
                 fired from the pack — the same card rides in the
                 profile pack. Firing closes this panel first. */}
-            <PortalGunCard onClosePanel={() => setOpen(false)} />
+            {matchesPack({ name: 'Portal Gun' }, 'weapons') && <PortalGunCard onClosePanel={() => setOpen(false)} />}
 
             <PackDivider />
             <div style={{ fontWeight: 700, fontSize: 13, marginTop: 10, display: 'flex', alignItems: 'center', gap: 8 }}>
               <KindIcon kind="weapon" /> Weapons
             </div>
-            {weapons.length === 0 && (
+            {(packCategory === 'all' || packCategory === 'weapons') && weapons.length === 0 && !q && (
               <div style={{ fontSize: 13, opacity: 0.85, marginTop: 6 }}>
                 <EmptySlot label="No weapons yet — the Weapons Forge awaits." />
               </div>
@@ -671,7 +697,7 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
             })}
 
             {KIND_GROUPS.map((g) => {
-              const items = itemsOfKind(record, g.kind);
+              const items = itemsOfKind(record, g.kind).filter((it) => matchesPack(it, categoryOfKind(g.kind)));
               if (items.length === 0) return null;
               return (
                 <div key={g.kind} style={{ marginTop: 10 }}>
@@ -700,9 +726,9 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                         ? ' — in your pack · travels with you'
                         : ' — in your pack';
                     const dinoHint = dinoAction === 'summon'
-                      ? ' · tap to summon'
+                      ? ' · tap JOIN to bring them with you'
                       : dinoAction === 'recall'
-                        ? ' · tap to send to pack'
+                        ? ' · tap DISMISS to send to pack'
                         : '';
                     // EGG HATCH (Merlin, 2026-11-14): the user
                     // taps the egg in the backpack and it hatches
@@ -735,8 +761,8 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                     // at a merchant.
                     const selectable = it.kind === 'medusa-head' || it.kind === 'flaming-chain' || it.kind === 'ring' || it.kind === 'tool' || it.kind === 'other';
                     const selected = selectable && selectedUid === it.uid;
-                    const orbLabel = dinoAction === 'summon' ? `Summon ${it.name}`
-                      : dinoAction === 'recall' ? `Send ${it.name} to pack`
+                    const orbLabel = dinoAction === 'summon' ? `JOIN — ${it.name} joins you`
+                      : dinoAction === 'recall' ? `DISMISS — ${it.name} returns to pack`
                       : eggAction === 'hatch' ? `Hatch ${it.name}`
                       : selectable ? `Select ${it.name}` : null;
                     const onOrb = dinoAction === 'summon' ? () => onDinoSummon(it)
@@ -745,7 +771,7 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                       : selectable ? () => setSelectedUid(selected ? null : it.uid) : undefined;
                     return (
                       <div key={it.uid} style={{
-                        display: 'flex', alignItems: 'center', gap: 6, fontSize: 13,
+                        display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, minWidth: 0, overflowWrap: 'anywhere',
                         padding: '0.4rem 0.55rem', marginTop: 6, borderRadius: 14,
                         background: selected
                           ? 'linear-gradient(135deg, rgba(216,178,92,0.26), rgba(192,132,252,0.14))'
@@ -761,7 +787,7 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                         )}
                         <ItemIcon entry={it} size={34} coldEgg={isColdEgg} isEgg={isEgg} />
                         <span style={{ opacity: 0.85, flex: 1, minWidth: 0, ...(rowAction ? { color: '#6ee7b7', fontWeight: 700 } : {}) }}>
-                          {it.name}{isDino || it.kind === 'memory-orb' ? '' : ` × ${it.qty}`}
+                          {dinoAction === 'summon' ? 'JOIN · ' : dinoAction === 'recall' ? 'DISMISS · ' : ''}{it.name}{isDino || it.kind === 'memory-orb' ? '' : ` × ${it.qty}`}
                           {isDino && <span style={{ display: 'block', fontSize: 11, opacity: 0.7 }}>{dinoNote}{dinoHint}</span>}
                           {it.kind === 'memory-orb' && memoryOrbByline(it) && <span style={{ display: 'block', fontSize: 11, opacity: 0.7 }}>{memoryOrbByline(it)}</span>}
                           {isEgg && eggAction && <span style={{ fontSize: 11, opacity: 0.7 }}>{eggHint}</span>}

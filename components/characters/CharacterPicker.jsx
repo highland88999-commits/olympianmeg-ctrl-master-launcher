@@ -207,13 +207,25 @@ export default function CharacterPicker({ surface, onPick, accent = '#ffffff', s
             background: 'rgba(8,9,13,0.94)', border: `1px solid ${border}`,
             borderRadius: 12, padding: 10,
           } : {
-            position: 'absolute', top: 'calc(100% + 8px)', right: 0,
-            width: 'min(330px, 86vw)', maxHeight: '52vh', overflowY: 'auto',
-            background: 'rgba(8,9,13,0.94)', border: `1px solid ${border}`,
-            borderRadius: 12, padding: 10,
+            // Viewport-safe sheet (Merlin Dec 20: selection went
+            // off screen — orb hosts sit at the left edge and a
+            // right-anchored panel painted past it). Fixed,
+            // centred, safe-area bounded, scrolls inside.
+            position: 'fixed', left: '50%', top: '50%',
+            transform: 'translate(-50%, -50%)', zIndex: 9000,
+            width: 'min(360px, calc(100vw - 24px))',
+            maxHeight: 'calc(100dvh - 48px)', overflowY: 'auto',
+            overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch',
+            background: 'rgba(8,9,13,0.97)', border: `1px solid ${border}`,
+            borderRadius: 16, padding: 12,
             boxShadow: '0 12px 32px rgba(0,0,0,0.55)',
           }}
         >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <span style={{ fontWeight: 800, letterSpacing: 2, fontSize: 13, color: accent }}>CHARACTER</span>
+            <button type="button" aria-label="Close character selection" onClick={() => setOpen(false)}
+              style={{ width: 44, height: 44, borderRadius: '50%', border: `2px solid ${border}`, background: 'rgba(0,0,0,0.7)', color: '#fff', cursor: 'pointer', fontWeight: 800 }}>✕</button>
+          </div>
           <button
             type="button"
             onClick={() => choose(null)}
@@ -241,7 +253,7 @@ export default function CharacterPicker({ surface, onPick, accent = '#ffffff', s
           </button>
 
           <div style={{
-            display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(76px, 1fr))', gap: 6,
+            display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6,
           }}>
             {listEmbodiments().map((e) => (
               <CharacterToken
