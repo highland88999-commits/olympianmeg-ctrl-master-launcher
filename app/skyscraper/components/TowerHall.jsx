@@ -1,0 +1,88 @@
+'use client';
+import React, { useState } from 'react';
+import { Text, useTexture, Sparkles } from '@react-three/drei';
+import EternalFlame from './EternalFlame';
+import { hallTheme, hallPortals } from '@/lib/skyscraper/tower-halls';
+import { isUnderConstruction } from '@/lib/skyscraper/tower-directory';
+
+// Phase 2 themed hall shell. ONE hall loaded at a time.
+// Wraps from catalog: god sky/ground/centrepiece, world wrap,
+// suite wrap — mirrored repeat. Signage glowing wrapped banner
+// behind name letters. Portal frames = rooms + domain doors,
+// portal-out to existing routes, never embed worlds.
+export default function TowerHall({ floorNum }) {
+    const t = hallTheme(floorNum);
+    const portals = hallPortals(floorNum);
+    const [sky, ground, centre] = useTexture([t.sky, t.ground, t.centre]);
+    const [guideSays, setGuideSays] = useState(false);
+    [sky, ground, centre].forEach((tex) => { tex.wrapS = tex.wrapT = 1000; tex.repeat.set(2, 2); tex.needsUpdate = true; });
+    return (
+        <group>
+            <mesh rotation-x={-Math.PI / 2} position-y={0}>
+                <planeGeometry args={[64, 64]} />
+                <meshStandardMaterial map={ground} roughness={0.8} />
+            </mesh>
+            <mesh position={[0, 14, -30]}>
+                <planeGeometry args={[64, 28]} />
+                <meshBasicMaterial map={sky} />
+            </mesh>
+            {/* wrapped glowing signage banner + name letters */}
+            <mesh position={[0, 10.4, -29.4]}>
+                <planeGeometry args={[44, 7]} />
+                <meshBasicMaterial map={centre} transparent opacity={0.55} />
+            </mesh>
+            <Text font="/fonts/DejaVuSans.ttf" position={[0, 12.2, -29]} fontSize={2.6} color={t.accent}
+                anchorX="center" outlineWidth={0.08} outlineColor="#000000">
+                {floorNum === 100 ? "MILES' PLANET" : `FLOOR ${floorNum} · ${t.name.toUpperCase()}`}
+            </Text>
+            <Text font="/fonts/DejaVuSans.ttf" position={[0, 8.6, -29]} fontSize={1.05} color="#ffffff" anchorX="center"
+                outlineWidth={0.04} outlineColor="#000000">
+                {floorNum === 100 ? 'TOP FLOOR · INHERITANCE FLOOR · CONTENT BY MERLIN'
+                    : isUnderConstruction(floorNum) ? 'UNDER CONSTRUCTION · DIRECTORY STILL WORKS'
+                    : t.kind === 'god' ? 'GATEWAY HALL · REALM PORTAL + DOMAIN DOORS'
+                    : t.kind === 'world' ? 'WORLD FLOOR · CENTRE PORTAL ENTERS THE WORLD'
+                    : 'SUITE HALL · ROOMS RING THE HALL · DIRECTORY RETURNS YOU'}
+            </Text>
+            <Sparkles count={60} scale={[50, 16, 40]} position={[0, 8, -10]} size={2.2} speed={0.35} color={t.accent} />
+            {portals.map((r, i) => {
+                const x = -22 + (i % 6) * 8.8;
+                const z = -14 + Math.floor(i / 6) * 12;
+                const centrePortal = i === 0 && (t.kind === 'god' || t.kind === 'world');
+                return (
+                    <group key={r.route} position={[centrePortal ? 0 : x, 0, centrePortal ? -20 : z]}
+                        onPointerDown={(e) => { e.stopPropagation(); window.location.assign(r.route); }}>
+                        <mesh position={[0, 3.6, 0]}>
+                            <torusGeometry args={[centrePortal ? 3.6 : 2.6, 0.2, 10, 40]} />
+                            <meshBasicMaterial color={t.accent} transparent opacity={0.9} />
+                        </mesh>
+                        <mesh position={[0, 3.6, -0.1]}>
+                            <circleGeometry args={[centrePortal ? 3.4 : 2.45, 36]} />
+                            <meshBasicMaterial map={centre} transparent opacity={0.5} />
+                        </mesh>
+                        <Text font="/fonts/DejaVuSans.ttf" position={[0, centrePortal ? 8.4 : 7.2, 0]} fontSize={0.85}
+                            color="#ffffff" anchorX="center" maxWidth={8.4} outlineWidth={0.035} outlineColor="#000000">
+                            {r.name.toUpperCase()}
+                        </Text>
+                    </group>
+                );
+            })}
+            {/* guide NPC — tap for guidance line */}
+            <group position={[14, 0, 8]} onPointerDown={(e) => { e.stopPropagation(); setGuideSays((v) => !v); }}>
+                <mesh position={[0, 1.5, 0]}><capsuleGeometry args={[0.55, 1.5, 6, 14]} />
+                    <meshStandardMaterial color="#141824" emissive={t.accent} emissiveIntensity={0.35} /></mesh>
+                <mesh position={[0, 3.15, 0]}><sphereGeometry args={[0.42, 20, 16]} />
+                    <meshStandardMaterial color="#e8c39a" emissive={t.accent} emissiveIntensity={0.15} /></mesh>
+                <Text font="/fonts/DejaVuSans.ttf" position={[0, 4.15, 0]} fontSize={0.7} color={t.accent} anchorX="center">
+                    {t.guide.toUpperCase()}
+                </Text>
+                {guideSays && (
+                    <Text font="/fonts/DejaVuSans.ttf" position={[0, 5.6, 0]} fontSize={0.72} color="#ffffff"
+                        anchorX="center" maxWidth={17} outlineWidth={0.035} outlineColor="#000000">
+                        {t.guideLine}
+                    </Text>
+                )}
+            </group>
+            {floorNum === 99 && <EternalFlame position={[0, 0, -8]} scale={1.35} label="HUB" />}
+        </group>
+    );
+}
