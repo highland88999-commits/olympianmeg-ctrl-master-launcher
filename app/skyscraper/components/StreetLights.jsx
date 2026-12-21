@@ -1,11 +1,14 @@
 'use client';
 import React, { useRef, useLayoutEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { tileMaterial } from './GridDressing';
 
+// Street lamps: post + plinth base + glowing bulb head. The blue
+// orbs in footage are the lamp bulbs — plinth grounds each post so
+// it reads as a lamp, never a floating orb.
 export default function StreetLights({ gridSize = 40, blockSize = 100 }) {
     const postRef = useRef();
     const bulbRef = useRef();
+    const baseRef = useRef();
 
     const { lightCount, positions } = useMemo(() => {
         const pos = [];
@@ -28,7 +31,7 @@ export default function StreetLights({ gridSize = 40, blockSize = 100 }) {
     }, [gridSize, blockSize]);
 
     useLayoutEffect(() => {
-        if (!postRef.current || !bulbRef.current) return;
+        if (!postRef.current || !bulbRef.current || !baseRef.current) return;
         const dummy = new THREE.Object3D();
         
         positions.forEach((pos, i) => {
@@ -41,10 +44,14 @@ export default function StreetLights({ gridSize = 40, blockSize = 100 }) {
             dummy.position.set(pos.x, 12.5, pos.z);
             dummy.updateMatrix();
             bulbRef.current.setMatrixAt(i, dummy.matrix);
+            dummy.position.set(pos.x, 0.35, pos.z);
+            dummy.updateMatrix();
+            baseRef.current.setMatrixAt(i, dummy.matrix);
         });
         
         postRef.current.instanceMatrix.needsUpdate = true;
         bulbRef.current.instanceMatrix.needsUpdate = true;
+        baseRef.current.instanceMatrix.needsUpdate = true;
     }, [positions]);
 
     return (
@@ -52,13 +59,18 @@ export default function StreetLights({ gridSize = 40, blockSize = 100 }) {
             {/* Draw Call 1: All metal posts */}
             <instancedMesh ref={postRef} args={[null, null, lightCount]}>
                 <cylinderGeometry args={[0.2, 0.4, 12, 8]} />
-                <primitive object={tileMaterial('structures', { repeatX: 1, repeatY: 3 })} attach="material" />
+                <meshStandardMaterial color="#1a222c" metalness={0.8} roughness={0.3} emissive="#00ffff" emissiveIntensity={0.06} />
             </instancedMesh>
             
-            {/* Draw Call 2: All glowing neon bulbs */}
+            <instancedMesh ref={baseRef} args={[null, null, lightCount]}>
+                <cylinderGeometry args={[0.9, 1.1, 0.7, 12]} />
+                <meshStandardMaterial color="#1a222c" metalness={0.8} roughness={0.3} emissive="#00ffff" emissiveIntensity={0.35} />
+            </instancedMesh>
+            {/* Draw Call 3: All glowing neon bulbs */}
             <instancedMesh ref={bulbRef} args={[null, null, lightCount]}>
                 <sphereGeometry args={[0.55, 12, 12]} />
-                <primitive object={tileMaterial('lamps', { repeatX: 1, repeatY: 1 })} attach="material" />
+                {/* Emissive basic material interacts perfectly with the Bloom post-processor */}
+                <meshBasicMaterial color="#00ffff" />
             </instancedMesh>
         </group>
     );

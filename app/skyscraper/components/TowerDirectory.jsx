@@ -20,11 +20,11 @@ export default function TowerDirectory({ currentFloor, setCurrentFloor, setAnimS
   };
   const ride = (floor) => { setOpen(false); if (floor !== currentFloor) { setCurrentFloor(floor); setAnimState('ELEVATOR_MOVING'); } };
   return (<>
-    <div style={{ position: 'absolute', top: 84, left: 14, zIndex: 8000 }}>
-      <OrbButton fn="map" accent="#ffaa00" size={64} ariaLabel="Tower directory, search every program" onClick={() => setOpen(true)}><OrbLabel fontSize={7.5}>DIRECTORY</OrbLabel></OrbButton>
+    <div style={{ position: 'absolute', top: 150, left: 14, zIndex: 8000 }}>
+      <OrbButton fn="map" accent="#ffaa00" size={56} ariaLabel="Tower directory, search every program" onClick={() => setOpen(true)}><OrbLabel>DIRECTORY</OrbLabel></OrbButton>
     </div>
     {currentFloor > 0 && (
-      <div aria-label={`Minimap floor ${currentFloor} ${floorName(currentFloor)}`} style={{ position: 'absolute', top: 150, left: 14, zIndex: 8000, width: 92, height: 92, borderRadius: '50%', border: `2px solid ${hallTheme(currentFloor).accent}`, background: 'rgba(5,5,12,0.82)', overflow: 'hidden' }}>
+      <div aria-label={`Minimap floor ${currentFloor} ${floorName(currentFloor)}`} style={{ position: 'absolute', top: 216, left: 14, zIndex: 8000, width: 92, height: 92, borderRadius: '50%', border: `2px solid ${hallTheme(currentFloor).accent}`, background: 'rgba(5,5,12,0.82)', overflow: 'hidden' }}>
         {hallMinimap(currentFloor).map((pt) => (
           <button key={pt.route} aria-label={`Go to ${pt.name}`} title={pt.name} onClick={() => go(pt)}
             style={{ position: 'absolute', left: `${50 + pt.x * 1.35}%`, top: `${50 + pt.z * 1.35}%`, width: 9, height: 9, borderRadius: '50%', border: 'none', background: hallTheme(currentFloor).accent, transform: 'translate(-50%,-50%)', cursor: 'pointer', padding: 0 }} />
@@ -32,7 +32,7 @@ export default function TowerDirectory({ currentFloor, setCurrentFloor, setAnimS
         <div style={{ position: 'absolute', bottom: 7, width: '100%', textAlign: 'center', color: '#fff', fontSize: 9, letterSpacing: 1 }}>F{currentFloor} MAP</div>
       </div>)}
     {currentFloor > 0 && (
-      <div style={{ position: 'absolute', top: 252, left: 14, zIndex: 8000 }}>
+      <div style={{ position: 'absolute', top: 318, left: 14, zIndex: 8000 }}>
         <OrbButton fn="home" accent="#39ff14" size={56} ariaLabel="Return to lobby" onClick={() => ride(0)}><OrbLabel>LOBBY</OrbLabel></OrbButton>
       </div>)}
     {open && (

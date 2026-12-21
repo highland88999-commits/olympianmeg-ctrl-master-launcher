@@ -111,7 +111,7 @@ const Lightcycle = memo(({ bikeRef, onMount, color, animState, isActive, riderHo
             )
         )}
 
-        {animState !== 'DRIVING' && (
+        {animState !== 'DRIVING' && isActive && (
             <Html position={[1.9, 2.4, 0]} center zIndexRange={[100, 0]}>
                 {/* MOUNT is a plain circle orb (orb law), wearing
                     the shared tron-mount face — the old rectangle
@@ -1007,6 +1007,7 @@ export default function NexusEngine({
             // Camera never below the walker's ground plane.
             const camFloorY = (currentFloor === 0 ? playerPos.current.y : 0) + 0.4;
             if (camera.position.y < camFloorY) camera.position.y = camFloorY;
+            if (currentFloor === 0 && !isGhostMode) applySkyscraperCollision(camera);
         }
 
     });
