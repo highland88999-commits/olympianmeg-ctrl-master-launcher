@@ -19,6 +19,7 @@ import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import BackpackHud from '@/components/backpack/BackpackHud';
 import { useBackpack, updateBackpack } from '@/lib/backpack/store';
 import { normalizeBackMode, BACK_MODE_STORAGE_KEY } from '@/lib/skyscraper/movement';
+import { BACKPACK_AD_OPT_IN_KEY, backpackAdsOptedIn } from '@/lib/billboards/ad-surfaces';
 import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { useCombatMode, combatHudProps } from '@/components/combat/useCombatMode';
 import { nextCombo, builtinWeaponFor, isBuiltinStrike, builtinStrikeDamage, handlingProfile } from '@/lib/combat/martial-arts';
@@ -94,6 +95,20 @@ export default function OmegaTower() {
             }
         }).catch(() => {});
     }, []);
+    // Backpack ad panel opt-in (Merlin Dec 21): wearer
+    // chooses; default OFF shows the Olympus house panel.
+    const [backpackAdsOptIn, setBackpackAdsOptIn] = useState(false);
+    useEffect(() => {
+        try { setBackpackAdsOptIn(backpackAdsOptedIn(localStorage.getItem(BACKPACK_AD_OPT_IN_KEY))); } catch { /* optional */ }
+        loadAccountSync('preferences').then((data) => {
+            if (data && typeof data.backpackAdsOptIn === 'boolean') setBackpackAdsOptIn(data.backpackAdsOptIn);
+        }).catch(() => {});
+    }, []);
+    const chooseBackpackAds = (on) => {
+        setBackpackAdsOptIn(on);
+        try { localStorage.setItem(BACKPACK_AD_OPT_IN_KEY, on ? '1' : '0'); } catch { /* ignore */ }
+        saveAccountSync('preferences', { backpackAdsOptIn: on });
+    };
     const chooseBackMode = (m) => {
         const mode = normalizeBackMode(m);
         setBackMode(mode);
@@ -477,6 +492,11 @@ export default function OmegaTower() {
                         <OrbButton fn="orbit" accent="#00ffff" size={72} active={backMode === 'turn-run'} ariaLabel="Walking backwards: turn and run" onClick={() => chooseBackMode('turn-run')}><OrbLabel>TURN &amp; RUN</OrbLabel></OrbButton>
                         <OrbButton fn="ghost" accent="#ffaa00" size={72} active={backMode === 'backpedal'} ariaLabel="Walking backwards: backpedal facing forward" onClick={() => chooseBackMode('backpedal')}><OrbLabel>BACKPEDAL</OrbLabel></OrbButton>
                     </div>
+                    <p style={{ color: '#88a0b5', fontSize: 12, textAlign: 'center', marginTop: 16 }}>Backpack display ads (your back panel carries advertiser creative only if you opt in):</p>
+                    <div style={{ display: 'flex', gap: 18, justifyContent: 'center', flexWrap: 'wrap' }}>
+                        <OrbButton fn="orbit" accent="#00ffff" size={72} active={backpackAdsOptIn} ariaLabel="Backpack ads on" onClick={() => chooseBackpackAds(true)}><OrbLabel>ADS ON</OrbLabel></OrbButton>
+                        <OrbButton fn="ghost" accent="#ffaa00" size={72} active={!backpackAdsOptIn} ariaLabel="Backpack ads off" onClick={() => chooseBackpackAds(false)}><OrbLabel>ADS OFF</OrbLabel></OrbButton>
+                    </div>
                     <p style={{ color: '#88a0b5', fontSize: 12, textAlign: 'center', marginTop: 16 }}>GRID locks the lightcycle to the city grid. GHOST drops you to the underworld. LITE/FULL is graphics quality. TURN &amp; RUN turns your character around; BACKPEDAL walks backwards facing forward. Saved on this device and your account.</p>
                 </div>
             )}
@@ -662,7 +682,7 @@ export default function OmegaTower() {
                                 joyRef={joyRef} jumpRef={jumpRef} onTunnelMode={setTunnelMode} companions={companions} backMode={backMode}
                                 speedMult={speedMult} onCollectSuperSpeed={collectSuperSpeedOrb} superSpeedReadyAt={ssReadyAt}
                                 combatVisualRef={combatVisualRef} dummies={currentFloor === 0 ? dummies : []}
-                                strikeEffects={strikeEffects} dustEffects={thanosSnap.dustEffects} engineStateRef={engineStateRef} onPortalTransport={startPortalTransport} furyHunt={furyHunt} onDragonKill={onDragonKill} onJumpStreak={(n) => setJumpStreak(n)}
+                                strikeEffects={strikeEffects} dustEffects={thanosSnap.dustEffects} engineStateRef={engineStateRef} onPortalTransport={startPortalTransport} furyHunt={furyHunt} onDragonKill={onDragonKill} onJumpStreak={(n) => setJumpStreak(n)} backpackAdsOptIn={backpackAdsOptIn}
                             />
                         </Suspense>
                     </MapProvider>

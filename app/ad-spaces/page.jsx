@@ -41,6 +41,7 @@ import { manifestHoldings } from '@/lib/billboards/overrides';
 import { SIZE_NOTICE, checkCreativeFit, fitRejectMessage, probeCreativeDimensions } from '@/lib/billboards/creative-fit';
 import { GOD_MENUS } from '@/lib/god-menus';
 import { adSpacesWrapStyle } from '@/lib/billboards/wraps';
+import { adSurfaceInventory } from '@/lib/billboards/ad-surfaces';
 
 const DRAFT_KEY = 'olympus.adSpacesDrafts.v1';
 const PIN_TOKEN_KEY = 'olympus.adSpacesPinToken.v1'; // tab-only, like the ARES pin wall
@@ -695,6 +696,28 @@ export default function AdSpacesPage() {
             )}
           </div>
         )}
+      </section>
+
+      {/* Omega Tower ad surfaces (Merlin Dec 21): backpack
+          display, two lobby panels, every floor upper band.
+          Prices PROPOSED — Merlin's call. Creative wires via
+          manifest `surfaces` after approval; impressions are
+          device-local counts until a server counter exists. */}
+      <section className="mx-auto mt-4 max-w-3xl rounded-2xl border border-white/10 bg-zinc-900/60 p-4" style={adSpacesWrapStyle('ad-spaces-panel')}>
+        <h2 className="text-base font-black tracking-[0.15em] text-white">OMEGA TOWER AD SURFACES</h2>
+        <p className="mt-1 text-xs leading-relaxed text-zinc-400">
+          {adSurfaceInventory().length} surfaces: backpack display (wearer opt-in), 2 lobby wall panels,
+          and the upper wall band on all 100 floors, sellable per floor. Unsold panels show house
+          creative in-world. Sold creative is wired into the manifest surfaces entries after your
+          approval — nothing auto-lives, no fake sales. Impressions count on each device
+          (one per surface per minute) until a server counter exists.
+        </p>
+        <ul className="mt-2 space-y-1 text-xs text-zinc-300">
+          {adSurfaceInventory().filter((s) => s.kind !== 'floor-band').map((s) => (
+            <li key={s.id}>{s.name} — {s.widthM}×{s.heightM} m, creative {s.creative.widthPx}×{s.creative.heightPx} px — {s.proposedLabel} (your call)</li>
+          ))}
+          <li>Floor upper wall bands ×100 — 64×14 m each, creative 2560×560 px — $25 CAD/month proposed per floor (your call)</li>
+        </ul>
       </section>
 
       {/* Pricing reference — owner-only note, not a checkout. */}

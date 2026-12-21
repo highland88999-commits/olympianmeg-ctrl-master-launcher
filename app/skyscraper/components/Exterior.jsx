@@ -6,6 +6,8 @@ import { useFrame } from '@react-three/fiber';
 
 import EternalFlame from './EternalFlame';
 import PlazaChristmasTree from './PlazaChristmasTree';
+import AdPanel from './AdPanel';
+import { LOBBY_AD_PANEL } from '@/lib/billboards/ad-surfaces';
 import SignText from './SignText';
 import ProceduralRoads from './ProceduralRoads';
 import StreetLights from './StreetLights';
@@ -746,6 +748,14 @@ export default function Exterior({
             <CityNpcs />
             {/* Destination: the tower entrance reads from spawn. */}
             <SignText position={[0, -462, -4]} fontSize={5} color="#00f0ff">OMEGA TOWER</SignText>
+            {/* Lobby ad panels (Merlin Dec 21): two huge wall
+                panels flanking the tower entrance, cyan
+                outline, sellable in ad-spaces. House creative
+                until sold — tap opens the request page. */}
+            <AdPanel surfaceId="lobby-panel-left" width={LOBBY_AD_PANEL.widthM} height={LOBBY_AD_PANEL.heightM}
+                position={[-42, -469.9, 2]} />
+            <AdPanel surfaceId="lobby-panel-right" width={LOBBY_AD_PANEL.widthM} height={LOBBY_AD_PANEL.heightM}
+                position={[42, -469.9, 2]} />
             <mesh position={[0, -468, -4.5]} dispose={null}>
                 <cylinderGeometry args={[0.35, 0.35, 22, 10]} />
                 <meshBasicMaterial color="#00f0ff" transparent opacity={0.55} />

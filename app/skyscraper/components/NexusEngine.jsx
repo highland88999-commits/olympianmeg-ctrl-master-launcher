@@ -7,6 +7,7 @@ import { Html } from '@react-three/drei';
 
 import Exterior, { SKY_DROP_PORTAL } from './Exterior';
 import Elevator from './Elevator';
+import AdPanel from './AdPanel';
 import FloorLoader from './FloorLoader';
 import SkyCycle from './SkyCycle';
 import MiniMap from './MiniMap';
@@ -15,7 +16,7 @@ import GuidanceArrow from './GuidanceArrow';
 // step (full swipe = 180 degrees, 20/s finger tracking, 0.8/s
 // ease-back) replaces the bespoke document touch/mouse look.
 import { dragLookStep, dampDragLook, recenterLookOffset } from '@/lib/world/controls-core';
-import { stickTargets, stepVelocity, steerYaw, isWallHitName, walkStep, stepJump, JUMP_VELOCITY, createJumpStreak, pressJumpStreak, landJumpStreak, jumpStreakBrokenByPause, chaseCameraOffset, WALK_ACCEL, BIKE_ACCEL, BIKE_BRAKE, BIKE_MAX_SPEED } from '@/lib/skyscraper/movement';
+import { stickTargets, stepVelocity, steerYaw, isWallHitName, walkStep, stepJump, JUMP_VELOCITY, createJumpStreak, pressJumpStreak, landJumpStreak, jumpStreakBrokenByPause, chaseCameraOffset, stepJumpCameraFollow, cameraGroundFloorY, WALK_ACCEL, BIKE_ACCEL, BIKE_BRAKE, BIKE_MAX_SPEED } from '@/lib/skyscraper/movement';
 import { SUPER_SPEED_RESPAWN_MS } from '@/lib/powerups/superspeed';
 import { elevatorScenePhase, ELEVATOR_STAND_POS, ELEVATOR_INSIDE_POS, ELEVATOR_SCENE_TIMEOUT_MS } from '@/lib/skyscraper/elevator';
 import { stowPoseFor } from '@/lib/combat/martial-arts';
@@ -329,7 +330,7 @@ export default function NexusEngine({
     isDead, supabase, user, walkerCharacterId, joyRef, jumpRef, onTunnelMode, companions = [], backMode = 'turn-run',
     speedMult = 1, onCollectSuperSpeed = null, superSpeedReadyAt = 0, combatVisualRef = null,
     dummies = [], strikeEffects = [], dustEffects = [], engineStateRef = null, onPortalTransport = null,
-    furyHunt = false, onDragonKill = null, onJumpStreak = null
+    furyHunt = false, onDragonKill = null, onJumpStreak = null, backpackAdsOptIn = false
 }) {
     const { camera, scene, gl } = useThree();
     
@@ -357,6 +358,7 @@ export default function NexusEngine({
     const driveLookTargetRef = useRef({ yaw: 0, pitch: 0 });
     const driveLookCurrentRef = useRef({ yaw: 0, pitch: 0 });
     const hopRef = useRef({ y: 0, v: 0 }); // JUMP (15x height law)
+    const jumpCamFollowRef = useRef(0); // camera follow height on the jump arc
     const rightArmRef = useRef(); // elevator press + martial strikes
     const leftArmRef = useRef();
     const stowedWeaponRef = useRef();
@@ -1472,8 +1474,15 @@ export default function NexusEngine({
             // free roam always looks level, whatever came before.
             camera.up.set(0, 1, 0);
             // Third-person law: behind the character, backpack
-            // always framed — offset grows with jump/speed.
-            const chase = chaseCameraOffset({ hopY: hopRef.current.y, speedMult });
+            // always framed. Merlin Dec 21: the camera FOLLOWS
+            // them as they jump — follow height chases the arc
+            // (single/double/triple), fast up, eased landing.
+            jumpCamFollowRef.current = stepJumpCameraFollow(jumpCamFollowRef.current, {
+                hopY: hopRef.current.y, vy: hopRef.current.v, dt,
+            });
+            const chase = chaseCameraOffset({
+                hopY: hopRef.current.y, speedMult, followY: jumpCamFollowRef.current,
+            });
             tempVec3.set(0, chase.height, chase.back);
             tempEuler.set(0, currentEuler.current.y, 0, 'YXZ');
             tempVec3.applyEuler(tempEuler);
@@ -1482,19 +1491,30 @@ export default function NexusEngine({
             // walker; lerping across them flips through geometry.
             if (camera.position.distanceToSquared(targetCamPos) > 900) {
                 camera.position.copy(targetCamPos);
+                jumpCamFollowRef.current = hopRef.current.y;
             } else {
                 camera.position.lerp(targetCamPos, 1 - Math.exp(-8 * dt));
+                // Vertical tracks the arc tightly — the smoothing
+                // lives in the follow law, so no second lag here
+                // lets the character outrun the camera upward.
+                camera.position.y += (targetCamPos.y - camera.position.y)
+                    * (1 - Math.exp(-18 * dt));
             }
-            // Camera never below the walker's ground plane.
-            const camFloorY = (currentFloor === 0 ? playerPos.current.y : 0) + 0.4;
-            if (camera.position.y < camFloorY) camera.position.y = camFloorY;
             if (currentFloor === 0 && !isGhostMode) applySkyscraperCollision(camera);
             if (currentFloor !== 0) {
-                // Camera collision inside halls: never inside walls/geometry.
+                // Camera collision inside halls: never inside
+                // walls/geometry — but the ceiling clamp rises
+                // with the jump so a triple arc stays framed.
                 camera.position.x = Math.max(-27, Math.min(27, camera.position.x));
                 camera.position.z = Math.max(-27, Math.min(27, camera.position.z));
-                camera.position.y = Math.max(0.45, Math.min(15, camera.position.y));
+                const hallCeilY = Math.max(15, playerPos.current.y + hopRef.current.y + 2.2);
+                camera.position.y = Math.min(hallCeilY, camera.position.y);
             }
+            // Camera never below the walker's ground plane —
+            // applied LAST so collision/clamps cannot push it
+            // under the floor on landing.
+            const camFloorY = cameraGroundFloorY(currentFloor === 0 ? playerPos.current.y : 0);
+            if (camera.position.y < camFloorY) camera.position.y = camFloorY;
             // Look at the backpack/chest: character centred,
             // drag-look pitch still honoured as an offset.
             lookTarget.copy(playerPos.current);
@@ -1640,7 +1660,12 @@ export default function NexusEngine({
                          law): shell, flap, straps, glow trim. */}
                      <group position={[0, 1.32, 0.30]}>
                          <mesh><boxGeometry args={[0.52, 0.68, 0.26]} /><meshStandardMaterial color="#14202e" roughness={0.55} metalness={0.25} /></mesh>
-                         <mesh position={[0, 0.18, 0.145]}><boxGeometry args={[0.44, 0.3, 0.03]} /><meshStandardMaterial color="#00f0ff" emissive="#00f0ff" emissiveIntensity={0.55} /></mesh>
+                         {/* Backpack display = sellable ad panel
+                             (Merlin Dec 21), wearer opt-in only.
+                             Opted out: Olympus house panel. */}
+                         <AdPanel surfaceId="backpack-display" width={0.44} height={0.3}
+                             position={[0, 0.18, 0.145]} enabled={backpackAdsOptIn}
+                             houseLabel="OLYMPUS" houseSub="" tappable={false} />
                          <mesh position={[-0.16, 0, -0.05]}><boxGeometry args={[0.09, 0.62, 0.05]} /><meshStandardMaterial color="#0a0f16" /></mesh>
                          <mesh position={[0.16, 0, -0.05]}><boxGeometry args={[0.09, 0.62, 0.05]} /><meshStandardMaterial color="#0a0f16" /></mesh>
                      </group>

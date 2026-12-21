@@ -1,6 +1,5 @@
 'use client';
 import * as THREE from 'three';
-import { AdaptivePOM } from './POMMaterial';
 import { Text } from '@react-three/drei';
 import { useRef } from 'react';
 import { useFrame, useLoader } from '@react-three/fiber';
@@ -11,15 +10,32 @@ export default function Elevator({ currentFloor, animState, setAnimState, isMobi
     const doorL = useRef(); const doorR = useRef(); const rearL = useRef(); const rearR = useRef();
     const buttonRef = useRef(); const labelRef = useRef();
     const wrapUrl = texturePath('eternal-flame-golden');
+    // Rest of the elevator (Merlin Dec 21): every surface
+    // catalog-wrapped, mirrored, glowing, semi-transparent
+    // material only — you do NOT see floors pass.
+    const shellUrl = texturePath('kit-metal-floor-brushed-dark');
     const wrapTex = useLoader(THREE.TextureLoader, wrapUrl || '/textures/eternal-flame/eternal-flame-golden.webp');
     const tex = useMemo(() => {
         const t = wrapTex.clone();
         t.wrapS = THREE.MirroredRepeatWrapping; t.wrapT = THREE.MirroredRepeatWrapping;
         t.repeat.set(1.5, 1.5); t.needsUpdate = true; return t;
     }, [wrapTex]);
+    const shellRaw = useLoader(THREE.TextureLoader, shellUrl || '/textures/blade-runner/kit/kit-metal-floor-brushed-dark.jpg');
+    const shellTex = useMemo(() => {
+        const t = shellRaw.clone();
+        t.wrapS = THREE.MirroredRepeatWrapping; t.wrapT = THREE.MirroredRepeatWrapping;
+        t.repeat.set(3, 3); t.needsUpdate = true; return t;
+    }, [shellRaw]);
+    const doorTex = useMemo(() => {
+        const t = shellRaw.clone();
+        t.wrapS = THREE.MirroredRepeatWrapping; t.wrapT = THREE.MirroredRepeatWrapping;
+        t.repeat.set(1, 1.5); t.needsUpdate = true; return t;
+    }, [shellRaw]);
     useFrame(({ clock, camera }) => {
         const t = clock.elapsedTime;
         tex.offset.set((t * 0.05) % 1, (t * 0.03) % 1); // animated light on the wrap
+        shellTex.offset.set((t * 0.02) % 1, (t * 0.012) % 1);
+        doorTex.offset.set((t * 0.03) % 1, 0);
         if (buttonRef.current) {
             buttonRef.current.material.emissiveIntensity = 1.6 + Math.sin(t * 3.2) * 0.7;
             const s = 1 + Math.sin(t * 3.2) * 0.05;
@@ -49,30 +65,39 @@ export default function Elevator({ currentFloor, animState, setAnimState, isMobi
     return (
         // No more position-y math. The elevator is always at ground zero of the pocket universe.
         <group>
-            {/* Elevator wrap — OPEN ITEM (camera+bike round): the
-                elevator keeps its AdaptivePOM image/video; no
-                entry in the texture database fits the
-                Skyscraper's glass/neon theme, so no database
-                wrap goes on here. */}
-            {/* The Solid Exterior */}
-            <mesh position={[0, 8, 0]} visible={animState === 'FREE_ROAM'}>
+            {/* Every surface catalog-wrapped (mirrored, glow),
+                semi-transparent material only — no seeing
+                floors pass. */}
+            <mesh position={[0, 8, 0]} visible={animState === 'FREE_ROAM' || animState === 'ELEVATOR_MOVING'}>
                 <boxGeometry args={[12, 16, 12]} />
-                <AdaptivePOM isMobile={isMobile} imgUrl="/media/skyscraper/oxe2do.png" videoUrl="/media/skyscraper/3iyk49.mp4" scale={0.04} />
+                <meshStandardMaterial map={shellTex} emissiveMap={shellTex}
+                    color="#9fd8e8" emissive="#0e4a5a" emissiveIntensity={0.85}
+                    metalness={0.55} roughness={0.22} transparent opacity={0.62}
+                    side={THREE.DoubleSide} depthWrite={false} />
             </mesh>
-            
-            {/* The Glass Warp State */}
-            <mesh position={[0, 8, 0]} visible={animState === 'ELEVATOR_MOVING'}>
-                <boxGeometry args={[11.9, 15.9, 11.9]} />
-                <meshPhysicalMaterial color={0x00ffff} metalness={0.2} roughness={0.1} transmission={0.9} opacity={0.3} transparent side={THREE.DoubleSide} />
-            </mesh>
-            
+            {/* Interior shell: floor, ceiling, side walls,
+                frame posts — same semi-transparent wrap. */}
+            {(animState === 'ELEVATOR_SCENE' || animState === 'PULLING_IN' || animState === 'UI_ACTIVE') && (<>
+                <mesh rotation-x={-Math.PI / 2} position={[0, 0.02, 0]}><planeGeometry args={[11.8, 11.8]} />
+                    <meshStandardMaterial map={shellTex} emissiveMap={shellTex} color="#9fd8e8" emissive="#0e4a5a" emissiveIntensity={0.7} metalness={0.5} roughness={0.3} transparent opacity={0.78} side={THREE.DoubleSide} /></mesh>
+                <mesh rotation-x={Math.PI / 2} position={[0, 7.8, 0]}><planeGeometry args={[11.8, 11.8]} />
+                    <meshStandardMaterial map={shellTex} emissiveMap={shellTex} color="#9fd8e8" emissive="#0e4a5a" emissiveIntensity={0.7} metalness={0.5} roughness={0.3} transparent opacity={0.62} side={THREE.DoubleSide} depthWrite={false} /></mesh>
+                {[-5.9, 5.9].map((x) => (
+                    <mesh key={x} position={[x, 3.9, 0]} rotation={[0, Math.PI / 2, 0]}><planeGeometry args={[11.8, 7.8]} />
+                        <meshStandardMaterial map={shellTex} emissiveMap={shellTex} color="#9fd8e8" emissive="#0e4a5a" emissiveIntensity={0.7} metalness={0.5} roughness={0.3} transparent opacity={0.55} side={THREE.DoubleSide} depthWrite={false} /></mesh>
+                ))}
+                {[[-5.9, -5.9], [5.9, -5.9], [-5.9, 5.9], [5.9, 5.9]].map(([x, z]) => (
+                    <mesh key={`${x},${z}`} position={[x, 3.9, z]}><boxGeometry args={[0.35, 7.8, 0.35]} />
+                        <meshStandardMaterial map={doorTex} emissiveMap={doorTex} color="#b8f6ff" emissive="#00f0ff" emissiveIntensity={0.9} metalness={0.7} roughness={0.2} transparent opacity={0.8} /></mesh>
+                ))}
+            </>)}
             {/* Doors: slide apart as the scene's press lands */}
             {(animState === 'ELEVATOR_SCENE' || animState === 'PULLING_IN' || animState === 'UI_ACTIVE') && (<>
-                <mesh ref={doorL} position={[-1.6, 2.2, 6.02]}><boxGeometry args={[3.2, 4.4, 0.18]} /><meshStandardMaterial color="#12303e" metalness={0.8} roughness={0.25} emissive="#00f0ff" emissiveIntensity={0.25} /></mesh>
-                <mesh ref={doorR} position={[1.6, 2.2, 6.02]}><boxGeometry args={[3.2, 4.4, 0.18]} /><meshStandardMaterial color="#12303e" metalness={0.8} roughness={0.25} emissive="#00f0ff" emissiveIntensity={0.25} /></mesh>
+                <mesh ref={doorL} position={[-1.6, 2.2, 6.02]}><boxGeometry args={[3.2, 4.4, 0.18]} /><meshStandardMaterial map={doorTex} emissiveMap={doorTex} color="#9fd8e8" metalness={0.7} roughness={0.2} emissive="#00f0ff" emissiveIntensity={0.55} transparent opacity={0.78} /></mesh>
+                <mesh ref={doorR} position={[1.6, 2.2, 6.02]}><boxGeometry args={[3.2, 4.4, 0.18]} /><meshStandardMaterial map={doorTex} emissiveMap={doorTex} color="#9fd8e8" metalness={0.7} roughness={0.2} emissive="#00f0ff" emissiveIntensity={0.55} transparent opacity={0.78} /></mesh>
                 {/* Rear doors: arrival exits north, facing the portal */}
-                <mesh ref={rearL} position={[-1.6, 2.2, -6.02]}><boxGeometry args={[3.2, 4.4, 0.18]} /><meshStandardMaterial color="#12303e" metalness={0.8} roughness={0.25} emissive="#00f0ff" emissiveIntensity={0.25} /></mesh>
-                <mesh ref={rearR} position={[1.6, 2.2, -6.02]}><boxGeometry args={[3.2, 4.4, 0.18]} /><meshStandardMaterial color="#12303e" metalness={0.8} roughness={0.25} emissive="#00f0ff" emissiveIntensity={0.25} /></mesh>
+                <mesh ref={rearL} position={[-1.6, 2.2, -6.02]}><boxGeometry args={[3.2, 4.4, 0.18]} /><meshStandardMaterial map={doorTex} emissiveMap={doorTex} color="#9fd8e8" metalness={0.7} roughness={0.2} emissive="#00f0ff" emissiveIntensity={0.55} transparent opacity={0.78} /></mesh>
+                <mesh ref={rearR} position={[1.6, 2.2, -6.02]}><boxGeometry args={[3.2, 4.4, 0.18]} /><meshStandardMaterial map={doorTex} emissiveMap={doorTex} color="#9fd8e8" metalness={0.7} roughness={0.2} emissive="#00f0ff" emissiveIntensity={0.55} transparent opacity={0.78} /></mesh>
             </>)}
             {/* Call Button - Flashes green instantly upon clicking */}
             <mesh ref={buttonRef} position={[3, 1.2, 6.05]} onClick={triggerElevator}>

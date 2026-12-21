@@ -1,0 +1,126 @@
+'use client';
+// AdPanel — one sellable Omega Tower ad surface in-world
+// (Merlin Dec 21 2026): backpack display, lobby wall panels,
+// floor upper bands. Creative comes from the billboard
+// manifest `surfaces` entry when Merlin has wired a sold ad;
+// until then the panel honestly shows house creative
+// ("YOUR AD HERE") — never a fake advertiser. Impressions
+// count on-device, throttled one per surface per minute,
+// labelled device-local in the manager. Tap opens the
+// advertiser link, or the request page when unsold.
+import { useEffect, useMemo, useState } from 'react';
+import * as THREE from 'three';
+import { surfaceCreativeFromManifest, recordImpression, AD_IMPRESSIONS_KEY } from '@/lib/billboards/ad-surfaces';
+
+let manifestPromise = null;
+function loadManifest() {
+    if (!manifestPromise) {
+        manifestPromise = fetch('/billboards/manifest.json')
+            .then((r) => (r.ok ? r.json() : null))
+            .catch(() => null);
+    }
+    return manifestPromise;
+}
+
+function houseTexture(label, sub, aspect = 2) {
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas');
+    c.width = 1024; c.height = Math.max(128, Math.round(1024 / aspect));
+    const g = c.getContext('2d');
+    const grad = g.createLinearGradient(0, 0, 1024, c.height);
+    grad.addColorStop(0, '#02141c'); grad.addColorStop(0.5, '#06303e'); grad.addColorStop(1, '#02141c');
+    g.fillStyle = grad; g.fillRect(0, 0, 1024, c.height);
+    g.strokeStyle = '#00f0ff'; g.lineWidth = 10; g.strokeRect(14, 14, 996, c.height - 28);
+    g.textAlign = 'center';
+    g.fillStyle = '#b8f6ff'; g.shadowColor = '#00f0ff'; g.shadowBlur = 24;
+    g.font = '900 92px Arial, sans-serif';
+    g.fillText(label, 512, c.height * 0.46);
+    g.shadowBlur = 0;
+    g.fillStyle = '#7dd3fc'; g.font = '700 40px Arial, sans-serif';
+    if (sub) g.fillText(sub, 512, c.height * 0.64);
+    g.fillStyle = '#e8fbff'; g.font = '900 44px Arial, sans-serif';
+    g.fillText('OLYMPUS', 512, c.height * 0.84);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+}
+
+function countImpression(surfaceId) {
+    try {
+        const raw = localStorage.getItem(AD_IMPRESSIONS_KEY);
+        const store = raw ? JSON.parse(raw) : {};
+        const { counted, state } = recordImpression(store.last || {}, surfaceId);
+        if (!counted) return;
+        const counts = { ...(store.counts || {}) };
+        counts[surfaceId] = (Number(counts[surfaceId]) || 0) + 1;
+        localStorage.setItem(AD_IMPRESSIONS_KEY, JSON.stringify({ last: state, counts }));
+    } catch { /* device-local counter is best-effort */ }
+}
+
+export default function AdPanel({
+    surfaceId, width, height, position = [0, 0, 0], rotation = [0, 0, 0],
+    outline = '#00f0ff', enabled = true, houseLabel = 'YOUR AD HERE',
+    houseSub = 'olympusverse.com/request-billboard', tappable = true,
+}) {
+    const [creative, setCreative] = useState(null);
+    const [creativeTex, setCreativeTex] = useState(null);
+    const houseTex = useMemo(() => houseTexture(houseLabel, houseSub, width / height), [houseLabel, houseSub, width, height]);
+    const edgeGeo = useMemo(() => new THREE.EdgesGeometry(new THREE.PlaneGeometry(width, height)), [width, height]);
+
+    useEffect(() => {
+        let live = true;
+        loadManifest().then((m) => {
+            if (live) setCreative(surfaceCreativeFromManifest(m, surfaceId));
+        });
+        countImpression(surfaceId);
+        return () => { live = false; };
+    }, [surfaceId]);
+
+    useEffect(() => {
+        if (!creative || !enabled) { setCreativeTex(null); return undefined; }
+        let disposed = false;
+        let video = null;
+        if (creative.creativeType === 'video') {
+            video = document.createElement('video');
+            video.src = creative.creativeUrl;
+            video.muted = true; video.loop = true; video.playsInline = true;
+            video.play().catch(() => {});
+            const tex = new THREE.VideoTexture(video);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            if (!disposed) setCreativeTex(tex);
+            return () => { disposed = true; video.pause(); tex.dispose(); };
+        }
+        const loader = new THREE.TextureLoader();
+        loader.load(creative.creativeUrl, (tex) => {
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.anisotropy = 4;
+            if (!disposed) setCreativeTex(tex); else tex.dispose();
+        }, undefined, () => { if (!disposed) setCreativeTex(null); });
+        return () => { disposed = true; };
+    }, [creative, enabled]);
+
+    const tex = enabled && creativeTex ? creativeTex : houseTex;
+    const onTap = tappable ? (e) => {
+        e.stopPropagation();
+        const url = enabled && creative && creative.link ? creative.link : '/request-billboard';
+        window.open(url, '_blank', 'noopener');
+    } : undefined;
+
+    return (
+        <group position={position} rotation={rotation}>
+            <mesh onPointerDown={onTap}>
+                <planeGeometry args={[width, height]} />
+                <meshBasicMaterial map={tex} toneMapped={false} />
+            </mesh>
+            {/* cyan outline — the panel edge Merlin marked */}
+            <lineSegments geometry={edgeGeo} position={[0, 0, 0.02]}>
+                <lineBasicMaterial color={outline} transparent opacity={0.95} />
+            </lineSegments>
+            <mesh position={[0, 0, -0.06]}>
+                <planeGeometry args={[width + 0.3, height + 0.3]} />
+                <meshBasicMaterial color={outline} transparent opacity={0.16} />
+            </mesh>
+        </group>
+    );
+}

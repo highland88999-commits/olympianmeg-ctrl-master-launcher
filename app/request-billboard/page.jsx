@@ -23,6 +23,7 @@ import LoadWalletCard from '@/components/billboards/LoadWalletCard';
 import PriceNoticePopup from '@/components/billboards/PriceNoticePopup';
 import { SIZE_NOTICE, checkCreativeFit, fitRejectMessage, probeCreativeDimensions } from '@/lib/billboards/creative-fit';
 import { requestBillboardWrapStyle } from '@/lib/billboards/wraps';
+import { adSurfaceInventory, checkSurfaceCreativeFit } from '@/lib/billboards/ad-surfaces';
 
 const BASE = { rotating: 1000, solo: 10000 };
 const MILLION = { rotating: 5000, solo: 20000 };
@@ -130,9 +131,12 @@ export default function RequestBillboardPage() {
       const dims = await probeCreativeDimensions(f);
       setFileDims(dims);
       const fit = checkCreativeFit(dims.width, dims.height);
+      const surfaceFit = checkSurfaceCreativeFit(dims.width, dims.height);
       setFormNotice(fit.ok
         ? `Good size: ${dims.width}×${dims.height} px fits the billboard face. Tap Upload.`
-        : fitRejectMessage(dims.width, dims.height, fit));
+        : surfaceFit.ok
+          ? `Good size: ${dims.width}×${dims.height} px fits the ${surfaceFit.surface.name} surface. Tap Upload, and name that surface in your company line.`
+          : fitRejectMessage(dims.width, dims.height, fit));
     } catch (e) {
       setFormNotice(e.message || 'Could not read that file.');
     }
@@ -145,7 +149,8 @@ export default function RequestBillboardPage() {
     try {
       const dims = fileDims || await probeCreativeDimensions(file);
       const fit = checkCreativeFit(dims.width, dims.height);
-      if (!fit.ok) throw new Error(fitRejectMessage(dims.width, dims.height, fit));
+      const surfaceFit = checkSurfaceCreativeFit(dims.width, dims.height);
+      if (!fit.ok && !surfaceFit.ok) throw new Error(fitRejectMessage(dims.width, dims.height, fit));
       const t = await token();
       const r = await fetch('/api/billboard-requests/upload-url', {
         method: 'POST',
@@ -361,6 +366,22 @@ export default function RequestBillboardPage() {
             <> You hold: {holdings.map((h) => `${h.satelliteName} (billboard ${h.billboardNumber})`).join(', ')}.</>
           )}
         </p>
+      </section>
+
+      <section style={{ ...plate, ...requestBillboardWrapStyle('rb-steps-plate') }}>
+        <h2 style={{ margin: '0 0 0.6rem', fontSize: '1.1rem' }}>Omega Tower ad surfaces</h2>
+        <p style={{ lineHeight: 1.55, margin: 0, color: '#d7deef' }}>
+          Beyond the tower billboards, these surfaces are open for advertiser
+          requests — Merlin reviews and prices each one before anything runs.
+          Unsold panels show Olympus house creative in-world.
+        </p>
+        <ul style={{ margin: '0.6rem 0 0', paddingLeft: '1.3rem', lineHeight: 1.65 }}>
+          {adSurfaceInventory().filter((x) => x.kind !== 'floor-band').map((x) => (
+            <li key={x.id}>{x.name} — graphic {x.creative.widthPx}×{x.creative.heightPx} px{x.optIn ? ' (wearers opt in)' : ''}</li>
+          ))}
+          <li>Every tower floor&apos;s upper wall band (100 floors, per floor) — graphic 2560×560 px</li>
+        </ul>
+        <p style={hint}>To request one, send your creative below and name the surface in your company line, or message Merlin — pricing is confirmed with you before any charge.</p>
       </section>
 
       {showUpcoming && (

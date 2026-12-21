@@ -6,6 +6,8 @@ import SignText from './SignText';
 import { Billboard } from '@react-three/drei';
 import { hallTheme, hallPortals } from '@/lib/skyscraper/tower-halls';
 import { isUnderConstruction } from '@/lib/skyscraper/tower-directory';
+import AdPanel from './AdPanel';
+import { FLOOR_BAND_PANEL, floorBandSurfaceId } from '@/lib/billboards/ad-surfaces';
 
 // Phase 2 themed hall shell. ONE hall loaded at a time.
 // Wraps from catalog: god sky/ground/centrepiece, world wrap,
@@ -45,6 +47,15 @@ export default function TowerHall({ floorNum }) {
                     : t.kind === 'world' ? 'WORLD FLOOR · CENTRE PORTAL ENTERS THE WORLD'
                     : 'SUITE HALL · ROOMS RING THE HALL · DIRECTORY RETURNS YOU'}
             </Text>
+            {/* Floor upper wall band (Merlin Dec 21): the whole
+                upper section above gateway/signage is a
+                sellable ad surface, per floor. House creative
+                until sold; signage below untouched. */}
+            {floorBandSurfaceId(floorNum) && (
+                <AdPanel surfaceId={floorBandSurfaceId(floorNum)}
+                    width={FLOOR_BAND_PANEL.widthM} height={FLOOR_BAND_PANEL.heightM}
+                    position={[0, 21, -29.2]} />
+            )}
             <Sparkles count={60} scale={[50, 16, 40]} position={[0, 8, -10]} size={2.2} speed={0.35} color={t.accent} />
             {portals.map((r, i) => {
                 const x = -22 + (i % 6) * 8.8;
