@@ -35,6 +35,7 @@ import {
   pickTarget,
 } from '../../lib/excalibur/core.js';
 import { wrapById } from '../../lib/excalibur/wraps.js';
+import { paintKnightingScroll } from '../../lib/excalibur/knighting-scroll.js';
 import { playChoirSwell, playLightning } from '../../lib/excalibur/sound.js';
 import {
   ARTHUR_MEET,
@@ -515,6 +516,65 @@ export function createCamelotScene(canvas, options = {}) {
   tableSign.position.set(TABLE_POS.x, 3.6, TABLE_POS.z);
   tableSign.scale.set(6.4, 1.2, 1);
   scene.add(tableSign);
+
+  // THE KNIGHTING SCROLL (Merlin, Dec 21 2026): the ceremony
+  // script as an original graphic banner behind the Round Table,
+  // readable from the courtyard and the dubbing spot. Two faces
+  // back-to-back on an opaque plate, so the words never mirror
+  // from behind; the painted border motif mirrors on every edge
+  // and the texture itself is MirroredRepeat on both axes.
+  {
+    const scrollCanvas = document.createElement('canvas');
+    scrollCanvas.width = 1536;
+    scrollCanvas.height = 864;
+    paintKnightingScroll(scrollCanvas.getContext('2d'), scrollCanvas.width, scrollCanvas.height);
+    const scrollTex = new THREE.CanvasTexture(scrollCanvas);
+    scrollTex.wrapS = THREE.MirroredRepeatWrapping;
+    scrollTex.wrapT = THREE.MirroredRepeatWrapping;
+    scrollTex.colorSpace = THREE.SRGBColorSpace;
+    scrollTex.anisotropy = 8;
+    const scrollMat = new THREE.MeshStandardMaterial({
+      map: scrollTex,
+      emissive: 0xffffff,
+      emissiveMap: scrollTex,
+      emissiveIntensity: 0.32,
+      roughness: 0.82,
+    });
+    const scrollGroup = new THREE.Group();
+    scrollGroup.position.set(0, 5.35, -36.5);
+    const plate = new THREE.Mesh(
+      new THREE.BoxGeometry(12.4, 7.1, 0.18),
+      mat(0x2a1a12, { roughness: 0.9 }),
+    );
+    scrollGroup.add(plate);
+    const front = new THREE.Mesh(new THREE.PlaneGeometry(12, 6.75), scrollMat);
+    front.position.z = 0.11;
+    scrollGroup.add(front);
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(12, 6.75), scrollMat);
+    back.position.z = -0.11;
+    back.rotation.y = Math.PI;
+    scrollGroup.add(back);
+    const rollMat = mat(0x6b4a2a, { roughness: 0.75 });
+    for (const y of [-3.62, 3.62]) {
+      const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 13.1, 14), rollMat);
+      roll.rotation.z = Math.PI / 2;
+      roll.position.y = y;
+      scrollGroup.add(roll);
+    }
+    for (const x of [-6.55, 6.55]) {
+      const finial = new THREE.Mesh(
+        new THREE.SphereGeometry(0.34, 14, 10),
+        mat(0xc9a227, { metalness: 0.8, roughness: 0.3 }),
+      );
+      finial.position.set(x, 3.62, 0);
+      scrollGroup.add(finial);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 9.4, 10), rollMat);
+      post.position.set(x, -4.55, -0.28);
+      scrollGroup.add(post);
+      addSolid(x, -36.78, 0.35);
+    }
+    scene.add(scrollGroup);
+  }
 
   const knightNpcs = KNIGHTS.map((knight, i) => {
     const a = (i / KNIGHTS.length) * Math.PI * 2 - Math.PI / 2;

@@ -371,7 +371,7 @@ export default function BackpackSection() {
                   // an upgrade bench, and the trade is the use.
                   const isWeapon = e.kind === 'weapon';
                   const isEquipped = isWeapon && equipped && equipped.uid === e.uid;
-                  const selectable = e.kind === 'medusa-head' || e.kind === 'flaming-chain' || e.kind === 'other';
+                  const selectable = e.kind === 'medusa-head' || e.kind === 'flaming-chain' || e.kind === 'other' || (e.kind === 'collectible' && e.meta && e.meta.keepsake === true);
                   const selected = selectable && selectedUid === e.uid;
                   return (
                     <li
@@ -414,6 +414,10 @@ export default function BackpackSection() {
                         )}
                         {selected && (
                           <span className="block text-xs text-neutral-400 mt-0.5">{trophyDetailFor(e, trophies)}</span>
+                        )}
+                        {selected && e.meta && e.meta.art && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={e.meta.art} alt="The Camelot knighting scroll: Defender of Camelot and all its subsidiaries" className="block w-full max-w-[520px] h-auto mt-2 rounded-[10px] border border-amber-200/60" />
                         )}
                       </div>
                       {isWeapon && isEquipped && (

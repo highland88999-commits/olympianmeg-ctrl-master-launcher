@@ -772,7 +772,7 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                     const isPowerup = it.kind === 'powerup';
                     const puActive = isPowerup && !!(it.meta && it.meta.active);
                     const puChargeS = isPowerup ? Math.ceil(((it.meta && it.meta.chargeMs) || 0) / 1000) : 0;
-                    const selectable = it.kind === 'medusa-head' || it.kind === 'flaming-chain' || it.kind === 'ring' || it.kind === 'tool' || it.kind === 'other';
+                    const selectable = it.kind === 'medusa-head' || it.kind === 'flaming-chain' || it.kind === 'ring' || it.kind === 'tool' || it.kind === 'other' || (it.kind === 'collectible' && it.meta && it.meta.keepsake === true);
                     const selected = selectable && selectedUid === it.uid;
                     const orbLabel = isPowerup ? `${puActive ? 'Stop' : 'Activate'} ${it.name} (${puChargeS}s charge)`
                       : dinoAction === 'summon' ? `JOIN — ${it.name} joins you`
@@ -812,6 +812,10 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                           {isEgg && eggAction && <span style={{ fontSize: 11, opacity: 0.7 }}>{eggHint}</span>}
                           {isPowerup && <span style={{ display: 'block', fontSize: 11, opacity: 0.85, color: puActive ? '#7ee787' : undefined }}>{puActive ? 'ACTIVE · 20x walking speed' : 'Tap orb to activate · 20x walking speed'} · {puChargeS}s charge · stacks with other items</span>}
                           {selected && <span style={{ display: 'block', fontSize: 11, opacity: 0.7, color: '#fff', fontWeight: 400 }}>{trophyDetailFor(it, trophies)}</span>}
+                          {selected && it.meta && it.meta.art && (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={it.meta.art} alt="The Camelot knighting scroll: Defender of Camelot and all its subsidiaries" style={{ display: 'block', width: '100%', maxWidth: 520, height: 'auto', marginTop: 8, borderRadius: 10, border: '1px solid rgba(255,217,138,0.65)' }} />
+                          )}
                         </span>
                         {/* RINGS OF POWER (Middle-earth): a selected
                             ring row wears the ring — one ring worn

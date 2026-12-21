@@ -28,7 +28,9 @@ import {
   KNIGHT_STORAGE_KEY,
   KNIGHT_TITLE,
   grantExcalibur,
+  grantKnightingScroll,
   hasExcalibur,
+  hasKnightingScroll,
   isExcaliburEntry,
   knightRecord,
   parseKnightRecord,
@@ -69,6 +71,7 @@ export default function ExcaliburPage() {
 
   const backpackRecord = useBackpack();
   const hasSword = hasExcalibur(backpackRecord);
+  const hasScroll = hasKnightingScroll(backpackRecord);
   hasSwordRef.current = hasSword;
   const swordEquipped = isExcaliburEntry(equippedWeaponEntry(backpackRecord));
 
@@ -217,6 +220,14 @@ export default function ExcaliburPage() {
     }
   }, [hasSword]);
 
+  // Existing knights receive the keepsake scroll too — healed
+  // once into the pack, no second ceremony and no re-equip.
+  useEffect(() => {
+    if (knighted && !hasScroll) {
+      updateBackpack((rec) => grantKnightingScroll(rec).record);
+    }
+  }, [knighted, hasScroll]);
+
   // Sword in the stone: waiting for the unknighted, back in the
   // stone for a knight missing it (RECLAIM), gone once drawn.
   useEffect(() => {
@@ -322,7 +333,7 @@ export default function ExcaliburPage() {
             ⚔ {bannerKind === 'reclaim' ? 'RECLAIMED' : 'KNIGHTED'} ⚔
           </div>
           <div style={{ marginTop: 8, color: '#ffe9a8', fontSize: 14, letterSpacing: 1.5, textShadow: '0 1px 6px rgba(0,0,0,0.8)' }}>
-            {KNIGHT_TITLE} — Excalibur is in your backpack, equipped.
+            {KNIGHT_TITLE} — Excalibur and the knighting scroll are in your backpack; the sword is equipped.
             300% damage · lightning at distance.
           </div>
           <button type="button" onClick={() => setBanner(false)}
