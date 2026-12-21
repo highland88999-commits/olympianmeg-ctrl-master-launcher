@@ -55,7 +55,8 @@ export default function OmegaTower() {
     // straight in, controls live from the first frame.
     const hasEntered = true;
 
-    const [currentFloor, setCurrentFloor] = useState(0); 
+    const [currentFloor, setCurrentFloor] = useState(0);
+    useEffect(() => { const f = Number(new URLSearchParams(window.location.search).get('floor')); if (f === 99) setCurrentFloor(99); }, []); 
     const [animState, setAnimState] = useState('FREE_ROAM');
     const [controlMode, setControlMode] = useState('LOOK');
 

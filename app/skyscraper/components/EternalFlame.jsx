@@ -2,13 +2,13 @@
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Sparkles, Text } from '@react-three/drei';
-import { HUB_ROUTE } from '@/lib/skyscraper/tower-directory';
+import { hubRouteForHearth } from '@/lib/skyscraper/tower-directory';
 
 // Twin flame (Merlin approved): ground hearth at spawn and crown
 // hearth Floor 99 share this design. Hub portal lives INSIDE the
 // flame: glowing arch in the core, tap flame/HUB to enter.
 // Never accidental walk-through — tap only, touch-glow pulse.
-export default function EternalFlame({ position, scale = 1, label = 'HUB' }) {
+export default function EternalFlame({ position, scale = 1, label = 'HUB', hearth = 'ground' }) {
     const coreRef = useRef();
     const archRef = useRef();
     useFrame(({ clock }) => {
@@ -16,7 +16,7 @@ export default function EternalFlame({ position, scale = 1, label = 'HUB' }) {
         if (coreRef.current) coreRef.current.scale.setScalar(1 + Math.sin(t * 4) * 0.1);
         if (archRef.current) archRef.current.material.opacity = 0.55 + Math.sin(t * 2.4) * 0.25;
     });
-    const enterHub = (e) => { e.stopPropagation(); window.location.assign(HUB_ROUTE); };
+    const enterHub = (e) => { e.stopPropagation(); window.location.assign(hubRouteForHearth(hearth)); };
     return (
         <group position={position} scale={scale}>
             <mesh position={[0, 2, 0]}>

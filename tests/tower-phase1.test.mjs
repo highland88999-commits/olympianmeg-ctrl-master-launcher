@@ -18,7 +18,7 @@ test('search finds any program with floor', () => {
   assert.equal(searchDirectory('paris')[0].floor, 51);
   assert.equal(searchDirectory('hamunaptra')[0].floor, 48);
   assert.ok(searchDirectory('wallet').length >= 2);
-  assert.equal(roomsOnFloor(99)[0].route, '/');
+  assert.equal(roomsOnFloor(99)[0].route, '/hub');
 });
 test('elevator grouped, searchable, skip ends free roam path', () => {
   const groups = groupedFloors().map((g) => g.group);

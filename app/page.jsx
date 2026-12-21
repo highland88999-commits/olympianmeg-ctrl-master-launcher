@@ -2419,11 +2419,22 @@ function NexusHub() {
   );
 }
 
-export default function NexusHubPage() {
+export function NexusHubPage({ showTowerReturn = false, returnFrom = 'ground' } = {}) {
   return (
+    <>
     <LanguageProvider>
       <NexusHub />
     </LanguageProvider>
+      {showTowerReturn && (
+        <a href={returnFrom === 'crown' ? '/skyscraper?floor=99' : '/skyscraper'} aria-label="Return to the tower"
+           style={{ position: 'fixed', left: 14, top: 14, zIndex: 2147483001, width: 58, height: 58, borderRadius: '50%', border: '2px solid rgba(255,215,0,0.85)', background: 'rgba(10,8,20,0.82)', color: '#ffd700', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textDecoration: 'none', fontSize: 10, fontWeight: 800, letterSpacing: 1 }}>
+          <span style={{ fontSize: 18, lineHeight: 1 }}>♜</span><span>TOWER</span>
+        </a>
+      )}
+    </>
   );
 }
+// Landing rollback switch (Phase 3): / stays hub. Phase 4 flips
+// LANDING_MODE in lib/skyscraper/tower-directory.js on Merlin's word.
+export default function LandingPage() { return <NexusHubPage />; }
 

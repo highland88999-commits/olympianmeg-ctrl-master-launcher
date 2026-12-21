@@ -82,7 +82,7 @@ export default function TowerHall({ floorNum }) {
                     </Text>
                 )}
             </group>
-            {floorNum === 99 && <EternalFlame position={[0, 0, -8]} scale={1.35} label="HUB" />}
+            {floorNum === 99 && <EternalFlame position={[0, 0, -8]} scale={1.35} label="HUB" hearth="crown" />}
         </group>
     );
 }
