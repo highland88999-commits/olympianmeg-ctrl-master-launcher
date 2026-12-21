@@ -157,6 +157,21 @@ export default function OmegaTower() {
         return () => clearInterval(id);
     }, [ssState.active]);
     const speedMult = ssState.mult * speedMultiplier(getPowerups());
+    // WAVE 2: the walker's character pick (CharacterPicker reports
+    // the effective pick — surface override > profile character —
+    // and NexusEngine embodies it; undefined until the picker does).
+    // Declared BEFORE the combat block: onFire and the combat-visual
+    // effect dependency array read walkerPick during render — when
+    // this declaration sat below them, the dep array hit the TDZ
+    // ("Cannot access 'e4' before initialization") and crashed the
+    // landing page on every load (Dec 20 2026 night).
+    const [walkerPick, setWalkerPick] = useState(undefined);
+
+    // Shared controls (camera+bike round): the fixed joystick feeds
+    // joyRef, the JUMP orb sets jumpRef, and NexusEngine reads both.
+    // Also above combat: onJump closes over jumpRef.
+    const joyRef = useRef({ x: 0, y: 0 });
+    const jumpRef = useRef(false);
     // Combat: martial arts unarmed, built-in 200% strike,
     // ranged boom, weapons handling/stowing taught in HUD.
     const engineStateRef = useRef({ x: 0, y: -478.3, z: 148, heading: 0, floor: 0 });
@@ -251,10 +266,6 @@ export default function OmegaTower() {
     const [user, setUser] = useState(null);
     const [showAuthModal, setShowAuthModal] = useState(false);
 
-    // WAVE 2: the walker's character pick (CharacterPicker reports
-    // the effective pick — surface override > profile character —
-    // and NexusEngine embodies it; undefined until the picker does)
-    const [walkerPick, setWalkerPick] = useState(undefined);
 
     // Thanos snap (Merlin Dec 20 night): gauntlet SNAP orb when
     // the walker is Thanos — half the characters in this world
@@ -265,10 +276,6 @@ export default function OmegaTower() {
         dismissCompanion, engineStateRef, combatVisualRef, pushFx,
     });
 
-    // Shared controls (camera+bike round): the fixed joystick feeds
-    // joyRef, the JUMP orb sets jumpRef, and NexusEngine reads both.
-    const joyRef = useRef({ x: 0, y: 0 });
-    const jumpRef = useRef(false);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const toggleFullscreen = () => {
         if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
