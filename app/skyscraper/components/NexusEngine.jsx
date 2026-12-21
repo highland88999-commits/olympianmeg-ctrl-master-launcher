@@ -19,6 +19,7 @@ import { stickTargets, stepVelocity, steerYaw, isWallHitName, walkStep, WALK_ACC
 import { companionFormationTarget, companionRenderLengthM } from '@/lib/earth2/breeding';
 import { EARTH2_MODEL_BY_SLUG } from '@/lib/earth2/models';
 import { tunnelCapture, tunnelFrame, tunnelStep } from '@/lib/skyscraper/tunnel';
+import { rampGroundY } from '@/lib/skyscraper/grid-dressing';
 import { elevatorRideMs, elevatorArrivalPose, pullFactor, PULL_TIMEOUT_MS } from '@/lib/skyscraper/elevator';
 
 // WAVE 2 (characters-everywhere) — social embodiment: the player
@@ -769,12 +770,13 @@ export default function NexusEngine({
             currentPosRef.current.addScaledVector(localForward, velocity.current.z * dt);
             // Tunnel capture: approach/mount position picks the
             // surface — centre lane inside, shell outside.
-            if (!tunnelRef.current && velocity.current.z > 1.5 && Date.now() > tunnelCooldownRef.current) {
+            if (!tunnelRef.current && Math.abs(velocity.current.z) > 0.5 && Date.now() > tunnelCooldownRef.current) {
+                const capDir = velocity.current.z >= 0 ? 1 : -1;
                 const cap = tunnelCapture(
                     [currentPosRef.current.x, currentPosRef.current.y, currentPosRef.current.z],
-                    [localForward.x, localForward.y, localForward.z]);
+                    [localForward.x * capDir, localForward.y * capDir, localForward.z * capDir]);
                 if (cap && ((cap.tunnel === 'underworld') === isUnder)) {
-                    tunnelRef.current = { ...cap, speed: Math.max(12, velocity.current.z), lateral: cap.lateral || 0 };
+                    tunnelRef.current = { ...cap, speed: velocity.current.z >= 0 ? Math.max(10, velocity.current.z) : Math.min(-6, velocity.current.z), lateral: cap.lateral || 0 };
                     if (onTunnelMode) onTunnelMode(cap.mode);
                 }
             }
@@ -901,7 +903,13 @@ export default function NexusEngine({
                 }
 
                 let targetNormalY = isGhostMode ? -548.3 : ((playerPos.current.y > -200) ? 1.7 : -478.3);
-                playerPos.current.y = THREE.MathUtils.lerp(playerPos.current.y, targetNormalY, 0.15);
+                // Ramp/deck law (Merlin Dec 20): the ramp out of
+                // the sub-realm and the tunnel deck are walkable
+                // both ways — ground height follows the slope
+                // instead of the fixed level that stranded him.
+                const rampY = rampGroundY([playerPos.current.x, playerPos.current.y - 1.7, playerPos.current.z]);
+                if (rampY !== null) targetNormalY = rampY + 1.7;
+                playerPos.current.y = THREE.MathUtils.lerp(playerPos.current.y, targetNormalY, rampY !== null ? 0.35 : 0.15);
                 
                 if (!isGhostMode && !inMilesRoom) applySkyscraperCollision({ position: playerPos.current });
 

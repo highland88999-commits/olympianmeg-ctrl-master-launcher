@@ -1,7 +1,7 @@
 'use client';
 import { useRef, useLayoutEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { materialForSkyscraper } from '@/lib/skyscraper-cgi/textures.js';
+import { tileMaterial } from './GridDressing';
 
 export default function ProceduralRoads({ gridSize = 40, blockSize = 100, roadWidth = 12 }) {
     const roadRef = useRef();
@@ -10,13 +10,7 @@ export default function ProceduralRoads({ gridSize = 40, blockSize = 100, roadWi
     // Same instancing, same geometry — the strip now wears asphalt
     // with pale edge lines and a dashed glowing cyan centre line.
     // One dash tile is 40 m; the repeat runs the full 4000 m road.
-    const roadMat = useMemo(() => materialForSkyscraper('road', 'omega-city', '#ffffff', {
-        repeat: { x: 100, y: 1 },
-        emissiveIntensity: 0.45,
-        transparent: true,
-        opacity: 0.55,
-        depthWrite: false,
-    }), []);
+    const roadMat = useMemo(() => tileMaterial('road', { repeatX: 100, repeatY: 1, opacity: 0.88 }), []);
 
     // Generates the horizontal and vertical road network
     const { count, transforms } = useMemo(() => {

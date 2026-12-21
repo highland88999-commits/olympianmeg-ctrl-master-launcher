@@ -167,7 +167,7 @@ export default function CharacterPicker({ surface, onPick, accent = '#ffffff', s
                 <img src={displayEmb.preview} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
               ) : <span aria-hidden="true" style={{ fontSize: 20 }}>✦</span>}
             </span>
-            <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1, color: accent, textShadow: '1px 1px 0 #000', whiteSpace: 'nowrap' }}>
+            <span style={{ fontSize: 8, fontWeight: 700, letterSpacing: 0, color: accent, textShadow: '1px 1px 0 #000', whiteSpace: 'normal', textAlign: 'center', maxWidth: 76, overflowWrap: 'anywhere', lineHeight: 1.1 }}>
               {displayEmb ? displayEmb.name : 'CHARACTER'}
             </span>
           </>
@@ -183,7 +183,7 @@ export default function CharacterPicker({ surface, onPick, accent = '#ffffff', s
               <span style={{ fontWeight: 700, letterSpacing: 1, color: accent }}>CHARACTER</span>
             )}
             <span style={{
-              whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+              whiteSpace: 'normal', overflowWrap: 'anywhere',
               flex: '1 1 auto', minWidth: 0, textAlign: 'left',
             }}>
               {displayEmb ? displayEmb.name : 'Native figure'}

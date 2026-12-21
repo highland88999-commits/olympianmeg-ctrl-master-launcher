@@ -9,6 +9,7 @@ import {
     skyStateFor, skyStateKey,
 } from '@/lib/skyscraper-cgi/sky.js';
 import { makeMoonTexture } from '@/components/HubMoon';
+import { tileMaterial } from './GridDressing';
 
 export default function SkyCycle() {
     const { scene } = useThree();
@@ -143,6 +144,13 @@ export default function SkyCycle() {
                 the dome. */}
             <primitive object={skyDome} />
             <primitive object={starField} />
+            {/* Sky tile (Merlin Dec 20): one catalog nebula graphic
+                mirrored every edge over the gradient dome, slight
+                tint, faint glow — the sky wears the grid pattern. */}
+            <mesh renderOrder={-2} dispose={null}>
+                <sphereGeometry args={[4600, 32, 20]} />
+                <primitive object={tileMaterial('sky', { repeatX: 6, repeatY: 3, side: THREE.BackSide, opacity: 0.4 })} attach="material" />
+            </mesh>
 
             {/* The Harvested Sun */}
             <directionalLight ref={sunLightRef} color={0xffffee} castShadow />

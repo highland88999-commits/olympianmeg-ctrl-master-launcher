@@ -477,8 +477,8 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
         }}
       >
         <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1 }}>
-          <PackImg src={PACK_ICON.backpack} size={32} round />
-          <span style={{ fontSize: 8, fontWeight: 800, letterSpacing: 1, color: '#ffd98a' }}>PACK</span>
+          <PackImg src={PACK_ICON.backpack} size={26} round />
+          <span style={{ fontSize: 7.5, fontWeight: 800, letterSpacing: 0, color: '#ffd98a' }}>PACK</span>
         </span>
         {totalQty > 0 && (
           <span

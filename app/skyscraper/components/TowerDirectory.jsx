@@ -21,7 +21,7 @@ export default function TowerDirectory({ currentFloor, setCurrentFloor, setAnimS
   const ride = (floor) => { setOpen(false); if (floor !== currentFloor) { setCurrentFloor(floor); setAnimState('ELEVATOR_MOVING'); } };
   return (<>
     <div style={{ position: 'absolute', top: 84, left: 14, zIndex: 8000 }}>
-      <OrbButton fn="map" accent="#ffaa00" size={56} ariaLabel="Tower directory, search every program" onClick={() => setOpen(true)}><OrbLabel>DIRECTORY</OrbLabel></OrbButton>
+      <OrbButton fn="map" accent="#ffaa00" size={64} ariaLabel="Tower directory, search every program" onClick={() => setOpen(true)}><OrbLabel fontSize={7.5}>DIRECTORY</OrbLabel></OrbButton>
     </div>
     {currentFloor > 0 && (
       <div aria-label={`Minimap floor ${currentFloor} ${floorName(currentFloor)}`} style={{ position: 'absolute', top: 150, left: 14, zIndex: 8000, width: 92, height: 92, borderRadius: '50%', border: `2px solid ${hallTheme(currentFloor).accent}`, background: 'rgba(5,5,12,0.82)', overflow: 'hidden' }}>

@@ -1,6 +1,7 @@
 'use client';
 import React, { useRef, useLayoutEffect, useMemo } from 'react';
 import * as THREE from 'three';
+import { tileMaterial } from './GridDressing';
 
 export default function StreetLights({ gridSize = 40, blockSize = 100 }) {
     const postRef = useRef();
@@ -51,14 +52,13 @@ export default function StreetLights({ gridSize = 40, blockSize = 100 }) {
             {/* Draw Call 1: All metal posts */}
             <instancedMesh ref={postRef} args={[null, null, lightCount]}>
                 <cylinderGeometry args={[0.2, 0.4, 12, 8]} />
-                <meshStandardMaterial color="#1a222c" metalness={0.8} roughness={0.3} emissive="#00ffff" emissiveIntensity={0.06} />
+                <primitive object={tileMaterial('structures', { repeatX: 1, repeatY: 3 })} attach="material" />
             </instancedMesh>
             
             {/* Draw Call 2: All glowing neon bulbs */}
             <instancedMesh ref={bulbRef} args={[null, null, lightCount]}>
                 <sphereGeometry args={[0.55, 12, 12]} />
-                {/* Emissive basic material interacts perfectly with the Bloom post-processor */}
-                <meshBasicMaterial color="#00ffff" />
+                <primitive object={tileMaterial('lamps', { repeatX: 1, repeatY: 1 })} attach="material" />
             </instancedMesh>
         </group>
     );
