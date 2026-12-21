@@ -57,6 +57,9 @@ export default function AttackOrbCombat({
   saber = null,
   onSaberAbility,
   showPill = true,
+  // Realms whose ControlsCore already owns the JUMP orb pass
+  // showJump={false} — one JUMP orb, never two (Merlin Dec 21).
+  showJump = true,
 }) {
   const spendsAmmo = !profile || profile.spendsAmmo;
   const weaponName = (profile && profile.name) || 'Street blaster';
@@ -247,17 +250,19 @@ export default function AttackOrbCombat({
 
       {/* JUMP / RELOAD / SWAP row. RELOAD only when the weapon
           spends ammo; SWAP only when the pack holds a weapon. */}
-      <OrbButton
-        ariaLabel="Jump"
-        accent={CYAN}
-        size={56}
-        fn="jump"
-        onPointerDown={onJump}
-        onClick={(e) => e.preventDefault()}
-        style={{ position: 'absolute', right, bottom: bottom + 92, zIndex: 30 }}
-      >
-        <span style={{ fontSize: 9 }}>JUMP</span>
-      </OrbButton>
+      {showJump && (
+        <OrbButton
+          ariaLabel="Jump"
+          accent={CYAN}
+          size={56}
+          fn="jump"
+          onPointerDown={onJump}
+          onClick={(e) => e.preventDefault()}
+          style={{ position: 'absolute', right, bottom: bottom + 92, zIndex: 30 }}
+        >
+          <span style={{ fontSize: 9 }}>JUMP</span>
+        </OrbButton>
+      )}
       {spendsAmmo && (
         <OrbButton
           ariaLabel={reloading ? 'Reloading' : 'Reload'}

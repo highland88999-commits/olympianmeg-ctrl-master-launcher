@@ -21,7 +21,7 @@ import { SUPER_SPEED_RESPAWN_MS } from '@/lib/powerups/superspeed';
 import { elevatorScenePhase, ELEVATOR_STAND_POS, ELEVATOR_INSIDE_POS, ELEVATOR_SCENE_TIMEOUT_MS } from '@/lib/skyscraper/elevator';
 import { stowPoseFor } from '@/lib/combat/martial-arts';
 import { hallPortals } from '@/lib/skyscraper/tower-halls';
-import { companionFormationTarget, companionRenderLengthM, companionKeepOutM } from '@/lib/earth2/breeding';
+import { companionFormationTarget, companionRenderLengthM, companionKeepOutM, babyModelPath, canonicalCompanionSpecies } from '@/lib/earth2/breeding';
 import { EARTH2_MODEL_BY_SLUG } from '@/lib/earth2/models';
 import { tunnelCapture, tunnelFrame, tunnelStep } from '@/lib/skyscraper/tunnel';
 import { rampGroundY, collisionAppliesAtY, walkGroundTargetY } from '@/lib/skyscraper/ramp';
@@ -197,7 +197,7 @@ const Lightcycle = memo(({ bikeRef, onMount, color, animState, isActive, riderHo
         )}
 
         {animState !== 'DRIVING' && isActive && (
-            <Html position={[-2.1, 3.1, 0]} center zIndexRange={[100, 0]}>
+            <Html position={[-3.6, 2.7, 0]} center zIndexRange={[90, 0]}>
                 {/* MOUNT is a plain circle orb (orb law), wearing
                     the shared tron-mount face — the old rectangle
                     label is gone. Same tap target, same onMount. */}
@@ -271,8 +271,18 @@ function SentinelDragon({ spec, groupRef }) {
     const [obj, setObj] = useState(null);
     useEffect(() => {
         let cancelled = false;
-        import('three/examples/jsm/loaders/GLTFLoader.js').then(({ GLTFLoader }) => {
-            new GLTFLoader().load(spec.model, (gltf) => {
+        // MeshoptDecoder is REQUIRED: the Mordor GLBs ship
+        // EXT_meshopt_compression + KHR_mesh_quantization (house
+        // pattern app/middle-earth/characters.js). Without it the
+        // load fails silently and only the silhouette capsule
+        // renders — Merlin Dec 21: "Sentinels are not dragons".
+        Promise.all([
+            import('three/examples/jsm/loaders/GLTFLoader.js'),
+            import('three/examples/jsm/libs/meshopt_decoder.module.js'),
+        ]).then(([{ GLTFLoader }, { MeshoptDecoder }]) => {
+            const loader = new GLTFLoader();
+            loader.setMeshoptDecoder(MeshoptDecoder);
+            loader.load(spec.model, (gltf) => {
                 if (cancelled) return;
                 const scene = gltf.scene;
                 const box = new THREE.Box3().setFromObject(scene);
@@ -286,7 +296,7 @@ function SentinelDragon({ spec, groupRef }) {
                         o.material = o.material.clone();
                         if ('emissive' in o.material) {
                             o.material.emissive = new THREE.Color('#3a0d04');
-                            o.material.emissiveIntensity = 0.55;
+                            o.material.emissiveIntensity = 0.95;
                         }
                     }
                 });
@@ -308,19 +318,77 @@ function SentinelDragon({ spec, groupRef }) {
                 <torusGeometry args={[1.55, 0.07, 8, 40]} />
                 <meshBasicMaterial color="#ff5a1e" />
             </mesh>
-            <pointLight position={[0, 1.6, 0]} color="#ff6a2a" intensity={2.2} distance={16} />
-            <Html position={[0, 3.1, 0]} center zIndexRange={[80, 0]}>
+            <pointLight position={[0, 1.6, 0]} color="#ff6a2a" intensity={3.4} distance={22} />
+            {/* Label lift staggered per dragon (roster labelLift)
+                so the three SENTINEL plates never stack on each
+                other or the MOUNT orb in the spawn frame. */}
+            <Html position={[0, spec.labelLift || 3.1, 0]} center distanceFactor={16} zIndexRange={[80, 0]}>
                 <div style={{ pointerEvents: 'none', textAlign: 'center', whiteSpace: 'nowrap' }}>
-                    <div style={{ color: '#ffb37a', fontSize: 11, fontWeight: 900, letterSpacing: 2, textShadow: '0 0 8px #000' }}>
+                    <div style={{ color: '#ffb37a', fontSize: 10, fontWeight: 900, letterSpacing: 2, textShadow: '0 0 8px #000' }}>
                         {spec.name.toUpperCase()} · SENTINEL
                     </div>
-                    <div style={{ color: '#ff8a5c', fontSize: 8, fontWeight: 700, letterSpacing: 1, textShadow: '0 0 6px #000' }}>
+                    <div style={{ color: '#ff8a5c', fontSize: 7, fontWeight: 700, letterSpacing: 1, textShadow: '0 0 6px #000' }}>
                         {spec.agentLabel}
                     </div>
                 </div>
             </Html>
         </group>
     );
+}
+
+// Shaped weapon models (Merlin Dec 21: the stowed/drawn weapon
+// was a white/gold slab). One variant per weapon class, toggled
+// by name in the frame loop from combatVisualRef.weaponClass.
+// Blade = tapered steel + guard + grip + pommel; firearm =
+// receiver + barrel + magazine + grip; bow = arc + string;
+// blunt = haft + head; saber = hilt + energy blade; native =
+// blaster body + emitter. No plain box slab anywhere.
+function WeaponModel({ drawn = false }) {
+    const steel = drawn ? '#e8f6ff' : '#cfd8e3';
+    const glow = drawn ? 0.55 : 0.12;
+    return (
+        <>
+            <group name="blade">
+                <mesh position={[0, 0.32, 0]}><boxGeometry args={[0.035, 0.72, 0.09]} /><meshStandardMaterial color={steel} emissive="#7dd3fc" emissiveIntensity={glow} metalness={0.85} roughness={0.25} /></mesh>
+                <mesh position={[0, 0.72, 0]} rotation={[0, 0, 0]}><coneGeometry args={[0.045, 0.16, 4]} /><meshStandardMaterial color={steel} metalness={0.85} roughness={0.25} /></mesh>
+                <mesh position={[0, -0.06, 0]}><boxGeometry args={[0.05, 0.045, 0.24]} /><meshStandardMaterial color="#d8b25c" metalness={0.8} roughness={0.3} /></mesh>
+                <mesh position={[0, -0.17, 0]}><cylinderGeometry args={[0.032, 0.032, 0.18, 10]} /><meshStandardMaterial color="#2a1c10" roughness={0.8} /></mesh>
+                <mesh position={[0, -0.29, 0]}><sphereGeometry args={[0.05, 12, 10]} /><meshStandardMaterial color="#d8b25c" metalness={0.8} roughness={0.3} /></mesh>
+            </group>
+            <group name="saber">
+                <mesh position={[0, 0.38, 0]}><cylinderGeometry args={[0.026, 0.026, 0.85, 12]} /><meshStandardMaterial color="#bfe9ff" emissive="#38bdf8" emissiveIntensity={drawn ? 1.6 : 0.5} /></mesh>
+                <mesh position={[0, -0.12, 0]}><cylinderGeometry args={[0.04, 0.045, 0.24, 12]} /><meshStandardMaterial color="#9aa7b4" metalness={0.9} roughness={0.25} /></mesh>
+                <mesh position={[0, -0.02, 0]}><cylinderGeometry args={[0.055, 0.055, 0.05, 12]} /><meshStandardMaterial color="#1c2733" metalness={0.7} roughness={0.35} /></mesh>
+            </group>
+            <group name="firearm">
+                <mesh position={[0, 0.08, 0]}><boxGeometry args={[0.07, 0.14, 0.52]} /><meshStandardMaterial color="#232b34" metalness={0.7} roughness={0.4} /></mesh>
+                <mesh position={[0, 0.12, -0.38]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.028, 0.028, 0.3, 10]} /><meshStandardMaterial color="#39434e" metalness={0.8} roughness={0.3} /></mesh>
+                <mesh position={[0, -0.08, -0.08]} rotation={[0.25, 0, 0]}><boxGeometry args={[0.055, 0.24, 0.09]} /><meshStandardMaterial color="#161c23" metalness={0.6} roughness={0.5} /></mesh>
+                <mesh position={[0, -0.1, 0.18]} rotation={[0.5, 0, 0]}><boxGeometry args={[0.06, 0.22, 0.08]} /><meshStandardMaterial color="#2a1c10" roughness={0.8} /></mesh>
+                <mesh position={[0, 0.2, -0.05]}><boxGeometry args={[0.03, 0.06, 0.2]} /><meshStandardMaterial color="#39434e" metalness={0.8} roughness={0.3} /></mesh>
+            </group>
+            <group name="native">
+                <mesh position={[0, 0.05, 0]}><boxGeometry args={[0.09, 0.16, 0.44]} /><meshStandardMaterial color="#2b3644" metalness={0.75} roughness={0.3} emissive="#0ea5e9" emissiveIntensity={0.25} /></mesh>
+                <mesh position={[0, 0.08, -0.32]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.045, 0.06, 0.22, 12]} /><meshStandardMaterial color="#7dd3fc" emissive="#38bdf8" emissiveIntensity={drawn ? 1.4 : 0.5} /></mesh>
+                <mesh position={[0, -0.12, 0.12]} rotation={[0.45, 0, 0]}><boxGeometry args={[0.07, 0.24, 0.09]} /><meshStandardMaterial color="#161c23" metalness={0.6} roughness={0.5} /></mesh>
+            </group>
+            <group name="bow">
+                <mesh rotation={[0, 0, Math.PI / 2]}><torusGeometry args={[0.42, 0.028, 8, 24, Math.PI]} /><meshStandardMaterial color="#5b3a1e" roughness={0.7} /></mesh>
+                <mesh position={[0.42, 0, 0]}><cylinderGeometry args={[0.006, 0.006, 0.84, 6]} /><meshBasicMaterial color="#e8e2d0" /></mesh>
+            </group>
+            <group name="blunt">
+                <mesh position={[0, 0.05, 0]}><cylinderGeometry args={[0.035, 0.045, 0.75, 10]} /><meshStandardMaterial color="#5b3a1e" roughness={0.8} /></mesh>
+                <mesh position={[0, 0.48, 0]}><sphereGeometry args={[0.13, 14, 12]} /><meshStandardMaterial color="#4b5563" metalness={0.85} roughness={0.35} /></mesh>
+                <mesh position={[0, 0.48, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.13, 0.02, 8, 20]} /><meshStandardMaterial color="#d8b25c" metalness={0.8} roughness={0.3} /></mesh>
+            </group>
+        </>
+    );
+}
+const WEAPON_VARIANTS = ['blade', 'saber', 'firearm', 'native', 'bow', 'blunt'];
+function showWeaponVariant(group, weaponClass) {
+    if (!group) return;
+    const want = WEAPON_VARIANTS.includes(weaponClass) ? weaponClass : 'blade';
+    group.children.forEach((child) => { child.visible = child.name === want; });
 }
 
 export default function NexusEngine({
@@ -380,6 +448,7 @@ export default function NexusEngine({
     const lookOffsetTargetRef = useRef({ yaw: 0, pitch: 0 });
     const lookOffsetCurrentRef = useRef({ yaw: 0, pitch: 0 });
     const gaitGroupRef = useRef();
+    const strikeRollRef = useRef(0);
     const landedAtRef = useRef(null);
     const jumpStreakRef = useRef(createJumpStreak());
     const prevHopYRef = useRef(0);
@@ -943,7 +1012,13 @@ export default function NexusEngine({
             const limb = cv ? cv.limb : null;
             if (rightArmRef.current) rightArmRef.current.rotation.x = limb && limb.startsWith('right') ? -1.9 * swing : -0.25 * swing;
             if (leftArmRef.current) leftArmRef.current.rotation.x = limb && limb.startsWith('left') ? -1.9 * swing : -0.25 * swing;
-            if (avatarWalkingRef.current) avatarWalkingRef.current.rotation.z = limb && limb.includes('leg') ? 0.35 * swing : 0;
+            // Strike roll rides the gait group (below), NEVER
+            // avatarWalkingRef.rotation: that group's quaternion
+            // is slerped to the heading, and writing one Euler
+            // channel on it flips the body upside-down at heading
+            // ~pi (XYZ sync decomposes yaw-pi as (pi,0,pi); zeroing
+            // z leaves x=pi — Hulk inverted in Merlin's footage).
+            strikeRollRef.current = limb && limb.includes('leg') ? 0.35 * swing : 0;
         }
         if (stowedWeaponRef.current) {
             const pose = stowPoseFor(cv ? cv.weaponClass : 'unarmed');
@@ -955,6 +1030,10 @@ export default function NexusEngine({
         }
         if (drawnWeaponRef.current) {
             drawnWeaponRef.current.visible = !!(cv && cv.on && cv.weaponClass && cv.weaponClass !== 'unarmed' && cv.weaponClass !== 'builtin');
+            showWeaponVariant(drawnWeaponRef.current, cv ? cv.weaponClass : null);
+        }
+        if (stowedWeaponRef.current) {
+            showWeaponVariant(stowedWeaponRef.current, cv ? cv.weaponClass : null);
         }
 
         if (animState === 'DRIVING' && tunnelRef.current) {
@@ -1381,7 +1460,7 @@ export default function NexusEngine({
                 if (gaitGroupRef.current) {
                     gaitGroupRef.current.position.y = pose.bob;
                     gaitGroupRef.current.rotation.x = pose.lean;
-                    gaitGroupRef.current.rotation.z = pose.roll;
+                    gaitGroupRef.current.rotation.z = Math.max(-0.45, Math.min(0.45, pose.roll + (strikeRollRef.current || 0)));
                     gaitGroupRef.current.scale.set(1, pose.squash, 1);
                 }
                 const cvNow = combatVisualRef ? combatVisualRef.current : null;
@@ -1409,7 +1488,10 @@ export default function NexusEngine({
             }
             if (selfHandle && selfHandle.isReady()) {
                 const selfMoving = Math.hypot(walkVelRef.current.x, walkVelRef.current.z) > 0.35;
-                selfHandle.update(selfMoving ? 'walk' : 'idle', dt, state.clock.elapsedTime, { moveDir: walkModeRef.current === 'backpedal' ? -1 : 1 });
+                // Airborne: driver idles (legs never cycle mid-arc);
+                // the gait layer owns jump orientation — upright,
+                // forward, backpack to camera, whole arc + landing.
+                selfHandle.update(hopRef.current.y > 0.05 ? 'idle' : selfMoving ? 'walk' : 'idle', dt, state.clock.elapsedTime, { moveDir: walkModeRef.current === 'backpedal' ? -1 : 1 });
             }
 
             // Companions JOIN formation: side/back slots, never
@@ -1471,6 +1553,10 @@ export default function NexusEngine({
                     const mesh = dragonGroupRefs.current[dragon.id];
                     if (mesh) {
                         mesh.position.set(dragon.pos[0], dragon.pos[1], dragon.pos[2]);
+                        // YXZ: yaw first, then pitch/roll in heading
+                        // space — XYZ pitched around world axes and
+                        // the dragons read as tumbling slabs.
+                        mesh.rotation.order = 'YXZ';
                         mesh.rotation.y = dragon.yaw;
                         const pose = dragonPose(dragon, state.clock.elapsedTime);
                         mesh.rotation.x = pose.pitch;
@@ -1554,18 +1640,34 @@ export default function NexusEngine({
             const species = item.meta && item.meta.species;
             const entry = companionModelEntry(species);
             if (!entry || !entry.file) return;
-            import('three/examples/jsm/loaders/GLTFLoader.js').then(({ GLTFLoader }) => {
-                new GLTFLoader().load(entry.file, (gltf) => {
-                    if (cancelled) return;
-                    const obj = gltf.scene;
-                    const box = new THREE.Box3().setFromObject(obj);
-                    const size = new THREE.Vector3(); box.getSize(size);
-                    const len = companionRenderLengthM(1, entry.scaleM, entry.slug);
-                    const scale = len / Math.max(size.x, size.z, 0.001);
-                    obj.scale.setScalar(scale);
-                    obj.position.y = -box.min.y * scale;
-                    setCompanionObjects((prev) => prev[item.uid] ? prev : { ...prev, [item.uid]: obj });
-                }, undefined, () => {});
+            // MeshoptDecoder REQUIRED (Earth 2 GLBs are meshopt +
+            // quantized; lib/dino-companion.js house pattern).
+            // Without it the load failed silently and the T-Rex
+            // was a name label with no visible model (Merlin
+            // Dec 21). Baby GLB first (record name, then canonical
+            // slug), adult fallback; scale by bind length — baby
+            // unit-normalized 1 m, adult entry.scaleM — to the
+            // size law (T-Rex 1.0 m, raptor 1.5 m).
+            Promise.all([
+                import('three/examples/jsm/loaders/GLTFLoader.js'),
+                import('three/examples/jsm/libs/meshopt_decoder.module.js'),
+            ]).then(async ([{ GLTFLoader }, { MeshoptDecoder }]) => {
+                const loader = new GLTFLoader();
+                loader.setMeshoptDecoder(MeshoptDecoder);
+                let gltf = null;
+                let baby = false;
+                for (const name of [species, canonicalCompanionSpecies(species)]) {
+                    try { gltf = await loader.loadAsync(babyModelPath(name)); baby = true; break; } catch { /* next name */ }
+                }
+                if (!gltf) {
+                    try { gltf = await loader.loadAsync(entry.file); } catch { return; }
+                }
+                if (cancelled || !gltf) return;
+                const obj = gltf.scene;
+                const len = companionRenderLengthM(1, entry.scaleM, entry.slug);
+                const bindLengthM = baby ? 1 : entry.scaleM;
+                obj.scale.setScalar(len / Math.max(bindLengthM, 0.001));
+                setCompanionObjects((prev) => prev[item.uid] ? prev : { ...prev, [item.uid]: obj });
             }).catch(() => {});
         });
         return () => { cancelled = true; };
@@ -1697,10 +1799,10 @@ export default function NexusEngine({
                      </group>
                      {/* Stowed weapon (back/hip/side) + drawn weapon */}
                      <group ref={stowedWeaponRef} visible={false}>
-                         <mesh><boxGeometry args={[0.09, 0.95, 0.09]} /><meshStandardMaterial color="#d8b25c" emissive="#8a6a1f" emissiveIntensity={0.5} metalness={0.7} roughness={0.3} /></mesh>
+                         <WeaponModel />
                      </group>
                      <group ref={drawnWeaponRef} visible={false} position={[0.48, 1.05, -0.35]} rotation={[1.2, 0, 0]}>
-                         <mesh><boxGeometry args={[0.08, 0.9, 0.08]} /><meshStandardMaterial color="#e8f6ff" emissive="#7dd3fc" emissiveIntensity={0.8} metalness={0.7} roughness={0.25} /></mesh>
+                         <WeaponModel drawn />
                      </group>
                   </group>
                 </group>
@@ -1711,7 +1813,7 @@ export default function NexusEngine({
                     <group key={item.uid} ref={(el) => { if (el) companionMeshesRef.current[item.uid] = el; }}>
                         {/* Name label, staggered per slot so two
                             companions' labels never overlap. */}
-                        <Html position={[0, 2.1 + (ci % 2) * 0.55, 0]} center zIndexRange={[85, 0]}>
+                        <Html position={[0, 2.1 + (ci % 2) * 0.55, 0]} center distanceFactor={12} zIndexRange={[85, 0]}>
                             <div style={{ color: '#ffe9a8', fontSize: 11, fontWeight: 900, letterSpacing: 1, textShadow: '0 0 6px #000', whiteSpace: 'nowrap', pointerEvents: 'none' }}>{String(item.name || 'Companion').replace(/ \(companion\)$/, '')}</div>
                         </Html>
                         {companionObjects[item.uid]
@@ -1744,11 +1846,11 @@ export default function NexusEngine({
                 </group>
             )}
             {/* Training targets: martial/weapon practice (Sentinels are the dragons) */}
-            {dummies.map((d) => d.hp > 0 && (
+            {dummies.map((d, di) => d.hp > 0 && (
                 <group key={d.id} position={d.pos}>
                     <mesh position={[0, 1.05, 0]}><capsuleGeometry args={[0.42, 1.25, 4, 10]} /><meshStandardMaterial color="#3a1420" emissive="#ff2a1e" emissiveIntensity={0.35} roughness={0.5} /></mesh>
                     <mesh position={[0, 2.05, 0]}><sphereGeometry args={[0.3, 14, 14]} /><meshStandardMaterial color="#571c2a" emissive="#ff2a1e" emissiveIntensity={0.6} /></mesh>
-                    <Html position={[0, 2.75, 0]} center zIndexRange={[90, 0]}>
+                    <Html position={[0, 2.75 + (di % 3) * 0.55, 0]} center distanceFactor={14} zIndexRange={[85, 0]}>
                         <div style={{ width: 64, pointerEvents: 'none' }}>
                             <div style={{ color: '#ffb3ab', fontSize: 10, fontWeight: 900, letterSpacing: 1, textAlign: 'center', textShadow: '0 0 6px #000' }}>TARGET {Math.ceil(d.hp)}</div>
                             <div style={{ height: 6, background: 'rgba(0,0,0,0.7)', border: '1px solid #ff2a1e', borderRadius: 3 }}>

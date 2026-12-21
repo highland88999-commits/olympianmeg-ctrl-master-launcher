@@ -644,7 +644,7 @@ export default function OmegaTower() {
                 </div>
             )}
             {hasEntered && animState === 'FREE_ROAM' && (
-                <AttackOrbCombat {...combatHudProps(combat, { bottom: 96, right: 86 })} />
+                <AttackOrbCombat {...combatHudProps(combat, { bottom: 96, right: 86 })} showJump={false} />
             )}
             <ThanosSnapOrb snapState={thanosSnap} visible={hasEntered && animState === 'FREE_ROAM' && currentFloor === 0} />
             {transport && transport.phase === 'suck' && (
