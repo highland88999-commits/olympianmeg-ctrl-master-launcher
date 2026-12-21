@@ -20,6 +20,21 @@ export const LEVEL_EVERY_M = 400;    // a new level (texture) every 400m
 export const MAX_LEVEL = 100;
 export const TRACK_HALF = 2.2;       // runner lateral range (-2.2..2.2)
 export const VIEW_AHEAD_M = 90;
+export const COLLAPSE_SHAKE_ZONE_M = 6; // tiles shake, then fall
+export const CHECKPOINT_EVERY_M = 100;
+
+// Floor law (Merlin Dec 21): the floor falls out BEHIND the
+// runner, progressively — a tile shakes as the collapse wave
+// nears it, then drops once the wave passes it. Tiles ahead
+// of the wave stay solid; nothing falls in front of the runner.
+export function tileStateFor(tileD, collapseD) {
+  if (tileD < collapseD) return 'falling';
+  if (tileD - collapseD <= COLLAPSE_SHAKE_ZONE_M) return 'shaking';
+  return 'solid';
+}
+export function checkpointFor(distance) {
+  return Math.floor(Math.max(0, distance) / CHECKPOINT_EVERY_M) * CHECKPOINT_EVERY_M;
+}
 
 export function makeRng(seed) {
   let s = seed >>> 0 || 1;
@@ -48,6 +63,9 @@ export function createGame(seed = (Math.random() * 0xffffffff) >>> 0, best = 0) 
     pauseT: 0,
     // Warp / ascent bookkeeping.
     warpFromLevel: 1,
+    checkpointD: 0, // last 100 m checkpoint crossed
+    respawnD: 0,    // where the last vortex respawn landed
+    falls: 0,       // times the floor caught the runner
     newBest: false,
     tiles: new Map(),   // tileIndex -> 'solid' | 'shaking' | 'falling'
     obstacles: [],      // { d, lat, kind: 'obstruction' | 'solid', hit }
@@ -82,6 +100,19 @@ function levelFor(distance) {
   return Math.min(MAX_LEVEL, Math.floor(distance / LEVEL_EVERY_M) + 1);
 }
 
+function updateTiles(g) {
+  for (const idx of [...g.tiles.keys()]) {
+    const tileD = idx * TILE_M;
+    if (tileD < g.collapseD - 16) g.tiles.delete(idx);
+    else g.tiles.set(idx, tileStateFor(tileD, g.collapseD));
+  }
+  const firstIdx = Math.floor((g.collapseD - 14) / TILE_M);
+  const lastIdx = Math.floor((g.distance + VIEW_AHEAD_M) / TILE_M);
+  for (let i = firstIdx; i <= lastIdx; i++) {
+    if (!g.tiles.has(i)) g.tiles.set(i, tileStateFor(i * TILE_M, g.collapseD));
+  }
+}
+
 // input: { steer: -1..1, sprint: bool }
 export function stepGame(g, dt, input = {}) {
   g.time += dt;
@@ -103,6 +134,7 @@ export function stepGame(g, dt, input = {}) {
     // The collapse keeps coming while you're frozen — that's the danger.
     const gap = g.distance - g.collapseD;
     g.collapseD += (BASE_SPEED * 0.94 + Math.max(0, (gap - 30) * 0.15)) * dt;
+    updateTiles(g); // floor keeps falling behind while frozen
     if (g.pauseT <= 0) g.phase = 'running';
     if (g.collapseD >= g.distance) return startWarp(g);
     return g;
@@ -133,19 +165,8 @@ export function stepGame(g, dt, input = {}) {
   const waveSpeed = BASE_SPEED * 0.94 + Math.max(0, (gap - 30) * 0.15);
   g.collapseD += waveSpeed * dt;
 
-  // Tile states.
-  const shakeZone = 6;
-  for (const [idx, st] of g.tiles) {
-    const tileD = idx * TILE_M;
-    if (tileD < g.collapseD - shakeZone && st === 'solid') g.tiles.set(idx, 'shaking');
-    else if (tileD < g.collapseD && st !== 'falling') g.tiles.set(idx, 'falling');
-    else if (tileD < g.collapseD - 12) g.tiles.delete(idx);
-  }
-  const firstIdx = Math.floor((g.collapseD - 14) / TILE_M);
-  const lastIdx = Math.floor((g.distance + VIEW_AHEAD_M) / TILE_M);
-  for (let i = firstIdx; i <= lastIdx; i++) {
-    if (!g.tiles.has(i)) g.tiles.set(i, 'solid');
-  }
+  updateTiles(g);
+  g.checkpointD = Math.max(g.checkpointD, checkpointFor(g.distance));
 
   spawnAhead(g);
 
@@ -187,6 +208,7 @@ export function stepGame(g, dt, input = {}) {
 }
 
 function startWarp(g) {
+  g.falls += 1;
   g.warpFromLevel = g.level;
   // The warp IS the level transition: spit out into another realm.
   g.level = Math.min(MAX_LEVEL, g.level + 1);
@@ -200,6 +222,8 @@ function startWarp(g) {
 // new realm and keeps sprinting, distance kept (Merlin's twist).
 export function landFromWarp(g) {
   g.phase = 'running';
+  g.respawnD = g.distance; // vortex respawn, distance kept
+  g.checkpointD = checkpointFor(g.distance);
   g.speed = BASE_SPEED;
   g.slowT = 0;
   g.lateral = 0;
@@ -211,7 +235,7 @@ export function landFromWarp(g) {
   const firstIdx = Math.floor((g.collapseD - 14) / TILE_M);
   const lastIdx = Math.floor((g.distance + VIEW_AHEAD_M) / TILE_M);
   g.tiles.clear();
-  for (let i = firstIdx; i <= lastIdx; i++) g.tiles.set(i, 'solid');
+  for (let i = firstIdx; i <= lastIdx; i++) g.tiles.set(i, tileStateFor(i * TILE_M, g.collapseD));
   return g;
 }
 

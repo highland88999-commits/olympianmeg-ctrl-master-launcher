@@ -748,14 +748,15 @@ export default function Exterior({
             <CityNpcs />
             {/* Destination: the tower entrance reads from spawn. */}
             <SignText position={[0, -462, -4]} fontSize={5} color="#00f0ff">OMEGA TOWER</SignText>
-            {/* Lobby ad panels (Merlin Dec 21): two huge wall
-                panels flanking the tower entrance, cyan
-                outline, sellable in ad-spaces. House creative
-                until sold — tap opens the request page. */}
+            {/* Lobby side-wall monitors (Merlin Dec 21): the
+                monitor in each side wall is an ad space,
+                angled in toward spawn, carrying our existing
+                Christmas Coca-Cola house banner (manifest
+                surfaces) until sold — sellable in ad-spaces. */}
             <AdPanel surfaceId="lobby-panel-left" width={LOBBY_AD_PANEL.widthM} height={LOBBY_AD_PANEL.heightM}
-                position={[-42, -469.9, 2]} />
+                position={[-42, -469.9, 2]} rotation={[0, 0.38, 0]} />
             <AdPanel surfaceId="lobby-panel-right" width={LOBBY_AD_PANEL.widthM} height={LOBBY_AD_PANEL.heightM}
-                position={[42, -469.9, 2]} />
+                position={[42, -469.9, 2]} rotation={[0, -0.38, 0]} />
             <mesh position={[0, -468, -4.5]} dispose={null}>
                 <cylinderGeometry args={[0.35, 0.35, 22, 10]} />
                 <meshBasicMaterial color="#00f0ff" transparent opacity={0.55} />

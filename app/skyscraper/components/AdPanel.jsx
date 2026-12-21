@@ -95,10 +95,25 @@ export default function AdPanel({
         loader.load(creative.creativeUrl, (tex) => {
             tex.colorSpace = THREE.SRGBColorSpace;
             tex.anisotropy = 4;
+            // Cover-crop, never stretch: the portrait Coca-Cola
+            // banner on a landscape lobby panel crops top/bottom
+            // instead of smearing (Merlin Dec 21).
+            const img = tex.image;
+            if (img && img.width && img.height) {
+                const imgAspect = img.width / img.height;
+                const panelAspect = width / height;
+                if (imgAspect < panelAspect) {
+                    tex.repeat.set(1, imgAspect / panelAspect);
+                    tex.offset.set(0, (1 - tex.repeat.y) / 2);
+                } else if (imgAspect > panelAspect) {
+                    tex.repeat.set(panelAspect / imgAspect, 1);
+                    tex.offset.set((1 - tex.repeat.x) / 2, 0);
+                }
+            }
             if (!disposed) setCreativeTex(tex); else tex.dispose();
         }, undefined, () => { if (!disposed) setCreativeTex(null); });
         return () => { disposed = true; };
-    }, [creative, enabled]);
+    }, [creative, enabled, width, height]);
 
     const tex = enabled && creativeTex ? creativeTex : houseTex;
     const onTap = tappable ? (e) => {

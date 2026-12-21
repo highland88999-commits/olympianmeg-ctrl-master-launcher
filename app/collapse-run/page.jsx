@@ -35,7 +35,7 @@ export default function CollapseRunPage() {
   const inputRef = useRef({ steer: 0, sprint: false });
   const skinsRef = useRef(null);
   const [phase, setPhase] = useState('countdown'); // countdown | running | warping | ascending | victory
-  const [hud, setHud] = useState({ distance: 0, level: 1, best: 0, speed: 0, newBest: false });
+  const [hud, setHud] = useState({ distance: 0, level: 1, best: 0, speed: 0, newBest: false, checkpointD: 0, falls: 0 });
   const [countdown, setCountdown] = useState(3);
   const [levelName, setLevelName] = useState('');
   const [riderPrefs, setRiderPrefs] = useState({
@@ -79,6 +79,7 @@ export default function CollapseRunPage() {
         setHud({
           distance: Math.floor(g.distance), level: g.level,
           best: g.best, speed: g.speed, newBest: g.newBest,
+          checkpointD: g.checkpointD, falls: g.falls,
         });
         try {
           const lb = parseInt(localStorage.getItem(BEST_KEY) || '0', 10) || 0;
@@ -180,7 +181,7 @@ export default function CollapseRunPage() {
     rendererRef.current?.setPalette(paletteForLevel(1));
     setPhase('countdown');
     setCountdown(3);
-    setHud({ distance: 0, level: 1, best: g.best, speed: 0, newBest: false });
+    setHud({ distance: 0, level: 1, best: g.best, speed: 0, newBest: false, checkpointD: 0, falls: 0 });
     startLoop();
   }, [startLoop]);
 
@@ -237,6 +238,7 @@ export default function CollapseRunPage() {
           <div style={{ textAlign: 'center' }}>
             <div style={styles.hudLabel}>Level {hud.level}/{MAX_LEVEL}</div>
             <div style={styles.hudMid}>{Math.floor(hud.distance % LEVEL_EVERY_M)}/{LEVEL_EVERY_M}m</div>
+            <div style={styles.hudMid}>Checkpoint {hud.checkpointD}m{hud.falls ? ` · falls ${hud.falls}` : ''}</div>
           </div>
           <div style={{ textAlign: 'right' }}>
             <div style={styles.hudLabel}>Best</div>
@@ -324,7 +326,7 @@ const styles = {
   hud: {
     position: 'absolute', top: 0, left: 0, right: 0,
     display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
-    padding: 'calc(12px + env(safe-area-inset-top)) 16px 0',
+    padding: 'calc(58px + env(safe-area-inset-top)) 16px 0', // clear search + master orb
     pointerEvents: 'none', textShadow: '0 2px 8px #000',
   },
   hudLabel: { fontSize: '10px', letterSpacing: '3px', textTransform: 'uppercase', color: '#ffd700' },

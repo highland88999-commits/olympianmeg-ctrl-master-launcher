@@ -131,21 +131,48 @@ export function createRunRenderer(mount, palette) {
   const solidGeo = new THREE.BoxGeometry(2.2, 2.4, 2.2);
   const obsMeshes = new Map(); // obstacle object -> mesh
 
-  // The runner: the user's selected character as a floating badge;
-  // falls back to the glowing capsule when no character is picked.
-  const runnerGeo = new THREE.CapsuleGeometry(0.42, 0.9, 6, 14);
-  const runnerMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(palette.runner) });
-  const runner = new THREE.Mesh(runnerGeo, runnerMat);
-  runner.position.y = 1.1;
+  // The runner (Merlin Dec 21): runs FORWARDS, back and backpack
+  // to the user, camera behind. A real little body facing -Z
+  // (away from camera): head, torso, swinging arms/legs, and the
+  // backpack on the +Z side the user actually sees. The selected
+  // character's preview rides the backpack display panel — never
+  // a front-facing badge staring back at the player.
+  const runnerMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(palette.runner), roughness: 0.55,
+    emissive: new THREE.Color(palette.runner), emissiveIntensity: 0.25,
+  });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x141824, roughness: 0.7 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xe8c39a, roughness: 0.65 });
+  const runner = new THREE.Group();
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.62, 6, 14), runnerMat);
+  torso.position.y = 1.18;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.27, 20, 16), skinMat);
+  head.position.y = 1.86;
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.285, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), darkMat);
+  cap.position.y = 1.9;
+  // Backpack: box + glowing display facing the camera (+Z).
+  const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.78, 0.3), darkMat);
+  backpack.position.set(0, 1.24, 0.4);
+  const packDisplayMat = new THREE.MeshBasicMaterial({ color: 0x9beaff, toneMapped: false });
+  const packDisplay = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.62), packDisplayMat);
+  packDisplay.position.set(0, 1.26, 0.56);
+  const limb = (mat, r, len) => {
+    const pivot = new THREE.Group();
+    const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 10), mat);
+    m.position.y = -(len / 2 + r);
+    pivot.add(m);
+    return pivot;
+  };
+  const armL = limb(runnerMat, 0.11, 0.52); armL.position.set(-0.46, 1.5, 0);
+  const armR = limb(runnerMat, 0.11, 0.52); armR.position.set(0.46, 1.5, 0);
+  const legL = limb(darkMat, 0.14, 0.58); legL.position.set(-0.2, 0.88, 0);
+  const legR = limb(darkMat, 0.14, 0.58); legR.position.set(0.2, 0.88, 0);
+  runner.add(torso, head, cap, backpack, packDisplay, armL, armR, legL, legR);
+  // No yaw flip: backpack sits on +Z (camera side), so the
+  // body faces -Z — forwards, away from the user.
   scene.add(runner);
-  const runnerSprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({ transparent: true, depthWrite: false })
-  );
-  runnerSprite.scale.set(1.7, 1.7, 1);
-  runnerSprite.position.y = 1.1;
-  runnerSprite.visible = false;
-  scene.add(runnerSprite);
   let characterUrl = null;
+  let gaitPhase = 0;
   // Soft glow disc under the runner.
   const glowGeo = new THREE.CircleGeometry(0.9, 24);
   const glowMat = new THREE.MeshBasicMaterial({
@@ -155,21 +182,19 @@ export function createRunRenderer(mount, palette) {
   glow.rotation.x = -Math.PI / 2;
   scene.add(glow);
 
-  /** Swap the runner to the user's selected character (preview URL). */
+  /** Selected character preview rides the backpack display. */
   function setCharacter(previewUrl) {
     if (!previewUrl || previewUrl === characterUrl) return;
     characterUrl = previewUrl;
     const img = new Image();
     img.onload = () => {
       try {
-        const tex = makeCharacterTexture(img);
-        runnerSprite.material.map = tex;
-        runnerSprite.material.needsUpdate = true;
-        runnerSprite.visible = true;
-        runner.visible = false;
-      } catch { /* capsule stands */ }
+        packDisplayMat.map = makeCharacterTexture(img);
+        packDisplayMat.color.set(0xffffff);
+        packDisplayMat.needsUpdate = true;
+      } catch { /* glowing panel stands */ }
     };
-    img.onerror = () => { /* capsule stands */ };
+    img.onerror = () => { /* glowing panel stands */ };
     img.src = previewUrl;
   }
 
@@ -275,20 +300,26 @@ export function createRunRenderer(mount, palette) {
     const rd = g.distance;
     const rc = pathCurve(rd);
 
-    // Runner (character badge floats where the capsule did).
-    const bobY = 1.1 + Math.abs(Math.sin(time * 9)) * 0.12 * Math.min(1, g.speed / 9);
+    // Runner: forwards, back/backpack to user. Gait phase is
+    // distance-driven so legs match ground speed; arms counter-
+    // swing; lean into steering, never turn to face camera.
+    gaitPhase += dt * (4 + g.speed * 1.15);
+    const swing = Math.sin(gaitPhase) * Math.min(1, g.speed / 9);
+    legL.rotation.x = swing * 0.95;
+    legR.rotation.x = -swing * 0.95;
+    armL.rotation.x = -swing * 0.8;
+    armR.rotation.x = swing * 0.8;
     runner.position.x = g.lateral;
-    runner.position.y = bobY;
-    runner.rotation.z = -g.lateralVel * 0.03;
-    runnerSprite.position.x = g.lateral;
-    runnerSprite.position.y = bobY + 0.15;
-    runnerSprite.material.rotation = -g.lateralVel * 0.02;
+    runner.position.y = Math.abs(Math.cos(gaitPhase)) * 0.09 * Math.min(1, g.speed / 9);
+    runner.rotation.set(-0.1, -g.lateralVel * 0.035, -g.lateralVel * 0.025);
     glow.position.set(g.lateral, 0.32, 0);
 
-    // Camera: behind and above, swinging into the curves ahead.
+    // Camera BEHIND and above (Merlin Dec 21): pulled back so
+    // the floor falling out behind the runner is in frame at
+    // the bottom, backpack centred, track ahead still readable.
     const aheadX = pathCurve(rd + 14) - rc;
-    camera.position.set(g.lateral * 0.55, 4.6, 7.5);
-    camera.lookAt(aheadX * 0.7, 0.8, -12);
+    camera.position.set(g.lateral * 0.45, 6.4, 10.8);
+    camera.lookAt(aheadX * 0.65 + g.lateral * 0.2, 0.2, -11);
     const targetFov = g.sprinting ? 84 : baseFov;
     camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 5);
     camera.updateProjectionMatrix();
@@ -329,14 +360,21 @@ export function createRunRenderer(mount, palette) {
         mesh.rotation.set(0, 0, 0);
         mesh.material.opacity = 1;
         rec.fallT = 0;
+        cm.position.y = CEILING_Y;
       } else if (st === 'shaking') {
-        mesh.position.y = Math.sin(time * 40 + rec.shakeSeed) * 0.08;
-        mesh.rotation.set(0, 0, 0);
+        // Warning tremble as the wave nears — readable behind.
+        mesh.position.y = Math.sin(time * 42 + rec.shakeSeed) * 0.09;
+        mesh.rotation.set(0, 0, Math.sin(time * 36 + rec.shakeSeed) * 0.03);
+        mesh.material.opacity = 0.94;
+        cm.position.y = CEILING_Y;
       } else if (st === 'falling') {
+        // Falls out behind the runner, progressively: gravity
+        // drop + tip away, roof segment drops with it.
         rec.fallT += dt;
-        mesh.position.y = -rec.fallT * rec.fallT * 14;
-        mesh.rotation.x = rec.fallT * 1.8;
-        mesh.material.opacity = Math.max(0, 1 - rec.fallT * 1.4);
+        mesh.position.y = -rec.fallT * rec.fallT * 16;
+        mesh.rotation.x = rec.fallT * 2.1;
+        mesh.material.opacity = Math.max(0, 1 - rec.fallT * 1.25);
+        cm.position.y = CEILING_Y - rec.fallT * rec.fallT * 10;
       }
     }
     for (const [idx, rec] of tileMeshes) {
@@ -406,11 +444,12 @@ export function createRunRenderer(mount, palette) {
     tileGeo.dispose();
     obsGeo.dispose();
     solidGeo.dispose();
-    runnerGeo.dispose();
     glowGeo.dispose();
+    runner.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    runnerMat.dispose(); darkMat.dispose(); skinMat.dispose();
     starGeo.dispose();
-    if (runnerSprite.material.map) runnerSprite.material.map.dispose();
-    runnerSprite.material.dispose();
+    if (packDisplayMat.map) packDisplayMat.map.dispose();
+    packDisplayMat.dispose();
     for (const { mesh } of tileMeshes.values()) { scene.remove(mesh); mesh.material.dispose(); }
     for (const mesh of ceilMeshes.values()) { scene.remove(mesh); mesh.material.dispose(); }
     ceilGeo.dispose();

@@ -5,6 +5,7 @@ import {
   createGame, stepGame, landFromWarp, resetRun, pathCurve,
   COUNTDOWN_MS, BASE_SPEED, SPRINT_MULT, SOLID_PAUSE_S,
   LEVEL_EVERY_M, MAX_LEVEL, TRACK_HALF,
+  tileStateFor, checkpointFor, COLLAPSE_SHAKE_ZONE_M,
 } from '../app/collapse-run/engine.js';
 import {
   paletteForLevel, LEVEL_COUNT, wrapForLevel,
@@ -208,10 +209,53 @@ describe('realm graphics (Merlin 2026-10-29)', () => {
     assert.ok(f !== o || o !== s, 'cube types do not all share the floor graphic');
     assert.ok(c !== f, 'ceiling wears a different graphic from the floor');
   });
-  it('run3d exposes setCharacter for the selected-character runner', async () => {
+  it('run3d: runner forwards, back/backpack to user, camera behind', async () => {
     const { readFileSync } = await import('node:fs');
     const src = readFileSync(new URL('../app/collapse-run/run3d.js', import.meta.url), 'utf8');
     assert.ok(src.includes('setCharacter'), 'createRunRenderer returns setCharacter');
-    assert.ok(src.includes('runnerSprite'), 'character renders as a billboard sprite');
+    assert.ok(!src.includes('runnerSprite'), 'no front-facing badge sprite');
+    assert.ok(!src.includes('THREE.Sprite'), 'no billboard character');
+    assert.ok(src.includes('backpack.position.set(0, 1.24, 0.4)'), 'backpack on camera side');
+    assert.ok(src.includes('packDisplay'), 'character preview on backpack display');
+    assert.ok(src.includes('camera.position.set(g.lateral * 0.45, 6.4, 10.8)'),
+      'camera behind, pulled back so falling floor is in frame');
+    assert.ok(src.includes('legL.rotation.x = swing'), 'running gait');
+  });
+});
+
+describe('floor falls behind + checkpoints (Merlin Dec 21)', () => {
+  it('tile law: solid ahead, shaking near wave, falling behind', () => {
+    assert.equal(tileStateFor(100, 80), 'solid');
+    assert.equal(tileStateFor(85, 80), 'shaking');
+    assert.equal(tileStateFor(80 + COLLAPSE_SHAKE_ZONE_M, 80), 'shaking');
+    assert.equal(tileStateFor(79, 80), 'falling');
+  });
+  it('in play: tiles behind runner fall, tiles ahead stay solid', () => {
+    const g = createGame(11);
+    runPastCountdown(g);
+    step(g, 8);
+    const behind = [...g.tiles].filter(([i]) => i * 2 < g.collapseD);
+    const ahead = [...g.tiles].filter(([i]) => i * 2 > g.distance + 10);
+    assert.ok(behind.length > 0 && behind.every(([, st]) => st === 'falling'),
+      'every tile the wave passed is falling');
+    assert.ok(ahead.length > 0 && ahead.every(([, st]) => st === 'solid'),
+      'nothing falls in front of the runner');
+    assert.ok([...g.tiles.values()].includes('shaking'), 'shake warning zone live');
+  });
+  it('checkpoints every 100m; fall counts; respawn keeps distance', () => {
+    assert.equal(checkpointFor(0), 0);
+    assert.equal(checkpointFor(250), 200);
+    const g = createGame(3);
+    runPastCountdown(g);
+    g.distance = 260; stepGame(g, 0.016, {});
+    assert.equal(g.checkpointD, 200);
+    g.collapseD = g.distance + 1; stepGame(g, 0.016, {});
+    assert.equal(g.phase, 'warping');
+    assert.equal(g.falls, 1);
+    const d = g.distance;
+    landFromWarp(g);
+    assert.equal(g.respawnD, d);
+    assert.ok(g.distance >= d, 'distance kept at respawn');
+    assert.ok(g.distance - g.collapseD > 10, 'fresh floor grace at respawn');
   });
 });

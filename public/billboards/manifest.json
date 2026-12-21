@@ -1346,5 +1346,26 @@
       ]
     }
   },
-  "surfaces": {}
+  "surfaces": {
+    "lobby-panel-left": {
+      "company": "Olympus",
+      "link": "https://olympusverse.com",
+      "creativeType": "image",
+      "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+      "house": true,
+      "publishedAt": "2026-12-09T18:55:52Z",
+      "createdAt": "2026-12-09T18:55:52Z",
+      "note": "Existing Olympus Christmas Coca-Cola house banner (tower boards 1-96), placed on lobby side-wall monitor panels per Merlin Dec 21 2026. House creative, not a sold placement."
+    },
+    "lobby-panel-right": {
+      "company": "Olympus",
+      "link": "https://olympusverse.com",
+      "creativeType": "image",
+      "creativeUrl": "/textures/hub/tower/christmas-coca-cola-banner.jpg",
+      "house": true,
+      "publishedAt": "2026-12-09T18:55:52Z",
+      "createdAt": "2026-12-09T18:55:52Z",
+      "note": "Existing Olympus Christmas Coca-Cola house banner (tower boards 1-96), placed on lobby side-wall monitor panels per Merlin Dec 21 2026. House creative, not a sold placement."
+    }
+  }
 }
