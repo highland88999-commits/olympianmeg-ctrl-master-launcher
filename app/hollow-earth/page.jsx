@@ -903,7 +903,7 @@ export default function HollowEarthPage() {
         scene, walker, groundHeight: world.groundHeight,
         groundPoint: (x, z, lift = 0) => liftedPoint(x, z, lift, world.groundHeight),
         groundUp: (x, z) => sphereUpAtDeck(x, z),
-        species, bornAt: dinoItem.meta.bornAt || Date.now(), dinoId,
+        species, bornAt: dinoItem.meta.bornAt || Date.now(), dinoId, slotIndex: companions.length,
       }).catch(() => null);
       if (!handle || !walkerRef.current) return;
       companions.push(handle);

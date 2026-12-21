@@ -88,7 +88,7 @@ describe('the companion spawns beside the walker (source)', () => {
 
   it('spawns at the walker + 2 m, on the realm ground', () => {
     assert.ok(mod.includes('walker.pos'), 'reads the shared walker shape');
-    assert.ok(mod.includes('wx + 2'), 'spawns beside the walker, not on it');
+    assert.ok(mod.includes('companionFormationTarget('), 'spawns in formation slot beside/behind walker (Dec 20/21)');
     assert.ok(mod.includes('groundHeight(sx, sz)'), 'feet on the realm ground');
   });
 
@@ -99,7 +99,7 @@ describe('the companion spawns beside the walker (source)', () => {
   });
 
   it('loads the baby GLB first, the adult second, meshopt-aware', () => {
-    assert.ok(mod.includes('babyModelPath(species)'), 'baby model first');
+    assert.ok(mod.includes('babyModelPath(name)'), 'baby model first, record name then canonical slug');
     assert.ok(mod.includes('entry.file'), 'adult fallback');
     assert.ok(mod.includes('MeshoptDecoder'), 'meshopt GLBs decode');
   });
@@ -144,9 +144,9 @@ describe('companion size (Merlin, 2026-11-29 — much smaller)', () => {
 
   it('the companion renders, marks, and lunges at the companion length', () => {
     const mod = read('lib/dino-companion.js');
-    assert.ok(mod.includes('companionLengthAt(t, adultScaleM) / bindLengthM'), 'root scale is the companion length');
-    assert.ok(mod.includes('companionLengthAt(t, adultScaleM) * 0.5 + 1.0'), 'marker rides the companion length');
-    assert.ok(mod.includes('companionLengthAt(growthT(bornAt, Date.now()), adultScaleM)'), 'stride + bite lunge use the companion length');
+    assert.ok(mod.includes('companionLengthAt(t, adultScaleM, slug) / bindLengthM'), 'root scale is the companion length');
+    assert.ok(mod.includes('companionLengthAt(t, adultScaleM, slug) * 0.5 + 1.0'), 'marker rides the companion length');
+    assert.ok(mod.includes('companionLengthAt(growthT(bornAt, Date.now()), adultScaleM, slug)'), 'stride + bite lunge use the companion length');
   });
 
   it('Earth 2 companions take Merlin Dec 20 size law, wild dinos do not', () => {

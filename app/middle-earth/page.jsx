@@ -1335,7 +1335,7 @@ export default function MiddleEarthPage() {
       if (hasCompanion(companions, dinoId)) return;
       const handle = await spawnCompanion({
         scene, walker, groundHeight: zone.groundHeight,
-        species, bornAt: dinoItem.meta.bornAt || Date.now(), dinoId,
+        species, bornAt: dinoItem.meta.bornAt || Date.now(), dinoId, slotIndex: companions.length,
         level: levelOf(dinoItem), xp: xpOf(dinoItem),
         onXp: (id, xp, level, leveledUp) => {
           updateBackpack((r) => ({ ...r, items: setDinoXp(r.items || [], id, xp, level) }));

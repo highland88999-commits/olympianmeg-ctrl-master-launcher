@@ -38,7 +38,7 @@ import {
 } from '@/lib/backpack/backpack';
 import { useBackpack, updateBackpack } from '@/lib/backpack/store';
 import { BACKPACK_KIND_GROUPS } from '@/lib/backpack/groups';
-import { dinoStateOf, eggIsCold, isEggItem } from '@/lib/earth2/breeding';
+import { dinoStateOf, dinoIdOf, companionJoinItems, eggIsCold, isEggItem } from '@/lib/earth2/breeding';
 import { toggleSuperSpeed } from '@/lib/powerups/superspeed';
 import { trophyDetailFor } from '@/lib/backpack/trophies';
 import OrbButton from '@/components/backpack/OrbButton';
@@ -718,8 +718,17 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                     // with you on leaving home.
                     const isDino = it.kind === 'dino';
                     const dinoState = isDino ? dinoStateOf(it) : 'pack';
-                    const canSummon = isDino && dinoState !== 'out' && typeof onDinoSummon === 'function';
-                    const canRecall = isDino && dinoState === 'out' && typeof onDinoRecall === 'function';
+                    // JOIN/DISMISS work in EVERY backpack realm
+                    // (Merlin Dec 21: all companions, any user,
+                    // whole process). A realm with companion
+                    // rendering passes its own summon/recall; a
+                    // realm without still flips the record —
+                    // JOIN sets out+travel so the companion
+                    // spawns beside the owner in companion
+                    // realms, DISMISS always recalls to pack.
+                    // The row is never dead.
+                    const canSummon = isDino && dinoState !== 'out';
+                    const canRecall = isDino && dinoState === 'out';
                     const dinoAction = canSummon ? 'summon' : canRecall ? 'recall' : null;
                     const dinoNote = !isDino ? '' : dinoState === 'out'
                       ? ' — with you'
@@ -771,8 +780,12 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                       : eggAction === 'hatch' ? `Hatch ${it.name}`
                       : selectable ? `Select ${it.name}` : null;
                     const onOrb = isPowerup ? () => updateBackpack((rec) => ({ ...rec, items: toggleSuperSpeed(rec.items || []) }))
-                      : dinoAction === 'summon' ? () => onDinoSummon(it)
-                      : dinoAction === 'recall' ? () => onDinoRecall(it)
+                      : dinoAction === 'summon' ? () => (typeof onDinoSummon === 'function'
+                          ? onDinoSummon(it)
+                          : updateBackpack((rec) => ({ ...rec, items: companionJoinItems(rec.items, dinoIdOf(it), true) })))
+                      : dinoAction === 'recall' ? () => (typeof onDinoRecall === 'function'
+                          ? onDinoRecall(it)
+                          : updateBackpack((rec) => ({ ...rec, items: companionJoinItems(rec.items, dinoIdOf(it), false) })))
                       : eggAction === 'hatch' ? () => hatchEgg(it)
                       : selectable ? () => setSelectedUid(selected ? null : it.uid) : undefined;
                     return (

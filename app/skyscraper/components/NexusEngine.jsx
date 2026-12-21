@@ -21,7 +21,7 @@ import { SUPER_SPEED_RESPAWN_MS } from '@/lib/powerups/superspeed';
 import { elevatorScenePhase, ELEVATOR_STAND_POS, ELEVATOR_INSIDE_POS, ELEVATOR_SCENE_TIMEOUT_MS } from '@/lib/skyscraper/elevator';
 import { stowPoseFor } from '@/lib/combat/martial-arts';
 import { hallPortals } from '@/lib/skyscraper/tower-halls';
-import { companionFormationTarget, companionRenderLengthM } from '@/lib/earth2/breeding';
+import { companionFormationTarget, companionRenderLengthM, companionKeepOutM } from '@/lib/earth2/breeding';
 import { EARTH2_MODEL_BY_SLUG } from '@/lib/earth2/models';
 import { tunnelCapture, tunnelFrame, tunnelStep } from '@/lib/skyscraper/tunnel';
 import { rampGroundY, collisionAppliesAtY, walkGroundTargetY } from '@/lib/skyscraper/ramp';
@@ -1423,8 +1423,26 @@ export default function NexusEngine({
                     const entry = companionModelEntry(species);
                     const len = companionRenderLengthM(1, entry ? entry.scaleM : 2, entry ? entry.slug : species);
                     const target = companionFormationTarget(i, len, playerPos.current.x, playerPos.current.z, headingRef.current);
+                    if (!mesh.userData.placed) {
+                        // Spawn IN the slot — never lerp in from
+                        // the world origin through the camera.
+                        mesh.position.x = target.x;
+                        mesh.position.z = target.z;
+                        mesh.userData.placed = true;
+                    }
                     mesh.position.x += (target.x - mesh.position.x) * (1 - Math.exp(-3 * dt));
                     mesh.position.z += (target.z - mesh.position.z) * (1 - Math.exp(-3 * dt));
+                    // Keep-out: the body never crosses into the
+                    // owner/camera space, even when the owner
+                    // runs straight at it.
+                    const kx = mesh.position.x - playerPos.current.x;
+                    const kz = mesh.position.z - playerPos.current.z;
+                    const kd = Math.hypot(kx, kz);
+                    const keep = companionKeepOutM(len);
+                    if (kd > 0.001 && kd < keep) {
+                        mesh.position.x = playerPos.current.x + (kx / kd) * keep;
+                        mesh.position.z = playerPos.current.z + (kz / kd) * keep;
+                    }
                     mesh.position.y = groundY + Math.abs(Math.sin(state.clock.elapsedTime * 4 + i)) * 0.05;
                     mesh.rotation.y = headingRef.current;
                 });
@@ -1689,8 +1707,13 @@ export default function NexusEngine({
             )}
             
             <group ref={companionGroupRef}>
-                {companions.map((item) => (
+                {companions.map((item, ci) => (
                     <group key={item.uid} ref={(el) => { if (el) companionMeshesRef.current[item.uid] = el; }}>
+                        {/* Name label, staggered per slot so two
+                            companions' labels never overlap. */}
+                        <Html position={[0, 2.1 + (ci % 2) * 0.55, 0]} center zIndexRange={[85, 0]}>
+                            <div style={{ color: '#ffe9a8', fontSize: 11, fontWeight: 900, letterSpacing: 1, textShadow: '0 0 6px #000', whiteSpace: 'nowrap', pointerEvents: 'none' }}>{String(item.name || 'Companion').replace(/ \(companion\)$/, '')}</div>
+                        </Html>
                         {companionObjects[item.uid]
                             ? <primitive object={companionObjects[item.uid]} />
                             : <mesh position={[0, 0.6, 0]}>{/* loading silhouette only — never a green bean placeholder */}
