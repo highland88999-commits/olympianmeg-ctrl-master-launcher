@@ -54,8 +54,9 @@ test('super speed collect/activate/drain via backpack item', () => {
   assert.equal(superSpeedState(items).mult, 20);
   items = drainSuperSpeed(items, 60000);
   assert.equal(superSpeedState(items).active, false);
-  items = collectSuperSpeed(items, 2000); // recharge
-  assert.ok(superSpeedState(items).chargeMs > 0);
+  items = collectSuperSpeed(items, 2000); // recharge: +1 held charge
+  assert.equal(superSpeedState(items).charges, 1);
+  assert.ok(superSpeedState(items).totalMs > 0);
 });
 test('elevator scene state machine no trap', () => {
   assert.equal(nextElevatorState('FREE_ROAM', 'call'), 'ELEVATOR_SCENE');

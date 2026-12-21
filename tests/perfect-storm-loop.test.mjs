@@ -87,11 +87,13 @@ test('jump out: immediate radio call, hoist, helicopter, town, bar, sail again',
   assert.equal(s.phase, 'heli');
   assert.equal(s.stats.rescues, 1);
   for (let t = 0; t < 300 && s.heli.distance > 2.5; t += 1) {
-    tickLoop(s, 1, { heading: 270, throttle: 0.8 });
+    // Steer the town bearing: at 2x boat speed she sails farther
+    // pre-storm, so town is no longer due west (270).
+    tickLoop(s, 1, { heading: townBearing(s), throttle: 0.8 });
   }
   assert.ok(s.heli.distance <= 8, `distance ${s.heli.distance}`);
   for (let t = 0; t < 60 && !canLand(s); t += 1) {
-    tickLoop(s, 1, { heading: 270, throttle: 0.1 });
+    tickLoop(s, 1, { heading: townBearing(s), throttle: 0.1 });
   }
   assert.equal(canLand(s), true);
   assert.equal(landHeli(s), true);

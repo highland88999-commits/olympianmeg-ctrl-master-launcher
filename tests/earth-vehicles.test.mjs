@@ -83,13 +83,13 @@ check('the wedge-supercar is the default and still the fastest at boost', () => 
   assert.equal(resolveCraftId(null), 'wedge-supercar');
   assert.equal(resolveCraftId('no-such-craft'), 'wedge-supercar');
   const wedgeTop = boostTopSpeed(getVehicle('wedge-supercar'));
-  assert.equal(Math.round(wedgeTop), 180);
+  assert.equal(Math.round(wedgeTop), 360); // 2x speed law Dec 21
   for (const v of VEHICLES) {
     assert.ok(boostTopSpeed(v) <= wedgeTop, `${v.id} (${Math.round(boostTopSpeed(v))}) beats the wedge`);
   }
   // The Ghost Throttle is the quickest challenger — and still
-  // second: 95 x 1.8 = 171, under the wedge's 180.
-  assert.equal(Math.round(boostTopSpeed(getVehicle('ghost-throttle'))), 171);
+  // second: 190 x 1.8 = 342, under the wedge's 360 (2x law).
+  assert.equal(Math.round(boostTopSpeed(getVehicle('ghost-throttle'))), 342);
 });
 
 check('craft pick key mirrors the character pick chain (device localStorage)', () => {

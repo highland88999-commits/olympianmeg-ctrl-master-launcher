@@ -25,6 +25,7 @@ import { useCombatMode, combatHudProps } from '@/components/combat/useCombatMode
 import { nextCombo, builtinWeaponFor, isBuiltinStrike, builtinStrikeDamage, handlingProfile } from '@/lib/combat/martial-arts';
 import { useThanosSnap, ThanosSnapOrb } from '@/components/combat/ThanosSnap';
 import { collectSuperSpeed, drainSuperSpeed, superSpeedState, SUPER_SPEED_RESPAWN_MS } from '@/lib/powerups/superspeed';
+import { stepLightcycleRed, formatRedTimer, LIGHTCYCLE_RED_STORAGE_KEY } from '@/lib/skyscraper/lightcycle';
 import { getPowerups } from '@/lib/powerups/store';
 import { speedMultiplier } from '@/lib/powerups/powerups';
 import PortalSuckOverlay from '@/components/concourse/PortalSuckOverlay';
@@ -165,7 +166,7 @@ export default function OmegaTower() {
     const collectSuperSpeedOrb = () => {
         updateBackpack((rec) => ({ ...rec, items: collectSuperSpeed(rec.items || []) }));
         setSsReadyAt(Date.now() + SUPER_SPEED_RESPAWN_MS);
-        setSsToast('SUPER SPEED collected — activate it in your backpack');
+        setSsToast('SUPER SPEED collected — stack charges in your backpack, time adds up');
         setTimeout(() => setSsToast(''), 4500);
     };
     useEffect(() => {
@@ -176,6 +177,29 @@ export default function OmegaTower() {
         return () => clearInterval(id);
     }, [ssState.active]);
     const speedMult = ssState.mult * speedMultiplier(getPowerups());
+    // Lightcycle underground red light (Merlin Dec 21): entering
+    // underground turns it red 10 minutes, then normal. Persisted
+    // expiry + underground flag in localStorage (session/realm
+    // reloads keep the same clock, never retrigger by reloading).
+    const [redState, setRedState] = useState({ until: 0, underground: false, red: false, remainingMs: 0 });
+    useEffect(() => {
+        let stored = { until: 0, underground: false };
+        try { stored = { ...stored, ...JSON.parse(window.localStorage.getItem(LIGHTCYCLE_RED_STORAGE_KEY) || '{}') }; } catch { /* fresh */ }
+        let cur = stored;
+        const tick = () => {
+            const es = engineStateRef.current || {};
+            const underground = currentFloor === 0 && (isGhostMode || (es.y != null && es.y < -500));
+            const next = stepLightcycleRed(cur, underground, Date.now());
+            if (next.until !== cur.until || next.underground !== cur.underground) {
+                try { window.localStorage.setItem(LIGHTCYCLE_RED_STORAGE_KEY, JSON.stringify({ until: next.until, underground: next.underground })); } catch { /* private mode */ }
+            }
+            cur = next;
+            setRedState((prev) => (prev.red === next.red && Math.abs(prev.remainingMs - next.remainingMs) < 900 ? prev : next));
+        };
+        tick();
+        const id = setInterval(tick, 500);
+        return () => clearInterval(id);
+    }, [currentFloor, isGhostMode]);
     // WAVE 2: the walker's character pick (CharacterPicker reports
     // the effective pick — surface override > profile character —
     // and NexusEngine embodies it; undefined until the picker does).
@@ -630,9 +654,10 @@ export default function OmegaTower() {
                 </div>
             )}
 
-            {(ssState.active || ssToast || comboHud || jumpStreak > 0) && (
+            {(ssState.active || ssToast || comboHud || jumpStreak > 0 || redState.red) && (
                 <div role="status" style={{ position: 'absolute', top: '104px', left: '50%', transform: 'translateX(-50%)', zIndex: 8000, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, pointerEvents: 'none', maxWidth: '92vw' }}>
-                    {ssState.active && <div style={{ background: 'rgba(40,26,0,0.85)', border: '1px solid #ffd76a', borderRadius: 999, padding: '7px 16px', color: '#ffd76a', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap' }}>SUPER SPEED 20x · {Math.ceil(ssState.chargeMs / 1000)}s</div>}
+                    {ssState.active && <div style={{ background: 'rgba(40,26,0,0.85)', border: '1px solid #ffd76a', borderRadius: 999, padding: '7px 16px', color: '#ffd76a', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap' }}>SUPER SPEED 20x · {Math.ceil(ssState.chargeMs / 1000)}s{ssState.charges > 0 ? ` · ×${ssState.charges} held` : ''}</div>}
+                    {redState.red && <div style={{ background: 'rgba(50,0,0,0.85)', border: '1px solid #ff1a1a', borderRadius: 999, padding: '7px 16px', color: '#ffb3b3', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap' }}>LIGHTCYCLE RED · {formatRedTimer(redState.remainingMs)}</div>}
                     {ssToast && <div style={{ background: 'rgba(40,26,0,0.85)', border: '1px solid #ffd76a', borderRadius: 999, padding: '7px 16px', color: '#fff3c4', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, maxWidth: '92vw', textAlign: 'center' }}>{ssToast}</div>}
                     {jumpStreak > 0 && <div style={{ background: 'rgba(0,24,40,0.85)', border: '1px solid #4dd8ff', borderRadius: 999, padding: '7px 16px', color: '#b8efff', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap' }}>{jumpStreak >= 3 ? 'TRIPLE JUMP · 3x HEIGHT' : jumpStreak === 2 ? 'DOUBLE JUMP · 2x HEIGHT' : 'JUMP · 15x'}</div>}
                     {comboHud && combat.combatOn && <div style={{ background: 'rgba(20,0,10,0.85)', border: '1px solid #ff2a1e', borderRadius: 999, padding: '7px 16px', color: '#ffb3ab', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, whiteSpace: 'nowrap' }}>{comboHud}</div>}
@@ -680,7 +705,7 @@ export default function OmegaTower() {
                                 supabase={supabase} user={user}
                                 walkerCharacterId={walkerPick}
                                 joyRef={joyRef} jumpRef={jumpRef} onTunnelMode={setTunnelMode} companions={companions} backMode={backMode}
-                                speedMult={speedMult} onCollectSuperSpeed={collectSuperSpeedOrb} superSpeedReadyAt={ssReadyAt}
+                                speedMult={speedMult} onCollectSuperSpeed={collectSuperSpeedOrb} superSpeedReadyAt={ssReadyAt} lightcycleRed={redState.red}
                                 combatVisualRef={combatVisualRef} dummies={currentFloor === 0 ? dummies : []}
                                 strikeEffects={strikeEffects} dustEffects={thanosSnap.dustEffects} engineStateRef={engineStateRef} onPortalTransport={startPortalTransport} furyHunt={furyHunt} onDragonKill={onDragonKill} onJumpStreak={(n) => setJumpStreak(n)} backpackAdsOptIn={backpackAdsOptIn}
                             />

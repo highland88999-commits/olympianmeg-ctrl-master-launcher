@@ -39,7 +39,7 @@ import {
 import { useBackpack, updateBackpack } from '@/lib/backpack/store';
 import { BACKPACK_KIND_GROUPS } from '@/lib/backpack/groups';
 import { dinoStateOf, dinoIdOf, companionJoinItems, eggIsCold, isEggItem } from '@/lib/earth2/breeding';
-import { toggleSuperSpeed } from '@/lib/powerups/superspeed';
+import { toggleSuperSpeed, stopSuperSpeed, superSpeedState } from '@/lib/powerups/superspeed';
 import { trophyDetailFor } from '@/lib/backpack/trophies';
 import OrbButton from '@/components/backpack/OrbButton';
 import usePackTrophies from '@/components/backpack/usePackTrophies';
@@ -771,10 +771,12 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                     // at a merchant.
                     const isPowerup = it.kind === 'powerup';
                     const puActive = isPowerup && !!(it.meta && it.meta.active);
-                    const puChargeS = isPowerup ? Math.ceil(((it.meta && it.meta.chargeMs) || 0) / 1000) : 0;
+                    const puState = isPowerup ? superSpeedState([it]) : null;
+                    const puChargeS = puState ? Math.ceil(puState.activeMs / 1000) : 0;
+                    const puHeld = puState ? puState.charges : 0;
                     const selectable = it.kind === 'medusa-head' || it.kind === 'flaming-chain' || it.kind === 'ring' || it.kind === 'tool' || it.kind === 'other' || (it.kind === 'collectible' && it.meta && it.meta.keepsake === true);
                     const selected = selectable && selectedUid === it.uid;
-                    const orbLabel = isPowerup ? `${puActive ? 'Stop' : 'Activate'} ${it.name} (${puChargeS}s charge)`
+                    const orbLabel = isPowerup ? `${puHeld > 0 ? 'Use one' : puActive ? 'Stop' : 'Activate'} ${it.name} (×${puHeld} held, ${puChargeS}s running)`
                       : dinoAction === 'summon' ? `JOIN — ${it.name} joins you`
                       : dinoAction === 'recall' ? `DISMISS — ${it.name} returns to pack`
                       : eggAction === 'hatch' ? `Hatch ${it.name}`
@@ -810,7 +812,13 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                           {isDino && <span style={{ display: 'block', fontSize: 11, opacity: 0.75, lineHeight: 1.3, marginTop: 2 }}>{dinoAction === 'summon' ? 'JOIN' : dinoAction === 'recall' ? 'DISMISS' : ''}{dinoNote}{dinoHint}</span>}
                           {it.kind === 'memory-orb' && memoryOrbByline(it) && <span style={{ display: 'block', fontSize: 11, opacity: 0.7 }}>{memoryOrbByline(it)}</span>}
                           {isEgg && eggAction && <span style={{ fontSize: 11, opacity: 0.7 }}>{eggHint}</span>}
-                          {isPowerup && <span style={{ display: 'block', fontSize: 11, opacity: 0.85, color: puActive ? '#7ee787' : undefined }}>{puActive ? 'ACTIVE · 20x walking speed' : 'Tap orb to activate · 20x walking speed'} · {puChargeS}s charge · stacks with other items</span>}
+                          {isPowerup && <span style={{ display: 'block', fontSize: 11, opacity: 0.85, color: puActive ? '#7ee787' : undefined }}>{puActive ? `ACTIVE · 20x · ${puChargeS}s left` : '20x walking speed'} · ×{puHeld} held · tap orb to use one, time stacks{puActive && puHeld > 0 ? ' · STOP pauses' : ''}</span>}
+                          {isPowerup && puActive && puHeld > 0 && (
+                            <button type="button" aria-label="Stop Super Speed (pause timer)"
+                              onClick={() => updateBackpack((rec) => ({ ...rec, items: stopSuperSpeed(rec.items || []) }))}
+                              {...PRESS_PROPS}
+                              style={{ display: 'inline-block', marginTop: 4, width: 44, height: 44, borderRadius: '50%', border: '2px solid #ffd76a', background: 'transparent', color: '#ffd76a', fontSize: 10, fontWeight: 800, cursor: 'pointer', padding: 0 }}>STOP</button>
+                          )}
                           {selected && <span style={{ display: 'block', fontSize: 11, opacity: 0.7, color: '#fff', fontWeight: 400 }}>{trophyDetailFor(it, trophies)}</span>}
                           {selected && it.meta && it.meta.art && (
                             // eslint-disable-next-line @next/next/no-img-element

@@ -1764,8 +1764,11 @@ export default function PerfectStormScene({ gameRef, playerRef, inputRef, onHud,
     const resonance =
       Math.sin(t * 0.85) * 0.24 * intensity * intensity * (0.35 + beamFactor) *
       (0.45 + (game.rollResonance || 0));
-    const slam = Math.sin(t * 1.65) * 0.03 * intensity * Math.abs(game.throttle || 0);
-    const blend = 1 - Math.exp(-step * 2.2);
+    const slam = Math.sin(t * 1.65) * 0.03 * intensity * Math.abs(game.throttle || 0) * (0.6 + Math.min(1.4, (game.speed || 0) / 14));
+    // 2x boat speed (Merlin Dec 21): wave encounter rate rises
+    // with speed — rig tracks heave/pitch/roll faster, slam
+    // scales with speed. Wave HEIGHT law unchanged (70 ft cap).
+    const blend = 1 - Math.exp(-step * (2.2 + Math.min(2.2, (game.speed || 0) * 0.12)));
     motion.heave += (heaveTarget - motion.heave) * blend;
     motion.pitch += (Math.atan(slopeZ) * 0.85 + slam - motion.pitch) * blend;
     motion.roll += (Math.atan(slopeX) * 0.8 + resonance - motion.roll) * blend;
@@ -1858,7 +1861,10 @@ export default function PerfectStormScene({ gameRef, playerRef, inputRef, onHud,
       camera.quaternion.setFromEuler(temps.euler);
     } else if (third) {
       const yaw = player.yaw;
-      temps.vec.set(Math.sin(yaw) * 27, 11.5 - sinkY * 0.8, Math.cos(yaw) * 27);
+      // Camera pulls back/up with boat speed (2x law) so the
+      // bow wave and crest ahead stay framed at boost.
+      const camDist = 27 + Math.min(18, (game.speed || 0) * 0.55);
+      temps.vec.set(Math.sin(yaw) * camDist, 11.5 + Math.min(5, (game.speed || 0) * 0.16) - sinkY * 0.8, Math.cos(yaw) * camDist);
       camera.position.copy(temps.vec);
       camera.position.y += motion.heave * 0.5;
       camera.lookAt(0, 3.2 - sinkY, -8);

@@ -24,7 +24,7 @@ import { hallPortals } from '@/lib/skyscraper/tower-halls';
 import { companionFormationTarget, companionRenderLengthM, companionKeepOutM, babyModelPath, canonicalCompanionSpecies } from '@/lib/earth2/breeding';
 import { EARTH2_MODEL_BY_SLUG } from '@/lib/earth2/models';
 import { tunnelCapture, tunnelFrame, tunnelStep } from '@/lib/skyscraper/tunnel';
-import { rampGroundY, collisionAppliesAtY, walkGroundTargetY } from '@/lib/skyscraper/ramp';
+import { rampGroundY, tunnelDeckGroundY, collisionAppliesAtY, walkGroundTargetY } from '@/lib/skyscraper/ramp';
 import { elevatorRideMs, elevatorArrivalPose, pullFactor, PULL_TIMEOUT_MS } from '@/lib/skyscraper/elevator';
 import { gaitPose, isHeavyCharacter, turnSpeedFactor } from '@/lib/skyscraper/gait';
 import {
@@ -396,7 +396,7 @@ export default function NexusEngine({
     hasEntered, isMapOpen, setIsMapOpen, isFreeRoam, isGhostMode, setActivePlot,
     inMilesRoom, setInMilesRoom, setShowMilesModal, setShowRestrictedModal,
     isDead, supabase, user, walkerCharacterId, joyRef, jumpRef, onTunnelMode, companions = [], backMode = 'turn-run',
-    speedMult = 1, onCollectSuperSpeed = null, superSpeedReadyAt = 0, combatVisualRef = null,
+    speedMult = 1, onCollectSuperSpeed = null, superSpeedReadyAt = 0, combatVisualRef = null, lightcycleRed = false,
     dummies = [], strikeEffects = [], dustEffects = [], engineStateRef = null, onPortalTransport = null,
     furyHunt = false, onDragonKill = null, onJumpStreak = null, backpackAdsOptIn = false
 }) {
@@ -1189,7 +1189,15 @@ export default function NexusEngine({
             const wallHit = forwardHits.find(h => {
                 if (!h.object.isMesh || ownUuids.has(h.object.uuid)) return false;
                 const objName = h.object.name || "";
-                if (objName.startsWith('DRIVE_Tunnel')) return Math.abs(h.normal.dot(localUp)) < 0.6;
+                // Deck/ramp are floors, never walls — the steep
+                // inside deck ahead read as a wall and zeroed
+                // speed before capture (Merlin Dec 21). The shell
+                // is not a wall while riding the inside lane.
+                if (objName === 'DRIVE_TunnelDeck' || objName === 'DRIVE_Ramp') return false;
+                if (objName.startsWith('DRIVE_Tunnel')) {
+                    if (tunnelDeckGroundY(currentPosRef.current.x, currentPosRef.current.y, currentPosRef.current.z) != null) return false;
+                    return Math.abs(h.normal.dot(localUp)) < 0.6;
+                }
                 return isWallHitName(objName);
             });
 
@@ -1215,12 +1223,18 @@ export default function NexusEngine({
             currentPosRef.current.addScaledVector(localForward, velocity.current.z * dt);
             // Tunnel capture: approach/mount position picks the
             // surface — centre lane inside, shell outside.
-            if (!tunnelRef.current && Math.abs(velocity.current.z) > 0.5 && Date.now() > tunnelCooldownRef.current) {
+            if (!tunnelRef.current && Math.abs(velocity.current.z) > 0.1 && Date.now() > tunnelCooldownRef.current) {
+                // Travel direction, not nose direction: reversing
+                // flips it. Capture ENTRY only (direction > 0) —
+                // backing out rides the deck ground ray; capturing
+                // it exited 'start' instantly and looped against
+                // the steep deck on cooldown (Merlin Dec 21).
+                const travelSign = velocity.current.z < 0 ? -1 : 1;
                 const cap = tunnelCapture(
                     [currentPosRef.current.x, currentPosRef.current.y, currentPosRef.current.z],
-                    [localForward.x, localForward.y, localForward.z]);
-                if (cap && ((cap.tunnel === 'underworld') === isUnder)) {
-                    tunnelRef.current = { ...cap, speed: velocity.current.z < 0 ? Math.min(-8, velocity.current.z) : Math.max(12, velocity.current.z), lateral: cap.lateral || 0 };
+                    [localForward.x * travelSign, localForward.y * travelSign, localForward.z * travelSign]);
+                if (cap && cap.direction > 0 && ((cap.tunnel === 'underworld') === isUnder)) {
+                    tunnelRef.current = { ...cap, speed: Math.max(12, Math.abs(velocity.current.z)), lateral: cap.lateral || 0 };
                     if (onTunnelMode) onTunnelMode(cap.mode);
                 }
             }
@@ -1352,6 +1366,14 @@ export default function NexusEngine({
                 let targetNormalY = walkGroundTargetY(playerPos.current.y, isGhostMode);
                 const rampY = rampGroundY(playerPos.current.x, playerPos.current.z);
                 if (rampY != null) targetNormalY = Math.max(targetNormalY, rampY + 1.6);
+                // Inside deck, whole tube (Merlin Dec 21: "This
+                // tunnel won't let me go up it") — past the funnel
+                // the ground used to fall back to flat base level
+                // under the 43-degree deck. On-deck walkers climb
+                // it, both tunnels, both directions.
+                const deckY = tunnelDeckGroundY(playerPos.current.x, playerPos.current.y, playerPos.current.z);
+                const onDeck = deckY != null;
+                if (onDeck) targetNormalY = Math.max(targetNormalY, deckY + 1.6);
                 // Ground safety (fe8b footage: black fall/flip):
                 // portal-scale height changes are teleports, snap
                 // instead of lerping 480 m through the void;
@@ -1364,7 +1386,11 @@ export default function NexusEngine({
                 } else if (Math.abs(playerPos.current.y - targetNormalY) > 40) {
                     playerPos.current.y = targetNormalY;
                 } else {
-                    playerPos.current.y += (targetNormalY - playerPos.current.y) * (1 - Math.exp(-10 * dt));
+                    // On the steep deck track tight (Super Speed
+                    // climbs ~100 m/s of slope; a lazy lerp lags
+                    // metres under the deck and loses it).
+                    const rate = onDeck ? 30 : 10;
+                    playerPos.current.y += (targetNormalY - playerPos.current.y) * (1 - Math.exp(-rate * dt));
                 }
                 
                 if (!isGhostMode && !inMilesRoom) applySkyscraperCollision({ position: playerPos.current });
@@ -1617,7 +1643,14 @@ export default function NexusEngine({
             // Camera never below the walker's ground plane —
             // applied LAST so collision/clamps cannot push it
             // under the floor on landing.
-            const camFloorY = cameraGroundFloorY(currentFloor === 0 ? playerPos.current.y : 0);
+            let camFloorY = cameraGroundFloorY(currentFloor === 0 ? playerPos.current.y : 0);
+            if (currentFloor === 0) {
+                // Inside the steep tube the chase camera must
+                // clear the deck behind the walker, never clip
+                // through it on the climb.
+                const camDeckY = tunnelDeckGroundY(camera.position.x, camera.position.y, camera.position.z);
+                if (camDeckY != null) camFloorY = Math.max(camFloorY, camDeckY + 1.4);
+            }
             if (camera.position.y < camFloorY) camera.position.y = camFloorY;
             // Look at the backpack/chest: character centred,
             // drag-look pitch still honoured as an offset.
@@ -1705,7 +1738,7 @@ export default function NexusEngine({
                     />
 
                     <Lightcycle 
-                        bikeRef={bikeRef} color="#00ffff" animState={animState} 
+                        bikeRef={bikeRef} color={lightcycleRed ? '#ff1a1a' : '#00ffff'} animState={animState} 
                         riderHost={selfHost} riderReady={selfReady}
                         riderFallbackGeo={avatarGeo} riderFallbackMat={avatarMat}
                         isActive={activeBike.current === 'surface' && !isGhostMode}
