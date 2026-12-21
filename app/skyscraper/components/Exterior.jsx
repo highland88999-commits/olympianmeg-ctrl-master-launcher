@@ -18,6 +18,7 @@ import { useMapObjects } from './MapContext';
 import { materialForSkyscraper } from '@/lib/skyscraper-cgi/textures.js';
 import { cloudBankAt } from '@/lib/skyscraper-cgi/weather.js';
 import StreamingGround from '@/components/infinite/StreamingGround';
+import { rampLocalY, RAMP_FUNNEL_Z_MIN, RAMP_FUNNEL_Z_MAX, RAMP_HALF_WIDTH } from '@/lib/skyscraper/ramp';
 import {
     airTaxiFor, AIR_TAXI_COUNT, AIR_TAXI_COLORS, elevatorBeaconAt,
 } from '@/lib/skyscraper-cgi/life.js';
@@ -143,6 +144,24 @@ const NeonTunnel = memo(({ startPos, color, isUnderworld }) => {
         return g;
     }, []);
 
+    // Entrance ramp wedge (Merlin Dec 21: red wedge blocked the
+    // underground ramp): a real sloped DRIVE_ surface following
+    // rampLocalY, so bike ground ray + walk ground law agree.
+    // Dark deck, glowing edge strips — never a solid red block.
+    const rampGeo = useMemo(() => {
+        const pos = [], idx = [], steps = 36;
+        for (let i = 0; i <= steps; i++) {
+            const z = RAMP_FUNNEL_Z_MIN + (RAMP_FUNNEL_Z_MAX - RAMP_FUNNEL_Z_MIN) * (i / steps);
+            const y = rampLocalY(0, z) ?? 0;
+            pos.push(-RAMP_HALF_WIDTH, y, z, RAMP_HALF_WIDTH, y, z);
+            if (i > 0) { const a = (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setIndex(idx); g.computeVertexNormals();
+        return g;
+    }, []);
+
     return (
         <group position={startPos}>
             {/* Entrance lanes (Merlin Dec 20): centre = ride INSIDE,
@@ -163,7 +182,10 @@ const NeonTunnel = memo(({ startPos, color, isUnderworld }) => {
                 <meshBasicMaterial color={color} transparent opacity={0.8} />
             </mesh>
             <SignText position={[0, 3.5, -34]} fontSize={2.8} color={color}>▼ INSIDE LANE ▼</SignText>
-            <mesh name="IGNORE_TunnelDeck" geometry={deckGeo} dispose={null}>
+            <mesh name="DRIVE_Ramp" geometry={rampGeo} dispose={null}>
+                <meshStandardMaterial color="#0a0f16" roughness={0.85} metalness={0.2} side={THREE.DoubleSide} emissive={color} emissiveIntensity={0.08} />
+            </mesh>
+            <mesh name="DRIVE_TunnelDeck" geometry={deckGeo} dispose={null}>
                 <meshStandardMaterial color="#0a0f16" roughness={0.85} metalness={0.2} side={THREE.DoubleSide} emissive={color} emissiveIntensity={0.06} />
             </mesh>
             <mesh name="DRIVE_Tunnel" geometry={tubeGeo} material={tubeMat} dispose={null} />

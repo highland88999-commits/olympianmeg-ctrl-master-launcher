@@ -30,6 +30,10 @@ import PortalSuckOverlay from '@/components/concourse/PortalSuckOverlay';
 import PortalEnterOverlay from '@/components/portal/PortalEnterOverlay';
 import { loadAccountSync, saveAccountSync } from '@/lib/account-sync';
 import { dinoIdOf, setDinoItemState, DINO_STATE_OUT, DINO_STATE_PACK } from '@/lib/earth2/breeding';
+import { loadSoulControlState, saveSoulControlState, furyFor } from '@/lib/soul-control/population';
+import { dispatchMurderDrones } from '@/lib/soul-control/dispatch';
+import { recordSoulArrival } from '@/lib/land-of-the-dead/souls';
+import { damageDragonSentinel } from '@/lib/sentinels/dragon-sentinels';
 
 // APHRODITE light touch (per directive): icon glyphs on the page-level
 // buttons + shared panel texture on the two modal panels. Nothing structural.
@@ -215,6 +219,21 @@ export default function OmegaTower() {
                 if (!best || dist < best.dist) best = { d, dist };
             }
             const from = [es.x + fwd.x * 0.5, es.y + 1.45, es.z + fwd.z * 0.5];
+            // Sentinel dragons are INVULNERABLE (Merlin): a strike
+            // that lands on one does zero, says so, never counts.
+            if (!best && Array.isArray(es.dragons)) {
+                for (const dr of es.dragons) {
+                    const dx = dr.pos[0] - es.x, dz = dr.pos[2] - es.z;
+                    const dist = Math.hypot(dx, dz);
+                    if (dist > Math.max(rangeM, 7)) continue;
+                    const dot = dist < 0.01 ? 1 : (dx * fwd.x + dz * fwd.z) / dist;
+                    if (dot < 0.55) continue;
+                    const verdict = damageDragonSentinel(dr, profile.damage || 20);
+                    setComboHud(verdict.reason);
+                    pushFx({ from, to: [dr.pos[0], dr.pos[1] + 2.2, dr.pos[2]], boom: handling.boom, color: '#7df9ff' });
+                    return { hit: false, damage: 0, invulnerable: true };
+                }
+            }
             if (!best) {
                 comboRef.current = nextCombo(comboRef.current, false);
                 setComboHud(null);
@@ -275,6 +294,48 @@ export default function OmegaTower() {
         walkerPick, dummies, setDummies, companions,
         dismissCompanion, engineStateRef, combatVisualRef, pushFx,
     });
+
+    // Omega Fury -> Sentinel dragons (Merlin Dec 20 night):
+    // 40 kills / 10 min wakes the ARES agents; the Mordor
+    // dragons hunt by fastest physical route, kill ONLY the
+    // target, and the kill sends them to hell (ghost chain +
+    // Lake of Fire dispatch, fury clears only on that kill).
+    const [furyHunt, setFuryHunt] = useState(false);
+    const [jumpStreak, setJumpStreak] = useState(0);
+    const [furyBanner, setFuryBanner] = useState('');
+    useEffect(() => {
+        const check = () => {
+            try {
+                const st = loadSoulControlState();
+                const fury = furyFor(st);
+                setFuryHunt(Boolean(fury.active));
+                if (fury.active) {
+                    setFuryBanner(`OMEGA FURY · ${fury.windowCount}/40 — SENTINEL DRAGONS DISPATCHED`);
+                }
+            } catch { /* soul state optional */ }
+        };
+        check();
+        const id = setInterval(check, 1000);
+        return () => clearInterval(id);
+    }, []);
+    const onDragonKill = (dragon) => {
+        setFuryBanner(`${dragon.name.toUpperCase()} HAS YOU — TO THE LAKE OF FIRE`);
+        recordSoulArrival({
+            kind: 'user', name: 'Omega Fury poacher', // death OF the user: ghost chain, never counts as a kill
+            origin: 'skyscraper-sentinel-dragon', diedAt: Date.now(),
+        });
+        const after = loadSoulControlState();
+        const fury = furyFor(after);
+        dispatchMurderDrones(after, {
+            origin: 'skyscraper-sentinel-dragon',
+            trippedAt: fury.trippedAt,
+            killCount: fury.windowCount,
+        }).then(({ state, outcome }) => {
+            saveSoulControlState(state);
+            setFuryHunt(false);
+            setTimeout(() => window.location.assign(outcome.travelTo), 2600);
+        }).catch(() => {});
+    };
 
     const [isFullscreen, setIsFullscreen] = useState(false);
     const toggleFullscreen = () => {
@@ -374,12 +435,12 @@ export default function OmegaTower() {
                     accent="#00f0ff"
                     variant="orb"
                     onPick={setWalkerPick}
-                    style={{ top: '128px', left: '14px', zIndex: 8000 }}
+                    style={{ top: '124px', left: '14px', zIndex: 8000 }}
                 />
             )}
             
             {isGhostMode && (
-                <div style={{ position: 'absolute', top: '156px', left: '14px', zIndex: 8000 }}>
+                <div style={{ position: 'absolute', top: '124px', left: '86px', zIndex: 8000 }}>
                     <OrbButton fn="ghost" accent="#ff0044" size={56} active ariaLabel="Exit ghost protocol" onClick={() => setIsGhostMode(false)}>
                         <OrbLabel>GHOST</OrbLabel>
                     </OrbButton>
@@ -549,11 +610,17 @@ export default function OmegaTower() {
                 </div>
             )}
 
-            {(ssState.active || ssToast || comboHud) && (
-                <div role="status" style={{ position: 'absolute', top: '54px', left: '50%', transform: 'translateX(-50%)', zIndex: 8000, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, pointerEvents: 'none' }}>
+            {(ssState.active || ssToast || comboHud || jumpStreak > 0) && (
+                <div role="status" style={{ position: 'absolute', top: '104px', left: '50%', transform: 'translateX(-50%)', zIndex: 8000, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, pointerEvents: 'none', maxWidth: '92vw' }}>
                     {ssState.active && <div style={{ background: 'rgba(40,26,0,0.85)', border: '1px solid #ffd76a', borderRadius: 999, padding: '7px 16px', color: '#ffd76a', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap' }}>SUPER SPEED 20x · {Math.ceil(ssState.chargeMs / 1000)}s</div>}
-                    {ssToast && <div style={{ background: 'rgba(40,26,0,0.85)', border: '1px solid #ffd76a', borderRadius: 999, padding: '7px 16px', color: '#fff3c4', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, whiteSpace: 'nowrap' }}>{ssToast}</div>}
+                    {ssToast && <div style={{ background: 'rgba(40,26,0,0.85)', border: '1px solid #ffd76a', borderRadius: 999, padding: '7px 16px', color: '#fff3c4', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, maxWidth: '92vw', textAlign: 'center' }}>{ssToast}</div>}
+                    {jumpStreak > 0 && <div style={{ background: 'rgba(0,24,40,0.85)', border: '1px solid #4dd8ff', borderRadius: 999, padding: '7px 16px', color: '#b8efff', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap' }}>{jumpStreak >= 3 ? 'TRIPLE JUMP · 3x HEIGHT' : jumpStreak === 2 ? 'DOUBLE JUMP · 2x HEIGHT' : 'JUMP · 15x'}</div>}
                     {comboHud && combat.combatOn && <div style={{ background: 'rgba(20,0,10,0.85)', border: '1px solid #ff2a1e', borderRadius: 999, padding: '7px 16px', color: '#ffb3ab', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, whiteSpace: 'nowrap' }}>{comboHud}</div>}
+                </div>
+            )}
+            {furyHunt && furyBanner && (
+                <div role="alert" style={{ position: 'absolute', top: '54px', left: '50%', transform: 'translateX(-50%)', zIndex: 8100, background: 'rgba(40,4,0,0.9)', border: '1px solid #ff5a1e', borderRadius: 999, padding: '7px 16px', color: '#ffb37a', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, pointerEvents: 'none', maxWidth: '92vw', textAlign: 'center' }}>
+                    {furyBanner}
                 </div>
             )}
             {hasEntered && animState === 'FREE_ROAM' && (
@@ -595,7 +662,7 @@ export default function OmegaTower() {
                                 joyRef={joyRef} jumpRef={jumpRef} onTunnelMode={setTunnelMode} companions={companions} backMode={backMode}
                                 speedMult={speedMult} onCollectSuperSpeed={collectSuperSpeedOrb} superSpeedReadyAt={ssReadyAt}
                                 combatVisualRef={combatVisualRef} dummies={currentFloor === 0 ? dummies : []}
-                                strikeEffects={strikeEffects} dustEffects={thanosSnap.dustEffects} engineStateRef={engineStateRef} onPortalTransport={startPortalTransport}
+                                strikeEffects={strikeEffects} dustEffects={thanosSnap.dustEffects} engineStateRef={engineStateRef} onPortalTransport={startPortalTransport} furyHunt={furyHunt} onDragonKill={onDragonKill} onJumpStreak={(n) => setJumpStreak(n)}
                             />
                         </Suspense>
                     </MapProvider>

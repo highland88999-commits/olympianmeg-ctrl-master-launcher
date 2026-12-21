@@ -28,19 +28,20 @@ export default function RadialMenu() {
         window.location.assign(item.route);
     };
     const ringDown = (e) => {
+        if (ringDrag.current.dragging) return; // pointer ownership
         const c = centre.current;
-        ringDrag.current = { dragging: true, moved: false, startAngle: Math.atan2(e.clientY - c.y, e.clientX - c.x) - rotation };
+        ringDrag.current = { dragging: true, pointerId: e.pointerId, moved: false, startAngle: Math.atan2(e.clientY - c.y, e.clientX - c.x) - rotation };
         e.currentTarget.setPointerCapture(e.pointerId);
     };
     const ringMove = (e) => {
         const d = ringDrag.current;
-        if (!d.dragging) return;
+        if (!d.dragging || e.pointerId !== d.pointerId) return;
         const c = centre.current;
         const a = Math.atan2(e.clientY - c.y, e.clientX - c.x);
         if (Math.abs(a - d.startAngle - rotation) > 0.02) d.moved = true;
         setRotation(a - d.startAngle);
     };
-    const ringUp = () => { ringDrag.current.dragging = false; setTimeout(() => { ringDrag.current.moved = false; }, 50); };
+    const ringUp = (e) => { if (e && ringDrag.current.pointerId != null && e.pointerId !== ringDrag.current.pointerId) return; ringDrag.current.dragging = false; ringDrag.current.pointerId = null; setTimeout(() => { ringDrag.current.moved = false; }, 50); };
 
     if (!isOpen) {
         return (

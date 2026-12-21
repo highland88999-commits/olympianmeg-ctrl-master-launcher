@@ -206,7 +206,6 @@ export default function AttackOrbCombat({
           size={64}
           onPointerDown={onFireDown}
           onPointerUp={onFireUp}
-          onPointerLeave={onFireUp}
           onPointerCancel={onFireUp}
           onClick={(e) => e.preventDefault()}
         >
@@ -239,7 +238,6 @@ export default function AttackOrbCombat({
         fn="fire"
         onPointerDown={onFireDown}
         onPointerUp={onFireUp}
-        onPointerLeave={onFireUp}
         onPointerCancel={onFireUp}
         onClick={(e) => e.preventDefault()}
         style={{ position: 'absolute', right, bottom, zIndex: 30 }}

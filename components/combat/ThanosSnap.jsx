@@ -13,9 +13,8 @@ import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import {
   isThanosCharacter, snapPlan, SNAP_COOLDOWN_MS, SNAP_STORAGE_KEY,
 } from '@/lib/combat/thanos-snap';
-import { loadSoulControlState, saveSoulControlState, furyFor } from '@/lib/soul-control/population';
+import { loadSoulControlState } from '@/lib/soul-control/population';
 import { recordSoulArrival } from '@/lib/land-of-the-dead/souls';
-import { dispatchMurderDrones } from '@/lib/soul-control/dispatch';
 
 /**
  * Host hook. The page owns the character registry (training
@@ -138,19 +137,14 @@ export function useThanosSnap({
     }
     showToast(plan.message, plan.furyWillTrip ? 9000 : 5200);
     if (plan.furyWillTrip) {
-      // Omega Fury consequence, existing law: Sentinels /
-      // murder drones dispatched, Lake of Fire. Fury clears
-      // only through that kill.
-      const after = loadSoulControlState();
-      const fury = furyFor(after, now);
-      dispatchMurderDrones(after, {
-        origin: 'skyscraper-snap',
-        trippedAt: fury.trippedAt,
-        killCount: fury.windowCount,
-      }).then(({ state, outcome }) => {
-        saveSoulControlState(state);
-        setTimeout(() => window.location.assign(outcome.travelTo), 2600);
-      }).catch(() => {});
+      // Omega Fury consequence (Merlin Dec 20 night): the
+      // Sentinel DRAGONS are dispatched — ARES agents wake
+      // Ashmaw, Sootwing and Pyrelord, who hunt by fastest
+      // physical route and kill ONLY the target. The page's
+      // fury watch sees the latched fury and the engine flies
+      // them; the dragon kill runs the Lake of Fire dispatch
+      // and clears fury. No instant travel any more.
+      showToast('OMEGA FURY — SENTINEL DRAGONS DISPATCHED', 9000);
     }
   };
 

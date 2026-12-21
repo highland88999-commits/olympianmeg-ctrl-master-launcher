@@ -15,7 +15,7 @@ import GuidanceArrow from './GuidanceArrow';
 // step (full swipe = 180 degrees, 20/s finger tracking, 0.8/s
 // ease-back) replaces the bespoke document touch/mouse look.
 import { dragLookStep, dampDragLook, recenterLookOffset } from '@/lib/world/controls-core';
-import { stickTargets, stepVelocity, steerYaw, isWallHitName, walkStep, stepJump, JUMP_VELOCITY, chaseCameraOffset, WALK_ACCEL, BIKE_ACCEL, BIKE_BRAKE, BIKE_MAX_SPEED } from '@/lib/skyscraper/movement';
+import { stickTargets, stepVelocity, steerYaw, isWallHitName, walkStep, stepJump, JUMP_VELOCITY, createJumpStreak, pressJumpStreak, landJumpStreak, jumpStreakBrokenByPause, chaseCameraOffset, WALK_ACCEL, BIKE_ACCEL, BIKE_BRAKE, BIKE_MAX_SPEED } from '@/lib/skyscraper/movement';
 import { SUPER_SPEED_RESPAWN_MS } from '@/lib/powerups/superspeed';
 import { elevatorScenePhase, ELEVATOR_STAND_POS, ELEVATOR_INSIDE_POS, ELEVATOR_SCENE_TIMEOUT_MS } from '@/lib/skyscraper/elevator';
 import { stowPoseFor } from '@/lib/combat/martial-arts';
@@ -23,7 +23,13 @@ import { hallPortals } from '@/lib/skyscraper/tower-halls';
 import { companionFormationTarget, companionRenderLengthM } from '@/lib/earth2/breeding';
 import { EARTH2_MODEL_BY_SLUG } from '@/lib/earth2/models';
 import { tunnelCapture, tunnelFrame, tunnelStep } from '@/lib/skyscraper/tunnel';
+import { rampGroundY, collisionAppliesAtY, walkGroundTargetY } from '@/lib/skyscraper/ramp';
 import { elevatorRideMs, elevatorArrivalPose, pullFactor, PULL_TIMEOUT_MS } from '@/lib/skyscraper/elevator';
+import { gaitPose, isHeavyCharacter, turnSpeedFactor } from '@/lib/skyscraper/gait';
+import {
+    createDragonSentinels, activateDragonSentinels, recallDragonSentinels,
+    stepDragonSentinel, dragonPose,
+} from '@/lib/sentinels/dragon-sentinels';
 
 // WAVE 2 (characters-everywhere) — social embodiment: the player
 // and their hub_room peers stand in this world as their profile
@@ -77,6 +83,9 @@ export function companionModelEntry(species) {
 }
 
 const applySkyscraperCollision = (objOrCamera) => {
+    // Underground the tower box must never block ramp/riding
+    // area/camera (red-wedge block, Merlin Dec 21).
+    if (!collisionAppliesAtY(objOrCamera.position.y)) return;
     if (objOrCamera.position.x > -80 && objOrCamera.position.x < 80 && objOrCamera.position.z > -35 && objOrCamera.position.z < -5) {
         const dZF = Math.abs(objOrCamera.position.z - (-5));
         const dZB = Math.abs(objOrCamera.position.z - (-35));
@@ -90,6 +99,57 @@ const applySkyscraperCollision = (objOrCamera) => {
         else if (minD === dXR) objOrCamera.position.x = 80.1;
     }
 };
+
+// Super Speed orb wrap — OUR OWN graphics (Merlin Dec 21: cut
+// the other Muse): procedural canvas, lightning streaks +
+// SUPER SPEED letters, mirrored every edge (MirroredRepeat
+// both axes), emissive so it glows and reads at distance.
+let _superSpeedTex = null;
+function superSpeedTexture() {
+    if (_superSpeedTex) return _superSpeedTex;
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas');
+    c.width = 1024; c.height = 512;
+    const g = c.getContext('2d');
+    const grad = g.createLinearGradient(0, 0, 1024, 512);
+    grad.addColorStop(0, '#2a1500'); grad.addColorStop(0.5, '#7a3c00'); grad.addColorStop(1, '#2a1500');
+    g.fillStyle = grad; g.fillRect(0, 0, 1024, 512);
+    // speed streaks
+    for (let i = 0; i < 90; i++) {
+        const y = (i * 53) % 512, len = 90 + ((i * 37) % 260), x = (i * 211) % 1024;
+        g.strokeStyle = i % 3 ? 'rgba(255,214,106,0.55)' : 'rgba(255,255,255,0.8)';
+        g.lineWidth = i % 5 === 0 ? 5 : 2;
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x + len, y - 14); g.stroke();
+    }
+    // lightning bolts
+    const bolt = (x, y, sc) => {
+        g.fillStyle = '#fff3c4';
+        g.beginPath();
+        g.moveTo(x, y); g.lineTo(x + 34 * sc, y); g.lineTo(x + 14 * sc, y + 44 * sc);
+        g.lineTo(x + 40 * sc, y + 44 * sc); g.lineTo(x - 6 * sc, y + 110 * sc);
+        g.lineTo(x + 6 * sc, y + 58 * sc); g.lineTo(x - 18 * sc, y + 58 * sc);
+        g.closePath(); g.fill();
+    };
+    bolt(120, 60, 1); bolt(640, 300, 1); bolt(880, 40, 0.8); bolt(360, 330, 0.8);
+    // letters, two rows so they read from any side
+    g.textAlign = 'center';
+    g.font = '900 92px Arial, sans-serif';
+    g.shadowColor = '#ffb300'; g.shadowBlur = 26;
+    g.fillStyle = '#ffd76a';
+    g.fillText('SUPER SPEED', 512, 215);
+    g.fillText('SUPER SPEED', 512, 470);
+    g.shadowBlur = 0;
+    g.fillStyle = '#ffffff';
+    g.font = '900 40px Arial, sans-serif';
+    g.fillText('20x', 512, 285);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.MirroredRepeatWrapping;
+    tex.wrapT = THREE.MirroredRepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    _superSpeedTex = tex;
+    return tex;
+}
 
 const Lightcycle = memo(({ bikeRef, onMount, color, animState, isActive, riderHost, riderReady, riderFallbackGeo, riderFallbackMat }) => (
     <group ref={bikeRef} onPointerDown={onMount}>
@@ -202,13 +262,74 @@ function DustBurst({ pos, at }) {
     );
 }
 
+// Sentinel dragon (Mordor guardian, ARES agent-run): actual
+// dragon.glb / fell-beast.glb, perched idle on a plinth ring,
+// name + agent plate above. Invulnerable — no HP bar, ever.
+// Loading fallback is a dark silhouette, never a placeholder bean.
+function SentinelDragon({ spec, groupRef }) {
+    const [obj, setObj] = useState(null);
+    useEffect(() => {
+        let cancelled = false;
+        import('three/examples/jsm/loaders/GLTFLoader.js').then(({ GLTFLoader }) => {
+            new GLTFLoader().load(spec.model, (gltf) => {
+                if (cancelled) return;
+                const scene = gltf.scene;
+                const box = new THREE.Box3().setFromObject(scene);
+                const size = new THREE.Vector3(); box.getSize(size);
+                const len = 3.4; // metres before group scale
+                const s = len / Math.max(size.x, size.z, 0.001);
+                scene.scale.setScalar(s);
+                scene.position.y = -box.min.y * s;
+                scene.traverse((o) => {
+                    if (o.isMesh && o.material) {
+                        o.material = o.material.clone();
+                        if ('emissive' in o.material) {
+                            o.material.emissive = new THREE.Color('#3a0d04');
+                            o.material.emissiveIntensity = 0.55;
+                        }
+                    }
+                });
+                setObj(scene);
+            }, undefined, () => {});
+        }).catch(() => {});
+        return () => { cancelled = true; };
+    }, [spec.model]);
+    return (
+        <group ref={groupRef} position={spec.perch} rotation={[0, spec.perchYaw, 0]} scale={spec.scale}>
+            {obj
+                ? <primitive object={obj} />
+                : <mesh position={[0, 1.1, 0]}>
+                    <capsuleGeometry args={[0.55, 1.6, 4, 8]} />
+                    <meshBasicMaterial color="#140a06" transparent opacity={0.35} depthWrite={false} />
+                  </mesh>}
+            {/* Perch plinth ring + ember glow */}
+            <mesh position={[0, 0.06, 0]} rotation={[Math.PI / 2, 0, 0]}>
+                <torusGeometry args={[1.55, 0.07, 8, 40]} />
+                <meshBasicMaterial color="#ff5a1e" />
+            </mesh>
+            <pointLight position={[0, 1.6, 0]} color="#ff6a2a" intensity={2.2} distance={16} />
+            <Html position={[0, 3.1, 0]} center zIndexRange={[80, 0]}>
+                <div style={{ pointerEvents: 'none', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                    <div style={{ color: '#ffb37a', fontSize: 11, fontWeight: 900, letterSpacing: 2, textShadow: '0 0 8px #000' }}>
+                        {spec.name.toUpperCase()} · SENTINEL
+                    </div>
+                    <div style={{ color: '#ff8a5c', fontSize: 8, fontWeight: 700, letterSpacing: 1, textShadow: '0 0 6px #000' }}>
+                        {spec.agentLabel}
+                    </div>
+                </div>
+            </Html>
+        </group>
+    );
+}
+
 export default function NexusEngine({
     currentFloor, setCurrentFloor, animState, setAnimState, controlMode, isMobile,
     hasEntered, isMapOpen, setIsMapOpen, isFreeRoam, isGhostMode, setActivePlot,
     inMilesRoom, setInMilesRoom, setShowMilesModal, setShowRestrictedModal,
     isDead, supabase, user, walkerCharacterId, joyRef, jumpRef, onTunnelMode, companions = [], backMode = 'turn-run',
     speedMult = 1, onCollectSuperSpeed = null, superSpeedReadyAt = 0, combatVisualRef = null,
-    dummies = [], strikeEffects = [], dustEffects = [], engineStateRef = null, onPortalTransport = null
+    dummies = [], strikeEffects = [], dustEffects = [], engineStateRef = null, onPortalTransport = null,
+    furyHunt = false, onDragonKill = null, onJumpStreak = null
 }) {
     const { camera, scene, gl } = useThree();
     
@@ -256,6 +377,17 @@ export default function NexusEngine({
     const walkModeRef = useRef('idle');
     const lookOffsetTargetRef = useRef({ yaw: 0, pitch: 0 });
     const lookOffsetCurrentRef = useRef({ yaw: 0, pitch: 0 });
+    const gaitGroupRef = useRef();
+    const landedAtRef = useRef(null);
+    const jumpStreakRef = useRef(createJumpStreak());
+    const prevHopYRef = useRef(0);
+    // Sentinel dragons (Mordor guardians, ARES agent-run): idle
+    // perched until Omega Fury, then fastest physical route to
+    // the target, kill ONLY the target, invulnerable.
+    const dragonsRef = useRef(null);
+    if (!dragonsRef.current) dragonsRef.current = createDragonSentinels();
+    const dragonGroupRefs = useRef({});
+    const dragonKillFiredRef = useRef(false);
     const companionGroupRef = useRef();
     const companionMeshesRef = useRef({});
     const prevFloorRef = useRef(currentFloor);
@@ -438,15 +570,20 @@ export default function NexusEngine({
         if (!hasEntered || isDead) return undefined;
         const el = gl.domElement;
         const onDown = (e) => {
+            // Multitouch law: swipe-look owns ITS pointer only.
+            // Joystick/buttons held by other fingers never cancel
+            // it, and a second canvas finger never hijacks it.
+            if (lookDragRef.current) return;
             e.preventDefault();
             lookAnchorRef.current = { yaw: targetEuler.current.y, pitch: targetEuler.current.x };
             lookRecenterRef.current = false;
             lookMovedRef.current = false;
-            lookDragRef.current = { x: e.clientX, y: e.clientY };
+            lookDragRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+            try { el.setPointerCapture(e.pointerId); } catch { /* window listeners still track */ }
         };
         const onMove = (e) => {
             const d = lookDragRef.current;
-            if (!d) return;
+            if (!d || e.pointerId !== d.id) return;
             lookMovedRef.current = true;
             const w = el.clientWidth || window.innerWidth || 1;
             const dx = e.clientX - d.x;
@@ -461,9 +598,10 @@ export default function NexusEngine({
                     pitch: Math.max(-0.9, Math.min(0.9, next.pitch)),
                 };
             }
-            lookDragRef.current = { x: e.clientX, y: e.clientY };
+            lookDragRef.current = { id: d.id, x: e.clientX, y: e.clientY };
         };
-        const onUp = () => {
+        const onUp = (e) => {
+            if (!lookDragRef.current || (e && e.pointerId !== lookDragRef.current.id)) return;
             if (lookMovedRef.current) lookRecenterRef.current = true;
             lookDragRef.current = null;
         };
@@ -730,9 +868,21 @@ export default function NexusEngine({
         // top of ground height, never fights the floor lerp.
         if (jumpRef && jumpRef.current) {
             jumpRef.current = false;
-            if (animState === 'FREE_ROAM' && hopRef.current.y === 0 && hopRef.current.v === 0) {
-                hopRef.current.v = JUMP_VELOCITY;
+            if (animState === 'FREE_ROAM') {
+                // Jump streak: 15x -> double 2x -> triple 3x
+                // carried; landing pause / plummet press breaks.
+                const airborne = hopRef.current.y > 0.02 || hopRef.current.v !== 0;
+                const r = pressJumpStreak(jumpStreakRef.current, {
+                    airborne, vy: hopRef.current.v, now: Date.now(),
+                });
+                jumpStreakRef.current = r.state;
+                if (r.launchVelocity > 0) hopRef.current.v = r.launchVelocity;
+                if (onJumpStreak) onJumpStreak(r.broke ? 0 : r.streak, r.mult);
             }
+        }
+        if (jumpStreakBrokenByPause(jumpStreakRef.current)) {
+            jumpStreakRef.current = createJumpStreak();
+            if (onJumpStreak) onJumpStreak(0, 1);
         }
         hopRef.current = stepJump(hopRef.current, dt);
 
@@ -742,6 +892,7 @@ export default function NexusEngine({
                 x: playerPos.current.x, y: playerPos.current.y, z: playerPos.current.z,
                 heading: headingRef.current, floor: currentFloor,
                 driving: animState === 'DRIVING', airborne: hopRef.current.y > 0.05,
+                dragons: dragonsRef.current.map((d) => ({ id: d.id, name: d.name, pos: d.pos, state: d.state })),
             };
         }
         // Super Speed orb: rotating underground spot, collect
@@ -983,12 +1134,12 @@ export default function NexusEngine({
             currentPosRef.current.addScaledVector(localForward, velocity.current.z * dt);
             // Tunnel capture: approach/mount position picks the
             // surface — centre lane inside, shell outside.
-            if (!tunnelRef.current && velocity.current.z > 1.5 && Date.now() > tunnelCooldownRef.current) {
+            if (!tunnelRef.current && Math.abs(velocity.current.z) > 0.5 && Date.now() > tunnelCooldownRef.current) {
                 const cap = tunnelCapture(
                     [currentPosRef.current.x, currentPosRef.current.y, currentPosRef.current.z],
                     [localForward.x, localForward.y, localForward.z]);
                 if (cap && ((cap.tunnel === 'underworld') === isUnder)) {
-                    tunnelRef.current = { ...cap, speed: Math.max(12, velocity.current.z), lateral: cap.lateral || 0 };
+                    tunnelRef.current = { ...cap, speed: velocity.current.z < 0 ? Math.min(-8, velocity.current.z) : Math.max(12, velocity.current.z), lateral: cap.lateral || 0 };
                     if (onTunnelMode) onTunnelMode(cap.mode);
                 }
             }
@@ -1079,9 +1230,11 @@ export default function NexusEngine({
             const walked = walkStep(
                 { heading: headingRef.current, ...walkAnchorRef.current }, joy, dt, backMode, speedMult
             );
+            const turnFactor = turnSpeedFactor(headingRef.current, walked.desired != null ? walked.desired : walked.heading);
             headingRef.current = walked.heading;
             walkAnchorRef.current = { anchorHeading: walked.anchorHeading, anchorRel: walked.anchorRel };
             walkModeRef.current = walked.mode;
+            walked.vx *= turnFactor; walked.vz *= turnFactor;
             // Air steering: momentum blend in the air, snappy on ground.
             const blend = 1 - Math.exp(-(hopRef.current.y > 0.05 ? 3.2 : 10) * dt);
             walkVelRef.current.x += (walked.vx - walkVelRef.current.x) * blend;
@@ -1115,7 +1268,9 @@ export default function NexusEngine({
                     if (playerPos.current.distanceToSquared(tempVec2) < 64) playerPos.current.set(200, -548.3, 10); 
                 }
 
-                let targetNormalY = isGhostMode ? -548.3 : ((playerPos.current.y > -200) ? 1.7 : -478.3);
+                let targetNormalY = walkGroundTargetY(playerPos.current.y, isGhostMode);
+                const rampY = rampGroundY(playerPos.current.x, playerPos.current.z);
+                if (rampY != null) targetNormalY = Math.max(targetNormalY, rampY + 1.6);
                 // Ground safety (fe8b footage: black fall/flip):
                 // portal-scale height changes are teleports, snap
                 // instead of lerping 480 m through the void;
@@ -1196,7 +1351,49 @@ export default function NexusEngine({
                 avatarWalkingRef.current.position.y += hopRef.current.y;
                 tempEuler.set(0, playerEuler.current.y, 0, 'YXZ');
                 targetQuat.setFromEuler(tempEuler);
-                avatarWalkingRef.current.quaternion.slerp(targetQuat, 0.2);
+                // dt-based facing ease (was per-frame 0.2 — the
+                // faulty orientation lag in Merlin's footage).
+                avatarWalkingRef.current.quaternion.slerp(
+                    targetQuat, 1 - Math.exp(-13 * dt));
+            }
+            // Heavy gait (Hulk/Thanos walk/sprint like the Hulk,
+            // jump arc orientation): bob/lean/roll/arm swing on
+            // the gait group, facing heading, backpack to camera.
+            if (prevHopYRef.current > 0.05 && hopRef.current.y === 0) {
+                landedAtRef.current = Date.now();
+                jumpStreakRef.current = landJumpStreak(jumpStreakRef.current);
+            }
+            prevHopYRef.current = hopRef.current.y;
+            {
+                const heavy = isHeavyCharacter(walkerCharRef.current);
+                const groundSpeed = Math.hypot(walkVelRef.current.x, walkVelRef.current.z);
+                const pose = gaitPose({
+                    speedMps: groundSpeed,
+                    sprintMps: 9,
+                    tSeconds: state.clock.elapsedTime,
+                    heavy,
+                    airborne: hopRef.current.y > 0.05,
+                    vy: hopRef.current.v,
+                    landedAgoMs: landedAtRef.current ? Date.now() - landedAtRef.current : null,
+                });
+                if (gaitGroupRef.current) {
+                    gaitGroupRef.current.position.y = pose.bob;
+                    gaitGroupRef.current.rotation.x = pose.lean;
+                    gaitGroupRef.current.rotation.z = pose.roll;
+                    gaitGroupRef.current.scale.set(1, pose.squash, 1);
+                }
+                const cvNow = combatVisualRef ? combatVisualRef.current : null;
+                const striking = cvNow && cvNow.strikeAt && Date.now() - cvNow.strikeAt < 320;
+                if (!striking && animState === 'FREE_ROAM') {
+                    if (rightArmRef.current) {
+                        rightArmRef.current.rotation.x = pose.armSwing;
+                        rightArmRef.current.rotation.z = pose.armSpread;
+                    }
+                    if (leftArmRef.current) {
+                        leftArmRef.current.rotation.x = -pose.armSwing;
+                        leftArmRef.current.rotation.z = -pose.armSpread;
+                    }
+                }
             }
 
             // 🚀 WAVE 2: the embodied self lives inside the avatar
@@ -1229,6 +1426,45 @@ export default function NexusEngine({
                     mesh.position.y = groundY + Math.abs(Math.sin(state.clock.elapsedTime * 4 + i)) * 0.05;
                     mesh.rotation.y = headingRef.current;
                 });
+            }
+
+            // Sentinel dragons: idle perched; Omega Fury wakes
+            // the ARES agents — fastest physical route to the
+            // target's live position, kill ONLY the target.
+            {
+                const wantHunt = furyHunt && currentFloor === 0;
+                const anyHunt = dragonsRef.current.some((d) => d.state === 'hunt');
+                if (wantHunt && !anyHunt && !dragonKillFiredRef.current) {
+                    dragonsRef.current = activateDragonSentinels(dragonsRef.current, 'self');
+                } else if (!wantHunt && anyHunt) {
+                    dragonsRef.current = recallDragonSentinels(dragonsRef.current);
+                }
+                if (!furyHunt) dragonKillFiredRef.current = false;
+                let killDragon = null;
+                dragonsRef.current = dragonsRef.current.map((d) => {
+                    const { dragon, event } = stepDragonSentinel(
+                        d, [playerPos.current.x, playerPos.current.y + 1.2, playerPos.current.z], dt);
+                    if (event === 'kill-target' && !dragonKillFiredRef.current) {
+                        dragonKillFiredRef.current = true;
+                        killDragon = dragon;
+                    }
+                    const mesh = dragonGroupRefs.current[dragon.id];
+                    if (mesh) {
+                        mesh.position.set(dragon.pos[0], dragon.pos[1], dragon.pos[2]);
+                        mesh.rotation.y = dragon.yaw;
+                        const pose = dragonPose(dragon, state.clock.elapsedTime);
+                        mesh.rotation.x = pose.pitch;
+                        mesh.rotation.z = pose.wingFlap * 0.12;
+                        mesh.scale.setScalar(dragon.scale * pose.breath);
+                    }
+                    return dragon;
+                });
+                if (killDragon) {
+                    // All three return to perch at once; the map
+                    // above must not overwrite the recall.
+                    dragonsRef.current = recallDragonSentinels(dragonsRef.current);
+                    if (onDragonKill) onDragonKill(killDragon);
+                }
             }
 
             // 🚀 SMOOTH 3RD PERSON CAMERA TRAILING
@@ -1332,7 +1568,7 @@ export default function NexusEngine({
                         bikeRef={bikeRef} color="#00ffff" animState={animState} 
                         riderHost={selfHost} riderReady={selfReady}
                         riderFallbackGeo={avatarGeo} riderFallbackMat={avatarMat}
-                        isActive={activeBike.current === 'surface'}
+                        isActive={activeBike.current === 'surface' && !isGhostMode}
                         onMount={(e) => {
                             e.stopPropagation();
                             if (animState === 'FREE_ROAM') {
@@ -1355,7 +1591,7 @@ export default function NexusEngine({
                             bikeRef={underworldBikeRef} color="#ff0000" animState={animState} 
                             riderHost={selfHost} riderReady={selfReady}
                         riderFallbackGeo={avatarGeo} riderFallbackMat={avatarMat}
-                            isActive={activeBike.current === 'underworld'}
+                            isActive={activeBike.current === 'underworld' || isGhostMode}
                             onMount={(e) => {
                                 e.stopPropagation();
                                 if (animState === 'FREE_ROAM') {
@@ -1374,6 +1610,10 @@ export default function NexusEngine({
                         />
                     )}
                     
+                    {dragonsRef.current.map((d) => (
+                        <SentinelDragon key={d.id} spec={d}
+                            groupRef={(el) => { if (el) dragonGroupRefs.current[d.id] = el; }} />
+                    ))}
                     <GuidanceArrow />
                 </>
             )}
@@ -1384,6 +1624,7 @@ export default function NexusEngine({
                 takes over when ready */}
             {!isDead && ['FREE_ROAM', 'ELEVATOR_SCENE', 'PULLING_IN', 'UI_ACTIVE'].includes(animState) && (
                 <group ref={avatarWalkingRef}>
+                  <group ref={gaitGroupRef}>
                      <pointLight position={[0, 1.7, 0]} color="#9fd8ff" intensity={1.1} distance={6} />
                      <group ref={nativeAvatarRef}>
                          <mesh geometry={avatarGeo} material={avatarMat} position={[0, 1, 0]} />
@@ -1418,6 +1659,7 @@ export default function NexusEngine({
                      <group ref={drawnWeaponRef} visible={false} position={[0.48, 1.05, -0.35]} rotation={[1.2, 0, 0]}>
                          <mesh><boxGeometry args={[0.08, 0.9, 0.08]} /><meshStandardMaterial color="#e8f6ff" emissive="#7dd3fc" emissiveIntensity={0.8} metalness={0.7} roughness={0.25} /></mesh>
                      </group>
+                  </group>
                 </group>
             )}
             
@@ -1445,22 +1687,22 @@ export default function NexusEngine({
                 drive through to collect into the backpack. */}
             {currentFloor === 0 && (
                 <group ref={orbRef}>
-                    <mesh><sphereGeometry args={[1.1, 24, 24]} /><meshStandardMaterial color="#ffd76a" emissive="#ffb300" emissiveIntensity={2.6} transparent opacity={0.92} /></mesh>
+                    <mesh><sphereGeometry args={[1.1, 32, 24]} /><meshStandardMaterial map={superSpeedTexture()} emissive="#ffb300" emissiveMap={superSpeedTexture()} emissiveIntensity={1.15} roughness={0.35} metalness={0.1} /></mesh>
                     <mesh rotation={[Math.PI / 2.4, 0, 0]}><torusGeometry args={[1.7, 0.09, 10, 40]} /><meshBasicMaterial color="#fff3c4" /></mesh>
                     <pointLight color="#ffd76a" intensity={3} distance={22} />
                     <Html position={[0, 2.1, 0]} center zIndexRange={[90, 0]}>
-                        <div style={{ color: '#ffd76a', fontSize: 13, fontWeight: 900, letterSpacing: 2, textShadow: '0 0 8px #000', whiteSpace: 'nowrap', pointerEvents: 'none' }}>SUPER SPEED · 20x</div>
+                        <div style={{ color: '#ffd76a', fontSize: 13, fontWeight: 900, letterSpacing: 2, textShadow: '0 0 8px #000', whiteSpace: 'nowrap', pointerEvents: 'none' }}>SUPER SPEED</div>
                     </Html>
                 </group>
             )}
-            {/* Training sentinels: martial/weapon practice targets */}
+            {/* Training targets: martial/weapon practice (Sentinels are the dragons) */}
             {dummies.map((d) => d.hp > 0 && (
                 <group key={d.id} position={d.pos}>
                     <mesh position={[0, 1.05, 0]}><capsuleGeometry args={[0.42, 1.25, 4, 10]} /><meshStandardMaterial color="#3a1420" emissive="#ff2a1e" emissiveIntensity={0.35} roughness={0.5} /></mesh>
                     <mesh position={[0, 2.05, 0]}><sphereGeometry args={[0.3, 14, 14]} /><meshStandardMaterial color="#571c2a" emissive="#ff2a1e" emissiveIntensity={0.6} /></mesh>
                     <Html position={[0, 2.75, 0]} center zIndexRange={[90, 0]}>
                         <div style={{ width: 64, pointerEvents: 'none' }}>
-                            <div style={{ color: '#ffb3ab', fontSize: 10, fontWeight: 900, letterSpacing: 1, textAlign: 'center', textShadow: '0 0 6px #000' }}>SENTINEL {Math.ceil(d.hp)}</div>
+                            <div style={{ color: '#ffb3ab', fontSize: 10, fontWeight: 900, letterSpacing: 1, textAlign: 'center', textShadow: '0 0 6px #000' }}>TARGET {Math.ceil(d.hp)}</div>
                             <div style={{ height: 6, background: 'rgba(0,0,0,0.7)', border: '1px solid #ff2a1e', borderRadius: 3 }}>
                                 <div style={{ height: '100%', width: `${Math.max(0, Math.min(100, d.hp / d.maxHp * 100))}%`, background: '#ff2a1e', borderRadius: 3 }} />
                             </div>

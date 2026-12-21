@@ -64,6 +64,7 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}
     latched: false,
     magazine: createMagazine(),
     fireHeld: false,
+    firePointers: new Set(),
     fireTimer: null,
     lastFireAt: 0,
     swingAtMs: -1e9,
@@ -174,8 +175,17 @@ let result = null;
     return true;
   }, [syncHud]);
 
-  const stopFire = useCallback(() => {
+  const stopFire = useCallback((e) => {
     const c = combatRef.current;
+    // Pointer ownership (multitouch law): only a finger that
+    // pressed FIRE can release it; another finger lifting off
+    // the orb never cancels the held trigger. No event = force.
+    if (e && e.pointerId != null) {
+      c.firePointers.delete(e.pointerId);
+      if (c.firePointers.size > 0) return;
+    } else {
+      c.firePointers.clear();
+    }
     c.fireHeld = false;
     c.fireDownAt = 0;
     c.heavySpent = false;
@@ -183,9 +193,11 @@ let result = null;
     setFiring(c.aim, false);
   }, []);
 
-  const startFire = useCallback(() => {
+  const startFire = useCallback((e) => {
     const c = combatRef.current;
-    if (!c.on || c.fireHeld) return;
+    if (!c.on) return;
+    if (e && e.pointerId != null) c.firePointers.add(e.pointerId);
+    if (c.fireHeld) return;
     c.fireHeld = true;
     c.fireDownAt = Date.now();
     c.heavySpent = false;
@@ -208,6 +220,7 @@ let result = null;
       c.player.saberSwingAt = null;
       if (c.fireTimer) { clearInterval(c.fireTimer); c.fireTimer = null; }
       c.fireHeld = false;
+      c.firePointers.clear();
       setCombatOn(false);
     }
     syncHud();

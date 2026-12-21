@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef } from 'react';
 export default function WalkJoystick({ onMove, size = 120, backgroundImage }) {
   const baseRef = useRef(null);
   const knobRef = useRef(null);
-  const activeRef = useRef(null);
+  const activeRef = useRef(null); // owning pointerId (multitouch law)
   // Latest onMove, for the unmount cleanup below (the effect itself
   // runs once, so it must not close over a stale first-render prop).
   const onMoveRef = useRef(onMove);
@@ -54,6 +54,10 @@ export default function WalkJoystick({ onMove, size = 120, backgroundImage }) {
       aria-valuemin={-1}
       aria-valuemax={1}
       onPointerDown={(e) => {
+        // Pointer ownership (Merlin multitouch): the first finger
+        // owns the stick; other fingers tap orbs / swipe-look
+        // freely and never steal or cancel this one.
+        if (activeRef.current !== null && activeRef.current !== e.pointerId) return;
         activeRef.current = e.pointerId;
         try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
         handle(e);
@@ -64,8 +68,8 @@ export default function WalkJoystick({ onMove, size = 120, backgroundImage }) {
           activeRef.current = null; setKnob(0, 0); onMove(0, 0);
         }
       }}
-      onPointerCancel={() => { activeRef.current = null; setKnob(0, 0); onMove(0, 0); }}
-      onLostPointerCapture={() => { activeRef.current = null; setKnob(0, 0); onMove(0, 0); }}
+      onPointerCancel={(e) => { if (activeRef.current === e.pointerId) { activeRef.current = null; setKnob(0, 0); onMove(0, 0); } }}
+      onLostPointerCapture={(e) => { if (activeRef.current === e.pointerId) { activeRef.current = null; setKnob(0, 0); onMove(0, 0); } }}
       style={{
         width: size, height: size, borderRadius: '50%',
         border: '1px solid rgba(255,255,255,0.25)',

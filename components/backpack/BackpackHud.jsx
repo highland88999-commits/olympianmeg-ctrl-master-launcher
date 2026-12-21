@@ -350,7 +350,7 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
   // touch-none so a touch-drag never fights page scroll.
   const beginIconDrag = (e) => {
     if (fixedHome) return; // home slot is fixed — never floats over panels
-    if (e.isPrimary === false) return;
+    // Multitouch law: non-primary finger is a citizen (pointerId owns).
     if (e.button != null && e.button !== 0) return;
     const el = iconRef.current;
     if (!el) return;

@@ -217,7 +217,10 @@ export function useOrbDock(world, sizes = {}, options = {}) {
   // onDragEnd (called after the drop persists).
   const bind = useCallback((id, handlers = {}) => {
     const onPointerDown = (e) => {
-      if (e.isPrimary === false) return;
+      // Multitouch law (Merlin Dec 20 night): a non-primary
+      // finger tapping an orb while the joystick is held is a
+      // full citizen — isPrimary never gates. Pointer ownership
+      // is by pointerId below; no control cancels another.
       if (e.button != null && e.button !== 0) return;
       if (handlers.onPointerDown) handlers.onPointerDown(e);
       const el = e.currentTarget;
