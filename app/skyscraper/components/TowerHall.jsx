@@ -2,6 +2,8 @@
 import React, { useState } from 'react';
 import { Text, useTexture, Sparkles } from '@react-three/drei';
 import EternalFlame from './EternalFlame';
+import SignText from './SignText';
+import { Billboard } from '@react-three/drei';
 import { hallTheme, hallPortals } from '@/lib/skyscraper/tower-halls';
 import { isUnderConstruction } from '@/lib/skyscraper/tower-directory';
 
@@ -38,7 +40,7 @@ export default function TowerHall({ floorNum }) {
             <Text font="/fonts/DejaVuSans.ttf" position={[0, 8.6, -29]} fontSize={1.05} color="#ffffff" anchorX="center"
                 outlineWidth={0.04} outlineColor="#000000">
                 {floorNum === 100 ? 'TOP FLOOR · INHERITANCE FLOOR · CONTENT BY MERLIN'
-                    : isUnderConstruction(floorNum) ? 'UNDER CONSTRUCTION · DIRECTORY STILL WORKS'
+                    : floorNum >= 66 && floorNum <= 98 ? 'WALK FORWARD THROUGH THE PORTAL'
                     : t.kind === 'god' ? 'GATEWAY HALL · REALM PORTAL + DOMAIN DOORS'
                     : t.kind === 'world' ? 'WORLD FLOOR · CENTRE PORTAL ENTERS THE WORLD'
                     : 'SUITE HALL · ROOMS RING THE HALL · DIRECTORY RETURNS YOU'}
@@ -47,7 +49,7 @@ export default function TowerHall({ floorNum }) {
             {portals.map((r, i) => {
                 const x = -22 + (i % 6) * 8.8;
                 const z = -14 + Math.floor(i / 6) * 12;
-                const centrePortal = i === 0 && (t.kind === 'god' || t.kind === 'world');
+                const centrePortal = i === 0; // every floor: centre portal ahead of elevator rear door
                 return (
                     <group key={r.route} position={[centrePortal ? 0 : x, 0, centrePortal ? -20 : z]}
                         onPointerDown={(e) => { e.stopPropagation(); window.location.assign(r.route); }}>
@@ -59,10 +61,9 @@ export default function TowerHall({ floorNum }) {
                             <circleGeometry args={[centrePortal ? 3.4 : 2.45, 36]} />
                             <meshBasicMaterial map={centre} transparent opacity={0.5} />
                         </mesh>
-                        <Text font="/fonts/DejaVuSans.ttf" position={[0, centrePortal ? 8.4 : 7.2, 0]} fontSize={0.85}
-                            color="#ffffff" anchorX="center" maxWidth={8.4} outlineWidth={0.035} outlineColor="#000000">
+                        <SignText position={[0, centrePortal ? 8.4 : 7.2, 0]} fontSize={0.85} maxWidth={8.4}>
                             {r.name.toUpperCase()}
-                        </Text>
+                        </SignText>
                     </group>
                 );
             })}
@@ -72,14 +73,15 @@ export default function TowerHall({ floorNum }) {
                     <meshStandardMaterial color="#141824" emissive={t.accent} emissiveIntensity={0.35} /></mesh>
                 <mesh position={[0, 3.15, 0]}><sphereGeometry args={[0.42, 20, 16]} />
                     <meshStandardMaterial color="#e8c39a" emissive={t.accent} emissiveIntensity={0.15} /></mesh>
-                <Text font="/fonts/DejaVuSans.ttf" position={[0, 4.15, 0]} fontSize={0.7} color={t.accent} anchorX="center">
-                    {t.guide.toUpperCase()}
-                </Text>
-                {guideSays && (
-                    <Text font="/fonts/DejaVuSans.ttf" position={[0, 5.6, 0]} fontSize={0.72} color="#ffffff"
-                        anchorX="center" maxWidth={17} outlineWidth={0.035} outlineColor="#000000">
-                        {t.guideLine}
+                <Billboard position={[0, 4.15, 0]}>
+                    <Text font="/fonts/DejaVuSans.ttf" fontSize={0.7} color={t.accent} anchorX="center" outlineWidth={0.03} outlineColor="#000000">
+                        {t.guide.toUpperCase()}
                     </Text>
+                </Billboard>
+                {guideSays && (
+                    <SignText billboard position={[0, 5.9, 0]} fontSize={0.62} maxWidth={10} plateWidth={10.6} plateHeight={2.1}>
+                        {t.guideLine.length > 90 ? `${t.guideLine.slice(0, 90).trim()}…` : t.guideLine}
+                    </SignText>
                 )}
             </group>
             {floorNum === 99 && <EternalFlame position={[0, 0, -8]} scale={1.35} label="HUB" hearth="crown" />}

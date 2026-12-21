@@ -15,7 +15,11 @@ import GuidanceArrow from './GuidanceArrow';
 // step (full swipe = 180 degrees, 20/s finger tracking, 0.8/s
 // ease-back) replaces the bespoke document touch/mouse look.
 import { dragLookStep, dampDragLook, recenterLookOffset } from '@/lib/world/controls-core';
-import { stickTargets, stepVelocity, steerYaw, isWallHitName, walkStep, WALK_ACCEL, BIKE_ACCEL, BIKE_BRAKE, BIKE_MAX_SPEED } from '@/lib/skyscraper/movement';
+import { stickTargets, stepVelocity, steerYaw, isWallHitName, walkStep, stepJump, JUMP_VELOCITY, chaseCameraOffset, WALK_ACCEL, BIKE_ACCEL, BIKE_BRAKE, BIKE_MAX_SPEED } from '@/lib/skyscraper/movement';
+import { SUPER_SPEED_RESPAWN_MS } from '@/lib/powerups/superspeed';
+import { elevatorScenePhase, ELEVATOR_STAND_POS, ELEVATOR_INSIDE_POS, ELEVATOR_SCENE_TIMEOUT_MS } from '@/lib/skyscraper/elevator';
+import { stowPoseFor } from '@/lib/combat/martial-arts';
+import { hallPortals } from '@/lib/skyscraper/tower-halls';
 import { companionFormationTarget, companionRenderLengthM } from '@/lib/earth2/breeding';
 import { EARTH2_MODEL_BY_SLUG } from '@/lib/earth2/models';
 import { tunnelCapture, tunnelFrame, tunnelStep } from '@/lib/skyscraper/tunnel';
@@ -48,9 +52,29 @@ const FIGURE_PROC_SIZE = { x: 0.8, y: 2.0, z: 0.8 };
 // capped scene never leaks GLB slots to ghosts.
 const PEER_STALE_MS = 15000;
 
-const PULL_IN_POS = new THREE.Vector3(0, 1.7, 0);
+// Menu camera stays BEHIND the character inside the elevator
+// (backpack visible, Merlin Dec 20 night) — never first-person.
+const PULL_IN_POS = new THREE.Vector3(0, 1.9, 5.4);
+// Super Speed orb spots: underground riding area, rotating on
+// the same minute-step logic as the level portals below.
+export const SUPER_SPEED_SPOTS = [[12, -547.2, 30], [-18, -547.2, 45], [25, -547.2, -10], [-30, -547.2, -25], [0, -547.2, 70]];
+export function superSpeedSpotAt(now = Date.now()) {
+    return SUPER_SPEED_SPOTS[Math.floor(now / 60000) % SUPER_SPEED_SPOTS.length];
+}
 const PULL_IN_QUAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0, 'YXZ'));
 const VALID_LOOK_STATES = ['FREE_ROAM', 'ELEVATOR_MOVING', 'DRIVING'];
+// Companion species aliases -> Earth 2 GLB registry slugs, so
+// 't-rex'/'raptor' companions load their ACTUAL models instead
+// of sitting in the loading fallback forever.
+const SPECIES_ALIASES = {
+    't-rex': 'tyrannosaurus-rex', trex: 'tyrannosaurus-rex', tyrannosaurus: 'tyrannosaurus-rex',
+    raptor: 'velociraptor', 'swift-raptor': 'velociraptor', 'claw-raptor': 'velociraptor', 'fang-raptor': 'velociraptor',
+};
+export function companionModelEntry(species) {
+    if (!species) return null;
+    const key = String(species).toLowerCase().trim().replace(/\s+/g, '-');
+    return EARTH2_MODEL_BY_SLUG.get(SPECIES_ALIASES[key] || key) || null;
+}
 
 const applySkyscraperCollision = (objOrCamera) => {
     if (objOrCamera.position.x > -80 && objOrCamera.position.x < 80 && objOrCamera.position.z > -35 && objOrCamera.position.z < -5) {
@@ -112,7 +136,7 @@ const Lightcycle = memo(({ bikeRef, onMount, color, animState, isActive, riderHo
         )}
 
         {animState !== 'DRIVING' && isActive && (
-            <Html position={[1.9, 2.4, 0]} center zIndexRange={[100, 0]}>
+            <Html position={[-2.1, 3.1, 0]} center zIndexRange={[100, 0]}>
                 {/* MOUNT is a plain circle orb (orb law), wearing
                     the shared tron-mount face — the old rectangle
                     label is gone. Same tap target, same onMount. */}
@@ -129,7 +153,9 @@ export default function NexusEngine({
     currentFloor, setCurrentFloor, animState, setAnimState, controlMode, isMobile,
     hasEntered, isMapOpen, setIsMapOpen, isFreeRoam, isGhostMode, setActivePlot,
     inMilesRoom, setInMilesRoom, setShowMilesModal, setShowRestrictedModal,
-    isDead, supabase, user, walkerCharacterId, joyRef, jumpRef, onTunnelMode, companions = [], backMode = 'turn-run'
+    isDead, supabase, user, walkerCharacterId, joyRef, jumpRef, onTunnelMode, companions = [], backMode = 'turn-run',
+    speedMult = 1, onCollectSuperSpeed = null, superSpeedReadyAt = 0, combatVisualRef = null,
+    dummies = [], strikeEffects = [], engineStateRef = null, onPortalTransport = null
 }) {
     const { camera, scene, gl } = useThree();
     
@@ -156,7 +182,19 @@ export default function NexusEngine({
     const lookMovedRef = useRef(false);
     const driveLookTargetRef = useRef({ yaw: 0, pitch: 0 });
     const driveLookCurrentRef = useRef({ yaw: 0, pitch: 0 });
-    const hopRef = useRef({ y: 0, v: 0 }); // JUMP hop (FREE_ROAM only)
+    const hopRef = useRef({ y: 0, v: 0 }); // JUMP (15x height law)
+    const rightArmRef = useRef(); // elevator press + martial strikes
+    const leftArmRef = useRef();
+    const stowedWeaponRef = useRef();
+    const drawnWeaponRef = useRef();
+    const trailRefs = useRef([]);
+    const trailHistoryRef = useRef([]);
+    const orbRef = useRef();
+    const elevatorSceneRef = useRef({ startedAt: 0, from: null, dist: 0 });
+    const doorOpenRef = useRef(0);
+    const prevPlayerPosRef = useRef(null);
+    const portalCooldownRef = useRef(0);
+    const baseFovRef = useRef(null);
     // Walking heading law: heading turns to movement, camera
     // eases behind it; swipe-look is a temporary offset only.
     const headingRef = useRef(0);
@@ -489,7 +527,64 @@ export default function NexusEngine({
         // never advanced there and the rider was trapped.
         // Camera pulls are dt-based with a timeout rescue, so a
         // stalled lerp can never hold the rider either.
-        if (animState === 'PULLING_IN') {
+        if (animState === 'ELEVATOR_SCENE') {
+            // Scene (Merlin): walk up, RIGHT hand presses the
+            // button, doors open, character enters, then menu.
+            // Camera behind the backpack the whole scene.
+            const sc = elevatorSceneRef.current;
+            if (!sc.from) {
+                sc.startedAt = Date.now();
+                sc.from = playerPos.current.clone();
+                sc.dist = Math.hypot(ELEVATOR_STAND_POS[0] - sc.from.x, ELEVATOR_STAND_POS[2] - sc.from.z);
+            }
+            const elapsed = Date.now() - sc.startedAt;
+            const { phase, phaseT } = elevatorScenePhase(elapsed, sc.dist);
+            const ease = (t) => t * t * (3 - 2 * t);
+            if (phase === 'walk') {
+                const t = ease(phaseT);
+                playerPos.current.set(
+                    sc.from.x + (ELEVATOR_STAND_POS[0] - sc.from.x) * t, 0,
+                    sc.from.z + (ELEVATOR_STAND_POS[2] - sc.from.z) * t);
+                headingRef.current = Math.atan2(-(ELEVATOR_STAND_POS[0] - sc.from.x), -(ELEVATOR_STAND_POS[2] - sc.from.z));
+                if (selfHandleNow && selfHandleNow.isReady()) selfHandleNow.update('walk', dt, state.clock.elapsedTime, {});
+            } else if (phase === 'press') {
+                playerPos.current.set(ELEVATOR_STAND_POS[0], 0, ELEVATOR_STAND_POS[2]);
+                headingRef.current = 0; // face the button (-Z)
+                // Right arm reaches out and presses.
+                if (rightArmRef.current) rightArmRef.current.rotation.x = -1.35 * Math.sin(Math.min(1, phaseT * 1.15) * Math.PI * 0.5);
+            } else if (phase === 'doors') {
+                doorOpenRef.current = ease(phaseT);
+                if (rightArmRef.current) rightArmRef.current.rotation.x *= 0.85;
+            } else if (phase === 'enter') {
+                doorOpenRef.current = 1;
+                const t = ease(phaseT);
+                playerPos.current.set(
+                    ELEVATOR_STAND_POS[0] + (ELEVATOR_INSIDE_POS[0] - ELEVATOR_STAND_POS[0]) * t, 0,
+                    ELEVATOR_STAND_POS[2] + (ELEVATOR_INSIDE_POS[2] - ELEVATOR_STAND_POS[2]) * t);
+                headingRef.current = Math.atan2(-(ELEVATOR_INSIDE_POS[0] - ELEVATOR_STAND_POS[0]), -(ELEVATOR_INSIDE_POS[2] - ELEVATOR_STAND_POS[2]));
+                if (selfHandleNow && selfHandleNow.isReady()) selfHandleNow.update('walk', dt, state.clock.elapsedTime, {});
+            }
+            if (avatarWalkingRef.current) {
+                avatarWalkingRef.current.position.copy(playerPos.current);
+                tempEuler.set(0, headingRef.current, 0, 'YXZ');
+                targetQuat.setFromEuler(tempEuler);
+                avatarWalkingRef.current.quaternion.slerp(targetQuat, 0.25);
+            }
+            const chaseS = chaseCameraOffset({});
+            tempVec3.set(0, chaseS.height, chaseS.back);
+            tempEuler.set(0, headingRef.current, 0, 'YXZ');
+            tempVec3.applyEuler(tempEuler);
+            targetCamPos.copy(playerPos.current).add(tempVec3);
+            camera.position.lerp(targetCamPos, 1 - Math.exp(-6 * dt));
+            lookTarget.copy(playerPos.current); lookTarget.y += 1.25;
+            camera.lookAt(lookTarget);
+            if (phase === 'done' || elapsed > ELEVATOR_SCENE_TIMEOUT_MS) {
+                sc.from = null;
+                playerPos.current.set(ELEVATOR_INSIDE_POS[0], 0, ELEVATOR_INSIDE_POS[2]);
+                headingRef.current = 0;
+                setAnimState('PULLING_IN');
+            }
+        } else if (animState === 'PULLING_IN') {
             camera.position.lerp(PULL_IN_POS, pullFactor(dt));
             camera.quaternion.slerp(PULL_IN_QUAT, pullFactor(dt, 3));
             if (camera.position.distanceTo(PULL_IN_POS) < 0.2
@@ -577,17 +672,83 @@ export default function NexusEngine({
             }
         }
 
-        // JUMP (ControlsCore orb, edge): a small hop in FREE_ROAM.
-        // The hop rides on top of the ground height, so it never
-        // fights the floor lerp below.
+        // JUMP (Merlin: 15x that height): apex ~7.66 m, air
+        // steering live, landing clean — stepJump law. Rides on
+        // top of ground height, never fights the floor lerp.
         if (jumpRef && jumpRef.current) {
             jumpRef.current = false;
-            if (animState === 'FREE_ROAM' && hopRef.current.y === 0) hopRef.current.v = 3.5;
+            if (animState === 'FREE_ROAM' && hopRef.current.y === 0 && hopRef.current.v === 0) {
+                hopRef.current.v = JUMP_VELOCITY;
+            }
         }
-        if (hopRef.current.y > 0 || hopRef.current.v !== 0) {
-            hopRef.current.y += hopRef.current.v * dt;
-            hopRef.current.v -= 12 * dt;
-            if (hopRef.current.y <= 0) { hopRef.current.y = 0; hopRef.current.v = 0; }
+        hopRef.current = stepJump(hopRef.current, dt);
+
+        // Host state for combat targeting (page reads this).
+        if (engineStateRef) {
+            engineStateRef.current = {
+                x: playerPos.current.x, y: playerPos.current.y, z: playerPos.current.z,
+                heading: headingRef.current, floor: currentFloor,
+                driving: animState === 'DRIVING', airborne: hopRef.current.y > 0.05,
+            };
+        }
+        // Super Speed orb: rotating underground spot, collect
+        // by walking OR driving through it.
+        if (orbRef.current) {
+            const spot = superSpeedSpotAt();
+            orbRef.current.position.set(spot[0], spot[1] + Math.sin(state.clock.elapsedTime * 2.4) * 0.35, spot[2]);
+            orbRef.current.rotation.y += dt * 2.2;
+            const ready = Date.now() >= (superSpeedReadyAt || 0);
+            orbRef.current.visible = ready && currentFloor === 0;
+            if (ready && onCollectSuperSpeed && currentFloor === 0) {
+                const walkD = Math.hypot(playerPos.current.x - spot[0], playerPos.current.z - spot[2]);
+                const bikeP = activeBike.current === 'underworld' ? underworldParkedPos.current : parkedPos.current;
+                const driveD = Math.hypot(bikeP.x - spot[0], bikeP.z - spot[2]);
+                const underground = playerPos.current.y < -500 || bikeP.y < -500;
+                if (underground && ((animState === 'FREE_ROAM' && walkD < 3) || (animState === 'DRIVING' && driveD < 4.5))) {
+                    onCollectSuperSpeed();
+                }
+            }
+        }
+        // Super-speed feel: FOV widens, trail ghosts stream.
+        if (baseFovRef.current == null) baseFovRef.current = camera.fov;
+        const targetFov = baseFovRef.current + (speedMult > 2 && animState === 'FREE_ROAM' ? 14 : 0);
+        if (Math.abs(camera.fov - targetFov) > 0.1) {
+            camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-5 * dt));
+            camera.updateProjectionMatrix();
+        }
+        if (speedMult > 2 && animState === 'FREE_ROAM') {
+            trailHistoryRef.current.unshift({ x: playerPos.current.x, y: playerPos.current.y + hopRef.current.y, z: playerPos.current.z, ry: headingRef.current });
+            if (trailHistoryRef.current.length > 40) trailHistoryRef.current.pop();
+        } else if (trailHistoryRef.current.length) {
+            trailHistoryRef.current.pop();
+        }
+        trailRefs.current.forEach((mesh, i) => {
+            if (!mesh) return;
+            const h = trailHistoryRef.current[(i + 1) * 4];
+            mesh.visible = !!h;
+            if (h) { mesh.position.set(h.x, h.y + 1, h.z); mesh.rotation.y = h.ry; }
+        });
+        // Arms: martial strikes swing the taught limb; stowed
+        // weapon rides back/hip/side, drawn weapon in hand.
+        const cv = combatVisualRef ? combatVisualRef.current : null;
+        if (animState === 'FREE_ROAM') {
+            const sinceStrike = cv && cv.strikeAt ? Date.now() - cv.strikeAt : 1e9;
+            const swing = sinceStrike < 320 ? Math.sin((sinceStrike / 320) * Math.PI) : 0;
+            const limb = cv ? cv.limb : null;
+            if (rightArmRef.current) rightArmRef.current.rotation.x = limb && limb.startsWith('right') ? -1.9 * swing : -0.25 * swing;
+            if (leftArmRef.current) leftArmRef.current.rotation.x = limb && limb.startsWith('left') ? -1.9 * swing : -0.25 * swing;
+            if (avatarWalkingRef.current) avatarWalkingRef.current.rotation.z = limb && limb.includes('leg') ? 0.35 * swing : 0;
+        }
+        if (stowedWeaponRef.current) {
+            const pose = stowPoseFor(cv ? cv.weaponClass : 'unarmed');
+            stowedWeaponRef.current.visible = !!(cv && cv.weaponClass && cv.weaponClass !== 'unarmed' && !cv.on);
+            if (pose === 'back') stowedWeaponRef.current.position.set(0.22, 1.45, 0.34);
+            else if (pose === 'hip') stowedWeaponRef.current.position.set(0.42, 0.85, 0.1);
+            else stowedWeaponRef.current.position.set(-0.42, 1.0, 0.12);
+            stowedWeaponRef.current.rotation.z = pose === 'back' ? 0.6 : 0.15;
+        }
+        if (drawnWeaponRef.current) {
+            drawnWeaponRef.current.visible = !!(cv && cv.on && cv.weaponClass && cv.weaponClass !== 'unarmed' && cv.weaponClass !== 'builtin');
         }
 
         if (animState === 'DRIVING' && tunnelRef.current) {
@@ -863,12 +1024,13 @@ export default function NexusEngine({
             // camera auto-adjusts behind heading; stick down is
             // the user's setting (turn-run default / backpedal).
             const walked = walkStep(
-                { heading: headingRef.current, ...walkAnchorRef.current }, joy, dt, backMode
+                { heading: headingRef.current, ...walkAnchorRef.current }, joy, dt, backMode, speedMult
             );
             headingRef.current = walked.heading;
             walkAnchorRef.current = { anchorHeading: walked.anchorHeading, anchorRel: walked.anchorRel };
             walkModeRef.current = walked.mode;
-            const blend = 1 - Math.exp(-10 * dt);
+            // Air steering: momentum blend in the air, snappy on ground.
+            const blend = 1 - Math.exp(-(hopRef.current.y > 0.05 ? 3.2 : 10) * dt);
             walkVelRef.current.x += (walked.vx - walkVelRef.current.x) * blend;
             walkVelRef.current.z += (walked.vz - walkVelRef.current.z) * blend;
             playerPos.current.x += walkVelRef.current.x * dt;
@@ -946,6 +1108,33 @@ export default function NexusEngine({
                 playerPos.current.y = 0; 
             }
 
+            // Portal plane law: walk forward through a hall
+            // portal's exact plane — boom, that world. Centre
+            // portal z=-20 (god/world/assigned floors), room
+            // portals ring at their frame positions.
+            if (currentFloor !== 0 && prevPlayerPosRef.current && Date.now() > portalCooldownRef.current) {
+                const prev = prevPlayerPosRef.current;
+                const portals = hallPortals(currentFloor);
+                for (let i = 0; i < portals.length; i++) {
+                    const centrePortal = i === 0;
+                    const px = centrePortal ? 0 : -22 + (i % 6) * 8.8;
+                    const pz = centrePortal ? -20 : -14 + Math.floor(i / 6) * 12;
+                    const crossed = (prev.z - pz) * (playerPos.current.z - pz) <= 0
+                        && Math.abs(prev.z - playerPos.current.z) > 0.001
+                        && Math.abs(playerPos.current.x - px) < (centrePortal ? 3.4 : 2.45);
+                    if (crossed) {
+                        portalCooldownRef.current = Date.now() + 8000;
+                        // Portal transportation system, not a
+                        // plain link: suck-in video + nano
+                        // loading + vortex tube ride (page).
+                        if (onPortalTransport) onPortalTransport(portals[i]);
+                        else window.location.assign(portals[i].route);
+                        break;
+                    }
+                }
+            }
+            prevPlayerPosRef.current = { x: playerPos.current.x, z: playerPos.current.z };
+
             // 🚀 ANIMATE THE AVATAR
             playerEuler.current.y = headingRef.current;
 
@@ -979,8 +1168,8 @@ export default function NexusEngine({
                     const mesh = companionMeshesRef.current[item.uid];
                     if (!mesh) return;
                     const species = item.meta && item.meta.species;
-                    const entry = species ? EARTH2_MODEL_BY_SLUG.get(species) : null;
-                    const len = companionRenderLengthM(1, entry ? entry.scaleM : 2, species);
+                    const entry = companionModelEntry(species);
+                    const len = companionRenderLengthM(1, entry ? entry.scaleM : 2, entry ? entry.slug : species);
                     const target = companionFormationTarget(i, len, playerPos.current.x, playerPos.current.z, headingRef.current);
                     mesh.position.x += (target.x - mesh.position.x) * (1 - Math.exp(-3 * dt));
                     mesh.position.z += (target.z - mesh.position.z) * (1 - Math.exp(-3 * dt));
@@ -993,9 +1182,12 @@ export default function NexusEngine({
             // The DRIVING branch banks camera.up with the bike;
             // free roam always looks level, whatever came before.
             camera.up.set(0, 1, 0);
-            camera.quaternion.setFromEuler(currentEuler.current);
-            tempVec3.set(0, 1.4 + hopRef.current.y, 3.5); // 1.4m high, 3.5m back
-            tempVec3.applyEuler(currentEuler.current);
+            // Third-person law: behind the character, backpack
+            // always framed — offset grows with jump/speed.
+            const chase = chaseCameraOffset({ hopY: hopRef.current.y, speedMult });
+            tempVec3.set(0, chase.height, chase.back);
+            tempEuler.set(0, currentEuler.current.y, 0, 'YXZ');
+            tempVec3.applyEuler(tempEuler);
             targetCamPos.copy(playerPos.current).add(tempVec3);
             // Teleport-scale jumps snap the camera behind the
             // walker; lerping across them flips through geometry.
@@ -1008,6 +1200,19 @@ export default function NexusEngine({
             const camFloorY = (currentFloor === 0 ? playerPos.current.y : 0) + 0.4;
             if (camera.position.y < camFloorY) camera.position.y = camFloorY;
             if (currentFloor === 0 && !isGhostMode) applySkyscraperCollision(camera);
+            if (currentFloor !== 0) {
+                // Camera collision inside halls: never inside walls/geometry.
+                camera.position.x = Math.max(-27, Math.min(27, camera.position.x));
+                camera.position.z = Math.max(-27, Math.min(27, camera.position.z));
+                camera.position.y = Math.max(0.45, Math.min(15, camera.position.y));
+            }
+            // Look at the backpack/chest: character centred,
+            // drag-look pitch still honoured as an offset.
+            lookTarget.copy(playerPos.current);
+            lookTarget.y += 1.25 + hopRef.current.y + Math.sin(currentEuler.current.x) * 2;
+            lookTarget.x += -Math.sin(currentEuler.current.y) * Math.cos(currentEuler.current.x) * 2;
+            lookTarget.z += -Math.cos(currentEuler.current.y) * Math.cos(currentEuler.current.x) * 2;
+            camera.lookAt(lookTarget);
         }
 
     });
@@ -1020,7 +1225,7 @@ export default function NexusEngine({
         companions.forEach((item) => {
             if (companionObjects[item.uid]) return;
             const species = item.meta && item.meta.species;
-            const entry = species ? EARTH2_MODEL_BY_SLUG.get(species) : null;
+            const entry = companionModelEntry(species);
             if (!entry || !entry.file) return;
             import('three/examples/jsm/loaders/GLTFLoader.js').then(({ GLTFLoader }) => {
                 new GLTFLoader().load(entry.file, (gltf) => {
@@ -1028,7 +1233,7 @@ export default function NexusEngine({
                     const obj = gltf.scene;
                     const box = new THREE.Box3().setFromObject(obj);
                     const size = new THREE.Vector3(); box.getSize(size);
-                    const len = companionRenderLengthM(1, entry.scaleM, species);
+                    const len = companionRenderLengthM(1, entry.scaleM, entry.slug);
                     const scale = len / Math.max(size.x, size.z, 0.001);
                     obj.scale.setScalar(scale);
                     obj.position.y = -box.min.y * scale;
@@ -1055,7 +1260,7 @@ export default function NexusEngine({
             
             {!isMobile && <EffectComposer><Bloom luminanceThreshold={0.4} luminanceSmoothing={0.9} intensity={0.15} /></EffectComposer>}
             
-            <Elevator currentFloor={currentFloor} animState={animState} setAnimState={setAnimState} isMobile={isMobile} />
+            <Elevator currentFloor={currentFloor} animState={animState} setAnimState={setAnimState} isMobile={isMobile} doorOpenRef={doorOpenRef} />
             
             <group ref={playerGroupRef} />
 
@@ -1124,13 +1329,42 @@ export default function NexusEngine({
                 the native body (Deadpool is gone); the Wave 2
                 embodiment host stands inside the same group and
                 takes over when ready */}
-            {!isDead && animState === 'FREE_ROAM' && (
+            {!isDead && ['FREE_ROAM', 'ELEVATOR_SCENE', 'PULLING_IN', 'UI_ACTIVE'].includes(animState) && (
                 <group ref={avatarWalkingRef}>
                      <pointLight position={[0, 1.7, 0]} color="#9fd8ff" intensity={1.1} distance={6} />
                      <group ref={nativeAvatarRef}>
                          <mesh geometry={avatarGeo} material={avatarMat} position={[0, 1, 0]} />
                      </group>
-                     <primitive object={selfHost} />
+                     {/* Model faces +Z natively; pi yaw turns it
+                         to walk FORWARDS (-Z heading) so the user
+                         sees the backpack, never the face. */}
+                     <group rotation={[0, Math.PI, 0]}>
+                         <primitive object={selfHost} />
+                     </group>
+                     {/* THE BACKPACK on the character's back — the
+                         user sees it at all times (third-person
+                         law): shell, flap, straps, glow trim. */}
+                     <group position={[0, 1.32, 0.30]}>
+                         <mesh><boxGeometry args={[0.52, 0.68, 0.26]} /><meshStandardMaterial color="#14202e" roughness={0.55} metalness={0.25} /></mesh>
+                         <mesh position={[0, 0.18, 0.145]}><boxGeometry args={[0.44, 0.3, 0.03]} /><meshStandardMaterial color="#00f0ff" emissive="#00f0ff" emissiveIntensity={0.55} /></mesh>
+                         <mesh position={[-0.16, 0, -0.05]}><boxGeometry args={[0.09, 0.62, 0.05]} /><meshStandardMaterial color="#0a0f16" /></mesh>
+                         <mesh position={[0.16, 0, -0.05]}><boxGeometry args={[0.09, 0.62, 0.05]} /><meshStandardMaterial color="#0a0f16" /></mesh>
+                     </group>
+                     {/* Arms: right hand presses the elevator
+                         button; both swing martial strikes. */}
+                     <group ref={rightArmRef} position={[0.42, 1.55, 0]}>
+                         <mesh position={[0, -0.32, 0]}><capsuleGeometry args={[0.09, 0.45, 4, 8]} /><meshStandardMaterial color="#1c2b3a" roughness={0.6} /></mesh>
+                     </group>
+                     <group ref={leftArmRef} position={[-0.42, 1.55, 0]}>
+                         <mesh position={[0, -0.32, 0]}><capsuleGeometry args={[0.09, 0.45, 4, 8]} /><meshStandardMaterial color="#1c2b3a" roughness={0.6} /></mesh>
+                     </group>
+                     {/* Stowed weapon (back/hip/side) + drawn weapon */}
+                     <group ref={stowedWeaponRef} visible={false}>
+                         <mesh><boxGeometry args={[0.09, 0.95, 0.09]} /><meshStandardMaterial color="#d8b25c" emissive="#8a6a1f" emissiveIntensity={0.5} metalness={0.7} roughness={0.3} /></mesh>
+                     </group>
+                     <group ref={drawnWeaponRef} visible={false} position={[0.48, 1.05, -0.35]} rotation={[1.2, 0, 0]}>
+                         <mesh><boxGeometry args={[0.08, 0.9, 0.08]} /><meshStandardMaterial color="#e8f6ff" emissive="#7dd3fc" emissiveIntensity={0.8} metalness={0.7} roughness={0.25} /></mesh>
+                     </group>
                 </group>
             )}
             
@@ -1139,10 +1373,66 @@ export default function NexusEngine({
                     <group key={item.uid} ref={(el) => { if (el) companionMeshesRef.current[item.uid] = el; }}>
                         {companionObjects[item.uid]
                             ? <primitive object={companionObjects[item.uid]} />
-                            : <mesh position={[0, 0.6, 0]}><capsuleGeometry args={[0.3, 0.8, 4, 8]} /><meshStandardMaterial color="#7ee787" emissive="#1d5c2e" emissiveIntensity={0.4} /></mesh>}
+                            : <mesh position={[0, 0.6, 0]}>{/* loading silhouette only — never a green bean placeholder */}
+                                <capsuleGeometry args={[0.3, 0.8, 4, 8]} />
+                                <meshBasicMaterial color="#0b1220" transparent opacity={0.18} depthWrite={false} />
+                              </mesh>}
                     </group>
                 ))}
             </group>
+            {/* Super-speed trail ghosts */}
+            {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+                <mesh key={`trail-${i}`} ref={(el) => { trailRefs.current[i] = el; }} visible={false}>
+                    <capsuleGeometry args={[0.38, 1.15, 4, 8]} />
+                    <meshBasicMaterial color="#ffd76a" transparent opacity={0.30 - i * 0.032} depthWrite={false} />
+                </mesh>
+            ))}
+            {/* Super Speed glowing orb — underground riding area,
+                rotating spots (level-portal logic). Walk or
+                drive through to collect into the backpack. */}
+            {currentFloor === 0 && (
+                <group ref={orbRef}>
+                    <mesh><sphereGeometry args={[1.1, 24, 24]} /><meshStandardMaterial color="#ffd76a" emissive="#ffb300" emissiveIntensity={2.6} transparent opacity={0.92} /></mesh>
+                    <mesh rotation={[Math.PI / 2.4, 0, 0]}><torusGeometry args={[1.7, 0.09, 10, 40]} /><meshBasicMaterial color="#fff3c4" /></mesh>
+                    <pointLight color="#ffd76a" intensity={3} distance={22} />
+                    <Html position={[0, 2.1, 0]} center zIndexRange={[90, 0]}>
+                        <div style={{ color: '#ffd76a', fontSize: 13, fontWeight: 900, letterSpacing: 2, textShadow: '0 0 8px #000', whiteSpace: 'nowrap', pointerEvents: 'none' }}>SUPER SPEED · 20x</div>
+                    </Html>
+                </group>
+            )}
+            {/* Training sentinels: martial/weapon practice targets */}
+            {dummies.map((d) => d.hp > 0 && (
+                <group key={d.id} position={d.pos}>
+                    <mesh position={[0, 1.05, 0]}><capsuleGeometry args={[0.42, 1.25, 4, 10]} /><meshStandardMaterial color="#3a1420" emissive="#ff2a1e" emissiveIntensity={0.35} roughness={0.5} /></mesh>
+                    <mesh position={[0, 2.05, 0]}><sphereGeometry args={[0.3, 14, 14]} /><meshStandardMaterial color="#571c2a" emissive="#ff2a1e" emissiveIntensity={0.6} /></mesh>
+                    <Html position={[0, 2.75, 0]} center zIndexRange={[90, 0]}>
+                        <div style={{ width: 64, pointerEvents: 'none' }}>
+                            <div style={{ color: '#ffb3ab', fontSize: 10, fontWeight: 900, letterSpacing: 1, textAlign: 'center', textShadow: '0 0 6px #000' }}>SENTINEL {Math.ceil(d.hp)}</div>
+                            <div style={{ height: 6, background: 'rgba(0,0,0,0.7)', border: '1px solid #ff2a1e', borderRadius: 3 }}>
+                                <div style={{ height: '100%', width: `${Math.max(0, Math.min(100, d.hp / d.maxHp * 100))}%`, background: '#ff2a1e', borderRadius: 3 }} />
+                            </div>
+                        </div>
+                    </Html>
+                </group>
+            ))}
+            {/* Strike effects: tracer/beam lines + impact rings */}
+            {strikeEffects.map((fx) => (
+                <group key={fx.id}>
+                    {fx.from && fx.to && (
+                        <mesh position={[(fx.from[0] + fx.to[0]) / 2, (fx.from[1] + fx.to[1]) / 2, (fx.from[2] + fx.to[2]) / 2]}
+                            rotation={[0, Math.atan2(fx.to[0] - fx.from[0], fx.to[2] - fx.from[2]), Math.PI / 2]}>
+                            <cylinderGeometry args={[fx.boom ? 0.09 : 0.045, fx.boom ? 0.09 : 0.045, Math.hypot(fx.to[0] - fx.from[0], fx.to[1] - fx.from[1], fx.to[2] - fx.from[2]), 8]} />
+                            <meshBasicMaterial color={fx.color || '#ffd76a'} transparent opacity={0.9} />
+                        </mesh>
+                    )}
+                    {fx.to && (
+                        <mesh position={fx.to} rotation={[Math.PI / 2, 0, 0]}>
+                            <torusGeometry args={[fx.boom ? 0.85 : 0.5, 0.07, 8, 28]} />
+                            <meshBasicMaterial color={fx.color || '#ffd76a'} transparent opacity={0.95} />
+                        </mesh>
+                    )}
+                </group>
+            ))}
             <FloorLoader currentFloor={currentFloor} setCurrentFloor={setCurrentFloor} isMobile={isMobile} />
             {isMapOpen && currentFloor === 0 && <MiniMap onClose={() => setIsMapOpen(false)} />}
         </>

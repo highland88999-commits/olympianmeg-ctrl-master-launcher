@@ -15,7 +15,7 @@ test('menu offers GROUND first, built floors honest, current marked', () => {
   assert.equal(d.length, 101); // Phase 1 tower: Ground + 100
   assert.equal(d.find((x) => x.floor === 1).current, true);
   assert.equal(d.find((x) => x.floor === 4).built, true);
-  assert.match(d.find((x) => x.floor === 70).label, /UNDER CONSTRUCTION/);
+  assert.equal(d.find((x) => x.floor === 70).label, 'FLOOR 70 · HOLLOW EARTH'); // no under-construction floors
   assert.equal(elevatorDestinations(0)[0].current, true);
 });
 
@@ -29,7 +29,8 @@ test('call only in free roam, on a floor, in range', () => {
 test('every state machine path ends in FREE_ROAM (no trap)', () => {
   // full ride up
   let s = 'FREE_ROAM';
-  s = nextElevatorState(s, 'call'); assert.equal(s, 'PULLING_IN');
+  s = nextElevatorState(s, 'call'); assert.equal(s, 'ELEVATOR_SCENE');
+  s = nextElevatorState(s, 'entered'); assert.equal(s, 'PULLING_IN');
   s = nextElevatorState(s, 'arrived'); assert.equal(s, 'UI_ACTIVE');
   s = nextElevatorState(s, 'select'); assert.equal(s, 'ELEVATOR_MOVING');
   s = nextElevatorState(s, 'ride-done'); assert.equal(s, 'PUSHING_OUT');
@@ -56,8 +57,8 @@ test('arrival poses: ground outside clear of portal ring, interior south of box'
   const distToRing = Math.hypot(g.player[0] - 0, g.player[2] - (-4.5));
   assert.ok(distToRing > 8, 'arrival must not re-trigger walk-on entry');
   const f = elevatorArrivalPose(3);
-  assert.deepEqual(f.player, [0, 0, 10]);
-  assert.equal(f.yaw, Math.PI);
+  assert.deepEqual(f.player, [0, 0, -8]); // out rear door, facing centre portal
+  assert.equal(f.yaw, 0);
 });
 
 test('pull factor dt-based, frame-rate independent', () => {

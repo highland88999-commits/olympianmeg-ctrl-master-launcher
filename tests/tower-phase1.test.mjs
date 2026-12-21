@@ -5,7 +5,8 @@ import { elevatorDestinations, searchDestinations, nextElevatorState, elevatorAr
 
 test('all 336 categorized routes addressed (+ new routes)', () => {
   assert.ok(DIRECTORY.length >= 336);
-  assert.equal(new Set(DIRECTORY.map((e) => e.route)).size, DIRECTORY.length);
+  assert.ok(DIRECTORY.length >= 373); // assigned floors 66-98 add portal duplicates
+  for (let f = 66; f <= 98; f++) assert.ok(roomsOnFloor(f).length >= 1, `floor ${f} assigned`);
   for (const e of DIRECTORY) { assert.ok(e.floor >= 0 && e.floor <= 100, e.route); assert.ok(e.route.startsWith('/')); }
 });
 test('tower 101 levels, flame 99, Miles 100', () => {

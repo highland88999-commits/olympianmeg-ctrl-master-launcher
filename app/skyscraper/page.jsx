@@ -19,6 +19,14 @@ import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import BackpackHud from '@/components/backpack/BackpackHud';
 import { useBackpack, updateBackpack } from '@/lib/backpack/store';
 import { normalizeBackMode, BACK_MODE_STORAGE_KEY } from '@/lib/skyscraper/movement';
+import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
+import { useCombatMode, combatHudProps } from '@/components/combat/useCombatMode';
+import { nextCombo, builtinWeaponFor, isBuiltinStrike, builtinStrikeDamage, handlingProfile } from '@/lib/combat/martial-arts';
+import { collectSuperSpeed, drainSuperSpeed, superSpeedState, SUPER_SPEED_RESPAWN_MS } from '@/lib/powerups/superspeed';
+import { getPowerups } from '@/lib/powerups/store';
+import { speedMultiplier } from '@/lib/powerups/powerups';
+import PortalSuckOverlay from '@/components/concourse/PortalSuckOverlay';
+import PortalEnterOverlay from '@/components/portal/PortalEnterOverlay';
 import { loadAccountSync, saveAccountSync } from '@/lib/account-sync';
 import { dinoIdOf, setDinoItemState, DINO_STATE_OUT, DINO_STATE_PACK } from '@/lib/earth2/breeding';
 
@@ -117,6 +125,121 @@ export default function OmegaTower() {
         setCompanions((prev) => prev.filter((c) => c.uid !== item.uid));
     };
     const [tunnelMode, setTunnelMode] = useState(null);
+    // Portal transportation: walking through a hall portal
+    // engages suck-in video + nano loading, then vortex ride.
+    const [transport, setTransport] = useState(null); // {program, phase}
+    const startPortalTransport = (portal) => {
+        const program = {
+            key: portal.route.replace(/^\//, '').split('/')[0],
+            title: portal.name, name: portal.name, route: portal.route,
+        };
+        const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (reduced) { window.location.assign(portal.route); return; }
+        setTransport({ program, phase: 'suck' });
+    };
+    // Super Speed (underground orb -> backpack -> activate):
+    // 20x walking, stacks with Swift/other items, charge drains.
+    const ssState = superSpeedState(packRecord ? packRecord.items : []);
+    const [ssReadyAt, setSsReadyAt] = useState(0);
+    const [ssToast, setSsToast] = useState('');
+    const collectSuperSpeedOrb = () => {
+        updateBackpack((rec) => ({ ...rec, items: collectSuperSpeed(rec.items || []) }));
+        setSsReadyAt(Date.now() + SUPER_SPEED_RESPAWN_MS);
+        setSsToast('SUPER SPEED collected — activate it in your backpack');
+        setTimeout(() => setSsToast(''), 4500);
+    };
+    useEffect(() => {
+        if (!ssState.active) return undefined;
+        const id = setInterval(() => {
+            updateBackpack((rec) => ({ ...rec, items: drainSuperSpeed(rec.items || [], 1000) }));
+        }, 1000);
+        return () => clearInterval(id);
+    }, [ssState.active]);
+    const speedMult = ssState.mult * speedMultiplier(getPowerups());
+    // Combat: martial arts unarmed, built-in 200% strike,
+    // ranged boom, weapons handling/stowing taught in HUD.
+    const engineStateRef = useRef({ x: 0, y: -478.3, z: 148, heading: 0, floor: 0 });
+    const combatVisualRef = useRef({ on: false, weaponClass: 'unarmed', strikeAt: 0, limb: null });
+    const comboRef = useRef({ streak: 0, lastHitAt: 0 });
+    const [comboHud, setComboHud] = useState(null);
+    const [dummies, setDummies] = useState([
+        { id: 'sentinel-1', pos: [6, -478.3, 132], hp: 60, maxHp: 60 },
+        { id: 'sentinel-2', pos: [-6, -478.3, 128], hp: 60, maxHp: 60 },
+        { id: 'sentinel-3', pos: [10, -478.3, 118], hp: 80, maxHp: 80 },
+    ]);
+    const dummiesRef = useRef(dummies); dummiesRef.current = dummies;
+    const [strikeEffects, setStrikeEffects] = useState([]);
+    const fxSeq = useRef(0);
+    const pushFx = (fx) => {
+        const id = ++fxSeq.current;
+        setStrikeEffects((prev) => [...prev.slice(-5), { ...fx, id }]);
+        setTimeout(() => setStrikeEffects((prev) => prev.filter((f) => f.id !== id)), 420);
+    };
+    const combat = useCombatMode({
+        realm: 'skyscraper',
+        canFire: () => animState === 'FREE_ROAM',
+        onJump: () => { jumpRef.current = true; },
+        onFire: (profile, aiming, entry) => {
+            const es = engineStateRef.current;
+            const handling = handlingProfile(entry, walkerPick);
+            const builtin = handling.builtin || builtinWeaponFor(walkerPick);
+            const unarmed = !entry;
+            // Range/cone: martial reach, built-in reach, else weapon.
+            const rangeM = unarmed ? (builtin && isBuiltinStrike({ streak: comboRef.current.streak + 1, aiming }) ? builtin.rangeM : 3.2)
+                : (profile.range || 3.2);
+            const fwd = { x: -Math.sin(es.heading), z: -Math.cos(es.heading) };
+            let best = null;
+            for (const d of dummiesRef.current) {
+                if (d.hp <= 0) continue;
+                const dx = d.pos[0] - es.x, dz = d.pos[2] - es.z;
+                const dist = Math.hypot(dx, dz);
+                if (dist > rangeM) continue;
+                const dot = dist < 0.01 ? 1 : (dx * fwd.x + dz * fwd.z) / dist;
+                if (dot < 0.55) continue;
+                if (!best || dist < best.dist) best = { d, dist };
+            }
+            const from = [es.x + fwd.x * 0.5, es.y + 1.45, es.z + fwd.z * 0.5];
+            if (!best) {
+                comboRef.current = nextCombo(comboRef.current, false);
+                setComboHud(null);
+                if (handling.boom || (builtin && builtin.kind === 'ranged')) {
+                    pushFx({ from, to: [es.x + fwd.x * Math.min(rangeM, 24), es.y + 1.45, es.z + fwd.z * Math.min(rangeM, 24)], boom: true, color: '#ffb35c' });
+                }
+                combatVisualRef.current = { on: true, weaponClass: handling.weaponClass, strikeAt: Date.now(), limb: 'right-hand' };
+                return { hit: false };
+            }
+            let damage; let label; let limb = 'right-hand'; let boom = handling.boom;
+            if (unarmed) {
+                const combo = nextCombo(comboRef.current, true);
+                comboRef.current = combo;
+                if (builtin && isBuiltinStrike({ streak: combo.streak, aiming })) {
+                    damage = builtinStrikeDamage(20);
+                    label = `${builtin.label} · 200%`;
+                    limb = builtin.part.includes('tail') ? 'right-leg' : 'right-hand';
+                    boom = builtin.kind === 'ranged';
+                } else {
+                    damage = Math.max(1, Math.round(20 * combo.mult));
+                    label = `${combo.move.label} · combo x${combo.streak} · ${Math.round(combo.mult * 100)}%`;
+                    limb = combo.move.limb;
+                }
+                setComboHud(label);
+            } else {
+                damage = Math.round(profile.damage || 0);
+                label = handling.teach;
+                setComboHud(label);
+            }
+            const killed = best.d.hp - damage <= 0;
+            setDummies((prev) => prev.map((d) => d.id === best.d.id
+                ? { ...d, hp: killed ? d.maxHp : d.hp - damage } : d));
+            pushFx({ from, to: [best.d.pos[0], best.d.pos[1] + 1.4, best.d.pos[2]], boom, color: boom ? '#ffb35c' : '#ffd76a' });
+            combatVisualRef.current = { on: true, weaponClass: handling.weaponClass, strikeAt: Date.now(), limb };
+            return { hit: true, damage, killed };
+        },
+    });
+    useEffect(() => {
+        const handling = handlingProfile(combat.entry, walkerPick);
+        combatVisualRef.current = { ...combatVisualRef.current, on: combat.combatOn, weaponClass: handling.weaponClass };
+    }, [combat.combatOn, combat.entry, walkerPick]);
     const [activePlot, setActivePlot] = useState(null); 
     const [showMilesModal, setShowMilesModal] = useState(false);
     const [inMilesRoom, setInMilesRoom] = useState(false);
@@ -234,7 +357,7 @@ export default function OmegaTower() {
                     accent="#00f0ff"
                     variant="orb"
                     onPick={setWalkerPick}
-                    style={{ top: '70px', left: '14px', zIndex: 8000 }}
+                    style={{ top: '128px', left: '14px', zIndex: 8000 }}
                 />
             )}
             
@@ -409,6 +532,27 @@ export default function OmegaTower() {
                 </div>
             )}
 
+            {(ssState.active || ssToast || comboHud) && (
+                <div role="status" style={{ position: 'absolute', top: '54px', left: '50%', transform: 'translateX(-50%)', zIndex: 8000, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, pointerEvents: 'none' }}>
+                    {ssState.active && <div style={{ background: 'rgba(40,26,0,0.85)', border: '1px solid #ffd76a', borderRadius: 999, padding: '7px 16px', color: '#ffd76a', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap' }}>SUPER SPEED 20x · {Math.ceil(ssState.chargeMs / 1000)}s</div>}
+                    {ssToast && <div style={{ background: 'rgba(40,26,0,0.85)', border: '1px solid #ffd76a', borderRadius: 999, padding: '7px 16px', color: '#fff3c4', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, whiteSpace: 'nowrap' }}>{ssToast}</div>}
+                    {comboHud && combat.combatOn && <div style={{ background: 'rgba(20,0,10,0.85)', border: '1px solid #ff2a1e', borderRadius: 999, padding: '7px 16px', color: '#ffb3ab', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, whiteSpace: 'nowrap' }}>{comboHud}</div>}
+                </div>
+            )}
+            {hasEntered && animState === 'FREE_ROAM' && (
+                <AttackOrbCombat {...combatHudProps(combat, { bottom: 96, right: 86 })} />
+            )}
+            {transport && transport.phase === 'suck' && (
+                <PortalSuckOverlay program={transport.program}
+                    fromRect={{ left: window.innerWidth / 2 - 60, top: window.innerHeight / 2 - 60, width: 120, height: 120 }}
+                    onDone={() => setTransport({ program: transport.program, phase: 'ride' })}
+                    onCancel={() => setTransport(null)} />
+            )}
+            {transport && transport.phase === 'ride' && (
+                <PortalEnterOverlay program={transport.program}
+                    riderPrefs={{ perspective: '3rd' }}
+                    onDone={() => window.location.assign(transport.program.route)} />
+            )}
             {hasEntered && <RadialMenu openPortalOverlay={setPortalUrl} openBackpack={() => { const b = document.querySelector('[aria-label="Open backpack"]'); if (b) b.click(); }} toggleMap={() => setIsMapOpen(!isMapOpen)} openSettings={setIsSettingsOpen} />}
 
             <div style={{ position: 'absolute', inset: 0, zIndex: 0 }}>
@@ -431,6 +575,9 @@ export default function OmegaTower() {
                                 supabase={supabase} user={user}
                                 walkerCharacterId={walkerPick}
                                 joyRef={joyRef} jumpRef={jumpRef} onTunnelMode={setTunnelMode} companions={companions} backMode={backMode}
+                                speedMult={speedMult} onCollectSuperSpeed={collectSuperSpeedOrb} superSpeedReadyAt={ssReadyAt}
+                                combatVisualRef={combatVisualRef} dummies={currentFloor === 0 ? dummies : []}
+                                strikeEffects={strikeEffects} engineStateRef={engineStateRef} onPortalTransport={startPortalTransport}
                             />
                         </Suspense>
                     </MapProvider>

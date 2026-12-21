@@ -26,6 +26,17 @@ export default function FloorMenu({ animState, setAnimState, currentFloor, setCu
             </div>
         );
     }
+    if (animState === 'ELEVATOR_SCENE') {
+        return (
+            <div style={{ position: 'fixed', bottom: 168, left: '50%', transform: 'translateX(-50%)', zIndex: 9000, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+                <div role="status" style={{ background: 'rgba(0,15,30,0.9)', border: '1px solid #00ffff', borderRadius: 999, padding: '7px 16px', color: '#00ffff', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap' }}>
+                    ELEVATOR · PRESSING THE BUTTON
+                </div>
+                <OrbButton fn="skip" accent="#ffaa00" size={64} ariaLabel="Skip elevator scene, open destination menu"
+                    onClick={() => setAnimState('PULLING_IN')}><OrbLabel>SKIP</OrbLabel></OrbButton>
+            </div>
+        );
+    }
     if (animState !== 'UI_ACTIVE') return null;
 
     const selectFloor = (floorNum) => {
@@ -48,7 +59,7 @@ export default function FloorMenu({ animState, setAnimState, currentFloor, setCu
                         <div style={{ color: '#ffaa00', letterSpacing: 2, fontSize: 12, margin: '12px 0 4px' }}>{group.toUpperCase()}</div>
                         {list.map((d) => (
                             <div key={d.floor} onClick={() => selectFloor(d.floor)} aria-disabled={d.current}
-                                style={{ padding: 12, textAlign: 'center', fontSize: 15, cursor: d.current ? 'default' : 'pointer', color: d.current ? '#39ff14' : (d.underConstruction ? '#88a0b5' : '#fff'), borderBottom: '1px solid rgba(255,255,255,0.1)', background: d.current ? 'rgba(57,255,20,0.12)' : 'rgba(0,0,0,0.4)' }}>
+                                style={{ padding: '13px 10px', textAlign: 'center', fontSize: 14, lineHeight: 1.35, minHeight: 48, display: 'flex', alignItems: 'center', justifyContent: 'center', overflowWrap: 'anywhere', cursor: d.current ? 'default' : 'pointer', color: d.current ? '#39ff14' : '#fff', borderBottom: '1px solid rgba(255,255,255,0.1)', background: d.current ? 'rgba(57,255,20,0.12)' : 'rgba(0,0,0,0.4)' }}>
                                 {d.label}{d.current ? ' · YOU ARE HERE' : ''}
                             </div>
                         ))}

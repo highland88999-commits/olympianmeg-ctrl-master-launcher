@@ -236,7 +236,7 @@ export default function SocialLayer() {
       {/* Messages orb with unread badge (clear of bottom control bands). */}
       <button type="button" aria-label={`Messages${totalUnread ? `, ${totalUnread} unread` : ''}`}
         onClick={() => { setInboxOpen(true); poll(); }}
-        className="fixed left-3 top-[max(4.5rem,calc(env(safe-area-inset-top)+4rem))] z-[70] w-12 h-12 rounded-full border border-cyan-300/50 bg-zinc-950/80 backdrop-blur text-cyan-200 text-lg">
+        className="fixed left-3 top-[max(0.75rem,calc(env(safe-area-inset-top)+0.5rem))] z-[60] w-12 h-12 rounded-full border border-cyan-300/50 bg-zinc-950/80 backdrop-blur text-cyan-200 text-lg">
         ✉
         {totalUnread > 0 && (
           <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-rose-500 text-white text-[11px] font-black flex items-center justify-center">

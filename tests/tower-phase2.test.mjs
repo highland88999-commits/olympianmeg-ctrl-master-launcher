@@ -19,6 +19,6 @@ const mm=hallMinimap(23);ok(mm.length===ares.length,'minimap count');
 ok(mm.every(p=>Math.abs(p.x)<=30&&Math.abs(p.z)<=30),'minimap bounds');
 // crown/miles/growth honest
 ok(hallTheme(99).kind==='flame'&&hallTheme(100).kind==='miles','crown');
-ok(hallTheme(70).guideLine.includes('Under construction'),'growth honest');
+ok(hallTheme(70).kind==='world'&&hallTheme(70).guideLine.includes('centre portal'),'assigned floor actual portal');
 ok(ONE_HALL_LAW.includes('only current'),'one hall law');
 console.log(`tower-phase2 ${n} pass`);

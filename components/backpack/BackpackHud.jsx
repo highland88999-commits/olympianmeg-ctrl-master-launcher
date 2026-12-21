@@ -39,6 +39,7 @@ import {
 import { useBackpack, updateBackpack } from '@/lib/backpack/store';
 import { BACKPACK_KIND_GROUPS } from '@/lib/backpack/groups';
 import { dinoStateOf, eggIsCold, isEggItem } from '@/lib/earth2/breeding';
+import { toggleSuperSpeed } from '@/lib/powerups/superspeed';
 import { trophyDetailFor } from '@/lib/backpack/trophies';
 import OrbButton from '@/components/backpack/OrbButton';
 import usePackTrophies from '@/components/backpack/usePackTrophies';
@@ -59,7 +60,7 @@ const RETICLE_GLYPH = { crosshair: '✛', dot: '•', chevron: '»' };
 // dinos first (they are the only entries you summon), then the
 // rest in the canonical order. Weapons ride in their own section
 // above, so they are not a group here.
-const HUD_GROUP_ORDER = ['dino', 'material', 'collectible', 'consumable', 'medusa-head', 'flaming-chain', 'ring', 'tool', 'memory-orb', 'other'];
+const HUD_GROUP_ORDER = ['dino', 'powerup', 'material', 'collectible', 'consumable', 'medusa-head', 'flaming-chain', 'ring', 'tool', 'memory-orb', 'other'];
 const KIND_GROUPS = HUD_GROUP_ORDER
   .map((kind) => BACKPACK_KIND_GROUPS.find((g) => g.kind === kind))
   .filter(Boolean);
@@ -477,8 +478,8 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
         }}
       >
         <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1 }}>
-          <PackImg src={PACK_ICON.backpack} size={26} round />
-          <span style={{ fontSize: 7.5, fontWeight: 800, letterSpacing: 0, color: '#ffd98a' }}>PACK</span>
+          <PackImg src={PACK_ICON.backpack} size={32} round />
+          <span style={{ fontSize: 8, fontWeight: 800, letterSpacing: 1, color: '#ffd98a' }}>PACK</span>
         </span>
         {totalQty > 0 && (
           <span
@@ -759,19 +760,24 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                     // the pack shows, never fires). Materials and
                     // the rest keep today's display — their use is
                     // at a merchant.
+                    const isPowerup = it.kind === 'powerup';
+                    const puActive = isPowerup && !!(it.meta && it.meta.active);
+                    const puChargeS = isPowerup ? Math.ceil(((it.meta && it.meta.chargeMs) || 0) / 1000) : 0;
                     const selectable = it.kind === 'medusa-head' || it.kind === 'flaming-chain' || it.kind === 'ring' || it.kind === 'tool' || it.kind === 'other';
                     const selected = selectable && selectedUid === it.uid;
-                    const orbLabel = dinoAction === 'summon' ? `JOIN — ${it.name} joins you`
+                    const orbLabel = isPowerup ? `${puActive ? 'Stop' : 'Activate'} ${it.name} (${puChargeS}s charge)`
+                      : dinoAction === 'summon' ? `JOIN — ${it.name} joins you`
                       : dinoAction === 'recall' ? `DISMISS — ${it.name} returns to pack`
                       : eggAction === 'hatch' ? `Hatch ${it.name}`
                       : selectable ? `Select ${it.name}` : null;
-                    const onOrb = dinoAction === 'summon' ? () => onDinoSummon(it)
+                    const onOrb = isPowerup ? () => updateBackpack((rec) => ({ ...rec, items: toggleSuperSpeed(rec.items || []) }))
+                      : dinoAction === 'summon' ? () => onDinoSummon(it)
                       : dinoAction === 'recall' ? () => onDinoRecall(it)
                       : eggAction === 'hatch' ? () => hatchEgg(it)
                       : selectable ? () => setSelectedUid(selected ? null : it.uid) : undefined;
                     return (
                       <div key={it.uid} style={{
-                        display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, minWidth: 0, overflowWrap: 'anywhere',
+                        display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, minWidth: 0, overflowWrap: 'anywhere', flexWrap: 'wrap',
                         padding: '0.4rem 0.55rem', marginTop: 6, borderRadius: 14,
                         background: selected
                           ? 'linear-gradient(135deg, rgba(216,178,92,0.26), rgba(192,132,252,0.14))'
@@ -787,10 +793,11 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                         )}
                         <ItemIcon entry={it} size={34} coldEgg={isColdEgg} isEgg={isEgg} />
                         <span style={{ opacity: 0.85, flex: 1, minWidth: 0, ...(rowAction ? { color: '#6ee7b7', fontWeight: 700 } : {}) }}>
-                          {dinoAction === 'summon' ? 'JOIN · ' : dinoAction === 'recall' ? 'DISMISS · ' : ''}{it.name}{isDino || it.kind === 'memory-orb' ? '' : ` × ${it.qty}`}
-                          {isDino && <span style={{ display: 'block', fontSize: 11, opacity: 0.7 }}>{dinoNote}{dinoHint}</span>}
+                          <span style={{ display: 'block', fontWeight: 700, lineHeight: 1.25 }}>{it.name}{isDino || it.kind === 'memory-orb' ? '' : ` × ${it.qty}`}</span>
+                          {isDino && <span style={{ display: 'block', fontSize: 11, opacity: 0.75, lineHeight: 1.3, marginTop: 2 }}>{dinoAction === 'summon' ? 'JOIN' : dinoAction === 'recall' ? 'DISMISS' : ''}{dinoNote}{dinoHint}</span>}
                           {it.kind === 'memory-orb' && memoryOrbByline(it) && <span style={{ display: 'block', fontSize: 11, opacity: 0.7 }}>{memoryOrbByline(it)}</span>}
                           {isEgg && eggAction && <span style={{ fontSize: 11, opacity: 0.7 }}>{eggHint}</span>}
+                          {isPowerup && <span style={{ display: 'block', fontSize: 11, opacity: 0.85, color: puActive ? '#7ee787' : undefined }}>{puActive ? 'ACTIVE · 20x walking speed' : 'Tap orb to activate · 20x walking speed'} · {puChargeS}s charge · stacks with other items</span>}
                           {selected && <span style={{ display: 'block', fontSize: 11, opacity: 0.7, color: '#fff', fontWeight: 400 }}>{trophyDetailFor(it, trophies)}</span>}
                         </span>
                         {/* RINGS OF POWER (Middle-earth): a selected

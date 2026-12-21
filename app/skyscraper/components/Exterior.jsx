@@ -1,14 +1,14 @@
 'use client';
 import { useRef, useEffect, useMemo, memo, useState } from 'react';
 import * as THREE from 'three';
-import { useVideoTexture, Clouds, Cloud, Text, Sparkles } from '@react-three/drei';
+import { useVideoTexture, Clouds, Cloud, Text, Sparkles, Billboard } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 
 import EternalFlame from './EternalFlame';
+import SignText from './SignText';
 import ProceduralRoads from './ProceduralRoads';
 import StreetLights from './StreetLights';
 import { useMapObjects } from './MapContext';
-import { tileMaterial, GridLightLines, RampWedge } from './GridDressing';
 
 // CGI (Nov 15, 2026): procedural tower/city textures, tower wind +
 // cloud drift, air traffic + crown beacon. Emissive only — no new
@@ -33,19 +33,8 @@ export const SKY_DROP_PORTAL = { x: 0, z: -14, r: 4.5 };
 const ROAD_WIDTH = 12;  
 // CGI: the plot slabs were flat #111. Same geometry, same edges —
 // the tops now wear dark paving with panel seams + a faint glow.
-const slabMaterial = tileMaterial('blocks', { repeatX: 8, repeatY: 8 });
+const slabMaterial = materialForSkyscraper('plaza', 'omega-city', '#ffffff', { repeat: { x: 8, y: 8 } });
 const lineMaterial = new THREE.LineBasicMaterial({ color: "#00ffff", transparent: true, opacity: 0.3 });
-
-// Signs readable from BOTH sides (Merlin Dec 20): a lone drei Text
-// reads mirrored from behind. Two faces back to back, never a
-// mirrored sign.
-const SignText = memo(({ children, position, fontSize = 2, color = '#ffffff', rotationY = 0 }) => (
-    <group position={position} rotation={[0, rotationY, 0]}>
-        <Text font="/fonts/DejaVuSans.ttf" position={[0, 0, 0.06]} fontSize={fontSize} color={color} anchorX="center">{children}</Text>
-        <Text font="/fonts/DejaVuSans.ttf" position={[0, 0, -0.06]} rotation={[0, Math.PI, 0]} fontSize={fontSize} color={color} anchorX="center">{children}</Text>
-    </group>
-));
-SignText.displayName = 'SignText';
 
 const RespawnCube = memo(({ position }) => {
     const portalVid = useVideoTexture('/media/skyscraper/va51ee.mp4', { muted: true, loop: true, playsInline: true });
@@ -116,7 +105,9 @@ const NeonTunnel = memo(({ startPos, color, isUnderworld }) => {
         return new THREE.TubeGeometry(curve, 100, 16, 16, false);
     }, []);
     
-    const tubeMat = useMemo(() => tileMaterial('tunnel', { repeatX: 24, repeatY: 3, side: THREE.DoubleSide, tint: isUnderworld ? '#e0c4c4' : '#c9d8e8' }), [isUnderworld]);
+    const tubeMat = useMemo(() => new THREE.MeshStandardMaterial({ 
+        color: isUnderworld ? "#000000" : "#050508", roughness: 0.6, metalness: 0.4, side: THREE.DoubleSide 
+    }), [isUnderworld]);
 
     const wireMat = useMemo(() => new THREE.MeshBasicMaterial({
         color: color, wireframe: true, transparent: true, opacity: 0.08
@@ -156,7 +147,7 @@ const NeonTunnel = memo(({ startPos, color, isUnderworld }) => {
             {/* Entrance lanes (Merlin Dec 20): centre = ride INSIDE,
                 offset onto the shell = ride OUTSIDE. */}
             <SignText position={[0, 19, -6]} fontSize={3.2} color={color}>TUNNEL · INSIDE ↓</SignText>
-            <SignText position={[24, 10, -6]} fontSize={2.6} color="#ffffff">OUTSIDE →</SignText>
+            <SignText position={[24, 10, -6]} fontSize={2.6}>OUTSIDE →</SignText>
             <mesh rotation={[0, 0, 0]} position={[0, 0, -4]} dispose={null}>
                 <torusGeometry args={[13, 0.35, 10, 48]} />
                 <meshBasicMaterial color={color} transparent opacity={0.65} />
@@ -171,8 +162,9 @@ const NeonTunnel = memo(({ startPos, color, isUnderworld }) => {
                 <meshBasicMaterial color={color} transparent opacity={0.8} />
             </mesh>
             <SignText position={[0, 3.5, -34]} fontSize={2.8} color={color}>▼ INSIDE LANE ▼</SignText>
-            <RampWedge color={color} />
-            <mesh name="DRIVE_TunnelDeck" geometry={deckGeo} material={tileMaterial('floor', { repeatX: 4, repeatY: 40, side: THREE.DoubleSide })} dispose={null} />
+            <mesh name="IGNORE_TunnelDeck" geometry={deckGeo} dispose={null}>
+                <meshStandardMaterial color="#0a0f16" roughness={0.85} metalness={0.2} side={THREE.DoubleSide} emissive={color} emissiveIntensity={0.06} />
+            </mesh>
             <mesh name="DRIVE_Tunnel" geometry={tubeGeo} material={tubeMat} dispose={null} />
             <mesh name="IGNORE_TunnelWire" geometry={tubeGeo} material={wireMat} dispose={null} />
         </group>
@@ -313,7 +305,7 @@ const TensegrityBuilding = memo(({ width, height, color }) => {
         emissive: color,
         emissiveIntensity: 1.4,
     }), [color, height]);
-    const matTop = useMemo(() => tileMaterial('structures', { repeatX: 2, repeatY: 2 }), []);
+    const matTop = useMemo(() => new THREE.MeshStandardMaterial({ color: "#111", metalness: 0.9, roughness: 0.1 }), []);
     const matLine = useMemo(() => new THREE.LineBasicMaterial({ color }), [color]);
     const matLineTrans = useMemo(() => new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.4 }), [color]);
     
@@ -563,9 +555,13 @@ const CityNpcs = memo(() => {
                 <sphereGeometry args={[0.24, 14, 14]} />
                 <meshStandardMaterial color="#1a222c" emissive={n.color} emissiveIntensity={0.3} />
             </mesh>
-            <SignText position={[0, 2.45, 0]} fontSize={0.42} color={n.color}>{n.name}</SignText>
+            <Billboard position={[0, 2.45, 0]}>
+                <Text font="/fonts/DejaVuSans.ttf" fontSize={0.42} color={n.color} anchorX="center" outlineWidth={0.03} outlineColor="#000000">{n.name}</Text>
+            </Billboard>
             {spoken === i && (
-                <SignText position={[0, 3.4, 0]} fontSize={0.34} color="#ffffff">{n.line}</SignText>
+                <SignText billboard position={[0, 3.55, 0]} fontSize={0.32} maxWidth={5.2} plateWidth={5.6} plateHeight={1.15}>
+                    {n.line.length > 72 ? `${n.line.slice(0, 72).trim()}…` : n.line}
+                </SignText>
             )}
         </group>))}</group>);
 });
@@ -592,7 +588,10 @@ export default function Exterior({
     // DRIVE_CityFloor name the bike raycasts against — now a
     // tileable night-city block (streets + rooftop lights), 40
     // repeats over the 4000 m floor, one tile per 100 m block.
-    const cityGroundMat = useMemo(() => tileMaterial('floor', { repeatX: 40, repeatY: 40 }), []);
+    const cityGroundMat = useMemo(() => materialForSkyscraper('cityGround', 'omega-city', '#ffffff', {
+        repeat: { x: 40, y: 40 },
+        emissiveIntensity: 0.9,
+    }), []);
 
     // ENDLESS (Wave 4, Nov 18, 2026): the same city floor at repeat
     // 1 for the streamed chunks (a separate cache entry — the home
@@ -601,8 +600,13 @@ export default function Exterior({
     // past the 4000 m home floor. The chunk meshes carry the DRIVE_
     // names, so the bike raycast finds ground out here too — without
     // them the bike would fall past the old edge.
-    const cityGroundChunkMat = useMemo(() => tileMaterial('floor', { repeatX: 1, repeatY: 1 }), []);
-    const cloudFloorChunkMat = useMemo(() => tileMaterial('sky', { repeatX: 1, repeatY: 1, tint: '#6f6396', emissiveIntensity: 0.12 }), []);
+    const cityGroundChunkMat = useMemo(() => materialForSkyscraper('cityGround', 'omega-city', '#ffffff', {
+        repeat: { x: 1, y: 1 },
+        emissiveIntensity: 0.9,
+    }), []);
+    const cloudFloorChunkMat = useMemo(() => new THREE.MeshStandardMaterial({
+        color: '#020202', roughness: 1, metalness: 0,
+    }), []);
     // The underworld floor is a raycast-only plane (opacity 0, like
     // the home DRIVE_FloorUnder) — ghost-mode walking/biking rides
     // it, so it streams too, invisibly, on the same floor-0 terms.
@@ -653,12 +657,8 @@ export default function Exterior({
             <group ref={underworldRef} position={[0, -550, 0]}>
                 <mesh dispose={null}>
                     <sphereGeometry args={[3000, 32, 32]} />
-                    <primitive object={tileMaterial('sky', { repeatX: 8, repeatY: 4, tint: '#a86a72', side: THREE.BackSide })} attach="material" />
+                    <meshBasicMaterial color="#1a0033" side={THREE.BackSide} />
                 </mesh>
-                <mesh rotation-x={-Math.PI / 2} position-y={0.02} material={tileMaterial('floor', { repeatX: 40, repeatY: 40, tint: '#e0c4c4' })} dispose={null}>
-                    <planeGeometry args={[4000, 4000]} />
-                </mesh>
-                <GridLightLines realm="underworld" extent={2000} y={0.08} />
                 
                 <mesh name="DRIVE_FloorUnder" rotation-x={-Math.PI / 2} position-y={0} dispose={null}>
                     <planeGeometry args={[4000, 4000]} />
@@ -707,7 +707,6 @@ export default function Exterior({
                     (fog far is 800, the rest is unseen); two
                     instanced draw calls. */}
                 <StreetLights gridSize={20} blockSize={BLOCK_SIZE} />
-                <GridLightLines realm="surface" extent={2000} y={0.16} />
                 <NeonTunnel startPos={[300, 0, -200]} color="#00ffff" isUnderworld={false} />
             </group>
 
@@ -923,25 +922,12 @@ const ScrollingHalo = memo(({ text, height = 2.5, color = "#cc0000", yOffset = 1
         return { dynamicRadius: Math.max(calculatedRadius, 4), texture: tex };
     }, [text, color, height]);
 
-    const innerRef = useRef();
     useEffect(() => {
         textureRef.current = texture;
         if (meshRef.current) {
             meshRef.current.material.map = texture;
             meshRef.current.material.emissiveMap = texture;
             meshRef.current.material.needsUpdate = true;
-        }
-        if (innerRef.current) {
-            // Readable from inside too: a BackSide twin wearing a
-            // horizontally flipped clone, so the halo text never
-            // reads mirrored (Merlin Dec 20).
-            const flip = texture.clone();
-            flip.wrapS = THREE.RepeatWrapping;
-            flip.repeat.x = -1;
-            flip.needsUpdate = true;
-            innerRef.current.material.map = flip;
-            innerRef.current.material.emissiveMap = flip;
-            innerRef.current.material.needsUpdate = true;
         }
         return () => texture.dispose();
     }, [texture]);
@@ -953,10 +939,6 @@ const ScrollingHalo = memo(({ text, height = 2.5, color = "#cc0000", yOffset = 1
             <mesh ref={meshRef} onPointerDown={(e) => e.stopPropagation()} dispose={null}>
                 <cylinderGeometry args={[dynamicRadius, dynamicRadius, height, 64, 1, true]} />
                 <meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={1.5} transparent={true} side={THREE.FrontSide} />
-            </mesh>
-            <mesh ref={innerRef} onPointerDown={(e) => e.stopPropagation()} dispose={null}>
-                <cylinderGeometry args={[dynamicRadius - 0.05, dynamicRadius - 0.05, height, 64, 1, true]} />
-                <meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={1.5} transparent={true} side={THREE.BackSide} />
             </mesh>
         </group>
     );
