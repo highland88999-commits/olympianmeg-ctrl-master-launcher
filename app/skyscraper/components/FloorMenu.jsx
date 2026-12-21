@@ -17,7 +17,10 @@ export default function FloorMenu({ animState, setAnimState, currentFloor, setCu
 
     if (animState === 'ELEVATOR_MOVING') {
         return (
-            <div style={{ position: 'fixed', bottom: 168, left: '50%', transform: 'translateX(-50%)', zIndex: 6000 }}>
+            <div style={{ position: 'fixed', bottom: 168, left: '50%', transform: 'translateX(-50%)', zIndex: 9000, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+                <div role="status" style={{ background: 'rgba(0,15,30,0.9)', border: '1px solid #00ffff', borderRadius: 999, padding: '7px 16px', color: '#00ffff', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap' }}>
+                    ELEVATOR · {currentFloor === 0 ? 'GROUND' : `FLOOR ${currentFloor}`}
+                </div>
                 <OrbButton fn="skip" accent="#ffaa00" size={64} ariaLabel="Skip elevator ride, arrive now"
                     onClick={() => setAnimState('ELEVATOR_SKIP')}><OrbLabel>SKIP</OrbLabel></OrbButton>
             </div>
@@ -32,7 +35,7 @@ export default function FloorMenu({ animState, setAnimState, currentFloor, setCu
     };
 
     return (
-        <div style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 'min(360px, 92vw)', height: 'min(560px, 78dvh)', border: '2px solid #00ffff', boxShadow: '0 0 25px rgba(0,255,255,0.6)', borderRadius: 12, display: 'flex', flexDirection: 'column', background: 'rgba(0,15,30,0.94)', zIndex: 6000, pointerEvents: 'auto', overflow: 'hidden', padding: 14 }}>
+        <div style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 'min(360px, 92vw)', height: 'min(560px, 78dvh)', border: '2px solid #00ffff', boxShadow: '0 0 25px rgba(0,255,255,0.6)', borderRadius: 12, display: 'flex', flexDirection: 'column', background: 'rgba(0,15,30,0.94)', zIndex: 9000, pointerEvents: 'auto', overflow: 'hidden', padding: 14 }}>
             <h2 style={{ textAlign: 'center', color: '#00ffff', margin: '4px 0', fontSize: 20, letterSpacing: 3 }}>SELECT DESTINATION</h2>
             <div style={{ textAlign: 'center', color: '#88a0b5', fontSize: 12, letterSpacing: 2 }}>
                 {currentFloor === 0 ? 'YOU ARE ON THE GROUND' : `YOU ARE ON FLOOR ${currentFloor}`}

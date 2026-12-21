@@ -18,6 +18,8 @@ import ControlsCore from '@/components/world/ControlsCore';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import BackpackHud from '@/components/backpack/BackpackHud';
 import { useBackpack, updateBackpack } from '@/lib/backpack/store';
+import { normalizeBackMode, BACK_MODE_STORAGE_KEY } from '@/lib/skyscraper/movement';
+import { loadAccountSync, saveAccountSync } from '@/lib/account-sync';
 import { dinoIdOf, setDinoItemState, DINO_STATE_OUT, DINO_STATE_PACK } from '@/lib/earth2/breeding';
 
 // APHRODITE light touch (per directive): icon glyphs on the page-level
@@ -65,6 +67,26 @@ export default function OmegaTower() {
     const [isBackpackOpen, setIsBackpackOpen] = useState(false);
     const [isMapOpen, setIsMapOpen] = useState(false);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+    // Walking-backwards choice (Merlin Dec 20 night): default
+    // TURN & RUN, BACKPEDAL for users who prefer it. Persisted
+    // on device + account preferences bundle when signed in.
+    const [backMode, setBackMode] = useState('turn-run');
+    useEffect(() => {
+        try { setBackMode(normalizeBackMode(localStorage.getItem(BACK_MODE_STORAGE_KEY))); } catch { /* device copy optional */ }
+        loadAccountSync('preferences').then((data) => {
+            if (data && data.backMode) {
+                const m = normalizeBackMode(data.backMode);
+                setBackMode(m);
+                try { localStorage.setItem(BACK_MODE_STORAGE_KEY, m); } catch { /* ignore */ }
+            }
+        }).catch(() => {});
+    }, []);
+    const chooseBackMode = (m) => {
+        const mode = normalizeBackMode(m);
+        setBackMode(mode);
+        try { localStorage.setItem(BACK_MODE_STORAGE_KEY, mode); } catch { /* ignore */ }
+        saveAccountSync('preferences', { backMode: mode });
+    };
     const [isFreeRoam, setIsFreeRoam] = useState(false);
     const [isGhostMode, setIsGhostMode] = useState(false);
 
@@ -239,7 +261,7 @@ export default function OmegaTower() {
                 </div>
             )}
             {isSettingsOpen && (
-                <div style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%,-50%)', width: 'min(92vw,420px)', zIndex: 6000, border: '2px solid #00f0ff', borderRadius: 12, padding: 20, ...aphroPanel({ backgroundColor: 'rgba(8,3,10,0.96)' }) }}>
+                <div style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%,-50%)', width: 'min(92vw,420px)', zIndex: 9000, border: '2px solid #00f0ff', borderRadius: 12, padding: 20, ...aphroPanel({ backgroundColor: 'rgba(8,3,10,0.96)' }) }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
                         <h2 style={{ color: '#00f0ff', margin: 0, fontSize: 18, letterSpacing: '3px' }}>SETTINGS</h2>
                         <OrbButton fn="close" accent="#ff00ff" size={56} ariaLabel="Close settings" onClick={() => setIsSettingsOpen(false)}><OrbLabel>CLOSE</OrbLabel></OrbButton>
@@ -249,7 +271,12 @@ export default function OmegaTower() {
                         <OrbButton fn="ghost" accent="#ff0044" size={64} active={isGhostMode} ariaLabel="Toggle ghost protocol" onClick={() => setIsGhostMode(!isGhostMode)}><OrbLabel>GHOST</OrbLabel></OrbButton>
                         <OrbButton fn="quality" accent="#ffd700" size={64} active={!isMobile} ariaLabel="Toggle graphics quality" onClick={() => setIsMobile(!isMobile)}><OrbLabel>{isMobile ? 'LITE' : 'FULL'}</OrbLabel></OrbButton>
                     </div>
-                    <p style={{ color: '#88a0b5', fontSize: 12, textAlign: 'center', marginTop: 16 }}>GRID locks the lightcycle to the city grid. GHOST drops you to the underworld. LITE/FULL is graphics quality.</p>
+                    <p style={{ color: '#88a0b5', fontSize: 12, textAlign: 'center', marginTop: 16 }}>Stick down:</p>
+                    <div style={{ display: 'flex', gap: 18, justifyContent: 'center', flexWrap: 'wrap' }}>
+                        <OrbButton fn="orbit" accent="#00ffff" size={72} active={backMode === 'turn-run'} ariaLabel="Walking backwards: turn and run" onClick={() => chooseBackMode('turn-run')}><OrbLabel>TURN &amp; RUN</OrbLabel></OrbButton>
+                        <OrbButton fn="ghost" accent="#ffaa00" size={72} active={backMode === 'backpedal'} ariaLabel="Walking backwards: backpedal facing forward" onClick={() => chooseBackMode('backpedal')}><OrbLabel>BACKPEDAL</OrbLabel></OrbButton>
+                    </div>
+                    <p style={{ color: '#88a0b5', fontSize: 12, textAlign: 'center', marginTop: 16 }}>GRID locks the lightcycle to the city grid. GHOST drops you to the underworld. LITE/FULL is graphics quality. TURN &amp; RUN turns your character around; BACKPEDAL walks backwards facing forward. Saved on this device and your account.</p>
                 </div>
             )}
             {hasEntered && (
@@ -403,7 +430,7 @@ export default function OmegaTower() {
                                 setShowRestrictedModal={setShowRestrictedModal}
                                 supabase={supabase} user={user}
                                 walkerCharacterId={walkerPick}
-                                joyRef={joyRef} jumpRef={jumpRef} onTunnelMode={setTunnelMode} companions={companions}
+                                joyRef={joyRef} jumpRef={jumpRef} onTunnelMode={setTunnelMode} companions={companions} backMode={backMode}
                             />
                         </Suspense>
                     </MapProvider>

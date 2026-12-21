@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { walkStep, WALK_SPEED, BACKPEDAL_FACTOR } from '../lib/skyscraper/movement.js';
+import { walkStep, WALK_SPEED, BACKPEDAL_FACTOR, normalizeBackMode, DEFAULT_BACK_MODE } from '../lib/skyscraper/movement.js';
 
 test('hold right: heading turns once to the right, runs +X, no spiral', () => {
   let s = { heading: 0, anchorHeading: null, anchorRel: null };
@@ -10,8 +10,18 @@ test('hold right: heading turns once to the right, runs +X, no spiral', () => {
   assert.ok(s.vx > WALK_SPEED * 0.99 && Math.abs(s.vz) < 0.01);
   assert.equal(s.facing, s.heading);
 });
-test('stick down backpedals slower facing forward, no 180 flip', () => {
-  const s = walkStep({ heading: 0.3 }, { x: 0, y: -1 }, 1 / 60);
+test('default stick down turns and runs (Merlin choice)', () => {
+  assert.equal(DEFAULT_BACK_MODE, 'turn-run');
+  assert.equal(normalizeBackMode(undefined), 'turn-run');
+  assert.equal(normalizeBackMode('backpedal'), 'backpedal');
+  let s = { heading: 0 };
+  for (let i = 0; i < 180; i++) s = walkStep(s, { x: 0, y: -1 }, 1 / 60);
+  assert.notEqual(s.mode, 'backpedal');
+  assert.ok(s.vz > 0); // running toward +Z, turned around
+  assert.ok(Math.abs(Math.abs(s.heading) - Math.PI) < 0.2);
+});
+test('stick down backpedals slower facing forward when chosen', () => {
+  const s = walkStep({ heading: 0.3 }, { x: 0, y: -1 }, 1 / 60, 'backpedal');
   assert.equal(s.mode, 'backpedal');
   assert.equal(s.heading, 0.3);
   assert.equal(s.facing, 0.3);

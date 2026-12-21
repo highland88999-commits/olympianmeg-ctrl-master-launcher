@@ -19,7 +19,6 @@ import { stickTargets, stepVelocity, steerYaw, isWallHitName, walkStep, WALK_ACC
 import { companionFormationTarget, companionRenderLengthM } from '@/lib/earth2/breeding';
 import { EARTH2_MODEL_BY_SLUG } from '@/lib/earth2/models';
 import { tunnelCapture, tunnelFrame, tunnelStep } from '@/lib/skyscraper/tunnel';
-import { rampGroundY } from '@/lib/skyscraper/grid-dressing';
 import { elevatorRideMs, elevatorArrivalPose, pullFactor, PULL_TIMEOUT_MS } from '@/lib/skyscraper/elevator';
 
 // WAVE 2 (characters-everywhere) — social embodiment: the player
@@ -130,7 +129,7 @@ export default function NexusEngine({
     currentFloor, setCurrentFloor, animState, setAnimState, controlMode, isMobile,
     hasEntered, isMapOpen, setIsMapOpen, isFreeRoam, isGhostMode, setActivePlot,
     inMilesRoom, setInMilesRoom, setShowMilesModal, setShowRestrictedModal,
-    isDead, supabase, user, walkerCharacterId, joyRef, jumpRef, onTunnelMode, companions = []
+    isDead, supabase, user, walkerCharacterId, joyRef, jumpRef, onTunnelMode, companions = [], backMode = 'turn-run'
 }) {
     const { camera, scene, gl } = useThree();
     
@@ -770,13 +769,12 @@ export default function NexusEngine({
             currentPosRef.current.addScaledVector(localForward, velocity.current.z * dt);
             // Tunnel capture: approach/mount position picks the
             // surface — centre lane inside, shell outside.
-            if (!tunnelRef.current && Math.abs(velocity.current.z) > 0.5 && Date.now() > tunnelCooldownRef.current) {
-                const capDir = velocity.current.z >= 0 ? 1 : -1;
+            if (!tunnelRef.current && velocity.current.z > 1.5 && Date.now() > tunnelCooldownRef.current) {
                 const cap = tunnelCapture(
                     [currentPosRef.current.x, currentPosRef.current.y, currentPosRef.current.z],
-                    [localForward.x * capDir, localForward.y * capDir, localForward.z * capDir]);
+                    [localForward.x, localForward.y, localForward.z]);
                 if (cap && ((cap.tunnel === 'underworld') === isUnder)) {
-                    tunnelRef.current = { ...cap, speed: velocity.current.z >= 0 ? Math.max(10, velocity.current.z) : Math.min(-6, velocity.current.z), lateral: cap.lateral || 0 };
+                    tunnelRef.current = { ...cap, speed: Math.max(12, velocity.current.z), lateral: cap.lateral || 0 };
                     if (onTunnelMode) onTunnelMode(cap.mode);
                 }
             }
@@ -862,10 +860,10 @@ export default function NexusEngine({
             }
 
             // Walking law: heading turns smoothly to movement,
-            // camera auto-adjusts behind heading; stick down
-            // backpedals slower facing forward (no 180 flip).
+            // camera auto-adjusts behind heading; stick down is
+            // the user's setting (turn-run default / backpedal).
             const walked = walkStep(
-                { heading: headingRef.current, ...walkAnchorRef.current }, joy, dt
+                { heading: headingRef.current, ...walkAnchorRef.current }, joy, dt, backMode
             );
             headingRef.current = walked.heading;
             walkAnchorRef.current = { anchorHeading: walked.anchorHeading, anchorRel: walked.anchorRel };
@@ -903,13 +901,20 @@ export default function NexusEngine({
                 }
 
                 let targetNormalY = isGhostMode ? -548.3 : ((playerPos.current.y > -200) ? 1.7 : -478.3);
-                // Ramp/deck law (Merlin Dec 20): the ramp out of
-                // the sub-realm and the tunnel deck are walkable
-                // both ways — ground height follows the slope
-                // instead of the fixed level that stranded him.
-                const rampY = rampGroundY([playerPos.current.x, playerPos.current.y - 1.7, playerPos.current.z]);
-                if (rampY !== null) targetNormalY = rampY + 1.7;
-                playerPos.current.y = THREE.MathUtils.lerp(playerPos.current.y, targetNormalY, rampY !== null ? 0.35 : 0.15);
+                // Ground safety (fe8b footage: black fall/flip):
+                // portal-scale height changes are teleports, snap
+                // instead of lerping 480 m through the void;
+                // small ramp steps ease dt-based. Below the
+                // underworld floor, respawn safe at the plaza.
+                if (playerPos.current.y < -560) {
+                    playerPos.current.set(0, -478.3, 148);
+                    headingRef.current = 0;
+                    walkVelRef.current.x = 0; walkVelRef.current.z = 0;
+                } else if (Math.abs(playerPos.current.y - targetNormalY) > 40) {
+                    playerPos.current.y = targetNormalY;
+                } else {
+                    playerPos.current.y += (targetNormalY - playerPos.current.y) * (1 - Math.exp(-10 * dt));
+                }
                 
                 if (!isGhostMode && !inMilesRoom) applySkyscraperCollision({ position: playerPos.current });
 
@@ -992,7 +997,16 @@ export default function NexusEngine({
             tempVec3.set(0, 1.4 + hopRef.current.y, 3.5); // 1.4m high, 3.5m back
             tempVec3.applyEuler(currentEuler.current);
             targetCamPos.copy(playerPos.current).add(tempVec3);
-            camera.position.lerp(targetCamPos, 1 - Math.exp(-8 * dt));
+            // Teleport-scale jumps snap the camera behind the
+            // walker; lerping across them flips through geometry.
+            if (camera.position.distanceToSquared(targetCamPos) > 900) {
+                camera.position.copy(targetCamPos);
+            } else {
+                camera.position.lerp(targetCamPos, 1 - Math.exp(-8 * dt));
+            }
+            // Camera never below the walker's ground plane.
+            const camFloorY = (currentFloor === 0 ? playerPos.current.y : 0) + 0.4;
+            if (camera.position.y < camFloorY) camera.position.y = camFloorY;
         }
 
     });

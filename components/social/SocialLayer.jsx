@@ -221,8 +221,8 @@ export default function SocialLayer() {
             <div className="flex gap-2 mt-2">
               {cur.type === 'friend_request' && (
                 <>
-                  <button type="button" onClick={() => respondBanner('accept')} className="min-h-[40px] px-4 rounded-full bg-emerald-400/90 text-emerald-950 text-xs font-black">Accept</button>
-                  <button type="button" onClick={() => respondBanner('decline')} className="min-h-[40px] px-4 rounded-full border border-zinc-600 text-zinc-200 text-xs font-bold">Decline</button>
+                  <button type="button" onClick={() => respondBanner('accept')} className="w-14 h-14 rounded-full bg-emerald-400/90 text-emerald-950 text-[10px] font-black">Accept</button>
+                  <button type="button" onClick={() => respondBanner('decline')} className="w-14 h-14 rounded-full border border-zinc-600 text-zinc-200 text-[10px] font-bold">Decline</button>
                 </>
               )}
               <button type="button" onClick={() => dispatch({ type: 'dismiss' })} aria-label="Dismiss notification"
@@ -236,7 +236,7 @@ export default function SocialLayer() {
       {/* Messages orb with unread badge (clear of bottom control bands). */}
       <button type="button" aria-label={`Messages${totalUnread ? `, ${totalUnread} unread` : ''}`}
         onClick={() => { setInboxOpen(true); poll(); }}
-        className="fixed right-3 top-[max(4.5rem,calc(env(safe-area-inset-top)+4rem))] z-[70] w-12 h-12 rounded-full border border-cyan-300/50 bg-zinc-950/80 backdrop-blur text-cyan-200 text-lg">
+        className="fixed left-3 top-[max(4.5rem,calc(env(safe-area-inset-top)+4rem))] z-[70] w-12 h-12 rounded-full border border-cyan-300/50 bg-zinc-950/80 backdrop-blur text-cyan-200 text-lg">
         ✉
         {totalUnread > 0 && (
           <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-rose-500 text-white text-[11px] font-black flex items-center justify-center">
@@ -255,7 +255,7 @@ export default function SocialLayer() {
               <span className="ml-auto flex gap-1">
                 {['notifications', 'direct'].map((t) => (
                   <button key={t} type="button" onClick={() => setTab(t)}
-                    className={`min-h-[36px] px-3 rounded-full text-[11px] font-bold uppercase ${tab === t ? 'bg-cyan-400/90 text-cyan-950' : 'border border-zinc-700 text-zinc-300'}`}>
+                    className={`w-14 h-14 rounded-full text-[9px] font-bold uppercase ${tab === t ? 'bg-cyan-400/90 text-cyan-950' : 'border border-zinc-700 text-zinc-300'}`}>
                     {t === 'notifications' ? `Alerts${unread ? ` ${unread}` : ''}` : `Direct${msgUnread ? ` ${msgUnread}` : ''}`}
                   </button>
                 ))}
@@ -295,11 +295,11 @@ export default function SocialLayer() {
               <button type="button" onClick={() => {
                 const next = !bannersOff; setBannersOff(next);
                 try { localStorage.setItem(BANNERS_OFF_KEY, next ? '1' : '0'); } catch { /* private mode */ }
-              }} className="min-h-[40px] px-4 rounded-full border border-zinc-700 text-xs font-bold text-zinc-200">
-                Banners: {bannersOff ? 'off' : 'on'}
+              }} className="w-[72px] h-[72px] rounded-full border border-zinc-700 text-[10px] font-bold text-zinc-200 px-1">
+                Banners {bannersOff ? 'off' : 'on'}
               </button>
               <button type="button" onClick={async () => { const { token: tk } = await token(); if (tk) { await markNotificationsRead(tk, 'all').catch(() => {}); poll(); } }}
-                className="min-h-[40px] px-4 rounded-full border border-zinc-700 text-xs font-bold text-zinc-200">
+                className="w-[72px] h-[72px] rounded-full border border-zinc-700 text-[10px] font-bold text-zinc-200 px-1">
                 Mark alerts read
               </button>
             </footer>
@@ -334,14 +334,14 @@ export default function SocialLayer() {
             {card.profile?.bio && <p className="text-sm text-neutral-200 mt-2 line-clamp-3">{card.profile.bio}</p>}
             {note && <p role="status" className="text-xs text-amber-200 mt-2">{note}</p>}
             <div className="grid grid-cols-3 gap-2 mt-4">
-              <a href={`/profile?user=${card.userId}`} className="min-h-[48px] rounded-2xl border border-cyan-300/50 text-cyan-100 text-xs font-bold flex items-center justify-center px-1">Profile</a>
-              <a href={`/omega-comms?tab=p2p&to=${card.userId}`} className="min-h-[48px] rounded-2xl border border-cyan-300/50 text-cyan-100 text-xs font-bold flex items-center justify-center px-1">Message</a>
+              <a href={`/profile?user=${card.userId}`} className="aspect-square rounded-full border border-cyan-300/50 text-cyan-100 text-xs font-bold flex items-center justify-center px-1">Profile</a>
+              <a href={`/omega-comms?tab=p2p&to=${card.userId}`} className="aspect-square rounded-full border border-cyan-300/50 text-cyan-100 text-xs font-bold flex items-center justify-center px-1">Message</a>
               {card.state === 'friend' && (
-                <button type="button" onClick={() => invite('realm')} className="min-h-[48px] rounded-2xl border border-emerald-300/50 text-emerald-100 text-xs font-bold px-1">Invite here</button>
+                <button type="button" onClick={() => invite('realm')} className="aspect-square rounded-full border border-emerald-300/50 text-emerald-100 text-xs font-bold px-1">Invite here</button>
               )}
               {card.state === 'stranger' && (
                 <button type="button" onClick={() => act((tk) => sendFriendRequest(tk, card.userId), 'Friend request sent.')}
-                  className="min-h-[48px] rounded-2xl bg-emerald-400/90 text-emerald-950 text-xs font-black px-1">+ Add friend</button>
+                  className="aspect-square rounded-full bg-emerald-400/90 text-emerald-950 text-xs font-black px-1">+ Add friend</button>
               )}
               {card.state === 'incoming' && (
                 <button type="button" onClick={() => act(async (tk) => {
@@ -349,31 +349,31 @@ export default function SocialLayer() {
                   const req = (p.requests || []).find((r) => r.requester?.user_id === card.userId);
                   if (!req) throw new Error('Request already handled.');
                   await respondToFriendshipClient(tk, req.friendship_id, 'accept');
-                }, 'Friends now ✓')} className="min-h-[48px] rounded-2xl bg-emerald-400/90 text-emerald-950 text-xs font-black px-1">Accept ✓</button>
+                }, 'Friends now ✓')} className="aspect-square rounded-full bg-emerald-400/90 text-emerald-950 text-xs font-black px-1">Accept ✓</button>
               )}
               {card.state === 'friend' && (
                 <>
-                  <button type="button" onClick={() => invite('party')} className="min-h-[48px] rounded-2xl border border-cyan-300/50 text-cyan-100 text-xs font-bold px-1">Party</button>
-                  <button type="button" onClick={() => invite('trade')} className="min-h-[48px] rounded-2xl border border-amber-300/50 text-amber-100 text-xs font-bold px-1">Trade</button>
-                  <button type="button" onClick={() => invite('gift')} className="min-h-[48px] rounded-2xl border border-rose-300/50 text-rose-100 text-xs font-bold px-1">Gift</button>
+                  <button type="button" onClick={() => invite('party')} className="aspect-square rounded-full border border-cyan-300/50 text-cyan-100 text-xs font-bold px-1">Party</button>
+                  <button type="button" onClick={() => invite('trade')} className="aspect-square rounded-full border border-amber-300/50 text-amber-100 text-xs font-bold px-1">Trade</button>
+                  <button type="button" onClick={() => invite('gift')} className="aspect-square rounded-full border border-rose-300/50 text-rose-100 text-xs font-bold px-1">Gift</button>
                 </>
               )}
             </div>
             {card.state !== 'self' && card.state !== 'guest' && (
               <div className="flex flex-wrap justify-center gap-2 mt-3">
                 <button type="button" onClick={() => { toggleMuteActor(card.userId); setNote(muted.includes(card.userId) ? 'Banners unmuted.' : 'Their banners are muted.'); }}
-                  className="min-h-[40px] px-4 rounded-full border border-zinc-600 text-xs text-zinc-200">
+                  className="w-16 h-16 rounded-full border border-zinc-600 text-[10px] text-zinc-200 px-1">
                   {muted.includes(card.userId) ? 'Unmute' : 'Mute'}
                 </button>
                 {card.state === 'friend' && (
                   <button type="button" onClick={() => act((tk) => removeFriendClient(tk, card.userId), 'Unfriended.')}
-                    className="min-h-[40px] px-4 rounded-full border border-zinc-600 text-xs text-zinc-200">Unfriend</button>
+                    className="w-16 h-16 rounded-full border border-zinc-600 text-[10px] text-zinc-200 px-1">Unfriend</button>
                 )}
                 {card.state === 'blocked'
                   ? <button type="button" onClick={() => act((tk) => unblockUserClient(tk, card.userId), 'Unblocked.')}
-                      className="min-h-[40px] px-4 rounded-full border border-zinc-600 text-xs text-zinc-200">Unblock</button>
+                      className="w-16 h-16 rounded-full border border-zinc-600 text-[10px] text-zinc-200 px-1">Unblock</button>
                   : <button type="button" onClick={() => act((tk) => blockUserClient(tk, card.userId), 'Blocked. They cannot reach you.')}
-                      className="min-h-[40px] px-4 rounded-full border border-rose-500/60 text-xs text-rose-200">Block</button>}
+                      className="w-16 h-16 rounded-full border border-rose-500/60 text-[10px] text-rose-200 px-1">Block</button>}
               </div>
             )}
             {card.state === 'guest' && <p className="text-xs text-neutral-300 mt-3">Sign in to add friends and message.</p>}

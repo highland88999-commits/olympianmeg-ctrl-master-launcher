@@ -20,9 +20,13 @@ test('twin flame portals hearth-aware, return same hearth',()=>{
   assert.ok(read('app/page.jsx').includes('TOWER'));
   assert.ok(read('app/skyscraper/page.jsx').includes("get('floor')"));
 });
-test('no landing flip, rollback switch on hub',()=>{
-  assert.equal(LANDING_MODE,'hub');
-  assert.equal(landingRoute(),'/hub');
+test('landing flipped to tower, rollback switch one word',()=>{
+  assert.equal(LANDING_MODE,'tower');
+  assert.equal(landingRoute(),'/skyscraper');
   assert.equal(TOWER_ROUTE,'/skyscraper');
-  assert.ok(read('app/page.jsx').includes('LandingPage'));
+  const page=read('app/page.jsx');
+  assert.ok(page.includes('LandingPage'));
+  assert.ok(page.includes("LANDING_MODE === 'tower'"));
+  assert.ok(page.includes("import('./skyscraper/page')"));
+  assert.ok(page.includes('<NexusHubPage />')); // rollback path kept
 });

@@ -6,13 +6,13 @@ import { flightAxisMove, bikeAxisInput } from '../lib/flight-axis.js';
 import { dockLayout, DOCK_SHIPS } from '../lib/ships/dock.js';
 import { spacePortAnchor, spacePortPlatformPosition, visibleDockShipIds } from '../lib/ships/venus-port.js';
 
-test('spawn just off hub on assigned port line, facing centre', () => {
+test('spawn at old lever spot (Merlin Dec 20 night), facing centre', () => {
   assert.equal(SPAWN_PORT_INDEX, 0);
-  assert.equal(HUB_SPAWN_POS[0], ORBIT_CENTER.x);
+  assert.deepEqual(HUB_SPAWN_POS, [30, 128, -776]); // where lock button appeared
   assert.ok(HUB_SPAWN_POS[2] < ORBIT_CENTER.z - 400);
   assert.deepEqual(HUB_SPAWN_LOOKAT, [ORBIT_CENTER.x, ORBIT_CENTER.y, ORBIT_CENTER.z]);
   const port = spacePortPlatformPosition(0);
-  assert.ok(Math.abs(port.x - ORBIT_CENTER.x) < 1e-6); // same radial line
+  assert.ok(Math.abs(port.x - ORBIT_CENTER.x) < 1e-6); // Port 1 radial line
   assert.ok(port.z < HUB_SPAWN_POS[2]); // port further out same side
 });
 

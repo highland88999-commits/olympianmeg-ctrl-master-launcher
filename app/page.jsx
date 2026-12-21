@@ -63,6 +63,7 @@ import EarthVehicleSelect from '@/components/EarthVehicleSelect';
 import { DEFAULT_CRAFT_ID } from '@/lib/earth/vehicles';
 import WalkJoystick from '@/components/world/WalkJoystick';
 import { hubOrbitState } from '@/lib/hub-spawn-orbit';
+import { LANDING_MODE } from '@/lib/skyscraper/tower-directory';
 import { fx, unlockFx } from '@/lib/fx';
 import { shadowRealmUrl } from '@/app/shadow-realm/launch';
 import { prettifyKey } from '@/lib/tour/itinerary';
@@ -101,6 +102,11 @@ import { formatCountdown } from '@/lib/earth/oblivion';
 import { fetchBoard, submitFlight } from '@/lib/hub-baseball/leaderboard-client';
 import { recordHubBoot, markHubStable, HUB_STABLE_EVENT } from '@/lib/hub-reload-guard';
 import { useHorseMount } from '@/components/horse/HorseMount';
+
+// Landing flip (Merlin Dec 20 night): core / is the Omega Tower
+// (/skyscraper program); hub via flame/wheel/directory//hub.
+// LANDING_MODE='hub' rolls / back to the hub in one switch.
+const OmegaTowerLanding = dynamic(() => import('./skyscraper/page'), { ssr: false });
 
 const HomeScene = dynamic(() => import('@/components/HomeScene'), {
   ssr: false,
@@ -1545,8 +1551,8 @@ function NexusHub() {
 
 
           {tiltMsg && (
-            <div className="absolute top-5 left-1/2 -translate-x-1/2 z-[60] pointer-events-none" role="status" aria-live="polite" style={radioSheetOpen ? { visibility: 'hidden' } : undefined}>
-              <div className="text-[11px] text-zinc-200 bg-zinc-950/95 border border-cyan-500/40 rounded-full px-4 py-1.5 shadow-lg whitespace-nowrap">
+            <div className="absolute top-[6.5rem] left-1/2 -translate-x-1/2 z-[60] pointer-events-none" role="status" aria-live="polite" style={radioSheetOpen ? { visibility: 'hidden' } : undefined}>
+              <div className="max-w-[min(300px,calc(100vw-2rem))] text-center text-[11px] text-zinc-200 bg-zinc-950/95 border border-cyan-500/40 rounded-full px-4 py-1.5 shadow-lg">
                 {tiltMsg}
               </div>
             </div>
@@ -1645,7 +1651,7 @@ function NexusHub() {
           title="Swing"
         >
           <BaseballButtonBall />
-          <span className="absolute -bottom-4 left-1/2 -translate-x-1/2 text-[9px] font-bold tracking-widest text-white" style={{ textShadow: '0 1px 4px #000' }}>SWING</span>
+          <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 text-[7px] font-bold tracking-widest text-white" style={{ textShadow: '0 1px 4px #000' }}>SWING</span>
         </button>
       )}
 
@@ -1788,7 +1794,7 @@ function NexusHub() {
           aria-pressed={hubMessagesOn}
           title="Messages"
         >
-          <span className="absolute -bottom-4 left-1/2 -translate-x-1/2 text-[9px] font-bold tracking-widest text-white" style={{ textShadow: '0 1px 4px #000' }}>CHAT</span>
+          <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 text-[7px] font-bold tracking-widest text-white" style={{ textShadow: '0 1px 4px #000' }}>CHAT</span>
           <span aria-hidden="true" style={{ position: 'absolute', inset: 0, borderRadius: '50%', overflow: 'hidden', pointerEvents: 'none' }}>
             <img src={HUB_MESSAGE_ORB_FACE || undefined} alt="" aria-hidden="true" draggable={false}
               style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
@@ -1853,7 +1859,7 @@ function NexusHub() {
           title="Re-lock orbit"
         >
           <span className="text-amber-200 text-[10px] font-bold tracking-wider">LOCK</span>
-          <span className="absolute -bottom-4 left-1/2 -translate-x-1/2 text-[9px] font-bold tracking-widest text-white whitespace-nowrap" style={{ textShadow: '0 1px 4px #000' }}>ORBIT</span>
+          <span className="absolute bottom-1 left-1/2 -translate-x-1/2 text-[7px] font-bold tracking-widest text-white whitespace-nowrap" style={{ textShadow: '0 1px 4px #000' }}>ORBIT</span>
         </button>
       )}
       {/* HUB BASEBALL QUIT orb: same spot as SWING, shown only
@@ -1890,7 +1896,7 @@ function NexusHub() {
           falling back to the HUD ref's best while the board is
           unavailable. */}
       {(user || cloudOffline) && appState === 'baseball_flight' && (
-        <div className="absolute top-5 left-1/2 -translate-x-1/2 z-[60] pointer-events-none" style={chromeHiddenStyle}>
+        <div className="absolute top-[6.5rem] left-1/2 -translate-x-1/2 z-[60] pointer-events-none" style={chromeHiddenStyle}>
           <div className="text-[11px] text-zinc-200 bg-zinc-950/95 border border-cyan-500/40 rounded-full px-4 py-1.5 shadow-lg whitespace-nowrap max-w-[92vw] overflow-hidden text-ellipsis">
             {`${Math.round(baseballFlight?.distanceM ?? 0).toLocaleString()} m · BEST ${Math.round(baseballBoard?.mine?.best ?? baseballHudRef.current.bestM ?? 0).toLocaleString()} m`}
           </div>
@@ -2037,8 +2043,8 @@ function NexusHub() {
           in the live locale; if a locale ever closes the gap, the
           hint stands down while the orb is up. */}
       {tapHintOn && (user || cloudOffline) && appState === 'hub_freeroam' && !showEarthVehicleSelect && (
-        <div className="absolute left-1/2 -translate-x-1/2 z-40 pointer-events-none" style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 63px)', ...chromeHiddenStyle }}>
-          <div className="text-[10px] tracking-[0.25em] uppercase text-cyan-300/70 bg-black/40 px-4 py-2 rounded-full border border-cyan-500/20" style={HUB_TAP_HINT_PILL_BG ? { backgroundImage: `url(${HUB_TAP_HINT_PILL_BG})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
+        <div className="absolute left-1/2 -translate-x-1/2 z-40 pointer-events-none" style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 94px)', ...chromeHiddenStyle }}>
+          <div className="max-w-[240px] text-center leading-relaxed text-[10px] tracking-[0.25em] uppercase text-cyan-300/70 bg-black/40 px-4 py-2 rounded-full border border-cyan-500/20" style={HUB_TAP_HINT_PILL_BG ? { backgroundImage: `url(${HUB_TAP_HINT_PILL_BG})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
             {t('earth.tapHint')}
           </div>
         </div>
@@ -2434,7 +2440,10 @@ export function NexusHubPage({ showTowerReturn = false, returnFrom = 'ground' } 
     </>
   );
 }
-// Landing rollback switch (Phase 3): / stays hub. Phase 4 flips
-// LANDING_MODE in lib/skyscraper/tower-directory.js on Merlin's word.
-export default function LandingPage() { return <NexusHubPage />; }
+// Landing rollback switch: LANDING_MODE in
+// lib/skyscraper/tower-directory.js. 'tower' (Merlin Dec 20
+// night) makes / the Omega Tower; 'hub' restores hub landing.
+export default function LandingPage() {
+  return LANDING_MODE === 'tower' ? <OmegaTowerLanding /> : <NexusHubPage />;
+}
 

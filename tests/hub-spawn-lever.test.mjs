@@ -1,6 +1,7 @@
 // Hub spawn entry + spawn lever law (Merlin Dec 20 2026).
-// Entry logic remains: spawn just off the hub, facing the centre,
-// assigned Venus Port 1, orbit-locked until first joystick/key input.
+// Merlin Dec 20 night: main spawn moved to where the lock button /
+// SPAWN LEVER appeared [30,128,-776], facing the centre, assigned
+// Venus Port 1, orbit-locked until first joystick/key input.
 // The spawn lever at the spawn point pulls that same lock either way.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +14,7 @@ import {
 } from '../lib/hub-spawn-orbit.js';
 import { ORBIT_CENTER } from '../lib/god-orbits.js';
 
-test('entry: just off hub, facing centre, Venus Port 1, locked', () => {
+test('entry: at old lever spot, facing centre, Venus Port 1, locked', () => {
   const e = hubSpawnEntry();
   assert.deepEqual(e.position, HUB_SPAWN_POS);
   assert.deepEqual(e.lookAt, [ORBIT_CENTER.x, ORBIT_CENTER.y, ORBIT_CENTER.z]);
@@ -21,8 +22,8 @@ test('entry: just off hub, facing centre, Venus Port 1, locked', () => {
   assert.equal(e.portIndex, 0);
   assert.equal(SPAWN_PORT_INDEX, 0);
   assert.equal(e.locked, true);
-  // On Port 1's radial line (x = centre x), outside the hub, raised.
-  assert.equal(HUB_SPAWN_POS[0], ORBIT_CENTER.x);
+  // Exactly where the lock button appeared; outside hub, raised.
+  assert.deepEqual(HUB_SPAWN_POS, [30, 128, -776]);
   assert.ok(HUB_SPAWN_POS[2] < ORBIT_CENTER.z - 500);
   assert.ok(HUB_SPAWN_POS[1] > ORBIT_CENTER.y);
 });
