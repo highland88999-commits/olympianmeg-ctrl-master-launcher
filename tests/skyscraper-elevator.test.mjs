@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  ELEVATOR_STATES, elevatorDestinations, canCallElevator,
+  elevatorRideMs, nextElevatorState, elevatorArrivalPose, pullFactor,
+} from '../lib/skyscraper/elevator.js';
+
+const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+
+test('menu offers GROUND first, built floors honest, current marked', () => {
+  const d = elevatorDestinations(1);
+  assert.equal(d[0].floor, 0);
+  assert.match(d[0].label, /GROUND/);
+  assert.equal(d.length, 201);
+  assert.equal(d.find((x) => x.floor === 1).current, true);
+  assert.equal(d.find((x) => x.floor === 4).built, true);
+  assert.match(d.find((x) => x.floor === 5).label, /UNDER CONSTRUCTION/);
+  assert.equal(elevatorDestinations(0)[0].current, true);
+});
+
+test('call only in free roam, on a floor, in range', () => {
+  assert.equal(canCallElevator('FREE_ROAM', 1, 10), true);
+  assert.equal(canCallElevator('FREE_ROAM', 0, 10), false); // no elevator outside
+  assert.equal(canCallElevator('DRIVING', 1, 10), false);
+  assert.equal(canCallElevator('FREE_ROAM', 1, 30), false);
+});
+
+test('every state machine path ends in FREE_ROAM (no trap)', () => {
+  // full ride up
+  let s = 'FREE_ROAM';
+  s = nextElevatorState(s, 'call'); assert.equal(s, 'PULLING_IN');
+  s = nextElevatorState(s, 'arrived'); assert.equal(s, 'UI_ACTIVE');
+  s = nextElevatorState(s, 'select'); assert.equal(s, 'ELEVATOR_MOVING');
+  s = nextElevatorState(s, 'ride-done'); assert.equal(s, 'PUSHING_OUT');
+  s = nextElevatorState(s, 'arrived'); assert.equal(s, 'FREE_ROAM');
+  // cancel from menu
+  s = nextElevatorState('UI_ACTIVE', 'cancel'); assert.equal(s, 'PUSHING_OUT');
+  assert.equal(nextElevatorState(s, 'arrived'), 'FREE_ROAM');
+  // timeouts rescue stalled pulls
+  assert.equal(nextElevatorState('PULLING_IN', 'timeout'), 'UI_ACTIVE');
+  assert.equal(nextElevatorState('PUSHING_OUT', 'timeout'), 'FREE_ROAM');
+  for (const st of ELEVATOR_STATES) assert.ok(ELEVATOR_STATES.includes(nextElevatorState(st, 'bogus')));
+});
+
+test('ride time scales with span, capped; same floor no ride', () => {
+  assert.equal(elevatorRideMs(1, 1), 0);
+  assert.ok(elevatorRideMs(1, 2) < elevatorRideMs(1, 4));
+  assert.ok(elevatorRideMs(0, 200) <= 4200);
+  assert.equal(elevatorRideMs(4, 0), elevatorRideMs(0, 4));
+});
+
+test('arrival poses: ground outside clear of portal ring, interior south of box', () => {
+  const g = elevatorArrivalPose(0);
+  assert.ok(g.player[1] < -400);
+  const distToRing = Math.hypot(g.player[0] - 0, g.player[2] - (-4.5));
+  assert.ok(distToRing > 8, 'arrival must not re-trigger walk-on entry');
+  const f = elevatorArrivalPose(3);
+  assert.deepEqual(f.player, [0, 0, 10]);
+  assert.equal(f.yaw, Math.PI);
+});
+
+test('pull factor dt-based, frame-rate independent', () => {
+  const one60 = pullFactor(1 / 60);
+  const two120 = 1 - (1 - pullFactor(1 / 120)) ** 2;
+  assert.ok(Math.abs(one60 - two120) < 1e-9);
+  assert.equal(pullFactor(0), 0);
+});
+
+test('wiring: elevator states run before Floor 4 yield; menu has GROUND+cancel', () => {
+  const nexus = read('app/skyscraper/components/NexusEngine.jsx');
+  const elevIdx = nexus.indexOf("animState === 'PULLING_IN'");
+  const floor4Idx = nexus.indexOf('if (currentFloor === 4) return;');
+  assert.ok(elevIdx > -1 && floor4Idx > -1 && elevIdx < floor4Idx,
+    'elevator handling must precede the Floor 4 early return (the trap)');
+  assert.ok(nexus.includes('elevatorArrivalPose(currentFloor)'));
+  assert.ok(nexus.includes('PULL_TIMEOUT_MS'));
+  const menu = read('app/skyscraper/components/FloorMenu.jsx');
+  assert.ok(menu.includes('elevatorDestinations'));
+  assert.ok(menu.includes("setAnimState('PUSHING_OUT')"), 'cancel exits menu');
+  const loader = read('app/skyscraper/components/FloorLoader.jsx');
+  assert.ok(loader.includes('currentFloor === 4'), 'Floor 4 DOM game not rendered in Canvas');
+  const page = read('app/skyscraper/page.jsx');
+  assert.ok(page.includes('Floor4Game') && page.includes('Leave Floor 4'));
+  const exterior = read('app/skyscraper/components/Exterior.jsx');
+  assert.ok(exterior.includes('ENTER TOWER'));
+  assert.ok(exterior.includes('spoken'), 'NPC tap lines wired');
+});

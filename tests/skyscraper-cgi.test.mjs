@@ -477,7 +477,7 @@ describe('mechanics preserved', () => {
     assert.ok(nexus.includes("portalHit.object.name === 'PORTAL_WarpB'"));
     assert.ok(nexus.includes("setAnimState('PULLING_IN')") || read('components/Elevator.jsx').includes("setAnimState('PULLING_IN')"));
     assert.ok(read('components/FloorLoader.jsx').includes('import(`./Floor${currentFloor}`)'));
-    assert.ok(read('components/FloorMenu.jsx').includes('Array.from({ length: 200 }'));
+    assert.ok(read('components/FloorMenu.jsx').includes('elevatorDestinations'), 'floor menu destinations incl GROUND (elevator round)');
     assert.ok(exterior.includes("setCurrentFloor(1)"), 'ascension portal still goes to floor 1');
     assert.ok(exterior.includes('PORTAL_Ascend'));
     assert.ok(exterior.includes('PORTAL_Descend'));

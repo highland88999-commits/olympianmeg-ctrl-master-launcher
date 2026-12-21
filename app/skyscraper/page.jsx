@@ -40,6 +40,7 @@ const BillboardScene = dynamic(() => import("./components/BillboardUniverseScene
 const ForestScene = dynamic(() => import("./components/ForestUniverseScene"), { ssr: false, loading: () => null });
 const DragonScene = dynamic(() => import("./components/DragonUniverseScene"), { ssr: false, loading: () => null });
 const HamunaptraScene = dynamic(() => import("./components/HamunaptraUniverseScene"), { ssr: false, loading: () => null });
+const Floor4Game = dynamic(() => import("./components/Floor4"), { ssr: false, loading: () => null });
 
 export default function OmegaTower() {
   // Context-loss guard (fleet rollout 2026-10-15): ONE hook watches all
@@ -367,6 +368,17 @@ export default function OmegaTower() {
                 <div style={{ position: 'fixed', inset: 0, zIndex: 7000, background: '#010103' }}>
                     <button onClick={() => setActivePlot(null)} style={{ position: 'absolute', top: '20px', right: '20px', zIndex: 7001, background: 'rgba(0,255,255,0.2)', border: '1px solid #00ffff', color: '#00ffff', padding: '10px 20px', cursor: 'pointer', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name="door-exit" size={16} /> RETURN TO CITY</button>
                     <ExcaliburScene onObjectClick={() => { if (!isExcaliburUnlocked) setShowExcaliburModal(true); }} isUnlocked={isExcaliburUnlocked} />
+                </div>
+            )}
+
+{currentFloor === 4 && (
+                <div style={{ position: 'fixed', inset: 0, zIndex: 6500, background: '#000' }}>
+                    <Floor4Game />
+                    <div style={{ position: 'absolute', bottom: '168px', left: '50%', transform: 'translateX(-50%)', zIndex: 6501 }}>
+                        <OrbButton fn="door-exit" accent="#00ffcc" size={64} ariaLabel="Leave Floor 4, back to Floor 1 elevator" onClick={() => { setCurrentFloor(1); setAnimState('FREE_ROAM'); }}>
+                            <OrbLabel>EXIT</OrbLabel>
+                        </OrbButton>
+                    </div>
                 </div>
             )}
 

@@ -18,6 +18,7 @@ import { dragLookStep, dampDragLook, recenterLookOffset } from '@/lib/world/cont
 import { lookOffsetFromHeading } from '@/lib/planet-walker';
 import { stickTargets, stepVelocity, steerYaw, isWallHitName, WALK_ACCEL, BIKE_ACCEL, BIKE_BRAKE, BIKE_MAX_SPEED } from '@/lib/skyscraper/movement';
 import { tunnelCapture, tunnelFrame, tunnelStep } from '@/lib/skyscraper/tunnel';
+import { elevatorRideMs, elevatorArrivalPose, pullFactor, PULL_TIMEOUT_MS } from '@/lib/skyscraper/elevator';
 
 // WAVE 2 (characters-everywhere) — social embodiment: the player
 // and their hub_room peers stand in this world as their profile
@@ -48,7 +49,6 @@ const PEER_STALE_MS = 15000;
 
 const PULL_IN_POS = new THREE.Vector3(0, 1.7, 0);
 const PULL_IN_QUAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0, 'YXZ'));
-const PUSH_OUT_QUAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI, 0, 'YXZ'));
 const VALID_LOOK_STATES = ['FREE_ROAM', 'ELEVATOR_MOVING', 'DRIVING'];
 
 const applySkyscraperCollision = (objOrCamera) => {
@@ -159,6 +159,9 @@ export default function NexusEngine({
     animStateRef.current = animState;
     const wasDriving = useRef(false);
     const elevatorStartedAt = useRef(0); // ELEVATOR_MOVING ride clock
+    const elevatorFromFloor = useRef(0); // floor the ride started on
+    const pullStartedAt = useRef(0); // PULLING_IN / PUSHING_OUT clock
+    const prevAnimStateRef = useRef(animState);
 
     const vDir = useMemo(() => new THREE.Vector3(), []);
     const vRight = useMemo(() => new THREE.Vector3(), []);
@@ -394,6 +397,19 @@ export default function NexusEngine({
         const dt = Math.min(delta, 0.1);
         if (isDead) return;
 
+        // Elevator clocks: stamp entry into each ride state so
+        // timeouts can rescue a stalled camera lerp.
+        if (prevAnimStateRef.current !== animState) {
+            if (animState === 'ELEVATOR_MOVING') {
+                elevatorStartedAt.current = Date.now();
+            }
+            if (animState === 'PULLING_IN' || animState === 'PUSHING_OUT') {
+                pullStartedAt.current = Date.now();
+            }
+            prevAnimStateRef.current = animState;
+        }
+        if (animState === 'UI_ACTIVE') elevatorFromFloor.current = currentFloor;
+
         if (scene.fog) {
             const isUnderworldCam = camera.position.y < -200;
             scene.fog.far = isUnderworldCam || isGhostMode ? 2000 : 800;
@@ -451,6 +467,51 @@ export default function NexusEngine({
             lastBroadcast.current = Date.now();
         }
         
+        // ELEVATOR states run BEFORE the Floor 4 yield below:
+        // Floor 4 owns its own game camera, but the ride to and
+        // from it must still finish — the old order returned
+        // first on Floor 4, so PULLING_IN / ELEVATOR_MOVING
+        // never advanced there and the rider was trapped.
+        // Camera pulls are dt-based with a timeout rescue, so a
+        // stalled lerp can never hold the rider either.
+        if (animState === 'PULLING_IN') {
+            camera.position.lerp(PULL_IN_POS, pullFactor(dt));
+            camera.quaternion.slerp(PULL_IN_QUAT, pullFactor(dt, 3));
+            if (camera.position.distanceTo(PULL_IN_POS) < 0.2
+                || Date.now() - pullStartedAt.current > PULL_TIMEOUT_MS) {
+                camera.position.copy(PULL_IN_POS);
+                setAnimState('UI_ACTIVE');
+            }
+        } else if (animState === 'PUSHING_OUT') {
+            // Face wherever the arrival/cancel left targetEuler:
+            // away from the elevator after a ride, toward it
+            // after a menu cancel.
+            tempEuler.set(0, targetEuler.current.y, 0, 'YXZ');
+            targetQuat.setFromEuler(tempEuler);
+            camera.position.lerp(targetCamPos, pullFactor(dt, 2.1));
+            camera.quaternion.slerp(targetQuat, pullFactor(dt, 2.6));
+            if (camera.position.distanceTo(targetCamPos) < 0.2
+                || Date.now() - pullStartedAt.current > PULL_TIMEOUT_MS) {
+                camera.position.copy(targetCamPos);
+                currentEuler.current.copy(targetEuler.current);
+                setAnimState('FREE_ROAM');
+            }
+        } else if (animState === 'ELEVATOR_MOVING') {
+            // The ride ends: the floor has swapped in the
+            // background, so step out at the arrival pose
+            // (interior floor or GROUND outside) and let the
+            // push-out return the camera.
+            const rideMs = elevatorRideMs(elevatorFromFloor.current, currentFloor);
+            if (Date.now() - elevatorStartedAt.current > rideMs) {
+                const pose = elevatorArrivalPose(currentFloor);
+                playerPos.current.set(pose.player[0], pose.player[1], pose.player[2]);
+                targetEuler.current.set(0, pose.yaw, 0, 'YXZ');
+                currentEuler.current.set(0, pose.yaw, 0, 'YXZ');
+                targetCamPos.set(pose.camera[0], pose.camera[1], pose.camera[2]);
+                setAnimState('PUSHING_OUT');
+            }
+        }
+
         // Yield camera controls exclusively to Floor 4 (The 99 Level Ascent)
         if (currentFloor === 4) return;
 
@@ -819,6 +880,16 @@ export default function NexusEngine({
                 
                 if (!isGhostMode && !inMilesRoom) applySkyscraperCollision({ position: playerPos.current });
 
+                // Walk-on tower entry: stepping onto the
+                // ASCENSION ring on the city floor (0, -4.5)
+                // enters Floor 1 — entry was tap-only before,
+                // with the ENTER TOWER sign up at cloud level.
+                if (!isGhostMode && playerPos.current.y < -200) {
+                    const aX = playerPos.current.x - 0;
+                    const aZ = playerPos.current.z - (-4.5);
+                    if (aX * aX + aZ * aZ < 16) setCurrentFloor(1);
+                }
+
                 // FLOOR-DROP PORTAL (Dec 2, 2026): the ring in the
                 // cloud floor just ahead of the Descension column
                 // drops the walker to the city floor below. A
@@ -876,32 +947,6 @@ export default function NexusEngine({
             camera.position.lerp(targetCamPos, 1 - Math.exp(-8 * dt));
         }
 
-        if (animState === 'PULLING_IN') {
-            camera.position.lerp(PULL_IN_POS, 0.04); camera.quaternion.slerp(PULL_IN_QUAT, 0.05);
-            if (camera.position.distanceTo(PULL_IN_POS) < 0.2) { camera.position.copy(PULL_IN_POS); setAnimState('UI_ACTIVE'); }
-        } else if (animState === 'PUSHING_OUT') {
-            camera.position.lerp(targetCamPos, 0.035); camera.quaternion.slerp(PUSH_OUT_QUAT, 0.04);
-            if (camera.position.distanceTo(targetCamPos) < 0.2) { camera.position.copy(targetCamPos); setAnimState('FREE_ROAM'); targetEuler.current.setFromQuaternion(camera.quaternion); currentEuler.current.copy(targetEuler.current); }
-        }
-
-        if (animState === 'ELEVATOR_MOVING') {
-            // The ride ends: the floor has swapped in the
-            // background, so step out at the new floor's entry and
-            // let the existing push-out return the camera. (Before
-            // this, nothing ever left ELEVATOR_MOVING — the rider
-            // sat in the glass box forever.)
-            if (!elevatorStartedAt.current) elevatorStartedAt.current = Date.now();
-            if (Date.now() - elevatorStartedAt.current > 1400) {
-                elevatorStartedAt.current = 0;
-                if (currentFloor !== 0) {
-                    playerPos.current.set(0, 0, 10);
-                    targetEuler.current.set(0, Math.PI, 0, 'YXZ');
-                    currentEuler.current.set(0, Math.PI, 0, 'YXZ');
-                    targetCamPos.set(0, 1.4, 6.5);
-                }
-                setAnimState('PUSHING_OUT');
-            }
-        }
     });
 
     // Floor-drop portal: the tap targets in the Exterior and the

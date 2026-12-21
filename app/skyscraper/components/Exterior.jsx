@@ -527,13 +527,14 @@ Plot.displayName = 'Plot';
 
 // Labelled city life near spawn: who they are, in the world.
 const CITY_NPCS = [
-    { name: 'MARA · GUIDE', pos: [6, -479.9, 22], color: '#00f0ff' },
-    { name: 'JUN · MECHANIC', pos: [-7, -479.9, 12], color: '#ffd700' },
-    { name: 'VESK · COURIER', pos: [10, -479.9, -2], color: '#39ff14' },
-    { name: 'ORA · KEEPER', pos: [-10, -479.9, -8], color: '#ff00ff' },
+    { name: 'MARA · GUIDE', pos: [6, -479.9, 22], color: '#00f0ff', line: 'Tower entrance is north — step on the pink ring, or tap ENTER TOWER.' },
+    { name: 'JUN · MECHANIC', pos: [-7, -479.9, 12], color: '#ffd700', line: 'Lightcycle is parked by spawn. Tunnels ride inside or outside — your approach picks.' },
+    { name: 'VESK · COURIER', pos: [10, -479.9, -2], color: '#39ff14', line: 'Elevator button is on Floor 1, red square. GROUND brings you back out here.' },
+    { name: 'ORA · KEEPER', pos: [-10, -479.9, -8], color: '#ff00ff', line: 'Floors 1 to 4 are built. Higher floors are honest construction voids — for now.' },
 ];
 const CityNpcs = memo(() => {
     const refs = useRef([]);
+    const [spoken, setSpoken] = useState(-1);
     useFrame(({ clock }) => {
         const t = clock.elapsedTime;
         refs.current.forEach((g, i) => {
@@ -543,7 +544,8 @@ const CityNpcs = memo(() => {
         });
     });
     return (<group>{CITY_NPCS.map((n, i) => (
-        <group key={n.name} ref={(el) => { refs.current[i] = el; }} position={n.pos}>
+        <group key={n.name} ref={(el) => { refs.current[i] = el; }} position={n.pos}
+            onPointerDown={(e) => { e.stopPropagation(); setSpoken(spoken === i ? -1 : i); }}>
             <mesh position={[0, 0.95, 0]} dispose={null}>
                 <capsuleGeometry args={[0.34, 1.05, 4, 10]} />
                 <meshStandardMaterial color="#10161f" emissive={n.color} emissiveIntensity={0.22} roughness={0.6} />
@@ -553,6 +555,9 @@ const CityNpcs = memo(() => {
                 <meshStandardMaterial color="#1a222c" emissive={n.color} emissiveIntensity={0.3} />
             </mesh>
             <Text font="/fonts/DejaVuSans.ttf" position={[0, 2.45, 0]} fontSize={0.42} color={n.color} anchorX="center">{n.name}</Text>
+            {spoken === i && (
+                <Text font="/fonts/DejaVuSans.ttf" position={[0, 3.4, 0]} fontSize={0.34} color="#ffffff" anchorX="center" maxWidth={9} textAlign="center">{n.line}</Text>
+            )}
         </group>))}</group>);
 });
 CityNpcs.displayName = 'CityNpcs';
@@ -860,6 +865,19 @@ export default function Exterior({
                     <meshStandardMaterial color="#00ffff" emissive="#00ffff" emissiveIntensity={2.5} transparent opacity={0.9} side={THREE.DoubleSide} />
                 </mesh>
                 <Sparkles count={60} scale={[9, 10, 9]} size={4} color="#00ffff" speed={2} position={[0, 3, 0]} />
+            </group>
+
+            {/* City-level entrance sign: the ENTER TOWER panel
+                below sits at cloud level (y 5), invisible from
+                spawn on the city floor — this sign + tap target
+                stands over the ascension ring where the walker
+                actually arrives. */}
+            <group position={[0, -479.9, -4.5]}>
+                <Text font="/fonts/DejaVuSans.ttf" position={[0, 7, 0]} fontSize={2.2} color="#00ffff" anchorX="center">ENTER TOWER</Text>
+                <mesh position={[4, 3, 0]} onPointerDown={(e) => { e.stopPropagation(); setCurrentFloor(1); }} dispose={null}>
+                    <boxGeometry args={[1.4, 1.8, 0.3]} />
+                    <meshStandardMaterial color="#39ff14" emissive="#39ff14" emissiveIntensity={2} />
+                </mesh>
             </group>
 
             <group position={[0, 0, -4.9]}>

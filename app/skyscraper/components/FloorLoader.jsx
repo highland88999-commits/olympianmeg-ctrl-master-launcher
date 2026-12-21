@@ -33,6 +33,7 @@ export default function FloorLoader({ currentFloor, setCurrentFloor, isMobile })
 
     useEffect(() => {
         if (currentFloor === 0) return; // Floor 0 is handled by Exterior.jsx
+        if (currentFloor === 4) return; // Floor 4 is a DOM game — page overlay owns it (a <div> inside the R3F Canvas cannot render, and it had no exit)
 
         let isMounted = true;
         setFloorComponent(null);
@@ -51,7 +52,7 @@ export default function FloorLoader({ currentFloor, setCurrentFloor, isMobile })
         return () => { isMounted = false; };
     }, [currentFloor]);
 
-    if (currentFloor === 0) return null;
+    if (currentFloor === 0 || currentFloor === 4) return null;
     
     // Failsafe Triggered
     if (hasError) return <UnderConstructionFloor floorNum={currentFloor} />;
