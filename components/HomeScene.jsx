@@ -114,7 +114,7 @@ import PlanetBeacon from './PlanetBeacon';
 import { sunColorScale, AMBIENT_FLOOR } from '../lib/glow-distance';
 import { venusPortPlatformPosition } from './ships/VenusPort';
 import HubTouchGlow, { dispatchHubTouch } from './hub/HubTouchGlow';
-import { HUB_SPAWN_POS, HUB_SPAWN_LOOKAT, ORBIT_LOCK_SPIN, hubOrbitState, rotateAboutHub, hubNormalStick, orbitLockBrokenBy, nearestPortWithin } from '../lib/hub-spawn-orbit';
+import { HUB_SPAWN_POS, HUB_SPAWN_LOOKAT, ORBIT_LOCK_SPIN, hubOrbitState, rotateAboutHub, hubNormalStick, orbitLockBrokenBy, nearestPortWithin, SPAWN_LEVER_POS, SPAWN_LEVER_LABEL, spawnLeverAngle, spawnLeverStateLabel, pullSpawnLever } from '../lib/hub-spawn-orbit';
 import { spacePortPlatformPosition } from '../lib/ships/venus-port';
 import { ORBIT_CENTER as HUB_CENTER } from '../lib/god-orbits';
 
@@ -126,6 +126,89 @@ function OrbitPortsGroup({ children }) {
       <group ref={ref}>
         <group position={[-HUB_CENTER.x, -HUB_CENTER.y, -HUB_CENTER.z]}>{children}</group>
       </group>
+    </group>
+  );
+}
+
+// SPAWN LEVER (Merlin Dec 20 2026): physical lever at the hub spawn
+// point, ahead-right-below the spawn camera, riding the orbit group
+// with the Venus ports. Down + green = ORBIT LOCKED (the entry
+// state: just off the hub, facing centre, Venus Port 1); up + amber
+// = FREE ROAM. Tap pulls it either way — same shared lock the first
+// joystick input breaks and the RE-LOCK orb restores near a port.
+function SpawnLever() {
+  const armRef = useRef();
+  const knobRef = useRef();
+  const [locked, setLocked] = useState(hubOrbitState.locked);
+  useEffect(() => {
+    const onOrbit = (e) => setLocked(!!(e.detail && e.detail.locked));
+    window.addEventListener('olympus:orbit-lock', onOrbit);
+    return () => window.removeEventListener('olympus:orbit-lock', onOrbit);
+  }, []);
+  useFrame((state, delta) => {
+    const target = spawnLeverAngle(hubOrbitState.locked);
+    if (armRef.current) {
+      const cur = armRef.current.rotation.z;
+      armRef.current.rotation.z = cur + (target - cur) * Math.min(1, delta * 7);
+    }
+    if (knobRef.current) {
+      const pulse = 1.6 + Math.sin(state.clock.elapsedTime * 2.4) * 0.5;
+      knobRef.current.emissiveIntensity = pulse;
+    }
+  });
+  const pull = (e) => {
+    if (e.delta > 10) return; // drag-look, not a tap
+    e.stopPropagation();
+    if (e.point) dispatchHubTouch(e.point);
+    const nowLocked = pullSpawnLever();
+    setLocked(nowLocked);
+    window.dispatchEvent(new CustomEvent('olympus:orbit-lock', {
+      detail: { locked: nowLocked, nearPort: null },
+    }));
+  };
+  const knobColor = locked ? '#34d399' : '#fbbf24';
+  return (
+    <group position={SPAWN_LEVER_POS}>
+      {/* pedestal + slot plate */}
+      <mesh position={[0, -7, 0]}>
+        <cylinderGeometry args={[4.6, 6.2, 5, 24]} />
+        <meshStandardMaterial color="#1c2433" metalness={0.85} roughness={0.3} emissive="#0b2a3a" emissiveIntensity={0.7} />
+      </mesh>
+      <mesh position={[0, -4.2, 0]}>
+        <boxGeometry args={[3.2, 1.6, 9]} />
+        <meshStandardMaterial color="#2b3648" metalness={0.9} roughness={0.25} emissive="#123" emissiveIntensity={0.6} />
+      </mesh>
+      {/* glowing state ring on the pedestal */}
+      <mesh position={[0, -4.4, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[5.4, 0.32, 10, 40]} />
+        <meshStandardMaterial color={knobColor} emissive={knobColor} emissiveIntensity={2.2} toneMapped={false} />
+      </mesh>
+      {/* the arm: pivots at the slot, knob on top */}
+      <group ref={armRef} position={[0, -3.6, 0]} rotation={[0, 0, spawnLeverAngle(true)]}>
+        <mesh position={[0, 5.2, 0]}>
+          <cylinderGeometry args={[0.55, 0.7, 10.4, 14]} />
+          <meshStandardMaterial color="#c7d2e0" metalness={0.95} roughness={0.18} />
+        </mesh>
+        <mesh position={[0, 11.2, 0]}>
+          <sphereGeometry args={[2.15, 24, 18]} />
+          <meshStandardMaterial ref={knobRef} color={knobColor} emissive={knobColor} emissiveIntensity={1.8} toneMapped={false} roughness={0.25} />
+        </mesh>
+      </group>
+      {/* generous invisible tap target */}
+      <mesh onClick={pull}>
+        <sphereGeometry args={[10, 12, 10]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+      <Billboard position={[0, 17.5, 0]}>
+        <VanGoghText fontSize={2.6} color="#ffe9b0" letterSpacing={0.22} fontWeight="bold">
+          {SPAWN_LEVER_LABEL}
+        </VanGoghText>
+      </Billboard>
+      <Billboard position={[0, 13.8, 0]}>
+        <VanGoghText fontSize={1.7} color={knobColor} letterSpacing={0.3} fontWeight="bold">
+          {spawnLeverStateLabel(locked)}
+        </VanGoghText>
+      </Billboard>
     </group>
   );
 }
@@ -2937,6 +3020,7 @@ function HubScene({
                   <VenusPort key={`space-port-${i}`} anchor={spacePortAnchor(i)} index={i} />
                 ))}
                 <ShipsDock mountedShip={mountedShip} onRequestExit={onRequestShipExit} onBoardShip={onBoardShip} onInteriorReady={onShipInteriorReady} />
+                <SpawnLever />
               </OrbitPortsGroup>
             )}
             <HubTouchGlow />
