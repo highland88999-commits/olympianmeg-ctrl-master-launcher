@@ -24,8 +24,11 @@ test('orbit rotation keeps radius, moves angle', () => {
   assert.notEqual(q.x, p.x);
 });
 
-test('normal stick flipped, ship/bike signs unchanged', () => {
-  assert.deepEqual(hubNormalStick(1, -1), { moveX: -1, moveY: 1 });
+test('normal stick true, ship/bike signs unchanged', () => {
+  // Merlin Dec 20 night: hub directions all inverted — the old
+  // both-channels flip WAS the inversion. Raw channels are true.
+  assert.deepEqual(hubNormalStick(1, -1), { moveX: 1, moveY: -1 });
+  assert.deepEqual(hubNormalStick(-1, 1), { moveX: -1, moveY: 1 });
   // ship interior mapping untouched
   assert.deepEqual(flightAxisMove({ moveX: 1, moveY: -1, axis: 'horizontal' }), { forward: 1, strafe: 1, climb: 0 });
   assert.equal(bikeAxisInput({ moveX: 1, moveY: -1 }).steer, 1);
