@@ -3,17 +3,31 @@
 // is usable anywhere). The Rider's world, Hades, and Hell all render
 // THIS component — no world keeps its own copy of the effect.
 //
-// THE FIRE + PULL SPLIT (Merlin, Dec 5 ~19:43): the effect has two
-// phases, carried on the payload as `phase`.
-//   phase 'wrap' (the FIRE): the chain extends link by link to its
-//     target and coils around it — and HOLDS there. Coil only: no
-//     flame shell, no ash, no burst light. The wrap stays on screen
-//     until the pull ends it.
-//   phase 'burn' (the PULL): the flame shell flows OUTWARD around
-//     the coil and dies away with the ash (~3.4 s total) — the enemy
-//     is sent to the Lake of Fire and turned to ash at the same
-//     moment the pull fires (the hook runs the aftermath in the same
-//     tick it raises this phase).
+// PERMANENT + ENDLESS, 300 m, WRAP / BURN / RETRACT (Merlin,
+// Dec 22, 2026): the chain extends whatever distance is needed
+// (up to 300 m), wraps its target exactly 3 turns, compresses
+// tight and holds; on the pull the wrapped end burns with
+// character — sparks and ash at the target — the coil burns away,
+// and the rest of the chain RETRACTS back to the player and is
+// gone. It never stays stuck out (the footage bug this fixes: the
+// old effect rendered the full line + coil statically, forever).
+// The timing/shape law is chainThrowPlan(distanceM) in
+// lib/ghost-rider/chain.js, carried on the payload as `plan`
+// (recomputed from the throw distance for old payloads).
+//
+// THE FIRE + PULL SPLIT (Merlin, Dec 5 ~19:43): two phases.
+//   phase 'wrap' (the FIRE): links appear progressively from the
+//     player to the target (link count scaled by distance,
+//     alternating link planes like a real chain), the coil winds
+//     exactly 3 turns around the target, compresses tight, and
+//     HOLDS. No flame, no sparks, no ash — nothing burns yet.
+//   phase 'burn' (the PULL): the wrapped end burns — bright
+//     sparks and ash at the target, flame shell around the coil —
+//     the coil burns away link by link, and the line of links
+//     retracts: links vanish from the target end back toward the
+//     player until none are left. The enemy is sent to the Lake
+//     of Fire and turned to ash at the same moment the pull fires
+//     (the hook runs the aftermath in the same tick).
 // A payload with no phase reads as 'burn' (the old single-act shape).
 //
 // The links wear the hot-metal wrap (lib/textures/hot-metal.js);
@@ -23,14 +37,23 @@
 // is in flight.
 //
 // Props: { chainFx, reduced } — chainFx is the throw payload
-// { from: {x,z}, to: {x,z}, targets: [{x,z}], atMs, phase }.
-// `reduced` halves the ash motes (low-motion / low-end devices).
+// { from: {x,z}, to: {x,z}, targets: [{x,z}], distanceM, plan,
+// atMs, phase }. `reduced` halves the ash motes (and sparks).
 
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useHotMetalTexture, makeHotMetalMaterial, scrollHotMetal } from '@/lib/textures/hot-metal';
 import { useFireTexture, makeChainFlameMaterial, scrollFire, chainFlameShell } from '@/lib/textures/fire';
+import { chainThrowPlan, CHAIN_WRAP_TURNS } from '@/lib/ghost-rider/chain';
+
+const COIL_LINKS_PER_TURN = 12;
+const COIL_LINK_COUNT = COIL_LINKS_PER_TURN * CHAIN_WRAP_TURNS; // 36
+const COIL_RADIUS_LOOSE = 0.95;
+const COIL_RADIUS_TIGHT = 0.58;
+
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+const lerp = (a, b, t) => a + (b - a) * t;
 
 export function ChainFx({ chainFx, reduced }) {
   const startRef = useRef(null);
@@ -38,14 +61,14 @@ export function ChainFx({ chainFx, reduced }) {
   const groupRef = useRef(null);
   const ashRef = useRef(null);
   const burstRefs = useRef([]);
+  const extendRefs = useRef([]);
+  const coilRefs = useRef([]);
+  const sparkRefs = useRef([]);
   const hotMetalTex = useHotMetalTexture();
   const fireTex = useFireTexture();
-  // The burn is the only phase with flame and ash. A payload with
-  // no phase is the old single-act shape — it reads as a burn.
+  // The burn is the only phase with flame, sparks and ash. A payload
+  // with no phase is the old single-act shape — it reads as a burn.
   const burning = !chainFx || chainFx.phase !== 'wrap';
-  // Thrown links wear the hot metal when it has landed (extend 0.5,
-  // coil 0.9 — the emissive each phase already carried); the burst
-  // cones wear the flame texture as a transparent shell.
   const extendChainMat = useMemo(
     () => (hotMetalTex ? makeHotMetalMaterial(THREE, hotMetalTex, { emissiveIntensity: 0.5 }) : null),
     [hotMetalTex],
@@ -60,15 +83,85 @@ export function ChainFx({ chainFx, reduced }) {
   );
   useEffect(() => {
     startRef.current = null;
-  }, [chainFx && chainFx.atMs]);
+  }, [chainFx && chainFx.atMs, chainFx && chainFx.phase]);
   // One chain per target: `targets` is the throw's victim list
-  // (1 — one chain, one enemy); a lone `to` is the level-0
-  // shape, kept for back-compat.
+  // (1 — one chain, one enemy); a lone `to` is the old shape.
   const targets = useMemo(() => {
     if (!chainFx) return [];
     if (Array.isArray(chainFx.targets) && chainFx.targets.length > 0) return chainFx.targets;
     return chainFx.to ? [chainFx.to] : [];
   }, [chainFx]);
+  const from = (chainFx && chainFx.from) || { x: 0, z: 0 };
+
+  // Per-target throw geometry: the plan, the line of links (count
+  // scaled by distance, oriented along the throw, alternating
+  // planes like real chain links), the 3-turn coil, sparks + ash.
+  const chains = useMemo(() => {
+    let extendIdx = 0;
+    let coilIdx = 0;
+    let sparkIdx = 0;
+    return targets.map((to, ti) => {
+      const dx = to.x - from.x;
+      const dz = to.z - from.z;
+      const dist = Math.hypot(dx, dz);
+      const plan = (chainFx && chainFx.plan && ti === 0)
+        ? chainFx.plan
+        : chainThrowPlan(dist);
+      const yaw = Math.atan2(dx, dz);
+      const arc = Math.min(1.2, dist * 0.02);
+      const extendLinks = [];
+      for (let i = 0; i < plan.linkCount; i += 1) {
+        const f = plan.linkCount === 1 ? 1 : i / (plan.linkCount - 1);
+        extendLinks.push({
+          flat: extendIdx,
+          x: from.x + dx * f,
+          y: 1.4 + Math.sin(f * Math.PI) * arc,
+          z: from.z + dz * f,
+          // Alternating link planes, long axis along the throw:
+          // even links stand in the throw/vertical plane, odd links
+          // lie in the throw/horizontal plane, like a real chain.
+          rot: i % 2 === 0
+            ? [0, yaw, Math.PI / 2]
+            : [Math.PI / 2, yaw, Math.PI / 2],
+          key: `x${ti}-${i}`,
+        });
+        extendIdx += 1;
+      }
+      // The coil starts on the player side and winds exactly
+      // CHAIN_WRAP_TURNS (3) turns up the target.
+      const a0 = Math.atan2(from.z - to.z, from.x - to.x);
+      const coilLinks = [];
+      for (let i = 0; i < COIL_LINK_COUNT; i += 1) {
+        coilLinks.push({
+          flat: coilIdx,
+          angle: a0 + (i / COIL_LINKS_PER_TURN) * Math.PI * 2,
+          yBase: 0.35 + (i / (COIL_LINK_COUNT - 1)) * 1.6,
+          rot: [Math.PI / 2 + (i % 2) * 0.9, 0, -(a0 + (i / COIL_LINKS_PER_TURN) * Math.PI * 2)],
+          key: `c${ti}-${i}`,
+        });
+        coilIdx += 1;
+      }
+      const sparks = [];
+      for (let i = 0; i < (reduced ? 24 : 48); i += 1) {
+        const a = Math.random() * Math.PI * 2;
+        sparks.push({
+          flat: sparkIdx,
+          dx: Math.cos(a),
+          dz: Math.sin(a),
+          speed: 0.7 + Math.random() * 1.8,
+          up: 1.2 + Math.random() * 2.2,
+          phase: Math.random(),
+          rate: 1.6 + Math.random() * 1.8,
+          key: `s${ti}-${i}`,
+        });
+        sparkIdx += 1;
+      }
+      return { to, dist, plan, extendLinks, coilLinks, sparks };
+    });
+    // from/targets derive from chainFx; atMs keys a fresh throw.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chainFx && chainFx.atMs, targets, reduced]);
+
   const ashSeeds = useMemo(() => {
     const arr = [];
     for (const t of targets) {
@@ -82,28 +175,102 @@ export function ChainFx({ chainFx, reduced }) {
       }
     }
     return arr;
-  }, [chainFx && chainFx.atMs, targets]);
+  }, [chainFx && chainFx.atMs, targets, reduced]);
+
   useFrame((state, dtRaw) => {
     if (!chainFx || !groupRef.current) return;
-    // WRAP phase: the coil holds still — no flame, no ash, nothing
-    // burns until the pull. The frame loop only scrolls the metal.
-    if (!burning) {
-      if (extendChainMat) scrollHotMetal(extendChainMat, Math.min(dtRaw, 0.05), state.clock.elapsedTime);
-      if (coilChainMat) scrollHotMetal(coilChainMat, Math.min(dtRaw, 0.05), state.clock.elapsedTime);
-      return;
-    }
     const t = state.clock.elapsedTime;
     if (startRef.current == null) startRef.current = t;
-    const age = t - startRef.current;
+    const age = Math.max(0, t - startRef.current);
     const dt = Math.min(dtRaw, 0.05);
-    if (burstLightRef.current) {
-      burstLightRef.current.intensity = age >= 1.4 && age < 2.4
-        ? 70 * (1 - (age - 1.4) / 1.0)
-        : 0;
+    if (extendChainMat) scrollHotMetal(extendChainMat, dt, t);
+    if (coilChainMat) scrollHotMetal(coilChainMat, dt, t);
+
+    for (const chain of chains) {
+      const { plan, to } = chain;
+      const extendS = plan.extendMs / 1000;
+      const wrapS = plan.wrapMs / 1000;
+      const compressS = plan.compressMs / 1000;
+      const burnS = plan.burnTipMs / 1000;
+      const retractS = plan.retractMs / 1000;
+
+      if (!burning) {
+        // FIRE: extend progressively player → target, wind the
+        // 3-turn coil, compress tight, then hold.
+        const extendP = clamp01(age / extendS);
+        const extendVisible = Math.floor(extendP * chain.extendLinks.length);
+        chain.extendLinks.forEach((l, i) => {
+          const m = extendRefs.current[l.flat];
+          if (m) m.visible = i < extendVisible;
+        });
+        const wrapP = clamp01((age - extendS) / wrapS);
+        const coilVisible = Math.floor(wrapP * chain.coilLinks.length);
+        const compressP = clamp01((age - extendS - wrapS) / compressS);
+        const eased = compressP * compressP * (3 - 2 * compressP);
+        const radius = lerp(COIL_RADIUS_LOOSE, COIL_RADIUS_TIGHT, eased);
+        chain.coilLinks.forEach((l, i) => {
+          const m = coilRefs.current[l.flat];
+          if (!m) return;
+          m.visible = i < coilVisible;
+          m.position.set(
+            to.x + Math.cos(l.angle) * radius,
+            lerp(l.yBase, 1.15 + (l.yBase - 1.15) * 0.72, eased),
+            to.z + Math.sin(l.angle) * radius,
+          );
+        });
+      } else {
+        // PULL: the wrapped end burns (sparks + ash), the coil
+        // burns away from its tip, and the line retracts — links
+        // vanish from the target end back toward the player.
+        const burnP = clamp01(age / burnS);
+        const coilAlive = Math.floor((1 - burnP) * chain.coilLinks.length);
+        chain.coilLinks.forEach((l, i) => {
+          const m = coilRefs.current[l.flat];
+          if (!m) return;
+          m.visible = i < coilAlive;
+          m.position.set(
+            to.x + Math.cos(l.angle) * COIL_RADIUS_TIGHT,
+            1.15 + (l.yBase - 1.15) * 0.72,
+            to.z + Math.sin(l.angle) * COIL_RADIUS_TIGHT,
+          );
+        });
+        // Retract overlaps the tail of the burn, so the chain is
+        // already pulling home as the last coil link burns away.
+        const retractP = clamp01((age - burnS * 0.55) / retractS);
+        const extendAlive = Math.floor((1 - retractP) * chain.extendLinks.length);
+        chain.extendLinks.forEach((l, i) => {
+          const m = extendRefs.current[l.flat];
+          if (m) m.visible = i < extendAlive;
+        });
+        // Sparks: bright motes bursting off the burning wrapped
+        // end while it burns, dying with it.
+        chain.sparks.forEach((s) => {
+          const m = sparkRefs.current[s.flat];
+          if (!m) return;
+          if (burnP >= 1) { m.visible = false; return; }
+          const life = (age * s.rate + s.phase) % 1;
+          m.visible = true;
+          m.position.set(
+            to.x + s.dx * s.speed * life,
+            1.15 + s.up * life - 2.4 * life * life,
+            to.z + s.dz * s.speed * life,
+          );
+          if (m.material) m.material.opacity = (1 - life) * (1 - burnP * 0.6);
+        });
+      }
     }
-    // The flame shell flows OUTWARD around the coiled chain during
-    // the burst, then dies away with the ash — never an opaque coat.
-    const shell = chainFlameShell(age);
+
+    if (!burning) return;
+    // Flame shell + burst light, mapped onto the burn/retract
+    // timeline (shell expands while the tip burns, dies as the
+    // chain retracts).
+    const plan0 = chains.length > 0 ? chains[0].plan : chainThrowPlan(0);
+    const burnS = plan0.burnTipMs / 1000;
+    const retractS = plan0.retractMs / 1000;
+    const burnP = clamp01(age / burnS);
+    const retractP = clamp01((age - burnS * 0.55) / retractS);
+    const shellAge = age <= burnS ? 1.4 + burnP * 1.0 : 2.4 + retractP * 1.0;
+    const shell = chainFlameShell(shellAge);
     burstRefs.current.forEach((g) => {
       if (g) g.scale.setScalar(shell.scale);
     });
@@ -111,10 +278,11 @@ export function ChainFx({ chainFx, reduced }) {
       scrollFire(flameMat, dt, t);
       flameMat.opacity *= shell.fade;
     }
-    if (extendChainMat) scrollHotMetal(extendChainMat, dt, t);
-    if (coilChainMat) scrollHotMetal(coilChainMat, dt, t);
+    if (burstLightRef.current) {
+      burstLightRef.current.intensity = burnP < 1 ? 70 * (1 - burnP * 0.7) : 0;
+    }
     if (ashRef.current) {
-      const p = Math.min(1, Math.max(0, (age - 2.4) / 1.0));
+      const p = clamp01((age - burnS * 0.35) / (burnS + retractS * 0.5));
       ashRef.current.children.forEach((m, i) => {
         const s = ashSeeds[i];
         if (!s) return;
@@ -123,34 +291,8 @@ export function ChainFx({ chainFx, reduced }) {
       });
     }
   });
+
   if (!chainFx) return null;
-  const from = chainFx.from || { x: 0, z: 0 };
-  // Link positions for the extend phase: 14 links along each throw.
-  const extendLinks = [];
-  targets.forEach((to, ti) => {
-    for (let i = 0; i < 14; i += 1) {
-      const f = i / 13;
-      extendLinks.push({
-        x: from.x + (to.x - from.x) * f,
-        z: from.z + (to.z - from.z) * f,
-        key: `${ti}-${i}`,
-      });
-    }
-  });
-  // Helix for the coil phase: 10 links spiralling around each target.
-  const coilLinks = [];
-  targets.forEach((to, ti) => {
-    for (let i = 0; i < 10; i += 1) {
-      const a = i * 0.9;
-      coilLinks.push({
-        x: to.x + Math.cos(a) * 0.9,
-        z: to.z + Math.sin(a) * 0.9,
-        y: 0.4 + i * 0.2,
-        rot: a,
-        key: `${ti}-${i}`,
-      });
-    }
-  });
   const burstCones = [
     { x: 0, z: 0, s: 1 },
     { x: 0.7, z: 0.4, s: 0.8 },
@@ -160,34 +302,57 @@ export function ChainFx({ chainFx, reduced }) {
   ];
   return (
     <group ref={groupRef}>
-      {/* Extend: the chain flies link by link from the walker to
-          the target (0.6 s — a blink, so the full line reads as the
-          throw), then it coils. */}
+      {/* Extend / retract line: small oval links along the throw.
+          They appear progressively player → target on the fire,
+          and vanish target → player as the chain retracts on the
+          pull (visibility is driven in useFrame; they start
+          hidden so the full line never flashes in). */}
       <group>
-        {extendLinks.map((l) => (
-          <mesh key={l.key} position={[l.x, 1.5, l.z]} rotation={[0.4, 0.2, 1.1]} material={extendChainMat || undefined}>
-            <torusGeometry args={[0.22, 0.07, 6, 12]} />
+        {chains.flatMap((chain) => chain.extendLinks.map((l) => (
+          <mesh
+            key={l.key}
+            ref={(m) => { extendRefs.current[l.flat] = m; }}
+            position={[l.x, l.y, l.z]}
+            rotation={l.rot}
+            scale={[1, 1.35, 1]}
+            visible={false}
+            material={extendChainMat || undefined}
+          >
+            <torusGeometry args={[0.16, 0.045, 6, 10]} />
             {!extendChainMat && (
               <meshStandardMaterial color="#3a3a40" metalness={0.8} roughness={0.4} emissive="#ff5a00" emissiveIntensity={0.5} />
             )}
           </mesh>
-        ))}
+        )))}
       </group>
-      {/* Coil: the helix around the target. In the wrap phase this
-          is the whole effect — the chain holds its enemy, unburned,
-          until the pull. */}
+      {/* Coil: the helix around the target — exactly 3 turns,
+          winding on, then compressing tight. In the wrap phase
+          this holds its enemy, unburned, until the pull; in the
+          burn phase it burns away from the wrapped tip. */}
       <group position={[0, 0, 0]}>
-        {coilLinks.map((l) => (
-          <mesh key={l.key} position={[l.x, l.y, l.z]} rotation={[Math.PI / 2, 0, l.rot]} material={coilChainMat || undefined}>
-            <torusGeometry args={[0.22, 0.07, 6, 12]} />
+        {chains.flatMap((chain) => chain.coilLinks.map((l) => (
+          <mesh
+            key={l.key}
+            ref={(m) => { coilRefs.current[l.flat] = m; }}
+            position={[
+              chain.to.x + Math.cos(l.angle) * COIL_RADIUS_LOOSE,
+              l.yBase,
+              chain.to.z + Math.sin(l.angle) * COIL_RADIUS_LOOSE,
+            ]}
+            rotation={l.rot}
+            scale={[1, 1.35, 1]}
+            visible={false}
+            material={coilChainMat || undefined}
+          >
+            <torusGeometry args={[0.16, 0.045, 6, 10]} />
             {!coilChainMat && (
               <meshStandardMaterial color="#3a3a40" metalness={0.8} roughness={0.4} emissive="#ff5a00" emissiveIntensity={0.9} />
             )}
           </mesh>
-        ))}
+        )))}
       </group>
-      {/* Flame burst + ash: the BURN phase only. Nothing flames
-          while the chain merely holds its enemy. */}
+      {/* Flame burst, sparks + ash: the BURN phase only. Nothing
+          flames while the chain merely holds its enemy. */}
       {burning && (
         <>
           {/* Flame burst: expanding emissive cones + one flashing light
@@ -206,6 +371,27 @@ export function ChainFx({ chainFx, reduced }) {
               {ti === 0 && <pointLight ref={burstLightRef} position={[0, 2.5, 0]} color="#ff7a1a" intensity={0} distance={26} />}
             </group>
           ))}
+          {/* Sparks: small bright motes bursting off the burning
+              wrapped end (positions/opacity driven in useFrame). */}
+          <group>
+            {chains.flatMap((chain) => chain.sparks.map((s, i) => (
+              <mesh
+                key={s.key}
+                ref={(m) => { sparkRefs.current[s.flat] = m; }}
+                position={[chain.to.x, 1.15, chain.to.z]}
+                visible={false}
+              >
+                <sphereGeometry args={[0.035, 6, 6]} />
+                <meshBasicMaterial
+                  color={i % 2 === 0 ? '#ffd27a' : '#ff7a1a'}
+                  transparent
+                  opacity={0}
+                  blending={THREE.AdditiveBlending}
+                  depthWrite={false}
+                />
+              </mesh>
+            )))}
+          </group>
           {/* Ash: dark motes falling where each target stood. */}
           <group ref={ashRef} position={[0, 0, 0]}>
             {ashSeeds.map((s, i) => (

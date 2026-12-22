@@ -14,7 +14,9 @@
 //   * artForArch returns undefined for unknown keys — NO Hades fallback
 //   * the wire-ins are really in all 13 scene files (source-level)
 //   * the Cerberus door HAS art (map entry + a Cerberus arch renders it)
-//   * the verified arch inventory: 62 instances across the 13 realms
+//   * the verified arch inventory: 63 instances across the 13 realms
+//     (the 63rd, Hell's Skyscraper Hub arch, Dec 22, 2026, has no
+//     doorway graphic by design — plain glow disc, label readable)
 //   * the ghost-rider copper scrolls UPWARD (scrollGhostRiderArch:
 //     offset.y falls, wrapped to [0, 1), the fire helper's shape)
 //   * ORIGINAL ONLY — no Mortal Kombat strings anywhere in the new code
@@ -81,7 +83,7 @@ const EXPECTED = {
   'nether-realm': ['styx', 'cerberus', 'medusa', 'persephone', 'afterlife', 'erebus', 'zeus-v-hades'],
   helheim: ['persephone', 'erebus', 'nether-realm', 'styx', 'cerberus'],
   yomi: ['afterlife', 'sanctuary', 'nether-realm', 'styx', 'zeus-v-hades'],
-  hell: ['nether-realm', 'styx', 'cerberus', 'erebus', 'zeus-v-hades', 'ghost-rider'],
+  hell: ['nether-realm', 'styx', 'cerberus', 'erebus', 'zeus-v-hades', 'ghost-rider', 'skyscraper'],
   naraka: ['styx', 'nether-realm', 'afterlife', 'sanctuary'],
   diyu: ['nether-realm', 'styx', 'cerberus', 'persephone', 'afterlife'],
   annwn: ['persephone', 'afterlife', 'nether-realm', 'styx', 'cerberus'],
@@ -99,8 +101,10 @@ const EXPECTED = {
 // brushed-metal texture Merlin ordered — so the map is complete at
 // 10 and no arch keeps the plain glow disc for lack of art.
 t('ARCH_GRAPHICS lists 10 destinations', Object.keys(ARCH_GRAPHICS).length === 10);
-const allKeys = [...new Set(Object.values(EXPECTED).flat())];
-t('the 10 distinct arch destinations are the 10 map keys',
+// Distinct destinations with doorway art: 10. Hell's Skyscraper
+// Hub arch is the 11th destination and keeps the plain glow disc.
+const allKeys = [...new Set(Object.values(EXPECTED).flat())].filter((k) => k !== 'skyscraper');
+t('the 10 distinct graphic arch destinations are the 10 map keys',
   allKeys.length === 10 && allKeys.every((k) => ARCH_GRAPHICS[k]));
 t("ghost-rider has a graphic (the copper doorway art)",
   ARCH_GRAPHICS['ghost-rider'] === '/art/arches/ghost-rider.jpg'
@@ -146,7 +150,7 @@ t('artForArch returns undefined for an unknown key (no Hades fallback)',
 t('artForArch returns undefined for an empty key',
   artForArch('') === undefined);
 
-/* --- verified arch inventory: 62 instances, 10 destinations --- */
+/* --- verified arch inventory: 63 instances, 10 graphic destinations --- */
 let total = 0;
 for (const [realm, portals] of Object.entries(REALMS)) {
   const keys = portals.map((p) => p.key);
@@ -155,13 +159,20 @@ for (const [realm, portals] of Object.entries(REALMS)) {
     && EXPECTED[realm].every((k) => keys.includes(k)));
   for (const k of keys) {
     // Every arch has a graphic — ghost-rider's copper landed Dec 6,
-    // 2026, so no exemption remains.
-    t(`${realm}: arch '${k}' has an arch graphic`,
-      typeof ARCH_GRAPHICS[k] === 'string');
+    // 2026 — except Hell's Skyscraper Hub arch (Dec 22, 2026),
+    // which keeps the plain glow disc by design (unknown keys are
+    // absent from the map; no wrong image on a doorway).
+    if (k === 'skyscraper') {
+      t(`${realm}: arch 'skyscraper' keeps the plain glow disc (no graphic)`,
+        artForArch(k) === undefined);
+    } else {
+      t(`${realm}: arch '${k}' has an arch graphic`,
+        typeof ARCH_GRAPHICS[k] === 'string');
+    }
   }
   total += keys.length;
 }
-t('62 arch instances total across the 13 realms', total === 62);
+t('63 arch instances total across the 13 realms', total === 63);
 
 /* --- wire-ins are really in all 13 scene files --- */
 for (const realm of Object.keys(REALMS)) {

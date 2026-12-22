@@ -44,6 +44,7 @@
 //     so unconverted callers keep compiling while they are swept.
 
 import { useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import WalkJoystick from '@/components/world/WalkJoystick';
 import CharacterPicker from '@/components/characters/CharacterPicker';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
@@ -60,6 +61,17 @@ import {
 } from '@/lib/world/controls-core';
 import { UNIVERSAL_INFO_FADE_MS } from '@/lib/world/universal-controls';
 import { GRAPPLE_EVENTS, GRAPPLE_ORB, grappleOrbTap, grappleStateAfter } from '@/lib/world/grapple';
+
+// Streaming drones follow the user in every 3D world (Merlin,
+// Dec 22 2026) — mounted here so every core realm gets them.
+// Dynamic + ssr:false: the overlay's own small canvas (and three)
+// never loads on pages that don't render the core, and exempt
+// hosts opt out with hideStreamingDrones (Mars 2; the hub flies
+// its world-space DroneSwarm instead).
+const StreamingDronesOverlay = dynamic(
+  () => import('@/components/drones/StreamingDronesOverlay'),
+  { ssr: false, loading: () => null },
+);
 
 export default function ControlsCore({
   world,
@@ -81,6 +93,7 @@ export default function ControlsCore({
   onGrapple = undefined,
   onCharacterPick = undefined,
   hideCharacterPicker = false,
+  hideStreamingDrones = false,
   columnBottom,
   joystickBg = undefined,
   topOffsetPx = 0,
@@ -235,6 +248,11 @@ export default function ControlsCore({
   return (
     <div aria-label="World controls"
       style={{ position: 'fixed', inset: 0, zIndex: 30, pointerEvents: 'none' }}>
+      {/* Streaming drones — screen-space formation around the
+          character, under every orb (zIndex 1), pointer-events
+          none. Default ON in 3D core realms. */}
+      {!hideStreamingDrones && <StreamingDronesOverlay />}
+
       {/* Joystick — FIXED bottom-left, never docked, never moves. */}
       {config.showJoystick && (
         <div style={{ position: 'absolute', left: JOYSTICK_HOME.left, bottom: `calc(${JOYSTICK_HOME.bottom}px + env(safe-area-inset-bottom))`, zIndex: 6, pointerEvents: 'auto' }}>

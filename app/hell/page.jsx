@@ -15,7 +15,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { useSceneContextGuard } from '@/components/SceneContextGuard';
 import { useVortexTravel } from '@/components/VortexTravel';
-import { useRealmInfoFade } from '@/components/useRealmInfoFade';
 import { RealmLifeLine } from '@/components/RealmLifeLine';
 import { HellScene } from './world3d';
 import { makeWorld, PORTALS, RIVER, SPAWN } from '@/lib/hell/world';
@@ -32,7 +31,7 @@ import {
   writePendingReconcile,
 } from '@/lib/afterlife/souls';
 import { FORGE_AETHER_DAILY_CAP, forgeRateText } from '@/lib/afterlife/forge';
-import { chainStatus, formatCooldown, LAKE_RESPAWN, consumeLakeLanding } from '@/lib/ghost-rider/chain';
+import { LAKE_RESPAWN, consumeLakeLanding } from '@/lib/ghost-rider/chain';
 import { FERRY_FARE_GOLD, ferryLanding } from '@/lib/afterlife/ferry';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): bespoke stick deleted
@@ -83,7 +82,6 @@ export default function HellPage() {
   const regionRef = useRef(region);
   const [touchUI, setTouchUI] = useState(false);
   const [reduced, setReduced] = useState(false);
-  const { infoHidden, fadeInfo, restoreInfo, infoStyle } = useRealmInfoFade({ reduced, autoFadeMs: 7000 });
 
   // THE SPINE (Merlin, Nov 15 ~02:15, tranche 1): souls are the
   // underworld currency. souls is null until the ledger answers;
@@ -104,19 +102,12 @@ export default function HellPage() {
   // is the third world to mount it. The shades are the targets: the
   // law says an incinerated NPC joins the lake roamers, and these
   // shades already roam the lake. The chain is read from the local
-  // pack (Hell has no sign-in here). FIRE wraps one shade (10
-  // charges an hour); PULL sends it to the Lake of Fire and to ash
-  // at the same moment.
+  // pack (Hell has no sign-in here). FIRE wraps one shade
+  // (permanent, 300 m reach); PULL sends it to the Lake of Fire
+  // and to ash at the same moment.
   const pack = useBackpack();
   const chainItem = (pack.items || []).find((e) => e.kind === 'flaming-chain') || null;
-  // The chain's cooldown clock: one tick a second keeps the
-  // "cooling down, N min left" label honest.
-  const [nowTick, setNowTick] = useState(Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNowTick(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, []);
-  const chainLabel = chainItem ? chainStatus(chainItem, nowTick).label : null;
+  const chainLabel = chainItem ? '🔥 Flaming Chain — permanent, 300 m reach' : null;
   const hellShades = useMemo(() => makeWorld(1338).shades, []);
   const [burnedIds, setBurnedIds] = useState([]);
   const onChainHits = useCallback(async (found) => {
@@ -151,11 +142,11 @@ export default function HellPage() {
       return;
     }
     if (res.reason === 'cooldown') {
-      setNotice({ text: `The chain has no charges left — 10 charges return in ${formatCooldown(res.cooldownRemainingMs)}.`, tone: 'bad' });
+      setNotice({ text: 'The chain is permanent and endless — it never runs out.', tone: 'bad' });
       return;
     }
     if (res.reason === 'no-target') {
-      setNotice({ text: 'No shade in the chain’s reach — get within 20 m and face one.', tone: 'bad' });
+      setNotice({ text: 'No shade in the chain’s reach — face one within 300 m.', tone: 'bad' });
       return;
     }
     setNotice({ text: 'The chain will not burn right now.', tone: 'bad' });
@@ -540,7 +531,7 @@ export default function HellPage() {
   };
 
   return (
-    <main className="fixed inset-0 overflow-hidden bg-black text-white" style={{ touchAction: 'none' }} onPointerDown={fadeInfo}>
+    <main className="fixed inset-0 overflow-hidden bg-black text-white" style={{ touchAction: 'none' }}>
       {/* 3D world */}
       <div
         className="absolute inset-0"
@@ -577,39 +568,88 @@ export default function HellPage() {
         </Canvas>
       </div>
 
-      {/* touch controls: left stick walks, right side drag looks */}
-      <ControlsCore world="hell" onMove={(x, y) => { inputRef.current.strafe = x; inputRef.current.fwd = y; }}>
-        {((chainItem && wrapped) || region === 'The Lake of Fire' || (ferryZone && !guiding) || (guidable && !guiding)) && (
+      {/* Universal controls (Dec 21) + HUD de-overlap (Merlin,
+          Dec 22 footage): the old loose title block, top-left
+          leave/mute orbs and the duplicate info restore orb collided
+          with the core's search/message/INFO orbs and columns.
+          Now: realm info lives in the core's INFO overlay
+          (info/infoTitle), every hell orb lives inside the core's
+          REALM panel (children), and the only loose HUD left is a
+          small centred region pill below the top orbs plus the
+          notice pill — both capped clear of the side columns. */}
+      <ControlsCore
+        world="hell"
+        onMove={(x, y) => { inputRef.current.strafe = x; inputRef.current.fwd = y; }}
+        infoTitle="HELL"
+        info={(
           <>
-            {chainItem && wrapped && (
-              <OrbButton accent="#f87171" onClick={onPullChain}
-                ariaLabel="Pull the Chain — send the wrapped shade to the Lake of Fire and to ash" title="Pull the Chain — the wrapped shade goes to the Lake of Fire and to ash at the same moment">
-                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⛓️</span>
-                <OrbLabel>PULL</OrbLabel>
-              </OrbButton>
+            <p style={{ margin: '6px 0' }}>
+              Abandon all hope — the pit, the burning plain, and the frozen deep.
+            </p>
+            <p style={{ margin: '6px 0' }}>You are in: {region}</p>
+            {soulsLive && (
+              <p style={{ margin: '6px 0' }}>Souls carried: {souls ?? 0}</p>
             )}
-            {region === 'The Lake of Fire' && (
-              <OrbButton accent="#fb923c" onClick={castSoul} disabled={busy === 'forge'}
-                ariaLabel={`Cast a soul into the fire — ${forgeRateText()}`} title={`Cast a soul into the fire — ${forgeRateText()}`}>
-                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🔥</span>
-                <OrbLabel>FORGE</OrbLabel>
-              </OrbButton>
+            {chainLabel && (
+              <p style={{ margin: '6px 0' }}>{chainLabel}</p>
             )}
-            {ferryZone && !guiding && (
-              <OrbButton accent="#fcd34d" onClick={ferryCross} disabled={busy === 'ferry'}
-                ariaLabel={`Call Charon — cross for ${FERRY_FARE_GOLD} gold`} title={`Call Charon — cross for ${FERRY_FARE_GOLD} gold`}>
-                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⛴</span>
-                <OrbLabel>FERRY</OrbLabel>
-              </OrbButton>
-            )}
-            {guidable && !guiding && (
-              <OrbButton accent="#c4b5fd" onClick={startGuide}
-                ariaLabel="Guide this soul to rest" title="Guide this soul to rest">
-                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🕯</span>
-                <OrbLabel>GUIDE</OrbLabel>
-              </OrbButton>
-            )}
+            <p style={{ margin: '6px 0' }}>
+              {touchUI
+                ? 'Left stick to walk · drag the right side to look around · walk through a glowing arch to travel · step onto the dark Anti-Life disc to fall through'
+                : 'WASD or arrows to walk · drag to look around · Shift to run · walk through a glowing arch to travel · step onto the dark Anti-Life disc to fall through'}
+            </p>
+            <p style={{ margin: '6px 0' }}>
+              The Skyscraper Hub arch stands on the far side of The Pit, due north.
+            </p>
+            <p style={{ margin: '6px 0', fontSize: 11, letterSpacing: 1, opacity: 0.75 }}>
+              Sound effects by vinish.dev, CC BY 4.0
+            </p>
+            <RealmLifeLine realmKey="hell" />
           </>
+        )}
+      >
+        <OrbButton href="/" ariaLabel="Leave Hell" title="Leave Hell" accent="#ffffff">
+          <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>←</span>
+          <OrbLabel>LEAVE</OrbLabel>
+        </OrbButton>
+        <OrbButton onClick={toggleMute} ariaLabel={muted ? 'Unmute sound' : 'Mute sound'} title={muted ? 'Unmute sound' : 'Mute sound'} accent="#ffffff">
+          <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>{muted ? '🔇' : '🔊'}</span>
+          <OrbLabel>{muted ? 'UNMUTE' : 'MUTE'}</OrbLabel>
+        </OrbButton>
+        {chainItem && !wrapped && (
+          <OrbButton accent="#f87171" onClick={onFireChain}
+            ariaLabel="Fire the Chain — permanent, 300 m reach" title="Fire the Chain — permanent, 300 m reach — wraps the nearest shade">
+            <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🔥</span>
+            <OrbLabel>FIRE</OrbLabel>
+          </OrbButton>
+        )}
+        {chainItem && wrapped && (
+          <OrbButton accent="#f87171" onClick={onPullChain}
+            ariaLabel="Pull the Chain — send the wrapped shade to the Lake of Fire and to ash" title="Pull the Chain — the wrapped shade goes to the Lake of Fire and to ash at the same moment">
+            <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⛓️</span>
+            <OrbLabel>PULL</OrbLabel>
+          </OrbButton>
+        )}
+        {region === 'The Lake of Fire' && (
+          <OrbButton accent="#fb923c" onClick={castSoul} disabled={busy === 'forge'}
+            ariaLabel={`Cast a soul into the fire — ${forgeRateText()}`} title={`Cast a soul into the fire — ${forgeRateText()}`}>
+            <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🔥</span>
+            <OrbLabel>FORGE</OrbLabel>
+          </OrbButton>
+        )}
+        {ferryZone && !guiding && (
+          <OrbButton accent="#fcd34d" onClick={ferryCross} disabled={busy === 'ferry'}
+            ariaLabel={`Call Charon — cross for ${FERRY_FARE_GOLD} gold`} title={`Call Charon — cross for ${FERRY_FARE_GOLD} gold`}>
+            <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⛴</span>
+            <OrbLabel>FERRY</OrbLabel>
+          </OrbButton>
+        )}
+        {guidable && !guiding && (
+          <OrbButton accent="#c4b5fd" onClick={startGuide}
+            ariaLabel="Guide this soul to rest" title="Guide this soul to rest">
+            <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🕯</span>
+            <OrbLabel>GUIDE</OrbLabel>
+          </OrbButton>
         )}
       </ControlsCore>
       {touchUI && (
@@ -623,81 +663,25 @@ export default function HellPage() {
           />
       )}
 
-      {/* HUD — plain English, nothing overlaps anything else. The title
-          sits below the Leave button (pt-16); the hint sits above the
-          global radio bar (bottom-20); the stick sits above it too. */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col items-center px-4 pt-16 text-center" style={infoStyle} aria-hidden={infoHidden}>
-        <h1 className="text-2xl font-bold tracking-[0.3em] text-red-100 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
-          HELL
-        </h1>
-        <p className="mt-1 text-sm text-stone-300 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
-          Abandon all hope — the pit, the burning plain, and the frozen deep.
-        </p>
-        <p className="mt-1 text-sm font-semibold text-amber-200 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
-          You are in: {region}
-        </p>
-        {soulsLive && (
-          <p className="mt-1 text-sm text-violet-200 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
-            Souls carried: {souls ?? 0}
-          </p>
-        )}
-        {chainLabel && (
-          <p className="mt-1 text-sm text-orange-200 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
-            {chainLabel}
-          </p>
-        )}
-        <p className="mt-3 rounded-full bg-black/55 px-4 py-2 text-xs text-stone-200">
-          {touchUI
-            ? 'Left stick to walk · drag the right side to look around · walk through a glowing arch to travel · step onto the dark Anti-Life disc to fall through'
-            : 'WASD or arrows to walk · drag to look around · Shift to run · walk through a glowing arch to travel · step onto the dark Anti-Life disc to fall through'}
-        </p>
-        <p className="mt-1 text-[11px] tracking-wider text-stone-400 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
-          Sound effects by vinish.dev, CC BY 4.0
-        </p>
-        {/* The spine: one plain button per deed, only where the deed
-            lives. Forge at the Lake of Fire, Charon at the river, the
-            guide where a fading soul stands near. */}
-        {(region === 'The Lake of Fire' || ferryZone || guidable || guiding || chainItem) && (
-          <div className="pointer-events-auto mt-3 flex flex-row items-center justify-center gap-3">
-            {chainItem && !wrapped && (
-              <OrbButton accent="#f87171" onClick={onFireChain}
-                ariaLabel={`Fire the Chain — ${chainStatus(chainItem, nowTick).charges} charges left`} title={`Fire the Chain — ${chainStatus(chainItem, nowTick).charges} charges left — wraps the nearest shade within 20 m`}>
-                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🔥</span>
-                <OrbLabel>FIRE</OrbLabel>
-              </OrbButton>
-            )}
-            {guiding && (
-              <p className="rounded-full bg-black/55 px-4 py-2 text-xs text-violet-200">
-                Guiding a soul — walk it to the river bank…
-              </p>
-            )}
-          </div>
-        )}
-        {notice && (
-          <p className="mt-3 max-w-md rounded-full bg-black/55 px-4 py-2 text-xs text-stone-200">
-            {notice.text}
-          </p>
-        )}
-        <RealmLifeLine realmKey="hell" />
-      </div>
+      {/* Region pill — small, centred below the top orbs, capped
+          clear of the left/right columns, one line with ellipsis. */}
+      <p
+        role="status"
+        className="pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 truncate rounded-full bg-black/55 px-4 py-1.5 text-center text-xs font-semibold text-amber-200"
+        style={{ top: 148, maxWidth: 'min(320px, calc(100vw - 172px))' }}
+      >
+        You are in: {region}{guiding ? ' · guiding a soul to the river bank…' : ''}
+      </p>
 
-      <div className="absolute left-4 top-4 z-30 flex gap-2">
-        <OrbButton href="/" ariaLabel="Leave Hell" accent="#ffffff">
-          <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>←</span>
-        </OrbButton>
-        <OrbButton onClick={toggleMute} ariaLabel={muted ? 'Unmute sound' : 'Mute sound'} accent="#ffffff">
-          <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>{muted ? '🔇' : '🔊'}</span>
-        </OrbButton>
-      </div>
-
-      {/* Realm info restore — the faded HUD comes back with one tap. */}
-      {infoHidden && (
-        <OrbButton accent="#ffffff" ariaLabel="Show realm information"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={() => { sfxUi('hell-ui-tap'); restoreInfo(); }}
-          style={{ position: 'absolute', left: '50%', top: 64, transform: 'translateX(-50%)', zIndex: 30 }}>
-          <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>ⓘ</span>
-        </OrbButton>
+      {/* Notice pill — same column clearance, below the region pill. */}
+      {notice && (
+        <p
+          role="status"
+          className="pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 rounded-full bg-black/55 px-4 py-2 text-center text-xs text-stone-200"
+          style={{ top: 192, maxWidth: 'min(320px, calc(100vw - 172px))' }}
+        >
+          {notice.text}
+        </p>
       )}
 
       <FloorDropFallOverlay phase={floorDrop.phase} depth={floorDrop.depth} />

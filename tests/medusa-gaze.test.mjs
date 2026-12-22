@@ -53,7 +53,7 @@ describe('the gaze numbers', () => {
     assert.ok(Math.abs(PETRIFY_ARC_COS - Math.cos(0.42)) < 1e-12);
     assert.ok(!chainSrc.includes('the Medusa gaze is 15 m'), 'no stale 15 m gaze note survives');
     assert.ok(chainSrc.includes('PETRIFY_RANGE_M'), 'the chain note points at the gaze law');
-    assert.equal(CHAIN_RANGE_M, 20);
+    assert.equal(CHAIN_RANGE_M, 300, 'chain reaches 300 m (Dec 22), past the 50 m gaze');
   });
 
   it('wakes the victim in the Lake of Fire in Hell', () => {

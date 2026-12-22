@@ -10,39 +10,49 @@
 // already there (the victory grant lives in app/ghost-rider/page.jsx,
 // the battle-won effect, and nowhere else). No item → no throw.
 //
+// PERMANENT + ENDLESS (Merlin, Dec 22, 2026 — supersedes the Dec 5
+// charges law): firing spends NOTHING. No charge is decremented, no
+// cooldown starts, the backpack record is not rewritten on a throw.
+// Held is ready, every time. The chain extends whatever distance
+// is needed up to 300 m, wraps the target exactly 3 turns,
+// compresses tight and holds; on the pull the wrapped end burns
+// (sparks + ash), the coil burns away, and the rest of the chain
+// retracts back to the player. The pure shape/timing law is
+// chainThrowPlan(distanceM) in lib/ghost-rider/chain.js; the payload
+// carries { distanceM, plan } so <ChainFx> animates exactly that.
+//
 // THE FIRE + PULL SPLIT (Merlin, Dec 5 ~19:43): a throw is TWO acts.
-//   FIRE (throwChain): the chain flies, wraps around the enemy, and
-//     HOLDS — coil only, no flame, no ash, no burn yet. One fire
-//     spends ONE charge (10 charges an hour; the 11th fire in the
-//     hour is refused). The wrapped enemy stays wrapped until the
-//     user pulls; the FIRE orb becomes the PULL orb while wrapped.
-//   PULL (pullChain): the wrapped enemy is sent to the Lake of Fire
-//     AND turned to ash SIMULTANEOUSLY — the burn's aftermath
-//     (onHits: the incineration records, the NPC leaving the field)
-//     runs in the SAME tick the flame/ash burn phase starts, never
-//     one then the other. The pull itself is free: it finishes the
-//     fire that already spent its charge.
+//   FIRE (throwChain): the chain extends, wraps 3 turns, compresses
+//     and HOLDS — coil only, no flame, no ash, no burn yet. The
+//     wrapped enemy stays wrapped until the user pulls; the FIRE
+//     orb becomes the PULL orb while wrapped.
+//   PULL (pullChain): the wrapped end burns (sparks + ash), the
+//     enemy is sent to the Lake of Fire AND turned to ash
+//     SIMULTANEOUSLY — the burn's aftermath (onHits: the
+//     incineration records, the NPC leaving the field) runs in the
+//     SAME tick the burn phase starts — and the chain retracts
+//     back to the player and is gone. Never stuck out.
 //
 // What the hook does on a fire, in order:
 //   1. reads the chain item from the backpack record (local truth);
-//   2. checks it is usable (charges left, or the hour's cooldown over);
+//   2. checks it is held (permanent/endless — that is the whole gate);
 //   3. finds the NEAREST target in front of the walker inside the
-//      chain's reach (20 m ±30°, lib/ghost-rider/chain.js) — one
+//      chain's reach (300 m ±30°, lib/ghost-rider/chain.js) — one
 //      chain, one enemy, always;
-//   4. spends one charge (the pack entry is replaced with the
-//      useChain result — 10 charges an hour, then the one-hour
-//      cooldown);
-//   5. raises the wrap payload { from, to, targets, atMs, phase:
-//      'wrap' } for the shared <ChainFx> to render, and keeps the
-//      wrapped state until the pull — no auto-clear while wrapped.
+//   4. raises the wrap payload { from, to, targets, distanceM,
+//      plan, atMs, phase: 'wrap' } for the shared <ChainFx> and
+//      keeps the wrapped state until the pull — no auto-clear
+//      while wrapped. Nothing is spent or written to the pack.
 //
 // What the hook does on a pull, in order:
 //   1. refuses when nothing is wrapped ('nothing-wrapped');
 //   2. raises the burn payload (the SAME payload, phase: 'burn',
-//      fresh atMs) so the flame shell and the ash start NOW;
+//      fresh atMs) so the burn-tip sparks/ash and the retract
+//      start NOW;
 //   3. calls onHits(found, payload) IN THE SAME TICK — the send to
 //      the Lake of Fire and the turn to ash land together;
-//   4. clears the wrapped state and the effect after CHAIN_FX_MS.
+//   4. clears the wrapped state, and the effect after the plan's
+//      burn-tip + retract durations (plus a small margin).
 //
 // A world mounts it with three providers:
 //   getPlayer() -> { x, z, yaw } (the walker's live position)
@@ -50,22 +60,21 @@
 //   getDamned() -> the realm's NPCs [{ x, z, id, label }] (may be [])
 // and an optional onHits(found, payload) for the aftermath.
 // Returns { chainFx, wrapped, throwChain, pullChain } — throwChain
-// resolves to { ok, reason, hits, cooldownRemainingMs } and
-// pullChain to { ok, reason, hits } so the caller can speak plainly
-// about why a fire or a pull did not happen ('no-chain' |
-// 'cooldown' | 'no-target' | 'no-player' | 'thrown' |
-// 'nothing-wrapped' | 'pulled').
+// resolves to { ok, reason, hits, distanceM, plan } and pullChain
+// to { ok, reason, hits } so the caller can speak plainly about
+// why a fire or a pull did not happen ('no-chain' | 'no-target' |
+// 'no-player' | 'thrown' | 'nothing-wrapped' | 'pulled'). There is
+// no 'cooldown' reason any more.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getBackpackRecord, updateBackpack } from '@/lib/backpack/store';
+import { getBackpackRecord } from '@/lib/backpack/store';
 import {
+  chainThrowPlan,
   chainUsable,
   findChainTargets,
-  refreshChain,
-  useChain,
 } from '@/lib/ghost-rider/chain';
 
-/** The burn effect runs ~3.4 s in the scene; the payload clears then. */
+/** Fallback burn-effect lifetime when a payload carries no plan. */
 export const CHAIN_FX_MS = 3500;
 
 export function useChainThrow({ getPlayer, getFoes, getDamned, onHits } = {}) {
@@ -88,23 +97,16 @@ export function useChainThrow({ getPlayer, getFoes, getDamned, onHits } = {}) {
       item = null;
     }
     if (!item) return { ok: false, reason: 'no-chain', hits: [] };
-    const now = Date.now();
-    const check = chainUsable(refreshChain(item, now), now);
-    if (!check.ok) {
-      return {
-        ok: false,
-        reason: check.reason,
-        hits: [],
-        cooldownRemainingMs: check.cooldownRemainingMs || 0,
-      };
-    }
+    // Permanent + endless: held is ready. No charges, no cooldown.
+    const check = chainUsable(item);
+    if (!check.ok) return { ok: false, reason: check.reason, hits: [] };
     const p = typeof getPlayer === 'function' ? getPlayer() : null;
     if (!p || typeof p.x !== 'number' || typeof p.z !== 'number') {
       return { ok: false, reason: 'no-player', hits: [] };
     }
     const foes = typeof getFoes === 'function' ? getFoes() : [];
     const damned = typeof getDamned === 'function' ? getDamned() : [];
-    // One chain, one enemy: the nearest target in reach.
+    // One chain, one enemy: the nearest target in reach (300 m).
     const hits = findChainTargets(
       { x: p.x, z: p.z, yaw: p.yaw },
       foes,
@@ -112,34 +114,30 @@ export function useChainThrow({ getPlayer, getFoes, getDamned, onHits } = {}) {
       1,
     );
     if (hits.length === 0) return { ok: false, reason: 'no-target', hits: [] };
-    // Spend the charge: the pack entry is replaced with the useChain
-    // result — the same shape as every other backpack update. The
-    // pull that follows is free; it finishes this fire.
-    const spent = useChain(item, now);
-    try {
-      updateBackpack((r) => ({
-        ...r,
-        items: (r.items || []).map((e) => (e.uid === item.uid ? spent : e)),
-      }));
-    } catch {
-      /* pack unavailable — the throw still happens */
-    }
+    // NOTHING IS SPENT: no charge, no cooldown, no pack rewrite —
+    // the chain is permanent and endless (Merlin, Dec 22).
+    const now = Date.now();
     const first = hits[0];
+    const distanceM = first.distanceM;
+    const plan = chainThrowPlan(distanceM);
     const payload = {
       from: { x: p.x, z: p.z },
       to: { x: first.target.x, z: first.target.z },
       targets: hits.map((h) => ({ x: h.target.x, z: h.target.z })),
+      distanceM,
+      plan,
       atMs: now,
       phase: 'wrap',
     };
-    // FIRE wraps and HOLDS: the coil shows, nothing burns yet, and
-    // the payload does NOT auto-clear — the pull ends the wrap.
+    // FIRE extends, wraps 3 turns, compresses and HOLDS: the coil
+    // shows, nothing burns yet, and the payload does NOT auto-clear
+    // — the pull ends the wrap.
     if (timerRef.current) clearTimeout(timerRef.current);
     const wrap = { hits, payload };
     wrappedRef.current = wrap;
     setWrapped(wrap);
     setChainFx(payload);
-    return { ok: true, reason: 'thrown', hits, wrapped: true };
+    return { ok: true, reason: 'thrown', hits, wrapped: true, distanceM, plan };
   }, [getPlayer, getFoes, getDamned]);
 
   const pullChain = useCallback(async () => {
@@ -149,7 +147,9 @@ export function useChainThrow({ getPlayer, getFoes, getDamned, onHits } = {}) {
     const burn = { ...wrap.payload, phase: 'burn', atMs: now };
     // SIMULTANEOUS: the burn phase starts and the aftermath runs in
     // the same tick — the send to the Lake of Fire and the turn to
-    // ash land together, never one then the other.
+    // ash land together, never one then the other. The wrapped end
+    // burns (sparks + ash), the coil burns away, and the chain
+    // retracts back to the player.
     wrappedRef.current = null;
     setWrapped(null);
     setChainFx(burn);
@@ -160,8 +160,12 @@ export function useChainThrow({ getPlayer, getFoes, getDamned, onHits } = {}) {
         /* the aftermath is best-effort — the burn already happened */
       }
     }
+    const plan = burn.plan;
+    const fxMs = plan
+      ? plan.burnTipMs + plan.retractMs + 400
+      : CHAIN_FX_MS;
     if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => setChainFx(null), CHAIN_FX_MS);
+    timerRef.current = setTimeout(() => setChainFx(null), fxMs);
     return { ok: true, reason: 'pulled', hits: wrap.hits };
   }, [onHits]);
 

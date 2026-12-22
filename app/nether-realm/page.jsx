@@ -63,7 +63,6 @@ import {
   chainUsable,
   createChainItem,
   findChainTargets,
-  formatCooldown,
   incinerationRecordFor,
   refreshChain,
   sanitizeIncineration,
@@ -1008,7 +1007,7 @@ export default function NetherRealmPage() {
       return;
     }
     if (res.reason === 'cooldown') {
-      showNotice(`The chain has no charges left — 10 charges return in ${formatCooldown(res.cooldownRemainingMs)}.`);
+      showNotice('The chain is permanent and endless — it never runs out.');
       return;
     }
     if (res.reason === 'no-target') {

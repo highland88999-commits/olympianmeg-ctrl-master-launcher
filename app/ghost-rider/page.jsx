@@ -56,7 +56,6 @@ import { createSeededRng } from '@/lib/ghost-rider/receipt';
 import {
   chainStatus,
   createChainItem,
-  formatCooldown,
   incinerationRecordFor,
   sanitizeIncineration,
   setLakeLanding,
@@ -637,11 +636,11 @@ export default function GhostRiderPage() {
       return;
     }
     if (res.reason === 'cooldown') {
-      showNotice(`The chain has no charges left — 10 charges return in ${formatCooldown(res.cooldownRemainingMs)}.`, 'bad');
+      showNotice('The chain is permanent and endless — it never runs out.', 'bad');
       return;
     }
     if (res.reason === 'no-target') {
-      showNotice('No soul in the chain’s reach — face a damned soul or a traveller within 20 m.', 'bad');
+      showNotice('No soul in the chain’s reach — face a damned soul or a traveller within 300 m.', 'bad');
       return;
     }
     showNotice('The chain will not burn right now.', 'bad');
@@ -854,8 +853,8 @@ export default function GhostRiderPage() {
         <div className="pointer-events-auto mt-3 flex flex-row items-center justify-center gap-3">
           {chainItem && !wrapped && !battle && !dialogue && (
             <OrbButton accent="#f87171" onClick={onFireChain}
-              ariaLabel={`Fire the Chain — ${chainStatus(chainItem, nowTick).charges} charges left`}
-              title={`Fire the Chain — ${chainStatus(chainItem, nowTick).charges} charges left — wraps the nearest soul within 20 m`}>
+              ariaLabel="Fire the Chain — permanent, endless, 300 m reach"
+              title="Fire the Chain — permanent and endless: extends up to 300 m, wraps three turns, burns, retracts">
               <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🔥</span>
               <OrbLabel>FIRE</OrbLabel>
             </OrbButton>

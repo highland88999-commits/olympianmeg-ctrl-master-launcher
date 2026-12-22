@@ -76,12 +76,12 @@ test('the Gates stand at the bridge, the landmark on the far bank', () => {
   assert.ok(PIT.z < RIVER.zMin, 'Landmark is on the far (north) bank');
 });
 
-test('6 portal arches, unique keys/routes/labels, all live routes', () => {
-  assert.equal(PORTALS.length, 6);
+test('7 portal arches, unique keys/routes/labels, all live routes', () => {
+  assert.equal(PORTALS.length, 7);
   const keys = new Set(PORTALS.map((p) => p.key));
   const routes = new Set(PORTALS.map((p) => p.route));
-  assert.equal(keys.size, 6);
-  assert.equal(routes.size, 6);
+  assert.equal(keys.size, 7);
+  assert.equal(routes.size, 7);
   for (const p of PORTALS) {
     assert.ok(p.label.length > 0, `${p.key} has a plain-words label`);
     assert.ok(p.route.startsWith('/'), `${p.key} route starts with /`);
@@ -106,8 +106,12 @@ test('portal arc rings the plaza on the far bank', () => {
   for (const p of PORTALS) {
     assert.ok(p.z < RIVER.zMin, `${p.key} is on the far bank`);
     assert.ok(dist(p.x, p.z, 0, 0) < WORLD_RADIUS, `${p.key} is inside the world`);
-    assert.ok(approx(dist(p.x, p.z, PIT.x, PIT.z), 55, 0.5),
-      `${p.key} sits ~55m from the landmark`);
+    // The six plaza arches sit ~55m from the landmark; the
+    // Skyscraper Hub arch stands alone on the pit's far side.
+    if (p.key !== 'skyscraper') {
+      assert.ok(approx(dist(p.x, p.z, PIT.x, PIT.z), 55, 0.5),
+        `${p.key} sits ~55m from the landmark`);
+    }
   }
   for (let i = 0; i < PORTALS.length; i += 1) {
     for (let j = i + 1; j < PORTALS.length; j += 1) {
@@ -115,6 +119,35 @@ test('portal arc rings the plaza on the far bank', () => {
         `${PORTALS[i].key} and ${PORTALS[j].key} are not on top of each other`);
     }
   }
+});
+
+test('Skyscraper Hub arch stands north of The Pit, clear and walkable', () => {
+  // Merlin, Dec 22, 2026: a portal on the OTHER side of the pit.
+  const hub = PORTALS.find((p) => p.key === 'skyscraper');
+  assert.ok(hub, 'the Skyscraper Hub arch exists');
+  assert.equal(hub.label, 'Skyscraper Hub');
+  assert.equal(hub.route, '/skyscraper');
+  assert.deepEqual({ x: hub.x, z: hub.z }, { x: 0, z: -168 });
+  // Due north of the pit (the plaza arc is all south of it), clear
+  // of the pit's 18m crater disc + 14m spike ring in the scene.
+  assert.ok(hub.z < PIT.z, 'north of The Pit');
+  assert.ok(dist(hub.x, hub.z, PIT.x, PIT.z) > 18 + PORTAL_TRIGGER_RADIUS,
+    'standing in the arch never means standing in the pit');
+  // The plaza arc hugs the pit (its east end, the Rider, sits just
+  // past the pit's centre line); the hub arch alone stands well
+  // clear on the far side.
+  assert.ok(PORTALS.filter((p) => p.key !== 'skyscraper').every((p) => p.z > hub.z + 30),
+    'no other arch stands on the far side');
+  // On the Frozen Deep's southern ground (centre 0,-230 r80 reaches
+  // z=-150) — walkable: the river is the only movement bar, and the
+  // generic trigger finds it like every other arch.
+  assert.equal(regionAt(hub.x, hub.z), 'The Frozen Deep');
+  assert.equal(stepPosition(hub.x, hub.z + 10, 0, -10).blocked, false);
+  assert.equal(nearestPortal(hub.x, hub.z)?.key, 'skyscraper');
+  // No doorway graphic for this key: the scene's generic arch
+  // rendering shows the plain glow disc, label readable.
+  assert.ok(sceneSrc.includes('useArchTextures(PORTALS.map((p) => p.key))'));
+  assert.ok(sceneSrc.includes('{p.label}'), 'arch label renders generically');
 });
 
 test('three regions, in the right corners', () => {
@@ -220,14 +253,15 @@ test('makeWorld dressing stays out of the river, plaza, and spawn', () => {
 
 // --- fire: real light, Earth 2 torch style ----------------------------------
 
-test('makeTorches lights the route: 52 flames, 8 real lights', () => {
-  // 52, not 50: every portal arch is flanked by 2 torches, and the
-  // Rider's arch (the sixth, Dec 5 ~19:44) brings 2 more — both
-  // yellow, both unlit, so the 8-light budget is unchanged.
+test('makeTorches lights the route: 54 flames, 8 real lights', () => {
+  // 54: every portal arch is flanked by 2 torches — the Rider's
+  // arch (the sixth, Dec 5 ~19:44) and the Skyscraper Hub arch
+  // (the seventh, Dec 22, 2026) each bring 2 more, both yellow,
+  // both unlit, so the 8-light budget is unchanged.
   const torches = makeTorches();
-  assert.equal(torches.length, 52);
+  assert.equal(torches.length, 54);
   assert.equal(torches.filter((t) => t.hue === 'ember').length, 18);
-  assert.equal(torches.filter((t) => t.hue === 'yellow').length, 34);
+  assert.equal(torches.filter((t) => t.hue === 'yellow').length, 36);
   assert.equal(torches.filter((t) => t.lit).length, TORCH_LIGHT_BUDGET);
   assert.equal(TORCH_LIGHT_BUDGET, 8, '8 torch lights + 4 region lights = 12 total');
 });
@@ -326,7 +360,18 @@ test('page has no auth gate and no router.push (arches use vortex travel)', () =
 test('page is mobile-first with a plain-English HUD', () => {
   assert.ok(pageSrc.includes('maxTouchPoints'), 'touch UI detection');
   assert.ok(pageSrc.includes('prefers-reduced-motion'), 'reduced motion respected');
-  assert.ok(new RegExp(`<h1[^>]*>\\s*HELL\\s*<\\/h1>`).test(pageSrc), 'HUD display title is HELL');
+  // Dec 22, 2026 HUD de-overlap: no loose title block, no duplicate
+  // info restore orb — realm info rides ControlsCore's INFO overlay,
+  // hell orbs ride its REALM panel, one centred region pill remains.
+  assert.ok(!pageSrc.includes('<h1'), 'loose title block is gone');
+  assert.ok(pageSrc.includes('infoTitle="HELL"'), 'info overlay title is HELL');
+  assert.ok(!pageSrc.includes('Show realm information'), 'duplicate info orb is gone');
+  assert.ok(!pageSrc.includes('useRealmInfoFade'), 'legacy fade HUD is gone');
+  assert.ok(pageSrc.includes("maxWidth: 'min(320px, calc(100vw - 172px))'"),
+    'region/notice pills clear the side columns');
+  assert.ok(pageSrc.includes('top: 148'), 'region pill sits below the top orbs');
+  assert.ok(pageSrc.includes('Fire the Chain — permanent, 300 m reach'),
+    'FIRE label: permanent, 300 m, no charges wording');
   assert.ok(pageSrc.includes('You are in:'));
   assert.ok(pageSrc.includes('Leave Hell'));
   assert.ok(pageSrc.includes('WASD or arrows to walk'));

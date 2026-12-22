@@ -40,7 +40,8 @@ describe('healTrophies', () => {
     const chain = itemsOfKind(rec, 'flaming-chain')[0];
     assert.equal(chain.kind, 'flaming-chain');
     assert.equal(chain.qty, 1);
-    assert.equal(chain.meta.chain.charges, 10, 'a healed chain carries 10 charges');
+    assert.equal(chain.meta.chain.permanent, true, 'a healed chain is permanent');
+    assert.equal(chain.meta.chain.endless, true, 'a healed chain is endless');
   });
 
   it('never duplicates: a second heal changes nothing', () => {
@@ -73,7 +74,7 @@ describe('trophyDetailFor', () => {
     assert.ok(line.includes('Level 2'));
     assert.ok(line.includes('7 uses banked'));
     assert.ok(line.includes('petrifies 3 per use'));
-    assert.ok(line.includes('reusable'));
+    assert.ok(line.includes('permanent'));
   });
 
   it('says so when the head server has not answered', () => {
@@ -85,15 +86,16 @@ describe('trophyDetailFor', () => {
     assert.ok(pending.includes("Medusa's lair"));
   });
 
-  it('shows the chain charges — 10 an hour, fire wraps, pull burns', () => {
+  it('shows the chain permanent/endless — 300 m, wrap 3 turns, fire wraps, pull burns', () => {
     const rec = recordWithChain();
     const chain = itemsOfKind(rec, 'flaming-chain')[0];
     const line = trophyDetailFor(chain, { head: { level: null, uses: null, serverLive: null }, chain: { serverLive: true } });
-    assert.ok(line.includes('10/10 charges'), '10 charges an hour on the detail line');
+    assert.ok(line.includes('Permanent · endless'), 'permanent/endless on the detail line');
+    assert.ok(line.includes('300 m') && line.includes('wraps 3 turns'), 'reach + wrap on the line');
+    assert.equal(line.includes('charges'), false, 'no charges wording');
     assert.ok(line.includes('fire wraps, pull sends them to the Lake of Fire'), 'fire + pull line present');
     assert.equal(line.includes('Level'), false, 'no level any more');
     assert.equal(line.includes('chains per throw'), false, 'no chains-per-throw any more');
-    assert.ok(line.includes('ready'));
   });
 
   it('names the peach honestly: a collectible with no effect yet', () => {

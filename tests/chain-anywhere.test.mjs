@@ -86,15 +86,15 @@ test('earn gate: the only grant is the victory; the rest are mirrors', () => {
   // The mirrors only restore what the server already says is owned.
   assert.ok(read('app/ghost-rider/page.jsx').includes('if (data.owned)'), 'victory page mirrors server-owned state');
   assert.ok(read('lib/backpack/trophies.js').includes('if (status.chainOwned'), 'healer mirrors server-owned state');
-  // The hook spends charges; it never mints them.
-  // 10 charges an hour (Merlin, Dec 5 ~19:43) — the 11th is refused.
+  // The hook spends nothing; it never mints either.
+  // Permanent + endless (Merlin, Dec 22): held is ready, always.
   const item = createChainItem();
   assert.equal(chainUsable(item).ok, true, 'fresh chain usable');
-  let spent = item;
-  for (let i = 0; i < 10; i += 1) spent = useChain(spent);
-  assert.equal(chainUsable(spent).ok, false, 'ten fires spent');
-  assert.equal(chainUsable(spent).reason, 'cooldown', 'then the hour cooldown');
-  assert.equal(useChain(spent), spent, 'no eleventh fire');
+  let cur = item;
+  for (let i = 0; i < 25; i += 1) cur = useChain(cur);
+  assert.equal(cur, item, '25 fires spend nothing');
+  assert.equal(chainUsable(cur).ok, true, 'still ready');
+  assert.equal(chainUsable(cur).reason, 'ready', 'never a cooldown');
 });
 
 test('Hell mounts the chain: shades are the targets, burns rejoin the lake', () => {
@@ -120,7 +120,9 @@ test('Hell mounts the chain: shades are the targets, burns rejoin the lake', () 
 test('the pack says the chain throws anywhere in Olympus', () => {
   const entry = createChainItem();
   const line = trophyDetailFor(entry, { chain: { serverLive: true } }, 1000);
-  assert.ok(line.includes('10/10 charges'), '10 charges an hour on the detail line');
+  assert.ok(line.includes('Permanent · endless'), 'permanent/endless on the detail line');
+  assert.ok(line.includes('300 m') && line.includes('wraps 3 turns'), 'reach + wrap on the line');
+  assert.equal(line.includes('charges'), false, 'no charges wording');
   assert.ok(line.includes('fire wraps, pull sends them to the Lake of Fire'), 'fire + pull line present');
   assert.ok(line.includes('throws anywhere in Olympus'), 'anywhere-use line present');
   // The healer still only restores server-owned chains.

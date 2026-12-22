@@ -25,6 +25,8 @@ import {
   tickMedusa,
   reformInS,
   medusaHeadItem,
+  HEAD_PERMANENT,
+  medusaHeadStatus,
   foesInPetrifyCone,
   statueRecordFor,
   sanitizeStatue,
@@ -104,6 +106,9 @@ describe('the head', () => {
     assert.equal(item.kind, 'medusa-head');
     assert.equal(item.qty, 1);
     assert.equal(item.meta.reusable, true);
+    assert.equal(item.meta.permanent, true, 'permanent (Dec 22)');
+    assert.equal(HEAD_PERMANENT, true);
+    assert.ok(medusaHeadStatus(true).label.includes('permanent'));
     const entry = createItem(item);
     assert.equal(entry.qty, 1);
     const other = createItem(medusaHeadItem());

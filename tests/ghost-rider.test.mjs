@@ -1,5 +1,5 @@
 // tests/ghost-rider.test.mjs — GHOST RIDER realm: layout math, the
-// turn-based battle law, the flaming chain (10 charges an hour),
+// turn-based battle law, the flaming chain (permanent/endless, 300 m, Dec 22),
 // the incineration/respawn law, and static audits of the page, the
 // scene, the registries, and the API route.
 // Run: node --test tests/ghost-rider.test.mjs   (from the repo root)
@@ -52,6 +52,8 @@ import {
   CHAIN_COOLDOWN_MS,
   CHAIN_RANGE_M,
   CHAIN_CONE_DEG,
+  CHAIN_WRAP_TURNS,
+  chainThrowPlan,
   createChainItem,
   chainStateOf,
   refreshChain,
@@ -246,15 +248,18 @@ test('battle: hpFraction is 0–1 for the bars', () => {
 
 // --- the chain -------------------------------------------------------------
 
-test('chain: the item — one chain, 10 charges, no cooldown', () => {
+test('chain: the item — one chain, permanent + endless', () => {
   assert.ok(BACKPACK_ITEM_KINDS.includes('flaming-chain'));
   const item = createItem(createChainItem());
   assert.equal(item.id, CHAIN_ITEM_ID);
   assert.equal(item.kind, 'flaming-chain');
   assert.equal(item.qty, 1);
-  assert.deepEqual(chainStateOf(item), { charges: CHAIN_MAX_USES, cooldownUntilMs: 0 });
-  assert.equal(CHAIN_MAX_USES, 10, '10 charges an hour (Merlin, Dec 5 ~19:43)');
-  assert.equal(CHAIN_COOLDOWN_MS, 60 * 60 * 1000);
+  assert.equal(item.meta.chain.permanent, true);
+  assert.equal(item.meta.chain.endless, true);
+  assert.deepEqual(chainStateOf(item), {
+    charges: CHAIN_MAX_USES, cooldownUntilMs: 0, permanent: true, endless: true,
+  });
+  assert.equal(CHAIN_COOLDOWN_MS, 0, 'no cooldown (Merlin, Dec 22)');
 });
 
 test('chain: one per user — a second chain is refused', () => {
@@ -264,48 +269,56 @@ test('chain: one per user — a second chain is refused', () => {
   assert.equal(rec.items.length, 1, 'the pack holds at most one chain');
 });
 
-test('chain: 10 fires, then a one-hour cooldown — the 11th is refused', () => {
+test('chain: endless — a hundred fires spend nothing, never a cooldown', () => {
   let item = createItem(createChainItem());
-  for (let i = 0; i < 10; i += 1) {
-    assert.equal(chainUsable(item, NOW + i * 1000).ok, true, `fire ${i + 1} of 10 is allowed`);
+  for (let i = 0; i < 100; i += 1) {
+    assert.equal(chainUsable(item, NOW + i * 1000).ok, true, `fire ${i + 1} is allowed`);
     item = useChain(item, NOW + i * 1000);
   }
-  assert.deepEqual(chainStateOf(item), { charges: 0, cooldownUntilMs: NOW + 9000 + CHAIN_COOLDOWN_MS });
-  const cold = chainUsable(item, NOW + 10000);
-  assert.equal(cold.ok, false);
-  assert.equal(cold.reason, 'cooldown');
-  assert.ok(cold.cooldownRemainingMs > 0 && cold.cooldownRemainingMs <= CHAIN_COOLDOWN_MS);
-  const label = chainStatus(item, NOW + 10000).label;
-  assert.ok(label.includes('cooling down'), 'the pill says cooling down');
-  assert.ok(label.includes('10 charges return then'), 'the pill says the 10 return');
-  // A spent chain cannot be spent again — the 11th fire is refused.
-  assert.equal(useChain(item, NOW + 10000).meta.chain.charges, 0);
-  assert.equal(chainUsable(item, NOW + 10000).reason, 'cooldown');
+  assert.equal(chainUsable(item, NOW + 100000).reason, 'ready');
+  const label = chainStatus(item, NOW + 100000).label;
+  assert.ok(label.includes('permanent') && label.includes('endless'), label);
+  assert.equal(label.includes('charges left'), false);
+  assert.equal(label.includes('cooling down'), false);
 });
 
-test('chain: after the hour the 10 charges return', () => {
-  let item = createItem(createChainItem());
-  for (let i = 0; i < 10; i += 1) item = useChain(item, NOW + i * 1000);
-  const after = NOW + 9000 + CHAIN_COOLDOWN_MS;
-  assert.equal(chainUsable(item, after).ok, true, 'the hour has passed');
-  const refreshed = refreshChain(item, after);
-  assert.deepEqual(chainStateOf(refreshed), { charges: 10, cooldownUntilMs: 0 });
-  assert.equal(chainStatus(refreshed, after).label, '🔥 Flaming Chain — 10 charges left');
-  assert.equal(formatCooldown(59999), '1:00');
-  assert.equal(formatCooldown(3600000), '60:00');
+test('chain: an old spent charge-era record reads ready and normalises', () => {
+  const old = { ...createChainItem(), meta: { chain: { charges: 0, cooldownUntilMs: NOW + 3600000 } } };
+  assert.equal(chainUsable(old, NOW).ok, true, 'held is ready');
+  const refreshed = refreshChain(old, NOW);
+  assert.deepEqual(chainStateOf(refreshed), {
+    charges: CHAIN_MAX_USES, cooldownUntilMs: 0, permanent: true, endless: true,
+  });
+  assert.ok(chainStatus(refreshed, NOW).label.includes('permanent · endless'));
+  assert.equal(formatCooldown(59999), '1:00', 'legacy helper still formats');
 });
 
-test('chain: the reach — nearest in front, inside 20 m and the 30° cone', () => {
-  assert.equal(CHAIN_RANGE_M, 20);
+test('chain: the throw plan — wrap 3 turns, burn-tip, retract', () => {
+  assert.equal(CHAIN_WRAP_TURNS, 3);
+  const plan = chainThrowPlan(120);
+  assert.deepEqual(plan.phases.map((ph) => ph.key),
+    ['extend', 'wrap', 'compress', 'burn-tip', 'retract']);
+  assert.equal(plan.wrapTurns, 3);
+  assert.equal(plan.tipBurns, true);
+  assert.equal(plan.retracts, true);
+  assert.equal(plan.endless, true);
+  assert.equal(plan.linkCount, 160, 'link count capped (120 m would be 267)');
+  assert.equal(chainThrowPlan(36).linkCount, Math.ceil(36 / 0.45));
+  assert.equal(chainThrowPlan(300).linkCount, 160, 'capped at 300 m');
+});
+
+test('chain: the reach — nearest in front, inside 300 m and the 30° cone', () => {
+  assert.equal(CHAIN_RANGE_M, 300);
   assert.equal(CHAIN_CONE_DEG, 30);
   const player = { x: 0, z: 0, yaw: 0 }; // facing north (-Z)
   const ahead = { id: 'u1', label: 'Foe', x: 0, z: -10 };
   const behind = { id: 'u2', label: 'Back', x: 0, z: 10 };
-  const far = { id: 'u3', label: 'Far', x: 0, z: -25 };
+  const far = { id: 'u3', label: 'Far', x: 0, z: -301 };
   const aside = { id: 'u4', label: 'Aside', x: 10, z: -10 }; // 45° off — outside the cone
   assert.equal(findChainTarget(player, [behind, far, aside, ahead], []).target.id, 'u1');
   assert.equal(findChainTarget(player, [behind], []), null);
-  assert.equal(findChainTarget(player, [behind, far, aside], []), null);
+  assert.equal(findChainTarget(player, [behind, far, aside], []), null, '301 m is past the reach');
+  assert.equal(findChainTarget(player, [{ id: 'u9', label: 'Edge', x: 0, z: -300 }], []).target.id, 'u9', '300 m exactly reaches');
   assert.equal(findChainTarget(player, [], []), null);
   // The nearest wins, and NPCs count the same as users.
   const near = { id: 'n1', label: 'Damned', x: 2, z: -5 };
@@ -346,12 +359,14 @@ test('chain: no upgrades — one throw wraps one target, nearest first', () => {
   assert.equal(law.includes('CHAIN_UPGRADE_SHARD_COST'), false, 'no shard cost');
 });
 
-test('chain: the 10-charge budget is the whole law — no level changes it', () => {
+test('chain: permanent/endless is the whole law — no level changes it', () => {
   let item = createItem(createChainItem());
-  for (let i = 0; i < 10; i += 1) item = useChain(item, NOW + i * 1000);
-  assert.deepEqual(chainStateOf(item), { charges: 0, cooldownUntilMs: NOW + 9000 + CHAIN_COOLDOWN_MS });
-  assert.equal(chainUsable(item, NOW + 10000).reason, 'cooldown');
-  assert.equal(chainStatus(item, NOW + 10000).label.includes('10 charges return then'), true);
+  for (let i = 0; i < 50; i += 1) item = useChain(item, NOW + i * 1000);
+  assert.deepEqual(chainStateOf(item), {
+    charges: CHAIN_MAX_USES, cooldownUntilMs: 0, permanent: true, endless: true,
+  });
+  assert.equal(chainUsable(item, NOW + 50000).reason, 'ready');
+  assert.equal(chainStatus(item, NOW + 50000).label.includes('permanent · endless'), true);
 });
 
 // --- the incineration / respawn law ----------------------------------------
