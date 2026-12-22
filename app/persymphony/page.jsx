@@ -349,6 +349,14 @@ export default function PersymphonyPage() {
             <span className="text-[11px] text-amber-200 mt-1 font-semibold">Demo show</span>
           </a>
           <a
+            href="/persymphony/video-uplink"
+            className="flex flex-col items-center shrink-0"
+            aria-label="Video Uplink — spiral rings of video screens"
+          >
+            <span className="flex items-center justify-center rounded-full border border-cyan-300 bg-black/60 text-cyan-200 text-base" style={{ width: 52, height: 52 }}>◎</span>
+            <span className="text-[11px] text-cyan-200 mt-1 font-semibold">Video Uplink</span>
+          </a>
+          <a
             href="/persymphony/tickets"
             className="min-h-[44px] px-4 py-2 rounded-lg border border-amber-400/50 text-amber-200 text-sm font-semibold bg-black/50 inline-flex items-center gap-2 hover:border-amber-300 hover:text-amber-100 transition-colors"
           >

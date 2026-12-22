@@ -10,6 +10,7 @@ import {
   getNode,
   statusLabel,
 } from '@/lib/renewal-plan';
+import { RENEWAL_WORLDS, renewalRoute, RENEWAL_COMBINED_ROUTE } from '@/lib/renewal/worlds';
 
 /**
  * /renewal-plan — Merlin's written product roadmap, presented as he wrote it:
@@ -64,6 +65,12 @@ function NodeDetail({ node, reduced }) {
       )}
 
       <div className="flex flex-wrap gap-2 mt-4">
+        <a
+          href={renewalRoute(RENEWAL_WORLDS[node.index - 1])}
+          className="rp-anim px-5 py-3 min-h-[44px] inline-flex items-center rounded border border-emerald-300/50 bg-emerald-950/40 text-emerald-100 text-[11px] font-bold tracking-[0.2em] uppercase hover:bg-emerald-900/50 hover:border-emerald-300/80"
+        >
+          Enter 3D world {node.index} / 8
+        </a>
         {node.module && node.status === 'built' && (
           <a
             href={node.module}
@@ -93,15 +100,14 @@ function NodeDetail({ node, reduced }) {
       )}
       {node.status === 'prototype' && (
         <p className="mt-3 text-[12px] text-amber-200/70 leading-relaxed">
-          Prototype only — not yet in the launcher, and the physical air-car is
-          not built yet. The original prototype above is all that exists so far.
+          Prototype — its 3D factory world is built above; the physical air-car is
+          not built yet and its energy numbers still have to close on the bench.
         </p>
       )}
       {node.status === 'future' && (
         <p className="mt-3 text-[12px] text-zinc-400 leading-relaxed">
-          Future — not yet built. Space mining comes after Atlantis, last in
-          the chain. This node is shown as Merlin wrote it — no module has
-          been invented for it.
+          Future — its digital mining world is built above as the design space;
+          the physical program comes after Atlantis, last in the chain.
         </p>
       )}
     </div>
@@ -288,6 +294,20 @@ export default function RenewalPlanPage() {
             to watch the original demo and launch the build.
           </p>
         </header>
+
+        <div className="mb-10 text-center">
+          <a
+            href={RENEWAL_COMBINED_ROUTE}
+            className="rp-anim inline-flex min-h-[52px] items-center rounded-full border border-teal-300/60 bg-teal-950/50 px-8 py-3 text-[12px] font-black tracking-[0.22em] uppercase text-teal-100 hover:bg-teal-900/60 hover:border-teal-300"
+          >
+            Enter the Renewal 3D system — all eight parts
+          </a>
+          <p className="mt-3 text-[12px] text-zinc-400 max-w-xl mx-auto leading-relaxed">
+            One combined world with every part together around Atlantis, plus each part
+            as its own world. Portals connect them all; Atlantis and the Omega Tower
+            elevator (Floor 17) both lead in.
+          </p>
+        </div>
 
         <ChainOverview onSelect={setOpenId} />
 

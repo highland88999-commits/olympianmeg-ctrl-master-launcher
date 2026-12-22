@@ -160,9 +160,9 @@ check('chain framing: eight parts, Atlantis seven, Beyond last', () => {
 });
 
 check('chain honest status: digital built, Aura prototype, Beyond future', () => {
-  assert.match(PLAN_CHAIN.honestStatus, /digital modules are built for 1, 2, 3, 5, 6 and 7/);
-  assert.match(PLAN_CHAIN.honestStatus, /Aura Genesis \(4\) is still a prototype/);
-  assert.match(PLAN_CHAIN.honestStatus, /Beyond the Gods \(8\) is future/);
+  assert.match(PLAN_CHAIN.honestStatus, /all eight parts now stand as connected 3D worlds/);
+  assert.match(PLAN_CHAIN.honestStatus, /Aura Genesis \(4\) is still a physical prototype/);
+  assert.match(PLAN_CHAIN.honestStatus, /Beyond the Gods \(8\) is a future physical program/);
   assert.match(PLAN_CHAIN.honestStatus, /physical factory, material, vehicle and island are not built yet/);
   assert.equal(statusLabel(getNode('node-1')), 'Digital module built');
   assert.equal(statusLabel(getNode('node-4')), 'Prototype');

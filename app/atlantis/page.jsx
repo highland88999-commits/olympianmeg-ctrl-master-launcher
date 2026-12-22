@@ -399,7 +399,7 @@ export default function AtlantisPage() {
                   your pod — swipe to look around, the gyro seat stays upright while the
                   island rolls around you — and 3RD to return to the cutscene camera. Until
                   the pod registry is switched on, ROLL honestly runs as
-                  a local simulation with one unregistered pod. DPS/AIS readout is simulated.
+                  a local simulation with one unregistered pod. DPS/AIS readout is simulated. Atlantis is part seven of the Renewal chain: tap CHAIN in the REALM orb to enter the combined Renewal 3D system, where all eight parts live together around this island and every part keeps its own portal-connected world.
                 </p>
                 {hud && (
                   <div aria-label="DPS and AIS readout (simulated)" style={{ margin: "6px 0", color: "#9fdcff" }}>
@@ -428,6 +428,9 @@ export default function AtlantisPage() {
               ariaLabel={scaleMode === "scaled" ? "Switch to literal 5 kilometre island" : "Switch to scaled prototype"}
               onClick={toggleScale}>
               <OrbLabel>{scaleMode === "scaled" ? "5KM" : "1:20"}</OrbLabel>
+            </OrbButton>
+            <OrbButton accent="#5eead4" href="/renewal" ariaLabel="Enter the Renewal 3D system — all eight parts around Atlantis">
+              <OrbLabel>CHAIN</OrbLabel>
             </OrbButton>
             <OrbButton accent="#ff6fa5" active={rolling} ariaLabel="Start the 360 degree roll cutscene — everyone to their assigned pod" onClick={startRoll}>
               <OrbLabel>ROLL</OrbLabel>
