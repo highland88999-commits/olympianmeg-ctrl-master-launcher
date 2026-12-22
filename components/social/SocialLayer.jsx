@@ -48,6 +48,7 @@ export default function SocialLayer() {
   const [bannersOff, setBannersOff] = useState(false);
   const [card, setCard] = useState(null);
   const [note, setNote] = useState('');
+  const [onlineCount, setOnlineCount] = useState(null); // live online count, Messages footer (Merlin Dec 21)
   const seenRef = useRef(null); // ids seen on first load: no backlog banners
   const meRef = useRef(null);
 
@@ -92,6 +93,11 @@ export default function SocialLayer() {
         setMsgUnread(data.filter((m) => m.read_at == null).length);
       }
     } catch { /* comms not connected yet */ }
+    // Live online count (90 s heartbeat window, honest null on failure).
+    try {
+      const res = await fetch('/api/friends/presence', { headers: { Authorization: `Bearer ${tk}` } });
+      if (res.ok) { const d = await res.json(); setOnlineCount(typeof d.online === 'number' ? d.online : null); }
+    } catch { /* keep last count */ }
   }, [bannersOff, muted]);
 
   useEffect(() => {
@@ -303,6 +309,12 @@ export default function SocialLayer() {
                 className="w-[72px] h-[72px] rounded-full border border-zinc-700 text-[10px] font-bold text-zinc-200 px-1">
                 Mark alerts read
               </button>
+              <div aria-label="Users online now" className="ml-auto text-right pr-1">
+                <span className="block text-2xl font-black text-emerald-300 leading-none">
+                  {onlineCount === null ? '—' : onlineCount}
+                </span>
+                <span className="block text-[10px] font-bold text-zinc-300 mt-1">online now</span>
+              </div>
             </footer>
           </section>
         </div>

@@ -116,7 +116,7 @@ t('surface key refuses bad surfaces', surfacePickKey('') === null && surfacePick
     [PROFILE_CHARACTER_LS_KEY]: JASON,
     'olympus.characterPick.chess': FREDDY,
   });
-  t('surface override beats profile', resolveSurfaceCharacterId('chess', { storage: s }) === FREDDY);
+  t('travelling pick beats stale surface override (Merlin Dec 21)', resolveSurfaceCharacterId('chess', { storage: s }) === JASON);
   t('override is per-surface', resolveSurfaceCharacterId('luge', { storage: s }) === JASON);
   t('readSurfaceOverride reads its own key', readSurfaceOverride('chess', s) === FREDDY
     && readSurfaceOverride('luge', s) === null);
@@ -125,16 +125,16 @@ t('surface key refuses bad surfaces', surfacePickKey('') === null && surfacePick
   const s = fakeStorage({ [PROFILE_CHARACTER_LS_KEY]: JASON });
   t('explicit profile pick beats the mirror',
     resolveSurfaceCharacterId('chess', { storage: s, profileCharacterId: FREDDY }) === FREDDY);
-  t('explicit null profile pick skips the mirror',
+  t('explicit null profile pick skips the mirror (no override here)',
     resolveSurfaceCharacterId('chess', { storage: s, profileCharacterId: null }) === null);
-  t('explicit garbage profile pick -> null',
+  t('explicit garbage profile pick -> null (no override here)',
     resolveSurfaceCharacterId('chess', { storage: s, profileCharacterId: 'q999-nobody' }) === null);
   const s2 = fakeStorage({
     [PROFILE_CHARACTER_LS_KEY]: JASON,
     'olympus.characterPick.chess': FREDDY,
   });
-  t('override still beats an explicit profile pick',
-    resolveSurfaceCharacterId('chess', { storage: s2, profileCharacterId: JASON }) === FREDDY);
+  t('travelling/explicit pick beats stale override',
+    resolveSurfaceCharacterId('chess', { storage: s2, profileCharacterId: JASON }) === JASON);
 }
 {
   const s = fakeStorage({ [PROFILE_CHARACTER_LS_KEY]: 'not-a-character' });
@@ -278,3 +278,10 @@ t('prefetch tolerates unknown ids', (() => {
 
 console.log(`\ncharacters-embodiment: ${passed} passed, ${failed} failed`);
 process.exitCode = failed ? 1 : 0;
+
+{
+  const s = fakeStorage();
+  writeSurfaceOverride('skyscraper', FREDDY, s);
+  t('travelling pick written by surface pick', readProfileCharacterId(s) === FREDDY);
+  t('character travels to middle-earth', resolveSurfaceCharacterId('middle-earth', { storage: s }) === FREDDY);
+}

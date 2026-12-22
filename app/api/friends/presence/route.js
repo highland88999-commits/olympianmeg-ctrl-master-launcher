@@ -20,3 +20,19 @@ export const POST = noCache(apiGuard(async function POST(req) {
   if (error) return NextResponse.json({ error: 'Presence table is not switched on yet — try again shortly.' }, { status: 503 });
   return NextResponse.json({ ok: true });
 }));
+// GET /api/friends/presence — live online count (Merlin Dec 21 2026,
+// circled spot in Messages footer). Counts heartbeats inside the
+// same 90 s online window friends use (lib/friends ONLINE_MS).
+// Honest: missing table -> 503, never a fake number.
+export const GET = noCache(apiGuard(async function GET(req) {
+  const auth = await getUserFromRequest(req);
+  if (auth.error) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  const admin = await getServiceClient();
+  if (!admin) return NextResponse.json({ error: 'Presence table is not switched on yet — try again shortly.' }, { status: 503 });
+  const since = new Date(Date.now() - 90000).toISOString();
+  const { count, error } = await admin.from('user_presence')
+    .select('user_id', { count: 'exact', head: true })
+    .gte('last_seen', since);
+  if (error) return NextResponse.json({ error: 'Presence table is not switched on yet — try again shortly.' }, { status: 503 });
+  return NextResponse.json({ online: count || 0 });
+}));
