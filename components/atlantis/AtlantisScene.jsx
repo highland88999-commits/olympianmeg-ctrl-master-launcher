@@ -39,6 +39,7 @@ import {
 } from '@/lib/atlantis/city';
 import { supabase } from '@/lib/supabase';
 import { createTravellingEmbodiment } from '@/lib/characters/travelling-embodiment';
+import { guardCanvasContext } from '@/lib/scene-context-guard';
 
 function canvasTexture(draw, size = 256) {
   const c = document.createElement('canvas');
@@ -169,10 +170,29 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, onHud, comm
     const R = spec.radius;
     const literal = scaleMode === 'literal';
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    } catch {
+      // No WebGL context at all: surface the same recoverable
+      // FEED LOST fallback instead of throwing into a blank realm.
+      const fallbackCanvas = document.createElement('canvas');
+      fallbackCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;';
+      mount.appendChild(fallbackCanvas);
+      const fallbackGuard = guardCanvasContext(fallbackCanvas, { label: 'ATLANTIS' });
+      fallbackGuard.showFallback();
+      return () => {
+        fallbackGuard.dispose();
+        if (fallbackCanvas.parentNode === mount) mount.removeChild(fallbackCanvas);
+      };
+    }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, spec.dprCap));
     mount.appendChild(renderer.domElement);
     renderer.domElement.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;';
+    // Context-loss guard: a transient loss heals in place; a loss
+    // that stays gone surfaces ATLANTIS FEED LOST with a reload
+    // button, and the loop below freezes while the context is lost.
+    const contextGuard = guardCanvasContext(renderer.domElement, { label: 'ATLANTIS' });
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#04263e');
@@ -1503,6 +1523,9 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, onHud, comm
       raf = requestAnimationFrame(animate);
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
+      // Never play or render blind while WebGL is gone. The loop
+      // keeps scheduling, so a restored context resumes cleanly.
+      if (contextGuard.isLost()) return;
       const t = (now - started) / 1000;
 
       const joy = inputRef.current || { x: 0, y: 0, up: 0 };
@@ -1900,6 +1923,7 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, onHud, comm
       el.removeEventListener('pointerup', pUp);
       el.removeEventListener('pointercancel', pUp);
       disposables.forEach((d) => { if (d.dispose) d.dispose(); });
+      contextGuard.dispose();
       renderer.dispose();
       if (el.parentNode === mount) mount.removeChild(el);
     };

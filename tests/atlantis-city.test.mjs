@@ -112,5 +112,9 @@ ok(page.includes('5KM') && page.includes('ROLL') && page.includes('FLY'), 'scale
 ok(scene.includes('InstancedMesh'), 'instanced housing/forest');
 ok(scene.includes('backpack faces the camera'), 'back/backpack camera');
 ok(!/barrierMesh|wallMesh|clampToRadius/.test(scene), 'no barriers in scene');
+ok(scene.includes("guardCanvasContext(renderer.domElement, { label: 'ATLANTIS' })"), 'Atlantis WebGL context guard wired');
+ok(scene.includes('if (contextGuard.isLost()) return;'), 'Atlantis loop freezes while context lost');
+ok(scene.includes('contextGuard.dispose();'), 'Atlantis context guard disposed on teardown');
+ok(scene.includes('fallbackGuard.showFallback();'), 'Atlantis no-WebGL fallback surfaces instead of blank realm');
 
 console.log(`atlantis-city: ${n} checks passed`);
