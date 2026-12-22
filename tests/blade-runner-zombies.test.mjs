@@ -14,6 +14,7 @@ import {
   HORNS,
   ZOMBIE_TYPES,
   advanceWaveIfCleared,
+  buildingWaveState,
   collectDrop,
   createSession,
   damagePlayer,
@@ -121,6 +122,22 @@ test('slow waves scale; every 10th wave is fast', () => {
   assert.equal(w10.counts['fast-alpha'], 1);
   assert.ok(w10.spawnIntervalMs < w9.spawnIntervalMs);
   assert.equal(waveComposition(20).counts['fast-alpha'], 2);
+  // PER BUILDING (Merlin, Dec 22, 2026): totals/caps are per
+  // Umbrella building; map-wide sums are x3 cities.
+  assert.equal(w1.perBuilding, true);
+  assert.equal(w1.buildingCount, 3);
+  assert.equal(w1.totalPerBuilding, 9);
+  assert.equal(w1.totalAllBuildings, 27);
+  assert.equal(w1.maxAlivePerBuilding, 24);
+  assert.equal(w1.maxAliveAllBuildings, 72);
+  assert.equal(w10.totalPerBuilding, 18);
+  assert.equal(w10.totalAllBuildings, 54);
+  assert.equal(w10.maxAlivePerBuilding, 32);
+  assert.equal(w10.maxAliveAllBuildings, 96);
+  assert.equal(waveComposition(29).totalPerBuilding, 90, 'slow cap per building');
+  assert.equal(waveComposition(29).totalAllBuildings, 270);
+  assert.equal(waveComposition(100).totalPerBuilding, 70, 'fast cap per building');
+  assert.equal(waveComposition(100).totalAllBuildings, 210);
   assert.ok(waveComposition(20).total > w10.total);
   // Queue length always matches counts; opener is never heavy/alpha.
   for (const round of [1, 3, 9, 10, 11, 30, 99]) {
@@ -192,8 +209,20 @@ test('session: spawns from the building, kill scores, wave advances when cleared
   const site = umbrellaSiteForCity('gold-city');
   const first = spawnDue(session, 1000);
   session = first.session;
-  assert.equal(first.spawned.length, 1);
-  assert.ok(Math.hypot(first.spawned[0].x - site.x, first.spawned[0].z - site.z) < 30, 'emerges at the building');
+  // PER BUILDING: one emerges from EACH city's Umbrella building.
+  assert.equal(first.spawned.length, 3);
+  assert.deepEqual(first.spawned.map((z) => z.city).sort(),
+    ['gold-city', 'orange-city', 'teal-city']);
+  for (const z of first.spawned) {
+    const home = umbrellaSiteForCity(z.city);
+    assert.ok(Math.hypot(z.x - home.x, z.z - home.z) < 30, `${z.city} emerges at its building`);
+    assert.equal(z.siteId, home.id);
+  }
+  assert.equal(session.waveTotalPerBuilding, 9);
+  assert.equal(session.waveTotal, 27);
+  assert.equal(session.spawnQueue.length, 24, '8 queued per building');
+  assert.deepEqual(buildingWaveState(session).map((b) => [b.alive, b.queued]),
+    [[1, 8], [1, 8], [1, 8]]);
   // Interval gate: nothing more due at the same instant.
   assert.equal(spawnDue(session, 1000).spawned.length, 0);
   // Deterministic spawn points for the same seed/index.
@@ -213,7 +242,7 @@ test('session: spawns from the building, kill scores, wave advances when cleared
     }
     assert.ok(++guard < 200);
   }
-  assert.equal(session.totalKills, waveComposition(1).total);
+  assert.equal(session.totalKills, waveComposition(1).totalAllBuildings);
   assert.ok(session.players['player-1'].points > 0);
   assert.equal(session.totalPoints, session.players['player-1'].points);
 
@@ -395,4 +424,32 @@ test('wrap registry: every surface id, delivered path, legal fallbacks, art on d
     existsSync(new URL(`../public${BRZ_MENU_ROW_PATH}`, import.meta.url)),
     'menu row art at established menu path',
   );
+});
+
+test('alive caps are per building: slow 24x3=72, fast 32x3=96', () => {
+  // Round 9 slow: 33 per building queued, cap 24 alive each.
+  let session = createSession({ cityKey: 'teal-city', startedAtMs: 0 });
+  for (let r = 2; r <= 9; r++) session = nextWave(session, 0);
+  let now = 0;
+  for (let i = 0; i < 40; i++) { now += 2000; session = spawnDue(session, now).session; }
+  assert.equal(session.zombies.length, 72);
+  for (const b of buildingWaveState(session)) {
+    assert.equal(b.alive, 24, `${b.city} slow cap`);
+    assert.equal(b.queued, 9, `${b.city} rest wait in its own queue`);
+  }
+  // Round 10 fast: 18 per building, all alive under the 32 cap;
+  // round 100 fast caps at 70 queued / 32 alive per building.
+  session = nextWave(session, now);
+  assert.equal(session.round, 10);
+  session.zombies = [];
+  for (let i = 0; i < 25; i++) { now += 1000; session = spawnDue(session, now).session; }
+  assert.equal(session.zombies.length, 54, '18 per building all out');
+  for (let r = 11; r <= 100; r++) session = nextWave(session, now);
+  session.zombies = [];
+  for (let i = 0; i < 45; i++) { now += 1000; session = spawnDue(session, now).session; }
+  assert.equal(session.zombies.length, 96);
+  for (const b of buildingWaveState(session)) {
+    assert.equal(b.alive, 32, `${b.city} fast cap`);
+    assert.equal(b.queued, 38, `${b.city} 70 total - 32 alive`);
+  }
 });

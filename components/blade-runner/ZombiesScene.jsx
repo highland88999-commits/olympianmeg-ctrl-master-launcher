@@ -21,7 +21,7 @@ import { umbrellaSites, HORNS, ZOMBIE_TYPES } from '@/lib/blade-runner/zombies';
 import { wrapForSurface } from '@/lib/blade-runner/zombies-wraps';
 import { CITIES } from '@/lib/blade-runner/world';
 
-const MAX_RENDER_ZOMBIES = 32; // DERIVED_NUMBERS.maxAliveFast
+const MAX_RENDER_ZOMBIES = 96; // 32 fast alive PER BUILDING x 3 Umbrella buildings (Merlin, Dec 22, 2026); page sends nearest first
 const MAX_RENDER_DROPS = 16;
 const UMBRELLA_RED = '#ff2a1e';
 

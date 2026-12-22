@@ -129,7 +129,7 @@ test('a full loop tick: spawn, chase, shoot, HUD snapshot', () => {
   let session = createSession({ cityKey: site.city, playerIds: ['local'], startedAtMs: 1000 });
   const stepped = stepSession(session, 1000);
   session = stepped.session;
-  assert.equal(stepped.spawned.length, 1, 'first zombie emerges from the door at once');
+  assert.equal(stepped.spawned.length, 3, 'first zombie emerges from EACH building door at once (per-building law)');
   const positions = {};
   moveZombies(session.zombies, positions, spot, 0.1, []);
   const zombie = session.zombies[0];
@@ -138,7 +138,9 @@ test('a full loop tick: spawn, chase, shoot, HUD snapshot', () => {
   // Aim at it and fire until it dies; points land in the HUD.
   const player = { ...spot, yaw: Math.atan2(-(pos.x - spot.x), -(pos.z - spot.z)) };
   let guard = 0;
-  while (session.zombies.length && guard++ < 20) {
+  // Per-building law: the other cities' hordes are alive too —
+  // this loop shoots the local building's zombie only.
+  while (session.zombies.some((z) => z.city === site.city) && guard++ < 20) {
     const hit = pickFireTarget(session.zombies, positions, player);
     assert.ok(hit, 'zombie in cone');
     session = damageZombie(session, hit.zombie.id, 25, { playerId: 'local', nowMs: 2000 }).session;
@@ -151,6 +153,10 @@ test('a full loop tick: spawn, chase, shoot, HUD snapshot', () => {
   assert.equal(hud.shield, undefined);
   assert.equal(hud.stamina, undefined);
   assert.equal(hud.remaining, session.spawnQueue.length + session.zombies.length);
+  assert.equal(hud.buildingCount, 3);
+  assert.equal(hud.waveTotalPerBuilding, 9);
+  assert.equal(hud.waveTotal, 27);
+  assert.equal(hud.buildings.length, 3);
 });
 
 test('persistence adapter: Teal station base, street-only return, interior-safe pose', () => {

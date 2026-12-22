@@ -485,16 +485,21 @@ export default function BladeRunnerPage() {
     z.flashById = {};
     z.armed = false;
     const site = umbrellaSites().find((s) => s.city === session.city);
-    const city = cityByKey(session.city);
-    const suppressed = new Set(site ? site.suppressedBuildingIds : []);
-    z.obstacles = [
-      ...(city ? makeCityBuildings(city).filter((b) => !suppressed.has(b.id)) : []),
-      ...(site ? [{ x: site.x, z: site.z, w: site.w, d: site.d }] : []),
-    ];
+    // PER BUILDING (Merlin, Dec 22, 2026): every city's Umbrella
+    // building pours out its own full wave, so obstacles cover
+    // all three cities — each horde slides around its own streets.
+    z.obstacles = umbrellaSites().flatMap((s) => {
+      const c = cityByKey(s.city);
+      const suppressed = new Set(s.suppressedBuildingIds || []);
+      return [
+        ...(c ? makeCityBuildings(c).filter((b) => !suppressed.has(b.id)) : []),
+        { x: s.x, z: s.z, w: s.w, d: s.d },
+      ];
+    });
     const stats = playerStats(hornCounts);
     z.speedMultiplier = stats.speedMultiplier;
     z.stamina = vitalsNow().stamina; // mirror of the universal pool
-    z.notice = announce || `ZOMBIES in ${site ? site.cityName : session.city} — they are coming out of the Umbrella building`;
+    z.notice = announce || `ZOMBIES — every Umbrella building in every city is pouring them out (${session.waveTotalPerBuilding} per building)`;
     z.noticeUntil = Date.now() + 6000;
     syncZombiesHud();
     return true;
@@ -771,16 +776,24 @@ export default function BladeRunnerPage() {
         z.stamina = vitalsNow().stamina;
         z.speedMultiplier = playerStats(me.hornCounts).speedMultiplier;
       }
-      z.renderZombies = z.session.zombies.map((zb) => {
-        const pos = z.positions[zb.id] || zb;
-        return {
-          id: zb.id, type: zb.type, x: pos.x, z: pos.z, yaw: pos.yaw ?? zb.yaw,
-          scale: zb.type === 'slow-heavy' ? 1.35 : zb.type === 'fast-alpha' ? 1.45 : 1,
-          healthFrac: zb.maxHealth ? zb.health / zb.maxHealth : 1,
-          phase: (zb.spawnIndex || 0) * 1.7,
-          flash: z.flashById[zb.id] || 0,
-        };
-      });
+      // Nearest first, capped at the render pool (96 = 32 fast
+      // alive per building x 3 buildings): the horde in front of
+      // the player always renders; far-city zombies join the
+      // pool as they close in.
+      z.renderZombies = z.session.zombies
+        .map((zb) => {
+          const pos = z.positions[zb.id] || zb;
+          return {
+            id: zb.id, type: zb.type, city: zb.city, x: pos.x, z: pos.z, yaw: pos.yaw ?? zb.yaw,
+            scale: zb.type === 'slow-heavy' ? 1.35 : zb.type === 'fast-alpha' ? 1.45 : 1,
+            healthFrac: zb.maxHealth ? zb.health / zb.maxHealth : 1,
+            phase: (zb.spawnIndex || 0) * 1.7,
+            flash: z.flashById[zb.id] || 0,
+            dist2: (pos.x - player.x) ** 2 + (pos.z - player.z) ** 2,
+          };
+        })
+        .sort((a, b) => a.dist2 - b.dist2)
+        .slice(0, 96);
       z.renderDrops = z.session.drops.map((d) => ({ id: d.id, horn: d.horn, x: d.x, z: d.z }));
       syncZombiesHud();
     }, 100);
