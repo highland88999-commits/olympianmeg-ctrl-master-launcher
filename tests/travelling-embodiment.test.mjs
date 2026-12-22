@@ -226,7 +226,7 @@ test('Middle-earth: traveller swap + builtin strike + PLAYABLE fallback', () => 
   const me = read('../app/middle-earth/page.jsx');
   assert.match(me, /createTravellingEmbodiment\(\{\s*parent: scene,\s*surface: 'middle-earth'/);
   // Fallback is the PLAYABLE hero (ranger default), never a hole.
-  assert.match(me, /PLAYABLE\[DATA\.heroOf\(progress\)\] \|\| PLAYABLE\.ranger/);
+  assert.match(me, /PLAYABLE\[DEFAULT_HERO\] \|\| PLAYABLE\.ranger/);
   assert.match(me, /if \(showing\) playerFig\.group\.visible = false;/);
   assert.match(me, /pose: travellerBlend > 0\.5 \? 'seated' : undefined/);
   assert.match(me, /hidden: viewModeRef\.current === 'first'/);
@@ -236,7 +236,7 @@ test('Middle-earth: traveller swap + builtin strike + PLAYABLE fallback', () => 
   assert.match(me, /builtinStrikeDamage\(\)/);
   assert.match(me, /comboDamage\(travellerCombo\.streak\)/);
   // CHARACTER orb forwards picks; up/down + ride logic untouched.
-  assert.match(me, /onCharacterPick=\{\(id\) => \{ if \(travellerRef\.current\) travellerRef\.current\.setCharacter\(id\); \}\}/);
+  assert.match(me, /onCharacterPick=\{\(id\) => \{ setPickedId\(id\); if \(travellerRef\.current\) travellerRef\.current\.setCharacter\(id\); \}\}/);
   assert.match(me, /traveller\.dispose\(\)/);
 });
 

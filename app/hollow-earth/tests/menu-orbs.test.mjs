@@ -71,15 +71,17 @@ test('orb face helpers: unknown keys fall back to a real face, never undefined',
   assert.ok(orbArt(missionOrbFn('dark-korus-approach')).endsWith('tron-mission-throne-road.webp'));
 });
 
-test('menu screen: every hero pick is an OrbButton, no rectangular chips left', () => {
-  assert.ok(pageSrc.includes('fn={heroOrbFn(key)}'), 'hero orbs not worn in page.jsx');
-  assert.ok(pageSrc.includes('ariaLabel={`Pick ${h.name}`}'), 'hero orb has no full-name aria-label');
-  assert.ok(!pageSrc.includes("gridTemplateColumns: 'repeat(3, 1fr)'"), 'rectangular 3x2 chip grid still in page.jsx');
-  assert.ok(pageSrc.includes('Enter as {hero.name} →'), 'Enter pill missing');
-  // The detail strip + Enter button are still there (only the
-  // pick buttons changed form).
-  assert.ok(pageSrc.includes('hero.blurb'), 'detail strip blurb gone');
-  assert.ok(pageSrc.includes('hero.trait'), 'detail strip trait gone');
+test('menu screen: shared CharacterPicker, old hero-orb cast deleted', () => {
+  // Skyscraper logic: the same roster picker as everywhere,
+  // embedded in flow; the 6-hero orb cast is gone and the
+  // Monster Hunter is only the native fallback.
+  assert.ok(pageSrc.includes('<CharacterPicker surface="hollow-earth" embedded'), 'shared picker not on the menu');
+  assert.ok(!pageSrc.includes('heroOrbFn'), 'hero orb cast still worn in page.jsx');
+  assert.ok(!pageSrc.includes('HERO_ORDER'), 'hero cast order still in page.jsx');
+  assert.ok(!pageSrc.includes('Choose your hunter'), 'old hunter-pick title still in page.jsx');
+  assert.ok(pageSrc.includes('Enter as {picked ? picked.name : hero.name} →'), 'Enter pill missing');
+  assert.ok(pageSrc.includes('hero.blurb'), 'native detail strip blurb gone');
+  assert.ok(pageSrc.includes('hero.trait'), 'native detail strip trait gone');
 });
 
 test('map screen: cluster + mission picks are OrbButtons, no Hunt/Free Roam pills left', () => {
@@ -93,16 +95,14 @@ test('map screen: cluster + mission picks are OrbButtons, no Hunt/Free Roam pill
   assert.ok(pageSrc.includes("enterCluster(cid, 'mission', m.id)"), 'Hunt entry unwired');
 });
 
-test('one frame: hunter-pick menu stacks to 465 px, fits the visible 700 px', () => {
+test('one frame: character menu stacks to 457 px, fits the visible 700 px', () => {
   assert.equal(PHONE_VIEWPORT.width, 390, 'budget is for Merlin’s 390 px phone');
-  assert.equal(menuStackHeight(), 465, 'menu stack changed — update the arithmetic, not just the test');
+  assert.equal(menuStackHeight(), 457, 'menu stack changed — update the arithmetic, not just the test');
   assert.ok(menuFitsOneFrame(), 'menu does not fit one frame');
   assert.ok(menuStackHeight() <= PHONE_VIEWPORT.height, 'menu exceeds the full device height');
-  // At 320 px the 6 orbs wrap to two rows of three: still fits.
-  assert.ok(menuStackHeight() + MENU_LAYOUT.orbsWrapExtra <= PHONE_VIEWPORT.visibleHeight,
-    'menu does not fit at 320 px with wrapped orbs');
-  // One row of six 52 px orbs + 6 px gaps fits the 358 px content width.
-  assert.ok(6 * MENU_LAYOUT.orbs + 5 * 6 <= PHONE_VIEWPORT.width - 2 * 16, 'hero orb row overflows 390 px');
+  // The embedded picker is full-width in flow at every phone
+  // width (no orb row to wrap); open, it pushes content down.
+  assert.ok(MENU_LAYOUT.picker > 0, 'picker row unbudgeted');
 });
 
 test('one frame: missions map stacks to 658 px, fits the visible 700 px', () => {

@@ -18,7 +18,7 @@ import { buildZone } from './zone';
 import * as T from './textures';
 import * as DATA from './data';
 import { podGraphic, neutralGraphic } from '../../lib/middle-earth/menu-graphics.js';
-import { PLAYABLE, PLAYABLE_ORDER, buildFigure } from './characters.js';
+import { PLAYABLE, DEFAULT_HERO, buildFigure } from './characters.js';
 import {
   createCampaign, loadCampaign, saveCampaign, recordKill, gateOpen,
   gateProgress, completeSaruman, claimReward, applyLootToRecord,
@@ -103,6 +103,8 @@ import { useCombatMode, combatHudProps } from '@/components/combat/useCombatMode
 import { gaitForSpeed, gaitPhaseRate, horseGaitPose, horseSummonSpot, nextGaitSpeed, GAIT_SPEEDS } from '@/lib/horse/gait';
 import { createElementDropField } from '@/lib/creatures/drop-field';
 import { createTravellingEmbodiment } from '@/lib/characters/travelling-embodiment';
+import CharacterPicker from '@/components/characters/CharacterPicker';
+import { getEmbodiment } from '@/lib/characters/embodiment';
 import {
   nextCombo, comboDamage, builtinStrikeDamage, isBuiltinStrike,
 } from '@/lib/combat/martial-arts';
@@ -256,6 +258,7 @@ export default function MiddleEarthPage() {
   const [entry, setEntry] = useState(null); // {kind:'mission',missionId} | {kind:'roam'}
   const [selectedId, setSelectedId] = useState(null);
   const [progress, setProgress] = useState(readProgress);
+  const [pickedId, setPickedId] = useState(null); // travelling roster pick (map picker + in-world orb report it)
   const [campaign, setCampaign] = useState(readCampaign);
   const [toast, setToast] = useState('');
   const [intro, setIntro] = useState(false);
@@ -537,7 +540,11 @@ export default function MiddleEarthPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, entry, intro, beatOverlay, fallen]);
 
-  const hero = PLAYABLE[DATA.heroOf(progress)] || PLAYABLE.ranger;
+  // Native fallback only (Skyscraper logic): the Ranger stands
+  // with no travelling pick; the fellowship cast is no longer a
+  // menu select (old persisted hero picks no longer govern).
+  const hero = PLAYABLE[DEFAULT_HERO] || PLAYABLE.ranger;
+  const picked = pickedId ? getEmbodiment(pickedId) : null;
 
   const enterPod = useCallback((id, ent) => {
     soundRef.current?.unlock();
@@ -3098,34 +3105,20 @@ export default function MiddleEarthPage() {
             )}
           </div>
 
-          {/* hero pick: the fellowship cast. The pick persists in
-              the progress store and you PLAY AS that figure; the
-              twin's NPC seat in its home pod stands empty. */}
+          {/* Character: the shared CharacterPicker (Skyscraper
+              logic — same roster everywhere, character +
+              abilities travel), embedded in flow inside the card
+              so its roster panel pushes the pods down instead of
+              painting over them. The old fellowship cast buttons
+              are deleted; the Ranger is the native figure who
+              stands only with no pick. */}
           <div style={styles.campaignCard}>
-            <div style={styles.campaignTitle}>🧝 Choose your hero</div>
-            <div style={styles.heroGrid}>
-              {PLAYABLE_ORDER.map((key) => {
-                const h = PLAYABLE[key];
-                const picked = hero.key === key;
-                return (
-                  <button key={key}
-                    style={{ ...styles.heroBtn, ...(picked ? styles.heroBtnOn : null), ...neutralGraphic() }}
-                    onClick={() => {
-                      const np = DATA.setHero(progress, key);
-                      DATA.saveProgress(np);
-                      setProgress(np);
-                    }}>
-                    <span style={styles.heroName}>{h.name}{picked ? ' ✓' : ''}</span>
-                    <span style={styles.heroBlurb}>{h.blurb}</span>
-                    <span style={styles.heroStats}>
-                      {h.meleeLabel} {h.meleeDmg} · {h.rangedLabel} {h.ranged.dmg}/{h.ranged.range}m
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+            <div style={styles.campaignTitle}>🧝 Choose your character</div>
+            <CharacterPicker surface="middle-earth" embedded accent={GOLD} onPick={setPickedId} />
             <div style={styles.heroNote}>
-              Playing as <b>{hero.name}</b> — {hero.blurb} The dark lord stays in Mordor; he is not a hero pick.
+              {picked
+                ? <>Playing as <b>{picked.name}</b> — your character and abilities travel with you. Clear the pick and {hero.name} walks instead.</>
+                : <>Playing as <b>{hero.name}</b> — {hero.blurb} The dark lord stays in Mordor; he is not a hero pick.</>}
             </div>
           </div>
 
@@ -3235,7 +3228,7 @@ export default function MiddleEarthPage() {
               <OrbButton accent={GOLD} onClick={() => { setMode('map'); setEntry(null); }} ariaLabel="Map">
                 <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🗺</span>
               </OrbButton>
-              <div style={styles.zoneTitle}>{pod.name} · {hero.name}</div>
+              <div style={styles.zoneTitle}>{pod.name} · {picked ? picked.name : hero.name}</div>
               {/* No HP bar / shield chip here: the root VitalsHud
                   shows the universal pools everywhere (Dec 21). */}
               {/* kills chip, re-homed from the dissolved weapon bar */}
@@ -3463,7 +3456,7 @@ export default function MiddleEarthPage() {
               never again bare in flow under the Map button */}
           <div style={styles.stickWrap}>
             <ControlsCore world="middle-earth" onMove={onJoy} size={120} accent={GOLD}
-              onCharacterPick={(id) => { if (travellerRef.current) travellerRef.current.setCharacter(id); }}>
+              onCharacterPick={(id) => { setPickedId(id); if (travellerRef.current) travellerRef.current.setCharacter(id); }}>
               {((mountPrompt && !mounted) || mounted) && (
                 <>
                   {mountPrompt && !mounted && (
@@ -3674,12 +3667,6 @@ const styles = {
   gateBarOuter: { flex: '1 1 140px', height: 10, background: 'rgba(255,255,255,0.12)', borderRadius: 5, overflow: 'hidden' },
   gateBarInner: { height: '100%', background: GOLD, borderRadius: 5, transition: 'width 0.4s ease' },
   campaignNote: { marginTop: '0.5rem', color: GOLD, fontSize: '0.9rem' },
-  heroGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '0.5rem', marginTop: '0.5rem' },
-  heroBtn: { display: 'flex', flexDirection: 'column', gap: '0.2rem', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(216,178,92,0.35)', borderRadius: 10, color: '#f0e6c8', padding: '0.6rem 0.8rem', cursor: 'pointer', fontFamily: 'Georgia, serif', textAlign: 'left' },
-  heroBtnOn: { border: `1px solid ${GOLD}`, background: 'rgba(216,178,92,0.14)' },
-  heroName: { color: '#f5ecc9', fontSize: '0.98rem' },
-  heroBlurb: { color: '#cfc49c', fontSize: '0.85rem', lineHeight: 1.4 },
-  heroStats: { color: GOLD, fontSize: '0.82rem' },
   heroNote: { marginTop: '0.6rem', color: '#cfc49c', fontSize: '0.88rem' },
   podGrid: { maxWidth: 880, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '0.7rem' },
   podCard: { background: 'rgba(20,26,15,0.92)', border: '1px solid rgba(216,178,92,0.4)', borderRadius: 14, overflow: 'hidden' },

@@ -11,13 +11,8 @@ import { supabase } from '@/lib/supabase';
 import { grantAchievement } from '@/lib/achievements/award';
 import AchievementBanner from '@/components/achievements/AchievementBanner';
 import BackpackHud from '@/components/backpack/BackpackHud';
-import { HAWKINS_PLAYER_CHARACTERS } from '../../lib/hawkins/models.js';
-
-const CHARACTER_BLURBS = {
-  eleven: 'THE HUNTER — small, quick, psychokinetic',
-  eddie: 'THE METALHEAD — lanky, loose, fearless',
-  hopper: 'THE CHIEF — heavy, broad, unbreakable',
-};
+import CharacterPicker from '@/components/characters/CharacterPicker';
+import { getEmbodiment } from '@/lib/characters/embodiment';
 
 const BANNER_CLEAR = 'max(3.5rem, calc(env(safe-area-inset-top) + 3rem))';
 const BOTTOM_CLEAR = 'max(1.5rem, calc(env(safe-area-inset-bottom) + 1rem))';
@@ -59,7 +54,8 @@ export default function HawkinsPage() {
   // NOTE: hawkins-party-up ("complete a hunt alongside other players") is
   // NOT wired: the hunt is single-player only, no multiplayer/co-op exists
   // in the engine. It stays unwired until co-op exists.
-  const [charId, setCharId] = useState('eleven');
+  const [pickedId, setPickedId] = useState(null); // travelling roster pick
+  const pickedRef = useRef(undefined); // pick reported before the engine exists
   const [finishHim, setFinishHim] = useState(false);
   const [fatality, setFatality] = useState(false);
   const [objective, setObjective] = useState('');
@@ -158,6 +154,10 @@ export default function HawkinsPage() {
     const engine = createEngine(canvas, hooks);
     engine.boot();
     engineRef.current = engine;
+    // A pick the menu picker reported before the engine existed
+    // (child effects run first) lands now; the adapter also
+    // resolved the chain itself at boot, so this is belt+braces.
+    if (pickedRef.current !== undefined) engine.setTravellingCharacter(pickedRef.current);
     return () => { engine.dispose(); engineRef.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -169,14 +169,18 @@ export default function HawkinsPage() {
     e.start();
   }, []);
 
-  // Character select — Merlin's Tripo GLBs are the cast now. Picking
-  // swaps the third-person body (and its gait personality) in the
-  // engine; the hunt itself is identical for all three.
+  // Character: the shared CharacterPicker (Skyscraper logic —
+  // same roster everywhere, character + abilities travel). The
+  // old Eleven/Eddie/Hopper cast buttons are deleted; Eleven is
+  // the native figure who stands only with no pick. The picker
+  // reports the effective pick on mount and on every change.
   const pickCharacter = useCallback((id) => {
-    setCharId(id);
+    pickedRef.current = id;
+    setPickedId(id);
     const e = engineRef.current;
-    if (e) e.setPlayerCharacter(id);
+    if (e) e.setTravellingCharacter(id);
   }, []);
+  const picked = pickedId ? getEmbodiment(pickedId) : null;
 
   const restart = useCallback(() => window.location.reload(), []);
 
@@ -334,19 +338,14 @@ export default function HawkinsPage() {
             </div>
             <div style={styles.charrow} onClick={(e) => e.stopPropagation()}>
               <div style={styles.charlabel}>— WHO HUNTS? —</div>
-              <div style={styles.charbtns}>
-                {HAWKINS_PLAYER_CHARACTERS.map((c) => (
-                  <button
-                    key={c.id}
-                    style={charId === c.id ? { ...styles.charbtn, ...styles.charbtnOn } : styles.charbtn}
-                    onClick={() => pickCharacter(c.id)}
-                  >
-                    <div style={styles.charname}>{c.name.toUpperCase()}</div>
-                    <div style={styles.charblurb}>{CHARACTER_BLURBS[c.id] || ''}</div>
-                  </button>
-                ))}
+              <div style={styles.charpicker}>
+                <CharacterPicker surface="hawkins" embedded accent="#ff4455" onPick={pickCharacter} />
               </div>
-              <div style={styles.charnote}>your body in third person (V) — the hunt is the same</div>
+              <div style={styles.charnote}>
+                {picked
+                  ? <>you hunt as <b>{picked.name}</b> — your character travels with you · body in third person (V)</>
+                  : <>no pick — Eleven, the native hunter, stands · body in third person (V)</>}
+              </div>
             </div>
             <div style={styles.keys}>
               WASD — move · mouse — look · click — fire · R — reload<br />
@@ -543,19 +542,8 @@ const styles = {
   lore: { color: '#773333', fontSize: 12, marginTop: 16, maxWidth: 560, lineHeight: 1.7 },
   keys: { color: '#aaa', fontSize: 13, marginTop: 20, lineHeight: 2 },
   charrow: { marginTop: 22 },
+  charpicker: { width: 'min(420px, 100%)', margin: '0 auto', textAlign: 'left' },
   charlabel: { color: '#aa6666', fontSize: 11, letterSpacing: 4, marginBottom: 10 },
-  charbtns: { display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' },
-  charbtn: {
-    background: 'rgba(20,4,8,0.8)', color: '#cc8888', cursor: 'pointer',
-    border: '1px solid rgba(255,80,100,0.35)', borderRadius: 10,
-    padding: '10px 14px', minWidth: 150, fontFamily: "'Courier New', monospace",
-  },
-  charbtnOn: {
-    color: '#ffd9d9', borderColor: '#ff4455',
-    boxShadow: '0 0 16px rgba(255,30,50,0.45)', background: 'rgba(60,6,14,0.9)',
-  },
-  charname: { fontSize: 14, letterSpacing: 2, fontWeight: 'bold' },
-  charblurb: { fontSize: 10, color: '#997777', marginTop: 4, letterSpacing: 1 },
   charnote: { fontSize: 10, color: '#555', marginTop: 8, letterSpacing: 1 },
   cta: { fontSize: 13, marginTop: 18, color: '#888' },
   stick: {

@@ -5,9 +5,10 @@
 // menu  -> THE CONCOURSE ENTRY: the intro panel (Merlin's own
 //          uploaded "OLYMPIAN MONSTERVERSE" banner art, with the
 //          procedural gradient + elemental orbs as fallback only)
-//          + CHARACTER SELECTION first
-//          — the Monster Hunter by default, or any imported hero
-//          — and entering the realm happens as that character.
+//          + the shared CharacterPicker (Skyscraper logic: the
+//          same roster everywhere, character + abilities travel).
+//          The old 6-hero orb cast is deleted; the Monster Hunter
+//          is the native figure who stands only with no pick.
 //          There is no standalone picker page, by design.
 // map   -> cluster cards (missions + completion) + the campaign
 //          card (kills, shield progress, the Korus gate) +
@@ -47,8 +48,8 @@ import { useNetherVideoTexture } from '../../lib/nether-realm/video-wraps';
 import { LANDMARK_ART_TYPES, useLandmarkArtTextures } from './landmark-art';
 import { applyLandmarkArt } from './landmarks';
 import * as DATA from './data';
-import { HEROES, HERO_ORDER, heroDef, buildHeroFigure } from './characters.js';
-import { MENU_LAYOUT, MAP_LAYOUT, heroOrbFn, clusterOrbFn, missionOrbFn } from './menu-orbs.js';
+import { DEFAULT_HERO, heroDef, buildHeroFigure } from './characters.js';
+import { MENU_LAYOUT, MAP_LAYOUT, clusterOrbFn, missionOrbFn } from './menu-orbs.js';
 import {
   createHunterState, onMonsterKilled, applyDamage, isInBase, canTeleport,
   SAFE_BASE, KORUS_POS, damageMonster, MONSTER_TYPES,
@@ -69,6 +70,7 @@ import {
 } from './elemental-orbs.js';
 import { monsterLifeFor, korusLifeFor } from './operators.js';
 import { vitalsNow, vitalsRefillShield, vitalsRespawn } from '@/lib/vitals/bridge';
+import { earnElementalOrb, currentAttunementMultiplier } from '@/lib/combat/elemental-attunement-store';
 import { recordSoulArrival } from '../../lib/land-of-the-dead/souls.js';
 import { RETICLE_BY_CLASS, equippedDamageForSlot, equippedReticleForSlot, equippedWeaponEntry } from '../../lib/backpack/backpack.js';
 import { boltKindFor, BOLT_STYLE, BOLT_SPEED, BOLT_MAX_LIFE } from './bolt-visual.js';
@@ -102,6 +104,8 @@ import { createKeyInput, attachDragLook } from '@/lib/world/walk-input';
 import { firstConnectedPad, newlyPressedButtons, pressedButtonSet, triggerRisingEdge, triggerValue, GAMEPAD_BUTTONS } from '@/lib/gamepad';
 import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
 import { createTravellingEmbodiment } from '@/lib/characters/travelling-embodiment';
+import CharacterPicker from '@/components/characters/CharacterPicker';
+import { getEmbodiment } from '@/lib/characters/embodiment';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import {
@@ -259,7 +263,10 @@ export default function HollowEarthPage() {
   const [campaign, setCampaign] = useState(readCampaign);
   const campaignRef = useRef(campaign);
   campaignRef.current = campaign;
-  const [heroKey, setHeroKey] = useState(() => readProgress().hero);
+  // Native fallback only (Skyscraper logic): the Monster Hunter
+  // stands with no travelling pick; he is no longer a menu cast.
+  const heroKey = DEFAULT_HERO;
+  const [pickedId, setPickedId] = useState(null); // travelling roster pick (menu picker reports it)
   const [clusterId, setClusterId] = useState(null);
   const [entry, setEntry] = useState(null); // {kind:'mission',missionId} | {kind:'roam'}
   const [hud, setHud] = useState({ kills: 0, inBase: false, sanctuary: null, weapon: 'melee', sense: null, bossHp: null, bossAwake: false, secondary: null });
@@ -469,6 +476,7 @@ export default function HollowEarthPage() {
     : { left: 142, bottom: BOTTOM_CLEAR };
 
   const hero = useMemo(() => heroDef(heroKey), [heroKey]);
+  const picked = pickedId ? getEmbodiment(pickedId) : null;
   const gateIsOpen = useMemo(() => DATA.gateOpen(campaign), [campaign]);
 
   const notice = useCallback((text) => {
@@ -476,15 +484,6 @@ export default function HollowEarthPage() {
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(''), 4200);
   }, []);
-
-  const pickHero = (key) => {
-    setHeroKey(key);
-    setProgress((p) => {
-      const next = DATA.setHero(p, key);
-      DATA.saveProgress(next);
-      return next;
-    });
-  };
 
   const enterCluster = (cid, kind, missionId) => {
     setClusterId(cid);
@@ -1320,7 +1319,7 @@ export default function HollowEarthPage() {
        * shield or a heal. Ghorrum has no surface at all (never
        * struck, never a record) and stays unwired. */
       for (const m of hits) {
-        const died = damageMonster(m, spec.dmg);
+        const died = damageMonster(m, spec.dmg * currentAttunementMultiplier(m.element)); // attunement: matching stronger, opposing weaker
         // ARMED BOLT (ranged only — melee stays flat steel): the
         // strike lights the armed element's secondary on the
         // monster — burn/venom/chill in its one DoT slot, acid
@@ -1643,6 +1642,11 @@ export default function HollowEarthPage() {
           for (const o of collected) {
             const row = ORB_ELEMENTS[o.element];
             if (row) notice(`+1 ${row.icon} ${row.label} element`);
+            // Permanent attunement (Merlin Dec 22): lifetime earned,
+            // separate from the spendable wallet above.
+            const a = earnElementalOrb(o.element);
+            if (a && a.firstUnlock) notice(`✦ ${row ? row.label : o.element} attunement unlocked forever — equip it in your backpack`);
+            if (a && a.secondaryJustUnlocked) notice('✦ Secondary attunement slot unlocked');
           }
         }
       }
@@ -1955,29 +1959,24 @@ export default function HollowEarthPage() {
   const killsToShield = (30 - (hud.kills % 30)) % 30 || 30; // kills to the next universal-shield refill
 
   if (mode === 'menu') {
-    // THE CONCOURSE ENTRY: intro + character selection first.
-    // ORB HUNTER-PICK (Merlin, Nov 16 ~03:53 — the 5 s video):
-    // the 6 rectangular chips are gone. Each hero is a circle orb
-    // wearing that hero's own graphic, no words — the orb IS the
-    // pick (the selected hero's name, stats, blurb and trait stay
-    // in the detail strip below; the Enter pill stays). The orbs
-    // sit in ONE row of six at 390 px (52 px + 6 px gaps = 342 px
-    // inside 358 px of content) and wrap to two rows of three at
-    // 320 px — the budget in menu-orbs.js counts both.
-    // ONE FRAME, NO SCROLL: the old menu overflowed because the
-    // banner is a SQUARE 1080x1080 poster — full-width it renders
-    // ~390 px tall on its own, which is what Wave 1's 322 px
-    // measurement missed (it counted the menu without the banner).
-    // The banner is now capped at MENU_LAYOUT.banner (150 px,
-    // object-fit cover) and every row is counted in
-    // menuStackHeight(): 465 px total against a 700 px visible
-    // height (844 px device, browser chrome up) — 235 px spare.
+    // THE CONCOURSE ENTRY: intro + the shared CharacterPicker
+    // first (Skyscraper logic — same roster everywhere, embedded
+    // in flow so its roster panel pushes the menu down instead of
+    // painting over the title/stats; the old 6 hero orbs are
+    // deleted and the Monster Hunter is only the native fallback
+    // figure/stats with no pick).
+    // ONE FRAME, NO SCROLL (collapsed picker): the banner is a
+    // SQUARE 1080x1080 poster capped at MENU_LAYOUT.banner
+    // (150 px, object-fit cover) and every row is counted in
+    // menuStackHeight(). Title and stats wrap in normal flow —
+    // nothing on this menu is absolutely positioned, so no row
+    // can sit on another at any phone width.
     const L = MENU_LAYOUT;
     return (
       <div style={{ minHeight: '100vh', background: 'linear-gradient(180deg,#1a1426 0%,#3a2a1a 55%,#c2a15e 100%)', color: '#fff', padding: `${L.padTop}px 1rem ${L.padBottom}px`, fontFamily: 'Georgia, serif' }}>
         <div style={{ maxWidth: 720, margin: '0 auto', textAlign: 'center' }}>
           <div style={{ fontSize: 12, lineHeight: 1.25, letterSpacing: 4, color: GOLD }}>THE WORLD INSIDE THE WORLD</div>
-          <h1 style={{ fontSize: 'clamp(1.5rem, 6vw, 3.4rem)', lineHeight: 1.15, margin: '0.2rem 0', background: 'linear-gradient(180deg,#ffe9a8,#d8b25c)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>
+          <h1 style={{ fontSize: 'clamp(1.5rem, 6vw, 3.4rem)', lineHeight: 1.15, margin: '0.2rem 0', overflowWrap: 'anywhere', background: 'linear-gradient(180deg,#ffe9a8,#d8b25c)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>
             {DATA.INTRO.title}
           </h1>
           {/* Intro video (Merlin's own render from the banner); the banner image is the fallback, then the procedural orbs. Both are capped at the layout's banner height — the square poster rendered ~390 px tall full-width, which is what pushed the old menu off the frame. */}
@@ -1998,29 +1997,30 @@ export default function HollowEarthPage() {
               style={{ width: '100%', maxWidth: 640, height: L.banner, objectFit: 'cover', objectPosition: 'center 35%', borderRadius: 16, margin: '0.25rem auto 0.1rem', display: 'block', boxShadow: '0 0 24px rgba(216,178,92,0.35)' }} />
           )}
           <p style={{ opacity: 0.85, fontSize: 12, lineHeight: 1.25, margin: 0 }}>{DATA.INTRO.tagline}</p>
-          <h2 style={{ marginTop: '0.25rem', marginBottom: 0, fontSize: 15, lineHeight: 1.2 }}>Choose your hunter</h2>
-          <p style={{ opacity: 0.7, fontSize: 11, lineHeight: 1.25, margin: '0 0 0.3rem' }}>Tap an orb to pick your hunter, then enter.</p>
-          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginTop: '0.4rem' }}>
-            {HERO_ORDER.map((key) => {
-              const h = HEROES[key];
-              const selected = key === heroKey;
-              return (
-                <OrbButton key={key} fn={heroOrbFn(key)} size={L.orbs} accent={selected ? GOLD : 'rgba(255,255,255,0.35)'}
-                  ariaLabel={`Pick ${h.name}`} title={h.name} aria-pressed={selected}
-                  onClick={() => pickHero(key)}
-                  style={selected ? { boxShadow: '0 0 0 2px rgba(216,178,92,0.5), 0 0 14px rgba(216,178,92,0.6)' } : undefined} />
-              );
-            })}
+          <h2 style={{ marginTop: '0.25rem', marginBottom: 0, fontSize: 15, lineHeight: 1.2 }}>Choose your character</h2>
+          <p style={{ opacity: 0.7, fontSize: 11, lineHeight: 1.25, margin: '0 0 0.3rem' }}>Who you leave Skyscraper as is who you hunt as — abilities travel.</p>
+          <div style={{ textAlign: 'left', marginTop: '0.4rem' }}>
+            <CharacterPicker surface="hollow-earth" embedded accent={GOLD} onPick={setPickedId} />
           </div>
           <div style={{ marginTop: 6, padding: '0.45rem 0.6rem', borderRadius: 10, border: `1px solid ${GOLD}`, background: 'rgba(216,178,92,0.12)', textAlign: 'left' }}>
-            <div style={{ fontWeight: 700, fontSize: 13, lineHeight: 1.2 }}>{hero.name} <span style={{ opacity: 0.6, fontWeight: 400 }}>· {hero.realm}</span></div>
-            <div style={{ fontSize: 12, lineHeight: 1.25, opacity: 0.85, marginTop: 2 }}>{hero.meleeLabel} {hero.meleeDmg} · {hero.rangedLabel} {hero.ranged.dmg} @ {hero.ranged.range} m{hero.sense ? ' · 🔍 Tracking sense' : ''}</div>
-            <div style={{ fontSize: 12, lineHeight: 1.25, opacity: 0.7, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{hero.blurb}</div>
-            {hero.trait && <div style={{ fontSize: 12, lineHeight: 1.25, color: GOLD, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{hero.trait}</div>}
+            {picked ? (
+              <>
+                <div style={{ fontWeight: 700, fontSize: 13, lineHeight: 1.2, overflowWrap: 'anywhere' }}>{picked.name} <span style={{ opacity: 0.6, fontWeight: 400 }}>· travelling character</span></div>
+                <div style={{ fontSize: 12, lineHeight: 1.25, opacity: 0.85, marginTop: 2, overflowWrap: 'anywhere' }}>{hero.meleeLabel} {hero.meleeDmg} · {hero.rangedLabel} {hero.ranged.dmg} @ {hero.ranged.range} m{hero.sense ? ' · 🔍 Tracking sense' : ''}</div>
+                <div style={{ fontSize: 12, lineHeight: 1.25, opacity: 0.7, marginTop: 2, overflowWrap: 'anywhere' }}>Your character and abilities travel with you. Clear the pick and {hero.name} hunts instead.</div>
+              </>
+            ) : (
+              <>
+                <div style={{ fontWeight: 700, fontSize: 13, lineHeight: 1.2, overflowWrap: 'anywhere' }}>{hero.name} <span style={{ opacity: 0.6, fontWeight: 400 }}>· {hero.realm} (native figure)</span></div>
+                <div style={{ fontSize: 12, lineHeight: 1.25, opacity: 0.85, marginTop: 2, overflowWrap: 'anywhere' }}>{hero.meleeLabel} {hero.meleeDmg} · {hero.rangedLabel} {hero.ranged.dmg} @ {hero.ranged.range} m{hero.sense ? ' · 🔍 Tracking sense' : ''}</div>
+                <div style={{ fontSize: 12, lineHeight: 1.25, opacity: 0.7, marginTop: 2, overflowWrap: 'anywhere' }}>{hero.blurb}</div>
+                {hero.trait && <div style={{ fontSize: 12, lineHeight: 1.25, color: GOLD, marginTop: 2, overflowWrap: 'anywhere' }}>{hero.trait}</div>}
+              </>
+            )}
           </div>
           <button type="button" onClick={() => setMode('map')}
-            style={{ marginTop: '0.5rem', padding: '0.5rem 2rem', borderRadius: 999, border: 'none', background: GOLD, color: '#1a1426', fontWeight: 800, fontSize: 15, lineHeight: 1.2, cursor: 'pointer' }}>
-            Enter as {hero.name} →
+            style={{ marginTop: '0.5rem', padding: '0.5rem 2rem', borderRadius: 999, border: 'none', background: GOLD, color: '#1a1426', fontWeight: 800, fontSize: 15, lineHeight: 1.2, cursor: 'pointer', maxWidth: '100%', overflowWrap: 'anywhere' }}>
+            Enter as {picked ? picked.name : hero.name} →
           </button>
           {/* Leave — the way out of Hollow Earth from the menu (Merlin, Nov 16 WS1 D-M3; the destination is held, so the hub / is the plain default). */}
           <div style={{ marginTop: '0.75rem', display: 'flex', justifyContent: 'center' }}>
@@ -2053,14 +2053,14 @@ export default function HollowEarthPage() {
       <div style={{ minHeight: '100vh', background: '#17121f', color: '#fff', padding: `${L.padTop}px 0.75rem ${L.padBottom}px`, fontFamily: 'Georgia, serif' }}>
         <div style={{ maxWidth: 760, margin: '0 auto' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <button type="button" onClick={() => setMode('menu')} style={{ background: 'none', border: 'none', color: GOLD, cursor: 'pointer', fontSize: 13, lineHeight: 1.15, padding: 0 }}>← Hunters</button>
+            <button type="button" onClick={() => setMode('menu')} style={{ background: 'none', border: 'none', color: GOLD, cursor: 'pointer', fontSize: 13, lineHeight: 1.15, padding: 0 }}>← Character</button>
             {/* Leave — the way out from the map (Merlin, Nov 16 WS1 D-M3; destination held, hub / is the plain default). */}
             <OrbButton href="/" fn="back-to-hub" size={44} accent={GOLD} ariaLabel="Back to hub" title="Back to hub">
               <OrbLabel>HUB</OrbLabel>
             </OrbButton>
           </div>
           <h1 style={{ color: GOLD, fontSize: 18, lineHeight: 1.15, margin: '0.1rem 0' }}>Olympian Monsterverse</h1>
-          <p style={{ opacity: 0.8, fontSize: 12, lineHeight: 1.25, margin: 0 }}>Entering as <b>{hero.name}</b> · {hero.meleeLabel} {hero.meleeDmg}</p>
+          <p style={{ opacity: 0.8, fontSize: 12, lineHeight: 1.25, margin: 0, overflowWrap: 'anywhere' }}>Entering as <b>{picked ? picked.name : hero.name}</b> · {hero.meleeLabel} {hero.meleeDmg}</p>
           <div style={{ border: '1px solid rgba(216,178,92,0.5)', borderRadius: 10, padding: '0.3rem 0.6rem', margin: '0 0 0.5rem', background: 'rgba(216,178,92,0.08)', fontSize: 13, lineHeight: 1.2 }}>
             <div style={{ fontWeight: 700 }}>🏆 Campaign — {campaign.kills} kills</div>
             <div style={{ marginTop: 2 }}>

@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { guardCanvasContext } from '../../lib/scene-context-guard.js';
 import { vitalsNow, vitalsDamage, vitalsHeal, vitalsRespawn } from '../../lib/vitals/bridge.js';
 import { firstConnectedPad, newlyPressedButtons, pressedButtonSet, GAMEPAD_BUTTONS } from '../../lib/gamepad.js';
-import { hawkinsModel, HAWKINS_PLAYER_CHARACTERS } from '../../lib/hawkins/models.js';
+import { hawkinsModel } from '../../lib/hawkins/models.js';
+import { createTravellingEmbodiment } from '../../lib/characters/travelling-embodiment.js';
 import { instantiateHawkins, prefetchHawkins } from '../../lib/hawkins/loader.js';
 import { recordSoulArrival } from '../../lib/land-of-the-dead/souls.js';
 import { ChunkRing, chunkBounds, chunkGroundGeometry, hashString32, mulberry32 } from '../../lib/infinite/streaming.js';
@@ -54,6 +55,10 @@ export function createEngine(canvas, hooks) {
     // Tripo GLB characters (lib/hawkins): the selected player character
     // and its pose handle. _glbAlive gates async loads after dispose.
     playerCharacter: 'eleven', avatarPose: null, _avatarLoadSeq: 0,
+    // Travelling roster character (Skyscraper logic): the picked
+    // character embodies over the native Eleven body; no pick /
+    // GLB not ready = Eleven stands (fallback law).
+    traveller: null,
     _glbAlive: true,
   };
 
@@ -88,16 +93,64 @@ export function createEngine(canvas, hooks) {
     E.buildLights(); E.buildGround(); E.buildRoad(); E.buildHawkins();
     E.buildAsh(); E.buildSpores(); E.buildFlashlight(); E.buildMuzzle();
     E.buildPlayerAvatar();
-    // The placeholder above is the stand-in only until the selected
-    // Tripo character GLB lands (async); the GLB then takes the slot.
+    // The placeholder above is the stand-in only until the native
+    // Eleven GLB lands (async); the GLB then takes the slot. Eleven
+    // is the native figure — the old Eddie/Hopper cast select is
+    // deleted; who you play as is the travelling roster pick.
     E.setPlayerCharacter(E.playerCharacter);
-    // Warm the other character downloads while the menu is up.
-    for (const c of HAWKINS_PLAYER_CHARACTERS) prefetchHawkins(c.id);
+    prefetchHawkins(E.playerCharacter);
+    // TRAVELLING CHARACTER: spawn as picked (the adapter resolves
+    // the pick chain itself), roster GLB at Eleven's footprint
+    // (~12.2 units tall — Hawkins' ~13-unit avatar scale). The
+    // menu CharacterPicker reports live picks through
+    // setTravellingCharacter; the frame loop pins the model to
+    // the player and hides Eleven exactly while it shows.
+    E.traveller = createTravellingEmbodiment({
+      parent: E.scene, surface: 'hawkins',
+      procSize: { x: 4, y: 12.2, z: 4 },
+    });
     E.bindInput();
     E.resize();
   };
 
-  // Load (or switch) the player's Tripo character. The placeholder
+  // Live travelling pick from the menu CharacterPicker (effective
+  // roster id, or null = native Eleven). Roster-validated inside
+  // the adapter; an unknown id is refused, current body kept.
+  engine.setTravellingCharacter = function (id) {
+    const E = engine;
+    if (!E.traveller) return false;
+    const before = E.traveller.characterId();
+    const ok = E.traveller.setCharacter(id ?? null);
+    if (ok && E.traveller.characterId() !== before) {
+      const ability = E.traveller.ability();
+      if (ability) E.hooks.feed('you are ' + ability.name.toUpperCase());
+    }
+    return ok;
+  };
+
+  // Per-frame travelling embodiment: pin the roster model to the
+  // player (feet + facing), drive its gait/pose, and hide the
+  // native Eleven body exactly while the roster model shows.
+  // First person hides both. Returns whether the roster shows.
+  engine.updateTraveller = function (dt, moving, riding) {
+    const E = engine, P = E.player;
+    if (!E.traveller || !P) return false;
+    const showing = E.traveller.update({
+      x: P.pos.x, y: 0, z: P.pos.z,
+      yaw: P.yaw,
+      pose: riding ? 'seated' : moving ? 'run' : 'idle',
+      speed: moving ? (riding ? 72 : P.speed) : 0,
+      hidden: E.perspective !== 'third',
+      dt: dt || 0,
+      now: E.clock ? E.clock.getElapsedTime() : 0,
+    });
+    if (E.playerAvatar) {
+      E.playerAvatar.visible = E.perspective === 'third' && !showing;
+    }
+    return showing;
+  };
+
+  // Load the native Eleven Tripo character. The placeholder
   // figure holds the slot until the GLB is ready; if the load fails
   // the placeholder simply stays — the game never waits on it.
   engine.setPlayerCharacter = function (id) {
@@ -150,7 +203,8 @@ export function createEngine(canvas, hooks) {
   engine.setPlayerAvatarModel = function (model) {
     const E = engine;
     if (E.playerAvatar) E.scene.remove(E.playerAvatar);
-    model.visible = (E.perspective === 'third');
+    model.visible = E.perspective === 'third'
+      && !(E.traveller && E.traveller.isReady());
     E.scene.add(model);
     E.playerAvatar = model;
   };
@@ -158,7 +212,9 @@ export function createEngine(canvas, hooks) {
   engine.togglePerspective = function () {
     const E = engine;
     E.perspective = E.perspective === 'first' ? 'third' : 'first';
-    if (E.playerAvatar) E.playerAvatar.visible = (E.perspective === 'third');
+    // 1st/3rd visibility for BOTH bodies, settled immediately
+    // (the frame loop keeps it true every frame after).
+    E.updateTraveller(0, false, !!(E.bike && E.bike.mounted));
     E.hooks.feed(E.perspective === 'third' ? 'THIRD PERSON' : 'FIRST PERSON');
     E.hooks.onPerspective(E.perspective);
     return E.perspective;
@@ -1569,6 +1625,10 @@ export function createEngine(canvas, hooks) {
       E.camera.rotation.x = P.pitch + shy * 0.03;
       E.camera.rotation.z = 0;
     }
+    // Travelling roster body: gait/pose + 1st/3rd visibility every
+    // frame, both perspectives (hidden in 1st, Eleven hidden while
+    // the roster model shows in 3rd).
+    E.updateTraveller(dt, !!(mx || mz), !!(E.bike && E.bike.mounted));
     // bike follows the rider; FOV kicks up at speed
     const riding = !!(E.bike && E.bike.mounted);
     if (riding) {
@@ -1766,6 +1826,7 @@ export function createEngine(canvas, hooks) {
     const E = engine;
     E._glbAlive = false; // pending GLB loads retire themselves
     E.stop();
+    if (E.traveller) { E.traveller.dispose(); E.traveller = null; }
     if (E.contextGuard) E.contextGuard.dispose();
     E.scene.traverse((o) => {
       if (o.geometry) o.geometry.dispose();

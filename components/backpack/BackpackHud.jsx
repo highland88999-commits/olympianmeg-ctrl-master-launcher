@@ -46,6 +46,7 @@ import usePackTrophies from '@/components/backpack/usePackTrophies';
 import useEggHatch from '@/components/backpack/useEggHatch';
 import { deleteEggRecord } from '@/lib/earth2/hatch';
 import PortalGunCard from '@/components/PortalGunCard';
+import ElementalAttunementPanel from '@/components/backpack/ElementalAttunementPanel';
 import {
   PACK_CARD_EQUIPPED, PACK_CARD_SABER, PACK_HEADER_BANNER, PACK_ICON, packPanelPath,
 } from '@/lib/backpack/art';
@@ -583,6 +584,11 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
               ) : 'No weapon equipped.'}
               <div style={{ opacity: 0.85, fontSize: 12, marginTop: 4 }}>{combatNote}</div>
             </div>
+
+            {/* Elemental attunement (Merlin, Dec 22 2026): orbs
+                earned in the Monsterverse attune forever; equip
+                primary/secondary here, aura travels everywhere. */}
+            <ElementalAttunementPanel />
 
             <div style={{ marginTop: 12 }}>
               <input value={packQuery} onChange={(e) => setPackQuery(e.target.value)}

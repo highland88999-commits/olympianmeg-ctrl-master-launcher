@@ -16,6 +16,8 @@ import { getPowerups } from '@/lib/powerups/store';
 import { activePowerups } from '@/lib/powerups/powerups';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { STATS_HUD_STORAGE_KEY, STATS_HUD_UI_STATE_KEY, parseStatsHud, sanitizeStatsHud } from '@/lib/world/universal-controls';
+import { useElementalAttunement } from '@/lib/combat/elemental-attunement-store';
+import { auraFor } from '@/lib/combat/elemental-attunement';
 
 const HIDDEN_PREFIXES = [
   '/store', '/wallet', '/profile', '/settings', '/checkout', '/cart',
@@ -45,6 +47,9 @@ export default function VitalsHud() {
   const pathname = usePathname() || '/';
   const vitals = useVitals();
   const backpack = useBackpack();
+  // Elemental attunement aura (Merlin, Dec 22 2026): travels
+  // every world, so the stats panel wears it everywhere.
+  const aura = auraFor(useElementalAttunement());
   const [powerups, setPowerups] = useState(null);
   const [weapon, setWeapon] = useState(null);
   const [heat, setHeat] = useState({ window: 0, stars: 0 });
@@ -100,7 +105,7 @@ export default function VitalsHud() {
   if (statsMinimized) {
     return (
       <div style={{ position: 'fixed', top: 'calc(env(safe-area-inset-top, 0px) + 8px)', left: '50%', transform: 'translateX(-50%)', zIndex: 60 }}>
-        <OrbButton accent="#8cc8ff" size={52} ariaLabel="Expand stats panel" onClick={toggleStats}>
+        <OrbButton accent={aura ? aura.color : '#8cc8ff'} size={52} ariaLabel="Expand stats panel" onClick={toggleStats}>
           <OrbLabel>STATS</OrbLabel>
         </OrbButton>
       </div>
@@ -114,7 +119,9 @@ export default function VitalsHud() {
         position: 'fixed', top: 'calc(env(safe-area-inset-top, 0px) + 8px)',
         left: '50%', transform: 'translateX(-50%)',
         width: 'min(242px, 62vw)', zIndex: 60, pointerEvents: 'auto',
-        background: 'rgba(4,10,18,0.55)', border: '1px solid rgba(140,200,255,0.25)',
+        background: 'rgba(4,10,18,0.55)',
+        border: `1px solid ${aura ? aura.color : 'rgba(140,200,255,0.25)'}`,
+        boxShadow: aura ? `0 0 14px ${aura.color}66, 0 0 6px ${aura.color}44 inset` : 'none',
         borderRadius: 10, padding: '5px 8px', display: 'flex', flexDirection: 'column', gap: 3,
       }}
     >
@@ -137,6 +144,12 @@ export default function VitalsHud() {
         ATTACK +{Math.round((s.attackMult - 1) * 100)}%
         {weapon ? ` · ${weapon.name} · ${weapon.dmg} dmg${weapon.ammo != null ? ` · ${weapon.ammo}` : ''}${weapon.reloading ? ' · RELOADING' : ''}` : ''}
       </div>
+      {aura && (
+        <div style={{ fontSize: 8, fontWeight: 900, letterSpacing: 1, color: aura.color, textAlign: 'center', textShadow: '0 1px 2px #000', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          {aura.primary ? aura.primary.icon : ''} {aura.label.toUpperCase()}
+          {aura.secondary ? ` ${aura.secondary.icon}` : ''}
+        </div>
+      )}
       {/* Stat objects (Merlin Dec 21): Ring of Power equipped/
           active + live timed powerups, inside the stats panel
           both combat states — rows wrap, never overlap orbs. */}

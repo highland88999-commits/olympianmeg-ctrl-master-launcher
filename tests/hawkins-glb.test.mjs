@@ -394,10 +394,13 @@ describe('the engine swap (source pins)', () => {
     assert.ok(engine.includes('instantiateHawkins(entry.id)'), 'flayer instantiates by manifest id (hybrid included)');
   });
 
-  it('the page offers the three characters', () => {
+  it('the page offers the shared roster picker, old cast deleted', () => {
     const page = read('app/hawkins/page.jsx');
-    assert.ok(page.includes('HAWKINS_PLAYER_CHARACTERS'));
-    assert.ok(page.includes('setPlayerCharacter'));
+    // Skyscraper logic: same CharacterPicker roster everywhere;
+    // Eleven is the native fallback, Eddie/Hopper cast is gone.
+    assert.ok(page.includes('<CharacterPicker surface="hawkins" embedded'));
+    assert.ok(!page.includes('HAWKINS_PLAYER_CHARACTERS'));
+    assert.ok(page.includes('setTravellingCharacter'));
     assert.ok(page.includes('pickCharacter'));
   });
 });

@@ -25,6 +25,7 @@ import { sanitizePlayerState } from '@/lib/world/player-state';
 import { sanitizeCalendarPrefs } from '@/lib/calendar/prefs';
 import { sanitizeStatsHud } from '@/lib/world/universal-controls';
 import { REGISTRY_TABLE, mergeRegistryHex } from '@/lib/earth/global-registry';
+import { sanitizeAttunement } from '@/lib/combat/elemental-attunement';
 
 function pickMuseFab(prefs) {
   if (!prefs || typeof prefs !== 'object') return null;
@@ -257,6 +258,19 @@ export const POST = noCache(
         return NextResponse.json({ error: 'stats_hud must be an object.' }, { status: 400 });
       }
       patch.stats_hud = sanitizeStatsHud(raw);
+    }
+    if ('elemental_attunement' in prefs) {
+      // Elemental attunement (Merlin, Dec 22 2026): lifetime
+      // earned counts + equipped primary/secondary, earned in
+      // the Monsterverse and travelling every world. Sanitized
+      // by the pure law (lib/combat/elemental-attunement.js —
+      // import-free, server-safe); junk coerces to the empty
+      // state, a non-object is rejected like the other keys.
+      const raw = prefs.elemental_attunement;
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return NextResponse.json({ error: 'elemental_attunement must be an object.' }, { status: 400 });
+      }
+      patch.elemental_attunement = sanitizeAttunement(raw);
     }
     if ('world_state' in prefs) {
       // Cross-world spawn persistence (Merlin, Dec 11, 2026): where

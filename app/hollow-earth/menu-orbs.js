@@ -111,22 +111,20 @@ export const MENU_LAYOUT = {
   banner: 150, // capped height (was: full-width square poster ~390 px)
   bannerGap: 6, // margins under the banner
   tagline: 15, // 12 px, one line
-  pickTitle: 22, // "Choose your hunter", 15 px + 4 px top margin
+  pickTitle: 22, // "Choose your character", 15 px + 4 px top margin
   pickSub: 19, // one short line, 11 px + 5 px bottom margin
-  orbs: 52, // one row of 6 hero orbs, 52 px (wraps to 2 rows at 320 px)
-  orbsGap: 7, // 0.4 rem top margin on the orb row
+  picker: 44, // embedded CharacterPicker collapsed row (36 px button + slack); open, it expands in flow and the menu scrolls — never over title/stats
+  pickerGap: 7, // 0.4 rem top margin on the picker row
   detail: 81, // detail strip, worst case: name + stats + blurb + trait
   detailGap: 6,
   enter: 34, // Enter pill, 8 px padding + 15 px text
   enterGap: 8,
-  // At 320 px wide the 6 orbs wrap to two rows of three: +52 px.
-  orbsWrapExtra: 52,
 };
 
 export const MAP_LAYOUT = {
   padTop: 8,
   padBottom: 8,
-  backLink: 15, // "← Hunters", 13 px
+  backLink: 15, // "← Character", 13 px
   title: 24, // 18 px title + 2 px margins each side
   entering: 15, // "Entering as …", 12 px, one line
   campaign: 60, // up to 3 lines at 13 px (the Korus-gate line can wrap) + padding
@@ -141,7 +139,7 @@ export const MAP_LAYOUT = {
 export function menuStackHeight(layout = MENU_LAYOUT) {
   return layout.padTop + layout.kicker + layout.title + layout.banner
     + layout.bannerGap + layout.tagline + layout.pickTitle + layout.pickSub
-    + layout.orbs + layout.orbsGap + layout.detail + layout.detailGap
+    + layout.picker + layout.pickerGap + layout.detail + layout.detailGap
     + layout.enter + layout.enterGap + layout.padBottom;
 }
 

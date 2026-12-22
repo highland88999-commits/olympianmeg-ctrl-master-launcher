@@ -43,17 +43,48 @@ import { permanentAttackMultiplier, useVitals } from '@/lib/vitals/store';
 import { isSwordClass, swordFormFor } from '@/lib/combat/sword-forms';
 import { weaponClassFor, weaponFormFor } from '@/lib/combat/weapon-forms';
 import { reportContactHole } from '@/lib/combat/contact-holes';
+import { attunementSummary } from '@/lib/combat/elemental-attunement';
+import {
+  currentAttunementMultiplier, getElementalAttunement, useElementalAttunement,
+} from '@/lib/combat/elemental-attunement-store';
 
-export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}) {
+// Elemental attunement (Merlin, Dec 22 2026): every fire profile
+// carries the attunement summary + aura, so hosts can read it.
+// Where the host KNOWS the target's element (Monsterverse
+// monsters), it passes targetElement to useCombatMode (a string
+// or () => string|null) and the matching/opposing multiplier is
+// applied to profile.damage here, before onFire — one place,
+// every realm. No known element = multiplier 1, never a tax.
+function stampAttunement(fireProfile, targetElementRaw) {
+  const targetElement = typeof targetElementRaw === 'function'
+    ? targetElementRaw() : targetElementRaw;
+  const elementalMultiplier = currentAttunementMultiplier(targetElement);
+  const stamped = {
+    ...fireProfile,
+    attunement: attunementSummary(getElementalAttunement()),
+    targetElement: targetElement || null,
+    elementalMultiplier,
+  };
+  if (elementalMultiplier !== 1 && stamped.damage) {
+    stamped.damage = stamped.damage * elementalMultiplier;
+  }
+  return stamped;
+}
+
+export function useCombatMode({ realm = 'combat', onFire, onJump, canFire, targetElement = null } = {}) {
   const backpackRecord = useBackpack();
   useVitals(); // re-render when permanent ATTACK upgrades land
+  const attunementState = useElementalAttunement(); // aura/attunement on the profile
   const entry = equippedWeaponEntry(backpackRecord);
   const weapons = itemsOfKind(backpackRecord, 'weapon');
   const baseProfile = combatProfile(entry);
   const permAttack = permanentAttackMultiplier();
-  const profile = permAttack !== 1 && baseProfile.damage
-    ? { ...baseProfile, damage: baseProfile.damage * permAttack }
-    : baseProfile;
+  const profile = {
+    ...(permAttack !== 1 && baseProfile.damage
+      ? { ...baseProfile, damage: baseProfile.damage * permAttack }
+      : baseProfile),
+    attunement: attunementSummary(attunementState),
+  };
   const [combatOn, setCombatOn] = useState(false);
   const [hud, setHud] = useState({
     aiming: false, mag: COMBAT_NUMBERS.magSize, reloading: false, hitFlash: 0,
@@ -66,6 +97,8 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}
   canFireRef.current = canFire;
   const onJumpRef = useRef(onJump);
   onJumpRef.current = onJump;
+  const targetElementRef = useRef(targetElement);
+  targetElementRef.current = targetElement;
 
   const combatRef = useRef({
     on: false,
@@ -181,6 +214,7 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}
       const permMult = permanentAttackMultiplier();
       const totalMult = puMult * permMult;
       if (totalMult !== 1 && fireProfile.damage) fireProfile = { ...fireProfile, damage: fireProfile.damage * totalMult };
+      fireProfile = stampAttunement(fireProfile, targetElementRef.current);
 c.swingAtMs = now;
       c.player.weaponSwingAt = c.time;
       c.player.weaponClass = weaponClassFor(liveEntry);
@@ -336,6 +370,7 @@ let result = null;
       const permMult = permanentAttackMultiplier();
       const totalMult = puMult * permMult;
       if (totalMult !== 1 && fireProfile.damage) fireProfile = { ...fireProfile, damage: fireProfile.damage * totalMult };
+      fireProfile = stampAttunement(fireProfile, targetElementRef.current);
       let result = null;
       try { result = onFireRef.current(fireProfile, c.aim.aiming, liveEntry); } catch { result = null; }
       if (result === true || (result && result.hit)) {
