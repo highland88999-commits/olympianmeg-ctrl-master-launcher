@@ -13,7 +13,7 @@ import { NYC_BOROUGHS, NYC_RESEARCH } from '@/lib/nyc/city';
 import { SUBWAY_LINES, SUBWAY_STATIONS, TRUNK_COLOURS, builtStations } from '@/lib/nyc/subway';
 import { FARE } from '@/lib/nyc/subway-ride';
 import { useHorseMount, HorseOrbs } from '@/components/horse/HorseMount';
-import { SPAWN_VEHICLES } from '@/lib/world/vehicle-entry';
+import VehicleSpawnPanel from '@/components/world/VehicleSpawnPanel';
 
 const NycScene = dynamic(() => import('@/components/nyc/NycScene'), { ssr: false });
 const ACCENT = '#f5b81e';
@@ -187,16 +187,16 @@ export default function NewYorkCityPage() {
               <OrbLabel>SKIP</OrbLabel>
             </OrbButton>
           ) : transitState?.vehicle?.driving ? (
-            <OrbButton accent={ACCENT} active ariaLabel="Exit car"
+            <OrbButton accent={ACCENT} active ariaLabel="Exit vehicle"
               onClick={() => { transitRef.current.action = 'exit-car'; }}>
-              <OrbLabel>EXIT CAR</OrbLabel>
+              <OrbLabel>EXIT</OrbLabel>
             </OrbButton>
           ) : (
             <>
               {transitState?.vehicle?.near && (
-                <OrbButton accent={ACCENT} art={ORB_ART.vehicleGrab} active ariaLabel="Grab or hijack nearest car"
+                <OrbButton accent={ACCENT} art={ORB_ART.vehicleGrab} active ariaLabel="Grab or hijack nearest vehicle"
                   onClick={() => { transitRef.current.action = 'grab'; }}>
-                  <OrbLabel>GRAB CAR</OrbLabel>
+                  <OrbLabel>GRAB</OrbLabel>
                 </OrbButton>
               )}
               <OrbButton accent={ACCENT} art={ORB_ART.vehicleGrab} active={spawnOpen} ariaLabel="Spawn vehicle list"
@@ -237,16 +237,8 @@ export default function NewYorkCityPage() {
         </div>
       )}
       {spawnOpen && !transitState?.vehicle?.driving && (
-        <div style={{ position: 'absolute', left: 16,
-          bottom: 'calc(env(safe-area-inset-bottom,0px) + 440px)', zIndex: 6,
-          display: 'flex', gap: 10, flexWrap: 'wrap', maxWidth: 'calc(100vw - 32px)' }}>
-          {SPAWN_VEHICLES.map((v) => (
-            <OrbButton key={v.id} accent={ACCENT} art={SPAWN_ART[v.id]} ariaLabel={`Spawn ${v.label}`}
-              onClick={() => { transitRef.current.action = `spawn:${v.id}`; setSpawnOpen(false); }}>
-              <OrbLabel>{v.label}</OrbLabel>
-            </OrbButton>
-          ))}
-        </div>
+        <VehicleSpawnPanel accent={ACCENT} artFor={(v) => SPAWN_ART[v.id]}
+          onPick={(id) => { transitRef.current.action = `spawn:${id}`; setSpawnOpen(false); }} />
       )}
       {/* bottom 162: 104 sat on the Concourse master orb (96-152). */}
       <AttackOrbCombat {...combatHudProps(combat, { bottom: 162, right: 16 })} />

@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { attachGlbFighter } from '@/lib/kombat/glb-fighter';
 import { alienPredatorWrapFor } from '@/lib/alien-predator/wraps';
 import { motionFor, portalGlow } from '@/lib/alien-predator/hunt';
+import { swordPose } from '@/lib/combat/sword-forms';
 import {
   saberBladeMetres, saberBodyById, saberCrystalById, saberDesignOrDefault,
   saberGripById, saberIgnitionEase,
@@ -816,21 +817,28 @@ export function SaberViewmodel({ gameRef }) {
     // Arm pose: idle guard sway; a stamped swing sweeps across.
     const arm = armRef.current;
     if (arm) {
+      // Universal sword forms (Merlin Dec 21): guards, combo
+      // swings, block, spins — same for every sword/character.
       const swingAge = player && Number.isFinite(player.saberSwingAt)
         ? (game.time || 0) - player.saberSwingAt : 99;
-      const swinging = swingAge >= 0 && swingAge < 0.38;
-      const phase = swinging ? Math.sin((swingAge / 0.38) * Math.PI) : 0;
+      const pose = swordPose({
+        move: (player && player.saberMove) || 'light',
+        step: (player && player.swordStep) || 0,
+        ageS: swingAge,
+        guarding: !!(player && player.swordGuarding),
+      });
       arm.position.set(
-        0.34 - phase * 0.3,
-        -0.34 + Math.sin(t * 1.7) * 0.008 + phase * 0.1,
-        -0.66,
+        0.34 + pose.arm.x,
+        -0.34 + Math.sin(t * 1.7) * 0.008 + pose.arm.y,
+        -0.66 + pose.arm.z,
       );
       arm.rotation.set(
-        0.32 - phase * 0.55,
-        -0.12 + phase * 0.3,
-        0.52 - phase * 1.65,
+        0.32 + pose.arm.rx,
+        -0.12 + pose.arm.ry,
+        0.52 + pose.arm.rz,
       );
-      if (lightRef.current && swinging) lightRef.current.intensity += phase * 5;
+      if (lightRef.current && pose.phase > 0)
+        lightRef.current.intensity += pose.phase * 5;
     }
     if (typeof window !== 'undefined') {
       window.__saberViewmodel = {

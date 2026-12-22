@@ -10,6 +10,7 @@ import ControlsCore from '@/components/world/ControlsCore'; // universal control
 import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { combatHudProps, useCombatMode } from '@/components/combat/useCombatMode';
 import { useHorseMount, HorseOrbs } from '@/components/horse/HorseMount';
+import VehicleSpawnPanel from '@/components/world/VehicleSpawnPanel';
 import {
   FARE, METRO_LINES, METRO_STATIONS, PARIS_RESEARCH, PARIS_WRAP_CATALOG,
   SEINE_POINTS, parisSummary,
@@ -31,6 +32,7 @@ export default function ParisPage() {
   const [infoOpen, setInfoOpen] = useState(true);
   const [infoPage, setInfoPage] = useState('city');
   const [transitState, setTransitState] = useState(null);
+  const [spawnOpen, setSpawnOpen] = useState(false);
   const transitRef = useRef({ action: null, state: null, justBoarded: false });
   const fadeRef = useRef(null);
   const armFade = useCallback(() => {
@@ -222,6 +224,29 @@ export default function ParisPage() {
               <OrbLabel>LIFT</OrbLabel>
             </OrbButton>
           )}
+          {transitState?.vehicle?.cutscene ? (
+            <OrbButton accent={ACCENT} active ariaLabel="Skip vehicle entry"
+              onClick={() => { transitRef.current.action = 'skip-cutscene'; }}>
+              <OrbLabel>SKIP</OrbLabel>
+            </OrbButton>
+          ) : transitState?.vehicle?.driving ? (
+            <OrbButton accent={ACCENT} active ariaLabel="Exit vehicle"
+              onClick={() => { transitRef.current.action = 'exit-car'; }}>
+              <OrbLabel>EXIT</OrbLabel>
+            </OrbButton>
+          ) : (<>
+            {transitState?.vehicle?.near && (
+              <OrbButton accent={ACCENT} art={wrapUrl('orbFace')} active
+                ariaLabel="Grab or hijack nearest vehicle"
+                onClick={() => { transitRef.current.action = 'grab'; }}>
+                <OrbLabel>GRAB</OrbLabel>
+              </OrbButton>
+            )}
+            <OrbButton accent={ACCENT} art={wrapUrl('orbFace')} active={spawnOpen}
+              ariaLabel="Spawn vehicle list" onClick={() => setSpawnOpen((v) => !v)}>
+              <OrbLabel>VEHICLE</OrbLabel>
+            </OrbButton>
+          </>)}
           </>) : null}
         </ControlsCore>
       </div>
@@ -263,6 +288,22 @@ export default function ParisPage() {
             bottom: 'calc(env(safe-area-inset-bottom,0px) + 370px)', zIndex: 6 }}>
           <OrbLabel>{transitState.canExit ? 'EXIT' : 'BOARD'}</OrbLabel>
         </OrbButton>
+      )}
+      {transitState?.vehicle?.notice && (
+        <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)',
+          bottom: 'calc(env(safe-area-inset-bottom,0px) + 240px)', zIndex: 6,
+          background: 'rgba(8,12,18,0.88)', border: `1px solid ${ACCENT}`, borderRadius: 999,
+          padding: '7px 14px', fontSize: 12.5, fontWeight: 700, pointerEvents: 'none',
+          maxWidth: 'calc(100vw - 180px)', textAlign: 'center' }}>
+          {transitState.vehicle.notice}
+          {transitState.vehicle.heat > 0 ? ` · HEAT ${'★'.repeat(Math.min(5, transitState.vehicle.heat))}` : ''}
+          {transitState.vehicle.driving && !transitState.vehicle.cutscene
+            ? ` · ${transitState.vehicle.speedKmh} km/h` : ''}
+        </div>
+      )}
+      {spawnOpen && !transitState?.vehicle?.driving && (
+        <VehicleSpawnPanel accent={ACCENT}
+          onPick={(id) => { transitRef.current.action = `spawn:${id}`; setSpawnOpen(false); }} />
       )}
       <HorseOrbs horse={horse} accent={ACCENT}
         style={{ left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 238px)' }} />

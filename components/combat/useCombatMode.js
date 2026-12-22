@@ -40,6 +40,7 @@ import { getPowerups } from '@/lib/powerups/store';
 import { damageMultiplier } from '@/lib/powerups/powerups';
 import { POWERUP_MULT_CAP } from '@/lib/combat/damage-law';
 import { permanentAttackMultiplier, useVitals } from '@/lib/vitals/store';
+import { isSwordClass, swordFormFor } from '@/lib/combat/sword-forms';
 
 export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}) {
   const backpackRecord = useBackpack();
@@ -92,8 +93,11 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}
     const now = Date.now();
     c.magazine = settleReload(c.magazine, now);
     const liveEntry = equippedWeaponEntry(getBackpackRecord());
-    const isSaber = !!(liveEntry && liveEntry.meta && liveEntry.meta.weaponClass === 'saber');
+    // ALL swords same (Merlin Dec 21): blade + lightsaber share
+    // forms, guards, swings, blocks, spins and abilities.
+    const isSaber = !!(liveEntry && liveEntry.meta && isSwordClass(liveEntry.meta.weaponClass));
     let saberSnap = null;
+    c.player.swordGuarding = isSaber && !!c.aim.aiming;
     if (isSaber) {
       settleSaber(c.saber, now);
       saberGuardTick(c.saber, !!c.aim.aiming, now);
@@ -144,7 +148,7 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}
     c.lastFireAt = now;
     setFiring(c.aim, true); // firing cancels the sprint (Enyo law)
     let fireProfile = liveProfile;
-    if (liveProfile.weaponClass === 'saber') {
+    if (isSwordClass(liveProfile.weaponClass)) {
       // Battlefront saber law: combo chain on taps, heavy on a
       // held FIRE, leaping strike airborne, parry riposte right
       // after a blocked clash; stamina gates every swing.
@@ -153,12 +157,16 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}
         : c.airborne ? 'jump'
         : heldMs >= 380 && !c.heavySpent ? 'heavy' : 'light';
       if (kind === 'heavy') c.heavySpent = true;
+      const stepBefore = c.saber.comboStep;
       const swing = saberSwing(c.saber, kind, now);
       if (!swing.ok) { syncHud(); return false; }
       fireProfile = saberScaledProfile(liveProfile, { scale: swing.scale, kind });
+      fireProfile.swordForm = swordFormFor(kind, stepBefore);
       c.swingAtMs = now;
       c.player.saberSwingAt = c.time;
       c.player.saberMove = kind;
+      c.player.swordForm = fireProfile.swordForm;
+      c.player.swordStep = stepBefore;
     }
           // Cross-realm powerups: Damage Up / Ammo Cache multiply every
       // ATTACK realm's profile damage (Merlin Dec 20 2026).
@@ -280,7 +288,7 @@ let result = null;
     if (canFireRef.current && !canFireRef.current()) return false;
     const now = Date.now();
     const liveEntry = equippedWeaponEntry(getBackpackRecord());
-    if (!liveEntry || !liveEntry.meta || liveEntry.meta.weaponClass !== 'saber') return false;
+    if (!liveEntry || !liveEntry.meta || !isSwordClass(liveEntry.meta.weaponClass)) return false;
     const style = saberStyleFor(liveEntry);
     const cast = saberAbility(c.saber, style, abilityId, now);
     if (!cast.ok) { syncHud(); return false; }
@@ -288,6 +296,8 @@ let result = null;
     c.swingAtMs = now;
     c.player.saberSwingAt = c.time;
     c.player.saberMove = a.kind;
+    c.player.swordForm = swordFormFor(a.kind, 0);
+    c.player.swordStep = 0;
     c.lastFireAt = now;
     if (a.damageScale > 0 && onFireRef.current) {
       const liveProfile = combatProfile(liveEntry);
