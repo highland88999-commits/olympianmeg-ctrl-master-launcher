@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import OrbButton, { OrbLabel } from "@/components/world/OrbButton";
 import ControlsCore from "@/components/world/ControlsCore"; // universal controls (Dec 21 2026): old FULL/INFO/stick/orb-column deleted
-import { ROLL_SECONDS, modeSpec, specRows } from "@/lib/atlantis/city";
+import { modeSpec, specRows } from "@/lib/atlantis/city";
 
 const AtlantisScene = dynamic(() => import("@/components/atlantis/AtlantisScene"), { ssr: false });
 import {
@@ -31,35 +31,24 @@ export default function AtlantisPage() {
   const [scaleMode, setScaleMode] = useState("scaled");
   const [fly, setFly] = useState(false);
   const [hud, setHud] = useState(null);
-  const [roll, setRoll] = useState({ running: false, progress: 0 });
   const inputRef = useRef({ x: 0, y: 0, up: 0 });
   const flyRef = useRef(false);
-  const rollRef = useRef({ progress: 0 });
   const commandRef = useRef({ seq: 0, action: '' });
   const sendCommand = (action) => {
     commandRef.current = { seq: commandRef.current.seq + 1, action };
   };
   const worldRef = useRef(null);
   const onHud = useCallback((h) => setHud(h), []);
-  useEffect(() => {
-    if (!roll.running) return undefined;
-    const id = setInterval(() => {
-      setRoll((r) => {
-        const progress = r.progress + 0.1 / ROLL_SECONDS;
-        if (progress >= 1) { rollRef.current.progress = 0; return { running: false, progress: 0 }; }
-        rollRef.current.progress = progress;
-        return { running: true, progress };
-      });
-    }, 100);
-    return () => clearInterval(id);
-  }, [roll.running]);
   const spec = modeSpec(scaleMode);
-  const toggleScale = () => setScaleMode(scaleMode === "scaled" ? "literal" : "scaled");
-  const toggleFly = () => { const next = !fly; setFly(next); flyRef.current = next; };
-  const toggleRoll = () => {
-    if (roll.running) { rollRef.current.progress = 0; setRoll({ running: false, progress: 0 }); }
-    else { rollRef.current.progress = 0.0001; setRoll({ running: true, progress: 0.0001 }); }
+  const rolling = !!(hud && hud.rollPhase && hud.rollPhase !== "idle");
+  const toggleScale = () => {
+    if (rolling) return; // never rebuild the island mid-roll
+    setScaleMode(scaleMode === "scaled" ? "literal" : "scaled");
   };
+  const toggleFly = () => { const next = !fly; setFly(next); flyRef.current = next; };
+  // ROLL: the scene runs the shared cutscene — everyone on
+  // Atlantis musters to their assigned pod (see AtlantisScene).
+  const startRoll = () => sendCommand("roll");
 
   // --- DIONYSUS interior treatment ---
   const AT_BG = "/images/atlantis/bg.webp";
@@ -320,7 +309,42 @@ export default function AtlantisPage() {
 
 
         <div ref={worldRef} style={styles.worldWrap} aria-label="Atlantis walkable 3D city">
-          <AtlantisScene inputRef={inputRef} flyRef={flyRef} scaleMode={scaleMode} rollRef={rollRef} onHud={onHud} commandRef={commandRef} />
+          <AtlantisScene inputRef={inputRef} flyRef={flyRef} scaleMode={scaleMode} onHud={onHud} commandRef={commandRef} />
+          {hud && (
+            <div role="status" aria-label={`Compass pointing to the dock door, ${hud.doorDistM} metres`}
+              style={{
+                position: "absolute", left: 14, top: 14, zIndex: 5,
+                width: 76, textAlign: "center", pointerEvents: "none",
+              }}>
+              <div style={{
+                position: "relative", width: 64, height: 64, margin: "0 auto",
+                borderRadius: "50%", border: "2px solid rgba(0,212,255,0.75)",
+                backgroundImage: "url(/textures/compass/compass-dial-face.jpg)",
+                backgroundSize: "cover", backgroundPosition: "center",
+                boxShadow: "0 0 14px rgba(0,212,255,0.35)",
+              }}>
+                <div aria-hidden="true" style={{
+                  position: "absolute", left: "50%", top: "50%",
+                  width: 0, height: 0,
+                  transform: `translate(-50%, -100%) rotate(${hud.doorRelDeg}deg)`,
+                  transformOrigin: "50% 100%",
+                  borderLeft: "7px solid transparent",
+                  borderRight: "7px solid transparent",
+                  borderBottom: "26px solid #00ff9f",
+                  filter: "drop-shadow(0 0 4px rgba(0,255,159,0.9))",
+                }} />
+                <div aria-hidden="true" style={{
+                  position: "absolute", left: "50%", top: "50%",
+                  width: 8, height: 8, borderRadius: "50%",
+                  background: "#00d4ff", transform: "translate(-50%, -50%)",
+                }} />
+              </div>
+              <div style={{
+                marginTop: 3, fontSize: 10.5, letterSpacing: 1, color: "#d7f4ff",
+                background: "rgba(2,14,24,0.72)", borderRadius: 999, padding: "2px 7px",
+              }}>DOCK {hud.doorDistM} m</div>
+            </div>
+          )}
           {hud && hud.notice && (
             <div role="status" style={{
               position: "absolute", left: "50%", bottom: 118, transform: "translateX(-50%)",
@@ -347,19 +371,34 @@ export default function AtlantisPage() {
                   fronts its own path, alleys between the rows. Buildings and trees are solid.
                   At the centre, five benches form a pentagon facing outward, five seats each —
                   click a bench (or SIT in the REALM orb) for the sit-down cutscene, then swipe
-                  to look around while seated. Walk to the island edge for the ocean; the east
-                  dock holds a speedboat — board it, drive 200 m out in any direction, and a
-                  portal appears in front of you to pass through to Perfect Storm.
-                  Joystick moves true to your view; swipe to look. FLY swims under the hull and over
-                  the Aegis Dome — no barriers anywhere. ROLL runs the 360° survival simulation
-                  (you stay upright, gyro-seat law). DPS/AIS readout is simulated.
+                  to look around while seated. The compass (top-left) always points to the
+                  elevator-style dock door at the east rim — its panels part as you approach,
+                  and through it the dock holds a speedboat: board it, drive
+                  200 m out in any direction, and a portal appears in front of you to pass
+                  through to Perfect
+                  Storm. Joystick moves true to your view; swipe to look. FLY swims under the
+                  hull and over the Aegis Dome — no barriers anywhere. Every surface is
+                  texture-wrapped, mirrored on every edge. ROLL is the full survival cutscene:
+                  everyone on Atlantis is mustered to their assigned pod on the rim racks (one
+                  pod per registered user — pods appear as users register), you sit, black cross
+                  seatbelts buckle automatically, the Aegis canopy/dome seals so water never
+                  comes through, the island rolls a full 360°, then you unbuckle and resume
+                  where you were. Until the pod registry is switched on, ROLL honestly runs as
+                  a local simulation with one unregistered pod. DPS/AIS readout is simulated.
                 </p>
                 {hud && (
                   <div aria-label="DPS and AIS readout (simulated)" style={{ margin: "6px 0", color: "#9fdcff" }}>
                     <div>DPS · heading {hud.headingDeg}° · drift {hud.driftM} m · load {hud.thrusterLoadPct}% · {hud.thrustersOnline}/24 thrusters</div>
                     <div>Wind {hud.windKt} kt · current {hud.currentKt} kt · draft {hud.draftM} m</div>
-                    <div>{hud.dome}{roll.running ? ` · roll ${hud.rollDeg}°/360°` : ""}</div>
+                    <div>{hud.dome}{rolling ? ` · roll ${hud.rollDeg}°/360° · ${hud.rollPhase}${hud.belted ? " · belted" : ""}${hud.rollLocal ? " · local simulation" : ""}` : ""}</div>
                     <div>{hud.ais}</div>
+                    <div>
+                      Your pod #{hud.podSlot} · {hud.podCount} pod{hud.podCount === 1 ? "" : "s"} on the racks
+                      {hud.podsRegistered
+                        ? ` · ${hud.podPresent} on Atlantis now`
+                        : " · registry not switched on yet (local pod)"}
+                    </div>
+                    <div>Dock door {hud.doorDistM} m — follow the compass{hud.doorOpen ? " · door open" : ""}</div>
                     <div style={{ color: "#00ff9f" }}>{hud.zone} · {hud.posM} · alt {hud.altM} m · {hud.fly ? "FLY/SWIM" : "WALK"}</div>
                   </div>
                 )}
@@ -375,7 +414,7 @@ export default function AtlantisPage() {
               onClick={toggleScale}>
               <OrbLabel>{scaleMode === "scaled" ? "5KM" : "1:20"}</OrbLabel>
             </OrbButton>
-            <OrbButton accent="#ff6fa5" active={roll.running} ariaLabel="Run or stop the 360 degree roll simulation" onClick={toggleRoll}>
+            <OrbButton accent="#ff6fa5" active={rolling} ariaLabel="Start the 360 degree roll cutscene — everyone to their assigned pod" onClick={startRoll}>
               <OrbLabel>ROLL</OrbLabel>
             </OrbButton>
             <OrbButton accent="#00d4ff" active={fly} ariaLabel={fly ? "Walk mode" : "Fly and swim mode"} onClick={toggleFly}>

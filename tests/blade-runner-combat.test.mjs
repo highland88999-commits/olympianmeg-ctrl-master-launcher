@@ -259,7 +259,7 @@ test('wiring: compass deconfliction + clamp + taller strip; darkness floor', () 
 
 test('wiring: combat stands down mode column + zombies FIRE; toggle clears latches', () => {
   assert.ok(pageSrc.includes('!combatOn && ('), 'mode column stands down in combat');
-  assert.ok(pageSrc.includes('controlsHidden={soulOpen || packOpen || vaultPanelOpen || combatOn}'));
+  assert.ok(pageSrc.includes('controlsHidden={soulOpen || packOpen || vaultPanelOpen || combatOn || insideInterior}'));
   assert.ok(hookSrc.includes('c.aim = createAimState()'), 'latches cleared on exit');
   assert.ok(hookSrc.includes('c.latched = false'));
 });

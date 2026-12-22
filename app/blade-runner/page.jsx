@@ -38,16 +38,21 @@ import ZombiesHud from '@/components/blade-runner/ZombiesHud';
 import {
   HORNS,
   ZOMBIE_TYPES,
+  addBuildingToSession,
+  cityForUmbrellaInterior,
   collectDrop,
   createSession,
   damagePlayer,
   damageZombie,
+  decodeTriggerVehicle,
   encodeTriggerVehicle,
+  escapeBuilding,
   hornCountsFromBackpackItems,
   makeTrigger,
   mergeTrigger,
   playerHitDamage,
   playerStats,
+  recordPlayerDeaths,
   stepSession,
   triggerFromPresenceRows,
   umbrellaSites,
@@ -58,12 +63,11 @@ import {
   bladeRunnerPersistenceAdapter,
   dropAtPlayer,
   forwardForYaw,
+  hasEscapedUmbrella,
   hudSnapshot,
   moveZombies,
   pickFireTarget,
-  portalRearmed,
-  siteAtPortal,
-  streetSpotForSite,
+  umbrellaButtonCityAt,
 } from '@/lib/blade-runner/zombies-runtime';
 import { addItem } from '@/lib/backpack/backpack';
 import { vitalsNow, vitalsRespawn, vitalsSpendStamina } from '@/lib/vitals/bridge';
@@ -208,9 +212,14 @@ export default function BladeRunnerPage() {
     // stamina is a read-only MIRROR of the universal pool for the
     // scene's sprint gate (world3d.js) — never a local pool.
     tracer: null, speedMultiplier: 1, stamina: 100, notice: '', noticeUntil: 0,
-    peers: 0, presence: 'solo', fireAt: 0, armed: true, downedSoulRecorded: false,
+    peers: 0, peerIds: [], presence: 'solo', fireAt: 0,
     ignoredTriggerIds: new Set(), obstacles: [], flashById: {}, lastTickMs: 0,
   });
+  // Top-floor desk button in reach (city key) + which interior we are
+  // in, for the PRESS orb and the Umbrella objective pill.
+  const [buttonCity, setButtonCity] = useState(null);
+  const buttonCityRef = useRef(null);
+  const [insideBuildingId, setInsideBuildingId] = useState(null);
   const presenceRef = useRef(null);
   const [zombiesHud, setZombiesHud] = useState(null);
   const zombiesHudJsonRef = useRef('');
@@ -441,13 +450,14 @@ export default function BladeRunnerPage() {
   }, []);
 
   // --- ZOMBIES mode controller ---------------------------------------------
-  // Entering an Umbrella building's portal threshold triggers a session
-  // on the main map (the player is put back on the street facing the
-  // building; zombies pour out of the spawn door). The same trigger
-  // rides presence (sector blade-runner:zombies, vehicle string), so
-  // everyone in the world joins the earliest live trigger; with no
-  // presence table the mode is honestly solo. Horns collect into the
-  // backpack and apply at once.
+  // Entering Umbrella triggers nothing. Top floor, big red button on
+  // the desk: THAT building's zombies trigger, held until the presser
+  // escapes the building. Another city's button adds that building.
+  // The trigger rides presence (sector blade-runner:zombies, vehicle
+  // string: building mask + sender's deaths), so everyone active at
+  // the click joins; the roster frozen then must each die 5 times
+  // for the mode to end, pending another press. No presence table =
+  // honestly solo (roster is just you). Horns collect into the pack.
   const syncZombiesHud = useCallback(() => {
     const z = zombiesRef.current;
     const snap = hudSnapshot(z.session, ZOMBIES_PLAYER_ID, Date.now(), {
@@ -462,14 +472,18 @@ export default function BladeRunnerPage() {
     }
   }, []);
 
-  const startZombiesSession = useCallback(({ trigger = null, cityKey = null, announce = '' } = {}) => {
+  const startZombiesSession = useCallback(({
+    trigger = null, cityKey = null, announce = '', escapeCity = null, rosterIds = null,
+  } = {}) => {
     const z = zombiesRef.current;
     try { initBackpack(); } catch { /* pack loads on first collect */ }
     const hornCounts = hornCountsFromBackpackItems(getBackpackRecord().items);
+    const roster = [...new Set([ZOMBIES_PLAYER_ID, ...(rosterIds || z.peerIds || [])])];
     const session = createSession({
       trigger,
       cityKey: cityKey || (trigger && trigger.city) || 'teal-city',
-      playerIds: [ZOMBIES_PLAYER_ID],
+      escapeCity,
+      playerIds: roster,
       localPlayerId: ZOMBIES_PLAYER_ID,
       hornsByPlayer: { [ZOMBIES_PLAYER_ID]: hornCounts },
       // Presence honesty: a late joiner starts on the trigger's
@@ -480,14 +494,11 @@ export default function BladeRunnerPage() {
     if (vitalsNow().hp <= 0) vitalsRespawn(); // restarting downed respawns the universal pool
     z.session = session;
     z.trigger = trigger;
-    z.downedSoulRecorded = false;
     z.positions = {};
     z.flashById = {};
-    z.armed = false;
-    const site = umbrellaSites().find((s) => s.city === session.city);
-    // PER BUILDING (Merlin, Dec 22, 2026): every city's Umbrella
-    // building pours out its own full wave, so obstacles cover
-    // all three cities — each horde slides around its own streets.
+    // PER BUILDING (Merlin, Dec 22, 2026): each triggered building
+    // pours its own full wave; obstacles cover all three cities so
+    // an added building's horde slides around its own streets.
     z.obstacles = umbrellaSites().flatMap((s) => {
       const c = cityByKey(s.city);
       const suppressed = new Set(s.suppressedBuildingIds || []);
@@ -499,7 +510,9 @@ export default function BladeRunnerPage() {
     const stats = playerStats(hornCounts);
     z.speedMultiplier = stats.speedMultiplier;
     z.stamina = vitalsNow().stamina; // mirror of the universal pool
-    z.notice = announce || `ZOMBIES — every Umbrella building in every city is pouring them out (${session.waveTotalPerBuilding} per building)`;
+    z.notice = announce || (escapeCity
+      ? 'BUTTON PRESSED — now ESCAPE THE BUILDING'
+      : `ZOMBIES — Umbrella is pouring them out (${session.waveTotalPerBuilding} per building)`);
     z.noticeUntil = Date.now() + 6000;
     syncZombiesHud();
     return true;
@@ -514,7 +527,6 @@ export default function BladeRunnerPage() {
     z.renderZombies = [];
     z.renderDrops = [];
     z.tracer = null;
-    z.armed = false; // re-arms once the player walks away from a portal
     zombiesHudJsonRef.current = '';
     setZombiesHud(null);
   }, []);
@@ -661,22 +673,48 @@ export default function BladeRunnerPage() {
     applyZombieDamage(hit.zombie, playerHitDamage(me.hornCounts), now);
   }, [applyZombieDamage]);
 
-  const restartZombies = useCallback(() => {
+  // THE BUTTON. Pressing it in a building not yet in the mode adds
+  // that building (held until you escape it); with no live mode it
+  // starts one, roster = everyone active right now. A live building
+  // re-press does nothing new. After the mode ends (5 deaths each)
+  // only a fresh press starts again — there is no restart shortcut.
+  const pressUmbrellaButton = useCallback((cityKey) => {
     const z = zombiesRef.current;
-    const cityKey = z.session ? z.session.city : 'teal-city';
-    if (z.trigger) z.ignoredTriggerIds.add(z.trigger.id);
-    const site = umbrellaSites().find((s) => s.city === cityKey);
-    if (site) {
-      const spot = streetSpotForSite(site);
-      playerRef.current.x = spot.x;
-      playerRef.current.z = spot.z;
-      playerRef.current.yaw = spot.yaw;
-      playerRef.current.y = 0;
-      playerRef.current.vy = 0;
+    const now = Date.now();
+    if (z.session && z.session.phase !== 'ended') {
+      if (z.session.activeCities.includes(cityKey)) {
+        z.notice = 'That building is already pouring them out — ESCAPE';
+        z.noticeUntil = now + 4000;
+        syncZombiesHud();
+        return false;
+      }
+      const added = addBuildingToSession(z.session, cityKey, now, { requireEscape: true });
+      if (!added.added) return false;
+      z.session = added.session;
+      if (z.trigger) {
+        z.trigger = { ...z.trigger, cities: [...z.session.activeCities] };
+      }
+      z.notice = 'BUTTON PRESSED — that building joins the mode. ESCAPE THE BUILDING';
+      z.noticeUntil = now + 6000;
+      syncZombiesHud();
+      return true;
     }
-    const trigger = makeTrigger({ cityKey, triggeredBy: 'local', atMs: Date.now(), nonce: String(Date.now()) });
-    startZombiesSession({ trigger, cityKey, announce: 'ZOMBIES — wave 1, here they come again' });
-  }, [startZombiesSession]);
+    const trigger = makeTrigger({
+      cityKey, triggeredBy: 'local', atMs: now, nonce: String(now),
+    });
+    return startZombiesSession({
+      trigger,
+      cityKey,
+      escapeCity: cityKey,
+      rosterIds: z.peerIds,
+      announce: 'BUTTON PRESSED — now ESCAPE THE BUILDING',
+    });
+  }, [startZombiesSession, syncZombiesHud]);
+
+  // Game-over close: the mode stays ended, pending another press.
+  const restartZombies = useCallback(() => {
+    endZombiesSession();
+  }, [endZombiesSession]);
 
   // The 10 Hz logic tick: portal trigger, spawns/waves, movement,
   // attacks, horn pickup, universal stamina, render state.
@@ -689,21 +727,25 @@ export default function BladeRunnerPage() {
       z.lastTickMs = now;
       const player = playerRef.current;
       const onFootStreet = modeRef.current === 'walk' && !interiorRef.current.buildingId && !pickerOpen;
-      if (!z.armed && umbrellaSites().every((s) => portalRearmed(s, player))) z.armed = true;
-      if (!z.session && z.armed && onFootStreet) {
-        const site = siteAtPortal(umbrellaSites(), player);
-        if (site) {
-          const spot = streetSpotForSite(site);
-          player.x = spot.x;
-          player.z = spot.z;
-          player.yaw = spot.yaw;
-          player.y = 0;
-          player.vy = 0;
-          const trigger = makeTrigger({ cityKey: site.city, triggeredBy: 'local', atMs: now, nonce: String(now) });
-          startZombiesSession({ trigger, cityKey: site.city });
-        }
+      // Desk-button reach (interior-local coords while inside).
+      const btnCity = interiorRef.current.buildingId
+        ? umbrellaButtonCityAt(interiorRef.current.buildingId, player)
+        : null;
+      if (btnCity !== buttonCityRef.current) {
+        buttonCityRef.current = btnCity;
+        setButtonCity(btnCity);
       }
       if (!z.session) return;
+      // ESCAPE FIRST: a pressed building's horde is held until the
+      // presser is back on the street and clear of the door.
+      for (const cityKey of [...(z.session.escapePendingCities || [])]) {
+        const site = umbrellaSites().find((s) => s.city === cityKey);
+        if (site && hasEscapedUmbrella(site, player, !!interiorRef.current.buildingId)) {
+          z.session = escapeBuilding(z.session, cityKey, now).session;
+          z.notice = `You escaped — ${site.cityName} Umbrella is pouring them out (${z.session.waveTotalPerBuilding} this building)`;
+          z.noticeUntil = now + 6000;
+        }
+      }
       const stepped = stepSession(z.session, now);
       z.session = stepped.session;
       for (const event of stepped.events) {
@@ -740,16 +782,19 @@ export default function BladeRunnerPage() {
             }
             const hurt = damagePlayer(z.session, ZOMBIES_PLAYER_ID, attack.damage, { nowMs: now });
             z.session = hurt.session;
-            if (hurt.downed && !z.downedSoulRecorded) {
-              // Downed: the player's own soul arrives in the Land
-              // of the Dead, once per session (the transition only).
-              z.downedSoulRecorded = true;
+            if (hurt.died) {
+              // Each death: your soul arrives in the Land of the
+              // Dead, you respawn, and the roster count moves.
               try {
                 recordSoulArrival({ kind: 'user', origin: 'blade-runner', diedAt: now });
               } catch { /* never break the tick */ }
             }
-            z.notice = hurt.downed ? 'You are down — game over' : `Hit for ${attack.damage}${hurt.shieldAbsorbed ? ` (shield took ${hurt.shieldAbsorbed})` : ''}`;
-            z.noticeUntil = now + 2500;
+            z.notice = hurt.modeEnded
+              ? 'Everyone active at the press has died 5 times — mode over, pending another button press'
+              : hurt.died
+                ? `You died (${hurt.deaths}/5) — respawned, keep fighting`
+                : `Hit for ${attack.damage}${hurt.shieldAbsorbed ? ` (shield took ${hurt.shieldAbsorbed})` : ''}`;
+            z.noticeUntil = now + (hurt.died ? 5000 : 2500);
             if (z.session.phase === 'ended') break;
           }
           const drop = z.session.phase !== 'ended' ? dropAtPlayer(z.session.drops, player) : null;
@@ -800,9 +845,12 @@ export default function BladeRunnerPage() {
     return () => clearInterval(id);
   }, [entered, pickerOpen, startZombiesSession, syncZombiesHud]);
 
-  // Presence: publish our trigger, poll for everyone else's. The
-  // earliest live trigger wins for the whole world. If the presence
-  // table has not run yet the client no-ops and the mode stays solo.
+  // Presence: publish our trigger (building mask + our deaths), poll
+  // everyone else's. Earliest press is the mode; later presses add
+  // buildings; each roster peer's broadcast deaths count toward the
+  // 5-each end. Honest limits: roster is who each client could see
+  // active at click/mode start (presence poll cadence), and a peer
+  // who leaves simply stops updating. No presence table = solo.
   useEffect(() => {
     if (!entered) return undefined;
     let cancelled = false;
@@ -825,26 +873,58 @@ export default function BladeRunnerPage() {
             const z = zombiesRef.current;
             return {
               pos: { x: playerRef.current.x, y: playerRef.current.y || 0, z: playerRef.current.z },
-              vehicle: z.session && z.trigger ? encodeTriggerVehicle(z.trigger, 'walker') : 'walker',
+              vehicle: z.session && z.trigger
+                ? encodeTriggerVehicle(
+                  { ...z.trigger, cities: z.session.activeCities },
+                  'walker',
+                  z.session.players[ZOMBIES_PLAYER_ID].deaths || 0,
+                )
+                : 'walker',
             };
           },
           onPeers: (peers) => {
             if (cancelled) return;
             const z = zombiesRef.current;
             z.peers = (peers || []).length;
+            z.peerIds = (peers || []).map((p) => String(p.id));
             z.presence = 'live';
             const now = Date.now();
             const incoming = triggerFromPresenceRows(peers, now);
             if (!incoming || z.ignoredTriggerIds.has(incoming.id)) { syncZombiesHud(); return; }
             const winner = mergeTrigger(z.trigger, incoming, now);
-            if (winner && winner.id === incoming.id && (!z.session || !z.trigger || z.trigger.id !== incoming.id)) {
+            const live = z.session && z.session.phase !== 'ended';
+            if (!live || !z.trigger || z.trigger.id !== winner.id) {
+              // New mode (or an earlier press than ours): join it.
+              // Roster = everyone active now; no escape hold (we were
+              // not the presser inside).
               startZombiesSession({
-                trigger: incoming,
-                announce: 'ZOMBIES started by another runner — the horde is coming',
+                trigger: winner,
+                rosterIds: z.peerIds,
+                announce: 'ZOMBIES — another runner pressed the Umbrella button',
               });
-            } else {
-              syncZombiesHud();
+              return;
             }
+            // Same mode: adopt added buildings + roster deaths.
+            z.trigger = winner;
+            for (const cityKey of winner.cities) {
+              if (!z.session.activeCities.includes(cityKey)) {
+                z.session = addBuildingToSession(z.session, cityKey, now).session;
+                z.notice = 'Another Umbrella building joins the mode';
+                z.noticeUntil = now + 5000;
+              }
+            }
+            for (const peer of peers || []) {
+              const decoded = decodeTriggerVehicle(peer.vehicle, now).trigger;
+              if (!decoded || decoded.id !== winner.id) continue;
+              if (!z.session.roster.includes(String(peer.id))) continue;
+              const rec = recordPlayerDeaths(z.session, String(peer.id), decoded.deaths, now);
+              z.session = rec.session;
+              if (rec.modeEnded) {
+                z.notice = 'Everyone active at the press has died 5 times — mode over, pending another button press';
+                z.noticeUntil = now + 8000;
+              }
+            }
+            syncZombiesHud();
           },
           onChange: ({ available }) => {
             zombiesRef.current.presence = available ? 'live' : 'unavailable';
@@ -876,6 +956,8 @@ export default function BladeRunnerPage() {
       setInsideVault((prev) => (prev === inVault ? prev : inVault));
       const inside = !!interiorRef.current.buildingId;
       setInsideInterior((prev) => (prev === inside ? prev : inside));
+      const insideId = interiorRef.current.buildingId || null;
+      setInsideBuildingId((prev) => (prev === insideId ? prev : insideId));
       if (modeRef.current !== 'walk') {
         setNearStation(null);
         return;
@@ -1103,6 +1185,7 @@ export default function BladeRunnerPage() {
           const trigger = makeTrigger({ cityKey: cityKey || 'teal-city', triggeredBy: 'probe', atMs: Date.now(), nonce: String(Date.now()) });
           return startZombiesSession({ trigger, cityKey: cityKey || 'teal-city' });
         },
+        pressUmbrellaButton(cityKey) { return pressUmbrellaButton(cityKey || 'teal-city'); },
         fireZombies() { fireZombies(); },
         get combat() {
           const c = combatRef.current;
@@ -1131,7 +1214,7 @@ export default function BladeRunnerPage() {
         landOrb() { landOrb(); },
       };
     } catch { /* probe hook is best-effort */ }
-  }, [boardTrain, summonSpinner, landSpinner, summonOrb, landOrb, pickerOpen, startZombiesSession, fireZombies, combat]);
+  }, [boardTrain, summonSpinner, landSpinner, summonOrb, landOrb, pickerOpen, startZombiesSession, pressUmbrellaButton, fireZombies, combat]);
 
   // --- keyboard -------------------------------------------------------------
   const applyKeys = useCallback(() => {
@@ -1669,8 +1752,40 @@ export default function BladeRunnerPage() {
           onFire={fireZombies}
           onExit={endZombiesSession}
           onRestart={restartZombies}
-          controlsHidden={soulOpen || packOpen || vaultPanelOpen || combatOn}
+          controlsHidden={soulOpen || packOpen || vaultPanelOpen || combatOn || insideInterior}
         />
+      )}
+
+      {/* UMBRELLA objective + the big red button press orb. */}
+      {entered && !pickerOpen && cityForUmbrellaInterior(insideBuildingId) && (
+        <div
+          className="pointer-events-none absolute z-30"
+          style={{
+            left: '50%', transform: 'translateX(-50%)', bottom: 64,
+            width: 'min(430px, calc(100vw - 24px))', textAlign: 'center',
+            background: 'rgba(12,8,10,0.85)', border: '1px solid rgba(255,42,30,0.65)',
+            borderRadius: 999, padding: '7px 16px', color: '#f2ead8', fontSize: 12,
+            fontWeight: 800, letterSpacing: 1,
+          }}
+        >
+          {zombiesHud && zombiesHud.escapePendingCities.length
+            ? 'BUTTON PRESSED — ESCAPE THE BUILDING'
+            : buttonCity
+              ? 'THE BIG RED BUTTON — press it, then escape'
+              : 'UMBRELLA CORP — lift to the TOP FLOOR, press the big red button on the desk'}
+        </div>
+      )}
+      {entered && !pickerOpen && buttonCity && (
+        <OrbButton
+          ariaLabel="Press the big red button"
+          accent="#ff2a1e"
+          size={92}
+          onClick={() => pressUmbrellaButton(buttonCity)}
+          style={{ position: 'absolute', right: 24, bottom: 150, zIndex: 40 }}
+        >
+          <span aria-hidden="true" style={{ fontSize: 30, lineHeight: 1, color: '#ff2a1e' }}>●</span>
+          <span style={{ fontSize: 10 }}>PRESS</span>
+        </OrbButton>
       )}
 
       {/* ATTACK orb + Enyo combat buttons — always on foot on the

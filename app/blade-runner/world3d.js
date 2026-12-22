@@ -2554,6 +2554,9 @@ const INTERIOR_PORTAL_NEON = {
   'gold-city-b49': '#ff8c1a', // LAPD HQ 2099, the block's seeded neon
   'orange-city-b63': '#ffe9a8', // the casino's seeded neon
   'ana-stelline-lab': '#ff8c1a', // gold-city neon (the Vault door)
+  'umbrella-teal-city': '#ff2a1e', // Umbrella red, every city
+  'umbrella-gold-city': '#ff2a1e',
+  'umbrella-orange-city': '#ff2a1e',
   // Phase 4 named (Dec 12, 2026): each building's seeded neon.
   'teal-city-b47': '#ff2e88', // Deckard's Ennis apartment
   'teal-city-b89': '#ff3b30', // LAPD HQ 1982
@@ -3278,7 +3281,9 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
   }, [umbrella]);
   const allBuildings = useMemo(() => [
     ...world.cities.flatMap((c) => c.buildings),
-    ...umbrella.map((s) => ({ id: s.id, city: s.city, x: s.x, z: s.z, w: s.w, d: s.d, h: s.h, rot: 0 })),
+    // rot = the portal-face direction: the box collides as the
+    // rotated square it renders as, so the street door is reachable.
+    ...umbrella.map((s) => ({ id: s.id, city: s.city, x: s.x, z: s.z, w: s.w, d: s.d, h: s.h, rot: Math.atan2(s.portal.dirX, s.portal.dirZ) })),
   ], [world, umbrella]);
   // ROOFS (Dec 7): the collision set adds the megastructure boxes
   // (Tyrell tiers, Wallace slab, Vegas torso) — the seeded list does

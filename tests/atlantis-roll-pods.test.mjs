@@ -1,0 +1,189 @@
+// Atlantis wraps + Aegis seal + roll pods + dock door/compass
+// (Merlin, Dec 22 2026): texture wraps EVERY part (procedural /
+// catalog, mirrored, inventoried), canopy/dome seals so water
+// never comes through, ROLL click musters all users on Atlantis
+// to assigned pods (one per registered user, pods appear as
+// users register — Supabase SQL + server routes, honest local
+// fallback), sit + automatic black cross seatbelts, full 360
+// roll, unbuckle cutscene, resume; elevator-like door to the
+// dock + compass pointing to it. Paths/benches/boat/portal kept.
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import {
+  ATLANTIS_SURFACES, ROLL_PHASES, ROLL_SECONDS, ROLL_TOTAL_SECONDS,
+  aegisSeal, compassTo, dockDoorSpec, dockSpec, domeContains,
+  modeSpec, podLayout, podSlot, rollPhaseAt, specRows, surfaceWrap,
+  waterRingRadii,
+} from '../lib/atlantis/city.js';
+
+let n = 0;
+const ok = (cond, msg) => { assert.ok(cond, msg); n += 1; };
+const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const scene = read('components/atlantis/AtlantisScene.jsx');
+const page = read('app/atlantis/page.jsx');
+const podsRoute = read('app/api/atlantis/pods/route.js');
+const rollRoute = read('app/api/atlantis/roll/route.js');
+const sql = read('supabase/atlantis-roll-pods.sql');
+
+// --- Every-part wraps inventory.
+ok(ATLANTIS_SURFACES.length >= 55, `surface inventory covers every part (${ATLANTIS_SURFACES.length})`);
+ok(new Set(ATLANTIS_SURFACES.map((s) => s.id)).size === ATLANTIS_SURFACES.length, 'surface ids unique');
+for (const s of ATLANTIS_SURFACES) {
+  ok(s.wrap === 'procedural' || s.wrap === 'catalog', `${s.id}: wrap kind honest`);
+  if (s.wrap === 'catalog') {
+    ok(s.catalog && existsSync(new URL(`../public${s.catalog}`, import.meta.url)),
+      `${s.id}: catalog file exists (${s.catalog})`);
+  }
+  ok(scene.includes(`'${s.id}'`) || page.includes(s.id) || (s.catalog && page.includes(s.catalog)),
+    `${s.id}: wired in scene/page, not just inventoried`);
+  ok(surfaceWrap(s.id) === s, `${s.id}: surfaceWrap lookup`);
+}
+ok(scene.includes('MirroredRepeatWrapping'), 'mirrored wrapping in scene');
+ok(!scene.includes('THREE.RepeatWrapping'), 'no unmirrored repeat wrapping left');
+ok(!/mat\(\{\s*color:/.test(scene), 'no bare flat-colour standard materials left');
+ok(scene.includes('applyCatalog') && scene.includes('surfaceWrap(id)'),
+  'catalog art swaps in mirrored over the procedural wrap');
+ok(!ATLANTIS_SURFACES.some((s) => (s.catalog || '').includes('magenta')),
+  'magenta tile unused (magenta means "wrap me")');
+
+// --- Aegis seal: water never through.
+for (const mode of ['scaled', 'literal']) {
+  const spec = modeSpec(mode);
+  const radii = waterRingRadii(mode);
+  ok(Math.abs(radii.inner - spec.radius * 0.998) < 1e-9,
+    `${mode}: sea ring hole is the dome footprint`);
+  ok(radii.outer > spec.radius * 4, `${mode}: sea extends beyond the island`);
+  ok(domeContains(0, spec.domeHeight * 0.5, 0, mode), `${mode}: centre is inside the dome`);
+  ok(!domeContains(spec.radius * 1.2, 1, 0, mode), `${mode}: outside the rim is outside`);
+  ok(!domeContains(0, -1, 0, mode), `${mode}: below deck is not dome interior`);
+}
+for (const phase of ['muster', 'sit', 'buckle', 'seal', 'roll', 'unbuckle', 'resume']) {
+  ok(aegisSeal(phase).waterIntrusion === false, `${phase}: water never comes through`);
+}
+ok(aegisSeal('roll').sealed && aegisSeal('seal').sealed, 'sealed before + during roll');
+ok(!aegisSeal('muster').sealed, 'open while mustering');
+ok(scene.includes('RingGeometry(waterRadii.inner'), 'sea rendered as a ring (seal law)');
+ok(scene.includes('R * (1.04 + Math.random()'), 'bubbles live outside the sealed footprint');
+ok(scene.includes('dome-seal-ring') && scene.includes('sealClamps'), 'seal ring + clamps built');
+
+// --- Assigned pods: one per registered user, deterministic.
+for (const mode of ['scaled', 'literal']) {
+  const spec = modeSpec(mode);
+  const pods = podLayout(mode, 240);
+  ok(pods.length === 240, `${mode}: podLayout count = registered users`);
+  const keys = new Set(pods.map((p) => `${p.x.toFixed(2)},${p.z.toFixed(2)},${p.tier}`));
+  ok(keys.size === 240, `${mode}: every pod slot unique`);
+  for (const pod of pods) {
+    const r = Math.hypot(pod.x, pod.z);
+    ok(r > spec.radius * 0.94 && r < spec.radius * 0.98, `${mode}: pod ${pod.index} on rim racks`);
+    const wrapped = Math.abs(Math.atan2(Math.sin(pod.angle), Math.cos(pod.angle)));
+    ok(wrapped > (mode === 'literal' ? 26 : 9) / spec.radius - 1e-9,
+      `${mode}: pod ${pod.index} clear of the east dock door gap`);
+    const fx = Math.sin(pod.heading); const fz = Math.cos(pod.heading);
+    ok(Math.abs(fx - pod.nx) < 1e-9 && Math.abs(fz - pod.nz) < 1e-9,
+      `${mode}: pod ${pod.index} seat faces outward to sea`);
+    ok(Math.hypot(pod.standX, pod.standZ) < r, `${mode}: pod ${pod.index} boarded from promenade side`);
+  }
+  ok(JSON.stringify(podSlot(mode, 17)) === JSON.stringify(podSlot(mode, 17)),
+    `${mode}: slot assignment deterministic`);
+}
+const stacked = podSlot('scaled', 5000);
+ok(stacked.tier > 0 && stacked.y > 0, 'racks stack in tiers as registrations grow');
+ok(podSlot('scaled', 0).index === 0 && podLayout('scaled', 0).length === 0,
+  'no registered users, no pods (honest zero)');
+
+// --- Roll cutscene timeline.
+ok(ROLL_PHASES.map((p) => p.id).join(',') === 'muster,sit,buckle,seal,roll,unbuckle,resume',
+  'phase order: muster, sit, buckle, seal, roll, unbuckle, resume');
+ok(Math.abs(ROLL_TOTAL_SECONDS - ROLL_PHASES.reduce((a, p) => a + p.seconds, 0)) < 1e-9,
+  'total timeline adds up');
+ok(ROLL_PHASES.find((p) => p.id === 'roll').seconds === ROLL_SECONDS, 'roll phase is the 360 turn');
+let lastRoll01 = 0;
+for (let t = 0; t <= ROLL_TOTAL_SECONDS; t += 0.4) {
+  const ph = rollPhaseAt(t);
+  ok(ph.roll01 >= lastRoll01 - 1e-9, `roll01 monotonic at ${t.toFixed(1)}s`);
+  lastRoll01 = ph.roll01;
+}
+const at = (phase) => {
+  let acc = 0;
+  for (const p of ROLL_PHASES) {
+    if (p.id === phase) return rollPhaseAt(acc + p.seconds / 2);
+    acc += p.seconds;
+  }
+  return null;
+};
+ok(at('muster').beltAmount === 0 && !at('muster').sealed, 'muster: unbelted, dome open');
+ok(at('buckle').beltAmount > 0 && at('buckle').beltAmount < 1, 'buckle: belts crossing over');
+ok(at('seal').belted && at('seal').sealed, 'seal: belted + sealed');
+ok(at('roll').belted && at('roll').sealed && at('roll').canopyAmount === 1,
+  'roll: belted, sealed, canopy closed');
+ok(at('unbuckle').beltAmount > 0 && at('unbuckle').beltAmount < 1, 'unbuckle: belts retracting');
+ok(at('resume').beltAmount === 0 && !at('resume').sealed, 'resume: unbelted, dome open');
+ok(rollPhaseAt(ROLL_TOTAL_SECONDS + 5).done, 'timeline ends done (resume complete)');
+ok(rollPhaseAt(-3).phase === 'muster', 'negative elapsed clamps to muster');
+
+// --- Dock elevator door + compass.
+for (const mode of ['scaled', 'literal']) {
+  const door = dockDoorSpec(mode);
+  const dock = dockSpec(mode);
+  ok(door.x === dock.dockStartR && door.z === 0, `${mode}: door on the dock start line, east rim`);
+  ok(door.width > 0 && door.height > 2 && door.openRadius > door.width,
+    `${mode}: door sized + proximity open radius`);
+}
+const door = dockDoorSpec('scaled');
+const east = compassTo({ x: 0, z: 0 }, door, 0);
+ok(east.relativeDeg > 80 && east.relativeDeg < 100, 'facing north, dock door is to the right (east)');
+const ahead = compassTo({ x: door.x - 40, z: 0 }, door, -Math.PI / 2);
+ok(Math.abs(ahead.relativeDeg) < 1 && Math.abs(ahead.distM - 40) < 1e-9,
+  'facing the door, compass needle points straight ahead');
+const behind = compassTo({ x: door.x - 40, z: 0 }, door, Math.PI / 2);
+ok(Math.abs(Math.abs(behind.relativeDeg) - 180) < 1, 'facing away, needle points behind');
+ok(scene.includes('doorPanels') && scene.includes('doorOpenAmount'),
+  'sliding elevator panels animate in scene');
+ok(page.includes('DOCK {hud.doorDistM} m') && page.includes('doorRelDeg'),
+  'HUD compass points to the dock door with distance');
+ok(page.includes('compass-dial-face.jpg'), 'compass dial wears catalog wrap');
+
+// --- Supabase SQL + server routes (staged, not run).
+ok(sql.includes('create table if not exists public.atlantis_pods'), 'SQL: pods table');
+ok(sql.includes('slot bigint generated always as identity unique'),
+  'SQL: server-assigned unique slot per user');
+ok(sql.includes('create table if not exists public.atlantis_roll_events'), 'SQL: roll events table');
+ok(sql.includes('enable row level security'), 'SQL: RLS enabled');
+ok(sql.includes('auth.uid() = user_id'), 'SQL: own-pod policies');
+ok(sql.includes('auth.uid() = started_by'), 'SQL: own roll-event insert policy');
+ok(sql.includes('STAGED, NOT RUN'), 'SQL honestly staged, not run from here');
+for (const [name, route] of [['pods', podsRoute], ['roll', rollRoute]]) {
+  ok(route.includes('getUserFromRequest'), `${name} route: real sign-in check`);
+  ok(route.includes('getServiceClient'), `${name} route: service client`);
+  ok(route.includes('503'), `${name} route: honest 503 until SQL runs`);
+  ok(!/export const (?!dynamic|GET|POST)/.test(route),
+    `${name} route: only route handlers + config exported`);
+}
+ok(podsRoute.includes('ignoreDuplicates: true'), 'pod claim is insert-if-absent (slot assigned once)');
+ok(podsRoute.includes('activeRoll'), 'pods poll carries the shared roll event');
+ok(rollRoute.includes('alreadyRunning'), 'second ROLL joins the running event, never doubles');
+
+// --- Scene wiring: cutscene, belts, fallback, preserved parts.
+ok(scene.includes("command.action === 'roll'"), 'ROLL orb command reaches the scene');
+ok(scene.includes('requestRoll') && scene.includes('/api/atlantis/roll'), 'roll starts via server event');
+ok(scene.includes('syncPods') && scene.includes('/api/atlantis/pods'), 'pod registry sync + poll');
+ok(scene.includes('local simulation (shared roll needs sign-in + pod registry)'),
+  'honest local fallback labelled in the notice');
+ok(scene.includes("wrapMat('seatbelt', '#0a0a0c'"), 'seatbelts are black');
+ok(scene.includes('[-0.68, 0.68]'), 'cross straps tilt both ways (X over the chest)');
+ok(scene.includes('beltGroup.visible = beltAmount > 0.02'), 'belts follow the buckle timeline');
+ok(scene.includes('rollSeq.resume'), 'resume pose saved + restored');
+ok(scene.includes('everyone on Atlantis to their pods'), 'all-users muster notice');
+ok(scene.includes('buildPods(count, ownIndex)'), 'pods appear as registered count grows');
+ok(scene.includes('benchLayout(scaleMode)') && scene.includes('startSit'),
+  'pentagon benches preserved');
+ok(scene.includes('stepBoat') && scene.includes('portalSpawn') && scene.includes('PERFECT'),
+  'boat + Perfect Storm portal preserved');
+ok(scene.includes('city.paths.streets') && scene.includes('frontMesh'),
+  'paths between buildings preserved');
+ok(page.includes('sendCommand("roll")'), 'page ROLL orb sends the roll command');
+ok(specRows('scaled').some(([k]) => k === 'Roll pods'), 'spec rows: roll pods');
+ok(specRows('scaled').some(([k]) => k === 'Dock door + compass'), 'spec rows: dock door + compass');
+
+console.log(`atlantis-roll-pods: ${n} checks passed`);

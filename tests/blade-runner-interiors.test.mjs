@@ -71,7 +71,7 @@ test('registry holds Phase 1 buildings, built and POIs', () => {
   assert.equal(ruins.length, 96);
   assert.ok(ruins.every((r) => r.status === 'built' && r.poi === false && r.phase === 4));
   const built = Object.values(INTERIOR_REGISTRY).filter((r) => r.status === 'built');
-  assert.equal(built.length, 113);
+  assert.equal(built.length, 116, '113 + 3 Umbrella Corp interiors');
 });
 
 // --- measured shells -----------------------------------------------------------
@@ -1532,7 +1532,7 @@ test('Phase 4 registry: 96 ruins, kind ruin, phase 4, built, never POIs', () => 
     assert.equal(r.shellId, r.id);
   }
   const built = Object.values(INTERIOR_REGISTRY).filter((r) => r.status === 'built');
-  assert.equal(built.length, 113);
+  assert.equal(built.length, 116, '113 + 3 Umbrella Corp interiors');
   // Type counts match the seeded generator exactly.
   const counts = {};
   for (const r of ruins) counts[ruinById(r.id).type] = (counts[ruinById(r.id).type] || 0) + 1;
@@ -2141,4 +2141,57 @@ test('Phase 4 named open calls stay open: no Olwen bed, no Vault in gold-city-b1
   const stelline = interiorLayout('gold-city-b10');
   assert.equal(stelline.meshes.some((m) => m.id.startsWith('cabinet-') || m.id.startsWith('maker-')), false, 'no Memory Vault furniture in gold-city-b10');
   assert.equal(INTERIOR_REGISTRY['ana-stelline-lab'].status, 'built', 'the Vault pocket stays as built');
+});
+
+// --- Umbrella Corp interiors (zombies button trigger) -------------------------
+
+test('Umbrella: one enterable interior per city, lobby -> lift -> top-floor desk button', async () => {
+  const { umbrellaSites, UMBRELLA_DESK, UMBRELLA_TOP_FLOOR_Y } = await import('../lib/blade-runner/zombies.js');
+  const { collideBuildings3D } = await import('../lib/blade-runner/world.js');
+  for (const site of umbrellaSites()) {
+    const entry = INTERIOR_REGISTRY[site.id];
+    assert.ok(entry && entry.status === 'built' && entry.poi === true, site.id);
+    assert.equal(entry.city, site.city);
+    const shell = measureInteriorShell(site.id);
+    assert.equal(shell.w, 28); assert.equal(shell.h, 90);
+    assert.equal(shell.topFloorY, UMBRELLA_TOP_FLOOR_Y);
+    // Portal on the site threshold, normal toward the city centre;
+    // walking at the door crosses it before collision pins the walker.
+    const portal = portalFor(site.id);
+    assert.ok(Math.abs(portal.normal.x - site.portal.dirX) < 0.01);
+    assert.ok(Math.abs(portal.normal.z - site.portal.dirZ) < 0.01);
+    const box = {
+      x: site.x, z: site.z, w: site.w, d: site.d, h: site.h,
+      rot: Math.atan2(site.portal.dirX, site.portal.dirZ),
+    };
+    let prev = { x: site.x + site.portal.dirX * 30, z: site.z + site.portal.dirZ * 30 };
+    let entered = false;
+    for (let i = 0; i < 600 && !entered; i++) {
+      const nx = prev.x - site.portal.dirX * 0.07;
+      const nz = prev.z - site.portal.dirZ * 0.07;
+      if (portalCrossing(prev, { x: nx, z: nz }, portal) === 'enter') entered = true;
+      prev = collideBuildings3D(nx, 0, nz, [box]);
+    }
+    assert.equal(entered, true, `${site.id} door reachable on foot`);
+    assert.equal(roofPortalFor(site.id), null, 'no roof shortcut past the escape');
+    // Layout: fit gate, express lift ground<->top, desk + red button.
+    assert.equal(fitCheck(site.id).ok, true, `${site.id} fit`);
+    const layout = interiorLayout(site.id);
+    assert.equal(layout.lifts.length, 1);
+    assert.deepEqual(layout.lifts[0].stops, [0, UMBRELLA_TOP_FLOOR_Y]);
+    const desk = layout.meshes.find((m) => m.id === 'executive-desk');
+    const button = layout.meshes.find((m) => m.id === 'big-red-button');
+    assert.ok(desk && button, 'desk + big red button built');
+    assert.ok(Math.abs((desk.box.minX + desk.box.maxX) / 2 - UMBRELLA_DESK.x) < 0.01);
+    assert.ok(button.box.minY > desk.box.maxY - 0.01, 'button sits on the desk');
+    assert.equal(button.tint, '#ff2a1e');
+    // Ground under the desk approach on the top floor; lobby floor too.
+    assert.equal(groundYAt(0, UMBRELLA_DESK.z + 2.5, UMBRELLA_TOP_FLOOR_Y, layout), UMBRELLA_TOP_FLOOR_Y);
+    assert.equal(groundYAt(0, 10, 0, layout), 0);
+    // Exit is the same street door (escape route), gap in the south liner.
+    const exit = exitPortalFor(site.id);
+    assert.equal(exit.axis, 'z');
+    assert.ok(exit.localZ > 0, 'exit on the entry wall');
+    assert.equal(exitPortalCrossing({ x: 0, z: 12 }, { x: 0, z: 14 }, exit, 14), 'exit');
+  }
 });

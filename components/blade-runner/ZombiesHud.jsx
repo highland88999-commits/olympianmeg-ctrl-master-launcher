@@ -86,10 +86,12 @@ export default function ZombiesHud({ hud, mode, onFire, onExit, onRestart, contr
         <div style={{ display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'nowrap', alignItems: 'center', overflow: 'hidden' }}>
           <span style={{ fontSize: 12, fontWeight: 800, letterSpacing: 1, color: hud.fastRound ? RED : GOLD }}>
             {hud.phase === 'ended'
-              ? 'GAME OVER'
-              : hud.phase === 'intermission'
-                ? `WAVE ${hud.round} CLEAR — NEXT IN ${hud.intermissionLeftS}s`
-                : `WAVE ${hud.round}${hud.fastRound ? ' — FAST ONES' : ''} · ${hud.remaining} LEFT`}
+              ? 'MODE OVER'
+              : hud.escapePendingCities && hud.escapePendingCities.length
+                ? 'ESCAPE THE BUILDING'
+                : hud.phase === 'intermission'
+                  ? `WAVE ${hud.round} CLEAR — NEXT IN ${hud.intermissionLeftS}s`
+                  : `WAVE ${hud.round}${hud.fastRound ? ' — FAST ONES' : ''} · ${hud.remaining} LEFT · DEATHS ${hud.deaths || 0}/${hud.deathsToEnd || 5}`}
           </span>
           <span
             style={{
@@ -178,14 +180,15 @@ export default function ZombiesHud({ hud, mode, onFire, onExit, onRestart, contr
             color: '#f2ead8',
           }}
         >
-          <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: 3, color: RED }}>GAME OVER</div>
+          <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: 3, color: RED }}>MODE OVER</div>
           <p style={{ fontSize: 13, marginTop: 8, color: '#e8dcc4' }}>
-            You fell on wave {hud.round}. {hud.kills} zombies down, {hud.points} points.
-            Your horns stay in your backpack.
+            Everyone active at the press died {hud.deathsToEnd || 5} times.
+            Wave {hud.round} — {hud.kills} zombies down, {hud.points} points.
+            Your horns stay in your backpack. Pending another button press:
+            top floor of any Umbrella building, big red button on the desk.
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 22, marginTop: 14 }}>
-            <OrbButton ariaLabel="Restart zombies" accent={GOLD} size={68} art={BRZ_ORB_FACES.wave} onClick={onRestart} />
-            <OrbButton ariaLabel="Leave zombies mode" accent={RED} size={68} art={BRZ_ORB_FACES.base} onClick={onExit} />
+            <OrbButton ariaLabel="Close — pending another button press" accent={RED} size={68} art={BRZ_ORB_FACES.base} onClick={onRestart} />
           </div>
         </div>
       )}

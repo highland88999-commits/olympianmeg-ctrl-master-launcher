@@ -17,13 +17,17 @@ import {
   attacksDue,
   bladeRunnerPersistenceAdapter,
   dropAtPlayer,
+  hasEscapedUmbrella,
   hudSnapshot,
   moveZombies,
   pickFireTarget,
-  portalRearmed,
-  siteAtPortal,
-  streetSpotForSite,
+  umbrellaButtonCityAt,
 } from '../lib/blade-runner/zombies-runtime.js';
+import {
+  UMBRELLA_DESK,
+  UMBRELLA_TOP_FLOOR_Y,
+  escapeBuilding,
+} from '../lib/blade-runner/zombies.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
@@ -53,24 +57,24 @@ test('wrap registry ids match the graphics package exactly (54)', () => {
   assert.ok(!BRZ_SURFACE_IDS.includes('brz-building-crown'));
 });
 
-test('portal threshold triggers at street level only; street spot faces the building', () => {
-  const sites = umbrellaSites();
-  for (const site of sites) {
-    const at = { x: site.portal.x, z: site.portal.z, y: 0, yaw: 0 };
-    assert.equal(siteAtPortal(sites, at)?.city, site.city);
-    assert.equal(siteAtPortal(sites, { ...at, y: 90 }), null, 'roof never triggers');
-    assert.equal(siteAtPortal(sites, { x: site.x, z: site.z, y: 0 }), null, 'building centre is outside trigger radius');
-    const spot = streetSpotForSite(site);
-    assert.ok(Math.hypot(spot.x - site.portal.x, spot.z - site.portal.z) > site.triggerRadiusM);
-    // Facing the building: forward vector points back at the portal.
-    const fx = -Math.sin(spot.yaw);
-    const fz = -Math.cos(spot.yaw);
-    const dx = site.portal.x - spot.x;
-    const dz = site.portal.z - spot.z;
-    const len = Math.hypot(dx, dz);
-    assert.ok(Math.abs(fx - dx / len) < 0.02 && Math.abs(fz - dz / len) < 0.02);
-    assert.equal(portalRearmed(site, spot), false, 'street spot is inside re-arm distance');
-    assert.equal(portalRearmed(site, { x: spot.x + site.portal.dirX * 30, z: spot.z + site.portal.dirZ * 30 }), true);
+test('button press only at the top-floor desk; escape needs street + clear of door', () => {
+  for (const site of umbrellaSites()) {
+    const atDesk = { x: UMBRELLA_DESK.x, z: UMBRELLA_DESK.z + 1.8, y: UMBRELLA_TOP_FLOOR_Y };
+    assert.equal(umbrellaButtonCityAt(site.id, atDesk), site.city);
+    assert.equal(umbrellaButtonCityAt(site.id, { ...atDesk, y: 0 }), null, 'lobby cannot press');
+    assert.equal(umbrellaButtonCityAt(site.id, { ...atDesk, z: 10 }), null, 'far side cannot press');
+    assert.equal(umbrellaButtonCityAt('tyrell-hq', atDesk), null, 'only Umbrella');
+    assert.equal(umbrellaButtonCityAt(null, atDesk), null);
+    // Escape: still inside = no; at the door = no; clear = yes.
+    const door = { x: site.portal.x, z: site.portal.z, y: 0 };
+    assert.equal(hasEscapedUmbrella(site, door, true), false);
+    assert.equal(hasEscapedUmbrella(site, door, false), false, 'doorstep is not escaped');
+    const clear = {
+      x: site.portal.x + site.portal.dirX * (site.triggerRadiusM + 2),
+      z: site.portal.z + site.portal.dirZ * (site.triggerRadiusM + 2),
+      y: 0,
+    };
+    assert.equal(hasEscapedUmbrella(site, clear, false), true);
   }
 });
 
@@ -123,13 +127,23 @@ test('attacks land on cooldown; drops collect by walking over', () => {
   assert.equal(dropAtPlayer(drops, { ...player, y: 20 }), null);
 });
 
-test('a full loop tick: spawn, chase, shoot, HUD snapshot', () => {
+test('a full loop tick: press, escape, spawn, chase, shoot, HUD snapshot', () => {
   const site = umbrellaSites()[0];
-  const spot = streetSpotForSite(site);
-  let session = createSession({ cityKey: site.city, playerIds: ['local'], startedAtMs: 1000 });
+  const spot = {
+    x: site.portal.x + site.portal.dirX * 9,
+    z: site.portal.z + site.portal.dirZ * 9,
+    y: 0,
+    yaw: Math.atan2(site.portal.dirX, site.portal.dirZ),
+  };
+  let session = createSession({
+    cityKey: site.city, playerIds: ['local'], startedAtMs: 1000, escapeCity: site.city,
+  });
+  // Held until escape, then that building alone pours.
+  assert.equal(stepSession(session, 1000).spawned.length, 0, 'escape first');
+  session = escapeBuilding(session, site.city, 1000).session;
   const stepped = stepSession(session, 1000);
   session = stepped.session;
-  assert.equal(stepped.spawned.length, 3, 'first zombie emerges from EACH building door at once (per-building law)');
+  assert.equal(stepped.spawned.length, 1, 'only the pressed building pours');
   const positions = {};
   moveZombies(session.zombies, positions, spot, 0.1, []);
   const zombie = session.zombies[0];
@@ -138,8 +152,6 @@ test('a full loop tick: spawn, chase, shoot, HUD snapshot', () => {
   // Aim at it and fire until it dies; points land in the HUD.
   const player = { ...spot, yaw: Math.atan2(-(pos.x - spot.x), -(pos.z - spot.z)) };
   let guard = 0;
-  // Per-building law: the other cities' hordes are alive too —
-  // this loop shoots the local building's zombie only.
   while (session.zombies.some((z) => z.city === site.city) && guard++ < 20) {
     const hit = pickFireTarget(session.zombies, positions, player);
     assert.ok(hit, 'zombie in cone');
@@ -153,10 +165,13 @@ test('a full loop tick: spawn, chase, shoot, HUD snapshot', () => {
   assert.equal(hud.shield, undefined);
   assert.equal(hud.stamina, undefined);
   assert.equal(hud.remaining, session.spawnQueue.length + session.zombies.length);
-  assert.equal(hud.buildingCount, 3);
+  assert.equal(hud.buildingCount, 1);
   assert.equal(hud.waveTotalPerBuilding, 9);
-  assert.equal(hud.waveTotal, 27);
-  assert.equal(hud.buildings.length, 3);
+  assert.equal(hud.waveTotal, 9);
+  assert.equal(hud.buildings.length, 1);
+  assert.deepEqual(hud.activeCities, [site.city]);
+  assert.equal(hud.deaths, 0);
+  assert.equal(hud.deathsToEnd, 5);
 });
 
 test('persistence adapter: Teal station base, street-only return, interior-safe pose', () => {
@@ -191,11 +206,15 @@ test('source wiring: page, world3d, scene, HUD', () => {
   for (const needle of [
     'useWorldPersistence(bladeRunnerPersistenceAdapter({',
     "sector: 'blade-runner:zombies'",
-    'encodeTriggerVehicle(z.trigger',
+    'encodeTriggerVehicle(',
     'triggerFromPresenceRows(peers, now)',
     'mergeTrigger(z.trigger, incoming, now)',
     'updateBackpack((rec) => addItem(rec, got.backpackItem))',
-    'siteAtPortal(umbrellaSites(), player)',
+    'umbrellaButtonCityAt(interiorRef.current.buildingId, player)',
+    'pressUmbrellaButton(buttonCity)',
+    'hasEscapedUmbrella(site, player',
+    'recordPlayerDeaths(z.session, String(peer.id), decoded.deaths, now)',
+    'addBuildingToSession(z.session, cityKey, now, { requireEscape: true })',
     "if (key === 'e') { if (combatRef.current.on) combat.fireOnce(); else fireZombies(); }",
     'get zombies()',
     'get zombieSites()',
@@ -232,7 +251,7 @@ test('source wiring: page, world3d, scene, HUD', () => {
 
   const hud = read('components/blade-runner/ZombiesHud.jsx');
   for (const needle of [
-    'FIRE', 'GAME OVER', 'OrbButton', 'WAVE', 'PTS',
+    'FIRE', 'MODE OVER', 'ESCAPE THE BUILDING', 'OrbButton', 'WAVE', 'PTS', 'DEATHS',
     'brz-ui-wave-banner', 'brz-ui-fast-wave-banner', 'brz-ui-points-counter',
     'brz-ui-results-panel', 'BRZ_HORN_ICONS', 'BRZ_ORB_FACES',
   ]) {

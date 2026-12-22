@@ -11,6 +11,10 @@ import { addItem, countItem, emptyBackpackRecord } from '../lib/backpack/backpac
 import { vitalsNow, __resetVitalsMemory } from '../lib/vitals/bridge.js';
 import {
   DERIVED_NUMBERS,
+  addBuildingToSession,
+  escapeBuilding,
+  recordPlayerDeaths,
+  rosterDeathState,
   HORNS,
   ZOMBIE_TYPES,
   advanceWaveIfCleared,
@@ -202,7 +206,11 @@ test('horn backpack items stack in the real backpack record', () => {
 // --- session reducer -----------------------------------------------------------
 
 test('session: spawns from the building, kill scores, wave advances when cleared', () => {
-  let session = createSession({ cityKey: 'gold-city', startedAtMs: 1000 });
+  // All three buttons pressed: per-building numbers x3 (preserved).
+  let session = createSession({
+    cityKey: 'gold-city', startedAtMs: 1000,
+    activeCities: ['teal-city', 'gold-city', 'orange-city'],
+  });
   assert.equal(session.mode, 'single');
   assert.equal(session.round, 1);
   assert.equal(session.phase, 'active');
@@ -287,7 +295,7 @@ test('session: non-killing hit scores nothing; drop collect applies horn', () =>
   assert.equal(got.session.drops.length, 0);
 });
 
-test('session: local damage rides the universal pool; peer mirror; all downed ends the run', () => {
+test('session: local damage rides the universal pool; peer mirror; deaths count to 5 each', () => {
   __resetVitalsMemory(); // fresh universal pool, no shield mined
   let session = createSession({
     cityKey: 'orange-city', startedAtMs: 0, playerIds: ['a', 'b'],
@@ -302,11 +310,30 @@ test('session: local damage rides the universal pool; peer mirror; all downed en
   assert.equal(hit.shieldAbsorbed, 0, 'no shield mined, horns grant none');
   assert.equal(hit.healthLost, 30);
   assert.equal(vitalsNow().hp, vitalsNow().maxHp - 30);
-  session = damagePlayer(session, 'a', 9999, { nowMs: 3 }).session;
-  assert.equal(session.players.a.downed, true);
-  assert.notEqual(session.phase, 'ended', 'b still standing');
-  session = damagePlayer(session, 'b', 9999, { nowMs: 4 }).session;
-  assert.equal(session.phase, 'ended');
+  let death = damagePlayer(session, 'a', 9999, { nowMs: 3 });
+  session = death.session;
+  assert.equal(death.died, true);
+  assert.equal(death.deaths, 1);
+  assert.equal(session.players.a.downed, false, 'respawned, not game over');
+  assert.notEqual(session.phase, 'ended', 'one death does not end the mode');
+  death = damagePlayer(session, 'b', 9999, { nowMs: 4 });
+  session = death.session;
+  assert.equal(death.died, true);
+  assert.equal(session.players.b.health, 100, 'peer mirror refills on respawn');
+  assert.notEqual(session.phase, 'ended');
+  // 4 more deaths each (5 total each) ends the mode.
+  for (let i = 0; i < 4; i++) {
+    session = damagePlayer(session, 'a', 9999, { nowMs: 10 + i }).session;
+    const last = damagePlayer(session, 'b', 9999, { nowMs: 20 + i });
+    session = last.session;
+    if (i < 3) assert.notEqual(session.phase, 'ended', `not yet at ${i + 2} each`);
+    else {
+      assert.equal(last.modeEnded, true);
+      assert.equal(session.phase, 'ended');
+      assert.equal(session.endedReason, 'all-active-users-died-5-times');
+    }
+  }
+  assert.deepEqual(rosterDeathState(session).deaths, { a: 5, b: 5 });
 });
 
 // --- multiplayer trigger ---------------------------------------------------------
@@ -428,7 +455,11 @@ test('wrap registry: every surface id, delivered path, legal fallbacks, art on d
 
 test('alive caps are per building: slow 24x3=72, fast 32x3=96', () => {
   // Round 9 slow: 33 per building queued, cap 24 alive each.
-  let session = createSession({ cityKey: 'teal-city', startedAtMs: 0 });
+  // (All three buildings pressed — per-building numbers preserved.)
+  let session = createSession({
+    cityKey: 'teal-city', startedAtMs: 0,
+    activeCities: ['teal-city', 'gold-city', 'orange-city'],
+  });
   for (let r = 2; r <= 9; r++) session = nextWave(session, 0);
   let now = 0;
   for (let i = 0; i < 40; i++) { now += 2000; session = spawnDue(session, now).session; }
@@ -452,4 +483,103 @@ test('alive caps are per building: slow 24x3=72, fast 32x3=96', () => {
     assert.equal(b.alive, 32, `${b.city} fast cap`);
     assert.equal(b.queued, 38, `${b.city} 70 total - 32 alive`);
   }
+});
+
+// --- button trigger law (top floor press, escape first, 5 deaths each) ---
+
+test('button: only the pressed building pours; escape holds its horde', () => {
+  let session = createSession({
+    cityKey: 'teal-city', startedAtMs: 1000, escapeCity: 'teal-city',
+    playerIds: ['local', 'peer-1'],
+  });
+  assert.deepEqual(session.activeCities, ['teal-city']);
+  assert.equal(session.waveTotalPerBuilding, 9, 'per-building number preserved');
+  assert.equal(session.waveTotal, 9, 'one building only');
+  assert.deepEqual(session.roster, ['local', 'peer-1'], 'roster frozen at click');
+  // Held while the presser escapes.
+  assert.equal(spawnDue(session, 1000).spawned.length, 0);
+  assert.equal(buildingWaveState(session)[0].escapePending, true);
+  const esc = escapeBuilding(session, 'teal-city', 2000);
+  assert.equal(esc.escaped, true);
+  session = esc.session;
+  const first = spawnDue(session, 2000);
+  assert.equal(first.spawned.length, 1);
+  assert.equal(first.spawned[0].city, 'teal-city');
+  // Escaping again is a no-op.
+  assert.equal(escapeBuilding(session, 'teal-city', 3000).escaped, false);
+});
+
+test('button: pressing another city adds that building at full per-building numbers', () => {
+  let session = createSession({ cityKey: 'teal-city', startedAtMs: 0 });
+  session = spawnDue(session, 0).session;
+  const added = addBuildingToSession(session, 'orange-city', 5000, { requireEscape: true });
+  assert.equal(added.added, true);
+  session = added.session;
+  assert.deepEqual(session.activeCities, ['teal-city', 'orange-city']);
+  assert.equal(session.waveTotal, 18, '9 + 9 per building');
+  assert.equal(session.maxAliveAllBuildings, 48, '24 + 24 alive caps');
+  // Added building held for its presser's escape; teal keeps pouring.
+  const due = spawnDue(session, 5000);
+  assert.ok(due.spawned.every((z) => z.city === 'teal-city'));
+  session = escapeBuilding(due.session, 'orange-city', 6000).session;
+  const orange = spawnDue(session, 6000).spawned.filter((z) => z.city === 'orange-city');
+  assert.equal(orange.length, 1, 'orange pours after escape');
+  // Re-press of a live building adds nothing; ended mode refuses.
+  assert.equal(addBuildingToSession(session, 'orange-city', 7000).added, false);
+  const ended = { ...session, phase: 'ended' };
+  assert.equal(addBuildingToSession(ended, 'gold-city', 7000).added, false);
+});
+
+test('mode ends only when EVERY roster user has died 5 times; late joiner not roster', () => {
+  let session = createSession({
+    cityKey: 'gold-city', startedAtMs: 0, playerIds: ['a', 'b'],
+  });
+  // a dies 5, b only 4: still running.
+  session = recordPlayerDeaths(session, 'a', 5, 100).session;
+  let rec = recordPlayerDeaths(session, 'b', 4, 100);
+  assert.equal(rec.modeEnded, false);
+  session = rec.session;
+  assert.notEqual(session.phase, 'ended');
+  // A non-roster player's deaths never end it.
+  rec = recordPlayerDeaths(session, 'late-joiner', 99, 100);
+  assert.equal(rec.recorded, false);
+  // b's 5th ends it, pending another press.
+  rec = recordPlayerDeaths(session, 'b', 5, 200);
+  assert.equal(rec.modeEnded, true);
+  assert.equal(rec.session.phase, 'ended');
+  // Death counts are monotonic (stale presence rows cannot rewind).
+  const rewound = recordPlayerDeaths(session, 'a', 2, 300);
+  assert.equal(rewound.session.players.a.deaths, 5);
+  // Solo roster: 5 own deaths end it.
+  let solo = createSession({ cityKey: 'teal-city', startedAtMs: 0 });
+  for (let i = 1; i <= 5; i++) {
+    const hit = damagePlayer(solo, 'player-1', 9999, { nowMs: i });
+    solo = hit.session;
+    assert.equal(hit.deaths, i);
+    assert.equal(hit.modeEnded, i === 5);
+  }
+});
+
+test('trigger vehicle carries building mask + sender deaths; brz1 still decodes', () => {
+  const now = 1_800_000_000_000;
+  const trigger = makeTrigger({
+    cityKey: 'teal-city', cities: ['teal-city', 'orange-city'],
+    triggeredBy: 'a', atMs: now - 1000, nonce: 'm',
+  });
+  const vehicle = encodeTriggerVehicle(trigger, 'walker', 3);
+  assert.ok(vehicle.includes('|brz2.5.'), vehicle);
+  assert.ok(vehicle.length <= DERIVED_NUMBERS.vehicleStringMaxLength);
+  const decoded = decodeTriggerVehicle(vehicle, now).trigger;
+  assert.deepEqual(decoded.cities, ['teal-city', 'orange-city']);
+  assert.equal(decoded.deaths, 3);
+  // Legacy brz1 row.
+  const legacy = decodeTriggerVehicle(
+    `walker|brz1.g.${Math.floor(now / 1000).toString(36)}.ab12cd34ef`, now).trigger;
+  assert.deepEqual(legacy.cities, ['gold-city']);
+  assert.equal(legacy.deaths, 0);
+  // Merge: earliest press is the mode, buildings union.
+  const later = makeTrigger({ cityKey: 'gold-city', triggeredBy: 'b', atMs: now - 100, nonce: 'n' });
+  const merged = mergeTrigger(trigger, later, now);
+  assert.equal(merged.id, trigger.id);
+  assert.deepEqual(merged.cities, ['teal-city', 'gold-city', 'orange-city']);
 });

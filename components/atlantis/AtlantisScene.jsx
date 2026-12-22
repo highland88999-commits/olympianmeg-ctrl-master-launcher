@@ -11,15 +11,28 @@
 // joystick true directions, walk + fly/swim, no barriers.
 // Literal mode: instanced everything, chunk LOD culling for
 // trees/honeycomb, DPR capped — a 5 km island on a phone.
+// Dec 22 2026 round: EVERY part texture-wrapped mirrored
+// (ATLANTIS_SURFACES inventory — catalog art where Atlantis has
+// it, procedural canvas elsewhere); Aegis canopy/dome seals so
+// water never comes through (sea is a ring outside the dome
+// footprint); ROLL musters every user on Atlantis to their
+// assigned pod (one per registered user, pods appear as users
+// register via /api/atlantis/pods; honest local fallback until
+// the SQL runs), sit + automatic black cross seatbelts, seal,
+// full 360 roll, unbuckle, resume; elevator-style sliding door
+// to the east dock with a HUD compass pointing to it. Paths,
+// pentagon benches, boat and Perfect Storm portal preserved.
 
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import {
-  DISTRICTS, RINGS, benchLayout, buildColliders, dockSpec,
-  dpsReadout, layoutCity, lodTier, modeSpec, nearestSeat,
+  DISTRICTS, RINGS, aegisSeal, benchLayout, buildColliders,
+  compassTo, dockDoorSpec, dockSpec, dpsReadout, layoutCity,
+  lodTier, modeSpec, nearestSeat, podLayout, podSlot,
   portalPassed, portalSpawn, resolveCollisions, rollAngle,
-  stepBoat, stepPlayer,
+  rollPhaseAt, stepBoat, stepPlayer, surfaceWrap, waterRingRadii,
 } from '@/lib/atlantis/city';
+import { supabase } from '@/lib/supabase';
 import { createTravellingEmbodiment } from '@/lib/characters/travelling-embodiment';
 
 function canvasTexture(draw, size = 256) {
@@ -27,12 +40,118 @@ function canvasTexture(draw, size = 256) {
   c.width = size; c.height = size;
   draw(c.getContext('2d'), size);
   const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+  // Wrap law: mirrored on every edge, every surface.
+  tex.wrapS = THREE.MirroredRepeatWrapping;
+  tex.wrapT = THREE.MirroredRepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
-export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, onHud, commandRef }) {
+// Procedural wrap patterns — every Atlantis part wears one of
+// these (or catalog art) mirrored; no bare flat colours.
+function patternDraw(kind, base, accent) {
+  return (g, s) => {
+    g.fillStyle = base; g.fillRect(0, 0, s, s);
+    g.strokeStyle = accent; g.fillStyle = accent;
+    if (kind === 'planks') {
+      g.globalAlpha = 0.55; g.lineWidth = 3;
+      for (let i = 0; i <= 4; i += 1) {
+        g.beginPath(); g.moveTo(0, i * (s / 4)); g.lineTo(s, i * (s / 4)); g.stroke();
+      }
+      g.globalAlpha = 0.3;
+      for (let i = 0; i < 26; i += 1) {
+        const y = (i * 53) % s;
+        g.beginPath(); g.moveTo(0, y); g.lineTo(s, y + ((i * 29) % 9) - 4); g.stroke();
+      }
+    } else if (kind === 'panels') {
+      g.globalAlpha = 0.6; g.lineWidth = 3;
+      for (let i = 0; i <= 2; i += 1) {
+        g.beginPath(); g.moveTo(i * (s / 2), 0); g.lineTo(i * (s / 2), s); g.stroke();
+        g.beginPath(); g.moveTo(0, i * (s / 2)); g.lineTo(s, i * (s / 2)); g.stroke();
+      }
+      g.globalAlpha = 0.85;
+      [[14, 14], [s - 14, 14], [14, s - 14], [s - 14, s - 14], [s / 2, 14], [s / 2, s - 14]]
+        .forEach(([x, y]) => { g.beginPath(); g.arc(x, y, 4, 0, Math.PI * 2); g.fill(); });
+    } else if (kind === 'stone') {
+      g.globalAlpha = 0.45; g.lineWidth = 2;
+      for (let r = 0; r < 4; r += 1) {
+        g.beginPath(); g.moveTo(0, r * (s / 4)); g.lineTo(s, r * (s / 4)); g.stroke();
+        for (let cix = 0; cix < 3; cix += 1) {
+          const x = ((cix + (r % 2) * 0.5) * s) / 3;
+          g.beginPath(); g.moveTo(x, r * (s / 4)); g.lineTo(x, (r + 1) * (s / 4)); g.stroke();
+        }
+      }
+      g.globalAlpha = 0.25;
+      for (let i = 0; i < 90; i += 1) g.fillRect((i * 67) % s, (i * 97) % s, 3, 3);
+    } else if (kind === 'fabric' || kind === 'weave') {
+      g.globalAlpha = 0.5; g.lineWidth = 2;
+      for (let i = 0; i < s; i += 8) {
+        g.beginPath(); g.moveTo(i, 0); g.lineTo(i, s); g.stroke();
+        g.beginPath(); g.moveTo(0, i); g.lineTo(s, i); g.stroke();
+      }
+    } else if (kind === 'scales') {
+      g.globalAlpha = 0.55; g.lineWidth = 2;
+      for (let r = 0; r < 6; r += 1) for (let cix = 0; cix < 6; cix += 1) {
+        g.beginPath();
+        g.arc(cix * (s / 6) + (r % 2) * (s / 12), r * (s / 6), s / 11, 0, Math.PI);
+        g.stroke();
+      }
+    } else if (kind === 'leaves') {
+      for (let i = 0; i < 130; i += 1) {
+        g.globalAlpha = 0.35 + ((i * 37) % 40) / 100;
+        g.beginPath();
+        g.ellipse((i * 61) % s, (i * 89) % s, 9, 4.5, (i * 0.7) % Math.PI, 0, Math.PI * 2);
+        g.fill();
+      }
+    } else if (kind === 'bark') {
+      g.globalAlpha = 0.6; g.lineWidth = 4;
+      for (let i = 0; i < 9; i += 1) {
+        g.beginPath();
+        g.moveTo(i * (s / 8), 0);
+        g.bezierCurveTo(i * (s / 8) + 8, s / 3, i * (s / 8) - 8, (2 * s) / 3, i * (s / 8) + 4, s);
+        g.stroke();
+      }
+    } else if (kind === 'shingles') {
+      g.globalAlpha = 0.55; g.lineWidth = 3;
+      for (let r = 0; r < 5; r += 1) {
+        g.beginPath(); g.moveTo(0, r * (s / 5)); g.lineTo(s, r * (s / 5)); g.stroke();
+        for (let cix = 0; cix < 4; cix += 1) {
+          const x = ((cix + (r % 2) * 0.5) * s) / 4;
+          g.beginPath(); g.moveTo(x, r * (s / 5)); g.lineTo(x, (r + 1) * (s / 5)); g.stroke();
+        }
+      }
+    } else if (kind === 'glass') {
+      g.globalAlpha = 0.5; g.lineWidth = 2;
+      for (let i = 0; i <= 4; i += 1) {
+        g.beginPath(); g.moveTo(i * (s / 4), 0); g.lineTo(i * (s / 4), s); g.stroke();
+        g.beginPath(); g.moveTo(0, i * (s / 4)); g.lineTo(s, i * (s / 4)); g.stroke();
+      }
+      g.globalAlpha = 0.3;
+      g.beginPath(); g.moveTo(0, s); g.lineTo(s, 0); g.lineTo(s, s * 0.35); g.lineTo(s * 0.35, s); g.closePath(); g.fill();
+    } else if (kind === 'swirl') {
+      g.globalAlpha = 0.65; g.lineWidth = 5;
+      for (let i = 0; i < 5; i += 1) {
+        g.beginPath();
+        g.arc(s / 2, s / 2, 14 + i * (s / 11), i * 1.3, i * 1.3 + Math.PI * 1.35);
+        g.stroke();
+      }
+    } else if (kind === 'gradient') {
+      const grad = g.createLinearGradient(0, 0, 0, s);
+      grad.addColorStop(0, accent); grad.addColorStop(1, base);
+      g.fillStyle = grad; g.fillRect(0, 0, s, s);
+    } else { // glow / speckle
+      for (let i = 0; i < 110; i += 1) {
+        g.globalAlpha = 0.18 + ((i * 41) % 50) / 100;
+        g.beginPath(); g.arc((i * 73) % s, (i * 113) % s, 2.4, 0, Math.PI * 2); g.fill();
+      }
+      g.globalAlpha = 0.5; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(0, s / 2); g.lineTo(s, s / 2); g.stroke();
+    }
+    g.globalAlpha = 1;
+  };
+}
+
+export default function AtlantisScene({ inputRef, flyRef, scaleMode, onHud, commandRef }) {
   const mountRef = useRef(null);
   const hudRef = useRef(onHud);
   hudRef.current = onHud;
@@ -65,6 +184,52 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
     const disposables = [];
     const track = (o) => { disposables.push(o); return o; };
     const mat = (opts) => track(new THREE.MeshStandardMaterial(opts));
+    // EVERY-PART WRAPS: one wrapped material per ATLANTIS_SURFACES
+    // entry. Procedural canvas mirrored now; catalog art swaps in
+    // mirrored when the surface has a delivered tile.
+    const surfaceTexture = (id, draw, size = 128) => {
+      const tex = track(canvasTexture(draw, size));
+      return tex;
+    };
+    const applyCatalog = (material, id, repeat) => {
+      const surface = surfaceWrap(id);
+      if (!surface || !surface.catalog) return;
+      new THREE.TextureLoader().load(surface.catalog, (tex) => {
+        tex.wrapS = THREE.MirroredRepeatWrapping;
+        tex.wrapT = THREE.MirroredRepeatWrapping;
+        if (repeat) tex.repeat.set(repeat[0], repeat[1]);
+        tex.anisotropy = 4;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        track(tex);
+        material.map = tex;
+        material.needsUpdate = true;
+      });
+    };
+    const wrapMat = (id, base, accent, kind, opts = {}) => {
+      const { repeat, map, ...matOpts } = opts;
+      const tex = map || surfaceTexture(id, patternDraw(kind, base, accent));
+      if (repeat && tex) tex.repeat.set(repeat[0], repeat[1]);
+      const material = mat({ map: tex, ...matOpts });
+      applyCatalog(material, id, repeat);
+      return material;
+    };
+    const wrapBasic = (id, base, accent, kind, opts = {}) => {
+      const { repeat, map, ...matOpts } = opts;
+      const tex = map || surfaceTexture(id, patternDraw(kind, base, accent));
+      if (repeat && tex) tex.repeat.set(repeat[0], repeat[1]);
+      const material = track(new THREE.MeshBasicMaterial({ map: tex, ...matOpts }));
+      applyCatalog(material, id, repeat);
+      return material;
+    };
+
+    // Sky dome: Atlantis catalog backdrop, mirrored, BackSide.
+    const sky = new THREE.Mesh(
+      track(new THREE.SphereGeometry(R * 3.8, 32, 18)),
+      wrapBasic('sky', '#04263e', '#0a5d8a', 'gradient', {
+        side: THREE.BackSide, fog: false, repeat: [3, 1],
+      }),
+    );
+    scene.add(sky);
 
     // --- Deck: soil disc + district wedges + ring roads + avenues
     const deckTex = track(canvasTexture((g, s) => {
@@ -84,7 +249,7 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
     deckTex.repeat.set(literal ? 90 : 26, literal ? 90 : 26);
     const deck = new THREE.Mesh(
       track(new THREE.CircleGeometry(R, 96)),
-      mat({ map: deckTex, roughness: 0.95 }),
+      wrapMat('deck-soil', '#2e5d3a', '#bcdcc8', 'leaves', { map: deckTex, roughness: 0.95 }),
     );
     deck.rotation.x = -Math.PI / 2;
     island.add(deck);
@@ -93,13 +258,17 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
       const step = (Math.PI * 2) / DISTRICTS.length;
       const wedge = new THREE.Mesh(
         track(new THREE.CircleGeometry(R * 0.985, 24, i * step, step)),
-        mat({ color: d.color, transparent: true, opacity: 0.34, roughness: 1 }),
+        wrapMat('district-wedge', d.color, '#e8f6ff', 'stone', {
+          transparent: true, opacity: 0.34, roughness: 1, repeat: [10, 10],
+        }),
       );
       wedge.rotation.x = -Math.PI / 2;
       wedge.position.y = 0.06;
       island.add(wedge);
     });
-    const roadMat = mat({ color: '#cfd8dc', roughness: 0.8 });
+    const roadMat = wrapMat('ring-road', '#cfd8dc', '#5a6a72', 'stone', {
+      roughness: 0.8, repeat: [24, 24],
+    });
     [RINGS.plaza[1], RINGS.forest[0], RINGS.forest[1], RINGS.rim[0]].forEach((f) => {
       const ring = new THREE.Mesh(
         track(new THREE.RingGeometry(R * f - (literal ? 9 : 1.6), R * f + (literal ? 9 : 1.6), 96)),
@@ -134,16 +303,14 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
       g.fillStyle = 'rgba(0,229,255,0.5)';
       g.fillRect(0, 124, s, 8);
     }));
-    pathTex.wrapS = THREE.MirroredRepeatWrapping;
-    pathTex.wrapT = THREE.MirroredRepeatWrapping;
     pathTex.repeat.set(Math.max(24, R / 4), Math.max(24, R / 4));
-    const pathMat = mat({
+    const pathMat = wrapMat('path-paving', '#b8c4c2', '#284650', 'stone', {
       map: pathTex, roughness: 0.85,
       emissive: '#0b3d4a', emissiveIntensity: 0.55,
     });
-    const edgeMat = track(new THREE.MeshBasicMaterial({
-      color: '#37e0ff', transparent: true, opacity: 0.5,
-    }));
+    const edgeMat = wrapBasic('path-edge', '#37e0ff', '#d8fbff', 'glow', {
+      transparent: true, opacity: 0.5, repeat: [40, 1],
+    });
     const pw = city.paths.width;
     city.paths.streets.forEach((streetR) => {
       const street = new THREE.Mesh(
@@ -199,20 +366,24 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
     // Plaza + Anchor spire at the centre.
     const plaza = new THREE.Mesh(
       track(new THREE.CircleGeometry(R * RINGS.plaza[1], 48)),
-      mat({ color: '#e8dcc0', roughness: 0.7 }),
+      wrapMat('plaza', '#e8dcc0', '#9a8a68', 'stone', { roughness: 0.7, repeat: [8, 8] }),
     );
     plaza.rotation.x = -Math.PI / 2; plaza.position.y = 0.18;
     island.add(plaza);
     const spireH = literal ? 260 : 34;
     const spire = new THREE.Mesh(
       track(new THREE.CylinderGeometry(literal ? 14 : 2.2, literal ? 30 : 4.6, spireH, 12)),
-      mat({ color: '#d7e6ee', metalness: 0.55, roughness: 0.35 }),
+      wrapMat('spire', '#d7e6ee', '#37c8e8', 'panels', {
+        metalness: 0.55, roughness: 0.35, repeat: [4, 10],
+      }),
     );
     spire.position.y = spireH / 2;
     island.add(spire);
     const beacon = new THREE.Mesh(
       track(new THREE.SphereGeometry(literal ? 17 : 3, 20, 14)),
-      mat({ color: '#00e5ff', emissive: '#00b8d4', emissiveIntensity: 1.6 }),
+      wrapMat('beacon', '#00e5ff', '#e8fdff', 'glow', {
+        emissive: '#00b8d4', emissiveIntensity: 1.6,
+      }),
     );
     beacon.position.y = spireH + (literal ? 14 : 2.6);
     island.add(beacon);
@@ -223,17 +394,21 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
     const benches = benchLayout(scaleMode);
     const pentagonDisc = new THREE.Mesh(
       track(new THREE.CircleGeometry(benches.radius * 1.12, 5)),
-      mat({ color: '#d9c9a3', roughness: 0.75 }),
+      wrapMat('pentagon-paving', '#d9c9a3', '#8a7648', 'stone', {
+        roughness: 0.75, repeat: [5, 5],
+      }),
     );
     pentagonDisc.rotation.x = -Math.PI / 2;
     pentagonDisc.rotation.z = Math.PI / 2 + Math.PI / 5;
     pentagonDisc.position.y = 0.22;
     island.add(pentagonDisc);
-    const benchWood = mat({ color: '#7a4a28', roughness: 0.85 });
-    const benchFrame = mat({ color: '#2c4a56', metalness: 0.7, roughness: 0.4 });
-    const seatMarkMat = track(new THREE.MeshBasicMaterial({
-      color: '#37e0ff', transparent: true, opacity: 0.55,
-    }));
+    const benchWood = wrapMat('bench-wood', '#7a4a28', '#3d2410', 'planks', { roughness: 0.85 });
+    const benchFrame = wrapMat('bench-frame', '#2c4a56', '#9fc4d4', 'panels', {
+      metalness: 0.7, roughness: 0.4,
+    });
+    const seatMarkMat = wrapBasic('seat-mark', '#37e0ff', '#ffffff', 'glow', {
+      transparent: true, opacity: 0.55,
+    });
     const benchHitMeshes = [];
     benches.benches.forEach((bench) => {
       const group = new THREE.Group();
@@ -287,7 +462,9 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
       const len = Math.hypot(next.x - v.x, next.z - v.z);
       const edge = new THREE.Mesh(
         track(new THREE.BoxGeometry(len, 0.07, literal ? 0.8 : 0.28)),
-        track(new THREE.MeshBasicMaterial({ color: '#37e0ff', transparent: true, opacity: 0.65 })),
+        wrapBasic('pentagon-edge', '#37e0ff', '#ffffff', 'glow', {
+          transparent: true, opacity: 0.65, repeat: [6, 1],
+        }),
       );
       edge.position.set((v.x + next.x) / 2, 0.27, (v.z + next.z) / 2);
       edge.rotation.y = -Math.atan2(next.z - v.z, next.x - v.x);
@@ -300,7 +477,8 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
     const dock = dockSpec(scaleMode);
     const dockGroup = new THREE.Group();
     scene.add(dockGroup);
-    const plankMat = mat({ color: '#8a6238', roughness: 0.9 });
+    const plankMat = wrapMat('dock-plank', '#8a6238', '#4a3418', 'planks', { roughness: 0.9 });
+    const dockPostMat = wrapMat('dock-post', '#4a3a28', '#8a6238', 'bark', { roughness: 0.95 });
     const plankCount = Math.ceil(dock.dockEndR - dock.dockStartR);
     for (let i = 0; i < plankCount; i += 1) {
       const px = dock.dockStartR + i + 0.5;
@@ -314,14 +492,14 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
         [-1, 1].forEach((side) => {
           const postH = Math.abs(dock.waterY) + 2.4;
           const post = new THREE.Mesh(
-            track(new THREE.CylinderGeometry(0.16, 0.16, postH, 8)), benchFrame,
+            track(new THREE.CylinderGeometry(0.16, 0.16, postH, 8)), dockPostMat,
           );
           post.position.set(px, dock.endY * t - postH / 2 + 0.5, side * (dock.width / 2 - 0.2));
           dockGroup.add(post);
         });
       }
     }
-    const dockLightMat = track(new THREE.MeshBasicMaterial({ color: '#ffd98a' }));
+    const dockLightMat = wrapBasic('dock-lamp', '#ffd98a', '#fff6dd', 'glow', {});
     for (let i = 0; i <= 4; i += 1) {
       const px = dock.dockStartR + ((dock.dockEndR - dock.dockStartR) * i) / 4;
       const t = i / 4;
@@ -333,8 +511,12 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
     }
     // Speedboat: hull, bow, deck, windshield, seats, outboard.
     const boatGroup = new THREE.Group();
-    const hullMat = mat({ color: '#f2f5f7', roughness: 0.35, metalness: 0.15 });
-    const stripeMat = mat({ color: '#00b8d4', emissive: '#006b7a', emissiveIntensity: 0.8, roughness: 0.4 });
+    const hullMat = wrapMat('boat-hull', '#f2f5f7', '#8ab4c4', 'panels', {
+      roughness: 0.35, metalness: 0.15,
+    });
+    const stripeMat = wrapMat('boat-stripe', '#00b8d4', '#d8fbff', 'glow', {
+      emissive: '#006b7a', emissiveIntensity: 0.8, roughness: 0.4,
+    });
     const boatHull = new THREE.Mesh(
       track(new THREE.BoxGeometry(dock.boat.beam, 0.85, dock.boat.length * 0.72)), hullMat,
     );
@@ -355,22 +537,25 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
     boatGroup.add(stripe);
     const windshield = new THREE.Mesh(
       track(new THREE.BoxGeometry(dock.boat.beam * 0.78, 0.62, 0.08)),
-      mat({ color: '#9fe8ff', transparent: true, opacity: 0.5, roughness: 0.15 }),
+      wrapMat('boat-windshield', '#9fe8ff', '#ffffff', 'glass', {
+        transparent: true, opacity: 0.5, roughness: 0.15,
+      }),
     );
     windshield.position.set(0, 1.22, 1.15);
     windshield.rotation.x = -0.32;
     boatGroup.add(windshield);
+    const boatSeatMat = wrapMat('boat-seat', '#14608a', '#0a2e44', 'fabric', { roughness: 0.8 });
     [[-0.55, 0.35], [0.55, 0.35], [-0.55, -1.15], [0.55, -1.15]].forEach(([sx, sz]) => {
       const boatSeat = new THREE.Mesh(
         track(new THREE.BoxGeometry(0.85, 0.55, 0.8)),
-        mat({ color: '#14608a', roughness: 0.8 }),
+        boatSeatMat,
       );
       boatSeat.position.set(sx, 0.95, sz);
       boatGroup.add(boatSeat);
     });
     const motor = new THREE.Mesh(
       track(new THREE.BoxGeometry(0.55, 1.05, 0.45)),
-      mat({ color: '#22303a', metalness: 0.6, roughness: 0.4 }),
+      wrapMat('boat-motor', '#22303a', '#5a7a8a', 'panels', { metalness: 0.6, roughness: 0.4 }),
     );
     motor.position.set(0, 0.75, -dock.boat.length * 0.42);
     boatGroup.add(motor);
@@ -381,24 +566,26 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
     const portalGroup = new THREE.Group();
     const portalRing = new THREE.Mesh(
       track(new THREE.TorusGeometry(7, 0.38, 12, 48)),
-      mat({ color: '#37e0ff', emissive: '#00b8d4', emissiveIntensity: 2.2, roughness: 0.3 }),
+      wrapMat('portal-ring', '#37e0ff', '#e8fdff', 'glow', {
+        emissive: '#00b8d4', emissiveIntensity: 2.2, roughness: 0.3, repeat: [12, 1],
+      }),
     );
     portalGroup.add(portalRing);
     const portalDisc = new THREE.Mesh(
       track(new THREE.CircleGeometry(6.7, 40)),
-      track(new THREE.MeshBasicMaterial({
-        color: '#0a4a66', transparent: true, opacity: 0.55, side: THREE.DoubleSide,
-      })),
+      wrapBasic('portal-disc', '#0a4a66', '#37e0ff', 'swirl', {
+        transparent: true, opacity: 0.55, side: THREE.DoubleSide,
+      }),
     );
     portalGroup.add(portalDisc);
-    const portalLabelTex = track(canvasTexture((g, s) => {
+    const portalLabelTex = surfaceTexture('portal-label', (g, s) => {
       g.clearRect(0, 0, s, s);
       g.fillStyle = '#bff1ff';
       g.font = 'bold 34px sans-serif';
       g.textAlign = 'center';
       g.fillText('PERFECT', s / 2, s / 2 - 8);
       g.fillText('STORM', s / 2, s / 2 + 34);
-    }));
+    }, 256);
     const portalLabel = new THREE.Sprite(track(new THREE.SpriteMaterial({
       map: portalLabelTex, transparent: true, depthWrite: false,
     })));
@@ -409,7 +596,9 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
     scene.add(portalGroup);
 
     // --- Titanium honeycomb cells under the forest ring (chunked)
-    const honeyMat = mat({ color: '#9fb6c4', metalness: 0.8, roughness: 0.4 });
+    const honeyMat = wrapMat('honeycomb', '#9fb6c4', '#37c8e8', 'panels', {
+      metalness: 0.8, roughness: 0.4, repeat: [2, 2],
+    });
     const honeyGeo = track(new THREE.CylinderGeometry(1, 1, literal ? 3.2 : 0.7, 6));
     const lodChunks = []; // {mesh, cx, cz} culled by distance
     const tmpColor = new THREE.Color();
@@ -444,12 +633,14 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
     }));
     const houseMesh = new THREE.InstancedMesh(
       track(new THREE.BoxGeometry(1, 1, 1)),
-      mat({ map: facadeTex, roughness: 0.85 }),
+      wrapMat('housing-facade', '#e8e2d4', '#274b63', 'panels', {
+        map: facadeTex, roughness: 0.85,
+      }),
       city.housing.length,
     );
     const roofMesh = new THREE.InstancedMesh(
       track(new THREE.ConeGeometry(0.78, 0.34, 4)),
-      mat({ color: '#8a4a2d', roughness: 0.9 }),
+      wrapMat('housing-roof', '#8a4a2d', '#4a2410', 'shingles', { roughness: 0.9, repeat: [3, 3] }),
       city.housing.length,
     );
     city.housing.forEach((h, i) => {
@@ -474,8 +665,11 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
     // --- Forest: instanced trunks + canopies, chunk LOD
     const trunkGeo = track(new THREE.CylinderGeometry(0.22, 0.34, 1, 6));
     const canopyGeo = track(new THREE.IcosahedronGeometry(1, 1));
-    const trunkMat = mat({ color: '#5a4030', roughness: 1 });
-    const canopyMat = mat({ color: '#ffffff', roughness: 0.95 });
+    const trunkMat = wrapMat('tree-trunk', '#5a4030', '#2c1c10', 'bark', {
+      roughness: 1, repeat: [2, 3],
+    });
+    // Light leaf wrap: instance colour carries the green tint.
+    const canopyMat = wrapMat('tree-canopy', '#cfe8c8', '#5a9a4a', 'leaves', { roughness: 0.95 });
     for (let chunk = 0; chunk < 12; chunk += 1) {
       const trees = city.trees.filter((t) => t.chunk === chunk);
       if (!trees.length) continue;
@@ -516,19 +710,25 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
     hullTex.repeat.set(48, 3);
     const hull = new THREE.Mesh(
       track(new THREE.CylinderGeometry(R, R * 0.68, spec.keelBelowDeck, 96, 1, true)),
-      mat({ map: hullTex, metalness: 0.65, roughness: 0.45, side: THREE.DoubleSide }),
+      wrapMat('hull', '#3d4750', '#00e5ff', 'panels', {
+        map: hullTex, metalness: 0.65, roughness: 0.45, side: THREE.DoubleSide,
+      }),
     );
     hull.position.y = -spec.keelBelowDeck / 2;
     island.add(hull);
     const keel = new THREE.Mesh(
       track(new THREE.CylinderGeometry(R * 0.68, R * 0.2, spec.keelBelowDeck * 0.5, 96)),
-      mat({ color: '#2c343c', metalness: 0.7, roughness: 0.5 }),
+      wrapMat('keel', '#2c343c', '#00b8d4', 'panels', {
+        metalness: 0.7, roughness: 0.5, repeat: [24, 4],
+      }),
     );
     keel.position.y = -spec.keelBelowDeck - spec.keelBelowDeck * 0.25;
     island.add(keel);
     const rim = new THREE.Mesh(
       track(new THREE.TorusGeometry(R, literal ? 11 : 1.5, 10, 96)),
-      mat({ color: '#b9cdd8', metalness: 0.85, roughness: 0.3 }),
+      wrapMat('rim', '#b9cdd8', '#ffd98a', 'panels', {
+        metalness: 0.85, roughness: 0.3, repeat: [48, 2],
+      }),
     );
     rim.rotation.x = Math.PI / 2;
     island.add(rim);
@@ -536,35 +736,66 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
     // --- Aegis Dome: glass shell + ribs (rolls with the island)
     const dome = new THREE.Mesh(
       track(new THREE.SphereGeometry(R * 0.995, 64, 28, 0, Math.PI * 2, 0, Math.PI / 2)),
-      mat({
-        color: '#9fe8ff', transparent: true, opacity: 0.13,
+      wrapMat('dome-glass', '#9fe8ff', '#ffffff', 'glass', {
+        transparent: true, opacity: 0.13,
         metalness: 0.1, roughness: 0.15, side: THREE.DoubleSide, depthWrite: false,
+        repeat: [24, 8],
       }),
     );
     dome.scale.y = spec.domeHeight / R;
     island.add(dome);
     const ribs = new THREE.Mesh(
       track(new THREE.SphereGeometry(R * 0.998, 24, 9, 0, Math.PI * 2, 0, Math.PI / 2)),
-      track(new THREE.MeshBasicMaterial({
-        color: '#37c8e8', wireframe: true, transparent: true, opacity: 0.22,
-      })),
+      wrapBasic('dome-ribs', '#37c8e8', '#d8fbff', 'glow', {
+        wireframe: true, transparent: true, opacity: 0.22,
+      }),
     );
     ribs.scale.y = spec.domeHeight / R;
     island.add(ribs);
+    // Aegis seal ring + clamps at the dome base: they light and
+    // bite down when the canopy seals for the roll. Water never
+    // comes through — see the sea ring below.
+    const sealMat = wrapMat('dome-seal-ring', '#14608a', '#37e0ff', 'panels', {
+      metalness: 0.8, roughness: 0.3, emissive: '#005a7a', emissiveIntensity: 0.6,
+      repeat: [48, 1],
+    });
+    const sealRing = new THREE.Mesh(
+      track(new THREE.TorusGeometry(R * 0.995, literal ? 5 : 0.55, 10, 96)),
+      sealMat,
+    );
+    sealRing.rotation.x = Math.PI / 2;
+    sealRing.position.y = literal ? 5 : 0.55;
+    island.add(sealRing);
+    const sealClamps = [];
+    for (let i = 0; i < 12; i += 1) {
+      const a = (i / 12) * Math.PI * 2;
+      const clamp = new THREE.Mesh(
+        track(new THREE.BoxGeometry(literal ? 26 : 2.6, literal ? 20 : 2.2, literal ? 14 : 1.6)),
+        sealMat,
+      );
+      clamp.position.set(Math.cos(a) * R * 0.995, literal ? 10 : 1.1, Math.sin(a) * R * 0.995);
+      clamp.rotation.y = -a + Math.PI / 2;
+      island.add(clamp);
+      sealClamps.push(clamp);
+    }
 
     // --- 24 azimuth thrusters around the rim, animated
-    const podMat = mat({ color: '#c8d6de', metalness: 0.8, roughness: 0.35 });
-    const bladeMat = mat({ color: '#00e5a0', emissive: '#007a55', emissiveIntensity: 0.7 });
+    const thrusterPodMat = wrapMat('thruster-pod', '#c8d6de', '#5a7a8a', 'panels', {
+      metalness: 0.8, roughness: 0.35,
+    });
+    const bladeMat = wrapMat('thruster-blade', '#00e5a0', '#d8ffe8', 'glow', {
+      emissive: '#007a55', emissiveIntensity: 0.7,
+    });
     const thrusterPods = city.thrusters.map((t) => {
       const pod = new THREE.Group();
       pod.position.set(t.x, t.y, t.z);
       const strut = new THREE.Mesh(
-        track(new THREE.CylinderGeometry(t.podR * 0.22, t.podR * 0.22, t.podR * 2.4, 8)), podMat,
+        track(new THREE.CylinderGeometry(t.podR * 0.22, t.podR * 0.22, t.podR * 2.4, 8)), thrusterPodMat,
       );
       strut.position.y = t.podR * 1.2;
       pod.add(strut);
       const body = new THREE.Mesh(
-        track(new THREE.CapsuleGeometry(t.podR * 0.52, t.podR * 1.5, 6, 12)), podMat,
+        track(new THREE.CapsuleGeometry(t.podR * 0.52, t.podR * 1.5, 6, 12)), thrusterPodMat,
       );
       body.rotation.z = Math.PI / 2;
       pod.add(body);
@@ -595,25 +826,35 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
       }
     }));
     waterTex.repeat.set(40, 40);
+    // SEAL LAW: the sea is a RING whose hole is the dome
+    // footprint — no water surface ever slices through the
+    // sealed interior while the island rolls. Outside the ring
+    // the dome/hull exterior gets wet, exactly as it should.
+    const waterRadii = waterRingRadii(scaleMode);
     const water = new THREE.Mesh(
-      track(new THREE.CircleGeometry(R * 4.2, 64)),
-      mat({ map: waterTex, transparent: true, opacity: 0.72, roughness: 0.25, side: THREE.DoubleSide }),
+      track(new THREE.RingGeometry(waterRadii.inner, waterRadii.outer, 96)),
+      wrapMat('water', '#0a5d8a', '#b4f0ff', 'swirl', {
+        map: waterTex, transparent: true, opacity: 0.72, roughness: 0.25,
+        side: THREE.DoubleSide, repeat: [40, 40],
+      }),
     );
     water.rotation.x = -Math.PI / 2;
     water.position.y = -spec.freeboard;
     scene.add(water);
     const seabed = new THREE.Mesh(
-      track(new THREE.CircleGeometry(R * 4.2, 48)),
-      mat({ color: '#12333a', roughness: 1 }),
+      track(new THREE.RingGeometry(waterRadii.inner, waterRadii.outer, 64)),
+      wrapMat('seabed', '#12333a', '#2c6a72', 'stone', {
+        roughness: 1, repeat: [30, 30],
+      }),
     );
     seabed.rotation.x = -Math.PI / 2;
     seabed.position.y = -spec.freeboard - spec.draft - (literal ? 260 : 46);
     scene.add(seabed);
 
-    const rayMat = track(new THREE.MeshBasicMaterial({
-      color: '#aee9ff', transparent: true, opacity: 0.07,
+    const rayMat = wrapBasic('light-ray', '#0a3a5a', '#aee9ff', 'gradient', {
+      transparent: true, opacity: 0.07,
       blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
-    }));
+    });
     const rays = [];
     for (let i = 0; i < 7; i += 1) {
       const ray = new THREE.Mesh(
@@ -629,7 +870,7 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
 
     const fishMesh = new THREE.InstancedMesh(
       track(new THREE.ConeGeometry(0.5, 2.4, 7)),
-      mat({ color: '#ffffff', roughness: 0.6 }),
+      wrapMat('fish', '#e8f6ff', '#7ab8d4', 'scales', { roughness: 0.6 }),
       spec.fishCount,
     );
     const fish = [];
@@ -652,40 +893,51 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
     const bubblePos = new Float32Array(bubbleCount * 3);
     for (let i = 0; i < bubbleCount; i += 1) {
       const a = Math.random() * Math.PI * 2;
-      const r = R * (0.4 + Math.random() * 1.5);
+      // Bubbles live OUTSIDE the sealed dome footprint, always.
+      const r = R * (1.04 + Math.random() * 0.9);
       bubblePos[i * 3] = Math.cos(a) * r;
       bubblePos[i * 3 + 1] = -spec.freeboard - Math.random() * (spec.draft + 30);
       bubblePos[i * 3 + 2] = Math.sin(a) * r;
     }
     const bubbleGeo = track(new THREE.BufferGeometry());
     bubbleGeo.setAttribute('position', new THREE.BufferAttribute(bubblePos, 3));
+    const bubbleTex = surfaceTexture('bubble', (g, s) => {
+      g.clearRect(0, 0, s, s);
+      g.strokeStyle = 'rgba(220,245,255,0.95)'; g.lineWidth = 7;
+      g.beginPath(); g.arc(s / 2, s / 2, s * 0.36, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = 'rgba(255,255,255,0.85)';
+      g.beginPath(); g.arc(s * 0.38, s * 0.36, s * 0.09, 0, Math.PI * 2); g.fill();
+    });
     const bubbles = new THREE.Points(bubbleGeo, track(new THREE.PointsMaterial({
-      color: '#cfefff', size: literal ? 2.6 : 0.55, transparent: true, opacity: 0.65,
+      map: bubbleTex, color: '#cfefff', size: literal ? 2.6 : 0.55,
+      transparent: true, opacity: 0.65, depthWrite: false,
     })));
     scene.add(bubbles);
 
     // --- Character: back + backpack to the camera, legs swing
     const player = { x: 0, y: 0, z: R * 0.2, yaw: 0, pitch: 0.32, heading: Math.PI, moving: false };
     const char = new THREE.Group();
-    const suit = mat({ color: '#14608a', roughness: 0.7 });
+    const suit = wrapMat('char-suit', '#14608a', '#0a2e44', 'fabric', { roughness: 0.7 });
     const torso = new THREE.Mesh(track(new THREE.BoxGeometry(0.62, 0.85, 0.36)), suit);
     torso.position.y = 1.25;
     char.add(torso);
     const pack = new THREE.Mesh(
       track(new THREE.BoxGeometry(0.52, 0.72, 0.3)),
-      mat({ color: '#e8762d', roughness: 0.8 }),
+      wrapMat('char-pack', '#e8762d', '#8a4410', 'fabric', { roughness: 0.8 }),
     );
     pack.position.set(0, 1.32, -0.34); // backpack faces the camera
     char.add(pack);
     const head = new THREE.Mesh(
       track(new THREE.SphereGeometry(0.27, 18, 14)),
-      mat({ color: '#e8b48c', roughness: 0.8 }),
+      wrapMat('char-head', '#e8b48c', '#c48a5a', 'speckle', { roughness: 0.8 }),
     );
     head.position.y = 1.95;
     char.add(head);
     const helmet = new THREE.Mesh(
       track(new THREE.SphereGeometry(0.33, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55)),
-      mat({ color: '#9fe8ff', transparent: true, opacity: 0.45, roughness: 0.2 }),
+      wrapMat('char-helmet', '#9fe8ff', '#ffffff', 'glass', {
+        transparent: true, opacity: 0.45, roughness: 0.2,
+      }),
     );
     helmet.position.y = 1.98;
     char.add(helmet);
@@ -705,10 +957,254 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
     // TRAVELLING CHARACTER (Merlin, Dec 21 2026): who you leave
     // Skyscraper as is who you walk Atlantis as — roster GLB at
     // the native figure's footprint; native stands with no pick.
+    char.rotation.order = 'XYZ'; // R = Rx(roll) * Ry(heading)
+    // Black cross seatbelts (Merlin, Dec 22 2026): two straps
+    // crossing the chest in an X plus a lap belt and buckle.
+    // They grow from the buckle during the buckle phase, hold
+    // through seal + roll, retract on unbuckle. Front + back
+    // segments so the cross reads from the cutscene camera.
+    const beltMat = wrapMat('seatbelt', '#0a0a0c', '#3a3a42', 'weave', { roughness: 0.9 });
+    const buckleMat = wrapMat('belt-buckle', '#c8d6de', '#5a7a8a', 'panels', {
+      metalness: 0.85, roughness: 0.3,
+    });
+    const beltGroup = new THREE.Group();
+    [-0.68, 0.68].forEach((tilt) => {
+      [0.22, -0.52].forEach((bz) => {
+        const strap = new THREE.Mesh(
+          track(new THREE.BoxGeometry(0.15, 1.02, 0.045)), beltMat,
+        );
+        strap.position.set(0, 1.28, bz);
+        strap.rotation.z = tilt;
+        beltGroup.add(strap);
+      });
+    });
+    const lapBelt = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.66, 0.14, 0.045)), beltMat,
+    );
+    lapBelt.position.set(0, 0.92, 0.22);
+    beltGroup.add(lapBelt);
+    const lapBeltBack = lapBelt.clone();
+    lapBeltBack.position.z = -0.52;
+    beltGroup.add(lapBeltBack);
+    const buckle = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.2, 0.16, 0.08)), buckleMat,
+    );
+    buckle.position.set(0, 0.92, 0.27);
+    beltGroup.add(buckle);
+    beltGroup.visible = false;
+    char.add(beltGroup);
+
     const traveller = createTravellingEmbodiment({
       parent: scene, surface: 'atlantis',
       procSize: { x: 0.7, y: 2.1, z: 0.7 },
     });
+
+    // --- ROLL PODS (Merlin, Dec 22 2026): one assigned pod per
+    // registered user on the rim racks; pods appear as users
+    // register (count + own slot from /api/atlantis/pods).
+    // Instanced shells/seats/canopies/lights for everyone else,
+    // one detailed pod for you with a closing canopy + label.
+    // Until the SQL runs: one honest local pod, labelled as such
+    // in the HUD/notice — never a fake registry.
+    const podShellMat = wrapMat('pod-shell', '#2c4a56', '#ffd98a', 'panels', {
+      metalness: 0.65, roughness: 0.4, repeat: [3, 3],
+    });
+    const podSeatMat = wrapMat('pod-seat', '#7a2d5e', '#3d1430', 'fabric', { roughness: 0.85 });
+    const podCanopyMat = wrapMat('pod-canopy', '#9fe8ff', '#ffffff', 'glass', {
+      transparent: true, opacity: 0.42, roughness: 0.15,
+      side: THREE.DoubleSide, depthWrite: false,
+    });
+    const podLightMat = wrapBasic('pod-light', '#00ff9f', '#e8fff2', 'glow', {
+      transparent: true, opacity: 0.9,
+    });
+    const podShellGeo = track(new THREE.CapsuleGeometry(0.74, 1.15, 6, 12));
+    const podSeatGeo = track(new THREE.BoxGeometry(0.98, 1.2, 0.24));
+    const podSeatBaseGeo = track(new THREE.BoxGeometry(0.98, 0.2, 0.95));
+    const podCanopyGeo = track(new THREE.SphereGeometry(1.08, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2));
+    const podLightGeo = track(new THREE.TorusGeometry(0.98, 0.07, 8, 28));
+    const podGroup = new THREE.Group();
+    island.add(podGroup);
+    let podMeshes = [];
+    let ownPod = null; // { group, canopyPivot, index }
+    const POD_RENDER_CAP = 600;
+    const localOffset = (pod, ox, oy, oz) => ({
+      x: pod.x + Math.cos(pod.heading) * ox + Math.sin(pod.heading) * oz,
+      y: pod.y + oy,
+      z: pod.z - Math.sin(pod.heading) * ox + Math.cos(pod.heading) * oz,
+    });
+    const buildPods = (count, ownIndex) => {
+      podMeshes.forEach((m) => { podGroup.remove(m); });
+      podMeshes = [];
+      const shown = Math.min(count, POD_RENDER_CAP);
+      const pods = podLayout(scaleMode, shown).filter((pod) => pod.index !== ownIndex);
+      const tiers = new Set(podLayout(scaleMode, shown).map((pod) => pod.tier));
+      tiers.forEach((tier) => {
+        [R * 0.972, R * 0.945].forEach((radius) => {
+          const deckRing = new THREE.Mesh(
+            track(new THREE.RingGeometry(radius - 1.35, radius + 1.35, 96)),
+            podShellMat,
+          );
+          deckRing.rotation.x = -Math.PI / 2;
+          deckRing.position.y = tier * 3.1 + 0.1;
+          podGroup.add(deckRing);
+          podMeshes.push(deckRing);
+        });
+      });
+      if (pods.length) {
+        const parts = [
+          { geo: podShellGeo, material: podShellMat, off: [0, 1.08, -0.52] },
+          { geo: podSeatGeo, material: podSeatMat, off: [0, 1.02, -0.34] },
+          { geo: podSeatBaseGeo, material: podSeatMat, off: [0, 0.55, 0.02] },
+          { geo: podCanopyGeo, material: podCanopyMat, off: [0, 0.62, 0.02] },
+          { geo: podLightGeo, material: podLightMat, off: [0, 0.2, 0], flat: true },
+        ];
+        parts.forEach((part) => {
+          const mesh = new THREE.InstancedMesh(part.geo, part.material, pods.length);
+          pods.forEach((pod, i) => {
+            const pos = localOffset(pod, part.off[0], part.off[1], part.off[2]);
+            dummy.position.set(pos.x, pos.y, pos.z);
+            if (part.flat) dummy.rotation.set(Math.PI / 2, 0, 0);
+            else dummy.rotation.set(0, pod.heading, 0);
+            dummy.scale.set(1, 1, 1);
+            dummy.updateMatrix();
+            mesh.setMatrixAt(i, dummy.matrix);
+          });
+          mesh.instanceMatrix.needsUpdate = true;
+          podGroup.add(mesh);
+          podMeshes.push(mesh);
+        });
+      }
+      // Your detailed pod: closing canopy + POD label.
+      if (ownPod) podGroup.remove(ownPod.group);
+      const mine = podSlot(scaleMode, ownIndex);
+      const group = new THREE.Group();
+      group.position.set(mine.x, mine.y, mine.z);
+      group.rotation.y = mine.heading;
+      const shell = new THREE.Mesh(podShellGeo, podShellMat);
+      shell.position.set(0, 1.08, -0.52);
+      group.add(shell);
+      const backrest = new THREE.Mesh(podSeatGeo, podSeatMat);
+      backrest.position.set(0, 1.02, -0.34);
+      group.add(backrest);
+      const seatBase = new THREE.Mesh(podSeatBaseGeo, podSeatMat);
+      seatBase.position.set(0, 0.55, 0.02);
+      group.add(seatBase);
+      const lightRing = new THREE.Mesh(podLightGeo, podLightMat);
+      lightRing.rotation.x = Math.PI / 2;
+      lightRing.position.y = 0.2;
+      group.add(lightRing);
+      const canopyPivot = new THREE.Group();
+      canopyPivot.position.set(0, 0.62, -0.55);
+      const canopy = new THREE.Mesh(podCanopyGeo, podCanopyMat);
+      canopy.position.set(0, 0, 0.57);
+      canopyPivot.add(canopy);
+      canopyPivot.rotation.x = -1.05; // open, tilted back
+      group.add(canopyPivot);
+      const labelTex = surfaceTexture('pod-light', (g, s) => {
+        g.clearRect(0, 0, s, s);
+        g.fillStyle = '#00ff9f';
+        g.font = 'bold 40px sans-serif';
+        g.textAlign = 'center';
+        g.fillText('POD', s / 2, s / 2 - 6);
+        g.fillText(String(ownIndex + 1), s / 2, s / 2 + 42);
+      });
+      const label = new THREE.Sprite(track(new THREE.SpriteMaterial({
+        map: labelTex, transparent: true, depthWrite: false,
+      })));
+      label.scale.set(2.6, 2.6, 1);
+      label.position.set(0, 3.1, 0);
+      group.add(label);
+      podGroup.add(group);
+      ownPod = { group, canopyPivot, index: ownIndex, slot: mine };
+    };
+    buildPods(1, 0);
+
+    // --- DOCK ELEVATOR DOOR (Merlin, Dec 22 2026): sliding
+    // panels at the east rim where the avenue meets the dock.
+    // They part as you approach (never a barrier), indicator
+    // light + DOCK sign; the HUD compass points here. Sealed
+    // shut while the Aegis is sealed for the roll.
+    const door = dockDoorSpec(scaleMode);
+    const doorGroup = new THREE.Group();
+    doorGroup.position.set(door.x, 0, door.z);
+    island.add(doorGroup);
+    const doorFrameMat = wrapMat('door-frame', '#2c4a56', '#ffd98a', 'panels', {
+      metalness: 0.75, roughness: 0.35, repeat: [2, 4],
+    });
+    const doorPanelMat = wrapMat('door-panel', '#9fc4d4', '#14608a', 'panels', {
+      metalness: 0.7, roughness: 0.3, repeat: [2, 3],
+    });
+    const doorSignTex = surfaceTexture('door-sign', (g, s) => {
+      g.fillStyle = '#06283a'; g.fillRect(0, 0, s, s);
+      g.strokeStyle = '#37e0ff'; g.lineWidth = 6; g.strokeRect(6, 6, s - 12, s - 12);
+      g.fillStyle = '#bff1ff';
+      g.font = 'bold 44px sans-serif';
+      g.textAlign = 'center';
+      g.fillText('DOCK', s / 2, s / 2 - 8);
+      g.font = 'bold 30px sans-serif';
+      g.fillText('BOAT >', s / 2, s / 2 + 38);
+    }, 256);
+    const doorSignMat = track(new THREE.MeshBasicMaterial({ map: doorSignTex }));
+    const doorThresholdMat = wrapMat('door-threshold', '#3d4750', '#ffd98a', 'stone', {
+      metalness: 0.6, roughness: 0.45, repeat: [4, 1],
+    });
+    const doorHitMeshes = [];
+    [-1, 1].forEach((side) => {
+      const post = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.7, door.height + 0.9, 0.7)), doorFrameMat,
+      );
+      post.position.set(0, (door.height + 0.9) / 2, side * (door.width / 2 + 0.35));
+      doorGroup.add(post);
+      doorHitMeshes.push(post);
+    });
+    const doorHeader = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.8, 0.9, door.width + 1.4)), doorFrameMat,
+    );
+    doorHeader.position.set(0, door.height + 0.45, 0);
+    doorGroup.add(doorHeader);
+    doorHitMeshes.push(doorHeader);
+    const signH = literal ? 1.7 : 0.82;
+    const doorSign = new THREE.Mesh(
+      track(new THREE.PlaneGeometry(signH * 2.4, signH)), doorSignMat,
+    );
+    doorSign.rotation.y = -Math.PI / 2; // faces west, the approach side
+    doorSign.position.set(-0.45, door.height + 0.45, 0);
+    doorGroup.add(doorSign);
+    const doorSignBack = doorSign.clone();
+    doorSignBack.rotation.y = Math.PI / 2;
+    doorSignBack.position.x = 0.45;
+    doorGroup.add(doorSignBack);
+    const doorPanels = [-1, 1].map((side) => {
+      const panel = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.22, door.height, door.width / 2)), doorPanelMat,
+      );
+      panel.position.set(0, door.height / 2, side * door.width / 4);
+      doorGroup.add(panel);
+      doorHitMeshes.push(panel);
+      return { mesh: panel, side };
+    });
+    const doorIndicatorMat = wrapBasic('door-sign', '#00ff9f', '#e8fff2', 'glow', {});
+    const doorIndicator = new THREE.Mesh(
+      track(new THREE.SphereGeometry(0.24, 14, 10)), doorIndicatorMat,
+    );
+    doorIndicator.position.set(-0.5, door.height + 1.15, 0);
+    doorGroup.add(doorIndicator);
+    const threshold = new THREE.Mesh(
+      track(new THREE.BoxGeometry(2.2, 0.14, door.width + 1.2)), doorThresholdMat,
+    );
+    threshold.position.set(0, 0.07, 0);
+    doorGroup.add(threshold);
+    const callButton = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.18, 0.7, 0.4)), doorThresholdMat,
+    );
+    callButton.position.set(-0.5, 1.25, door.width / 2 + 0.35);
+    doorGroup.add(callButton);
+    const callLight = new THREE.Mesh(
+      track(new THREE.SphereGeometry(0.11, 12, 8)), doorIndicatorMat,
+    );
+    callLight.position.set(-0.62, 1.42, door.width / 2 + 0.35);
+    doorGroup.add(callLight);
+    let doorOpenAmount = 0;
 
     // Solid buildings/trees: spatial grid over every collider so
     // the per-frame query stays tiny even in literal mode.
@@ -814,6 +1310,105 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
     };
     let lastCommandSeq = 0;
 
+    // --- ROLL CUTSCENE + POD REGISTRY SYNC (Merlin, Dec 22
+    // 2026). Click ROLL: one shared event on the server, every
+    // user on Atlantis polling the registry musters to their
+    // assigned pod on the same timeline. Honest fallback: if
+    // the registry is not switched on (SQL not run) or you are
+    // signed out, the same cutscene runs locally with one
+    // unregistered pod and says so — never a fake registry.
+    let rollSeq = null; // { startedAtMs, eventId, local, from, resume, lastPhase }
+    let rollNow = null; // rollPhaseAt() for this frame
+    const podState = { count: 1, ownIndex: 0, registered: false, present: 0 };
+    const seenRollIds = new Set();
+    let disposed = false;
+    const startRollSequence = (ageSeconds, eventId, local, now) => {
+      if (rollSeq) return;
+      if (eventId) seenRollIds.add(eventId);
+      const resume = mode === 'boating'
+        ? { mode: 'boating', x: boat.x, y: dock.waterY + 0.55, z: boat.z, heading: boat.heading }
+        : mode === 'seated' && currentSeat
+          ? { mode: 'walk', x: currentSeat.standX, y: 0, z: currentSeat.standZ, heading: currentSeat.heading }
+          : { mode: 'walk', x: player.x, y: player.y, z: player.z, heading: player.heading };
+      if (mode === 'seated' && currentSeat) {
+        occupiedSeats.delete(`${currentSeat.bench}:${currentSeat.seat}`);
+        currentSeat = null;
+      }
+      anim = null;
+      rollSeq = {
+        startedAtMs: now - Math.max(0, ageSeconds || 0) * 1000,
+        eventId: eventId || null,
+        local: !!local,
+        from: { x: player.x, y: player.y, z: player.z, heading: player.heading },
+        resume,
+        yaw: player.yaw, pitch: player.pitch,
+        lastPhase: '',
+      };
+      mode = 'rollseq';
+      say(local
+        ? `ROLL — local simulation (shared roll needs sign-in + pod registry). Mustering to your pod ${podState.ownIndex + 1}.`
+        : `ROLL — everyone on Atlantis to their pods. Yours is pod ${podState.ownIndex + 1}.`, now);
+    };
+    const getToken = async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        return (data && data.session && data.session.access_token) || null;
+      } catch { return null; }
+    };
+    const syncPods = async (register) => {
+      if (disposed) return;
+      try {
+        const token = await getToken();
+        const res = await fetch('/api/atlantis/pods', {
+          method: register && token ? 'POST' : 'GET',
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        const data = await res.json().catch(() => null);
+        if (disposed) return;
+        if (!res.ok || !data || !data.ok) {
+          podState.registered = false;
+          return;
+        }
+        const ownIndex = data.ownSlot ? Math.max(0, data.ownSlot - 1) : podState.ownIndex;
+        const count = Math.max(1, data.count || 1, ownIndex + 1);
+        if (count !== podState.count || ownIndex !== podState.ownIndex || !podState.registered) {
+          buildPods(count, ownIndex);
+        }
+        podState.count = count;
+        podState.ownIndex = ownIndex;
+        podState.present = data.present || 0;
+        podState.registered = true;
+        // A roll started by anyone musters everyone here too.
+        if (data.activeRoll && !seenRollIds.has(data.activeRoll.id) && !rollSeq) {
+          startRollSequence(data.activeRoll.ageSeconds, data.activeRoll.id, false, performance.now());
+        }
+      } catch {
+        podState.registered = false;
+      }
+    };
+    const requestRoll = async (now) => {
+      if (rollSeq) { say('Roll already running — hold on.', now); return; }
+      try {
+        const token = await getToken();
+        if (token) {
+          const res = await fetch('/api/atlantis/roll', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          const data = await res.json().catch(() => null);
+          if (!disposed && res.ok && data && data.ok && data.activeRoll) {
+            startRollSequence(data.activeRoll.ageSeconds, data.activeRoll.id, false, performance.now());
+            syncPods(false);
+            return;
+          }
+        }
+      } catch { /* fall through to the honest local simulation */ }
+      if (!disposed) startRollSequence(0, null, true, performance.now());
+    };
+    syncPods(true);
+    const podPoll = setInterval(() => syncPods(false), 5000);
+    const podHeartbeat = setInterval(() => syncPods(true), 30000);
+
     // --- Input: swipe look on the canvas + WASD
     const keys = {};
     const onKey = (down) => (e) => { keys[e.key.toLowerCase()] = down; };
@@ -852,6 +1447,15 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
       if (benchHit) {
         if (mode === 'seated') startStand(performance.now());
         else startSit(benchHit.object.userData.benchIndex, performance.now());
+        return;
+      }
+      const doorHit = raycaster.intersectObjects(doorHitMeshes, false)[0];
+      if (doorHit && mode === 'walk') {
+        const c = compassTo(player, door, player.yaw);
+        say(c.distM <= door.openRadius
+          ? 'Dock door opening — the speedboat is through there.'
+          : `Dock door ${Math.round(c.distM)} m away — follow the compass, top-left.`,
+        performance.now());
         return;
       }
       const boatHit = raycaster.intersectObject(boatGroup, true)[0];
@@ -902,9 +1506,78 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
         } else if (command.action === 'stand') startStand(now);
         else if (command.action === 'boat') startBoard(now);
         else if (command.action === 'exit-boat') startExitBoat(now);
+        else if (command.action === 'roll') requestRoll(now);
       }
 
-      if (anim) {
+      if (rollSeq) {
+        // ROLL CUTSCENE: muster -> sit -> buckle (black cross
+        // belts, automatic) -> Aegis seal -> full 360 roll ->
+        // unbuckle -> resume where you were. Joystick held off;
+        // the timeline is shared, so every user runs it together.
+        const elapsed = (now - rollSeq.startedAtMs) / 1000;
+        const ph = rollPhaseAt(elapsed);
+        rollNow = ph;
+        const pod = podSlot(scaleMode, podState.ownIndex);
+        const seat = { x: pod.x, y: pod.seatY - 0.42, z: pod.z };
+        const stand = { x: pod.standX, y: pod.standY, z: pod.standZ };
+        const glide = (a, b, k, arc) => {
+          player.x = a.x + (b.x - a.x) * k;
+          player.z = a.z + (b.z - a.z) * k;
+          player.y = a.y + (b.y - a.y) * k + Math.sin(k * Math.PI) * arc;
+        };
+        const turnTo = (heading, k, fromHeading) => {
+          let dh = heading - fromHeading;
+          dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+          player.heading = fromHeading + dh * k;
+        };
+        if (ph.phase !== rollSeq.lastPhase) {
+          rollSeq.lastPhase = ph.phase;
+          if (ph.phase === 'sit') say(`Pod ${podState.ownIndex + 1} — sitting down.`, now);
+          else if (ph.phase === 'buckle') say('Black cross seatbelts buckling automatically…', now);
+          else if (ph.phase === 'seal') say(`${aegisSeal('seal').label} — canopy + dome sealed, water stays out.`, now);
+          else if (ph.phase === 'roll') say('360° roll — belted in, Aegis sealed, dry inside.', now);
+          else if (ph.phase === 'unbuckle') say('Roll complete — unbuckling.', now);
+          else if (ph.phase === 'resume') say('Resuming where you were.', now);
+        }
+        player.moving = false;
+        if (ph.done) {
+          const resume = rollSeq.resume;
+          player.x = resume.x; player.y = resume.y; player.z = resume.z;
+          player.heading = resume.heading;
+          player.yaw = rollSeq.yaw; player.pitch = rollSeq.pitch;
+          mode = resume.mode;
+          rollSeq = null;
+          rollNow = null;
+          say('Roll simulation complete — back to Atlantis.', now);
+        } else if (ph.phase === 'muster') {
+          const k = easeInOut(ph.phaseT);
+          const dist = Math.hypot(stand.x - rollSeq.from.x, stand.z - rollSeq.from.z);
+          glide(rollSeq.from, stand, k, Math.min(26, 4 + dist * 0.18));
+          turnTo(pod.heading, k, rollSeq.from.heading);
+          player.moving = ph.phaseT < 0.85;
+        } else if (ph.phase === 'sit') {
+          const k = easeInOut(ph.phaseT);
+          glide(stand, seat, k, 0.1);
+          player.heading = pod.heading;
+        } else if (ph.phase === 'roll') {
+          // Belted in the pod, rolling WITH the island: seat
+          // point rotated about the island roll axis (world X).
+          const theta = rollAngle(ph.roll01);
+          player.x = seat.x;
+          player.y = seat.y * Math.cos(theta) - seat.z * Math.sin(theta);
+          player.z = seat.y * Math.sin(theta) + seat.z * Math.cos(theta);
+          player.heading = pod.heading;
+        } else if (ph.phase === 'resume') {
+          const k = easeInOut(ph.phaseT);
+          glide(seat, rollSeq.resume, k, 5);
+          turnTo(rollSeq.resume.heading, k, pod.heading);
+          player.moving = ph.phaseT > 0.15 && ph.phaseT < 0.9;
+        } else {
+          // buckle / seal / unbuckle: seated in the pod.
+          player.x = seat.x; player.y = seat.y; player.z = seat.z;
+          player.heading = pod.heading;
+        }
+      } else if (anim) {
         // Cutscene: ease between poses, joystick held off.
         anim.t += dt / anim.dur;
         const k = easeInOut(Math.min(1, anim.t));
@@ -992,7 +1665,8 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
       char.rotation.y += dh * Math.min(1, dt * 9);
       char.position.set(player.x, player.y, player.z);
       const seatedPose = mode === 'seated' || mode === 'boating'
-        || (anim && (anim.kind === 'sitting' || anim.kind === 'boarding') && anim.t > 0.72);
+        || (anim && (anim.kind === 'sitting' || anim.kind === 'boarding') && anim.t > 0.72)
+        || (rollNow && ['sit', 'buckle', 'seal', 'roll', 'unbuckle'].includes(rollNow.phase));
       if (seatedPose) {
         limbs[0].rotation.x = -1.38; limbs[1].rotation.x = -1.38;
         limbs[2].rotation.x = -0.3; limbs[3].rotation.x = -0.3;
@@ -1001,27 +1675,84 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
         limbs[0].rotation.x = swing; limbs[1].rotation.x = -swing;
         limbs[2].rotation.x = -swing * 0.8; limbs[3].rotation.x = swing * 0.8;
       }
+      // Rolling with the island while belted in the pod.
+      char.rotation.x = rollNow && rollNow.phase === 'roll'
+        ? rollAngle(rollNow.roll01) : 0;
       char.visible = !traveller.update({
         x: char.position.x, y: char.position.y, z: char.position.z,
         yaw: char.rotation.y, speed: player.moving ? 6 : 0,
-        hidden: false, dt, now: t,
+        // Native belted figure carries the roll cutscene so the
+        // black cross belts read on the body.
+        hidden: !!rollSeq, dt, now: t,
       });
-      const camDist = mode === 'boating' ? 16
-        : mode === 'seated' ? 6.5 : input.fly ? 17 : 11.5;
-      const camY = player.y + 2.1 + Math.sin(player.pitch) * camDist * 0.72;
-      camera.position.set(
-        player.x + Math.sin(player.yaw) * Math.cos(player.pitch) * camDist,
-        Math.max(camY, dock.waterY + 1.4),
-        player.z + Math.cos(player.yaw) * Math.cos(player.pitch) * camDist,
-      );
-      camera.lookAt(player.x, player.y + (mode === 'seated' ? 1.55 : 2.3), player.z);
+      if (rollSeq && rollNow && rollNow.phase === 'roll') {
+        // Roll cutscene camera: tracks your pod around the turn,
+        // front-side so the cross belts + sealed canopy read,
+        // sea and dome in frame. Never underwater.
+        const camR = literal ? 72 : 30;
+        const orbit = t * 0.07 + player.heading;
+        camera.position.set(
+          player.x + Math.sin(orbit) * camR,
+          Math.max(player.y + camR * 0.42, dock.waterY + 2.5),
+          player.z + Math.cos(orbit) * camR,
+        );
+        camera.lookAt(player.x, player.y + 1.2, player.z);
+      } else if (rollSeq) {
+        // Muster/buckle/resume camera: behind + above, easing
+        // to face the pod so sit + belts read.
+        const pod = podSlot(scaleMode, podState.ownIndex);
+        const back = rollNow && (rollNow.phase === 'buckle' || rollNow.phase === 'seal'
+          || rollNow.phase === 'unbuckle' || rollNow.phase === 'sit')
+          ? { x: Math.sin(pod.heading), z: Math.cos(pod.heading) }
+          : { x: Math.sin(player.yaw), z: Math.cos(player.yaw) };
+        const camR = literal ? 20 : 12;
+        camera.position.set(
+          player.x + back.x * camR,
+          Math.max(player.y + 4.6, dock.waterY + 1.6),
+          player.z + back.z * camR,
+        );
+        camera.lookAt(player.x, player.y + 1.4, player.z);
+      } else {
+        const camDist = mode === 'boating' ? 16
+          : mode === 'seated' ? 6.5 : input.fly ? 17 : 11.5;
+        const camY = player.y + 2.1 + Math.sin(player.pitch) * camDist * 0.72;
+        camera.position.set(
+          player.x + Math.sin(player.yaw) * Math.cos(player.pitch) * camDist,
+          Math.max(camY, dock.waterY + 1.4),
+          player.z + Math.cos(player.yaw) * Math.cos(player.pitch) * camDist,
+        );
+        camera.lookAt(player.x, player.y + (mode === 'seated' ? 1.55 : 2.3), player.z);
+      }
 
-      // 360° roll simulation: the island comes over and rights
-      // itself; the player stays upright (gyro-seat law).
-      const roll = rollRef.current || { progress: 0 };
-      island.rotation.x = rollAngle(roll.progress || 0);
+      // 360° roll: the island comes over and rights itself with
+      // everyone belted in their pods; the dock stays behind
+      // (articulated breakaway dock, prospectus law).
+      island.rotation.x = rollNow ? rollAngle(rollNow.roll01) : 0;
       beacon.material.emissiveIntensity = 1.2 + Math.sin(t * 3.2) * 0.7;
-      dome.material.opacity = roll.progress > 0 && roll.progress < 1 ? 0.26 : 0.13;
+      const sealedNow = !!(rollNow && rollNow.sealed);
+      dome.material.opacity = sealedNow ? 0.3 : 0.13;
+      sealMat.emissiveIntensity = sealedNow ? 2.4 : 0.6 + Math.sin(t * 2) * 0.2;
+      sealClamps.forEach((clamp) => {
+        const bite = sealedNow ? 1.18 : 1;
+        clamp.scale.set(bite, bite, bite);
+      });
+      // Black cross belts + your pod canopy follow the timeline.
+      const beltAmount = rollNow ? rollNow.beltAmount : 0;
+      beltGroup.visible = beltAmount > 0.02;
+      beltGroup.scale.set(Math.max(0.05, beltAmount), Math.max(0.05, beltAmount), 1);
+      if (ownPod) {
+        const canopyAmount = rollNow ? rollNow.canopyAmount : 0;
+        ownPod.canopyPivot.rotation.x = -1.05 * (1 - canopyAmount) + 0.08 * canopyAmount;
+      }
+      // Elevator dock door: panels part as you approach, sealed
+      // shut while the Aegis is sealed. Never a barrier.
+      const doorDist = Math.hypot(player.x - door.x, player.z - door.z);
+      const doorTarget = sealedNow ? 0 : doorDist <= door.openRadius ? 1 : 0;
+      doorOpenAmount += (doorTarget - doorOpenAmount) * Math.min(1, dt * 3.2);
+      doorPanels.forEach(({ mesh, side }) => {
+        mesh.position.z = side * (door.width / 4 + doorOpenAmount * door.width * 0.46);
+      });
+      doorIndicatorMat.color.set(sealedNow ? '#ff4455' : doorOpenAmount > 0.6 ? '#00ff9f' : '#ffd98a');
 
       thrusterPods.forEach((p, i) => {
         p.prop.rotation.x += dt * (7 + Math.sin(t * 0.7 + i) * 3);
@@ -1067,11 +1798,15 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
                 : rr <= 1 ? 'Rim promenade' : 'Open sea — no barriers';
         const ang = ((Math.atan2(player.z, player.x) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
         const district = DISTRICTS[Math.floor(ang / ((Math.PI * 2) / DISTRICTS.length)) % DISTRICTS.length];
+        const compass = compassTo(player, door, player.yaw);
+        const dps = dpsReadout(t, scaleMode, rollNow ? rollNow.roll01 : 0);
         hudRef.current({
-          ...dpsReadout(t, scaleMode, roll.progress || 0),
-          zone: mode === 'seated' ? 'Central pentagon — seated'
-            : mode === 'boating' ? 'Speedboat — open sea'
-              : rr <= 1 ? `${district.name} · ${ring}` : ring,
+          ...dps,
+          dome: rollNow && rollNow.sealed ? aegisSeal(rollNow.phase).label : dps.dome,
+          zone: rollSeq ? `Roll cutscene — ${rollNow ? rollNow.phase : 'muster'}`
+            : mode === 'seated' ? 'Central pentagon — seated'
+              : mode === 'boating' ? 'Speedboat — open sea'
+                : rr <= 1 ? `${district.name} · ${ring}` : ring,
           posM: `${Math.round(player.x)}, ${Math.round(player.z)} m`,
           altM: Math.round(player.y),
           fly: input.fly,
@@ -1083,6 +1818,17 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
           nearBoat: mode === 'walk' && nearDockEnd(),
           distanceOutM: Math.round(boat.distanceOut),
           portalReady: !!portal,
+          rollPhase: rollNow ? rollNow.phase : 'idle',
+          rollLocal: !!(rollSeq && rollSeq.local),
+          belted: !!(rollNow && rollNow.belted),
+          sealed: !!(rollNow && rollNow.sealed),
+          podSlot: podState.ownIndex + 1,
+          podCount: podState.count,
+          podPresent: podState.present,
+          podsRegistered: podState.registered,
+          doorDistM: Math.round(compass.distM),
+          doorRelDeg: Math.round(compass.relativeDeg),
+          doorOpen: doorOpenAmount > 0.6,
           notice: now < noticeUntil ? notice : '',
         });
       }
@@ -1091,6 +1837,9 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
     raf = requestAnimationFrame(animate);
 
     return () => {
+      disposed = true;
+      clearInterval(podPoll);
+      clearInterval(podHeartbeat);
       traveller.dispose();
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
