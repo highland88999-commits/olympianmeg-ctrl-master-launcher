@@ -12,7 +12,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import {
   ATLANTIS_SURFACES, ROLL_PHASES, ROLL_SECONDS, ROLL_TOTAL_SECONDS,
   aegisSeal, compassTo, dockDoorSpec, dockSpec, domeContains,
-  modeSpec, podLayout, podSlot, rollPhaseAt, specRows, surfaceWrap,
+  modeSpec, podLayout, podSlot, rollFirstPersonView, rollPhaseAt,
+  specRows, surfaceWrap,
   waterRingRadii,
 } from '../lib/atlantis/city.js';
 
@@ -186,4 +187,44 @@ ok(page.includes('sendCommand("roll")'), 'page ROLL orb sends the roll command')
 ok(specRows('scaled').some(([k]) => k === 'Roll pods'), 'spec rows: roll pods');
 ok(specRows('scaled').some(([k]) => k === 'Dock door + compass'), 'spec rows: dock door + compass');
 
+
+// --- First-person roll view (Merlin, Dec 22 2026).
+{
+  const pod = podSlot('scaled', 3);
+  const base = { x: pod.x, y: pod.seatY - 0.42, z: pod.z, heading: pod.heading };
+  const roll = rollFirstPersonView({ phase: 'roll', ...base });
+  ok(roll.gyro && roll.seated, 'roll phase: gyro seat, seated eye');
+  ok(roll.up.x === 0 && roll.up.y === 1 && roll.up.z === 0,
+    'gyro seat stays upright (world up) at every roll angle');
+  // Look direction is the pod outward heading, never the island
+  // roll angle: target-eye is horizontal and points to sea.
+  const dx = roll.target.x - roll.eye.x; const dz = roll.target.z - roll.eye.z;
+  const len = Math.hypot(dx, dz);
+  ok(Math.abs(dx / len - pod.nx) < 1e-9 && Math.abs(dz / len - pod.nz) < 1e-9,
+    'first person looks outward to sea through the canopy');
+  ok(Math.abs(roll.target.y - roll.eye.y) < 1e-9, 'level gaze by default');
+  ok(Math.hypot(roll.eye.x - base.x, roll.eye.z - base.z) > 0.3,
+    'eye sits in front of the head centre');
+  const muster = rollFirstPersonView({ phase: 'muster', ...base, y: 0 });
+  ok(!muster.seated && muster.eye.y > roll.eye.y - base.y,
+    'muster/resume eye is standing height');
+  const down = rollFirstPersonView({ phase: 'roll', ...base, lookPitch: -9 });
+  ok(down.target.y < down.eye.y, 'look down at the belts, pitch clamped');
+  const up = rollFirstPersonView({ phase: 'roll', ...base, lookPitch: 9 });
+  ok(up.target.y > up.eye.y
+    && Math.abs((up.target.y - up.eye.y) + (down.target.y - down.eye.y)) < 1e-9,
+    'look up through the canopy, symmetric clamp');
+  const turned = rollFirstPersonView({ phase: 'roll', ...base, lookYaw: Math.PI });
+  ok((turned.target.x - turned.eye.x) * pod.nx
+    + (turned.target.z - turned.eye.z) * pod.nz < 0,
+    'swipe look can turn right around inside the pod');
+  ok(scene.includes('rollFirstPersonView({') && scene.includes('head.visible = !fpRoll'),
+    'scene wires the first-person camera and clears the head from frame');
+  ok(scene.includes('rollLook.yaw -= dx') && scene.includes('gyro seat stays upright'),
+    'swipe look inside the pod, gyro notice');
+  ok(page.includes('onToggleView={rolling ? toggleView : undefined}')
+    && page.includes('viewRef={viewRef}'),
+    '1ST/3RD orb appears during the roll, choice reaches the scene');
+  ok(page.includes('first person inside'), 'INFO explains the first-person roll option');
+}
 console.log(`atlantis-roll-pods: ${n} checks passed`);

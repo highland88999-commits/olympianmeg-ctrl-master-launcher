@@ -22,6 +22,10 @@
 // full 360 roll, unbuckle, resume; elevator-style sliding door
 // to the east dock with a HUD compass pointing to it. Paths,
 // pentagon benches, boat and Perfect Storm portal preserved.
+// First-person roll view (Merlin, Dec 22 2026): the 1ST orb
+// during the cutscene puts the camera at your eyes in the pod
+// (gyro seat upright, island rolls around you, swipe to look);
+// 3RD returns to the cutscene camera.
 
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
@@ -30,7 +34,8 @@ import {
   compassTo, dockDoorSpec, dockSpec, dpsReadout, layoutCity,
   lodTier, modeSpec, nearestSeat, podLayout, podSlot,
   portalPassed, portalSpawn, resolveCollisions, rollAngle,
-  rollPhaseAt, stepBoat, stepPlayer, surfaceWrap, waterRingRadii,
+  rollFirstPersonView, rollPhaseAt, stepBoat, stepPlayer,
+  surfaceWrap, waterRingRadii,
 } from '@/lib/atlantis/city';
 import { supabase } from '@/lib/supabase';
 import { createTravellingEmbodiment } from '@/lib/characters/travelling-embodiment';
@@ -151,7 +156,7 @@ function patternDraw(kind, base, accent) {
   };
 }
 
-export default function AtlantisScene({ inputRef, flyRef, scaleMode, onHud, commandRef }) {
+export default function AtlantisScene({ inputRef, flyRef, scaleMode, onHud, commandRef, viewRef }) {
   const mountRef = useRef(null);
   const hudRef = useRef(onHud);
   hudRef.current = onHud;
@@ -1319,6 +1324,13 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, onHud, comm
     // unregistered pod and says so — never a fake registry.
     let rollSeq = null; // { startedAtMs, eventId, local, from, resume, lastPhase }
     let rollNow = null; // rollPhaseAt() for this frame
+    // First-person roll view: swipe-look offset from the pod's
+    // outward heading, reset whenever the view toggles so the
+    // switch never jumps. viewRef carries 'first' | 'third'
+    // from the page's 1ST/3RD orb (shown during the roll).
+    const rollLook = { yaw: 0, pitch: 0 };
+    let lastViewMode = 'third';
+    const rollFirstPerson = () => !!(rollSeq && viewRef && viewRef.current === 'first');
     const podState = { count: 1, ownIndex: 0, registered: false, present: 0 };
     const seenRollIds = new Set();
     let disposed = false;
@@ -1425,8 +1437,15 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, onHud, comm
     };
     const pMove = (e) => {
       if (e.pointerId !== lookId) return;
-      player.yaw -= (e.clientX - lastX) * 0.0052;
-      player.pitch = Math.max(-0.15, Math.min(1.15, player.pitch + (e.clientY - lastY) * 0.004));
+      const dx = e.clientX - lastX; const dy = e.clientY - lastY;
+      player.yaw -= dx * 0.0052;
+      player.pitch = Math.max(-0.15, Math.min(1.15, player.pitch + dy * 0.004));
+      if (rollFirstPerson()) {
+        // Swipe to look around inside the pod, same feel as the
+        // realm look: drag right looks right, drag down looks down.
+        rollLook.yaw -= dx * 0.0052;
+        rollLook.pitch = Math.max(-1.25, Math.min(1.25, rollLook.pitch - dy * 0.004));
+      }
       lastX = e.clientX; lastY = e.clientY;
     };
     const raycaster = new THREE.Raycaster();
@@ -1678,6 +1697,11 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, onHud, comm
       // Rolling with the island while belted in the pod.
       char.rotation.x = rollNow && rollNow.phase === 'roll'
         ? rollAngle(rollNow.roll01) : 0;
+      // First person in the pod: head + helmet out of the frame,
+      // torso and black cross belts stay for the look-down.
+      const fpRoll = rollFirstPerson();
+      head.visible = !fpRoll;
+      helmet.visible = !fpRoll;
       char.visible = !traveller.update({
         x: char.position.x, y: char.position.y, z: char.position.z,
         yaw: char.rotation.y, speed: player.moving ? 6 : 0,
@@ -1685,7 +1709,32 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, onHud, comm
         // black cross belts read on the body.
         hidden: !!rollSeq, dt, now: t,
       });
-      if (rollSeq && rollNow && rollNow.phase === 'roll') {
+      camera.up.set(0, 1, 0);
+      const viewModeNow = viewRef && viewRef.current === 'first' ? 'first' : 'third';
+      if (viewModeNow !== lastViewMode) {
+        lastViewMode = viewModeNow;
+        rollLook.yaw = 0; rollLook.pitch = 0;
+        if (rollSeq) {
+          say(viewModeNow === 'first'
+            ? 'First person — inside your pod. Swipe to look around; the gyro seat stays upright.'
+            : 'Third person — cutscene camera.', now);
+        }
+      }
+      if (fpRoll && rollNow) {
+        // FIRST PERSON (Merlin, Dec 22 2026): eyes inside the
+        // pod, gyro seat upright while the island rolls around
+        // you — look out through the sealed canopy, down at the
+        // belts, anywhere the swipe takes you.
+        const view = rollFirstPersonView({
+          phase: rollNow.phase,
+          x: player.x, y: player.y, z: player.z,
+          heading: player.heading,
+          lookYaw: rollLook.yaw, lookPitch: rollLook.pitch,
+        });
+        camera.position.set(view.eye.x, view.eye.y, view.eye.z);
+        camera.up.set(view.up.x, view.up.y, view.up.z);
+        camera.lookAt(view.target.x, view.target.y, view.target.z);
+      } else if (rollSeq && rollNow && rollNow.phase === 'roll') {
         // Roll cutscene camera: tracks your pod around the turn,
         // front-side so the cross belts + sealed canopy read,
         // sea and dome in frame. Never underwater.
@@ -1819,6 +1868,7 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, onHud, comm
           distanceOutM: Math.round(boat.distanceOut),
           portalReady: !!portal,
           rollPhase: rollNow ? rollNow.phase : 'idle',
+          rollFirstPerson: rollFirstPerson(),
           rollLocal: !!(rollSeq && rollSeq.local),
           belted: !!(rollNow && rollNow.belted),
           sealed: !!(rollNow && rollNow.sealed),

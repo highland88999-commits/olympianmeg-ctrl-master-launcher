@@ -34,6 +34,16 @@ export default function AtlantisPage() {
   const inputRef = useRef({ x: 0, y: 0, up: 0 });
   const flyRef = useRef(false);
   const commandRef = useRef({ seq: 0, action: '' });
+  // First-person roll view (Merlin, Dec 22 2026): the universal
+  // 1ST/3RD orb appears during the roll cutscene; the choice
+  // sticks for the next roll too.
+  const [viewMode, setViewMode] = useState("third");
+  const viewRef = useRef("third");
+  const toggleView = () => {
+    const next = viewMode === "first" ? "third" : "first";
+    setViewMode(next);
+    viewRef.current = next;
+  };
   const sendCommand = (action) => {
     commandRef.current = { seq: commandRef.current.seq + 1, action };
   };
@@ -309,7 +319,7 @@ export default function AtlantisPage() {
 
 
         <div ref={worldRef} style={styles.worldWrap} aria-label="Atlantis walkable 3D city">
-          <AtlantisScene inputRef={inputRef} flyRef={flyRef} scaleMode={scaleMode} onHud={onHud} commandRef={commandRef} />
+          <AtlantisScene inputRef={inputRef} flyRef={flyRef} scaleMode={scaleMode} onHud={onHud} commandRef={commandRef} viewRef={viewRef} />
           {hud && (
             <div role="status" aria-label={`Compass pointing to the dock door, ${hud.doorDistM} metres`}
               style={{
@@ -355,6 +365,8 @@ export default function AtlantisPage() {
             }}>{hud.notice}</div>
           )}
           <ControlsCore world="atlantis" accent="#00d4ff"
+            viewMode={viewMode}
+            onToggleView={rolling ? toggleView : undefined}
             onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }}
             infoTitle={`ATLANTIS — ${spec.label} (${spec.scaleText})`}
             info={(
@@ -383,14 +395,17 @@ export default function AtlantisPage() {
                   pod per registered user — pods appear as users register), you sit, black cross
                   seatbelts buckle automatically, the Aegis canopy/dome seals so water never
                   comes through, the island rolls a full 360°, then you unbuckle and resume
-                  where you were. Until the pod registry is switched on, ROLL honestly runs as
+                  where you were. During the roll, tap the 1ST orb for first person inside
+                  your pod — swipe to look around, the gyro seat stays upright while the
+                  island rolls around you — and 3RD to return to the cutscene camera. Until
+                  the pod registry is switched on, ROLL honestly runs as
                   a local simulation with one unregistered pod. DPS/AIS readout is simulated.
                 </p>
                 {hud && (
                   <div aria-label="DPS and AIS readout (simulated)" style={{ margin: "6px 0", color: "#9fdcff" }}>
                     <div>DPS · heading {hud.headingDeg}° · drift {hud.driftM} m · load {hud.thrusterLoadPct}% · {hud.thrustersOnline}/24 thrusters</div>
                     <div>Wind {hud.windKt} kt · current {hud.currentKt} kt · draft {hud.draftM} m</div>
-                    <div>{hud.dome}{rolling ? ` · roll ${hud.rollDeg}°/360° · ${hud.rollPhase}${hud.belted ? " · belted" : ""}${hud.rollLocal ? " · local simulation" : ""}` : ""}</div>
+                    <div>{hud.dome}{rolling ? ` · roll ${hud.rollDeg}°/360° · ${hud.rollPhase}${hud.belted ? " · belted" : ""}${hud.rollFirstPerson ? " · first person" : ""}${hud.rollLocal ? " · local simulation" : ""}` : ""}</div>
                     <div>{hud.ais}</div>
                     <div>
                       Your pod #{hud.podSlot} · {hud.podCount} pod{hud.podCount === 1 ? "" : "s"} on the racks
