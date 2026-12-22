@@ -15,10 +15,15 @@ import {
   validateMessageText,
 } from "@/lib/omega-comms/core";
 import { useUsernames } from "./useUsernames";
+import { fetchFriends, fetchPendingRequests, fetchBlockedClient, sendFriendRequest } from "@/lib/friends";
+import { authorMarker } from "@/lib/social/holo-share";
+import { markerGlyph } from "@/lib/social/presence-social";
 
 export default function GlobalChatFeed({ supabase, repoId, currentUser, onSetupMissing }) {
   const [messages, setMessages] = useState([]);
   const [inputText, setInputText] = useState("");
+  const [social, setSocial] = useState({ friendIds: new Set(), incomingIds: new Set(), blockedIds: new Set(), sentIds: new Set() });
+  const [chatNote, setChatNote] = useState("");
   const feedRef = useRef(null);
   const { ensure, nameFor } = useUsernames(supabase);
 
@@ -67,6 +72,49 @@ export default function GlobalChatFeed({ supabase, repoId, currentUser, onSetupM
     if (feedRef.current) feedRef.current.scrollTop = feedRef.current.scrollHeight;
   }, [messages]);
 
+  // Plus/check law on message authors: who is already a friend,
+  // who asked me, who I blocked. Sent requests join locally.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const tk = session?.access_token;
+        if (!tk) return;
+        const [f, p, b] = await Promise.all([
+          fetchFriends(tk).catch(() => ({ friends: [] })),
+          fetchPendingRequests(tk).catch(() => ({ requests: [] })),
+          fetchBlockedClient(tk).catch(() => ({ blocked: [] })),
+        ]);
+        if (cancelled) return;
+        setSocial((s) => ({
+          friendIds: new Set((f.friends || []).map((x) => x.user_id)),
+          incomingIds: new Set((p.requests || []).map((r) => r.requester?.user_id).filter(Boolean)),
+          blockedIds: new Set((b.blocked || []).map((x) => x.user_id)),
+          sentIds: s.sentIds,
+        }));
+      } catch { /* markers stay plus; request errors say so plainly */ }
+    })();
+    return () => { cancelled = true; };
+  }, [supabase]);
+
+  const tapAuthor = async (authorId, senderName, marker) => {
+    if (marker === "check" || marker === "pending") {
+      window.dispatchEvent(new CustomEvent("olympus:social-card", { detail: { userId: authorId, label: senderName, realm: "Global chat" } }));
+      return;
+    }
+    if (marker !== "plus") return;
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) { setChatNote("Sign in to add friends."); return; }
+      await sendFriendRequest(session.access_token, authorId);
+      setSocial((s) => ({ ...s, sentIds: new Set([...s.sentIds, authorId]) }));
+      setChatNote(`Friend request sent to ${senderName} ✓`);
+    } catch (e) {
+      setChatNote(e?.message || "Could not send that friend request.");
+    }
+  };
+
   const sendMessage = async () => {
     const check = validateMessageText(inputText);
     if (!check.ok) return;
@@ -91,7 +139,22 @@ export default function GlobalChatFeed({ supabase, repoId, currentUser, onSetupM
           const senderName = isMe && currentUser.username ? currentUser.username : nameFor(msg.sender_id);
           return (
             <div key={msg.id} className={`message-wrapper ${isMe ? "msg-right" : "msg-left"}`}>
-              <span className="msg-sender">{senderName}</span>
+              <span className="msg-sender-row">
+                <span className="msg-sender">{senderName}</span>
+                {(() => {
+                  const marker = authorMarker({ meId: currentUser.id, authorId: msg.sender_id, ...social });
+                  if (marker === "none") return null;
+                  return (
+                    <button type="button" className={`msg-author-orb msg-author-${marker}`}
+                      onClick={() => tapAuthor(msg.sender_id, senderName, marker)}
+                      aria-label={marker === "plus" ? `Add ${senderName} as a friend`
+                        : marker === "check" ? `${senderName} is your friend — open their card`
+                        : `Friend request to ${senderName} pending — open their card`}>
+                      {markerGlyph(marker)}
+                    </button>
+                  );
+                })()}
+              </span>
 
               {(msg.app_name || msg.origin_url) && (
                 <span className="msg-env">
@@ -105,6 +168,7 @@ export default function GlobalChatFeed({ supabase, repoId, currentUser, onSetupM
         })}
       </div>
 
+      {chatNote && <p role="status" className="msg-chat-note">{chatNote}</p>}
       <div className="input-container">
         <input
           type="text"

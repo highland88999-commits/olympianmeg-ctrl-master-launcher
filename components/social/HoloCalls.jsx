@@ -11,7 +11,10 @@
 // carries data-keep-sound so the world-sound mute never touches it.
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { fetchFriends } from '@/lib/friends';
+import { fetchFriends, sendFriendRequest } from '@/lib/friends';
+import {
+  COPY_FEEDBACK_MS, REFERRAL_NOTE, parsePastedCode, referralLink, referralRowState,
+} from '@/lib/social/holo-share';
 import {
   HOLO_TYPES, HOLO_ORB, HOLO_CONTROLS, holoReducer,
   bluetoothOutput, outputDevices, canRouteOutput, outputStatus, isBluetoothDevice,
@@ -30,6 +33,10 @@ export default function HoloCalls({ panelVisible }) {
   const [hasVideo, setHasVideo] = useState(false);
   const [devices, setDevices] = useState([]);
   const [sinkId, setSinkId] = useState('');
+  const [token, setToken] = useState('');
+  const [copied, setCopied] = useState(''); // 'code' | 'referral' | ''
+  const [referral, setReferral] = useState({ code: null, link: null, loading: false, error: '', busy: false });
+  const copyTimerRef = useRef(null);
   const pcRef = useRef(null);
   const localRef = useRef(null);
   const remoteElRef = useRef(null);
@@ -163,6 +170,7 @@ export default function HoloCalls({ panelVisible }) {
         const { data: { session } } = await supabase.auth.getSession();
         if (!alive || !session) return;
         setMe(session.user);
+        setToken(session.access_token || '');
         const f = await fetchFriends(session.access_token).catch(() => ({ friends: [] }));
         if (alive) setFriends(f.friends || []);
       } catch { /* signed out: tab says so */ }
@@ -216,6 +224,74 @@ export default function HoloCalls({ panelVisible }) {
       .subscribe();
     return () => { supabase.removeChannel(channel); };
   }, [cleanup, me, send]);
+
+  // Referral link for the share row: existing affiliate system —
+  // overview returns the user's own code/link if they have one.
+  useEffect(() => {
+    if (!panelVisible || !token || referral.code || referral.loading) return;
+    let alive = true;
+    setReferral((r) => ({ ...r, loading: true, error: '' }));
+    fetch('/api/affiliates/overview', { cache: 'no-store', headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!alive) return;
+        if (!d?.ok) throw new Error(d?.error || 'Could not load your referral link.');
+        setReferral({ code: d.code || null, link: d.link || referralLink(window.location.origin, d.code), loading: false, error: '', busy: false });
+      })
+      .catch((e) => { if (alive) setReferral((r) => ({ ...r, loading: false, error: e?.message || 'Could not load your referral link.' })); });
+    return () => { alive = false; };
+  }, [panelVisible, token, referral.code, referral.loading]);
+
+  const copyText = useCallback(async (which, text) => {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch { /* select-all fallback stays */ }
+      document.body.removeChild(ta);
+    }
+    setCopied(which);
+    clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setCopied(''), COPY_FEEDBACK_MS);
+  }, []);
+
+  const createReferral = useCallback(async () => {
+    if (!token) { setNote('Sign in first.'); return; }
+    setReferral((r) => ({ ...r, busy: true, error: '' }));
+    try {
+      const res = await fetch('/api/affiliates/code', {
+        method: 'POST', cache: 'no-store', headers: { Authorization: `Bearer ${token}` },
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d?.ok) throw new Error(d?.error || 'Could not create your referral link.');
+      const code = d.code || null;
+      const link = d.link || referralLink(window.location.origin, code);
+      setReferral({ code, link, loading: false, error: '', busy: false });
+      if (link) copyText('referral', link);
+    } catch (e) {
+      setReferral((r) => ({ ...r, busy: false, error: e?.message || 'Could not create your referral link.' }));
+    }
+  }, [copyText, token]);
+
+  const addByCode = useCallback(async () => {
+    const parsed = parsePastedCode(code);
+    if (!parsed.ok) { setNote(parsed.reason); return; }
+    if (me && parsed.id === me.id) { setNote('That is your own code.'); return; }
+    if (!token) { setNote('Sign in first.'); return; }
+    try {
+      await sendFriendRequest(token, parsed.id);
+      setNote('Friend request sent ✓');
+    } catch (e) { setNote(e?.message || 'Could not send that friend request.'); }
+  }, [code, me, token]);
+
+  const callByCode = useCallback(() => {
+    const parsed = parsePastedCode(code);
+    if (!parsed.ok) { setNote(parsed.reason); return; }
+    if (me && parsed.id === me.id) { setNote('That is your own code.'); return; }
+    startCall({ id: parsed.id, name: 'Olympus user' });
+  }, [code, me, startCall]);
 
   // Leaving the page ends the call cleanly.
   useEffect(() => () => { cleanup(); }, [cleanup]);
@@ -334,16 +410,56 @@ export default function HoloCalls({ panelVisible }) {
           )}
           {me && (
             <>
-              <p className="text-[11px] text-zinc-400 mt-3">Your Olympus code — share it to be reached:</p>
-              <p className="text-[11px] text-zinc-200 break-all select-all">{me.id}</p>
-              <div className="flex gap-2 mt-3">
+              <p className="text-[11px] text-zinc-400 mt-3">Your holo code — share it to be reached:</p>
+              <div className="flex items-center gap-2 mt-1">
+                <p className="flex-1 min-w-0 text-[11px] text-zinc-200 break-all select-all">{me.id}</p>
+                <button type="button" onClick={() => copyText('code', me.id)}
+                  aria-label="Copy your holo code"
+                  className={`w-14 h-14 shrink-0 rounded-full text-[10px] font-black ${copied === 'code' ? 'bg-emerald-400/90 text-emerald-950' : 'border border-cyan-300/60 text-cyan-100'}`}>
+                  {copied === 'code' ? 'Copied ✓' : 'Copy code'}
+                </button>
+              </div>
+              <p className="text-[11px] text-zinc-400 mt-3">Your referral link — invite people to Olympus:</p>
+              {referralRowState({ signedIn: !!me, code: referral.code, loading: referral.loading, error: referral.error }) === 'ready' ? (
+                <div className="flex items-center gap-2 mt-1">
+                  <p className="flex-1 min-w-0 text-[11px] text-zinc-200 break-all select-all">{referral.link}</p>
+                  <button type="button" onClick={() => copyText('referral', referral.link)}
+                    aria-label="Copy your referral link"
+                    className={`w-14 h-14 shrink-0 rounded-full text-[10px] font-black ${copied === 'referral' ? 'bg-emerald-400/90 text-emerald-950' : 'border border-cyan-300/60 text-cyan-100'}`}>
+                    {copied === 'referral' ? 'Copied ✓' : 'Copy link'}
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 mt-1">
+                  <p className="flex-1 min-w-0 text-[11px] text-zinc-300">
+                    {referral.loading ? 'Loading your referral link…'
+                      : referral.error ? referral.error
+                      : 'No referral link yet — create one and it copies straight away.'}
+                  </p>
+                  {!referral.loading && (
+                    <button type="button" disabled={referral.busy} onClick={createReferral}
+                      aria-label="Create and copy your referral link"
+                      className="w-14 h-14 shrink-0 rounded-full bg-cyan-400/90 text-cyan-950 text-[10px] font-black disabled:opacity-40">
+                      {referral.busy ? '…' : 'Get link'}
+                    </button>
+                  )}
+                </div>
+              )}
+              <p className="text-[11px] text-zinc-500 mt-1">{REFERRAL_NOTE}</p>
+              <p className="text-[11px] text-zinc-400 mt-3">Paste their code to call or add them:</p>
+              <div className="flex items-center gap-2 mt-1">
                 <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Their Olympus code"
                   aria-label="Their Olympus code"
                   className="flex-1 min-w-0 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white placeholder-zinc-500" />
-                <button type="button" disabled={live}
-                  onClick={() => startCall({ id: code.trim(), name: 'Olympus user' })}
+                <button type="button" disabled={live} onClick={callByCode}
+                  aria-label="Holo call the pasted code"
                   className="w-14 h-14 shrink-0 rounded-full bg-cyan-400/90 text-cyan-950 text-[10px] font-black disabled:opacity-40">
                   Holo call
+                </button>
+                <button type="button" onClick={addByCode}
+                  aria-label="Add friend from the pasted code"
+                  className="w-14 h-14 shrink-0 rounded-full border border-emerald-300/60 text-emerald-100 text-[10px] font-black">
+                  + Add
                 </button>
               </div>
               <p className="text-[11px] font-bold uppercase tracking-widest text-zinc-400 mt-4">Friends</p>
