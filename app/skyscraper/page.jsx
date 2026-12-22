@@ -751,13 +751,16 @@ export default function OmegaTower() {
                 </div>
             )}
 
+            {/* Pill stack width clears both orb columns (14 + 56 each
+                side + gap): 72vw reached into MESSAGE/PACK (Dec 22
+                footage, TRIPLE JUMP pill touching both). */}
             {(ssState.active || ssToast || comboHud || jumpStreak > 0 || redState.red) && (
-                <div role="status" style={{ position: 'absolute', top: 'calc(env(safe-area-inset-top, 0px) + 118px)', left: '50%', transform: 'translateX(-50%)', zIndex: 8000, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, pointerEvents: 'none', width: 'min(320px, 72vw)' }}>
-                    {ssState.active && <div style={{ background: 'rgba(40,26,0,0.85)', border: '1px solid #ffd76a', borderRadius: 999, padding: '7px 16px', color: '#ffd76a', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap' }}>SUPER SPEED 20x · {Math.ceil(ssState.chargeMs / 1000)}s{ssState.charges > 0 ? ` · ×${ssState.charges} held` : ''}</div>}
-                    {redState.red && <div style={{ background: 'rgba(50,0,0,0.85)', border: '1px solid #ff1a1a', borderRadius: 999, padding: '7px 16px', color: '#ffb3b3', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap' }}>LIGHTCYCLE RED · {formatRedTimer(redState.remainingMs)}</div>}
+                <div role="status" style={{ position: 'absolute', top: 'calc(env(safe-area-inset-top, 0px) + 118px)', left: '50%', transform: 'translateX(-50%)', zIndex: 8000, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, pointerEvents: 'none', width: 'min(320px, calc(100vw - 172px))' }}>
+                    {ssState.active && <div style={{ background: 'rgba(40,26,0,0.85)', border: '1px solid #ffd76a', borderRadius: 999, padding: '7px 16px', color: '#ffd76a', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>SUPER SPEED 20x · {Math.ceil(ssState.chargeMs / 1000)}s{ssState.charges > 0 ? ` · ×${ssState.charges} held` : ''}</div>}
+                    {redState.red && <div style={{ background: 'rgba(50,0,0,0.85)', border: '1px solid #ff1a1a', borderRadius: 999, padding: '7px 16px', color: '#ffb3b3', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>LIGHTCYCLE RED · {formatRedTimer(redState.remainingMs)}</div>}
                     {ssToast && <div style={{ background: 'rgba(40,26,0,0.85)', border: '1px solid #ffd76a', borderRadius: 999, padding: '7px 16px', color: '#fff3c4', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, maxWidth: '100%', textAlign: 'center' }}>{ssToast}</div>}
-                    {jumpStreak > 0 && <div style={{ background: 'rgba(0,24,40,0.85)', border: '1px solid #4dd8ff', borderRadius: 999, padding: '7px 16px', color: '#b8efff', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap' }}>{jumpStreak >= 3 ? 'TRIPLE JUMP · 3x HEIGHT' : jumpStreak === 2 ? 'DOUBLE JUMP · 2x HEIGHT' : 'JUMP · 15x'}</div>}
-                    {comboHud && combat.combatOn && <div style={{ background: 'rgba(20,0,10,0.85)', border: '1px solid #ff2a1e', borderRadius: 999, padding: '7px 16px', color: '#ffb3ab', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, whiteSpace: 'nowrap' }}>{comboHud}</div>}
+                    {jumpStreak > 0 && <div style={{ background: 'rgba(0,24,40,0.85)', border: '1px solid #4dd8ff', borderRadius: 999, padding: '6px 10px', color: '#b8efff', fontSize: 10, fontWeight: 'bold', letterSpacing: 1, whiteSpace: 'nowrap', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>{jumpStreak >= 3 ? 'TRIPLE JUMP · 3x HEIGHT' : jumpStreak === 2 ? 'DOUBLE JUMP · 2x HEIGHT' : 'JUMP · 15x'}</div>}
+                    {comboHud && combat.combatOn && <div style={{ background: 'rgba(20,0,10,0.85)', border: '1px solid #ff2a1e', borderRadius: 999, padding: '7px 16px', color: '#ffb3ab', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, whiteSpace: 'nowrap', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>{comboHud}</div>}
                 </div>
             )}
             {furyHunt && furyBanner && (

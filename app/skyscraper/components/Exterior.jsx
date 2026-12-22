@@ -761,8 +761,10 @@ export default function Exterior({
                 <cylinderGeometry args={[0.35, 0.35, 22, 10]} />
                 <meshBasicMaterial color="#00f0ff" transparent opacity={0.55} />
             </mesh>
-            <pointLight position={[100, -450, 100]} color="#00ffff" intensity={2} distance={800} decay={1.5} />
-            <pointLight position={[-100, -450, 100]} color="#ff00ff" intensity={2} distance={800} decay={1.5} />
+            {/* Physical units + decay 1.5: intensity 2 delivered
+                ~nothing at plaza distance (Dec 22 black spawn). */}
+            <pointLight position={[100, -450, 100]} color="#00ffff" intensity={1600} distance={800} decay={1.5} />
+            <pointLight position={[-100, -450, 100]} color="#ff00ff" intensity={1600} distance={800} decay={1.5} />
 
             <Plot gridX={-6} gridZ={-6} name="NodeAlpha" mapName="Node Alpha" mapColor="#ff00ff"><TensegrityBuilding width={50} height={120} color="#ff00ff" /></Plot>
             <Plot gridX={6} gridZ={6} name="NodeBeta" mapName="Node Beta" mapColor="#00ffff"><TensegrityBuilding width={60} height={80} color="#00ffff" /></Plot>

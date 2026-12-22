@@ -852,7 +852,7 @@ export default function NexusEngine({
         if (scene.fog) {
             const isUnderworldCam = camera.position.y < -200;
             scene.fog.far = isUnderworldCam || isGhostMode ? 2000 : 800;
-            scene.fog.color.setHex(isUnderworldCam || isGhostMode ? 0x0a0000 : 0x000000);
+            scene.fog.color.setHex(isUnderworldCam || isGhostMode ? 0x180c08 : 0x060a18);
         }
 
         // Peers: glide the native capsule; its embodiment (when the
@@ -2092,10 +2092,15 @@ export default function NexusEngine({
 
     return (
         <>
-            <ambientLight intensity={0.85} />
-            <hemisphereLight skyColor="#1a2b4a" groundColor="#050508" intensity={0.5} />
+            {/* Ambient floor (glow law: nothing fully dark — Merlin
+                Dec 22 phone footage: spawn pitch black at night, sun
+                intensity 0, character/world invisible). The realm
+                stays mostly black; this floor only keeps bodies,
+                ground and wraps readable after dark. */}
+            <ambientLight intensity={1.3} />
+            <hemisphereLight skyColor="#2a3f66" groundColor="#0a0d14" intensity={0.85} />
             <SkyCycle />
-            <fog attach="fog" args={[fogColor, 10, fogFar]} />
+            <fog attach="fog" args={[fogColor, 45, fogFar]} />
             
             {!isMobile && <EffectComposer><Bloom luminanceThreshold={0.4} luminanceSmoothing={0.9} intensity={0.15} /></EffectComposer>}
             
@@ -2175,7 +2180,9 @@ export default function NexusEngine({
             {!isDead && ['FREE_ROAM', 'ELEVATOR_SCENE', 'PULLING_IN', 'UI_ACTIVE'].includes(animState) && (
                 <group ref={avatarWalkingRef}>
                   <group ref={gaitGroupRef}>
-                     <pointLight position={[0, 1.7, 0]} color="#9fd8ff" intensity={1.1} distance={6} />
+                     {/* Physical light units: 1.1 was invisible at
+                        night (Dec 22 black-spawn footage). */}
+                     <pointLight position={[0, 1.7, 0]} color="#9fd8ff" intensity={16} distance={10} decay={1.6} />
                      <group ref={nativeAvatarRef}>
                          <mesh geometry={avatarGeo} material={avatarMat} position={[0, 1, 0]} />
                      </group>
@@ -2199,7 +2206,7 @@ export default function NexusEngine({
                          flap, straps, glow trim. Opaque while
                          the body is semi-transparent. */}
                      <group ref={backpackGroupRef} position={[BACKPACK_LOCAL.x, BACKPACK_LOCAL.y, BACKPACK_LOCAL.z]}>
-                         <mesh><boxGeometry args={[0.42, 0.54, 0.18]} /><meshStandardMaterial color="#14202e" roughness={0.55} metalness={0.25} /></mesh>
+                         <mesh><boxGeometry args={[0.42, 0.54, 0.18]} /><meshStandardMaterial color="#1c2f42" roughness={0.55} metalness={0.25} emissive="#16324a" emissiveIntensity={0.6} /></mesh>
                          {/* Backpack display = sellable ad panel
                              (Merlin Dec 21), wearer opt-in only.
                              Opted out: Olympus house panel. */}

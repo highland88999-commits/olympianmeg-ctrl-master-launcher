@@ -115,7 +115,7 @@ export default function EternalFlame({ position, scale = 1, label = 'HUB', heart
                     <meshBasicMaterial map={tex} transparent opacity={0.35} depthWrite={false} />
                 </mesh>
             </group>
-            <pointLight position={[0, 8, 0]} color="#ffaa00" intensity={1.5} distance={18} decay={2} />
+            <pointLight position={[0, 8, 0]} color="#ffaa00" intensity={70} distance={46} decay={1.8} />
         </group>
     );
 }

@@ -21,6 +21,9 @@ const HIDDEN_PREFIXES = [
   '/store', '/wallet', '/profile', '/settings', '/checkout', '/cart',
   '/admin', '/login', '/signup', '/auth', '/request-billboard',
   '/ad-spaces', '/privacy', '/terms', '/how', '/b2b', '/affiliates',
+  // Non-3D programs: no motion/stats overlay (Merlin Dec 22 —
+  // controls were overlaying Omega Comms).
+  '/omega-comms', '/phone-home', '/music',
 ];
 
 function Bar({ label, value, max, color, dim }) {

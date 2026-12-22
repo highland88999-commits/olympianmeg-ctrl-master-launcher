@@ -7,6 +7,7 @@
 // card that opens when a plus/check marker above a player character
 // is clicked (window event 'olympus:social-card' {userId,label,realm}).
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import {
   fetchNotifications, markNotificationsRead, respondToNotification,
@@ -37,6 +38,7 @@ async function token() {
 }
 
 export default function SocialLayer() {
+  const pathname = usePathname() || '/';
   const [banner, dispatch] = useReducer(bannerReducer, { queue: [], current: null });
   const [inboxOpen, setInboxOpen] = useState(false);
   const [tab, setTab] = useState('notifications');
@@ -94,7 +96,17 @@ export default function SocialLayer() {
       }
     } catch { /* comms not connected yet */ }
     // Live online count (90 s heartbeat window, honest null on failure).
+    // Heartbeat FIRST, from everywhere: the only sender used to be
+    // the profile FriendsPanel, so a user standing in a world never
+    // counted — Merlin's count read 0 while he was in the tower
+    // (Dec 22). SocialLayer is mounted app-wide and polls 15 s, so
+    // the heartbeat rides the same poll; realm = current route.
     try {
+      await fetch('/api/friends/presence', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${tk}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ realm: window.location.pathname.slice(0, 60) }),
+      }).catch(() => null);
       const res = await fetch('/api/friends/presence', { headers: { Authorization: `Bearer ${tk}` } });
       if (res.ok) { const d = await res.json(); setOnlineCount(typeof d.online === 'number' ? d.online : null); }
     } catch { /* keep last count */ }
@@ -240,7 +252,11 @@ export default function SocialLayer() {
       </div>
       <style>{`@keyframes social-banner{from{transform:translateY(-130%);opacity:0}to{transform:translateY(0);opacity:1}}`}</style>
 
-      {/* Messages orb with unread badge (clear of bottom control bands). */}
+      {/* Messages orb with unread badge (clear of bottom control bands).
+          Hidden on Omega Comms itself: the orb sat on its BACK orb
+          (Merlin Dec 22 — controls overlaying Omega Comms) and the
+          inbox is redundant inside the comms program. */}
+      {pathname !== '/omega-comms' && (
       <button type="button" aria-label={`Messages${totalUnread ? `, ${totalUnread} unread` : ''}`}
         onClick={() => { setInboxOpen(true); poll(); }}
         className="fixed left-3 top-[max(0.75rem,calc(env(safe-area-inset-top)+0.5rem))] z-[60] w-12 h-12 rounded-full border border-cyan-300/50 bg-zinc-950/80 backdrop-blur text-cyan-200 text-lg">
@@ -251,6 +267,7 @@ export default function SocialLayer() {
           </span>
         )}
       </button>
+      )}
 
       {/* Messages inbox: notification history + direct messages + mute. */}
       {inboxOpen && (
