@@ -17,7 +17,7 @@ import {
 
 const RenewalScene = dynamic(() => import('@/components/renewal/RenewalScene'), { ssr: false, loading: () => null });
 
-export default function RenewalWorldPage({ slug = null }) {
+export default function RenewalWorldPage({ slug = null, titleOverride = null, extraInfo = null, hideModule = false }) {
   const router = useRouter();
   const combined = !slug;
   const world = combined ? null : worldBySlug(slug);
@@ -30,7 +30,7 @@ export default function RenewalWorldPage({ slug = null }) {
   const [hud, setHud] = useState(null);
   const [notice, setNotice] = useState('');
 
-  const title = combined ? 'RENEWAL — ALL EIGHT PARTS' : `${world.index} · ${world.title}`;
+  const title = titleOverride || (combined ? 'RENEWAL — ALL EIGHT PARTS' : `${world.index} · ${world.title}`);
   const accent = combined ? '#5eead4' : world.accent;
   const portals = combined ? combinedPortals() : portalsFor(world);
 
@@ -116,6 +116,7 @@ export default function RenewalWorldPage({ slug = null }) {
         to your view; swipe to look.
       </p>
       <p style={{ margin: '6px 0' }}>{world.honest}</p>
+      {extraInfo}
     </>
   );
 
@@ -173,7 +174,7 @@ export default function RenewalWorldPage({ slug = null }) {
             <OrbLabel>{portal.kind === 'elevator' ? 'LIFT' : portal.kind === 'combined' ? 'ALL 8' : portal.label.split('·')[0].trim().slice(0, 6).toUpperCase()}</OrbLabel>
           </OrbButton>
         ))}
-        {!combined && world.legacy && world.legacy !== ATLANTIS_ROUTE && (
+        {!combined && !hideModule && world.legacy && world.legacy !== ATLANTIS_ROUTE && (
           <OrbButton accent={accent} href={world.legacy} ariaLabel={`Open the original ${world.short} module`}>
             <OrbLabel>MODULE</OrbLabel>
           </OrbButton>

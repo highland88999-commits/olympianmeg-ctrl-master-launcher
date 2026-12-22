@@ -266,7 +266,7 @@ export default function RenewalScene({ slug = null, inputRef, lookRef, viewRef, 
           mat(0xff5a00, { emissive: new THREE.Color(0xff4400), emissiveIntensity: 2.4 }), 28);
         animators.push((t) => { lava.material.emissiveIntensity = 2.1 + Math.sin(t * 2.6) * 0.55; caldera.rotation.y = Math.sin(t * 0.12) * 0.03; });
         colliders.push({ x: g.position.x, z: g.position.z - 8, r: 16 });
-        sign(g, 'REMOTE SMELTING', world.accent, 0, 18.5, -8, 0.92);
+        sign(g, 'REMOTE SMELTING', world.accent, 0, 18.5, 4, 0.92);
         sign(g, 'NO EMPLOYEES ON SITE', '#ffb020', 0, 14.8, 8, 0.82);
         // remote drones only — no people on the smelting floor
         for (let i = 0; i < 6; i++) {
@@ -283,6 +283,84 @@ export default function RenewalScene({ slug = null, inputRef, lookRef, viewRef, 
         }
         for (let i = 0; i < 5; i++) box(g, 5, 2.6, 3.4, -16 + i * 8, 1.3, 15, wrapped(world, 'K'));
         sign(g, 'KARBONITE → ATLANTIS', world.accent, 0, 6.4, 15, 0.72);
+        // ---- legacy Mordor landmarks, now walkable in 3D ----
+        // The Maw deep-water port: gantry cranes west.
+        for (let i = 0; i < 3; i++) {
+          const cx = -26;
+          const cz = -18 + i * 11;
+          box(g, 0.7, 13, 0.7, cx - 3, 6.5, cz, dark);
+          box(g, 0.7, 13, 0.7, cx + 3, 6.5, cz, dark);
+          box(g, 11, 0.8, 0.8, cx, 13.2, cz, accent);
+          const hook = box(g, 1.6, 1.2, 1.6, cx + 3.6, 9.5, cz, wrapped(world, 'K'));
+          animators.push((t) => { hook.position.y = 9.5 + Math.sin(t * 0.9 + i * 2.1) * 1.8; });
+        }
+        sign(g, 'THE MAW · DEEP-WATER PORT', world.accent, -26, 16.4, -7, 0.7);
+        // Intake silos north-west.
+        for (let i = 0; i < 4; i++) {
+          cyl(g, 2.3, 2.3, 10, -19 + i * 5.4, 5, -24, body, 16);
+          const cap = ball(g, 2.3, -19 + i * 5.4, 10, -24, dark);
+          cap.scale.y = 0.45;
+        }
+        sign(g, 'INTAKE SILOS', world.accent, -11, 13.4, -24, 0.66);
+        // Eye of Artemis remote-operations spire east.
+        cyl(g, 0.35, 2.6, 24, 25, 12, -14, dark, 12);
+        const eyeBall = ball(g, 1.5, 25, 24.8, -14,
+          mat(0x9fd4ff, { emissive: new THREE.Color(0x9fd4ff), emissiveIntensity: 1.6 }));
+        animators.push((t) => { eyeBall.material.emissiveIntensity = 1.3 + Math.sin(t * 2.2) * 0.5; });
+        sign(g, 'EYE OF ARTEMIS · REMOTE OPS', '#9fd4ff', 25, 28.4, -14, 0.68);
+        colliders.push({ x: g.position.x + 25, z: g.position.z - 14, r: 3.4 });
+        // Cooling drydocks south-east: water basins + megablocks.
+        const basin = cyl(g, 11, 11, 0.5, 17, 0.35, 16,
+          mat(0x0a4a63, { roughness: 0.2, metalness: 0.35 }), 32);
+        basin.scale.z = 0.7;
+        for (let i = 0; i < 4; i++) {
+          box(g, 4.6, 2.2, 3.2, 11 + (i % 2) * 9, 1.4, 12.5 + Math.floor(i / 2) * 7, wrapped(world, 'K'));
+        }
+        sign(g, 'COOLING DRYDOCKS', world.accent, 17, 5.6, 16, 0.66);
+        // ---- AIR PURIFIERS ON TOP: filtration canopy ----
+        // Exhaust never leaves raw: stacks feed a canopy ring over
+        // the caldera, purifier towers on top of it filter four
+        // stages and push clean air out above the works.
+        const canopyY = 25;
+        const canopy = cyl(g, 21, 23, 1.1, 0, canopyY, -8,
+          track(new THREE.MeshStandardMaterial({ map: track(wrapTexture('#12303a', '#5eead4', '≋')), roughness: 0.45, metalness: 0.3, transparent: true, opacity: 0.9 })), 40);
+        const canopyRing = ring(g, 21.5, 0.45, 0, canopyY + 0.7, -8,
+          mat(0x5eead4, { emissive: new THREE.Color(0x5eead4), emissiveIntensity: 1.1 }));
+        canopyRing.rotation.x = Math.PI / 2;
+        // support struts + exhaust ducts from caldera rim to canopy
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const duct = cyl(g, 0.85, 1.15, canopyY - 11, Math.cos(a) * 15.5, (canopyY + 11) / 2, -8 + Math.sin(a) * 15.5, dark, 12);
+          duct.rotation.z = Math.cos(a) * 0.24;
+          duct.rotation.x = -Math.sin(a) * 0.24;
+        }
+        // purifier towers standing ON TOP of the canopy
+        const cleanMat = mat(0xbdf3ff, { transparent: true, opacity: 0.4, emissive: new THREE.Color(0x5eead4), emissiveIntensity: 0.9, roughness: 0.2 });
+        const plumes = [];
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+          const px = Math.cos(a) * 16.5;
+          const pz = -8 + Math.sin(a) * 16.5;
+          cyl(g, 1.5, 2.2, 8.5, px, canopyY + 4.8, pz, wrapped(RENEWAL_WORLDS[0], '1'), 14);
+          const fan = ring(g, 1.95, 0.2, px, canopyY + 9.4, pz,
+            mat(0x5eead4, { emissive: new THREE.Color(0x5eead4), emissiveIntensity: 1.2 }));
+          fan.rotation.x = Math.PI / 2;
+          const plume = cyl(g, 1.1, 2.0, 7, px, canopyY + 13.4, pz, cleanMat, 14);
+          plumes.push(plume);
+          animators.push((t) => {
+            fan.rotation.z = t * 2.6 + i;
+            plume.scale.set(1 + Math.sin(t * 2 + i) * 0.16, 1 + Math.sin(t * 1.6 + i * 1.3) * 0.14, 1 + Math.cos(t * 2 + i) * 0.16);
+          });
+        }
+        // centre purifier, tallest, over the caldera mouth
+        cyl(g, 2.2, 3.2, 12, 0, canopyY + 6.6, -8, wrapped(RENEWAL_WORLDS[0], '1'), 18);
+        const centreFan = ring(g, 2.8, 0.26, 0, canopyY + 13.1, -8,
+          mat(0x5eead4, { emissive: new THREE.Color(0x5eead4), emissiveIntensity: 1.3 }));
+        centreFan.rotation.x = Math.PI / 2;
+        animators.push((t) => { centreFan.rotation.z = t * 3.1; canopyRing.material.emissiveIntensity = 0.95 + Math.sin(t * 2.4) * 0.3; });
+        sign(g, 'AIR PURIFIERS ON TOP', '#5eead4', 0, canopyY + 17.5, -8, 0.95);
+        sign(g, 'FILTRATION CANOPY · CLEAN AIR OUT ↑', '#5eead4', 0, canopyY + 14.6, 12, 0.78);
+        sign(g, 'EXHAUST CAPTURED · NEVER RAW', '#ffb020', 0, 20.5, 10, 0.72);
       } else if (world.index === 7) {
         const island = cyl(g, 25, 13, 7, 0, 2.5, 0, wrapped(world, 'Ω'), 40);
         island.position.y = 2.5;

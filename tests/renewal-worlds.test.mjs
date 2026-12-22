@@ -117,7 +117,7 @@ check('scene + page wiring: guard, controls, portals, honest simulation', () => 
   }
   const state = processState(worldBySlug('mordor'), 10);
   assert.equal(state.simulated, true);
-  assert.ok(state.stage >= 0 && state.stage < 5);
+  assert.ok(state.stage >= 0 && state.stage < worldBySlug('mordor').process.length);
 });
 
 
@@ -163,3 +163,24 @@ check('video uplink: own Persymphony program from Skyscraper screens, honest gap
 });
 
 console.log(`\n${passed} renewal-worlds tests passed`);
+
+
+check('Mordor legacy page is fullscreen 3D with purifiers on top', () => {
+  const legacy = readFileSync(path.join(root, 'app/mordor-smelting/page.jsx'), 'utf8');
+  assert.match(legacy, /RenewalWorldPage/);
+  assert.match(legacy, /slug="mordor"/);
+  assert.match(legacy, /hideModule/);
+  assert.doesNotMatch(legacy, /argus|createScene|input type="range"/);
+  assert.match(legacy, /HOTSPOTS/);
+  assert.match(legacy, /STAGES/);
+  const mordor = worldBySlug('mordor');
+  assert.match(mordor.summary, /filtration canopy/);
+  assert.match(mordor.summary, /air purifiers captures the exhaust/);
+  assert.ok(mordor.systems.some((s) => /Air purifiers on top/.test(s)));
+  assert.ok(mordor.process.some((s) => /Filter exhaust through canopy/.test(s)));
+  const scene = readFileSync(path.join(root, 'components/renewal/RenewalScene.jsx'), 'utf8');
+  for (const needle of ['AIR PURIFIERS ON TOP', 'FILTRATION CANOPY · CLEAN AIR OUT', 'EXHAUST CAPTURED · NEVER RAW',
+    'THE MAW · DEEP-WATER PORT', 'INTAKE SILOS', 'EYE OF ARTEMIS · REMOTE OPS', 'COOLING DRYDOCKS', 'canopyY']) {
+    assert.ok(scene.includes(needle), `scene missing ${needle}`);
+  }
+});
