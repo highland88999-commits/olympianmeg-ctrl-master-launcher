@@ -9,21 +9,27 @@
 // module route that actually exists on disk under app/ (no invented
 // routes); the prototype node (4) has no module but keeps its honest
 // original-prototype link; the future node (8) has neither module nor
-// original link and is marked future; helper functions behave.
+// original link and is marked future; helper functions behave. Plus the
+// Dec 22 2026 chain framing: eight parts, Atlantis number seven, Beyond
+// the Gods last, digital-first/backwards, physical forwards, honest
+// statuses (Aura prototype, Beyond future, physical not built yet).
 
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import {
   PLAN_TITLE,
   PLAN_SUBTITLE,
   PLAN_ROUTE,
+  PLAN_CHAIN,
+  PLAN_CHAIN_ROLES,
   RENEWAL_PLAN_NODES,
   getNode,
   isBuilt,
   nodeAnchor,
   builtNodes,
+  statusLabel,
 } from '../lib/renewal-plan.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -136,6 +142,56 @@ check('helpers behave', () => {
   assert.ok(!isBuilt(getNode('node-8')));
   const built = builtNodes().map((n) => n.id);
   assert.deepEqual(built, ['node-1', 'node-2', 'node-3', 'node-5', 'node-6', 'node-7']);
+});
+
+check('chain framing: eight parts, Atlantis seven, Beyond last', () => {
+  assert.equal(PLAN_CHAIN.atlantisIndex, 7);
+  assert.equal(getNode('node-7').title, 'ATLANTIS');
+  assert.equal(getNode('node-8').title, 'BEYOND THE GODS');
+  assert.match(PLAN_CHAIN.heading, /Eight parts\. Atlantis is number seven\./);
+  assert.match(PLAN_CHAIN.subheading, /number eight — Beyond the Gods, space mining/);
+  assert.match(PLAN_CHAIN.digitalFirst, /started at the finish line/);
+  assert.match(PLAN_CHAIN.digitalFirst, /gyro pod/);
+  assert.match(PLAN_CHAIN.backwards, /Backwards is the only order that works/);
+  assert.match(PLAN_CHAIN.backwards, /couch budget/);
+  assert.match(PLAN_CHAIN.physicalForwards, /physical chain builds forwards, 1 through 6/);
+  assert.match(PLAN_CHAIN.physicalForwards, /Mordor smelting waste into Karbonite/);
+  assert.match(PLAN_CHAIN.physicalForwards, /Beyond the Gods comes last/);
+});
+
+check('chain honest status: digital built, Aura prototype, Beyond future', () => {
+  assert.match(PLAN_CHAIN.honestStatus, /digital modules are built for 1, 2, 3, 5, 6 and 7/);
+  assert.match(PLAN_CHAIN.honestStatus, /Aura Genesis \(4\) is still a prototype/);
+  assert.match(PLAN_CHAIN.honestStatus, /Beyond the Gods \(8\) is future/);
+  assert.match(PLAN_CHAIN.honestStatus, /physical factory, material, vehicle and island are not built yet/);
+  assert.equal(statusLabel(getNode('node-1')), 'Digital module built');
+  assert.equal(statusLabel(getNode('node-4')), 'Prototype');
+  assert.equal(statusLabel(getNode('node-7')), 'Digital island built · number seven');
+  assert.equal(statusLabel(getNode('node-8')), 'Future — not yet built');
+  assert.equal(statusLabel(null), '');
+});
+
+check('every part has a chain role', () => {
+  RENEWAL_PLAN_NODES.forEach((n) => {
+    assert.ok(PLAN_CHAIN_ROLES[n.id], `${n.id} missing chain role`);
+  });
+  assert.match(PLAN_CHAIN_ROLES['node-6'], /Karbonite/);
+  assert.match(PLAN_CHAIN_ROLES['node-7'], /number seven of eight/);
+  assert.match(PLAN_CHAIN_ROLES['node-8'], /last in the chain/);
+});
+
+check('page surfaces the chain with honest statuses, no placeholders', () => {
+  const page = readFileSync(
+    path.join(__dirname, '..', 'app', 'renewal-plan', 'page.jsx'), 'utf8');
+  for (const needle of [
+    'ChainOverview', 'PLAN_CHAIN.heading', 'PLAN_CHAIN.honestStatus',
+    'Digital first', 'Backwards, on purpose', 'Physical forwards',
+    'You are here', 'statusLabel(node)', 'The eight parts, in order',
+    'physical island waits on parts 1–6',
+  ]) {
+    assert.ok(page.includes(needle), `page missing: ${needle}`);
+  }
+  assert.doesNotMatch(page, /coming soon|under construction/i);
 });
 
 console.log(`\n${passed} renewal-plan tests passed`);
