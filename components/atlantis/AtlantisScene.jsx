@@ -15,8 +15,10 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import {
-  DISTRICTS, RINGS, dpsReadout, layoutCity,
-  lodTier, modeSpec, rollAngle, stepPlayer,
+  DISTRICTS, RINGS, benchLayout, buildColliders, dockSpec,
+  dpsReadout, layoutCity, lodTier, modeSpec, nearestSeat,
+  portalPassed, portalSpawn, resolveCollisions, rollAngle,
+  stepBoat, stepPlayer,
 } from '@/lib/atlantis/city';
 import { createTravellingEmbodiment } from '@/lib/characters/travelling-embodiment';
 
@@ -30,7 +32,7 @@ function canvasTexture(draw, size = 256) {
   return tex;
 }
 
-export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, onHud }) {
+export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, onHud, commandRef }) {
   const mountRef = useRef(null);
   const hudRef = useRef(onHud);
   hudRef.current = onHud;
@@ -214,6 +216,197 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
     );
     beacon.position.y = spireH + (literal ? 14 : 2.6);
     island.add(beacon);
+
+    // --- Central pentagon: 5 benches facing outward, 5 seats
+    // each (Merlin, Dec 22 2026). Pentagon paving + lit edges,
+    // benches are the five sides, backs to the spire.
+    const benches = benchLayout(scaleMode);
+    const pentagonDisc = new THREE.Mesh(
+      track(new THREE.CircleGeometry(benches.radius * 1.12, 5)),
+      mat({ color: '#d9c9a3', roughness: 0.75 }),
+    );
+    pentagonDisc.rotation.x = -Math.PI / 2;
+    pentagonDisc.rotation.z = Math.PI / 2 + Math.PI / 5;
+    pentagonDisc.position.y = 0.22;
+    island.add(pentagonDisc);
+    const benchWood = mat({ color: '#7a4a28', roughness: 0.85 });
+    const benchFrame = mat({ color: '#2c4a56', metalness: 0.7, roughness: 0.4 });
+    const seatMarkMat = track(new THREE.MeshBasicMaterial({
+      color: '#37e0ff', transparent: true, opacity: 0.55,
+    }));
+    const benchHitMeshes = [];
+    benches.benches.forEach((bench) => {
+      const group = new THREE.Group();
+      group.position.set(bench.x, 0, bench.z);
+      group.rotation.y = Math.atan2(bench.nx, bench.nz); // local +Z faces outward
+      for (let slat = 0; slat < 3; slat += 1) {
+        const seatSlat = new THREE.Mesh(
+          track(new THREE.BoxGeometry(bench.length, 0.09, 0.17)), benchWood,
+        );
+        seatSlat.position.set(0, bench.seatHeight, -0.21 + slat * 0.21);
+        seatSlat.userData.benchIndex = bench.i;
+        group.add(seatSlat);
+        benchHitMeshes.push(seatSlat);
+      }
+      for (let slat = 0; slat < 2; slat += 1) {
+        const backSlat = new THREE.Mesh(
+          track(new THREE.BoxGeometry(bench.length, 0.16, 0.07)), benchWood,
+        );
+        backSlat.position.set(0, bench.seatHeight + 0.34 + slat * 0.26, -bench.depth / 2);
+        backSlat.rotation.x = -0.16;
+        backSlat.userData.benchIndex = bench.i;
+        group.add(backSlat);
+        benchHitMeshes.push(backSlat);
+      }
+      [-0.44, 0, 0.44].forEach((f) => {
+        const leg = new THREE.Mesh(
+          track(new THREE.BoxGeometry(0.14, bench.seatHeight, bench.depth)), benchFrame,
+        );
+        leg.position.set(bench.length * f, bench.seatHeight / 2, 0);
+        group.add(leg);
+        const backPost = new THREE.Mesh(
+          track(new THREE.BoxGeometry(0.12, 1.02, 0.12)), benchFrame,
+        );
+        backPost.position.set(bench.length * f, 0.51, -bench.depth / 2);
+        group.add(backPost);
+      });
+      bench.seats.forEach((seat) => {
+        const off = (seat.x - bench.x) * bench.tx + (seat.z - bench.z) * bench.tz;
+        const mark = new THREE.Mesh(
+          track(new THREE.CircleGeometry(0.3, 20)), seatMarkMat,
+        );
+        mark.rotation.x = -Math.PI / 2;
+        mark.position.set(off, bench.seatHeight + 0.06, 0.02);
+        group.add(mark);
+      });
+      island.add(group);
+    });
+    // Lit pentagon edges between the vertices.
+    benches.vertices.forEach((v, i) => {
+      const next = benches.vertices[(i + 1) % benches.vertices.length];
+      const len = Math.hypot(next.x - v.x, next.z - v.z);
+      const edge = new THREE.Mesh(
+        track(new THREE.BoxGeometry(len, 0.07, literal ? 0.8 : 0.28)),
+        track(new THREE.MeshBasicMaterial({ color: '#37e0ff', transparent: true, opacity: 0.65 })),
+      );
+      edge.position.set((v.x + next.x) / 2, 0.27, (v.z + next.z) / 2);
+      edge.rotation.y = -Math.atan2(next.z - v.z, next.x - v.x);
+      island.add(edge);
+    });
+
+    // --- East dock + speedboat (Merlin, Dec 22 2026): pier
+    // ramps from the rim promenade down to the water, boat moors
+    // beside the end. Walk the edge, board, drive 200 m out.
+    const dock = dockSpec(scaleMode);
+    const dockGroup = new THREE.Group();
+    scene.add(dockGroup);
+    const plankMat = mat({ color: '#8a6238', roughness: 0.9 });
+    const plankCount = Math.ceil(dock.dockEndR - dock.dockStartR);
+    for (let i = 0; i < plankCount; i += 1) {
+      const px = dock.dockStartR + i + 0.5;
+      const t = (px - dock.dockStartR) / (dock.dockEndR - dock.dockStartR);
+      const plank = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.92, 0.16, dock.width)), plankMat,
+      );
+      plank.position.set(px, dock.endY * t - 0.08, 0);
+      dockGroup.add(plank);
+      if (i % 4 === 0) {
+        [-1, 1].forEach((side) => {
+          const postH = Math.abs(dock.waterY) + 2.4;
+          const post = new THREE.Mesh(
+            track(new THREE.CylinderGeometry(0.16, 0.16, postH, 8)), benchFrame,
+          );
+          post.position.set(px, dock.endY * t - postH / 2 + 0.5, side * (dock.width / 2 - 0.2));
+          dockGroup.add(post);
+        });
+      }
+    }
+    const dockLightMat = track(new THREE.MeshBasicMaterial({ color: '#ffd98a' }));
+    for (let i = 0; i <= 4; i += 1) {
+      const px = dock.dockStartR + ((dock.dockEndR - dock.dockStartR) * i) / 4;
+      const t = i / 4;
+      [-1, 1].forEach((side) => {
+        const lamp = new THREE.Mesh(track(new THREE.SphereGeometry(0.17, 12, 8)), dockLightMat);
+        lamp.position.set(px, dock.endY * t + 0.85, side * (dock.width / 2 - 0.15));
+        dockGroup.add(lamp);
+      });
+    }
+    // Speedboat: hull, bow, deck, windshield, seats, outboard.
+    const boatGroup = new THREE.Group();
+    const hullMat = mat({ color: '#f2f5f7', roughness: 0.35, metalness: 0.15 });
+    const stripeMat = mat({ color: '#00b8d4', emissive: '#006b7a', emissiveIntensity: 0.8, roughness: 0.4 });
+    const boatHull = new THREE.Mesh(
+      track(new THREE.BoxGeometry(dock.boat.beam, 0.85, dock.boat.length * 0.72)), hullMat,
+    );
+    boatHull.position.y = 0.45;
+    boatGroup.add(boatHull);
+    const bow = new THREE.Mesh(
+      track(new THREE.ConeGeometry(dock.boat.beam * 0.5, dock.boat.length * 0.34, 4)), hullMat,
+    );
+    bow.rotation.x = Math.PI / 2;
+    bow.rotation.y = Math.PI / 4;
+    bow.scale.set(1, 1, 0.62);
+    bow.position.set(0, 0.45, dock.boat.length * 0.5);
+    boatGroup.add(bow);
+    const stripe = new THREE.Mesh(
+      track(new THREE.BoxGeometry(dock.boat.beam + 0.06, 0.2, dock.boat.length * 0.74)), stripeMat,
+    );
+    stripe.position.y = 0.72;
+    boatGroup.add(stripe);
+    const windshield = new THREE.Mesh(
+      track(new THREE.BoxGeometry(dock.boat.beam * 0.78, 0.62, 0.08)),
+      mat({ color: '#9fe8ff', transparent: true, opacity: 0.5, roughness: 0.15 }),
+    );
+    windshield.position.set(0, 1.22, 1.15);
+    windshield.rotation.x = -0.32;
+    boatGroup.add(windshield);
+    [[-0.55, 0.35], [0.55, 0.35], [-0.55, -1.15], [0.55, -1.15]].forEach(([sx, sz]) => {
+      const boatSeat = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.85, 0.55, 0.8)),
+        mat({ color: '#14608a', roughness: 0.8 }),
+      );
+      boatSeat.position.set(sx, 0.95, sz);
+      boatGroup.add(boatSeat);
+    });
+    const motor = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.55, 1.05, 0.45)),
+      mat({ color: '#22303a', metalness: 0.6, roughness: 0.4 }),
+    );
+    motor.position.set(0, 0.75, -dock.boat.length * 0.42);
+    boatGroup.add(motor);
+    boatGroup.position.set(dock.boat.x, dock.boat.y, dock.boat.z);
+    boatGroup.rotation.y = dock.boat.heading;
+    scene.add(boatGroup);
+    // Perfect Storm portal, hidden until 200 m out.
+    const portalGroup = new THREE.Group();
+    const portalRing = new THREE.Mesh(
+      track(new THREE.TorusGeometry(7, 0.38, 12, 48)),
+      mat({ color: '#37e0ff', emissive: '#00b8d4', emissiveIntensity: 2.2, roughness: 0.3 }),
+    );
+    portalGroup.add(portalRing);
+    const portalDisc = new THREE.Mesh(
+      track(new THREE.CircleGeometry(6.7, 40)),
+      track(new THREE.MeshBasicMaterial({
+        color: '#0a4a66', transparent: true, opacity: 0.55, side: THREE.DoubleSide,
+      })),
+    );
+    portalGroup.add(portalDisc);
+    const portalLabelTex = track(canvasTexture((g, s) => {
+      g.clearRect(0, 0, s, s);
+      g.fillStyle = '#bff1ff';
+      g.font = 'bold 34px sans-serif';
+      g.textAlign = 'center';
+      g.fillText('PERFECT', s / 2, s / 2 - 8);
+      g.fillText('STORM', s / 2, s / 2 + 34);
+    }));
+    const portalLabel = new THREE.Sprite(track(new THREE.SpriteMaterial({
+      map: portalLabelTex, transparent: true, depthWrite: false,
+    })));
+    portalLabel.scale.set(11, 11, 1);
+    portalLabel.position.y = 9.2;
+    portalGroup.add(portalLabel);
+    portalGroup.visible = false;
+    scene.add(portalGroup);
 
     // --- Titanium honeycomb cells under the forest ring (chunked)
     const honeyMat = mat({ color: '#9fb6c4', metalness: 0.8, roughness: 0.4 });
@@ -517,6 +710,110 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
       procSize: { x: 0.7, y: 2.1, z: 0.7 },
     });
 
+    // Solid buildings/trees: spatial grid over every collider so
+    // the per-frame query stays tiny even in literal mode.
+    const colliders = buildColliders(city, scaleMode);
+    const colliderGrid = new Map();
+    const cellOf = (v) => Math.floor(v / 32);
+    colliders.forEach((c) => {
+      const key = `${cellOf(c.x)},${cellOf(c.z)}`;
+      if (!colliderGrid.has(key)) colliderGrid.set(key, []);
+      colliderGrid.get(key).push(c);
+    });
+    const nearbyColliders = (x, z) => {
+      const out = [];
+      for (let gx = cellOf(x) - 1; gx <= cellOf(x) + 1; gx += 1) {
+        for (let gz = cellOf(z) - 1; gz <= cellOf(z) + 1; gz += 1) {
+          const cell = colliderGrid.get(`${gx},${gz}`);
+          if (cell) out.push(...cell);
+        }
+      }
+      return out;
+    };
+
+    // Sit / stand / board / exit cutscenes + boat + portal state.
+    // mode: walk | sitting | seated | standing | boarding |
+    // boating | exiting. Cutscenes ease the character between
+    // poses; seated look stays user-owned (swipe yaw/pitch).
+    let mode = 'walk';
+    let anim = null;
+    let currentSeat = null;
+    const occupiedSeats = new Set();
+    const boat = {
+      x: dock.boat.x, z: dock.boat.z, heading: dock.boat.heading,
+      speed: 0, distanceOut: 0, portalReady: false,
+    };
+    let portal = null;
+    let portalTaken = false;
+    let notice = '';
+    let noticeUntil = 0;
+    const say = (text, now) => { notice = text; noticeUntil = now + 4200; };
+    const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2);
+    const startAnim = (kind, to, dur, now, extra = {}) => {
+      anim = {
+        kind, t: 0, dur, startedAt: now,
+        from: { x: player.x, y: player.y, z: player.z, heading: player.heading },
+        to, ...extra,
+      };
+      mode = kind;
+    };
+    const startSit = (benchIndex, now) => {
+      if (mode !== 'walk') return;
+      const bench = benches.benches[benchIndex];
+      let best = null;
+      bench.seats.forEach((seat) => {
+        if (occupiedSeats.has(`${seat.bench}:${seat.seat}`)) return;
+        const d = Math.hypot(seat.x - player.x, seat.z - player.z);
+        if (!best || d < best.dist) best = { ...seat, dist: d };
+      });
+      if (!best) { say('That bench is full — five seated already.', now); return; }
+      if (best.dist > 26 && !literal) {
+        say('Walk to a pentagon bench, then click it to sit.', now);
+        return;
+      }
+      currentSeat = best;
+      occupiedSeats.add(`${best.bench}:${best.seat}`);
+      // Cutscene: walk to in front of the seat, turn outward,
+      // lower onto the bench.
+      startAnim('sitting', {
+        x: best.x, y: best.y - 0.42, z: best.z, heading: best.heading,
+      }, 1.7, now, { seat: best });
+      say(`Sitting — bench ${best.bench + 1}, seat ${best.seat + 1} of 5. Swipe to look around.`, now);
+    };
+    const startStand = (now) => {
+      if (mode !== 'seated' || !currentSeat) return;
+      const seat = currentSeat;
+      occupiedSeats.delete(`${seat.bench}:${seat.seat}`);
+      currentSeat = null;
+      startAnim('standing', {
+        x: seat.standX, y: 0, z: seat.standZ, heading: seat.heading,
+      }, 1.1, now);
+    };
+    const nearDockEnd = () => Math.hypot(player.x - dock.boardX, player.z - dock.boardZ) < 13;
+    const startBoard = (now) => {
+      if (mode !== 'walk') return;
+      if (!nearDockEnd()) {
+        say('The speedboat is at the east dock — walk the rim promenade to it.', now);
+        return;
+      }
+      startAnim('boarding', {
+        x: boat.x, y: dock.waterY + 0.55, z: boat.z, heading: boat.heading,
+      }, 1.5, now);
+      say('Aboard. Joystick drives — 200 m out, a Perfect Storm portal appears ahead.', now);
+    };
+    const startExitBoat = (now) => {
+      if (mode !== 'boating') return;
+      if (Math.hypot(boat.x - dock.boat.x, boat.z - dock.boat.z) > 22) {
+        say('Bring the boat back to the dock to step off.', now);
+        return;
+      }
+      boat.speed = 0;
+      startAnim('exiting', {
+        x: dock.boardX, y: dock.endY, z: dock.boardZ, heading: Math.atan2(-1, 0),
+      }, 1.3, now);
+    };
+    let lastCommandSeq = 0;
+
     // --- Input: swipe look on the canvas + WASD
     const keys = {};
     const onKey = (down) => (e) => { keys[e.key.toLowerCase()] = down; };
@@ -524,10 +821,12 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
     window.addEventListener('keydown', keyDown);
     window.addEventListener('keyup', keyUp);
     let lookId = null; let lastX = 0; let lastY = 0;
+    let downX = 0; let downY = 0; let downAt = 0;
     const el = renderer.domElement;
     const pDown = (e) => {
       if (lookId !== null) return;
       lookId = e.pointerId; lastX = e.clientX; lastY = e.clientY;
+      downX = e.clientX; downY = e.clientY; downAt = performance.now();
     };
     const pMove = (e) => {
       if (e.pointerId !== lookId) return;
@@ -535,7 +834,29 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
       player.pitch = Math.max(-0.15, Math.min(1.15, player.pitch + (e.clientY - lastY) * 0.004));
       lastX = e.clientX; lastY = e.clientY;
     };
-    const pUp = (e) => { if (e.pointerId === lookId) lookId = null; };
+    const raycaster = new THREE.Raycaster();
+    const pUp = (e) => {
+      if (e.pointerId !== lookId) return;
+      lookId = null;
+      // A tap (not a look-drag) on a bench sits; on the boat,
+      // boards; on your bench while seated, stands.
+      const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
+      if (moved > 9 || performance.now() - downAt > 450) return;
+      const rect = el.getBoundingClientRect();
+      const ndc = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      raycaster.setFromCamera(ndc, camera);
+      const benchHit = raycaster.intersectObjects(benchHitMeshes, false)[0];
+      if (benchHit) {
+        if (mode === 'seated') startStand(performance.now());
+        else startSit(benchHit.object.userData.benchIndex, performance.now());
+        return;
+      }
+      const boatHit = raycaster.intersectObject(boatGroup, true)[0];
+      if (boatHit && mode === 'walk') startBoard(performance.now());
+    };
     el.addEventListener('pointerdown', pDown);
     el.addEventListener('pointermove', pMove);
     el.addEventListener('pointerup', pUp);
@@ -570,31 +891,130 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
       };
       input.x = Math.max(-1, Math.min(1, input.x));
       input.y = Math.max(-1, Math.min(1, input.y));
-      const next = stepPlayer(player, input, dt, scaleMode);
-      Object.assign(player, next);
+
+      // REALM-orb commands from the page (SIT / STAND / BOAT).
+      const command = commandRef && commandRef.current;
+      if (command && command.seq !== lastCommandSeq) {
+        lastCommandSeq = command.seq;
+        if (command.action === 'sit') {
+          const seat = nearestSeat(scaleMode, player.x, player.z, occupiedSeats);
+          if (seat) startSit(seat.bench, now);
+        } else if (command.action === 'stand') startStand(now);
+        else if (command.action === 'boat') startBoard(now);
+        else if (command.action === 'exit-boat') startExitBoat(now);
+      }
+
+      if (anim) {
+        // Cutscene: ease between poses, joystick held off.
+        anim.t += dt / anim.dur;
+        const k = easeInOut(Math.min(1, anim.t));
+        player.x = anim.from.x + (anim.to.x - anim.from.x) * k;
+        player.y = anim.from.y + (anim.to.y - anim.from.y) * k
+          + Math.sin(k * Math.PI) * 0.12;
+        player.z = anim.from.z + (anim.to.z - anim.from.z) * k;
+        let dhAnim = anim.to.heading - anim.from.heading;
+        dhAnim = Math.atan2(Math.sin(dhAnim), Math.cos(dhAnim));
+        player.heading = anim.from.heading + dhAnim * k;
+        player.moving = anim.kind === 'sitting' && k < 0.72;
+        if (anim.t >= 1) {
+          const done = anim.kind;
+          anim = null;
+          if (done === 'sitting') {
+            mode = 'seated';
+            // Look outward over the city; swipe takes over.
+            player.yaw = Math.atan2(-Math.sin(player.heading), -Math.cos(player.heading));
+            player.pitch = 0.22;
+          } else if (done === 'boarding') {
+            mode = 'boating';
+            player.yaw = Math.atan2(-Math.sin(boat.heading), -Math.cos(boat.heading));
+            player.pitch = 0.3;
+          } else mode = 'walk';
+        }
+      } else if (mode === 'seated') {
+        player.moving = false; // seated: look around, STAND to leave
+      } else if (mode === 'boating') {
+        Object.assign(boat, stepBoat(boat, input, dt, scaleMode));
+        player.x = boat.x; player.z = boat.z;
+        player.y = dock.waterY + 0.55;
+        player.heading = boat.heading;
+        player.moving = false;
+        // Driving camera eases behind the bow; swipe still looks.
+        if (Math.abs(boat.speed) > 2 && lookId === null) {
+          const wantYaw = Math.atan2(-Math.sin(boat.heading), -Math.cos(boat.heading));
+          let dy = wantYaw - player.yaw;
+          dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+          player.yaw += dy * Math.min(1, dt * 1.6);
+        }
+        if (boat.portalReady && !portalTaken) {
+          if (!portal) {
+            portal = portalSpawn(boat);
+            say('Portal ahead — pass through to Perfect Storm.', now);
+          } else if (Math.hypot(boat.x - portal.x, boat.z - portal.z) > 90) {
+            portal = portalSpawn(boat); // turned away: it re-forms ahead
+          }
+        }
+        if (portal && portalPassed(boat, portal) && !portalTaken) {
+          portalTaken = true;
+          say('Through the portal — Perfect Storm.', now);
+          window.location.href = portal.route;
+        }
+      } else {
+        const next = stepPlayer(player, input, dt, scaleMode);
+        Object.assign(player, next);
+        // Solid buildings + trees (+ spire, benches): slide out.
+        const resolved = resolveCollisions(
+          player, nearbyColliders(player.x, player.z),
+        );
+        player.x = resolved.x; player.z = resolved.z;
+      }
+
+      // Boat floats at its mooring or under way, bobbing.
+      boatGroup.position.set(
+        boat.x, dock.waterY + Math.sin(t * 1.7) * 0.07, boat.z,
+      );
+      boatGroup.rotation.y = boat.heading;
+      boatGroup.rotation.z = Math.sin(t * 1.3) * 0.02
+        - (mode === 'boating' ? input.x * Math.min(1, Math.abs(boat.speed) / 30) * 0.09 : 0);
+      boatGroup.rotation.x = mode === 'boating'
+        ? -Math.min(0.06, Math.abs(boat.speed) * 0.0016) : Math.sin(t * 1.1) * 0.015;
+      if (portal) {
+        portalGroup.visible = true;
+        portalGroup.position.set(portal.x, dock.waterY + 7, portal.z);
+        portalGroup.rotation.y = portal.heading;
+        portalRing.rotation.z = t * 0.7;
+        portalDisc.material.opacity = 0.45 + Math.sin(t * 2.4) * 0.14;
+      }
 
       // Character eases to its heading; camera stays behind the
-      // backpack, easing back to the swipe heading.
+      // backpack. Seated/boating pose: thighs forward, hands low.
       let dh = player.heading - char.rotation.y;
       dh = Math.atan2(Math.sin(dh), Math.cos(dh));
       char.rotation.y += dh * Math.min(1, dt * 9);
       char.position.set(player.x, player.y, player.z);
-      const swing = player.moving ? Math.sin(t * 9) * 0.55 : 0;
-      limbs[0].rotation.x = swing; limbs[1].rotation.x = -swing;
-      limbs[2].rotation.x = -swing * 0.8; limbs[3].rotation.x = swing * 0.8;
+      const seatedPose = mode === 'seated' || mode === 'boating'
+        || (anim && (anim.kind === 'sitting' || anim.kind === 'boarding') && anim.t > 0.72);
+      if (seatedPose) {
+        limbs[0].rotation.x = -1.38; limbs[1].rotation.x = -1.38;
+        limbs[2].rotation.x = -0.3; limbs[3].rotation.x = -0.3;
+      } else {
+        const swing = player.moving ? Math.sin(t * 9) * 0.55 : 0;
+        limbs[0].rotation.x = swing; limbs[1].rotation.x = -swing;
+        limbs[2].rotation.x = -swing * 0.8; limbs[3].rotation.x = swing * 0.8;
+      }
       char.visible = !traveller.update({
         x: char.position.x, y: char.position.y, z: char.position.z,
         yaw: char.rotation.y, speed: player.moving ? 6 : 0,
         hidden: false, dt, now: t,
       });
-      const camDist = input.fly ? 17 : 11.5;
+      const camDist = mode === 'boating' ? 16
+        : mode === 'seated' ? 6.5 : input.fly ? 17 : 11.5;
       const camY = player.y + 2.1 + Math.sin(player.pitch) * camDist * 0.72;
       camera.position.set(
         player.x + Math.sin(player.yaw) * Math.cos(player.pitch) * camDist,
-        camY,
+        Math.max(camY, dock.waterY + 1.4),
         player.z + Math.cos(player.yaw) * Math.cos(player.pitch) * camDist,
       );
-      camera.lookAt(player.x, player.y + 2.3, player.z);
+      camera.lookAt(player.x, player.y + (mode === 'seated' ? 1.55 : 2.3), player.z);
 
       // 360° roll simulation: the island comes over and rights
       // itself; the player stays upright (gyro-seat law).
@@ -649,10 +1069,21 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
         const district = DISTRICTS[Math.floor(ang / ((Math.PI * 2) / DISTRICTS.length)) % DISTRICTS.length];
         hudRef.current({
           ...dpsReadout(t, scaleMode, roll.progress || 0),
-          zone: rr <= 1 ? `${district.name} · ${ring}` : ring,
+          zone: mode === 'seated' ? 'Central pentagon — seated'
+            : mode === 'boating' ? 'Speedboat — open sea'
+              : rr <= 1 ? `${district.name} · ${ring}` : ring,
           posM: `${Math.round(player.x)}, ${Math.round(player.z)} m`,
           altM: Math.round(player.y),
           fly: input.fly,
+          mode,
+          seated: mode === 'seated',
+          boating: mode === 'boating',
+          nearBench: mode === 'walk'
+            && Math.hypot(player.x, player.z) < benches.radius + 9,
+          nearBoat: mode === 'walk' && nearDockEnd(),
+          distanceOutM: Math.round(boat.distanceOut),
+          portalReady: !!portal,
+          notice: now < noticeUntil ? notice : '',
         });
       }
       renderer.render(scene, camera);

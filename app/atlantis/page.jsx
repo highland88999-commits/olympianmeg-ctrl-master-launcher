@@ -35,6 +35,10 @@ export default function AtlantisPage() {
   const inputRef = useRef({ x: 0, y: 0, up: 0 });
   const flyRef = useRef(false);
   const rollRef = useRef({ progress: 0 });
+  const commandRef = useRef({ seq: 0, action: '' });
+  const sendCommand = (action) => {
+    commandRef.current = { seq: commandRef.current.seq + 1, action };
+  };
   const worldRef = useRef(null);
   const onHud = useCallback((h) => setHud(h), []);
   useEffect(() => {
@@ -316,7 +320,16 @@ export default function AtlantisPage() {
 
 
         <div ref={worldRef} style={styles.worldWrap} aria-label="Atlantis walkable 3D city">
-          <AtlantisScene inputRef={inputRef} flyRef={flyRef} scaleMode={scaleMode} rollRef={rollRef} onHud={onHud} />
+          <AtlantisScene inputRef={inputRef} flyRef={flyRef} scaleMode={scaleMode} rollRef={rollRef} onHud={onHud} commandRef={commandRef} />
+          {hud && hud.notice && (
+            <div role="status" style={{
+              position: "absolute", left: "50%", bottom: 118, transform: "translateX(-50%)",
+              zIndex: 7, maxWidth: "min(340px, calc(100vw - 172px))", textAlign: "center",
+              background: "rgba(2,14,24,0.82)", border: "1px solid rgba(0,212,255,0.45)",
+              borderRadius: 999, padding: "8px 14px", color: "#d7f4ff", fontSize: 12.5,
+              pointerEvents: "none",
+            }}>{hud.notice}</div>
+          )}
           <ControlsCore world="atlantis" accent="#00d4ff"
             onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }}
             infoTitle={`ATLANTIS — ${spec.label} (${spec.scaleText})`}
@@ -331,7 +344,12 @@ export default function AtlantisPage() {
                   Walk the circular districts: 500 housing units, soil + forest on the titanium
                   honeycomb ring, hull + draft below the waterline, 24 azimuth thrusters on the rim.
                   Paths run between all buildings — ring streets + radial lanes, every unit
-                  fronts its own path, alleys between the rows.
+                  fronts its own path, alleys between the rows. Buildings and trees are solid.
+                  At the centre, five benches form a pentagon facing outward, five seats each —
+                  click a bench (or SIT in the REALM orb) for the sit-down cutscene, then swipe
+                  to look around while seated. Walk to the island edge for the ocean; the east
+                  dock holds a speedboat — board it, drive 200 m out in any direction, and a
+                  portal appears in front of you to pass through to Perfect Storm.
                   Joystick moves true to your view; swipe to look. FLY swims under the hull and over
                   the Aegis Dome — no barriers anywhere. ROLL runs the 360° survival simulation
                   (you stay upright, gyro-seat law). DPS/AIS readout is simulated.
@@ -363,6 +381,24 @@ export default function AtlantisPage() {
             <OrbButton accent="#00d4ff" active={fly} ariaLabel={fly ? "Walk mode" : "Fly and swim mode"} onClick={toggleFly}>
               <OrbLabel>{fly ? "WALK" : "FLY"}</OrbLabel>
             </OrbButton>
+            {hud && hud.seated ? (
+              <OrbButton accent="#ffd98a" ariaLabel="Stand up from the bench" onClick={() => sendCommand("stand")}>
+                <OrbLabel>STAND</OrbLabel>
+              </OrbButton>
+            ) : hud && hud.nearBench ? (
+              <OrbButton accent="#ffd98a" ariaLabel="Sit on a pentagon bench" onClick={() => sendCommand("sit")}>
+                <OrbLabel>SIT</OrbLabel>
+              </OrbButton>
+            ) : null}
+            {hud && hud.boating ? (
+              <OrbButton accent="#00ff9f" ariaLabel="Step off the speedboat at the dock" onClick={() => sendCommand("exit-boat")}>
+                <OrbLabel>EXIT BOAT</OrbLabel>
+              </OrbButton>
+            ) : hud && hud.nearBoat ? (
+              <OrbButton accent="#00ff9f" ariaLabel="Board the speedboat" onClick={() => sendCommand("boat")}>
+                <OrbLabel>BOAT</OrbLabel>
+              </OrbButton>
+            ) : null}
             {fly && (
               <>
                 <OrbButton accent="#00d4ff" ariaLabel="Rise"
