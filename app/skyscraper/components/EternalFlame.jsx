@@ -15,7 +15,7 @@ import { texturePath } from '@/lib/textures/catalog';
 // as the Mars 2 orb spaceship ring. HUB letters wear the same
 // golden glow, distance-readable like the god-planet names
 // (letters grow with camera distance, capped).
-export default function EternalFlame({ position, scale = 1, label = 'HUB', hearth = 'ground' }) {
+export default function EternalFlame({ position, scale = 1, label = 'HUB', hearth = 'ground', onActivate = null, riseT = 0 }) {
     const coreRef = useRef();
     const archRef = useRef();
     const ringRef = useRef();
@@ -57,7 +57,14 @@ export default function EternalFlame({ position, scale = 1, label = 'HUB', heart
             lettersRef.current.scale.setScalar(s);
         }
     });
-    const enterHub = (e) => { e.stopPropagation(); window.location.assign(hubRouteForHearth(hearth)); };
+    // Click gyro orb/ring -> Eternal Flame cutscene (walk,
+    // sorcerer, orb rises, black-hole suck to hub). No handler
+    // wired = direct transport fallback — never a dead flame.
+    const enterHub = (e) => {
+        e.stopPropagation();
+        if (onActivate) onActivate(hearth);
+        else window.location.assign(hubRouteForHearth(hearth));
+    };
     return (
         <group position={position} scale={scale}>
             <mesh position={[0, 2, 0]}>
@@ -70,6 +77,8 @@ export default function EternalFlame({ position, scale = 1, label = 'HUB', heart
             </mesh>
             <Sparkles position={[0, 8, 0]} count={150} scale={[4, 8, 4]} size={8} speed={3} color="#ffaa00" opacity={0.8} />
             <Sparkles position={[0, 9, 0]} count={100} scale={[2, 6, 2]} size={5} speed={4} color="#ff3300" opacity={0.9} />
+            {/* Cutscene: orb + gyro rings RISE out of the flame */}
+            <group position={[0, Math.max(0, Math.min(1, riseT)) * 7.5, 0]}>
             {/* Portal arch inside the flame core */}
             <mesh ref={archRef} position={[0, 6.4, 0]} onPointerDown={enterHub}>
                 <torusGeometry args={[1.9, 0.22, 12, 40]} />
@@ -94,6 +103,7 @@ export default function EternalFlame({ position, scale = 1, label = 'HUB', heart
                 <sphereGeometry args={[3.8, 12, 12]} />
                 <meshBasicMaterial transparent opacity={0} depthWrite={false} />
             </mesh>
+            </group>
             {/* HUB letters: golden wrap glow, distance-readable */}
             <group ref={lettersRef} position={[0, 11.2, 0]}>
                 <Text font="/fonts/DejaVuSans.ttf" fontSize={1.7} color="#ffd76a" anchorX="center" anchorY="middle"

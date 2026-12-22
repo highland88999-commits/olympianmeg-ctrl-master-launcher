@@ -16,7 +16,11 @@ import GuidanceArrow from './GuidanceArrow';
 // step (full swipe = 180 degrees, 20/s finger tracking, 0.8/s
 // ease-back) replaces the bespoke document touch/mouse look.
 import { dragLookStep, dampDragLook, recenterLookOffset } from '@/lib/world/controls-core';
-import { stickTargets, stepVelocity, steerYaw, isWallHitName, walkStep, stepJump, JUMP_VELOCITY, createJumpStreak, pressJumpStreak, landJumpStreak, jumpStreakBrokenByPause, chaseCameraOffset, stepJumpCameraFollow, cameraGroundFloorY, WALK_ACCEL, BIKE_ACCEL, BIKE_BRAKE, BIKE_MAX_SPEED } from '@/lib/skyscraper/movement';
+// STABLE CAMERA LAW (Dec 21): user-owned persistent look, camera-
+// relative movement, 1st/3rd + Enyo ADS — kills ricochet spin.
+import { createCameraState, dragCamera, dampCamera, cameraRelativeMove, turnHeadingToward, cameraPose, deoverlapLabels, ADS_FOV } from '@/lib/world/camera-law';
+import { flameCutsceneAt, hearthFor, flameOrbCentre } from '@/lib/skyscraper/eternal-flame-cutscene';
+import { stickTargets, stepVelocity, steerYaw, isWallHitName, walkStep, WALK_SPEED, BACKPEDAL_FACTOR, stepJump, JUMP_VELOCITY, createJumpStreak, pressJumpStreak, landJumpStreak, jumpStreakBrokenByPause, chaseCameraOffset, stepJumpCameraFollow, cameraGroundFloorY, WALK_ACCEL, BIKE_ACCEL, BIKE_BRAKE, BIKE_MAX_SPEED } from '@/lib/skyscraper/movement';
 import { SUPER_SPEED_RESPAWN_MS } from '@/lib/powerups/superspeed';
 import { VITALS_TYPES, UPGRADE_DEFS, UPGRADE_DAILY_CAP, upgradeSpotAt, msToNextRotation } from '@/lib/vitals/vitals';
 import { vitalsDamage } from '@/lib/vitals/bridge';
@@ -465,7 +469,9 @@ export default function NexusEngine({
     speedMult = 1, onCollectSuperSpeed = null, superSpeedReadyAt = 0, combatVisualRef = null, lightcycleRed = false,
     onCollectUpgrade = null, upgradeMinedToday = null, onSprint = null,
     dummies = [], strikeEffects = [], dustEffects = [], engineStateRef = null, onPortalTransport = null,
-    furyHunt = false, onDragonKill = null, onJumpStreak = null, backpackAdsOptIn = false
+    furyHunt = false, onDragonKill = null, onJumpStreak = null, backpackAdsOptIn = false,
+    viewMode = 'third', aiming = false, flameCutscene = null,
+    onFlameActivate = null, onFlameTransport = null
 }) {
     const { camera, scene, gl } = useThree();
     
@@ -517,6 +523,23 @@ export default function NexusEngine({
     const walkModeRef = useRef('idle');
     const lookOffsetTargetRef = useRef({ yaw: 0, pitch: 0 });
     const lookOffsetCurrentRef = useRef({ yaw: 0, pitch: 0 });
+    // Stable camera: persistent user-owned yaw/pitch (never
+    // recentered on foot), ADS blend, body-opacity throttle.
+    const camTargetRef = useRef(createCameraState());
+    const camCurrentRef = useRef(createCameraState());
+    const adsBlendRef = useRef(0);
+    const aimingRef = useRef(false); aimingRef.current = !!aiming;
+    const backpackGroupRef = useRef();
+    const selfModelGroupRef = useRef();
+    const opacityAtRef = useRef(0);
+    // Eternal Flame cutscene render refs.
+    const sorcererRef = useRef();
+    const sorcererArmLRef = useRef();
+    const sorcererArmRRef = useRef();
+    const vortexRef = useRef();
+    const flameFromRef = useRef(null);
+    const flameFiredRef = useRef(null);
+    const [flameRiseT, setFlameRiseT] = useState(0);
     const gaitGroupRef = useRef();
     const strikeRollRef = useRef(0);
     const landedAtRef = useRef(null);
@@ -733,17 +756,19 @@ export default function NexusEngine({
                 const dl = dragLookStep(driveLookTargetRef.current, dx, dy, w);
                 driveLookTargetRef.current = { yaw: Math.max(-0.65, Math.min(0.65, dl.yaw)), pitch: Math.max(-0.35, Math.min(0.35, dl.pitch)) };
             } else if (animStateRef.current === 'FREE_ROAM') {
-                const next = dragLookStep(lookOffsetTargetRef.current, dx, dy, w);
-                lookOffsetTargetRef.current = {
-                    yaw: Math.max(-2.6, Math.min(2.6, next.yaw)),
-                    pitch: Math.max(-0.9, Math.min(0.9, next.pitch)),
-                };
+                // Camera looks where the user wants and STAYS
+                // there — adjustable while moving/firing/ADS,
+                // this pointer only (multitouch ownership).
+                camTargetRef.current = dragCamera(
+                    camTargetRef.current, dx, dy, w, { ads: aimingRef.current });
             }
             lookDragRef.current = { id: d.id, x: e.clientX, y: e.clientY };
         };
         const onUp = (e) => {
             if (!lookDragRef.current || (e && e.pointerId !== lookDragRef.current.id)) return;
-            if (lookMovedRef.current) lookRecenterRef.current = true;
+            // On foot: NO ease-back (ricochet kill). Driving
+            // keeps its centre-forward ease-back law only.
+            if (lookMovedRef.current && animStateRef.current === 'DRIVING') lookRecenterRef.current = true;
             lookDragRef.current = null;
         };
         el.addEventListener('pointerdown', onDown);
@@ -960,6 +985,79 @@ export default function NexusEngine({
             }
         }
 
+        // ETERNAL FLAME CUTSCENE (Dec 21): click gyro orb/ring
+        // -> walk to flame, sorcerer gestures, orb rises, black-
+        // hole suck to hub. Page owns SKIP + failsafe timer, so
+        // this can never trap the user; transport fires once.
+        if (flameCutscene && animState === 'FREE_ROAM') {
+            const key = `${flameCutscene.hearth}:${flameCutscene.startedAt}`;
+            if (!flameFromRef.current || flameFromRef.current.key !== key) {
+                flameFromRef.current = {
+                    key,
+                    from: [playerPos.current.x, playerPos.current.y, playerPos.current.z],
+                };
+                flameFiredRef.current = null;
+            }
+            const cs = flameCutsceneAt(Date.now() - flameCutscene.startedAt, {
+                hearth: flameCutscene.hearth,
+                from: flameFromRef.current.from,
+                skip: !!flameCutscene.skip,
+            });
+            if (Math.abs(cs.orbRise - flameRiseT) > 0.02) setFlameRiseT(cs.orbRise);
+            playerPos.current.set(cs.player[0], cs.player[1], cs.player[2]);
+            headingRef.current = cs.heading;
+            walkVelRef.current.x = 0; walkVelRef.current.z = 0;
+            if (avatarWalkingRef.current) {
+                avatarWalkingRef.current.visible = true;
+                avatarWalkingRef.current.position.copy(playerPos.current);
+                avatarWalkingRef.current.scale.setScalar(cs.playerScale);
+                tempEuler.set(0, cs.heading, 0, 'YXZ');
+                avatarWalkingRef.current.quaternion.setFromEuler(tempEuler);
+            }
+            if (selfHandleNow && selfHandleNow.isReady()) {
+                selfHandleNow.update(cs.walking ? 'walk' : 'idle', dt, state.clock.elapsedTime, {});
+            }
+            const hearth = hearthFor(flameCutscene.hearth);
+            if (sorcererRef.current) {
+                sorcererRef.current.visible = true;
+                sorcererRef.current.position.set(hearth.sorcerer[0], hearth.sorcerer[1], hearth.sorcerer[2]);
+                sorcererRef.current.rotation.y = Math.atan2(
+                    -(hearth.flame[0] - hearth.sorcerer[0]),
+                    -(hearth.flame[2] - hearth.sorcerer[2]));
+            }
+            if (sorcererArmLRef.current) sorcererArmLRef.current.rotation.x = cs.sorcererArm;
+            if (sorcererArmRRef.current) sorcererArmRRef.current.rotation.x = cs.sorcererArm * 0.92;
+            const orbC = flameOrbCentre(flameCutscene.hearth, cs.orbRise);
+            if (vortexRef.current) {
+                vortexRef.current.visible = cs.vortex > 0.02;
+                vortexRef.current.position.set(orbC[0], orbC[1], orbC[2]);
+                const vs = (0.4 + cs.vortex * 1.5) * hearth.scale;
+                vortexRef.current.scale.setScalar(vs);
+                vortexRef.current.rotation.y += dt * (2 + cs.vortex * 9);
+                vortexRef.current.rotation.x = Math.PI / 2.4;
+            }
+            // Cinematic camera: side-on, easing up as orb rises.
+            const camDist = flameCutscene.hearth === 'crown' ? 13 : 17;
+            targetCamPos.set(
+                hearth.flame[0] + camDist * 0.72,
+                cs.player[1] + 3.2 + cs.orbRise * 4.5,
+                hearth.flame[2] + camDist * 0.78);
+            camera.position.lerp(targetCamPos, 1 - Math.exp(-3.2 * dt));
+            camera.up.set(0, 1, 0);
+            lookTarget.set(orbC[0], (cs.player[1] + orbC[1]) / 2 + 0.8, orbC[2]);
+            camera.lookAt(lookTarget);
+            if (cs.done && flameFiredRef.current !== key) {
+                flameFiredRef.current = key;
+                if (onFlameTransport) onFlameTransport(flameCutscene.hearth);
+            }
+            return;
+        }
+        if (sorcererRef.current) sorcererRef.current.visible = false;
+        if (vortexRef.current) vortexRef.current.visible = false;
+        if (avatarWalkingRef.current && avatarWalkingRef.current.scale.x !== 1) {
+            avatarWalkingRef.current.scale.setScalar(1);
+        }
+
         // Yield camera controls exclusively to Floor 4 (The 99 Level Ascent)
         if (currentFloor === 4) return;
 
@@ -967,20 +1065,15 @@ export default function NexusEngine({
         // angle toward the drag target at 20/s; after a drag-look,
         // ease the target back to the drag-start heading at 0.8/s.
         if (animState === 'FREE_ROAM') {
-            // Swipe-look offset eases back to heading on release.
-            if (lookRecenterRef.current && !lookDragRef.current) {
-                const eased = recenterLookOffset(lookOffsetTargetRef.current, dt);
-                lookOffsetTargetRef.current = eased;
-                if (Math.abs(eased.yaw) < 0.005 && Math.abs(eased.pitch) < 0.005) {
-                    lookOffsetTargetRef.current = { yaw: 0, pitch: 0 };
-                    lookRecenterRef.current = false;
-                }
-            }
-            lookOffsetCurrentRef.current = dampDragLook(
-                lookOffsetCurrentRef.current, lookOffsetTargetRef.current, dt
-            );
-            currentEuler.current.y = headingRef.current + lookOffsetCurrentRef.current.yaw;
-            currentEuler.current.x = lookOffsetCurrentRef.current.pitch;
+            // Stable camera: ease toward the user's persistent
+            // look target, shortest arc. Heading never feeds
+            // the camera; the camera never swings behind it.
+            camCurrentRef.current = dampCamera(camCurrentRef.current, camTargetRef.current, dt);
+            const adsTarget = aiming ? 1 : 0;
+            adsBlendRef.current += (adsTarget - adsBlendRef.current)
+                * Math.min(1, dt * 14);
+            currentEuler.current.y = camCurrentRef.current.yaw;
+            currentEuler.current.x = camCurrentRef.current.pitch;
             targetEuler.current.copy(currentEuler.current);
         }
 
@@ -1034,7 +1127,8 @@ export default function NexusEngine({
         if (engineStateRef) {
             engineStateRef.current = {
                 x: playerPos.current.x, y: playerPos.current.y, z: playerPos.current.z,
-                heading: headingRef.current, floor: currentFloor,
+                heading: aiming ? camCurrentRef.current.yaw : headingRef.current,
+                cameraYaw: camCurrentRef.current.yaw, floor: currentFloor,
                 driving: animState === 'DRIVING', airborne: hopRef.current.y > 0.05,
                 dragons: dragonsRef.current.map((d) => ({ id: d.id, name: d.name, pos: d.pos, state: d.state })),
                 demogorgons: (dummies || []).map((d) => {
@@ -1093,7 +1187,8 @@ export default function NexusEngine({
         }
         // Super-speed feel: FOV widens, trail ghosts stream.
         if (baseFovRef.current == null) baseFovRef.current = camera.fov;
-        const targetFov = baseFovRef.current + (speedMult > 2 && animState === 'FREE_ROAM' ? 14 : 0);
+        const speedFov = baseFovRef.current + (speedMult > 2 && animState === 'FREE_ROAM' ? 14 : 0);
+        const targetFov = speedFov + (ADS_FOV - speedFov) * adsBlendRef.current;
         if (Math.abs(camera.fov - targetFov) > 0.1) {
             camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-5 * dt));
             camera.updateProjectionMatrix();
@@ -1434,16 +1529,39 @@ export default function NexusEngine({
                 playerPos.current.set(pRef.current.x, targetNormalY, pRef.current.z);
             }
 
-            // Walking law: heading turns smoothly to movement,
-            // camera auto-adjusts behind heading; stick down is
-            // the user's setting (turn-run default / backpedal).
-            const walked = walkStep(
-                { heading: headingRef.current, ...walkAnchorRef.current }, joy, dt, backMode, speedMult
-            );
-            // Universal stamina: full-stick running on foot is
-            // sprinting and drains stamina (reported in 0.5 s
-            // chunks; the page/store own the pool + exhaustion).
-            if (onSprint && Math.hypot(joy.x || 0, joy.y || 0) > 0.85 && speedMult <= 2) {
+            // Walking law (stable camera, Dec 21): movement is
+            // CAMERA-RELATIVE — stick up runs where the camera
+            // looks, right runs camera-right, while moving,
+            // firing and ADS. Character heading eases to the
+            // movement direction; camera never chases heading,
+            // so no ricochet/spin feedback loop exists. ADS
+            // (Enyo): face camera forward, strafe, slower.
+            // Backpedal setting: stick down retreats facing
+            // camera forward. Turn & run stays the default.
+            const camYaw = camCurrentRef.current.yaw;
+            const move = flameCutscene ? null : cameraRelativeMove(camYaw, joy, {
+                speed: WALK_SPEED * speedMult, ads: !!aiming,
+            });
+            let targetVx = 0, targetVz = 0;
+            if (move) {
+                if (aiming) {
+                    headingRef.current = turnHeadingToward(headingRef.current, camYaw, dt, 14);
+                    targetVx = move.vx; targetVz = move.vz;
+                    walkModeRef.current = 'ads';
+                } else if (backMode === 'backpedal' && (joy.y || 0) < -0.35) {
+                    headingRef.current = turnHeadingToward(headingRef.current, camYaw, dt, 11);
+                    targetVx = move.vx * BACKPEDAL_FACTOR;
+                    targetVz = move.vz * BACKPEDAL_FACTOR;
+                    walkModeRef.current = 'backpedal';
+                } else {
+                    headingRef.current = turnHeadingToward(headingRef.current, move.desiredHeading, dt, 11);
+                    targetVx = move.vx; targetVz = move.vz;
+                    walkModeRef.current = Math.abs(move.rel) > 0.9 ? 'strafe-turn' : 'walk';
+                }
+            } else {
+                walkModeRef.current = 'idle';
+            }
+            if (onSprint && Math.hypot(joy.x || 0, joy.y || 0) > 0.85 && speedMult <= 2 && !aiming) {
                 sprintAccRef.current += dt;
                 if (sprintAccRef.current >= 0.5) {
                     onSprint(sprintAccRef.current);
@@ -1452,19 +1570,13 @@ export default function NexusEngine({
             } else {
                 sprintAccRef.current = 0;
             }
-            const turnFactor = turnSpeedFactor(headingRef.current, walked.desired != null ? walked.desired : walked.heading);
-            headingRef.current = walked.heading;
-            walkAnchorRef.current = { anchorHeading: walked.anchorHeading, anchorRel: walked.anchorRel };
-            walkModeRef.current = walked.mode;
-            walked.vx *= turnFactor; walked.vz *= turnFactor;
-            // Air steering: momentum blend in the air, snappy on ground.
             const blend = 1 - Math.exp(-(hopRef.current.y > 0.05 ? 3.2 : 10) * dt);
-            walkVelRef.current.x += (walked.vx - walkVelRef.current.x) * blend;
-            walkVelRef.current.z += (walked.vz - walkVelRef.current.z) * blend;
+            walkVelRef.current.x += (targetVx - walkVelRef.current.x) * blend;
+            walkVelRef.current.z += (targetVz - walkVelRef.current.z) * blend;
             playerPos.current.x += walkVelRef.current.x * dt;
             playerPos.current.z += walkVelRef.current.z * dt;
-            currentEuler.current.y = headingRef.current + lookOffsetCurrentRef.current.yaw;
-            currentEuler.current.x = lookOffsetCurrentRef.current.pitch;
+            currentEuler.current.y = camCurrentRef.current.yaw;
+            currentEuler.current.x = camCurrentRef.current.pitch;
 
             if (currentFloor === 0) {
                 // ENDLESS (Wave 4, Nov 18, 2026): the old ±1950 box clamp
@@ -1738,65 +1850,69 @@ export default function NexusEngine({
                 }
             }
 
-            // 🚀 SMOOTH 3RD PERSON CAMERA TRAILING
-            // The DRIVING branch banks camera.up with the bike;
-            // free roam always looks level, whatever came before.
+            // STABLE CAMERA (Dec 21): shoulder third person or
+            // first-person eye, from the user's persistent yaw/
+            // pitch — never heading-derived, never recentering.
+            // Player semi-transparent in 3rd (backpack opaque,
+            // body never blocks aim); hidden in 1st. ADS pulls
+            // over the shoulder, Enyo style.
             camera.up.set(0, 1, 0);
-            // Third-person law: behind the character, backpack
-            // always framed. Merlin Dec 21: the camera FOLLOWS
-            // them as they jump — follow height chases the arc
-            // (single/double/triple), fast up, eased landing.
             jumpCamFollowRef.current = stepJumpCameraFollow(jumpCamFollowRef.current, {
                 hopY: hopRef.current.y, vy: hopRef.current.v, dt,
             });
-            const chase = chaseCameraOffset({
-                hopY: hopRef.current.y, speedMult, followY: jumpCamFollowRef.current,
-            });
-            tempVec3.set(0, chase.height, chase.back);
-            tempEuler.set(0, currentEuler.current.y, 0, 'YXZ');
-            tempVec3.applyEuler(tempEuler);
-            targetCamPos.copy(playerPos.current).add(tempVec3);
-            // Teleport-scale jumps snap the camera behind the
-            // walker; lerping across them flips through geometry.
-            if (camera.position.distanceToSquared(targetCamPos) > 900) {
+            const posePlayer = {
+                x: playerPos.current.x,
+                y: currentFloor === 0 ? playerPos.current.y : playerPos.current.y + 1.6,
+                z: playerPos.current.z,
+            };
+            const pose = cameraPose(posePlayer,
+                { ...camCurrentRef.current, viewMode },
+                { adsBlend: adsBlendRef.current, hopY: jumpCamFollowRef.current });
+            targetCamPos.set(pose.position.x, pose.position.y, pose.position.z);
+            if (camera.position.distanceToSquared(targetCamPos) > 900 || viewMode === 'first') {
                 camera.position.copy(targetCamPos);
-                jumpCamFollowRef.current = hopRef.current.y;
             } else {
-                camera.position.lerp(targetCamPos, 1 - Math.exp(-8 * dt));
-                // Vertical tracks the arc tightly — the smoothing
-                // lives in the follow law, so no second lag here
-                // lets the character outrun the camera upward.
-                camera.position.y += (targetCamPos.y - camera.position.y)
-                    * (1 - Math.exp(-18 * dt));
+                camera.position.lerp(targetCamPos, 1 - Math.exp(-14 * dt));
             }
-            if (currentFloor === 0 && !isGhostMode) applySkyscraperCollision(camera);
-            if (currentFloor !== 0) {
-                // Camera collision inside halls: never inside
-                // walls/geometry — but the ceiling clamp rises
-                // with the jump so a triple arc stays framed.
+            if (currentFloor === 0 && !isGhostMode && viewMode !== 'first') applySkyscraperCollision(camera);
+            if (currentFloor !== 0 && viewMode !== 'first') {
                 camera.position.x = Math.max(-27, Math.min(27, camera.position.x));
                 camera.position.z = Math.max(-27, Math.min(27, camera.position.z));
                 const hallCeilY = Math.max(15, playerPos.current.y + hopRef.current.y + 2.2);
                 camera.position.y = Math.min(hallCeilY, camera.position.y);
             }
-            // Camera never below the walker's ground plane —
-            // applied LAST so collision/clamps cannot push it
-            // under the floor on landing.
             let camFloorY = cameraGroundFloorY(currentFloor === 0 ? playerPos.current.y : 0);
             if (currentFloor === 0) {
-                // Inside the steep tube the chase camera must
-                // clear the deck behind the walker, never clip
-                // through it on the climb.
                 const camDeckY = tunnelDeckGroundY(camera.position.x, camera.position.y, camera.position.z);
                 if (camDeckY != null) camFloorY = Math.max(camFloorY, camDeckY + 1.4);
             }
-            if (camera.position.y < camFloorY) camera.position.y = camFloorY;
-            // Look at the backpack/chest: character centred,
-            // drag-look pitch still honoured as an offset.
-            lookTarget.copy(playerPos.current);
-            lookTarget.y += 1.25 + hopRef.current.y + Math.sin(currentEuler.current.x) * 2;
-            lookTarget.x += -Math.sin(currentEuler.current.y) * Math.cos(currentEuler.current.x) * 2;
-            lookTarget.z += -Math.cos(currentEuler.current.y) * Math.cos(currentEuler.current.x) * 2;
+            if (viewMode !== 'first' && camera.position.y < camFloorY) camera.position.y = camFloorY;
+            lookTarget.set(pose.look.x, pose.look.y, pose.look.z);
+            // Body opacity (throttled; late-loading GLB picked
+            // up within 250 ms). Backpack group excluded — it
+            // stays fully visible in third person.
+            if (Date.now() - opacityAtRef.current > 250) {
+                opacityAtRef.current = Date.now();
+                const applyOpacity = (root) => {
+                    if (!root) return;
+                    root.traverse((n) => {
+                        if (!n.isMesh || !n.material) return;
+                        const mats = Array.isArray(n.material) ? n.material : [n.material];
+                        mats.forEach((m) => {
+                            if (m.userData.baseOpacity == null) m.userData.baseOpacity = m.opacity == null ? 1 : m.opacity;
+                            m.transparent = pose.playerOpacity < 1;
+                            m.opacity = m.userData.baseOpacity * pose.playerOpacity;
+                            m.depthWrite = pose.playerOpacity >= 0.99;
+                        });
+                    });
+                };
+                applyOpacity(selfModelGroupRef.current);
+                applyOpacity(nativeAvatarRef.current);
+                applyOpacity(rightArmRef.current);
+                applyOpacity(leftArmRef.current);
+                if (backpackGroupRef.current) backpackGroupRef.current.visible = pose.backpackVisible;
+                if (avatarWalkingRef.current) avatarWalkingRef.current.visible = pose.bodyVisible || pose.backpackVisible;
+            }
             camera.lookAt(lookTarget);
         }
 
@@ -1945,7 +2061,7 @@ export default function NexusEngine({
                         setActivePlot={setActivePlot} inMilesRoom={inMilesRoom} 
                         setInMilesRoom={setInMilesRoom} setShowMilesModal={setShowMilesModal}
                         isGhostMode={isGhostMode} isDead={isDead} setShowRestrictedModal={setShowRestrictedModal}
-                        onDropToCity={dropToCity} 
+                        onDropToCity={dropToCity} onFlameActivate={onFlameActivate} flameRiseT={flameRiseT}
                     />
 
                     <Lightcycle 
@@ -2019,13 +2135,13 @@ export default function NexusEngine({
                      {/* Facing law: back to camera, walks forward.
                          Luke's GLB natives the opposite way — his
                          yaw flips so he never faces the user. */}
-                     <group rotation={[0, walkerCharacterId === 'q014-luke-skywalker' ? 0 : Math.PI, 0]}>
+                     <group ref={selfModelGroupRef} rotation={[0, walkerCharacterId === 'q014-luke-skywalker' ? 0 : Math.PI, 0]}>
                          <primitive object={selfHost} />
                      </group>
                      {/* THE BACKPACK on the character's back — the
                          user sees it at all times (third-person
                          law): shell, flap, straps, glow trim. */}
-                     <group position={[0, 1.30, 0.24]}>
+                     <group ref={backpackGroupRef} position={[0, 1.30, 0.24]}>
                          <mesh><boxGeometry args={[0.42, 0.54, 0.18]} /><meshStandardMaterial color="#14202e" roughness={0.55} metalness={0.25} /></mesh>
                          {/* Backpack display = sellable ad panel
                              (Merlin Dec 21), wearer opt-in only.
@@ -2060,7 +2176,7 @@ export default function NexusEngine({
                     <group key={item.uid} ref={(el) => { if (el) companionMeshesRef.current[item.uid] = el; }}>
                         {/* Name label, staggered per slot so two
                             companions' labels never overlap. */}
-                        <Html position={[0, 2.1 + (ci % 2) * 0.55, 0]} center distanceFactor={12} zIndexRange={[85, 0]}>
+                        <Html position={[0, 2.1 + (deoverlapLabels(companions.map((c) => ({ id: c.uid, y: 2.1 }))).get(item.uid) || 0), 0]} center distanceFactor={12} zIndexRange={[85, 0]}>
                             <div style={{ color: '#ffe9a8', fontSize: 11, fontWeight: 900, letterSpacing: 1, textShadow: '0 0 6px #000', whiteSpace: 'nowrap', pointerEvents: 'none' }}>{String(item.name || 'Companion').replace(/ \(companion\)$/, '')}</div>
                         </Html>
                         {companionObjects[item.uid]
@@ -2119,7 +2235,7 @@ export default function NexusEngine({
                             <meshBasicMaterial color="#0b1220" transparent opacity={0.18} depthWrite={false} />
                           </mesh>}
                     {d.hp > 0 && (
-                    <Html position={[0, DEMOGORGON_HEIGHT_M + 0.45 + (di % 3) * 0.55, 0]} center distanceFactor={14} zIndexRange={[85, 0]}>
+                    <Html position={[0, DEMOGORGON_HEIGHT_M + 0.45 + (deoverlapLabels(dummies.map((x) => ({ id: x.id, y: DEMOGORGON_HEIGHT_M }))).get(d.id) || 0), 0]} center distanceFactor={14} zIndexRange={[85, 0]}>
                         <div style={{ width: 84, pointerEvents: 'none' }}>
                             <div style={{ color: '#ffb3ab', fontSize: 10, fontWeight: 900, letterSpacing: 1, textAlign: 'center', textShadow: '0 0 6px #000' }}>DEMOGORGON{d.engaged ? ' · ENGAGED' : ' · SENTRY'} {Math.ceil(d.hp)}/{d.maxHp}</div>
                             {d.maxShield > 0 && (
@@ -2153,7 +2269,51 @@ export default function NexusEngine({
             ))}
             {/* Thanos snap dust bursts */}
             {dustEffects.map((b) => <DustBurst key={b.id} pos={b.pos} at={b.at} />)}
-            <FloorLoader currentFloor={currentFloor} setCurrentFloor={setCurrentFloor} isMobile={isMobile} />
+            {/* Eternal Flame sorcerer + black-hole vortex
+                (cutscene only; refs driven in useFrame) */}
+            <group ref={sorcererRef} visible={false}>
+                <mesh position={[0, 1.05, 0]}>
+                    <coneGeometry args={[0.72, 2.1, 12]} />
+                    <meshStandardMaterial color="#1a0f2e" emissive="#5a2ea6" emissiveIntensity={0.55} roughness={0.7} />
+                </mesh>
+                <mesh position={[0, 2.25, 0]}>
+                    <sphereGeometry args={[0.34, 16, 16]} />
+                    <meshStandardMaterial color="#e8c39a" emissive="#ffaa00" emissiveIntensity={0.25} />
+                </mesh>
+                <mesh position={[0, 2.85, 0]} rotation={[0.18, 0, 0.12]}>
+                    <coneGeometry args={[0.52, 1.15, 12]} />
+                    <meshStandardMaterial color="#120826" emissive="#ffd76a" emissiveIntensity={0.35} />
+                </mesh>
+                <group ref={sorcererArmLRef} position={[-0.48, 1.85, 0]}>
+                    <mesh position={[0, -0.42, 0]}>
+                        <capsuleGeometry args={[0.11, 0.62, 4, 8]} />
+                        <meshStandardMaterial color="#241243" emissive="#5a2ea6" emissiveIntensity={0.4} />
+                    </mesh>
+                </group>
+                <group ref={sorcererArmRRef} position={[0.48, 1.85, 0]}>
+                    <mesh position={[0, -0.42, 0]}>
+                        <capsuleGeometry args={[0.11, 0.62, 4, 8]} />
+                        <meshStandardMaterial color="#241243" emissive="#5a2ea6" emissiveIntensity={0.4} />
+                    </mesh>
+                </group>
+                <pointLight position={[0, 2.4, 0]} color="#aa66ff" intensity={2.2} distance={14} />
+            </group>
+            <group ref={vortexRef} visible={false}>
+                <mesh>
+                    <sphereGeometry args={[1.15, 24, 24]} />
+                    <meshBasicMaterial color="#000000" />
+                </mesh>
+                <mesh rotation={[Math.PI / 2, 0, 0]}>
+                    <torusGeometry args={[1.9, 0.32, 10, 48]} />
+                    <meshBasicMaterial color="#ffaa00" transparent opacity={0.85} />
+                </mesh>
+                <mesh rotation={[Math.PI / 2.3, 0.4, 0]}>
+                    <torusGeometry args={[2.6, 0.14, 8, 48]} />
+                    <meshBasicMaterial color="#ffd76a" transparent opacity={0.6} />
+                </mesh>
+                <pointLight color="#ffaa00" intensity={3} distance={26} />
+            </group>
+            <FloorLoader currentFloor={currentFloor} setCurrentFloor={setCurrentFloor} isMobile={isMobile} onFlameActivate={onFlameActivate} flameRiseT={flameRiseT} />
             {isMapOpen && currentFloor === 0 && <MiniMap onClose={() => setIsMapOpen(false)} />}
         </>
     );

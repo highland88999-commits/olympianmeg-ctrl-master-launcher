@@ -41,6 +41,9 @@ import { damageDragonSentinel } from '@/lib/sentinels/dragon-sentinels';
 import { creatureVitalsFor, damageCreature, respawnCreature } from '@/lib/combat/creature-vitals';
 import { engageOnly, disengage } from '@/lib/combat/demogorgon-sentry';
 import { texturePath } from '@/lib/textures/catalog';
+import { toggleViewMode } from '@/lib/world/camera-law';
+import { FLAME_CUTSCENE_FAILSAFE_MS } from '@/lib/skyscraper/eternal-flame-cutscene';
+import { hubRouteForHearth } from '@/lib/skyscraper/tower-directory';
 
 // APHRODITE light touch (per directive): icon glyphs on the page-level
 // buttons + shared panel texture on the two modal panels. Nothing structural.
@@ -255,6 +258,22 @@ export default function OmegaTower() {
     // Also above combat: onJump closes over jumpRef.
     const joyRef = useRef({ x: 0, y: 0 });
     const jumpRef = useRef(false);
+    // Stable camera (Dec 21): third person default, 1ST/3RD
+    // toggle orb in shared ControlsCore. Eternal Flame
+    // cutscene state + SKIP + failsafe (never trapped).
+    const [viewMode, setViewMode] = useState('third');
+    const [flameCutscene, setFlameCutscene] = useState(null);
+    const startFlameCutscene = (hearth) => {
+        setFlameCutscene((cur) => cur || { hearth: hearth === 'crown' ? 'crown' : 'ground', startedAt: Date.now(), skip: false });
+    };
+    const flameTransport = (hearth) => { window.location.assign(hubRouteForHearth(hearth)); };
+    useEffect(() => {
+        if (!flameCutscene) return undefined;
+        // FAILSAFE: whatever the engine does, transport fires.
+        const t = setTimeout(() => flameTransport(flameCutscene.hearth), FLAME_CUTSCENE_FAILSAFE_MS);
+        return () => clearTimeout(t);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [flameCutscene && flameCutscene.startedAt]);
     // Combat: martial arts unarmed, built-in 200% strike,
     // ranged boom, weapons handling/stowing taught in HUD.
     const engineStateRef = useRef({ x: 0, y: -478.3, z: 148, heading: 0, floor: 0 });
@@ -613,6 +632,8 @@ export default function OmegaTower() {
                     columnBottom={96}
                     fullscreen={isFullscreen}
                     onToggleFullscreen={toggleFullscreen}
+                    viewMode={viewMode}
+                    onToggleView={() => setViewMode((v) => toggleViewMode(v))}
                 >
                     {animState === 'DRIVING' && (
                         <div style={{ position: 'absolute', bottom: '168px', left: '50%', transform: 'translateX(-50%)', display: 'flex', gap: '20px', pointerEvents: 'auto' }}>
@@ -762,6 +783,17 @@ export default function OmegaTower() {
                     riderPrefs={{ perspective: '3rd' }}
                     onDone={() => window.location.assign(transport.program.route)} />
             )}
+            {flameCutscene && (
+                <div style={{ position: 'absolute', bottom: '168px', left: '50%', transform: 'translateX(-50%)', zIndex: 9500, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+                    <div role="status" style={{ background: 'rgba(20,10,0,0.9)', border: '1px solid #ffaa00', borderRadius: 999, padding: '7px 16px', color: '#ffd76a', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap' }}>
+                        ETERNAL FLAME · TO THE HUB
+                    </div>
+                    <OrbButton fn="skip" accent="#ffaa00" size={64} ariaLabel="Skip Eternal Flame cutscene, go to hub now"
+                        onClick={() => setFlameCutscene((cur) => (cur ? { ...cur, skip: true } : cur))}>
+                        <OrbLabel>SKIP</OrbLabel>
+                    </OrbButton>
+                </div>
+            )}
             {hasEntered && <RadialMenu openPortalOverlay={setPortalUrl} openBackpack={() => { const b = document.querySelector('[aria-label="Open backpack"]'); if (b) b.click(); }} toggleMap={() => setIsMapOpen(!isMapOpen)} openSettings={setIsSettingsOpen} />}
 
             <div style={{ position: 'absolute', inset: 0, zIndex: 0 }}>
@@ -787,6 +819,9 @@ export default function OmegaTower() {
                                 speedMult={effectiveSpeedMult} onCollectSuperSpeed={collectSuperSpeedOrb} superSpeedReadyAt={ssReadyAt} lightcycleRed={redState.red} onCollectUpgrade={collectUpgrade} upgradeMinedToday={vitals.minedToday} onSprint={(dtSec) => sprintDrain(dtSec)}
                                 combatVisualRef={combatVisualRef} dummies={currentFloor === 0 ? dummies : []}
                                 strikeEffects={strikeEffects} dustEffects={thanosSnap.dustEffects} engineStateRef={engineStateRef} onPortalTransport={startPortalTransport} furyHunt={furyHunt} onDragonKill={onDragonKill} onJumpStreak={(n) => setJumpStreak(n)} backpackAdsOptIn={backpackAdsOptIn}
+                                viewMode={viewMode} aiming={!!(combat.hud && combat.hud.aiming)}
+                                flameCutscene={flameCutscene} onFlameActivate={startFlameCutscene}
+                                onFlameTransport={flameTransport}
                             />
                         </Suspense>
                     </MapProvider>

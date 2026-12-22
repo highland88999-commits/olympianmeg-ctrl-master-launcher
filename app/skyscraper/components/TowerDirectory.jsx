@@ -3,6 +3,7 @@ import React, { useMemo, useState } from 'react';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { DIRECTORY, floorName, groupedFloors, searchDirectory } from '@/lib/skyscraper/tower-directory';
 import { hallMinimap, hallTheme } from '@/lib/skyscraper/tower-halls';
+import { SEARCH_PANEL_TOP_PX } from '@/lib/world/hud-layout';
 
 // Phase 1 anti-trap: lobby directory/search/fast-travel for every
 // categorized route. GO = fast-travel to the program itself.
@@ -36,7 +37,7 @@ export default function TowerDirectory({ currentFloor, setCurrentFloor, setAnimS
         <OrbButton fn="home" accent="#39ff14" size={56} ariaLabel="Return to lobby" onClick={() => ride(0)}><OrbLabel>LOBBY</OrbLabel></OrbButton>
       </div>)}
     {open && (
-      <div style={{ position: 'fixed', top: 'calc(env(safe-area-inset-top, 0px) + 118px)', left: '50%', transform: 'translateX(-50%)', width: 'min(94vw,520px)', height: 'min(calc(100dvh - 140px),680px)', zIndex: 9000, border: '2px solid #ffaa00', borderRadius: 12, background: 'rgba(10,6,0,0.96)', display: 'flex', flexDirection: 'column', padding: 16, color: '#fff' }}>
+      <div style={{ position: 'fixed', top: `calc(env(safe-area-inset-top, 0px) + ${SEARCH_PANEL_TOP_PX}px)`, left: '50%', transform: 'translateX(-50%)', width: 'min(94vw,520px)', height: 'min(calc(100dvh - 140px),680px)', zIndex: 9000, border: '2px solid #ffaa00', borderRadius: 12, background: 'rgba(10,6,0,0.96)', display: 'flex', flexDirection: 'column', padding: 16, color: '#fff' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h2 style={{ margin: 0, color: '#ffaa00', letterSpacing: 3, fontSize: 18 }}>TOWER DIRECTORY</h2>
           <OrbButton fn="close" accent="#ff00ff" size={56} ariaLabel="Close directory" onClick={() => setOpen(false)}><OrbLabel>CLOSE</OrbLabel></OrbButton>

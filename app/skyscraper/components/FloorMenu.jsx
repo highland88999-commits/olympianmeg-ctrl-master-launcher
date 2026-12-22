@@ -2,6 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { searchDestinations } from '@/lib/skyscraper/elevator';
+import { SEARCH_PANEL_TOP_PX } from '@/lib/world/hud-layout';
 
 // Phase 1 elevator picker: grouped destinations, search inside
 // picker, current marked, under-construction labelled, CLOSE
@@ -46,7 +47,7 @@ export default function FloorMenu({ animState, setAnimState, currentFloor, setCu
     };
 
     return (
-        <div style={{ position: 'fixed', top: 'calc(env(safe-area-inset-top, 0px) + 118px)', left: '50%', transform: 'translateX(-50%)', width: 'min(360px, 92vw)', height: 'min(560px, calc(100dvh - 140px))', border: '2px solid #00ffff', boxShadow: '0 0 25px rgba(0,255,255,0.6)', borderRadius: 12, display: 'flex', flexDirection: 'column', background: 'rgba(0,15,30,0.94)', zIndex: 9000, pointerEvents: 'auto', overflow: 'hidden', padding: 14 }}>
+        <div style={{ position: 'fixed', top: `calc(env(safe-area-inset-top, 0px) + ${SEARCH_PANEL_TOP_PX}px)`, left: '50%', transform: 'translateX(-50%)', width: 'min(360px, 92vw)', height: 'min(560px, calc(100dvh - 140px))', border: '2px solid #00ffff', boxShadow: '0 0 25px rgba(0,255,255,0.6)', borderRadius: 12, display: 'flex', flexDirection: 'column', background: 'rgba(0,15,30,0.94)', zIndex: 9000, pointerEvents: 'auto', overflow: 'hidden', padding: 14 }}>
             <h2 style={{ textAlign: 'center', color: '#00ffff', margin: '4px 0', fontSize: 20, letterSpacing: 3 }}>SELECT DESTINATION</h2>
             <div style={{ textAlign: 'center', color: '#88a0b5', fontSize: 12, letterSpacing: 2 }}>
                 {currentFloor === 0 ? 'YOU ARE ON THE GROUND' : `YOU ARE ON FLOOR ${currentFloor}`}

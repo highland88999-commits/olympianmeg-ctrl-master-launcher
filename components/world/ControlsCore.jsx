@@ -76,6 +76,8 @@ export default function ControlsCore({
   hint,
   fullscreen,
   onToggleFullscreen,
+  viewMode = undefined,
+  onToggleView = undefined,
   columnBottom,
   joystickBg = undefined,
   topOffsetPx = 0,
@@ -205,6 +207,20 @@ export default function ControlsCore({
           onClick={onToggleFullscreen}
           style={{ position: 'absolute', right: 14, top: 14 + topOffsetPx, zIndex: 9, pointerEvents: 'auto' }}>
           <OrbLabel>{fullscreen ? 'EXIT' : 'FULL'}</OrbLabel>
+        </OrbButton>
+      )}
+
+      {/* View toggle orb (camera law Dec 21): stable third person
+          <-> first person. Opt-in per world; parked right of the
+          AIM slot line, clear of joystick/column/stats. Its own
+          pointer — multitouch with joystick/FIRE/look. */}
+      {typeof onToggleView === 'function' && (
+        <OrbButton accent={config.accent} size={ORB_SIZE}
+          ariaLabel={viewMode === 'first' ? 'Switch to third person view' : 'Switch to first person view'}
+          aria-pressed={viewMode === 'first'}
+          onClick={onToggleView}
+          style={{ position: 'absolute', right: 98, bottom: 180, zIndex: 9, pointerEvents: 'auto' }}>
+          <OrbLabel>{viewMode === 'first' ? '3RD' : '1ST'}</OrbLabel>
         </OrbButton>
       )}
 

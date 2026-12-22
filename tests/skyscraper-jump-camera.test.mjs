@@ -78,10 +78,10 @@ test('camera ground floor never clips, surface or underground', () => {
 test('engine wiring: follow law drives free-roam camera, floor applied last', () => {
   const src = fs.readFileSync(new URL('../app/skyscraper/components/NexusEngine.jsx', import.meta.url), 'utf8');
   assert.ok(src.includes('stepJumpCameraFollow(jumpCamFollowRef.current'));
-  assert.ok(src.includes('followY: jumpCamFollowRef.current'));
+  assert.ok(src.includes('hopY: jumpCamFollowRef.current'), 'stable camera pose rides jump follow');
   assert.ok(src.includes('cameraGroundFloorY(currentFloor === 0 ? playerPos.current.y : 0)'));
   // Hall ceiling rises with the jump instead of capping at 15.
   assert.ok(src.includes('playerPos.current.y + hopRef.current.y + 2.2'));
-  // Look target still rides the backpack through the arc.
-  assert.ok(src.includes('lookTarget.y += 1.25 + hopRef.current.y'));
+  // Look target comes from the stable camera pose (hop-aware).
+  assert.ok(src.includes('lookTarget.set(pose.look.x, pose.look.y, pose.look.z)'));
 });

@@ -595,7 +595,7 @@ CityNpcs.displayName = 'CityNpcs';
 export default function Exterior({ 
     currentFloor, setCurrentFloor, animState, setAnimState, setActivePlot, 
     inMilesRoom, setInMilesRoom, setShowMilesModal, isGhostMode, isDead, setShowRestrictedModal,
-    onDropToCity
+    onDropToCity, onFlameActivate = null, flameRiseT = 0
 }) {
     const videoTex = useVideoTexture('/media/skyscraper/0ihsu0.mp4', { muted: true, loop: true, playsInline: true });
     videoTex.colorSpace = THREE.SRGBColorSpace;
@@ -740,7 +740,7 @@ export default function Exterior({
             <AirTraffic />
             <TowerCrownBeacon />
 
-            <EternalFlame position={[0, -479.9, 120]} />
+            <EternalFlame position={[0, -479.9, 120]} hearth="ground" onActivate={onFlameActivate} riseT={flameRiseT} />
             {/* Merlin Dec 20 night: copy of our Christmas tree in
                 the plaza, left of the flame inside the spawn frame
                 (lib/skyscraper/plaza-tree.js placement law). */}

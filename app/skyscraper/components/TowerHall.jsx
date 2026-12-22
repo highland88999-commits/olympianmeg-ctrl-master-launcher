@@ -15,7 +15,7 @@ import { FLOOR_BAND_PANEL, floorBandSurfaceId } from '@/lib/billboards/ad-surfac
 // suite wrap — mirrored repeat. Signage glowing wrapped banner
 // behind name letters. Portal frames = rooms + domain doors,
 // portal-out to existing routes, never embed worlds.
-export default function TowerHall({ floorNum }) {
+export default function TowerHall({ floorNum, onFlameActivate = null, flameRiseT = 0 }) {
     const t = hallTheme(floorNum);
     const portals = hallPortals(floorNum);
     const [sky, ground, centre] = useTexture([t.sky, t.ground, t.centre]);
@@ -97,7 +97,7 @@ export default function TowerHall({ floorNum }) {
                     </SignText>
                 )}
             </group>
-            {floorNum === 99 && <EternalFlame position={[0, 0, -8]} scale={1.35} label="HUB" hearth="crown" />}
+            {floorNum === 99 && <EternalFlame position={[0, 0, -8]} scale={1.35} label="HUB" hearth="crown" onActivate={onFlameActivate} riseT={flameRiseT} />}
         </group>
     );
 }
