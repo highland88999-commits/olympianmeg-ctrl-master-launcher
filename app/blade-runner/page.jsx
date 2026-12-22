@@ -58,10 +58,10 @@ import {
   pickFireTarget,
   portalRearmed,
   siteAtPortal,
-  stepStamina,
   streetSpotForSite,
 } from '@/lib/blade-runner/zombies-runtime';
 import { addItem } from '@/lib/backpack/backpack';
+import { vitalsNow, vitalsRespawn, vitalsSpendStamina } from '@/lib/vitals/bridge';
 import { getBackpackRecord, initBackpack, updateBackpack } from '@/lib/backpack/store';
 import { cityAt, cityEntryPoint } from '@/lib/blade-runner/city-entry';
 import {
@@ -202,6 +202,8 @@ export default function BladeRunnerPage() {
   // the scene renders from it); React state holds only the HUD snapshot.
   const zombiesRef = useRef({
     session: null, trigger: null, positions: {}, renderZombies: [], renderDrops: [],
+    // stamina is a read-only MIRROR of the universal pool for the
+    // scene's sprint gate (world3d.js) — never a local pool.
     tracer: null, speedMultiplier: 1, stamina: 100, notice: '', noticeUntil: 0,
     peers: 0, presence: 'solo', fireAt: 0, armed: true, downedSoulRecorded: false,
     ignoredTriggerIds: new Set(), obstacles: [], flashById: {}, lastTickMs: 0,
@@ -494,12 +496,14 @@ export default function BladeRunnerPage() {
       trigger,
       cityKey: cityKey || (trigger && trigger.city) || 'teal-city',
       playerIds: [ZOMBIES_PLAYER_ID],
+      localPlayerId: ZOMBIES_PLAYER_ID,
       hornsByPlayer: { [ZOMBIES_PLAYER_ID]: hornCounts },
       // Presence honesty: a late joiner starts on the trigger's
       // clock, not their own arrival time.
       startedAtMs: trigger && Number.isFinite(trigger.atMs) ? trigger.atMs : Date.now(),
     });
     if (!session) return false;
+    if (vitalsNow().hp <= 0) vitalsRespawn(); // restarting downed respawns the universal pool
     z.session = session;
     z.trigger = trigger;
     z.downedSoulRecorded = false;
@@ -515,7 +519,7 @@ export default function BladeRunnerPage() {
     ];
     const stats = playerStats(hornCounts);
     z.speedMultiplier = stats.speedMultiplier;
-    z.stamina = stats.maxStamina;
+    z.stamina = vitalsNow().stamina; // mirror of the universal pool
     z.notice = announce || `ZOMBIES in ${site ? site.cityName : session.city} — they are coming out of the Umbrella building`;
     z.noticeUntil = Date.now() + 6000;
     syncZombiesHud();
@@ -696,7 +700,7 @@ export default function BladeRunnerPage() {
   }, [startZombiesSession]);
 
   // The 10 Hz logic tick: portal trigger, spawns/waves, movement,
-  // attacks, horn pickup, stamina, render state for the scene.
+  // attacks, horn pickup, universal stamina, render state.
   useEffect(() => {
     if (!entered) return undefined;
     const id = setInterval(() => {
@@ -777,15 +781,20 @@ export default function BladeRunnerPage() {
               try {
                 updateBackpack((rec) => addItem(rec, got.backpackItem));
               } catch { /* pack unavailable — the stat still applied */ }
-              z.notice = `${HORNS[drop.horn].name} in your backpack — ${HORNS[drop.horn].blurb}`;
+              z.notice = drop.horn === 'shield' && vitalsNow().maxShield <= 0
+                ? `${HORNS[drop.horn].name} in your backpack — no shield to refill yet: mine a shield upgrade underground in Omega Tower.`
+                : `${HORNS[drop.horn].name} in your backpack — ${HORNS[drop.horn].blurb}`;
               z.noticeUntil = now + 4500;
             }
           }
         }
         const me = z.session.players[ZOMBIES_PLAYER_ID];
         const running = !!((inputRef.current.run || inputRef.current.sprinting) && (inputRef.current.fwd || inputRef.current.strafe));
-        me.stamina = stepStamina(me.stamina, me.maxStamina, running, dt);
-        z.stamina = me.stamina;
+        // Sprint spends the UNIVERSAL stamina (10/s, the vitals
+        // drain); regen is the universal regen. z.stamina only
+        // mirrors the pool for the scene's sprint gate.
+        if (running) vitalsSpendStamina(10 * dt);
+        z.stamina = vitalsNow().stamina;
         z.speedMultiplier = playerStats(me.hornCounts).speedMultiplier;
       }
       z.renderZombies = z.session.zombies.map((zb) => {
@@ -1096,7 +1105,7 @@ export default function BladeRunnerPage() {
             alive: z.session ? z.session.zombies.length : 0,
             remaining: z.session ? z.session.spawnQueue.length + z.session.zombies.length : 0,
             points: z.session ? z.session.players[ZOMBIES_PLAYER_ID].points : 0,
-            health: z.session ? z.session.players[ZOMBIES_PLAYER_ID].health : null,
+            health: z.session ? vitalsNow().hp : null, // universal pool, mirrored for the probe
             trigger: z.trigger,
             startedAtMs: z.session ? z.session.startedAtMs : null,
             presence: z.presence,

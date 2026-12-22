@@ -505,9 +505,9 @@ export default function LibertyWorldScene({ inputRef, horseRef, stateRef }) {
 
     // Drag look + tap-a-part-of-Liberty (INFO mode only, page gate).
     let drag = null;
-    const onDown = (e) => { drag = { x: e.clientX, y: e.clientY, moved: 0 }; };
+    const onDown = (e) => { if (!drag) drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 }; };
     const onMove = (e) => {
-      if (!drag) return;
+      if (!drag || e.pointerId !== drag.id) return;
       const dx = e.clientX - drag.x;
       const dy = e.clientY - drag.y;
       drag.moved += Math.abs(dx) + Math.abs(dy);
@@ -517,6 +517,7 @@ export default function LibertyWorldScene({ inputRef, horseRef, stateRef }) {
       drag.x = e.clientX; drag.y = e.clientY;
     };
     const onUp = (e) => {
+      if (drag && e.pointerId !== drag.id) return;
       const wasTap = drag && drag.moved < 9;
       drag = null;
       if (!wasTap || !state.infoOpen || !statue) return;

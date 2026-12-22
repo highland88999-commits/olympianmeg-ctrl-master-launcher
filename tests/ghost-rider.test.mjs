@@ -30,7 +30,6 @@ import {
   mulberry32,
 } from '../lib/ghost-rider/world.js';
 import {
-  PLAYER_MAX_HP,
   RIDER_MAX_HP,
   PLAYER_MOVES,
   RIDER_MOVES,
@@ -40,6 +39,10 @@ import {
   battleOver,
   hpFraction,
 } from '../lib/ghost-rider/battle.js';
+import { vitalsNow, __resetVitalsMemory } from '../lib/vitals/bridge.js';
+// Player HP is universal vitals now (no PLAYER_MAX_HP): reset the
+// in-memory pool so each battle starts full, as a fresh player would.
+const PLAYER_MAX_HP = vitalsNow().maxHp;
 import {
   LAKE_OF_FIRE,
   LAKE_RESPAWN,
@@ -165,6 +168,7 @@ test('the damned: 8 souls, seeded, inside the field disc', () => {
 // --- the battle ------------------------------------------------------------
 
 test('battle: fresh state — you move first, full HP both sides', () => {
+  __resetVitalsMemory();
   const b = createBattle(NOW);
   assert.equal(b.phase, 'player');
   assert.equal(b.playerHp, PLAYER_MAX_HP);
@@ -174,6 +178,7 @@ test('battle: fresh state — you move first, full HP both sides', () => {
 });
 
 test('battle: a hit lands, the Rider answers, the turn advances', () => {
+  __resetVitalsMemory();
   // rng 0: your roll hits (0 < accuracy), his pick is move 0 (Chain Sweep, 14).
   const b = takeTurn(createBattle(NOW), 'chain-lash', seq([0, 0]));
   assert.equal(b.riderHp, RIDER_MAX_HP - PLAYER_MOVES['chain-lash'].damage);
@@ -184,6 +189,7 @@ test('battle: a hit lands, the Rider answers, the turn advances', () => {
 });
 
 test('battle: a miss costs the turn — the Rider still answers', () => {
+  __resetVitalsMemory();
   // rng 0.9: hellfire (0.75) misses, his pick 0.9 -> move 2 (Skull Bash, 10).
   const b = takeTurn(createBattle(NOW), 'hellfire', seq([0.9, 0.9]));
   assert.equal(b.riderHp, RIDER_MAX_HP);
@@ -192,6 +198,7 @@ test('battle: a miss costs the turn — the Rider still answers', () => {
 });
 
 test('battle: win — four Penance Stares end it, and the turn stops', () => {
+  __resetVitalsMemory();
   let b = createBattle(NOW);
   for (let i = 0; i < 4; i += 1) b = takeTurn(b, 'penance-stare', seq([0, 0]));
   assert.equal(b.phase, 'won');
@@ -204,6 +211,7 @@ test('battle: win — four Penance Stares end it, and the turn stops', () => {
 });
 
 test('battle: lose — five missed hellfires and his fire takes you', () => {
+  __resetVitalsMemory();
   let b = createBattle(NOW);
   // rng 0.9 misses hellfire every time; his pick 0.5 -> move 1 (Hellfire, 20).
   for (let i = 0; i < 5; i += 1) b = takeTurn(b, 'hellfire', seq([0.9, 0.5]));
@@ -213,6 +221,7 @@ test('battle: lose — five missed hellfires and his fire takes you', () => {
 });
 
 test('battle: a move that is not yours does nothing', () => {
+  __resetVitalsMemory();
   const b = takeTurn(createBattle(NOW), 'skull-bash', seq([0, 0]));
   assert.equal(b.phase, 'player');
   assert.equal(b.riderHp, RIDER_MAX_HP);

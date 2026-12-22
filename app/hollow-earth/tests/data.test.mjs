@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   WORLD, CLUSTERS, CLUSTER_ORDER, INTRO,
   createProgress, heroOf, setHero, isMissionDone, clusterMissionsDone, completeMission,
-  createCampaign, gateOpen, gateProgress, recordKill, setShield, completeKorus,
+  createCampaign, gateOpen, gateProgress, recordKill, completeKorus,
   entrySpawn, markVisited, rewardItemInput, KORUS_REWARD,
 } from '../data.js';
 import { DEFAULT_HERO } from '../characters.js';
@@ -75,9 +75,9 @@ test('Korus gate opens at the documented kill count, progress counts down', () =
   assert.equal(gateProgress(createCampaign()).needed, KORUS_GATE_KILLS);
 });
 
-test('shield persists in the campaign record', () => {
-  const c = setShield(createCampaign(), 50);
-  assert.equal(c.shield, 50);
+test('campaign carries no shield charge — the shield is universal', () => {
+  const c = createCampaign();
+  assert.equal(c.shield, undefined);
 });
 
 test('return point: first entry spawns on arrival ground, later entries at The Haven', () => {

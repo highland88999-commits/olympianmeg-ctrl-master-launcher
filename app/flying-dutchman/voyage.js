@@ -10,6 +10,7 @@ import {
   makeShip, makeRng, SHIP, clamp, wrapAngle, dist2, TAU,
   damageShip, stepAI, stepShip, allIslands,
 } from './engine.js';
+import { vitalsDamage, vitalsNow } from '../../lib/vitals/bridge.js';
 
 // ---------------------------------------------------------------------------
 // 1. LEVELS
@@ -495,7 +496,9 @@ export function makeSwordDuel(seed) {
   return {
     phase: 'fight',
     foeHp: 3,
-    playerHp: 3,
+    // playerHp is a pip MIRROR of universal vitals (0-3), never a pool:
+    // derived from vitalsNow().hp fraction; foeHp stays the foe's own.
+    playerHp: Math.ceil((vitalsNow().hp / Math.max(1, vitalsNow().maxHp)) * 3),
     foeState: 'idle',
     foeT: 1.2 + rng() * 0.8, // time of the foe's first telegraph
     log: [],
@@ -505,6 +508,8 @@ export function makeSwordDuel(seed) {
 }
 
 function swordResult(duel) {
+  const v = vitalsNow();
+  duel.playerHp = Math.ceil((v.hp / Math.max(1, v.maxHp)) * 3); // pip mirror
   return {
     phase: duel.phase,
     foeHp: duel.foeHp,
@@ -526,9 +531,12 @@ export function swordDuelTick(duel, now, rng) {
     } else if (duel.foeState === 'telegraph') {
       duel.foeState = 'open';
       duel.foeT = now + 0.8;
-      duel.playerHp -= 1;
+      // Universal vitals: each foe hit = 34 (derived: old 3 pips over
+      // the 100 base, so ~3 hits still end it; shield absorbs first).
+      const r = vitalsDamage(34);
+      duel.playerHp = Math.ceil((r.hp / Math.max(1, r.maxHp)) * 3);
       duel.log.push('foe strikes — player hit');
-      if (duel.playerHp <= 0) {
+      if (r.dead) {
         duel.phase = 'lost';
         duel.reward = 0;
         duel.log.push('player falls');

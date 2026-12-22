@@ -9,12 +9,12 @@
 //
 // THE CAMPAIGN SPINE (Merlin's words: hunt monsters, and the
 // monsters hunt you): kills persist in the campaign record and
-// feed the realm rules — +12 HP per kill (spawns.js
-// HEAL_ON_KILL), a 50-absorb shield at 30 kills
-// (SHIELD_KILLS/SHIELD_ABSORB), and the finale — Korus on his
-// throne in the Shadow Smoke Wastes — unlocks at
-// KORUS_GATE_KILLS campaign kills. Death respawns at The Haven
-// with full HP, kills and shield kept (spawns.js judgment call).
+// feed the realm rules — +12 universal HP per kill (spawns.js
+// HEAL_ON_KILL), a universal-shield refill at every 30 kills
+// (SHIELD_KILLS), and the finale — Korus on his throne in the
+// Shadow Smoke Wastes — unlocks at KORUS_GATE_KILLS campaign
+// kills. Health/shield are the universal vitals pool (Dec 21
+// 2026); death respawns that pool and wakes at The Haven.
 // Logging off anywhere returns the hunter to The Haven on next
 // entry: the realm's return point, persisted here.
 
@@ -197,9 +197,10 @@ export const INTRO = {
 
 /* ---------------- progress + campaign ----------------
  * progress: { beatsDone, missionsDone, hero } — the ME shape.
- * campaign: { kills, shield, korusDone, korusAt } — the realm's
- * kill record. The shield value persists so a granted shield
- * survives a session; kills never reset. */
+ * campaign: { kills, korusDone, korusAt } — the realm's kill
+ * record; kills never reset. No shield charge lives here: the
+ * shield is the universal vitals pool (Dec 21 2026), and a
+ * legacy saved `shield` field is ignored on load. */
 export function createProgress() {
   return { beatsDone: {}, missionsDone: {}, hero: DEFAULT_HERO, visited: false };
 }
@@ -255,7 +256,7 @@ export function completeMission(progress, clusterId, missionId) {
 }
 
 export function createCampaign() {
-  return { kills: 0, shield: 0, korusDone: false, korusAt: null };
+  return { kills: 0, korusDone: false, korusAt: null };
 }
 
 export function gateOpen(campaign) {
@@ -272,10 +273,6 @@ export function recordKill(campaign) {
   return { ...base, kills: base.kills + 1 };
 }
 
-export function setShield(campaign, shield) {
-  const base = campaign && typeof campaign === 'object' ? campaign : createCampaign();
-  return { ...base, shield };
-}
 
 export function completeKorus(campaign, atMs) {
   const base = campaign && typeof campaign === 'object' ? campaign : createCampaign();
@@ -333,7 +330,6 @@ export function loadCampaign() {
   const c = loadJson(CAMPAIGN_KEY, createCampaign);
   return {
     kills: c.kills || 0,
-    shield: c.shield || 0,
     korusDone: !!c.korusDone,
     korusAt: c.korusAt || null,
   };

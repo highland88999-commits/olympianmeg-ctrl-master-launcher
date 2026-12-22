@@ -10,6 +10,8 @@ import {
   saberExhausted, saberGuardTick, saberParryReady, saberScaledProfile,
   saberStyleFor, saberSwing,
 } from '../lib/combat/saber.js';
+import { __resetVitalsMemory, vitalsSpendStamina, vitalsNow } from '../lib/vitals/bridge.js';
+// Stamina is the universal pool now: reset it per test.
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
@@ -31,19 +33,22 @@ test('eight crystal styles, three abilities each, original names', () => {
 });
 
 test('combo chain scales up, heavy/jump/parry hit harder, stamina gates', () => {
+  __resetVitalsMemory();
   const s = createSaberState(0);
   const scales = [0, 400, 800, 1200].map((t) => saberSwing(s, 'light', t).scale);
   assert.ok(scales[3] > scales[0], 'finisher harder');
   const s2 = createSaberState(0);
   assert.ok(saberSwing(s2, 'heavy', 0).scale > 1.8);
   assert.ok(saberSwing(createSaberState(0), 'jump', 0).scale > 1.4);
+  __resetVitalsMemory();
+  vitalsSpendStamina(vitalsNow().stamina - 5); // universal pool down to 5
   const s3 = createSaberState(0);
-  s3.stamina = 5;
   assert.equal(saberSwing(s3, 'light', 0).ok, false);
   assert.ok(saberExhausted(s3, 100), 'winded at zero stamina');
 });
 
 test('guard drains, deflect stamps clash, parry window opens', () => {
+  __resetVitalsMemory();
   const s = createSaberState(0);
   const before = s.stamina;
   saberGuardTick(s, true, 1000);
@@ -54,6 +59,7 @@ test('guard drains, deflect stamps clash, parry window opens', () => {
 });
 
 test('abilities: cooldown, charges, rage buff, scaled profile', () => {
+  __resetVitalsMemory();
   const s = createSaberState(0);
   const tempest = SABER_STYLES.frost;
   assert.ok(saberAbility(s, tempest, 'tempest-spin', 0).ok);

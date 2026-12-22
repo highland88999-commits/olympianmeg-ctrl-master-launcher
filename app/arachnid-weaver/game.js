@@ -5,6 +5,11 @@
 // Game fiction: you are a torch-bearer trapped in the Weaver's nest. The
 // spider patrols, then hunts you. If it catches you, you are rolled up
 // and eaten. Survive as long as you can.
+//
+// Stamina is the UNIVERSAL pool (Merlin Dec 21 2026: no localized
+// hp/stamina anywhere) via lib/vitals/bridge.js; player.stamina is
+// a read-only mirror for the HUD/tests.
+import { vitalsNow, vitalsSpendStamina } from '../../lib/vitals/bridge.js';
 
 export const ARENA = { w: 1800, h: 1100 };
 
@@ -79,7 +84,7 @@ export function createGame(seed = 1) {
       y: ARENA.h - 140,
       vx: 0,
       vy: 0,
-      stamina: PLAYER.staminaMax,
+      stamina: vitalsNow().stamina, // mirror of universal pool
       sprinting: false,
       slowed: false,
     },
@@ -141,7 +146,7 @@ export function updateGame(g, input, dt) {
       break;
     }
   }
-  const wantSprint = !!input.sprint && mag > 0.01 && p.stamina > 0;
+  const wantSprint = !!input.sprint && mag > 0.01 && vitalsNow().stamina > 0 && !vitalsNow().exhausted;
   p.sprinting = wantSprint;
   let speed = wantSprint ? PLAYER.sprintSpeed : PLAYER.walkSpeed;
   if (p.slowed) speed *= PLAYER.webSlow;
@@ -153,13 +158,11 @@ export function updateGame(g, input, dt) {
   p.y = Math.max(PLAYER.radius, Math.min(ARENA.h - PLAYER.radius, p.y));
 
   if (wantSprint) {
-    p.stamina = Math.max(0, p.stamina - PLAYER.staminaDrain * dt);
+    // Universal stamina drains; universal regen (VitalsHud heartbeat)
+    // refills it — no local pool, no local regen.
+    p.stamina = vitalsSpendStamina(PLAYER.staminaDrain * dt).stamina;
   } else {
-    const regenBoost = mag < 0.01 ? 1.6 : 1.0;
-    p.stamina = Math.min(
-      PLAYER.staminaMax,
-      p.stamina + PLAYER.staminaRegen * regenBoost * dt
-    );
+    p.stamina = vitalsNow().stamina;
   }
 
   // --- spider AI ---

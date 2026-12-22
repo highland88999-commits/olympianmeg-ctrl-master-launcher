@@ -83,7 +83,6 @@ export default function ExcaliburPage() {
   const [bannerKind, setBannerKind] = useState('full');
   const [info, setInfo] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [hp, setHp] = useState(100);
   const [celebrateKey, setCelebrateKey] = useState(null);
 
   const combat = useCombatMode({
@@ -185,7 +184,6 @@ export default function ExcaliburPage() {
         ceremonyKindRef.current = null;
         setBanner(true);
       },
-      onPlayerHp: (value) => setHp(value),
     });
     sceneRef.current = scene;
     const onFullscreenChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -280,7 +278,7 @@ export default function ExcaliburPage() {
           displayNote="Excalibur: 300% damage, shoots lightning at distance." />
       </div>
 
-      {/* Title + HP, top-centre, clear of the fullscreen orb. */}
+      {/* Title, top-centre, clear of the fullscreen orb. (HP: root universal VitalsHud.) */}
       <div style={{
         position: 'absolute', top: 12, left: '50%', transform: 'translateX(-50%)',
         zIndex: 11, pointerEvents: 'none', textAlign: 'center',
@@ -288,7 +286,7 @@ export default function ExcaliburPage() {
         borderRadius: 999, padding: '6px 16px', color: '#ffe9a8',
         fontSize: 12, letterSpacing: 1.5, fontWeight: 700, whiteSpace: 'nowrap',
       }}>
-        {knighted ? '⚔ DEFENDER OF CAMELOT' : 'CAMELOT'} · HP {hp}
+        {knighted ? '⚔ DEFENDER OF CAMELOT' : 'CAMELOT'}
       </div>
 
       {info && !inCeremony && (

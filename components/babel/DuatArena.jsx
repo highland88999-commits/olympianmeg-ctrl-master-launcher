@@ -38,6 +38,7 @@ import {
 } from '@/lib/babel/duat-arena';
 import { mulberry32 } from '@/lib/babel/rand';
 import { STAFF_ELEMENTS, STAFF_ELEMENT_KEYS } from '@/lib/babel/duat-elements';
+import { vitalsNow, vitalsRespawn } from '@/lib/vitals/bridge';
 
 export const DUAT_ARENA_EVENT = 'DUAT_ARENA_EVENT';
 export const DUAT_ARENA_RESET_EVENT = 'duat-arena-reset';
@@ -82,8 +83,11 @@ function makeInitialGameState() {
 
     // ---- player (DuatCombat owns hp/weapon/kills; pos lives in inputRef) ----
     player: {
-      hp: 100,
-      hpMax: 100,
+      // hp/hpMax are MIRRORS of universal vitals (Merlin Dec 21),
+      // synced in snapshotHud/combat — never a local pool. Peer hp
+      // in multiplayer.peers is a network mirror and stays as-is.
+      hp: vitalsNow().hp,
+      hpMax: vitalsNow().maxHp,
       weapon: 'sword',
       element: 'fire',
       attackCdUntil: 0,
@@ -216,7 +220,11 @@ function startMatch(g, now) {
   g.wave = 1;
   g.kingsConquered = 0;
   g.lastReward = 0;
-  g.player.hp = g.player.hpMax;
+  // Universal vitals carry in as they are; only a dead pool respawns
+  // full (no free local refill at match start).
+  if (vitalsNow().hp <= 0) vitalsRespawn();
+  g.player.hp = vitalsNow().hp;
+  g.player.hpMax = vitalsNow().maxHp;
   g.player.dead = false;
   g.player.kills = 0;
   g.player.attackCdUntil = 0;
@@ -468,9 +476,9 @@ function snapshotHud(gameRef) {
   const g = gameRef && gameRef.current;
   if (!g) return null;
   const peers = (g.multiplayer && g.multiplayer.peers) || [];
+  g.player.hp = vitalsNow().hp; // mirror sync
+  g.player.hpMax = vitalsNow().maxHp;
   return {
-    hp: g.player.hp,
-    hpMax: g.player.hpMax,
     wave: g.wave,
     waveTotal: g.waveTotal,
     kings: g.kingsConquered,
@@ -547,7 +555,6 @@ export function DuatHUD() {
 
   if (!snap) return null;
 
-  const hpFrac = Math.max(0, Math.min(1, snap.hp / Math.max(1, snap.hpMax)));
   const showBossBar = snap.phase === 'boss' && snap.bossName;
   const bossFrac = Math.max(
     0,
@@ -573,27 +580,6 @@ export function DuatHUD() {
       {/* top status bar */}
       <div data-duat-hud style={hudBar}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span aria-label="health" style={{ whiteSpace: 'nowrap' }}>
-            ❤ {Math.ceil(snap.hp)}/{snap.hpMax}
-          </span>
-          <div
-            style={{
-              flex: 1,
-              height: 8,
-              borderRadius: 999,
-              background: 'rgba(245, 185, 66, 0.16)',
-              overflow: 'hidden',
-            }}
-          >
-            <div
-              style={{
-                width: `${Math.round(hpFrac * 100)}%`,
-                height: '100%',
-                borderRadius: 999,
-                background: hpFrac > 0.35 ? '#e8a93c' : '#c0392b',
-              }}
-            />
-          </div>
           <span style={{ whiteSpace: 'nowrap' }}>
             Wave {snap.wave > 0 ? `${snap.wave}/${snap.waveTotal}` : `–/${snap.waveTotal}`}
           </span>

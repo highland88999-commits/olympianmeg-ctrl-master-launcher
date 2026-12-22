@@ -32,10 +32,12 @@
  * replaces the hero's native number the moment it is equipped.
  * Natives for reference: heroes' melee 30/36/44, bows 26/34.
  *
- * SHIELD: not a backpack item — it lives in the market record
- * (localStorage, the campaign pattern: per-user, no new SQL).
- * tier 0 = no shield. The pool is runtime state in the page:
- * full on entry, absorbs damage first, regens out of combat.
+ * SHIELD: not a backpack item — the tier lives in the market
+ * record (localStorage, the campaign pattern: per-user, no new
+ * SQL). tier 0 = no tier forged. There is NO local shield pool
+ * (Dec 21 2026): forging a tier refills the UNIVERSAL vitals
+ * shield (page calls vitalsRefillShield); capacity comes from
+ * mining shield upgrades underground in Omega Tower.
  */
 
 import { addItem, countItem, createItem, removeItem } from '../../lib/backpack/backpack.js';
@@ -99,32 +101,26 @@ export const MARKET_WEAPONS = [
 export const MARKET_WEAPON_BY_ID = new Map(MARKET_WEAPONS.map((w) => [w.id, w]));
 
 /* ---------------- shield tiers ----------------
- * tier 0 = no shield. CREATE buys tier 1; each UPGRADE buys the
- * next tier and replaces the pool. Costs PROVISIONAL. */
+ * tier 0 = no tier. CREATE buys tier 1; each UPGRADE buys the
+ * next tier and refills the universal shield. Costs PROVISIONAL. */
 export const SHIELD_TIERS = [
   null,
   {
-    tier: 1, id: 'shield-t1', name: "Warden's Shield", pool: 40,
+    tier: 1, id: 'shield-t1', name: "Warden's Shield",
     cost: { materials: [M('orc-hide', 8), M('crude-iron', 4)], gold: 30 },
     blurb: 'Hide-bound oak and iron. It takes the blow so you don’t.',
   },
   {
-    tier: 2, id: 'shield-t2', name: "Stout Warden's Shield", pool: 90,
+    tier: 2, id: 'shield-t2', name: "Stout Warden's Shield",
     cost: { materials: [M('orc-hide', 6), M('orc-tooth', 6)], gold: 60 },
     blurb: 'Bound twice over — the hide is orc, the will is yours.',
   },
   {
-    tier: 3, id: 'shield-t3', name: 'Bulwark of the Shire', pool: 150,
+    tier: 3, id: 'shield-t3', name: 'Bulwark of the Shire',
     cost: { materials: [M('orc-bone', 8), M('dragon-scale', 4)], gold: 100 },
     blurb: 'Dragon-scale facing. It has never been broken.',
   },
 ];
-
-/** Shield pool (max absorb) for a tier, or 0 with no shield. */
-export function shieldPoolForTier(tier) {
-  const t = SHIELD_TIERS[tier | 0];
-  return t ? t.pool : 0;
-}
 
 /** All forgeable recipes, weapons + shield steps, in shelf order. */
 export function marketRecipes() {
@@ -132,7 +128,7 @@ export function marketRecipes() {
   for (let t = 1; t <= 3; t++) {
     const s = SHIELD_TIERS[t];
     out.push({
-      id: s.id, kind: 'shield', name: s.name, tier: t, pool: s.pool,
+      id: s.id, kind: 'shield', name: s.name, tier: t,
       cost: s.cost, blurb: s.blurb, requiresTier: t - 1,
     });
   }
@@ -148,7 +144,7 @@ export function recipeById(id) {
     const s = SHIELD_TIERS[t];
     if (s.id === id) {
       return {
-        id: s.id, kind: 'shield', name: s.name, tier: t, pool: s.pool,
+        id: s.id, kind: 'shield', name: s.name, tier: t,
         cost: s.cost, blurb: s.blurb, requiresTier: t - 1,
       };
     }
@@ -260,26 +256,6 @@ export function applyShieldMaterialsToRecord(record, recipe, idemKey) {
     next = { ...next, forgeKeys: [idemKey, ...next.forgeKeys].slice(0, 24) };
   }
   return { ok: true, record: next, missing: [] };
-}
-
-/* ---------------- shield runtime (pure) ---------------- */
-
-/** Absorb incoming damage with the shield pool first.
- * Returns { absorbed, remaining, pool }. */
-export function absorbShield(pool, dmg) {
-  const p = Math.max(0, Number(pool) || 0);
-  const d = Math.max(0, Number(dmg) || 0);
-  const absorbed = Math.min(p, d);
-  return { absorbed, remaining: d - absorbed, pool: p - absorbed };
-}
-
-/** Pool regen out of combat: 2/s after 5 s without a hit.
- * Returns the new pool (capped at maxPool). */
-export function shieldRegen(pool, maxPool, dt, sinceHitMs) {
-  const p = Math.max(0, Number(pool) || 0);
-  const max = Math.max(0, Number(maxPool) || 0);
-  if (sinceHitMs < 5000 || p >= max) return p;
-  return Math.min(max, p + 2 * Math.max(0, Number(dt) || 0));
 }
 
 /* ---------------- market record (localStorage, campaign pattern) ---------------- */

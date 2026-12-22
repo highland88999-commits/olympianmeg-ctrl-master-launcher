@@ -28,6 +28,7 @@ import {
 } from '../../lib/lightning-aura.js';
 import { ELEMENT_AURA } from './elemental-aura.js';
 import { recordSoulArrival } from '../../lib/land-of-the-dead/souls.js';
+import { vitalsNow, vitalsDamage, vitalsHeal, vitalsRefillShield } from '../../lib/vitals/bridge.js';
 import {
   birthMsFor, lifespanDaysFor, hungerFor, ageDeathDue,
 } from './monster-life.js'; // the life agents — stepMonster reads
@@ -65,7 +66,8 @@ export const SPAWN_CLEAR_R = 30; // no monster spawns near the arrival ground
 export const ACTIVATE_R = 110;
 export const DEACTIVATE_R = 135;
 export const RESPAWN_S = 45;
-export const PLAYER_MAX_HP = 100;
+/* No PLAYER_MAX_HP: player health/shield are the UNIVERSAL
+ * vitals pool (Merlin, Dec 21 2026). Monster HP stays. */
 
 /* THIRTY-SEVEN FAMILIES, one per unique monster slot (HP BAND
  * RULE, Merlin, 2026-10-24): every regular monster sits between
@@ -1253,47 +1255,51 @@ export function respawnMonster(m, rng, nowMs = Date.now(), extraRings = []) {
 }
 
 /* ---------------- hunter rewards (Merlin, 2026-10-24) ----------------
- * KILL REWARD — every monster killed in this realm grants BONUS
- * HEALTH: a heal on kill. JUDGMENT CALL, stated plainly: +12 HP
- * per kill, capped at max HP. At 100 max HP that is 12% a kill —
- * enough to feel rewarding across a hunt, small enough that a
- * 14–18 dmg hit still hurts and kills never trivialise the realm.
- * 30-KILL SHIELD — at 30 realm kills (and at every further
- * 30-kill milestone while no shield is active) the hunter gains
- * a SHIELD that absorbs 50 damage. It is one-time until broken:
- * it does not refresh on its own, and a broken shield stays
- * broken until the next 30-kill milestone grants a fresh one.
- * The realm's progress record carries { kills, shield } — data.js
- * persists them, and the page feeds them through here. */
+ * KILL REWARD — every monster killed in this realm heals the
+ * UNIVERSAL vitals pool by +12 (the old local hunter.hp pool is
+ * deleted, Dec 21 2026 — "delete any localized hp and such").
+ * 30-KILL SHIELD — at every 30-kill milestone the universal
+ * shield refills to its mined max. If no shield upgrade has
+ * been mined yet there is nothing to refill: shieldGranted
+ * stays false and shieldMilestone tells the page to say so
+ * honestly (mine one underground in Omega Tower). The campaign
+ * record carries kills only — no shield charge. */
 export const HEAL_ON_KILL = 12;
 export const SHIELD_KILLS = 30;
-export const SHIELD_ABSORB = 50;
 
+/* The hunter record carries NO health/shield pool — kills and
+ * the elemental-secondary state only. */
 export function createHunterState() {
-  return { hp: PLAYER_MAX_HP, shield: 0, kills: 0 };
+  return { kills: 0 };
 }
 
-/* Call on every monster kill. Returns what the HUD should show. */
+/* Call on every monster kill. Returns what the page should show. */
 export function onMonsterKilled(hunter) {
   hunter.kills += 1;
-  const missing = PLAYER_MAX_HP - hunter.hp;
-  const heal = Math.max(0, Math.min(HEAL_ON_KILL, missing));
-  hunter.hp += heal;
+  const heal = vitalsHeal(HEAL_ON_KILL).healed;
+  const shieldMilestone = hunter.kills % SHIELD_KILLS === 0;
   let shieldGranted = false;
-  if (hunter.kills % SHIELD_KILLS === 0 && hunter.shield <= 0) {
-    hunter.shield = SHIELD_ABSORB;
-    shieldGranted = true;
+  if (shieldMilestone) {
+    const before = vitalsNow();
+    const after = vitalsRefillShield();
+    shieldGranted = after.maxShield > 0 && after.shield > before.shield;
   }
-  return { heal, shieldGranted, kills: hunter.kills, shield: hunter.shield };
+  const v = vitalsNow();
+  return { heal, shieldGranted, shieldMilestone, kills: hunter.kills, shield: v.shield, maxShield: v.maxShield };
 }
 
-/* Damage routing: the shield absorbs first, the rest hits HP. */
+/* Damage routing: the universal shield absorbs first, the rest
+ * hits universal HP. `hunter` is accepted for call-site shape;
+ * it carries no pool to damage. */
 export function applyDamage(hunter, dmg) {
-  const absorbed = Math.min(hunter.shield, dmg);
-  hunter.shield -= absorbed;
-  const hpLost = dmg - absorbed;
-  hunter.hp = Math.max(0, hunter.hp - hpLost);
-  return { absorbed, hpLost, shieldBroken: absorbed > 0 && hunter.shield === 0, hp: hunter.hp };
+  const res = vitalsDamage(dmg);
+  return {
+    absorbed: res.absorbed,
+    hpLost: res.hpDamage,
+    shieldBroken: res.absorbed > 0 && res.shield === 0,
+    hp: res.hp,
+    dead: res.dead,
+  };
 }
 
 /* Hunter weapons. Blade is the close arc, bolt the ranged line —

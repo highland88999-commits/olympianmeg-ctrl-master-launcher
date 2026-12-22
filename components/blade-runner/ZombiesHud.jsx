@@ -1,5 +1,7 @@
 // components/blade-runner/ZombiesHud.jsx — the ZOMBIES mode HUD:
-// health / shield / points / wave / remaining in one bottom-centre
+// points / wave / remaining in one bottom-centre pill (health /
+// shield / stamina are the universal pools — the root VitalsHud
+// shows them; no duplicate bars here, Dec 21 2026)
 // pill (clear of the left stick, the right orb column and the
 // top-right fullscreen orb), the plain circle FIRE orb, the exit
 // orb, and the game-over panel with restart / exit orbs. Circle
@@ -29,21 +31,6 @@ function artBg(surfaceId, overlay = 'rgba(10, 8, 12, 0.78)') {
 
 const RED = '#ff2a1e';
 const GOLD = '#d4af37';
-
-function Bar({ label, value, max, color }) {
-  const frac = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
-  return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-      <span style={{ fontSize: 9, letterSpacing: 1, color: '#c9c2b2' }}>{label}</span>
-      <span style={{ width: 34, height: 7, borderRadius: 4, background: 'rgba(255,255,255,0.14)', overflow: 'hidden', display: 'inline-block' }}>
-        <span style={{ display: 'block', width: `${Math.round(frac * 100)}%`, height: '100%', background: color }} />
-      </span>
-      <span style={{ fontSize: 11, fontWeight: 700, color: '#f2ead8', minWidth: 22 }}>
-        {value}{max ? `/${max}` : ''}
-      </span>
-    </span>
-  );
-}
 
 export default function ZombiesHud({ hud, mode, onFire, onExit, onRestart, controlsHidden = false }) {
   // FIRE hold-to-repeat (Dec 15, 2026): press fires at once, holding
@@ -115,11 +102,6 @@ export default function ZombiesHud({ hud, mode, onFire, onExit, onRestart, contr
           <span style={{ fontSize: 11, color: '#c9c2b2' }}>
             {hud.presence === 'live' ? `co-op · ${hud.peers} here` : 'solo'}
           </span>
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'nowrap', marginTop: 3, overflow: 'hidden' }}>
-          <Bar label="HP" value={hud.health} max={hud.maxHealth} color={hud.health > hud.maxHealth * 0.3 ? '#57c46b' : RED} />
-          <Bar label="SHIELD" value={hud.shield} max={hud.maxShield} color="#3fa7c4" />
-          <Bar label="STAM" value={hud.stamina} max={hud.maxStamina} color="#b57a1e" />
         </div>
         {(hud.notice || hornsHeld.length > 0) && (
           <div style={{ fontSize: 11, marginTop: 3, color: '#ffd27a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>

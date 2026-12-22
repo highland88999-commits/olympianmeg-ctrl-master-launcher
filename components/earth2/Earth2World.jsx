@@ -327,6 +327,8 @@ import {
   HUNT,
   seedFor,
   dinoHitPoints,
+  dinoVitals,
+  damageCreature,
 } from '@/lib/earth2/behaviour';
 import { createLifecycle, chooseRespawnAnchor, carcassSink } from '@/lib/earth2/lifecycle';
 import { boneDropPoint, dinoBodyRadius, respawnNearReady } from '@/lib/earth2/dino-death';
@@ -5460,8 +5462,11 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         // shots — 3–8 by size, 2 for the tiny ones — never one-shot.
         // Universal combat weapons deal ceil(damage/20) shots (the
         // native 20-damage blaster is exactly one shot, as before).
-        if (a.hp == null) a.hp = dinoHitPoints(a.entry);
-        a.hp -= Math.max(1, Math.round(shots) || 1);
+        // Creature-law pool (species/size, shield first); a shot is
+        // the native 20 damage, weapon shots scale as before.
+        if (!a.vitals) { a.vitals = dinoVitals(a.entry); a.hp = a.vitals.hp; a.maxHp = a.vitals.maxHp; a.shield = a.vitals.shield; a.maxShield = a.vitals.maxShield; }
+        damageCreature(a.vitals, 20 * Math.max(1, Math.round(shots) || 1));
+        a.hp = a.vitals.hp; a.shield = a.vitals.shield;
         // Hit feedback on EVERY shot: burst at the shoulder, the
         // shot's crack — the gun's feel, kill or not.
         const hitAt = a.root.position.clone();
@@ -5478,7 +5483,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           // Still standing: it knows it's been shot — a wounded
           // animal goes alert, and a wounded predator gets angry.
           if (a.beh) setBehaviourMode(a.beh, 'alert', 4);
-          noticeRef.current(`🎯 ${a.entry.name} hit — ${a.hp} more shot${a.hp === 1 ? '' : 's'} to drop it.`);
+          noticeRef.current(`🎯 ${a.entry.name} hit — ${Math.ceil(a.hp)}/${a.maxHp} HP${a.maxShield ? ` · ⛨ ${Math.ceil(a.shield)}/${a.maxShield}` : ''}.`);
           return;
         }
         // HP exhausted: the kill routes through the SAME lifecycle

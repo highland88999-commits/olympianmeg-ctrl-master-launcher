@@ -20,9 +20,10 @@
 //     tiers/recharge + RANGED-WEAPON (bolt) tiers. Hollow Earth
 //     has no speeder, so the "blaster" is the hunter's ranged
 //     attack (bolt-visual.js firearm/bow/spell — the bolt the
-//     hunter already throws). Shield is the existing HE shield
-//     (applyDamage shield-first); the trade adds tiers/recharge
-//     on top, following J2's shield-tier shape.
+//     hunter already throws). The shield itself is the UNIVERSAL
+//     vitals shield (Dec 21 2026): a tier purchase or recharge
+//     refills that pool (page calls vitalsRefillShield); tiers
+//     here are only the purchase ladder, never a local charge.
 //   * COST RULE (worker's call): ANY orbs pay, in fixed spend
 //     order acid → fire → lightning → shadow → sand → frost →
 //     poison — common elements drain first, the rarest (poison,
@@ -34,9 +35,9 @@
 //     'monsterverse-elemental-orbs-v1', per-world and separate
 //     from J2's 'jupiter2-elemental-orbs-v1'; orbs do not transfer
 //     between worlds. No server table, no SQL — nothing here needs
-//     Merlin's green light. The shield CHARGE itself is NOT stored
-//     here: the campaign already owns it (data.js setShield), so
-//     this progress stores only { orbs, shieldTier, weaponTier }.
+//     Merlin's green light. No shield charge is stored here or
+//     in the campaign: the charge is the universal vitals pool,
+//     so this progress stores only { orbs, shieldTier, weaponTier }.
 //   * NOT a currency: no aether, no gold, no conversion, no
 //     wallet credit, no redemption. Orbs buy shield/weapon only.
 //
@@ -45,10 +46,9 @@
 //   * COLLECT 3.0 m (J2's number), DESPAWN 120 s, CAP 32 (J2's).
 //   * TRADE LADDER 5 / 10 / 15 orbs per track (J2's ladder —
 //     30 orbs to max one track, 60 both; one orb per user kill).
-//   * SHIELD tiers 25 / 50 / 100, recharge 2 orbs (J2's values:
-//     the 30-kill shield is 50, so tier 2 matches the earned
-//     shield and tier 3 beats it). Buying a tier never lowers
-//     the shield: the charge becomes max(current, tier max).
+//   * SHIELD tiers keep J2's orb costs (5 / 10 / 15), recharge
+//     2 orbs; buying/recharging refills the universal shield to
+//     its mined max — the tier grants no local capacity.
 //   * BOLT tiers — calibrated against monster HP 100–200
 //     (spawns.js HP band rule) and the stock bolt (WEAPONS.bolt:
 //     28 dmg / 0.8 s / 30 m): stock 28 = 4 shots on a 100 HP
@@ -243,17 +243,18 @@ export function spendOrbs(wallet, cost) {
   return next;
 }
 
-// ── Shields (bought capacity — the Hollow Earth shield-first law) ──
+// ── Shields (purchase ladder — refill of the universal shield) ──
 
-/** Shield tiers: bought max absorb + cost in orbs. Tier 0 is no bought shield. */
+/** Shield tiers: cost in orbs. Tier 0 is no tier bought. A tier
+ * grants no capacity: buying it refills the universal shield. */
 export const SHIELD_TIERS = Object.freeze([
-  Object.freeze({ tier: 0, max: 0, cost: 0, label: 'No shield' }),
-  Object.freeze({ tier: 1, max: 25, cost: 5, label: 'Hollowguard 25' }),
-  Object.freeze({ tier: 2, max: 50, cost: 10, label: 'Hollowguard 50' }),
-  Object.freeze({ tier: 3, max: 100, cost: 15, label: 'Hollowguard 100' }),
+  Object.freeze({ tier: 0, cost: 0, label: 'No shield tier' }),
+  Object.freeze({ tier: 1, cost: 5, label: 'Hollowguard I' }),
+  Object.freeze({ tier: 2, cost: 10, label: 'Hollowguard II' }),
+  Object.freeze({ tier: 3, cost: 15, label: 'Hollowguard III' }),
 ]);
 
-/** Orbs to recharge a part-broken shield back to full (any tier above 0). */
+/** Orbs to recharge the universal shield back to full (any tier above 0). */
 export const SHIELD_RECHARGE_COST = 2;
 
 /** The shield tier definition for a tier number (clamped 0..3). */
@@ -263,56 +264,38 @@ export function shieldTierFor(tier) {
 }
 
 /**
- * Buy a shield tier with a wallet. Returns { ok, wallet, tier,
- * shield } — ok false with reason 'already-owned' (tier not
- * above the current one) or 'need-orbs'. Buying never lowers
- * the shield: the charge becomes max(currentShield, tier max)
- * — so a 50-point 30-kill shield is never downgraded by buying
- * tier 1 (25). The caller applies the returned shield.
+ * Buy a shield tier with a wallet. Returns { ok, wallet, tier }
+ * — ok false with reason 'already-owned' (tier not above the
+ * current one) or 'need-orbs'. The caller refills the universal
+ * shield on success (vitalsRefillShield); no charge lives here.
  */
-export function buyShieldTier(wallet, currentTier, tier, currentShield = 0) {
+export function buyShieldTier(wallet, currentTier, tier) {
   const cur = Math.max(0, Math.floor(Number(currentTier) || 0));
   const target = shieldTierFor(tier);
   if (target.tier <= cur) {
-    return { ok: false, reason: 'already-owned', wallet, tier: cur, shield: Math.max(0, Number(currentShield) || 0) };
+    return { ok: false, reason: 'already-owned', wallet, tier: cur };
   }
   const next = spendOrbs(wallet, target.cost);
-  if (!next) return { ok: false, reason: 'need-orbs', wallet, tier: cur, shield: Math.max(0, Number(currentShield) || 0) };
-  return { ok: true, wallet: next, tier: target.tier, shield: Math.max(Number(currentShield) || 0, target.max) };
+  if (!next) return { ok: false, reason: 'need-orbs', wallet, tier: cur };
+  return { ok: true, wallet: next, tier: target.tier };
 }
 
 /**
- * Recharge a part-broken bought shield back to its tier max.
- * Returns { ok, wallet, shield } — ok false with reason
- * 'no-shield' (no tier owned), 'already-full', or 'need-orbs'.
- * The 30-kill shield is NOT rechargeable here: it has no tier,
- * and its next grant comes at the next 30-kill milestone.
+ * Recharge the universal shield. `vitals` is the caller's
+ * universal snapshot { shield, maxShield }: ok false with
+ * reason 'no-shield' (no tier owned, or no shield mined yet —
+ * maxShield 0), 'already-full', or 'need-orbs'. On success the
+ * caller refills via vitalsRefillShield.
  */
-export function rechargeShield(wallet, tier, shield) {
+export function rechargeShield(wallet, tier, vitals) {
   const t = shieldTierFor(tier);
-  const cur = Math.max(0, Number(shield) || 0);
-  if (t.tier <= 0 || t.max <= 0) return { ok: false, reason: 'no-shield', wallet, shield: cur };
-  if (cur >= t.max) return { ok: false, reason: 'already-full', wallet, shield: cur };
+  const shield = Math.max(0, Number(vitals && vitals.shield) || 0);
+  const maxShield = Math.max(0, Number(vitals && vitals.maxShield) || 0);
+  if (t.tier <= 0 || maxShield <= 0) return { ok: false, reason: 'no-shield', wallet };
+  if (shield >= maxShield) return { ok: false, reason: 'already-full', wallet };
   const next = spendOrbs(wallet, SHIELD_RECHARGE_COST);
-  if (!next) return { ok: false, reason: 'need-orbs', wallet, shield: cur };
-  return { ok: true, wallet: next, shield: t.max };
-}
-
-/**
- * Route incoming damage through a shield first (Hollow Earth
- * applyDamage, spawns.js): the shield absorbs what it can, the
- * rest is the damage that reaches HP.
- */
-export function absorbDamage(shield, dmg) {
-  const s = Math.max(0, Number(shield) || 0);
-  const d = Math.max(0, Number(dmg) || 0);
-  const absorbed = Math.min(s, d);
-  return {
-    absorbed,
-    remaining: d - absorbed,
-    shield: s - absorbed,
-    shieldBroken: absorbed > 0 && s - absorbed === 0,
-  };
+  if (!next) return { ok: false, reason: 'need-orbs', wallet };
+  return { ok: true, wallet: next };
 }
 
 // ── Ranged weapon (bolt) ────────────────────────────────────────
@@ -360,7 +343,7 @@ export function buyWeaponTier(wallet, currentTier, tier) {
 // ── Persistence (device-local localStorage — the J2 pattern) ────
 
 /** Fresh progress: empty wallet, no upgrades. The shield charge
- * lives in the campaign (data.js), never here. */
+ * is the universal vitals pool, never stored here. */
 export function createProgress() {
   return { orbs: createWallet(), shieldTier: 0, weaponTier: 0, boltElement: null };
 }

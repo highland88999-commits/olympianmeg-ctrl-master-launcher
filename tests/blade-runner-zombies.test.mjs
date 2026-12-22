@@ -8,6 +8,7 @@ import { existsSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { CITIES, PLAZA_RADIUS, STATIONS, makeCityBuildings, megastructureCollisionBoxes } from '../lib/blade-runner/world.js';
 import { addItem, countItem, emptyBackpackRecord } from '../lib/backpack/backpack.js';
+import { vitalsNow, __resetVitalsMemory } from '../lib/vitals/bridge.js';
 import {
   DERIVED_NUMBERS,
   HORNS,
@@ -142,16 +143,15 @@ test('points per kill, points horn multiplies', () => {
   assert.equal(pointsForKill('slow-civilian', { points: 2 }), Math.round(50 * 1.2));
 });
 
-test('horn effects stack into player stats', () => {
+test('horn effects stack into player stats — no local pool maxes', () => {
   const base = playerStats(null);
-  assert.equal(base.maxHealth, DERIVED_NUMBERS.playerBaseHealth);
-  assert.equal(base.maxShield, 0);
+  assert.equal(base.maxHealth, undefined);
+  assert.equal(base.maxShield, undefined);
+  assert.equal(base.maxStamina, undefined);
   const buffed = playerStats({ damage: 2, shield: 2, health: 1, speed: 3, points: 1, stamina: 2 });
-  assert.equal(buffed.maxHealth, base.maxHealth + DERIVED_NUMBERS.hornHealthPerHorn);
-  assert.equal(buffed.maxShield, 2 * DERIVED_NUMBERS.hornShieldPerHorn);
+  assert.equal(buffed.maxHealth, undefined, 'health horns heal the universal pool, never raise a local max');
   assert.equal(buffed.damageMultiplier, 1.3);
   assert.ok(buffed.speedMps > base.speedMps);
-  assert.equal(buffed.maxStamina, base.maxStamina + 2 * DERIVED_NUMBERS.hornStaminaPerHorn);
   assert.equal(playerHitDamage({ damage: 2 }, 20), 26);
   assert.equal(playerHitDamage(null, null), DERIVED_NUMBERS.playerBaseDamage);
   // Speed multiplier is capped no matter how many horns.
@@ -258,21 +258,21 @@ test('session: non-killing hit scores nothing; drop collect applies horn', () =>
   assert.equal(got.session.drops.length, 0);
 });
 
-test('session: shield absorbs before health; all downed ends the run', () => {
+test('session: local damage rides the universal pool; peer mirror; all downed ends the run', () => {
+  __resetVitalsMemory(); // fresh universal pool, no shield mined
   let session = createSession({
     cityKey: 'orange-city', startedAtMs: 0, playerIds: ['a', 'b'],
     hornsByPlayer: { a: { shield: 2, health: 1 } },
   });
-  assert.equal(session.players.a.shield, 50);
-  assert.equal(session.players.a.maxHealth, 125);
+  assert.equal(session.localPlayerId, 'a');
+  assert.equal(session.players.a.health, undefined, 'local player carries no pool fields');
+  assert.equal(session.players.a.shield, undefined);
+  assert.equal(session.players.b.health, 100, 'peer mirror fields only');
   let hit = damagePlayer(session, 'a', 30, { nowMs: 1 });
   session = hit.session;
-  assert.equal(hit.shieldAbsorbed, 30);
-  assert.equal(hit.healthLost, 0);
-  hit = damagePlayer(session, 'a', 40, { nowMs: 2 });
-  session = hit.session;
-  assert.equal(hit.shieldAbsorbed, 20);
-  assert.equal(hit.healthLost, 20);
+  assert.equal(hit.shieldAbsorbed, 0, 'no shield mined, horns grant none');
+  assert.equal(hit.healthLost, 30);
+  assert.equal(vitalsNow().hp, vitalsNow().maxHp - 30);
   session = damagePlayer(session, 'a', 9999, { nowMs: 3 }).session;
   assert.equal(session.players.a.downed, true);
   assert.notEqual(session.phase, 'ended', 'b still standing');

@@ -22,6 +22,7 @@
 
 import * as THREE from 'three';
 import { guardCanvasContext } from '../../lib/scene-context-guard.js';
+import { vitalsNow, vitalsDamage, vitalsRespawn } from '../../lib/vitals/bridge.js';
 import { dragLookStep, recenterLookOffset } from '../../lib/world/controls-core.js';
 import {
   DUMMY_COUNT,
@@ -251,7 +252,6 @@ export function createCamelotScene(canvas, options = {}) {
     onHiltTap = () => {},
     onSwordDrawn = () => {},
     onCeremonyDone = () => {},
-    onPlayerHp = () => {},
   } = options;
 
   const scene = new THREE.Scene();
@@ -695,7 +695,7 @@ export function createCamelotScene(canvas, options = {}) {
   let swingAt = -1e9;
 
   // ── Walker state ─────────────────────────────────────────────
-  const player = { x: SPAWN.x, z: SPAWN.z, y: 0, vy: 0, yaw: SPAWN.yaw, hp: 100 };
+  const player = { x: SPAWN.x, z: SPAWN.z, y: 0, vy: 0, yaw: SPAWN.yaw }; // HP: universal vitals only
   let look = { yaw: 0, pitch: 0 };
   let dragging = false;
   let dragLast = null;
@@ -1243,18 +1243,14 @@ export function createCamelotScene(canvas, options = {}) {
       if (moveX || moveZ) target.group.rotation.y = Math.atan2(moveX, moveZ);
       if (dist <= 2.3 && now - target.swingAt > 1400) {
         target.swingAt = now;
-        player.hp = Math.max(0, player.hp - 8);
-        // Universal vitals mirror (Merlin Dec 21): shield first.
-        if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('olympus:vitals-damage', { detail: { amount: 8 } }));
-        onPlayerHp(player.hp);
-        if (player.hp <= 0) {
-          // Felled: wake at the gate, full health, nothing lost.
+        // Universal vitals only (Merlin Dec 21): shield first, no local pool.
+        const hurt = vitalsDamage(8);
+        if (hurt.dead) {
+          // Felled: wake at the gate, universal pool refilled, nothing lost.
           player.x = SPAWN.x;
           player.z = SPAWN.z;
           player.yaw = SPAWN.yaw;
-          player.hp = 100;
-          if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('olympus:vitals-respawn'));
-          onPlayerHp(player.hp);
+          vitalsRespawn();
         }
       }
     }
@@ -1382,7 +1378,7 @@ export function createCamelotScene(canvas, options = {}) {
       handSword.group.visible = !!equipped;
     },
     getPlayer() {
-      return { x: player.x, z: player.z, yaw: player.yaw, hp: player.hp };
+      return { x: player.x, z: player.z, yaw: player.yaw, hp: vitalsNow().hp };
     },
     dispose() {
       disposed = true;

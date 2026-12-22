@@ -42,6 +42,7 @@ import {
   TRAINING_STRIKER_DMG, TRAINING_STRIKER_INTERVAL_MS, TRAINING_STRIKER_RANGE_M,
   TRAINING_PRACTICE_CHEST, TRAINING_DRAGON_ECHO,
 } from './training.js';
+import { vitalsDamage, vitalsHeal, vitalsNow, vitalsRespawn } from '@/lib/vitals/bridge';
 
 /** The ground: a stone circle, r 30. The walker is clamped inside
  *  it — the pocket ends at its edge, and the Leave is the way out. */
@@ -89,7 +90,9 @@ export default function TrainingGroundPage() {
     const abilities = activeAbilities(ringsState);
     const fx = ringEffects(abilities);
     const worn = ringsState && ringsState.enabled && ringsState.activeId ? ringDef(ringsState.activeId) : null;
-    const maxHp = 100 + fx.maxHpBonus;
+    // No local HP pool/max (Merlin Dec 21): universal vitals only.
+    // fx.maxHpBonus no longer invents a local max — permanent health
+    // upgrades raise the universal max.
     const hasDinoOut = (() => {
       try {
         const items = (pack && pack.items) || [];
@@ -107,7 +110,6 @@ export default function TrainingGroundPage() {
     keys.attach();
 
     const dummiesRef = { current: createDummies() };
-    const hpRef = { current: maxHp };
     const strikerRef = { current: createStriker() };
     const wardLastRef = { current: null };
     const secondWindUsedRef = { current: false };
@@ -275,7 +277,7 @@ export default function TrainingGroundPage() {
       if (after && after.hp <= 0) {
         line += ' — down!';
         if (fx.healOnKill > 0) {
-          hpRef.current = Math.min(maxHp, hpRef.current + fx.healOnKill);
+          vitalsHeal(fx.healOnKill); // universal heal
           line += ` Wraith +${fx.healOnKill} health.`;
         }
       }
@@ -304,8 +306,6 @@ export default function TrainingGroundPage() {
         if (r) parts.push(`💍 Chest-sign: practice chest ${r.distM}m ${r.dir}`);
       }
       setHud({
-        hp: Math.round(hpRef.current),
-        maxHp,
         dummies: dummiesRef.current.map((x) => ({ id: x.id, name: x.name, hp: Math.round(x.hp), maxHp: x.maxHp })),
         log: [...logRef.current],
         strikerOn: strikerRef.current.active,
@@ -347,10 +347,8 @@ export default function TrainingGroundPage() {
         snapY: true,
         eye: 1.6,
       });
-      /* Mending: the worn ring heals while you stand here. */
-      if (fx.regenPerSec > 0 && hpRef.current < maxHp) {
-        hpRef.current = Math.min(maxHp, hpRef.current + fx.regenPerSec * dt);
-      }
+      /* No local regen: universal vitals regen (root VitalsHud tick)
+         owns recovery now, Mending included in spirit. */
       dummiesRef.current = stepDummies(dummiesRef.current, nowMs, dt);
       /* the striker: soft, telegraphed, and Foresight stretches
        * its interval — the wind-up you can feel. */
@@ -359,8 +357,12 @@ export default function TrainingGroundPage() {
       const s = strikerShouldHit(strikerRef.current, nowMs, inRange, interval);
       if (s.hit) {
         strikerRef.current = s.striker;
+        // Ring math decides block/Second Wind/damage against the
+        // universal pool (hp+shield = effective life, shield first);
+        // the damage itself lands on universal vitals only.
+        const v0 = vitalsNow();
         const res = resolveIncomingHit({
-          hp: hpRef.current, maxHp, dmg: TRAINING_STRIKER_DMG,
+          hp: v0.hp + v0.shield, maxHp: v0.maxHp + v0.maxShield, dmg: TRAINING_STRIKER_DMG,
           abilities, wardLastMs: wardLastRef.current,
           secondWindUsed: secondWindUsedRef.current, nowMs,
         });
@@ -368,14 +370,14 @@ export default function TrainingGroundPage() {
         if (res.blocked) pushLog('⛰ Stoneward turns the striker’s blow aside.');
         else if (res.secondWind) {
           secondWindUsedRef.current = true;
-          hpRef.current = 1;
+          vitalsDamage(Math.max(0, v0.hp + v0.shield - 1)); // land at 1 HP
           pushLog('🌑 Second Wind holds you — 1 health left.');
         } else {
-          hpRef.current = res.hp;
+          if (res.dmg > 0) vitalsDamage(res.dmg);
           if (res.died) {
             /* the ground is safe: a fall only puts you back at the
              * door, whole — no death, no soul recorded. */
-            hpRef.current = maxHp;
+            vitalsRespawn();
             walker.pos.x = SPAWN.x;
             walker.pos.z = SPAWN.z;
             walker.yaw = SPAWN.yaw;
@@ -450,11 +452,11 @@ export default function TrainingGroundPage() {
   return (
     <div style={{ position: 'fixed', inset: 0, background: '#87a8c8', overflow: 'hidden' }}>
       <div ref={mountRef} style={{ position: 'absolute', inset: 0 }} />
-      {/* top band: HP, worn ring, senses, sentry */}
+      {/* top band: worn ring, senses, sentry (HP is the root universal bars) */}
       <div style={{ position: 'absolute', top: 'max(0.75rem, env(safe-area-inset-top))', left: '0.75rem', right: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.3rem', pointerEvents: 'none' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
           <span style={{ color: '#fff', fontWeight: 700, textShadow: '0 1px 4px rgba(0,0,0,0.6)' }}>
-            🎓 Training Ground — {hud ? `${hud.hp}/${hud.maxHp} HP` : '…'}
+            🎓 Training Ground
           </span>
           {hud && hud.wornName && (
             <span style={{ color: '#ffe9a8', fontSize: '0.85rem', textShadow: '0 1px 4px rgba(0,0,0,0.6)' }}>

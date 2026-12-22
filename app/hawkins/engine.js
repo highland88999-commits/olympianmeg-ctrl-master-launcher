@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { guardCanvasContext } from '../../lib/scene-context-guard.js';
+import { vitalsNow, vitalsDamage, vitalsHeal, vitalsRespawn } from '../../lib/vitals/bridge.js';
 import { firstConnectedPad, newlyPressedButtons, pressedButtonSet, GAMEPAD_BUTTONS } from '../../lib/gamepad.js';
 import { hawkinsModel, HAWKINS_PLAYER_CHARACTERS } from '../../lib/hawkins/models.js';
 import { instantiateHawkins, prefetchHawkins } from '../../lib/hawkins/loader.js';
@@ -79,7 +80,7 @@ export function createEngine(canvas, hooks) {
 
     E.player = {
       pos: new THREE.Vector3(0, 0, 420), yaw: Math.PI, pitch: 0,
-      health: 100, maxHealth: 100, speed: 30,
+      speed: 30, // HP: universal vitals only, no local pool
       ammo: 8, magSize: 8, reloading: false,
       lastRegen: 0, fireCooldown: 0, alive: true,
     };
@@ -1288,12 +1289,11 @@ export function createEngine(canvas, hooks) {
   engine.damagePlayer = function (n) {
     const E = engine, P = E.player;
     if (!P.alive || !E.running) return;
-    P.health -= n;
-    // Universal vitals mirror (Merlin Dec 21): shield first.
-    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('olympus:vitals-damage', { detail: { amount: n } }));
+    // Universal vitals only (Merlin Dec 21): shield first, no local pool.
+    const hurt = vitalsDamage(n);
     P.lastRegen = E.clock.getElapsedTime();
-    E.hooks.onDamage(P.health / P.maxHealth);
-    if (P.health <= 0) { P.health = 0; P.alive = false; E.die(); }
+    E.hooks.onDamage(hurt.maxHp > 0 ? hurt.hp / hurt.maxHp : 0);
+    if (hurt.dead) { P.alive = false; E.die(); }
   };
   engine.die = function () {
     // To die is to respawn in Hawkins. Death is a door.
@@ -1305,8 +1305,8 @@ export function createEngine(canvas, hooks) {
     recordSoulArrival({ kind: 'user', origin: 'hawkins', diedAt: Date.now() });
     E.hooks.feed('death is a door. you walked back through.');
     P.pos.set(0, 0, 420); P.yaw = Math.PI; P.pitch = 0;
-    P.health = P.maxHealth; P.ammo = P.magSize; P.reloading = false;
-    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('olympus:vitals-respawn'));
+    vitalsRespawn(); // universal pool refilled (health + shield)
+    P.ammo = P.magSize; P.reloading = false;
     P.alive = true; P.lastRegen = E.clock.getElapsedTime();
     if (E.bike && E.bike.mounted) {
       E.bike.mounted = false;
@@ -1592,9 +1592,18 @@ export function createEngine(canvas, hooks) {
       if (tr.mesh.position.distanceTo(P.pos) < 14) E.collectTrace(tr);
     }
     if (P.fireCooldown > 0) P.fireCooldown -= dt;
-    if (P.health < P.maxHealth && t - P.lastRegen > 6) {
-      P.health = Math.min(P.maxHealth, P.health + 4 * dt);
-      E.hooks.onHealth(P.health / P.maxHealth);
+    // Hawkins regen heals the universal pool (accumulated to whole
+    // points so the bridge is not written every frame).
+    if (t - P.lastRegen > 6) {
+      const v = vitalsNow();
+      if (v.hp < v.maxHp) {
+        P.regenAcc = (P.regenAcc || 0) + 4 * dt;
+        if (P.regenAcc >= 1) {
+          const healed = vitalsHeal(P.regenAcc);
+          P.regenAcc = 0;
+          E.hooks.onHealth(healed.maxHp > 0 ? healed.hp / healed.maxHp : 1);
+        }
+      }
     }
 
     // ENDLESS (Wave 4): the ground streams around the player, and

@@ -15,9 +15,12 @@
 // world -> buildWorld(THREE, WORLD, T, opts): walk the blended
 //          biomes, hunt monsters (and be hunted — sight cone,
 //          hearing, proximity, give-up, sanctuary break), heal
-//          +12 per kill, shield at 30 kills, and — once the gate
-//          opens — face Korus on his throne. Death respawns at
-//          The Haven with full HP, kills and shield kept.
+//          the UNIVERSAL pool +12 per kill, universal-shield
+//          refill at 30 kills, and — once the gate opens — face
+//          Korus on his throne. Death respawns the universal
+//          pool and wakes at The Haven, kills kept. No localized
+//          HP/shield anywhere (Merlin, Dec 21 2026); the root
+//          VitalsHud shows the one pool.
 //          Logging off returns the hunter to The Haven next
 //          entry (the realm's return point).
 //
@@ -29,7 +32,7 @@
 // joystick — Map at the far top end of the dock, Strike at the
 // bottom, never next to each other. The user drags the dock to a
 // comfortable spot and the spot persists (localStorage, per user).
-// Health, kills, sanctuary/wilds and the orb tally live in the HUD
+// Kills, sanctuary/wilds and the orb tally live in the HUD
 // row. No one-off floating buttons beyond the dock, the joystick,
 // JUMP, the backpack launcher and the fullscreen orb.
 
@@ -48,7 +51,7 @@ import { HEROES, HERO_ORDER, heroDef, buildHeroFigure } from './characters.js';
 import { MENU_LAYOUT, MAP_LAYOUT, heroOrbFn, clusterOrbFn, missionOrbFn } from './menu-orbs.js';
 import {
   createHunterState, onMonsterKilled, applyDamage, isInBase, canTeleport,
-  SAFE_BASE, PLAYER_MAX_HP, KORUS_POS, damageMonster, MONSTER_TYPES,
+  SAFE_BASE, KORUS_POS, damageMonster, MONSTER_TYPES,
   monsterColliders, ELEMENT_COLORS,
   applyHitSecondary, tickHunterDot, clearHunterSecondaries,
   poolDpsAt, prunePools, activeSecondary, chillFactorFor,
@@ -65,6 +68,7 @@ import {
   SHIELD_RECHARGE_COST, ORB_ELEMENTS,
 } from './elemental-orbs.js';
 import { monsterLifeFor, korusLifeFor } from './operators.js';
+import { vitalsNow, vitalsRefillShield, vitalsRespawn } from '@/lib/vitals/bridge';
 import { recordSoulArrival } from '../../lib/land-of-the-dead/souls.js';
 import { RETICLE_BY_CLASS, equippedDamageForSlot, equippedReticleForSlot, equippedWeaponEntry } from '../../lib/backpack/backpack.js';
 import { boltKindFor, BOLT_STYLE, BOLT_SPEED, BOLT_MAX_LIFE } from './bolt-visual.js';
@@ -257,7 +261,7 @@ export default function HollowEarthPage() {
   const [heroKey, setHeroKey] = useState(() => readProgress().hero);
   const [clusterId, setClusterId] = useState(null);
   const [entry, setEntry] = useState(null); // {kind:'mission',missionId} | {kind:'roam'}
-  const [hud, setHud] = useState({ hp: PLAYER_MAX_HP, shield: 0, kills: 0, inBase: false, sanctuary: null, weapon: 'melee', sense: null, bossHp: null, bossAwake: false, secondary: null });
+  const [hud, setHud] = useState({ kills: 0, inBase: false, sanctuary: null, weapon: 'melee', sense: null, bossHp: null, bossAwake: false, secondary: null });
   const [orbHud, setOrbHud] = useState(null); // orb wallet mirror {orbs, shieldTier, weaponTier} — HUD tally + trade panel
   const [tradeOpen, setTradeOpen] = useState(false); // elemental trade panel — The Haven only
   const [dmgFlash, setDmgFlash] = useState(0);
@@ -490,8 +494,10 @@ export default function HollowEarthPage() {
   /* ELEMENTAL TRADE (Merlin, Nov 16 ~01:52): orbs buy shield
    * tiers/recharge + bolt tiers, at The Haven only. Any-mix
    * costs (acid drains first, poison last — elemental-orbs.js).
-   * The shield charge is applied to the hunter AND the campaign
-   * (data.js owns it); the wallet + tiers persist device-local. */
+   * A shield purchase/recharge refills the UNIVERSAL shield
+   * (Dec 21 2026 — no local charge, no campaign shield field);
+   * with no shield mined yet it charges nothing and says where
+   * shields come from. Wallet + tiers persist device-local. */
   const tradeGuard = () => {
     if (hud.inBase) return true;
     notice('🔮 Trade only at The Haven — sanctuary is where the trade lives.');
@@ -504,37 +510,31 @@ export default function HollowEarthPage() {
   };
   const buyOrbShield = (tier) => {
     if (!tradeGuard()) return;
+    if (vitalsNow().maxShield <= 0) {
+      notice('🛡️ No shield to refill yet — mine a shield upgrade underground in Omega Tower.');
+      return;
+    }
     const prog = orbProgressRef.current || loadOrbProgress();
-    const h = hunterRef.current;
-    const res = buyShieldTier(prog.orbs, prog.shieldTier, tier, h ? h.shield : 0);
+    const res = buyShieldTier(prog.orbs, prog.shieldTier, tier);
     if (!res.ok) {
-      notice(res.reason === 'need-orbs' ? '🔮 Not enough elemental orbs for that shield.' : '🛡️ You already own that shield or better.');
+      notice(res.reason === 'need-orbs' ? '🔮 Not enough elemental orbs for that shield.' : '🛡️ You already own that shield tier or better.');
       return;
     }
     applyOrbProgress({ ...prog, orbs: res.wallet, shieldTier: res.tier });
-    if (h) {
-      h.shield = res.shield;
-      setCampaign((c) => { const nc = DATA.setShield(c, h.shield); DATA.saveCampaign(nc); return nc; });
-      setHud((prev) => ({ ...prev, shield: h.shield }));
-    }
-    notice(`🛡️ ${shieldTierFor(res.tier).label} — shield ${res.shield}.`);
+    const v = vitalsRefillShield();
+    notice(`🛡️ ${shieldTierFor(res.tier).label} — universal shield refilled to ${Math.round(v.shield)}.`);
   };
   const rechargeOrbShield = () => {
     if (!tradeGuard()) return;
     const prog = orbProgressRef.current || loadOrbProgress();
-    const h = hunterRef.current;
-    const res = rechargeShield(prog.orbs, prog.shieldTier, h ? h.shield : 0);
+    const res = rechargeShield(prog.orbs, prog.shieldTier, vitalsNow());
     if (!res.ok) {
-      notice(res.reason === 'need-orbs' ? '🔮 2 orbs to recharge — you do not have them.' : res.reason === 'already-full' ? '🛡️ Shield is already full.' : '🛡️ No bought shield to recharge — buy a tier first.');
+      notice(res.reason === 'need-orbs' ? '🔮 2 orbs to recharge — you do not have them.' : res.reason === 'already-full' ? '🛡️ Shield is already full.' : vitalsNow().maxShield <= 0 ? '🛡️ No shield to recharge yet — mine a shield upgrade underground in Omega Tower.' : '🛡️ No bought shield tier to recharge — buy a tier first.');
       return;
     }
     applyOrbProgress({ ...prog, orbs: res.wallet });
-    if (h) {
-      h.shield = res.shield;
-      setCampaign((c) => { const nc = DATA.setShield(c, h.shield); DATA.saveCampaign(nc); return nc; });
-      setHud((prev) => ({ ...prev, shield: h.shield }));
-    }
-    notice(`🛡️ Shield recharged to ${res.shield}.`);
+    const v = vitalsRefillShield();
+    notice(`🛡️ Universal shield recharged to ${Math.round(v.shield)}.`);
   };
   const buyOrbWeapon = (tier) => {
     if (!tradeGuard()) return;
@@ -628,11 +628,10 @@ export default function HollowEarthPage() {
     const start = DATA.entrySpawn(progress);
     const walker = createWalker({ x: start.x, z: start.z, yaw: Math.PI, pitch: 0 });
     walkerRef.current = walker;
-    const hunter = createHunterState();
-    hunter.hp = hero.maxHp;
+    const hunter = createHunterState(); // kills + secondaries only — no HP/shield pool
     hunter.kills = campaign.kills;
-    hunter.shield = campaign.shield;
     hunterRef.current = hunter;
+    if (vitalsNow().hp <= 0) vitalsRespawn(); // arriving dead respawns the universal pool
     missionKillsRef.current = 0;
     hazardsRef.current = [];
     poolsRef.current = [];
@@ -642,7 +641,7 @@ export default function HollowEarthPage() {
     // not linger into the next hunt. A stale JUMP edge is dropped too.
     weaponRef.current = 'melee';
     jumpRef.current = false;
-    setHud({ hp: hero.maxHp, shield: campaign.shield, kills: campaign.kills, inBase: false, sanctuary: null, weapon: 'melee', sense: null, bossHp: null, bossAwake: false, secondary: null });
+    setHud({ kills: campaign.kills, inBase: false, sanctuary: null, weapon: 'melee', sense: null, bossHp: null, bossAwake: false, secondary: null });
     // Elemental orbs: the wallet + tiers load device-local on
     // entry (the field drops start empty each entry — uncollected
     // drops do not survive leaving the world).
@@ -756,8 +755,9 @@ export default function HollowEarthPage() {
     };
 
     // Shared hunter-damage path: monster hits, Korus hits and
-    // lightning aura-strikes all land here — shield absorbs
-    // first, the rest hits HP, death respawns at The Haven.
+    // lightning aura-strikes all land here — the UNIVERSAL
+    // shield absorbs first, the rest hits universal HP, death
+    // respawns the pool and wakes at The Haven.
     // Returns true when the strike must NOT light a burn
     // (already dead, sanctuary, or slain by this hit), false
     // when the hunter took the hit and lives.
@@ -768,24 +768,23 @@ export default function HollowEarthPage() {
     // fight even though its ring is a sanctuary.
     const damageHunter = (dmg, element, eventKind = 'hit', from = null) => {
       const h = hunterRef.current;
-      if (!h || h.hp <= 0) return true;
+      if (!h || vitalsNow().hp <= 0) return true;
       if (from !== 'korus' && inSanctuaryAt(walker.pos.x, walker.pos.z)) return true; // sanctuary: no damage lands
-      const res = applyDamage(h, dmg);
+      const res = applyDamage(h, dmg); // universal pool, shield-first
       if (res.hpLost > 0) flashDamage();
-      if (res.absorbed > 0) notice(`🛡️ Shield absorbed ${res.absorbed} damage${res.shieldBroken ? ' — shield broken!' : ''}.`);
-      setCampaign((c) => { const nc = DATA.setShield(c, h.shield); DATA.saveCampaign(nc); return nc; });
-      if (h.hp <= 0) {
-        // Death respawns at The Haven, full HP, kills + shield kept.
+      if (res.absorbed > 0) notice(`🛡️ Shield absorbed ${Math.round(res.absorbed)} damage${res.shieldBroken ? ' — shield broken!' : ''}.`);
+      if (res.dead) {
+        // Death respawns the universal pool at The Haven, kills kept.
         // The mount stays where it fell — dismount first, or the
         // rider would respawn still sitting on it.
         if (rideApiRef.current) rideApiRef.current.dismount();
         if (speederApiRef.current) speederApiRef.current.dismount();
         respawnAtBase();
-        h.hp = hero.maxHp;
+        vitalsRespawn();
         clearSecondaries();
-        notice('💀 Slain — you wake at The Haven, whole. Your kills and shield remain.');
+        notice('💀 Slain — you wake at The Haven, whole. Your kills remain.');
         recordSoulArrival({ kind: 'user', origin: 'hollow-earth', diedAt: Date.now() });
-        setHud((prev) => ({ ...prev, hp: h.hp, shield: h.shield, secondary: null }));
+        setHud((prev) => ({ ...prev, secondary: null }));
         return true;
       }
       // WS6: the hit's element lights its secondary (R1–R7) —
@@ -796,7 +795,6 @@ export default function HollowEarthPage() {
         const sec = applyHitSecondary(h, element, eventKind, Date.now());
         if (sec && sec.kind === 'pool') createPool(walker.pos.x, walker.pos.z);
       }
-      setHud((prev) => ({ ...prev, hp: h.hp, shield: h.shield }));
       return false;
     };
 
@@ -1224,18 +1222,18 @@ export default function HollowEarthPage() {
         if (world.setOrbDrops) world.setOrbDrops(orbDropsRef.current);
       }
       const h = hunterRef.current;
-      const res = onMonsterKilled(h);
+      const res = onMonsterKilled(h); // heals + shield-refills the universal pool
       missionKillsRef.current += 1;
-      if (res.shieldGranted) notice(`🛡️ SHIELD GAINED — 30 kills! It absorbs 50 damage until broken.`);
-      else if (res.heal > 0) notice(`❤️ +${res.heal} health for the kill.`);
+      if (res.shieldGranted) notice(`🛡️ SHIELD REFILLED — 30 kills! Your universal shield is full.`);
+      else if (res.shieldMilestone && res.maxShield <= 0) notice('🛡️ 30 kills — no shield to refill yet: mine a shield upgrade underground in Omega Tower.');
+      else if (res.heal > 0) notice(`❤️ +${Math.round(res.heal)} health for the kill.`);
       else notice(monsterLifeFor(m, Date.now()).line);
       setCampaign((c) => {
-        let nc = DATA.recordKill(c);
-        nc = DATA.setShield(nc, h.shield);
+        const nc = DATA.recordKill(c);
         DATA.saveCampaign(nc);
         return nc;
       });
-      setHud((prev) => ({ ...prev, hp: h.hp, shield: h.shield, kills: h.kills }));
+      setHud((prev) => ({ ...prev, kills: h.kills }));
     }
 
     function attack() {
@@ -1677,15 +1675,14 @@ export default function HollowEarthPage() {
         const d = Math.hypot(walker.pos.x - hz.x, walker.pos.z - hz.z);
         if (d <= hz.radius && !inSanctuaryAt(walker.pos.x, walker.pos.z)) {
           const h = hunterRef.current;
-          if (h && h.hp > 0) {
+          if (h && vitalsNow().hp > 0) {
             const res = applyDamage(h, hz.dmg);
             if (res.hpLost > 0) flashDamage();
-            setHud((prev) => ({ ...prev, hp: h.hp, shield: h.shield }));
-            if (h.hp <= 0) {
+            if (res.dead) {
               if (rideApiRef.current) rideApiRef.current.dismount();
               if (speederApiRef.current) speederApiRef.current.dismount();
               respawnAtBase();
-              h.hp = hero.maxHp;
+              vitalsRespawn();
               clearSecondaries();
               notice('💀 Slain — you wake at The Haven, whole.');
               recordSoulArrival({ kind: 'user', origin: 'hollow-earth', diedAt: Date.now() });
@@ -1703,21 +1700,20 @@ export default function HollowEarthPage() {
       // lightning aura burn / poison venom / frost chip, higher
       // dps wins) and the acid pools tick here on the existing
       // frame loop, beside the hazard resolution — no second
-      // loop. The shield absorbs first, like every other damage
+      // loop. The universal shield absorbs first, like every damage
       // source; inside The Haven the timers count down but deal
       // no damage (R4 — no instant cleanse).
       const hb = hunterRef.current;
-      if (hb && hb.dotRemainingS > 0 && hb.hp > 0) {
+      if (hb && hb.dotRemainingS > 0 && vitalsNow().hp > 0) {
         const dotDmg = tickHunterDot(hb, dt);
         if (dotDmg > 0 && !inSanctuaryAt(walker.pos.x, walker.pos.z)) {
           const res = applyDamage(hb, dotDmg);
           if (res.hpLost > 0) flashDamage();
-          setHud((prev) => ({ ...prev, hp: hb.hp, shield: hb.shield }));
-          if (hb.hp <= 0) {
+          if (res.dead) {
             if (rideApiRef.current) rideApiRef.current.dismount();
             if (speederApiRef.current) speederApiRef.current.dismount();
             respawnAtBase();
-            hb.hp = hero.maxHp;
+            vitalsRespawn();
             clearSecondaries();
             notice('💀 Slain — you wake at The Haven, whole.');
             recordSoulArrival({ kind: 'user', origin: 'hollow-earth', diedAt: Date.now() });
@@ -1739,15 +1735,14 @@ export default function HollowEarthPage() {
         poolsRef.current = live;
         const poolDps = poolDpsAt(live, walker.pos.x, walker.pos.z, nowMs);
         const hp2 = hunterRef.current;
-        if (poolDps > 0 && hp2 && hp2.hp > 0 && !inSanctuaryAt(walker.pos.x, walker.pos.z)) {
+        if (poolDps > 0 && hp2 && vitalsNow().hp > 0 && !inSanctuaryAt(walker.pos.x, walker.pos.z)) {
           const res = applyDamage(hp2, poolDps * dt);
           if (res.hpLost > 0) flashDamage();
-          setHud((prev) => ({ ...prev, hp: hp2.hp, shield: hp2.shield }));
-          if (hp2.hp <= 0) {
+          if (res.dead) {
             if (rideApiRef.current) rideApiRef.current.dismount();
             if (speederApiRef.current) speederApiRef.current.dismount();
             respawnAtBase();
-            hp2.hp = hero.maxHp;
+            vitalsRespawn();
             clearSecondaries();
             notice('💀 Slain — you wake at The Haven, whole.');
             recordSoulArrival({ kind: 'user', origin: 'hollow-earth', diedAt: Date.now() });
@@ -1831,8 +1826,6 @@ export default function HollowEarthPage() {
         lastSanctuary = sanctuaryNow;
         setHud((prev) => ({
           ...prev,
-          hp: h ? h.hp : prev.hp,
-          shield: h ? h.shield : prev.shield,
           kills: h ? h.kills : prev.kills,
           inBase: isInBase(walker.pos.x, walker.pos.z),
           // Phase 2c: the HUD names the sanctuary the hunter
@@ -1942,7 +1935,7 @@ export default function HollowEarthPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, clusterId]);
 
-  const killsToShield = hud.shield > 0 ? 0 : (30 - (hud.kills % 30)) % 30 || 30;
+  const killsToShield = (30 - (hud.kills % 30)) % 30 || 30; // kills to the next universal-shield refill
 
   if (mode === 'menu') {
     // THE CONCOURSE ENTRY: intro + character selection first.
@@ -2004,7 +1997,7 @@ export default function HollowEarthPage() {
           </div>
           <div style={{ marginTop: 6, padding: '0.45rem 0.6rem', borderRadius: 10, border: `1px solid ${GOLD}`, background: 'rgba(216,178,92,0.12)', textAlign: 'left' }}>
             <div style={{ fontWeight: 700, fontSize: 13, lineHeight: 1.2 }}>{hero.name} <span style={{ opacity: 0.6, fontWeight: 400 }}>· {hero.realm}</span></div>
-            <div style={{ fontSize: 12, lineHeight: 1.25, opacity: 0.85, marginTop: 2 }}>❤️ {hero.maxHp} · {hero.meleeLabel} {hero.meleeDmg} · {hero.rangedLabel} {hero.ranged.dmg} @ {hero.ranged.range} m{hero.sense ? ' · 🔍 Tracking sense' : ''}</div>
+            <div style={{ fontSize: 12, lineHeight: 1.25, opacity: 0.85, marginTop: 2 }}>{hero.meleeLabel} {hero.meleeDmg} · {hero.rangedLabel} {hero.ranged.dmg} @ {hero.ranged.range} m{hero.sense ? ' · 🔍 Tracking sense' : ''}</div>
             <div style={{ fontSize: 12, lineHeight: 1.25, opacity: 0.7, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{hero.blurb}</div>
             {hero.trait && <div style={{ fontSize: 12, lineHeight: 1.25, color: GOLD, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{hero.trait}</div>}
           </div>
@@ -2050,9 +2043,9 @@ export default function HollowEarthPage() {
             </OrbButton>
           </div>
           <h1 style={{ color: GOLD, fontSize: 18, lineHeight: 1.15, margin: '0.1rem 0' }}>Olympian Monsterverse</h1>
-          <p style={{ opacity: 0.8, fontSize: 12, lineHeight: 1.25, margin: 0 }}>Entering as <b>{hero.name}</b> · ❤️ {hero.maxHp} · {hero.meleeLabel} {hero.meleeDmg}</p>
+          <p style={{ opacity: 0.8, fontSize: 12, lineHeight: 1.25, margin: 0 }}>Entering as <b>{hero.name}</b> · {hero.meleeLabel} {hero.meleeDmg}</p>
           <div style={{ border: '1px solid rgba(216,178,92,0.5)', borderRadius: 10, padding: '0.3rem 0.6rem', margin: '0 0 0.5rem', background: 'rgba(216,178,92,0.08)', fontSize: 13, lineHeight: 1.2 }}>
-            <div style={{ fontWeight: 700 }}>🏆 Campaign — {campaign.kills} kills{campaign.shield > 0 ? ` · 🛡️ Shield ${campaign.shield}` : ''}</div>
+            <div style={{ fontWeight: 700 }}>🏆 Campaign — {campaign.kills} kills</div>
             <div style={{ marginTop: 2 }}>
               {campaign.korusDone ? '👑 Korus has fallen. The throne is silent.'
                 : gp.remaining === 0 ? '👑 The gate is OPEN — Korus waits on his throne.'
@@ -2178,7 +2171,7 @@ export default function HollowEarthPage() {
       </div>
       {/* Damage flash: red vignette pulse when the hunter loses HP */}
       <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', background: 'radial-gradient(ellipse at center, transparent 42%, rgba(255,30,30,0.55) 100%)', opacity: dmgFlash ? 0.9 : 0, transition: 'opacity 0.28s' }} />
-      {/* HUD: health / shield / kills / sense / boss / toast — one
+      {/* HUD: kills / sense / boss / toast — one
           column in flow, so the pills can never stack over each
           other or over the sense pill on a notched phone. The
           old absolute sense pill at a fixed 3.2rem landed
@@ -2191,11 +2184,10 @@ export default function HollowEarthPage() {
           <OrbButton href="/" fn="back-to-hub" size={44} accent={GOLD} ariaLabel="Back to hub" title="Back to hub" style={{ pointerEvents: 'auto' }}>
             <OrbLabel>HUB</OrbLabel>
           </OrbButton>
+          {/* No health/shield pill: the root VitalsHud shows the
+              universal pools everywhere (Dec 21 2026). */}
           <span style={{ background: 'rgba(0,0,0,0.55)', borderRadius: 999, padding: '0.3rem 0.8rem', color: '#fff', fontSize: 14 }}>
-            ❤️ {Math.round(hud.hp)}/{hero.maxHp}{hud.shield > 0 ? ` · 🛡️ ${hud.shield}` : ''}
-          </span>
-          <span style={{ background: 'rgba(0,0,0,0.55)', borderRadius: 999, padding: '0.3rem 0.8rem', color: '#fff', fontSize: 14 }}>
-            ☠️ {hud.kills} kills{hud.shield <= 0 ? ` · shield in ${killsToShield}` : ''}
+            ☠️ {hud.kills} kills · shield refill in {killsToShield}
           </span>
           {/* Elemental orb tally (Merlin, Nov 16 ~01:52): counts per
               element, same HUD row as kills/shield. Nonzero
@@ -2319,10 +2311,10 @@ export default function HollowEarthPage() {
             <p style={{ margin: '0 0 1rem', fontSize: 14, opacity: 0.85 }}>
               Wallet: {Object.values(ORB_ELEMENTS).map((o) => `${o.icon} ${orbHud.orbs[o.element] || 0}`).join(' · ')} — {totalOrbs(orbHud.orbs)} total
             </p>
-            <h3 style={{ color: GOLD, margin: '0 0 0.5rem', fontSize: 15 }}>🛡️ Shield — owned tier {orbHud.shieldTier} · charge {hud.shield}</h3>
+            <h3 style={{ color: GOLD, margin: '0 0 0.5rem', fontSize: 15 }}>🛡️ Shield — owned tier {orbHud.shieldTier} · refills your universal shield</h3>
             {SHIELD_TIERS.filter((t) => t.tier > 0).map((t) => (
               <div key={t.tier} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
-                <span style={{ fontSize: 14 }}>{t.label} — absorbs {t.max}</span>
+                <span style={{ fontSize: 14 }}>{t.label} — refill universal shield</span>
                 <OrbButton fn="buy-shield" accent={GOLD} disabled={orbHud.shieldTier >= t.tier} onClick={() => buyOrbShield(t.tier)} ariaLabel={orbHud.shieldTier >= t.tier ? `${t.label} shield — owned` : `Buy ${t.label} shield — ${t.cost} orbs`}>
                   <OrbLabel>{orbHud.shieldTier >= t.tier ? 'OWNED' : `BUY ${t.cost}`}</OrbLabel>
                 </OrbButton>
@@ -2330,7 +2322,7 @@ export default function HollowEarthPage() {
             ))}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 16 }}>
               <span style={{ fontSize: 14 }}>Recharge shield to full</span>
-              <OrbButton fn="recharge" accent={GOLD} disabled={orbHud.shieldTier <= 0 || hud.shield >= shieldTierFor(orbHud.shieldTier).max} onClick={rechargeOrbShield} ariaLabel={`Recharge shield — ${SHIELD_RECHARGE_COST} orbs`}>
+              <OrbButton fn="recharge" accent={GOLD} disabled={orbHud.shieldTier <= 0} onClick={rechargeOrbShield} ariaLabel={`Recharge shield — ${SHIELD_RECHARGE_COST} orbs`}>
                 <OrbLabel>BUY {SHIELD_RECHARGE_COST}</OrbLabel>
               </OrbButton>
             </div>
@@ -2360,7 +2352,7 @@ export default function HollowEarthPage() {
                 );
               })}
             </div>
-            <p style={{ fontSize: 12, opacity: 0.7, margin: '0.75rem 0 1rem' }}>Any orbs pay — acid first, poison last. The 30-kill shield is separate and cannot be recharged here.</p>
+            <p style={{ fontSize: 12, opacity: 0.7, margin: '0.75rem 0 1rem' }}>Any orbs pay — acid first, poison last. Shield tiers refill your universal shield; capacity comes from mining shield upgrades underground in Omega Tower.</p>
             <div style={{ display: 'flex', justifyContent: 'center' }}>
               <OrbButton fn="close" accent={GOLD} onClick={() => setTradeOpen(false)} ariaLabel="Close trade">
                 <OrbLabel>CLOSE</OrbLabel>

@@ -44,7 +44,6 @@ import {
 import {
   DIALOGUE,
   PLAYER_MOVES,
-  PLAYER_MAX_HP,
   RIDER_LOSE_LINE,
   RIDER_MAX_HP,
   RIDER_WIN_LINE,
@@ -936,15 +935,6 @@ export default function GhostRiderPage() {
         {battle && (
           <div className="pointer-events-auto mt-3 w-full max-w-md rounded-2xl border border-red-400/40 bg-black/70 px-4 py-3 text-left">
             <p className="text-center text-sm font-bold tracking-widest text-red-200">THE FIGHT — TURN {battle.turn}</p>
-            <div className="mt-3">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-white">You</span>
-                <span className="text-stone-300">{battle.playerHp} / {PLAYER_MAX_HP}</span>
-              </div>
-              <div className="mt-1 h-3 overflow-hidden rounded-full bg-white/15">
-                <div className="h-full rounded-full bg-emerald-400" style={{ width: `${hpFraction(battle.playerHp, PLAYER_MAX_HP) * 100}%` }} />
-              </div>
-            </div>
             <div className="mt-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-orange-200">The Ghost Rider</span>

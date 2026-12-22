@@ -196,7 +196,7 @@ export default function StatueOfLibertyPage() {
             />
           );
         })}
-        {POIS.map((poi) => {
+        {infoOpen && POIS.map((poi) => {
           const p = toMinimap(poi.x, poi.z);
           return (
             <g key={poi.id}>

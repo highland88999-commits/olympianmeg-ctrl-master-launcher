@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { guardCanvasContext } from '../../lib/scene-context-guard.js';
+import { vitalsNow, vitalsDamage, vitalsRespawn } from '../../lib/vitals/bridge.js';
 import { firstConnectedPad, isButtonPressed, GAMEPAD_BUTTONS } from '../../lib/gamepad.js';
 import {
   WEAPONS,
@@ -696,7 +697,6 @@ function createEngine(canvas, cfg, cb) {
     grounded: true,
     yaw: 0, // face north (-z), toward the enemy side
     pitch: 0,
-    hp: 100,
     alive: true,
     respawnT: 0,
     protectT: 0,
@@ -1188,15 +1188,13 @@ function createEngine(canvas, cfg, cb) {
         new THREE.Vector3(target.pos.x, 1.2, target.pos.z),
         0xff6666
       );
-      player.hp -= res.damage;
-      // Universal vitals mirror (Merlin Dec 21): shield first.
-      window.dispatchEvent(new CustomEvent('olympus:vitals-damage', { detail: { amount: res.damage } }));
+      // Universal vitals only (Merlin Dec 21): shield first, no local pool.
+      const hurt = vitalsDamage(res.damage);
       fx.hit(); // central FX: dull thud + medium buzz for damage taken
       if (!reduced) player.shake = Math.min(1, player.shake + 0.5);
       const ang = Math.atan2(bot.pos.x - player.pos.x, bot.pos.z - player.pos.z);
       cb.damageDir(ang - player.yaw);
-      if (player.hp <= 0) {
-        player.hp = 0;
+      if (hurt.dead) {
         player.alive = false;
         fx.death(); // central FX: descending tone + long rumble
         player.deaths += 1;
@@ -1247,16 +1245,14 @@ function createEngine(canvas, cfg, cb) {
     if (!res.hit) return; // whiff — the swing sound is the only tell
     if (target.id === 'player') {
       if (!player.alive || player.protectT > 0) return;
-      player.hp -= res.damage;
-      // Universal vitals mirror (Merlin Dec 21): shield first.
-      window.dispatchEvent(new CustomEvent('olympus:vitals-damage', { detail: { amount: res.damage } }));
+      // Universal vitals only (Merlin Dec 21): shield first, no local pool.
+      const hurt = vitalsDamage(res.damage);
       fx.hit(); // central FX: dull thud + medium buzz for damage taken
       if (!reduced) player.shake = Math.min(1, player.shake + 0.5);
       const ang = Math.atan2(bot.pos.x - player.pos.x, bot.pos.z - player.pos.z);
       cb.damageDir(ang - player.yaw);
       sfx(KNIFE_HIT_ID, playerPos());
-      if (player.hp <= 0) {
-        player.hp = 0;
+      if (hurt.dead) {
         player.alive = false;
         fx.death(); // central FX: descending tone + long rumble
         player.deaths += 1;
@@ -1312,7 +1308,7 @@ function createEngine(canvas, cfg, cb) {
     player.pos.set(s.x, EYE, s.z);
     player.vel.set(0, 0, 0);
     player.vy = 0;
-    player.hp = 100;
+    vitalsRespawn(); // universal pool refilled (health + shield)
     player.alive = true;
     player.protectT = 2;
     const w = weaponByKey(player.weaponKey);
@@ -1368,7 +1364,8 @@ function createEngine(canvas, cfg, cb) {
   function snapshotHud() {
     const w = weaponByKey(player.weaponKey);
     return {
-      hp: Math.ceil(player.hp),
+      hp: Math.ceil(vitalsNow().hp),
+      maxHp: vitalsNow().maxHp,
       alive: player.alive,
       respawnIn: Math.ceil(player.respawnT),
       protected: player.protectT > 0,
@@ -2350,7 +2347,7 @@ export default function EnyoPage() {
           )}
 
           {/* low-health vignette */}
-          {hud.hp <= 35 && hud.alive && !reduced && (
+          {hud.maxHp > 0 && hud.hp / hud.maxHp <= 0.35 && hud.alive && !reduced && (
             <div
               className="absolute inset-0 pointer-events-none"
               style={{ background: 'radial-gradient(ellipse at center, transparent 55%, rgba(220,38,38,0.45) 100%)' }}
@@ -2405,15 +2402,8 @@ export default function EnyoPage() {
               readouts at 7.25rem (bottom edge 116px, 12px clear of the
               dock). The Concourse orb lifts clear of the column instead
               (see 'olympus:enyo-orbs' below). */}
-          {/* health */}
+          {/* score readout (health bar is the root universal VitalsHud) */}
           <div className="absolute left-4 bottom-[calc(7.25rem+env(safe-area-inset-bottom))] pointer-events-none">
-            <div className="text-[10px] tracking-[0.3em] uppercase text-neutral-400 mb-1">Health</div>
-            <div className="w-44 sm:w-56 h-3 rounded-lg bg-white/10 overflow-hidden">
-              <div
-                className={`h-full rounded-lg transition-all ${hud.hp > 50 ? 'bg-emerald-400' : hud.hp > 25 ? 'bg-amber-400' : 'bg-red-500'}`}
-                style={{ width: `${Math.max(0, hud.hp)}%` }}
-              />
-            </div>
             <div className="text-[11px] text-neutral-400 mt-1 tabular-nums">
               K {hud.kills} · D {hud.deaths}
             </div>

@@ -38,6 +38,8 @@ import { loadSoulControlState, saveSoulControlState, furyFor } from '@/lib/soul-
 import { dispatchMurderDrones } from '@/lib/soul-control/dispatch';
 import { recordSoulArrival } from '@/lib/land-of-the-dead/souls';
 import { damageDragonSentinel } from '@/lib/sentinels/dragon-sentinels';
+import { creatureVitalsFor, damageCreature, respawnCreature } from '@/lib/combat/creature-vitals';
+import { texturePath } from '@/lib/textures/catalog';
 
 // APHRODITE light touch (per directive): icon glyphs on the page-level
 // buttons + shared panel texture on the two modal panels. Nothing structural.
@@ -245,11 +247,13 @@ export default function OmegaTower() {
     const combatVisualRef = useRef({ on: false, weaponClass: 'unarmed', strikeAt: 0, limb: null });
     const comboRef = useRef({ streak: 0, lastHitAt: 0 });
     const [comboHud, setComboHud] = useState(null);
-    const [dummies, setDummies] = useState([
-        { id: 'sentinel-1', pos: [6, -478.3, 132], hp: 60, maxHp: 60 },
-        { id: 'sentinel-2', pos: [-6, -478.3, 128], hp: 60, maxHp: 60 },
-        { id: 'sentinel-3', pos: [10, -478.3, 118], hp: 80, maxHp: 80 },
-    ]);
+    // Training creatures are actual Hawkins Demogorgons (Merlin
+    // Dec 21), creature-law pools, respawn 20 s after death.
+    const [dummies, setDummies] = useState(() => [
+        { id: 'demogorgon-1', pos: [6, -478.3, 132] },
+        { id: 'demogorgon-2', pos: [-6, -478.3, 128] },
+        { id: 'demogorgon-3', pos: [10, -478.3, 118] },
+    ].map((d) => ({ ...d, name: 'Demogorgon', ...creatureVitalsFor({ species: 'demogorgon' }), respawnAt: 0 })));
     const dummiesRef = useRef(dummies); dummiesRef.current = dummies;
     const [strikeEffects, setStrikeEffects] = useState([]);
     const fxSeq = useRef(0);
@@ -326,9 +330,14 @@ export default function OmegaTower() {
                 label = handling.teach;
                 setComboHud(label);
             }
-            const killed = best.d.hp - damage <= 0;
-            setDummies((prev) => prev.map((d) => d.id === best.d.id
-                ? { ...d, hp: killed ? d.maxHp : d.hp - damage } : d));
+            const verdict = damageCreature(best.d, damage); // shield first
+            const killed = verdict.dead;
+            if (killed) {
+                recordSoulArrival({ kind: 'demogorgon', name: 'Demogorgon', origin: 'skyscraper', diedAt: Date.now() });
+                setTimeout(() => setDummies((prev) => prev.map((d) => d.id === best.d.id
+                    ? { ...d, ...respawnCreature({ ...d }) } : d)), 20000);
+            }
+            setDummies((prev) => prev.map((d) => d.id === best.d.id ? { ...best.d } : d));
             pushFx({ from, to: [best.d.pos[0], best.d.pos[1] + 1.4, best.d.pos[2]], boom, color: boom ? '#ffb35c' : '#ffd76a' });
             combatVisualRef.current = { on: true, weaponClass: handling.weaponClass, strikeAt: Date.now(), limb };
             return { hit: true, damage, killed };
@@ -482,7 +491,7 @@ export default function OmegaTower() {
                 shared ControlsCore owns the fixed stick now. */}
 
             {!user && hasEntered && (
-                <div style={{ position: 'absolute', top: '84px', right: '14px', zIndex: 8000, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                <div style={{ position: 'absolute', top: '14px', right: '82px', zIndex: 8000, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
                     <button aria-label="System login" onClick={() => setShowAuthModal(true)} style={{ width: 56, height: 56, borderRadius: '50%', background: 'rgba(0, 255, 255, 0.15)', border: '2px solid #00ffff', color: '#00ffff', cursor: 'pointer', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><AphroIcon name="user" size={20} /></button>
                     <span style={{ color: '#00ffff', fontSize: 9, fontWeight: 'bold', letterSpacing: '1px', textShadow: '1px 1px 0 #000' }}>LOGIN</span>
                 </div>
@@ -492,18 +501,40 @@ export default function OmegaTower() {
                 your profile character, then to Neo, the world's
                 main character; the wireframe capsule is the native
                 body when a model fails to load */}
+            {/* Left column (Merlin Dec 21 exact HUD): MESSAGE with the
+                Omega seal wrap top, DIRECTORY above CHARACTER, same
+                56 size evenly spaced; NEXUS bottom-left. Right top:
+                PACK, JUMP under it, ATTACK under those. */}
+            {hasEntered && (
+                <div style={{ position: 'absolute', top: 118, left: 14, zIndex: 8000 }}>
+                    <OrbButton accent="#d4af37" size={56} art={texturePath('omega-letter')}
+                        ariaLabel="Messages — Omega Comms"
+                        onClick={() => window.location.assign('/omega-comms')}>
+                        <OrbLabel>MESSAGE</OrbLabel>
+                    </OrbButton>
+                </div>
+            )}
+            {hasEntered && animState !== 'DRIVING' && (
+                <div style={{ position: 'absolute', top: 186, right: 14, zIndex: 8000 }}>
+                    <OrbButton fn="jump" accent="#00f0ff" size={56} ariaLabel="Jump"
+                        onPointerDown={() => { jumpRef.current = true; }}
+                        onClick={(e) => e.preventDefault()}>
+                        <OrbLabel>JUMP</OrbLabel>
+                    </OrbButton>
+                </div>
+            )}
             {hasEntered && (
                 <CharacterPicker
                     surface="skyscraper"
                     accent="#00f0ff"
                     variant="orb"
                     onPick={setWalkerPick}
-                    style={{ top: '124px', left: '14px', zIndex: 8000 }}
+                    style={{ top: '254px', left: '14px', zIndex: 8000 }}
                 />
             )}
             
             {isGhostMode && (
-                <div style={{ position: 'absolute', top: '124px', left: '86px', zIndex: 8000 }}>
+                <div style={{ position: 'absolute', top: '254px', left: '82px', zIndex: 8000 }}>
                     <OrbButton fn="ghost" accent="#ff0044" size={56} active ariaLabel="Exit ghost protocol" onClick={() => setIsGhostMode(false)}>
                         <OrbLabel>GHOST</OrbLabel>
                     </OrbButton>
@@ -520,7 +551,7 @@ export default function OmegaTower() {
                 bottom-centre at 150 px — clear of the fixed stick
                 (its top edge sits at bottom 138). */}
             {tunnelMode && (
-                <div role="status" style={{ position: 'absolute', top: '54px', left: '50%', transform: 'translateX(-50%)', zIndex: 8000, background: 'rgba(0,0,0,0.72)', border: '1px solid #00f0ff', borderRadius: 999, padding: '7px 16px', color: '#00f0ff', fontSize: 12, fontWeight: 'bold', letterSpacing: '2px', pointerEvents: 'none', whiteSpace: 'nowrap' }}>
+                <div role="status" style={{ position: 'absolute', top: '172px', left: '50%', transform: 'translateX(-50%)', zIndex: 8000, background: 'rgba(0,0,0,0.72)', border: '1px solid #00f0ff', borderRadius: 999, padding: '7px 16px', color: '#00f0ff', fontSize: 12, fontWeight: 'bold', letterSpacing: '2px', pointerEvents: 'none', whiteSpace: 'nowrap' }}>
                     TUNNEL · {tunnelMode === 'inside' ? 'INSIDE' : 'OUTSIDE'}
                 </div>
             )}
@@ -553,9 +584,8 @@ export default function OmegaTower() {
                     world="skyscraper"
                     accent="#00f0ff"
                     onMove={(x, y) => { joyRef.current = { x, y }; }}
-                    onJump={animState === 'DRIVING' ? undefined : () => { jumpRef.current = true; }}
+                    onJump={undefined}
                     columnBottom={96}
-                    hint="Drag to look • Ride the lightcycle"
                     fullscreen={isFullscreen}
                     onToggleFullscreen={toggleFullscreen}
                 >
@@ -573,7 +603,7 @@ export default function OmegaTower() {
             )}
 
             {hasEntered && (
-                <div style={{ position: 'absolute', right: 14, bottom: 'calc(228px + env(safe-area-inset-bottom))', zIndex: 8000 }}>
+                <div style={{ position: 'absolute', right: 14, top: 118, zIndex: 8000 }}>
                     <BackpackHud realm="skyscraper" realmLabel="the Omega Tower" combatApplies docked
                         onDinoSummon={joinCompanion} onDinoRecall={dismissCompanion}
                         onOpenChange={setIsBackpackOpen} />
@@ -679,7 +709,7 @@ export default function OmegaTower() {
             )}
 
             {(ssState.active || ssToast || comboHud || jumpStreak > 0 || redState.red) && (
-                <div role="status" style={{ position: 'absolute', top: '104px', left: '50%', transform: 'translateX(-50%)', zIndex: 8000, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, pointerEvents: 'none', maxWidth: '92vw' }}>
+                <div role="status" style={{ position: 'absolute', top: '172px', left: '50%', transform: 'translateX(-50%)', zIndex: 8000, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, pointerEvents: 'none', maxWidth: '92vw' }}>
                     {ssState.active && <div style={{ background: 'rgba(40,26,0,0.85)', border: '1px solid #ffd76a', borderRadius: 999, padding: '7px 16px', color: '#ffd76a', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap' }}>SUPER SPEED 20x · {Math.ceil(ssState.chargeMs / 1000)}s{ssState.charges > 0 ? ` · ×${ssState.charges} held` : ''}</div>}
                     {redState.red && <div style={{ background: 'rgba(50,0,0,0.85)', border: '1px solid #ff1a1a', borderRadius: 999, padding: '7px 16px', color: '#ffb3b3', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap' }}>LIGHTCYCLE RED · {formatRedTimer(redState.remainingMs)}</div>}
                     {ssToast && <div style={{ background: 'rgba(40,26,0,0.85)', border: '1px solid #ffd76a', borderRadius: 999, padding: '7px 16px', color: '#fff3c4', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, maxWidth: '92vw', textAlign: 'center' }}>{ssToast}</div>}
@@ -688,7 +718,7 @@ export default function OmegaTower() {
                 </div>
             )}
             {furyHunt && furyBanner && (
-                <div role="alert" style={{ position: 'absolute', top: '54px', left: '50%', transform: 'translateX(-50%)', zIndex: 8100, background: 'rgba(40,4,0,0.9)', border: '1px solid #ff5a1e', borderRadius: 999, padding: '7px 16px', color: '#ffb37a', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, pointerEvents: 'none', maxWidth: '92vw', textAlign: 'center' }}>
+                <div role="alert" style={{ position: 'absolute', top: '172px', left: '50%', transform: 'translateX(-50%)', zIndex: 8100, background: 'rgba(40,4,0,0.9)', border: '1px solid #ff5a1e', borderRadius: 999, padding: '7px 16px', color: '#ffb37a', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, pointerEvents: 'none', maxWidth: '92vw', textAlign: 'center' }}>
                     {furyBanner}
                 </div>
             )}

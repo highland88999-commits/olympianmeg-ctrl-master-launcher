@@ -20,9 +20,10 @@ import {
   spawnPoint, auraRingPoints, moveOnSphere, dirAt,
 } from '@/lib/jupiter2/planet';
 import {
-  AURA_R_M, WALKER_MAX_HP, createVictimState, applyStrike, burnTick,
-  strikeDue, lightningColorFor,
+  AURA_R_M, applyStrike, burnTick,
+  strikeDue, lightningColorFor, BURN_HIT_DMG, BURN_DPS, BURN_SECONDS,
 } from '@/lib/lightning-aura';
+import { vitalsDamage, vitalsNow, vitalsRespawn } from '@/lib/vitals/bridge';
 import {
   LIGHTNING_MONSTER_MODELS, DEMOBAT_MODEL_ID, DEMOBAT_HEIGHT_M, modelUrlFor,
 } from '@/lib/jupiter2/models';
@@ -72,10 +73,9 @@ import { armOblivion, grantDragonKill, fetchOblivionState, setWitnessFlag } from
 // into the brain tick, the speeder and the HUD.
 import {
   ORB_ELEMENTS, createOrbDrop, pruneOrbs, collectOrbs,
-  totalOrbs, addOrb, spendOrbs,
-  SHIELD_TIERS, SHIELD_RECHARGE_COST, shieldTierFor, buyShieldTier,
+  totalOrbs, addOrb,
   BLASTER_TIERS, BLASTER_CONE_DEG, blasterTierFor, blasterReady, buyBlasterTier,
-  applyBlasterHit, strikeWalkerWithShield, burnTickWithShield,
+  applyBlasterHit,
   loadProgress, saveProgress,
 } from '@/lib/jupiter2/elemental-orbs';
 import { recordSoulArrival } from '@/lib/land-of-the-dead/souls';
@@ -1576,10 +1576,13 @@ export default function Jupiter2Scene({
   // chasing, target, strike, deathPoint }) + the walker's own
   // victim state. Written by the 500 ms tick, read by Creatures
   // (steering, rings, streaks, remains) every frame.
-  const brainRef = useRef({ walker: createVictimState(WALKER_MAX_HP), monsters: {}, bats: {} });
+  // Walker health is universal vitals (Merlin Dec 21): brain.walker
+  // carries only burn state + an hp MIRROR synced from vitalsNow().
+  const brainRef = useRef({ walker: { hp: vitalsNow().hp, maxHp: vitalsNow().maxHp, burnDps: 0, burnRemainingS: 0, lastStrikeMs: null, dead: false }, monsters: {}, bats: {} });
+  const burnAccRef = useRef(0); // burn damage accumulator (whole-point flush)
   const creaturesRef = useRef(null);
-  const [hpUi, setHpUi] = useState({ hp: WALKER_MAX_HP, burning: false, shield: 0, shieldMax: 0 });
-  const hpUiRef = useRef({ hp: WALKER_MAX_HP, burning: false, shield: 0, shieldMax: 0 });
+  const [burningUi, setBurningUi] = useState(false);
+  const burningUiRef = useRef(false);
   const [lastDeathAt, setLastDeathAt] = useState(0);
   const lastDeathAtRef = useRef(0);
 
@@ -1591,16 +1594,6 @@ export default function Jupiter2Scene({
   const [initialProgress] = useState(() => loadProgress());
   const walletRef = useRef(initialProgress.orbs);
   const [walletUi, setWalletUi] = useState(initialProgress.orbs);
-  const shieldRef = useRef({
-    tier: initialProgress.shieldTier,
-    max: shieldTierFor(initialProgress.shieldTier).max,
-    current: initialProgress.shield,
-  });
-  const [shieldUi, setShieldUi] = useState({
-    tier: initialProgress.shieldTier,
-    max: shieldTierFor(initialProgress.shieldTier).max,
-    current: initialProgress.shield,
-  });
   const blasterRef = useRef({ tier: initialProgress.blasterTier, lastShotMs: null, lastShot: null });
   const [blasterUi, setBlasterUi] = useState({ tier: initialProgress.blasterTier });
   // The on-foot FIRE cooldown (the blaster's own lastShotMs paces the
@@ -1656,15 +1649,14 @@ export default function Jupiter2Scene({
   // wallet / shield / blaster change.
   const syncProgressUi = () => {
     setWalletUi({ ...walletRef.current });
-    setShieldUi({ ...shieldRef.current });
     setBlasterUi({ tier: blasterRef.current.tier });
-    setHpUi((prev) => ({ ...prev, shield: shieldRef.current.current, shieldMax: shieldRef.current.max }));
-    hpUiRef.current = { ...hpUiRef.current, shield: shieldRef.current.current, shieldMax: shieldRef.current.max };
+    // Shield is universal now: the old local tier/charge are written
+    // back as 0 so a stale save can never resurrect a local pool.
     saveProgress({
       orbs: walletRef.current,
-      shieldTier: shieldRef.current.tier,
+      shieldTier: 0,
       blasterTier: blasterRef.current.tier,
-      shield: shieldRef.current.current,
+      shield: 0,
     });
   };
 
@@ -1895,18 +1887,6 @@ export default function Jupiter2Scene({
   // demobat) and persist immediately. Buying a shield tier refills
   // it to the new max; buying a blaster tier takes effect on the
   // next shot.
-  const buyShield = (tier) => {
-    const res = buyShieldTier(walletRef.current, shieldRef.current.tier, tier);
-    if (!res.ok) {
-      showNotice(res.reason === 'need-orbs' ? `⬡ NEED ${shieldTierFor(tier).cost} ORBS FOR THAT SHIELD` : '⬡ SHIELD ALREADY OWNED');
-      return;
-    }
-    walletRef.current = res.wallet;
-    const max = shieldTierFor(res.tier).max;
-    shieldRef.current = { tier: res.tier, max, current: max };
-    syncProgressUi();
-    showNotice(`🛡️ ${shieldTierFor(res.tier).label.toUpperCase()} — SHIELD ${max}`);
-  };
   const buyBlaster = (tier) => {
     const res = buyBlasterTier(walletRef.current, blasterRef.current.tier, tier);
     if (!res.ok) {
@@ -1918,17 +1898,6 @@ export default function Jupiter2Scene({
     syncProgressUi();
     showNotice(`🔫 ${blasterTierFor(res.tier).label.toUpperCase()} — ${blasterTierFor(res.tier).dmg} DMG`);
   };
-  const rechargeShield = () => {
-    if (shieldRef.current.tier === 0) { showNotice('⬡ NO SHIELD TO RECHARGE — BUY ONE FIRST'); return; }
-    if (shieldRef.current.current >= shieldRef.current.max) { showNotice('🛡️ SHIELD ALREADY FULL'); return; }
-    const next = spendOrbs(walletRef.current, SHIELD_RECHARGE_COST);
-    if (!next) { showNotice(`⬡ NEED ${SHIELD_RECHARGE_COST} ORBS TO RECHARGE`); return; }
-    walletRef.current = next;
-    shieldRef.current.current = shieldRef.current.max;
-    syncProgressUi();
-    showNotice(`🛡️ SHIELD RECHARGED TO ${shieldRef.current.max}`);
-  };
-
   // ── the brain tick (500 ms): life lines, hunts, auras, burns ──
   // Every creature's life is recomputed from the operator conductor
   // (lifeFor) with the live positions; the tick only APPLIES what
@@ -2053,12 +2022,10 @@ export default function Jupiter2Scene({
             sound.event(c.kind === 'demobat' ? 'jupiter2-bat' : 'jupiter2-monster', pos, listener);
           }
           if (hunt.targetKind === 'walker') {
-            // Shield first (elemental orbs): the bought shield
-            // absorbs the strike hit before HP does.
-            const shielded = strikeWalkerWithShield(brain.walker, shieldRef.current.current, now);
-            brain.walker = shielded.walker;
-            shieldRef.current.current = shielded.shield;
-            if (shielded.shieldBroken) showNotice('🛡️ SHIELD BROKEN');
+            // Universal vitals: shield absorbs first, then HP.
+            const r = vitalsDamage(BURN_HIT_DMG);
+            brain.walker = { ...brain.walker, hp: r.hp, maxHp: r.maxHp, burnDps: BURN_DPS, burnRemainingS: BURN_SECONDS, lastStrikeMs: now, dead: r.dead };
+            if (r.absorbed > 0 && r.shield <= 0) showNotice('🛡️ SHIELD BROKEN');
           } else {
             const preyMap = hunt.targetKind === 'demobat' ? brain.bats : brain.monsters;
             const prey = preyMap && preyMap[hunt.target];
@@ -2130,19 +2097,30 @@ export default function Jupiter2Scene({
         }
       }
       // The walker's own burn + death: the storm takes them, and
-      // they wake back at the deck, whole. Burn ticks route through
-      // the shield first, like strikes.
+      // they wake back at the deck, whole. Burn damage accumulates
+      // and flushes in whole points to universal vitals (shield
+      // first) on this 500 ms tick — never per frame.
       if (brain.walker.burnRemainingS > 0) {
-        const shielded = burnTickWithShield(brain.walker, shieldRef.current.current, 0.5);
-        brain.walker = shielded.walker;
-        shieldRef.current.current = shielded.shield;
-        if (shielded.shieldBroken) showNotice('🛡️ SHIELD BROKEN');
+        const s = Math.min(0.5, brain.walker.burnRemainingS);
+        burnAccRef.current += (brain.walker.burnDps || 0) * s;
+        const burnRemainingS = Math.max(0, brain.walker.burnRemainingS - s);
+        brain.walker = { ...brain.walker, burnRemainingS, burnDps: burnRemainingS <= 0 ? 0 : brain.walker.burnDps };
+        if (burnAccRef.current >= 1 || burnRemainingS <= 0) {
+          const whole = Math.floor(burnAccRef.current);
+          burnAccRef.current -= whole;
+          if (whole > 0) {
+            const r = vitalsDamage(whole);
+            brain.walker = { ...brain.walker, hp: r.hp, maxHp: r.maxHp, dead: r.dead };
+            if (r.absorbed > 0 && r.shield <= 0) showNotice('🛡️ SHIELD BROKEN');
+          }
+        }
       }
+      // Keep the hp mirror honest even when damage came from elsewhere.
+      { const v = vitalsNow(); brain.walker = { ...brain.walker, hp: v.hp, maxHp: v.maxHp }; }
       if (brain.walker.hp <= 0) {
-        brain.walker = createVictimState(WALKER_MAX_HP);
-        // Death refills the bought shield to its tier max (the
-        // capacity is owned; the charge is what breaks).
-        shieldRef.current.current = shieldRef.current.max;
+        const v = vitalsRespawn(); // death refills universal pools
+        brain.walker = { hp: v.hp, maxHp: v.maxHp, burnDps: 0, burnRemainingS: 0, lastStrikeMs: null, dead: false };
+        burnAccRef.current = 0;
         walkerStateRef.current.respawn = true;
         lastDeathAtRef.current = now;
         setLastDeathAt(now);
@@ -2183,10 +2161,10 @@ export default function Jupiter2Scene({
         noticeRef.current = null;
         setNotice(null);
       }
-      const nextHp = { hp: Math.round(brain.walker.hp), burning: brain.walker.burnRemainingS > 0, shield: shieldRef.current.current, shieldMax: shieldRef.current.max };
-      if (nextHp.hp !== hpUiRef.current.hp || nextHp.burning !== hpUiRef.current.burning || nextHp.shield !== hpUiRef.current.shield) {
-        hpUiRef.current = nextHp;
-        setHpUi(nextHp);
+      const burning = brain.walker.burnRemainingS > 0;
+      if (burning !== burningUiRef.current) {
+        burningUiRef.current = burning;
+        setBurningUi(burning);
       }
     }, 500);
     return () => clearInterval(id);
@@ -2359,23 +2337,19 @@ export default function Jupiter2Scene({
           {riding ? 'SPEEDER · STICK/WASD STEER · SHIFT BOOST · F FIRE' : 'STICK/WASD MOVE · DRAG LOOK · SPACE JUMP · B SUMMON SPEEDER'}
         </div>
       )}
-      {/* walker health — an orb, not a pill: quiet while whole; the
-          lightning burn shows here. It sits top-left, second in the
-          row after the speeder orb. A readout, not a control, so it
-          is a plain circle div, not a button. */}
-      {mode !== 'orbit' && (hpUi.hp < WALKER_MAX_HP || hpUi.burning || hpUi.shield > 0) && (
+      {/* Burning indicator only — health/shield are the root
+          universal bars, no duplicate local readout. */}
+      {mode !== 'orbit' && burningUi && (
         <div style={{
           position: 'absolute', top: 12, left: 76, zIndex: 6,
           width: 56, height: 56, borderRadius: '50%',
           display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-          color: hpUi.burning ? '#ffb14d' : '#ffe3cc', fontSize: 12, fontWeight: 700, lineHeight: 1.2,
+          color: '#ffb14d', fontSize: 12, fontWeight: 700, lineHeight: 1.2,
           background: 'rgba(0,0,0,0.5)',
-          border: `2px solid ${hpUi.burning ? '#ff8c1a' : '#5a3220'}`,
+          border: '2px solid #ff8c1a',
           pointerEvents: 'none',
         }}>
-          <span>❤ {hpUi.hp}</span>
-          {hpUi.burning && <span style={{ fontSize: 8, letterSpacing: 1 }}>🔥 BURNING</span>}
-          {hpUi.shield > 0 && <span style={{ fontSize: 8, letterSpacing: 1 }}>🛡 {hpUi.shield}</span>}
+          <span style={{ fontSize: 8, letterSpacing: 1 }}>🔥 BURNING</span>
         </div>
       )}
       {lastDeathAt > 0 && (
@@ -2536,7 +2510,7 @@ export default function Jupiter2Scene({
           </div>
         </div>
       )}
-      {/* deck trade — elemental orbs buy shields + blaster upgrades.
+      {/* deck trade — elemental orbs buy blaster upgrades.
           Kill a monster with the speeder blaster and it drops one
           orb of its element; walk over the orb to collect it. Costs
           are the worker's call (5 / 10 / 15 orbs a track, mirroring
@@ -2573,41 +2547,10 @@ export default function Jupiter2Scene({
               Storm {walletUi.storm} · Dragon {walletUi.dragon} · Demobat {walletUi.demobat} — total {totalOrbs(walletUi)} orbs.
               Kill with the speeder blaster, walk over the orb to collect it.
             </p>
-            <h3 style={{ margin: '0 0 6px', color: '#ffe3cc', letterSpacing: 2, fontSize: 13 }}>🛡️ SHIELDS — ABSORB DAMAGE BEFORE YOUR 100 HP</h3>
-            {SHIELD_TIERS.slice(1).map((t) => {
-              const owned = shieldUi.tier >= t.tier;
-              const afford = totalOrbs(walletUi) >= t.cost;
-              return (
-                <div key={t.tier} style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
-                  <div style={{ flex: 1, fontSize: 13, lineHeight: 1.4, color: '#f6e8da' }}>
-                    <b>{t.label}</b> — absorbs {t.max} damage · {t.cost} ⬡
-                  </div>
-                  <button type="button" disabled={owned || !afford} onClick={() => buyShield(t.tier)}
-                    style={{
-                      minHeight: 44, padding: '10px 14px', borderRadius: 8, cursor: owned || !afford ? 'default' : 'pointer',
-                      border: '1px solid #e8a35c', background: owned ? '#1c0d06' : '#e8a35c', color: owned ? '#c99a78' : '#160a04',
-                      fontWeight: 700, fontSize: 12, letterSpacing: 1, opacity: owned || !afford ? 0.55 : 1, whiteSpace: 'nowrap',
-                    }}>
-                    {owned ? 'OWNED' : `BUY ${t.cost} ⬡`}
-                  </button>
-                </div>
-              );
-            })}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-              <div style={{ flex: 1, fontSize: 13, lineHeight: 1.4, color: '#f6e8da' }}>
-                <b>Recharge shield</b> — back to full ({shieldUi.max}) · {SHIELD_RECHARGE_COST} ⬡
-              </div>
-              <button type="button"
-                disabled={shieldUi.tier === 0 || shieldUi.current >= shieldUi.max || totalOrbs(walletUi) < SHIELD_RECHARGE_COST}
-                onClick={rechargeShield}
-                style={{
-                  minHeight: 44, padding: '10px 14px', borderRadius: 8, cursor: 'pointer',
-                  border: '1px solid #5a3220', background: '#1c0d06', color: '#f6e8da',
-                  fontWeight: 700, fontSize: 12, letterSpacing: 1, whiteSpace: 'nowrap',
-                }}>
-                RECHARGE {SHIELD_RECHARGE_COST} ⬡
-              </button>
-            </div>
+            <h3 style={{ margin: '0 0 6px', color: '#ffe3cc', letterSpacing: 2, fontSize: 13 }}>🛡️ SHIELD — UNIVERSAL</h3>
+            <p style={{ margin: '0 0 10px', fontSize: 12, lineHeight: 1.5, color: '#c99a78' }}>
+              There is no Jupiter-local shield to buy any more. Your shield is the universal one on the bars at the top — mine shield upgrades where they spawn to grow it, everywhere at once.
+            </p>
             <h3 style={{ margin: '0 0 6px', color: '#ffe3cc', letterSpacing: 2, fontSize: 13 }}>🔫 SPEEDER BLASTER — STOCK 34 DMG · 500 MS · 60 M</h3>
             {BLASTER_TIERS.slice(1).map((t) => {
               const owned = blasterUi.tier >= t.tier;
@@ -2629,7 +2572,7 @@ export default function Jupiter2Scene({
               );
             })}
             <p style={{ margin: '6px 0 10px', fontSize: 12, lineHeight: 1.5, color: '#c99a78' }}>
-              Blaster fires from the speeder only (F key, or the SHOOT orb). Shields refill to full on tier purchase and when the storm takes you.
+              Blaster fires from the speeder only (F key, or the SHOOT orb). Health and shield refill when the storm takes you and you wake at the deck.
             </p>
             <button type="button" onClick={() => setTradeOpen(false)}
               style={{

@@ -137,9 +137,12 @@ test('wiring pins: HUD root, engine orbs, ATTACK multiplier, damage hosts', () =
   const combat = read('components/combat/useCombatMode.js');
   assert.match(combat, /permanentAttackMultiplier\(\)/);
   assert.match(read('app/skyscraper/components/HamunaptraUniverseScene.jsx'), /damagePlayer\(8\)/);
-  assert.match(read('app/enyo/page.jsx'), /olympus:vitals-damage/);
-  assert.match(read('app/hawkins/engine.js'), /olympus:vitals-damage/);
-  assert.match(read('app/excalibur/scene.js'), /olympus:vitals-damage/);
+  // Localized HP deleted (Merlin Dec 21): hosts call the bridge
+  // directly, no local pool + event mirror double-count.
+  assert.match(read('app/enyo/page.jsx'), /vitalsDamage\(res\.damage\)/);
+  assert.match(read('app/hawkins/engine.js'), /vitalsDamage\(n\)/);
+  assert.match(read('app/excalibur/scene.js'), /vitalsDamage\(8\)/);
+  assert.doesNotMatch(read('app/enyo/page.jsx'), /player\.hp/);
   assert.match(read('lib/world/walk-controls.js'), /olympus:vitals-sprint/);
   assert.match(read('lib/vitals/store.js'), /preferences: \{ vitals: state \}/);
 });

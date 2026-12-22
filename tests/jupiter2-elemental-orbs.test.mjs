@@ -279,9 +279,12 @@ describe('scene wiring', () => {
     assert.match(sceneSrc, /cause: userKill \? 'user-kill' : 'predation'/);
     assert.match(sceneSrc, /createOrbDrop\(\{ kind: c\.kind, index: c\.index, position: pos, nowMs: now \}\)/);
   });
-  it('walker strikes and burn ticks route through the shield first', () => {
-    assert.match(sceneSrc, /strikeWalkerWithShield\(brain\.walker, shieldRef\.current\.current, now\)/);
-    assert.match(sceneSrc, /burnTickWithShield\(brain\.walker, shieldRef\.current\.current, 0\.5\)/);
+  it('walker strikes and burn ticks route through the universal shield first', () => {
+    // No local shield pool (Merlin Dec 21): strike + accumulated burn
+    // land on universal vitals, which absorbs shield-first.
+    assert.match(sceneSrc, /vitalsDamage\(BURN_HIT_DMG\)/);
+    assert.match(sceneSrc, /burnAccRef/);
+    assert.doesNotMatch(sceneSrc, /strikeWalkerWithShield|burnTickWithShield|shieldRef/);
   });
   it('the tick collects orbs on the walker path and prunes the expired', () => {
     assert.match(sceneSrc, /collectOrbs\(orbsRef\.current, prevFeetRef\.current, feetPos\)/);

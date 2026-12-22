@@ -35,10 +35,14 @@ export function mulberry32(seed) {
 import { ORC_WINDUP_S, ORC_ARM_REST, orcLimbAngles } from './figure-motion.js';
 import { ORC_SHARD_ITEM_ID, ORC_SHARD_ITEM_NAME, shardDropFor } from '../../lib/nether-realm/medusa.js';
 import { recordSoulArrival } from '../../lib/land-of-the-dead/souls.js';
+import { vitalsNow, vitalsDamage, vitalsRespawn } from '../../lib/vitals/bridge.js';
 
 /* ---------------- numbers (the hunt's tuning) ---------------- */
 
-export const PLAYER_MAX_HP = 100;
+/* No PLAYER_MAX_HP: the player's health is the UNIVERSAL vitals
+ * pool (Merlin, Dec 21 2026 — "delete any localized hp and
+ * such... this becomes our universal system"). Orc/boss HP
+ * below is enemy HP and stays. */
 export const BLADE = { dmg: 34, range: 2.2, arcCos: Math.cos(1.22), cooldown: 0.45 }; // ±70°
 export const BOW = { dmg: 26, range: 30, arcCos: Math.cos(0.21), cooldown: 0.8 }; // ±12°
 
@@ -69,8 +73,8 @@ export const ORC_BONE_ITEM_ID = 'orc-bone';
 export const ORC_BONE_ITEM_NAME = 'Orc Bone';
 
 export const ORC_KINDS = {
-  warrior: { hp: 60, dmg: 8, speed: 3.4, scale: 1, height: 1.75, swingRange: 2.0, alertR: 16, sightR: 26, swingCooldown: 1.1 },
-  captain: { hp: 150, dmg: 14, speed: 3.1, scale: 1.22, height: 2.05, swingRange: 2.2, alertR: 20, sightR: 34, swingCooldown: 1.3 },
+  warrior: { hp: 80, shield: 8, maxShield: 8, dmg: 8, speed: 3.4, scale: 1, height: 1.75, swingRange: 2.0, alertR: 16, sightR: 26, swingCooldown: 1.1 },
+  captain: { hp: 160, shield: 32, maxShield: 32, dmg: 14, speed: 3.1, scale: 1.22, height: 2.05, swingRange: 2.2, alertR: 20, sightR: 34, swingCooldown: 1.3 },
 };
 
 /* Blanket-coverage streaming laws (Merlin, 2026-10-24: "all over
@@ -215,7 +219,7 @@ export function createOrc(spec, bandId) {
     homeRadius: spec.rove ? 70 : 9, // rovers roam wide; camps hold ground
     rove: !!spec.rove,
     yaw: Math.atan2(spec.x, spec.z),
-    hp: stats.hp, maxHp: stats.hp,
+    hp: stats.hp, maxHp: stats.hp, shield: stats.shield || 0, maxShield: stats.maxShield || 0,
     state: 'idle', // idle | chase | dead
     swingT: 0, windupT: 0, aimT: 0, shootT: 0, wanderT: Math.random() * 2, wanderYaw: 0,
     deathT: 0, flashT: 0,
@@ -448,9 +452,12 @@ export function stepOrc(orc, dt, player, rng, senses) {
 
 /* ---------------- the hunter (player combat) ---------------- */
 
-export function createHunter(maxHp) {
-  const hp = maxHp != null ? maxHp : PLAYER_MAX_HP;
-  return { hp, maxHp: hp, bladeT: 0, bowT: 0, alive: true };
+/* The hunter carries NO health pool — only weapon timers and the
+ * alive flag. Health/shield live in the universal vitals pool
+ * (lib/vitals/bridge.js); entering dead respawns that pool. */
+export function createHunter() {
+  if (vitalsNow().hp <= 0) vitalsRespawn();
+  return { bladeT: 0, bowT: 0, alive: true };
 }
 
 export function stepHunter(hunter, dt) {
@@ -459,10 +466,10 @@ export function stepHunter(hunter, dt) {
 }
 
 export function hurtHunter(hunter, dmg) {
-  if (!hunter.alive) return false;
-  hunter.hp -= dmg;
-  if (hunter.hp <= 0) {
-    hunter.hp = 0; hunter.alive = false;
+  if (!hunter.alive || !(dmg > 0)) return false;
+  const res = vitalsDamage(dmg); // universal shield absorbs first
+  if (res.dead) {
+    hunter.alive = false;
     // The Land of the Dead (Merlin, Nov 16 ~04:17): the hunter's
     // death arrives there too — additive only, the revive flow
     // (reviveHunter) is untouched.
@@ -473,7 +480,7 @@ export function hurtHunter(hunter, dmg) {
 }
 
 export function reviveHunter(hunter) {
-  hunter.hp = hunter.maxHp != null ? hunter.maxHp : PLAYER_MAX_HP;
+  vitalsRespawn(); // universal pool back to full
   hunter.alive = true;
   hunter.bladeT = 0; hunter.bowT = 0;
 }
@@ -532,7 +539,7 @@ export function shootBow(hunter, orcs, px, pz, yaw) {
  */
 export function damageOrc(orc, dmg, rng) {
   if (orc.state === 'dead') return null;
-  orc.hp -= dmg;
+  { const absorbed = Math.min(orc.shield || 0, dmg); orc.shield = (orc.shield || 0) - absorbed; orc.hp -= (dmg - absorbed); } // shield first (creature law)
   orc.flashT = 0.18;
   if (orc.state === 'idle') orc.state = 'chase';
   if (orc.hp > 0) return null;

@@ -1255,9 +1255,9 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
         if (d < bestD && (dx * fx + dz * fz) / (d || 1) > 0.86) { best = p; bestD = d; }
       }
       if (best) {
-        best.hp = (best.hp === undefined ? 30 : best.hp) - (profile.damage || 20);
+        best.hp = (best.hp === undefined ? 60 : best.hp) - (profile.damage || 20);
         if (best.hp <= 0) {
-          best.down = 14; best.hp = 30;
+          best.down = 14; best.hp = 60; best.maxHp = 60; // human (creature law)
           best.downX = best.x; best.downZ = best.z;
         }
         return { hit: true };

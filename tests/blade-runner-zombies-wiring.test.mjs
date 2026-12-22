@@ -1,6 +1,6 @@
 // tests/blade-runner-zombies-wiring.test.mjs — playable-loop wiring:
 // runtime helpers (portal trigger, movement, fire cone, attacks,
-// pickup, stamina, HUD snapshot, persistence adapter), the graphics
+// pickup, HUD snapshot, persistence adapter), the graphics
 // package surface ids, and source-level wiring pins for page/world3d/
 // scene/HUD. Run: node --test tests/blade-runner-zombies-wiring.test.mjs
 import { test } from 'node:test';
@@ -22,7 +22,6 @@ import {
   pickFireTarget,
   portalRearmed,
   siteAtPortal,
-  stepStamina,
   streetSpotForSite,
 } from '../lib/blade-runner/zombies-runtime.js';
 
@@ -111,7 +110,7 @@ test('zombies shamble to the player, stop at attack range, slide off buildings',
   assert.deepEqual(Object.keys(positions), []);
 });
 
-test('attacks land on cooldown; drops collect by walking over; stamina drains/regens', () => {
+test('attacks land on cooldown; drops collect by walking over', () => {
   const player = { x: 0, z: 0, y: 0, yaw: 0 };
   const zombies = [{ id: 'z1', type: 'slow-civilian', x: 0, z: -1, yaw: 0, speedMps: 1, damage: 8 }];
   const positions = { z1: { x: 0, z: -1, yaw: 0, nextAttackAtMs: 0 } };
@@ -122,9 +121,6 @@ test('attacks land on cooldown; drops collect by walking over; stamina drains/re
   assert.equal(dropAtPlayer(drops, player)?.id, 'd1');
   assert.equal(dropAtPlayer(drops, { ...player, x: 10 }), null);
   assert.equal(dropAtPlayer(drops, { ...player, y: 20 }), null);
-  assert.ok(stepStamina(100, 100, true, 1) < 100);
-  assert.equal(stepStamina(0, 100, true, 1), 0);
-  assert.equal(stepStamina(99, 100, false, 1), 100);
 });
 
 test('a full loop tick: spawn, chase, shoot, HUD snapshot', () => {
@@ -151,7 +147,9 @@ test('a full loop tick: spawn, chase, shoot, HUD snapshot', () => {
   const hud = hudSnapshot(session, 'local', 2000, { peers: 0, presence: 'solo', notice: '' });
   assert.equal(hud.round, 1);
   assert.ok(hud.points > 0);
-  assert.equal(hud.health, hud.maxHealth);
+  assert.equal(hud.health, undefined, 'no duplicate pool fields in the HUD snapshot');
+  assert.equal(hud.shield, undefined);
+  assert.equal(hud.stamina, undefined);
   assert.equal(hud.remaining, session.spawnQueue.length + session.zombies.length);
 });
 
@@ -228,10 +226,13 @@ test('source wiring: page, world3d, scene, HUD', () => {
 
   const hud = read('components/blade-runner/ZombiesHud.jsx');
   for (const needle of [
-    'FIRE', 'GAME OVER', 'OrbButton', 'WAVE', 'PTS', 'SHIELD',
+    'FIRE', 'GAME OVER', 'OrbButton', 'WAVE', 'PTS',
     'brz-ui-wave-banner', 'brz-ui-fast-wave-banner', 'brz-ui-points-counter',
     'brz-ui-results-panel', 'BRZ_HORN_ICONS', 'BRZ_ORB_FACES',
   ]) {
     assert.ok(hud.includes(needle), `hud missing: ${needle}`);
   }
+  // No duplicate HP/shield/stamina bars — root VitalsHud owns them.
+  assert.ok(!hud.includes('<Bar'), 'zombies HUD must not render pool bars');
+  assert.ok(!hud.includes('hud.health'), 'zombies HUD must not read local health');
 });

@@ -7,6 +7,7 @@ import { pushOutOfCircles } from '@/lib/babel/arena-collide';
 import { prefersReducedMotion } from '@/lib/babel/walk';
 import { useDuatArena } from './DuatArena';
 import { recordSoulArrival } from '../../lib/land-of-the-dead/souls.js';
+import { vitalsDamage } from '@/lib/vitals/bridge';
 
 // Page-level toast plumbing: same DUAT_ARENA_EVENT string the page listens
 // for ({ detail: { kind: 'toast', text } }). Kept as a local export so this
@@ -400,7 +401,8 @@ export default function DuatCombat({ gameRef, inputRef, walkMode }) {
       hits.length = 0; // consumed either way
       const now = performance.now();
       if (total > 0 && now > (p.iframesUntil || 0)) {
-        p.hp = Math.max(0, (p.hp ?? 100) - total);
+        const r = vitalsDamage(total); // universal, shield-first
+        p.hp = r.hp; p.hpMax = r.maxHp; // mirrors
         p.iframesUntil = now + IFRAMES_MS;
         // Hit feedback is rendered by page-level DuatFireControls (DOM lives
         // outside the R3F Canvas — raw divs / react-dom portals inside Canvas
@@ -410,7 +412,7 @@ export default function DuatCombat({ gameRef, inputRef, walkMode }) {
         } catch {
           // best-effort; hp still applied
         }
-        if (p.hp <= 0) {
+        if (r.dead) {
           p.dead = true;
           // The Land of the Dead (Merlin, Nov 16 ~04:17): falling in
           // the arena arrives there too — additive only, the 'You

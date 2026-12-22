@@ -728,35 +728,7 @@ export default function ArachnidWeaver() {
         >
           <div>
             <div style={{ color: "#8fd0ff" }}>SURVIVED {fmtTime(hud.t)}</div>
-            <div style={{ marginTop: 6, width: 150 }}>
-              <div
-                style={{
-                  fontSize: 10,
-                  color: hud.stamina < 25 ? "#ff6b6b" : "#9fe8b0",
-                  marginBottom: 3,
-                }}
-              >
-                STAMINA
-              </div>
-              <div
-                style={{
-                  height: 8,
-                  background: "rgba(255,255,255,0.12)",
-                  borderRadius: 4,
-                }}
-              >
-                <div
-                  style={{
-                    width: hud.stamina + "%",
-                    height: "100%",
-                    borderRadius: 4,
-                    background:
-                      hud.stamina < 25 ? "#ff6b6b" : "linear-gradient(90deg,#57d977,#b8f36b)",
-                    transition: "width 0.15s",
-                  }}
-                />
-              </div>
-            </div>
+            {/* stamina bar deleted: universal VitalsHud (root layout) owns it */}
           </div>
           <div style={{ textAlign: "right" }}>
             <div style={{ color: "#ffd98a" }}>SCORE {hud.score}</div>

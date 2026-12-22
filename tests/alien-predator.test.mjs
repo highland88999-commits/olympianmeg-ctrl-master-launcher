@@ -24,6 +24,7 @@ import {
 import { GOD_MENUS, godMenuFor } from '../lib/god-menus.js';
 import { SEO_DESCRIPTIONS } from '../lib/seo-descriptions.js';
 import { SEO_IMAGES } from '../lib/seo-images.js';
+import { __resetVitalsMemory } from '../lib/vitals/bridge.js'; // player health is universal
 
 const read = (p) => readFileSync(p, 'utf8');
 
@@ -628,6 +629,7 @@ test('round2 backpack equip changes alien FIRE damage and ammo', () => {
 });
 
 test('round2 backpack melee changes predator BLADE; acid splashes close alien kill', () => {
+  __resetVitalsMemory();
   const payload = parseIncursion(JSON.stringify(serializeIncursion(
     { species: 'alien', health: 40, maxHealth: 120, honour: 0, infestation: 0.6, aggro: 0.8, state: 'hunt' },
     'crossover', 'predator',

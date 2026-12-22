@@ -30,7 +30,7 @@ export default function Astra() {
   const keysRef = useRef({});
   const [screen, setScreen] = useState("title"); // title | play | over
   const [hud, setHud] = useState({
-    shield: 10, level: 1, kills: 0, boss: null, bossHp: 0, bossMax: 1,
+    level: 1, kills: 0, boss: null, bossHp: 0, bossMax: 1,
     hyperReady: true, seekerReady: true,
   });
   const [endStats, setEndStats] = useState(null);
@@ -323,7 +323,6 @@ export default function Astra() {
           }
         }
         setHud({
-          shield: Math.ceil(b.player.shield),
           level: b.level,
           kills: b.kills,
           boss: !!b.boss,
@@ -559,25 +558,7 @@ export default function Astra() {
           }}
         >
           <div style={{ color: "#9ff0ff" }}>
-            LVL {hud.level} &nbsp; SHIELD {hud.shield}
-          </div>
-          <div style={{ marginTop: 6, maxWidth: 220 }}>
-            <div
-              style={{
-                height: 8,
-                background: "rgba(255,255,255,0.12)",
-                borderRadius: 4,
-              }}
-            >
-              <div
-                style={{
-                  width: (hud.shield / PLAYER_CFG.shieldMax) * 100 + "%",
-                  height: "100%",
-                  borderRadius: 4,
-                  background: "linear-gradient(90deg,#35e0ff,#9ff0ff)",
-                }}
-              />
-            </div>
+            LVL {hud.level}
           </div>
           <div style={{ marginTop: 6, color: "#8f9bb3" }}>KILLS {hud.kills}</div>
           {hud.boss && (
@@ -734,7 +715,7 @@ export default function Astra() {
               Hold the lane against the drone swarm. Cannon for steady fire,
               Seeker missiles lock the nearest hostile, Hyper bursts you clear
               and shields you for a breath. Every third level, a capital drone
-              arrives. Your shield regenerates — if you stop getting hit.
+              arrives. Your universal health and shield carry you — the bars at the top are the same everywhere.
             </div>
           </div>
           <div style={{ marginTop: 16, color: "#6f8299", fontSize: 12, lineHeight: 2 }}>

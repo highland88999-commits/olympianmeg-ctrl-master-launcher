@@ -1,12 +1,11 @@
 // Middle-earth — the Shire Market: forge catalogue, affordability,
-// shield math, market record.
+// shield tiers, market record.
 // Run: node app/middle-earth/tests/market.test.mjs (from the repo root).
 // Numbers here are PROVISIONAL (Merlin's call) — pinned in
 // app/middle-earth/market.js; a cost change updates both files.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  absorbShield,
   applyMarketForgeToRecord,
   applyShieldMaterialsToRecord,
   createMarket,
@@ -17,8 +16,6 @@ import {
   recipeById,
   recordMarketForge,
   sanitizeMarketState,
-  shieldPoolForTier,
-  shieldRegen,
 } from '../market.js';
 import { addItem, countItem, createItem, emptyBackpackRecord } from '../../../lib/backpack/backpack.js';
 
@@ -60,11 +57,10 @@ describe('the Shire market catalogue', () => {
 });
 
 describe('shield tiers', () => {
-  it('pools 0 / 40 / 90 / 150 by tier', () => {
-    assert.equal(shieldPoolForTier(0), 0);
-    assert.equal(shieldPoolForTier(1), 40);
-    assert.equal(shieldPoolForTier(2), 90);
-    assert.equal(shieldPoolForTier(3), 150);
+  it('grant no local pool — forging refills the universal shield', () => {
+    for (const r of marketRecipes().filter((x) => x.kind === 'shield')) {
+      assert.equal(r.pool, undefined, `${r.id} carries no local pool`);
+    }
   });
 
   it('offers the next shield step, and nothing at tier 3', () => {
@@ -141,21 +137,6 @@ describe('shield steps', () => {
     assert.equal(countItem(record, 'orc-hide'), 40 - 8);
     assert.equal(record.items.find((i) => i.id === 'shield-t1'), undefined);
     assert.ok(record.forgeKeys.includes('idem-s1'));
-  });
-});
-
-describe('shield runtime math', () => {
-  it('absorbs fully, then partially, then nothing when the pool is dry', () => {
-    assert.deepEqual(absorbShield(40, 25), { absorbed: 25, remaining: 0, pool: 15 });
-    assert.deepEqual(absorbShield(15, 30), { absorbed: 15, remaining: 15, pool: 0 });
-    assert.deepEqual(absorbShield(0, 10), { absorbed: 0, remaining: 10, pool: 0 });
-  });
-
-  it('regens 2/s only after 5 s without a hit, capped at the pool', () => {
-    assert.equal(shieldRegen(10, 40, 10, 4000), 10);
-    assert.equal(shieldRegen(10, 40, 10, 5000), 30);
-    assert.equal(shieldRegen(39, 40, 10, 9000), 40);
-    assert.equal(shieldRegen(40, 40, 10, 9000), 40);
   });
 });
 

@@ -40,12 +40,12 @@ import {
 import {
   createHunter, stepHunter, hurtHunter, reviveHunter,
   strike, damageOrc, alertBand, aimYawFromWalker,
-  mulberry32, PLAYER_MAX_HP, BLADE, CROSSBOW,
+  mulberry32, BLADE, CROSSBOW,
 } from './orcs';
 import {
   createMarket, loadMarket, saveMarket, recordMarketForge,
   marketRecipes, marketAffordability,
-  shieldPoolForTier, absorbShield, shieldRegen, SHIELD_TIERS,
+  SHIELD_TIERS,
   MARKET_MATERIALS,
 } from './market';
 import { damageBoss, bossSlowFactor, bossPhase } from './boss';
@@ -65,6 +65,7 @@ import {
   PICKAXE_PORTAL_TRIGGER_R_M,
 } from './pickaxe-portal.js';
 import { useRouter } from 'next/navigation';
+import { vitalsNow, vitalsDamage, vitalsHeal, vitalsRefillShield } from '@/lib/vitals/bridge';
 import { ringDef, ringItemInput, invisibilityActive, activeAbilities, ringEffectsOfState, resolveIncomingHit, scaleLoot, senseReading, RING_COUNT } from './rings.js';
 import { VOLCANO_DOOR_HOME, VOLCANO_FORGE_HOME, ARENA } from './volcano.js';
 import { RETICLE_BY_CLASS, equippedDamageForSlot, equippedReticleForSlot, equippedWeaponEntry, weaponHand, lightsaberEntry, setActiveWeapon, addItem, addRingItem, countItem } from '../../lib/backpack/backpack.js';
@@ -219,12 +220,13 @@ export default function MiddleEarthPage() {
   const invisibleRef = useRef(false);
   const ghostAppliedRef = useRef(false);
   /* RING POWERS (Merlin, Nov 28): the stoneward's last spent
-   * blow, the second wind's once-per-visit, the mending
-   * accumulator, and the sense line's last reading — session
+   * blow, the second wind's once-per-visit, the Stoneheart
+   * bonus last seen (its heal-on-equip delta), and the sense
+   * line's last reading — session
    * state, never persisted; a new visit starts them fresh. */
   const wardLastRef = useRef(null);
   const secondWindUsedRef = useRef(false);
-  const regenAccRef = useRef(0);
+  const maxHpBonusPrevRef = useRef(0);
   const ringSenseRef = useRef('');
   const morgothHudRef = useRef('');
   const interiorHudRef = useRef(null);
@@ -253,7 +255,6 @@ export default function MiddleEarthPage() {
   const [beatOverlay, setBeatOverlay] = useState(false);
   const [finishInfo, setFinishInfo] = useState(null);
   const [elapsed, setElapsed] = useState(0);
-  const [hp, setHp] = useState(PLAYER_MAX_HP);
   const [weapon, setWeapon] = useState('melee'); // melee | ranged
   // Orb dock (Merlin, Nov 16 ~02:42 — the Middle-earth mirror of the
   // Hollow Earth / Jupiter 2 treatment): the melee + ranged orbs are
@@ -339,12 +340,9 @@ export default function MiddleEarthPage() {
   const [marketBusy, setMarketBusy] = useState(null); // recipeId forging now, or null
   const [marketError, setMarketError] = useState(null);
   const marketOverlayRef = useRef(false);
-  /* The shield pool is runtime state: full on entry, absorbs
-   * first, regens out of combat. shieldHud mirrors it for the
-   * top-bar pill. */
-  const shieldPoolRef = useRef(0);
-  const shieldLastHitRef = useRef(0);
-  const [shieldHud, setShieldHud] = useState({ tier: 0, pool: 0, max: 0 });
+  /* No local shield pool (Merlin, Dec 21 2026): the shield is
+   * the universal vitals shield. Forging a Warden's Shield tier
+   * refills that pool; the root VitalsHud shows it. */
 
   const showToast = useCallback((msg) => {
     setToast(msg);
@@ -403,10 +401,10 @@ export default function MiddleEarthPage() {
       setMarket(next);
       saveMarket(next);
       if (recipe.kind === 'shield') {
-        shieldPoolRef.current = shieldPoolForTier(recipe.tier);
-        shieldLastHitRef.current = Date.now();
-        setShieldHud({ tier: recipe.tier, pool: shieldPoolRef.current, max: shieldPoolRef.current });
-        showToast(`🛡 ${recipe.name} — yours. It takes the blow for you now.`);
+        const v = vitalsRefillShield();
+        showToast(v.maxShield > 0
+          ? `🛡 ${recipe.name} — yours. Your universal shield is refilled.`
+          : `🛡 ${recipe.name} forged — but no shield to refill yet: mine a shield upgrade underground in Omega Tower.`);
       } else {
         showToast(`⚔ ${recipe.name} forged — find it in your backpack.`);
       }
@@ -448,9 +446,10 @@ export default function MiddleEarthPage() {
    * off invisibleRef (the zone effect owns the figure). The
    * other ring powers ride the same effect — foresight,
    * shadowstep's sight range, and command's hold on the
-   * hunting parties flip live in the zone, and Stoneheart's
-   * +50 max HP lands on the hunter (borrowed health: disabling
-   * the ring clamps current HP back to the true max). */
+   * hunting parties flip live in the zone. Stoneheart's old
+   * +50 local max HP is gone with every localized pool
+   * (Dec 21 2026): equipping it now HEALS the universal pool
+   * by the bonus instead of raising a Middle-earth-only max. */
   useEffect(() => {
     invisibleRef.current = invisibilityActive(campaign.rings);
     const fx = ringEffectsOfState(campaign.rings);
@@ -461,11 +460,10 @@ export default function MiddleEarthPage() {
       if (zoneRef.current.setCommand) zoneRef.current.setCommand(fx.command);
     }
     const hunter = hunterRef.current;
-    const heroMax = heroRef.current ? heroRef.current.maxHp : null;
-    if (hunter && heroMax != null) {
-      hunter.maxHp = heroMax + fx.maxHpBonus;
-      if (hunter.hp > hunter.maxHp) { hunter.hp = hunter.maxHp; setHp(hunter.hp); }
+    if (hunter && hunter.alive && fx.maxHpBonus > maxHpBonusPrevRef.current) {
+      vitalsHeal(fx.maxHpBonus - maxHpBonusPrevRef.current);
     }
+    maxHpBonusPrevRef.current = fx.maxHpBonus;
   }, [campaign]);
   useEffect(() => { elapsedMirror.current = elapsed; }, [elapsed]);
   useEffect(() => { beatOverlayRef.current = beatOverlay; }, [beatOverlay]);
@@ -559,28 +557,16 @@ export default function MiddleEarthPage() {
     goalHudRef.current = '';
     missionKillsRef.current = 0;
     /* a new visit starts the ring session state fresh: the
-     * second wind is unspent, the stoneward is ready, the
-     * mending count restarts. */
+     * second wind is unspent and the stoneward is ready. */
     secondWindUsedRef.current = false;
     wardLastRef.current = null;
-    regenAccRef.current = 0;
     ringSenseRef.current = '';
-    /* Stoneheart: a hunter who enters wearing it starts at the
-     * ring's max HP, not the hero's bare max. */
-    hunterRef.current = createHunter(hero.maxHp + ringEffectsOfState(campaignRef.current.rings).maxHpBonus);
+    /* Health/shield are the universal vitals pool — a visit
+     * neither resets nor refills them (createHunter only
+     * respawns the pool if the player arrives dead). */
+    hunterRef.current = createHunter();
     heroRef.current = hero;
     missionHudExpandRef.current = -MISSION_RETUCK_AFTER_S;
-    setHp(hunterRef.current.hp);
-    /* The shield (Merlin, Nov 30): a new visit starts with a
-     * full pool — the tier is the market record's, the pool is
-     * the visit's. The market never carries over between pods. */
-    {
-      const tier = marketRef.current ? marketRef.current.shieldTier : 0;
-      const pool = shieldPoolForTier(tier);
-      shieldPoolRef.current = pool;
-      shieldLastHitRef.current = Date.now();
-      setShieldHud({ tier, pool, max: pool });
-    }
     setMarketOpen(false);
     marketOverlayRef.current = false;
     setMarketError(null);
@@ -668,12 +654,11 @@ export default function MiddleEarthPage() {
      * from the campaign ref at every choke point — the ref is
      * the truth, so a toggle mid-fight takes effect at once. */
     const ringFx = () => ringEffectsOfState(campaignRef.current.rings);
-    /* the Wraith's ring: every kill restores health, up to max. */
+    /* the Wraith's ring: every kill heals the universal pool. */
     const healOnKill = () => {
       const fx = ringFx();
       if (!fx.healOnKill || !hunter.alive) return;
-      hunter.hp = Math.min(hunter.maxHp, hunter.hp + fx.healOnKill);
-      setHp(hunter.hp);
+      vitalsHeal(fx.healOnKill);
     };
     /* the Ambition ring: companion XP doubles — one choke point
      * for every awardXp in this effect. */
@@ -734,29 +719,19 @@ export default function MiddleEarthPage() {
 
     const onPlayerHit = (dmg, source, attack) => {
       if (!hunter.alive) return;
-      /* THE SHIELD (Merlin, Nov 30): the Warden's Shield absorbs
-       * first — pool first, remainder flows through the ring
-       * powers below. A dry pool changes nothing. */
-      {
-        const tier = marketRef.current ? marketRef.current.shieldTier : 0;
-        if (tier > 0 && shieldPoolRef.current > 0) {
-          const res0 = absorbShield(shieldPoolRef.current, dmg);
-          shieldPoolRef.current = res0.pool;
-          shieldLastHitRef.current = Date.now();
-          setShieldHud({ tier, pool: res0.pool, max: shieldPoolForTier(tier) });
-          if (res0.absorbed > 0) showToast(`🛡 The shield takes ${res0.absorbed}.`);
-          if (res0.remaining <= 0) return;
-          dmg = res0.remaining;
-        }
-      }
       /* RING POWERS (rings.js): dread thins every blow,
        * forgefire halves dragon fire breath, the stoneward
        * turns one blow aside every 20 s, and the second wind
        * spends itself once per visit instead of a death. The
-       * sacrifice (hurtHunter 9999) never passes through here —
-       * a chosen death stays a death. */
+       * blow then lands on the UNIVERSAL vitals pool — its
+       * shield absorbs first (the old Warden's Shield local
+       * pool is deleted, Dec 21 2026). resolveIncomingHit reads
+       * the universal hp+shield as the pool a killing blow must
+       * beat. The sacrifice (hurtHunter 9999) never passes
+       * through here — a chosen death stays a death. */
+      const before = vitalsNow();
       const res = resolveIncomingHit({
-        hp: hunter.hp, maxHp: hunter.maxHp, dmg, attack,
+        hp: before.hp + before.shield, maxHp: before.maxHp, dmg, attack,
         abilities: activeAbilities(campaignRef.current.rings),
         wardLastMs: wardLastRef.current,
         secondWindUsed: secondWindUsedRef.current,
@@ -766,13 +741,14 @@ export default function MiddleEarthPage() {
       if (res.blocked) { showToast('⛰ The Mountain turns the blow aside.'); return; }
       if (res.secondWind) {
         secondWindUsedRef.current = true;
-        hunter.hp = 1;
-        setHp(1);
+        // Spend the whole universal pool down to exactly 1 HP.
+        vitalsDamage(Math.max(0, before.hp + before.shield - 1));
         showToast('🌑 The Long Night holds you — 1 health left.');
         return;
       }
       const died = hurtHunter(hunter, res.dmg);
-      setHp(hunter.hp);
+      const absorbed = before.shield - vitalsNow().shield;
+      if (absorbed > 0) showToast(`🛡 The shield takes ${absorbed}.`);
       if (died) {
         if (zone) zone.setPlayerAlive(false);
         if (zone && zone.hunt.boss && zone.hunt.boss.state === 'combat') {
@@ -2038,7 +2014,6 @@ export default function MiddleEarthPage() {
       if (!zone || !hunter.alive) return;
       setSacrificeOverlay(false);
       hurtHunter(hunter, 9999);
-      setHp(0);
       zone.setPlayerAlive(false);
       const m = zone.hunt.morgoth;
       if (m && m.state === 'combat') { m.state = 'ready'; m.pending = []; }
@@ -2060,7 +2035,6 @@ export default function MiddleEarthPage() {
       prevPlayerRef.current = { x: 1416, z: 140 };
       zone.setObserver(1416, 140);
       reviveHunter(hunter);
-      setHp(hunter.hp);
       zone.setPlayerAlive(true);
       zone.hunt.resetHunt();
       zone.hunt.setHeat(heatOf(campaignRef.current, pod.id));
@@ -2079,7 +2053,6 @@ export default function MiddleEarthPage() {
       mountPromptRef.current = null;
       walker.pos.x = spawn.x; walker.pos.z = spawn.z; walker.yaw = spawn.yaw || 0;
       reviveHunter(hunter);
-      setHp(hunter.hp);
       if (zone) {
         zone.setPlayerAlive(true);
         zone.hunt.resetHunt();
@@ -2123,39 +2096,10 @@ export default function MiddleEarthPage() {
       stepHunter(hunter, dt);
       const paused = introRef.current || beatOverlayRef.current || fallenRef.current || finaleRef.current || sacrificeOverlayRef.current || sacrificeWakeRef.current || pickaxePortalOverlayRef.current || marketOverlayRef.current;
       if (!paused) {
-        /* the Ring of Mending: slow healing while worn, up to
-         * max HP — whole seconds only, so the bar moves in
-         * honest 2 HP steps. */
-        {
-          const fx = ringFx();
-          if (fx.regenPerSec > 0 && hunter.alive && hunter.hp < hunter.maxHp) {
-            regenAccRef.current += dt;
-            if (regenAccRef.current >= 1) {
-              const whole = Math.floor(regenAccRef.current);
-              regenAccRef.current -= whole;
-              hunter.hp = Math.min(hunter.maxHp, hunter.hp + whole * fx.regenPerSec);
-              setHp(hunter.hp);
-            }
-          } else {
-            regenAccRef.current = 0;
-          }
-        }
-        /* the shield (Merlin, Nov 30): 2/s after 5 s without a
-         * hit, up to the tier's pool. The HUD pill moves in whole
-         * numbers only, so the bar does not re-render every frame. */
-        {
-          const tier = marketRef.current ? marketRef.current.shieldTier : 0;
-          const max = shieldPoolForTier(tier);
-          if (tier > 0 && shieldPoolRef.current < max) {
-            const next = shieldRegen(shieldPoolRef.current, max, dt, Date.now() - shieldLastHitRef.current);
-            if (Math.floor(next) !== Math.floor(shieldPoolRef.current)) {
-              shieldPoolRef.current = next;
-              setShieldHud({ tier, pool: next, max });
-            } else {
-              shieldPoolRef.current = next;
-            }
-          }
-        }
+        /* No local regen (Dec 21 2026): the Ring of Mending's
+         * per-second heal and the Warden's Shield regen are
+         * deleted — the universal vitals regen (health + shield)
+         * is the one regen everywhere. */
         const boss = zone.hunt.boss;
         const h = heroRef.current;
         const ride = rideRef.current;
@@ -3082,7 +3026,7 @@ export default function MiddleEarthPage() {
                     <span style={styles.heroName}>{h.name}{picked ? ' ✓' : ''}</span>
                     <span style={styles.heroBlurb}>{h.blurb}</span>
                     <span style={styles.heroStats}>
-                      ♥ {h.maxHp} · {h.meleeLabel} {h.meleeDmg} · {h.rangedLabel} {h.ranged.dmg}/{h.ranged.range}m
+                      {h.meleeLabel} {h.meleeDmg} · {h.rangedLabel} {h.ranged.dmg}/{h.ranged.range}m
                     </span>
                   </button>
                 );
@@ -3200,15 +3144,9 @@ export default function MiddleEarthPage() {
                 <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🗺</span>
               </OrbButton>
               <div style={styles.zoneTitle}>{pod.name} · {hero.name}</div>
-              <div style={styles.hpWrap}>
-                <div style={styles.hpLabel}>♥ {Math.max(0, Math.round(hp))}</div>
-                <div style={styles.hpOuter}><div style={{ ...styles.hpInner, width: `${Math.max(0, (hp / hero.maxHp) * 100)}%` }} /></div>
-              </div>
-              {shieldHud.tier > 0 && (
-                <span style={styles.killsChip}>🛡 {Math.max(0, Math.round(shieldHud.pool))}/{shieldHud.max}</span>
-              )}
-              {/* kills chip, re-homed from the dissolved weapon bar —
-                  display only, next to the HP in the top bar */}
+              {/* No HP bar / shield chip here: the root VitalsHud
+                  shows the universal pools everywhere (Dec 21). */}
+              {/* kills chip, re-homed from the dissolved weapon bar */}
               <span style={styles.killsChip}>⚔ {campaign.totalKills}</span>
               {pod.id === 'mordor' && (
                 <span style={styles.killsChip}>🐉 {guardianKillCount(campaign)}/{GUARDIAN_COUNT}</span>
@@ -3548,7 +3486,7 @@ export default function MiddleEarthPage() {
               {['orc-hide', 'orc-tooth', 'orc-bone', 'crude-iron', 'dragon-scale', 'fire-orb'].map((id) => (
                 <div key={id}>{MARKET_MATERIALS[id]}: {countItem(pack, id)}</div>
               ))}
-              <div>🛡 Shield: {market.shieldTier === 0 ? 'none yet' : `${SHIELD_TIERS[market.shieldTier].name} — pool ${Math.max(0, Math.round(shieldHud.pool))}/${shieldHud.max}`}</div>
+              <div>🛡 Shield: {market.shieldTier === 0 ? 'none forged yet' : `${SHIELD_TIERS[market.shieldTier].name} — forging refills your universal shield`}</div>
             </div>
             {marketRecipes().map((r) => {
               const afford = marketAffordability(pack, marketGold == null ? Number.POSITIVE_INFINITY : marketGold, r, market);
@@ -3560,7 +3498,7 @@ export default function MiddleEarthPage() {
               return (
                 <div key={r.id} style={styles.marketRow}>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={styles.marketName}>{r.name}{r.kind === 'weapon' ? ` · ${r.damage} dmg` : ` · pool ${r.pool}`}</div>
+                    <div style={styles.marketName}>{r.name}{r.kind === 'weapon' ? ` · ${r.damage} dmg` : ' · refills universal shield'}</div>
                     <div style={styles.marketBlurb}>{r.blurb}</div>
                     <div style={styles.marketCost}>{r.cost.materials.map((m) => `${MARKET_MATERIALS[m.id]} ×${m.qty}`).join(' + ')} + 🪙 {r.cost.gold}</div>
                     {!afford.ok && <div style={styles.marketMissing}>Short: {missing}</div>}
@@ -3668,10 +3606,6 @@ const styles = {
   hudTop: { position: 'absolute', top: 'max(0.6rem, env(safe-area-inset-top))', left: '0.8rem', right: '0.8rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.4rem', zIndex: 10, pointerEvents: 'none' },
   topBar: { display: 'flex', alignItems: 'center', gap: '0.6rem', width: '100%', pointerEvents: 'auto' },
   zoneTitle: { flex: '1 1 auto', minWidth: 0, fontSize: '1.05rem', color: '#f5ecc9', textShadow: '0 1px 4px rgba(0,0,0,0.7)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
-  hpWrap: { marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0 },
-  hpLabel: { color: '#ffb3a0', fontSize: '0.95rem', textShadow: '0 1px 3px rgba(0,0,0,0.8)' },
-  hpOuter: { width: 110, height: 9, background: 'rgba(0,0,0,0.5)', borderRadius: 5, overflow: 'hidden', border: '1px solid rgba(255,255,255,0.25)' },
-  hpInner: { height: '100%', background: '#c8452c', transition: 'width 0.25s ease' },
   huntChip: { background: 'rgba(16,20,12,0.78)', border: '1px solid rgba(216,178,92,0.45)', borderRadius: 999, padding: '0.35rem 0.9rem', fontSize: '0.88rem', color: '#e8d9a8', maxWidth: '100%', textAlign: 'center', lineHeight: 1.45, pointerEvents: 'none' },
   /* mount / dismount: a gold pill in the top band's own flow —
    * pointer-events back on (the band itself is pointer-events-none) */

@@ -935,21 +935,21 @@ describe('mars-2 outpost round 2 (Merlin, Nov 17, 2026 — phone video ~23:37)',
       'standing beside the airlock does not shelter');
   });
 
-  it('the scene wires the drain: ticker, HP pill, respawn on foot at the outpost', () => {
+  it('the scene wires the drain: ticker, universal vitals, respawn on foot at the outpost', () => {
     const scene = read('components/mars2/Mars2Scene.jsx');
     assert.ok(scene.includes('Mars2HealthTicker'), 'the health ticker runs inside the Canvas');
-    assert.ok(scene.includes('tickMars2Health'), 'the ticker uses the health law');
+    assert.ok(scene.includes('stormDrainPerSecond'), 'the ticker uses the storm drain rate');
+    assert.ok(scene.includes('vitalsDamage'), 'storm damage lands on universal vitals');
+    assert.ok(!scene.includes('Mars2HpPill'), 'no duplicate local HP pill — root universal bars show health');
     assert.ok(scene.includes('isShelteredAt'), 'the ticker checks shelter at the walker');
     assert.ok(scene.includes("mode === 'fly'"), 'the ship shelters (enclosed orb)');
     assert.ok(scene.includes("mode !== 'walk' && mode !== 'drive' && mode !== 'fly'"), 'orbit mode is a spectator: no drain');
-    assert.ok(scene.includes('Mars2HpPill'), 'an HP pill shows the walker’s health');
     // Death respawns on foot at the ASSIGNED outpost's door front
     // (Nov 25 — per-user outposts), facing the door, standing on
     // the levelled ground — not the walker spawn.
     assert.ok(scene.includes('outpostLocalToWorld(-11, 0, outpost)'), 'death respawns at the assigned outpost door front');
     assert.ok(scene.includes('groundHeight(door.x, door.z)'), 'respawn stands on the levelled ground');
     assert.ok(scene.includes('onRespawn'), 'the ticker tells the page on death');
-    assert.ok(scene.includes('onHpChange'), 'HP reaches the HUD');
     const page = read('app/mars-2/page.jsx');
     assert.ok(page.includes('handleRespawn'), 'the page handles the respawn');
     assert.ok(page.includes('setMode("walk")'), 'death drops the mode to walk');

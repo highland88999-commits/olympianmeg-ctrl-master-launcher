@@ -102,7 +102,7 @@ export default function PlanetSurfaceScene({ kind, inputRef, modeRef, registerFi
         const dx = c.x - player.x, dz = c.z - player.z, d = Math.hypot(dx, dz);
         if (d < bd && (dx * fx + dz * fz) / (d || 1) > 0.86) { best = c; bd = d; } }
       if (best) { best.hp -= profile.damage || 20;
-        if (best.hp <= 0) { best.down = 20; best.hp = 40;
+        if (best.hp <= 0) { best.down = 20; best.hp = 60; best.maxHp = 60;
           dropField.spawn(best.x, 0, best.z, `surface-${kind}`); } return { hit: true }; }
       return { hit: false };
     });

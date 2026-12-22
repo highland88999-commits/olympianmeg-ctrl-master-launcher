@@ -137,6 +137,7 @@ import {
   inSeasonMask,
   nextSeasonStartMs,
 } from '../../lib/earth4/life-clock.js';
+import { vitalsNow } from '../../lib/vitals/bridge.js';
 
 export const DUTCHMAN_FOUNDING_MS = Date.UTC(2026, 10, 14); // the Dutchman went live Nov 14, 2026
 export const DAY_MS = 86400000;
@@ -1218,7 +1219,8 @@ export function duelFoeLife(duel, duelKind = 'sword', now = Date.now()) {
     foeHp,
     foeState,
     phase,
-    playerHp: typeof duel.playerHp === 'number' ? duel.playerHp : 3,
+    // Pip mirror of universal vitals (0-3), never a local pool.
+    playerHp: typeof duel.playerHp === 'number' ? duel.playerHp : Math.ceil((vitalsNow().hp / Math.max(1, vitalsNow().maxHp)) * 3),
     reward: phase === 'won' ? DUEL_SWORD_REWARD : 0,
     nowMs: nowMsV,
   };

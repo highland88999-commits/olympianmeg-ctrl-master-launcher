@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 const O = await import('../orcs.js');
+const { vitalsNow, __resetVitalsMemory } = await import('../../../lib/vitals/bridge.js');
 
 const rng = () => 0.5; // deterministic stand-in for wander rolls
 const flatLos = { losClear: () => true };
@@ -158,25 +159,28 @@ test('chase: closes in, swings on cooldown, loses the scent at range', () => {
 
 test('damageOrc: kills return loot, the dead stay dead', () => {
   const o = orcAt('warrior', 0, 0);
-  assert.equal(O.damageOrc(o, 30, rng), null, 'wounded, not dead');
+  assert.equal(O.damageOrc(o, 50, rng), null, 'wounded, not dead (orc 80hp+8 shield, creature law)');
   assert.equal(o.state, 'chase', 'a struck idle orc turns');
-  const loot = O.damageOrc(o, 30, rng);
+  const loot = O.damageOrc(o, 50, rng);
   assert.ok(Array.isArray(loot) && loot.length >= 1, 'kill drops loot');
   assert.equal(o.state, 'dead');
   assert.equal(O.damageOrc(o, 100, rng), null, 'no double loot');
 });
 
-test('hunter: hero HP, damage, death, revive', () => {
-  const h = O.createHunter(135);
-  assert.equal(h.hp, 135);
-  assert.equal(h.maxHp, 135);
+test('hunter: NO local HP — damage/death/revive ride the universal pool', () => {
+  __resetVitalsMemory();
+  const h = O.createHunter();
+  assert.equal(h.hp, undefined, 'no localized hp field');
+  assert.equal(h.maxHp, undefined, 'no localized maxHp field');
+  const full = vitalsNow();
   assert.equal(O.hurtHunter(h, 40), false);
-  assert.equal(h.hp, 95);
-  assert.equal(O.hurtHunter(h, 95), true);
+  assert.equal(vitalsNow().hp, full.hp - 40);
+  assert.equal(O.hurtHunter(h, 9999), true);
   assert.equal(h.alive, false);
+  assert.equal(vitalsNow().hp, 0);
   O.reviveHunter(h);
   assert.equal(h.alive, true);
-  assert.equal(h.hp, 135);
+  assert.equal(vitalsNow().hp, vitalsNow().maxHp);
 });
 
 test('orc wind-up: warning first, same hit after, dodgeable by stepping out', () => {

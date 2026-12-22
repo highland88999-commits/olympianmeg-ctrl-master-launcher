@@ -19,6 +19,7 @@ import { dragLookStep, dampDragLook, recenterLookOffset } from '@/lib/world/cont
 import { stickTargets, stepVelocity, steerYaw, isWallHitName, walkStep, stepJump, JUMP_VELOCITY, createJumpStreak, pressJumpStreak, landJumpStreak, jumpStreakBrokenByPause, chaseCameraOffset, stepJumpCameraFollow, cameraGroundFloorY, WALK_ACCEL, BIKE_ACCEL, BIKE_BRAKE, BIKE_MAX_SPEED } from '@/lib/skyscraper/movement';
 import { SUPER_SPEED_RESPAWN_MS } from '@/lib/powerups/superspeed';
 import { VITALS_TYPES, UPGRADE_DEFS, UPGRADE_DAILY_CAP, upgradeSpotAt, msToNextRotation } from '@/lib/vitals/vitals';
+import { vitalsDamage } from '@/lib/vitals/bridge';
 import { elevatorScenePhase, ELEVATOR_STAND_POS, ELEVATOR_INSIDE_POS, ELEVATOR_SCENE_TIMEOUT_MS } from '@/lib/skyscraper/elevator';
 import { stowPoseFor } from '@/lib/combat/martial-arts';
 import { hallPortals } from '@/lib/skyscraper/tower-halls';
@@ -1816,6 +1817,68 @@ export default function NexusEngine({
         return () => { cancelled = true; };
     }, [companions]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    // Training Demogorgons: actual Hawkins GLB (Merlin Dec 21),
+    // loaded once + cloned, scaled to 2.7 m; stalk/chase/lunge
+    // behaviour in the frame loop below, attack drains universal
+    // vitals. Red TARGET beans deleted.
+    const [demogorgonObjects, setDemogorgonObjects] = useState({});
+    const demogorgonRefs = useRef({});
+    const demogorgonStateRef = useRef({});
+    useEffect(() => {
+        let cancelled = false;
+        if (!dummies.length) return undefined;
+        Promise.all([
+            import('three/examples/jsm/loaders/GLTFLoader.js'),
+            import('three/examples/jsm/libs/meshopt_decoder.module.js'),
+            import('three/examples/jsm/utils/SkeletonUtils.js'),
+        ]).then(async ([{ GLTFLoader }, { MeshoptDecoder }, SkeletonUtils]) => {
+            const loader = new GLTFLoader();
+            loader.setMeshoptDecoder(MeshoptDecoder);
+            const gltf = await loader.loadAsync('/models/hawkins/demogorgon.glb');
+            if (cancelled) return;
+            const box = new THREE.Box3().setFromObject(gltf.scene);
+            const height = Math.max(0.01, box.max.y - box.min.y);
+            const scale = 2.7 / height;
+            const objs = {};
+            for (const d of dummies) {
+                const obj = SkeletonUtils.clone(gltf.scene);
+                obj.scale.setScalar(scale);
+                obj.position.y = -box.min.y * scale;
+                objs[d.id] = obj;
+            }
+            setDemogorgonObjects(objs);
+        }).catch(() => {});
+        return () => { cancelled = true; };
+    }, [dummies.length]); // eslint-disable-line react-hooks/exhaustive-deps
+    useFrame((_, dtRaw) => {
+        const dt = Math.min(0.05, dtRaw || 0.016);
+        const now = performance.now();
+        for (const d of dummies) {
+            const g = demogorgonRefs.current[d.id];
+            if (!g) continue;
+            const st = demogorgonStateRef.current[d.id]
+                || (demogorgonStateRef.current[d.id] = { x: d.pos[0], z: d.pos[2], phase: Math.random() * 6.28, attackAt: 0 });
+            if (d.hp <= 0) { g.visible = false; continue; }
+            g.visible = true;
+            const dx = playerPos.current.x - st.x, dz = playerPos.current.z - st.z;
+            const dist = Math.hypot(dx, dz);
+            const homeDist = Math.hypot(st.x - d.pos[0], st.z - d.pos[2]);
+            // Hawkins behaviour: stalk slow, chase inside 18 m,
+            // lunge-attack inside 2.2 m, leash back home past 26 m.
+            let speed = 0;
+            if (dist < 18 && homeDist < 26) speed = dist > 2.2 ? 3.4 : 0;
+            else if (homeDist > 1) speed = -1.2; // return home
+            if (speed > 0 && dist > 0.01) { st.x += (dx / dist) * speed * dt; st.z += (dz / dist) * speed * dt; }
+            if (speed < 0) { st.x += ((d.pos[0] - st.x) / homeDist) * 1.2 * dt; st.z += ((d.pos[2] - st.z) / homeDist) * 1.2 * dt; }
+            g.position.set(st.x, d.pos[1] + Math.abs(Math.sin(now / 280 + st.phase)) * (speed ? 0.09 : 0.02), st.z);
+            g.rotation.y = Math.atan2(dx, dz);
+            if (dist < 2.2 && now - st.attackAt > 1100) {
+                st.attackAt = now;
+                vitalsDamage(12); // Demogorgon strike, shield first
+            }
+        }
+    });
+
     // Floor-drop portal: the tap targets in the Exterior and the
     // walk-on trigger above share this one drop — teleport to the
     // city floor below the ring, facing kept, no damage, ever.
@@ -2004,19 +2067,29 @@ export default function NexusEngine({
                     </Html>
                 </group>
             ))}
-            {/* Training targets: martial/weapon practice (Sentinels are the dragons) */}
-            {dummies.map((d, di) => d.hp > 0 && (
-                <group key={d.id} position={d.pos}>
-                    <mesh position={[0, 1.05, 0]}><capsuleGeometry args={[0.42, 1.25, 4, 10]} /><meshStandardMaterial color="#3a1420" emissive="#ff2a1e" emissiveIntensity={0.35} roughness={0.5} /></mesh>
-                    <mesh position={[0, 2.05, 0]}><sphereGeometry args={[0.3, 14, 14]} /><meshStandardMaterial color="#571c2a" emissive="#ff2a1e" emissiveIntensity={0.6} /></mesh>
-                    <Html position={[0, 2.75 + (di % 3) * 0.55, 0]} center distanceFactor={14} zIndexRange={[85, 0]}>
-                        <div style={{ width: 64, pointerEvents: 'none' }}>
-                            <div style={{ color: '#ffb3ab', fontSize: 10, fontWeight: 900, letterSpacing: 1, textAlign: 'center', textShadow: '0 0 6px #000' }}>TARGET {Math.ceil(d.hp)}</div>
+            {/* Training Demogorgons: actual Hawkins models, labels
+                with health + shield bars, respawn handled in page. */}
+            {dummies.map((d, di) => (
+                <group key={d.id} ref={(el) => { if (el) demogorgonRefs.current[d.id] = el; }} position={d.pos}>
+                    {demogorgonObjects[d.id]
+                        ? <primitive object={demogorgonObjects[d.id]} />
+                        : <mesh position={[0, 1.2, 0]}>{/* loading silhouette only */}
+                            <capsuleGeometry args={[0.35, 1.4, 4, 8]} />
+                            <meshBasicMaterial color="#0b1220" transparent opacity={0.18} depthWrite={false} />
+                          </mesh>}
+                    {d.hp > 0 && (
+                    <Html position={[0, 3.15 + (di % 3) * 0.55, 0]} center distanceFactor={14} zIndexRange={[85, 0]}>
+                        <div style={{ width: 84, pointerEvents: 'none' }}>
+                            <div style={{ color: '#ffb3ab', fontSize: 10, fontWeight: 900, letterSpacing: 1, textAlign: 'center', textShadow: '0 0 6px #000' }}>DEMOGORGON {Math.ceil(d.hp)}/{d.maxHp}</div>
+                            {d.maxShield > 0 && (
+                            <div style={{ height: 4, background: 'rgba(0,0,0,0.7)', border: '1px solid #4dc9ff', borderRadius: 2, marginBottom: 2 }}>
+                                <div style={{ height: '100%', width: `${Math.max(0, Math.min(100, (d.shield || 0) / d.maxShield * 100))}%`, background: '#4dc9ff', borderRadius: 2 }} />
+                            </div>)}
                             <div style={{ height: 6, background: 'rgba(0,0,0,0.7)', border: '1px solid #ff2a1e', borderRadius: 3 }}>
                                 <div style={{ height: '100%', width: `${Math.max(0, Math.min(100, d.hp / d.maxHp * 100))}%`, background: '#ff2a1e', borderRadius: 3 }} />
                             </div>
                         </div>
-                    </Html>
+                    </Html>)}
                 </group>
             ))}
             {/* Strike effects: tracer/beam lines + impact rings */}

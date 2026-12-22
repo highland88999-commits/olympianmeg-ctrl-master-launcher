@@ -92,8 +92,8 @@ function spawnEnemy(g, entry, playerPos, reduced, setRoster) {
     pos: { x, z },
     y: riseFrom, // rise animation offset; 0 = standing on the sand
     yaw,
-    hp: num(s.hp, isBoss ? 600 : 30),
-    hpMax: num(s.hp, isBoss ? 600 : 30),
+    hp: num(s.hp, isBoss ? 320 : 60), // boss/standard tier (creature law)
+    hpMax: num(s.hp, isBoss ? 320 : 60),
     speed: num(s.speed, isBoss ? 2.5 : 4.5),
     damage: num(s.damage, isBoss ? 25 : 10),
     attackRange: num(s.attackRange, isBoss ? 4 : 1.6),
@@ -117,7 +117,7 @@ function spawnEnemy(g, entry, playerPos, reduced, setRoster) {
     // HUD mirror — merge onto the director's boss descriptor (the ARENA
     // worker owns it and clears it on boss death); never overwrite it, and
     // don't toast here — the director already announced the boss.
-    g.boss = { ...(g.boss || {}), id, hp: num(s.hp, 600), hpMax: num(s.hp, 600) };
+    g.boss = { ...(g.boss || {}), id, hp: num(s.hp, 320), hpMax: num(s.hp, 320) };
   }
 }
 

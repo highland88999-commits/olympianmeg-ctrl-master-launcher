@@ -8,7 +8,7 @@ import {
   ORB_DROP_SHELL_R, ORB_DROP_CORE_R,
   orbFor, elementForMonster, createOrbDrop, orbExpired, pruneOrbs, collectOrbs,
   createWallet, totalOrbs, addOrb, spendOrbs,
-  SHIELD_TIERS, SHIELD_RECHARGE_COST, shieldTierFor, buyShieldTier, rechargeShield, absorbDamage,
+  SHIELD_TIERS, SHIELD_RECHARGE_COST, shieldTierFor, buyShieldTier, rechargeShield,
   WEAPON_TIERS, weaponTierFor, weaponReady, buyWeaponTier, armBoltElement,
   createProgress, loadProgress, saveProgress,
 } from '../elemental-orbs.js';
@@ -38,7 +38,7 @@ test('orb numbers are pinned: 3.0 m collect, 120 s despawn, 32 cap, ladder 5/10/
   assert.equal(ORB_MAX_LIVE, 32);
   assert.equal(ORB_STORAGE_KEY, 'monsterverse-elemental-orbs-v1');
   assert.deepEqual(SHIELD_TIERS.map((t) => t.cost), [0, 5, 10, 15]);
-  assert.deepEqual(SHIELD_TIERS.map((t) => t.max), [0, 25, 50, 100]);
+  assert.deepEqual(SHIELD_TIERS.map((t) => t.max), [undefined, undefined, undefined, undefined], 'tiers grant no local capacity');
   assert.deepEqual(WEAPON_TIERS.map((t) => t.cost), [0, 5, 10, 15]);
   assert.equal(SHIELD_RECHARGE_COST, 2);
 });
@@ -136,11 +136,8 @@ test('trade ladder: 5/10/15 per track, 30 to max one, 60 both; already-owned and
   assert.equal(s1.ok, true);
   assert.equal(s1.tier, 1);
   assert.equal(totalOrbs(s1.wallet), 65);
-  assert.equal(s1.shield, 25);
-  // Buying never lowers the shield: a 50-point kill shield survives a tier-1 buy.
-  const s1b = buyShieldTier(w, 0, 1, 50);
-  assert.equal(s1b.shield, 50);
-  assert.deepEqual(buyShieldTier(w, 1, 1), { ok: false, reason: 'already-owned', wallet: w, tier: 1, shield: 0 });
+  assert.equal(s1.shield, undefined, 'no local shield charge is granted');
+  assert.deepEqual(buyShieldTier(w, 1, 1), { ok: false, reason: 'already-owned', wallet: w, tier: 1 });
   assert.equal(buyShieldTier(createWallet(), 0, 1).reason, 'need-orbs');
   const b1 = buyWeaponTier(w, 0, 1);
   assert.equal(b1.ok, true);
@@ -160,24 +157,18 @@ test('trade ladder: 5/10/15 per track, 30 to max one, 60 both; already-owned and
   assert.equal(weaponTierFor(-1).tier, 0);
 });
 
-test('shield recharge: 2 orbs to full, never without a tier, never when full', () => {
+test('shield recharge: 2 orbs, gated on tier + universal shield state', () => {
   const w = richWallet();
-  const full = rechargeShield(w, 2, 50);
+  const full = rechargeShield(w, 2, { shield: 50, maxShield: 50 });
   assert.equal(full.ok, false);
   assert.equal(full.reason, 'already-full');
-  const part = rechargeShield(w, 2, 20);
+  const part = rechargeShield(w, 2, { shield: 20, maxShield: 50 });
   assert.equal(part.ok, true);
-  assert.equal(part.shield, 50);
+  assert.equal(part.shield, undefined, 'caller refills the universal pool');
   assert.equal(totalOrbs(part.wallet), 68);
-  assert.equal(rechargeShield(w, 0, 0).reason, 'no-shield');
-  assert.equal(rechargeShield(createWallet(), 2, 20).reason, 'need-orbs');
-});
-
-test('shield-first routing: shield eats the hit, the rest hits HP', () => {
-  assert.deepEqual(absorbDamage(50, 30), { absorbed: 30, remaining: 0, shield: 20, shieldBroken: false });
-  assert.deepEqual(absorbDamage(50, 80), { absorbed: 50, remaining: 30, shield: 0, shieldBroken: true });
-  assert.deepEqual(absorbDamage(0, 10), { absorbed: 0, remaining: 10, shield: 0, shieldBroken: false });
-  assert.deepEqual(absorbDamage(25, 0), { absorbed: 0, remaining: 0, shield: 25, shieldBroken: false });
+  assert.equal(rechargeShield(w, 0, { shield: 0, maxShield: 50 }).reason, 'no-shield');
+  assert.equal(rechargeShield(w, 2, { shield: 0, maxShield: 0 }).reason, 'no-shield', 'none mined yet');
+  assert.equal(rechargeShield(createWallet(), 2, { shield: 20, maxShield: 50 }).reason, 'need-orbs');
 });
 
 test('weapon cooldown gates fire by tier', () => {

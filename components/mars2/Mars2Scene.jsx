@@ -28,7 +28,8 @@ import { thuleWindAt, makeSandField, updateSandField, windCompass, sandstormAt, 
 // 10–80 gauge — Merlin, Nov 18 2026. Thule gusts (5–22 m/s) land
 // at 18–79 km/h, so Mars never reads becalmed on this scale.
 import { msToKmh, windGaugeState, gaugeFill01 } from '@/lib/wind';
-import { MARS2_MAX_HP, tickMars2Health } from '@/lib/mars2/health';
+import { stormDrainPerSecond, MARS2_SHELTER_REGEN_HP_PER_S } from '@/lib/mars2/health';
+import { vitalsDamage, vitalsHeal, vitalsRespawn } from '@/lib/vitals/bridge';
 import {
   ROVER_WHEEL_RADIUS_M, ROVER_WHEEL_COUNT,
   summonRover, updateRover, dismountRover, roverSpeedKmh, smoothRoverSpeedKmh,
@@ -1509,12 +1510,14 @@ function LabelProjector({ profile, roverRef, shipRef, labelRef, outpostSiteOverr
 // Orbit mode is a spectator camera, not a body — the ticker
 // skips it entirely. At 0 HP the walker respawns on foot at the
 // back to 100, and the page is told (onRespawn) to drop the mode
-// to walk. HP changes reach the HUD through onHpChange (throttled
-// to whole points, like the rover telemetry).
-function Mars2HealthTicker({ walkerRef, yawRef, modeRef, outpost, groundHeight, onHpChange, onRespawn }) {
-  const hpRef = useRef(MARS2_MAX_HP);
+// to walk. Health is the universal pool — the root VitalsHud bars
+// show it; there is no Mars-local HP pill any more.
+function Mars2HealthTicker({ walkerRef, yawRef, modeRef, outpost, groundHeight, onRespawn }) {
   const accRef = useRef(0);
-  const lastSentRef = useRef(MARS2_MAX_HP);
+  // Damage/heal accumulate and flush in whole points, so universal
+  // vitals are written ~1/s at most, never per frame.
+  const dmgAccRef = useRef(0);
+  const healAccRef = useRef(0);
   useFrame((state, dt) => {
     accRef.current += Math.min(Math.max(dt, 0), 0.05);
     if (accRef.current < 0.5) return;
@@ -1530,10 +1533,28 @@ function Mars2HealthTicker({ walkerRef, yawRef, modeRef, outpost, groundHeight, 
     const mode = modeRef.current;
     if (mode !== 'walk' && mode !== 'drive' && mode !== 'fly') return;
     const sheltered = mode === 'fly' || isShelteredAt(p.x, p.z, outpost);
-    const next = tickMars2Health(hpRef.current, { dt: step, stormIntensity: storm.intensity, sheltered });
-    hpRef.current = next.hp;
-    if (next.died) {
-      hpRef.current = MARS2_MAX_HP;
+    // Universal vitals only (Merlin Dec 21): no local HP pool. Storm
+    // exposure drains the universal pool (shield first); shelter
+    // heals it at the old shelter rate. Rates unchanged.
+    let died = false;
+    if (sheltered) {
+      healAccRef.current += MARS2_SHELTER_REGEN_HP_PER_S * step;
+      if (healAccRef.current >= 1) {
+        const whole = Math.floor(healAccRef.current);
+        healAccRef.current -= whole;
+        vitalsHeal(whole);
+      }
+    } else {
+      dmgAccRef.current += stormDrainPerSecond(storm.intensity) * step;
+      if (dmgAccRef.current >= 1) {
+        const whole = Math.floor(dmgAccRef.current);
+        dmgAccRef.current -= whole;
+        died = vitalsDamage(whole).dead;
+      }
+    }
+    if (died) {
+      vitalsRespawn(); // death refills the universal pools
+      dmgAccRef.current = 0;
       // Respawn on foot at the assigned outpost's door front
       // (2.4 m past the portal ring), facing the door — the
       // outpost is home, so death walks you back to it.
@@ -1543,10 +1564,6 @@ function Mars2HealthTicker({ walkerRef, yawRef, modeRef, outpost, groundHeight, 
       const dz = outpost.z - door.z;
       yawRef.current = Math.atan2(-dx, -dz);
       if (onRespawn) onRespawn();
-    }
-    if (Math.abs(hpRef.current - lastSentRef.current) >= 1 || next.died) {
-      lastSentRef.current = hpRef.current;
-      if (onHpChange) onHpChange({ hp: Math.round(hpRef.current), maxHp: MARS2_MAX_HP });
     }
   });
   return null;
@@ -1638,7 +1655,7 @@ function UserLight({ nightFRef }) {
   );
 }
 
-function SceneContent({ profile, timeOfDay, mode, inputRef, roverCmd, onRoverChange, jumpRef, labelRef, shipCmd, onShipChange, flightAxis, onSpaceEnter, onHpChange, onRespawn, buildMode, buildState, buildPlots, buildAreas, selectedPlotId, onSelectPlot, buildDepotBonus = 0, outpostSiteOverride, onPoseChange }) {
+function SceneContent({ profile, timeOfDay, mode, inputRef, roverCmd, onRoverChange, jumpRef, labelRef, shipCmd, onShipChange, flightAxis, onSpaceEnter, onRespawn, buildMode, buildState, buildPlots, buildAreas, selectedPlotId, onSelectPlot, buildDepotBonus = 0, outpostSiteOverride, onPoseChange }) {
   const orbitRef = useRef();
   const walkerRef = useRef(new THREE.Vector3(WALKER_SPAWN.x, EYE_HEIGHT, WALKER_SPAWN.z));
   const yawRef = useRef(0.6);
@@ -1815,7 +1832,7 @@ function SceneContent({ profile, timeOfDay, mode, inputRef, roverCmd, onRoverCha
       <Outpost profile={profile} walkerRef={walkerRef} outpostSiteOverride={outpostSiteOverride} nightFRef={nightFRef} />
       {/* Storm health: the ticker watches the storm + shelter and
           reports HP to the page; death respawns at the outpost. */}
-      <Mars2HealthTicker walkerRef={walkerRef} yawRef={yawRef} modeRef={modeRef} outpost={outpost} groundHeight={groundHeight} onHpChange={onHpChange} onRespawn={onRespawn} />
+      <Mars2HealthTicker walkerRef={walkerRef} yawRef={yawRef} modeRef={modeRef} outpost={outpost} groundHeight={groundHeight} onRespawn={onRespawn} />
       {/* Build mode: plots + mining areas (build mode only),
           mines + barracks (always, once built). */}
       <BuildModeLayer
@@ -1959,21 +1976,6 @@ function StormWarningBanner() {
   );
 }
 
-function Mars2HpPill({ hp, maxHp }) {
-  const pct = maxHp > 0 ? hp / maxHp : 1;
-  const color = pct > 0.5 ? '#ffe3cc' : pct > 0.25 ? '#ffb37a' : '#ff6a5a';
-  return (
-    <div style={{
-      position: 'absolute', top: 168 + MARS2_COMPASS_TOP_OFFSET_PX, right: 10, zIndex: 5,
-      color, fontSize: 11, letterSpacing: 2, textShadow: '0 1px 4px #000',
-      background: 'rgba(0,0,0,0.35)', padding: '6px 12px', borderRadius: 8,
-      pointerEvents: 'none', whiteSpace: 'nowrap', fontWeight: 700,
-    }}>
-      ♥ {hp}
-    </div>
-  );
-}
-
 export default function Mars2Scene({
   profile, worldKey, timeOfDay = 0.32, mode = 'orbit',
   inputRef, roverCmd, onRoverChange, jumpRef,
@@ -1985,13 +1987,6 @@ export default function Mars2Scene({
 }) {
   useKeys(inputRef);
   const [ready, setReady] = useState(false);
-  // Storm health (round 2): the in-Canvas ticker reports HP here;
-  // the pill above the stage shows it, and death drops the mode
-  // to walk at the page (onRespawn).
-  const [hp, setHp] = useState(MARS2_MAX_HP);
-  const handleHpChange = (next) => {
-    if (next && Number.isFinite(next.hp)) setHp(Math.round(next.hp));
-  };
   // The world labels' DOM nodes, shared with the projector
   // inside the Canvas (it positions them every frame).
   const labelRef = useRef({ nodes: {} });
@@ -2022,7 +2017,7 @@ export default function Mars2Scene({
           buildMode={buildMode} buildState={buildState} buildPlots={buildPlots}
           buildAreas={buildAreas} selectedPlotId={selectedPlotId} onSelectPlot={onSelectPlot}
           buildDepotBonus={buildDepotBonus}
-          onHpChange={handleHpChange} onRespawn={onRespawn}
+          onRespawn={onRespawn}
           outpostSiteOverride={outpostSiteOverride} onPoseChange={onPoseChange}
         />
       </Canvas>
@@ -2054,9 +2049,8 @@ export default function Mars2Scene({
           stick is gone, so there is exactly one joystick and it
           is the one wired to the walker and the rover. */}
       <ThuleWindPill />
-      {/* Round 2: walker health (from the storm ticker) + the
-          2-minute storm warning — get inside before the sand hits. */}
-      <Mars2HpPill hp={hp} maxHp={MARS2_MAX_HP} />
+      {/* The 2-minute storm warning — get inside before the sand
+          hits. Walker health is the root universal bars. */}
       <StormWarningBanner />
       <div style={{ position: 'absolute', top: 10 + MARS2_COMPASS_TOP_OFFSET_PX, left: 10, zIndex: 5 }}>
         <BackpackHud realm="mars" realmLabel="Mars 2" docked

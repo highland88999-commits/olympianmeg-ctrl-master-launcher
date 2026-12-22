@@ -35,6 +35,7 @@ import {
   interiorFurnishings, isWalkInLandmark,
 } from '@/lib/nyc/interiors';
 import { buildHorseFigure, updateHorseFigure, horseSpeed, HORSE_SEAT_EYE_M } from '@/lib/horse/figure';
+import { vehicleEntryPose, hijackConsequence, SPAWN_VEHICLES, ENTRY_DURATION_S } from '@/lib/world/vehicle-entry';
 
 // Catalog paths whose art has returned AND been verified against
 // its map. Empty until the Dec 16 packs come back; add a path here
@@ -695,23 +696,6 @@ export default function NycScene({ inputRef, modeRef, combatRef, registerFire, h
           const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, h, 5), steelM);
           spoke.position.y = h / 2 + 2; spoke.rotation.z = i * Math.PI / 6; g.add(spoke);
         }
-        // Coney Island park portal at the Wonder Wheel gate
-        // (Merlin, Dec 16 2026): glowing ring + sign south of the
-        // wheel; the NYC page shows the CONEY orb when near.
-        const portalRing = new THREE.Mesh(new THREE.TorusGeometry(5, 0.45, 8, 32),
-          new THREE.MeshBasicMaterial({ color: 0x35c4e8 }));
-        portalRing.position.set(0, 5.4, L.w / 2 + 9); g.add(portalRing);
-        const portalSignTex = canvasTex(512, 128, (ctx) => {
-          ctx.fillStyle = '#1a3a5c'; ctx.fillRect(0, 0, 512, 128);
-          ctx.fillStyle = '#ffd94d'; ctx.textAlign = 'center';
-          ctx.font = '800 54px system-ui, sans-serif';
-          ctx.fillText('CONEY ISLAND', 256, 62);
-          ctx.font = '600 34px system-ui, sans-serif'; ctx.fillStyle = '#bfeaf5';
-          ctx.fillText('amusement park portal', 256, 106);
-        });
-        const portalSign = new THREE.Mesh(new THREE.PlaneGeometry(17, 4.25),
-          new THREE.MeshBasicMaterial({ map: portalSignTex, side: THREE.DoubleSide }));
-        portalSign.position.set(0, 12.6, L.w / 2 + 9); g.add(portalSign);
       } else if (L.shape === 'hall') {
         if (spec) {
           // Walk-in hall: interior walls below (instanced), roof
@@ -934,18 +918,81 @@ export default function NycScene({ inputRef, modeRef, combatRef, registerFire, h
     }
 
     const player = { x: SPAWN.x, y: 1.7, z: SPAWN.z, yaw: SPAWN.yaw, pitch: 0.02, vy: 0 };
+    // ---- Cars: grab parked, hijack traffic, spawn list, drive ----
+    // Universal entry cutscene (lib/world/vehicle-entry): stop,
+    // reach, grab handle, pull, other arm opens, enter, sit.
+    let driving = null; let cutscene = null; let heat = 0; let carNotice = '';
+    let parkedCars = [];
+    const parkedBody = dynMesh(boxGeo, whiteMat, 16);
+    const parkedCabin = dynMesh(boxGeo, darkMat, 16);
+    const carGroup = new THREE.Group(); carGroup.visible = false; world.add(carGroup);
+    const carBodyMat = new THREE.MeshLambertMaterial({ color: 0x3a6ea8 });
+    const carBody = new THREE.Mesh(boxGeo, carBodyMat); carBody.scale.set(1.9, 1.0, 4.4); carBody.position.y = 0.75; carGroup.add(carBody);
+    const carCabin = new THREE.Mesh(boxGeo, darkMat); carCabin.scale.set(1.67, 0.62, 2.2); carCabin.position.set(0, 1.45, -0.2); carGroup.add(carCabin);
+    const carSign = new THREE.Mesh(boxGeo, glowMat); carSign.scale.set(0.85, 0.28, 0.4); carSign.position.set(0, 1.95, -0.2); carGroup.add(carSign);
+    for (const [wx, wz] of [[-0.85, 1.45], [0.85, 1.45], [-0.85, -1.45], [0.85, -1.45]]) {
+      const wheel = new THREE.Mesh(cylGeo, darkMat);
+      wheel.scale.set(0.62, 0.28, 0.62); wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(wx, 0.32, wz); carGroup.add(wheel);
+    }
+    const doorPivot = new THREE.Group(); doorPivot.position.set(-0.95, 0.95, 1.15); carGroup.add(doorPivot);
+    const doorMesh = new THREE.Mesh(boxGeo, carBodyMat); doorMesh.scale.set(0.08, 0.95, 1.15); doorMesh.position.set(0, 0, -0.58); doorPivot.add(doorMesh);
+    const handleMesh = new THREE.Mesh(boxGeo, glowMat); handleMesh.scale.set(0.06, 0.07, 0.3); handleMesh.position.set(-0.06, 0.28, -0.95); doorPivot.add(handleMesh);
+    // Character figure for the cutscene (NYC is first-person on foot).
+    const charFig = new THREE.Group(); charFig.visible = false; world.add(charFig);
+    const charBody = new THREE.Mesh(capsuleGeo, new THREE.MeshLambertMaterial({ color: 0x24304a }));
+    charBody.scale.set(0.62, 1.05, 0.62); charBody.position.y = 0.95; charFig.add(charBody);
+    const charHead = new THREE.Mesh(sphereGeo, new THREE.MeshLambertMaterial({ color: 0xd8b898 }));
+    charHead.scale.setScalar(0.42); charHead.position.y = 1.72; charFig.add(charHead);
+    const mkArm = (sideX) => {
+      const pivot = new THREE.Group(); pivot.position.set(sideX, 1.42, 0); charFig.add(pivot);
+      const arm = new THREE.Mesh(capsuleGeo, charBody.material);
+      arm.scale.set(0.2, 0.62, 0.2); arm.position.y = -0.34; pivot.add(arm);
+      return pivot;
+    };
+    const armNear = mkArm(-0.36); const armOther = mkArm(0.36);
+    function nearestGrabbable() {
+      let best = null; let bestD = 5.5;
+      for (const v of vehicles) {
+        const d = Math.hypot(v.x - player.x, v.z - player.z);
+        if (d < bestD) { bestD = d; best = { kind: 'traffic', v }; }
+      }
+      for (const v of parkedCars) {
+        const d = Math.hypot(v.x - player.x, v.z - player.z);
+        if (d < bestD) { bestD = d; best = { kind: 'parked', v }; }
+      }
+      return best;
+    }
+    function startEntry(vehicle, hadDriver) {
+      const spec = SPAWN_VEHICLES.find((x) => x.id === vehicle.type) || SPAWN_VEHICLES[0];
+      driving = { type: vehicle.type, x: vehicle.x, z: vehicle.z,
+        heading: vehicle.heading, speed: 0, len: vehicle.len || spec.len,
+        topSpeed: spec.topSpeed, colour: vehicle.colour ?? spec.colour, sign: !!spec.sign };
+      const cons = hijackConsequence({ hadDriver, witnesses: peds.length });
+      if (cons.hijack) {
+        heat += cons.heat;
+        peds.push({ x: vehicle.x + 2, z: vehicle.z, heading: vehicle.heading + 2.4,
+          speed: 4.5, tone: Math.random(), hp: 60, maxHp: 60, down: 0, flee: true });
+      }
+      carNotice = cons.notice;
+      cutscene = { t: 0, exiting: false };
+      carBodyMat.color.setHex(driving.colour);
+      carBody.scale.set(1.9, vehicle.type === 'bus' || vehicle.type === 'truck' ? 2.2 : 1.0, driving.len);
+      carSign.visible = driving.sign;
+      carGroup.visible = true; charFig.visible = true;
+    }
     const horseFig = buildHorseFigure(THREE); world.add(horseFig);
     let lookDrag = null;
     const el = renderer.domElement;
     el.style.touchAction = 'none';
-    const onDown = (e) => { lookDrag = { id: e.pointerId, x: e.clientX, y: e.clientY }; };
+    const onDown = (e) => { if (!lookDrag) lookDrag = { id: e.pointerId, x: e.clientX, y: e.clientY }; };
     const onMove = (e) => {
       if (!lookDrag || e.pointerId !== lookDrag.id) return;
       player.yaw -= (e.clientX - lookDrag.x) * 0.005;
       player.pitch = Math.max(-1.1, Math.min(1.1, player.pitch - (e.clientY - lookDrag.y) * 0.004));
       lookDrag.x = e.clientX; lookDrag.y = e.clientY;
     };
-    const onUp = () => { lookDrag = null; };
+    const onUp = (e) => { if (lookDrag && e.pointerId === lookDrag.id) lookDrag = null; };
     el.addEventListener('pointerdown', onDown);
     window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onUp);
 
@@ -959,7 +1006,7 @@ export default function NycScene({ inputRef, modeRef, combatRef, registerFire, h
       }
       if (best) {
         best.hp -= profile.damage || 20;
-        if (best.hp <= 0) { best.down = 20; best.hp = 30; }
+        if (best.hp <= 0) { best.down = 20; best.hp = 60; best.maxHp = 60; } // human (creature law)
         return { hit: true };
       }
       return { hit: false };
@@ -999,7 +1046,10 @@ export default function NycScene({ inputRef, modeRef, combatRef, registerFire, h
       raf = requestAnimationFrame(frame);
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       const t = now / 1000;
-      const inp = inputRef.current || { x: 0, y: 0 };
+      const rawInp = inputRef.current || { x: 0, y: 0 };
+      const mag = Math.hypot(rawInp.x || 0, rawInp.y || 0);
+      const inp = { x: (rawInp.x || 0) / Math.max(1, mag),
+        y: (rawInp.y || 0) / Math.max(1, mag), up: rawInp.up || 0 };
       const fly = modeRef.current === 'fly';
       const mounted = !fly && level === 'surface' && horseRef && horseRef.current.status === 'mounted';
       const zone = nycZone(player.x, player.z);
@@ -1013,6 +1063,27 @@ export default function NycScene({ inputRef, modeRef, combatRef, registerFire, h
           if (train) boardTrain(train);
         } else if (action === 'exit' && riding && canExit({ riding: true }, riding.train)) {
           exitTrain();
+        } else if (action === 'grab' && !driving && level === 'surface') {
+          const near = nearestGrabbable();
+          if (near) {
+            if (near.kind === 'traffic') {
+              vehicles = vehicles.filter((v) => v !== near.v);
+              startEntry(near.v, true); // hijack: driver inside
+            } else {
+              parkedCars = parkedCars.filter((v) => v !== near.v);
+              startEntry(near.v, false);
+            }
+          }
+        } else if (action.startsWith('spawn:') && !driving) {
+          const spec = SPAWN_VEHICLES.find((x) => x.id === action.slice(6)) || SPAWN_VEHICLES[0];
+          const fx2 = -Math.sin(player.yaw), fz2 = -Math.cos(player.yaw);
+          parkedCars.push({ type: spec.id, x: player.x + fx2 * 5, z: player.z + fz2 * 5,
+            heading: Math.atan2(fx2, fz2), len: spec.len, colour: spec.colour });
+          carNotice = `${spec.label} spawned ahead — walk up and GRAB it.`;
+        } else if (action === 'exit-car' && driving && !cutscene) {
+          cutscene = { t: 0, exiting: true }; charFig.visible = true;
+        } else if (action === 'skip-cutscene' && cutscene) {
+          cutscene.t = ENTRY_DURATION_S;
         }
       }
 
@@ -1026,6 +1097,13 @@ export default function NycScene({ inputRef, modeRef, combatRef, registerFire, h
           maintainAt = now;
           peds = maintainPeds(peds, Math.random, player.x, player.z);
           vehicles = maintainTraffic(vehicles, Math.random, player.x, player.z);
+          parkedCars = parkedCars.filter((v) => Math.hypot(v.x - player.x, v.z - player.z) < 220);
+          while (parkedCars.length < 6) {
+            const a = Math.random() * Math.PI * 2, r = 18 + Math.random() * 60;
+            parkedCars.push({ type: 'car', x: player.x + Math.cos(a) * r,
+              z: player.z + Math.sin(a) * r, heading: Math.round(Math.random() * 3) * Math.PI / 2,
+              len: 4.4, colour: CAR_COLOURS[Math.floor(Math.random() * CAR_COLOURS.length)] });
+          }
         }
       }
       if (now - signalAt > 200) { signalAt = now; updateSignalColours(t); }
@@ -1055,7 +1133,7 @@ export default function NycScene({ inputRef, modeRef, combatRef, registerFire, h
       } else {
         interior.visible = false;
         const swimming = !fly && level === 'surface' && isWaterZone(zone) && groundY === 0;
-        const speed = (fly ? 46 : horseSpeed(horseRef && horseRef.current, 9))
+        const speed = (fly ? 46 : horseSpeed(horseRef && horseRef.current, 5.6))
           * (swimming ? 0.55 : 1) * (mounted ? 1 : level === 'station' ? 0.75 : 1);
         const delta = { x: (fx * inp.y + rx * inp.x) * speed * dt,
           z: (fz * inp.y + rz * inp.x) * speed * dt };
@@ -1148,6 +1226,14 @@ export default function NycScene({ inputRef, modeRef, combatRef, registerFire, h
       const sp = routePoint(SHIP_CHANNEL, shipT);
       ship.position.set(sp.x, 0, sp.z); ship.rotation.y = sp.yaw;
 
+      setDyn(parkedBody, parkedCars, (v) => {
+        dummy.position.set(v.x, 0.75, v.z); dummy.rotation.set(0, v.heading, 0);
+        dummy.scale.set(1.9, 1.0, v.len || 4.4);
+      }, (v) => v.colour || 0x3a6ea8);
+      setDyn(parkedCabin, parkedCars, (v) => {
+        dummy.position.set(v.x, 1.45, v.z); dummy.rotation.set(0, v.heading, 0);
+        dummy.scale.set(1.67, 0.62, (v.len || 4.4) * 0.5);
+      });
       // Pedestrians + traffic instances.
       setDyn(pedMesh, peds, (p) => {
         dummy.position.set(p.x, (level === 'surface' ? nycGroundHeight(p.x, p.z) : 0)
@@ -1236,12 +1322,70 @@ export default function NycScene({ inputRef, modeRef, combatRef, registerFire, h
         dummy.scale.set(0.18, 0.3, 1.8);
       }, () => 0xffe8c0);
 
+      // Car cutscene + driving.
+      let camOverride = null;
+      if (cutscene && driving) {
+        cutscene.t += dt;
+        const pose = vehicleEntryPose(cutscene.t, driving, { exiting: cutscene.exiting });
+        charFig.position.set(pose.char.x, pose.char.y, pose.char.z);
+        charFig.rotation.y = pose.char.yaw;
+        charFig.rotation.x = pose.char.lean;
+        armNear.rotation.x = pose.char.reachArm;
+        armOther.rotation.x = pose.char.otherArm;
+        doorPivot.rotation.y = pose.doorAngle;
+        carGroup.position.set(driving.x, 0, driving.z);
+        carGroup.rotation.y = driving.heading;
+        player.x = pose.char.x; player.z = pose.char.z; player.y = 1.7;
+        camOverride = pose.camera;
+        carNotice = pose.phaseLabel + ' — SKIP orb skips.';
+        if (pose.done) {
+          if (cutscene.exiting) {
+            parkedCars.push({ type: driving.type, x: driving.x, z: driving.z,
+              heading: driving.heading, len: driving.len, colour: driving.colour });
+            player.x = pose.char.x; player.z = pose.char.z;
+            driving = null; carGroup.visible = false;
+            carNotice = 'Out. The car stays parked where you left it.';
+          } else {
+            carNotice = 'Driving — joystick throttle/steer, EXIT orb to get out.';
+          }
+          cutscene = null; charFig.visible = false; doorPivot.rotation.y = 0;
+        }
+      } else if (driving) {
+        const accel = inp.y * 14 - driving.speed * 0.35;
+        driving.speed = Math.max(-8, Math.min(driving.topSpeed, driving.speed + accel * dt));
+        if (Math.abs(inp.y) < 0.05) driving.speed *= Math.max(0, 1 - dt * 0.8);
+        driving.heading -= inp.x * dt * 1.15 * Math.sign(driving.speed || 1)
+          * Math.min(1, Math.abs(driving.speed) / 8);
+        const cfx = Math.sin(driving.heading), cfz = Math.cos(driving.heading);
+        const nextCar = nycMove(driving,
+          { x: cfx * driving.speed * dt, z: cfz * driving.speed * dt }, 1.1, surfaceSolids);
+        if (Math.hypot(nextCar.x - driving.x, nextCar.z - driving.z)
+            < Math.abs(driving.speed) * dt * 0.4 && Math.abs(driving.speed) > 3) {
+          driving.speed *= 0.35; // bump: shed speed, no pass-through
+        }
+        driving.x = nextCar.x; driving.z = nextCar.z;
+        player.x = driving.x; player.z = driving.z; player.y = 1.7;
+        player.yaw = Math.atan2(-cfx, -cfz);
+        carGroup.position.set(driving.x, 0, driving.z);
+        carGroup.rotation.y = driving.heading;
+        streamChunks(player.x, player.z);
+        camOverride = { x: driving.x - cfx * 9.5, y: 4.2, z: driving.z - cfz * 9.5,
+          lookX: driving.x + cfx * 6, lookY: 1.2, lookZ: driving.z + cfz * 6 };
+      }
+
       // Camera through the 29 deg tilt.
-      camera.position.set(player.x * cosT + player.z * sinT, player.y,
-        -player.x * sinT + player.z * cosT);
-      camera.rotation.order = 'YXZ';
-      camera.rotation.y = player.yaw + NYC_GRID_TILT_RAD;
-      camera.rotation.x = player.pitch;
+      if (camOverride) {
+        camera.position.set(camOverride.x * cosT + camOverride.z * sinT, camOverride.y,
+          -camOverride.x * sinT + camOverride.z * cosT);
+        camera.lookAt(camOverride.lookX * cosT + camOverride.lookZ * sinT,
+          camOverride.lookY, -camOverride.lookX * sinT + camOverride.lookZ * cosT);
+      } else {
+        camera.position.set(player.x * cosT + player.z * sinT, player.y,
+          -player.x * sinT + player.z * cosT);
+        camera.rotation.order = 'YXZ';
+        camera.rotation.y = player.yaw + NYC_GRID_TILT_RAD;
+        camera.rotation.x = player.pitch;
+      }
       renderer.render(scene, camera);
 
       if (now - diagAt > 300) {
@@ -1260,6 +1404,9 @@ export default function NycScene({ inputRef, modeRef, combatRef, registerFire, h
             station: lockedLayout ? lockedLayout.station.name
               : near ? near.station.name : null,
             borough: boroughAt(player.x, player.z), x: player.x, z: player.z,
+            vehicle: { near: !driving && !!nearestGrabbable(), driving: !!driving,
+              cutscene: !!cutscene, heat, notice: carNotice,
+              speedKmh: driving ? Math.round(Math.abs(driving.speed) * 3.6) : 0 },
           };
         }
         window.__olympusNyc = { x: player.x, y: player.y, z: player.z, zone,

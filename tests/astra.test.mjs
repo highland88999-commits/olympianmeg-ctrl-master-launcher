@@ -17,6 +17,7 @@ import {
   updateBattle,
   drainEvents,
 } from '../app/astra/astra.js';
+import { vitalsHeal, __resetVitalsMemory } from '../lib/vitals/bridge.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (p) => readFileSync(join(here, p), 'utf8');
@@ -33,6 +34,7 @@ function simulate(b, seconds) {
   let bossAliveFrames = 0;
   const steps = Math.ceil(seconds / DT);
   for (let i = 0; i < steps && !b.over; i++) {
+    if (i % 60 === 0) vitalsHeal(1000); // sim durability, not gameplay
     updateBattle(b, IDLE, DT);
     for (const e of drainEvents(b)) seen.add(e.type);
     const n = b.drones.length;
@@ -51,7 +53,7 @@ function bossLevelBattle(level = 3) {
   const b = createBattle(1234);
   b.level = level;
   b.killsForLevel = 0;
-  b.player.shield = 100000; // sim durability, not gameplay
+  __resetVitalsMemory(); // universal pool full; simulate() tops it up
   return b;
 }
 

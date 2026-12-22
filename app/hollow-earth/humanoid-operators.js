@@ -185,6 +185,7 @@ import {
 } from './operators.js';
 import { companionLifeFor } from '../../lib/earth2/operators.js';
 import { localHour, isNightAt } from '../../lib/life-clock.js';
+import { vitalsNow } from '../../lib/vitals/bridge.js';
 import {
   growthFor as monsterGrowthFor,
   deathFor as monsterDeathFor,
@@ -1068,8 +1069,10 @@ export function heroLifeFor(hero, now = Date.now(), opts = {}) {
     activity: habits.activity,
     moving: habits.moving,
     role: 'You — the player',
-    hp: hero && Number.isFinite(hero.hp) ? hero.hp : (def ? def.maxHp : null),
-    maxHp: def ? def.maxHp : null,
+    // The player's HP is the universal vitals pool — no per-hero
+    // local max (Dec 21 2026).
+    hp: Math.round(vitalsNow().hp),
+    maxHp: vitalsNow().maxHp,
     deathCause: hero && hero.alive === false ? 'combat' : null,
     decomp: decompositionFor('hero'),
     feeding: 'none',

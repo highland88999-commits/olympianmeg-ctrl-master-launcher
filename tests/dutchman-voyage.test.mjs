@@ -27,6 +27,7 @@ import {
   clampStatusIconPos, panelPosForIcon, isStatusIconTap,
   loadStatusIconPos, saveStatusIconPos, loadStatusMinimized, saveStatusMinimized,
 } from '../app/flying-dutchman/voyage.js';
+import { __resetVitalsMemory, vitalsDamage, vitalsNow } from '../lib/vitals/bridge.js';
 import {
   makeVoyageBackpack, loadVoyageBackpack, saveVoyageBackpack,
   addItem, removeItem, findItem,
@@ -631,6 +632,7 @@ test('sword duel: attack outside open whiffs, attack during open hits', () => {
 });
 
 test('sword duel: parry during telegraph blocks the strike and leaves the foe open', () => {
+  __resetVitalsMemory(); // player pips mirror universal vitals
   const d = makeSwordDuel(3);
   d.foeState = 'telegraph';
   d.foeT = 1.0;
@@ -651,8 +653,9 @@ test('sword duel: win at foe HP 0 pays 3 souls, lose at player HP 0 pays 0', () 
   assert.equal(won.foeHp, 0);
   assert.equal(won.reward, 3);
 
+  __resetVitalsMemory();
+  vitalsDamage(vitalsNow().hp - 20); // universal pool low: one 34 hit ends it
   const lose = makeSwordDuel(5);
-  lose.playerHp = 1;
   lose.foeState = 'telegraph';
   lose.foeT = 2.0;
   const lost = swordDuelTick(lose, 2.0);

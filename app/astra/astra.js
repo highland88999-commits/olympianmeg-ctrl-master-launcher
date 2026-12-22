@@ -4,14 +4,13 @@
 // Levels scale drone speed and count; every third level a boss arrives.
 
 import { recordSoulArrival } from '../../lib/land-of-the-dead/souls.js';
+import { vitalsDamage } from '../../lib/vitals/bridge.js';
 
 export const FIELD = { w: 900, h: 1400 };
 
 export const PLAYER_CFG = {
   radius: 22,
   speed: 460,
-  shieldMax: 10,
-  regenDelay: 5.0,
   cannonCooldown: 0.22,
   seekerCooldown: 1.6,
   hyperCooldown: 9.0,
@@ -59,8 +58,6 @@ export function createBattle(seed = 1) {
       y: FIELD.h - 180,
       vx: 0,
       vy: 0,
-      shield: PLAYER_CFG.shieldMax,
-      lastDamage: -99,
       cannonT: 0,
       seekerT: 0,
       hyperT: 0,
@@ -304,11 +301,6 @@ export function updateBattle(b, input, dt) {
     }
   }
 
-  // --- shield regen ---
-  if (b.time - p.lastDamage > PLAYER_CFG.regenDelay && p.shield < PLAYER_CFG.shieldMax) {
-    p.shield = Math.min(PLAYER_CFG.shieldMax, p.shield + dt * 1.5);
-  }
-
   // --- level ups ---
   if (b.killsForLevel >= 20) {
     b.killsForLevel -= 20;
@@ -325,11 +317,12 @@ function registerKill(b) {
 function damagePlayer(b, amt) {
   const p = b.player;
   if (p.hyperActive > 0) return; // hyper burst grants brief immunity
-  p.shield -= amt;
-  p.lastDamage = b.time;
-  b.events.push({ type: "damage", shield: p.shield });
-  if (p.shield <= 0) {
-    p.shield = 0;
+  // Universal vitals only (Merlin Dec 21): no local shield pool/regen.
+  // Derived scale x10: the old pool was 10, so a 2 drone hit = 20 and a
+  // 4 boss hit = 40 against the universal 100 base — same share of life.
+  const r = vitalsDamage(amt * 10);
+  b.events.push({ type: "damage", hp: r.hp, shield: r.shield });
+  if (r.dead) {
     b.over = true;
     // The Land of the Dead (Merlin, Nov 16 ~04:17): the player's ship
     // going down arrives there too — additive only, the gameOver event

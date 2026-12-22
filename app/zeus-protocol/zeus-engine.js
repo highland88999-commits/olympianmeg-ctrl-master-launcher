@@ -7,6 +7,8 @@
  * All distances are in canvas pixels.
  */
 
+import { vitalsDamage, vitalsHeal, vitalsRefillShield } from '../../lib/vitals/bridge.js';
+
 // ---------------------------------------------------------------------------
 // Collision + math helpers
 // ---------------------------------------------------------------------------
@@ -76,10 +78,11 @@ export function asteroidFallSpeed(level) {
   return 1.1 + level * 0.06;
 }
 
-/** Bonus hearts granted on high-level resets (source: +5 at 50, +10 at 75). */
-export function bonusLives(level) {
-  if (level >= 75) return 10;
-  if (level >= 50) return 5;
+/** Bonus healing on high-level resets (was bonus lives +5/+10 hearts;
+ *  universal vitals now — derived: each old heart = 20 HP healed). */
+export function bonusHeal(level) {
+  if (level >= 75) return 200;
+  if (level >= 50) return 100;
   return 0;
 }
 
@@ -115,7 +118,6 @@ export function initialState() {
   return {
     score: 0,
     level: 1,
-    lives: 5,
     kills: 0,
     activePowerup: null,
     powerupTimer: 0,
@@ -134,12 +136,23 @@ export function resolvePlayerHit(state) {
   if (state.activePowerup === 'shield') {
     return 'absorbed';
   }
-  state.lives -= 1;
-  if (state.lives <= 0) return 'gameover';
+  // Universal vitals (Merlin Dec 21): no lives pool. Derived hit = 34
+  // (34 derived: ~3 clean hits lethal on the 100 base once any
+  // universal shield is down — flagged for Merlin to ratify).
+  const r = vitalsDamage(34);
+  if (r.dead) return 'gameover';
   state.immunityTimer = 300; // 5 seconds at 60fps
   state.activePowerup = null;
   state.powerupTimer = 0;
   return 'hit';
+}
+
+/** Shield powerup pickup: refill the universal shield. If none has
+ *  been mined yet maxShield is 0 and this honestly does nothing to
+ *  the pool — the powerup still grants its brief immunity on absorb
+ *  (absorbHit), which is a timer, not a pool. */
+export function applyShieldPowerup() {
+  return vitalsRefillShield();
 }
 
 /** Apply a shield-absorb: clear the shield, grant brief immunity. */
@@ -149,11 +162,12 @@ export function absorbHit(state) {
   state.immunityTimer = 120;
 }
 
-/** Reset per-level entity state and top up lives. Mutates and returns state. */
+/** Reset per-level entity state; high levels heal universal HP. */
 export function advanceLevel(state) {
   state.level += 1;
   state.kills = 0;
-  state.lives = 5 + bonusLives(state.level);
+  const bonus = bonusHeal(state.level);
+  if (bonus > 0) vitalsHeal(bonus);
   state.activePowerup = null;
   state.powerupTimer = 0;
   return state;

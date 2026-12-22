@@ -6,7 +6,7 @@ import {
   spawnField, createMonster, stepMonster, damageMonster, strike,
   isMonsterPreyTarget, nearestMonsterPrey, applyMonsterAuraHit, tickMonsterBurn,
   createHunterState, onMonsterKilled, applyDamage,
-  SHIELD_KILLS, SHIELD_ABSORB, HEAL_ON_KILL, PLAYER_MAX_HP,
+  SHIELD_KILLS, HEAL_ON_KILL,
   KORUS_MAX_HP, KORUS_GATE_KILLS, createKorus, stepKorus, damageKorus,
   SAFE_BASE, isInBase, canTeleport, BASE_TELEPORT_COOLDOWN_S,
   GIVE_UP_S, ELEMENTS, ELEMENT_COLORS,
@@ -18,6 +18,7 @@ import { PLACED_FIELD_KEYS } from '../models.js';
 import { AURA_R_M, BURN_HIT_DMG, BURN_DPS, BURN_SECONDS, STRIKE_INTERVAL_S, LIGHTNING_COLORS } from '../../../lib/lightning-aura.js';
 import { ELEMENT_AURA } from '../elemental-aura.js';
 import { hungerFor } from '../monster-life.js';
+import { vitalsNow, vitalsDamage, __resetVitalsMemory } from '../../../lib/vitals/bridge.js';
 import { DAY_MS } from '../../../lib/life-clock.js';
 
 const rng = () => 0.5;
@@ -76,30 +77,30 @@ test('spawn field: 303 records (300 + 3 Stormwings), none inside the safe base, 
   assert.equal(field.filter((r) => r.type === 'muse-dragon').length, 0, 'muse-dragon must not spawn');
 });
 
-test('heal on kill is modest and capped at max HP', () => {
+test('heal on kill is modest and capped at universal max HP', () => {
+  __resetVitalsMemory();
   const h = createHunterState();
-  h.hp = PLAYER_MAX_HP - 5;
+  assert.equal(h.hp, undefined, 'no localized hp field');
+  assert.equal(h.shield, undefined, 'no localized shield field');
+  vitalsDamage(5);
   const res = onMonsterKilled(h);
   assert.equal(res.heal, 5);
-  assert.equal(h.hp, PLAYER_MAX_HP);
+  assert.equal(vitalsNow().hp, vitalsNow().maxHp);
   assert.ok(HEAL_ON_KILL <= 20, `heal ${HEAL_ON_KILL} too generous`);
 });
 
-test('shield arrives at 30 kills, absorbs 50, one-time until broken', () => {
+test('30-kill milestone refills the universal shield — honestly nothing if none mined', () => {
+  __resetVitalsMemory(); // fresh universal pool: no shield mined yet
   const h = createHunterState();
   for (let i = 0; i < SHIELD_KILLS - 1; i++) onMonsterKilled(h);
-  assert.equal(h.shield, 0);
   const res = onMonsterKilled(h);
-  assert.equal(res.shieldGranted, true);
-  assert.equal(h.shield, SHIELD_ABSORB);
-  const absorbed = applyDamage(h, 30);
-  assert.equal(absorbed.absorbed, 30);
-  assert.equal(h.hp, PLAYER_MAX_HP);
-  assert.equal(h.shield, 20);
-  const absorbed2 = applyDamage(h, 40);
-  assert.equal(absorbed2.absorbed, 20);
-  assert.equal(absorbed2.shieldBroken, true);
-  assert.equal(h.hp, PLAYER_MAX_HP - 20);
+  assert.equal(res.shieldMilestone, true);
+  assert.equal(res.maxShield, 0);
+  assert.equal(res.shieldGranted, false, 'no local shield is invented');
+  const hit = applyDamage(h, 30);
+  assert.equal(hit.absorbed, 0, 'no shield mined, nothing absorbs');
+  assert.equal(hit.hpLost, 30);
+  assert.equal(vitalsNow().hp, vitalsNow().maxHp - 30);
 });
 
 test('kill count persists in the hunter state', () => {

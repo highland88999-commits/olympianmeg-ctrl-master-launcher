@@ -24,7 +24,9 @@
 // FIRE/EXIT orbs stand down (the page owns that). RELOAD only
 // renders when the weapon spends ammo — no dead buttons.
 
+import { useEffect } from 'react';
 import OrbButton from '@/components/world/OrbButton';
+import { HUD_RIGHT } from '@/lib/world/hud-layout';
 
 const RED = '#ff2a1e';
 const GOLD = '#d4af37';
@@ -62,6 +64,18 @@ export default function AttackOrbCombat({
   showJump = true,
 }) {
   const spendsAmmo = !profile || profile.spendsAmmo;
+  // Stats top-centre in BOTH states: publish weapon/ammo to the
+  // universal VitalsHud block (health/shield/stamina/attack there).
+  useEffect(() => {
+    try {
+      window.dispatchEvent(new CustomEvent('olympus:combat-stats', { detail: {
+        name: (profile && profile.name) || 'Street blaster',
+        dmg: profile ? Math.round(profile.damage) : 0,
+        ammo: spendsAmmo ? `${mag}/${magSize}` : null,
+        reloading,
+      } }));
+    } catch {}
+  });
   const weaponName = (profile && profile.name) || 'Street blaster';
   const reticle = RETICLE_GLYPH[(profile && profile.reticle) || 'crosshair'] || '+';
   const flash = Math.max(0, Math.min(1, hitFlash || 0));
@@ -72,10 +86,10 @@ export default function AttackOrbCombat({
         ariaLabel={`Attack — open combat buttons (${weaponName})`}
         title={`ATTACK — ${weaponName}`}
         accent={RED}
-        size={72}
+        size={HUD_RIGHT.attack.size}
         art={facePath || undefined}
         onClick={onToggleCombat}
-        style={{ position: 'absolute', right, bottom, zIndex: 30 }}
+        style={{ position: 'absolute', right: HUD_RIGHT.attack.right, top: HUD_RIGHT.attack.top, zIndex: 30 }}
       >
         {/* Label only (Dec 17, 2026): the reticle glyph beside the word
             overflowed the art pill (nowrap, maxWidth 92%) and
@@ -132,46 +146,8 @@ export default function AttackOrbCombat({
 
       {/* Weapon + ammo pill — above the cluster, clear of the
           zombies pill and the stick. */}
-      {showPill && (<div
-        data-testid="combat-weapon-pill"
-        className="pointer-events-none absolute z-30"
-        style={{
-          right, bottom: bottom + 228, maxWidth: 250,
-          background: 'rgba(10, 8, 12, 0.82)',
-          border: `1px solid ${aiming ? GOLD : 'rgba(0,229,255,0.5)'}`,
-          borderRadius: 999, padding: '5px 14px',
-          color: '#f2ead8', fontSize: 12, fontWeight: 700,
-          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-        }}
-      >
-        {weaponName}
-        {` · ${profile ? Math.round(profile.damage) : 0} dmg`}
-        {spendsAmmo
-          ? (reloading ? ' · RELOADING…' : ` · ${mag}/${magSize}`)
-          : ''}
-        {aiming ? ' · AIMING' : ''}
-        {saber ? ` · ${saber.style}${saber.guarding ? ' · GUARD' : ''}${saber.exhausted ? ' · WINDED' : ''}` : ''}
-      </div>)}
 
-      {/* Saber stamina bar — Battlefront law: swings and guard
-          drain it, empty means winded. Sits under the pill. */}
-      {saber && (
-        <div
-          data-testid="saber-stamina"
-          className="pointer-events-none absolute z-30"
-          style={{
-            right, bottom: bottom + 216, width: 180, height: 8,
-            background: 'rgba(10,8,12,0.82)', borderRadius: 999,
-            border: '1px solid rgba(255,255,255,0.35)', overflow: 'hidden',
-          }}
-        >
-          <div style={{
-            width: `${Math.max(0, Math.min(100, saber.stamina))}%`, height: '100%',
-            background: saber.exhausted ? RED : saber.stamina < 30 ? '#e0a83c' : CYAN,
-            transition: 'width 120ms linear',
-          }} />
-        </div>
-      )}
+      {/* Saber stamina = universal stamina bar (top-centre stats). */}
 
       {/* Saber ability orbs — the crystal style's three signature
           moves, left of the ATTACK toggle-out, cooldown seconds
@@ -185,7 +161,7 @@ export default function AttackOrbCombat({
           size={56}
           onPointerDown={() => onSaberAbility && onSaberAbility(a.id)}
           onClick={(e) => e.preventDefault()}
-          style={{ position: 'absolute', right: right + 68 * (i + 1), bottom: bottom + 160, zIndex: 30 }}
+          style={{ position: 'absolute', right: HUD_RIGHT.swap.right + 68 * (i + 1), bottom: HUD_RIGHT.swap.bottom, zIndex: 30 }}
         >
           <span style={{ fontSize: 9 }}>{a.readyInMs > 0 ? `${Math.ceil(a.readyInMs / 1000)}s` : a.label}</span>
         </OrbButton>
@@ -197,7 +173,7 @@ export default function AttackOrbCombat({
           backpack dock (Enyo's top 26% would cover it here). */}
       <div
         style={{
-          position: 'absolute', left: 20, top: 216, zIndex: 30,
+          position: 'absolute', left: 86, bottom: 96, zIndex: 30,
           opacity: aiming ? 1 : 0,
           pointerEvents: aiming ? 'auto' : 'none',
           transition: 'opacity 140ms ease',
@@ -223,12 +199,12 @@ export default function AttackOrbCombat({
         aria-pressed={aiming}
         accent={aiming ? GOLD : CYAN}
         active={aiming}
-        size={64}
+        size={HUD_RIGHT.aim.size}
         onPointerDown={onAimDown}
         onPointerUp={onAimUp}
         onPointerCancel={onAimCancel}
         onClick={(e) => e.preventDefault()}
-        style={{ position: 'absolute', right: right + 92, bottom, zIndex: 30 }}
+        style={{ position: 'absolute', right: HUD_RIGHT.aim.right, bottom: HUD_RIGHT.aim.bottom, zIndex: 30 }}
       >
         <span style={{ fontSize: 12 }}>{saber ? 'GUARD' : 'AIM'}</span>
       </OrbButton>
@@ -237,13 +213,13 @@ export default function AttackOrbCombat({
       <OrbButton
         ariaLabel={`Fire ${weaponName}`}
         accent={RED}
-        size={80}
+        size={HUD_RIGHT.fire.size}
         fn="fire"
         onPointerDown={onFireDown}
         onPointerUp={onFireUp}
         onPointerCancel={onFireUp}
         onClick={(e) => e.preventDefault()}
-        style={{ position: 'absolute', right, bottom, zIndex: 30 }}
+        style={{ position: 'absolute', right: HUD_RIGHT.fire.right, bottom: HUD_RIGHT.fire.bottom, zIndex: 30 }}
       >
         <span style={{ fontSize: 11 }}>FIRE</span>
       </OrbButton>
@@ -258,7 +234,7 @@ export default function AttackOrbCombat({
           fn="jump"
           onPointerDown={onJump}
           onClick={(e) => e.preventDefault()}
-          style={{ position: 'absolute', right, bottom: bottom + 92, zIndex: 30 }}
+          style={{ position: 'absolute', right: HUD_RIGHT.reload.right + 68, bottom: HUD_RIGHT.reload.bottom, zIndex: 30 }}
         >
           <span style={{ fontSize: 9 }}>JUMP</span>
         </OrbButton>
@@ -270,7 +246,7 @@ export default function AttackOrbCombat({
           size={56}
           onPointerDown={onReload}
           onClick={(e) => e.preventDefault()}
-          style={{ position: 'absolute', right: right + 68, bottom: bottom + 92, zIndex: 30 }}
+          style={{ position: 'absolute', right: HUD_RIGHT.reload.right, bottom: HUD_RIGHT.reload.bottom, zIndex: 30 }}
         >
           <span style={{ fontSize: 9 }}>{reloading ? '···' : 'RELOAD'}</span>
         </OrbButton>
@@ -283,7 +259,7 @@ export default function AttackOrbCombat({
           fn="weapon"
           onPointerDown={onSwap}
           onClick={(e) => e.preventDefault()}
-          style={{ position: 'absolute', right: right + (spendsAmmo ? 136 : 68), bottom: bottom + 92, zIndex: 30 }}
+          style={{ position: 'absolute', right: HUD_RIGHT.swap.right, bottom: HUD_RIGHT.swap.bottom, zIndex: 30 }}
         >
           <span style={{ fontSize: 9 }}>SWAP</span>
         </OrbButton>
@@ -296,10 +272,10 @@ export default function AttackOrbCombat({
         title={`ATTACK — ${weaponName} (tap to leave combat)`}
         accent={RED}
         active
-        size={56}
+        size={HUD_RIGHT.attack.size}
         art={facePath || undefined}
         onClick={onToggleCombat}
-        style={{ position: 'absolute', right, bottom: bottom + 160, zIndex: 30 }}
+        style={{ position: 'absolute', right: HUD_RIGHT.attack.right, top: HUD_RIGHT.attack.top, zIndex: 30 }}
       >
         <span style={{ fontSize: 8, letterSpacing: 0.4, lineHeight: 1, whiteSpace: 'nowrap' }}>ATTACK</span>
       </OrbButton>

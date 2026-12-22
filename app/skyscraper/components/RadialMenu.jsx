@@ -46,9 +46,9 @@ export default function RadialMenu() {
     if (!isOpen) {
         return (
             <button type="button" aria-label="Open Nexus wheel" onClick={open} style={{
-                position: 'fixed', left: 14, bottom: 152, width: 76, height: 76, borderRadius: '50%',
+                position: 'fixed', left: 14, bottom: 140, width: 56, height: 56, borderRadius: '50%',
                 backgroundImage: `linear-gradient(rgba(0,0,0,.45), rgba(0,0,0,.65)), url(${texturePath('eternal-flame-golden')})`, backgroundSize: '152px 152px', backgroundPosition: 'center', backgroundRepeat: 'repeat', border: '3px solid #d4af37', color: '#fff3c4', fontWeight: 'bold', textShadow: '0 1px 5px #000',
-                fontSize: 13, letterSpacing: 2, zIndex: 3000, cursor: 'pointer',
+                fontSize: 10, letterSpacing: 1, zIndex: 3000, cursor: 'pointer',
                 boxShadow: '0 0 30px rgba(212,175,55,.55), inset 0 0 18px rgba(106,13,173,.9)',
             }}>NEXUS</button>
         );

@@ -21,6 +21,7 @@ import {
 import { BURN_DPS, BURN_SECONDS } from '../../../lib/lightning-aura.js';
 import { FROST_CHILL_FACTOR } from '../elemental-aura.js';
 import { hazeStateFor, HAZE_PRESETS } from '../elemental.js';
+import { vitalsNow, __resetVitalsMemory } from '../../../lib/vitals/bridge.js';
 
 const rng = () => 0.5;
 const alwaysLos = () => true;
@@ -258,16 +259,16 @@ test('HUD pill: active secondary, icon + label + whole seconds', () => {
   assert.deepEqual(activeSecondary(h4, 1000), { icon: '💨', label: 'gust', seconds: 3 });
 });
 
-test('shield absorbs secondary damage first — no bypass anywhere', () => {
+test('secondary damage routes through the universal pool — no local shield', () => {
+  __resetVitalsMemory(); // fresh universal pool, no shield mined
   const h = createHunterState();
-  h.shield = 50;
+  assert.equal(h.shield, undefined, 'no localized shield field to set');
   applyHitSecondary(h, 'fire', 'hit', 1000);
   const dmg = tickHunterDot(h, 1); // 5
   const res = applyDamage(h, dmg);
-  assert.equal(res.absorbed, 5, 'the shield eats the burn first');
-  assert.equal(res.hpLost, 0);
-  assert.equal(h.hp, 100);
-  assert.equal(h.shield, 45);
+  assert.equal(res.absorbed, 0, 'nothing mined, nothing absorbs');
+  assert.equal(res.hpLost, 5, 'the burn lands on universal HP');
+  assert.equal(vitalsNow().hp, vitalsNow().maxHp - 5);
 });
 
 test('Sanctuary suppression gates (step 11, Phase 2c): page + zone pin the same gates as damage', () => {
@@ -282,7 +283,7 @@ test('Sanctuary suppression gates (step 11, Phase 2c): page + zone pin the same 
   // DoT tick deals damage only outside a sanctuary (the timer still counts down).
   assert.match(page, /if \(dotDmg > 0 && !inSanctuaryAt\(walker\.pos\.x, walker\.pos\.z\)\)/);
   // Pool tick deals damage only outside a sanctuary.
-  assert.match(page, /if \(poolDps > 0 && hp2 && hp2\.hp > 0 && !inSanctuaryAt\(walker\.pos\.x, walker\.pos\.z\)\)/);
+  assert.match(page, /if \(poolDps > 0 && hp2 && vitalsNow\(\)\.hp > 0 && !inSanctuaryAt\(walker\.pos\.x, walker\.pos\.z\)\)/);
   // Hazard resolution still requires !sanctuary, and hazards light secondaries.
   assert.match(page, /if \(d <= hz\.radius && !inSanctuaryAt\(walker\.pos\.x, walker\.pos\.z\)\)/);
   assert.match(page, /applyHitSecondary\(h, hz\.element, 'hazard'/);

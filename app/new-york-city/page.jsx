@@ -13,6 +13,7 @@ import { NYC_BOROUGHS, NYC_RESEARCH } from '@/lib/nyc/city';
 import { SUBWAY_LINES, SUBWAY_STATIONS, TRUNK_COLOURS, builtStations } from '@/lib/nyc/subway';
 import { FARE } from '@/lib/nyc/subway-ride';
 import { useHorseMount, HorseOrbs } from '@/components/horse/HorseMount';
+import { SPAWN_VEHICLES } from '@/lib/world/vehicle-entry';
 
 const NycScene = dynamic(() => import('@/components/nyc/NycScene'), { ssr: false });
 const ACCENT = '#f5b81e';
@@ -25,6 +26,7 @@ export default function NewYorkCityPage() {
   const [infoOpen, setInfoOpen] = useState(true);
   const [infoPage, setInfoPage] = useState('city');
   const [transitState, setTransitState] = useState(null);
+  const [spawnOpen, setSpawnOpen] = useState(false);
   const transitRef = useRef({ action: null, state: null, justBoarded: false });
   const fadeRef = useRef(null);
   const armFade = useCallback(() => {
@@ -214,6 +216,60 @@ export default function NewYorkCityPage() {
             bottom: 'calc(env(safe-area-inset-bottom,0px) + 304px)', zIndex: 6 }}>
           <OrbLabel>{transitState.canExit ? 'EXIT' : 'BOARD'}</OrbLabel>
         </OrbButton>
+      )}
+      {/* Cars: grab parked / hijack traffic, spawn list, drive,
+          exit — universal entry cutscene, SKIP while it plays. */}
+      {transitState?.vehicle?.notice && (
+        <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)',
+          bottom: 'calc(env(safe-area-inset-bottom,0px) + 240px)', zIndex: 6,
+          background: 'rgba(8,12,18,0.88)', border: `1px solid ${ACCENT}`, borderRadius: 999,
+          padding: '7px 14px', fontSize: 12.5, fontWeight: 700, pointerEvents: 'none',
+          maxWidth: 'calc(100vw - 180px)', textAlign: 'center' }}>
+          {transitState.vehicle.notice}
+          {transitState.vehicle.heat > 0 ? ` · HEAT ${'★'.repeat(Math.min(5, transitState.vehicle.heat))}` : ''}
+          {transitState.vehicle.driving && !transitState.vehicle.cutscene
+            ? ` · ${transitState.vehicle.speedKmh} km/h` : ''}
+        </div>
+      )}
+      <div style={{ position: 'absolute', left: 16,
+        bottom: 'calc(env(safe-area-inset-bottom,0px) + 372px)', zIndex: 6,
+        display: 'flex', gap: 12 }}>
+        {transitState?.vehicle?.cutscene ? (
+          <OrbButton accent={ACCENT} active ariaLabel="Skip vehicle entry"
+            onClick={() => { transitRef.current.action = 'skip-cutscene'; }}>
+            <OrbLabel>SKIP</OrbLabel>
+          </OrbButton>
+        ) : transitState?.vehicle?.driving ? (
+          <OrbButton accent={ACCENT} active ariaLabel="Exit car"
+            onClick={() => { transitRef.current.action = 'exit-car'; }}>
+            <OrbLabel>EXIT CAR</OrbLabel>
+          </OrbButton>
+        ) : (
+          <>
+            {transitState?.vehicle?.near && (
+              <OrbButton accent={ACCENT} active ariaLabel="Grab or hijack nearest car"
+                onClick={() => { transitRef.current.action = 'grab'; }}>
+                <OrbLabel>GRAB CAR</OrbLabel>
+              </OrbButton>
+            )}
+            <OrbButton accent={ACCENT} active={spawnOpen} ariaLabel="Spawn vehicle list"
+              onClick={() => setSpawnOpen((v) => !v)}>
+              <OrbLabel>VEHICLE</OrbLabel>
+            </OrbButton>
+          </>
+        )}
+      </div>
+      {spawnOpen && !transitState?.vehicle?.driving && (
+        <div style={{ position: 'absolute', left: 16,
+          bottom: 'calc(env(safe-area-inset-bottom,0px) + 440px)', zIndex: 6,
+          display: 'flex', gap: 10, flexWrap: 'wrap', maxWidth: 'calc(100vw - 32px)' }}>
+          {SPAWN_VEHICLES.map((v) => (
+            <OrbButton key={v.id} accent={ACCENT} ariaLabel={`Spawn ${v.label}`}
+              onClick={() => { transitRef.current.action = `spawn:${v.id}`; setSpawnOpen(false); }}>
+              <OrbLabel>{v.label}</OrbLabel>
+            </OrbButton>
+          ))}
+        </div>
       )}
       <HorseOrbs horse={horse} accent={ACCENT}
         style={{ left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 238px)' }} />

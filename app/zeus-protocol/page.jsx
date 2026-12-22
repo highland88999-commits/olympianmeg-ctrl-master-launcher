@@ -26,6 +26,7 @@ import {
   resolvePlayerHit,
   absorbHit,
   advanceLevel,
+  applyShieldPowerup,
   KILL_SCORE,
   playfieldBounds,
 } from './zeus-engine';
@@ -63,7 +64,7 @@ function mulberry(seed) {
 export default function ZeusProtocolPage() {
   const canvasRef = useRef(null);
   const [screen, setScreen] = useState('menu'); // menu | playing | gameover | paused
-  const [hud, setHud] = useState({ score: 0, level: 1, lives: 5, powerup: null, highScore: 0 });
+  const [hud, setHud] = useState({ score: 0, level: 1, powerup: null, highScore: 0 });
   const gameRef = useRef(null);
 
   const [celebrateKey, setCelebrateKey] = useState(null); // achievement celebration
@@ -181,7 +182,6 @@ export default function ZeusProtocolPage() {
       setHud({
         score: G.state.score,
         level: G.state.level,
-        lives: G.state.lives,
         powerup: G.state.activePowerup ? powerupDef(G.state.activePowerup).label : null,
         highScore: G.state.highScore,
       });
@@ -530,6 +530,7 @@ export default function ZeusProtocolPage() {
           } else {
             st.activePowerup = p.type;
             st.powerupTimer = powerupDurationFrames(Math.random);
+            if (p.type === 'shield') applyShieldPowerup(); // universal shield refill
           }
           explode(p.x, p.y, powerupDef(p.type).color, 18);
           G.powerups.splice(i, 1);
@@ -860,10 +861,6 @@ export default function ZeusProtocolPage() {
   const start = useCallback(() => gameRef.current && gameRef.current.start(), []);
   const togglePause = useCallback(() => gameRef.current && gameRef.current.togglePause(), []);
 
-  const hearts = Array.from({ length: Math.max(0, hud.lives) }, (_, i) => (
-    <span key={i} className="zs-heart">❤</span>
-  ));
-
   return (
     <>
     <main className="zs-root">
@@ -879,7 +876,6 @@ export default function ZeusProtocolPage() {
           </div>
           <div className="zs-powerup">{hud.powerup ? `◈ ${hud.powerup}` : ''}</div>
           <div className="zs-hud-right">
-            <div className="zs-lives">{hearts}</div>
             <button type="button" className="zs-icon-btn" onClick={togglePause} aria-label="Pause">
               <AresIcon name={screen === 'paused' ? 'play' : 'pause'} className="h-4 w-4" />
             </button>
@@ -946,7 +942,6 @@ export default function ZeusProtocolPage() {
           text-shadow: 0 0 10px rgba(255,170,0,0.6); }
         .zs-powerup { font-size: 0.8rem; letter-spacing: 2px; color: #ff00ff; align-self: center;
           text-shadow: 0 0 10px rgba(255,0,255,0.6); }
-        .zs-lives { letter-spacing: 4px; font-size: 1rem; }
         .zs-heart { color: #ff2d55; text-shadow: 0 0 8px rgba(255,45,85,0.7); }
         .zs-icon-btn { background: rgba(10,16,24,0.7); border: 1px solid #33414f; color: #c8d6e2;
           width: 44px; height: 44px; border-radius: 10px; font-size: 1rem; cursor: pointer; }
