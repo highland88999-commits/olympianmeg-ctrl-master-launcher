@@ -59,6 +59,57 @@ function labelSprite(text, accent, scale = 1) {
   return spr;
 }
 
+// SKY WRAP: each district sky is a wrapped dome, never a flat
+// colour — vertical gradient (deep zenith -> accent horizon glow,
+// glow ramping floor->max toward the horizon), star field, nebula
+// bands and the part glyph, MirroredRepeatWrapping on every edge.
+function skyWrapTexture(worlds) {
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 512;
+  const x = c.getContext('2d');
+  const main = worlds[0];
+  const grad = x.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0, '#02040a');
+  grad.addColorStop(0.45, `#${new THREE.Color(main.sky).getHexString()}`);
+  grad.addColorStop(0.78, main.accent);
+  grad.addColorStop(0.92, '#0a141e');
+  grad.addColorStop(1, '#050a10');
+  x.fillStyle = grad; x.fillRect(0, 0, 1024, 512);
+  // nebula bands, one per world in the sky (master = all eight)
+  worlds.forEach((w, i) => {
+    x.globalAlpha = worlds.length > 1 ? 0.16 : 0.22;
+    x.fillStyle = w.accent;
+    const bx = (i / worlds.length) * 1024;
+    x.beginPath();
+    x.ellipse(bx + 90, 120 + (i % 3) * 55, 210, 42, -0.35, 0, Math.PI * 2);
+    x.fill();
+    x.globalAlpha = 0.5; x.fillStyle = '#ffffff';
+    x.font = '900 44px system-ui, sans-serif';
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(String(w.index), bx + 90, 120 + (i % 3) * 55);
+  });
+  // stars, denser toward zenith
+  let seed = 42;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  for (let i = 0; i < 700; i++) {
+    const sy = Math.pow(rnd(), 1.6) * 400;
+    x.globalAlpha = 0.25 + rnd() * 0.75;
+    x.fillStyle = rnd() > 0.85 ? main.accent : '#ffffff';
+    const r = rnd() > 0.96 ? 2.2 : 1.1;
+    x.beginPath(); x.arc(rnd() * 1024, sy, r, 0, Math.PI * 2); x.fill();
+  }
+  // horizon glow line — light animates on wraps via dome rotation
+  x.globalAlpha = 0.85; x.fillStyle = main.accent;
+  x.fillRect(0, 398, 1024, 3);
+  x.globalAlpha = 0.3; x.fillRect(0, 388, 1024, 10);
+  x.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping;
+  tex.repeat.set(3, 1);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export default function RenewalScene({ slug = null, inputRef, lookRef, viewRef, onPortal, onHud }) {
   const mountRef = useRef(null);
   const portalRef = useRef(onPortal);
@@ -85,14 +136,26 @@ export default function RenewalScene({ slug = null, inputRef, lookRef, viewRef, 
     mount.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
+    const skyWorlds = combined ? RENEWAL_WORLDS : [focus];
     scene.background = new THREE.Color(combined ? 0x050a12 : focus.sky);
-    scene.fog = new THREE.Fog(combined ? 0x050a12 : focus.fog, 90, combined ? 620 : 340);
-    const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 1400);
-    scene.add(new THREE.HemisphereLight(0xdff4ff, 0x1a2430, 1.15));
-    const sun = new THREE.DirectionalLight(0xffffff, 2.2);
-    sun.position.set(80, 140, 60);
+    scene.fog = new THREE.Fog(combined ? 0x0a1622 : focus.fog, 90, combined ? 700 : 380);
+    const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 1600);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.18;
+    // LIGHTING LAW: nothing fully dark (ambient floor), one
+    // brightness, sun brighter than everything, sky tint per part.
+    const skyTint = combined ? new THREE.Color(0x9fd4ff) : new THREE.Color(focus.accent);
+    scene.add(new THREE.HemisphereLight(
+      skyTint.clone().lerp(new THREE.Color(0xffffff), 0.55),
+      combined ? 0x14202c : focus.ground, 1.25));
+    const sun = new THREE.DirectionalLight(
+      skyTint.clone().lerp(new THREE.Color(0xfff2dd), 0.72), 2.7);
+    sun.position.set(120, 190, 85);
     scene.add(sun);
-    scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+    scene.add(new THREE.AmbientLight(0xdfeaf2, 0.5)); // ambient floor
+    const fill = new THREE.DirectionalLight(skyTint, 0.55);
+    fill.position.set(-90, 60, -120);
+    scene.add(fill);
 
     const animators = [];
     const colliders = []; // {x,z,r} solid structures, slide-along
@@ -101,6 +164,52 @@ export default function RenewalScene({ slug = null, inputRef, lookRef, viewRef, 
     const carouselVideos = [];
     const disposables = [];
     const track = (o) => { disposables.push(o); return o; };
+
+    // ---- sky wrap dome + sun (brighter than everything) ----
+    const skyTex = track(skyWrapTexture(skyWorlds));
+    const skyDome = new THREE.Mesh(
+      track(new THREE.SphereGeometry(combined ? 980 : 720, 40, 24)),
+      track(new THREE.MeshStandardMaterial({
+        map: skyTex, emissiveMap: skyTex, side: THREE.BackSide, fog: false,
+        emissive: new THREE.Color(0xffffff), emissiveIntensity: 1, roughness: 1,
+      })));
+    scene.add(skyDome);
+    const sunDir = new THREE.Vector3(120, 190, 85).normalize();
+    const sunTex = track(wrapTexture('#fff6e0', '#ffd98a', '☀'));
+    const sunDisc = new THREE.Mesh(track(new THREE.CircleGeometry(combined ? 46 : 34, 40)),
+      track(new THREE.MeshStandardMaterial({
+        map: sunTex, emissiveMap: sunTex, fog: false, transparent: true, opacity: 0.98,
+        emissive: new THREE.Color(0xffffff), emissiveIntensity: 2.4, roughness: 1,
+      })));
+    sunDisc.position.copy(sunDir).multiplyScalar(combined ? 900 : 660);
+    sunDisc.lookAt(0, 0, 0);
+    scene.add(sunDisc);
+    const haloTex = track(wrapTexture('#ffd98a', '#ffffff', '◎'));
+    const sunHalo = new THREE.Mesh(track(new THREE.RingGeometry(combined ? 50 : 37, combined ? 86 : 64, 40)),
+      track(new THREE.MeshStandardMaterial({
+        map: haloTex, emissiveMap: haloTex, fog: false,
+        transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false,
+        emissive: new THREE.Color(0xffffff), emissiveIntensity: 1.4, roughness: 1,
+      })));
+    sunHalo.position.copy(sunDisc.position);
+    sunHalo.lookAt(0, 0, 0);
+    scene.add(sunHalo);
+    animators.push((t) => {
+      skyDome.rotation.y = t * 0.004; // light animates on the wrap
+      sunHalo.material.opacity = 0.26 + Math.sin(t * 1.4) * 0.08;
+      const pulse = 1 + Math.sin(t * 1.4) * 0.03;
+      sunDisc.scale.setScalar(pulse);
+    });
+    // accent point light per district (focused world + master):
+    // glow pool over each part, one brightness across the chain.
+    const districtLight = (world, x, z, lift = 26) => {
+      const l = new THREE.PointLight(new THREE.Color(world.accent), 2600, 190, 1.9);
+      l.position.set(x, lift, z);
+      scene.add(l);
+      animators.push((t) => { l.intensity = 2400 + Math.sin(t * 1.8 + world.index) * 320; });
+      return l;
+    };
+    if (!combined) districtLight(focus, 0, -6, 30);
 
     // WRAP LAW: every material carries a MirroredRepeatWrapping
     // texture — zero bare flat materials anywhere in the system.
@@ -610,6 +719,7 @@ export default function RenewalScene({ slug = null, inputRef, lookRef, viewRef, 
         const before = colliders.length;
         const district = buildDistrict(world);
         district.position.set(pos.x, 0, pos.z);
+        districtLight(world, pos.x, pos.z, 34);
         district.scale.setScalar(world.index === 7 ? 0.82 : 0.62);
         scene.add(district);
         // colliders were recorded unscaled around origin: fix to district

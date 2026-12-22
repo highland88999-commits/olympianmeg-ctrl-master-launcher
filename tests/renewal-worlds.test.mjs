@@ -247,3 +247,17 @@ check('master compass + actual air units video uplink style', () => {
   const page = readFileSync(path.join(root, 'components/renewal/RenewalWorldPage.jsx'), 'utf8');
   for (const n of ['Compass to every Renewal part','districtPosition','RENEWAL_WORLDS.map']) assert.ok(page.includes(n), n);
 });
+
+check('sky wraps + lighting every district and master', () => {
+  const scene = readFileSync(path.join(root, 'components/renewal/RenewalScene.jsx'), 'utf8');
+  for (const n of ['skyWrapTexture', 'SKY WRAP', 'BackSide', 'sunDisc', 'sunHalo',
+    'LIGHTING LAW', 'AmbientLight(0xdfeaf2, 0.5)', 'districtLight(world, pos.x, pos.z',
+    'districtLight(focus, 0, -6', 'ACESFilmicToneMapping', 'skyDome.rotation.y']) {
+    assert.ok(scene.includes(n), `scene missing ${n}`);
+  }
+  // every world carries its own sky/fog/accent for its dome + light
+  for (const w of RENEWAL_WORLDS) {
+    assert.ok(w.sky && w.fog && w.accent && w.ground, `${w.slug} sky data missing`);
+  }
+  assert.doesNotMatch(scene, /#ff00ff|magenta/i);
+});
