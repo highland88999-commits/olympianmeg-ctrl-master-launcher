@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n';
 import { setFxEnabled, fx } from '@/lib/fx';
+import { worldSoundsOff, setWorldSoundsOff } from '@/lib/world/world-sound';
 
 const FX_KEY = 'nexus_fx_enabled'; // '1' = on, '0' = off
 
@@ -13,6 +14,7 @@ export default function SettingsGear() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const [fxOn, setFxOn] = useState(true);
+  const [worldSoundOn, setWorldSoundOn] = useState(false); // Merlin Dec 21: world sounds off by default
 
   // Restore the persisted FX choice on mount.
   useEffect(() => {
@@ -22,7 +24,14 @@ export default function SettingsGear() {
       setFxEnabled(on);
       setFxOn(on);
     } catch { /* private mode: leave the default on */ }
+    setWorldSoundOn(!worldSoundsOff());
   }, []);
+
+  const toggleWorldSound = () => {
+    const next = !worldSoundOn;
+    setWorldSoundsOff(!next);
+    setWorldSoundOn(next);
+  };
 
   const toggleFx = () => {
     const next = !fxOn;
@@ -93,6 +102,26 @@ export default function SettingsGear() {
             >
               <span
                 className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${fxOn ? 'translate-x-4' : 'translate-x-0.5'}`}
+              />
+            </span>
+          </button>
+          <div className="px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-500 mt-1 border-t border-cyan-500/20 pt-2">
+            World sounds (music stays)
+          </div>
+          <button
+            onClick={toggleWorldSound}
+            aria-pressed={worldSoundOn}
+            className="flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-zinc-800/70"
+          >
+            <span className={worldSoundOn ? 'text-white font-semibold' : 'text-zinc-400'}>
+              {worldSoundOn ? t('ui.on') : t('ui.off')}
+            </span>
+            <span
+              aria-hidden="true"
+              className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${worldSoundOn ? 'bg-cyan-500/70' : 'bg-zinc-700'}`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${worldSoundOn ? 'translate-x-4' : 'translate-x-0.5'}`}
               />
             </span>
           </button>

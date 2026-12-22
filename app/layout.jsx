@@ -14,6 +14,7 @@ import MusePortal from '@/components/MusePortal';
 import Concourse from '@/components/Concourse';
 import SocialLayer from '@/components/social/SocialLayer';
 import VitalsHud from '@/components/vitals/VitalsHud';
+import WorldSoundGuard from '@/components/world/WorldSoundGuard';
 import JsonLd from '@/components/JsonLd';
 import ChristmasOverlay from '@/components/ChristmasOverlay';
 import { LanguageProvider } from '@/lib/i18n';
@@ -172,6 +173,9 @@ export default function RootLayout({ children }) {
           {/* Universal health/shield/stamina bars (Merlin Dec 21):
               one HUD every realm, permanent upgrade pools. */}
           <VitalsHud />
+          {/* World sounds off in worlds only (Merlin Dec 21):
+              music + programs + holo-call voice keep their sound. */}
+          <WorldSoundGuard />
         </RadioProvider>
         </LanguageProvider>
       </body>

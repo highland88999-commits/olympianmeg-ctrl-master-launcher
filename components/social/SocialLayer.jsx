@@ -19,6 +19,7 @@ import {
 import {
   BANNER_MS, bannerReducer, notificationRoute, toggleMuted, markerFor, markerGlyph,
 } from '@/lib/social/presence-social';
+import HoloCalls from '@/components/social/HoloCalls';
 
 const MUTE_KEY = 'olympus-social-muted';
 const BANNERS_OFF_KEY = 'olympus-social-banners-off';
@@ -253,10 +254,10 @@ export default function SocialLayer() {
             <header className="flex items-center gap-2 px-4 py-3 border-b border-zinc-800">
               <h2 className="text-sm font-black tracking-[0.2em] uppercase">Messages</h2>
               <span className="ml-auto flex gap-1">
-                {['notifications', 'direct'].map((t) => (
+                {['notifications', 'direct', 'holo'].map((t) => (
                   <button key={t} type="button" onClick={() => setTab(t)}
                     className={`w-14 h-14 rounded-full text-[9px] font-bold uppercase ${tab === t ? 'bg-cyan-400/90 text-cyan-950' : 'border border-zinc-700 text-zinc-300'}`}>
-                    {t === 'notifications' ? `Alerts${unread ? ` ${unread}` : ''}` : `Direct${msgUnread ? ` ${msgUnread}` : ''}`}
+                    {t === 'notifications' ? `Alerts${unread ? ` ${unread}` : ''}` : t === 'direct' ? `Direct${msgUnread ? ` ${msgUnread}` : ''}` : 'Holo'}
                   </button>
                 ))}
                 <button type="button" aria-label="Close messages" onClick={() => setInboxOpen(false)}
@@ -306,6 +307,12 @@ export default function SocialLayer() {
           </section>
         </div>
       )}
+
+      {/* Holo calls — ONE always-mounted instance (Merlin Dec 21):
+          panel over the Messages sheet on the Holo tab, mini
+          hologram orb floats outside while a call is live, and a
+          live call survives closing Messages / switching tabs. */}
+      <HoloCalls panelVisible={inboxOpen && tab === 'holo'} />
 
       {/* Holographic player card (plus/check marker tap). */}
       {card && (
