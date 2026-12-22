@@ -14,6 +14,7 @@ import { alienPredatorWrapFor } from '@/lib/alien-predator/wraps';
 import { motionFor, portalGlow } from '@/lib/alien-predator/hunt';
 import { swordPose } from '@/lib/combat/sword-forms';
 import { applyProjectileWrap } from '@/lib/combat/projectile-wraps';
+import { syncContactHoleMeshes, globalContactHoles } from '@/lib/combat/contact-holes';
 import {
   saberBladeMetres, saberBodyById, saberCrystalById, saberDesignOrDefault,
   saberGripById, saberIgnitionEase,
@@ -617,6 +618,7 @@ const FX_UP = new THREE.Vector3(0, 1, 0);
 
 export function CombatEffects({ gameRef }) {
   const poolRef = useRef([]);
+  const holeGroupRef = useRef(null);
   const lightRef = useRef(null);
   const temps = useMemo(() => ({
     from: new THREE.Vector3(), to: new THREE.Vector3(),
@@ -699,9 +701,18 @@ export function CombatEffects({ gameRef }) {
       }
     }
     if (lightRef.current && !lit) lightRef.current.intensity = 0;
+    // Contact holes (Merlin Dec 21): body holes close as health
+    // regenerates, world holes weather away. Shared pool, this
+    // scene's realms only.
+    if (holeGroupRef.current) {
+      syncContactHoleMeshes(THREE, holeGroupRef.current, globalContactHoles, {
+        realms: ['combat-effects', game && game.realm].filter(Boolean),
+      });
+    }
   });
   return (
     <group>
+      <group ref={holeGroupRef} />
       <SaberViewmodel gameRef={gameRef} />
       <pointLight ref={lightRef} intensity={0} distance={12} color="#ffd97a" />
       {Array.from({ length: FX_POOL }, (_, i) => (

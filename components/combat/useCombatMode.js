@@ -42,6 +42,7 @@ import { POWERUP_MULT_CAP } from '@/lib/combat/damage-law';
 import { permanentAttackMultiplier, useVitals } from '@/lib/vitals/store';
 import { isSwordClass, swordFormFor } from '@/lib/combat/sword-forms';
 import { weaponClassFor, weaponFormFor } from '@/lib/combat/weapon-forms';
+import { reportContactHole } from '@/lib/combat/contact-holes';
 
 export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}) {
   const backpackRecord = useBackpack();
@@ -193,6 +194,19 @@ let result = null;
     const hit = result === true || !!(result && result.hit);
     if (hit) {
       c.lastHitAt = c.time;
+      // Contact hole where the shot landed (Merlin Dec 21): hosts
+      // report point/target/health; regen closes body holes.
+      if (result && (result.point || result.anchor)) {
+        reportContactHole({
+          kind: 'body', weaponClass: fireProfile.weaponClass,
+          damage: result.damage ?? fireProfile.damage,
+          hpDamage: result.hpDamage ?? result.damage ?? fireProfile.damage,
+          hpAfter: result.hpAfter ?? null, maxHp: result.maxHp ?? null,
+          point: result.point || null, normal: result.normal || null,
+          targetId: result.targetId || null, realm,
+          anchor: result.anchor || null, offset: result.offset || null,
+        });
+      }
       // Damage number pop: hosts may report the landed amount
       // ({hit, damage, killed}); fall back to the profile's.
       const amount = result && Number.isFinite(result.damage)
@@ -326,6 +340,17 @@ let result = null;
       try { result = onFireRef.current(fireProfile, c.aim.aiming, liveEntry); } catch { result = null; }
       if (result === true || (result && result.hit)) {
         c.lastHitAt = c.time;
+        if (result && (result.point || result.anchor)) {
+          reportContactHole({
+            kind: 'body', weaponClass: fireProfile.weaponClass,
+            damage: result.damage ?? fireProfile.damage,
+            hpDamage: result.hpDamage ?? result.damage ?? fireProfile.damage,
+            hpAfter: result.hpAfter ?? null, maxHp: result.maxHp ?? null,
+            point: result.point || null, normal: result.normal || null,
+            targetId: result.targetId || null, realm,
+            anchor: result.anchor || null, offset: result.offset || null,
+          });
+        }
         const amount = result && Number.isFinite(result.damage)
           ? Math.round(result.damage) : Math.round(fireProfile.damage || 0);
         if (amount > 0) c.damagePop = { amount, killed: !!(result && result.killed), atMs: now };

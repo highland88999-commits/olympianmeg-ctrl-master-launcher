@@ -36,6 +36,7 @@ import { ECOSYSTEM_VEHICLES, ecosystemVehicle, pickEcosystemVehicle } from '@/li
 import { vehicleEntryPose, hijackConsequence, ENTRY_DURATION_S } from '@/lib/world/vehicle-entry';
 import { ensureEcosystemModel, attachEcosystemModel, detachEcosystemModel } from '@/lib/world/ecosystem-vehicle-model';
 import { createVehicleModelPool } from '@/lib/world/ecosystem-vehicle-pool';
+import { reportContactHole, syncContactHoleMeshes, globalContactHoles } from '@/lib/combat/contact-holes';
 import {
   dayNightFor, applyDayNightRig, dateMsForSolarTime,
   getDayNightPlace, requestDayNightPlace, fieldStars, starVector,
@@ -170,6 +171,7 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
     const underLight = new THREE.PointLight(0xffe2b8, 0, 95, 1.6);
     scene.add(underLight);
     const world = new THREE.Group(); scene.add(world);
+    const contactHoleGroup = new THREE.Group(); world.add(contactHoleGroup);
     const resize = () => {
       const w = mount.clientWidth || window.innerWidth;
       const h = mount.clientHeight || window.innerHeight;
@@ -1426,11 +1428,30 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
       }
       if (best) {
         best.hp = (best.hp === undefined ? 100 : best.hp) - (profile.damage || 20);
+        best.lastHitAt = performance.now();
+        if (!best.holeId) best.holeId = `paris-ped-${Math.random().toString(36).slice(2, 9)}`;
+        const hpAfter = Math.max(0, best.hp);
         if (best.hp <= 0) {
           best.down = 14; best.hp = 100; best.maxHp = 100; // NPC 100 health (Merlin Dec 21)
           best.downX = best.x; best.downZ = best.z;
         }
-        return { hit: true };
+        // Bullet contact hole in the NPC (Merlin Dec 21); their
+        // health regeneration closes it (ped tick below).
+        return { hit: true, damage: profile.damage || 20, hpAfter, maxHp: 100,
+          targetId: best.holeId, anchor: best,
+          offset: { x: 0, y: parisGroundHeight(best.x, best.z) + 1.25, z: 0.27 },
+          normal: { x: -fx, y: 0, z: -fz } };
+      }
+      // Missed shot striking the ground leaves a world hole.
+      if (player.pitch < -0.03) {
+        const eyeY = player.y + parisGroundHeight(player.x, player.z);
+        const tHit = (parisGroundHeight(player.x, player.z) - eyeY) / Math.sin(player.pitch);
+        if (tHit > 0 && tHit < (profile.rangeM || 45)) {
+          reportContactHole({ kind: 'world', weaponClass: profile.weaponClass,
+            damage: profile.damage || 20, realm: 'paris',
+            point: { x: player.x + fx * tHit, y: parisGroundHeight(player.x + fx * tHit, player.z + fz * tHit), z: player.z + fz * tHit },
+            normal: { x: 0, y: 1, z: 0 } });
+        }
       }
       return { hit: false };
     });
@@ -1675,6 +1696,12 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
         for (const p of peds) {
           if (p.hp === undefined) { p.hp = 100; p.maxHp = 100; p.down = 0; }
           if (p.down > 0) p.down -= dt;
+          // NPC health regeneration (derived 2/s after 6 s) —
+          // closes their bullet holes (Merlin Dec 21).
+          else if (p.hp < 100 && performance.now() - (p.lastHitAt || 0) > 6000) {
+            p.hp = Math.min(100, p.hp + 2 * dt);
+            if (p.holeId) globalContactHoles.updateTargetHealth(p.holeId, p.hp, 100);
+          }
         }
       }
       if (now - signalAt > 220) { signalAt = now; updateSignalColours(t); }
@@ -2062,6 +2089,7 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
         camera.rotation.y = player.yaw;
         camera.rotation.x = player.pitch;
       }
+      syncContactHoleMeshes(THREE, contactHoleGroup, globalContactHoles, { realm: 'paris' });
       renderer.render(scene, camera);
 
       if (now - diagAt > 300) {
