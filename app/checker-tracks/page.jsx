@@ -186,7 +186,7 @@ export default function CheckerTracksPage() {
   const [raceKey, setRaceKey] = useState(0);
   const [results, setResults] = useState(null);
   const [hud, setHud] = useState(null);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(true) // fullscreen default (Dec 21 2026), no FULL/minimize button;
   const [cameraFar, setCameraFar] = useState(false);
   const gameRef = useRef(null);
 
@@ -597,15 +597,7 @@ export default function CheckerTracksPage() {
             style={{ height: 'min(62vh, 560px)' }}
           >
             {/* Fullscreen orb — very top right of the game frame. */}
-            <button
-              type="button"
-              aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-              onClick={toggleFullscreen}
-              className="absolute right-2 top-2 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-black/60 text-lg font-bold text-white ring-1 ring-white/30"
-              style={{ aspectRatio: '1 / 1' }}
-            >
-              {isFullscreen ? '⤢' : '⛶'}
-            </button>
+            
             {screen === 'race' && (
               <SceneErrorBoundary
                 fallback={

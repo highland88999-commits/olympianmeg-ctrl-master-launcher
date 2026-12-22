@@ -439,15 +439,7 @@ export default function CompassPage() {
       }}
     >
       {/* Fullscreen orb — plain circle, top-right, clear of the header. */}
-      <button
-        type="button"
-        onClick={toggleFullscreen}
-        aria-label="Toggle fullscreen"
-        title="Fullscreen"
-        className="fixed right-3 top-3 z-20 flex h-11 w-11 items-center justify-center rounded-full border border-amber-200/40 bg-slate-950/70 text-lg text-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
-      >
-        ⛶
-      </button>
+      
 
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 pr-16 sm:px-6 sm:pr-16">
         <header className="flex flex-wrap items-center gap-x-4 gap-y-3">

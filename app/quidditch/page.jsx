@@ -18,7 +18,7 @@ import {
 } from './engine.js';
 import { createQuidditchRenderer } from './quidditch3d.js';
 import { CHARACTERS } from '@/lib/characters/roster';
-import WalkJoystick from '@/components/world/WalkJoystick';
+import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
 import { BROOM_HITS_TO_DESTROY } from './engine.js';
 import {
   LANDING_CHARACTER_KEY,
@@ -367,7 +367,7 @@ export default function QuidditchPage() {
 
       {phase === 'playing' && (
         <div data-control="joystick" style={{ position: 'absolute', left: 16, bottom: 'calc(84px + env(safe-area-inset-bottom))', zIndex: 6, touchAction: 'none' }}>
-          <WalkJoystick size={124} onMove={(x, y) => { inputRef.current.yaw = x; inputRef.current.pitch = y; }} />
+          <ControlsCore world="quidditch" onMove={(x, y) => { inputRef.current.yaw = x; inputRef.current.pitch = y; }} />
           <div style={{ textAlign: 'center', fontSize: 10, fontWeight: 900, letterSpacing: 2, color: '#ffd75e', marginTop: 2 }}>STEER</div>
         </div>
       )}

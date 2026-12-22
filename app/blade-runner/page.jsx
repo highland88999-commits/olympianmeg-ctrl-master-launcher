@@ -1656,20 +1656,7 @@ export default function BladeRunnerPage() {
         </>
       )}
 
-      {/* Fullscreen orb — top-right OF the game screen (the
-          standing law). In fullscreen it is the EXIT orb; boxed it
-          is the FULL orb. */}
-      {entered && !pickerOpen && !compassOverlayOpen && !soulOpen && !packOpen && !vaultPanelOpen && (fullscreen ? (
-        <OrbButton ariaLabel="Exit fullscreen" accent={ACCENT} onClick={() => setFullscreen(false)} style={{ position: 'absolute', right: 16, top: 70, zIndex: 30 }}>
-          <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>✕</span>
-          <span style={{ fontSize: 9 }}>EXIT</span>
-        </OrbButton>
-      ) : (
-        <OrbButton ariaLabel="Enter fullscreen" accent={ACCENT} onClick={() => setFullscreen(true)} style={{ position: 'absolute', right: 16, top: 70, zIndex: 30 }}>
-          <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>⛶</span>
-          <span style={{ fontSize: 9 }}>FULL</span>
-        </OrbButton>
-      ))}
+      {/* Fullscreen default (Dec 21 2026): FULL/EXIT orbs deleted. */}
 
       {/* Mode orbs — bottom right, one circle per action (the orb law).
           They sit above the canvas, so a touch starting on one belongs

@@ -308,11 +308,7 @@ export default function TrampolinePage() {
 
       {/* Fullscreen (top-right) + INFO under it — stacked, no overlap */}
       <div className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-20 flex flex-col items-center gap-2">
-        <Orb label="Fullscreen" face="tramp-orb-fullscreen" onClick={toggleFullscreen}>
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
-            <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
-          </svg>
-        </Orb>
+        
         <Orb label="Info" sub="Info" face="tramp-orb-info" onClick={() => { fx.tap(); setInfoShown(true); armInfoFade(); }}>
           <span className="text-xl font-black italic">i</span>
         </Orb>

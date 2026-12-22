@@ -562,8 +562,6 @@ export default function ChristmasLightDrivePage() {
         hp={undefined}
         orbs={undefined}
         hint={undefined}
-        fullscreen={undefined}
-        onToggleFullscreen={undefined}
         columnBottom={undefined}
         topOffsetPx={116}
       >

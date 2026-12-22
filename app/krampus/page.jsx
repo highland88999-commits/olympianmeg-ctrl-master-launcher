@@ -65,7 +65,7 @@ export default function KrampusPage() {
   const [user, setUser] = useState(null);
   const [weatherHint, setWeatherHint] = useState('calm');
   const [padNotice, setPadNotice] = useState('');
-  const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(true) // fullscreen default (Dec 21 2026), no FULL/minimize button;
   const [worldCounts, setWorldCounts] = useState(null);
   // 7-second info rule: fade once on mount; tap area toggles after.
   const [infoHidden, setInfoHidden] = useState(false);
@@ -974,8 +974,6 @@ export default function KrampusPage() {
         onJump={() => { jumpRef.current = true; }}
         hint={null}
         columnBottom={96}
-        fullscreen={fullscreen}
-        onToggleFullscreen={toggleFullscreen}
       >
         {/* ADD GLOBE orb — bottom-right at 168 px, clear of the
             site-wide Concourse orb's home (the Fortress precedent). */}

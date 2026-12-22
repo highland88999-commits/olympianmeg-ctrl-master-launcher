@@ -20,7 +20,7 @@ import { useRouter } from 'next/navigation';
 import { Canvas } from '@react-three/fiber';
 import { createClient } from '@supabase/supabase-js';
 import MarsMoonScene from '@/components/mars2/MarsMoonScene';
-import WalkJoystick from '@/components/world/WalkJoystick';
+import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
 import OrbButton from '@/components/world/OrbButton';
 import { useVortexTravel } from '@/components/VortexTravel';
 import { MARS_MOON_GRAVITY, MARS_MOON_SPAWN_FEET, MARS_MOON_EYE_HEIGHT } from '@/lib/mars2/moon';
@@ -150,10 +150,10 @@ export default function MarsMoonPage() {
       </div>
 
       <div style={{ position: 'absolute', left: 18, bottom: 96 }}>
-        <WalkJoystick onMove={(x, y) => { moveRef.current = { x, y }; }} />
+        <ControlsCore world="mars-moon" onMove={(x, y) => { moveRef.current = { x, y }; }} />
       </div>
       <div style={{ position: 'absolute', right: 18, bottom: 96 }}>
-        <OrbButton fn="jump" accent="#e07840" size={76} ariaLabel="Jump"
+        <OrbButton fn="jump" accent="#e07840" ariaLabel="Jump"
           onPointerDown={() => { jumpRef.current = true; }} />
       </div>
       {overlay}

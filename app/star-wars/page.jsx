@@ -20,7 +20,7 @@ import {
 } from './data';
 import { createWalker, stepWalker, applyLook, walkerCamera } from '@/lib/world/walk-controls';
 import { createKeyInput, attachDragLook } from '@/lib/world/walk-input';
-import WalkJoystick from '@/components/world/WalkJoystick';
+import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
 import OrbButton from '@/components/world/OrbButton';
 import BackpackHud from '@/components/backpack/BackpackHud';
 import {
@@ -929,7 +929,7 @@ export default function StarWarsPage() {
         <div style={styles.hud}>
           <div style={styles.zoneTop}>
             <div style={styles.zoneName}>{def.name}</div>
-            <OrbButton accent="#ffe81f" size={48} onClick={() => { setIntro(false); setMode('map'); }} ariaLabel="Map">
+            <OrbButton accent="#ffe81f" onClick={() => { setIntro(false); setMode('map'); }} ariaLabel="Map">
               <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🗺</span>
             </OrbButton>
             <BackpackHud realm="star-wars" realmLabel="Star Wars" docked
@@ -961,7 +961,7 @@ export default function StarWarsPage() {
           )}
 
           <div style={styles.stickWrap}>
-            <WalkJoystick onMove={onJoy} size={120} />
+            <ControlsCore world="star-wars" onMove={onJoy} size={120} />
           </div>
 
           {/* rideable vehicles: walk-up prompt + exit control — plain

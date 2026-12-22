@@ -97,7 +97,7 @@ import {
 } from './riding';
 import { createKeyInput, attachDragLook } from '@/lib/world/walk-input';
 import { firstConnectedPad, newlyPressedButtons, pressedButtonSet, triggerRisingEdge, triggerValue, GAMEPAD_BUTTONS } from '@/lib/gamepad';
-import WalkJoystick from '@/components/world/WalkJoystick';
+import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
 import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { useCombatMode, combatHudProps } from '@/components/combat/useCombatMode';
 import { gaitForSpeed, gaitPhaseRate, horseGaitPose, horseSummonSpot, nextGaitSpeed, GAIT_SPEEDS } from '@/lib/horse/gait';
@@ -3140,7 +3140,7 @@ export default function MiddleEarthPage() {
               pointer-events-none; the tappable rows opt back in. */}
           <div style={styles.hudTop}>
             <div style={styles.topBar}>
-              <OrbButton accent={GOLD} size={48} onClick={() => { setMode('map'); setEntry(null); }} ariaLabel="Map">
+              <OrbButton accent={GOLD} onClick={() => { setMode('map'); setEntry(null); }} ariaLabel="Map">
                 <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🗺</span>
               </OrbButton>
               <div style={styles.zoneTitle}>{pod.name} · {hero.name}</div>
@@ -3388,7 +3388,7 @@ export default function MiddleEarthPage() {
           {/* the move stick, parked bottom-left in thumb reach —
               never again bare in flow under the Map button */}
           <div style={styles.stickWrap}>
-            <WalkJoystick onMove={onJoy} size={120} />
+            <ControlsCore world="middle-earth" onMove={onJoy} size={120} />
           </div>
         </>
       )}

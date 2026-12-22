@@ -61,7 +61,7 @@ export default function Jupiter1Page() {
   const [selectedPlotId, setSelectedPlotId] = useState(null);
   const [buildNotice, setBuildNotice] = useState('');
   const [buildPanelCollapsed, setBuildPanelCollapsed] = useState(false);
-  const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(true) // fullscreen default (Dec 21 2026), no FULL/minimize button;
   const [speed, setSpeed] = useState(0);
   // INFO BAR FADE (Merlin, Dec 8 ~10:33): the top bar fades 7 s
   // after the page loads (the standing 7-second rule — the Blade
@@ -395,10 +395,7 @@ export default function Jupiter1Page() {
 
       {/* Fullscreen orb, top-right (orb law). */}
       <div style={{ position: 'absolute', top: 12, right: 12, zIndex: 7 }}>
-        <OrbButton fn={fullscreen ? 'fullscreen-exit' : 'fullscreen'} accent={ACCENT} size={56} active={fullscreen} onClick={toggleFullscreen} ariaLabel={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}>
-          <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⛶</span>
-          <OrbLabel>FULL</OrbLabel>
-        </OrbButton>
+        
       </div>
 
       {/* Cross-link orbs + build-mode orb + hub link, bottom-right.

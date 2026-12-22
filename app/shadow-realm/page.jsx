@@ -1821,14 +1821,7 @@ function ShadowRealmInner() {
               >
                 ◐
               </button>
-              <button
-                aria-label={immersed ? 'Exit fullscreen ride' : 'Fullscreen ride'}
-                title={immersed ? 'Exit fullscreen' : 'Fullscreen'}
-                onClick={() => { noteControlUse(); fsx.toggleFullscreen(); }}
-                style={css.circleBtn(immersed)}
-              >
-                ⛶
-              </button>
+              
               {motion.motionOn && (
                 <button
                   aria-label="Recenter view and steering neutral"

@@ -475,7 +475,7 @@ export default function UniversalAR({ realm }) {
         position: 'absolute', right: 12, top: '38%', display: 'flex',
         flexDirection: 'column', gap: 10,
       }}>
-        <Orb label="FULL" icon="⛶" accent={realm.accent} onClick={() => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.(); }} />
+        
         <Orb label="MOTION" icon="✦" accent={realm.accent} onClick={startMotion} />
         <Orb label="INFO" icon="i" accent={realm.accent} onClick={() => setInfoOn(true)} />
         <Orb label="CLEAR" icon="✕" accent={realm.accent} onClick={clearAll} />

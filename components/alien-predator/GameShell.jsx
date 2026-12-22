@@ -524,9 +524,7 @@ export default function GameShell({
         )}
         {!packOpen && (
           <div className="absolute right-4 top-4 z-30">
-            <OrbButton fn="fullscreen" ariaLabel="Fullscreen" accent={accent} onClick={toggleFullscreen}>
-              <OrbLabel>FULL</OrbLabel>
-            </OrbButton>
+            
           </div>
         )}
         {controlsLive && (

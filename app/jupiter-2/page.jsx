@@ -316,20 +316,8 @@ export default function Jupiter2Page() {
             never under it. In fullscreen the same corner carries the
             EXIT orb instead; the speeder column lives top-left, so
             nothing can sit on this corner. */}
-        {!fullscreen && (
-          <OrbButton fn="fullscreen" ariaLabel="Enter fullscreen" onClick={() => { setFullscreen(true); sfxUi("jupiter2-ui-tap"); }}
-            style={{ position: 'absolute', right: 12, top: 12, zIndex: 9 }}>
-            <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>⛶</span>
-            <OrbLabel>FULL</OrbLabel>
-          </OrbButton>
-        )}
-        {fullscreen && (
-          <OrbButton fn="fullscreen-exit" ariaLabel="Exit fullscreen" onClick={() => { setFullscreen(false); sfxUi("jupiter2-ui-tap"); }}
-            style={{ position: 'absolute', right: 12, top: 12, zIndex: 9 }}>
-            <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>✕</span>
-            <OrbLabel>EXIT</OrbLabel>
-          </OrbButton>
-        )}
+        
+        
         {/* Jump (Merlin, Nov 15, 2026 — same gravity logic as the
             Moon): walk mode only, hidden while a creature panel is
             open (the panel owns the bottom of the stage). A press

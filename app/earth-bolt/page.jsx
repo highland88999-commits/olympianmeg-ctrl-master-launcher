@@ -259,8 +259,6 @@ export default function EarthBoltPage() {
         accent={ACCENT}
         onMove={(x, y) => { moveRef.current = { x, y }; }}
         onJump={() => { jumpRef.current = true; }}
-        fullscreen={isFullscreen}
-        onToggleFullscreen={toggleFullscreen}
         hint={null}
       />
       {overlay}

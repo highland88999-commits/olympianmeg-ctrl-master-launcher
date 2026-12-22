@@ -11232,12 +11232,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         style={{ position: 'absolute', right: 76, top: E2_COMPASS_TOP_OFFSET_PX + 10, zIndex: 30 }}>
         <span style={{ fontSize: 8, letterSpacing: 0.5, lineHeight: 1, whiteSpace: 'nowrap' }}>INFO</span>
       </OrbButton>
-      <OrbButton fn={isFullscreen ? 'fullscreen-exit' : 'fullscreen'}
-        ariaLabel={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-        accent="#f5c86b" size={56} onClick={toggleFullscreen}
-        style={{ position: 'absolute', right: 12, top: E2_COMPASS_TOP_OFFSET_PX + 10, zIndex: 30 }}>
-        <span style={{ fontSize: 8, letterSpacing: 0.5, lineHeight: 1, whiteSpace: 'nowrap' }}>{isFullscreen ? 'EXIT' : 'FULL'}</span>
-      </OrbButton>
+      
 
       {/* BACKPACK HOME (Merlin, 2026-10-26): the pack's own slot
           next to the main control buttons — the top-left orb

@@ -82,7 +82,7 @@ export default function ExcaliburPage() {
   const [banner, setBanner] = useState(false);
   const [bannerKind, setBannerKind] = useState('full');
   const [info, setInfo] = useState(true);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(true) // fullscreen default (Dec 21 2026), no FULL/minimize button;
   const [celebrateKey, setCelebrateKey] = useState(null);
 
   const combat = useCombatMode({
@@ -389,8 +389,6 @@ export default function ExcaliburPage() {
         onJump={() => { jumpRef.current = true; }}
         columnBottom={96}
         hint="Joystick to walk · swipe to look"
-        fullscreen={isFullscreen}
-        onToggleFullscreen={toggleFullscreen}
       />
 
       <AchievementBanner

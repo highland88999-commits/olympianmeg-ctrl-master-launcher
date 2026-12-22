@@ -73,6 +73,7 @@ import { useChainThrow } from '@/components/chain/useChainThrow';
 import { getBackpackRecord, updateBackpack, useBackpack } from '@/lib/backpack/store';
 import BackpackHud from '@/components/backpack/BackpackHud';
 import OrbButton from '@/components/world/OrbButton';
+import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): bespoke stick deleted
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { FloorDropFallOverlay, useFloorDrop } from '@/components/world/FloorDrop';
 import { createPresenceClient } from '@/lib/presence';
@@ -83,7 +84,6 @@ import { SEED_PROFILES } from '@/lib/sound/seed-profiles';
 import { HADES_PROFILES, ambientForRegion, shouldGrowl } from '@/lib/nether-realm/sounds';
 import { recordSoulArrival, reportSoulArrivalToServer } from '../../lib/land-of-the-dead/souls.js';
 
-const STICK_RADIUS = 60;
 
 export default function NetherRealmPage() {
   const sceneGuard = useSceneContextGuard({ label: 'NETHER-REALM' });
@@ -110,15 +110,13 @@ export default function NetherRealmPage() {
   const inputRef = useRef({ fwd: 0, strafe: 0, run: false, lookDx: 0 });
   const keysRef = useRef(new Set());
   const dragRef = useRef({ active: false, lastX: 0 });
-  const stickRef = useRef({ id: null, ox: 0, oy: 0 });
   const lookTouchRef = useRef({ id: null, lastX: 0 });
 
   const [region, setRegion] = useState('The Descent');
   const regionRef = useRef(region);
   const [touchUI, setTouchUI] = useState(false);
   const [reduced, setReduced] = useState(false);
-  const { infoHidden, fadeInfo, restoreInfo, infoStyle } = useRealmInfoFade({ reduced });
-  const [stick, setStick] = useState({ dx: 0, dy: 0, active: false });
+  const { infoHidden, fadeInfo, restoreInfo, infoStyle } = useRealmInfoFade({ reduced, autoFadeMs: 7000 });
 
   // --- Medusa's lair -------------------------------------------------------
   // The boss clock, the head, the statues and the foes. The scene
@@ -1158,40 +1156,6 @@ export default function NetherRealmPage() {
   };
 
   // --- touch stick (left) + drag-to-look (right) ---------------------------
-  const onStickStart = (e) => {
-    const t = e.changedTouches[0];
-    if (!t || stickRef.current.id !== null) return;
-    stickRef.current = { id: t.identifier, ox: t.clientX, oy: t.clientY };
-    setStick({ dx: 0, dy: 0, active: true });
-  };
-  const onStickMove = (e) => {
-    const s = stickRef.current;
-    if (s.id === null) return;
-    for (const t of Array.from(e.changedTouches)) {
-      if (t.identifier !== s.id) continue;
-      let dx = t.clientX - s.ox;
-      let dy = t.clientY - s.oy;
-      const len = Math.hypot(dx, dy);
-      if (len > STICK_RADIUS) {
-        dx = (dx / len) * STICK_RADIUS;
-        dy = (dy / len) * STICK_RADIUS;
-      }
-      inputRef.current.strafe = dx / STICK_RADIUS;
-      inputRef.current.fwd = -dy / STICK_RADIUS;
-      setStick({ dx, dy, active: true });
-    }
-  };
-  const onStickEnd = (e) => {
-    const s = stickRef.current;
-    if (s.id === null) return;
-    for (const t of Array.from(e.changedTouches)) {
-      if (t.identifier !== s.id) continue;
-      stickRef.current = { id: null, ox: 0, oy: 0 };
-      inputRef.current.strafe = 0;
-      inputRef.current.fwd = 0;
-      setStick({ dx: 0, dy: 0, active: false });
-    }
-  };
   const onLookStart = (e) => {
     const t = e.changedTouches[0];
     if (!t || lookTouchRef.current.id !== null) return;
@@ -1354,29 +1318,9 @@ export default function NetherRealmPage() {
       </div>
 
       {/* touch controls: left stick walks, right side drag looks */}
+      <ControlsCore world="nether-realm" onMove={(x, y) => { inputRef.current.strafe = x; inputRef.current.fwd = y; }} />
       {touchUI && (
-        <>
-          <div
-            className="absolute bottom-0 left-0 z-10 h-[45%] w-[45%]"
-            style={{ touchAction: 'none' }}
-            onTouchStart={onStickStart}
-            onTouchMove={onStickMove}
-            onTouchEnd={onStickEnd}
-            onTouchCancel={onStickEnd}
-          >
-            <div
-              className="absolute bottom-24 left-8 h-28 w-28 rounded-full border-2 border-white/25 bg-white/5"
-              style={{ touchAction: 'none' }}
-            >
-              <div
-                className="absolute left-1/2 top-1/2 h-12 w-12 rounded-full bg-white/35"
-                style={{
-                  transform: `translate(calc(-50% + ${stick.dx}px), calc(-50% + ${stick.dy}px))`,
-                }}
-              />
-            </div>
-          </div>
-          <div
+        <div
             className="absolute bottom-0 right-0 z-10 h-[45%] w-[55%]"
             style={{ touchAction: 'none' }}
             onTouchStart={onLookStart}
@@ -1384,7 +1328,6 @@ export default function NetherRealmPage() {
             onTouchEnd={onLookEnd}
             onTouchCancel={onLookEnd}
           />
-        </>
       )}
 
       {/* HUD — plain English, nothing overlaps anything else. The title

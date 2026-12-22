@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
-import WalkJoystick from '@/components/world/WalkJoystick';
+import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
 import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { combatHudProps, useCombatMode } from '@/components/combat/useCombatMode';
 import { useHorseMount, HorseOrbs } from '@/components/horse/HorseMount';
@@ -91,13 +91,7 @@ export default function ParisPage() {
         </h1>
         <div style={{ fontSize: 12 }}>Place de la Concorde · the guillotine plaza</div>
       </header>
-      <OrbButton fn="fullscreen" accent={ACCENT} ariaLabel="Fullscreen"
-        onClick={() => { const el = document.documentElement;
-          if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-          else if (el.requestFullscreen) el.requestFullscreen().catch(() => {}); }}
-        style={{ position: 'absolute', right: 10, top: 'calc(env(safe-area-inset-top,0px) + 14px)', zIndex: 6 }}>
-        <OrbLabel>FULL</OrbLabel>
-      </OrbButton>
+      
       <OrbButton fn="info" accent={ACCENT} active={infoOpen} ariaLabel="Toggle info"
         onClick={() => { setInfoOpen((v) => !v); if (!infoOpen) armFade(); }}
         style={{ position: 'absolute', right: 76, top: 'calc(env(safe-area-inset-top,0px) + 14px)', zIndex: 6 }}>
@@ -213,7 +207,7 @@ export default function ParisPage() {
         </section>
       )}
       <div style={{ position: 'absolute', left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 104px)', zIndex: 6 }}>
-        <WalkJoystick size={118} backgroundImage={wrapUrl('joystickBase')} onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }} />
+        <ControlsCore world="paris" accent={ACCENT} joystickBg={wrapUrl('joystickBase')} onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }} />
       </div>
       {/* Mode column stands down in combat (mega-city pattern): the
           combat cluster anchored at bottom 162 spans up to ~378 and

@@ -44,7 +44,7 @@ import { useRouter } from 'next/navigation';
 import { Canvas } from '@react-three/fiber';
 import { supabase } from '@/lib/supabase';
 import SunBaseScene from '@/components/SunBaseScene';
-import WalkJoystick from '@/components/world/WalkJoystick';
+import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import PortalDestinationPicker, { isPortalPiece } from '@/components/earth2/PortalDestinationPicker';
 import { isFxEnabled, setFxEnabled } from '@/lib/fx';
@@ -504,7 +504,7 @@ export default function SunBasePage() {
         </div>
         <div style={{ display: 'flex', gap: 8, pointerEvents: 'auto', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           {spec && (
-            <OrbButton accent={GOLD} size={48} active={buildMode}
+            <OrbButton accent={GOLD} active={buildMode}
               onClick={() => {
                 sfxUi('sunbase-ui-tap');
                 setBuildMode((v) => !v);
@@ -558,7 +558,7 @@ export default function SunBasePage() {
       {spec && !pickerOpen && (
         <>
           <div style={{ position: 'absolute', left: 16, bottom: buildMode ? 252 : 16 }}>
-            <WalkJoystick onMove={(x, y) => { moveRef.current = { x, y }; }} />
+            <ControlsCore world="sun-base" onMove={(x, y) => { moveRef.current = { x, y }; }} />
           </div>
           {!buildMode && (
             <div style={{ position: 'absolute', left: 0, right: 0, bottom: 18, textAlign: 'center', fontSize: 12, opacity: 0.7, pointerEvents: 'none' }}>

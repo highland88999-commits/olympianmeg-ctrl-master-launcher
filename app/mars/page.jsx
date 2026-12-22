@@ -64,7 +64,7 @@ export default function MarsPage() {
   const [focusReq, setFocusReq] = useState(null);
   const [info, setInfo] = useState(true);
   const [muted, setMuted] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(true) // fullscreen default (Dec 21 2026), no FULL/minimize button;
   const [hitHud, setHitHud] = useState(null);
 
   const combat = useCombatMode({
@@ -162,12 +162,7 @@ export default function MarsPage() {
       </div>
 
       {/* Fullscreen orb, very top-right. */}
-      <button type="button" style={{ ...orb(isFullscreen), position: "absolute", top: 12, right: 12 }}
-        aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"} aria-pressed={isFullscreen}
-        onClick={toggleFullscreen}>
-        <span style={{ fontSize: 15 }}>{isFullscreen ? "⤢" : "⛶"}</span>
-        <span>{isFullscreen ? "EXIT" : "FULL"}</span>
-      </button>
+      
 
       {/* Mode orbs bottom-centre, clear of stick (left) and ATTACK (right). */}
       <div style={{

@@ -14,7 +14,7 @@
 import { useEffect, useRef, useState } from 'react';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import * as THREE from 'three';
-import WalkJoystick from '@/components/world/WalkJoystick';
+import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
 import { useRadio } from '@/components/radio/RadioProvider';
 import { createSoccer, stepSoccer, kickoff, attackGoalZ, PITCH_W, PITCH_L, GOAL_W, FORMAT_SHORT, BALL_RADIUS } from '@/lib/sports/soccer.js';
 import { screenToWorldInput, ballCameraAnchor, chargePower, bannerExpired } from '@/lib/sports/soccer-input.js';
@@ -1230,7 +1230,7 @@ export default function SoccerPage() {
       {started && !hud.winner && (
         <>
           <div style={{ position: 'absolute', left: 16, bottom: 24, zIndex: 6 }}>
-            <WalkJoystick onMove={(x, y) => { joyRef.current = { x, y }; }} size={120} />
+            <ControlsCore world="soccer" onMove={(x, y) => { joyRef.current = { x, y }; }} />
           </div>
           {/* Hold SHOOT: power meter ring fills around the orb,
               release strikes with that power (aim = joystick). */}

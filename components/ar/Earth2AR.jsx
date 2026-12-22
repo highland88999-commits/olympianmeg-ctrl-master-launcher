@@ -357,7 +357,7 @@ export default function Earth2AR() {
         </div>
       )}
       <div style={{ position: 'absolute', right: 12, top: '34%', display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <Orb label="FULL" icon="⛶" onClick={() => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.(); }} />
+        
         <Orb label="MOTION" icon="✦" onClick={startMotion} />
         <Orb label="INFO" icon="i" onClick={() => setInfoOn(true)} />
       </div>

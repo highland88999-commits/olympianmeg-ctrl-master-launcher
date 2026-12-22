@@ -11,7 +11,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import WalkJoystick from '@/components/world/WalkJoystick';
+import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
 import { fx, unlockFx } from '@/lib/fx';
 import { loadSportPlayer } from '@/lib/sports/player-models.js';
 import {
@@ -863,7 +863,7 @@ export default function DodgeballPage() {
       {started && !hud.winner && (
         <>
           <div style={{ position: 'absolute', left: 16, bottom: 24, zIndex: 6 }}>
-            <WalkJoystick onMove={(x, y) => { joyRef.current = { x, y }; }} size={120} />
+            <ControlsCore world="dodgeball" onMove={(x, y) => { joyRef.current = { x, y }; }} />
           </div>
           <button
             type="button"

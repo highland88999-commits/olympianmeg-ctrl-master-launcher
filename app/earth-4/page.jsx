@@ -403,7 +403,6 @@ export default function Earth4Page() {
             onMove={onMove}
             onJump={mode === "walk" ? () => worldRef.current && worldRef.current.jump() : undefined}
             hint="Drag to look · stick to move · FLY to soar"
-            fullscreen={fullscreen} onToggleFullscreen={() => setFullscreen(!fullscreen)}
             columnBottom={96}
           />
 

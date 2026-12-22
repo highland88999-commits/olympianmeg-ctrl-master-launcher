@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
-import WalkJoystick from '@/components/world/WalkJoystick';
+import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
 import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { combatHudProps, useCombatMode } from '@/components/combat/useCombatMode';
 import { NYC_BOROUGHS, NYC_RESEARCH } from '@/lib/nyc/city';
@@ -86,13 +86,7 @@ export default function NewYorkCityPage() {
         </h1>
         <div style={{ fontSize: 12 }}>Five boroughs · 1811 grid · Liberty harbour</div>
       </header>
-      <OrbButton fn="fullscreen" accent={ACCENT} ariaLabel="Fullscreen"
-        onClick={() => { const el = document.documentElement;
-          if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-          else if (el.requestFullscreen) el.requestFullscreen().catch(() => {}); }}
-        style={{ position: 'absolute', right: 10, top: 'calc(env(safe-area-inset-top,0px) + 14px)', zIndex: 6 }}>
-        <OrbLabel>FULL</OrbLabel>
-      </OrbButton>
+      
       <OrbButton fn="info" accent={ACCENT} active={infoOpen} ariaLabel="Toggle info"
         onClick={() => { setInfoOpen((v) => !v); if (!infoOpen) armFade(); }}
         style={{ position: 'absolute', right: 76, top: 'calc(env(safe-area-inset-top,0px) + 14px)', zIndex: 6 }}>
@@ -198,7 +192,7 @@ export default function NewYorkCityPage() {
         </section>
       )}
       <div style={{ position: 'absolute', left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 104px)', zIndex: 6 }}>
-        <WalkJoystick size={118} backgroundImage="/textures/nyc/nyc-joystick-face.jpg"
+        <ControlsCore world="new-york-city" accent={ACCENT} joystickBg="/textures/nyc/nyc-joystick-face.jpg"
           onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }} />
       </div>
       {/* Mode column stands down in combat (mega-city pattern): the

@@ -89,7 +89,7 @@ import {
   applyLook,
 } from '@/components/myriad/MyriadExtras';
 import { createKeyInput, attachDragLook } from '@/lib/world/walk-input';
-import WalkJoystick from '@/components/world/WalkJoystick';
+import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
 import BackpackHud from '@/components/backpack/BackpackHud';
 
 const TITLE = 'MYRIAD — 100 Universes';
@@ -525,7 +525,7 @@ function MyriadScene({ universe, scene, reduced, flightRef, inputRef, autopilotR
         )}
         {/* soft halo on the anomaly — added light, the anomaly itself is untouched */}
         {scene.anomaly && scene.anomaly.type !== 'wormhole' && (
-          <SiteGlow position={[scene.anomaly.pos.x, scene.anomaly.pos.y, scene.anomaly.pos.z]} color={universe.palette[2]} size={44} />
+          <SiteGlow position={[scene.anomaly.pos.x, scene.anomaly.pos.y, scene.anomaly.pos.z]} color={universe.palette[2]} />
         )}
         {/* new wonders + finds for this universe */}
         {sites.map((s) => {
@@ -1314,7 +1314,7 @@ export default function MyriadPage() {
       {/* walk-mode joystick */}
       {walkSite && (
         <div className="absolute left-4 bottom-24 z-20">
-          <WalkJoystick onMove={(x, y) => { walkJoyRef.current.x = x; walkJoyRef.current.y = y; }} />
+          <ControlsCore world="myriad" onMove={(x, y) => { walkJoyRef.current.x = x; walkJoyRef.current.y = y; }} />
         </div>
       )}
 

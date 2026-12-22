@@ -78,7 +78,7 @@ export default function GreetingGlobesPage() {
   const [singleGlobe, setSingleGlobe] = useState(null);
   const [landingTarget, setLandingTarget] = useState(null);
   const [padNotice, setPadNotice] = useState('');
-  const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(true) // fullscreen default (Dec 21 2026), no FULL/minimize button;
   const [worldCounts, setWorldCounts] = useState(null);
   const [insideGlobe, setInsideGlobe] = useState(null);
   const [parchmentOpen, setParchmentOpen] = useState(false);
@@ -1154,8 +1154,6 @@ export default function GreetingGlobesPage() {
         hint={mode === 'single'
           ? 'Drag to turn the globe · tap 📜 to read the note · tap 🔁 to replay the song'
           : `Joystick to walk · drag to look · tap a globe to step inside · tap an empty globe to make one · ${GREETING_FLOOR_PAD_HINT}`}
-        fullscreen={fullscreen}
-        onToggleFullscreen={toggleFullscreen}
         columnBottom={96}
       >
         {/* CREATE orb — make a greeting globe ($1.00). */}

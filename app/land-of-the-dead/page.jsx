@@ -67,7 +67,7 @@ export default function LandOfTheDeadPage() {
   const hudRef = useRef({ height: 0, grounded: true });
   const [hud, setHud] = useState({ height: 0, grounded: true });
   const [region, setRegion] = useState("The Arrival Field");
-  const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(true) // fullscreen default (Dec 21 2026), no FULL/minimize button;
   // FLOOR-DROP RETURN (WS-C, Nov 16): where the user dropped from,
   // so the floor portal knows where to send them back.
   const floorReturn = useLandOfTheDeadReturn();
@@ -286,7 +286,6 @@ export default function LandOfTheDeadPage() {
           columnBottom={96}
           hint="Drag to look · FIRE takes souls"
           topOffsetPx={104}
-          fullscreen={fullscreen} onToggleFullscreen={() => setFullscreen(!fullscreen)}
         />
         {/* FLOOR-DROP RETURN — owned by WS-C: lib/world/floor-drop.js mounts the return here */}
         <div id="lotd-return-anchor" style={{ position: "absolute", right: 86, bottom: 162, zIndex: 6 }}>

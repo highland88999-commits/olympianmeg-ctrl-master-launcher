@@ -23,7 +23,7 @@ import { useRouter } from 'next/navigation';
 import * as THREE from 'three';
 import { createWalker, stepWalker, applyLook, walkerCamera } from '@/lib/world/walk-controls';
 import { createKeyInput, attachDragLook } from '@/lib/world/walk-input';
-import WalkJoystick from '@/components/world/WalkJoystick';
+import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { loadCampaign } from '../middle-earth/campaign.js';
@@ -463,7 +463,7 @@ export default function TrainingGroundPage() {
               💍 {hud.wornName} — {hud.wornAbility}
             </span>
           )}
-          <OrbButton accent={GOLD} size={48} onClick={() => apiRef.current && apiRef.current.leave()}
+          <OrbButton accent={GOLD} onClick={() => apiRef.current && apiRef.current.leave()}
             ariaLabel={`Leave the training ground — back to ${hud ? hud.homeLabel : 'Middle-earth'}`}
             style={{ pointerEvents: 'auto', marginLeft: 'auto' }}>
             <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>✕</span>
@@ -503,7 +503,7 @@ export default function TrainingGroundPage() {
       )}
       {/* controls: joystick left, strike orbs right */}
       <div style={{ position: 'absolute', left: '1rem', bottom: 'max(1.5rem, env(safe-area-inset-bottom))' }}>
-        <WalkJoystick onMove={(x, y) => { joyRef.current.strafe = x; joyRef.current.fwd = y; }} size={120} />
+        <ControlsCore world="training-ground" onMove={(x, y) => { joyRef.current.strafe = x; joyRef.current.fwd = y; }} size={120} />
       </div>
       <div style={{ position: 'absolute', right: '1rem', bottom: 'max(1.5rem, env(safe-area-inset-bottom))', display: 'flex', flexDirection: 'column', gap: '0.75rem', alignItems: 'center' }}>
         <OrbButton accent={GOLD} size={56} onClick={() => apiRef.current && apiRef.current.strike('blade')}

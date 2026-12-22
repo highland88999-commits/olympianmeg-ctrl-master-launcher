@@ -1,54 +1,39 @@
 'use client';
 
 // components/world/ControlsCore.jsx — the UNIVERSAL CONTROLS CORE,
-// React half (Merlin, Nov 16 ~03:49). ONE shared implementation of
-// the confirmed universal controls; every world consumes it, no
-// per-world copies of the control layer. Worlds keep their own
-// content (vehicles, monsters, art); the controls come from here.
+// React half (Merlin, Nov 16 ~03:49; universal-controls round
+// Dec 21 2026). ONE shared implementation for every 3D space; old
+// per-realm controls are deleted, never kept beside the core.
 //
-// What the core renders (only the slots the world actually has —
-// a world opts in per slot, nothing is invented for it):
-//   · joystick FIXED bottom-left (shared WalkJoystick) — works,
-//     never moves, never docked.
-//   · right column, top-to-bottom BACKPACK / JUMP / FIRE, each orb
-//     free-floating draggable through the shared orb dock
-//     (useOrbDock, one `olympus:<world>:orb-dock:v1` key) with the
-//     home slots from lib/world/controls-core.js. JUMP wears the
-//     tron-jump face, FIRE the tron-reticle face, BACKPACK the
-//     tron-backpack face (per-function faces, OrbButton fn=).
-//   · HP pill + ORBS counter orb, top-left — only when the world
-//     has a merchant (onOpenMerchant); clicking ORBS opens it.
-//   · control-instructions hint pill, top-centre, fades after 5 s.
-//   · fullscreen orb, very top-right — only when the world has a
-//     fullscreen mode (onToggleFullscreen).
-//   · children: the world's own extra orbs (fly/tour/rover…), which
-//     the caller positions — the core never places them.
-//
-// What the core does NOT own: the scene's drag-look (stays in the
-// scene; the shared step is dragLookStep in lib/world/controls-core.js,
-// for the next pass with Merlin's phone check), the recenter math
-// (recenterLookOffset in lib/planet-walker.js, consumed, never
-// re-implemented), or any world content.
-//
-// Props — what a world passes in:
-//   world (required): dock key slug, e.g. 'mars-2'.
-//   accent: the world's orb accent colour.
-//   onMove(x, y): joystick — x strafe (-1..1), y fwd (-1..1).
-//   onJump(): JUMP pressed (edge — called on pointerdown).
-//   onFire(): FIRE pressed (edge — fires the backpack weapon).
-//   onOpenBackpack(): BACKPACK orb tapped.
-//   onOpenMerchant(): ORBS orb tapped; also shows the HP/ORBS pill.
-//   hp, orbs: numbers for the top-left pill (null hides each half).
-//   hint: instruction text, or null for no hint pill.
-//   fullscreen (bool), onToggleFullscreen(): the top-right orb.
-//   columnBottom: px floor of the right column (default 14; worlds
-//     with a bottom-right button row pass a higher floor so the
-//     column parks above it — Earth 3 / Earth 4 pass 80).
-//   topOffsetPx: px the TOP controls drop (default 0). Mars 2 passes
-//     its compass strip height so the fullscreen orb and the hint
-//     pill sit below the compass instead of under it.
+// What the core renders (only the slots the world actually has):
+//   · joystick FIXED bottom-left (shared WalkJoystick).
+//   · right column BACKPACK / JUMP / FIRE, draggable via orb dock.
+//   · AIM orb (Enyo ADS) when the world passes onAimStart/onAimEnd:
+//     hold to aim — shoulder cam pulls in, look steadies, movement
+//     slows (lib/world/camera-law.js + lib/enyo/aim.js scales).
+//   · 1ST/3RD view toggle orb when onToggleView is passed
+//     (camera-law: persistent look, camera-relative movement,
+//     semi-transparent 3rd-person body, multitouch pointers).
+//   · INFO orb, very top-right: opens the information overlay
+//     (scrollable overflow, close/back orb). Shown on entry,
+//     fades after 7 s (7-second law); INFO restores it until the
+//     close orb is tapped. `info` is the realm's own information;
+//     without it the overlay carries the universal controls text.
+//   · REALM orb below INFO: the realm's own controls (children)
+//     live INSIDE its panel, never loose over the game screen.
+//     The panel starts open when children exist so nothing a
+//     player needs vanishes; the orb collapses/expands it.
+//   · HP pill + ORBS counter orb, top-left (merchant worlds).
+//   · hint pill, top-centre, fades after 7 s.
+//   · The overlay is FIXED to the viewport (fullscreen default
+//     state), so conversion never depends on a stage wrapper.
+//   · NO fullscreen orb and NO minimize orb — fullscreen is the
+//     default universal state (UniversalRealmShell requests it on
+//     the first gesture; stages are full-viewport). The old
+//     fullscreen/onToggleFullscreen props are accepted and ignored
+//     so unconverted callers keep compiling while they are swept.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import WalkJoystick from '@/components/world/WalkJoystick';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { useOrbDock } from '@/components/world/useOrbDock';
@@ -62,6 +47,7 @@ import {
   CONTROLS_HINT_FADE_MS,
   CONTROLS_HINT_FADE_OUT_MS,
 } from '@/lib/world/controls-core';
+import { UNIVERSAL_INFO_FADE_MS } from '@/lib/world/universal-controls';
 
 export default function ControlsCore({
   world,
@@ -74,8 +60,10 @@ export default function ControlsCore({
   hp,
   orbs,
   hint,
-  fullscreen,
-  onToggleFullscreen,
+  info = undefined,
+  infoTitle = undefined,
+  onAimStart = undefined,
+  onAimEnd = undefined,
   viewMode = undefined,
   onToggleView = undefined,
   columnBottom,
@@ -91,7 +79,6 @@ export default function ControlsCore({
     showFire: typeof onFire === 'function',
     showBackpack: typeof onOpenBackpack === 'function',
     showHpOrbs: typeof onOpenMerchant === 'function',
-    showFullscreen: typeof onToggleFullscreen === 'function',
     showHint: typeof hint === 'string' && hint.length > 0,
     columnBottom,
     hint,
@@ -101,8 +88,9 @@ export default function ControlsCore({
   const dock = useOrbDock(config.world);
   const slots = visibleSlots(config);
   const home = rightColumnHomeSlots(config.columnBottom);
+  const hasRealmControls = Boolean(children);
 
-  // Hint pill: on screen for 5 s, fading over the last 500 ms.
+  // Hint pill: on screen for 7 s, fading over the last 500 ms.
   const [hintShown, setHintShown] = useState(!!config.hint);
   const [hintFading, setHintFading] = useState(false);
   useEffect(() => {
@@ -115,18 +103,30 @@ export default function ControlsCore({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config.hint]);
 
+  // INFO overlay: shown on entry, fades after 7 s; INFO orb
+  // restores it pinned until the close/back orb is tapped.
+  const [infoOpen, setInfoOpen] = useState(Boolean(info)); // realm info shows on entry + 7s fade; generic info waits for the orb
+  const infoTimerRef = useRef(null);
+  useEffect(() => {
+    infoTimerRef.current = setTimeout(() => setInfoOpen(false), UNIVERSAL_INFO_FADE_MS);
+    return () => { if (infoTimerRef.current) clearTimeout(infoTimerRef.current); };
+  }, []);
+  const openInfo = () => {
+    if (infoTimerRef.current) clearTimeout(infoTimerRef.current);
+    setInfoOpen(true);
+  };
+  const closeInfo = () => {
+    if (infoTimerRef.current) clearTimeout(infoTimerRef.current);
+    setInfoOpen(false);
+  };
+
+  // REALM controls panel (children inside the orb).
+  const [realmOpen, setRealmOpen] = useState(true);
+
   const showHpOrbs = config.showHpOrbs && (config.hp !== null || config.orbs !== null);
 
-  // Overlap bundle (Dec 15, 2026): announce on the house bus so
-  // the radio dock parks instead of sitting under the joystick /
-  // right column on a fresh profile. Lift 0: the column itself
-  // clears the Concourse master orb by placement (jump worlds
-  // pass columnBottom 96, JUMP home bottom 162 vs master home
-  // bottom 96-152) — lifting the master orb instead would drive
-  // it into the extra-orb stacks (Krampus ADD, greeting CREATE)
-  // parked above the column. Source-tagged so simultaneous
-  // announcers never cancel each other.
-  const orbsUp = true;
+  // Announce on the house bus so the radio dock parks clear of the
+  // joystick / right column (overlap bundle, Dec 15 2026).
   useEffect(() => {
     const announce = (visible) => {
       try {
@@ -135,15 +135,15 @@ export default function ControlsCore({
         }));
       } catch { /* bus is a courtesy */ }
     };
-    announce(orbsUp);
-    const t1 = setTimeout(() => announce(orbsUp), 600);
-    const t2 = setTimeout(() => announce(orbsUp), 1800);
+    announce(true);
+    const t1 = setTimeout(() => announce(true), 600);
+    const t2 = setTimeout(() => announce(true), 1800);
     return () => { clearTimeout(t1); clearTimeout(t2); announce(false); };
-  }, [orbsUp, config.world]);
+  }, [config.world]);
 
   return (
     <div aria-label="World controls"
-      style={{ position: 'absolute', inset: 0, zIndex: 5, pointerEvents: 'none' }}>
+      style={{ position: 'fixed', inset: 0, zIndex: 30, pointerEvents: 'none' }}>
       {/* Joystick — FIXED bottom-left, never docked, never moves. */}
       {config.showJoystick && (
         <div style={{ position: 'absolute', left: JOYSTICK_HOME.left, bottom: `calc(${JOYSTICK_HOME.bottom}px + env(safe-area-inset-bottom))`, zIndex: 6, pointerEvents: 'auto' }}>
@@ -151,9 +151,7 @@ export default function ControlsCore({
         </div>
       )}
 
-      {/* Right column, top-to-bottom BACKPACK / JUMP / FIRE. Each orb
-          drags individually through the shared dock; the home slot
-          is its floor position until the user moves it. */}
+      {/* Right column, top-to-bottom BACKPACK / JUMP / FIRE. */}
       {slots.includes('backpack') && (
         <div {...dock.bind('backpack')} style={{ ...dock.styleFor('backpack', home.backpack), pointerEvents: 'auto' }}>
           <OrbButton fn="backpack" accent={config.accent} size={ORB_SIZE} ariaLabel="Open backpack"
@@ -178,7 +176,20 @@ export default function ControlsCore({
         </div>
       )}
 
-      {/* HP pill + ORBS counter orb, top-left. ORBS opens the merchant. */}
+      {/* AIM orb (Enyo ADS): hold to aim. Own pointer — multitouch
+          with joystick/FIRE/look, never cancels them. */}
+      {typeof onAimStart === 'function' && (
+        <OrbButton accent={config.accent} size={ORB_SIZE} ariaLabel="Hold to aim (ADS)"
+          onPointerDown={() => onAimStart()}
+          onPointerUp={() => { if (onAimEnd) onAimEnd(); }}
+          onPointerLeave={() => { if (onAimEnd) onAimEnd(); }}
+          onPointerCancel={() => { if (onAimEnd) onAimEnd(); }}
+          style={{ position: 'absolute', right: 98, bottom: 96, zIndex: 9, pointerEvents: 'auto' }}>
+          <OrbLabel>AIM</OrbLabel>
+        </OrbButton>
+      )}
+
+      {/* HP pill + ORBS counter orb, top-left. */}
       {showHpOrbs && (
         <div style={{ position: 'absolute', left: 14, top: 14, zIndex: 8, display: 'flex', gap: 8, alignItems: 'center', pointerEvents: 'auto' }}>
           {config.hp !== null && (
@@ -197,23 +208,37 @@ export default function ControlsCore({
         </div>
       )}
 
-      {/* Fullscreen orb — the very top right OF the game screen.
-          The TRON face already carries the expand glyph (corner
-          brackets / square), so no text glyph rides with it — the
-          same face + label shape as the JUMP / FIRE orbs. */}
-      {config.showFullscreen && (
-        <OrbButton fn={fullscreen ? 'fullscreen-exit' : 'fullscreen'} accent={config.accent}
-          ariaLabel={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-          onClick={onToggleFullscreen}
-          style={{ position: 'absolute', right: 14, top: 14 + topOffsetPx, zIndex: 9, pointerEvents: 'auto' }}>
-          <OrbLabel>{fullscreen ? 'EXIT' : 'FULL'}</OrbLabel>
+      {/* INFO orb — very top-right, where the deleted FULL orb sat.
+          Fullscreen is the default state; information owns the corner. */}
+      <OrbButton fn="info" accent={config.accent} active={infoOpen}
+        ariaLabel="Realm information" aria-pressed={infoOpen}
+        onClick={() => (infoOpen ? closeInfo() : openInfo())}
+        style={{ position: 'absolute', right: 14, top: 14 + topOffsetPx, zIndex: 10, pointerEvents: 'auto' }}>
+        <OrbLabel>INFO</OrbLabel>
+      </OrbButton>
+
+      {/* REALM orb — this realm's own controls live inside it. */}
+      {hasRealmControls && (
+        <OrbButton accent={config.accent} active={realmOpen}
+          ariaLabel="Realm controls" aria-pressed={realmOpen}
+          onClick={() => setRealmOpen((v) => !v)}
+          style={{ position: 'absolute', right: 14, top: 80 + topOffsetPx, zIndex: 10, pointerEvents: 'auto' }}>
+          <OrbLabel>REALM</OrbLabel>
         </OrbButton>
       )}
+      {hasRealmControls && realmOpen && (
+        <div aria-label="Realm controls panel"
+          style={{
+            position: 'absolute', right: 80, top: 80 + topOffsetPx, zIndex: 9,
+            display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center',
+            maxHeight: 'calc(100dvh - 220px)', overflowY: 'auto', overflowX: 'hidden',
+            padding: 4, pointerEvents: 'auto',
+          }}>
+          {children}
+        </div>
+      )}
 
-      {/* View toggle orb (camera law Dec 21): stable third person
-          <-> first person. Opt-in per world; parked right of the
-          AIM slot line, clear of joystick/column/stats. Its own
-          pointer — multitouch with joystick/FIRE/look. */}
+      {/* View toggle orb (camera law): third <-> first person. */}
       {typeof onToggleView === 'function' && (
         <OrbButton accent={config.accent} size={ORB_SIZE}
           ariaLabel={viewMode === 'first' ? 'Switch to third person view' : 'Switch to first person view'}
@@ -224,7 +249,36 @@ export default function ControlsCore({
         </OrbButton>
       )}
 
-      {/* Control-instructions hint pill — fades after 5 seconds. */}
+      {/* INFO overlay — scrollable, close/back orb, 7 s fade law. */}
+      {infoOpen && (
+        <section aria-label="Realm information"
+          style={{
+            position: 'absolute', left: 12, top: 84 + topOffsetPx, zIndex: 11,
+            width: 'min(360px, calc(100% - 110px))',
+            maxHeight: 'calc(100dvh - 200px)', overflowY: 'auto',
+            background: 'rgba(2,12,20,0.92)', border: `1px solid ${config.accent}`,
+            borderRadius: 14, padding: '12px 14px', fontSize: 13, lineHeight: 1.55,
+            color: '#eef2f6', pointerEvents: 'auto',
+          }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+            <strong style={{ color: config.accent, letterSpacing: 1 }}>
+              {infoTitle || config.world.replace(/-/g, ' ').toUpperCase()}
+            </strong>
+            <OrbButton accent={config.accent} size={44} ariaLabel="Close information" onClick={closeInfo}>
+              <OrbLabel>BACK</OrbLabel>
+            </OrbButton>
+          </div>
+          {info || (
+            <p style={{ margin: '8px 0 0' }}>
+              Joystick moves true to your view; swipe to look — the camera stays
+              where you put it. {config.hint ? `${config.hint}. ` : ''}
+              Realm controls live inside the REALM orb; stats minimize to their orb.
+            </p>
+          )}
+        </section>
+      )}
+
+      {/* Hint pill — fades after 7 seconds. */}
       {config.hint && hintShown && (
         <div role="status"
           style={{
@@ -239,8 +293,6 @@ export default function ControlsCore({
           {config.hint}
         </div>
       )}
-
-      {children}
     </div>
   );
 }

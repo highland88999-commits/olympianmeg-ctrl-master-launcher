@@ -116,11 +116,7 @@ export default function AethelgardPage() {
           </div>
         </header>
 
-        <OrbButton fn={fullscreen ? "fullscreen-exit" : "fullscreen"} accent={ACCENT}
-          ariaLabel={fullscreen ? "Exit fullscreen" : "Enter fullscreen"} onClick={toggleFull}
-          style={{ position: "absolute", right: 10, top: "calc(env(safe-area-inset-top, 0px) + 14px)", zIndex: 6 }}>
-          <OrbLabel>{fullscreen ? "EXIT" : "FULL"}</OrbLabel>
-        </OrbButton>
+        
         <OrbButton fn="info" accent={ACCENT} active={infoOpen}
           ariaLabel={infoOpen ? "Hide Aethelgard info" : "Show Aethelgard info"}
           onClick={() => { setInfoOpen((v) => !v); if (!infoOpen) armFade(); }}

@@ -24,7 +24,7 @@ import { useRouter } from 'next/navigation';
 import { Canvas } from '@react-three/fiber';
 import { createClient } from '@supabase/supabase-js';
 import EarthWalkScene from '@/components/EarthWalkScene';
-import WalkJoystick from '@/components/world/WalkJoystick';
+import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
 import OrbButton from '@/components/world/OrbButton';
 import { useVortexTravel } from '@/components/VortexTravel';
 import { EARTH_WALK_PLANET, EARTH_WALK_DEFAULT_LANDING, earthWalkSpawnFeet } from '@/lib/earth-walk';
@@ -313,7 +313,7 @@ export default function EarthWalkPage() {
       {/* The move stick, parked bottom-left in thumb reach, level
           with the JUMP button — the Moon's layout, copied. */}
       <div style={{ position: 'absolute', left: 18, bottom: 96 }}>
-        <WalkJoystick onMove={(x, y) => { moveRef.current = { x, y }; }} />
+        <ControlsCore world="earth-walk" onMove={(x, y) => { moveRef.current = { x, y }; }} />
       </div>
       <button
         aria-label="Jump"

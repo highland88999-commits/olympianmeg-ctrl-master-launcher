@@ -272,8 +272,6 @@ export default function SleighRidePage() {
         hint={riding
           ? 'Riding the sleigh · drag to look around · tap DISMOUNT to step off'
           : 'Joystick to walk · drag to look · JUMP to hop · tap RIDE to fly'}
-        fullscreen={undefined}
-        onToggleFullscreen={undefined}
         columnBottom={undefined}
         topOffsetPx={116}
       >

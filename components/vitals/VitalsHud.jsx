@@ -14,6 +14,8 @@ import { loadSoulControlState, furyWindowCount, starsFor } from '@/lib/soul-cont
 import { useBackpack } from '@/lib/backpack/store';
 import { getPowerups } from '@/lib/powerups/store';
 import { activePowerups } from '@/lib/powerups/powerups';
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import { STATS_HUD_STORAGE_KEY, STATS_HUD_UI_STATE_KEY, parseStatsHud, sanitizeStatsHud } from '@/lib/world/universal-controls';
 
 const HIDDEN_PREFIXES = [
   '/store', '/wallet', '/profile', '/settings', '/checkout', '/cart',
@@ -43,6 +45,32 @@ export default function VitalsHud() {
   const [powerups, setPowerups] = useState(null);
   const [weapon, setWeapon] = useState(null);
   const [heat, setHeat] = useState({ window: 0, stars: 0 });
+  // Stats minimizable orb (Merlin Dec 21 2026): minimized = plain
+  // circle STATS orb, click expands the current panel; the choice
+  // persists on the device AND the account (/api/ui-state).
+  const [statsMinimized, setStatsMinimized] = useState(false);
+  useEffect(() => {
+    try { setStatsMinimized(parseStatsHud(window.localStorage.getItem(STATS_HUD_STORAGE_KEY)).minimized); } catch {}
+    let live = true;
+    fetch('/api/ui-state', { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        const pref = j && j.preferences && j.preferences[STATS_HUD_UI_STATE_KEY];
+        if (live && pref) setStatsMinimized(sanitizeStatsHud(pref).minimized);
+      })
+      .catch(() => {});
+    return () => { live = false; };
+  }, []);
+  const toggleStats = () => {
+    const next = !statsMinimized;
+    setStatsMinimized(next);
+    try { window.localStorage.setItem(STATS_HUD_STORAGE_KEY, JSON.stringify({ minimized: next })); } catch {}
+    fetch('/api/ui-state', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ preferences: { [STATS_HUD_UI_STATE_KEY]: { minimized: next } } }),
+    }).catch(() => {});
+  };
   useEffect(() => {
     const onStats = (e) => setWeapon(e.detail || null);
     window.addEventListener('olympus:combat-stats', onStats);
@@ -66,6 +94,15 @@ export default function VitalsHud() {
 
   if (hidden) return null;
   const s = vitalsSummary(vitals);
+  if (statsMinimized) {
+    return (
+      <div style={{ position: 'fixed', top: 'calc(env(safe-area-inset-top, 0px) + 8px)', left: '50%', transform: 'translateX(-50%)', zIndex: 60 }}>
+        <OrbButton accent="#8cc8ff" size={52} ariaLabel="Expand stats panel" onClick={toggleStats}>
+          <OrbLabel>STATS</OrbLabel>
+        </OrbButton>
+      </div>
+    );
+  }
   return (
     <div
       data-testid="vitals-hud"
@@ -73,15 +110,20 @@ export default function VitalsHud() {
       style={{
         position: 'fixed', top: 'calc(env(safe-area-inset-top, 0px) + 8px)',
         left: '50%', transform: 'translateX(-50%)',
-        width: 'min(242px, 62vw)', zIndex: 60, pointerEvents: 'none',
+        width: 'min(242px, 62vw)', zIndex: 60, pointerEvents: 'auto',
         background: 'rgba(4,10,18,0.55)', border: '1px solid rgba(140,200,255,0.25)',
         borderRadius: 10, padding: '5px 8px', display: 'flex', flexDirection: 'column', gap: 3,
       }}
     >
       {/* Kill/soul heat ABOVE the stats, centred (Merlin Dec 21):
           stars (500-kill cycle) + Fury window count /40. */}
-      <div style={{ fontSize: 9, fontWeight: 900, letterSpacing: 1, textAlign: 'center', color: heat.window >= 40 ? '#ff5a1e' : '#ffb37a', textShadow: '0 1px 2px #000' }}>
-        {'★'.repeat(heat.stars)}{'☆'.repeat(Math.max(0, 5 - heat.stars))} SOUL HEAT {heat.window}/40
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ flex: 1, fontSize: 9, fontWeight: 900, letterSpacing: 1, textAlign: 'center', color: heat.window >= 40 ? '#ff5a1e' : '#ffb37a', textShadow: '0 1px 2px #000' }}>
+          {'★'.repeat(heat.stars)}{'☆'.repeat(Math.max(0, 5 - heat.stars))} SOUL HEAT {heat.window}/40
+        </div>
+        <OrbButton accent="#8cc8ff" size={36} ariaLabel="Minimize stats to orb" onClick={toggleStats}>
+          <OrbLabel>STATS</OrbLabel>
+        </OrbButton>
       </div>
       <Bar label="HEALTH" value={s.hp} max={s.maxHp} color="#3dff8a" />
       <Bar label="SHIELD" value={s.shield} max={s.maxShield} color="#4dc9ff" />

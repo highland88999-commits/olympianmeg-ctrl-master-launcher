@@ -235,8 +235,7 @@ export default function BabelGTAPage() {
       {/* Treatment orbs: fullscreen top-right, INFO below it,
           EXIT under the left HUD column — plain circles, no glow,
           nothing overlaps (Dec 12). */}
-      <GtaOrb label="FULL" ariaLabel="Fullscreen" onClick={toggleFullscreen}
-        style={{ position: 'absolute', top: 16, right: 16, zIndex: 30 }} />
+      
       <GtaOrb label="INFO" ariaLabel="Show world info" onClick={info.restoreInfo}
         style={{ position: 'absolute', top: 84, right: 16, zIndex: 30 }} />
       <GtaOrb label="EXIT" ariaLabel="Exit Babel" accent="#d4a24e" onClick={() => router.push('/')}

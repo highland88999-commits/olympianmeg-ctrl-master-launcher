@@ -556,16 +556,7 @@ export default function BabelPage() {
           Nothing overlaps: BASE rides left-middle from the shell,
           the joystick/elevator orb bottom-left, WALK/LAMP orbs down the right under the ambience pill
           (bottom-right belongs to the moving Concourse orb). */}
-      <OrbButton
-        data-ui
-        fn="fullscreen"
-        accent="#d4a24e"
-        ariaLabel="Fullscreen"
-        onClick={toggleFullscreen}
-        style={{ position: 'absolute', top: 16, right: 16, zIndex: 30 }}
-      >
-        <OrbLabel>FULL</OrbLabel>
-      </OrbButton>
+      
       <OrbButton
         data-ui
         fn="info"

@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
-import WalkJoystick from '@/components/world/WalkJoystick';
+import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
 import { useHorseMount, HorseOrbs } from '@/components/horse/HorseMount';
 import { HOTSPOTS, TIMELINE } from './liberty';
 import { buildStatueGlb } from './glb';
@@ -218,15 +218,7 @@ export default function StatueOfLibertyPage() {
         </g>
       </svg>
 
-      <OrbButton fn="fullscreen" accent={ACCENT} ariaLabel="Fullscreen"
-        onClick={() => {
-          const el = document.documentElement;
-          if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-          else if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
-        }}
-        style={{ position: 'absolute', right: 10, top: 'calc(env(safe-area-inset-top,0px) + 12px)', zIndex: 6 }}>
-        <OrbLabel>FULL</OrbLabel>
-      </OrbButton>
+      
       <OrbButton fn="info" accent={ACCENT} active={infoOpen} ariaLabel="Toggle info"
         onClick={toggleInfo}
         style={{ position: 'absolute', right: 76, top: 'calc(env(safe-area-inset-top,0px) + 12px)', zIndex: 6 }}>
@@ -303,7 +295,7 @@ export default function StatueOfLibertyPage() {
       )}
 
       <div style={{ position: 'absolute', left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 104px)', zIndex: 6 }}>
-        <WalkJoystick size={118} onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }} />
+        <ControlsCore world="statue-of-liberty" accent={ACCENT} onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }} />
       </div>
       {ui.mode !== 'boat' && (
         <HorseOrbs horse={horse} accent={ACCENT}

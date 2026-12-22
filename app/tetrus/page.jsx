@@ -126,7 +126,7 @@ export default function TetrusPage() {
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
   const [mode, setMode] = useState('3d');
-  const [isFs, setIsFs] = useState(false);
+  const [isFs, setIsFs] = useState(true) // fullscreen default (Dec 21 2026), no FULL/minimize button;
   const [infoOpen, setInfoOpen] = useState(false);
   const [startLevel, setStartLevel] = useState(1);
   const [hud, setHud] = useState(null);
@@ -534,14 +534,7 @@ export default function TetrusPage() {
               {paused ? <Play size={18} /> : <Pause size={18} />}
             </button>
           )}
-          <button
-            type="button"
-            className="tetrus-orb"
-            onClick={toggleFullscreen}
-            aria-label={isFs ? 'Exit fullscreen' : 'Fullscreen'}
-          >
-            {isFs ? <Minimize size={18} /> : <Maximize size={18} />}
-          </button>
+          
         </div>
       </header>
 

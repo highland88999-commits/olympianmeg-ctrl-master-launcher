@@ -32,7 +32,7 @@ export default function HamunaptraPage() {
     const joyRef = useRef({ x: 0, y: 0 });
     const jumpRef = useRef(false);
     const fireRef = useRef(null);
-    const [isFullscreen, setIsFullscreen] = useState(false);
+    const [isFullscreen, setIsFullscreen] = useState(true) // fullscreen default (Dec 21 2026), no FULL/minimize button;
     const [info, setInfo] = useState(true);
 
     const combat = useCombatMode({
@@ -115,8 +115,6 @@ export default function HamunaptraPage() {
                 onJump={() => { jumpRef.current = true; }}
                 columnBottom={96}
                 hint="Joystick to walk · drag to look"
-                fullscreen={isFullscreen}
-                onToggleFullscreen={toggleFullscreen}
             />
         </div>
     );

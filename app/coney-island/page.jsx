@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
-import WalkJoystick from '@/components/world/WalkJoystick';
+import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
 import { ENTRY, GATE, RIDES, SPAWN, nearestRide, rideById } from '@/lib/coney-island/park';
 import { wrapById } from '@/lib/coney-island/wraps';
 import { COASTER_LAPS_PER_RIDE, coasterLapState, coasterSpeedKmh } from '@/lib/coney-island/coaster';
@@ -1056,13 +1056,7 @@ export default function ConeyIslandPage() {
         </h1>
         <div style={{ fontSize: 12.5, fontWeight: 600 }}>{ENTRY.sign}</div>
       </header>
-      <OrbButton fn="fullscreen" accent={ACCENT} ariaLabel="Fullscreen"
-        onClick={() => { const el = document.documentElement;
-          if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-          else if (el.requestFullscreen) el.requestFullscreen().catch(() => {}); }}
-        style={{ position: 'absolute', right: 10, top: 'calc(env(safe-area-inset-top,0px) + 14px)', zIndex: 6 }}>
-        <OrbLabel>FULL</OrbLabel>
-      </OrbButton>
+      
       <OrbButton fn="info" accent={ACCENT} active={infoOpen} ariaLabel="Toggle info"
         onClick={() => { setInfoOpen((v) => !v); if (!infoOpen) armFade(); }}
         style={{ position: 'absolute', right: 76, top: 'calc(env(safe-area-inset-top,0px) + 14px)', zIndex: 6 }}>
@@ -1119,7 +1113,7 @@ export default function ConeyIslandPage() {
           transform: 'translateX(-50%)', bottom: 'calc(env(safe-area-inset-bottom,0px) + 236px)',
           zIndex: 6, display: 'flex', gap: 6 }}>
           {WATER_SLIDES.map((s) => (
-            <OrbButton key={s.id} size={46} accent={s.glow} active={slideId === s.id}
+            <OrbButton key={s.id} accent={s.glow} active={slideId === s.id}
               ariaLabel={`${s.name}, ${s.lengthM} metres, ${s.heightM} metres tall, about ${slideSeconds(s)} seconds`}
               onClick={() => pickSlide(s.id)}>
               <OrbLabel>{s.short}</OrbLabel>
@@ -1138,7 +1132,7 @@ export default function ConeyIslandPage() {
       )}
       {!ridingId && (
         <div style={{ position: 'absolute', left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 104px)', zIndex: 6 }}>
-          <WalkJoystick size={118} onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }} />
+          <ControlsCore world="coney-island" accent={ACCENT} size={118} onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }} />
         </div>
       )}
       {(ridingId || nearId) && (

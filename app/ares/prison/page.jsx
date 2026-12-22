@@ -26,6 +26,7 @@ import { useEffect, useState, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Canvas } from '@react-three/fiber';
+import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): bespoke stick deleted
 import { supabase } from '@/lib/supabase';
 import { useSceneContextGuard } from '@/components/SceneContextGuard';
 import { PrisonScene, createPrisonWalker } from './world3d';
@@ -35,7 +36,6 @@ import { mergePrisonerRows, PRISON_CAPACITY, PRISON_CELL } from '@/lib/ares/pris
 import { assignGrownCells } from '@/lib/ares/prison-expansion';
 import PrisonerReport from '@/components/ares/PrisonerReport';
 
-const STICK_RADIUS = 44;
 
 // The way out. One shared exit, used in EVERY state of this page —
 // the hall, the locked screen states, and the loading/offline screens —
@@ -223,9 +223,7 @@ export default function AresPrison() {
   });
   const keysRef = useRef(new Set());
   const dragRef = useRef({ active: false, lastX: 0 });
-  const stickRef = useRef({ id: null, ox: 0, oy: 0 });
   const lookTouchRef = useRef({ id: null, lastX: 0 });
-  const [stick, setStick] = useState({ dx: 0, dy: 0, active: false });
 
   useEffect(() => {
     try {
@@ -375,40 +373,6 @@ export default function AresPrison() {
   };
 
   // --- touch stick (left) + drag-to-look (right) ---------------------------
-  const onStickStart = (e) => {
-    const t = e.changedTouches[0];
-    if (!t || stickRef.current.id !== null) return;
-    stickRef.current = { id: t.identifier, ox: t.clientX, oy: t.clientY };
-    setStick({ dx: 0, dy: 0, active: true });
-  };
-  const onStickMove = (e) => {
-    const s = stickRef.current;
-    if (s.id === null) return;
-    for (const t of Array.from(e.changedTouches)) {
-      if (t.identifier !== s.id) continue;
-      let dx = t.clientX - s.ox;
-      let dy = t.clientY - s.oy;
-      const len = Math.hypot(dx, dy);
-      if (len > STICK_RADIUS) {
-        dx = (dx / len) * STICK_RADIUS;
-        dy = (dy / len) * STICK_RADIUS;
-      }
-      inputRef.current.strafe = dx / STICK_RADIUS;
-      inputRef.current.fwd = -dy / STICK_RADIUS;
-      setStick({ dx, dy, active: true });
-    }
-  };
-  const onStickEnd = (e) => {
-    const s = stickRef.current;
-    if (s.id === null) return;
-    for (const t of Array.from(e.changedTouches)) {
-      if (t.identifier !== s.id) continue;
-      stickRef.current = { id: null, ox: 0, oy: 0 };
-      inputRef.current.strafe = 0;
-      inputRef.current.fwd = 0;
-      setStick({ dx: 0, dy: 0, active: false });
-    }
-  };
   const onLookStart = (e) => {
     const t = e.changedTouches[0];
     if (!t || lookTouchRef.current.id !== null) return;
@@ -493,29 +457,9 @@ export default function AresPrison() {
       </div>
 
       {/* touch controls: left stick walks, right side drag looks */}
+      <ControlsCore world="ares-prison" onMove={(x, y) => { inputRef.current.strafe = x; inputRef.current.fwd = y; }} />
       {touchUI && (
-        <>
-          <div
-            className="absolute bottom-0 left-0 z-10 h-[45%] w-[45%]"
-            style={{ touchAction: 'none' }}
-            onTouchStart={onStickStart}
-            onTouchMove={onStickMove}
-            onTouchEnd={onStickEnd}
-            onTouchCancel={onStickEnd}
-          >
-            <div
-              className="absolute bottom-24 left-8 h-28 w-28 rounded-full border-2 border-white/25 bg-white/5"
-              style={{ touchAction: 'none' }}
-            >
-              <div
-                className="absolute left-1/2 top-1/2 h-12 w-12 rounded-full bg-white/35"
-                style={{
-                  transform: `translate(calc(-50% + ${stick.dx}px), calc(-50% + ${stick.dy}px))`,
-                }}
-              />
-            </div>
-          </div>
-          <div
+        <div
             className="absolute bottom-0 right-0 z-10 h-[45%] w-[55%]"
             style={{ touchAction: 'none' }}
             onTouchStart={onLookStart}
@@ -523,7 +467,6 @@ export default function AresPrison() {
             onTouchEnd={onLookEnd}
             onTouchCancel={onLookEnd}
           />
-        </>
       )}
 
       {/* HUD — plain English, nothing overlaps anything else */}

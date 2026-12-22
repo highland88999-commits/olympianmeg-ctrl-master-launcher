@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from 'react';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import * as THREE from 'three';
-import WalkJoystick from '@/components/world/WalkJoystick';
+import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
 
 // Maze layout: 1 = mirror wall, 0 = path. 11x11.
 const MAZE = [
@@ -256,7 +256,7 @@ export default function HallOfMirrorsPage() {
       )}
       {started && !won && (
         <div style={{ position: 'absolute', left: 16, bottom: 24, zIndex: 6 }}>
-          <WalkJoystick onMove={(x, y) => { joyRef.current = { x, y }; }} size={120} />
+          <ControlsCore world="hall-of-mirrors" onMove={(x, y) => { joyRef.current = { x, y }; }} />
         </div>
       )}
     </div>

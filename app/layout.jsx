@@ -15,6 +15,7 @@ import Concourse from '@/components/Concourse';
 import SocialLayer from '@/components/social/SocialLayer';
 import VitalsHud from '@/components/vitals/VitalsHud';
 import WorldSoundGuard from '@/components/world/WorldSoundGuard';
+import UniversalRealmShell from '@/components/world/UniversalRealmShell';
 import JsonLd from '@/components/JsonLd';
 import ChristmasOverlay from '@/components/ChristmasOverlay';
 import { LanguageProvider } from '@/lib/i18n';
@@ -176,6 +177,9 @@ export default function RootLayout({ children }) {
           {/* World sounds off in worlds only (Merlin Dec 21):
               music + programs + holo-call voice keep their sound. */}
           <WorldSoundGuard />
+          {/* Universal controls (Dec 21): fullscreen is the default
+              state of every realm — no FULL/minimize button. */}
+          <UniversalRealmShell />
         </RadioProvider>
         </LanguageProvider>
       </body>

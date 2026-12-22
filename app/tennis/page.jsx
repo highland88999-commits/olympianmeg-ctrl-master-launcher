@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from 'react';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import * as THREE from 'three';
-import WalkJoystick from '@/components/world/WalkJoystick';
+import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
 import { createRacket, stepRacket, serveRacket, courtDims, formatScore } from '@/lib/sports/tennis.js';
 import { loadSportPlayer } from '@/lib/sports/player-models.js';
 import {
@@ -432,7 +432,7 @@ export default function TennisPage() {
       {started && !hud.winner && (
         <>
           <div style={{ position: 'absolute', left: 16, bottom: 24, zIndex: 6 }}>
-            <WalkJoystick onMove={(x, y) => { joyRef.current = { x, y }; }} size={120} />
+            <ControlsCore world="tennis" onMove={(x, y) => { joyRef.current = { x, y }; }} />
           </div>
           <button
             type="button"

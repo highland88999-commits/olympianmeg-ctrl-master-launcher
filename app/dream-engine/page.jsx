@@ -14,7 +14,7 @@ import { parseDream, directDream } from '@/lib/dream-engine/parser';
 import { COVERAGE, searchLexicon } from '@/lib/dream-engine/lexicon/index';
 import { playSceneSounds } from '@/lib/dream-engine/sound';
 import MuseEngineChat from '@/components/muse/MuseEngineChat';
-import WalkJoystick from '@/components/world/WalkJoystick';
+import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
 import { USER_WORLD_INFO_FADE_MS } from '@/lib/world/user-world-controls';
 
 const DreamCanvas = dynamic(() => import('@/components/dream-engine/DreamCanvas'), {
@@ -44,7 +44,7 @@ export default function DreamEnginePage() {
   const [matched, setMatched] = useState([]);
   const [showInfo, setShowInfo] = useState(false);
   const [lexQuery, setLexQuery] = useState('');
-  const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(true) // fullscreen default (Dec 21 2026), no FULL/minimize button;
   const [wrapCycle, setWrapCycle] = useState(true);
   const rig = useRef({ mode: 'walk', joyX: 0, joyY: 0 });
   const joyBase = useRef(null);
@@ -131,7 +131,7 @@ export default function DreamEnginePage() {
             <Orb label="WRAPS" glyph="◐" active={wrapCycle} onClick={() => { setWrapCycle((w) => !w); setNote(wrapCycle ? 'Wrap cycling off — every part keeps its first wrap.' : 'Wrap cycling on — each part blends to its next wrap on the dream-flow breath.'); }} />
           </>}
           <Orb label="INFO" glyph="i" active={showInfo} onClick={() => { setShowInfo((v) => !v); if (!showInfo) setTimeout(() => setShowInfo(false), USER_WORLD_INFO_FADE_MS); }} />
-          <Orb label="FULL" glyph="⛶" active={fullscreen} onClick={toggleFullscreen} />
+          
         </div>
       </header>
 
@@ -216,7 +216,7 @@ export default function DreamEnginePage() {
 
       {phase === 'dreaming' && mode === 'walk' && (
         <div style={{ position: 'absolute', left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 104px)', zIndex: 12 }}>
-          <WalkJoystick size={118} onMove={(x, y) => { rig.current.joyX = x; rig.current.joyY = -y; }} />
+          <ControlsCore world="dream-engine" onMove={(x, y) => { rig.current.joyX = x; rig.current.joyY = -y; }} />
         </div>
       )}
 

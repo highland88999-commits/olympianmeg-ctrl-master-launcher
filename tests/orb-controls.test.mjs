@@ -51,12 +51,10 @@ test('OrbButton is a plain circle: 50% radius, press glow only, no video, no mis
   assert.match(orb, /pressed && !disabled/);
 });
 
-test('Jupiter 2 page has no raw rectangular buttons left; fullscreen lives top-right of the stage', () => {
+test('Jupiter 2 page has no raw rectangular buttons left; NO fullscreen button (default state, Dec 21)', () => {
   assert.doesNotMatch(j2page, /<button/);
   assert.match(j2page, /import OrbButton, \{ OrbLabel \} from "@\/components\/world\/OrbButton"/);
-  assert.match(j2page, /ariaLabel="Enter fullscreen"/);
-  assert.match(j2page, /ariaLabel="Exit fullscreen"/);
-  assert.match(j2page, /position: 'absolute', right: 12, top: 12, zIndex: 9/);
+  assert.doesNotMatch(j2page, /ariaLabel="Enter fullscreen"|ariaLabel="Exit fullscreen"|OrbLabel>FULL</);
   assert.match(j2page, /<OrbButton fn="jump" ariaLabel="Jump" size=\{76\}/);
   // JUMP is docked (the Hollow Earth mirror, Nov 16 ~02:35): free-
   // floating, draggable, its spot persisting per user — fullscreen
@@ -132,20 +130,20 @@ test('Mars 2 under-screen controls are orbs; JUMP comes from the universal core'
   assert.match(mars2, /ariaLabel="Dismount rover"/);
 });
 
-test('Earth 3 and Earth 4 fullscreen orbs sit top-right of the stage; HUD buttons are orbs', () => {
+test('Earth 3 and Earth 4: INFO orb top-right, no fullscreen button; HUD buttons are orbs', () => {
   // Universal controls core (Merlin, Nov 16 ~03:49): the fullscreen
   // orb and the JUMP orb moved out of these pages into ControlsCore —
   // the top-right pin is asserted on the core itself, and each page
   // passes its fullscreen state + jump handler in. The orb sits 14 px
   // down by default; a header strip (Mars 2's compass) drops it via
   // the optional topOffsetPx, which defaults to 0.
-  assert.match(core, /position: 'absolute', right: 14, top: 14 \+ topOffsetPx, zIndex: 9/);
+  assert.match(core, /position: 'absolute', right: 14, top: 14 \+ topOffsetPx, zIndex: 10/);
   assert.match(core, /topOffsetPx = 0/);
   assert.match(core, /ariaLabel="Jump"/);
   for (const page of [earth3, earth4]) {
     assert.match(page, /import ControlsCore from "@\/components\/world\/ControlsCore"/);
     assert.match(page, /<ControlsCore/);
-    assert.match(page, /fullscreen=\{fullscreen\} onToggleFullscreen=/);
+    assert.doesNotMatch(page, /onToggleFullscreen/);
     assert.match(page, /onJump=\{mode === "walk" \? \(\) => worldRef\.current && worldRef\.current\.jump\(\) : undefined\}/);
     assert.doesNotMatch(page, /⛶ FULLSCREEN/);
     assert.match(page, /ariaLabel="Toggle fly"/);
@@ -159,16 +157,14 @@ test('Earth 3 and Earth 4 fullscreen orbs sit top-right of the stage; HUD button
   assert.match(earth4, /ariaLabel="Go to Redwater"/);
 });
 
-test('the shared fullscreen orb wears one face: the TRON art already carries the expand glyph', () => {
+test('no shared fullscreen orb: INFO owns the corner (Dec 21 2026)', () => {
   // Merlin, Nov 17 ~22:09 (phone check): on Mars 2 the fullscreen
   // orb's face looked busy — it wore the TRON face (corner
   // brackets / square) AND a ⛶ text glyph AND the FULL / EXIT
   // label, two glyphs saying the same thing. The face stays, the
   // text glyph goes — the same face + label shape as JUMP / FIRE.
-  assert.doesNotMatch(core, /⛶/);
-  assert.match(core, /fn=\{fullscreen \? 'fullscreen-exit' : 'fullscreen'\}/);
-  assert.match(core, /ariaLabel=\{fullscreen \? 'Exit fullscreen' : 'Enter fullscreen'\}/);
-  assert.match(core, /\{fullscreen \? 'EXIT' : 'FULL'\}/);
+  assert.doesNotMatch(core, /⛶|fn="fullscreen|Exit fullscreen|Enter fullscreen/);
+  assert.match(core, /OrbLabel>INFO</);
 });
 
 test('Moon and Earth-walk back-to-hub controls are orbs', () => {
@@ -197,9 +193,7 @@ test('Hollow Earth and Middle-earth in-world controls are orbs; strike stays a c
   const worldButtons = hollowWorld.match(/<button/g) || [];
   assert.equal(worldButtons.length, 1);
   assert.match(hollowWorld, /Back to the map/);
-  assert.match(hollow, /ariaLabel="Enter fullscreen"/);
-  assert.match(hollow, /ariaLabel="Exit fullscreen"/);
-  assert.match(hollow, /position: 'absolute', right: 12, top: 12, zIndex: 9/);
+  assert.doesNotMatch(hollow, /ariaLabel="Enter fullscreen"|ariaLabel="Exit fullscreen"|OrbLabel>FULL</);
   // JUMP wears its shared face now (fn="jump"), same tag otherwise.
   assert.match(hollow, /<OrbButton fn="jump" ariaLabel="Jump" size=\{76\}/);
   // Strike is an orb now, not the old raw 36 px button.
@@ -291,8 +285,8 @@ test('One graphic per button function: every ORB_FUNCTIONS face exists on disk; 
   // Hollow Earth (the realm in focus) wears its faces: 17 orbs, one
   // fn each, no orb left on its old emoji.
   const hollowWorld = hollow.slice(hollow.indexOf('// ---- world ----'));
-  for (const fn of ['fullscreen', 'fullscreen-exit', 'jump', 'trade', 'mount', 'dismount', 'summon', 'buy-shield', 'recharge', 'buy-weapon', 'close', 'map', 'weapon', 'home', 'strike', 'back-to-hub']) {
+  for (const fn of ['jump', 'trade', 'mount', 'dismount', 'summon', 'buy-shield', 'recharge', 'buy-weapon', 'close', 'map', 'weapon', 'home', 'strike', 'back-to-hub']) {
     assert.match(hollowWorld, new RegExp(`fn="${fn}"`));
   }
-  assert.equal((hollowWorld.match(/fn="/g) || []).length, 17);
+  assert.equal((hollowWorld.match(/fn="/g) || []).length, 15); // FULL/EXIT deleted Dec 21
 });

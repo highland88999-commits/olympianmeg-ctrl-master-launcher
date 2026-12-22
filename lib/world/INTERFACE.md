@@ -12,7 +12,8 @@ If you must change behavior, add a new option and document it here.
 | `walk-controls.js` | Pure movement/look/collision math. No DOM, no three.js. Headless-testable in node. |
 | `walk-input.js` | Vanilla DOM bindings: keyboard state, drag-to-look. Attach/detach pairs. |
 | `controls-core.js` | The UNIVERSAL CONTROLS CORE (pure half): layout constants, hint clock, per-world config, drag-look step. No DOM, no React, no THREE — node-testable in `tests/controls-core.test.mjs`. |
-| `components/world/ControlsCore.jsx` | The core's React half: fixed joystick, right column (BACKPACK/JUMP/FIRE), HP/ORBS pill, hint pill, fullscreen orb. Composes WalkJoystick + OrbButton + useOrbDock — never re-implements them. |
+| `components/world/ControlsCore.jsx` | The core's React half: fixed joystick, right column (BACKPACK/JUMP/FIRE), AIM (Enyo ADS), 1ST/3RD, INFO orb + scrollable overlay (7 s fade, close/back orb), REALM orb (realm controls inside), HP/ORBS pill, hint pill (7 s). NO fullscreen/minimize orb — fullscreen is the default state. Composes WalkJoystick + OrbButton + useOrbDock. |
+| `universal-controls.js` | Universal-controls law (Dec 21 2026): 7 s INFO fade, stats-orb persistence keys/sanitizer, fullscreen-default decision, 3D realm route registry. Shell: `components/world/UniversalRealmShell.jsx` (root layout). |
 | `orb-dock.js` | The ONE shared free-floating draggable orb dock (pure functions, no DOM/React/THREE — node-testable in `tests/orb-dock.test.mjs`). Fractions, 8 px tap-vs-drag, grab offset, live clamp, localStorage + `/api/ui-state`. Hollow Earth (one cluster spot) and Jupiter 2 (one spot per orb, via `components/world/useOrbDock.js`) both use it. |
 | `components/world/WalkJoystick.jsx` | Shared React virtual joystick (mobile). Pointer-events, `-1..1` output. |
 
@@ -112,7 +113,7 @@ from the core. No per-world copies of the control layer.
 - ORBS counter orb beside the HP pill, top-left; clicking it opens
   the merchant for upgrades. Only rendered when the world has a
   merchant (`onOpenMerchant`).
-- Hint pill fades after 5 s (`CONTROLS_HINT_FADE_MS` 5000, 500 ms
+- Hint pill fades after 7 s (`CONTROLS_HINT_FADE_MS` 7000, 500 ms
   fade-out — `hintVisibleAt` / `hintOpacityAt`).
 - Auto-center recenter (`recenterLookOffset`, `LOOK_RECENTER_RATE`
   0.8) lives in `lib/planet-walker.js` — consumed here, never

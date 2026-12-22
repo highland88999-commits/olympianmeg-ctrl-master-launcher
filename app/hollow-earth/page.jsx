@@ -100,7 +100,7 @@ import { createSpeederState, isSpeederDriving, summonSpeeder, dismountSpeeder, r
 import { buildSpeeder } from '../../lib/jupiter2/meshes';
 import { createKeyInput, attachDragLook } from '@/lib/world/walk-input';
 import { firstConnectedPad, newlyPressedButtons, pressedButtonSet, triggerRisingEdge, triggerValue, GAMEPAD_BUTTONS } from '@/lib/gamepad';
-import WalkJoystick from '@/components/world/WalkJoystick';
+import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import {
@@ -277,7 +277,7 @@ export default function HollowEarthPage() {
   // sits at the very top right OF the game screen). The world root is
   // already fixed inset-0, so this is the real Fullscreen API on the
   // root, not a layout change — Escape (or the EXIT orb) leaves it.
-  const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(true) // fullscreen default (Dec 21 2026), no FULL/minimize button;
   const toggleFullscreen = useCallback(() => {
     if (fullscreen) {
       if (typeof document !== 'undefined' && document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -2007,7 +2007,7 @@ export default function HollowEarthPage() {
           </button>
           {/* Leave — the way out of Hollow Earth from the menu (Merlin, Nov 16 WS1 D-M3; the destination is held, so the hub / is the plain default). */}
           <div style={{ marginTop: '0.75rem', display: 'flex', justifyContent: 'center' }}>
-            <OrbButton href="/" fn="back-to-hub" size={44} accent={GOLD} ariaLabel="Back to hub" title="Back to hub">
+            <OrbButton href="/" fn="back-to-hub" accent={GOLD} ariaLabel="Back to hub" title="Back to hub">
               <OrbLabel>HUB</OrbLabel>
             </OrbButton>
           </div>
@@ -2137,18 +2137,8 @@ export default function HollowEarthPage() {
           EXIT orb instead. The HUD column below keeps 4.75 rem of
           right-side clearance (12 + 56 orb + 8 gap) so this orb
           never sits on the health pill. */}
-      {!fullscreen && (
-        <OrbButton fn="fullscreen" ariaLabel="Enter fullscreen" onClick={toggleFullscreen}
-          style={{ position: 'absolute', right: 12, top: 12, zIndex: 9 }}>
-          <OrbLabel>FULL</OrbLabel>
-        </OrbButton>
-      )}
-      {fullscreen && (
-        <OrbButton fn="fullscreen-exit" ariaLabel="Exit fullscreen" onClick={toggleFullscreen}
-          style={{ position: 'absolute', right: 12, top: 12, zIndex: 9 }}>
-          <OrbLabel>EXIT</OrbLabel>
-        </OrbButton>
-      )}
+      
+      
       {/* JUMP orb (Merlin, Nov 16): bottom-right, its own plain
           circle — back at BOTTOM_CLEAR now the bar is gone (the
           CORNER_CLEAR lift existed only to clear it). A press while
@@ -2419,7 +2409,7 @@ export default function HollowEarthPage() {
           CORNER_CLEAR lift existed only to clear it); the orb dock
           stands 12 px to its right, bottom-aligned with it. */}
       <div style={{ position: 'absolute', left: 12, bottom: BOTTOM_CLEAR, zIndex: 6 }}>
-        <WalkJoystick size={118} onMove={(x, y) => { joyRef.current.x = x; joyRef.current.y = y; }} />
+        <ControlsCore world="hollow-earth" size={118} onMove={(x, y) => { joyRef.current.x = x; joyRef.current.y = y; }} />
       </div>
           <AROrb href="/monsterverse/ar" />
 </div>

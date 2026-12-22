@@ -23,6 +23,7 @@ import { sanitizeCheatCodeChecks } from '@/lib/social-media-cheat-code/tracking'
 import { sanitizeOrbDockMap } from '@/lib/world/orb-dock';
 import { sanitizePlayerState } from '@/lib/world/player-state';
 import { sanitizeCalendarPrefs } from '@/lib/calendar/prefs';
+import { sanitizeStatsHud } from '@/lib/world/universal-controls';
 import { REGISTRY_TABLE, mergeRegistryHex } from '@/lib/earth/global-registry';
 
 function pickMuseFab(prefs) {
@@ -247,6 +248,15 @@ export const POST = noCache(
       } else {
         patch[key] = sanitizeOrbDockMap(raw);
       }
+    }
+    if ('stats_hud' in prefs) {
+      // Stats orb minimized/expanded (Merlin Dec 21 2026): the
+      // choice persists on the account as well as the device.
+      const raw = prefs.stats_hud;
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return NextResponse.json({ error: 'stats_hud must be an object.' }, { status: 400 });
+      }
+      patch.stats_hud = sanitizeStatsHud(raw);
     }
     if ('world_state' in prefs) {
       // Cross-world spawn persistence (Merlin, Dec 11, 2026): where

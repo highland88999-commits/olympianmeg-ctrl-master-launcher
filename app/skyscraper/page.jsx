@@ -453,7 +453,7 @@ export default function OmegaTower() {
         }).catch(() => {});
     };
 
-    const [isFullscreen, setIsFullscreen] = useState(false);
+    const [isFullscreen, setIsFullscreen] = useState(true) // fullscreen default (Dec 21 2026), no FULL/minimize button;
     const toggleFullscreen = () => {
         if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
         else document.documentElement.requestFullscreen().catch(() => {});
@@ -630,8 +630,6 @@ export default function OmegaTower() {
                     onMove={(x, y) => { joyRef.current = { x, y }; }}
                     onJump={undefined}
                     columnBottom={96}
-                    fullscreen={isFullscreen}
-                    onToggleFullscreen={toggleFullscreen}
                     viewMode={viewMode}
                     onToggleView={() => setViewMode((v) => toggleViewMode(v))}
                 >

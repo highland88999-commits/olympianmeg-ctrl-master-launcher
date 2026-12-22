@@ -414,8 +414,6 @@ export default function MallExperience({ listings = [] }) {
         accent={MALL_ACCENT}
         onMove={(x, y) => { joyRef.current = { x, y }; }}
         hint="Joystick to walk · drag to look · walk through a doorway to enter a store"
-        fullscreen={fullscreen}
-        onToggleFullscreen={() => setFullscreen((f) => !f)}
       >
         {/* DIRECTORY orb — the paid directory below the 3D mall.
             Its label reads SHOPS: DIRECTORY (9 letters) overflows

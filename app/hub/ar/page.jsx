@@ -173,7 +173,6 @@ export default function HubArPage() {
           { label: anchor ? 'RECENTRE' : 'ANCHOR', glyph: '⌖', onClick: recentre },
           { label: 'INFO', glyph: 'i', onClick: () => setInfoOn(true) },
           { label: 'HUB', glyph: '⌂', href: '/' },
-          { label: 'FULL', glyph: '⛶', onClick: () => { if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); } },
         ].map((b) => (
           <span key={b.label} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5 }}>
             {b.href

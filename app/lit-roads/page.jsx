@@ -246,9 +246,6 @@ export default function LitRoadsPage() {
         </div>
       </header>
 
-      <div style={{ position: "absolute", top: 12, right: 12 }}>
-        {orb("FULL", "⛶", goFull, false)}
-      </div>
 
       {info && (
         <section

@@ -1266,8 +1266,6 @@ export default function FortressApp() {
         onOpenMerchant={undefined}
         hp={undefined}
         orbs={undefined}
-        fullscreen={undefined}
-        onToggleFullscreen={undefined}
         columnBottom={undefined}
       >
         {/* Gravity orb — the switch Merlin ordered: tap to turn

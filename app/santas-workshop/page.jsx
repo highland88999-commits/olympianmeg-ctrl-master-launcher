@@ -189,8 +189,6 @@ export default function SantasWorkshopPage() {
         hp={undefined}
         orbs={undefined}
         hint="Joystick to walk · drag to look · JUMP to hop"
-        fullscreen={undefined}
-        onToggleFullscreen={undefined}
         columnBottom={96}
         topOffsetPx={116}
       />

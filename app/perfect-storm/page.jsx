@@ -768,9 +768,7 @@ export default function PerfectStormPage() {
           </OrbButton>
         </div>
         <div className="absolute right-4 top-4 z-30">
-          <OrbButton fn="fullscreen" ariaLabel="Fullscreen" accent={ACCENT} onClick={toggleFullscreen}>
-            <OrbLabel>FULL</OrbLabel>
-          </OrbButton>
+          
         </div>
         <div className="absolute right-4 top-[80px] z-30">
           <OrbButton

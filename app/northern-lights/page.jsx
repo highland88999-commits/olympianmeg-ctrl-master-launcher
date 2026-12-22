@@ -350,8 +350,6 @@ export default function NorthernLightsPage() {
           hp={undefined}
           orbs={undefined}
           hint="Joystick to walk · drag to look · watch the sky dance"
-          fullscreen={undefined}
-          onToggleFullscreen={undefined}
           columnBottom={96}
           topOffsetPx={116}
         />

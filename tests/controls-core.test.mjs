@@ -4,7 +4,7 @@
 //   · joystick fixed bottom-left (never moves, never docked);
 //   · right column top-to-bottom BACKPACK / JUMP / FIRE;
 //   · ORBS counter orb beside the HP pill, top-left, opens the merchant;
-//   · hint pill fades after 5 seconds;
+//   · hint pill fades after 7 seconds (7-second law);
 //   · auto-center recenter (recenterLookOffset, 0.8) consumed, never
 //     re-implemented; finger-follows drag-look from the shared helpers.
 // Pure-lib tests drive lib/world/controls-core.js directly; source
@@ -43,23 +43,23 @@ const mars2 = read('../app/mars-2/page.jsx');
 const earth3 = read('../app/new-earth/page.jsx');
 const earth4 = read('../app/earth-4/page.jsx');
 
-// ── hint clock: 5 s, fade over the last 500 ms ──────────────────────
+// ── hint clock: 7 s, fade over the last 500 ms ──────────────────────
 
-test('hint fades after 5 seconds (500 ms fade-out)', () => {
-  assert.equal(CONTROLS_HINT_FADE_MS, 5000);
+test('hint fades after 7 seconds (500 ms fade-out)', () => {
+  assert.equal(CONTROLS_HINT_FADE_MS, 7000);
   assert.equal(CONTROLS_HINT_FADE_OUT_MS, 500);
   assert.equal(hintVisibleAt(0), true);
-  assert.equal(hintVisibleAt(4499), true);
-  assert.equal(hintVisibleAt(5000), false);
+  assert.equal(hintVisibleAt(6499), true);
+  assert.equal(hintVisibleAt(7000), false);
   assert.equal(hintVisibleAt(99999), false);
   assert.equal(hintOpacityAt(0), 1);
-  assert.equal(hintOpacityAt(4499), 1);
-  assert.equal(hintOpacityAt(5000), 0);
-  const mid = hintOpacityAt(4750);
+  assert.equal(hintOpacityAt(6499), 1);
+  assert.equal(hintOpacityAt(7000), 0);
+  const mid = hintOpacityAt(6750);
   assert.ok(mid > 0 && mid < 1, `mid-fade opacity ${mid} must be between 0 and 1`);
 });
 
-test('ControlsCore.jsx fades the hint on the same 5 s clock', () => {
+test('ControlsCore.jsx fades the hint on the same 7 s clock', () => {
   assert.match(coreJsx, /CONTROLS_HINT_FADE_MS/);
   assert.match(coreJsx, /CONTROLS_HINT_FADE_OUT_MS/);
   assert.match(coreJsx, /transition: 'opacity 500ms ease'/);
@@ -182,7 +182,7 @@ test('ControlsCore.jsx composes WalkJoystick + OrbButton + useOrbDock (no bespok
   assert.match(coreJsx, /fn="fire"/);
   assert.match(coreJsx, /ariaLabel="Open backpack"/);
   assert.match(coreJsx, /Open merchant for upgrades/);
-  assert.match(coreJsx, /position: 'absolute', right: 14, top: 14 \+ topOffsetPx, zIndex: 9/);
+  assert.match(coreJsx, /position: 'absolute', right: 14, top: 14 \+ topOffsetPx, zIndex: 10/); // INFO orb owns the corner (FULL deleted Dec 21)
   // The offset defaults to 0, so every world without a header strip
   // still reads the orb at exactly 14 px down (Mars 2's compass
   // passes 54 to drop it below the strip).

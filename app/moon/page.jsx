@@ -18,7 +18,7 @@ import { useRouter } from 'next/navigation';
 import { Canvas } from '@react-three/fiber';
 import { createClient } from '@supabase/supabase-js';
 import MoonScene from '@/components/MoonScene';
-import WalkJoystick from '@/components/world/WalkJoystick';
+import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
 import OrbButton from '@/components/world/OrbButton';
 import { useVortexTravel } from '@/components/VortexTravel';
 import { MOON_GRAVITY, MOON_SPAWN_FEET, MOON_EYE_HEIGHT } from '@/lib/moon';
@@ -299,7 +299,7 @@ export default function MoonPage() {
           (Merlin's phone showed no stick at all). It drives the
           same moveRef the WASD/arrows path uses. */}
       <div style={{ position: 'absolute', left: 18, bottom: 96 }}>
-        <WalkJoystick onMove={(x, y) => { moveRef.current = { x, y }; }} />
+        <ControlsCore world="moon" onMove={(x, y) => { moveRef.current = { x, y }; }} />
       </div>
       <button
         aria-label="Jump"

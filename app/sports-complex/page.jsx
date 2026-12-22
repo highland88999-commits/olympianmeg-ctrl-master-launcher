@@ -40,7 +40,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useRouter } from 'next/navigation';
-import WalkJoystick from '@/components/world/WalkJoystick';
+import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { useRadio } from '@/components/radio/RadioProvider';
@@ -207,7 +207,7 @@ export default function SportsComplexPage() {
   const radio = useRadio();
   const [ready, setReady] = useState(false);
   const readyRef = useRef(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(true) // fullscreen default (Dec 21 2026), no FULL/minimize button;
   const [hintShown, setHintShown] = useState(true);
   const [hintFading, setHintFading] = useState(false);
   // The usual transportation system: suck-in overlay (video to its
@@ -1173,12 +1173,7 @@ export default function SportsComplexPage() {
         </OrbButton>
       </div>
       {/* Fullscreen orb — the very top right (circle-orb law). */}
-      <OrbButton fn={isFullscreen ? 'fullscreen-exit' : 'fullscreen'} accent={ACCENT}
-        ariaLabel={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-        onClick={toggleFullscreen}
-        style={{ position: 'absolute', right: 14, top: 84, zIndex: 9, pointerEvents: 'auto' }}>
-        <OrbLabel>{isFullscreen ? 'EXIT' : 'FULL'}</OrbLabel>
-      </OrbButton>
+      
       {/* Hint pill — fades after 5 s (universal controls timing).
           Sits below the header row so it never covers the title. */}
       {hintShown && (
@@ -1231,7 +1226,7 @@ export default function SportsComplexPage() {
       )}
       {/* Joystick — fixed bottom-left (universal walking controls). */}
       <div style={{ position: 'absolute', left: 16, bottom: 24, zIndex: 6 }}>
-        <WalkJoystick onMove={(x, y) => { joyRef.current.strafe = x; joyRef.current.fwd = y; }} size={120} />
+        <ControlsCore world="sports-complex" accent={ACCENT} onMove={(x, y) => { joyRef.current.strafe = x; joyRef.current.fwd = y; }} />
       </div>
       {/* The usual transportation system: suck into the portal video,
           then the vortex ride, then the sport. No skip button. */}
