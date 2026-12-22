@@ -381,14 +381,13 @@ export default function OmegaTower() {
                 setComboHud(label);
             } else {
                 damage = Math.round(profile.damage || 0);
-                // Dual wield / Yoda staff teaching (Dec 22): name
-                // the free-hand weapon and the form being learned.
-                const freeHand = freeHandFor({ characterId: walkerPick, weapons: combat.weapons, equippedUid: entry ? entry.uid : null, mainClass: handling.weaponClass });
+                // One-weapon law (Merlin correction Dec 22): the
+                // equipped weapon alone is held; Yoda's staff only
+                // when nothing is equipped (staff OR saber).
+                const freeHand = freeHandFor({ characterId: walkerPick, equippedUid: entry ? entry.uid : null, mainClass: handling.weaponClass });
                 label = freeHand && freeHand.kind === 'staff'
                   ? `Staff: ${staffCombatFormFor(strikeStepRef.current).replace(/-/g, ' ')}`
-                  : freeHand
-                    ? `${profile.strikeHand === 'offhand' ? 'Off-hand' : 'Main hand'}: ${freeHand.label} in free hand`
-                    : handling.teach;
+                  : handling.teach;
                 setComboHud(label);
             }
             const verdict = damageCreature(best.d, damage); // shield first
@@ -411,8 +410,8 @@ export default function OmegaTower() {
     });
     useEffect(() => {
         const handling = handlingProfile(combat.entry, walkerPick);
-        const freeHand = freeHandFor({ characterId: walkerPick, weapons: combat.weapons, equippedUid: combat.entry ? combat.entry.uid : null, mainClass: handling.weaponClass });
-        combatVisualRef.current = { ...combatVisualRef.current, on: combat.combatOn, weaponClass: handling.weaponClass, offhandClass: freeHand ? freeHand.weaponClass : null };
+        const freeHand = freeHandFor({ characterId: walkerPick, equippedUid: combat.entry ? combat.entry.uid : null, mainClass: handling.weaponClass });
+        combatVisualRef.current = { ...combatVisualRef.current, on: combat.combatOn, weaponClass: handling.weaponClass, offhandClass: null, staffHeld: !!(freeHand && freeHand.kind === 'staff') };
     }, [combat.combatOn, combat.entry, combat.weapons, walkerPick]);
     const [activePlot, setActivePlot] = useState(null); 
     const [showMilesModal, setShowMilesModal] = useState(false);

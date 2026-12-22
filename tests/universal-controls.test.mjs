@@ -93,3 +93,20 @@ test('Atlantis converted: core + old info in overlay, no FULL/stick', () => {
   assert.match(atlantis, /specRows\(scaleMode\)/);
   assert.doesNotMatch(atlantis, /WalkJoystick|goFull|OrbLabel>FULL/);
 });
+
+test('stats panel + INFO overlay + REALM orb clear the orb columns (Dec 22 footage)', async () => {
+  const { statsWidthForViewport, hudRects, rectsOverlap } = await import('../lib/world/hud-layout.js');
+  // 390 px phone: panel centred, clear of both 56px columns.
+  assert.equal(statsWidthForViewport(390), 214);
+  assert.equal(statsWidthForViewport(1200), 242);
+  const r = hudRects(390, 844);
+  assert.ok(!rectsOverlap(r.stats, r.message), 'stats clear MESSAGE');
+  assert.ok(!rectsOverlap(r.stats, r.pack), 'stats clear PACK');
+  assert.ok(r.stats.x >= 84 && r.stats.x + r.stats.w <= 306, 'stats between columns');
+  assert.match(vitals, /calc\(100vw - 176px\)/);
+  // INFO overlay parks between columns; REALM orb below PACK/ATTACK.
+  assert.match(core, /left: 84, top: 118/);
+  assert.match(core, /min\(320px, calc\(100% - 180px\)\)/);
+  assert.match(core, /right: 14, top: 254 \+ topOffsetPx/);
+  assert.doesNotMatch(core, /right: 14, top: 80 \+ topOffsetPx/);
+});

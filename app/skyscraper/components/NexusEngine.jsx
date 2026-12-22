@@ -423,26 +423,26 @@ function WeaponModel({ drawn = false }) {
     const glow = drawn ? 0.55 : 0.12;
     return (
         <>
-            <group name="blade">
+            <group name="blade" position={[0, 0.17, 0]}>
                 <mesh position={[0, 0.32, 0]}><boxGeometry args={[0.035, 0.72, 0.09]} /><meshStandardMaterial color={steel} emissive="#7dd3fc" emissiveIntensity={glow} metalness={0.85} roughness={0.25} /></mesh>
                 <mesh position={[0, 0.72, 0]} rotation={[0, 0, 0]}><coneGeometry args={[0.045, 0.16, 4]} /><meshStandardMaterial color={steel} metalness={0.85} roughness={0.25} /></mesh>
                 <mesh position={[0, -0.06, 0]}><boxGeometry args={[0.05, 0.045, 0.24]} /><meshStandardMaterial color="#d8b25c" metalness={0.8} roughness={0.3} /></mesh>
                 <mesh position={[0, -0.17, 0]}><cylinderGeometry args={[0.032, 0.032, 0.18, 10]} /><meshStandardMaterial color="#2a1c10" roughness={0.8} /></mesh>
                 <mesh position={[0, -0.29, 0]}><sphereGeometry args={[0.05, 12, 10]} /><meshStandardMaterial color="#d8b25c" metalness={0.8} roughness={0.3} /></mesh>
             </group>
-            <group name="saber">
+            <group name="saber" position={[0, 0.12, 0]}>
                 <mesh position={[0, 0.38, 0]}><cylinderGeometry args={[0.026, 0.026, 0.85, 12]} /><meshStandardMaterial color="#bfe9ff" emissive="#38bdf8" emissiveIntensity={drawn ? 1.6 : 0.5} /></mesh>
                 <mesh position={[0, -0.12, 0]}><cylinderGeometry args={[0.04, 0.045, 0.24, 12]} /><meshStandardMaterial color="#9aa7b4" metalness={0.9} roughness={0.25} /></mesh>
                 <mesh position={[0, -0.02, 0]}><cylinderGeometry args={[0.055, 0.055, 0.05, 12]} /><meshStandardMaterial color="#1c2733" metalness={0.7} roughness={0.35} /></mesh>
             </group>
-            <group name="firearm">
+            <group name="firearm" position={[0, 0.1, -0.18]}>
                 <mesh position={[0, 0.08, 0]}><boxGeometry args={[0.07, 0.14, 0.52]} /><meshStandardMaterial color="#232b34" metalness={0.7} roughness={0.4} /></mesh>
                 <mesh position={[0, 0.12, -0.38]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.028, 0.028, 0.3, 10]} /><meshStandardMaterial color="#39434e" metalness={0.8} roughness={0.3} /></mesh>
                 <mesh position={[0, -0.08, -0.08]} rotation={[0.25, 0, 0]}><boxGeometry args={[0.055, 0.24, 0.09]} /><meshStandardMaterial color="#161c23" metalness={0.6} roughness={0.5} /></mesh>
                 <mesh position={[0, -0.1, 0.18]} rotation={[0.5, 0, 0]}><boxGeometry args={[0.06, 0.22, 0.08]} /><meshStandardMaterial color="#2a1c10" roughness={0.8} /></mesh>
                 <mesh position={[0, 0.2, -0.05]}><boxGeometry args={[0.03, 0.06, 0.2]} /><meshStandardMaterial color="#39434e" metalness={0.8} roughness={0.3} /></mesh>
             </group>
-            <group name="native">
+            <group name="native" position={[0, 0.12, -0.12]}>
                 <mesh position={[0, 0.05, 0]}><boxGeometry args={[0.09, 0.16, 0.44]} /><meshStandardMaterial color="#2b3644" metalness={0.75} roughness={0.3} emissive="#0ea5e9" emissiveIntensity={0.25} /></mesh>
                 <mesh position={[0, 0.08, -0.32]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.045, 0.06, 0.22, 12]} /><meshStandardMaterial color="#7dd3fc" emissive="#38bdf8" emissiveIntensity={drawn ? 1.4 : 0.5} /></mesh>
                 <mesh position={[0, -0.12, 0.12]} rotation={[0.45, 0, 0]}><boxGeometry args={[0.07, 0.24, 0.09]} /><meshStandardMaterial color="#161c23" metalness={0.6} roughness={0.5} /></mesh>
@@ -1303,10 +1303,10 @@ export default function NexusEngine({
         if (stowedWeaponRef.current) {
             showWeaponVariant(stowedWeaponRef.current, cv ? cv.weaponClass : null);
         }
-        // DUAL WIELD (Merlin Dec 22): main weapon right hand,
-        // OTHER weapon free (left) hand, strikes alternate; the
-        // non-striking hand guards, GUARD crosses both. The drawn
-        // weapon actually swings now (it hung static in footage).
+        // ONE-WEAPON LAW (Merlin correction Dec 22): only the
+        // equipped weapon is held, by its proper grip, tips up;
+        // every unused weapon stays in the backpack. The drawn
+        // weapon swings through the strike arc.
         const strikeAgeS = cv && cv.strikeAt ? (Date.now() - cv.strikeAt) / 1000 : 99;
         const dual = dualWieldPose({
             hand: cv ? cv.strikeHand : 'main',
@@ -1321,17 +1321,17 @@ export default function NexusEngine({
         }
         const yoda = isYoda(walkerCharacterId);
         if (offhandWeaponRef.current) {
-            // Yoda's free hand holds the staff, never a pack weapon.
-            offhandWeaponRef.current.visible = !!(cv && cv.on && cv.offhandClass && !yoda);
-            showWeaponVariant(offhandWeaponRef.current, cv ? cv.offhandClass : null);
-            offhandWeaponRef.current.position.set(-0.48, 1.05 + dual.offhand.y, -0.35 + dual.offhand.z);
-            offhandWeaponRef.current.rotation.set(dual.offhand.rx, 0, dual.offhand.rz);
+            // One-weapon law: nothing is ever held in the free hand.
+            offhandWeaponRef.current.visible = false;
         }
         if (staffRef.current) {
-            // YODA'S STAFF (Merlin Dec 22): walking = cane like
-            // Merlin/Gandalf (plant, lean, step); combat = Jet Li
+            // YODA'S STAFF (Merlin Dec 22): staff OR saber, never
+            // both — the staff shows only when nothing is equipped
+            // (cv.staffHeld from the page's freeHandFor read).
+            // Walking = cane like Merlin/Gandalf; combat = Jet Li
             // Forbidden Kingdom staff forms, never still.
-            staffRef.current.visible = yoda && animState === 'FREE_ROAM';
+            staffRef.current.visible = yoda && animState === 'FREE_ROAM'
+                && !!(cv && cv.staffHeld);
             showWeaponVariant(staffRef.current, 'staff');
             if (staffRef.current.visible) {
                 const pose = yodaStaffPose({
@@ -2291,7 +2291,8 @@ export default function NexusEngine({
                      <group ref={drawnWeaponRef} visible={false} position={[0.48, 1.05, -0.35]} rotation={[-0.18, 0, -0.12]}>
                          <WeaponModel drawn />
                      </group>
-                     {/* Free-hand weapon (dual wield) + Yoda staff */}
+                     {/* Free hand holds nothing (one-weapon law);
+                         Yoda staff group beside it */}
                      <group ref={offhandWeaponRef} visible={false} position={[-0.48, 1.05, -0.35]} rotation={[-0.18, 0, 0.12]}>
                          <WeaponModel drawn />
                      </group>

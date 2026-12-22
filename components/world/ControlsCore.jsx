@@ -131,6 +131,9 @@ export default function ControlsCore({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config.hint]);
 
+  // REALM controls panel (children inside the orb).
+  const [realmOpen, setRealmOpen] = useState(false); // closed: realm controls live inside the orb
+
   // INFO overlay: shown on entry, fades after 7 s; INFO orb
   // restores it pinned until the close/back orb is tapped.
   const [infoOpen, setInfoOpen] = useState(Boolean(info)); // realm info shows on entry + 7s fade; generic info waits for the orb
@@ -141,6 +144,7 @@ export default function ControlsCore({
   }, []);
   const openInfo = () => {
     if (infoTimerRef.current) clearTimeout(infoTimerRef.current);
+    setRealmOpen(false); // panels never stack over each other
     setInfoOpen(true);
   };
   const closeInfo = () => {
@@ -148,8 +152,6 @@ export default function ControlsCore({
     setInfoOpen(false);
   };
 
-  // REALM controls panel (children inside the orb).
-  const [realmOpen, setRealmOpen] = useState(false); // closed: realm controls live inside the orb
 
   // UNIVERSAL GRAPPLE (Merlin Dec 21 2026): persistent orb in
   // every 3D space. Tap arms, tap the scene throws (200 m, dual
@@ -341,19 +343,21 @@ export default function ControlsCore({
         <OrbLabel>INFO</OrbLabel>
       </OrbButton>
 
-      {/* REALM orb — this realm's own controls live inside it. */}
+      {/* REALM orb — right column below PACK/ATTACK (118/186),
+          clear of INFO, the stats panel and the INFO overlay.
+          This realm's own controls live inside it. */}
       {hasRealmControls && (
         <OrbButton accent={config.accent} active={realmOpen}
           ariaLabel="Realm controls" aria-pressed={realmOpen}
-          onClick={() => setRealmOpen((v) => !v)}
-          style={{ position: 'absolute', right: 14, top: 80 + topOffsetPx, zIndex: 10, pointerEvents: 'auto' }}>
+          onClick={() => { setInfoOpen(false); setRealmOpen((v) => !v); }}
+          style={{ position: 'absolute', right: 14, top: 254 + topOffsetPx, zIndex: 10, pointerEvents: 'auto' }}>
           <OrbLabel>REALM</OrbLabel>
         </OrbButton>
       )}
       {hasRealmControls && realmOpen && (
         <div aria-label="Realm controls panel"
           style={{
-            position: 'absolute', right: 80, top: 80 + topOffsetPx, zIndex: 9,
+            position: 'absolute', right: 80, top: 254 + topOffsetPx, zIndex: 9,
             display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center',
             maxHeight: 'calc(100dvh - 220px)', overflowY: 'auto', overflowX: 'hidden',
             padding: 4, pointerEvents: 'auto',
@@ -389,8 +393,10 @@ export default function ControlsCore({
       {infoOpen && (
         <section aria-label="Realm information"
           style={{
-            position: 'absolute', left: 12, top: 118 + topOffsetPx, zIndex: 11,
-            width: 'min(360px, calc(100% - 110px))',
+            // Between the orb columns: clear of MESSAGE/DIRECTORY/
+            // CHARACTER (left 14..70) and INFO/PACK (right column).
+            position: 'absolute', left: 84, top: 118 + topOffsetPx, zIndex: 11,
+            width: 'min(320px, calc(100% - 180px))',
             maxHeight: 'calc(100dvh - 240px)', overflowY: 'auto',
             background: 'rgba(2,12,20,0.92)', border: `1px solid ${config.accent}`,
             borderRadius: 14, padding: '12px 14px', fontSize: 13, lineHeight: 1.55,
@@ -415,11 +421,12 @@ export default function ControlsCore({
       )}
 
       {/* Hint pill — fades after 7 seconds. */}
-      {config.hint && hintShown && (
+      {config.hint && hintShown && !infoOpen && (
         <div role="status"
           style={{
-            position: 'absolute', left: '50%', top: 12 + topOffsetPx, transform: 'translateX(-50%)',
-            zIndex: 8, maxWidth: 'calc(100% - 130px)', textAlign: 'center',
+            // Below the top-centre stats panel, between the columns.
+            position: 'absolute', left: '50%', top: 118 + topOffsetPx, transform: 'translateX(-50%)',
+            zIndex: 8, maxWidth: 'calc(100% - 180px)', textAlign: 'center',
             background: 'rgba(0,0,0,0.65)', border: `1px solid ${config.accent}`,
             borderRadius: 999, padding: '7px 14px', fontSize: 12, letterSpacing: 0.5,
             color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',

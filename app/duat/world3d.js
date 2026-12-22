@@ -2,13 +2,15 @@
 // DUAT 3D scene — procedural, no external assets.
 //
 // The Egyptian underworld: the river of the dead, the Hall of Two Truths where the heart is weighed against the feather of Maat, the twelve gates of the night, Ra's solar barque passing through, and the serpent Apep lurking in the dark waters.
-// First-person walk; the camera rig lives here too so the page shell
-// stays lean. Patterns follow app/nether-realm/world3d.js: Canvas +
-// useSceneContextGuard, Html labels from drei, plain English
-// everywhere. No game mechanics in the base shell — the arches only
-// navigate, nothing fights, nothing charges.
+// SKYSCRAPER TEMPLATE WALK (Merlin, Dec 22 2026): third-person
+// solid character (travelling roster GLB, native figure fallback,
+// backpack on the back) with 1ST/3RD toggle, user-owned persistent
+// look, camera-relative movement, JUMP streak — the camera rig
+// lives here so the page shell stays lean. No game mechanics in
+// the base shell — the arches only navigate, nothing fights,
+// nothing charges.
 
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
@@ -24,12 +26,10 @@ import {
   TORCH_COLORS,
   TORCH_LIGHT,
   WALK_SPEED,
-  forward,
   makeTorches,
   makeWorld,
   nearestPortal,
   regionAt,
-  right,
   stepPosition,
 } from '@/lib/duat/world';
 import { useArchTextures } from '@/lib/portal/arch-graphics';
@@ -45,6 +45,15 @@ import ShadeFigure from '@/components/afterlife/ShadeFigure';
 import { floorSurface, stoneSurface } from '@/lib/portal/realm-surfaces';
 import RealmSkyDome from '@/components/RealmSkyDome';
 import { NETHER_REALM_SHADE } from '@/lib/day-night';
+import {
+  cameraPose, createCameraState, dragCamera, seedCameraLook, turnHeadingToward,
+} from '@/lib/world/camera-law';
+import { facingForMove } from '@/lib/world/facing-law';
+import {
+  createJumpStreak, jumpStreakBrokenByPause, landJumpStreak,
+  pressJumpStreak, stepJump, stepJumpCameraFollow, cameraGroundFloorY,
+} from '@/lib/skyscraper/movement';
+import { createTravellingEmbodiment } from '@/lib/characters/travelling-embodiment';
 
 const ROCK = '#141118';
 const STONE = '#2a2a32';
@@ -873,46 +882,231 @@ function Embers({reduced}) {
   );
 }
 
-// --- first-person camera rig -------------------------------------------------
 
-export function CameraRig({playerRef, inputRef, onPortal, onRegion, reduced, onAntiLife, onFloorDrop}) {
-  const { camera } = useThree();
+// --- the walker: native figure fallback -------------------------------
+//
+// Solid third-person body (Merlin Dec 22: semi-transparent mess
+// dropped), backpack on the BACK (+Z local, opposite the -Z face),
+// arms/legs swinging with real travel speed. The travelling roster
+// GLB replaces this figure whenever a pick is ready; with no pick
+// this figure stands — never a hole, never a capsule swap-in.
+function NativeFigure({ groupRef, limbRefs }) {
+  const cloth = { color: '#2a2118', roughness: 0.9 };
+  const trim = { color: '#d4af37', roughness: 0.5, metalness: 0.4, emissive: '#4a3208', emissiveIntensity: 0.5 };
+  return (
+    <group ref={groupRef}>
+      {/* legs, pivoting at the hip */}
+      {[-0.16, 0.16].map((x, i) => (
+        <group key={x} position={[x, 0.92, 0]} ref={(g) => { limbRefs.current[i === 0 ? 'legL' : 'legR'] = g; }}>
+          <mesh position={[0, -0.42, 0]}>
+            <capsuleGeometry args={[0.13, 0.58, 4, 8]} />
+            <meshStandardMaterial {...cloth} />
+          </mesh>
+          <mesh position={[0, -0.88, -0.06]}>
+            <boxGeometry args={[0.2, 0.1, 0.34]} />
+            <meshStandardMaterial color="#171208" roughness={0.95} />
+          </mesh>
+        </group>
+      ))}
+      {/* torso + gold collar */}
+      <mesh position={[0, 1.28, 0]}>
+        <capsuleGeometry args={[0.34, 0.55, 6, 12]} />
+        <meshStandardMaterial {...cloth} />
+      </mesh>
+      <mesh position={[0, 1.62, 0]} rotation={[Math.PI / 2.3, 0, 0]}>
+        <torusGeometry args={[0.3, 0.09, 8, 18]} />
+        <meshStandardMaterial {...trim} />
+      </mesh>
+      {/* arms, pivoting at the shoulder */}
+      {[-0.46, 0.46].map((x, i) => (
+        <group key={x} position={[x, 1.52, 0]} ref={(g) => { limbRefs.current[i === 0 ? 'armL' : 'armR'] = g; }}>
+          <mesh position={[0, -0.34, 0]}>
+            <capsuleGeometry args={[0.11, 0.5, 4, 8]} />
+            <meshStandardMaterial {...cloth} />
+          </mesh>
+          <mesh position={[0, -0.72, 0]}>
+            <sphereGeometry args={[0.11, 10, 8]} />
+            <meshStandardMaterial color="#c98e5f" roughness={0.8} />
+          </mesh>
+        </group>
+      ))}
+      {/* head, face toward -Z */}
+      <mesh position={[0, 1.86, 0]}>
+        <sphereGeometry args={[0.27, 16, 12]} />
+        <meshStandardMaterial color="#c98e5f" roughness={0.8} />
+      </mesh>
+      <mesh position={[0, 2.02, 0.05]}>
+        <sphereGeometry args={[0.29, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
+        <meshStandardMaterial color="#14100a" roughness={0.95} />
+      </mesh>
+      {[-0.1, 0.1].map((x) => (
+        <mesh key={x} position={[x, 1.9, -0.24]}>
+          <sphereGeometry args={[0.035, 8, 8]} />
+          <meshBasicMaterial color="#14100a" />
+        </mesh>
+      ))}
+      {/* backpack on the back (+Z), gold-trimmed, never the chest */}
+      <group position={[0, 1.3, 0.34]}>
+        <mesh>
+          <boxGeometry args={[0.52, 0.68, 0.26]} />
+          <meshStandardMaterial color="#3a2c14" roughness={0.9} />
+        </mesh>
+        <mesh position={[0, 0.18, 0.15]}>
+          <boxGeometry args={[0.4, 0.2, 0.06]} />
+          <meshStandardMaterial {...trim} />
+        </mesh>
+        <mesh position={[0, -0.16, 0.15]}>
+          <boxGeometry args={[0.34, 0.24, 0.06]} />
+          <meshStandardMaterial color="#241a0c" roughness={0.95} />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
+// --- Skyscraper-template camera rig -------------------------------------------
+
+export function CameraRig({playerRef, inputRef, viewMode, onPortal, onRegion, reduced, onAntiLife, onFloorDrop}) {
+  const { camera, scene, size } = useThree();
   const lastTravelRef = useRef(0);
   const travelingRef = useRef(false);
   const lastAntiLifeRef = useRef(0);
   const antiLifeTravelingRef = useRef(false);
   const floorDropGuardRef = useRef(createFloorDropGuard());
   const lastRegionRef = useRef('');
+  const nativeRef = useRef(null);
+  const limbRefs = useRef({});
+  const travellerRef = useRef(null);
+  const lookRef = useRef(null); // user-owned camera state, seeded on first frame
+  const poseVersionRef = useRef(-1);
+  const hopRef = useRef({ y: 0, v: 0 });
+  const streakRef = useRef(createJumpStreak());
+  const followRef = useRef(0);
+  const gaitRef = useRef(0);
+
+  // Travelling character: who you leave Skyscraper as is who you
+  // walk Duat as. The adapter listens for the CHARACTER orb pick
+  // itself; the native figure stands until a roster GLB is ready.
+  useEffect(() => {
+    const traveller = createTravellingEmbodiment({
+      parent: scene, surface: 'duat',
+      procSize: { x: 0.7, y: 1.9, z: 0.7 },
+    });
+    travellerRef.current = traveller;
+    return () => {
+      traveller.dispose();
+      if (travellerRef.current === traveller) travellerRef.current = null;
+    };
+  }, [scene]);
 
   useFrame((state, dtRaw) => {
     const dt = Math.min(dtRaw, 0.05);
     const player = playerRef.current;
     const input = inputRef.current;
+    const nowMs = Date.now();
 
-    // Look: accumulated drag deltas from mouse / touch.
-    if (input.lookDx) {
-      player.yaw -= input.lookDx * 0.005;
-      input.lookDx = 0;
+    // Seed / re-seed the user-owned look: first frame, and whenever
+    // persistence or BASE return restores a pose — the camera
+    // continues from where the user is, never slingshots back.
+    if (!lookRef.current || poseVersionRef.current !== (player.poseVersion || 0)) {
+      lookRef.current = seedCameraLook(lookRef.current, player.yaw || 0, 0);
+      poseVersionRef.current = player.poseVersion || 0;
     }
+    lookRef.current = { ...lookRef.current, viewMode: viewMode === 'first' ? 'first' : 'third' };
 
-    // Move: keyboard or touch stick.
-    let f = input.fwd;
-    let s = input.strafe;
-    const len = Math.hypot(f, s);
-    if (len > 0.01) {
-      if (len > 1) { f /= len; s /= len; }
-      const speed = input.run ? RUN_SPEED : WALK_SPEED;
-      const fw = forward(player.yaw);
-      const rt = right(player.yaw);
-      const dx = (fw.x * f + rt.x * s) * speed * dt;
-      const dz = (fw.z * f + rt.z * s) * speed * dt;
-      const next = stepPosition(player.x, player.z, dx, dz);
+    // Look: accumulated drag deltas. Drag right looks right, drag
+    // up looks up; releasing never recenters (camera law).
+    if (input.lookDx || input.lookDy) {
+      lookRef.current = dragCamera(
+        lookRef.current, input.lookDx, input.lookDy, size.width || 390,
+      );
+      input.lookDx = 0;
+      input.lookDy = 0;
+    }
+    const look = lookRef.current;
+    player.yaw = look.yaw;
+
+    // Jump streak: 15x first, double 2x, triple 3x carried.
+    if (input.jumpQueued) {
+      input.jumpQueued = false;
+      const airborne = hopRef.current.y > 0.02 || hopRef.current.v !== 0;
+      const press = pressJumpStreak(streakRef.current, {
+        airborne, vy: hopRef.current.v, now: nowMs,
+      });
+      streakRef.current = press.state;
+      if (press.launchVelocity > 0) hopRef.current = { y: hopRef.current.y, v: press.launchVelocity };
+    }
+    if (jumpStreakBrokenByPause(streakRef.current, nowMs)) {
+      streakRef.current = createJumpStreak();
+    }
+    const wasAirborne = hopRef.current.y > 0 || hopRef.current.v !== 0;
+    hopRef.current = stepJump(hopRef.current, dt);
+    if (wasAirborne && !hopRef.current.airborne && hopRef.current.landed) {
+      streakRef.current = landJumpStreak(streakRef.current, nowMs);
+    }
+    followRef.current = stepJumpCameraFollow(followRef.current, {
+      hopY: hopRef.current.y, vy: hopRef.current.v, dt,
+    });
+    player.y = hopRef.current.y;
+
+    // Move: camera-relative stick (or WASD), facing law owns the
+    // heading — TURN & RUN default, BACKPEDAL by saved choice,
+    // backpack always on the back.
+    const speedCap = input.run ? RUN_SPEED : WALK_SPEED;
+    const facing = facingForMove({
+      cameraYaw: look.yaw,
+      joy: { x: input.x || 0, y: input.y || 0 },
+      backMode: input.backMode || 'turn-run',
+      heading: player.heading ?? look.yaw,
+      speed: speedCap,
+    });
+    const moveSpeed = Math.hypot(facing.vx, facing.vz);
+    if (moveSpeed > 0.01) {
+      const next = stepPosition(player.x, player.z, facing.vx * dt, facing.vz * dt);
       player.x = next.x;
       player.z = next.z;
+      player.heading = turnHeadingToward(player.heading ?? look.yaw, facing.faceYaw, dt);
+    }
+    const heading = player.heading ?? look.yaw;
+
+    // Character on stage: roster GLB when ready, native figure
+    // otherwise; hidden in first person. Solid in third.
+    const firstPerson = look.viewMode === 'first';
+    const traveller = travellerRef.current;
+    const showing = traveller ? traveller.update({
+      x: player.x, y: hopRef.current.y, z: player.z,
+      yaw: heading + Math.PI, // handle faces +Z; heading forward is -Z
+      speed: moveSpeed, hidden: firstPerson,
+      dt, now: state.clock.elapsedTime,
+    }) : false;
+    const native = nativeRef.current;
+    if (native) {
+      native.visible = !showing && !firstPerson;
+      native.position.set(player.x, hopRef.current.y, player.z);
+      native.rotation.set(0, heading, 0);
+      if (!reduced) {
+        gaitRef.current += dt * Math.min(moveSpeed, RUN_SPEED) * 0.85;
+        const swing = Math.sin(gaitRef.current) * Math.min(0.65, moveSpeed / WALK_SPEED * 0.55);
+        const limbs = limbRefs.current;
+        if (limbs.legL) limbs.legL.rotation.x = swing;
+        if (limbs.legR) limbs.legR.rotation.x = -swing;
+        if (limbs.armL) limbs.armL.rotation.x = -swing * 0.8;
+        if (limbs.armR) limbs.armR.rotation.x = swing * 0.8;
+      }
     }
 
-    camera.position.set(player.x, 2.4, player.z);
-    camera.rotation.set(0, player.yaw, 0);
+    // Camera pose from the shared law; never clips the ground.
+    const pose = cameraPose(
+      { x: player.x, y: 1.6, z: player.z },
+      look,
+      { hopY: followRef.current },
+    );
+    camera.position.set(
+      pose.position.x,
+      Math.max(cameraGroundFloorY(0), pose.position.y),
+      pose.position.z,
+    );
+    camera.lookAt(pose.look.x, pose.look.y, pose.look.z);
 
     const region = regionAt(player.x, player.z);
     if (region !== lastRegionRef.current) {
@@ -921,10 +1115,7 @@ export function CameraRig({playerRef, inputRef, onPortal, onRegion, reduced, onA
     }
 
     // Walking into an arch rides the vortex to that realm — once per
-    // entry. Without the traveling guard, standing inside the arch
-    // re-fired travel() every 1.5s, each call re-picking the tube skins
-    // and restarting the ride, so it never finished (headless probe,
-    // 2026-11-12). Re-arms when the player steps back out.
+    // entry, re-armed when the player steps back out.
     const portal = nearestPortal(player.x, player.z);
     const now = state.clock.elapsedTime * 1000;
     if (portal) {
@@ -936,11 +1127,6 @@ export function CameraRig({playerRef, inputRef, onPortal, onRegion, reduced, onA
     } else {
       travelingRef.current = false;
     }
-    // ANTI-LIFE PORTAL (Merlin, 2026-11-15): a fall-through-the-floor
-    // portal to Anti-Life — the same once-per-entry guard as the
-    // arches and the Hades lava drop, so standing on the disc re-fires
-    // the fall only after stepping back out. The fall rides the same
-    // vortex travel; the tube is the fall.
     if (onAntiLife && isOnAntiLifePortal(player.x, player.z)) {
       if (!antiLifeTravelingRef.current && now - lastAntiLifeRef.current > 1500) {
         antiLifeTravelingRef.current = true;
@@ -950,23 +1136,17 @@ export function CameraRig({playerRef, inputRef, onPortal, onRegion, reduced, onA
     } else {
       antiLifeTravelingRef.current = false;
     }
-    // FLOOR DROP (WS-C, Nov 16): the disc at the mirror spot (+70, 110) drops the
-    // walker through the floor to the Land of the Dead — the same
-    // once-per-entry guard as the arches and the Anti-Life disc, with
-    // its own guard state, so standing on the disc re-fires only
-    // after stepping back out. The origin rides along, so the floor
-    // portal in the Land of the Dead knows where to send the walker back.
     if (onFloorDrop && floorDropGuardShouldFire(floorDropGuardRef.current, player.x, player.z, FLOOR_DROP_DISC_NETHER, now)) {
       onFloorDrop();
     }
   });
 
-  return null;
+  return <NativeFigure groupRef={nativeRef} limbRefs={limbRefs} />;
 }
 
 // --- the whole scene ---------------------------------------------------------
 
-export function DuatScene({playerRef, inputRef, onPortal, onRegion, reduced, onAntiLife, onFloorDrop}) {
+export function DuatScene({playerRef, inputRef, viewMode, onPortal, onRegion, reduced, onAntiLife, onFloorDrop}) {
   const world = useMemo(() => makeWorld(1337), []);
   return (
     <>
@@ -995,6 +1175,7 @@ export function DuatScene({playerRef, inputRef, onPortal, onRegion, reduced, onA
       <CameraRig
         playerRef={playerRef}
         inputRef={inputRef}
+        viewMode={viewMode}
         onPortal={onPortal}
         onAntiLife={onAntiLife}
         onFloorDrop={onFloorDrop}

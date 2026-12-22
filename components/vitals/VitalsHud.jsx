@@ -118,7 +118,9 @@ export default function VitalsHud() {
       style={{
         position: 'fixed', top: 'calc(env(safe-area-inset-top, 0px) + 8px)',
         left: '50%', transform: 'translateX(-50%)',
-        width: 'min(242px, 62vw)', zIndex: 60, pointerEvents: 'auto',
+        // Narrowed clear of both orb columns at phone width
+        // (lib/world/hud-layout.js statsWidthForViewport).
+        width: 'min(242px, max(150px, calc(100vw - 176px)))', zIndex: 60, pointerEvents: 'auto',
         background: 'rgba(4,10,18,0.55)',
         border: `1px solid ${aura ? aura.color : 'rgba(140,200,255,0.25)'}`,
         boxShadow: aura ? `0 0 14px ${aura.color}66, 0 0 6px ${aura.color}44 inset` : 'none',

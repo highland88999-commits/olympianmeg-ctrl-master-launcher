@@ -17,27 +17,28 @@ const pack = [
   { uid: 'b', name: 'Blaster', meta: { weaponClass: 'firearm' } },
   { uid: 'c', name: 'Bow', meta: { weaponClass: 'bow' } },
 ];
-ok(offhandEntryFor(pack, 'a', 'saber').uid === 'b', 'other weapon in free hand');
+ok(offhandEntryFor(pack, 'a', 'saber') === null, 'one-weapon law: unused stays in backpack');
 ok(offhandEntryFor(pack, 'a', 'bow') === null, 'two-handed main: no offhand');
 ok(offhandEntryFor([pack[0]], 'a', 'saber') === null, 'one weapon: free hand empty');
 ok(offhandEntryFor([pack[0], pack[2]], 'a', 'saber') === null, 'bow cannot offhand');
 
-const yoda = freeHandFor({ characterId: 'q015-yoda', weapons: pack, equippedUid: 'a', mainClass: 'saber' });
-ok(yoda.kind === 'staff' && yoda.weaponClass === 'staff', 'yoda free hand = staff, outranks pack');
-const dual = freeHandFor({ characterId: 'q001-luke', weapons: pack, equippedUid: 'a', mainClass: 'saber' });
-ok(dual.kind === 'weapon' && dual.entry.uid === 'b', 'dual wielder free hand = other weapon');
+const yodaSaber = freeHandFor({ characterId: 'q015-yoda', equippedUid: 'a', mainClass: 'saber' });
+ok(yodaSaber === null, 'yoda saber equipped: staff stays put, never both');
+const yodaStaff = freeHandFor({ characterId: 'q015-yoda', equippedUid: null, mainClass: 'unarmed' });
+ok(yodaStaff.kind === 'staff' && yodaStaff.weaponClass === 'staff', 'yoda nothing equipped: staff held');
+const luke = freeHandFor({ characterId: 'q001-luke', equippedUid: 'a', mainClass: 'saber' });
+ok(luke === null, 'one weapon held; the rest stay in the backpack');
 ok(freeHandFor({ weapons: [], mainClass: 'unarmed' }) === null, 'unarmed no pack: null');
 
-ok(strikeHandFor(0, true) === 'main' && strikeHandFor(1, true) === 'offhand'
-  && strikeHandFor(2, true) === 'main', 'strikes alternate hands');
-ok(strikeHandFor(1, false) === 'main', 'no offhand: always main');
+ok(strikeHandFor(0, true) === 'main' && strikeHandFor(1, true) === 'main'
+  && strikeHandFor(2, true) === 'main', 'one weapon: strikes always main hand');
 
 const mainHit = dualWieldPose({ hand: 'main', ageS: 0.17 });
 ok(mainHit.form === 'main-strike' && mainHit.main.rx < -1, 'main swings through arc');
 const offHit = dualWieldPose({ hand: 'offhand', ageS: 0.17 });
-ok(offHit.form === 'offhand-strike' && offHit.offhand.rx < -1, 'offhand swings through arc');
-const cross = dualWieldPose({ guarding: true });
-ok(cross.form === 'crossed-guard' && cross.main.rz < 0 && cross.offhand.rz > 0, 'crossed guard');
+ok(offHit.form === 'main-strike' && offHit.offhand.rx === -0.18, 'free hand holds nothing, rests');
+const guard = dualWieldPose({ guarding: true });
+ok(guard.form === 'guard' && guard.main.rx < 0 && guard.offhand.rx === -0.18, 'single-weapon guard');
 
 ok(STAFF_COMBAT_FORMS.length === 6, 'six staff combat forms');
 ok(staffCombatFormFor(0) === 'around-body-spin' && staffCombatFormFor(6) === 'around-body-spin', 'form cycle');

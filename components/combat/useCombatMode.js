@@ -79,8 +79,8 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire, targe
   const attunementState = useElementalAttunement(); // aura/attunement on the profile
   const entry = equippedWeaponEntry(backpackRecord);
   const weapons = itemsOfKind(backpackRecord, 'weapon');
-  // Dual wield (Merlin Dec 22): the OTHER weapon rides in the
-  // free hand; strikes alternate main/off-hand.
+  // One-weapon law (Merlin correction Dec 22): only the equipped
+  // weapon is held/used; every other weapon stays in the backpack.
   const offhandEntry = offhandEntryFor(weapons, entry ? entry.uid : null, weaponClassFor(entry));
   const baseProfile = combatProfile(entry);
   const permAttack = permanentAttackMultiplier();
@@ -224,12 +224,9 @@ c.swingAtMs = now;
       c.player.weaponSwingAt = c.time;
       c.player.weaponClass = weaponClassFor(liveEntry);
       c.player.weaponForm = fireProfile.swordForm || weaponFormFor(c.player.weaponClass, c.aim.aiming ? 'guard' : 'light', c.weaponStep || 0);
-      const liveOffhand = offhandEntryFor(itemsOfKind(getBackpackRecord(), 'weapon'),
-        liveEntry ? liveEntry.uid : null, c.player.weaponClass);
-      c.player.offhandWeapon = liveOffhand;
-      c.player.offhandClass = liveOffhand
-        ? ((liveOffhand.meta && liveOffhand.meta.weaponClass) || liveOffhand.weaponClass) : null;
-      c.player.strikeHand = strikeHandFor(c.weaponStep || 0, !!liveOffhand);
+      c.player.offhandWeapon = null;
+      c.player.offhandClass = null;
+      c.player.strikeHand = strikeHandFor();
       c.weaponStep = (c.weaponStep || 0) + 1;
       fireProfile.weaponForm = c.player.weaponForm;
       fireProfile.strikeHand = c.player.strikeHand;

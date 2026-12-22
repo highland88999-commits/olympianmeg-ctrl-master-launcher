@@ -296,15 +296,37 @@ test('page has no auth gate and no router.push (arches use vortex travel)', () =
   assert.ok(pageSrc.includes('vortexOverlay'));
 });
 
-test('page is mobile-first with a plain-English HUD', () => {
-  assert.ok(pageSrc.includes('maxTouchPoints'), 'touch UI detection');
+test('page runs the Skyscraper controls template (Merlin Dec 22 2026)', () => {
   assert.ok(pageSrc.includes('prefers-reduced-motion'), 'reduced motion respected');
-  assert.ok(/<h1[^>]*>\s*DUAT\s*<\/h1>/.test(pageSrc), 'HUD display title is DUAT');
-  assert.ok(pageSrc.includes('You are in:'));
-  assert.ok(pageSrc.includes('Leave Duat'));
-  assert.ok(pageSrc.includes('WASD or arrows to walk'));
-  assert.ok(pageSrc.includes('Left stick to walk'));
+  assert.ok(pageSrc.includes('<ControlsCore'), 'shared ControlsCore, no bespoke stick');
+  assert.ok(pageSrc.includes('world="duat"'), 'ControlsCore world key');
+  assert.ok(pageSrc.includes('onJump='), 'JUMP orb wired');
+  assert.ok(pageSrc.includes('columnBottom={24}'), 'JUMP bottom-right');
+  assert.ok(pageSrc.includes('viewMode={viewMode}'), '1ST/3RD view orb wired');
+  assert.ok(pageSrc.includes('onToggleView='), 'view toggle wired');
+  assert.ok(pageSrc.includes('onCharacterPick={setPickedId}'), 'CHARACTER orb roster pick');
+  assert.ok(pageSrc.includes('infoTitle="DUAT"'), 'realm writing inside INFO overlay');
+  assert.ok(pageSrc.includes('You are in:'), 'region read inside INFO');
+  assert.ok(pageSrc.includes('TURN &amp; RUN') && pageSrc.includes('BACKPEDAL'), 'backwards choice in INFO');
   assert.ok(pageSrc.includes('window.__duat'), 'headless probe hook');
+  // Bespoke HUD layer deleted: no loose title, leave orb, info
+  // restore orb or touch-look overlay overlapping the columns.
+  assert.ok(!pageSrc.includes('Leave Duat'), 'bespoke leave orb deleted');
+  assert.ok(!pageSrc.includes('useRealmInfoFade'), 'bespoke info fade deleted');
+  assert.ok(!pageSrc.includes('onLookStart'), 'bespoke touch-look overlay deleted');
+  assert.ok(!/<h1/.test(pageSrc), 'no loose HUD title over the stats panel');
+});
+
+test('scene embodies the travelling character, solid, backpack on back', () => {
+  assert.ok(sceneSrc.includes('createTravellingEmbodiment'), 'roster GLB traveller');
+  assert.ok(sceneSrc.includes("surface: 'duat'"), 'traveller surface key');
+  assert.ok(sceneSrc.includes('NativeFigure'), 'native fallback figure');
+  assert.ok(sceneSrc.includes('backpack on the back'), 'backpack law named');
+  assert.ok(sceneSrc.includes('cameraPose'), 'shared camera law pose');
+  assert.ok(sceneSrc.includes('dragCamera'), 'user-owned persistent look');
+  assert.ok(sceneSrc.includes('facingForMove'), 'facing law movement');
+  assert.ok(sceneSrc.includes('pressJumpStreak'), 'jump streak law');
+  assert.ok(sceneSrc.includes('hidden: firstPerson'), 'body hidden in first person');
 });
 
 test('arch travel fires once per entry (no ride-restart loop)', () => {
@@ -331,7 +353,7 @@ test('scene builds the whole world shell, procedurally', () => {
   assert.ok(sceneSrc.includes('DayNightRig'), 'day/night rig owns the sky + fog now (shared law, 2026-11-14)');
   assert.ok(sceneSrc.includes('makeWorld'), 'set dressing is seeded + deterministic');
   assert.ok(sceneSrc.includes('{p.label}'), 'arches carry their plain-words label');
-  assert.ok(sceneSrc.includes('CameraRig'), 'first-person camera rig');
+  assert.ok(sceneSrc.includes('CameraRig'), 'template camera rig');
   assert.ok(!sceneSrc.includes('fetch(') && !sceneSrc.includes('http'), 'no external assets');
 });
 
