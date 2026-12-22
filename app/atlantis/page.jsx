@@ -330,6 +330,8 @@ export default function AtlantisPage() {
                 <p style={{ margin: "6px 0" }}>
                   Walk the circular districts: 500 housing units, soil + forest on the titanium
                   honeycomb ring, hull + draft below the waterline, 24 azimuth thrusters on the rim.
+                  Paths run between all buildings — ring streets + radial lanes, every unit
+                  fronts its own path, alleys between the rows.
                   Joystick moves true to your view; swipe to look. FLY swims under the hull and over
                   the Aegis Dome — no barriers anywhere. ROLL runs the 360° survival simulation
                   (you stay upright, gyro-seat law). DPS/AIS readout is simulated.

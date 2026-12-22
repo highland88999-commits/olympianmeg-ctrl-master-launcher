@@ -104,9 +104,10 @@ const engine = readFileSync(new URL('../app/atlantis/engine.js', import.meta.url
 const scene = readFileSync(new URL('../components/atlantis/AtlantisScene.jsx', import.meta.url), 'utf8');
 ok(engine.includes('export const SPECS'), 'blueprint SPECS kept');
 ok(page.includes('SPECS.map'), 'blueprint cards still render');
-ok(page.includes('AtlantisScene') && page.includes('WalkJoystick'), '3D world + joystick wired');
-ok(page.includes('OrbButton') && page.includes('FULL') && page.includes('INFO'), 'circle orbs FULL/INFO');
-ok(page.includes('7000'), 'INFO 7 s fade');
+ok(page.includes('AtlantisScene') && page.includes('ControlsCore'), '3D world + universal controls wired');
+ok(page.includes('OrbButton') && page.includes('infoTitle'), 'circle orbs + INFO overlay');
+const core = readFileSync(new URL('../components/world/ControlsCore.jsx', import.meta.url), 'utf8');
+ok(core.includes('UNIVERSAL_INFO_FADE_MS') && core.includes('REALM'), 'INFO 7 s fade + REALM orb in universal controls');
 ok(page.includes('5KM') && page.includes('ROLL') && page.includes('FLY'), 'scale/roll/fly orbs');
 ok(scene.includes('InstancedMesh'), 'instanced housing/forest');
 ok(scene.includes('backpack faces the camera'), 'back/backpack camera');

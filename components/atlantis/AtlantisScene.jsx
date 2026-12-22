@@ -116,6 +116,84 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
       ave.rotation.y = -a + Math.PI / 2;
       island.add(ave);
     }
+    const dummy = new THREE.Object3D();
+    // --- Paths between all buildings (Merlin, Dec 22 2026):
+    // ring streets through every band, radial lanes plaza->rim
+    // (avenues above are the wide six), a frontage path from
+    // every housing unit to its street. Paving wrap mirrored on
+    // every edge, lit cyan edges so routes read at night.
+    const pathTex = track(canvasTexture((g, s) => {
+      g.fillStyle = '#b8c4c2'; g.fillRect(0, 0, s, s);
+      g.strokeStyle = 'rgba(40,70,80,0.55)'; g.lineWidth = 3;
+      for (let i = 0; i <= 4; i += 1) {
+        g.beginPath(); g.moveTo(0, i * 64); g.lineTo(s, i * 64); g.stroke();
+        g.beginPath(); g.moveTo(i * 64, 0); g.lineTo(i * 64, s); g.stroke();
+      }
+      g.fillStyle = 'rgba(0,229,255,0.5)';
+      g.fillRect(0, 124, s, 8);
+    }));
+    pathTex.wrapS = THREE.MirroredRepeatWrapping;
+    pathTex.wrapT = THREE.MirroredRepeatWrapping;
+    pathTex.repeat.set(Math.max(24, R / 4), Math.max(24, R / 4));
+    const pathMat = mat({
+      map: pathTex, roughness: 0.85,
+      emissive: '#0b3d4a', emissiveIntensity: 0.55,
+    });
+    const edgeMat = track(new THREE.MeshBasicMaterial({
+      color: '#37e0ff', transparent: true, opacity: 0.5,
+    }));
+    const pw = city.paths.width;
+    city.paths.streets.forEach((streetR) => {
+      const street = new THREE.Mesh(
+        track(new THREE.RingGeometry(streetR - pw / 2, streetR + pw / 2, 128)),
+        pathMat,
+      );
+      street.rotation.x = -Math.PI / 2; street.position.y = 0.1;
+      island.add(street);
+      const edgeW = literal ? 0.55 : 0.2;
+      [streetR - pw / 2, streetR + pw / 2 - edgeW].forEach((edgeR) => {
+        const edge = new THREE.Mesh(
+          track(new THREE.RingGeometry(edgeR, edgeR + edgeW, 128)),
+          edgeMat,
+        );
+        edge.rotation.x = -Math.PI / 2; edge.position.y = 0.13;
+        island.add(edge);
+      });
+    });
+    // Radial lanes (non-avenue spokes; avenues drawn above).
+    const laneAngles = [];
+    for (let i = 0; i < city.paths.spokes; i += 1) {
+      if (i % (city.paths.spokes / 6) === 0) continue;
+      laneAngles.push((i / city.paths.spokes) * Math.PI * 2);
+    }
+    const laneLen = city.paths.laneOuter - city.paths.laneInner;
+    const laneMid = (city.paths.laneOuter + city.paths.laneInner) / 2;
+    const laneMesh = new THREE.InstancedMesh(
+      track(new THREE.BoxGeometry(1, 1, 1)), pathMat, laneAngles.length,
+    );
+    laneAngles.forEach((a, i) => {
+      dummy.position.set(Math.cos(a) * laneMid, 0.05, Math.sin(a) * laneMid);
+      dummy.rotation.set(0, -a + Math.PI / 2, 0);
+      dummy.scale.set(pw, 0.1, laneLen);
+      dummy.updateMatrix();
+      laneMesh.setMatrixAt(i, dummy.matrix);
+    });
+    laneMesh.instanceMatrix.needsUpdate = true;
+    island.add(laneMesh);
+    // Frontage path from every unit's door to its street.
+    const frontMesh = new THREE.InstancedMesh(
+      track(new THREE.BoxGeometry(1, 1, 1)), pathMat, city.paths.frontages.length,
+    );
+    city.paths.frontages.forEach((f, i) => {
+      dummy.position.set(f.x, 0.06, f.z);
+      dummy.rotation.set(0, -f.angle + Math.PI / 2, 0);
+      dummy.scale.set(f.width, 0.12, f.length);
+      dummy.updateMatrix();
+      frontMesh.setMatrixAt(i, dummy.matrix);
+    });
+    frontMesh.instanceMatrix.needsUpdate = true;
+    island.add(frontMesh);
+
     // Plaza + Anchor spire at the centre.
     const plaza = new THREE.Mesh(
       track(new THREE.CircleGeometry(R * RINGS.plaza[1], 48)),
@@ -141,7 +219,6 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
     const honeyMat = mat({ color: '#9fb6c4', metalness: 0.8, roughness: 0.4 });
     const honeyGeo = track(new THREE.CylinderGeometry(1, 1, literal ? 3.2 : 0.7, 6));
     const lodChunks = []; // {mesh, cx, cz} culled by distance
-    const dummy = new THREE.Object3D();
     const tmpColor = new THREE.Color();
     for (let chunk = 0; chunk < 12; chunk += 1) {
       const cells = city.honeycomb.filter((c) => {
