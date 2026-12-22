@@ -15,8 +15,12 @@
 // a drag (the look stays where left — lib/look-hold.js), RISE / SINK /
 // LAND orbs; landing steps the walker back out onto the street.
 // WebGL via @react-three/fiber (the Annwn / Mars 2 stack), scene loads
-// client-side only. Plain-English HUD, mobile-first: touch stick on
-// the left, drag-to-look on the right, no desktop-only controls.
+// client-side only. Plain-English HUD, mobile-first: the shared
+// ControlsCore stick on the left (Skyscraper template, Dec 21 2026),
+// drag-to-look on the right, no desktop-only controls. The mode orbs
+// (TRAIN / CITIES / FLY / ORB / RISE / SINK / LAND / GET OFF) live
+// inside the core's REALM panel; the ATTACK roster, backpack, soul
+// chip and compass keep their exact-HUD places.
 
 'use client';
 
@@ -26,6 +30,7 @@ import dynamic from 'next/dynamic';
 import { Canvas } from '@react-three/fiber';
 import { useSceneContextGuard } from '@/components/SceneContextGuard';
 import OrbButton from '@/components/world/OrbButton';
+import ControlsCore from '@/components/world/ControlsCore';
 import BladeRunnerCompass from '@/components/blade-runner/BladeRunnerCompass';
 import { BLADE_RUNNER_WORLD_NAME, CITIES, SPAWN, cityByKey, makeCityBuildings, nearestStation } from '@/lib/blade-runner/world';
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
@@ -146,7 +151,6 @@ const PICKER_CARD_BG_ID = {
   'orange-city': 'blade-runner-proj-phoenix',
 };
 
-const STICK_RADIUS = 60;
 const ACCENT = '#00e5ff';
 // The orb's accent: gold, the 2049 palette (gunmetal + gold), so the
 // ORB / RISE / SINK / LAND orbs read as the orb's own controls.
@@ -173,7 +177,6 @@ export default function BladeRunnerPage() {
   const orbRef = useRef(orbSpawn(SPAWN.x, SPAWN.z));
   const keysRef = useRef(new Set());
   const dragRef = useRef({ active: false, lastX: 0, lastY: 0 });
-  const stickRef = useRef({ id: null, ox: 0, oy: 0 });
   const lookTouchRef = useRef({ id: null, lastX: 0, lastY: 0 });
   const cameraRef = useRef({ x: 0, y: 0, z: 0 }); // rig writes the live camera pos here (probe hook)
   // Building interiors (Phase 1): { buildingId, entrySpot, entryYaw } —
@@ -279,34 +282,6 @@ export default function BladeRunnerPage() {
     base: { x: SPAWN.x, y: 0, z: SPAWN.z, yaw: SPAWN.yaw, pitch: 0 },
   }));
 
-  // WORLD-INFO OVERLAY (7-second rule): the info block at the top of
-  // the stage (title + tagline + "You are in" + instructions) fades
-  // 7 seconds after entry. The plain circle INFO orb (Dec 15, 2026,
-  // replacing the invisible tap zone that sat over the orb row)
-  // toggles it: showing it restarts the 7-second fade, hiding it is
-  // instant. The block itself is pointer-events-none — it never
-  // eats a look-drag. Only the info block goes; the compass, orbs,
-  // joystick and back arrow stay.
-  const [infoHidden, setInfoHidden] = useState(false);
-  const infoTimerStartedRef = useRef(false);
-  const infoFadeTimerRef = useRef(null);
-  useEffect(() => {
-    if (!entered || infoTimerStartedRef.current) return undefined;
-    infoTimerStartedRef.current = true;
-    infoFadeTimerRef.current = setTimeout(() => setInfoHidden(true), 7000);
-    return () => clearTimeout(infoFadeTimerRef.current);
-  }, [entered]);
-  const toggleInfo = useCallback(() => {
-    if (infoFadeTimerRef.current) clearTimeout(infoFadeTimerRef.current);
-    setInfoHidden((hidden) => {
-      if (hidden) {
-        // Showing again: the 7-second rule re-arms.
-        infoFadeTimerRef.current = setTimeout(() => setInfoHidden(true), 7000);
-        return false;
-      }
-      return true;
-    });
-  }, []);
   const entryCityRef = useRef('teal-city');
   const lastSaveRef = useRef(0);
 
@@ -318,7 +293,6 @@ export default function BladeRunnerPage() {
   const [nearStation, setNearStation] = useState(null);
   const [touchUI, setTouchUI] = useState(false);
   const [reduced, setReduced] = useState(false);
-  const [stick, setStick] = useState({ dx: 0, dy: 0, active: false });
 
   // FULLSCREEN BY DEFAULT (Merlin, Dec 6 ~18:41 — same pattern as
   // Jupiter 2 / Earth 2 / Earth 3 / Earth 4, dive round Nov 24): the
@@ -1222,41 +1196,7 @@ export default function BladeRunnerPage() {
     dragRef.current.active = false;
   };
 
-  // --- touch stick (left) + drag-to-look (right) -----------------------------
-  const onStickStart = (e) => {
-    const t = e.changedTouches[0];
-    if (!t || stickRef.current.id !== null) return;
-    stickRef.current = { id: t.identifier, ox: t.clientX, oy: t.clientY };
-    setStick({ dx: 0, dy: 0, active: true });
-  };
-  const onStickMove = (e) => {
-    const s = stickRef.current;
-    if (s.id === null) return;
-    for (const t of Array.from(e.changedTouches)) {
-      if (t.identifier !== s.id) continue;
-      let dx = t.clientX - s.ox;
-      let dy = t.clientY - s.oy;
-      const len = Math.hypot(dx, dy);
-      if (len > STICK_RADIUS) {
-        dx = (dx / len) * STICK_RADIUS;
-        dy = (dy / len) * STICK_RADIUS;
-      }
-      inputRef.current.strafe = dx / STICK_RADIUS;
-      inputRef.current.fwd = -dy / STICK_RADIUS;
-      setStick({ dx, dy, active: true });
-    }
-  };
-  const onStickEnd = (e) => {
-    const s = stickRef.current;
-    if (s.id === null) return;
-    for (const t of Array.from(e.changedTouches)) {
-      if (t.identifier !== s.id) continue;
-      stickRef.current = { id: null, ox: 0, oy: 0 };
-      inputRef.current.strafe = 0;
-      inputRef.current.fwd = 0;
-      setStick({ dx: 0, dy: 0, active: false });
-    }
-  };
+  // --- drag-to-look (the ControlsCore stick owns movement) -------------------
   const onLookStart = (e) => {
     // A touch starting on an orb (or any button) belongs to that
     // control, never to the look — the orbs sit above the canvas, so
@@ -1509,77 +1449,6 @@ export default function BladeRunnerPage() {
         onClearGuide={() => setGuidanceId(null)}
       />
 
-      {/* touch controls: left stick moves; drag anywhere on the world
-          to look (the look handlers live on the canvas wrapper above
-          — the whole stage is the look area, and a touch starting on
-          an orb belongs to that orb). */}
-      {touchUI && entered && !pickerOpen && !soulOpen && !packOpen && !vaultPanelOpen && (
-        <div
-          className="absolute bottom-0 left-0 z-10 h-[45%] w-[45%]"
-          style={{ touchAction: 'none' }}
-          onTouchStart={onStickStart}
-          onTouchMove={onStickMove}
-          onTouchEnd={onStickEnd}
-          onTouchCancel={onStickEnd}
-        >
-          <div
-            className="absolute bottom-24 left-8 h-28 w-28 rounded-full border-2 border-white/25 bg-white/5"
-            style={{ touchAction: 'none' }}
-          >
-            <div
-              className="absolute left-1/2 top-1/2 h-12 w-12 rounded-full bg-white/35"
-              style={{
-                transform: `translate(calc(-50% + ${stick.dx}px), calc(-50% + ${stick.dy}px))`,
-              }}
-            />
-          </div>
-        </div>
-      )}
-
-      {/* HUD — plain English, nothing overlaps anything else. The info
-          block fades 7 s after entry; the INFO orb toggles it (and
-          re-arms the fade). It sits below the orb row (top 134) and
-          narrowed clear of the backpack dock, is pointer-events-none
-          so it never eats a look-drag, and stands down while the
-          compass overlay, game over, or a panel owns the screen.
-          The header above the stage is page chrome, not the
-          overlay, and stays. */}
-      <div
-        data-testid="world-info"
-        aria-hidden={infoHidden || !!selectedMarker || soulOpen || packOpen || vaultPanelOpen || !!(zombiesHud && zombiesHud.phase === 'ended')}
-        className="pointer-events-none absolute z-20 flex flex-col items-center px-4 text-center"
-        style={{ left: 'calc(50% + 28px)', transform: 'translateX(-50%)', top: 134, width: 'min(520px, calc(100vw - 128px))', opacity: (!infoHidden && !selectedMarker && !soulOpen && !packOpen && !vaultPanelOpen && !(zombiesHud && zombiesHud.phase === 'ended')) ? 1 : 0, transition: 'opacity 0.6s ease' }}
-      >
-        <h1 className="text-[22px] font-bold tracking-[0.22em] text-slate-100 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
-          BLADE RUNNER
-        </h1>
-        <p className="mt-1 text-sm text-stone-300 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
-          {BLADE_RUNNER_WORLD_NAME} — rain, neon, three cities, one wasteland.
-        </p>
-        <p className="mt-1 text-sm font-semibold text-cyan-200 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
-          You are in: {region} · {MODE_LABEL[mode]}
-        </p>
-        <p className="mt-3 rounded-full px-4 py-2 text-xs text-stone-200" style={{ background: 'rgba(13, 20, 32, 0.75)' }}>
-          {touchUI
-            ? `${modeLine} · Left stick to move · drag to look · walk into the red Umbrella building for zombies`
-            : `${modeLine} · WASD or arrows to move · drag to look · Shift to run · F to fly the spinner · O to call the orb · T to board the train · walk into the red Umbrella building for zombies, E to fire`}
-        </p>
-      </div>
-      {/* INFO orb — plain circle, in the top orb row beside the soul
-          chip, clear of Leave / soul / EXIT. */}
-      {entered && !pickerOpen && !compassOverlayOpen && (
-        <OrbButton
-          ariaLabel={infoHidden ? 'Show world info' : 'Hide world info'}
-          accent={ACCENT}
-          size={48}
-          onClick={toggleInfo}
-          style={{ position: 'absolute', left: 214, top: 70, zIndex: 30 }}
-        >
-          <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>i</span>
-          <span style={{ fontSize: 8 }}>INFO</span>
-        </OrbButton>
-      )}
-
       {/* Backpack — docked under the Leave orb (Dec 15, 2026): the
           horns the zombies drop live in this pack, so the pack opens
           here. The info block is narrowed clear of this dock. */}
@@ -1658,14 +1527,40 @@ export default function BladeRunnerPage() {
 
       {/* Fullscreen default (Dec 21 2026): FULL/EXIT orbs deleted. */}
 
-      {/* Mode orbs — bottom right, one circle per action (the orb law).
-          They sit above the canvas, so a touch starting on one belongs
-          to that orb: its tap fires and the look never sees the drag. */}
-      {entered && !pickerOpen && !soulOpen && !packOpen && !vaultPanelOpen && !combatOn && (
-      <div
-        className="absolute right-4 z-30 flex flex-col items-center gap-3"
-        style={{ bottom: mode === 'walk' && !insideInterior ? 180 : 96 }}
-      >
+      {/* Shared ControlsCore (Skyscraper template): fixed stick
+          bottom-left, INFO/REALM below the compass strip
+          (topOffsetPx 54), GRAPPLE inner column. The mode orbs ride
+          as REALM children; while combat is on they stand down
+          (the ATTACK roster owns the right column) but the stick,
+          INFO and grapple stay. Panels stand the whole core down,
+          exactly as the old stick/mode orbs stood down. */}
+      {entered && !pickerOpen && !soulOpen && !packOpen && !vaultPanelOpen && (
+        <ControlsCore
+          world="blade-runner"
+          accent={ACCENT}
+          topOffsetPx={54}
+          onMove={(x, y) => { inputRef.current.strafe = x; inputRef.current.fwd = y; }}
+          infoTitle="BLADE RUNNER"
+          info={(
+            <>
+              <p style={{ margin: '6px 0' }}>
+                {BLADE_RUNNER_WORLD_NAME} — rain, neon, three cities, one wasteland.
+              </p>
+              <p style={{ margin: '6px 0' }}>
+                You are in: {region} · {MODE_LABEL[mode]}
+              </p>
+              <p style={{ margin: '6px 0' }}>
+                {touchUI
+                  ? `${modeLine} · Left stick to move · drag to look · walk into the red Umbrella building for zombies`
+                  : `${modeLine} · WASD or arrows to move · drag to look · Shift to run · F to fly the spinner · O to call the orb · T to board the train · walk into the red Umbrella building for zombies, E to fire`}
+              </p>
+              <p style={{ margin: '6px 0' }}>
+                Realm controls (train, cities, spinner, orb) live inside the REALM orb.
+              </p>
+            </>
+          )}
+        >
+          {combatOn ? null : (<>
         {mode === 'walk' && nearStation && (
           <OrbButton ariaLabel={`Board the train at ${nearStation.cityName}`} accent={ACCENT} onClick={() => boardTrain(nearStation)}>
             <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>🚆</span>
@@ -1749,7 +1644,8 @@ export default function BladeRunnerPage() {
             </OrbButton>
           </>
         )}
-      </div>
+          </>)}
+        </ControlsCore>
       )}
 
       {/* ZOMBIES HUD — status pill, FIRE / EXIT orbs, game over. */}

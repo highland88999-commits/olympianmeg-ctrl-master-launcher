@@ -25,19 +25,25 @@ test('tree colliders skip hidden slots', () => {
 test('truman page: single fading pill, orb picker, labelled money, POI minimap', () => {
   const page = fs.readFileSync(new URL('../app/truman/page.jsx', import.meta.url), 'utf8');
   assert.match(page, /setTimeout\(\(\) => setMsgVisible\(false\), 7000\)/);
-  assert.match(page, /variant="orb"/);
+  // Dec 21 universal template: picker is ControlsCore's CHARACTER
+  // orb (variant="orb" inside the core), not a page picker.
+  assert.match(page, /<ControlsCore world="truman"/);
+  assert.match(page, /onCharacterPick=/);
   assert.match(page, /Town money/);
   assert.match(page, /pois=\{hud\.pois\}/);
-  assert.match(page, /left=\{88\}/);
   assert.doesNotMatch(page, /tap E to enter/);
 });
 
-test('shared hud: circular labelled minimap, plain JUMP/INTERACT', () => {
+test('shared hud: circular labelled minimap; JUMP/INTERACT via core + REALM', () => {
   const hud = fs.readFileSync(new URL('../lib/gta/hud.jsx', import.meta.url), 'utf8');
   assert.match(hud, /borderRadius: '50%'/);
   assert.match(hud, /fillText\('YOU'/);
-  assert.match(hud, />JUMP</);
-  assert.match(hud, />INTERACT</);
+  // Dec 21 universal template: old hud TouchControls JUMP/INTERACT
+  // buttons deleted — JUMP is ControlsCore's, INTERACT a REALM orb.
+  assert.doesNotMatch(hud, /export function TouchControls/);
+  const page = fs.readFileSync(new URL('../app/truman/page.jsx', import.meta.url), 'utf8');
+  assert.match(page, /<ControlsCore world="truman"/);
+  assert.match(page, /<OrbLabel>INTERACT<\/OrbLabel>/);
 });
 
 test('character names never truncate', () => {

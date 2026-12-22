@@ -364,7 +364,7 @@ describe('mechanics still wired', () => {
   });
 
   it('page-gta still wires the HUD + missions + character picker', () => {
-    for (const frag of ['WantedStars', 'HealthBar', 'Minimap', 'Speedometer', 'MissionTracker', 'TouchControls', 'CharacterPicker', 'startMission']) {
+    for (const frag of ['WantedStars', 'HealthBar', 'Minimap', 'Speedometer', 'MissionTracker', 'ControlsCore', 'onCharacterPick', 'startMission']) {
       assert.ok(pageGtaSrc.includes(frag), `page-gta lost ${frag}`);
     }
   });

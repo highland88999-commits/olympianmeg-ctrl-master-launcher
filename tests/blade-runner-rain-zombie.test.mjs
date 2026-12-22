@@ -86,20 +86,22 @@ test('orb rig signs: stick right turns right, drag right looks right', () => {
   assert.ok(right.yaw < s.yaw, 'turn+ decreases yaw = turns right');
 });
 
-test('INFO orb: plain circle in the orb row, no invisible tap zone', () => {
-  assert.match(page, /ariaLabel=\{infoHidden \? 'Show world info' : 'Hide world info'\}/);
-  assert.match(page, /left: 214, top: 70/);
-  assert.match(page, /top: 134/, 'info block below the orb row');
-  assert.match(page, /pointer-events-none absolute z-20 flex flex-col items-center/);
+test('INFO orb: shared ControlsCore INFO, no bespoke info block/orb', () => {
+  // Skyscraper template (Dec 21 2026): the core owns INFO (7 s fade
+  // law inside ControlsCore), the fixed stick and the REALM panel;
+  // the page passes its world info in and deletes its own orb/block.
+  assert.match(page, /<ControlsCore/);
+  assert.match(page, /world="blade-runner"/);
+  assert.match(page, /infoTitle="BLADE RUNNER"/);
+  assert.match(page, /topOffsetPx=\{54\}/, 'INFO/REALM drop below the compass strip');
+  assert.ok(!page.includes('infoHidden'), 'bespoke info state deleted');
   assert.ok(!page.includes('Tap to show world info'), 'invisible zone deleted');
-  assert.match(page, /infoFadeTimerRef\.current = setTimeout\(\(\) => setInfoHidden\(true\), 7000\)/, '7s re-fade on show');
-  // Suppressed while compass overlay / game over own the screen.
-  assert.match(page, /!selectedMarker && !soulOpen/);
-  assert.match(page, /zombiesHud\.phase === 'ended'/);
+  assert.match(page, /You are in: \{region\} · \{MODE_LABEL\[mode\]\}/, 'live region/mode rides in the core info');
 });
 
 test('overlaps: panels stand controls down; pill capped single-line', () => {
-  assert.match(page, /touchUI && entered && !pickerOpen && !soulOpen && !packOpen && !vaultPanelOpen/, 'stick stands down');
+  assert.match(page, /entered && !pickerOpen && !soulOpen && !packOpen && !vaultPanelOpen && \(\s*<ControlsCore/, 'core (stick/INFO/REALM) stands down under panels');
+  assert.ok(!page.includes('onStickStart'), 'bespoke floating stick deleted');
   assert.match(page, /olympus:game-orbs/, 'Concourse orb yields to the mode column');
   assert.match(page, /compassOverlayOpen/, 'top row stands down under compass overlay');
   assert.match(page, /controlsHidden=\{soulOpen \|\| packOpen \|\| vaultPanelOpen \|\| combatOn\}/);
@@ -118,7 +120,7 @@ test('FIRE hold-to-repeat with cleanup; backpack docked under Leave', () => {
   assert.match(hud, /setInterval\(/);
   assert.match(page, /<BackpackHud\s+realm="blade-runner"/);
   assert.match(page, /left-4 top-\[134px\]/, 'docked under Leave');
-  assert.match(page, /width: 'min\(520px, calc\(100vw - 128px\)\)'/, 'info narrowed clear of the dock');
+  assert.match(page, /Realm controls \(train, cities, spinner, orb\) live inside the REALM orb/, 'mode orbs are REALM children');
 });
 
 test('presence honesty: late joiner starts on the trigger clock', () => {

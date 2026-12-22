@@ -6,11 +6,17 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { createTrumanGTAScene } from './gta-scene';
-import { WantedStars, HealthBar, Minimap, Speedometer, MissionTracker, TouchControls,
-  GtaOrb, GtaInfoBlock, GtaMissionOrbs, useGtaInfoFade } from '@/lib/gta/hud';
+import { WantedStars, HealthBar, Minimap, Speedometer, MissionTracker,
+  GtaOrb } from '@/lib/gta/hud';
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { useRadio } from '@/components/radio/RadioProvider';
-import CharacterPicker from '@/components/characters/CharacterPicker';
+// UNIVERSAL TEMPLATE (Merlin, Dec 21 2026): Skyscraper/ControlsCore
+// owns joystick, JUMP, INFO and the CHARACTER picker; this realm's
+// own orbs (INTERACT, missions, EXIT) live inside REALM. Old
+// TouchControls stick/buttons, INFO/EXIT orbs, info block and page
+// CharacterPicker are deleted, never kept beside the core.
+import ControlsCore from '@/components/world/ControlsCore';
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 // UNIVERSAL COMBAT (Merlin, Dec 15, 2026 19:43): ATTACK orb +
 // Enyo COD buttons on foot, hooked to the equipped weapon;
 // pedestrian + vehicle-ram damage live in the scene.
@@ -37,21 +43,13 @@ export default function TrumanPage() {
   const radio = useRadio();
   const touchLift = radio.minimized ? 88 : 136;
   const controlsBottom = isTouch ? touchLift : 20;
-  const missionsBottom = isTouch ? touchLift + 228 : 100;
-  const mainRef = useRef(null);
-  const info = useGtaInfoFade();
-  const toggleFullscreen = useCallback(() => {
-    try {
-      if (document.fullscreenElement) void document.exitFullscreen();
-      else if (mainRef.current) void mainRef.current.requestFullscreen();
-    } catch { /* fullscreen is a courtesy */ }
-  }, []);
+  const msgBottom = isTouch ? touchLift + 72 : 24;
 
   useEffect(() => {
     const touch = 'ontouchstart' in window;
     setIsTouch(touch);
     if (touch) {
-      showMsg('Welcome to Truman. Everything is perfect. Left stick to walk, swipe to look — tap INTERACT to enter cars.');
+      showMsg('Welcome to Truman. Everything is perfect. Left stick to walk, swipe to look — INTERACT inside the REALM orb enters cars.');
     }
     document.title = 'Truman — GTA';
 
@@ -109,9 +107,8 @@ export default function TrumanPage() {
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
 
-    // Joystick binds itself inside TouchControls once rendered
-    // (the old getElementById here ran before isTouch flipped
-    // true and the stick existed — dead stick, Dec 20 verdict).
+    // Joystick is ControlsCore's WalkJoystick now; onMove writes
+    // the same scene.input.touch vector the old stick wrote.
 
     return () => {
       scene.destroy();
@@ -155,7 +152,7 @@ export default function TrumanPage() {
   });
 
   return (
-    <main ref={mainRef} style={{ position: 'fixed', inset: 0, background: '#000', overflow: 'hidden' }}>
+    <main style={{ position: 'fixed', inset: 0, background: '#000', overflow: 'hidden' }}>
       <canvas ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block', touchAction: 'none' }} />
 
       <div style={{ position: 'absolute', top: 16, left: 16, zIndex: 10, display: 'flex', flexDirection: 'column', gap: 8, pointerEvents: 'none' }}>
@@ -172,17 +169,6 @@ export default function TrumanPage() {
         <MissionTracker mission={hud?.mission} />
       </div>
 
-      {/* Character picker — walk as your character (Wave 1).
-          Stands down in combat so the combat row owns its pixels. */}
-      {!combat.combatOn && (
-      <CharacterPicker
-        surface="truman"
-        variant="orb"
-        style={{ top: 300, right: 20 }}
-        onPick={(id) => sceneRef.current?.setWalkerCharacter(id)}
-      />
-      )}
-
       {hud?.vehicle && (
         <div style={{ position: 'absolute', bottom: `calc(${isTouch ? touchLift + 76 : 24}px + env(safe-area-inset-bottom))`, right: 24, zIndex: 10, pointerEvents: 'none' }}>
           <Speedometer speedKmh={Math.abs(hud.vehicle.speed) * 3.6} />
@@ -190,7 +176,7 @@ export default function TrumanPage() {
       )}
 
       <div style={{
-        position: 'absolute', top: 150, left: '50%',
+        position: 'absolute', bottom: `calc(${msgBottom}px + env(safe-area-inset-bottom))`, left: '50%',
         transform: 'translateX(-50%)', zIndex: 12, pointerEvents: 'none',
         background: 'rgba(0,0,0,0.72)', color: '#fff', padding: '7px 14px',
         borderRadius: 999, fontSize: 12.5, lineHeight: 1.35, maxWidth: 'min(250px, 58vw)', textAlign: 'center',
@@ -199,37 +185,58 @@ export default function TrumanPage() {
         {msg}
       </div>
 
-      {/* Missions: plain circle orbs */}
-      <GtaMissionOrbs missions={missions} onStart={startMission} bottom={missionsBottom} left={88} />
+      {/* Universal controls core: joystick, JUMP (= old JUMP/handbrake
+          button), INFO overlay, CHARACTER picker (onCharacterPick ->
+          the scene walker, same pick the deleted page picker made).
+          Realm orbs inside REALM: INTERACT (old touch action button),
+          mission orbs, EXIT. */}
+      <ControlsCore world="truman" accent="#ffd700" hideCharacterPicker={combat.combatOn}
+        infoTitle="Ω TRUMAN"
+        info={(
+          <p style={{ margin: '8px 0 0' }}>
+            {isTouch
+              ? 'The perfect town. Left stick walks/drives, swipe looks. INTERACT (inside REALM) for cars, JUMP to jump. M orbs inside REALM start missions.'
+              : 'The perfect town. WASD to walk or drive, drag to look — the camera eases back behind you. E / INTERACT enters cars. Start a mission with the M orbs inside REALM.'}
+          </p>
+        )}
+        onMove={(x, y) => {
+          const inp = sceneRef.current && sceneRef.current.input;
+          if (!inp) return;
+          inp.touch.joyX = x;
+          inp.touch.joyY = y; // core y is forward-positive, same as touch.joyY
+          inp.touch.active = x !== 0 || y !== 0;
+        }}
+        onJump={() => {
+          const inp = sceneRef.current && sceneRef.current.input;
+          if (inp && inp.touch) { inp.touch.jump = true; inp.touch.handbrake = true; }
+        }}
+        onCharacterPick={(id) => sceneRef.current?.setWalkerCharacter(id)}>
+        <OrbButton accent="#ffd700" ariaLabel="Interact — enter / exit vehicle"
+          onPointerDown={(e) => {
+            e.preventDefault(); e.stopPropagation();
+            const inp = sceneRef.current && sceneRef.current.input;
+            if (inp && inp.touch) inp.touch.action = true;
+          }}>
+          <OrbLabel>INTERACT</OrbLabel>
+        </OrbButton>
+        {(missions || []).filter((m) => m.state !== 'active').map((m, i) => (
+          <GtaOrb key={m.id}
+            label={m.state === 'complete' ? '✓' : `M${i + 1}`}
+            sub={`$${m.reward}`}
+            ariaLabel={`${m.state === 'complete' ? 'Complete: ' : 'Start mission: '}${m.title} — $${m.reward}`}
+            disabled={m.state === 'complete'}
+            accent={m.state === 'complete' ? '#4ade80' : '#ffffff'}
+            onClick={() => startMission(m.id)}
+            style={{ width: 64, height: 64, minWidth: 64, minHeight: 64 }} />
+        ))}
+        <GtaOrb label="EXIT" ariaLabel="Exit Truman" onClick={() => router.push('/')} />
+      </ControlsCore>
 
-      {/* Treatment orbs: fullscreen top-right, INFO below it,
-          EXIT under the left HUD column — plain circles, no glow,
-          nothing overlaps (Dec 12). */}
-      
-      <GtaOrb label="INFO" ariaLabel="Show world info" onClick={() => { info.restoreInfo(); setMsgVisible(true); }}
-        style={{ position: 'absolute', top: 84, right: 16, zIndex: 30 }} />
-      <GtaOrb label="EXIT" ariaLabel="Exit Truman" onClick={() => router.push('/')}
-        style={{ position: 'absolute', top: 90, left: 16, zIndex: 30 }} />
-      <GtaInfoBlock
-        title="Ω TRUMAN"
-        hint={isTouch
-          ? 'The perfect town. Left stick walks/drives, swipe looks. INTERACT for cars, JUMP to jump. M orbs start missions.'
-          : 'The perfect town. WASD to walk or drive, drag to look — the camera eases back behind you. E / INTERACT enters cars. Start a mission with the M orbs.'}
-        hidden={info.infoHidden}
-        onTap={info.hideInfo}
-      />
-
-      <TouchControls input={sceneRef.current?.input} visible={isTouch} bottomLift={controlsBottom}
-        onCamDrag={(dx, dy) => {
-          const sc = sceneRef.current; if (!sc) return;
-          sc.setCamYaw(sc.getCamYaw() - dx * 0.008);
-          if (dy) sc.setCamPitch(sc.getCamPitch() + dy * 0.004);
-        }} />
       {/* UNIVERSAL ATTACK orb + combat set — on foot, above the
           touch action row. */}
       {/* Floor 162: pre-touch controlsBottom is 20, which put ATTACK at 96 — exactly on the Concourse master orb (96-152). On touch the lift already clears it. */}
       {!(hud && hud.player && hud.player.inVehicle) && (
-        <AttackOrbCombat {...combatHudProps(combat, { bottom: Math.max(controlsBottom + 76, 162), right: 20 })} />
+        <AttackOrbCombat {...combatHudProps(combat, { bottom: Math.max(controlsBottom + 76, 162), right: 20 })} showJump={false} />
       )}
 
     </main>

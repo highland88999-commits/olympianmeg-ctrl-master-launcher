@@ -23,6 +23,16 @@
 //     live INSIDE its panel, never loose over the game screen.
 //     The panel starts open when children exist so nothing a
 //     player needs vanishes; the orb collapses/expands it.
+//   · CHARACTER orb, left column (left 14, top 254 — the
+//     Skyscraper template spot): the shared CharacterPicker
+//     (variant "orb", surface = this world, the same roster
+//     everywhere). Picks report via onCharacterPick and the
+//     olympus:character-pick window event { world, characterId }
+//     (characterId may be null = profile default / native figure;
+//     the picker also reports the current pick on mount, so hosts
+//     hear the effective pick without polling). Exempt hosts
+//     (hub / Mars 2 / board / AR / vehicle-only / Enyo ADS / god
+//     orbit) pass hideCharacterPicker.
 //   · HP pill + ORBS counter orb, top-left (merchant worlds).
 //   · hint pill, top-centre, fades after 7 s.
 //   · The overlay is FIXED to the viewport (fullscreen default
@@ -35,6 +45,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import WalkJoystick from '@/components/world/WalkJoystick';
+import CharacterPicker from '@/components/characters/CharacterPicker';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { useOrbDock } from '@/components/world/useOrbDock';
 import {
@@ -68,6 +79,8 @@ export default function ControlsCore({
   viewMode = undefined,
   onToggleView = undefined,
   onGrapple = undefined,
+  onCharacterPick = undefined,
+  hideCharacterPicker = false,
   columnBottom,
   joystickBg = undefined,
   topOffsetPx = 0,
@@ -188,6 +201,19 @@ export default function ControlsCore({
     return () => window.removeEventListener('olympus:grapple-state', onState);
   }, [config.world]);
 
+  // CHARACTER pick (universal template, Dec 21 2026): one roster,
+  // every character realm. The picker resolves surface override >
+  // profile character itself; the core only forwards the effective
+  // pick — prop for wired hosts, window event for the rest.
+  const handleCharacterPick = (characterId) => {
+    try {
+      window.dispatchEvent(new CustomEvent('olympus:character-pick', {
+        detail: { world: config.world, characterId },
+      }));
+    } catch { /* bus is a courtesy */ }
+    if (typeof onCharacterPick === 'function') onCharacterPick(characterId);
+  };
+
   const showHpOrbs = config.showHpOrbs && (config.hp !== null || config.orbs !== null);
 
   // Announce on the house bus so the radio dock parks clear of the
@@ -252,6 +278,21 @@ export default function ControlsCore({
           style={{ position: 'absolute', right: 98, bottom: 96, zIndex: 9, pointerEvents: 'auto' }}>
           <OrbLabel>AIM</OrbLabel>
         </OrbButton>
+      )}
+
+      {/* CHARACTER orb — left column, the Skyscraper template spot
+          (left 14, top 254). Clear of the top-left stats (bottom
+          <= 62), the fixed joystick (top edge H-138: 522 at 660 px
+          tall, 706 at 844), and the right-side INFO/REALM orbs.
+          pointerEvents auto: the overlay itself is none. */}
+      {!hideCharacterPicker && (
+        <CharacterPicker
+          surface={config.world}
+          accent={config.accent}
+          variant="orb"
+          onPick={handleCharacterPick}
+          style={{ left: 14, top: 254 + topOffsetPx, zIndex: 9, pointerEvents: 'auto' }}
+        />
       )}
 
       {/* HP pill + ORBS counter orb, top-left. */}

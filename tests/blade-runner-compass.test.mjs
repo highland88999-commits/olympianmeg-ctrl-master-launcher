@@ -139,6 +139,6 @@ test('wiring: the rig feeds the compass pose through the HUD snap', () => {
 });
 
 test('wiring: the top controls drop below the strip', () => {
-  assert.ok(pageSrc.includes('top: 134'), 'the info block drops below the orb row (Dec 15 INFO orb round)');
-  assert.ok(pageSrc.includes('top: 70'), 'the Leave orb / soul chip / fullscreen orb drop 54 px (16 + 54)');
+  assert.ok(pageSrc.includes('topOffsetPx={54}'), 'ControlsCore INFO/REALM drop below the compass strip (Skyscraper template)');
+  assert.ok(pageSrc.includes('top-[70px]'), 'the Leave orb / soul chip drop 54 px (16 + 54)');
 });

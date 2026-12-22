@@ -1,9 +1,10 @@
-// tests/gta-treatment.test.mjs — GTA worlds treatment (Dec 12, 2026):
-// camera ease-back law (pure), plus source pins that all three GTA
-// worlds (Mega City, Truman, Babel district) carry persistence +
-// BASE, the 7-second info block, circle orbs with fullscreen
-// top-right, the scene context guard, and no rectangle exit/mission
-// controls.
+// tests/gta-treatment.test.mjs — GTA worlds treatment (Dec 12, 2026;
+// universal ControlsCore template Dec 21, 2026): camera ease-back law
+// (pure), plus source pins that all three GTA worlds (Mega City,
+// Truman, Babel district) carry persistence + BASE, the ControlsCore
+// joystick/JUMP/INFO/CHARACTER with realm orbs inside REALM, the
+// scene context guard, and no rectangle exit/mission controls or
+// deleted per-page touch/info controls beside the core.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -13,9 +14,9 @@ import {
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const PAGES = [
-  { page: 'app/mega-city/page.jsx', scene: 'app/mega-city/gta-scene.js', key: 'mega-city' },
-  { page: 'app/truman/page.jsx', scene: 'app/truman/gta-scene.js', key: 'truman' },
-  { page: 'app/babel/page-gta.jsx', scene: 'app/babel/gta-scene.js', key: 'babel-gta' },
+  { page: 'app/mega-city/page.jsx', scene: 'app/mega-city/gta-scene.js', key: 'mega-city', world: 'mega-city' },
+  { page: 'app/truman/page.jsx', scene: 'app/truman/gta-scene.js', key: 'truman', world: 'truman' },
+  { page: 'app/babel/page-gta.jsx', scene: 'app/babel/gta-scene.js', key: 'babel-gta', world: 'babel-district' },
 ];
 
 test('wrapAngle wraps to [-PI, PI)', () => {
@@ -57,20 +58,31 @@ test('shouldEaseCam: forward travel only, never during a manual look', () => {
   }), false);
 });
 
-for (const { page, scene, key } of PAGES) {
-  test(`${key}: page carries persistence + BASE, info block, orbs`, () => {
+for (const { page, scene, key, world } of PAGES) {
+  test(`${key}: page carries persistence + BASE, ControlsCore, realm orbs`, () => {
     const src = read(page);
     assert.ok(src.includes('useWorldPersistence'), 'no persistence adapter');
     assert.ok(src.includes(`key: '${key}'`), 'adapter key missing');
-    assert.ok(src.includes('GtaInfoBlock'), 'no 7-second info block');
-    assert.ok(src.includes('useGtaInfoFade'), 'info fade hook missing');
-    assert.ok(src.includes('GtaMissionOrbs'), 'missions are not orbs');
-    assert.ok(src.includes('label="FULL"'), 'fullscreen orb missing');
-    assert.ok(src.includes('top: 16, right: 16'), 'fullscreen not top-right');
+    assert.ok(src.includes("from '@/components/world/ControlsCore'"), 'no ControlsCore');
+    assert.ok(src.includes(`<ControlsCore world="${world}"`), 'core world key missing');
+    assert.ok(src.includes('infoTitle='), 'core INFO title missing');
+    assert.ok(src.includes('onMove={(x, y)'), 'core joystick not wired');
+    assert.ok(src.includes('inp.touch.joyX = x') && src.includes('inp.touch.joyY = y'),
+      'core joystick does not write the scene touch vector');
+    assert.ok(src.includes('onJump={()'), 'core JUMP not wired');
+    assert.ok(src.includes('onCharacterPick={(id) => sceneRef.current?.setWalkerCharacter(id)}'),
+      'core character pick not wired to the scene walker');
+    assert.ok(src.includes('<OrbLabel>INTERACT</OrbLabel>'), 'INTERACT realm orb missing');
     assert.ok(src.includes('label="EXIT"'), 'exit orb missing');
     assert.ok(!src.includes('EXIT CITY') && !src.includes('EXIT TOWN')
       && !src.includes('EXIT BABEL'), 'rectangle exit button remains');
-    assert.ok(src.includes('bottomLift={controlsBottom}'), 'radio lift missing');
+    assert.ok(src.includes('controlsBottom + 76'), 'radio lift missing');
+    // Deleted per-page controls never sit beside the core.
+    assert.ok(!src.includes('<TouchControls'), 'old touch stick/buttons remain');
+    assert.ok(!src.includes('GtaInfoBlock') && !src.includes('useGtaInfoFade')
+      && !src.includes('GtaMissionOrbs'), 'old info/mission-orb pieces remain');
+    assert.ok(!src.includes("from '@/components/characters/CharacterPicker'"),
+      'page CharacterPicker remains beside the core picker');
   });
 
   test(`${key}: scene carries guard, ease-back, pose API`, () => {
@@ -85,9 +97,14 @@ for (const { page, scene, key } of PAGES) {
   });
 }
 
-test('hud treatment pieces: 7-second fade, plain circle orbs', () => {
+test('hud treatment pieces: plain circle orbs, dead exports deleted', () => {
   const src = read('lib/gta/hud.jsx');
-  assert.ok(src.includes('GTA_INFO_FADE_MS = 7000'));
+  assert.ok(src.includes('export function GtaOrb'), 'realm orb missing');
   assert.ok(src.includes("borderRadius: '50%'"));
   assert.ok(!src.includes('boxShadow'), 'orbs must not glow');
+  // Zero consumers after the universal-template conversion.
+  for (const dead of ['export function TouchControls', 'export function GtaInfoBlock',
+    'export function GtaMissionOrbs', 'export function useGtaInfoFade', 'GTA_INFO_FADE_MS']) {
+    assert.ok(!src.includes(dead), `${dead} should be deleted`);
+  }
 });

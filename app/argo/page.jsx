@@ -27,6 +27,8 @@ import { getLiquidGold } from '@/lib/argo-street';
 import StylizedGlobe from '@/components/argo/StylizedGlobe';
 import { FLEET, fleetByKey } from '@/components/argo/VehicleArchetypes';
 import TronRider from '@/components/nova/TronRider';
+import ControlsCore from '@/components/world/ControlsCore';
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { fx } from '@/lib/fx';
 import { HermesPanelTexture } from '@/components/hermes-ui/HermesUi';
 import {
@@ -418,80 +420,6 @@ function DescentHaze({ onSkip }) {
   );
 }
 
-function Joystick({ controlsRef, disabled }) {
-  const pad = useRef(null);
-  const knob = useRef(null);
-  const active = useRef(false);
-
-  const setKnob = (dx, dy) => {
-    if (knob.current) knob.current.style.transform = `translate(${dx * 34}px, ${dy * 34}px)`;
-  };
-
-  const handle = (e) => {
-    if (disabled || !pad.current) return;
-    const r = pad.current.getBoundingClientRect();
-    const cx = r.left + r.width / 2;
-    const cy = r.top + r.height / 2;
-    let dx = (e.clientX - cx) / (r.width / 2);
-    let dy = (e.clientY - cy) / (r.height / 2);
-    const m = Math.hypot(dx, dy);
-    if (m > 1) {
-      dx /= m;
-      dy /= m;
-    }
-    controlsRef.current.strafe = dx;
-    controlsRef.current.thrust = -dy;
-    setKnob(dx, dy);
-  };
-
-  const release = () => {
-    active.current = false;
-    controlsRef.current.strafe = 0;
-    controlsRef.current.thrust = 0;
-    setKnob(0, 0);
-  };
-
-  return (
-    <div
-      ref={pad}
-      onPointerDown={(e) => {
-        active.current = true;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        handle(e);
-      }}
-      onPointerMove={(e) => active.current && handle(e)}
-      onPointerUp={release}
-      onPointerCancel={release}
-      style={{
-        width: 128,
-        height: 128,
-        borderRadius: '50%',
-        border: '1px solid rgba(255,215,0,0.35)',
-        background: 'rgba(5,8,16,0.45)',
-        backdropFilter: 'blur(6px)',
-        position: 'relative',
-        touchAction: 'none',
-        opacity: disabled ? 0.4 : 1,
-      }}
-      aria-label="Drive joystick"
-    >
-      <div
-        ref={knob}
-        style={{
-          width: 52,
-          height: 52,
-          borderRadius: '50%',
-          background: 'radial-gradient(circle at 35% 30%, #ffe9a8, #c9a227)',
-          position: 'absolute',
-          left: 38,
-          top: 38,
-          boxShadow: '0 0 18px rgba(255,215,0,0.5)',
-        }}
-      />
-    </div>
-  );
-}
-
 function StreetHud({
   destName,
   gold,
@@ -538,57 +466,70 @@ function StreetHud({
         </div>
       </div>
 
-      <div style={{ position: 'absolute', top: 'max(3.5rem, calc(env(safe-area-inset-top) + 3rem))', right: 14, display: 'flex', gap: 8, zIndex: 10 }}>
-        <button onClick={onMode} style={hudBtn} aria-label="Switch drive mode">
-          {mode === 'ride' ? (<HIcon><BikeIcon size={14} />RIDE</HIcon>) : mode === 'fly' ? (<HIcon><WingIcon size={14} />FLY</HIcon>) : (<HIcon><StepsIcon size={14} />WALK</HIcon>)}
-        </button>
-        {!reduced && (
-          <button
-            onClick={onAutopilot}
-            style={{ ...hudBtn, borderColor: autopilot ? '#ffd700' : 'rgba(255,255,255,0.25)', color: autopilot ? '#ffd700' : '#f5f2ea' }}
-            aria-label="Toggle autopilot tour"
-          >
-            {autopilot ? (<HIcon><PauseIcon size={11} />TOUR</HIcon>) : (<HIcon><PlayIcon size={11} />TOUR</HIcon>)}
-          </button>
+      {/* Shared ControlsCore (Skyscraper template, Dec 21 2026):
+          street level is character 3D (walk / ride / fly), so the
+          fixed stick + INFO/REALM/GRAPPLE replace the bespoke drive
+          joystick and the rectangular top-right buttons. The orbit
+          fleet phase above keeps its own vehicle controls. Realm
+          orbs (mode / tour / orbit / rise / sink) ride as REALM
+          children. Autopilot still owns the rig: nonzero stick
+          input is ignored while it flies, release always zeroes. */}
+      <ControlsCore
+        world="argo"
+        accent="#ffd700"
+        onMove={(x, y) => {
+          if (autopilot && (x !== 0 || y !== 0)) return;
+          controlsRef.current.strafe = x;
+          controlsRef.current.thrust = y;
+        }}
+        infoTitle={`${destName.toUpperCase()} — STREET LEVEL`}
+        info={(
+          <>
+            <p style={{ margin: '6px 0' }}>
+              {mode === 'walk' ? 'On foot in the real city.' : mode === 'fly' ? 'Flying the street grid — RISE / SINK live in the REALM orb.' : 'Riding the tron bike — steering follows your look.'}
+            </p>
+            <p style={{ margin: '6px 0' }}>
+              WASD / arrows to move · drag right side to look · ride the gold ring portals to travel.
+              Mode, tour and orbit live inside the REALM orb.
+            </p>
+          </>
         )}
-        <button onClick={onExit} style={hudBtn} aria-label="Back to orbit">
-          <HIcon><OrbitIcon size={13} />ORBIT</HIcon>
-        </button>
-      </div>
-
-      <div style={{ position: 'absolute', left: 18, bottom: 96, zIndex: 10 }}>
-        <Joystick controlsRef={controlsRef} disabled={autopilot} />
-      </div>
-
-      {mode === 'fly' && (
-        <div style={{ position: 'absolute', right: 18, bottom: 96, display: 'flex', flexDirection: 'column', gap: 10, zIndex: 10 }}>
-          {[
-            { label: '▲', v: 1, Icon: ArrowUpIcon },
-            { label: '▼', v: -1, Icon: ArrowDownIcon },
-          ].map((b) => (
-            <button
-              key={b.label}
-              onPointerDown={() => { controlsRef.current.vertical = b.v; }}
+      >
+        <OrbButton accent="#ffd700" size={64} ariaLabel="Switch drive mode" onClick={onMode}>
+          {mode === 'ride' ? <BikeIcon size={16} /> : mode === 'fly' ? <WingIcon size={16} /> : <StepsIcon size={16} />}
+          <OrbLabel>{mode === 'ride' ? 'RIDE' : mode === 'fly' ? 'FLY' : 'WALK'}</OrbLabel>
+        </OrbButton>
+        {!reduced && (
+          <OrbButton accent="#ffd700" size={64} active={autopilot} ariaLabel="Toggle autopilot tour" aria-pressed={autopilot} onClick={onAutopilot}>
+            {autopilot ? <PauseIcon size={14} /> : <PlayIcon size={14} />}
+            <OrbLabel>TOUR</OrbLabel>
+          </OrbButton>
+        )}
+        <OrbButton accent="#ffd700" size={64} ariaLabel="Back to orbit" onClick={onExit}>
+          <OrbitIcon size={15} />
+          <OrbLabel>ORBIT</OrbLabel>
+        </OrbButton>
+        {mode === 'fly' && (
+          <>
+            <OrbButton accent="#ffd700" size={64} ariaLabel="Ascend"
+              onPointerDown={() => { controlsRef.current.vertical = 1; }}
               onPointerUp={() => { controlsRef.current.vertical = 0; }}
               onPointerLeave={() => { controlsRef.current.vertical = 0; }}
-              style={{ ...hudBtn, width: 56, height: 56, fontSize: 20, borderRadius: '50%' }}
-              aria-label={b.v > 0 ? 'Ascend' : 'Descend'}
-            >
-              <b.Icon size={18} />
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div
-        style={{
-          position: 'absolute', bottom: 24, left: '50%', transform: 'translateX(-50%)',
-          color: 'rgba(245,242,234,0.55)', fontSize: 12, letterSpacing: '0.08em',
-          zIndex: 10, textAlign: 'center', pointerEvents: 'none', whiteSpace: 'nowrap',
-        }}
-      >
-        WASD / arrows to move · drag right side to look · ride the gold ring portals to travel
-      </div>
+              onPointerCancel={() => { controlsRef.current.vertical = 0; }}>
+              <ArrowUpIcon size={16} />
+              <OrbLabel>RISE</OrbLabel>
+            </OrbButton>
+            <OrbButton accent="#ffd700" size={64} ariaLabel="Descend"
+              onPointerDown={() => { controlsRef.current.vertical = -1; }}
+              onPointerUp={() => { controlsRef.current.vertical = 0; }}
+              onPointerLeave={() => { controlsRef.current.vertical = 0; }}
+              onPointerCancel={() => { controlsRef.current.vertical = 0; }}>
+              <ArrowDownIcon size={16} />
+              <OrbLabel>SINK</OrbLabel>
+            </OrbButton>
+          </>
+        )}
+      </ControlsCore>
     </>
   );
 }

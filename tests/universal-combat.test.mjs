@@ -101,7 +101,8 @@ test('truman + babel district: pedestrian damage + ram + wanted + souls', () => 
     const page = read(pagePath);
     assert.ok(page.includes('controlsBottom + 76'), `${realm} cluster above touch row`);
     assert.ok(page.includes('pedestrian_hit'), `${realm} hit message`);
-    assert.ok(page.includes('!combat.combatOn && ('), `${realm} picker stands down in combat`);
+    assert.ok(page.includes('hideCharacterPicker={combat.combatOn}'),
+      `${realm} core picker stands down in combat`);
   }
   // Babel pedestrians are CGI-owned; the scene collects their
   // meshes by name/index so the downed hide, and targets through

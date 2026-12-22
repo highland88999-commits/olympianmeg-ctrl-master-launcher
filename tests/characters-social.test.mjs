@@ -233,11 +233,11 @@ const { createEmbodimentScene } = await import('../lib/characters/character-glb.
 // ==================================================================
 {
   const page = fs.readFileSync('app/skyscraper/page.jsx', 'utf8');
-  t('page mounts the shared CharacterPicker for the skyscraper surface',
-    page.includes("from '@/components/characters/CharacterPicker'")
-    && page.includes('surface="skyscraper"'));
+  t('universal ControlsCore mounts the shared CharacterPicker (same roster, surface=world)',
+    fs.readFileSync('components/world/ControlsCore.jsx', 'utf8').includes('surface={config.world}')
+    && !page.includes("from '@/components/characters/CharacterPicker'"));
   t('page state carries the picker report into the engine',
-    page.includes('onPick={setWalkerPick}')
+    page.includes('onCharacterPick={setWalkerPick}')
     && page.includes('walkerCharacterId={walkerPick}'));
 
   const eng = fs.readFileSync('app/skyscraper/components/NexusEngine.jsx', 'utf8');

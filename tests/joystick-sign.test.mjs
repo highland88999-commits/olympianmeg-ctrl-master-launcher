@@ -642,16 +642,20 @@ test('World Nexus: stick up walks forward, stick right strafes right', () => {
 // ---------- Argo street rig (verified correct, Wave 2 audit) ----------
 
 test('Argo: stick right turns right in fly, walk and ride', () => {
-  // The stick writes strafe = dx (right +), thrust = -dy (up +).
+  // The shared ControlsCore stick (WalkJoystick) reports x right +,
+  // y up +; the page writes strafe = x, thrust = y — same signs the
+  // bespoke drive joystick wrote (strafe = dx, thrust = -dy).
   // Fly/walk steer by yaw -= strafe: forward is (sin, cos), so a
   // yaw decrease swings the nose toward -X, which is screen-right
   // for the chase camera looking along (sin, cos). Ride steers the
   // camera yaw the same way (camYaw -= strafe * rate).
   const page = read('../app/argo/page.jsx');
-  assert.ok(page.includes('controlsRef.current.strafe = dx;'),
-    'argo stick strafe is +dx');
-  assert.ok(page.includes('controlsRef.current.thrust = -dy;'),
-    'argo stick thrust is -dy (up +)');
+  assert.ok(page.includes('<ControlsCore'), 'argo street level runs the shared core');
+  assert.ok(page.includes('controlsRef.current.strafe = x;'),
+    'argo stick strafe is +x (right +)');
+  assert.ok(page.includes('controlsRef.current.thrust = y;'),
+    'argo stick thrust is +y (up +)');
+  assert.ok(!page.includes('Drive joystick'), 'bespoke drive joystick deleted');
   const scene = read('../components/argo/StreetScene.jsx');
   assert.ok(scene.includes('r.yaw -= strafe * 1.6 * dt;'),
     'argo fly steers yaw -= strafe');

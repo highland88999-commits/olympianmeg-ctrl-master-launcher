@@ -1064,7 +1064,7 @@ export default function Mars2Page() {
             where the AXIS switch needs one line of teaching.
             Mars 2 has no backpack, no weapon and no merchant, so
             those core slots stay off — nothing invented. */}
-        <ControlsCore world="mars-2" accent={ACCENT} joystickBg={stickBg}
+        <ControlsCore world="mars-2" accent={ACCENT} joystickBg={stickBg} hideCharacterPicker
           topOffsetPx={MARS2_COMPASS_TOP_OFFSET_PX}
           onMove={mode === "orbit" ? undefined : onMarsMove}
           onJump={mode === "walk" && !rover.active ? () => { jumpRef.current = true; sfxUi("mars2-jump"); } : undefined}

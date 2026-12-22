@@ -3,7 +3,7 @@
 
 'use client';
 
-import { useRef, useEffect, useState, useCallback } from 'react';
+import { useRef, useEffect, useState } from 'react';
 
 export function WantedStars({ stars }) {
   return (
@@ -245,125 +245,15 @@ export function MissionTracker({ mission }) {
   );
 }
 
-// Touch controls: left joystick + right buttons.
-// bottomLift (px, default 20 = the original placement) raises both the
-// joystick and the buttons above the launcher's bottom chrome — Mega
-// City passes a radio-aware lift so the action button can never collide
-// with the Nexus Radio dock chip / collapsed bar (demo fix, 2026-10-15).
-// The safe-area inset is always added on top of the lift.
-export function TouchControls({ input, onAction, onCamDrag, visible, bottomLift = 20 }) {
-  // The stick binds ITSELF once rendered (Dec 20 phone verdict: the
-  // pages looked the element up in their mount effect, before
-  // isTouch flipped true and the stick existed — bindTouch never
-  // ran, dead stick in Truman / Mega City / Babel district).
-  const joyRef = useRef(null);
-  const camDragRef = useRef(onCamDrag);
-  camDragRef.current = onCamDrag;
-  useEffect(() => {
-    if (!visible || !input || !input.bindTouch || !joyRef.current) return undefined;
-    const bound = input.bindTouch(joyRef.current, (dx, dy) => {
-      if (camDragRef.current) camDragRef.current(dx, dy);
-    });
-    return () => bound.cleanup();
-  }, [visible, input]);
-  // Yield rule (house pattern): announce the bottom-right buttons so
-  // the Concourse master orb lifts clear while they are up.
-  useEffect(() => {
-    const announce = (v) => {
-      try { window.dispatchEvent(new CustomEvent('olympus:game-orbs', { detail: { visible: v, lift: 124 } })); } catch { /* bus is a courtesy */ }
-    };
-    announce(!!visible);
-    const t1 = setTimeout(() => announce(!!visible), 600);
-    const t2 = setTimeout(() => announce(!!visible), 1800);
-    return () => { clearTimeout(t1); clearTimeout(t2); announce(false); };
-  }, [visible]);
-  if (!visible) return null;
-  const lift = Number.isFinite(bottomLift) && bottomLift >= 0 ? bottomLift : 20;
-  const btn = {
-    width: 64, height: 64, borderRadius: '50%',
-    background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.3)',
-    color: '#fff', fontSize: 13, fontWeight: 700,
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    touchAction: 'none', userSelect: 'none',
-  };
-  return (
-    <>
-      {/* Joystick */}
-      <div
-        id="gta-joystick"
-        ref={joyRef}
-        role="application"
-        aria-label="Move stick"
-        style={{
-          position: 'absolute', left: 20,
-          bottom: `calc(${lift}px + env(safe-area-inset-bottom))`,
-          width: 120, height: 120, borderRadius: '50%',
-          background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.2)',
-          touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none',
-        }}
-      >
-        <div
-          data-gta-joy-knob="1"
-          style={{
-            position: 'absolute', left: '50%', top: '50%',
-            width: 52, height: 52, marginLeft: -26, marginTop: -26,
-            borderRadius: '50%', pointerEvents: 'none',
-            background: 'rgba(255,255,255,0.18)',
-            border: '1px solid rgba(255,255,255,0.45)',
-          }}
-        />
-      </div>
-      {/* Buttons */}
-      <div style={{
-        position: 'absolute', right: 20,
-        bottom: `calc(${lift}px + env(safe-area-inset-bottom))`,
-        display: 'flex', gap: 12,
-      }}>
-        <button
-          style={btn}
-          onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); if (input) { input.touch.jump = true; input.touch.handbrake = true; } }}
-          aria-label="Jump / handbrake"
-        ><span style={{ fontSize: 10, letterSpacing: 0.5 }}>JUMP</span></button>
-        <button
-          style={btn}
-          onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); if (input) input.touch.action = true; if (onAction) onAction(); }}
-          aria-label="Interact — enter / exit vehicle"
-        ><span style={{ fontSize: 9, letterSpacing: 0.3 }}>INTERACT</span></button>
-      </div>
-    </>
-  );
-}
-
 // ---------------------------------------------------------------------------
-// GTA treatment shell pieces (Merlin, Dec 12, 2026): plain circle orbs
-// only under the game screen (fullscreen top-right, no glowing orb
-// visuals), and the 7-second world info block — fades 7 s after load,
-// tap the INFO orb to bring it back, tap the block to fade it again.
-// Shared by Mega City / Truman / Babel district so the law cannot
-// drift per page.
+// GTA treatment shell piece (Merlin, Dec 12, 2026): plain circle orbs
+// only under the game screen, no glowing orb visuals. The old
+// TouchControls stick/buttons, 7-second info block/fade hook and
+// mission-orb row are deleted (Dec 21 2026 universal template):
+// ControlsCore owns joystick/JUMP/INFO/CHARACTER in Mega City,
+// Truman and Babel district, and mission orbs are GtaOrb children
+// inside its REALM panel.
 // ---------------------------------------------------------------------------
-
-/** World info block lifetime before it fades, ms (the 7-second rule). */
-export const GTA_INFO_FADE_MS = 7000;
-
-export function useGtaInfoFade() {
-  const [infoHidden, setInfoHidden] = useState(false);
-  const timerRef = useRef(null);
-  const arm = useCallback(() => {
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => setInfoHidden(true), GTA_INFO_FADE_MS);
-  }, []);
-  useEffect(() => {
-    arm();
-    return () => { if (timerRef.current) clearTimeout(timerRef.current); };
-  }, [arm]);
-  const restoreInfo = useCallback(() => { setInfoHidden(false); arm(); }, [arm]);
-  const hideInfo = useCallback(() => {
-    if (timerRef.current) clearTimeout(timerRef.current);
-    setInfoHidden(true);
-  }, []);
-  return { infoHidden, restoreInfo, hideInfo };
-}
 
 /** One plain circle orb control. Label inside, full name in aria. */
 export function GtaOrb({ label, sub, ariaLabel, onClick, disabled, accent = '#ffffff', style }) {
@@ -391,65 +281,5 @@ export function GtaOrb({ label, sub, ariaLabel, onClick, disabled, accent = '#ff
       <span>{label}</span>
       {sub ? <span style={{ fontSize: 9, fontWeight: 600, opacity: 0.75 }}>{sub}</span> : null}
     </button>
-  );
-}
-
-/** The 7-second world info block: title + how to play. Sits in the
- *  free band between the left HUD column and the right orb column,
- *  so it never overlaps another element. Tap it to fade it early. */
-export function GtaInfoBlock({ title, hint, hidden, onTap, accent = '#ffd700' }) {
-  return (
-    <button
-      type="button"
-      data-gta-info="1"
-      onClick={onTap}
-      aria-label={`${title} info — tap to hide`}
-      style={{
-        position: 'absolute', top: 16, left: 'calc(50% + 16px)',
-        transform: 'translateX(-50%)', zIndex: 15,
-        width: 'min(420px, calc(100vw - 240px))',
-        background: 'rgba(0,0,0,0.66)',
-        border: '1px solid rgba(255,255,255,0.18)',
-        borderRadius: 12, padding: '10px 14px', textAlign: 'center',
-        color: '#fff', cursor: 'pointer',
-        opacity: hidden ? 0 : 1,
-        pointerEvents: hidden ? 'none' : 'auto',
-        transition: 'opacity 600ms ease-out',
-      }}
-    >
-      <span style={{ display: 'block', color: accent, fontWeight: 900, fontSize: 15, letterSpacing: 2 }}>
-        {title}
-      </span>
-      <span style={{ display: 'block', fontSize: 12.5, marginTop: 4, lineHeight: 1.45 }}>
-        {hint}
-      </span>
-    </button>
-  );
-}
-
-/** Mission select as a row of plain circle orbs (full mission name
- *  and reward stay in the aria label + title). */
-export function GtaMissionOrbs({ missions, onStart, bottom, left = 16, accent = '#ffffff' }) {
-  const list = (missions || []).filter(m => m.state !== 'active');
-  if (!list.length) return null;
-  return (
-    <div style={{
-      position: 'absolute', left, zIndex: 10,
-      bottom: `calc(${bottom}px + env(safe-area-inset-bottom))`,
-      display: 'flex', gap: 10,
-    }}>
-      {list.map((m, i) => (
-        <GtaOrb
-          key={m.id}
-          label={m.state === 'complete' ? '✓' : `M${i + 1}`}
-          sub={`$${m.reward}`}
-          ariaLabel={`${m.state === 'complete' ? 'Complete: ' : 'Start mission: '}${m.title} — $${m.reward}`}
-          disabled={m.state === 'complete'}
-          accent={m.state === 'complete' ? '#4ade80' : accent}
-          onClick={() => onStart(m.id)}
-          style={{ width: 64, height: 64, minWidth: 64, minHeight: 64 }}
-        />
-      ))}
-    </div>
   );
 }

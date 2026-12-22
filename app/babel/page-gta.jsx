@@ -7,11 +7,17 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { createGTAScene } from './gta-scene';
-import { WantedStars, HealthBar, Minimap, Speedometer, MissionTracker, TouchControls,
-  GtaOrb, GtaInfoBlock, GtaMissionOrbs, useGtaInfoFade } from '@/lib/gta/hud';
+import { WantedStars, HealthBar, Minimap, Speedometer, MissionTracker,
+  GtaOrb } from '@/lib/gta/hud';
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
+// UNIVERSAL TEMPLATE (Merlin, Dec 21 2026): Skyscraper/ControlsCore
+// owns joystick, JUMP, INFO and the CHARACTER picker; this realm's
+// own orbs (INTERACT, missions, TOWER, EXIT) live inside REALM.
+// Old TouchControls stick/buttons, INFO/EXIT/TOWER orbs, info block
+// and page CharacterPicker are deleted, never kept beside the core.
+import ControlsCore from '@/components/world/ControlsCore';
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { useRadio } from '@/components/radio/RadioProvider';
-import CharacterPicker from '@/components/characters/CharacterPicker';
 // UNIVERSAL COMBAT (Merlin, Dec 15, 2026 19:43): ATTACK orb +
 // Enyo COD buttons on foot, hooked to the equipped weapon;
 // pedestrian + vehicle-ram damage live in the scene.
@@ -33,20 +39,12 @@ export default function BabelGTAPage() {
   const controlsBottom = isTouch ? touchLift : 20;
   const msgBottom = isTouch ? touchLift + 72 : 24;
   const missionsBottom = isTouch ? touchLift + 228 : 100;
-  const mainRef = useRef(null);
-  const info = useGtaInfoFade();
-  const toggleFullscreen = useCallback(() => {
-    try {
-      if (document.fullscreenElement) void document.exitFullscreen();
-      else if (mainRef.current) void mainRef.current.requestFullscreen();
-    } catch { /* fullscreen is a courtesy */ }
-  }, []);
 
   useEffect(() => {
     const touch = 'ontouchstart' in window;
     setIsTouch(touch);
     if (touch) {
-      setMsg('Welcome to BABEL. Left stick to walk, swipe to look — tap E to enter cars. The vault door waits at the tower base.');
+      setMsg('Welcome to BABEL. Left stick to walk, swipe to look — INTERACT inside the REALM orb enters cars. The vault door waits at the tower base.');
     }
     document.title = 'BABEL — GTA';
 
@@ -109,9 +107,8 @@ export default function BabelGTAPage() {
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
 
-    // Joystick binds itself inside TouchControls once rendered
-    // (the old getElementById here ran before isTouch flipped
-    // true and the stick existed — dead stick, Dec 20 verdict).
+    // Joystick is ControlsCore's WalkJoystick now; onMove writes
+    // the same scene.input.touch vector the old stick wrote.
 
     return () => {
       scene.destroy();
@@ -155,7 +152,7 @@ export default function BabelGTAPage() {
   });
 
   return (
-    <main ref={mainRef} style={{ position: 'fixed', inset: 0, background: '#000', overflow: 'hidden' }}>
+    <main style={{ position: 'fixed', inset: 0, background: '#000', overflow: 'hidden' }}>
       <canvas ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block', touchAction: 'none' }} />
 
       {/* HUD top-left: wanted + health + money */}
@@ -169,7 +166,7 @@ export default function BabelGTAPage() {
         <div style={{ color: '#d4a24e', fontWeight: 700, fontSize: 16 }}>${hud?.money || 0}</div>
       </div>
 
-      {/* Minimap top-right */}
+      {/* Minimap, right column below the INFO/REALM orbs */}
       <div style={{ position: 'absolute', top: 152, right: 16, zIndex: 10, pointerEvents: 'none' }}>
         {hud && (
           <Minimap
@@ -183,20 +180,9 @@ export default function BabelGTAPage() {
       </div>
 
       {/* Mission tracker */}
-      <div style={{ position: 'absolute', top: 226, left: 16, zIndex: 10, pointerEvents: 'none' }}>
+      <div style={{ position: 'absolute', top: 158, left: 16, zIndex: 10, pointerEvents: 'none' }}>
         <MissionTracker mission={hud?.mission} />
       </div>
-
-      {/* Character picker — walk as your character (Wave 1).
-          Stands down in combat so the combat row owns its pixels. */}
-      {!combat.combatOn && (
-      <CharacterPicker
-        surface="babel"
-        accent="#d4a24e"
-        style={{ top: 304, right: 16 }}
-        onPick={(id) => sceneRef.current?.setWalkerCharacter(id)}
-      />
-      )}
 
       {/* Speedometer (driving) */}
       {hud?.vehicle && (
@@ -215,7 +201,7 @@ export default function BabelGTAPage() {
           fontSize: 14, fontWeight: 700, letterSpacing: 1, textAlign: 'center',
           boxShadow: '0 0 24px rgba(212,162,78,0.3)',
         }}>
-          ◆ Press E to enter Miles&apos; vault
+          {isTouch ? '◆ Tap INTERACT in REALM to enter Miles\' vault' : '◆ Press E to enter Miles\' vault'}
         </div>
       )}
 
@@ -229,42 +215,63 @@ export default function BabelGTAPage() {
         {msg}
       </div>
 
-      {/* Missions: plain circle orbs */}
-      <GtaMissionOrbs missions={missions} onStart={startMission} bottom={missionsBottom} accent="#d4a24e" />
+      {/* Universal controls core: joystick, JUMP (= old JUMP/handbrake
+          button), INFO overlay, CHARACTER picker (onCharacterPick ->
+          the scene walker, same pick the deleted page picker made;
+          hideCharacterPicker keeps the old combat stand-down — the
+          picker stood down in combat so the combat row owns its
+          pixels). Realm orbs inside REALM: INTERACT (old touch
+          action button: cars + vault), mission orbs, TOWER, EXIT. */}
+      <ControlsCore world="babel-district" accent="#d4a24e"
+        infoTitle="Ω BABEL"
+        info={(
+          <p style={{ margin: '8px 0 0' }}>
+            {isTouch
+              ? 'The tower district. Left stick walks/drives, swipe looks. INTERACT (inside REALM) for cars and the vault. M orbs inside REALM start missions.'
+              : 'The tower district. WASD to walk or drive, drag to look — the camera eases back behind you. E enters cars and the vault door. Start a mission with the M orbs inside REALM.'}
+          </p>
+        )}
+        hideCharacterPicker={combat.combatOn}
+        onMove={(x, y) => {
+          const inp = sceneRef.current && sceneRef.current.input;
+          if (!inp) return;
+          inp.touch.joyX = x;
+          inp.touch.joyY = y; // core y is forward-positive, same as touch.joyY
+          inp.touch.active = x !== 0 || y !== 0;
+        }}
+        onJump={() => {
+          const inp = sceneRef.current && sceneRef.current.input;
+          if (inp && inp.touch) { inp.touch.jump = true; inp.touch.handbrake = true; }
+        }}
+        onCharacterPick={(id) => sceneRef.current?.setWalkerCharacter(id)}>
+        <OrbButton accent="#d4a24e" ariaLabel="Interact — enter / exit vehicle or vault"
+          onPointerDown={(e) => {
+            e.preventDefault(); e.stopPropagation();
+            const inp = sceneRef.current && sceneRef.current.input;
+            if (inp && inp.touch) inp.touch.action = true;
+          }}>
+          <OrbLabel>INTERACT</OrbLabel>
+        </OrbButton>
+        {(missions || []).filter((m) => m.state !== 'active').map((m, i) => (
+          <GtaOrb key={m.id}
+            label={m.state === 'complete' ? '✓' : `M${i + 1}`}
+            sub={`$${m.reward}`}
+            ariaLabel={`${m.state === 'complete' ? 'Complete: ' : 'Start mission: '}${m.title} — $${m.reward}`}
+            disabled={m.state === 'complete'}
+            accent={m.state === 'complete' ? '#4ade80' : '#d4a24e'}
+            onClick={() => startMission(m.id)}
+            style={{ width: 64, height: 64, minWidth: 64, minHeight: 64 }} />
+        ))}
+        <GtaOrb label="TOWER" sub="classic" ariaLabel="Classic tower view" accent="#d4a24e"
+          onClick={() => router.push('/babel')} />
+        <GtaOrb label="EXIT" ariaLabel="Exit Babel" accent="#d4a24e" onClick={() => router.push('/')} />
+      </ControlsCore>
 
-      {/* Treatment orbs: fullscreen top-right, INFO below it,
-          EXIT under the left HUD column — plain circles, no glow,
-          nothing overlaps (Dec 12). */}
-      
-      <GtaOrb label="INFO" ariaLabel="Show world info" onClick={info.restoreInfo}
-        style={{ position: 'absolute', top: 84, right: 16, zIndex: 30 }} />
-      <GtaOrb label="EXIT" ariaLabel="Exit Babel" accent="#d4a24e" onClick={() => router.push('/')}
-        style={{ position: 'absolute', top: 90, left: 16, zIndex: 30 }} />
-      <GtaOrb label="TOWER" sub="classic" ariaLabel="Classic tower view" accent="#d4a24e"
-        onClick={() => router.push('/babel')}
-        style={{ position: 'absolute', top: 158, left: 16, zIndex: 30 }} />
-      <GtaInfoBlock
-        title="Ω BABEL"
-        accent="#d4a24e"
-        hint={isTouch
-          ? 'The tower district. Left stick walks/drives, swipe looks. Tap E for cars and the vault. M orbs start missions.'
-          : 'The tower district. WASD to walk or drive, drag to look — the camera eases back behind you. E enters cars and the vault door. Start a mission with the M orbs.'}
-        hidden={info.infoHidden}
-        onTap={info.hideInfo}
-      />
-
-      {/* Touch controls */}
-      <TouchControls input={sceneRef.current?.input} visible={isTouch} bottomLift={controlsBottom}
-        onCamDrag={(dx, dy) => {
-          const sc = sceneRef.current; if (!sc) return;
-          sc.setCamYaw(sc.getCamYaw() - dx * 0.008);
-          if (dy) sc.setCamPitch(sc.getCamPitch() + dy * 0.004);
-        }} />
       {/* UNIVERSAL ATTACK orb + combat set — on foot, above the
           touch action row. */}
       {/* Floor 162: pre-touch controlsBottom is 20, which put ATTACK at 96 — exactly on the Concourse master orb (96-152). On touch the lift already clears it. */}
       {!(hud && hud.player && hud.player.inVehicle) && (
-        <AttackOrbCombat {...combatHudProps(combat, { bottom: Math.max(controlsBottom + 76, 162), right: 20 })} />
+        <AttackOrbCombat {...combatHudProps(combat, { bottom: Math.max(controlsBottom + 76, 162), right: 20 })} showJump={false} />
       )}
     </main>
   );

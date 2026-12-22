@@ -1,8 +1,9 @@
 // GTA joystick (Truman phone verdict, Dec 20 2026): the stick was
 // dead because pages bound it via getElementById in their mount
-// effect, before isTouch flipped true and TouchControls rendered
-// it. TouchControls now binds itself; bindTouch is Pointer Events
-// with capture + pointerId tracking (the working Mars pattern).
+// effect, before isTouch flipped true and the stick rendered.
+// Dec 21, 2026 universal template: the stick is ControlsCore's
+// WalkJoystick and pages write scene.input.touch via onMove; the
+// pure bindTouch vector law below still pins lib/gta/input.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -113,16 +114,18 @@ test('dead zone, radius clamp, blur/visibility loss resets', () => {
   assert.equal(el.count('pointerdown'), 0, 'cleanup unbinds');
 });
 
-test('pages no longer bind before the stick exists; TouchControls self-binds', () => {
+test('pages use the ControlsCore stick; old GTA stick deleted', () => {
   for (const p of ['app/truman/page.jsx', 'app/mega-city/page.jsx', 'app/babel/page-gta.jsx']) {
     const src = fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
     assert.doesNotMatch(src, /getElementById\('gta-joystick'\)/, p);
-    assert.match(src, /onCamDrag=\{\(dx, dy\)/, p);
+    assert.match(src, /<ControlsCore world=/, p);
+    assert.match(src, /onMove=\{\(x, y\)/, p);
+    assert.doesNotMatch(src, /<TouchControls/, p);
     assert.match(src, /e\.pointerId !== dragId/, `${p} drag-look pointerId guard`);
   }
   const hud = fs.readFileSync(new URL('../lib/gta/hud.jsx', import.meta.url), 'utf8');
-  assert.match(hud, /input\.bindTouch\(joyRef\.current/);
-  assert.match(hud, /data-gta-joy-knob/);
+  assert.doesNotMatch(hud, /export function TouchControls/);
+  assert.doesNotMatch(hud, /data-gta-joy-knob/);
   assert.doesNotMatch(hud, /onTouchStart/);
   const inp = fs.readFileSync(new URL('../lib/gta/input.js', import.meta.url), 'utf8');
   assert.match(inp, /setPointerCapture/);

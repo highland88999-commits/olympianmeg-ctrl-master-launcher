@@ -272,9 +272,9 @@ t('empty state = capsule', walkerShowing() === false && walkerShowing({}) === fa
 // ==================================================================
 {
   const worlds = [
-    { scene: 'app/mega-city/gta-scene.js', page: 'app/mega-city/page.jsx', surface: 'mega-city' },
-    { scene: 'app/truman/gta-scene.js', page: 'app/truman/page.jsx', surface: 'truman' },
-    { scene: 'app/babel/gta-scene.js', page: 'app/babel/page-gta.jsx', surface: 'babel' },
+    { scene: 'app/mega-city/gta-scene.js', page: 'app/mega-city/page.jsx', surface: 'mega-city', world: 'mega-city' },
+    { scene: 'app/truman/gta-scene.js', page: 'app/truman/page.jsx', surface: 'truman', world: 'truman' },
+    { scene: 'app/babel/gta-scene.js', page: 'app/babel/page-gta.jsx', surface: 'babel', world: 'babel-district' },
   ];
   for (const wd of worlds) {
     const sceneSrc = fs.readFileSync(new URL(`../${wd.scene}`, import.meta.url), 'utf8');
@@ -291,9 +291,10 @@ t('empty state = capsule', walkerShowing() === false && walkerShowing({}) === fa
       sceneSrc.includes('setWalkerCharacter(id) { walker.setCharacter(id); }'));
     t(`${wd.surface}: scene disposes the walker`,
       sceneSrc.includes('walker.dispose();'));
-    t(`${wd.surface}: page mounts the picker on the same surface key`,
-      pageSrc.includes(`surface="${wd.surface}"`)
-      && pageSrc.includes("from '@/components/characters/CharacterPicker'"));
+    t(`${wd.surface}: page mounts the picker via ControlsCore (Dec 21 template)`,
+      pageSrc.includes(`<ControlsCore world="${wd.world}"`)
+      && pageSrc.includes("from '@/components/world/ControlsCore'")
+      && !pageSrc.includes("from '@/components/characters/CharacterPicker'"));
     t(`${wd.surface}: page swaps the live walker on pick`,
       pageSrc.includes('sceneRef.current?.setWalkerCharacter(id)'));
     t(`${wd.surface}: the logic body is untouched (radius still 0.6)`,

@@ -13,7 +13,6 @@ import Telemetry from './components/Telemetry';
 import { MapProvider } from './components/MapContext';
 import AphroIcon from '@/components/aphrodite/icons';
 import { aphroPanel } from '@/components/aphrodite/ambience';
-import CharacterPicker from '@/components/characters/CharacterPicker';
 import ControlsCore from '@/components/world/ControlsCore';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import BackpackHud from '@/components/backpack/BackpackHud';
@@ -243,9 +242,10 @@ export default function OmegaTower() {
         const id = setInterval(tick, 500);
         return () => clearInterval(id);
     }, [currentFloor, isGhostMode]);
-    // WAVE 2: the walker's character pick (CharacterPicker reports
-    // the effective pick — surface override > profile character —
-    // and NexusEngine embodies it; undefined until the picker does).
+    // WAVE 2: the walker's character pick (the shared controls
+    // core's CHARACTER orb reports the effective pick — surface
+    // override > profile character — via onCharacterPick, and
+    // NexusEngine embodies it; undefined until the picker does).
     // Declared BEFORE the combat block: onFire and the combat-visual
     // effect dependency array read walkerPick during render — when
     // this declaration sat below them, the dep array hit the TDZ
@@ -465,8 +465,8 @@ export default function OmegaTower() {
     }, []);
 
     // Entry hint (camera+bike round): the hint now lives in the
-    // shared ControlsCore (5 s fade, no overlap with the
-    // CharacterPicker) — the old page-level pill overlapped it.
+    // shared ControlsCore (7 s fade) — the old page-level pill
+    // overlapped the left column.
 
     useEffect(() => {
         setIsMobile(/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent));
@@ -541,15 +541,14 @@ export default function OmegaTower() {
                 </div>
             )}
 
-            {/* WAVE 2: walk as your character — the pick defaults to
-                your profile character, then to Neo, the world's
-                main character; the wireframe capsule is the native
-                body when a model fails to load */}
             {/* Left column (Merlin Dec 21 exact HUD): MESSAGE with the
                 Omega seal wrap top, DIRECTORY above CHARACTER, same
-                56 size evenly spaced; NEXUS bottom-left. Right column:
-                PACK top (118), the rest resting cleanly between PACK
-                and JUMP bottom-right (bottom 24, right 14), no overlap. */}
+                56 size evenly spaced; NEXUS bottom-left. CHARACTER
+                itself now lives in the shared ControlsCore (the
+                universal template orb, left 14 / top 254) — no
+                page-level picker, no page-level JUMP orb. Right
+                column: PACK top (118), JUMP in the core's right
+                column, no overlap. */}
             {hasEntered && (
                 <div style={{ position: 'absolute', top: 118, left: 14, zIndex: 8000 }}>
                     <OrbButton accent="#d4af37" size={56} art={texturePath('omega-letter')}
@@ -559,34 +558,18 @@ export default function OmegaTower() {
                     </OrbButton>
                 </div>
             )}
-            {hasEntered && animState !== 'DRIVING' && (
-                <div style={{ position: 'absolute', bottom: 24, right: 14, zIndex: 8000 }}>
-                    <OrbButton fn="jump" accent="#00f0ff" size={56} ariaLabel="Jump"
-                        onPointerDown={() => { jumpRef.current = true; }}
-                        onClick={(e) => e.preventDefault()}>
-                        <OrbLabel>JUMP</OrbLabel>
-                    </OrbButton>
-                </div>
-            )}
-            {hasEntered && (
-                <CharacterPicker
-                    surface="skyscraper"
-                    accent="#00f0ff"
-                    variant="orb"
-                    onPick={setWalkerPick}
-                    style={{ top: '254px', left: '14px', zIndex: 8000 }}
-                />
-            )}
             
             {/* Page hint pill gone (camera+bike round): the
                 ControlsCore hint carries it now. */}
 
-            {/* Shared Universal Controls Core (camera+bike round):
-                fixed joystick bottom-left, JUMP orb, fullscreen orb
-                top-right, hint that fades after 5 s. The driving
-                orbs (DISMOUNT + GRID/FREE) ride as children,
-                bottom-centre at 150 px — clear of the fixed stick
-                (its top edge sits at bottom 138). */}
+            {/* Shared Universal Controls Core (the template every
+                character realm copies): fixed joystick bottom-left,
+                CHARACTER orb left column (top 254), JUMP in the
+                right column, INFO top-right. The pick defaults to
+                your profile character, then to Neo, the world's
+                main character; the wireframe capsule is the native
+                body when a model fails to load. Realm orbs (GHOST /
+                SKIP / driving OFF+GRID) ride as REALM children. */}
             {tunnelMode && (
                 <div role="status" style={{ position: 'absolute', top: '172px', left: '50%', transform: 'translateX(-50%)', zIndex: 8000, background: 'rgba(0,0,0,0.72)', border: '1px solid #00f0ff', borderRadius: 999, padding: '7px 16px', color: '#00f0ff', fontSize: 12, fontWeight: 'bold', letterSpacing: '2px', pointerEvents: 'none', whiteSpace: 'nowrap' }}>
                     TUNNEL · {tunnelMode === 'inside' ? 'INSIDE' : 'OUTSIDE'}
@@ -621,7 +604,8 @@ export default function OmegaTower() {
                     world="skyscraper"
                     accent="#00f0ff"
                     onMove={(x, y) => { joyRef.current = { x, y }; }}
-                    onJump={undefined}
+                    onJump={animState !== 'DRIVING' ? () => { jumpRef.current = true; } : undefined}
+                    onCharacterPick={setWalkerPick}
                     columnBottom={96}
                     viewMode={viewMode}
                     onToggleView={() => setViewMode((v) => toggleViewMode(v))}

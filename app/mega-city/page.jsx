@@ -6,11 +6,16 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { createGTAScene } from './gta-scene';
-import { WantedStars, HealthBar, Minimap, Speedometer, MissionTracker, TouchControls,
-  GtaOrb, GtaInfoBlock, GtaMissionOrbs, useGtaInfoFade } from '@/lib/gta/hud';
+import { WantedStars, HealthBar, Minimap, Speedometer, MissionTracker,
+  GtaOrb } from '@/lib/gta/hud';
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
-import CharacterPicker from '@/components/characters/CharacterPicker';
-import { MISSION_STATE } from '@/lib/gta/missions';
+// UNIVERSAL TEMPLATE (Merlin, Dec 21 2026): Skyscraper/ControlsCore
+// owns joystick, JUMP, INFO and the CHARACTER picker; this realm's
+// own orbs (INTERACT, missions, EXIT, horse) live inside REALM.
+// Old TouchControls stick/buttons, INFO/EXIT orbs, info block and
+// page CharacterPicker are deleted, never kept beside the core.
+import ControlsCore from '@/components/world/ControlsCore';
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { useRadio } from '@/components/radio/RadioProvider';
 // UNIVERSAL COMBAT (Merlin, Dec 15, 2026 19:43): ATTACK orb +
 // Enyo COD buttons on foot, hooked to the equipped weapon;
@@ -30,15 +35,6 @@ export default function MegaCityPage() {
   const [isTouch, setIsTouch] = useState(false);
   const isTouchRef = useRef(false);
   const [subwayRide, setSubwayRide] = useState(null); // riding overlay data
-  const mainRef = useRef(null);
-  const info = useGtaInfoFade();
-  const toggleFullscreen = useCallback(() => {
-    try {
-      if (document.fullscreenElement) void document.exitFullscreen();
-      else if (mainRef.current) void mainRef.current.requestFullscreen();
-    } catch { /* fullscreen is a courtesy */ }
-  }, []);
-
   // Mobile truth (demo fix, 2026-10-15): the launcher's Nexus Radio bar
   // owns the bottom edge of every screen (collapsed bar ≈ 90px, the
   // minimized dock chip ≈ 56px at bottom-right). On touch devices the
@@ -60,7 +56,7 @@ export default function MegaCityPage() {
     // (demo fix, 2026-10-15): touch first on touch devices, keyboard
     // on desktop — never WASD as the primary instruction on a phone.
     setMsg(touch
-      ? 'Welcome to Mega City. Left stick to walk, drag to look around — tap the E button to enter cars.'
+      ? 'Welcome to Mega City. Left stick to walk, drag to look around — INTERACT inside the REALM orb enters cars.'
       : 'Welcome to Mega City. WASD to walk, E to enter cars.');
     document.title = 'Mega City — GTA';
 
@@ -92,7 +88,7 @@ export default function MegaCityPage() {
           if (e.text) {
             // Touch truth: the on-screen action button is labelled E —
             // prompts name the tap, not a key press, on touch devices.
-            setMsg(isTouchRef.current ? e.text.replaceAll('Press E', 'Tap E') : e.text);
+            setMsg(isTouchRef.current ? e.text.replaceAll('Press E', 'Tap INTERACT in REALM') : e.text);
           }
         } else if (e.type === 'subway_enter') {
           setMsg(`Welcome to ${e.station} station. The train is coming.`);
@@ -140,9 +136,8 @@ export default function MegaCityPage() {
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
 
-    // Joystick binds itself inside TouchControls once rendered
-    // (the old getElementById here ran before isTouch flipped
-    // true and the stick existed — dead stick, Dec 20 verdict).
+    // Joystick is ControlsCore's WalkJoystick now; onMove writes
+    // the same scene.input.touch vector the old stick wrote.
 
     return () => {
       scene.destroy();
@@ -186,7 +181,7 @@ export default function MegaCityPage() {
   });
 
   return (
-    <main ref={mainRef} style={{ position: 'fixed', inset: 0, background: '#000', overflow: 'hidden' }}>
+    <main style={{ position: 'fixed', inset: 0, background: '#000', overflow: 'hidden' }}>
       <canvas ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block', touchAction: 'none' }} />
 
       {/* HUD top-left: wanted + health + money */}
@@ -217,17 +212,6 @@ export default function MegaCityPage() {
         <MissionTracker mission={hud?.mission} />
       </div>
 
-      {/* Character picker — walk as your character (Wave 1).
-          Stands down in combat so the combat row owns its pixels
-          at 390x660. */}
-      {!combat.combatOn && (
-      <CharacterPicker
-        surface="mega-city"
-        style={{ top: 304, right: 16 }}
-        onPick={(id) => sceneRef.current?.setWalkerCharacter(id)}
-      />
-      )}
-
       {/* Speedometer (driving) */}
       {hud?.vehicle && (
         <div style={{ position: 'absolute', bottom: `calc(${isTouch ? touchLift + 76 : 24}px + env(safe-area-inset-bottom))`, right: 24, zIndex: 10, pointerEvents: 'none' }}>
@@ -247,43 +231,61 @@ export default function MegaCityPage() {
         {msg}
       </div>
 
-      {/* Missions: plain circle orbs */}
-      {/* left 84 clears the fixed BASE orb (mid-left) at 390x660 */}
-      <GtaMissionOrbs missions={missions} onStart={startMission} bottom={missionsBottom} left={84} />
+      {/* Universal controls core: joystick, JUMP (= old JUMP/handbrake
+          button), INFO overlay, CHARACTER picker (onCharacterPick ->
+          the scene walker, same pick the deleted page picker made).
+          Realm orbs inside REALM: INTERACT (old touch action button:
+          cars + subway), mission orbs, EXIT, horse. */}
+      <ControlsCore world="mega-city" accent="#ffd700" hideCharacterPicker={combat.combatOn}
+        infoTitle="Ω MEGA CITY"
+        info={(
+          <p style={{ margin: '8px 0 0' }}>
+            {isTouch
+              ? 'Left stick walks/drives, swipe looks. INTERACT (inside REALM) for cars and subway. M orbs inside REALM start missions.'
+              : 'WASD to walk or drive, drag to look — the camera eases back behind you. E enters cars and the subway. Start a mission with the M orbs inside REALM.'}
+          </p>
+        )}
+        onMove={(x, y) => {
+          const inp = sceneRef.current && sceneRef.current.input;
+          if (!inp) return;
+          inp.touch.joyX = x;
+          inp.touch.joyY = y; // core y is forward-positive, same as touch.joyY
+          inp.touch.active = x !== 0 || y !== 0;
+        }}
+        onJump={() => {
+          const inp = sceneRef.current && sceneRef.current.input;
+          if (inp && inp.touch) { inp.touch.jump = true; inp.touch.handbrake = true; }
+        }}
+        onCharacterPick={(id) => sceneRef.current?.setWalkerCharacter(id)}>
+        <OrbButton accent="#ffd700" ariaLabel="Interact — enter / exit vehicle or subway"
+          onPointerDown={(e) => {
+            e.preventDefault(); e.stopPropagation();
+            const inp = sceneRef.current && sceneRef.current.input;
+            if (inp && inp.touch) inp.touch.action = true;
+          }}>
+          <OrbLabel>INTERACT</OrbLabel>
+        </OrbButton>
+        {(missions || []).filter((m) => m.state !== 'active').map((m, i) => (
+          <GtaOrb key={m.id}
+            label={m.state === 'complete' ? '✓' : `M${i + 1}`}
+            sub={`$${m.reward}`}
+            ariaLabel={`${m.state === 'complete' ? 'Complete: ' : 'Start mission: '}${m.title} — $${m.reward}`}
+            disabled={m.state === 'complete'}
+            accent={m.state === 'complete' ? '#4ade80' : '#ffffff'}
+            onClick={() => startMission(m.id)}
+            style={{ width: 64, height: 64, minWidth: 64, minHeight: 64 }} />
+        ))}
+        <GtaOrb label="EXIT" ariaLabel="Exit Mega City" onClick={() => router.push('/')} />
+        {!(hud && hud.player && hud.player.inVehicle) && !(hud && hud.subway) && (
+          <HorseOrbs horse={horse} accent="#f5b81e" />
+        )}
+      </ControlsCore>
 
-      {/* Treatment orbs: fullscreen top-right, INFO below it,
-          EXIT under the left HUD column — plain circles, no glow,
-          nothing overlaps (Dec 12). */}
-      
-      <GtaOrb label="INFO" ariaLabel="Show world info" onClick={info.restoreInfo}
-        style={{ position: 'absolute', top: 84, right: 16, zIndex: 30 }} />
-      <GtaOrb label="EXIT" ariaLabel="Exit Mega City" onClick={() => router.push('/')}
-        style={{ position: 'absolute', top: 90, left: 16, zIndex: 30 }} />
-      <GtaInfoBlock
-        title="Ω MEGA CITY"
-        hint={isTouch
-          ? 'Left stick walks/drives, swipe looks. Tap E for cars and subway. M orbs start missions.'
-          : 'WASD to walk or drive, drag to look — the camera eases back behind you. E enters cars and the subway. Start a mission with the M orbs.'}
-        hidden={info.infoHidden}
-        onTap={info.hideInfo}
-      />
-
-      {/* Touch controls — lifted clear of the radio chrome (see above) */}
-      <TouchControls input={sceneRef.current?.input} visible={isTouch} bottomLift={controlsBottom}
-        onCamDrag={(dx, dy) => {
-          const sc = sceneRef.current; if (!sc) return;
-          sc.setCamYaw(sc.getCamYaw() - dx * 0.008);
-          if (dy) sc.setCamPitch(sc.getCamPitch() + dy * 0.004);
-        }} />
       {/* UNIVERSAL ATTACK orb + combat set — on foot, above the
           touch action row. */}
       {/* Floor 162: pre-touch controlsBottom is 20, which put ATTACK at 96 — exactly on the Concourse master orb (96-152). On touch the lift already clears it. */}
       {!(hud && hud.player && hud.player.inVehicle) && (
-        <AttackOrbCombat {...combatHudProps(combat, { bottom: Math.max(controlsBottom + 76, 162), right: 20 })} />
-      )}
-      {!(hud && hud.player && hud.player.inVehicle) && !(hud && hud.subway) && (
-        <HorseOrbs horse={horse} accent="#f5b81e"
-          style={{ left: 20, bottom: `calc(${controlsBottom + 176}px + env(safe-area-inset-bottom))` }} />
+        <AttackOrbCombat {...combatHudProps(combat, { bottom: Math.max(controlsBottom + 76, 162), right: 20 })} showJump={false} />
       )}
 
       {/* Subway riding overlay */}
@@ -307,7 +309,7 @@ export default function MegaCityPage() {
           </div>
           <div style={{ color: 'rgba(255,255,255,0.65)', fontSize: 13, marginTop: 4 }}>
             {subwayRide.mode === 'dwell'
-              ? (isTouch ? 'Doors open — tap E to step off' : 'Doors open — press E to step off')
+              ? (isTouch ? 'Doors open — tap INTERACT in REALM to step off' : 'Doors open — press E to step off')
               : 'Riding underground — sit tight'}
           </div>
         </div>
