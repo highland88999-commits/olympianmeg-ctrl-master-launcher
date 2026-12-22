@@ -2228,7 +2228,7 @@ export default function NexusEngine({
                      <group ref={stowedWeaponRef} visible={false}>
                          <WeaponModel />
                      </group>
-                     <group ref={drawnWeaponRef} visible={false} position={[0.48, 1.05, -0.35]} rotation={[1.2, 0, 0]}>
+                     <group ref={drawnWeaponRef} visible={false} position={[0.48, 1.05, -0.35]} rotation={[-0.18, 0, -0.12]}>
                          <WeaponModel drawn />
                      </group>
                   </group>

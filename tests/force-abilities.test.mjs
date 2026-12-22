@@ -1,0 +1,10 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import {saberThrowAt,saberThrowHits,forcePushTargets,forceGripAt,forceProfileStamp} from '../lib/combat/force-abilities.js';
+import {WEAPON_MOUNT,WEAPON_SHEATHE} from '../lib/weapons/cgi.js';
+test('throw 200m CCW returns pass-through',()=>{const a=saberThrowAt({ageS:5});assert.equal(a.distanceM,200);assert.ok(a.spinRad<0);assert.equal(saberThrowAt({ageS:10}).done,true);
+ assert.equal(saberThrowHits({targets:[{position:[0,0,50]},{position:[0,0,190]},{position:[9,0,50]}]}).length,2);});
+test('push max five front',()=>{const ts=Array.from({length:8},(_,i)=>({position:[0,0,i+1]}));assert.equal(forcePushTargets({targets:ts}).length,5);});
+test('grip lifts chokes damage',()=>{const g=forceGripAt({ageMs:1500,baseDamage:20});assert.ok(g.liftM>1.5);assert.ok(g.damage>0);assert.equal(forceGripAt({ageMs:3000}).done,true);});
+test('grip orientation tips up',()=>{for(const c of['blade','saber','spear','blunt'])assert.ok(WEAPON_MOUNT[c].rot[0]<0.3,c);
+ assert.ok(WEAPON_SHEATHE.blade.rot[0]<-2);assert.ok(WEAPON_SHEATHE.firearm.at[2]<=0);});
+test('profile stamps',()=>{assert.equal(forceProfileStamp({},'throw').range,200);assert.equal(forceProfileStamp({},'push').maxTargets,5);});

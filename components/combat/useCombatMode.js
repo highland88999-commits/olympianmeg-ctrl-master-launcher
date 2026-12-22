@@ -43,6 +43,7 @@ import { permanentAttackMultiplier, useVitals } from '@/lib/vitals/store';
 import { isSwordClass, swordFormFor } from '@/lib/combat/sword-forms';
 import { weaponClassFor, weaponFormFor } from '@/lib/combat/weapon-forms';
 import { reportContactHole } from '@/lib/combat/contact-holes';
+import { forceProfileStamp } from '@/lib/combat/force-abilities';
 import { attunementSummary } from '@/lib/combat/elemental-attunement';
 import {
   currentAttunementMultiplier, getElementalAttunement, useElementalAttunement,
@@ -361,6 +362,7 @@ let result = null;
       let fireProfile = saberScaledProfile(liveProfile, {
         scale: a.damageScale, rangeM: a.rangeM, coneRad: a.coneRad, kind: a.kind,
       });
+      fireProfile = forceProfileStamp(fireProfile, a.kind);
       // Powerup parity: abilities carry the same capped
       // multiplier as FIRE (damage-law audit Dec 20).
       const puMult = Math.min(POWERUP_MULT_CAP, damageMultiplier(getPowerups()));
