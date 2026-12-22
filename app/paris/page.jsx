@@ -75,35 +75,9 @@ export default function ParisPage() {
     const next = mode === 'walk' ? 'fly' : 'walk';
     setMode(next); modeRef.current = next;
   };
-  return (
-    <main style={{ position: 'fixed', inset: 0, background: '#0d1016', overflow: 'hidden',
-      fontFamily: 'system-ui, sans-serif', color: '#f2ead8' }}>
-      <ParisScene inputRef={inputRef} modeRef={modeRef} combatRef={combat.combatRef}
-        horseRef={horse.horseRef} transitRef={transitRef} skyRef={skyRef}
-        registerFire={registerFire} />
-      <header style={{ position: 'absolute', top: 'calc(env(safe-area-inset-top,0px) + 14px)', left: 16,
-        maxWidth: 'calc(100vw - 170px)', pointerEvents: 'none', zIndex: 5,
-        padding: '10px 14px', borderRadius: 14,
-        backgroundImage: `linear-gradient(rgba(10,10,18,0.42), rgba(10,10,18,0.55)), url(${wrapUrl('hero')})`,
-        backgroundSize: 'cover', backgroundPosition: 'center',
-        textShadow: '0 1px 8px rgba(0,0,0,0.85)' }}>
-        <div style={{ fontSize: 11, letterSpacing: 4, color: ACCENT }}>OLYMPUS // EARTH 1</div>
-        <h1 style={{ margin: '4px 0 2px', fontSize: 'clamp(1.4rem,6vw,2.3rem)', letterSpacing: 6, fontWeight: 800 }}>
-          PARIS
-        </h1>
-        <div style={{ fontSize: 12 }}>Place de la Concorde · the guillotine plaza</div>
-      </header>
-      
-      <OrbButton fn="info" accent={ACCENT} active={infoOpen} ariaLabel="Toggle info"
-        onClick={() => { setInfoOpen((v) => !v); if (!infoOpen) armFade(); }}
-        style={{ position: 'absolute', right: 76, top: 'calc(env(safe-area-inset-top,0px) + 14px)', zIndex: 6 }}>
-        <OrbLabel>INFO</OrbLabel>
-      </OrbButton>
-      {infoOpen && (
+  const infoContent = (
         <section aria-label="Paris information" style={{
-          position: 'absolute', left: 12, top: 'calc(env(safe-area-inset-top,0px) + 104px)',
-          width: 'min(330px, calc(100vw - 24px))', maxHeight: 'min(400px, calc(100dvh - 480px))',
-          overflowY: 'auto', zIndex: 5, borderRadius: 16, border: `1px solid ${ACCENT}`,
+          borderRadius: 16, border: `1px solid ${ACCENT}`,
           padding: '14px 16px', fontSize: 13.5, lineHeight: 1.55,
           backgroundImage: `linear-gradient(rgba(10,10,14,0.88), rgba(10,10,14,0.92)), url(${wrapUrl(infoPage === 'map' ? 'metroMapPanel' : 'infoPanel')})`,
           backgroundSize: 'cover', backgroundPosition: 'center' }}>
@@ -207,9 +181,15 @@ export default function ParisPage() {
             </>
           )}
         </section>
-      )}
+      );
+  return (
+    <main style={{ position: 'fixed', inset: 0, background: '#0d1016', overflow: 'hidden',
+      fontFamily: 'system-ui, sans-serif', color: '#f2ead8' }}>
+      <ParisScene inputRef={inputRef} modeRef={modeRef} combatRef={combat.combatRef}
+        horseRef={horse.horseRef} transitRef={transitRef} skyRef={skyRef}
+        registerFire={registerFire} />
       <div style={{ position: 'absolute', left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 104px)', zIndex: 6 }}>
-        <ControlsCore world="paris" accent={ACCENT} joystickBg={wrapUrl('joystickBase')} onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }}>
+        <ControlsCore world="paris" info={infoContent} infoTitle="PARIS" accent={ACCENT} joystickBg={wrapUrl('joystickBase')} onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }}>
           {(!combat.combatOn || (transitState && transitState.canLift
             && !(transitState.canBoard || transitState.canExit))) ? (<>
           {!combat.combatOn && (
@@ -248,12 +228,6 @@ export default function ParisPage() {
             </OrbButton>
           </>)}
           </>) : null}
-        </ControlsCore>
-      </div>
-      {/* Mode column stands down in combat (mega-city pattern): the
-          combat cluster anchored at bottom 162 spans up to ~378 and
-          would sit on this column (bottom 236+). Leaving combat via
-          the ATTACK toggle-out brings the column back. */}
       {!combat.combatOn && (
       <div style={{ position: 'absolute', right: 10, bottom: 'calc(env(safe-area-inset-bottom,0px) + 236px)',
         display: 'flex', flexDirection: 'column', gap: 10, zIndex: 6 }}>
@@ -289,6 +263,10 @@ export default function ParisPage() {
           <OrbLabel>{transitState.canExit ? 'EXIT' : 'BOARD'}</OrbLabel>
         </OrbButton>
       )}
+      <HorseOrbs horse={horse} accent={ACCENT}
+        style={{ left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 238px)' }} />
+        </ControlsCore>
+      </div>
       {transitState?.vehicle?.notice && (
         <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)',
           bottom: 'calc(env(safe-area-inset-bottom,0px) + 240px)', zIndex: 6,
@@ -305,8 +283,6 @@ export default function ParisPage() {
         <VehicleSpawnPanel accent={ACCENT}
           onPick={(id) => { transitRef.current.action = `spawn:${id}`; setSpawnOpen(false); }} />
       )}
-      <HorseOrbs horse={horse} accent={ACCENT}
-        style={{ left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 238px)' }} />
       {/* bottom 162: 104 sat on the Concourse master orb (96-152). */}
       <AttackOrbCombat {...combatHudProps(combat, { bottom: 162, right: 16 })} />
     </main>

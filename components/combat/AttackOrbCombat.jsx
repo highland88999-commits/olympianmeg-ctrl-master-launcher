@@ -167,31 +167,7 @@ export default function AttackOrbCombat({
         </OrbButton>
       ))}
 
-      {/* Left FIRE — CoD while ADS: the left index fires while the
-          right thumb drag-aims. Faded in only while aiming, always
-          mounted so it never unmounts mid-touch. Sits below the
-          backpack dock (Enyo's top 26% would cover it here). */}
-      <div
-        style={{
-          position: 'absolute', left: 86, bottom: 96, zIndex: 30,
-          opacity: aiming ? 1 : 0,
-          pointerEvents: aiming ? 'auto' : 'none',
-          transition: 'opacity 140ms ease',
-        }}
-      >
-        <OrbButton
-          ariaLabel="Fire (left)"
-          accent={RED}
-          size={64}
-          onPointerDown={onFireDown}
-          onPointerUp={onFireUp}
-          onPointerCancel={onFireUp}
-          onClick={(e) => e.preventDefault()}
-        >
-          <span style={{ fontSize: 12 }}>FIRE</span>
-        </OrbButton>
-      </div>
-
+      {/* One FIRE only (Merlin Dec 21): no duplicate left FIRE. */}
       {/* AIM — tap-toggle ADS (Enyo law): press engages at once,
           release flips the latch; tap again to leave ADS. */}
       <OrbButton

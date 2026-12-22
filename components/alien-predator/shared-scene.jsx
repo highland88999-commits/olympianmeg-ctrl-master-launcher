@@ -13,6 +13,7 @@ import { attachGlbFighter } from '@/lib/kombat/glb-fighter';
 import { alienPredatorWrapFor } from '@/lib/alien-predator/wraps';
 import { motionFor, portalGlow } from '@/lib/alien-predator/hunt';
 import { swordPose } from '@/lib/combat/sword-forms';
+import { applyProjectileWrap } from '@/lib/combat/projectile-wraps';
 import {
   saberBladeMetres, saberBodyById, saberCrystalById, saberDesignOrDefault,
   saberGripById, saberIgnitionEase,
@@ -660,6 +661,7 @@ export function CombatEffects({ gameRef }) {
       beam.scale.set(beamR, beamLen, beamR);
       beam.material.color.set(colour);
       beam.material.opacity = 0.95 * fade;
+      applyProjectileWrap(THREE, beam.material, fx.weaponClass || fx.kind);
       // Projectile head / arrow / bolt tip.
       head.visible = !melee;
       head.position.copy(temps.head);
@@ -668,6 +670,7 @@ export function CombatEffects({ gameRef }) {
       head.scale.setScalar(headR * (1 + progress * 0.6));
       head.material.color.set(colour);
       head.material.opacity = fade;
+      applyProjectileWrap(THREE, head.material, fx.weaponClass || fx.kind);
       // Melee slash arc, sweeping across the view.
       slash.visible = melee;
       if (melee) {
@@ -679,6 +682,7 @@ export function CombatEffects({ gameRef }) {
           * (fx.bladeLength ? fx.bladeLength / 1.02 : 1));
         slash.material.color.set(colour);
         slash.material.opacity = 0.95 * fade;
+        applyProjectileWrap(THREE, slash.material, fx.weaponClass || 'blade');
       }
       // Landed-hit burst on the target.
       burst.visible = !!fx.hit && travel >= 1;

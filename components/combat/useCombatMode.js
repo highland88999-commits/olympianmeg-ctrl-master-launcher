@@ -41,6 +41,7 @@ import { damageMultiplier } from '@/lib/powerups/powerups';
 import { POWERUP_MULT_CAP } from '@/lib/combat/damage-law';
 import { permanentAttackMultiplier, useVitals } from '@/lib/vitals/store';
 import { isSwordClass, swordFormFor } from '@/lib/combat/sword-forms';
+import { weaponClassFor, weaponFormFor } from '@/lib/combat/weapon-forms';
 
 export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}) {
   const backpackRecord = useBackpack();
@@ -98,6 +99,8 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}
     const isSaber = !!(liveEntry && liveEntry.meta && isSwordClass(liveEntry.meta.weaponClass));
     let saberSnap = null;
     c.player.swordGuarding = isSaber && !!c.aim.aiming;
+    c.player.weaponGuarding = !!c.aim.aiming;
+    c.player.weaponClass = weaponClassFor(liveEntry);
     if (isSaber) {
       settleSaber(c.saber, now);
       saberGuardTick(c.saber, !!c.aim.aiming, now);
@@ -177,6 +180,12 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}
       const permMult = permanentAttackMultiplier();
       const totalMult = puMult * permMult;
       if (totalMult !== 1 && fireProfile.damage) fireProfile = { ...fireProfile, damage: fireProfile.damage * totalMult };
+c.swingAtMs = now;
+      c.player.weaponSwingAt = c.time;
+      c.player.weaponClass = weaponClassFor(liveEntry);
+      c.player.weaponForm = fireProfile.swordForm || weaponFormFor(c.player.weaponClass, c.aim.aiming ? 'guard' : 'light', c.weaponStep || 0);
+      c.weaponStep = (c.weaponStep || 0) + 1;
+      fireProfile.weaponForm = c.player.weaponForm;
 let result = null;
     try {
       result = onFireRef.current ? onFireRef.current(fireProfile, c.aim.aiming, liveEntry) : null;

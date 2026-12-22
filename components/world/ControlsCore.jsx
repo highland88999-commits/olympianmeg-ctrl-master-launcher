@@ -330,9 +330,9 @@ export default function ControlsCore({
       {infoOpen && (
         <section aria-label="Realm information"
           style={{
-            position: 'absolute', left: 12, top: 84 + topOffsetPx, zIndex: 11,
+            position: 'absolute', left: 12, top: 118 + topOffsetPx, zIndex: 11,
             width: 'min(360px, calc(100% - 110px))',
-            maxHeight: 'calc(100dvh - 200px)', overflowY: 'auto',
+            maxHeight: 'calc(100dvh - 240px)', overflowY: 'auto',
             background: 'rgba(2,12,20,0.92)', border: `1px solid ${config.accent}`,
             borderRadius: 14, padding: '12px 14px', fontSize: 13, lineHeight: 1.55,
             color: '#eef2f6', pointerEvents: 'auto',
