@@ -9,6 +9,7 @@
 // this file owns three.js, animation, AI and round flow.
 
 import * as THREE from 'three';
+import { buildGoldBulletMesh } from '../../lib/combat/projectile-wraps.js';
 import { buildFighterRig, poseRig, updateEffects } from '../../lib/kombat/rig.js';
 import { getFighter } from '../../lib/kombat/roster.js';
 import { VISUALS } from '../../lib/kombat/visuals.js';
@@ -532,20 +533,22 @@ export function createBrawlEngine(canvas, config) {
   const projGeo = new THREE.SphereGeometry(0.17, 12, 10);
   function spawnProjectile(att, spec) {
     forwardOf(att, _v1);
-    const mat = new THREE.MeshBasicMaterial({ color: KIND_FX.projectile.color });
-    const mesh = new THREE.Mesh(projGeo, mat);
+    const gun = /gun|rifle|pistol|shotgun|minigun|blaster|bolter|carbine|sidearm/i.test(spec?.name || '');
+    const mesh = gun ? buildGoldBulletMesh(THREE, { radius: 0.055, length: 0.62 })
+      : new THREE.Mesh(projGeo, new THREE.MeshBasicMaterial({ color: KIND_FX.projectile.color }));
+    if (gun) mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), new THREE.Vector3(_v1.x,0,_v1.z).normalize());
     mesh.position.set(att.pos.x + _v1.x * 0.8, 1.3, att.pos.z + _v1.z * 0.8);
     scene.add(mesh);
     projectiles.push({
       mesh, owner: att, spec, life: 2.2,
-      dirX: _v1.x, dirZ: _v1.z, speed: 10.5,
+      dirX: _v1.x, dirZ: _v1.z, speed: gun ? 22 : 10.5, gun,
     });
     bursts.spawn(mesh.position, KIND_FX.projectile.color, 10, 2.5, 0.35, 0.1);
   }
   function clearProjectiles() {
     for (const p of projectiles) {
       scene.remove(p.mesh);
-      p.mesh.material.dispose();
+      p.mesh.material.dispose(); if (p.gun) p.mesh.geometry.dispose();
     }
     projectiles.length = 0;
   }
@@ -570,7 +573,7 @@ export function createBrawlEngine(canvas, config) {
       }
       if (consumed) {
         scene.remove(p.mesh);
-        p.mesh.material.dispose();
+        p.mesh.material.dispose(); if (p.gun) p.mesh.geometry.dispose();
         projectiles.splice(i, 1);
       }
     }

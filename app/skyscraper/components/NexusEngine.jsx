@@ -31,6 +31,7 @@ import { vitalsDamage } from '@/lib/vitals/bridge';
 import { demogorgonStep, DEMOGORGON_HEIGHT_M, DEMOGORGON_STRIKE_DAMAGE } from '@/lib/combat/demogorgon-sentry';
 import { elevatorScenePhase, ELEVATOR_STAND_POS, ELEVATOR_INSIDE_POS, ELEVATOR_SCENE_TIMEOUT_MS } from '@/lib/skyscraper/elevator';
 import { stowPoseFor } from '@/lib/combat/martial-arts';
+import { applyProjectileWrap } from '@/lib/combat/projectile-wraps';
 import { dualWieldPose, yodaStaffPose, isYoda } from '@/lib/combat/dual-wield';
 import { hallPortals } from '@/lib/skyscraper/tower-halls';
 import { companionFormationTarget, companionRenderLengthM, companionKeepOutM, babyModelPath, canonicalCompanionSpecies } from '@/lib/earth2/breeding';
@@ -2395,6 +2396,13 @@ export default function NexusEngine({
                             rotation={[0, Math.atan2(fx.to[0] - fx.from[0], fx.to[2] - fx.from[2]), Math.PI / 2]}>
                             <cylinderGeometry args={[fx.boom ? 0.09 : 0.045, fx.boom ? 0.09 : 0.045, Math.hypot(fx.to[0] - fx.from[0], fx.to[1] - fx.from[1], fx.to[2] - fx.from[2]), 8]} />
                             <meshBasicMaterial color={fx.color || '#ffd76a'} transparent opacity={0.9} />
+                        </mesh>
+                    )}
+                    {fx.bullet && fx.from && fx.to && (
+                        <mesh position={[fx.to[0] - (fx.to[0]-fx.from[0]) * 0.02, fx.to[1] - (fx.to[1]-fx.from[1]) * 0.02, fx.to[2] - (fx.to[2]-fx.from[2]) * 0.02]}
+                            rotation={[0, Math.atan2(fx.to[0] - fx.from[0], fx.to[2] - fx.from[2]), Math.PI / 2]}>
+                            <cylinderGeometry args={[0.045, 0.045, 0.55, 12]} />
+                            <meshStandardMaterial color="#ffffff" metalness={1} roughness={0.08} onUpdate={(m) => applyProjectileWrap(THREE, m, 'bullet')} />
                         </mesh>
                     )}
                     {fx.to && (

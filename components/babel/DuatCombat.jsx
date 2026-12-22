@@ -1,5 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { applyProjectileWrap } from '@/lib/combat/projectile-wraps';
 import { useFrame, useThree } from '@react-three/fiber';
 import { WEAPONS } from '@/lib/babel/duat-arena';
 import { elementSpec, attackerBearing } from '@/lib/babel/duat-elements';
@@ -166,6 +168,19 @@ export default function DuatCombat({ gameRef, inputRef, walkMode }) {
         }
       }
       if (best) applyDamage(g, best, W.damage);
+      // Blaster is a gun: visible reflective gold bullet flies the
+      // hitscan path (visual only — damage already landed above).
+      const proj = pool.current.pop() || {};
+      proj.id = nextId.current++; proj.friendly = true; proj.weapon = w; proj.kind = w;
+      proj.visualOnly = true;
+      proj.pos = { x: inp.pos.x + fx * 1.0, y: 1.6, z: inp.pos.z + fz * 1.0 };
+      proj.vel = { x: fx * 90, z: fz * 90 };
+      proj.damage = 0; proj.element = null; proj.born = performance.now();
+      proj.radius = 0.5; proj.aoe = 0;
+      proj.life = (best ? bestD : W.range) / 90;
+      if (!Array.isArray(g.projectiles)) g.projectiles = [];
+      if (g.projectiles.length >= MAX_PROJECTILES) { const old = g.projectiles.shift(); if (old) pool.current.push(old); }
+      g.projectiles.push(proj);
     } else if (W.kind === 'projectile') {
       // Bow / staff: spawn a world-space projectile from local
       // (fwd 1.0, y 1.6, right 0), velocity = facing × speed.
@@ -174,6 +189,7 @@ export default function DuatCombat({ gameRef, inputRef, walkMode }) {
       proj.friendly = true;
       proj.weapon = w;
       proj.kind = w;
+      proj.visualOnly = false;
       proj.pos = { x: inp.pos.x + fx * 1.0, y: 1.6, z: inp.pos.z + fz * 1.0 };
       proj.vel = { x: fx * W.speed, z: fz * W.speed };
       proj.damage = W.damage;
@@ -332,7 +348,7 @@ export default function DuatCombat({ gameRef, inputRef, walkMode }) {
         pr.pos.x += pr.vel.x * dt;
         pr.pos.z += pr.vel.z * dt;
         let hit = null;
-        if (pr.life > 0) {
+        if (pr.life > 0 && !pr.visualOnly) {
           for (const e of enemies) {
             if (e.state === 'rising' || e.state === 'dying') continue;
             const d = Math.hypot(e.pos.x - pr.pos.x, e.pos.z - pr.pos.z);
@@ -343,7 +359,7 @@ export default function DuatCombat({ gameRef, inputRef, walkMode }) {
           }
         }
         if (hit || pr.life <= 0) {
-          impacts.current.push({ x: pr.pos.x, z: pr.pos.z, t: 0, element: pr.element });
+          if (!pr.visualOnly) impacts.current.push({ x: pr.pos.x, z: pr.pos.z, t: 0, element: pr.element });
           if (impacts.current.length > 12) impacts.current.shift();
           if (hit) {
             applyDamage(g, hit, pr.damage);
@@ -383,9 +399,14 @@ export default function DuatCombat({ gameRef, inputRef, walkMode }) {
         grp.rotation.y = Math.atan2(-pr.vel.x, -pr.vel.z);
         const spec = pr.element ? elementSpec(pr.element) : null;
         const core = grp.children[0], halo = grp.children[1];
+        const slug = grp.children[5];
+        const gun = pr.kind === 'blaster';
+        if (slug) slug.visible = gun;
+        if (core) core.visible = !gun;
+        if (halo) halo.visible = !gun;
         if (core) { core.material.color.set(spec ? spec.core : '#d8cfae'); core.material.emissive.set(spec ? spec.core : '#8a7a4a'); }
         if (halo) { halo.material.color.set(spec ? spec.glow : '#d8cfae'); const sc = 1 + Math.sin(state.clock.elapsedTime*18+i)*0.18; halo.scale.set(sc,sc,sc); }
-        for (let a = 2; a < grp.children.length; a++) { const arc = grp.children[a]; arc.visible = !!spec; arc.rotation.z = state.clock.elapsedTime*9 + a*2.1; arc.rotation.x = a*1.3; if (spec) arc.material.color.set(spec.arc); }
+        for (let a = 2; a < 5; a++) { const arc = grp.children[a]; arc.visible = a === 4 ? !gun : (!!spec && !gun); arc.rotation.z = state.clock.elapsedTime*9 + a*2.1; arc.rotation.x = a*1.3; if (spec) arc.material.color.set(spec.arc); }
       }
       for (let i = impacts.current.length-1; i >= 0; i--) { impacts.current[i].t += dt; if (impacts.current[i].t > 0.45) impacts.current.splice(i,1); }
       for (let i = 0; i < impactRefs.current.length; i++) { const m = impactRefs.current[i]; if (!m) continue; const im = impacts.current[i];
@@ -536,6 +557,7 @@ export default function DuatCombat({ gameRef, inputRef, walkMode }) {
           <mesh><sphereGeometry args={[0.38, 14, 14]} /><meshBasicMaterial color="#ffd23c" transparent opacity={0.28} depthWrite={false} /></mesh>
           {[0,1,2].map((a)=>(<mesh key={a}><torusGeometry args={[0.34,0.025,6,20,4.4]} /><meshBasicMaterial color="#ffffff" transparent opacity={0.95} /></mesh>))}
           <mesh position={[0,0,0.55]} rotation={[Math.PI/2,0,0]}><coneGeometry args={[0.16,1.1,10]} /><meshBasicMaterial color="#ffd23c" transparent opacity={0.35} depthWrite={false} /></mesh>
+          <mesh rotation={[Math.PI/2,0,0]} visible={false}><cylinderGeometry args={[0.045,0.045,0.6,12]} /><meshStandardMaterial color="#ffffff" metalness={1} roughness={0.08} onUpdate={(m) => applyProjectileWrap(THREE, m, 'bullet')} /></mesh>
         </group>
       ))}
       {Array.from({ length: 12 }).map((_, i) => (

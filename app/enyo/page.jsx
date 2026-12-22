@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { guardCanvasContext } from '../../lib/scene-context-guard.js';
+import { buildGoldBulletMesh } from '../../lib/combat/projectile-wraps.js';
 import { vitalsNow, vitalsDamage, vitalsRespawn } from '../../lib/vitals/bridge.js';
 import { firstConnectedPad, isButtonPressed, GAMEPAD_BUTTONS } from '../../lib/gamepad.js';
 import {
@@ -762,16 +763,24 @@ function createEngine(canvas, cfg, cb) {
   // call inside createEngine threw, so player shots never landed.)
   const vfx = [];
   function addTracer(from, to, color = 0xffe08a) {
+    // Every Enyo gun (rifle/SMG/marksman + bots) shoots a reflective
+    // metallic-gold bullet; the streak is only its trail.
     const dir = new THREE.Vector3().subVectors(to, from);
     const len = Math.max(dir.length(), 0.1);
-    const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.07, 0.07, len),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 })
+    const unit = dir.clone().normalize();
+    const group = new THREE.Group();
+    const trail = new THREE.Mesh(
+      new THREE.BoxGeometry(0.045, 0.045, len),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55 })
     );
-    mesh.position.copy(from).addScaledVector(dir, 0.5);
-    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.normalize());
-    scene.add(mesh);
-    vfx.push({ obj: mesh, t: 0, life: 0.32, kind: 'streak' });
+    trail.position.copy(from).addScaledVector(dir, 0.5);
+    trail.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), unit);
+    const slug = buildGoldBulletMesh(THREE, { radius: 0.04, length: 0.5, transparent: true });
+    slug.position.copy(to).addScaledVector(unit, -0.25);
+    slug.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), unit);
+    group.add(trail, slug);
+    scene.add(group);
+    vfx.push({ obj: group, t: 0, life: 0.32, kind: 'streak' });
   }
   function addImpact(p, color = 0xffcc88) {
     const s = new THREE.Mesh(
@@ -1675,13 +1684,14 @@ function createEngine(canvas, cfg, cb) {
       const k = f.t / f.life;
       if (k >= 1) {
         scene.remove(f.obj);
+        f.obj.traverse?.((o) => { o.geometry?.dispose(); o.material?.dispose(); });
         f.obj.geometry?.dispose();
         f.obj.material?.dispose();
         vfx.splice(i, 1);
         continue;
       }
       if (f.kind === 'fade') f.obj.material.opacity = 0.9 * (1 - k);
-      else if (f.kind === 'streak') f.obj.material.opacity = 0.95 * (1 - k);
+      else if (f.kind === 'streak') f.obj.traverse?.((o) => { if (o.material) o.material.opacity = 0.95 * (1 - k); });
       else {
         f.obj.scale.setScalar(1 + k * 3);
         f.obj.material.opacity = 1 - k;

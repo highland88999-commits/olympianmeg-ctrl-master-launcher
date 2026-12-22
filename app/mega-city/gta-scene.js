@@ -25,6 +25,7 @@ import { createInput } from '@/lib/gta/input.js';
 // arrive in the Land of the Dead; hits raise wanted heat
 // (hitPedestrian was already in the crime table).
 import { combatConeRad, vehicleRamDamage } from '@/lib/combat/core.js';
+import { goldBulletMaterial } from '@/lib/combat/projectile-wraps.js';
 import { recordSoulArrival } from '@/lib/land-of-the-dead/souls.js';
 import { easeCamYaw, shouldEaseCam, GTA_LOOK_HOLD_MS } from '@/lib/gta/camera.js';
 import { findClearSpot, buildColliders } from '@/lib/gta/collisions.js';
@@ -502,12 +503,10 @@ export function createGTAScene(canvas, opts = {}) {
     return st;
   };
   // Shot tracer: a thin additive bolt, fades in ~160 ms.
+  // Gun shot: reflective metallic-gold bullet slug (stretched tracer).
   const tracer = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.035, 0.035, 1, 6, 1, true),
-    new THREE.MeshBasicMaterial({
-      color: 0xffd97a, transparent: true, opacity: 0,
-      depthWrite: false, blending: THREE.AdditiveBlending,
-    }),
+    new THREE.CylinderGeometry(0.045, 0.045, 1, 12, 1, false),
+    goldBulletMaterial(THREE, { transparent: true, opacity: 0 }),
   );
   tracer.visible = false;
   scene.add(tracer);

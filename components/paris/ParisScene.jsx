@@ -37,6 +37,7 @@ import { vehicleEntryPose, hijackConsequence, ENTRY_DURATION_S } from '@/lib/wor
 import { ensureEcosystemModel, attachEcosystemModel, detachEcosystemModel } from '@/lib/world/ecosystem-vehicle-model';
 import { createVehicleModelPool } from '@/lib/world/ecosystem-vehicle-pool';
 import { reportContactHole, syncContactHoleMeshes, globalContactHoles } from '@/lib/combat/contact-holes';
+import { buildGoldBulletTracer } from '@/lib/combat/projectile-wraps';
 import { createTravellingEmbodiment } from '@/lib/characters/travelling-embodiment';
 import {
   dayNightFor, applyDayNightRig, dateMsForSolarTime,
@@ -1426,6 +1427,15 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
         const dx = p.x - player.x; const dz = p.z - player.z;
         const d = Math.hypot(dx, dz);
         if (d < bestD && (dx * fx + dz * fz) / (d || 1) > 0.86) { best = p; bestD = d; }
+      }
+      if (!profile.weaponClass || ['firearm','native','blaster'].includes(profile.weaponClass)) {
+        const gy = parisGroundHeight(player.x, player.z);
+        const dist = best ? bestD : (profile.rangeM || 45);
+        const tracer = buildGoldBulletTracer(THREE,
+          { x: player.x + fx * .5, y: gy + 1.45, z: player.z + fz * .5 },
+          { x: player.x + fx * dist, y: gy + 1.35, z: player.z + fz * dist });
+        scene.add(tracer);
+        setTimeout(() => { scene.remove(tracer); tracer.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); }, 220);
       }
       if (best) {
         best.hp = (best.hp === undefined ? 100 : best.hp) - (profile.damage || 20);

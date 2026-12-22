@@ -421,6 +421,7 @@ import OrbButton from '@/components/world/OrbButton';
 import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { combatHudProps, useCombatMode } from '@/components/combat/useCombatMode';
 import { combatConeRad, vehicleRamDamage } from '@/lib/combat/core';
+import { buildGoldBulletMesh } from '@/lib/combat/projectile-wraps';
 import { dropForKill, stackDrop } from '@/lib/creatures/drops';
 import { useHorseMount, HorseOrbs } from '@/components/horse/HorseMount';
 import { buildHorseFigure, updateHorseFigure } from '@/lib/horse/figure';
@@ -5026,11 +5027,17 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         const dir = new THREE.Vector3().subVectors(to, from);
         const len = dir.length();
         if (len < 0.1) return;
-        const geo = new THREE.BoxGeometry(0.05, 0.05, len);
-        const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95, depthWrite: false });
-        const tracer = new THREE.Mesh(geo, mat);
-        tracer.position.copy(from).addScaledVector(dir, 0.5);
-        tracer.lookAt(to.x, to.y, to.z);
+        const unit = dir.clone().normalize();
+        const tracer = new THREE.Group();
+        const trail = new THREE.Mesh(
+          new THREE.BoxGeometry(0.035, 0.035, len),
+          new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.5, depthWrite: false }));
+        trail.position.copy(from).addScaledVector(dir, 0.5);
+        trail.lookAt(to.x, to.y, to.z);
+        const slug = buildGoldBulletMesh(THREE, { radius: 0.035, length: 0.5, transparent: true });
+        slug.position.copy(to).addScaledVector(unit, -0.25);
+        slug.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), unit);
+        tracer.add(trail, slug);
         scene.add(tracer);
         track(tracer);
         tracers.push({ mesh: tracer, life: 0 });
@@ -10571,11 +10578,10 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         for (let i = tracers.length - 1; i >= 0; i--) {
           const tr = tracers[i];
           tr.life += dt;
-          tr.mesh.material.opacity = Math.max(0, 0.95 * (1 - tr.life / 0.14));
+          tr.mesh.traverse((o) => { if (o.material) o.material.opacity = Math.max(0, 0.95 * (1 - tr.life / 0.14)); });
           if (tr.life > 0.14) {
             scene.remove(tr.mesh);
-            try { tr.mesh.geometry.dispose(); } catch (e) { /* noop */ }
-            try { tr.mesh.material.dispose(); } catch (e) { /* noop */ }
+            tr.mesh.traverse((o) => { try { o.geometry?.dispose(); } catch (e) {} try { o.material?.dispose(); } catch (e) {} });
             tracers.splice(i, 1);
           }
         }

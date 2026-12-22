@@ -358,7 +358,7 @@ export default function OmegaTower() {
                 comboRef.current = nextCombo(comboRef.current, false);
                 setComboHud(null);
                 if (handling.boom || (builtin && builtin.kind === 'ranged')) {
-                    pushFx({ from, to: [es.x + fwd.x * Math.min(rangeM, 24), es.y + 1.45, es.z + fwd.z * Math.min(rangeM, 24)], boom: true, color: '#ffb35c' });
+                    pushFx({ from, to: [es.x + fwd.x * Math.min(rangeM, 24), es.y + 1.45, es.z + fwd.z * Math.min(rangeM, 24)], boom: true, bullet: ['firearm','native'].includes(handling.weaponClass), color: '#ffb35c' });
                 }
                 strikeStepRef.current += 1;
                 combatVisualRef.current = { ...combatVisualRef.current, on: true, weaponClass: handling.weaponClass, strikeAt: Date.now(), limb: 'right-hand', strikeHand: profile.strikeHand || 'main', strikeStep: strikeStepRef.current };
@@ -402,7 +402,7 @@ export default function OmegaTower() {
             setDummies((prev) => engageOnly(
                 prev.map((d) => d.id === best.d.id ? { ...best.d } : d),
                 killed ? null : best.d.id));
-            pushFx({ from, to: [best.d.pos[0], best.d.pos[1] + 1.4, best.d.pos[2]], boom, color: boom ? '#ffb35c' : '#ffd76a' });
+            pushFx({ from, to: [best.d.pos[0], best.d.pos[1] + 1.4, best.d.pos[2]], boom, bullet: ['firearm','native'].includes(handling.weaponClass), color: boom ? '#ffb35c' : '#ffd76a' });
             strikeStepRef.current += 1;
             combatVisualRef.current = { ...combatVisualRef.current, on: true, weaponClass: handling.weaponClass, strikeAt: Date.now(), limb, strikeHand: profile.strikeHand || 'main', strikeStep: strikeStepRef.current };
             return { hit: true, damage, killed };

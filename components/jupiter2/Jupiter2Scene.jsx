@@ -99,6 +99,7 @@ import BackpackHud from '@/components/backpack/BackpackHud';
 import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { combatHudProps, useCombatMode } from '@/components/combat/useCombatMode';
 import { combatConeRad, vehicleRamDamage } from '@/lib/combat/core';
+import { buildGoldBulletMesh } from '@/lib/combat/projectile-wraps';
 import { useBackpack } from '@/lib/backpack/store';
 import { equippedWeaponEntry, equippedDamageForSlot, weaponHand } from '@/lib/backpack/backpack';
 import { JUPITER2_ORB_SIZES } from '@/lib/jupiter2/hud-layout';
@@ -1229,29 +1230,39 @@ function ElementalOrbField({ orbs }) {
 // the shot in blasterRef. Presentation only — the hit is already
 // applied when the shot is recorded.
 function BlasterBolt({ blasterRef }) {
+  // Speeder blaster + on-foot guns shoot reflective gold bullets;
+  // the line is only the trail behind the slug.
+  const groupRef = useRef();
+  const slug = useMemo(() => buildGoldBulletMesh(THREE, { radius: 0.09, length: 1.1 }), []);
   const geo = useMemo(() => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
     return g;
   }, []);
-  const lineRef = useRef();
-  useEffect(() => () => geo.dispose(), [geo]);
+  useEffect(() => () => { geo.dispose(); slug.geometry.dispose(); slug.material.dispose(); }, [geo, slug]);
   useFrame(() => {
-    const line = lineRef.current;
-    if (!line) return;
+    const group = groupRef.current;
+    if (!group) return;
     const shot = blasterRef && blasterRef.current && blasterRef.current.lastShot;
     const fresh = shot && Date.now() - shot.atMs < 150;
-    line.visible = !!fresh;
+    group.visible = !!fresh;
     if (!fresh) return;
     const attr = geo.getAttribute('position');
     attr.array[0] = shot.from.x; attr.array[1] = shot.from.y; attr.array[2] = shot.from.z;
     attr.array[3] = shot.to.x; attr.array[4] = shot.to.y; attr.array[5] = shot.to.z;
     attr.needsUpdate = true;
+    const dir = new THREE.Vector3(shot.to.x-shot.from.x, shot.to.y-shot.from.y, shot.to.z-shot.from.z);
+    const len = Math.max(dir.length(), 0.001); dir.normalize();
+    slug.position.set(shot.to.x-dir.x*0.55, shot.to.y-dir.y*0.55, shot.to.z-dir.z*0.55);
+    slug.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), dir);
   });
   return (
-    <line ref={lineRef} geometry={geo} visible={false} frustumCulled={false}>
-      <lineBasicMaterial color="#7df9ff" transparent opacity={0.95} />
-    </line>
+    <group ref={groupRef} visible={false}>
+      <line geometry={geo} frustumCulled={false}>
+        <lineBasicMaterial color="#ffd97a" transparent opacity={0.6} />
+      </line>
+      <primitive object={slug} />
+    </group>
   );
 }
 

@@ -610,7 +610,7 @@ export function CreatureModel({ entity, species, height = 2.2, visible = true })
 // the scenes' 500 ms re-render tick.
 const FX_POOL = 24;
 const FX_COLOURS = {
-  firearm: '#ffd97a', bow: '#b8e986', spear: '#d7e2e8',
+  firearm: '#ffd97a', native: '#ffd97a', blaster: '#ffd97a', bow: '#b8e986', spear: '#d7e2e8',
   saber: '#67e8f9', staff: '#c084fc', blade: '#ffffff',
   blunt: '#ffb02a', cane: '#ffe9c4', cannon: '#ff6a3c',
 };
@@ -664,15 +664,25 @@ export function CombatEffects({ gameRef }) {
       beam.material.color.set(colour);
       beam.material.opacity = 0.95 * fade;
       applyProjectileWrap(THREE, beam.material, fx.weaponClass || fx.kind);
-      // Projectile head / arrow / bolt tip.
+      // Projectile head / arrow / bolt tip. Guns (firearm/native/
+      // blaster) get an elongated reflective gold slug, lit metal,
+      // normal blending — never an additive orb.
       head.visible = !melee;
       head.position.copy(temps.head);
+      const gunFx = ['firearm','native','blaster',null,undefined].includes(fx.weaponClass);
       const headR = fx.weaponClass === 'cannon' ? 0.22
         : fx.weaponClass === 'staff' ? 0.16 : 0.11;
-      head.scale.setScalar(headR * (1 + progress * 0.6));
+      if (gunFx) {
+        head.scale.set(0.045, 0.045, 0.34);
+        if (headDist > 0.001) head.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), temps.dir);
+        head.material.blending = THREE.NormalBlending;
+      } else {
+        head.scale.setScalar(headR * (1 + progress * 0.6));
+        head.material.blending = THREE.AdditiveBlending;
+      }
       head.material.color.set(colour);
       head.material.opacity = fade;
-      applyProjectileWrap(THREE, head.material, fx.weaponClass || fx.kind);
+      applyProjectileWrap(THREE, head.material, gunFx ? 'bullet' : (fx.weaponClass || fx.kind));
       // Melee slash arc, sweeping across the view.
       slash.visible = melee;
       if (melee) {
@@ -723,7 +733,7 @@ export function CombatEffects({ gameRef }) {
           </mesh>
           <mesh>
             <sphereGeometry args={[1, 12, 10]} />
-            <meshBasicMaterial transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} />
+            <meshStandardMaterial transparent opacity={0} depthWrite={false} metalness={1} roughness={0.08} />
           </mesh>
           <mesh>
             <torusGeometry args={[1, 0.05, 8, 28, 2.1]} />

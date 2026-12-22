@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { guardCanvasContext } from '../../lib/scene-context-guard.js';
+import { buildGoldBulletMesh } from '../../lib/combat/projectile-wraps.js';
 import { vitalsNow, vitalsDamage, vitalsHeal, vitalsRespawn } from '../../lib/vitals/bridge.js';
 import { firstConnectedPad, newlyPressedButtons, pressedButtonSet, GAMEPAD_BUTTONS } from '../../lib/gamepad.js';
 import { hawkinsModel } from '../../lib/hawkins/models.js';
@@ -1317,11 +1318,17 @@ export function createEngine(canvas, hooks) {
     // rendering changed, never the hit logic.
     const dir = new THREE.Vector3().subVectors(to, from);
     const len = Math.max(dir.length(), 0.1);
-    const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.35, 0.35, len),
-      new THREE.MeshBasicMaterial({ color: 0xffdd88, transparent: true, opacity: 0.95 }));
-    mesh.position.copy(from).addScaledVector(dir, 0.5);
-    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.normalize());
+    const unit = dir.clone().normalize();
+    const mesh = new THREE.Group();
+    const trail = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.22, len),
+      new THREE.MeshBasicMaterial({ color: 0xffdd88, transparent: true, opacity: 0.5 }));
+    trail.position.copy(from).addScaledVector(dir, 0.5);
+    trail.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), unit);
+    const slug = buildGoldBulletMesh(THREE, { radius: 0.16, length: 2.2, transparent: true });
+    slug.position.copy(to).addScaledVector(unit, -1.1);
+    slug.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), unit);
+    mesh.add(trail, slug);
     E.scene.add(mesh);
     E.tracers.push({ mesh, life: 0.3 });
   };
@@ -1783,8 +1790,7 @@ export function createEngine(canvas, hooks) {
         E.tracers[i].mesh.material.opacity = Math.max(0, 0.95 * (E.tracers[i].life / 0.3));
         if (E.tracers[i].life <= 0) {
           E.scene.remove(E.tracers[i].mesh);
-          E.tracers[i].mesh.geometry.dispose();
-          E.tracers[i].mesh.material.dispose();
+          E.tracers[i].mesh.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
           E.tracers.splice(i, 1);
         }
       }

@@ -7,6 +7,7 @@
 // this file owns three.js, animation, AI and round flow.
 
 import * as THREE from 'three';
+import { buildGoldBulletMesh } from '../../lib/combat/projectile-wraps.js';
 import { buildFighterRig, poseRig, updateEffects } from '../../lib/kombat/rig.js';
 import { getFighter } from '../../lib/kombat/roster.js';
 import { VISUALS } from '../../lib/kombat/visuals.js';
@@ -463,17 +464,19 @@ export function createKombatEngine(canvas, config) {
   const projectiles = [];
   const projGeo = new THREE.SphereGeometry(0.16, 12, 10);
   function spawnProjectile(att, spec) {
-    const mat = new THREE.MeshBasicMaterial({ color: KIND_FX.projectile.color });
-    const mesh = new THREE.Mesh(projGeo, mat);
+    const gun = /gun|rifle|pistol|shotgun|minigun|blaster|bolter|carbine|sidearm/i.test(spec?.name || '');
+    const mesh = gun ? buildGoldBulletMesh(THREE, { radius: 0.055, length: 0.62 })
+      : new THREE.Mesh(projGeo, new THREE.MeshBasicMaterial({ color: KIND_FX.projectile.color }));
+    if (gun) mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), new THREE.Vector3(att.facing,0,0));
     mesh.position.set(att.x + att.facing * 0.75, 1.3, 0);
     scene.add(mesh);
-    projectiles.push({ mesh, owner: att, spec, dir: att.facing, speed: 10.5, life: 1.8 });
+    projectiles.push({ mesh, owner: att, spec, dir: att.facing, speed: gun ? 22 : 10.5, life: 1.8, gun });
     bursts.spawn(mesh.position, KIND_FX.projectile.color, 10, 2.5, 0.35, 0.1);
   }
   function clearProjectiles() {
     for (const p of projectiles) {
       scene.remove(p.mesh);
-      p.mesh.material.dispose();
+      p.mesh.material.dispose(); if (p.gun) p.mesh.geometry.dispose();
     }
     projectiles.length = 0;
   }
@@ -488,11 +491,11 @@ export function createKombatEngine(canvas, config) {
       if (crossed && target.state !== 'ko') {
         landHit(p.owner, target, { base: p.spec.damage, knockback: 1.1, hitstun: 0.55, heavyFx: true });
         scene.remove(p.mesh);
-        p.mesh.material.dispose();
+        p.mesh.material.dispose(); if (p.gun) p.mesh.geometry.dispose();
         projectiles.splice(i, 1);
       } else if (p.life <= 0 || Math.abs(p.mesh.position.x) > ARENA_HALF_WIDTH + 1.5) {
         scene.remove(p.mesh);
-        p.mesh.material.dispose();
+        p.mesh.material.dispose(); if (p.gun) p.mesh.geometry.dispose();
         projectiles.splice(i, 1);
       }
     }
