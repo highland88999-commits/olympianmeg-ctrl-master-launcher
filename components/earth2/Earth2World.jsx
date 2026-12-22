@@ -1568,6 +1568,23 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
   // backpack changes (equip / unequip mid-session).
   const grappleEquippedRef = useRef(false);
   useEffect(() => { grappleEquippedRef.current = grappleEquipped; }, [grappleEquipped]);
+  // UNIVERSAL GRAPPLE bridge (Merlin Dec 21 2026): the universal
+  // GRAPPLE orb (ControlsCore, every 3D space) drives Earth 2's
+  // real hook — arm/disarm sync the armed state, release cuts
+  // loose. The armed scene tap already fires via handleTap.
+  useEffect(() => {
+    const arm = () => { grappleArmedRef.current = true; setGrappleArmed(true); };
+    const disarm = () => { grappleArmedRef.current = false; setGrappleArmed(false); };
+    const release = () => { disarm(); grappleReleaseRef.current(); };
+    window.addEventListener('olympus:grapple-arm', arm);
+    window.addEventListener('olympus:grapple-disarm', disarm);
+    window.addEventListener('olympus:grapple-release', release);
+    return () => {
+      window.removeEventListener('olympus:grapple-arm', arm);
+      window.removeEventListener('olympus:grapple-disarm', disarm);
+      window.removeEventListener('olympus:grapple-release', release);
+    };
+  }, []);
   const setHammondPanel = (open) => {
     hammondOpenRef.current = open;
     setHammondOpen(open);

@@ -48,6 +48,7 @@ import {
   CONTROLS_HINT_FADE_OUT_MS,
 } from '@/lib/world/controls-core';
 import { UNIVERSAL_INFO_FADE_MS } from '@/lib/world/universal-controls';
+import { GRAPPLE_EVENTS, GRAPPLE_ORB, grappleOrbTap, grappleStateAfter } from '@/lib/world/grapple';
 
 export default function ControlsCore({
   world,
@@ -66,6 +67,7 @@ export default function ControlsCore({
   onAimEnd = undefined,
   viewMode = undefined,
   onToggleView = undefined,
+  onGrapple = undefined,
   columnBottom,
   joystickBg = undefined,
   topOffsetPx = 0,
@@ -122,6 +124,69 @@ export default function ControlsCore({
 
   // REALM controls panel (children inside the orb).
   const [realmOpen, setRealmOpen] = useState(true);
+
+  // UNIVERSAL GRAPPLE (Merlin Dec 21 2026): persistent orb in
+  // every 3D space. Tap arms, tap the scene throws (200 m, dual
+  // tethers — lib/world/grapple.js), tap again releases. Hosts
+  // adopt via onGrapple or the olympus:grapple-* window events.
+  const [grappleState, setGrappleState] = useState({ armed: false, flying: false, pulling: false, altFlying: false, cooling: false });
+  const grappleRef = useRef(grappleState);
+  grappleRef.current = grappleState;
+  const emitGrapple = (type, extra = {}) => {
+    try {
+      window.dispatchEvent(new CustomEvent(type, { detail: { world: config.world, ...extra } }));
+    } catch { /* bus is a courtesy */ }
+    if (typeof onGrapple === 'function') onGrapple(type, extra);
+  };
+  const tapGrapple = () => {
+    const action = grappleOrbTap(grappleRef.current);
+    if (action === 'cooldown') return;
+    setGrappleState((s) => grappleStateAfter(s, action));
+    if (action === 'arm') emitGrapple(GRAPPLE_EVENTS.arm);
+    else if (action === 'disarm') emitGrapple(GRAPPLE_EVENTS.disarm);
+    else if (action === 'release') {
+      emitGrapple(GRAPPLE_EVENTS.release);
+      setTimeout(() => setGrappleState((s) => ({ ...s, cooling: false })), 3000);
+    }
+  };
+  // Armed: the next scene tap throws at that point. Orb/button
+  // taps never throw; joystick drags never throw (tap = short,
+  // near-still pointer, armed limits from the Earth 2 law).
+  useEffect(() => {
+    if (!grappleState.armed) return undefined;
+    let down = null;
+    const onDown = (e) => { down = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId }; };
+    const onUp = (e) => {
+      if (!down || e.pointerId !== down.id) return;
+      const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+      const held = Date.now() - down.t;
+      down = null;
+      if (moved > 60 || held > 1500) return;
+      if (e.target && e.target.closest && e.target.closest('button')) return;
+      setGrappleState((s) => ({ ...s, armed: false, flying: true }));
+      emitGrapple(GRAPPLE_EVENTS.fire, { clientX: e.clientX, clientY: e.clientY });
+      // Host reports catch/pull via olympus:grapple-state; without
+      // a host the throw settles back to idle after the reel-in.
+      setTimeout(() => setGrappleState((s) => (s.pulling ? s : { ...s, flying: false, altFlying: false })), 4000);
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('pointerup', onUp, true);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('pointerup', onUp, true);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [grappleState.armed]);
+  // Host state reports keep the orb honest (flying/pulling/cooling).
+  useEffect(() => {
+    const onState = (e) => {
+      const d = (e && e.detail) || {};
+      if (d.world && d.world !== config.world) return;
+      setGrappleState((s) => ({ ...s, ...d.state }));
+    };
+    window.addEventListener('olympus:grapple-state', onState);
+    return () => window.removeEventListener('olympus:grapple-state', onState);
+  }, [config.world]);
 
   const showHpOrbs = config.showHpOrbs && (config.hp !== null || config.orbs !== null);
 
@@ -237,6 +302,18 @@ export default function ControlsCore({
           {children}
         </div>
       )}
+
+      {/* GRAPPLE orb — universal, persistent in every 3D space.
+          Inner column above the view toggle, left of SWAP. */}
+      <OrbButton accent={config.accent} size={GRAPPLE_ORB.size}
+        active={grappleState.armed || grappleState.flying || grappleState.pulling}
+        ariaLabel={grappleState.armed ? 'Grapple armed — tap the scene to throw, tap again to stand down' : 'Arm grapple (200 metre reach)'}
+        aria-pressed={grappleState.armed}
+        onClick={tapGrapple}
+        style={{ position: 'absolute', right: GRAPPLE_ORB.right, bottom: GRAPPLE_ORB.bottom, zIndex: 9, pointerEvents: 'auto' }}>
+        <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>🪝</span>
+        <OrbLabel>{grappleState.armed ? 'ARMED' : 'GRAPPLE'}</OrbLabel>
+      </OrbButton>
 
       {/* View toggle orb (camera law): third <-> first person. */}
       {typeof onToggleView === 'function' && (
