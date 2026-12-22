@@ -1189,6 +1189,8 @@ function createEngine(canvas, cfg, cb) {
         0xff6666
       );
       player.hp -= res.damage;
+      // Universal vitals mirror (Merlin Dec 21): shield first.
+      window.dispatchEvent(new CustomEvent('olympus:vitals-damage', { detail: { amount: res.damage } }));
       fx.hit(); // central FX: dull thud + medium buzz for damage taken
       if (!reduced) player.shake = Math.min(1, player.shake + 0.5);
       const ang = Math.atan2(bot.pos.x - player.pos.x, bot.pos.z - player.pos.z);
@@ -1246,6 +1248,8 @@ function createEngine(canvas, cfg, cb) {
     if (target.id === 'player') {
       if (!player.alive || player.protectT > 0) return;
       player.hp -= res.damage;
+      // Universal vitals mirror (Merlin Dec 21): shield first.
+      window.dispatchEvent(new CustomEvent('olympus:vitals-damage', { detail: { amount: res.damage } }));
       fx.hit(); // central FX: dull thud + medium buzz for damage taken
       if (!reduced) player.shake = Math.min(1, player.shake + 0.5);
       const ang = Math.atan2(bot.pos.x - player.pos.x, bot.pos.z - player.pos.z);

@@ -39,12 +39,18 @@ import { getBackpackRecord, updateBackpack, useBackpack } from '@/lib/backpack/s
 import { getPowerups } from '@/lib/powerups/store';
 import { damageMultiplier } from '@/lib/powerups/powerups';
 import { POWERUP_MULT_CAP } from '@/lib/combat/damage-law';
+import { permanentAttackMultiplier, useVitals } from '@/lib/vitals/store';
 
 export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}) {
   const backpackRecord = useBackpack();
+  useVitals(); // re-render when permanent ATTACK upgrades land
   const entry = equippedWeaponEntry(backpackRecord);
   const weapons = itemsOfKind(backpackRecord, 'weapon');
-  const profile = combatProfile(entry);
+  const baseProfile = combatProfile(entry);
+  const permAttack = permanentAttackMultiplier();
+  const profile = permAttack !== 1 && baseProfile.damage
+    ? { ...baseProfile, damage: baseProfile.damage * permAttack }
+    : baseProfile;
   const [combatOn, setCombatOn] = useState(false);
   const [hud, setHud] = useState({
     aiming: false, mag: COMBAT_NUMBERS.magSize, reloading: false, hitFlash: 0,
@@ -157,7 +163,12 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire } = {}
           // Cross-realm powerups: Damage Up / Ammo Cache multiply every
       // ATTACK realm's profile damage (Merlin Dec 20 2026).
       const puMult = Math.min(POWERUP_MULT_CAP, damageMultiplier(getPowerups()));
-      if (puMult !== 1 && fireProfile.damage) fireProfile = { ...fireProfile, damage: fireProfile.damage * puMult };
+      // Permanent ATTACK upgrades (Merlin Dec 21): mined attack
+      // orbs raise universal ATTACK damage forever (+2% each,
+      // +100% cap, derived) — separate from the timed-powerup cap.
+      const permMult = permanentAttackMultiplier();
+      const totalMult = puMult * permMult;
+      if (totalMult !== 1 && fireProfile.damage) fireProfile = { ...fireProfile, damage: fireProfile.damage * totalMult };
 let result = null;
     try {
       result = onFireRef.current ? onFireRef.current(fireProfile, c.aim.aiming, liveEntry) : null;
@@ -286,7 +297,12 @@ let result = null;
       // Powerup parity: abilities carry the same capped
       // multiplier as FIRE (damage-law audit Dec 20).
       const puMult = Math.min(POWERUP_MULT_CAP, damageMultiplier(getPowerups()));
-      if (puMult !== 1 && fireProfile.damage) fireProfile = { ...fireProfile, damage: fireProfile.damage * puMult };
+      // Permanent ATTACK upgrades (Merlin Dec 21): mined attack
+      // orbs raise universal ATTACK damage forever (+2% each,
+      // +100% cap, derived) — separate from the timed-powerup cap.
+      const permMult = permanentAttackMultiplier();
+      const totalMult = puMult * permMult;
+      if (totalMult !== 1 && fireProfile.damage) fireProfile = { ...fireProfile, damage: fireProfile.damage * totalMult };
       let result = null;
       try { result = onFireRef.current(fireProfile, c.aim.aiming, liveEntry); } catch { result = null; }
       if (result === true || (result && result.hit)) {

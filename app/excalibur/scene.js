@@ -1244,6 +1244,8 @@ export function createCamelotScene(canvas, options = {}) {
       if (dist <= 2.3 && now - target.swingAt > 1400) {
         target.swingAt = now;
         player.hp = Math.max(0, player.hp - 8);
+        // Universal vitals mirror (Merlin Dec 21): shield first.
+        if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('olympus:vitals-damage', { detail: { amount: 8 } }));
         onPlayerHp(player.hp);
         if (player.hp <= 0) {
           // Felled: wake at the gate, full health, nothing lost.
@@ -1251,6 +1253,7 @@ export function createCamelotScene(canvas, options = {}) {
           player.z = SPAWN.z;
           player.yaw = SPAWN.yaw;
           player.hp = 100;
+          if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('olympus:vitals-respawn'));
           onPlayerHp(player.hp);
         }
       }

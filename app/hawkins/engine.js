@@ -1289,6 +1289,8 @@ export function createEngine(canvas, hooks) {
     const E = engine, P = E.player;
     if (!P.alive || !E.running) return;
     P.health -= n;
+    // Universal vitals mirror (Merlin Dec 21): shield first.
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('olympus:vitals-damage', { detail: { amount: n } }));
     P.lastRegen = E.clock.getElapsedTime();
     E.hooks.onDamage(P.health / P.maxHealth);
     if (P.health <= 0) { P.health = 0; P.alive = false; E.die(); }
@@ -1304,6 +1306,7 @@ export function createEngine(canvas, hooks) {
     E.hooks.feed('death is a door. you walked back through.');
     P.pos.set(0, 0, 420); P.yaw = Math.PI; P.pitch = 0;
     P.health = P.maxHealth; P.ammo = P.magSize; P.reloading = false;
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('olympus:vitals-respawn'));
     P.alive = true; P.lastRegen = E.clock.getElapsedTime();
     if (E.bike && E.bike.mounted) {
       E.bike.mounted = false;

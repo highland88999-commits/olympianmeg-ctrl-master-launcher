@@ -39,7 +39,8 @@ import { SANDSTONE_IMAGE } from '../../../lib/hamunaptra/sand-texture.js';
 import { dropForKill, dropCollected, stackDrop } from '../../../lib/creatures/drops.js';
 import { updateBackpack } from '../../../lib/backpack/store.js';
 import { rollPowerupDrop, POWERUP_TYPES, regenPerSec, speedMultiplier } from '../../../lib/powerups/powerups.js';
-import { grantPowerupDrop, absorbWithShield, getPowerups } from '../../../lib/powerups/store.js';
+import { grantPowerupDrop, getPowerups } from '../../../lib/powerups/store.js';
+import { damagePlayer, healPlayer, respawnPlayer, getVitalsSummary } from '../../../lib/vitals/store.js';
 // Ranged army (Merlin Dec 20): scene units ~20x metres. Warriors
 // hold 20-30 m (400-600u), shoot dodgeable projectiles, never melee.
 const RANGE_MIN=400, RANGE_MAX=600, ENEMY_SCALE=0.55;
@@ -123,8 +124,12 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
     const [drops, setDrops] = useState([]); // element drops on the sand
     const [powerDrops, setPowerDrops] = useState([]);
     const powerDropsRef = useRef([]); powerDropsRef.current = powerDrops;
-    const [playerHp, setPlayerHp] = useState(100);
-    const playerHpRef = useRef(100);
+    // Universal vitals (Merlin Dec 21): YOU bar mirrors the
+    // account health pool (permanent upgrades included).
+    const [playerHp, setPlayerHp] = useState(() => Math.round(getVitalsSummary().hp));
+    const [playerMaxHp, setPlayerMaxHp] = useState(() => getVitalsSummary().maxHp);
+    const playerHpRef = useRef(playerHp);
+    const regenAccRef = useRef(0);
     const projectilesRef = useRef([]); // {pos,vel,life}
     const projMeshRef = useRef();
     const dropsRef = useRef([]);
@@ -486,10 +491,18 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
             const near = powerDropsRef.current.filter(d => dropCollected(d, walker.pos, 90));
             if (near.length) { near.forEach(d => grantPowerupDrop(d.type)); setPowerDrops(prev => prev.filter(d => !near.includes(d))); }
         }
+        // Timed Health Regen drop heals the universal pool;
+        // permanent regen ticks in the root VitalsHud.
         const regen = regenPerSec(getPowerups());
-        if (regen > 0 && playerHpRef.current < 100) {
-            playerHpRef.current = Math.min(100, playerHpRef.current + regen * dt);
-            setPlayerHp(Math.round(playerHpRef.current));
+        if (regen > 0) {
+            regenAccRef.current += regen * dt;
+            if (regenAccRef.current >= 1) {
+                const r = healPlayer(regenAccRef.current);
+                regenAccRef.current = 0;
+                playerHpRef.current = r.state.hp;
+                setPlayerHp(Math.round(r.state.hp));
+                setPlayerMaxHp(getVitalsSummary().maxHp);
+            }
         }
         const cam = walkerCamera(walker, { eye: HAMUNAPTRA_EYE, groundHeight: hamunaptraGroundHeight });
         camYRef.current += (cam.y - camYRef.current) * Math.min(1, dt * 10);
@@ -613,14 +626,17 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
                 pr.life -= delta; pr.pos.addScaledVector(pr.vel, delta);
                 const dx = pr.pos.x - walker.pos.x, dz = pr.pos.z - walker.pos.z;
                 if (Math.hypot(dx, dz) < 55 && pr.pos.y < 90) {
-                    const r = absorbWithShield(8);
-                    if (r.hpDamage > 0) {
-                        playerHpRef.current = Math.max(0, playerHpRef.current - r.hpDamage);
-                        setPlayerHp(Math.round(playerHpRef.current));
-                        if (playerHpRef.current <= 0) { // respawn at base, army pushed back >=100m
-                            walker.pos.x = 0; walker.pos.z = 1000; playerHpRef.current = 100; setPlayerHp(100);
-                            enemies.forEach(en => { const a = Math.random() * Math.PI * 2; en.pos.set(Math.cos(a) * 2200, 0, 1000 + Math.sin(a) * 2200); });
-                        }
+                    // Universal damage: permanent shield absorbs
+                    // first, then health (Merlin Dec 21).
+                    const r = damagePlayer(8);
+                    playerHpRef.current = r.state.hp;
+                    setPlayerHp(Math.round(r.state.hp));
+                    setPlayerMaxHp(getVitalsSummary().maxHp);
+                    if (r.dead) { // respawn at base, army pushed back >=100m, pools refilled
+                        walker.pos.x = 0; walker.pos.z = 1000;
+                        const fresh = respawnPlayer();
+                        playerHpRef.current = fresh.hp; setPlayerHp(Math.round(fresh.hp));
+                        enemies.forEach(en => { const a = Math.random() * Math.PI * 2; en.pos.set(Math.cos(a) * 2200, 0, 1000 + Math.sin(a) * 2200); });
                     }
                     continue;
                 }
@@ -681,9 +697,9 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
                     {wave === 4 && <div style={{ color: '#00ffaa' }}>THE CURSE IS BROKEN</div>}
                     <div style={{ color: '#ffd76a', marginTop: 2 }}>⛃ {gold} GOLD{gold < 225 ? ' · MORE HIDDEN IN THE PYRAMIDS' : ''}</div>
                     <div style={{ width: 170, margin: '5px auto 0' }}>
-                            <div style={{ fontSize: 10, color: '#9fe8b0' }}>YOU {playerHp}/100</div>
+                            <div style={{ fontSize: 10, color: '#9fe8b0' }}>YOU {playerHp}/{playerMaxHp}</div>
                             <div style={{ height: 6, background: 'rgba(0,0,0,0.6)', borderRadius: 3 }}>
-                                <div style={{ height: '100%', width: `${playerHp}%`, background: '#3dff8a', borderRadius: 3 }} />
+                                <div style={{ height: '100%', width: `${playerMaxHp > 0 ? Math.min(100, playerHp / playerMaxHp * 100) : 0}%`, background: '#3dff8a', borderRadius: 3 }} />
                             </div>
                         </div>
                     {lastHit && lastHit.hp > 0 && (

@@ -27,6 +27,8 @@ import { useThanosSnap, ThanosSnapOrb } from '@/components/combat/ThanosSnap';
 import { collectSuperSpeed, drainSuperSpeed, superSpeedState, SUPER_SPEED_RESPAWN_MS } from '@/lib/powerups/superspeed';
 import { stepLightcycleRed, formatRedTimer, LIGHTCYCLE_RED_STORAGE_KEY } from '@/lib/skyscraper/lightcycle';
 import { getPowerups } from '@/lib/powerups/store';
+import { useVitals, collectUpgradeOrb, sprintDrain } from '@/lib/vitals/store';
+import { UPGRADE_DEFS } from '@/lib/vitals/vitals';
 import { speedMultiplier } from '@/lib/powerups/powerups';
 import PortalSuckOverlay from '@/components/concourse/PortalSuckOverlay';
 import PortalEnterOverlay from '@/components/portal/PortalEnterOverlay';
@@ -177,6 +179,28 @@ export default function OmegaTower() {
         return () => clearInterval(id);
     }, [ssState.active]);
     const speedMult = ssState.mult * speedMultiplier(getPowerups());
+    // Universal vitals (Merlin Dec 21): permanent health/shield/
+    // stamina/attack upgrade orbs underground, new spot every
+    // 30 s, mine 10/day each. First shield grants the shield.
+    const vitals = useVitals();
+    const collectUpgrade = (type) => {
+        const r = collectUpgradeOrb(type);
+        const label = UPGRADE_DEFS[type].label;
+        if (r.ok) {
+            setSsToast(r.firstShield
+                ? `SHIELD granted — permanent shield online (${r.minedToday}/10 today)`
+                : `${label} UP permanent — level ${r.level} (${r.minedToday}/10 today, ${r.remainingToday} left)`);
+        } else if (r.reason === 'daily-cap') {
+            setSsToast(`${label} UP — 10/10 mined today, back tomorrow`);
+        } else if (r.reason === 'attack-cap') {
+            setSsToast('ATTACK UP — permanent +100% cap reached');
+        }
+        setTimeout(() => setSsToast(''), 4500);
+        return r;
+    };
+    // Exhaustion (derived): tired legs walk at 0.6x until stamina
+    // recovers — Super Speed itself is never nerfed.
+    const effectiveSpeedMult = vitals.exhausted && !ssState.active ? speedMult * 0.6 : speedMult;
     // Lightcycle underground red light (Merlin Dec 21): entering
     // underground turns it red 10 minutes, then normal. Persisted
     // expiry + underground flag in localStorage (session/realm
@@ -705,7 +729,7 @@ export default function OmegaTower() {
                                 supabase={supabase} user={user}
                                 walkerCharacterId={walkerPick}
                                 joyRef={joyRef} jumpRef={jumpRef} onTunnelMode={setTunnelMode} companions={companions} backMode={backMode}
-                                speedMult={speedMult} onCollectSuperSpeed={collectSuperSpeedOrb} superSpeedReadyAt={ssReadyAt} lightcycleRed={redState.red}
+                                speedMult={effectiveSpeedMult} onCollectSuperSpeed={collectSuperSpeedOrb} superSpeedReadyAt={ssReadyAt} lightcycleRed={redState.red} onCollectUpgrade={collectUpgrade} upgradeMinedToday={vitals.minedToday} onSprint={(dtSec) => sprintDrain(dtSec)}
                                 combatVisualRef={combatVisualRef} dummies={currentFloor === 0 ? dummies : []}
                                 strikeEffects={strikeEffects} dustEffects={thanosSnap.dustEffects} engineStateRef={engineStateRef} onPortalTransport={startPortalTransport} furyHunt={furyHunt} onDragonKill={onDragonKill} onJumpStreak={(n) => setJumpStreak(n)} backpackAdsOptIn={backpackAdsOptIn}
                             />

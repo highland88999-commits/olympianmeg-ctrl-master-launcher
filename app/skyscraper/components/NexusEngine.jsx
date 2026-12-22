@@ -18,6 +18,7 @@ import GuidanceArrow from './GuidanceArrow';
 import { dragLookStep, dampDragLook, recenterLookOffset } from '@/lib/world/controls-core';
 import { stickTargets, stepVelocity, steerYaw, isWallHitName, walkStep, stepJump, JUMP_VELOCITY, createJumpStreak, pressJumpStreak, landJumpStreak, jumpStreakBrokenByPause, chaseCameraOffset, stepJumpCameraFollow, cameraGroundFloorY, WALK_ACCEL, BIKE_ACCEL, BIKE_BRAKE, BIKE_MAX_SPEED } from '@/lib/skyscraper/movement';
 import { SUPER_SPEED_RESPAWN_MS } from '@/lib/powerups/superspeed';
+import { VITALS_TYPES, UPGRADE_DEFS, UPGRADE_DAILY_CAP, upgradeSpotAt, msToNextRotation } from '@/lib/vitals/vitals';
 import { elevatorScenePhase, ELEVATOR_STAND_POS, ELEVATOR_INSIDE_POS, ELEVATOR_SCENE_TIMEOUT_MS } from '@/lib/skyscraper/elevator';
 import { stowPoseFor } from '@/lib/combat/martial-arts';
 import { hallPortals } from '@/lib/skyscraper/tower-halls';
@@ -149,6 +150,69 @@ function superSpeedTexture() {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;
     _superSpeedTex = tex;
+    return tex;
+}
+
+
+// Upgrade orb wraps — OUR OWN graphics (same law as Super
+// Speed): one distinct procedural canvas per powerful type,
+// glyph + letters, mirrored every edge (MirroredRepeat both
+// axes), emissive so each orb glows and reads at distance.
+const _upgradeTex = {};
+function upgradeTexture(type) {
+    if (_upgradeTex[type]) return _upgradeTex[type];
+    if (typeof document === 'undefined') return null;
+    const def = UPGRADE_DEFS[type];
+    const c = document.createElement('canvas');
+    c.width = 1024; c.height = 512;
+    const g = c.getContext('2d');
+    const grad = g.createLinearGradient(0, 0, 1024, 512);
+    grad.addColorStop(0, def.dark); grad.addColorStop(0.5, def.color); grad.addColorStop(1, def.dark);
+    g.fillStyle = grad; g.fillRect(0, 0, 1024, 512);
+    // distinct pattern per type
+    g.strokeStyle = 'rgba(255,255,255,0.5)'; g.fillStyle = 'rgba(255,255,255,0.75)';
+    for (let i = 0; i < 26; i++) {
+        const x = (i * 173) % 1024, y = (i * 97) % 512;
+        if (type === 'health') { // crosses
+            g.fillRect(x - 4, y - 16, 8, 32); g.fillRect(x - 16, y - 4, 32, 8);
+        } else if (type === 'shield') { // hex rings
+            g.lineWidth = 4; g.beginPath();
+            for (let k = 0; k < 6; k++) {
+                const a = (k / 6) * Math.PI * 2;
+                const px = x + Math.cos(a) * 22, py = y + Math.sin(a) * 22;
+                if (k === 0) g.moveTo(px, py); else g.lineTo(px, py);
+            }
+            g.closePath(); g.stroke();
+        } else if (type === 'stamina') { // bolts
+            g.beginPath();
+            g.moveTo(x, y - 24); g.lineTo(x + 14, y - 24); g.lineTo(x + 4, y);
+            g.lineTo(x + 16, y); g.lineTo(x - 8, y + 30); g.lineTo(x - 2, y + 4);
+            g.lineTo(x - 14, y + 4); g.closePath(); g.fill();
+        } else { // attack slashes
+            g.lineWidth = 7; g.beginPath();
+            g.moveTo(x - 18, y + 18); g.lineTo(x + 18, y - 18);
+            g.moveTo(x - 4, y + 20); g.lineTo(x + 26, y - 12);
+            g.stroke();
+        }
+    }
+    // glyph + letters, two rows so they read from any side
+    g.textAlign = 'center';
+    g.shadowColor = def.color; g.shadowBlur = 26;
+    g.fillStyle = '#ffffff';
+    g.font = '900 110px Arial, sans-serif';
+    g.fillText(def.glyph, 512, 150);
+    g.font = '900 84px Arial, sans-serif';
+    g.fillText(def.label, 512, 255);
+    g.fillText(def.label, 512, 470);
+    g.shadowBlur = 0;
+    g.font = '900 38px Arial, sans-serif';
+    g.fillText('PERMANENT UP', 512, 320);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.MirroredRepeatWrapping;
+    tex.wrapT = THREE.MirroredRepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    _upgradeTex[type] = tex;
     return tex;
 }
 
@@ -397,6 +461,7 @@ export default function NexusEngine({
     inMilesRoom, setInMilesRoom, setShowMilesModal, setShowRestrictedModal,
     isDead, supabase, user, walkerCharacterId, joyRef, jumpRef, onTunnelMode, companions = [], backMode = 'turn-run',
     speedMult = 1, onCollectSuperSpeed = null, superSpeedReadyAt = 0, combatVisualRef = null, lightcycleRed = false,
+    onCollectUpgrade = null, upgradeMinedToday = null, onSprint = null,
     dummies = [], strikeEffects = [], dustEffects = [], engineStateRef = null, onPortalTransport = null,
     furyHunt = false, onDragonKill = null, onJumpStreak = null, backpackAdsOptIn = false
 }) {
@@ -434,6 +499,9 @@ export default function NexusEngine({
     const trailRefs = useRef([]);
     const trailHistoryRef = useRef([]);
     const orbRef = useRef();
+    const upgradeOrbRefs = useRef({});
+    const upgradeCollectedUntilRef = useRef({});
+    const sprintAccRef = useRef(0);
     const elevatorSceneRef = useRef({ startedAt: 0, from: null, dist: 0 });
     const doorOpenRef = useRef(0);
     const prevPlayerPosRef = useRef(null);
@@ -984,6 +1052,36 @@ export default function NexusEngine({
                 }
             }
         }
+        // Upgrade orbs (health/shield/stamina/attack): permanent
+        // powerful types scattered underground in the Super Speed
+        // area, each relocating every 30 s (Merlin Dec 21). Mine
+        // by walking OR driving through; a mined orb respawns at
+        // the next 30 s rotation, somewhere else. Daily cap hides
+        // that type for the rest of the day.
+        for (const type of VITALS_TYPES) {
+            const grp = upgradeOrbRefs.current[type];
+            if (!grp) continue;
+            const spot = upgradeSpotAt(type);
+            grp.position.set(spot[0], spot[1] + Math.sin(state.clock.elapsedTime * 2.1 + VITALS_TYPES.indexOf(type)) * 0.35, spot[2]);
+            grp.rotation.y += dt * 1.8;
+            const mined = upgradeMinedToday ? (upgradeMinedToday[type] || 0) : 0;
+            const ready = Date.now() >= (upgradeCollectedUntilRef.current[type] || 0) && mined < UPGRADE_DAILY_CAP;
+            grp.visible = ready && currentFloor === 0;
+            if (ready && onCollectUpgrade && currentFloor === 0) {
+                const walkD = Math.hypot(playerPos.current.x - spot[0], playerPos.current.z - spot[2]);
+                const bikeP = activeBike.current === 'underworld' ? underworldParkedPos.current : parkedPos.current;
+                const driveD = Math.hypot(bikeP.x - spot[0], bikeP.z - spot[2]);
+                const underground = playerPos.current.y < -500 || bikeP.y < -500;
+                if (underground && ((animState === 'FREE_ROAM' && walkD < 3) || (animState === 'DRIVING' && driveD < 4.5))) {
+                    const verdict = onCollectUpgrade(type);
+                    // Next spawn at the next 30 s rotation, elsewhere.
+                    upgradeCollectedUntilRef.current[type] = Date.now() + msToNextRotation();
+                    if (verdict && verdict.ok === false && verdict.reason !== 'daily-cap') {
+                        upgradeCollectedUntilRef.current[type] = Date.now() + 2000;
+                    }
+                }
+            }
+        }
         // Super-speed feel: FOV widens, trail ghosts stream.
         if (baseFovRef.current == null) baseFovRef.current = camera.fov;
         const targetFov = baseFovRef.current + (speedMult > 2 && animState === 'FREE_ROAM' ? 14 : 0);
@@ -1325,6 +1423,18 @@ export default function NexusEngine({
             const walked = walkStep(
                 { heading: headingRef.current, ...walkAnchorRef.current }, joy, dt, backMode, speedMult
             );
+            // Universal stamina: full-stick running on foot is
+            // sprinting and drains stamina (reported in 0.5 s
+            // chunks; the page/store own the pool + exhaustion).
+            if (onSprint && Math.hypot(joy.x || 0, joy.y || 0) > 0.85 && speedMult <= 2) {
+                sprintAccRef.current += dt;
+                if (sprintAccRef.current >= 0.5) {
+                    onSprint(sprintAccRef.current);
+                    sprintAccRef.current = 0;
+                }
+            } else {
+                sprintAccRef.current = 0;
+            }
             const turnFactor = turnSpeedFactor(headingRef.current, walked.desired != null ? walked.desired : walked.heading);
             headingRef.current = walked.heading;
             walkAnchorRef.current = { anchorHeading: walked.anchorHeading, anchorRel: walked.anchorRel };
@@ -1878,6 +1988,22 @@ export default function NexusEngine({
                     </Html>
                 </group>
             )}
+            {/* Upgrade orbs — permanent health/shield/stamina/attack,
+                underground Super Speed area, new spot every 30 s,
+                mine 10/day each. Wrapped, glowing, lettered. */}
+            {currentFloor === 0 && VITALS_TYPES.map((type) => (
+                <group key={type} ref={(el) => { upgradeOrbRefs.current[type] = el; }}>
+                    <mesh><sphereGeometry args={[1.05, 32, 24]} /><meshStandardMaterial map={upgradeTexture(type)} emissive={UPGRADE_DEFS[type].color} emissiveMap={upgradeTexture(type)} emissiveIntensity={1.1} roughness={0.35} metalness={0.1} /></mesh>
+                    <mesh rotation={[Math.PI / 2.4, 0, 0]}><torusGeometry args={[1.6, 0.08, 10, 40]} /><meshBasicMaterial color={UPGRADE_DEFS[type].color} /></mesh>
+                    <pointLight color={UPGRADE_DEFS[type].color} intensity={3} distance={22} />
+                    <Html position={[0, 2.05, 0]} center zIndexRange={[90, 0]}>
+                        <div style={{ color: UPGRADE_DEFS[type].color, fontSize: 13, fontWeight: 900, letterSpacing: 2, textShadow: '0 0 8px #000', whiteSpace: 'nowrap', pointerEvents: 'none', textAlign: 'center' }}>
+                            {UPGRADE_DEFS[type].label} UP
+                            <div style={{ fontSize: 10, color: '#e8f4ff' }}>{upgradeMinedToday ? `${upgradeMinedToday[type] || 0}/${UPGRADE_DAILY_CAP} today` : ''}</div>
+                        </div>
+                    </Html>
+                </group>
+            ))}
             {/* Training targets: martial/weapon practice (Sentinels are the dragons) */}
             {dummies.map((d, di) => d.hp > 0 && (
                 <group key={d.id} position={d.pos}>
