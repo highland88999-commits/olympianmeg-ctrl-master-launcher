@@ -398,3 +398,42 @@ describe('reports: what, why both ways, date-time, IP hash only', () => {
     assert.equal(report.why_not_sandboxed[0].reason, 'score 12, below the watch band');
   });
 });
+
+import {
+  OAUTH_CONSENT_PATH,
+  authorizationDetailsUrl,
+  authorizationConsentUrl,
+  describeAuthorization,
+  consentRedirectUrl,
+} from '../lib/muse-connector/oauth-consent.js';
+
+describe('oauth consent wiring', () => {
+  it('consent path is the Authorization Path Supabase redirects to', () => {
+    assert.equal(OAUTH_CONSENT_PATH, '/oauth/consent');
+  });
+  it('details/consent URLs hit the Auth REST endpoints', () => {
+    const base = 'https://pjslctbyigtapvblbjao.supabase.co';
+    assert.equal(
+      authorizationDetailsUrl(base, 'abc 123'),
+      `${base}/auth/v1/oauth/authorizations/abc%20123`
+    );
+    assert.equal(
+      authorizationConsentUrl(`${base}/`, 'abc'),
+      `${base}/auth/v1/oauth/authorizations/abc/consent`
+    );
+  });
+  it('describes a pending request and the already-consented redirect', () => {
+    const pending = describeAuthorization({
+      client: { id: 'c1', name: 'Muse' },
+      scope: 'openid email',
+      user: { email: 'a@example.com' },
+    });
+    assert.equal(pending.alreadyConsented, false);
+    assert.equal(pending.clientName, 'Muse');
+    assert.deepEqual(pending.scopes, ['openid', 'email']);
+    const done = describeAuthorization({ redirect_url: 'https://example.com/cb?code=x' });
+    assert.equal(done.alreadyConsented, true);
+    assert.equal(consentRedirectUrl({ redirect_url: 'https://example.com/cb' }), 'https://example.com/cb');
+    assert.equal(consentRedirectUrl({}), null);
+  });
+});
