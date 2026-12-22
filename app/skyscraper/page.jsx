@@ -157,6 +157,17 @@ export default function OmegaTower() {
     // Portal transportation: walking through a hall portal
     // engages suck-in video + nano loading, then vortex ride.
     const [transport, setTransport] = useState(null); // {program, phase}
+    // Portal/video tunnel FAILSAFE (Dec 22 footage): suck-in
+    // video + vortex ride must always finish — if either phase
+    // stalls past 25 s, travel engages directly. Never stranded
+    // in the tunnel.
+    useEffect(() => {
+        if (!transport) return undefined;
+        const route = transport.program && transport.program.route;
+        if (!route) return undefined;
+        const t = setTimeout(() => window.location.assign(route), 25000);
+        return () => clearTimeout(t);
+    }, [transport]);
     const startPortalTransport = (portal) => {
         const program = {
             key: portal.route.replace(/^\//, '').split('/')[0],
@@ -680,7 +691,7 @@ export default function OmegaTower() {
 
             {activePlot === 'BILLBOARDS' && (
                 <div style={{ position: 'fixed', inset: 0, zIndex: 7000, background: '#010103' }}>
-                    <button onClick={() => setActivePlot(null)} style={{ position: 'absolute', top: '20px', right: '20px', zIndex: 7001, background: 'rgba(0,229,255,0.2)', border: '1px solid #00e5ff', color: '#00e5ff', padding: '10px 20px', cursor: 'pointer', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name="door-exit" size={16} /> RETURN TO CITY</button>
+                    <button onClick={() => setActivePlot(null)} style={{ position: 'absolute', bottom: '24px', left: '50%', transform: 'translateX(-50%)', zIndex: 7001, borderRadius: 999, whiteSpace: 'nowrap', fontSize: '11px', letterSpacing: '1px', background: 'rgba(0,229,255,0.2)', border: '1px solid #00e5ff', color: '#00e5ff', padding: '9px 16px', cursor: 'pointer', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name="door-exit" size={16} /> RETURN TO CITY</button>
                     <Canvas dpr={[1, 1.5]} camera={{ position: [0, 0, 100], fov: 60 }} onCreated={sceneGuard.onCreated}>
                         <Suspense fallback={null}><BillboardScene /></Suspense>
                     </Canvas>
@@ -689,7 +700,7 @@ export default function OmegaTower() {
 
             {activePlot === 'FOREST' && (
                 <div style={{ position: 'fixed', inset: 0, zIndex: 7000, background: '#010103' }}>
-                    <button onClick={() => setActivePlot(null)} style={{ position: 'absolute', top: '20px', right: '20px', zIndex: 7001, background: 'rgba(57,255,20,0.2)', border: '1px solid #39ff14', color: '#39ff14', padding: '10px 20px', cursor: 'pointer', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name="door-exit" size={16} /> RETURN TO CITY</button>
+                    <button onClick={() => setActivePlot(null)} style={{ position: 'absolute', bottom: '24px', left: '50%', transform: 'translateX(-50%)', zIndex: 7001, borderRadius: 999, whiteSpace: 'nowrap', fontSize: '11px', letterSpacing: '1px', background: 'rgba(57,255,20,0.2)', border: '1px solid #39ff14', color: '#39ff14', padding: '9px 16px', cursor: 'pointer', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name="door-exit" size={16} /> RETURN TO CITY</button>
                     <Canvas dpr={[1, 1.5]} camera={{ position: [0, 20, 80], fov: 60 }} onCreated={sceneGuard.onCreated}>
                         <Suspense fallback={null}><ForestScene /></Suspense>
                     </Canvas>
@@ -698,7 +709,7 @@ export default function OmegaTower() {
 
             {activePlot === 'DRAGON' && (
                 <div style={{ position: 'fixed', inset: 0, zIndex: 7000, background: '#010103' }}>
-                    <button onClick={() => setActivePlot(null)} style={{ position: 'absolute', top: '20px', right: '20px', zIndex: 7001, background: 'rgba(0,255,255,0.2)', border: '1px solid #00ffff', color: '#00ffff', padding: '10px 20px', cursor: 'pointer', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name="door-exit" size={16} /> FLEE THE DRAGON</button>
+                    <button onClick={() => setActivePlot(null)} style={{ position: 'absolute', bottom: '24px', left: '50%', transform: 'translateX(-50%)', zIndex: 7001, borderRadius: 999, whiteSpace: 'nowrap', fontSize: '11px', letterSpacing: '1px', background: 'rgba(0,255,255,0.2)', border: '1px solid #00ffff', color: '#00ffff', padding: '9px 16px', cursor: 'pointer', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name="door-exit" size={16} /> FLEE THE DRAGON</button>
                     <Canvas dpr={[1, 1.5]} camera={{ position: [0, 1500, 3500], fov: 60, near: 0.1, far: 15000 }} onCreated={sceneGuard.onCreated}>
                         <Suspense fallback={null}><DragonScene /></Suspense>
                     </Canvas>
@@ -707,7 +718,7 @@ export default function OmegaTower() {
 
             {activePlot === 'HAMUNAPTRA' && (
                 <div style={{ position: 'fixed', inset: 0, zIndex: 7000, background: '#010103' }}>
-                    <button onClick={() => setActivePlot(null)} style={{ position: 'absolute', top: '20px', right: '20px', zIndex: 7001, background: 'rgba(212,175,55,0.2)', border: '1px solid #d4af37', color: '#d4af37', padding: '10px 20px', cursor: 'pointer', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name="door-exit" size={16} /> ESCAPE THE SANDS</button>
+                    <button onClick={() => setActivePlot(null)} style={{ position: 'absolute', bottom: '24px', left: '50%', transform: 'translateX(-50%)', zIndex: 7001, borderRadius: 999, whiteSpace: 'nowrap', fontSize: '11px', letterSpacing: '1px', background: 'rgba(212,175,55,0.2)', border: '1px solid #d4af37', color: '#d4af37', padding: '9px 16px', cursor: 'pointer', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name="door-exit" size={16} /> ESCAPE THE SANDS</button>
                     <Canvas dpr={[1, 1.5]} camera={{ position: [0, 50, 1000], fov: 60, near: 1, far: 20000 }} onCreated={sceneGuard.onCreated}>
                         <Suspense fallback={null}><HamunaptraScene /></Suspense>
                     </Canvas>
@@ -716,28 +727,28 @@ export default function OmegaTower() {
 
             {activePlot === 'COLOSSEUM' && (
                 <div style={{ position: 'fixed', inset: 0, zIndex: 7000, background: '#010103' }}>
-                    <button onClick={() => setActivePlot(null)} style={{ position: 'absolute', top: '20px', right: '20px', zIndex: 7001, background: 'rgba(0,255,255,0.2)', border: '1px solid #00ffff', color: '#00ffff', padding: '10px 20px', cursor: 'pointer', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name="door-exit" size={16} /> RETURN TO CITY</button>
+                    <button onClick={() => setActivePlot(null)} style={{ position: 'absolute', bottom: '24px', left: '50%', transform: 'translateX(-50%)', zIndex: 7001, borderRadius: 999, whiteSpace: 'nowrap', fontSize: '11px', letterSpacing: '1px', background: 'rgba(0,255,255,0.2)', border: '1px solid #00ffff', color: '#00ffff', padding: '9px 16px', cursor: 'pointer', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name="door-exit" size={16} /> RETURN TO CITY</button>
                     <ColosseumScene onOpenFullscreen={() => setPortalUrl("https://colossus-xi.vercel.app")} />
                 </div>
             )}
 
             {activePlot === 'APPAREL' && (
                 <div style={{ position: 'fixed', inset: 0, zIndex: 7000, background: '#010103' }}>
-                    <button onClick={() => setActivePlot(null)} style={{ position: 'absolute', top: '20px', right: '20px', zIndex: 7001, background: 'rgba(255,215,0,0.2)', border: '1px solid #FFD700', color: '#FFD700', padding: '10px 20px', cursor: 'pointer', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name="door-exit" size={16} /> RETURN TO CITY</button>
+                    <button onClick={() => setActivePlot(null)} style={{ position: 'absolute', bottom: '24px', left: '50%', transform: 'translateX(-50%)', zIndex: 7001, borderRadius: 999, whiteSpace: 'nowrap', fontSize: '11px', letterSpacing: '1px', background: 'rgba(255,215,0,0.2)', border: '1px solid #FFD700', color: '#FFD700', padding: '9px 16px', cursor: 'pointer', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name="door-exit" size={16} /> RETURN TO CITY</button>
                     <ApparelScene onOpenFullscreen={() => setPortalUrl("https://olympus-lac.vercel.app")} />
                 </div>
             )}
 
             {activePlot === 'SWA_SABERS' && (
                 <div style={{ position: 'fixed', inset: 0, zIndex: 7000, background: '#010103' }}>
-                    <button onClick={() => setActivePlot(null)} style={{ position: 'absolute', top: '20px', right: '20px', zIndex: 7001, background: 'rgba(255,0,0,0.2)', border: '1px solid #ff0000', color: '#ff0000', padding: '10px 20px', cursor: 'pointer', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name="door-exit" size={16} /> RETURN TO CITY</button>
+                    <button onClick={() => setActivePlot(null)} style={{ position: 'absolute', bottom: '24px', left: '50%', transform: 'translateX(-50%)', zIndex: 7001, borderRadius: 999, whiteSpace: 'nowrap', fontSize: '11px', letterSpacing: '1px', background: 'rgba(255,0,0,0.2)', border: '1px solid #ff0000', color: '#ff0000', padding: '9px 16px', cursor: 'pointer', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name="door-exit" size={16} /> RETURN TO CITY</button>
                     <SwaSabersScene onOpenFullscreen={() => setPortalUrl("https://swasabers.com?sca_ref=12183767.7E1Om8BE4jRk")} />
                 </div>
             )}
 
             {activePlot === 'EXCALIBUR' && (
                 <div style={{ position: 'fixed', inset: 0, zIndex: 7000, background: '#010103' }}>
-                    <button onClick={() => setActivePlot(null)} style={{ position: 'absolute', top: '20px', right: '20px', zIndex: 7001, background: 'rgba(0,255,255,0.2)', border: '1px solid #00ffff', color: '#00ffff', padding: '10px 20px', cursor: 'pointer', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name="door-exit" size={16} /> RETURN TO CITY</button>
+                    <button onClick={() => setActivePlot(null)} style={{ position: 'absolute', bottom: '24px', left: '50%', transform: 'translateX(-50%)', zIndex: 7001, borderRadius: 999, whiteSpace: 'nowrap', fontSize: '11px', letterSpacing: '1px', background: 'rgba(0,255,255,0.2)', border: '1px solid #00ffff', color: '#00ffff', padding: '9px 16px', cursor: 'pointer', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name="door-exit" size={16} /> RETURN TO CITY</button>
                     <ExcaliburScene onObjectClick={() => { if (!isExcaliburUnlocked) setShowExcaliburModal(true); }} isUnlocked={isExcaliburUnlocked} />
                 </div>
             )}
