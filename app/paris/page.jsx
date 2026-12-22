@@ -11,9 +11,11 @@ import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { combatHudProps, useCombatMode } from '@/components/combat/useCombatMode';
 import { useHorseMount, HorseOrbs } from '@/components/horse/HorseMount';
 import {
-  FARE, METRO_LINES, METRO_STATIONS, PARIS_RESEARCH, SEINE_POINTS,
-  parisSummary,
+  FARE, METRO_LINES, METRO_STATIONS, PARIS_RESEARCH, PARIS_WRAP_CATALOG,
+  SEINE_POINTS, parisSummary,
 } from '@/lib/paris/city';
+
+const wrapUrl = (key) => `/textures/${PARIS_WRAP_CATALOG[key]}.jpg`;
 
 const ParisScene = dynamic(() => import('@/components/paris/ParisScene'), { ssr: false });
 const ACCENT = '#d8a83c';
@@ -79,6 +81,9 @@ export default function ParisPage() {
         registerFire={registerFire} />
       <header style={{ position: 'absolute', top: 'calc(env(safe-area-inset-top,0px) + 14px)', left: 16,
         maxWidth: 'calc(100vw - 170px)', pointerEvents: 'none', zIndex: 5,
+        padding: '10px 14px', borderRadius: 14,
+        backgroundImage: `linear-gradient(rgba(10,10,18,0.42), rgba(10,10,18,0.55)), url(${wrapUrl('hero')})`,
+        backgroundSize: 'cover', backgroundPosition: 'center',
         textShadow: '0 1px 8px rgba(0,0,0,0.85)' }}>
         <div style={{ fontSize: 11, letterSpacing: 4, color: ACCENT }}>OLYMPUS // EARTH 1</div>
         <h1 style={{ margin: '4px 0 2px', fontSize: 'clamp(1.4rem,6vw,2.3rem)', letterSpacing: 6, fontWeight: 800 }}>
@@ -103,7 +108,9 @@ export default function ParisPage() {
           position: 'absolute', left: 12, top: 'calc(env(safe-area-inset-top,0px) + 104px)',
           width: 'min(330px, calc(100vw - 24px))', maxHeight: 'min(400px, calc(100dvh - 480px))',
           overflowY: 'auto', zIndex: 5, borderRadius: 16, border: `1px solid ${ACCENT}`,
-          padding: '14px 16px', background: 'rgba(10,10,14,0.92)', fontSize: 13.5, lineHeight: 1.55 }}>
+          padding: '14px 16px', fontSize: 13.5, lineHeight: 1.55,
+          backgroundImage: `linear-gradient(rgba(10,10,14,0.88), rgba(10,10,14,0.92)), url(${wrapUrl(infoPage === 'map' ? 'metroMapPanel' : 'infoPanel')})`,
+          backgroundSize: 'cover', backgroundPosition: 'center' }}>
           <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
             {[['city', 'CITY'], ['map', 'MAP']].map(([page, label]) => (
               <button key={page} type="button" aria-label={`Info ${label}`}
@@ -134,7 +141,9 @@ export default function ParisPage() {
           {infoPage === 'map' ? (
             <>
               <svg viewBox="0 0 300 230" style={{ width: '100%', height: 230, display: 'block',
-                background: '#10141c', borderRadius: 10 }} aria-label="Métro map">
+                borderRadius: 10,
+                backgroundImage: `linear-gradient(rgba(16,20,28,0.82), rgba(16,20,28,0.82)), url(${wrapUrl('metroMapPanel')})`,
+                backgroundSize: 'cover', backgroundPosition: 'center' }} aria-label="Métro map">
                 <polyline fill="none" stroke="#3d6d7d" strokeWidth="7" opacity="0.8"
                   points={SEINE_POINTS.map(([x, z]) => `${mapX(x)},${mapZ(z)}`).join(' ')} />
                 {METRO_LINES.map((line) => (
@@ -204,7 +213,7 @@ export default function ParisPage() {
         </section>
       )}
       <div style={{ position: 'absolute', left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 104px)', zIndex: 6 }}>
-        <WalkJoystick size={118} onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }} />
+        <WalkJoystick size={118} backgroundImage={wrapUrl('joystickBase')} onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }} />
       </div>
       {/* Mode column stands down in combat (mega-city pattern): the
           combat cluster anchored at bottom 162 spans up to ~378 and
@@ -213,35 +222,35 @@ export default function ParisPage() {
       {!combat.combatOn && (
       <div style={{ position: 'absolute', right: 10, bottom: 'calc(env(safe-area-inset-bottom,0px) + 236px)',
         display: 'flex', flexDirection: 'column', gap: 10, zIndex: 6 }}>
-        <OrbButton accent={ACCENT} active={mode === 'fly'} ariaLabel="Toggle fly" onClick={toggleMode}>
+        <OrbButton accent={ACCENT} art={wrapUrl('orbFace')} active={mode === 'fly'} ariaLabel="Toggle fly" onClick={toggleMode}>
           <OrbLabel>{mode === 'fly' ? 'WALK' : 'FLY'}</OrbLabel>
         </OrbButton>
         {mode === 'fly' && (
           <>
-            <OrbButton accent={ACCENT} ariaLabel="Fly up"
+            <OrbButton accent={ACCENT} art={wrapUrl('orbFace')} ariaLabel="Fly up"
               onClick={() => { inputRef.current.up = inputRef.current.up > 0 ? 0 : 1; }}>
               <OrbLabel>UP</OrbLabel>
             </OrbButton>
-            <OrbButton accent={ACCENT} ariaLabel="Fly down"
+            <OrbButton accent={ACCENT} art={wrapUrl('orbFace')} ariaLabel="Fly down"
               onClick={() => { inputRef.current.up = inputRef.current.up < 0 ? 0 : -1; }}>
               <OrbLabel>DOWN</OrbLabel>
             </OrbButton>
           </>
         )}
-        <OrbButton accent={ACCENT} active={skyMode !== 'auto'}
+        <OrbButton accent={ACCENT} art={wrapUrl('orbFace')} active={skyMode !== 'auto'}
           ariaLabel={`Sky ${skyMode} — tap to cycle auto, day, night`} onClick={cycleSky}>
           <OrbLabel>{skyMode === 'auto' ? 'AUTO' : skyMode === 'day' ? 'DAY' : 'NIGHT'}</OrbLabel>
         </OrbButton>
-        <OrbButton accent={ACCENT} size={72} href="/guillotine" ariaLabel="Play the guillotine game">
+        <OrbButton accent={ACCENT} art={wrapUrl('guillotineOrb')} size={72} href="/guillotine" ariaLabel="Play the guillotine game">
           <OrbLabel>GUILLOTINE</OrbLabel>
         </OrbButton>
-        <OrbButton accent={ACCENT} href="/" ariaLabel="Leave Paris, return to hub">
+        <OrbButton accent={ACCENT} art={wrapUrl('orbFace')} href="/" ariaLabel="Leave Paris, return to hub">
           <OrbLabel>LEAVE</OrbLabel>
         </OrbButton>
       </div>
       )}
       {transitState && (transitState.canBoard || transitState.canExit) && (
-        <OrbButton accent={ACCENT} ariaLabel={transitState.canExit ? 'Exit train' : 'Board train'}
+        <OrbButton accent={ACCENT} art={wrapUrl('orbFace')} ariaLabel={transitState.canExit ? 'Exit train' : 'Board train'}
           onClick={() => { transitRef.current.action = transitState.canExit ? 'exit' : 'board'; }}
           style={{ position: 'absolute', left: 16,
             bottom: 'calc(env(safe-area-inset-bottom,0px) + 370px)', zIndex: 6 }}>
@@ -250,7 +259,7 @@ export default function ParisPage() {
       )}
       {transitState && transitState.canLift
         && !(transitState.canBoard || transitState.canExit) && (
-        <OrbButton accent={ACCENT} ariaLabel={transitState.liftLabel || 'Eiffel lift'}
+        <OrbButton accent={ACCENT} art={wrapUrl('orbFace')} ariaLabel={transitState.liftLabel || 'Eiffel lift'}
           onClick={() => { transitRef.current.action = 'lift'; }}
           style={{ position: 'absolute', left: 16,
             bottom: 'calc(env(safe-area-inset-bottom,0px) + 370px)', zIndex: 6 }}>

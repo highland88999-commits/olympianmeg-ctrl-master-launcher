@@ -36,19 +36,55 @@ import {
   getDayNightPlace, requestDayNightPlace, fieldStars, starVector,
 } from '@/lib/day-night';
 
-// Catalog paths whose art has returned AND been verified against
-// the paris-graphics map. Empty until the pack comes back.
-const PARIS_DELIVERED_WRAPS = new Set([]);
+// All 92 wraps generated in-house (Merlin Dec 21: we create the
+// graphics ourselves) and verified against the everything-wrap map
+// (count, dimensions, md5). Box all-faces wrap is acceptable for
+// furniture/vehicles/landmarks at phone scale.
+const PARIS_DELIVERED_WRAPS = new Set([
+  'paris/haussmann-facade', 'paris/modern-facade', 'paris/zinc-roof', 'paris/cafe-frontage',
+  'paris/boulevard-road', 'paris/concorde-plaza', 'paris/park-lawn', 'paris/seine-quay',
+  'paris/metro-tile', 'paris/metro-train', 'paris/catacombs-bone-wall', 'paris/quarry-stone',
+  'paris/eiffel-iron', 'paris/guimard-entrance', 'paris/notre-dame', 'paris/arc-triomphe',
+  'paris/sacre-coeur', 'paris/louvre-palace', 'paris/opera-facade', 'paris/morris-column',
+  'paris/wallace-fountain', 'paris/bouquiniste-box', 'paris/bridge-stone', 'paris/pantheon',
+  'paris/sky-day', 'paris/sky-night', 'paris/hero', 'paris/orb-face',
+  'paris/guillotine-orb', 'paris/info-panel', 'paris/metro-map-panel', 'paris/joystick-base',
+  'paris/city-ground', 'paris/sidewalk-paving', 'paris/tree-canopy', 'paris/tree-trunk',
+  'paris/lamp-post', 'paris/cafe-table', 'paris/bench', 'paris/velib-dock',
+  'paris/traffic-signal', 'paris/car-body', 'paris/taxi-body', 'paris/bus-body',
+  'paris/scooter', 'paris/pedestrian-outfits', 'paris/seine-water', 'paris/bateau-mouche',
+  'paris/island-paving', 'paris/limestone-block', 'paris/limestone-column', 'paris/landmark-glass',
+  'paris/green-ironwork', 'paris/invalides', 'paris/madeleine', 'paris/sainte-chapelle',
+  'paris/conciergerie', 'paris/hotel-de-ville', 'paris/palais-royal', 'paris/luxembourg-palace',
+  'paris/palais-chaillot', 'paris/sorbonne', 'paris/july-column', 'paris/montparnasse-tower',
+  'paris/grande-arche', 'paris/moulin-rouge', 'paris/gare-du-nord', 'paris/gare-de-lyon',
+  'paris/station-clock', 'paris/louvre-pyramid-glass', 'paris/obelisk-granite', 'paris/concorde-fountain',
+  'paris/guillotine-scaffold', 'paris/notre-dame-rose', 'paris/sacre-coeur-dome', 'paris/opera-dome',
+  'paris/eiffel-lift-cabin', 'paris/eiffel-stair-treads', 'paris/metro-stair-ramp', 'paris/metro-platform-floor',
+  'paris/metro-track-bed', 'paris/metro-vault-ceiling', 'paris/metro-tunnel-wall', 'paris/metro-bench',
+  'paris/metro-turnstile', 'paris/metro-elevated-canopy', 'paris/metro-train-doors', 'paris/metro-interior-wall',
+  'paris/metro-seat', 'paris/metro-interior-floor', 'paris/catacombs-floor', 'paris/catacombs-pavilion',
+]);
 function wrapMaterial(catalogPath, canvasTexture, opts = {}) {
-  const mat = new THREE.MeshLambertMaterial({ map: canvasTexture, ...opts });
+  const { repeat, ...matOpts } = opts;
+  if (repeat) canvasTexture.repeat.set(repeat, repeat);
+  const mat = new THREE.MeshLambertMaterial({ map: canvasTexture, ...matOpts });
   if (catalogPath && PARIS_DELIVERED_WRAPS.has(catalogPath)) {
     new THREE.TextureLoader().load(`/textures/${catalogPath}.jpg`, (tex) => {
       tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping;
       tex.colorSpace = THREE.SRGBColorSpace;
+      if (repeat) tex.repeat.set(repeat, repeat);
       mat.map = tex; mat.needsUpdate = true;
     });
   }
   return mat;
+}
+function deliveredTex(catalogPath, repeatX = 1) {
+  const tex = new THREE.TextureLoader().load(`/textures/${catalogPath}.jpg`);
+  tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.repeat.set(repeatX, 1);
+  return tex;
 }
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -58,6 +94,11 @@ function canvasTex(w, h, draw) {
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
+const plainTex = (hex) => canvasTex(4, 4, (g) => {
+  g.fillStyle = hex; g.fillRect(0, 0, 4, 4);
+});
+const wrapMat = (key, hex, opts) =>
+  wrapMaterial(PARIS_WRAP_CATALOG[key], plainTex(hex), opts);
 const CAR_COLOURS = [0xd8d8dc, 0x2c3138, 0x7a1e1e, 0x24406e, 0x5a6068, 0xe8e4da, 0x1e4d3a];
 const PED_COLOURS = [0xb84a3a, 0x2c4a7a, 0x3a7a4a, 0xd8c84a, 0x7a3a6e, 0xe8e0d0, 0x3a3a42, 0xc47a3a];
 const CREAM_TINTS = [0xffffff, 0xf2e6cc, 0xe8dcc0, 0xf7efdd, 0xdfd0ae];
@@ -106,6 +147,20 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
     const moonDisc = new THREE.Mesh(new THREE.SphereGeometry(90, 20, 14),
       new THREE.MeshBasicMaterial({ color: 0xe8ecf4, fog: false }));
     moonDisc.visible = false; scene.add(moonDisc);
+    // Sky dome wraps (day/night) crossfaded by the same AUTO/DAY/
+    // NIGHT rig that drives sun, moon, stars and fog.
+    const skyDayMat = new THREE.MeshBasicMaterial({
+      map: deliveredTex(PARIS_WRAP_CATALOG.skyDay, 3), side: THREE.BackSide,
+      fog: false, transparent: true, depthWrite: false });
+    const skyNightMat = new THREE.MeshBasicMaterial({
+      map: deliveredTex(PARIS_WRAP_CATALOG.skyNight, 3), side: THREE.BackSide,
+      fog: false, transparent: true, opacity: 0, depthWrite: false });
+    const skyGeo = new THREE.SphereGeometry(3400, 32, 16);
+    const skyDayDome = new THREE.Mesh(skyGeo, skyDayMat);
+    const skyNightDome = new THREE.Mesh(skyGeo, skyNightMat);
+    skyDayDome.renderOrder = -2; skyNightDome.renderOrder = -1;
+    skyDayDome.frustumCulled = false; skyNightDome.frustumCulled = false;
+    scene.add(skyDayDome); scene.add(skyNightDome);
     let skyNight = 0;
     const underLight = new THREE.PointLight(0xffe2b8, 0, 95, 1.6);
     scene.add(underLight);
@@ -117,7 +172,7 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
     };
     resize(); window.addEventListener('resize', resize);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(3600, 3600),
-      new THREE.MeshLambertMaterial({ color: 0x8a8d80 }));
+      wrapMat('cityGround', '#8a8d80', { repeat: 110 }));
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.08; world.add(ground);
 
     // ---- Materials: procedural canvas now, catalog-wired --------
@@ -173,13 +228,7 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
         for (let i = 0; i < 260; i++) g.fillRect((i * 37) % 128, (i * 53) % 128, 2, 2);
         g.fillStyle = '#e8e4d4'; g.fillRect(60, 8, 8, 44); g.fillRect(60, 76, 8, 44);
       }));
-    const sidewalkMat = canvasTex(128, 128, (g) => {
-      g.fillStyle = '#b4aea0'; g.fillRect(0, 0, 128, 128);
-      g.strokeStyle = 'rgba(60,54,44,0.4)'; g.lineWidth = 3;
-      g.strokeRect(0, 0, 128, 128);
-      g.beginPath(); g.moveTo(64, 0); g.lineTo(64, 128); g.stroke();
-    });
-    const sidewalkMaterial = new THREE.MeshLambertMaterial({ map: sidewalkMat });
+    const sidewalkMaterial = wrapMat('sidewalkPaving', '#b4aea0', { repeat: 3 });
     const plazaMat = wrapMaterial(PARIS_WRAP_CATALOG.concordePlaza,
       canvasTex(128, 128, (g) => {
         g.fillStyle = '#c9bda2'; g.fillRect(0, 0, 128, 128);
@@ -195,16 +244,7 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
         g.fillStyle = 'rgba(255,255,220,0.08)';
         for (let i = 0; i < 200; i++) g.fillRect((i * 29) % 128, (i * 43) % 128, 3, 3);
       }));
-    const waterMat = new THREE.MeshLambertMaterial({
-      map: canvasTex(128, 128, (g) => {
-        g.fillStyle = '#3d6d7d'; g.fillRect(0, 0, 128, 128);
-        g.strokeStyle = 'rgba(200,230,240,0.35)'; g.lineWidth = 2;
-        for (let y = 8; y < 128; y += 18) {
-          g.beginPath();
-          for (let x = 0; x <= 128; x += 16) g.lineTo(x, y + Math.sin(x / 16) * 3);
-          g.stroke();
-        }
-      }), color: 0xbfe0e8 });
+    const waterMat = wrapMat('seineWater', '#3d6d7d', { repeat: 2 });
     const quayMat = wrapMaterial(PARIS_WRAP_CATALOG.seineQuay,
       canvasTex(128, 64, (g) => {
         g.fillStyle = '#9a9282'; g.fillRect(0, 0, 128, 64);
@@ -258,13 +298,13 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
             g.beginPath(); g.moveTo(x, row * 32); g.lineTo(x, row * 32 + 32); g.stroke();
           }
       }));
-    const stoneMat = new THREE.MeshLambertMaterial({ color: 0xcdbb96 });
-    const stoneDarkMat = new THREE.MeshLambertMaterial({ color: 0xa8946e });
-    const glassMat = new THREE.MeshLambertMaterial({ color: 0x8fb8cc });
+    const stoneMat = wrapMat('limestoneBlock', '#cdbb96');
+    const stoneDarkMat = wrapMat('limestoneBlock', '#a8946e', { color: 0xcbb894 });
+    const glassMat = wrapMat('landmarkGlass', '#8fb8cc');
     const goldMat = new THREE.MeshLambertMaterial({ color: 0xd8a83c });
     const whiteMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
     const darkMat = new THREE.MeshLambertMaterial({ color: 0x2c3138 });
-    const greenIronMat = new THREE.MeshLambertMaterial({ color: 0x1e6d4a });
+    const greenIronMat = wrapMat('greenIronwork', '#1e6d4a');
     const ironMat = wrapMaterial(PARIS_WRAP_CATALOG.eiffelIron,
       canvasTex(64, 64, (g) => {
         g.fillStyle = '#6d5136'; g.fillRect(0, 0, 64, 64);
@@ -272,11 +312,79 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
         g.beginPath(); g.moveTo(0, 0); g.lineTo(64, 64); g.stroke();
         g.beginPath(); g.moveTo(64, 0); g.lineTo(0, 64); g.stroke();
       }));
-    const leafMat = new THREE.MeshLambertMaterial({ color: 0x4a7d3c });
-    const trunkMat = new THREE.MeshLambertMaterial({ color: 0x5a4632 });
+    const leafMat = wrapMat('treeCanopy', '#4a7d3c');
+    const trunkMat = wrapMat('treeTrunk', '#5a4632');
     const glowMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const lampMat = new THREE.MeshBasicMaterial({ color: 0xcfd4d8 });
     const zebraMat = new THREE.MeshLambertMaterial({ color: 0xece8da });
+    // Every remaining delivered wrap, one material per catalog row.
+    const columnMat = wrapMat('limestoneColumn', '#e2d2ac');
+    const bridgeMat = wrapMat('bridgeStone', '#9a9282');
+    const islandMat = wrapMat('islandPaving', '#b8a888', { repeat: 6 });
+    const guimardMat = wrapMat('guimardEntrance', '#1e6d4a');
+    const morrisMat = wrapMat('morrisColumn', '#2e4a3e');
+    const wallaceMat = wrapMat('wallaceFountain', '#2e6d4a');
+    const bouquinisteMat = wrapMat('bouquinisteBox', '#3a6d4a');
+    const cafeTableMat = wrapMat('cafeTable', '#e8e2d2');
+    const benchMat = wrapMat('bench', '#2e6d4a');
+    const velibMat = wrapMat('velibDock', '#7d94a8');
+    const lampPostMat = wrapMat('lampPost', '#1e6d4a');
+    const signalMat = wrapMat('trafficSignal', '#2c3138');
+    const carMat = wrapMat('carBody', '#c8ccd0');
+    const taxiMat = wrapMat('taxiBody', '#f0ece2');
+    const busMat = wrapMat('busBody', '#2e7d6a');
+    const scooterMat = wrapMat('scooter', '#a83a32');
+    const pedMat = wrapMat('pedestrianOutfits', '#b84a3a');
+    const bateauMat = wrapMat('bateauMouche', '#2c4a5e');
+    const eiffelLiftMat = wrapMat('eiffelLiftCabin', '#8fb8cc');
+    const eiffelStairMat = wrapMat('eiffelStairTreads', '#6d5a44');
+    const metroStairMat = wrapMat('metroStairRamp', '#9a968c');
+    const metroPlatformMat = wrapMat('metroPlatformFloor', '#8a8d90', { repeat: 4 });
+    const metroTrackMat = wrapMat('metroTrackBed', '#3c3c40', { repeat: 3 });
+    const metroVaultMat = wrapMat('metroVaultCeiling', '#f0ece0', { repeat: 3 });
+    const metroTunnelMat = wrapMat('metroTunnelWall', '#4a4e52', { repeat: 3 });
+    const metroBenchMat = wrapMat('metroBench', '#8a6238');
+    const metroTurnstileMat = wrapMat('metroTurnstile', '#b8bcc2');
+    const metroCanopyMat = wrapMat('metroElevatedCanopy', '#2e5d3a');
+    const metroDoorsMat = wrapMat('metroTrainDoors', '#d8dcd8');
+    const metroInteriorMat = wrapMat('metroInteriorWall', '#e8e2d2');
+    const metroSeatMat = wrapMat('metroSeat', '#2e6d5a');
+    const metroFloorMat = wrapMat('metroInteriorFloor', '#2c2c30', { repeat: 3 });
+    const catacombsFloorMat = wrapMat('catacombsFloor', '#a89a7c', { repeat: 3 });
+    const catacombsPavilionMat = wrapMat('catacombsPavilion', '#cdbb96');
+    // Per-landmark wraps: shared palace/dome/arch buckets split by
+    // landmark id so each landmark wears its own art.
+    const LANDMARK_MATS = {
+      notreDame: wrapMat('notreDame', '#cdbb96'),
+      notreDameRose: wrapMat('notreDameRose', '#3a5a8c'),
+      arcTriomphe: wrapMat('arcTriomphe', '#cdbb96'),
+      sacreCoeur: wrapMat('sacreCoeur', '#f2ead8'),
+      sacreCoeurDome: wrapMat('sacreCoeurDome', '#f2ead8'),
+      louvrePalace: wrapMat('louvrePalace', '#cdbb96'),
+      louvrePyramidGlass: wrapMat('louvrePyramidGlass', '#9fc8d8'),
+      operaFacade: wrapMat('operaFacade', '#cdbb96'),
+      operaDome: wrapMat('operaDome', '#3d7d5c'),
+      pantheonDome: wrapMat('pantheonDome', '#cdbb96'),
+      invalides: wrapMat('invalides', '#cdbb96'),
+      madeleine: wrapMat('madeleine', '#e2d2ac'),
+      sainteChapelle: wrapMat('sainteChapelle', '#cdbb96'),
+      conciergerie: wrapMat('conciergerie', '#cdbb96'),
+      hotelDeVille: wrapMat('hotelDeVille', '#cdbb96'),
+      palaisRoyal: wrapMat('palaisRoyal', '#e8dcc0'),
+      luxembourgPalace: wrapMat('luxembourgPalace', '#cdbb96'),
+      palaisChaillot: wrapMat('palaisChaillot', '#e8dcc0'),
+      sorbonne: wrapMat('sorbonne', '#cdbb96'),
+      julyColumn: wrapMat('julyColumn', '#8a6238'),
+      montparnasseTower: wrapMat('montparnasseTower', '#2c3138'),
+      grandeArche: wrapMat('grandeArche', '#e8e8e4'),
+      moulinRouge: wrapMat('moulinRouge', '#a83a2e'),
+      gareDuNord: wrapMat('gareDuNord', '#cdbb96'),
+      gareDeLyon: wrapMat('gareDeLyon', '#cdbb96'),
+      stationClock: wrapMat('stationClock', '#f2ead8'),
+      obeliskGranite: wrapMat('obeliskGranite', '#c9a0a0'),
+      concordeFountain: wrapMat('concordeFountain', '#3d7d6a'),
+      guillotineScaffold: wrapMat('guillotineScaffold', '#6d5136'),
+    };
 
     const boxGeo = new THREE.BoxGeometry(1, 1, 1); boxGeo.translate(0, 0.5, 0);
     const boxCenterGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -467,11 +575,11 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
         }
       }
       clearGroup(signalGroup);
-      instanced(signalGroup, cylGeo, darkMat, signalList, (s) => {
+      instanced(signalGroup, cylGeo, signalMat, signalList, (s) => {
         dummy.position.set(s.x, parisGroundHeight(s.x, s.z), s.z);
         dummy.rotation.set(0, 0, 0); dummy.scale.set(0.3, 4.6, 0.3);
       });
-      instanced(signalGroup, boxGeo, darkMat, signalList, (s) => {
+      instanced(signalGroup, boxGeo, signalMat, signalList, (s) => {
         dummy.position.set(s.x, parisGroundHeight(s.x, s.z) + 3.5, s.z);
         dummy.rotation.set(0, s.heading, 0); dummy.scale.set(0.45, 1.2, 0.45);
       });
@@ -499,6 +607,7 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
       const near = stationLayouts.filter((l) =>
         Math.hypot(l.entrance.x - px, l.entrance.z - pz) < 460);
       const posts = []; const arches = []; const signs = []; const ramps = [];
+      const panels = [];
       const rails = [];
       for (const layout of near) {
         const e = layout.entrance;
@@ -513,16 +622,18 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
             railTo.x, layout.mezzY + 1, railTo.z, 0.14));
         }
         arches.push({ x: e.x, z: e.z, y: gy + 3.1, axis: layout.axis });
+        panels.push({ x: e.x + layout.rx * 3.1, z: e.z + layout.rz * 3.1,
+          y: gy, axis: layout.axis });
         signs.push({ x: e.x, z: e.z, y: gy + 3.1, axis: layout.axis,
           colour: layout.line.colour });
         const foot = layout.toWorld(-36, layout.entranceLocal.v);
         ramps.push(segment(e.x, gy - 0.15, e.z, foot.x, layout.mezzY - 0.15, foot.z, 3.1));
       }
-      instanced(entranceGroup, cylGeo, greenIronMat, posts, (p) => {
+      instanced(entranceGroup, cylGeo, guimardMat, posts, (p) => {
         dummy.position.set(p.x, p.y, p.z); dummy.rotation.set(0, 0, 0);
         dummy.scale.set(0.22, 3.2, 0.22);
       });
-      instanced(entranceGroup, torusGeo, greenIronMat, arches, (a) => {
+      instanced(entranceGroup, torusGeo, guimardMat, arches, (a) => {
         dummy.position.set(a.x, a.y, a.z);
         dummy.rotation.set(0, a.axis + Math.PI / 2, 0);
         dummy.scale.set(1.75, 1.75, 1.75);
@@ -531,7 +642,11 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
         dummy.position.set(s.x, s.y + 0.55, s.z); dummy.rotation.set(0, 0, 0);
         dummy.scale.set(0.85, 0.85, 0.85);
       }, (s) => new THREE.Color(s.colour).getHex());
-      instanced(entranceGroup, boxCenterGeo, darkMat, ramps, placeSegment);
+      instanced(entranceGroup, boxGeo, guimardMat, panels, (p) => {
+        dummy.position.set(p.x, p.y, p.z);
+        dummy.rotation.set(0, p.axis, 0); dummy.scale.set(0.22, 2.6, 3.2);
+      });
+      instanced(entranceGroup, boxCenterGeo, metroStairMat, ramps, placeSegment);
       instanced(entranceGroup, boxCenterGeo, greenIronMat, rails, placeSegment);
     }
     function rebuildNear(px, pz) {
@@ -562,7 +677,7 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
       instanced(nearGroup, boxGeo, haussmannMat, haussmann, (b) => {
         dummy.position.set(b.x, baseY(b), b.z);
         dummy.rotation.set(0, -(b.rot || 0), 0); dummy.scale.set(b.w, b.h, b.d);
-      }, (b) => CREAM_TINTS[Math.floor((b.tone || 0) * CREAM_TINTS.length) % CREAM_TINTS.length]);
+      });
       instanced(nearGroup, boxGeo, modernMat, modern, (b) => {
         dummy.position.set(b.x, baseY(b), b.z);
         dummy.rotation.set(0, -(b.rot || 0), 0); dummy.scale.set(b.w, b.h, b.d);
@@ -607,19 +722,24 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
         dummy.rotation.set(0, -(b.rot || 0), 0); dummy.scale.set(b.w, 0.07, b.d);
       });
       // Furniture: boxes / cylinders / globes / trees / parked rows.
-      const furnBoxes = streetItems.filter((b) =>
-        ['cafe-table', 'bench', 'velib-dock', 'bouquiniste-box'].includes(b.kind));
-      instanced(nearGroup, boxGeo, whiteMat, furnBoxes, (b) => {
-        dummy.position.set(b.x, parisGroundHeight(b.x, b.z) + 0.1, b.z);
-        dummy.rotation.set(0, -(b.rot || 0), 0); dummy.scale.set(b.w, b.h, b.d);
-      }, (b) => FURNITURE_COLOURS[b.kind] || 0x8a8d90);
-      const furnCyl = streetItems.filter((b) =>
-        ['morris-column', 'wallace-fountain', 'lamp'].includes(b.kind));
-      instanced(nearGroup, cylGeo, whiteMat, furnCyl, (b) => {
-        dummy.position.set(b.x, parisGroundHeight(b.x, b.z) + 0.1, b.z);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(b.kind === 'lamp' ? 0.3 : b.w, b.h, b.kind === 'lamp' ? 0.3 : b.d);
-      }, (b) => FURNITURE_COLOURS[b.kind] || 0x2e4a3e);
+      const furnBoxMats = { 'cafe-table': cafeTableMat, bench: benchMat,
+        'velib-dock': velibMat, 'bouquiniste-box': bouquinisteMat };
+      for (const [kind, mat] of Object.entries(furnBoxMats))
+        instanced(nearGroup, boxGeo, mat,
+          streetItems.filter((b) => b.kind === kind), (b) => {
+            dummy.position.set(b.x, parisGroundHeight(b.x, b.z) + 0.1, b.z);
+            dummy.rotation.set(0, -(b.rot || 0), 0); dummy.scale.set(b.w, b.h, b.d);
+          });
+      const furnCylMats = { 'morris-column': morrisMat,
+        'wallace-fountain': wallaceMat, lamp: lampPostMat };
+      for (const [kind, mat] of Object.entries(furnCylMats))
+        instanced(nearGroup, cylGeo, mat,
+          streetItems.filter((b) => b.kind === kind), (b) => {
+            dummy.position.set(b.x, parisGroundHeight(b.x, b.z) + 0.1, b.z);
+            dummy.rotation.set(0, 0, 0);
+            dummy.scale.set(b.kind === 'lamp' ? 0.3 : b.w, b.h,
+              b.kind === 'lamp' ? 0.3 : b.d);
+          });
       instanced(nearGroup, sphereGeo, lampMat,
         streetItems.filter((b) => b.kind === 'lamp'), (b) => {
           dummy.position.set(b.x, parisGroundHeight(b.x, b.z) + b.h + 0.35, b.z);
@@ -638,10 +758,10 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
         dummy.scale.set(3.4, b.h * 0.85, 3.4);
       });
       const parked = streetItems.filter((b) => b.kind === 'parked-car');
-      instanced(nearGroup, boxGeo, whiteMat, parked, (b) => {
+      instanced(nearGroup, boxGeo, carMat, parked, (b) => {
         dummy.position.set(b.x, parisGroundHeight(b.x, b.z) + 0.28, b.z);
         dummy.rotation.set(0, -(b.rot || 0), 0); dummy.scale.set(b.w, 0.85, b.d);
-      }, (b) => CAR_COLOURS[Math.floor((b.tone || 0) * CAR_COLOURS.length) % CAR_COLOURS.length]);
+      });
       instanced(nearGroup, boxGeo, darkMat, parked, (b) => {
         dummy.position.set(b.x, parisGroundHeight(b.x, b.z) + 1.05, b.z);
         dummy.rotation.set(0, -(b.rot || 0), 0);
@@ -655,11 +775,12 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
     function rebuildFar() {
       clearGroup(farGroup);
       const buildings = farItems.filter((b) => b.kind === 'building');
-      instanced(farGroup, boxGeo, whiteMat, buildings, (b) => {
-        dummy.position.set(b.x, parisGroundHeight(b.x, b.z) - 0.5, b.z);
-        dummy.rotation.set(0, -(b.rot || 0), 0); dummy.scale.set(b.w, b.h, b.d);
-      }, (b) => (b.modern ? 0x7d94a8
-        : CREAM_TINTS[Math.floor((b.tone || 0) * CREAM_TINTS.length) % CREAM_TINTS.length]));
+      for (const [list, mat] of [[buildings.filter((b) => !b.modern), haussmannMat],
+        [buildings.filter((b) => b.modern), modernMat]])
+        instanced(farGroup, boxGeo, mat, list, (b) => {
+          dummy.position.set(b.x, parisGroundHeight(b.x, b.z) - 0.5, b.z);
+          dummy.rotation.set(0, -(b.rot || 0), 0); dummy.scale.set(b.w, b.h, b.d);
+        });
       instanced(farGroup, boxGeo, zincMat,
         buildings.filter((b) => !b.modern), (b) => {
           dummy.position.set(b.x, parisGroundHeight(b.x, b.z) - 0.5 + b.h, b.z);
@@ -705,13 +826,22 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
       const boxes = { stone: [], stoneDark: [], glass: [], gold: [],
         white: [], red: [], green: [], dark: [], zinc: [], water: [] };
       const cyls = []; const spheres = []; const cones = [];
-      const box = (mat, x, y, z, w, h, d, rot = 0) =>
+      const box = (mat, x, y, z, w, h, d, rot = 0) => {
+        if (!boxes[mat]) boxes[mat] = [];
         boxes[mat].push({ x, y, z, w, h, d, rot });
-      const cyl = (x, y, z, r, h, colour) => cyls.push({ x, y, z, r, h, colour });
-      const sphere = (x, y, z, sx, sy, sz, colour) =>
-        spheres.push({ x, y, z, sx, sy, sz, colour });
-      const cone = (x, y, z, r, h, colour, rot = 0) =>
-        cones.push({ x, y, z, r, h, colour, rot });
+      };
+      const cyl = (x, y, z, r, h, colour, mat = null) =>
+        cyls.push({ x, y, z, r, h, colour, mat });
+      const sphere = (x, y, z, sx, sy, sz, colour, mat = null) =>
+        spheres.push({ x, y, z, sx, sy, sz, colour, mat });
+      const cone = (x, y, z, r, h, colour, rot = 0, mat = null) =>
+        cones.push({ x, y, z, r, h, colour, rot, mat });
+      const PALACE_MAT = { louvre: 'louvrePalace', conciergerie: 'conciergerie',
+        'hotel-de-ville': 'hotelDeVille', 'palais-royal': 'palaisRoyal',
+        'luxembourg-palace': 'luxembourgPalace',
+        'trocadero-palais': 'palaisChaillot' };
+      const DOME_MAT = { pantheon: 'pantheonDome', invalides: 'invalides',
+        'pantheon-dome-note': 'sorbonne' };
       for (const L of PARIS_LANDMARKS) {
         if (L.id === 'eiffel') continue;
         const w = L.w * PARIS_HEIGHT_SCALE;
@@ -723,73 +853,87 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
           const rx = Math.cos(1.18); const rz = -Math.sin(1.18);
           const pierW = L.shape === 'arch' ? 7.5 : 9;
           const off = L.shape === 'arch' ? 9.75 : 16.5;
+          const archMat = L.id === 'grande-arche' ? 'grandeArche' : 'arcTriomphe';
           for (const side of [-1, 1])
-            box('stone', L.x + rx * side * off, gy, L.z + rz * side * off,
+            box(archMat, L.x + rx * side * off, gy, L.z + rz * side * off,
               pierW, h * 0.82, d, rot);
-          box('stone', L.x, gy + h * 0.82, L.z, w, h * 0.18, d, rot);
+          box(archMat, L.x, gy + h * 0.82, L.z, w, h * 0.18, d, rot);
           if (L.shape === 'arch') box('stoneDark', L.x, gy + h * 0.62, L.z, w * 0.52, h * 0.2, d * 0.4, rot);
         } else if (L.shape === 'cathedral') {
-          box('stone', L.x, gy, L.z, w, h * 0.55, d);
+          box('notreDame', L.x, gy, L.z, w, h * 0.55, d);
           for (const side of [-1, 1]) {
-            box('stone', L.x + side * w * 0.3, gy, L.z - d * 0.36, w * 0.34, h, d * 0.24);
+            box('notreDame', L.x + side * w * 0.3, gy, L.z - d * 0.36, w * 0.34, h, d * 0.24);
             box('stoneDark', L.x + side * w * 0.3, gy + h, L.z - d * 0.36, w * 0.38, 1.4, d * 0.28);
           }
-          cyl(L.x, gy + h * 0.62, L.z - d * 0.49, w * 0.16, 0.6, 0x3a5a8c);
+          cyl(L.x, gy + h * 0.62, L.z - d * 0.49, w * 0.16, 0.6, 0xffffff,
+            LANDMARK_MATS.notreDameRose);
           cone(L.x, gy + h * 0.55, L.z + d * 0.08, 3.2, h * 0.62, 0x4a5a52);
           box('zinc', L.x, gy + h * 0.55, L.z, w * 0.8, 2.4, d * 0.9);
         } else if (L.shape === 'basilica') {
-          box('white', L.x, gy, L.z, w, h * 0.42, d);
-          sphere(L.x, gy + h * 0.42, L.z, w * 0.52, h * 0.62, w * 0.52, 0xf2ead8);
-          cyl(L.x, gy + h * 0.86, L.z, 2.2, h * 0.16, 0xf2ead8);
+          box('sacreCoeur', L.x, gy, L.z, w, h * 0.42, d);
+          sphere(L.x, gy + h * 0.42, L.z, w * 0.52, h * 0.62, w * 0.52, 0xffffff,
+            LANDMARK_MATS.sacreCoeurDome);
+          cyl(L.x, gy + h * 0.86, L.z, 2.2, h * 0.16, 0xffffff,
+            LANDMARK_MATS.sacreCoeurDome);
           for (const side of [-1, 1])
-            sphere(L.x + side * w * 0.34, gy + h * 0.4, L.z, w * 0.3, h * 0.36, w * 0.3, 0xf2ead8);
+            sphere(L.x + side * w * 0.34, gy + h * 0.4, L.z, w * 0.3, h * 0.36,
+              w * 0.3, 0xffffff, LANDMARK_MATS.sacreCoeurDome);
         } else if (L.shape === 'dome' || L.shape === 'gold-dome') {
-          box('stone', L.x, gy, L.z, w, h * 0.34, d);
-          cyl(L.x, gy + h * 0.34, L.z, w * 0.3, h * 0.2, 0xcdbb96);
+          box(DOME_MAT[L.id] || 'stone', L.x, gy, L.z, w, h * 0.34, d);
+          cyl(L.x, gy + h * 0.34, L.z, w * 0.3, h * 0.2, 0xffffff, columnMat);
           sphere(L.x, gy + h * 0.5, L.z, w * 0.62, h * 0.52, w * 0.62,
-            L.shape === 'gold-dome' ? 0xd8a83c : 0x6d7d8c);
+            L.shape === 'gold-dome' ? 0xd8a83c : 0x9aaaba,
+            L.shape === 'gold-dome' ? null : stoneMat);
           cyl(L.x, gy + h * 0.94, L.z, 1.4, h * 0.1, 0xd8a83c);
           for (let i = -3; i <= 3; i++)
-            cyl(L.x + i * w * 0.13, gy, L.z - d / 2 - 1.6, 0.75, h * 0.34, 0xe2d2ac);
+            cyl(L.x + i * w * 0.13, gy, L.z - d / 2 - 1.6, 0.75, h * 0.34,
+              0xffffff, columnMat);
           box('stoneDark', L.x, gy + h * 0.34, L.z - d / 2 - 1.6, w, 1.6, 4);
         } else if (L.shape === 'palace') {
-          box('stone', L.x, gy, L.z, w, h * 0.82, d);
+          const palaceMat = PALACE_MAT[L.id] || 'stone';
+          box(palaceMat, L.x, gy, L.z, w, h * 0.82, d);
           box('zinc', L.x, gy + h * 0.82, L.z, w * 0.97, h * 0.2, d * 0.82);
           for (const side of [-1, 1])
-            box('stone', L.x + side * w * 0.46, gy, L.z, w * 0.1, h, d * 1.04);
+            box(palaceMat, L.x + side * w * 0.46, gy, L.z, w * 0.1, h, d * 1.04);
           box('glass', L.x, gy + h * 0.18, L.z - d / 2 - 0.15, w * 0.9, h * 0.42, 0.3);
         } else if (L.shape === 'pyramid') {
-          cone(L.x, gy, L.z, w * 0.72, h, 0x9fc8d8, Math.PI / 4);
+          cone(L.x, gy, L.z, w * 0.72, h, 0xffffff, Math.PI / 4,
+            LANDMARK_MATS.louvrePyramidGlass);
         } else if (L.shape === 'opera') {
-          box('stone', L.x, gy, L.z, w, h * 0.62, d);
-          sphere(L.x, gy + h * 0.6, L.z, w * 0.5, h * 0.42, w * 0.5, 0x3d7d5c);
+          box('operaFacade', L.x, gy, L.z, w, h * 0.62, d);
+          sphere(L.x, gy + h * 0.6, L.z, w * 0.5, h * 0.42, w * 0.5, 0xffffff,
+            LANDMARK_MATS.operaDome);
           for (const side of [-1, 1]) sphere(L.x + side * w * 0.42, gy + h * 0.72, L.z - d * 0.3, 3, 4.4, 3, 0xd8a83c);
           box('glass', L.x, gy + h * 0.14, L.z - d / 2 - 0.15, w * 0.86, h * 0.4, 0.3);
         } else if (L.shape === 'temple') {
           box('stoneDark', L.x, gy, L.z, w * 1.06, 2.2, d * 1.1);
-          box('stone', L.x, gy + 2.2, L.z, w * 0.78, h * 0.62, d * 0.72);
+          box('madeleine', L.x, gy + 2.2, L.z, w * 0.78, h * 0.62, d * 0.72);
           for (let i = -5; i <= 5; i++) {
-            cyl(L.x + i * w * 0.09, gy + 2.2, L.z - d / 2, 0.8, h * 0.72, 0xe2d2ac);
-            cyl(L.x + i * w * 0.09, gy + 2.2, L.z + d / 2, 0.8, h * 0.72, 0xe2d2ac);
+            cyl(L.x + i * w * 0.09, gy + 2.2, L.z - d / 2, 0.8, h * 0.72,
+              0xffffff, columnMat);
+            cyl(L.x + i * w * 0.09, gy + 2.2, L.z + d / 2, 0.8, h * 0.72,
+              0xffffff, columnMat);
           }
-          box('stone', L.x, gy + 2.2 + h * 0.72, L.z, w, h * 0.16, d * 1.08);
+          box('madeleine', L.x, gy + 2.2 + h * 0.72, L.z, w, h * 0.16, d * 1.08);
         } else if (L.shape === 'chapel') {
-          box('stone', L.x, gy, L.z, w, h * 0.66, d);
+          box('sainteChapelle', L.x, gy, L.z, w, h * 0.66, d);
           box('glass', L.x - w / 2 - 0.15, gy + h * 0.16, L.z, 0.3, h * 0.44, d * 0.86);
           box('glass', L.x + w / 2 + 0.15, gy + h * 0.16, L.z, 0.3, h * 0.44, d * 0.86);
           cone(L.x, gy + h * 0.66, L.z, 2.6, h * 0.5, 0x3d5a6e);
         } else if (L.shape === 'column') {
-          cyl(L.x, gy, L.z, 2.1, h, 0x8a6238);
+          cyl(L.x, gy, L.z, 2.1, h, 0xffffff, LANDMARK_MATS.julyColumn);
           sphere(L.x, gy + h + 1.6, L.z, 2.2, 3.4, 2.2, 0xd8a83c);
           box('stoneDark', L.x, gy, L.z, 8, 3, 8);
         } else if (L.shape === 'slab') {
-          box('dark', L.x, gy, L.z, w, h, d);
-          box('glass', L.x, gy + h * 0.06, L.z - d / 2 - 0.15, w * 0.92, h * 0.88, 0.3);
+          box('montparnasseTower', L.x, gy, L.z, w, h, d);
+          box('montparnasseTower', L.x, gy + h * 0.06, L.z - d / 2 - 0.15,
+            w * 0.92, h * 0.88, 0.3);
           cyl(L.x, gy + h, L.z, 0.35, 9, 0xb8bcc2);
         } else if (L.shape === 'moulin') {
-          box('red', L.x, gy, L.z, w, h * 0.66, d);
+          box('moulinRouge', L.x, gy, L.z, w, h * 0.66, d);
           box('zinc', L.x, gy + h * 0.66, L.z, w * 1.02, 2, d * 1.05);
-          cyl(L.x - w * 0.32, gy, L.z - d * 0.2, 3.4, h * 1.05, 0xa83a2e);
+          cyl(L.x - w * 0.32, gy, L.z - d * 0.2, 3.4, h * 1.05, 0xffffff,
+            LANDMARK_MATS.moulinRouge);
           moulinBlades = new THREE.Group();
           moulinBlades.position.set(L.x - w * 0.32, gy + h * 1.02, L.z - d * 0.2 - 3.8);
           for (let i = 0; i < 4; i++) {
@@ -802,58 +946,70 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
           }
           world.add(moulinBlades);
         } else if (L.shape === 'station') {
-          box('stone', L.x, gy, L.z, w, h * 0.78, d);
+          box(L.id === 'gare-de-lyon' ? 'gareDeLyon' : 'gareDuNord',
+            L.x, gy, L.z, w, h * 0.78, d);
           box('zinc', L.x, gy + h * 0.78, L.z, w * 0.94, h * 0.24, d * 0.8);
           box('glass', L.x, gy + h * 0.12, L.z - d / 2 - 0.15, w * 0.7, h * 0.52, 0.3);
-          sphere(L.x, gy + h * 0.72, L.z - d / 2 - 0.7, 3.4, 3.4, 0.8, 0xf2ead8);
+          sphere(L.x, gy + h * 0.72, L.z - d / 2 - 0.7, 3.4, 3.4, 0.8, 0xffffff,
+            LANDMARK_MATS.stationClock);
         } else if (L.shape === 'canal') {
           box('water', L.x, -0.5, L.z, w * 0.8, 0.5, d);
-          box('stoneDark', L.x - w * 0.48, -0.4, L.z, 2.4, 1.6, d);
-          box('stoneDark', L.x + w * 0.48, -0.4, L.z, 2.4, 1.6, d);
+          box('bridge', L.x - w * 0.48, -0.4, L.z, 2.4, 1.6, d);
+          box('quay', L.x + w * 0.48, -0.4, L.z, 2.4, 1.6, d);
           for (let i = -2; i <= 2; i++)
             box('green', L.x, 0, L.z + i * d * 0.18, w * 0.8, 1.1, 1.2);
         } else if (L.shape === 'obelisk') {
           box('stoneDark', L.x, 0, L.z, 6.5, 3.2, 6.5);
-          cyl(L.x, 3.2, L.z, 1.15, h - 3.2, 0xc9a0a0);
+          cyl(L.x, 3.2, L.z, 1.15, h - 3.2, 0xffffff,
+            LANDMARK_MATS.obeliskGranite);
           cone(L.x, h, L.z, 1.5, 2.2, 0xd8a83c, Math.PI / 4);
           for (const fz of [-42, 42]) {
-            cyl(L.x, 0, fz, 5.4, 1.3, 0xa8946e);
-            cyl(L.x, 1.3, fz, 0.7, 3.4, 0x8a7a5a);
+            cyl(L.x, 0, fz, 5.4, 1.3, 0xffffff, LANDMARK_MATS.concordeFountain);
+            cyl(L.x, 1.3, fz, 0.7, 3.4, 0xffffff, LANDMARK_MATS.concordeFountain);
             sphere(L.x, 5.2, fz, 3.6, 2.2, 3.6, 0xbfe0e8);
           }
         } else if (L.shape === 'guillotine') {
           // Historical scaffold, scenery only — the game itself is
           // /guillotine via the GUILLOTINE orb.
-          box('stoneDark', L.x, 0, L.z, 8, 1.1, 6);
+          box('plaza', L.x, 0, L.z, 8, 1.1, 6);
           for (const side of [-1, 1])
-            box('dark', L.x + side * 1.5, 1.1, L.z, 0.42, 4.6, 0.42);
-          box('dark', L.x, 5.5, L.z, 3.6, 0.45, 0.5);
+            box('guillotineScaffold', L.x + side * 1.5, 1.1, L.z, 0.42, 4.6, 0.42);
+          box('guillotineScaffold', L.x, 5.5, L.z, 3.6, 0.45, 0.5);
           box('white', L.x, 4.35, L.z, 2.7, 0.95, 0.14, 0.12);
-          box('dark', L.x, 1.1, L.z + 1.7, 0.8, 0.9, 3.4);
-          cyl(L.x, 1.1, L.z - 1.7, 0.85, 0.9, 0x8a6238);
+          box('guillotineScaffold', L.x, 1.1, L.z + 1.7, 0.8, 0.9, 3.4);
+          cyl(L.x, 1.1, L.z - 1.7, 0.85, 0.9, 0xffffff,
+            LANDMARK_MATS.guillotineScaffold);
         }
       }
       const matByKey = { stone: stoneMat, stoneDark: stoneDarkMat,
         glass: glassMat, gold: goldMat, white: whiteMat,
-        red: new THREE.MeshLambertMaterial({ color: 0xa83a2e }),
-        green: greenIronMat, dark: darkMat, zinc: zincMat, water: waterMat };
+        red: LANDMARK_MATS.moulinRouge,
+        green: greenIronMat, dark: darkMat, zinc: zincMat, water: waterMat,
+        bridge: bridgeMat, quay: quayMat, plaza: plazaMat, ...LANDMARK_MATS };
       for (const [key, list] of Object.entries(boxes))
         instanced(world, boxGeo, matByKey[key], list, (b) => {
           dummy.position.set(b.x, b.y, b.z);
           dummy.rotation.set(0, b.rot || 0, 0); dummy.scale.set(b.w, b.h, b.d);
         });
-      instanced(world, cylGeo, whiteMat, cyls, (c) => {
+      const grouped = (geo, list, place) => {
+        instanced(world, geo, whiteMat, list.filter((i) => !i.mat), place,
+          (i) => i.colour);
+        for (const mat of new Set(list.filter((i) => i.mat).map((i) => i.mat)))
+          instanced(world, geo, mat, list.filter((i) => i.mat === mat), place,
+            (i) => i.colour);
+      };
+      grouped(cylGeo, cyls, (c) => {
         dummy.position.set(c.x, c.y, c.z); dummy.rotation.set(0, 0, 0);
         dummy.scale.set(c.r * 2, c.h, c.r * 2);
-      }, (c) => c.colour);
-      instanced(world, sphereGeo, whiteMat, spheres, (s) => {
+      });
+      grouped(sphereGeo, spheres, (s) => {
         dummy.position.set(s.x, s.y, s.z); dummy.rotation.set(0, 0, 0);
         dummy.scale.set(s.sx, s.sy, s.sz);
-      }, (s) => s.colour);
-      instanced(world, coneGeo, whiteMat, cones, (c) => {
+      });
+      grouped(coneGeo, cones, (c) => {
         dummy.position.set(c.x, c.y, c.z); dummy.rotation.set(0, c.rot || 0, 0);
         dummy.scale.set(c.r * 2, c.h, c.r * 2);
-      }, (c) => c.colour);
+      });
 
       // Bridges: segmented walkable decks + rails + piers.
       const decks = []; const rails = []; const piers = [];
@@ -867,7 +1023,7 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
         }
         for (const dz of [-20, 0, 20]) piers.push({ x: b.x, z: b.z + dz });
       }
-      instanced(world, boxGeo, quayMat, decks, (d) => {
+      instanced(world, boxGeo, bridgeMat, decks, (d) => {
         dummy.position.set(d.x, d.y, d.z); dummy.rotation.set(0, 0, 0);
         dummy.scale.set(d.w, 1.15, d.d);
       });
@@ -875,7 +1031,7 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
         dummy.position.set(r.x, r.y, r.z); dummy.rotation.set(0, 0, 0);
         dummy.scale.set(0.28, 0.75, 14.6);
       });
-      instanced(world, cylGeo, stoneDarkMat, piers, (p) => {
+      instanced(world, cylGeo, bridgeMat, piers, (p) => {
         dummy.position.set(p.x, -2.4, p.z); dummy.rotation.set(0, 0, 0);
         dummy.scale.set(5.5, 5.6, 5.5);
       });
@@ -901,7 +1057,7 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
         mesh.position.set(isl.x, 0.75, isl.z);
         world.add(mesh);
         const top = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.24, 28),
-          new THREE.MeshLambertMaterial({ color: 0xb8a888 }));
+          islandMat);
         top.scale.set(isl.rx * 0.97, 1, isl.rz * 0.94);
         top.position.set(isl.x, 1.95, isl.z);
         world.add(top);
@@ -980,10 +1136,10 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
       // Stair ramp in the south-east leg + lift cabin and cable.
       const stairSegs = [segment(EIFFEL_POS.x + 30, 0.4, EIFFEL_POS.z + 34,
         EIFFEL_POS.x + 12, EIFFEL_FLOORS[2].y, EIFFEL_POS.z + 12, 3.2)];
-      instanced(world, boxCenterGeo, darkMat, stairSegs, (s) => {
+      instanced(world, boxCenterGeo, eiffelStairMat, stairSegs, (s) => {
         placeSegment(s); dummy.scale.set(3.2, 0.45, s.len);
       });
-      const cabin = new THREE.Mesh(new THREE.BoxGeometry(4.6, 3.4, 4.6), glassMat);
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(4.6, 3.4, 4.6), eiffelLiftMat);
       cabin.position.set(EIFFEL_POS.x, 2.2, EIFFEL_POS.z); world.add(cabin);
       const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09,
         EIFFEL_FLOORS[3].y, 5), darkMat);
@@ -1003,7 +1159,7 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
     {
       const walls = catacombsWalls();
       const floors = walls.filter((w) => w.kind === 'gallery-floor');
-      instanced(catacombsGroup, boxGeo, quarryMat, floors, (f) => {
+      instanced(catacombsGroup, boxGeo, catacombsFloorMat, floors, (f) => {
         dummy.position.set(f.x, CATACOMBS_FLOOR_Y - 0.3, f.z);
         dummy.rotation.set(0, -(f.rot || 0), 0); dummy.scale.set(f.w, 0.3, f.d);
       });
@@ -1038,11 +1194,12 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
         { x: CATACOMBS_EXIT.x + 12, z: CATACOMBS_EXIT.z + 16 },
         { x: CATACOMBS_EXIT.x + 20, z: CATACOMBS_EXIT.z + 8 },
       ];
-      instanced(world, boxGeo, stoneMat, pavilions, (p) => {
+      instanced(world, boxGeo, catacombsPavilionMat, pavilions, (p) => {
         dummy.position.set(p.x, 0, p.z); dummy.rotation.set(0, 0.4, 0);
         dummy.scale.set(3.4, 5.2, 3.4);
       });
-      const pediment = new THREE.Mesh(new THREE.BoxGeometry(13, 1.1, 5), stoneMat);
+      const pediment = new THREE.Mesh(new THREE.BoxGeometry(13, 1.1, 5),
+        catacombsPavilionMat);
       pediment.position.set(CATACOMBS_ENTRANCE.x, 5.7, CATACOMBS_ENTRANCE.z - 2);
       world.add(pediment);
       // Sepulchral lamps glowing along the route.
@@ -1062,40 +1219,42 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
       if (!layout) return;
       const boxes = []; const tileBoxes = []; const glowBoxes = [];
       const py = layout.platformY; const my = layout.mezzY;
-      const add = (u, v, y, w, d, h, colour) =>
-        boxes.push({ u, v, y, w, d, h, colour });
-      add(0, 0, py - 0.5, 7.6, 86, 0.5, 0x8a8d90); // island platform
+      const add = (u, v, y, w, d, h, colour, mat = null) =>
+        boxes.push({ u, v, y, w, d, h, colour, mat });
+      add(0, 0, py - 0.5, 7.6, 86, 0.5, 0xffffff, metroPlatformMat); // platform
       add(0, 3.15, py, 0.55, 86, 0.07, 0xf5c81e);
       add(0, -3.15, py, 0.55, 86, 0.07, 0xf5c81e);
       const trackY = py - 1.3;
-      add(0, 5.9, trackY - 0.3, 4.8, 118, 0.3, 0x2c2c30);
-      add(0, -5.9, trackY - 0.3, 4.8, 118, 0.3, 0x2c2c30);
+      add(0, 5.9, trackY - 0.3, 4.8, 118, 0.3, 0xffffff, metroTrackMat);
+      add(0, -5.9, trackY - 0.3, 4.8, 118, 0.3, 0xffffff, metroTrackMat);
       for (const side of [-1, 1]) for (const off of [-0.75, 0.75])
         add(off + side * 5.9, 0, trackY, 0.14, 118, 0.16, 0xb8bcc2);
       if (!layout.elevated) {
         tileBoxes.push({ u: 0, v: 8.9, y: trackY, w: 0.6, d: 118, h: 6.6 });
         tileBoxes.push({ u: 0, v: -8.9, y: trackY, w: 0.6, d: 118, h: 6.6 });
-        add(0, 0, py + 4.9, 18.6, 118, 0.5, 0x4a4e52); // vault ceiling slab
-        add(0, 59, trackY, 18, 1, 6.8, 0x14181e);
-        add(0, -59, trackY, 18, 1, 6.8, 0x14181e);
-        add(-28, 9, my - 0.4, 9.4, 24, 0.4, 0x9a968c); // mezzanine
+        add(0, 0, py + 4.9, 18.6, 118, 0.5, 0xffffff, metroVaultMat);
+        add(0, 59, trackY, 18, 1, 6.8, 0xffffff, metroTunnelMat);
+        add(0, -59, trackY, 18, 1, 6.8, 0xffffff, metroTunnelMat);
+        add(-28, 9, my - 0.4, 9.4, 24, 0.4, 0xffffff, metroPlatformMat);
         tileBoxes.push({ u: -28, v: 13.9, y: my, w: 0.6, d: 24, h: 3.4 });
-        add(-28, 9, my + 3.3, 9.6, 24, 0.4, 0x4a4e52);
+        add(-28, 9, my + 3.3, 9.6, 24, 0.4, 0xffffff, metroVaultMat);
       } else {
-        add(0, 0, py + 4.4, 10.5, 88, 0.35, 0x2e5d3a); // canopy
-        add(-28, 9, my - 0.4, 9.4, 24, 0.4, 0x8a8d90);
+        add(0, 0, py + 4.4, 10.5, 88, 0.35, 0xffffff, metroCanopyMat);
+        add(-28, 9, my - 0.4, 9.4, 24, 0.4, 0xffffff, metroPlatformMat);
         for (let u = -40; u <= 40; u += 10) {
-          add(u, 4.4, py, 0.4, 0.4, 4.4, 0x2e5d3a);
-          add(u, -4.4, py, 0.4, 0.4, 4.4, 0x2e5d3a);
+          add(u, 4.4, py, 0.4, 0.4, 4.4, 0xffffff, metroCanopyMat);
+          add(u, -4.4, py, 0.4, 0.4, 4.4, 0xffffff, metroCanopyMat);
         }
       }
-      for (let u = -36; u <= 36; u += 9) add(u, 0, py, 0.55, 0.55, 4.4, 0x2e6d4a);
+      for (let u = -36; u <= 36; u += 9)
+        add(u, 0, py, 0.55, 0.55, 4.4, 0xffffff, greenIronMat);
       for (const u of [-27, -9, 9, 27]) {
-        add(u, 1.7, py, 0.7, 3.4, 0.55, 0x8a6238);
-        add(u, -1.7, py, 0.7, 3.4, 0.55, 0x8a6238);
+        add(u, 1.7, py, 0.7, 3.4, 0.55, 0xffffff, metroBenchMat);
+        add(u, -1.7, py, 0.7, 3.4, 0.55, 0xffffff, metroBenchMat);
       }
       // Turnstiles: visual only, walk-through (no barriers law).
-      for (let i = 0; i < 5; i++) add(-24, 5.6 + i * 1.6, my, 0.5, 1.7, 1.05, 0xb8bcc2);
+      for (let i = 0; i < 5; i++)
+        add(-24, 5.6 + i * 1.6, my, 0.5, 1.7, 1.05, 0xffffff, metroTurnstileMat);
       for (const u of [-18, 0, 18])
         glowBoxes.push({ u, v: 0, y: py + 3.7, w: 0.3, d: 7, h: 0.85 });
       const placeLocal = (b) => {
@@ -1104,7 +1263,11 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
         dummy.rotation.set(0, layout.axis, 0);
         dummy.scale.set(b.w, b.h, b.d);
       };
-      instanced(stationGroup, boxGeo, whiteMat, boxes, placeLocal, (b) => b.colour);
+      instanced(stationGroup, boxGeo, whiteMat, boxes.filter((b) => !b.mat),
+        placeLocal, (b) => b.colour);
+      for (const mat of new Set(boxes.filter((b) => b.mat).map((b) => b.mat)))
+        instanced(stationGroup, boxGeo, mat, boxes.filter((b) => b.mat === mat),
+          placeLocal, (b) => b.colour);
       instanced(stationGroup, boxGeo, metroTileMat, tileBoxes, placeLocal);
       instanced(stationGroup, boxGeo, glowMat, glowBoxes, placeLocal, () => 0xffe8c0);
       // Station name tablet + line bullets (lettering in code).
@@ -1163,11 +1326,9 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
     }
     const makeBoat = () => {
       const boat = new THREE.Group();
-      const hull = new THREE.Mesh(new THREE.BoxGeometry(6.5, 1.8, 26),
-        new THREE.MeshLambertMaterial({ color: 0x2c4a5e }));
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(6.5, 1.8, 26), bateauMat);
       hull.position.y = 0.9; boat.add(hull);
-      const cabin = new THREE.Mesh(new THREE.BoxGeometry(5.4, 2.2, 19),
-        new THREE.MeshLambertMaterial({ color: 0xf2ead8 }));
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(5.4, 2.2, 19), bateauMat);
       cabin.position.y = 2.9; boat.add(cabin);
       const roof = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.35, 20),
         glassMat);
@@ -1178,15 +1339,17 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
     const boats = [makeBoat(), makeBoat()];
 
     // ---- Dynamic life ---------------------------------------------
-    const pedMesh = dynMesh(capsuleGeo, whiteMat, 96);
+    const pedMesh = dynMesh(capsuleGeo, pedMat, 96);
     const pedHeadMesh = dynMesh(sphereGeo,
       new THREE.MeshLambertMaterial({ color: 0xd8b898 }), 96);
-    const vehicleBody = dynMesh(boxGeo, whiteMat, 112);
+    const vehicleBodyByType = { car: dynMesh(boxGeo, carMat, 112),
+      taxi: dynMesh(boxGeo, taxiMat, 40), bus: dynMesh(boxGeo, busMat, 40),
+      scooter: dynMesh(boxGeo, scooterMat, 40) };
     const vehicleCabin = dynMesh(boxGeo, darkMat, 112);
     const vehicleSign = dynMesh(boxGeo, glowMat, 112);
     const trainBody = dynMesh(boxGeo, metroTrainMat, 56);
     const trainStripe = dynMesh(boxGeo, glowMat, 56);
-    const trainDoors = dynMesh(boxGeo, darkMat, 340);
+    const trainDoors = dynMesh(boxGeo, metroDoorsMat, 340);
     const tunnelLights = dynMesh(boxGeo, glowMat, 36);
     const trafficState = createParisTraffic();
     const pedState = createParisPedestrians();
@@ -1201,13 +1364,13 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
     // Train interior, posed around the camera while riding.
     const interior = new THREE.Group(); interior.visible = false; world.add(interior);
     {
-      const cream = new THREE.MeshLambertMaterial({ color: 0xe8e2d2 });
-      const seatM = new THREE.MeshLambertMaterial({ color: 0x2e6d5a });
+      const cream = metroInteriorMat;
+      const seatM = metroSeatMat;
       const addBox = (mat, x, y, z, w, h, d) => {
         const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
         m.position.set(x, y, z); interior.add(m); return m;
       };
-      addBox(darkMat, 0, -0.1, 0, 2.7, 0.2, 13.5);
+      addBox(metroFloorMat, 0, -0.1, 0, 2.7, 0.2, 13.5);
       addBox(cream, 0, 2.85, 0, 2.7, 0.2, 13.5);
       for (const side of [-1, 1]) {
         addBox(cream, side * 1.32, 0.5, 0, 0.12, 1, 13.5);
@@ -1518,6 +1681,7 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
         scene.background.setHex(0x16130e);
         scene.fog.color.setHex(0x16130e);
         stars.visible = false; moonDisc.visible = false;
+        skyDayDome.visible = false; skyNightDome.visible = false;
       } else {
         // Refresh the sky ~2x/sec: real sun/moon for the walker's
         // place (Sydney fallback), DAY/NIGHT orb forces solar
@@ -1540,6 +1704,10 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
           // Ambient floor: Paris never goes fully dark.
           hemi.intensity = Math.max(0.32, hemi.intensity);
           starMat.opacity = dn.night * 0.9;
+          skyDayMat.opacity = 1 - dn.night;
+          skyNightMat.opacity = dn.night;
+          skyDayDome.visible = dn.night < 0.98;
+          skyNightDome.visible = dn.night > 0.02;
           stars.visible = dn.night > 0.03;
           moonDisc.visible = dn.night > 0.05 && dn.moon.altDeg > -2;
           moonDisc.position.set(
@@ -1556,6 +1724,8 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
           };
         }
         stars.position.set(player.x, 0, player.z);
+        skyDayDome.position.set(player.x, 0, player.z);
+        skyNightDome.position.set(player.x, 0, player.z);
       }
       farGroup.visible = !underground;
       underLight.intensity = underground ? 240 : 0;
@@ -1591,22 +1761,20 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
         dummy.position.set(px, parisGroundHeight(px, pz) + (down ? 0.4 : 0.95), pz);
         dummy.rotation.set(down ? Math.PI / 2 : 0, p.heading, 0);
         dummy.scale.set(1, 1, 1);
-      }, (p) => PED_COLOURS[Math.floor(p.tone * PED_COLOURS.length) % PED_COLOURS.length]);
+      });
       setDyn(pedHeadMesh, peds, (p) => {
         const down = p.down > 0;
         const px = down ? p.downX : p.x; const pz = down ? p.downZ : p.z;
         dummy.position.set(px, parisGroundHeight(px, pz) + (down ? 0.45 : 1.72), pz);
         dummy.rotation.set(0, 0, 0); dummy.scale.set(0.42, 0.42, 0.42);
       });
-      setDyn(vehicleBody, vehicles, (v) => {
-        const style = VEHICLE_STYLE[v.type];
-        dummy.position.set(v.x, parisGroundHeight(v.x, v.z) + 0.3, v.z);
-        dummy.rotation.set(0, v.heading, 0);
-        dummy.scale.set(style.w, style.h * 0.72, style.d);
-      }, (v) => (v.type === 'taxi' ? 0xf0ece2
-        : v.type === 'bus' ? 0x2e7d6a
-        : v.type === 'scooter' ? 0x3a3f46
-        : CAR_COLOURS[Math.floor(v.tone * CAR_COLOURS.length) % CAR_COLOURS.length]));
+      for (const [type, mesh] of Object.entries(vehicleBodyByType))
+        setDyn(mesh, vehicles.filter((v) => v.type === type), (v) => {
+          const style = VEHICLE_STYLE[v.type];
+          dummy.position.set(v.x, parisGroundHeight(v.x, v.z) + 0.3, v.z);
+          dummy.rotation.set(0, v.heading, 0);
+          dummy.scale.set(style.w, style.h * 0.72, style.d);
+        });
       setDyn(vehicleCabin, vehicles, (v) => {
         const style = VEHICLE_STYLE[v.type];
         const busLike = v.type === 'bus';
