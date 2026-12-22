@@ -123,7 +123,7 @@ export default function ControlsCore({
   };
 
   // REALM controls panel (children inside the orb).
-  const [realmOpen, setRealmOpen] = useState(true);
+  const [realmOpen, setRealmOpen] = useState(false); // closed: realm controls live inside the orb
 
   // UNIVERSAL GRAPPLE (Merlin Dec 21 2026): persistent orb in
   // every 3D space. Tap arms, tap the scene throws (200 m, dual

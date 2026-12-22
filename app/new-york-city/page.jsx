@@ -3,7 +3,7 @@
 // Dec 16 2026). Circle orbs only, INFO 7 s fade, universal ATTACK
 // orb, horse orbs, joystick true directions, fullscreen top-right,
 // zero overlaps.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
@@ -38,25 +38,21 @@ export default function NewYorkCityPage() {
   const modeRef = useRef('walk');
   const fireRef = useRef(null);
   const [mode, setMode] = useState('walk');
-  const [infoOpen, setInfoOpen] = useState(true);
   const [infoPage, setInfoPage] = useState('city');
   const [transitState, setTransitState] = useState(null);
   const [spawnOpen, setSpawnOpen] = useState(false);
+  const [viewMode, setViewMode] = useState('third');
+  const viewRef = useRef('third');
   const transitRef = useRef({ action: null, state: null, justBoarded: false });
-  const fadeRef = useRef(null);
-  const armFade = useCallback(() => {
-    if (fadeRef.current) clearTimeout(fadeRef.current);
-    fadeRef.current = setTimeout(() => setInfoOpen(false), 7000);
-  }, []);
-  useEffect(() => { document.title = 'New York City — Olympus'; armFade(); }, [armFade]);
+  useEffect(() => { document.title = 'New York City — Olympus'; }, []);
   useEffect(() => {
     const id = setInterval(() => {
       const tr = transitRef.current;
-      if (tr.justBoarded) { tr.justBoarded = false; setInfoOpen(true); armFade(); }
+      if (tr.justBoarded) { tr.justBoarded = false; }
       setTransitState((prev) => (JSON.stringify(prev) === JSON.stringify(tr.state) ? prev : tr.state));
     }, 300);
     return () => clearInterval(id);
-  }, [armFade]);
+  }, []);
   useEffect(() => {
     const el = document.documentElement;
     if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {});
@@ -71,32 +67,9 @@ export default function NewYorkCityPage() {
     const next = mode === 'walk' ? 'fly' : 'walk';
     setMode(next); modeRef.current = next;
   };
-  return (
-    <main style={{ position: 'fixed', inset: 0, background: '#0a1018', overflow: 'hidden',
-      fontFamily: 'system-ui, sans-serif', color: '#eef2f6' }}>
-      <NycScene inputRef={inputRef} modeRef={modeRef} combatRef={combat.combatRef} horseRef={horse.horseRef}
-        transitRef={transitRef}
-        registerFire={(fn) => { fireRef.current = fn; }} />
-      <header style={{ position: 'absolute', top: 'calc(env(safe-area-inset-top,0px) + 14px)', left: 16,
-        maxWidth: 'calc(100vw - 170px)', pointerEvents: 'none', zIndex: 5,
-        textShadow: '0 1px 8px rgba(0,0,0,0.8)' }}>
-        <div style={{ fontSize: 11, letterSpacing: 4, color: ACCENT }}>OLYMPUS // EARTH 1</div>
-        <h1 style={{ margin: '4px 0 2px', fontSize: 'clamp(1.4rem,6vw,2.3rem)', letterSpacing: 4, fontWeight: 800 }}>
-          NEW YORK CITY
-        </h1>
-        <div style={{ fontSize: 12 }}>Five boroughs · 1811 grid · Liberty harbour</div>
-      </header>
-      
-      <OrbButton fn="info" accent={ACCENT} active={infoOpen} ariaLabel="Toggle info"
-        onClick={() => { setInfoOpen((v) => !v); if (!infoOpen) armFade(); }}
-        style={{ position: 'absolute', right: 76, top: 'calc(env(safe-area-inset-top,0px) + 14px)', zIndex: 6 }}>
-        <OrbLabel>INFO</OrbLabel>
-      </OrbButton>
-      {infoOpen && (
+  const infoContent = (
         <section aria-label="New York information" style={{
-          position: 'absolute', left: 12, top: 'calc(env(safe-area-inset-top,0px) + 104px)',
-          width: 'min(330px, calc(100vw - 24px))', maxHeight: 'min(400px, calc(100dvh - 480px))',
-          overflowY: 'auto', zIndex: 5, borderRadius: 16, border: `1px solid ${ACCENT}`,
+          borderRadius: 16, border: `1px solid ${ACCENT}`,
           padding: '14px 16px', fontSize: 13.5, lineHeight: 1.55,
           backgroundImage: 'linear-gradient(rgba(8,12,18,0.88), rgba(8,12,18,0.94)), '
             + 'url(/textures/nyc/nyc-info-panel-backdrop.jpg)',
@@ -107,7 +80,7 @@ export default function NewYorkCityPage() {
           <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
             {[['city', 'CITY'], ['map', 'MAP']].map(([page, label]) => (
               <button key={page} type="button" aria-label={`Info ${label}`}
-                onClick={() => { setInfoPage(page); armFade(); }}
+                onClick={() => setInfoPage(page)}
                 style={{ width: 46, height: 46, borderRadius: '50%', cursor: 'pointer',
                   border: `2px solid ${ACCENT}`, fontWeight: 800, fontSize: 10,
                   background: infoPage === page ? ACCENT : 'rgba(0,0,0,0.55)',
@@ -190,9 +163,18 @@ export default function NewYorkCityPage() {
             </>
           )}
         </section>
-      )}
+  );
+  return (
+    <main style={{ position: 'fixed', inset: 0, background: '#0a1018', overflow: 'hidden',
+      fontFamily: 'system-ui, sans-serif', color: '#eef2f6' }}>
+      <NycScene inputRef={inputRef} modeRef={modeRef} viewRef={viewRef} combatRef={combat.combatRef} horseRef={horse.horseRef}
+        transitRef={transitRef}
+        registerFire={(fn) => { fireRef.current = fn; }} />
+      {/* Title lives in INFO overlay — no header overlapping stats/columns. */}
+      
       <div style={{ position: 'absolute', left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 104px)', zIndex: 6 }}>
         <ControlsCore world="new-york-city" accent={ACCENT} joystickBg="/textures/nyc/nyc-joystick-face.jpg"
+          info={infoContent} infoTitle="NEW YORK CITY" viewMode={viewMode} onToggleView={() => { const n = viewMode === 'third' ? 'first' : 'third'; setViewMode(n); viewRef.current = n; }}
           onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }}>
           {!combat.combatOn && (
             <OrbButton accent={ACCENT} art={ORB_ART.liberty} href="/statue-of-liberty" ariaLabel="Visit Lady Liberty exhibit">
@@ -223,43 +205,23 @@ export default function NewYorkCityPage() {
               </OrbButton>
             </>
           )}
+          {!combat.combatOn && (<>
+            <OrbButton accent={ACCENT} art={ORB_ART.flyWalk} active={mode === 'fly'} ariaLabel="Toggle fly" onClick={toggleMode}><OrbLabel>{mode === 'fly' ? 'WALK' : 'FLY'}</OrbLabel></OrbButton>
+            {mode === 'fly' && (<>
+              <OrbButton accent={ACCENT} ariaLabel="Fly up" onClick={() => { inputRef.current.up = inputRef.current.up > 0 ? 0 : 1; }}><OrbLabel>UP</OrbLabel></OrbButton>
+              <OrbButton accent={ACCENT} ariaLabel="Fly down" onClick={() => { inputRef.current.up = inputRef.current.up < 0 ? 0 : -1; }}><OrbLabel>DOWN</OrbLabel></OrbButton>
+            </>)}
+            <OrbButton accent={ACCENT} href="/" ariaLabel="Leave New York"><OrbLabel>LEAVE</OrbLabel></OrbButton>
+          </>)}
+          {transitState && (transitState.canBoard || transitState.canExit) && (
+            <OrbButton accent={ACCENT} art={ORB_ART.boardExit} ariaLabel={transitState.canExit ? 'Exit train' : 'Board train'}
+              onClick={() => { transitRef.current.action = transitState.canExit ? 'exit' : 'board'; }}>
+              <OrbLabel>{transitState.canExit ? 'EXIT' : 'BOARD'}</OrbLabel>
+            </OrbButton>
+          )}
+          <HorseOrbs horse={horse} accent={ACCENT} />
         </ControlsCore>
       </div>
-      {/* Mode column stands down in combat (mega-city pattern): the
-          combat cluster anchored at bottom 162 spans up to ~378 and
-          would sit on this column (bottom 236+). Leaving combat via
-          the ATTACK toggle-out brings the column back. */}
-      {!combat.combatOn && (
-      <div style={{ position: 'absolute', right: 10, bottom: 'calc(env(safe-area-inset-bottom,0px) + 236px)',
-        display: 'flex', flexDirection: 'column', gap: 10, zIndex: 6 }}>
-        <OrbButton accent={ACCENT} art={ORB_ART.flyWalk} active={mode === 'fly'} ariaLabel="Toggle fly" onClick={toggleMode}>
-          <OrbLabel>{mode === 'fly' ? 'WALK' : 'FLY'}</OrbLabel>
-        </OrbButton>
-        {mode === 'fly' && (
-          <>
-            <OrbButton accent={ACCENT} ariaLabel="Fly up"
-              onClick={() => { inputRef.current.up = inputRef.current.up > 0 ? 0 : 1; }}>
-              <OrbLabel>UP</OrbLabel>
-            </OrbButton>
-            <OrbButton accent={ACCENT} ariaLabel="Fly down"
-              onClick={() => { inputRef.current.up = inputRef.current.up < 0 ? 0 : -1; }}>
-              <OrbLabel>DOWN</OrbLabel>
-            </OrbButton>
-          </>
-        )}
-        <OrbButton accent={ACCENT} href="/" ariaLabel="Leave New York, return to hub">
-          <OrbLabel>LEAVE</OrbLabel>
-        </OrbButton>
-      </div>
-      )}
-      {transitState && (transitState.canBoard || transitState.canExit) && (
-        <OrbButton accent={ACCENT} art={ORB_ART.boardExit} ariaLabel={transitState.canExit ? 'Exit train' : 'Board train'}
-          onClick={() => { transitRef.current.action = transitState.canExit ? 'exit' : 'board'; }}
-          style={{ position: 'absolute', left: 16,
-            bottom: 'calc(env(safe-area-inset-bottom,0px) + 304px)', zIndex: 6 }}>
-          <OrbLabel>{transitState.canExit ? 'EXIT' : 'BOARD'}</OrbLabel>
-        </OrbButton>
-      )}
       {/* Cars: grab parked / hijack traffic, spawn list, drive,
           exit — universal entry cutscene, SKIP while it plays. */}
       {transitState?.vehicle?.notice && (
@@ -286,8 +248,6 @@ export default function NewYorkCityPage() {
           ))}
         </div>
       )}
-      <HorseOrbs horse={horse} accent={ACCENT}
-        style={{ left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 238px)' }} />
       {/* bottom 162: 104 sat on the Concourse master orb (96-152). */}
       <AttackOrbCombat {...combatHudProps(combat, { bottom: 162, right: 16 })} />
     </main>

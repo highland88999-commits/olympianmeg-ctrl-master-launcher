@@ -168,9 +168,11 @@ export default function OrbButton({
 // label that fits keeps its exact box; one that doesn't now spills
 // visibly instead of silently cutting a word in half, and the size
 // tests pin the stacks that must fit.
-export function OrbLabel({ children, fontSize = 9 }) {
+export function OrbLabel({ children }) {
+  const len = String(children ?? '').length;
+  const fontSize = len > 7 ? 7 : len > 6 ? 7.5 : len > 5 ? 8 : 9;
   return (
-    <span style={{ fontSize, letterSpacing: fontSize < 9 ? 0 : 1, lineHeight: 1, whiteSpace: 'nowrap', overflow: 'visible', maxWidth: '100%', flexShrink: 0 }}>
+    <span style={{ fontSize, letterSpacing: len > 5 ? 0 : 1, lineHeight: 1, whiteSpace: 'nowrap', overflow: 'visible', maxWidth: '100%', flexShrink: 0 }}>
       {children}
     </span>
   );

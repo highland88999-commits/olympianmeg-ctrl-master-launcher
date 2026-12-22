@@ -97,7 +97,7 @@ const FAR_COLOURS = {
 };
 const CAR_COLOURS = [0xd8d8dc, 0x2c3138, 0x7a1e1e, 0x24406e, 0x5a6068, 0xe8e4da, 0x1e4d3a];
 
-export default function NycScene({ inputRef, modeRef, combatRef, registerFire, horseRef, transitRef }) {
+export default function NycScene({ inputRef, modeRef, viewRef, combatRef, registerFire, horseRef, transitRef }) {
   const mountRef = useRef(null);
   useEffect(() => {
     const mount = mountRef.current; if (!mount) return undefined;
@@ -1093,7 +1093,7 @@ export default function NycScene({ inputRef, modeRef, combatRef, registerFire, h
     const doorPivot = new THREE.Group(); doorPivot.position.set(-0.95, 0.95, 1.15); carGroup.add(doorPivot);
     const doorMesh = new THREE.Mesh(boxGeo, carBodyMat); doorMesh.scale.set(0.08, 0.95, 1.15); doorMesh.position.set(0, 0, -0.58); doorPivot.add(doorMesh);
     const handleMesh = new THREE.Mesh(boxGeo, glowMat); handleMesh.scale.set(0.06, 0.07, 0.3); handleMesh.position.set(-0.06, 0.28, -0.95); doorPivot.add(handleMesh);
-    // Character figure for the cutscene (NYC is first-person on foot).
+    // Character figure: visible third-person walker + cutscene actor.
     const charFig = new THREE.Group(); charFig.visible = false; world.add(charFig);
     const charBody = new THREE.Mesh(capsuleGeo, W['nyc-player-character-outfit']);
     charBody.scale.set(0.62, 1.05, 0.62); charBody.position.y = 0.95; charFig.add(charBody);
@@ -1106,6 +1106,10 @@ export default function NycScene({ inputRef, modeRef, combatRef, registerFire, h
       return pivot;
     };
     const armNear = mkArm(-0.36); const armOther = mkArm(0.36);
+    // Backpack on the BACK (local -z; figure faces +z, yaw+PI faces travel).
+    const pack = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: 0x243447, transparent: true, opacity: 0.85 }));
+    pack.scale.set(0.42, 0.54, 0.18); pack.position.set(0, 1.12, -0.36); charFig.add(pack);
+    charFig.traverse((o) => { if (o.material) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.62; } });
     function nearestGrabbable() {
       let best = null; let bestD = 5.5;
       for (const v of vehicles) {
@@ -1597,12 +1601,29 @@ export default function NycScene({ inputRef, modeRef, combatRef, registerFire, h
           -camOverride.x * sinT + camOverride.z * cosT);
         camera.lookAt(camOverride.lookX * cosT + camOverride.lookZ * sinT,
           camOverride.lookY, -camOverride.lookX * sinT + camOverride.lookZ * cosT);
-      } else {
-        camera.position.set(player.x * cosT + player.z * sinT, player.y,
+      } else if (viewRef && viewRef.current === 'first') {
+        charFig.visible = false;
+        camera.position.set(player.x * cosT + player.z * sinT, Math.max(player.y, nycGroundHeight(player.x, player.z) + 1.2),
           -player.x * sinT + player.z * cosT);
         camera.rotation.order = 'YXZ';
         camera.rotation.y = player.yaw + NYC_GRID_TILT_RAD;
         camera.rotation.x = player.pitch;
+      } else {
+        // Third person: character visible, forward, backpack to camera,
+        // semi-transparent; camera behind/above, never ground-clips,
+        // look stays where the user put it (yaw/pitch persistent).
+        const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
+        charFig.visible = !driving;
+        charFig.position.set(player.x, player.y - 1.7, player.z);
+        charFig.rotation.y = player.yaw + Math.PI;
+        charFig.rotation.x = 0;
+        const swing = Math.sin(now * 0.008) * Math.min(1, Math.hypot(inp.x, inp.y)) * 0.55;
+        armNear.rotation.x = swing; armOther.rotation.x = -swing;
+        const camX = player.x - fx * 6.5, camZ = player.z - fz * 6.5;
+        const camY = Math.max(player.y + 1.6 - player.pitch * 3, nycGroundHeight(camX, camZ) + 1.4);
+        camera.position.set(camX * cosT + camZ * sinT, camY, -camX * sinT + camZ * cosT);
+        const lookX = player.x + fx * 5, lookZ = player.z + fz * 5;
+        camera.lookAt(lookX * cosT + lookZ * sinT, player.y - 0.1 + player.pitch * 4, -lookX * sinT + lookZ * cosT);
       }
       renderer.render(scene, camera);
 

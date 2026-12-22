@@ -95,7 +95,7 @@ export default function AttackOrbCombat({
             overflowed the art pill (nowrap, maxWidth 92%) and
             ATTACK clipped. The face art is the icon; the word
             alone fits the 72 px orb with room to spare. */}
-        <span style={{ fontSize: 10, letterSpacing: 0.5, lineHeight: 1, whiteSpace: 'nowrap' }}>ATTACK</span>
+        <span style={{ fontSize: 8, letterSpacing: 0, lineHeight: 1, whiteSpace: 'nowrap' }}>ATTACK</span>
       </OrbButton>
     );
   }
