@@ -31,6 +31,7 @@ import { vitalsDamage } from '@/lib/vitals/bridge';
 import { demogorgonStep, DEMOGORGON_HEIGHT_M, DEMOGORGON_STRIKE_DAMAGE } from '@/lib/combat/demogorgon-sentry';
 import { elevatorScenePhase, ELEVATOR_STAND_POS, ELEVATOR_INSIDE_POS, ELEVATOR_SCENE_TIMEOUT_MS } from '@/lib/skyscraper/elevator';
 import { stowPoseFor } from '@/lib/combat/martial-arts';
+import { dualWieldPose, yodaStaffPose, isYoda } from '@/lib/combat/dual-wield';
 import { hallPortals } from '@/lib/skyscraper/tower-halls';
 import { companionFormationTarget, companionRenderLengthM, companionKeepOutM, babyModelPath, canonicalCompanionSpecies } from '@/lib/earth2/breeding';
 import { EARTH2_MODEL_BY_SLUG } from '@/lib/earth2/models';
@@ -450,6 +451,25 @@ function WeaponModel({ drawn = false }) {
                 <mesh rotation={[0, 0, Math.PI / 2]}><torusGeometry args={[0.42, 0.028, 8, 24, Math.PI]} /><meshStandardMaterial color="#5b3a1e" roughness={0.7} /></mesh>
                 <mesh position={[0.42, 0, 0]}><cylinderGeometry args={[0.006, 0.006, 0.84, 6]} /><meshBasicMaterial color="#e8e2d0" /></mesh>
             </group>
+            <group name="staff">
+                <mesh position={[0, 0, 0]}><cylinderGeometry args={[0.028, 0.034, 1.5, 10]} /><meshStandardMaterial color="#6b4a2a" roughness={0.85} /></mesh>
+                <mesh position={[0, 0.78, 0]}><sphereGeometry args={[0.055, 12, 10]} /><meshStandardMaterial color="#8a6238" roughness={0.7} /></mesh>
+                <mesh position={[0, -0.78, 0]}><cylinderGeometry args={[0.04, 0.045, 0.09, 10]} /><meshStandardMaterial color="#3a2a18" roughness={0.9} /></mesh>
+                <mesh position={[0, 0.55, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.038, 0.012, 8, 16]} /><meshStandardMaterial color="#d8b25c" metalness={0.8} roughness={0.3} /></mesh>
+            </group>
+            <group name="cane">
+                <mesh position={[0, 0, 0]}><cylinderGeometry args={[0.024, 0.03, 1.05, 10]} /><meshStandardMaterial color="#4a3220" roughness={0.85} /></mesh>
+                <mesh position={[0.07, 0.55, 0]} rotation={[0, 0, Math.PI / 2]}><torusGeometry args={[0.09, 0.024, 8, 16, Math.PI]} /><meshStandardMaterial color="#4a3220" roughness={0.85} /></mesh>
+            </group>
+            <group name="spear">
+                <mesh position={[0, 0, 0]}><cylinderGeometry args={[0.026, 0.03, 1.7, 10]} /><meshStandardMaterial color="#5b3a1e" roughness={0.8} /></mesh>
+                <mesh position={[0, 0.98, 0]}><coneGeometry args={[0.05, 0.28, 6]} /><meshStandardMaterial color={steel} metalness={0.85} roughness={0.25} /></mesh>
+            </group>
+            <group name="axe">
+                <mesh position={[0, 0, 0]}><cylinderGeometry args={[0.032, 0.04, 0.85, 10]} /><meshStandardMaterial color="#5b3a1e" roughness={0.8} /></mesh>
+                <mesh position={[0.14, 0.34, 0]}><boxGeometry args={[0.3, 0.34, 0.035]} /><meshStandardMaterial color={steel} metalness={0.85} roughness={0.3} /></mesh>
+                <mesh position={[-0.1, 0.34, 0]}><boxGeometry args={[0.16, 0.1, 0.035]} /><meshStandardMaterial color="#4b5563" metalness={0.8} roughness={0.35} /></mesh>
+            </group>
             <group name="blunt">
                 <mesh position={[0, 0.05, 0]}><cylinderGeometry args={[0.035, 0.045, 0.75, 10]} /><meshStandardMaterial color="#5b3a1e" roughness={0.8} /></mesh>
                 <mesh position={[0, 0.48, 0]}><sphereGeometry args={[0.13, 14, 12]} /><meshStandardMaterial color="#4b5563" metalness={0.85} roughness={0.35} /></mesh>
@@ -458,7 +478,7 @@ function WeaponModel({ drawn = false }) {
         </>
     );
 }
-const WEAPON_VARIANTS = ['blade', 'saber', 'firearm', 'native', 'bow', 'blunt'];
+const WEAPON_VARIANTS = ['blade', 'saber', 'firearm', 'native', 'bow', 'blunt', 'staff', 'cane', 'spear', 'axe'];
 function showWeaponVariant(group, weaponClass) {
     if (!group) return;
     const want = WEAPON_VARIANTS.includes(weaponClass) ? weaponClass : 'blade';
@@ -507,6 +527,8 @@ export default function NexusEngine({
     const leftArmRef = useRef();
     const stowedWeaponRef = useRef();
     const drawnWeaponRef = useRef();
+    const offhandWeaponRef = useRef();
+    const staffRef = useRef();
     const trailRefs = useRef([]);
     const trailHistoryRef = useRef([]);
     const orbRef = useRef();
@@ -1278,12 +1300,50 @@ export default function NexusEngine({
             else stowedWeaponRef.current.position.set(-0.42, 1.0, 0.12);
             stowedWeaponRef.current.rotation.z = pose === 'back' ? 0.6 : 0.15;
         }
+        if (stowedWeaponRef.current) {
+            showWeaponVariant(stowedWeaponRef.current, cv ? cv.weaponClass : null);
+        }
+        // DUAL WIELD (Merlin Dec 22): main weapon right hand,
+        // OTHER weapon free (left) hand, strikes alternate; the
+        // non-striking hand guards, GUARD crosses both. The drawn
+        // weapon actually swings now (it hung static in footage).
+        const strikeAgeS = cv && cv.strikeAt ? (Date.now() - cv.strikeAt) / 1000 : 99;
+        const dual = dualWieldPose({
+            hand: cv ? cv.strikeHand : 'main',
+            ageS: strikeAgeS,
+            guarding: !!(cv && cv.on && aimingRef.current),
+        });
         if (drawnWeaponRef.current) {
             drawnWeaponRef.current.visible = !!(cv && cv.on && cv.weaponClass && cv.weaponClass !== 'unarmed' && cv.weaponClass !== 'builtin');
             showWeaponVariant(drawnWeaponRef.current, cv ? cv.weaponClass : null);
+            drawnWeaponRef.current.position.set(0.48, 1.05 + dual.main.y, -0.35 + dual.main.z);
+            drawnWeaponRef.current.rotation.set(dual.main.rx, 0, dual.main.rz);
         }
-        if (stowedWeaponRef.current) {
-            showWeaponVariant(stowedWeaponRef.current, cv ? cv.weaponClass : null);
+        const yoda = isYoda(walkerCharacterId);
+        if (offhandWeaponRef.current) {
+            // Yoda's free hand holds the staff, never a pack weapon.
+            offhandWeaponRef.current.visible = !!(cv && cv.on && cv.offhandClass && !yoda);
+            showWeaponVariant(offhandWeaponRef.current, cv ? cv.offhandClass : null);
+            offhandWeaponRef.current.position.set(-0.48, 1.05 + dual.offhand.y, -0.35 + dual.offhand.z);
+            offhandWeaponRef.current.rotation.set(dual.offhand.rx, 0, dual.offhand.rz);
+        }
+        if (staffRef.current) {
+            // YODA'S STAFF (Merlin Dec 22): walking = cane like
+            // Merlin/Gandalf (plant, lean, step); combat = Jet Li
+            // Forbidden Kingdom staff forms, never still.
+            staffRef.current.visible = yoda && animState === 'FREE_ROAM';
+            showWeaponVariant(staffRef.current, 'staff');
+            if (staffRef.current.visible) {
+                const pose = yodaStaffPose({
+                    mode: cv && cv.on ? 'combat' : 'walk',
+                    moving: walkModeRef.current !== 'idle',
+                    tS: state.clock.elapsedTime,
+                    step: cv ? cv.strikeStep : 0,
+                    strikeAgeS,
+                });
+                staffRef.current.position.set(pose.pos.x, pose.pos.y, pose.pos.z);
+                staffRef.current.rotation.set(pose.rot.x, pose.rot.y, pose.rot.z);
+            }
         }
 
         if (animState === 'DRIVING' && tunnelRef.current) {
@@ -2229,6 +2289,13 @@ export default function NexusEngine({
                          <WeaponModel />
                      </group>
                      <group ref={drawnWeaponRef} visible={false} position={[0.48, 1.05, -0.35]} rotation={[-0.18, 0, -0.12]}>
+                         <WeaponModel drawn />
+                     </group>
+                     {/* Free-hand weapon (dual wield) + Yoda staff */}
+                     <group ref={offhandWeaponRef} visible={false} position={[-0.48, 1.05, -0.35]} rotation={[-0.18, 0, 0.12]}>
+                         <WeaponModel drawn />
+                     </group>
+                     <group ref={staffRef} visible={false} position={[-0.44, 0.62, -0.18]}>
                          <WeaponModel drawn />
                      </group>
                   </group>

@@ -22,6 +22,7 @@ import { BACKPACK_AD_OPT_IN_KEY, backpackAdsOptedIn } from '@/lib/billboards/ad-
 import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { useCombatMode, combatHudProps } from '@/components/combat/useCombatMode';
 import { nextCombo, builtinWeaponFor, isBuiltinStrike, builtinStrikeDamage, handlingProfile } from '@/lib/combat/martial-arts';
+import { freeHandFor, staffCombatFormFor } from '@/lib/combat/dual-wield';
 import { useThanosSnap, ThanosSnapOrb } from '@/components/combat/ThanosSnap';
 import { collectSuperSpeed, drainSuperSpeed, superSpeedState, SUPER_SPEED_RESPAWN_MS } from '@/lib/powerups/superspeed';
 import { stepLightcycleRed, formatRedTimer, LIGHTCYCLE_RED_STORAGE_KEY } from '@/lib/skyscraper/lightcycle';
@@ -277,7 +278,8 @@ export default function OmegaTower() {
     // Combat: martial arts unarmed, built-in 200% strike,
     // ranged boom, weapons handling/stowing taught in HUD.
     const engineStateRef = useRef({ x: 0, y: -478.3, z: 148, heading: 0, floor: 0 });
-    const combatVisualRef = useRef({ on: false, weaponClass: 'unarmed', strikeAt: 0, limb: null });
+    const combatVisualRef = useRef({ on: false, weaponClass: 'unarmed', offhandClass: null, strikeHand: 'main', strikeStep: 0, strikeAt: 0, limb: null });
+    const strikeStepRef = useRef(0);
     const comboRef = useRef({ streak: 0, lastHitAt: 0 });
     const [comboHud, setComboHud] = useState(null);
     // Training creatures are actual Hawkins Demogorgons (Merlin
@@ -347,7 +349,8 @@ export default function OmegaTower() {
                 if (handling.boom || (builtin && builtin.kind === 'ranged')) {
                     pushFx({ from, to: [es.x + fwd.x * Math.min(rangeM, 24), es.y + 1.45, es.z + fwd.z * Math.min(rangeM, 24)], boom: true, color: '#ffb35c' });
                 }
-                combatVisualRef.current = { on: true, weaponClass: handling.weaponClass, strikeAt: Date.now(), limb: 'right-hand' };
+                strikeStepRef.current += 1;
+                combatVisualRef.current = { ...combatVisualRef.current, on: true, weaponClass: handling.weaponClass, strikeAt: Date.now(), limb: 'right-hand', strikeHand: profile.strikeHand || 'main', strikeStep: strikeStepRef.current };
                 return { hit: false };
             }
             let damage; let label; let limb = 'right-hand'; let boom = handling.boom;
@@ -367,7 +370,14 @@ export default function OmegaTower() {
                 setComboHud(label);
             } else {
                 damage = Math.round(profile.damage || 0);
-                label = handling.teach;
+                // Dual wield / Yoda staff teaching (Dec 22): name
+                // the free-hand weapon and the form being learned.
+                const freeHand = freeHandFor({ characterId: walkerPick, weapons: combat.weapons, equippedUid: entry ? entry.uid : null, mainClass: handling.weaponClass });
+                label = freeHand && freeHand.kind === 'staff'
+                  ? `Staff: ${staffCombatFormFor(strikeStepRef.current).replace(/-/g, ' ')}`
+                  : freeHand
+                    ? `${profile.strikeHand === 'offhand' ? 'Off-hand' : 'Main hand'}: ${freeHand.label} in free hand`
+                    : handling.teach;
                 setComboHud(label);
             }
             const verdict = damageCreature(best.d, damage); // shield first
@@ -383,14 +393,16 @@ export default function OmegaTower() {
                 prev.map((d) => d.id === best.d.id ? { ...best.d } : d),
                 killed ? null : best.d.id));
             pushFx({ from, to: [best.d.pos[0], best.d.pos[1] + 1.4, best.d.pos[2]], boom, color: boom ? '#ffb35c' : '#ffd76a' });
-            combatVisualRef.current = { on: true, weaponClass: handling.weaponClass, strikeAt: Date.now(), limb };
+            strikeStepRef.current += 1;
+            combatVisualRef.current = { ...combatVisualRef.current, on: true, weaponClass: handling.weaponClass, strikeAt: Date.now(), limb, strikeHand: profile.strikeHand || 'main', strikeStep: strikeStepRef.current };
             return { hit: true, damage, killed };
         },
     });
     useEffect(() => {
         const handling = handlingProfile(combat.entry, walkerPick);
-        combatVisualRef.current = { ...combatVisualRef.current, on: combat.combatOn, weaponClass: handling.weaponClass };
-    }, [combat.combatOn, combat.entry, walkerPick]);
+        const freeHand = freeHandFor({ characterId: walkerPick, weapons: combat.weapons, equippedUid: combat.entry ? combat.entry.uid : null, mainClass: handling.weaponClass });
+        combatVisualRef.current = { ...combatVisualRef.current, on: combat.combatOn, weaponClass: handling.weaponClass, offhandClass: freeHand ? freeHand.weaponClass : null };
+    }, [combat.combatOn, combat.entry, combat.weapons, walkerPick]);
     const [activePlot, setActivePlot] = useState(null); 
     const [showMilesModal, setShowMilesModal] = useState(false);
     const [inMilesRoom, setInMilesRoom] = useState(false);
@@ -755,12 +767,12 @@ export default function OmegaTower() {
                 side + gap): 72vw reached into MESSAGE/PACK (Dec 22
                 footage, TRIPLE JUMP pill touching both). */}
             {(ssState.active || ssToast || comboHud || jumpStreak > 0 || redState.red) && (
-                <div role="status" style={{ position: 'absolute', top: 'calc(env(safe-area-inset-top, 0px) + 118px)', left: '50%', transform: 'translateX(-50%)', zIndex: 8000, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, pointerEvents: 'none', width: 'min(320px, calc(100vw - 172px))' }}>
+                <div role="status" style={{ position: 'absolute', top: 'calc(env(safe-area-inset-top, 0px) + 118px)', left: '50%', transform: 'translateX(-50%)', zIndex: 8000, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, pointerEvents: 'none', width: 'min(300px, calc(100vw - 188px))' }}>
                     {ssState.active && <div style={{ background: 'rgba(40,26,0,0.85)', border: '1px solid #ffd76a', borderRadius: 999, padding: '7px 16px', color: '#ffd76a', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>SUPER SPEED 20x · {Math.ceil(ssState.chargeMs / 1000)}s{ssState.charges > 0 ? ` · ×${ssState.charges} held` : ''}</div>}
                     {redState.red && <div style={{ background: 'rgba(50,0,0,0.85)', border: '1px solid #ff1a1a', borderRadius: 999, padding: '7px 16px', color: '#ffb3b3', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>LIGHTCYCLE RED · {formatRedTimer(redState.remainingMs)}</div>}
                     {ssToast && <div style={{ background: 'rgba(40,26,0,0.85)', border: '1px solid #ffd76a', borderRadius: 999, padding: '7px 16px', color: '#fff3c4', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, maxWidth: '100%', textAlign: 'center' }}>{ssToast}</div>}
                     {jumpStreak > 0 && <div style={{ background: 'rgba(0,24,40,0.85)', border: '1px solid #4dd8ff', borderRadius: 999, padding: '6px 10px', color: '#b8efff', fontSize: 10, fontWeight: 'bold', letterSpacing: 1, whiteSpace: 'nowrap', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>{jumpStreak >= 3 ? 'TRIPLE JUMP · 3x HEIGHT' : jumpStreak === 2 ? 'DOUBLE JUMP · 2x HEIGHT' : 'JUMP · 15x'}</div>}
-                    {comboHud && combat.combatOn && <div style={{ background: 'rgba(20,0,10,0.85)', border: '1px solid #ff2a1e', borderRadius: 999, padding: '7px 16px', color: '#ffb3ab', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, whiteSpace: 'nowrap', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>{comboHud}</div>}
+                    {comboHud && combat.combatOn && <div style={{ background: 'rgba(20,0,10,0.85)', border: '1px solid #ff2a1e', borderRadius: 999, padding: '6px 12px', color: '#ffb3ab', fontSize: 11, fontWeight: 'bold', letterSpacing: 1, whiteSpace: 'nowrap', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>{comboHud}</div>}
                 </div>
             )}
             {furyHunt && furyBanner && (
