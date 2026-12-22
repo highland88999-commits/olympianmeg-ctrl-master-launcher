@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import OrbButton, { OrbLabel } from "@/components/world/OrbButton";
+import WalkJoystick from "@/components/world/WalkJoystick";
+import { ROLL_SECONDS, modeSpec, specRows } from "@/lib/atlantis/city";
+
+const AtlantisScene = dynamic(() => import("@/components/atlantis/AtlantisScene"), { ssr: false });
 import {
   mulberry32, depthForSlider, explorerZone, ISLAND,
   spawnBubble, stepBubbles, spawnFish, stepFish, SPECS,
@@ -21,6 +27,47 @@ export default function AtlantisPage() {
   const [showRays, setShowRays] = useState(true);
   const [showFish, setShowFish] = useState(true);
   const [reduced, setReduced] = useState(false);
+  // --- 3D walk world state (scaled prototype first, literal 5 km) ---
+  const [scaleMode, setScaleMode] = useState("scaled");
+  const [fly, setFly] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(true);
+  const [hud, setHud] = useState(null);
+  const [roll, setRoll] = useState({ running: false, progress: 0 });
+  const inputRef = useRef({ x: 0, y: 0, up: 0 });
+  const flyRef = useRef(false);
+  const rollRef = useRef({ progress: 0 });
+  const worldRef = useRef(null);
+  const fadeRef = useRef(null);
+  const armFade = useCallback(() => {
+    if (fadeRef.current) clearTimeout(fadeRef.current);
+    fadeRef.current = setTimeout(() => setInfoOpen(false), 7000);
+  }, []);
+  const onHud = useCallback((h) => setHud(h), []);
+  useEffect(() => { armFade(); }, [armFade]);
+  useEffect(() => {
+    if (!roll.running) return undefined;
+    const id = setInterval(() => {
+      setRoll((r) => {
+        const progress = r.progress + 0.1 / ROLL_SECONDS;
+        if (progress >= 1) { rollRef.current.progress = 0; return { running: false, progress: 0 }; }
+        rollRef.current.progress = progress;
+        return { running: true, progress };
+      });
+    }, 100);
+    return () => clearInterval(id);
+  }, [roll.running]);
+  const spec = modeSpec(scaleMode);
+  const toggleScale = () => setScaleMode(scaleMode === "scaled" ? "literal" : "scaled");
+  const toggleFly = () => { const next = !fly; setFly(next); flyRef.current = next; };
+  const toggleRoll = () => {
+    if (roll.running) { rollRef.current.progress = 0; setRoll({ running: false, progress: 0 }); }
+    else { rollRef.current.progress = 0.0001; setRoll({ running: true, progress: 0.0001 }); }
+  };
+  const goFull = () => {
+    const el = worldRef.current || document.documentElement;
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+  };
 
   // --- DIONYSUS interior treatment ---
   const AT_BG = "/images/atlantis/bg.webp";
@@ -279,6 +326,87 @@ export default function AtlantisPage() {
           <div style={{ marginTop: 8 }}><RenewalPlanBadge nodeId="node-7" /></div>
         </header>
 
+
+        <div ref={worldRef} style={styles.worldWrap} aria-label="Atlantis walkable 3D city">
+          <AtlantisScene inputRef={inputRef} flyRef={flyRef} scaleMode={scaleMode} rollRef={rollRef} onHud={onHud} />
+          <div style={styles.worldHead}>
+            <div style={styles.worldKicker}>OLYMPUS ANCHOR · {spec.label} ({spec.scaleText})</div>
+            <div style={styles.worldTitle}>ATLANTIS</div>
+            <div style={styles.worldSub}>
+              {scaleMode === "scaled"
+                ? "250 m island at 1:20 — people, housing + trees human scale. Tap 5KM for the literal island."
+                : "Literal 5,000 m island, 19.6 km², 85 m draft. Tap 1:20 for the scaled prototype."}
+            </div>
+            {hud && (
+              <div style={styles.dps} aria-label="DPS and AIS readout (simulated)">
+                <div>DPS · heading {hud.headingDeg}° · drift {hud.driftM} m · load {hud.thrusterLoadPct}% · {hud.thrustersOnline}/24 thrusters</div>
+                <div>Wind {hud.windKt} kt · current {hud.currentKt} kt · draft {hud.draftM} m</div>
+                <div>{hud.dome}{roll.running ? ` · roll ${hud.rollDeg}°/360°` : ""}</div>
+                <div>{hud.ais}</div>
+                <div style={{ color: "#00ff9f" }}>{hud.zone} · {hud.posM} · alt {hud.altM} m · {hud.fly ? "FLY/SWIM" : "WALK"}</div>
+              </div>
+            )}
+          </div>
+          <OrbButton fn="fullscreen" accent="#00d4ff" ariaLabel="Fullscreen" onClick={goFull}
+            style={{ position: "absolute", right: 10, top: 10, zIndex: 6 }}>
+            <OrbLabel>FULL</OrbLabel>
+          </OrbButton>
+          <OrbButton fn="info" accent="#00d4ff" active={infoOpen} ariaLabel="Toggle info"
+            onClick={() => { setInfoOpen(!infoOpen); if (!infoOpen) armFade(); }}
+            style={{ position: "absolute", right: 76, top: 10, zIndex: 6 }}>
+            <OrbLabel>INFO</OrbLabel>
+          </OrbButton>
+          <div style={styles.orbColumn}>
+            <OrbButton accent="#00ff9f" active={scaleMode === "literal"}
+              ariaLabel={scaleMode === "scaled" ? "Switch to literal 5 kilometre island" : "Switch to scaled prototype"}
+              onClick={toggleScale}>
+              <OrbLabel>{scaleMode === "scaled" ? "5KM" : "1:20"}</OrbLabel>
+            </OrbButton>
+            <OrbButton accent="#ff6fa5" active={roll.running} ariaLabel="Run or stop the 360 degree roll simulation" onClick={toggleRoll}>
+              <OrbLabel>ROLL</OrbLabel>
+            </OrbButton>
+            <OrbButton accent="#00d4ff" active={fly} ariaLabel={fly ? "Walk mode" : "Fly and swim mode"} onClick={toggleFly}>
+              <OrbLabel>{fly ? "WALK" : "FLY"}</OrbLabel>
+            </OrbButton>
+            {fly && (
+              <>
+                <OrbButton accent="#00d4ff" ariaLabel="Rise"
+                  onPointerDown={() => { inputRef.current.up = 1; }}
+                  onPointerUp={() => { inputRef.current.up = 0; }}
+                  onPointerLeave={() => { inputRef.current.up = 0; }}>
+                  <OrbLabel>UP</OrbLabel>
+                </OrbButton>
+                <OrbButton accent="#00d4ff" ariaLabel="Sink"
+                  onPointerDown={() => { inputRef.current.up = -1; }}
+                  onPointerUp={() => { inputRef.current.up = 0; }}
+                  onPointerLeave={() => { inputRef.current.up = 0; }}>
+                  <OrbLabel>DOWN</OrbLabel>
+                </OrbButton>
+              </>
+            )}
+          </div>
+          {infoOpen && (
+            <section aria-label="Atlantis information" style={styles.infoPanel}>
+              <strong style={{ color: "#00d4ff" }}>{spec.label} — honest scale</strong>
+              <p style={{ margin: "6px 0" }}>
+                Walk the circular districts: 500 housing units, soil + forest on the titanium
+                honeycomb ring, hull + draft below the waterline, 24 azimuth thrusters on the rim.
+                Joystick moves true to your view; swipe to look. FLY swims under the hull and over
+                the Aegis Dome — no barriers anywhere. ROLL runs the 360° survival simulation
+                (you stay upright, gyro-seat law). DPS/AIS readout is simulated.
+              </p>
+              <table style={styles.table}><tbody>
+                {specRows(scaleMode).map(([k, v]) => (
+                  <tr key={k}><td style={styles.tdK}>{k}</td><td style={styles.tdV}>{v}</td></tr>
+                ))}
+              </tbody></table>
+            </section>
+          )}
+          <div style={styles.joyWrap}>
+            <WalkJoystick size={118} onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }} />
+          </div>
+        </div>
+
         <div style={styles.heroFrame}>
           <div style={styles.liveBadge}><span style={styles.dot} />SIMULATION FEED // ACTIVE</div>
           <canvas ref={canvasRef} style={styles.canvas} aria-label="Atlantis island cross-section simulation" />
@@ -347,6 +475,15 @@ export default function AtlantisPage() {
 }
 
 const styles = {
+  worldWrap: { position: "relative", height: "92dvh", minHeight: 520, borderRadius: 14, overflow: "hidden", border: "1px solid rgba(0,212,255,0.45)", marginBottom: 22, background: "#04263e" },
+  worldHead: { position: "absolute", left: 12, top: 10, zIndex: 5, maxWidth: "calc(100% - 160px)", pointerEvents: "none", background: "rgba(2,14,24,0.62)", border: "1px solid rgba(0,212,255,0.3)", borderRadius: 12, padding: "10px 12px" },
+  worldKicker: { fontSize: 10, letterSpacing: 3, color: "#00ff9f" },
+  worldTitle: { fontSize: "clamp(1.5rem,6vw,2.4rem)", letterSpacing: 7, fontWeight: 800, color: "#00d4ff", lineHeight: 1.1 },
+  worldSub: { fontSize: 12, color: "#d7e8f5", maxWidth: 430 },
+  dps: { marginTop: 8, fontSize: 11, lineHeight: 1.55, color: "#9fdcff" },
+  orbColumn: { position: "absolute", right: 10, top: 78, zIndex: 6, display: "flex", flexDirection: "column", gap: 10 },
+  infoPanel: { position: "absolute", left: 12, top: 238, zIndex: 5, width: "min(350px, calc(100% - 100px))", maxHeight: "calc(92dvh - 400px)", overflowY: "auto", background: "rgba(2,12,20,0.9)", border: "1px solid rgba(0,212,255,0.4)", borderRadius: 14, padding: "12px 14px", fontSize: 13, lineHeight: 1.55, color: "#d7e8f5" },
+  joyWrap: { position: "absolute", left: 14, bottom: 14, zIndex: 6 },
   page: { minHeight: "100dvh", background: "#020813", color: "#e0f2fe", fontFamily: "ui-monospace, Menlo, monospace", padding: "24px 12px 48px" },
   wrap: { maxWidth: 1080, margin: "0 auto" },
   head: { textAlign: "center", marginBottom: 20 },
