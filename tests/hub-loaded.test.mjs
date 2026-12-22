@@ -22,7 +22,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import { HUB_LOADED_EVENT, fireHubLoaded, shouldMountConcoursePortals } from '../lib/hub-loaded.js';
+import { HUB_LOADED_EVENT, fireHubLoaded, isHubPathname, shouldMountConcoursePortals } from '../lib/hub-loaded.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, '..');
@@ -35,9 +35,24 @@ describe('lib/hub-loaded.js', () => {
     assert.equal(HUB_LOADED_EVENT, 'olympus:hub-loaded');
   });
 
+  it('recognises both hub routes (landing flip moved the hub to /hub)', () => {
+    assert.equal(isHubPathname('/'), true);
+    assert.equal(isHubPathname('/hub'), true);
+    assert.equal(isHubPathname('/skyscraper'), false);
+    assert.equal(isHubPathname('/hub/ar'), false);
+    assert.equal(isHubPathname(null), false);
+  });
+
   it('mounts the portal menu on the hub only after the signal', () => {
     assert.equal(shouldMountConcoursePortals({ hubLoaded: false, onHub: true }), false);
-    assert.equal(shouldMountConcoursePortals({ hubLoaded: true, onHub: true }), true);
+    assert.equal(shouldMountConcoursePortals({ hubLoaded: true, onHub: true, hubStable: true }), true);
+  });
+
+  it('waits for hub-stable after first frame unless the user tapped', () => {
+    // Heavy vista tiers mount 0.6-4.2 s after freeroam; portal
+    // videos must not decode into that spike (Dec 22 crash).
+    assert.equal(shouldMountConcoursePortals({ hubLoaded: true, onHub: true }), false);
+    assert.equal(shouldMountConcoursePortals({ hubLoaded: true, onHub: true, openIntent: true }), true);
   });
 
   it('mounts the portal menu immediately off the hub (no scene to wait for)', () => {
@@ -83,9 +98,10 @@ describe('the hub-loaded wiring (source pins)', () => {
 
   it('Concourse mounts the portal menu only when the predicate says so', () => {
     const concourse = read('components/Concourse.jsx');
-    assert.ok(concourse.includes("import { HUB_LOADED_EVENT, shouldMountConcoursePortals } from '@/lib/hub-loaded'"), 'imports the signal + predicate');
+    assert.ok(concourse.includes("import { HUB_LOADED_EVENT, isHubPathname, shouldMountConcoursePortals } from '@/lib/hub-loaded'"), 'imports the signal + predicate');
+    assert.ok(concourse.includes('const onHub = isHubPathname(pathname);'), 'hub recognised at /hub, not only /');
     assert.ok(concourse.includes('window.addEventListener(HUB_LOADED_EVENT, onHubLoaded)'), 'listens for the signal');
-    assert.ok(concourse.includes('shouldMountConcoursePortals({ hubLoaded, onHub })'), 'gates the portal menu mount');
+    assert.ok(concourse.includes('shouldMountConcoursePortals({ hubLoaded, onHub, hubStable, openIntent: portal3dOpen })'), 'gates the portal menu mount');
     assert.ok(concourse.includes('<ConcoursePortals'), 'menu still rendered');
   });
 

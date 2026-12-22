@@ -71,7 +71,8 @@ import { resolveUiSettings, readUiSettingsCache, writeUiSettingsCache, UI_SETTIN
 import { isIconDrag, clampIconPx, iconFracToPx, iconPxToFrac, dragIconTopLeft, resolveIconPosition } from '@/lib/concourse-icon';
 import { useVortexTravel } from './VortexTravel';
 import HubPulseGlow from './HubPulseGlow';
-import { HUB_LOADED_EVENT, shouldMountConcoursePortals } from '@/lib/hub-loaded';
+import { HUB_LOADED_EVENT, isHubPathname, shouldMountConcoursePortals } from '@/lib/hub-loaded';
+import { HUB_STABLE_EVENT } from '@/lib/hub-reload-guard';
 
 // Layer 3 · Portals — loaded only when its tile is first tapped,
 // so the portal menu never enters the layout's eager bundle (Concourse
@@ -297,7 +298,7 @@ function Portals3dDeepLink({ onOpen }) {
 export default function Concourse() {
   const router = useRouter();
   const pathname = usePathname();
-  const onHub = pathname === '/';
+  const onHub = isHubPathname(pathname);
   // Concourse tiles ride the vortex like every other entry point
   // (Merlin, 2026-10-29).
   const { travel, overlay: vortexOverlay } = useVortexTravel();
@@ -333,10 +334,16 @@ export default function Concourse() {
   // link) before the signal still records the intent in
   // portal3dOpen — the menu appears the moment the hub is up.
   const [hubLoaded, setHubLoaded] = useState(false);
+  const [hubStable, setHubStable] = useState(false);
   useEffect(() => {
     const onHubLoaded = () => setHubLoaded(true);
+    const onHubStable = () => setHubStable(true);
     window.addEventListener(HUB_LOADED_EVENT, onHubLoaded);
-    return () => window.removeEventListener(HUB_LOADED_EVENT, onHubLoaded);
+    window.addEventListener(HUB_STABLE_EVENT, onHubStable);
+    return () => {
+      window.removeEventListener(HUB_LOADED_EVENT, onHubLoaded);
+      window.removeEventListener(HUB_STABLE_EVENT, onHubStable);
+    };
   }, []);
   const [travelatorOpen, setTravelatorOpen] = useState(false);
   const [uiSettings, setUiSettings] = useState({ sound: true });
@@ -926,7 +933,7 @@ export default function Concourse() {
           signal on the hub (see the gate above) — before that, not
           even its chunk downloads, so no portal video starts
           decoding while the 3D scene is still mounting. */}
-      {shouldMountConcoursePortals({ hubLoaded, onHub }) && (
+      {shouldMountConcoursePortals({ hubLoaded, onHub, hubStable, openIntent: portal3dOpen }) && (
       <ConcoursePortals
         open={portal3dOpen}
         onClose={() => setPortal3dOpen(false)}
@@ -975,7 +982,7 @@ export default function Concourse() {
             clock — only while in the hub (pathname '/'). A separate
             ring element, so the orb's own transition-shadow states
             (drag / hover) are untouched. */}
-        {pathname === '/' && <HubPulseGlow />}
+        {onHub && <HubPulseGlow />}
         <OrbFace />
       </button>
       {vortexOverlay}

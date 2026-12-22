@@ -382,6 +382,12 @@ export const config = {
   matcher: [
     // Everything except static assets, Next internals, the ARES console
     // itself, and the honeypots (they log on their own).
-    '/((?!_next/static|_next/image|favicon.ico|ares|api/ares|api/honeypot).*)',
+    // Static FILES must stay out (Dec 22 hub crash): the matcher used
+    // to catch every public texture/video/model, so one hub load —
+    // dozens of textures + portal videos + API polls — burned the
+    // whole 120/min per-IP rate budget, textures started answering
+    // 429, useTexture threw, and the hub scene died into its error
+    // boundary. Pages and APIs keep full ARES coverage.
+    '/((?!_next/static|_next/image|favicon.ico|ares|api/ares|api/honeypot|.*\\.(?:jpg|jpeg|png|webp|gif|svg|avif|mp4|webm|mov|mp3|wav|ogg|glb|gltf|bin|woff|woff2|ttf|otf|ico|json|txt|xml|webmanifest)$).*)',
   ],
 };
