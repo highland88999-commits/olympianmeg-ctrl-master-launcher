@@ -40,6 +40,7 @@ test('deck ground: never under the elevated tube, never shell, never off-deck', 
   assert.equal(tunnelDeckGroundY(x, t.origin[1] + 1.6, z), null, 'passing underneath');
   assert.equal(tunnelDeckGroundY(x, y + 16, z), null, 'outside shell top');
   assert.equal(tunnelDeckGroundY(x + 40, y, z), null, 'off the deck laterally');
+  assert.ok(tunnelDeckGroundY(x + 13, y - 8, z) != null, 'deck edge/under-deck rescue climbs out');
   assert.equal(tunnelDeckGroundY(0, -478.3, 148), null, 'plaza spawn');
 });
 

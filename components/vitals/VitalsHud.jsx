@@ -104,7 +104,7 @@ export default function VitalsHud() {
   const s = vitalsSummary(vitals);
   if (statsMinimized) {
     return (
-      <div style={{ position: 'fixed', top: 'calc(env(safe-area-inset-top, 0px) + 8px)', left: '50%', transform: 'translateX(-50%)', zIndex: 60 }}>
+      <div style={{ position: 'fixed', top: 'calc(env(safe-area-inset-top, 0px) + 72px)', left: '50%', transform: 'translateX(-50%)', zIndex: 60 }}>
         <OrbButton accent={aura ? aura.color : '#8cc8ff'} size={52} ariaLabel="Expand stats panel" onClick={toggleStats}>
           <OrbLabel>STATS</OrbLabel>
         </OrbButton>
@@ -116,11 +116,11 @@ export default function VitalsHud() {
       data-testid="vitals-hud"
       aria-label={`Health ${Math.ceil(s.hp)} of ${s.maxHp}, shield ${Math.ceil(s.shield)} of ${s.maxShield}, stamina ${Math.ceil(s.stamina)} of ${s.maxStamina}`}
       style={{
-        position: 'fixed', top: 'calc(env(safe-area-inset-top, 0px) + 8px)',
+        position: 'fixed', top: 'calc(env(safe-area-inset-top, 0px) + 72px)',
         left: '50%', transform: 'translateX(-50%)',
         // Narrowed clear of both orb columns at phone width
         // (lib/world/hud-layout.js statsWidthForViewport).
-        width: 'min(242px, max(150px, calc(100vw - 176px)))', zIndex: 60, pointerEvents: 'auto',
+        width: 'min(224px, max(150px, calc(100vw - 176px)))', zIndex: 60, pointerEvents: 'auto',
         background: 'rgba(4,10,18,0.55)',
         border: `1px solid ${aura ? aura.color : 'rgba(140,200,255,0.25)'}`,
         boxShadow: aura ? `0 0 14px ${aura.color}66, 0 0 6px ${aura.color}44 inset` : 'none',

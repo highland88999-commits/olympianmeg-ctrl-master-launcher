@@ -60,6 +60,7 @@
 
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { masterOrbClearPosition } from '@/lib/world/hud-layout';
 import dynamic from 'next/dynamic';
 import { bikeState } from '@/lib/earth/parachute';
 import PhoneFrame from './PhoneFrame';
@@ -836,7 +837,8 @@ export default function Concourse() {
   // remembered fractions, lifted clear of the bike controls when
   // the user has never placed it themselves.
   const orbDragPx = drag?.active && drag.kind === 'orb' ? { x: drag.x, y: drag.y } : null;
-  const orbRenderY = orbDragPx ? orbDragPx.y : orbPx.y - yieldLift;
+  const orbClear = orbDragPx ? orbDragPx : masterOrbClearPosition({ x: orbPx.x, y: orbPx.y - yieldLift }, viewport.w, viewport.h);
+  const orbRenderY = orbClear.y;
 
 
   const dragTile = drag?.active && drag.kind === 'tile' && drag.id ? TILES.find((t) => t.id === drag.id) : null;
@@ -962,7 +964,7 @@ export default function Concourse() {
             : 'border-cyan-200/40 bg-zinc-950/70 shadow-[0_10px_30px_rgba(0,0,0,0.5),0_0_22px_rgba(0,242,255,0.22)] hover:shadow-[0_10px_30px_rgba(0,0,0,0.5),0_0_30px_rgba(0,242,255,0.4)]'
         }`}
         style={{
-          left: orbDragPx ? orbDragPx.x : orbPx.x,
+          left: orbClear.x,
           top: orbRenderY,
           width: SIZE,
           height: SIZE,

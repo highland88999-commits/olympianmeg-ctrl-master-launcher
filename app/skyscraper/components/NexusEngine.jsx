@@ -1316,7 +1316,7 @@ export default function NexusEngine({
         if (drawnWeaponRef.current) {
             drawnWeaponRef.current.visible = !!(cv && cv.on && cv.weaponClass && cv.weaponClass !== 'unarmed' && cv.weaponClass !== 'builtin');
             showWeaponVariant(drawnWeaponRef.current, cv ? cv.weaponClass : null);
-            drawnWeaponRef.current.position.set(0.48, 1.05 + dual.main.y, -0.35 + dual.main.z);
+            const accS = isYoda(walkerCharacterId) ? 0.33 : 1; drawnWeaponRef.current.position.set(0.48 * accS, (1.05 + dual.main.y) * accS, (-0.35 + dual.main.z) * accS);
             drawnWeaponRef.current.rotation.set(dual.main.rx, 0, dual.main.rz);
         }
         const yoda = isYoda(walkerCharacterId);
@@ -1341,7 +1341,7 @@ export default function NexusEngine({
                     step: cv ? cv.strikeStep : 0,
                     strikeAgeS,
                 });
-                staffRef.current.position.set(pose.pos.x, pose.pos.y, pose.pos.z);
+                staffRef.current.position.set(pose.pos.x * 0.33, pose.pos.y * 0.33, pose.pos.z * 0.33);
                 staffRef.current.rotation.set(pose.rot.x, pose.rot.y, pose.rot.z);
             }
         }
@@ -1831,12 +1831,18 @@ export default function NexusEngine({
                     landedAgoMs: landedAtRef.current ? Date.now() - landedAtRef.current : null,
                 });
                 if (gaitGroupRef.current) {
-                    gaitGroupRef.current.position.y = pose.bob;
+                    gaitGroupRef.current.position.y = (currentFloor === 0 ? -1.6 : 0) + pose.bob; // playerPos is eye height on floor 0; model feet on ground
                     // Lean INTO the forward (-Z): rotation.x
                     // positive tips the top toward the backpack.
                     gaitGroupRef.current.rotation.x = gaitLeanRotationX(pose.lean);
                     gaitGroupRef.current.rotation.z = Math.max(-0.45, Math.min(0.45, pose.roll + (strikeRollRef.current || 0)));
                     gaitGroupRef.current.scale.set(1, pose.squash, 1);
+                    const accScale = isYoda(walkerCharRef.current) ? 0.33 : 1;
+                    [backpackGroupRef, rightArmRef, leftArmRef, stowedWeaponRef, drawnWeaponRef, offhandWeaponRef, staffRef].forEach((r) => { if (r.current) r.current.scale.setScalar(accScale); });
+                    if (backpackGroupRef.current) backpackGroupRef.current.position.set(BACKPACK_LOCAL.x * accScale, BACKPACK_LOCAL.y * accScale, BACKPACK_LOCAL.z * accScale);
+                    if (rightArmRef.current) rightArmRef.current.position.set(0.42 * accScale, 1.55 * accScale, 0);
+                    if (leftArmRef.current) leftArmRef.current.position.set(-0.42 * accScale, 1.55 * accScale, 0);
+                    if (nativeAvatarRef.current) nativeAvatarRef.current.scale.setScalar(accScale);
                 }
                 const cvNow = combatVisualRef ? combatVisualRef.current : null;
                 const striking = cvNow && cvNow.strikeAt && Date.now() - cvNow.strikeAt < 320;
