@@ -101,6 +101,7 @@ import { buildSpeeder } from '../../lib/jupiter2/meshes';
 import { createKeyInput, attachDragLook } from '@/lib/world/walk-input';
 import { firstConnectedPad, newlyPressedButtons, pressedButtonSet, triggerRisingEdge, triggerValue, GAMEPAD_BUTTONS } from '@/lib/gamepad';
 import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
+import { createTravellingEmbodiment } from '@/lib/characters/travelling-embodiment';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import {
@@ -934,6 +935,14 @@ export default function HollowEarthPage() {
     const heroFig = buildHeroFigure(THREE, heroKey);
     heroFigRef.current = heroFig;
     scene.add(heroFig);
+    // TRAVELLING CHARACTER (Merlin, Dec 21 2026): who you leave
+    // Skyscraper as is who you hunt as here — roster GLB at the
+    // hero figure's footprint, riding its plate quaternion;
+    // the hero figure stands with no pick / while loading.
+    const traveller = createTravellingEmbodiment({
+      parent: scene, surface: 'hollow-earth',
+      procSize: { x: 0.7, y: hero.height || 1.9, z: 0.7 },
+    });
 
     // ── Mounts (Merlin, 2026-11-15) ────────────────────────
     // Embermane + Frostbite (families.js mount: true) ride
@@ -1806,6 +1815,13 @@ export default function HollowEarthPage() {
       const hg = liftedPoint(hx, hz, seatHeightRef.current * blend, world.groundHeight);
       heroFig.position.set(hg.x, hg.y, hg.z);
       heroFig.quaternion.copy(orientationQuat(hg, walker.yaw));
+      heroFig.visible = !traveller.update({
+        x: hg.x, y: hg.y, z: hg.z,
+        quaternion: heroFig.quaternion,
+        pose: blend > 0.5 ? 'seated' : undefined,
+        speed: Math.hypot(joyRef.current.x || 0, joyRef.current.y || 0) * 6,
+        hidden: false, dt, now: now / 1000,
+      });
       if (++hudTick % 15 === 0) {
         const h = hunterRef.current;
         let sense = null;
@@ -1886,6 +1902,7 @@ export default function HollowEarthPage() {
     });
 
     return () => {
+      traveller.dispose();
       cancelAnimationFrame(raf);
       sound.stopLoop(HOLLOW_EARTH_AMBIENT_ID);
       sound.stopLoop(HOLLOW_EARTH_SPEEDER_LOOP_ID);

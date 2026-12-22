@@ -37,6 +37,7 @@ import { vehicleEntryPose, hijackConsequence, ENTRY_DURATION_S } from '@/lib/wor
 import { ensureEcosystemModel, attachEcosystemModel, detachEcosystemModel } from '@/lib/world/ecosystem-vehicle-model';
 import { createVehicleModelPool } from '@/lib/world/ecosystem-vehicle-pool';
 import { reportContactHole, syncContactHoleMeshes, globalContactHoles } from '@/lib/combat/contact-holes';
+import { createTravellingEmbodiment } from '@/lib/characters/travelling-embodiment';
 import {
   dayNightFor, applyDayNightRig, dateMsForSolarTime,
   getDayNightPlace, requestDayNightPlace, fieldStars, starVector,
@@ -1597,6 +1598,15 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
     const packMesh = new THREE.Mesh(boxGeo,
       new THREE.MeshLambertMaterial({ color: 0x243447, transparent: true, opacity: 0.62 }));
     packMesh.scale.set(0.42, 0.54, 0.18); packMesh.position.set(0, 1.12, -0.36); charFig.add(packMesh);
+    // TRAVELLING CHARACTER (Merlin, Dec 21 2026): who you leave
+    // Skyscraper as is who you walk as here — the roster GLB at
+    // charFig's footprint, pinned to charFig's transform each
+    // frame; charFig hides exactly while the model shows, and
+    // stands as the native figure with no pick / while loading.
+    const traveller = createTravellingEmbodiment({
+      parent: world, surface: 'paris',
+      procSize: { x: 0.7, y: 1.9, z: 0.7 },
+    });
     function nearestGrabbable() {
       let best = null; let bestD = 5.5;
       for (const v of vehicles) {
@@ -2089,6 +2099,15 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
         camera.rotation.y = player.yaw;
         camera.rotation.x = player.pitch;
       }
+      // Travelling character rides charFig's transform (third
+      // person / door cutscene); hidden whenever charFig is
+      // (first person, driving, riding).
+      if (traveller.update({
+        x: charFig.position.x, y: charFig.position.y, z: charFig.position.z,
+        yaw: charFig.rotation.y,
+        speed: Math.hypot(inp.x || 0, inp.y || 0) * 6,
+        hidden: !charFig.visible, dt, now: now / 1000,
+      })) charFig.visible = false;
       syncContactHoleMeshes(THREE, contactHoleGroup, globalContactHoles, { realm: 'paris' });
       renderer.render(scene, camera);
 
@@ -2145,6 +2164,7 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
     raf = requestAnimationFrame(frame);
     return () => {
       grapple.dispose();
+      traveller.dispose();
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointermove', onMove);

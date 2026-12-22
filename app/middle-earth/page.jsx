@@ -102,6 +102,10 @@ import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { useCombatMode, combatHudProps } from '@/components/combat/useCombatMode';
 import { gaitForSpeed, gaitPhaseRate, horseGaitPose, horseSummonSpot, nextGaitSpeed, GAIT_SPEEDS } from '@/lib/horse/gait';
 import { createElementDropField } from '@/lib/creatures/drop-field';
+import { createTravellingEmbodiment } from '@/lib/characters/travelling-embodiment';
+import {
+  nextCombo, comboDamage, builtinStrikeDamage, isBuiltinStrike,
+} from '@/lib/combat/martial-arts';
 
 const BANNER_CLEAR = 'max(3.5rem, calc(env(safe-area-inset-top) + 3rem))';
 const BOTTOM_CLEAR = 'max(1.5rem, calc(env(safe-area-inset-bottom) + 1rem))';
@@ -172,6 +176,10 @@ export default function MiddleEarthPage() {
   const equippedRef = useRef(null);
   useEffect(() => { equippedRef.current = equippedWeaponEntry(pack); }, [pack]);
   const playerFigRef = useRef(null);
+  /* TRAVELLING CHARACTER (Merlin, Dec 21 2026): who you leave
+   * Skyscraper as is who you play as here — the zone effect owns
+   * the adapter; the CHARACTER orb forwards picks to it. */
+  const travellerRef = useRef(null);
   /* The hero's in-hand weapon mount, assigned in the zone effect:
    * { swap } re-mounts when the pack or the hand changes. */
   const handWeaponRef = useRef(null);
@@ -987,6 +995,30 @@ export default function MiddleEarthPage() {
       playerFigRef.current = playerFig;
     } catch (e) { playerFig = null; }
 
+    /* TRAVELLING CHARACTER (Merlin, Dec 21 2026): spawn as the
+     * picked roster character (the travelling chain — who you
+     * left Skyscraper as), GLB at the PLAYABLE hero's footprint.
+     * No pick = the PLAYABLE hero stands (ranger by default);
+     * GLB not ready / load failed = the hero stands until the
+     * real model is on stage (fallback law, never a hole). The
+     * frame loop pins it to the hero figure's transform and
+     * hides the hero exactly while it shows; the strike path
+     * reads its built-in ability (claws / beams / tail...). */
+    const traveller = createTravellingEmbodiment({
+      parent: scene,
+      surface: 'middle-earth',
+      procSize: {
+        x: 0.7,
+        y: (heroRef.current && heroRef.current.height) || PLAYABLE.ranger.height,
+        z: 0.7,
+      },
+    });
+    travellerRef.current = traveller;
+    /* Martial combo state for the traveller's built-in strike
+     * (lib/combat/martial-arts.js: 50-200% combo, built-in
+     * weapon is the 200% finisher). */
+    const travellerCombo = { streak: 0, lastHitAt: 0 };
+
     /* The hero's hand carries a weapon (lib/weapons/cgi.js): the
      * equipped weapon when it arms the hand in use, else the
      * hero's own — staff for the wizard, bow for the archers,
@@ -1633,12 +1665,25 @@ export default function MiddleEarthPage() {
       if (boss && boss.state === 'combat') targets.push(boss);
       const morgoth = zone.hunt.morgoth;
       if (morgoth && morgoth.state === 'combat') targets.push(morgoth);
-      const ranged = profile
-        ? (profile.weaponClass === 'firearm' || profile.weaponClass === 'bow')
-        : weaponRef.current === 'ranged';
-      const spec = ranged
-        ? { range: (profile && profile.range) || h.ranged.range, arcCos: Math.cos((profile && profile.cone) || 0.21), cooldown: h.ranged.cooldown }
-        : { range: (profile && profile.range) || BLADE.range, arcCos: profile && profile.cone ? Math.cos(profile.cone) : BLADE.arcCos, cooldown: BLADE.cooldown };
+      /* ABILITIES TRAVEL: a picked roster character with a
+       * built-in weapon (Wolverine's claws, Iron Man's repulsors,
+       * a xenomorph's tail...) fights with its own body when no
+       * backpack weapon arms the hand — martial combo 50-200%,
+       * the built-in strike is the 200% finisher (martial-arts
+       * law, the Skyscraper pattern). An equipped weapon wins;
+       * a traveller with no built-in keeps the hero's hands. */
+      const ability = traveller.ability();
+      const builtin = ability && !equippedRef.current ? ability.builtin : null;
+      const ranged = builtin
+        ? builtin.kind === 'ranged'
+        : profile
+          ? (profile.weaponClass === 'firearm' || profile.weaponClass === 'bow')
+          : weaponRef.current === 'ranged';
+      const spec = builtin
+        ? { range: builtin.rangeM, arcCos: Math.cos(0.21), cooldown: ranged ? h.ranged.cooldown : BLADE.cooldown }
+        : ranged
+          ? { range: (profile && profile.range) || h.ranged.range, arcCos: Math.cos((profile && profile.cone) || 0.21), cooldown: h.ranged.cooldown }
+          : { range: (profile && profile.range) || BLADE.range, arcCos: profile && profile.cone ? Math.cos(profile.cone) : BLADE.arcCos, cooldown: BLADE.cooldown };
       // Motion plays on any strike the hand is READY for — hit or
       // miss (a swing at air still swings; the old code only moved
       // on a hit, so whiffed blows looked frozen). Damage, range,
@@ -1651,7 +1696,16 @@ export default function MiddleEarthPage() {
         sfx('middleearth-sword-swing', zonePlayerPos());
         playerSwingKindRef.current = ranged ? 'ranged' : 'melee';
         const eq = equippedRef.current;
-        if (ranged) {
+        if (builtin && ranged) {
+          // The body fires: a beam/bolt record flies the built-in
+          // range, so the shot lands where the hit was decided.
+          spawnShot(
+            rangedFiringFor({ equippedClass: 'firearm', heroKind: h.ranged.kind }),
+            builtin.rangeM,
+          );
+        } else if (builtin) {
+          spawnSwing(meleeFiringFor({}));
+        } else if (ranged) {
           // The ranged hand fires what arms it: an equipped
           // firearm shoots real bullets, a bow arrows, else the
           // hero's own bow/staff. The record flies the strike's
@@ -1671,6 +1725,16 @@ export default function MiddleEarthPage() {
           }));
         }
       }
+      if (builtin) {
+        const combo = nextCombo(travellerCombo, !!hit);
+        travellerCombo.streak = combo.streak;
+        travellerCombo.lastHitAt = combo.lastHitAt;
+        if (hit) {
+          showToast(isBuiltinStrike({ streak: combo.streak })
+            ? `${ability.name} — ${builtin.label} · 200%`
+            : `${ability.name} — ${combo.move.label} · combo x${combo.streak}`);
+        }
+      }
       if (!hit) return { hit: false };
       if (ranged) zone.hunt.noteLoud(walker.pos.x, walker.pos.z);
       // The equipped backpack weapon arms its hand when it fits:
@@ -1682,7 +1746,12 @@ export default function MiddleEarthPage() {
        * as hard — blade, bow, staff, and saber alike. */
       // Universal profile damage is the truth the orb pill shows
       // (saber combo/heavy/ability scaling included).
-      const dmg = Math.max(1, Math.round((profile && profile.damage ? profile.damage : baseDmg) * ringFx().dmgDealtMult));
+      const builtinDmg = builtin
+        ? (isBuiltinStrike({ streak: travellerCombo.streak })
+          ? builtinStrikeDamage()
+          : comboDamage(travellerCombo.streak))
+        : null;
+      const dmg = Math.max(1, Math.round((builtinDmg ?? (profile && profile.damage ? profile.damage : baseDmg)) * ringFx().dmgDealtMult));
       /* Life line (operators.js) on the strike-result toast —
        * tap is still strike, the toast only reports it. Orcs
        * and Saruman have no name label to carry it (orcs wear
@@ -2342,6 +2411,8 @@ export default function MiddleEarthPage() {
        * zone.update() — the zone's figure update owns the body
        * absolutely, so the gallop is added on top of it */
       let gallopPose = null;
+      let travellerSpeed = 0;
+      let travellerBlend = 0;
       if (playerFig) {
         const ride = rideRef.current;
         /* mount/dismount blend: the hero rises into the saddle
@@ -2352,6 +2423,7 @@ export default function MiddleEarthPage() {
           ? Math.min(1, b0 + dt / MOUNT_BLEND_S)
           : Math.max(0, b0 - dt / MOUNT_BLEND_S);
         const blend = rideBlendRef.current;
+        travellerBlend = blend;
         if (ride) seatHeightRef.current = riderSeatOffsetY(ride.horse.height, h2 ? h2.height : 1.85);
         playerFig.group.position.set(walker.pos.x, zone.groundHeight(walker.pos.x, walker.pos.z) + seatHeightRef.current * blend, walker.pos.z);
         playerFig.group.rotation.y = walker.yaw + Math.PI;
@@ -2376,6 +2448,7 @@ export default function MiddleEarthPage() {
         prevPlayerRef.current = { x: walker.pos.x, z: walker.pos.z };
         let speed = dt > 0 ? moved / dt : 0;
         if (moved > 2) speed = 0; // respawn/teleport, not a stride
+        travellerSpeed = speed;
         // Footsteps: one per stride of real travel on foot (a
         // teleport-sized jump reads as standing, never as a stride;
         // mounted, the horse's gallop owns the rhythm instead).
@@ -2447,6 +2520,23 @@ export default function MiddleEarthPage() {
           playerBody.position.y += pose.bobY;
           playerBody.rotation.y += pose.twistY;
         }
+      }
+      /* TRAVELLING CHARACTER: pin the roster model to the hero
+       * figure's own transform (feet, facing, saddle lift) and
+       * hide the PLAYABLE figure exactly while it shows. First
+       * person hides both. Mounted, the traveller sits. */
+      if (playerFig) {
+        const showing = traveller.update({
+          x: playerFig.group.position.x,
+          y: playerFig.group.position.y,
+          z: playerFig.group.position.z,
+          yaw: playerFig.group.rotation.y,
+          pose: travellerBlend > 0.5 ? 'seated' : undefined,
+          speed: travellerSpeed,
+          hidden: viewModeRef.current === 'first',
+          dt, now: t,
+        });
+        if (showing) playerFig.group.visible = false;
       }
       zone.setObserver(walker.pos.x, walker.pos.z);
       if (!paused) checkBeat(walker.pos.x, walker.pos.z);
@@ -2721,6 +2811,8 @@ export default function MiddleEarthPage() {
       setMounted(null);
       setMountPrompt(null);
       try { if (playerFig) playerFig.dispose(); } catch (e) { /* noop */ }
+      try { traveller.dispose(); } catch (e) { /* noop */ }
+      if (travellerRef.current === traveller) travellerRef.current = null;
       /* carry the hunt meter back to the campaign store */
       try {
         const nc = setHeat(campaignRef.current, pod.id, zone.hunt.heat);
@@ -3370,7 +3462,8 @@ export default function MiddleEarthPage() {
           {/* the move stick, parked bottom-left in thumb reach —
               never again bare in flow under the Map button */}
           <div style={styles.stickWrap}>
-            <ControlsCore world="middle-earth" onMove={onJoy} size={120} accent={GOLD}>
+            <ControlsCore world="middle-earth" onMove={onJoy} size={120} accent={GOLD}
+              onCharacterPick={(id) => { if (travellerRef.current) travellerRef.current.setCharacter(id); }}>
               {((mountPrompt && !mounted) || mounted) && (
                 <>
                   {mountPrompt && !mounted && (

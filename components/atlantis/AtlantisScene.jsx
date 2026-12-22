@@ -18,6 +18,7 @@ import {
   DISTRICTS, RINGS, dpsReadout, layoutCity,
   lodTier, modeSpec, rollAngle, stepPlayer,
 } from '@/lib/atlantis/city';
+import { createTravellingEmbodiment } from '@/lib/characters/travelling-embodiment';
 
 function canvasTexture(draw, size = 256) {
   const c = document.createElement('canvas');
@@ -431,6 +432,13 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
       limbs.push(pivot);
     });
     scene.add(char);
+    // TRAVELLING CHARACTER (Merlin, Dec 21 2026): who you leave
+    // Skyscraper as is who you walk Atlantis as — roster GLB at
+    // the native figure's footprint; native stands with no pick.
+    const traveller = createTravellingEmbodiment({
+      parent: scene, surface: 'atlantis',
+      procSize: { x: 0.7, y: 2.1, z: 0.7 },
+    });
 
     // --- Input: swipe look on the canvas + WASD
     const keys = {};
@@ -497,6 +505,11 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
       const swing = player.moving ? Math.sin(t * 9) * 0.55 : 0;
       limbs[0].rotation.x = swing; limbs[1].rotation.x = -swing;
       limbs[2].rotation.x = -swing * 0.8; limbs[3].rotation.x = swing * 0.8;
+      char.visible = !traveller.update({
+        x: char.position.x, y: char.position.y, z: char.position.z,
+        yaw: char.rotation.y, speed: player.moving ? 6 : 0,
+        hidden: false, dt, now: t,
+      });
       const camDist = input.fly ? 17 : 11.5;
       const camY = player.y + 2.1 + Math.sin(player.pitch) * camDist * 0.72;
       camera.position.set(
@@ -570,6 +583,7 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, rollRef, on
     raf = requestAnimationFrame(animate);
 
     return () => {
+      traveller.dispose();
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
       window.removeEventListener('keydown', keyDown);

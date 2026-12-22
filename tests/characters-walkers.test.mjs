@@ -259,11 +259,17 @@ t('empty state = capsule', walkerShowing() === false && walkerShowing({}) === fa
   t('picker write of an unknown id is refused, prior pick kept',
     writeSurfaceOverride('mega-city', 'q999-nobody', s) === false
     && readSurfaceOverride('mega-city', s) === FREDDY);
-  t('picker "profile default" clears the override',
+  // TRAVELLING CHARACTER (Merlin, Dec 21 2026): the Freddy pick
+  // above became the travelling pick, so "profile default"
+  // clearing the surface override still resolves Freddy — who
+  // you leave as is who you play as — and Truman sees Freddy
+  // too (no per-surface trap in an old character).
+  t('picker "profile default" clears the override, travelling pick stands',
     writeSurfaceOverride('mega-city', null, s) === true
-    && resolveSurfaceCharacterId('mega-city', { storage: s }) === JASON);
-  t('overrides are per-surface (truman unaffected)',
-    resolveSurfaceCharacterId('truman', { storage: s }) === JASON
+    && readSurfaceOverride('mega-city', s) === null
+    && resolveSurfaceCharacterId('mega-city', { storage: s }) === FREDDY);
+  t('travelling pick reaches other surfaces (truman plays as Freddy)',
+    resolveSurfaceCharacterId('truman', { storage: s }) === FREDDY
     && readSurfaceOverride('truman', s) === null);
 }
 

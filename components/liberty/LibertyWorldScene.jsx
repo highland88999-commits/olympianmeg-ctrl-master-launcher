@@ -24,6 +24,7 @@ import { buildHorseFigure, updateHorseFigure, horseSpeed } from '@/lib/horse/fig
 import {
   dayNightFor, applyDayNightRig, dateMsForSolarTime, getDayNightPlace, fieldStars, starVector,
 } from '@/lib/day-night';
+import { createTravellingEmbodiment } from '@/lib/characters/travelling-embodiment';
 
 function canvasTex(w, h, draw, repeat) {
   const c = document.createElement('canvas');
@@ -474,6 +475,13 @@ export default function LibertyWorldScene({ inputRef, horseRef, stateRef }) {
       avatar.add(body, head);
     }
     scene.add(avatar);
+    // TRAVELLING CHARACTER (Merlin, Dec 21 2026): who you leave
+    // Skyscraper as is who you walk Liberty Harbor as — roster
+    // GLB at the avatar's footprint; avatar stands with no pick.
+    const traveller = createTravellingEmbodiment({
+      parent: scene, surface: 'statue-of-liberty',
+      procSize: { x: 0.84, y: 2.2, z: 0.84 },
+    });
     const horseFig = buildHorseFigure(THREE);
     scene.add(horseFig);
 
@@ -616,6 +624,12 @@ export default function LibertyWorldScene({ inputRef, horseRef, stateRef }) {
       avatar.position.set(player.x, deckY + (mounted ? 1.55 : 0), player.z);
       avatar.rotation.y = player.yaw + Math.PI;
       avatar.visible = true;
+      if (traveller.update({
+        x: avatar.position.x, y: avatar.position.y, z: avatar.position.z,
+        yaw: avatar.rotation.y,
+        pose: mounted || mode === 'boat' ? 'seated' : undefined,
+        speed: moving ? 6 : 0, hidden: false, dt, now: clock,
+      })) avatar.visible = false;
       if (horseRef.current) {
         updateHorseFigure(horseFig, horseRef.current, {
           x: player.x, y: 0, z: player.z, yaw: player.yaw,
@@ -724,6 +738,7 @@ export default function LibertyWorldScene({ inputRef, horseRef, stateRef }) {
     raf = requestAnimationFrame(frame);
 
     return () => {
+      traveller.dispose();
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
       canvas.removeEventListener('pointerdown', onDown);
