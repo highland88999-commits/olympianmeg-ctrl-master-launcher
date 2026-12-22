@@ -20,6 +20,7 @@ import { stickTargets, stepVelocity, steerYaw, isWallHitName, walkStep, stepJump
 import { SUPER_SPEED_RESPAWN_MS } from '@/lib/powerups/superspeed';
 import { VITALS_TYPES, UPGRADE_DEFS, UPGRADE_DAILY_CAP, upgradeSpotAt, msToNextRotation } from '@/lib/vitals/vitals';
 import { vitalsDamage } from '@/lib/vitals/bridge';
+import { demogorgonStep, DEMOGORGON_HEIGHT_M, DEMOGORGON_STRIKE_DAMAGE } from '@/lib/combat/demogorgon-sentry';
 import { elevatorScenePhase, ELEVATOR_STAND_POS, ELEVATOR_INSIDE_POS, ELEVATOR_SCENE_TIMEOUT_MS } from '@/lib/skyscraper/elevator';
 import { stowPoseFor } from '@/lib/combat/martial-arts';
 import { hallPortals } from '@/lib/skyscraper/tower-halls';
@@ -1033,6 +1034,10 @@ export default function NexusEngine({
                 heading: headingRef.current, floor: currentFloor,
                 driving: animState === 'DRIVING', airborne: hopRef.current.y > 0.05,
                 dragons: dragonsRef.current.map((d) => ({ id: d.id, name: d.name, pos: d.pos, state: d.state })),
+                demogorgons: (dummies || []).map((d) => {
+                    const st = demogorgonStateRef.current[d.id];
+                    return { id: d.id, pos: st ? [st.x, d.pos[1], st.z] : d.pos, engaged: !!d.engaged };
+                }),
             };
         }
         // Super Speed orb: rotating underground spot, collect
@@ -1818,9 +1823,10 @@ export default function NexusEngine({
     }, [companions]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Training Demogorgons: actual Hawkins GLB (Merlin Dec 21),
-    // loaded once + cloned, scaled to 2.7 m; stalk/chase/lunge
-    // behaviour in the frame loop below, attack drains universal
-    // vitals. Red TARGET beans deleted.
+    // loaded once + cloned, scaled to DEMOGORGON_HEIGHT_M; SENTRY
+    // at post unless engaged (only the engaged one fights, death
+    // resumes sentry — lib/combat/demogorgon-sentry.js), strike
+    // drains universal vitals. Red TARGET beans deleted.
     const [demogorgonObjects, setDemogorgonObjects] = useState({});
     const demogorgonRefs = useRef({});
     const demogorgonStateRef = useRef({});
@@ -1838,10 +1844,22 @@ export default function NexusEngine({
             if (cancelled) return;
             const box = new THREE.Box3().setFromObject(gltf.scene);
             const height = Math.max(0.01, box.max.y - box.min.y);
-            const scale = 2.7 / height;
+            const scale = DEMOGORGON_HEIGHT_M / height;
             const objs = {};
             for (const d of dummies) {
                 const obj = SkeletonUtils.clone(gltf.scene);
+                // Visibility: the raw model reads near-black in the
+                // plaza — warm emissive lift on cloned materials so
+                // the creature reads against the dark ground.
+                obj.traverse((n) => {
+                    if (n.isMesh && n.material) {
+                        n.material = n.material.clone();
+                        if (n.material.emissive) {
+                            n.material.emissive.set('#3a1c12');
+                            n.material.emissiveIntensity = 0.65;
+                        }
+                    }
+                });
                 obj.scale.setScalar(scale);
                 obj.position.y = -box.min.y * scale;
                 objs[d.id] = obj;
@@ -1858,24 +1876,21 @@ export default function NexusEngine({
             if (!g) continue;
             const st = demogorgonStateRef.current[d.id]
                 || (demogorgonStateRef.current[d.id] = { x: d.pos[0], z: d.pos[2], phase: Math.random() * 6.28, attackAt: 0 });
-            if (d.hp <= 0) { g.visible = false; continue; }
-            g.visible = true;
-            const dx = playerPos.current.x - st.x, dz = playerPos.current.z - st.z;
-            const dist = Math.hypot(dx, dz);
-            const homeDist = Math.hypot(st.x - d.pos[0], st.z - d.pos[2]);
-            // Hawkins behaviour: stalk slow, chase inside 18 m,
-            // lunge-attack inside 2.2 m, leash back home past 26 m.
-            let speed = 0;
-            if (dist < 18 && homeDist < 26) speed = dist > 2.2 ? 3.4 : 0;
-            else if (homeDist > 1) speed = -1.2; // return home
-            if (speed > 0 && dist > 0.01) { st.x += (dx / dist) * speed * dt; st.z += (dz / dist) * speed * dt; }
-            if (speed < 0) { st.x += ((d.pos[0] - st.x) / homeDist) * 1.2 * dt; st.z += ((d.pos[2] - st.z) / homeDist) * 1.2 * dt; }
-            g.position.set(st.x, d.pos[1] + Math.abs(Math.sin(now / 280 + st.phase)) * (speed ? 0.09 : 0.02), st.z);
-            g.rotation.y = Math.atan2(dx, dz);
-            if (dist < 2.2 && now - st.attackAt > 1100) {
-                st.attackAt = now;
-                vitalsDamage(12); // Demogorgon strike, shield first
+            if (d.hp <= 0) {
+                // Dead: hidden, back at post, sentry on respawn.
+                g.visible = false; st.x = d.pos[0]; st.z = d.pos[2];
+                continue;
             }
+            g.visible = true;
+            // Sentry law: idle at post unless THIS one is engaged.
+            const r = demogorgonStep({
+                state: st, home: d.pos, engaged: !!d.engaged,
+                player: playerPos.current, dt, now,
+            });
+            st.x = r.x; st.z = r.z; st.attackAt = r.attackAt;
+            g.position.set(st.x, d.pos[1] + Math.abs(Math.sin(now / 280 + st.phase)) * (r.speed ? 0.09 : 0.015), st.z);
+            g.rotation.y = r.heading;
+            if (r.attack) vitalsDamage(DEMOGORGON_STRIKE_DAMAGE); // shield first
         }
     });
 
@@ -2078,9 +2093,9 @@ export default function NexusEngine({
                             <meshBasicMaterial color="#0b1220" transparent opacity={0.18} depthWrite={false} />
                           </mesh>}
                     {d.hp > 0 && (
-                    <Html position={[0, 3.15 + (di % 3) * 0.55, 0]} center distanceFactor={14} zIndexRange={[85, 0]}>
+                    <Html position={[0, DEMOGORGON_HEIGHT_M + 0.45 + (di % 3) * 0.55, 0]} center distanceFactor={14} zIndexRange={[85, 0]}>
                         <div style={{ width: 84, pointerEvents: 'none' }}>
-                            <div style={{ color: '#ffb3ab', fontSize: 10, fontWeight: 900, letterSpacing: 1, textAlign: 'center', textShadow: '0 0 6px #000' }}>DEMOGORGON {Math.ceil(d.hp)}/{d.maxHp}</div>
+                            <div style={{ color: '#ffb3ab', fontSize: 10, fontWeight: 900, letterSpacing: 1, textAlign: 'center', textShadow: '0 0 6px #000' }}>DEMOGORGON{d.engaged ? ' · ENGAGED' : ' · SENTRY'} {Math.ceil(d.hp)}/{d.maxHp}</div>
                             {d.maxShield > 0 && (
                             <div style={{ height: 4, background: 'rgba(0,0,0,0.7)', border: '1px solid #4dc9ff', borderRadius: 2, marginBottom: 2 }}>
                                 <div style={{ height: '100%', width: `${Math.max(0, Math.min(100, (d.shield || 0) / d.maxShield * 100))}%`, background: '#4dc9ff', borderRadius: 2 }} />

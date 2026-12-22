@@ -9,17 +9,18 @@ import {
 import { isWorldRoute, shouldMuteWorldSound, worldSoundsOff } from '../lib/world/world-sound.js';
 import { rectsOverlap, HUD_ORB } from '../lib/world/hud-layout.js';
 
-test('mini hologram orb: orb-button size, under stats, left of backpack, no overlaps', () => {
+test('mini hologram orb: orb-button size, left column below character above NEXUS, no overlaps', () => {
   assert.equal(HOLO_ORB.size, HUD_ORB);
   for (const [w, h] of [[390, 844], [390, 660]]) {
     const r = holoRects(w, h);
-    assert.ok(r.orb.y >= r.stats.y + r.stats.h, 'under stats');
-    assert.ok(r.orb.x + r.orb.w < r.pack.x, 'left of backpack');
-    for (const key of ['stats', 'pack', 'jump', 'fullscreen']) {
+    assert.ok(r.orb.y > r.character.y + r.character.h, 'below character');
+    assert.ok(r.orb.y + r.orb.h < r.nexus.y, 'above NEXUS');
+    assert.equal(r.orb.x, r.character.x, 'aligned left column');
+    for (const key of ['stats', 'message', 'directory', 'character', 'nexus', 'joystick', 'pack', 'jump', 'fullscreen']) {
       assert.equal(rectsOverlap(r.orb, r[key]), false, `orb vs ${key} ${w}x${h}`);
     }
     for (const c of r.controls) {
-      for (const key of ['stats', 'pack', 'jump', 'fullscreen']) {
+      for (const key of ['stats', 'message', 'directory', 'character', 'nexus', 'joystick', 'pack', 'jump', 'fullscreen']) {
         assert.equal(rectsOverlap(c, r[key]), false, `control vs ${key} ${w}x${h}`);
       }
     }

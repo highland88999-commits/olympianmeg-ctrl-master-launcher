@@ -1,8 +1,9 @@
 'use client';
 // components/social/HoloCalls.jsx — Merlin Dec 21 2026: holo calls
 // as a tab inside the Messages function. While a call is live, a
-// mini hologram of the other user floats upper-right under the
-// stats, left of the backpack: their face orb-button size inside
+// mini hologram of the other user floats in the left column below
+// the character orb, above NEXUS (Merlin's red circle): face
+// orb-button size inside
 // an orb, free-floating, with mic / speaker / Bluetooth controls.
 // Peer-to-peer WebRTC over the Phone Home mesh table (sgc_messages)
 // with holo_* types — real-number calling stays Phone Home/Twilio.
@@ -254,10 +255,11 @@ export default function HoloCalls({ panelVisible }) {
 
   return (
     <>
-      {/* Mini hologram: free-floating orb upper-right, under stats,
-          left of the backpack, orb-button size. */}
+      {/* Mini hologram: free-floating orb in the left column below
+          the character orb, above NEXUS (Merlin's red circle),
+          orb-button size, aligned with the column. */}
       {live && (
-        <div className="fixed z-[94]" style={{ right: HOLO_ORB.right, top: `calc(env(safe-area-inset-top, 0px) + ${HOLO_ORB.top}px)`, width: HOLO_ORB.size }}
+        <div className="fixed z-[94]" style={{ left: HOLO_ORB.left, top: `calc(env(safe-area-inset-top, 0px) + ${HOLO_ORB.top}px)`, width: HOLO_ORB.size }}
           role="status" aria-label={`Holo call with ${peerName}, ${state}`}>
           <div className={`relative rounded-full overflow-hidden border-2 ${state === 'incoming' ? 'border-emerald-300 animate-pulse' : 'border-cyan-300/80'} shadow-[0_0_24px_rgba(34,211,238,0.55)] bg-cyan-950/70`}
             style={{ width: HOLO_ORB.size, height: HOLO_ORB.size }}>
@@ -274,8 +276,8 @@ export default function HoloCalls({ panelVisible }) {
           <p className="mt-1 text-center text-[9px] font-bold text-cyan-100 leading-tight line-clamp-2">
             {state === 'incoming' ? `${peerName} calling` : state === 'calling' ? `Calling ${peerName}` : peerName}
           </p>
-          {/* Voice controls under the hologram. */}
-          <div className="flex flex-col items-center" style={{ gap: HOLO_CONTROLS.gap, marginTop: 6 }}>
+          {/* Voice controls in a row beside the hologram orb. */}
+          <div className="absolute flex flex-row items-center" style={{ gap: HOLO_CONTROLS.gap, left: HOLO_ORB.size + 10, top: (HOLO_ORB.size - HOLO_CONTROLS.size) / 2 }}>
             {state === 'incoming' ? (
               <>
                 <button type="button" onClick={acceptCall} aria-label={`Answer holo call from ${peerName}`}
@@ -327,7 +329,7 @@ export default function HoloCalls({ panelVisible }) {
           {note && <p role="status" className="text-xs text-amber-200 mt-2">{note}</p>}
           {live && (
             <p className="text-xs text-emerald-300 mt-2">
-              {state === 'incoming' ? `${peerName} is calling — answer on the hologram orb.` : `In holo call with ${peerName} — controls ride under the hologram orb.`}
+              {state === 'incoming' ? `${peerName} is calling — answer on the hologram orb.` : `In holo call with ${peerName} — controls ride beside the hologram orb.`}
             </p>
           )}
           {me && (

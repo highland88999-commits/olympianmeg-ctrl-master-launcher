@@ -39,6 +39,7 @@ import { dispatchMurderDrones } from '@/lib/soul-control/dispatch';
 import { recordSoulArrival } from '@/lib/land-of-the-dead/souls';
 import { damageDragonSentinel } from '@/lib/sentinels/dragon-sentinels';
 import { creatureVitalsFor, damageCreature, respawnCreature } from '@/lib/combat/creature-vitals';
+import { engageOnly, disengage } from '@/lib/combat/demogorgon-sentry';
 import { texturePath } from '@/lib/textures/catalog';
 
 // APHRODITE light touch (per directive): icon glyphs on the page-level
@@ -249,11 +250,13 @@ export default function OmegaTower() {
     const [comboHud, setComboHud] = useState(null);
     // Training creatures are actual Hawkins Demogorgons (Merlin
     // Dec 21), creature-law pools, respawn 20 s after death.
+    // Sentry law: idle at post unless the user engages THAT one;
+    // only the engaged one fights; death -> respawn sentry.
     const [dummies, setDummies] = useState(() => [
         { id: 'demogorgon-1', pos: [6, -478.3, 132] },
         { id: 'demogorgon-2', pos: [-6, -478.3, 128] },
         { id: 'demogorgon-3', pos: [10, -478.3, 118] },
-    ].map((d) => ({ ...d, name: 'Demogorgon', ...creatureVitalsFor({ species: 'demogorgon' }), respawnAt: 0 })));
+    ].map((d) => ({ ...d, name: 'Demogorgon', engaged: false, ...creatureVitalsFor({ species: 'demogorgon' }), respawnAt: 0 })));
     const dummiesRef = useRef(dummies); dummiesRef.current = dummies;
     const [strikeEffects, setStrikeEffects] = useState([]);
     const fxSeq = useRef(0);
@@ -278,7 +281,10 @@ export default function OmegaTower() {
             let best = null;
             for (const d of dummiesRef.current) {
                 if (d.hp <= 0) continue;
-                const dx = d.pos[0] - es.x, dz = d.pos[2] - es.z;
+                // Live engine position (engaged one moves), home post fallback.
+                const live = (es.demogorgons || []).find((g) => g.id === d.id);
+                const px = live ? live.pos[0] : d.pos[0], pz = live ? live.pos[2] : d.pos[2];
+                const dx = px - es.x, dz = pz - es.z;
                 const dist = Math.hypot(dx, dz);
                 if (dist > rangeM) continue;
                 const dot = dist < 0.01 ? 1 : (dx * fwd.x + dz * fwd.z) / dist;
@@ -334,10 +340,14 @@ export default function OmegaTower() {
             const killed = verdict.dead;
             if (killed) {
                 recordSoulArrival({ kind: 'demogorgon', name: 'Demogorgon', origin: 'skyscraper', diedAt: Date.now() });
-                setTimeout(() => setDummies((prev) => prev.map((d) => d.id === best.d.id
-                    ? { ...d, ...respawnCreature({ ...d }) } : d)), 20000);
+                // Death clears engagement; respawn stands sentry.
+                setTimeout(() => setDummies((prev) => disengage(prev.map((d) => d.id === best.d.id
+                    ? { ...d, ...respawnCreature({ ...d }) } : d), best.d.id)), 20000);
             }
-            setDummies((prev) => prev.map((d) => d.id === best.d.id ? { ...best.d } : d));
+            // Engaging this one wakes ONLY this one; others stay sentry.
+            setDummies((prev) => engageOnly(
+                prev.map((d) => d.id === best.d.id ? { ...best.d } : d),
+                killed ? null : best.d.id));
             pushFx({ from, to: [best.d.pos[0], best.d.pos[1] + 1.4, best.d.pos[2]], boom, color: boom ? '#ffb35c' : '#ffd76a' });
             combatVisualRef.current = { on: true, weaponClass: handling.weaponClass, strikeAt: Date.now(), limb };
             return { hit: true, damage, killed };
