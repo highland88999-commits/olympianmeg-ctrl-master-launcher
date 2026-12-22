@@ -12,7 +12,7 @@ import { useRouter } from 'next/navigation';
 import ControlsCore from '@/components/world/ControlsCore';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import {
-  RENEWAL_FLOWS, worldBySlug, portalsFor, combinedPortals, ATLANTIS_ROUTE,
+  RENEWAL_FLOWS, worldBySlug, portalsFor, combinedPortals,
 } from '@/lib/renewal/worlds';
 
 const RenewalScene = dynamic(() => import('@/components/renewal/RenewalScene'), { ssr: false, loading: () => null });
@@ -174,12 +174,11 @@ export default function RenewalWorldPage({ slug = null, titleOverride = null, ex
             <OrbLabel>{portal.kind === 'elevator' ? 'LIFT' : portal.kind === 'combined' ? 'ALL 8' : portal.label.split('·')[0].trim().slice(0, 6).toUpperCase()}</OrbLabel>
           </OrbButton>
         ))}
-        {!combined && !hideModule && world.legacy && world.legacy !== ATLANTIS_ROUTE && (
-          <OrbButton accent={accent} href={world.legacy} ariaLabel={`Open the original ${world.short} module`}>
-            <OrbLabel>MODULE</OrbLabel>
-          </OrbButton>
-        )}
-        {/* portal orbs above already cover every part/combined/elevator — no duplicate orbs */}
+        {/* Every legacy list route is now this same fullscreen 3D world
+            (Dec 22), so a MODULE orb would only duplicate the portal
+            orbs above — deleted. hideModule stays accepted for the
+            legacy pages that pass it. */}
+        {hideModule ? null : null}
       </ControlsCore>
     </main>
   );

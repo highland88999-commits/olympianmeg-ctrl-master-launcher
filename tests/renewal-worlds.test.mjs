@@ -184,3 +184,31 @@ check('Mordor legacy page is fullscreen 3D with purifiers on top', () => {
     assert.ok(scene.includes(needle), `scene missing ${needle}`);
   }
 });
+
+check('rest of the legacy list is fullscreen 3D, content preserved in INFO', () => {
+  const legacyPages = [
+    ['app/aetheris/page.jsx', 'air-purifiers', ['PLAN_SECTIONS', 'SWAP_STAGES', 'fictional UNIT_07', '/renewal/aetheris-business']],
+    ['app/olympus-aetheris/page.jsx', 'installation-tracking', ['CITIES', 'CONDITIONS', 'Simulated']],
+    ['app/waste-extraction/page.jsx', 'waste-extraction', ['FEEDS', 'ambient viewport']],
+    ['app/aura-genesis/page.jsx', 'aura-genesis', ['Prototype, honestly', 'energy numbers do not close']],
+    ['app/beyond-the-gods/page.jsx', 'beyond-the-gods', ['Future part, honestly', 'last in the chain']],
+    ['app/mordor-smelting/page.jsx', 'mordor', ['HOTSPOTS', 'STAGES']],
+  ];
+  for (const [rel, slug, needles] of legacyPages) {
+    const src = readFileSync(path.join(root, rel), 'utf8');
+    assert.match(src, /RenewalWorldPage/, `${rel} not a Renewal world`);
+    assert.ok(src.includes(`slug="${slug}"`), `${rel} wrong slug`);
+    assert.match(src, /hideModule/, `${rel} missing hideModule`);
+    assert.doesNotMatch(src, /min-h-dvh|max-w-6xl|input type="range"|aeth-panel|wx-frame/, `${rel} still boxed`);
+    for (const needle of needles) assert.ok(src.includes(needle), `${rel} missing ${needle}`);
+  }
+  // Every part now has a legacy-style route; Atlantis already fullscreen.
+  for (const w of RENEWAL_WORLDS) assert.ok(w.legacy, `${w.slug} has no legacy route`);
+  assert.equal(worldBySlug('aura-genesis').legacy, '/aura-genesis');
+  assert.equal(worldBySlug('beyond-the-gods').legacy, '/beyond-the-gods');
+  // MODULE duplicate orb deleted from the shared shell.
+  const shell = readFileSync(path.join(root, 'components/renewal/RenewalWorldPage.jsx'), 'utf8');
+  assert.doesNotMatch(shell, /<OrbLabel>MODULE<\/OrbLabel>/);
+  assert.match(shell, /fixed inset-0/);
+  assert.match(shell, /calc\(100vw - 150px\)/); // title pill clear of orb columns
+});

@@ -93,10 +93,11 @@ test('2. stake.com native ad inventory is untouched', () => {
   assert.ok(page.includes('onLaunchExternal'), 'tower ad panels still wired');
 });
 
-test('5. waste-extraction FEED/SIGNAL labels share one row, feed name truncates', () => {
-  assert.ok(waste.includes('justify-between gap-2'), 'labels in a single spaced row');
-  assert.ok(waste.includes('min-w-0 truncate'), 'feed name truncates instead of colliding');
-  assert.ok(waste.includes('shrink-0'), 'signal pill never shrinks');
-  assert.ok(waste.includes('FEED: {feed.name}'), 'feed label kept');
-  assert.ok(waste.includes('SIM SIGNAL {signal}%'), 'signal label kept');
+test('5. waste-extraction is a fullscreen 3D world, feeds preserved in INFO', () => {
+  // Legacy holoframe viewport converted Dec 22 — FEED/SIGNAL boxed
+  // labels are gone with the frame; no label collision can recur.
+  assert.ok(waste.includes('RenewalWorldPage'), 'fullscreen Renewal world');
+  assert.ok(waste.includes('slug="waste-extraction"'), 'extraction world slug');
+  assert.ok(waste.includes('FEEDS'), 'legacy feeds preserved in INFO');
+  assert.ok(!waste.includes('SIM SIGNAL'), 'boxed signal pill deleted');
 });

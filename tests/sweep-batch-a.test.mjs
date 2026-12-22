@@ -58,9 +58,11 @@ test('ghost panels: text panels are no longer translucent ghosts', () => {
     assert.doesNotMatch(src, /bg-black\/(40|60) backdrop-blur-sm/, page);
     assert.match(src, /bg-black\/80 backdrop-blur-sm/, page);
   }
+  // Waste extraction legacy page converted to fullscreen 3D Renewal
+  // world (Dec 22) — no boxed panel left to ghost.
   const waste = read('../app/waste-extraction/page.jsx');
   assert.doesNotMatch(waste, /rgba\(15, 15, 25, 0\.45\)/);
-  assert.match(waste, /bg-black\/80 backdrop-blur/);
+  assert.match(waste, /RenewalWorldPage/);
   // Shared panel behind omega-pinball + zeus-protocol.
   const ares = read('../components/ares/ares-chrome.jsx');
   assert.match(ares, /bg-black\/85 backdrop-blur-sm/);

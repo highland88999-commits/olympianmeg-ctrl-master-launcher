@@ -118,12 +118,15 @@ check('built nodes deep-link to real launcher module routes on disk', () => {
   });
 });
 
-check('prototype node keeps honest original link, no invented module', () => {
+check('prototype node keeps honest original link, verbatim module stays null', () => {
   const n = getNode('node-4');
   assert.equal(n.status, 'prototype');
-  assert.equal(n.module, null);
+  assert.equal(n.module, null); // Merlin's verbatim record untouched
   assert.equal(n.originalLink, 'https://aura-genesis.vercel.app');
-  assert.ok(!existsSync(path.join(APP_DIR, 'aura-genesis')));
+  // Dec 22: top-level fullscreen 3D world added for the rest of the
+  // list — prototype status stays honest inside it.
+  assert.ok(existsSync(path.join(APP_DIR, 'aura-genesis', 'page.jsx')));
+  assert.ok(existsSync(path.join(APP_DIR, 'beyond-the-gods', 'page.jsx')));
 });
 
 check('future node invents nothing', () => {
