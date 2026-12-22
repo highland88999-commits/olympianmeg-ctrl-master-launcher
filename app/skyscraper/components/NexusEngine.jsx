@@ -882,8 +882,11 @@ export default function NexusEngine({
             } else if (phase === 'press') {
                 playerPos.current.set(ELEVATOR_STAND_POS[0], 0, ELEVATOR_STAND_POS[2]);
                 headingRef.current = 0; // face the button (-Z)
-                // Right arm reaches out and presses.
-                if (rightArmRef.current) rightArmRef.current.rotation.x = -1.35 * Math.sin(Math.min(1, phaseT * 1.15) * Math.PI * 0.5);
+                // Right arm reaches out and presses — the MODEL's
+                // own arm (punch pose), never a second capsule arm
+                // beside dangling model arms (Merlin Dec 21).
+                if (selfHandleNow && selfHandleNow.isReady()) selfHandleNow.update('punch', dt, state.clock.elapsedTime, { actionT: phaseT * 0.4, actionDur: 0.4 });
+                else if (rightArmRef.current) rightArmRef.current.rotation.x = -1.35 * Math.sin(Math.min(1, phaseT * 1.15) * Math.PI * 0.5);
             } else if (phase === 'doors') {
                 doorOpenRef.current = ease(phaseT);
                 if (rightArmRef.current) rightArmRef.current.rotation.x *= 0.85;
@@ -1114,8 +1117,16 @@ export default function NexusEngine({
             const sinceStrike = cv && cv.strikeAt ? Date.now() - cv.strikeAt : 1e9;
             const swing = sinceStrike < 320 ? Math.sin((sinceStrike / 320) * Math.PI) : 0;
             const limb = cv ? cv.limb : null;
-            if (rightArmRef.current) rightArmRef.current.rotation.x = limb && limb.startsWith('right') ? -1.9 * swing : -0.25 * swing;
-            if (leftArmRef.current) leftArmRef.current.rotation.x = limb && limb.startsWith('left') ? -1.9 * swing : -0.25 * swing;
+            // Capsule arms are the FALLBACK body only — hidden the
+            // moment the character model is ready, so there is
+            // exactly one pair of arms (the model's), aligned.
+            const modelReady = !!(embRef.current.handleFor('self') && embRef.current.handleFor('self').isReady());
+            if (rightArmRef.current) rightArmRef.current.visible = !modelReady;
+            if (leftArmRef.current) leftArmRef.current.visible = !modelReady;
+            if (!modelReady) {
+                if (rightArmRef.current) rightArmRef.current.rotation.x = limb && limb.startsWith('right') ? -1.9 * swing : -0.25 * swing;
+                if (leftArmRef.current) leftArmRef.current.rotation.x = limb && limb.startsWith('left') ? -1.9 * swing : -0.25 * swing;
+            }
             // Strike roll rides the gait group (below), NEVER
             // avatarWalkingRef.rotation: that group's quaternion
             // is slerped to the heading, and writing one Euler
@@ -1607,7 +1618,10 @@ export default function NexusEngine({
                 }
                 const cvNow = combatVisualRef ? combatVisualRef.current : null;
                 const striking = cvNow && cvNow.strikeAt && Date.now() - cvNow.strikeAt < 320;
-                if (!striking && animState === 'FREE_ROAM') {
+                const gaitModelReady = !!(embRef.current.handleFor('self') && embRef.current.handleFor('self').isReady());
+                if (rightArmRef.current) rightArmRef.current.visible = !gaitModelReady;
+                if (leftArmRef.current) leftArmRef.current.visible = !gaitModelReady;
+                if (!striking && animState === 'FREE_ROAM' && !gaitModelReady) {
                     if (rightArmRef.current) {
                         rightArmRef.current.rotation.x = pose.armSwing;
                         rightArmRef.current.rotation.z = pose.armSpread;
@@ -1633,7 +1647,16 @@ export default function NexusEngine({
                 // Airborne: driver idles (legs never cycle mid-arc);
                 // the gait layer owns jump orientation — upright,
                 // forward, backpack to camera, whole arc + landing.
-                selfHandle.update(hopRef.current.y > 0.05 ? 'idle' : selfMoving ? 'walk' : 'idle', dt, state.clock.elapsedTime, { moveDir: walkModeRef.current === 'backpedal' ? -1 : 1 });
+                const cvStrike = combatVisualRef ? combatVisualRef.current : null;
+                const strikeAge = cvStrike && cvStrike.strikeAt ? Date.now() - cvStrike.strikeAt : 1e9;
+                if (strikeAge < 320 && animState === 'FREE_ROAM') {
+                    // The model's own arm/leg strikes — single
+                    // aligned pair, no cheater arms.
+                    const isLeg = cvStrike.limb && cvStrike.limb.includes('leg');
+                    selfHandle.update(isLeg ? 'kick' : 'punch', dt, state.clock.elapsedTime, { actionT: strikeAge / 1000, actionDur: 0.32 });
+                } else {
+                    selfHandle.update(hopRef.current.y > 0.05 ? 'idle' : selfMoving ? 'walk' : 'idle', dt, state.clock.elapsedTime, { moveDir: walkModeRef.current === 'backpedal' ? -1 : 1 });
+                }
             }
 
             // Companions JOIN formation: side/back slots, never
@@ -1993,19 +2016,22 @@ export default function NexusEngine({
                      {/* Model faces +Z natively; pi yaw turns it
                          to walk FORWARDS (-Z heading) so the user
                          sees the backpack, never the face. */}
-                     <group rotation={[0, Math.PI, 0]}>
+                     {/* Facing law: back to camera, walks forward.
+                         Luke's GLB natives the opposite way — his
+                         yaw flips so he never faces the user. */}
+                     <group rotation={[0, walkerCharacterId === 'q014-luke-skywalker' ? 0 : Math.PI, 0]}>
                          <primitive object={selfHost} />
                      </group>
                      {/* THE BACKPACK on the character's back — the
                          user sees it at all times (third-person
                          law): shell, flap, straps, glow trim. */}
-                     <group position={[0, 1.32, 0.30]}>
-                         <mesh><boxGeometry args={[0.52, 0.68, 0.26]} /><meshStandardMaterial color="#14202e" roughness={0.55} metalness={0.25} /></mesh>
+                     <group position={[0, 1.30, 0.24]}>
+                         <mesh><boxGeometry args={[0.42, 0.54, 0.18]} /><meshStandardMaterial color="#14202e" roughness={0.55} metalness={0.25} /></mesh>
                          {/* Backpack display = sellable ad panel
                              (Merlin Dec 21), wearer opt-in only.
                              Opted out: Olympus house panel. */}
-                         <AdPanel surfaceId="backpack-display" width={0.44} height={0.3}
-                             position={[0, 0.18, 0.145]} enabled={backpackAdsOptIn}
+                         <AdPanel surfaceId="backpack-display" width={0.36} height={0.24}
+                             position={[0, 0.14, 0.105]} enabled={backpackAdsOptIn}
                              houseLabel="OLYMPUS" houseSub="" tappable={false} />
                          <mesh position={[-0.16, 0, -0.05]}><boxGeometry args={[0.09, 0.62, 0.05]} /><meshStandardMaterial color="#0a0f16" /></mesh>
                          <mesh position={[0.16, 0, -0.05]}><boxGeometry args={[0.09, 0.62, 0.05]} /><meshStandardMaterial color="#0a0f16" /></mesh>
@@ -2061,7 +2087,7 @@ export default function NexusEngine({
                     <mesh><sphereGeometry args={[1.1, 32, 24]} /><meshStandardMaterial map={superSpeedTexture()} emissive="#ffb300" emissiveMap={superSpeedTexture()} emissiveIntensity={1.15} roughness={0.35} metalness={0.1} /></mesh>
                     <mesh rotation={[Math.PI / 2.4, 0, 0]}><torusGeometry args={[1.7, 0.09, 10, 40]} /><meshBasicMaterial color="#fff3c4" /></mesh>
                     <pointLight color="#ffd76a" intensity={3} distance={22} />
-                    <Html position={[0, 2.1, 0]} center zIndexRange={[90, 0]}>
+                    <Html position={[0, 2.1, 0]} center distanceFactor={14} zIndexRange={[90, 0]}>
                         <div style={{ color: '#ffd76a', fontSize: 13, fontWeight: 900, letterSpacing: 2, textShadow: '0 0 8px #000', whiteSpace: 'nowrap', pointerEvents: 'none' }}>SUPER SPEED</div>
                     </Html>
                 </group>
@@ -2074,7 +2100,7 @@ export default function NexusEngine({
                     <mesh><sphereGeometry args={[1.05, 32, 24]} /><meshStandardMaterial map={upgradeTexture(type)} emissive={UPGRADE_DEFS[type].color} emissiveMap={upgradeTexture(type)} emissiveIntensity={1.1} roughness={0.35} metalness={0.1} /></mesh>
                     <mesh rotation={[Math.PI / 2.4, 0, 0]}><torusGeometry args={[1.6, 0.08, 10, 40]} /><meshBasicMaterial color={UPGRADE_DEFS[type].color} /></mesh>
                     <pointLight color={UPGRADE_DEFS[type].color} intensity={3} distance={22} />
-                    <Html position={[0, 2.05, 0]} center zIndexRange={[90, 0]}>
+                    <Html position={[0, 2.05, 0]} center distanceFactor={14} zIndexRange={[90, 0]}>
                         <div style={{ color: UPGRADE_DEFS[type].color, fontSize: 13, fontWeight: 900, letterSpacing: 2, textShadow: '0 0 8px #000', whiteSpace: 'nowrap', pointerEvents: 'none', textAlign: 'center' }}>
                             {UPGRADE_DEFS[type].label} UP
                             <div style={{ fontSize: 10, color: '#e8f4ff' }}>{upgradeMinedToday ? `${upgradeMinedToday[type] || 0}/${UPGRADE_DAILY_CAP} today` : ''}</div>

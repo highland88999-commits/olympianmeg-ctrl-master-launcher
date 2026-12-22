@@ -62,6 +62,10 @@ export default function AdPanel({
     surfaceId, width, height, position = [0, 0, 0], rotation = [0, 0, 0],
     outline = '#00f0ff', enabled = true, houseLabel = 'YOUR AD HERE',
     houseSub = 'olympusverse.com/request-billboard', tappable = true,
+    // Hermes house ads (Merlin Dec 21): front/back creative with
+    // destinations — Betty one side, Muse the other. Click rides
+    // the portal transport, then lands on the advertiser link.
+    frontAd = null, backAd = null,
 }) {
     const [creative, setCreative] = useState(null);
     const [creativeTex, setCreativeTex] = useState(null);
@@ -116,17 +120,54 @@ export default function AdPanel({
     }, [creative, enabled, width, height]);
 
     const tex = enabled && creativeTex ? creativeTex : houseTex;
-    const onTap = tappable ? (e) => {
+    // Front/back Hermes creative textures (video or canvas card).
+    const [frontTex, setFrontTex] = useState(null);
+    const [backTex, setBackTex] = useState(null);
+    useEffect(() => {
+        const cleanups = [];
+        const load = (ad, set) => {
+            if (!ad) { set(null); return; }
+            if (ad.videoSrc) {
+                const video = document.createElement('video');
+                video.src = ad.videoSrc; video.muted = true; video.loop = true; video.playsInline = true;
+                video.play().catch(() => {});
+                const t = new THREE.VideoTexture(video);
+                t.colorSpace = THREE.SRGBColorSpace; set(t);
+                cleanups.push(() => { video.pause(); t.dispose(); });
+            } else {
+                set(houseTexture(ad.name, ad.tagline, width / height));
+            }
+        };
+        load(frontAd, setFrontTex); load(backAd, setBackTex);
+        return () => cleanups.forEach((f) => f());
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [frontAd && frontAd.key, backAd && backAd.key, width, height]);
+    const tapAd = (ad) => (e) => {
         e.stopPropagation();
-        const url = enabled && creative && creative.link ? creative.link : '/request-billboard';
-        window.open(url, '_blank', 'noopener');
-    } : undefined;
+        if (!tappable) return;
+        const url = ad && ad.trackingUrl ? ad.trackingUrl
+            : enabled && creative && creative.link ? creative.link : '/request-billboard';
+        // Portal transport first, destination after the ride —
+        // the page owns the suck/ride overlays and listens here.
+        try {
+            window.dispatchEvent(new CustomEvent('olympus:ad-portal', {
+                detail: { name: (ad && ad.name) || 'Olympus', url },
+            }));
+        } catch { window.location.assign(url); }
+    };
+    const onTap = tapAd(frontAd);
 
     return (
         <group position={position} rotation={rotation}>
             <mesh onPointerDown={onTap}>
                 <planeGeometry args={[width, height]} />
-                <meshBasicMaterial map={tex} toneMapped={false} />
+                <meshBasicMaterial map={frontTex || tex} toneMapped={false} />
+            </mesh>
+            {/* Back face: proper creative both sides, never a
+                blank blue frame (Merlin Dec 21). */}
+            <mesh position={[0, 0, -0.04]} rotation={[0, Math.PI, 0]} onPointerDown={tapAd(backAd)}>
+                <planeGeometry args={[width, height]} />
+                <meshBasicMaterial map={backTex || tex} toneMapped={false} />
             </mesh>
             {/* cyan outline — the panel edge Merlin marked */}
             <lineSegments geometry={edgeGeo} position={[0, 0, 0.02]}>

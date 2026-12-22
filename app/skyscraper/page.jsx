@@ -163,6 +163,19 @@ export default function OmegaTower() {
         if (reduced) { window.location.assign(portal.route); return; }
         setTransport({ program, phase: 'suck' });
     };
+    // Hermes ad click: portal transport, then the advertiser
+    // destination (Betty / Muse tracking links, Merlin Dec 21).
+    useEffect(() => {
+        const onAdPortal = (e) => {
+            const d = e.detail || {};
+            if (!d.url) return;
+            const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            if (reduced) { window.location.assign(d.url); return; }
+            setTransport({ program: { key: 'ad', title: d.name || 'Olympus', name: d.name || 'Olympus', route: d.url }, phase: 'suck' });
+        };
+        window.addEventListener('olympus:ad-portal', onAdPortal);
+        return () => window.removeEventListener('olympus:ad-portal', onAdPortal);
+    }, []);
     // Super Speed (underground orb -> backpack -> activate):
     // 20x walking, stacks with Swift/other items, charge drains.
     const ssState = superSpeedState(packRecord ? packRecord.items : []);
@@ -253,9 +266,11 @@ export default function OmegaTower() {
     // Sentry law: idle at post unless the user engages THAT one;
     // only the engaged one fights; death -> respawn sentry.
     const [dummies, setDummies] = useState(() => [
-        { id: 'demogorgon-1', pos: [6, -478.3, 132] },
-        { id: 'demogorgon-2', pos: [-6, -478.3, 128] },
-        { id: 'demogorgon-3', pos: [10, -478.3, 118] },
+        // Spread out away from spawn/flame/entrance (Merlin
+        // Dec 21) — training ground, not the doorway.
+        { id: 'demogorgon-1', pos: [30, -478.3, 96] },
+        { id: 'demogorgon-2', pos: [-36, -478.3, 82] },
+        { id: 'demogorgon-3', pos: [38, -478.3, 54] },
     ].map((d) => ({ ...d, name: 'Demogorgon', engaged: false, ...creatureVitalsFor({ species: 'demogorgon' }), respawnAt: 0 })));
     const dummiesRef = useRef(dummies); dummiesRef.current = dummies;
     const [strikeEffects, setStrikeEffects] = useState([]);
@@ -719,10 +734,10 @@ export default function OmegaTower() {
             )}
 
             {(ssState.active || ssToast || comboHud || jumpStreak > 0 || redState.red) && (
-                <div role="status" style={{ position: 'absolute', top: '172px', left: '50%', transform: 'translateX(-50%)', zIndex: 8000, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, pointerEvents: 'none', maxWidth: '92vw' }}>
+                <div role="status" style={{ position: 'absolute', top: 'calc(env(safe-area-inset-top, 0px) + 118px)', left: '50%', transform: 'translateX(-50%)', zIndex: 8000, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, pointerEvents: 'none', width: 'min(320px, 72vw)' }}>
                     {ssState.active && <div style={{ background: 'rgba(40,26,0,0.85)', border: '1px solid #ffd76a', borderRadius: 999, padding: '7px 16px', color: '#ffd76a', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap' }}>SUPER SPEED 20x · {Math.ceil(ssState.chargeMs / 1000)}s{ssState.charges > 0 ? ` · ×${ssState.charges} held` : ''}</div>}
                     {redState.red && <div style={{ background: 'rgba(50,0,0,0.85)', border: '1px solid #ff1a1a', borderRadius: 999, padding: '7px 16px', color: '#ffb3b3', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap' }}>LIGHTCYCLE RED · {formatRedTimer(redState.remainingMs)}</div>}
-                    {ssToast && <div style={{ background: 'rgba(40,26,0,0.85)', border: '1px solid #ffd76a', borderRadius: 999, padding: '7px 16px', color: '#fff3c4', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, maxWidth: '92vw', textAlign: 'center' }}>{ssToast}</div>}
+                    {ssToast && <div style={{ background: 'rgba(40,26,0,0.85)', border: '1px solid #ffd76a', borderRadius: 999, padding: '7px 16px', color: '#fff3c4', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, maxWidth: '100%', textAlign: 'center' }}>{ssToast}</div>}
                     {jumpStreak > 0 && <div style={{ background: 'rgba(0,24,40,0.85)', border: '1px solid #4dd8ff', borderRadius: 999, padding: '7px 16px', color: '#b8efff', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap' }}>{jumpStreak >= 3 ? 'TRIPLE JUMP · 3x HEIGHT' : jumpStreak === 2 ? 'DOUBLE JUMP · 2x HEIGHT' : 'JUMP · 15x'}</div>}
                     {comboHud && combat.combatOn && <div style={{ background: 'rgba(20,0,10,0.85)', border: '1px solid #ff2a1e', borderRadius: 999, padding: '7px 16px', color: '#ffb3ab', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, whiteSpace: 'nowrap' }}>{comboHud}</div>}
                 </div>

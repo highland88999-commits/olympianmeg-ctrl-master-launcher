@@ -7,6 +7,7 @@ import { Billboard } from '@react-three/drei';
 import { hallTheme, hallPortals } from '@/lib/skyscraper/tower-halls';
 import { isUnderConstruction } from '@/lib/skyscraper/tower-directory';
 import AdPanel from './AdPanel';
+import { BETTY_SLOT, MUSE_SLOT } from '@/lib/partners';
 import { FLOOR_BAND_PANEL, floorBandSurfaceId } from '@/lib/billboards/ad-surfaces';
 
 // Phase 2 themed hall shell. ONE hall loaded at a time.
@@ -54,7 +55,8 @@ export default function TowerHall({ floorNum }) {
             {floorBandSurfaceId(floorNum) && (
                 <AdPanel surfaceId={floorBandSurfaceId(floorNum)}
                     width={FLOOR_BAND_PANEL.widthM} height={FLOOR_BAND_PANEL.heightM}
-                    position={[0, 21, -29.2]} />
+                    position={[0, 21, -29.2]}
+                    frontAd={BETTY_SLOT} backAd={MUSE_SLOT} />
             )}
             <Sparkles count={60} scale={[50, 16, 40]} position={[0, 8, -10]} size={2.2} speed={0.35} color={t.accent} />
             {portals.map((r, i) => {

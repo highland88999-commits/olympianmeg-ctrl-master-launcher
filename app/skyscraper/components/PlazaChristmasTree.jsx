@@ -40,7 +40,7 @@ const PlazaChristmasTree = memo(() => {
         // Snowy platform disc echoing his winter mountaintop,
         // wrapped (decor-tree-platform), plain snow until it lands.
         const platMat = new THREE.MeshStandardMaterial({ color: 0xdfe9f5, roughness: 0.95 });
-        wireWrapTexture(THREE, new THREE.TextureLoader(), platMat, 'decor-tree-platform');
+        wireWrapTexture(THREE, new THREE.TextureLoader(), platMat, 'decor-tree-platform', undefined, [6, 6]);
         const plat = new THREE.Mesh(new THREE.CircleGeometry(15, 48), platMat);
         plat.rotation.x = -Math.PI / 2;
         plat.position.set(PLAZA_TREE_POSITION[0], PLAZA_TREE_POSITION[1] + 0.06, PLAZA_TREE_POSITION[2]);

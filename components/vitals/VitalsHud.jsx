@@ -11,6 +11,9 @@ import { usePathname } from 'next/navigation';
 import { useVitals, tickPlayerVitals } from '@/lib/vitals/store';
 import { vitalsSummary } from '@/lib/vitals/vitals';
 import { loadSoulControlState, furyWindowCount, starsFor } from '@/lib/soul-control/population';
+import { useBackpack } from '@/lib/backpack/store';
+import { getPowerups } from '@/lib/powerups/store';
+import { activePowerups } from '@/lib/powerups/powerups';
 
 const HIDDEN_PREFIXES = [
   '/store', '/wallet', '/profile', '/settings', '/checkout', '/cart',
@@ -36,14 +39,16 @@ function Bar({ label, value, max, color, dim }) {
 export default function VitalsHud() {
   const pathname = usePathname() || '/';
   const vitals = useVitals();
+  const backpack = useBackpack();
+  const [powerups, setPowerups] = useState(null);
   const [weapon, setWeapon] = useState(null);
   const [heat, setHeat] = useState({ window: 0, stars: 0 });
   useEffect(() => {
     const onStats = (e) => setWeapon(e.detail || null);
     window.addEventListener('olympus:combat-stats', onStats);
     const readHeat = () => { try { const st = loadSoulControlState(); setHeat({ window: furyWindowCount(st), stars: starsFor(st) }); } catch {} };
-    readHeat();
-    const id = setInterval(readHeat, 2000);
+    readHeat(); try { setPowerups(getPowerups()); } catch {}
+    const id = setInterval(() => { readHeat(); try { setPowerups(getPowerups()); } catch {} }, 1000);
     return () => { window.removeEventListener('olympus:combat-stats', onStats); clearInterval(id); };
   }, []);
   const hidden = HIDDEN_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
@@ -87,6 +92,28 @@ export default function VitalsHud() {
         ATTACK +{Math.round((s.attackMult - 1) * 100)}%
         {weapon ? ` · ${weapon.name} · ${weapon.dmg} dmg${weapon.ammo != null ? ` · ${weapon.ammo}` : ''}${weapon.reloading ? ' · RELOADING' : ''}` : ''}
       </div>
+      {/* Stat objects (Merlin Dec 21): Ring of Power equipped/
+          active + live timed powerups, inside the stats panel
+          both combat states — rows wrap, never overlap orbs. */}
+      {(() => {
+        const rings = (backpack && backpack.items ? backpack.items : []).filter((i) => i.kind === 'ring');
+        const active = activePowerups(powerups);
+        if (!rings.length && !active.length) return null;
+        return (
+          <div style={{ fontSize: 8, fontWeight: 900, letterSpacing: 1, textAlign: 'center', textShadow: '0 1px 2px #000', lineHeight: 1.5 }}>
+            {rings.map((r) => (
+              <div key={r.uid || r.id} style={{ color: r.meta && r.meta.enabled ? '#ffd76a' : '#9fb6c9', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                ◯ {r.name || 'Ring of Power'} · {r.meta && r.meta.enabled ? 'ACTIVE' : 'EQUIPPED'}
+              </div>
+            ))}
+            {active.length > 0 && (
+              <div style={{ color: '#b8ffd8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {active.map((a) => `${a.label} ${Math.ceil(a.remainingMs / 1000)}s`).join(' · ')}
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 }
