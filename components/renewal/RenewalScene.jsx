@@ -17,6 +17,7 @@ import {
   districtPosition, processState,
 } from '@/lib/renewal/worlds';
 import { RENEWAL_PLAN_NODES } from '@/lib/renewal-plan';
+import { subprocessesFor, subprocessState } from '@/lib/renewal/subprocesses';
 
 function wrapTexture(base, accent, glyph) {
   const c = document.createElement('canvas');
@@ -404,6 +405,203 @@ export default function RenewalScene({ slug = null, inputRef, lookRef, viewRef, 
       return g;
     }
 
+    // ---- subprocess machinery (Merlin: the actual extraction of
+    // the landfills, the factory that makes the car, the car itself).
+    // Focused worlds get the working subprocess line: animated
+    // machines per stage, all texture-wrapped, signs naming each
+    // subprocess. Combined world keeps district summaries (perf).
+    function buildSubprocesses(world) {
+      const stages = subprocessesFor(world.index);
+      const g = new THREE.Group(); scene.add(g);
+      const accentM = mat(new THREE.Color(world.accent).getHex(), { emissive: new THREE.Color(world.accent), emissiveIntensity: 0.5 });
+      const darkM = mat(0x1b2a38);
+      const beltY = 1.15;
+      // main subprocess belt south, one station per subprocess
+      const span = Math.max(56, stages.length * 13);
+      box(g, span, 0.5, 3.2, 0, beltY - 0.35, 34, darkM);
+      const items = [];
+      stages.forEach((st, i) => {
+        const x = -span / 2 + 7 + i * ((span - 14) / Math.max(1, stages.length - 1));
+        cyl(g, 2.7, 3.2, 0.7, x, 0.35, 34, wrapped(world, String(i + 1)), 24);
+        // machine arch over the belt at each station
+        box(g, 0.55, 5.2, 0.55, x - 2.6, 2.6, 34, accentM);
+        box(g, 0.55, 5.2, 0.55, x + 2.6, 2.6, 34, accentM);
+        box(g, 5.8, 0.7, 3.8, x, 5.4, 34, wrapped(world, '⚙'));
+        const tool = box(g, 1.1, 2.4, 1.1, x, 3.9, 34, accentM);
+        animators.push((t) => { tool.position.y = 3.9 + Math.sin(t * 2.6 + i * 1.4) * 0.85; tool.rotation.y = t * 1.8 + i; });
+        sign(g, `${i + 1}. ${st.name.toUpperCase()}`, world.accent, x, 8.1, 34, 0.5);
+        sign(g, st.machine.toUpperCase(), world.accent, x, 6.6, 37.5, 0.36);
+        const item = box(g, 1.7, 1.7, 1.7, x, beltY + 0.85, 34, wrapped(world, String(world.index)));
+        items.push(item);
+      });
+      animators.push((t) => {
+        items.forEach((it, i) => {
+          it.position.x = -span / 2 + 4 + ((t * 3.1 + i * (span / stages.length)) % (span - 8));
+          it.rotation.y = Math.sin(t * 2 + i) * 0.25;
+        });
+      });
+      sign(g, 'SUBPROCESSES · SIMULATION', world.accent, 0, 11.5, 34, 0.72);
+
+      if (world.index === 5) {
+        // landfill bench excavation west: terraces + excavator digging
+        for (let i = 0; i < 4; i++) box(g, 16 - i * 3, 1.6, 9, -34, 0.8 + i * 1.6, -2, wrapped(world, '♻'));
+        sign(g, 'LANDFILL BENCHES · LAYER BY LAYER', world.accent, -34, 10.5, -2, 0.62);
+        const digger = new THREE.Group(); digger.position.set(-24, 0, 6); g.add(digger);
+        box(digger, 5.5, 1.2, 3.4, 0, 0.8, 0, darkM);
+        box(digger, 3.6, 2.2, 3, 0, 2.5, 0, accentM);
+        const boom = box(digger, 7.5, 0.7, 0.7, -4.6, 4.6, 0, accentM);
+        const bucket = box(digger, 1.8, 1.4, 2.2, -8.6, 2.4, 0, darkM);
+        animators.push((t) => {
+          const s = Math.sin(t * 0.9);
+          boom.rotation.z = s * 0.32; bucket.position.y = 2.4 + s * 1.5; bucket.position.x = -8.6 + Math.cos(t * 0.9) * 1.2;
+          digger.rotation.y = Math.sin(t * 0.45) * 0.5;
+        });
+        sign(g, 'EXCAVATOR · GAS + LEACHATE CAPTURED', world.accent, -26, 8.6, 8, 0.54);
+        // sorting diverters east: items kicked into recovery bins
+        const bins = ['STEEL', 'ALUMINIUM', 'PLASTIC', 'HAZARD SEALED'];
+        bins.forEach((b, i) => {
+          box(g, 4.6, 2.6, 4.6, 26 + (i % 2) * 7, 1.3, -6 + Math.floor(i / 2) * 8, wrapped(world, '♻'));
+          sign(g, b, i === 3 ? '#ffb020' : world.accent, 26 + (i % 2) * 7, 4.4, -6 + Math.floor(i / 2) * 8, 0.46);
+        });
+        sign(g, 'MAGNET · EDDY · OPTICAL SORT', world.accent, 29.5, 7.6, -2, 0.58);
+        // bale press + wrapped bales to freight
+        box(g, 5, 6.5, 5, 34, 3.25, 14, darkM);
+        const ram = box(g, 4.2, 1.2, 4.2, 34, 5.6, 14, accentM);
+        animators.push((t) => { ram.position.y = 4.4 + Math.abs(Math.sin(t * 1.6)) * 1.7; });
+        for (let i = 0; i < 4; i++) box(g, 2.6, 2.6, 2.6, 27 + i * 3.4, 1.3, 20, wrapped(world, '5'));
+        sign(g, 'BALE PRESS · MANIFESTED BALES', world.accent, 31, 8.8, 16, 0.56);
+      }
+      if (world.index === 4 || world.index === 1 || world.index === 3) {
+        // assembly robots over the line + product bodies at stations
+        for (let i = 0; i < 4; i++) {
+          const x = -24 + i * 16;
+          cyl(g, 1.1, 1.5, 4.6, x, 2.3, 27.5, darkM, 14);
+          const arm = box(g, 0.55, 0.55, 6.4, x, 5.1, 30.6, accentM);
+          animators.push((t) => { arm.rotation.y = Math.sin(t * 1.7 + i * 1.9) * 0.55; arm.position.y = 5.1 + Math.sin(t * 3.1 + i) * 0.35; });
+        }
+        sign(g, world.index === 4 ? 'ASSEMBLY ROBOTS · CAR LINE' : 'ASSEMBLY ROBOTS · PURIFIER LINE', world.accent, 0, 9.6, 27.5, 0.6);
+      }
+      if (world.index === 4) {
+        // the car itself at three build states east
+        const states = ['SHELL + TUNNELS', 'SOLAR SKIN + TURBINES', 'TANK + DRIVE · COMPLETE'];
+        states.forEach((label, i) => {
+          const car = new THREE.Group(); car.position.set(30, 0, -14 + i * 11); g.add(car);
+          const shell = ball(car, 2.5, 0, 1.15, 0, mat(0xd8d2ff, { roughness: 0.22, metalness: 0.55 }));
+          shell.scale.set(1.75, 0.5, 0.85);
+          if (i >= 1) box(car, 3.6, 0.28, 2.2, -0.2, 1.95, 0, mat(0x1d2a6e, { roughness: 0.15, metalness: 0.7 }));
+          if (i >= 2) {
+            const tank = cyl(car, 0.55, 0.55, 2.6, -2.6, 1.1, 0, accentM, 12);
+            tank.rotation.z = Math.PI / 2;
+          }
+          sign(g, label, world.accent, 30, 4.6, -14 + i * 11, 0.48);
+        });
+        sign(g, 'THE CAR ITSELF · NO COMBUSTION', world.accent, 30, 7.4, -3, 0.6);
+        sign(g, 'ENERGY BALANCE BENCH · NUMBERS MUST CLOSE', '#ffb020', -30, 7.2, 14, 0.56);
+        box(g, 9, 3.4, 5, -30, 1.7, 14, wrapped(world, '4'));
+      }
+      if (world.index === 1) {
+        // QC test chamber east: unit inside, airflow rings
+        box(g, 10, 11, 10, 32, 5.5, 2, wrapped(world, '1'));
+        cyl(g, 1.6, 2.4, 8.5, 32, 4.25, 9.5, wrapped(world, '≋'), 14);
+        const qcRing = ring(g, 3.1, 0.22, 32, 8.9, 9.5, accentM); qcRing.rotation.x = Math.PI / 2;
+        animators.push((t) => { qcRing.rotation.z = t * 3.4; qcRing.position.y = 8.9 + Math.sin(t * 2.2) * 0.7; });
+        sign(g, 'AIRFLOW QC · EVERY UNIT', world.accent, 32, 13.2, 4, 0.6);
+        sign(g, 'PRE-FILTER → IONIZER → HEPA+CARBON → UV-C', world.accent, -30, 8.4, 14, 0.54);
+      }
+      if (world.index === 6) {
+        // remote pour + hex moulds + numbered blocks east
+        const stream = cyl(g, 0.34, 0.5, 7.5, 28, 7.6, -2,
+          mat(0xff7a00, { emissive: new THREE.Color(0xff5500), emissiveIntensity: 2.6 }), 10);
+        animators.push((t) => { stream.material.emissiveIntensity = 2.3 + Math.sin(t * 5) * 0.6; stream.scale.x = stream.scale.z = 1 + Math.sin(t * 7) * 0.14; });
+        box(g, 6, 3, 6, 28, 1.5, -2, darkM);
+        sign(g, 'REMOTE POUR · DRONES ONLY', '#ffb020', 28, 12.6, -2, 0.6);
+        for (let i = 0; i < 5; i++) {
+          const mould = cyl(g, 2.1, 2.1, 1.7, 22 + i * 4.6, 0.85, 9, wrapped(world, 'K'), 6);
+          mould.rotation.y = i * 0.4;
+        }
+        sign(g, 'HEX MOULDS · BATCH-NUMBERED BLOCKS', world.accent, 31, 4.8, 9, 0.54);
+        sign(g, 'PELLET LINE · 5 MM UNIFORM FEED', world.accent, -30, 7.6, 12, 0.56);
+      }
+      if (world.index === 1) {
+        // ACTUAL AIR UNITS, Video Uplink style: full purifier units
+        // (base intake, four filter bands, top fan, solar wing) each
+        // ringed by orbiting uplink video panels playing the part-1
+        // demo feed — the Skyscraper screens wrapped around the unit.
+        const node = RENEWAL_PLAN_NODES.find((n) => n.index === 1);
+        for (let u = 0; u < 3; u++) {
+          const ux = -34 + u * 13; const uz = -24;
+          cyl(g, 2.5, 3.1, 1.6, ux, 0.8, uz, darkM, 18); // base intake
+          const intake = ring(g, 2.9, 0.18, ux, 1.7, uz, accentM); intake.rotation.x = Math.PI / 2;
+          const bands = ['PRE-FILTER', 'IONIZER', 'HEPA+CARBON', 'UV-C'];
+          bands.forEach((b, bi) => {
+            cyl(g, 1.9, 2.15, 2.1, ux, 2.7 + bi * 2.15, uz, wrapped(world, String(bi + 1)), 16);
+            if (u === 1) sign(g, b, world.accent, ux + 6.4, 2.7 + bi * 2.15, uz, 0.42);
+          });
+          const fan = ring(g, 2.5, 0.24, ux, 11.6, uz, accentM); fan.rotation.x = Math.PI / 2;
+          const plume = cyl(g, 1.3, 2.3, 6, ux, 15, uz,
+            mat(0xbdf3ff, { transparent: true, opacity: 0.38, emissive: new THREE.Color(0x5eead4), emissiveIntensity: 0.9 }), 14);
+          box(g, 5.4, 0.18, 3.4, ux + 4.6, 6.4, uz, mat(0x1d2a6e, { roughness: 0.15, metalness: 0.7 }), 0.5); // solar wing
+          const orbit = new THREE.Group(); orbit.position.set(ux, 7.6, uz); g.add(orbit);
+          for (let pi = 0; pi < 3; pi++) {
+            const a = (pi / 3) * Math.PI * 2;
+            const panelMat = track(new THREE.MeshStandardMaterial({
+              map: track(wrapTexture('#0d1a24', world.accent, '≋')), roughness: 0.35,
+              side: THREE.DoubleSide, emissive: new THREE.Color(world.accent), emissiveIntensity: 0.4 }));
+            const panel = new THREE.Mesh(track(new THREE.PlaneGeometry(4.6, 2.7)), panelMat);
+            panel.position.set(Math.cos(a) * 5.6, Math.sin(a * 2) * 0.8, Math.sin(a) * 5.6);
+            panel.lookAt(ux + Math.cos(a) * 12, 7.6, uz + Math.sin(a) * 12);
+            orbit.add(panel);
+            if (node && node.video && u === 1 && pi === 0) {
+              const video = document.createElement('video');
+              video.src = node.video; video.crossOrigin = 'anonymous';
+              video.muted = true; video.loop = true; video.playsInline = true; video.preload = 'metadata';
+              carouselVideos.push(video);
+              video.addEventListener('canplay', () => {
+                const vtex = new THREE.VideoTexture(video);
+                vtex.wrapS = vtex.wrapT = THREE.MirroredRepeatWrapping;
+                vtex.colorSpace = THREE.SRGBColorSpace; track(vtex);
+                panelMat.map = vtex; panelMat.emissiveIntensity = 0.6; panelMat.needsUpdate = true;
+                video.play().catch(() => {});
+              }, { once: true });
+            }
+          }
+          animators.push((t) => {
+            fan.rotation.z = t * 2.8 + u;
+            plume.scale.set(1 + Math.sin(t * 2 + u) * 0.15, 1, 1 + Math.cos(t * 2 + u) * 0.15);
+            orbit.rotation.y = t * 0.35 + u * 2.1;
+          });
+          colliders.push({ x: ux, z: uz, r: 3.4 });
+        }
+        sign(g, 'ACTUAL AIR UNITS · VIDEO UPLINK PANELS', world.accent, -21, 19.6, -24, 0.72);
+        sign(g, '360° BASE INTAKE · CLEAN AIR OUT TOP', world.accent, -21, 16.9, -18, 0.56);
+      }
+      if (world.index === 2 || world.index === 3 || world.index === 5 || world.index === 6) {
+        // shipping: dock crane loading containers west
+        box(g, 0.8, 12, 0.8, -38, 6, 16, darkM);
+        box(g, 13, 0.8, 0.8, -32, 12.2, 16, accentM);
+        const load = box(g, 4.4, 2.4, 2.6, -27, 8.5, 16, wrapped(world, String(world.index)));
+        animators.push((t) => {
+          load.position.x = -32 + Math.sin(t * 0.55) * 5.5;
+          load.position.y = 8.5 + Math.cos(t * 0.55) * 1.6;
+        });
+        for (let i = 0; i < 3; i++) box(g, 5.2, 2.6, 2.8, -34 + i * 6, 1.3, 21, wrapped(world, '→'));
+        sign(g, 'SHIPPING DOCK · LOADING', world.accent, -31, 15, 16, 0.6);
+      }
+      if (world.index === 7) {
+        box(g, 0.8, 13, 0.8, -34, 6.5, 10, darkM);
+        box(g, 14, 0.8, 0.8, -27.5, 13.2, 10, accentM);
+        const block = box(g, 4.8, 2.6, 3.4, -22, 8, 10, wrapped(world, 'K'));
+        animators.push((t) => { block.position.y = 7 + Math.abs(Math.sin(t * 0.7)) * 3.2; block.rotation.y = Math.sin(t * 0.7) * 0.3; });
+        sign(g, 'KARBONITE BLOCKS PLACED · FOUNDATION GROWS', world.accent, -27, 16, 10, 0.56);
+      }
+      if (world.index === 8) {
+        sign(g, 'REMOTE RIGS · NO CREWS IN THE BELT', '#ffb020', -28, 9, 12, 0.58);
+        const drill2 = cyl(g, 0.15, 1.1, 5, -28, 4, 12, accentM, 10);
+        animators.push((t) => { drill2.rotation.y = t * 8; drill2.position.y = 4 + Math.sin(t * 1.8) * 1.1; });
+      }
+      return g;
+    }
+
     const districtCentres = new Map();
     if (combined) {
       for (const world of RENEWAL_WORLDS) {
@@ -528,12 +726,7 @@ export default function RenewalScene({ slug = null, inputRef, lookRef, viewRef, 
     } else {
       districtCentres.set(focus.index, { x: 0, z: 0 });
       scene.add(buildDistrict(focus));
-      // process stations along a walkable line
-      focus.process.forEach((step, i) => {
-        const x = -28 + i * 14;
-        cyl(scene, 2.6, 3.1, 0.7, x, 0.35, 34, wrapped(focus, String(i + 1)), 24);
-        sign(scene, `${i + 1}. ${step.toUpperCase()}`, focus.accent, x, 5.2, 34, 0.58);
-      });
+      buildSubprocesses(focus);
       if (focus.factory) sign(scene, 'FACTORY-BUILT', focus.accent, -24, 9, -26, 0.72);
       if (focus.remote) sign(scene, 'REMOTE OPERATION ONLY', '#ffb020', 24, 9, -26, 0.72);
       focus.shipping.forEach((route, i) => sign(scene, route.toUpperCase(), focus.accent, 0, 8.5 - i * 3.4, 44, 0.56));
@@ -694,9 +887,9 @@ export default function RenewalScene({ slug = null, inputRef, lookRef, viewRef, 
         hudRef.current({
           nearestPortal: nearest && nearest.d < 26 ? nearest.label : null,
           nearestDist: nearest ? Math.round(nearest.d) : null,
-          process: processState(simWorld, elapsed),
+          process: focus ? subprocessState(focus.index, elapsed) : processState(simWorld, elapsed),
           processWorld: simWorld.short,
-          x: Math.round(player.x), z: Math.round(player.z),
+          x: Math.round(player.x), z: Math.round(player.z), lookYaw: look.yaw,
         });
       }
       renderer.render(scene, camera);

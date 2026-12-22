@@ -12,6 +12,7 @@ import {
   districtPosition, processState,
 } from '../lib/renewal/worlds.js';
 import { DIRECTORY, searchDirectory } from '../lib/skyscraper/tower-directory.js';
+import { SUBPROCESSES, subprocessesFor, subprocessState } from '../lib/renewal/subprocesses.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 let passed = 0;
@@ -211,4 +212,38 @@ check('rest of the legacy list is fullscreen 3D, content preserved in INFO', () 
   assert.doesNotMatch(shell, /<OrbLabel>MODULE<\/OrbLabel>/);
   assert.match(shell, /fixed inset-0/);
   assert.match(shell, /calc\(100vw - 150px\)/); // title pill clear of orb columns
+});
+
+check('subprocesses: every part detailed, machinery built in scene, INFO lists them', () => {
+  for (const w of RENEWAL_WORLDS) {
+    const stages = subprocessesFor(w.index);
+    assert.ok(stages.length >= 4, `${w.slug} subprocesses thin`);
+    for (const st of stages) for (const k of ['name','machine','detail','out']) assert.ok(st[k], `${w.slug} missing ${k}`);
+    const state = subprocessState(w.index, 20);
+    assert.equal(state.simulated, true);
+    assert.ok(state.stage < stages.length);
+  }
+  const extraction = subprocessesFor(5).map((s) => s.name).join(' ');
+  assert.match(extraction, /Landfill bench excavation/);
+  assert.match(extraction, /Sort \+ recover first/);
+  assert.match(extraction, /Hazard removal/);
+  assert.match(subprocessesFor(4).map((s) => s.detail).join(' '), /no combustion engine/);
+  assert.match(subprocessesFor(4).map((s) => s.name).join(' '), /Test-loop drive/);
+  assert.match(subprocessesFor(6).map((s) => s.detail).join(' '), /No employees on site/);
+  const scene = readFileSync(path.join(root, 'components/renewal/RenewalScene.jsx'), 'utf8');
+  for (const needle of ['buildSubprocesses', 'LANDFILL BENCHES', 'EXCAVATOR', 'MAGNET · EDDY · OPTICAL SORT',
+    'BALE PRESS', 'ASSEMBLY ROBOTS · CAR LINE', 'THE CAR ITSELF', 'AIRFLOW QC', 'REMOTE POUR',
+    'HEX MOULDS', 'SHIPPING DOCK · LOADING', 'SUBPROCESSES · SIMULATION']) {
+    assert.ok(scene.includes(needle), `scene missing ${needle}`);
+  }
+  const page = readFileSync(path.join(root, 'components/renewal/RenewalWorldPage.jsx'), 'utf8');
+  assert.match(page, /Subprocesses/);
+  assert.match(page, /subprocessesFor/);
+});
+
+check('master compass + actual air units video uplink style', () => {
+  const scene = readFileSync(path.join(root, 'components/renewal/RenewalScene.jsx'), 'utf8');
+  for (const n of ['ACTUAL AIR UNITS · VIDEO UPLINK PANELS','360° BASE INTAKE','lookYaw']) assert.ok(scene.includes(n), n);
+  const page = readFileSync(path.join(root, 'components/renewal/RenewalWorldPage.jsx'), 'utf8');
+  for (const n of ['Compass to every Renewal part','districtPosition','RENEWAL_WORLDS.map']) assert.ok(page.includes(n), n);
 });

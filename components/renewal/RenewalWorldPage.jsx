@@ -12,8 +12,9 @@ import { useRouter } from 'next/navigation';
 import ControlsCore from '@/components/world/ControlsCore';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import {
-  RENEWAL_FLOWS, worldBySlug, portalsFor, combinedPortals,
+  RENEWAL_FLOWS, RENEWAL_WORLDS, worldBySlug, portalsFor, combinedPortals, districtPosition,
 } from '@/lib/renewal/worlds';
+import { subprocessesFor } from '@/lib/renewal/subprocesses';
 
 const RenewalScene = dynamic(() => import('@/components/renewal/RenewalScene'), { ssr: false, loading: () => null });
 
@@ -107,6 +108,12 @@ export default function RenewalWorldPage({ slug = null, titleOverride = null, ex
       <p style={{ margin: '6px 0' }}>{world.summary}</p>
       <p style={{ margin: '6px 0' }}><strong>Systems:</strong> {world.systems.join(' · ')}</p>
       <p style={{ margin: '6px 0' }}><strong>Process:</strong> {world.process.join(' → ')}</p>
+      <p style={{ margin: '6px 0' }}><strong>Subprocesses</strong> (built as machinery in this world, south line):</p>
+      <ol style={{ margin: '6px 0', paddingLeft: 20 }}>
+        {subprocessesFor(world.index).map((s) => (
+          <li key={s.name}><strong>{s.name}</strong> — {s.machine}. {s.detail} <em>Out: {s.out}.</em></li>
+        ))}
+      </ol>
       <p style={{ margin: '6px 0' }}><strong>Shipping:</strong> {world.shipping.join(' · ')}</p>
       {world.factory && <p style={{ margin: '6px 0' }}>Factory-built in this world — assembly line and shipping dock included.</p>}
       {world.remote && <p style={{ margin: '6px 0' }}>Remote operation only — no employees on site.</p>}
@@ -153,6 +160,33 @@ export default function RenewalWorldPage({ slug = null, titleOverride = null, ex
           <div role="status" style={{ marginTop: 6, fontSize: 12, color: accent }}>{notice}</div>
         )}
       </div>
+
+      {combined && hud && (
+        <div aria-label="Compass to every Renewal part" style={{
+          position: 'absolute', left: '50%', top: 118, transform: 'translateX(-50%)', zIndex: 8,
+          width: 'min(430px, calc(100vw - 150px))', height: 30, pointerEvents: 'none',
+          background: 'rgba(2,12,20,0.72)', border: '1px solid rgba(94,234,212,0.55)',
+          borderRadius: 999, overflow: 'hidden',
+        }}>
+          <div style={{ position: 'absolute', left: '50%', top: 2, bottom: 2, width: 2, background: '#5eead4', transform: 'translateX(-50%)' }} />
+          {RENEWAL_WORLDS.map((w) => {
+            const p = districtPosition(w.index);
+            const dx = p.x - hud.x; const dz = p.z - hud.z;
+            const dist = Math.round(Math.hypot(dx, dz));
+            const fx = -Math.sin(hud.lookYaw || 0); const fz = -Math.cos(hud.lookYaw || 0);
+            const rel = Math.atan2(fx * dz - fz * dx, fx * dx + fz * dz);
+            const left = 50 + Math.max(-48, Math.min(48, (rel / Math.PI) * 96));
+            return (
+              <div key={w.index} title={`${w.index} ${w.short} ${dist} m`} style={{
+                position: 'absolute', left: `${left}%`, top: 3, transform: 'translateX(-50%)',
+                width: 23, height: 23, borderRadius: '50%', textAlign: 'center', lineHeight: '23px',
+                fontSize: 11, fontWeight: 900, color: '#04141f', background: w.accent,
+                opacity: Math.abs(rel) > 2.4 ? 0.45 : 1,
+              }}>{w.index}</div>
+            );
+          })}
+        </div>
+      )}
 
       <ControlsCore
         world={combined ? 'renewal-combined' : `renewal-${world.slug}`}
