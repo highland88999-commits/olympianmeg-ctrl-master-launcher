@@ -66,7 +66,13 @@ function Surface() {
         </section>
       )}
       <div style={{ position: 'absolute', left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 104px)', zIndex: 6 }}>
-        <ControlsCore world="planet-surface" onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }} />
+        <ControlsCore world="planet-surface" accent={accent} onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }}>
+          {!combat.combatOn && (
+            <OrbButton accent={accent} href="/solar-suite" ariaLabel="Return to solar space">
+              <OrbLabel>ORBIT</OrbLabel>
+            </OrbButton>
+          )}
+        </ControlsCore>
       </div>
       {/* Mode column stands down in combat (mega-city pattern): the
           combat cluster anchored at bottom 162 spans up to ~378 and
@@ -84,9 +90,6 @@ function Surface() {
           <OrbButton accent={accent} ariaLabel="Fly down"
             onClick={() => { inputRef.current.up = inputRef.current.up < 0 ? 0 : -1; }}><OrbLabel>DOWN</OrbLabel></OrbButton>
         </>)}
-        <OrbButton accent={accent} href="/solar-suite" ariaLabel="Return to solar space">
-          <OrbLabel>ORBIT</OrbLabel>
-        </OrbButton>
         <OrbButton accent={accent} href="/" ariaLabel="Leave, return to hub">
           <OrbLabel>LEAVE</OrbLabel>
         </OrbButton>

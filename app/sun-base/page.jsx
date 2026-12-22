@@ -504,28 +504,6 @@ export default function SunBasePage() {
         </div>
         <div style={{ display: 'flex', gap: 8, pointerEvents: 'auto', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           {spec && (
-            <OrbButton accent={GOLD} active={buildMode}
-              onClick={() => {
-                sfxUi('sunbase-ui-tap');
-                setBuildMode((v) => !v);
-                setSelectedIndex(null);
-                setCarriedIndex(null);
-              }}
-              aria-pressed={buildMode}
-              ariaLabel={buildMode ? 'Building — tap to stop building' : 'Build'}>
-              <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🔨</span>
-              <OrbLabel>BUILD</OrbLabel>
-            </OrbButton>
-          )}
-          {spec && (
-            <OrbButton accent={GOLD} size={48}
-              onClick={() => setShowPicker(true)}
-              ariaLabel="Change interior">
-              <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🎨</span>
-              <OrbLabel>STYLE</OrbLabel>
-            </OrbButton>
-          )}
-          {spec && (
             <OrbButton accent={GOLD} size={48}
               onClick={toggleMute}
               ariaLabel={muted ? 'Unmute sound' : 'Mute sound'}>
@@ -558,7 +536,26 @@ export default function SunBasePage() {
       {spec && !pickerOpen && (
         <>
           <div style={{ position: 'absolute', left: 16, bottom: buildMode ? 252 : 16 }}>
-            <ControlsCore world="sun-base" onMove={(x, y) => { moveRef.current = { x, y }; }} />
+            <ControlsCore world="sun-base" accent={GOLD} onMove={(x, y) => { moveRef.current = { x, y }; }}>
+              <OrbButton accent={GOLD} active={buildMode}
+                onClick={() => {
+                  sfxUi('sunbase-ui-tap');
+                  setBuildMode((v) => !v);
+                  setSelectedIndex(null);
+                  setCarriedIndex(null);
+                }}
+                aria-pressed={buildMode}
+                ariaLabel={buildMode ? 'Building — tap to stop building' : 'Build'}>
+                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🔨</span>
+                <OrbLabel>BUILD</OrbLabel>
+              </OrbButton>
+              <OrbButton accent={GOLD} size={48}
+                onClick={() => setShowPicker(true)}
+                ariaLabel="Change interior">
+                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🎨</span>
+                <OrbLabel>STYLE</OrbLabel>
+              </OrbButton>
+            </ControlsCore>
           </div>
           {!buildMode && (
             <div style={{ position: 'absolute', left: 0, right: 0, bottom: 18, textAlign: 'center', fontSize: 12, opacity: 0.7, pointerEvents: 'none' }}>

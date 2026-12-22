@@ -295,7 +295,22 @@ export default function StatueOfLibertyPage() {
       )}
 
       <div style={{ position: 'absolute', left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 104px)', zIndex: 6 }}>
-        <ControlsCore world="statue-of-liberty" accent={ACCENT} onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }} />
+        <ControlsCore world="statue-of-liberty" accent={ACCENT} onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }}>
+          {(ui.nearBoat || (ui.mode === 'boat' && ui.canDisembark)) ? (<>
+          {ui.nearBoat && (
+            <OrbButton accent={ACCENT} active size={72} ariaLabel="Board the Olympus Ferry"
+              onClick={() => { stateRef.current.action = 'board'; }}>
+              <OrbLabel>BOARD</OrbLabel>
+            </OrbButton>
+          )}
+          {ui.mode === 'boat' && ui.canDisembark && (
+            <OrbButton accent={ACCENT} active size={72} ariaLabel="Step ashore"
+              onClick={() => { stateRef.current.action = 'disembark'; }}>
+              <OrbLabel>ASHORE</OrbLabel>
+            </OrbButton>
+          )}
+          </>) : null}
+        </ControlsCore>
       </div>
       {ui.mode !== 'boat' && (
         <HorseOrbs horse={horse} accent={ACCENT}
@@ -307,18 +322,6 @@ export default function StatueOfLibertyPage() {
         bottom: 'calc(env(safe-area-inset-bottom,0px) + 162px)',
         display: 'flex', flexDirection: 'column', gap: 10, zIndex: 6,
       }}>
-        {ui.nearBoat && (
-          <OrbButton accent={ACCENT} active size={72} ariaLabel="Board the Olympus Ferry"
-            onClick={() => { stateRef.current.action = 'board'; }}>
-            <OrbLabel>BOARD</OrbLabel>
-          </OrbButton>
-        )}
-        {ui.mode === 'boat' && ui.canDisembark && (
-          <OrbButton accent={ACCENT} active size={72} ariaLabel="Step ashore"
-            onClick={() => { stateRef.current.action = 'disembark'; }}>
-            <OrbLabel>ASHORE</OrbLabel>
-          </OrbButton>
-        )}
         {ui.atPark && (
           <OrbButton accent="#ff9ac8" size={72} href="/coney-island" ariaLabel="Enter the amusement park rides">
             <OrbLabel>RIDES</OrbLabel>

@@ -161,7 +161,7 @@ export default function AttackOrbCombat({
           size={56}
           onPointerDown={() => onSaberAbility && onSaberAbility(a.id)}
           onClick={(e) => e.preventDefault()}
-          style={{ position: 'absolute', right: HUD_RIGHT.swap.right + 68 * (i + 1), bottom: HUD_RIGHT.swap.bottom, zIndex: 30 }}
+          style={{ position: 'absolute', right: HUD_RIGHT.attack.right + 68 * (i + 1), top: HUD_RIGHT.attack.top, zIndex: 30 }}
         >
           <span style={{ fontSize: 9 }}>{a.readyInMs > 0 ? `${Math.ceil(a.readyInMs / 1000)}s` : a.label}</span>
         </OrbButton>
@@ -224,7 +224,7 @@ export default function AttackOrbCombat({
         <span style={{ fontSize: 11 }}>FIRE</span>
       </OrbButton>
 
-      {/* JUMP / RELOAD / SWAP row. RELOAD only when the weapon
+      {/* JUMP bottom-right (Merlin Dec 21 night); RELOAD / SWAP rest above FIRE between PACK and JUMP. RELOAD only when the weapon
           spends ammo; SWAP only when the pack holds a weapon. */}
       {showJump && (
         <OrbButton
@@ -234,7 +234,7 @@ export default function AttackOrbCombat({
           fn="jump"
           onPointerDown={onJump}
           onClick={(e) => e.preventDefault()}
-          style={{ position: 'absolute', right: HUD_RIGHT.reload.right + 68, bottom: HUD_RIGHT.reload.bottom, zIndex: 30 }}
+          style={{ position: 'absolute', right: HUD_RIGHT.jump.right, bottom: HUD_RIGHT.jump.bottom, zIndex: 30 }}
         >
           <span style={{ fontSize: 9 }}>JUMP</span>
         </OrbButton>

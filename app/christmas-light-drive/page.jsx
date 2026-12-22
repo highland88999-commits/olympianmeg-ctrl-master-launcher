@@ -577,7 +577,7 @@ export default function ChristmasLightDrivePage() {
             ariaLabel="Get in the car and drive"
             title="Get in and drive"
             onPointerDown={handleEnter}
-            style={{ position: 'absolute', right: 14, bottom: 'calc(168px + env(safe-area-inset-bottom))', zIndex: 7, pointerEvents: 'auto' }}
+            style={{ pointerEvents: 'auto' }}
           >
             <OrbLabel>ENTER</OrbLabel>
           </OrbButton>
@@ -592,7 +592,7 @@ export default function ChristmasLightDrivePage() {
             ariaLabel="Get out of the car"
             title="Get out of the car"
             onPointerDown={handleDismount}
-            style={{ position: 'absolute', right: 14, bottom: 'calc(168px + env(safe-area-inset-bottom))', zIndex: 7, pointerEvents: 'auto' }}
+            style={{ pointerEvents: 'auto' }}
           >
             <OrbLabel>DISMOUNT</OrbLabel>
           </OrbButton>

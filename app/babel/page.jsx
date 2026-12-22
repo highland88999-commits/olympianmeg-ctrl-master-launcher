@@ -20,10 +20,11 @@ import TowerGoldBar from '@/components/babel/TowerGoldBar';
 import { GOLDBAR_FOUND_EVENT } from '@/lib/babel/monthlyGold';
 import { toggleCameraMode, prefersReducedMotion, isTouchDevice, getWalkArea } from '@/lib/babel/walk';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import ControlsCore from '@/components/world/ControlsCore';
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { useRealmInfoFade } from '@/components/useRealmInfoFade';
 import AphroIcon from '@/components/aphrodite/icons';
-import { stickVector, stickShouldReset } from '@/lib/babel/duat-elements';
+import { stickShouldReset } from '@/lib/babel/duat-elements';
 import { AphroVideoBg, aphroPanel } from '@/components/aphrodite/ambience';
 
 const SCENES = {
@@ -39,75 +40,6 @@ const ORBIT_CAM = {
   tower: { position: [30, 20, 36], target: [0, 20, 0] },
   scene: { position: [0, 9, 36], target: [0, 6, 0] },
 };
-
-// Touch joystick for walk mode. Writes normalized -1..1 into inputRef.joy.
-function Joystick({ inputRef }) {
-  const pid = useRef(null);
-  const center = useRef({ x: 0, y: 0 });
-  const knobRef = useRef(null);
-  const baseRef = useRef(null);
-  const R = 44;
-
-  const setKnob = (dx, dy) => {
-    if (knobRef.current) knobRef.current.style.transform = `translate(${dx}px, ${dy}px)`;
-  };
-
-  const reset = () => { pid.current = null; inputRef.current.joy = { x: 0, y: 0 }; setKnob(0, 0); };
-  // Freeze fix (Dec 20): iOS can swallow pointerup when a second finger
-  // hits FIRE / a system gesture interrupts — the stick then stayed
-  // pinned at the edge and the walker drove itself into the pyramid.
-  // Every loss path resets: window up/cancel, lost capture, blur,
-  // tab-hide, context menu, and any move reporting no buttons held.
-  useEffect(() => {
-    const onWin = (e) => { if (stickShouldReset(e.type, e.buttons) && (e.pointerId === undefined || e.pointerId === pid.current)) reset(); };
-    const onVis = () => { if (document.hidden) reset(); };
-    window.addEventListener('pointerup', onWin); window.addEventListener('pointercancel', onWin);
-    window.addEventListener('blur', onWin); window.addEventListener('contextmenu', onWin);
-    document.addEventListener('visibilitychange', onVis);
-    return () => { window.removeEventListener('pointerup', onWin); window.removeEventListener('pointercancel', onWin);
-      window.removeEventListener('blur', onWin); window.removeEventListener('contextmenu', onWin);
-      document.removeEventListener('visibilitychange', onVis); reset(); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const onDown = (e) => {
-    if (pid.current !== null) return;
-    pid.current = e.pointerId;
-    const r = baseRef.current.getBoundingClientRect();
-    center.current = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* capture is a courtesy */ }
-    const v = stickVector(e.clientX - center.current.x, e.clientY - center.current.y, R);
-    inputRef.current.joy = { x: v.x, y: v.y }; setKnob(v.knobX, v.knobY);
-    e.preventDefault();
-  };
-  const onMove = (e) => {
-    if (e.pointerId !== pid.current) return;
-    if (stickShouldReset('pointermove', e.buttons)) { reset(); return; }
-    const v = stickVector(e.clientX - center.current.x, e.clientY - center.current.y, R);
-    inputRef.current.joy = { x: v.x, y: v.y }; setKnob(v.knobX, v.knobY);
-  };
-  const onUp = (e) => { if (e.pointerId === pid.current) reset(); };
-
-  return (
-    <div
-      data-ui
-      ref={baseRef}
-      onPointerDown={onDown}
-      onPointerMove={onMove}
-      onPointerUp={onUp}
-      onPointerCancel={onUp}
-      onLostPointerCapture={onUp}
-      onContextMenu={(e) => { e.preventDefault(); reset(); }}
-      className="absolute left-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] w-28 h-28 rounded-full border border-amber-500/40 bg-black/50 backdrop-blur-sm z-10"
-      style={{ touchAction: 'none' }}
-      aria-label="Walk joystick"
-    >
-      <div
-        ref={knobRef}
-        className="absolute left-1/2 top-1/2 -ml-7 -mt-7 w-14 h-14 rounded-full bg-amber-500/70 border border-amber-200/60"
-      />
-    </div>
-  );
-}
 
 export default function BabelPage() {
   // Context-loss guard (fleet rollout 2026-10-15): freeze on loss, heal on
@@ -563,36 +495,10 @@ export default function BabelPage() {
         accent="#d4a24e"
         ariaLabel={infoHidden ? 'Show world info' : 'Hide world info'}
         onClick={infoHidden ? restoreInfo : fadeInfo}
-        style={{ position: 'absolute', top: 84, right: 16, zIndex: 30 }}
+        style={{ position: 'absolute', top: 124, left: 16, zIndex: 30 }}
       >
         <OrbLabel>INFO</OrbLabel>
       </OrbButton>
-      <OrbButton
-        data-ui
-        fn="portal"
-        size={64}
-        accent="#d4a24e"
-        ariaLabel="The District — street level of the tower"
-        onClick={() => travel('/babel/district', 'The District')}
-        style={{ position: 'absolute', top: 124, left: 16, zIndex: 30 }}
-      >
-        <OrbLabel>DISTRICT</OrbLabel>
-      </OrbButton>
-
-      {/* back to tower */}
-      {view !== 'tower' && (
-        <OrbButton
-          data-ui
-          accent="#d4a24e"
-          ariaLabel="Back to the tower"
-          onClick={goToTower}
-          style={{ position: 'absolute', top: 200, left: 16, zIndex: 30 }}
-        >
-          <AphroIcon name="tower" size={18} />
-          <OrbLabel>TOWER</OrbLabel>
-        </OrbButton>
-      )}
-
       {/* camera-mode toggle: orbit is the untouched default; walk is opt-in */}
       <OrbButton
         data-ui
@@ -608,26 +514,46 @@ export default function BabelPage() {
         <OrbLabel>{mode === 'walk' ? 'ORBIT' : 'WALK'}</OrbLabel>
       </OrbButton>
 
-      {/* lantern toggle — endless forest walk mode only */}
-      {view === 'sylva' && mode === 'walk' && (
+      {/* Universal controls core (Merlin, Dec 21 2026): DISTRICT /
+          TOWER / LAMP live inside the REALM orb panel; the core
+          joystick replaces the old touch stick in walk mode (same
+          inputRef.joy, y flipped to the core's fwd-positive). */}
+      <ControlsCore world="babel" accent="#d4a24e"
+        onMove={mode === 'walk' ? (x, y) => { inputRef.current.joy = { x, y: -y }; } : undefined}>
         <OrbButton
           data-ui
+          fn="portal"
+          size={64}
           accent="#d4a24e"
-          active={lantern}
-          ariaLabel={lantern ? 'Turn lantern off' : 'Turn lantern on'}
-          onClick={toggleLantern}
-          style={{
-            position: 'absolute',
-            top: 276, right: 16, zIndex: 30,
-          }}
+          ariaLabel="The District — street level of the tower"
+          onClick={() => travel('/babel/district', 'The District')}
         >
-          <AphroIcon name="flame" size={18} />
-          <OrbLabel>LAMP</OrbLabel>
+          <OrbLabel>DISTRICT</OrbLabel>
         </OrbButton>
-      )}
-
-      {/* touch joystick (walk mode, touch devices) */}
-      {mode === 'walk' && touch && <Joystick inputRef={inputRef} />}
+        {view !== 'tower' && (
+          <OrbButton
+            data-ui
+            accent="#d4a24e"
+            ariaLabel="Back to the tower"
+            onClick={goToTower}
+          >
+            <AphroIcon name="tower" size={18} />
+            <OrbLabel>TOWER</OrbLabel>
+          </OrbButton>
+        )}
+        {view === 'sylva' && mode === 'walk' && (
+          <OrbButton
+            data-ui
+            accent="#d4a24e"
+            active={lantern}
+            ariaLabel={lantern ? 'Turn lantern off' : 'Turn lantern on'}
+            onClick={toggleLantern}
+          >
+            <AphroIcon name="flame" size={18} />
+            <OrbLabel>LAMP</OrbLabel>
+          </OrbButton>
+        )}
+      </ControlsCore>
 
       {/* elevator panel — collapsible; orbit view only so walk mode stays clean */}
       {view === 'tower' && mode === 'orbit' && (

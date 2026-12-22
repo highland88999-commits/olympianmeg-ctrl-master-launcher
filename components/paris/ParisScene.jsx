@@ -26,11 +26,12 @@ import {
   isWaterZone, metroStationAxis, nearestMetroStation, onEiffelFloor,
   parisChunkBuildings, parisChunksAround, parisFarChunkBuildings,
   parisFarChunksAround, parisGroundHeight, parisLandmarkSolids,
-  parisMove, parisSignalState, parisStreetChunk, parisZone,
+  parisCollide, parisMove, parisSignalState, parisStreetChunk, parisZone,
   seineCenterZ, updateMetroSim, updateParisPedestrians,
   updateParisTraffic,
 } from '@/lib/paris/city';
 import { buildHorseFigure, updateHorseFigure, horseSpeed, HORSE_SEAT_EYE_M } from '@/lib/horse/figure';
+import { createGrappleHost } from '@/lib/world/grapple-host';
 import {
   dayNightFor, applyDayNightRig, dateMsForSolarTime,
   getDayNightPlace, requestDayNightPlace, fieldStars, starVector,
@@ -1428,6 +1429,8 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
       return { hit: false };
     });
 
+    let grapple = null; // universal grapple host (wired below)
+    let grappleNotice = '';
     let level = 'surface'; // surface | station | riding | catacombs | eiffel
     let lockedLayout = null;
     let riding = null;
@@ -1459,6 +1462,7 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
         && Math.hypot(tr.x - player.x, tr.z - player.z) < 55) || null
       : null);
     function boardTrain(train) {
+      if (grapple) grapple.release();
       const fx = Math.sin(train.heading); const fz = Math.cos(train.heading);
       const dx = player.x - train.x; const dz = player.z - train.z;
       riding = { train,
@@ -1482,6 +1486,7 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
         && Math.hypot(player.x - EIFFEL_POS.x, player.z - EIFFEL_POS.z) < 62);
     function useLift() {
       if (!canLiftNow()) return;
+      if (grapple) grapple.release();
       if (level === 'eiffel' && eiffelFloor >= EIFFEL_FLOORS.length - 1) {
         level = 'surface'; eiffelFloor = 0;
         player.x = EIFFEL_POS.x + 20; player.z = EIFFEL_POS.z + 50;
@@ -1497,6 +1502,32 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
       airborne = false; player.vy = 0;
       if (transit) transit.justBoarded = true;
     }
+
+    // UNIVERSAL GRAPPLE host adoption (Dec 21 2026): the
+    // ControlsCore GRAPPLE orb drives this scene through the
+    // shared host (lib/world/grapple-host) — 200 m exact, dual
+    // tethers, kinetic pull, perch on rooftops. Surface + Eiffel
+    // only; never while riding, underground, flying or mounted.
+    grapple = createGrappleHost({
+      world: 'paris',
+      THREE, scene, camera, domElement: renderer.domElement, ropeParent: world,
+      eyeHeight: 1.7,
+      getWalker: () => ({ x: player.x, y: player.y - 1.7, z: player.z }),
+      setWalker: (w) => {
+        player.x = w.x; player.z = w.z; player.y = w.y + 1.7;
+        airborne = false; player.vy = 0;
+      },
+      groundYAt: (x, z) => parisGroundHeight(x, z),
+      collide: (x, z, y) => (y < 3 ? parisCollide({ x, z }, 0.4, surfaceSolids) : { x, z }),
+      canUse: () => {
+        if (riding) return '🪝 Not while riding the Métro.';
+        if (level === 'station' || level === 'catacombs') return '🪝 Not underground — surface first.';
+        if (modeRef.current === 'fly') return '🪝 Not while flying.';
+        if (horseRef && horseRef.current.status === 'mounted') return '🪝 Not from horseback.';
+        return true;
+      },
+      onNotice: (msg) => { grappleNotice = msg; },
+    });
 
     let raf = 0; let last = performance.now();
     const frame = (now) => {
@@ -1558,8 +1589,10 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
           : level === 'surface' ? horseSpeed(horseRef && horseRef.current, 8)
           : 6;
         const speed = baseSpeed * (swimming ? 0.55 : 1);
-        const delta = { x: (fx * inp.y + rx * inp.x) * speed * dt,
-          z: (fz * inp.y + rz * inp.x) * speed * dt };
+        const grappleOwns = grapple.ownsWalker();
+        const delta = grappleOwns ? { x: 0, z: 0 }
+          : { x: (fx * inp.y + rx * inp.x) * speed * dt,
+            z: (fz * inp.y + rz * inp.x) * speed * dt };
         const solids = level === 'station' && lockedLayout
           ? stationSolids(lockedLayout)
           : level === 'catacombs'
@@ -1663,6 +1696,8 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
         streamChunks(player.x, player.z);
       }
 
+      // Grapple pull/perch overrides the ground snap above.
+      grapple.step(dt);
       if (horseRef) updateHorseFigure(horseFig, horseRef.current,
         { x: player.x, y: parisGroundHeight(player.x, player.z), z: player.z,
           yaw: player.yaw,
@@ -1887,7 +1922,7 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
             eiffelFloor: level === 'eiffel' ? EIFFEL_FLOORS[eiffelFloor].name : null,
             catacombsFeature: level === 'catacombs'
               ? catacombsNearestFeature(player.x, player.z).name : null,
-            x: player.x, z: player.z,
+            x: player.x, z: player.z, grappleNotice,
           };
         }
         window.__olympusParis = { x: player.x, y: player.y, z: player.z,
@@ -1903,6 +1938,7 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
     };
     raf = requestAnimationFrame(frame);
     return () => {
+      grapple.dispose();
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointermove', onMove);

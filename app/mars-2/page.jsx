@@ -901,55 +901,15 @@ export default function Mars2Page() {
           </OrbButton>
         );
       })}
-      <OrbButton accent="#e07840" active={liveTime} onClick={() => { resumeLiveTime(); sfxUi("mars2-ui-tap"); }} aria-pressed={liveTime} ariaLabel="Follow real time">
-        <IcSun /><OrbLabel>LIVE</OrbLabel>
-      </OrbButton>
     </>
   );
   const modeOrbs = (
     <>
-      <OrbButton accent="#e07840" active={mode === "walk"} onClick={() => toggleMode("walk")} aria-pressed={mode === "walk"} ariaLabel={mode === "walk" ? "Walking" : "Walk"}>
-        <IcRoute /><OrbLabel>WALK</OrbLabel>
-      </OrbButton>
       {/* SUMMON opens the vehicle menu (rover + ship — the unify
           pattern): one orb, two rides, each wearing its own
           graphic and no words on the orb itself. */}
       <OrbButton accent="#e07840" fn="summon" onClick={() => { setVehicleMenuOpen(true); sfxUi("mars2-ui-tap"); }} ariaLabel="Summon rover or ship">
         <OrbLabel>SUMMON</OrbLabel>
-      </OrbButton>
-      {/* OUT dismounts whichever ride is out: the rover steps out
-          beside it; the ship lands first, then steps out. */}
-      {ship.active && (
-        <OrbButton accent="#e07840" onClick={() => { dismountActiveVehicle(); sfxUi("mars2-ui-tap"); }} ariaLabel="Land and step out of the ship">
-          <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⬇</span>
-          <OrbLabel>OUT</OrbLabel>
-        </OrbButton>
-      )}
-      {rover.active && (
-        <OrbButton accent="#e07840" onClick={() => { dismountActiveVehicle(); sfxUi("mars2-ui-tap"); }} ariaLabel="Dismount rover">
-          <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⬇</span>
-          <OrbLabel>OUT</OrbLabel>
-        </OrbButton>
-      )}
-      {/* FLIGHT AXIS (the hub's pill, as an orb): HORIZONTAL flies
-          level — the stick's push is speed; VERTICAL climbs — the
-          stick's push is up/down. Only while flying. */}
-      {ship.active && (
-        <OrbButton accent="#e07840" fn="flight-axis" active={flightAxis === "vertical"} onClick={() => { setFlightAxis((a) => (a === "vertical" ? "horizontal" : "vertical")); sfxUi("mars2-ui-tap"); }} aria-pressed={flightAxis === "vertical"} ariaLabel={flightAxis === "vertical" ? "Flight axis vertical — stick up climbs" : "Flight axis horizontal — stick up goes faster"}>
-          <OrbLabel>AXIS</OrbLabel>
-        </OrbButton>
-      )}
-      <OrbButton accent="#e07840" active={mode === "orbit"} onClick={() => { setMode("orbit"); sfxUi("mars2-ui-tap"); }} aria-pressed={mode === "orbit"} ariaLabel={mode === "orbit" ? "Orbiting" : "Orbit"}>
-        <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>◍</span>
-        <OrbLabel>ORBIT</OrbLabel>
-      </OrbButton>
-      {/* BUILD MODE (Merlin, Nov 17, 2026): plots appear on the
-          terrain, mines in the mining areas, barracks for crew.
-          An overlay mode — the walker still walks, drives and
-          flies while it is on. */}
-      <OrbButton accent="#e07840" active={buildMode} onClick={() => { setBuildMode((b) => !b); setSelectedPlotId(null); setBuildPanelCollapsed(false); sfxUi("mars2-ui-tap"); }} aria-pressed={buildMode} ariaLabel={buildMode ? "Exit build mode" : "Enter build mode"}>
-        <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⬢</span>
-        <OrbLabel>BUILD</OrbLabel>
       </OrbButton>
       {/* Cross-link orbs (Merlin, Dec 8, 2026): JUPITER 1 goes to Jupiter 1, PORT goes to the hub landing facing the Venus Port (and the owned docked ships). The label reads JUPITER — the full name rides in the aria-label. */}
       <OrbButton accent="#e07840" active={muted} onClick={toggleMute} aria-pressed={muted} ariaLabel={muted ? "Unmute Mars 2 sounds" : "Mute Mars 2 sounds"} title={muted ? "Sound off — tap to unmute" : "Sound on — tap to mute"}>
@@ -959,10 +919,6 @@ export default function Mars2Page() {
       <OrbButton accent="#d8b48a" onClick={() => { sfxUi("mars2-ui-tap"); router.push("/jupiter-1"); }} ariaLabel="Go to Jupiter 1">
         <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>♃</span>
         <OrbLabel>JUPITER</OrbLabel>
-      </OrbButton>
-      <OrbButton accent="#e8c88a" onClick={() => { sfxUi("mars2-ui-tap"); router.push("/?to=venus-port"); }} ariaLabel="Go to the Venus Port">
-        <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>⚓</span>
-        <OrbLabel>PORT</OrbLabel>
       </OrbButton>
     </>
   );
@@ -1097,13 +1053,6 @@ export default function Mars2Page() {
                 button element in this page). The record is consumed
                 on Middle-earth entry, where the walker spawns at
                 that wall. */}
-            {moriaReturnOffer && (
-              <div style={{ marginTop: 10, display: 'flex' }}>
-                <OrbButton accent="#e07840" onClick={() => router.push("/middle-earth")} ariaLabel="Return to Moria">
-                  <span aria-hidden="true">⛏️</span><OrbLabel>MORIA</OrbLabel>
-                </OrbButton>
-              </div>
-            )}
           </>
         )}
         {/* Universal controls core (Merlin, Nov 16 ~03:49): the
@@ -1121,7 +1070,66 @@ export default function Mars2Page() {
           onJump={mode === "walk" && !rover.active ? () => { jumpRef.current = true; sfxUi("mars2-jump"); } : undefined}
           columnBottom={96}
           hint={mode === "fly" ? (flightAxis === "vertical" ? "AXIS VERTICAL — stick up climbs, down descends" : "AXIS HORIZONTAL — stick up goes faster · tap AXIS to climb") : undefined}
-        />
+        >
+          {/* LIVE / WALK / OUT / AXIS / ORBIT / BUILD / PORT / MORIA /
+              PANEL live inside the REALM orb panel (Merlin, Dec 21
+              2026). SUMMON and JUPITER stay in the controls strip
+              exactly as they were — his call, not placed here. */}
+          <OrbButton accent="#e07840" active={liveTime} onClick={() => { resumeLiveTime(); sfxUi("mars2-ui-tap"); }} aria-pressed={liveTime} ariaLabel="Follow real time">
+            <IcSun /><OrbLabel>LIVE</OrbLabel>
+          </OrbButton>
+          <OrbButton accent="#e07840" active={mode === "walk"} onClick={() => toggleMode("walk")} aria-pressed={mode === "walk"} ariaLabel={mode === "walk" ? "Walking" : "Walk"}>
+            <IcRoute /><OrbLabel>WALK</OrbLabel>
+          </OrbButton>
+          {/* OUT dismounts whichever ride is out: the rover steps out
+              beside it; the ship lands first, then steps out. */}
+          {ship.active && (
+            <OrbButton accent="#e07840" onClick={() => { dismountActiveVehicle(); sfxUi("mars2-ui-tap"); }} ariaLabel="Land and step out of the ship">
+              <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⬇</span>
+              <OrbLabel>OUT</OrbLabel>
+            </OrbButton>
+          )}
+          {rover.active && (
+            <OrbButton accent="#e07840" onClick={() => { dismountActiveVehicle(); sfxUi("mars2-ui-tap"); }} ariaLabel="Dismount rover">
+              <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⬇</span>
+              <OrbLabel>OUT</OrbLabel>
+            </OrbButton>
+          )}
+          {/* FLIGHT AXIS (the hub's pill, as an orb): HORIZONTAL flies
+              level — the stick's push is speed; VERTICAL climbs — the
+              stick's push is up/down. Only while flying. */}
+          {ship.active && (
+            <OrbButton accent="#e07840" fn="flight-axis" active={flightAxis === "vertical"} onClick={() => { setFlightAxis((a) => (a === "vertical" ? "horizontal" : "vertical")); sfxUi("mars2-ui-tap"); }} aria-pressed={flightAxis === "vertical"} ariaLabel={flightAxis === "vertical" ? "Flight axis vertical — stick up climbs" : "Flight axis horizontal — stick up goes faster"}>
+              <OrbLabel>AXIS</OrbLabel>
+            </OrbButton>
+          )}
+          <OrbButton accent="#e07840" active={mode === "orbit"} onClick={() => { setMode("orbit"); sfxUi("mars2-ui-tap"); }} aria-pressed={mode === "orbit"} ariaLabel={mode === "orbit" ? "Orbiting" : "Orbit"}>
+            <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>◍</span>
+            <OrbLabel>ORBIT</OrbLabel>
+          </OrbButton>
+          {/* BUILD MODE (Merlin, Nov 17, 2026): plots appear on the
+              terrain, mines in the mining areas, barracks for crew.
+              An overlay mode — the walker still walks, drives and
+              flies while it is on. */}
+          <OrbButton accent="#e07840" active={buildMode} onClick={() => { setBuildMode((b) => !b); setSelectedPlotId(null); setBuildPanelCollapsed(false); sfxUi("mars2-ui-tap"); }} aria-pressed={buildMode} ariaLabel={buildMode ? "Exit build mode" : "Enter build mode"}>
+            <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⬢</span>
+            <OrbLabel>BUILD</OrbLabel>
+          </OrbButton>
+          <OrbButton accent="#e8c88a" onClick={() => { sfxUi("mars2-ui-tap"); router.push("/?to=venus-port"); }} ariaLabel="Go to the Venus Port">
+            <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>⚓</span>
+            <OrbLabel>PORT</OrbLabel>
+          </OrbButton>
+          {buildMode && moriaReturnOffer && (
+            <OrbButton accent="#e07840" onClick={() => router.push("/middle-earth")} ariaLabel="Return to Moria">
+              <span aria-hidden="true">⛏️</span><OrbLabel>MORIA</OrbLabel>
+            </OrbButton>
+          )}
+          {fullscreen && !buildMode && panelMinimized && (
+            <OrbButton fn="expand" ariaLabel="Expand Mars 2 controls" title="Expand Mars 2 controls" onClick={() => setPanelMinimized(false)}>
+              <OrbLabel>PANEL</OrbLabel>
+            </OrbButton>
+          )}
+        </ControlsCore>
         {/* The roverbar — the information script, top-left. It
             shows whenever the merged panel is NOT open in
             fullscreen: in the normal layout always, and in
@@ -1184,11 +1192,6 @@ export default function Mars2Page() {
                 <div className="fs-row">{timeOrbs}</div>
                 <div className="fs-row">{modeOrbs}</div>
               </div>
-            )}
-            {panelMinimized && (
-              <OrbButton fn="expand" ariaLabel="Expand Mars 2 controls" title="Expand Mars 2 controls" onClick={() => setPanelMinimized(false)} style={{ position: "absolute", left: 12, top: 88 + MARS2_COMPASS_TOP_OFFSET_PX, zIndex: 6 }}>
-                <OrbLabel>PANEL</OrbLabel>
-              </OrbButton>
             )}
           </>
         )}

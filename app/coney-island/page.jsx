@@ -1130,11 +1130,15 @@ export default function ConeyIslandPage() {
           LAP {coasterHud.lap}/{COASTER_LAPS_PER_RIDE} · {coasterHud.speedKmh} km/h
         </div>
       )}
-      {!ridingId && (
-        <div style={{ position: 'absolute', left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 104px)', zIndex: 6 }}>
-          <ControlsCore world="coney-island" accent={ACCENT} size={118} onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }} />
-        </div>
-      )}
+      {/* NYC lives inside the REALM orb panel (Merlin, Dec 21 2026);
+          the core stays mounted while riding so NYC never vanishes,
+          with the joystick stood down (onMove off) exactly as before. */}
+      <ControlsCore world="coney-island" accent={ACCENT} size={118}
+        onMove={ridingId ? undefined : (x, y) => { inputRef.current.x = x; inputRef.current.y = y; }}>
+        <OrbButton accent={ACCENT} href="/new-york-city" ariaLabel="Portal back to New York City">
+          <OrbLabel>NYC</OrbLabel>
+        </OrbButton>
+      </ControlsCore>
       {(ridingId || nearId) && (
         <OrbButton accent={ACCENT} active={!!ridingId}
           ariaLabel={ridingId ? `Exit ${ridingRide.name}` : `Ride ${nearRide.name}`}
@@ -1146,9 +1150,6 @@ export default function ConeyIslandPage() {
       )}
       <div style={{ position: 'absolute', right: 10, bottom: 'calc(env(safe-area-inset-bottom,0px) + 236px)',
         display: 'flex', flexDirection: 'column', gap: 10, zIndex: 6 }}>
-        <OrbButton accent={ACCENT} href="/new-york-city" ariaLabel="Portal back to New York City">
-          <OrbLabel>NYC</OrbLabel>
-        </OrbButton>
         <OrbButton accent={ACCENT} href="/" ariaLabel="Leave Coney Island, return to hub">
           <OrbLabel>LEAVE</OrbLabel>
         </OrbButton>

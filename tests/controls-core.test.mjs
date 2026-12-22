@@ -67,23 +67,23 @@ test('ControlsCore.jsx fades the hint on the same 7 s clock', () => {
 
 // ── right column: BACKPACK / JUMP / FIRE, top-to-bottom ─────────────
 
-test('right column order is BACKPACK / JUMP / FIRE, never reordered', () => {
-  assert.deepEqual(RIGHT_COLUMN_SLOTS, ['backpack', 'jump', 'fire']);
-  assert.deepEqual(dockOrbIdsFor(), ['backpack', 'jump', 'fire']);
+test('right column order is BACKPACK / FIRE / JUMP, never reordered', () => {
+  assert.deepEqual(RIGHT_COLUMN_SLOTS, ['backpack', 'fire', 'jump']);
+  assert.deepEqual(dockOrbIdsFor(), ['backpack', 'fire', 'jump']);
   assert.deepEqual(dockOrbIdsFor(['fire', 'jump']), ['fire', 'jump']);
 });
 
-test('right-column home slots stack FIRE on the floor, JUMP above, BACKPACK on top', () => {
+test('right-column home slots stack JUMP bottom-right, FIRE above, BACKPACK on top', () => {
   assert.equal(ORB_SIZE, 56);
   assert.equal(ORB_GAP, 10);
   const slots = rightColumnHomeSlots(14);
-  assert.deepEqual(slots.fire, { right: 14, bottom: 14 });
-  assert.deepEqual(slots.jump, { right: 14, bottom: 80 });
+  assert.deepEqual(slots.jump, { right: 14, bottom: 14 });
+  assert.deepEqual(slots.fire, { right: 14, bottom: 80 });
   assert.deepEqual(slots.backpack, { right: 14, bottom: 146 });
   // A world with a bottom-right button row parks the column above it.
   const raised = rightColumnHomeSlots(80);
-  assert.deepEqual(raised.fire, { right: 14, bottom: 80 });
-  assert.deepEqual(raised.jump, { right: 14, bottom: 146 });
+  assert.deepEqual(raised.jump, { right: 14, bottom: 80 });
+  assert.deepEqual(raised.fire, { right: 14, bottom: 146 });
   assert.deepEqual(raised.backpack, { right: 14, bottom: 212 });
 });
 

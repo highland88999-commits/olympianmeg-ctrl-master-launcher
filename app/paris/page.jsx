@@ -207,7 +207,23 @@ export default function ParisPage() {
         </section>
       )}
       <div style={{ position: 'absolute', left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 104px)', zIndex: 6 }}>
-        <ControlsCore world="paris" accent={ACCENT} joystickBg={wrapUrl('joystickBase')} onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }} />
+        <ControlsCore world="paris" accent={ACCENT} joystickBg={wrapUrl('joystickBase')} onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }}>
+          {(!combat.combatOn || (transitState && transitState.canLift
+            && !(transitState.canBoard || transitState.canExit))) ? (<>
+          {!combat.combatOn && (
+            <OrbButton accent={ACCENT} art={wrapUrl('guillotineOrb')} size={72} href="/guillotine" ariaLabel="Play the guillotine game">
+              <OrbLabel>GUILLOTINE</OrbLabel>
+            </OrbButton>
+          )}
+          {transitState && transitState.canLift
+            && !(transitState.canBoard || transitState.canExit) && (
+            <OrbButton accent={ACCENT} art={wrapUrl('orbFace')} ariaLabel={transitState.liftLabel || 'Eiffel lift'}
+              onClick={() => { transitRef.current.action = 'lift'; }}>
+              <OrbLabel>LIFT</OrbLabel>
+            </OrbButton>
+          )}
+          </>) : null}
+        </ControlsCore>
       </div>
       {/* Mode column stands down in combat (mega-city pattern): the
           combat cluster anchored at bottom 162 spans up to ~378 and
@@ -235,9 +251,6 @@ export default function ParisPage() {
           ariaLabel={`Sky ${skyMode} — tap to cycle auto, day, night`} onClick={cycleSky}>
           <OrbLabel>{skyMode === 'auto' ? 'AUTO' : skyMode === 'day' ? 'DAY' : 'NIGHT'}</OrbLabel>
         </OrbButton>
-        <OrbButton accent={ACCENT} art={wrapUrl('guillotineOrb')} size={72} href="/guillotine" ariaLabel="Play the guillotine game">
-          <OrbLabel>GUILLOTINE</OrbLabel>
-        </OrbButton>
         <OrbButton accent={ACCENT} art={wrapUrl('orbFace')} href="/" ariaLabel="Leave Paris, return to hub">
           <OrbLabel>LEAVE</OrbLabel>
         </OrbButton>
@@ -249,15 +262,6 @@ export default function ParisPage() {
           style={{ position: 'absolute', left: 16,
             bottom: 'calc(env(safe-area-inset-bottom,0px) + 370px)', zIndex: 6 }}>
           <OrbLabel>{transitState.canExit ? 'EXIT' : 'BOARD'}</OrbLabel>
-        </OrbButton>
-      )}
-      {transitState && transitState.canLift
-        && !(transitState.canBoard || transitState.canExit) && (
-        <OrbButton accent={ACCENT} art={wrapUrl('orbFace')} ariaLabel={transitState.liftLabel || 'Eiffel lift'}
-          onClick={() => { transitRef.current.action = 'lift'; }}
-          style={{ position: 'absolute', left: 16,
-            bottom: 'calc(env(safe-area-inset-bottom,0px) + 370px)', zIndex: 6 }}>
-          <OrbLabel>LIFT</OrbLabel>
         </OrbButton>
       )}
       <HorseOrbs horse={horse} accent={ACCENT}

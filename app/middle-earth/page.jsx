@@ -3230,24 +3230,6 @@ export default function MiddleEarthPage() {
                 panel and never overlapping the HUD rows above it
                 or the action column. While mounted it becomes the
                 Dismount orb; walking away is NOT dismount. */}
-            {mountPrompt && !mounted && (
-              <OrbButton accent={GOLD}
-                onClick={() => { if (rideApiRef.current) rideApiRef.current.mountPrompted(); }}
-                ariaLabel={`Mount ${mountPrompt.name}`}
-                style={{ pointerEvents: 'auto' }}>
-                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🐎</span>
-                <OrbLabel>MOUNT</OrbLabel>
-              </OrbButton>
-            )}
-            {mounted && (
-              <OrbButton accent={GOLD}
-                onClick={() => { if (rideApiRef.current) rideApiRef.current.dismount(); }}
-                ariaLabel="Dismount"
-                style={{ pointerEvents: 'auto' }}>
-                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⬇</span>
-                <OrbLabel>OFF</OrbLabel>
-              </OrbButton>
-            )}
 
             {/* the one proximity prompt (chests / forge / lava
                 lake): one orb, dynamic label — the tap is the
@@ -3388,7 +3370,30 @@ export default function MiddleEarthPage() {
           {/* the move stick, parked bottom-left in thumb reach —
               never again bare in flow under the Map button */}
           <div style={styles.stickWrap}>
-            <ControlsCore world="middle-earth" onMove={onJoy} size={120} />
+            <ControlsCore world="middle-earth" onMove={onJoy} size={120} accent={GOLD}>
+              {((mountPrompt && !mounted) || mounted) && (
+                <>
+                  {mountPrompt && !mounted && (
+                    <OrbButton accent={GOLD}
+                      onClick={() => { if (rideApiRef.current) rideApiRef.current.mountPrompted(); }}
+                      ariaLabel={`Mount ${mountPrompt.name}`}
+                      style={{ pointerEvents: 'auto' }}>
+                      <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🐎</span>
+                      <OrbLabel>MOUNT</OrbLabel>
+                    </OrbButton>
+                  )}
+                  {mounted && (
+                    <OrbButton accent={GOLD}
+                      onClick={() => { if (rideApiRef.current) rideApiRef.current.dismount(); }}
+                      ariaLabel="Dismount"
+                      style={{ pointerEvents: 'auto' }}>
+                      <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⬇</span>
+                      <OrbLabel>OFF</OrbLabel>
+                    </OrbButton>
+                  )}
+                </>
+              )}
+            </ControlsCore>
           </div>
         </>
       )}

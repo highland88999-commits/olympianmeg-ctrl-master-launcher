@@ -404,7 +404,16 @@ export default function Earth4Page() {
             onJump={mode === "walk" ? () => worldRef.current && worldRef.current.jump() : undefined}
             hint="Drag to look · stick to move · FLY to soar"
             columnBottom={96}
-          />
+          >
+            <OrbButton accent={ACCENT} onClick={goToMyLocation} ariaLabel="Go to where I am">
+              <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>📍</span>
+              <OrbLabel>HERE</OrbLabel>
+            </OrbButton>
+            <OrbButton accent={ACCENT} onClick={goHome} ariaLabel="Go to Redwater">
+              <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🏠</span>
+              <OrbLabel>HOME</OrbLabel>
+            </OrbButton>
+          </ControlsCore>
 
           <div className="e4-btns">
             {mode === "fly" && (
@@ -480,14 +489,6 @@ export default function Earth4Page() {
             {terrain.esri ? "✓ Satellite detail" : "… Satellite detail loading"}
           </span>
         </span>
-        <OrbButton accent={ACCENT} onClick={goToMyLocation} ariaLabel="Go to where I am">
-          <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>📍</span>
-          <OrbLabel>HERE</OrbLabel>
-        </OrbButton>
-        <OrbButton accent={ACCENT} onClick={goHome} ariaLabel="Go to Redwater">
-          <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🏠</span>
-          <OrbLabel>HOME</OrbLabel>
-        </OrbButton>
       </div>
       {gpsMsg && <div className="e4-gpsmsg" role="status">{gpsMsg}</div>}
 

@@ -291,7 +291,6 @@ export default function SleighRidePage() {
             bg={undefined}
             href={undefined}
             onPointerDown={dismount}
-            style={{ position: 'absolute', right: 14, bottom: 'calc(168px + env(safe-area-inset-bottom))', zIndex: 7, pointerEvents: 'auto' }}
           >
             <OrbLabel>DISMOUNT</OrbLabel>
           </OrbButton>

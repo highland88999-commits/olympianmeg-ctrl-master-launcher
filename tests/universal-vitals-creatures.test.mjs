@@ -82,8 +82,10 @@ test('exact HUD layout: no overlaps phone sizes, columns even', async () => {
   }
   assert.equal(HUD_LEFT.directory.top - HUD_LEFT.message.top, 68);
   assert.equal(HUD_LEFT.character.top - HUD_LEFT.directory.top, 68);
-  assert.equal(HUD_RIGHT.jump.top - HUD_RIGHT.pack.top, 68);
-  assert.equal(HUD_RIGHT.attack.top - HUD_RIGHT.jump.top, 68);
+  assert.equal(HUD_RIGHT.attack.top - HUD_RIGHT.pack.top, 68);
+  // JUMP bottom-right; FIRE/RELOAD/SWAP rest between PACK and JUMP.
+  assert.equal(HUD_RIGHT.jump.bottom, 24);
+  assert.ok(HUD_RIGHT.fire.bottom > HUD_RIGHT.jump.bottom);
   assert.ok(HUD_RIGHT.reload.bottom > HUD_RIGHT.fire.bottom);
   assert.ok(HUD_RIGHT.swap.bottom > HUD_RIGHT.reload.bottom);
   assert.ok(HUD_RIGHT.aim.right > HUD_RIGHT.fire.right);

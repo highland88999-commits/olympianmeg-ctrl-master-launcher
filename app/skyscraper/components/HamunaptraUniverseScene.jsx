@@ -71,6 +71,7 @@ const GOLD_PILES = PYRAMIDS.flatMap((p, pi) => [0, 1, 2].map((i) => ({
   id: `gold-${pi}-${i}`, x: p.x + (i - 1) * 220, z: p.z + (i % 2 ? 140 : -160),
 })));
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
+import { useGrappleHost } from '../../../components/world/useGrappleHost.js';
 
 const SAND_COLOR = "#c2b280";
 const TORCH_COLOR = "#ff8800";
@@ -111,7 +112,7 @@ function applyTrueScaleUV(geometry, scaleX, scaleY) {
 }
 
 export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, persistPose = false } = {}) {
-    const { gl } = useThree();
+    const { gl, scene, camera } = useThree();
 
     // 🚀 GAME STATE
     const [wave, setWave] = useState(1);
@@ -219,6 +220,37 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
     if (walkerRef.current === null) {
         walkerRef.current = createWalker({ x: 0, z: 1000, yaw: 0, pitch: 0 });
     }
+    // UNIVERSAL GRAPPLE host adoption (Dec 21 2026): the
+    // /hamunaptra ControlsCore GRAPPLE orb drives this walker
+    // through the shared host (lib/world/grapple-host). Scene
+    // units run ~20x metres (see ranged-army note above), so
+    // unitScale 20 keeps the law's 200 m exact in-world
+    // (4000 units). Dormant on the Skyscraper plot mount,
+    // which passes no moveRef and has no orb of its own.
+    const grappleRef = useGrappleHost({
+        world: 'hamunaptra',
+        enabled: !!moveRef,
+        THREE, scene, camera, domElement: gl.domElement,
+        unitScale: 20,
+        eyeHeight: HAMUNAPTRA_EYE,
+        getWalker: () => {
+            const w = walkerRef.current;
+            return {
+                x: w.pos.x,
+                y: hamunaptraGroundHeight(w.pos.x, w.pos.z) + (w.jumpY || 0),
+                z: w.pos.z,
+            };
+        },
+        setWalker: (fw) => {
+            const w = walkerRef.current;
+            w.pos.x = fw.x; w.pos.z = fw.z;
+            w.jumpY = Math.max(0, fw.y - hamunaptraGroundHeight(fw.x, fw.z));
+            w.jumpV = 0;
+            w.grounded = w.jumpY <= 0;
+        },
+        groundYAt: hamunaptraGroundHeight,
+        collide: (x, z, y) => (y < 40 ? (pyramidSolidPush(x, z) || { x, z }) : { x, z }),
+    });
     const yawTarget = useRef(0);
     const pitchTarget = useRef(0);
     // The camera height eases toward the walker's eye height
@@ -454,8 +486,9 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
         const walker = walkerRef.current;
         walker.yaw = dampLookAngle(walker.yaw, yawTarget.current, dt);
         walker.pitch = dampLookAngle(walker.pitch, pitchTarget.current, dt);
-        const fwd = moveRef ? moveRef.current.y : 0;
-        const strafe = moveRef ? moveRef.current.x : 0;
+        const grappleOwns = !!(grappleRef.current && grappleRef.current.ownsWalker());
+        const fwd = grappleOwns ? 0 : (moveRef ? moveRef.current.y : 0);
+        const strafe = grappleOwns ? 0 : (moveRef ? moveRef.current.x : 0);
         const jump = jumpRef ? jumpRef.current === true : false;
         if (jumpRef) jumpRef.current = false;
         stepWalker(walker, { fwd, strafe, jump }, dt, {
@@ -498,6 +531,8 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
                 regenAccRef.current = 0;
             }
         }
+        // Grapple pull/perch (jumpY carries the height).
+        if (grappleRef.current) grappleRef.current.step(dt);
         const cam = walkerCamera(walker, { eye: HAMUNAPTRA_EYE, groundHeight: hamunaptraGroundHeight });
         camYRef.current += (cam.y - camYRef.current) * Math.min(1, dt * 10);
         if (Math.abs(cam.y - camYRef.current) < 0.01) camYRef.current = cam.y;

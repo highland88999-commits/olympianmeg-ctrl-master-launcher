@@ -774,7 +774,27 @@ export default function GhostRiderPage() {
       </div>
 
       {/* touch controls: left stick walks, right side drag looks */}
-      <ControlsCore world="ghost-rider" onMove={(x, y) => { inputRef.current.strafe = x; inputRef.current.fwd = y; }} />
+      <ControlsCore world="ghost-rider" onMove={(x, y) => { inputRef.current.strafe = x; inputRef.current.fwd = y; }}>
+        {((near && !dialogue && !battle) || (chainItem && wrapped && !battle && !dialogue)) && (
+          <>
+            {near && !dialogue && !battle && (
+              <OrbButton accent="#fb923c" onClick={startTalk}
+                ariaLabel="Talk to the Ghost Rider" title="Talk to the Ghost Rider">
+                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>💬</span>
+                <OrbLabel>TALK</OrbLabel>
+              </OrbButton>
+            )}
+            {chainItem && wrapped && !battle && !dialogue && (
+              <OrbButton accent="#f87171" onClick={onPullChain}
+                ariaLabel="Pull the Chain — send the wrapped soul to the Lake of Fire and to ash"
+                title="Pull the Chain — the wrapped soul goes to the Lake of Fire and to ash at the same moment">
+                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⛓️</span>
+                <OrbLabel>PULL</OrbLabel>
+              </OrbButton>
+            )}
+          </>
+        )}
+      </ControlsCore>
       {touchUI && (
         <div
             className="absolute bottom-0 right-0 z-10 h-[45%] w-[55%]"
@@ -832,27 +852,12 @@ export default function GhostRiderPage() {
         {/* Talk / battle / chain — one plain circle orb per deed, in
             a row, only where the deed lives. */}
         <div className="pointer-events-auto mt-3 flex flex-row items-center justify-center gap-3">
-          {near && !dialogue && !battle && (
-            <OrbButton accent="#fb923c" onClick={startTalk}
-              ariaLabel="Talk to the Ghost Rider" title="Talk to the Ghost Rider">
-              <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>💬</span>
-              <OrbLabel>TALK</OrbLabel>
-            </OrbButton>
-          )}
           {chainItem && !wrapped && !battle && !dialogue && (
             <OrbButton accent="#f87171" onClick={onFireChain}
               ariaLabel={`Fire the Chain — ${chainStatus(chainItem, nowTick).charges} charges left`}
               title={`Fire the Chain — ${chainStatus(chainItem, nowTick).charges} charges left — wraps the nearest soul within 20 m`}>
               <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🔥</span>
               <OrbLabel>FIRE</OrbLabel>
-            </OrbButton>
-          )}
-          {chainItem && wrapped && !battle && !dialogue && (
-            <OrbButton accent="#f87171" onClick={onPullChain}
-              ariaLabel="Pull the Chain — send the wrapped soul to the Lake of Fire and to ash"
-              title="Pull the Chain — the wrapped soul goes to the Lake of Fire and to ash at the same moment">
-              <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⛓️</span>
-              <OrbLabel>PULL</OrbLabel>
             </OrbButton>
           )}
         </div>

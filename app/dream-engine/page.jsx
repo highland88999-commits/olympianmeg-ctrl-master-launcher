@@ -124,11 +124,7 @@ export default function DreamEnginePage() {
         <div className="de-title">DREAM ENGINE</div>
         <div className="de-orbs">
           {phase === 'dreaming' && <>
-            <Orb label="WALK" glyph="👣" active={mode === 'walk'} onClick={() => setMode('walk')} />
-            <Orb label="ORBIT" glyph="◉" active={mode === 'orbit'} onClick={() => setMode('orbit')} />
             <Orb label="SOUND" glyph="♪" onClick={() => { const n = playSceneSounds(scene); setNote(n.length ? `Dream sounds: ${n.join(', ')}.` : 'No sounds in this dream yet.'); }} />
-            <Orb label="NEW" glyph="↺" onClick={newDream} />
-            <Orb label="WRAPS" glyph="◐" active={wrapCycle} onClick={() => { setWrapCycle((w) => !w); setNote(wrapCycle ? 'Wrap cycling off — every part keeps its first wrap.' : 'Wrap cycling on — each part blends to its next wrap on the dream-flow breath.'); }} />
           </>}
           <Orb label="INFO" glyph="i" active={showInfo} onClick={() => { setShowInfo((v) => !v); if (!showInfo) setTimeout(() => setShowInfo(false), USER_WORLD_INFO_FADE_MS); }} />
           
@@ -214,10 +210,18 @@ export default function DreamEnginePage() {
         </div>
       )}
 
-      {phase === 'dreaming' && mode === 'walk' && (
-        <div style={{ position: 'absolute', left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 104px)', zIndex: 12 }}>
-          <ControlsCore world="dream-engine" onMove={(x, y) => { rig.current.joyX = x; rig.current.joyY = -y; }} />
-        </div>
+      {/* WALK / ORBIT / NEW / WRAPS live inside the REALM orb panel
+          (Merlin, Dec 21 2026). The core stays mounted while dreaming
+          so WALK stays reachable from orbit; the joystick itself only
+          shows in walk mode (onMove off in orbit), as before. */}
+      {phase === 'dreaming' && (
+        <ControlsCore world="dream-engine" topOffsetPx={64}
+          onMove={mode === 'walk' ? (x, y) => { rig.current.joyX = x; rig.current.joyY = -y; } : undefined}>
+          <Orb label="WALK" glyph="👣" active={mode === 'walk'} onClick={() => setMode('walk')} />
+          <Orb label="ORBIT" glyph="◉" active={mode === 'orbit'} onClick={() => setMode('orbit')} />
+          <Orb label="NEW" glyph="↺" onClick={newDream} />
+          <Orb label="WRAPS" glyph="◐" active={wrapCycle} onClick={() => { setWrapCycle((w) => !w); setNote(wrapCycle ? 'Wrap cycling off — every part keeps its first wrap.' : 'Wrap cycling on — each part blends to its next wrap on the dream-flow breath.'); }} />
+        </ControlsCore>
       )}
 
       <style jsx>{`

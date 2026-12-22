@@ -34,6 +34,7 @@ import {
 import { HermesBackdrop, HermesPanelTexture } from '@/components/hermes-ui/HermesUi';
 import { RadarIcon, GridIcon, EyeIcon, PortalIcon, PinIcon } from '@/lib/hermes-icons';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import ControlsCore from '@/components/world/ControlsCore';
 import { makeMoonTexture } from '@/components/HubMoon';
 
 import {
@@ -1323,37 +1324,12 @@ export default function ErebusPage() {
           </div>
         </div>
         <div className="flex flex-col items-end gap-2 pointer-events-auto">
-          <div className="bg-black/80 backdrop-blur-sm px-4 py-2.5 rounded-lg border border-amber-400/40 text-amber-200 text-sm font-bold tracking-widest">
+          <div className="bg-black/80 backdrop-blur-sm px-4 py-2.5 rounded-lg border border-amber-400/40 text-amber-200 text-sm font-bold tracking-widest" style={{ marginRight: 76 }}>
             ◆ {bars}/{BARS_PER_UNIVERSE}
           </div>
           {/* in-world controls — plain circle orbs now, never
               rectangles (Merlin, Nov 16 — standing law). The bars
               tally above them is a readout, not a control. */}
-          <OrbButton accent="#67e8f9" active={autopilotOn}
-            onClick={() => {
-              sfxUi('erebus-ui-tap');
-              if (autopilotRef.current.active) stopAutopilot();
-              else {
-                autopilotRef.current.active = true;
-                autopilotRef.current.wpIndex = 0;
-                autopilotRef.current.dwellUntil = 0;
-                setHudTick((n) => n + 1);
-              }
-            }}
-            aria-pressed={autopilotOn}
-            ariaLabel="Toggle autopilot tour">
-            <RadarIcon size={16} />
-            <OrbLabel>AUTO</OrbLabel>
-          </OrbButton>
-          <OrbButton accent="#67e8f9" onClick={() => { sfxUi('erebus-ui-tap'); returnToAtlas(); }} ariaLabel="Atlas">
-            <GridIcon size={16} />
-            <OrbLabel>ATLAS</OrbLabel>
-          </OrbButton>
-          {/* the ONE portal button — lives under ATLAS, same size (72), plain circle orb (Merlin, Nov 16 ~04:26) */}
-          <OrbButton accent="#67e8f9" size={72} onClick={openJump} ariaLabel="Portal — jump to another universe">
-            <PortalIcon size={18} />
-            <OrbLabel>PORTAL</OrbLabel>
-          </OrbButton>
         </div>
       </div>
 
@@ -1414,6 +1390,37 @@ export default function ErebusPage() {
           </div>
         </div>
       )}
+
+      {/* AUTO / ATLAS / PORTAL live inside the REALM orb panel
+          (Merlin, Dec 21 2026). No onMove: the two-zone steer +
+          thrust touch controls are flight semantics the walk
+          joystick cannot replace equivalently, so they stay. */}
+      <ControlsCore world="erebus" accent="#67e8f9">
+        <OrbButton accent="#67e8f9" active={autopilotOn}
+          onClick={() => {
+            sfxUi('erebus-ui-tap');
+            if (autopilotRef.current.active) stopAutopilot();
+            else {
+              autopilotRef.current.active = true;
+              autopilotRef.current.wpIndex = 0;
+              autopilotRef.current.dwellUntil = 0;
+              setHudTick((n) => n + 1);
+            }
+          }}
+          aria-pressed={autopilotOn}
+          ariaLabel="Toggle autopilot tour">
+          <RadarIcon size={16} />
+          <OrbLabel>AUTO</OrbLabel>
+        </OrbButton>
+        <OrbButton accent="#67e8f9" onClick={() => { sfxUi('erebus-ui-tap'); returnToAtlas(); }} ariaLabel="Atlas">
+          <GridIcon size={16} />
+          <OrbLabel>ATLAS</OrbLabel>
+        </OrbButton>
+        <OrbButton accent="#67e8f9" size={72} onClick={openJump} ariaLabel="Portal — jump to another universe">
+          <PortalIcon size={18} />
+          <OrbLabel>PORTAL</OrbLabel>
+        </OrbButton>
+      </ControlsCore>
 
       <TouchControls inputRef={inputRef} autopilotRef={autopilotRef} visible={touchUI} />
 

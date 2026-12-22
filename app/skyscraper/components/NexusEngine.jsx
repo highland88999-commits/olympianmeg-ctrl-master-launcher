@@ -16,9 +16,13 @@ import GuidanceArrow from './GuidanceArrow';
 // step (full swipe = 180 degrees, 20/s finger tracking, 0.8/s
 // ease-back) replaces the bespoke document touch/mouse look.
 import { dragLookStep, dampDragLook, recenterLookOffset } from '@/lib/world/controls-core';
+import { useGrappleHost } from '@/components/world/useGrappleHost';
 // STABLE CAMERA LAW (Dec 21): user-owned persistent look, camera-
 // relative movement, 1st/3rd + Enyo ADS — kills ricochet spin.
-import { createCameraState, dragCamera, dampCamera, cameraRelativeMove, turnHeadingToward, cameraPose, deoverlapLabels, ADS_FOV } from '@/lib/world/camera-law';
+import { createCameraState, dragCamera, dampCamera, cameraRelativeMove, turnHeadingToward, cameraPose, deoverlapLabels, seedCameraLook, ADS_FOV } from '@/lib/world/camera-law';
+// FACING LAW (Dec 22): measured GLB facing — model forward ==
+// heading, backpack on the back, peers included. No exceptions.
+import { modelYawOffset, peerHostYaw, BACKPACK_LOCAL, gaitLeanRotationX } from '@/lib/world/facing-law';
 import { flameCutsceneAt, hearthFor, flameOrbCentre } from '@/lib/skyscraper/eternal-flame-cutscene';
 import { stickTargets, stepVelocity, steerYaw, isWallHitName, walkStep, WALK_SPEED, BACKPEDAL_FACTOR, stepJump, JUMP_VELOCITY, createJumpStreak, pressJumpStreak, landJumpStreak, jumpStreakBrokenByPause, chaseCameraOffset, stepJumpCameraFollow, cameraGroundFloorY, WALK_ACCEL, BIKE_ACCEL, BIKE_BRAKE, BIKE_MAX_SPEED } from '@/lib/skyscraper/movement';
 import { SUPER_SPEED_RESPAWN_MS } from '@/lib/powerups/superspeed';
@@ -487,13 +491,12 @@ export default function NexusEngine({
     const velocity = useRef(new THREE.Vector3(0, 0, 0));
     const bikeSteer = useRef(0);
     
-    // Shared drag-look state (Moon pattern): the drag moves a look
-    // TARGET; the frame loop eases the live angle toward it at
-    // 20/s; on release the target eases back to the drag-start
-    // heading at 0.8/s. Driving keeps its own look-aside offset
-    // (forward = zero), applied after the driving lookAt.
-    const lookDragRef = useRef(null); // { x, y } while a look drag is live
-    const lookAnchorRef = useRef({ yaw: 0, pitch: 0 });
+    // Drag-look state: on foot the drag moves the persistent
+    // camera target (camera-law) and release NEVER recenters.
+    // Driving keeps its own look-aside offset (forward = zero,
+    // centre-forward ease-back on release — driving only),
+    // applied after the driving lookAt.
+    const lookDragRef = useRef(null); // { id, x, y } while a look drag is live
     const lookRecenterRef = useRef(false);
     const lookMovedRef = useRef(false);
     const driveLookTargetRef = useRef({ yaw: 0, pitch: 0 });
@@ -515,14 +518,13 @@ export default function NexusEngine({
     const prevPlayerPosRef = useRef(null);
     const portalCooldownRef = useRef(0);
     const baseFovRef = useRef(null);
-    // Walking heading law: heading turns to movement, camera
-    // eases behind it; swipe-look is a temporary offset only.
+    // Walking heading law: heading turns to movement; the
+    // camera is user-owned and never chases the heading
+    // (camera-law — no ricochet, no snap-back on foot).
     const headingRef = useRef(0);
     const walkAnchorRef = useRef({ anchorHeading: null, anchorRel: null });
     const walkVelRef = useRef({ x: 0, z: 0 });
     const walkModeRef = useRef('idle');
-    const lookOffsetTargetRef = useRef({ yaw: 0, pitch: 0 });
-    const lookOffsetCurrentRef = useRef({ yaw: 0, pitch: 0 });
     // Stable camera: persistent user-owned yaw/pitch (never
     // recentered on foot), ADS blend, body-opacity throttle.
     const camTargetRef = useRef(createCameraState());
@@ -557,6 +559,32 @@ export default function NexusEngine({
     const prevFloorRef = useRef(currentFloor);
     const animStateRef = useRef(animState);
     animStateRef.current = animState;
+    // UNIVERSAL GRAPPLE host adoption (Dec 21 2026): the
+    // ControlsCore GRAPPLE orb drives the tower walker through
+    // the shared host (lib/world/grapple-host) — 200 m exact,
+    // dual tethers, kinetic pull, perch. FREE_ROAM on floor 0
+    // only: never in the elevator, tunnel, interiors or flame
+    // cutscene. playerPos.y is eye height; the host walks feet.
+    const grappleGateRef = useRef({});
+    grappleGateRef.current = { currentFloor, hasEntered, flameCutscene, isDead };
+    const grappleRef = useGrappleHost({
+        world: 'skyscraper',
+        THREE, scene, camera, domElement: gl.domElement,
+        eyeHeight: 1.7,
+        getWalker: () => ({
+            x: playerPos.current.x, y: playerPos.current.y - 1.7, z: playerPos.current.z,
+        }),
+        setWalker: (w) => { playerPos.current.set(w.x, w.y + 1.7, w.z); },
+        groundYAt: () => (playerPos.current.y > -200 ? 0 : -480),
+        canUse: () => {
+            const g = grappleGateRef.current;
+            if (animStateRef.current !== 'FREE_ROAM') return '🪝 Not right now.';
+            if (g.currentFloor !== 0) return '🪝 Not indoors — the plaza and city only.';
+            if (!g.hasEntered || g.isDead) return '🪝 Not right now.';
+            if (g.flameCutscene) return '🪝 Not during the flame cutscene.';
+            return true;
+        },
+    });
     const wasDriving = useRef(false);
     const elevatorStartedAt = useRef(0); // ELEVATOR_MOVING ride clock
     const elevatorFromFloor = useRef(0); // floor the ride started on
@@ -718,18 +746,14 @@ export default function NexusEngine({
         if (isDead) { playerPos.current.set(0, -548.3, 0); camera.position.set(0, -548.3, 3); }
     }, [isDead, camera]);
 
-    // Shared drag-look (Moon pattern, Dec 2, 2026): pointer
-    // handlers on the canvas — one handler serves touch drag and
-    // desktop mouse drag alike. The drag moves the look TARGET
-    // (dragLookStep: full swipe = 180 degrees); the frame loop
-    // eases the live angle toward it at 20/s (dampDragLook); on
-    // release the target eases back to the drag-start heading at
-    // 0.8/s (recenterLookOffset). A tap never starts the
-    // ease-back. The fixed joystick (ControlsCore) owns movement
-    // now — the old floating stick and its document touch
-    // handlers are gone. In DRIVING the drag looks aside from
-    // straight-forward (the joystick steers); the offset eases
-    // back to forward.
+    // Drag-look: pointer handlers on the canvas — one handler
+    // serves touch drag and desktop mouse drag alike. On foot
+    // the drag moves the persistent camera target (camera-law:
+    // full swipe = 180 degrees, release NEVER recenters — the
+    // look stays where the user put it, while moving, firing
+    // and ADS). In DRIVING the drag looks aside from
+    // straight-forward (the joystick steers); that offset alone
+    // eases back to forward on release (driving law).
     useEffect(() => {
         if (!hasEntered || isDead) return undefined;
         const el = gl.domElement;
@@ -739,7 +763,6 @@ export default function NexusEngine({
             // it, and a second canvas finger never hijacks it.
             if (lookDragRef.current) return;
             e.preventDefault();
-            lookAnchorRef.current = { yaw: targetEuler.current.y, pitch: targetEuler.current.x };
             lookRecenterRef.current = false;
             lookMovedRef.current = false;
             lookDragRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
@@ -800,6 +823,11 @@ export default function NexusEngine({
             playerPos.current.set(0, 0, 10);
             targetEuler.current.set(0, 0, 0, 'YXZ');
             currentEuler.current.set(0, 0, 0, 'YXZ');
+            // Seed the persistent look with the step-out view —
+            // no swing back to the pre-portal yaw (slingshot).
+            camTargetRef.current = seedCameraLook(camTargetRef.current, 0, 0);
+            camCurrentRef.current = seedCameraLook(camCurrentRef.current, 0, 0);
+            headingRef.current = 0;
         }
     }, [currentFloor, animState]);
 
@@ -816,6 +844,7 @@ export default function NexusEngine({
             if (animState === 'PULLING_IN' || animState === 'PUSHING_OUT') {
                 pullStartedAt.current = Date.now();
             }
+            if (animState !== 'FREE_ROAM' && grappleRef.current) grappleRef.current.release();
             prevAnimStateRef.current = animState;
         }
         if (animState === 'UI_ACTIVE') elevatorFromFloor.current = currentFloor;
@@ -851,7 +880,10 @@ export default function NexusEngine({
                     p.mesh.position.y - FIGURE_PROC_SIZE.y / 2,
                     p.mesh.position.z
                 );
-                host.rotation.y = p.mesh.rotation.y;
+                // Facing law: the handle faces +Z in host space,
+                // so the host takes heading + π — bare heading
+                // walked every peer backwards (Dec 22 verdict).
+                host.rotation.y = peerHostYaw(p.mesh.rotation.y, p.charId);
                 p.mesh.visible = !handle.isReady();
                 if (handle.isReady()) handle.update('idle', dt, state.clock.elapsedTime, {});
             } else {
@@ -964,6 +996,11 @@ export default function NexusEngine({
                 || Date.now() - pullStartedAt.current > PULL_TIMEOUT_MS) {
                 camera.position.copy(targetCamPos);
                 currentEuler.current.copy(targetEuler.current);
+                // The push-out view becomes the persistent look:
+                // FREE_ROAM continues from here, never swings
+                // back to a stale yaw (slingshot kill).
+                camTargetRef.current = seedCameraLook(camTargetRef.current, targetEuler.current.y, targetEuler.current.x);
+                camCurrentRef.current = seedCameraLook(camCurrentRef.current, targetEuler.current.y, targetEuler.current.x);
                 setAnimState('FREE_ROAM');
             }
         } else if (animState === 'ELEVATOR_MOVING' || animState === 'ELEVATOR_SKIP') {
@@ -978,8 +1015,11 @@ export default function NexusEngine({
                 targetEuler.current.set(0, pose.yaw, 0, 'YXZ');
                 currentEuler.current.set(0, pose.yaw, 0, 'YXZ');
                 headingRef.current = pose.yaw;
-                lookOffsetTargetRef.current = { yaw: 0, pitch: 0 };
-                lookOffsetCurrentRef.current = { yaw: 0, pitch: 0 };
+                // Seed the persistent look to the arrival view:
+                // without this the first FREE_ROAM frame swung
+                // the camera back to the pre-ride yaw (slingshot).
+                camTargetRef.current = seedCameraLook(camTargetRef.current, pose.yaw, 0);
+                camCurrentRef.current = seedCameraLook(camCurrentRef.current, pose.yaw, 0);
                 targetCamPos.set(pose.camera[0], pose.camera[1], pose.camera[2]);
                 setAnimState('PUSHING_OUT');
             }
@@ -1061,9 +1101,9 @@ export default function NexusEngine({
         // Yield camera controls exclusively to Floor 4 (The 99 Level Ascent)
         if (currentFloor === 4) return;
 
-        // Shared look (see the canvas handlers above): ease the live
-        // angle toward the drag target at 20/s; after a drag-look,
-        // ease the target back to the drag-start heading at 0.8/s.
+        // Persistent look (see the canvas handlers above): ease
+        // the live angle toward the user's drag target. Nothing
+        // eases it back on release — on foot it stays put.
         if (animState === 'FREE_ROAM') {
             // Stable camera: ease toward the user's persistent
             // look target, shortest arc. Heading never feeds
@@ -1519,8 +1559,11 @@ export default function NexusEngine({
                 
                 tempEuler.setFromQuaternion(qRef.current, 'YXZ');
                 headingRef.current = tempEuler.y;
-                lookOffsetTargetRef.current = { yaw: 0, pitch: 0 };
-                lookOffsetCurrentRef.current = { yaw: 0, pitch: 0 };
+                // Seed the persistent look to the bike's forward
+                // (where the user was looking while driving) —
+                // no swing back to the pre-ride on-foot yaw.
+                camTargetRef.current = seedCameraLook(camTargetRef.current, tempEuler.y, 0);
+                camCurrentRef.current = seedCameraLook(camCurrentRef.current, tempEuler.y, 0);
                 currentEuler.current.set(0, tempEuler.y, 0, 'YXZ');
                 targetEuler.current.copy(currentEuler.current);
 
@@ -1539,7 +1582,8 @@ export default function NexusEngine({
             // Backpedal setting: stick down retreats facing
             // camera forward. Turn & run stays the default.
             const camYaw = camCurrentRef.current.yaw;
-            const move = flameCutscene ? null : cameraRelativeMove(camYaw, joy, {
+            const grappleOwns = !!(grappleRef.current && grappleRef.current.ownsWalker());
+            const move = (flameCutscene || grappleOwns) ? null : cameraRelativeMove(camYaw, joy, {
                 speed: WALK_SPEED * speedMult, ads: !!aiming,
             });
             let targetVx = 0, targetVz = 0;
@@ -1662,6 +1706,10 @@ export default function NexusEngine({
                 playerPos.current.y = 0; 
             }
 
+            // Grapple pull/perch overrides the ground lerp above
+            // (floor 0 only; interiors keep their strict bounds).
+            if (currentFloor === 0 && grappleRef.current) grappleRef.current.step(dt);
+
             // Portal plane law: walk forward through a hall
             // portal's exact plane — boom, that world. Centre
             // portal z=-20 (god/world/assigned floors), room
@@ -1724,7 +1772,9 @@ export default function NexusEngine({
                 });
                 if (gaitGroupRef.current) {
                     gaitGroupRef.current.position.y = pose.bob;
-                    gaitGroupRef.current.rotation.x = pose.lean;
+                    // Lean INTO the forward (-Z): rotation.x
+                    // positive tips the top toward the backpack.
+                    gaitGroupRef.current.rotation.x = gaitLeanRotationX(pose.lean);
                     gaitGroupRef.current.rotation.z = Math.max(-0.45, Math.min(0.45, pose.roll + (strikeRollRef.current || 0)));
                     gaitGroupRef.current.scale.set(1, pose.squash, 1);
                 }
@@ -1869,11 +1919,11 @@ export default function NexusEngine({
                 { ...camCurrentRef.current, viewMode },
                 { adsBlend: adsBlendRef.current, hopY: jumpCamFollowRef.current });
             targetCamPos.set(pose.position.x, pose.position.y, pose.position.z);
-            if (camera.position.distanceToSquared(targetCamPos) > 900 || viewMode === 'first') {
-                camera.position.copy(targetCamPos);
-            } else {
-                camera.position.lerp(targetCamPos, 1 - Math.exp(-14 * dt));
-            }
+            // Ride the orbit pose directly (dampCamera already
+            // smooths the yaw). Lerping POSITION toward the pose
+            // cut the chord through the player on a fast drag —
+            // the slingshot swing-through. No chord, no swing.
+            camera.position.copy(targetCamPos);
             if (currentFloor === 0 && !isGhostMode && viewMode !== 'first') applySkyscraperCollision(camera);
             if (currentFloor !== 0 && viewMode !== 'first') {
                 camera.position.x = Math.max(-27, Math.min(27, camera.position.x));
@@ -2129,19 +2179,26 @@ export default function NexusEngine({
                      <group ref={nativeAvatarRef}>
                          <mesh geometry={avatarGeo} material={avatarMat} position={[0, 1, 0]} />
                      </group>
-                     {/* Model faces +Z natively; pi yaw turns it
-                         to walk FORWARDS (-Z heading) so the user
-                         sees the backpack, never the face. */}
-                     {/* Facing law: back to camera, walks forward.
-                         Luke's GLB natives the opposite way — his
-                         yaw flips so he never faces the user. */}
-                     <group ref={selfModelGroupRef} rotation={[0, walkerCharacterId === 'q014-luke-skywalker' ? 0 : Math.PI, 0]}>
+                     {/* FACING LAW (lib/world/facing-law.js,
+                         measured Dec 22): every roster GLB
+                         natives +X; the embodiment handle faces
+                         +Z in host space; modelYawOffset (π)
+                         turns it to walk FORWARDS (-Z heading)
+                         so the user sees the backpack, never
+                         the face. No per-character exceptions —
+                         Luke measured +X like everyone else;
+                         his old yaw-0 exception WAS the
+                         backwards walk, backpack on chest. */}
+                     <group ref={selfModelGroupRef} rotation={[0, modelYawOffset(walkerCharacterId), 0]}>
                          <primitive object={selfHost} />
                      </group>
-                     {/* THE BACKPACK on the character's back — the
-                         user sees it at all times (third-person
-                         law): shell, flap, straps, glow trim. */}
-                     <group ref={backpackGroupRef} position={[0, 1.30, 0.24]}>
+                     {/* THE BACKPACK on the character's back
+                         (BACKPACK_LOCAL: +Z heading space,
+                         opposite the face) — the user sees it
+                         at all times (third-person law): shell,
+                         flap, straps, glow trim. Opaque while
+                         the body is semi-transparent. */}
+                     <group ref={backpackGroupRef} position={[BACKPACK_LOCAL.x, BACKPACK_LOCAL.y, BACKPACK_LOCAL.z]}>
                          <mesh><boxGeometry args={[0.42, 0.54, 0.18]} /><meshStandardMaterial color="#14202e" roughness={0.55} metalness={0.25} /></mesh>
                          {/* Backpack display = sellable ad panel
                              (Merlin Dec 21), wearer opt-in only.

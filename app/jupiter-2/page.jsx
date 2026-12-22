@@ -9,6 +9,7 @@ import { LIGHTNING_MONSTER_MODELS, DEMOBAT_MODEL_ID, modelUrlFor } from "@/lib/j
 import { prefetchHawkins } from "@/lib/hawkins/loader";
 import { preloadGlb } from "@/app/hollow-earth/model-loader";
 import OrbButton, { OrbLabel } from "@/components/world/OrbButton";
+import ControlsCore from "@/components/world/ControlsCore";
 import { texturePath } from "@/lib/textures/catalog";
 import { jupiter2PanelSurface } from "@/lib/jupiter2/wraps";
 import { useOrbDock } from "@/components/world/useOrbDock";
@@ -340,6 +341,21 @@ export default function Jupiter2Page() {
             <span style={{ fontSize: 15 }}>JUMP</span>
           </OrbButton>
         )}
+        {/* LIVE / WALK / ORBIT live inside the REALM orb panel
+            (Merlin, Dec 21 2026). No onMove: the scene carries its
+            own fixed stick + combat orbs, left as-is. Inside the
+            stage so the fullscreen stage never covers the core. */}
+        <ControlsCore world="jupiter-2" accent={ACCENT}>
+        <OrbButton fn="live-time" active={liveTime} onClick={() => { resumeLiveTime(); sfxUi("jupiter2-ui-tap"); }} aria-pressed={liveTime} ariaLabel="Follow real time">
+          <IcSun /><OrbLabel>LIVE</OrbLabel>
+        </OrbButton>
+        <OrbButton fn="walk" active={mode === "walk"} onClick={() => toggleMode("walk")} aria-pressed={mode === "walk"} ariaLabel={mode === "walk" ? "Walking" : "Walk"}>
+          <IcRoute /><OrbLabel>WALK</OrbLabel>
+        </OrbButton>
+        <OrbButton fn="orbit" active={mode === "orbit"} onClick={() => toggleMode("orbit")} aria-pressed={mode === "orbit"} ariaLabel={mode === "orbit" ? "Orbiting" : "Orbit"}>
+          <IcCloudRain /><OrbLabel>ORBIT</OrbLabel>
+        </OrbButton>
+        </ControlsCore>
         {selected && (
           <div className="panel" role="dialog" aria-label={selected.name} style={{ padding: 0 }}>
             {/* Creature art (Merlin, Nov 16 — the J2 layout): one
@@ -386,15 +402,6 @@ export default function Jupiter2Page() {
             </OrbButton>
           );
         })}
-        <OrbButton fn="live-time" active={liveTime} onClick={() => { resumeLiveTime(); sfxUi("jupiter2-ui-tap"); }} aria-pressed={liveTime} ariaLabel="Follow real time">
-          <IcSun /><OrbLabel>LIVE</OrbLabel>
-        </OrbButton>
-        <OrbButton fn="walk" active={mode === "walk"} onClick={() => toggleMode("walk")} aria-pressed={mode === "walk"} ariaLabel={mode === "walk" ? "Walking" : "Walk"}>
-          <IcRoute /><OrbLabel>WALK</OrbLabel>
-        </OrbButton>
-        <OrbButton fn="orbit" active={mode === "orbit"} onClick={() => toggleMode("orbit")} aria-pressed={mode === "orbit"} ariaLabel={mode === "orbit" ? "Orbiting" : "Orbit"}>
-          <IcCloudRain /><OrbLabel>ORBIT</OrbLabel>
-        </OrbButton>
       </div>
 
       <section className="world" aria-label="World profile">

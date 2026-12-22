@@ -503,21 +503,22 @@ export default function TrainingGroundPage() {
       )}
       {/* controls: joystick left, strike orbs right */}
       <div style={{ position: 'absolute', left: '1rem', bottom: 'max(1.5rem, env(safe-area-inset-bottom))' }}>
-        <ControlsCore world="training-ground" onMove={(x, y) => { joyRef.current.strafe = x; joyRef.current.fwd = y; }} size={120} />
+        <ControlsCore world="training-ground" accent={GOLD} onMove={(x, y) => { joyRef.current.strafe = x; joyRef.current.fwd = y; }} size={120}>
+          <OrbButton accent={GOLD} size={56} onClick={() => apiRef.current && apiRef.current.strike('blade')}
+            ariaLabel="Strike the nearest dummy">
+            <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>⚔️</span>
+            <OrbLabel>STRIKE</OrbLabel>
+          </OrbButton>
+          {hud && hud.hasDino && (
+            <OrbButton accent={GOLD} size={56} onClick={() => apiRef.current && apiRef.current.strike('dino')}
+              ariaLabel="Dino strike the nearest dummy">
+              <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>🦕</span>
+              <OrbLabel>DINO</OrbLabel>
+            </OrbButton>
+          )}
+        </ControlsCore>
       </div>
       <div style={{ position: 'absolute', right: '1rem', bottom: 'max(1.5rem, env(safe-area-inset-bottom))', display: 'flex', flexDirection: 'column', gap: '0.75rem', alignItems: 'center' }}>
-        <OrbButton accent={GOLD} size={56} onClick={() => apiRef.current && apiRef.current.strike('blade')}
-          ariaLabel="Strike the nearest dummy">
-          <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>⚔️</span>
-          <OrbLabel>STRIKE</OrbLabel>
-        </OrbButton>
-        {hud && hud.hasDino && (
-          <OrbButton accent={GOLD} size={56} onClick={() => apiRef.current && apiRef.current.strike('dino')}
-            ariaLabel="Dino strike the nearest dummy">
-            <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>🦕</span>
-            <OrbLabel>DINO</OrbLabel>
-          </OrbButton>
-        )}
         <OrbButton accent={GOLD} size={56} active={!!(hud && hud.strikerOn)} onClick={() => apiRef.current && apiRef.current.toggleStriker()}
           ariaLabel={hud && hud.strikerOn ? 'Rest the practice striker' : 'Wake the practice striker'}>
           <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>🥊</span>

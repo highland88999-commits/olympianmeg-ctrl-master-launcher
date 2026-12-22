@@ -21,6 +21,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import ControlsCore from '@/components/world/ControlsCore';
 import { REALM_INFO_FADE_MS } from '@/components/useRealmInfoFade';
 import { guardCanvasContext } from '@/lib/scene-context-guard';
 import { isOrbTouch } from '@/lib/blade-runner/look';
@@ -770,7 +771,7 @@ export default function PerfectStormPage() {
         <div className="absolute right-4 top-4 z-30">
           
         </div>
-        <div className="absolute right-4 top-[80px] z-30">
+        <div className="absolute right-[76px] top-4 z-30">
           <OrbButton
             fn="info"
             ariaLabel={infoOpen ? 'Hide Perfect Storm info' : 'Show Perfect Storm info'}
@@ -849,17 +850,6 @@ export default function PerfectStormPage() {
               {(onBoat || phase === 'heli') && (
                 <>
                   <OrbButton
-                    fn="brake"
-                    ariaLabel={phase === 'heli' ? 'Power down — settle' : 'Throttle down'}
-                    accent={ACCENT}
-                    size={60}
-                    onClick={() => {
-                      inputRef.current.throttleDelta -= 0.2;
-                    }}
-                  >
-                    <OrbLabel>SLOW</OrbLabel>
-                  </OrbButton>
-                  <OrbButton
                     fn="gas"
                     ariaLabel={phase === 'heli' ? 'Power up — climb and drive' : 'Throttle up'}
                     accent={ACCENT}
@@ -921,6 +911,28 @@ export default function PerfectStormPage() {
                 })}
             </div>
           </div>
+        )}
+
+        {/* Universal controls core (Dec 21 2026): SLOW lives inside
+            the REALM orb panel while on the boat / in the heli (the
+            phases SLOW exists in). No core joystick: the floating-
+            origin steer stick above stays — it is phase-gated
+            vehicle steering, not a walk stick, so the fixed core
+            stick is not an equivalent replacement. */}
+        {(onBoat || phase === 'heli') && (
+          <ControlsCore world="perfect-storm" accent={ACCENT}>
+            <OrbButton
+              fn="brake"
+              ariaLabel={phase === 'heli' ? 'Power down — settle' : 'Throttle down'}
+              accent={ACCENT}
+              size={60}
+              onClick={() => {
+                inputRef.current.throttleDelta -= 0.2;
+              }}
+            >
+              <OrbLabel>SLOW</OrbLabel>
+            </OrbButton>
+          </ControlsCore>
         )}
       </div>
     </main>

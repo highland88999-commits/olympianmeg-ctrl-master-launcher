@@ -21,6 +21,7 @@ import {
 } from './cgi.js';
 import { createPlayer, updatePlayer } from '@/lib/gta/player.js';
 import { createVehicle, updateVehicle, enterVehicle, exitVehicle, nearestVehicle, VEHICLE_TYPES } from '@/lib/gta/vehicle.js';
+import { createVehicleEntryDriver } from '@/lib/world/vehicle-entry-host.js';
 import { createWanted, commitCrime, updateWanted, updateCop, checkBusted, resetWanted } from '@/lib/gta/wanted.js';
 import { createMission, updateMission, startMission, currentObjective, MISSION_STATE, BABEL_MISSIONS } from '@/lib/gta/missions.js';
 import { createInput } from '@/lib/gta/input.js';
@@ -258,6 +259,28 @@ export function createGTAScene(canvas, opts = {}) {
   // Player — spawn on the plaza, facing the tower
   const spawn = findClearSpot(0, 80, district.colliders, 2);
   const player = createPlayer(spawn.x, spawn.z);
+  // DOOR CUTSCENE adoption (Merlin Dec 21 2026, every realm):
+  // E at a car runs the universal entry law (stop, reach, grab
+  // handle, pull, other arm opens, sit driver seat; exit exact
+  // reverse) via lib/world/vehicle-entry-host. E again SKIPs.
+  // inVehicle flips only when the cutscene completes.
+  const entry = createVehicleEntryDriver({
+    THREE,
+    onEvent: (e) => {
+      if (e.type === 'entry_phase') {
+        onEvent({ type: 'entry_phase', phase: e.phase, label: e.label, exiting: e.exiting });
+      } else if (e.type === 'entered') {
+        enterVehicle(player, e.vehicle);
+        commitCrime(wanted, 'stealCar', performance.now() / 1000);
+        onEvent({ type: 'enter_vehicle', wanted: wanted.stars });
+      } else if (e.type === 'exited') {
+        const stand = { x: player.x, z: player.z, heading: player.heading };
+        exitVehicle(player);
+        player.x = stand.x; player.z = stand.z; player.heading = stand.heading;
+        onEvent({ type: 'exit_vehicle' });
+      }
+    },
+  });
   const playerMesh = new THREE.Mesh(
     new THREE.CapsuleGeometry(0.5, 1.0, 4, 8),
     new THREE.MeshStandardMaterial({ color: 0xd4a24e, roughness: 0.6 })
@@ -427,21 +450,21 @@ export function createGTAScene(canvas, opts = {}) {
     if (babelClouds) babelClouds.position.set(player.x, 0, player.z);
     if (babelSun) { babelSun.position.x += player.x; babelSun.position.z += player.z; }
 
-    // E: enter/exit vehicle, or open the vault door
-    if (inp.action) {
+    // E: enter/exit vehicle (door cutscene; E again SKIPs), or
+    // open the vault door
+    if (inp.action && entry.active()) {
+      entry.skip();
+      inp.action = false;
+      input.keys['KeyE'] = false;
+    } else if (inp.action) {
       if (player.inVehicle) {
-        exitVehicle(player);
-        onEvent({ type: 'exit_vehicle' });
+        entry.startExit(player.inVehicle, vehicleMeshes.get(player.inVehicle));
       } else if (nearVaultDoor()) {
         // The vault door — routes to the real Miles' vault page
         onEvent({ type: 'vault_enter' });
       } else {
         const v = nearestVehicle(player.x, player.z, vehicles);
-        if (v) {
-          enterVehicle(player, v);
-          commitCrime(wanted, 'stealCar', now / 1000);
-          onEvent({ type: 'enter_vehicle', wanted: wanted.stars });
-        }
+        if (v) entry.startEnter(v, vehicleMeshes.get(v));
       }
       inp.action = false;
       input.keys['KeyE'] = false;
@@ -450,7 +473,9 @@ export function createGTAScene(canvas, opts = {}) {
     // Vault prompt hint (on foot, near door)
     const vaultNear = !player.inVehicle && nearVaultDoor();
 
-    if (player.inVehicle) {
+    if (entry.active()) {
+      // Door cutscene poses the player below; no walk/drive.
+    } else if (player.inVehicle) {
       const v = player.inVehicle;
       const res = updateVehicle(v, inp, activeColliders, dt);
       player.x = v.x; player.z = v.z;
@@ -478,18 +503,21 @@ export function createGTAScene(canvas, opts = {}) {
         player.inVehicle ? player.inVehicle.heading : player.heading, dt);
     }
 
+    const entryOwned = entry.step(dt, player, camera);
     // Player mesh (hidden whenever the embodied character stands in)
     playerMesh.position.set(player.x, player.y + 1.0, player.z);
     playerMesh.rotation.y = player.heading;
     playerMesh.visible = !walker.update(player, dt, now / 1000, {});
 
-    // Camera follow
-    const targetX = player.x, targetZ = player.z;
-    const px = targetX - Math.sin(camYaw) * Math.cos(camPitch) * camDist;
-    const pz = targetZ - Math.cos(camYaw) * Math.cos(camPitch) * camDist;
-    const py = 2 + Math.sin(camPitch) * camDist;
-    camera.position.lerp(new THREE.Vector3(px, py, pz), 0.15);
-    camera.lookAt(targetX, 1.5, targetZ);
+    // Camera follow (the door cutscene frames the door side)
+    if (!entryOwned) {
+      const targetX = player.x, targetZ = player.z;
+      const px = targetX - Math.sin(camYaw) * Math.cos(camPitch) * camDist;
+      const pz = targetZ - Math.cos(camYaw) * Math.cos(camPitch) * camDist;
+      const py = 2 + Math.sin(camPitch) * camDist;
+      camera.position.lerp(new THREE.Vector3(px, py, pz), 0.15);
+      camera.lookAt(targetX, 1.5, targetZ);
+    }
 
     // Wanted + cops
     const seen = cops.some(c => {
@@ -522,6 +550,7 @@ export function createGTAScene(canvas, opts = {}) {
     if (checkBusted(cops.filter((_, i) => i < wanted.stars), player.x, player.z, pSpeed, dt, bustTimer)) {
       // Respawn on the plaza, clear wanted
       player.x = 0; player.z = 80;
+      entry.cancel();
       if (player.inVehicle) exitVehicle(player);
       resetWanted(wanted);
       money = Math.max(0, money - 50);
@@ -602,6 +631,7 @@ export function createGTAScene(canvas, opts = {}) {
     getPose() { return { x: player.x, y: 0, z: player.z, yaw: camYaw, pitch: 0 }; },
     setPose(pose) {
       if (!pose || !Number.isFinite(pose.x) || !Number.isFinite(pose.z)) return;
+      entry.cancel();
       if (player.inVehicle) exitVehicle(player);
       player.x = pose.x; player.z = pose.z; player.y = 0;
       player.vx = 0; player.vz = 0;

@@ -29,6 +29,7 @@ import { useBackpack, updateBackpack } from '@/lib/backpack/store';
 import { addItem, removeItem, countItem } from '@/lib/backpack/backpack';
 import { materialById, materialItemFor, MARS_MINE_MATERIAL_IDS } from '@/lib/economy/materials';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import ControlsCore from '@/components/world/ControlsCore';
 import Jupiter1BuildPanel from '@/components/jupiter1/Jupiter1BuildPanel';
 import { texturePath } from '@/lib/textures/catalog';
 import { REALM_INFO_FADE_MS } from '@/components/useRealmInfoFade';
@@ -405,7 +406,10 @@ export default function Jupiter1Page() {
           and HUB below are unchanged. Bottom 150 keeps the HUB orb
           clear of the up-thrust ▲ orb — the cross-link round's
           bottom:96 let HUB sit on top of ▲ (42 px overlap). */}
-      <div style={{ position: 'absolute', right: 12, bottom: 150, zIndex: 7, display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center' }}>
+      {/* MARS 2 / PORT / BUILD / HUB live inside the REALM orb panel
+          (Merlin, Dec 21 2026). No onMove: the scene's own fly stick
+          + thrust orbs are flight semantics, left as-is. */}
+      <ControlsCore world="jupiter-1" accent="#e07840">
         <OrbButton fn="portal" accent="#e07840" size={64} onClick={() => router.push('/mars-2')} ariaLabel="Go to Mars 2">
           <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>♂</span>
           <OrbLabel>MARS 2</OrbLabel>
@@ -422,7 +426,7 @@ export default function Jupiter1Page() {
           <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⌂</span>
           <OrbLabel>HUB</OrbLabel>
         </OrbButton>
-      </div>
+      </ControlsCore>
 
       {/* Plain-English notice line — top, below the title, and only
           when build mode is off (when build mode is on, the panel

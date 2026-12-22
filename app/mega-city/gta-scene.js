@@ -16,6 +16,7 @@ import {
 } from '@/lib/gta/city-cgi.js';
 import { createPlayer, updatePlayer } from '@/lib/gta/player.js';
 import { createVehicle, updateVehicle, enterVehicle, exitVehicle, nearestVehicle, VEHICLE_TYPES } from '@/lib/gta/vehicle.js';
+import { createVehicleEntryDriver } from '@/lib/world/vehicle-entry-host.js';
 import { createWanted, commitCrime, updateWanted, updateCop, checkBusted, resetWanted } from '@/lib/gta/wanted.js';
 import { createMission, updateMission, startMission, currentObjective, MISSION_STATE, MEGA_CITY_MISSIONS } from '@/lib/gta/missions.js';
 import { createInput } from '@/lib/gta/input.js';
@@ -398,6 +399,28 @@ export function createGTAScene(canvas, opts = {}) {
   // Player
   const spawn = findClearSpot(0, 50, cityData.colliders, 2);
   const player = createPlayer(spawn.x, spawn.z);
+  // DOOR CUTSCENE adoption (Merlin Dec 21 2026, every realm):
+  // E at a car runs the universal entry law (stop, reach, grab
+  // handle, pull, other arm opens, sit driver seat; exit exact
+  // reverse) via lib/world/vehicle-entry-host. E again SKIPs.
+  // inVehicle flips only when the cutscene completes.
+  const entry = createVehicleEntryDriver({
+    THREE,
+    onEvent: (e) => {
+      if (e.type === 'entry_phase') {
+        onEvent({ type: 'entry_phase', phase: e.phase, label: e.label, exiting: e.exiting });
+      } else if (e.type === 'entered') {
+        enterVehicle(player, e.vehicle);
+        commitCrime(wanted, 'stealCar', performance.now() / 1000);
+        onEvent({ type: 'enter_vehicle', wanted: wanted.stars });
+      } else if (e.type === 'exited') {
+        const stand = { x: player.x, z: player.z, heading: player.heading };
+        exitVehicle(player);
+        player.x = stand.x; player.z = stand.z; player.heading = stand.heading;
+        onEvent({ type: 'exit_vehicle' });
+      }
+    },
+  });
   player.subway = null; // null | { mode: 'platform', station } | { mode: 'riding' }
   const playerMesh = new THREE.Mesh(
     new THREE.CapsuleGeometry(0.5, 1.0, 4, 8),
@@ -670,8 +693,13 @@ export function createGTAScene(canvas, opts = {}) {
     const subStatus = subwayStatus(subway);
     let sw = player.subway;
 
-    // E: subway first, then vehicles (edge trigger)
-    if (inp.action) {
+    // E: subway first, then vehicles (edge trigger). During a
+    // door cutscene E is SKIP.
+    if (inp.action && entry.active()) {
+      entry.skip();
+      inp.action = false;
+      input.keys['KeyE'] = false;
+    } else if (inp.action) {
       if (sw && sw.mode === 'riding') {
         if (subway.mode === 'dwell') {
           const si = subway.station;
@@ -697,8 +725,7 @@ export function createGTAScene(canvas, opts = {}) {
           }
         }
       } else if (player.inVehicle) {
-        exitVehicle(player);
-        onEvent({ type: 'exit_vehicle' });
+        entry.startExit(player.inVehicle, vehicleMeshes.get(player.inVehicle));
       } else {
         const near = nearestStationEntrance(player.x, player.z, SUBWAY_STATIONS);
         if (near.dist < 9) {
@@ -707,11 +734,7 @@ export function createGTAScene(canvas, opts = {}) {
           onEvent({ type: 'subway_enter', station: near.station.name });
         } else {
           const v = nearestVehicle(player.x, player.z, vehicles);
-          if (v) {
-            enterVehicle(player, v);
-            commitCrime(wanted, 'stealCar', now / 1000);
-            onEvent({ type: 'enter_vehicle', wanted: wanted.stars });
-          }
+          if (v) entry.startEnter(v, vehicleMeshes.get(v));
         }
       }
       inp.action = false;
@@ -721,7 +744,9 @@ export function createGTAScene(canvas, opts = {}) {
     sw = player.subway;
     const underground = !!(sw && (sw.mode === 'platform' || sw.mode === 'riding'));
 
-    if (sw && sw.mode === 'riding') {
+    if (entry.active()) {
+      // Door cutscene poses the player below; no walk/drive.
+    } else if (sw && sw.mode === 'riding') {
       // Ride the train: stick to the lead car
       player.x = _sv.x; player.z = _sv.z; player.y = TUNNEL_Y;
     } else if (sw && sw.mode === 'platform') {
@@ -778,14 +803,17 @@ export function createGTAScene(canvas, opts = {}) {
           speed: Math.hypot(player.vx, player.vz) }, dt);
       else horseFig.visible = false;
     }
+    const entryOwned = entry.step(dt, player, camera);
     const embShowing = walker.update(player, dt, now / 1000,
       { hidden: ridingTrain || horseMounted });
     playerMesh.visible = !ridingTrain && (horseMounted || !embShowing);
     playerMesh.position.set(player.x, player.y + (horseMounted ? 2.35 : 1.0), player.z);
     playerMesh.rotation.y = player.heading;
 
-    // Camera follow
-    if (sw && sw.mode === 'riding') {
+    // Camera follow (the door cutscene frames the door side)
+    if (entryOwned) {
+      // entry.step already posed the camera
+    } else if (sw && sw.mode === 'riding') {
       // In-train view: glide through the bored tunnel with the train
       const fx = Math.sin(_sv.heading), fz = Math.cos(_sv.heading);
       camera.position.lerp(
@@ -870,6 +898,7 @@ export function createGTAScene(canvas, opts = {}) {
       // Respawn at station, clear wanted
       const st = SUBWAY_STATIONS[1];
       player.x = st.x + 10; player.z = st.z + 10;
+      entry.cancel();
       if (player.inVehicle) exitVehicle(player);
       resetWanted(wanted);
       money = Math.max(0, money - 50);
@@ -954,6 +983,7 @@ export function createGTAScene(canvas, opts = {}) {
     getPose() { return { x: player.x, y: 0, z: player.z, yaw: camYaw, pitch: 0 }; },
     setPose(pose) {
       if (!pose || !Number.isFinite(pose.x) || !Number.isFinite(pose.z)) return;
+      entry.cancel();
       if (player.inVehicle) exitVehicle(player);
       player.subway = null;
       player.x = pose.x; player.z = pose.z; player.y = 0;

@@ -270,7 +270,16 @@ export default function DiyuPage() {
       </div>
 
       {/* touch controls: left stick walks, right side drag looks */}
-      <ControlsCore world="diyu" onMove={(x, y) => { inputRef.current.strafe = x; inputRef.current.fwd = y; }} />
+      <ControlsCore world="diyu" onMove={(x, y) => { inputRef.current.strafe = x; inputRef.current.fwd = y; }}>
+        {region === 'The Wheel of Rebirth' && (
+          <OrbButton accent="#c4b5fd" onClick={rideWheel} disabled={wheelBusy}
+            ariaLabel="Ride the Wheel of Rebirth — return to the world above"
+            title="Ride the Wheel of Rebirth — return to the world above">
+            <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>☸</span>
+            <OrbLabel>WHEEL</OrbLabel>
+          </OrbButton>
+        )}
+      </ControlsCore>
       {touchUI && (
         <div
             className="absolute bottom-0 right-0 z-10 h-[45%] w-[55%]"
@@ -305,16 +314,6 @@ export default function DiyuPage() {
             ? 'Left stick to walk · drag the right side to look around · walk through a glowing arch to travel · step onto the dark Anti-Life disc to fall through'
             : 'WASD or arrows to walk · drag to look around · Shift to run · walk through a glowing arch to travel · step onto the dark Anti-Life disc to fall through'}
         </p>
-        {region === 'The Wheel of Rebirth' && (
-          <div className="pointer-events-auto mt-3 flex flex-col items-center gap-2">
-            <OrbButton accent="#c4b5fd" onClick={rideWheel} disabled={wheelBusy}
-              ariaLabel="Ride the Wheel of Rebirth — return to the world above"
-              title="Ride the Wheel of Rebirth — return to the world above">
-              <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>☸</span>
-              <OrbLabel>WHEEL</OrbLabel>
-            </OrbButton>
-          </div>
-        )}
         {wheelNotice && (
           <p className="mt-3 max-w-md rounded-full bg-black/55 px-4 py-2 text-xs text-stone-200">
             {wheelNotice}

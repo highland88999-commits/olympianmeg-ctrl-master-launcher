@@ -560,7 +560,11 @@ export default function NewEarthPage() {
             onJump={mode === "walk" ? () => worldRef.current && worldRef.current.jump() : undefined}
             hint="Drag to look · stick to move · FLY to soar"
             columnBottom={96}
-          />
+          >
+            <OrbButton accent={ACCENT} active={tour.active} onClick={toggleTour} ariaLabel="Guided tour">
+              <Glyph>{IC.tour}</Glyph><OrbLabel>TOUR</OrbLabel>
+            </OrbButton>
+          </ControlsCore>
 
           <div className="ne-btns">
             {mode === "fly" && (
@@ -578,9 +582,6 @@ export default function NewEarthPage() {
             <div className="ne-btnrow">
               <OrbButton accent={ACCENT} active={mode === "fly"} onClick={toggleFly} ariaLabel="Toggle fly">
                 <Glyph>{mode === "fly" ? IC.walk : IC.fly}</Glyph><OrbLabel>{mode === "fly" ? "WALK" : "FLY"}</OrbLabel>
-              </OrbButton>
-              <OrbButton accent={ACCENT} active={tour.active} onClick={toggleTour} ariaLabel="Guided tour">
-                <Glyph>{IC.tour}</Glyph><OrbLabel>TOUR</OrbLabel>
               </OrbButton>
               <OrbButton accent={ACCENT} onClick={toggleMute} ariaLabel={muted ? "Unmute sound" : "Mute sound"}>
                 <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>{muted ? "🔇" : "🔊"}</span>

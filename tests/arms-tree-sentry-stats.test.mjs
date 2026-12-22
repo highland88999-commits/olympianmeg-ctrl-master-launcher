@@ -26,5 +26,9 @@ test('Hermes floor ads Betty/Muse both sides portal click, Luke back',()=>{
  assert.match(a,/olympus:ad-portal/); assert.match(a,/backTex \|\| tex/);
  assert.match(read('app/skyscraper/components/TowerHall.jsx'),/frontAd=\{BETTY_SLOT\} backAd=\{MUSE_SLOT\}/);
  assert.match(read('app/skyscraper/page.jsx'),/olympus:ad-portal/);
- assert.match(read('app/skyscraper/components/NexusEngine.jsx'),/q014-luke-skywalker' \? 0 : Math\.PI/);
+ // Facing law (Dec 22, measured): Luke natives +X like the whole
+ // roster — the old yaw-0 exception walked him backwards with the
+ // backpack on his chest. Model yaw comes from facing-law now.
+ assert.match(read('app/skyscraper/components/NexusEngine.jsx'),/modelYawOffset\(walkerCharacterId\)/);
+ assert.doesNotMatch(read('app/skyscraper/components/NexusEngine.jsx'),/q014-luke-skywalker' \? 0/);
 });

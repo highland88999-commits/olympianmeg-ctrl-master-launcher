@@ -193,7 +193,37 @@ export default function NewYorkCityPage() {
       )}
       <div style={{ position: 'absolute', left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 104px)', zIndex: 6 }}>
         <ControlsCore world="new-york-city" accent={ACCENT} joystickBg="/textures/nyc/nyc-joystick-face.jpg"
-          onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }} />
+          onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }}>
+          {!combat.combatOn && (
+            <OrbButton accent={ACCENT} art={ORB_ART.liberty} href="/statue-of-liberty" ariaLabel="Visit Lady Liberty exhibit">
+              <OrbLabel>LIBERTY</OrbLabel>
+            </OrbButton>
+          )}
+          {transitState?.vehicle?.cutscene ? (
+            <OrbButton accent={ACCENT} active ariaLabel="Skip vehicle entry"
+              onClick={() => { transitRef.current.action = 'skip-cutscene'; }}>
+              <OrbLabel>SKIP</OrbLabel>
+            </OrbButton>
+          ) : transitState?.vehicle?.driving ? (
+            <OrbButton accent={ACCENT} active ariaLabel="Exit car"
+              onClick={() => { transitRef.current.action = 'exit-car'; }}>
+              <OrbLabel>EXIT CAR</OrbLabel>
+            </OrbButton>
+          ) : (
+            <>
+              {transitState?.vehicle?.near && (
+                <OrbButton accent={ACCENT} art={ORB_ART.vehicleGrab} active ariaLabel="Grab or hijack nearest car"
+                  onClick={() => { transitRef.current.action = 'grab'; }}>
+                  <OrbLabel>GRAB CAR</OrbLabel>
+                </OrbButton>
+              )}
+              <OrbButton accent={ACCENT} art={ORB_ART.vehicleGrab} active={spawnOpen} ariaLabel="Spawn vehicle list"
+                onClick={() => setSpawnOpen((v) => !v)}>
+                <OrbLabel>VEHICLE</OrbLabel>
+              </OrbButton>
+            </>
+          )}
+        </ControlsCore>
       </div>
       {/* Mode column stands down in combat (mega-city pattern): the
           combat cluster anchored at bottom 162 spans up to ~378 and
@@ -217,9 +247,6 @@ export default function NewYorkCityPage() {
             </OrbButton>
           </>
         )}
-        <OrbButton accent={ACCENT} art={ORB_ART.liberty} href="/statue-of-liberty" ariaLabel="Visit Lady Liberty exhibit">
-          <OrbLabel>LIBERTY</OrbLabel>
-        </OrbButton>
         <OrbButton accent={ACCENT} href="/" ariaLabel="Leave New York, return to hub">
           <OrbLabel>LEAVE</OrbLabel>
         </OrbButton>
@@ -247,34 +274,6 @@ export default function NewYorkCityPage() {
             ? ` · ${transitState.vehicle.speedKmh} km/h` : ''}
         </div>
       )}
-      <div style={{ position: 'absolute', left: 16,
-        bottom: 'calc(env(safe-area-inset-bottom,0px) + 372px)', zIndex: 6,
-        display: 'flex', gap: 12 }}>
-        {transitState?.vehicle?.cutscene ? (
-          <OrbButton accent={ACCENT} active ariaLabel="Skip vehicle entry"
-            onClick={() => { transitRef.current.action = 'skip-cutscene'; }}>
-            <OrbLabel>SKIP</OrbLabel>
-          </OrbButton>
-        ) : transitState?.vehicle?.driving ? (
-          <OrbButton accent={ACCENT} active ariaLabel="Exit car"
-            onClick={() => { transitRef.current.action = 'exit-car'; }}>
-            <OrbLabel>EXIT CAR</OrbLabel>
-          </OrbButton>
-        ) : (
-          <>
-            {transitState?.vehicle?.near && (
-              <OrbButton accent={ACCENT} art={ORB_ART.vehicleGrab} active ariaLabel="Grab or hijack nearest car"
-                onClick={() => { transitRef.current.action = 'grab'; }}>
-                <OrbLabel>GRAB CAR</OrbLabel>
-              </OrbButton>
-            )}
-            <OrbButton accent={ACCENT} art={ORB_ART.vehicleGrab} active={spawnOpen} ariaLabel="Spawn vehicle list"
-              onClick={() => setSpawnOpen((v) => !v)}>
-              <OrbLabel>VEHICLE</OrbLabel>
-            </OrbButton>
-          </>
-        )}
-      </div>
       {spawnOpen && !transitState?.vehicle?.driving && (
         <div style={{ position: 'absolute', left: 16,
           bottom: 'calc(env(safe-area-inset-bottom,0px) + 440px)', zIndex: 6,

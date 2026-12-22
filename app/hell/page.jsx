@@ -578,7 +578,40 @@ export default function HellPage() {
       </div>
 
       {/* touch controls: left stick walks, right side drag looks */}
-      <ControlsCore world="hell" onMove={(x, y) => { inputRef.current.strafe = x; inputRef.current.fwd = y; }} />
+      <ControlsCore world="hell" onMove={(x, y) => { inputRef.current.strafe = x; inputRef.current.fwd = y; }}>
+        {((chainItem && wrapped) || region === 'The Lake of Fire' || (ferryZone && !guiding) || (guidable && !guiding)) && (
+          <>
+            {chainItem && wrapped && (
+              <OrbButton accent="#f87171" onClick={onPullChain}
+                ariaLabel="Pull the Chain — send the wrapped shade to the Lake of Fire and to ash" title="Pull the Chain — the wrapped shade goes to the Lake of Fire and to ash at the same moment">
+                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⛓️</span>
+                <OrbLabel>PULL</OrbLabel>
+              </OrbButton>
+            )}
+            {region === 'The Lake of Fire' && (
+              <OrbButton accent="#fb923c" onClick={castSoul} disabled={busy === 'forge'}
+                ariaLabel={`Cast a soul into the fire — ${forgeRateText()}`} title={`Cast a soul into the fire — ${forgeRateText()}`}>
+                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🔥</span>
+                <OrbLabel>FORGE</OrbLabel>
+              </OrbButton>
+            )}
+            {ferryZone && !guiding && (
+              <OrbButton accent="#fcd34d" onClick={ferryCross} disabled={busy === 'ferry'}
+                ariaLabel={`Call Charon — cross for ${FERRY_FARE_GOLD} gold`} title={`Call Charon — cross for ${FERRY_FARE_GOLD} gold`}>
+                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⛴</span>
+                <OrbLabel>FERRY</OrbLabel>
+              </OrbButton>
+            )}
+            {guidable && !guiding && (
+              <OrbButton accent="#c4b5fd" onClick={startGuide}
+                ariaLabel="Guide this soul to rest" title="Guide this soul to rest">
+                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🕯</span>
+                <OrbLabel>GUIDE</OrbLabel>
+              </OrbButton>
+            )}
+          </>
+        )}
+      </ControlsCore>
       {touchUI && (
         <div
             className="absolute bottom-0 right-0 z-10 h-[45%] w-[55%]"
@@ -631,34 +664,6 @@ export default function HellPage() {
                 ariaLabel={`Fire the Chain — ${chainStatus(chainItem, nowTick).charges} charges left`} title={`Fire the Chain — ${chainStatus(chainItem, nowTick).charges} charges left — wraps the nearest shade within 20 m`}>
                 <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🔥</span>
                 <OrbLabel>FIRE</OrbLabel>
-              </OrbButton>
-            )}
-            {chainItem && wrapped && (
-              <OrbButton accent="#f87171" onClick={onPullChain}
-                ariaLabel="Pull the Chain — send the wrapped shade to the Lake of Fire and to ash" title="Pull the Chain — the wrapped shade goes to the Lake of Fire and to ash at the same moment">
-                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⛓️</span>
-                <OrbLabel>PULL</OrbLabel>
-              </OrbButton>
-            )}
-            {region === 'The Lake of Fire' && (
-              <OrbButton accent="#fb923c" onClick={castSoul} disabled={busy === 'forge'}
-                ariaLabel={`Cast a soul into the fire — ${forgeRateText()}`} title={`Cast a soul into the fire — ${forgeRateText()}`}>
-                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🔥</span>
-                <OrbLabel>FORGE</OrbLabel>
-              </OrbButton>
-            )}
-            {ferryZone && !guiding && (
-              <OrbButton accent="#fcd34d" onClick={ferryCross} disabled={busy === 'ferry'}
-                ariaLabel={`Call Charon — cross for ${FERRY_FARE_GOLD} gold`} title={`Call Charon — cross for ${FERRY_FARE_GOLD} gold`}>
-                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⛴</span>
-                <OrbLabel>FERRY</OrbLabel>
-              </OrbButton>
-            )}
-            {guidable && !guiding && (
-              <OrbButton accent="#c4b5fd" onClick={startGuide}
-                ariaLabel="Guide this soul to rest" title="Guide this soul to rest">
-                <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🕯</span>
-                <OrbLabel>GUIDE</OrbLabel>
               </OrbButton>
             )}
             {guiding && (

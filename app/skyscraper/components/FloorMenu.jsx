@@ -22,8 +22,6 @@ export default function FloorMenu({ animState, setAnimState, currentFloor, setCu
                 <div role="status" style={{ background: 'rgba(0,15,30,0.9)', border: '1px solid #00ffff', borderRadius: 999, padding: '7px 16px', color: '#00ffff', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap' }}>
                     ELEVATOR · {currentFloor === 0 ? 'GROUND' : `FLOOR ${currentFloor}`}
                 </div>
-                <OrbButton fn="skip" accent="#ffaa00" size={64} ariaLabel="Skip elevator ride, arrive now"
-                    onClick={() => setAnimState('ELEVATOR_SKIP')}><OrbLabel>SKIP</OrbLabel></OrbButton>
             </div>
         );
     }
@@ -33,8 +31,6 @@ export default function FloorMenu({ animState, setAnimState, currentFloor, setCu
                 <div role="status" style={{ background: 'rgba(0,15,30,0.9)', border: '1px solid #00ffff', borderRadius: 999, padding: '7px 16px', color: '#00ffff', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap' }}>
                     ELEVATOR · PRESSING THE BUTTON
                 </div>
-                <OrbButton fn="skip" accent="#ffaa00" size={64} ariaLabel="Skip elevator scene, open destination menu"
-                    onClick={() => setAnimState('PULLING_IN')}><OrbLabel>SKIP</OrbLabel></OrbButton>
             </div>
         );
     }

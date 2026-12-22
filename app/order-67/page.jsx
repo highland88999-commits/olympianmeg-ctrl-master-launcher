@@ -15,6 +15,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { BackButton } from '@/components/ui';
+import ControlsCore from '@/components/world/ControlsCore';
 import { CrownIcon, DoorIcon, PortalIcon, PhoneOffIcon, MicIcon, ArrowUpIcon } from '@/lib/hermes-icons';
 import { supabase } from '@/lib/supabase';
 import { createThroneRoom } from './throne-room';
@@ -815,14 +816,8 @@ export default function Order67Page() {
           <Orb label={muted ? 'UNMUTE' : 'MUTE'} active={muted} onClick={toggleMute}>
             <MicIcon size={20} className={muted ? 'text-amber-300' : 'text-cyan-200'} />
           </Orb>
-          <Orb label="SPEAKER" active={speakerOn} onClick={toggleSpeaker}>
-            <span aria-hidden="true" className="text-base">{speakerOn ? '🔊' : '🔇'}</span>
-          </Orb>
           <Orb label={camOff ? 'CAM ON' : 'CAM OFF'} active={camOff} onClick={toggleCamera}>
             <span aria-hidden="true" className="text-base">{camOff ? '🚫' : '🎥'}</span>
-          </Orb>
-          <Orb label="FLIP" onClick={switchCamera}>
-            <span aria-hidden="true" className="text-base">🔄</span>
           </Orb>
           <Orb
             label={phase === 'solo' ? 'End demo' : 'HANG UP'}
@@ -832,6 +827,21 @@ export default function Order67Page() {
             <PhoneOffIcon size={20} className="text-red-300" />
           </Orb>
         </div>
+      )}
+
+      {/* Universal controls core (Dec 21 2026): SPEAKER / FLIP live
+          inside the REALM orb panel while a call (or solo demo) is
+          live. No joystick — the throne room has no walk stick.
+          topOffsetPx clears the slim mid-call header. */}
+      {(inCall || phase === 'solo') && (
+        <ControlsCore world="order-67" accent="#67e8f9" topOffsetPx={64}>
+          <Orb label="SPEAKER" active={speakerOn} onClick={toggleSpeaker}>
+            <span aria-hidden="true" className="text-base">{speakerOn ? '🔊' : '🔇'}</span>
+          </Orb>
+          <Orb label="FLIP" onClick={switchCamera}>
+            <span aria-hidden="true" className="text-base">🔄</span>
+          </Orb>
+        </ControlsCore>
       )}
 
       {/* bottom panel: realm backdrop picker (idle only; mid-call it

@@ -24,6 +24,7 @@ import * as THREE from 'three';
 import { guardCanvasContext } from '../../lib/scene-context-guard.js';
 import { vitalsNow, vitalsDamage, vitalsRespawn } from '../../lib/vitals/bridge.js';
 import { dragLookStep, recenterLookOffset } from '../../lib/world/controls-core.js';
+import { createGrappleHost } from '../../lib/world/grapple-host.js';
 import {
   DUMMY_COUNT,
   DUMMY_HP,
@@ -691,6 +692,7 @@ export function createCamelotScene(canvas, options = {}) {
   handSword.group.position.set(0.34, -0.42, -0.72);
   handSword.group.rotation.set(0.5, 0.15, -0.35);
   handSword.group.visible = false;
+  handSword.group.userData.grappleSkip = true; // viewmodel is never a grapple target
   camera.add(handSword.group);
   let swingAt = -1e9;
 
@@ -707,6 +709,32 @@ export function createCamelotScene(canvas, options = {}) {
   let nearNpcId = null;
   let disposed = false;
   let rafId = 0;
+  // UNIVERSAL GRAPPLE host adoption (Dec 21 2026): the
+  // ControlsCore GRAPPLE orb drives Camelot through the shared
+  // host (lib/world/grapple-host) — 200 m exact, dual tethers,
+  // kinetic pull, perch on towers. Never during the ceremony.
+  const grapple = createGrappleHost({
+    world: 'excalibur',
+    THREE, scene, camera, domElement: canvas,
+    eyeHeight: EYE_Y,
+    getWalker: () => ({ x: player.x, y: player.y, z: player.z }),
+    setWalker: (w) => { player.x = w.x; player.z = w.z; player.y = w.y; player.vy = 0; },
+    groundYAt: () => 0,
+    collide: (x, z, y) => {
+      if (y >= 2) return { x, z };
+      let px = x; let pz = z;
+      for (const sol of solids) {
+        const dx = px - sol.x; const dz = pz - sol.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 0.001 && d < sol.r + 0.45) {
+          px = sol.x + (dx / d) * (sol.r + 0.45);
+          pz = sol.z + (dz / d) * (sol.r + 0.45);
+        }
+      }
+      return { x: px, z: pz };
+    },
+    canUse: () => (ceremony ? '🪝 Not during the ceremony.' : true),
+  });
   const clock = new THREE.Clock();
 
   function forwardVec() {
@@ -1090,8 +1118,9 @@ export function createCamelotScene(canvas, options = {}) {
     // Movement: joystick (true analog) + WASD fallback. Heading
     // eases toward travel direction while pushed, so the stick
     // steers; look offset eases back to heading on release.
-    let strafe = !ceremony && moveRef.current ? moveRef.current.x || 0 : 0;
-    let fwd = !ceremony && moveRef.current ? moveRef.current.y || 0 : 0;
+    const grappleOwns = grapple.ownsWalker();
+    let strafe = !ceremony && !grappleOwns && moveRef.current ? moveRef.current.x || 0 : 0;
+    let fwd = !ceremony && !grappleOwns && moveRef.current ? moveRef.current.y || 0 : 0;
     if (keys.has('w') || keys.has('arrowup')) fwd += 1;
     if (keys.has('s') || keys.has('arrowdown')) fwd -= 1;
     if (keys.has('a') || keys.has('arrowleft')) strafe -= 1;
@@ -1134,6 +1163,9 @@ export function createCamelotScene(canvas, options = {}) {
         player.z = s.z + (dz / d) * (s.r + 0.45);
       }
     }
+
+    // Grapple pull/perch overrides jump gravity above.
+    grapple.step(dt);
 
     if (!ceremony) {
       camera.position.set(player.x, EYE_Y + player.y, player.z);
@@ -1337,6 +1369,7 @@ export function createCamelotScene(canvas, options = {}) {
      *  stone stands empty — never double-starts, never traps. */
     startCeremony(kind = 'full') {
       if (ceremony || !swordInStone) return false;
+      grapple.release();
       // Approach start: where the traveller stands, clamped to
       // 9 m from the stone so the walk-up always reads as a walk.
       const dx = player.x - STONE_POS.x;
@@ -1381,6 +1414,7 @@ export function createCamelotScene(canvas, options = {}) {
       return { x: player.x, z: player.z, yaw: player.yaw, hp: vitalsNow().hp };
     },
     dispose() {
+      grapple.dispose();
       disposed = true;
       cancelAnimationFrame(rafId);
       contextGuard.dispose();

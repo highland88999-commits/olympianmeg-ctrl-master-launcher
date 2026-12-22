@@ -2171,9 +2171,6 @@ export default function HollowEarthPage() {
       <div style={{ position: 'absolute', top: 'max(0.75rem, env(safe-area-inset-top))', left: '1rem', right: '4.75rem', display: 'flex', flexDirection: 'column', gap: 8, pointerEvents: 'none' }}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {/* Leave — Back to hub (Merlin, Nov 16 WS1 D-M3; destination held, hub / is the plain default). */}
-          <OrbButton href="/" fn="back-to-hub" size={44} accent={GOLD} ariaLabel="Back to hub" title="Back to hub" style={{ pointerEvents: 'auto' }}>
-            <OrbLabel>HUB</OrbLabel>
-          </OrbButton>
           {/* No health/shield pill: the root VitalsHud shows the
               universal pools everywhere (Dec 21 2026). */}
           <span style={{ background: 'rgba(0,0,0,0.55)', borderRadius: 999, padding: '0.3rem 0.8rem', color: '#fff', fontSize: 14 }}>
@@ -2203,11 +2200,6 @@ export default function HollowEarthPage() {
               44: the TRADE label measures 36 px and the 44 px
               orb only shows 32 px of it, so it read "TRAD" beside
               the sanctuary pill (Nov 24 dive round). */}
-          {hud.inBase && orbHud && (
-            <OrbButton fn="trade" size={56} accent={GOLD} onClick={() => setTradeOpen(true)} ariaLabel="Open elemental trade" style={{ pointerEvents: 'auto' }}>
-              <OrbLabel>TRADE</OrbLabel>
-            </OrbButton>
-          )}
         </div>
         {hud.sense && (
           <div style={{ alignSelf: 'flex-start', background: 'rgba(0,0,0,0.55)', borderRadius: 999, padding: '0.3rem 0.8rem', color: '#ffe14d', fontSize: 13 }}>
@@ -2251,20 +2243,6 @@ export default function HollowEarthPage() {
           The SUMMON / DISMOUNT labels wear J2's own 8 px face
           (Jupiter2Scene) so DISMOUNT's 8 letters fit the 56 px
           circle. */}
-      {mountPrompt && !mounted && !speederDriving && (
-        <OrbButton fn="mount" accent={GOLD} onClick={() => { if (rideApiRef.current) rideApiRef.current.mountPrompted(); }}
-          ariaLabel={`Mount ${mountPrompt.name}`}
-          style={MOUNT_SLOT}>
-          <OrbLabel>MOUNT</OrbLabel>
-        </OrbButton>
-      )}
-      {mounted && (
-        <OrbButton fn="dismount" accent={GOLD} onClick={() => { if (rideApiRef.current) rideApiRef.current.dismount(); }}
-          ariaLabel="Dismount"
-          style={MOUNT_SLOT}>
-          <OrbLabel>OFF</OrbLabel>
-        </OrbButton>
-      )}
       {!mounted && !speederDriving && !mountPrompt && (
         <OrbButton fn="summon" ariaLabel="Summon speeder" accent={GOLD}
           onClick={() => { if (speederApiRef.current) speederApiRef.current.summon(); }}
@@ -2382,13 +2360,6 @@ export default function HollowEarthPage() {
         </OrbButton>
         <OrbButton fn="home" size={44} accent="#d8b25c" onClick={() => { if (dockTapGuard()) return; spawnToBase(); }} title="Spawn to base — return to The Haven" ariaLabel="Spawn to base — return to The Haven">
         </OrbButton>
-        {/* STRIKE orb: 60 px, not 44 — the 6-letter label measures
-            39 px and the 44 px orb only shows 32 px of it, so it
-            read "STRIK" (Nov 24 dive round). */}
-        <OrbButton fn="strike" size={60} accent="#ff5544" onClick={() => { if (dockTapGuard()) return; if (worldRef.current && worldRef.current.attack) worldRef.current.attack(); }}
-          ariaLabel="Strike">
-          <OrbLabel>STRIKE</OrbLabel>
-        </OrbButton>
       </div>
       {/* Backpack launcher — NOT folded into the dock (Merlin's
           order leaves it separate and draggable as-is). Its old
@@ -2409,7 +2380,36 @@ export default function HollowEarthPage() {
           CORNER_CLEAR lift existed only to clear it); the orb dock
           stands 12 px to its right, bottom-aligned with it. */}
       <div style={{ position: 'absolute', left: 12, bottom: BOTTOM_CLEAR, zIndex: 6 }}>
-        <ControlsCore world="hollow-earth" size={118} onMove={(x, y) => { joyRef.current.x = x; joyRef.current.y = y; }} />
+        <ControlsCore world="hollow-earth" size={118} accent={GOLD} onMove={(x, y) => { joyRef.current.x = x; joyRef.current.y = y; }}>
+          {/* HUB / TRADE / MOUNT / OFF / STRIKE live inside the REALM
+              orb panel (Merlin, Dec 21 2026); same handlers and
+              conditions as their old HUD / mount-slot / dock homes.
+              The menu + map HUB orbs stay on those page screens. */}
+          <OrbButton href="/" fn="back-to-hub" size={44} accent={GOLD} ariaLabel="Back to hub" title="Back to hub" style={{ pointerEvents: 'auto' }}>
+            <OrbLabel>HUB</OrbLabel>
+          </OrbButton>
+          {hud.inBase && orbHud && (
+            <OrbButton fn="trade" size={56} accent={GOLD} onClick={() => setTradeOpen(true)} ariaLabel="Open elemental trade" style={{ pointerEvents: 'auto' }}>
+              <OrbLabel>TRADE</OrbLabel>
+            </OrbButton>
+          )}
+          {mountPrompt && !mounted && !speederDriving && (
+            <OrbButton fn="mount" accent={GOLD} onClick={() => { if (rideApiRef.current) rideApiRef.current.mountPrompted(); }}
+              ariaLabel={`Mount ${mountPrompt.name}`}>
+              <OrbLabel>MOUNT</OrbLabel>
+            </OrbButton>
+          )}
+          {mounted && (
+            <OrbButton fn="dismount" accent={GOLD} onClick={() => { if (rideApiRef.current) rideApiRef.current.dismount(); }}
+              ariaLabel="Dismount">
+              <OrbLabel>OFF</OrbLabel>
+            </OrbButton>
+          )}
+          <OrbButton fn="strike" size={60} accent="#ff5544" onClick={() => { if (dockTapGuard()) return; if (worldRef.current && worldRef.current.attack) worldRef.current.attack(); }}
+            ariaLabel="Strike">
+            <OrbLabel>STRIKE</OrbLabel>
+          </OrbButton>
+        </ControlsCore>
       </div>
           <AROrb href="/monsterverse/ar" />
 </div>

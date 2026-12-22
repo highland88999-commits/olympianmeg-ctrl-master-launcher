@@ -547,8 +547,9 @@ export default function OmegaTower() {
                 body when a model fails to load */}
             {/* Left column (Merlin Dec 21 exact HUD): MESSAGE with the
                 Omega seal wrap top, DIRECTORY above CHARACTER, same
-                56 size evenly spaced; NEXUS bottom-left. Right top:
-                PACK, JUMP under it, ATTACK under those. */}
+                56 size evenly spaced; NEXUS bottom-left. Right column:
+                PACK top (118), the rest resting cleanly between PACK
+                and JUMP bottom-right (bottom 24, right 14), no overlap. */}
             {hasEntered && (
                 <div style={{ position: 'absolute', top: 118, left: 14, zIndex: 8000 }}>
                     <OrbButton accent="#d4af37" size={56} art={texturePath('omega-letter')}
@@ -559,7 +560,7 @@ export default function OmegaTower() {
                 </div>
             )}
             {hasEntered && animState !== 'DRIVING' && (
-                <div style={{ position: 'absolute', top: 186, right: 14, zIndex: 8000 }}>
+                <div style={{ position: 'absolute', bottom: 24, right: 14, zIndex: 8000 }}>
                     <OrbButton fn="jump" accent="#00f0ff" size={56} ariaLabel="Jump"
                         onPointerDown={() => { jumpRef.current = true; }}
                         onClick={(e) => e.preventDefault()}>
@@ -577,14 +578,6 @@ export default function OmegaTower() {
                 />
             )}
             
-            {isGhostMode && (
-                <div style={{ position: 'absolute', top: '254px', left: '82px', zIndex: 8000 }}>
-                    <OrbButton fn="ghost" accent="#ff0044" size={56} active ariaLabel="Exit ghost protocol" onClick={() => setIsGhostMode(false)}>
-                        <OrbLabel>GHOST</OrbLabel>
-                    </OrbButton>
-                </div>
-            )}
-
             {/* Page hint pill gone (camera+bike round): the
                 ControlsCore hint carries it now. */}
 
@@ -633,8 +626,29 @@ export default function OmegaTower() {
                     viewMode={viewMode}
                     onToggleView={() => setViewMode((v) => toggleViewMode(v))}
                 >
+                    {(isGhostMode || flameCutscene || animState === 'ELEVATOR_MOVING'
+                        || animState === 'ELEVATOR_SCENE' || animState === 'DRIVING') ? (<>
+                    {isGhostMode && (
+                        <OrbButton fn="ghost" accent="#ff0044" size={56} active ariaLabel="Exit ghost protocol" onClick={() => setIsGhostMode(false)}>
+                            <OrbLabel>GHOST</OrbLabel>
+                        </OrbButton>
+                    )}
+                    {flameCutscene && (
+                        <OrbButton fn="skip" accent="#ffaa00" size={64} ariaLabel="Skip Eternal Flame cutscene, go to hub now"
+                            onClick={() => setFlameCutscene((cur) => (cur ? { ...cur, skip: true } : cur))}>
+                            <OrbLabel>SKIP</OrbLabel>
+                        </OrbButton>
+                    )}
+                    {animState === 'ELEVATOR_MOVING' && (
+                        <OrbButton fn="skip" accent="#ffaa00" size={64} ariaLabel="Skip elevator ride, arrive now"
+                            onClick={() => setAnimState('ELEVATOR_SKIP')}><OrbLabel>SKIP</OrbLabel></OrbButton>
+                    )}
+                    {animState === 'ELEVATOR_SCENE' && (
+                        <OrbButton fn="skip" accent="#ffaa00" size={64} ariaLabel="Skip elevator scene, open destination menu"
+                            onClick={() => setAnimState('PULLING_IN')}><OrbLabel>SKIP</OrbLabel></OrbButton>
+                    )}
                     {animState === 'DRIVING' && (
-                        <div style={{ position: 'absolute', bottom: '168px', left: '50%', transform: 'translateX(-50%)', display: 'flex', gap: '20px', pointerEvents: 'auto' }}>
+                        <div style={{ display: 'flex', gap: '20px', pointerEvents: 'auto' }}>
                             <OrbButton fn="dismount" accent="#ff0044" size={56} ariaLabel="Dismount the lightcycle" onClick={() => setAnimState('FREE_ROAM')}>
                                 <OrbLabel>OFF</OrbLabel>
                             </OrbButton>
@@ -643,6 +657,7 @@ export default function OmegaTower() {
                             </OrbButton>
                         </div>
                     )}
+                    </>) : null}
                 </ControlsCore>
             )}
 
@@ -786,10 +801,6 @@ export default function OmegaTower() {
                     <div role="status" style={{ background: 'rgba(20,10,0,0.9)', border: '1px solid #ffaa00', borderRadius: 999, padding: '7px 16px', color: '#ffd76a', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap' }}>
                         ETERNAL FLAME · TO THE HUB
                     </div>
-                    <OrbButton fn="skip" accent="#ffaa00" size={64} ariaLabel="Skip Eternal Flame cutscene, go to hub now"
-                        onClick={() => setFlameCutscene((cur) => (cur ? { ...cur, skip: true } : cur))}>
-                        <OrbLabel>SKIP</OrbLabel>
-                    </OrbButton>
                 </div>
             )}
             {hasEntered && <RadialMenu openPortalOverlay={setPortalUrl} openBackpack={() => { const b = document.querySelector('[aria-label="Open backpack"]'); if (b) b.click(); }} toggleMap={() => setIsMapOpen(!isMapOpen)} openSettings={setIsSettingsOpen} />}

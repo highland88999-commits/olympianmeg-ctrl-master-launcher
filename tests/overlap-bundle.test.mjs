@@ -14,8 +14,11 @@ test('winter jump column clears master orb by placement', () => {
   // Master orb home: bottom 96, 56 tall (96-152). columnBottom 96
   // puts JUMP home at bottom 162 — clear by 10 px, no lift needed
   // (lifting would drive the master orb into extra-orb stacks).
-  assert.equal(rightColumnHomeSlots(14).jump.bottom, 80); // old: on the master orb
-  assert.equal(rightColumnHomeSlots(96).jump.bottom, 162);
+  // JUMP bottom-right (Merlin Dec 21 night): column floor is JUMP;
+  // columnBottom 96 worlds park JUMP above the master-orb home row
+  // and ControlsCore's game-orbs announcement lifts the master orb.
+  assert.equal(rightColumnHomeSlots(14).jump.bottom, 14);
+  assert.equal(rightColumnHomeSlots(96).jump.bottom, 96);
   for (const page of ['candy-cane-village', 'christmas-market', 'ice-skating-rink',
     'northern-lights', 'santas-workshop', 'snowman-village', 'greeting-globes',
     'mars-2', 'hamunaptra', 'skyscraper', 'land-of-the-dead', 'earth-4', 'new-earth']) {
