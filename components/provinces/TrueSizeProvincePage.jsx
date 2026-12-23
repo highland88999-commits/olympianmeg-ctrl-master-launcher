@@ -1,6 +1,6 @@
 'use client';
 
-// TrueSizeProvincePage — Layer 0+1: REM register plotted on
+// TrueSizeProvincePage — Layer 0+1+2: REM register + water on
 // true-size landmass/terrain (1 unit = 1 metre) with scale-to-fit
 // zoom (Merlin, Dec 22-23 2026). Finishes the Olympus Map Node
 // vision on open data: REM search (name or type) -> target-lock
@@ -162,7 +162,7 @@ export default function TrueSizeProvincePage({ data: D }) {
   const info = (
     <>
       <p style={{ margin: '6px 0' }}>
-        <strong>{D.name} — Layer 0 + 1: REM register on true-size terrain.</strong>{' '}
+        <strong>{D.name} — Layer 0 + 1 + 2: REM register and water on true-size terrain.</strong>{' '}
         1 unit = 1 metre, no compression: this province really spans about{' '}
         {Math.round(span.widthM / 1000).toLocaleString()} km east–west by{' '}
         {Math.round(span.heightM / 1000).toLocaleString()} km north–south.
@@ -188,8 +188,27 @@ export default function TrueSizeProvincePage({ data: D }) {
         tiles, telemetry or keys are used. Elevation between researched
         anchors is interpolated relief, not a surveyed DEM yet.
       </p>
+      {D.water && (
+        <p style={{ margin: '6px 0' }}>
+          <strong>Layer 2 water:</strong> Pacific Ocean, Strait of Georgia,
+          Queen Charlotte Sound, Hecate Strait and Juan de Fuca at sea level;{' '}
+          {D.water.summary.lakes} lakes/reservoirs ({D.water.summary.reservoirs}{' '}
+          reservoirs) at researched surface elevations — Williston, Nechako,
+          Atlin, Babine, Okanagan, Kootenay, Arrow, Kinbasket and more;{' '}
+          {D.water.summary.rivers} rivers source→mouth (Fraser 1,370 km,
+          Columbia 801 km in Canada, Skeena, Peace, Liard…);{' '}
+          {D.water.summary.waterfalls} waterfalls at researched heights
+          (Della 440 m, Hunlen 396 m total, Takakkaw 373 m, Shannon 335 m,
+          Helmcken 141 m). Honest limits: shorelines are researched
+          simplified geometry, not Freshwater Atlas extraction yet;
+          reservoir surfaces are operating levels inside licensed ranges;
+          river widths are representative true metres (real width varies
+          by reach) with a centreline symbol at province zoom where true
+          width is sub-pixel. HUD names the water under screen centre.
+        </p>
+      )}
       <p style={{ margin: '6px 0' }}>
-        <strong>Not built yet (next layers):</strong> water surfaces, roads,
+        <strong>Not built yet (next layers):</strong> roads,
         rail, buildings, addresses, benches — researched data held, laid
         onto this true-size ground layer by layer. ETA is a straight-line
         estimate until the roads layer lands.
@@ -241,6 +260,7 @@ export default function TrueSizeProvincePage({ data: D }) {
             {hud.lat.toFixed(4)}°, {hud.lon.toFixed(4)}° · {hud.elevM.toLocaleString()} m ·{' '}
             {hud.nearestPlace} {hud.nearestKm.toFixed(1)} km · screen ≈ {formatDistanceM(hud.viewKm * 1000)}
             {hud.inProvince ? '' : ` · outside ${D.name}`}
+            {hud.water ? ` · ${hud.water.name}${hud.water.surfaceElevM !== null && hud.water.surfaceElevM !== undefined ? ` ${hud.water.surfaceElevM} m` : ''}` : ''}
             {hud.flying ? ` · flying to ${hud.flying}` : ''}
             {!hud.locked ? ' · free pan' : ''}
           </div>
@@ -346,7 +366,7 @@ export default function TrueSizeProvincePage({ data: D }) {
         onToggleView={toggleView}
         onMove={(x, y) => { if (keysRef.current.size === 0) { inputRef.current.x = x; inputRef.current.y = y; } }}
         onJump={() => { inputRef.current.jump += 1; }}
-        infoTitle={`${D.name} · Layer 0+1 True Size`}
+        infoTitle={`${D.name} · Layer 0+1+2 True Size + Water`}
         info={info}
         hint="Pinch to zoom province→street · search a municipality · FLY THERE"
       >

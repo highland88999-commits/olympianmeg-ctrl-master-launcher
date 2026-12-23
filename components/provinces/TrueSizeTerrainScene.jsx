@@ -1,6 +1,7 @@
 'use client';
 
-// TrueSizeTerrainScene — Layer 1 landmass + terrain at TRUE SIZE
+// TrueSizeTerrainScene — Layer 1 landmass + terrain and Layer 2
+// water surfaces at TRUE SIZE
 // (1 unit = 1 metre) with scale-to-fit zoom (Merlin, Dec 22 2026:
 // "You can scale down to fit, think zoom... in a 3d space, we can
 // do better than any other maps program in earth right now") and
@@ -14,7 +15,11 @@
 // the whole province fits, then pinch continuously to one street.
 // Layer 0 register places plot as dots (gold = REM original,
 // cyan = official patch) with priority labels by zoom band.
-// Later layers (water, roads, rail, buildings...) build on this.
+// Layer 2 water: sea at 0 m, lakes/reservoirs at researched
+// surface elevations, river ribbons source->mouth (representative
+// true-metre widths + centreline symbol at province zoom, named
+// honestly), waterfalls at researched heights, animated wrapped
+// water texture with sun glint. Later layers build on this.
 
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
@@ -36,6 +41,35 @@ function wrapTexture(base, accent) {
     x.globalAlpha = 0.05 + rnd() * 0.2;
     x.fillStyle = rnd() < 0.55 ? accent : '#101408';
     x.fillRect(rnd() * 128, rnd() * 128, 1 + rnd() * 3, 1 + rnd() * 3);
+  }
+  x.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.MirroredRepeatWrapping;
+  tex.wrapT = THREE.MirroredRepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function waterTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const x = c.getContext('2d');
+  const grad = x.createLinearGradient(0, 0, 256, 256);
+  grad.addColorStop(0, '#155e8a'); grad.addColorStop(0.5, '#1d7fb8');
+  grad.addColorStop(1, '#124e78');
+  x.fillStyle = grad; x.fillRect(0, 0, 256, 256);
+  let seed = 97;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  for (let i = 0; i < 90; i++) {
+    x.globalAlpha = 0.08 + rnd() * 0.22;
+    x.strokeStyle = rnd() < 0.6 ? '#bfe9ff' : '#0b3a5c';
+    x.lineWidth = 1 + rnd() * 2.4;
+    const y0 = rnd() * 256; const amp = 2 + rnd() * 5; const len = 34 + rnd() * 90;
+    const x0 = rnd() * 256;
+    x.beginPath();
+    for (let t = 0; t <= 1.001; t += 0.12)
+      x.lineTo(x0 + len * t, y0 + Math.sin(t * Math.PI * 2) * amp);
+    x.stroke();
   }
   x.globalAlpha = 1;
   const tex = new THREE.CanvasTexture(c);
@@ -116,7 +150,7 @@ export default function TrueSizeTerrainScene({
     groundTex.repeat.set(160, 160);
     const zoneCols = {};
     for (const z of D.forestZones) zoneCols[z.id] = new THREE.Color(z.tint);
-    const waterCol = new THREE.Color('#1c5d8f');
+    const waterCol = new THREE.Color('#123f63'); // seabed under Layer 2 surface
     const apronCol = new THREE.Color('#9a9a8a');
     const snowCol = new THREE.Color('#eef4f8');
     const rockCol = new THREE.Color('#7d8286');
@@ -200,6 +234,169 @@ export default function TrueSizeTerrainScene({
     };
     buildTerrain();
 
+    // ---- Layer 2 water surfaces (true metres, floating origin) ----
+    const waterGroup = new THREE.Group();
+    scene.add(waterGroup);
+    const waterLabels = [];
+    const riverLines = [];
+    let seaTex = null;
+    let fallsTex = null;
+    if (D.water) {
+      seaTex = waterTexture();
+      seaTex.repeat.set(0.0016, 0.0016); // one wrap tile per ~625 m
+      const seaMat = new THREE.MeshPhongMaterial({
+        map: seaTex, color: 0x9fd4f2, transparent: true, opacity: 0.9,
+        shininess: 220, specular: 0xdff4ff,
+      });
+      for (const poly of D.water.seaPolygons) {
+        const shape = new THREE.Shape();
+        poly.forEach(([lat, lon], i) => {
+          const m = latLonToMetres(lat, lon, origin);
+          if (i === 0) shape.moveTo(m.x, -m.z); else shape.lineTo(m.x, -m.z);
+        });
+        const geo = new THREE.ShapeGeometry(shape);
+        geo.rotateX(-Math.PI / 2);
+        const mesh = new THREE.Mesh(geo, seaMat);
+        mesh.position.y = 0.35;
+        mesh.renderOrder = 2;
+        waterGroup.add(mesh);
+      }
+      const lakeTexBase = waterTexture();
+      for (const lake of D.water.lakes) {
+        const centre = latLonToMetres(lake.lat, lake.lon, origin);
+        const rLatM = lake.rLat * 111190;
+        const rLonM = lake.rLon * 111320 * Math.cos((lake.lat * Math.PI) / 180);
+        const geo = new THREE.CircleGeometry(1, 56);
+        geo.rotateX(-Math.PI / 2);
+        const lakeTex = lakeTexBase.clone();
+        lakeTex.needsUpdate = true;
+        lakeTex.repeat.set(Math.max(2, rLonM / 600), Math.max(2, rLatM / 600));
+        const mesh = new THREE.Mesh(geo, new THREE.MeshPhongMaterial({
+          map: lakeTex, color: 0xa8dcf5, transparent: true, opacity: 0.92,
+          shininess: 240, specular: 0xe8f7ff,
+        }));
+        mesh.scale.set(rLonM, 1, rLatM);
+        mesh.rotation.y = lake.rot || 0;
+        mesh.position.set(centre.x, lake.elevM + 0.45, centre.z);
+        mesh.renderOrder = 3;
+        waterGroup.add(mesh);
+        const sub = lake.kind === 'reservoir'
+          ? `reservoir · ${lake.elevM} m` : `${lake.elevM} m`;
+        const sprite = labelSprite(lake.name, sub);
+        sprite.position.set(centre.x, lake.elevM, centre.z);
+        sprite.userData.water = { x: centre.x, z: centre.z, y: lake.elevM, priority: lake.priority || 60 };
+        waterGroup.add(sprite); waterLabels.push(sprite);
+      }
+      const riverTex = waterTexture();
+      const riverMat = new THREE.MeshPhongMaterial({
+        map: riverTex, color: 0x9fd8f7, transparent: true, opacity: 0.94,
+        shininess: 260, specular: 0xffffff, side: THREE.DoubleSide,
+      });
+      for (const river of D.water.rivers) {
+        // Subdivide the researched polyline; surface follows terrain
+        // relief, never flowing uphill downstream.
+        const pts = [];
+        for (let i = 0; i < river.points.length - 1; i++) {
+          const a = river.points[i]; const b = river.points[i + 1];
+          const am = latLonToMetres(a.lat, a.lon, origin);
+          const bm = latLonToMetres(b.lat, b.lon, origin);
+          const steps = Math.max(1, Math.min(40, Math.ceil(Math.hypot(bm.x - am.x, bm.z - am.z) / 9000)));
+          for (let k = 0; k < steps; k++) {
+            const t = k / steps;
+            pts.push({ lat: a.lat + (b.lat - a.lat) * t, lon: a.lon + (b.lon - a.lon) * t });
+          }
+        }
+        pts.push(river.points[river.points.length - 1]);
+        const centres = pts.map((pt, i) => {
+          const m = latLonToMetres(pt.lat, pt.lon, origin);
+          const rawY = Math.max(1.2, D.elevationLatLon(pt.lat, pt.lon) + 0.5);
+          return { ...m, lat: pt.lat, lon: pt.lon, rawY, t: i / Math.max(1, pts.length - 1) };
+        });
+        let prevY = Infinity;
+        for (const c of centres) { c.y = Math.min(c.rawY, prevY + 4); prevY = c.y; }
+        const positions = new Float32Array(centres.length * 2 * 3);
+        const uvs = new Float32Array(centres.length * 2 * 2);
+        const indices = [];
+        let alongM = 0;
+        centres.forEach((c, i) => {
+          const prev = centres[Math.max(0, i - 1)];
+          const next = centres[Math.min(centres.length - 1, i + 1)];
+          let dx = next.x - prev.x; let dz = next.z - prev.z;
+          const len = Math.hypot(dx, dz) || 1; dx /= len; dz /= len;
+          if (i > 0) alongM += Math.hypot(c.x - centres[i - 1].x, c.z - centres[i - 1].z);
+          const halfW = (river.widthM / 2) * (0.35 + 0.65 * c.t);
+          positions.set([c.x - dz * halfW, c.y, c.z + dx * halfW], i * 6);
+          positions.set([c.x + dz * halfW, c.y, c.z - dx * halfW], i * 6 + 3);
+          uvs.set([alongM / 600, 0], i * 4);
+          uvs.set([alongM / 600, 1], i * 4 + 2);
+          if (i > 0) {
+            const a0 = (i - 1) * 2;
+            indices.push(a0, a0 + 1, a0 + 2, a0 + 1, a0 + 3, a0 + 2);
+          }
+        });
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        const mesh = new THREE.Mesh(geo, riverMat);
+        mesh.renderOrder = 4;
+        waterGroup.add(mesh);
+        // Centreline symbol: true-width rivers are sub-pixel at
+        // province fit, so maps draw a line — named in INFO.
+        const lineGeo = new THREE.BufferGeometry().setFromPoints(
+          centres.map((c) => new THREE.Vector3(c.x, c.y + 25, c.z)));
+        const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({
+          color: 0x7dd3fc, transparent: true, opacity: 0.85,
+        }));
+        line.renderOrder = 5;
+        waterGroup.add(line); riverLines.push(line);
+        const mid = centres[Math.floor(centres.length / 2)];
+        const sprite = labelSprite(river.name,
+          river.lengthKm ? `${river.lengthKm.toLocaleString()} km` : '');
+        sprite.position.set(mid.x, mid.y, mid.z);
+        sprite.userData.water = { x: mid.x, z: mid.z, y: mid.y, priority: river.priority || 60 };
+        waterGroup.add(sprite); waterLabels.push(sprite);
+      }
+      fallsTex = waterTexture();
+      fallsTex.repeat.set(1, 3);
+      const fallsMat = new THREE.MeshPhongMaterial({
+        map: fallsTex, color: 0xeaf7ff, transparent: true, opacity: 0.92,
+        shininess: 180, specular: 0xffffff, side: THREE.DoubleSide,
+        emissive: 0x1c4a66,
+      });
+      const mistMat = new THREE.MeshLambertMaterial({
+        map: seaTex, color: 0xeaf7ff, transparent: true, opacity: 0.34,
+        side: THREE.DoubleSide, depthWrite: false,
+      });
+      for (const falls of D.water.waterfalls) {
+        const m = latLonToMetres(falls.lat, falls.lon, origin);
+        const baseY = Math.max(2, D.elevationLatLon(falls.lat, falls.lon));
+        const widthM = Math.max(20, falls.heightM * 0.09);
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(widthM, falls.heightM), fallsMat);
+        mesh.position.set(m.x, baseY + falls.heightM / 2, m.z);
+        mesh.renderOrder = 6;
+        waterGroup.add(mesh);
+        const mistGeo = new THREE.CircleGeometry(widthM * 1.5, 28);
+        mistGeo.rotateX(-Math.PI / 2);
+        const mist = new THREE.Mesh(mistGeo, mistMat);
+        mist.position.set(m.x, baseY + 3, m.z);
+        mist.renderOrder = 6;
+        waterGroup.add(mist);
+        const sprite = labelSprite(falls.name, `${falls.heightM} m falls`);
+        sprite.position.set(m.x, baseY + falls.heightM, m.z);
+        sprite.userData.water = { x: m.x, z: m.z, y: baseY + falls.heightM, priority: falls.priority || 70 };
+        waterGroup.add(sprite); waterLabels.push(sprite);
+      }
+      for (const sea of D.water.seaAnchors) {
+        const m = latLonToMetres(sea.lat, sea.lon, origin);
+        const sprite = labelSprite(sea.name);
+        sprite.position.set(m.x, 0, m.z);
+        sprite.userData.water = { x: m.x, z: m.z, y: 0, priority: sea.priority || 70 };
+        waterGroup.add(sprite); waterLabels.push(sprite);
+      }
+    }
+
     // Sky dome + sun disc (render space, scale with altitude).
     const skyTex = wrapTexture('#3a7bd5', '#9fd0f2');
     const sky = new THREE.Mesh(
@@ -214,7 +411,7 @@ export default function TrueSizeTerrainScene({
     scene.add(sunDisc);
 
     // Spawn sign + true-size scale posts (10 m / 100 m / 1 km).
-    const sign = labelSprite(`${D.spawnPlace} · TRUE SIZE`, '1 unit = 1 metre · Layer 1 landmass + terrain');
+    const sign = labelSprite(`${D.spawnPlace} · TRUE SIZE`,  D.water ? '1 unit = 1 metre · Layer 2 water on true terrain' : '1 unit = 1 metre · Layer 1 landmass + terrain');
     scene.add(sign);
     const postMat = new THREE.MeshLambertMaterial({ map: groundTex, color: 0xf5c542, emissive: 0x8a6414 });
     const posts = [];
@@ -423,6 +620,25 @@ export default function TrueSizeTerrainScene({
         || band.gridM !== chunkGridM) buildTerrain();
       else if (terrain) terrain.position.set(chunkCentre.x - player.x, 0, chunkCentre.z - player.z);
 
+      // Layer 2 water rides the floating origin; wrap light animates.
+      waterGroup.position.set(-player.x, 0, -player.z);
+      if (seaTex) { seaTex.offset.x = (now * 0.000004) % 1; seaTex.offset.y = (now * 0.0000025) % 1; }
+      if (fallsTex) fallsTex.offset.y = (-now * 0.00035) % 1;
+      for (const line of riverLines) line.visible = altM > 42000;
+      const waterLabelW = Math.max(42, Math.min(240000, altM * 0.15));
+      const waterViewM = viewWidthM(altM);
+      for (const sprite of waterLabels) {
+        const w = sprite.userData.water;
+        const distC = Math.hypot(w.x - centre.x, w.z - centre.z);
+        sprite.visible = altM > 300
+          && w.priority >= (altM > 700000 ? 88 : altM > 180000 ? 78 : altM > 45000 ? 68 : 0)
+          && distC < waterViewM * 0.9;
+        if (sprite.visible) {
+          sprite.scale.set(waterLabelW, waterLabelW * sprite.userData.aspect, 1);
+          sprite.position.set(w.x, w.y + waterLabelW * 0.2, w.z);
+        }
+      }
+
       // Altitude-scaled sky/fog/camera planes.
       const skyScale = Math.max(1, altM / 16000);
       sky.scale.setScalar(skyScale);
@@ -560,6 +776,7 @@ export default function TrueSizeTerrainScene({
           locked: zoom.locked,
           flying: fly ? fly.name : null,
           targetKm: target ? trueDistanceM(playerHere, target) / 1000 : null,
+          water: D.water ? D.water.waterAt(here.lat, here.lon) : null,
         });
       }
       renderer.render(scene, camera);
@@ -567,8 +784,8 @@ export default function TrueSizeTerrainScene({
     raf = requestAnimationFrame(animate);
 
     window.__province = {
-      ready: true, layer: 1, trueSize: true,
-      counts: { places: D.places.length, register: register.length },
+      ready: true, layer: D.water ? 2 : 1, trueSize: true,
+      counts: { places: D.places.length, register: register.length, water: D.water ? D.water.summary : null },
       player: () => ({ x: player.x, y: player.y, z: player.z }),
       zoom: () => ({ altM, band: bandForAltM(altM).name, locked: zoom.locked }),
       teleport: (x, z) => {
@@ -597,7 +814,7 @@ export default function TrueSizeTerrainScene({
   return (
     <div
       ref={mountRef}
-      aria-label={`${D.name} true-size landmass and terrain, layer 1, scale-to-fit zoom`}
+      aria-label={`${D.name} true-size landmass, terrain and water, layer 2, scale-to-fit zoom`}
       style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: '#87bfe8' }}
     />
   );
