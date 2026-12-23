@@ -1,5 +1,5 @@
 // tests/prince-edward-island-true-size.test.mjs — Prince Edward Island true-size stack
-// through l3 (Dec 23 2026, Atlantic layer by layer same as BC).
+// through l4 (Dec 23 2026, Atlantic layer by layer same as BC).
 import assert from 'node:assert';
 import { PRINCE_EDWARD_ISLAND_TRUE_SIZE as D } from '../lib/prince-edward-island/true-size.js';
 import { PRINCE_EDWARD_ISLAND_REGISTER_META as meta } from '../lib/prince-edward-island/register.js';
@@ -32,4 +32,16 @@ ok(D.placementSummary.inside + D.placementSummary.corrected === D.placementSumma
 ok(D.register.every((e) => e.placement && e.placement.footprintRadiusM > 0), 'placement + footprint attached');
 ok(D.register.every((e) => D.isProvinceLand(e.lat, e.lon)), 'every plotted point on land polygon');
 
-console.log('prince-edward-island-true-size l3: ' + n + ' checks PASS');
+// Layer 4 roads + streetlights
+ok(D.roads.summary.routes >= 10, 'numbered routes');
+ok(D.roads.summary.highwayKm > 500, 'highway km');
+ok(D.roads.summary.streets >= 50, 'named streets');
+ok(D.roads.highways.every((h) => h.route !== '0'), 'no junk route 0');
+ok(D.roads.routeAnchors().length === D.roads.summary.routes, 'route anchors reconcile');
+const lights = D.roads.streetlights(D.register);
+ok(lights.length > 1000, 'modelled streetlights generated');
+ok(lights.every((l) => l.heightM >= 7 && l.heightM <= 12), 'streetlight true spec heights');
+const near = D.roads.nearestRoad(spawn.lat, spawn.lon);
+ok(near && near.distM < 5000, 'nearest road at spawn');
+
+console.log('prince-edward-island-true-size l4: ' + n + ' checks PASS');
