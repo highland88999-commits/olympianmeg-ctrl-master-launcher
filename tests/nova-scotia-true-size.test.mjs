@@ -1,5 +1,5 @@
 // tests/nova-scotia-true-size.test.mjs — Nova Scotia true-size stack
-// through l5 (Dec 23 2026, Atlantic layer by layer same as BC).
+// through l6 (Dec 23 2026, Atlantic layer by layer same as BC).
 import assert from 'node:assert';
 import { NOVA_SCOTIA_TRUE_SIZE as D } from '../lib/nova-scotia/true-size.js';
 import { NOVA_SCOTIA_REGISTER_META as meta } from '../lib/nova-scotia/register.js';
@@ -51,4 +51,19 @@ ok(D.rail.trainRuns().length >= 2, 'modelled train runs resolve to track');
 ok(D.rail.trainRuns().every((r) => r.service.speedKmh >= 40 && r.service.speedKmh <= 100), 'true train speeds');
 ok(D.rail.anchors().length >= 1, 'subdivision anchors');
 
-console.log('nova-scotia-true-size l5: ' + n + ' checks PASS');
+// Extra layers 6-10 + airports
+const extraById = Object.fromEntries(D.extraLayers.map((l) => [l.id, l]));
+for (const id of ['crossings']) {
+  const layer = extraById[id];
+  ok(layer, id + ' layer present');
+  ok(layer.markers.length > 0 && layer.markers.length <= 6500, id + ' markers within scene cap');
+  ok(layer.labels.length <= 260, id + ' labels within scene cap');
+  ok(layer.markers.every((m) => m.wrap), id + ' every marker names a wrap');
+  ok(layer.lines.every((l) => l.wrap), id + ' every line names a wrap');
+  ok(layer.movers.every((m) => m.wrap && m.speedKmh > 0), id + ' movers wrapped at true speeds');
+}
+
+ok(extraById.crossings.movers.length >= 3, 'modelled ferry movers');
+ok(extraById.crossings.labels.some((l) => /bridge|causeway/i.test(l.text)), 'named bridges labelled');
+
+console.log('nova-scotia-true-size l6: ' + n + ' checks PASS');
