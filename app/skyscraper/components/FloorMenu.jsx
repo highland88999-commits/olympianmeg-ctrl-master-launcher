@@ -57,7 +57,11 @@ export default function FloorMenu({ animState, setAnimState, currentFloor, setCu
                         {list.map((d) => (
                             <div key={d.floor} onClick={() => selectFloor(d.floor)} aria-disabled={d.current}
                                 style={{ padding: '13px 10px', textAlign: 'center', fontSize: 14, lineHeight: 1.35, minHeight: 48, display: 'flex', alignItems: 'center', justifyContent: 'center', overflowWrap: 'anywhere', cursor: d.current ? 'default' : 'pointer', color: d.current ? '#39ff14' : '#fff', borderBottom: '1px solid rgba(255,255,255,0.1)', background: d.current ? 'rgba(57,255,20,0.12)' : 'rgba(0,0,0,0.4)' }}>
-                                {d.label}{d.current ? ' · YOU ARE HERE' : ''}
+                                <span>
+                                    <span style={{ display: 'block', fontWeight: 'bold' }}>{d.title || d.name}{d.current ? ' · YOU ARE HERE' : ''}</span>
+                                    <span style={{ display: 'block', color: '#a8c8dc', fontSize: 12, marginTop: 3 }}>{d.description}</span>
+                                    <span style={{ display: 'block', color: '#88a0b5', fontSize: 11, marginTop: 2 }}>{d.name}{d.route ? ` · ${d.route}` : ''}</span>
+                                </span>
                             </div>
                         ))}
                     </div>

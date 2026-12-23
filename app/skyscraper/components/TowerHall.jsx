@@ -5,7 +5,7 @@ import EternalFlame from './EternalFlame';
 import SignText from './SignText';
 import { Billboard } from '@react-three/drei';
 import { hallTheme, hallPortals } from '@/lib/skyscraper/tower-halls';
-import { isRealmFloor, sectionLayout, realmName } from '@/lib/skyscraper/realm-floors';
+import { isRealmFloor, sectionLayout, realmTitle, realmDescription } from '@/lib/skyscraper/realm-floors';
 import { isUnderConstruction } from '@/lib/skyscraper/tower-directory';
 import AdPanel from './AdPanel';
 import { BETTY_SLOT, MUSE_SLOT } from '@/lib/partners';
@@ -41,16 +41,16 @@ export default function TowerHall({ floorNum, onFlameActivate = null, flameRiseT
                 <planeGeometry args={[44, 7]} />
                 <meshBasicMaterial map={centre} transparent opacity={0.55} />
             </mesh>
-            <Text font="/fonts/DejaVuSans.ttf" position={[0, 12.2, -29]} fontSize={2.6} color={t.accent}
-                anchorX="center" outlineWidth={0.08} outlineColor="#000000">
-                {floorNum === 100 ? "MILES' PLANET" : realm ? `${(realmName(floorNum) || t.name).toUpperCase()} · REALM FLOOR` : `FLOOR ${floorNum} · ${t.name.toUpperCase()}`}
+            <Text font="/fonts/DejaVuSans.ttf" position={[0, 12.2, -29]} fontSize={2.15} color={t.accent}
+                anchorX="center" textAlign="center" maxWidth={42} outlineWidth={0.08} outlineColor="#000000">
+                {floorNum === 100 ? "MILES' PLANET" : realm ? (realmTitle(floorNum) || t.name).toUpperCase() : `FLOOR ${floorNum} · ${t.name.toUpperCase()}`}
             </Text>
-            <Text font="/fonts/DejaVuSans.ttf" position={[0, 8.6, -29]} fontSize={1.05} color="#ffffff" anchorX="center"
-                outlineWidth={0.04} outlineColor="#000000">
-                {floorNum === 100 ? 'TOP FLOOR · INHERITANCE FLOOR · CONTENT BY MERLIN'
+            <Text font="/fonts/DejaVuSans.ttf" position={[0, 8.6, -29]} fontSize={0.92} color="#ffffff" anchorX="center"
+                textAlign="center" maxWidth={40} outlineWidth={0.04} outlineColor="#000000">
+                {floorNum === 100 ? 'A special top floor made with love for Miles.'
+                    : realm ? realmDescription(floorNum)
                     : floorNum >= 66 && floorNum <= 98 ? 'WALK FORWARD THROUGH THE PORTAL'
                     : t.kind === 'god' ? 'GATEWAY HALL · REALM PORTAL + DOMAIN DOORS'
-                    : realm ? 'ONE OF 298 REALM FLOORS · GROUPED BY GOD PLANET SECTION'
                     : t.kind === 'world' ? 'WORLD FLOOR · CENTRE PORTAL ENTERS THE WORLD'
                     : 'SUITE HALL · ROOMS RING THE HALL · DIRECTORY RETURNS YOU'}
             </Text>

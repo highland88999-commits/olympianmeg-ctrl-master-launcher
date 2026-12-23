@@ -4,6 +4,7 @@ import assert from 'node:assert';
 import { readdirSync, existsSync } from 'node:fs';
 import { DIRECTORY } from '../lib/skyscraper/tower-directory.js';
 import { REALM_ROUTES } from '../lib/skyscraper/realm-routes.js';
+import { REALM_FLOOR_COPY } from '../lib/skyscraper/realm-floor-copy.js';
 import {
   GOD_SECTIONS, REALM_FLOORS, REALM_FLOOR_COUNT, isRealmFloor,
   addressedDirectory, sectionsOnRealmFloor, sectionLayout,
@@ -27,6 +28,15 @@ ok(new Set(REALM_FLOORS.map((r) => r.slug)).size === 298, 'one floor per realm, 
 ok(new Set(REALM_FLOORS.map((r) => r.floor)).size === 298, 'floor ids unique');
 ok(REALM_FLOORS.every((r) => r.floor >= 101 && r.floor <= 398), 'ids 101-398');
 ok(GOD_SECTIONS.length === 24, '24 god sections');
+ok(Object.keys(REALM_FLOOR_COPY).length === 298, 'copy for 298 floors');
+ok(REALM_ROUTES.every((slug) => REALM_FLOOR_COPY[slug]), 'every realm has title + description');
+ok(REALM_FLOORS.every((r) => r.title && r.description), 'floors carry title + description');
+ok(new Set(REALM_FLOORS.map((r) => r.title)).size === 298, 'titles unique');
+ok(new Set(REALM_FLOORS.map((r) => r.description)).size === 298, 'descriptions unique');
+ok(REALM_FLOORS.every((r) => r.title.length <= 42), 'titles short');
+ok(REALM_FLOORS.every((r) => r.description.length >= 35 && r.description.length <= 110), 'descriptions short');
+ok(REALM_FLOORS.every((r) => /[.!]$/.test(r.description)), 'descriptions complete sentences');
+ok(!REALM_FLOORS.some((r) => /coming soon|under construction/i.test(`${r.title} ${r.description}`)), 'no placeholder copy');
 
 // Grouped by god planet sections, every floor in exactly one.
 const groups = groupedRealmFloors();
@@ -63,6 +73,9 @@ ok(dest.filter((d) => d.sections === 24).length === 298, '298 realm destinations
 ok(!dest.some((d) => d.floor >= 1 && d.floor <= 98), 'no old suite/god/world floors');
 ok(searchDestinations('atlantis', 0).some((d) => d.route === '/atlantis'), 'realm search');
 ok(searchDestinations('ares section', 0).length >= 20, 'god section search');
+ok(dest.filter((d) => d.sections === 24).every((d) => d.title && d.description), 'elevator copy all floors');
+ok(searchDestinations('true size underneath', 0).some((d) => d.route === '/british-columbia'), 'description search');
+ok(addressEntry({ floor: 9, name: 'British Columbia', route: '/british-columbia' }).realmDescription.includes('true size'), 'address copy');
 ok(realmDestinations(103).find((d) => d.floor === 103).current, 'current marked');
 
 console.log(`realm-floors PASS ${n} checks`);

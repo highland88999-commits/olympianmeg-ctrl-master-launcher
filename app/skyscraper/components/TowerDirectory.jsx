@@ -22,9 +22,9 @@ export default function TowerDirectory({ currentFloor, setCurrentFloor, setAnimS
   };
   const ride = (floor) => { setOpen(false); if (floor !== currentFloor) { setCurrentFloor(floor); setAnimState('ELEVATOR_MOVING'); } };
   // 298 realm floors grouped under god planet sections.
-  const realmGroups = [{ group: 'Ground', floors: [{ floor: 0, name: 'Arrival Plaza & Lobby' }] },
+  const realmGroups = [{ group: 'Ground', floors: [{ floor: 0, name: 'Arrival Plaza & Lobby', title: 'Arrival Plaza and Lobby', description: 'Welcome in. Start here and choose any floor, realm, or adventure.' }] },
     ...groupedRealmFloors().map((g) => ({ group: `${g.god} section · ${g.floors.length} realm floors`, floors: g.floors })),
-    { group: 'Crown', floors: [{ floor: 99, name: 'Eternal Flame' }, { floor: 100, name: "Miles' Planet" }] }];
+    { group: 'Crown', floors: [{ floor: 99, name: 'Eternal Flame', title: 'The Eternal Flame', description: 'Step through the flame and return to the Olympus hub.' }, { floor: 100, name: "Miles' Planet", title: 'Miles Planet', description: 'A special top floor made with love for Miles.' }] }];
   return (<>
     <div style={{ position: 'absolute', top: 186, left: 14, zIndex: 8000 }}>
       <OrbButton fn="map" accent="#ffaa00" size={56} ariaLabel="Tower directory, search every program" onClick={() => setOpen(true)}><OrbLabel>DIRECTORY</OrbLabel></OrbButton>
@@ -57,7 +57,11 @@ export default function TowerDirectory({ currentFloor, setCurrentFloor, setAnimS
               <div style={{ color: '#ffaa00', letterSpacing: 2, fontSize: 12, margin: '14px 0 6px' }}>{group.toUpperCase()}</div>
               {floors.map((f) => (
                 <div key={f.floor} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
-                  <div style={{ flex: 1, minWidth: 0 }}><b>{f.floor === 0 ? 'G' : f.name}</b>{f.route ? ` · ${f.route}` : ''}{f.floor === currentFloor ? ' · YOU ARE HERE' : ''}</div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div><b>{f.title || f.name}</b>{f.floor === currentFloor ? ' · YOU ARE HERE' : ''}</div>
+                    <div style={{ color: '#c9b48a', fontSize: 12, lineHeight: 1.35 }}>{f.description}</div>
+                    <div style={{ color: '#88a0b5', fontSize: 11 }}>{f.name}{f.route ? ` · ${f.route}` : ''}</div>
+                  </div>
                   <OrbButton fn="orbit" accent="#00ffff" size={48} ariaLabel={`Ride elevator to ${f.name}`} onClick={() => ride(f.floor)}><OrbLabel>RIDE</OrbLabel></OrbButton>
                 </div>))}
             </div>))}
@@ -65,6 +69,7 @@ export default function TowerDirectory({ currentFloor, setCurrentFloor, setAnimS
             <div key={e.route} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 'bold', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.name}</div>
+                <div style={{ color: '#c9b48a', fontSize: 12, lineHeight: 1.35 }}>{addressEntry(e).realmTitle} — {addressEntry(e).realmDescription}</div>
                 <div style={{ color: '#88a0b5', fontSize: 12 }}>{addressEntry(e).address} · {e.type} · {e.route}</div>
               </div>
               <OrbButton fn="portal" accent="#39ff14" size={48} ariaLabel={`Go to ${e.name}`} onClick={() => go(e)}><OrbLabel>GO</OrbLabel></OrbButton>
