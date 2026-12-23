@@ -1,5 +1,5 @@
 // tests/prince-edward-island-true-size.test.mjs — Prince Edward Island true-size stack
-// through l6 (Dec 23 2026, Atlantic layer by layer same as BC).
+// through l7 (Dec 23 2026, Atlantic layer by layer same as BC).
 import assert from 'node:assert';
 import { PRINCE_EDWARD_ISLAND_TRUE_SIZE as D } from '../lib/prince-edward-island/true-size.js';
 import { PRINCE_EDWARD_ISLAND_REGISTER_META as meta } from '../lib/prince-edward-island/register.js';
@@ -50,7 +50,7 @@ ok(D.infoLines.some((l) => /honest none/i.test(l) && /rail/i.test(l)), 'honest-n
 
 // Extra layers 6-10 + airports
 const extraById = Object.fromEntries(D.extraLayers.map((l) => [l.id, l]));
-for (const id of ['crossings']) {
+for (const id of ['crossings', 'utilities']) {
   const layer = extraById[id];
   ok(layer, id + ' layer present');
   ok(layer.markers.length > 0 && layer.markers.length <= 6500, id + ' markers within scene cap');
@@ -63,4 +63,8 @@ for (const id of ['crossings']) {
 ok(extraById.crossings.movers.length >= 2, 'modelled ferry movers');
 ok(extraById.crossings.labels.some((l) => /bridge|causeway/i.test(l.text)), 'named bridges labelled');
 
-console.log('prince-edward-island-true-size l6: ' + n + ' checks PASS');
+ok(extraById.utilities.labels.some((l) => /MW/.test(l.sub)), 'generating MW labelled');
+ok(extraById.utilities.lines.some((l) => l.wrap === 'transmission-line'), 'transmission corridors');
+ok(extraById.utilities.markers.some((m) => m.wrap === 'underground-rock'), 'underground below grade');
+
+console.log('prince-edward-island-true-size l7: ' + n + ' checks PASS');
