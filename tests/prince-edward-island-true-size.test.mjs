@@ -1,5 +1,5 @@
 // tests/prince-edward-island-true-size.test.mjs — Prince Edward Island true-size stack
-// through l4 (Dec 23 2026, Atlantic layer by layer same as BC).
+// through l5 (Dec 23 2026, Atlantic layer by layer same as BC).
 import assert from 'node:assert';
 import { PRINCE_EDWARD_ISLAND_TRUE_SIZE as D } from '../lib/prince-edward-island/true-size.js';
 import { PRINCE_EDWARD_ISLAND_REGISTER_META as meta } from '../lib/prince-edward-island/register.js';
@@ -44,4 +44,8 @@ ok(lights.every((l) => l.heightM >= 7 && l.heightM <= 12), 'streetlight true spe
 const near = D.roads.nearestRoad(spawn.lat, spawn.lon);
 ok(near && near.distM < 5000, 'nearest road at spawn');
 
-console.log('prince-edward-island-true-size l4: ' + n + ' checks PASS');
+// Layer 5 rail — honest none
+ok(!D.rail, 'no operating rail drawn (honest none)');
+ok(D.infoLines.some((l) => /honest none/i.test(l) && /rail/i.test(l)), 'honest-none rail labelled in INFO');
+
+console.log('prince-edward-island-true-size l5: ' + n + ' checks PASS');
