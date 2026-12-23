@@ -53,7 +53,7 @@ const ids = D.extraLayers.map((l) => l.id);
 assert.deepStrictEqual(ids, ['crossings', 'utilities', 'built', 'nature', 'airports', 'life']);
 checks++;
 const wrapIds = new Set(D.wraps.map((w) => w.id));
-ok(D.wraps.length === 59, '59 wrap surfaces');
+ok(D.wraps.length === 60, '60 wrap surfaces');
 for (const layer of D.extraLayers) {
   ok(layer.markers.length > 0 && layer.labels.length > 0, `${layer.id} markers+labels`);
   for (const m of [...layer.markers, ...layer.movers])

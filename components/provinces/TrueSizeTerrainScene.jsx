@@ -1083,6 +1083,11 @@ export default function TrueSizeTerrainScene({
     const extraGroups = [];
     const extraLabels = [];
     const extraMovers = [];
+    // Population traffic + pedestrians: thousands of modelled
+    // vehicles/people, one InstancedMesh per kind (never a mesh
+    // per car). Routes carry instance counts scaled to town
+    // population (lib/provinces/population-traffic.js).
+    const trafficRoutes = [];
     for (const layer of D.extraLayers || []) {
       const group = new THREE.Group();
       scene.add(group);
@@ -1142,6 +1147,26 @@ export default function TrueSizeTerrainScene({
         extraLabels.push({ sprite });
       }
       for (const mv of layer.movers || []) {
+        if (mv.kind === 'traffic' || mv.kind === 'pedestrian') {
+          const pts = mv.points.map(([la, lo]) => {
+            const m = latLonToMetres(la, lo, origin);
+            return { x: m.x, z: m.z, y: Math.max(0, elevAtM(m.x, m.z)) + (mv.lift || 1) };
+          });
+          if (pts.length < 2) continue;
+          const cum = [0];
+          for (let i = 1; i < pts.length; i++) {
+            cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+          }
+          trafficRoutes.push({
+            kind: mv.kind, pts, cum, totalM: cum[cum.length - 1],
+            count: Math.max(1, mv.instances || 1),
+            speedMps: ((mv.speedKmh || 40) * 1000) / 3600,
+            maxAlt: mv.maxAlt || 60000,
+            w: mv.w || 2, d: mv.d || 5, h: mv.h || 1.6,
+            seed: trafficRoutes.length * 0.6180339887,
+          });
+          continue;
+        }
         const pts = mv.points.map(([la, lo]) => {
           const m = latLonToMetres(la, lo, origin);
           return { x: m.x, z: m.z, y: Math.max(0, elevAtM(m.x, m.z)) + (mv.lift || 6) };
@@ -1166,6 +1191,38 @@ export default function TrueSizeTerrainScene({
           maxAlt: mv.maxAlt || 400000,
         });
       }
+    }
+
+    const trafficGroup = new THREE.Group();
+    scene.add(trafficGroup);
+    extraGroups.push(trafficGroup);
+    const trafficMeshes = {};
+    for (const kind of ['traffic', 'pedestrian']) {
+      const routes = trafficRoutes.filter((r) => r.kind === kind);
+      const total = routes.reduce((n, r) => n + r.count, 0);
+      if (!total) continue;
+      const mesh = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(1, 1, 1),
+        wrapMat(kind === 'traffic' ? 'vehicle-body' : 'people-cloth',
+          { emissive: 0x1a1a1a }),
+        total,
+      );
+      mesh.frustumCulled = false;
+      const palette = kind === 'traffic'
+        ? ['#f5c542', '#e8e4d8', '#b91c1c', '#2e7db8', '#334155', '#7a8a99', '#2f7d4f']
+        : ['#e8b88a', '#2e7db8', '#b45309', '#7a4a8a', '#2f7d4f', '#c9c2b4'];
+      const col = new THREE.Color();
+      let slot = 0;
+      for (const r of routes) {
+        r.slotStart = slot;
+        for (let i = 0; i < r.count; i++) {
+          mesh.setColorAt(slot, col.set(palette[(slot * 7 + i) % palette.length]));
+          slot++;
+        }
+      }
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      trafficGroup.add(mesh);
+      trafficMeshes[kind] = mesh;
     }
 
     // Player marker (visible when character is too small to see).
@@ -1424,6 +1481,53 @@ export default function TrueSizeTerrainScene({
           mv.label.scale.set(w, w * mv.label.userData.aspect, 1);
           mv.label.position.set(px, py + w * 0.3, pz);
         }
+      }
+
+      for (const kind of ['traffic', 'pedestrian']) {
+        const mesh = trafficMeshes[kind];
+        if (!mesh) continue;
+        let anyOn = false;
+        for (const r of trafficRoutes) {
+          if (r.kind !== kind) continue;
+          const on = altM < r.maxAlt;
+          if (on) anyOn = true;
+          const cycleM = Math.max(1, r.totalM * 2);
+          for (let i = 0; i < r.count; i++) {
+            const slot = r.slotStart + i;
+            if (!on) {
+              dummy.position.set(0, -100000, 0);
+              dummy.scale.set(0.001, 0.001, 0.001);
+              dummy.rotation.set(0, 0, 0);
+              dummy.updateMatrix();
+              mesh.setMatrixAt(slot, dummy.matrix);
+              continue;
+            }
+            const phase = (r.seed + i / r.count) % 1;
+            const wrapped = ((now / 1000) * r.speedMps + phase * cycleM) % cycleM;
+            const dist = wrapped <= r.totalM ? wrapped : cycleM - wrapped;
+            const dir = wrapped <= r.totalM ? 1 : -1;
+            let lo = 0; let hi = r.cum.length - 1;
+            while (lo < hi) {
+              const mid = (lo + hi) >> 1;
+              if (r.cum[mid] < dist) lo = mid + 1; else hi = mid;
+            }
+            const j = Math.max(1, lo);
+            const segLen = Math.max(1, r.cum[j] - r.cum[j - 1]);
+            const t = (dist - r.cum[j - 1]) / segLen;
+            const a = r.pts[j - 1]; const b = r.pts[j];
+            dummy.position.set(
+              a.x + (b.x - a.x) * t,
+              a.y + (b.y - a.y) * t + r.h / 2,
+              a.z + (b.z - a.z) * t);
+            dummy.rotation.set(0,
+              Math.atan2(b.x - a.x, b.z - a.z) + (dir < 0 ? Math.PI : 0), 0);
+            dummy.scale.set(r.w, r.h, r.d);
+            dummy.updateMatrix();
+            mesh.setMatrixAt(slot, dummy.matrix);
+          }
+        }
+        mesh.visible = anyOn;
+        if (anyOn) mesh.instanceMatrix.needsUpdate = true;
       }
 
       if (railCentreline) railCentreline.visible = altM > 30000;

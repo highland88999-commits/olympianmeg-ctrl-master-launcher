@@ -53,8 +53,8 @@ ok(extra.nature.markers.length > 50, 'nature markers');
 ok(extra.airports.markers.length > 20 && extra.airports.movers.length > 5, 'airports + routes');
 ok(extra.life.movers.length > 5, 'life movers');
 
-ok(D.wraps.length === 59, 'wrap inventory');
-ok(D.wrapSummary.surfaces === 59, 'wrap summary');
+ok(D.wraps.length === 60, 'wrap inventory');
+ok(D.wrapSummary.surfaces === 60, 'wrap summary');
 const wrapIds = new Set(D.wraps.map((w) => w.id));
 for (const l of D.extraLayers) {
   for (const m of [...(l.markers || []), ...(l.movers || [])]) ok(wrapIds.has(m.wrap), `wrap ${m.wrap}`);
