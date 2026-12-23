@@ -55,7 +55,13 @@ export default function TrueSizeProvincePage({ data: D }) {
   const ACCENT = D.accent;
   const span = trueSpanM(D.bounds);
   const register = D.register || [];
-  const results = register.length ? searchBcRegister(query, 8).map(withBcPlacement) : [];
+  // Generic register search (territories); BC keeps its own search
+  // + placement join. Same REM pattern: name or type, target-lock.
+  const results = !register.length || !query.trim() ? []
+    : D.infoLines && D.infoLines.length
+      ? register.filter((e) => `${e.name} ${e.type}`.toLowerCase()
+          .includes(query.trim().toLowerCase())).slice(0, 8)
+      : searchBcRegister(query, 8).map(withBcPlacement);
   const remTypes = ['All', ...new Set(register.map((e) => e.type))];
   const remList = register.filter((e) => remType === 'All' || e.type === remType);
 
@@ -169,13 +175,13 @@ export default function TrueSizeProvincePage({ data: D }) {
     <>
       <p style={{ margin: '6px 0' }}>
         <strong>{D.name} — {D.layerHeading}</strong>{' '}
-        1 unit = 1 metre, no compression: this province really spans about{' '}
+        1 unit = 1 metre, no compression: this land really spans about{' '}
         {Math.round(span.widthM / 1000).toLocaleString()} km east–west by{' '}
         {Math.round(span.heightM / 1000).toLocaleString()} km north–south.
         The view scales to fit like zoom — pinch, scroll, or ZOOM orbs from
-        whole province down to one street; distances stay true at every band.
+        whole territory down to one street; distances stay true at every band.
       </p>
-      {D.registerMeta && (
+      {D.registerMeta && !(D.infoLines && D.infoLines.length) && (
         <p style={{ margin: '6px 0' }}>
           <strong>Register:</strong> {D.registerMeta.total} municipalities plotted
           at true positions — {D.registerMeta.remCount} from Merlin&apos;s REM
@@ -188,7 +194,7 @@ export default function TrueSizeProvincePage({ data: D }) {
           {D.registerMeta.typeDisagreements.join('; ')}.
         </p>
       )}
-      {D.placementSummary && (
+      {D.placementSummary && !(D.infoLines && D.infoLines.length) && (
         <p style={{ margin: '6px 0' }}>
           <strong>Layer 3 placement validation:</strong> every register
           point run against the Province of BC legally-defined municipal
@@ -210,13 +216,16 @@ export default function TrueSizeProvincePage({ data: D }) {
           yet — placement proven before dressing.
         </p>
       )}
+      {(D.infoLines || []).map((line, i) => (
+        <p key={i} style={{ margin: '6px 0' }}>{line}</p>
+      ))}
       <p style={{ margin: '6px 0' }}>
         <strong>Evidence:</strong> WGS84 degree lengths place every metre;
         Google Maps is the MAP SEARCH cross-check only — no Google data,
         tiles, telemetry or keys are used. Elevation between researched
         anchors is interpolated relief, not a surveyed DEM yet.
       </p>
-      {D.water && (
+      {D.water && !(D.infoLines && D.infoLines.length) && (
         <p style={{ margin: '6px 0' }}>
           <strong>Layer 2 water:</strong> Pacific Ocean, Strait of Georgia,
           Queen Charlotte Sound, Hecate Strait and Juan de Fuca at sea level;{' '}
@@ -235,7 +244,7 @@ export default function TrueSizeProvincePage({ data: D }) {
           width is sub-pixel. HUD names the water under screen centre.
         </p>
       )}
-      {D.roads && (
+      {D.roads && !(D.infoLines && D.infoLines.length) && (
         <p style={{ margin: '6px 0' }}>
           <strong>Layer 4 roads + streetlights:</strong> real road
           centrelines from Statistics Canada&apos;s National Road Network
@@ -260,7 +269,7 @@ export default function TrueSizeProvincePage({ data: D }) {
           its licence is not clearly open.
         </p>
       )}
-      {D.rail && (
+      {D.rail && !(D.infoLines && D.infoLines.length) && (
         <p style={{ margin: '6px 0' }}>
           <strong>Layer 5 rail + stations + trains:</strong> real track
           and station geometry from the National Railway Network
@@ -289,7 +298,7 @@ export default function TrueSizeProvincePage({ data: D }) {
           station. Bridges/tunnels/ferry structures are Layer 6.
         </p>
       )}
-      {D.extraLayers && (
+      {D.extraLayers && !(D.infoLines && D.infoLines.length) && (
         <p style={{ margin: '6px 0' }}>
           <strong>Layer 6 bridges + tunnels + ferries + ports:</strong> real
           highway structure geometry from BC MOT Road Structures (BMIS,
@@ -303,7 +312,7 @@ export default function TrueSizeProvincePage({ data: D }) {
           length and position are the published record.
         </p>
       )}
-      {D.extraLayers && (
+      {D.extraLayers && !(D.infoLines && D.infoLines.length) && (
         <p style={{ margin: '6px 0' }}>
           <strong>Layer 7 power + dams + water/sewer underground:</strong> 42
           generating stations with published MW (32 BC Hydro hydro,
@@ -322,7 +331,7 @@ export default function TrueSizeProvincePage({ data: D }) {
           pipe networks are lawful extraction gates not yet pulled.
         </p>
       )}
-      {D.extraLayers && (
+      {D.extraLayers && !(D.infoLines && D.infoLines.length) && (
         <p style={{ margin: '6px 0' }}>
           <strong>Layer 8 buildings + landmarks + addresses:</strong> 10
           landmarks at true places/heights (Canada Place sails,
@@ -336,7 +345,7 @@ export default function TrueSizeProvincePage({ data: D }) {
           (odd west/north side, even east/south).
         </p>
       )}
-      {D.extraLayers && (
+      {D.extraLayers && !(D.infoLines && D.infoLines.length) && (
         <p style={{ margin: '6px 0' }}>
           <strong>Layer 9 parks + farms + forests + picnic benches:</strong> 16
           held parks (7 national, 9 provincial) at researched areas
@@ -350,7 +359,7 @@ export default function TrueSizeProvincePage({ data: D }) {
           known, never invented silently.
         </p>
       )}
-      {D.extraLayers && (
+      {D.extraLayers && !(D.infoLines && D.infoLines.length) && (
         <p style={{ margin: '6px 0' }}>
           <strong>Airports layer:</strong> 35 curated airports (3 large,
           17 regional, 11 small, 4 seaplane) with 46 runways at true
@@ -363,7 +372,7 @@ export default function TrueSizeProvincePage({ data: D }) {
           researched subset, disagreements flagged in evidence.
         </p>
       )}
-      {D.extraLayers && (
+      {D.extraLayers && !(D.infoLines && D.infoLines.length) && (
         <p style={{ margin: '6px 0' }}>
           <strong>Layer 10 life:</strong> ecosystem traffic at true road
           speeds (120 km/h Coquihalla down to 30 km/h school zones),
@@ -380,7 +389,7 @@ export default function TrueSizeProvincePage({ data: D }) {
       <p style={{ margin: '6px 0' }}>
         <strong>REM connected:</strong> Merlin&apos;s Reverse Engineered Maps
         register lives in-world — tap the REM orb for the full directory
-        (161 municipalities = 115 REM originals + 46 official patches,
+        ({D.registerMeta ? D.registerMeta.total : 161} municipalities = {D.registerMeta ? D.registerMeta.remCount : 115} REM originals + {D.registerMeta ? D.registerMeta.patchCount : 46} official patches,
         patches marked cyan), filter by type, tap any entry to
         target-lock it at its true plotted position, then FLY THERE.
         Search, route line, distance/ETA preview and RE-CENTER finish
@@ -489,8 +498,8 @@ export default function TrueSizeProvincePage({ data: D }) {
                 {target.lat.toFixed(4)}°, {target.lon.toFixed(4)}°
                 {target.placement && (
                   <> · placement {target.placement.inside
-                    ? 'inside official polygon'
-                    : `corrected ${(target.placement.correctionM / 1000).toFixed(1)} km inside official polygon`}</>
+                    ? (D.infoLines && D.infoLines.length ? 'validated on land polygon' : 'inside official polygon')
+                    : `corrected ${(target.placement.correctionM / 1000).toFixed(1)} km to validated land point`}</>
                 )}
                 {targetDistM !== null && (
                   <> · {formatDistanceM(targetDistM)} away · {etaLabel(targetDistM)}</>
@@ -503,7 +512,7 @@ export default function TrueSizeProvincePage({ data: D }) {
                   background: '#f5c542', color: '#1a1206', border: 'none', borderRadius: 999,
                   padding: '8px 18px', fontWeight: 900, cursor: 'pointer',
                 }}>FLY THERE</button>
-                <a href={bcMapSearchUrl(target)} target="_blank" rel="noreferrer" style={{
+                <a href={D.infoLines && D.infoLines.length ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${target.name}, ${D.name}, Canada`)}` : bcMapSearchUrl(target)} target="_blank" rel="noreferrer" style={{
                   background: 'rgba(45,212,191,0.18)', color: '#99f6e4', borderRadius: 999,
                   padding: '8px 14px', fontWeight: 800, textDecoration: 'none', fontSize: 13,
                 }}>MAP SEARCH</a>
@@ -623,7 +632,7 @@ export default function TrueSizeProvincePage({ data: D }) {
           <OrbLabel>ZOOM−</OrbLabel>
         </OrbButton>
         <OrbButton accent="#7dd3fc" ariaLabel="Fit whole province" onClick={fitProvince}>
-          <OrbLabel>FIT BC</OrbLabel>
+          <OrbLabel>{D.slug === 'british-columbia' ? 'FIT BC' : 'FIT'}</OrbLabel>
         </OrbButton>
         {hud && !hud.locked && (
           <OrbButton accent="#fbbf24" ariaLabel="Re-center on character" onClick={recenter}>
