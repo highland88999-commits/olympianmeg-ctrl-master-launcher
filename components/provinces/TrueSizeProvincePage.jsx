@@ -1,6 +1,7 @@
 'use client';
 
-// TrueSizeProvincePage — Layer 0+1+2: REM register + water on
+// TrueSizeProvincePage — Layer 0+1+2+3: REM register + water +
+// validated placement on
 // true-size landmass/terrain (1 unit = 1 metre) with scale-to-fit
 // zoom (Merlin, Dec 22-23 2026). Finishes the Olympus Map Node
 // vision on open data: REM search (name or type) -> target-lock
@@ -19,6 +20,7 @@ import {
   trueSpanM, trueDistanceM, ZOOM, scaleBarForAltM, formatDistanceM, etaLabel,
 } from '@/lib/provinces/true-size';
 import { searchBcRegister, bcMapSearchUrl } from '@/lib/rem/bc-register';
+import { withBcPlacement } from '@/lib/rem/bc-placement';
 
 const TrueSizeTerrainScene = dynamic(
   () => import('@/components/provinces/TrueSizeTerrainScene'),
@@ -51,7 +53,7 @@ export default function TrueSizeProvincePage({ data: D }) {
   const ACCENT = D.accent;
   const span = trueSpanM(D.bounds);
   const register = D.register || [];
-  const results = register.length ? searchBcRegister(query, 8) : [];
+  const results = register.length ? searchBcRegister(query, 8).map(withBcPlacement) : [];
 
   useEffect(() => { document.title = `${D.name} True Size — Olympus`; }, [D.name]);
   useEffect(() => {
@@ -162,7 +164,7 @@ export default function TrueSizeProvincePage({ data: D }) {
   const info = (
     <>
       <p style={{ margin: '6px 0' }}>
-        <strong>{D.name} — Layer 0 + 1 + 2: REM register and water on true-size terrain.</strong>{' '}
+        <strong>{D.name} — Layer 0 + 1 + 2 + 3: REM register, water and validated placement on true-size terrain.</strong>{' '}
         1 unit = 1 metre, no compression: this province really spans about{' '}
         {Math.round(span.widthM / 1000).toLocaleString()} km east–west by{' '}
         {Math.round(span.heightM / 1000).toLocaleString()} km north–south.
@@ -180,6 +182,28 @@ export default function TrueSizeProvincePage({ data: D }) {
           GeoNames (CC BY 4.0). Search any name or type, lock the target,
           FLY THERE zooms you down to standing in it. Type disagreements:{' '}
           {D.registerMeta.typeDisagreements.join('; ')}.
+        </p>
+      )}
+      {D.placementSummary && (
+        <p style={{ margin: '6px 0' }}>
+          <strong>Layer 3 placement validation:</strong> every register
+          point run against the Province of BC legally-defined municipal
+          polygons (ABMS, Open Government Licence – BC) and cross-checked
+          with NRCan Canadian Geographical Names ({D.placementSummary.cgnMatched}/161
+          matched, median point difference {D.placementSummary.medianCgnM.toLocaleString()} m —
+          representative points differ by definition).{' '}
+          {D.placementSummary.inside}/161 points already inside their
+          official polygon; {D.placementSummary.corrected} outliers
+          corrected to a verified-inside point (6 CGNDB, 2 official
+          polygon centroids for Langley Township / North Vancouver
+          District). Median distance to polygon centroid{' '}
+          {D.placementSummary.medianCentroidM.toLocaleString()} m; worst{' '}
+          {D.placementSummary.worstCentroid} at{' '}
+          {(D.placementSummary.worstCentroidM / 1000).toFixed(1)} km —
+          a large-area district whose community sits at one end, not a
+          placement error. Signposts show name + REM type; footprint
+          discs are population-tier symbols, not boundaries. No buildings
+          yet — placement proven before dressing.
         </p>
       )}
       <p style={{ margin: '6px 0' }}>
@@ -298,6 +322,11 @@ export default function TrueSizeProvincePage({ data: D }) {
               <div style={{ fontSize: 12, color: '#d8f3ff', marginTop: 2 }}>
                 {target.corporate} · pop {target.pop ? target.pop.toLocaleString() : '—'} ·{' '}
                 {target.lat.toFixed(4)}°, {target.lon.toFixed(4)}°
+                {target.placement && (
+                  <> · placement {target.placement.inside
+                    ? 'inside official polygon'
+                    : `corrected ${(target.placement.correctionM / 1000).toFixed(1)} km inside official polygon`}</>
+                )}
                 {targetDistM !== null && (
                   <> · {formatDistanceM(targetDistM)} away · {etaLabel(targetDistM)}</>
                 )}
@@ -366,7 +395,7 @@ export default function TrueSizeProvincePage({ data: D }) {
         onToggleView={toggleView}
         onMove={(x, y) => { if (keysRef.current.size === 0) { inputRef.current.x = x; inputRef.current.y = y; } }}
         onJump={() => { inputRef.current.jump += 1; }}
-        infoTitle={`${D.name} · Layer 0+1+2 True Size + Water`}
+        infoTitle={`${D.name} · Layer 0+1+2+3 True Size + Water + Placement`}
         info={info}
         hint="Pinch to zoom province→street · search a municipality · FLY THERE"
       >

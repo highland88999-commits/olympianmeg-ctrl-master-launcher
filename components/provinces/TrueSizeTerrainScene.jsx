@@ -15,6 +15,9 @@
 // the whole province fits, then pinch continuously to one street.
 // Layer 0 register places plot as dots (gold = REM original,
 // cyan = official patch) with priority labels by zoom band.
+// Layer 3 placement: every register place signposted (name + REM
+// type) with a population-tier footprint disc at its validated
+// position (official-polygon checked, outliers corrected).
 // Layer 2 water: sea at 0 m, lakes/reservoirs at researched
 // surface elevations, river ribbons source->mouth (representative
 // true-metre widths + centreline symbol at province zoom, named
@@ -451,11 +454,32 @@ export default function TrueSizeTerrainScene({
       scene.add(regDots);
     }
     const regLabels = regPts.slice(0, 72).map((p) => {
-      const sprite = labelSprite(p.entry.name);
+      const sprite = labelSprite(p.entry.name, p.entry.type);
       sprite.userData.point = p;
       scene.add(sprite);
       return sprite;
     });
+    // Layer 3 footprint discs (population-tier symbol, wrapped,
+    // gold REM / cyan patch) + signpost poles at city/ground bands.
+    const discGeo = new THREE.CircleGeometry(1, 40);
+    const discMat = new THREE.MeshLambertMaterial({
+      map: groundTex, transparent: true, opacity: 0.34,
+      emissive: 0x332200, depthWrite: false, side: THREE.DoubleSide,
+    });
+    const regDiscs = new THREE.InstancedMesh(discGeo, discMat, regPts.length);
+    regDiscs.frustumCulled = false;
+    const poleGeo = new THREE.CylinderGeometry(0.18, 0.18, 7, 8);
+    const poleMat = new THREE.MeshLambertMaterial({ map: groundTex, color: 0x8a6414, emissive: 0x2a1c04 });
+    const regPoles = new THREE.InstancedMesh(poleGeo, poleMat, regPts.length);
+    regPoles.frustumCulled = false;
+    scene.add(regDiscs); scene.add(regPoles);
+    const dummy = new THREE.Object3D();
+    const discCol = new THREE.Color();
+    regPts.forEach((p, i) => {
+      discCol.set(p.entry.remOriginal ? '#f5c542' : '#22d3ee');
+      regDiscs.setColorAt(i, discCol);
+    });
+    if (regDiscs.instanceColor) regDiscs.instanceColor.needsUpdate = true;
 
     // Player marker (visible when character is too small to see).
     const playerMarker = new THREE.Mesh(
@@ -687,6 +711,24 @@ export default function TrueSizeTerrainScene({
         pos.needsUpdate = true;
         regDots.material.size = altM > 90000 ? 6 : 8;
       }
+      // Layer 3 discs read region->ground; poles only near ground.
+      regDiscs.visible = altM < 260000;
+      regPoles.visible = altM < 9000;
+      if (regDiscs.visible || regPoles.visible) {
+        regPts.forEach((p, i) => {
+          const r = (p.entry.placement ? p.entry.placement.footprintRadiusM : 550);
+          dummy.rotation.set(-Math.PI / 2, 0, 0);
+          dummy.position.set(p.x - player.x, p.y + 3, p.z - player.z);
+          dummy.scale.set(r, r, 1); dummy.updateMatrix();
+          regDiscs.setMatrixAt(i, dummy.matrix);
+          dummy.rotation.set(0, 0, 0);
+          dummy.position.set(p.x - player.x, p.y + 3.5, p.z - player.z);
+          dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+          regPoles.setMatrixAt(i, dummy.matrix);
+        });
+        regDiscs.instanceMatrix.needsUpdate = true;
+        regPoles.instanceMatrix.needsUpdate = true;
+      }
       const labelW = Math.max(46, Math.min(280000, altM * 0.17));
       const viewM = viewWidthM(altM);
       for (const sprite of regLabels) {
@@ -784,8 +826,8 @@ export default function TrueSizeTerrainScene({
     raf = requestAnimationFrame(animate);
 
     window.__province = {
-      ready: true, layer: D.water ? 2 : 1, trueSize: true,
-      counts: { places: D.places.length, register: register.length, water: D.water ? D.water.summary : null },
+      ready: true, layer: D.placementSummary ? 3 : D.water ? 2 : 1, trueSize: true,
+      counts: { places: D.places.length, register: register.length, water: D.water ? D.water.summary : null, placement: D.placementSummary || null },
       player: () => ({ x: player.x, y: player.y, z: player.z }),
       zoom: () => ({ altM, band: bandForAltM(altM).name, locked: zoom.locked }),
       teleport: (x, z) => {
@@ -814,7 +856,7 @@ export default function TrueSizeTerrainScene({
   return (
     <div
       ref={mountRef}
-      aria-label={`${D.name} true-size landmass, terrain and water, layer 2, scale-to-fit zoom`}
+      aria-label={`${D.name} true-size landmass, terrain, water and validated municipality placement, layer 3, scale-to-fit zoom`}
       style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: '#87bfe8' }}
     />
   );
