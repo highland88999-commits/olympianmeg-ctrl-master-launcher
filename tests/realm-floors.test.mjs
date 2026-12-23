@@ -78,4 +78,32 @@ ok(searchDestinations('true size underneath', 0).some((d) => d.route === '/briti
 ok(addressEntry({ floor: 9, name: 'British Columbia', route: '/british-columbia' }).realmDescription.includes('true size'), 'address copy');
 ok(realmDestinations(103).find((d) => d.floor === 103).current, 'current marked');
 
+
+// Realm graphics main look + 9 sun types god-section accent.
+const { REALM_FLOOR_GRAPHICS, GOD_SECTION_SUN, sunForGodSection } =
+  await import('../lib/skyscraper/realm-floor-graphics.js');
+const { STAR_TEXTURES } = await import('../lib/stars/textures.js');
+const { hallTheme } = await import('../lib/skyscraper/tower-halls.js');
+const fs = await import('node:fs');
+ok(Object.keys(REALM_FLOOR_GRAPHICS).length === 298, 'graphics every realm');
+ok(REALM_FLOORS.every((r) => r.graphics && r.sun), 'floor graphics+sun');
+for (const [slug, g] of Object.entries(REALM_FLOOR_GRAPHICS)) {
+  if (g.kind === 'realm-procedural') { ok(!!g.pattern, `${slug} pattern`); continue; }
+  for (const k of ['sky','ground','centre','border'])
+    ok(fs.existsSync(new URL(`../public${g[k]}`, import.meta.url)), `${slug} ${k} exists`);
+}
+const kinds = {};
+for (const g of Object.values(REALM_FLOOR_GRAPHICS)) kinds[g.kind] = (kinds[g.kind]||0)+1;
+ok(kinds['menu-art'] === 243 && kinds['catalog-art'] === 37 && kinds['realm-procedural'] === 18,
+  `graphics kinds ${JSON.stringify(kinds)}`);
+ok(STAR_TEXTURES.length === 9, '9 sun types');
+ok(Object.keys(GOD_SECTION_SUN).length === 24, 'sun every god section');
+ok(new Set(Object.values(GOD_SECTION_SUN)).size === 9, 'all 9 suns used');
+ok(GOD_SECTIONS.every((s) => sunForGodSection(s.god).file.startsWith('/textures/stars/')), 'sun files');
+for (const r of REALM_FLOORS) {
+  const t = hallTheme(r.floor);
+  ok(t.graphics === r.graphics && t.sun === r.sun, `${r.slug} hall realm graphics + sun accent`);
+  ok(!String(t.sky||'').includes('god-planets') || String(t.sky).includes(`/${r.slug}-`), `${r.slug} realm art main look`);
+}
+ok(sectionLayout(REALM_FLOORS[0].floor).every((s) => s.sun && s.sun.color), 'wedge suns');
 console.log(`realm-floors PASS ${n} checks`);

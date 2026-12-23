@@ -1,5 +1,6 @@
 'use client';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import * as THREE from 'three';
 import { Text, useTexture, Sparkles } from '@react-three/drei';
 import EternalFlame from './EternalFlame';
 import SignText from './SignText';
@@ -23,9 +24,57 @@ export default function TowerHall({ floorNum, onFlameActivate = null, flameRiseT
     // (Merlin Dec 23 2026): realm floors render 24 god wedges.
     const realm = isRealmFloor(floorNum);
     const sections = realm ? sectionLayout(floorNum) : [];
-    const [sky, ground, centre] = useTexture([t.sky, t.ground, t.centre]);
+    // Realm graphics main look; god-section sun = accent light.
+    const procedural = realm && t.graphics && t.graphics.kind === 'realm-procedural';
+    const dummy = '/textures/stars/g-yellow-sun.jpg';
+    const [skyTex, groundTex, centreTex, sunTex] = useTexture([
+        procedural ? dummy : t.sky, procedural ? dummy : t.ground,
+        procedural ? dummy : t.centre, realm ? t.sun.file : dummy]);
+    const patternTex = useMemo(() => {
+        if (!procedural || typeof document === 'undefined') return null;
+        const c = document.createElement('canvas'); c.width = c.height = 512;
+        const x = c.getContext('2d'); const pat = t.graphics.pattern;
+        const grad = x.createLinearGradient(0, 0, 0, 512);
+        grad.addColorStop(0, '#101c33'); grad.addColorStop(1, '#2c4a2e');
+        x.fillStyle = grad; x.fillRect(0, 0, 512, 512);
+        x.strokeStyle = t.accent; x.lineWidth = 3;
+        let seed = [...t.slug].reduce((a, ch) => a + ch.charCodeAt(0) * 7, 13);
+        const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+        if (pat === 'terrain-contours') {
+            for (let i = 0; i < 26; i++) { x.beginPath();
+                x.ellipse(256, 256, 20 + i * 18, 12 + i * 11, rnd() * 0.6, 0, Math.PI * 2);
+                x.globalAlpha = 0.25 + rnd() * 0.5; x.stroke(); }
+        } else if (pat === 'city-skyline') {
+            x.fillStyle = '#0a0f1e';
+            for (let bx = 0; bx < 512; bx += 34) { const h = 120 + rnd() * 260;
+                x.fillRect(bx, 512 - h, 30, h); x.fillStyle = t.accent;
+                for (let wy = 512 - h + 14; wy < 500; wy += 22)
+                    if (rnd() > 0.45) x.fillRect(bx + 6 + rnd() * 14, wy, 5, 7);
+                x.fillStyle = '#0a0f1e'; }
+        } else if (pat === 'solar-car') {
+            x.beginPath(); x.ellipse(256, 330, 190, 62, 0, Math.PI, Math.PI * 2);
+            x.fillStyle = '#1b2f57'; x.fill(); x.stroke();
+            for (let i = 0; i < 9; i++) { x.beginPath();
+                x.moveTo(90 + i * 42, 330); x.lineTo(150 + i * 26, 268); x.stroke(); }
+            x.beginPath(); x.arc(256, 130, 62, 0, Math.PI * 2);
+            x.fillStyle = '#ffd76a'; x.fill();
+        } else { // deep-space
+            for (let i = 0; i < 260; i++) { x.globalAlpha = 0.3 + rnd() * 0.7;
+                x.fillStyle = '#ffffff'; x.beginPath();
+                x.arc(rnd() * 512, rnd() * 512, rnd() * 2.2, 0, Math.PI * 2); x.fill(); }
+            x.globalAlpha = 0.8; x.strokeStyle = t.accent;
+            x.beginPath(); x.ellipse(256, 256, 170, 60, -0.4, 0, Math.PI * 2); x.stroke();
+        }
+        x.globalAlpha = 1;
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping;
+        tex.repeat.set(2, 2); tex.needsUpdate = true; return tex;
+    }, [procedural, t.slug, t.accent, t.graphics]);
+    const sky = patternTex || skyTex;
+    const ground = patternTex || groundTex;
+    const centre = patternTex || centreTex;
     const [guideSays, setGuideSays] = useState(false);
-    [sky, ground, centre].forEach((tex) => { tex.wrapS = tex.wrapT = 1000; tex.repeat.set(2, 2); tex.needsUpdate = true; });
+    [skyTex, groundTex, centreTex, sunTex].forEach((tex) => { tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping; tex.repeat.set(2, 2); tex.needsUpdate = true; });
     return (
         <group>
             <mesh rotation-x={-Math.PI / 2} position-y={0}>
@@ -64,13 +113,30 @@ export default function TowerHall({ floorNum, onFlameActivate = null, flameRiseT
                     position={[0, 21, -29.2]}
                     frontAd={BETTY_SLOT} backAd={MUSE_SLOT} />
             )}
-            <Sparkles count={60} scale={[50, 16, 40]} position={[0, 8, -10]} size={2.2} speed={0.35} color={t.accent} />
+            <Sparkles count={60} scale={[50, 16, 40]} position={[0, 8, -10]} size={2.2} speed={0.35} color={realm ? t.sun.color : t.accent} />
+            {realm && (
+                <group>
+                    {/* god-section sun: accent light only */}
+                    <pointLight position={[0, 18, -18]} intensity={900} distance={90} color={t.sun.color} />
+                    <mesh position={[24, 19, -28]}>
+                        <sphereGeometry args={[3.2, 32, 24]} />
+                        <meshBasicMaterial map={sunTex} />
+                    </mesh>
+                    <SignText billboard position={[24, 14.6, -28]} fontSize={0.62} maxWidth={9} color={t.sun.color}>
+                        {`${t.god.toUpperCase()} SUN · ${t.sun.title.toUpperCase()}`}
+                    </SignText>
+                </group>
+            )}
             {realm && sections.map((s) => (
                 <group key={s.god}>
                     {/* god section wedge: tinted floor slice + divider */}
                     <mesh rotation-x={-Math.PI / 2} position-y={0.03}>
                         <circleGeometry args={[27, 6, -s.angle - Math.PI / 24, Math.PI / 12]} />
                         <meshBasicMaterial color={s.accent} transparent opacity={s.count ? 0.16 : 0.05} />
+                    </mesh>
+                    <mesh position={[s.sign[0], 8.1, s.sign[1]]}>
+                        <sphereGeometry args={[0.55, 18, 14]} />
+                        <meshBasicMaterial color={s.sun.color} />
                     </mesh>
                     <SignText billboard position={[s.sign[0], 6.4, s.sign[1]]} fontSize={0.72} maxWidth={7.5} color={s.accent}>
                         {`${s.god.toUpperCase()}${s.count ? ` · ${s.count}` : ''}`}
@@ -80,7 +146,7 @@ export default function TowerHall({ floorNum, onFlameActivate = null, flameRiseT
                             onPointerDown={(e) => { e.stopPropagation(); window.location.assign(r.route); }}>
                             <mesh position={[0, 3.2, 0]}>
                                 <torusGeometry args={[2.2, 0.16, 10, 36]} />
-                                <meshBasicMaterial color={s.accent} transparent opacity={0.9} />
+                                <meshBasicMaterial color={s.sun.color} transparent opacity={0.9} />
                             </mesh>
                             <mesh position={[0, 3.2, -0.1]}>
                                 <circleGeometry args={[2.05, 32]} />
