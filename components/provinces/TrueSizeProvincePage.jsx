@@ -1,7 +1,7 @@
 'use client';
 
-// TrueSizeProvincePage — Layer 0+1+2+3+4: REM register + water +
-// validated placement + roads/streetlights on
+// TrueSizeProvincePage — Layer 0+1+2+3+4+5: REM register + water +
+// validated placement + roads/streetlights + rail/stations/trains on
 // true-size landmass/terrain (1 unit = 1 metre) with scale-to-fit
 // zoom (Merlin, Dec 22-23 2026). Finishes the Olympus Map Node
 // vision on open data: REM search (name or type) -> target-lock
@@ -164,7 +164,7 @@ export default function TrueSizeProvincePage({ data: D }) {
   const info = (
     <>
       <p style={{ margin: '6px 0' }}>
-        <strong>{D.name} — Layer 0 + 1 + 2 + 3 + 4: REM register, water, validated placement, roads and streetlights on true-size terrain.</strong>{' '}
+        <strong>{D.name} — Layer 0 + 1 + 2 + 3 + 4 + 5: REM register, water, validated placement, roads, streetlights, rail, stations and trains on true-size terrain.</strong>{' '}
         1 unit = 1 metre, no compression: this province really spans about{' '}
         {Math.round(span.widthM / 1000).toLocaleString()} km east–west by{' '}
         {Math.round(span.heightM / 1000).toLocaleString()} km north–south.
@@ -256,8 +256,37 @@ export default function TrueSizeProvincePage({ data: D }) {
           its licence is not clearly open.
         </p>
       )}
+      {D.rail && (
+        <p style={{ margin: '6px 0' }}>
+          <strong>Layer 5 rail + stations + trains:</strong> real track
+          and station geometry from the National Railway Network
+          (NRWN, Open Government Licence – Canada) —{' '}
+          {D.rail.summary.trackSegmentsFetched.toLocaleString()} BC track
+          segments chained into {D.rail.summary.trackKm.toLocaleString()} km
+          of simplified centreline ({D.rail.summary.mainKm.toLocaleString()} km
+          main line; parallel tracks count separately, so centreline
+          runs longer than route length) across{' '}
+          {D.rail.summary.subdivisions.length} subdivisions: CN, CPKC,
+          BC Rail (CN-operated), SRY Rail Link, Island Corridor, BNSF,
+          SkyTrain Expo/Millennium/Canada lines and short lines.
+          All {D.rail.summary.stations} NRWN stations plot at true
+          places ({D.rail.summary.passengerStations} passenger,{' '}
+          {D.rail.summary.mixedStations} mixed,{' '}
+          {D.rail.summary.freightStations} freight). Modelled trains
+          run real paths at true speeds — VIA The Canadian and
+          Jasper–Prince Rupert at 97 km/h, Rocky Mountaineer at 64,
+          West Coast Express and SkyTrain at 80, CN/CPKC freight at
+          64, shortline/tourist at 40 — consists are modelled, not
+          live positions or timetables. Honest vintage: NRWN extract
+          is FEB2020, so Canadian Pacific is labelled CPKC (renamed
+          2023) and suspended Island Corridor passenger service is
+          not shown running; chains simplified (main 220 m, other
+          90 m), ballast width representative. HUD names the nearest
+          station. Bridges/tunnels/ferry structures are Layer 6.
+        </p>
+      )}
       <p style={{ margin: '6px 0' }}>
-        <strong>Not built yet (next layers):</strong> rail, bridges,
+        <strong>Not built yet (next layers):</strong> bridges,
         buildings, addresses, benches — researched data held, laid
         onto this true-size ground layer by layer. ETA is still a
         straight-line estimate until road routing lands.
@@ -311,6 +340,7 @@ export default function TrueSizeProvincePage({ data: D }) {
             {hud.inProvince ? '' : ` · outside ${D.name}`}
             {hud.water ? ` · ${hud.water.name}${hud.water.surfaceElevM !== null && hud.water.surfaceElevM !== undefined ? ` ${hud.water.surfaceElevM} m` : ''}` : ''}
             {hud.road ? ` · ${hud.road.name} ${hud.road.distM < 1000 ? `${hud.road.distM} m` : `${(hud.road.distM / 1000).toFixed(1)} km`}` : ''}
+            {hud.rail ? ` · ${hud.rail.name} Station ${hud.rail.distM < 1000 ? `${hud.rail.distM} m` : `${(hud.rail.distM / 1000).toFixed(1)} km`}` : ''}
             {hud.flying ? ` · flying to ${hud.flying}` : ''}
             {!hud.locked ? ' · free pan' : ''}
           </div>

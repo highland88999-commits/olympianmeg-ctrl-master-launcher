@@ -22,6 +22,11 @@
 // OGL-Canada) as true-width asphalt ribbons + centreline symbol at
 // province zoom, route/street labels by band, modelled LED
 // streetlights to BC municipal spacing near towns (never rural).
+// Layer 5 rail + stations + trains: real NRWN track/stations
+// (OGL-Canada) as ballast ribbons with ties/rails wrap, station
+// platforms + labels by type, modelled consists (VIA, Rocky
+// Mountaineer, West Coast Express, SkyTrain, CN/CPKC/SRY freight)
+// moving on real paths at true speeds — not live positions.
 // Layer 2 water: sea at 0 m, lakes/reservoirs at researched
 // surface elevations, river ribbons source->mouth (representative
 // true-metre widths + centreline symbol at province zoom, named
@@ -104,6 +109,32 @@ function asphaltTexture() {
   x.fillStyle = '#f5c542';
   x.fillRect(18, 124, 92, 8); // centre dash (mirrored repeat)
   x.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.MirroredRepeatWrapping;
+  tex.wrapT = THREE.MirroredRepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function railTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const x = c.getContext('2d');
+  x.fillStyle = '#5a5148'; x.fillRect(0, 0, 256, 256);
+  let seed = 211;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  for (let i = 0; i < 2200; i++) {
+    x.globalAlpha = 0.08 + rnd() * 0.22;
+    x.fillStyle = rnd() < 0.5 ? '#7a6f61' : '#38312a';
+    x.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * 3, 1 + rnd() * 3);
+  }
+  x.globalAlpha = 1;
+  x.fillStyle = '#4a3421';
+  for (let tx = 0; tx < 256; tx += 32) x.fillRect(tx, 28, 14, 200); // ties
+  x.fillStyle = '#c9d2d9';
+  x.fillRect(0, 82, 256, 7); x.fillRect(0, 167, 256, 7); // rails, 1.435 m apart in texture space
+  x.fillStyle = '#8b98a3';
+  x.fillRect(0, 89, 256, 3); x.fillRect(0, 174, 256, 3);
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.MirroredRepeatWrapping;
   tex.wrapT = THREE.MirroredRepeatWrapping;
@@ -443,7 +474,7 @@ export default function TrueSizeTerrainScene({
     scene.add(sunDisc);
 
     // Spawn sign + true-size scale posts (10 m / 100 m / 1 km).
-    const sign = labelSprite(`${D.spawnPlace} · TRUE SIZE`,  D.roads ? '1 unit = 1 metre · Layer 4 roads + streetlights' : D.water ? '1 unit = 1 metre · Layer 2 water on true terrain' : '1 unit = 1 metre · Layer 1 landmass + terrain');
+    const sign = labelSprite(`${D.spawnPlace} · TRUE SIZE`,  D.rail ? '1 unit = 1 metre · Layer 5 rail + stations + trains' : D.roads ? '1 unit = 1 metre · Layer 4 roads + streetlights' : D.water ? '1 unit = 1 metre · Layer 2 water on true terrain' : '1 unit = 1 metre · Layer 1 landmass + terrain');
     scene.add(sign);
     const postMat = new THREE.MeshLambertMaterial({ map: groundTex, color: 0xf5c542, emissive: 0x8a6414 });
     const posts = [];
@@ -682,6 +713,203 @@ export default function TrueSizeTerrainScene({
       lightCentre = { x: centre.x, z: centre.z };
     };
 
+    // ---- Layer 5 rail + stations + trains (true metres) ----
+    const railGroup = new THREE.Group();
+    scene.add(railGroup);
+    const railLabels = [];
+    const railDetailMeshes = [];
+    let railCentreline = null;
+    let stationPlatforms = null;
+    const trainRuns = [];
+    let trainCars = null;
+    let trainCarTotal = 0;
+    if (D.rail) {
+      const railTex = railTexture();
+      const widthByClass = { Main: 5, Connecting: 4.5, Siding: 4, Spur: 3.6, Yard: 3.6, Wye: 3.6 };
+      const liftByClass = { Main: 1.7, Connecting: 1.6, Siding: 1.5, Spur: 1.4, Yard: 1.35, Wye: 1.4 };
+      const tintByOperator = {
+        'Canadian National': 0xffffff, 'Canadian Pacific': 0xf3d9d9,
+        'British Columbia Rapid Transit Company Ltd': 0xdbeafe,
+        'Protrans BC': 0xcffafe,
+        'Southern Railway of Vancouver Island': 0xe7e5e4,
+      };
+      const buckets = {};
+      const centrePts = [];
+      const ferryPts = [];
+      for (const line of D.rail.lines) {
+        const stepM = line.cls === 'Main' ? 600 : 160;
+        for (const path of line.paths) {
+          const pts = [];
+          for (let i = 0; i < path.length - 1; i++) {
+            const a = path[i]; const b = path[i + 1];
+            const am = latLonToMetres(a[0], a[1], origin);
+            const bm = latLonToMetres(b[0], b[1], origin);
+            const steps = Math.max(1, Math.ceil(Math.hypot(bm.x - am.x, bm.z - am.z) / stepM));
+            for (let k = 0; k < steps; k++) {
+              const t = k / steps;
+              pts.push({ lat: a[0] + (b[0] - a[0]) * t, lon: a[1] + (b[1] - a[1]) * t });
+            }
+          }
+          const lastPt = path[path.length - 1];
+          pts.push({ lat: lastPt[0], lon: lastPt[1] });
+          const centres = pts.map((pt) => {
+            const m = latLonToMetres(pt.lat, pt.lon, origin);
+            return { ...m, y: Math.max(0.9, elevAtM(m.x, m.z)) + (liftByClass[line.cls] || 1.5) };
+          });
+          if (line.cls === 'Ferry Route') {
+            for (let i = 0; i < centres.length - 1; i++) {
+              ferryPts.push(centres[i].x, 4, centres[i].z, centres[i + 1].x, 4, centres[i + 1].z);
+            }
+            continue;
+          }
+          if (line.cls === 'Main') {
+            for (let i = 0; i < centres.length - 1; i++) {
+              centrePts.push(centres[i].x, centres[i].y + 42, centres[i].z,
+                centres[i + 1].x, centres[i + 1].y + 42, centres[i + 1].z);
+            }
+          }
+          const key = `${line.operator}|${line.cls}`;
+          const bucket = buckets[key] || (buckets[key] = {
+            operator: line.operator, cls: line.cls, pos: [], uv: [], idx: [],
+          });
+          const base = bucket.pos.length / 3;
+          let alongM = 0;
+          centres.forEach((c, i) => {
+            const prev = centres[Math.max(0, i - 1)];
+            const next = centres[Math.min(centres.length - 1, i + 1)];
+            let dx = next.x - prev.x; let dz = next.z - prev.z;
+            const len = Math.hypot(dx, dz) || 1; dx /= len; dz /= len;
+            if (i > 0) alongM += Math.hypot(c.x - centres[i - 1].x, c.z - centres[i - 1].z);
+            const halfW = (widthByClass[line.cls] || 4) / 2;
+            bucket.pos.push(c.x - dz * halfW, c.y, c.z + dx * halfW,
+              c.x + dz * halfW, c.y, c.z - dx * halfW);
+            bucket.uv.push(alongM / 9, 0, alongM / 9, 1);
+            if (i > 0) {
+              const a0 = base + (i - 1) * 2;
+              bucket.idx.push(a0, a0 + 1, a0 + 2, a0 + 1, a0 + 3, a0 + 2);
+            }
+          });
+        }
+      }
+      for (const bucket of Object.values(buckets)) {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bucket.pos), 3));
+        geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(bucket.uv), 2));
+        geo.setIndex(bucket.idx);
+        geo.computeVertexNormals();
+        const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({
+          map: railTex, color: tintByOperator[bucket.operator] || 0xe8e2d8,
+          polygonOffset: true, polygonOffsetFactor: -3,
+        }));
+        mesh.renderOrder = 7;
+        mesh.frustumCulled = false;
+        railGroup.add(mesh);
+        if (bucket.cls !== 'Main') railDetailMeshes.push(mesh);
+      }
+      const mkLines = (pts, color, opacity) => {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts), 3));
+        const lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
+          color, transparent: true, opacity,
+        }));
+        lines.frustumCulled = false;
+        lines.renderOrder = 8;
+        railGroup.add(lines);
+        return lines;
+      };
+      railCentreline = mkLines(centrePts, 0x93c5fd, 0.85);
+      mkLines(ferryPts, 0x67e8f9, 0.55); // rail-ferry continuity links
+      for (const anchor of D.rail.anchors()) {
+        const m = latLonToMetres(anchor.lat, anchor.lon, origin);
+        const sprite = labelSprite(anchor.label, `${Math.round(anchor.km)} km chain`);
+        sprite.userData.rail = {
+          x: m.x, z: m.z, y: Math.max(0, elevAtM(m.x, m.z)),
+          priority: anchor.priority, kind: 'subdivision',
+        };
+        railGroup.add(sprite); railLabels.push(sprite);
+      }
+      // Station platforms (all 584) + labels for passenger/mixed/
+      // intermodal; freight labels only near ground via HUD nearest.
+      const platGeo = new THREE.BoxGeometry(46, 1.1, 4.5);
+      stationPlatforms = new THREE.InstancedMesh(platGeo, new THREE.MeshLambertMaterial({
+        map: groundTex, color: 0xd6cdbd, emissive: 0x2a2418,
+      }), D.rail.stations.length);
+      stationPlatforms.frustumCulled = false;
+      D.rail.stations.forEach((st, i) => {
+        const m = latLonToMetres(st.lat, st.lon, origin);
+        const y = Math.max(0, elevAtM(m.x, m.z));
+        dummy.rotation.set(0, 0, 0);
+        dummy.position.set(m.x, y + 2.1, m.z);
+        const scale = st.type === 'Passenger Station' ? 1.6 : st.type === 'Mixed' ? 1.25 : 0.8;
+        dummy.scale.set(scale, 1, scale); dummy.updateMatrix();
+        stationPlatforms.setMatrixAt(i, dummy.matrix);
+        const priority = D.rail.stationPriority(st);
+        if (priority >= 72) {
+          const sprite = labelSprite(`${st.name} Station`,
+            `${st.type}${st.users.length ? ` · ${st.users.join(', ')}` : ''}`);
+          sprite.userData.rail = { x: m.x, z: m.z, y, priority, kind: 'station' };
+          railGroup.add(sprite); railLabels.push(sprite);
+        }
+      });
+      stationPlatforms.instanceMatrix.needsUpdate = true;
+      railGroup.add(stationPlatforms);
+      // Modelled consists on real paths at true speeds.
+      for (const run of D.rail.trainRuns()) {
+        const pts = run.path.map(([lat, lon]) => {
+          const m = latLonToMetres(lat, lon, origin);
+          return { ...m, y: Math.max(0.9, elevAtM(m.x, m.z)) + 3.4 };
+        });
+        const cum = [0];
+        for (let i = 1; i < pts.length; i++) {
+          cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+        }
+        const label = labelSprite(run.service.name,
+          `${run.service.speedKmh} km/h · modelled, not live`);
+        railGroup.add(label);
+        trainRuns.push({
+          ...run, pts, cum, totalM: cum[cum.length - 1],
+          phase: (trainRuns.length * 0.173) % 1, label,
+          carStart: trainCarTotal,
+        });
+        trainCarTotal += run.service.cars + 1; // locomotive + cars
+      }
+      trainCars = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(1, 1, 1),
+        new THREE.MeshLambertMaterial({ map: groundTex, emissive: 0x1c1c1c }),
+        Math.max(1, trainCarTotal),
+      );
+      trainCars.frustumCulled = false;
+      const carCol = new THREE.Color();
+      for (const run of trainRuns) {
+        for (let i = 0; i <= run.service.cars; i++) {
+          carCol.set(i === 0 ? '#111827' : run.service.color);
+          if (run.service.kind === 'freight' && i > 0) {
+            carCol.offsetHSL(((i * 37) % 10) / 90, 0, ((i * 13) % 5) / 60 - 0.03);
+          }
+          trainCars.setColorAt(run.carStart + i, carCol);
+        }
+      }
+      if (trainCars.instanceColor) trainCars.instanceColor.needsUpdate = true;
+      railGroup.add(trainCars);
+    }
+    const trainPointAt = (run, distM) => {
+      const d = Math.max(0, Math.min(run.totalM, distM));
+      let lo = 0; let hi = run.cum.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (run.cum[mid] < d) lo = mid + 1; else hi = mid;
+      }
+      const i = Math.max(1, lo);
+      const seg = Math.max(1, run.cum[i] - run.cum[i - 1]);
+      const t = (d - run.cum[i - 1]) / seg;
+      const a = run.pts[i - 1]; const b = run.pts[i];
+      return {
+        x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t,
+        z: a.z + (b.z - a.z) * t,
+        heading: Math.atan2(b.x - a.x, b.z - a.z),
+      };
+    };
+
     // Player marker (visible when character is too small to see).
     const playerMarker = new THREE.Mesh(
       new THREE.RingGeometry(0.7, 1, 32),
@@ -893,6 +1121,63 @@ export default function TrueSizeTerrainScene({
         }
       }
 
+      // Layer 5 rail rides the floating origin; centreline symbol
+      // at province zoom, yard/spur detail near ground, trains at
+      // true speeds on real paths (modelled, not live).
+      railGroup.position.set(-player.x, 0, -player.z);
+      if (railCentreline) railCentreline.visible = altM > 30000;
+      for (const mesh of railDetailMeshes) mesh.visible = altM < 90000;
+      if (stationPlatforms) stationPlatforms.visible = altM < 160000;
+      const railLabelW = Math.max(36, Math.min(190000, altM * 0.12));
+      for (const sprite of railLabels) {
+        const r = sprite.userData.rail;
+        const distC = Math.hypot(r.x - centre.x, r.z - centre.z);
+        sprite.visible = r.kind === 'subdivision'
+          ? altM > 6000 && r.priority >= (altM > 700000 ? 88 : altM > 180000 ? 78 : 0)
+            && distC < waterViewM * 0.9
+          : altM < 42000 && altM > 220 && distC < waterViewM * 0.8;
+        if (sprite.visible) {
+          const w = r.kind === 'station' ? Math.min(railLabelW, 520) : railLabelW;
+          sprite.scale.set(w, w * sprite.userData.aspect, 1);
+          sprite.position.set(r.x, r.y + w * 0.26, r.z);
+        }
+      }
+      if (trainCars) {
+        const trainsOn = altM < 180000;
+        trainCars.visible = trainsOn;
+        if (trainsOn) {
+          for (const run of trainRuns) {
+            const speedMps = (run.service.speedKmh * 1000) / 3600;
+            const cycleM = Math.max(1, run.totalM * 2);
+            const travelled = (now / 1000) * speedMps + run.phase * cycleM;
+            const wrapped = travelled % cycleM;
+            const headDist = wrapped <= run.totalM ? wrapped : cycleM - wrapped;
+            const dir = wrapped <= run.totalM ? 1 : -1;
+            for (let i = 0; i <= run.service.cars; i++) {
+              const backM = i * (run.service.carM + 1.2);
+              const pt = trainPointAt(run, headDist - dir * backM);
+              dummy.rotation.set(0, pt.heading + (dir < 0 ? Math.PI : 0), 0);
+              dummy.position.set(pt.x, pt.y + 1.9, pt.z);
+              dummy.scale.set(3.1, i === 0 ? 4.3 : 3.9,
+                i === 0 ? 21 : run.service.carM);
+              dummy.updateMatrix();
+              trainCars.setMatrixAt(run.carStart + i, dummy.matrix);
+              if (i === 0) {
+                run.label.visible = altM < 90000 && altM > 500;
+                if (run.label.visible) {
+                  const w = Math.min(railLabelW, 760);
+                  run.label.scale.set(w, w * run.label.userData.aspect, 1);
+                  run.label.position.set(pt.x, pt.y + w * 0.3, pt.z);
+                }
+              }
+            }
+          }
+          trainCars.instanceMatrix.needsUpdate = true;
+        } else {
+          for (const run of trainRuns) run.label.visible = false;
+        }
+      }
+
       // Altitude-scaled sky/fog/camera planes.
       const skyScale = Math.max(1, altM / 16000);
       sky.scale.setScalar(skyScale);
@@ -1050,6 +1335,7 @@ export default function TrueSizeTerrainScene({
           targetKm: target ? trueDistanceM(playerHere, target) / 1000 : null,
           water: D.water ? D.water.waterAt(here.lat, here.lon) : null,
           road: D.roads ? D.roads.nearestRoad(here.lat, here.lon) : null,
+          rail: D.rail ? D.rail.nearestStation(here.lat, here.lon) : null,
         });
       }
       renderer.render(scene, camera);
@@ -1057,8 +1343,8 @@ export default function TrueSizeTerrainScene({
     raf = requestAnimationFrame(animate);
 
     window.__province = {
-      ready: true, layer: D.roads ? 4 : D.placementSummary ? 3 : D.water ? 2 : 1, trueSize: true,
-      counts: { places: D.places.length, register: register.length, water: D.water ? D.water.summary : null, placement: D.placementSummary || null, roads: D.roads ? D.roads.summary : null, streetlights: lightPts.length },
+      ready: true, layer: D.rail ? 5 : D.roads ? 4 : D.placementSummary ? 3 : D.water ? 2 : 1, trueSize: true,
+      counts: { places: D.places.length, register: register.length, water: D.water ? D.water.summary : null, placement: D.placementSummary || null, roads: D.roads ? D.roads.summary : null, streetlights: lightPts.length, rail: D.rail ? D.rail.summary : null, trains: trainRuns.length },
       player: () => ({ x: player.x, y: player.y, z: player.z }),
       zoom: () => ({ altM, band: bandForAltM(altM).name, locked: zoom.locked }),
       teleport: (x, z) => {
@@ -1087,7 +1373,7 @@ export default function TrueSizeTerrainScene({
   return (
     <div
       ref={mountRef}
-      aria-label={`${D.name} true-size landmass, terrain, water, validated municipality placement, roads and streetlights, layer 4, scale-to-fit zoom`}
+      aria-label={`${D.name} true-size landmass, terrain, water, validated municipality placement, roads, streetlights, rail, stations and trains, layer 5, scale-to-fit zoom`}
       style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: '#87bfe8' }}
     />
   );
