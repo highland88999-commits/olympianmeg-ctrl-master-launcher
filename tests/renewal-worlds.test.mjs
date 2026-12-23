@@ -15,6 +15,8 @@ import { DIRECTORY, searchDirectory } from '../lib/skyscraper/tower-directory.js
 import { SUBPROCESSES, subprocessesFor, subprocessState } from '../lib/renewal/subprocesses.js';
 import { NYC_ZONES, NYC_WITHOUT_ROUTE, nycPortals, nycTimeline, clampNycYear } from '../lib/renewal/new-york-without.js';
 import { MOSCOW_WITHOUT, LONDON_WITHOUT, cityPortals, cityTimeline, clampCityYear } from '../lib/renewal/city-without.js';
+import { MOSCOW_CLEAN, LONDON_CLEAN, cleanPortals, cleanCityState } from '../lib/renewal/city-clean.js';
+import { isUniversalRealmRoute } from '../lib/world/universal-controls.js';
 import { WITHOUT_ZONES, WITHOUT_RENEWAL_ROUTE, withoutZonePosition, withoutPortals, withoutState, WITHOUT_YEAR_MIN, WITHOUT_YEAR_MAX, WITHOUT_YEAR_STEP, clampWithoutYear, withoutTimeline } from '../lib/renewal/without-renewal.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -480,7 +482,85 @@ check('moscow + london without renewal: exact mirrors, labelled problems, timeli
   for (const n of ['ControlsCore', 'fixed inset-0', 'calc(100vw - 150px)', 'Compass to every problem zone',
     'type="range"', 'step={CITY_YEAR_STEP}', 'Play timeline', 'not a forecast',
     'TODAY', 'everywhere you go', 'centre is pretty bad', 'ratio to the landfills',
-    'slaps you in the face', 'texture wrap', 'top: 118', 'top: 232']) {
+    'slaps you in the face', 'texture wrap', 'top: 118', 'clean ? 156 : 232']) {
     assert.ok(page.includes(n), `city page missing ${n}`);
   }
+});
+
+check('moscow + london clean mirrors: same layout, living city, no timeline/garbage', () => {
+  const pairs = [[MOSCOW_CLEAN, MOSCOW_WITHOUT], [LONDON_CLEAN, LONDON_WITHOUT]];
+  for (const [city, without] of pairs) {
+    assert.equal(city.clean, true, `${city.slug} clean flag`);
+    assert.equal(city.route, `/${city.slug}`, `${city.slug} top-level route`);
+    assert.equal(city.withoutRoute, without.route, `${city.slug} without twin`);
+    assert.ok(existsSync(path.join(root, 'app', city.route.slice(1), 'page.jsx')), `${city.slug} route missing`);
+    const routePage = readFileSync(path.join(root, 'app', city.route.slice(1), 'page.jsx'), 'utf8');
+    assert.ok(routePage.includes('CleanCityPage'), `${city.slug} route wrapper`);
+    // exact mirror: geometry identical to the Without city
+    assert.deepEqual(city.river, without.river, `${city.slug} river mirror`);
+    assert.deepEqual(city.streets, without.streets, `${city.slug} streets mirror`);
+    assert.deepEqual(city.spawn, without.spawn, `${city.slug} spawn mirror`);
+    assert.deepEqual(city.trafficStreets, without.trafficStreets, `${city.slug} traffic mirror`);
+    assert.deepEqual(city.transitSpots, without.transitSpots, `${city.slug} transit mirror`);
+    assert.deepEqual(
+      city.landmarks.map((l) => [l.type, l.x, l.z, l.scale]),
+      without.landmarks.map((l) => [l.type, l.x, l.z, l.scale]),
+      `${city.slug} landmark mirror`);
+    assert.deepEqual(
+      city.parks.map((park) => [park.x, park.z, park.w, park.d]),
+      without.parks.map((park) => [park.x, park.z, park.w, park.d]),
+      `${city.slug} park mirror`);
+    // clean words only: no problem-zone language anywhere in config
+    assert.doesNotMatch(JSON.stringify(city),
+      /garbage|smog|landfill|leachate|flooded|choked|rusting|soot|waste plant|dead|timeline/i,
+      `${city.slug} clean config carries problem words`);
+    assert.ok(city.parks.every((park) => park.sign === 'GREEN AND OPEN'), `${city.slug} parks green`);
+    assert.equal(city.sights.length, 8, `${city.slug} compass sights`);
+    assert.ok(city.sights.every((z, i) => z.index === i + 1 && z.blurb && Number.isFinite(z.x)),
+      `${city.slug} sights numbered`);
+    const routes = cleanPortals(city).map((portal) => portal.route);
+    for (const r of [without.route, '/paris', '/new-york-city', '/renewal', '/skyscraper']) {
+      assert.ok(routes.includes(r), `${city.slug} clean portal ${r}`);
+    }
+    assert.ok(!routes.includes(city.route), `${city.slug} clean self portal`);
+    assert.equal(new Set(routes).size, routes.length, `${city.slug} clean portal dupes`);
+    // directory: Floor 9 Cities & Places + Floor 17 cross-link
+    assert.ok(DIRECTORY.some((d) => d.floor === 9 && d.route === city.route), `${city.slug} floor 9 directory`);
+    assert.ok(DIRECTORY.some((d) => d.floor === 17 && d.route === city.route), `${city.slug} floor 17 directory`);
+    assert.ok(searchDirectory(city.name).some((d) => d.route === city.route), `${city.slug} directory search`);
+    assert.equal(isUniversalRealmRoute(city.route), true, `${city.slug} fullscreen realm`);
+  }
+  assert.ok(cleanPortals(MOSCOW_CLEAN).some((portal) => portal.route === '/london'), 'moscow sister portal');
+  assert.ok(cleanPortals(LONDON_CLEAN).some((portal) => portal.route === '/moscow'), 'london sister portal');
+  // mirror anchors still true in clean labels
+  const msk = Object.fromEntries(MOSCOW_CLEAN.landmarks.map((l) => [l.type, l]));
+  assert.ok(msk.kremlin.x < msk.screens.x && msk.onion.z > msk.screens.z, 'clean moscow centre mirror');
+  assert.match(msk.screens.name, /RED SQUARE — SCREENS LIT/);
+  const ldn = Object.fromEntries(LONDON_CLEAN.landmarks.map((l) => [l.type, l]));
+  assert.ok(ldn.eye.z > ldn.clocktower.z && ldn.towerbridge.x > 120, 'clean london mirror');
+  assert.match(ldn.eye.name, /LONDON EYE — TURNING/);
+  assert.match(cleanCityState(0).stageLabel, /Traffic flowing/);
+  // scene: clean branches present, problem systems gated off
+  const scene = readFileSync(path.join(root, 'components/renewal/CityWithoutScene.jsx'), 'utf8');
+  for (const n of ['cleanSkyTexture', 'BLUE SKY · SUN OUT', 'CLEAN AND LIVING', 'RIVER CLEAN · BOATS OUT',
+    'TRAFFIC FLOWING', 'parkDef.sign', 'SCREEN ${i + 1} — LIT', "'litwindows'", "'cleanroad'",
+    "'cleanwater'", "'grass'", "'leaf'", "'pavement'", "'screenlit'", "'cloud'",
+    'cleanPortals(city)', 'cleanCityState(elapsed)', '__cleanCity', 'HONEST MIRROR · LIVING CITY',
+    'if (!clean) {', 'if (!clean) animators.push', 'wheel.rotation.z = clean ? t * 0.12']) {
+    assert.ok(scene.includes(n), `clean scene missing ${n}`);
+  }
+  assert.doesNotMatch(scene, /MeshBasicMaterial|LineBasicMaterial/);
+  for (const m of scene.matchAll(/new THREE\.(MeshStandardMaterial|MeshPhysicalMaterial|SpriteMaterial)\(\{([^}]*)\}/g)) {
+    assert.ok(m[2].includes('map:'), `bare material: ${m[0].slice(0, 90)}`);
+  }
+  assert.doesNotMatch(scene, /#ff00ff|magenta/i);
+  // page: no timeline in clean mode, compass to landmarks up top
+  const page = readFileSync(path.join(root, 'components/renewal/CityWithoutPage.jsx'), 'utf8');
+  for (const n of ['clean = false', 'cleanPortals(city)', 'Compass to landmarks', 'clean ? 156 : 232',
+    '{!clean && (', 'Honest mirror', 'living city', 'compass points to each landmark',
+    'clean-${city.slug}']) {
+    assert.ok(page.includes(n), `clean page missing ${n}`);
+  }
+  const wrapper = readFileSync(path.join(root, 'components/renewal/CleanCityPage.jsx'), 'utf8');
+  assert.ok(wrapper.includes('<CityWithoutPage city={city} clean />'), 'clean wrapper');
 });

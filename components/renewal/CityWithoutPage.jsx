@@ -6,6 +6,11 @@
 // worlds and New York Without Renewal: joystick, INFO/REALM orbs,
 // character picker, grapple, 1ST/3RD, timeline slider with notches
 // where the compass would be, compass below it, portal orbs out.
+//
+// CLEAN MODE (clean prop, Merlin Dec 22 2026): the same shell for
+// the clean living mirrors (/moscow, /london) — no timeline at
+// all, compass below the title stack pointing to the landmarks,
+// clean INFO. Default off: the Without pages render as before.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
@@ -16,10 +21,11 @@ import {
   CITY_YEAR_MIN, CITY_YEAR_MAX, CITY_YEAR_STEP,
   clampCityYear, cityTimeline, cityPortals,
 } from '@/lib/renewal/city-without';
+import { cleanPortals } from '@/lib/renewal/city-clean';
 
 const CityWithoutScene = dynamic(() => import('@/components/renewal/CityWithoutScene'), { ssr: false, loading: () => null });
 
-export default function CityWithoutPage({ city }) {
+export default function CityWithoutPage({ city, clean = false }) {
   const router = useRouter();
   const inputRef = useRef({ x: 0, y: 0 });
   const lookRef = useRef({ yaw: 0, pitch: 0.32 });
@@ -47,7 +53,7 @@ export default function CityWithoutPage({ city }) {
     return () => clearInterval(id);
   }, [playing, setYearBoth]);
   const accent = city.accent;
-  const portals = cityPortals(city);
+  const portals = clean ? cleanPortals(city) : cityPortals(city);
 
   useEffect(() => { document.title = `${city.title} — Olympus`; }, [city.title]);
 
@@ -92,7 +98,37 @@ export default function CityWithoutPage({ city }) {
   };
   const onPointerUp = (e) => { if (dragRef.current.id === e.pointerId) dragRef.current.id = null; };
 
-  const info = (
+  const info = clean ? (
+    <>
+      <p style={{ margin: '6px 0' }}>{city.intro}</p>
+      <ol style={{ margin: '6px 0', paddingLeft: 20 }}>
+        {city.sights.map((z) => (
+          <li key={z.index}>
+            <strong>{z.index} · {z.name}</strong> — {z.blurb}
+          </li>
+        ))}
+      </ol>
+      <p style={{ margin: '6px 0' }}>
+        Landmarks mirrored and labelled: {city.landmarks.map((l) => l.name.split(' — ')[0]).join(', ')}.
+        Streets mirrored and labelled: {[...new Set(city.streets.map((st) => st.name))].join(', ')}.
+        Parks: {city.parks.map((park) => park.name).join(', ')} — green and open.
+      </p>
+      <p style={{ margin: '6px 0' }}>
+        Honest mirror: this is the clean, living {city.name} in the exact same
+        layout as {city.name} Without Renewal — same river bend, same streets,
+        same landmarks in their true places relative to each other — a labelled
+        mirror model, not a survey. Blue sky wrap and sun, clean river with
+        boats out, traffic moving, street trees and lamps lit, screens lit,
+        the {city.transitName} running. Every surface in the city carries its
+        own texture wrap. There is no timeline here: this city is simply alive.
+        Portals lead out: {city.name} Without Renewal for contrast, the sister
+        clean city, Paris, New York City, the Renewal system with all eight
+        parts, and the Omega Tower elevator (Floor 17). Walk through a portal
+        or tap it. Joystick moves true to your view; swipe to look; the compass
+        points to each landmark.
+      </p>
+    </>
+  ) : (
     <>
       <p style={{ margin: '6px 0' }}>{city.intro}</p>
       <ol style={{ margin: '6px 0', paddingLeft: 20 }}>
@@ -139,23 +175,23 @@ export default function CityWithoutPage({ city }) {
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
     >
-      <CityWithoutScene city={city} inputRef={inputRef} lookRef={lookRef} viewRef={viewRef} yearRef={yearRef} onPortal={onPortal} onHud={onHud} />
+      <CityWithoutScene city={city} clean={clean} inputRef={inputRef} lookRef={lookRef} viewRef={viewRef} yearRef={yearRef} onPortal={onPortal} onHud={onHud} />
 
       <div style={{
         position: 'absolute', left: '50%', top: 64, transform: 'translateX(-50%)', zIndex: 8,
         maxWidth: 'min(430px, calc(100vw - 150px))', textAlign: 'center', pointerEvents: 'none',
       }}>
         <div style={{
-          background: 'rgba(20,12,4,0.85)', border: `1px solid ${accent}`, borderRadius: 999,
+          background: clean ? 'rgba(6,32,48,0.85)' : 'rgba(20,12,4,0.85)', border: `1px solid ${accent}`, borderRadius: 999,
           padding: '7px 16px', fontWeight: 900, letterSpacing: 1.2, fontSize: 13,
           whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
         }}>{city.title}</div>
         {hud && (
           <div role="status" style={{
-            marginTop: 6, background: 'rgba(20,12,4,0.75)', borderRadius: 999, padding: '5px 12px',
-            fontSize: 11.5, color: '#fde8c8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+            marginTop: 6, background: clean ? 'rgba(6,32,48,0.75)' : 'rgba(20,12,4,0.75)', borderRadius: 999, padding: '5px 12px',
+            fontSize: 11.5, color: clean ? '#d8f3ff' : '#fde8c8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
           }}>
-            {hud.process.stageLabel} · {hud.process.units}% worse (simulation)
+            {clean ? `${hud.process.stageLabel} · living city` : `${hud.process.stageLabel} · ${hud.process.units}% worse (simulation)`}
             {hud.nearestPortal ? ` · portal ${hud.nearestPortal} ${hud.nearestDist} m` : ''}
           </div>
         )}
@@ -165,10 +201,10 @@ export default function CityWithoutPage({ city }) {
       </div>
 
       {hud && (
-        <div aria-label="Compass to every problem zone" style={{
-          position: 'absolute', left: '50%', top: 232, transform: 'translateX(-50%)', zIndex: 8,
+        <div aria-label={clean ? 'Compass to landmarks' : 'Compass to every problem zone'} style={{
+          position: 'absolute', left: '50%', top: clean ? 156 : 232, transform: 'translateX(-50%)', zIndex: 8,
           width: 'min(430px, calc(100vw - 150px))', height: 30, pointerEvents: 'none',
-          background: 'rgba(20,12,4,0.75)', border: `1px solid ${accent}`,
+          background: clean ? 'rgba(6,32,48,0.75)' : 'rgba(20,12,4,0.75)', border: `1px solid ${accent}`,
           borderRadius: 999, overflow: 'hidden',
         }}>
           <div style={{ position: 'absolute', left: '50%', top: 2, bottom: 2, width: 2, background: accent, transform: 'translateX(-50%)' }} />
@@ -190,6 +226,7 @@ export default function CityWithoutPage({ city }) {
         </div>
       )}
 
+      {!clean && (
       <div aria-label={`Timeline: years ${city.name} without renewal`} style={{
         position: 'absolute', left: '50%', top: 118, transform: 'translateX(-50%)', zIndex: 9,
         width: 'min(430px, calc(100vw - 150px))', pointerEvents: 'auto',
@@ -236,16 +273,17 @@ export default function CityWithoutPage({ city }) {
           ))}
         </div>
       </div>
+      )}
 
       <ControlsCore
-        world={`renewal-${city.slug}-without`}
+        world={clean ? `clean-${city.slug}` : `renewal-${city.slug}-without`}
         accent={accent}
         viewMode={viewMode}
         onToggleView={toggleView}
         onMove={(x, y) => { if (keysRef.current.size === 0) { inputRef.current.x = x; inputRef.current.y = y; } }}
         infoTitle={city.title}
         info={info}
-        hint="Joystick walks · swipe looks · compass points to each problem"
+        hint={clean ? 'Joystick walks · swipe looks · compass points to each landmark' : 'Joystick walks · swipe looks · compass points to each problem'}
       >
         {portals.map((portal) => (
           <OrbButton
