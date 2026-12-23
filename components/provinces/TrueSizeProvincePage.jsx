@@ -346,8 +346,21 @@ export default function TrueSizeProvincePage({ data: D }) {
           known, never invented silently.
         </p>
       )}
+      {D.extraLayers && (
+        <p style={{ margin: '6px 0' }}>
+          <strong>Airports layer:</strong> 35 curated airports (3 large,
+          17 regional, 11 small, 4 seaplane) with 46 runways at true
+          length/width/heading (YVR longest 3,505 m), 33 modelled
+          routes (25 inside BC) flown by 10 aircraft types at true
+          cruise speeds/altitudes (737 MAX 8 at 838 km/h, Dash 8 Q400
+          at 556, floatplanes harbour to harbour) — modelled scheduled
+          pattern, not live positions, timetables, or navigation data.
+          BC has roughly 420 airfields in open data; this is the
+          researched subset, disagreements flagged in evidence.
+        </p>
+      )}
       <p style={{ margin: '6px 0' }}>
-        <strong>Not built yet (next layers):</strong> airports and life — researched data held, laid onto this true-size ground layer by layer. ETA is still a
+        <strong>Not built yet (next layers):</strong> life — traffic, boats, people, animals, weather and sound, the final layer before REM connects in-world. ETA is still a
         straight-line estimate until road routing lands.
       </p>
       <p style={{ margin: '6px 0' }}>
