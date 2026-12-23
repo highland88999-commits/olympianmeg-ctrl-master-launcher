@@ -1,5 +1,5 @@
 // tests/mb-true-size.test.mjs — Manitoba true-size stack
-// through Layer 4 roads + streetlights (Dec 23 2026).
+// through Layer 5 rail + stations + trains (Dec 23 2026).
 
 import assert from 'node:assert';
 import { MB_TRUE_SIZE as D } from '../lib/manitoba/true-size.js';
@@ -37,4 +37,10 @@ ok(D.roads.routeAnchors().length === D.roads.summary.routes, 'route anchors');
 const near = D.roads.nearestRoad(spawn.lat, spawn.lon);
 ok(near && near.distM <= 25000, 'nearest road at spawn');
 ok(D.roads.streetlights(D.register.slice(0, 40)).length > 0, 'streetlights modelled');
-console.log('mb-true-size layer 3: ' + n + ' checks PASS');
+
+// Layer 5
+ok(D.rail.summary.trackKm > 500, 'rail km');
+ok(D.rail.summary.stations > 20, 'stations');
+ok(D.rail.trainRuns().length >= 2, 'modelled trains run');
+ok(D.rail.trainRuns().every((r) => r.km > 5), 'train paths real');
+console.log('mb-true-size layer 4: ' + n + ' checks PASS');
