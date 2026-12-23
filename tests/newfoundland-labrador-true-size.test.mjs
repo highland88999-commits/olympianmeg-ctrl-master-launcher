@@ -1,5 +1,5 @@
 // tests/newfoundland-labrador-true-size.test.mjs — Newfoundland and Labrador true-size stack
-// through l10 (Dec 23 2026, Atlantic layer by layer same as BC).
+// through wraps (Dec 23 2026, Atlantic layer by layer same as BC).
 import assert from 'node:assert';
 import { NEWFOUNDLAND_LABRADOR_TRUE_SIZE as D } from '../lib/newfoundland-labrador/true-size.js';
 import { NEWFOUNDLAND_LABRADOR_REGISTER_META as meta } from '../lib/newfoundland-labrador/register.js';
@@ -83,4 +83,15 @@ ok(extraById.airports.movers.every((m) => m.speedKmh >= 250), 'true cruise speed
 ok(extraById.life.movers.length >= 5, 'life movers (traffic + vessels)');
 ok(extraById.life.labels.some((l) => /not tracked|not live/.test(l.sub)), 'life honesty labels');
 
-console.log('newfoundland-labrador-true-size l10: ' + n + ' checks PASS');
+// Texture wraps every layer
+const wrapIds = new Set(D.wraps.map((w) => w.id));
+ok(D.wraps.length >= 59, 'wrap inventory complete');
+ok(D.wrapSummary.surfaces === D.wraps.length, 'wrap summary reconciles');
+for (const layer of D.extraLayers) {
+  for (const item of [...layer.markers, ...layer.lines, ...layer.movers]) {
+    ok(wrapIds.has(item.wrap), layer.id + ' wrap exists: ' + item.wrap);
+  }
+}
+ok(D.wraps.every((w) => !/magenta/i.test(JSON.stringify(w))), 'no magenta wraps');
+
+console.log('newfoundland-labrador-true-size wraps: ' + n + ' checks PASS');
