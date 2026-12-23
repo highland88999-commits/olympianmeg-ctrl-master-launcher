@@ -1,5 +1,5 @@
 // tests/prince-edward-island-true-size.test.mjs — Prince Edward Island true-size stack
-// through wraps (Dec 23 2026, Atlantic layer by layer same as BC).
+// through rem (Dec 23 2026, Atlantic layer by layer same as BC).
 import assert from 'node:assert';
 import { PRINCE_EDWARD_ISLAND_TRUE_SIZE as D } from '../lib/prince-edward-island/true-size.js';
 import { PRINCE_EDWARD_ISLAND_REGISTER_META as meta } from '../lib/prince-edward-island/register.js';
@@ -91,4 +91,9 @@ for (const layer of D.extraLayers) {
 }
 ok(D.wraps.every((w) => !/magenta/i.test(JSON.stringify(w))), 'no magenta wraps');
 
-console.log('prince-edward-island-true-size wraps: ' + n + ' checks PASS');
+// REM connected final
+ok(D.layerTitle.includes('REM connected'), 'final REM-connected title');
+ok(D.infoLines.some((l) => /REM connected/.test(l)), 'REM connection labelled');
+ok(D.register.every((e) => e.name && e.type), 'every REM entry searchable by name+type');
+
+console.log('prince-edward-island-true-size rem: ' + n + ' checks PASS');
