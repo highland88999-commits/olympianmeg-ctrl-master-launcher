@@ -1,4 +1,4 @@
-// Northwest Territories true-size Layer 3 placement validation (Dec 23 2026).
+// Northwest Territories true-size Layer 4 roads + streetlights (Dec 23 2026).
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,9 +20,11 @@ assert.ok(!D.wraps.some((w) => /magenta|#ff00ff/i.test(w.base + w.accent)), 'no 
 for (const layer of [0,1,2,3,4,5,6,7,8,9,10,'airports','rem']) {
   assert.ok(D.wraps.some((w) => w.layer === layer), 'wrap layer ' + layer);
 }
-assert.ok(D.infoLines.length >= 4, 'info lines');
+assert.ok(D.infoLines.length >= 5, 'info lines');
 assert.equal(D.water.summary.rivers, 9);
 assert.ok(D.water.waterAt(D.register[0].lat, D.register[0].lon) !== undefined);
 assert.equal(D.placementSummary.total, 33);
 assert.ok(D.register.every((e) => e.placement), 'placement rows');
-console.log('northwest-territories-true-size PASS stage 2 Layer 3 placement validation');
+assert.equal(D.roads.summary.routes, 10);
+assert.ok(D.roads.streetlights(D.register).length > 0, 'streetlights modelled');
+console.log('northwest-territories-true-size PASS stage 3 Layer 4 roads + streetlights');
