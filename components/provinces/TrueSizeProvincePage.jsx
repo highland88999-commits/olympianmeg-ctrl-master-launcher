@@ -299,8 +299,27 @@ export default function TrueSizeProvincePage({ data: D }) {
           length and position are the published record.
         </p>
       )}
+      {D.extraLayers && (
+        <p style={{ margin: '6px 0' }}>
+          <strong>Layer 7 power + dams + water/sewer underground:</strong> 42
+          generating stations with published MW (32 BC Hydro hydro,
+          Kemano 896 MW, Columbia Power, FortisBC, Forrest Kerr;
+          capacity, never live output), 5 storage dams at honest 0 MW,
+          22 modelled transmission corridors (3,978 km modelled of
+          BC Hydro&apos;s published 18,000+ km; 500/287/230/138 kV,
+          corridors labelled modelled, not surveyed right-of-way — no
+          open BC Hydro geometry exists), 39 major named substations
+          (of 292 published), 30 water/wastewater facilities with
+          treatment levels (primary/secondary/tertiary named; combined
+          overflow and untreated storm runoff labelled honestly), 15
+          modelled pipes and 14 underground places (caves, Kemano and
+          Capilano–Seymour bores, underground powerhouses) below
+          surface. BC Dams register (1,900+ dams, OGL-BC) and Vancouver
+          pipe networks are lawful extraction gates not yet pulled.
+        </p>
+      )}
       <p style={{ margin: '6px 0' }}>
-        <strong>Not built yet (next layers):</strong> power grid, buildings, addresses, benches, airports, life — researched data held, laid onto this true-size ground layer by layer. ETA is still a
+        <strong>Not built yet (next layers):</strong> buildings, addresses, benches, airports, life — researched data held, laid onto this true-size ground layer by layer. ETA is still a
         straight-line estimate until road routing lands.
       </p>
       <p style={{ margin: '6px 0' }}>
