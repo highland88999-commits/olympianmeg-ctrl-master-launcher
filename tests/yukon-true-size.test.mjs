@@ -1,4 +1,4 @@
-// Yukon true-size Layer 7 utilities/power/dams/sewer/underground (Dec 23 2026).
+// Yukon true-size Layer 8 built/addresses (Dec 23 2026).
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,7 +20,7 @@ assert.ok(!D.wraps.some((w) => /magenta|#ff00ff/i.test(w.base + w.accent)), 'no 
 for (const layer of [0,1,2,3,4,5,6,7,8,9,10,'airports','rem']) {
   assert.ok(D.wraps.some((w) => w.layer === layer), 'wrap layer ' + layer);
 }
-assert.ok(D.infoLines.length >= 8, 'info lines');
+assert.ok(D.infoLines.length >= 9, 'info lines');
 assert.equal(D.water.summary.rivers, 9);
 assert.ok(D.water.waterAt(D.register[0].lat, D.register[0].lon) !== undefined);
 assert.equal(D.placementSummary.total, 24);
@@ -29,6 +29,6 @@ assert.equal(D.roads.summary.routes, 9);
 assert.ok(D.roads.streetlights(D.register).length > 0, 'streetlights modelled');
 assert.equal(D.rail.summary.stations, 1);
 assert.equal(D.rail.trainRuns().length, 1);
-assert.deepEqual(D.extraLayers.map((l) => l.id), ["crossings", "utilities"]);
+assert.deepEqual(D.extraLayers.map((l) => l.id), ["crossings", "utilities", "built"]);
 for (const l of D.extraLayers) { assert.ok(l.markers.length + l.labels.length > 0, l.id); for (const m of l.markers) assert.ok(D.wraps.some((w) => w.id === m.wrap), l.id + ' wrap ' + m.wrap); }
-console.log('yukon-true-size PASS stage 6 Layer 7 utilities/power/dams/sewer/underground');
+console.log('yukon-true-size PASS stage 7 Layer 8 built/addresses');
