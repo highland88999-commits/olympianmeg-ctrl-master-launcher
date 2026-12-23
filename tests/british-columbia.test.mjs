@@ -286,13 +286,14 @@ assert.ok(granville.blocks.some((b) => b >= 1000 && b <= 8000),
   'Granville St carries four-digit block numbers like 1200 Granville St');
 
 // ---- Scene / page wiring guards ----
-const scene = read('components/british-columbia/BritishColumbiaScene.jsx');
+const scene = read('components/provinces/ProvinceScene.jsx')
+  + read('components/british-columbia/BritishColumbiaScene.jsx');
 const page = read('app/british-columbia/page.jsx');
 for (const needle of ['MirroredRepeatWrapping', 'guardCanvasContext',
-  'createGrappleHost', 'BC_PICNIC_SITES', 'pentagon-benches',
-  'BC_FERRY_TERMINALS', 'BC_TRAIN_STATIONS', 'BC_TUNNELS',
-  'BC_WATER_SYSTEMS', 'BC_CAVES', 'BC_STREETS', 'BC_ADDRESS_PLAQUES',
-  'plaqueSprite', 'numbers rise', 'backpack', '__britishColumbia',
+  'createGrappleHost', 'D.picnicSites', 'pentagon-benches',
+  'D.ferryTerminals', 'D.trainStations', 'D.tunnels',
+  'D.waterSystems', 'D.caves', 'D.streets', 'D.addressPlaques',
+  'plaqueSprite', 'numbers rise', 'backpack', '__province',
   'AmbientLight']) {
   assert.ok(scene.includes(needle), `scene contains ${needle}`);
 }
