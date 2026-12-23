@@ -1,5 +1,5 @@
 // tests/prince-edward-island-true-size.test.mjs — Prince Edward Island true-size stack
-// through airports (Dec 23 2026, Atlantic layer by layer same as BC).
+// through l10 (Dec 23 2026, Atlantic layer by layer same as BC).
 import assert from 'node:assert';
 import { PRINCE_EDWARD_ISLAND_TRUE_SIZE as D } from '../lib/prince-edward-island/true-size.js';
 import { PRINCE_EDWARD_ISLAND_REGISTER_META as meta } from '../lib/prince-edward-island/register.js';
@@ -50,7 +50,7 @@ ok(D.infoLines.some((l) => /honest none/i.test(l) && /rail/i.test(l)), 'honest-n
 
 // Extra layers 6-10 + airports
 const extraById = Object.fromEntries(D.extraLayers.map((l) => [l.id, l]));
-for (const id of ['crossings', 'utilities', 'built', 'nature', 'airports']) {
+for (const id of ['crossings', 'utilities', 'built', 'nature', 'airports', 'life']) {
   const layer = extraById[id];
   ok(layer, id + ' layer present');
   ok(layer.markers.length > 0 && layer.markers.length <= 6500, id + ' markers within scene cap');
@@ -77,4 +77,7 @@ ok(extraById.airports.movers.length >= 3, 'modelled air routes');
 ok(extraById.airports.markers.some((m) => m.wrap === 'runway' && m.d >= 1500), 'true-length runways');
 ok(extraById.airports.movers.every((m) => m.speedKmh >= 250), 'true cruise speeds');
 
-console.log('prince-edward-island-true-size airports: ' + n + ' checks PASS');
+ok(extraById.life.movers.length >= 5, 'life movers (traffic + vessels)');
+ok(extraById.life.labels.some((l) => /not tracked|not live/.test(l.sub)), 'life honesty labels');
+
+console.log('prince-edward-island-true-size l10: ' + n + ' checks PASS');
