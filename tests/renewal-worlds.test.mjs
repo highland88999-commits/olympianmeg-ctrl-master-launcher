@@ -14,6 +14,7 @@ import {
 import { DIRECTORY, searchDirectory } from '../lib/skyscraper/tower-directory.js';
 import { SUBPROCESSES, subprocessesFor, subprocessState } from '../lib/renewal/subprocesses.js';
 import { NYC_ZONES, NYC_WITHOUT_ROUTE, nycPortals, nycTimeline, clampNycYear } from '../lib/renewal/new-york-without.js';
+import { MOSCOW_WITHOUT, LONDON_WITHOUT, cityPortals, cityTimeline, clampCityYear } from '../lib/renewal/city-without.js';
 import { WITHOUT_ZONES, WITHOUT_RENEWAL_ROUTE, withoutZonePosition, withoutPortals, withoutState, WITHOUT_YEAR_MIN, WITHOUT_YEAR_MAX, WITHOUT_YEAR_STEP, clampWithoutYear, withoutTimeline } from '../lib/renewal/without-renewal.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -403,5 +404,83 @@ check('new york without renewal: mirrored city, labelled problems, timeline wors
     'TODAY', 'everywhere you go', 'downtown core is pretty bad', 'ratio to the landfills',
     'slaps you in the face', 'texture wrap']) {
     assert.ok(page.includes(n), `nyc page missing ${n}`);
+  }
+});
+
+
+check('moscow + london without renewal: exact mirrors, labelled problems, timeline worsens', () => {
+  for (const city of [MOSCOW_WITHOUT, LONDON_WITHOUT]) {
+    assert.ok(existsSync(path.join(root, 'app', city.route.slice(1), 'page.jsx')), `${city.slug} route missing`);
+    assert.equal(city.zones.length, 8, `${city.slug} zones`);
+    assert.ok(city.zones.every((z) => z.name && z.failure && Number.isFinite(z.x) && Number.isFinite(z.z)));
+    assert.ok(city.landmarks.length >= 10, `${city.slug} landmarks`);
+    assert.ok(city.streets.length >= 12, `${city.slug} streets`);
+    assert.ok(city.river.length >= 7, `${city.slug} river bend`);
+    const routes = cityPortals(city).map((p) => p.route);
+    for (const r of ['/renewal/without-renewal', '/renewal/new-york-without-renewal', '/renewal', '/renewal-plan', '/skyscraper']) {
+      assert.ok(routes.includes(r), `${city.slug} portal ${r}`);
+    }
+    assert.ok(!routes.includes(city.route), `${city.slug} self portal`);
+    assert.ok(withoutPortals().some((p) => p.route === city.route), `${city.slug} without portal in`);
+    assert.ok(combinedPortals().some((p) => p.route === city.route), `${city.slug} combined portal in`);
+    assert.ok(nycPortals().some((p) => p.route === city.route), `${city.slug} nyc portal in`);
+    assert.ok(DIRECTORY.some((d) => d.floor === 17 && d.route === city.route), `${city.slug} directory`);
+    assert.equal(clampCityYear(0), 0); assert.equal(clampCityYear(-50), 0); assert.equal(clampCityYear(99999), 10000);
+    const today = cityTimeline(city, 0);
+    assert.match(today.era, /TODAY/);
+    assert.ok(today.garbage > 0 && today.downtown >= 0.65, `${city.slug} today baseline`);
+    assert.ok(today.windGarbage >= 200 && today.groundLitter >= 300, `${city.slug} today wind/ground garbage`);
+    assert.ok(today.traffic === 1 && today.flood === 0 && today.crumble === 0, `${city.slug} today managed`);
+    let prev = null;
+    for (let y = 0; y <= 10000; y += 100) {
+      const tl = cityTimeline(city, y);
+      assert.equal(tl.simulated, true);
+      if (prev) {
+        assert.ok(tl.garbage > prev.garbage && tl.plants > prev.plants && tl.smog > prev.smog
+          && tl.flood > prev.flood && tl.crumble > prev.crumble && tl.sunDim < prev.sunDim, `${city.slug} flat at ${y}`);
+        assert.ok(tl.landfill > prev.landfill && tl.windGarbage >= prev.windGarbage
+          && tl.windSpeed > prev.windSpeed && tl.groundLitter >= prev.groundLitter, `${city.slug} wind flat at ${y}`);
+      }
+      prev = tl;
+    }
+  }
+  // exact-mirror anchors: Kremlin west of Red Square, St Basil's
+  // south-east of it, Moscow City west, Ostankino north-east;
+  // Westminster west, Eye south bank opposite, Hyde Park west,
+  // Shard south bank, Tower Bridge east.
+  const msk = Object.fromEntries(MOSCOW_WITHOUT.landmarks.map((l) => [l.type, l]));
+  assert.ok(msk.kremlin.x < msk.screens.x && msk.onion.z > msk.screens.z, 'moscow centre mirror');
+  assert.ok(msk.skyscrapers.x < -100 && msk.needle.x > 80 && msk.needle.z < -100, 'moscow city/ostankino mirror');
+  const ldn = Object.fromEntries(LONDON_WITHOUT.landmarks.map((l) => [l.type, l]));
+  assert.ok(ldn.clocktower.x < -50 && ldn.eye.z > ldn.clocktower.z, 'westminster/eye mirror');
+  assert.ok(ldn.shard.z > 40 && ldn.towerbridge.x > 120, 'shard/tower bridge mirror');
+  assert.ok(LONDON_WITHOUT.parks[0].x < -100, 'hyde park west');
+  const lib = readFileSync(path.join(root, 'lib/renewal/city-without.js'), 'utf8');
+  for (const n of ['THE KREMLIN', 'ST BASIL', 'RED SQUARE', 'GARDEN RING', 'TVERSKAYA', 'MOSKVA RIVER',
+    'OSTANKINO', 'MOSCOW CITY', 'FLOODED METRO', 'ZARYADYE',
+    'BIG BEN', 'LONDON EYE', 'TOWER BRIDGE', 'HYDE PARK', 'TRAFALGAR', 'RIVER THAMES',
+    'BUCKINGHAM PALACE', 'ST PAUL', 'THE SHARD', 'FLOODED TUBE', 'Exact mirrors']) {
+    assert.ok(lib.includes(n), `city lib missing ${n}`);
+  }
+  const scene = readFileSync(path.join(root, 'components/renewal/CityWithoutScene.jsx'), 'utf8');
+  for (const n of ['WASTE PLANTS TOO BIG', 'GARBAGE STREETS', 'AIR NEVER FILTERED',
+    'MirroredRepeatWrapping', 'guardCanvasContext', 'AmbientLight', 'cityTimeline(city, year)',
+    'dyn.piles', 'dyn.plants', 'WINDSTORM', 'InstancedMesh', 'windGarbage', 'groundLitter',
+    'faceSlap', 'cardboard', 'TODAY: GARBAGE EVERYWHERE', 'CENTRE ALREADY BAD',
+    'WIND-BLOWN GARBAGE', "'windows'", "'road'", "'water'", "'trash'", "'hazard'", "'screen'", "'tile'",
+    'kremlin', 'onion', 'clocktower', 'towerbridge', 'gherkin', 'shard']) {
+    assert.ok(scene.includes(n), `city scene missing ${n}`);
+  }
+  assert.doesNotMatch(scene, /MeshBasicMaterial|LineBasicMaterial/);
+  for (const m of scene.matchAll(/new THREE\.(MeshStandardMaterial|MeshPhysicalMaterial|SpriteMaterial)\(\{([^}]*)\}/g)) {
+    assert.ok(m[2].includes('map:'), `bare material: ${m[0].slice(0, 90)}`);
+  }
+  assert.doesNotMatch(scene, /#ff00ff|magenta/i);
+  const page = readFileSync(path.join(root, 'components/renewal/CityWithoutPage.jsx'), 'utf8');
+  for (const n of ['ControlsCore', 'fixed inset-0', 'calc(100vw - 150px)', 'Compass to every problem zone',
+    'type="range"', 'step={CITY_YEAR_STEP}', 'Play timeline', 'not a forecast',
+    'TODAY', 'everywhere you go', 'centre is pretty bad', 'ratio to the landfills',
+    'slaps you in the face', 'texture wrap', 'top: 118', 'top: 232']) {
+    assert.ok(page.includes(n), `city page missing ${n}`);
   }
 });

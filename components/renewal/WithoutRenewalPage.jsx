@@ -239,11 +239,11 @@ export default function WithoutRenewalPage() {
         {portals.map((portal) => (
           <OrbButton
             key={portal.route + portal.label}
-            accent={portal.kind === 'elevator' ? '#fbbf24' : portal.kind === 'atlantis' ? '#00d4ff' : '#5eead4'}
+            accent={portal.kind === 'elevator' ? '#fbbf24' : portal.kind === 'atlantis' ? '#00d4ff' : portal.kind === 'city' ? '#f59e0b' : '#5eead4'}
             ariaLabel={`Portal to ${portal.label}`}
             onClick={() => onPortal(portal)}
           >
-            <OrbLabel>{portal.kind === 'elevator' ? 'LIFT' : portal.kind === 'combined' ? 'ALL 8' : portal.kind === 'plan' ? 'PLAN' : '7'}</OrbLabel>
+            <OrbLabel>{portal.short || '7'}</OrbLabel>
           </OrbButton>
         ))}
       </ControlsCore>

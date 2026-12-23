@@ -252,7 +252,7 @@ export default function NewYorkWithoutPage() {
             ariaLabel={`Portal to ${portal.label}`}
             onClick={() => onPortal(portal)}
           >
-            <OrbLabel>{portal.kind === 'elevator' ? 'LIFT' : portal.kind === 'combined' ? 'ALL 8' : portal.kind === 'plan' ? 'PLAN' : portal.kind === 'city' ? 'NYC' : 'IF NOT'}</OrbLabel>
+            <OrbLabel>{portal.short || 'IF NOT'}</OrbLabel>
           </OrbButton>
         ))}
       </ControlsCore>

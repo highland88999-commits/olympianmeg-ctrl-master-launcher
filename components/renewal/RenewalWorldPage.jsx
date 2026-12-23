@@ -205,7 +205,7 @@ export default function RenewalWorldPage({ slug = null, titleOverride = null, ex
             ariaLabel={`Portal to ${portal.label}`}
             onClick={() => onPortal(portal)}
           >
-            <OrbLabel>{portal.kind === 'elevator' ? 'LIFT' : portal.kind === 'combined' ? 'ALL 8' : portal.kind === 'without' ? 'IF NOT' : portal.kind === 'nyc-without' ? 'NYC?' : portal.label.split('·')[0].trim().slice(0, 6).toUpperCase()}</OrbLabel>
+            <OrbLabel>{portal.kind === 'elevator' ? 'LIFT' : portal.kind === 'combined' ? 'ALL 8' : portal.kind === 'without' ? 'IF NOT' : portal.short ? portal.short : portal.label.split('·')[0].trim().slice(0, 6).toUpperCase()}</OrbLabel>
           </OrbButton>
         ))}
         {/* Every legacy list route is now this same fullscreen 3D world
