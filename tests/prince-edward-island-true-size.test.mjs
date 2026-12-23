@@ -1,5 +1,5 @@
 // tests/prince-edward-island-true-size.test.mjs — Prince Edward Island true-size stack
-// through l10 (Dec 23 2026, Atlantic layer by layer same as BC).
+// through wraps (Dec 23 2026, Atlantic layer by layer same as BC).
 import assert from 'node:assert';
 import { PRINCE_EDWARD_ISLAND_TRUE_SIZE as D } from '../lib/prince-edward-island/true-size.js';
 import { PRINCE_EDWARD_ISLAND_REGISTER_META as meta } from '../lib/prince-edward-island/register.js';
@@ -80,4 +80,15 @@ ok(extraById.airports.movers.every((m) => m.speedKmh >= 250), 'true cruise speed
 ok(extraById.life.movers.length >= 5, 'life movers (traffic + vessels)');
 ok(extraById.life.labels.some((l) => /not tracked|not live/.test(l.sub)), 'life honesty labels');
 
-console.log('prince-edward-island-true-size l10: ' + n + ' checks PASS');
+// Texture wraps every layer
+const wrapIds = new Set(D.wraps.map((w) => w.id));
+ok(D.wraps.length >= 59, 'wrap inventory complete');
+ok(D.wrapSummary.surfaces === D.wraps.length, 'wrap summary reconciles');
+for (const layer of D.extraLayers) {
+  for (const item of [...layer.markers, ...layer.lines, ...layer.movers]) {
+    ok(wrapIds.has(item.wrap), layer.id + ' wrap exists: ' + item.wrap);
+  }
+}
+ok(D.wraps.every((w) => !/magenta/i.test(JSON.stringify(w))), 'no magenta wraps');
+
+console.log('prince-edward-island-true-size wraps: ' + n + ' checks PASS');
