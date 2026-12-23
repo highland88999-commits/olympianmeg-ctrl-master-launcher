@@ -13,6 +13,7 @@ import {
 } from '../lib/renewal/worlds.js';
 import { DIRECTORY, searchDirectory } from '../lib/skyscraper/tower-directory.js';
 import { SUBPROCESSES, subprocessesFor, subprocessState } from '../lib/renewal/subprocesses.js';
+import { NYC_ZONES, NYC_WITHOUT_ROUTE, nycPortals, nycTimeline, clampNycYear } from '../lib/renewal/new-york-without.js';
 import { WITHOUT_ZONES, WITHOUT_RENEWAL_ROUTE, withoutZonePosition, withoutPortals, withoutState, WITHOUT_YEAR_MIN, WITHOUT_YEAR_MAX, WITHOUT_YEAR_STEP, clampWithoutYear, withoutTimeline } from '../lib/renewal/without-renewal.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -347,5 +348,45 @@ check('without renewal timeline: 100 to 10000 in 100 steps, world worsens each s
     'min={WITHOUT_YEAR_MIN}', 'max={WITHOUT_YEAR_MAX}', 'Play timeline', 'yearRef',
     'top: 118', 'top: 232', 'tickYear', '[100, 2500, 5000, 7500, 10000]']) {
     assert.ok(page.includes(n), `timeline page missing ${n}`);
+  }
+});
+
+check('new york without renewal: mirrored city, labelled problems, timeline worsens', () => {
+  assert.equal(NYC_WITHOUT_ROUTE, '/renewal/new-york-without-renewal');
+  assert.ok(existsSync(path.join(root, 'app/renewal/new-york-without-renewal/page.jsx')));
+  assert.equal(NYC_ZONES.length, 8);
+  assert.ok(NYC_ZONES.every((z) => z.name && z.failure && Number.isFinite(z.x) && Number.isFinite(z.z)));
+  const routes = nycPortals().map((p) => p.route);
+  for (const r of ['/renewal/without-renewal', '/new-york-city', '/renewal', '/renewal-plan', '/skyscraper']) assert.ok(routes.includes(r), r);
+  assert.ok(withoutPortals().some((p) => p.route === NYC_WITHOUT_ROUTE));
+  assert.ok(combinedPortals().some((p) => p.route === NYC_WITHOUT_ROUTE));
+  assert.ok(DIRECTORY.some((d) => d.floor === 17 && d.route === NYC_WITHOUT_ROUTE));
+  assert.equal(clampNycYear(0), 100); assert.equal(clampNycYear(99999), 10000);
+  let prev = null;
+  for (let y = 100; y <= 10000; y += 100) {
+    const tl = nycTimeline(y);
+    assert.equal(tl.simulated, true);
+    if (prev) {
+      assert.ok(tl.garbage > prev.garbage && tl.plants > prev.plants && tl.smog > prev.smog
+        && tl.flood > prev.flood && tl.crumble > prev.crumble && tl.sunDim < prev.sunDim, `nyc flat at ${y}`);
+    }
+    prev = tl;
+  }
+  const scene = readFileSync(path.join(root, 'components/renewal/NewYorkWithoutScene.jsx'), 'utf8');
+  for (const n of ['WASTE PLANTS TOO BIG', 'GARBAGE STREETS', 'CENTRAL PARK LANDFILL', 'TIMES SQUARE DEAD',
+    'EMPIRE STATE', 'CHRYSLER', 'STATUE OF LIBERTY', 'HUDSON RIVER', 'EAST RIVER', 'BROOKLYN BRIDGE',
+    'FLOODED', 'SMOG OVER MANHATTAN', 'COMBUSTION AVENUES', 'HARBOR GARBAGE PATCH',
+    'MirroredRepeatWrapping', 'guardCanvasContext', 'AmbientLight', 'nycTimeline(year)', 'dyn.piles', 'dyn.plants']) {
+    assert.ok(scene.includes(n), `nyc scene missing ${n}`);
+  }
+  assert.doesNotMatch(scene, /MeshBasicMaterial|LineBasicMaterial/);
+  for (const m of scene.matchAll(/new THREE\.(MeshStandardMaterial|MeshPhysicalMaterial|SpriteMaterial)\(\{([^}]*)\}/g)) {
+    assert.ok(m[2].includes('map:'), `bare material: ${m[0].slice(0, 90)}`);
+  }
+  assert.doesNotMatch(scene, /#ff00ff|magenta/i);
+  const page = readFileSync(path.join(root, 'components/renewal/NewYorkWithoutPage.jsx'), 'utf8');
+  for (const n of ['ControlsCore', 'fixed inset-0', 'calc(100vw - 150px)', 'Compass to every problem zone',
+    'type="range"', 'step={NYC_YEAR_STEP}', 'Play timeline', 'not a forecast', 'waste plants got too']) {
+    assert.ok(page.includes(n), `nyc page missing ${n}`);
   }
 });
