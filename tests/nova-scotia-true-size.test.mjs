@@ -1,5 +1,5 @@
 // tests/nova-scotia-true-size.test.mjs — Nova Scotia true-size stack
-// through l01 (Dec 23 2026, Atlantic layer by layer same as BC).
+// through l2 (Dec 23 2026, Atlantic layer by layer same as BC).
 import assert from 'node:assert';
 import { NOVA_SCOTIA_TRUE_SIZE as D } from '../lib/nova-scotia/true-size.js';
 import { NOVA_SCOTIA_REGISTER_META as meta } from '../lib/nova-scotia/register.js';
@@ -19,4 +19,11 @@ ok(D.infoLines.length >= 2, 'honest info lines');
 ok(D.fitAltM > 100000 && D.introDescent === true, 'scale-to-fit intro descent');
 ok(D.portals.length >= 4, 'portals wired');
 
-console.log('nova-scotia-true-size l01: ' + n + ' checks PASS');
+// Layer 2 water
+ok(D.water.summary.lakes >= 8, 'lakes plotted');
+ok(D.water.summary.rivers >= 8, 'rivers plotted');
+const lake = D.water.lakes[0];
+ok(D.water.waterAt(lake.lat, lake.lon)?.name === lake.name, 'waterAt lake anchor');
+ok(D.water.seaAnchors.length === D.water.summary.seaAnchors, 'sea anchors reconcile');
+
+console.log('nova-scotia-true-size l2: ' + n + ' checks PASS');
