@@ -1,5 +1,5 @@
 // tests/nova-scotia-true-size.test.mjs — Nova Scotia true-size stack
-// through l4 (Dec 23 2026, Atlantic layer by layer same as BC).
+// through l5 (Dec 23 2026, Atlantic layer by layer same as BC).
 import assert from 'node:assert';
 import { NOVA_SCOTIA_TRUE_SIZE as D } from '../lib/nova-scotia/true-size.js';
 import { NOVA_SCOTIA_REGISTER_META as meta } from '../lib/nova-scotia/register.js';
@@ -44,4 +44,11 @@ ok(lights.every((l) => l.heightM >= 7 && l.heightM <= 12), 'streetlight true spe
 const near = D.roads.nearestRoad(spawn.lat, spawn.lon);
 ok(near && near.distM < 5000, 'nearest road at spawn');
 
-console.log('nova-scotia-true-size l4: ' + n + ' checks PASS');
+// Layer 5 rail + stations + trains
+ok(D.rail.summary.trackKm > 100, 'track km');
+ok(D.rail.summary.stations >= 10, 'stations');
+ok(D.rail.trainRuns().length >= 2, 'modelled train runs resolve to track');
+ok(D.rail.trainRuns().every((r) => r.service.speedKmh >= 40 && r.service.speedKmh <= 100), 'true train speeds');
+ok(D.rail.anchors().length >= 1, 'subdivision anchors');
+
+console.log('nova-scotia-true-size l5: ' + n + ' checks PASS');
