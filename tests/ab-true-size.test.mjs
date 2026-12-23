@@ -1,5 +1,5 @@
 // tests/ab-true-size.test.mjs — Alberta true-size stack
-// through Layer 3 REM placement validation (Dec 23 2026).
+// through Layer 4 roads + streetlights (Dec 23 2026).
 
 import assert from 'node:assert';
 import { AB_TRUE_SIZE as D } from '../lib/alberta/true-size.js';
@@ -28,4 +28,13 @@ ok(D.water.waterAt(lake.lat, lake.lon)?.name === lake.name, 'waterAt lake anchor
 ok(D.placementSummary.total === meta.total, 'placement covers register');
 ok(D.placementSummary.inside > meta.total * 0.8, 'most inside bounds');
 ok(D.register.every((e) => e.placement), 'placement attached');
-console.log('ab-true-size layer 2: ' + n + ' checks PASS');
+
+// Layer 4
+ok(D.roads.summary.routes >= 10, 'numbered routes');
+ok(D.roads.summary.highwayKm > 1000, 'highway km');
+ok(D.roads.summary.heldStreetsMatched >= 10, 'streets matched');
+ok(D.roads.routeAnchors().length === D.roads.summary.routes, 'route anchors');
+const near = D.roads.nearestRoad(spawn.lat, spawn.lon);
+ok(near && near.distM <= 25000, 'nearest road at spawn');
+ok(D.roads.streetlights(D.register.slice(0, 40)).length > 0, 'streetlights modelled');
+console.log('ab-true-size layer 3: ' + n + ' checks PASS');
