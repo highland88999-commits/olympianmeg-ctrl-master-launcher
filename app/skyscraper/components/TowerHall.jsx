@@ -5,6 +5,7 @@ import EternalFlame from './EternalFlame';
 import SignText from './SignText';
 import { Billboard } from '@react-three/drei';
 import { hallTheme, hallPortals } from '@/lib/skyscraper/tower-halls';
+import { isRealmFloor, sectionLayout, realmName } from '@/lib/skyscraper/realm-floors';
 import { isUnderConstruction } from '@/lib/skyscraper/tower-directory';
 import AdPanel from './AdPanel';
 import { BETTY_SLOT, MUSE_SLOT } from '@/lib/partners';
@@ -18,6 +19,10 @@ import { FLOOR_BAND_PANEL, floorBandSurfaceId } from '@/lib/billboards/ad-surfac
 export default function TowerHall({ floorNum, onFlameActivate = null, flameRiseT = 0 }) {
     const t = hallTheme(floorNum);
     const portals = hallPortals(floorNum);
+    // One floor per realm, divided into god planet sections
+    // (Merlin Dec 23 2026): realm floors render 24 god wedges.
+    const realm = isRealmFloor(floorNum);
+    const sections = realm ? sectionLayout(floorNum) : [];
     const [sky, ground, centre] = useTexture([t.sky, t.ground, t.centre]);
     const [guideSays, setGuideSays] = useState(false);
     [sky, ground, centre].forEach((tex) => { tex.wrapS = tex.wrapT = 1000; tex.repeat.set(2, 2); tex.needsUpdate = true; });
@@ -38,13 +43,14 @@ export default function TowerHall({ floorNum, onFlameActivate = null, flameRiseT
             </mesh>
             <Text font="/fonts/DejaVuSans.ttf" position={[0, 12.2, -29]} fontSize={2.6} color={t.accent}
                 anchorX="center" outlineWidth={0.08} outlineColor="#000000">
-                {floorNum === 100 ? "MILES' PLANET" : `FLOOR ${floorNum} · ${t.name.toUpperCase()}`}
+                {floorNum === 100 ? "MILES' PLANET" : realm ? `${(realmName(floorNum) || t.name).toUpperCase()} · REALM FLOOR` : `FLOOR ${floorNum} · ${t.name.toUpperCase()}`}
             </Text>
             <Text font="/fonts/DejaVuSans.ttf" position={[0, 8.6, -29]} fontSize={1.05} color="#ffffff" anchorX="center"
                 outlineWidth={0.04} outlineColor="#000000">
                 {floorNum === 100 ? 'TOP FLOOR · INHERITANCE FLOOR · CONTENT BY MERLIN'
                     : floorNum >= 66 && floorNum <= 98 ? 'WALK FORWARD THROUGH THE PORTAL'
                     : t.kind === 'god' ? 'GATEWAY HALL · REALM PORTAL + DOMAIN DOORS'
+                    : realm ? 'ONE OF 298 REALM FLOORS · GROUPED BY GOD PLANET SECTION'
                     : t.kind === 'world' ? 'WORLD FLOOR · CENTRE PORTAL ENTERS THE WORLD'
                     : 'SUITE HALL · ROOMS RING THE HALL · DIRECTORY RETURNS YOU'}
             </Text>
@@ -59,7 +65,35 @@ export default function TowerHall({ floorNum, onFlameActivate = null, flameRiseT
                     frontAd={BETTY_SLOT} backAd={MUSE_SLOT} />
             )}
             <Sparkles count={60} scale={[50, 16, 40]} position={[0, 8, -10]} size={2.2} speed={0.35} color={t.accent} />
-            {portals.map((r, i) => {
+            {realm && sections.map((s) => (
+                <group key={s.god}>
+                    {/* god section wedge: tinted floor slice + divider */}
+                    <mesh rotation-x={-Math.PI / 2} position-y={0.03}>
+                        <circleGeometry args={[27, 6, -s.angle - Math.PI / 24, Math.PI / 12]} />
+                        <meshBasicMaterial color={s.accent} transparent opacity={s.count ? 0.16 : 0.05} />
+                    </mesh>
+                    <SignText billboard position={[s.sign[0], 6.4, s.sign[1]]} fontSize={0.72} maxWidth={7.5} color={s.accent}>
+                        {`${s.god.toUpperCase()}${s.count ? ` · ${s.count}` : ''}`}
+                    </SignText>
+                    {s.portals.slice(0, 5).map((r) => (
+                        <group key={r.route} position={[r.x, 0, r.z]}
+                            onPointerDown={(e) => { e.stopPropagation(); window.location.assign(r.route); }}>
+                            <mesh position={[0, 3.2, 0]}>
+                                <torusGeometry args={[2.2, 0.16, 10, 36]} />
+                                <meshBasicMaterial color={s.accent} transparent opacity={0.9} />
+                            </mesh>
+                            <mesh position={[0, 3.2, -0.1]}>
+                                <circleGeometry args={[2.05, 32]} />
+                                <meshBasicMaterial map={centre} transparent opacity={0.5} />
+                            </mesh>
+                            <SignText billboard position={[0, 6.1, 0]} fontSize={0.62} maxWidth={7}>
+                                {r.name.toUpperCase()}
+                            </SignText>
+                        </group>
+                    ))}
+                </group>
+            ))}
+            {!realm && portals.map((r, i) => {
                 const x = -22 + (i % 6) * 8.8;
                 const z = -14 + Math.floor(i / 6) * 12;
                 const centrePortal = i === 0; // every floor: centre portal ahead of elevator rear door

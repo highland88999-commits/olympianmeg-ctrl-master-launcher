@@ -1,0 +1,68 @@
+// 298 floors, one per /x realm, grouped god planet sections
+// (Merlin Dec 23 2026) — replaces the 100-floor system.
+import assert from 'node:assert';
+import { readdirSync, existsSync } from 'node:fs';
+import { DIRECTORY } from '../lib/skyscraper/tower-directory.js';
+import { REALM_ROUTES } from '../lib/skyscraper/realm-routes.js';
+import {
+  GOD_SECTIONS, REALM_FLOORS, REALM_FLOOR_COUNT, isRealmFloor,
+  addressedDirectory, sectionsOnRealmFloor, sectionLayout,
+  realmDestinations, groupedRealmFloors, addressEntry,
+} from '../lib/skyscraper/realm-floors.js';
+import { elevatorDestinations, searchDestinations } from '../lib/skyscraper/elevator.js';
+
+let n = 0; const ok = (c, m) => { assert(c, m); n++; };
+
+// Register matches the real top-level /x routes exactly.
+const appRoutes = readdirSync(new URL('../app', import.meta.url), { withFileTypes: true })
+  .filter((d) => d.isDirectory()
+    && ['page.jsx', 'page.tsx', 'page.js', 'page.ts']
+      .some((f) => existsSync(new URL(`../app/${d.name}/${f}`, import.meta.url))))
+  .map((d) => d.name).sort();
+ok(appRoutes.length === 298, `298 /x realms got ${appRoutes.length}`);
+assert.deepEqual([...REALM_ROUTES].sort(), appRoutes); n++;
+
+ok(REALM_FLOOR_COUNT === 298, '298 realm floors');
+ok(new Set(REALM_FLOORS.map((r) => r.slug)).size === 298, 'one floor per realm, no duplicates');
+ok(new Set(REALM_FLOORS.map((r) => r.floor)).size === 298, 'floor ids unique');
+ok(REALM_FLOORS.every((r) => r.floor >= 101 && r.floor <= 398), 'ids 101-398');
+ok(GOD_SECTIONS.length === 24, '24 god sections');
+
+// Grouped by god planet sections, every floor in exactly one.
+const groups = groupedRealmFloors();
+ok(groups.length === 24, '24 god groups');
+ok(groups.reduce((a, g) => a + g.floors.length, 0) === 298, 'all floors grouped');
+ok(groups.every((g) => g.floors.every((r) => r.god === g.god)), 'floors under their god');
+// Floor ids run in god-group order.
+const godOrder = REALM_FLOORS.map((r) => GOD_SECTIONS.findIndex((s) => s.god === r.god));
+ok(godOrder.every((v, i) => i === 0 || v >= godOrder[i - 1]), 'ids grouped by god');
+
+const addressed = addressedDirectory();
+ok(addressed.length === DIRECTORY.length, 'every program addressed');
+ok(addressed.every((e) => isRealmFloor(e.realmFloor)), 'every program on its realm floor');
+const bc = addressed.find((e) => e.route === '/british-columbia');
+ok(bc.realmName === 'British Columbia' && bc.realmGod === 'Artemis', `BC own floor, Artemis section: ${bc.address}`);
+const ares = addressed.find((e) => e.route === '/god-realm/ares');
+ok(ares.realmName === 'Ares' && ares.realmGod === 'Ares', 'god realm own floor in own section');
+ok(addressEntry({ floor: 1, name: 'Bug Reports', route: '/admin/bug-reports' }).realmRoute === '/wallet',
+  'admin alias to wallet realm');
+
+// Hall: programs divided into god wedges on their realm floor.
+for (const r of [REALM_FLOORS[0], REALM_FLOORS[150], REALM_FLOORS[297]]) {
+  const sections = sectionsOnRealmFloor(r.floor);
+  ok(sections.length === 24, `${r.name} hall 24 wedges`);
+  ok(sections.some((s) => s.entries.some((e) => e.route === r.route)),
+    `${r.name} own portal in hall`);
+  ok(sectionLayout(r.floor).length === 24, `${r.name} wedge layout`);
+}
+
+// Elevator: Ground + 298 realm floors + flame + Miles.
+const dest = elevatorDestinations(0);
+ok(dest.length === 301, `301 destinations got ${dest.length}`);
+ok(dest.filter((d) => d.sections === 24).length === 298, '298 realm destinations');
+ok(!dest.some((d) => d.floor >= 1 && d.floor <= 98), 'no old suite/god/world floors');
+ok(searchDestinations('atlantis', 0).some((d) => d.route === '/atlantis'), 'realm search');
+ok(searchDestinations('ares section', 0).length >= 20, 'god section search');
+ok(realmDestinations(103).find((d) => d.floor === 103).current, 'current marked');
+
+console.log(`realm-floors PASS ${n} checks`);

@@ -9,13 +9,16 @@ import {
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('menu offers GROUND first, built floors honest, current marked', () => {
-  const d = elevatorDestinations(1);
+  const d = elevatorDestinations(103);
   assert.equal(d[0].floor, 0);
   assert.match(d[0].label, /GROUND/);
-  assert.equal(d.length, 101); // Phase 1 tower: Ground + 100
-  assert.equal(d.find((x) => x.floor === 1).current, true);
-  assert.equal(d.find((x) => x.floor === 4).built, true);
-  assert.equal(d.find((x) => x.floor === 70).label, 'FLOOR 70 · HOLLOW EARTH'); // no under-construction floors
+  // Merlin Dec 23 2026: 298 floors, one per /x realm,
+  // grouped god planet sections.
+  assert.equal(d.length, 301); // Ground + 298 realm floors + flame + Miles
+  assert.equal(d.find((x) => x.floor === 103).current, true);
+  assert.equal(d.find((x) => x.floor === 103).built, true);
+  assert.ok(!d.some((x) => x.floor >= 1 && x.floor <= 98)); // no old floors
+  assert.match(d.find((x) => x.route === '/atlantis').label, /REALM FLOOR/);
   assert.equal(elevatorDestinations(0)[0].current, true);
 });
 

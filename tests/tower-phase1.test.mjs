@@ -25,7 +25,10 @@ test('elevator grouped, searchable, skip ends free roam path', () => {
   const groups = groupedFloors().map((g) => g.group);
   assert.deepEqual(groups, ['Lobby', 'Suites', 'God Gateways', 'Major Worlds', 'Growth', 'Crown']);
   assert.equal(elevatorDestinations(0)[0].floor, 0);
-  assert.equal(searchDestinations('ares', 0)[0].floor, 23);
+  // 298 realm floors grouped by god section; Ares section
+  // search finds its realm floors, old god floor 23 is gone.
+  assert.ok(searchDestinations('ares section', 0).length >= 20);
+  assert.ok(!searchDestinations('ares', 0).some((d) => d.floor === 23));
   assert.equal(nextElevatorState('ELEVATOR_MOVING', 'skip'), 'PUSHING_OUT');
   assert.equal(nextElevatorState('PUSHING_OUT', 'arrived'), 'FREE_ROAM');
 });
