@@ -1,5 +1,5 @@
 // tests/nova-scotia-true-size.test.mjs — Nova Scotia true-size stack
-// through l9 (Dec 23 2026, Atlantic layer by layer same as BC).
+// through airports (Dec 23 2026, Atlantic layer by layer same as BC).
 import assert from 'node:assert';
 import { NOVA_SCOTIA_TRUE_SIZE as D } from '../lib/nova-scotia/true-size.js';
 import { NOVA_SCOTIA_REGISTER_META as meta } from '../lib/nova-scotia/register.js';
@@ -53,7 +53,7 @@ ok(D.rail.anchors().length >= 1, 'subdivision anchors');
 
 // Extra layers 6-10 + airports
 const extraById = Object.fromEntries(D.extraLayers.map((l) => [l.id, l]));
-for (const id of ['crossings', 'utilities', 'built', 'nature']) {
+for (const id of ['crossings', 'utilities', 'built', 'nature', 'airports']) {
   const layer = extraById[id];
   ok(layer, id + ' layer present');
   ok(layer.markers.length > 0 && layer.markers.length <= 6500, id + ' markers within scene cap');
@@ -76,4 +76,8 @@ ok(extraById.built.labels.some((l) => /modelled buildings/.test(l.sub)), 'modell
 ok(extraById.nature.summary.picnicSites >= 10, 'picnic sites');
 ok(extraById.nature.markers.some((m) => m.wrap === 'picnic-wood' && m.w === 1.8), 'picnic tables true 1.8 m');
 
-console.log('nova-scotia-true-size l9: ' + n + ' checks PASS');
+ok(extraById.airports.movers.length >= 3, 'modelled air routes');
+ok(extraById.airports.markers.some((m) => m.wrap === 'runway' && m.d >= 1500), 'true-length runways');
+ok(extraById.airports.movers.every((m) => m.speedKmh >= 250), 'true cruise speeds');
+
+console.log('nova-scotia-true-size airports: ' + n + ' checks PASS');
