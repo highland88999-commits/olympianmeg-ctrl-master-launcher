@@ -1,5 +1,5 @@
 // tests/sk-true-size.test.mjs — Saskatchewan true-size stack
-// through Airports runways/routes (Dec 23 2026).
+// through Layer 10 life (Dec 23 2026).
 
 import assert from 'node:assert';
 import { SK_TRUE_SIZE as D } from '../lib/saskatchewan/true-size.js';
@@ -51,4 +51,5 @@ ok(extra.utilities.markers.length > 10, 'utilities markers');
 ok(extra.built.markers.length > 100, 'built markers');
 ok(extra.nature.markers.length > 50, 'nature markers');
 ok(extra.airports.markers.length > 20 && extra.airports.movers.length > 5, 'airports + routes');
-console.log('sk-true-size layer 9: ' + n + ' checks PASS');
+ok(extra.life.movers.length > 5, 'life movers');
+console.log('sk-true-size layer 10: ' + n + ' checks PASS');
