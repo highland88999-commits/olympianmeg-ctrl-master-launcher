@@ -61,7 +61,7 @@ assert.ok(runs.some((r) => r.service.id === 'skytrain-expo'));
 assert.equal(BC_RAIL.anchors().length >= 50, true);
 assert.equal(BC_TRUE_SIZE.rail.summary.stations, 584);
 const scene = readFileSync(new URL('../components/provinces/TrueSizeTerrainScene.jsx', import.meta.url), 'utf8');
-assert.match(scene, /railGroup/); assert.match(scene, /railTexture/);
+assert.match(scene, /railGroup/); assert.match(scene, /rail-ballast/);
 assert.match(scene, /trainCars/); assert.match(scene, /stationPlatforms/);
 assert.match(scene, /modelled, not live/);
 assert.ok(!scene.includes('#ff00ff') && !scene.toLowerCase().includes('magenta'));

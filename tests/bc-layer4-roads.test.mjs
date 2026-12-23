@@ -56,7 +56,7 @@ assert.equal(BC_ROADS.routeAnchors().length, 69);
 assert.equal(BC_TRUE_SIZE.roads.summary.routes, 69);
 const scene = readFileSync(new URL('../components/provinces/TrueSizeTerrainScene.jsx', import.meta.url), 'utf8');
 assert.match(scene, /roadsGroup/); assert.match(scene, /lightPoles/);
-assert.match(scene, /roadCentreline/); assert.match(scene, /asphaltTexture/);
+assert.match(scene, /roadCentreline/); assert.match(scene, /road-asphalt/);
 assert.ok(!scene.includes('#ff00ff') && !scene.toLowerCase().includes('magenta'));
 const page = readFileSync(new URL('../components/provinces/TrueSizeProvincePage.jsx', import.meta.url), 'utf8');
 assert.match(page, /Layer 4 roads \+ streetlights/);

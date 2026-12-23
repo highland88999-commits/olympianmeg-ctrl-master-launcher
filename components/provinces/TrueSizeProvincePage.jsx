@@ -388,6 +388,18 @@ export default function TrueSizeProvincePage({ data: D }) {
         telemetry or copied keys. ETA is still a straight-line estimate
         until road routing lands.
       </p>
+      {D.wraps && (
+        <p style={{ margin: '6px 0' }}>
+          <strong>Texture wraps, every layer:</strong> {D.wrapSummary.surfaces}{' '}
+          wrapped surfaces across Layers 0–10, airports and REM — catalog
+          art where the texture database has a fit (sea, tunnel portals,
+          underground rock, landmarks), procedural pattern everywhere
+          else, every wrap mirrored in every edge so it tiles with no
+          seams. Map-symbol lines (centrelines, ferry/air routes, power
+          corridors, pipes) wear dashed wrap patterns instead of flat
+          colour. No bare surfaces.
+        </p>
+      )}
       <p style={{ margin: '6px 0' }}>
         <strong>Controls:</strong> pinch/scroll zoom, drag look, joystick
         walks at ground level and pans the map when zoomed out (RE-CENTER

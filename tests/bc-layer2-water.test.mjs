@@ -78,7 +78,7 @@ assert.ok(distanceToRiverM(rev.lat, rev.lon, river('Columbia River')) < 8000,
 
 // Wiring: scene surfaces/labels/HUD, page INFO honesty, directory.
 const scene = read('components/provinces/TrueSizeTerrainScene.jsx');
-for (const needle of ['waterTexture', 'MirroredRepeatWrapping', 'seaPolygons',
+for (const needle of ['paintWrap', 'sea', 'MirroredRepeatWrapping', 'seaPolygons',
   'waterLabels', 'riverLines', 'waterfalls', 'waterAt', 'Layer 2 water']) {
   assert.ok(scene.includes(needle), `scene ${needle}`);
 }
@@ -92,6 +92,6 @@ assert.ok(!page.includes('Not built yet (next layers):</strong> water'),
   'water no longer listed unbuilt');
 const directory = read('lib/skyscraper/tower-directory.js');
 assert.ok(directory.includes(
-  "name: 'British Columbia — True Size Complete + REM Zoom', route: '/british-columbia'"),
+  "name: 'British Columbia — True Size Complete + Wraps + REM Zoom', route: '/british-columbia'"),
   'directory Floor 9 Layer 2 entry');
 console.log('bc-layer2-water PASS (20 lakes, 15 rivers, 5 falls, anchors, wiring)');

@@ -30,6 +30,10 @@
 // platforms + labels by type, modelled consists (VIA, Rocky
 // Mountaineer, West Coast Express, SkyTrain, CN/CPKC/SRY freight)
 // moving on real paths at true speeds — not live positions.
+// Texture wraps EVERY layer (Dec 23 2026): inventory in
+// lib/british-columbia/wraps.js — catalog art where it fits,
+// procedural pattern elsewhere, all mirrored every edge; symbol
+// lines dashed per layer. No bare flat colours.
 // Layer 2 water: sea at 0 m, lakes/reservoirs at researched
 // surface elevations, river ribbons source->mouth (representative
 // true-metre widths + centreline symbol at province zoom, named
@@ -44,114 +48,238 @@ import {
   ZOOM, bandForAltM, chunkForAltM, viewWidthM,
 } from '@/lib/provinces/true-size';
 
-function wrapTexture(base, accent) {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const x = c.getContext('2d');
-  x.fillStyle = base; x.fillRect(0, 0, 128, 128);
+// ---- Texture wraps for every layer (Merlin, Dec 23 2026) ----
+// Inventory: lib/british-columbia/wraps.js (BC_WRAP_SURFACES).
+// Every surface wears its wrap mirrored in every edge; catalog art
+// swaps in async where the inventory names it, procedural pattern
+// underneath so nothing is ever bare. Symbol lines wear dashed
+// wrap patterns (dash/gap per layer).
+function seededRnd(seedText) {
   let seed = 41;
-  for (const ch of base + accent) seed = (seed * 31 + ch.charCodeAt(0)) % 2147483647;
-  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
-  for (let i = 0; i < 420; i++) {
-    x.globalAlpha = 0.05 + rnd() * 0.2;
-    x.fillStyle = rnd() < 0.55 ? accent : '#101408';
-    x.fillRect(rnd() * 128, rnd() * 128, 1 + rnd() * 3, 1 + rnd() * 3);
-  }
-  x.globalAlpha = 1;
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.MirroredRepeatWrapping;
-  tex.wrapT = THREE.MirroredRepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  for (const ch of seedText) seed = (seed * 31 + ch.charCodeAt(0)) % 2147483647;
+  return () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
 }
 
-function waterTexture() {
+function paintWrap(surface) {
+  const { kind, base, accent } = surface;
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const x = c.getContext('2d');
-  const grad = x.createLinearGradient(0, 0, 256, 256);
-  grad.addColorStop(0, '#155e8a'); grad.addColorStop(0.5, '#1d7fb8');
-  grad.addColorStop(1, '#124e78');
-  x.fillStyle = grad; x.fillRect(0, 0, 256, 256);
-  let seed = 97;
-  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
-  for (let i = 0; i < 90; i++) {
-    x.globalAlpha = 0.08 + rnd() * 0.22;
-    x.strokeStyle = rnd() < 0.6 ? '#bfe9ff' : '#0b3a5c';
-    x.lineWidth = 1 + rnd() * 2.4;
-    const y0 = rnd() * 256; const amp = 2 + rnd() * 5; const len = 34 + rnd() * 90;
-    const x0 = rnd() * 256;
-    x.beginPath();
-    for (let t = 0; t <= 1.001; t += 0.12)
-      x.lineTo(x0 + len * t, y0 + Math.sin(t * Math.PI * 2) * amp);
-    x.stroke();
+  const rnd = seededRnd(surface.id + base + accent);
+  x.fillStyle = base; x.fillRect(0, 0, 256, 256);
+  const speckle = (n, alpha, size, dark = '#101408') => {
+    for (let i = 0; i < n; i++) {
+      x.globalAlpha = alpha * (0.4 + rnd());
+      x.fillStyle = rnd() < 0.55 ? accent : dark;
+      x.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * size, 1 + rnd() * size);
+    }
+    x.globalAlpha = 1;
+  };
+  const lines = (step, vertical, alpha, width = 2) => {
+    x.globalAlpha = alpha; x.strokeStyle = accent; x.lineWidth = width;
+    for (let i = 0; i <= 256; i += step) {
+      x.beginPath();
+      if (vertical) { x.moveTo(i, 0); x.lineTo(i, 256); } else { x.moveTo(0, i); x.lineTo(256, i); }
+      x.stroke();
+    }
+    x.globalAlpha = 1;
+  };
+  if (kind === 'terrain') {
+    speckle(900, 0.22, 3);
+    x.globalAlpha = 0.16; x.strokeStyle = accent; x.lineWidth = 2;
+    for (let r = 18; r < 190; r += 26) { // contour rings
+      x.beginPath(); x.arc(128, 128, r, 0, Math.PI * 2); x.stroke();
+    }
+    x.globalAlpha = 1;
+  } else if (kind === 'sky') {
+    const g = x.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0, base); g.addColorStop(1, accent);
+    x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 26; i++) { // cloud puffs
+      x.globalAlpha = 0.1 + rnd() * 0.2; x.fillStyle = '#ffffff';
+      x.beginPath();
+      x.ellipse(rnd() * 256, rnd() * 256, 22 + rnd() * 42, 7 + rnd() * 12, 0, 0, Math.PI * 2);
+      x.fill();
+    }
+    x.globalAlpha = 1;
+  } else if (kind === 'glow' || kind === 'glow-pool' || kind === 'beam') {
+    const g = x.createRadialGradient(128, 128, 8, 128, 128, 128);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, base); g.addColorStop(1, accent);
+    x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+    if (kind === 'beam') lines(32, true, 0.35, 3);
+  } else if (kind === 'waves' || kind === 'falls' || kind === 'mist') {
+    const g = x.createLinearGradient(0, 0, 256, 256);
+    g.addColorStop(0, base); g.addColorStop(0.5, accent); g.addColorStop(1, base);
+    x.globalAlpha = kind === 'mist' ? 0.5 : 0.55;
+    x.fillStyle = g; x.fillRect(0, 0, 256, 256); x.globalAlpha = 1;
+    for (let i = 0; i < 90; i++) {
+      x.globalAlpha = 0.08 + rnd() * 0.22;
+      x.strokeStyle = rnd() < 0.6 ? '#ffffff' : accent;
+      x.lineWidth = 1 + rnd() * 2.4;
+      const y0 = rnd() * 256; const amp = 2 + rnd() * 5; const len = 34 + rnd() * 90;
+      const x0 = rnd() * 256;
+      x.beginPath();
+      for (let t = 0; t <= 1.001; t += 0.12) {
+        if (kind === 'falls') x.lineTo(y0 + Math.sin(t * Math.PI * 2) * amp, x0 + len * t);
+        else x.lineTo(x0 + len * t, y0 + Math.sin(t * Math.PI * 2) * amp);
+      }
+      x.stroke();
+    }
+    x.globalAlpha = 1;
+  } else if (kind === 'asphalt' || kind === 'runway') {
+    speckle(1600, 0.16, 2.5, '#22262b');
+    x.globalAlpha = 0.95; x.fillStyle = '#e8e4d8';
+    x.fillRect(0, 6, 256, 5); x.fillRect(0, 245, 256, 5); // edge lines
+    x.fillStyle = kind === 'runway' ? '#ffffff' : '#f5c542';
+    x.fillRect(18, 122, 92, kind === 'runway' ? 12 : 8); // centre dash
+    if (kind === 'runway') { // threshold bars
+      x.fillStyle = '#ffffff';
+      for (let i = 0; i < 6; i++) x.fillRect(8, 34 + i * 34, 44, 14);
+    }
+    x.globalAlpha = 1;
+  } else if (kind === 'rail') {
+    speckle(2200, 0.22, 3, '#38312a');
+    x.fillStyle = '#4a3421';
+    for (let tx = 0; tx < 256; tx += 32) x.fillRect(tx, 28, 14, 200); // ties
+    x.fillStyle = accent;
+    x.fillRect(0, 82, 256, 7); x.fillRect(0, 167, 256, 7); // rails
+    x.fillStyle = '#8b98a3';
+    x.fillRect(0, 89, 256, 3); x.fillRect(0, 174, 256, 3);
+  } else if (kind === 'windows') {
+    speckle(300, 0.1, 3, '#8a94a0');
+    for (let r = 0; r < 8; r++) for (let col = 0; col < 6; col++) {
+      x.globalAlpha = 0.55 + rnd() * 0.4;
+      x.fillStyle = rnd() < 0.3 ? '#ffe9a8' : accent; // some lit
+      x.fillRect(12 + col * 42, 12 + r * 31, 26, 18);
+    }
+    x.globalAlpha = 1;
+  } else if (kind === 'canopy') {
+    for (let i = 0; i < 240; i++) {
+      x.globalAlpha = 0.3 + rnd() * 0.45;
+      x.fillStyle = rnd() < 0.5 ? accent : '#173d22';
+      x.beginPath();
+      x.ellipse(rnd() * 256, rnd() * 256, 9 + rnd() * 14, 6 + rnd() * 9, rnd() * Math.PI, 0, Math.PI * 2);
+      x.fill();
+    }
+    x.globalAlpha = 1;
+  } else if (kind === 'crop-rows') {
+    lines(18, false, 0.55, 7);
+    speckle(500, 0.18, 2.5, '#4a5c1c');
+  } else if (kind === 'truss' || kind === 'copper-grid') {
+    lines(64, true, 0.7, 5); lines(64, false, 0.7, 5);
+    x.globalAlpha = 0.65; x.strokeStyle = accent; x.lineWidth = 4;
+    for (let i = -256; i < 256; i += 64) { // diagonals
+      x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 256, 256); x.stroke();
+      x.beginPath(); x.moveTo(i + 256, 0); x.lineTo(i, 256); x.stroke();
+    }
+    x.globalAlpha = 1; speckle(240, 0.12, 2.5, '#334155');
+  } else if (kind === 'containers') {
+    const cols = ['#b45309', '#1d7fb8', '#2f7d4f', '#b91c1c', accent];
+    for (let r = 0; r < 4; r++) {
+      x.globalAlpha = 0.85; x.fillStyle = cols[r % cols.length];
+      x.fillRect(0, r * 64, 256, 60);
+    }
+    x.globalAlpha = 1; lines(16, true, 0.4, 2); // corrugation
+  } else if (kind === 'glass') {
+    const g = x.createLinearGradient(0, 0, 256, 256);
+    g.addColorStop(0, accent); g.addColorStop(0.5, base); g.addColorStop(1, accent);
+    x.globalAlpha = 0.75; x.fillStyle = g; x.fillRect(0, 0, 256, 256); x.globalAlpha = 1;
+    lines(42, true, 0.55, 3); lines(42, false, 0.55, 3); // mullions
+  } else if (kind === 'hull' || kind === 'fuselage' || kind === 'livery') {
+    x.fillStyle = accent; x.fillRect(0, 168, 256, 26); // waterline / cheatline
+    x.fillRect(0, 52, 256, 8);
+    for (let i = 0; i < 10; i++) { // portholes / windows
+      x.globalAlpha = 0.9; x.fillStyle = '#123f63';
+      x.beginPath(); x.arc(20 + i * 24, 96, 7, 0, Math.PI * 2); x.fill();
+    }
+    x.globalAlpha = 1; speckle(200, 0.08, 2, '#94a3b8');
+  } else if (kind === 'dam-concrete' || kind === 'concrete' || kind === 'stone') {
+    speckle(1100, 0.14, 3, '#6b7280');
+    lines(64, false, 0.45, 3); lines(85, true, 0.35, 2); // pour joints / courses
+    if (kind === 'dam-concrete') { x.fillStyle = accent; x.fillRect(0, 0, 256, 14); }
+  } else if (kind === 'tanks') {
+    for (let i = 0; i < 3; i++) {
+      x.globalAlpha = 0.8; x.fillStyle = accent;
+      x.beginPath(); x.arc(48 + i * 80, 128, 34, 0, Math.PI * 2); x.fill();
+      x.globalAlpha = 0.9; x.fillStyle = base;
+      x.beginPath(); x.arc(48 + i * 80, 128, 24, 0, Math.PI * 2); x.fill();
+    }
+    x.globalAlpha = 1; lines(64, false, 0.3, 3);
+  } else if (kind === 'rock') {
+    speckle(1500, 0.25, 4, '#1c1917');
+    x.globalAlpha = 0.4; x.strokeStyle = accent; x.lineWidth = 3;
+    for (let i = 0; i < 14; i++) { // strata / cracks
+      const y0 = rnd() * 256;
+      x.beginPath(); x.moveTo(0, y0);
+      x.bezierCurveTo(85, y0 + (rnd() * 30 - 15), 170, y0 + (rnd() * 30 - 15), 256, y0);
+      x.stroke();
+    }
+    x.globalAlpha = 1;
+  } else if (kind === 'wood' || kind === 'planks') {
+    lines(64, false, 0.6, 4);
+    x.globalAlpha = 0.35; x.strokeStyle = accent; x.lineWidth = 2;
+    for (let i = 0; i < 30; i++) {
+      const y0 = rnd() * 256;
+      x.beginPath(); x.moveTo(0, y0);
+      x.bezierCurveTo(85, y0 + 4, 170, y0 - 4, 256, y0 + 2); x.stroke();
+    }
+    x.globalAlpha = 1;
+  } else if (kind === 'rings' || kind === 'dot') {
+    x.clearRect(0, 0, 256, 256);
+    for (let r = 118; r > 12; r -= 26) {
+      x.globalAlpha = 0.85; x.strokeStyle = r % 52 < 26 ? base : accent; x.lineWidth = 11;
+      x.beginPath(); x.arc(128, 128, r, 0, Math.PI * 2); x.stroke();
+    }
+    x.globalAlpha = 1; x.fillStyle = base;
+    x.beginPath(); x.arc(128, 128, 15, 0, Math.PI * 2); x.fill();
+  } else if (kind === 'weave' || kind === 'canvas-pack' || kind === 'fur' || kind === 'skin') {
+    if (kind === 'fur') {
+      x.globalAlpha = 0.5; x.strokeStyle = accent; x.lineWidth = 2;
+      for (let i = 0; i < 420; i++) {
+        const x0 = rnd() * 256; const y0 = rnd() * 256;
+        x.beginPath(); x.moveTo(x0, y0); x.lineTo(x0 + 4, y0 + 12 + rnd() * 10); x.stroke();
+      }
+      x.globalAlpha = 1;
+    } else {
+      lines(8, true, 0.3, 2); lines(8, false, 0.3, 2);
+      speckle(260, 0.1, 2, '#00000022');
+    }
+    if (kind === 'canvas-pack') { x.fillStyle = accent; x.fillRect(0, 96, 256, 22); x.fillRect(108, 0, 22, 256); }
+  } else if (kind === 'galvanized' || kind === 'led-head' || kind === 'painted-post') {
+    speckle(700, 0.16, 2.5, '#475569');
+    lines(85, false, 0.4, 4);
+    if (kind === 'led-head') {
+      x.fillStyle = '#ffffff'; x.globalAlpha = 0.95;
+      for (let r = 0; r < 3; r++) for (let col = 0; col < 6; col++) {
+        x.beginPath(); x.arc(26 + col * 42, 52 + r * 76, 13, 0, Math.PI * 2); x.fill();
+      }
+      x.globalAlpha = 1;
+    }
+    if (kind === 'painted-post') { x.fillStyle = accent; x.fillRect(0, 108, 256, 40); }
+  } else if (kind === 'label-plate') {
+    x.strokeStyle = accent; x.lineWidth = 10;
+    x.strokeRect(10, 10, 236, 236);
+    speckle(160, 0.12, 2, '#000000');
+  } else {
+    speckle(700, 0.2, 3);
   }
-  x.globalAlpha = 1;
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.MirroredRepeatWrapping;
   tex.wrapT = THREE.MirroredRepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
+  if (surface.repeat && surface.repeat !== 1) tex.repeat.set(surface.repeat, surface.repeat);
   return tex;
 }
 
-function asphaltTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const x = c.getContext('2d');
-  x.fillStyle = '#33373c'; x.fillRect(0, 0, 256, 256);
-  let seed = 123;
-  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
-  for (let i = 0; i < 1600; i++) {
-    x.globalAlpha = 0.05 + rnd() * 0.16;
-    x.fillStyle = rnd() < 0.5 ? '#4a5058' : '#22262b';
-    x.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * 2.5, 1 + rnd() * 2.5);
-  }
-  x.globalAlpha = 0.95;
-  x.fillStyle = '#e8e4d8';
-  x.fillRect(0, 6, 256, 5); x.fillRect(0, 245, 256, 5); // edge lines
-  x.fillStyle = '#f5c542';
-  x.fillRect(18, 124, 92, 8); // centre dash (mirrored repeat)
-  x.globalAlpha = 1;
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.MirroredRepeatWrapping;
-  tex.wrapT = THREE.MirroredRepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function railTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const x = c.getContext('2d');
-  x.fillStyle = '#5a5148'; x.fillRect(0, 0, 256, 256);
-  let seed = 211;
-  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
-  for (let i = 0; i < 2200; i++) {
-    x.globalAlpha = 0.08 + rnd() * 0.22;
-    x.fillStyle = rnd() < 0.5 ? '#7a6f61' : '#38312a';
-    x.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * 3, 1 + rnd() * 3);
-  }
-  x.globalAlpha = 1;
-  x.fillStyle = '#4a3421';
-  for (let tx = 0; tx < 256; tx += 32) x.fillRect(tx, 28, 14, 200); // ties
-  x.fillStyle = '#c9d2d9';
-  x.fillRect(0, 82, 256, 7); x.fillRect(0, 167, 256, 7); // rails, 1.435 m apart in texture space
-  x.fillStyle = '#8b98a3';
-  x.fillRect(0, 89, 256, 3); x.fillRect(0, 174, 256, 3);
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.MirroredRepeatWrapping;
-  tex.wrapT = THREE.MirroredRepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
+// Label plates wear the register-label wrap colours (inventory-set).
+let LABEL_PLATE = { base: 'rgba(6,32,48,0.85)', accent: '#f5c542' };
 function labelSprite(text, sub = '') {
   const c = document.createElement('canvas');
   c.width = 512; c.height = sub ? 104 : 68;
   const x = c.getContext('2d');
-  x.fillStyle = 'rgba(6,32,48,0.85)';
+  x.fillStyle = LABEL_PLATE.base;
   x.beginPath(); x.roundRect(4, 4, c.width - 8, c.height - 8, 26); x.fill();
-  x.strokeStyle = '#f5c542'; x.lineWidth = 4; x.stroke();
+  x.strokeStyle = LABEL_PLATE.accent; x.lineWidth = 4; x.stroke();
   x.fillStyle = '#eaf6ff'; x.textAlign = 'center'; x.textBaseline = 'middle';
   let size = 40;
   x.font = `900 ${size}px system-ui, sans-serif`;
@@ -212,8 +340,47 @@ export default function TrueSizeTerrainScene({
     fill.position.set(-5000, 3000, -6000);
     scene.add(fill);
 
-    const groundTex = wrapTexture('#4a7d3c', '#7ab85a');
-    groundTex.repeat.set(160, 160);
+    // Wrap registry: one mirrored texture per inventory surface,
+    // catalog art swapped in async where named (procedural beneath).
+    const wrapInventory = Object.fromEntries((D.wraps || []).map((w) => [w.id, w]));
+    if (wrapInventory['register-label']) {
+      LABEL_PLATE = { base: 'rgba(6,32,48,0.85)', accent: wrapInventory['register-label'].accent };
+    }
+    const wrapTexCache = {};
+    const wrapTex = (id) => {
+      if (!wrapTexCache[id]) {
+        const surface = wrapInventory[id]
+          || { id, kind: 'terrain', base: '#4a7d3c', accent: '#7ab85a' };
+        wrapTexCache[id] = paintWrap(surface);
+      }
+      return wrapTexCache[id];
+    };
+    const catalogMats = {};
+    const wrapMat = (id, opts = {}, MatClass = THREE.MeshLambertMaterial) => {
+      const mat = new MatClass({ map: wrapTex(id), ...opts });
+      const surface = wrapInventory[id];
+      if (surface && surface.catalog) {
+        (catalogMats[id] = catalogMats[id] || []).push(mat);
+        new THREE.TextureLoader().load(surface.catalog, (tex) => {
+          tex.wrapS = THREE.MirroredRepeatWrapping;
+          tex.wrapT = THREE.MirroredRepeatWrapping;
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.repeat.copy(wrapTex(id).repeat);
+          for (const m of catalogMats[id]) { m.map = tex; m.needsUpdate = true; }
+        });
+      }
+      return mat;
+    };
+    // Symbol lines wear their layer's dashed wrap pattern.
+    const dashMat = (id, color, opacity = 0.85) => {
+      const surface = wrapInventory[id];
+      const [dashSize, gapSize] = (surface && surface.dash) || [8000, 4000];
+      return new THREE.LineDashedMaterial({
+        color, transparent: true, opacity, dashSize, gapSize,
+      });
+    };
+
+    const groundTex = wrapTex('terrain-ground');
     const zoneCols = {};
     for (const z of D.forestZones) zoneCols[z.id] = new THREE.Color(z.tint);
     const waterCol = new THREE.Color('#123f63'); // seabed under Layer 2 surface
@@ -308,12 +475,12 @@ export default function TrueSizeTerrainScene({
     let seaTex = null;
     let fallsTex = null;
     if (D.water) {
-      seaTex = waterTexture();
+      seaTex = wrapTex('sea');
       seaTex.repeat.set(0.0016, 0.0016); // one wrap tile per ~625 m
-      const seaMat = new THREE.MeshPhongMaterial({
-        map: seaTex, color: 0x9fd4f2, transparent: true, opacity: 0.9,
+      const seaMat = wrapMat('sea', {
+        color: 0x9fd4f2, transparent: true, opacity: 0.9,
         shininess: 220, specular: 0xdff4ff,
-      });
+      }, THREE.MeshPhongMaterial);
       for (const poly of D.water.seaPolygons) {
         const shape = new THREE.Shape();
         poly.forEach(([lat, lon], i) => {
@@ -327,7 +494,7 @@ export default function TrueSizeTerrainScene({
         mesh.renderOrder = 2;
         waterGroup.add(mesh);
       }
-      const lakeTexBase = waterTexture();
+      const lakeTexBase = wrapTex('lake');
       for (const lake of D.water.lakes) {
         const centre = latLonToMetres(lake.lat, lake.lon, origin);
         const rLatM = lake.rLat * 111190;
@@ -353,7 +520,7 @@ export default function TrueSizeTerrainScene({
         sprite.userData.water = { x: centre.x, z: centre.z, y: lake.elevM, priority: lake.priority || 60 };
         waterGroup.add(sprite); waterLabels.push(sprite);
       }
-      const riverTex = waterTexture();
+      const riverTex = wrapTex('river');
       const riverMat = new THREE.MeshPhongMaterial({
         map: riverTex, color: 0x9fd8f7, transparent: true, opacity: 0.94,
         shininess: 260, specular: 0xffffff, side: THREE.DoubleSide,
@@ -412,9 +579,8 @@ export default function TrueSizeTerrainScene({
         // province fit, so maps draw a line — named in INFO.
         const lineGeo = new THREE.BufferGeometry().setFromPoints(
           centres.map((c) => new THREE.Vector3(c.x, c.y + 25, c.z)));
-        const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({
-          color: 0x7dd3fc, transparent: true, opacity: 0.85,
-        }));
+        const line = new THREE.Line(lineGeo, dashMat('river-centreline', 0x7dd3fc, 0.85));
+        line.computeLineDistances();
         line.renderOrder = 5;
         waterGroup.add(line); riverLines.push(line);
         const mid = centres[Math.floor(centres.length / 2)];
@@ -424,7 +590,7 @@ export default function TrueSizeTerrainScene({
         sprite.userData.water = { x: mid.x, z: mid.z, y: mid.y, priority: river.priority || 60 };
         waterGroup.add(sprite); waterLabels.push(sprite);
       }
-      fallsTex = waterTexture();
+      fallsTex = wrapTex('waterfall');
       fallsTex.repeat.set(1, 3);
       const fallsMat = new THREE.MeshPhongMaterial({
         map: fallsTex, color: 0xeaf7ff, transparent: true, opacity: 0.92,
@@ -432,7 +598,7 @@ export default function TrueSizeTerrainScene({
         emissive: 0x1c4a66,
       });
       const mistMat = new THREE.MeshLambertMaterial({
-        map: seaTex, color: 0xeaf7ff, transparent: true, opacity: 0.34,
+        map: wrapTex('falls-mist'), color: 0xeaf7ff, transparent: true, opacity: 0.34,
         side: THREE.DoubleSide, depthWrite: false,
       });
       for (const falls of D.water.waterfalls) {
@@ -464,7 +630,7 @@ export default function TrueSizeTerrainScene({
     }
 
     // Sky dome + sun disc (render space, scale with altitude).
-    const skyTex = wrapTexture('#3a7bd5', '#9fd0f2');
+    const skyTex = wrapTex('sky-dome');
     const sky = new THREE.Mesh(
       new THREE.SphereGeometry(28000, 24, 14),
       new THREE.MeshLambertMaterial({ map: skyTex, side: THREE.BackSide, fog: false }),
@@ -472,14 +638,14 @@ export default function TrueSizeTerrainScene({
     scene.add(sky);
     const sunDisc = new THREE.Mesh(
       new THREE.SphereGeometry(900, 16, 12),
-      new THREE.MeshLambertMaterial({ map: groundTex, color: 0xffe9a8, emissive: 0xffd76a, fog: false }),
+      new THREE.MeshLambertMaterial({ map: wrapTex('sun-disc'), emissive: 0xffd76a, fog: false }),
     );
     scene.add(sunDisc);
 
     // Spawn sign + true-size scale posts (10 m / 100 m / 1 km).
     const sign = labelSprite(`${D.spawnPlace} · TRUE SIZE`, D.layerTitle || '1 unit = 1 metre');
     scene.add(sign);
-    const postMat = new THREE.MeshLambertMaterial({ map: groundTex, color: 0xf5c542, emissive: 0x8a6414 });
+    const postMat = new THREE.MeshLambertMaterial({ map: wrapTex('scale-post'), emissive: 0x8a6414 });
     const posts = [];
     for (const [dist, h] of [[10, 3], [100, 12], [1000, 60]]) {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, h, 8), postMat);
@@ -511,7 +677,8 @@ export default function TrueSizeTerrainScene({
       geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
       geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
       regDots = new THREE.Points(geo, new THREE.PointsMaterial({
-        size: 7, sizeAttenuation: false, vertexColors: true, depthTest: true,
+        size: 9, sizeAttenuation: false, vertexColors: true, depthTest: true,
+        map: wrapTex('register-dot'), transparent: true, alphaTest: 0.08,
       }));
       regDots.frustumCulled = false;
       scene.add(regDots);
@@ -526,13 +693,13 @@ export default function TrueSizeTerrainScene({
     // gold REM / cyan patch) + signpost poles at city/ground bands.
     const discGeo = new THREE.CircleGeometry(1, 40);
     const discMat = new THREE.MeshLambertMaterial({
-      map: groundTex, transparent: true, opacity: 0.34,
+      map: wrapTex('footprint-disc'), transparent: true, opacity: 0.5,
       emissive: 0x332200, depthWrite: false, side: THREE.DoubleSide,
     });
     const regDiscs = new THREE.InstancedMesh(discGeo, discMat, regPts.length);
     regDiscs.frustumCulled = false;
     const poleGeo = new THREE.CylinderGeometry(0.18, 0.18, 7, 8);
-    const poleMat = new THREE.MeshLambertMaterial({ map: groundTex, color: 0x8a6414, emissive: 0x2a1c04 });
+    const poleMat = new THREE.MeshLambertMaterial({ map: wrapTex('signpost-pole'), emissive: 0x2a1c04 });
     const regPoles = new THREE.InstancedMesh(poleGeo, poleMat, regPts.length);
     regPoles.frustumCulled = false;
     scene.add(regDiscs); scene.add(regPoles);
@@ -555,7 +722,7 @@ export default function TrueSizeTerrainScene({
     let lightCentre = { x: Infinity, z: Infinity };
     const MAX_LIGHTS = 900;
     if (D.roads) {
-      const asphaltTex = asphaltTexture();
+      const asphaltTex = wrapTex('road-asphalt');
       const classTint = {
         freeway: 0xffffff, expressway: 0xf2f2f2, arterial: 0xe2e2e2,
         collector: 0xd4d4d4, local: 0xc6c6c6,
@@ -630,9 +797,8 @@ export default function TrueSizeTerrainScene({
       const lineGeo = new THREE.BufferGeometry();
       lineGeo.setAttribute('position',
         new THREE.BufferAttribute(new Float32Array(centrePts), 3));
-      roadCentreline = new THREE.LineSegments(lineGeo, new THREE.LineBasicMaterial({
-        color: 0xffe9a8, transparent: true, opacity: 0.8,
-      }));
+      roadCentreline = new THREE.LineSegments(lineGeo, dashMat('road-centreline', 0xffe9a8, 0.8));
+      roadCentreline.computeLineDistances();
       roadCentreline.frustumCulled = false;
       roadCentreline.renderOrder = 6;
       roadsGroup.add(roadCentreline);
@@ -665,17 +831,17 @@ export default function TrueSizeTerrainScene({
       });
       const poleGeoL = new THREE.CylinderGeometry(0.09, 0.13, 1, 6);
       lightPoles = new THREE.InstancedMesh(poleGeoL, new THREE.MeshLambertMaterial({
-        map: groundTex, color: 0x9aa3ab, emissive: 0x22282e,
+        map: wrapTex('streetlight-pole'), emissive: 0x22282e,
       }), MAX_LIGHTS);
       lightHeads = new THREE.InstancedMesh(
         new THREE.BoxGeometry(1.7, 0.18, 0.42),
         new THREE.MeshLambertMaterial({
-          map: groundTex, color: 0xfff3c4, emissive: 0xffd76a,
+          map: wrapTex('streetlight-head'), emissive: 0xffd76a,
         }), MAX_LIGHTS);
       const glowGeo = new THREE.CircleGeometry(9, 20);
       glowGeo.rotateX(-Math.PI / 2);
       lightGlow = new THREE.InstancedMesh(glowGeo, new THREE.MeshBasicMaterial({
-        map: groundTex, color: 0xffd76a, transparent: true, opacity: 0.3,
+        map: wrapTex('streetlight-glow'), transparent: true, opacity: 0.3,
         depthWrite: false, blending: THREE.AdditiveBlending,
       }), MAX_LIGHTS);
       for (const inst of [lightPoles, lightHeads, lightGlow]) {
@@ -727,7 +893,7 @@ export default function TrueSizeTerrainScene({
     let trainCars = null;
     let trainCarTotal = 0;
     if (D.rail) {
-      const railTex = railTexture();
+      const railTex = wrapTex('rail-ballast');
       const widthByClass = { Main: 5, Connecting: 4.5, Siding: 4, Spur: 3.6, Yard: 3.6, Wye: 3.6 };
       const liftByClass = { Main: 1.7, Connecting: 1.6, Siding: 1.5, Spur: 1.4, Yard: 1.35, Wye: 1.4 };
       const tintByOperator = {
@@ -809,19 +975,18 @@ export default function TrueSizeTerrainScene({
         railGroup.add(mesh);
         if (bucket.cls !== 'Main') railDetailMeshes.push(mesh);
       }
-      const mkLines = (pts, color, opacity) => {
+      const mkLines = (pts, color, opacity, wrapId) => {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts), 3));
-        const lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
-          color, transparent: true, opacity,
-        }));
+        const lines = new THREE.LineSegments(geo, dashMat(wrapId, color, opacity));
+        lines.computeLineDistances();
         lines.frustumCulled = false;
         lines.renderOrder = 8;
         railGroup.add(lines);
         return lines;
       };
-      railCentreline = mkLines(centrePts, 0x93c5fd, 0.85);
-      mkLines(ferryPts, 0x67e8f9, 0.55); // rail-ferry continuity links
+      railCentreline = mkLines(centrePts, 0x93c5fd, 0.85, 'rail-centreline');
+      mkLines(ferryPts, 0x67e8f9, 0.55, 'rail-ferry-link'); // rail-ferry continuity links
       for (const anchor of D.rail.anchors()) {
         const m = latLonToMetres(anchor.lat, anchor.lon, origin);
         const sprite = labelSprite(anchor.label, `${Math.round(anchor.km)} km chain`);
@@ -835,7 +1000,7 @@ export default function TrueSizeTerrainScene({
       // intermodal; freight labels only near ground via HUD nearest.
       const platGeo = new THREE.BoxGeometry(46, 1.1, 4.5);
       stationPlatforms = new THREE.InstancedMesh(platGeo, new THREE.MeshLambertMaterial({
-        map: groundTex, color: 0xd6cdbd, emissive: 0x2a2418,
+        map: wrapTex('station-platform'), emissive: 0x2a2418,
       }), D.rail.stations.length);
       stationPlatforms.frustumCulled = false;
       D.rail.stations.forEach((st, i) => {
@@ -878,7 +1043,7 @@ export default function TrueSizeTerrainScene({
       }
       trainCars = new THREE.InstancedMesh(
         new THREE.BoxGeometry(1, 1, 1),
-        new THREE.MeshLambertMaterial({ map: groundTex, emissive: 0x1c1c1c }),
+        new THREE.MeshLambertMaterial({ map: wrapTex('train-car'), emissive: 0x1c1c1c }),
         Math.max(1, trainCarTotal),
       );
       trainCars.frustumCulled = false;
@@ -923,15 +1088,19 @@ export default function TrueSizeTerrainScene({
       scene.add(group);
       extraGroups.push(group);
       const markers = (layer.markers || []).slice(0, 6500);
-      if (markers.length) {
+      const markersByWrap = {};
+      for (const mk of markers) {
+        (markersByWrap[mk.wrap || 'terrain-ground'] = markersByWrap[mk.wrap || 'terrain-ground'] || []).push(mk);
+      }
+      for (const [wrapId, wrapMarkers] of Object.entries(markersByWrap)) {
         const mesh = new THREE.InstancedMesh(
           new THREE.BoxGeometry(1, 1, 1),
-          new THREE.MeshLambertMaterial({ map: groundTex, emissive: 0x141414 }),
-          markers.length,
+          wrapMat(wrapId, { emissive: 0x141414 }),
+          wrapMarkers.length,
         );
         mesh.frustumCulled = false;
         const col = new THREE.Color();
-        markers.forEach((mk, i) => {
+        wrapMarkers.forEach((mk, i) => {
           const m = latLonToMetres(mk.lat, mk.lon, origin);
           const h = mk.h || 12;
           const y = Math.max(-400, elevAtM(m.x, m.z)) + (mk.lift || 0) + h / 2;
@@ -950,14 +1119,13 @@ export default function TrueSizeTerrainScene({
           const m = latLonToMetres(la, lo, origin);
           return [m.x, Math.max(-400, elevAtM(m.x, m.z)) + (ln.lift || 8), m.z];
         });
-        const arr = [];
-        for (let i = 1; i < pts.length; i++) arr.push(...pts[i - 1], ...pts[i]);
-        if (!arr.length) continue;
+        if (pts.length < 2) continue;
         const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(arr), 3));
-        const seg = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
-          color: ln.color || layer.color || '#f5c542', transparent: true, opacity: ln.opacity ?? 0.85,
-        }));
+        geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts.flat()), 3));
+        const seg = new THREE.Line(geo, dashMat(
+          ln.wrap || 'route-line', ln.color || layer.color || '#f5c542', ln.opacity ?? 0.85,
+        ));
+        seg.computeLineDistances();
         seg.frustumCulled = false;
         seg.userData.maxAlt = ln.maxAlt || Infinity;
         group.add(seg);
@@ -985,7 +1153,7 @@ export default function TrueSizeTerrainScene({
         }
         const mesh = new THREE.Mesh(
           new THREE.BoxGeometry(mv.w || 20, mv.h || 8, mv.d || 60),
-          new THREE.MeshLambertMaterial({ map: groundTex, color: mv.color || '#ffffff', emissive: 0x222222 }),
+          wrapMat(mv.wrap || 'vessel-hull', { color: mv.color || '#ffffff', emissive: 0x222222 }),
         );
         mesh.frustumCulled = false;
         group.add(mesh);
@@ -1004,7 +1172,7 @@ export default function TrueSizeTerrainScene({
     const playerMarker = new THREE.Mesh(
       new THREE.RingGeometry(0.7, 1, 32),
       new THREE.MeshLambertMaterial({
-        map: groundTex, color: 0xf5c542, emissive: 0x8a6414,
+        map: wrapTex('player-marker'), emissive: 0x8a6414,
         side: THREE.DoubleSide, transparent: true, opacity: 0.9,
       }),
     );
@@ -1015,7 +1183,7 @@ export default function TrueSizeTerrainScene({
     const targetBeam = new THREE.Mesh(
       new THREE.CylinderGeometry(0.4, 0.4, 1, 10, 1, true),
       new THREE.MeshLambertMaterial({
-        map: groundTex, color: 0xf5c542, emissive: 0xa87a18,
+        map: wrapTex('target-beam'), emissive: 0xa87a18,
         transparent: true, opacity: 0.55, side: THREE.DoubleSide,
       }),
     );
@@ -1024,17 +1192,15 @@ export default function TrueSizeTerrainScene({
     const routeGeo = new THREE.BufferGeometry();
     routeGeo.setAttribute('position',
       new THREE.BufferAttribute(new Float32Array(33 * 3), 3));
-    const routeLine = new THREE.Line(routeGeo, new THREE.LineBasicMaterial({
-      color: 0xf5c542, transparent: true, opacity: 0.9,
-    }));
+    const routeLine = new THREE.Line(routeGeo, dashMat('route-line', 0xf5c542, 0.9));
     routeLine.frustumCulled = false;
     routeLine.visible = false;
     scene.add(routeLine);
 
     // Character: true human size, 1.8 m, solid, backpack on.
-    const charMat = new THREE.MeshLambertMaterial({ map: groundTex, color: 0x2e7db8 });
-    const skinMat = new THREE.MeshLambertMaterial({ map: groundTex, color: 0xe8b88a });
-    const packMat = new THREE.MeshLambertMaterial({ map: groundTex, color: 0x8a4a21, emissive: 0x2a1408 });
+    const charMat = new THREE.MeshLambertMaterial({ map: wrapTex('character-cloth') });
+    const skinMat = new THREE.MeshLambertMaterial({ map: wrapTex('character-skin') });
+    const packMat = new THREE.MeshLambertMaterial({ map: wrapTex('character-pack'), emissive: 0x2a1408 });
     const character = new THREE.Group();
     const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.68, 0.26), charMat);
     torso.position.y = 1.12; character.add(torso);
@@ -1411,6 +1577,7 @@ export default function TrueSizeTerrainScene({
           rp.setXYZ(i, rx - player.x, Math.max(0, elevAtM(rx, rz)) + 30 + lift, rz - player.z);
         }
         rp.needsUpdate = true;
+        routeLine.computeLineDistances();
         routeLine.visible = true;
       } else {
         targetBeam.visible = false;

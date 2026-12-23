@@ -94,7 +94,7 @@ for (const needle of ['searchBcRegister', 'FLY THERE', 'MAP SEARCH', 'ZOOM+',
 }
 const directory = read('lib/skyscraper/tower-directory.js');
 assert.ok(directory.includes(
-  "name: 'British Columbia — True Size Complete + REM Zoom', route: '/british-columbia'"),
+  "name: 'British Columbia — True Size Complete + Wraps + REM Zoom', route: '/british-columbia'"),
   'directory Floor 9 true BC entry');
 assert.ok(!directory.includes('British Columbia — Exact Mirror Province'),
   'cluttered BC directory entry overwritten');
