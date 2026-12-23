@@ -92,6 +92,6 @@ assert.ok(!page.includes('Not built yet (next layers):</strong> water'),
   'water no longer listed unbuilt');
 const directory = read('lib/skyscraper/tower-directory.js');
 assert.ok(directory.includes(
-  "name: 'British Columbia — True Size Buildings + Addresses + REM Zoom', route: '/british-columbia'"),
+  "name: 'British Columbia — True Size Parks + Benches + REM Zoom', route: '/british-columbia'"),
   'directory Floor 9 Layer 2 entry');
 console.log('bc-layer2-water PASS (20 lakes, 15 rivers, 5 falls, anchors, wiring)');

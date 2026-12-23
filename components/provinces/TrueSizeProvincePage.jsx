@@ -332,8 +332,22 @@ export default function TrueSizeProvincePage({ data: D }) {
           (odd west/north side, even east/south).
         </p>
       )}
+      {D.extraLayers && (
+        <p style={{ margin: '6px 0' }}>
+          <strong>Layer 9 parks + farms + forests + picnic benches:</strong> 16
+          held parks (7 national, 9 provincial) at researched areas
+          totalling 3,954,630 ha of BC Parks&apos; published system
+          (1,048 units, 14,419,474 ha) — boundaries are simplified
+          discs, not surveyed; 9 farm regions as modelled patchwork;
+          9 of 16 real BEC forest zones with species/heights; 23 picnic
+          sites, 12 exact researched table counts and 11 labelled
+          estimates (382–519 tables), tables at true 1.8 m size,
+          sittable scale. Bench counts mirror researched counts where
+          known, never invented silently.
+        </p>
+      )}
       <p style={{ margin: '6px 0' }}>
-        <strong>Not built yet (next layers):</strong> parks, benches, airports, life — researched data held, laid onto this true-size ground layer by layer. ETA is still a
+        <strong>Not built yet (next layers):</strong> airports and life — researched data held, laid onto this true-size ground layer by layer. ETA is still a
         straight-line estimate until road routing lands.
       </p>
       <p style={{ margin: '6px 0' }}>
