@@ -74,7 +74,13 @@ assert.ok(Math.hypot(m.x, m.z) > 480000 && Math.hypot(m.x, m.z) < 580000,
 
 // Wiring: route, adapter, scene zoom/search-flight, directory.
 assert.equal(BC_TRUE_SIZE.register.length, 161);
-assert.ok(read('app/british-columbia-true/page.jsx').includes('BC_TRUE_SIZE'));
+assert.ok(read('app/british-columbia/page.jsx').includes('BC_TRUE_SIZE'),
+  'true version overwrites cluttered /british-columbia route');
+assert.ok(read('app/british-columbia-true/page.jsx').includes('BC_TRUE_SIZE'),
+  'true alias retained');
+assert.equal(BC_TRUE_SIZE.slug, 'british-columbia');
+assert.ok(!BC_TRUE_SIZE.portals.some((p) => p.route === '/british-columbia'),
+  'no compressed BC self-portal');
 const scene = read('components/provinces/TrueSizeTerrainScene.jsx');
 for (const needle of ['MirroredRepeatWrapping', 'floating origin', 'bandForAltM',
   'regDots', 'targetBeam', 'routeLine', 'intro', 'RE-CENTER'.slice(0, 0) + 'zoom.locked']) {
@@ -86,6 +92,12 @@ for (const needle of ['searchBcRegister', 'FLY THERE', 'MAP SEARCH', 'ZOOM+',
   'FIT BC', 'RE-CENTER', 'scaleBarForAltM', 'onWheel']) {
   assert.ok(page.includes(needle), `page ${needle}`);
 }
-assert.ok(read('lib/skyscraper/tower-directory.js')
-  .includes('/british-columbia-true'), 'directory Floor 9 entry');
+const directory = read('lib/skyscraper/tower-directory.js');
+assert.ok(directory.includes(
+  "name: 'British Columbia — True Size REM Register + Terrain Zoom', route: '/british-columbia'"),
+  'directory Floor 9 true BC entry');
+assert.ok(!directory.includes('British Columbia — Exact Mirror Province'),
+  'cluttered BC directory entry overwritten');
+assert.ok(!directory.includes("route: '/british-columbia-true'"),
+  'no duplicate BC directory entry');
 console.log('bc-layer0-layer1 PASS (161 register, zoom bands, wiring)');

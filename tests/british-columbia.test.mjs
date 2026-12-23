@@ -297,11 +297,12 @@ for (const needle of ['MirroredRepeatWrapping', 'guardCanvasContext',
   'AmbientLight']) {
   assert.ok(scene.includes(needle), `scene contains ${needle}`);
 }
-for (const needle of ['ControlsCore', 'onJump', 'onToggleView',
-  'BC_COMPASS_SIGHTS', 'BC_STREETS', 'Chowsunket', '1200 Granville',
-  'UNDER', 'FLY', 'BritishColumbiaScene']) {
+for (const needle of ['TrueSizeProvincePage', 'BC_TRUE_SIZE',
+  'overwrites the compressed/cluttered BC route']) {
   assert.ok(page.includes(needle), `page contains ${needle}`);
 }
+assert.ok(!page.includes('BritishColumbiaScene'),
+  'cluttered compressed BC scene no longer owns main route');
 assert.ok(!/magenta|#ff00ff|#f0f\b/i.test(scene), 'scene: zero bare magenta');
 assert.ok(!/magenta|#ff00ff|#f0f\b/i.test(page), 'page: zero bare magenta');
 const research = fs.readFileSync(
