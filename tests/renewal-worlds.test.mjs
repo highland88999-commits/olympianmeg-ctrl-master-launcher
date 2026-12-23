@@ -13,6 +13,7 @@ import {
 } from '../lib/renewal/worlds.js';
 import { DIRECTORY, searchDirectory } from '../lib/skyscraper/tower-directory.js';
 import { SUBPROCESSES, subprocessesFor, subprocessState } from '../lib/renewal/subprocesses.js';
+import { WITHOUT_ZONES, WITHOUT_RENEWAL_ROUTE, withoutZonePosition, withoutPortals, withoutState, WITHOUT_YEAR_MIN, WITHOUT_YEAR_MAX, WITHOUT_YEAR_STEP, clampWithoutYear, withoutTimeline } from '../lib/renewal/without-renewal.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 let passed = 0;
@@ -260,4 +261,91 @@ check('sky wraps + lighting every district and master', () => {
     assert.ok(w.sky && w.fog && w.accent && w.ground, `${w.slug} sky data missing`);
   }
   assert.doesNotMatch(scene, /#ff00ff|magenta/i);
+});
+
+check('without renewal: eight failure zones, no Atlantis centre, honest simulation', () => {
+  assert.equal(WITHOUT_ZONES.length, 8);
+  WITHOUT_ZONES.forEach((z, i) => {
+    assert.equal(z.index, i + 1);
+    assert.ok(z.failure && z.scene && z.part, `${z.name} incomplete`);
+  });
+  assert.equal(WITHOUT_RENEWAL_ROUTE, '/renewal/without-renewal');
+  assert.ok(existsSync(path.join(root, 'app/renewal/without-renewal/page.jsx')));
+  assert.deepEqual(withoutZonePosition(7), { x: 0, z: 0 }); // garbage patch centre
+  const seen = new Set();
+  for (const z of WITHOUT_ZONES) {
+    const p = withoutZonePosition(z.index);
+    const key = `${Math.round(p.x)},${Math.round(p.z)}`;
+    assert.ok(!seen.has(key), `zone overlap ${key}`);
+    seen.add(key);
+  }
+  const routes = withoutPortals().map((p) => p.route);
+  for (const r of ['/renewal', '/renewal/atlantis', '/atlantis', '/renewal-plan', '/skyscraper']) {
+    assert.ok(routes.includes(r), `without portal missing ${r}`);
+  }
+  assert.equal(new Set(routes).size, routes.length);
+  assert.ok(combinedPortals().some((p) => p.route === WITHOUT_RENEWAL_ROUTE));
+  const floor17 = DIRECTORY.filter((e) => e.floor === 17).map((e) => e.route);
+  assert.ok(floor17.includes(WITHOUT_RENEWAL_ROUTE));
+  assert.ok(searchDirectory('without renewal').some((e) => e.route === WITHOUT_RENEWAL_ROUTE));
+  const state = withoutState(12);
+  assert.equal(state.simulated, true);
+  const scene = readFileSync(path.join(root, 'components/renewal/WithoutRenewalScene.jsx'), 'utf8');
+  for (const n of ['guardCanvasContext', 'smogSkyTexture', 'SKY WRAP', 'BackSide', 'sunDisc',
+    'AmbientLight(0xd8cbb8, 0.5)', 'ATLANTIS NEVER BUILT', 'AIR NEVER FILTERED',
+    'WASTE BURIED, NEVER EXTRACTED', 'BURNED RAW', 'COMBUSTION FOREVER',
+    'HONEST SIMULATION', 'backpack behind', 'portalMeshes']) {
+    assert.ok(scene.includes(n), `without scene missing ${n}`);
+  }
+  assert.doesNotMatch(scene, /MeshBasicMaterial|LineBasicMaterial/);
+  for (const m of scene.matchAll(/new THREE\.(MeshStandardMaterial|MeshPhysicalMaterial|SpriteMaterial)\(\{([^}]*)\}/g)) {
+    assert.ok(m[2].includes('map:'), `bare material: ${m[0].slice(0, 90)}`);
+  }
+  assert.doesNotMatch(scene, /#ff00ff|magenta/i);
+  const page = readFileSync(path.join(root, 'components/renewal/WithoutRenewalPage.jsx'), 'utf8');
+  for (const n of ['ControlsCore', 'onToggleView', 'fixed inset-0', 'calc(100vw - 150px)',
+    'Compass to every failure zone', 'not a forecast']) {
+    assert.ok(page.includes(n), `without page missing ${n}`);
+  }
+});
+
+check('without renewal timeline: 100 to 10000 in 100 steps, world worsens each step', () => {
+  assert.equal(WITHOUT_YEAR_MIN, 100);
+  assert.equal(WITHOUT_YEAR_MAX, 10000);
+  assert.equal(WITHOUT_YEAR_STEP, 100);
+  assert.equal(clampWithoutYear(0), 100);
+  assert.equal(clampWithoutYear(149), 100);
+  assert.equal(clampWithoutYear(150), 200);
+  assert.equal(clampWithoutYear(99999), 10000);
+  let prev = null;
+  for (let y = 100; y <= 10000; y += 100) {
+    const tl = withoutTimeline(y);
+    assert.equal(tl.year, y);
+    assert.equal(tl.simulated, true);
+    assert.ok(tl.era);
+    if (prev) {
+      assert.ok(tl.smog > prev.smog, `smog flat at ${y}`);
+      assert.ok(tl.waste > prev.waste, `waste flat at ${y}`);
+      assert.ok(tl.patch > prev.patch, `patch flat at ${y}`);
+      assert.ok(tl.seaRise > prev.seaRise, `sea flat at ${y}`);
+      assert.ok(tl.crumble > prev.crumble, `crumble flat at ${y}`);
+      assert.ok(tl.fire > prev.fire, `fire flat at ${y}`);
+      assert.ok(tl.sunDim < prev.sunDim, `sun flat at ${y}`);
+    }
+    prev = tl;
+  }
+  assert.equal(withoutTimeline(100).gulls, true);
+  assert.equal(withoutTimeline(10000).gulls, false);
+  assert.equal(withoutTimeline(10000).traffic, 0);
+  const scene = readFileSync(path.join(root, 'components/renewal/WithoutRenewalScene.jsx'), 'utf8');
+  for (const n of ['TIMELINE: 100 -> 10,000 years', 'withoutTimeline(year)', 'dyn.mounds', 'dyn.debris',
+    'dyn.towers', 'seaRise', 'appliedYear']) {
+    assert.ok(scene.includes(n), `timeline scene missing ${n}`);
+  }
+  const page = readFileSync(path.join(root, 'components/renewal/WithoutRenewalPage.jsx'), 'utf8');
+  for (const n of ['YEAR {year.toLocaleString()} WITHOUT RENEWAL', 'type="range"', 'step={WITHOUT_YEAR_STEP}',
+    'min={WITHOUT_YEAR_MIN}', 'max={WITHOUT_YEAR_MAX}', 'Play timeline', 'yearRef',
+    'top: 118', 'top: 232', 'tickYear', '[100, 2500, 5000, 7500, 10000]']) {
+    assert.ok(page.includes(n), `timeline page missing ${n}`);
+  }
 });
