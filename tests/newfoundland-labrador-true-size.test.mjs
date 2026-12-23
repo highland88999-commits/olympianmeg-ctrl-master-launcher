@@ -1,5 +1,5 @@
 // tests/newfoundland-labrador-true-size.test.mjs — Newfoundland and Labrador true-size stack
-// through wraps (Dec 23 2026, Atlantic layer by layer same as BC).
+// through rem (Dec 23 2026, Atlantic layer by layer same as BC).
 import assert from 'node:assert';
 import { NEWFOUNDLAND_LABRADOR_TRUE_SIZE as D } from '../lib/newfoundland-labrador/true-size.js';
 import { NEWFOUNDLAND_LABRADOR_REGISTER_META as meta } from '../lib/newfoundland-labrador/register.js';
@@ -94,4 +94,9 @@ for (const layer of D.extraLayers) {
 }
 ok(D.wraps.every((w) => !/magenta/i.test(JSON.stringify(w))), 'no magenta wraps');
 
-console.log('newfoundland-labrador-true-size wraps: ' + n + ' checks PASS');
+// REM connected final
+ok(D.layerTitle.includes('REM connected'), 'final REM-connected title');
+ok(D.infoLines.some((l) => /REM connected/.test(l)), 'REM connection labelled');
+ok(D.register.every((e) => e.name && e.type), 'every REM entry searchable by name+type');
+
+console.log('newfoundland-labrador-true-size rem: ' + n + ' checks PASS');
