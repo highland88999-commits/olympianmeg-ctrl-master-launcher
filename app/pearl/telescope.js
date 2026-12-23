@@ -16,8 +16,23 @@ function drawEyepiece(ctx, w, h, t) {
   const cy = h / 2;
   const R = Math.min(w, h) * 0.44;
 
+  // Dead space is starfield too — wrapped solar starfield behind all.
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, w, h);
+  const bgIm = wrapImage('/textures/stars/g-yellow-sun.jpg');
+  if (bgIm) {
+    ctx.save(); ctx.globalAlpha = 0.16;
+    const bw = Math.max(w, h) / 2;
+    for (let x = 0; x < w; x += bw) for (let y = 0; y < h; y += bw) ctx.drawImage(bgIm, x, y, bw, bw);
+    ctx.restore();
+  }
+  const bgRng = mulberry32(777);
+  for (let i = 0; i < 420; i++) {
+    const tw = 0.35 + bgRng() * 0.65;
+    ctx.fillStyle = `rgba(255,255,255,${tw})`;
+    const sz = bgRng() < 0.08 ? 2.2 : 1.2;
+    ctx.fillRect(bgRng() * w, bgRng() * h, sz, sz);
+  }
 
   // faint background stars
   const rng = mulberry32(1234);
@@ -40,8 +55,9 @@ function drawEyepiece(ctx, w, h, t) {
   ctx.arc(cx, cy, R, 0, Math.PI * 2);
   ctx.fill();
 
-  // reticle
-  ctx.strokeStyle = 'rgba(140,180,220,0.35)';
+  // reticle — targeting lines/rings wear a wrap pattern (solar dash)
+  const retIm = wrapImage('/textures/stars/g-yellow-sun.jpg');
+  ctx.strokeStyle = retIm ? ctx.createPattern(retIm, 'repeat') : 'rgba(232,185,60,0.55)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy);
@@ -232,8 +248,41 @@ function drawRemnant(ctx, cx, cy, R, zoom, seed, t) {
 
 // Main entry: render the eyepiece view for a target.
 // ctx: 2d canvas context. t: seconds (for subtle animation).
+const wrapCache = {};
+function wrapImage(src) {
+  if (typeof Image === 'undefined') return null;
+  if (!wrapCache[src]) { const im = new Image(); im.src = src; wrapCache[src] = im; }
+  const im = wrapCache[src];
+  return im.complete && im.naturalWidth ? im : null;
+}
+// Planet wearing its NASA/existing wrap, slowly turning in the eyepiece.
+function drawWrappedPlanet(ctx, target, cx, cy, R, zoom, t) {
+  const pr = R * 0.2 * zoom;
+  const im = target.wrap ? wrapImage(target.wrap) : null;
+  if (target.rings) {
+    const rim = wrapImage(target.rings);
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(-0.35); ctx.scale(1, 0.32);
+    if (rim) ctx.drawImage(rim, -pr * 2.3, -pr * 2.3, pr * 4.6, pr * 4.6);
+    ctx.restore();
+  }
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, cy, pr, 0, Math.PI * 2); ctx.clip();
+  if (im) {
+    const w = pr * 4, off = -((t * 6) % (pr * 2));
+    for (let x = cx - pr + off - pr * 2; x < cx + pr; x += w / 2) ctx.drawImage(im, x, cy - pr, w / 2, pr * 2);
+  } else { ctx.fillStyle = '#8a93a8'; ctx.fillRect(cx - pr, cy - pr, pr * 2, pr * 2); }
+  const shade = ctx.createRadialGradient(cx - pr * 0.4, cy - pr * 0.4, pr * 0.2, cx, cy, pr * 1.4);
+  shade.addColorStop(0, 'rgba(255,255,255,0.22)'); shade.addColorStop(1, 'rgba(0,0,0,0.5)');
+  ctx.fillStyle = shade; ctx.fillRect(cx - pr, cy - pr, pr * 2, pr * 2);
+  ctx.restore();
+}
+
 export function drawTelescopeView(ctx, target, w, h, zoom, t) {
   const z = clampZoom(zoom);
+  // Zoom brings the object into focus: small + soft at low magnification,
+  // growing and sharpening as zoom rises; full focus from x4 up.
+  const focus = Math.min(1, Math.max(0, (z - MIN_ZOOM) / 3));
+  const effZoom = 0.55 + (z - 0.55) * (0.35 + 0.65 * focus);
   const { cx, cy, R } = drawEyepiece(ctx, w, h, t);
   const seed = hashSeed(target.id);
 
@@ -241,28 +290,24 @@ export function drawTelescopeView(ctx, target, w, h, zoom, t) {
   ctx.beginPath();
   ctx.arc(cx, cy, R, 0, Math.PI * 2);
   ctx.clip();
+  if (focus < 1 && 'filter' in ctx) ctx.filter = `blur(${((1 - focus) * 7).toFixed(1)}px) brightness(${0.75 + focus * 0.25})`;
 
   switch (target.kind) {
     case 'spiral':
-      drawSpiral(ctx, cx, cy, R, z, seed, t);
+      drawSpiral(ctx, cx, cy, R, effZoom, seed, t);
       break;
     case 'nebula':
-      drawNebula(ctx, cx, cy, R, z, seed, t, target.id === 'eagle-nebula' ? 210 : 280);
+      drawNebula(ctx, cx, cy, R, effZoom, seed, t, target.id === 'eagle-nebula' ? 210 : 280);
       break;
     case 'ringed':
-      drawRinged(ctx, cx, cy, R, z, seed);
-      break;
-    case 'gasgiant':
-      drawGasGiant(ctx, cx, cy, R, z, seed);
-      break;
-    case 'moon':
-      drawMoon(ctx, cx, cy, R, z, seed);
+    case 'planet':
+      drawWrappedPlanet(ctx, target, cx, cy, R, effZoom, t);
       break;
     case 'remnant':
-      drawRemnant(ctx, cx, cy, R, z, seed, t);
+      drawRemnant(ctx, cx, cy, R, effZoom, seed, t);
       break;
     default:
-      drawSpiral(ctx, cx, cy, R, z, seed, t);
+      drawSpiral(ctx, cx, cy, R, effZoom, seed, t);
   }
 
   ctx.restore();
@@ -273,5 +318,5 @@ export function drawTelescopeView(ctx, target, w, h, zoom, t) {
   ctx.textAlign = 'left';
   ctx.fillText(`${target.catalog} · ${target.name.toUpperCase()}`, cx - R * 0.92, cy + R * 0.88);
   ctx.textAlign = 'right';
-  ctx.fillText(`MAG ×${z.toFixed(1)}`, cx + R * 0.92, cy + R * 0.88);
+  ctx.fillText(focus < 1 ? `MAG ×${z.toFixed(1)} · FOCUSING` : `MAG ×${z.toFixed(1)} · IN FOCUS`, cx + R * 0.92, cy + R * 0.88);
 }

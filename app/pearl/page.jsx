@@ -8,9 +8,13 @@ import { makeStarField, hashSeed } from './stars';
 import { drawTelescopeView, clampZoom, MIN_ZOOM, MAX_ZOOM } from './telescope';
 import { createAmbience } from './audio';
 
-const BTN =
-  'px-4 py-2 border border-amber-300/40 bg-black/60 text-amber-100/90 text-xs tracking-[2px] uppercase font-mono hover:bg-amber-200/10 hover:border-amber-200 transition-all cursor-pointer inline-flex items-center gap-2';
-const BTN_ACTIVE = 'px-4 py-2 border border-amber-200 bg-amber-200/80 text-black text-xs tracking-[2px] uppercase font-mono font-bold transition-all cursor-pointer inline-flex items-center gap-2';
+// Plain circle orbs only — no rectangle controls, no glow.
+const ORB =
+  'w-14 h-14 rounded-full border border-amber-300/50 text-amber-100 text-[9px] tracking-[1px] uppercase font-mono cursor-pointer flex flex-col items-center justify-center gap-0.5 shrink-0';
+const ORB_ACTIVE = 'w-14 h-14 rounded-full border border-amber-200 text-black text-[9px] tracking-[1px] uppercase font-mono font-bold cursor-pointer flex flex-col items-center justify-center gap-0.5 shrink-0';
+// Circled buttons wear wraps too: panel tile idle, solar wrap active.
+const ORB_STYLE = { backgroundImage: "url('/images/apollo-shared/apollo-panel-tile.webp')", backgroundSize: '90px', backgroundColor: 'rgba(8,5,2,0.85)' };
+const ORB_ACTIVE_STYLE = { backgroundImage: "url('/textures/stars/g-yellow-sun.jpg')", backgroundSize: 'cover', backgroundColor: 'rgba(232,185,60,0.9)' };
 
 const TILE = '/images/apollo-shared/apollo-panel-tile.webp';
 const BG = '/images/pearl/pearl-bg.webp';
@@ -48,7 +52,6 @@ export default function PearlPage() {
   const [scopeMode, setScopeMode] = useState(false);
   const [zoom, setZoom] = useState(2.5);
   const [muted, setMuted] = useState(false);
-  const [fullOn, setFullOn] = useState(false);
   const [webglOk, setWebglOk] = useState(true);
   const [domeWarming, setDomeWarming] = useState(false); // styled loading veil while the dome charges
   const [reduced] = useState(
@@ -80,6 +83,22 @@ export default function PearlPage() {
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x030308);
+    // Texture wraps, mirrored in every edge.
+    const texLoader = new THREE.TextureLoader();
+    const wrapTex = (src, rx = 1, ry = 1) => {
+      const t = texLoader.load(src);
+      t.wrapS = THREE.MirroredRepeatWrapping;
+      t.wrapT = THREE.MirroredRepeatWrapping;
+      t.repeat.set(rx, ry);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    };
+    // Wrapped starfield: solar wrap dome around every star.
+    const sky = new THREE.Mesh(
+      new THREE.SphereGeometry(2800, 32, 20),
+      new THREE.MeshBasicMaterial({ map: wrapTex('/textures/stars/g-yellow-sun.jpg', 6, 3), side: THREE.BackSide, transparent: true, opacity: 0.32, fog: false })
+    );
+    scene.add(sky);
     scene.fog = new THREE.FogExp2(0x030308, 0.0016);
 
     const camera = new THREE.PerspectiveCamera(55, W / H, 1, 6000);
@@ -105,16 +124,16 @@ export default function PearlPage() {
     // ground
     const ground = new THREE.Mesh(
       new THREE.CircleGeometry(600, 48),
-      new THREE.MeshStandardMaterial({ color: 0x0a0d14, roughness: 1 })
+      new THREE.MeshStandardMaterial({ map: wrapTex('/images/pearl/pearl-bg.webp', 8, 8), color: 0x8a93a8, roughness: 1 })
     );
     ground.rotation.x = -Math.PI / 2;
     scene.add(ground);
 
     // observatory
     const obs = new THREE.Group();
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x9aa0ae, roughness: 0.85, metalness: 0.1 });
-    const domeMat = new THREE.MeshStandardMaterial({ color: 0xc7ccd8, roughness: 0.5, metalness: 0.35 });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x05060a, roughness: 1 });
+    const stoneMat = new THREE.MeshStandardMaterial({ map: wrapTex('/images/apollo-shared/apollo-panel-tile.webp', 6, 2), color: 0xb8becd, roughness: 0.85, metalness: 0.1 });
+    const domeMat = new THREE.MeshStandardMaterial({ map: wrapTex('/images/pearl/pearl-bg.webp', 4, 2), color: 0xd6dbe8, roughness: 0.5, metalness: 0.35 });
+    const darkMat = new THREE.MeshStandardMaterial({ map: wrapTex('/textures/stars/white-dwarf.jpg', 2, 2), color: 0x555c6e, roughness: 1 });
 
     const base = new THREE.Mesh(new THREE.CylinderGeometry(30, 34, 20, 40), stoneMat);
     base.position.y = 10;
@@ -156,12 +175,66 @@ export default function PearlPage() {
 
     scene.add(obs);
 
-    // faint horizon ring
+    // The whole solar system wrapped and orbiting the observatory.
+    const solar = new THREE.Group();
+    const PLANET_WRAPS = [
+      ['/planets/mercury.jpg', 7], ['/planets/venus.jpg', 11], ['/textures/earth/earth-day.jpg', 12],
+      ['/planets/moon.jpg', 4], ['/planets/mars.jpg', 9], ['/planets/jupiter.jpg', 26],
+      ['/planets/saturn.jpg', 22], ['/planets/uranus.jpg', 16], ['/planets/neptune.jpg', 15],
+    ];
+    PLANET_WRAPS.forEach(([src, r], i) => {
+      const a = (i / PLANET_WRAPS.length) * Math.PI * 2;
+      const d = 330 + (i % 3) * 90;
+      const planet = new THREE.Mesh(
+        new THREE.SphereGeometry(r, 32, 20),
+        new THREE.MeshStandardMaterial({ map: wrapTex(src), roughness: 0.9 })
+      );
+      planet.position.set(Math.cos(a) * d, 90 + (i % 4) * 35, Math.sin(a) * d);
+      planet.userData.spin = 0.05 + i * 0.012;
+      solar.add(planet);
+      if (src.includes('saturn')) {
+        const rings = new THREE.Mesh(
+          new THREE.RingGeometry(r * 1.4, r * 2.3, 48),
+          new THREE.MeshBasicMaterial({ map: wrapTex('/planets/saturn-rings.jpg'), side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+        );
+        rings.rotation.x = -Math.PI / 2 + 0.42;
+        planet.add(rings);
+      }
+    });
+    scene.add(solar);
+
+    // Targeting rings/lines/crosshair — all wearing wraps.
     const ringGeo = new THREE.RingGeometry(120, 121.5, 96);
-    const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0x1c2b45, transparent: true, opacity: 0.5, side: THREE.DoubleSide }));
+    const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ map: wrapTex('/textures/stars/a-white.jpg', 24, 1), transparent: true, opacity: 0.65, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.5;
     scene.add(ring);
+    const targetGroup = new THREE.Group();
+    [46, 62, 80].forEach((r, i) => {
+      const tr = new THREE.Mesh(
+        new THREE.RingGeometry(r, r + 1.1, 72),
+        new THREE.MeshBasicMaterial({ map: wrapTex(i % 2 ? '/textures/stars/g-yellow-sun.jpg' : '/textures/stars/a-white.jpg', 18, 1), transparent: true, opacity: 0.8, side: THREE.DoubleSide })
+      );
+      tr.rotation.x = -Math.PI / 2; tr.position.y = 1 + i * 0.4;
+      targetGroup.add(tr);
+    });
+    // Crosshair lines across the targeting rings.
+    [[190, 1.4, 0], [1.4, 190, 0]].forEach(([w, d]) => {
+      const line = new THREE.Mesh(
+        new THREE.BoxGeometry(w, 0.6, d),
+        new THREE.MeshBasicMaterial({ map: wrapTex('/textures/stars/g-yellow-sun.jpg', 20, 1), transparent: true, opacity: 0.75 })
+      );
+      line.position.y = 1.2;
+      targetGroup.add(line);
+    });
+    // Sight line rising from the dome slit toward the target.
+    const sight = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.35, 0.35, 320, 8),
+      new THREE.MeshBasicMaterial({ map: wrapTex('/textures/stars/a-white.jpg', 1, 24), transparent: true, opacity: 0.55 })
+    );
+    sight.position.set(0, 150, 60); sight.rotation.x = 0.42;
+    targetGroup.add(sight);
+    scene.add(targetGroup);
 
     // drag-to-orbit
     let dragging = false, px = 0, py = 0, vLon = 0, vLat = 0;
@@ -225,6 +298,10 @@ export default function PearlPage() {
       camera.lookAt(0, 28, 0);
 
       if (!reduced && autoRotateRef.current) domeGroup.rotation.y += dt * 0.12;
+      solar.rotation.y += dt * 0.01;
+      solar.children.forEach((pl) => { pl.rotation.y += dt * pl.userData.spin; });
+      sky.rotation.y += dt * 0.002;
+      targetGroup.rotation.y -= dt * 0.03;
 
       // telescope slew easing
       if (slew < 1) {
@@ -290,6 +367,8 @@ export default function PearlPage() {
 
   const enter = useCallback(() => {
     setEntered(true);
+    // Fullscreen is the default — no fullscreen button.
+    if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
     setDomeWarming(true);
     setTimeout(() => setDomeWarming(false), 900);
     if (!ambienceRef.current) ambienceRef.current = createAmbience();
@@ -299,16 +378,6 @@ export default function PearlPage() {
 
   useEffect(() => {
     return () => { if (ambienceRef.current) ambienceRef.current.dispose(); };
-  }, []);
-
-  const toggleFullscreen = useCallback(() => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => {});
-      setFullOn(true);
-    } else {
-      document.exitFullscreen().catch(() => {});
-      setFullOn(false);
-    }
   }, []);
 
   const toggleMute = useCallback(() => {
@@ -333,7 +402,7 @@ export default function PearlPage() {
           }}
           aria-label="Enter the observatory"
         >
-          <h1 className="text-5xl md:text-6xl tracking-[14px] text-amber-100 animate-pulse" style={{ textShadow: '0 0 34px rgba(232,185,60,0.45)' }}>THE OBSERVATORY</h1>
+          <h1 className="text-3xl sm:text-5xl md:text-6xl tracking-[8px] sm:tracking-[14px] text-center px-4 text-amber-100 animate-pulse" style={{ textShadow: '0 0 34px rgba(232,185,60,0.45)' }}>THE OBSERVATORY</h1>
           <p className="mt-3 text-xs tracking-[6px] text-amber-200/70">SEQUENTIAL OBSERVATORY · V23.5</p>
           <p className="mt-8 text-[11px] tracking-[4px] text-amber-100/60 inline-flex items-center gap-3">
             <IconScope />( CLICK TO ENTER )
@@ -379,38 +448,29 @@ export default function PearlPage() {
             </div>
           )}
 
-          {/* instructions */}
-          <div className="absolute top-4 w-full text-center text-[11px] tracking-[4px] text-slate-400/80 pointer-events-none z-10">
-            DRAG TO ORBIT THE DOME
-          </div>
-
-          {/* target fact card */}
+          {/* Info: one horizontal strip across the top, between the
+              message/master columns — the observatory stays uncovered. */}
           <div
-            className="absolute top-14 left-4 max-w-xs z-10 border border-amber-300/30 backdrop-blur-sm p-4"
-            style={{
-              backgroundImage: `url(${TILE})`,
-              backgroundSize: '220px',
-              backgroundColor: 'rgba(8,5,2,0.72)',
-              boxShadow: '0 0 28px rgba(232,185,60,0.08)',
-            }}
+            className="absolute top-2 left-[68px] right-[68px] z-10 max-h-[26dvh] overflow-hidden border border-amber-300/30 backdrop-blur-sm px-3 py-2 flex items-center gap-3"
+            style={{ backgroundImage: `url(${TILE})`, backgroundSize: '220px', backgroundColor: 'rgba(8,5,2,0.72)' }}
           >
-            <div className="text-[10px] tracking-[3px] text-amber-200/60">
-              TARGET {String(targetIdx + 1).padStart(2, '0')} / {String(TARGETS.length).padStart(2, '0')} · {target.catalog}
+            <div className="min-w-0 flex-1">
+              <div className="text-[9px] tracking-[2px] text-amber-200/60 truncate">
+                TARGET {String(targetIdx + 1).padStart(2, '0')} / {String(TARGETS.length).padStart(2, '0')} · {target.catalog} · DRAG TO ORBIT
+              </div>
+              <h2 className="text-base tracking-[3px] text-amber-100 truncate">{target.name.toUpperCase()}</h2>
+              <div className="text-[10px] text-amber-100/60 truncate">{target.type} — {target.distance}</div>
+              <p className="text-[11px] text-amber-50/80 leading-snug line-clamp-2">{target.fact}</p>
             </div>
-            <h2 className="text-xl tracking-[3px] text-amber-100 mt-1">{target.name.toUpperCase()}</h2>
-            <div className="text-[11px] text-amber-100/60 mt-1">{target.type} — {target.distance}</div>
-            <p className="text-xs text-amber-50/80 mt-3 leading-relaxed">{target.fact}</p>
-            <div className="flex gap-2 mt-4">
-              <button className={BTN} onClick={() => setTargetIdx(prevIndex(targetIdx))} aria-label="Previous target"><IconPrev />Prev</button>
-              <button className={BTN} onClick={() => setTargetIdx(nextIndex(targetIdx))} aria-label="Next target">Next<IconNext /></button>
-            </div>
+            <button className={ORB} style={ORB_STYLE} onClick={() => setTargetIdx(prevIndex(targetIdx))} aria-label="Previous target"><IconPrev />Prev</button>
+            <button className={ORB} style={ORB_STYLE} onClick={() => setTargetIdx(nextIndex(targetIdx))} aria-label="Next target"><IconNext />Next</button>
           </div>
 
           {/* telescope overlay */}
           {scopeMode && (
             <div className="absolute inset-0 z-20 bg-black/85 flex flex-col items-center justify-center p-4">
-              <canvas ref={scopeCanvasRef} className="w-full max-w-3xl aspect-[4/3] rounded" aria-label="Telescope view" />
-              <div className="flex items-center gap-4 mt-4">
+              <canvas ref={scopeCanvasRef} className="w-full max-w-3xl max-h-[68dvh] aspect-[4/3] rounded" aria-label="Telescope view" />
+              <div className="flex flex-wrap items-center justify-center gap-3 mt-3 max-w-full">
                 <label className="text-[11px] tracking-[2px] text-slate-400" htmlFor="pearl-zoom">MAGNIFICATION</label>
                 <input
                   id="pearl-zoom"
@@ -420,32 +480,26 @@ export default function PearlPage() {
                   step={0.1}
                   value={zoom}
                   onChange={(e) => setZoom(clampZoom(parseFloat(e.target.value)))}
-                  className="w-48 accent-slate-300"
+                  className="w-32 accent-slate-300"
                 />
                 <span className="text-xs text-slate-300 w-12">×{clampZoom(zoom).toFixed(1)}</span>
-                <button className={BTN} onClick={() => setScopeMode(false)}><IconClose />Close</button>
+                <button className={ORB} style={ORB_STYLE} onClick={() => setScopeMode(false)}><IconClose />Close</button>
               </div>
             </div>
           )}
 
-          {/* control bar */}
-          <div
-            className="absolute bottom-[max(1.5rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-10 flex flex-wrap justify-center gap-2 px-4 py-2 rounded-xl border border-amber-300/25"
-            style={{
-              backgroundImage: `url(${TILE})`,
-              backgroundSize: '220px',
-              backgroundColor: 'rgba(8,5,2,0.72)',
-              backdropFilter: 'blur(6px)',
-            }}
-          >
-            <button className={scopeMode ? BTN_ACTIVE : BTN} onClick={() => setScopeMode((s) => !s)}>
-              <IconScope />Telescope{scopeMode ? ': ON' : ''}
+          {/* Controls: one horizontal row of plain circle orbs across
+              the bottom — observatory clear above them. */}
+          <div className="absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-0 right-0 z-10 flex justify-center gap-3 px-3">
+            <button className={scopeMode ? ORB_ACTIVE : ORB} style={scopeMode ? ORB_ACTIVE_STYLE : ORB_STYLE} onClick={() => setScopeMode((v) => !v)} aria-label="Telescope">
+              <IconScope />Scope
             </button>
-            <button className={autoRotate ? BTN_ACTIVE : BTN} onClick={() => setAutoRotate((a) => !a)}>
-              <IconRotate />Auto-Rotate: {autoRotate ? 'ON' : 'OFF'}
+            <button className={autoRotate ? ORB_ACTIVE : ORB} style={autoRotate ? ORB_ACTIVE_STYLE : ORB_STYLE} onClick={() => setAutoRotate((a) => !a)} aria-label="Auto-rotate">
+              <IconRotate />Spin
             </button>
-            <button className={fullOn ? BTN_ACTIVE : BTN} onClick={toggleFullscreen}><IconFull />Full Screen</button>
-            <button className={BTN} onClick={toggleMute}>{muted ? <IconMute /> : <IconVolume />}{muted ? 'Unmute' : 'Mute'}</button>
+            <button className={ORB} style={ORB_STYLE} onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'}>
+              {muted ? <IconMute /> : <IconVolume />}{muted ? 'Unmute' : 'Mute'}
+            </button>
           </div>
           <style>{`@keyframes pearlspin { to { transform: rotate(360deg); } }`}</style>
         </>
