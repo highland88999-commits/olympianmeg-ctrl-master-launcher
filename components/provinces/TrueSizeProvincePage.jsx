@@ -318,8 +318,22 @@ export default function TrueSizeProvincePage({ data: D }) {
           pipe networks are lawful extraction gates not yet pulled.
         </p>
       )}
+      {D.extraLayers && (
+        <p style={{ margin: '6px 0' }}>
+          <strong>Layer 8 buildings + landmarks + addresses:</strong> 10
+          landmarks at true places/heights (Canada Place sails,
+          Harbour Centre, BC Parliament, Empress, Science World…),
+          tallest towers to 215.8 m (Two Gilmore Place, Burnaby), modelled
+          building clusters for 31 places (31,320 modelled buildings,
+          density by tier, heights capped per place — modelled
+          archetypes, not footprint extracts; lawful footprint sources
+          named in evidence), 83 researched named streets with address
+          ranges and 498 gold number plaques on the odd/even law
+          (odd west/north side, even east/south).
+        </p>
+      )}
       <p style={{ margin: '6px 0' }}>
-        <strong>Not built yet (next layers):</strong> buildings, addresses, benches, airports, life — researched data held, laid onto this true-size ground layer by layer. ETA is still a
+        <strong>Not built yet (next layers):</strong> parks, benches, airports, life — researched data held, laid onto this true-size ground layer by layer. ETA is still a
         straight-line estimate until road routing lands.
       </p>
       <p style={{ margin: '6px 0' }}>
