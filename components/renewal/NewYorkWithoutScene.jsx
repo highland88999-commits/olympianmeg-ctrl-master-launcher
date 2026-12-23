@@ -14,20 +14,149 @@ import * as THREE from 'three';
 import { guardCanvasContext } from '@/lib/scene-context-guard';
 import { NYC_ZONES, nycPortals, nycState, nycTimeline } from '@/lib/renewal/new-york-without';
 
-function wrapTexture(base, accent, glyph) {
+// Every surface in the city carries its own texture wrap —
+// windows on towers, lane paint + cracks on roads, debris flecks
+// on water, trash fragments on piles, hazard stripes on plants,
+// static on dead screens, tile in the subway, print on flying
+// paper, corrugation on cardboard. All MirroredRepeatWrapping.
+function wrapTexture(base, accent, glyph, kind = 'grime') {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const x = c.getContext('2d');
   x.fillStyle = base; x.fillRect(0, 0, 128, 128);
-  x.strokeStyle = accent; x.globalAlpha = 0.35; x.lineWidth = 3;
-  for (let i = 0; i <= 128; i += 32) {
-    x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 128); x.stroke();
-    x.beginPath(); x.moveTo(0, i); x.lineTo(128, i); x.stroke();
+  let seed = 7;
+  for (const ch of `${base}${accent}${kind}`) seed = (seed * 31 + ch.charCodeAt(0)) % 2147483647;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  // grime speckle + streaks under every pattern
+  for (let i = 0; i < 260; i++) {
+    x.globalAlpha = 0.05 + rnd() * 0.16;
+    x.fillStyle = rnd() < 0.5 ? accent : '#120d08';
+    x.fillRect(rnd() * 128, rnd() * 128, 1 + rnd() * 3, 1 + rnd() * 3);
+  }
+  for (let i = 0; i < 14; i++) {
+    x.globalAlpha = 0.05 + rnd() * 0.1; x.strokeStyle = '#120d08'; x.lineWidth = 1 + rnd() * 2;
+    const sx = rnd() * 128;
+    x.beginPath(); x.moveTo(sx, rnd() * 40); x.lineTo(sx + (rnd() - 0.5) * 8, 128); x.stroke();
+  }
+  x.globalAlpha = 1;
+  if (kind === 'windows') {
+    for (let wy = 8; wy < 120; wy += 16) for (let wx = 8; wx < 120; wx += 16) {
+      const lit = rnd();
+      x.globalAlpha = lit < 0.16 ? 0.85 : 0.55;
+      x.fillStyle = lit < 0.16 ? accent : '#14100c';
+      x.fillRect(wx, wy, 9, 11);
+    }
+  } else if (kind === 'road') {
+    x.globalAlpha = 0.75; x.fillStyle = accent;
+    for (let y = 4; y < 128; y += 32) x.fillRect(60, y, 8, 18);
+    x.globalAlpha = 0.5; x.strokeStyle = '#0c0c0e'; x.lineWidth = 2;
+    for (let i = 0; i < 7; i++) {
+      x.beginPath(); let cx = rnd() * 128; let cy = rnd() * 128; x.moveTo(cx, cy);
+      for (let j = 0; j < 4; j++) { cx += (rnd() - 0.5) * 30; cy += rnd() * 22; x.lineTo(cx, cy); }
+      x.stroke();
+    }
+    for (let i = 0; i < 40; i++) { // litter ground into the asphalt
+      x.globalAlpha = 0.5 + rnd() * 0.5;
+      x.fillStyle = ['#d8d2c4', '#7ab8c9', '#c9a86a', '#9ab87a'][i % 4];
+      x.fillRect(rnd() * 128, rnd() * 128, 2 + rnd() * 5, 1 + rnd() * 3);
+    }
+  } else if (kind === 'water') {
+    x.strokeStyle = accent; x.lineWidth = 2;
+    for (let y = 8; y < 128; y += 14) {
+      x.globalAlpha = 0.28;
+      x.beginPath();
+      for (let wx = 0; wx <= 128; wx += 8) x.lineTo(wx, y + Math.sin(wx * 0.22 + y) * 2.4);
+      x.stroke();
+    }
+    for (let i = 0; i < 46; i++) { // floating debris flecks
+      x.globalAlpha = 0.55 + rnd() * 0.45;
+      x.fillStyle = ['#d8d2c4', '#c9a86a', '#9ab87a', '#b87a8a'][i % 4];
+      x.fillRect(rnd() * 128, rnd() * 128, 2 + rnd() * 6, 1 + rnd() * 3);
+    }
+  } else if (kind === 'trash') {
+    for (let i = 0; i < 130; i++) {
+      x.globalAlpha = 0.5 + rnd() * 0.5;
+      x.fillStyle = ['#d8d2c4', '#7ab8c9', '#c9a86a', '#65a30d', '#b87a8a', '#8a5a24'][i % 6];
+      x.save(); x.translate(rnd() * 128, rnd() * 128); x.rotate(rnd() * Math.PI);
+      x.fillRect(-4, -2, 3 + rnd() * 8, 2 + rnd() * 4); x.restore();
+    }
+  } else if (kind === 'hazard') {
+    x.globalAlpha = 0.8; x.fillStyle = accent;
+    for (let i = -128; i < 256; i += 36) {
+      x.beginPath(); x.moveTo(i, 128); x.lineTo(i + 18, 128); x.lineTo(i + 128 + 18, 0); x.lineTo(i + 128, 0); x.fill();
+    }
+    x.globalAlpha = 0.9; x.fillStyle = '#1c130c';
+    [[10, 10], [118, 10], [10, 118], [118, 118]].forEach(([rx, ry]) => {
+      x.beginPath(); x.arc(rx, ry, 4, 0, Math.PI * 2); x.fill();
+    });
+  } else if (kind === 'steel') {
+    x.globalAlpha = 0.45; x.strokeStyle = accent; x.lineWidth = 3;
+    for (let i = 0; i <= 128; i += 32) {
+      x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 128); x.stroke();
+      x.beginPath(); x.moveTo(0, i); x.lineTo(128, i); x.stroke();
+    }
+    x.globalAlpha = 0.85; x.fillStyle = accent;
+    for (let ry = 16; ry < 128; ry += 32) for (let rx = 16; rx < 128; rx += 32) {
+      x.beginPath(); x.arc(rx, ry, 2.6, 0, Math.PI * 2); x.fill();
+    }
+  } else if (kind === 'screen') {
+    for (let i = 0; i < 420; i++) {
+      x.globalAlpha = 0.12 + rnd() * 0.4;
+      x.fillStyle = rnd() < 0.5 ? '#e8dcc8' : '#0c0c0e';
+      x.fillRect(rnd() * 128, rnd() * 128, 3, 2);
+    }
+    x.globalAlpha = 0.35; x.fillStyle = '#0c0c0e';
+    for (let y = 0; y < 128; y += 6) x.fillRect(0, y, 128, 2);
+  } else if (kind === 'tile') {
+    x.globalAlpha = 0.6; x.strokeStyle = accent; x.lineWidth = 2;
+    for (let y = 0; y <= 128; y += 21) { x.beginPath(); x.moveTo(0, y); x.lineTo(128, y); x.stroke(); }
+    for (let row = 0; row < 7; row++) for (let tx = (row % 2) * 16; tx < 128; tx += 32) {
+      x.beginPath(); x.moveTo(tx, row * 21); x.lineTo(tx, row * 21 + 21); x.stroke();
+    }
+  } else if (kind === 'park') {
+    for (let i = 0; i < 300; i++) {
+      x.globalAlpha = 0.25 + rnd() * 0.5;
+      x.fillStyle = ['#4d5a2a', '#6b5a24', '#3d3626', '#8a7a3a'][i % 4];
+      x.fillRect(rnd() * 128, rnd() * 128, 1 + rnd() * 2, 3 + rnd() * 6);
+    }
+  } else if (kind === 'paper') {
+    x.globalAlpha = 0.85; x.fillStyle = accent;
+    x.fillRect(10, 10, 108, 16);
+    x.globalAlpha = 0.55; x.fillStyle = '#3a342e';
+    for (let y = 38; y < 118; y += 9) x.fillRect(12, y, 70 + rnd() * 34, 3.4);
+  } else if (kind === 'cardboard') {
+    x.globalAlpha = 0.4; x.strokeStyle = accent; x.lineWidth = 2;
+    for (let i = 0; i <= 128; i += 9) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 128); x.stroke(); }
+    x.globalAlpha = 0.75; x.strokeStyle = '#5a3d1e'; x.lineWidth = 5;
+    x.strokeRect(8, 8, 112, 112);
+    x.globalAlpha = 0.6; x.fillStyle = '#5a3d1e';
+    x.font = '900 22px system-ui, sans-serif'; x.textAlign = 'center';
+    x.fillText('FRAGILE', 64, 70);
+  } else if (kind === 'bag') {
+    x.globalAlpha = 0.35; x.strokeStyle = accent; x.lineWidth = 3;
+    for (let i = 0; i < 9; i++) {
+      x.beginPath(); x.moveTo(64, 16);
+      x.quadraticCurveTo(20 + rnd() * 88, 60, rnd() * 128, 128); x.stroke();
+    }
+    x.globalAlpha = 0.8; x.fillStyle = accent;
+    x.beginPath(); x.arc(64, 16, 8, 0, Math.PI * 2); x.fill();
+  } else if (kind === 'can') {
+    x.globalAlpha = 0.85; x.fillStyle = accent; x.fillRect(0, 34, 128, 60);
+    x.globalAlpha = 0.9; x.fillStyle = '#e8dcc8'; x.fillRect(0, 56, 128, 16);
+    x.globalAlpha = 0.5; x.fillStyle = '#8a93a8';
+    x.fillRect(0, 0, 128, 12); x.fillRect(0, 116, 128, 12);
+  } else { // grime grid + glyph
+    x.strokeStyle = accent; x.globalAlpha = 0.35; x.lineWidth = 3;
+    for (let i = 0; i <= 128; i += 32) {
+      x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 128); x.stroke();
+      x.beginPath(); x.moveTo(0, i); x.lineTo(128, i); x.stroke();
+    }
   }
   x.globalAlpha = 0.8; x.fillStyle = accent;
-  x.font = '900 34px system-ui, sans-serif';
+  x.font = '900 30px system-ui, sans-serif';
   x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.fillText(glyph, 64, 66);
+  if (glyph && kind === 'grime') x.fillText(glyph, 64, 66);
+  x.globalAlpha = 1;
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping;
   tex.repeat.set(3, 3);
@@ -121,7 +250,7 @@ export default function NewYorkWithoutScene({ inputRef, lookRef, viewRef, yearRe
     scene.add(fill);
 
     const animators = [];
-    const dyn = { towers: [], piles: [], plants: [], cars: [], gulls: [], waters: [], debris: null, screens: [] };
+    const dyn = { towers: [], piles: [], plants: [], cars: [], gulls: [], waters: [], debris: null, screens: [], wind: { count: 270, speed: 0.94, gust: 0, litter: 380 } };
     const colliders = [];
     const portalMeshes = [];
     const disposables = [];
@@ -148,14 +277,15 @@ export default function NewYorkWithoutScene({ inputRef, lookRef, viewRef, yearRe
     animators.push((t) => { skyDome.rotation.y = t * 0.004; });
 
     const matTexCache = new Map();
-    const mat = (color, opts = {}) => {
+    const mat = (color, opts = {}, kind = 'grime') => {
       const css = `#${new THREE.Color(color).getHexString()}`;
-      if (!matTexCache.has(css)) matTexCache.set(css, track(wrapTexture(css, '#e8dcc8', 'Ω')));
+      const key = `${css}:${kind}`;
+      if (!matTexCache.has(key)) matTexCache.set(key, track(wrapTexture(css, '#e8dcc8', 'Ω', kind)));
       const { color: _drop, ...rest } = opts;
-      return track(new THREE.MeshStandardMaterial({ map: matTexCache.get(css), roughness: 0.85, metalness: 0.1, ...rest }));
+      return track(new THREE.MeshStandardMaterial({ map: matTexCache.get(key), roughness: 0.85, metalness: 0.1, ...rest }));
     };
-    const glyphMat = (base, accent, glyph) => track(new THREE.MeshStandardMaterial({
-      map: track(wrapTexture(base, accent, glyph)), roughness: 0.8, metalness: 0.12,
+    const glyphMat = (base, accent, glyph, kind = 'grime') => track(new THREE.MeshStandardMaterial({
+      map: track(wrapTexture(base, accent, glyph, kind)), roughness: 0.8, metalness: 0.12,
     }));
     const box = (parent, w, h, d, x, y, z, material, ry = 0) => {
       const m = new THREE.Mesh(track(new THREE.BoxGeometry(w, h, d)), material);
@@ -197,18 +327,18 @@ export default function NewYorkWithoutScene({ inputRef, lookRef, viewRef, yearRe
     };
 
     // ---- mirrored Manhattan: island slab, Hudson west, East River east ----
-    const island = box(scene, 210, 1, 360, 0, -0.5, 0, glyphMat('#2e2a24', '#8a5a24', '▦'));
+    const island = box(scene, 210, 1, 360, 0, -0.5, 0, glyphMat('#2e2a24', '#8a5a24', '▦', 'road'));
     island.material.map.repeat.set(18, 30);
-    const hudson = box(scene, 90, 0.5, 420, -155, 0.05, 0, mat(0x17333a, { roughness: 0.25, metalness: 0.4 }));
-    const eastRiver = box(scene, 70, 0.5, 420, 145, 0.05, 0, mat(0x17333a, { roughness: 0.25, metalness: 0.4 }));
-    const harbor = box(scene, 420, 0.5, 110, 0, 0.05, 235, mat(0x14424a, { roughness: 0.22, metalness: 0.4 }));
+    const hudson = box(scene, 90, 0.5, 420, -155, 0.05, 0, mat(0x17333a, { roughness: 0.25, metalness: 0.4 }, 'water'));
+    const eastRiver = box(scene, 70, 0.5, 420, 145, 0.05, 0, mat(0x17333a, { roughness: 0.25, metalness: 0.4 }, 'water'));
+    const harbor = box(scene, 420, 0.5, 110, 0, 0.05, 235, mat(0x14424a, { roughness: 0.22, metalness: 0.4 }, 'water'));
     dyn.waters.push(hudson, eastRiver, harbor);
     sign(scene, 'HUDSON RIVER — LEACHATE', '#7dd3fc', -155, 10, -60, 0.8);
     sign(scene, 'EAST RIVER — DEBRIS', '#7dd3fc', 145, 10, -40, 0.8);
     sign(scene, 'HARBOR — GARBAGE PATCH', '#7dd3fc', -40, 12, 235, 0.9);
 
     // avenues (north-south) + streets (east-west), garbage-choked
-    const roadM = mat(0x1f1f22, { roughness: 0.6 });
+    const roadM = mat(0x1f1f22, { roughness: 0.6 }, 'road');
     const avenueX = [-84, -56, -28, 0, 28, 56, 84];
     const avenueNames = ['WEST SIDE HWY', '9TH AVE', '8TH AVE', 'BROADWAY', '5TH AVE', 'LEXINGTON', '3RD AVE'];
     avenueX.forEach((x, i) => {
@@ -223,7 +353,7 @@ export default function NewYorkWithoutScene({ inputRef, lookRef, viewRef, yearRe
     // deterministic city blocks between avenues
     let seed = 97;
     const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
-    const towerMats = [glyphMat('#3a342e', '#d97706', '▦'), glyphMat('#33291e', '#b45309', '▤'), glyphMat('#2e2a30', '#a16207', '▦')];
+    const towerMats = [glyphMat('#3a342e', '#d97706', '▦', 'windows'), glyphMat('#33291e', '#b45309', '▤', 'windows'), glyphMat('#2e2a30', '#a16207', '▦', 'windows')];
     for (let bx = -70; bx <= 70; bx += 28) {
       for (let bz = -144; bz <= 144; bz += 32) {
         if (Math.abs(bx) < 20 && bz > -60 && bz < 40) continue; // Central Park landfill
@@ -238,21 +368,21 @@ export default function NewYorkWithoutScene({ inputRef, lookRef, viewRef, yearRe
 
     // landmarks, labelled — Empire State, Chrysler, Statue of Liberty
     const empire = new THREE.Group(); empire.position.set(28, 0, 64); scene.add(empire);
-    box(empire, 16, 52, 16, 0, 26, 0, glyphMat('#4a4038', '#f59e0b', '▦'));
-    box(empire, 11, 22, 11, 0, 63, 0, glyphMat('#4a4038', '#f59e0b', '▦'));
+    box(empire, 16, 52, 16, 0, 26, 0, glyphMat('#4a4038', '#f59e0b', '▦', 'windows'));
+    box(empire, 11, 22, 11, 0, 63, 0, glyphMat('#4a4038', '#f59e0b', '▦', 'windows'));
     cyl(empire, 0.4, 2.2, 18, 0, 83, 0, mat(0x6b5a44), 10);
     sign(empire, 'EMPIRE STATE — DARK', '#f59e0b', 0, 96, 0, 0.9);
     colliders.push({ x: 28, z: 64, r: 13 });
     dyn.towers.push({ mesh: empire, h: 92, lean: 0.012, group: true });
     const chrysler = new THREE.Group(); chrysler.position.set(56, 0, 32); scene.add(chrysler);
-    box(chrysler, 13, 44, 13, 0, 22, 0, glyphMat('#3d3a42', '#c0c8d8', '▦'));
-    cyl(chrysler, 1, 6.5, 16, 0, 52, 0, mat(0x8a93a8, { metalness: 0.6, roughness: 0.35 }), 14);
-    cyl(chrysler, 0.15, 0.8, 14, 0, 67, 0, mat(0x8a93a8, { metalness: 0.6, roughness: 0.35 }), 8);
+    box(chrysler, 13, 44, 13, 0, 22, 0, glyphMat('#3d3a42', '#c0c8d8', '▦', 'steel'));
+    cyl(chrysler, 1, 6.5, 16, 0, 52, 0, mat(0x8a93a8, { metalness: 0.6, roughness: 0.35 }, 'steel'), 14);
+    cyl(chrysler, 0.15, 0.8, 14, 0, 67, 0, mat(0x8a93a8, { metalness: 0.6, roughness: 0.35 }, 'steel'), 8);
     sign(chrysler, 'CHRYSLER — RUSTING', '#c0c8d8', 0, 78, 0, 0.85);
     colliders.push({ x: 56, z: 32, r: 11 });
     const statue = new THREE.Group(); statue.position.set(-70, 0, 245); scene.add(statue);
     box(statue, 12, 8, 12, 0, 4, 0, mat(0x4a4238));
-    cyl(statue, 2.2, 4.2, 22, 0, 19, 0, mat(0x3f6b5e, { roughness: 0.5 }), 14);
+    cyl(statue, 2.2, 4.2, 22, 0, 19, 0, mat(0x3f6b5e, { roughness: 0.5 }, 'steel'), 14);
     ball(statue, 2.6, 0, 32.5, 0, mat(0x3f6b5e));
     const arm = cyl(statue, 0.7, 0.9, 13, 5.5, 36, 0, mat(0x3f6b5e), 8);
     arm.rotation.z = -0.6;
@@ -269,7 +399,7 @@ export default function NewYorkWithoutScene({ inputRef, lookRef, viewRef, yearRe
     const plants = new THREE.Group(); plants.position.set(0, 0, -150); scene.add(plants);
     dyn.plants.push(plants);
     [[-52, 34], [-18, 46], [18, 40], [52, 30]].forEach(([x, h], i) => {
-      box(plants, 26, h * 0.55, 22, x, h * 0.275, 0, glyphMat('#33241a', '#dc2626', '⚙'));
+      box(plants, 26, h * 0.55, 22, x, h * 0.275, 0, glyphMat('#33241a', '#dc2626', '⚙', 'hazard'));
       cyl(plants, 3, 4.2, h, x - 6, h / 2, -6, mat(0x6b3a1e), 14);
       cyl(plants, 2.4, 3.4, h * 0.8, x + 7, h * 0.4, 4, mat(0x6b3a1e), 14);
       plume(plants, x - 6, h + 1, -6, 0x3a2c20, 1.5);
@@ -281,13 +411,13 @@ export default function NewYorkWithoutScene({ inputRef, lookRef, viewRef, yearRe
     sign(plants, 'NOTHING EXTRACTED · NOTHING SMELTED', '#fca5a5', 0, 58, 14, 0.66);
 
     // ---- garbage overrunning every street (piles scale with timeline) ----
-    const pileMats = [glyphMat('#3d3626', '#65a30d', '♻'), mat(0x4a4232), mat(0x35402a), mat(0x55483a)];
+    const pileMats = [glyphMat('#3d3626', '#65a30d', '♻', 'trash'), mat(0x4a4232, {}, 'trash'), mat(0x35402a, {}, 'trash'), mat(0x55483a, {}, 'trash')];
     const addPile = (x, z, r, h) => {
       const pile = cyl(scene, r * 0.3, r, h, x, h / 2, z, pileMats[Math.floor(rnd() * pileMats.length)], 16);
-      dyn.piles.push({ mesh: pile, h });
+      dyn.piles.push({ mesh: pile, h, downtown: z >= 16 });
       for (let i = 0; i < 3; i++) {
         ball(scene, 0.55 + rnd() * 0.5, x + (rnd() - 0.5) * r * 1.4, h * (0.3 + rnd() * 0.5), z + (rnd() - 0.5) * r * 1.4,
-          mat([0xd8d2c4, 0x7ab8c9, 0xc9a86a][i % 3]));
+          mat([0xd8d2c4, 0x7ab8c9, 0xc9a86a][i % 3], {}, 'trash'));
       }
       return pile;
     };
@@ -305,10 +435,10 @@ export default function NewYorkWithoutScene({ inputRef, lookRef, viewRef, yearRe
 
     // ---- 5 · Central Park landfill ----
     const park = new THREE.Group(); park.position.set(0, 0, -10); scene.add(park);
-    box(park, 44, 0.4, 96, 0, 0.2, 0, mat(0x2e3d1e));
+    box(park, 44, 0.4, 96, 0, 0.2, 0, mat(0x2e3d1e, {}, 'park'));
     [[-10, -30, 15, 11], [8, -6, 18, 14], [-6, 20, 14, 9], [10, 38, 12, 8]].forEach(([x, z, r, h]) => {
-      const mound = cyl(park, r * 0.25, r, h, x, h / 2, z, glyphMat('#35402a', '#65a30d', '♻'), 20);
-      dyn.piles.push({ mesh: mound, h });
+      const mound = cyl(park, r * 0.25, r, h, x, h / 2, z, glyphMat('#35402a', '#65a30d', '♻', 'trash'), 20);
+      dyn.piles.push({ mesh: mound, h, downtown: false });
       colliders.push({ x, z: z - 10, r: r * 0.75 });
     });
     for (let i = 0; i < 8; i++) { // dead trees
@@ -333,7 +463,7 @@ export default function NewYorkWithoutScene({ inputRef, lookRef, viewRef, yearRe
     // ---- 6 · Times Square dead ----
     const times = new THREE.Group(); times.position.set(42, 0, 48); scene.add(times);
     [[-12, -8, 0.5], [12, -6, -0.5], [-12, 10, 0.4], [12, 12, -0.4]].forEach(([x, z, ry], i) => {
-      const screen = box(times, 13, 17, 1, x, 13, z, glyphMat('#1c1a20', '#57534e', '✕'), ry);
+      const screen = box(times, 13, 17, 1, x, 13, z, glyphMat('#1c1a20', '#57534e', '✕', 'screen'), ry);
       dyn.screens.push(screen);
       box(times, 13.6, 0.8, 1.4, x, 22, z, mat(0x3a342e), ry);
       sign(times, `SCREEN ${i + 1} — DEAD`, '#a8a29e', x, 25.5, z, 0.5);
@@ -344,8 +474,8 @@ export default function NewYorkWithoutScene({ inputRef, lookRef, viewRef, yearRe
     // ---- 4 · flooded subway entrances ----
     [[-28, 80], [28, 112], [-56, 16]].forEach(([x, z], i) => {
       const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
-      box(g, 7, 3.4, 5, 0, 1.7, 0, glyphMat('#24333a', '#0891b2', 'M'));
-      const water = box(g, 6.4, 0.5, 4.4, 0, 1.1, 0, mat(0x14424a, { roughness: 0.2, metalness: 0.4 }));
+      box(g, 7, 3.4, 5, 0, 1.7, 0, glyphMat('#24333a', '#0891b2', 'M', 'tile'));
+      const water = box(g, 6.4, 0.5, 4.4, 0, 1.1, 0, mat(0x14424a, { roughness: 0.2, metalness: 0.4 }, 'water'));
       dyn.waters.push(water);
       sign(g, `SUBWAY ${i + 1} — FLOODED`, '#7dd3fc', 0, 7.5, 0, 0.62);
       colliders.push({ x, z, r: 5 });
@@ -364,8 +494,8 @@ export default function NewYorkWithoutScene({ inputRef, lookRef, viewRef, yearRe
     avenueX.slice(1, 6).forEach((x, lane) => {
       for (let i = 0; i < 4; i++) {
         const car = new THREE.Group();
-        box(car, 2, 1.1, 4.4, 0, 0.85, 0, glyphMat('#33241a', '#c2410c', '▤'));
-        box(car, 1.8, 0.9, 2.2, 0, 1.8, -0.2, mat(0x2e2620));
+        box(car, 2, 1.1, 4.4, 0, 0.85, 0, glyphMat('#33241a', '#c2410c', '▤', 'steel'));
+        box(car, 1.8, 0.9, 2.2, 0, 1.8, -0.2, mat(0x2e2620, {}, 'windows'));
         car.position.set(x + (lane % 2 ? 2 : -2), 0, -140 + i * 72 + lane * 9);
         scene.add(car); cars.push({ car, x: car.position.x, z0: car.position.z, dir: lane % 2 ? 1 : -1 });
         plume(car, 0.6, 0.7, -2.6, 0x55483a, 0.3);
@@ -373,10 +503,13 @@ export default function NewYorkWithoutScene({ inputRef, lookRef, viewRef, yearRe
     });
     dyn.cars = cars;
     animators.push((t) => {
-      cars.forEach(({ car, x, z0, dir }) => {
+      cars.forEach(({ car, x, z0, dir }, i) => {
         const travel = ((t * 6 * (dyn.traffic ?? 1) * dir + z0 + 180) % 360 + 360) % 360 - 180;
-        car.position.set(x, 0, travel);
-        car.rotation.y = dir > 0 ? 0 : Math.PI;
+        // windstorm gusts shove cars sideways in their lane
+        const shove = (dyn.wind.gust || 0) * Math.sin(t * 2.2 + i * 1.9) * 0.85;
+        car.position.set(x + shove, Math.abs(shove) * 0.05, travel);
+        car.rotation.y = (dir > 0 ? 0 : Math.PI) + shove * 0.05;
+        car.rotation.z = shove * 0.035;
       });
     });
     sign(scene, '8 · COMBUSTION AVENUES', '#c2410c', 84, 16, 120, 1);
@@ -388,7 +521,7 @@ export default function NewYorkWithoutScene({ inputRef, lookRef, viewRef, yearRe
     for (let i = 0; i < 110; i++) {
       const d = box(debrisGroup, 1 + rnd() * 2.6, 0.35, 0.8 + rnd() * 1.6,
         -150 + rnd() * 300, 0.8, 195 + rnd() * 80,
-        mat([0xd8d2c4, 0x7ab8c9, 0xc9a86a, 0x9ab87a, 0xb87a8a][i % 5]));
+        mat([0xd8d2c4, 0x7ab8c9, 0xc9a86a, 0x9ab87a, 0xb87a8a][i % 5], {}, 'trash'));
       d.rotation.y = rnd() * Math.PI;
       debris.push({ d, ph: rnd() * 6 });
     }
@@ -397,6 +530,81 @@ export default function NewYorkWithoutScene({ inputRef, lookRef, viewRef, yearRe
     });
     sign(scene, '7 · HARBOR GARBAGE PATCH', '#0e7490', -115, 18, 215, 1);
     sign(scene, 'NO ATLANTIS · NO EXTRACTION', '#7dd3fc', -115, 14, 215, 0.62);
+
+    // ---- WINDSTORM: light garbage + cardboard in the gusts ----
+    // Merlin: garbage flies in the wind in ratio to the landfills
+    // themselves; today already garbage everywhere, downtown bad.
+    // Paper, cardboard, bags and cans tumble down the avenues;
+    // gusts shove the cars sideways; now and then a piece slaps
+    // the character in the face, sticks a beat, then blows off.
+    const WIND_MAX = 900;
+    const windKinds = [
+      { kind: 'paper', base: '#e8e2d2', accent: '#b45309', w: 0.85, h: 1.1 },
+      { kind: 'cardboard', base: '#a87c4a', accent: '#7a5526', w: 1.7, h: 1.25 },
+      { kind: 'bag', base: '#2e2a30', accent: '#65a30d', w: 0.9, h: 1.1 },
+      { kind: 'can', base: '#b8bcc4', accent: '#dc2626', w: 0.42, h: 0.62 },
+    ];
+    const windMeshes = windKinds.map(({ kind, base, accent, w, h }) => {
+      const geo = track(new THREE.PlaneGeometry(w, h));
+      const material = track(new THREE.MeshStandardMaterial({
+        map: track(wrapTexture(base, accent, '', kind)),
+        side: THREE.DoubleSide, roughness: 0.9, metalness: 0.05,
+      }));
+      const mesh = new THREE.InstancedMesh(geo, material, Math.ceil(WIND_MAX / windKinds.length));
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.frustumCulled = false;
+      scene.add(mesh);
+      return mesh;
+    });
+    const windPieces = [];
+    for (let i = 0; i < WIND_MAX; i++) {
+      const roll = rnd();
+      // 55% downtown core (already bad today), 25% landfill/park/plants, 20% citywide
+      const home = roll < 0.55
+        ? { x: (rnd() - 0.5) * 180, z: 16 + rnd() * 150 }
+        : roll < 0.8
+          ? { x: (rnd() - 0.5) * 120, z: -170 + rnd() * 150 }
+          : { x: (rnd() - 0.5) * 210, z: -170 + rnd() * 380 };
+      windPieces.push({
+        mesh: i % windKinds.length, slot: Math.floor(i / windKinds.length),
+        x: home.x, z: home.z, y: 0.4 + rnd() * 7,
+        ph: rnd() * Math.PI * 2, spin: 1.5 + rnd() * 4,
+        drift: 0.6 + rnd() * 1.1, lift: 0.5 + rnd() * 2.6,
+      });
+    }
+    // ground litter underfoot, densest downtown, count ∝ landfill
+    const litterMesh = new THREE.InstancedMesh(
+      track(new THREE.PlaneGeometry(0.8, 0.55)),
+      track(new THREE.MeshStandardMaterial({
+        map: track(wrapTexture('#4a4232', '#65a30d', '', 'trash')),
+        side: THREE.DoubleSide, roughness: 1,
+      })), WIND_MAX);
+    litterMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    litterMesh.frustumCulled = false;
+    scene.add(litterMesh);
+    const litterPieces = [];
+    for (let i = 0; i < WIND_MAX; i++) {
+      const downtown = rnd() < 0.62;
+      litterPieces.push({
+        x: (rnd() - 0.5) * 196,
+        z: downtown ? 10 + rnd() * 160 : -170 + rnd() * 340,
+        rot: rnd() * Math.PI * 2, s: 0.7 + rnd() * 1.5,
+      });
+    }
+    const dummy = new THREE.Object3D();
+    // face-slap piece: one cardboard sheet with its own flight path
+    const faceCard = new THREE.Mesh(
+      track(new THREE.PlaneGeometry(1.5, 1.1)),
+      track(new THREE.MeshStandardMaterial({
+        map: track(wrapTexture('#a87c4a', '#7a5526', '', 'cardboard')),
+        side: THREE.DoubleSide, roughness: 0.9,
+      })));
+    faceCard.visible = false;
+    scene.add(faceCard);
+    const faceSlap = { state: 'wait', t: 7 + rnd() * 8, from: new THREE.Vector3(), spin: 0 };
+    sign(scene, 'WIND-BLOWN GARBAGE ∝ LANDFILLS', '#a3e635', 28, 12, 128, 0.72);
+    sign(scene, 'TODAY: GARBAGE EVERYWHERE', '#fbbf24', 0, 13, 150, 0.8);
+    sign(scene, 'DOWNTOWN ALREADY BAD', '#fbbf24', 42, 10, 84, 0.66);
 
     // zone glow pools + master signs
     NYC_ZONES.forEach((z) => {
@@ -421,10 +629,15 @@ export default function NewYorkWithoutScene({ inputRef, lookRef, viewRef, yearRe
       sunDisc.material.opacity = 0.55 * tl.sunDim + 0.12;
       sunDisc.material.emissiveIntensity = 1.1 * tl.sunDim;
       sun.intensity = 1.7 * (0.45 + tl.sunDim * 0.55);
-      dyn.piles.forEach(({ mesh, h }) => {
-        mesh.scale.set(0.55 + tl.garbage * 0.45, tl.garbage, 0.55 + tl.garbage * 0.45);
-        mesh.position.y = (h * tl.garbage) / 2;
+      dyn.piles.forEach(({ mesh, h, downtown }) => {
+        // downtown piles stand taller from day one — already bad today
+        const g = downtown ? Math.max(tl.garbage, tl.downtown * 0.55) : tl.garbage;
+        mesh.scale.set(0.55 + g * 0.45, g, 0.55 + g * 0.45);
+        mesh.position.y = (h * g) / 2;
       });
+      dyn.wind.count = Math.min(WIND_MAX, tl.windGarbage);
+      dyn.wind.speed = tl.windSpeed;
+      dyn.wind.litter = Math.min(WIND_MAX, tl.groundLitter);
       dyn.plants.forEach((g) => { g.scale.set(0.8 + tl.plants * 0.2, tl.plants, 1); });
       dyn.towers.forEach(({ mesh, h, lean, group }) => {
         mesh.rotation.z = lean * tl.crumble * 5;
@@ -437,6 +650,81 @@ export default function NewYorkWithoutScene({ inputRef, lookRef, viewRef, yearRe
       if (dyn.debris) dyn.debris.scale.set(0.75 + tl.garbage * 0.18, 1, 0.75 + tl.garbage * 0.18);
       dyn.traffic = tl.traffic;
       dyn.gulls.forEach((b) => { b.visible = tl.gulls; });
+    });
+
+    // wind animation runs off dyn.wind (count/speed set by timeline)
+    const playerRef = { current: null };
+    animators.push((t, dt) => {
+      // gusts: calm spells, then the windstorm hits
+      const gustWave = Math.max(0, Math.sin(t * 0.31) + Math.sin(t * 0.83 + 1.7) - 0.55);
+      dyn.wind.gust = Math.min(1.6, gustWave) * dyn.wind.speed;
+      const windX = 3.2 * dyn.wind.speed * (0.55 + dyn.wind.gust);
+      const windZ = 1.1 * dyn.wind.speed * (0.55 + dyn.wind.gust);
+      const active = Math.floor(dyn.wind.count);
+      const perMesh = windMeshes.map(() => 0);
+      for (let i = 0; i < WIND_MAX; i++) {
+        const piece = windPieces[i];
+        if (i >= active) continue;
+        piece.x += (windX * piece.drift + Math.sin(t * 2.1 + piece.ph) * 2.4) * dt;
+        piece.z += (windZ * piece.drift + Math.cos(t * 1.7 + piece.ph) * 2.0) * dt;
+        if (piece.x > 125) piece.x = -125;
+        if (piece.z > 290) piece.z = -185;
+        if (piece.z < -195) piece.z = 280;
+        const bob = Math.abs(Math.sin(t * (1.4 + dyn.wind.gust) + piece.ph)) * piece.lift * (0.5 + dyn.wind.gust * 0.8);
+        dummy.position.set(piece.x, 0.35 + bob, piece.z);
+        dummy.rotation.set(t * piece.spin + piece.ph, t * piece.spin * 0.7, piece.ph + t * 1.3);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        windMeshes[piece.mesh].setMatrixAt(piece.slot, dummy.matrix);
+        perMesh[piece.mesh] = Math.max(perMesh[piece.mesh], piece.slot + 1);
+      }
+      windMeshes.forEach((mesh, i) => {
+        mesh.count = perMesh[i];
+        mesh.instanceMatrix.needsUpdate = true;
+      });
+      const litterActive = Math.floor(dyn.wind.litter);
+      for (let i = 0; i < litterActive; i++) {
+        const piece = litterPieces[i];
+        dummy.position.set(piece.x, 0.16, piece.z);
+        dummy.rotation.set(-Math.PI / 2, 0, piece.rot);
+        dummy.scale.setScalar(piece.s);
+        dummy.updateMatrix();
+        litterMesh.setMatrixAt(i, dummy.matrix);
+      }
+      litterMesh.count = litterActive;
+      litterMesh.instanceMatrix.needsUpdate = true;
+      // sometimes a cardboard sheet slaps the character in the face
+      const player = playerRef.current;
+      if (player) {
+        faceSlap.t -= dt * (0.5 + dyn.wind.gust);
+        if (faceSlap.state === 'wait' && faceSlap.t <= 0) {
+          faceSlap.state = 'fly'; faceSlap.t = 0;
+          faceSlap.from.set(player.x - 14 - rnd() * 8, 2.6 + rnd() * 1.6, player.z - 6 + rnd() * 12);
+          faceCard.visible = true;
+        } else if (faceSlap.state === 'fly') {
+          faceSlap.t += dt * 2.4;
+          const k = Math.min(1, faceSlap.t);
+          faceCard.position.lerpVectors(faceSlap.from,
+            new THREE.Vector3(player.x, 1.95, player.z), k * k);
+          faceCard.rotation.set(t * 7, t * 5.3, t * 3.1);
+          if (k >= 1) { faceSlap.state = 'stuck'; faceSlap.t = 0; }
+        } else if (faceSlap.state === 'stuck') {
+          faceSlap.t += dt;
+          faceCard.position.set(player.x, 1.95, player.z);
+          faceCard.rotation.set(0.12, player.yaw, 0.08);
+          if (faceSlap.t > 1.1) { faceSlap.state = 'blowoff'; faceSlap.t = 0; }
+        } else if (faceSlap.state === 'blowoff') {
+          faceSlap.t += dt;
+          faceCard.position.x += windX * 2.2 * dt;
+          faceCard.position.y += dt * 2.6;
+          faceCard.position.z += windZ * 2.2 * dt;
+          faceCard.rotation.set(t * 9, t * 6, t * 4);
+          if (faceSlap.t > 1.6) {
+            faceSlap.state = 'wait'; faceSlap.t = 9 + rnd() * 14;
+            faceCard.visible = false;
+          }
+        }
+      }
     });
 
     // ---- portals out ----
@@ -476,6 +764,7 @@ export default function NewYorkWithoutScene({ inputRef, lookRef, viewRef, yearRe
     scene.add(character);
 
     const player = { x: 0, z: 150, yaw: Math.PI, speed: 0 };
+    playerRef.current = player;
     let portalCooldown = 2.5;
     let hudClock = 0;
     let raf = 0;
@@ -599,6 +888,8 @@ export default function NewYorkWithoutScene({ inputRef, lookRef, viewRef, yearRe
         ready: true,
         portals: portalMeshes.map((p) => ({ label: p.label, route: p.route })),
         zones: NYC_ZONES.map((z) => z.name),
+        get wind() { return { ...dyn.wind }; },
+        get faceSlap() { return faceSlap.state; },
         get player() { return { ...player }; },
         teleport(x, z) { player.x = x; player.z = z; portalCooldown = 0; },
       };

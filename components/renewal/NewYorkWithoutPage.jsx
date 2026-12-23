@@ -111,7 +111,18 @@ export default function NewYorkWithoutPage() {
         not measured data. The counters cycle for show and say so.
       </p>
       <p style={{ margin: '6px 0' }}>
-        Scrub the timeline from 100 to 10,000 years in 100-year steps — or press play — and watch it worsen: garbage piles grow over the avenues, the waste plants outgrow the skyline, smog thickens, the sun dims, the harbor and subway flood, towers crumble, traffic dies, even the gulls leave. Portals lead out: the Without Renewal world, the living New York City, the Renewal system with all eight parts, the Renewal Plan, and the Omega Tower elevator (Floor 17). Walk through a portal or tap it. Joystick moves true to your view; swipe to look.
+        It starts TODAY: we are managing pretty good, but there is still garbage
+        everywhere you go and the downtown core is pretty bad already — litter
+        underfoot, downtown piles standing, light garbage and cardboard blowing
+        in the wind. Scrub the timeline from today to 10,000 years in 100-year
+        steps — or press play — and watch it worsen: garbage piles grow over the
+        avenues, the waste plants outgrow the skyline, smog thickens, the sun
+        dims, the harbor and subway flood, towers crumble, traffic dies, even
+        the gulls leave. The garbage flying in the wind — paper, cardboard,
+        bags, cans — grows in ratio to the landfills themselves, and the
+        windstorm gusts shove the cars sideways; now and then a cardboard sheet
+        slaps you in the face, sticks a beat, then blows off. Every surface in
+        the city carries its own texture wrap. Portals lead out: the Without Renewal world, the living New York City, the Renewal system with all eight parts, the Renewal Plan, and the Omega Tower elevator (Floor 17). Walk through a portal or tap it. Joystick moves true to your view; swipe to look.
       </p>
     </>
   );
@@ -184,7 +195,7 @@ export default function NewYorkWithoutPage() {
         borderRadius: 18, padding: '7px 12px 9px', textAlign: 'center',
       }}>
         <div style={{ fontSize: 12.5, fontWeight: 900, letterSpacing: 0.6, color: '#fde8c8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          NEW YORK · YEAR {year.toLocaleString()} WITHOUT RENEWAL
+          {year === 0 ? 'NEW YORK · TODAY' : `NEW YORK · YEAR ${year.toLocaleString()} WITHOUT RENEWAL`}
         </div>
         <div style={{ fontSize: 11, color: '#e8dcc8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {nycTimeline(year).era} · simulation
@@ -195,8 +206,8 @@ export default function NewYorkWithoutPage() {
             style={{ flex: '0 0 auto', width: 34, height: 34, borderRadius: '50%', border: `1px solid ${accent}`, background: 'rgba(245,158,11,0.18)', color: '#fde8c8', fontWeight: 900, fontSize: 13 }}>
             {playing ? '❚❚' : '▶'}
           </button>
-          <span style={{ fontSize: 10.5, color: '#e8dcc8' }}>100</span>
-          <input type="range" aria-label="Years New York without renewal, 100 to 10000 in steps of 100"
+          <span style={{ fontSize: 10.5, color: '#e8dcc8' }}>TODAY</span>
+          <input type="range" aria-label="Years New York without renewal, today to 10000 in steps of 100"
             min={NYC_YEAR_MIN} max={NYC_YEAR_MAX} step={NYC_YEAR_STEP} value={year}
             onChange={(e) => { setPlaying(false); setYearBoth(Number(e.target.value)); }}
             style={{ flex: 1, accentColor: accent, minWidth: 0 }} />
@@ -204,8 +215,8 @@ export default function NewYorkWithoutPage() {
         </div>
         <div aria-hidden="true" style={{ position: 'relative', height: 16, margin: '2px 44px 0 78px' }}>
           {Array.from({ length: 21 }, (_, i) => i * 500).map((tickYear) => {
-            const major = tickYear % 2500 === 0 || tickYear === 100;
-            const left = tickYear === 100 ? 0 : ((tickYear - 100) / 9900) * 100;
+            const major = tickYear % 2500 === 0;
+            const left = (tickYear / 10000) * 100;
             return (
               <span key={tickYear} style={{
                 position: 'absolute', left: `${left}%`, top: 0, transform: 'translateX(-50%)',
@@ -214,12 +225,12 @@ export default function NewYorkWithoutPage() {
               }} />
             );
           })}
-          {[100, 2500, 5000, 7500, 10000].map((labelYear) => (
+          {[0, 2500, 5000, 7500, 10000].map((labelYear) => (
             <span key={labelYear} style={{
               position: 'absolute', top: 8, transform: 'translateX(-50%)',
-              left: `${labelYear === 100 ? 0 : ((labelYear - 100) / 9900) * 100}%`,
+              left: `${(labelYear / 10000) * 100}%`,
               fontSize: 8.5, color: '#cbb89a', whiteSpace: 'nowrap',
-            }}>{labelYear.toLocaleString()}</span>
+            }}>{labelYear === 0 ? 'TODAY' : labelYear.toLocaleString()}</span>
           ))}
         </div>
       </div>

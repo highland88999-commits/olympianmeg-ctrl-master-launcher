@@ -262,6 +262,7 @@ check('sky wraps + lighting every district and master', () => {
     assert.ok(w.sky && w.fog && w.accent && w.ground, `${w.slug} sky data missing`);
   }
   assert.doesNotMatch(scene, /#ff00ff|magenta/i);
+  assert.doesNotMatch(scene, /edmonton/i);
 });
 
 check('without renewal: eight failure zones, no Atlantis centre, honest simulation', () => {
@@ -361,14 +362,23 @@ check('new york without renewal: mirrored city, labelled problems, timeline wors
   assert.ok(withoutPortals().some((p) => p.route === NYC_WITHOUT_ROUTE));
   assert.ok(combinedPortals().some((p) => p.route === NYC_WITHOUT_ROUTE));
   assert.ok(DIRECTORY.some((d) => d.floor === 17 && d.route === NYC_WITHOUT_ROUTE));
-  assert.equal(clampNycYear(0), 100); assert.equal(clampNycYear(99999), 10000);
+  assert.equal(clampNycYear(0), 0); assert.equal(clampNycYear(-50), 0); assert.equal(clampNycYear(99999), 10000);
+  // TODAY baseline: managed, but garbage everywhere, downtown already bad
+  const today = nycTimeline(0);
+  assert.match(today.era, /TODAY/);
+  assert.ok(today.garbage > 0 && today.downtown >= 0.65, 'today baseline litter/downtown');
+  assert.ok(today.windGarbage >= 200 && today.groundLitter >= 300, 'today wind/ground garbage present');
+  assert.ok(today.traffic === 1 && today.flood === 0 && today.crumble === 0, 'today managed');
   let prev = null;
-  for (let y = 100; y <= 10000; y += 100) {
+  for (let y = 0; y <= 10000; y += 100) {
     const tl = nycTimeline(y);
     assert.equal(tl.simulated, true);
     if (prev) {
       assert.ok(tl.garbage > prev.garbage && tl.plants > prev.plants && tl.smog > prev.smog
         && tl.flood > prev.flood && tl.crumble > prev.crumble && tl.sunDim < prev.sunDim, `nyc flat at ${y}`);
+      // wind-blown garbage grows in ratio to the landfills
+      assert.ok(tl.landfill > prev.landfill && tl.windGarbage >= prev.windGarbage
+        && tl.windSpeed > prev.windSpeed && tl.groundLitter >= prev.groundLitter, `wind flat at ${y}`);
     }
     prev = tl;
   }
@@ -376,7 +386,10 @@ check('new york without renewal: mirrored city, labelled problems, timeline wors
   for (const n of ['WASTE PLANTS TOO BIG', 'GARBAGE STREETS', 'CENTRAL PARK LANDFILL', 'TIMES SQUARE DEAD',
     'EMPIRE STATE', 'CHRYSLER', 'STATUE OF LIBERTY', 'HUDSON RIVER', 'EAST RIVER', 'BROOKLYN BRIDGE',
     'FLOODED', 'SMOG OVER MANHATTAN', 'COMBUSTION AVENUES', 'HARBOR GARBAGE PATCH',
-    'MirroredRepeatWrapping', 'guardCanvasContext', 'AmbientLight', 'nycTimeline(year)', 'dyn.piles', 'dyn.plants']) {
+    'MirroredRepeatWrapping', 'guardCanvasContext', 'AmbientLight', 'nycTimeline(year)', 'dyn.piles', 'dyn.plants',
+    'WINDSTORM', 'InstancedMesh', 'windGarbage', 'groundLitter', 'faceSlap', 'cardboard',
+    'TODAY: GARBAGE EVERYWHERE', 'DOWNTOWN ALREADY BAD', 'WIND-BLOWN GARBAGE',
+    "'windows'", "'road'", "'water'", "'trash'", "'hazard'", "'screen'", "'tile'"]) {
     assert.ok(scene.includes(n), `nyc scene missing ${n}`);
   }
   assert.doesNotMatch(scene, /MeshBasicMaterial|LineBasicMaterial/);
@@ -386,7 +399,9 @@ check('new york without renewal: mirrored city, labelled problems, timeline wors
   assert.doesNotMatch(scene, /#ff00ff|magenta/i);
   const page = readFileSync(path.join(root, 'components/renewal/NewYorkWithoutPage.jsx'), 'utf8');
   for (const n of ['ControlsCore', 'fixed inset-0', 'calc(100vw - 150px)', 'Compass to every problem zone',
-    'type="range"', 'step={NYC_YEAR_STEP}', 'Play timeline', 'not a forecast', 'waste plants got too']) {
+    'type="range"', 'step={NYC_YEAR_STEP}', 'Play timeline', 'not a forecast', 'waste plants got too',
+    'TODAY', 'everywhere you go', 'downtown core is pretty bad', 'ratio to the landfills',
+    'slaps you in the face', 'texture wrap']) {
     assert.ok(page.includes(n), `nyc page missing ${n}`);
   }
 });
