@@ -1,5 +1,5 @@
 // tests/sk-true-size.test.mjs — Saskatchewan true-size stack
-// through Layer 6 bridges/tunnels/ferries/ports (Dec 23 2026).
+// through Layer 7 power/dams/water-sewer underground (Dec 23 2026).
 
 import assert from 'node:assert';
 import { SK_TRUE_SIZE as D } from '../lib/saskatchewan/true-size.js';
@@ -47,4 +47,5 @@ ok(D.rail.trainRuns().every((r) => r.km > 5), 'train paths real');
 const extra = Object.fromEntries(D.extraLayers.map((l) => [l.id, l]));
 ok(extra.crossings.markers.length > 10, 'crossings markers');
 ok(extra.crossings.labels.length > 10, 'crossings labels');
-console.log('sk-true-size layer 5: ' + n + ' checks PASS');
+ok(extra.utilities.markers.length > 10, 'utilities markers');
+console.log('sk-true-size layer 6: ' + n + ' checks PASS');
