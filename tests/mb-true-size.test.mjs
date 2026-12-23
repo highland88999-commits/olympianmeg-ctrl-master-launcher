@@ -1,5 +1,5 @@
 // tests/mb-true-size.test.mjs — Manitoba true-size stack
-// through Layer 8 buildings/landmarks/addresses (Dec 23 2026).
+// through Layer 9 parks/farms/forests/picnic (Dec 23 2026).
 
 import assert from 'node:assert';
 import { MB_TRUE_SIZE as D } from '../lib/manitoba/true-size.js';
@@ -49,4 +49,5 @@ ok(extra.crossings.markers.length > 10, 'crossings markers');
 ok(extra.crossings.labels.length > 10, 'crossings labels');
 ok(extra.utilities.markers.length > 10, 'utilities markers');
 ok(extra.built.markers.length > 100, 'built markers');
-console.log('mb-true-size layer 7: ' + n + ' checks PASS');
+ok(extra.nature.markers.length > 50, 'nature markers');
+console.log('mb-true-size layer 8: ' + n + ' checks PASS');
