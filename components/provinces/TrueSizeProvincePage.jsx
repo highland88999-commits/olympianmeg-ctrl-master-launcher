@@ -1,7 +1,7 @@
 'use client';
 
-// TrueSizeProvincePage — Layer 0+1+2+3: REM register + water +
-// validated placement on
+// TrueSizeProvincePage — Layer 0+1+2+3+4: REM register + water +
+// validated placement + roads/streetlights on
 // true-size landmass/terrain (1 unit = 1 metre) with scale-to-fit
 // zoom (Merlin, Dec 22-23 2026). Finishes the Olympus Map Node
 // vision on open data: REM search (name or type) -> target-lock
@@ -164,7 +164,7 @@ export default function TrueSizeProvincePage({ data: D }) {
   const info = (
     <>
       <p style={{ margin: '6px 0' }}>
-        <strong>{D.name} — Layer 0 + 1 + 2 + 3: REM register, water and validated placement on true-size terrain.</strong>{' '}
+        <strong>{D.name} — Layer 0 + 1 + 2 + 3 + 4: REM register, water, validated placement, roads and streetlights on true-size terrain.</strong>{' '}
         1 unit = 1 metre, no compression: this province really spans about{' '}
         {Math.round(span.widthM / 1000).toLocaleString()} km east–west by{' '}
         {Math.round(span.heightM / 1000).toLocaleString()} km north–south.
@@ -231,11 +231,36 @@ export default function TrueSizeProvincePage({ data: D }) {
           width is sub-pixel. HUD names the water under screen centre.
         </p>
       )}
+      {D.roads && (
+        <p style={{ margin: '6px 0' }}>
+          <strong>Layer 4 roads + streetlights:</strong> real road
+          centrelines from Statistics Canada&apos;s National Road Network
+          (Open Government Licence – Canada) — all{' '}
+          {D.roads.summary.routes} numbered provincial highway routes (
+          {D.roads.summary.highwayKm.toLocaleString()} km of centreline;
+          dual carriageways count twice, so that runs longer than route
+          length — Hwy 97 is 2,081 km of route), the{' '}
+          {D.roads.summary.heldStreetsMatched} researched named streets in
+          12 cities matched to real geometry, and Fraser Lake&apos;s full
+          named village grid ({D.roads.summary.streets} streets total).
+          Roads render at representative true widths by class (freeway
+          22 m, highway 11 m, arterial 10 m, collector 9 m, local 8 m)
+          with a centreline symbol at province zoom where true width is
+          sub-pixel. Streetlights are modelled placement to BC municipal
+          spacing/heights (local 7.6 m poles every 37 m, collector 9.1 m
+          every 55 m staggered, arterial every 40 m; highways lit only
+          near towns, like real rural BC), not a fixture inventory. NRN
+          is relative-position mapping data, not a survey; chains are
+          simplified (highways 320 m, streets 10 m). HUD names the
+          nearest road. BC&apos;s Digital Road Atlas was not copied —
+          its licence is not clearly open.
+        </p>
+      )}
       <p style={{ margin: '6px 0' }}>
-        <strong>Not built yet (next layers):</strong> roads,
-        rail, buildings, addresses, benches — researched data held, laid
-        onto this true-size ground layer by layer. ETA is a straight-line
-        estimate until the roads layer lands.
+        <strong>Not built yet (next layers):</strong> rail, bridges,
+        buildings, addresses, benches — researched data held, laid
+        onto this true-size ground layer by layer. ETA is still a
+        straight-line estimate until road routing lands.
       </p>
       <p style={{ margin: '6px 0' }}>
         <strong>Controls:</strong> pinch/scroll zoom, drag look, joystick
@@ -285,6 +310,7 @@ export default function TrueSizeProvincePage({ data: D }) {
             {hud.nearestPlace} {hud.nearestKm.toFixed(1)} km · screen ≈ {formatDistanceM(hud.viewKm * 1000)}
             {hud.inProvince ? '' : ` · outside ${D.name}`}
             {hud.water ? ` · ${hud.water.name}${hud.water.surfaceElevM !== null && hud.water.surfaceElevM !== undefined ? ` ${hud.water.surfaceElevM} m` : ''}` : ''}
+            {hud.road ? ` · ${hud.road.name} ${hud.road.distM < 1000 ? `${hud.road.distM} m` : `${(hud.road.distM / 1000).toFixed(1)} km`}` : ''}
             {hud.flying ? ` · flying to ${hud.flying}` : ''}
             {!hud.locked ? ' · free pan' : ''}
           </div>
@@ -395,7 +421,7 @@ export default function TrueSizeProvincePage({ data: D }) {
         onToggleView={toggleView}
         onMove={(x, y) => { if (keysRef.current.size === 0) { inputRef.current.x = x; inputRef.current.y = y; } }}
         onJump={() => { inputRef.current.jump += 1; }}
-        infoTitle={`${D.name} · Layer 0+1+2+3 True Size + Water + Placement`}
+        infoTitle={`${D.name} · Layer 0+1+2+3+4 True Size + Water + Placement + Roads`}
         info={info}
         hint="Pinch to zoom province→street · search a municipality · FLY THERE"
       >

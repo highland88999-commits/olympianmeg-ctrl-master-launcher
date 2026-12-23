@@ -18,6 +18,10 @@
 // Layer 3 placement: every register place signposted (name + REM
 // type) with a population-tier footprint disc at its validated
 // position (official-polygon checked, outliers corrected).
+// Layer 4 roads + streetlights: real NRN centrelines (StatsCan,
+// OGL-Canada) as true-width asphalt ribbons + centreline symbol at
+// province zoom, route/street labels by band, modelled LED
+// streetlights to BC municipal spacing near towns (never rural).
 // Layer 2 water: sea at 0 m, lakes/reservoirs at researched
 // surface elevations, river ribbons source->mouth (representative
 // true-metre widths + centreline symbol at province zoom, named
@@ -74,6 +78,31 @@ function waterTexture() {
       x.lineTo(x0 + len * t, y0 + Math.sin(t * Math.PI * 2) * amp);
     x.stroke();
   }
+  x.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.MirroredRepeatWrapping;
+  tex.wrapT = THREE.MirroredRepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function asphaltTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const x = c.getContext('2d');
+  x.fillStyle = '#33373c'; x.fillRect(0, 0, 256, 256);
+  let seed = 123;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  for (let i = 0; i < 1600; i++) {
+    x.globalAlpha = 0.05 + rnd() * 0.16;
+    x.fillStyle = rnd() < 0.5 ? '#4a5058' : '#22262b';
+    x.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * 2.5, 1 + rnd() * 2.5);
+  }
+  x.globalAlpha = 0.95;
+  x.fillStyle = '#e8e4d8';
+  x.fillRect(0, 6, 256, 5); x.fillRect(0, 245, 256, 5); // edge lines
+  x.fillStyle = '#f5c542';
+  x.fillRect(18, 124, 92, 8); // centre dash (mirrored repeat)
   x.globalAlpha = 1;
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.MirroredRepeatWrapping;
@@ -414,7 +443,7 @@ export default function TrueSizeTerrainScene({
     scene.add(sunDisc);
 
     // Spawn sign + true-size scale posts (10 m / 100 m / 1 km).
-    const sign = labelSprite(`${D.spawnPlace} · TRUE SIZE`,  D.water ? '1 unit = 1 metre · Layer 2 water on true terrain' : '1 unit = 1 metre · Layer 1 landmass + terrain');
+    const sign = labelSprite(`${D.spawnPlace} · TRUE SIZE`,  D.roads ? '1 unit = 1 metre · Layer 4 roads + streetlights' : D.water ? '1 unit = 1 metre · Layer 2 water on true terrain' : '1 unit = 1 metre · Layer 1 landmass + terrain');
     scene.add(sign);
     const postMat = new THREE.MeshLambertMaterial({ map: groundTex, color: 0xf5c542, emissive: 0x8a6414 });
     const posts = [];
@@ -480,6 +509,178 @@ export default function TrueSizeTerrainScene({
       regDiscs.setColorAt(i, discCol);
     });
     if (regDiscs.instanceColor) regDiscs.instanceColor.needsUpdate = true;
+
+    // ---- Layer 4 roads + streetlights (true metres, floating origin) ----
+    const roadsGroup = new THREE.Group();
+    scene.add(roadsGroup);
+    const roadLabels = [];
+    const streetMeshes = [];
+    let roadCentreline = null;
+    let lightPoles = null; let lightHeads = null; let lightGlow = null;
+    let lightPts = [];
+    let lightCentre = { x: Infinity, z: Infinity };
+    const MAX_LIGHTS = 900;
+    if (D.roads) {
+      const asphaltTex = asphaltTexture();
+      const classTint = {
+        freeway: 0xffffff, expressway: 0xf2f2f2, arterial: 0xe2e2e2,
+        collector: 0xd4d4d4, local: 0xc6c6c6,
+      };
+      const classLift = { freeway: 1.5, expressway: 1.2, arterial: 1, collector: 0.9, local: 0.8 };
+      const byClass = {};
+      const centrePts = [];
+      const addRibbon = (entry, kind) => {
+        const stepM = kind === 'highway' ? 500 : 70;
+        for (const path of entry.paths) {
+          const pts = [];
+          for (let i = 0; i < path.length - 1; i++) {
+            const a = path[i]; const b = path[i + 1];
+            const am = latLonToMetres(a[0], a[1], origin);
+            const bm = latLonToMetres(b[0], b[1], origin);
+            const steps = Math.max(1, Math.ceil(Math.hypot(bm.x - am.x, bm.z - am.z) / stepM));
+            for (let k = 0; k < steps; k++) {
+              const t = k / steps;
+              pts.push({ lat: a[0] + (b[0] - a[0]) * t, lon: a[1] + (b[1] - a[1]) * t });
+            }
+          }
+          const lastPt = path[path.length - 1];
+          pts.push({ lat: lastPt[0], lon: lastPt[1] });
+          const centres = pts.map((pt) => {
+            const m = latLonToMetres(pt.lat, pt.lon, origin);
+            return { ...m, y: Math.max(0.7, elevAtM(m.x, m.z)) + (classLift[entry.cls] || 0.9) };
+          });
+          if (kind === 'highway') {
+            for (let i = 0; i < centres.length - 1; i++) {
+              centrePts.push(centres[i].x, centres[i].y + 30, centres[i].z,
+                centres[i + 1].x, centres[i + 1].y + 30, centres[i + 1].z);
+            }
+          }
+          const bucket = byClass[`${kind}-${entry.cls}`]
+            || (byClass[`${kind}-${entry.cls}`] = { kind, cls: entry.cls, pos: [], uv: [], idx: [] });
+          const base = bucket.pos.length / 3;
+          let alongM = 0;
+          centres.forEach((c, i) => {
+            const prev = centres[Math.max(0, i - 1)];
+            const next = centres[Math.min(centres.length - 1, i + 1)];
+            let dx = next.x - prev.x; let dz = next.z - prev.z;
+            const len = Math.hypot(dx, dz) || 1; dx /= len; dz /= len;
+            if (i > 0) alongM += Math.hypot(c.x - centres[i - 1].x, c.z - centres[i - 1].z);
+            const halfW = entry.widthM / 2;
+            bucket.pos.push(c.x - dz * halfW, c.y, c.z + dx * halfW,
+              c.x + dz * halfW, c.y, c.z - dx * halfW);
+            bucket.uv.push(alongM / 14, 0, alongM / 14, 1);
+            if (i > 0) {
+              const a0 = base + (i - 1) * 2;
+              bucket.idx.push(a0, a0 + 1, a0 + 2, a0 + 1, a0 + 3, a0 + 2);
+            }
+          });
+        }
+      };
+      for (const h of D.roads.highways) addRibbon(h, 'highway');
+      for (const st of D.roads.streets) addRibbon(st, 'street');
+      for (const bucket of Object.values(byClass)) {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bucket.pos), 3));
+        geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(bucket.uv), 2));
+        geo.setIndex(bucket.idx);
+        geo.computeVertexNormals();
+        const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({
+          map: asphaltTex, color: classTint[bucket.cls] || 0xffffff,
+          polygonOffset: true, polygonOffsetFactor: -2,
+        }));
+        mesh.renderOrder = 5;
+        mesh.frustumCulled = false;
+        roadsGroup.add(mesh);
+        if (bucket.kind === 'street') streetMeshes.push(mesh);
+      }
+      const lineGeo = new THREE.BufferGeometry();
+      lineGeo.setAttribute('position',
+        new THREE.BufferAttribute(new Float32Array(centrePts), 3));
+      roadCentreline = new THREE.LineSegments(lineGeo, new THREE.LineBasicMaterial({
+        color: 0xffe9a8, transparent: true, opacity: 0.8,
+      }));
+      roadCentreline.frustumCulled = false;
+      roadCentreline.renderOrder = 6;
+      roadsGroup.add(roadCentreline);
+      for (const anchor of D.roads.routeAnchors()) {
+        const m = latLonToMetres(anchor.lat, anchor.lon, origin);
+        const sprite = labelSprite(`HWY ${anchor.route}`,
+          anchor.name && anchor.name !== `Hwy ${anchor.route}` ? anchor.name : '');
+        sprite.userData.road = {
+          x: m.x, z: m.z, y: Math.max(0, elevAtM(m.x, m.z)),
+          priority: anchor.priority, kind: 'highway',
+        };
+        roadsGroup.add(sprite); roadLabels.push(sprite);
+      }
+      for (const st of D.roads.streets) {
+        const anchor = D.roads.streetAnchor(st);
+        const m = latLonToMetres(anchor.lat, anchor.lon, origin);
+        const sprite = labelSprite(st.name,
+          st.range ? `${st.range[0].toLocaleString()}–${st.range[1].toLocaleString()} · ${st.city}` : st.city);
+        sprite.userData.road = {
+          x: m.x, z: m.z, y: Math.max(0, elevAtM(m.x, m.z)),
+          priority: st.range ? 70 : 40, kind: 'street',
+        };
+        roadsGroup.add(sprite); roadLabels.push(sprite);
+      }
+      // Modelled streetlights: instanced pole + LED head + glow pool,
+      // nearest MAX_LIGHTS rebuilt as the view centre moves.
+      lightPts = D.roads.streetlights(register).map((l) => {
+        const m = latLonToMetres(l.lat, l.lon, origin);
+        return { ...l, x: m.x, z: m.z, y: Math.max(0, elevAtM(m.x, m.z)) };
+      });
+      const poleGeoL = new THREE.CylinderGeometry(0.09, 0.13, 1, 6);
+      lightPoles = new THREE.InstancedMesh(poleGeoL, new THREE.MeshLambertMaterial({
+        map: groundTex, color: 0x9aa3ab, emissive: 0x22282e,
+      }), MAX_LIGHTS);
+      lightHeads = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(1.7, 0.18, 0.42),
+        new THREE.MeshLambertMaterial({
+          map: groundTex, color: 0xfff3c4, emissive: 0xffd76a,
+        }), MAX_LIGHTS);
+      const glowGeo = new THREE.CircleGeometry(9, 20);
+      glowGeo.rotateX(-Math.PI / 2);
+      lightGlow = new THREE.InstancedMesh(glowGeo, new THREE.MeshBasicMaterial({
+        map: groundTex, color: 0xffd76a, transparent: true, opacity: 0.3,
+        depthWrite: false, blending: THREE.AdditiveBlending,
+      }), MAX_LIGHTS);
+      for (const inst of [lightPoles, lightHeads, lightGlow]) {
+        inst.frustumCulled = false;
+        inst.count = 0;
+        roadsGroup.add(inst);
+      }
+    }
+    const updateLights = (centre) => {
+      if (!lightPoles) return;
+      const near = [];
+      for (const l of lightPts) {
+        const d2 = (l.x - centre.x) ** 2 + (l.z - centre.z) ** 2;
+        if (d2 < 2800 * 2800) near.push({ l, d2 });
+      }
+      near.sort((a, b) => a.d2 - b.d2);
+      const show = near.slice(0, MAX_LIGHTS);
+      show.forEach(({ l }, i) => {
+        dummy.rotation.set(0, 0, 0);
+        dummy.position.set(l.x, l.y + l.heightM / 2, l.z);
+        dummy.scale.set(1, l.heightM, 1); dummy.updateMatrix();
+        lightPoles.setMatrixAt(i, dummy.matrix);
+        const hx = Math.cos(l.headingRad) * 0.8;
+        const hz = -Math.sin(l.headingRad) * 0.8;
+        dummy.rotation.set(0, l.headingRad, 0);
+        dummy.position.set(l.x + hx, l.y + l.heightM, l.z + hz);
+        dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+        lightHeads.setMatrixAt(i, dummy.matrix);
+        dummy.rotation.set(0, 0, 0);
+        dummy.position.set(l.x + hx * 2, l.y + 0.4, l.z + hz * 2);
+        dummy.updateMatrix();
+        lightGlow.setMatrixAt(i, dummy.matrix);
+      });
+      for (const inst of [lightPoles, lightHeads, lightGlow]) {
+        inst.count = show.length;
+        inst.instanceMatrix.needsUpdate = true;
+      }
+      lightCentre = { x: centre.x, z: centre.z };
+    };
 
     // Player marker (visible when character is too small to see).
     const playerMarker = new THREE.Mesh(
@@ -663,6 +864,35 @@ export default function TrueSizeTerrainScene({
         }
       }
 
+      // Layer 4 roads ride the floating origin; centreline symbol at
+      // province zoom where true width is sub-pixel (named in INFO),
+      // street ribbons/labels/lights by band.
+      roadsGroup.position.set(-player.x, 0, -player.z);
+      if (roadCentreline) roadCentreline.visible = altM > 30000;
+      for (const mesh of streetMeshes) mesh.visible = altM < 70000;
+      const roadLabelW = Math.max(36, Math.min(200000, altM * 0.13));
+      for (const sprite of roadLabels) {
+        const r = sprite.userData.road;
+        const distC = Math.hypot(r.x - centre.x, r.z - centre.z);
+        sprite.visible = r.kind === 'highway'
+          ? altM > 6000 && r.priority >= (altM > 700000 ? 88 : altM > 180000 ? 78 : 0)
+            && distC < waterViewM * 0.9
+          : altM < 16000 && altM > 260 && distC < waterViewM * 0.75;
+        if (sprite.visible) {
+          const w = r.kind === 'street' ? Math.min(roadLabelW, 420) : roadLabelW;
+          sprite.scale.set(w, w * sprite.userData.aspect, 1);
+          sprite.position.set(r.x, r.y + w * 0.24, r.z);
+        }
+      }
+      const lightsOn = altM < 10000;
+      if (lightPoles) {
+        lightPoles.visible = lightsOn; lightHeads.visible = lightsOn;
+        lightGlow.visible = lightsOn;
+        if (lightsOn && Math.hypot(centre.x - lightCentre.x, centre.z - lightCentre.z) > 500) {
+          updateLights(centre);
+        }
+      }
+
       // Altitude-scaled sky/fog/camera planes.
       const skyScale = Math.max(1, altM / 16000);
       sky.scale.setScalar(skyScale);
@@ -819,6 +1049,7 @@ export default function TrueSizeTerrainScene({
           flying: fly ? fly.name : null,
           targetKm: target ? trueDistanceM(playerHere, target) / 1000 : null,
           water: D.water ? D.water.waterAt(here.lat, here.lon) : null,
+          road: D.roads ? D.roads.nearestRoad(here.lat, here.lon) : null,
         });
       }
       renderer.render(scene, camera);
@@ -826,8 +1057,8 @@ export default function TrueSizeTerrainScene({
     raf = requestAnimationFrame(animate);
 
     window.__province = {
-      ready: true, layer: D.placementSummary ? 3 : D.water ? 2 : 1, trueSize: true,
-      counts: { places: D.places.length, register: register.length, water: D.water ? D.water.summary : null, placement: D.placementSummary || null },
+      ready: true, layer: D.roads ? 4 : D.placementSummary ? 3 : D.water ? 2 : 1, trueSize: true,
+      counts: { places: D.places.length, register: register.length, water: D.water ? D.water.summary : null, placement: D.placementSummary || null, roads: D.roads ? D.roads.summary : null, streetlights: lightPts.length },
       player: () => ({ x: player.x, y: player.y, z: player.z }),
       zoom: () => ({ altM, band: bandForAltM(altM).name, locked: zoom.locked }),
       teleport: (x, z) => {
@@ -856,7 +1087,7 @@ export default function TrueSizeTerrainScene({
   return (
     <div
       ref={mountRef}
-      aria-label={`${D.name} true-size landmass, terrain, water and validated municipality placement, layer 3, scale-to-fit zoom`}
+      aria-label={`${D.name} true-size landmass, terrain, water, validated municipality placement, roads and streetlights, layer 4, scale-to-fit zoom`}
       style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: '#87bfe8' }}
     />
   );
