@@ -825,8 +825,8 @@ export default function ArgoPage() {
 
       {/* Header — hidden at street level (the street HUD takes over) */}
       {!streetActive && (
-      <div className="absolute left-0 right-0 flex items-start justify-between p-4 sm:p-5 pointer-events-none" style={{ top: 'max(3.5rem, calc(env(safe-area-inset-top) + 3rem))' }}>
-        <div className="relative overflow-hidden bg-black/80 backdrop-blur-sm px-4 py-3 border-l-2 border-amber-400/80 max-w-[78vw]">
+      <div className="absolute left-[68px] right-[68px] flex items-start justify-between py-2 pointer-events-none" style={{ top: 'max(3.5rem, calc(env(safe-area-inset-top) + 3rem))' }}>
+        <div className="relative overflow-hidden bg-black/80 backdrop-blur-sm px-4 py-3 border-l-2 border-amber-400/80 max-w-full min-w-0">
           <HermesPanelTexture opacity={0.12} />
           <div className="text-[10px] sm:text-[11px] tracking-[0.3em] uppercase text-amber-300/90">
             Fleet Command
@@ -856,7 +856,7 @@ export default function ArgoPage() {
       {/* Staging dock */}
       {phase === 'dock' && (
         <div className="absolute bottom-0 left-0 right-0 md:left-6 md:right-auto md:top-1/2 md:-translate-y-1/2 md:bottom-auto md:w-[24rem] pointer-events-auto">
-          <div className="relative bg-zinc-950/90 border border-zinc-800 md:rounded-xl backdrop-blur-md p-4 max-h-[58vh] md:max-h-[82vh] overflow-y-auto pb-[calc(4.5rem+env(safe-area-inset-bottom))]">
+          <div className="relative bg-zinc-950/90 border border-zinc-800 md:rounded-xl backdrop-blur-md p-4 max-h-[52dvh] md:max-h-[82vh] overflow-y-auto pb-[calc(4.5rem+env(safe-area-inset-bottom))]">
             <HermesPanelTexture opacity={0.06} />
             <div className="text-[10px] tracking-[0.3em] uppercase text-amber-300/80 mb-2">
               Staging dock — {at ? at.name : ''}
@@ -882,7 +882,7 @@ export default function ArgoPage() {
                     aria-hidden="true"
                   />
                   <span>
-                    <span className="block text-sm font-bold tracking-wider">{v.name}</span>
+                    <span className="block text-sm font-bold tracking-wider truncate">{v.name}</span>
                     <span className="block text-[11px] text-zinc-400">{v.desc}</span>
                   </span>
                 </button>
@@ -945,7 +945,7 @@ export default function ArgoPage() {
                 />
               </div>
             )}
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <div className="flex rounded-lg overflow-hidden border border-zinc-800" role="group" aria-label="Camera">
                 <button
                   onClick={() => setFollowCam(true)}

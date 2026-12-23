@@ -20,6 +20,14 @@ import * as THREE from 'three';
 const WRAPS = {
   wisp: '/textures/nova/TronBikes/wisp-wrap.png',
   comet: '/textures/nova/TronBikes/comet-wrap.png',
+  // Realistic ship hull wraps for every skycraft (mirrored every edge).
+  skiff: '/textures/ships/astraeus/astraeus-forward-hull.jpg',
+  cruiser: '/textures/ships/placeus/placeus-hull.jpg',
+  hauler: '/textures/ships/ixion/ixion-hull.jpg',
+  titan: '/textures/ships/astraeus/astraeus-habitat-ring.jpg',
+  dart: '/textures/ships/astraeus/astraeus-exhaust.jpg',
+  glass: '/textures/ships/astraeus/astraeus-bridge-wall.jpg',
+  pod: '/textures/ships/astraeus/astraeus-engine-floor.jpg',
 };
 
 function useWrapTexture(path) {
@@ -31,6 +39,9 @@ function useWrapTexture(path) {
       (t) => {
         t.colorSpace = THREE.SRGBColorSpace;
         t.anisotropy = 4;
+        t.wrapS = THREE.MirroredRepeatWrapping;
+        t.wrapT = THREE.MirroredRepeatWrapping;
+        t.repeat.set(2, 1);
         if (alive) setTex(t);
       },
       undefined,
@@ -57,9 +68,11 @@ function Paint({ wrap = null }) {
 }
 
 function Glass() {
+  const wrap = useWrapTexture(WRAPS.glass);
   return (
     <meshPhysicalMaterial
-      color="#0a1420"
+      map={wrap || undefined}
+      color={wrap ? '#9fb6cc' : '#0a1420'}
       metalness={0.9}
       roughness={0.08}
       clearcoat={1.0}
@@ -68,7 +81,8 @@ function Glass() {
 }
 
 function PodShell() {
-  return <meshStandardMaterial color="#05070c" roughness={0.85} />;
+  const wrap = useWrapTexture(WRAPS.pod);
+  return <meshStandardMaterial map={wrap || undefined} color={wrap ? '#8a93a8' : '#05070c'} roughness={0.6} metalness={0.6} />;
 }
 
 // Hover pod: replaces the ground-car wheel. Small, local, no light spill.
@@ -121,11 +135,12 @@ function EngineGlow({ color = '#00d4ff', y = 0.7, spread = 0.6 }) {
 }
 
 export function SkiffArchetype({ color = '#00d4ff' }) {
+  const wrap = useWrapTexture(WRAPS.skiff);
   return (
     <group>
       <mesh position={[0, 0.6, 0]}>
         <boxGeometry args={[2.1, 0.65, 4.4]} />
-        <Paint />
+        <Paint wrap={wrap} />
       </mesh>
       <mesh position={[0, 1.25, -0.3]}>
         <boxGeometry args={[1.8, 0.7, 2.6]} />
@@ -139,11 +154,12 @@ export function SkiffArchetype({ color = '#00d4ff' }) {
 }
 
 export function CruiserArchetype({ color = '#38bdf8' }) {
+  const wrap = useWrapTexture(WRAPS.cruiser);
   return (
     <group>
       <mesh position={[0, 0.55, 0]}>
         <boxGeometry args={[2.1, 0.6, 4.8]} />
-        <Paint />
+        <Paint wrap={wrap} />
       </mesh>
       <mesh position={[0, 1.15, -0.2]}>
         <boxGeometry args={[1.7, 0.6, 2.4]} />
@@ -157,11 +173,12 @@ export function CruiserArchetype({ color = '#38bdf8' }) {
 }
 
 export function HaulerArchetype({ color = '#f59e0b' }) {
+  const wrap = useWrapTexture(WRAPS.hauler);
   return (
     <group>
       <mesh position={[0, 0.8, 0]}>
         <boxGeometry args={[2.2, 0.8, 4.6]} />
-        <Paint />
+        <Paint wrap={wrap} />
       </mesh>
       <mesh position={[0, 1.6, 0]}>
         <boxGeometry args={[1.9, 0.8, 3.2]} />
@@ -175,15 +192,16 @@ export function HaulerArchetype({ color = '#f59e0b' }) {
 }
 
 export function TitanArchetype({ color = '#a78bfa' }) {
+  const wrap = useWrapTexture(WRAPS.titan);
   return (
     <group>
       <mesh position={[0, 0.75, 1.2]}>
         <boxGeometry args={[2.2, 0.7, 2.0]} />
-        <Paint />
+        <Paint wrap={wrap} />
       </mesh>
       <mesh position={[0, 0.6, -1.1]}>
         <boxGeometry args={[2.2, 0.4, 2.6]} />
-        <Paint />
+        <Paint wrap={wrap} />
       </mesh>
       <mesh position={[0, 1.45, 1.2]}>
         <boxGeometry args={[1.9, 0.7, 1.8]} />
@@ -197,11 +215,12 @@ export function TitanArchetype({ color = '#a78bfa' }) {
 }
 
 export function DartArchetype({ color = '#00ff88' }) {
+  const wrap = useWrapTexture(WRAPS.dart);
   return (
     <group>
       <mesh position={[0, 0.7, 0]} rotation={[0.1, 0, 0]}>
         <boxGeometry args={[0.7, 0.6, 2.4]} />
-        <Paint />
+        <Paint wrap={wrap} />
       </mesh>
       <mesh position={[0, 1.1, 0.6]} rotation={[0.4, 0, 0]}>
         <boxGeometry args={[0.5, 0.4, 0.1]} />
