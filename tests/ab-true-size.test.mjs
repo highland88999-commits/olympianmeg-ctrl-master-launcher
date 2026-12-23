@@ -1,5 +1,5 @@
 // tests/ab-true-size.test.mjs — Alberta true-size stack
-// through Layer 10 life (Dec 23 2026).
+// through REM connected final + texture wraps every layer (Dec 23 2026).
 
 import assert from 'node:assert';
 import { AB_TRUE_SIZE as D } from '../lib/alberta/true-size.js';
@@ -52,4 +52,13 @@ ok(extra.built.markers.length > 100, 'built markers');
 ok(extra.nature.markers.length > 50, 'nature markers');
 ok(extra.airports.markers.length > 20 && extra.airports.movers.length > 5, 'airports + routes');
 ok(extra.life.movers.length > 5, 'life movers');
-console.log('ab-true-size layer 10: ' + n + ' checks PASS');
+
+ok(D.wraps.length === 59, 'wrap inventory');
+ok(D.wrapSummary.surfaces === 59, 'wrap summary');
+const wrapIds = new Set(D.wraps.map((w) => w.id));
+for (const l of D.extraLayers) {
+  for (const m of [...(l.markers || []), ...(l.movers || [])]) ok(wrapIds.has(m.wrap), `wrap ${m.wrap}`);
+  for (const line of l.lines || []) ok(wrapIds.has(line.wrap), `line wrap ${line.wrap}`);
+}
+ok(!JSON.stringify(D.infoLines).toLowerCase().includes('coming soon'), 'no coming soon');
+console.log('ab-true-size layer 11: ' + n + ' checks PASS');
