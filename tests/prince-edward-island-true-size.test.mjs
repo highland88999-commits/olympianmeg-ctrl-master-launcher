@@ -1,5 +1,5 @@
 // tests/prince-edward-island-true-size.test.mjs — Prince Edward Island true-size stack
-// through l2 (Dec 23 2026, Atlantic layer by layer same as BC).
+// through l3 (Dec 23 2026, Atlantic layer by layer same as BC).
 import assert from 'node:assert';
 import { PRINCE_EDWARD_ISLAND_TRUE_SIZE as D } from '../lib/prince-edward-island/true-size.js';
 import { PRINCE_EDWARD_ISLAND_REGISTER_META as meta } from '../lib/prince-edward-island/register.js';
@@ -26,4 +26,10 @@ const lake = D.water.lakes[0];
 ok(D.water.waterAt(lake.lat, lake.lon)?.name === lake.name, 'waterAt lake anchor');
 ok(D.water.seaAnchors.length === D.water.summary.seaAnchors, 'sea anchors reconcile');
 
-console.log('prince-edward-island-true-size l2: ' + n + ' checks PASS');
+// Layer 3 placement validation
+ok(D.placementSummary.total === meta.registerTotal, 'placement covers register');
+ok(D.placementSummary.inside + D.placementSummary.corrected === D.placementSummary.total, 'placement reconciles');
+ok(D.register.every((e) => e.placement && e.placement.footprintRadiusM > 0), 'placement + footprint attached');
+ok(D.register.every((e) => D.isProvinceLand(e.lat, e.lon)), 'every plotted point on land polygon');
+
+console.log('prince-edward-island-true-size l3: ' + n + ' checks PASS');
