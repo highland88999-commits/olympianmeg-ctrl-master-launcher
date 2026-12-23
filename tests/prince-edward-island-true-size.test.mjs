@@ -1,5 +1,5 @@
 // tests/prince-edward-island-true-size.test.mjs — Prince Edward Island true-size stack
-// through l5 (Dec 23 2026, Atlantic layer by layer same as BC).
+// through l6 (Dec 23 2026, Atlantic layer by layer same as BC).
 import assert from 'node:assert';
 import { PRINCE_EDWARD_ISLAND_TRUE_SIZE as D } from '../lib/prince-edward-island/true-size.js';
 import { PRINCE_EDWARD_ISLAND_REGISTER_META as meta } from '../lib/prince-edward-island/register.js';
@@ -48,4 +48,19 @@ ok(near && near.distM < 5000, 'nearest road at spawn');
 ok(!D.rail, 'no operating rail drawn (honest none)');
 ok(D.infoLines.some((l) => /honest none/i.test(l) && /rail/i.test(l)), 'honest-none rail labelled in INFO');
 
-console.log('prince-edward-island-true-size l5: ' + n + ' checks PASS');
+// Extra layers 6-10 + airports
+const extraById = Object.fromEntries(D.extraLayers.map((l) => [l.id, l]));
+for (const id of ['crossings']) {
+  const layer = extraById[id];
+  ok(layer, id + ' layer present');
+  ok(layer.markers.length > 0 && layer.markers.length <= 6500, id + ' markers within scene cap');
+  ok(layer.labels.length <= 260, id + ' labels within scene cap');
+  ok(layer.markers.every((m) => m.wrap), id + ' every marker names a wrap');
+  ok(layer.lines.every((l) => l.wrap), id + ' every line names a wrap');
+  ok(layer.movers.every((m) => m.wrap && m.speedKmh > 0), id + ' movers wrapped at true speeds');
+}
+
+ok(extraById.crossings.movers.length >= 2, 'modelled ferry movers');
+ok(extraById.crossings.labels.some((l) => /bridge|causeway/i.test(l.text)), 'named bridges labelled');
+
+console.log('prince-edward-island-true-size l6: ' + n + ' checks PASS');
