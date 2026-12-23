@@ -359,8 +359,22 @@ export default function TrueSizeProvincePage({ data: D }) {
           researched subset, disagreements flagged in evidence.
         </p>
       )}
+      {D.extraLayers && (
+        <p style={{ margin: '6px 0' }}>
+          <strong>Layer 10 life:</strong> ecosystem traffic at true road
+          speeds (120 km/h Coquihalla down to 30 km/h school zones),
+          13 vessel types on 14 modelled boat routes at true knots
+          (Spirit-class ferries 19.5 kn), people density by place,
+          20 animal habitat patterns (orca, grizzly, spirit bear,
+          caribou… — habitat, not tracked animals), 8 climate-normal
+          stations (normals, not live weather; true local time clock
+          governs day/night), and 12 sound zones per the world-sounds
+          rule. All life is modelled at true speeds, never live
+          tracking.
+        </p>
+      )}
       <p style={{ margin: '6px 0' }}>
-        <strong>Not built yet (next layers):</strong> life — traffic, boats, people, animals, weather and sound, the final layer before REM connects in-world. ETA is still a
+        <strong>Not built yet (next layers):</strong> REM directory connection in-world — the final join, next. ETA is still a
         straight-line estimate until road routing lands.
       </p>
       <p style={{ margin: '6px 0' }}>
