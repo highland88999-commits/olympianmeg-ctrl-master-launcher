@@ -1,5 +1,5 @@
 // tests/nova-scotia-true-size.test.mjs — Nova Scotia true-size stack
-// through l6 (Dec 23 2026, Atlantic layer by layer same as BC).
+// through l7 (Dec 23 2026, Atlantic layer by layer same as BC).
 import assert from 'node:assert';
 import { NOVA_SCOTIA_TRUE_SIZE as D } from '../lib/nova-scotia/true-size.js';
 import { NOVA_SCOTIA_REGISTER_META as meta } from '../lib/nova-scotia/register.js';
@@ -53,7 +53,7 @@ ok(D.rail.anchors().length >= 1, 'subdivision anchors');
 
 // Extra layers 6-10 + airports
 const extraById = Object.fromEntries(D.extraLayers.map((l) => [l.id, l]));
-for (const id of ['crossings']) {
+for (const id of ['crossings', 'utilities']) {
   const layer = extraById[id];
   ok(layer, id + ' layer present');
   ok(layer.markers.length > 0 && layer.markers.length <= 6500, id + ' markers within scene cap');
@@ -66,4 +66,8 @@ for (const id of ['crossings']) {
 ok(extraById.crossings.movers.length >= 3, 'modelled ferry movers');
 ok(extraById.crossings.labels.some((l) => /bridge|causeway/i.test(l.text)), 'named bridges labelled');
 
-console.log('nova-scotia-true-size l6: ' + n + ' checks PASS');
+ok(extraById.utilities.labels.some((l) => /MW/.test(l.sub)), 'generating MW labelled');
+ok(extraById.utilities.lines.some((l) => l.wrap === 'transmission-line'), 'transmission corridors');
+ok(extraById.utilities.markers.some((m) => m.wrap === 'underground-rock'), 'underground below grade');
+
+console.log('nova-scotia-true-size l7: ' + n + ' checks PASS');
