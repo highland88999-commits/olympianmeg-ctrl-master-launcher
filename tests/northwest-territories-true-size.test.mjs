@@ -1,4 +1,4 @@
-// Northwest Territories true-size Layer 10 life (Dec 23 2026).
+// Northwest Territories true-size REM connected + texture wraps final (Dec 23 2026).
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,7 +20,7 @@ assert.ok(!D.wraps.some((w) => /magenta|#ff00ff/i.test(w.base + w.accent)), 'no 
 for (const layer of [0,1,2,3,4,5,6,7,8,9,10,'airports','rem']) {
   assert.ok(D.wraps.some((w) => w.layer === layer), 'wrap layer ' + layer);
 }
-assert.ok(D.infoLines.length >= 12, 'info lines');
+assert.ok(D.infoLines.length >= 13, 'info lines');
 assert.equal(D.water.summary.rivers, 9);
 assert.ok(D.water.waterAt(D.register[0].lat, D.register[0].lon) !== undefined);
 assert.equal(D.placementSummary.total, 33);
@@ -31,4 +31,4 @@ assert.equal(D.rail.summary.stations, 2);
 assert.equal(D.rail.trainRuns().length, 1);
 assert.deepEqual(D.extraLayers.map((l) => l.id), ["crossings", "utilities", "built", "nature", "airports", "life"]);
 for (const l of D.extraLayers) { assert.ok(l.markers.length + l.labels.length > 0, l.id); for (const m of l.markers) assert.ok(D.wraps.some((w) => w.id === m.wrap), l.id + ' wrap ' + m.wrap); }
-console.log('northwest-territories-true-size PASS stage 10 Layer 10 life');
+console.log('northwest-territories-true-size PASS stage 11 REM connected + texture wraps final');
