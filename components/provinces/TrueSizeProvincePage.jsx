@@ -1,0 +1,394 @@
+'use client';
+
+// TrueSizeProvincePage — Layer 0+1: REM register plotted on
+// true-size landmass/terrain (1 unit = 1 metre) with scale-to-fit
+// zoom (Merlin, Dec 22-23 2026). Finishes the Olympus Map Node
+// vision on open data: REM search (name or type) -> target-lock
+// sheet (name/type/source/population/true distance/ETA estimate)
+// -> zoom-flight -> standing there; camera lock / free pan /
+// RE-CENTER; pinch + wheel + orb zoom from province fit to one
+// street. No Google runtime, no telemetry, no copied keys —
+// MAP SEARCH is REM's own cross-check link pattern only.
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { useRouter } from 'next/navigation';
+import ControlsCore from '@/components/world/ControlsCore';
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import {
+  trueSpanM, trueDistanceM, ZOOM, scaleBarForAltM, formatDistanceM, etaLabel,
+} from '@/lib/provinces/true-size';
+import { searchBcRegister, bcMapSearchUrl } from '@/lib/rem/bc-register';
+
+const TrueSizeTerrainScene = dynamic(
+  () => import('@/components/provinces/TrueSizeTerrainScene'),
+  { ssr: false, loading: () => null },
+);
+
+export default function TrueSizeProvincePage({ data: D }) {
+  const router = useRouter();
+  const inputRef = useRef({ x: 0, y: 0, up: false, down: false, jump: 0 });
+  const lookRef = useRef({ yaw: 0, pitch: 0.32 });
+  const viewRef = useRef('third');
+  const modeRef = useRef('walk');
+  const speedRef = useRef(1);
+  const zoomRef = useRef({
+    altM: D.introDescent ? (D.fitAltM || 1450000) : 900,
+    locked: true, panX: 0, panZ: 0, touched: false,
+  });
+  const targetRef = useRef(null);
+  const flyRef = useRef({ nonce: 0, lat: 0, lon: 0, name: '' });
+  const keysRef = useRef(new Set());
+  const pointersRef = useRef(new Map());
+  const pinchRef = useRef(0);
+  const dragRef = useRef({ id: null, x: 0, y: 0 });
+  const [viewMode, setViewMode] = useState('third');
+  const [mode, setMode] = useState('walk');
+  const [speed, setSpeed] = useState(1);
+  const [hud, setHud] = useState(null);
+  const [query, setQuery] = useState('');
+  const [target, setTarget] = useState(null);
+  const ACCENT = D.accent;
+  const span = trueSpanM(D.bounds);
+  const register = D.register || [];
+  const results = register.length ? searchBcRegister(query, 8) : [];
+
+  useEffect(() => { document.title = `${D.name} True Size — Olympus`; }, [D.name]);
+  useEffect(() => {
+    const el = document.documentElement;
+    if (el.requestFullscreen && !document.fullscreenElement)
+      el.requestFullscreen().catch(() => {});
+  }, []);
+  const applyKeys = useCallback(() => {
+    const k = keysRef.current;
+    inputRef.current.y = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
+    inputRef.current.x = (k.has('d') || k.has('arrowright') ? 1 : 0) - (k.has('a') || k.has('arrowleft') ? 1 : 0);
+    inputRef.current.up = k.has('r') || k.has(' ');
+    inputRef.current.down = k.has('f');
+  }, []);
+  useEffect(() => {
+    const down = (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      const key = String(e.key || '').toLowerCase();
+      if (!['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'r', 'f'].includes(key)) return;
+      e.preventDefault(); keysRef.current.add(key); applyKeys();
+    };
+    const up = (e) => { keysRef.current.delete(String(e.key || '').toLowerCase()); applyKeys(); };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
+  }, [applyKeys]);
+  const onHud = useCallback((h) => setHud(h), []);
+  const toggleView = () => {
+    const next = viewMode === 'first' ? 'third' : 'first';
+    setViewMode(next); viewRef.current = next;
+  };
+  const toggleMode = () => {
+    const next = mode === 'fly' ? 'walk' : 'fly';
+    setMode(next); modeRef.current = next;
+  };
+  const cycleSpeed = () => {
+    const next = speed >= 100 ? 1 : speed * 10;
+    setSpeed(next); speedRef.current = next;
+  };
+  const zoomBy = (factor) => {
+    zoomRef.current.touched = true;
+    zoomRef.current.altM = Math.max(ZOOM.minAltM,
+      Math.min(ZOOM.maxAltM, zoomRef.current.altM * factor));
+  };
+  const fitProvince = () => {
+    zoomRef.current.touched = true;
+    zoomRef.current.locked = true;
+    zoomRef.current.altM = D.fitAltM || 1450000;
+  };
+  const recenter = () => {
+    zoomRef.current.touched = true;
+    zoomRef.current.locked = true;
+  };
+  const lockTarget = (entry) => {
+    setTarget(entry);
+    targetRef.current = entry;
+    setQuery('');
+  };
+  const flyToTarget = () => {
+    if (!target) return;
+    flyRef.current = {
+      nonce: flyRef.current.nonce + 1,
+      lat: target.lat, lon: target.lon, name: target.name,
+    };
+  };
+  const clearTarget = () => { setTarget(null); targetRef.current = null; };
+
+  const onPointerDown = (e) => {
+    if (e.target.closest && e.target.closest('button,a,input')) return;
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointersRef.current.size === 2) {
+      const [a, b] = [...pointersRef.current.values()];
+      pinchRef.current = Math.hypot(a.x - b.x, a.y - b.y);
+      dragRef.current.id = null;
+    } else {
+      dragRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    }
+  };
+  const onPointerMove = (e) => {
+    if (!pointersRef.current.has(e.pointerId)) return;
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointersRef.current.size === 2) {
+      const [a, b] = [...pointersRef.current.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinchRef.current > 0 && dist > 0) zoomBy(pinchRef.current / dist);
+      pinchRef.current = dist;
+      return;
+    }
+    const d = dragRef.current;
+    if (d.id !== e.pointerId) return;
+    lookRef.current.yaw -= (e.clientX - d.x) * 0.0052;
+    lookRef.current.pitch = Math.max(-0.15,
+      Math.min(1.15, lookRef.current.pitch + (e.clientY - d.y) * 0.004));
+    d.x = e.clientX; d.y = e.clientY;
+  };
+  const onPointerUp = (e) => {
+    pointersRef.current.delete(e.pointerId);
+    if (dragRef.current.id === e.pointerId) dragRef.current.id = null;
+    if (pointersRef.current.size < 2) pinchRef.current = 0;
+  };
+  const onWheel = (e) => { zoomBy(e.deltaY > 0 ? 1.18 : 1 / 1.18); };
+
+  const targetDistM = target && hud
+    ? trueDistanceM({ lat: hud.lat, lon: hud.lon }, target)
+    : null;
+  const bar = hud ? scaleBarForAltM(hud.altM) : null;
+
+  const info = (
+    <>
+      <p style={{ margin: '6px 0' }}>
+        <strong>{D.name} — Layer 0 + 1: REM register on true-size terrain.</strong>{' '}
+        1 unit = 1 metre, no compression: this province really spans about{' '}
+        {Math.round(span.widthM / 1000).toLocaleString()} km east–west by{' '}
+        {Math.round(span.heightM / 1000).toLocaleString()} km north–south.
+        The view scales to fit like zoom — pinch, scroll, or ZOOM orbs from
+        whole province down to one street; distances stay true at every band.
+      </p>
+      {D.registerMeta && (
+        <p style={{ margin: '6px 0' }}>
+          <strong>Register:</strong> {D.registerMeta.total} municipalities plotted
+          at true positions — {D.registerMeta.remCount} from Merlin&apos;s REM
+          (Reverse Engineered Maps) verbatim (gold dots) +{' '}
+          {D.registerMeta.patchCount} official patches REM was missing (cyan
+          dots), diffed against the Province of BC official list (
+          {D.registerMeta.officialTotal} total). Coordinates/population:
+          GeoNames (CC BY 4.0). Search any name or type, lock the target,
+          FLY THERE zooms you down to standing in it. Type disagreements:{' '}
+          {D.registerMeta.typeDisagreements.join('; ')}.
+        </p>
+      )}
+      <p style={{ margin: '6px 0' }}>
+        <strong>Evidence:</strong> WGS84 degree lengths place every metre;
+        Google Maps is the MAP SEARCH cross-check only — no Google data,
+        tiles, telemetry or keys are used. Elevation between researched
+        anchors is interpolated relief, not a surveyed DEM yet.
+      </p>
+      <p style={{ margin: '6px 0' }}>
+        <strong>Not built yet (next layers):</strong> water surfaces, roads,
+        rail, buildings, addresses, benches — researched data held, laid
+        onto this true-size ground layer by layer. ETA is a straight-line
+        estimate until the roads layer lands.
+      </p>
+      <p style={{ margin: '6px 0' }}>
+        <strong>Controls:</strong> pinch/scroll zoom, drag look, joystick
+        walks at ground level and pans the map when zoomed out (RE-CENTER
+        relocks), JUMP bottom-right, 1ST/3RD, FLY + SPEED in REALM.
+      </p>
+    </>
+  );
+
+  return (
+    <main
+      className="fixed inset-0 overflow-hidden bg-black text-white"
+      style={{ touchAction: 'none' }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+      onWheel={onWheel}
+    >
+      <TrueSizeTerrainScene
+        data={D}
+        inputRef={inputRef}
+        lookRef={lookRef}
+        viewRef={viewRef}
+        modeRef={modeRef}
+        speedRef={speedRef}
+        onHud={onHud}
+        zoomRef={zoomRef}
+        targetRef={targetRef}
+        flyRef={flyRef}
+      />
+      <div style={{
+        position: 'absolute', left: '50%', top: 64, transform: 'translateX(-50%)', zIndex: 8,
+        maxWidth: 'min(460px, calc(100vw - 150px))', textAlign: 'center', pointerEvents: 'none',
+      }}>
+        <div style={{
+          background: 'rgba(6,32,48,0.85)', border: `1px solid ${ACCENT}`, borderRadius: 999,
+          padding: '7px 16px', fontWeight: 900, letterSpacing: 1.2, fontSize: 13,
+          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+        }}>{D.name.toUpperCase()} · TRUE SIZE 1:1{hud ? ` · ${hud.band.toUpperCase()}` : ''}</div>
+        {hud && (
+          <div role="status" style={{
+            marginTop: 6, background: 'rgba(6,32,48,0.75)', borderRadius: 999, padding: '5px 12px',
+            fontSize: 11.5, color: '#d8f3ff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+          }}>
+            {hud.lat.toFixed(4)}°, {hud.lon.toFixed(4)}° · {hud.elevM.toLocaleString()} m ·{' '}
+            {hud.nearestPlace} {hud.nearestKm.toFixed(1)} km · screen ≈ {formatDistanceM(hud.viewKm * 1000)}
+            {hud.inProvince ? '' : ` · outside ${D.name}`}
+            {hud.flying ? ` · flying to ${hud.flying}` : ''}
+            {!hud.locked ? ' · free pan' : ''}
+          </div>
+        )}
+        {bar && (
+          <div style={{ marginTop: 6, display: 'flex', justifyContent: 'center' }}>
+            <div style={{ width: `${Math.max(8, bar.fraction * 100)}%`, minWidth: 44 }}>
+              <div style={{
+                height: 5, borderLeft: '2px solid #f5c542', borderRight: '2px solid #f5c542',
+                borderBottom: '2px solid #f5c542',
+              }} />
+              <div style={{ fontSize: 10.5, color: '#ffe9a8', fontWeight: 800 }}>
+                {formatDistanceM(bar.barM)}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {register.length > 0 && (
+        <div style={{
+          position: 'absolute', left: '50%', bottom: 118, transform: 'translateX(-50%)',
+          zIndex: 9, width: 'min(420px, calc(100vw - 170px))', textAlign: 'center',
+        }}>
+          {target && (
+            <div style={{
+              background: 'rgba(6,32,48,0.92)', border: `1px solid ${ACCENT}`,
+              borderRadius: 22, padding: '10px 14px', marginBottom: 8,
+            }}>
+              <div style={{ fontWeight: 900, fontSize: 16 }}>
+                {target.name} <span style={{ color: '#ffe9a8', fontSize: 12 }}>
+                  {target.type} · {target.remOriginal ? 'REM original' : 'official patch'}
+                </span>
+              </div>
+              <div style={{ fontSize: 12, color: '#d8f3ff', marginTop: 2 }}>
+                {target.corporate} · pop {target.pop ? target.pop.toLocaleString() : '—'} ·{' '}
+                {target.lat.toFixed(4)}°, {target.lon.toFixed(4)}°
+                {targetDistM !== null && (
+                  <> · {formatDistanceM(targetDistM)} away · {etaLabel(targetDistM)}</>
+                )}
+              </div>
+              <div style={{
+                display: 'flex', gap: 8, justifyContent: 'center', marginTop: 8, flexWrap: 'wrap',
+              }}>
+                <button type="button" onClick={flyToTarget} style={{
+                  background: '#f5c542', color: '#1a1206', border: 'none', borderRadius: 999,
+                  padding: '8px 18px', fontWeight: 900, cursor: 'pointer',
+                }}>FLY THERE</button>
+                <a href={bcMapSearchUrl(target)} target="_blank" rel="noreferrer" style={{
+                  background: 'rgba(45,212,191,0.18)', color: '#99f6e4', borderRadius: 999,
+                  padding: '8px 14px', fontWeight: 800, textDecoration: 'none', fontSize: 13,
+                }}>MAP SEARCH</a>
+                <button type="button" onClick={clearTarget} style={{
+                  background: 'transparent', color: '#d8f3ff', border: '1px solid rgba(216,243,255,0.5)',
+                  borderRadius: 999, padding: '8px 14px', fontWeight: 800, cursor: 'pointer',
+                }}>CLEAR</button>
+              </div>
+            </div>
+          )}
+          {results.length > 0 && (
+            <div style={{
+              background: 'rgba(6,32,48,0.94)', border: `1px solid ${ACCENT}`,
+              borderRadius: 18, padding: 6, marginBottom: 8, textAlign: 'left',
+            }}>
+              {results.map((entry) => (
+                <button
+                  key={`${entry.name}-${entry.type}`}
+                  type="button"
+                  onClick={() => lockTarget(entry)}
+                  style={{
+                    display: 'flex', justifyContent: 'space-between', width: '100%',
+                    background: 'transparent', border: 'none', color: '#eaf6ff',
+                    padding: '8px 10px', cursor: 'pointer', fontSize: 14, borderRadius: 12,
+                  }}
+                >
+                  <span style={{ fontWeight: 800 }}>{entry.name}</span>
+                  <span style={{ color: entry.remOriginal ? '#ffe9a8' : '#67e8f9', fontSize: 12 }}>
+                    {entry.type} · {entry.remOriginal ? 'REM' : 'patch'}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={`Search ${register.length} municipalities (name or type)…`}
+            aria-label="Search municipalities"
+            style={{
+              width: '100%', boxSizing: 'border-box', borderRadius: 999,
+              border: `1px solid ${ACCENT}`, background: 'rgba(6,32,48,0.92)',
+              color: '#eaf6ff', padding: '11px 18px', fontSize: 15, outline: 'none',
+              textAlign: 'center',
+            }}
+          />
+        </div>
+      )}
+
+      <ControlsCore
+        world={D.slug}
+        accent={ACCENT}
+        viewMode={viewMode}
+        onToggleView={toggleView}
+        onMove={(x, y) => { if (keysRef.current.size === 0) { inputRef.current.x = x; inputRef.current.y = y; } }}
+        onJump={() => { inputRef.current.jump += 1; }}
+        infoTitle={`${D.name} · Layer 0+1 True Size`}
+        info={info}
+        hint="Pinch to zoom province→street · search a municipality · FLY THERE"
+      >
+        <OrbButton accent="#f5c542" ariaLabel="Zoom in" onClick={() => zoomBy(1 / 1.9)}>
+          <OrbLabel>ZOOM+</OrbLabel>
+        </OrbButton>
+        <OrbButton accent="#f5c542" ariaLabel="Zoom out" onClick={() => zoomBy(1.9)}>
+          <OrbLabel>ZOOM−</OrbLabel>
+        </OrbButton>
+        <OrbButton accent="#7dd3fc" ariaLabel="Fit whole province" onClick={fitProvince}>
+          <OrbLabel>FIT BC</OrbLabel>
+        </OrbButton>
+        {hud && !hud.locked && (
+          <OrbButton accent="#fbbf24" ariaLabel="Re-center on character" onClick={recenter}>
+            <OrbLabel>RE-CENTER</OrbLabel>
+          </OrbButton>
+        )}
+        <OrbButton
+          accent={mode === 'fly' ? '#fbbf24' : ACCENT}
+          ariaLabel={mode === 'fly' ? 'Walk mode' : `Fly over ${D.name}`}
+          active={mode === 'fly'}
+          onClick={toggleMode}
+        >
+          <OrbLabel>{mode === 'fly' ? 'WALK' : 'FLY'}</OrbLabel>
+        </OrbButton>
+        <OrbButton accent="#7dd3fc" ariaLabel="Cycle speed multiplier" onClick={cycleSpeed}>
+          <OrbLabel>{`×${speed}`}</OrbLabel>
+        </OrbButton>
+        {D.portals.map((portal) => (
+          <OrbButton
+            key={portal.route}
+            accent={portal.kind === 'elevator' ? '#fbbf24' : '#5eead4'}
+            ariaLabel={`Portal to ${portal.label}`}
+            onClick={() => router.push(portal.route)}
+          >
+            <OrbLabel>{portal.short}</OrbLabel>
+          </OrbButton>
+        ))}
+        <OrbButton accent="#e8a35c" ariaLabel={`Leave ${D.name}`} href="/">
+          <OrbLabel>LEAVE</OrbLabel>
+        </OrbButton>
+      </ControlsCore>
+    </main>
+  );
+}
