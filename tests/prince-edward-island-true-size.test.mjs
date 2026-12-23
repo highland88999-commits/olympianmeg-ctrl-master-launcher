@@ -1,5 +1,5 @@
 // tests/prince-edward-island-true-size.test.mjs — Prince Edward Island true-size stack
-// through l8 (Dec 23 2026, Atlantic layer by layer same as BC).
+// through l9 (Dec 23 2026, Atlantic layer by layer same as BC).
 import assert from 'node:assert';
 import { PRINCE_EDWARD_ISLAND_TRUE_SIZE as D } from '../lib/prince-edward-island/true-size.js';
 import { PRINCE_EDWARD_ISLAND_REGISTER_META as meta } from '../lib/prince-edward-island/register.js';
@@ -50,7 +50,7 @@ ok(D.infoLines.some((l) => /honest none/i.test(l) && /rail/i.test(l)), 'honest-n
 
 // Extra layers 6-10 + airports
 const extraById = Object.fromEntries(D.extraLayers.map((l) => [l.id, l]));
-for (const id of ['crossings', 'utilities', 'built']) {
+for (const id of ['crossings', 'utilities', 'built', 'nature']) {
   const layer = extraById[id];
   ok(layer, id + ' layer present');
   ok(layer.markers.length > 0 && layer.markers.length <= 6500, id + ' markers within scene cap');
@@ -70,4 +70,7 @@ ok(extraById.utilities.markers.some((m) => m.wrap === 'underground-rock'), 'unde
 ok(extraById.built.summary.modelledBuildings > 1000, 'modelled building clusters counted');
 ok(extraById.built.labels.some((l) => /modelled buildings/.test(l.sub)), 'modelled counts labelled');
 
-console.log('prince-edward-island-true-size l8: ' + n + ' checks PASS');
+ok(extraById.nature.summary.picnicSites >= 10, 'picnic sites');
+ok(extraById.nature.markers.some((m) => m.wrap === 'picnic-wood' && m.w === 1.8), 'picnic tables true 1.8 m');
+
+console.log('prince-edward-island-true-size l9: ' + n + ' checks PASS');
