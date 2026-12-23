@@ -1,5 +1,5 @@
 // tests/ab-true-size.test.mjs — Alberta true-size stack
-// through Layer 2 water (Dec 23 2026).
+// through Layer 3 REM placement validation (Dec 23 2026).
 
 import assert from 'node:assert';
 import { AB_TRUE_SIZE as D } from '../lib/alberta/true-size.js';
@@ -23,4 +23,9 @@ ok(D.water.summary.rivers >= 8, 'rivers');
 ok(D.water.summary.waterfalls >= 1, 'waterfalls');
 const lake = D.water.lakes[0];
 ok(D.water.waterAt(lake.lat, lake.lon)?.name === lake.name, 'waterAt lake anchor');
-console.log('ab-true-size layer 1: ' + n + ' checks PASS');
+
+// Layer 3
+ok(D.placementSummary.total === meta.total, 'placement covers register');
+ok(D.placementSummary.inside > meta.total * 0.8, 'most inside bounds');
+ok(D.register.every((e) => e.placement), 'placement attached');
+console.log('ab-true-size layer 2: ' + n + ' checks PASS');
