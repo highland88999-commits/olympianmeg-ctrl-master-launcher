@@ -50,10 +50,14 @@ export default function TrueSizeProvincePage({ data: D }) {
   const [hud, setHud] = useState(null);
   const [query, setQuery] = useState('');
   const [target, setTarget] = useState(null);
+  const [remOpen, setRemOpen] = useState(false);
+  const [remType, setRemType] = useState('All');
   const ACCENT = D.accent;
   const span = trueSpanM(D.bounds);
   const register = D.register || [];
   const results = register.length ? searchBcRegister(query, 8).map(withBcPlacement) : [];
+  const remTypes = ['All', ...new Set(register.map((e) => e.type))];
+  const remList = register.filter((e) => remType === 'All' || e.type === remType);
 
   useEffect(() => { document.title = `${D.name} True Size — Olympus`; }, [D.name]);
   useEffect(() => {
@@ -374,8 +378,15 @@ export default function TrueSizeProvincePage({ data: D }) {
         </p>
       )}
       <p style={{ margin: '6px 0' }}>
-        <strong>Not built yet (next layers):</strong> REM directory connection in-world — the final join, next. ETA is still a
-        straight-line estimate until road routing lands.
+        <strong>REM connected:</strong> Merlin&apos;s Reverse Engineered Maps
+        register lives in-world — tap the REM orb for the full directory
+        (161 municipalities = 115 REM originals + 46 official patches,
+        patches marked cyan), filter by type, tap any entry to
+        target-lock it at its true plotted position, then FLY THERE.
+        Search, route line, distance/ETA preview and RE-CENTER finish
+        the Olympus Map Node pattern on open data — no Google runtime,
+        telemetry or copied keys. ETA is still a straight-line estimate
+        until road routing lands.
       </p>
       <p style={{ margin: '6px 0' }}>
         <strong>Controls:</strong> pinch/scroll zoom, drag look, joystick
@@ -530,6 +541,58 @@ export default function TrueSizeProvincePage({ data: D }) {
         </div>
       )}
 
+
+      {remOpen && register.length > 0 && (
+        <div style={{
+          position: 'absolute', left: '50%', top: 118, transform: 'translateX(-50%)',
+          zIndex: 10, width: 'min(460px, calc(100vw - 36px))',
+          maxHeight: 'calc(100dvh - 300px)', display: 'flex', flexDirection: 'column',
+          background: 'rgba(6,32,48,0.96)', border: `1px solid ${ACCENT}`,
+          borderRadius: 22, padding: 14,
+        }}>
+          <div style={{ fontWeight: 900, fontSize: 16, textAlign: 'center' }}>
+            REM · Reverse Engineered Maps
+          </div>
+          <div style={{ fontSize: 12, color: '#d8f3ff', textAlign: 'center', marginTop: 2 }}>
+            {register.length} municipalities = {D.registerMeta ? D.registerMeta.remCount : 115} REM originals
+            + {D.registerMeta ? D.registerMeta.patchCount : 46} official patches (cyan) · tap to target-lock
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center', margin: '10px 0' }}>
+            {remTypes.map((t) => (
+              <button key={t} type="button" onClick={() => setRemType(t)} style={{
+                background: remType === t ? '#f5c542' : 'rgba(45,212,191,0.16)',
+                color: remType === t ? '#1a1206' : '#99f6e4', border: 'none',
+                borderRadius: 999, padding: '6px 12px', fontWeight: 800, cursor: 'pointer', fontSize: 12,
+              }}>{t}</button>
+            ))}
+          </div>
+          <div style={{ overflowY: 'auto', minHeight: 0 }}>
+            {remList.map((entry) => (
+              <button
+                key={`${entry.name}-${entry.type}`}
+                type="button"
+                onClick={() => { lockTarget(entry); setRemOpen(false); }}
+                style={{
+                  display: 'flex', justifyContent: 'space-between', width: '100%',
+                  background: 'transparent', border: 'none', color: '#eaf6ff',
+                  padding: '8px 10px', cursor: 'pointer', fontSize: 14, borderRadius: 12,
+                }}
+              >
+                <span style={{ fontWeight: 800 }}>{entry.name}</span>
+                <span style={{ color: entry.remOriginal ? '#ffe9a8' : '#67e8f9', fontSize: 12 }}>
+                  {entry.type} · {entry.remOriginal ? 'REM' : 'patch'}
+                </span>
+              </button>
+            ))}
+          </div>
+          <button type="button" onClick={() => setRemOpen(false)} style={{
+            marginTop: 10, background: 'transparent', color: '#d8f3ff',
+            border: '1px solid rgba(216,243,255,0.5)', borderRadius: 999,
+            padding: '8px 14px', fontWeight: 800, cursor: 'pointer',
+          }}>CLOSE REM</button>
+        </div>
+      )}
+
       <ControlsCore
         world={D.slug}
         accent={ACCENT}
@@ -537,7 +600,7 @@ export default function TrueSizeProvincePage({ data: D }) {
         onToggleView={toggleView}
         onMove={(x, y) => { if (keysRef.current.size === 0) { inputRef.current.x = x; inputRef.current.y = y; } }}
         onJump={() => { inputRef.current.jump += 1; }}
-        infoTitle={`${D.name} · Layer 0+1+2+3+4 True Size + Water + Placement + Roads`}
+        infoTitle={`${D.name} · True Size Complete + REM`}
         info={info}
         hint="Pinch to zoom province→street · search a municipality · FLY THERE"
       >
@@ -565,6 +628,9 @@ export default function TrueSizeProvincePage({ data: D }) {
         </OrbButton>
         <OrbButton accent="#7dd3fc" ariaLabel="Cycle speed multiplier" onClick={cycleSpeed}>
           <OrbLabel>{`×${speed}`}</OrbLabel>
+        </OrbButton>
+        <OrbButton accent="#f5c542" ariaLabel="Open REM municipality directory" active={remOpen} onClick={() => setRemOpen(!remOpen)}>
+          <OrbLabel>REM</OrbLabel>
         </OrbButton>
         {D.portals.map((portal) => (
           <OrbButton
