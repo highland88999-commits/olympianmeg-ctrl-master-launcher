@@ -1,5 +1,5 @@
 // tests/mb-true-size.test.mjs — Manitoba true-size stack
-// through Layer 0+1 REM register + true-size terrain (Dec 23 2026).
+// through Layer 2 water (Dec 23 2026).
 
 import assert from 'node:assert';
 import { MB_TRUE_SIZE as D } from '../lib/manitoba/true-size.js';
@@ -16,4 +16,11 @@ const spawn = D.placeByName(D.spawnPlace);
 ok(Math.abs(D.elevationLatLon(spawn.lat, spawn.lon) - spawn.elevM) < 60, 'spawn elevation near researched');
 ok(D.isProvinceLand(spawn.lat, spawn.lon), 'spawn in province');
 ok(D.infoLines.length >= 1, 'honest info lines');
-console.log('mb-true-size layer 0: ' + n + ' checks PASS');
+
+// Layer 2
+ok(D.water.summary.lakes >= 10, 'lakes');
+ok(D.water.summary.rivers >= 8, 'rivers');
+ok(D.water.summary.waterfalls >= 1, 'waterfalls');
+const lake = D.water.lakes[0];
+ok(D.water.waterAt(lake.lat, lake.lon)?.name === lake.name, 'waterAt lake anchor');
+console.log('mb-true-size layer 1: ' + n + ' checks PASS');
