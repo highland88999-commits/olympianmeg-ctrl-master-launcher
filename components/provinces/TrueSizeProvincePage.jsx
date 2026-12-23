@@ -164,7 +164,7 @@ export default function TrueSizeProvincePage({ data: D }) {
   const info = (
     <>
       <p style={{ margin: '6px 0' }}>
-        <strong>{D.name} — Layer 0 + 1 + 2 + 3 + 4 + 5: REM register, water, validated placement, roads, streetlights, rail, stations and trains on true-size terrain.</strong>{' '}
+        <strong>{D.name} — {D.layerHeading}</strong>{' '}
         1 unit = 1 metre, no compression: this province really spans about{' '}
         {Math.round(span.widthM / 1000).toLocaleString()} km east–west by{' '}
         {Math.round(span.heightM / 1000).toLocaleString()} km north–south.
@@ -285,10 +285,22 @@ export default function TrueSizeProvincePage({ data: D }) {
           station. Bridges/tunnels/ferry structures are Layer 6.
         </p>
       )}
+      {D.extraLayers && (
+        <p style={{ margin: '6px 0' }}>
+          <strong>Layer 6 bridges + tunnels + ferries + ports:</strong> real
+          highway structure geometry from BC MOT Road Structures (BMIS,
+          Open Government Licence – BC) — 4,003 open bridges and 362
+          tunnels/underpasses at true places, named bridges with true
+          spans (Lions Gate, Alex Fraser, Port Mann, Pattullo, Kicking
+          Horse…), named road/rail/natural tunnels, 184 port facilities,
+          67 ferry terminals and 39 ferry routes with modelled sailings
+          at true crossing speeds (modelled, not live positions or
+          timetables). Deck/tower detail is representative; structure
+          length and position are the published record.
+        </p>
+      )}
       <p style={{ margin: '6px 0' }}>
-        <strong>Not built yet (next layers):</strong> bridges,
-        buildings, addresses, benches — researched data held, laid
-        onto this true-size ground layer by layer. ETA is still a
+        <strong>Not built yet (next layers):</strong> power grid, buildings, addresses, benches, airports, life — researched data held, laid onto this true-size ground layer by layer. ETA is still a
         straight-line estimate until road routing lands.
       </p>
       <p style={{ margin: '6px 0' }}>

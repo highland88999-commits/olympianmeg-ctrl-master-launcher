@@ -22,6 +22,9 @@
 // OGL-Canada) as true-width asphalt ribbons + centreline symbol at
 // province zoom, route/street labels by band, modelled LED
 // streetlights to BC municipal spacing near towns (never rural).
+// Layers 6+ plug in as extraLayers (markers/lines/labels/movers
+// at true metres, floating origin, priority labels by band):
+// 6 crossings, 7 utilities, 8 built, 9 nature, airports, 10 life.
 // Layer 5 rail + stations + trains: real NRWN track/stations
 // (OGL-Canada) as ballast ribbons with ties/rails wrap, station
 // platforms + labels by type, modelled consists (VIA, Rocky
@@ -474,7 +477,7 @@ export default function TrueSizeTerrainScene({
     scene.add(sunDisc);
 
     // Spawn sign + true-size scale posts (10 m / 100 m / 1 km).
-    const sign = labelSprite(`${D.spawnPlace} · TRUE SIZE`,  D.rail ? '1 unit = 1 metre · Layer 5 rail + stations + trains' : D.roads ? '1 unit = 1 metre · Layer 4 roads + streetlights' : D.water ? '1 unit = 1 metre · Layer 2 water on true terrain' : '1 unit = 1 metre · Layer 1 landmass + terrain');
+    const sign = labelSprite(`${D.spawnPlace} · TRUE SIZE`, D.layerTitle || '1 unit = 1 metre');
     scene.add(sign);
     const postMat = new THREE.MeshLambertMaterial({ map: groundTex, color: 0xf5c542, emissive: 0x8a6414 });
     const posts = [];
@@ -910,6 +913,93 @@ export default function TrueSizeTerrainScene({
       };
     };
 
+
+    // ---- Layers 6+ extraLayers: markers/lines/labels/movers ----
+    const extraGroups = [];
+    const extraLabels = [];
+    const extraMovers = [];
+    for (const layer of D.extraLayers || []) {
+      const group = new THREE.Group();
+      scene.add(group);
+      extraGroups.push(group);
+      const markers = (layer.markers || []).slice(0, 6500);
+      if (markers.length) {
+        const mesh = new THREE.InstancedMesh(
+          new THREE.BoxGeometry(1, 1, 1),
+          new THREE.MeshLambertMaterial({ map: groundTex, emissive: 0x141414 }),
+          markers.length,
+        );
+        mesh.frustumCulled = false;
+        const col = new THREE.Color();
+        markers.forEach((mk, i) => {
+          const m = latLonToMetres(mk.lat, mk.lon, origin);
+          const h = mk.h || 12;
+          const y = Math.max(-400, elevAtM(m.x, m.z)) + (mk.lift || 0) + h / 2;
+          dummy.position.set(m.x, y, m.z);
+          dummy.rotation.set(0, mk.heading || 0, 0);
+          dummy.scale.set(mk.w || 30, h, mk.d || mk.w || 30);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(i, dummy.matrix);
+          mesh.setColorAt(i, col.set(mk.color || layer.color || '#f5c542'));
+        });
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        group.add(mesh);
+      }
+      for (const ln of layer.lines || []) {
+        const pts = ln.points.map(([la, lo]) => {
+          const m = latLonToMetres(la, lo, origin);
+          return [m.x, Math.max(-400, elevAtM(m.x, m.z)) + (ln.lift || 8), m.z];
+        });
+        const arr = [];
+        for (let i = 1; i < pts.length; i++) arr.push(...pts[i - 1], ...pts[i]);
+        if (!arr.length) continue;
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(arr), 3));
+        const seg = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
+          color: ln.color || layer.color || '#f5c542', transparent: true, opacity: ln.opacity ?? 0.85,
+        }));
+        seg.frustumCulled = false;
+        seg.userData.maxAlt = ln.maxAlt || Infinity;
+        group.add(seg);
+        extraLabels.push({ seg });
+      }
+      for (const lb of (layer.labels || []).slice(0, 260)) {
+        const m = latLonToMetres(lb.lat, lb.lon, origin);
+        const sprite = labelSprite(lb.text, lb.sub || '');
+        sprite.userData.extra = {
+          x: m.x, z: m.z, y: Math.max(0, elevAtM(m.x, m.z)) + (lb.lift || 30),
+          priority: lb.priority ?? 50,
+        };
+        group.add(sprite);
+        extraLabels.push({ sprite });
+      }
+      for (const mv of layer.movers || []) {
+        const pts = mv.points.map(([la, lo]) => {
+          const m = latLonToMetres(la, lo, origin);
+          return { x: m.x, z: m.z, y: Math.max(0, elevAtM(m.x, m.z)) + (mv.lift || 6) };
+        });
+        if (pts.length < 2) continue;
+        const cum = [0];
+        for (let i = 1; i < pts.length; i++) {
+          cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+        }
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(mv.w || 20, mv.h || 8, mv.d || 60),
+          new THREE.MeshLambertMaterial({ map: groundTex, color: mv.color || '#ffffff', emissive: 0x222222 }),
+        );
+        mesh.frustumCulled = false;
+        group.add(mesh);
+        const label = mv.label ? labelSprite(mv.label, mv.sub || '') : null;
+        if (label) group.add(label);
+        extraMovers.push({
+          mesh, label, pts, cum, totalM: cum[cum.length - 1],
+          speedMps: ((mv.speedKmh || 40) * 1000) / 3600,
+          phase: (extraMovers.length * 0.211) % 1,
+          maxAlt: mv.maxAlt || 400000,
+        });
+      }
+    }
+
     // Player marker (visible when character is too small to see).
     const playerMarker = new THREE.Mesh(
       new THREE.RingGeometry(0.7, 1, 32),
@@ -1125,6 +1215,51 @@ export default function TrueSizeTerrainScene({
       // at province zoom, yard/spur detail near ground, trains at
       // true speeds on real paths (modelled, not live).
       railGroup.position.set(-player.x, 0, -player.z);
+      for (const g of extraGroups) g.position.set(-player.x, 0, -player.z);
+      const extraLabelW = Math.max(36, Math.min(190000, altM * 0.12));
+      for (const item of extraLabels) {
+        if (item.seg) { item.seg.visible = altM < item.seg.userData.maxAlt; continue; }
+        const r = item.sprite.userData.extra;
+        const distC = Math.hypot(r.x - centre.x, r.z - centre.z);
+        item.sprite.visible = altM > 260
+          && r.priority >= (altM > 700000 ? 92 : altM > 180000 ? 82 : altM > 45000 ? 68 : 0)
+          && distC < waterViewM * 0.9;
+        if (item.sprite.visible) {
+          const w = Math.min(extraLabelW, altM < 16000 ? 520 : extraLabelW);
+          item.sprite.scale.set(w, w * item.sprite.userData.aspect, 1);
+          item.sprite.position.set(r.x, r.y + w * 0.26, r.z);
+        }
+      }
+      for (const mv of extraMovers) {
+        const on = altM < mv.maxAlt;
+        mv.mesh.visible = on;
+        if (mv.label) mv.label.visible = on && altM < 90000;
+        if (!on) continue;
+        const cycleM = Math.max(1, mv.totalM * 2);
+        const wrapped = ((now / 1000) * mv.speedMps + mv.phase * cycleM) % cycleM;
+        const dist = wrapped <= mv.totalM ? wrapped : cycleM - wrapped;
+        const dir = wrapped <= mv.totalM ? 1 : -1;
+        let lo = 0; let hi = mv.cum.length - 1;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (mv.cum[mid] < dist) lo = mid + 1; else hi = mid;
+        }
+        const i = Math.max(1, lo);
+        const segLen = Math.max(1, mv.cum[i] - mv.cum[i - 1]);
+        const t = (dist - mv.cum[i - 1]) / segLen;
+        const a = mv.pts[i - 1]; const b = mv.pts[i];
+        const px = a.x + (b.x - a.x) * t;
+        const pz = a.z + (b.z - a.z) * t;
+        const py = a.y + (b.y - a.y) * t;
+        mv.mesh.position.set(px, py, pz);
+        mv.mesh.rotation.set(0, Math.atan2(b.x - a.x, b.z - a.z) + (dir < 0 ? Math.PI : 0), 0);
+        if (mv.label && mv.label.visible) {
+          const w = Math.min(extraLabelW, 620);
+          mv.label.scale.set(w, w * mv.label.userData.aspect, 1);
+          mv.label.position.set(px, py + w * 0.3, pz);
+        }
+      }
+
       if (railCentreline) railCentreline.visible = altM > 30000;
       for (const mesh of railDetailMeshes) mesh.visible = altM < 90000;
       if (stationPlatforms) stationPlatforms.visible = altM < 160000;
