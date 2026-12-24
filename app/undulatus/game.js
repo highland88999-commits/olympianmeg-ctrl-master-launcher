@@ -16,6 +16,11 @@ export const TUNE = {
   thermalScore: 100,
   stormScoreMult: 2,
   zapPenalty: 0.65,
+  maxHealth: 100, // lightning damage pool — at 0 the swimmer blows up
+  wireDamage: 15, // clipping a power wire
+  boltDamage: 34, // a direct lightning strike (three strikes blow you up)
+  thermalHeal: 12, // golden thermals mend the swimmer
+  pxPerMetre: 10, // world scroll -> honest distance for the leaderboard
   boltTelegraph: 0.7, // seconds of warning before a strike
   boltBandHalf: 46, // half-height of the strike band
   stormDuration: 8,
@@ -24,6 +29,42 @@ export const TUNE = {
 };
 
 const HS_KEY = 'undulatus-best';
+const BOARD_KEY = 'undulatus-distance-board';
+export const BOARD_MAX = 10;
+
+// Furthest-distance leaderboard (per device, honest local board).
+// Entries: { distance (m), score, cause: 'lightning'|'trees', at }.
+export function loadDistanceBoard() {
+  try {
+    const raw = window.localStorage.getItem(BOARD_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list)
+      ? list.filter((e) => e && Number.isFinite(e.distance)).slice(0, BOARD_MAX)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function recordDistance(entry) {
+  const board = loadDistanceBoard();
+  const row = {
+    distance: Math.max(0, Math.floor(entry.distance || 0)),
+    score: Math.max(0, Math.floor(entry.score || 0)),
+    cause: entry.cause === 'lightning' ? 'lightning' : 'trees',
+    at: entry.at || new Date().toISOString(),
+  };
+  board.push(row);
+  board.sort((a, b) => b.distance - a.distance || b.score - a.score);
+  const trimmed = board.slice(0, BOARD_MAX);
+  try {
+    window.localStorage.setItem(BOARD_KEY, JSON.stringify(trimmed));
+  } catch {
+    /* ignore */
+  }
+  const rank = trimmed.indexOf(row);
+  return { board: trimmed, rank: rank >= 0 ? rank + 1 : 0 };
+}
 
 export function loadBest() {
   try {
@@ -82,6 +123,14 @@ export function createGame(w, h) {
     // flow (riding with the ripple)
     flow: 0, // smoothed 0..1
     flowing: false,
+    // health: lightning deals damage; too much and you blow up
+    health: TUNE.maxHealth,
+    maxHealth: TUNE.maxHealth,
+    hits: 0,
+    blownUp: false,
+    overReason: null, // 'lightning' | 'trees'
+    distanceM: 0,
+    boardRank: 0,
     // scoring
     score: 0,
     combo: 0,
@@ -158,6 +207,50 @@ function spawnBolt(s) {
   // Telegraph locks onto the player's CURRENT height — dodge vertically.
   s.bolts.push({ y: s.py, timer: TUNE.boltTelegraph, struck: false, missed: false, flash: 0 });
   s.nextBoltAt = s.runT + 0.55 + Math.random() * 0.5;
+}
+
+// End the run once: best score + furthest-distance board entry.
+function finalizeRun(s, cause) {
+  if (s.phase === 'over') return;
+  s.phase = 'over';
+  s.overReason = cause;
+  s.distanceM = s.worldX / TUNE.pxPerMetre;
+  const finalScore = Math.floor(s.score);
+  s.newBest = finalScore > s.best;
+  if (s.newBest) {
+    s.best = finalScore;
+    saveBest(finalScore);
+    emit(s, 'newBest');
+  }
+  const { rank } = recordDistance({
+    distance: s.distanceM,
+    score: finalScore,
+    cause,
+  });
+  s.boardRank = rank;
+  emit(s, 'over', { cause, distance: Math.floor(s.distanceM), rank });
+}
+
+// Lightning damage. At zero health the swimmer blows up.
+function applyDamage(s, amount, kind) {
+  if (s.phase !== 'playing' || s.blownUp) return;
+  const px = s.w * TUNE.playerScreenXFrac;
+  s.health = Math.max(0, s.health - amount);
+  s.hits += 1;
+  s.combo = 0;
+  s.zapTimer = 1;
+  s.flash = Math.max(s.flash, kind === 'bolt' ? 0.9 : 0.7);
+  addParticles(s, px, s.py, 'zap', kind === 'bolt' ? 22 : 14, 280);
+  emit(s, 'damage', { amount, health: s.health, kind });
+  if (s.health <= 0) {
+    s.blownUp = true;
+    addParticles(s, px, s.py, 'blast', 46, 460);
+    addParticles(s, px, s.py, 'zap', 30, 380);
+    addParticles(s, px, s.py, 'gold', 20, 300);
+    s.flash = 1;
+    emit(s, 'blowup');
+    finalizeRun(s, 'lightning');
+  }
 }
 
 function addParticles(s, x, y, kind, n, spread) {
@@ -245,6 +338,20 @@ export function updateGame(s, input, rawDt) {
   s.speed += (target - s.speed) * Math.min(1, 2.5 * dt);
   s.worldX += s.speed * dt;
   s.px = s.worldX;
+  s.distanceM = s.worldX / TUNE.pxPerMetre;
+  // Hurt swimmer trails sparks — damage you can see.
+  if (s.health < 40 && Math.random() < 0.35 && s.particles.length < 120) {
+    s.particles.push({
+      x: playerScreenX - 10,
+      y: s.py + (Math.random() - 0.5) * 14,
+      vx: -s.speed * 0.4,
+      vy: -30 - Math.random() * 50,
+      life: 0,
+      maxLife: 0.7,
+      kind: 'zap',
+      size: 2 + Math.random() * 2.5,
+    });
+  }
 
   // --- score: distance ---
   const mult = s.stormMode > 0 ? TUNE.stormScoreMult : 1;
@@ -281,13 +388,10 @@ export function updateGame(s, input, rawDt) {
     const sx = px + (wr.wx - s.worldX);
     if (!wr.passed && !wr.zapped && Math.abs(sx - px) < pr + 6) {
       if (s.py < wr.gapTop + 6 || s.py > wr.gapBottom - 6) {
-        // clipped a wire
+        // clipped a wire — lightning damage
         wr.zapped = true;
-        s.combo = 0;
-        s.zapTimer = 1;
-        s.flash = 0.85;
-        addParticles(s, px, s.py, 'zap', 14, 220);
-        emit(s, 'zap');
+        applyDamage(s, TUNE.wireDamage, 'wire');
+        if (s.phase !== 'playing') return;
       } else {
         // clean thread
         wr.passed = true;
@@ -314,6 +418,7 @@ export function updateGame(s, input, rawDt) {
   s.thermals = s.thermals.filter((th) => th.wx > s.worldX - 200);
   if (inThermal && s.slowmo <= 0) {
     s.slowmo = 2.6;
+    s.health = Math.min(s.maxHealth, s.health + TUNE.thermalHeal);
     s.score += TUNE.thermalScore * mult;
     s.thermalGlow = 1;
     addParticles(s, px, s.py, 'gold', 18, 150);
@@ -349,10 +454,9 @@ export function updateGame(s, input, rawDt) {
         b.flash = 1;
         s.flash = Math.max(s.flash, 0.5);
         if (Math.abs(s.py - b.y) < TUNE.boltBandHalf + pr) {
-          s.combo = 0;
-          s.zapTimer = 1;
-          addParticles(s, px, s.py, 'zap', 16, 260);
-          emit(s, 'zap');
+          // direct strike — heavy lightning damage
+          applyDamage(s, TUNE.boltDamage, 'bolt');
+          if (s.phase !== 'playing') return;
         } else {
           b.missed = true;
           emit(s, 'boltDodge');
@@ -389,15 +493,7 @@ export function updateGame(s, input, rawDt) {
   // --- trees: the floor ---
   const floor = treeTop(s.worldX, s.h);
   if (s.py + pr * 0.6 > floor) {
-    s.phase = 'over';
-    const finalScore = Math.floor(s.score);
-    s.newBest = finalScore > s.best;
-    if (s.newBest) {
-      s.best = finalScore;
-      saveBest(finalScore);
-      emit(s, 'newBest');
-    }
-    emit(s, 'over');
+    finalizeRun(s, 'trees');
   }
 
   s.score = Math.max(0, s.score);

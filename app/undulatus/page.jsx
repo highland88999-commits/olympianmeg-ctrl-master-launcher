@@ -1,7 +1,9 @@
 'use client';
 
 // UNDULATUS — ride the rippled cloud sea. Drag to swim, thread the wires,
-// catch the gold thermals, outrun the storm. Don't touch the trees.
+// catch the gold thermals, outrun the storm. Lightning deals damage —
+// too much and you blow up. Furthest distance makes the leaderboard.
+// Every element wears a texture wrap (wraps.js).
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import {
@@ -12,8 +14,48 @@ import {
   pauseGame,
   resumeGame,
   loadBest,
+  loadDistanceBoard,
+  TUNE,
 } from './game.js';
 import { drawGame, invalidateSprites } from './render.js';
+import { UNDULATUS_WRAPS } from './wraps.js';
+
+const PANEL_BG = {
+  backgroundImage: `url(${UNDULATUS_WRAPS.panel})`,
+  backgroundSize: 'cover',
+  backgroundPosition: 'center',
+};
+
+function DistanceBoard({ board, highlightRank }) {
+  if (!board.length) {
+    return (
+      <p className="text-white/70 text-xs mt-2">
+        No flights yet — your furthest distance lands here.
+      </p>
+    );
+  }
+  return (
+    <ol className="mt-3 w-full max-w-xs text-left">
+      {board.map((e, i) => (
+        <li
+          key={i}
+          className={`flex items-center justify-between gap-3 rounded-full px-4 py-1.5 mb-1 text-sm tabular-nums ${
+            highlightRank === i + 1
+              ? 'bg-amber-300/90 text-slate-900 font-black'
+              : 'bg-slate-900/55 text-white/90'
+          }`}
+        >
+          <span className="font-black w-7">#{i + 1}</span>
+          <span className="flex-1 font-bold">{e.distance.toLocaleString()} m</span>
+          <span className="text-xs opacity-80">
+            {e.cause === 'lightning' ? '⚡ blown up' : '🌲 trees'}
+          </span>
+          <span className="text-xs opacity-70">{e.score.toLocaleString()}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
 import { fx, unlockFx, setFxEnabled, isFxEnabled, prefersReducedMotion } from '@/lib/fx';
 
 const BANNER_CLEAR = 'max(3.5rem, calc(env(safe-area-inset-top) + 3rem))';
@@ -40,8 +82,22 @@ export default function UndulatusPage() {
   const hudTimer = useRef(0);
 
   const [phase, setPhase] = useState('menu');
-  const [hud, setHud] = useState({ score: 0, combo: 0, best: 0, storm: false, flow: false });
+  const [hud, setHud] = useState({
+    score: 0,
+    combo: 0,
+    best: 0,
+    storm: false,
+    flow: false,
+    health: TUNE.maxHealth,
+    distance: 0,
+  });
   const [newBest, setNewBest] = useState(false);
+  const [board, setBoard] = useState([]);
+  const [showBoard, setShowBoard] = useState(false);
+  const [overInfo, setOverInfo] = useState({ cause: 'trees', distance: 0, rank: 0 });
+  useEffect(() => {
+    setBoard(loadDistanceBoard());
+  }, []);
   const { muted, toggle: toggleMute } = useSound();
 
   // ---- game lifecycle ----
@@ -95,7 +151,8 @@ export default function UndulatusPage() {
         for (const e of g.events) {
           if (e.type === 'thread') fx.coin();
           else if (e.type === 'thermal') fx.boost();
-          else if (e.type === 'zap') fx.hit();
+          else if (e.type === 'damage') fx.hit();
+          else if (e.type === 'blowup') fx.explosion();
           else if (e.type === 'storm') fx.checkpoint();
           else if (e.type === 'boltWarn') fx.warn();
           else if (e.type === 'boltDodge') fx.coin();
@@ -104,6 +161,12 @@ export default function UndulatusPage() {
             setNewBest(true);
             fx.gameWin();
           } else if (e.type === 'over') {
+            setOverInfo({
+              cause: e.data?.cause || 'trees',
+              distance: e.data?.distance || 0,
+              rank: e.data?.rank || 0,
+            });
+            setBoard(loadDistanceBoard());
             fx.menuClose();
           }
         }
@@ -116,6 +179,8 @@ export default function UndulatusPage() {
             best: g.best,
             storm: false,
             flow: false,
+            health: Math.max(0, Math.round(g.health)),
+            distance: Math.floor(g.distanceM),
           });
         }
       }
@@ -133,12 +198,16 @@ export default function UndulatusPage() {
             best: Math.max(prev.best, g.best),
             storm: g.stormMode > 0,
             flow: g.flowing,
+            health: Math.max(0, Math.round(g.health)),
+            distance: Math.floor(g.distanceM),
           };
           if (
             next.score === prev.score &&
             next.combo === prev.combo &&
             next.storm === prev.storm &&
-            next.flow === prev.flow
+            next.flow === prev.flow &&
+            next.health === prev.health &&
+            next.distance === prev.distance
           )
             return prev;
           return next;
@@ -262,9 +331,36 @@ export default function UndulatusPage() {
                   {hud.score.toLocaleString()}
                 </div>
                 <div className="text-white/80 text-xs font-semibold tracking-widest uppercase mt-0.5">
-                  Best {best.toLocaleString()}
+                  Best {best.toLocaleString()} · {hud.distance.toLocaleString()} m
                   {hud.flow && (
                     <span className="ml-2 text-cyan-100">· riding the ripple</span>
+                  )}
+                </div>
+                {/* health — lightning damage; at zero you blow up */}
+                <div
+                  className="mt-2 w-40 h-4 rounded-full border border-white/40 overflow-hidden"
+                  style={PANEL_BG}
+                  role="meter"
+                  aria-label={`Health ${hud.health} of ${TUNE.maxHealth}`}
+                  aria-valuenow={hud.health}
+                  aria-valuemin={0}
+                  aria-valuemax={TUNE.maxHealth}
+                >
+                  <div
+                    className={`h-full rounded-full transition-all duration-200 ${
+                      hud.health <= TUNE.boltDamage
+                        ? 'bg-red-500/90'
+                        : hud.health <= 60
+                          ? 'bg-amber-400/90'
+                          : 'bg-emerald-400/90'
+                    }`}
+                    style={{ width: `${Math.max(0, Math.min(100, hud.health))}%` }}
+                  />
+                </div>
+                <div className="text-white/85 text-[11px] font-black tracking-widest uppercase mt-1">
+                  ⚡ {hud.health}/{TUNE.maxHealth}
+                  {hud.health <= TUNE.boltDamage && (
+                    <span className="text-red-200"> · one strike blows you up</span>
                   )}
                 </div>
               </div>
@@ -282,6 +378,17 @@ export default function UndulatusPage() {
               </div>
             </div>
           </div>
+          <button
+            onClick={() => {
+              setBoard(loadDistanceBoard());
+              setShowBoard(true);
+            }}
+            aria-label="Furthest distance leaderboard"
+            className="absolute left-4 text-white font-black text-[10px] tracking-widest bg-slate-900/50 border border-white/25 rounded-full w-14 h-14 flex items-center justify-center"
+            style={{ ...PANEL_BG, bottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}
+          >
+            BOARD
+          </button>
           <button
             onClick={toggleMute}
             aria-label={muted ? 'Unmute sound' : 'Mute sound'}
@@ -307,9 +414,20 @@ export default function UndulatusPage() {
           </h1>
           <p className="text-white/90 text-sm mt-4 max-w-xs leading-relaxed">
             Ride the rippled cloud sea. Dive with the waves to go fast, thread
-            the power lines for combos, catch the golden thermals — and stay
-            out of the trees.
+            the power lines for combos, catch the golden thermals to mend —
+            and dodge the lightning. ⚡ A strike deals {TUNE.boltDamage} damage,
+            clipping a wire {TUNE.wireDamage}. At zero health you blow up.
+            Fly furthest to top the board.
           </p>
+          <div
+            className="mt-4 rounded-3xl px-5 py-3 border border-white/25"
+            style={PANEL_BG}
+          >
+            <p className="text-white font-black tracking-[0.25em] uppercase text-xs">
+              🏆 Furthest distance
+            </p>
+            <DistanceBoard board={board.slice(0, 5)} highlightRank={0} />
+          </div>
           <p className="text-white/70 text-xs mt-3">
             Drag to swim · Arrow keys work too
           </p>
@@ -359,8 +477,14 @@ export default function UndulatusPage() {
             Ω
           </div>
           <h2 className="text-white font-black tracking-[0.25em] uppercase text-2xl">
-            Down in the trees
+            {overInfo.cause === 'lightning' ? '💥 Blown up by lightning' : 'Down in the trees'}
           </h2>
+          <p className="text-cyan-100 font-black text-xl tabular-nums mt-2">
+            {overInfo.distance.toLocaleString()} m
+            {overInfo.rank > 0 && (
+              <span className="text-amber-200"> · #{overInfo.rank} furthest</span>
+            )}
+          </p>
           {newBest && (
             <p className="text-amber-200 font-black tracking-[0.25em] uppercase text-sm mt-3 animate-pulse">
               New best!
@@ -372,12 +496,46 @@ export default function UndulatusPage() {
           <p className="text-white/75 text-xs mt-2 tracking-widest uppercase">
             Best {best.toLocaleString()}
           </p>
+          <div
+            className="mt-4 rounded-3xl px-5 py-3 border border-white/25 max-h-[38vh] overflow-y-auto"
+            style={PANEL_BG}
+          >
+            <p className="text-white font-black tracking-[0.25em] uppercase text-xs">
+              🏆 Furthest distance
+            </p>
+            <DistanceBoard board={board} highlightRank={overInfo.rank} />
+          </div>
           <button
             onClick={begin}
-            className="mt-8 bg-white text-slate-900 font-black tracking-[0.2em] uppercase text-sm rounded-full px-10 py-4 shadow-xl active:scale-95 transition-transform"
+            className="mt-6 bg-white text-slate-900 font-black tracking-[0.2em] uppercase text-sm rounded-full px-10 py-4 shadow-xl active:scale-95 transition-transform"
           >
             Swim again
           </button>
+        </div>
+      )}
+      {/* Furthest-distance leaderboard overlay */}
+      {showBoard && (
+        <div
+          className="absolute inset-0 flex flex-col items-center justify-center text-center px-8"
+          style={{ background: 'rgba(20,35,60,0.6)' }}
+          onPointerDown={() => setShowBoard(false)}
+        >
+          <div
+            className="rounded-3xl px-6 py-5 border border-white/25 max-h-[80vh] overflow-y-auto"
+            style={PANEL_BG}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            <p className="text-white font-black tracking-[0.25em] uppercase text-sm">
+              🏆 Furthest distance
+            </p>
+            <DistanceBoard board={board} highlightRank={0} />
+            <button
+              onClick={() => setShowBoard(false)}
+              className="mt-5 bg-white text-slate-900 font-black tracking-[0.2em] uppercase text-xs rounded-full w-16 h-16 shadow-xl active:scale-95 transition-transform"
+            >
+              Close
+            </button>
+          </div>
         </div>
       )}
     </main>
