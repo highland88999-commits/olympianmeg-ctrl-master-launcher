@@ -8,6 +8,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import {
   SLIDE_DISTANCES, SLIDE_THEMES, SLIDE_WRAPS,
   slidePoints, poolCentre, approxLengthM, slideStep, formatRideTime,
+  WATER_FLOW_SPEED_MPS, waterFlowOffsetRate,
 } from '../lib/water-slide/slide.js';
 
 const page = readFileSync(new URL('../app/water-slide/page.jsx', import.meta.url), 'utf8');
@@ -85,4 +86,20 @@ test('page: distance orbs, theme/view/slide orbs, no rectangle controls', () => 
   assert.doesNotMatch(page, /<button/);
   assert.match(page, /requestFullscreen/);
   assert.match(page, /water-slide-best-/);
+});
+
+// Merlin, Dec 24 2026: water graphics move downwards, visibly.
+test('water flow runs downhill at a real, visible speed', () => {
+  assert.equal(WATER_FLOW_SPEED_MPS, 9);
+  // 1207 m Olympus slide, repeat ~302: rate ~2.25 offset/s, and the
+  // pattern speed back-computed from it is exactly 9 m/s downhill.
+  const rate = waterFlowOffsetRate(1207, 302);
+  assert.ok(Math.abs((rate / 302) * 1207 - 9) < 1e-9);
+  assert.ok(rate > 2, 'far faster than the old invisible 0.55/s');
+  assert.equal(waterFlowOffsetRate(0, 10), 0);
+  // Page scrolls offset.x DOWN (pattern toward pool) at that rate,
+  // and the pool surface drifts too.
+  assert.match(page, /waterMat\.map\.offset\.x -= dt \* waterFlowOffsetRate\(curveLen, waterRepeatX\)/);
+  assert.match(page, /poolMat\.map\.offset\.x -=/);
+  assert.match(page, /waterMat\.emissiveMap = waterMat\.map/);
 });

@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import {
   SLIDE_DISTANCES, SLIDE_THEMES, SLIDE_WRAPS,
   slideDistance, slideTheme, slidePoints, poolCentre,
-  approxLengthM, slideStep, formatRideTime,
+  approxLengthM, slideStep, formatRideTime, waterFlowOffsetRate,
 } from '@/lib/water-slide/slide';
 
 const textureCache = new Map();
@@ -173,10 +173,16 @@ export default function WaterSlidePage() {
       wrapMat(th.flume, Math.max(8, Math.round(curveLen / 6)), 2, { roughness: 0.3, metalness: 0.08 })
     );
     scene.add(flume);
-    // Water strip: animated water-flow wrap scrolling downhill.
-    const waterMat = wrapMat(SLIDE_WRAPS.waterFlow, Math.max(10, Math.round(curveLen / 4)), 1, {
-      roughness: 0.12, metalness: 0.25, transparent: true, opacity: 0.82,
+    // Water strip: animated water-flow wrap scrolling DOWNHILL
+    // (Merlin, Dec 24 2026). Emissive copy of the same wrap so the
+    // moving graphics read in shade, not just in sun.
+    const waterRepeatX = Math.max(10, Math.round(curveLen / 4));
+    const waterMat = wrapMat(SLIDE_WRAPS.waterFlow, waterRepeatX, 1, {
+      roughness: 0.12, metalness: 0.25, transparent: true, opacity: 0.9,
     });
+    waterMat.emissive = new THREE.Color('#1d6fb8');
+    waterMat.emissiveIntensity = 0.55;
+    waterMat.emissiveMap = waterMat.map;
     const water = new THREE.Mesh(
       new THREE.TubeGeometry(curve, Math.min(700, Math.round(curveLen * 1.2)), 0.62, 10, false),
       waterMat
@@ -249,9 +255,10 @@ export default function WaterSlidePage() {
     scene.add(sign);
 
     // Splash pool: splash-pool wrap water, flume rim, spray flags.
+    const poolMat = wrapMat(SLIDE_WRAPS.splashPool, 5, 2, { roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.92 });
     const poolMesh = new THREE.Mesh(
       new THREE.CylinderGeometry(11, 11, 1.1, 36),
-      wrapMat(SLIDE_WRAPS.splashPool, 5, 2, { roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.92 })
+      poolMat
     );
     poolMesh.position.set(pool[0], 0.45, pool[2]);
     scene.add(poolMesh);
@@ -338,8 +345,11 @@ export default function WaterSlidePage() {
       last = now;
       const ride = rideRef.current;
 
-      // Water always flows downhill.
-      if (waterMat.map) waterMat.map.offset.x -= dt * 0.55;
+      // Water graphics move downwards, always: pattern runs from
+      // the tower down the flume into the pool at a real 9 m/s.
+      if (waterMat.map) waterMat.map.offset.x -= dt * waterFlowOffsetRate(curveLen, waterRepeatX);
+      // Pool water drifts slowly so the splashdown surface lives too.
+      if (poolMat.map) { poolMat.map.offset.x -= dt * 0.03; poolMat.map.offset.y += dt * 0.012; }
       sky.rotation.y += dt * 0.004;
 
       if (ride.sliding) {
