@@ -1526,7 +1526,13 @@ export default function Atlantis2Scene({ inputRef, flyRef, scaleMode, onHud, com
         const token = await getToken();
         const res = await fetch('/api/atlantis/pods', {
           method: register && token ? 'POST' : 'GET',
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: token
+            ? { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+            : {},
+          // Atlantis 2 is its own world: no room cap here, and
+          // this heartbeat must never occupy an Atlantis seat
+          // (the cap is Atlantis-only, Merlin Dec 24 2026).
+          body: register && token ? JSON.stringify({ world: 'atlantis-2' }) : undefined,
         });
         const data = await res.json().catch(() => null);
         if (disposed) return;

@@ -355,6 +355,30 @@ export default function AtlantisPage() {
               }}>DOCK {hud.doorDistM} m</div>
             </div>
           )}
+          {hud && hud.atlantisFull && (
+            <div role="alert" style={{
+              position: "fixed", inset: 0, zIndex: 60,
+              display: "flex", alignItems: "center", justifyContent: "center",
+              background: "rgba(2,10,20,0.88)", padding: 24, textAlign: "center",
+            }}>
+              <div style={{
+                maxWidth: 420, color: "#d7f4ff",
+                background: "rgba(2,20,34,0.92)",
+                border: "1px solid rgba(0,212,255,0.55)",
+                borderRadius: 24, padding: "28px 24px",
+              }}>
+                <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: 1 }}>ATLANTIS IS FULL</div>
+                <p style={{ fontSize: 14.5, lineHeight: 1.55 }}>
+                  {hud.podCapacity} occupants inside — every border pod is taken.
+                  Atlantis holds one occupant per border pod, so entry waits
+                  for a seat to free. You will be let in automatically.
+                </p>
+                <p style={{ fontSize: 13, color: "#9fdcff" }}>
+                  {hud.podPresent}/{hud.podCapacity} occupants now
+                </p>
+              </div>
+            </div>
+          )}
           {hud && hud.notice && (
             <div role="status" style={{
               position: "absolute", left: "50%", bottom: 118, transform: "translateX(-50%)",
@@ -390,7 +414,12 @@ export default function AtlantisPage() {
                   through to Perfect
                   Storm. Joystick moves true to your view; swipe to look. FLY swims under the
                   hull and over the Aegis Dome — no barriers anywhere. Every surface is
-                  texture-wrapped, mirrored on every edge. ROLL is the full survival cutscene:
+                  texture-wrapped, mirrored on every edge. The whole rim border is filled with
+                  gyro pods — 408 seats on the scaled island (207 outer ring + 201 inner ring,
+                  dock-door gap kept), 4,286 at literal 5 km — and Atlantis is a capped room:
+                  max 408 occupants at once, the border count; when full, entry waits for a
+                  seat to free (Atlantis only — Atlantis 2 is uncapped). ROLL is the full
+                  survival cutscene:
                   everyone on Atlantis is mustered to their assigned pod on the rim racks (one
                   pod per user — claimed on your first Atlantis visit), you sit, black cross
                   seatbelts buckle automatically, the Aegis canopy/dome seals so water never
@@ -408,9 +437,9 @@ export default function AtlantisPage() {
                     <div>{hud.dome}{rolling ? ` · roll ${hud.rollDeg}°/360° · ${hud.rollPhase}${hud.belted ? " · belted" : ""}${hud.rollFirstPerson ? " · first person" : ""}${hud.rollLocal ? " · local simulation" : ""}` : ""}</div>
                     <div>{hud.ais}</div>
                     <div>
-                      Your pod #{hud.podSlot} · {hud.podCount} pod{hud.podCount === 1 ? "" : "s"} on the racks
+                      Your pod #{hud.podSlot} · border filled with {hud.podBorder} pods · {hud.podCount} claimed
                       {hud.podsRegistered
-                        ? ` · ${hud.podPresent} on Atlantis now`
+                        ? ` · ${hud.podPresent}/${hud.podCapacity} occupants in Atlantis now`
                         : " · registry not switched on yet (local pod)"}
                     </div>
                     <div>Dock door {hud.doorDistM} m — follow the compass{hud.doorOpen ? " · door open" : ""}</div>

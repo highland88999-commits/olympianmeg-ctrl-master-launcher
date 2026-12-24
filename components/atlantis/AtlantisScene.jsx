@@ -33,7 +33,8 @@ import * as THREE from 'three';
 import {
   DISTRICTS, RINGS, aegisSeal, benchLayout, buildColliders,
   compassTo, dockDoorSpec, dockSpec, dpsReadout, layoutCity,
-  lodTier, modeSpec, nearestSeat, podLayout, podSlot,
+  ATLANTIS_MAX_OCCUPANTS, lodTier, modeSpec, nearestSeat,
+  podBorderCount, podLayout, podSlot,
   portalPassed, portalSpawn, resolveCollisions, rollAngle,
   rollFirstPersonView, rollPhaseAt, stepBoat, stepPlayer,
   surfaceWrap, waterRingRadii,
@@ -1030,10 +1031,13 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, onHud, comm
     // --- ROLL PODS (Merlin, Dec 22 2026): one assigned pod per
     // user on the rim racks, claimed on first Atlantis visit
     // (actual count + own rank from /api/atlantis/pods).
-    // Instanced shells/seats/canopies/lights for everyone else,
-    // one detailed pod for you with a closing canopy + label.
-    // Until the SQL runs: one honest local pod, labelled as such
-    // in the HUD/notice — never a fake registry.
+    // Dec 24: the whole border is filled with pods — both rim
+    // rings, ground tier, dock gap kept (scaled 408, literal
+    // 4,286) — physical seats whether claimed or not; the HUD
+    // reports claimed/present honestly, empty seats are never
+    // dressed up as users. Instanced low-poly shells/seats/
+    // canopies/lights for the border, one detailed pod for you
+    // with a closing canopy + label.
     const podShellMat = wrapMat('pod-shell', '#2c4a56', '#ffd98a', 'panels', {
       metalness: 0.65, roughness: 0.4, repeat: [3, 3],
     });
@@ -1050,11 +1054,17 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, onHud, comm
     const podSeatBaseGeo = track(new THREE.BoxGeometry(0.98, 0.2, 0.95));
     const podCanopyGeo = track(new THREE.SphereGeometry(1.08, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2));
     const podLightGeo = track(new THREE.TorusGeometry(0.98, 0.07, 8, 28));
+    // Low-poly instanced geometry for the border seats: the
+    // literal border is 4,286 pods, so segment counts stay lean;
+    // your own detailed pod keeps the richer geometry above.
+    const borderShellGeo = track(new THREE.CapsuleGeometry(0.74, 1.15, 3, 8));
+    const borderCanopyGeo = track(new THREE.SphereGeometry(1.08, 12, 7, 0, Math.PI * 2, 0, Math.PI / 2));
+    const borderLightGeo = track(new THREE.TorusGeometry(0.98, 0.07, 5, 16));
     const podGroup = new THREE.Group();
     island.add(podGroup);
     let podMeshes = [];
     let ownPod = null; // { group, canopyPivot, index }
-    const POD_RENDER_CAP = 600;
+    const BORDER_PODS = podBorderCount(scaleMode);
     const localOffset = (pod, ox, oy, oz) => ({
       x: pod.x + Math.cos(pod.heading) * ox + Math.sin(pod.heading) * oz,
       y: pod.y + oy,
@@ -1063,7 +1073,10 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, onHud, comm
     const buildPods = (count, ownIndex) => {
       podMeshes.forEach((m) => { podGroup.remove(m); });
       podMeshes = [];
-      const shown = Math.min(count, POD_RENDER_CAP);
+      // Fill the outline: every border seat renders, claimed or
+      // not. Claimed pods beyond the border (registrations past
+      // the seat count) keep their stacked-tier slots as before.
+      const shown = Math.max(BORDER_PODS, Math.min(count, BORDER_PODS + 600));
       const pods = podLayout(scaleMode, shown).filter((pod) => pod.index !== ownIndex);
       const tiers = new Set(podLayout(scaleMode, shown).map((pod) => pod.tier));
       tiers.forEach((tier) => {
@@ -1080,11 +1093,11 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, onHud, comm
       });
       if (pods.length) {
         const parts = [
-          { geo: podShellGeo, material: podShellMat, off: [0, 1.08, -0.52] },
+          { geo: borderShellGeo, material: podShellMat, off: [0, 1.08, -0.52] },
           { geo: podSeatGeo, material: podSeatMat, off: [0, 1.02, -0.34] },
           { geo: podSeatBaseGeo, material: podSeatMat, off: [0, 0.55, 0.02] },
-          { geo: podCanopyGeo, material: podCanopyMat, off: [0, 0.62, 0.02] },
-          { geo: podLightGeo, material: podLightMat, off: [0, 0.2, 0], flat: true },
+          { geo: borderCanopyGeo, material: podCanopyMat, off: [0, 0.62, 0.02] },
+          { geo: borderLightGeo, material: podLightMat, off: [0, 0.2, 0], flat: true },
         ];
         parts.forEach((part) => {
           const mesh = new THREE.InstancedMesh(part.geo, part.material, pods.length);
@@ -1354,7 +1367,10 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, onHud, comm
     const rollLook = { yaw: 0, pitch: 0 };
     let lastViewMode = 'third';
     const rollFirstPerson = () => !!(rollSeq && viewRef && viewRef.current === 'first');
-    const podState = { count: 1, ownIndex: 0, registered: false, present: 0 };
+    const podState = {
+      count: 1, ownIndex: 0, registered: false, present: 0,
+      capacity: ATLANTIS_MAX_OCCUPANTS, full: false,
+    };
     const seenRollIds = new Set();
     let disposed = false;
     const startRollSequence = (ageSeconds, eventId, local, now) => {
@@ -1396,14 +1412,30 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, onHud, comm
         const token = await getToken();
         const res = await fetch('/api/atlantis/pods', {
           method: register && token ? 'POST' : 'GET',
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: token
+            ? { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+            : {},
+          // Atlantis only: this heartbeat is the room admission
+          // (cap = border pod count). Atlantis 2 tags itself
+          // separately and is never capped or counted here.
+          body: register && token ? JSON.stringify({ world: 'atlantis' }) : undefined,
         });
         const data = await res.json().catch(() => null);
         if (disposed) return;
+        if (res.status === 409 && data && data.full) {
+          // Room full: entry waits. The heartbeat retries every
+          // 30 s, so a freed seat admits us without a reload.
+          podState.full = true;
+          podState.present = data.occupants || podState.present;
+          podState.capacity = data.capacity || ATLANTIS_MAX_OCCUPANTS;
+          say(`Atlantis is full — ${podState.capacity} occupants, every border pod taken. Waiting for a seat to free…`, performance.now());
+          return;
+        }
         if (!res.ok || !data || !data.ok) {
           podState.registered = false;
           return;
         }
+        podState.full = false;
         // Actual pods only: rank + real count from the
         // registry, never the slot number (slots can gap;
         // deriving count from slot drew phantom pods).
@@ -1416,6 +1448,7 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, onHud, comm
         podState.count = count;
         podState.ownIndex = ownIndex;
         podState.present = data.present || 0;
+        podState.capacity = data.capacity || ATLANTIS_MAX_OCCUPANTS;
         podState.registered = true;
         // A roll started by anyone musters everyone here too.
         if (data.activeRoll && !seenRollIds.has(data.activeRoll.id) && !rollSeq) {
@@ -1905,6 +1938,9 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, onHud, comm
           podSlot: podState.ownIndex + 1,
           podCount: podState.count,
           podPresent: podState.present,
+          podBorder: BORDER_PODS,
+          podCapacity: podState.capacity,
+          atlantisFull: podState.full,
           podsRegistered: podState.registered,
           doorDistM: Math.round(compass.distM),
           doorRelDeg: Math.round(compass.relativeDeg),

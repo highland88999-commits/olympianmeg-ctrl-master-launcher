@@ -10,11 +10,11 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import {
-  ATLANTIS_SURFACES, ROLL_PHASES, ROLL_SECONDS, ROLL_TOTAL_SECONDS,
-  aegisSeal, compassTo, dockDoorSpec, dockSpec, domeContains,
-  modeSpec, podLayout, podSlot, rollFirstPersonView, rollPhaseAt,
-  specRows, surfaceWrap,
-  waterRingRadii,
+  ATLANTIS_MAX_OCCUPANTS, ATLANTIS_SURFACES, ROLL_PHASES, ROLL_SECONDS,
+  ROLL_TOTAL_SECONDS, aegisSeal, atlantisRoomAdmission, compassTo,
+  dockDoorSpec, dockSpec, domeContains, modeSpec, podBorderCount,
+  podBorderLayout, podLayout, podSlot, rollFirstPersonView, rollPhaseAt,
+  specRows, surfaceWrap, waterRingRadii,
 } from '../lib/atlantis/city.js';
 
 let n = 0;
@@ -91,7 +91,57 @@ for (const mode of ['scaled', 'literal']) {
 const stacked = podSlot('scaled', 5000);
 ok(stacked.tier > 0 && stacked.y > 0, 'racks stack in tiers as registrations grow');
 ok(podSlot('scaled', 0).index === 0 && podLayout('scaled', 0).length === 0,
-  'no registered users, no pods (honest zero)');
+  'no registered users, no claimed pods (honest zero)');
+
+// --- Border filled + room cap (Merlin, Dec 24 2026).
+{
+  // Whole border = both rim rings, ground tier, dock gap kept.
+  ok(podBorderCount('scaled') === 408,
+    `scaled border = 408 pods (207 outer + 201 inner), got ${podBorderCount('scaled')}`);
+  ok(podBorderCount('literal') === 4286,
+    `literal border = 4,286 pods (2,173 outer + 2,113 inner), got ${podBorderCount('literal')}`);
+  ok(ATLANTIS_MAX_OCCUPANTS === 408 && ATLANTIS_MAX_OCCUPANTS === podBorderCount('scaled'),
+    'room cap = scaled border count (408 occupants at once)');
+  for (const mode of ['scaled', 'literal']) {
+    const border = podBorderLayout(mode);
+    ok(border.length === podBorderCount(mode), `${mode}: border layout fills every seat`);
+    ok(border.every((p) => p.tier === 0), `${mode}: border is the ground-tier outline`);
+    ok(new Set(border.map((p) => p.ring)).size === 2, `${mode}: both rim rings filled`);
+    const keys = new Set(border.map((p) => `${p.x.toFixed(2)},${p.z.toFixed(2)}`));
+    ok(keys.size === border.length, `${mode}: no duplicate border pods`);
+  }
+  const scaled = podBorderLayout('scaled');
+  ok(scaled.filter((p) => p.ring === 0).length === 207, 'scaled outer ring 207');
+  ok(scaled.filter((p) => p.ring === 1).length === 201, 'scaled inner ring 201');
+  // Admission law: seat kept when inside, refused at cap.
+  ok(atlantisRoomAdmission({ occupants: 0, alreadyInside: false }).admitted,
+    'empty room admits');
+  ok(atlantisRoomAdmission({ occupants: 407, alreadyInside: false }).admitted,
+    'last seat admits (407 others + entrant = 408)');
+  const refused = atlantisRoomAdmission({ occupants: 408, alreadyInside: false });
+  ok(!refused.admitted && refused.full && refused.spotsLeft === 0,
+    'full room refuses a new entrant');
+  ok(atlantisRoomAdmission({ occupants: 408, alreadyInside: true }).admitted,
+    'occupant already inside keeps their seat at cap');
+  ok(atlantisRoomAdmission({ occupants: 500, alreadyInside: false }).full,
+    'over-cap count still refuses (never inflates further)');
+  // Wiring: scene fills border, route enforces, Atlantis 2 exempt.
+  ok(scene.includes('podBorderCount(scaleMode)') && scene.includes('BORDER_PODS'),
+    'Atlantis scene fills the whole border with pods');
+  ok(scene.includes("world: 'atlantis'") && scene.includes('atlantisFull'),
+    'Atlantis heartbeat carries room admission + full state');
+  ok(podsRoute.includes('atlantisRoomAdmission') && podsRoute.includes('409'),
+    'pods route refuses entrants past the cap (409 full)');
+  ok(podsRoute.includes("world === 'atlantis-2'") && podsRoute.includes('new Date(0)'),
+    'Atlantis 2 claim never occupies an Atlantis seat');
+  const scene2 = read('components/atlantis2/Atlantis2Scene.jsx');
+  ok(scene2.includes("world: 'atlantis-2'"), 'Atlantis 2 tags its heartbeat (uncapped)');
+  ok(!scene2.includes('atlantisFull'), 'cap overlay is Atlantis-only');
+  ok(page.includes('ATLANTIS IS FULL') && page.includes('408'),
+    'page shows the full-room gate with the count');
+  ok(specRows('scaled').find(([k]) => k === 'Roll pods')[1].includes('408'),
+    'spec rows state the border count + cap');
+}
 
 // --- Roll cutscene timeline.
 ok(ROLL_PHASES.map((p) => p.id).join(',') === 'muster,sit,buckle,seal,roll,unbuckle,resume',
@@ -163,7 +213,7 @@ for (const [name, route] of [['pods', podsRoute], ['roll', rollRoute]]) {
 }
 ok(!podsRoute.includes('.upsert(') && !podsRoute.includes('ignoreDuplicates'),
   'phantom fix: heartbeat never upserts (upserts burn identity slots)');
-ok(podsRoute.includes(".insert({ user_id: auth.user.id, last_seen_at: now })"),
+ok(podsRoute.includes('.insert({') && podsRoute.includes('user_id: auth.user.id,'),
   'phantom fix: claim is a plain insert, once, after checking');
 ok(podsRoute.includes('ownIndex') && podsRoute.includes(".lt('slot', ownSlot)"),
   'phantom fix: API returns rank among real pods, not slot-derived index');
