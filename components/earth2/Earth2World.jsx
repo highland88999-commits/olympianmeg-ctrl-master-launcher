@@ -64,6 +64,7 @@
 // rendered while the fallback was off; see lib/earth2/models.js).
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createCharacterDroneSwarm } from '@/lib/drones/character-drone-swarm-three'; // drones follow the character in world (Dec 23 2026)
 import { EARTH2_MODEL_BY_SLUG, modelDeliveryUrls, fetchEarth2ModelUrls } from '@/lib/earth2/models';
 import { supabase } from '@/lib/supabase';
 import { guardCanvasContext } from '@/lib/scene-context-guard';
@@ -6682,6 +6683,8 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       // (beh: null — the player flees with their own feet, and the
       // machine's prey.beh branches skip null cleanly). Defined here,
       // beside the walker, because it needs the live reference.
+      const droneSwarm = createCharacterDroneSwarm();
+      scene.add(droneSwarm.group); // drones follow the character in world
       const walkerPrey = {
         id: 'walker', isWalker: true, alive: true, state: 'roam',
         entry: { scaleM: 1.8, name: 'you' },
@@ -10694,6 +10697,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           camera.rotation.z += (rng() - 0.5) * shakeAmp * 0.05;
           shakeAmp *= Math.exp(-5 * dt);
         } else shakeAmp = 0;
+        droneSwarm.update(dt, { x: walker.x, y: heightAt(walker.x, walker.z), z: walker.z, yaw: walker.yaw });
         renderer.render(scene, camera);
         // COMPASS (Dec 2): report the pose to the strip, throttled
         // like Mars 2's PoseReporter (0.25 s, ≥2° or ≥2 m) — the

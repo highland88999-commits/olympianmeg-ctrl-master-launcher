@@ -31,6 +31,7 @@ import { Canvas } from '@react-three/fiber';
 import { useSceneContextGuard } from '@/components/SceneContextGuard';
 import OrbButton from '@/components/world/OrbButton';
 import ControlsCore from '@/components/world/ControlsCore';
+import CharacterDroneSwarm from '@/components/drones/CharacterDroneSwarm'; // drones follow the character in world (Dec 23 2026)
 import BladeRunnerCompass from '@/components/blade-runner/BladeRunnerCompass';
 import { BLADE_RUNNER_WORLD_NAME, CITIES, SPAWN, cityByKey, makeCityBuildings, nearestStation } from '@/lib/blade-runner/world';
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
@@ -1434,7 +1435,8 @@ export default function BladeRunnerPage() {
             horseRef={horse.horseRef}
             dropQueueRef={dropQueueRef}
           />
-        </Canvas>
+                <CharacterDroneSwarm anchorRef={playerRef} />
+      </Canvas>
       </div>
       ) : null}
       {entered && insideVault && (

@@ -98,6 +98,7 @@ import {
 import { createKeyInput, attachDragLook } from '@/lib/world/walk-input';
 import { firstConnectedPad, newlyPressedButtons, pressedButtonSet, triggerRisingEdge, triggerValue, GAMEPAD_BUTTONS } from '@/lib/gamepad';
 import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
+import { createCharacterDroneSwarm } from '@/lib/drones/character-drone-swarm-three'; // drones follow the character in world (Dec 23 2026)
 import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { useCombatMode, combatHudProps } from '@/components/combat/useCombatMode';
 import { gaitForSpeed, gaitPhaseRate, horseGaitPose, horseSummonSpot, nextGaitSpeed, GAIT_SPEEDS } from '@/lib/horse/gait';
@@ -1160,6 +1161,8 @@ export default function MiddleEarthPage() {
       }
     } catch { /* no stored return */ }
     const walker = createWalker({ x: spawnOverride ? spawnOverride.x : spawn.x, z: spawnOverride ? spawnOverride.z : spawn.z, yaw: spawnOverride ? spawnOverride.yaw : (spawn.yaw || 0), pitch: 0 });
+    const droneSwarm = createCharacterDroneSwarm();
+    scene.add(droneSwarm.group); // drones follow the character in world
     mePoseRef.current = { podId: pod.id, walker, zone, spawnOverride: !!spawnOverride };
 
     // Sounds (Dec 4, 2026): real recordings through the shared engine.
@@ -2790,7 +2793,8 @@ export default function MiddleEarthPage() {
         lastDecayReport = nowMs;
         reportDecayPosition('/middle-earth', walker.pos.x, walker.pos.z);
       }
-      renderer.render(scene, camera);
+      droneSwarm.update(dt, playerFig ? playerFig.group : walker); // figure feet incl. ground/seat lift
+renderer.render(scene, camera);
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);

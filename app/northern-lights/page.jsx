@@ -30,6 +30,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import * as THREE from 'three';
 import ControlsCore from '@/components/world/ControlsCore';
+import { createCharacterDroneSwarm } from '@/lib/drones/character-drone-swarm-three'; // drones follow the character in world (Dec 23 2026)
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { BackButton } from '@/components/ui';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
@@ -129,6 +130,8 @@ export default function NorthernLightsPage() {
     // Spawn on the lookout deck, facing north toward the aurora,
     // pitched up a little so the ribbons are in the first view.
     const walker = createWalker({ x: 0, z: 8, yaw: 0, pitch: 0.22 });
+    const droneSwarm = createCharacterDroneSwarm();
+    scene.add(droneSwarm.group); // drones follow the character in world
     walkerRef.current = walker;
     if (!keysRef.current) keysRef.current = createKeyInput();
     const keys = keysRef.current;
@@ -182,7 +185,8 @@ export default function NorthernLightsPage() {
       // The sky travels with the walker (unbounded plain): the
       // camera can never walk out of the dome or off the snow.
       if (world.update) world.update(dt, now / 1000, walker.pos);
-      renderer.render(scene, camera);
+      droneSwarm.update(dt, walker);
+renderer.render(scene, camera);
     };
     animate();
 

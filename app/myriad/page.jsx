@@ -90,6 +90,7 @@ import {
 } from '@/components/myriad/MyriadExtras';
 import { createKeyInput, attachDragLook } from '@/lib/world/walk-input';
 import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
+import CharacterDroneSwarm from '@/components/drones/CharacterDroneSwarm'; // drones follow the character in world (Dec 23 2026)
 import BackpackHud from '@/components/backpack/BackpackHud';
 
 const TITLE = 'MYRIAD — 100 Universes';
@@ -1159,6 +1160,7 @@ export default function MyriadPage() {
             <TintedStars seed={universe.seed + 2} count={Math.round(900 * universe.starDensity)} radius={600} palette={universe.palette} size={2.2} />
             <LandingGround site={walkSite} groundColor={universe.palette[0]} accent={universe.palette[2]} />
             <WalkerFigure walkerRef={walkerRef} color={bike.color} />
+            <CharacterDroneSwarm anchorRef={walkerRef} />
             <WalkRig site={walkSite} walkerRef={walkerRef} joyRef={walkJoyRef} keysRef={walkKeysRef} />
           </>
         ) : (

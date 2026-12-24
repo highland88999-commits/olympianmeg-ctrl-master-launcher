@@ -27,6 +27,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Canvas } from '@react-three/fiber';
 import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): bespoke stick deleted
+import CharacterDroneSwarm from '@/components/drones/CharacterDroneSwarm'; // drones follow the character in world (Dec 23 2026)
 import { supabase } from '@/lib/supabase';
 import { useSceneContextGuard } from '@/components/SceneContextGuard';
 import { PrisonScene, createPrisonWalker } from './world3d';
@@ -453,7 +454,8 @@ export default function AresPrison() {
             onExitToHub={handleExitToHub}
             onSelectPrisoner={openReport}
           />
-        </Canvas>
+                <CharacterDroneSwarm anchorRef={walkerRef} />
+      </Canvas>
       </div>
 
       {/* touch controls: left stick walks, right side drag looks */}

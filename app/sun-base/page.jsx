@@ -45,6 +45,7 @@ import { Canvas } from '@react-three/fiber';
 import { supabase } from '@/lib/supabase';
 import SunBaseScene from '@/components/SunBaseScene';
 import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
+import CharacterDroneSwarm from '@/components/drones/CharacterDroneSwarm'; // drones follow the character in world (Dec 23 2026)
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import PortalDestinationPicker, { isPortalPiece } from '@/components/earth2/PortalDestinationPicker';
 import { isFxEnabled, setFxEnabled } from '@/lib/fx';
@@ -487,7 +488,8 @@ export default function SunBasePage() {
               onPickup={pickUp}
               onPortalWalk={portalWalk}
             />
-          </Canvas>
+                  <CharacterDroneSwarm anchorRef={walkerRef} scale={0.2} />
+      </Canvas>
         </div>
       )}
       {!spec && loaded && (

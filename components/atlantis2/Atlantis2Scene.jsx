@@ -44,6 +44,7 @@
 // 3RD returns to the cutscene camera.
 
 import { useEffect, useRef } from 'react';
+import { createCharacterDroneSwarm } from '@/lib/drones/character-drone-swarm-three'; // drones follow the character in world (Dec 23 2026)
 import * as THREE from 'three';
 import {
   DISTRICTS, RINGS, aegisSeal, benchLayout, buildColliders,
@@ -1111,6 +1112,8 @@ export default function Atlantis2Scene({ inputRef, flyRef, scaleMode, onHud, com
       limbs.push(pivot);
     });
     scene.add(char);
+    const droneSwarm = createCharacterDroneSwarm();
+    scene.add(droneSwarm.group); // drones follow the character in world
     // TRAVELLING CHARACTER (Merlin, Dec 21 2026): who you leave
     // Skyscraper as is who you walk Atlantis as — roster GLB at
     // the native figure's footprint; native stands with no pick.
@@ -2075,7 +2078,8 @@ export default function Atlantis2Scene({ inputRef, flyRef, scaleMode, onHud, com
           notice: now < noticeUntil ? notice : '',
         });
       }
-      renderer.render(scene, camera);
+      droneSwarm.update(dt, { x: player.x, y: player.y, z: player.z, yaw: player.heading });
+renderer.render(scene, camera);
     };
     raf = requestAnimationFrame(animate);
 

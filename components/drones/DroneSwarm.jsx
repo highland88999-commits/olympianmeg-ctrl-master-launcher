@@ -1,12 +1,16 @@
 // components/drones/DroneSwarm.jsx — the streaming-drone swarm in 3D
 // (Merlin, Dec 6, 2026).
 //
-// 4 CGI drone cameras hovering ABOVE the walker in the hub, one per
-// angle (Close Up / Wide / High / Monument). The walker in the hub IS
-// the camera (freeroam / bike / glider all move the camera), so the
-// swarm reads state.camera.position live every frame and eases onto
-// its formation slots (lib/drones/drone-agent.js — the pure follow
-// agent, mirrored on lib/dino-companion.js).
+// 4 CGI drone cameras hovering ABOVE the CHARACTER in world space,
+// one per angle (Close Up / Wide / High / Monument) — Merlin, Dec 23
+// 2026: "They should follow the users character, not the user."
+// Hosts anchor the swarm to their character (anchorRef / getPose,
+// pose at the feet; yOffset for eye-height poses) and mount it
+// inside the scene, so the drones live in the world around the
+// character: they turn with the character, lag behind movement,
+// and are occluded by the world like anything else in it. No
+// character anchor = hub legacy: the hub walker body is read from
+// the camera ground position (the hub has no separate avatar).
 //
 // Look (lib/drones/drone-look.js): dark gunmetal sphere, gold omega
 // double-arch inlays, centre lens = glossy black one-way mirror with
@@ -52,6 +56,7 @@ import {
   scrollDroneGold,
 } from '../../lib/drones/drone-look';
 import { texturePath } from '../../lib/textures/catalog';
+import { resolveCharacterPose, characterHeadPose } from '../../lib/drones/character-anchor';
 import { PLANET_SURFACE_EMISSIVE_INTENSITY } from '../../lib/ships/glow';
 
 // Gentle hover bob on top of the agent's formation slot (visual only —
@@ -63,8 +68,9 @@ const DRONE_BOB_SPEED = 1.2;
 // every frame, so the lens always faces the walker.
 function DroneBody({ droneId, active, bodyMat, goldMat, inlayMat, lensMat, onSelect }) {
   const handleTap = (event) => {
+    if (!onSelect) return; // non-hub hosts: never eat a scene tap
     event.stopPropagation();
-    if (onSelect) onSelect(droneId);
+    onSelect(droneId);
   };
   return (
     <group>
@@ -104,7 +110,10 @@ function DroneBody({ droneId, active, bodyMat, goldMat, inlayMat, lensMat, onSel
   );
 }
 
-export default function DroneSwarm({ onDroneSelect, activeAngle }) {
+export default function DroneSwarm({
+  onDroneSelect, activeAngle,
+  anchorRef = null, getPose = null, yOffset = 0, scale = 1, visible = true,
+}) {
   const swarmRef = useRef(null);
   const groupRefs = useRef([]);
   const bodyTexRef = useRef(null);
@@ -246,28 +255,43 @@ export default function DroneSwarm({ onDroneSelect, activeAngle }) {
     return () => { offs.forEach((off) => off()); };
   }, [bodyMat, goldMat, inlayMat, lensMat]);
 
-  // Follow: the hub camera IS the walker — read it live every frame,
-  // ease the swarm onto its formation slots above it, face the lens
-  // at the walker, and scroll the body wrap UP rapidly.
+  // Follow the CHARACTER: resolve the character pose live every
+  // frame, ease the swarm onto its formation slots above the
+  // character, face the lenses at the character's head, and scroll
+  // the body wrap UP rapidly. A host anchor with no character
+  // right now hides the swarm — it never falls back to the user.
   useFrame((state, delta) => {
-    const walkerPos = state.camera.position;
-    if (!swarmRef.current) {
-      swarmRef.current = spawnDroneSwarm({
-        x: walkerPos.x,
-        y: walkerPos.y,
-        z: walkerPos.z,
-      });
+    const hasAnchor = Boolean(anchorRef || getPose);
+    let pose = resolveCharacterPose({ getPose, anchorRef, yOffset });
+    if (!pose && !hasAnchor) {
+      // Hub legacy: no avatar body — the walker is the camera's
+      // ground position, heading from the view direction.
+      const cam = state.camera.position;
+      const dir = state.camera.getWorldDirection(new THREE.Vector3());
+      pose = {
+        x: cam.x, y: cam.y - 1.7, z: cam.z,
+        yaw: Math.atan2(-dir.x, -dir.z),
+      };
     }
-    updateDroneSwarm(swarmRef.current, walkerPos, delta);
+    if (!pose || !visible) {
+      groupRefs.current.forEach((g) => { if (g) g.visible = false; });
+      if (!pose) swarmRef.current = null;
+      return;
+    }
+    if (!swarmRef.current) swarmRef.current = spawnDroneSwarm(pose, scale);
+    updateDroneSwarm(swarmRef.current, pose, delta, scale);
     if (bodyTexRef.current) scrollDroneGold(bodyTexRef.current, delta);
     const elapsed = state.clock.elapsedTime;
+    const head = characterHeadPose(pose);
     for (let i = 0; i < swarmRef.current.length; i++) {
       const group = groupRefs.current[i];
       if (!group) continue;
+      group.visible = true;
       const drone = swarmRef.current[i];
       group.position.set(drone.position.x, drone.position.y, drone.position.z);
-      group.position.y += Math.sin(elapsed * DRONE_BOB_SPEED + i * 1.7) * DRONE_BOB_AMPLITUDE_M;
-      group.lookAt(walkerPos);
+      group.position.y += Math.sin(elapsed * DRONE_BOB_SPEED + i * 1.7) * DRONE_BOB_AMPLITUDE_M * scale;
+      group.scale.setScalar(scale);
+      group.lookAt(head.x, head.y, head.z);
     }
   });
 

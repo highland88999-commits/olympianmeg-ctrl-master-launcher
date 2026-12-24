@@ -1,5 +1,6 @@
 'use client';
 import { useRef, useEffect, useMemo, useState, memo } from 'react';
+import CharacterDroneSwarm from '@/components/drones/CharacterDroneSwarm'; // drones follow the character in world (Dec 23 2026)
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { EffectComposer, Bloom } from '@react-three/postprocessing';
@@ -842,6 +843,20 @@ export default function NexusEngine({
         const was = prevFloorRef.current;
         prevFloorRef.current = currentFloor;
         if (was === 0 && currentFloor !== 0 && animState === 'FREE_ROAM'
+            && playerPos.current.y < -200 && Math.abs(playerPos.current.z) > 28) {
+            // Restored floor (elevator memory across reload,
+            // Merlin Dec 23 2026): the walker still stands at
+            // the ground spawn — stand them at the elevator
+            // arrival pose in the hall instead of clamping
+            // the ground position to the hall edge.
+            const pose = elevatorArrivalPose(currentFloor);
+            playerPos.current.set(pose.player[0], pose.player[1], pose.player[2]);
+            targetEuler.current.set(0, pose.yaw, 0, 'YXZ');
+            currentEuler.current.set(0, pose.yaw, 0, 'YXZ');
+            camTargetRef.current = seedCameraLook(camTargetRef.current, pose.yaw, 0);
+            camCurrentRef.current = seedCameraLook(camCurrentRef.current, pose.yaw, 0);
+            headingRef.current = pose.yaw;
+        } else if (was === 0 && currentFloor !== 0 && animState === 'FREE_ROAM'
             && Math.abs(playerPos.current.x) < 7 && Math.abs(playerPos.current.z) < 7) {
             playerPos.current.set(0, 0, 10);
             targetEuler.current.set(0, 0, 0, 'YXZ');
@@ -2239,6 +2254,9 @@ export default function NexusEngine({
                     <GuidanceArrow />
                 </>
             )}
+
+            {/* Streaming drones follow the character (Dec 23 2026) */}
+            <CharacterDroneSwarm anchorRef={avatarWalkingRef} yOffset={currentFloor === 0 ? -1.6 : 0} />
 
             {/* 🚀 THE THIRD PERSON AVATAR — the wireframe capsule is
                 the native body (Deadpool is gone); the Wave 2

@@ -28,6 +28,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import * as THREE from 'three';
 import ControlsCore from '@/components/world/ControlsCore';
+import { createCharacterDroneSwarm } from '@/lib/drones/character-drone-swarm-three'; // drones follow the character in world (Dec 23 2026)
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { createWalker, stepWalker, applyLook } from '@/lib/world/walk-controls';
@@ -146,6 +147,8 @@ export default function MallExperience({ listings = [] }) {
     worldRef.current = world;
 
     const walker = createWalker({ x: MALL_SPAWN.x, z: MALL_SPAWN.z, yaw: MALL_SPAWN.yaw, pitch: 0 });
+    const droneSwarm = createCharacterDroneSwarm();
+    scene.add(droneSwarm.group); // drones follow the character in world
     walkerRef.current = walker;
     const keys = createKeyInput();
     keys.attach();
@@ -355,7 +358,8 @@ export default function MallExperience({ listings = [] }) {
       // First-person camera: the eye is the walker.
       camera.position.set(w.pos.x, w.pos.y, w.pos.z);
       camera.rotation.set(w.pitch, w.yaw, 0);
-      renderer.render(scene, camera);
+      droneSwarm.update(dt, { x: walker.pos.x, y: walker.pos.y - 2.4, z: walker.pos.z, yaw: walker.yaw }); // pos rides at eye
+renderer.render(scene, camera);
     };
     raf = requestAnimationFrame(frame);
 

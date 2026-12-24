@@ -10,6 +10,7 @@
 // Honest simulation: a labelled what-if, not a forecast.
 
 import { useEffect, useRef } from 'react';
+import { createCharacterDroneSwarm } from '@/lib/drones/character-drone-swarm-three'; // drones follow the character in world (Dec 23 2026)
 import * as THREE from 'three';
 import { guardCanvasContext } from '@/lib/scene-context-guard';
 import { WITHOUT_ZONES, withoutZonePosition, withoutPortals, withoutState, withoutTimeline } from '@/lib/renewal/without-renewal';
@@ -488,6 +489,8 @@ export default function WithoutRenewalScene({ inputRef, lookRef, viewRef, yearRe
     const armL = cyl(character, 0.11, 0.13, 0.8, -0.52, 1.2, 0, suit, 10);
     const armR = cyl(character, 0.11, 0.13, 0.8, 0.52, 1.2, 0, suit, 10);
     scene.add(character);
+    const droneSwarm = createCharacterDroneSwarm();
+    scene.add(droneSwarm.group); // drones follow the character in world
 
     const player = { x: 0, z: 86, yaw: Math.PI, speed: 0 };
     let portalCooldown = 2.5;
@@ -604,7 +607,8 @@ export default function WithoutRenewalScene({ inputRef, lookRef, viewRef, yearRe
           x: Math.round(player.x), z: Math.round(player.z), lookYaw: look.yaw,
         });
       }
-      renderer.render(scene, camera);
+      droneSwarm.update(dt, { x: player.x, y: 0, z: player.z, yaw: player.yaw });
+renderer.render(scene, camera);
     };
     raf = requestAnimationFrame(animate);
 

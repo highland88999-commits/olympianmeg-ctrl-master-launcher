@@ -38,6 +38,7 @@
 // image stand in while either loads.
 
 import { useEffect, useMemo, useRef } from 'react';
+import CharacterDroneSwarm from '@/components/drones/CharacterDroneSwarm'; // drones follow the character in world (Dec 23 2026)
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -618,6 +619,7 @@ export default function LandOfTheDeadScene({ moveRef, jumpRef, hudRef, onRegion,
           carries the user back to the realm they dropped from. */}
       <ReturnPortal onReturn={onReturn} playerRef={playerRef} />
       <LandOfTheDeadRig moveRef={moveRef} jumpRef={jumpRef} hudRef={hudRef} onRegion={onRegion} playerRef={playerRef} poseRef={poseRef} />
+          <CharacterDroneSwarm anchorRef={playerRef} />
     </Canvas>
   );
 }

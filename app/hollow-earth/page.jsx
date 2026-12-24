@@ -103,6 +103,7 @@ import { buildSpeeder } from '../../lib/jupiter2/meshes';
 import { createKeyInput, attachDragLook } from '@/lib/world/walk-input';
 import { firstConnectedPad, newlyPressedButtons, pressedButtonSet, triggerRisingEdge, triggerValue, GAMEPAD_BUTTONS } from '@/lib/gamepad';
 import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
+import { createCharacterDroneSwarm } from '@/lib/drones/character-drone-swarm-three'; // drones follow the character in world (Dec 23 2026)
 import { createTravellingEmbodiment } from '@/lib/characters/travelling-embodiment';
 import CharacterPicker from '@/components/characters/CharacterPicker';
 import { getEmbodiment } from '@/lib/characters/embodiment';
@@ -627,6 +628,8 @@ export default function HollowEarthPage() {
 
     const start = DATA.entrySpawn(progress);
     const walker = createWalker({ x: start.x, z: start.z, yaw: Math.PI, pitch: 0 });
+    const droneSwarm = createCharacterDroneSwarm();
+    scene.add(droneSwarm.group); // drones follow the character in world
     walkerRef.current = walker;
     const hunter = createHunterState(); // kills + secondaries only — no HP/shield pool
     hunter.kills = campaign.kills;
@@ -1893,7 +1896,8 @@ export default function HollowEarthPage() {
         else fx.mesh.scale.set(s, s, s);
       }
       renderer.setSize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight, false);
-      renderer.render(scene, camera);
+      droneSwarm.update(dt, heroFig); // world-space hero; walker.pos is deck coords
+renderer.render(scene, camera);
     }
     tick();
 

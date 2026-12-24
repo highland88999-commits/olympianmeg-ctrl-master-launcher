@@ -73,6 +73,7 @@ import { getBackpackRecord, updateBackpack, useBackpack } from '@/lib/backpack/s
 import BackpackHud from '@/components/backpack/BackpackHud';
 import OrbButton from '@/components/world/OrbButton';
 import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): bespoke stick deleted
+import CharacterDroneSwarm from '@/components/drones/CharacterDroneSwarm'; // drones follow the character in world (Dec 23 2026)
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { FloorDropFallOverlay, useFloorDrop } from '@/components/world/FloorDrop';
 import { createPresenceClient } from '@/lib/presence';
@@ -1313,7 +1314,8 @@ export default function NetherRealmPage() {
             chainFx={chainFx}
             onMedusaMove={onMedusaMove}
           />
-        </Canvas>
+                <CharacterDroneSwarm anchorRef={playerRef} />
+      </Canvas>
       </div>
 
       {/* touch controls: left stick walks, right side drag looks */}

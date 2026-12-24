@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef } from 'react';
+import CharacterDroneSwarm from '@/components/drones/CharacterDroneSwarm'; // drones follow the character in world (Dec 23 2026)
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useGrappleHost } from '@/components/world/useGrappleHost';
@@ -121,5 +122,10 @@ export default function WalkMode({ view, inputRef, orbitCamera, spawnOverride })
     camera.rotation.set(inp.pitch, inp.yaw, 0);
   });
 
-  return null;
+  return (
+    <CharacterDroneSwarm getPose={() => {
+      const inp = inputRef.current;
+      return inp && inp.pos ? { x: inp.pos.x, y: grappleYRef.current, z: inp.pos.z, yaw: inp.yaw } : null;
+    }} />
+  );
 }

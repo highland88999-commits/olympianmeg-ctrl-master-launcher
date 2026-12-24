@@ -20,6 +20,7 @@ import { useRealmInfoFade } from '@/components/useRealmInfoFade';
 import { RealmLifeLine } from '@/components/RealmLifeLine';
 import OrbButton from '@/components/world/OrbButton';
 import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): bespoke stick deleted
+import CharacterDroneSwarm from '@/components/drones/CharacterDroneSwarm'; // drones follow the character in world (Dec 23 2026)
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { FloorDropFallOverlay, useFloorDrop } from '@/components/world/FloorDrop';
 import { OrunScene } from './world3d';
@@ -207,7 +208,8 @@ export default function OrunPage() {
             onRegion={onRegion}
             reduced={reduced}
           />
-        </Canvas>
+                <CharacterDroneSwarm anchorRef={playerRef} />
+      </Canvas>
       </div>
 
       {/* touch controls: left stick walks, right side drag looks */}

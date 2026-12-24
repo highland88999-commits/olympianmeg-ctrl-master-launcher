@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import CharacterDroneSwarm from '@/components/drones/CharacterDroneSwarm'; // drones follow the character in world (Dec 23 2026)
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, Html } from '@react-three/drei';
 import * as THREE from 'three';
@@ -2323,6 +2324,7 @@ export default function Jupiter2Scene({
           onRideChange={onRideChange} onLever={onLever} jumpRef={jumpRef}
           orbs={orbsUi} blasterRef={blasterRef} sound={sound} dropQueueRef={dropQueueRef}
         />
+              <CharacterDroneSwarm anchorRef={walkerRef} />
       </Canvas>
       {!ready && (
         <div style={{

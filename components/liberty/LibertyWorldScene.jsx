@@ -6,6 +6,7 @@
 // shared day/night law, plus markers only while INFO is open
 // (page owns that gate; this scene only projects + raycasts).
 import { useEffect, useRef } from 'react';
+import { createCharacterDroneSwarm } from '@/lib/drones/character-drone-swarm-three'; // drones follow the character in world (Dec 23 2026)
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { guardCanvasContext } from '@/lib/scene-context-guard';
@@ -487,6 +488,8 @@ export default function LibertyWorldScene({ inputRef, horseRef, stateRef }) {
 
     const colliders = allColliders();
     const player = { x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw };
+    const droneSwarm = createCharacterDroneSwarm();
+    scene.add(droneSwarm.group); // drones follow the character in world
     let boat = createBoatState();
     let lookOffset = 0;
     let lookPitch = 0.32;
@@ -733,7 +736,8 @@ export default function LibertyWorldScene({ inputRef, horseRef, stateRef }) {
         && Math.hypot(player.x - PARK.centre.x, player.z - PARK.centre.z) < 125;
       state.ui.onLand = onLand(player.x, player.z);
 
-      renderer.render(scene, camera);
+      droneSwarm.update(dt, { x: player.x, y: 0, z: player.z, yaw: player.yaw });
+renderer.render(scene, camera);
     };
     raf = requestAnimationFrame(frame);
 

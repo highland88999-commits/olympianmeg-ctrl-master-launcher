@@ -23,6 +23,7 @@
 // -centrepiece/-border.jpg (public/textures/god-planets).
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import CharacterDroneSwarm from '@/components/drones/CharacterDroneSwarm'; // drones follow the character in world (Dec 23 2026)
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Text } from '@react-three/drei';
 import * as THREE from 'three';
@@ -659,7 +660,8 @@ export default function GodRealmPage({ god }) {
               posterHostRef={posterHostRef}
               horseRef={horse.horseRef}
             />
-          </Canvas>
+                  <CharacterDroneSwarm anchorRef={playerRef} />
+      </Canvas>
         </div>
 
         {touchUI && !entering && (

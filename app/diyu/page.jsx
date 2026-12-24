@@ -30,6 +30,7 @@ import {
 import { REBIRTH_DESTINATION } from '@/lib/afterlife/rebirth';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): bespoke stick deleted
+import CharacterDroneSwarm from '@/components/drones/CharacterDroneSwarm'; // drones follow the character in world (Dec 23 2026)
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { FloorDropFallOverlay, useFloorDrop } from '@/components/world/FloorDrop';
 
@@ -266,7 +267,8 @@ export default function DiyuPage() {
             onRegion={onRegion}
             reduced={reduced}
           />
-        </Canvas>
+                <CharacterDroneSwarm anchorRef={playerRef} />
+      </Canvas>
       </div>
 
       {/* touch controls: left stick walks, right side drag looks */}

@@ -29,6 +29,7 @@ import { BackButton } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { guardCanvasContext } from '@/lib/scene-context-guard';
 import ControlsCore from '@/components/world/ControlsCore';
+import { createCharacterDroneSwarm } from '@/lib/drones/character-drone-swarm-three'; // drones follow the character in world (Dec 23 2026)
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { createWalker, stepWalker, applyLook, WALK_EYE } from '@/lib/world/walk-controls';
@@ -244,6 +245,8 @@ export default function GreetingGlobesPage() {
       }
 
       const walker = createWalker({ x: LANDING.x, z: LANDING.z, yaw: LANDING.yaw, pitch: 0 });
+      const droneSwarm = createCharacterDroneSwarm();
+      scene.add(droneSwarm.group); // drones follow the character in world
       engineRef.current.walker = walker;
       // A hosted share link lands the viewer standing in front of
       // that globe, facing it — a bad link just spawns normally.
@@ -357,7 +360,8 @@ export default function GreetingGlobesPage() {
           loadPhoto(photoQueue.shift());
         }
 
-        renderer.render(scene, camera);
+        droneSwarm.update(dt, walker);
+renderer.render(scene, camera);
       };
       animate();
 

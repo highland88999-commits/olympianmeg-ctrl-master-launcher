@@ -33,6 +33,7 @@ import { useRealmInfoFade } from '@/components/useRealmInfoFade';
 import { RealmLifeLine } from '@/components/RealmLifeLine';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): bespoke stick deleted
+import CharacterDroneSwarm from '@/components/drones/CharacterDroneSwarm'; // drones follow the character in world (Dec 23 2026)
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { GhostRiderScene } from './world3d';
 import {
@@ -769,7 +770,8 @@ export default function GhostRiderPage() {
             foes={foes}
             chainFx={chainFx}
           />
-        </Canvas>
+                <CharacterDroneSwarm anchorRef={playerRef} />
+      </Canvas>
       </div>
 
       {/* touch controls: left stick walks, right side drag looks */}

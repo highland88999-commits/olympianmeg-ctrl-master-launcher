@@ -24,6 +24,7 @@
 // it in useFrame and mirrors a HUD snapshot up at ~4 Hz via onHud.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import CharacterDroneSwarm from '@/components/drones/CharacterDroneSwarm'; // drones follow the character in world (Dec 23 2026)
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { LOOK_RAD_PER_PX, lookPitchStep } from '@/lib/blade-runner/look';
@@ -2086,6 +2087,7 @@ export default function PerfectStormScene({ gameRef, playerRef, inputRef, onHud,
       <RouteMarkers gameRef={gameRef} peersRef={peersRef} markerRefs={markerRefs} />
       <Mosasaurus gameRef={gameRef} mosaRef={mosaRef} />
       <TownWalker walkerRef={walkerRef} />
+      <CharacterDroneSwarm yOffset={-1.8} getPose={() => (walkerRef.current && walkerRef.current.visible ? walkerRef.current : null)} />
       <Swimmer swimRef={swimRef} />
       <SprayAndRain gameRef={gameRef} />
       <RogueWall rogueRef={rogueRef} />

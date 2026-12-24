@@ -14,6 +14,7 @@
 // lenses/globes/sign glow, lettering, zebra, steam, flame, heads,
 // map. Instance tint is white wherever the wrap carries colour.
 import { useEffect, useRef } from 'react';
+import { createCharacterDroneSwarm } from '@/lib/drones/character-drone-swarm-three'; // drones follow the character in world (Dec 23 2026)
 import * as THREE from 'three';
 import {
   CENTRAL_PARK, ELLIS_POS, FERRY_ROUTE, GOVERNORS_POS, LIBERTY_POS,
@@ -1081,6 +1082,8 @@ export default function NycScene({ inputRef, modeRef, viewRef, combatRef, regist
     const handleMesh = new THREE.Mesh(boxGeo, glowMat); handleMesh.scale.set(0.06, 0.07, 0.3); handleMesh.position.set(-0.06, 0.28, -0.95); doorPivot.add(handleMesh);
     // Character figure: visible third-person walker + cutscene actor.
     const charFig = new THREE.Group(); charFig.visible = false; world.add(charFig);
+    const droneSwarm = createCharacterDroneSwarm();
+    world.add(droneSwarm.group); // drones follow the character in world
     const charBody = new THREE.Mesh(capsuleGeo, W['nyc-player-character-outfit']);
     charBody.scale.set(0.62, 1.05, 0.62); charBody.position.y = 0.95; charFig.add(charBody);
     const charHead = new THREE.Mesh(sphereGeo, new THREE.MeshLambertMaterial({ color: 0xd8b898 }));
@@ -1647,7 +1650,8 @@ export default function NycScene({ inputRef, modeRef, viewRef, combatRef, regist
         hidden: !charFig.visible, dt, now: now / 1000,
       })) charFig.visible = false;
       syncContactHoleMeshes(THREE, contactHoleGroup, globalContactHoles, { realm: 'new-york-city' });
-      renderer.render(scene, camera);
+      droneSwarm.update(dt, { x: player.x, y: player.y - 1.7, z: player.z, yaw: player.yaw }); // character feet, not stale charFig
+renderer.render(scene, camera);
 
       if (now - diagAt > 300) {
         diagAt = now;

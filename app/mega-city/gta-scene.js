@@ -2,6 +2,7 @@
 // Ties together: city gen, player, vehicles, wanted, missions, HUD, day/night.
 
 import * as THREE from 'three';
+import { createCharacterDroneSwarm } from '@/lib/drones/character-drone-swarm-three'; // drones follow the character in world (Dec 23 2026)
 import { guardCanvasContext } from '../../lib/scene-context-guard.js';
 import { generateCity, createGroundTexture, buildStreetlights, SUBWAY_STATIONS, DISTRICTS_3D } from './city.js';
 import {
@@ -429,6 +430,8 @@ export function createGTAScene(canvas, opts = {}) {
   );
   playerMesh.castShadow = true;
   scene.add(playerMesh);
+  const droneSwarm = createCharacterDroneSwarm();
+  scene.add(droneSwarm.group); // drones follow the character in world
   const horseFig = buildHorseFigure(THREE);
   scene.add(horseFig);
 
@@ -930,7 +933,8 @@ export function createGTAScene(canvas, opts = {}) {
     if (ringRes.built > 0 || ringRes.dropped > 0) rebuildColliders();
     skyGroup.position.set(player.x, 0, player.z);
 
-    renderer.render(scene, camera);
+    droneSwarm.update(dt, player.inVehicle ? null : { x: player.x, y: 0, z: player.z, yaw: player.heading });
+renderer.render(scene, camera);
 
     // HUD sync via event
     onEvent({

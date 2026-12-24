@@ -3,6 +3,7 @@
 // Keeps Matrix Brain time system (day/night synced to simulated time).
 
 import * as THREE from 'three';
+import { createCharacterDroneSwarm } from '@/lib/drones/character-drone-swarm-three'; // drones follow the character in world (Dec 23 2026)
 import { guardCanvasContext } from '../../lib/scene-context-guard.js';
 import { generateTown, createTownGroundTexture, createShopSignTexture, buildTownTrees, TRUMAN_POIS } from './town.js';
 import {
@@ -570,6 +571,8 @@ export function createTrumanGTAScene(canvas, opts = {}) {
     playerMesh.material.emissive = new THREE.Color(0x14532d);
   }
   scene.add(playerMesh);
+  const droneSwarm = createCharacterDroneSwarm();
+  scene.add(droneSwarm.group); // drones follow the character in world
   // No extra real light (scene light pin): rim read comes from
   // capsule emissive + the hemisphere floor below.
 
@@ -977,7 +980,8 @@ export function createTrumanGTAScene(canvas, opts = {}) {
     if (ringRes.built > 0 || ringRes.dropped > 0) rebuildColliders();
     skyGroup.position.set(player.x, 0, player.z);
 
-    renderer.render(scene, camera);
+    droneSwarm.update(dt, player.inVehicle ? null : { x: player.x, y: 0, z: player.z, yaw: player.heading });
+renderer.render(scene, camera);
 
     onEvent({
       type: 'hud',

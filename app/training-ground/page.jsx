@@ -24,6 +24,7 @@ import * as THREE from 'three';
 import { createWalker, stepWalker, applyLook, walkerCamera } from '@/lib/world/walk-controls';
 import { createKeyInput, attachDragLook } from '@/lib/world/walk-input';
 import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
+import { createCharacterDroneSwarm } from '@/lib/drones/character-drone-swarm-three'; // drones follow the character in world (Dec 23 2026)
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { loadCampaign } from '../middle-earth/campaign.js';
@@ -104,6 +105,8 @@ export default function TrainingGroundPage() {
     })();
 
     const walker = createWalker({ x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw });
+    const droneSwarm = createCharacterDroneSwarm();
+    scene.add(droneSwarm.group); // drones follow the character in world
     walkerRef.current = walker;
     const joy = joyRef.current;
     const keys = createKeyInput();
@@ -406,7 +409,8 @@ export default function TrainingGroundPage() {
       camera.rotation.order = 'YXZ';
       camera.rotation.y = walker.yaw;
       camera.rotation.x = walker.pitch;
-      renderer.render(scene, camera);
+      droneSwarm.update(dt, walker);
+renderer.render(scene, camera);
       hudAcc += dt;
       if (hudAcc >= 0.5) { hudAcc = 0; syncHud(); }
     };

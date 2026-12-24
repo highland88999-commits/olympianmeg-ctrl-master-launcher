@@ -20,6 +20,7 @@
 // Default off: the Without cities render exactly as before.
 
 import { useEffect, useRef } from 'react';
+import { createCharacterDroneSwarm } from '@/lib/drones/character-drone-swarm-three'; // drones follow the character in world (Dec 23 2026)
 import * as THREE from 'three';
 import { guardCanvasContext } from '@/lib/scene-context-guard';
 import { cityPortals, cityState, cityTimeline } from '@/lib/renewal/city-without';
@@ -1187,6 +1188,8 @@ export default function CityWithoutScene({ city, clean = false, inputRef, lookRe
     const armL = cyl(character, 0.11, 0.13, 0.8, -0.52, 1.2, 0, suit, 10);
     const armR = cyl(character, 0.11, 0.13, 0.8, 0.52, 1.2, 0, suit, 10);
     scene.add(character);
+    const droneSwarm = createCharacterDroneSwarm();
+    scene.add(droneSwarm.group); // drones follow the character in world
 
     const player = { x: city.spawn.x, z: city.spawn.z, yaw: Math.PI, speed: 0 };
     playerRef.current = player;
@@ -1304,7 +1307,8 @@ export default function CityWithoutScene({ city, clean = false, inputRef, lookRe
           x: Math.round(player.x), z: Math.round(player.z), lookYaw: look.yaw,
         });
       }
-      renderer.render(scene, camera);
+      droneSwarm.update(dt, { x: player.x, y: 0, z: player.z, yaw: player.yaw });
+renderer.render(scene, camera);
     };
     raf = requestAnimationFrame(animate);
 

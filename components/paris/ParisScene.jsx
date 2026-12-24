@@ -12,6 +12,7 @@
 // verified; every surface is wired by catalog path
 // (PARIS_DELIVERED_WRAPS) so returned art drops in.
 import { useEffect, useRef } from 'react';
+import { createCharacterDroneSwarm } from '@/lib/drones/character-drone-swarm-three'; // drones follow the character in world (Dec 23 2026)
 import * as THREE from 'three';
 import {
   BOULEVARDS, CATACOMBS_ENTRANCE, CATACOMBS_EXIT, CATACOMBS_FLOOR_Y,
@@ -1592,6 +1593,8 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
     const handleMesh = new THREE.Mesh(boxGeo, glowMat);
     handleMesh.scale.set(0.06, 0.07, 0.3); handleMesh.position.set(-0.06, 0.28, -0.95); doorPivot.add(handleMesh);
     const charFig = new THREE.Group(); charFig.visible = false; world.add(charFig);
+    const droneSwarm = createCharacterDroneSwarm();
+    world.add(droneSwarm.group); // drones follow the character in world
     const charBody = new THREE.Mesh(capsuleGeo,
       new THREE.MeshLambertMaterial({ color: 0x3a4a6a, transparent: true, opacity: 0.62 }));
     charBody.scale.set(0.62, 1.05, 0.62); charBody.position.y = 0.95; charFig.add(charBody);
@@ -2119,7 +2122,8 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
         hidden: !charFig.visible, dt, now: now / 1000,
       })) charFig.visible = false;
       syncContactHoleMeshes(THREE, contactHoleGroup, globalContactHoles, { realm: 'paris' });
-      renderer.render(scene, camera);
+      droneSwarm.update(dt, { x: player.x, y: player.y - 1.7, z: player.z, yaw: player.yaw }); // character feet, not cutscene charFig
+renderer.render(scene, camera);
 
       if (now - diagAt > 300) {
         diagAt = now;

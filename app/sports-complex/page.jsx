@@ -41,6 +41,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useRouter } from 'next/navigation';
 import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
+import { createCharacterDroneSwarm } from '@/lib/drones/character-drone-swarm-three'; // drones follow the character in world (Dec 23 2026)
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { useRadio } from '@/components/radio/RadioProvider';
@@ -314,6 +315,8 @@ export default function SportsComplexPage() {
     // primitives the training ground uses; no per-world control copy).
     // Spawn: the south end of the stone path, facing the podium.
     const walker = createWalker({ x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw });
+    const droneSwarm = createCharacterDroneSwarm();
+    scene.add(droneSwarm.group); // drones follow the character in world
     walkerRef.current = walker;
     const joy = joyRef.current;
     const keys = createKeyInput();
@@ -1095,7 +1098,8 @@ export default function SportsComplexPage() {
         const banner = scene.userData['banner' + i];
         if (banner && banner.userData.tick) banner.userData.tick(t);
       }
-      renderer.render(scene, camera);
+      droneSwarm.update(dt, walker);
+renderer.render(scene, camera);
     };
     raf = requestAnimationFrame(frame);
 

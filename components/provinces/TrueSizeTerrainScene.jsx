@@ -41,6 +41,7 @@
 // water texture with sun glint. Later layers build on this.
 
 import { useEffect, useRef } from 'react';
+import { createCharacterDroneSwarm } from '@/lib/drones/character-drone-swarm-three'; // drones follow the character in world (Dec 23 2026)
 import * as THREE from 'three';
 import { guardCanvasContext } from '@/lib/scene-context-guard';
 import {
@@ -1275,6 +1276,8 @@ export default function TrueSizeTerrainScene({
     const armL = limb(skinMat, -0.31, 1.42, 0.62, 0.12);
     const armR = limb(skinMat, 0.31, 1.42, 0.62, 0.12);
     scene.add(character);
+    const droneSwarm = createCharacterDroneSwarm();
+    scene.add(droneSwarm.group); // drones follow the character in world
 
     const resize = () => {
       const w = mount.clientWidth || window.innerWidth;
@@ -1744,7 +1747,8 @@ export default function TrueSizeTerrainScene({
           rail: D.rail ? D.rail.nearestStation(here.lat, here.lon) : null,
         });
       }
-      renderer.render(scene, camera);
+      droneSwarm.update(dt, character);
+renderer.render(scene, camera);
     };
     raf = requestAnimationFrame(animate);
 

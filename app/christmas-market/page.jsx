@@ -22,6 +22,7 @@ import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import * as THREE from 'three';
 import ControlsCore from '@/components/world/ControlsCore';
+import { createCharacterDroneSwarm } from '@/lib/drones/character-drone-swarm-three'; // drones follow the character in world (Dec 23 2026)
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { BackButton } from '@/components/ui';
 import { createWalker, stepWalker, applyLook, walkerCamera } from '@/lib/world/walk-controls';
@@ -62,6 +63,8 @@ export default function ChristmasMarketPage() {
     const world = buildChristmasMarketWorld(THREE, scene);
     // Spawn at the market entrance, facing the big tree in the middle.
     const walker = createWalker({ x: 0, z: 30, yaw: 0, pitch: 0 });
+    const droneSwarm = createCharacterDroneSwarm();
+    scene.add(droneSwarm.group); // drones follow the character in world
     walkerRef.current = walker;
     if (!keysRef.current) keysRef.current = createKeyInput();
     const keys = keysRef.current;
@@ -94,7 +97,8 @@ export default function ChristmasMarketPage() {
       }
       if (world.snow) world.snow.update(dt, now / 1000);
       if (world.update) world.update(dt, now / 1000);
-      renderer.render(scene, camera);
+      droneSwarm.update(dt, walker);
+renderer.render(scene, camera);
     };
     animate();
 

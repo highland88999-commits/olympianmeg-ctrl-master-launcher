@@ -3,6 +3,7 @@
 // Walk, drive, wanted system, missions. Vault door → /miles-vault (the vault lives on Miles' planet now).
 
 import * as THREE from 'three';
+import { createCharacterDroneSwarm } from '@/lib/drones/character-drone-swarm-three'; // drones follow the character in world (Dec 23 2026)
 import { guardCanvasContext } from '../../lib/scene-context-guard.js';
 import {
   generateBabelDistrict,
@@ -286,6 +287,8 @@ export function createGTAScene(canvas, opts = {}) {
   );
   playerMesh.castShadow = true;
   scene.add(playerMesh);
+  const droneSwarm = createCharacterDroneSwarm();
+  scene.add(droneSwarm.group); // drones follow the character in world
 
   // Wave 1 (characters everywhere): the walker IS your character —
   // shared adapter (lib/gta/walker-embodiment.js); the capsule
@@ -577,7 +580,8 @@ export function createGTAScene(canvas, opts = {}) {
       }
     }
 
-    renderer.render(scene, camera);
+    droneSwarm.update(dt, player.inVehicle ? null : { x: player.x, y: 0, z: player.z, yaw: player.heading });
+renderer.render(scene, camera);
 
     // HUD sync
     onEvent({

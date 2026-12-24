@@ -21,6 +21,7 @@ import { useSceneContextGuard } from '@/components/SceneContextGuard';
 import { useVortexTravel } from '@/components/VortexTravel';
 import { RealmLifeLine } from '@/components/RealmLifeLine';
 import ControlsCore from '@/components/world/ControlsCore';
+import CharacterDroneSwarm from '@/components/drones/CharacterDroneSwarm'; // drones follow the character in world (Dec 23 2026)
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { FloorDropFallOverlay, useFloorDrop } from '@/components/world/FloorDrop';
@@ -228,7 +229,8 @@ export default function DuatPage() {
             onRegion={onRegion}
             reduced={reduced}
           />
-        </Canvas>
+                <CharacterDroneSwarm anchorRef={playerRef} />
+      </Canvas>
       </div>
 
       {/* Skyscraper template controls: joystick bottom-left, JUMP
