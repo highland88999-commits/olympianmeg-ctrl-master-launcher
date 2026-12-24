@@ -50,14 +50,12 @@ test('F7: portal picker lists every registered program', () => {
   };
   const list = portalProgramDestinations(fakeT);
   const registry = [...new Set(allGodMenuSatellites())];
-  // 238 rows: 237 registered + crocodile-swamp, the one curated
-  // entry with no god menu (a parked program — its portal already
-  // works, so it stays).
-  assert.equal(list.length, registry.length + 1, 'one row per registered program plus crocodile-swamp');
+  // 237 rows: every registered program, no extras.
+  assert.equal(list.length, registry.length, 'one row per registered program');
   assert.deepEqual(
     list.slice(0, CURATED_PROGRAM_DESTINATIONS.length),
     CURATED_PROGRAM_DESTINATIONS,
-    'curated five stay first, word for word',
+    'curated four stay first, word for word',
   );
   const ids = list.map((d) => d.id);
   assert.equal(new Set(ids).size, ids.length, 'no duplicate destinations');

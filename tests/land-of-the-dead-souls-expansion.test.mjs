@@ -51,7 +51,6 @@ const { createGame: createNeonGame, stepGame: stepNeon } = await import('../app/
 const { createGame: createSwampGame, stepGame: stepSwamp, drainEvents: drainSwamp, currentScore } = await import('../app/swamp-run/engine.js');
 const { terrainAt, WORLD_HALF } = await import('../lib/swamp-run/world.js');
 const { computeScore } = await import('../lib/swamp-run/board.js');
-const { createGame: createCrocGame, stepGame: stepCroc, drainEvents: drainCroc, setInput: setCrocInput } = await import('../app/crocodile-swamp/engine.js');
 const { createBattle, updateBattle, drainEvents: drainAstra } = await import('../app/astra/astra.js');
 
 function clearArrivals() { store.clear(); }
@@ -326,30 +325,6 @@ test('swamp-run: being eaten arrives as a user; the death record is unchanged', 
   assertArrival({ kind: 'user', name: 'A fallen traveller', origin: 'swamp-run' });
 });
 
-// ── Crocodile Swamp ─────────────────────────────────────────────
-
-const CROC_DT = 1 / 120;
-function runCroc(state, seconds) {
-  const steps = Math.ceil(seconds / CROC_DT);
-  for (let i = 0; i < steps; i++) stepCroc(state, CROC_DT);
-}
-
-test('crocodile-swamp: being eaten arrives as a user; the caught event still fires', () => {
-  clearArrivals();
-  const g = createCrocGame(13);
-  runCroc(g, 1.6); // ready -> playing
-  assert.equal(g.status, 'playing');
-  g.phase = 'hunted';
-  g.croc.mode = 'hunt';
-  g.croc.x = g.player.x + 6;
-  g.croc.z = g.player.z;
-  setCrocInput(g, 0, 0);
-  runCroc(g, 4);
-  assert.equal(g.status, 'gameover', 'the croc still eats (additive)');
-  assert.ok(drainCroc(g).some((e) => e.type === 'caught'), 'caught event still fires');
-  assert.equal(arrivals().length, 1);
-  assertArrival({ kind: 'user', name: 'A fallen traveller', origin: 'crocodile-swamp' });
-});
 
 // ── Astra ───────────────────────────────────────────────────────
 
