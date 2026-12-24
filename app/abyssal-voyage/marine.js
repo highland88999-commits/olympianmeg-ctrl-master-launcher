@@ -28,6 +28,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { ABYSSAL_WRAPS } from './wraps.js';
 
 export const CREATURES = [
   { id: 'jellyfish', file: 'jellyfish-rigged.glb', style: 'jelly', depth: [300, 2200], scale: 1.4, count: 5, glow: 0x66ffee, social: 'drift' },
@@ -64,16 +65,10 @@ function boneDepth(bone) {
 
 function glowTexture() {
   if (typeof document === 'undefined') return null;
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d');
-  const grad = g.createRadialGradient(32, 32, 2, 32, 32, 32);
-  grad.addColorStop(0, 'rgba(255,255,255,0.9)');
-  grad.addColorStop(0.4, 'rgba(255,255,255,0.28)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(c);
+  const tex = new THREE.TextureLoader().load(ABYSSAL_WRAPS.aura);
+  tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 let sharedGlowTex = null;
 

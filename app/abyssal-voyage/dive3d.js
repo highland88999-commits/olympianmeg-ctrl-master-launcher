@@ -14,6 +14,7 @@ import { WORLD } from './engine.js';
 import { guardCanvasContext } from '../../lib/scene-context-guard.js';
 import { CoralField } from './coral.js';
 import { MarineLife } from './marine.js';
+import { ABYSSAL_WRAPS } from './wraps.js';
 
 // ---------------------------------------------------------------------------
 // Pure helpers (no DOM, headless-testable)
@@ -86,6 +87,15 @@ export function tiltPos(y) {
 // Scene
 // ---------------------------------------------------------------------------
 
+function loadWrap(url, rx = 1, ry = 1) {
+  const tex = new THREE.TextureLoader().load(url);
+  tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping;
+  tex.repeat.set(rx, ry);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 function makeSpriteTexture(stops) {
   const c = document.createElement('canvas');
   c.width = 64;
@@ -128,6 +138,14 @@ export function createDiveScene(canvas, options = {}) {
 
   const camera = new THREE.PerspectiveCamera(68, 3 / 4, 0.5, 400);
 
+  // wrapped deep-water backdrop dome behind the whole trench
+  const backdrop = new THREE.Mesh(
+    new THREE.SphereGeometry(180, 24, 16),
+    new THREE.MeshBasicMaterial({ map: loadWrap(ABYSSAL_WRAPS.backdrop, 3, 2), side: THREE.BackSide, fog: false })
+  );
+  backdrop.position.z = -60;
+  scene.add(backdrop);
+
   // --- lights: dim ambient + the sub's own lamps (localized) ---
   scene.add(new THREE.AmbientLight(0x2a4a66, 0.85));
   const topLight = new THREE.DirectionalLight(0x3a6a8a, 0.5);
@@ -135,7 +153,7 @@ export function createDiveScene(canvas, options = {}) {
   scene.add(topLight);
 
   // --- trench walls (frame the dive on both sides) ---
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x0d1620, roughness: 1, metalness: 0 });
+  const wallMat = new THREE.MeshStandardMaterial({ map: loadWrap(ABYSSAL_WRAPS.trenchWall, 3, 6), color: 0x8fb6c9, roughness: 1, metalness: 0 });
   const wallGeo = new THREE.BoxGeometry(30, 90, 34);
   const wallL = new THREE.Mesh(wallGeo, wallMat);
   wallL.position.set(-38, 0, -4);
@@ -166,35 +184,36 @@ export function createDiveScene(canvas, options = {}) {
   snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3).setUsage(THREE.DynamicDrawUsage));
   const snow = new THREE.Points(
     snowGeo,
-    new THREE.PointsMaterial({ color: 0x9fc4d8, size: 0.35, transparent: true, opacity: 0.5, depthWrite: false })
+    new THREE.PointsMaterial({ map: loadWrap(ABYSSAL_WRAPS.snow), color: 0x9fc4d8, size: 0.35, transparent: true, opacity: 0.5, depthWrite: false })
   );
   snow.frustumCulled = false;
   scene.add(snow);
 
   // --- the submersible (procedural, low-poly), diving head-first (-Y) ---
   const sub = new THREE.Group();
-  const hullMat = new THREE.MeshStandardMaterial({ color: 0x1a86b8, metalness: 0.55, roughness: 0.4 });
+  const hullMat = new THREE.MeshStandardMaterial({ map: loadWrap(ABYSSAL_WRAPS.subHull, 2, 1), color: 0x9fd8ef, metalness: 0.55, roughness: 0.4 });
+  const deckMat = new THREE.MeshStandardMaterial({ map: loadWrap(ABYSSAL_WRAPS.subDeck), color: 0xbfe9ff, metalness: 0.5, roughness: 0.45 });
   const hull = new THREE.Mesh(new THREE.CapsuleGeometry(1.05, 2.4, 4, 10), hullMat);
   sub.add(hull); // capsule's long axis is Y by default: nose down
   const canopy = new THREE.Mesh(
     new THREE.SphereGeometry(0.5, 12, 10),
-    new THREE.MeshStandardMaterial({ color: 0x0a2a3a, emissive: 0xbfefff, emissiveIntensity: 1.1, roughness: 0.2 })
+    new THREE.MeshStandardMaterial({ map: loadWrap(ABYSSAL_WRAPS.canopy), color: 0x9fd8ef, emissive: 0x2a7a9a, emissiveIntensity: 0.7, roughness: 0.2 })
   );
   canopy.scale.set(1, 1.3, 0.7);
   canopy.position.set(0, -0.9, 0.78); // bubble toward the camera, near the nose
   sub.add(canopy);
-  const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 0.7, 8), hullMat);
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 0.7, 8), deckMat);
   tower.rotation.x = Math.PI / 2;
   tower.position.set(0, 0.5, -0.75); // sail on the far side
   sub.add(tower);
   const finGeo = new THREE.BoxGeometry(0.12, 0.9, 1.1);
-  const finL = new THREE.Mesh(finGeo, hullMat);
+  const finL = new THREE.Mesh(finGeo, deckMat);
   finL.position.set(-1.05, 1.25, 0);
   finL.rotation.z = 0.25;
-  const finR = new THREE.Mesh(finGeo, hullMat);
+  const finR = new THREE.Mesh(finGeo, deckMat);
   finR.position.set(1.05, 1.25, 0);
   finR.rotation.z = -0.25;
-  const finT = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.8, 0.12), hullMat);
+  const finT = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.8, 0.12), deckMat);
   finT.position.set(0, 1.25, -1.0);
   sub.add(finL, finR, finT);
   // thruster glow (localized sprite) at the tail, pointing up
@@ -221,10 +240,10 @@ export function createDiveScene(canvas, options = {}) {
   // gap — exactly what the 2D collision checks (topRect / botRect).
   // Each gate lives in a group leaned back by DIVE_TILT, so the columns
   // rush toward the camera as they scroll down.
-  const rockMat = new THREE.MeshStandardMaterial({ color: 0x18242f, roughness: 0.95, metalness: 0.05, flatShading: true });
+  const rockMat = new THREE.MeshStandardMaterial({ map: loadWrap(ABYSSAL_WRAPS.gateRock, 2, 8), color: 0xa9c6d4, roughness: 0.95, metalness: 0.05, flatShading: true });
   const rockGeo = new THREE.BoxGeometry(1, 1, 1);
   const stripGeo = new THREE.BoxGeometry(1, 0.5, 1.2);
-  const stripMat = new THREE.MeshBasicMaterial({ color: 0x00f2ff, transparent: true, opacity: 0.85 });
+  const stripMat = new THREE.MeshBasicMaterial({ map: loadWrap(ABYSSAL_WRAPS.gateRim, 4, 1), color: 0x00f2ff, transparent: true, opacity: 0.9 });
   const gates = [];
   for (let i = 0; i < MAX_GATES; i++) {
     const group = new THREE.Group();
@@ -241,7 +260,8 @@ export function createDiveScene(canvas, options = {}) {
 
   // --- pearl pool ---
   const pearlGeo = new THREE.SphereGeometry(0.55, 12, 10);
-  const pearlMat = new THREE.MeshStandardMaterial({ color: 0x0a3038, emissive: 0x00f2ff, emissiveIntensity: 1.6, roughness: 0.3 });
+  const pearlTex = loadWrap(ABYSSAL_WRAPS.pearl);
+  const pearlMat = new THREE.MeshStandardMaterial({ map: pearlTex, emissiveMap: pearlTex, color: 0xffffff, emissive: 0x66d9ff, emissiveIntensity: 1.1, roughness: 0.25 });
   const pearls = [];
   for (let i = 0; i < MAX_PEARLS; i++) {
     const m = new THREE.Mesh(pearlGeo, pearlMat);
@@ -253,7 +273,7 @@ export function createDiveScene(canvas, options = {}) {
   // --- debris: one instanced mesh ---
   const debrisMesh = new THREE.InstancedMesh(
     new THREE.TetrahedronGeometry(0.5),
-    new THREE.MeshStandardMaterial({ color: 0x5a6f80, roughness: 1 }),
+    new THREE.MeshStandardMaterial({ map: loadWrap(ABYSSAL_WRAPS.debris), color: 0xa9c6d4, roughness: 1 }),
     MAX_DEBRIS
   );
   debrisMesh.frustumCulled = false;
@@ -269,13 +289,13 @@ export function createDiveScene(canvas, options = {}) {
   sparkGeo.setAttribute('color', new THREE.BufferAttribute(sparkCol, 3).setUsage(THREE.DynamicDrawUsage));
   const sparks = new THREE.Points(
     sparkGeo,
-    new THREE.PointsMaterial({ size: 0.8, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
+    new THREE.PointsMaterial({ map: loadWrap(ABYSSAL_WRAPS.snow), size: 0.8, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
   );
   sparks.frustumCulled = false;
   scene.add(sparks);
 
   // --- damage flash: red quad pinned in front of the camera ---
-  const flashMat = new THREE.MeshBasicMaterial({ color: 0xff2850, transparent: true, opacity: 0, depthTest: false });
+  const flashMat = new THREE.MeshBasicMaterial({ map: loadWrap(ABYSSAL_WRAPS.flash, 3, 2), color: 0xff2850, transparent: true, opacity: 0, depthTest: false });
   const flashQuad = new THREE.Mesh(new THREE.PlaneGeometry(60, 40), flashMat);
   flashQuad.renderOrder = 999;
   scene.add(flashQuad);
@@ -304,7 +324,7 @@ export function createDiveScene(canvas, options = {}) {
 
     // sub (dives head-first; banks with horizontal velocity)
     const px = game ? sceneX(game.player.x) : 0;
-    const vx = dt > 0 ? (px - prevSubX) / Math.max(dt, 1e-3) : 0;
+    const vx = game && game.player.vx ? game.player.vx * SX : (dt > 0 ? (px - prevSubX) / Math.max(dt, 1e-3) : 0);
     prevSubX = px;
     sub.position.set(px, 0, 0);
     sub.rotation.z = subRollFor(vx);

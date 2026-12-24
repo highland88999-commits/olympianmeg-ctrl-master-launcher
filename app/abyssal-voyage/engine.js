@@ -37,10 +37,14 @@ export function createGame(difficultyKey = "abyssal", seed = 1) {
     hull: 100,
     invuln: 0,
     cleanStreak: 0, // gates cleared without damage (3 = full hull restore)
-    player: { x: WORLD.width / 2, y: WORLD.height * 0.72, targetX: WORLD.width / 2, r: 22 },
+    bestStreak: 0,
+    gatesCleared: 0,
+    nearMisses: 0,
+    lastGateCenter: WORLD.width / 2,
+    player: { x: WORLD.width / 2, y: WORLD.height * 0.72, targetX: WORLD.width / 2, vx: 0, r: 22 },
     obstacles: [], // { x, w, gapY, gapH, passed }
     bits: [], // debris/pearl particles {x,y,vx,vy,kind,r,life}
-    nextSpawn: 0,
+    nextSpawn: 0.9, // opening grace: read the trench before gate one
     flash: 0,
     causeOfDeath: "",
   };
@@ -50,7 +54,14 @@ function spawnObstacle(g) {
   const r = g.rng;
   const d = g.diff;
   const w = 90 + r() * 130;
-  const x = 40 + r() * (WORLD.width - 80 - w);
+  // Reachable gates: consecutive slot centres never demand more
+  // lateral travel than the sub can actually make between gates.
+  const travel = Math.max(150, (900 / d.density) * 0.62);
+  let center = 40 + w / 2 + r() * (WORLD.width - 80 - w);
+  center = Math.max(g.lastGateCenter - travel, Math.min(g.lastGateCenter + travel, center));
+  center = Math.max(40 + w / 2, Math.min(WORLD.width - 40 - w / 2, center));
+  g.lastGateCenter = center;
+  const x = center - w / 2;
   const gapH = d.gap * (0.9 + r() * 0.25);
   // Fair spawn (2026-10-29, Merlin): gates used to spawn at gapY
   // 120-428, already on screen at varying distances — at high
@@ -62,7 +73,7 @@ function spawnObstacle(g) {
   // so gates spawn BELOW in the depths and rush UP past the sub —
   // the world rushes up as you fall, like a real dive.
   const gapY = WORLD.height + 120 + r() * 60;
-  g.obstacles.push({ x, w, gapY, gapH, passed: false });
+  g.obstacles.push({ x, w, gapY, gapH, passed: false, damaged: false });
   // ambient debris around the gate
   const n = 4 + Math.floor(r() * 6);
   for (let i = 0; i < n; i++) {
@@ -80,9 +91,9 @@ function spawnObstacle(g) {
   if (r() < d.pearlRate) {
     g.bits.push({
       x: x + w / 2,
-      y: WORLD.height + 30,
+      y: gapY, // pearl rides the slot centre, arriving with its gate
       vx: 0,
-      vy: -d.speed,
+      vy: 0,
       kind: "pearl",
       r: 9,
       life: 30,
@@ -109,10 +120,20 @@ export function stepGame(g, input, dt) {
   if (input.targetX !== null && input.targetX !== undefined) {
     p.targetX = input.targetX;
   }
-  const steer = 520 * dt;
-  const dx = p.targetX - p.x;
-  if (Math.abs(dx) > 2) p.x += Math.sign(dx) * Math.min(Math.abs(dx), steer);
-  if (input.keyboardAxis) p.targetX = p.x + input.keyboardAxis * 80;
+  // Smooth, weighty steering: velocity eases toward the pointer or
+  // keys instead of snapping, so the sub banks like a real craft
+  // while staying precise enough to thread a slot.
+  let desiredVx = 0;
+  if (input.keyboardAxis) {
+    desiredVx = input.keyboardAxis * 620;
+    p.targetX = p.x + input.keyboardAxis * 120;
+  } else if (p.targetX !== null && p.targetX !== undefined) {
+    desiredVx = Math.max(-620, Math.min(620, (p.targetX - p.x) * 6));
+  }
+  const accel = 2800 * dt;
+  p.vx += Math.max(-accel, Math.min(accel, desiredVx - p.vx));
+  p.x += p.vx * dt;
+  if (p.x < p.r || p.x > WORLD.width - p.r) p.vx = 0;
   p.x = Math.max(p.r, Math.min(WORLD.width - p.r, p.x));
 
   // depth & difficulty ramp
@@ -137,23 +158,35 @@ export function stepGame(g, input, dt) {
 
   // pearls / debris drift
   for (const b of g.bits) {
-    b.x += b.vx * dt;
-    b.y += b.vy * dt;
+    if (b.kind === "pearl") {
+      b.y -= speed * dt; // locked to gate scroll speed at every depth
+      const mdx = p.x - b.x, mdy = p.y - b.y;
+      const md2 = mdx * mdx + mdy * mdy;
+      if (md2 < 110 * 110 && md2 > 1) { // gentle pearl magnet
+        const md = Math.sqrt(md2);
+        b.x += (mdx / md) * 150 * dt;
+        b.y += (mdy / md) * 150 * dt;
+      }
+    } else {
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+    }
     b.life -= dt;
   }
   g.bits = g.bits.filter((b) => b.life > 0 && b.y > -60);
 
   // collision with rock above/below the gap
-  const top = { x: o => o.x, y: -200, w: o => o.w, h: o => o.gapY - o.gapH / 2 + 200 };
   for (const o of g.obstacles) {
     const topRect = { x: o.x, y: -400, w: o.w, h: o.gapY - o.gapH / 2 + 400 };
     const botRect = { x: o.x, y: o.gapY + o.gapH / 2, w: o.w, h: WORLD.height };
     const hit =
-      circleRect(p.x, p.y, p.r * 0.75, topRect.x, topRect.y, topRect.w, topRect.h) ||
-      circleRect(p.x, p.y, p.r * 0.75, botRect.x, botRect.y, botRect.w, botRect.h);
+      circleRect(p.x, p.y, p.r * 0.68, topRect.x, topRect.y, topRect.w, topRect.h) ||
+      circleRect(p.x, p.y, p.r * 0.68, botRect.x, botRect.y, botRect.w, botRect.h);
+    if (hit) o.damaged = true;
     if (hit && g.invuln <= 0) {
-      g.hull -= 17;
-      g.invuln = 1.1;
+      g.hull -= 15;
+      g.invuln = 1.25;
+      p.vx += (p.x < o.x + o.w / 2 ? -1 : 1) * 260; // bounce off the rock
       g.flash = 0.25;
       g.cleanStreak = 0; // damage breaks the clean streak
       for (let i = 0; i < 14; i++) {
@@ -174,13 +207,18 @@ export function stepGame(g, input, dt) {
       }
     }
     // score when a gate is fully cleared
-    if (!o.passed && o.gapY - o.gapH / 2 < p.y - 60) {
+    if (!o.passed && o.gapY + o.gapH / 2 < p.y - p.r) {
       o.passed = true;
-      g.score += 25;
+      g.gatesCleared += 1;
+      const edgeGap = Math.max(o.x - p.x, p.x - (o.x + o.w));
+      const nearMiss = !o.damaged && edgeGap > 0 && edgeGap < 58;
+      if (nearMiss) { g.nearMisses += 1; g.score += 40; }
+      g.score += 25 * (1 + Math.min(8, g.cleanStreak) * 0.25); // combo grows with clean gates
       // Clean streak (2026-10-29, Merlin): three gates cleared
       // without taking damage restores the hull to full — the
       // voyage rewards clean diving.
-      g.cleanStreak += 1;
+      if (!o.damaged) g.cleanStreak += 1;
+      g.bestStreak = Math.max(g.bestStreak, g.cleanStreak);
       if (g.cleanStreak >= 3) {
         g.cleanStreak = 0;
         if (g.hull < 100) {

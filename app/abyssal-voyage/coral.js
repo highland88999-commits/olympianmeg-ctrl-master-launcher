@@ -15,6 +15,7 @@
  */
 
 import * as THREE from 'three';
+import { ABYSSAL_WRAPS } from './wraps.js';
 
 export const CORAL_DEPTH_START = 7500; // reefs fade in approaching the hadal zone
 export const CORAL_DEPTH_FULL = 9000; // fully grown at the trench floor
@@ -47,6 +48,7 @@ export function mergeGeometries(geos) {
   const pos = new Float32Array(vCount * 3);
   const norm = new Float32Array(vCount * 3);
   const col = new Float32Array(vCount * 3);
+  const uv = new Float32Array(vCount * 2);
   const idx = new (vCount > 65535 ? Uint32Array : Uint16Array)(iCount);
   let vo = 0, io = 0;
   const c = new THREE.Color();
@@ -54,6 +56,7 @@ export function mergeGeometries(geos) {
     const n = g.attributes.position.count;
     pos.set(g.attributes.position.array, vo * 3);
     if (g.attributes.normal) norm.set(g.attributes.normal.array, vo * 3);
+    if (g.attributes.uv) uv.set(g.attributes.uv.array, vo * 2);
     if (g.attributes.color) {
       col.set(g.attributes.color.array, vo * 3);
     } else {
@@ -74,6 +77,7 @@ export function mergeGeometries(geos) {
   out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
   out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   out.setIndex(new THREE.BufferAttribute(idx, 1));
   return out;
 }
@@ -197,8 +201,12 @@ export class CoralField {
       statics.push(geo);
     }
     const staticGeo = mergeGeometries(statics);
+    const coralTex = new THREE.TextureLoader().load(ABYSSAL_WRAPS.coral);
+    coralTex.wrapS = coralTex.wrapT = THREE.MirroredRepeatWrapping;
+    coralTex.colorSpace = THREE.SRGBColorSpace;
+    this.coralTex = coralTex;
     this.staticMesh = new THREE.Mesh(staticGeo, new THREE.MeshStandardMaterial({
-      vertexColors: true, roughness: 0.8, metalness: 0.05,
+      map: coralTex, vertexColors: true, roughness: 0.8, metalness: 0.05,
     }));
     this.group.add(this.staticMesh);
 
@@ -207,7 +215,7 @@ export class CoralField {
       const palette = REEF_PALETTES[2];
       const { crown } = tubeAnemone(Math.floor(this.rng() * 1e9), palette);
       const m = new THREE.Mesh(crown, new THREE.MeshStandardMaterial({
-        vertexColors: true, roughness: 0.7, emissive: 0x442200, emissiveIntensity: 0.4,
+        map: coralTex, vertexColors: true, roughness: 0.7, emissive: 0x442200, emissiveIntensity: 0.4,
       }));
       const side = this.rng() < 0.5 ? -1 : 1;
       m.position.set(side * (24 + this.rng() * 12), -13 + this.rng() * 4, -110 + this.rng() * 130);
@@ -229,8 +237,12 @@ export class CoralField {
     }
     const pg = new THREE.BufferGeometry();
     pg.setAttribute('position', new THREE.BufferAttribute(pp, 3));
+    const polypTex = new THREE.TextureLoader().load(ABYSSAL_WRAPS.polyp);
+    polypTex.wrapS = polypTex.wrapT = THREE.MirroredRepeatWrapping;
+    polypTex.colorSpace = THREE.SRGBColorSpace;
+    this.polypTex = polypTex;
     this.polyps = new THREE.Points(pg, new THREE.PointsMaterial({
-      color: 0x7dffd4, size: 0.28, transparent: true, opacity: 0.9,
+      map: polypTex, color: 0x7dffd4, size: 0.28, transparent: true, opacity: 0.9,
       blending: THREE.AdditiveBlending, depthWrite: false,
     }));
     this.polyps.frustumCulled = false;
@@ -259,5 +271,7 @@ export class CoralField {
       if (o.geometry) o.geometry.dispose();
       if (o.material) o.material.dispose();
     });
+    if (this.coralTex) this.coralTex.dispose();
+    if (this.polypTex) this.polypTex.dispose();
   }
 }
