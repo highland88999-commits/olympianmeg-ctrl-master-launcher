@@ -669,7 +669,7 @@ export function NavScene({playerRef, inputRef, onPortal, onRegion, reduced, onAn
   const world = useMemo(() => makeWorld(1337), []);
   return (
     <>
-      <DayNightRig sun moon followRef={playerRef} shade={NETHER_REALM_SHADE.nav} storm={null} />
+      <DayNightRig sun moon followRef={playerRef} weatherRealm="nav" shade={NETHER_REALM_SHADE.nav} storm={null} />
       <RealmSkyDome realmKey="nav" followRef={playerRef} />
       <Ground playerRef={playerRef} />
       <RootTangles tangles={world.rootTangles} />

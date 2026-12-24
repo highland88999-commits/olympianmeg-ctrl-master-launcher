@@ -1150,7 +1150,7 @@ export function DuatScene({playerRef, inputRef, viewMode, onPortal, onRegion, re
   const world = useMemo(() => makeWorld(1337), []);
   return (
     <>
-      <DayNightRig sun moon followRef={playerRef} shade={NETHER_REALM_SHADE.duat} storm={null} />
+      <DayNightRig sun moon followRef={playerRef} weatherRealm="duat" shade={NETHER_REALM_SHADE.duat} storm={null} />
       <RealmSkyDome realmKey="duat" followRef={playerRef} />
       <Ground playerRef={playerRef} />
       <DarkPools pools={world.darkPools} />

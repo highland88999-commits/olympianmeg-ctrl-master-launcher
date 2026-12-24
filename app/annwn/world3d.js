@@ -698,7 +698,7 @@ export function AnnwnScene({playerRef, inputRef, onPortal, onRegion, reduced, on
   const world = useMemo(() => makeWorld(1337), []);
   return (
     <>
-      <DayNightRig sun moon followRef={playerRef} shade={NETHER_REALM_SHADE.annwn} storm={null} />
+      <DayNightRig sun moon followRef={playerRef} weatherRealm="annwn" shade={NETHER_REALM_SHADE.annwn} storm={null} />
       <RealmSkyDome realmKey="annwn" followRef={playerRef} />
       <Ground playerRef={playerRef} />
       <MistPools pools={world.mistPools} />

@@ -712,7 +712,7 @@ export function DiyuScene({playerRef, inputRef, onPortal, onRegion, reduced, onA
   };
   return (
     <>
-      <DayNightRig sun moon followRef={playerRef}
+      <DayNightRig sun moon followRef={playerRef} weatherRealm="diyu"
         shade={NETHER_REALM_SHADE.diyu}
         storm={{
           hue: 'red',

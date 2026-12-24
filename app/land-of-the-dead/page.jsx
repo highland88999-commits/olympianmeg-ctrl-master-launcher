@@ -266,6 +266,7 @@ export default function LandOfTheDeadPage() {
           onReturn={floorReturn.returnToOrigin}
           souls={standing}
           poseRef={poseRef}
+          copyKey={copy.key}
         />
         <div className="placebar" aria-live="polite" style={infoStyle} aria-hidden={infoHidden}>
           <b>You are in: {region}</b>

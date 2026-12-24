@@ -331,7 +331,7 @@ test('scene builds the whole world shell, procedurally', () => {
     'WestRegion', 'EastRegion', 'NorthRegion', 'PortalArches', 'AscentPortal', 'Torches', 'Motes']) {
     assert.ok(sceneSrc.includes(piece), `scene contains ${piece}`);
   }
-  assert.ok(sceneSrc.includes('<DayNightRig sun moon followRef={playerRef} shade="earth" />'), 'day/night sky via the shared rig (fog + light)');
+  assert.ok(sceneSrc.includes('<DayNightRig sun moon followRef={playerRef} weatherRealm="elysium" shade="earth" />'), 'day/night sky via the shared rig (fog + light)');
   assert.ok(sceneSrc.includes('makeWorld'), 'set dressing is seeded + deterministic');
   assert.ok(sceneSrc.includes('{p.label}'), 'arches carry their plain-words label');
   assert.ok(sceneSrc.includes('CameraRig'), 'first-person camera rig');

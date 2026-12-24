@@ -693,7 +693,7 @@ export function KurScene({playerRef, inputRef, onPortal, onRegion, reduced, onAn
   };
   return (
     <>
-      <DayNightRig sun moon followRef={playerRef}
+      <DayNightRig sun moon followRef={playerRef} weatherRealm="kur"
         shade={NETHER_REALM_SHADE.kur}
         storm={{
           hue: 'purple',

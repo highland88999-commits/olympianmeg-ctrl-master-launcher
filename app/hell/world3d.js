@@ -913,7 +913,7 @@ export function HellScene({playerRef, inputRef, onPortal, onRegion, reduced, gui
   };
   return (
     <>
-      <DayNightRig sun moon followRef={playerRef}
+      <DayNightRig sun moon followRef={playerRef} weatherRealm="hell"
         shade={NETHER_REALM_SHADE.hell}
         storm={{
           hue: 'red',

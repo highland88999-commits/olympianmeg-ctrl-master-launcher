@@ -710,7 +710,7 @@ export function HelheimScene({playerRef, inputRef, onPortal, onRegion, reduced, 
   const world = useMemo(() => makeWorld(1337), []);
   return (
     <>
-      <DayNightRig sun moon followRef={playerRef} shade={NETHER_REALM_SHADE.helheim} storm={null} />
+      <DayNightRig sun moon followRef={playerRef} weatherRealm="helheim" shade={NETHER_REALM_SHADE.helheim} storm={null} />
       <RealmSkyDome realmKey="helheim" followRef={playerRef} />
       <Ground playerRef={playerRef} />
       <FrostPools pools={world.frostPools} />

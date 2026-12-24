@@ -1587,7 +1587,7 @@ export function NetherRealmScene({playerRef, inputRef, onPortal, onLava, onRegio
   };
   return (
     <>
-      <DayNightRig sun moon followRef={playerRef}
+      <DayNightRig sun moon followRef={playerRef} weatherRealm="hades"
         shade={NETHER_REALM_SHADE.hades}
         storm={{
           hue: 'red',

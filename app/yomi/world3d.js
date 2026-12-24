@@ -698,7 +698,7 @@ export function YomiScene({playerRef, inputRef, onPortal, onRegion, reduced, onA
   const world = useMemo(() => makeWorld(1337), []);
   return (
     <>
-      <DayNightRig sun moon followRef={playerRef} shade={NETHER_REALM_SHADE.yomi} storm={null} />
+      <DayNightRig sun moon followRef={playerRef} weatherRealm="yomi" shade={NETHER_REALM_SHADE.yomi} storm={null} />
       <RealmSkyDome realmKey="yomi" followRef={playerRef} />
       <Ground playerRef={playerRef} />
       <DarkPools pools={world.darkPools} />

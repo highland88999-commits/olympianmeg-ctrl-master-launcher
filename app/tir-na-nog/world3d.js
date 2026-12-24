@@ -658,7 +658,7 @@ export function TirNaNogScene({playerRef, inputRef, onPortal, onRegion, reduced,
   const world = useMemo(() => makeWorld(1337), []);
   return (
     <>
-      <DayNightRig sun moon followRef={playerRef} shade="earth" fogDensity={0.0028} />
+      <DayNightRig sun moon followRef={playerRef} weatherRealm="tir-na-nog" shade="earth" fogDensity={0.0028} />
       <Ground playerRef={playerRef} />
       <Pools pools={world.springPools} />
       <River reduced={reduced} />

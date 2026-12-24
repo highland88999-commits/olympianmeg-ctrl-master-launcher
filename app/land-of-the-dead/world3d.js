@@ -39,6 +39,7 @@
 
 import { useEffect, useMemo, useRef } from 'react';
 import CharacterDroneSwarm from '@/components/drones/CharacterDroneSwarm'; // drones follow the character in world (Dec 23 2026)
+import AfterlifeWeather from '@/components/AfterlifeWeather'; // copy wears its origin realm's weather (Dec 24 2026)
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -570,7 +571,7 @@ function ReturnPortal({ onReturn, playerRef }) {
   );
 }
 
-export default function LandOfTheDeadScene({ moveRef, jumpRef, hudRef, onRegion, onReturn, souls = [], poseRef }) {
+export default function LandOfTheDeadScene({ moveRef, jumpRef, hudRef, onRegion, onReturn, souls = [], poseRef, copyKey = 'the-fields' }) {
   const world = useMemo(() => makeWorld(20261116), []);
   // MOON WRAP (Merlin's photo, Nov 17): the equirectangular lunar
   // surface on the moon sphere — shared with the hub moon, procedural
@@ -607,6 +608,10 @@ export default function LandOfTheDeadScene({ moveRef, jumpRef, hudRef, onRegion,
           walker, so the sky stays overhead anywhere. */}
       <RealmSkyDome realmKey="land-of-the-dead" followRef={playerRef} />
       <Stars />
+      {/* HEAVEN & HELL WEATHER (Merlin, Dec 24 2026): this copy of
+          the fields wears the weather of the realm it dropped
+          from — Helheim snow, Hell embers, Heaven lightfall. */}
+      <AfterlifeWeather realm={copyKey} followRef={playerRef} />
       <Ground playerRef={playerRef} />
       <RegionDiscs />
       {world.deadTrees.map((t) => <DeadTree key={t.id} tree={t} />)}

@@ -677,7 +677,7 @@ export function HeavenScene({playerRef, inputRef, onPortal, onRegion, reduced, o
   const world = useMemo(() => makeWorld(1337), []);
   return (
     <>
-      <DayNightRig sun moon followRef={playerRef} shade="earth" fogDensity={0.0028} />
+      <DayNightRig sun moon followRef={playerRef} weatherRealm="heaven" shade="earth" fogDensity={0.0028} />
       <Ground playerRef={playerRef} />
       <Pools pools={world.lightPools} />
       <River reduced={reduced} />

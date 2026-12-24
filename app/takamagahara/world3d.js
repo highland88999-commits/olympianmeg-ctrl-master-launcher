@@ -681,7 +681,7 @@ export function TakamagaharaScene({playerRef, inputRef, onPortal, onRegion, redu
   const world = useMemo(() => makeWorld(1337), []);
   return (
     <>
-      <DayNightRig sun moon followRef={playerRef} shade="earth" fogDensity={0.0028} />
+      <DayNightRig sun moon followRef={playerRef} weatherRealm="takamagahara" shade="earth" fogDensity={0.0028} />
       <Ground playerRef={playerRef} />
       <Pools pools={world.cloudPools} />
       <River reduced={reduced} />

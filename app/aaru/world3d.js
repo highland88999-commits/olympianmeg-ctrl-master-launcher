@@ -676,7 +676,7 @@ export function AaruScene({playerRef, inputRef, onPortal, onRegion, reduced, onF
   const world = useMemo(() => makeWorld(1337), []);
   return (
     <>
-      <DayNightRig sun moon followRef={playerRef} shade="earth" />
+      <DayNightRig sun moon followRef={playerRef} weatherRealm="aaru" shade="earth" />
       <Ground playerRef={playerRef} />
       <LightPools pools={world.pools} />
       <River reduced={reduced} />

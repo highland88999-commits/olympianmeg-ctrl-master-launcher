@@ -764,7 +764,7 @@ export function MictlanScene({playerRef, inputRef, onPortal, onRegion, reduced, 
   const world = useMemo(() => makeWorld(1337), []);
   return (
     <>
-      <DayNightRig sun moon followRef={playerRef} shade={NETHER_REALM_SHADE.mictlan} storm={null} />
+      <DayNightRig sun moon followRef={playerRef} weatherRealm="mictlan" shade={NETHER_REALM_SHADE.mictlan} storm={null} />
       <RealmSkyDome realmKey="mictlan" followRef={playerRef} />
       <Ground playerRef={playerRef} />
       <ObsidianPools pools={world.obsidianPools} />

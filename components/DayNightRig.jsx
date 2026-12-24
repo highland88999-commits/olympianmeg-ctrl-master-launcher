@@ -53,6 +53,7 @@ import {
   STORM_MAX_FIRES,
 } from '@/lib/day-night';
 import { makeMoonTexture } from './HubMoon';
+import AfterlifeWeather from './AfterlifeWeather';
 
 const FIRE_COLORS = {
   red: { core: '#ff7a1a', outer: '#ff2a1a', glow: '#ff5a00' },
@@ -147,6 +148,12 @@ export default function DayNightRig({
   // where their bounds live. Absent, the rig behaves exactly as
   // before — every world that does not pass it is untouched.
   followRef = null,
+  // weatherRealm (default null): HEAVEN & HELL WEATHER (Merlin,
+  // Dec 24 2026) — pass the realm key ('hell', 'heaven', ...) and
+  // the rig performs that realm's description-matched weather
+  // (lib/afterlife/weather.js) riding with the walker. Worlds
+  // that do not pass it keep exactly their current sky.
+  weatherRealm = null,
 }) {
   const placeRef = useRef(null);
   const sunMoonGroupRef = useRef(null);
@@ -346,6 +353,9 @@ export default function DayNightRig({
             <lineBasicMaterial color={bolt.color} transparent opacity={0.95} />
           </lineSegments>
         </group>
+      )}
+      {weatherRealm && (
+        <AfterlifeWeather realm={weatherRealm} followRef={followRef} />
       )}
       {storm && fires.map((f) => {
         const inten = fireIntensity(f, nowTick);

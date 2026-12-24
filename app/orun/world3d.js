@@ -682,7 +682,7 @@ export function OrunScene({playerRef, inputRef, onPortal, onRegion, reduced, onA
   const world = useMemo(() => makeWorld(1337), []);
   return (
     <>
-      <DayNightRig sun moon followRef={playerRef} shade={NETHER_REALM_SHADE.orun} storm={null} />
+      <DayNightRig sun moon followRef={playerRef} weatherRealm="orun" shade={NETHER_REALM_SHADE.orun} storm={null} />
       <RealmSkyDome realmKey="orun" followRef={playerRef} />
       <Ground playerRef={playerRef} />
       <GroveTrees trees={world.groveTrees} />

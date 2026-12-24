@@ -714,7 +714,7 @@ export function NarakaScene({playerRef, inputRef, onPortal, onRegion, reduced, o
   };
   return (
     <>
-      <DayNightRig sun moon followRef={playerRef}
+      <DayNightRig sun moon followRef={playerRef} weatherRealm="naraka"
         shade={NETHER_REALM_SHADE.naraka}
         storm={{
           hue: 'purple',

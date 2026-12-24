@@ -720,7 +720,7 @@ export function TiangongScene({playerRef, inputRef, onPortal, onRegion, reduced,
   const world = useMemo(() => makeWorld(1337), []);
   return (
     <>
-      <DayNightRig sun moon followRef={playerRef} shade="earth" fogDensity={0.0022} />
+      <DayNightRig sun moon followRef={playerRef} weatherRealm="tiangong" shade="earth" fogDensity={0.0022} />
       <Ground playerRef={playerRef} />
       <Pools pools={world.pools} />
       <River reduced={reduced} />

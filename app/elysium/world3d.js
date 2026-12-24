@@ -690,7 +690,7 @@ export function ElysiumScene({playerRef, inputRef, onPortal, onRegion, reduced, 
   const world = useMemo(() => makeWorld(1337), []);
   return (
     <>
-      <DayNightRig sun moon followRef={playerRef} shade="earth" />
+      <DayNightRig sun moon followRef={playerRef} weatherRealm="elysium" shade="earth" />
       <Ground playerRef={playerRef} />
       <LightPools pools={world.pools} />
       <River reduced={reduced} />

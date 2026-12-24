@@ -716,7 +716,7 @@ export function XibalbaScene({playerRef, inputRef, onPortal, onRegion, reduced, 
   };
   return (
     <>
-      <DayNightRig sun moon followRef={playerRef}
+      <DayNightRig sun moon followRef={playerRef} weatherRealm="xibalba"
         shade={NETHER_REALM_SHADE.xibalba}
         storm={{
           hue: 'purple',

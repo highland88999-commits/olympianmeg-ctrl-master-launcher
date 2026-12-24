@@ -722,7 +722,7 @@ export function TlalocanScene({playerRef, inputRef, onPortal, onRegion, reduced,
   const world = useMemo(() => makeWorld(1337), []);
   return (
     <>
-      <DayNightRig sun moon followRef={playerRef} shade="earth" fogDensity={0.0022} />
+      <DayNightRig sun moon followRef={playerRef} weatherRealm="tlalocan" shade="earth" fogDensity={0.0022} />
       <Ground playerRef={playerRef} />
       <Pools pools={world.pools} />
       <River reduced={reduced} />
