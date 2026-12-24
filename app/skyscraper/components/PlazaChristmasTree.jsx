@@ -1,12 +1,16 @@
 'use client';
 import { useRef, useEffect, useMemo, memo, useState } from 'react';
 import * as THREE from 'three';
-import { Sparkles } from '@react-three/drei';
+import { Sparkles, Billboard } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 
 import SignText from './SignText';
 import { buildChristmasTree, buildMistletoe } from '@/lib/seasonal/tree';
 import { wireWrapTexture } from '@/lib/hub/wrap-textures';
+import { texturePath } from '@/lib/textures/catalog';
+import {
+    PHOTO_WRAP_ID, PHOTO_WRAP_FILE, PHOTO_SIGN_CANVAS, drawPhotoWordSign,
+} from '@/lib/skyscraper/photo-wrap';
 import {
     PLAZA_TREE_POSITION, PLAZA_TREE_SCALE, PLAZA_TREE_LABEL,
     PLAZA_TREE_LABEL_Y, PLAZA_TREE_PHOTO_ORB, plazaTreeVisible,
@@ -23,11 +27,55 @@ import {
 // PHOTO orb: tap it and the current view is captured and saved
 // (render-then-read in the same task, so no preserveDrawingBuffer
 // cost on every frame). Flash ring confirms the shot.
+//
+// Merlin Dec 23 2026 23:39 CST: "Create a wrap for this photo
+// function and wrap the words in the same graphic" — the orb,
+// its post, the sign plate and the PHOTO letters all wear the
+// one photo-function-wrap graphic (lib/skyscraper/photo-wrap).
+// Plain green/black stands only until the graphic lands, never
+// a hole; the orb light pulses so the wrap feels alive.
 const PlazaChristmasTree = memo(() => {
     const visible = useMemo(() => plazaTreeVisible(), []);
     const { gl, scene, camera, clock } = useThree();
     const flashRef = useRef();
+    const orbMatRef = useRef();
     const [flash, setFlash] = useState(0);
+    const [photoWrap, setPhotoWrap] = useState(null);
+
+    useEffect(() => {
+        if (!visible) return undefined;
+        let cancelled = false;
+        let made = null;
+        const loader = new THREE.TextureLoader();
+        loader.load(texturePath(PHOTO_WRAP_ID) || PHOTO_WRAP_FILE, (tex) => {
+            if (cancelled) { tex.dispose(); return; }
+            const mk = (rx, ry) => {
+                const t = tex.clone();
+                t.wrapS = THREE.MirroredRepeatWrapping;
+                t.wrapT = THREE.MirroredRepeatWrapping;
+                t.repeat.set(rx, ry);
+                t.colorSpace = THREE.SRGBColorSpace;
+                t.anisotropy = 4;
+                t.needsUpdate = true;
+                return t;
+            };
+            const canvas = document.createElement('canvas');
+            canvas.width = PHOTO_SIGN_CANVAS.width;
+            canvas.height = PHOTO_SIGN_CANVAS.height;
+            drawPhotoWordSign(canvas.getContext('2d'), tex.image);
+            const words = new THREE.CanvasTexture(canvas);
+            words.colorSpace = THREE.SRGBColorSpace;
+            words.anisotropy = 4;
+            made = { base: tex, orb: mk(2, 1), post: mk(1, 2), plate: mk(1, 1), words };
+            setPhotoWrap(made);
+        }, undefined, () => {
+            // Graphic refused — plain orb/sign stand, never a hole.
+        });
+        return () => {
+            cancelled = true;
+            if (made) Object.values(made).forEach((t) => t.dispose());
+        };
+    }, [visible]);
 
     const built = useMemo(() => {
         if (!visible) return null;
@@ -55,6 +103,10 @@ const PlazaChristmasTree = memo(() => {
     useFrame((state, dt) => {
         if (!built) return;
         built.update(state.clock.elapsedTime, Math.min(dt, 0.05), state.camera);
+        if (orbMatRef.current && photoWrap) {
+            // The light on the wrap animates (wrap law).
+            orbMatRef.current.emissiveIntensity = 0.55 + 0.18 * Math.sin(state.clock.elapsedTime * 2.4);
+        }
         if (flashRef.current) {
             const age = state.clock.elapsedTime - flash;
             flashRef.current.material.opacity = flash > 0 && age < 0.6 ? 0.9 * (1 - age / 0.6) : 0;
@@ -98,19 +150,53 @@ const PlazaChristmasTree = memo(() => {
             <group position={PLAZA_TREE_PHOTO_ORB}>
                 <mesh position={[0, -1.7, 0]} dispose={null}>
                     <cylinderGeometry args={[0.14, 0.18, 3.4, 10]} />
-                    <meshStandardMaterial color="#10161f" metalness={0.8} roughness={0.35} />
+                    <meshStandardMaterial
+                        map={photoWrap ? photoWrap.post : null}
+                        emissiveMap={photoWrap ? photoWrap.post : null}
+                        color={photoWrap ? '#ffffff' : '#10161f'}
+                        emissive="#1d7a4a" emissiveIntensity={0.35}
+                        metalness={0.35} roughness={0.4} />
                 </mesh>
                 <mesh onPointerDown={takePhoto} dispose={null}>
                     <sphereGeometry args={[0.85, 24, 24]} />
-                    <meshStandardMaterial color="#0b2a1a" emissive="#2dff8f" emissiveIntensity={0.85} roughness={0.25} metalness={0.4} />
+                    <meshStandardMaterial ref={orbMatRef}
+                        map={photoWrap ? photoWrap.orb : null}
+                        emissiveMap={photoWrap ? photoWrap.orb : null}
+                        color={photoWrap ? '#ffffff' : '#0b2a1a'}
+                        emissive={photoWrap ? '#b9ffd2' : '#2dff8f'}
+                        emissiveIntensity={photoWrap ? 0.55 : 0.85}
+                        roughness={0.25} metalness={0.4} />
                 </mesh>
                 <mesh ref={flashRef} dispose={null}>
                     <sphereGeometry args={[1.25, 24, 24]} />
                     <meshBasicMaterial color="#ffffff" transparent opacity={0} depthWrite={false} />
                 </mesh>
-                <SignText position={[0, 1.65, 0]} fontSize={0.72} color="#2dff8f" billboard onPointerDown={takePhoto}>
-                    PHOTO
-                </SignText>
+                {photoWrap ? (
+                    <Billboard position={[0, 1.65, 0]}>
+                        {/* Sign plate + both word faces wear the same
+                            graphic as the orb; back face turned, never
+                            mirrored (sign law). */}
+                        <mesh onPointerDown={takePhoto} dispose={null}>
+                            <boxGeometry args={[2.55, 1.4, 0.09]} />
+                            <meshStandardMaterial map={photoWrap.plate}
+                                emissiveMap={photoWrap.plate} color="#ffffff"
+                                emissive="#ffffff" emissiveIntensity={0.38}
+                                roughness={0.5} metalness={0.3} />
+                        </mesh>
+                        <mesh position={[0, 0, 0.055]} onPointerDown={takePhoto} dispose={null}>
+                            <planeGeometry args={[2.55, 1.4]} />
+                            <meshBasicMaterial map={photoWrap.words} toneMapped={false} />
+                        </mesh>
+                        <mesh position={[0, 0, -0.055]} rotation={[0, Math.PI, 0]} onPointerDown={takePhoto} dispose={null}>
+                            <planeGeometry args={[2.55, 1.4]} />
+                            <meshBasicMaterial map={photoWrap.words} toneMapped={false} />
+                        </mesh>
+                    </Billboard>
+                ) : (
+                    <SignText position={[0, 1.65, 0]} fontSize={0.72} color="#2dff8f" billboard onPointerDown={takePhoto}>
+                        PHOTO
+                    </SignText>
+                )}
             </group>
         </group>
     );
