@@ -41,9 +41,11 @@ test('lights carry physical intensities for Hawkins scale', () => {
 
 test('ground, road and houses are lifted off pure black', () => {
   assert.ok(!/color: 0x0b0508/.test(engine), 'old ground colour gone');
-  assert.match(engine, /color: 0x33202a/, 'ground lifted');
-  assert.match(engine, /color: 0x3a3a44/, 'road lifted');
-  assert.match(engine, /houseMat = new THREE\.MeshStandardMaterial\(\{ color: 0x453e4c/);
+  // Dec 24 wraps round: surfaces wear catalog wraps under lifted
+  // tints (was flat 0x33202a / 0x3a3a44 / 0x453e4c).
+  assert.match(engine, /hawkinsWrapMaterial\(HAWKINS_WRAPS\.ground, \{ color: 0x9a7a82/, 'ground wrapped + lifted');
+  assert.match(engine, /hawkinsWrapMaterial\(HAWKINS_WRAPS\.road, \{ color: 0x8a8a96/, 'road wrapped + lifted');
+  assert.match(engine, /houseMat = hawkinsWrapMaterial\(HAWKINS_WRAPS\.house, \{ color: 0xb0a6b8/);
 });
 
 test('one identity announcement - never Thanos AND Eleven', () => {

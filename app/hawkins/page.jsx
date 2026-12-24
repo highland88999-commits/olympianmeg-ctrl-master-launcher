@@ -15,6 +15,26 @@ import CharacterPicker from '@/components/characters/CharacterPicker';
 import { getEmbodiment } from '@/lib/characters/embodiment';
 
 const BANNER_CLEAR = 'calc(env(safe-area-inset-top, 0px) + 138px)'; // clear mail/master orbs + STATS orb (bottom: safe + 124px)
+
+// Everything wrapped (Merlin Dec 24 2026): menu + HUD surfaces wear
+// catalog graphics, letters are filled with the graphic itself
+// (background-clip: text), tints ride over the wrap for readability.
+const HW = {
+  blood: '/textures/blood/blood.jpg',
+  night: '/textures/christmas-light-drive/night-sky.jpg',
+  ash: '/textures/blade-runner/floor-ash.jpg',
+  vines: '/textures/alien-predator/ap-predator-trunks-vines.jpg',
+  gold: '/textures/gold/gold-scratched.jpg',
+  portal: '/textures/god-planets/shared-portal-shimmer.jpg',
+};
+const letterFill = (file) => ({
+  backgroundImage: `url(${file})`, backgroundSize: 'cover',
+  WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent',
+});
+const panelWrap = (file, tint) => ({
+  backgroundImage: `linear-gradient(${tint}, ${tint}), url(${file})`,
+  backgroundSize: 'cover',
+});
 const BOTTOM_CLEAR = 'max(1.5rem, calc(env(safe-area-inset-bottom) + 1rem))';
 
 export default function HawkinsPage() {
@@ -332,10 +352,10 @@ export default function HawkinsPage() {
             <div style={styles.lore}>
               Two worlds. One town.<br />
               Hunt the pack. Gather the five clock traces.<br />
-              A <b style={{ color: '#aa66ff' }}>portal</b> tears open at the center of town — follow the arrow.<br />
-              Grab the <b style={{ color: '#ffcc44' }}>bike</b> and ride, or roam on foot.<br />
-              When the bell tolls… <b style={{ color: '#ff4444' }}>he waits in the Upside Down.</b><br />
-              <span style={{ color: '#555' }}>To die is to wake in Hawkins. It won't save you from him.</span>
+              A <b style={letterFill(HW.portal)}>portal</b> tears open at the center of town — follow the arrow.<br />
+              Grab the <b style={letterFill(HW.gold)}>bike</b> and ride, or roam on foot.<br />
+              When the bell tolls… <b style={letterFill(HW.blood)}>he waits in the Upside Down.</b><br />
+              <span style={letterFill(HW.ash)}>To die is to wake in Hawkins. It won't save you from him.</span>
             </div>
             <div style={styles.charrow} onClick={(e) => e.stopPropagation()}>
               <div style={styles.charlabel}>— WHO HUNTS? —</div>
@@ -369,7 +389,7 @@ export default function HawkinsPage() {
       {phase === 'playing' && fatality && (
         <div style={styles.finisher}>
           <style>{`@keyframes hw-slam { 0% { transform: scale(2.6) rotate(-4deg); opacity: 0; } 55% { transform: scale(0.94) rotate(1deg); opacity: 1; } 100% { transform: scale(1) rotate(0deg); opacity: 1; } }`}</style>
-          <div style={{ ...styles.finishhim, color: '#ffcc00', textShadow: '0 0 12px #000, 0 0 44px #ff8800', animation: 'hw-slam 0.45s ease-out' }}>FATALITY!</div>
+          <div style={{ ...styles.finishhim, ...letterFill(HW.gold), textShadow: '0 0 44px rgba(255,136,0,0.55)', animation: 'hw-slam 0.45s ease-out' }}>FATALITY!</div>
           <div style={styles.fatsub}>VECNA IS SEALED</div>
         </div>
       )}
@@ -378,8 +398,8 @@ export default function HawkinsPage() {
       {phase === 'won' && (
         <div style={styles.overlay} onClick={restart}>
           <div style={styles.menuInner}>
-            <h1 style={{ ...styles.title, color: '#66ff99', textShadow: '0 0 30px #00ff66' }}>VECNA CAPTURED</h1>
-            <p style={{ ...styles.subtitle, color: '#aaffcc' }}>{hud.finalStats}</p>
+            <h1 style={{ ...styles.title, ...letterFill(HW.gold), textShadow: '0 0 30px rgba(0,255,102,0.5)' }}>VECNA CAPTURED</h1>
+            <p style={{ ...styles.subtitle, ...letterFill(HW.gold) }}>{hud.finalStats}</p>
             <p style={styles.cta}>( CLICK TO RETURN TO HAWKINS )</p>
           </div>
         </div>
@@ -394,7 +414,7 @@ export default function HawkinsPage() {
 }
 
 const styles = {
-  root: { position: 'fixed', inset: 0, background: '#050005', overflow: 'hidden' },
+  root: { position: 'fixed', inset: 0, ...panelWrap(HW.night, 'rgba(5,0,5,0.92)'), overflow: 'hidden' },
   canvas: { position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' },
   hud: { position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 50, display: 'flex', flexDirection: 'column', gap: 8, paddingTop: BANNER_CLEAR, paddingBottom: BOTTOM_CLEAR, paddingLeft: 14, paddingRight: 14, boxSizing: 'border-box' },
   topRow: { display: 'flex', gap: 12, alignItems: 'flex-start', flexWrap: 'nowrap' },
@@ -418,14 +438,14 @@ const styles = {
   retDot: {
     position: 'absolute', left: '50%', top: '50%', width: 4, height: 4,
     transform: 'translate(-50%,-50%)', borderRadius: '50%',
-    background: '#ff4444',
+    ...panelWrap(HW.blood, 'rgba(255,68,68,0.35)'),
   },
   retTick: {
-    position: 'absolute', width: 2, height: 9, background: 'rgba(255,70,70,0.9)',
+    position: 'absolute', width: 2, height: 9, ...panelWrap(HW.blood, 'rgba(255,70,70,0.55)'),
   },
   perspbtn: {
     pointerEvents: 'auto', cursor: 'pointer',
-    background: 'rgba(10,5,12,0.72)', color: '#ff8899',
+    ...panelWrap(HW.blood, 'rgba(10,5,12,0.72)'), color: '#ff8899',
     border: '1px solid rgba(255,80,100,0.5)', borderRadius: 8,
     padding: '7px 9px', fontSize: 9, letterSpacing: 1.5, fontWeight: 700,
   },
@@ -447,17 +467,17 @@ const styles = {
     color: '#e8c888', fontSize: 12,
     letterSpacing: 0.5, maxWidth: 420, minWidth: 0, lineHeight: 1.55,
     textShadow: '0 0 8px rgba(200,150,50,0.5)',
-    background: 'rgba(8,2,10,0.55)', borderRadius: 8, padding: '6px 8px',
+    ...panelWrap(HW.ash, 'rgba(8,2,10,0.62)'), borderRadius: 8, padding: '6px 8px',
   },
   tracemeter: { textAlign: 'center', minWidth: 0 },
   traceLabel: { color: '#bb77ff', fontSize: 11, letterSpacing: 4, textShadow: '0 0 10px #8833ff', marginBottom: 4 },
-  tracebg: { width: 'min(260px, 62vw)', height: 9, background: 'rgba(120,40,255,0.12)', border: '1px solid #7744cc', margin: '0 auto' },
-  tracefill: { height: '100%', background: 'linear-gradient(90deg, #6622cc, #bb88ff)', boxShadow: '0 0 12px #8833ff', transition: 'width 0.4s' },
+  tracebg: { width: 'min(260px, 62vw)', height: 9, ...panelWrap(HW.portal, 'rgba(30,8,50,0.78)'), border: '1px solid #7744cc', margin: '0 auto' },
+  tracefill: { height: '100%', ...panelWrap(HW.portal, 'rgba(102,34,204,0.45)'), boxShadow: '0 0 12px #8833ff', transition: 'width 0.4s' },
   traceslots: { color: '#bb88ff', fontSize: 15, letterSpacing: 6, marginTop: 3, lineHeight: 1 },
   bossbar: { width: 'min(480px, 80vw)', textAlign: 'center' },
   bossLabel: { color: '#ff2222', fontSize: 16, letterSpacing: 8, textShadow: '0 0 16px #ff0000', marginBottom: 6 },
-  bossbg: { height: 16, background: 'rgba(255,0,0,0.12)', border: '1px solid #ff2222' },
-  bossfill: { height: '100%', background: 'linear-gradient(90deg, #880000, #ff2222)', boxShadow: '0 0 16px #ff0000', transition: 'width 0.3s' },
+  bossbg: { height: 16, ...panelWrap(HW.ash, 'rgba(40,0,0,0.78)'), border: '1px solid #ff2222' },
+  bossfill: { height: '100%', ...panelWrap(HW.blood, 'rgba(136,0,0,0.35)'), boxShadow: '0 0 16px #ff0000', transition: 'width 0.3s' },
   dimlabel: {
     flex: '1 1 160px', minWidth: 0, textAlign: 'center',
     fontSize: 15, letterSpacing: 6, color: '#8899bb', textShadow: '0 0 12px #4466aa',
@@ -466,21 +486,21 @@ const styles = {
   dim_converged: { color: '#cc66ff', textShadow: '0 0 16px #aa33ff' },
   healthbar: { width: '100%' },
   barLabel: { color: '#ff6666', fontSize: 9, letterSpacing: 2, marginBottom: 3, textAlign: 'right', textShadow: '0 0 8px #ff0000' },
-  healthbg: { height: 10, background: 'rgba(255,0,0,0.15)', border: '1px solid #ff2222' },
-  healthfill: { height: '100%', background: 'linear-gradient(90deg, #ff2222, #ff6666)', boxShadow: '0 0 12px #ff0000', transition: 'width 0.25s' },
+  healthbg: { height: 10, ...panelWrap(HW.ash, 'rgba(40,0,0,0.78)'), border: '1px solid #ff2222' },
+  healthfill: { height: '100%', ...panelWrap(HW.blood, 'rgba(255,34,34,0.3)'), boxShadow: '0 0 12px #ff0000', transition: 'width 0.25s' },
   ammobar: { width: '100%' },
-  ammobg: { height: 8, background: 'rgba(255,170,50,0.12)', border: '1px solid #cc8833' },
-  ammofill: { height: '100%', background: 'linear-gradient(90deg, #cc8833, #ffcc66)', transition: 'width 0.2s' },
+  ammobg: { height: 8, ...panelWrap(HW.ash, 'rgba(40,24,0,0.78)'), border: '1px solid #cc8833' },
+  ammofill: { height: '100%', ...panelWrap(HW.gold, 'rgba(204,136,51,0.35)'), transition: 'width 0.2s' },
   stats: { textAlign: 'right', color: '#ff4444' },
-  kills: { fontSize: 22, lineHeight: 1.1, textShadow: '0 0 12px #ff0000' },
+  kills: { fontSize: 22, lineHeight: 1.1, ...letterFill(HW.blood), textShadow: '0 0 12px rgba(255,0,0,0.6)' },
   wave: { fontSize: 11, color: '#cc8888', letterSpacing: 2, marginTop: 2 },
   wavebanner: {
     textAlign: 'center', maxWidth: '100%',
-    color: '#ff2222', fontSize: 'min(40px, 8vw)', letterSpacing: 10, textShadow: '0 0 30px #ff0000',
+    ...letterFill(HW.blood), fontSize: 'min(40px, 8vw)', letterSpacing: 10, textShadow: '0 0 30px rgba(255,0,0,0.6)',
   },
   clockchime: {
     textAlign: 'center', maxWidth: '100%',
-    color: '#bb88ff', fontSize: 'min(26px, 6vw)', letterSpacing: 6, textShadow: '0 0 24px #8833ff',
+    ...letterFill(HW.portal), fontSize: 'min(26px, 6vw)', letterSpacing: 6, textShadow: '0 0 24px rgba(136,51,255,0.6)',
   },
   killfeed: { color: '#ff9999', fontSize: 12, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, textShadow: '0 1px 4px #000' },
   reloadtip: {
@@ -494,10 +514,10 @@ const styles = {
   },
   finishbar: {
     width: 260, height: 12, margin: '10px auto 4px',
-    background: 'rgba(0,255,100,0.12)', border: '1px solid #66ff99',
+    ...panelWrap(HW.ash, 'rgba(0,40,16,0.78)'), border: '1px solid #66ff99',
   },
   finishfill: {
-    height: '100%', background: 'linear-gradient(90deg, #00aa44, #66ff99)',
+    height: '100%', ...panelWrap(HW.gold, 'rgba(0,170,68,0.4)'),
     boxShadow: '0 0 14px #00ff66', transition: 'width 0.1s linear',
   },
   finishtimer: { fontSize: 30, color: '#ff4444', textShadow: '0 0 14px #ff0000' },
@@ -509,11 +529,11 @@ const styles = {
   },
   finishhim: {
     fontSize: 'min(17vw, 120px)', fontWeight: 'bold', letterSpacing: 6,
-    color: '#ff2222', textShadow: '0 0 12px #000, 0 0 44px #ff0000',
+    ...letterFill(HW.blood), textShadow: '0 0 44px rgba(255,0,0,0.6)',
     fontFamily: "'Courier New', monospace",
   },
   fatsub: {
-    marginTop: 14, fontSize: 22, letterSpacing: 10, color: '#ffcc00',
+    marginTop: 14, fontSize: 22, letterSpacing: 10, ...letterFill(HW.gold),
     textShadow: '0 0 18px #ff8800', fontFamily: "'Courier New', monospace",
   },
   bikeprompt: {
@@ -536,39 +556,40 @@ const styles = {
     position: 'absolute', inset: 0, zIndex: 100, display: 'flex',
     justifyContent: 'center', alignItems: 'center', textAlign: 'center',
     overflowY: 'auto', padding: 'calc(env(safe-area-inset-top, 0px) + 92px) 16px 24px', boxSizing: 'border-box',
-    background: 'radial-gradient(circle, #1a0000 0%, #050005 100%)',
+    ...panelWrap(HW.vines, 'rgba(10,0,6,0.86)'),
     color: '#ff2222', cursor: 'pointer', fontFamily: "'Courier New', monospace",
   },
-  title: { fontSize: 44, letterSpacing: 10, margin: '0 0 8px', textShadow: '0 0 30px #ff0000', fontWeight: 'normal' },
-  subtitle: { color: '#888', fontSize: 14, letterSpacing: 2 },
-  lore: { color: '#773333', fontSize: 12, marginTop: 16, maxWidth: 560, lineHeight: 1.7 },
-  keys: { color: '#aaa', fontSize: 13, marginTop: 20, lineHeight: 2 },
+  title: { fontSize: 44, letterSpacing: 10, margin: '0 0 8px', ...letterFill(HW.blood), textShadow: '0 0 30px rgba(255,0,0,0.55)', fontWeight: 'normal' },
+  subtitle: { ...letterFill(HW.ash), fontSize: 14, letterSpacing: 2 },
+  lore: { ...letterFill(HW.ash), fontSize: 12, marginTop: 16, maxWidth: 560, lineHeight: 1.7 },
+  keys: { ...letterFill(HW.gold), fontSize: 13, marginTop: 20, lineHeight: 2 },
   charrow: { marginTop: 22 },
   charpicker: { width: 'min(420px, 100%)', margin: '0 auto', textAlign: 'left' },
-  charlabel: { color: '#aa6666', fontSize: 11, letterSpacing: 4, marginBottom: 10 },
-  charnote: { fontSize: 10, color: '#555', marginTop: 8, letterSpacing: 1 },
-  cta: { fontSize: 13, marginTop: 18, color: '#888' },
+  charlabel: { ...letterFill(HW.blood), fontSize: 11, letterSpacing: 4, marginBottom: 10 },
+  charnote: { fontSize: 10, ...letterFill(HW.ash), marginTop: 8, letterSpacing: 1 },
+  cta: { fontSize: 13, marginTop: 18, ...letterFill(HW.blood) },
   stick: {
     position: 'absolute', left: 22, bottom: 92, width: 118, height: 118,
     border: '2px solid rgba(255,60,60,0.4)', borderRadius: '50%', zIndex: 60, pointerEvents: 'auto',
+    ...panelWrap(HW.ash, 'rgba(20,4,8,0.45)'),
     touchAction: 'none',
   },
   nub: {
     position: 'absolute', left: 38, top: 38, width: 44, height: 44,
-    background: 'rgba(255,60,60,0.35)', borderRadius: '50%',
+    ...panelWrap(HW.blood, 'rgba(255,60,60,0.3)'), borderRadius: '50%',
   },
   firebtn: {
     position: 'absolute', right: 24, bottom: 100, width: 94, height: 94,
     border: '2px solid rgba(255,60,60,0.6)', borderRadius: '50%', zIndex: 60,
     color: '#ff4444', fontSize: 13, display: 'flex', alignItems: 'center',
-    justifyContent: 'center', background: 'rgba(255,0,0,0.08)', pointerEvents: 'auto',
+    justifyContent: 'center', ...panelWrap(HW.blood, 'rgba(40,0,0,0.55)'), pointerEvents: 'auto',
     touchAction: 'none',
   },
   actbtn: {
     position: 'absolute', right: 134, bottom: 100, width: 74, height: 74,
     border: '2px solid rgba(100,255,150,0.6)', borderRadius: '50%', zIndex: 60,
     color: '#66ff99', fontSize: 11, display: 'flex', alignItems: 'center',
-    justifyContent: 'center', background: 'rgba(0,255,100,0.06)', pointerEvents: 'auto',
+    justifyContent: 'center', ...panelWrap(HW.vines, 'rgba(0,40,16,0.55)'), pointerEvents: 'auto',
     touchAction: 'none',
   },
 };

@@ -8,6 +8,7 @@ import { buildGoldBulletMesh } from '../../lib/combat/projectile-wraps.js';
 import { vitalsNow, vitalsDamage, vitalsHeal, vitalsRespawn } from '../../lib/vitals/bridge.js';
 import { firstConnectedPad, newlyPressedButtons, pressedButtonSet, GAMEPAD_BUTTONS } from '../../lib/gamepad.js';
 import { hawkinsModel } from '../../lib/hawkins/models.js';
+import { HAWKINS_WRAPS, hawkinsWrapMaterial, hawkinsWrapBasic } from '../../lib/hawkins/wraps.js';
 import { createTravellingEmbodiment } from '../../lib/characters/travelling-embodiment.js';
 import { instantiateHawkins, prefetchHawkins } from '../../lib/hawkins/loader.js';
 import { recordSoulArrival } from '../../lib/land-of-the-dead/souls.js';
@@ -197,9 +198,9 @@ export function createEngine(canvas, hooks) {
   engine.buildPlayerAvatar = function () {
     const E = engine;
     const g = new THREE.Group();
-    const cloth = new THREE.MeshStandardMaterial({ color: 0x1a1a22, roughness: 0.85 });
-    const skin = new THREE.MeshStandardMaterial({ color: 0x2a2a33, roughness: 0.7 });
-    const glow = new THREE.MeshBasicMaterial({ color: 0xff3344 });
+    const cloth = hawkinsWrapMaterial(HAWKINS_WRAPS.avatarCloth, { color: 0x4a4a5a, roughness: 0.85 }, 2, 2);
+    const skin = hawkinsWrapMaterial(HAWKINS_WRAPS.avatarSkin, { color: 0x8a6a6a, roughness: 0.7 }, 2, 2);
+    const glow = hawkinsWrapBasic(HAWKINS_WRAPS.avatarVisor, { color: 0xff3344 });
     const torso = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.0, 5.5, 8), cloth);
     torso.position.y = 8.2; torso.castShadow = true; g.add(torso);
     for (const s of [-1, 1]) {
@@ -271,8 +272,15 @@ export function createEngine(canvas, hooks) {
     moon.position.set(-300, 500, -600); E.scene.add(moon); E.scene.add(moon.target);
     E.moonLight = moon;
     E.bloodSun = new THREE.Mesh(new THREE.SphereGeometry(70, 24, 24),
-      new THREE.MeshBasicMaterial({ color: 0xcc2233, fog: false }));
+      hawkinsWrapBasic(HAWKINS_WRAPS.bloodSun, { color: 0xcc2233, fog: false }, 3, 2));
     E.bloodSun.position.set(0, 620, -2200); E.scene.add(E.bloodSun);
+    // Wrapped sky: the night-sky graphic on a dome (mirrored every
+    // edge), tinted blood-red; the tint lerps with the dimension in
+    // applyDimension. Scene background stays as the fallback colour.
+    E.skyDomeMat = hawkinsWrapBasic(HAWKINS_WRAPS.sky,
+      { color: 0x9a5560, side: THREE.BackSide, fog: false, depthWrite: false }, 6, 3);
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(3200, 24, 16), E.skyDomeMat);
+    skyDome.position.set(0, 0, -1200); E.scene.add(skyDome);
     E.lightningLight = new THREE.PointLight(0xff2222, 0, 7000);
     E.lightningLight.position.set(0, 900, 0); E.scene.add(E.lightningLight);
     E.skyFlash = new THREE.AmbientLight(0x553355, 0.35); E.scene.add(E.skyFlash);
@@ -281,13 +289,13 @@ export function createEngine(canvas, hooks) {
   engine.buildGround = function () {
     const E = engine;
     const g1 = new THREE.Mesh(new THREE.PlaneGeometry(4000, 7000),
-      new THREE.MeshStandardMaterial({ color: 0x33202a, roughness: 1 }));
+      hawkinsWrapMaterial(HAWKINS_WRAPS.ground, { color: 0x9a7a82, roughness: 1 }, 90, 160));
     g1.rotation.x = -Math.PI / 2; g1.position.z = -1200; E.scene.add(g1);
     const g2 = new THREE.Mesh(new THREE.PlaneGeometry(4000, 7000),
-      new THREE.MeshStandardMaterial({ color: 0x3a1622, roughness: 1, transparent: true, opacity: 0 }));
+      hawkinsWrapMaterial(HAWKINS_WRAPS.upsideGround, { color: 0x7a4a5e, roughness: 1, transparent: true, opacity: 0 }, 90, 160));
     g2.rotation.x = -Math.PI / 2; g2.position.set(0, 0.15, -1200); E.scene.add(g2);
     E.groundUD = g2;
-    E.veinMat = new THREE.MeshBasicMaterial({ color: 0x550a1a, transparent: true, opacity: 0 });
+    E.veinMat = hawkinsWrapBasic(HAWKINS_WRAPS.vein, { color: 0xaa2233, transparent: true, opacity: 0 }, 1, 6);
     for (let i = 0; i < 40; i++) {
       const v = new THREE.Mesh(new THREE.PlaneGeometry(3 + Math.random() * 8, 60 + Math.random() * 160), E.veinMat);
       v.rotation.x = -Math.PI / 2; v.rotation.z = Math.random() * Math.PI;
@@ -303,9 +311,9 @@ export function createEngine(canvas, hooks) {
     // main road (60 m wide on x=0, dashes every 90 m, same law as the
     // home road) wherever a chunk crosses it. Veins, lamps, buildings
     // and the portal stay home-region features.
-    const groundMat = new THREE.MeshStandardMaterial({ color: 0x33202a, roughness: 1 });
-    const roadMat = new THREE.MeshStandardMaterial({ color: 0x3a3a44, roughness: 0.9 });
-    const dashMat = new THREE.MeshBasicMaterial({ color: 0xaa3333 });
+    const groundMat = hawkinsWrapMaterial(HAWKINS_WRAPS.ground, { color: 0x9a7a82, roughness: 1 }, 2, 2);
+    const roadMat = hawkinsWrapMaterial(HAWKINS_WRAPS.road, { color: 0x8a8a96, roughness: 0.9 }, 2, 2);
+    const dashMat = hawkinsWrapBasic(HAWKINS_WRAPS.dash, { color: 0xcc4444 });
     const roadGeo = new THREE.PlaneGeometry(60, 64);
     const dashGeo = new THREE.PlaneGeometry(2, 34);
     const streamGroup = new THREE.Group();
@@ -359,20 +367,20 @@ export function createEngine(canvas, hooks) {
   engine.buildRoad = function () {
     const E = engine;
     const road = new THREE.Mesh(new THREE.PlaneGeometry(60, 7000),
-      new THREE.MeshStandardMaterial({ color: 0x3a3a44, roughness: 0.9 }));
+      hawkinsWrapMaterial(HAWKINS_WRAPS.road, { color: 0x8a8a96, roughness: 0.9 }, 2, 220));
     road.rotation.x = -Math.PI / 2; road.position.set(0, 0.1, -1200); E.scene.add(road);
     for (let z = 1600; z > -4600; z -= 90) {
       const dash = new THREE.Mesh(new THREE.PlaneGeometry(2, 34),
-        new THREE.MeshBasicMaterial({ color: 0xaa3333 }));
+        hawkinsWrapBasic(HAWKINS_WRAPS.dash, { color: 0xcc4444 }));
       dash.rotation.x = -Math.PI / 2;
       dash.position.set((Math.random() - 0.5) * 6, 0.2, z); E.scene.add(dash);
     }
   };
 
-  engine.box = function (w, h, d, c, x, y, z, ry) {
+  engine.box = function (w, h, d, c, x, y, z, ry, wrap) {
     const E = engine;
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d),
-      new THREE.MeshStandardMaterial({ color: c, roughness: 0.95 }));
+      hawkinsWrapMaterial(wrap || HAWKINS_WRAPS.radio, { color: c, roughness: 0.95 }, 3, 3));
     m.position.set(x, y, z); if (ry) m.rotation.y = ry;
     m.castShadow = true; m.receiveShadow = true;
     E.scene.add(m); return m;
@@ -380,42 +388,42 @@ export function createEngine(canvas, hooks) {
 
   engine.buildHawkins = function () {
     const E = engine;
-    E.box(46, 3, 1, 0x4a2028, 0, 26, 380);
-    E.box(2, 26, 2, 0x0d0d0d, -21, 13, 380);
-    E.box(2, 26, 2, 0x0d0d0d, 21, 13, 380);
+    E.box(46, 3, 1, 0xb08a8a, 0, 26, 380, 0, HAWKINS_WRAPS.signBoard);
+    E.box(2, 26, 2, 0x555560, -21, 13, 380, 0, HAWKINS_WRAPS.post);
+    E.box(2, 26, 2, 0x555560, 21, 13, 380, 0, HAWKINS_WRAPS.post);
     E.colliders.push({ x: 0, z: 380, r: 26 });
     E.addFlickerSign(0, 26, 380);
     // church
     const cx = -260, cz = -500;
-    E.box(70, 55, 50, 0x3d3644, cx, 27, cz);
+    E.box(70, 55, 50, 0x9a92a8, cx, 27, cz, 0, HAWKINS_WRAPS.church);
     const steeple = new THREE.Mesh(new THREE.ConeGeometry(16, 55, 4),
-      new THREE.MeshStandardMaterial({ color: 0x2e2a38, roughness: 1 }));
+      hawkinsWrapMaterial(HAWKINS_WRAPS.roof, { color: 0x7a7488, roughness: 1 }, 3, 3));
     steeple.position.set(cx, 82, cz); steeple.rotation.y = Math.PI / 4; E.scene.add(steeple);
     for (let i = -1; i <= 1; i++) {
       const w = new THREE.Mesh(new THREE.PlaneGeometry(8, 18),
-        new THREE.MeshBasicMaterial({ color: 0xaa0a0a }));
+        hawkinsWrapBasic(HAWKINS_WRAPS.window, { color: 0xcc3333 }));
       w.position.set(cx + i * 20, 26, cz + 25.2); E.scene.add(w);
     }
     E.colliders.push({ x: cx, z: cz, r: 48 });
     // radio station + tower
     const rx = 300, rz = -260;
-    E.box(55, 30, 40, 0x403a48, rx, 15, rz);
+    E.box(55, 30, 40, 0xa09aae, rx, 15, rz, 0, HAWKINS_WRAPS.radio);
     const tower = new THREE.Mesh(
       new THREE.CylinderGeometry(6, 14, 130, 6, 6, true),
-      new THREE.MeshBasicMaterial({ color: 0x330a0a, wireframe: true }));
+      hawkinsWrapBasic(HAWKINS_WRAPS.tower, { color: 0x883333, wireframe: true }));
     tower.position.set(rx + 45, 65, rz); E.scene.add(tower);
     E.beacon = new THREE.Mesh(new THREE.SphereGeometry(3, 10, 10),
-      new THREE.MeshBasicMaterial({ color: 0xff0000 }));
+      hawkinsWrapBasic(HAWKINS_WRAPS.beacon, { color: 0xff2222 }));
     E.beacon.position.set(rx + 45, 132, rz); E.scene.add(E.beacon);
     E.colliders.push({ x: rx, z: rz, r: 40 });
     // water tower
     const wx = -380, wz = -80;
     const tank = new THREE.Mesh(new THREE.SphereGeometry(22, 14, 12),
-      new THREE.MeshStandardMaterial({ color: 0x4a4454, roughness: 0.9 }));
+      hawkinsWrapMaterial(HAWKINS_WRAPS.waterTank, { color: 0xa8a2b4, roughness: 0.9 }, 4, 3));
     tank.position.set(wx, 62, wz); E.scene.add(tank);
     for (let i = 0; i < 4; i++) {
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(2, 2, 55, 6),
-        new THREE.MeshStandardMaterial({ color: 0x0a0a0a }));
+        hawkinsWrapMaterial(HAWKINS_WRAPS.post, { color: 0x555560 }));
       const a = (i / 4) * Math.PI * 2 + 0.78;
       leg.position.set(wx + Math.cos(a) * 13, 27, wz + Math.sin(a) * 13);
       E.scene.add(leg);
@@ -423,16 +431,16 @@ export function createEngine(canvas, hooks) {
     E.colliders.push({ x: wx, z: wz, r: 26 });
     // arcade
     const ax = 240, az = -40;
-    E.box(60, 26, 45, 0x423c4e, ax, 13, az);
+    E.box(60, 26, 45, 0xa49cb2, ax, 13, az, 0, HAWKINS_WRAPS.arcade);
     E.neon = new THREE.Mesh(new THREE.PlaneGeometry(44, 9),
-      new THREE.MeshBasicMaterial({ color: 0xff2266 }));
+      hawkinsWrapBasic(HAWKINS_WRAPS.neon, { color: 0xff4477 }, 3, 1));
     E.neon.position.set(ax, 22, az + 22.8); E.scene.add(E.neon);
     E.colliders.push({ x: ax, z: az, r: 42 });
     // houses
     const houseGeo = new THREE.BoxGeometry(40, 26, 40);
     const roofGeo = new THREE.ConeGeometry(32, 22, 4);
-    const houseMat = new THREE.MeshStandardMaterial({ color: 0x453e4c, roughness: 1 });
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0x2a2434, roughness: 1 });
+    const houseMat = hawkinsWrapMaterial(HAWKINS_WRAPS.house, { color: 0xb0a6b8, roughness: 1 }, 3, 2);
+    const roofMat = hawkinsWrapMaterial(HAWKINS_WRAPS.roof, { color: 0x7a7488, roughness: 1 }, 3, 3);
     for (let i = 0; i < 60; i++) {
       const hx = (Math.random() - 0.5) * 1400, hz = 500 - Math.random() * 4200;
       if (Math.abs(hx) < 110) continue;
@@ -442,7 +450,7 @@ export function createEngine(canvas, hooks) {
       r.position.set(hx, 37, hz); r.rotation.y = Math.PI / 4 + h.rotation.y; E.scene.add(r);
       if (Math.random() < 0.4) {
         const w = new THREE.Mesh(new THREE.PlaneGeometry(7, 9),
-          new THREE.MeshBasicMaterial({ color: Math.random() < 0.5 ? 0x661111 : 0x223344 }));
+          hawkinsWrapBasic(HAWKINS_WRAPS.window, { color: Math.random() < 0.5 ? 0xaa3333 : 0x5577aa }));
         w.position.set(hx, 14, hz + 20.3); w.rotation.y = h.rotation.y; E.scene.add(w);
       }
       E.colliders.push({ x: hx, z: hz, r: 32 });
@@ -450,9 +458,9 @@ export function createEngine(canvas, hooks) {
     }
     // graveyard
     for (let i = 0; i < 26; i++) {
-      const slab = E.box(5, 7 + Math.random() * 4, 1.5, 0x55505e,
+      const slab = E.box(5, 7 + Math.random() * 4, 1.5, 0xb8b2c2,
         -300 + (Math.random() - 0.5) * 120, 3, 250 + (Math.random() - 0.5) * 120,
-        (Math.random() - 0.5) * 0.5);
+        (Math.random() - 0.5) * 0.5, HAWKINS_WRAPS.gravestone);
       slab.rotation.z = (Math.random() - 0.5) * 0.25;
     }
     // streetlights — a MIX, Hawkins-style: moody, uneven, lived-in.
@@ -466,10 +474,10 @@ export function createEngine(canvas, hooks) {
     for (let z = 600; z > -4400; z -= 260) {
       for (const sx of [-42, 42]) {
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.4, 55, 6),
-          new THREE.MeshStandardMaterial({ color: 0x0a0a0a }));
+          hawkinsWrapMaterial(HAWKINS_WRAPS.lampMetal, { color: 0x555560 }));
         pole.position.set(sx, 27, z); E.scene.add(pole);
         const head = new THREE.Mesh(new THREE.BoxGeometry(4, 1.5, 2.5),
-          new THREE.MeshStandardMaterial({ color: 0x1a1a1a }));
+          hawkinsWrapMaterial(HAWKINS_WRAPS.lampMetal, { color: 0x6a6a72 }));
         head.position.set(sx, 54.8, z); E.scene.add(head);
         const kind = (lampIdx * 7) % 5 < 2
           ? (lampIdx % 2 === 0 ? 'buzz' : 'dropout')
@@ -489,9 +497,9 @@ export function createEngine(canvas, hooks) {
     }
     // Creel house — Vecna's concealed lair
     const vx = 520, vz = -1500;
-    E.box(80, 60, 60, 0x38323e, vx, 30, vz, 0.3);
+    E.box(80, 60, 60, 0x9a8a92, vx, 30, vz, 0.3, HAWKINS_WRAPS.creel);
     const vroof = new THREE.Mesh(new THREE.ConeGeometry(60, 40, 4),
-      new THREE.MeshStandardMaterial({ color: 0x241e2c, roughness: 1 }));
+      hawkinsWrapMaterial(HAWKINS_WRAPS.roof, { color: 0x665e74, roughness: 1 }, 4, 3));
     vroof.position.set(vx, 80, vz); vroof.rotation.y = Math.PI / 4 + 0.3; E.scene.add(vroof);
     E.colliders.push({ x: vx, z: vz, r: 60 });
     E.creel = { x: vx, z: vz };
@@ -501,11 +509,18 @@ export function createEngine(canvas, hooks) {
     const E = engine;
     const c = document.createElement('canvas'); c.width = 512; c.height = 64;
     const g = c.getContext('2d');
-    g.fillStyle = '#000'; g.fillRect(0, 0, 512, 64);
-    g.font = 'bold 40px Courier New'; g.fillStyle = '#ff2222';
-    g.textAlign = 'center'; g.fillText('WELCOME TO HAWKINS', 256, 46);
+    const drawSign = (fill) => {
+      g.fillStyle = 'rgba(8,2,4,0.88)'; g.fillRect(0, 0, 512, 64);
+      g.font = 'bold 40px Courier New'; g.fillStyle = fill;
+      g.textAlign = 'center'; g.fillText('WELCOME TO HAWKINS', 256, 46);
+    };
+    drawSign('#ff2222'); // fallback until the wrap lands
+    const signTex = new THREE.CanvasTexture(c);
+    const img = new Image();
+    img.onload = () => { drawSign(g.createPattern(img, 'repeat')); signTex.needsUpdate = true; };
+    img.src = HAWKINS_WRAPS.signLetters;
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(44, 5.5),
-      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true }));
+      new THREE.MeshBasicMaterial({ map: signTex, transparent: true }));
     sign.position.set(x, y, z); sign.rotation.y = Math.PI; E.scene.add(sign);
   };
 
@@ -513,7 +528,7 @@ export function createEngine(canvas, hooks) {
     const E = engine;
     const g = new THREE.Group();
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 4.5, 42, 7),
-      new THREE.MeshStandardMaterial({ color: 0x3d2c22, roughness: 1 }));
+      hawkinsWrapMaterial(HAWKINS_WRAPS.trunk, { color: 0xa88a76, roughness: 1 }, 2, 4));
     trunk.position.y = 21; g.add(trunk);
     for (let i = 0; i < 6; i++) {
       const br = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.6, 20, 5), trunk.material);
@@ -523,7 +538,7 @@ export function createEngine(canvas, hooks) {
       g.add(br);
     }
     const vine = new THREE.Mesh(new THREE.TorusGeometry(5.5, 0.9, 6, 14),
-      new THREE.MeshStandardMaterial({ color: 0x1a0f14, roughness: 1, wireframe: true }));
+      hawkinsWrapMaterial(HAWKINS_WRAPS.vine, { color: 0x6a4a56, roughness: 1, wireframe: true }, 4, 1));
     vine.position.y = 16; vine.rotation.x = Math.PI / 2.15; g.add(vine);
     g.position.set(x, 0, z); E.scene.add(g);
     E.colliders.push({ x, z, r: 8 });
@@ -538,7 +553,8 @@ export function createEngine(canvas, hooks) {
     }
     geo.setAttribute('position', new THREE.BufferAttribute(p, 3));
     E.ash = new THREE.Points(geo, new THREE.PointsMaterial({
-      color: PAL.hawkins.ash, size: 1.6, transparent: true, opacity: 0.55 }));
+      color: PAL.hawkins.ash, size: 1.6, map: GLOW_TEX(), transparent: true,
+      opacity: 0.55, depthWrite: false }));
     E.scene.add(E.ash);
   };
 
@@ -572,11 +588,11 @@ export function createEngine(canvas, hooks) {
     const E = engine;
     const g = new THREE.Group();
     const ring = new THREE.Mesh(new THREE.TorusGeometry(14, 2.4, 12, 36),
-      new THREE.MeshBasicMaterial({ color: 0xaa55ff, transparent: true, opacity: 0.9 }));
+      hawkinsWrapBasic(HAWKINS_WRAPS.portal, { color: 0xcc77ff, transparent: true, opacity: 0.95 }, 8, 1));
     ring.position.y = 17; g.add(ring);
     const disc = new THREE.Mesh(new THREE.CircleGeometry(12.8, 36),
-      new THREE.MeshBasicMaterial({ color: 0x331155, transparent: true, opacity: 0.68,
-        side: THREE.DoubleSide }));
+      hawkinsWrapBasic(HAWKINS_WRAPS.portal, { color: 0x7744bb, transparent: true, opacity: 0.72,
+        side: THREE.DoubleSide }, 2, 2));
     disc.position.y = 17; g.add(disc);
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({
       map: GLOW_TEX(), color: 0x9955ff, transparent: true, opacity: 0.65,
@@ -587,12 +603,12 @@ export function createEngine(canvas, hooks) {
     // sky beam — visible from anywhere in town
     const beam = new THREE.Mesh(
       new THREE.CylinderGeometry(9, 13, 600, 12, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0x9955ff, transparent: true, opacity: 0.16,
-        blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }));
+      hawkinsWrapBasic(HAWKINS_WRAPS.portal, { color: 0xaa66ff, transparent: true, opacity: 0.2,
+        blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }, 3, 8));
     beam.position.y = 300; g.add(beam);
     for (const s of [-1, 1]) {
       const pylon = new THREE.Mesh(new THREE.BoxGeometry(5, 30, 5),
-        new THREE.MeshStandardMaterial({ color: 0x14141a, roughness: 1 }));
+        hawkinsWrapMaterial(HAWKINS_WRAPS.pylon, { color: 0x6a6a78, roughness: 1 }, 1, 4));
       pylon.position.set(s * 20, 15, 0); pylon.castShadow = true; g.add(pylon);
       E.colliders.push({ x: s * 20, z: 0, r: 5 });
     }
@@ -630,8 +646,8 @@ export function createEngine(canvas, hooks) {
     const E = engine;
     const g = new THREE.Group();
     const wheelGeo = new THREE.TorusGeometry(3, 0.55, 8, 22);
-    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.8 });
-    const spokeMat = new THREE.MeshStandardMaterial({ color: 0x555555, roughness: 0.6 });
+    const wheelMat = hawkinsWrapMaterial(HAWKINS_WRAPS.bikeTire, { color: 0x4a4a52, roughness: 0.8 }, 6, 1);
+    const spokeMat = hawkinsWrapMaterial(HAWKINS_WRAPS.tracer, { color: 0xbbbbbb, roughness: 0.6 });
     const wheels = [];
     for (const wz of [5.5, -5.5]) {
       const w = new THREE.Group();
@@ -644,7 +660,7 @@ export function createEngine(canvas, hooks) {
       w.position.set(0, 3, wz);
       g.add(w); wheels.push(w);
     }
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0xcc2222, roughness: 0.45, metalness: 0.5 });
+    const frameMat = hawkinsWrapMaterial(HAWKINS_WRAPS.bikeFrame, { color: 0xdd4444, roughness: 0.45, metalness: 0.5 }, 3, 1);
     const bar = (x1, y1, z1, x2, y2, z2, r) => {
       const d = new THREE.Vector3(x2 - x1, y2 - y1, z2 - z1);
       const len = d.length();
@@ -662,7 +678,7 @@ export function createEngine(canvas, hooks) {
     const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 6.5, 6), frameMat);
     grip.rotation.z = Math.PI / 2; grip.position.set(0, 10.5, 4); g.add(grip);
     const seat = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.9, 3.2),
-      new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.9 }));
+      hawkinsWrapMaterial(HAWKINS_WRAPS.bikeSeat, { color: 0x5a5a62, roughness: 0.9 }));
     seat.position.set(0, 8.8, -2.6); seat.castShadow = true; g.add(seat);
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({
       map: GLOW_TEX(), color: 0xffcc44, transparent: true, opacity: 0.35,
@@ -714,6 +730,7 @@ export function createEngine(canvas, hooks) {
     E.scene.fog.color.setHex(P0.fog).lerp(new THREE.Color(P1.fog), k);
     E.scene.fog.density = P0.fogD + (P1.fogD - P0.fogD) * k;
     E.scene.background.setHex(P0.sky).lerp(new THREE.Color(P1.sky), k);
+    if (E.skyDomeMat) E.skyDomeMat.color.setHex(0x9a5560).lerp(new THREE.Color(0x5a3a8a), k);
     E.ambient.color.setHex(P0.amb).lerp(new THREE.Color(P1.amb), k);
     E.ash.material.opacity = 0.55 * (1 - k * 0.5);
     E.spores.material.opacity = k * 0.8;
@@ -732,10 +749,10 @@ export function createEngine(canvas, hooks) {
     for (const s of spots) {
       const g = new THREE.Group();
       const body = new THREE.Mesh(new THREE.BoxGeometry(6, 22, 4),
-        new THREE.MeshStandardMaterial({ color: 0x2a1a0d, roughness: 0.8 }));
+        hawkinsWrapMaterial(HAWKINS_WRAPS.traceBody, { color: 0xa8845e, roughness: 0.8 }, 1, 3));
       body.position.y = 11; body.castShadow = true; g.add(body);
       const face = new THREE.Mesh(new THREE.CircleGeometry(2.6, 20),
-        new THREE.MeshBasicMaterial({ color: 0xbb88ff }));
+        hawkinsWrapBasic(HAWKINS_WRAPS.traceFace, { color: 0xcc99ff }));
       face.position.set(0, 16, 2.1); g.add(face);
       const aura = new THREE.Sprite(new THREE.SpriteMaterial({
         map: GLOW_TEX(), color: 0x8833ff, transparent: true,
@@ -900,7 +917,7 @@ export function createEngine(canvas, hooks) {
     const from = E.vecna.mesh.position.clone(); from.y = 40;
     const dir = new THREE.Vector3().subVectors(E.player.pos, from).normalize();
     const orb = new THREE.Mesh(new THREE.SphereGeometry(2.4, 10, 10),
-      new THREE.MeshBasicMaterial({ color: 0xcc66ff }));
+      hawkinsWrapBasic(HAWKINS_WRAPS.psychicOrb, { color: 0xdd88ff }, 2, 2));
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({
       map: GLOW_TEX(), color: 0xaa44ff, transparent: true, opacity: 0.9,
       blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -1001,7 +1018,7 @@ export function createEngine(canvas, hooks) {
   // used if a Flayer slot's GLB file ever goes missing again.
   engine.buildProceduralMindflayer = function (g, entry) {
     const E = engine;
-    const mat = new THREE.MeshBasicMaterial({ color: 0x050508, transparent: true, opacity: 0.92 });
+    const mat = hawkinsWrapBasic(HAWKINS_WRAPS.flayerBody, { color: 0x2a2030, transparent: true, opacity: 0.94 }, 6, 6);
     const mass = new THREE.Mesh(new THREE.SphereGeometry(120, 16, 12), mat);
     mass.scale.set(1.6, 0.75, 1); mass.position.y = 700; g.add(mass);
     const headM = new THREE.Mesh(new THREE.SphereGeometry(70, 14, 10), mat);
@@ -1055,7 +1072,7 @@ export function createEngine(canvas, hooks) {
   engine.spawnBatSwarm = function (n) {
     const E = engine;
     const entry = hawkinsModel('demobats');
-    const batMat = new THREE.MeshStandardMaterial({ color: 0x191014, roughness: 0.9, side: THREE.DoubleSide });
+    const batMat = hawkinsWrapMaterial(HAWKINS_WRAPS.batBody, { color: 0x5a3a44, roughness: 0.9, side: THREE.DoubleSide }, 2, 2);
     for (let i = 0; i < n; i++) {
       const g = new THREE.Group();
       const a = Math.random() * Math.PI * 2;
@@ -1347,7 +1364,7 @@ export function createEngine(canvas, hooks) {
     const mesh = new THREE.Group();
     const trail = new THREE.Mesh(
       new THREE.BoxGeometry(0.22, 0.22, len),
-      new THREE.MeshBasicMaterial({ color: 0xffdd88, transparent: true, opacity: 0.5 }));
+      hawkinsWrapBasic(HAWKINS_WRAPS.tracer, { color: 0xffdd88, transparent: true, opacity: 0.55 }, 8, 1));
     trail.position.copy(from).addScaledVector(dir, 0.5);
     trail.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), unit);
     const slug = buildGoldBulletMesh(THREE, { radius: 0.16, length: 2.2, transparent: true });
