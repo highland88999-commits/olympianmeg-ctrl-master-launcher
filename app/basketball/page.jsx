@@ -12,6 +12,7 @@ import { fx, unlockFx } from '@/lib/fx';
 import { grantAchievement } from '@/lib/achievements/award';
 import AchievementBanner from '@/components/achievements/AchievementBanner';
 import OasisLobby from '@/components/oasis/Lobby';
+import CharacterPicker from '@/components/characters/CharacterPicker';
 import { supabase } from '@/lib/supabase';
 import { AresBackdrop, AresButton, AresIcon, AresLoader, AresEmpty, AresPanel, ARES } from '@/components/ares/ares-chrome';
 
@@ -218,12 +219,12 @@ export default function BasketballPage() {
           }
           if (payload.streak >= 2) s?.crowdCheer(payload.streak >= 4);
           addPopup(
-            `+${payload.points}${payload.swish ? '  SWISH!' : ''}${payload.streak >= 2 ? `   STREAK x${payload.streak}` : ''}`,
+            `+${payload.points}${payload.swish ? '  SWISH!' : ''}${payload.streak >= 2 ? `   STREAK x${payload.streak}` : ''}${payload.quality === 'Perfect release' ? '  PERFECT RELEASE' : ''}`,
             payload.swish ? 'swish' : 'score'
           );
           break;
         case 'miss':
-          addPopup('Off the mark', 'miss');
+          addPopup(payload.quality ? `Off the mark — ${payload.quality.toLowerCase()}` : 'Off the mark', 'miss');
           break;
         case 'buzzer': s?.buzzer(); break;
         case 'buzzerBeater':
@@ -245,6 +246,12 @@ export default function BasketballPage() {
     });
     sfx.current?.ensure();
     sfx.current?.click();
+    try {
+      const el = document.documentElement;
+      if (el.requestFullscreen && !document.fullscreenElement) {
+        el.requestFullscreen().catch(() => {});
+      }
+    } catch { /* fullscreen is a courtesy, never a gate */ }
     sfx.current?.startCrowd();
     setMode(m);
     setGame(g);
@@ -345,6 +352,47 @@ export default function BasketballPage() {
     }
   }, [roomScores, snap, oasisMatch]);
 
+  // Auto-pause when the tab hides mid-shootout (clock fairness),
+  // and keyboard play: arrows aim, Space holds/releases the shot,
+  // Esc pauses. Touch drag remains the primary control.
+  useEffect(() => {
+    if (!game) return undefined;
+    const onVis = () => {
+      if (document.hidden && game.screen === 'game' && !game.paused) game.togglePause();
+    };
+    const onKeyDown = (e) => {
+      if (game.screen !== 'game') return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (!e.repeat && game.phase === 'idle' && !game.paused) game.startAim();
+      } else if (e.key === 'Escape') {
+        game.togglePause();
+      } else if (game.phase === 'aiming') {
+        if (e.key === 'ArrowLeft') game.moveAim(-14, 0);
+        else if (e.key === 'ArrowRight') game.moveAim(14, 0);
+        else if (e.key === 'ArrowDown') game.moveAim(0, 14);
+        else if (e.key === 'ArrowUp') game.moveAim(0, -14);
+        else return;
+        e.preventDefault();
+        setSnap(game.snapshot());
+      }
+    };
+    const onKeyUp = (e) => {
+      if (e.code === 'Space' && game.phase === 'aiming') {
+        e.preventDefault();
+        game.releaseShot();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [game]);
+
   // stop the crowd if the player leaves the route entirely
   useEffect(() => {
     return () => { sfx.current?.stopCrowd(); };
@@ -367,6 +415,22 @@ export default function BasketballPage() {
           onCelebrateDismiss={() => setCelebrateKey(null)}
         />
       )}
+      {/* CHARACTER orb: pick who shoots from the character list;
+          the travelling roster character replaces the native
+          shooter live (surface 'basketball'). */}
+      <CharacterPicker
+        surface="basketball"
+        variant="orb"
+        accent="#67e8f9"
+        style={{ left: 14, top: screen === 'game' ? 118 : 18 }}
+        onPick={(characterId) => {
+          try {
+            window.dispatchEvent(new CustomEvent('olympus:character-pick', {
+              detail: { world: 'basketball', characterId },
+            }));
+          } catch { /* bus is a courtesy */ }
+        }}
+      />
       {oasisOpen && (
         <div className="absolute inset-0 z-50">
           <OasisLobby
@@ -568,16 +632,25 @@ function Hud({ snap, muted, onMute, onPause, onQuit }) {
           )}
         </div>
         <div className="flex gap-2 pointer-events-auto">
-          <button onClick={onMute} className="w-11 h-11 rounded border border-zinc-700 bg-black/60 text-zinc-300 hover:border-cyan-400 hover:text-cyan-300 flex items-center justify-center" aria-label={muted ? 'Unmute sound' : 'Mute sound'}>
-            <AresIcon name={muted ? 'mute' : 'sound'} className="h-5 w-5" />
-          </button>
-          <button onClick={onPause} className="h-11 px-4 rounded border border-zinc-700 bg-black/60 text-zinc-300 hover:border-cyan-400 hover:text-cyan-300 flex items-center gap-2 text-xs font-bold tracking-widest uppercase">
-            <AresIcon name={snap.paused ? 'play' : 'pause'} className="h-4 w-4" />
-            {snap.paused ? 'Go' : 'Pause'}
-          </button>
-          <button onClick={onQuit} className="w-11 h-11 rounded border border-zinc-700 bg-black/60 text-zinc-300 hover:border-red-400 hover:text-red-300 flex items-center justify-center" aria-label="Quit to menu">
-            <AresIcon name="close" className="h-4 w-4" />
-          </button>
+          {[
+            { label: muted ? 'SOUND' : 'MUTE', aria: muted ? 'Unmute sound' : 'Mute sound', icon: muted ? 'mute' : 'sound', fn: onMute },
+            { label: snap.paused ? 'GO' : 'PAUSE', aria: snap.paused ? 'Resume' : 'Pause', icon: snap.paused ? 'play' : 'pause', fn: onPause },
+            { label: 'QUIT', aria: 'Quit to menu', icon: 'close', fn: onQuit },
+          ].map((b) => (
+            <button
+              key={b.label}
+              onClick={b.fn}
+              aria-label={b.aria}
+              className="flex flex-col items-center gap-1 bg-transparent border-none cursor-pointer"
+            >
+              <span className="w-12 h-12 rounded-full border-2 border-cyan-400/60 bg-black/70 text-cyan-200 flex items-center justify-center">
+                <AresIcon name={b.icon} className="h-5 w-5" />
+              </span>
+              <span className="text-[9px] font-bold tracking-[0.15em] text-cyan-200 uppercase" style={{ textShadow: '1px 1px 0 #000' }}>
+                {b.label}
+              </span>
+            </button>
+          ))}
         </div>
       </div>
       {snap.phase === 'idle' && snap.screen === 'game' && !snap.paused && (
@@ -588,11 +661,19 @@ function Hud({ snap, muted, onMute, onPause, onQuit }) {
       {snap.phase === 'aiming' && (
         <div className="mx-auto mt-3 w-56">
           <div className="text-center text-[10px] tracking-[0.3em] text-cyan-400 uppercase mb-1">Power</div>
-          <div className="h-2.5 rounded bg-zinc-800 overflow-hidden">
+          <div className="relative h-2.5 rounded-full bg-zinc-800">
             <div
-              className="h-full bg-gradient-to-r from-cyan-400 via-amber-300 to-red-400 transition-all"
+              className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-amber-300 to-red-400 transition-all"
               style={{ width: `${Math.round(snap.power01 * 100)}%` }}
             />
+            {/* sweet spot: the power that lands on the rim */}
+            <div
+              className="absolute -top-1 -bottom-1 w-1 rounded bg-emerald-300"
+              style={{ left: `calc(${Math.round((snap.idealPower01 ?? 0.55) * 100)}% - 2px)`, boxShadow: '0 0 8px #34d399' }}
+            />
+          </div>
+          <div className="text-center text-[9px] tracking-[0.25em] text-emerald-300/80 uppercase mt-1">
+            Green mark = rim power
           </div>
         </div>
       )}
@@ -683,6 +764,7 @@ function MenuScreen({ onPlay, scores, scoresNote, scoresLoading, showHelp, setSh
               <p><span className="text-cyan-300 font-bold">3.</span> Let go to shoot. Nothing but net = <em>Swish!</em> bonus.</p>
               <p><span className="text-cyan-300 font-bold">4.</span> Tap a glowing spot on the court to move there.</p>
               <p><span className="text-cyan-300 font-bold">5.</span> In a shootout, every basket switches ends. Make shots in a row for streak bonuses.</p>
+              <p><span className="text-cyan-300 font-bold">6.</span> Tap the CHARACTER orb to shoot as anyone from your character list. Keyboard: hold Space, steer with arrows, release to shoot.</p>
               </div>
             </AresPanel>
           )}
