@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { waveHeight, SHIP, sinkDropK } from './engine.js';
 import { getParticleTexture } from '../../lib/particles/sprites.js';
+import { DUTCHMAN_WRAPS, loadDutchmanWrap, dutchmanWrapMaterial } from '../../lib/flying-dutchman/wraps.js';
 
 function radialTexture(inner, outer, size = 128) {
   const c = document.createElement('canvas');
@@ -36,7 +37,8 @@ export function createOcean() {
   const colors = new Float32Array(count * 3);
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   const mat = new THREE.MeshPhongMaterial({
-    color: 0x06283a,
+    map: loadDutchmanWrap(DUTCHMAN_WRAPS.sea, 28, 28) || undefined,
+    color: 0x9fc4d4,
     emissive: 0x010a12,
     specular: 0x9fd8ff,
     shininess: 90,
@@ -77,21 +79,15 @@ export function createOcean() {
 export function createSky() {
   const group = new THREE.Group();
 
-  // gradient dome
-  const c = document.createElement('canvas');
-  c.width = 4; c.height = 256;
-  const g2 = c.getContext('2d');
-  const grad = g2.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, '#020409');
-  grad.addColorStop(0.55, '#071018');
-  grad.addColorStop(0.8, '#0d1c26');
-  grad.addColorStop(1, '#12242e');
-  g2.fillStyle = grad; g2.fillRect(0, 0, 4, 256);
+  // Storm-sky wrap dome, mirrored every edge, tinted down to night.
   const dome = new THREE.Mesh(
     new THREE.SphereGeometry(3000, 16, 12),
     // depthWrite off, house sky-dome idiom: the Moon sits 8 m outside
     // this 3000 m wall, and a depth-writing dome would occlude it.
-    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), side: THREE.BackSide, fog: false, depthWrite: false })
+    new THREE.MeshBasicMaterial({
+      map: loadDutchmanWrap(DUTCHMAN_WRAPS.sky, 3, 1) || undefined,
+      color: 0x5a7284, side: THREE.BackSide, fog: false, depthWrite: false,
+    })
   );
   group.add(dome);
 
@@ -127,7 +123,10 @@ export function createSky() {
   // follows the camera. Pale fallback if the photo fails to load.
   const moonDir = new THREE.Vector3(-1400, 1500, -2200);
   const moonDist = moonDir.length();
-  const moonMat = new THREE.MeshBasicMaterial({ color: 0xdfe8ff, fog: false });
+  const moonMat = new THREE.MeshBasicMaterial({
+    map: loadDutchmanWrap('/images/moon/moon-surface.jpg', 1, 1) || undefined,
+    color: 0xdfe8ff, fog: false,
+  });
   const moonBall = new THREE.Mesh(new THREE.SphereGeometry(100, 48, 32), moonMat);
   moonBall.position.copy(moonDir).multiplyScalar((moonDist - 160) / moonDist);
   moonBall.name = 'dutchman-moon';
@@ -230,7 +229,10 @@ export function poseShip(group, ship, t) {
 
 export function createBallPool(scene, max = 60) {
   const geo = new THREE.SphereGeometry(0.32, 8, 8);
-  const mat = new THREE.MeshBasicMaterial({ color: 0x1a1a1a });
+  const mat = new THREE.MeshStandardMaterial({
+    map: loadDutchmanWrap(DUTCHMAN_WRAPS.iron, 2, 1) || undefined,
+    color: 0x8a8f96, roughness: 0.45, metalness: 0.7,
+  });
   const glowTex = radialTexture('rgba(255,180,80,0.9)', 'rgba(255,120,20,0)', 64);
   const items = [];
   for (let i = 0; i < max; i++) {
@@ -462,7 +464,11 @@ function krakenHideTexture(seed) {
     g.fill();
   }
   g.globalAlpha = 1;
-  return new THREE.CanvasTexture(c);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.MirroredRepeatWrapping;
+  tex.wrapT = THREE.MirroredRepeatWrapping;
+  tex.repeat.set(3, 2);
+  return tex;
 }
 
 /**
@@ -503,7 +509,8 @@ export function createKraken(scene) {
 
   // Dark water disc — the warning ring the tentacles rise out of.
   const discMat = new THREE.MeshBasicMaterial({
-    color: 0x06110c, transparent: true, opacity: 0.55, depthWrite: false,
+    map: loadDutchmanWrap(DUTCHMAN_WRAPS.sea, 4, 4) || undefined,
+    color: 0x2a4a3a, transparent: true, opacity: 0.55, depthWrite: false,
   });
   const disc = new THREE.Mesh(new THREE.CircleGeometry(25, 32), discMat);
   disc.rotation.x = -Math.PI / 2;
@@ -521,6 +528,7 @@ export function createKraken(scene) {
   dome.position.y = 0;
   body.add(dome);
   const eyeMat = new THREE.MeshStandardMaterial({
+    map: loadDutchmanWrap(DUTCHMAN_WRAPS.gold, 1, 1) || undefined,
     color: 0xe8f5d0, emissive: new THREE.Color(0xd8ffb0), emissiveIntensity: 1.6, roughness: 0.3,
   });
   const eyes = [];
@@ -536,7 +544,8 @@ export function createKraken(scene) {
   // Six tentacles, seeded so the beast looks the same every voyage.
   const rng = mulberry32(1337);
   const tentMat = new THREE.MeshStandardMaterial({
-    color: 0x2a3d2a, roughness: 0.85,
+    map: loadDutchmanWrap(DUTCHMAN_WRAPS.kraken, 2, 6) || undefined,
+    color: 0x5a7a52, roughness: 0.85,
     emissive: new THREE.Color(0x0a1a10), emissiveIntensity: 0.5,
   });
   const tentacles = [];
@@ -695,7 +704,7 @@ export function createMegaSoulPool(scene, max = 5) {
 
 function buildGull() {
   const g = new THREE.Group();
-  const white = new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.9 });
+  const white = dutchmanWrapMaterial(DUTCHMAN_WRAPS.feather, { color: 0xffffff, roughness: 0.9 }, 2, 1);
   const body = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.3, 6), white);
   body.rotation.x = Math.PI / 2; // point forward (+Z)
   body.scale.set(1, 1, 0.45); // flattened — applied after rotation, flattens Y
@@ -770,7 +779,7 @@ export function createSeaLife(scene) {
   // Dolphin: dark grey elongated body + dorsal fin, ~3 m.
   const dolphin = new THREE.Group();
   {
-    const grey = new THREE.MeshStandardMaterial({ color: 0x3a4a52, roughness: 0.6 });
+    const grey = dutchmanWrapMaterial(DUTCHMAN_WRAPS.dolphin, { color: 0xb8c8ce, roughness: 0.6 }, 2, 1);
     const bodyM = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), grey);
     bodyM.scale.set(0.8, 0.8, 2.8);
     dolphin.add(bodyM);
@@ -786,9 +795,9 @@ export function createSeaLife(scene) {
   // Flying fish: a small silver dart.
   const fish = new THREE.Group();
   {
-    const silver = new THREE.MeshStandardMaterial({
-      color: 0xc8d4d8, roughness: 0.3, metalness: 0.7,
-    });
+    const silver = dutchmanWrapMaterial(DUTCHMAN_WRAPS.fish, {
+      color: 0xffffff, roughness: 0.3, metalness: 0.7,
+    }, 2, 1);
     const bodyM = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.4, 6), silver);
     bodyM.rotation.x = Math.PI / 2;
     fish.add(bodyM);

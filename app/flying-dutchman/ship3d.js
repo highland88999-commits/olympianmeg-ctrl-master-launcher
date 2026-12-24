@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { SHIP } from './engine.js';
 import { applyScratchedToMaterial } from '@/lib/portal/scratched-textures.js';
+import { DUTCHMAN_WRAPS, loadDutchmanWrap, applyDutchmanWrap } from '../../lib/flying-dutchman/wraps.js';
 
 /** Canvas texture: weathered deck planks. */
 function plankTexture() {
@@ -25,7 +26,7 @@ function plankTexture() {
     g.fillRect(off, i * 32, 2, 30);
   }
   const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
   t.repeat.set(3, 8);
   return t;
 }
@@ -58,7 +59,10 @@ function sailTexture(tint = '#cfd4c8') {
     g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
   }
   g.globalCompositeOperation = 'source-over';
-  return new THREE.CanvasTexture(c);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.MirroredRepeatWrapping;
+  tex.wrapT = THREE.MirroredRepeatWrapping;
+  return tex;
 }
 
 /** Emblem sprite texture (gold star / skull …) for gilded + legendary sails. */
@@ -183,22 +187,31 @@ export function buildShip({ ghost = false, skin = null, sizeScale = 1 } = {}) {
   // live ship can be re-tinted without rebuilding any geometry.
 
   const hullMat = new THREE.MeshStandardMaterial({
+    map: loadDutchmanWrap(DUTCHMAN_WRAPS.hull, 4, 2) || undefined,
     color: ghost ? 0x3a4a55 : 0x1c1410,
     roughness: 0.85, metalness: 0.1,
     emissive: new THREE.Color(ghost ? 0x1a3a55 : 0x03170f),
     emissiveIntensity: ghost ? 0.5 : 0.35,
   });
   const trimMat = new THREE.MeshStandardMaterial({
+    map: loadDutchmanWrap(DUTCHMAN_WRAPS.trim, 6, 1) || undefined,
     color: 0x0b0f0c, roughness: 0.6,
     emissive: new THREE.Color(ghost ? 0x66c2ff : 0x00ff9d),
     emissiveIntensity: ghost ? 1.2 : 0.9,
   });
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0x241a10, roughness: 0.9 });
-  const darkWood = new THREE.MeshStandardMaterial({ color: 0x171008, roughness: 0.95 });
+  const woodMat = new THREE.MeshStandardMaterial({
+    map: loadDutchmanWrap(DUTCHMAN_WRAPS.wood, 2, 4) || undefined,
+    color: 0x8a7460, roughness: 0.9,
+  });
+  const darkWood = new THREE.MeshStandardMaterial({
+    map: loadDutchmanWrap(DUTCHMAN_WRAPS.darkWood, 2, 2) || undefined,
+    color: 0x7a6a5c, roughness: 0.95,
+  });
 
   // --- hull ---
   const { geo: hullGeo } = hullGeometry(L, B, ghost);
   const hullMat2 = new THREE.MeshStandardMaterial({
+    map: loadDutchmanWrap(DUTCHMAN_WRAPS.hull, 4, 2) || undefined,
     color: ghost ? 0x2c3e4a : 0x201712,
     roughness: 0.85, metalness: 0.1, side: THREE.DoubleSide,
     emissive: new THREE.Color(ghost ? 0x14324a : 0x03231a),
@@ -227,7 +240,10 @@ export function buildShip({ ghost = false, skin = null, sizeScale = 1 } = {}) {
   // --- deck ---
   const deck = new THREE.Mesh(
     new THREE.BoxGeometry(B * 0.86, 0.25, L * 0.94),
-    new THREE.MeshStandardMaterial({ map: plankTexture(), roughness: 0.95 })
+    new THREE.MeshStandardMaterial({
+      map: loadDutchmanWrap(DUTCHMAN_WRAPS.deck, 3, 8) || plankTexture(),
+      color: 0xa89078, roughness: 0.95,
+    })
   );
   deck.position.y = 1.15;
   g.add(deck);
@@ -242,7 +258,10 @@ export function buildShip({ ghost = false, skin = null, sizeScale = 1 } = {}) {
   // stern lanterns
   const lampMats = [];
   for (const sx of [-1, 0, 1]) {
-    const lampMat = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: new THREE.Color(ghost ? 0x66c2ff : 0x39ff9d), emissiveIntensity: 2.2 });
+    const lampMat = new THREE.MeshStandardMaterial({
+      map: loadDutchmanWrap(DUTCHMAN_WRAPS.gold, 1, 1) || undefined,
+      color: 0x666666, emissive: new THREE.Color(ghost ? 0x66c2ff : 0x39ff9d), emissiveIntensity: 2.2,
+    });
     lampMats.push(lampMat);
     const lamp = new THREE.Mesh(
       new THREE.SphereGeometry(0.22, 8, 8),
@@ -290,7 +309,10 @@ export function buildShip({ ghost = false, skin = null, sizeScale = 1 } = {}) {
     // black-screens the whole voyage: animateShip reads base[0]).
     const pen = new THREE.Mesh(
       new THREE.PlaneGeometry(1.6, 0.5, 6, 1),
-      new THREE.MeshBasicMaterial({ color: ghost ? 0x66c2ff : 0x00ff9d, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({
+        map: loadDutchmanWrap(DUTCHMAN_WRAPS.sail, 1, 1) || undefined,
+        color: ghost ? 0x66c2ff : 0x00ff9d, transparent: true, opacity: 0.85, side: THREE.DoubleSide,
+      })
     );
     pen.userData.base = pen.geometry.attributes.position.array.slice();
     pen.position.set(0.8, 1.2 + md.h + 0.2, md.z);
@@ -306,7 +328,10 @@ export function buildShip({ ghost = false, skin = null, sizeScale = 1 } = {}) {
 
   // --- cannons: 6 per side ---
   const cannons = { port: [], stbd: [] };
-  const barrelMat = new THREE.MeshStandardMaterial({ color: 0x0d0d0f, roughness: 0.5, metalness: 0.7 });
+  const barrelMat = new THREE.MeshStandardMaterial({
+    map: loadDutchmanWrap(DUTCHMAN_WRAPS.iron, 3, 1) || undefined,
+    color: 0x9aa0a6, roughness: 0.5, metalness: 0.7,
+  });
   for (let i = 0; i < SHIP.cannonsPerSide; i++) {
     const t = 0.3 + (i / (SHIP.cannonsPerSide - 1)) * 0.4; // midship band
     const z = (t - 0.5) * L;
@@ -336,6 +361,7 @@ export function buildShip({ ghost = false, skin = null, sizeScale = 1 } = {}) {
   const crewGroup = new THREE.Group();
   g.add(crewGroup);
   const crewMat = new THREE.MeshStandardMaterial({
+    map: loadDutchmanWrap(DUTCHMAN_WRAPS.crew, 1, 2) || undefined,
     color: 0xd8fff0, transparent: true, opacity: 0.85,
     emissive: new THREE.Color(ghost ? 0x9fdcff : 0x54ffb0), emissiveIntensity: 1.4,
   });
@@ -453,12 +479,14 @@ export function buildGhostShip() {
 function applyTintToMats(mats, tint) {
   if (!mats || !tint) return;
   for (const m of mats.hull || []) {
-    m.color.set(tint.hull);
+    // Tint rides OVER the hull wrap: lighten toward white so the
+    // wrap reads instead of multiplying to near-black.
+    m.color.set(tint.hull).lerp(new THREE.Color(0xffffff), 0.55);
     if (m.emissive) m.emissive.set(tint.hullEmissive);
     if (typeof tint.hullEmissiveIntensity === 'number') m.emissiveIntensity = tint.hullEmissiveIntensity;
   }
   for (const m of mats.trim || []) {
-    m.color.set(tint.trim);
+    m.color.set(tint.trim).lerp(new THREE.Color(0xffffff), 0.35);
     if (m.emissive) m.emissive.set(tint.trim);
     if (typeof tint.trimEmissiveIntensity === 'number') m.emissiveIntensity = tint.trimEmissiveIntensity;
   }
@@ -518,14 +546,18 @@ export function setSkin(group, skinId) {
       applyScratchedToMaterial(m, 'blue');
     }
   } else {
-    for (const m of wrapMats) {
+    // Every other skin / ghost / legendary ship wears the catalog
+    // wrap tinted by its skin — hull wrap on the hull, iron on the
+    // barrels — instead of going bare when the blue metal comes off.
+    for (const m of mats.hull || []) {
       const orig = m.userData._scratchOrig;
-      if (orig && m.map) {
-        m.map = null;
-        m.metalness = orig.metalness;
-        m.roughness = orig.roughness;
-        m.needsUpdate = true;
-      }
+      if (orig) { m.metalness = orig.metalness; m.roughness = orig.roughness; }
+      applyDutchmanWrap(m, DUTCHMAN_WRAPS.hull, 4, 2);
+    }
+    for (const m of mats.barrel || []) {
+      const orig = m.userData._scratchOrig;
+      if (orig) { m.metalness = orig.metalness; m.roughness = orig.roughness; }
+      applyDutchmanWrap(m, DUTCHMAN_WRAPS.iron, 3, 1);
     }
   }
   return true;

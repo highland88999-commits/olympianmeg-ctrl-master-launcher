@@ -58,6 +58,7 @@ import {
   getRoom, setRoomStatus, ROOM_STATUS,
 } from './pvp-sync.js';
 import { supabase } from '@/lib/supabase';
+import { DUTCHMAN_WRAPS, loadDutchmanWrap } from '../../lib/flying-dutchman/wraps.js';
 
 const BEST_KEY = 'dutchman-best';
 const SAIL_ORDER = [SAILS.FULL, SAILS.BATTLE, SAILS.FURLED];
@@ -613,7 +614,10 @@ export default function DutchmanPage() {
       const mesh = new THREE.Group();
       const body = new THREE.Mesh(
         new THREE.ConeGeometry(1.1, 3.2, 6),
-        new THREE.MeshStandardMaterial({ color: 0x1a0a12, emissive: new THREE.Color(0x400010), emissiveIntensity: 0.6, roughness: 0.8 })
+        new THREE.MeshStandardMaterial({
+          map: loadDutchmanWrap(DUTCHMAN_WRAPS.robe, 2, 2) || undefined,
+          color: 0x1a0a12, emissive: new THREE.Color(0x400010), emissiveIntensity: 0.6, roughness: 0.8,
+        })
       );
       body.position.y = 1.6;
       mesh.add(body);
@@ -862,7 +866,21 @@ export default function DutchmanPage() {
   }, []);
 
   // -- game boot ---------------------------------------------------------------
+  // Fullscreen on sail — the sea fills the whole screen; there is
+  // no fullscreen button (house law). Best-effort: iPhone Safari
+  // may refuse, the fixed inset-0 world already fills the screen.
+  function goFullscreen() {
+    try {
+      const el = mountRef.current && mountRef.current.parentElement;
+      if (el && el.requestFullscreen && !document.fullscreenElement) {
+        const p = el.requestFullscreen();
+        if (p && p.catch) p.catch(() => {});
+      }
+    } catch { /* fullscreen refused — sail on */ }
+  }
+
   function startSolo() {
+    goFullscreen();
     const world = makeWorld(Date.now() % 1000000);
     spawnWave(world, 1);
     bootGame('solo', world, {});
@@ -871,6 +889,7 @@ export default function DutchmanPage() {
   }
 
   async function startDuelGame(code, isHost) {
+    goFullscreen();
     const world = makeWorld((Date.now() % 1000000) + (isHost ? 11 : 22));
     const p = world.player;
     if (isHost) { p.x = -80; p.z = 0; p.heading = Math.PI / 2; }
@@ -1033,7 +1052,10 @@ export default function DutchmanPage() {
     const walker = new THREE.Group();
     const walkerBody = new THREE.Mesh(
       new THREE.ConeGeometry(0.9, 2.6, 8),
-      new THREE.MeshStandardMaterial({ color: 0x2affc0, emissive: new THREE.Color(0x2affc0), emissiveIntensity: 1.2, roughness: 0.4 })
+      new THREE.MeshStandardMaterial({
+        map: loadDutchmanWrap(DUTCHMAN_WRAPS.crew, 1, 2) || undefined,
+        color: 0x2affc0, emissive: new THREE.Color(0x2affc0), emissiveIntensity: 1.2, roughness: 0.4,
+      })
     );
     walkerBody.position.y = 1.3;
     walker.add(walkerBody);
@@ -2138,19 +2160,21 @@ export default function DutchmanPage() {
             <div className="absolute inset-x-0 top-[76px] z-10 flex flex-col items-center gap-2 px-4">
               <button
                 type="button" onClick={undock}
-                className="rounded-xl border border-amber-400/60 bg-black/70 px-4 py-2 text-xs font-black tracking-[0.2em] text-amber-200 backdrop-blur"
+                aria-label={`Undock — ${hud.ashoreIslandName || 'back to sea'}`}
+                className="flex h-16 w-16 flex-col items-center justify-center rounded-full border border-amber-400/60 bg-black/70 text-amber-200 backdrop-blur"
               >
-                ⚓ UNDOCK — {hud.ashoreIslandName ? hud.ashoreIslandName.toUpperCase() : 'BACK TO SEA'}
+                <span className="text-lg leading-none">⚓</span>
+                <span className="mt-0.5 text-[8px] font-black tracking-widest">UNDOCK</span>
               </button>
               <div className="flex gap-2">
                 {hud.nearMerchant && (
-                  <button type="button" onClick={() => openPanel('merchant')} className="rounded-xl bg-emerald-500/90 px-4 py-2.5 text-xs font-black tracking-widest text-black">🛒 MERCHANT</button>
+                  <button type="button" onClick={() => openPanel('merchant')} aria-label="Merchant" className="flex h-16 w-16 flex-col items-center justify-center rounded-full bg-emerald-500/90 text-black"><span className="text-lg leading-none">🛒</span><span className="mt-0.5 text-[8px] font-black tracking-widest">MERCHANT</span></button>
                 )}
                 {hud.nearFoe && (
-                  <button type="button" onClick={() => openPanel('duel')} className="rounded-xl bg-red-500/90 px-4 py-2.5 text-xs font-black tracking-widest text-white">⚔ DUEL</button>
+                  <button type="button" onClick={() => openPanel('duel')} aria-label="Duel" className="flex h-16 w-16 flex-col items-center justify-center rounded-full bg-red-500/90 text-white"><span className="text-lg leading-none">⚔</span><span className="mt-0.5 text-[8px] font-black tracking-widest">DUEL</span></button>
                 )}
                 {hud.nearSlot && (
-                  <button type="button" onClick={() => openPanel('slot')} className="rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-black tracking-widest text-black">🎰 SLOT MACHINE</button>
+                  <button type="button" onClick={() => openPanel('slot')} aria-label="Slot machine" className="flex h-16 w-16 flex-col items-center justify-center rounded-full bg-amber-400 text-black"><span className="text-lg leading-none">🎰</span><span className="mt-0.5 text-[8px] font-black tracking-widest">SLOT</span></button>
                 )}
               </div>
             </div>
@@ -2197,10 +2221,11 @@ export default function DutchmanPage() {
             <div className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
               {mode === 'solo' && hud.nearDock && !hud.docked && (
                 <button
-                  type="button" onClick={dockAt}
-                  className="rounded-xl border border-amber-300 bg-amber-400/90 px-3 py-2 text-xs font-black tracking-[0.2em] text-black"
+                  type="button" onClick={dockAt} aria-label="Dock"
+                  className="flex h-14 w-14 flex-col items-center justify-center rounded-full border border-amber-300 bg-amber-400/90 text-black"
                 >
-                  ⚓ DOCK
+                  <span className="text-base leading-none">⚓</span>
+                  <span className="mt-0.5 text-[8px] font-black tracking-widest">DOCK</span>
                 </button>
               )}
               {/* Wind gauge: the wind and the ship's speed, live —
@@ -2232,18 +2257,24 @@ export default function DutchmanPage() {
                   <text x="26" y="46" textAnchor="middle" fill="#52525b" fontSize="7">WIND</text>
                 </svg>
               </div>
-              <button
-                type="button" onClick={toggleAnchor} aria-pressed={anchored}
-                className={`rounded-xl border px-3 py-2.5 text-xs font-black tracking-[0.2em] backdrop-blur ${anchored ? 'border-amber-300 bg-amber-400/90 text-black' : 'border-amber-400/50 bg-black/55 text-amber-200'}`}
-              >
-                {anchored ? '⚓ WEIGH ANCHOR' : '⚓ ANCHOR'}
-              </button>
-              <button
-                type="button" onClick={cycleSails}
-                className="rounded-xl border border-amber-400/50 bg-black/55 px-3 py-2.5 text-xs font-black tracking-[0.2em] text-amber-200 backdrop-blur"
-              >
-                ⛵ {hud ? SAIL_LABEL[hud.sails] : ''}
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button" onClick={toggleAnchor} aria-pressed={anchored}
+                  aria-label={anchored ? 'Weigh anchor' : 'Drop anchor'}
+                  className={`flex h-16 w-16 flex-col items-center justify-center rounded-full border backdrop-blur ${anchored ? 'border-amber-300 bg-amber-400/90 text-black' : 'border-amber-400/50 bg-black/55 text-amber-200'}`}
+                >
+                  <span className="text-lg leading-none">⚓</span>
+                  <span className="mt-0.5 text-[8px] font-black tracking-widest">{anchored ? 'WEIGH' : 'ANCHOR'}</span>
+                </button>
+                <button
+                  type="button" onClick={cycleSails}
+                  aria-label={`Sails: ${hud ? SAIL_LABEL[hud.sails] : ''} — tap to change`}
+                  className="flex h-16 w-16 flex-col items-center justify-center rounded-full border border-amber-400/50 bg-black/55 text-amber-200 backdrop-blur"
+                >
+                  <span className="text-lg leading-none">⛵</span>
+                  <span className="mt-0.5 px-1 text-center text-[8px] font-black leading-tight tracking-widest">{hud ? SAIL_LABEL[hud.sails] : ''}</span>
+                </button>
+              </div>
             </div>
             )}
 
@@ -2261,18 +2292,20 @@ export default function DutchmanPage() {
             {!hud.ashore && (
             <div className="flex flex-none flex-col gap-2">
               <button
-                type="button" onPointerDown={() => fire('port')}
-                className="h-14 w-[88px] rounded-xl border border-sky-400/60 bg-sky-950/60 text-sm font-black tracking-widest text-sky-200 active:bg-sky-800/70"
+                type="button" onPointerDown={() => fire('port')} aria-label="Fire port broadside"
+                className="flex h-[72px] w-[72px] flex-col items-center justify-center rounded-full border border-sky-400/60 bg-sky-950/60 text-sky-200 active:bg-sky-800/70"
                 style={{ touchAction: 'none' }}
               >
-                ◀ PORT
+                <span className="text-lg leading-none">◀</span>
+                <span className="mt-0.5 text-[9px] font-black tracking-widest">PORT</span>
               </button>
               <button
-                type="button" onPointerDown={() => fire('stbd')}
-                className="h-14 w-[88px] rounded-xl border border-sky-400/60 bg-sky-950/60 text-sm font-black tracking-widest text-sky-200 active:bg-sky-800/70"
+                type="button" onPointerDown={() => fire('stbd')} aria-label="Fire starboard broadside"
+                className="flex h-[72px] w-[72px] flex-col items-center justify-center rounded-full border border-sky-400/60 bg-sky-950/60 text-sky-200 active:bg-sky-800/70"
                 style={{ touchAction: 'none' }}
               >
-                STBD ▶
+                <span className="text-lg leading-none">▶</span>
+                <span className="mt-0.5 text-[9px] font-black tracking-widest">STBD</span>
               </button>
             </div>
             )}

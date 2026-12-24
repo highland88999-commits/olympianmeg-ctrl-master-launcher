@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { waveHeight, ISLAND } from './engine.js';
 import { dayNightFor, getDayNightPlace } from '../../lib/day-night.js';
+import { DUTCHMAN_WRAPS, loadDutchmanWrap, dutchmanWrapMaterial } from '../../lib/flying-dutchman/wraps.js';
 
 /**
  * Night factor for the Dutchman (0.15 day … 1 night) from the real
@@ -73,7 +74,7 @@ function dockWoodTexture() {
     }
   }
   const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
   return t;
 }
 
@@ -102,6 +103,7 @@ function buildIslandGeometry(isl) {
   const R = 10; // rings out to the beach
   const pos = [];
   const col = [];
+  const uv = [];
   const idx = [];
   const sand = new THREE.Color(0xc7ab7d);
   const rock = new THREE.Color(0x3d454b);
@@ -111,6 +113,7 @@ function buildIslandGeometry(isl) {
   // Center vertex (the peak).
   pos.push(0, isl.h, 0);
   col.push(peak.r, peak.g, peak.b);
+  uv.push(0.5, 0.5);
   const ringStart = (i) => 1 + (i - 1) * S;
 
   for (let i = 1; i <= R; i++) {
@@ -127,6 +130,7 @@ function buildIslandGeometry(isl) {
       // slight tonal variation so the facets read
       const v = 0.92 + 0.16 * Math.abs(wob(isl.seed + 77, a, 5));
       col.push(tmp.r * v, tmp.g * v, tmp.b * v);
+      uv.push(Math.cos(a) * f * 0.5 + 0.5, Math.sin(a) * f * 0.5 + 0.5);
     }
   }
   // Center fan.
@@ -144,6 +148,7 @@ function buildIslandGeometry(isl) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setIndex(idx);
   geo.computeVertexNormals();
   return geo;
@@ -151,7 +156,7 @@ function buildIslandGeometry(isl) {
 
 function buildDeadTree(h) {
   const g = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color: 0x17110b, roughness: 1 });
+  const mat = dutchmanWrapMaterial(DUTCHMAN_WRAPS.darkWood, { color: 0x6a5a4c, roughness: 1 }, 1, 3);
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.5, h, 6), mat);
   trunk.position.y = h / 2;
   trunk.rotation.z = (Math.random() - 0.5) * 0.2;
@@ -173,6 +178,7 @@ function buildDeadTree(h) {
 export function createIslands(scene, islands) {
   const group = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({
+    map: loadDutchmanWrap(DUTCHMAN_WRAPS.rock, 6, 6) || undefined,
     vertexColors: true, roughness: 1, metalness: 0, flatShading: true,
   });
   const wispTex = radialTexture('rgba(140,255,210,0.95)', 'rgba(40,255,170,0)', 128);
@@ -182,10 +188,14 @@ export function createIslands(scene, islands) {
   // <= 8 lights for the 8-island ring), flames flicker per torch.
   const flameTex = radialTexture('rgba(255,220,120,1)', 'rgba(255,90,10,0)', 128);
   const dockTex = dockWoodTexture();
-  const dockMat = new THREE.MeshStandardMaterial({ map: dockTex, roughness: 0.9 });
-  const postMat = new THREE.MeshStandardMaterial({ color: 0x2e1f12, roughness: 1 });
+  const dockMat = new THREE.MeshStandardMaterial({
+    map: loadDutchmanWrap(DUTCHMAN_WRAPS.dock, 2, 2) || dockTex,
+    color: 0xa89078, roughness: 0.9,
+  });
+  const postMat = dutchmanWrapMaterial(DUTCHMAN_WRAPS.wood, { color: 0x8a7460, roughness: 1 }, 1, 3);
   const goldMat = new THREE.MeshStandardMaterial({
-    color: 0x8a6a1f, roughness: 0.35, metalness: 0.8,
+    map: loadDutchmanWrap(DUTCHMAN_WRAPS.gold, 2, 1) || undefined,
+    color: 0xd8b878, roughness: 0.35, metalness: 0.8,
     emissive: new THREE.Color(0x6a4a00), emissiveIntensity: 0.5,
   });
   const islandLights = []; // { light, flames: [{s, phase, base}], phase }
@@ -222,7 +232,7 @@ export function createIslands(scene, islands) {
       const a = ((isl.seed % 500) / 500 + k * 0.61) * TAU;
       const rock = new THREE.Mesh(
         new THREE.DodecahedronGeometry(1 + ((isl.seed + k * 13) % 15) / 10, 0),
-        new THREE.MeshStandardMaterial({ color: 0x23282c, roughness: 1, flatShading: true })
+        dutchmanWrapMaterial(DUTCHMAN_WRAPS.rock, { color: 0x8a949c, roughness: 1, flatShading: true }, 2, 2)
       );
       rock.position.set(Math.cos(a) * isl.r * 0.96, 0.4, Math.sin(a) * isl.r * 0.96);
       rock.rotation.set(k, a, k * 0.7);
@@ -416,16 +426,17 @@ export function createIslands(scene, islands) {
 
 function buildChestMesh() {
   const g = new THREE.Group();
-  const wood = new THREE.MeshStandardMaterial({ color: 0x4a2f16, roughness: 0.85 });
-  const woodDark = new THREE.MeshStandardMaterial({ color: 0x2e1c0c, roughness: 0.9 });
+  const wood = dutchmanWrapMaterial(DUTCHMAN_WRAPS.chest, { color: 0xb89878, roughness: 0.85 }, 2, 1);
+  const woodDark = dutchmanWrapMaterial(DUTCHMAN_WRAPS.darkWood, { color: 0x8a7460, roughness: 0.9 }, 2, 1);
   const gold = new THREE.MeshStandardMaterial({
-    color: 0x8a6a1f, roughness: 0.35, metalness: 0.8,
+    map: loadDutchmanWrap(DUTCHMAN_WRAPS.gold, 2, 1) || undefined,
+    color: 0xd8b878, roughness: 0.35, metalness: 0.8,
     emissive: new THREE.Color(0x6a4a00), emissiveIntensity: 0.5,
   });
   // Sandbar mound so it reads as beached treasure.
   const mound = new THREE.Mesh(
     new THREE.SphereGeometry(2.2, 12, 8),
-    new THREE.MeshStandardMaterial({ color: 0x8a744e, roughness: 1 })
+    dutchmanWrapMaterial(DUTCHMAN_WRAPS.sand, { color: 0xcbb490, roughness: 1 }, 3, 3)
   );
   mound.scale.set(1.4, 0.28, 1.4);
   mound.position.y = -0.1;
