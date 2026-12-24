@@ -409,8 +409,11 @@ function buildSkyDome(THREE_, spec) {
  * way (yield — no pass-through theatre); pedestrians sidestep the
  * player on the plaza ring.
  */
-export function buildBabelCgi(THREE_, opts = {}) {
-  const THREE = THREE_ || THREE;
+export function buildBabelCgi(THREE_ = THREE, opts = {}) {
+  // Default param falls back to the module import; the old
+  // `const THREE = THREE_ || THREE` read its own TDZ binding
+  // whenever no THREE was passed (TDZ sweep Dec 24 2026).
+  const THREE = THREE_;
   const spec = babelCgiSpec();
   const group = new THREE.Group();
   group.name = 'babel-cgi';

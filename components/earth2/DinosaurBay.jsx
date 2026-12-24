@@ -253,6 +253,11 @@ export default function DinosaurBay({ bloodSacs, onBloodSac, onOpenExchange, gre
       // the swim drivers clamp against). Vertex colours paint the
       // lake bed: bright sand at the shore easing to a deep bed
       // tone at full depth, with a pale beach band around the rim.
+      // Disposal registry — declared before the ground/lake block
+      // below tracks the water into it (track used to be read above
+      // its const: TDZ throw, sweep Dec 24 2026).
+      const disposables = [];
+      const track = (o) => { disposables.push(o); return o; };
       let waterMat = null;
       let waterTex = null;
       {
@@ -377,8 +382,6 @@ export default function DinosaurBay({ bloodSacs, onBloodSac, onOpenExchange, gre
       // mosquitos never hunt them and the compies never scatter for them
       const sway = [];    // plant instances { obj, phase, amp }
       const labels = [];  // { el, obj, h }
-      const disposables = [];
-      const track = (o) => { disposables.push(o); return o; };
       let removePointer = () => {};
 
       const setStatusFor = (slug, s) => { if (!cancelled) setStatus((prev) => ({ ...prev, [slug]: s })); };

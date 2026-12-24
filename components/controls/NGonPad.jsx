@@ -154,12 +154,16 @@ export default function NGonPad({
     const next = {};
     pad.controls.forEach((c, i) => {
       const pos = labelPosition(i, sides, LABEL_R);
-      if (pos.anchor === 'middle') { const cx = rect.left + rect.width / 2; if (cx - estW / 2 < 2) next[c.key] = 'start'; else if (cx + estW / 2 > vw - 2) next[c.key] = 'end'; return; }
       const lines = splitLabel(c.shortLabel || c.label);
       const fontSize = lines.some((l) => l.length > 9) ? 9 : 10.5;
       // font-black advance + letter-spacing, estimated wide on
       // purpose: flipping a label one frame early beats clipping it.
+      // Declared before every branch that reads it — the middle-anchor
+      // branch used to read estW above this const (TDZ crash on
+      // /kombat, Merlin Dec 24 2026: "Cannot access 'l' before
+      // initialization", l = estW minified).
       const estW = Math.min(76, Math.max(...lines.map((l) => l.length)) * fontSize * 0.9 + 8);
+      if (pos.anchor === 'middle') { const cx = rect.left + rect.width / 2; if (cx - estW / 2 < 2) next[c.key] = 'start'; else if (cx + estW / 2 > vw - 2) next[c.key] = 'end'; return; }
       const anchorPx = rect.left + ((50 + pos.x) / 100) * rect.width;
       if (pos.anchor === 'start' && anchorPx + 4 + estW > vw - 2) next[c.key] = 'end';
       else if (pos.anchor === 'end' && anchorPx - 4 - estW < 2) next[c.key] = 'start';

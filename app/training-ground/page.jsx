@@ -105,8 +105,6 @@ export default function TrainingGroundPage() {
     })();
 
     const walker = createWalker({ x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw });
-    const droneSwarm = createCharacterDroneSwarm();
-    scene.add(droneSwarm.group); // drones follow the character in world
     walkerRef.current = walker;
     const joy = joyRef.current;
     const keys = createKeyInput();
@@ -135,6 +133,11 @@ export default function TrainingGroundPage() {
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x87a8c8);
     scene.fog = new THREE.Fog(0x87a8c8, 40, 90);
+    // Drones follow the character in world — created here, after
+    // the scene exists (they used to scene.add above its const:
+    // TDZ throw on entry, sweep Dec 24 2026).
+    const droneSwarm = createCharacterDroneSwarm();
+    scene.add(droneSwarm.group);
     const camera = new THREE.PerspectiveCamera(60, mount.clientWidth / mount.clientHeight, 0.1, 200);
     scene.add(new THREE.HemisphereLight(0xdfeaff, 0x5a5a48, 1.1));
     const sun = new THREE.DirectionalLight(0xfff2d8, 1.6);
