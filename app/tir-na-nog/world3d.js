@@ -38,75 +38,31 @@ import {
 import DayNightRig from '@/components/DayNightRig';
 import StreamingGround from '@/components/afterlife/StreamingGround';
 import ShadeFigure from '@/components/afterlife/ShadeFigure';
+import { TIR_WRAPS } from './wraps';
 
 const STONE = '#e8e8d8';
 const PALE_STONE = '#ffffff';
 const GLOW = '#7dff9a';
 const PORTAL_GLOW = '#7dff9a';
 
-// --- canvas textures (procedural, seeded) ---------------------------------
+// --- texture wraps (Merlin, Dec 23 2026: "Wrap this one") ------------------
+// Every surface wears a catalog wrap, mirrored in every edge — meadow
+// ground, spring pools, the Silver River, bridge, White Gate, palace,
+// region fields, stones, pillars, portal discs, entry ring, light
+// posts and orbs. Register: ./wraps.js (tests pin files exist).
 
-function groundTexture() {
-  const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 1024;
-  const g = c.getContext('2d');
-  g.fillStyle = '#7fae62';
-  g.fillRect(0, 0, 1024, 1024);
-  // Speckled bright ground.
-  for (let i = 0; i < 9000; i += 1) {
-    const v = 200 + Math.floor(Math.random() * 55);
-    g.fillStyle = `rgb(${v},${Math.floor(v * 0.98)},${Math.floor(v * 0.9)})`;
-    g.fillRect(Math.random() * 1024, Math.random() * 1024, 2, 2);
-  }
-  // Glowing light veins.
-  g.strokeStyle = '#7dff9a';
-  g.shadowColor = '#7dff9a';
-  g.shadowBlur = 14;
-  for (let i = 0; i < 26; i += 1) {
-    let x = Math.random() * 1024;
-    let y = Math.random() * 1024;
-    g.lineWidth = 1.5 + Math.random() * 2.5;
-    g.beginPath();
-    g.moveTo(x, y);
-    const steps = 4 + Math.floor(Math.random() * 6);
-    for (let s = 0; s < steps; s += 1) {
-      x += (Math.random() - 0.5) * 220;
-      y += (Math.random() - 0.5) * 220;
-      g.lineTo(x, y);
-    }
-    g.stroke();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(6, 6);
+function loadWrap(url, rx = 1, ry = 1) {
+  const tex = new THREE.TextureLoader().load(url);
+  tex.wrapS = THREE.MirroredRepeatWrapping;
+  tex.wrapT = THREE.MirroredRepeatWrapping;
+  tex.repeat.set(rx, ry);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   return tex;
 }
 
-function riverTexture() {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 128;
-  const g = c.getContext('2d');
-  g.fillStyle = '#c8d8e8';
-  g.fillRect(0, 0, 512, 128);
-  for (let i = 0; i < 60; i += 1) {
-    g.strokeStyle = `rgba(255, 255, 255, ${0.25 + Math.random() * 0.5})`;
-    g.lineWidth = 1 + Math.random() * 3;
-    const y = Math.random() * 128;
-    g.beginPath();
-    g.moveTo(0, y);
-    g.bezierCurveTo(170, y + (Math.random() - 0.5) * 30, 340, y + (Math.random() - 0.5) * 30, 512, y);
-    g.stroke();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(4, 1);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+function useWrap(key, rx = 1, ry = 1) {
+  return useMemo(() => loadWrap(TIR_WRAPS[key], rx, ry), [key, rx, ry]);
 }
 
 // --- labels ----------------------------------------------------------------
@@ -135,7 +91,7 @@ const regionLabelStyle = {
 // --- static pieces ----------------------------------------------------------
 
 function Ground({ playerRef }) {
-  const tex = useMemo(() => groundTexture(), []);
+  const tex = useWrap('meadow', 6, 6);
   // ENDLESS (Merlin, Nov 18, 2026): the fixed r=400 disc is gone —
   // the same floor streams in chunks around the walker (the shared
   // StreamingGround samples the old disc's UVs, so the home region
@@ -149,17 +105,19 @@ function Ground({ playerRef }) {
 }
 
 function Pools({pools}) {
+  const glowTex = useWrap('glow', 2, 2);
+  const waterTex = useWrap('springWater', 2, 2);
   return (
     <group>
       {pools.map((p) => (
         <group key={p.id} position={[p.x, 0, p.z]}>
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.1, 0]}>
             <circleGeometry args={[p.r * 1.5, 24]} />
-            <meshBasicMaterial color={GLOW} transparent opacity={0.18} />
+            <meshBasicMaterial map={glowTex} color={GLOW} transparent opacity={0.35} />
           </mesh>
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.12, 0]}>
             <circleGeometry args={[p.r, 24]} />
-            <meshBasicMaterial color="#ffffff" transparent opacity={0.75} />
+            <meshBasicMaterial map={waterTex} color="#ffffff" transparent opacity={0.85} />
           </mesh>
         </group>
       ))}
@@ -168,7 +126,7 @@ function Pools({pools}) {
 }
 
 function River({reduced}) {
-  const tex = useMemo(() => riverTexture(), []);
+  const tex = useWrap('river', 8, 1);
   useFrame((state, dt) => {
     if (reduced) return;
     tex.offset.x += dt * 0.012;
@@ -194,19 +152,21 @@ function River({reduced}) {
 }
 
 function Bridge() {
+  const stoneTex = useWrap('pathStone', 2, 8);
+  const goldTex = useWrap('gold', 1, 8);
   const slabs = [-7.5, -4.5, -1.5, 1.5, 4.5, 7.5];
   return (
     <group>
       {slabs.map((x) => (
         <mesh key={x} position={[x, 0.3, 0]}>
           <boxGeometry args={[3.2, 0.6, 38]} />
-          <meshStandardMaterial color="#f5f0e0" roughness={0.7} />
+          <meshStandardMaterial map={stoneTex} color="#f5f0e0" roughness={0.7} />
         </mesh>
       ))}
       {[-9.5, 9.5].map((x) => (
         <mesh key={x} position={[x, 1.4, 0]}>
           <boxGeometry args={[0.4, 0.6, 38]} />
-          <meshStandardMaterial color="#d4af37" roughness={0.5} metalness={0.5} />
+          <meshStandardMaterial map={goldTex} color="#d4af37" roughness={0.5} metalness={0.5} />
         </mesh>
       ))}
     </group>
@@ -214,22 +174,25 @@ function Bridge() {
 }
 
 function Gates() {
+  const marbleTex = useWrap('marble', 1, 3);
+  const letterTex = useWrap('letter', 3, 1);
+  const glowTex = useWrap('glow', 4, 1);
   return (
     <group position={[GATES.x, 0, GATES.z]}>
       <pointLight position={[0, 7, 4]} color={GLOW} intensity={14} distance={34} />
       {[-6, 6].map((x) => (
         <mesh key={x} position={[x, 7, 0]}>
           <boxGeometry args={[3, 14, 3]} />
-          <meshStandardMaterial color="#f5f0e0" roughness={0.85} />
+          <meshStandardMaterial map={marbleTex} color="#f5f0e0" roughness={0.85} />
         </mesh>
       ))}
       <mesh position={[0, 14.5, 0]}>
         <boxGeometry args={[15, 2, 3]} />
-        <meshStandardMaterial color="#f5f0e0" roughness={0.85} />
+        <meshStandardMaterial map={letterTex} color="#f5f0e0" roughness={0.85} />
       </mesh>
       <mesh position={[0, 13.2, 0]}>
         <boxGeometry args={[11, 0.5, 0.4]} />
-        <meshBasicMaterial color={GLOW} />
+        <meshBasicMaterial map={glowTex} color={GLOW} />
       </mesh>
       <Html center distanceFactor={120} position={[0, 17, 0]} zIndexRange={[20, 0]} style={regionLabelStyle}>
         The White Gate
@@ -239,30 +202,35 @@ function Gates() {
 }
 
 function Center() {
+  const stoneTex = useWrap('pathStone', 6, 1);
+  const marbleTex = useWrap('marble', 4, 2);
+  const panelTex = useWrap('panel', 2, 2);
+  const roofTex = useWrap('roof', 3, 2);
+  const glowTex = useWrap('glow', 1, 2);
   // The Palace of the Ever-Young: a white hall with a round green tower.
   return (
     <group position={[CENTER.x, 0, CENTER.z]}>
       <pointLight position={[0, 14, 12]} color="#7dff9a" intensity={70} distance={120} />
       <mesh position={[0, 1, 0]}>
         <cylinderGeometry args={[17, 19, 2, 24]} />
-        <meshStandardMaterial color="#e8f0dc" roughness={0.9} />
+        <meshStandardMaterial map={stoneTex} color="#e8f0dc" roughness={0.9} />
       </mesh>
       <mesh position={[0, 4, 0]}>
         <boxGeometry args={[24, 7, 12]} />
-        <meshStandardMaterial color="#f5f5ee" roughness={0.9} />
+        <meshStandardMaterial map={marbleTex} color="#f5f5ee" roughness={0.9} />
       </mesh>
       <mesh position={[10, 10, -4]}>
         <cylinderGeometry args={[4, 4.5, 16, 16]} />
-        <meshStandardMaterial color="#e8e8d8" roughness={0.9} />
+        <meshStandardMaterial map={panelTex} color="#e8e8d8" roughness={0.9} />
       </mesh>
       <mesh position={[10, 20, -4]}>
         <coneGeometry args={[5, 7, 16]} />
-        <meshStandardMaterial color="#4a7a3a" roughness={0.9} />
+        <meshStandardMaterial map={roofTex} color="#9fd08a" roughness={0.9} />
       </mesh>
       {[-9, -4.5, 4.5, 9].map((x) => (
         <mesh key={x} position={[x, 4, 6.05]}>
           <boxGeometry args={[0.7, 2.4, 0.3]} />
-          <meshBasicMaterial color="#7dff9a" />
+          <meshBasicMaterial map={glowTex} color="#7dff9a" />
         </mesh>
       ))}
       <Html center distanceFactor={140} position={[0, 25, 0]} zIndexRange={[20, 0]} style={regionLabelStyle}>
@@ -273,6 +241,8 @@ function Center() {
 }
 
 function WestRegion({stones, drift, reduced}) {
+  const meadowTex = useWrap('meadow', 10, 10);
+  const stoneTex = useWrap('stone', 1, 2);
   const westDrift = useMemo(() => drift.filter((s) => s.id.startsWith('w')), [drift]);
   const driftRefs = useRef([]);
   useFrame((state) => {
@@ -287,12 +257,12 @@ function WestRegion({stones, drift, reduced}) {
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-160, 0.05, -70]}>
         <circleGeometry args={[70, 40]} />
-        <meshStandardMaterial color="#ffffff" roughness={1} />
+        <meshStandardMaterial map={meadowTex} color="#eaffea" roughness={1} />
       </mesh>
       {stones.map((s) => (
         <mesh key={s.id} position={[s.x, s.h / 2, s.z]} rotation={[0, s.id * 0.7, 0]}>
           <boxGeometry args={[1.2, s.h, 0.8]} />
-          <meshStandardMaterial color={PALE_STONE} roughness={1} />
+          <meshStandardMaterial map={stoneTex} color={PALE_STONE} roughness={1} />
         </mesh>
       ))}
       {westDrift.map((s, i) => (
@@ -313,21 +283,24 @@ function WestRegion({stones, drift, reduced}) {
 }
 
 function EastRegion({pillars, drift}) {
+  const meadowTex = useWrap('meadow', 10, 10);
+  const glowTex = useWrap('glow', 3, 3);
+  const marbleTex = useWrap('marble', 1, 3);
   return (
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[160, 0.05, -70]}>
         <circleGeometry args={[70, 40]} />
-        <meshStandardMaterial color="#f5eeda" roughness={1} />
+        <meshStandardMaterial map={meadowTex} color="#fff2d8" roughness={1} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[160, 0.08, -70]}>
         <circleGeometry args={[12, 24]} />
-        <meshBasicMaterial color={GLOW} transparent opacity={0.45} />
+        <meshBasicMaterial map={glowTex} color={GLOW} transparent opacity={0.55} />
       </mesh>
       <pointLight position={[160, 10, -70]} color={GLOW} intensity={45} distance={95} />
       {pillars.map((p) => (
         <mesh key={p.id} position={[p.x, p.h / 2, p.z]}>
           <cylinderGeometry args={[0.9, 1.1, p.h, 10]} />
-          <meshStandardMaterial color="#ffffff" roughness={0.9} />
+          <meshStandardMaterial map={marbleTex} color="#ffffff" roughness={0.9} />
         </mesh>
       ))}
       {drift.filter((s) => s.id.startsWith('e')).map((s, i) => (
@@ -341,6 +314,9 @@ function EastRegion({pillars, drift}) {
 }
 
 function NorthRegion({pits, drift, reduced}) {
+  const stoneTex = useWrap('pathStone', 12, 12);
+  const glowTex = useWrap('glow', 2, 2);
+  const pearlTex = useWrap('pearl', 2, 2);
   const pitRefs = useRef([]);
   useFrame((state) => {
     if (reduced) return;
@@ -355,21 +331,21 @@ function NorthRegion({pits, drift, reduced}) {
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.05, -230]}>
         <circleGeometry args={[80, 40]} />
-        <meshStandardMaterial color="#f0e8d0" roughness={1} />
+        <meshStandardMaterial map={stoneTex} color="#f0e8d0" roughness={1} />
       </mesh>
       <pointLight position={[0, 8, -230]} color={GLOW} intensity={55} distance={110} />
       {pits.map((p) => (
         <group key={p.id} position={[p.x, 0, p.z]}>
           <mesh position={[0, 0.1, 0]} rotation={[-Math.PI / 2, 0, 0]}>
             <circleGeometry args={[p.r * 1.6, 20]} />
-            <meshBasicMaterial color={GLOW} transparent opacity={0.3} />
+            <meshBasicMaterial map={glowTex} color={GLOW} transparent opacity={0.45} />
           </mesh>
           <mesh
             ref={(m) => { pitRefs.current[p.id] = m; }}
             position={[0, 1.8, 0]}
           >
             <coneGeometry args={[p.r * 0.7, 3.6, 8]} />
-            <meshBasicMaterial color="#ffffff" transparent opacity={0.9} />
+            <meshBasicMaterial map={pearlTex} color="#ffffff" transparent opacity={0.95} />
           </mesh>
         </group>
       ))}
@@ -384,6 +360,8 @@ function NorthRegion({pits, drift, reduced}) {
 }
 
 function PortalArches() {
+  const shimmerTex = useWrap('shimmer', 2, 2);
+  const pearlTex = useWrap('pearl', 1, 1);
   const archMat = useGoldArchMaterial({ color: STONE, roughness: 0.9 });
   return (
     <group>
@@ -391,7 +369,7 @@ function PortalArches() {
         <group key={p.key} position={[p.x, 0, p.z]}>
           <mesh position={[0, 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]}>
             <circleGeometry args={[4.2, 24]} />
-            <meshBasicMaterial color={PORTAL_GLOW} transparent opacity={0.16} />
+            <meshBasicMaterial map={shimmerTex} color={PORTAL_GLOW} transparent opacity={0.3} />
           </mesh>
           {[-3.2, 3.2].map((x) => (
             <mesh key={x} position={[x, 4, 0]}>
@@ -405,11 +383,11 @@ function PortalArches() {
           </mesh>
           <mesh position={[0, 3.6, 0.1]}>
             <circleGeometry args={[2.6, 24]} />
-            <meshBasicMaterial color={PORTAL_GLOW} transparent opacity={0.55} side={THREE.DoubleSide} />
+            <meshBasicMaterial map={shimmerTex} color={PORTAL_GLOW} transparent opacity={0.7} side={THREE.DoubleSide} />
           </mesh>
           <mesh position={[0, 3.6, 0.15]}>
             <circleGeometry args={[1.5, 24]} />
-            <meshBasicMaterial color="#ffffff" transparent opacity={0.4} side={THREE.DoubleSide} />
+            <meshBasicMaterial map={pearlTex} color="#ffffff" transparent opacity={0.55} side={THREE.DoubleSide} />
           </mesh>
           <Html center distanceFactor={80} position={[0, 10.4, 0]} zIndexRange={[20, 0]} style={portalLabelStyle}>
             {p.label}
@@ -429,6 +407,10 @@ function PortalArches() {
 // doorway you came up through, and the way back down. Walking through
 // it does nothing in this round — the portal system comes later.
 function EntryPortal() {
+  const marbleTex = useWrap('marble', 1, 1);
+  const goldTex = useWrap('gold', 8, 1);
+  const shimmerTex = useWrap('shimmer', 2, 2);
+  const pearlTex = useWrap('pearl', 1, 1);
   const stones = [];
   for (let i = 0; i < 8; i += 1) {
     // Offset by 22.5°: without it a stone sits dead-centre on the south
@@ -443,24 +425,24 @@ function EntryPortal() {
       {stones.map((s) => (
         <mesh key={s.key} position={[s.x, 0.8, s.z]}>
           <boxGeometry args={[1.4, 1.6, 1]} />
-          <meshStandardMaterial color={STONE} roughness={0.9} />
+          <meshStandardMaterial map={marbleTex} color={STONE} roughness={0.9} />
         </mesh>
       ))}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.1, 0]}>
         <circleGeometry args={[3, 20]} />
-        <meshBasicMaterial color={GLOW} transparent opacity={0.55} />
+        <meshBasicMaterial map={shimmerTex} color={GLOW} transparent opacity={0.7} />
       </mesh>
       <mesh position={[0, 4.5, 0]}>
         <torusGeometry args={[ASCENT_PORTAL.radius, 0.7, 12, 32]} />
-        <meshStandardMaterial color={STONE} roughness={0.9} />
+        <meshStandardMaterial map={goldTex} color={STONE} roughness={0.6} metalness={0.4} />
       </mesh>
       <mesh position={[0, 4.5, 0]}>
         <circleGeometry args={[3.6, 32]} />
-        <meshBasicMaterial color="#ffffff" transparent opacity={0.6} side={THREE.DoubleSide} />
+        <meshBasicMaterial map={pearlTex} color="#ffffff" transparent opacity={0.75} side={THREE.DoubleSide} />
       </mesh>
       <mesh position={[0, 4.5, 0.05]}>
         <circleGeometry args={[2.2, 32]} />
-        <meshBasicMaterial color={GLOW} transparent opacity={0.45} side={THREE.DoubleSide} />
+        <meshBasicMaterial map={shimmerTex} color={GLOW} transparent opacity={0.6} side={THREE.DoubleSide} />
       </mesh>
       {/* The name rides low, as a plaque at the portal's foot: a label
           above the ring is clipped by the viewport edge at spawn (the
@@ -489,6 +471,10 @@ function EntryPortal() {
 // still shows its glowing orb; the lit ones are the pools of light
 // along the way up.
 function Lights({reduced}) {
+  const marbleTex = useWrap('marble', 1, 2);
+  const goldTex = useWrap('gold', 1, 1);
+  const orbTex = useWrap('orbs', 1, 1);
+  const pearlTex = useWrap('pearl', 1, 1);
   const lights = useMemo(() => makeLights(), []);
   const lightRefs = useRef([]);
   const orbRefs = useRef([]);
@@ -516,11 +502,11 @@ function Lights({reduced}) {
           <group key={post.id} position={[post.x, 0, post.z]}>
             <mesh position={[0, 1.1, 0]}>
               <cylinderGeometry args={[0.06, 0.08, 2.2, 8]} />
-              <meshStandardMaterial color="#f5f0e0" roughness={0.9} />
+              <meshStandardMaterial map={marbleTex} color="#f5f0e0" roughness={0.9} />
             </mesh>
             <mesh position={[0, 2.25, 0]} rotation={[Math.PI, 0, 0]}>
               <coneGeometry args={[0.17, 0.2, 8]} />
-              <meshStandardMaterial color="#f5f0e0" roughness={0.9} />
+              <meshStandardMaterial map={goldTex} color="#f5f0e0" roughness={0.6} metalness={0.4} />
             </mesh>
             <group
               ref={(g) => { orbRefs.current[post.id] = g; }}
@@ -528,11 +514,11 @@ function Lights({reduced}) {
             >
               <mesh>
                 <sphereGeometry args={[0.22, 12, 10]} />
-                <meshBasicMaterial color={colors.orb} transparent opacity={0.95} />
+                <meshBasicMaterial map={orbTex} color={colors.orb} transparent opacity={0.95} />
               </mesh>
               <mesh position={[0, 0, 0]}>
                 <sphereGeometry args={[0.1, 8, 8]} />
-                <meshBasicMaterial color={colors.core} />
+                <meshBasicMaterial map={pearlTex} color={colors.core} />
               </mesh>
             </group>
             {post.lit && (
