@@ -351,3 +351,21 @@ test('the entry portal is a named ring in the scene graph, distinct from the arc
 test('portal trigger radius is a short walk, not a teleport', () => {
   assert.ok(PORTAL_TRIGGER_RADIUS >= 3 && PORTAL_TRIGGER_RADIUS <= 6);
 });
+
+// --- texture wraps (Merlin, Dec 23 2026) -----------------------------------
+
+test('every realm-owned surface wears a catalog wrap, mirrored, no bare colours', async () => {
+  const { MAYA_SKY_WRAPS } = await import('../lib/maya-sky/wraps.js');
+  const files = Object.values(MAYA_SKY_WRAPS);
+  assert.ok(files.length >= 12, 'wrap register covers the realm');
+  for (const f of files) {
+    assert.ok(existsSync(`public${f}`), `${f} exists in public/`);
+  }
+  assert.ok(sceneSrc.includes("from '@/lib/maya-sky/wraps'"), 'scene imports the register');
+  assert.ok(sceneSrc.includes('MirroredRepeatWrapping'), 'wraps mirrored in every edge');
+  assert.ok(!sceneSrc.includes('<meshStandardMaterial color='), 'no bare standard materials');
+  assert.ok(!sceneSrc.includes('<meshBasicMaterial color='), 'no bare basic materials');
+  assert.ok(!sceneSrc.includes('groundTexture'), 'canvas ground deleted for the catalog wrap');
+  const bareRepeat = sceneSrc.replaceAll('MirroredRepeatWrapping', '');
+  assert.ok(!bareRepeat.includes('RepeatWrapping'), 'river canvas mirrored too');
+});
