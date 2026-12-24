@@ -33,6 +33,11 @@ import { speedMultiplier } from '@/lib/powerups/powerups';
 import PortalSuckOverlay from '@/components/concourse/PortalSuckOverlay';
 import PortalEnterOverlay from '@/components/portal/PortalEnterOverlay';
 import { loadAccountSync, saveAccountSync } from '@/lib/account-sync';
+import {
+    ELEVATOR_MEMORY_STORAGE_KEY, ELEVATOR_MEMORY_ACCOUNT_KEY,
+    elevatorMemoryForFloor, normalizeElevatorMemory,
+    parseElevatorMemory, chooseElevatorMemory,
+} from '@/lib/skyscraper/elevator-memory';
 import { dinoIdOf, setDinoItemState, DINO_STATE_OUT, DINO_STATE_PACK } from '@/lib/earth2/breeding';
 import { loadSoulControlState, saveSoulControlState, furyFor } from '@/lib/soul-control/population';
 import { dispatchMurderDrones } from '@/lib/soul-control/dispatch';
@@ -82,7 +87,62 @@ export default function OmegaTower() {
     const hasEntered = true;
 
     const [currentFloor, setCurrentFloor] = useState(0);
-    useEffect(() => { const f = Number(new URLSearchParams(window.location.search).get('floor')); if (f === 99) setCurrentFloor(99); }, []); 
+    // ELEVATOR MEMORY (Merlin Dec 23 2026): the elevator
+    // remembers where the user was across reloads — device
+    // copy instantly, account copy through Supabase
+    // (account-sync 'elevator' bundle) so it follows the
+    // account. Realm floors remember by slug, so deleting
+    // a program (which renumbers floors) cannot strand the
+    // user on the wrong realm. An explicit ?floor=99 link
+    // still wins. Device vs account: newer timestamp wins,
+    // and if the user rides somewhere before the account
+    // copy lands, their ride wins — never yanked back.
+    const currentFloorRef = useRef(0);
+    currentFloorRef.current = currentFloor;
+    const elevatorRestoredRef = useRef(false);
+    const elevatorRestoredFloorRef = useRef(0);
+    useEffect(() => {
+        const explicit = Number(new URLSearchParams(window.location.search).get('floor'));
+        let device = null;
+        try { device = parseElevatorMemory(localStorage.getItem(ELEVATOR_MEMORY_STORAGE_KEY)); } catch { /* device copy optional */ }
+        if (explicit === 99) {
+            elevatorRestoredFloorRef.current = 99;
+            elevatorRestoredRef.current = true;
+            setCurrentFloor(99);
+            return;
+        }
+        if (device) {
+            elevatorRestoredFloorRef.current = device.floor;
+            setCurrentFloor(device.floor);
+        }
+        elevatorRestoredRef.current = true;
+        loadAccountSync(ELEVATOR_MEMORY_ACCOUNT_KEY).then((data) => {
+            if (currentFloorRef.current !== elevatorRestoredFloorRef.current) return;
+            const account = normalizeElevatorMemory(data);
+            const chosen = chooseElevatorMemory(device, account);
+            if (!chosen) return;
+            if (chosen.floor !== currentFloorRef.current) {
+                elevatorRestoredFloorRef.current = chosen.floor;
+                setCurrentFloor(chosen.floor);
+            } else if (device && (!account || device.at > account.at)) {
+                saveAccountSync(ELEVATOR_MEMORY_ACCOUNT_KEY, device);
+            }
+        }).catch(() => {});
+    }, []);
+    // Save every floor change (device immediately, account
+    // debounced by saveAccountSync). The mount run is
+    // skipped and saving stays gated until restore has
+    // run, so the initial Ground state can never overwrite
+    // the remembered floor.
+    const elevatorSaveArmedRef = useRef(false);
+    useEffect(() => {
+        if (!elevatorSaveArmedRef.current) { elevatorSaveArmedRef.current = true; return; }
+        if (!elevatorRestoredRef.current) return;
+        const mem = elevatorMemoryForFloor(currentFloor);
+        if (!mem) return;
+        try { localStorage.setItem(ELEVATOR_MEMORY_STORAGE_KEY, JSON.stringify(mem)); } catch { /* ignore */ }
+        saveAccountSync(ELEVATOR_MEMORY_ACCOUNT_KEY, mem);
+    }, [currentFloor]);
     const [animState, setAnimState] = useState('FREE_ROAM');
     const [controlMode, setControlMode] = useState('LOOK');
 
