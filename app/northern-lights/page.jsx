@@ -33,7 +33,7 @@ import ControlsCore from '@/components/world/ControlsCore';
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { BackButton } from '@/components/ui';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
-import { createWalker, stepWalker, applyLook, walkerCamera } from '@/lib/world/walk-controls';
+import { createWalker, stepWalker, applyLook, walkerCamera, LOOK_SENS } from '@/lib/world/walk-controls';
 import { createKeyInput } from '@/lib/world/walk-input';
 import { buildNorthernLightsWorld } from '@/components/northern-lights/NorthernLightsWorld';
 import { isWithinReturnPortal } from '@/lib/fortress/return-portal';
@@ -56,8 +56,11 @@ export default function NorthernLightsPage() {
   const joyRef = useRef({ x: 0, y: 0 });
   const jumpRef = useRef(false);
   const keysRef = useRef(null);
-  const lookDownRef = useRef(false);
-  const lastLookPos = useRef({ x: 0, y: 0 });
+  // Camera-look ownership (Merlin Dec 23, camera fix): exactly one
+  // pointer owns the look-drag. A second finger (joystick hand,
+  // stray touch) can never steal it or make the view jump — the
+  // old single boolean let any pointerdown reset the drag origin.
+  const lookPointerRef = useRef(null); // { id, x, y } | null
   const tapStartRef = useRef({ x: 0, y: 0, t: 0 });
   const returningRef = useRef(false);
   const portalGraceUntilRef = useRef(0);
@@ -77,7 +80,14 @@ export default function NorthernLightsPage() {
 
   const enterScope = (telescope) => {
     const engine = engineRef.current;
-    scopeEyeRef.current = { ...telescope.eye };
+    // Camera fix: sit BEHIND the eyepiece, pulled back along the
+    // aim — the camera used to sit exactly inside the eyepiece
+    // mesh, so the scope view opened blocked by its own metal.
+    scopeEyeRef.current = {
+      x: telescope.eye.x - telescope.aim.x * 0.45,
+      y: telescope.eye.y - telescope.aim.y * 0.45,
+      z: telescope.eye.z - telescope.aim.z * 0.45,
+    };
     // The scope aims up and north at the aurora: yaw 0 faces north,
     // pitch 0.6 looks up along the tube (aim (0, sin 0.6, -cos 0.6)).
     scopeLookRef.current = { yaw: 0, pitch: 0.6 };
@@ -116,8 +126,9 @@ export default function NorthernLightsPage() {
     container.appendChild(renderer.domElement);
 
     const world = buildNorthernLightsWorld(THREE, scene);
-    // Spawn on the lookout deck, facing north toward the aurora.
-    const walker = createWalker({ x: 0, z: 8, yaw: 0, pitch: 0 });
+    // Spawn on the lookout deck, facing north toward the aurora,
+    // pitched up a little so the ribbons are in the first view.
+    const walker = createWalker({ x: 0, z: 8, yaw: 0, pitch: 0.22 });
     walkerRef.current = walker;
     if (!keysRef.current) keysRef.current = createKeyInput();
     const keys = keysRef.current;
@@ -168,22 +179,41 @@ export default function NorthernLightsPage() {
         }
       }
       if (world.snow) world.snow.update(dt, now / 1000);
-      if (world.update) world.update(dt, now / 1000);
+      // The sky travels with the walker (unbounded plain): the
+      // camera can never walk out of the dome or off the snow.
+      if (world.update) world.update(dt, now / 1000, walker.pos);
       renderer.render(scene, camera);
     };
     animate();
 
     const handleResize = () => {
-      camera.aspect = container.clientWidth / Math.max(1, container.clientHeight);
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (!w || !h) return;
+      camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(w, h);
     };
     window.addEventListener('resize', handleResize);
+    // iOS chrome show/hide and rotation resize the container
+    // without always firing window resize — observe the box itself.
+    const resizeObserver = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(handleResize)
+      : null;
+    if (resizeObserver) resizeObserver.observe(container);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', handleResize);
+    }
 
     engineRef.current = { scene, camera, renderer, world };
     return () => {
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', handleResize);
+      if (resizeObserver) resizeObserver.disconnect();
+      if (window.visualViewport) {
+        window.visualViewport.removeEventListener('resize', handleResize);
+      }
       keys.detach();
       if (farHintTimerRef.current) clearTimeout(farHintTimerRef.current);
       try { world.dispose(); } catch { /* noop */ }
@@ -201,13 +231,13 @@ export default function NorthernLightsPage() {
   // restore lands on the live walker (effects run in order).
   useWorldPersistence({
     key: 'northern-lights', route: '/northern-lights', label: 'Northern Lights deck',
-    base: { x: 0, y: 0, z: 8, yaw: 0, pitch: 0 },
+    base: { x: 0, y: 0, z: 8, yaw: 0, pitch: 0.22 },
     canReturn: () => !!walkerRef.current && !scopeModeRef.current,
     getPose: () => {
       const w = walkerRef.current;
       return w
         ? { x: w.pos.x, y: w.pos.y || 0, z: w.pos.z, yaw: w.yaw, pitch: w.pitch || 0 }
-        : { x: 0, y: 0, z: 8, yaw: 0, pitch: 0 };
+        : { x: 0, y: 0, z: 8, yaw: 0, pitch: 0.22 };
     },
     setPose: (pose) => {
       const w = walkerRef.current;
@@ -220,28 +250,42 @@ export default function NorthernLightsPage() {
     },
   });
 
-  // Tap a telescope to look through it; drag to look around (walk or eyepiece).
+  // Tap a telescope to look through it; drag to look around (walk
+  // or eyepiece). One pointer owns the look (camera fix): the first
+  // finger down captures the drag; other fingers are ignored, so
+  // joystick + camera multitouch never makes the view jump.
   const handlePointerDown = (e) => {
-    lookDownRef.current = true;
-    lastLookPos.current = { x: e.clientX, y: e.clientY };
+    if (lookPointerRef.current) return;
+    lookPointerRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
     tapStartRef.current = { x: e.clientX, y: e.clientY, t: performance.now() };
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* noop */ }
   };
   const handlePointerMove = (e) => {
-    if (!lookDownRef.current) return;
-    const dx = e.clientX - lastLookPos.current.x;
-    const dy = e.clientY - lastLookPos.current.y;
-    lastLookPos.current = { x: e.clientX, y: e.clientY };
+    const look = lookPointerRef.current;
+    if (!look || e.pointerId !== look.id) return;
+    const dx = e.clientX - look.x;
+    const dy = e.clientY - look.y;
+    look.x = e.clientX;
+    look.y = e.clientY;
     if (Math.abs(dx) + Math.abs(dy) === 0) return;
     if (scopeModeRef.current) {
-      // At the eyepiece: the drag turns the scope's view (same
-      // sensitivity and pitch clamp as the walker's drag-look).
-      applyLook(scopeLookRef.current, dx, dy);
+      // At the eyepiece: drag sensitivity scales with the zoom
+      // (FOV 16 vs 70) so the scope pans steady, not hypersensitive.
+      applyLook(scopeLookRef.current, dx, dy, LOOK_SENS * (TELESCOPE_FOV / WALK_FOV));
     } else if (walkerRef.current) {
       applyLook(walkerRef.current, dx, dy);
     }
   };
+  const handlePointerCancel = (e) => {
+    // A cancelled pointer (system gesture, finger sliding off) is
+    // never a tap — it just releases the look.
+    if (lookPointerRef.current && e.pointerId === lookPointerRef.current.id) {
+      lookPointerRef.current = null;
+    }
+  };
   const handlePointerUp = (e) => {
-    lookDownRef.current = false;
+    if (!lookPointerRef.current || e.pointerId !== lookPointerRef.current.id) return;
+    lookPointerRef.current = null;
     if (scopeModeRef.current) return;
     const start = tapStartRef.current;
     const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
@@ -285,11 +329,12 @@ export default function NorthernLightsPage() {
       </div>
       <div
         ref={containerRef}
-        className="absolute inset-0 z-0"
+        className="absolute inset-0 z-0 touch-none select-none"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        onPointerLeave={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
+        onContextMenu={(e) => e.preventDefault()}
       />
       {/* The telescope hint: closable, shown only within reach of a scope. */}
       {nearScope && !scopeMode && !scopeHintDismissed && (

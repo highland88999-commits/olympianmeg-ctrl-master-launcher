@@ -37,6 +37,7 @@ import {
   AURORA_RIBBON_SPECS,
 } from '@/lib/fortress/northern-lights';
 import { buildFortressReturnPortal } from '@/components/fortress/ReturnPortal';
+import { NORTHERN_LIGHTS_WRAPS } from '@/lib/northern-lights/wraps';
 import { yawFacing } from '@/lib/fortress/return-portal';
 
 /** Lookout layout seed — the mountains, pines and stars sit in the same places every visit. */
@@ -79,6 +80,20 @@ export function buildNorthernLightsWorld(THREE, scene) {
     return m;
   };
   const makeGeo = (g) => { disposables.push(g); return g; };
+  // Texture wraps (Merlin Dec 23): every surface wears a catalog
+  // wrap, mirrored in every edge — no bare flat colours anywhere.
+  const loadWrap = (file, rx = 1, ry = 1) => {
+    const tex = new THREE.TextureLoader().load(file);
+    tex.wrapS = THREE.MirroredRepeatWrapping;
+    tex.wrapT = THREE.MirroredRepeatWrapping;
+    tex.repeat.set(rx, ry);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    disposables.push(tex);
+    return tex;
+  };
+  const wrapMat = (key, opts = {}, rx = 1, ry = 1) =>
+    makeMat({ ...opts, map: loadWrap(NORTHERN_LIGHTS_WRAPS[key], rx, ry) });
 
   // ——— Light: cold night ambient, a pale moon, one warm deck lamp. ———
   group.add(new THREE.AmbientLight(0x5a6f9e, 0.7));
@@ -89,24 +104,14 @@ export function buildNorthernLightsWorld(THREE, scene) {
   deckLamp.position.set(-6.5, 3.6, 9);
   group.add(deckLamp);
 
-  // ——— The sky: a night dome, near-black up top, teal at the horizon. ———
-  const skyCanvas = document.createElement('canvas');
-  skyCanvas.width = 4;
-  skyCanvas.height = 256;
-  const skyCtx = skyCanvas.getContext('2d');
-  const skyGrad = skyCtx.createLinearGradient(0, 0, 0, 256);
-  skyGrad.addColorStop(0, '#02040c');
-  skyGrad.addColorStop(0.55, '#061631');
-  skyGrad.addColorStop(0.8, '#0d2f45');
-  skyGrad.addColorStop(1, '#123f4a');
-  skyCtx.fillStyle = skyGrad;
-  skyCtx.fillRect(0, 0, 4, 256);
-  const skyTex = new THREE.CanvasTexture(skyCanvas);
-  skyTex.colorSpace = THREE.SRGBColorSpace;
-  disposables.push(skyTex);
+  // ——— The sky: a night dome wearing the catalog night-sky wrap,
+  // mirrored every edge, tinted deep Arctic blue. ———
   const sky = new THREE.Mesh(
     makeGeo(new THREE.SphereGeometry(320, 24, 16)),
-    makeMat({ map: skyTex, side: THREE.BackSide, fog: false }),
+    makeBasicMat({
+      map: loadWrap(NORTHERN_LIGHTS_WRAPS.sky, 4, 2),
+      color: 0x5f7fb8, side: THREE.BackSide, fog: false,
+    }),
   );
   track(sky);
 
@@ -124,8 +129,10 @@ export function buildNorthernLightsWorld(THREE, scene) {
   const starGeo = makeGeo(new THREE.BufferGeometry());
   starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
   const starMat = new THREE.PointsMaterial({
-    color: 0xffffff, size: 1.6, sizeAttenuation: false,
+    map: loadWrap(NORTHERN_LIGHTS_WRAPS.starlight),
+    color: 0xffffff, size: 2.2, sizeAttenuation: false,
     transparent: true, opacity: 0.9, depthWrite: false, fog: false,
+    blending: THREE.AdditiveBlending,
   });
   disposables.push(starMat);
   const stars = new THREE.Points(starGeo, starMat);
@@ -135,7 +142,7 @@ export function buildNorthernLightsWorld(THREE, scene) {
   // ——— The moon: a pale disc low in the east. ———
   const moon = new THREE.Mesh(
     makeGeo(new THREE.CircleGeometry(9, 32)),
-    makeBasicMat({ color: 0xe8f0ff, fog: false }),
+    makeBasicMat({ map: loadWrap(NORTHERN_LIGHTS_WRAPS.moon), color: 0xe8f0ff, fog: false }),
   );
   moon.position.set(150, 95, -190);
   moon.lookAt(0, 20, 0);
@@ -164,7 +171,8 @@ export function buildNorthernLightsWorld(THREE, scene) {
     ctx.fillRect(0, 0, 256, 256);
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapS = THREE.MirroredRepeatWrapping;
+    tex.wrapT = THREE.MirroredRepeatWrapping;
     disposables.push(tex);
     return tex;
   };
@@ -203,13 +211,16 @@ export function buildNorthernLightsWorld(THREE, scene) {
     ribbon.rotation.x = spec.tilt;
     if (spec.rotY) ribbon.rotation.y = spec.rotY;
     track(ribbon);
-    ribbons.push({ mesh: ribbon, baseY: spec.y, baseRotZ: 0, phase: spec.phase });
+    ribbons.push({
+      mesh: ribbon, baseX: spec.x || 0, baseY: spec.y, baseZ: spec.z,
+      baseRotZ: 0, phase: spec.phase,
+    });
   }
 
   // ——— The ground: a wide snow field. ———
   const ground = new THREE.Mesh(
     makeGeo(new THREE.CircleGeometry(220, 48)),
-    makeMat({ color: 0xdde9f7, roughness: 0.95, metalness: 0 }),
+    wrapMat('snowGround', { color: 0xdde9f7, roughness: 0.95, metalness: 0 }, 72, 72),
   );
   ground.rotation.x = -Math.PI / 2;
   track(ground);
@@ -218,7 +229,7 @@ export function buildNorthernLightsWorld(THREE, scene) {
     const d = 35 + rand() * 120;
     const mound = new THREE.Mesh(
       makeGeo(new THREE.SphereGeometry(4 + rand() * 8, 16, 10)),
-      makeMat({ color: 0xd2e2f5, roughness: 1, metalness: 0 }),
+      wrapMat('snowMound', { color: 0xd2e2f5, roughness: 1, metalness: 0 }, 3, 3),
     );
     mound.scale.y = 0.2;
     // Centred 0.25 above the ground: the dome meets the snow on a
@@ -229,11 +240,11 @@ export function buildNorthernLightsWorld(THREE, scene) {
 
   // ——— The lookout deck: a wooden platform 6 cm above the snow
   // (top at DECK_TOP_Y), 16 wide by 12 deep, centred at (0, 0, 4). ———
-  const deckMat = makeMat({ color: 0x6b4a2a, roughness: 0.9, metalness: 0 });
+  const deckMat = wrapMat('deckWood', { color: 0xb98d5f, roughness: 0.9, metalness: 0 }, 6, 4);
   const deck = new THREE.Mesh(makeGeo(new THREE.BoxGeometry(16, 0.3, 12)), deckMat);
   deck.position.set(0, DECK_TOP_Y - 0.15, 4);
   track(deck);
-  const railMat = makeMat({ color: 0x4a3220, roughness: 0.9, metalness: 0 });
+  const railMat = wrapMat('railWood', { color: 0x9a7a55, roughness: 0.9, metalness: 0 }, 4, 1);
   const postGeo = makeGeo(new THREE.CylinderGeometry(0.09, 0.11, 1.0, 8));
   const railPosts = [];
   for (let x = -8; x <= 8; x += 2) {
@@ -270,8 +281,12 @@ export function buildNorthernLightsWorld(THREE, scene) {
   }
 
   // ——— Deck lamp: a post with a warm globe on the deck's west corner. ———
-  const lampPoleMat = makeMat({ color: 0x2a2a2a, roughness: 0.6, metalness: 0.4 });
-  const lampGlobeMat = makeMat({ color: 0xffe6a8, emissive: 0xffc46b, emissiveIntensity: 2.0 });
+  const lampPoleMat = wrapMat('lampPole', { color: 0x8a8f96, roughness: 0.6, metalness: 0.4 }, 1, 3);
+  const lampGlobeTex = loadWrap(NORTHERN_LIGHTS_WRAPS.lampGlobe, 2, 1);
+  const lampGlobeMat = makeMat({
+    map: lampGlobeTex, emissiveMap: lampGlobeTex,
+    color: 0xffe6a8, emissive: 0xffc46b, emissiveIntensity: 2.0,
+  });
   const lampPole = new THREE.Mesh(makeGeo(new THREE.CylinderGeometry(0.09, 0.12, 3.4, 8)), lampPoleMat);
   lampPole.position.set(-6.5, DECK_TOP_Y + 1.7, 9);
   track(lampPole);
@@ -284,8 +299,12 @@ export function buildNorthernLightsWorld(THREE, scene) {
   // Usable: the page raycasts taps against the tube + eyepiece + legs
   // (exposed as `telescopes`, with the eyepiece world position and the
   // aim direction for the eyepiece view). ———
-  const scopeMat = makeMat({ color: 0x30343a, roughness: 0.4, metalness: 0.7 });
-  const legMat = makeMat({ color: 0x5a3a1e, roughness: 0.9, metalness: 0 });
+  const scopeMat = wrapMat('scopeTube', { color: 0xaab4c0, roughness: 0.4, metalness: 0.7 }, 2, 1);
+  const legMat = wrapMat('scopeLegs', { color: 0xa87f57, roughness: 0.9, metalness: 0 }, 1, 2);
+  const lensMat = makeBasicMat({
+    map: loadWrap(NORTHERN_LIGHTS_WRAPS.scopeLens),
+    color: 0x9fd8ff, fog: false,
+  });
   const legGeo = makeGeo(new THREE.CylinderGeometry(0.05, 0.06, 1.7, 6));
   const tubeGeo = makeGeo(new THREE.CylinderGeometry(0.18, 0.22, 1.7, 12));
   const eyeGeo = makeGeo(new THREE.CylinderGeometry(0.08, 0.08, 0.25, 8));
@@ -314,6 +333,12 @@ export function buildNorthernLightsWorld(THREE, scene) {
     eye.rotation.x = -Math.PI / 2 + TELESCOPE_TILT;
     scope.add(eye);
     meshes.push(eye);
+    // The front lens: glass wrap, glinting at the tube's sky end.
+    const lens = new THREE.Mesh(makeGeo(new THREE.CircleGeometry(0.16, 16)), lensMat);
+    lens.position.set(0, 1.75 + Math.sin(TELESCOPE_TILT) * 0.86, -0.25 - Math.cos(TELESCOPE_TILT) * 0.86);
+    lens.rotation.x = -TELESCOPE_TILT;
+    scope.add(lens);
+    meshes.push(lens);
     track(scope);
     colliders.push({ x: tx, z: tz, r: 0.9 });
     telescopes.push({
@@ -335,8 +360,8 @@ export function buildNorthernLightsWorld(THREE, scene) {
   });
 
   // ——— Distant mountains: grey-blue cones with snow caps, ringing the far north and east. ———
-  const rockMat = makeMat({ color: 0x3a4a63, roughness: 1, metalness: 0 });
-  const capMat = makeMat({ color: 0xf2f8ff, roughness: 0.95, metalness: 0 });
+  const rockMat = wrapMat('mountainRock', { color: 0x7d92b5, roughness: 1, metalness: 0 }, 4, 2);
+  const capMat = wrapMat('mountainCap', { color: 0xf2f8ff, roughness: 0.95, metalness: 0 }, 3, 2);
   for (let i = 0; i < 7; i++) {
     const a = -Math.PI * 0.75 + (i / 6) * Math.PI * 1.5;
     const d = 150 + rand() * 40;
@@ -359,8 +384,8 @@ export function buildNorthernLightsWorld(THREE, scene) {
   }
 
   // ——— Pines: eight, scattered clear of the deck and the spawn lane. ———
-  const pineMat = makeMat({ color: 0x14301f, roughness: 0.95, metalness: 0 });
-  const trunkMat = makeMat({ color: 0x3a2818, roughness: 0.95, metalness: 0 });
+  const pineMat = wrapMat('pine', { color: 0x4d7a58, roughness: 0.95, metalness: 0 }, 3, 2);
+  const trunkMat = wrapMat('pineTrunk', { color: 0x8a6a4a, roughness: 0.95, metalness: 0 }, 1, 2);
   const trunkGeo = makeGeo(new THREE.CylinderGeometry(0.25, 0.35, 1.6, 8));
   const pineGeoA = makeGeo(new THREE.ConeGeometry(2.2, 3.4, 8));
   const pineGeoB = makeGeo(new THREE.ConeGeometry(1.6, 2.8, 8));
@@ -407,8 +432,10 @@ export function buildNorthernLightsWorld(THREE, scene) {
   const snowGeo = makeGeo(new THREE.BufferGeometry());
   snowGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   const snowMatPoints = new THREE.PointsMaterial({
+    map: loadWrap(NORTHERN_LIGHTS_WRAPS.snowfall),
     color: 0xffffff, size: 0.5, transparent: true, opacity: 0.9,
     sizeAttenuation: true, depthWrite: false,
+    blending: THREE.AdditiveBlending,
   });
   disposables.push(snowMatPoints);
   const snowPoints = new THREE.Points(snowGeo, snowMatPoints);
@@ -438,7 +465,24 @@ export function buildNorthernLightsWorld(THREE, scene) {
     snow,
     telescopes,
     returnPortal,
-    update(dt, timeS) {
+    update(dt, timeS, focus) {
+      if (focus) {
+        sky.position.set(focus.x, 0, focus.z);
+        stars.position.set(focus.x, 0, focus.z);
+        moon.position.set(focus.x + 150, 95, focus.z - 190);
+        for (const ribbon of ribbons) {
+          ribbon.mesh.position.x = (ribbon.baseX || 0) + focus.x;
+          ribbon.mesh.position.z = ribbon.baseZ + focus.z;
+        }
+        // Snow field follows, snapped to its wrap tile so the
+        // texture stays world-locked and never swims underfoot.
+        const tile = 440 / 72;
+        ground.position.set(
+          Math.round(focus.x / tile) * tile, 0,
+          Math.round(focus.z / tile) * tile,
+        );
+        snowPoints.position.set(focus.x, 0, focus.z);
+      }
       // The aurora breathes: ribbons sway, bob, and their gradients drift.
       auroraTexGreen.offset.x = (timeS * 0.01) % 1;
       auroraTexViolet.offset.x = (timeS * 0.013 + 0.5) % 1;

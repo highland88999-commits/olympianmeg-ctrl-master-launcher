@@ -41,14 +41,29 @@ export function buildFortressReturnPortal(R, scene, { x, z, y = 0, yaw = 0 }) {
   group.userData.fortressReturnPortal = true;
   scene.add(group);
 
+  // Texture wraps (Merlin Dec 23): arch, trim, core and foot-ring
+  // wear catalog wraps mirrored in every edge, tinted portal cyan /
+  // sanctuary gold — no bare flat colours on the way home either.
+  const loadWrap = (file, rx = 1, ry = 1) => {
+    const tex = new R.TextureLoader().load(file);
+    tex.wrapS = R.MirroredRepeatWrapping;
+    tex.wrapT = R.MirroredRepeatWrapping;
+    tex.repeat.set(rx, ry);
+    tex.colorSpace = R.SRGBColorSpace;
+    return trackDisposable(tex);
+  };
+  const goldTex = loadWrap('/textures/gold/gold-scratched.jpg', 6, 1);
   const goldMat = trackDisposable(new R.MeshStandardMaterial({
+    map: goldTex, emissiveMap: goldTex,
     color: PORTAL_GOLD, emissive: PORTAL_GOLD, emissiveIntensity: 0.6,
     roughness: 0.4, metalness: 0.2,
   }));
 
   // The arch: Fortress cyan, glowing — the same door as the mountain
   // portal, seen from the other side.
+  const archTex = loadWrap('/textures/blade-runner/kit/kit-portal-glow-face.jpg', 8, 1);
   const archMat = trackDisposable(new R.MeshStandardMaterial({
+    map: archTex, emissiveMap: archTex,
     color: RETURN_PORTAL_HUE, emissive: RETURN_PORTAL_HUE, emissiveIntensity: 0.9,
     roughness: 0.4, metalness: 0.1,
   }));
@@ -63,8 +78,11 @@ export function buildFortressReturnPortal(R, scene, { x, z, y = 0, yaw = 0 }) {
   disposables.push(trim.geometry);
 
   // The face: the procedural CGI face in Fortress cyan — a lit doorway.
+  const faceTex = trackDisposable(makeCgiFaceTexture(R, RETURN_PORTAL_HUE));
+  faceTex.wrapS = R.MirroredRepeatWrapping;
+  faceTex.wrapT = R.MirroredRepeatWrapping;
   const faceMat = trackDisposable(new R.MeshBasicMaterial({
-    map: trackDisposable(makeCgiFaceTexture(R, RETURN_PORTAL_HUE)),
+    map: faceTex,
     transparent: true, side: R.DoubleSide, fog: false,
   }));
   const face = new R.Mesh(new R.CircleGeometry(RETURN_PORTAL_DISC_R_M, 32), faceMat);
@@ -74,6 +92,7 @@ export function buildFortressReturnPortal(R, scene, { x, z, y = 0, yaw = 0 }) {
 
   // A brighter core: the face reads lit from its middle, not flat.
   const coreMat = trackDisposable(new R.MeshBasicMaterial({
+    map: loadWrap('/textures/blade-runner/kit/kit-portal-glow-face.jpg', 2, 2),
     color: RETURN_PORTAL_HUE, transparent: true, opacity: 0.35, side: R.DoubleSide,
     blending: R.AdditiveBlending, depthWrite: false, fog: false,
   }));
@@ -84,6 +103,7 @@ export function buildFortressReturnPortal(R, scene, { x, z, y = 0, yaw = 0 }) {
 
   // The foot-ring: a flat gold ring on the ground marking where the gate stands.
   const footMat = trackDisposable(new R.MeshBasicMaterial({
+    map: loadWrap('/textures/gold/gold-scratched.jpg', 10, 1),
     color: PORTAL_GOLD, transparent: true, opacity: 0.7,
     side: R.DoubleSide, depthWrite: false, fog: false,
   }));
@@ -97,8 +117,11 @@ export function buildFortressReturnPortal(R, scene, { x, z, y = 0, yaw = 0 }) {
   disposables.push(foot.geometry);
 
   // The name plate above the arch.
+  const labelTex = trackDisposable(makeLabelTexture(R, RETURN_PORTAL_LABEL, RETURN_PORTAL_HUE));
+  labelTex.wrapS = R.MirroredRepeatWrapping;
+  labelTex.wrapT = R.MirroredRepeatWrapping;
   const labelMat = trackDisposable(new R.MeshBasicMaterial({
-    map: trackDisposable(makeLabelTexture(R, RETURN_PORTAL_LABEL, RETURN_PORTAL_HUE)),
+    map: labelTex,
     transparent: true, side: R.DoubleSide, fog: false,
   }));
   const label = new R.Mesh(new R.PlaneGeometry(LABEL_W_M, LABEL_H_M), labelMat);
